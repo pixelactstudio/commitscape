@@ -7,6 +7,7 @@ use commitscape_metrics::{Analysis, Span};
 use commitscape_report::api;
 use commitscape_report::presence::Lasts;
 use commitscape_report::sections::codeowners;
+use commitscape_report::sections::owners_file::{OwnersCompared, OwnersFile};
 
 use crate::{parse_span, repo_source, with_accounts, Common, ProgressLine};
 
@@ -32,6 +33,13 @@ pub struct CodeownersArgs {
     /// matches.
     #[arg(long)]
     check: bool,
+
+    /// Write nothing: compare the repository's own CODEOWNERS file with its
+    /// history in the Window instead: how many files a rule covers, which
+    /// owners it names are no longer Active, and the folders whose most
+    /// frequent committers it does not name.
+    #[arg(long, conflicts_with_all = ["out", "check"])]
+    compare: bool,
 
     #[command(flatten)]
     common: Common,
@@ -67,6 +75,98 @@ fn written(
     codeowners::text(&basis, true, &rules)
 }
 
+fn percent(part: u32, whole: u32) -> String {
+    if whole == 0 {
+        "0%".to_string()
+    } else {
+        format!("{}%", (f64::from(part) * 100.0 / f64::from(whole)).round())
+    }
+}
+
+fn day(time: i64) -> String {
+    let (y, m, d) = commitscape_core::civil_from_unix(time);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// The comparison of a repository's own CODEOWNERS file with its history in words, one fact a line.
+pub fn compared_text(c: &OwnersCompared) -> String {
+    let Some(path) = &c.path else {
+        return "No CODEOWNERS file in .github/, the root or docs/ at HEAD.\n".to_string();
+    };
+    let mut out = format!(
+        "{path}: {} rules. A rule names an owner for {} of the {} files at HEAD ({}).\n",
+        c.rules,
+        c.covered,
+        c.files,
+        percent(c.covered, c.files)
+    );
+    out.push_str(&format!(
+        "It names {} owners: {} no longer Active, {} with no commit in the history, {} teams that cannot be checked.\n",
+        c.named, c.not_active, c.unknown, c.teams
+    ));
+    for o in c.owners.iter().filter(|o| !o.team) {
+        let state = match (o.state, o.last_commit) {
+            (Some(s), Some(t)) => format!("{}, last commit {}", s.word(), day(t)),
+            (Some(s), None) => s.word().to_string(),
+            (None, _) => "no commit in the history".to_string(),
+        };
+        out.push_str(&format!("  {}  {state}, owns {} files\n", o.name, o.files));
+    }
+    out.push_str(&format!(
+        "Folders the commits of {} give owners to: {} checked, {} where the file names none of them{}.\n",
+        c.history_from,
+        c.folders_checked,
+        c.disagree_total,
+        if c.folders_teams > 0 {
+            format!(", {} owned by a team and not checked", c.folders_teams)
+        } else {
+            String::new()
+        }
+    ));
+    for d in &c.disagree {
+        let file = if d.file_owners.is_empty() {
+            "no one".to_string()
+        } else {
+            d.file_owners.join(" ")
+        };
+        out.push_str(&format!(
+            "  {}  the file: {file}; the history: {}\n",
+            d.folder,
+            d.history_names.join(" ")
+        ));
+    }
+    out
+}
+
+fn compared(
+    index: &Index,
+    mainline: &[u8],
+    accounts: &std::collections::HashMap<String, String>,
+    window: Span,
+    common: &Common,
+    file: Option<&OwnersFile>,
+) -> OwnersCompared {
+    let anchor = common.anchor();
+    let logins = api::login_of(&api::logins(index, accounts));
+    let colours = api::colours(index);
+    let a = Analysis::on(index, mainline, window.window(anchor), common.metrics());
+    let cx = api::Context {
+        window: window.label(),
+        colours: &colours,
+        releases: &[],
+        lines_counted: false,
+        login_of: &logins,
+        emails: false,
+    };
+    OwnersCompared::with(
+        &a,
+        &cx,
+        &Lasts::of(index, mainline, anchor),
+        |w| w.ownership().directories,
+        file,
+    )
+}
+
 /// `commitscape codeowners`: prints a CODEOWNERS file worked out from who made the commits under each folder, writes it with --out, or with --check says whether the one there is up to date.
 pub fn run(args: CodeownersArgs) -> anyhow::Result<()> {
     let options = args.common.cache();
@@ -77,6 +177,19 @@ pub fn run(args: CodeownersArgs) -> anyhow::Result<()> {
     meter.clear();
     let accounts = with_accounts(&repo, &options, &mut loaded.index, None)?;
     let mainline = commitscape_index::mainline(&repo, &loaded.index)?;
+    if args.compare {
+        let file = crate::gather::owners_at_head(&repo);
+        let c = compared(
+            &loaded.index,
+            &mainline.bits,
+            &accounts,
+            args.window,
+            &args.common,
+            file.as_ref(),
+        );
+        print!("{}", compared_text(&c));
+        return Ok(());
+    }
     let text = written(
         &loaded.index,
         &mainline.bits,

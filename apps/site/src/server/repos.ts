@@ -34,6 +34,7 @@ import { GATHERING, gatheredEntry } from "./gathered";
 import { answerTimed } from "./telemetry";
 import type { EngineService } from "./engine-service";
 import { jsonOf, pack as packText, packed, type Packed } from "./packed";
+import { withOwnersFile } from "./owners-file";
 import { JOINED_PATHS, pullAsked, withGitHub } from "./releases";
 
 const { access, builds, repoNames, repoPeople, repositories } = schema;
@@ -384,7 +385,10 @@ async function joinedEntry(deps: Deps, viewer: Viewer, row: Row & { reportKey: s
 export async function reportEntry(deps: Deps, viewer: Viewer, owner: string, name: string, key: string, refresh = true): Promise<unknown> {
   const started = performance.now();
   const row = await readable(deps, viewer, owner, name, refresh);
-  const asked = questionOf(key);
+  const owned = await withOwnersFile(deps, viewer, row, questionOf(key));
+  if (owned === "gathering") return GATHERING;
+  if (owned === null) return null;
+  const asked = owned;
   if (JOINED_PATHS.includes(asked.path)) return joinedEntry(deps, viewer, row, asked, started);
   return entryOf(deps, viewer, row, asked, started);
 }
@@ -395,7 +399,10 @@ const matches = (seen: string | null | undefined, etag: string) => !!seen && see
 export async function reportAnswer(deps: Deps, viewer: Viewer, owner: string, name: string, key: string, at: number | null, seen?: string | null): Promise<SentAnswer> {
   const started = performance.now();
   const row = await readable(deps, viewer, owner, name);
-  const asked = questionOf(key);
+  const owned = await withOwnersFile(deps, viewer, row, questionOf(key));
+  if (owned === null) throw new SiteError(404, NOT_IN_REPORT);
+  if (owned === "gathering") return { packed: await packed(packText(JSON.stringify(GATHERING))), etag: `"${sha256(`gathering\n${key}`).slice(0, 32)}"`, cacheControl: "no-store", status: 202 };
+  const asked = owned;
   const pinned = at !== null && at === row.reportAt;
   const cacheControl = row.isPrivate ? "private, max-age=60" : pinned ? `public, max-age=${YEAR}, immutable` : "public, max-age=60";
   const tagOf = (version: string) => `"${sha256(`${version}\n${asked.key}`).slice(0, 32)}"`;

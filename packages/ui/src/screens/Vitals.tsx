@@ -15,7 +15,7 @@ import { openers, type ScreenProps } from "./props";
 const STATUS_WORDS: Record<Vitals["status"], string> = {
   active: "Active",
   quiet: "Quiet",
-  abandoned: "Abandoned",
+  abandoned: "No commits in a year",
   archived: "Archived",
 };
 

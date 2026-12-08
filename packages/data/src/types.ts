@@ -217,3 +217,11 @@ export type IslandTouched = { folder: string, holder: PersonRef, commits: number
 export type GoneTouched = { path: string, owner: PersonRef, state: Presence, last_commit: number | null, };
 
 export type TestHabit = { code_files: number, commits: number, with_tests: number, share: number, usual: boolean, changed_tests: boolean, };
+
+export type OwnersFile = { path: string, text: string, };
+
+export type OwnersCompared = { window: string, path: string | null, rules: number, files: number, covered: number, covered_share: number, named: number, owners: Array<NamedOwner>, not_active: number, unknown: number, teams: number, history_from: string, folders_checked: number, folders_teams: number, disagree: Array<FolderDisagrees>, disagree_total: number, };
+
+export type NamedOwner = { name: string, team: boolean, person: PersonRef | null, state: Presence | null, last_commit: number | null, files: number, };
+
+export type FolderDisagrees = { folder: string, file_owners: Array<string>, history: Array<PersonRef>, history_names: Array<string>, };

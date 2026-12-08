@@ -22,6 +22,7 @@ import { Hotspots } from "../risk/Hotspots";
 import { Away, FolderTree, Islands } from "../risk/Knowledge";
 import { folderLabel, lookup, suggest, type Found } from "../risk/lookup";
 import { IfLeft } from "../risk/Person";
+import { OwnersFileCheck } from "../risk/OwnersFile";
 import { Headline, Knowing } from "../risk/Summary";
 import { useSettled, type Open } from "../risk/table";
 import { RiskOverTime } from "../risk/Trend";
@@ -63,6 +64,7 @@ export function RiskScreen({ meta, route, params, go }: ScreenProps) {
       <IfLeft asked={asked} id={route.id} onPick={(id) => set({ id })} span={span} opens={opens} />
       <FilesTable asked={asked} span={span} opens={opens} sort={sortOf(route.by)} onSort={(s) => set({ by: s === "-churn" ? undefined : s, fpage: undefined })} prefix={route.prefix} onPrefix={(p) => set({ prefix: p, fpage: undefined })} roles={route.froles} onRoles={(r) => set({ froles: r, fpage: undefined })} page={route.fpage ?? 0} onPage={(p) => set({ fpage: p > 0 ? p : undefined })} />
       <WhoKnows risk={data} asked={asked} opens={opens} />
+      <OwnersFileCheck asked={asked} span={span} opens={opens} />
     </ScreenFrame>
   );
 }

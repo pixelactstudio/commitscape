@@ -6,11 +6,11 @@ use aes_gcm::{Aes256Gcm, KeyInit};
 use clap::Args;
 use commitscape_forge::{GitHubClient, Remote};
 use commitscape_index::GixRepo;
-use commitscape_report::sections::deps;
+use commitscape_report::sections::{deps, owners_file, Input};
 use hkdf::Hkdf;
 use sha2::{Digest, Sha256};
 
-use crate::gather::{dependencies, gathered, manifest_files, remote_of, GitHubAsked};
+use crate::gather::{dependencies, gathered, manifest_files, owners_at_head, remote_of, GitHubAsked};
 use crate::{gzip, make_report, Common};
 
 pub const MAX_BYTES: usize = 25 * 1024 * 1024;
@@ -360,11 +360,20 @@ pub fn run(args: ShareArgs) -> anyhow::Result<()> {
                 report
                     .extra
                     .insert(deps::KEY.to_string(), serde_json::to_value(deps)?);
+                report.extra.insert(
+                    owners_file::KEY.to_string(),
+                    serde_json::to_value(owners_at_head(&repo))?,
+                );
             }
             GitHubAsked::NotAsked("--offline was given".into())
         }
         None => GitHubAsked::NotAsked("the repository could not be read for its remote".into()),
     };
+    if report.extra.contains_key(owners_file::KEY) {
+        let file = owners_file::from_answers(&report.extra);
+        let compared = owners_file::written(&Input::of_report(&report), file.as_ref());
+        report.extra.extend(compared);
+    }
     if let Some(line) = without_responses(&asked) {
         eprintln!("{line}");
     }

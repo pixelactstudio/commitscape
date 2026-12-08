@@ -242,15 +242,19 @@ A Section worked out when the history is read, from what a Pack does not keep, s
 _Avoid_: precomputed section, build section.
 
 **Gathered Section**:
-A Section read from outside the history (GitHub, package registries) and from the manifests at HEAD, which can change while the head does not. It is read again when it is a day old; a Shared Report holds it as it was read when it was written, or without it when nothing outside was asked.
+A Section read from outside the history (GitHub, package registries) and from the manifests and the CODEOWNERS file at HEAD, which can change while the head does not. It is read again when it is a day old; a Shared Report holds it as it was read when it was written, or without it when nothing outside was asked.
 _Avoid_: live data, external data, fetched section.
 
 **Vitals**:
-Whether a repository is still kept, at a glance: its status, its Maintainers and Bus Factor, how often it releases (Release events in the last year and the median gap between them), how much of its code is older than a year, and its commits and people over 24 months. Its status is Active with at least one Maintainer, Quiet with a commit in the last 365 days but no Maintainer, Abandoned with no commit in 365 days (shown as "No commits in a year", since a finished library may still be looked after), and Archived, over all three, when GitHub says it is archived.
+Whether a repository is still kept, at a glance: its status, its Maintainers and Bus Factor, how often it releases (Release events in the last year and the median gap between them), how much of its code is older than a year, its commits and people over 24 months, the share of the last year's changes to code files that the busiest 20% of them took, and its code lines by whether their main owner is Active, Quiet or Gone. Its status is Active with at least one Maintainer, Quiet with a commit in the last 365 days but no Maintainer, Abandoned with no commit in 365 days (shown as "No commits in a year", since a finished library may still be looked after), and Archived, over all three, when GitHub says it is archived.
 _Avoid_: health score, repository health, grade.
 
+**CODEOWNERS check**:
+The repository's own CODEOWNERS file (in `.github/`, the root or `docs/`, as GitHub looks) set against its history in a Window: the share of the files at HEAD whose deciding rule (the last that matches) names an owner, each owner it names with whether they are still Active (a team cannot be checked from commits), and the folders the CODEOWNERS rules worked out from the commits give owners to where the file names none of them.
+_Avoid_: CODEOWNERS audit, CODEOWNERS lint.
+
 **Commit List**:
-One short row per commit (who, when, its subject line, its Commit Kind and Commit Scope, how much it changed), read a page at a time. On the Site the rows are kept in Postgres and searched there; in a Shared Report they are searched in the browser. It names people but never shows their email addresses.
+One short row per commit (who, when it was written and, when that was another day, when it landed, its subject line, its Commit Kind and Commit Scope, how much it changed), read a page at a time. On the Site the rows are kept in Postgres and searched there; in a Shared Report they are searched in the browser. It names people but never shows their email addresses.
 _Avoid_: log, history, search index.
 
 **Wrapped**:

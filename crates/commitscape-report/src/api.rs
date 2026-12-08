@@ -1535,6 +1535,10 @@ mod types {
             crate::sections::companion::IslandTouched::decl(&cfg),
             crate::sections::companion::GoneTouched::decl(&cfg),
             crate::sections::companion::TestHabit::decl(&cfg),
+            crate::sections::owners_file::OwnersFile::decl(&cfg),
+            crate::sections::owners_file::OwnersCompared::decl(&cfg),
+            crate::sections::owners_file::NamedOwner::decl(&cfg),
+            crate::sections::owners_file::FolderDisagrees::decl(&cfg),
             crate::sections::org::Org::decl(&cfg),
             crate::sections::org::OrgRow::decl(&cfg),
         ] {

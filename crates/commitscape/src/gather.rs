@@ -11,6 +11,7 @@ use commitscape_index::{GixRepo, RepoSource};
 use commitscape_report::sections::deps::{
     self, Declaration, Dependencies, DepsGitHub, History, Registered,
 };
+use commitscape_report::sections::owners_file::{self, OwnersFile};
 use commitscape_report::sections::responses::{self, IssueTimes, PullTimes, Responses};
 use serde_json::Value;
 
@@ -138,6 +139,21 @@ pub fn manifest_files(repo: &GixRepo) -> Vec<(String, Vec<u8>)> {
             Some((path, read_blob(repo, f.blob)?))
         })
         .collect()
+}
+
+/// The repository's CODEOWNERS file at HEAD, from the first place GitHub looks for one that holds it: `.github/`, the root, then `docs/`.
+pub fn owners_at_head(repo: &GixRepo) -> Option<OwnersFile> {
+    let files = repo.head_files().ok()?;
+    owners_file::PLACES.iter().find_map(|place| {
+        let f = files
+            .iter()
+            .find(|f| !f.symlink && f.path.as_slice() == place.as_bytes())?;
+        let bytes = read_blob(repo, f.blob)?;
+        Some(OwnersFile {
+            path: (*place).to_string(),
+            text: String::from_utf8_lossy(&bytes).into_owned(),
+        })
+    })
 }
 
 fn named(eco: Ecosystem, name: &str) -> (String, String) {
@@ -304,6 +320,10 @@ pub fn gathered(
             (
                 deps::KEY.to_string(),
                 serde_json::to_value(deps).unwrap_or(Value::Null),
+            ),
+            (
+                owners_file::KEY.to_string(),
+                serde_json::to_value(owners_at_head(repo)).unwrap_or(Value::Null),
             ),
         ]),
         github: asked,

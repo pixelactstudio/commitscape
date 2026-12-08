@@ -20,6 +20,7 @@ pub mod deps;
 pub mod files;
 pub mod head;
 pub mod org;
+pub mod owners_file;
 pub mod releases;
 pub mod responses;
 pub mod risk;
@@ -43,7 +44,7 @@ pub const UNWINDOWED: &[&str] = &[
 
 pub const HEAD_KEYS: &[&str] = &[affiliation::KEY];
 
-pub const GATHERED_KEYS: &[&str] = &[responses::KEY, deps::KEY];
+pub const GATHERED_KEYS: &[&str] = &[responses::KEY, deps::KEY, owners_file::KEY];
 
 pub struct Input<'a> {
     pub index: &'a Index,
@@ -222,6 +223,24 @@ pub fn answer(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) ->
         releases::PATH => value(releases::answer(input, asked)),
         releases::RELEASED_PATH => value(releases::released_answer(input, asked)),
         risk::TREND_PATH => value(risk::RiskTrend::of(input)),
+        owners_file::COMPARE_PATH => {
+            let (label, window) = window_of(input.anchor, asked)?;
+            let a = Analysis::on(input.index, input.mainline, window, input.options);
+            let file = asked.get("owners").map(|text| owners_file::OwnersFile {
+                path: asked
+                    .get("owners_path")
+                    .cloned()
+                    .unwrap_or_else(|| owners_file::PLACES.first().copied().unwrap_or_default().to_string()),
+                text: text.clone(),
+            });
+            value(owners_file::OwnersCompared::of(
+                input,
+                held,
+                &a,
+                &label,
+                file.as_ref(),
+            ))
+        }
         risk::PERSON_PATH => {
             let (label, window) = window_of(input.anchor, asked)?;
             let id = asked.get("id")?.trim().parse::<u32>().ok()?;
