@@ -1,0 +1,49 @@
+import { expect, test } from "@playwright/test";
+
+test("a personal API token made on the account page reads Reports, CSV and MCP as its person, until it is revoked", async ({ page, playwright }) => {
+  await page.goto("/me#tokens");
+  const tokens = page.getByRole("region", { name: "API tokens" });
+  await tokens.getByLabel("New token’s name").fill("e2e script");
+  await tokens.getByRole("button", { name: "Make token" }).click();
+  const shown = page.getByTestId("new-token").getByRole("textbox");
+  await expect(shown).toHaveValue(/^csp_[A-Za-z0-9_-]{40}$/);
+  const token = await shown.inputValue();
+  await expect(tokens.getByText("e2e script", { exact: true })).toBeVisible();
+
+  const api = await playwright.request.newContext({ storageState: { cookies: [], origins: [] }, extraHTTPHeaders: { authorization: `Bearer ${token}` } });
+  const catalog = await api.get("/api/reports/catalog");
+  expect(catalog.status()).toBe(200);
+  const listed = (await catalog.json()) as { answers: { path: string; window: boolean; csv: boolean }[] };
+  expect(listed.answers.find((a) => a.path === "/api/risk")).toMatchObject({ window: true, csv: true });
+  expect(listed.answers.find((a) => a.path === "/api/vitals")).toMatchObject({ window: false, csv: false });
+
+  const people = await api.get("/api/reports/acme/ownership/answer?path=/api/people&window=all");
+  expect(people.status()).toBe(200);
+  expect(((await people.json()) as { people: unknown[] }).people.length).toBeGreaterThan(0);
+  const csv = await api.get("/api/reports/acme/ownership/answer?path=/api/people&window=all&format=csv");
+  expect(csv.status()).toBe(200);
+  expect(csv.headers()["content-type"]).toBe("text/csv; charset=utf-8");
+  expect((await csv.text()).split("\r\n")[0]).toContain("person.name");
+  const notTable = await api.get("/api/reports/acme/ownership/answer?path=/api/vitals&format=csv");
+  expect(notTable.status()).toBe(400);
+  expect(await notTable.json()).toMatchObject({ reason: "not_a_table" });
+  const missing = await api.get("/api/reports/acme/ownership/answer?path=/api/file&window=all");
+  expect(missing.status()).toBe(400);
+  expect(await missing.json()).toMatchObject({ reason: "missing_param", param: "path" });
+
+  const call = (id: number, method: string, params: unknown) => api.post("/mcp", { data: { jsonrpc: "2.0", id, method, params }, headers: { accept: "application/json, text/event-stream" } });
+  const tools = (await (await call(1, "tools/list", {})).json()) as { result: { tools: { name: string }[] } };
+  const names = tools.result.tools.map((t) => t.name);
+  for (const name of ["read_vitals", "read_risk", "read_risk_trend", "read_if_person_left", "read_file", "read_files", "search_commits", "read_releases", "read_release", "released_in", "read_dependencies", "read_codeowners", "compare_repositories", "read_org", "list_pull_requests", "pull_request_stats", "pull_request_insight", "list_branches", "list_answers", "read_answer"]) expect(names).toContain(name);
+  const vitals = (await (await call(2, "tools/call", { name: "read_vitals", arguments: { owner: "acme", repo: "ownership" } })).json()) as { result: { content: { text: string }[] } };
+  expect(JSON.parse(vitals.result.content[0]?.text ?? "null")).toHaveProperty("bus_factor");
+  const commits = (await (await call(3, "tools/call", { name: "search_commits", arguments: { owner: "acme", repo: "ownership", limit: 5 } })).json()) as { result: { content: { text: string }[] } };
+  expect(JSON.parse(commits.result.content[0]?.text ?? "null")).toMatchObject({ total: 21 });
+
+  await tokens.getByRole("button", { name: "Revoke" }).first().click();
+  await expect(tokens.getByText("e2e script", { exact: true })).toHaveCount(0);
+  const refused = await api.get("/api/reports/acme/ownership/answer?path=/api/people&window=all");
+  expect(refused.status()).toBe(401);
+  expect((await call(4, "tools/list", {})).status()).toBe(401);
+  await api.dispose();
+});

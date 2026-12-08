@@ -1,19 +1,28 @@
 import "@tanstack/react-start/server-only";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { key, PRODUCT } from "@commitscape/data";
+import { CATALOG, key, LIST_PARAMS, PRODUCT, type CatalogEntry, type Params } from "@commitscape/data";
 import { z } from "zod";
-import { SiteError } from "./http";
-import { readProfile } from "./profiles";
+import { catalog, entryOf } from "./catalog";
+import { commitAskOf, reportCommitPage } from "./commits";
+import { compareOf } from "./compare";
+import { branchesOf } from "./git";
+import { reasonOf, SiteError } from "./http";
+import { orgOf } from "./org";
+import { readProfile, type ProfileViewer } from "./profiles";
+import { pullInsight } from "./pull-insight";
+import { pullStats } from "./pull-stats";
+import { listPulls } from "./pulls";
 import { lookup, reportEntry, reportHead, type Deps, type Viewer } from "./repos";
 import { standingsOf } from "./standings";
 
 const SCREENS = { overview: "/api/overview", activity: "/api/activity", people: "/api/people", map: "/api/map" } as const;
-const WINDOW = z.enum(["30d", "90d", "1y", "all"]).default("all").describe("The time range every number is computed over.");
+const WINDOWS = ["30d", "90d", "1y", "all"] as const;
+const WINDOW = z.enum(WINDOWS).default("all").describe("The time range every number is computed over.");
 const REPO = { owner: z.string().describe("The GitHub owner, like facebook."), repo: z.string().describe("The repository's name, like react.") };
 
 const text = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value) }] });
-const failed = (e: unknown) => ({ isError: true, content: [{ type: "text" as const, text: e instanceof SiteError ? e.message : "The Site could not answer." }] });
+const failed = (e: unknown) => ({ isError: true, content: [{ type: "text" as const, text: JSON.stringify(e instanceof SiteError ? { error: e.message, reason: reasonOf(e), ...e.detail } : { error: "The Site could not answer.", reason: "failed" }) }] });
 
 const digest = (text: string) => createHash("sha256").update(text).digest();
 
@@ -31,18 +40,118 @@ async function answer(run: () => Promise<unknown>) {
   }
 }
 
-/** The MCP server: public repositories' Reports, Profiles and Standings as the Site keeps them, for an MCP client the Site gave its token; it never starts a Build or reads a Profile from GitHub. */
-export function mcpServer(deps: Deps, viewer: Viewer): McpServer {
-  const server = new McpServer({ name: PRODUCT, version: "1.0.0" });
+const COVERED = new Set(["/api/overview", "/api/activity", "/api/people", "/api/person", "/api/map", "/api/stats"]);
+
+const NAMES: Record<string, string> = {
+  "/api/vitals": "read_vitals",
+  "/api/risk": "read_risk",
+  "/api/risk/trend": "read_risk_trend",
+  "/api/risk/person": "read_if_person_left",
+  "/api/files": "read_files",
+  "/api/file": "read_file",
+  "/api/codeowners": "read_codeowners",
+  "/api/releases": "read_releases",
+  "/api/release": "read_release",
+  "/api/released": "released_in",
+  "/api/deps": "read_dependencies",
+  "/api/affiliation": "read_affiliation",
+  "/api/responses": "read_responses",
+};
+
+/** The MCP tool name of a catalog answer: its own where it has one, else `read_` and its path. */
+export const toolName = (path: string): string => NAMES[path] ?? `read_${path.replace(/^\/api\//, "").replace(/[^a-z0-9]+/gi, "_")}`;
+
+const LIST_ABOUT: Record<string, string> = {
+  list: "Which of the answer's lists the paging params apply to; its first when left out.",
+  top: "How many rows of the list to send, up to 1000.",
+  offset: "How many rows of the list to skip.",
+  sort: "The field to sort the list by, `-field` for descending; dotted for nested fields.",
+  prefix: "Only rows whose path starts with this, like `src/`.",
+  roles: "Only rows of these Roles: a comma list of code, test, docs, ci, dependencies, or all.",
+  strength: "Only coupled pairs of these strengths: a comma list of strong, moderate, weak, or all.",
+  family: "Only tags of this family, or all.",
+  channel: "Only tags of this channel (stable, pre-release), or all.",
+  line: "Only tags of this release line, like 19.1, or all.",
+};
+
+type Shape = Record<string, z.ZodType>;
+
+function shapeOf(entry: CatalogEntry): Shape {
+  const shape: Shape = { ...REPO };
+  for (const p of entry.params) {
+    if (p.name === "window") {
+      shape.window = WINDOW;
+      continue;
+    }
+    const base = p.values.length > 0 ? z.enum(p.values as [string, ...string[]]) : z.union([z.string(), z.number()]);
+    shape[p.name] = (p.required ? base : base.optional()).describe(p.about);
+  }
+  if (entry.lists.length > 0) for (const name of LIST_PARAMS) if (!shape[name]) shape[name] = z.union([z.string(), z.number()]).optional().describe(LIST_ABOUT[name] ?? name);
+  return shape;
+}
+
+function paramsOf(entry: CatalogEntry, args: Record<string, unknown>): Params {
+  const params: Params = {};
+  const names = [...entry.params.map((p) => p.name), ...(entry.lists.length > 0 ? LIST_PARAMS : [])];
+  for (const name of names) {
+    const v = args[name];
+    if (v !== undefined && v !== null && v !== "") params[name] = String(v);
+  }
+  return params;
+}
+
+function describe(entry: CatalogEntry): string {
+  const window = entry.window ? " Worked out over the Window asked (all of the history by default)." : " Worked out over the whole history up to the Report's last commit.";
+  const lists = entry.lists.length > 0 ? ` Its lists (${entry.lists.map((l) => l.name).join(", ")}) are paged with list, top, offset and sort; each says its total under lists.` : "";
+  return `${entry.about}${window}${lists} Only repositories someone has read on the Site have a Report.`;
+}
+
+const tableAnswers = () => CATALOG.filter((e) => !COVERED.has(e.path));
+
+const span = { window: z.enum(WINDOWS).optional().describe("The Window: the last 30 days, 90 days, year or all."), from: z.number().int().min(0).max(1_000_000).optional().describe("Instead of a Window, the first day, in days since 1970-01-01."), to: z.number().int().min(0).max(1_000_000).optional().describe("Instead of a Window, the last day, in days since 1970-01-01.") };
+
+/** The MCP server: Reports, Profiles, Standings, pull requests and branches as the Site keeps them, read as `viewer` may read them: a personal API token's person with their own GitHub token, or nobody signed in for the Site's own MCP token. It never starts a Build. */
+export function mcpServer(deps: Deps, viewer: Viewer, reader: ProfileViewer = { ...viewer, login: async () => null }): McpServer {
+  const server = new McpServer({ name: PRODUCT, version: "1.1.0" });
 
   server.registerTool(
     "lookup_repository",
     {
       title: "Look up a repository",
-      description: "GitHub's facts about a public repository, whether commitscape has read its history (its Report), and the state of its last Build.",
+      description: "GitHub's facts about a repository, whether commitscape has read its history (its Report), and the state of its last Build.",
       inputSchema: REPO,
     },
     ({ owner, repo }) => answer(() => lookup(deps, viewer, owner, repo)),
+  );
+
+  server.registerTool(
+    "list_answers",
+    {
+      title: "List what a Report answers",
+      description: "Every answer a repository's Report has: its path, what it holds, its params, whether it takes a Window, its lists and whether it comes as CSV. read_answer asks any of them.",
+      inputSchema: {},
+    },
+    () => answer(async () => catalog()),
+  );
+
+  server.registerTool(
+    "read_answer",
+    {
+      title: "Read any answer of a Report",
+      description: "Any answer list_answers names, by its path and params, exactly as the Site's API gives it.",
+      inputSchema: {
+        ...REPO,
+        path: z.string().describe("The answer's path from list_answers, like /api/risk."),
+        params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional().describe("The answer's params, like { window: '1y', top: 100 }."),
+      },
+    },
+    ({ owner, repo, path, params }) =>
+      answer(async () => {
+        if (!entryOf(path)) throw new SiteError(400, `No Report has an answer at ${path}. list_answers names them.`, { reason: "unknown_answer" });
+        const asked: Params = {};
+        for (const [k, v] of Object.entries(params ?? {})) asked[k] = String(v);
+        return reportEntry(deps, viewer, owner, repo, key(path, asked));
+      }),
   );
 
   server.registerTool(
@@ -62,7 +171,7 @@ export function mcpServer(deps: Deps, viewer: Viewer): McpServer {
       answer(async () => {
         const params = screen === "map" && path ? { window, path } : { window };
         const found = await reportEntry(deps, viewer, owner, repo, key(SCREENS[screen], params));
-        if (found === null) throw new SiteError(404, "The Report was written without that; try the top level or another window.");
+        if (found === null) throw new SiteError(404, "The Report was written without that; try the top level or another window.", { reason: "not_in_report" });
         return found;
       }),
   );
@@ -77,7 +186,7 @@ export function mcpServer(deps: Deps, viewer: Viewer): McpServer {
     ({ owner, repo, id, window }) =>
       answer(async () => {
         const found = await reportEntry(deps, viewer, owner, repo, key("/api/person", { window, id }));
-        if (found === null) throw new SiteError(404, "The Report holds profiles for the people who made most commits only.");
+        if (found === null) throw new SiteError(404, "The Report holds profiles for the people who made most commits only.", { reason: "not_in_report" });
         return found;
       }),
   );
@@ -96,19 +205,136 @@ export function mcpServer(deps: Deps, viewer: Viewer): McpServer {
       }),
   );
 
-  const person = { ...viewer, login: async () => null };
+  for (const entry of tableAnswers()) {
+    server.registerTool(toolName(entry.path), { title: entry.title, description: describe(entry), inputSchema: shapeOf(entry) }, (args: Record<string, unknown>) =>
+      answer(async () => {
+        const found = await reportEntry(deps, viewer, String(args.owner), String(args.repo), key(entry.path, paramsOf(entry, args)));
+        if (found === null) throw new SiteError(404, "The Report does not hold that answer.", { reason: "not_in_report" });
+        return found;
+      }),
+    );
+  }
+
+  server.registerTool(
+    "search_commits",
+    {
+      title: "Search a repository's commits",
+      description: "A page of a Report's commits, newest first: by words in their messages, by a person's id, under a path, or between two times. Pass next as cursor for the following page.",
+      inputSchema: {
+        ...REPO,
+        q: z.string().max(200).optional().describe("Words the commit's message holds."),
+        person: z.number().int().nonnegative().optional().describe("Only this person's commits, by their id from the people answer."),
+        under: z.string().max(1000).optional().describe("Only commits that changed a file under this path, like src/."),
+        since: z.number().int().optional().describe("Only commits at or after this time, in Unix seconds."),
+        until: z.number().int().optional().describe("Only commits at or before this time, in Unix seconds."),
+        merges: z.union([z.literal(0), z.literal(1)]).optional().describe("1 for merge commits only, 0 for none."),
+        limit: z.number().int().min(1).max(100).optional().describe("How many commits, up to 100."),
+        cursor: z.string().max(100).optional().describe("The next value of the page before."),
+      },
+    },
+    ({ owner, repo, ...rest }) =>
+      answer(async () => {
+        const query = new URLSearchParams(Object.entries(rest).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)]])));
+        const found = await reportCommitPage(deps, viewer, owner, repo, commitAskOf(query));
+        return found.page;
+      }),
+  );
+
+  server.registerTool(
+    "list_pull_requests",
+    {
+      title: "List a repository's pull requests",
+      description: "A page of a repository's pull requests as the Site keeps them: filtered by state, author, words, label, base branch, size, review and staleness, sorted, with counts per state.",
+      inputSchema: {
+        ...REPO,
+        state: z.enum(["open", "merged", "closed", "all"]).optional(),
+        author: z.string().max(60).optional().describe("The author's GitHub login."),
+        q: z.string().max(200).optional().describe("Words in the title."),
+        page: z.number().int().min(1).max(10_000).optional(),
+        label: z.string().min(1).max(100).optional(),
+        base: z.string().min(1).max(250).optional().describe("The branch it merges into."),
+        draft: z.boolean().optional(),
+        sort: z.enum(["created", "updated", "merged", "closed", "size", "oldest", "comments"]).optional(),
+        size: z.enum(["xs", "s", "m", "l", "xl"]).optional(),
+        review: z.enum(["none", "reviewed", "approved", "changes"]).optional(),
+        stale: z.boolean().optional().describe("Only open pull requests nobody touched for a long while."),
+        ...span,
+      },
+    },
+    ({ owner, repo, ...ask }) => answer(() => listPulls(deps, viewer, owner, repo, ask)),
+  );
+
+  server.registerTool(
+    "pull_request_stats",
+    {
+      title: "A repository's pull request numbers",
+      description: "What a repository's pull requests add up to over the Window: opened, merged, how long merging and the first review took, the backlog, throughput, sizes and reviewer load.",
+      inputSchema: { ...REPO, ...span },
+    },
+    ({ owner, repo, ...ask }) => answer(() => pullStats(deps, viewer, owner, repo, ask)),
+  );
+
+  server.registerTool(
+    "pull_request_insight",
+    {
+      title: "Who holds a pull request's files",
+      description: "For one pull request: who holds the files it changes, the files that usually change with them but are not in it, and the commits that name it.",
+      inputSchema: { ...REPO, number: z.number().int().min(1) },
+    },
+    ({ owner, repo, number }) => answer(() => pullInsight(deps, viewer, owner, repo, number)),
+  );
+
+  server.registerTool(
+    "list_branches",
+    {
+      title: "List a repository's branches",
+      description: "A repository's branches as its last Build read them: each with how far it is ahead of and behind the default branch, its last commit and who made it.",
+      inputSchema: REPO,
+    },
+    ({ owner, repo }) => answer(() => branchesOf(deps, viewer, owner, repo)),
+  );
+
+  server.registerTool(
+    "compare_repositories",
+    {
+      title: "Compare repositories",
+      description: "Two to four repositories side by side: what the Site knows of each, its Vitals and its headline numbers, where it has a Report the viewer may read.",
+      inputSchema: { repos: z.array(z.string().regex(/^[^/\s]{1,100}\/[^/\s]{1,100}$/)).min(2).max(4).describe("The repositories, each as owner/name.") },
+    },
+    ({ repos }) =>
+      answer(async () => {
+        const found = await compareOf(deps, viewer, repos);
+        return Promise.all(
+          found.map(async (l) => {
+            if (!l.report) return { lookup: l, vitals: null, stats: null };
+            const [vitals, head] = await Promise.all([reportEntry(deps, viewer, l.owner, l.name, key("/api/vitals", {}), false).catch(() => null), reportHead(deps, viewer, l.owner, l.name).catch(() => null)]);
+            return { lookup: l, vitals, stats: head?.index.stats ?? null };
+          }),
+        );
+      }),
+  );
+
+  server.registerTool(
+    "read_org",
+    {
+      title: "Read an organisation",
+      description: "An organisation's or user's repositories as the person's own GitHub token lists them, each with its Vitals and people of the last 90 days where commitscape has a Report they may read. Needs a personal API token.",
+      inputSchema: { owner: z.string().regex(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/).describe("The GitHub organisation or user, like facebook.") },
+    },
+    ({ owner }) => answer(() => orgOf(deps, viewer, owner)),
+  );
 
   server.registerTool(
     "read_profile",
     {
       title: "Read a person's Profile",
       description:
-        "A GitHub user's Profile as commitscape last read it: pull requests opened and merged, reviews given, commits, lines in merged pull requests, active days, streaks, the repositories their work is in, languages by year, and who they review with. Public work only; a person commitscape has not read, or who chose to stay out of comparisons, is refused.",
+        "A GitHub user's Profile: pull requests opened and merged, reviews given, commits, lines in merged pull requests, active days, streaks, the repositories their work is in, languages by year, and who they review with. Public work only. With the Site's MCP token it is the copy commitscape last read; with a personal API token a copy older than a day is read again with that person's own GitHub token. Someone who chose to stay out of comparisons is refused.",
       inputSchema: { login: z.string().describe("The GitHub login, like gaearon.") },
     },
     ({ login }) =>
       answer(async () => {
-        const p = await readProfile(deps, person, login, true);
+        const p = await readProfile(deps, { ...reader, login: async () => null }, login, true);
         return { identity: p.identity, totals: p.totals, years: p.years, repositories: p.repositories.slice(0, 50), partners: p.partners, read: { at: p.fetchedAt, ...p.read } };
       }),
   );
@@ -121,7 +347,7 @@ export function mcpServer(deps: Deps, viewer: Viewer): McpServer {
         "Where each person stands in a repository commitscape has read, view by view and never combined: lines of theirs still at its head (Surviving Lines), pull requests merged, pull requests reviewed, lines added, commits. People who chose to stay out are left out.",
       inputSchema: REPO,
     },
-    ({ owner, repo }) => answer(() => standingsOf(deps, person, owner, repo)),
+    ({ owner, repo }) => answer(() => standingsOf(deps, { ...viewer, login: async () => null }, owner, repo)),
   );
 
   return server;
