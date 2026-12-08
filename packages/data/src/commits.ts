@@ -16,6 +16,7 @@ export type CommitQuery = {
   weekday?: number;
   hour?: number;
   merges?: 0 | 1;
+  mainline?: 0 | 1;
   under?: string;
   limit?: number;
 };
@@ -37,6 +38,7 @@ export type CommitRow = {
   subject: string;
   kind: number;
   merge: boolean;
+  mainline: boolean;
   files: number;
   added: number | null;
   removed: number | null;
@@ -64,6 +66,7 @@ export type Query = {
   weekday?: number;
   hour?: number;
   merges?: 0 | 1;
+  mainline?: 0 | 1;
 };
 
 export type Prepared = {
@@ -73,6 +76,7 @@ export type Prepared = {
   times: number[];
   offsets: number[];
   merge: boolean[];
+  mainline: boolean[];
   kind: number[];
 };
 
@@ -106,7 +110,7 @@ export function seqOf(cursor: string | null | undefined): number | null {
   return /^\d{1,10}$/.test(text) ? Number(text) : null;
 }
 
-export function prepare(list: Pick<CommitList, "subjects" | "people" | "person" | "times" | "offsets" | "merge" | "kind">): Prepared {
+export function prepare(list: Pick<CommitList, "subjects" | "people" | "person" | "times" | "offsets" | "merge" | "kind"> & Partial<Pick<CommitList, "mainline">>): Prepared {
   const who = list.people.map((p) => [p.person.name, p.person.login ?? "", ...p.emails].join(" ").toLowerCase());
   return {
     subjects: list.subjects.map((s) => s.toLowerCase()),
@@ -115,6 +119,7 @@ export function prepare(list: Pick<CommitList, "subjects" | "people" | "person" 
     times: list.times,
     offsets: list.offsets,
     merge: list.merge,
+    mainline: list.mainline ?? [],
     kind: list.kind,
   };
 }
@@ -131,6 +136,7 @@ export function search(p: Prepared, q: Query): Int32Array {
     if (q.from !== undefined && t < q.from) continue;
     if (q.to !== undefined && t > q.to) continue;
     if (q.merges === 0 && p.merge[i]) continue;
+    if (q.mainline !== undefined && (p.mainline[i] ?? true) !== (q.mainline === 1)) continue;
     if (q.weekday !== undefined || q.hour !== undefined || q.since !== undefined || q.until !== undefined) {
       const local = localTime(t, p.offsets[i] ?? 0);
       if (q.since !== undefined && local.day < q.since) continue;
@@ -172,7 +178,7 @@ export function listPager(list: CommitList, finder?: Finder): (query: CommitQuer
   const found = new Map<string, Promise<Int32Array>>();
   return async (query, cursor) => {
     const person = query.person === undefined ? undefined : list.people.findIndex((p) => p.person.id === query.person);
-    const q: Query = { text: wordsOf(query.q).join(" "), person: person === -1 ? -2 : person, kind: query.kind, from: query.from, to: query.to, since: query.since, until: query.until, weekday: query.weekday, hour: query.hour, merges: query.merges };
+    const q: Query = { text: wordsOf(query.q).join(" "), person: person === -1 ? -2 : person, kind: query.kind, from: query.from, to: query.to, since: query.since, until: query.until, weekday: query.weekday, hour: query.hour, merges: query.merges, mainline: query.mainline };
     const k = JSON.stringify(q);
     let rows = found.get(k);
     if (!rows) {
@@ -201,6 +207,7 @@ export function listPager(list: CommitList, finder?: Finder): (query: CommitQuer
         subject: list.subjects[i] ?? "",
         kind: list.kind[i] ?? 0,
         merge: list.merge[i] ?? false,
+        mainline: list.mainline?.[i] ?? true,
         files: list.files[i] ?? 0,
         added: list.added[i] ?? null,
         removed: list.removed[i] ?? null,

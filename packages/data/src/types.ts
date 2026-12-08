@@ -6,7 +6,7 @@ export type PersonRef = { id: number, name: string, colour: number | null, login
 
 export type Overview = { window: string, totals: Totals, languages: Array<Language>, commits: number, active_days: number, first_day: number, days: Array<number>, people: Array<PersonCommits>, timeline: Array<TimelineMoment>, facts: Array<Fact>, code_age: Array<QuarterLines>, };
 
-export type Totals = { commits: number, merges: number, people: number, files: number, code_files: number, code_lines: number, prose_lines: number, first_commit: number | null, last_commit: number | null, };
+export type Totals = { commits: number, merges: number, people: number, files: number, code_files: number, code_lines: number, prose_lines: number, first_commit: number | null, last_commit: number | null, off_mainline_commits: number, off_mainline_people: number, };
 
 export type Language = { name: string, lines: number, };
 
@@ -46,7 +46,7 @@ export type Coupled = { path: string, together: number, degree: number, };
 
 export type CommitLine = { id: string, time: number, person: PersonRef | null, };
 
-export type CommitList = { link: string | null, lines: boolean, kinds: Array<string>, people: Array<CommitPerson>, ids: Array<string>, times: Array<number>, offsets: Array<number>, person: Array<number>, subjects: Array<string>, kind: Array<number>, merge: Array<boolean>, files: Array<number>, added: Array<number | null>, removed: Array<number | null>, };
+export type CommitList = { link: string | null, lines: boolean, kinds: Array<string>, people: Array<CommitPerson>, ids: Array<string>, times: Array<number>, offsets: Array<number>, person: Array<number>, subjects: Array<string>, kind: Array<number>, merge: Array<boolean>, mainline: Array<boolean>, files: Array<number>, added: Array<number | null>, removed: Array<number | null>, };
 
 export type CommitPerson = { person: PersonRef, emails: Array<string>, };
 
