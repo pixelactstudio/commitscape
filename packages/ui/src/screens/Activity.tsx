@@ -10,7 +10,7 @@ import { Face } from "../components/Face";
 import { useLogin } from "../components/login";
 import { useData } from "../data";
 import { ICON } from "../design/tokens";
-import { Explain } from "../explain";
+import { Explain, KIND_WORDS, SCOPE_WORDS } from "../explain";
 import { grouped, many, share, within } from "../format";
 import { Panel } from "../kit/layout";
 import { Surface } from "../kit/primitives";
@@ -20,9 +20,6 @@ import { useReload } from "./reload";
 import { openers, type ScreenProps } from "./props";
 
 const WEEKDAYS = ["Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays", "Sundays"];
-
-const TYPED = new Set(["features", "fixes", "refactors", "performance", "style", "build", "chores"]);
-const CONVENTIONAL = 0.3;
 
 const hh = (h: number) => `${String(h % 24).padStart(2, "0")}:00`;
 
@@ -43,8 +40,9 @@ export function Activity({ params, route, go }: ScreenProps) {
   const personOf = (key: string | null) => stacks.find((s) => s.key === key)?.person ?? null;
   const commits = a.days.reduce((n, d) => n + d.reduce((m, v) => m + v, 0), 0);
   const told = a.kinds.reduce((n, k) => n + k.commits, 0);
-  const typed = a.kinds.filter((k) => TYPED.has(k.kind)).reduce((n, k) => n + k.commits, 0);
-  const kinds = told > 0 && typed >= (told + a.unclassified) * CONVENTIONAL;
+  const kinds = told > 0;
+  const classified = a.classified as Data["classified"] | undefined;
+  const scopes = a.scopes ?? [];
   const releases = a.releases.filter((r) => {
     const d = Math.floor(r.time / 86_400);
     return d >= a.first_day && d < a.first_day + a.days.length;
@@ -115,16 +113,39 @@ export function Activity({ params, route, go }: ScreenProps) {
       </Panel>
 
       {kinds && (
-        <Panel title="Kinds of work" description={`${share(typed, all)} of commits say their kind in a conventional prefix (feat:, fix:…)`}>
+        <Panel title="Kinds of work" description={classified ? classifiedLine(classified, span) : `${many(all, "commit", "commits")} ${span}`}>
           <KindsList kinds={a.kinds} all={all} />
           <Explain>
-            Judged from the files a commit changed first (only tests, only docs, only CI, only dependency manifests), and from its message when the files cannot tell. {grouped(a.unclassified)} commits could be told by
-            neither.
+            {KIND_WORDS} {grouped(a.unclassified)} commits could be told by none of these.
           </Explain>
+        </Panel>
+      )}
+
+      {classified && !kinds && classified.commits > 0 && (
+        <Panel title="Kinds of work" description={classifiedLine(classified, span)}>
+          <Explain>
+            {KIND_WORDS} Fewer than half of the commits {span} have one, so no breakdown is shown.
+          </Explain>
+        </Panel>
+      )}
+
+      {scopes.length > 0 && (
+        <Panel title="Scopes" description={`${many(a.scoped_commits, "commit", "commits")} of ${grouped(classified?.commits ?? all)} ${span} name a scope; ${many(a.scopes_total, "scope", "scopes")}${a.scopes_total > scopes.length ? `, the ${scopes.length} used most shown` : ""}`}>
+          <BarList
+            label="Commits by scope"
+            max={scopes[0]?.commits ?? 1}
+            items={scopes.map((x) => ({ key: x.scope, label: x.scope, value: x.commits, shown: `${grouped(x.commits)} · ${share(x.commits, a.scoped_commits)}`, title: `Commits of the scope ${x.scope}`, onClick: () => open.commits({ scope: x.scope }) }))}
+          />
+          <Explain>{SCOPE_WORDS} Select one for its commits.</Explain>
         </Panel>
       )}
     </ScreenFrame>
   );
+}
+
+function classifiedLine(c: Data["classified"], span: string): string {
+  const told = c.prefix + c.word + c.files;
+  return `${share(told, c.commits)} of ${many(c.commits, "commit", "commits")} ${span} have a kind: ${grouped(c.prefix)} by a conventional prefix, ${grouped(c.word)} by the first word, ${grouped(c.files)} by the files changed; ${grouped(c.unclassified)} unclassified`;
 }
 
 const NIGHT = new Set([22, 23, 0, 1, 2, 3, 4]);

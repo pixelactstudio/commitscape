@@ -8,6 +8,14 @@ export function Explain({ children }: { children: ReactNode }) {
   return <div className="fade rounded-e-sm border-s-3 border-accent-bg bg-accent-muted px-3 py-2 type-description [&_ul]:my-1 [&_ul]:ps-4">{children}</div>;
 }
 
+/** How a commit's Commit Kind is told, in words. */
+export const KIND_WORDS =
+  "The Commit Kind of each commit that is not a merge: from a conventional prefix (feat:, fix(parser):) when it has one, else from the first word of its subject once a leading scope ([DevTools], mm/slab:) is taken off (Fix, Add, Remove, Bump…), else from the files it changed (only tests, only docs, only CI or dependency files). Build is split into dependencies and CI by those files.";
+
+/** What a Commit Scope is, in words. */
+export const SCOPE_WORDS =
+  "The part of the code a commit names before its message: the scope of a conventional prefix (fix(parser): gives parser) or a leading one ([DevTools] Fix…, mm/slab: fix…), in lower case.";
+
 const RISK_WORDS = {
   hotspots:
     "A hotspot is a code file at HEAD (not prose, generated or a lockfile) changed at least 3 times in the Window, whose changes and lines are both in the top quarter of the code files changed in the Window. The list is ranked by changes times lines and keeps the top 50. Who changes it counts commits in the Window, leaving out merges, bulk commits and bots. Last changed counts the whole history. Every count here is of commits on the default branch; commits only other branches reach are left out.",

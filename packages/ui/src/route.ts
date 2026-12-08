@@ -72,6 +72,7 @@ export type Route = {
   merges?: string;
   branches?: string;
   kind?: string;
+  scope?: string;
   rank?: string;
   card?: string;
   concept?: string;
@@ -103,14 +104,14 @@ export type Route = {
   eco?: string;
 };
 
-export type Drill = Pick<Route, "who" | "since" | "until" | "weekday" | "hour" | "merges" | "under" | "kind">;
+export type Drill = Pick<Route, "who" | "since" | "until" | "weekday" | "hour" | "merges" | "under" | "kind" | "scope">;
 
-export const NO_DRILL: Drill = { who: undefined, since: undefined, until: undefined, weekday: undefined, hour: undefined, merges: undefined, under: undefined, kind: undefined };
+export const NO_DRILL: Drill = { who: undefined, since: undefined, until: undefined, weekday: undefined, hour: undefined, merges: undefined, under: undefined, kind: undefined, scope: undefined };
 
 export const NO_GIT: Pick<Route, "line" | "pr" | "page" | "branch" | "state" | "by" | "tab" | "author" | "prefix" | "bots" | "label" | "size" | "review" | "stale" | "draft"> = { line: undefined, pr: undefined, page: undefined, branch: undefined, state: undefined, by: undefined, tab: undefined, author: undefined, prefix: undefined, bots: undefined, label: undefined, size: undefined, review: undefined, stale: undefined, draft: undefined };
 
 const NUMBERS = ["from", "to", "person", "id", "who", "since", "until", "weekday", "hour", "at", "line", "pr", "page"] as const;
-const TEXTS = ["window", "folder", "path", "file", "q", "merges", "branches", "kind", "rank", "card", "concept", "cam", "branch", "under", "state", "by", "tab", "code", "win", "view", "author", "prefix", "bots", "lens", "label", "size", "review", "stale", "draft", "tag", "base", "status", "eco"] as const;
+const TEXTS = ["window", "folder", "path", "file", "q", "merges", "branches", "kind", "scope", "rank", "card", "concept", "cam", "branch", "under", "state", "by", "tab", "code", "win", "view", "author", "prefix", "bots", "lens", "label", "size", "review", "stale", "draft", "tag", "base", "status", "eco"] as const;
 
 export function toRoute(search: Record<string, unknown>): Route {
   const screen = (SCREENS as readonly unknown[]).includes(search.screen) ? (search.screen as Screen) : "overview";

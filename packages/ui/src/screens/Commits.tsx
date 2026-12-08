@@ -5,7 +5,7 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Switch } from "@astryxdesign/core/Switch";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
-import { CalendarRange, Clock, FileCode, FolderTree, GitMerge, Search, Users, X } from "lucide-react";
+import { CalendarRange, Clock, FileCode, FolderTree, GitMerge, Search, Tag, Users, X } from "lucide-react";
 import { UNKNOWN_PERSON, type CommitPage, type CommitQuery, type CommitRow as Row, type People, type PersonRef } from "@commitscape/data";
 import { Face } from "../components/Face";
 import { Key } from "../components/Key";
@@ -41,7 +41,7 @@ const hhmm = (at: number, offset: number) => {
   return `${String(Math.floor(local / 3600)).padStart(2, "0")}:${String(Math.floor((local % 3600) / 60)).padStart(2, "0")}`;
 };
 
-/** Every commit, newest first, as a table: found by words, person and kind, narrowed by the Window and by what a chart was clicked for, a page at a time from where the last one ended. */
+/** Every commit, newest first, as a table: found by words, person, kind and scope, narrowed by the Window and by what a chart was clicked for, a page at a time from where the last one ended. */
 export function Commits({ meta, route, params, go }: ScreenProps) {
   const source = useSource();
   const reload = useReload();
@@ -53,6 +53,7 @@ export function Commits({ meta, route, params, go }: ScreenProps) {
     q: asked.trim() || undefined,
     person: route.who ?? route.person,
     kind: route.kind === undefined ? undefined : Number(route.kind),
+    scope: route.scope,
     from: range.from,
     to: range.to,
     since: route.since,
@@ -94,6 +95,7 @@ export function Commits({ meta, route, params, go }: ScreenProps) {
     route.who !== undefined ||
     route.person !== undefined ||
     route.kind !== undefined ||
+    route.scope !== undefined ||
     route.since !== undefined ||
     route.until !== undefined ||
     route.weekday !== undefined ||
@@ -292,7 +294,7 @@ function Chip({ icon, children, onClear, label }: { icon: ReactNode; children: R
 function DrillChips({ route, go, onCode }: { route: Route; go: ScreenProps["go"]; onCode?: ((path: string) => void) | undefined }) {
   const ranged = route.since !== undefined || route.until !== undefined;
   const timed = route.weekday !== undefined || route.hour !== undefined;
-  if (!ranged && !timed && !route.under) return null;
+  if (!ranged && !timed && !route.under && !route.scope) return null;
   const days = ranged
     ? route.since === route.until && route.since !== undefined
       ? day(route.since)
@@ -311,6 +313,11 @@ function DrillChips({ route, go, onCode }: { route: Route; go: ScreenProps["go"]
       {timed && (
         <Chip icon={<Clock size={ICON.xs} aria-hidden />} label="Show every hour" onClear={() => go({ weekday: undefined, hour: undefined }, true)}>
           {when}, on the author’s clock
+        </Chip>
+      )}
+      {route.scope && (
+        <Chip icon={<Tag size={ICON.xs} aria-hidden />} label="Show commits of every scope" onClear={() => go({ scope: undefined }, true)}>
+          Scope <span className="mono">{route.scope}</span>
         </Chip>
       )}
       {route.under && (
