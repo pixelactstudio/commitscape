@@ -357,6 +357,22 @@ export const lentTokens = pgTable("lent_tokens", {
   until: seconds("until").notNull(),
 });
 
+export const apiTokens = pgTable(
+  "api_tokens",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    prefix: text("prefix").notNull(),
+    hash: text("hash").notNull().unique(),
+    createdAt: seconds("created_at").notNull(),
+    usedAt: seconds("used_at"),
+  },
+  (t) => [index("api_tokens_user").on(t.userId)],
+);
+
 export type GatheredGitHub = "read" | "not_asked" | "failed";
 export type GatheredState = "queued" | "done" | "failed";
 

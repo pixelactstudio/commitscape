@@ -26,6 +26,7 @@ import {
   type Storage,
 } from "@commitscape/server";
 import { lendToken } from "@commitscape/server";
+import { isTokenSession } from "./api-tokens";
 import { apiOf, askGitHub, GITHUB_TTL, type GitHubConfig } from "./github";
 import { SiteError } from "./http";
 import { allow, RANGE_LIMIT } from "./limits";
@@ -120,17 +121,34 @@ export async function known(deps: Deps, owner: string, name: string, address?: s
   return saved ?? null;
 }
 
-/** Whether GitHub shows the signed-in person this repository, remembered for five minutes. */
+const tokenAccess = new Map<string, { allowed: boolean; until: number }>();
+const TOKEN_ACCESS_KEPT = 10_000;
+
+async function askAccess(deps: Deps, scope: string, token: string, owner: string, name: string, githubId?: number | null): Promise<boolean> {
+  const answer = await cachedGet<{ id?: unknown }>(deps.db, { url: `${apiOf(deps.github)}/repos/${owner}/${name}`, token, scope, ttl: GITHUB_TTL.access, fetcher: deps.github.fetcher });
+  let allowed = answer.status >= 200 && answer.status < 300;
+  if (allowed && githubId) allowed = answer.body?.id === githubId;
+  return allowed;
+}
+
+/** Whether GitHub shows the signed-in person this repository, remembered for five minutes; for an API token in memory, as it has no session row. */
 export async function canSee(deps: Deps, sessionId: string, token: string, owner: string, name: string, githubId?: number | null): Promise<boolean> {
   const id = `${owner}/${name}`.toLowerCase();
+  if (isTokenSession(sessionId)) {
+    const at = `${sessionId}|${id}`;
+    const hit = tokenAccess.get(at);
+    if (hit && hit.until > now()) return hit.allowed;
+    const allowed = await askAccess(deps, `session:${sessionId}`, token, owner, name, githubId);
+    if (tokenAccess.size >= TOKEN_ACCESS_KEPT) tokenAccess.clear();
+    tokenAccess.set(at, { allowed, until: now() + ACCESS_FOR });
+    return allowed;
+  }
   const [kept] = await deps.db
     .select()
     .from(access)
     .where(and(eq(access.sessionId, sessionId), eq(access.repoId, id)));
   if (kept && kept.until > now()) return kept.allowed;
-  const answer = await cachedGet<{ id?: unknown }>(deps.db, { url: `${apiOf(deps.github)}/repos/${owner}/${name}`, token, scope: `session:${sessionId}`, ttl: GITHUB_TTL.access, fetcher: deps.github.fetcher });
-  let allowed = answer.status >= 200 && answer.status < 300;
-  if (allowed && githubId) allowed = answer.body?.id === githubId;
+  const allowed = await askAccess(deps, `session:${sessionId}`, token, owner, name, githubId);
   const until = now() + ACCESS_FOR;
   await deps.db
     .insert(access)
