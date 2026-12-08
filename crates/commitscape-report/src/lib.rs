@@ -1,4 +1,5 @@
 pub mod api;
+pub mod catalog;
 pub mod export;
 pub mod lists;
 pub mod pack;
