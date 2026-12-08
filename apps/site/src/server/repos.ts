@@ -30,6 +30,7 @@ import { isTokenSession } from "./api-tokens";
 import { apiOf, askGitHub, GITHUB_TTL, type GitHubConfig } from "./github";
 import { SiteError } from "./http";
 import { allow, RANGE_LIMIT } from "./limits";
+import { checkAsked, missingReason } from "./catalog";
 import { askedKey, isKept, isRange, keptEntry, keptText, packedOf, withPack, wholeDays } from "./answers";
 import { GATHERING, gatheredEntry } from "./gathered";
 import { answerTimed } from "./telemetry";
@@ -302,13 +303,13 @@ export async function readable(deps: Deps, viewer: Viewer, owner: string, name: 
   const id = idOf(owner, name);
   let row = await rowOf(deps.db, id);
   if (refresh && row && !row.installationId && (row.factsAt ?? 0) < now() - FACTS_FOR) row = (await refreshed(deps, viewer, id, owner, name)) ?? row;
-  if (!row?.reportKey) throw new SiteError(404, NO_REPORT);
+  if (!row?.reportKey) throw new SiteError(404, NO_REPORT, { reason: "no_report" });
   if (row.isPrivate || row.installationId) {
     const s = await viewer.session();
     const token = s ? await viewer.token() : null;
-    if (row.isPrivate && (!s || !token || !(await canSee(deps, s.id, token, row.owner, row.name, row.githubId)))) throw new SiteError(404, NO_REPORT);
+    if (row.isPrivate && (!s || !token || !(await canSee(deps, s.id, token, row.owner, row.name, row.githubId)))) throw new SiteError(404, NO_REPORT, { reason: "no_report" });
   } else if (row.status !== "ok") {
-    throw new SiteError(404, NO_REPORT);
+    throw new SiteError(404, NO_REPORT, { reason: "no_report" });
   }
   await sawView(deps, row);
   return row as Row & { reportKey: string };
@@ -326,7 +327,7 @@ export async function reportHead(deps: Deps, viewer: Viewer, owner: string, name
       .from(repoPeople)
       .where(and(eq(repoPeople.repoId, row.id), eq(repoPeople.reportKey, row.reportKey))),
   ]);
-  if (!index) throw new SiteError(404, NO_REPORT);
+  if (!index) throw new SiteError(404, NO_REPORT, { reason: "no_report" });
   return { at: row.reportAt ?? 0, index, private: row.isPrivate, ranges: row.indexId !== null, logins: people.flatMap((p) => (p.login ? [[p.id, p.login] as [number, string]] : [])) };
 }
 
@@ -339,8 +340,9 @@ export type SentAnswer = { packed: Packed | null; etag: string; cacheControl: st
 
 function questionOf(key: string): ReturnType<typeof askedKey> {
   const asked = askedKey(key);
-  if (!asked.path.startsWith("/api/")) throw new SiteError(400, "That is not a question a Report answers.");
-  if (isRange(asked.params) && !wholeDays(asked.params)) throw new SiteError(400, NOT_WHOLE_DAYS);
+  if (!asked.path.startsWith("/api/")) throw new SiteError(400, "That is not a question a Report answers.", { reason: "unknown_answer" });
+  if (isRange(asked.params) && !wholeDays(asked.params)) throw new SiteError(400, NOT_WHOLE_DAYS, { reason: "bad_range" });
+  checkAsked(asked.path, asked.params);
   return asked;
 }
 
@@ -419,7 +421,7 @@ export async function reportAnswer(deps: Deps, viewer: Viewer, owner: string, na
   const tagOf = (version: string) => `"${sha256(`${version}\n${asked.key}`).slice(0, 32)}"`;
   if (JOINED_PATHS.includes(asked.path)) {
     const value = await joinedEntry(deps, viewer, row, asked, started);
-    if (value === null) throw new SiteError(404, NOT_IN_REPORT);
+    if (value === null) throw new SiteError(404, NOT_IN_REPORT, { reason: missingReason(asked.path) });
     const text = JSON.stringify(value);
     const etag = tagOf(sha256(text));
     const joinedControl = row.isPrivate ? "private, max-age=60" : "public, max-age=60";
@@ -429,7 +431,7 @@ export async function reportAnswer(deps: Deps, viewer: Viewer, owner: string, na
   if (isGatheredPath(asked.path)) {
     const got = await gatheredEntry(deps, viewer, row, `${asked.path}?`);
     if (got.kind === "gathering") return { packed: await packed(packText(JSON.stringify(GATHERING))), etag: tagOf("gathering"), cacheControl: "no-store", status: 202 };
-    if (got.kind === "none" || got.value === null) throw new SiteError(404, NOT_IN_REPORT);
+    if (got.kind === "none" || got.value === null) throw new SiteError(404, NOT_IN_REPORT, { reason: missingReason(asked.path) });
     const etag = tagOf(got.version);
     const gatheredControl = row.isPrivate ? "private, max-age=300" : "public, max-age=300";
     if (matches(seen, etag)) return { packed: null, etag, cacheControl: gatheredControl };
@@ -442,7 +444,7 @@ export async function reportAnswer(deps: Deps, viewer: Viewer, owner: string, na
       const etag = tagOf(pack);
       if (matches(seen, etag)) return { packed: null, etag, from: "unchanged" as const };
       const made = await packedAnswer(deps, viewer, pack, asked);
-      if (!made) throw new SiteError(404, NOT_IN_REPORT);
+      if (!made) throw new SiteError(404, NOT_IN_REPORT, { reason: missingReason(asked.path) });
       return { packed: made, etag, from: "engine" as const };
     },
     row.reportAt,
@@ -455,7 +457,7 @@ export async function reportAnswer(deps: Deps, viewer: Viewer, owner: string, na
   const etag = tagOf(row.reportKey);
   if (matches(seen, etag)) return { packed: null, etag, cacheControl };
   const kept = await keptEntry(`${row.reportKey}#${asked.key}`, fromReport(deps, row.reportKey, asked), true);
-  if (!kept) throw new SiteError(404, NOT_IN_REPORT);
+  if (!kept) throw new SiteError(404, NOT_IN_REPORT, { reason: missingReason(asked.path) });
   const sent = { packed: await packedOf(kept), etag, cacheControl };
   answerTimed(asked.path, "report", performance.now() - started);
   return sent;
