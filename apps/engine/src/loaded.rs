@@ -140,6 +140,8 @@ impl Held for LoadedPack {
     }
 
     fn coupling(&self, a: &Analysis<'_>) -> Arc<Coupling> {
-        kept_or_made(&self.couplings, a, || a.coupling())
+        kept_or_made(&self.couplings, a, || {
+            commitscape_report::sections::risk::coupled(a)
+        })
     }
 }

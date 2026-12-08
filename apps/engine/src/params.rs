@@ -18,9 +18,9 @@ pub type Params = BTreeMap<String, Option<Param>>;
 
 pub type Asked = BTreeMap<String, Param>;
 
-const ASKED: [&str; 14] = [
-    "window", "from", "to", "id", "path", "base", "tag", "list", "top", "offset", "sort", "prefix",
-    "roles", "strength",
+const ASKED: [&str; 15] = [
+    "window", "from", "to", "id", "path", "base", "tag", "rank", "list", "top", "offset", "sort",
+    "prefix", "roles", "strength",
 ];
 
 pub const TOP_MAX: f64 = lists::TOP_MAX as f64;
