@@ -309,6 +309,13 @@
       "when": 1796738014509,
       "tag": "0043_slimy_venom",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796763613214,
+      "tag": "0044_cultured_zaladane",
+      "breakpoints": true
     }
   ]
 }

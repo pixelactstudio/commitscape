@@ -166,9 +166,9 @@ export type OwnerRule = { pattern: string, owners: Array<PersonRef>, };
 
 export type CodeOwnersBasis = { window: string, from: string, fell_back: boolean, commits: number, folders: number, min_commits: number, min_share: number, max_owners: number, active_days: number, active: number, last_commit: number | null, why_none: string | null, };
 
-export type Releases = { tags: Array<ReleaseRow>, main_family: string | null, families: Array<FamilyCount>, unreleased: Unreleased | null, lists: { [key in string]: ListPage }, };
+export type Releases = { tags: Array<ReleaseRow>, main_family: string | null, families: Array<FamilyCount>, unreleased: Unreleased | null, summary: ReleaseSummary, lists: { [key in string]: ListPage }, };
 
-export type ReleaseRow = { name: string, time: number, commit: string, version: boolean, mainline: boolean, base: string | null, commits: number, people: number, first_time: number, why_empty: string | null, family: string | null, major: number | null, minor: number | null, patch: number | null, pre: string | null, line: string | null, channel: Channel | null, step: Step | null, range: RangeBy | null, };
+export type ReleaseRow = { name: string, time: number, commit: string, version: boolean, mainline: boolean, base: string | null, commits: number, people: number, first_time: number, why_empty: string | null, family: string | null, major: number | null, minor: number | null, patch: number | null, pre: string | null, line: string | null, channel: Channel | null, step: Step | null, range: RangeBy | null, merges: number, files: number, lines_added: number | null, lines_removed: number | null, lines_note: string | null, kinds: Array<KindCount>, scopes: Array<ScopeCount>, days_since_base: number | null, wait_median_days: number | null, wait_p90_days: number | null, breaking: number, reverts: number, areas: Array<RowArea>, };
 
 export type FamilyCount = { family: string | null, tags: number, stable: number, newest: string | null, };
 
@@ -180,13 +180,25 @@ export type Step = "major" | "minor" | "patch";
 
 export type RangeBy = "mainline" | "ancestry";
 
-export type ReleaseReport = { tag: string, base: string | null, tag_time: number, base_time: number | null, range: RangeBy, diverged: boolean, commits: number, merges: number, people: Array<ReleasePerson>, bots: Array<PersonCommits>, areas: Array<ReleaseArea>, kinds: Array<KindCount>, classified: Classified, scopes: Array<ScopeCount>, scopes_total: number, scoped_commits: number, files: number, lines_added: number | null, lines_removed: number | null, lines_note: string | null, thanks: string, notes: string, notes_lines: number, notes_left: number, notes_by: NotesBy, why_empty: string | null, lists: { [key in string]: ListPage }, };
+export type ReleaseReport = { tag: string, base: string | null, tag_time: number, base_time: number | null, range: RangeBy, diverged: boolean, commits: number, merges: number, people: Array<ReleasePerson>, bots: Array<PersonCommits>, areas: Array<ReleaseArea>, kinds: Array<KindCount>, classified: Classified, scopes: Array<ScopeCount>, scopes_total: number, scoped_commits: number, files: number, lines_added: number | null, lines_removed: number | null, lines_note: string | null, thanks: string, notes: string, notes_lines: number, notes_left: number, notes_by: NotesBy, why_empty: string | null, days_since_base: number | null, wait_median_days: number | null, wait_p90_days: number | null, breaking: number, reverts: number, pulls: Array<NotePull>, lists: { [key in string]: ListPage }, };
 
 export type ReleasePerson = { person: PersonRef, commits: number, lines_added: number | null, lines_removed: number | null, first_time: boolean, state: Presence, last_commit: number | null, };
 
 export type ReleaseArea = { folder: string, commits: number, files: number, lines_added: number | null, lines_removed: number | null, };
 
 export type NotesBy = "kind" | "scope" | "area";
+
+export type ReleaseSummary = { family: string | null, years: Array<YearEvents>, events: number, in_year: number, typical_gap_days: number | null, typical_gap_days_all: number | null, since_last_days: number | null, patches: number, quick_patches: number, event_hours: number, quick_days: number, };
+
+export type YearEvents = { year: number, stable: number, pre_release: number, stable_tags: number, pre_release_tags: number, };
+
+export type RowArea = { folder: string, commits: number, };
+
+export type NotePull = { number: number, commit: string, };
+
+export type Released = { commit: string, subject: string, time: number, mainline: boolean, stable: HeldIn | null, any: HeldIn | null, tags: number, why: string | null, };
+
+export type HeldIn = { name: string, time: number, family: string | null, channel: Channel | null, days: number | null, };
 
 export type Org = { owner: string, read_at: number, rows: Array<OrgRow>, };
 

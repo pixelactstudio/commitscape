@@ -113,6 +113,7 @@ export const repositories = pgTable(
     pullsCursor: text("pulls_cursor"),
     pullsMark: text("pulls_mark"),
     pullsVersion: integer("pulls_version").notNull().default(0),
+    releasesReadAt: seconds("releases_read_at"),
     indexId: integer("index_id"),
     reportMeta: jsonb("report_meta").$type<Meta>(),
     reportStats: jsonb("report_stats").$type<BuildStats>(),
@@ -285,6 +286,21 @@ export const pullRequests = pgTable(
     comments: integer("comments"),
   },
   (t) => [primaryKey({ columns: [t.repoId, t.number] }), index("pull_requests_head").on(t.repoId, t.headRef)],
+);
+
+export const githubReleases = pgTable(
+  "github_releases",
+  {
+    repoId: text("repo_id")
+      .notNull()
+      .references(() => repositories.id, { onDelete: "cascade" }),
+    tag: text("tag").notNull(),
+    name: text("name"),
+    prerelease: boolean("prerelease").notNull(),
+    publishedAt: seconds("published_at"),
+    url: text("url").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.repoId, t.tag] })],
 );
 
 export const pullReviews = pgTable(
