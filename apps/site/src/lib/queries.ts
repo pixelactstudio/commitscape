@@ -9,6 +9,7 @@ import { getMyChoices, getStandings } from "#/functions/standings";
 import { getCardGallery } from "#/functions/cards";
 import { getSharedWork, getWork } from "#/functions/work";
 import { getVersus } from "#/functions/versus";
+import { getCompare } from "#/functions/compare";
 import { getDayCommits, getEngine, getFullProfile, getProfile, getProfileLookup, getTraits, getWrapped } from "#/functions/profiles";
 
 const running = (l: Lookup | undefined) => !!l?.build && (l.build.state === "queued" || l.build.state === "running");
@@ -84,3 +85,11 @@ export const dayCommitsQuery = (login: string, day: number) =>
   queryOptions({ queryKey: ["day-commits", login.toLowerCase(), day], queryFn: () => getDayCommits({ data: { login, day } }), staleTime: 5 * 60_000 });
 
 export const dashboardQuery = () => queryOptions({ queryKey: ["dashboard"], queryFn: () => getDashboard(), staleTime: 30_000 });
+
+export const compareQuery = (repos: string[]) =>
+  queryOptions({
+    queryKey: ["compare", ...repos.map((r) => r.toLowerCase())],
+    queryFn: () => getCompare({ data: { repos } }),
+    staleTime: 30_000,
+    refetchInterval: (q) => (q.state.data?.some((l) => running(l)) ? 2000 : false),
+  });

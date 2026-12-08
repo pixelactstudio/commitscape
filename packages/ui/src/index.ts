@@ -48,3 +48,5 @@ export { CODE_SHUT, codeLink, codePath } from "./code/address";
 export { readText } from "./code/data";
 export { plainMarkdown } from "./code/markdown";
 export { highlight, slotClass, syntaxSheet, type Marked } from "./git/highlight";
+export { CompareView } from "./compare/CompareView";
+export { ASKING, COMPARED, compareEntries, NOT_ASKED, NOT_HELD, READING, type CompareEntry } from "./compare/model";

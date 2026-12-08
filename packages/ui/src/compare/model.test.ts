@@ -1,0 +1,82 @@
+import { describe, expect, test } from "vitest";
+import { NOT_IN_REPORT, readShared, type Affiliation, type Lookup, type Responses, type Vitals } from "@commitscape/data";
+import fixture from "./fixtures/compare.json";
+import { absentOf, ASKING, compareEntries, gotOf, NOT_ASKED, NOT_HELD, READING, rowsOf, statusOf, strongest, type Cell, type Column } from "./model";
+
+const bundle = new TextEncoder().encode(JSON.stringify(fixture));
+
+const vitals = fixture.reports[0]?.data["/api/vitals?"] as Vitals;
+
+const value = (n: number | null): Cell => ({ kind: "value", text: String(n), n });
+
+async function columnsOf(): Promise<Column[]> {
+  const shared = await readShared(bundle);
+  if (shared.kind !== "compare") throw new Error("not a compare bundle");
+  return Promise.all(
+    compareEntries(shared.reports, "share:t").map(async ({ source }) => {
+      if (!source) throw new Error("no source");
+      const ask = async <T,>(path: string) => source.get<T>(path, {}).then((data) => ({ data, error: null }), (err: Error) => ({ data: null, error: err.message }));
+      return { absent: null, vitals: gotOf(await ask<Vitals>("/api/vitals")), affiliation: gotOf(await ask("/api/affiliation")), responses: gotOf(await ask<Responses>("/api/responses")) } as Column;
+    }),
+  );
+}
+
+describe("the strongest of a row", () => {
+  test("is the highest or lowest known number, every column holding it, and none for a tie or a single number", () => {
+    expect(strongest([value(3), value(5), value(5)], "higher")).toEqual([1, 2]);
+    expect(strongest([value(3), value(5), value(null)], "lower")).toEqual([0]);
+    expect(strongest([value(4), value(4)], "higher")).toEqual([]);
+    expect(strongest([value(4), { kind: "note", words: ASKING }], "higher")).toEqual([]);
+    expect(strongest([value(1), value(2)], null)).toEqual([]);
+  });
+});
+
+describe("a repository's Status", () => {
+  test("is Archived when GitHub says so, over the history's", () => {
+    expect(statusOf(vitals, null)).toBe("active");
+    expect(statusOf(vitals, { archived: false } as Responses)).toBe("active");
+    expect(statusOf(vitals, { archived: true } as Responses)).toBe("archived");
+  });
+});
+
+describe("a column without numbers", () => {
+  test("says why: being read, not found, or private", () => {
+    const lookup = (over: Partial<Lookup>) => ({ status: "ok", build: null, ...over }) as Lookup;
+    expect(absentOf(lookup({ build: { id: "b", state: "running", step: null, reason: null, requestedAt: 1 } }))).toBe(READING);
+    expect(absentOf(lookup({}))).toBe(READING);
+    expect(absentOf(lookup({ status: "not_found" }))).toBe("Not found");
+    expect(absentOf(lookup({ status: "private" }))).toMatch(/^Private/);
+    expect(absentOf(undefined)).toBe(NOT_HELD);
+  });
+
+  test("an answer still being gathered asks GitHub, a missing or null one was not asked, and a missing Head Section is not in the Report", () => {
+    const base: Column = { absent: null, vitals: gotOf({ data: vitals, error: null }), affiliation: gotOf<Affiliation>({ data: null, error: NOT_IN_REPORT }), responses: gotOf({ data: { gathering: true } as unknown as Responses, error: null }) };
+    const cell = (c: Column, key: string) => rowsOf([c])[rowsOf([c]).findIndex((r) => r.key === key)]?.cells[0];
+    expect(cell(base, "issues")).toEqual({ kind: "note", words: ASKING });
+    expect(cell(base, "work")).toEqual({ kind: "note", words: NOT_HELD });
+    expect(cell({ ...base, responses: gotOf({ data: null as unknown as Responses, error: null }) }, "reviews")).toEqual({ kind: "note", words: NOT_ASKED });
+    expect(cell({ ...base, responses: gotOf<Responses>({ data: null, error: NOT_IN_REPORT }) }, "merges")).toEqual({ kind: "note", words: NOT_ASKED });
+    expect(cell({ ...base, absent: READING }, "status")).toEqual({ kind: "note", words: READING });
+  });
+});
+
+describe("a Shared compare bundle", () => {
+  test("reads each Report through its own source, and marks each row's strongest without an overall winner", async () => {
+    const shared = await readShared(bundle);
+    if (shared.kind !== "compare") throw new Error("not a compare bundle");
+    const entries = compareEntries(shared.reports, "share:t");
+    expect(entries.map((e) => [e.name, e.href, e.source?.id])).toEqual([
+      ["acme/rockets", "/gh/acme/rockets", "share:t:0"],
+      ["acme/fuel", "/gh/acme/fuel", "share:t:1"],
+    ]);
+    const rows = Object.fromEntries(rowsOf(await columnsOf()).map((r) => [r.key, r]));
+    expect(rows.status?.cells.map((c) => c.kind === "value" && c.text)).toEqual(["Active", "Quiet"]);
+    expect(rows.status?.strongest).toEqual([0]);
+    expect(rows.old?.strongest).toEqual([0]);
+    expect(rows.work?.cells.map((c) => c.kind === "value" && c.text)).toEqual(["company-led (acme.example)", "community"]);
+    expect(rows.work?.strongest).toEqual([]);
+    expect(rows.issues?.cells[1]).toEqual({ kind: "note", words: NOT_ASKED });
+    expect(rows.issues?.strongest).toEqual([]);
+    expect(rows.trend?.cells[0]).toMatchObject({ kind: "value", n: 145 });
+  });
+});

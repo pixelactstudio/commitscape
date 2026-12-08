@@ -136,7 +136,7 @@ function SharedReport() {
   if (state.kind === "open") {
     const expires = left(state.expiresAt);
     const actions = <Button label={deleting ?? "Delete"} variant="destructive" icon={<Icon icon={Trash2} size="sm" />} onClick={() => void remove()} isDisabled={deleting === "Deleting…"} tooltip="Take it down now, for everyone with the link" />;
-    return <SharedBundle shared={state.shared} actions={actions} report={(report) => <OpenReport id={id} report={report} expires={expires} actions={actions} where={where} go={go} link={link} />} />;
+    return <SharedBundle id={id} shared={state.shared} actions={actions} report={(report) => <OpenReport id={id} report={report} expires={expires} actions={actions} where={where} go={go} link={link} />} />;
   }
   if (state.kind === "opening") {
     const slots: WorkspaceSlots = { label: "A Shared Report", identity: <Identity name={<Skeleton height={16} width={140} radius={1} />} />, bar: <span className="type-label text-secondary">Unlocking it in this browser…</span>, link };

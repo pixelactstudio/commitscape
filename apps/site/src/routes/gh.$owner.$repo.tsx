@@ -6,7 +6,7 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
-import { Check, Download, ExternalLink, FileCode, History } from "lucide-react";
+import { Check, Columns3, Download, ExternalLink, FileCode, History } from "lucide-react";
 import { FAILURE_WORDS, PRODUCT, VIEWS, type GitStatus, type Lookup, type View } from "@commitscape/data";
 import { App, CARDS, codeLink, dataQuery, date, GIT_SCREENS, gitKeyOf, hallOfFameCardSize, InlineLink, paramsOf, primaryRequest, pullAskOf, pullStatsAskOf, queryOf, Quiet, screensOf, REPO_CARDS, REPO_COMPACT_SIZE, REPO_STATS_SIZE, repoFacesCardSize, Leaderboard, Panel, SCREEN_SKELETONS, ScreenColumn, ScreenHeader, SourceContext, TITLES, toRoute, toSearch, Workspace, type Route as Where, type WorkspaceSlots } from "@commitscape/ui";
 import { startBuild } from "#/functions/repos";
@@ -226,6 +226,7 @@ function Report({ lookup, owner, repo, at, busy, slots: base, notice, counting }
   const actions = (
     <>
       {shareable && <HallShare owner={lookup.owner} repo={lookup.name} people={people} label="Share" variant="primary" />}
+      <Button label="Compare" variant="secondary" icon={<Icon icon={Columns3} size="sm" />} href={`/compare?repos=${lookup.owner}/${lookup.name}`} tooltip="Put it side by side with other repositories" />
       <GitHubButton owner={lookup.owner} repo={lookup.name} />
     </>
   );

@@ -94,7 +94,7 @@ export function fakeGitHub(port: number, appPublicKey: string): Promise<Server> 
     else if (id === "acme/private-thing") body = as === "alice" && fake.aliceSees ? recorded("acme-private-thing") : null;
     else if (id === "acme/secret") body = as === "alice" ? repo(owner, name, 10, { private: true, visibility: "private" }) : null;
     else if (id === "acme/huge") body = repo(owner, name, 5_000_000);
-    else if (id === "acme/slow" || id === "acme/tags" || /^acme\/r\d+$/.test(id)) body = repo(owner, name, 10);
+    else if (id === "acme/slow" || id === "acme/tags" || id === "acme/rockets" || id === "acme/fuel" || id === "acme/engines" || /^acme\/r\d+$/.test(id)) body = repo(owner, name, 10);
     else body = null;
     if (!body) return send(404, { message: "Not Found" });
     if (part === "/languages") return send(200, id === "acme/ownership" ? { Text: 2400, Shell: 600 } : {});
