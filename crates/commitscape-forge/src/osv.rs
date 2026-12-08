@@ -143,8 +143,8 @@ pub fn cvss3_score(vector: &str) -> Option<f64> {
         Some("N") => Some(0.0),
         _ => None,
     };
-    let iss = 1.0 - (1.0 - cia("C")?) * (1.0 - cia("I")?) * (1.0 - cia("A")?);
-    let impact = if changed {
+    let iss: f64 = 1.0 - (1.0 - cia("C")?) * (1.0 - cia("I")?) * (1.0 - cia("A")?);
+    let impact: f64 = if changed {
         7.52 * (iss - 0.029) - 3.25 * (iss - 0.02).powi(15)
     } else {
         6.42 * iss
@@ -152,7 +152,7 @@ pub fn cvss3_score(vector: &str) -> Option<f64> {
     if impact <= 0.0 {
         return Some(0.0);
     }
-    let exploitability = 8.22 * av * ac * pr * ui;
+    let exploitability: f64 = 8.22 * av * ac * pr * ui;
     Some(if changed {
         round_up((1.08 * (impact + exploitability)).min(10.0))
     } else {
