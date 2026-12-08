@@ -662,6 +662,14 @@ fn deps_offline_lists_every_manifests_dependencies_and_asks_nobody() {
     git(&["commit", "-q", "-m", "shop"]);
     let no_gh = dir.path().join("bin");
     std::fs::create_dir_all(&no_gh).expect("an empty folder");
+    #[cfg(unix)]
+    {
+        let found = std::env::var_os("PATH")
+            .map(|p| std::env::split_paths(&p).map(|d| d.join("git")).find(|g| g.is_file()))
+            .unwrap_or_default()
+            .expect("git on the PATH");
+        std::os::unix::fs::symlink(found, no_gh.join("git")).expect("git linked");
+    }
     let run = commitscape()
         .env("PATH", &no_gh)
         .args([
@@ -683,9 +691,11 @@ fn deps_offline_lists_every_manifests_dependencies_and_asks_nobody() {
     assert_eq!(deps["osv"], "not_asked");
     assert_eq!(deps["read_at"], 1_765_000_000);
     assert_eq!(deps["summary"]["total"], 3);
-    assert_eq!(deps["history"]["read"], true);
-    assert_eq!(deps["history"]["added"], 3);
-    assert_eq!(deps["packages"][0]["git"]["added_by"], "Ann");
+    if cfg!(unix) {
+        assert_eq!(deps["history"]["read"], true, "{}", deps["history"]["why"]);
+        assert_eq!(deps["history"]["added"], 3);
+        assert_eq!(deps["packages"][0]["git"]["added_by"], "Ann");
+    }
     assert_eq!(
         deps["manifests"],
         serde_json::json!(["Cargo.toml", "web/package.json"])
