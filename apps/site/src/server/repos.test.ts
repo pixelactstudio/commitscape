@@ -74,7 +74,7 @@ describe("renamed and moved repositories", () => {
     await deps.db.insert(repositories).values({ id: "acme/rocket", owner: "acme", name: "rocket", githubId: 1, reportKey: key, reportAt: now() - 2 * 86400, factsAt: 0 });
     await deps.storage.put(`${key}/index.json`, "{}", { type: "application/json" });
     vi.stubGlobal("fetch", fakeGitHub({ "/repos/acme/rocket": repoFacts(1, { full_name: "Acme/Missile" }) }).fetcher);
-    const started = await requestBuild(deps, signedIn(), "acme", "rocket");
+    const started = await requestBuild(deps, signedIn({ token: async () => "ghu_member" }), "acme", "rocket");
     expect(started).toMatchObject({ id: "acme/missile", owner: "Acme", name: "Missile", build: { state: "queued" } });
     expect((await deps.db.select().from(builds)).map((b) => b.repoId)).toEqual(["acme/missile"]);
     expect((await deps.db.select().from(repositories)).map((r) => [r.id, r.reportKey])).toEqual([["acme/missile", key]]);
@@ -123,7 +123,7 @@ describe("a Report's head", () => {
     const jobs: BuildJob[] = [];
     const deps = await testDeps({ queue: async () => ({ send: async (job) => void jobs.push(job) }) });
     await deps.db.insert(repositories).values({ id: "acme/rocket", owner: "acme", name: "rocket", factsAt: now(), facts: facts("acme/rocket") });
-    await requestBuild(deps, signedIn(), "acme", "rocket");
+    await requestBuild(deps, signedIn({ token: async () => "ghu_member" }), "acme", "rocket");
     expect(jobs).toEqual([{ buildId: expect.any(String), repoId: "acme/rocket", userId: "u1" }]);
   });
 });
