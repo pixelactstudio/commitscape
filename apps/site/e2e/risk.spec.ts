@@ -96,6 +96,8 @@ test("the Risk screen in light and dark, on a phone too", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Hotspots" }).getByRole("row")).not.toHaveCount(0);
   await page.getByRole("region", { name: "Who knows this path" }).getByRole("textbox").fill("src/app.ts");
   await expect(page.getByRole("region", { name: "Who knows this path" }).getByText("Who changes it")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your CODEOWNERS against the history" })).toBeVisible();
+  await expect(page.getByText(/has no CODEOWNERS file|names an owner for|name an owner for/)).toBeVisible();
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.screenshot({ path: join(shots, `risk-${scheme}.png`), fullPage: true });

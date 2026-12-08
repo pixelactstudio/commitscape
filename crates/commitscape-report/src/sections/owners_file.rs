@@ -185,10 +185,10 @@ fn people_named(index: &Index, login_of: &HashMap<AuthorId, String>, name: &str)
     }
 }
 
-fn folder_owners(rules: &[FileRule], paths: &[String], dir: &str) -> Option<Vec<String>> {
+fn folder_owners(owned: &[(&String, Option<&FileRule>)], dir: &str) -> Option<Vec<String>> {
     let mut counts: BTreeMap<Vec<String>, u32> = BTreeMap::new();
-    for p in paths.iter().filter(|p| p.starts_with(dir)) {
-        let owners = owning(rules, p).map(|r| r.owners.clone()).unwrap_or_default();
+    for (_, rule) in owned.iter().filter(|(p, _)| p.starts_with(dir)) {
+        let owners = rule.map(|r| r.owners.clone()).unwrap_or_default();
         *counts.entry(owners).or_insert(0) += 1;
     }
     counts
@@ -234,10 +234,12 @@ impl OwnersCompared {
             .filter_map(|h| index.paths.path(h.file))
             .map(|p| String::from_utf8_lossy(p).into_owned())
             .collect();
+        let owned: Vec<(&String, Option<&FileRule>)> =
+            paths.iter().map(|p| (p, owning(&rules, p))).collect();
         let mut by_owner: HashMap<String, u32> = HashMap::new();
         let mut covered = 0u32;
-        for p in &paths {
-            if let Some(r) = owning(&rules, p).filter(|r| !r.owners.is_empty()) {
+        for (_, rule) in &owned {
+            if let Some(r) = rule.filter(|r| !r.owners.is_empty()) {
                 covered += 1;
                 for o in &r.owners {
                     *by_owner.entry(o.clone()).or_insert(0) += 1;
@@ -291,7 +293,7 @@ impl OwnersCompared {
         if file.is_some() {
             for r in &history {
                 let dir = String::from_utf8_lossy(&r.dir).into_owned();
-                let Some(said) = folder_owners(&rules, &paths, &dir) else {
+                let Some(said) = folder_owners(&owned, &dir) else {
                     continue;
                 };
                 let lower: Vec<String> = said.iter().map(|s| s.to_lowercase()).collect();
