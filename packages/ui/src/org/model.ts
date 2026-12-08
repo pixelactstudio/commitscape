@@ -4,13 +4,13 @@ export type OrgStatus = VitalsStatus | "unread";
 
 export type OrgShow = "all" | OrgStatus;
 
-export type OrgSort = "name" | "status" | "maintainers" | "bus" | "commits" | "last";
+export type OrgSort = "name" | "status" | "maintainers" | "bus" | "concentration" | "gone" | "commits" | "last";
 
 export type OrgOrder = { show: OrgShow; sort: OrgSort; down: boolean };
 
 export const ORG_SHOWS: readonly OrgShow[] = ["all", "active", "quiet", "abandoned", "archived", "unread"];
 
-export const ORG_SORTS: readonly OrgSort[] = ["name", "status", "maintainers", "bus", "commits", "last"];
+export const ORG_SORTS: readonly OrgSort[] = ["name", "status", "maintainers", "bus", "concentration", "gone", "commits", "last"];
 
 export const ORG_STATUS_WORDS: Record<OrgStatus, string> = { active: "Active", quiet: "Quiet", abandoned: "No commits in a year", archived: "Archived", unread: "Not read" };
 
@@ -30,6 +30,15 @@ export const commitsOf = (row: OrgRow): number | null => row.vitals?.trend.commi
 /** The last commit when the repository has been read, else GitHub's last push. */
 export const lastOf = (row: OrgRow): number | null => row.vitals?.last_commit ?? row.pushed_at;
 
+/** The share of the last year's changes to code files that the busiest 20% of them took, when the repository's Report has it. */
+export const concentrationOf = (row: OrgRow): number | null => (row.vitals as Partial<NonNullable<OrgRow["vitals"]>> | null)?.concentration?.share ?? null;
+
+/** The share of code lines whose main owner is Gone, when the repository's Report has it and holds code. */
+export function goneOf(row: OrgRow): number | null {
+  const k = (row.vitals as Partial<NonNullable<OrgRow["vitals"]>> | null)?.knowledge;
+  return k && k.lines > 0 ? k.gone_share : null;
+}
+
 function keyOf(row: OrgRow, sort: OrgSort): number | string | null {
   switch (sort) {
     case "name":
@@ -40,6 +49,10 @@ function keyOf(row: OrgRow, sort: OrgSort): number | string | null {
       return row.vitals ? row.vitals.maintainers.length : null;
     case "bus":
       return row.vitals?.bus_factor ?? null;
+    case "concentration":
+      return concentrationOf(row);
+    case "gone":
+      return goneOf(row);
     case "commits":
       return commitsOf(row);
     case "last":

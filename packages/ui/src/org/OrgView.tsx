@@ -13,7 +13,7 @@ import { ScrollRow } from "../kit/scroll";
 import { Nothing } from "../motion/Nothing";
 import { NumberCell, NumberStrip } from "../screens/kit";
 import { whoWorksWhere, type Matrix } from "./matrix";
-import { commitsOf, DEFAULT_ORDER, ORG_SHOWS, ORG_STATUS_WORDS, orgCounts, orgRows, orgStatusOf, type OrgOrder, type OrgShow, type OrgSort, type OrgStatus } from "./model";
+import { commitsOf, concentrationOf, DEFAULT_ORDER, goneOf, ORG_SHOWS, ORG_STATUS_WORDS, orgCounts, orgRows, orgStatusOf, type OrgOrder, type OrgShow, type OrgSort, type OrgStatus } from "./model";
 
 const DAY = 86_400;
 
@@ -29,7 +29,7 @@ function ago(at: number, now: number): string {
   return `${Math.floor(days / 365)} years ago`;
 }
 
-/** An organisation's or a person's repositories: one row each with its Status, Maintainers, Bus Factor, commits in 90 days and last commit, filtered by Status and sorted by any of those, then who works where. The order is the caller's to keep (in the address) when it passes `onOrder`, else the view keeps it. `href` names a read repository's Report. */
+/** An organisation's or a person's repositories: one row each with its Status, Maintainers, Bus Factor, the share of last year's changes its busiest 20% of code files took, the share of its code whose owner is gone, commits in 90 days and last commit, filtered by Status and sorted by any of those, then who works where. The order is the caller's to keep (in the address) when it passes `onOrder`, else the view keeps it. `href` names a read repository's Report. */
 export function OrgView({ org, order, onOrder, href }: { org: Org; order?: OrgOrder; onOrder?: (next: OrgOrder) => void; href?: (row: OrgRow) => string | null }) {
   const [own, setOwn] = useState(DEFAULT_ORDER);
   const current = order ?? own;
@@ -79,6 +79,8 @@ export function OrgView({ org, order, onOrder, href }: { org: Org; order?: OrgOr
                   <SortHead label="Status" sort="status" order={current} onSort={sortBy} align="start" className="hidden @min-[34rem]:table-cell" />
                   <SortHead label="Maintainers" sort="maintainers" order={current} onSort={sortBy} className="hidden @min-[44rem]:table-cell" />
                   <SortHead label="Bus Factor" sort="bus" order={current} onSort={sortBy} className="hidden @min-[52rem]:table-cell" />
+                  <SortHead label="Busiest 20% of files" sort="concentration" order={current} onSort={sortBy} className="hidden @min-[60rem]:table-cell" />
+                  <SortHead label="Code, owner gone" sort="gone" order={current} onSort={sortBy} className="hidden @min-[60rem]:table-cell" />
                   <SortHead label="Commits, 90 days" sort="commits" order={current} onSort={sortBy} />
                   <SortHead label="Last commit" sort="last" order={current} onSort={sortBy} className="hidden pe-5 @min-[40rem]:table-cell" />
                 </tr>
@@ -115,6 +117,8 @@ function Row({ row, now, href }: { row: OrgRow; now: number; href: string | null
   const status = orgStatusOf(row);
   const v = row.vitals;
   const commits = commitsOf(row);
+  const concentration = concentrationOf(row);
+  const gone = goneOf(row);
   const last: ReactNode = v ? (v.last_commit === null ? "no commits" : ago(v.last_commit, now)) : row.pushed_at !== null ? <span className="type-caption">pushed {ago(row.pushed_at, now)}</span> : <span className="type-caption">—</span>;
   return (
     <tr className="row-hover" data-repo={row.remote ?? row.name}>
@@ -146,6 +150,12 @@ function Row({ row, now, href }: { row: OrgRow; now: number; href: string | null
       </td>
       <td className={`${CELL} hidden text-end @min-[44rem]:table-cell`}>{v ? grouped(v.maintainers.length) : "—"}</td>
       <td className={`${CELL} hidden text-end @min-[52rem]:table-cell`}>{!v || v.bus_factor === null ? "—" : grouped(v.bus_factor)}</td>
+      <td className={`${CELL} hidden text-end @min-[60rem]:table-cell`} title="The share of the last year's changes to code files that the busiest 20% of them took">
+        {concentration === null ? "—" : `${Math.round(concentration * 100)}%`}
+      </td>
+      <td className={`${CELL} hidden text-end @min-[60rem]:table-cell`} title="The share of code lines whose main owner has had no commit in a year">
+        {gone === null ? "—" : `${Math.round(gone * 100)}%`}
+      </td>
       <td className={`${CELL} text-end`}>{commits === null ? "—" : grouped(commits)}</td>
       <td className={`${CELL} hidden pe-5 text-end whitespace-nowrap @min-[40rem]:table-cell`}>{last}</td>
     </tr>
