@@ -3,7 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Bot } from "lucide-react";
-import { RANKING_LIMIT, type People as Data } from "@commitscape/data";
+import { totalOf, type People as Data } from "@commitscape/data";
 import { pageHeading, useFocusOnChange } from "../components/focus";
 import { Name } from "../components/Name";
 import { useCounting, useData } from "../data";
@@ -39,7 +39,7 @@ function Everyone({ meta, route, params, go, extra }: ScreenProps & { extra?: Re
     <ScreenFrame stale={stale}>
       {extra !== undefined && (
         <TabList value={standings ? "standings" : "everyone"} onChange={(v) => go({ tab: v === "standings" ? "standings" : undefined }, true)} size="md" hasDivider aria-label="What to show">
-          <Tab value="everyone" label="Everyone" endContent={<span className="type-micro tnum">{grouped(data.people.length)}{data.people.length >= RANKING_LIMIT ? "+" : ""}</span>} />
+          <Tab value="everyone" label="Everyone" endContent={<span className="type-micro tnum">{grouped(totalOf(data, "people", data.people))}</span>} />
           <Tab value="standings" label="Standings" />
         </TabList>
       )}

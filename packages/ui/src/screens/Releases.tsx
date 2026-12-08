@@ -4,7 +4,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Check, Copy } from "lucide-react";
-import { NOT_IN_REPORT, type Params, type ReleaseArea, type ReleasePerson, type ReleaseReport, type ReleaseRow, type Releases } from "@commitscape/data";
+import { NOT_IN_REPORT, TOP_MAX, totalOf, type Params, type ReleaseArea, type ReleasePerson, type ReleaseReport, type ReleaseRow, type Releases } from "@commitscape/data";
 import { copyText } from "../clipboard";
 import { Name, Path } from "../components/Name";
 import { useData, useSource } from "../data";
@@ -27,7 +27,7 @@ type Open = { person: (id: number) => void; path?: (path: string) => void };
 
 /** The Report's version tags, newest first, and one release against its base: who made it, the areas it changed, its Commit Kinds, and a thank-you list and release notes to copy. */
 export function ReleasesScreen({ route, go }: ScreenProps) {
-  const { data, error, stale } = useData<Releases>("/api/releases", {});
+  const { data, error, stale } = useData<Releases>("/api/releases", { top: TOP_MAX });
   const reload = useReload();
   const anyPair = useSource().ranges === true;
   const git = useGitOptional();
@@ -50,7 +50,7 @@ export function ReleasesScreen({ route, go }: ScreenProps) {
   return (
     <ScreenFrame stale={stale}>
       <div className="grid items-start gap-gutter @min-[56rem]:grid-cols-[18rem_minmax(0,1fr)]">
-        <TagList rows={data.tags} chosen={row.name} onPick={(tag) => go({ tag, base: undefined })} />
+        <TagList rows={data.tags} total={totalOf(data, "tags", data.tags)} chosen={row.name} onPick={(tag) => go({ tag, base: undefined })} />
         <div className="flex min-w-0 flex-col gap-gutter">
           <Suspense fallback={<DetailSkeleton />}>
             <Detail rows={data.tags} row={row} base={route.base} anyPair={anyPair} onBase={(base) => go({ base: base ?? undefined }, true)} opens={opens} />
@@ -61,9 +61,9 @@ export function ReleasesScreen({ route, go }: ScreenProps) {
   );
 }
 
-function TagList({ rows, chosen, onPick }: { rows: ReleaseRow[]; chosen: string; onPick: (tag: string) => void }) {
+function TagList({ rows, total, chosen, onPick }: { rows: ReleaseRow[]; total: number; chosen: string; onPick: (tag: string) => void }) {
   return (
-    <Panel title="Version tags" description={`${many(rows.length, "tag", "tags")}, newest first`} padding={0}>
+    <Panel title="Version tags" description={rows.length < total ? `The newest ${grouped(rows.length)} of ${many(total, "tag", "tags")}` : `${many(total, "tag", "tags")}, newest first`} padding={0}>
       <ol aria-label="Version tags" className="m-0 flex max-h-[70vh] list-none flex-col overflow-y-auto p-0 pb-2">
         {rows.map((r) => {
           const on = r.name === chosen;
@@ -176,7 +176,7 @@ function ReleaseView({ r, opens }: { r: ReleaseReport; opens: Open }) {
       <section aria-label="This release in numbers">
         <NumberStrip>
           <NumberCell id="commits" value={grouped(r.commits)} label="commits" note={r.merges > 0 ? `and ${many(r.merges, "merge", "merges")}` : undefined} />
-          <NumberCell id="people" value={grouped(r.people.length)} label="people" note={r.bots.length > 0 ? `and ${many(r.bots.length, "bot", "bots")}` : undefined} />
+          <NumberCell id="people" value={grouped(totalOf(r, "people", r.people))} label="people" note={r.bots.length > 0 ? `and ${many(r.bots.length, "bot", "bots")}` : undefined} />
           <NumberCell id="first" value={grouped(firsts)} label="first-time contributors" tone={firsts > 0 ? "brand" : undefined} />
           <NumberCell id="lines" value={lines(r.lines_added, r.lines_removed)} label="Lines Changed" note={`in ${many(r.files, "file", "files")}`} />
         </NumberStrip>

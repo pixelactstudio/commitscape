@@ -4,7 +4,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Download, Search } from "lucide-react";
-import { NOT_IN_REPORT, type CodeOwners, type File as FileData, type OwnerShare, type Params, type PersonCommits, type Risk } from "@commitscape/data";
+import { NOT_IN_REPORT, TOP_MAX, totalOf, type CodeOwners, type File as FileData, type ListPage, type OwnerShare, type Params, type PersonCommits, type Risk } from "@commitscape/data";
 import { Name, Path } from "../components/Name";
 import { useData, useLazyData } from "../data";
 import { ICON } from "../design/tokens";
@@ -21,6 +21,43 @@ import { openers, type ScreenProps } from "./props";
 const percent = (n: number) => `${Math.round(n * 100)}%`;
 
 const ASK_FILE_AFTER_MS = 300;
+
+const MORE = 50;
+
+type Listed = "hotspots" | "coupling" | "departed" | "islands";
+
+type Paged<K extends Listed> = { rows: Risk[K]; page: ListPage | undefined; more: (() => void) | null; loading: boolean };
+
+/** One list of the Risk answer, with a way to ask for 50 more rows while the source holds them, up to a thousand. */
+function usePaged<K extends Listed>(risk: Risk, name: K, asked: Params): Paged<K> {
+  const [top, setTop] = useState<number | null>(null);
+  const bigger = useLazyData<Risk>(top === null ? null : "/api/risk", { ...asked, list: name, top: top ?? undefined });
+  const from = top !== null && bigger.data ? bigger.data : risk;
+  const rows = from[name];
+  const page = from.lists?.[name];
+  const can = page !== undefined && page.complete && rows.length < page.total && rows.length < TOP_MAX;
+  return { rows, page, more: can ? () => setTop(Math.min(TOP_MAX, rows.length + MORE)) : null, loading: top !== null && (bigger.data === null || bigger.stale) };
+}
+
+const ROLE_NAMES: Record<string, [string, string]> = { code: ["code file", "code files"], test: ["test file", "test files"], docs: ["docs file", "docs files"], ci: ["CI file", "CI files"], dependencies: ["dependency file", "dependency files"] };
+
+/** How many rows a list shows of how many, which Roles it holds when it is filtered by them, and a button for more. */
+function Shown({ paged, what }: { paged: Paged<Listed>; what: [string, string] }) {
+  const { rows, page, more, loading } = paged;
+  const total = page?.total ?? rows.length;
+  const others = page?.by_role && page.roles ? Object.entries(page.by_role).filter(([r, n]) => n > 0 && !page.roles?.includes(r)) : [];
+  if (total === 0 && others.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-separator px-5 py-3">
+      <p className="m-0 type-caption">
+        {rows.length < total ? `${grouped(rows.length)} of ${many(total, ...what)}` : `All ${many(total, ...what)}`}
+        {page?.complete === false && rows.length < total ? "; this Shared Report holds only these" : ""}
+        {others.length > 0 ? `. Left out: ${others.map(([r, n]) => many(n, ...(ROLE_NAMES[r] ?? [r, r]))).join(", ")}` : ""}
+      </p>
+      {more && <Button label={`Show ${Math.min(MORE, total - rows.length)} more`} variant="secondary" size="sm" isLoading={loading} onClick={more} />}
+    </div>
+  );
+}
 
 /** The Window a Risk answer is asked over: a Report Section reads no person or folder filter. */
 function riskParams(params: Params): Params {
@@ -46,17 +83,17 @@ export function RiskScreen({ meta, route, params, go }: ScreenProps) {
     <ScreenFrame stale={stale}>
       <section aria-label="Risk in numbers">
         <NumberStrip>
-          <NumberCell id="hotspots" value={grouped(data.hotspots.length)} label="hotspots" note={span} />
-          <NumberCell id="coupled" value={grouped(data.coupling.length)} label="coupled pairs" note={span} />
-          <NumberCell id="departed" value={grouped(data.departed.length)} label="folders whose owners left" note="over all time" />
-          <NumberCell id="islands" value={grouped(data.islands.length)} label="knowledge islands" note={span} />
+          <NumberCell id="hotspots" value={grouped(totalOf(data, "hotspots", data.hotspots))} label="hotspots in code" note={span} />
+          <NumberCell id="coupled" value={grouped(totalOf(data, "coupling", data.coupling))} label="coupled pairs with code" note={span} />
+          <NumberCell id="departed" value={grouped(totalOf(data, "departed", data.departed))} label="folders whose owners left" note="over all time" />
+          <NumberCell id="islands" value={grouped(totalOf(data, "islands", data.islands))} label="knowledge islands" note={span} />
         </NumberStrip>
       </section>
-      <Hotspots risk={data} anchor={meta.anchor} span={span} opens={opens} />
-      <Coupling risk={data} span={span} opens={opens} />
+      <Hotspots risk={data} asked={asked} anchor={meta.anchor} span={span} opens={opens} />
+      <Coupling risk={data} asked={asked} span={span} opens={opens} />
       <div className="grid items-start gap-gutter @min-[64rem]:grid-cols-2">
-        <Departed risk={data} opens={opens} />
-        <Islands risk={data} span={span} opens={opens} />
+        <Departed risk={data} asked={asked} opens={opens} />
+        <Islands risk={data} asked={asked} span={span} opens={opens} />
       </div>
       <WhoKnows risk={data} asked={asked} opens={opens} />
     </ScreenFrame>
@@ -138,11 +175,13 @@ function Words({ part }: { part: RiskPart }) {
   );
 }
 
-function Hotspots({ risk, anchor, span, opens }: { risk: Risk; anchor: number; span: string; opens: Open }) {
-  const top = Math.max(1, ...risk.hotspots.map((h) => h.score));
+function Hotspots({ risk, asked, anchor, span, opens }: { risk: Risk; asked: Params; anchor: number; span: string; opens: Open }) {
+  const paged = usePaged(risk, "hotspots", asked);
+  const hotspots = paged.rows;
+  const top = Math.max(1, ...hotspots.map((h) => h.score));
   return (
     <Panel title="Hotspots" description={`Code files that change often and are large, ${span}`} padding={0}>
-      {risk.hotspots.length === 0 ? (
+      {hotspots.length === 0 ? (
         <Quiet>No hotspots in this window.</Quiet>
       ) : (
         <Table
@@ -157,7 +196,7 @@ function Hotspots({ risk, anchor, span, opens }: { risk: Risk; anchor: number; s
             </>
           }
         >
-          {risk.hotspots.map((h) => (
+          {hotspots.map((h) => (
             <tr key={h.path} className="row-hover">
               <th scope="row" className={FIRST}>
                 <span className="flex min-w-0 flex-col gap-1.5">
@@ -182,15 +221,18 @@ function Hotspots({ risk, anchor, span, opens }: { risk: Risk; anchor: number; s
           ))}
         </Table>
       )}
+      <Shown paged={paged} what={["code file", "code files"]} />
       <Words part="hotspots" />
     </Panel>
   );
 }
 
-function Coupling({ risk, span, opens }: { risk: Risk; span: string; opens: Open }) {
+function Coupling({ risk, asked, span, opens }: { risk: Risk; asked: Params; span: string; opens: Open }) {
+  const paged = usePaged(risk, "coupling", asked);
+  const coupling = paged.rows;
   return (
     <Panel title="Change Coupling" description={`Files that change in the same commits, ${span}`} padding={0}>
-      {risk.coupling.length === 0 ? (
+      {coupling.length === 0 ? (
         <Quiet>No files changed together often enough in this window.</Quiet>
       ) : (
         <Table
@@ -205,7 +247,7 @@ function Coupling({ risk, span, opens }: { risk: Risk; span: string; opens: Open
             </>
           }
         >
-          {risk.coupling.map((c) => (
+          {coupling.map((c) => (
             <tr key={`${c.first}|${c.second}`} className="row-hover">
               <th scope="row" className={FIRST}>
                 <span className="flex min-w-0 flex-col gap-0.5">
@@ -230,15 +272,18 @@ function Coupling({ risk, span, opens }: { risk: Risk; span: string; opens: Open
           ))}
         </Table>
       )}
+      <Shown paged={paged} what={["pair with code", "pairs with code"]} />
       <Words part="coupling" />
     </Panel>
   );
 }
 
-function Departed({ risk, opens }: { risk: Risk; opens: Open }) {
+function Departed({ risk, asked, opens }: { risk: Risk; asked: Params; opens: Open }) {
+  const paged = usePaged(risk, "departed", asked);
+  const departed = paged.rows;
   return (
     <Panel title="Code whose owners left" description="Folders mostly written by people no longer active, over all time" padding={0}>
-      {risk.departed.length === 0 ? (
+      {departed.length === 0 ? (
         <Quiet>No folder is mostly owned by people who left.</Quiet>
       ) : (
         <Table
@@ -252,7 +297,7 @@ function Departed({ risk, opens }: { risk: Risk; opens: Open }) {
             </>
           }
         >
-          {risk.departed.map((d) => (
+          {departed.map((d) => (
             <tr key={d.folder} className="row-hover">
               <th scope="row" className={FIRST}>
                 <span className="flex min-w-0 flex-col gap-1.5">
@@ -282,15 +327,18 @@ function Departed({ risk, opens }: { risk: Risk; opens: Open }) {
           ))}
         </Table>
       )}
+      <Shown paged={paged} what={["folder", "folders"]} />
       <Words part="departed" />
     </Panel>
   );
 }
 
-function Islands({ risk, span, opens }: { risk: Risk; span: string; opens: Open }) {
+function Islands({ risk, asked, span, opens }: { risk: Risk; asked: Params; span: string; opens: Open }) {
+  const paged = usePaged(risk, "islands", asked);
+  const islands = paged.rows;
   return (
     <Panel title="Knowledge islands" description={`Folders one person holds, ${span}`} padding={0}>
-      {risk.islands.length === 0 ? (
+      {islands.length === 0 ? (
         <Quiet>No folder is held by one person in this window.</Quiet>
       ) : (
         <Table
@@ -304,7 +352,7 @@ function Islands({ risk, span, opens }: { risk: Risk; span: string; opens: Open 
             </>
           }
         >
-          {risk.islands.map((i) => (
+          {islands.map((i) => (
             <tr key={i.folder} className="row-hover">
               <th scope="row" className={`${FIRST} break-all`}>
                 <Folder folder={i.folder} opens={opens} />
@@ -321,6 +369,7 @@ function Islands({ risk, span, opens }: { risk: Risk; span: string; opens: Open 
           ))}
         </Table>
       )}
+      <Shown paged={paged} what={["folder", "folders"]} />
       <Words part="islands" />
     </Panel>
   );
@@ -338,7 +387,7 @@ function download(text: string) {
 function CodeOwnersButton({ asked }: { asked: Params }) {
   const owners = useData<CodeOwners>("/api/codeowners", asked);
   const text = owners.data?.text ?? null;
-  const rules = owners.data?.rules.length ?? 0;
+  const rules = owners.data ? totalOf(owners.data, "rules", owners.data.rules) : 0;
   const why = owners.error === NOT_IN_REPORT ? "This Report was written without CODEOWNERS" : (owners.error ?? `${many(rules, "rule", "rules")} for this Window`);
   return (
     <span className="flex flex-wrap items-center gap-2">

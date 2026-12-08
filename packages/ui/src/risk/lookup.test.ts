@@ -9,15 +9,16 @@ const folder = (path: string, commits: number): FolderOwners => ({ folder: path,
 
 const risk: Risk = {
   window: "1y",
-  hotspots: [{ path: "src/parser/lex.rs", lines: 400, churn: 12, score: 4800, last_touched: 0, owners: [{ person: bob, commits: 9 }] }],
+  hotspots: [{ path: "src/parser/lex.rs", role: "code", lines: 400, churn: 12, score: 4800, last_touched: 0, owners: [{ person: bob, commits: 9 }] }],
   coupling: [
-    { first: "src/parser/lex.rs", second: "src/parser/mod.rs", together: 6, degree: 0.5, first_given_second: 0.6, second_given_first: 0.75 },
-    { first: "docs/a.md", second: "src/parser/lex.rs", together: 5, degree: 0.4, first_given_second: 0.9, second_given_first: 0.42 },
-    { first: "docs/a.md", second: "docs/b.md", together: 5, degree: 0.4, first_given_second: 0.5, second_given_first: 0.5 },
+    { first: "src/parser/lex.rs", second: "src/parser/mod.rs", first_role: "code", second_role: "code", together: 6, degree: 0.5, first_given_second: 0.6, second_given_first: 0.75 },
+    { first: "docs/a.md", second: "src/parser/lex.rs", first_role: "docs", second_role: "code", together: 5, degree: 0.4, first_given_second: 0.9, second_given_first: 0.42 },
+    { first: "docs/a.md", second: "docs/b.md", first_role: "docs", second_role: "docs", together: 5, degree: 0.4, first_given_second: 0.5, second_given_first: 0.5 },
   ],
   departed: [{ folder: "old/", lines: 100, commits: 20, departed_share: 0.9, owners: [] }],
   islands: [{ folder: "src/parser/", lines: 900, commits: 30, owner: { person: ann, commits: 28, share: 0.93, active: true } }],
   folders: [folder("", 200), folder("src/", 120), folder("src/parser/", 30)],
+  lists: {},
 };
 
 test("paths are read as typed, with the root under any of its names", () => {

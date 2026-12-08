@@ -2,7 +2,7 @@ import { memo, useContext, useMemo, useState, type ReactNode } from "react";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { ArrowDownUp, Search, Trophy } from "lucide-react";
-import { RANKING_LIMIT, type People as Data, type PersonRow } from "@commitscape/data";
+import { totalOf, type People as Data, type PersonRow } from "@commitscape/data";
 import { LoginsContext } from "../help";
 import { useCounting } from "../data";
 import { Face } from "../components/Face";
@@ -82,7 +82,8 @@ export function EveryoneTable({ data, lines, empty, onOpen, onCommits }: { data:
   const height = narrow ? ROW_NARROW : ROW;
   const [bodyRef, rowsWindow] = useWindowRows(rows.length, height, `${sort.key}${sort.down}${asked}`);
   const listed = data.people.length;
-  const capped = listed >= RANKING_LIMIT;
+  const everyone = totalOf(data, "people", data.people);
+  const capped = listed < everyone;
   return (
     <>
       <Toolbar label="Find a person">
@@ -106,7 +107,7 @@ export function EveryoneTable({ data, lines, empty, onOpen, onCommits }: { data:
           {asked === "" ? (
             capped ? (
               <>
-                The <strong className="font-semibold text-primary">{grouped(listed)} people</strong> with most commits
+                The <strong className="font-semibold text-primary">{grouped(listed)} people</strong> with most commits, of {many(everyone, "person", "people")}
               </>
             ) : (
               <strong className="font-semibold text-primary">{many(listed, "person", "people")}</strong>

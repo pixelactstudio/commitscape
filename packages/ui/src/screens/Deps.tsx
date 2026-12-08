@@ -2,7 +2,7 @@ import { useContext, useMemo, type ReactNode } from "react";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
-import type { Dependencies, Dependency } from "@commitscape/data";
+import { totalOf, type Dependencies, type Dependency } from "@commitscape/data";
 import { useSection } from "../data";
 import { countsOf, ecosystemsOf, groupDeps, isFlagged, registriesRead, STATUS_WORDS, type DepGroup } from "../deps/model";
 import { ReportHrefContext, useNoReportHref, type ReportHref } from "../deps/links";
@@ -74,7 +74,7 @@ function DepsView({ deps, anchor, status, ecosystem, go, stale }: { deps: Depend
     <ScreenFrame stale={stale}>
       <section aria-label="Dependencies in numbers">
         <NumberStrip>
-          <NumberCell id="direct" value={grouped(deps.packages.length)} label="direct dependencies" note={`in ${many(deps.manifests.length, "manifest", "manifests")}`} />
+          <NumberCell id="direct" value={grouped(totalOf(deps, "packages", deps.packages))} label="direct dependencies" note={`in ${many(deps.manifests.length, "manifest", "manifests")}`} />
           <NumberCell id="flagged" value={grouped(flagged)} label="flagged" note={flagged > 0 ? `${counts.retired} retired, ${counts.abandoned} abandoned, ${counts.one_person} one person` : "none retired, abandoned or one person"} />
           <NumberCell id="healthy" value={grouped(counts.healthy)} label="healthy" note={counts.quiet > 0 ? `and ${grouped(counts.quiet)} quiet` : undefined} />
           <NumberCell id="read" value={date(deps.read_at)} label="read" note={registries ? githubNote(deps.github) : "from the manifests only"} />

@@ -1,7 +1,7 @@
 import { useContext } from "react";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { useSuspenseQueries } from "@tanstack/react-query";
-import { OVERVIEW_TOP, type MapLevel, type Overview as Data, type People, type QuarterLines } from "@commitscape/data";
+import { OVERVIEW_TOP, totalOf, type MapLevel, type Overview as Data, type People, type QuarterLines } from "@commitscape/data";
 import { TableView, ChartFrame } from "../charts/common";
 import { useTip } from "../charts/tip";
 import { TipCard } from "../charts/Tip";
@@ -18,8 +18,6 @@ import { LISTED, WhereWork } from "./WhereWork";
 
 export const CONTRIBUTORS_SHOWN = OVERVIEW_TOP;
 
-type Listed<T> = T & { count?: number };
-
 export const LANGUAGES_SHOWN = 6;
 
 /** The repository at a glance: its size and age, who built it and where the work is, how its commits fell over time, its languages and how old its code is. */
@@ -29,7 +27,7 @@ export function Overview({ params, route, go }: ScreenProps) {
   const reload = useReload();
   const asked = { ...params, top: OVERVIEW_TOP };
   const [overview, people, map] = useSuspenseQueries({
-    queries: [dataQuery<Listed<Data>>(source, "/api/overview", asked), dataQuery<Listed<People>>(source, "/api/people", asked), dataQuery<MapLevel>(source, "/api/map", { ...params, path: "" })],
+    queries: [dataQuery<Data>(source, "/api/overview", asked), dataQuery<People>(source, "/api/people", asked), dataQuery<MapLevel>(source, "/api/map", { ...params, path: "" })],
   });
   const o = overview.data.data;
   if (!o) return <Failed words={overview.data.error} retry={reload} />;
@@ -38,11 +36,11 @@ export function Overview({ params, route, go }: ScreenProps) {
   const releases = o.timeline.filter((m) => m.kind === "release").map((r) => ({ day: Math.floor(r.time / 86_400), label: r.name ?? "a release" }));
   const inWindow = releases.filter((r) => r.day >= o.first_day && r.day < o.first_day + o.days.length);
   const rows = people.data.data?.people ?? [];
-  const listedPeople = people.data.data?.count ?? rows.length;
+  const listedPeople = totalOf(people.data.data, "people", rows);
   const ages = ageBuckets(o.code_age);
   return (
     <ScreenFrame stale={stale}>
-      <KeyNumbers o={o} listed={o.count ?? o.people.length} span={span} />
+      <KeyNumbers o={o} listed={totalOf(o, "people", o.people)} span={span} />
       <div className="grid gap-gutter @min-[58rem]:grid-cols-2">
         <WhoBuiltIt rows={rows} listed={listedPeople} everyone={o.window === "all" ? o.totals.people : null} commits={o.commits} span={span} empty={<EmptyWindow window={o.window} what="Choose a longer Window to see who built it." go={go} />} onPerson={open.person} onCommits={(who) => open.commits({ who })} onAll={() => go({ screen: "people", id: undefined, tab: undefined })} />
         <WhereWork root={map.data.data} params={params} span={span} commits={o.commits} onFile={open.code} onMap={open.folder} onCode={open.code} />
