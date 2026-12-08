@@ -1,20 +1,21 @@
 import { OVERVIEW_TOP, type Params } from "@commitscape/data";
 import type { Meta } from "@commitscape/data";
 
-/** Every Report screen, one entry each: its title, its group in the sidebar, and whether it needs the Site's git data or reads no Window. Its view, icon and skeleton go in `screens/registry.tsx`. */
+/** Every Report screen, one entry each: its title, its group in the sidebar, whether it needs the Site's git data or reads no Window, and the Window it opens on when none is chosen. Its view, icon and skeleton go in `screens/registry.tsx`. */
 export const SCREEN_LIST = [
   { screen: "overview", title: "Overview", group: "Report" },
   { screen: "people", title: "People", group: "Report" },
   { screen: "activity", title: "Activity", group: "Report" },
   { screen: "map", title: "Map", group: "Report" },
   { screen: "commits", title: "Commits", group: "Report" },
+  { screen: "risk", title: "Risk", group: "Report", opens: "1y" },
   { screen: "universe", title: "Universe", group: "Explore", unwindowed: true },
   { screen: "code", title: "Code", group: "Git", git: true, unwindowed: true },
   { screen: "branches", title: "Branches", group: "Git", git: true, unwindowed: true },
   { screen: "pulls", title: "Pull requests", group: "Git", git: true },
 ] as const satisfies readonly ScreenEntry[];
 
-type ScreenEntry = { screen: string; title: string; group: Group; git?: boolean; unwindowed?: boolean };
+type ScreenEntry = { screen: string; title: string; group: Group; git?: boolean; unwindowed?: boolean; opens?: string };
 
 const GROUP_ORDER = ["Report", "Explore", "Git"] as const;
 
@@ -38,6 +39,15 @@ export function screensOf(git: boolean): readonly Screen[] {
 }
 
 export const UNWINDOWED: ReadonlySet<Screen> = new Set(ENTRIES.filter((e) => e.unwindowed).map((e) => e.screen));
+
+const OPENS: Partial<Record<Screen, string>> = Object.fromEntries(ENTRIES.flatMap((e) => (e.opens ? [[e.screen, e.opens]] : [])));
+
+/** The Window a screen reads: the one chosen, else the one the screen opens on when the Report has it, else the Report's own. */
+export function windowOf(route: Pick<Route, "screen" | "window">, meta: Pick<Meta, "window" | "windows">): string {
+  if (route.window) return route.window;
+  const opens = OPENS[route.screen];
+  return opens && meta.windows.includes(opens) ? opens : meta.window;
+}
 
 export const TITLES = Object.fromEntries(ENTRIES.map((e) => [e.screen, e.title])) as Record<Screen, string>;
 
@@ -143,7 +153,7 @@ export function paramsOf(route: Route, meta: Meta): Params {
       folder: route.folder,
     };
   }
-  return { window: route.window ?? meta.window, person: route.person, folder: route.folder };
+  return { window: windowOf(route, meta), person: route.person, folder: route.folder };
 }
 
 /** The answer a screen needs before it can draw. */

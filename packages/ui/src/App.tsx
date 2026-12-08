@@ -21,7 +21,7 @@ import { SHORTCUT_WORDS, useShortcuts } from "./keys";
 import { Dates } from "./Dates";
 import { Palette } from "./Palette";
 import { GitContext, type GitSource } from "./git/source";
-import { GIT_SCREENS, GROUPS, paramsOf, screenRoute, screensOf, TITLES, UNWINDOWED, type Go, type Route, type Screen } from "./route";
+import { GIT_SCREENS, GROUPS, paramsOf, screenRoute, screensOf, TITLES, UNWINDOWED, windowOf, type Go, type Route, type Screen } from "./route";
 import { CodeLayer } from "./screens/Code";
 import { SCREEN_VIEWS } from "./screens/registry";
 
@@ -103,6 +103,8 @@ function countsOf(route: Route, span: string, git: GitSource | null): string {
       return `Where the code is at HEAD, and where the commits went ${over}`;
     case "commits":
       return `Every commit ${over}, newest first`;
+    case "risk":
+      return `Files and folders that need care ${over}`;
     case "universe":
       return "Every file the default branch ever had, as land, replayed commit by commit";
     case "code":
@@ -123,10 +125,10 @@ function Shell({ meta, route, go, slots, extras, notice, git }: { meta: Meta; ro
   const ranges = useSource().ranges === true;
   const [help, setHelp] = useState(false);
   const [palette, setPalette] = useState(false);
-  const { from, to, person, folder, window } = route;
-  const params = useMemo(() => paramsOf({ screen: "overview", from, to, person, folder, window }, meta), [from, to, person, folder, window, meta]);
+  const { from, to, person, folder } = route;
+  const span = windowOf(route, meta);
+  const params = useMemo(() => paramsOf({ screen: "overview", from, to, person, folder, window: span }, meta), [from, to, person, folder, span, meta]);
   const deferredParams = useDeferredValue(params);
-  const span = route.window ?? meta.window;
   const ranged = route.from !== undefined || route.to !== undefined;
   const props = { meta, route, go, params: deferredParams };
   const setWindow = (w: string) => go({ window: w, from: undefined, to: undefined });

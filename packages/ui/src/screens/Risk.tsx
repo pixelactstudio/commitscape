@@ -1,0 +1,511 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { Download, Search } from "lucide-react";
+import { NOT_IN_REPORT, type CodeOwners, type File as FileData, type OwnerShare, type Params, type PersonCommits, type Risk } from "@commitscape/data";
+import { Name, Path } from "../components/Name";
+import { useData, useLazyData } from "../data";
+import { ICON } from "../design/tokens";
+import { RiskExplain, type RiskPart } from "../explain";
+import { date, duration, grouped, many, within } from "../format";
+import { useGitOptional } from "../git/source";
+import { Meter, Panel } from "../kit/layout";
+import { Pill, Quiet } from "../kit/primitives";
+import { folderLabel, lookup, suggest, type Found } from "../risk/lookup";
+import { Failed, NumberCell, NumberStrip, ScreenFrame } from "./kit";
+import { useReload } from "./reload";
+import { openers, type ScreenProps } from "./props";
+
+const percent = (n: number) => `${Math.round(n * 100)}%`;
+
+const ASK_FILE_AFTER_MS = 300;
+
+/** The Window a Risk answer is asked over: a Report Section reads no person or folder filter. */
+function riskParams(params: Params): Params {
+  return { window: params.window, from: params.from, to: params.to };
+}
+
+type Open = { person: (id: number) => void; path?: (path: string) => void };
+
+/** What needs care in a repository: the files that change most, files that change together, code whose owners left, folders one person holds, and who knows a path. */
+export function RiskScreen({ meta, route, params, go }: ScreenProps) {
+  const asked = riskParams(params);
+  const { data, error, stale } = useData<Risk>("/api/risk", asked);
+  const reload = useReload();
+  const git = useGitOptional();
+  const open = openers(go, route);
+  const opens: Open = { person: open.person, path: git ? (p) => open.code(p) : undefined };
+  if (error || !data) {
+    const missing = error === NOT_IN_REPORT;
+    return <Failed words={missing ? "This Report was written before the Risk screen. Share it again with a newer commitscape to add it." : error} retry={missing ? undefined : reload} />;
+  }
+  const span = within(data.window);
+  return (
+    <ScreenFrame stale={stale}>
+      <section aria-label="Risk in numbers">
+        <NumberStrip>
+          <NumberCell id="hotspots" value={grouped(data.hotspots.length)} label="hotspots" note={span} />
+          <NumberCell id="coupled" value={grouped(data.coupling.length)} label="coupled pairs" note={span} />
+          <NumberCell id="departed" value={grouped(data.departed.length)} label="folders whose owners left" note="over all time" />
+          <NumberCell id="islands" value={grouped(data.islands.length)} label="knowledge islands" note={span} />
+        </NumberStrip>
+      </section>
+      <Hotspots risk={data} anchor={meta.anchor} span={span} opens={opens} />
+      <Coupling risk={data} span={span} opens={opens} />
+      <div className="grid items-start gap-gutter @min-[64rem]:grid-cols-2">
+        <Departed risk={data} opens={opens} />
+        <Islands risk={data} span={span} opens={opens} />
+      </div>
+      <WhoKnows risk={data} asked={asked} opens={opens} />
+    </ScreenFrame>
+  );
+}
+
+function Table({ caption, head, children }: { caption: string; head: ReactNode; children: ReactNode }) {
+  return (
+    <div className="@container min-w-0 overflow-x-auto">
+      <table className="w-full border-collapse text-start type-ui tnum">
+        <caption className="sr-only">{caption}</caption>
+        <thead>
+          <tr>{head}</tr>
+        </thead>
+        <tbody className="[&>tr]:border-t [&>tr]:border-separator [&>tr:first-child]:border-t-0">{children}</tbody>
+      </table>
+    </div>
+  );
+}
+
+const CELL = "px-3 py-2.5 align-middle";
+
+function Head({ children, align = "start", className = "" }: { children: ReactNode; align?: "start" | "end"; className?: string }) {
+  return (
+    <th scope="col" className={`h-10 border-b border-separator px-3 py-0 type-caption font-medium whitespace-nowrap ${align === "end" ? "text-end" : "text-start"} ${className}`}>
+      {children}
+    </th>
+  );
+}
+const FIRST = "py-2.5 ps-5 pe-3 align-middle text-start font-normal";
+const LAST = "pe-5";
+
+function Folder({ folder, opens }: { folder: string; opens: Open }) {
+  if (folder === "") return opens.path ? <Path path={folderLabel(folder)} onOpen={() => opens.path?.("")} /> : <code className="mono type-caption">{folderLabel(folder)}</code>;
+  return <Path path={folder} onOpen={opens.path} />;
+}
+
+function Owners({ owners, opens }: { owners: PersonCommits[]; opens: Open }) {
+  if (owners.length === 0) return <span className="type-caption">—</span>;
+  return (
+    <ul className="m-0 flex list-none flex-wrap items-center gap-x-3 gap-y-1 p-0">
+      {owners.map((o) => (
+        <li key={o.person.id} className="flex min-w-0 items-center gap-1.5" title={many(o.commits, "commit", "commits")}>
+          <Name p={o.person} onOpen={opens.person} size={16} className="type-caption" />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Status({ active }: { active: boolean }) {
+  return active ? <Pill tone="quiet">active</Pill> : <Pill tone="warning">left</Pill>;
+}
+
+function Shares({ owners, opens }: { owners: OwnerShare[]; opens: Open }) {
+  if (owners.length === 0) return <span className="type-caption">—</span>;
+  return (
+    <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+      {owners.map((o) => (
+        <li key={o.person.id} className="flex min-w-0 items-center justify-between gap-2">
+          <Name p={o.person} onOpen={opens.person} size={16} className="type-caption" />
+          <span className="flex flex-none items-center gap-2">
+            <span className="type-caption tnum" title={many(o.commits, "commit", "commits")}>
+              {percent(o.share)}
+            </span>
+            <Status active={o.active} />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Words({ part }: { part: RiskPart }) {
+  return (
+    <div className="px-5 pb-5 empty:hidden">
+      <RiskExplain parts={[part]} />
+    </div>
+  );
+}
+
+function Hotspots({ risk, anchor, span, opens }: { risk: Risk; anchor: number; span: string; opens: Open }) {
+  const top = Math.max(1, ...risk.hotspots.map((h) => h.score));
+  return (
+    <Panel title="Hotspots" description={`Code files that change often and are large, ${span}`} padding={0}>
+      {risk.hotspots.length === 0 ? (
+        <Quiet>No hotspots in this window.</Quiet>
+      ) : (
+        <Table
+          caption="Hotspots, ranked by changes times lines"
+          head={
+            <>
+              <Head className="ps-5">File</Head>
+              <Head align="end" className="w-24">Changes</Head>
+              <Head align="end" className="w-24">Lines</Head>
+              <Head className="hidden w-64 @min-[48rem]:table-cell">Who changes it</Head>
+              <Head align="end" className="hidden w-32 pe-5 @min-[36rem]:table-cell">Last changed</Head>
+            </>
+          }
+        >
+          {risk.hotspots.map((h) => (
+            <tr key={h.path} className="row-hover">
+              <th scope="row" className={FIRST}>
+                <span className="flex min-w-0 flex-col gap-1.5">
+                  <span className="min-w-0 break-all">
+                    <Path path={h.path} onOpen={opens.path} />
+                  </span>
+                  <Meter value={h.score / top} label={`${h.path}, its changes times lines against the top hotspot`} tone="neutral" className="max-w-40" />
+                  <span className="@min-[48rem]:hidden">
+                    <Owners owners={h.owners} opens={opens} />
+                  </span>
+                </span>
+              </th>
+              <td className={`${CELL} text-end`}>{grouped(h.churn)}</td>
+              <td className={`${CELL} text-end`}>{grouped(h.lines)}</td>
+              <td className={`${CELL} hidden @min-[48rem]:table-cell`}>
+                <Owners owners={h.owners} opens={opens} />
+              </td>
+              <td className={`${CELL} ${LAST} hidden text-end type-caption @min-[36rem]:table-cell`} title={date(h.last_touched)}>
+                {h.last_touched > 0 ? `${duration((anchor - h.last_touched) / 86_400)} ago` : "—"}
+              </td>
+            </tr>
+          ))}
+        </Table>
+      )}
+      <Words part="hotspots" />
+    </Panel>
+  );
+}
+
+function Coupling({ risk, span, opens }: { risk: Risk; span: string; opens: Open }) {
+  return (
+    <Panel title="Change Coupling" description={`Files that change in the same commits, ${span}`} padding={0}>
+      {risk.coupling.length === 0 ? (
+        <Quiet>No files changed together often enough in this window.</Quiet>
+      ) : (
+        <Table
+          caption="Pairs of files that change together"
+          head={
+            <>
+              <Head className="ps-5">Files</Head>
+              <Head align="end" className="w-24">Together</Head>
+              <Head align="end" className="w-24">Coupling</Head>
+              <Head align="end" className="hidden w-36 @min-[44rem]:table-cell">If the 1st changes</Head>
+              <Head align="end" className="hidden w-36 pe-5 @min-[44rem]:table-cell">If the 2nd changes</Head>
+            </>
+          }
+        >
+          {risk.coupling.map((c) => (
+            <tr key={`${c.first}|${c.second}`} className="row-hover">
+              <th scope="row" className={FIRST}>
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="break-all">
+                    <Path path={c.first} onOpen={opens.path} />
+                  </span>
+                  <span className="break-all">
+                    <Path path={c.second} onOpen={opens.path} />
+                  </span>
+                  <span className="type-caption @min-[44rem]:hidden">
+                    {percent(c.second_given_first)} if the 1st changes, {percent(c.first_given_second)} if the 2nd does
+                  </span>
+                </span>
+              </th>
+              <td className={`${CELL} text-end`} title={many(c.together, "commit", "commits")}>
+                {grouped(c.together)}
+              </td>
+              <td className={`${CELL} text-end`}>{percent(c.degree)}</td>
+              <td className={`${CELL} hidden text-end @min-[44rem]:table-cell`}>{percent(c.second_given_first)}</td>
+              <td className={`${CELL} ${LAST} hidden text-end @min-[44rem]:table-cell`}>{percent(c.first_given_second)}</td>
+            </tr>
+          ))}
+        </Table>
+      )}
+      <Words part="coupling" />
+    </Panel>
+  );
+}
+
+function Departed({ risk, opens }: { risk: Risk; opens: Open }) {
+  return (
+    <Panel title="Code whose owners left" description="Folders mostly written by people no longer active, over all time" padding={0}>
+      {risk.departed.length === 0 ? (
+        <Quiet>No folder is mostly owned by people who left.</Quiet>
+      ) : (
+        <Table
+          caption="Folders whose owners left"
+          head={
+            <>
+              <Head className="ps-5">Folder</Head>
+              <Head align="end" className="w-24 pe-5 @min-[36rem]:pe-3">Left</Head>
+              <Head align="end" className="hidden w-24 @min-[36rem]:table-cell">Lines</Head>
+              <Head className="hidden pe-5 @min-[36rem]:table-cell">Owners</Head>
+            </>
+          }
+        >
+          {risk.departed.map((d) => (
+            <tr key={d.folder} className="row-hover">
+              <th scope="row" className={FIRST}>
+                <span className="flex min-w-0 flex-col gap-1.5">
+                  <span className="break-all">
+                    <Folder folder={d.folder} opens={opens} />
+                  </span>
+                  <span className="type-caption">
+                    {many(d.commits, "commit", "commits")}
+                    <span className="@min-[36rem]:hidden">, {many(d.lines, "line", "lines")}</span>
+                  </span>
+                  <span className="@min-[36rem]:hidden">
+                    <Shares owners={d.owners} opens={opens} />
+                  </span>
+                </span>
+              </th>
+              <td className={`${CELL} text-end @max-[36rem]:pe-5`}>
+                <span className="inline-flex w-16 flex-col items-end gap-1">
+                  {percent(d.departed_share)}
+                  <Meter value={d.departed_share} label={`${folderLabel(d.folder)}, the share of commits by people who left`} tone="neutral" />
+                </span>
+              </td>
+              <td className={`${CELL} hidden text-end @min-[36rem]:table-cell`}>{grouped(d.lines)}</td>
+              <td className={`${CELL} ${LAST} hidden min-w-52 @min-[36rem]:table-cell`}>
+                <Shares owners={d.owners} opens={opens} />
+              </td>
+            </tr>
+          ))}
+        </Table>
+      )}
+      <Words part="departed" />
+    </Panel>
+  );
+}
+
+function Islands({ risk, span, opens }: { risk: Risk; span: string; opens: Open }) {
+  return (
+    <Panel title="Knowledge islands" description={`Folders one person holds, ${span}`} padding={0}>
+      {risk.islands.length === 0 ? (
+        <Quiet>No folder is held by one person in this window.</Quiet>
+      ) : (
+        <Table
+          caption="Knowledge islands"
+          head={
+            <>
+              <Head className="ps-5">Folder</Head>
+              <Head align="end" className="w-24">Lines</Head>
+              <Head align="end" className="w-24">Commits</Head>
+              <Head className="pe-5">Held by</Head>
+            </>
+          }
+        >
+          {risk.islands.map((i) => (
+            <tr key={i.folder} className="row-hover">
+              <th scope="row" className={`${FIRST} break-all`}>
+                <Folder folder={i.folder} opens={opens} />
+              </th>
+              <td className={`${CELL} text-end`}>{grouped(i.lines)}</td>
+              <td className={`${CELL} text-end`}>{grouped(i.commits)}</td>
+              <td className={`${CELL} ${LAST}`}>
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <Name p={i.owner.person} onOpen={opens.person} size={16} className="type-caption" />
+                  <span className="type-caption">{percent(i.owner.share)} of its commits</span>
+                </span>
+              </td>
+            </tr>
+          ))}
+        </Table>
+      )}
+      <Words part="islands" />
+    </Panel>
+  );
+}
+
+function download(text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/octet-stream" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "CODEOWNERS";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function CodeOwnersButton({ asked }: { asked: Params }) {
+  const owners = useData<CodeOwners>("/api/codeowners", asked);
+  const text = owners.data?.text ?? null;
+  const rules = owners.data?.rules.length ?? 0;
+  const why = owners.error === NOT_IN_REPORT ? "This Report was written without CODEOWNERS" : (owners.error ?? `${many(rules, "rule", "rules")} for this Window`);
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <span className="type-caption">{why}</span>
+      <Button label="Download CODEOWNERS" variant="secondary" size="sm" icon={<Icon icon={Download} size="sm" />} isDisabled={text === null} onClick={() => text !== null && download(text)} />
+    </span>
+  );
+}
+
+function useSettled(value: string): string {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ASK_FILE_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [value]);
+  return settled;
+}
+
+function WhoKnows({ risk, asked, opens }: { risk: Risk; asked: Params; opens: Open }) {
+  const [text, setText] = useState("");
+  const found = lookup(risk, text);
+  const ideas = suggest(risk, text, 6).filter((p) => p !== found?.path);
+  const filePath = useSettled(found?.kind === "file" ? found.path : "");
+  const file = useLazyData<FileData>(filePath ? "/api/file" : null, { ...asked, path: filePath });
+  const read = found?.kind === "file" && filePath === found.path && file.data && !file.stale ? file.data : null;
+  return (
+    <Panel title="Who knows this path" description="Type a folder or a file to see who knows it" actions={<CodeOwnersButton asked={asked} />}>
+      <div className="flex flex-col gap-2">
+        <TextInput label="A folder or a file" isLabelHidden placeholder="src/parser/ or src/parser/lex.rs" value={text} onChange={setText} hasClear width="100%" autoComplete="off" startIcon={<Search size={ICON.sm} strokeWidth={1.75} absoluteStrokeWidth aria-hidden />} />
+        {ideas.length > 0 && (
+          <ul aria-label="Paths named on this screen" className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+            {ideas.map((p) => (
+              <li key={p} className="min-w-0">
+                <button type="button" onClick={() => setText(p)} className="plain-button row-hover mono inline-flex h-7 max-w-full items-center truncate rounded-md border border-line px-2 type-caption text-primary">
+                  {p}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div role="status" aria-live="polite" className="flex min-w-0 flex-col gap-4">
+        {found === null ? (
+          <Quiet>Pick a path above, or type one.</Quiet>
+        ) : (
+          <Answer found={found} file={read} opens={opens} />
+        )}
+      </div>
+      <RiskExplain parts={["lookup", "codeowners"]} extra="On the Site a file also shows who changes it and what changes with it; in a Shared Report it is answered from the panels above." />
+    </Panel>
+  );
+}
+
+function Part({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex min-w-0 flex-col gap-2.5 border-t border-separator pt-4 first:border-t-0 first:pt-0">
+      <h3 className="m-0 type-eyebrow">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function Answer({ found, file, opens }: { found: Found; file: FileData | null; opens: Open }) {
+  const holder = found.folder;
+  const folderPart = holder ? (
+    <Part title={found.kind === "folder" && found.exact ? "Who knows this folder" : `Nearest folder listed: ${folderLabel(holder.folder)}`}>
+      <p className="m-0 type-caption">
+        {many(holder.commits, "commit", "commits")}, bus factor {grouped(holder.bus_factor)}
+      </p>
+      <Shares owners={holder.owners} opens={opens} />
+    </Part>
+  ) : (
+    <Part title="Who knows this folder">
+      <p className="m-0 type-description">No folder above it has 10 commits in this window.</p>
+    </Part>
+  );
+  if (found.kind === "folder") {
+    return (
+      <>
+        <div className="flex flex-wrap items-center gap-2">
+          <Folder folder={found.path} opens={opens} />
+          {found.departed && <Pill tone="warning">{percent(found.departed.departed_share)} by people who left</Pill>}
+          {found.island && <Pill tone="brand">knowledge island</Pill>}
+        </div>
+        {folderPart}
+      </>
+    );
+  }
+  const owners = file?.owners ?? found.hotspot?.owners ?? [];
+  const partners = file ? file.coupled.map((c) => ({ path: c.path, words: `${percent(c.degree)} together, ${many(c.together, "commit", "commits")}` })) : found.partners.map((p) => ({ path: p.path, words: `changes with it in ${percent(p.chance)} of its commits, ${many(p.together, "commit", "commits")}` }));
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="min-w-0 break-all">
+          <Path path={found.path} onOpen={opens.path} />
+        </span>
+        {found.hotspot && <Pill tone="warning">hotspot</Pill>}
+      </div>
+      <Part title="Who changes it">
+        {owners.length > 0 ? (
+          <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+            {owners.map((o) => (
+              <li key={o.person.id} className="flex min-w-0 items-center justify-between gap-2">
+                <Name p={o.person} onOpen={opens.person} size={16} className="type-caption" />
+                <span className="flex-none type-caption tnum">{many(o.commits, "commit", "commits")}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="m-0 type-description">Not known for this file here: see its folder below.</p>
+        )}
+      </Part>
+      <Part title="Changes with">
+        {partners.length > 0 ? (
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            {partners.map((p) => (
+              <li key={p.path} className="flex min-w-0 flex-col gap-0.5">
+                <span className="min-w-0 break-all">
+                  <Path path={p.path} onOpen={opens.path} />
+                </span>
+                <span className="type-caption">{p.words}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="m-0 type-description">No file changes with it often enough to say.</p>
+        )}
+      </Part>
+      {folderPart}
+    </>
+  );
+}
+
+function TableSkeleton({ rows, index }: { rows: number; index: number }) {
+  return (
+    <div className="flex flex-col surface" aria-hidden>
+      <div className="flex flex-col gap-2 px-5 pt-5 pb-3">
+        <Skeleton height={18} width={160} radius={1} index={index} />
+        <Skeleton height={13} width={260} radius={1} index={index} />
+      </div>
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="flex h-12 items-center gap-4 border-t border-separator px-5">
+          <Skeleton height={14} width={`${30 + ((i * 17) % 35)}%`} radius={1} index={index + i} />
+          <span className="flex-1" />
+          <Skeleton height={14} width={48} radius={1} index={index + i} />
+          <Skeleton height={14} width={48} radius={1} index={index + i} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The Risk screen while its answer is fetched: the numbers and the panels' rows. */
+export function RiskSkeleton() {
+  return (
+    <ScreenFrame label="Loading">
+      <div className="grid grid-cols-2 overflow-hidden surface @min-[40rem]:grid-cols-4" aria-hidden>
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="flex flex-col gap-2 px-5 py-4">
+            <Skeleton height={28} width={56} radius={1} index={i} />
+            <Skeleton height={13} width={120} radius={1} index={i} />
+            <Skeleton height={12} width={80} radius={1} index={i} />
+          </div>
+        ))}
+      </div>
+      <TableSkeleton rows={8} index={1} />
+      <TableSkeleton rows={5} index={2} />
+    </ScreenFrame>
+  );
+}
