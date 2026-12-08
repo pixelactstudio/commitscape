@@ -22,8 +22,8 @@ function share(path: string): string {
 
 async function seesRelease(page: Page, thanks: string) {
   await expect(page.getByRole("heading", { level: 1, name: "Releases" })).toBeVisible();
-  const tags = page.getByRole("list", { name: "Version tags" });
-  await expect(tags.getByRole("button")).toHaveText([/^v1\.1\.0/, /^tools-0\.1\.0/, /^v1\.0\.0/]);
+  const tags = page.getByRole("list", { name: "Tags" });
+  await expect(tags.getByRole("button")).toHaveText([/^Unreleased.*since v1\.1\.0/, /^v1\.1\.0/, /^v1\.0\.0/]);
   await expect(tags.getByRole("button", { name: /^v1\.1\.0/ })).toHaveAttribute("aria-current", "true");
   await expect(page.getByRole("heading", { level: 2, name: "v1.1.0" })).toBeVisible();
   await expect(page.getByText("Since v1.0.0,")).toBeVisible();
@@ -44,10 +44,12 @@ test("the Releases screen in a hosted Report lists the tags and compares the fir
   await page.goto("/gh/acme/tags?screen=releases");
   await seesRelease(page, "Thanks to @bob and @alice for this release, and welcome to @bob, contributing for the first time!");
   await expect(page.getByText("This Report holds only each tag’s default comparison")).toHaveCount(0);
-  await page.getByRole("list", { name: "Version tags" }).getByRole("button", { name: /^v1\.0\.0/ }).click();
+  await page.getByRole("list", { name: "Tags" }).getByRole("button", { name: /^v1\.0\.0/ }).click();
   await expect(page).toHaveURL(/tag=v1\.0\.0/);
   await expect(page.getByText("From the start of the history to")).toBeVisible();
   await expect(page.locator('[data-stat="commits"] [data-value]')).toHaveText("3");
+  await page.goto("/gh/acme/tags?screen=releases&family=all");
+  await expect(page.getByRole("list", { name: "Tags" }).getByRole("button")).toHaveText([/^Unreleased/, /^v1\.1\.0/, /^tools-0\.1\.0/, /^v1\.0\.0/]);
 });
 
 test("the Releases screen in a Shared Report offers only each tag's default comparison, and copies its blocks", async ({ page, context }) => {
@@ -71,7 +73,7 @@ test("the Releases screen in a Shared Report offers only each tag's default comp
   await page.screenshot({ path: join(shots, "releases-phone.png"), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.getByRole("list", { name: "Version tags" }).getByRole("button", { name: /^v1\.0\.0/ }).click();
+  await page.getByRole("list", { name: "Tags" }).getByRole("button", { name: /^v1\.0\.0/ }).click();
   await expect(page.getByText(/has no earlier version tag to compare with/)).toBeVisible();
 });
 
