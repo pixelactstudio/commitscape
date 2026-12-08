@@ -3,8 +3,8 @@
 use commitscape_forge::manifests::{compare_versions, version_core};
 use commitscape_forge::registry::{
     crates_from, github_of, go_deprecated, go_deprecation, go_from, go_versions, instant,
-    is_prerelease, maven_from, newest_stable, npm_downloads, npm_from, nuget_from,
-    packagist_from, pypi_from, rubygems_from, Published, RegistryError, Throttle,
+    is_prerelease, maven_from, newest_stable, npm_downloads, npm_from, nuget_from, packagist_from,
+    pypi_from, rubygems_from, Published, RegistryError, Throttle,
 };
 use commitscape_forge::{Host, Remote};
 
@@ -222,7 +222,10 @@ fn npm_lists_every_version_with_its_date_and_gives_the_licence_and_deprecation()
     )
     .expect("npm");
     assert_eq!(licensed.licence.as_deref(), Some("ISC"));
-    assert_eq!(npm_downloads(br#"{"downloads":1234,"package":"x"}"#), Some(1234));
+    assert_eq!(
+        npm_downloads(br#"{"downloads":1234,"package":"x"}"#),
+        Some(1234)
+    );
 }
 
 #[test]
@@ -231,7 +234,10 @@ fn crates_io_gives_the_licence_recent_downloads_and_unyanked_versions() {
     assert_eq!(p.licence.as_deref(), Some("MIT OR Apache-2.0"));
     assert_eq!(p.downloads, Some(501_732_853));
     assert_eq!(p.downloads_days, Some(90));
-    assert_eq!(p.versions.last().map(|v| v.version.as_str()), Some("1.0.19"));
+    assert_eq!(
+        p.versions.last().map(|v| v.version.as_str()),
+        Some("1.0.19")
+    );
 }
 
 #[test]
@@ -251,17 +257,36 @@ fn versions_compare_by_release_then_stable_after_its_pre_releases() {
     assert_eq!(compare_versions("4.8.0-rc.2", "4.8.0"), Less);
     assert_eq!(compare_versions("1.10.0", "1.9.9"), Greater);
     assert_eq!(compare_versions("v1.2", "1.2.0"), std::cmp::Ordering::Equal);
-    for pre in ["4.8.0-rc.2", "19.0.0-canary-abc", "2.0.0b1", "1.0.0-alpha", "3.0.0-M1", "1.0-SNAPSHOT"] {
+    for pre in [
+        "4.8.0-rc.2",
+        "19.0.0-canary-abc",
+        "2.0.0b1",
+        "1.0.0-alpha",
+        "3.0.0-M1",
+        "1.0-SNAPSHOT",
+    ] {
         assert!(is_prerelease(pre), "{pre}");
     }
-    for stable in ["4.7.0", "33.0.0-jre", "5.3.31.RELEASE", "v1.2.3", "2.0.0.Final"] {
+    for stable in [
+        "4.7.0",
+        "33.0.0-jre",
+        "5.3.31.RELEASE",
+        "v1.2.3",
+        "2.0.0.Final",
+    ] {
         assert!(!is_prerelease(stable), "{stable}");
     }
     let versions: Vec<Published> = ["1.0.0", "2.0.0-beta.1", "1.5.0"]
         .iter()
-        .map(|v| Published { version: v.to_string(), at: None })
+        .map(|v| Published {
+            version: v.to_string(),
+            at: None,
+        })
         .collect();
-    assert_eq!(newest_stable(&versions).map(|v| v.version.as_str()), Some("1.5.0"));
+    assert_eq!(
+        newest_stable(&versions).map(|v| v.version.as_str()),
+        Some("1.5.0")
+    );
 }
 
 #[test]
@@ -296,7 +321,10 @@ fn packagist_marks_abandoned_packages_and_leaves_out_dev_branches() {
     assert_eq!(p.latest.as_deref(), Some("2.0.0"));
     assert_eq!(p.latest_at, instant("2024-01-01T00:00:00Z"));
     assert!(p.deprecated);
-    assert_eq!(p.deprecation.as_deref(), Some("Abandoned; use acme/new instead"));
+    assert_eq!(
+        p.deprecation.as_deref(),
+        Some("Abandoned; use acme/new instead")
+    );
     assert_eq!(p.licence.as_deref(), Some("MIT"));
     assert_eq!((p.downloads, p.downloads_days), (Some(42), Some(30)));
     assert_eq!(p.versions.len(), 3);
@@ -326,5 +354,8 @@ fn maven_reads_the_release_its_versions_and_the_pom_licence_and_scm() {
     assert_eq!(p.licence.as_deref(), Some("Eclipse Public License 1.0"));
     assert_eq!(p.repo, github("junit-team", "junit4"));
     assert_eq!(p.versions.len(), 3);
-    assert!(matches!(maven_from(b"<html>", None), Err(RegistryError::Unreadable(_))));
+    assert!(matches!(
+        maven_from(b"<html>", None),
+        Err(RegistryError::Unreadable(_))
+    ));
 }

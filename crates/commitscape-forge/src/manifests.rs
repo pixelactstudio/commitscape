@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-pub use commitscape_core::{compare_versions, version_core};
 use commitscape_core::version_parts;
+pub use commitscape_core::{compare_versions, version_core};
 
 use serde_json::Value;
 use toml::Table;
@@ -127,24 +127,23 @@ pub fn is_manifest(path: &str) -> bool {
 
 /// Whether a path is a lockfile `resolve` reads, outside `node_modules/`, `vendor/` and `third_party/`; `go.mod` is both.
 pub fn is_lockfile(path: &str) -> bool {
-    !skipped(path)
-        && (is_workflow(path) || is_lockfile_name(path))
+    !skipped(path) && (is_workflow(path) || is_lockfile_name(path))
 }
 
 fn is_lockfile_name(path: &str) -> bool {
     matches!(
-            file_name(path),
-            "package-lock.json"
-                | "pnpm-lock.yaml"
-                | "yarn.lock"
-                | "Cargo.lock"
-                | "go.mod"
-                | "poetry.lock"
-                | "uv.lock"
-                | "Gemfile.lock"
-                | "composer.lock"
-                | "packages.lock.json"
-        )
+        file_name(path),
+        "package-lock.json"
+            | "pnpm-lock.yaml"
+            | "yarn.lock"
+            | "Cargo.lock"
+            | "go.mod"
+            | "poetry.lock"
+            | "uv.lock"
+            | "Gemfile.lock"
+            | "composer.lock"
+            | "packages.lock.json"
+    )
 }
 
 /// The package a manifest defines itself: `[package] name` in Cargo.toml, `name` in package.json, the `module` of go.mod, or the project's name in pyproject.toml.
@@ -820,7 +819,11 @@ fn gemfile(text: &str) -> Vec<Declared> {
         }
         if code.ends_with(" do") || code.ends_with(" do |") || code.contains(" do |") {
             let opens_group = code.starts_with("group ") || code.starts_with("group(");
-            groups.push(if opens_group { ruby_dev(code) } else { inherited });
+            groups.push(if opens_group {
+                ruby_dev(code)
+            } else {
+                inherited
+            });
             continue;
         }
         let Some(args) = code
@@ -829,7 +832,11 @@ fn gemfile(text: &str) -> Vec<Declared> {
         else {
             continue;
         };
-        let parts: Vec<&str> = args.trim_end_matches(')').split(',').map(str::trim).collect();
+        let parts: Vec<&str> = args
+            .trim_end_matches(')')
+            .split(',')
+            .map(str::trim)
+            .collect();
         let Some(name) = parts.first().and_then(|p| quoted(p)) else {
             continue;
         };
@@ -939,7 +946,11 @@ fn xml_text(text: &str, tag: &str) -> Option<String> {
 
 fn dotnet_project(text: &str) -> Vec<Declared> {
     let mut found = Vec::new();
-    for element in ["<PackageReference", "<PackageVersion", "<GlobalPackageReference"] {
+    for element in [
+        "<PackageReference",
+        "<PackageVersion",
+        "<GlobalPackageReference",
+    ] {
         let mut rest = text;
         while let Some(at) = rest.find(element) {
             let Some(after) = rest.get(at + element.len()..) else {
@@ -1122,10 +1133,7 @@ fn pom_manifest(text: &str) -> Vec<Declared> {
             if version.contains("project.version") || group.contains("${") {
                 return None;
             }
-            let version = match version
-                .strip_prefix("${")
-                .and_then(|v| v.strip_suffix('}'))
-            {
+            let version = match version.strip_prefix("${").and_then(|v| v.strip_suffix('}')) {
                 Some(key) => properties
                     .get(key)
                     .filter(|v| !v.contains("${"))
@@ -1212,7 +1220,10 @@ fn workflow_pins(text: &str) -> Vec<(String, String)> {
                     .comment
                     .split_whitespace()
                     .map(|w| w.trim_start_matches("tag=").trim_start_matches("pin@"))
-                    .find(|w| w.trim_start_matches('v').starts_with(|c: char| c.is_ascii_digit()))?;
+                    .find(|w| {
+                        w.trim_start_matches('v')
+                            .starts_with(|c: char| c.is_ascii_digit())
+                    })?;
                 Some((u.name, tag.to_string()))
             } else {
                 full_version(&u.reference).then_some((u.name, u.reference))

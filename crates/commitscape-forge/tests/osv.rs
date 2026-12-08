@@ -25,11 +25,26 @@ fn the_batch_sends_only_ecosystem_name_and_version() {
 
 #[test]
 fn cvss3_vectors_score_as_the_specification_does() {
-    assert_eq!(cvss3_score("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"), Some(9.8));
-    assert_eq!(cvss3_score("CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N"), Some(6.1));
-    assert_eq!(cvss3_score("CVSS:3.1/AV:L/AC:H/PR:H/UI:R/S:U/C:N/I:N/A:L"), Some(1.8));
-    assert_eq!(cvss3_score("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:N"), Some(0.0));
-    assert_eq!(cvss3_score("CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"), None);
+    assert_eq!(
+        cvss3_score("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"),
+        Some(9.8)
+    );
+    assert_eq!(
+        cvss3_score("CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N"),
+        Some(6.1)
+    );
+    assert_eq!(
+        cvss3_score("CVSS:3.1/AV:L/AC:H/PR:H/UI:R/S:U/C:N/I:N/A:L"),
+        Some(1.8)
+    );
+    assert_eq!(
+        cvss3_score("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:N"),
+        Some(0.0)
+    );
+    assert_eq!(
+        cvss3_score("CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"),
+        None
+    );
 }
 
 #[test]
@@ -51,8 +66,14 @@ fn an_advisory_gives_its_severity_and_the_fix_for_the_version_in_use() {
     assert_eq!(a.score, Some(5.9));
     assert_eq!(a.aliases, ["CVE-2020-26235"]);
     assert_eq!(a.published, instant("2021-08-25T20:56:46Z"));
-    assert_eq!(a.fixed_for(Ecosystem::Cargo, "time", "0.2.7").as_deref(), Some("0.2.23"));
-    assert_eq!(a.fixed_for(Ecosystem::Cargo, "time", "0.1.43").as_deref(), Some("0.1.44"));
+    assert_eq!(
+        a.fixed_for(Ecosystem::Cargo, "time", "0.2.7").as_deref(),
+        Some("0.2.23")
+    );
+    assert_eq!(
+        a.fixed_for(Ecosystem::Cargo, "time", "0.1.43").as_deref(),
+        Some("0.1.44")
+    );
     assert_eq!(a.fixed_for(Ecosystem::Npm, "time", "0.2.7"), None);
     let scored = advisory_from(
         br#"{"id":"GO-2024-0001","severity":[{"type":"CVSS_V3","score":"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"}],"affected":[]}"#,

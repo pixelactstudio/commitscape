@@ -1,8 +1,19 @@
 use std::cmp::Ordering;
 
 const PRERELEASE_WORDS: [&str; 13] = [
-    "alpha", "beta", "rc", "pre", "dev", "snapshot", "canary", "next", "nightly", "preview",
-    "insiders", "experimental", "milestone",
+    "alpha",
+    "beta",
+    "rc",
+    "pre",
+    "dev",
+    "snapshot",
+    "canary",
+    "next",
+    "nightly",
+    "preview",
+    "insiders",
+    "experimental",
+    "milestone",
 ];
 
 /// Every run of digits in a version, as numbers: `1.2.3-rc.4` is [1, 2, 3, 4].
@@ -37,9 +48,10 @@ pub fn version_core(version: &str) -> Vec<u64> {
 /// Whether a version names a pre-release: a word such as `alpha`, `beta`, `rc`, `canary` or `snapshot` in it, a PyPI `a1`/`b2`, or a Maven milestone `-M1`.
 pub fn is_prerelease(version: &str) -> bool {
     let lower = version.to_ascii_lowercase();
-    let pep440 = lower.as_bytes().windows(3).any(|w| {
-        matches!(w, [d, b'a' | b'b', n] if d.is_ascii_digit() && n.is_ascii_digit())
-    });
+    let pep440 = lower
+        .as_bytes()
+        .windows(3)
+        .any(|w| matches!(w, [d, b'a' | b'b', n] if d.is_ascii_digit() && n.is_ascii_digit()));
     let milestone = lower.split(['-', '.']).any(|part| {
         part.len() > 1
             && part.starts_with('m')

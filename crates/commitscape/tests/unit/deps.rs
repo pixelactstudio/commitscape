@@ -1,8 +1,8 @@
 #![allow(clippy::expect_used)]
 
 use commitscape_report::sections::deps::{
-    history_of, priority_of, summary_of, Behind, BehindLevel, DepPriority, DepStatus,
-    Dependencies, Dependency, DepsGitHub, Severity, Vuln,
+    history_of, priority_of, summary_of, Behind, BehindLevel, DepPriority, DepStatus, Dependencies,
+    Dependency, DepsGitHub, Severity, Vuln,
 };
 
 use super::{at_or_above, behind, markdown, summary, table};
@@ -201,7 +201,10 @@ fn the_table_sorts_by_priority_and_ends_with_the_summary() {
             "elsewhere"
         ]
     );
-    assert!(drawn.trim_end().ends_with("known vulnerability."), "{drawn}");
+    assert!(
+        drawn.trim_end().ends_with("known vulnerability."),
+        "{drawn}"
+    );
 }
 
 #[test]

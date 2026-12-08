@@ -736,13 +736,22 @@ pub fn priority_of(dep: &Dependency) -> (DepPriority, Vec<DepReason>) {
         found.push((DepPriority::Act, DepReason::Vulnerable));
     }
     if dep.deprecated {
-        found.push((at_run(DepPriority::Act, DepPriority::Plan), DepReason::Deprecated));
+        found.push((
+            at_run(DepPriority::Act, DepPriority::Plan),
+            DepReason::Deprecated,
+        ));
     }
     if dep.archived == Some(true) {
-        found.push((at_run(DepPriority::Act, DepPriority::Plan), DepReason::Archived));
+        found.push((
+            at_run(DepPriority::Act, DepPriority::Plan),
+            DepReason::Archived,
+        ));
     }
     if dep.status == DepStatus::Abandoned {
-        found.push((at_run(DepPriority::Plan, DepPriority::Watch), DepReason::Abandoned));
+        found.push((
+            at_run(DepPriority::Plan, DepPriority::Watch),
+            DepReason::Abandoned,
+        ));
     }
     if dep.behind.majors >= 2 {
         found.push((
@@ -832,10 +841,8 @@ fn tallies(groups: BTreeMap<String, Vec<&Dependency>>) -> Vec<DepTally> {
 /// The dependencies in numbers: by priority, status, how far behind, ecosystem and manifest; the licences in use; the advisories by severity and how many have a fix; the days the versions in use are behind in all and by age; and how many GitHub Actions are pinned to a commit.
 pub fn summary_of(packages: &[Dependency], manifests: &[String]) -> DepsSummary {
     let mut by_ecosystem: BTreeMap<String, Vec<&Dependency>> = BTreeMap::new();
-    let mut by_manifest: BTreeMap<String, Vec<&Dependency>> = manifests
-        .iter()
-        .map(|m| (m.clone(), Vec::new()))
-        .collect();
+    let mut by_manifest: BTreeMap<String, Vec<&Dependency>> =
+        manifests.iter().map(|m| (m.clone(), Vec::new())).collect();
     for d in packages {
         by_ecosystem.entry(d.ecosystem.clone()).or_default().push(d);
         for m in &d.manifests {
@@ -1024,7 +1031,10 @@ pub fn git_of(changes: &[ManifestChange], named: &Named) -> Option<DepGit> {
         .iter()
         .filter(|c| c.added.contains(named))
         .min_by_key(|c| c.at);
-    let bumps: Vec<&ManifestChange> = changes.iter().filter(|c| c.bumped.contains(named)).collect();
+    let bumps: Vec<&ManifestChange> = changes
+        .iter()
+        .filter(|c| c.bumped.contains(named))
+        .collect();
     if added.is_none() && bumps.is_empty() {
         return None;
     }
@@ -1384,7 +1394,14 @@ mod tests {
             registry,
             github: DepsGitHub::Read,
             repos,
-            changes: Ok(vec![change(NOW - 400 * DAY, "Ann", false, &[("cargo", "serde")], &[], &[])]),
+            changes: Ok(vec![change(
+                NOW - 400 * DAY,
+                "Ann",
+                false,
+                &[("cargo", "serde")],
+                &[],
+                &[],
+            )]),
             ..Facts::default()
         };
         let deps = Dependencies::of(&declared, &facts, NOW);
@@ -1405,9 +1422,19 @@ mod tests {
         assert_eq!(serde.priority, DepPriority::Watch);
         assert_eq!(serde.reasons, [DepReason::OnePerson]);
         assert_eq!(serde.behind.level, BehindLevel::Patch);
-        assert_eq!((serde.behind.patches, serde.behind.releases, serde.behind.days), (1, Some(1), Some(30)));
+        assert_eq!(
+            (
+                serde.behind.patches,
+                serde.behind.releases,
+                serde.behind.days
+            ),
+            (1, Some(1), Some(30))
+        );
         assert_eq!(serde.used_at, Some(NOW - 31 * DAY));
-        assert_eq!(serde.git.as_ref().and_then(|g| g.added_by.as_deref()), Some("Ann"));
+        assert_eq!(
+            serde.git.as_ref().and_then(|g| g.added_by.as_deref()),
+            Some("Ann")
+        );
         assert_eq!(deps.summary.licences[0].key, "MIT OR Apache-2.0");
         assert_eq!(deps.history.added, 1);
         let react = &deps.packages[1];
@@ -1459,8 +1486,18 @@ mod tests {
             ("3.0.0", 100),
             ("3.1.0-rc.1", 10),
         ]);
-        let (b, used_at) = behind_of("npm", "^1.2.0", Some("1.2.0"), Some("3.0.0"), Some(NOW - 100 * DAY), &listed);
-        assert_eq!((b.level, b.majors, b.releases, b.days, b.exact), (BehindLevel::Major, 2, Some(3), Some(800), true));
+        let (b, used_at) = behind_of(
+            "npm",
+            "^1.2.0",
+            Some("1.2.0"),
+            Some("3.0.0"),
+            Some(NOW - 100 * DAY),
+            &listed,
+        );
+        assert_eq!(
+            (b.level, b.majors, b.releases, b.days, b.exact),
+            (BehindLevel::Major, 2, Some(3), Some(800), true)
+        );
         assert_eq!(used_at, Some(NOW - 900 * DAY));
         let (b, _) = behind_of("npm", "^1.2.0", Some("1.3.0"), Some("1.3.0"), None, &listed);
         assert_eq!(b.level, BehindLevel::Current);
@@ -1476,7 +1513,14 @@ mod tests {
         assert_eq!((b.level, b.majors, b.exact), (BehindLevel::Major, 2, false));
         let (b, _) = behind_of("actions", "v3", None, Some("v4.2.1"), None, &[]);
         assert_eq!((b.level, b.majors), (BehindLevel::Major, 1));
-        let (b, _) = behind_of("actions", "11d5960a326750d5838078e36cf38b85af677262", None, Some("v4.2.1"), None, &[]);
+        let (b, _) = behind_of(
+            "actions",
+            "11d5960a326750d5838078e36cf38b85af677262",
+            None,
+            Some("v4.2.1"),
+            None,
+            &[],
+        );
         assert_eq!(b.level, BehindLevel::Unknown);
         let (b, _) = behind_of("maven", "4.12", None, Some("4.13.2"), None, &[]);
         assert_eq!((b.level, b.minors), (BehindLevel::Minor, 1));
@@ -1538,18 +1582,121 @@ mod tests {
             ..Behind::unknown()
         };
         let cases: Vec<(&str, Dependency, DepPriority, Vec<DepReason>)> = vec![
-            ("healthy, current", Dependency { behind: Behind { level: BehindLevel::Current, ..Behind::unknown() }, ..run.clone() }, DepPriority::Fine, vec![]),
-            ("vulnerable dev", Dependency { vulns: vec![vuln(Severity::Low, None)], ..dev.clone() }, DepPriority::Act, vec![DepReason::Vulnerable]),
-            ("deprecated at run time", Dependency { deprecated: true, status: DepStatus::Retired, ..run.clone() }, DepPriority::Act, vec![DepReason::Deprecated]),
-            ("archived dev", Dependency { archived: Some(true), status: DepStatus::Retired, ..dev.clone() }, DepPriority::Plan, vec![DepReason::Archived]),
-            ("abandoned at run time", Dependency { status: DepStatus::Abandoned, ..run.clone() }, DepPriority::Plan, vec![DepReason::Abandoned]),
-            ("abandoned dev", Dependency { status: DepStatus::Abandoned, ..dev.clone() }, DepPriority::Watch, vec![DepReason::Abandoned]),
-            ("two majors at run time", Dependency { behind: behind(2), ..run.clone() }, DepPriority::Plan, vec![DepReason::MajorsBehind]),
-            ("two majors dev", Dependency { behind: behind(3), ..dev.clone() }, DepPriority::Watch, vec![DepReason::MajorsBehind]),
-            ("one major", Dependency { behind: behind(1), ..run.clone() }, DepPriority::Watch, vec![DepReason::MajorBehind]),
-            ("one person, widely used", Dependency { status: DepStatus::OnePerson, downloads: Some(90_000_000), ..run.clone() }, DepPriority::Watch, vec![DepReason::OnePerson]),
-            ("quiet and a major behind", Dependency { status: DepStatus::Quiet, behind: behind(1), ..run.clone() }, DepPriority::Watch, vec![DepReason::MajorBehind, DepReason::Quiet]),
-            ("unknown", Dependency { status: DepStatus::Unknown, ..run.clone() }, DepPriority::Unknown, vec![]),
+            (
+                "healthy, current",
+                Dependency {
+                    behind: Behind {
+                        level: BehindLevel::Current,
+                        ..Behind::unknown()
+                    },
+                    ..run.clone()
+                },
+                DepPriority::Fine,
+                vec![],
+            ),
+            (
+                "vulnerable dev",
+                Dependency {
+                    vulns: vec![vuln(Severity::Low, None)],
+                    ..dev.clone()
+                },
+                DepPriority::Act,
+                vec![DepReason::Vulnerable],
+            ),
+            (
+                "deprecated at run time",
+                Dependency {
+                    deprecated: true,
+                    status: DepStatus::Retired,
+                    ..run.clone()
+                },
+                DepPriority::Act,
+                vec![DepReason::Deprecated],
+            ),
+            (
+                "archived dev",
+                Dependency {
+                    archived: Some(true),
+                    status: DepStatus::Retired,
+                    ..dev.clone()
+                },
+                DepPriority::Plan,
+                vec![DepReason::Archived],
+            ),
+            (
+                "abandoned at run time",
+                Dependency {
+                    status: DepStatus::Abandoned,
+                    ..run.clone()
+                },
+                DepPriority::Plan,
+                vec![DepReason::Abandoned],
+            ),
+            (
+                "abandoned dev",
+                Dependency {
+                    status: DepStatus::Abandoned,
+                    ..dev.clone()
+                },
+                DepPriority::Watch,
+                vec![DepReason::Abandoned],
+            ),
+            (
+                "two majors at run time",
+                Dependency {
+                    behind: behind(2),
+                    ..run.clone()
+                },
+                DepPriority::Plan,
+                vec![DepReason::MajorsBehind],
+            ),
+            (
+                "two majors dev",
+                Dependency {
+                    behind: behind(3),
+                    ..dev.clone()
+                },
+                DepPriority::Watch,
+                vec![DepReason::MajorsBehind],
+            ),
+            (
+                "one major",
+                Dependency {
+                    behind: behind(1),
+                    ..run.clone()
+                },
+                DepPriority::Watch,
+                vec![DepReason::MajorBehind],
+            ),
+            (
+                "one person, widely used",
+                Dependency {
+                    status: DepStatus::OnePerson,
+                    downloads: Some(90_000_000),
+                    ..run.clone()
+                },
+                DepPriority::Watch,
+                vec![DepReason::OnePerson],
+            ),
+            (
+                "quiet and a major behind",
+                Dependency {
+                    status: DepStatus::Quiet,
+                    behind: behind(1),
+                    ..run.clone()
+                },
+                DepPriority::Watch,
+                vec![DepReason::MajorBehind, DepReason::Quiet],
+            ),
+            (
+                "unknown",
+                Dependency {
+                    status: DepStatus::Unknown,
+                    ..run.clone()
+                },
+                DepPriority::Unknown,
+                vec![],
+            ),
         ];
         for (what, d, priority, reasons) in cases {
             assert_eq!(priority_of(&d), (priority, reasons), "{what}");
@@ -1562,51 +1709,133 @@ mod tests {
         a.priority = DepPriority::Act;
         a.vulns = vec![vuln(Severity::High, Some("1.2.4"))];
         a.licence = Some("MIT".into());
-        a.behind = Behind { level: BehindLevel::Patch, days: Some(40), ..Behind::unknown() };
+        a.behind = Behind {
+            level: BehindLevel::Patch,
+            days: Some(40),
+            ..Behind::unknown()
+        };
         let mut b = dep(true);
         b.name = "y".into();
         b.ecosystem = "actions".into();
         b.pinned = Some(true);
         b.manifests = vec![".github/workflows/ci.yml".into()];
-        b.behind = Behind { level: BehindLevel::Major, majors: 1, days: Some(800), ..Behind::unknown() };
-        let s = summary_of(&[a, b], &["package.json".into(), ".github/workflows/ci.yml".into()]);
+        b.behind = Behind {
+            level: BehindLevel::Major,
+            majors: 1,
+            days: Some(800),
+            ..Behind::unknown()
+        };
+        let s = summary_of(
+            &[a, b],
+            &["package.json".into(), ".github/workflows/ci.yml".into()],
+        );
         assert_eq!((s.total, s.runtime, s.dev), (2, 1, 1));
-        assert_eq!(s.by_priority[0], DepCount { key: "act".into(), count: 1 });
-        assert_eq!(s.by_behind[0], DepCount { key: "major".into(), count: 1 });
+        assert_eq!(
+            s.by_priority[0],
+            DepCount {
+                key: "act".into(),
+                count: 1
+            }
+        );
+        assert_eq!(
+            s.by_behind[0],
+            DepCount {
+                key: "major".into(),
+                count: 1
+            }
+        );
         assert_eq!((s.vulnerable, s.advisories, s.fixable), (1, 1, 1));
-        assert_eq!(s.by_severity[1], DepCount { key: "high".into(), count: 1 });
-        assert_eq!(s.licences, [DepCount { key: "MIT".into(), count: 1 }, DepCount { key: "unknown".into(), count: 1 }]);
+        assert_eq!(
+            s.by_severity[1],
+            DepCount {
+                key: "high".into(),
+                count: 1
+            }
+        );
+        assert_eq!(
+            s.licences,
+            [
+                DepCount {
+                    key: "MIT".into(),
+                    count: 1
+                },
+                DepCount {
+                    key: "unknown".into(),
+                    count: 1
+                }
+            ]
+        );
         assert_eq!(s.days_behind, 840);
         let ages: Vec<u32> = s.ages.iter().map(|a| a.count).collect();
         assert_eq!(ages, [0, 1, 0, 0, 0, 1]);
         assert_eq!((s.actions, s.actions_pinned), (1, 1));
         assert_eq!(s.by_manifest.len(), 2);
-        assert_eq!(s.by_ecosystem.iter().map(|t| t.key.as_str()).collect::<Vec<_>>(), ["actions", "npm"]);
+        assert_eq!(
+            s.by_ecosystem
+                .iter()
+                .map(|t| t.key.as_str())
+                .collect::<Vec<_>>(),
+            ["actions", "npm"]
+        );
     }
 
     #[test]
     fn the_history_counts_changes_by_quarter_and_month_and_a_bots_share() {
         let q = 92 * DAY;
         let changes = vec![
-            change(NOW - 3 * q, "Ann", false, &[("npm", "a"), ("npm", "b")], &[], &[]),
-            change(NOW - 2 * q, "dependabot[bot]", true, &[], &[], &[("npm", "a")]),
+            change(
+                NOW - 3 * q,
+                "Ann",
+                false,
+                &[("npm", "a"), ("npm", "b")],
+                &[],
+                &[],
+            ),
+            change(
+                NOW - 2 * q,
+                "dependabot[bot]",
+                true,
+                &[],
+                &[],
+                &[("npm", "a")],
+            ),
             change(NOW - q, "Bob", false, &[], &[("npm", "b")], &[("npm", "a")]),
-            change(NOW - DAY, "dependabot[bot]", true, &[], &[], &[("npm", "a")]),
+            change(
+                NOW - DAY,
+                "dependabot[bot]",
+                true,
+                &[],
+                &[],
+                &[("npm", "a")],
+            ),
         ];
         let h = history_of(&Ok(changes.clone()), NOW);
         assert!(h.read);
-        assert_eq!((h.commits, h.added, h.removed, h.bumps, h.bot_bumps), (4, 2, 1, 3, 2));
+        assert_eq!(
+            (h.commits, h.added, h.removed, h.bumps, h.bot_bumps),
+            (4, 2, 1, 3, 2)
+        );
         assert_eq!(h.bumps_year, 3);
         assert!(h.quarters.len() >= 4);
         assert_eq!(h.quarters.iter().map(|q| q.added).sum::<u32>(), 2);
         assert_eq!(h.months.iter().map(|m| m.bumps).sum::<u32>(), 3);
-        assert_eq!(h.bumpers[0], Bumper { name: "dependabot[bot]".into(), bumps: 2, bot: true });
+        assert_eq!(
+            h.bumpers[0],
+            Bumper {
+                name: "dependabot[bot]".into(),
+                bumps: 2,
+                bot: true
+            }
+        );
         let g = git_of(&changes, &("npm".into(), "a".into())).unwrap_or_else(|| unreachable!());
         assert_eq!((g.bumps, g.bot_bumps, g.last_bump_bot), (3, 2, true));
         assert_eq!(g.added_by.as_deref(), Some("Ann"));
         assert!(git_of(&changes, &("npm".into(), "c".into())).is_none());
         let not_read = history_of(&Err("the clone holds only its newest commit".into()), NOW);
         assert!(!not_read.read);
-        assert_eq!(not_read.why.as_deref(), Some("the clone holds only its newest commit"));
+        assert_eq!(
+            not_read.why.as_deref(),
+            Some("the clone holds only its newest commit")
+        );
     }
 }

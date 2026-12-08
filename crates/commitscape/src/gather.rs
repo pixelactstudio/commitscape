@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use clap::Args;
 use commitscape_core::Oid;
 use commitscape_forge::manifests::{self, Ecosystem};
-use commitscape_forge::{depfacts, osv};
 use commitscape_forge::registry::Registries;
+use commitscape_forge::{depfacts, osv};
 use commitscape_forge::{GitHub, GitHubClient, Remote};
 use commitscape_index::{GixRepo, RepoSource};
 use commitscape_report::sections::deps::{
@@ -178,9 +178,7 @@ fn vulns_of(
             version: osv_version(*eco, version),
         })
         .collect();
-    let found = registries
-        .advisories(&queries)
-        .map_err(|e| e.to_string())?;
+    let found = registries.advisories(&queries).map_err(|e| e.to_string())?;
     Ok(used
         .iter()
         .zip(queries.iter().zip(found))
@@ -267,7 +265,13 @@ pub fn dependencies(
         let Some(e) = Ecosystem::of_word(eco) else {
             continue;
         };
-        let version = deps::used_version(eco, want, resolved.get(&(eco.clone(), name.clone())).map(String::as_str));
+        let version = deps::used_version(
+            eco,
+            want,
+            resolved
+                .get(&(eco.clone(), name.clone()))
+                .map(String::as_str),
+        );
         if let Some(v) = version {
             used.push((e, name.clone(), v.to_string()));
         }

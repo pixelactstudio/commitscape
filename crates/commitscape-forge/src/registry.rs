@@ -464,7 +464,11 @@ pub fn pypi_from(body: &[u8]) -> Result<Package, RegistryError> {
                 version: version.clone(),
                 at: kept
                     .iter()
-                    .filter_map(|f| text(f, "/upload_time_iso_8601").as_deref().and_then(instant))
+                    .filter_map(|f| {
+                        text(f, "/upload_time_iso_8601")
+                            .as_deref()
+                            .and_then(instant)
+                    })
                     .min(),
             })
         })
@@ -570,7 +574,9 @@ pub fn packagist_from(body: &[u8]) -> Result<Package, RegistryError> {
         deprecated: deprecation.is_some(),
         deprecation,
         licence: entry.and_then(|e| e.get("license")).and_then(licence_of),
-        downloads: package.pointer("/downloads/monthly").and_then(Value::as_u64),
+        downloads: package
+            .pointer("/downloads/monthly")
+            .and_then(Value::as_u64),
         downloads_days: Some(30),
         versions,
         repo,
@@ -685,7 +691,9 @@ fn maven_time(stamp: &str) -> Option<i64> {
 pub fn maven_from(metadata: &[u8], pom: Option<&[u8]>) -> Result<Package, RegistryError> {
     let meta = String::from_utf8_lossy(metadata);
     if !meta.contains("<metadata") {
-        return Err(RegistryError::Unreadable("no metadata in the answer".to_string()));
+        return Err(RegistryError::Unreadable(
+            "no metadata in the answer".to_string(),
+        ));
     }
     let mut versions: Vec<Published> = xml_values(&meta, "version")
         .into_iter()
@@ -710,7 +718,11 @@ pub fn maven_from(metadata: &[u8], pom: Option<&[u8]>) -> Result<Package, Regist
     let repo = pom.as_deref().and_then(|p| {
         xml_values(p, "scm")
             .iter()
-            .flat_map(|scm| xml_values(scm, "url").into_iter().chain(xml_values(scm, "connection")))
+            .flat_map(|scm| {
+                xml_values(scm, "url")
+                    .into_iter()
+                    .chain(xml_values(scm, "connection"))
+            })
             .chain(xml_values(p, "url"))
             .find_map(|url| github_of(url.trim_start_matches("scm:git:")))
     });
@@ -873,9 +885,11 @@ impl Registries {
                     .ok()
                 });
                 let mut package = go_from(name, &latest, module_file.as_deref())?;
-                if let Ok(list) =
-                    self.get(name, &format!("https://proxy.golang.org/{module}/@v/list"), None)
-                {
+                if let Ok(list) = self.get(
+                    name,
+                    &format!("https://proxy.golang.org/{module}/@v/list"),
+                    None,
+                ) {
                     package.versions = go_versions(&String::from_utf8_lossy(&list));
                 }
                 let dated = [version, package.latest.as_deref()];

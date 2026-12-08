@@ -77,7 +77,11 @@ fn vulns_words(dep: &Dependency) -> String {
         .unwrap_or_default();
     format!(
         "{}{worst}{fixed}",
-        plural(dep.vulns.len(), "known vulnerability", "known vulnerabilities")
+        plural(
+            dep.vulns.len(),
+            "known vulnerability",
+            "known vulnerabilities"
+        )
     )
 }
 
@@ -211,9 +215,7 @@ pub fn summary(deps: &Dependencies) -> String {
     match deps.osv {
         DepsGitHub::Read => {}
         DepsGitHub::NotAsked => line.push_str(" OSV was not asked, so no vulnerability is known."),
-        DepsGitHub::Failed => {
-            line.push_str(" OSV did not answer, so no vulnerability is known.")
-        }
+        DepsGitHub::Failed => line.push_str(" OSV did not answer, so no vulnerability is known."),
     }
     match deps.github {
         DepsGitHub::Read => {}
@@ -260,9 +262,7 @@ pub fn markdown(deps: &Dependencies, anchor: i64, flagged_only: bool) -> String 
     ];
     let listed = listed(deps, flagged_only);
     if !listed.is_empty() {
-        out.push(
-            "| Dependency | Ecosystem | Version | Latest | Behind | Priority | Why |".into(),
-        );
+        out.push("| Dependency | Ecosystem | Version | Latest | Behind | Priority | Why |".into());
         out.push("|---|---|---|---|---|---|---|".into());
         for d in listed {
             let name = match &d.repo {
@@ -378,8 +378,7 @@ pub fn run(args: DepsArgs) -> anyhow::Result<()> {
     let repo = GixRepo::open(&path)?;
     let anchor = args.common.anchor();
     let files = manifest_files(&repo);
-    let changes =
-        crate::manifest_history::changes(&repo, &own_names(&files), args.common.offline);
+    let changes = crate::manifest_history::changes(&repo, &own_names(&files), args.common.offline);
     let registries = (!args.common.offline).then(Registries::new);
     let client = if args.common.offline {
         Err("--offline was given".to_string())

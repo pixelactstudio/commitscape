@@ -541,7 +541,11 @@ fn poms_resolve_properties_and_leave_out_their_own_modules_and_plugins() {
     assert_eq!(
         listed("pom.xml", pom),
         vec![
-            d("com.fasterxml.jackson.core:jackson-databind", "2.17.0", false),
+            d(
+                "com.fasterxml.jackson.core:jackson-databind",
+                "2.17.0",
+                false
+            ),
             d("junit:junit", "4.13.2", true),
         ]
     );
