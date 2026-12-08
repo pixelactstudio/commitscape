@@ -105,3 +105,12 @@ test("the Risk screen in light and dark, on a phone too", async ({ page }) => {
   await page.screenshot({ path: join(shots, "risk-phone.png"), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test("the Vitals screen draws a Shared Report's months, Maintainers and who knows the code", async ({ page }) => {
+  const link = share(join(root, "fixtures/crafted"));
+  const [base, key] = link.split("#");
+  await page.goto(`${base}?screen=vitals#${key}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Vitals" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Vitals in numbers" })).toBeVisible();
+  for (const panel of ["Commits each month", "People each month", "Who knows the code", "Where the changes go", "Maintainers"]) await expect(page.getByRole("heading", { name: panel })).toBeVisible();
+});

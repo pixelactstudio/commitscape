@@ -114,6 +114,8 @@ function countsOf(route: Route, span: string, git: GitSource | null): string {
       return "Each version tag and what it brought since the one before";
     case "deps":
       return "Every direct dependency at HEAD, and who keeps each one going";
+    case "vitals":
+      return "Whether the repository is kept going, read at the last Build";
     case "universe":
       return "Every file the default branch ever had, as land, replayed commit by commit";
     case "code":
