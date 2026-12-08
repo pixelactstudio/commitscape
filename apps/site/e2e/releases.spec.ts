@@ -34,7 +34,7 @@ async function seesRelease(page: Page, thanks: string) {
   await expect(page.getByRole("region", { name: "Areas changed" }).getByRole("row")).not.toHaveCount(0);
   await expect(page.getByRole("region", { name: "Commit Kinds" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Thank-you list" })).toContainText(thanks);
-  await expect(page.getByRole("region", { name: "Release notes (Markdown)" })).toContainText("### Other changes");
+  await expect(page.getByRole("region", { name: "Release notes (Markdown)" })).toContainText("### Documentation");
 }
 
 test("the Releases screen in a hosted Report lists the tags and compares the first one with the start of the history", async ({ page }) => {

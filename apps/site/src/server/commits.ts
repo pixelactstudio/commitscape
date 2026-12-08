@@ -30,6 +30,11 @@ export function commitAskOf(params: URLSearchParams): CommitAsk {
   if (ask.hour !== undefined && (ask.hour < 0 || ask.hour > 23)) throw new SiteError(400, "hour must be 0 to 23.");
   const q = params.get("q")?.trim();
   if (q) ask.q = q.slice(0, 200);
+  const scope = params.get("scope")?.trim();
+  if (scope) {
+    if (scope.length > 100) throw new SiteError(400, "scope must be at most 100 characters.");
+    ask.scope = scope.toLowerCase();
+  }
   const under = params.get("under");
   if (under !== null) {
     if (under.length > 1000 || under.includes("\0")) throw new SiteError(400, "under must be a path.");
