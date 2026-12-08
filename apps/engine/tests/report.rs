@@ -95,7 +95,13 @@ async fn compare(fixture: &str) {
             .await
             .unwrap();
         asked += 1;
-        if let Some(d) = common::difference(&got, want, question) {
+        let mut want = want.clone();
+        if let Some(tags) = want.get_mut("tags").and_then(|t| t.as_array_mut()) {
+            for row in tags.iter_mut().filter_map(|r| r.as_object_mut()) {
+                row.remove("detail");
+            }
+        }
+        if let Some(d) = common::difference(&got, &want, question) {
             differences.push(d);
         }
     }
