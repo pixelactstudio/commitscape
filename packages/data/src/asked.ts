@@ -1,4 +1,4 @@
-import { LIST_PARAMS, LIST_TOP_MAX, LISTS, ROLE_WORDS, type ListSpec } from "./lists";
+import { LIST_PARAMS, LIST_TOP_MAX, LISTS, ROLE_WORDS, STRENGTH_WORDS, type ListSpec } from "./lists";
 import type { Params } from "./source";
 import type { ListPage } from "./types";
 
@@ -10,9 +10,11 @@ export const EVERY_ROLE = "all";
 
 export const SPANS: Record<string, number | null> = { "30d": 30, "90d": 90, "1y": 365, all: null };
 
-export type Ask = { list: string | null; top: number | null; offset: number; sort: string | null; prefix: string | null; roles: string[] | null };
+export type Ask = { list: string | null; top: number | null; offset: number; sort: string | null; prefix: string | null; roles: string[] | null; strengths: string[] | null };
 
-export const PLAIN: Ask = { list: null, top: null, offset: 0, sort: null, prefix: null, roles: null };
+export const PLAIN: Ask = { list: null, top: null, offset: 0, sort: null, prefix: null, roles: null, strengths: null };
+
+const DEFAULT_STRENGTHS = ["strong", "moderate"];
 
 const given = (v: Params[string]): v is string | number => v !== undefined && v !== null && v !== "";
 
@@ -40,6 +42,13 @@ export function rolesOf(text: string): string[] | null {
   return roles.length > 0 ? roles : null;
 }
 
+/** The Change Coupling strengths a `strength` param names, as a comma list of `strong`, `moderate` and `weak` or `all`, in that order; null when it names none. */
+export function strengthsOf(text: string): string[] | null {
+  const asked = new Set(text.split(",").map((w) => w.trim().toLowerCase()));
+  const out = STRENGTH_WORDS.filter((w) => asked.has(EVERY_ROLE) || asked.has(w));
+  return out.length > 0 ? out : null;
+}
+
 /** Whether a `sort` param names a field: lower-case letters, digits and `_`, dotted into nested ones, after an optional `-`. */
 export function isSort(text: string): boolean {
   return /^-?[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)*$/.test(text);
@@ -50,7 +59,8 @@ export function askOf(params: Params): Ask {
   const text = (k: string) => (given(params[k]) ? String(params[k]) : null);
   const sort = text("sort");
   const roles = text("roles");
-  return { list: text("list"), top: topOf(params), offset: offsetOf(params), sort: sort !== null && isSort(sort) ? sort : null, prefix: text("prefix"), roles: roles === null ? null : rolesOf(roles) };
+  const strength = text("strength");
+  return { list: text("list"), top: topOf(params), offset: offsetOf(params), sort: sort !== null && isSort(sort) ? sort : null, prefix: text("prefix"), roles: roles === null ? null : rolesOf(roles), strengths: strength === null ? null : strengthsOf(strength) };
 }
 
 /** A request's params without the ones that page a list, as a Report holds the answer. */
@@ -130,9 +140,24 @@ function page(spec: ListSpec, ask: Ask, rows: unknown[], prior: ListPage | null)
     roles = [...wanted];
     byRole = counts;
   }
+  let strengths: string[] | null = null;
+  let byStrength: Record<string, number> | null = null;
+  const strength = spec.strength;
+  if (strength !== null) {
+    const wanted = ask.strengths ?? DEFAULT_STRENGTHS;
+    const counts: Record<string, number> = {};
+    kept = kept.filter((r) => {
+      const word = field(r, strength);
+      if (typeof word !== "string") return true;
+      counts[word] = (counts[word] ?? 0) + 1;
+      return wanted.includes(word);
+    });
+    strengths = [...wanted];
+    byStrength = counts;
+  }
   const from = Math.min(ask.offset, kept.length);
   const shown = cut(kept);
-  return [shown, { total: kept.length, offset: from, shown: shown.length, sort, prefix, roles, by_role: byRole, complete: true }];
+  return [shown, { total: kept.length, offset: from, shown: shown.length, sort, prefix, roles, by_role: byRole, strengths, by_strength: byStrength, complete: true }];
 }
 
 /** An answer with every list cut to one page and what each page is of under `lists`, as the engine cuts it: the list `ask` names (the path's first when it names none) as asked, every other by its defaults. A list a Shared Report holds only part of keeps its total and is paged within the rows it holds. Other answers as they are. */

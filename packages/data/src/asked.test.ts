@@ -32,7 +32,7 @@ const paths = (v: unknown, list: string) => ((v as Listed)[list] as { path: stri
 
 describe("an answer's lists", () => {
   test("say their total, and a request pages the first list unless it names another", () => {
-    expect(limited("/api/people", askOf({ top: 1 }), people)).toEqual({ ...people, people: [{ id: 1 }], lists: { people: { total: 3, offset: 0, shown: 1, sort: null, prefix: null, roles: null, by_role: null, complete: true } } });
+    expect(limited("/api/people", askOf({ top: 1 }), people)).toEqual({ ...people, people: [{ id: 1 }], lists: { people: { total: 3, offset: 0, shown: 1, sort: null, prefix: null, roles: null, by_role: null, strengths: null, by_strength: null, complete: true } } });
     expect((limited("/api/people", PLAIN, people) as Listed).people).toHaveLength(3);
     expect(limited("/api/activity", askOf({ top: 1 }), people)).toBe(people);
     expect(limited("/api/people", askOf({ top: 1 }), null)).toBeNull();
@@ -66,6 +66,20 @@ describe("an answer's lists", () => {
     expect((limited("/api/risk", askOf({ offset: 50 }), stored) as Listed).hotspots).toEqual([]);
   });
 
+  test("of coupled pairs show strong and moderate ones unless weak ones are asked for", () => {
+    const pairs = [
+      { first: "a.js", second: "b.js", first_role: "code", second_role: "code", strength: "strong" },
+      { first: "c.js", second: "d.js", first_role: "code", second_role: "code", strength: "moderate" },
+      { first: "e.js", second: "f.js", first_role: "code", second_role: "code", strength: "weak" },
+    ];
+    const plain = limited("/api/risk", PLAIN, { coupling: pairs }) as Listed;
+    expect(plain.coupling).toHaveLength(2);
+    expect(plain.lists.coupling).toMatchObject({ total: 2, strengths: ["strong", "moderate"], by_strength: { strong: 1, moderate: 1, weak: 1 } });
+    const weak = limited("/api/risk", askOf({ list: "coupling", strength: "weak" }), { coupling: pairs }) as Listed;
+    expect(weak.coupling).toEqual([pairs[2]]);
+    expect((limited("/api/risk", askOf({ list: "coupling", strength: "all" }), { coupling: pairs }) as Listed).coupling).toHaveLength(3);
+  });
+
   test("rows written before Roles pass any Role filter", () => {
     expect((limited("/api/risk", PLAIN, { hotspots: [{ path: "a" }] }) as Listed).hotspots).toHaveLength(1);
   });
@@ -85,7 +99,7 @@ describe("a request's params", () => {
   });
 
   test("read a page strictly", () => {
-    expect(askOf({ list: "coupling", top: "200", offset: "50", sort: "-together", prefix: "src/", roles: "code, Test,nope" })).toEqual({ list: "coupling", top: 200, offset: 50, sort: "-together", prefix: "src/", roles: ["code", "test"] });
+    expect(askOf({ list: "coupling", top: "200", offset: "50", sort: "-together", prefix: "src/", roles: "code, Test,nope" })).toEqual({ list: "coupling", top: 200, offset: 50, sort: "-together", prefix: "src/", roles: ["code", "test"], strengths: null });
     expect(askOf({ offset: "-3", sort: "a b", roles: "nope" })).toEqual(PLAIN);
     expect(rolesOf("all")).toHaveLength(5);
   });
