@@ -70,6 +70,8 @@ test("a Shared Report offers only each tag's default comparison", () => {
   expect(releaseAsk(rows, v3, "v1.0.0", false)).toEqual({ kind: "ask", params: { base: "v2.0.0", tag: "v3.0.0" }, base: "v2.0.0" });
   expect(releaseAsk(rows, first, undefined, false)).toEqual({ kind: "not-held" });
   expect(releaseAsk(rows, hotfix, undefined, false)).toEqual({ kind: "ask", params: { base: "v2.0.0", tag: "v2.0.1" }, base: "v2.0.0" });
+  expect(releaseAsk(rows, { ...hotfix, detail: false }, undefined, false)).toEqual({ kind: "not-held" });
+  expect(releaseAsk(rows, { ...v3, detail: true }, undefined, false)).toEqual({ kind: "ask", params: { base: "v2.0.0", tag: "v3.0.0" }, base: "v2.0.0" });
 });
 
 test("the Unreleased work is a row asked for as HEAD against its base", () => {

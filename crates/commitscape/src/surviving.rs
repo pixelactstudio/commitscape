@@ -13,6 +13,7 @@ use commitscape_index::{
 use commitscape_metrics::{Analysis, Window};
 use commitscape_report::api::{Surviving, SurvivingPerson, SurvivingStatus};
 
+use crate::format::{chosen, render, Format};
 use crate::{
     count_lines_kept, now, read_accounts, repo_source, with_accounts, Common, ProgressLine,
 };
@@ -63,6 +64,15 @@ pub struct SurvivingArgs {
     #[arg(long, value_name = "COMMIT", hide = true)]
     head: Option<String>,
 
+    /// JSON on one line (the default), or each person's count as a table or
+    /// Markdown.
+    #[arg(long, value_enum, default_value = "json")]
+    format: Format,
+
+    /// The same as --format json.
+    #[arg(long, conflicts_with = "format")]
+    json: bool,
+
     #[command(flatten)]
     common: Common,
 }
@@ -88,6 +98,7 @@ impl std::error::Error for HeadMoved {}
 
 /// Counts the asked-for people's Surviving Lines and prints them, with the lines each added, as one JSON document.
 pub fn run(args: SurvivingArgs) -> anyhow::Result<()> {
+    let format = chosen(args.format, args.json);
     let options = args.common.cache();
     let given = args.accounts.as_deref().map(read_accounts).transpose()?;
     let path = if Path::new(&args.repo).exists() {
@@ -180,10 +191,7 @@ pub fn run(args: SurvivingArgs) -> anyhow::Result<()> {
             "files": ownership.len(),
             "people": people,
         });
-        let mut stdout = std::io::stdout().lock();
-        serde_json::to_writer(&mut stdout, &out)?;
-        writeln!(stdout)?;
-        return Ok(());
+        return printed(&out, format);
     }
 
     let mut people = Vec::with_capacity(args.people.len());
@@ -232,9 +240,17 @@ pub fn run(args: SurvivingArgs) -> anyhow::Result<()> {
         head: survival.head().to_hex(),
         people,
     };
+    printed(&serde_json::to_value(&out)?, format)
+}
+
+fn printed(out: &serde_json::Value, format: Format) -> anyhow::Result<()> {
     let mut stdout = std::io::stdout().lock();
-    serde_json::to_writer(&mut stdout, &out)?;
-    writeln!(stdout)?;
+    if format == Format::Json {
+        serde_json::to_writer(&mut stdout, out)?;
+        writeln!(stdout)?;
+    } else {
+        write!(stdout, "{}", render(out, format, "Surviving Lines"))?;
+    }
     Ok(())
 }
 

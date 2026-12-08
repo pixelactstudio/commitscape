@@ -15,7 +15,7 @@ use commitscape_report::sections::{Fresh, Input};
 use serde_json::{json, Value};
 
 use crate::clone::{self, Clone};
-use crate::format::{ago, grouped};
+use crate::format::{ago, chosen, fenced, grouped, Format};
 use crate::gather::remote_of;
 use crate::{commit_link, share, with_accounts, Common, ProgressLine};
 
@@ -49,6 +49,11 @@ pub struct OrgArgs {
     /// Print the overview as JSON: what --share uploads.
     #[arg(long, conflicts_with = "share")]
     json: bool,
+
+    /// A table (the default), JSON (the same as --json) or the table as
+    /// Markdown.
+    #[arg(long, value_enum, default_value = "table", conflicts_with = "share")]
+    format: Format,
 
     /// Upload the overview, locked with a key only the printed link holds,
     /// and print the link. Asks first unless --yes.
@@ -320,7 +325,8 @@ pub fn run(args: OrgArgs) -> anyhow::Result<()> {
         rows: targets.iter().map(|t| row(t, &args.common)).collect(),
     };
     let mut out = std::io::stdout().lock();
-    if args.json {
+    let format = chosen(args.format, args.json);
+    if format == Format::Json {
         serde_json::to_writer_pretty(&mut out, &bundle(&org))?;
         writeln!(out)?;
         return Ok(());
@@ -333,7 +339,12 @@ pub fn run(args: OrgArgs) -> anyhow::Result<()> {
         );
         return Ok(());
     }
-    write!(out, "{}", table(&org))?;
+    let text = table(&org);
+    if format == Format::Markdown {
+        write!(out, "{}", fenced(&text, &org.owner))?;
+    } else {
+        write!(out, "{text}")?;
+    }
     Ok(())
 }
 

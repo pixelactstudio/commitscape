@@ -6,8 +6,9 @@ use commitscape_index::{load, GixRepo};
 use commitscape_metrics::{Analysis, Span};
 use commitscape_report::api;
 use commitscape_report::presence::Lasts;
-use commitscape_report::sections::codeowners;
+use commitscape_report::sections::{self, codeowners};
 
+use crate::format::Format;
 use crate::{parse_span, repo_source, with_accounts, Common, ProgressLine};
 
 #[derive(Args)]
@@ -32,6 +33,15 @@ pub struct CodeownersArgs {
     /// matches.
     #[arg(long)]
     check: bool,
+
+    /// Print the answer the file is made from instead of the file: who owns
+    /// each folder and why, as a table, JSON or Markdown.
+    #[arg(long, value_enum, conflicts_with_all = ["out", "check"])]
+    format: Option<Format>,
+
+    /// The same as --format json.
+    #[arg(long, conflicts_with_all = ["format", "out", "check"])]
+    json: bool,
 
     #[command(flatten)]
     common: Common,
@@ -69,6 +79,19 @@ fn written(
 
 /// `commitscape codeowners`: prints a CODEOWNERS file worked out from who made the commits under each folder, writes it with --out, or with --check says whether the one there is up to date.
 pub fn run(args: CodeownersArgs) -> anyhow::Result<()> {
+    if let Some(format) = args.json.then_some(Format::Json).or(args.format) {
+        let asked =
+            sections::Asked::from([("window".to_string(), args.window.label().to_string())]);
+        return crate::get::printed(
+            &args.repo,
+            codeowners::PATH,
+            &asked,
+            format,
+            &args.common,
+            false,
+            "CODEOWNERS",
+        );
+    }
     let options = args.common.cache();
     let path = repo_source(&args.repo, false, &options, args.common.offline)?;
     let repo = GixRepo::open(&path)?;

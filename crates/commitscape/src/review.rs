@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
-use clap::{Args, ValueEnum};
+use clap::Args;
 use commitscape_core::{AuthorId, FileId, Index, Oid};
 use commitscape_forge::{GitHubClient, Remote};
 use commitscape_index::blame::{blame_lines, BlameFile};
@@ -13,6 +13,7 @@ use commitscape_report::api::{self, PersonRef};
 use commitscape_report::sections::{active, risk};
 use serde::Serialize;
 
+use crate::format::Format;
 use crate::{parse_span, with_accounts, Common, ProgressLine};
 
 pub const CONTEXT_LINES: u32 = 3;
@@ -24,12 +25,6 @@ pub const PARTNER_PROBABILITY: f64 = 0.7;
 pub const PARTNERS: usize = 5;
 
 const LOOKED_UP_BEYOND: usize = 3;
-
-#[derive(Clone, Copy, ValueEnum)]
-enum Format {
-    Markdown,
-    Json,
-}
 
 #[derive(Args)]
 pub struct ReviewArgs {
@@ -54,7 +49,8 @@ pub struct ReviewArgs {
     #[arg(long, default_value_t = 3)]
     reviewers: usize,
 
-    /// Print Markdown for a pull request comment, or JSON.
+    /// Print Markdown for a pull request comment (table prints the same),
+    /// or JSON. --json names a file to write the JSON to as well.
     #[arg(long, value_enum, default_value = "markdown")]
     format: Format,
 
@@ -631,7 +627,7 @@ pub fn run(args: ReviewArgs) -> anyhow::Result<()> {
         std::fs::write(path, format!("{json}\n"))?;
     }
     match args.format {
-        Format::Markdown => print!("{}", markdown(&review)),
+        Format::Markdown | Format::Table => print!("{}", markdown(&review)),
         Format::Json => println!("{json}"),
     }
     Ok(())

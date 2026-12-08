@@ -45,6 +45,10 @@ An Author Identity whose last non-Merge Commit on the Mainline is 180 to 365 day
 An Author Identity with no non-Merge Commit on the Mainline in the 365 days up to the anchor. Code whose owners left counts Gone people's share. Every owner row (Risk's owners, People rows, a Person, a Release's people) says Active, Quiet or Gone with the date of the last commit.
 _Avoid_: left, departed (for the person; "owners left" names the folder list).
 
+**Presence**:
+Which of Active, Quiet or Gone a person is at a moment: the anchor for Vitals, Risk's owners and CODEOWNERS, the end of the Window for People, a Person and a Release's people. Measured from their last non-Merge Commit on the Mainline; Bots have none.
+_Avoid_: status (a repository's), activity.
+
 **Staleness**:
 Time since the last commit touching a file, reported in buckets. Unlike Churn, it counts Bulk Commits — a file that was touched was touched.
 _Avoid_: age, freshness, last modified.
@@ -66,7 +70,7 @@ What a file is for, read from its path alone: dependencies (a manifest or lockfi
 _Avoid_: file type, kind (a Commit Kind is about commits).
 
 **List total**:
-Every list in an answer says how many rows it has before it was cut to a page (`lists.<name>.total`), and can be asked for another page, order, path prefix or Roles. A Shared Report holds each list's first page only, and says so.
+Every list in an answer says how many rows it has before it was cut to a page (`lists.<name>.total`), and can be asked for another page, order, path prefix or Roles. A Shared Report holds each list's first page only, and says so, except the Releases list, which it holds whole.
 _Avoid_: count (of a page), top N as a finding.
 
 **Knowledge Island**:
@@ -210,7 +214,7 @@ _Avoid_: artifact, build output, ignored file.
 ### What we produce
 
 **Overview**:
-The screen a Report opens on: the repository's story at a glance. Its size, age and languages, how the Window's commits fell over time, who wrote them, and facts worth sharing.
+The screen a Report opens on: the repository's story at a glance. Its size, age and languages, how the Window's commits fell over time, who wrote them, and facts worth sharing. Its files are those at HEAD less Generated Files, vendored and binary ones, which it counts apart; the Code window lists every file in the tree.
 _Avoid_: dashboard, home, summary.
 
 **Map**:
@@ -230,11 +234,11 @@ A repository's story told screen by screen (the Overview, Activity, People, a pe
 _Avoid_: export, snapshot, dump.
 
 **Shared Report**:
-A Report someone uploaded from their own machine, with `commitscape share` or a bare `commitscape`, so another browser can open it, locked with a key that exists only in its link. The Site stores it without being able to read it; its Commit List stays inside it and is searched in the browser. It expires after hours, and anyone with the link can delete it.
+A Report someone uploaded from their own machine, with `commitscape share` or a bare `commitscape`, so another browser can open it, locked with a key that exists only in its link. The Site stores it without being able to read it; its Commit List stays inside it and is searched in the browser. It expires after hours, and anyone with the link can delete it. It holds every Section for every Window (the Risk map ranked both ways, and the Risk map of each of a Window's 30 busiest people if they left), each list's first page with its total, the Releases list whole with the Release of its newest 20 tags (each row says whether its Release is held, `detail`), and which release holds each of the newest 100 commits. It must stay under 25 MB.
 _Avoid_: session, tunnel, upload, snapshot.
 
 **Section**:
-One answer of a Report under one name, drawn the same way on the Site and in a Shared Report. Most are worked out from the history at a head, for a Window or for the whole of it; a Head Section and a Gathered Section are the two kinds that need more.
+One answer of a Report under one name, its path (`/api/risk`), drawn the same way on the Site and in a Shared Report, and printed as the same JSON by `commitscape get <path>` from a local repository. Most are worked out from the history at a head, for a Window or for the whole of it; a Head Section and a Gathered Section are the two kinds that need more.
 _Avoid_: widget, panel, module, endpoint.
 
 **Head Section**:
@@ -254,7 +258,7 @@ One short row per commit (who, when, its subject line, its Commit Kind and Commi
 _Avoid_: log, history, search index.
 
 **Wrapped**:
-One person's year across GitHub, told as a page on the Site and a set of Cards.
+One person's year across GitHub, told as a page on the Site and a set of Cards. Its merged pull requests are counted from the pull requests read: until every one has been read it says "at least" (the Card shows a +), and with none read the Card shows the pull requests opened, which GitHub counts itself, never 0 merged.
 _Avoid_: year in review, stats, recap.
 
 **Moment**:

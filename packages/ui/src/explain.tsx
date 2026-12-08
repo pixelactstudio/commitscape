@@ -16,6 +16,44 @@ export const KIND_WORDS =
 export const SCOPE_WORDS =
   "The part of the code a commit names before its message: the scope of a conventional prefix (fix(parser): gives parser) or a leading one ([DevTools] Fix…, mm/slab: fix…), in lower case.";
 
+/** What the default branch (the Mainline) is and what counts it, in words. */
+export const MAINLINE_WORDS =
+  "Every number counts the default branch only: the commits HEAD reaches. Commits only other branches or tags reach are left out of totals, people, Windows, Maintainers, ownership, changes, coupling, Risk and CODEOWNERS, and the Overview says how many it left out. Releases, Branches and pull requests read every commit, and a commit can still be looked up by its sha.";
+
+/** What Active, Quiet and Gone mean, in words. */
+export const PRESENCE_WORDS =
+  "Each person is Active with a commit on the default branch in the 180 days up to the end of the Window, Quiet when their last one is 180 to 365 days before it, and Gone with none in 365 days. Merges do not count, and bots are never listed.";
+
+/** How Hotspots are ranked, in words. */
+export const HOTSPOT_RANKING_WORDS =
+  "Hotspots are ranked by changes times lines by default, or by changes times complexity (the file's total indentation, a stand-in for how hard it is to read) when ranked by complexity.";
+
+/** How the Risk map names an area of code, in words. */
+export const AREA_WORDS =
+  "An area is one folder, never the root. Where a folder right inside a listed one holds at least 80% of its lines and has the same verdict, only the inner one is listed, and a folder inside a listed area is never listed again.";
+
+const RELEASE_WORDS = {
+  range:
+    "A release is the commits its tag reaches that its base does not, merges left out, followed by ancestry, so a patch tag on a release branch off the default branch has its own range. Its base is by default the stable tag of the same family with the highest version below its own that it reaches; a tag with no base brings every commit it reaches. A first-time contributor made no commit the base reaches.",
+  family:
+    "Tags are sorted into families by the text before their version: v19.1.0 and 15.2.0 are the plain family, eslint-plugin-react-hooks@7.1.1 is its package's own. The main family is the plain one when there is one, else the one with the most stable tags, and is listed by default.",
+  channel:
+    "A tag is stable, or a pre-release when its version has a part after its numbers (-rc.1, -beta, -canary) or is all zeros. Only stable tags are default bases unless a pre-release base is asked for, and stable tags are listed by default. A tag's line is its major and minor number (19.1); its step is major, minor or patch from its base.",
+  events:
+    "A release event is a stable tag of the main family, with every such tag less than 24 hours after the one before it in the same event, so patch tags pushed together on several lines count once. The typical gap is the median gap between events.",
+  released:
+    "Released in is the first release that holds a commit, by ancestry: the oldest stable tag of the main family that reaches it, and the oldest tag of any family or channel beside it.",
+  unreleased:
+    "Unreleased work is the commits on the default branch since the newest stable tag of the main family, with how long the oldest of them has waited.",
+} as const;
+
+export type ReleasePart = keyof typeof RELEASE_WORDS;
+
+/** What a part of the Releases screen counts, in words, shown only while help is on; `extra` follows the words. */
+export function ReleaseExplain({ parts, extra }: { parts: ReleasePart[]; extra?: string }) {
+  return <Explain>{[...parts.map((p) => RELEASE_WORDS[p]), ...(extra ? [extra] : [])].join(" ")}</Explain>;
+}
+
 const RISK_WORDS = {
   hotspots:
     "A hotspot is a code file at HEAD (not prose, generated or a lockfile) changed at least 3 times in the Window, whose changes and lines are both in the top quarter of the code files changed in the Window. The list is ranked by changes times lines, or by changes times complexity (the file's total indentation, a stand-in for how hard it is to read) when asked, and shows code files; tests, docs, CI and dependency files that would be hotspots are counted beside it. The number above counts every code hotspot, however many rows are shown. Who changes it counts commits in the Window, leaving out merges, bulk commits and bots. Last changed counts the whole history. Every count here is of commits on the default branch; commits only other branches reach are left out.",

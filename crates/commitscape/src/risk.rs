@@ -11,15 +11,8 @@ use commitscape_report::sections::risk::{
 };
 use commitscape_report::sections::{Fresh, Input};
 
-use crate::format::grouped;
+use crate::format::{chosen, grouped, Format};
 use crate::{parse_span, repo_source, with_accounts, Common, ProgressLine};
-
-#[derive(Clone, Copy, ValueEnum)]
-enum Format {
-    Table,
-    Json,
-    Markdown,
-}
 
 #[derive(Clone, Copy, ValueEnum)]
 enum Ranking {
@@ -42,6 +35,10 @@ pub struct RiskArgs {
     /// Site shows first, with its total), or Markdown.
     #[arg(long, value_enum, default_value = "table")]
     format: Format,
+
+    /// The same as --format json.
+    #[arg(long, conflicts_with = "format")]
+    json: bool,
 
     /// Rank Hotspots by Churn times lines, or by Churn times Complexity.
     #[arg(long, value_enum, default_value = "lines")]
@@ -436,7 +433,7 @@ pub fn run(args: RiskArgs) -> anyhow::Result<()> {
         .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
         .filter(|_| std::path::Path::new(&args.repo).exists())
         .unwrap_or_else(|| args.repo.clone());
-    let text = match args.format {
+    let text = match chosen(args.format, args.json) {
         Format::Json => {
             let mut value = serde_json::to_value(&found)?;
             lists::cut(risk::PATH, &mut value, &Ask::default(), false);

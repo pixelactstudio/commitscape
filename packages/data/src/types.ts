@@ -6,7 +6,7 @@ export type PersonRef = { id: number, name: string, colour: number | null, login
 
 export type Overview = { window: string, totals: Totals, languages: Array<Language>, commits: number, active_days: number, first_day: number, days: Array<number>, people: Array<PersonCommits>, timeline: Array<TimelineMoment>, facts: Array<Fact>, code_age: Array<QuarterLines>, basis: WindowBasis, lists: { [key in string]: ListPage }, };
 
-export type Totals = { commits: number, merges: number, people: number, files: number, code_files: number, code_lines: number, prose_lines: number, first_commit: number | null, last_commit: number | null, off_mainline_commits: number, off_mainline_people: number, };
+export type Totals = { commits: number, merges: number, people: number, files: number, code_files: number, code_lines: number, prose_lines: number, first_commit: number | null, last_commit: number | null, off_mainline_commits: number, off_mainline_people: number, generated_files: number, };
 
 export type Language = { name: string, lines: number, };
 
@@ -168,7 +168,7 @@ export type CodeOwnersBasis = { window: string, from: string, fell_back: boolean
 
 export type Releases = { tags: Array<ReleaseRow>, main_family: string | null, families: Array<FamilyCount>, unreleased: Unreleased | null, summary: ReleaseSummary, lists: { [key in string]: ListPage }, };
 
-export type ReleaseRow = { name: string, time: number, commit: string, version: boolean, mainline: boolean, base: string | null, commits: number, people: number, first_time: number, why_empty: string | null, family: string | null, major: number | null, minor: number | null, patch: number | null, pre: string | null, line: string | null, channel: Channel | null, step: Step | null, range: RangeBy | null, merges: number, files: number, lines_added: number | null, lines_removed: number | null, lines_note: string | null, kinds: Array<KindCount>, scopes: Array<ScopeCount>, days_since_base: number | null, wait_median_days: number | null, wait_p90_days: number | null, breaking: number, reverts: number, areas: Array<RowArea>, };
+export type ReleaseRow = { name: string, time: number, commit: string, version: boolean, mainline: boolean, base: string | null, commits: number, people: number, first_time: number, why_empty: string | null, family: string | null, major: number | null, minor: number | null, patch: number | null, pre: string | null, line: string | null, channel: Channel | null, step: Step | null, range: RangeBy | null, merges: number, files: number, lines_added: number | null, lines_removed: number | null, lines_note: string | null, kinds: Array<KindCount>, scopes: Array<ScopeCount>, days_since_base: number | null, wait_median_days: number | null, wait_p90_days: number | null, breaking: number, reverts: number, areas: Array<RowArea>, detail?: boolean, };
 
 export type FamilyCount = { family: string | null, tags: number, stable: number, newest: string | null, };
 

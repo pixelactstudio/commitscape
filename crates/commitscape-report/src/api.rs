@@ -64,6 +64,7 @@ pub struct Totals {
     pub last_commit: Option<i64>,
     pub off_mainline_commits: u64,
     pub off_mainline_people: u32,
+    pub generated_files: u32,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -703,6 +704,7 @@ impl Overview {
                 last_commit: t.last_commit,
                 off_mainline_commits: t.off_mainline_commits,
                 off_mainline_people: t.off_mainline_people as u32,
+                generated_files: t.generated_files,
             },
             languages: a
                 .languages()
