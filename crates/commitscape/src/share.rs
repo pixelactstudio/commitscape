@@ -11,7 +11,7 @@ use hkdf::Hkdf;
 use sha2::{Digest, Sha256};
 
 use crate::gather::{
-    dependencies, gathered, manifest_files, owners_at_head, remote_of, GitHubAsked,
+    dependencies, gathered, manifest_files, own_names, owners_at_head, remote_of, GitHubAsked,
 };
 use crate::{gzip, make_report, Common};
 
@@ -353,8 +353,11 @@ pub fn run(args: ShareArgs) -> anyhow::Result<()> {
         }
         None if args.common.offline => {
             if let Ok(repo) = GixRepo::open(&args.repo) {
+                let files = manifest_files(&repo);
+                let changes = crate::manifest_history::changes(&repo, &own_names(&files), true);
                 let (deps, _) = dependencies(
-                    &manifest_files(&repo),
+                    &files,
+                    changes,
                     None,
                     Err("--offline was given".into()),
                     crate::now(),

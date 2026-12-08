@@ -64,6 +64,7 @@ pub struct Totals {
     pub last_commit: Option<i64>,
     pub off_mainline_commits: u64,
     pub off_mainline_people: u32,
+    pub generated_files: u32,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -730,6 +731,7 @@ impl Overview {
                 last_commit: t.last_commit,
                 off_mainline_commits: t.off_mainline_commits,
                 off_mainline_people: t.off_mainline_people as u32,
+                generated_files: t.generated_files,
             },
             languages: a
                 .languages()
@@ -1483,6 +1485,21 @@ mod types {
             crate::sections::deps::Dependency::decl(&cfg),
             crate::sections::deps::DepsGitHub::decl(&cfg),
             crate::sections::deps::DepStatus::decl(&cfg),
+            crate::sections::deps::DepPriority::decl(&cfg),
+            crate::sections::deps::DepReason::decl(&cfg),
+            crate::sections::deps::BehindLevel::decl(&cfg),
+            crate::sections::deps::Severity::decl(&cfg),
+            crate::sections::deps::Behind::decl(&cfg),
+            crate::sections::deps::Vuln::decl(&cfg),
+            crate::sections::deps::DepGit::decl(&cfg),
+            crate::sections::deps::Bumper::decl(&cfg),
+            crate::sections::deps::DepCount::decl(&cfg),
+            crate::sections::deps::DepTally::decl(&cfg),
+            crate::sections::deps::AgeBucket::decl(&cfg),
+            crate::sections::deps::DepsSummary::decl(&cfg),
+            crate::sections::deps::DepsHistory::decl(&cfg),
+            crate::sections::deps::DepQuarter::decl(&cfg),
+            crate::sections::deps::DepMonth::decl(&cfg),
             crate::sections::risk::Risk::decl(&cfg),
             crate::sections::risk::Hotspot::decl(&cfg),
             crate::sections::risk::CoupledRow::decl(&cfg),

@@ -186,6 +186,9 @@ pub struct ReleaseRow {
     pub breaking: u32,
     pub reverts: u32,
     pub areas: Vec<RowArea>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub detail: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -777,6 +780,7 @@ impl<'i, 'a> Releasing<'i, 'a> {
             breaking: 0,
             reverts: 0,
             areas: Vec::new(),
+            detail: None,
         };
         match ranged {
             Ok(r) => {
@@ -2513,6 +2517,51 @@ mod tests {
             Some((next.base, next.commits, next.notes)),
             tagged.map(|t| (t.base, t.commits, t.notes))
         );
+    }
+
+    #[test]
+    fn a_shared_report_holds_every_section_and_says_which_releases_it_holds() {
+        let r = repo();
+        let i = input(&r, false, None);
+        let shared = super::super::written(&i);
+        let paths: Vec<&str> = shared
+            .iter()
+            .map(|(k, _)| k.split_once('?').map_or(k.as_str(), |(p, _)| p))
+            .collect();
+        for path in super::super::WINDOWED
+            .iter()
+            .chain(super::super::UNWINDOWED)
+            .chain(&[super::super::risk::PERSON_PATH])
+        {
+            assert!(paths.contains(path), "{path} is not written");
+        }
+        let Some((_, list)) = shared.iter().find(|(k, _)| k == "/api/releases?") else {
+            panic!("the Releases list is written");
+        };
+        let detail: Vec<(&str, bool)> = list["tags"]
+            .as_array()
+            .map(|tags| {
+                tags.iter()
+                    .map(|t| {
+                        (
+                            t["name"].as_str().unwrap_or_default(),
+                            t["detail"].as_bool().unwrap_or_default(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        assert_eq!(
+            detail,
+            vec![
+                ("v1.0.1", true),
+                ("v1.1.0", true),
+                ("tools-0.1.0", false),
+                ("v1.0.0", false)
+            ]
+        );
+        let releases = Releases::of(&i);
+        assert!(releases.tags.iter().all(|t| t.detail.is_none()));
     }
 
     #[test]

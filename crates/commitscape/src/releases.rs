@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use clap::{Args, ValueEnum};
+use clap::Args;
 use commitscape_metrics::Span;
 use commitscape_report::lists::{self, Ask};
 use commitscape_report::sections::releases::{
@@ -8,16 +8,9 @@ use commitscape_report::sections::releases::{
 };
 use commitscape_report::sections::Input;
 
-use crate::format::grouped;
+use crate::format::{chosen, grouped, Format};
 use crate::release_notes::Channel;
 use crate::{make_report, repo_source, Common};
-
-#[derive(Clone, Copy, ValueEnum)]
-enum Format {
-    Table,
-    Json,
-    Markdown,
-}
 
 #[derive(Args)]
 pub struct ReleasesArgs {
@@ -30,6 +23,10 @@ pub struct ReleasesArgs {
     /// with their total), or Markdown.
     #[arg(long, value_enum, default_value = "table")]
     format: Format,
+
+    /// The same as --format json.
+    #[arg(long, conflicts_with = "format")]
+    json: bool,
 
     /// The tag family to list, by the name before its version
     /// (`eslint-plugin-react-hooks`), or all. Defaults to the main family.
@@ -347,7 +344,7 @@ pub fn run(args: ReleasesArgs) -> anyhow::Result<()> {
         .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
         .filter(|_| std::path::Path::new(&args.repo).exists())
         .unwrap_or_else(|| args.repo.clone());
-    let text = match args.format {
+    let text = match chosen(args.format, args.json) {
         Format::Json => {
             let mut value = serde_json::to_value(&found)?;
             let mut facets = BTreeMap::new();

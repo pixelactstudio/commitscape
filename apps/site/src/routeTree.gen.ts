@@ -21,6 +21,7 @@ import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as YouRouteImport } from './routes/you'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as ApiReportsCatalogRouteImport } from './routes/api/reports/catalog'
 import { Route as ApiTelemetryRouteImport } from './routes/api/telemetry'
 import { Route as IngestSplatRouteImport } from './routes/ingest.$'
 import { Route as OrgOwnerRouteImport } from './routes/org.$owner'
@@ -110,6 +111,11 @@ const ApiSplatRoute = ApiSplatRouteImport.update({
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiReportsCatalogRoute = ApiReportsCatalogRouteImport.update({
+  id: '/api/reports/catalog',
+  path: '/api/reports/catalog',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiTelemetryRoute = ApiTelemetryRouteImport.update({
@@ -283,6 +289,7 @@ export interface FileRoutesByFullPath {
   '/you': typeof YouRoute
   '/api/$': typeof ApiSplatRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/reports/catalog': typeof ApiReportsCatalogRoute
   '/api/telemetry': typeof ApiTelemetryRoute
   '/ingest/$': typeof IngestSplatRoute
   '/org/$owner': typeof OrgOwnerRoute
@@ -327,6 +334,7 @@ export interface FileRoutesByTo {
   '/you': typeof YouRoute
   '/api/$': typeof ApiSplatRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/reports/catalog': typeof ApiReportsCatalogRoute
   '/api/telemetry': typeof ApiTelemetryRoute
   '/ingest/$': typeof IngestSplatRoute
   '/org/$owner': typeof OrgOwnerRoute
@@ -372,6 +380,7 @@ export interface FileRoutesById {
   '/you': typeof YouRoute
   '/api/$': typeof ApiSplatRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/reports/catalog': typeof ApiReportsCatalogRoute
   '/api/telemetry': typeof ApiTelemetryRoute
   '/ingest/$': typeof IngestSplatRoute
   '/org/$owner': typeof OrgOwnerRoute
@@ -418,6 +427,7 @@ export interface FileRouteTypes {
     | '/you'
     | '/api/$'
     | '/api/health'
+    | '/api/reports/catalog'
     | '/api/telemetry'
     | '/ingest/$'
     | '/org/$owner'
@@ -462,6 +472,7 @@ export interface FileRouteTypes {
     | '/you'
     | '/api/$'
     | '/api/health'
+    | '/api/reports/catalog'
     | '/api/telemetry'
     | '/ingest/$'
     | '/org/$owner'
@@ -506,6 +517,7 @@ export interface FileRouteTypes {
     | '/you'
     | '/api/$'
     | '/api/health'
+    | '/api/reports/catalog'
     | '/api/telemetry'
     | '/ingest/$'
     | '/org/$owner'
@@ -551,6 +563,7 @@ export interface RootRouteChildren {
   YouRoute: typeof YouRoute
   ApiSplatRoute: typeof ApiSplatRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  ApiReportsCatalogRoute: typeof ApiReportsCatalogRoute
   ApiTelemetryRoute: typeof ApiTelemetryRoute
   IngestSplatRoute: typeof IngestSplatRoute
   OrgOwnerRoute: typeof OrgOwnerRoute
@@ -667,6 +680,13 @@ declare module '@tanstack/react-router' {
       path: '/api/health'
       fullPath: '/api/health'
       preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/reports/catalog': {
+      id: '/api/reports/catalog'
+      path: '/api/reports/catalog'
+      fullPath: '/api/reports/catalog'
+      preLoaderRoute: typeof ApiReportsCatalogRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/telemetry': {
@@ -895,6 +915,7 @@ const rootRouteChildren: RootRouteChildren = {
   YouRoute: YouRoute,
   ApiSplatRoute: ApiSplatRoute,
   ApiHealthRoute: ApiHealthRoute,
+  ApiReportsCatalogRoute: ApiReportsCatalogRoute,
   ApiTelemetryRoute: ApiTelemetryRoute,
   IngestSplatRoute: IngestSplatRoute,
   OrgOwnerRoute: OrgOwnerRoute,

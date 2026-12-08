@@ -77,10 +77,11 @@ shows every Card of a person, lets you dress one, and gives the address.
 | A person | `u/<login>/<kind>` | `totals`, `survival`, `repositories`, `calendar`, `languages`, `preview`, `archetype`, `achievement-<id>` |
 | A person in a repository | `u/<login>/<owner>/<repo>/standing` | `standing` |
 | A person's year | `u/<login>/wrapped/<year>/<kind>` | `wrapped`, `wrapped-calendar` |
-| A repository | `gh/<owner>/<repo>/hall-of-fame` | `hall-of-fame` |
+| A repository | `gh/<owner>/<repo>/<kind>` | `hall-of-fame`, `repo-compact`, `repo-stats`, `repo-faces` |
 | Two people | `vs/<a>/<b>/versus` | `versus` |
-| A Race | `races/<id>/race` | `race` |
-| A Crew | `crews/<id>/season` | `season` |
+
+These are every Card the Site makes. Races and Crews were removed, and their
+Cards with them.
 
 Dress a Card with a query:
 

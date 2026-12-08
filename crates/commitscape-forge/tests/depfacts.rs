@@ -20,7 +20,7 @@ fn one_query_asks_for_each_repository_under_an_alias() {
     }
     assert!(!q.contains("r3:"));
     assert!(q.contains("history(since: $since, first: 100)"));
-    assert!(q.contains("latestRelease { publishedAt }"));
+    assert!(q.contains("latestRelease { publishedAt tagName }"));
     assert_eq!(BATCH, 20);
 
     let repos = [

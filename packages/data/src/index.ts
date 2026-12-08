@@ -1,5 +1,6 @@
 export * from "./asked";
 export * from "./builds";
+export * from "./catalog";
 export * from "./commits";
 export * from "./compare";
 export * from "./gathered";

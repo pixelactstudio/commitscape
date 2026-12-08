@@ -1,4 +1,7 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+use commitscape_core::version_parts;
+pub use commitscape_core::{compare_versions, version_core};
 
 use serde_json::Value;
 use toml::Table;
@@ -10,16 +13,58 @@ pub enum Ecosystem {
     Cargo,
     Go,
     Python,
+    Actions,
+    RubyGems,
+    Composer,
+    NuGet,
+    Maven,
 }
 
 impl Ecosystem {
-    /// The ecosystem's name in a Report: `npm`, `cargo`, `go` or `python`.
+    pub const EVERY: [Ecosystem; 9] = [
+        Ecosystem::Npm,
+        Ecosystem::Cargo,
+        Ecosystem::Go,
+        Ecosystem::Python,
+        Ecosystem::Actions,
+        Ecosystem::RubyGems,
+        Ecosystem::Composer,
+        Ecosystem::NuGet,
+        Ecosystem::Maven,
+    ];
+
+    /// The ecosystem's name in a Report: `npm`, `cargo`, `go`, `python`, `actions`, `rubygems`, `composer`, `nuget` or `maven`.
     pub fn word(self) -> &'static str {
         match self {
             Ecosystem::Npm => "npm",
             Ecosystem::Cargo => "cargo",
             Ecosystem::Go => "go",
             Ecosystem::Python => "python",
+            Ecosystem::Actions => "actions",
+            Ecosystem::RubyGems => "rubygems",
+            Ecosystem::Composer => "composer",
+            Ecosystem::NuGet => "nuget",
+            Ecosystem::Maven => "maven",
+        }
+    }
+
+    /// The ecosystem a Report's word names.
+    pub fn of_word(word: &str) -> Option<Ecosystem> {
+        Ecosystem::EVERY.into_iter().find(|e| e.word() == word)
+    }
+
+    /// The ecosystem's name in OSV, such as `crates.io` or `GitHub Actions`.
+    pub fn osv(self) -> &'static str {
+        match self {
+            Ecosystem::Npm => "npm",
+            Ecosystem::Cargo => "crates.io",
+            Ecosystem::Go => "Go",
+            Ecosystem::Python => "PyPI",
+            Ecosystem::Actions => "GitHub Actions",
+            Ecosystem::RubyGems => "RubyGems",
+            Ecosystem::Composer => "Packagist",
+            Ecosystem::NuGet => "NuGet",
+            Ecosystem::Maven => "Maven",
         }
     }
 }
@@ -42,6 +87,20 @@ fn file_name(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
+fn is_workflow(path: &str) -> bool {
+    let name = file_name(path);
+    let yaml = name.ends_with(".yml") || name.ends_with(".yaml");
+    (yaml && path.starts_with(".github/workflows/") && path.matches('/').count() == 2)
+        || matches!(name, "action.yml" | "action.yaml")
+}
+
+fn is_dotnet_project(name: &str) -> bool {
+    [".csproj", ".fsproj", ".vbproj"]
+        .iter()
+        .any(|ext| name.ends_with(ext))
+        || matches!(name, "Directory.Packages.props" | "Directory.Build.props")
+}
+
 fn is_requirements(path: &str) -> bool {
     let name = file_name(path);
     name.ends_with(".txt")
@@ -54,23 +113,37 @@ pub fn is_manifest(path: &str) -> bool {
     !skipped(path)
         && (matches!(
             name,
-            "package.json" | "Cargo.toml" | "go.mod" | "pyproject.toml"
-        ) || is_requirements(path))
+            "package.json"
+                | "Cargo.toml"
+                | "go.mod"
+                | "pyproject.toml"
+                | "Gemfile"
+                | "composer.json"
+                | "pom.xml"
+        ) || is_requirements(path)
+            || is_workflow(path)
+            || is_dotnet_project(name))
 }
 
 /// Whether a path is a lockfile `resolve` reads, outside `node_modules/`, `vendor/` and `third_party/`; `go.mod` is both.
 pub fn is_lockfile(path: &str) -> bool {
-    !skipped(path)
-        && matches!(
-            file_name(path),
-            "package-lock.json"
-                | "pnpm-lock.yaml"
-                | "yarn.lock"
-                | "Cargo.lock"
-                | "go.mod"
-                | "poetry.lock"
-                | "uv.lock"
-        )
+    !skipped(path) && (is_workflow(path) || is_lockfile_name(path))
+}
+
+fn is_lockfile_name(path: &str) -> bool {
+    matches!(
+        file_name(path),
+        "package-lock.json"
+            | "pnpm-lock.yaml"
+            | "yarn.lock"
+            | "Cargo.lock"
+            | "go.mod"
+            | "poetry.lock"
+            | "uv.lock"
+            | "Gemfile.lock"
+            | "composer.lock"
+            | "packages.lock.json"
+    )
 }
 
 /// The package a manifest defines itself: `[package] name` in Cargo.toml, `name` in package.json, the `module` of go.mod, or the project's name in pyproject.toml.
@@ -103,6 +176,12 @@ pub fn own_name(path: &str, bytes: &[u8]) -> Option<(Ecosystem, String)> {
         }),
         "pyproject.toml" => toml_name(&[&["project", "name"], &["tool", "poetry", "name"]])
             .map(|n| (Ecosystem::Python, python_name(&n))),
+        "composer.json" => serde_json::from_str::<Value>(text)
+            .ok()?
+            .get("name")?
+            .as_str()
+            .map(|n| (Ecosystem::Composer, n.to_ascii_lowercase())),
+        "pom.xml" => pom_own(text).map(|n| (Ecosystem::Maven, n)),
         _ => None,
     }
 }
@@ -121,6 +200,11 @@ pub fn parse(path: &str, bytes: &[u8]) -> Vec<Declared> {
         "Cargo.toml" => cargo_manifest(text),
         "go.mod" => go_declared(text),
         "pyproject.toml" => pyproject(text),
+        "Gemfile" => gemfile(text),
+        "composer.json" => composer_manifest(text),
+        "pom.xml" => pom_manifest(text),
+        _ if is_workflow(path) => workflow(text),
+        _ if is_dotnet_project(name) => dotnet_project(text),
         _ => {
             let dev = ["dev", "test", "lint", "doc"]
                 .iter()
@@ -164,12 +248,20 @@ pub fn resolve(lockfile_path: &str, bytes: &[u8]) -> Vec<(Ecosystem, String, Str
                 .and_then(toml::Value::as_table)
                 .is_some_and(|s| s.contains_key("registry"))
         }),
+        "Gemfile.lock" => gemfile_lock(text),
+        "composer.lock" => composer_lock(text),
+        "packages.lock.json" => nuget_lock(text),
+        _ if is_workflow(lockfile_path) => workflow_pins(text),
         _ => Vec::new(),
     };
     let ecosystem = match file_name(lockfile_path) {
         "Cargo.lock" => Ecosystem::Cargo,
         "go.mod" => Ecosystem::Go,
         "poetry.lock" | "uv.lock" => Ecosystem::Python,
+        "Gemfile.lock" => Ecosystem::RubyGems,
+        "composer.lock" => Ecosystem::Composer,
+        "packages.lock.json" => Ecosystem::NuGet,
+        _ if is_workflow(lockfile_path) => Ecosystem::Actions,
         _ => Ecosystem::Npm,
     };
     found
@@ -181,14 +273,6 @@ pub fn resolve(lockfile_path: &str, bytes: &[u8]) -> Vec<(Ecosystem, String, Str
             };
             (ecosystem, name, version)
         })
-        .collect()
-}
-
-fn version_parts(version: &str) -> Vec<u64> {
-    version
-        .split(|c: char| !c.is_ascii_digit())
-        .filter(|p| !p.is_empty())
-        .filter_map(|p| p.parse().ok())
         .collect()
 }
 
@@ -706,4 +790,444 @@ fn pyproject(text: &str) -> Vec<Declared> {
         }
     }
     found
+}
+
+fn quoted(text: &str) -> Option<&str> {
+    let text = text.trim();
+    let quote = text.chars().next().filter(|c| *c == '"' || *c == '\'')?;
+    let rest = text.get(1..)?;
+    rest.find(quote).and_then(|end| rest.get(..end))
+}
+
+fn ruby_dev(text: &str) -> bool {
+    text.contains("development") || text.contains("test")
+}
+
+fn gemfile(text: &str) -> Vec<Declared> {
+    let mut found = Vec::new();
+    let mut groups: Vec<bool> = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('#') || line.is_empty() {
+            continue;
+        }
+        let code = line.split(" #").next().unwrap_or(line).trim();
+        let inherited = groups.last().copied().unwrap_or(false);
+        if code == "end" {
+            groups.pop();
+            continue;
+        }
+        if code.ends_with(" do") || code.ends_with(" do |") || code.contains(" do |") {
+            let opens_group = code.starts_with("group ") || code.starts_with("group(");
+            groups.push(if opens_group {
+                ruby_dev(code)
+            } else {
+                inherited
+            });
+            continue;
+        }
+        let Some(args) = code
+            .strip_prefix("gem ")
+            .or_else(|| code.strip_prefix("gem("))
+        else {
+            continue;
+        };
+        let parts: Vec<&str> = args
+            .trim_end_matches(')')
+            .split(',')
+            .map(str::trim)
+            .collect();
+        let Some(name) = parts.first().and_then(|p| quoted(p)) else {
+            continue;
+        };
+        let options: Vec<&str> = parts
+            .iter()
+            .skip(1)
+            .copied()
+            .filter(|p| quoted(p).is_none())
+            .collect();
+        let local = options.iter().any(|o| {
+            ["path", "git", "github"]
+                .iter()
+                .any(|k| o.starts_with(&format!("{k}:")) || o.starts_with(&format!(":{k}")))
+        });
+        if local {
+            continue;
+        }
+        let versions: Vec<&str> = parts.iter().skip(1).filter_map(|p| quoted(p)).collect();
+        let grouped = options
+            .iter()
+            .any(|o| (o.starts_with("group") || o.starts_with(":group")) && ruby_dev(o));
+        found.push(Declared {
+            ecosystem: Ecosystem::RubyGems,
+            name: name.to_string(),
+            wanted: versions.join(", "),
+            dev: inherited || grouped,
+        });
+    }
+    found
+}
+
+fn gemfile_lock(text: &str) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    let mut section = "";
+    for line in text.lines() {
+        if !line.starts_with(' ') {
+            section = line.trim();
+            continue;
+        }
+        if section != "GEM" || !line.starts_with("    ") || line.starts_with("     ") {
+            continue;
+        }
+        let entry = line.trim();
+        let Some((name, rest)) = entry.split_once(" (") else {
+            continue;
+        };
+        let version = rest.trim_end_matches(')');
+        let version = version.split('-').next().unwrap_or(version);
+        found.push((name.to_string(), version.to_string()));
+    }
+    found
+}
+
+fn composer_manifest(text: &str) -> Vec<Declared> {
+    let Ok(manifest) = serde_json::from_str::<Value>(text) else {
+        return Vec::new();
+    };
+    [("require", false), ("require-dev", true)]
+        .into_iter()
+        .flat_map(|(section, dev)| {
+            manifest
+                .get(section)
+                .and_then(Value::as_object)
+                .into_iter()
+                .flatten()
+                .filter(|(name, _)| name.contains('/'))
+                .filter_map(move |(name, spec)| {
+                    Some(Declared {
+                        ecosystem: Ecosystem::Composer,
+                        name: name.to_ascii_lowercase(),
+                        wanted: spec.as_str()?.to_string(),
+                        dev,
+                    })
+                })
+        })
+        .collect()
+}
+
+fn composer_lock(text: &str) -> Vec<(String, String)> {
+    let Ok(lock) = serde_json::from_str::<Value>(text) else {
+        return Vec::new();
+    };
+    ["packages", "packages-dev"]
+        .iter()
+        .filter_map(|section| lock.get(*section).and_then(Value::as_array))
+        .flatten()
+        .filter_map(|p| {
+            let name = p.get("name")?.as_str()?.to_ascii_lowercase();
+            let version = p.get("version")?.as_str()?;
+            (!version.starts_with("dev-"))
+                .then(|| (name, version.trim_start_matches('v').to_string()))
+        })
+        .collect()
+}
+
+fn attribute(tag: &str, name: &str) -> Option<String> {
+    let at = tag.find(&format!("{name}="))?;
+    quoted(tag.get(at + name.len() + 1..)?).map(str::to_string)
+}
+
+fn xml_text(text: &str, tag: &str) -> Option<String> {
+    let open = format!("<{tag}>");
+    let start = text.find(&open)? + open.len();
+    let end = text.get(start..)?.find(&format!("</{tag}>"))? + start;
+    Some(text.get(start..end)?.trim().to_string())
+}
+
+fn dotnet_project(text: &str) -> Vec<Declared> {
+    let mut found = Vec::new();
+    for element in [
+        "<PackageReference",
+        "<PackageVersion",
+        "<GlobalPackageReference",
+    ] {
+        let mut rest = text;
+        while let Some(at) = rest.find(element) {
+            let Some(after) = rest.get(at + element.len()..) else {
+                break;
+            };
+            rest = after;
+            if !after.starts_with(char::is_whitespace) {
+                continue;
+            }
+            let Some(close) = after.find('>') else {
+                break;
+            };
+            let tag = after.get(..close).unwrap_or_default();
+            let body = if tag.ends_with('/') {
+                ""
+            } else {
+                let closing = format!("</{}>", element.trim_start_matches('<'));
+                let end = after.find(&closing).unwrap_or(close);
+                after.get(close..end).unwrap_or_default()
+            };
+            let Some(name) = attribute(tag, "Include") else {
+                continue;
+            };
+            let version = attribute(tag, "Version")
+                .or_else(|| attribute(tag, "VersionOverride"))
+                .or_else(|| xml_text(body, "Version"))
+                .unwrap_or_default();
+            let version = if version.contains("$(") {
+                String::new()
+            } else {
+                version.trim_matches(['[', ']']).to_string()
+            };
+            let private = attribute(tag, "PrivateAssets")
+                .or_else(|| xml_text(body, "PrivateAssets"))
+                .is_some_and(|p| p.eq_ignore_ascii_case("all"));
+            found.push(Declared {
+                ecosystem: Ecosystem::NuGet,
+                name,
+                wanted: version,
+                dev: private,
+            });
+        }
+    }
+    found
+}
+
+fn nuget_lock(text: &str) -> Vec<(String, String)> {
+    let Ok(lock) = serde_json::from_str::<Value>(text) else {
+        return Vec::new();
+    };
+    lock.get("dependencies")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flat_map(|frameworks| frameworks.values())
+        .filter_map(Value::as_object)
+        .flatten()
+        .filter(|(_, entry)| entry.get("type").and_then(Value::as_str) != Some("Project"))
+        .filter_map(|(name, entry)| {
+            let version = entry.get("resolved")?.as_str()?;
+            Some((name.clone(), version.to_string()))
+        })
+        .collect()
+}
+
+fn without_comments(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find("<!--") {
+        out.push_str(rest.get(..start).unwrap_or_default());
+        rest = rest
+            .get(start..)
+            .and_then(|r| r.find("-->").and_then(|end| r.get(end + 3..)))
+            .unwrap_or_default();
+    }
+    out.push_str(rest);
+    out
+}
+
+fn xml_blocks<'a>(text: &'a str, tag: &str) -> Vec<&'a str> {
+    let (open, close) = (format!("<{tag}>"), format!("</{tag}>"));
+    let mut found = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find(&open) {
+        let Some(inner) = rest.get(start + open.len()..) else {
+            break;
+        };
+        let Some(end) = inner.find(&close) else {
+            break;
+        };
+        found.push(inner.get(..end).unwrap_or_default());
+        rest = inner.get(end + close.len()..).unwrap_or_default();
+    }
+    found
+}
+
+fn xml_without(text: &str, tag: &str) -> String {
+    let (open, close) = (format!("<{tag}>"), format!("</{tag}>"));
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find(&open) {
+        out.push_str(rest.get(..start).unwrap_or_default());
+        rest = rest
+            .get(start..)
+            .and_then(|r| r.find(&close).and_then(|end| r.get(end + close.len()..)))
+            .unwrap_or_default();
+    }
+    out.push_str(rest);
+    out
+}
+
+fn pom_head(text: &str) -> String {
+    [
+        "parent",
+        "dependencies",
+        "dependencyManagement",
+        "build",
+        "profiles",
+        "reporting",
+        "properties",
+        "modules",
+    ]
+    .iter()
+    .fold(text.to_string(), |t, tag| xml_without(&t, tag))
+}
+
+fn pom_group(text: &str) -> Option<String> {
+    xml_text(&pom_head(text), "groupId").or_else(|| {
+        xml_blocks(text, "parent")
+            .first()
+            .and_then(|p| xml_text(p, "groupId"))
+    })
+}
+
+fn pom_own(text: &str) -> Option<String> {
+    let text = without_comments(text);
+    let artifact = xml_text(&pom_head(&text), "artifactId")?;
+    Some(format!("{}:{artifact}", pom_group(&text)?))
+}
+
+fn pom_properties(text: &str) -> BTreeMap<String, String> {
+    let mut found = BTreeMap::new();
+    for block in xml_blocks(text, "properties") {
+        let mut rest = block;
+        while let Some(start) = rest.find('<') {
+            let Some(after) = rest.get(start + 1..) else {
+                break;
+            };
+            let Some(close) = after.find('>') else {
+                break;
+            };
+            let name = after.get(..close).unwrap_or_default();
+            rest = after.get(close + 1..).unwrap_or_default();
+            if name.starts_with('/') || name.ends_with('/') || name.contains(' ') {
+                continue;
+            }
+            if let Some(end) = rest.find(&format!("</{name}>")) {
+                found.insert(
+                    name.to_string(),
+                    rest.get(..end).unwrap_or_default().trim().to_string(),
+                );
+                rest = rest.get(end..).unwrap_or_default();
+            }
+        }
+    }
+    found
+}
+
+fn pom_manifest(text: &str) -> Vec<Declared> {
+    let text = without_comments(text);
+    let properties = pom_properties(&text);
+    let body = xml_without(&text, "plugins");
+    let body = xml_without(&body, "parent");
+    xml_blocks(&body, "dependency")
+        .into_iter()
+        .filter_map(|block| {
+            let block = xml_without(block, "exclusions");
+            let group = xml_text(&block, "groupId")?;
+            let artifact = xml_text(&block, "artifactId")?;
+            let version = xml_text(&block, "version").unwrap_or_default();
+            if version.contains("project.version") || group.contains("${") {
+                return None;
+            }
+            let version = match version.strip_prefix("${").and_then(|v| v.strip_suffix('}')) {
+                Some(key) => properties
+                    .get(key)
+                    .filter(|v| !v.contains("${"))
+                    .cloned()
+                    .unwrap_or_default(),
+                None => version,
+            };
+            let scope = xml_text(&block, "scope").unwrap_or_default();
+            if scope == "import" {
+                return None;
+            }
+            Some(Declared {
+                ecosystem: Ecosystem::Maven,
+                name: format!("{group}:{artifact}"),
+                wanted: version.trim_matches(['[', ']']).to_string(),
+                dev: matches!(scope.as_str(), "test" | "provided"),
+            })
+        })
+        .collect()
+}
+
+struct Uses {
+    name: String,
+    reference: String,
+    comment: String,
+}
+
+fn uses_lines(text: &str) -> Vec<Uses> {
+    text.lines()
+        .filter_map(|line| {
+            let mut line = line.trim_start();
+            while let Some(rest) = line.strip_prefix("- ") {
+                line = rest.trim_start();
+            }
+            let value = line.strip_prefix("uses:")?;
+            let (value, comment) = value.split_once(" #").unwrap_or((value, ""));
+            let value = value.trim().trim_matches(['"', '\'']);
+            if value.starts_with("./") || value.starts_with("docker://") {
+                return None;
+            }
+            let (target, reference) = value.rsplit_once('@')?;
+            let mut parts = target.split('/');
+            let (owner, repo) = (parts.next()?, parts.next()?);
+            if owner.is_empty() || repo.is_empty() || reference.is_empty() {
+                return None;
+            }
+            Some(Uses {
+                name: format!("{owner}/{repo}").to_ascii_lowercase(),
+                reference: reference.to_string(),
+                comment: comment.trim().to_string(),
+            })
+        })
+        .collect()
+}
+
+/// Whether an Action's ref is a whole commit id.
+pub fn is_commit_ref(reference: &str) -> bool {
+    reference.len() == 40 && reference.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn workflow(text: &str) -> Vec<Declared> {
+    uses_lines(text)
+        .into_iter()
+        .map(|u| Declared {
+            ecosystem: Ecosystem::Actions,
+            name: u.name,
+            wanted: u.reference,
+            dev: true,
+        })
+        .collect()
+}
+
+fn full_version(text: &str) -> bool {
+    let bare = text.trim_start_matches('v');
+    bare.split('.').count() >= 3 && bare.starts_with(|c: char| c.is_ascii_digit())
+}
+
+fn workflow_pins(text: &str) -> Vec<(String, String)> {
+    uses_lines(text)
+        .into_iter()
+        .filter_map(|u| {
+            if is_commit_ref(&u.reference) {
+                let tag = u
+                    .comment
+                    .split_whitespace()
+                    .map(|w| w.trim_start_matches("tag=").trim_start_matches("pin@"))
+                    .find(|w| {
+                        w.trim_start_matches('v')
+                            .starts_with(|c: char| c.is_ascii_digit())
+                    })?;
+                Some((u.name, tag.to_string()))
+            } else {
+                full_version(&u.reference).then_some((u.name, u.reference))
+            }
+        })
+        .collect()
 }

@@ -3,13 +3,13 @@ use std::path::PathBuf;
 
 use clap::Args;
 use commitscape_core::Oid;
-use commitscape_forge::depfacts;
 use commitscape_forge::manifests::{self, Ecosystem};
 use commitscape_forge::registry::Registries;
+use commitscape_forge::{depfacts, osv};
 use commitscape_forge::{GitHub, GitHubClient, Remote};
 use commitscape_index::{GixRepo, RepoSource};
 use commitscape_report::sections::deps::{
-    self, Declaration, Dependencies, DepsGitHub, History, Registered,
+    self, Declaration, Dependencies, DepsGitHub, Facts, History, ManifestChange, Registered,
 };
 use commitscape_report::sections::owners_file::{self, OwnersFile};
 use commitscape_report::sections::responses::{self, IssueTimes, PullTimes, Responses};
@@ -100,7 +100,7 @@ pub fn responses(
 
 const NO_TOKEN: &str = "there is no GitHub token: set GITHUB_TOKEN or GH_TOKEN, or sign in with gh";
 
-const SKIPPED_PARTS: [&str; 5] = [
+pub(crate) const SKIPPED_PARTS: [&str; 5] = [
     "fixtures",
     "testdata",
     "__fixtures__",
@@ -164,18 +164,69 @@ fn slug_of(remote: &Remote) -> String {
     format!("{}/{}", remote.owner, remote.name)
 }
 
-/// The Section `/api/deps?` of a repository's manifests and lockfiles: asks the registries when `registries` is given, and GitHub about each dependency's repository when `github` holds a client (else it holds why GitHub is not asked).
+/// The packages a repository's manifests and workspaces define themselves, which are never its dependencies.
+pub fn own_names(files: &[(String, Vec<u8>)]) -> BTreeSet<(String, String)> {
+    files
+        .iter()
+        .filter_map(|(path, bytes)| manifests::own_name(path, bytes))
+        .map(|(eco, name)| named(eco, &name))
+        .collect()
+}
+
+fn osv_version(eco: Ecosystem, version: &str) -> String {
+    match eco {
+        Ecosystem::Go | Ecosystem::Actions | Ecosystem::Composer => {
+            version.trim_start_matches('v').to_string()
+        }
+        _ => version.to_string(),
+    }
+}
+
+fn vulns_of(
+    registries: &Registries,
+    used: &[(Ecosystem, String, String)],
+) -> Result<BTreeMap<(String, String), Vec<deps::Vuln>>, String> {
+    let queries: Vec<osv::Query> = used
+        .iter()
+        .map(|(eco, name, version)| osv::Query {
+            ecosystem: *eco,
+            name: name.clone(),
+            version: osv_version(*eco, version),
+        })
+        .collect();
+    let found = registries.advisories(&queries).map_err(|e| e.to_string())?;
+    Ok(used
+        .iter()
+        .zip(queries.iter().zip(found))
+        .filter(|(_, (_, advisories))| !advisories.is_empty())
+        .map(|((eco, name, _), (query, advisories))| {
+            let mut vulns: Vec<deps::Vuln> = advisories
+                .into_iter()
+                .map(|a| deps::Vuln {
+                    fixed: a.fixed_for(*eco, name, &query.version),
+                    severity: deps::Severity::of_word(a.severity.as_deref()),
+                    id: a.id,
+                    aliases: a.aliases,
+                    summary: a.summary,
+                    score: a.score,
+                    published: a.published,
+                })
+                .collect();
+            vulns.sort_by(|a, b| a.severity.cmp(&b.severity).then_with(|| a.id.cmp(&b.id)));
+            (named(*eco, name), vulns)
+        })
+        .collect())
+}
+
+/// The Section `/api/deps?` of a repository's manifests and lockfiles: asks the registries and OSV when `registries` is given, and GitHub about each dependency's repository when `github` holds a client (else it holds why GitHub is not asked); `changes` is the manifests' history, or why it was not read.
 pub fn dependencies(
     files: &[(String, Vec<u8>)],
+    changes: Result<Vec<ManifestChange>, String>,
     registries: Option<&Registries>,
     github: Result<&GitHubClient, String>,
     now: i64,
 ) -> (Dependencies, GitHubAsked) {
-    let own: BTreeSet<(String, String)> = files
-        .iter()
-        .filter_map(|(path, bytes)| manifests::own_name(path, bytes))
-        .map(|(eco, name)| named(eco, &name))
-        .collect();
+    let own = own_names(files);
     let mut declared = Vec::new();
     let mut pinned: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
     for (path, bytes) in files {
@@ -208,7 +259,6 @@ pub fn dependencies(
         d.ecosystem != Ecosystem::Cargo.word()
             || versioned.contains(&(d.ecosystem.clone(), d.name.clone()))
     });
-    let mut asked: Vec<(Ecosystem, String)> = Vec::new();
     let mut wanted: BTreeMap<(String, String), String> = BTreeMap::new();
     for d in &declared {
         let key = (d.ecosystem.clone(), d.name.clone());
@@ -224,21 +274,34 @@ pub fn dependencies(
             Some((key.clone(), manifests::pick(want, &versions)?.to_string()))
         })
         .collect();
-    let ecosystems = [
-        Ecosystem::Npm,
-        Ecosystem::Cargo,
-        Ecosystem::Go,
-        Ecosystem::Python,
-    ];
-    for (eco, name) in wanted.keys() {
-        if let Some(e) = ecosystems.iter().find(|e| e.word() == eco) {
-            asked.push((*e, name.clone()));
+    let mut asked: Vec<(Ecosystem, String, Option<String>)> = Vec::new();
+    let mut used: Vec<(Ecosystem, String, String)> = Vec::new();
+    let mut remotes: BTreeMap<String, Remote> = BTreeMap::new();
+    for ((eco, name), want) in &wanted {
+        let Some(e) = Ecosystem::of_word(eco) else {
+            continue;
+        };
+        let version = deps::used_version(
+            eco,
+            want,
+            resolved
+                .get(&(eco.clone(), name.clone()))
+                .map(String::as_str),
+        );
+        if let Some(v) = version {
+            used.push((e, name.clone(), v.to_string()));
+        }
+        if e == Ecosystem::Actions {
+            if let Some(r) = Remote::parse(&format!("https://github.com/{name}")) {
+                remotes.insert(depfacts::slug(&r), r);
+            }
+        } else {
+            asked.push((e, name.clone(), version.map(str::to_string)));
         }
     }
     let mut registry: BTreeMap<(String, String), Registered> = BTreeMap::new();
-    let mut remotes: BTreeMap<String, Remote> = BTreeMap::new();
     if let Some(registries) = registries {
-        for ((eco, name), found) in asked.iter().zip(registries.packages(&asked)) {
+        for ((eco, name, _), found) in asked.iter().zip(registries.packages(&asked)) {
             let Ok(p) = found else { continue };
             if let Some(r) = &p.repo {
                 remotes.insert(depfacts::slug(r), r.clone());
@@ -249,11 +312,26 @@ pub fn dependencies(
                     latest: p.latest,
                     latest_at: p.latest_at,
                     deprecated: p.deprecated,
+                    deprecation: p.deprecation,
+                    licence: p.licence,
+                    downloads: p.downloads,
+                    downloads_days: p.downloads_days,
+                    versions: p.versions.into_iter().map(|v| (v.version, v.at)).collect(),
                     repo: p.repo.as_ref().map(slug_of),
                 },
             );
         }
     }
+    let (osv_word, vulns) = match registries {
+        None => (DepsGitHub::NotAsked, BTreeMap::new()),
+        Some(registries) => match vulns_of(registries, &used) {
+            Ok(found) => (DepsGitHub::Read, found),
+            Err(why) => {
+                eprintln!("OSV did not answer: {why}");
+                (DepsGitHub::Failed, BTreeMap::new())
+            }
+        },
+    };
     let (word, histories, asked_github) = match github {
         Err(why) => (
             DepsGitHub::NotAsked,
@@ -274,6 +352,7 @@ pub fn dependencies(
                                 History {
                                     archived: f.archived,
                                     latest_release: f.latest_release,
+                                    latest_tag: f.latest_tag,
                                     commits,
                                     sampled: f.sampled,
                                 },
@@ -290,10 +369,16 @@ pub fn dependencies(
             }
         }
     };
-    (
-        Dependencies::of(&declared, &resolved, &registry, word, &histories, now),
-        asked_github,
-    )
+    let facts = Facts {
+        resolved,
+        registry,
+        github: word,
+        repos: histories,
+        osv: osv_word,
+        vulns,
+        changes,
+    };
+    (Dependencies::of(&declared, &facts, now), asked_github)
 }
 
 /// Every Gathered Section of a repository, with whether GitHub answered: `remote` names it on GitHub (else its default remote does), and `github` asks with a token. A Section nobody could ask is null.
@@ -304,8 +389,10 @@ pub fn gathered(
 ) -> Gathered {
     let (answer, asked) = responses(repo, remote, github);
     let files = manifest_files(repo);
+    let changes = crate::manifest_history::changes(repo, &own_names(&files), false);
     let (deps, deps_asked) = dependencies(
         &files,
+        changes,
         Some(&Registries::new()),
         github.ok_or_else(|| NO_TOKEN.to_string()),
         crate::now(),

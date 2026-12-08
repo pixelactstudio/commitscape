@@ -486,8 +486,11 @@ async function scopeOf(viewer: ProfileViewer, login: string): Promise<Profile["s
   return mine && mine.toLowerCase() === login.toLowerCase() ? "self" : "public";
 }
 
+export const TOKEN_LOST = "GitHub no longer accepts your sign-in for reading. Sign out and in again.";
+
 function gh(deps: ProfileDeps, token: string | null, count: { requests: number }): GraphQL {
-  return { api: deps.github.api, token: token ?? deps.github.token ?? null, fetcher: deps.github.fetcher, count, cache: token ? undefined : { db: deps.db, scope: "public" } };
+  if (!token) throw new SiteError(401, TOKEN_LOST, { reason: "token_lost" });
+  return { api: deps.github.api, token, fetcher: deps.github.fetcher, count };
 }
 
 async function choices(db: Db, login: string): Promise<{ hidden: boolean; namePrivate: boolean }> {
@@ -495,7 +498,7 @@ async function choices(db: Db, login: string): Promise<{ hidden: boolean; namePr
   return { hidden: row?.hidden ?? false, namePrivate: row?.namePrivate ?? false };
 }
 
-/** Who a GitHub login is, from the stored copy when it is a day old or less, else from GitHub for someone signed in; a hidden person is only "hidden", except to themselves. */
+/** Who a GitHub login is, from the stored copy when it is a day old or less, else from GitHub for someone signed in, with their own token only; a hidden person is only "hidden", except to themselves. */
 export async function lookupProfile(deps: ProfileDeps, viewer: ProfileViewer, login: string): Promise<ProfileLookup & { requests: number }> {
   if (!isLogin(login)) return { status: "not_found", login, requests: 0 };
   const self = (await scopeOf(viewer, login)) === "self";
@@ -514,7 +517,8 @@ export async function lookupProfile(deps: ProfileDeps, viewer: ProfileViewer, lo
     return { status: "ok", identity, hidden: chosen.hidden, self, fetchedAt: kept.fetchedAt ?? null, requests: 0 };
   }
   const count = { requests: 0 };
-  const owner = await fetchOwner(gh(deps, await viewer.token().catch(() => null), count), login).catch((e: unknown) => {
+  const token = await viewer.token().catch(() => null);
+  const owner = await (async () => fetchOwner(gh(deps, token, count), login))().catch((e: unknown) => {
     if (kept) return "kept" as const;
     throw e;
   });
@@ -551,7 +555,7 @@ async function save(db: Db, scope: Profile["scope"], profile: Profile, raw: Raw)
     .onConflictDoUpdate({ target: [profiles.login, profiles.scope], set: fields });
 }
 
-/** A person's Profile, their own private work only when they are the viewer and what private work they chose to show otherwise, from a copy at most a day old; `full` waits for their pull requests too. Nobody signed in gets only the stored copy. */
+/** A person's Profile, their own private work only when they are the viewer and what private work they chose to show otherwise, from a copy at most a day old, else read from GitHub with the viewer's own token; `full` waits for their pull requests too. Nobody signed in gets only the stored copy. */
 export async function readProfile(deps: ProfileDeps, viewer: ProfileViewer, login: string, wanted = false): Promise<Profile> {
   const p = await readOne(deps, viewer, login, wanted);
   return p.scope === "public" && !ownCopies.has(p) ? withPrivateWork(deps.db, p) : p;

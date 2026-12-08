@@ -234,6 +234,13 @@ describe("Proof of Work", () => {
     await expect(sharedWork(db, chosen.shared ?? "")).rejects.toThrow("no shared Proof of Work here");
   });
 
+  test("someone signed in whose GitHub token is lost is asked to sign in again: the Site's token is not spent for them", async () => {
+    const gh = small();
+    const lost = { login: async () => "bob", token: async () => null, member: async () => true };
+    await expect(workOf(await deps(gh.fetcher), lost, "alice", { from: "2026-09-01", to: "2026-09-30" })).rejects.toMatchObject({ status: 401 });
+    expect(gh.asked).toEqual([]);
+  });
+
   test("its period and filter are checked", () => {
     expect(() => checkAsk({ from: "2026-9-1", to: "2026-09-30" })).toThrow("YYYY-MM-DD");
     expect(() => checkAsk({ from: "2026-09-30", to: "2026-09-01" })).toThrow("ends before it starts");

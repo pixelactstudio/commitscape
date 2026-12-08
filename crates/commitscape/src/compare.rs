@@ -12,7 +12,7 @@ use commitscape_report::sections::{affiliation, head, responses, vitals, Input};
 use serde_json::{json, Value};
 
 use crate::clone::{self, Clone};
-use crate::format::{ago, grouped};
+use crate::format::{ago, chosen, fenced, grouped, Format};
 use crate::gather::{self, remote_of, GitHubAsked};
 use crate::{commit_link, repo_name, share, with_accounts, Common, ProgressLine};
 
@@ -36,6 +36,11 @@ pub struct CompareArgs {
     /// Print each repository's meta and data as JSON: what --share uploads.
     #[arg(long, conflicts_with = "share")]
     json: bool,
+
+    /// A table (the default), JSON (the same as --json) or the table as
+    /// Markdown.
+    #[arg(long, value_enum, default_value = "table", conflicts_with = "share")]
+    format: Format,
 
     /// Upload the comparison, locked with a key only the printed link holds,
     /// and print the link. Asks first unless --yes.
@@ -264,7 +269,8 @@ pub fn run(args: CompareArgs) -> anyhow::Result<()> {
     }
     let value = bundle(&all);
     let mut out = std::io::stdout().lock();
-    if args.json {
+    let format = chosen(args.format, args.json);
+    if format == Format::Json {
         serde_json::to_writer_pretty(&mut out, &value)?;
         writeln!(out)?;
         return Ok(());
@@ -286,7 +292,12 @@ pub fn run(args: CompareArgs) -> anyhow::Result<()> {
         .iter()
         .map(|c| (c.meta.name.as_str(), &c.data))
         .collect();
-    write!(out, "{}", table(&columns, WIDTH))?;
+    let text = table(&columns, WIDTH);
+    if format == Format::Markdown {
+        write!(out, "{}", fenced(&text, "Compared"))?;
+    } else {
+        write!(out, "{text}")?;
+    }
     Ok(())
 }
 

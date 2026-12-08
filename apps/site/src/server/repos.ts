@@ -26,9 +26,11 @@ import {
   type Storage,
 } from "@commitscape/server";
 import { lendToken } from "@commitscape/server";
+import { isTokenSession } from "./api-tokens";
 import { apiOf, askGitHub, GITHUB_TTL, type GitHubConfig } from "./github";
 import { SiteError } from "./http";
 import { allow, RANGE_LIMIT } from "./limits";
+import { checkAsked, missingReason } from "./catalog";
 import { askedKey, isKept, isRange, keptEntry, keptText, packedOf, withPack, wholeDays } from "./answers";
 import { GATHERING, gatheredEntry } from "./gathered";
 import { answerTimed } from "./telemetry";
@@ -87,20 +89,21 @@ async function settled(deps: Deps, row: Row): Promise<Row> {
   return settleRepository(deps.db, deps.storage, { githubId: row.githubId, ...(current ?? { owner: row.owner, name: row.name }) });
 }
 
-/** A repository's row under its current name, with GitHub's facts asked again when an hour old (with the visitor's token if any); an old name of a renamed or moved repository leads to its row. */
-export async function known(deps: Deps, owner: string, name: string, address?: string, token?: () => Promise<string | null>): Promise<Row | null> {
+/** A repository's row under its current name, with GitHub's facts asked again when an hour old: with a signed-in viewer's own token only, with the Site's for someone signed out; an old name of a renamed or moved repository leads to its row. */
+export async function known(deps: Deps, owner: string, name: string, address?: string, reader?: Pick<Viewer, "session" | "token">): Promise<Row | null> {
   const id = idOf(owner, name);
   const [own] = await deps.db.select().from(repositories).where(eq(repositories.id, id));
   const moved = own ? undefined : await repoNamed(deps.db, id);
-  if (moved && (moved.movedAt ?? 0) > now() - FACTS_FOR) return known(deps, moved.owner, moved.name, address, token);
+  if (moved && (moved.movedAt ?? 0) > now() - FACTS_FOR) return known(deps, moved.owner, moved.name, address, reader);
   const row: Row | undefined = own ?? moved;
   if (own && (own.installationId || (own.factsAt && own.factsAt > now() - FACTS_FOR))) return settled(deps, own);
   if (address && !(await allow(deps.db, LOOKUP_LIMIT, address))) {
     if (row) return row;
     throw new SiteError(429, "This address has looked up many repositories this hour. Try again later.");
   }
-  const lent = await token?.().catch(() => null);
-  const asked = await askGitHub(deps, owner, name, { token: lent }).catch(() => null);
+  const signedIn = (await reader?.session().catch(() => null)) ? true : false;
+  const lent = signedIn ? await reader?.token().catch(() => null) : null;
+  const asked = signedIn && !lent ? null : await askGitHub(deps, owner, name, { token: lent, only: signedIn }).catch(() => null);
   if (!asked) return row ?? null;
   if (asked.status === "ok" && asked.githubId) {
     const current = nameOf(asked.facts.fullName) ?? { owner, name };
@@ -121,17 +124,34 @@ export async function known(deps: Deps, owner: string, name: string, address?: s
   return saved ?? null;
 }
 
-/** Whether GitHub shows the signed-in person this repository, remembered for five minutes. */
+const tokenAccess = new Map<string, { allowed: boolean; until: number }>();
+const TOKEN_ACCESS_KEPT = 10_000;
+
+async function askAccess(deps: Deps, scope: string, token: string, owner: string, name: string, githubId?: number | null): Promise<boolean> {
+  const answer = await cachedGet<{ id?: unknown }>(deps.db, { url: `${apiOf(deps.github)}/repos/${owner}/${name}`, token, scope, ttl: GITHUB_TTL.access, fetcher: deps.github.fetcher });
+  let allowed = answer.status >= 200 && answer.status < 300;
+  if (allowed && githubId) allowed = answer.body?.id === githubId;
+  return allowed;
+}
+
+/** Whether GitHub shows the signed-in person this repository, remembered for five minutes; for an API token in memory, as it has no session row. */
 export async function canSee(deps: Deps, sessionId: string, token: string, owner: string, name: string, githubId?: number | null): Promise<boolean> {
   const id = `${owner}/${name}`.toLowerCase();
+  if (isTokenSession(sessionId)) {
+    const at = `${sessionId}|${id}`;
+    const hit = tokenAccess.get(at);
+    if (hit && hit.until > now()) return hit.allowed;
+    const allowed = await askAccess(deps, `session:${sessionId}`, token, owner, name, githubId);
+    if (tokenAccess.size >= TOKEN_ACCESS_KEPT) tokenAccess.clear();
+    tokenAccess.set(at, { allowed, until: now() + ACCESS_FOR });
+    return allowed;
+  }
   const [kept] = await deps.db
     .select()
     .from(access)
     .where(and(eq(access.sessionId, sessionId), eq(access.repoId, id)));
   if (kept && kept.until > now()) return kept.allowed;
-  const answer = await cachedGet<{ id?: unknown }>(deps.db, { url: `${apiOf(deps.github)}/repos/${owner}/${name}`, token, scope: `session:${sessionId}`, ttl: GITHUB_TTL.access, fetcher: deps.github.fetcher });
-  let allowed = answer.status >= 200 && answer.status < 300;
-  if (allowed && githubId) allowed = answer.body?.id === githubId;
+  const allowed = await askAccess(deps, `session:${sessionId}`, token, owner, name, githubId);
   const until = now() + ACCESS_FOR;
   await deps.db
     .insert(access)
@@ -224,7 +244,7 @@ export async function withStoredReport(deps: Pick<Deps, "db" | "storage">, row: 
 
 /** A repository's row and what the viewer may know of it. */
 export async function resolve(deps: Deps, viewer: Viewer, owner: string, name: string): Promise<{ row: Row; access: Lookup["access"] }> {
-  const found = await known(deps, owner, name, viewer.address, viewer.token);
+  const found = await known(deps, owner, name, viewer.address, viewer);
   if (!found) throw new SiteError(503, "GitHub could not be asked just now. Try again in a moment.");
   const row = await withStoredReport(deps, found);
   if (row.status === "ok" && !row.installationId) return { row, access: "public" };
@@ -266,7 +286,7 @@ const VIEWED_KEPT = 10_000;
 function refreshed(deps: Deps, viewer: Viewer, id: string, owner: string, name: string): Promise<Row | null> {
   let asked = refreshing.get(id);
   if (!asked) {
-    asked = known(deps, owner, name, undefined, viewer.token).finally(() => refreshing.delete(id));
+    asked = known(deps, owner, name, undefined, viewer).finally(() => refreshing.delete(id));
     refreshing.set(id, asked);
   }
   return asked;
@@ -285,13 +305,13 @@ export async function readable(deps: Deps, viewer: Viewer, owner: string, name: 
   const id = idOf(owner, name);
   let row = await rowOf(deps.db, id);
   if (refresh && row && !row.installationId && (row.factsAt ?? 0) < now() - FACTS_FOR) row = (await refreshed(deps, viewer, id, owner, name)) ?? row;
-  if (!row?.reportKey) throw new SiteError(404, NO_REPORT);
+  if (!row?.reportKey) throw new SiteError(404, NO_REPORT, { reason: "no_report" });
   if (row.isPrivate || row.installationId) {
     const s = await viewer.session();
     const token = s ? await viewer.token() : null;
-    if (row.isPrivate && (!s || !token || !(await canSee(deps, s.id, token, row.owner, row.name, row.githubId)))) throw new SiteError(404, NO_REPORT);
+    if (row.isPrivate && (!s || !token || !(await canSee(deps, s.id, token, row.owner, row.name, row.githubId)))) throw new SiteError(404, NO_REPORT, { reason: "no_report" });
   } else if (row.status !== "ok") {
-    throw new SiteError(404, NO_REPORT);
+    throw new SiteError(404, NO_REPORT, { reason: "no_report" });
   }
   await sawView(deps, row);
   return row as Row & { reportKey: string };
@@ -309,7 +329,7 @@ export async function reportHead(deps: Deps, viewer: Viewer, owner: string, name
       .from(repoPeople)
       .where(and(eq(repoPeople.repoId, row.id), eq(repoPeople.reportKey, row.reportKey))),
   ]);
-  if (!index) throw new SiteError(404, NO_REPORT);
+  if (!index) throw new SiteError(404, NO_REPORT, { reason: "no_report" });
   return { at: row.reportAt ?? 0, index, private: row.isPrivate, ranges: row.indexId !== null, logins: people.flatMap((p) => (p.login ? [[p.id, p.login] as [number, string]] : [])) };
 }
 
@@ -322,8 +342,9 @@ export type SentAnswer = { packed: Packed | null; etag: string; cacheControl: st
 
 function questionOf(key: string): ReturnType<typeof askedKey> {
   const asked = askedKey(key);
-  if (!asked.path.startsWith("/api/")) throw new SiteError(400, "That is not a question a Report answers.");
-  if (isRange(asked.params) && !wholeDays(asked.params)) throw new SiteError(400, NOT_WHOLE_DAYS);
+  if (!asked.path.startsWith("/api/")) throw new SiteError(400, "That is not a question a Report answers.", { reason: "unknown_answer" });
+  if (isRange(asked.params) && !wholeDays(asked.params)) throw new SiteError(400, NOT_WHOLE_DAYS, { reason: "bad_range" });
+  checkAsked(asked.path, asked.params);
   return asked;
 }
 
@@ -408,7 +429,7 @@ export async function reportAnswer(deps: Deps, viewer: Viewer, owner: string, na
   const tagOf = (version: string) => `"${sha256(`${version}\n${asked.key}`).slice(0, 32)}"`;
   if (JOINED_PATHS.includes(asked.path)) {
     const value = await joinedEntry(deps, viewer, row, asked, started);
-    if (value === null) throw new SiteError(404, NOT_IN_REPORT);
+    if (value === null) throw new SiteError(404, NOT_IN_REPORT, { reason: missingReason(asked.path) });
     const text = JSON.stringify(value);
     const etag = tagOf(sha256(text));
     const joinedControl = row.isPrivate ? "private, max-age=60" : "public, max-age=60";
@@ -418,7 +439,7 @@ export async function reportAnswer(deps: Deps, viewer: Viewer, owner: string, na
   if (isGatheredPath(asked.path)) {
     const got = await gatheredEntry(deps, viewer, row, `${asked.path}?`);
     if (got.kind === "gathering") return { packed: await packed(packText(JSON.stringify(GATHERING))), etag: tagOf("gathering"), cacheControl: "no-store", status: 202 };
-    if (got.kind === "none" || got.value === null) throw new SiteError(404, NOT_IN_REPORT);
+    if (got.kind === "none" || got.value === null) throw new SiteError(404, NOT_IN_REPORT, { reason: missingReason(asked.path) });
     const etag = tagOf(got.version);
     const gatheredControl = row.isPrivate ? "private, max-age=300" : "public, max-age=300";
     if (matches(seen, etag)) return { packed: null, etag, cacheControl: gatheredControl };
@@ -431,7 +452,7 @@ export async function reportAnswer(deps: Deps, viewer: Viewer, owner: string, na
       const etag = tagOf(pack);
       if (matches(seen, etag)) return { packed: null, etag, from: "unchanged" as const };
       const made = await packedAnswer(deps, viewer, pack, asked);
-      if (!made) throw new SiteError(404, NOT_IN_REPORT);
+      if (!made) throw new SiteError(404, NOT_IN_REPORT, { reason: missingReason(asked.path) });
       return { packed: made, etag, from: "engine" as const };
     },
     row.reportAt,
@@ -444,7 +465,7 @@ export async function reportAnswer(deps: Deps, viewer: Viewer, owner: string, na
   const etag = tagOf(row.reportKey);
   if (matches(seen, etag)) return { packed: null, etag, cacheControl };
   const kept = await keptEntry(`${row.reportKey}#${asked.key}`, fromReport(deps, row.reportKey, asked), true);
-  if (!kept) throw new SiteError(404, NOT_IN_REPORT);
+  if (!kept) throw new SiteError(404, NOT_IN_REPORT, { reason: missingReason(asked.path) });
   const sent = { packed: await packedOf(kept), etag, cacheControl };
   answerTimed(asked.path, "report", performance.now() - started);
   return sent;

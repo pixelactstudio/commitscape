@@ -8,7 +8,7 @@ export type GitHubDeps = { db: Db; github: GitHubConfig };
 
 export type Asked = { status: "ok"; facts: Facts; githubId: number | null } | { status: "not_found" | "private"; githubId?: undefined };
 
-export type Reader = { token?: string | null; scope?: string };
+export type Reader = { token?: string | null; scope?: string; only?: boolean };
 
 export const GITHUB_TTL = {
   repository: 6 * 3600,
@@ -27,12 +27,12 @@ export const apiOf = (gh: GitHubConfig) => gh.api.replace(/\/$/, "");
 
 const ok = (status: number) => status >= 200 && status < 300;
 
-/** GitHub's facts about a repository, from the cache while fresh. A visitor's token (`as.token`) is spent first and the Site's follows if GitHub refuses it; without `as.scope` nothing private is kept or told, with a person's scope private facts are kept for that scope only. */
+/** GitHub's facts about a repository, from the cache while fresh. A visitor's token (`as.token`) is spent first and the Site's follows if GitHub refuses it, unless `as.only` says the visitor's token is the only one to spend; without `as.scope` nothing private is kept or told, with a person's scope private facts are kept for that scope only. */
 export async function askGitHub(deps: GitHubDeps, owner: string, name: string, as: Reader = {}): Promise<Asked> {
   const base = `${apiOf(deps.github)}/repos/${owner}/${name}`;
   const own = as.scope !== undefined;
   const scope = as.scope ?? "public";
-  const lent = [...new Set([as.token, own ? undefined : deps.github.token])].filter((t): t is string => !!t);
+  const lent = [...new Set([as.token, own || as.only ? undefined : deps.github.token])].filter((t): t is string => !!t);
   const tokens: (string | undefined)[] = lent.length > 0 ? lent : [undefined];
   const isPrivate = (r: Json | null) => r?.private === true || r?.visibility === "private";
   const get = <T,>(token: string | undefined, path: string, ttl: number) =>

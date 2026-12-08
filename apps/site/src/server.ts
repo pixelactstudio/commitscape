@@ -2,6 +2,7 @@ import { wrapFetchWithSentry } from "@sentry/tanstackstart-react";
 import handler, { createServerEntry } from "@tanstack/react-start/server-entry";
 import { getViewer } from "./functions/account";
 import { getSharedWork } from "./functions/work";
+import { bearerOf, holderOf } from "./server/api-tokens";
 import { auth } from "./server/auth";
 import { db, engine, reports, siteTokenOf } from "./server/context";
 import { env } from "./server/env";
@@ -18,13 +19,18 @@ const signedIn = (request: Request) =>
     .then((s) => s !== null)
     .catch(() => false);
 
+const tokenHolder = async (request: Request) => {
+  const bearer = bearerOf(request);
+  return bearer !== null && (await holderOf(db(), bearer).catch(() => null)) !== null;
+};
+
 export default createServerEntry(
   wrapFetchWithSentry({
     async fetch(request: Request) {
       nameRequest(request, fnBase);
       await siteTokenOf().ready();
       warmSite(env.DATABASE_URL, () => ({ db: db(), storage: reports(), engine: engine() }));
-      const stopped = await gate(request, { fnBase, openFns, landing: env.PUBLIC_LANDING_URL, signedIn: () => signedIn(request) });
+      const stopped = await gate(request, { fnBase, openFns, landing: env.PUBLIC_LANDING_URL, signedIn: () => signedIn(request), tokenHolder: () => tokenHolder(request) });
       return stopped ?? handler.fetch(request);
     },
   }),

@@ -3,6 +3,8 @@ import { getCookie, getRequest } from "@tanstack/react-start/server";
 import { analyticsId } from "@commitscape/server";
 import { MODE_COOKIE, modeOf } from "@commitscape/ui/mode";
 import { visitorOf } from "@commitscape/data/analytics";
+import { z } from "zod";
+import { listTokens, makeToken, revokeToken } from "#/server/api-tokens";
 import { deleteMyData, mine } from "#/server/me";
 import { deletePerson } from "#/server/posthog-people";
 import { auth, githubTokenOf } from "#/server/auth";
@@ -50,3 +52,28 @@ export const getViewer = createServerFn({ method: "GET" }).handler(async () => {
     analytics: { region: visitor.region.id, choice: visitor.choice, level: visitor.level, id: s && env.TOKEN_SECRET ? analyticsId(s.user.id, env.TOKEN_SECRET) : null },
   };
 });
+
+async function signedInPerson(): Promise<string> {
+  const request = getRequest();
+  const s = await auth.api.getSession({ headers: request.headers });
+  if (!s) throw new SiteError(401, "Not signed in.");
+  return s.user.id;
+}
+
+async function changingPerson(): Promise<string> {
+  if (!sameOrigin(getRequest(), env.BETTER_AUTH_URL)) throw new SiteError(403, "Not from this Site.");
+  return signedInPerson();
+}
+
+/** The signed-in person's personal API tokens: name, first characters, when made and last used. */
+export const getMyTokens = createServerFn({ method: "GET" }).handler(async () => listTokens(db(), await signedInPerson()));
+
+/** Makes a personal API token for the signed-in person; the token itself is in this answer only. */
+export const makeMyToken = createServerFn({ method: "POST" })
+  .validator(z.object({ name: z.string().max(200) }))
+  .handler(async ({ data }) => makeToken(db(), await changingPerson(), data.name));
+
+/** Revokes one of the signed-in person's personal API tokens. */
+export const revokeMyToken = createServerFn({ method: "POST" })
+  .validator(z.object({ id: z.string().min(1).max(100) }))
+  .handler(async ({ data }) => ({ revoked: await revokeToken(db(), await changingPerson(), data.id) }));

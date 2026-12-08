@@ -689,13 +689,20 @@ function yearCells(t: Tokens, paint: Paint, data: WrappedCardData, cell: number,
   );
 }
 
+/** The Wrapped Card's pull request number: the merged ones when every pull request was read, at least those read so far, or else the ones opened, which GitHub counts itself. */
+export function mergedStat(data: Pick<WrappedCardData, "prsMerged" | "prsOpened" | "complete">): [string, string] {
+  if (data.complete) return [grouped(data.prsMerged), "pull requests merged"];
+  if (data.prsMerged > 0) return [`${grouped(data.prsMerged)}+`, "pull requests merged"];
+  return [grouped(data.prsOpened), "pull requests opened"];
+}
+
 /** A person's year across GitHub, for posting: the year, its numbers and its calendar. */
 export function WrappedCard({ data, theme, paint, images, style }: CardProps<WrappedCardData>) {
   const look = lookOf(theme, style);
   const t = look.t;
   const stats: [string, string][] = [
     [grouped(data.contributions), "contributions"],
-    [grouped(data.prsMerged), "pull requests merged"],
+    mergedStat(data),
     [grouped(data.reviews), "reviews given"],
     [many(data.longestStreak, "day", "days"), "longest streak"],
   ];
