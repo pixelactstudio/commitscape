@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
 use commitscape_core::{AuthorId, CommitMeta, Index, Oid};
+use commitscape_metrics::Mainline;
 use serde::{Deserialize, Serialize};
 
 use crate::loaded::LoadedPack;
@@ -34,6 +35,8 @@ pub struct CommitQuery {
     pub limit: Option<f64>,
     #[serde(default)]
     pub merges: Option<f64>,
+    #[serde(default)]
+    pub mainline: Option<f64>,
     #[serde(default)]
     pub q: Option<String>,
 }
@@ -122,7 +125,7 @@ pub struct Under {
     pub next: Option<String>,
 }
 
-fn keeps(index: &Index, q: &CommitQuery, c: &CommitMeta) -> bool {
+fn keeps(index: &Index, q: &CommitQuery, c: &CommitMeta, on_mainline: bool) -> bool {
     let time = c.time + i64::from(c.author_delta);
     let local = time + i64::from(c.offset_minutes) * 60;
     let day = local.div_euclid(DAY);
@@ -144,6 +147,7 @@ fn keeps(index: &Index, q: &CommitQuery, c: &CommitMeta) -> bool {
         q.hour
             .is_none_or(|h| (local % DAY).div_euclid(HOUR) as f64 == h),
         q.merges.is_none_or(|m| m != 0.0 || !c.is_merge()),
+        q.mainline.is_none_or(|m| (m != 0.0) == on_mainline),
     ];
     tests.iter().all(|&t| t)
 }
@@ -270,25 +274,30 @@ pub fn under(
             query.q.as_deref()
         },
     );
+    let mainline = Mainline::of(&held.pack.mainline);
     let matched: Vec<&CommitMeta> = held
         .under(path)
         .iter()
-        .filter_map(|&c| index.commits.get(c as usize))
-        .filter(|c| keeps(index, query, c) && words.keep(index, c))
+        .filter_map(|&c| Some((mainline.holds(c as usize), index.commits.get(c as usize)?)))
+        .filter(|&(on, c)| keeps(index, query, c, on) && words.keep(index, c))
+        .map(|(_, c)| c)
         .filter(|c| said.as_ref().is_none_or(|s| s.contains(&c.id)))
         .collect();
     paged(matched, query, cursor)
 }
 
-/// One page of every commit that matches the query, words and all, newest first, from the cursor on, with how many matched and the cursor of the next page, as the Site's Commit List finds them in Postgres.
+/// One page of every commit that matches the query, words and all, on the default branch or off it when `mainline` asks (every commit counts as on it when no Mainline is known), newest first, from the cursor on, with how many matched and the cursor of the next page, as the Site's Commit List finds them in Postgres.
 pub fn search(held: &LoadedPack, query: &CommitQuery, cursor: Option<&str>) -> Under {
     let index = &held.pack.index;
     let words = Words::of(held, query.q.as_deref());
+    let mainline = Mainline::of(&held.pack.mainline);
     let matched: Vec<&CommitMeta> = index
         .commits
         .iter()
+        .enumerate()
         .rev()
-        .filter(|c| keeps(index, query, c) && words.keep(index, c))
+        .filter(|&(at, c)| keeps(index, query, c, mainline.holds(at)) && words.keep(index, c))
+        .map(|(_, c)| c)
         .collect();
     paged(matched, query, cursor)
 }

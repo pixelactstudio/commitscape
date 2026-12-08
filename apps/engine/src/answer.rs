@@ -33,6 +33,7 @@ pub fn whole(held: &LoadedPack, path: &str, asked: &Asked) -> Option<Value> {
     if path == "/api/stats" {
         return value(api::Stats::of(
             &pack.index,
+            &pack.mainline,
             pack.anchor,
             pack.options,
             &pack.releases,
@@ -42,7 +43,7 @@ pub fn whole(held: &LoadedPack, path: &str, asked: &Asked) -> Option<Value> {
         return sections::answer(&held.section_input(), held, path, &params::texts(asked));
     }
     let asking = params::window_of(pack.anchor, asked)?;
-    let a = Analysis::new(&pack.index, asking.window, pack.options);
+    let a = Analysis::on(&pack.index, &pack.mainline, asking.window, pack.options);
     let cx = held.context(&asking.label);
     match path {
         "/api/overview" => value(api::Overview::of(&a, &cx, &held.shared(&a))),
