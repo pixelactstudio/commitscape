@@ -1,32 +1,98 @@
 import { describe, expect, test } from "vitest";
-import { askedOf, limited, topOf, withoutTop } from "./asked";
+import { askedOf, askOf, limited, PLAIN, rolesOf, topOf, totalOf, withoutList } from "./asked";
 import { reportSource } from "./source";
+import type { ListPage } from "./types";
 
 const people = { window: "all", people: [{ id: 1 }, { id: 2 }, { id: 3 }], bots: [] };
 
-describe("an answer cut to its first people", () => {
-  test("keeps its shape and says how many it listed", () => {
-    expect(limited("/api/people", 1, people)).toEqual({ ...people, people: [{ id: 1 }], count: 3 });
-    expect(limited("/api/overview", 0, { commits: 4, people: people.people })).toEqual({ commits: 4, people: [], count: 3 });
-    expect(limited("/api/people", null, people)).toBe(people);
-    expect(limited("/api/activity", 1, people)).toBe(people);
-    expect(limited("/api/people", 1, null)).toBeNull();
+const meta = { name: "r", windows: ["all"], window: "all", anchor: 0, history: "full", lines: "counted", avatars: false };
+
+type Listed = { lists: Record<string, ListPage> } & Record<string, unknown>;
+
+const hotspot = (path: string, role: string, churn: number) => ({ path, role, churn });
+
+function risk() {
+  const hotspots = Array.from({ length: 60 }, (_, i) => hotspot(`src/f${String(i).padStart(2, "0")}.js`, "code", 100 - i));
+  hotspots.push(hotspot("src/__tests__/a-test.js", "test", 500), hotspot("ci.yml", "ci", 1));
+  return {
+    window: "all",
+    hotspots,
+    coupling: [
+      { first: "a.expect.md", second: "b.expect.md", first_role: "test", second_role: "test" },
+      { first: "src/a.js", second: "src/a-test.js", first_role: "code", second_role: "test" },
+    ],
+    departed: [],
+    islands: [{ folder: "src/" }],
+    folders: [{ folder: "" }, { folder: "src/" }],
+    lists: {},
+  };
+}
+
+const paths = (v: unknown, list: string) => ((v as Listed)[list] as { path: string }[]).map((r) => r.path);
+
+describe("an answer's lists", () => {
+  test("say their total, and a request pages the first list unless it names another", () => {
+    expect(limited("/api/people", askOf({ top: 1 }), people)).toEqual({ ...people, people: [{ id: 1 }], lists: { people: { total: 3, offset: 0, shown: 1, sort: null, prefix: null, roles: null, by_role: null, complete: true } } });
+    expect((limited("/api/people", PLAIN, people) as Listed).people).toHaveLength(3);
+    expect(limited("/api/activity", askOf({ top: 1 }), people)).toBe(people);
+    expect(limited("/api/people", askOf({ top: 1 }), null)).toBeNull();
   });
 
-  test("asks for a whole number of people up to the most, else for all of them", () => {
+  test("of hotspots default to code and say how many of each Role there are", () => {
+    const v = limited("/api/risk", PLAIN, risk()) as Listed;
+    expect(v.lists.hotspots).toMatchObject({ total: 60, shown: 50, offset: 0, roles: ["code"], by_role: { code: 60, test: 1, ci: 1 }, complete: true });
+    expect(v.lists.coupling).toMatchObject({ total: 1, shown: 1 });
+    expect(v.lists.islands).toMatchObject({ total: 1 });
+    expect(totalOf(v as never, "hotspots", v.hotspots as unknown[])).toBe(60);
+  });
+
+  test("page, sort and filter by path and Role as the engine does", () => {
+    const page = limited("/api/risk", askOf({ list: "hotspots", top: 5, offset: 50 }), risk());
+    expect(paths(page, "hotspots")).toEqual(["src/f50.js", "src/f51.js", "src/f52.js", "src/f53.js", "src/f54.js"]);
+    const both = limited("/api/risk", askOf({ roles: "code,test", sort: "-churn", top: 2 }), risk()) as Listed;
+    expect(paths(both, "hotspots")).toEqual(["src/__tests__/a-test.js", "src/f00.js"]);
+    expect(both.lists.hotspots.total).toBe(61);
+    const pairs = limited("/api/risk", askOf({ list: "coupling", roles: "test", prefix: "src/" }), risk()) as Listed;
+    expect(pairs.coupling).toEqual([risk().coupling[1]]);
+    expect(pairs.lists.hotspots.shown).toBe(50);
+  });
+
+  test("held in part by a Shared Report keep their total and are paged only within what it holds", () => {
+    const stored = limited("/api/risk", PLAIN, risk()) as Listed;
+    stored.lists.hotspots = { ...stored.lists.hotspots, complete: false };
+    const again = limited("/api/risk", askOf({ offset: 10, top: 5, roles: "all" }), stored) as Listed;
+    expect(paths(again, "hotspots")).toEqual(["src/f10.js", "src/f11.js", "src/f12.js", "src/f13.js", "src/f14.js"]);
+    expect(again.lists.hotspots).toMatchObject({ total: 60, offset: 10, shown: 5, roles: ["code"], complete: false });
+    expect((limited("/api/risk", askOf({ offset: 50 }), stored) as Listed).hotspots).toEqual([]);
+  });
+
+  test("rows written before Roles pass any Role filter", () => {
+    expect((limited("/api/risk", PLAIN, { hotspots: [{ path: "a" }] }) as Listed).hotspots).toHaveLength(1);
+  });
+
+  test("the same from a stored Report", async () => {
+    const source = reportSource({ meta, data: { "/api/people?window=all": people } }, "r");
+    expect(await source.get("/api/people", { window: "all", top: 0 })).toMatchObject({ people: [], lists: { people: { total: 3, shown: 0 } } });
+    expect(await source.get("/api/people", { window: "all" })).toMatchObject(people);
+  });
+});
+
+describe("a request's params", () => {
+  test("ask for a whole number of rows up to the most, else for the default", () => {
     expect([topOf({ top: 8 }), topOf({ top: "0" }), topOf({ top: "1000" })]).toEqual([8, 0, 1000]);
     expect([topOf({}), topOf({ top: "" }), topOf({ top: "lots" }), topOf({ top: -1 }), topOf({ top: 1001 }), topOf({ top: 1.5 })]).toEqual([null, null, null, null, null, null]);
-    expect(withoutTop({ window: "all", top: 8 })).toEqual({ window: "all" });
+    expect(withoutList({ window: "all", top: 8, offset: 2, list: "x", sort: "a", prefix: "p", roles: "code" })).toEqual({ window: "all" });
   });
 
-  test("the same from a stored Report, which holds the whole answer", async () => {
-    const source = reportSource({ meta: { name: "r", windows: ["all"], window: "all", anchor: 0, history: "full", lines: "counted", avatars: false }, data: { "/api/people?window=all": people } }, "r");
-    expect(await source.get("/api/people", { window: "all", top: 0 })).toMatchObject({ people: [], count: 3 });
-    expect(await source.get("/api/people", { window: "all" })).toEqual(people);
+  test("read a page strictly", () => {
+    expect(askOf({ list: "coupling", top: "200", offset: "50", sort: "-together", prefix: "src/", roles: "code, Test,nope" })).toEqual({ list: "coupling", top: 200, offset: 50, sort: "-together", prefix: "src/", roles: ["code", "test"] });
+    expect(askOf({ offset: "-3", sort: "a b", roles: "nope" })).toEqual(PLAIN);
+    expect(rolesOf("all")).toHaveLength(5);
   });
 
   test("a question keeps only the params its answer depends on", () => {
     expect(askedOf({ window: "all", person: 3, folder: "src/", top: 8, path: "" })).toEqual({ window: "all", top: 8 });
     expect(askedOf({ base: "v1.0.0", tag: "v1.1.0", from: "" })).toEqual({ base: "v1.0.0", tag: "v1.1.0" });
+    expect(askedOf({ list: "coupling", offset: 50, sort: "-degree", prefix: "src/", roles: "code", other: 1 })).toEqual({ list: "coupling", offset: 50, sort: "-degree", prefix: "src/", roles: "code" });
   });
 });

@@ -4,7 +4,7 @@ export type Meta = { name: string, windows: Array<string>, window: string, ancho
 
 export type PersonRef = { id: number, name: string, colour: number | null, login: string | null, };
 
-export type Overview = { window: string, totals: Totals, languages: Array<Language>, commits: number, active_days: number, first_day: number, days: Array<number>, people: Array<PersonCommits>, timeline: Array<TimelineMoment>, facts: Array<Fact>, code_age: Array<QuarterLines>, };
+export type Overview = { window: string, totals: Totals, languages: Array<Language>, commits: number, active_days: number, first_day: number, days: Array<number>, people: Array<PersonCommits>, timeline: Array<TimelineMoment>, facts: Array<Fact>, code_age: Array<QuarterLines>, lists: { [key in string]: ListPage }, };
 
 export type Totals = { commits: number, merges: number, people: number, files: number, code_files: number, code_lines: number, prose_lines: number, first_commit: number | null, last_commit: number | null, off_mainline_commits: number, off_mainline_people: number, };
 
@@ -28,25 +28,27 @@ export type Classified = { commits: number, prefix: number, word: number, files:
 
 export type ScopeCount = { scope: string, commits: number, };
 
-export type People = { window: string, people: Array<PersonRow>, bots: Array<PersonCommits>, suspects: Array<Array<PersonRef>>, };
+export type People = { window: string, people: Array<PersonRow>, bots: Array<PersonCommits>, suspects: Array<Array<PersonRef>>, lists: { [key in string]: ListPage }, };
 
 export type PersonRow = { person: PersonRef, commits: number, active_days: number, first: number, last: number, lines_added: number | null, lines_removed: number | null, areas: number, identities: number, };
 
-export type Person = { person: PersonRef, email: string, row: PersonRow | null, addresses: Array<Address>, traits: Array<string>, mailmap: string, first_day: number, days: Array<number>, week: Array<Array<number>>, longest_streak: number | null, work: Array<PathCount>, areas: Array<Area>, };
+export type Person = { person: PersonRef, email: string, row: PersonRow | null, addresses: Array<Address>, traits: Array<string>, mailmap: string, first_day: number, days: Array<number>, week: Array<Array<number>>, longest_streak: number | null, work: Array<PathCount>, areas: Array<Area>, lists: { [key in string]: ListPage }, };
 
 export type Address = { email: string, commits: number, };
 
-export type PathCount = { path: string, commits: number, };
+export type PathCount = { path: string, role: string, commits: number, };
 
 export type Area = { folder: string, theirs: number, all: number, };
 
-export type MapLevel = { path: string, children: Array<MapBlock>, };
+export type ListPage = { total: number, offset: number, shown: number, sort: string | null, prefix: string | null, roles: Array<string> | null, by_role: { [key in string]: number } | null, complete: boolean, };
 
-export type MapBlock = { name: string, path: string, file: boolean, lines: number, files: number, churn: number, last_touched: number, owner: PersonRef | null, inside: Array<MapBlock>, };
+export type MapLevel = { path: string, children: Array<MapBlock>, lists: { [key in string]: ListPage }, };
 
-export type File = { path: string, lines: number | null, class: string | null, churn: number, first_seen: number | null, last_touched: number | null, owners: Array<PersonCommits>, coupled: Array<Coupled>, commits: Array<CommitLine>, };
+export type MapBlock = { name: string, path: string, file: boolean, role: string | null, lines: number, files: number, churn: number, last_touched: number, owner: PersonRef | null, inside: Array<MapBlock>, };
 
-export type Coupled = { path: string, together: number, degree: number, };
+export type File = { path: string, lines: number | null, class: string | null, role: string, churn: number, first_seen: number | null, last_touched: number | null, owners: Array<PersonCommits>, coupled: Array<Coupled>, commits: Array<CommitLine>, lists: { [key in string]: ListPage }, };
+
+export type Coupled = { path: string, role: string, together: number, degree: number, };
 
 export type CommitLine = { id: string, time: number, person: PersonRef | null, };
 
@@ -82,7 +84,7 @@ export type IssueResponses = { asked: number, answered: number, typical_hours: n
 
 export type PullResponses = { opened: number, reviewed: number, typical_review_hours: number | null, merged: number, typical_merge_hours: number | null, };
 
-export type Dependencies = { read_at: number, github: DepsGitHub, manifests: Array<string>, packages: Array<Dependency>, };
+export type Dependencies = { read_at: number, github: DepsGitHub, manifests: Array<string>, packages: Array<Dependency>, lists: { [key in string]: ListPage }, };
 
 export type Dependency = { ecosystem: string, name: string, wanted: string, resolved: string | null, dev: boolean, manifests: Array<string>, latest: string | null, latest_at: number | null, deprecated: boolean, repo: string | null, archived: boolean | null, last_commit: number | null, maintainers: number | null, bus_factor: number | null, sampled: boolean, status: DepStatus, };
 
@@ -90,11 +92,11 @@ export type DepsGitHub = "read" | "not_asked" | "failed";
 
 export type DepStatus = "retired" | "abandoned" | "one_person" | "quiet" | "healthy" | "unknown";
 
-export type Risk = { window: string, hotspots: Array<Hotspot>, coupling: Array<CoupledRow>, departed: Array<DepartedFolder>, islands: Array<Island>, folders: Array<FolderOwners>, };
+export type Risk = { window: string, hotspots: Array<Hotspot>, coupling: Array<CoupledRow>, departed: Array<DepartedFolder>, islands: Array<Island>, folders: Array<FolderOwners>, lists: { [key in string]: ListPage }, };
 
-export type Hotspot = { path: string, lines: number, churn: number, score: number, last_touched: number, owners: Array<PersonCommits>, };
+export type Hotspot = { path: string, role: string, lines: number, churn: number, score: number, last_touched: number, owners: Array<PersonCommits>, };
 
-export type CoupledRow = { first: string, second: string, together: number, degree: number, first_given_second: number, second_given_first: number, };
+export type CoupledRow = { first: string, second: string, first_role: string, second_role: string, together: number, degree: number, first_given_second: number, second_given_first: number, };
 
 export type OwnerShare = { person: PersonRef, commits: number, share: number, active: boolean, };
 
@@ -104,15 +106,15 @@ export type Island = { folder: string, lines: number, commits: number, owner: Ow
 
 export type FolderOwners = { folder: string, commits: number, bus_factor: number, owners: Array<OwnerShare>, };
 
-export type CodeOwners = { window: string, text: string, rules: Array<OwnerRule>, };
+export type CodeOwners = { window: string, text: string, rules: Array<OwnerRule>, lists: { [key in string]: ListPage }, };
 
 export type OwnerRule = { pattern: string, owners: Array<PersonRef>, };
 
-export type Releases = { tags: Array<ReleaseRow>, };
+export type Releases = { tags: Array<ReleaseRow>, lists: { [key in string]: ListPage }, };
 
-export type ReleaseRow = { name: string, time: number, commit: string, mainline: boolean, base: string | null, commits: number, people: number, first_time: number, };
+export type ReleaseRow = { name: string, time: number, commit: string, version: boolean, mainline: boolean, base: string | null, commits: number, people: number, first_time: number, };
 
-export type ReleaseReport = { tag: string, base: string | null, tag_time: number, base_time: number | null, commits: number, merges: number, people: Array<ReleasePerson>, bots: Array<PersonCommits>, areas: Array<ReleaseArea>, kinds: Array<KindCount>, classified: Classified, scopes: Array<ScopeCount>, scopes_total: number, scoped_commits: number, files: number, lines_added: number | null, lines_removed: number | null, thanks: string, notes: string, notes_by: NotesBy, };
+export type ReleaseReport = { tag: string, base: string | null, tag_time: number, base_time: number | null, commits: number, merges: number, people: Array<ReleasePerson>, bots: Array<PersonCommits>, areas: Array<ReleaseArea>, kinds: Array<KindCount>, classified: Classified, scopes: Array<ScopeCount>, scopes_total: number, scoped_commits: number, files: number, lines_added: number | null, lines_removed: number | null, thanks: string, notes: string, notes_lines: number, notes_left: number, notes_by: NotesBy, lists: { [key in string]: ListPage }, };
 
 export type ReleasePerson = { person: PersonRef, commits: number, lines_added: number | null, lines_removed: number | null, first_time: boolean, };
 
