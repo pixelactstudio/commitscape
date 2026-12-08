@@ -1,4 +1,5 @@
 import "@tanstack/react-start/server-only";
+import { apiViewer } from "./api-tokens";
 import { auth, githubTokenOf } from "./auth";
 import { builds, db, engine, githubApp, reports, siteGitHub } from "./context";
 import { env } from "./env";
@@ -26,6 +27,11 @@ export function viewerOf(request: Request): Viewer {
     session: who,
     token: () => (token ??= who().then((s) => (s ? githubTokenOf(s.userId, request.headers) : null))),
   };
+}
+
+/** Who an API request is from: the person of the personal API token it carries as a bearer token, else the visitor its cookies sign in. */
+export function apiViewerOf(request: Request): Promise<Viewer> {
+  return apiViewer(db(), request, () => viewerOf(request), clientAddress(request, env.CLIENT_IP_HEADER), (userId) => githubTokenOf(userId));
 }
 
 export function profileDeps(): ProfileDeps {

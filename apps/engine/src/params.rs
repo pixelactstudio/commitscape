@@ -536,4 +536,13 @@ mod tests {
         assert_eq!(page["hotspots"][0]["path"], "f50");
         assert_eq!(page["lists"]["hotspots"]["total"], 80);
     }
+
+    #[test]
+    fn every_param_the_catalog_names_is_asked() {
+        for entry in commitscape_report::catalog::entries() {
+            for p in entry.params.iter().filter(|p| p.name != "pull") {
+                assert!(ASKED.contains(&p.name), "{} {}", entry.path, p.name);
+            }
+        }
+    }
 }

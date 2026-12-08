@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { Lookup } from "@commitscape/data";
-import { getMe } from "#/functions/account";
+import { getMe, getMyTokens } from "#/functions/account";
 import { getDashboard } from "#/functions/dashboard";
 import { getGitStatus } from "#/functions/git";
 import { getPullConversation } from "#/functions/pulls";
@@ -69,6 +69,8 @@ export const standingsQuery = (owner: string, repo: string, focus?: string, limi
   });
 
 export const choicesQuery = () => queryOptions({ queryKey: ["choices"], queryFn: () => getMyChoices(), staleTime: 60_000 });
+
+export const tokensQuery = () => queryOptions({ queryKey: ["api-tokens"], queryFn: () => getMyTokens(), staleTime: 60_000 });
 
 export const cardGalleryQuery = (login: string) => queryOptions({ queryKey: ["card-gallery", login.toLowerCase()], queryFn: () => getCardGallery({ data: { login } }), staleTime: 60_000 });
 

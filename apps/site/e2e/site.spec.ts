@@ -118,7 +118,7 @@ test("a Report more than a day old shows while a newer one is built", async ({ p
 test("the API answers in plain words", async ({ request }) => {
   const missing = await request.get("/api/nope");
   expect(missing.status()).toBe(404);
-  expect(await missing.json()).toEqual({ error: "No such API." });
+  expect(await missing.json()).toEqual({ error: "No such API.", reason: "not_found" });
   expect((await request.get("/api/reports/nobody/nothing/commits")).status()).toBe(404);
   const list = await request.get("/api/reports/acme/ownership/commits");
   expect(list.status()).toBe(200);

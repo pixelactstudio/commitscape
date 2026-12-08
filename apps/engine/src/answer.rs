@@ -67,3 +67,18 @@ pub fn whole(held: &LoadedPack, path: &str, asked: &Asked) -> Option<Value> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_screen_the_engine_answers_is_in_the_catalog() {
+        for path in SCREENS.iter().chain(["/api/stats"].iter()) {
+            assert!(
+                commitscape_report::catalog::answer_of(path).is_some(),
+                "{path}"
+            );
+        }
+    }
+}

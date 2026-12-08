@@ -6,23 +6,28 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Switch } from "@astryxdesign/core/Switch";
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { Briefcase, FolderGit2, Image as ImageIcon, Lock, LogOut, Plus, Trash2, User } from "lucide-react";
+import { Briefcase, Copy, FolderGit2, Image as ImageIcon, KeyRound, Lock, LogOut, Plus, Trash2, User } from "lucide-react";
 import { PRODUCT } from "@commitscape/data";
 import { Face, Page, PageHead, Panel } from "@commitscape/ui";
 import { ICON } from "@commitscape/ui/design";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { AnalyticsChoice } from "#/components/Consent";
-import { deleteMe } from "#/functions/account";
+import { deleteMe, makeMyToken, revokeMyToken } from "#/functions/account";
 import { forgetPerson } from "#/lib/analytics";
 import { saveMyChoices } from "#/functions/standings";
 import { signOut as endSession } from "#/lib/auth-client";
 import { forgetViewer } from "#/lib/viewer";
-import { choicesQuery, meQuery } from "#/lib/queries";
+import { choicesQuery, meQuery, tokensQuery } from "#/lib/queries";
 import { useToast } from "#/lib/toast";
 
 export const Route = createFileRoute("/me")({
-  loader: ({ context }) => Promise.all([context.queryClient.ensureQueryData(meQuery()), context.queryClient.ensureQueryData(choicesQuery())]),
+  loader: ({ context }) =>
+    Promise.all([
+      context.queryClient.ensureQueryData(meQuery()).then((me) => (me ? context.queryClient.ensureQueryData(tokensQuery()) : null)),
+      context.queryClient.ensureQueryData(choicesQuery()),
+    ]),
   head: () => ({ meta: [{ title: `Settings · ${PRODUCT}` }] }),
   component: Me,
 });
@@ -32,6 +37,7 @@ const SECTIONS = [
   ["privacy", "Privacy"],
   ["usage", "Usage data"],
   ["repositories", "Connected repositories"],
+  ["tokens", "API tokens"],
   ["danger", "Delete my data"],
 ] as const;
 
@@ -91,6 +97,7 @@ function Me() {
               <AnalyticsChoice />
             </Panel>
             <Repositories installations={mine.installations} install={mine.install} tokenLost={mine.tokenLost} />
+            <Tokens />
             <Danger onDone={() => void after("Your data is deleted. Everything listed is gone, and you are signed out.")} />
           </div>
         </div>
@@ -184,6 +191,83 @@ function Repositories({ installations, install, tokenLost }: { installations: In
           </List>
         </div>
       ))}
+    </Panel>
+  );
+}
+
+const when = (at: number | null) => (at === null ? "never" : new Date(at * 1000).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }));
+
+function Tokens() {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const { data: tokens = [] } = useQuery(tokensQuery());
+  const [name, setName] = useState("");
+  const [made, setMade] = useState<{ name: string; token: string } | null>(null);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: tokensQuery().queryKey });
+  const make = useMutation({
+    mutationFn: (named: string) => makeMyToken({ data: { name: named } }),
+    onSuccess: (t) => {
+      setMade({ name: t.name, token: t.token });
+      setName("");
+      void refresh();
+    },
+  });
+  const revoke = useMutation({
+    mutationFn: (id: string) => revokeMyToken({ data: { id } }),
+    onSuccess: () => {
+      toast("Token revoked");
+      void refresh();
+    },
+  });
+  const copy = (token: string) => void navigator.clipboard?.writeText(token).then(() => toast("Token copied"));
+  return (
+    <Panel
+      id="tokens"
+      title="API tokens"
+      description="A personal token lets a script or an MCP client read Reports as you, with what you may read: send it as Authorization: Bearer <token> to /api/reports/… or /mcp. Its GitHub reads go on your own account. Anyone holding it acts as you, so keep it secret and revoke it when you stop using it."
+    >
+      {(make.error ?? revoke.error) && <Banner status="error" title={(make.error ?? revoke.error)?.message ?? ""} />}
+      {made && (
+        <div className="flex flex-col gap-2 rounded-md border border-line p-4" data-testid="new-token">
+          <span className="type-label">Your new token “{made.name}”. Copy it now: it is not shown again.</span>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+            <div className="min-w-0 flex-1">
+              <TextInput label="Token" isLabelHidden value={made.token} isReadOnly width="100%" />
+            </div>
+            <Button label="Copy" variant="secondary" icon={<Icon icon={Copy} size="sm" />} onClick={() => copy(made.token)} />
+            <Button label="Done" variant="ghost" onClick={() => setMade(null)} />
+          </div>
+        </div>
+      )}
+      <form
+        className="flex flex-col gap-2 sm:flex-row sm:items-end"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (name.trim()) make.mutate(name.trim());
+        }}
+      >
+        <div className="min-w-0 flex-1">
+          <TextInput label="New token’s name" placeholder="like “laptop scripts” or “Claude Desktop”" value={name} onChange={setName} width="100%" />
+        </div>
+        <Button label="Make token" variant="primary" type="submit" icon={<Icon icon={KeyRound} size="sm" />} isDisabled={!name.trim()} isLoading={make.isPending} />
+      </form>
+      {tokens.length === 0 ? (
+        <NoneYet icon={KeyRound} words="No tokens yet." />
+      ) : (
+        <List>
+          {tokens.map((t) => (
+            <li key={t.id} className="flex items-center gap-3 border-t border-line py-2.5 first:border-t-0">
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate type-label">{t.name}</span>
+                <span className="type-caption">
+                  <code>{t.prefix}…</code> · made {when(t.createdAt)} · last used {when(t.usedAt)}
+                </span>
+              </span>
+              <Button label="Revoke" variant="ghost" size="sm" icon={<Icon icon={Trash2} size="sm" />} onClick={() => revoke.mutate(t.id)} isLoading={revoke.isPending && revoke.variables === t.id} />
+            </li>
+          ))}
+        </List>
+      )}
     </Panel>
   );
 }

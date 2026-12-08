@@ -37,6 +37,7 @@ url = "2.5.4"
 
 [dev-dependencies]
 bincode = { version = "=2.0.1", features = ["serde"] }
+serde_json = { version = "1.0.151", features = ["float_roundtrip"] }
 commitscape-index.workspace = true
 tempfile = "3.27.0"
 tower = { version = "0.5.2", features = ["util"] }

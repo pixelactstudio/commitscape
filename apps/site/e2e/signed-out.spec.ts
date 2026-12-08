@@ -35,11 +35,11 @@ test("a page sends someone signed out to sign in, keeping where they were going,
 test("the API and server functions answer 401 to someone signed out; health and webhooks stay open", async ({ request }) => {
   const api = await request.get("/api/reports/acme/ownership/commits");
   expect(api.status()).toBe(401);
-  expect(await api.json()).toEqual({ error: "Sign in with GitHub to use commitscape." });
+  expect(await api.json()).toEqual({ error: "Sign in with GitHub to use commitscape.", reason: "sign_in" });
   expect((await request.get("/api/work/u/alice/proof.md?from=2026-08-01&to=2026-08-31")).status()).toBe(401);
   expect((await request.post("/_serverFn/anything", { data: {} })).status()).toBe(401);
   expect((await request.get("/api/health")).status()).toBe(200);
-  expect(await (await request.post("/api/github/webhooks", { data: {} })).json()).toEqual({ error: "Not signed by GitHub." });
+  expect(await (await request.post("/api/github/webhooks", { data: {} })).json()).toEqual({ error: "Not signed by GitHub.", reason: "sign_in" });
 });
 
 test("Cards still load for anyone, and one of someone not read yet reads nothing from GitHub", async ({ request }) => {

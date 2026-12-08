@@ -83,6 +83,19 @@ describe("the gate", () => {
     expect(await accessOf(at(`${FN}abc123`), "POST", options(false).o)).toEqual({ kind: "refuse", as: "text" });
   });
 
+  test("a personal API token opens Report answers only, without reading a session", async () => {
+    const holder = { tokenHolder: async () => true };
+    for (const path of API.filter((p) => p.startsWith("/api/reports/"))) {
+      const { o, asked } = options(false, holder);
+      expect(await accessOf(at(path), "GET", o), path).toEqual({ kind: "open" });
+      expect(asked.n, path).toBe(0);
+    }
+    for (const path of ["/api/work/u/alice/proof.md", "/api/nope"]) expect(await accessOf(at(path), "GET", options(false, holder).o), path).toEqual({ kind: "refuse", as: "json" });
+    expect(await accessOf(at("/dashboard"), "GET", options(false, holder).o)).toEqual({ kind: "redirect", to: signInFor("/dashboard") });
+    expect(await accessOf(at(`${FN}abc123`), "POST", options(false, holder).o)).toEqual({ kind: "refuse", as: "text" });
+    expect(await accessOf(at(API[0] ?? ""), "GET", options(false, { tokenHolder: async () => false }).o)).toEqual({ kind: "refuse", as: "json" });
+  });
+
   test("someone signed in goes anywhere", async () => {
     for (const path of [...PAGES, ...API, `${FN}abc123`]) expect(await accessOf(at(path), "GET", options(true).o), path).toEqual({ kind: "open" });
   });
@@ -108,7 +121,7 @@ describe("the gate", () => {
     const api = await gate(new Request("https://commitscape.example/api/reports/acme/ownership/commits"), options(false).o);
     expect(api?.status).toBe(401);
     expect(api?.headers.get("content-type")).toBe("application/json");
-    expect(await api?.json()).toEqual({ error: SIGN_IN_WORDS });
+    expect(await api?.json()).toEqual({ error: SIGN_IN_WORDS, reason: "sign_in" });
     const fn = await gate(new Request(`https://commitscape.example${FN}abc123`, { method: "POST" }), options(false).o);
     expect(fn?.status).toBe(401);
     expect(fn?.headers.get("content-type")).toBe("text/plain; charset=utf-8");

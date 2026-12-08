@@ -3,6 +3,7 @@ import type { ReleaseRow, Releases } from "@commitscape/data";
 import { baseChoices, chosenRow, releaseAsk, unreleasedRow } from "./picker";
 
 const row = (name: string, time: number, base: string | null, mainline = true, ranged = true): ReleaseRow => ({
+  ...({} as ReleaseRow),
   name,
   time,
   commit: name,
@@ -60,7 +61,7 @@ test("a Shared Report offers only each tag's default comparison", () => {
 });
 
 test("the Unreleased work is a row asked for as HEAD against its base", () => {
-  const data: Releases = { tags: rows, main_family: "", families: [], lists: {}, unreleased: { base: "v3.0.0", base_time: 40, commits: 4, people: 2, first_time: 1, oldest: 41, days_waiting: 3, days_since_base: 5 } };
+  const data: Releases = { ...({} as Releases), tags: rows, main_family: "", families: [], lists: {}, unreleased: { base: "v3.0.0", base_time: 40, commits: 4, people: 2, first_time: 1, oldest: 41, days_waiting: 3, days_since_base: 5 } };
   const head = unreleasedRow(data, 50);
   expect(head && releaseAsk(rows, head, undefined, false)).toEqual({ kind: "ask", params: { base: "v3.0.0", tag: "HEAD" }, base: "v3.0.0" });
   expect(unreleasedRow({ ...data, unreleased: null }, 50)).toBeNull();

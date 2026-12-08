@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 import { eq, sql } from "drizzle-orm";
-import { rawBase, type FolderLast, type GitBranchInsight, type GitStatus, type PathHistory } from "@commitscape/data";
+import { rawBase, type FolderLast, type GitBranches, type GitBranchInsight, type GitStatus, type PathHistory } from "@commitscape/data";
 import { gitFileKey, gitPullKey, readBlobs, readBranchDetail, readBranchInsight, readBranches, readGitObject, readOpenBranches, schema, sha256, type StoredObject } from "@commitscape/server";
 import { keptFile, keptText, withPack } from "./answers";
 import { SiteError } from "./http";
@@ -86,6 +86,14 @@ export async function gitFile(deps: Deps, viewer: Viewer, owner: string, name: s
   const object = await readGitObject(deps.storage, key);
   if (!object) throw new SiteError(404, pull ? "Git data of this pull request was not kept." : NO_GIT);
   return { packed: null, object, etag, cacheControl };
+}
+
+/** A readable repository's branches as its last Build stored them; a 404 when its git data was not kept. */
+export async function branchesOf(deps: Deps, viewer: Viewer, owner: string, name: string): Promise<GitBranches> {
+  const { row } = await gitOf(deps, viewer, owner, name);
+  const branches = await readBranches(deps.db, row.id);
+  if (!branches) throw new SiteError(404, NO_GIT, { reason: "no_git" });
+  return branches;
 }
 
 const checkedPath = (path: string) => {

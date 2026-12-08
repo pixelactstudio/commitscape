@@ -19,15 +19,23 @@ export function json(value: unknown, status = 200, headers: HeadersInit = {}): R
   });
 }
 
+const REASONS: Record<number, string> = { 400: "bad_question", 401: "sign_in", 403: "not_allowed", 404: "not_found", 409: "conflict", 429: "too_many", 503: "unavailable" };
+
 export function says(status: number, words: string): Response {
-  return json({ error: words }, status);
+  return json({ error: words, reason: REASONS[status] ?? "failed" }, status);
+}
+
+/** The reason a screen or script can act on for a SiteError: the one it names, else one for its status. */
+export function reasonOf(e: SiteError): string {
+  const named = e.detail.reason;
+  return typeof named === "string" ? named : (REASONS[e.status] ?? "failed");
 }
 
 export async function answer(run: () => Promise<Response>): Promise<Response> {
   try {
     return await run();
   } catch (e) {
-    if (e instanceof SiteError) return json({ error: e.message, ...e.detail }, e.status);
+    if (e instanceof SiteError) return json({ error: e.message, ...e.detail, reason: reasonOf(e) }, e.status);
     throw e;
   }
 }

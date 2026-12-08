@@ -5,7 +5,7 @@ import { now, randomId, schema, type Db } from "@commitscape/server";
 import { graphql, type GraphQL } from "./graphql";
 import { SiteError } from "./http";
 import { isHidden } from "./people";
-import type { ProfileDeps, ProfileViewer } from "./profiles";
+import { TOKEN_LOST, type ProfileDeps, type ProfileViewer } from "./profiles";
 
 const { proofs, profiles } = schema;
 
@@ -238,7 +238,7 @@ function keep<T>(store: Map<string, { at: number } & T>, key: string, value: T) 
   if (store.size > 500) store.delete(store.keys().next().value as string);
 }
 
-/** Everything a person shipped in a period: merged pull requests and commits, their private work only for themselves. Without the visitor's own GitHub token, a read costing more than SITE_BUDGET requests is refused with a WorkGateError. */
+/** Everything a person shipped in a period: merged pull requests and commits, their private work only for themselves. Someone signed in reads with their own GitHub token only; for someone signed out a read costing more than SITE_BUDGET requests under the Site's token is refused with a WorkGateError. */
 export async function workOf(deps: ProfileDeps, viewer: ProfileViewer, login: string, asked: WorkAsk): Promise<Work> {
   if (!isLogin(login)) throw new SiteError(404, "That is not a GitHub username.");
   const ask = checkAsk(asked);
@@ -247,6 +247,8 @@ export async function workOf(deps: ProfileDeps, viewer: ProfileViewer, login: st
   if (!mine && (await isHidden(deps, login))) throw new SiteError(404, "This person has chosen to stay out, so their Proof of Work is hidden.");
   const scope = mine ? "self" : "public";
   const own = await viewer.token().catch(() => null);
+  const member = (await viewer.member?.().catch(() => false)) ?? false;
+  if (member && !own) throw new SiteError(401, TOKEN_LOST, { reason: "token_lost" });
   const key = `${login.toLowerCase()}:${scope}:${ask.from}:${ask.to}:${ask.filter ?? ""}`;
   const fresh = Date.now() - KEPT_FOR;
   const hit = kept.get(key);
