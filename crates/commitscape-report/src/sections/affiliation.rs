@@ -50,6 +50,18 @@ pub const PERSONAL: &[&str] = &[
     "zoho.com",
 ];
 
+pub const PERSONAL_PROVIDERS: &[&str] = &[
+    "gmail",
+    "googlemail",
+    "hotmail",
+    "live",
+    "outlook",
+    "yahoo",
+    "ymail",
+    "gmx",
+    "yandex",
+];
+
 const DAY: i64 = 86_400;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -83,9 +95,16 @@ pub fn domain_of(email: &str) -> Option<String> {
     usable.then_some(domain)
 }
 
-/// Whether a domain is a personal mail provider rather than an employer.
+/// Whether a domain is a personal mail provider rather than an employer, including a big provider's country domains such as `hotmail.co.uk` or `yahoo.co.jp`.
 pub fn is_personal(domain: &str) -> bool {
-    PERSONAL.contains(&domain)
+    if PERSONAL.contains(&domain) {
+        return true;
+    }
+    domain.split_once('.').is_some_and(|(provider, country)| {
+        PERSONAL_PROVIDERS.contains(&provider)
+            && country.split('.').count() <= 2
+            && country.split('.').all(|l| (2..=3).contains(&l.len()))
+    })
 }
 
 fn share(part: u32, whole: u32) -> f64 {
@@ -235,7 +254,23 @@ mod tests {
         ] {
             assert!(is_personal(d), "{d}");
         }
-        assert!(!is_personal("example.com"));
+        for d in [
+            "hotmail.co.uk",
+            "yahoo.co.jp",
+            "outlook.fr",
+            "gmx.at",
+            "yahoo.com.br",
+        ] {
+            assert!(is_personal(d), "{d}");
+        }
+        for d in [
+            "example.com",
+            "live.example.com",
+            "gmail.example.org",
+            "mail.google.com",
+        ] {
+            assert!(!is_personal(d), "{d}");
+        }
         assert_eq!(
             domain_of("90210+ada@users.noreply.github.com").as_deref(),
             Some("users.noreply.github.com")
