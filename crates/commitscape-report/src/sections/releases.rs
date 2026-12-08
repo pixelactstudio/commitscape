@@ -30,6 +30,8 @@ const TAG_SEPARATORS: &[u8] = b"-_/@.";
 
 const REACHABLE: u8 = 8;
 
+const MARKDOWN_SPECIAL: &[char] = &['\\', '*', '_', '<', '[', ']', '~'];
+
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Releases {
@@ -329,16 +331,26 @@ fn person_of(input: &Input<'_>, c: &CommitMeta) -> Option<AuthorId> {
 struct Lines {
     added: u64,
     removed: u64,
+    seen: bool,
 }
 
 impl Lines {
     fn add(&mut self, other: Lines) {
         self.added += other.added;
         self.removed += other.removed;
+        self.seen |= other.seen;
+    }
+
+    fn of(delta: commitscape_core::LineDelta) -> Lines {
+        Lines {
+            added: u64::from(delta.added),
+            removed: u64::from(delta.removed),
+            seen: true,
+        }
     }
 
     fn known(self, counted: bool) -> (Option<u64>, Option<u64>) {
-        if counted {
+        if counted && self.seen {
             (Some(self.added), Some(self.removed))
         } else {
             (None, None)
@@ -350,8 +362,7 @@ fn lines_of(index: &commitscape_core::Index, c: &CommitMeta) -> Lines {
     let mut out = Lines::default();
     for ch in index.changes_of(c) {
         if let Some(d) = ch.lines() {
-            out.added += u64::from(d.added);
-            out.removed += u64::from(d.removed);
+            out.add(Lines::of(d));
         }
     }
     out
@@ -381,8 +392,55 @@ fn listed(names: &[String]) -> String {
 fn called(person: &PersonRef) -> String {
     match &person.login {
         Some(login) => format!("@{login}"),
-        None => person.name.clone(),
+        None => escaped(&person.name),
     }
+}
+
+fn escape_into(out: &mut String, text: &str) {
+    for ch in text.chars() {
+        if MARKDOWN_SPECIAL.contains(&ch) {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+}
+
+fn closing_ticks(text: &str, ticks: usize) -> Option<usize> {
+    let mut at = 0;
+    while let Some(found) = text.get(at..)?.find('`') {
+        let start = at + found;
+        let run = text.get(start..)?.len() - text.get(start..)?.trim_start_matches('`').len();
+        if run == ticks {
+            return Some(start);
+        }
+        at = start + run;
+    }
+    None
+}
+
+/// Text as Markdown shows it literally, so a commit subject or a name cannot add HTML, links or emphasis to release notes; code spans are kept as they are.
+pub fn escaped(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('`') {
+        let (plain, tail) = rest.split_at(at);
+        escape_into(&mut out, plain);
+        let ticks = tail.len() - tail.trim_start_matches('`').len();
+        let after = tail.get(ticks..).unwrap_or_default();
+        match closing_ticks(after, ticks) {
+            Some(end) => {
+                let span = ticks + end + ticks;
+                out.push_str(tail.get(..span).unwrap_or_default());
+                rest = tail.get(span..).unwrap_or_default();
+            }
+            None => {
+                out.push_str(tail.get(..ticks).unwrap_or_default());
+                rest = after;
+            }
+        }
+    }
+    escape_into(&mut out, rest);
+    out
 }
 
 /// The thank-you sentence for a release's people, most commits first, welcoming those contributing for the first time (all of them at once when every one is).
@@ -475,7 +533,7 @@ pub fn notes_of(
                 left += 1;
                 continue;
             }
-            let subject = plain_subject(index.subject_of(c), c.kind);
+            let subject = escaped(plain_subject(index.subject_of(c), c.kind));
             out.push_str(&format!("- {subject} ({})\n", sha_of(c.id, link)));
             written += 1;
         }
@@ -562,10 +620,7 @@ impl ReleaseReport {
                 let e = areas.entry(folder.clone()).or_default();
                 e.1.insert(ch.file);
                 if let Some(d) = ch.lines() {
-                    e.2.add(Lines {
-                        added: u64::from(d.added),
-                        removed: u64::from(d.removed),
-                    });
+                    e.2.add(Lines::of(d));
                 }
                 if touched.insert(folder) {
                     e.0 += 1;
@@ -975,6 +1030,34 @@ mod tests {
     }
 
     #[test]
+    fn an_area_or_person_with_no_counted_change_has_no_lines_changed() {
+        let mut r = repo();
+        let at_root: Vec<bool> = (0..r.index.paths.len())
+            .map(|i| {
+                r.index
+                    .paths
+                    .path(commitscape_core::FileId(i as u32))
+                    .is_some_and(|p| !p.contains(&b'/'))
+            })
+            .collect();
+        for ch in r.index.changes.vec_mut().iter_mut() {
+            let counted = !at_root.get(ch.file.idx()).copied().unwrap_or(false);
+            ch.set_lines(counted.then_some(LineDelta {
+                added: 3,
+                removed: 1,
+            }));
+        }
+        let Some(report) = ReleaseReport::of(&input(&r, true, None), None, "v1.1.0") else {
+            panic!("on the Mainline");
+        };
+        let root = report.areas.iter().find(|a| a.folder.is_empty());
+        assert_eq!(root.map(|a| (a.files, a.lines_added)), Some((2, None)));
+        assert_eq!((report.lines_added, report.lines_removed), (Some(6), Some(2)));
+        let cat = report.people.iter().find(|p| p.person.name == "Cat");
+        assert_eq!(cat.map(|p| p.lines_added), Some(None));
+    }
+
+    #[test]
     fn the_notes_group_commits_by_kind_and_thank_people_last() {
         let r = repo();
         let link = "https://github.com/acme/rocket/commit/";
@@ -1041,6 +1124,15 @@ mod tests {
             plain_subject("Revert \"feat: x\"", CommitKind::Revert),
             "Revert \"feat: x\""
         );
+        assert_eq!(
+            escaped("<!-- hide --> *all* of [this](x) ~~now~~ a\\b"),
+            "\\<!-- hide --> \\*all\\* of \\[this\\](x) \\~\\~now\\~\\~ a\\\\b"
+        );
+        assert_eq!(
+            escaped("keep `a_b*<c>` and ``x ` y`` but not_this"),
+            "keep `a_b*<c>` and ``x ` y`` but not\\_this"
+        );
+        assert_eq!(escaped("a lone ` tick_"), "a lone ` tick\\_");
         assert_eq!(area_of(b"README.md"), "");
         assert_eq!(area_of(b"src/a.rs"), "src/");
         assert_eq!(area_of(b"src/parser/deep/p.rs"), "src/parser/");

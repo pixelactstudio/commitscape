@@ -859,7 +859,7 @@ async fn a_release_is_answered_for_any_pair_of_tags_on_the_mainline() {
     );
     assert_eq!(head["people"][0]["person"]["name"], "Ada");
     assert_eq!(head["people"][0]["first_time"], false);
-    assert!(head["lines_added"].is_number());
+    assert_eq!(head["lines_added"], Value::Null);
     assert_eq!(head["thanks"], "Thanks to Ada for this release!");
     let (_, first) = ask(
         &s.app,
