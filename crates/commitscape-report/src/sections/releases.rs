@@ -1752,6 +1752,46 @@ impl Released {
     }
 }
 
+/// The release each commit first shipped in, by sha (the first stable release of the main family, else the first tag of any family or channel), in the order asked; None for a commit no tag holds yet or the history does not hold.
+pub fn released_names(input: &Input<'_>, shas: &[&str]) -> Vec<Option<String>> {
+    let mut wanted: HashMap<Oid, Vec<usize>> = HashMap::new();
+    for (k, s) in shas.iter().enumerate() {
+        if let Some(o) = Oid::from_hex(s) {
+            wanted.entry(o).or_default().push(k);
+        }
+    }
+    let mut out: Vec<Option<String>> = vec![None; shas.len()];
+    if wanted.is_empty() || input.release_commits.is_empty() {
+        return out;
+    }
+    let mut at: Vec<usize> = Vec::new();
+    let mut slots: Vec<&Vec<usize>> = Vec::new();
+    for (i, c) in input.index.commits.iter().enumerate() {
+        if let Some(k) = wanted.get(&c.id) {
+            at.push(i);
+            slots.push(k);
+        }
+    }
+    for (r, ks) in Releasing::of(input).released(&at).into_iter().zip(slots) {
+        let name = r.stable.or(r.any).map(|h| h.name);
+        for &k in ks {
+            if let Some(slot) = out.get_mut(k) {
+                slot.clone_from(&name);
+            }
+        }
+    }
+    out
+}
+
+/// Fills in the release each of a File's commits first shipped in.
+pub fn fill_released(input: &Input<'_>, commits: &mut [crate::api::CommitLine]) {
+    let shas: Vec<String> = commits.iter().map(|c| c.id.clone()).collect();
+    let refs: Vec<&str> = shas.iter().map(String::as_str).collect();
+    for (c, name) in commits.iter_mut().zip(released_names(input, &refs)) {
+        c.released = name;
+    }
+}
+
 /// The answer to `/api/released?sha=`: None when no sha is asked or the history does not hold it.
 pub fn released_answer(input: &Input<'_>, asked: &Asked) -> Option<Released> {
     Released::of(input, asked.get("sha")?)

@@ -62,7 +62,9 @@ pub fn whole(held: &LoadedPack, path: &str, asked: &Asked) -> Option<Value> {
         }
         "/api/file" => {
             let at = asked.get("path").filter(|p| p.is_truthy())?.text();
-            value(api::File::of(&a, &cx, &held.coupling(&a), &at)?)
+            let mut file = api::File::of(&a, &cx, &held.coupling(&a), &at)?;
+            sections::releases::fill_released(&held.section_input(), &mut file.commits);
+            value(file)
         }
         _ => None,
     }

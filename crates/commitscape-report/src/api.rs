@@ -327,11 +327,33 @@ pub struct File {
     pub churn: u32,
     pub first_seen: Option<i64>,
     pub last_touched: Option<i64>,
-    pub owners: Vec<PersonCommits>,
+    pub complexity: Option<u32>,
+    pub complexity_mean: Option<f64>,
+    pub owners: Vec<FileOwner>,
     pub coupled: Vec<Coupled>,
     pub coupled_commits: u32,
     pub commits: Vec<CommitLine>,
+    pub size: Vec<SizePoint>,
+    pub size_why: Option<String>,
     pub lists: Lists,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct FileOwner {
+    pub person: PersonRef,
+    pub commits: u32,
+    pub share: f64,
+    pub state: Option<Presence>,
+    pub last_commit: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SizePoint {
+    pub start: i64,
+    pub lines: i64,
+    pub commits: u32,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -353,6 +375,11 @@ pub struct CommitLine {
     pub id: String,
     pub time: i64,
     pub person: Option<PersonRef>,
+    pub subject: String,
+    pub kind: String,
+    pub added: Option<u32>,
+    pub removed: Option<u32>,
+    pub released: Option<String>,
 }
 
 pub struct Context<'a> {
@@ -1048,8 +1075,49 @@ fn file_named(index: &Index, path: &str) -> Option<FileId> {
         })
 }
 
+/// A file's size over time from its Lines Changed: one point per month it changed in, its lines at the end of that month, counted from its first commit on; empty with the reason when some of its changes have no line counts.
+pub fn size_of(a: &Analysis<'_>, file: FileId, lines_counted: bool) -> (Vec<SizePoint>, Option<String>) {
+    if !lines_counted {
+        return (
+            Vec::new(),
+            Some("lines were not counted for this Report".to_string()),
+        );
+    }
+    let index = a.index();
+    let mut lines: i64 = 0;
+    let mut out: Vec<SizePoint> = Vec::new();
+    for c in a.history_commits() {
+        if c.is_merge() {
+            continue;
+        }
+        let Some(change) = index.changes_of(c).iter().find(|ch| ch.file == file) else {
+            continue;
+        };
+        let Some(delta) = change.lines() else {
+            return (
+                Vec::new(),
+                Some("some of its changes have no line counts".to_string()),
+            );
+        };
+        lines = (lines + i64::from(delta.added) - i64::from(delta.removed)).max(0);
+        let start = commitscape_core::Month::of(c.time).start();
+        match out.last_mut() {
+            Some(p) if p.start == start => {
+                p.lines = lines;
+                p.commits += 1;
+            }
+            _ => out.push(SizePoint {
+                start,
+                lines,
+                commits: 1,
+            }),
+        }
+    }
+    (out, None)
+}
+
 impl File {
-    /// The screen of the file whose path is `path` now, or was when it was deleted: the files it changes with are worked out from its own commits in the Window, and the Window's Change Coupling `coupling` (as the Risk map lists it, worked out once by the caller) only says which of them are in one group with it.
+    /// The screen of the file whose path is `path` now, or was when it was deleted: its Role, Complexity and size over time, every person who changed it in the Window with their share and whether they are still Active, its commits newest first (with the release each shipped in left for `releases::fill_released`); the files it changes with are worked out from its own commits in the Window, and the Window's Change Coupling `coupling` (as the Risk map lists it, worked out once by the caller) only says which of them are in one group with it.
     pub fn of(a: &Analysis<'_>, cx: &Context<'_>, coupling: &Coupling, path: &str) -> Option<File> {
         let index = a.index();
         let id = file_named(index, path)?;
@@ -1057,6 +1125,11 @@ impl File {
         let history = a.history_of(id);
         let (coupled_commits, coupled) =
             crate::sections::risk::coupling::file_partners(a, coupling, id);
+        let touching = a.commits_touching(&[id]);
+        let lasts = Lasts::of(index, a.mainline().bits(), a.window().to);
+        let counted = touching.len() as u32;
+        let (size, size_why) = size_of(a, id, cx.lines_counted);
+        let code = head.is_some_and(|h| h.class.is_code());
         Some(File {
             path: path.to_string(),
             lines: head.map(|h| h.loc),
@@ -1065,25 +1138,50 @@ impl File {
             churn: a.churn_of(id),
             first_seen: history.map(|h| h.first_seen),
             last_touched: history.map(|h| h.last_touched),
+            complexity: head.filter(|_| code).map(|h| h.indent_levels),
+            complexity_mean: head
+                .filter(|_| code)
+                .map(|h| (f64::from(h.indent_mean) * 100.0).round() / 100.0),
             owners: a
                 .owners_of(id)
                 .iter()
-                .map(|o| PersonCommits {
+                .map(|o| FileOwner {
                     person: cx.person(index, o.author),
                     commits: o.commits,
+                    share: if counted == 0 {
+                        0.0
+                    } else {
+                        (f64::from(o.commits) / f64::from(counted) * 1000.0).round() / 1000.0
+                    },
+                    state: Some(lasts.presence(o.author)),
+                    last_commit: lasts.last(o.author),
                 })
                 .collect(),
             coupled,
             coupled_commits,
-            commits: a
-                .commits_touching(&[id])
+            commits: touching
                 .into_iter()
-                .map(|c| CommitLine {
-                    id: c.id.to_string(),
-                    time: c.time,
-                    person: index.author_of(c).map(|p| cx.person(index, p)),
+                .map(|c| {
+                    let delta = index
+                        .changes_of(c)
+                        .iter()
+                        .find(|ch| ch.file == id)
+                        .and_then(|ch| ch.lines())
+                        .filter(|_| cx.lines_counted);
+                    CommitLine {
+                        id: c.id.to_string(),
+                        time: c.time,
+                        person: index.author_of(c).map(|p| cx.person(index, p)),
+                        subject: index.subject_of(c).to_string(),
+                        kind: c.kind.label().to_string(),
+                        added: delta.map(|d| d.added),
+                        removed: delta.map(|d| d.removed),
+                        released: None,
+                    }
                 })
                 .collect(),
+            size,
+            size_why,
             lists: Lists::new(),
         })
     }
@@ -1098,6 +1196,7 @@ pub struct CommitList {
     pub people: Vec<CommitPerson>,
     pub ids: Vec<String>,
     pub times: Vec<i64>,
+    pub landed: Vec<i64>,
     pub offsets: Vec<i16>,
     pub person: Vec<u32>,
     pub subjects: Vec<String>,
@@ -1119,7 +1218,7 @@ pub struct CommitPerson {
 }
 
 impl CommitList {
-    /// Every commit of the Index, newest first, each marked as on the default branch or not: `mainline` holds the Mainline bits aligned with `index.commits`, and with none known every commit is marked as on it.
+    /// Every commit of the Index, newest first by when it landed (its committer time, `landed`), with its author time in `times`, each marked as on the default branch or not: `mainline` holds the Mainline bits aligned with `index.commits`, and with none known every commit is marked as on it.
     pub fn of(
         index: &Index,
         mainline: &[u8],
@@ -1138,6 +1237,7 @@ impl CommitList {
             people: Vec::new(),
             ids: Vec::with_capacity(index.commits.len()),
             times: Vec::with_capacity(index.commits.len()),
+            landed: Vec::with_capacity(index.commits.len()),
             offsets: Vec::with_capacity(index.commits.len()),
             person: Vec::with_capacity(index.commits.len()),
             subjects: Vec::with_capacity(index.commits.len()),
@@ -1194,6 +1294,7 @@ impl CommitList {
             }
             out.ids.push(c.id.to_string());
             out.times.push(c.time + i64::from(c.author_delta));
+            out.landed.push(c.time);
             out.offsets.push(c.offset_minutes);
             out.person.push(row);
             out.subjects.push(index.subject_of(c).to_string());
@@ -1354,6 +1455,8 @@ mod types {
             MapLevel::decl(&cfg),
             MapBlock::decl(&cfg),
             File::decl(&cfg),
+            FileOwner::decl(&cfg),
+            SizePoint::decl(&cfg),
             Coupled::decl(&cfg),
             CommitLine::decl(&cfg),
             CommitList::decl(&cfg),

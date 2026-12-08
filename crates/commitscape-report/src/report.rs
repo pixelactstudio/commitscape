@@ -14,6 +14,8 @@ const PROFILES: usize = 30;
 
 const COMMITS: &str = "/api/commits?";
 
+const FILES_WRITTEN: usize = 30;
+
 pub struct Report {
     pub name: String,
     pub index: Index,
@@ -219,12 +221,36 @@ fn window(
         .collect()
 }
 
+fn files_written(input: &Input<'_>, span: Span) -> Vec<(String, serde_json::Value)> {
+    let a = Analysis::on(
+        input.index,
+        input.mainline,
+        span.window(input.anchor),
+        input.options,
+    );
+    let coupling = sections::risk::coupled(&a);
+    let cx = input.context(span.label());
+    a.churn()
+        .into_iter()
+        .take(FILES_WRITTEN)
+        .filter_map(|c| {
+            let path = String::from_utf8_lossy(input.index.paths.path(c.file)?).into_owned();
+            let mut file = api::File::of(&a, &cx, &coupling, &path)?;
+            sections::releases::fill_released(input, &mut file.commits);
+            Some((
+                key("/api/file", &[("path", &path), ("window", span.label())]),
+                value(file)?,
+            ))
+        })
+        .collect()
+}
+
 /// A repository's Report as JSON: every screen's answer for every Window, with the commit list inside.
 pub fn data(r: Report) -> String {
     write(r, false).report
 }
 
-/// Writes a repository's Report, with its Sections and the extra ones it carries, every list cut to its default page with its total, and with `commits_apart` its commit list as its own JSON rather than inside the Report.
+/// Writes a repository's Report, with its Sections, the File of each Window's 30 most changed files, and the extra ones it carries, every list cut to its default page with its total, and with `commits_apart` its commit list as its own JSON rather than inside the Report.
 pub fn write(r: Report, commits_apart: bool) -> Written {
     let colours = api::colours(&r.index);
     let logins = api::logins(&r.index, &r.accounts);
@@ -264,7 +290,17 @@ pub fn write(r: Report, commits_apart: bool) -> Written {
         || {
             rayon::join(
                 || api::Stats::of(index, &r.mainline, r.anchor, r.options, &r.releases),
-                || sections::written(&Input::of_report(&r)),
+                || {
+                    let input = Input::of_report(&r);
+                    let mut written = sections::written(&input);
+                    written.extend(
+                        Span::EVERY
+                            .par_iter()
+                            .flat_map_iter(|&span| files_written(&input, span))
+                            .collect::<Vec<_>>(),
+                    );
+                    written
+                },
             )
         },
     );
