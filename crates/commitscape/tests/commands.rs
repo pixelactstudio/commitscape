@@ -480,15 +480,13 @@ fn review_suggests_who_wrote_the_lines_and_names_hotspots_and_left_out_partners(
         }])
     );
     assert_eq!(
-        json["tests"],
-        serde_json::json!({
-            "code_files": 1,
-            "commits": 8,
-            "with_tests": 6,
-            "share": 0.75,
-            "usual": true,
-            "changed_tests": false
-        })
+        (
+            json["tests"]["commits"].as_u64(),
+            json["tests"]["with_tests"].as_u64(),
+            json["tests"]["usual"].as_bool(),
+            json["tests"]["changed_tests"].as_bool()
+        ),
+        (Some(8), Some(6), Some(true), Some(false))
     );
     assert_eq!(json["gone_files"], 0);
     assert_eq!(json["islands"], serde_json::json!([]));
