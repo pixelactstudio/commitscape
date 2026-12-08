@@ -21,6 +21,7 @@ pub struct CodeOwners {
     pub window: String,
     pub text: String,
     pub rules: Vec<OwnerRule>,
+    pub lists: crate::lists::Lists,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -153,6 +154,7 @@ impl CodeOwners {
                     owners: r.people.iter().map(|&id| cx.person(index, id)).collect(),
                 })
                 .collect(),
+            lists: crate::lists::Lists::new(),
         }
     }
 }

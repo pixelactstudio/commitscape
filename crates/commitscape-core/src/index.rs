@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::column::Column;
 use crate::{AuthorId, FileId, Oid, PathId, SignatureId};
 
-pub const SCHEMA_VERSION: u32 = 12;
+pub const SCHEMA_VERSION: u32 = 13;
 
 pub const SUBJECT_CAP: usize = 200;
 

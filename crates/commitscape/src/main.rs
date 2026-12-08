@@ -423,7 +423,7 @@ pub(crate) fn make_report(
     }
     let accounts = with_accounts(&repo, &options, &mut loaded.index, given)?;
     let mainline = commitscape_index::mainline(&repo, &loaded.index)?;
-    let tags = repo.release_tags();
+    let tags = repo.tags();
     let name = repo_name(&loaded.index);
     let anchor = common.anchor();
     let extra = commitscape_report::sections::head::of(&loaded.index, &mainline.bits, anchor);
@@ -433,7 +433,11 @@ pub(crate) fn make_report(
         anchor,
         span: window,
         options: common.metrics(),
-        releases: tags.iter().map(|(n, t, _)| (n.clone(), *t)).collect(),
+        releases: tags
+            .iter()
+            .filter(|(n, _, _)| commitscape_core::is_release(n))
+            .map(|(n, t, _)| (n.clone(), *t))
+            .collect(),
         lines_counted: count_lines,
         accounts,
         avatars: !common.offline,

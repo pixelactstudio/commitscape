@@ -227,6 +227,7 @@ fn releases(pack: &Pack) -> Vec<(String, i64)> {
     let commit_of: HashMap<&str, Oid> = pack
         .release_commits
         .iter()
+        .filter(|(name, _)| commitscape_core::is_release(name))
         .filter_map(|(name, hex)| Some((name.as_str(), Oid::from_hex(hex)?)))
         .collect();
     let wanted: HashSet<Oid> = commit_of.values().copied().collect();

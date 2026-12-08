@@ -544,6 +544,7 @@ fn write_snapshot(dir: &Path, e: &Export<'_>) -> std::io::Result<()> {
         release_shas: e
             .release_commits
             .iter()
+            .filter(|(name, _)| commitscape_core::is_release(name))
             .map(|(name, commit)| (name.clone(), commit.to_hex()))
             .collect(),
     };

@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use commitscape_core::FileId;
 use serde::Serialize;
 
-use crate::analysis::{counts, top, Analysis};
+use crate::analysis::{counts, top_of, Analysis, RANKING_LIMIT};
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct CoupledPair {
@@ -23,6 +23,7 @@ pub struct Coupling {
     pub support: u32,
     pub files: u32,
     pub pair_count: u64,
+    pub kept: u64,
     pub pairs: Vec<CoupledPair>,
 }
 
@@ -47,11 +48,20 @@ const BOUNDS: [u32; 12] = [0, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, u32::MAX
 
 impl Analysis<'_> {
     pub fn coupling(&self) -> Coupling {
-        self.coupled(None)
+        self.coupled(None, &|_| true, RANKING_LIMIT)
     }
 
     /// Change Coupling over the commits people made: as `coupling`, with every Bot's commits left out of each file's commits and of the pairs.
     pub fn coupling_by_people(&self) -> Coupling {
+        self.coupling_by_people_where(&|_| true, RANKING_LIMIT)
+    }
+
+    /// Change Coupling over the commits people made, keeping only the pairs `keep` keeps, the strongest `limit` of them; `pair_count` still counts every pair and `kept` every pair kept.
+    pub fn coupling_by_people_where(
+        &self,
+        keep: &dyn Fn(&CoupledPair) -> bool,
+        limit: usize,
+    ) -> Coupling {
         let index = self.index();
         let options = self.options();
         let mut churn = vec![0u32; index.paths.len()];
@@ -65,10 +75,15 @@ impl Analysis<'_> {
                 }
             }
         }
-        self.coupled(Some(&churn))
+        self.coupled(Some(&churn), keep, limit)
     }
 
-    fn coupled(&self, people: Option<&[u32]>) -> Coupling {
+    fn coupled(
+        &self,
+        people: Option<&[u32]>,
+        keep: &dyn Fn(&CoupledPair) -> bool,
+        limit: usize,
+    ) -> Coupling {
         let index = self.index();
         let options = self.options();
         let support = options.coupling_support.max(1);
@@ -135,8 +150,10 @@ impl Analysis<'_> {
                         != directory(index.paths.path(second)),
                 }
             })
+            .filter(|p| keep(p))
             .collect();
-        top(&mut pairs, |a, b| {
+        let kept = pairs.len() as u64;
+        top_of(&mut pairs, limit, |a, b| {
             b.jaccard
                 .partial_cmp(&a.jaccard)
                 .unwrap_or(std::cmp::Ordering::Equal)
@@ -148,6 +165,7 @@ impl Analysis<'_> {
             support,
             files,
             pair_count,
+            kept,
             pairs,
         }
     }

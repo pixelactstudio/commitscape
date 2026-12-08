@@ -86,7 +86,11 @@ fn conventional(subject: &str) -> Option<Reading<'_>> {
     let (word, scope) = match head.split_once(['(', '[']) {
         Some((word, scope)) => (
             word,
-            Some(scope.strip_suffix(')').or_else(|| scope.strip_suffix(']'))?),
+            Some(
+                scope
+                    .strip_suffix(')')
+                    .or_else(|| scope.strip_suffix(']'))?,
+            ),
         ),
         None => (head, None),
     };
@@ -134,30 +138,29 @@ pub fn word_kind(text: &str) -> Option<CommitKind> {
             CommitKind::Docs
         }
         "fix" | "fixes" | "fixed" | "fixing" | "bugfix" | "bugfixes" | "hotfix" | "correct"
-        | "corrects" | "resolve" | "resolves" | "resolved" | "repair" | "prevent"
-        | "prevents" | "avoid" | "avoids" | "handle" | "handles" | "ensure" | "ensures"
-        | "don't" | "dont" | "guard" | "workaround" | "stop" | "stops" | "preserve"
-        | "preserves" | "restore" | "restores" | "keep" | "keeps" => CommitKind::Fix,
+        | "corrects" | "resolve" | "resolves" | "resolved" | "repair" | "prevent" | "prevents"
+        | "avoid" | "avoids" | "handle" | "handles" | "ensure" | "ensures" | "don't" | "dont"
+        | "guard" | "workaround" | "stop" | "stops" | "preserve" | "preserves" | "restore"
+        | "restores" | "keep" | "keeps" => CommitKind::Fix,
         "add" | "adds" | "added" | "adding" | "implement" | "implements" | "implemented"
         | "support" | "supports" | "introduce" | "introduces" | "introduced" | "allow"
-        | "allows" | "enable" | "enables" | "new" | "create" | "creates" | "expose"
-        | "exposes" | "provide" | "provides" => CommitKind::Feature,
+        | "allows" | "enable" | "enables" | "new" | "create" | "creates" | "expose" | "exposes"
+        | "provide" | "provides" => CommitKind::Feature,
         "remove" | "removes" | "removed" | "removing" | "delete" | "deletes" | "deleted"
-        | "drop" | "drops" | "dropped" | "clean" | "cleans" | "cleanup" | "rename"
-        | "renames" | "renamed" | "move" | "moves" | "moved" | "refactor" | "refactors"
-        | "refactored" | "refactoring" | "simplify" | "simplifies" | "simplified" | "extract"
-        | "extracts" | "inline" | "inlines" | "restructure" | "reorganize" | "reorganise"
-        | "replace" | "replaces" | "migrate" | "migrates" | "convert" | "converts" | "rm"
-        | "deduplicate" | "dedupe" | "consolidate" | "unify" | "split" | "tidy" | "port"
-        | "ports" => {
+        | "drop" | "drops" | "dropped" | "clean" | "cleans" | "cleanup" | "rename" | "renames"
+        | "renamed" | "move" | "moves" | "moved" | "refactor" | "refactors" | "refactored"
+        | "refactoring" | "simplify" | "simplifies" | "simplified" | "extract" | "extracts"
+        | "inline" | "inlines" | "restructure" | "reorganize" | "reorganise" | "replace"
+        | "replaces" | "migrate" | "migrates" | "convert" | "converts" | "rm" | "deduplicate"
+        | "dedupe" | "consolidate" | "unify" | "split" | "tidy" | "port" | "ports" => {
             CommitKind::Refactor
         }
         "bump" | "bumps" | "bumped" | "upgrade" | "upgrades" | "upgraded" | "pin" | "pins" => {
             CommitKind::Build
         }
         "update" | "updates" | "updated" if says_new_version(after) => CommitKind::Build,
-        "doc" | "docs" | "readme" | "typo" | "typos" | "document" | "documents"
-        | "documented" | "documentation" => CommitKind::Docs,
+        "doc" | "docs" | "readme" | "typo" | "typos" | "document" | "documents" | "documented"
+        | "documentation" => CommitKind::Docs,
         "test" | "tests" => CommitKind::Test,
         "perf" | "optimize" | "optimizes" | "optimise" | "optimises" | "optimized"
         | "optimised" | "faster" => CommitKind::Performance,
@@ -349,7 +352,10 @@ mod tests {
             (Some(Refactor), KindBy::Prefix, Some("core"))
         );
         assert_eq!(read("Docs: e"), (Some(Docs), KindBy::Prefix, None));
-        assert_eq!(read("chore(deps): bump x"), (Some(Chore), KindBy::Prefix, Some("deps")));
+        assert_eq!(
+            read("chore(deps): bump x"),
+            (Some(Chore), KindBy::Prefix, Some("deps"))
+        );
         assert_eq!(read("ci: f").0, Some(Build));
         assert_eq!(read("perf: g").0, Some(Performance));
         assert_eq!(read("style: h").0, Some(Style));
@@ -379,7 +385,10 @@ mod tests {
             read("[Fizz] Outline a Suspense Boundary if it has Suspensey CSS"),
             (None, KindBy::Unclassified, Some("Fizz"))
         );
-        assert_eq!(read("Fix typo in error message"), (Some(Fix), KindBy::Word, None));
+        assert_eq!(
+            read("Fix typo in error message"),
+            (Some(Fix), KindBy::Word, None)
+        );
         assert_eq!(read("Add `use` to the stable channel").0, Some(Feature));
         assert_eq!(
             read("Bump the npm_and_yarn group across 2 directories with 3 updates").0,
@@ -452,24 +461,48 @@ mod tests {
             read("Update golang.org/x/net to v0.33.0"),
             (Some(Build), KindBy::Word, None)
         );
-        assert_eq!(read("Update CHANGELOG/CHANGELOG-1.31.md for v1.31.2").0, None);
+        assert_eq!(
+            read("Update CHANGELOG/CHANGELOG-1.31.md for v1.31.2").0,
+            None
+        );
         assert_eq!(read("Merge pull request #128000 from x/y").0, None);
         assert_eq!(read("Speed up the scheduler queue").0, Some(Performance));
-        assert_eq!(read("Optimize allocation in the parser").0, Some(Performance));
+        assert_eq!(
+            read("Optimize allocation in the parser").0,
+            Some(Performance)
+        );
     }
 
     #[test]
     fn sentences_do_not_become_scopes() {
-        assert_eq!(read("Fix crash: when x is null"), (Some(Fix), KindBy::Word, None));
-        assert_eq!(read("Fixed: crash on start"), (Some(Fix), KindBy::Word, None));
-        assert_eq!(read("Update README.md: add a badge"), (None, KindBy::Unclassified, None));
-        assert_eq!(read("Note: the API changed"), (None, KindBy::Unclassified, None));
+        assert_eq!(
+            read("Fix crash: when x is null"),
+            (Some(Fix), KindBy::Word, None)
+        );
+        assert_eq!(
+            read("Fixed: crash on start"),
+            (Some(Fix), KindBy::Word, None)
+        );
+        assert_eq!(
+            read("Update README.md: add a badge"),
+            (None, KindBy::Unclassified, None)
+        );
+        assert_eq!(
+            read("Note: the API changed"),
+            (None, KindBy::Unclassified, None)
+        );
         assert_eq!(read("v1.2.3: release"), (None, KindBy::Unclassified, None));
         assert_eq!(read("1.2.3: release"), (None, KindBy::Unclassified, None));
         assert_eq!(read("See https://example.com: it moved").2, None);
         assert_eq!(read("React 19: new root API").2, None);
-        assert_eq!(read("[1/3] Add the parser"), (Some(Feature), KindBy::Word, None));
-        assert_eq!(read("[WIP] Add the parser"), (Some(Feature), KindBy::Word, None));
+        assert_eq!(
+            read("[1/3] Add the parser"),
+            (Some(Feature), KindBy::Word, None)
+        );
+        assert_eq!(
+            read("[WIP] Add the parser"),
+            (Some(Feature), KindBy::Word, None)
+        );
         assert_eq!(read("[] empty"), (None, KindBy::Unclassified, None));
         assert_eq!(read("Addressed review comments").0, None);
         assert_eq!(read("Testing the waters").0, None);

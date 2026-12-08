@@ -149,7 +149,10 @@ fn the_commit_list_is_every_commit_newest_first_in_columns() {
         a["scopes"],
         serde_json::json!([{ "scope": "main", "commits": 1 }])
     );
-    assert_eq!((a["scopes_total"].clone(), a["scoped_commits"].clone()), (1.into(), 1.into()));
+    assert_eq!(
+        (a["scopes_total"].clone(), a["scoped_commits"].clone()),
+        (1.into(), 1.into())
+    );
     assert_eq!(l["files"], serde_json::json!([1, 1, 1, 1]));
     assert_eq!(l["merge"], serde_json::json!([false, false, false, false]));
     assert_eq!(l["lines"], false);

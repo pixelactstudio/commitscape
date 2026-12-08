@@ -67,6 +67,7 @@ pub struct Dependencies {
     pub github: DepsGitHub,
     pub manifests: Vec<String>,
     pub packages: Vec<Dependency>,
+    pub lists: crate::lists::Lists,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -273,6 +274,7 @@ impl Dependencies {
             github,
             manifests: manifests.into_iter().collect(),
             packages,
+            lists: crate::lists::Lists::new(),
         }
     }
 }

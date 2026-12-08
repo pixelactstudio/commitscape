@@ -1,0 +1,597 @@
+use std::cmp::Ordering;
+use std::collections::BTreeMap;
+
+use commitscape_core::Role;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+pub const PARAMS: [&str; 6] = ["list", "top", "offset", "sort", "prefix", "roles"];
+
+pub const TOP_MAX: usize = 1000;
+
+pub const EVERY_ROLE: &str = "all";
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ListPage {
+    pub total: u32,
+    pub offset: u32,
+    pub shown: u32,
+    pub sort: Option<String>,
+    pub prefix: Option<String>,
+    pub roles: Option<Vec<String>>,
+    pub by_role: Option<BTreeMap<String, u32>>,
+    pub complete: bool,
+}
+
+pub type Lists = BTreeMap<String, ListPage>;
+
+impl ListPage {
+    /// What an answer says of a list it cut itself at a safety limit: how many rows there were, and that no page beyond them can be asked.
+    pub fn capped(total: usize, shown: usize) -> ListPage {
+        ListPage {
+            total: total as u32,
+            shown: shown as u32,
+            complete: false,
+            ..ListPage::default()
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct List {
+    pub name: &'static str,
+    pub top: Option<usize>,
+    pub paths: &'static [&'static str],
+    pub roles: &'static [&'static str],
+    pub default_roles: &'static [Role],
+}
+
+const fn list(name: &'static str, top: Option<usize>) -> List {
+    List {
+        name,
+        top,
+        paths: &[],
+        roles: &[],
+        default_roles: &[],
+    }
+}
+
+const fn by_path(name: &'static str, top: usize, paths: &'static [&'static str]) -> List {
+    List {
+        name,
+        top: Some(top),
+        paths,
+        roles: &[],
+        default_roles: &[],
+    }
+}
+
+const CODE: &[Role] = &[Role::Code];
+
+const OVERVIEW: &[List] = &[list("people", Some(100))];
+const PEOPLE: &[List] = &[list("people", None)];
+const PERSON: &[List] = &[
+    List {
+        name: "work",
+        top: Some(20),
+        paths: &["path"],
+        roles: &["role"],
+        default_roles: &[],
+    },
+    by_path("areas", 50, &["folder"]),
+];
+const MAP: &[List] = &[List {
+    name: "children",
+    top: Some(200),
+    paths: &["path"],
+    roles: &["role"],
+    default_roles: &[],
+}];
+const FILE: &[List] = &[
+    list("commits", Some(30)),
+    list("owners", Some(50)),
+    List {
+        name: "coupled",
+        top: Some(12),
+        paths: &["path"],
+        roles: &["role"],
+        default_roles: &[],
+    },
+];
+const RISK: &[List] = &[
+    List {
+        name: "hotspots",
+        top: Some(50),
+        paths: &["path"],
+        roles: &["role"],
+        default_roles: CODE,
+    },
+    List {
+        name: "coupling",
+        top: Some(50),
+        paths: &["first", "second"],
+        roles: &["first_role", "second_role"],
+        default_roles: CODE,
+    },
+    by_path("departed", 30, &["folder"]),
+    by_path("islands", 30, &["folder"]),
+    by_path("folders", 1000, &["folder"]),
+];
+const CODEOWNERS: &[List] = &[list("rules", Some(200))];
+const RELEASES: &[List] = &[by_path("tags", 100, &["name"])];
+const RELEASE: &[List] = &[list("people", Some(100)), by_path("areas", 15, &["folder"])];
+const DEPS: &[List] = &[by_path("packages", 1000, &["name"])];
+
+pub const PATHS: &[(&str, &[List])] = &[
+    ("/api/overview", OVERVIEW),
+    ("/api/people", PEOPLE),
+    ("/api/person", PERSON),
+    ("/api/map", MAP),
+    ("/api/file", FILE),
+    ("/api/risk", RISK),
+    ("/api/codeowners", CODEOWNERS),
+    ("/api/releases", RELEASES),
+    ("/api/release", RELEASE),
+    ("/api/deps", DEPS),
+];
+
+/// The lists an answer's path holds, the one a request pages when it names none first.
+pub fn lists_of(path: &str) -> &'static [List] {
+    PATHS
+        .iter()
+        .find(|(p, _)| *p == path)
+        .map_or(&[], |(_, lists)| lists)
+}
+
+/// Whether an answer's path holds lists that are cut.
+pub fn cuts(path: &str) -> bool {
+    !lists_of(path).is_empty()
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Ask {
+    pub list: Option<String>,
+    pub top: Option<usize>,
+    pub offset: usize,
+    pub sort: Option<String>,
+    pub prefix: Option<String>,
+    pub roles: Option<Vec<Role>>,
+}
+
+/// The Roles a `roles` param names, as a comma list of Role words or `all`; None when it names none.
+pub fn roles_of(text: &str) -> Option<Vec<Role>> {
+    if text.trim().eq_ignore_ascii_case(EVERY_ROLE) {
+        return Some(Role::EVERY.to_vec());
+    }
+    let mut roles: Vec<Role> = text.split(',').filter_map(Role::of_word).collect();
+    roles.sort_by_key(|r| Role::EVERY.iter().position(|e| e == r));
+    roles.dedup();
+    (!roles.is_empty()).then_some(roles)
+}
+
+/// Whether a `sort` param names a field: letters, digits and `_`, dotted into nested ones, after an optional `-`.
+pub fn is_sort(text: &str) -> bool {
+    let field = text.strip_prefix('-').unwrap_or(text);
+    !field.is_empty()
+        && field.split('.').all(|part| {
+            part.bytes()
+                .next()
+                .is_some_and(|b| b.is_ascii_lowercase() || b == b'_')
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        })
+}
+
+fn field<'v>(row: &'v Value, path: &str) -> &'v Value {
+    path.split('.')
+        .try_fold(row, |v, k| v.get(k))
+        .unwrap_or(&Value::Null)
+}
+
+fn rank(v: &Value) -> u8 {
+    match v {
+        Value::Number(_) => 0,
+        Value::String(_) => 1,
+        Value::Bool(_) => 2,
+        Value::Null => 4,
+        _ => 3,
+    }
+}
+
+fn compare(a: &Value, b: &Value) -> Ordering {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => x
+            .as_f64()
+            .unwrap_or(0.0)
+            .total_cmp(&y.as_f64().unwrap_or(0.0)),
+        (Value::String(x), Value::String(y)) => x.cmp(y),
+        (Value::Bool(x), Value::Bool(y)) => x.cmp(y),
+        _ => rank(a).cmp(&rank(b)),
+    }
+}
+
+fn sorted(rows: &mut [Value], sort: &str) {
+    let (down, path) = match sort.strip_prefix('-') {
+        Some(p) => (true, p),
+        None => (false, sort),
+    };
+    rows.sort_by(|a, b| {
+        let (x, y) = (field(a, path), field(b, path));
+        if x.is_null() || y.is_null() {
+            return x.is_null().cmp(&y.is_null());
+        }
+        let o = compare(x, y);
+        if down {
+            o.reverse()
+        } else {
+            o
+        }
+    });
+}
+
+fn roles_in(spec: &List, row: &Value) -> Vec<Role> {
+    spec.roles
+        .iter()
+        .filter_map(|f| field(row, f).as_str().and_then(Role::of_word))
+        .collect()
+}
+
+fn under(spec: &List, row: &Value, prefix: &str) -> bool {
+    spec.paths.iter().any(|f| {
+        field(row, f)
+            .as_str()
+            .is_some_and(|p| p.starts_with(prefix))
+    })
+}
+
+fn words(roles: &[Role]) -> Vec<String> {
+    roles.iter().map(|r| r.word().to_string()).collect()
+}
+
+fn page(
+    spec: &List,
+    ask: &Ask,
+    rows: Vec<Value>,
+    prior: Option<ListPage>,
+    stored: bool,
+) -> (Vec<Value>, ListPage) {
+    let top = ask.top.or(spec.top);
+    let sort = ask.sort.clone().filter(|s| is_sort(s));
+    let cut = |mut rows: Vec<Value>| -> Vec<Value> {
+        if let Some(s) = &sort {
+            sorted(&mut rows, s);
+        }
+        let from = ask.offset.min(rows.len());
+        rows.into_iter()
+            .skip(from)
+            .take(top.unwrap_or(usize::MAX))
+            .collect()
+    };
+    if let Some(prior) = prior.filter(|p| !p.complete) {
+        let from = ask.offset.min(rows.len());
+        let shown = cut(rows);
+        let page = ListPage {
+            offset: prior.offset + from as u32,
+            shown: shown.len() as u32,
+            sort: sort.clone().or(prior.sort.clone()),
+            ..prior
+        };
+        return (shown, page);
+    }
+    let held = rows.len();
+    let prefix = ask
+        .prefix
+        .clone()
+        .filter(|p| !p.is_empty() && !spec.paths.is_empty());
+    let prefixed: Vec<Value> = match &prefix {
+        Some(p) => rows.into_iter().filter(|r| under(spec, r, p)).collect(),
+        None => rows,
+    };
+    let (kept, roles, by_role) = if spec.roles.is_empty() {
+        (prefixed, None, None)
+    } else {
+        let roles = ask.roles.clone().unwrap_or_else(|| {
+            if spec.default_roles.is_empty() {
+                Role::EVERY.to_vec()
+            } else {
+                spec.default_roles.to_vec()
+            }
+        });
+        let mut by_role: BTreeMap<String, u32> = BTreeMap::new();
+        let kept: Vec<Value> = prefixed
+            .into_iter()
+            .filter(|r| {
+                let mut has = roles_in(spec, r);
+                has.sort_by_key(|x| Role::EVERY.iter().position(|e| e == x));
+                has.dedup();
+                for h in &has {
+                    *by_role.entry(h.word().to_string()).or_default() += 1;
+                }
+                has.is_empty() || has.iter().any(|h| roles.contains(h))
+            })
+            .collect();
+        (kept, Some(words(&roles)), Some(by_role))
+    };
+    let total = kept.len();
+    let from = ask.offset.min(total);
+    let shown = cut(kept);
+    let complete = !stored || (from == 0 && shown.len() == held);
+    let page = ListPage {
+        total: total as u32,
+        offset: from as u32,
+        shown: shown.len() as u32,
+        sort,
+        prefix,
+        roles,
+        by_role,
+        complete,
+    };
+    (shown, page)
+}
+
+/// Cuts every list of an answer to one page and writes what each page is of under `lists`: the list `ask` names (the path's first when it names none) as asked, every other one by its defaults. With `stored` the answer is being written into a Shared Report, so a list it leaves rows out of is marked as not `complete`. A list already marked not `complete` keeps its total, filters and Roles and is only paged within the rows it holds.
+pub fn cut(path: &str, value: &mut Value, ask: &Ask, stored: bool) {
+    let specs = lists_of(path);
+    let Some(object) = value.as_object_mut() else {
+        return;
+    };
+    let plain = Ask::default();
+    for (i, spec) in specs.iter().enumerate() {
+        let asked = ask.list.as_deref().map_or(i == 0, |n| n == spec.name);
+        let a = if asked { ask } else { &plain };
+        let prior: Option<ListPage> = object
+            .get("lists")
+            .and_then(|l| l.get(spec.name))
+            .and_then(|v| serde_json::from_value(v.clone()).ok());
+        let Some(Value::Array(rows)) = object.get_mut(spec.name) else {
+            continue;
+        };
+        let (shown, made) = page(spec, a, std::mem::take(rows), prior, stored);
+        *rows = shown;
+        let lists = object
+            .entry("lists")
+            .or_insert_with(|| Value::Object(serde_json::Map::new()));
+        if !lists.is_object() {
+            *lists = Value::Object(serde_json::Map::new());
+        }
+        if let (Some(lists), Ok(made)) = (lists.as_object_mut(), serde_json::to_value(made)) {
+            lists.insert(spec.name.to_string(), made);
+        }
+    }
+}
+
+/// An answer as a Shared Report holds it: every list cut to its default page, each saying its total and whether it holds every row.
+pub fn written(path: &str, mut value: Value) -> Value {
+    cut(path, &mut value, &Ask::default(), true);
+    value
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::indexing_slicing)]
+
+    use serde_json::json;
+
+    use super::*;
+
+    fn hotspot(path: &str, role: &str, churn: u32) -> Value {
+        json!({ "path": path, "role": role, "churn": churn })
+    }
+
+    fn risk() -> Value {
+        let mut hotspots: Vec<Value> = (0..60)
+            .map(|i| hotspot(&format!("src/f{i:02}.js"), "code", 100 - i))
+            .collect();
+        hotspots.push(hotspot("src/__tests__/a-test.js", "test", 500));
+        hotspots.push(hotspot("ci.yml", "ci", 1));
+        json!({
+            "window": "all",
+            "hotspots": hotspots,
+            "coupling": [
+                { "first": "a.expect.md", "second": "b.expect.md", "first_role": "test", "second_role": "test" },
+                { "first": "src/a.js", "second": "src/a-test.js", "first_role": "code", "second_role": "test" },
+            ],
+            "departed": [],
+            "islands": [{ "folder": "src/" }],
+            "folders": [{ "folder": "" }, { "folder": "src/" }],
+            "lists": {}
+        })
+    }
+
+    fn paths(v: &Value, list: &str) -> Vec<String> {
+        v[list]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["path"].as_str().unwrap_or_default().to_string())
+            .collect()
+    }
+
+    #[test]
+    fn every_list_says_its_total_and_the_default_page_is_code() {
+        let mut v = risk();
+        cut("/api/risk", &mut v, &Ask::default(), false);
+        let page: ListPage = serde_json::from_value(v["lists"]["hotspots"].clone()).unwrap();
+        assert_eq!((page.total, page.shown, page.offset), (60, 50, 0));
+        assert_eq!(page.roles, Some(vec!["code".to_string()]));
+        let by_role = page.by_role.unwrap();
+        assert_eq!(
+            (by_role.get("code"), by_role.get("test"), by_role.get("ci")),
+            (Some(&60), Some(&1), Some(&1))
+        );
+        assert!(page.complete);
+        assert_eq!(v["coupling"].as_array().unwrap().len(), 1);
+        assert_eq!(v["lists"]["coupling"]["total"], 1);
+        assert_eq!(v["lists"]["islands"]["total"], 1);
+        assert_eq!(v["lists"]["departed"]["total"], 0);
+    }
+
+    #[test]
+    fn a_request_pages_sorts_and_filters_one_list_by_name() {
+        let mut v = risk();
+        let ask = Ask {
+            list: Some("hotspots".into()),
+            top: Some(5),
+            offset: 50,
+            ..Ask::default()
+        };
+        cut("/api/risk", &mut v, &ask, false);
+        assert_eq!(
+            paths(&v, "hotspots"),
+            [
+                "src/f50.js",
+                "src/f51.js",
+                "src/f52.js",
+                "src/f53.js",
+                "src/f54.js"
+            ]
+        );
+        assert_eq!(v["lists"]["hotspots"]["offset"], 50);
+        let mut v = risk();
+        let ask = Ask {
+            roles: roles_of("code,test"),
+            sort: Some("-churn".into()),
+            top: Some(2),
+            ..Ask::default()
+        };
+        cut("/api/risk", &mut v, &ask, false);
+        assert_eq!(
+            paths(&v, "hotspots"),
+            ["src/__tests__/a-test.js", "src/f00.js"]
+        );
+        assert_eq!(v["lists"]["hotspots"]["total"], 61);
+        let mut v = risk();
+        let ask = Ask {
+            list: Some("coupling".into()),
+            roles: roles_of("test"),
+            prefix: Some("src/".into()),
+            ..Ask::default()
+        };
+        cut("/api/risk", &mut v, &ask, false);
+        assert_eq!(v["coupling"][0]["first"], "src/a.js");
+        assert_eq!(v["lists"]["coupling"]["total"], 1);
+        assert_eq!(v["lists"]["hotspots"]["shown"], 50);
+    }
+
+    #[test]
+    fn a_shared_report_holds_the_default_page_and_says_what_it_left_out() {
+        let v = written("/api/risk", risk());
+        assert_eq!(v["lists"]["hotspots"]["complete"], false);
+        assert_eq!(v["lists"]["islands"]["complete"], true);
+        let mut again = v.clone();
+        let ask = Ask {
+            offset: 10,
+            top: Some(5),
+            roles: roles_of("all"),
+            ..Ask::default()
+        };
+        cut("/api/risk", &mut again, &ask, false);
+        assert_eq!(
+            paths(&again, "hotspots"),
+            [
+                "src/f10.js",
+                "src/f11.js",
+                "src/f12.js",
+                "src/f13.js",
+                "src/f14.js"
+            ]
+        );
+        let page: ListPage = serde_json::from_value(again["lists"]["hotspots"].clone()).unwrap();
+        assert_eq!(
+            (page.total, page.offset, page.shown, page.complete),
+            (60, 10, 5, false)
+        );
+        assert_eq!(page.roles, Some(vec!["code".to_string()]));
+    }
+
+    #[test]
+    fn a_list_the_answer_capped_keeps_its_total() {
+        let mut v =
+            json!({ "people": [1, 2, 3], "lists": { "people": ListPage::capped(1953, 3) } });
+        cut(
+            "/api/people",
+            &mut v,
+            &Ask {
+                top: Some(2),
+                ..Ask::default()
+            },
+            false,
+        );
+        assert_eq!(v["people"], json!([1, 2]));
+        assert_eq!(v["lists"]["people"]["total"], 1953);
+        assert_eq!(v["lists"]["people"]["complete"], false);
+    }
+
+    #[test]
+    fn rows_without_a_role_pass_any_filter_and_other_answers_are_left_alone() {
+        let mut old = json!({ "hotspots": [{ "path": "a" }] });
+        cut("/api/risk", &mut old, &Ask::default(), false);
+        assert_eq!(old["hotspots"].as_array().unwrap().len(), 1);
+        let mut other = json!({ "people": [1] });
+        cut("/api/activity", &mut other, &Ask::default(), false);
+        assert_eq!(other, json!({ "people": [1] }));
+    }
+
+    #[test]
+    fn params_are_read_strictly() {
+        assert_eq!(
+            roles_of("code, Test,nope,code"),
+            Some(vec![Role::Code, Role::Test])
+        );
+        assert_eq!(roles_of("nope"), None);
+        assert_eq!(roles_of("all").map(|r| r.len()), Some(5));
+        assert!(is_sort("-churn") && is_sort("person.name") && is_sort("lines_added"));
+        assert!(
+            !is_sort("")
+                && !is_sort("-")
+                && !is_sort("a..b")
+                && !is_sort("Churn")
+                && !is_sort("1x")
+        );
+    }
+
+    fn web_lists() -> String {
+        let lists: Vec<Value> = PATHS
+            .iter()
+            .map(|(path, lists)| {
+                let specs: Vec<Value> = lists
+                    .iter()
+                    .map(|l| {
+                        json!({
+                            "name": l.name,
+                            "top": l.top,
+                            "paths": l.paths,
+                            "roles": l.roles,
+                            "default_roles": words(l.default_roles),
+                        })
+                    })
+                    .collect();
+                json!([path, specs])
+            })
+            .collect();
+        format!(
+            "// Generated from crates/commitscape-report/src/lists.rs by its tests. Do not edit.\n\nexport type ListSpec = {{ name: string; top: number | null; paths: string[]; roles: string[]; default_roles: string[] }};\n\nexport const LIST_PARAMS: readonly string[] = {};\n\nexport const LIST_TOP_MAX = {TOP_MAX};\n\nexport const ROLE_WORDS: readonly string[] = {};\n\nexport const LISTS: Record<string, ListSpec[]> = Object.fromEntries({});\n",
+            serde_json::to_string(&PARAMS).unwrap_or_default(),
+            serde_json::to_string(&words(&Role::EVERY)).unwrap_or_default(),
+            serde_json::to_string(&lists).unwrap_or_default(),
+        )
+    }
+
+    #[test]
+    fn the_web_apps_lists_match() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../packages/data/src/lists.ts");
+        let now = web_lists();
+        if std::env::var_os("COMMITSCAPE_UPDATE_TYPES").is_some() {
+            let _ = std::fs::write(&path, &now);
+            return;
+        }
+        let written = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            written == now,
+            "packages/data/src/lists.ts is out of date: run COMMITSCAPE_UPDATE_TYPES=1 cargo test -p commitscape-report"
+        );
+    }
+}

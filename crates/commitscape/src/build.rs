@@ -184,9 +184,13 @@ fn read(args: &ExportArgs) -> anyhow::Result<Read> {
     };
     mark_ignored(&mut loaded.index, &ignored);
     let accounts = with_accounts(&repo, &options, &mut loaded.index, given.as_ref())?;
-    let tags = repo.release_tags();
+    let tags = repo.tags();
     Ok(Read {
-        releases: tags.iter().map(|(n, t, _)| (n.clone(), *t)).collect(),
+        releases: tags
+            .iter()
+            .filter(|(n, _, _)| commitscape_core::is_release(n))
+            .map(|(n, t, _)| (n.clone(), *t))
+            .collect(),
         release_commits: tags.into_iter().map(|(n, _, c)| (n, c)).collect(),
         repo,
         loaded,

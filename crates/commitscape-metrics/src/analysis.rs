@@ -339,10 +339,18 @@ impl<'i> Analysis<'i> {
     }
 }
 
-pub(crate) fn top<T>(rows: &mut Vec<T>, mut order: impl FnMut(&T, &T) -> Ordering) {
-    if rows.len() > RANKING_LIMIT {
-        rows.select_nth_unstable_by(RANKING_LIMIT, &mut order);
-        rows.truncate(RANKING_LIMIT);
+pub(crate) fn top<T>(rows: &mut Vec<T>, order: impl FnMut(&T, &T) -> Ordering) {
+    top_of(rows, RANKING_LIMIT, order);
+}
+
+pub(crate) fn top_of<T>(
+    rows: &mut Vec<T>,
+    limit: usize,
+    mut order: impl FnMut(&T, &T) -> Ordering,
+) {
+    if rows.len() > limit {
+        rows.select_nth_unstable_by(limit, &mut order);
+        rows.truncate(limit);
     }
     rows.sort_by(order);
 }

@@ -5,6 +5,7 @@ use serde::Serialize;
 
 use super::{Asked, Input};
 use crate::api::{kinds_read, Classified, KindCount, PersonCommits, PersonRef, ScopeCount};
+use crate::lists::Lists;
 
 pub const LIST_PATH: &str = "/api/releases";
 
@@ -12,11 +13,7 @@ pub const PATH: &str = "/api/release";
 
 pub const HEAD: &str = "HEAD";
 
-pub const LISTED: usize = 100;
-
 pub const WRITTEN: usize = 20;
-
-pub const AREAS: usize = 15;
 
 pub const AREA_DEPTH: usize = 2;
 
@@ -36,6 +33,7 @@ const MARKDOWN_SPECIAL: &[char] = &['\\', '*', '_', '<', '[', ']', '~'];
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Releases {
     pub tags: Vec<ReleaseRow>,
+    pub lists: Lists,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -44,6 +42,7 @@ pub struct ReleaseRow {
     pub name: String,
     pub time: i64,
     pub commit: String,
+    pub version: bool,
     pub mainline: bool,
     pub base: Option<String>,
     pub commits: u32,
@@ -73,7 +72,10 @@ pub struct ReleaseReport {
     pub lines_removed: Option<u64>,
     pub thanks: String,
     pub notes: String,
+    pub notes_lines: u32,
+    pub notes_left: u32,
     pub notes_by: NotesBy,
+    pub lists: Lists,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
@@ -160,6 +162,7 @@ struct Tag<'a> {
     arrival: Option<i64>,
     time: i64,
     family: String,
+    version: bool,
 }
 
 impl Tag<'_> {
@@ -210,6 +213,7 @@ impl<'i, 'a> Releasing<'i, 'a> {
                 arrival: at.and_then(|i| arrival_of(input, i)),
                 time: at.and_then(|i| index.commits.get(i)).map_or(0, |c| c.time),
                 family: tag_family_of(name).key,
+                version: commitscape_core::is_release(name),
             }
         };
         let tags = wanted.iter().map(|&(name, id)| tag(name, id)).collect();
@@ -253,7 +257,7 @@ impl<'i, 'a> Releasing<'i, 'a> {
         };
         self.tags
             .iter()
-            .filter(|t| t.family != OTHER_TAGS && family.is_none_or(|f| t.family == f))
+            .filter(|t| t.version && t.family != OTHER_TAGS && family.is_none_or(|f| t.family == f))
             .filter(|t| t.arrival.is_some_and(|a| a < arrival))
             .max_by(|x, y| {
                 x.arrival
@@ -303,6 +307,7 @@ impl<'i, 'a> Releasing<'i, 'a> {
             name: tag.name.to_string(),
             time: tag.time,
             commit: tag.commit.clone(),
+            version: tag.version,
             mainline: tag.on_mainline(),
             base: base.map(|b| b.name.to_string()),
             commits,
@@ -525,10 +530,17 @@ fn sha_of(id: Oid, link: Option<&str>) -> String {
 /// How a release's notes group its commits: by Commit Kind when at least half of them have one, else by scope when at least half have one, else by area.
 pub fn notes_by(index: &commitscape_core::Index, commits: &[&CommitMeta]) -> NotesBy {
     let all = commits.len();
-    let kinds = commits.iter().filter(|c| c.kind != CommitKind::Other).count();
+    let kinds = commits
+        .iter()
+        .filter(|c| c.kind != CommitKind::Other)
+        .count();
     let scoped = commits
         .iter()
-        .filter(|c| commitscape_core::read_subject(index.subject_of(c)).scope.is_some())
+        .filter(|c| {
+            commitscape_core::read_subject(index.subject_of(c))
+                .scope
+                .is_some()
+        })
         .count();
     if all == 0 || kinds * 2 >= all {
         NotesBy::Kind
@@ -610,6 +622,16 @@ pub fn notes_of(
     link: Option<&str>,
     thanks: &str,
 ) -> String {
+    notes_counted(index, commits, link, thanks).0
+}
+
+/// A release's notes as `notes_of` writes them, with how many commit lines they list and how many they leave out past the 200th.
+pub fn notes_counted(
+    index: &commitscape_core::Index,
+    commits: &[&CommitMeta],
+    link: Option<&str>,
+    thanks: &str,
+) -> (String, u32, u32) {
     let mut out = String::new();
     let mut written = 0;
     let mut left = 0;
@@ -639,20 +661,16 @@ pub fn notes_of(
         out.push_str(thanks);
         out.push('\n');
     }
-    out
+    (out, written as u32, left as u32)
 }
 
 impl Releases {
-    /// The newest 100 release tags, each with whether it is on the Mainline, its default base and the commits, people and first-time contributors of the Release range from it.
+    /// Every release tag, newest first, each with whether it is on the Mainline, its default base and the commits, people and first-time contributors of the Release range from it.
     pub fn of(input: &Input<'_>) -> Releases {
         let r = Releasing::of(input);
         Releases {
-            tags: r
-                .newest()
-                .into_iter()
-                .take(LISTED)
-                .map(|t| r.row(t))
-                .collect(),
+            tags: r.newest().into_iter().map(|t| r.row(t)).collect(),
+            lists: Lists::new(),
         }
     }
 }
@@ -769,9 +787,9 @@ impl ReleaseReport {
                 .cmp(&x.commits)
                 .then_with(|| x.folder.cmp(&y.folder))
         });
-        areas.truncate(AREAS);
         let thanks = thanks_of(&people);
-        let notes = notes_of(index, &made, input.commit_link, &thanks);
+        let (notes, notes_lines, notes_left) =
+            notes_counted(index, &made, input.commit_link, &thanks);
         let read = kinds_read(index, made.iter().copied());
         let (lines_added, lines_removed) = total.known(counted);
         Some(ReleaseReport {
@@ -803,6 +821,9 @@ impl ReleaseReport {
             thanks,
             notes_by: notes_by(index, &made),
             notes,
+            notes_lines,
+            notes_left,
+            lists: Lists::new(),
         })
     }
 }

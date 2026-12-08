@@ -69,6 +69,7 @@ fn reference() -> Dependencies {
             retired,
             dep("quiet-one", DepStatus::Quiet),
         ],
+        lists: Default::default(),
     }
 }
 

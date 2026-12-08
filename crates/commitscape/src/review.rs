@@ -616,6 +616,7 @@ pub fn run(args: ReviewArgs) -> anyhow::Result<()> {
     };
     let hotspots = risk::hotspots(&a, &cx)
         .into_iter()
+        .filter(|h| h.role == commitscape_metrics::Role::Code.word())
         .filter(|h| changed.contains(h.path.as_bytes()))
         .collect();
     let review = Review {

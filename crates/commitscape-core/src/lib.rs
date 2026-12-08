@@ -22,5 +22,5 @@ pub use kinds::{
 };
 pub use oid::Oid;
 pub use record::Record;
-pub use roles::{role_of, Role};
+pub use roles::{is_release, role_of, Role};
 pub use time::{civil_from_unix, parse_iso8601, Month};

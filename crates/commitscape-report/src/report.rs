@@ -6,6 +6,7 @@ use rayon::prelude::*;
 use serde::Serialize;
 
 use crate::api;
+use crate::lists;
 use crate::screens::key;
 use crate::sections::{self, Input};
 
@@ -222,7 +223,7 @@ pub fn data(r: Report) -> String {
     write(r, false).report
 }
 
-/// Writes a repository's Report, with its Sections and the extra ones it carries, and with `commits_apart` its commit list as its own JSON rather than inside the Report.
+/// Writes a repository's Report, with its Sections and the extra ones it carries, every list cut to its default page with its total, and with `commits_apart` its commit list as its own JSON rather than inside the Report.
 pub fn write(r: Report, commits_apart: bool) -> Written {
     let colours = api::colours(&r.index);
     let logins = api::logins(&r.index, &r.accounts);
@@ -266,8 +267,15 @@ pub fn write(r: Report, commits_apart: bool) -> Written {
             )
         },
     );
-    let mut data: BTreeMap<String, serde_json::Value> = windows.into_iter().collect();
-    data.extend(written);
+    let mut data: BTreeMap<String, serde_json::Value> = windows
+        .into_iter()
+        .chain(written)
+        .map(|(key, value)| {
+            let path = key.split_once('?').map_or(key.as_str(), |(p, _)| p);
+            let value = lists::written(path, value);
+            (key, value)
+        })
+        .collect();
     let meta = r.meta();
     data.extend(r.extra);
     let commits = if commits_apart {

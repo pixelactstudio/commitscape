@@ -72,7 +72,7 @@ fn known(input: &Input<'_>, name: &str) -> anyhow::Result<()> {
             let newest: Vec<&str> = rows
                 .tags
                 .iter()
-                .filter(|t| t.mainline)
+                .filter(|t| t.mainline && t.version)
                 .take(5)
                 .map(|t| t.name.as_str())
                 .collect();

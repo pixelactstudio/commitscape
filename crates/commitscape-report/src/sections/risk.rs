@@ -5,7 +5,8 @@ use commitscape_metrics::{is_lockfile, Analysis, DirectoryOwnership, Owner, Wind
 use serde::Serialize;
 
 use super::{active, Held, Input};
-use crate::api::{self, Context};
+use crate::api::{self, role_word, Context};
+use crate::lists::{ListPage, Lists};
 
 pub const PATH: &str = "/api/risk";
 
@@ -13,19 +14,13 @@ pub const HOTSPOT_CHURN: u32 = 3;
 
 pub const HOTSPOT_PERCENTILE: usize = 75;
 
-pub const HOTSPOTS: usize = 50;
-
 pub const COUPLED_DEGREE: f64 = 0.3;
 
-pub const COUPLED: usize = 50;
+pub const COUPLED_LIMIT: usize = 20_000;
 
 pub const DEPARTED_SHARE: f64 = 0.5;
 
-pub const DEPARTED: usize = 30;
-
 pub const ISLAND_COMMITS: u32 = 10;
-
-pub const ISLANDS: usize = 30;
 
 pub const OWNERS_SHOWN: usize = 3;
 
@@ -38,12 +33,14 @@ pub struct Risk {
     pub departed: Vec<DepartedFolder>,
     pub islands: Vec<Island>,
     pub folders: Vec<FolderOwners>,
+    pub lists: Lists,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Hotspot {
     pub path: String,
+    pub role: String,
     pub lines: u32,
     pub churn: u32,
     pub score: u64,
@@ -56,6 +53,8 @@ pub struct Hotspot {
 pub struct CoupledRow {
     pub first: String,
     pub second: String,
+    pub first_role: String,
+    pub second_role: String,
     pub together: u32,
     pub degree: f64,
     pub first_given_second: f64,
@@ -168,7 +167,7 @@ fn owners_of(a: &Analysis<'_>, files: &HashSet<FileId>) -> HashMap<FileId, Vec<O
     out
 }
 
-/// The Hotspots of a Window: Source files at HEAD, lockfiles aside, with Churn of at least 3 whose Churn and lines are both at or above the 75th percentile of the Source files the Window changed, ranked by Churn times lines.
+/// The Hotspots of a Window: Source files at HEAD of every Role, lockfiles aside, with Churn of at least 3 whose Churn and lines are both at or above the 75th percentile of the Source files the Window changed, ranked by Churn times lines.
 pub fn hotspots(a: &Analysis<'_>, cx: &Context<'_>) -> Vec<Hotspot> {
     let index = a.index();
     let changed: Vec<(FileId, u32, u32)> = index
@@ -205,11 +204,11 @@ pub fn hotspots(a: &Analysis<'_>, cx: &Context<'_>) -> Vec<Hotspot> {
         })
         .collect();
     hot.sort_by(|x, y| y.3.cmp(&x.3).then_with(|| x.4.cmp(&y.4)));
-    hot.truncate(HOTSPOTS);
     let files: HashSet<FileId> = hot.iter().map(|h| h.0).collect();
     let owners = owners_of(a, &files);
     hot.into_iter()
         .map(|(file, churn, loc, score, path)| Hotspot {
+            role: role_word(path.as_bytes()),
             path,
             lines: loc,
             churn,
@@ -296,7 +295,6 @@ pub fn departed(
         y.1.total_cmp(&x.1)
             .then_with(|| x.0.folder.cmp(&y.0.folder))
     });
-    kept.truncate(DEPARTED);
     kept.into_iter().map(|(d, _)| d).collect()
 }
 
@@ -327,7 +325,6 @@ pub fn islands(
         })
         .collect();
     out.sort_by(|x, y| y.lines.cmp(&x.lines).then_with(|| x.folder.cmp(&y.folder)));
-    out.truncate(ISLANDS);
     out
 }
 
@@ -339,8 +336,11 @@ impl Risk {
         let active = active(index, input.mainline, input.anchor);
         let lines = source_lines(index);
         let shared = held.shared(a);
-        let coupling = a.coupling_by_people();
         let support = a.options().coupling_support.max(1);
+        let coupling = a.coupling_by_people_where(
+            &|p| p.both >= support && p.jaccard >= COUPLED_DEGREE,
+            COUPLED_LIMIT,
+        );
         let whole = Analysis::on(
             index,
             input.mainline,
@@ -360,17 +360,31 @@ impl Risk {
             })
             .collect();
         folders.sort_by(|x, y| x.folder.cmp(&y.folder));
+        let mut lists = Lists::new();
+        let directories = shared.ownership.directory_count as usize;
+        if directories > folders.len() {
+            lists.insert(
+                "folders".to_string(),
+                ListPage::capped(directories, folders.len()),
+            );
+        }
+        if coupling.kept as usize > coupling.pairs.len() {
+            lists.insert(
+                "coupling".to_string(),
+                ListPage::capped(coupling.kept as usize, coupling.pairs.len()),
+            );
+        }
         Risk {
             window: label.to_string(),
             hotspots: hotspots(a, &cx),
             coupling: coupling
                 .pairs
                 .iter()
-                .filter(|p| p.both >= support && p.jaccard >= COUPLED_DEGREE)
-                .take(COUPLED)
                 .map(|p| CoupledRow {
                     first: index.paths.path_lossy(p.first),
                     second: index.paths.path_lossy(p.second),
+                    first_role: role_word(index.paths.path(p.first).unwrap_or_default()),
+                    second_role: role_word(index.paths.path(p.second).unwrap_or_default()),
                     together: p.both,
                     degree: rounded(p.jaccard),
                     first_given_second: rounded(p.first_given_second),
@@ -380,6 +394,7 @@ impl Risk {
             departed: departed(index, &cx, &all.ownership.directories, &active, &lines),
             islands: islands(index, &cx, &shared.ownership.held_alone(), &active, &lines),
             folders,
+            lists,
         }
     }
 }

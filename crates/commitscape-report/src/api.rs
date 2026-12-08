@@ -6,6 +6,8 @@ use commitscape_metrics::{
 };
 use serde::Serialize;
 
+use crate::lists::{ListPage, Lists};
+
 const DAY: i64 = 86_400;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -43,6 +45,7 @@ pub struct Overview {
     pub timeline: Vec<TimelineMoment>,
     pub facts: Vec<Fact>,
     pub code_age: Vec<QuarterLines>,
+    pub lists: Lists,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -177,7 +180,11 @@ pub fn kinds_read<'c>(
         .into_iter()
         .map(|(scope, commits)| ScopeCount { scope, commits })
         .collect();
-    scopes.sort_by(|x, y| y.commits.cmp(&x.commits).then_with(|| x.scope.cmp(&y.scope)));
+    scopes.sort_by(|x, y| {
+        y.commits
+            .cmp(&x.commits)
+            .then_with(|| x.scope.cmp(&y.scope))
+    });
     scopes.truncate(SCOPES_LISTED);
     out.scopes = scopes;
     out
@@ -204,6 +211,7 @@ pub struct People {
     pub people: Vec<PersonRow>,
     pub bots: Vec<PersonCommits>,
     pub suspects: Vec<Vec<PersonRef>>,
+    pub lists: Lists,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -235,6 +243,7 @@ pub struct Person {
     pub longest_streak: Option<u32>,
     pub work: Vec<PathCount>,
     pub areas: Vec<Area>,
+    pub lists: Lists,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -248,6 +257,7 @@ pub struct Address {
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PathCount {
     pub path: String,
+    pub role: String,
     pub commits: u32,
 }
 
@@ -264,6 +274,7 @@ pub struct Area {
 pub struct MapLevel {
     pub path: String,
     pub children: Vec<MapBlock>,
+    pub lists: Lists,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -272,6 +283,7 @@ pub struct MapBlock {
     pub name: String,
     pub path: String,
     pub file: bool,
+    pub role: Option<String>,
     pub lines: u64,
     pub files: u32,
     pub churn: u32,
@@ -286,18 +298,21 @@ pub struct File {
     pub path: String,
     pub lines: Option<u32>,
     pub class: Option<String>,
+    pub role: String,
     pub churn: u32,
     pub first_seen: Option<i64>,
     pub last_touched: Option<i64>,
     pub owners: Vec<PersonCommits>,
     pub coupled: Vec<Coupled>,
     pub commits: Vec<CommitLine>,
+    pub lists: Lists,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Coupled {
     pub path: String,
+    pub role: String,
     pub together: u32,
     pub degree: f64,
 }
@@ -411,6 +426,11 @@ pub fn logins(index: &Index, accounts: &HashMap<String, String>) -> HashMap<Stri
         }
     }
     out
+}
+
+/// The Role of a file's path as answers write it.
+pub fn role_word(path: &[u8]) -> String {
+    commitscape_metrics::role_of(path).word().to_string()
 }
 
 fn percent(part: u64, whole: u64) -> f64 {
@@ -592,6 +612,7 @@ impl Overview {
                     commits: c.commits,
                 })
                 .collect(),
+            lists: people_capped(a.activity().1 as usize, contributors.len()),
             timeline,
             facts,
             code_age: a
@@ -673,8 +694,10 @@ impl People {
             .zip(&shared.contributions)
             .map(|(c, x)| row(index, cx, c, x))
             .collect();
+        let rows: Vec<PersonRow> = rows;
         People {
             window: cx.window.to_string(),
+            lists: people_capped(a.activity().1 as usize, rows.len()),
             people: rows,
             bots: a
                 .bots()
@@ -690,6 +713,14 @@ impl People {
                 .map(|g| g.people.iter().map(|&p| cx.person(index, p)).collect())
                 .collect(),
         }
+    }
+}
+
+fn people_capped(people: usize, listed: usize) -> Lists {
+    if people > listed {
+        Lists::from([("people".to_string(), ListPage::capped(people, listed))])
+    } else {
+        Lists::new()
     }
 }
 
@@ -764,12 +795,13 @@ impl Person {
             work: a
                 .work_of(id)
                 .iter()
-                .take(20)
                 .map(|w| PathCount {
                     path: index.paths.path_lossy(w.file),
+                    role: role_word(index.paths.path(w.file).unwrap_or_default()),
                     commits: w.commits,
                 })
                 .collect(),
+            lists: Lists::new(),
             areas: shared
                 .ownership
                 .held_alone()
@@ -805,6 +837,7 @@ impl MapLevel {
                     name: n.name.clone(),
                     path: n.path.clone(),
                     file: n.file.is_some(),
+                    role: n.file.and_then(|f| index.paths.path(f)).map(role_word),
                     lines: n.lines,
                     files: n.files,
                     churn: n.churn,
@@ -826,12 +859,8 @@ impl MapLevel {
         let here = map.nodes.get(at)?;
         Some(MapLevel {
             path: path.to_string(),
-            children: here
-                .children
-                .iter()
-                .take(200)
-                .filter_map(|&c| block(c, 1))
-                .collect(),
+            children: here.children.iter().filter_map(|&c| block(c, 1)).collect(),
+            lists: Lists::new(),
         })
     }
 }
@@ -868,13 +897,13 @@ impl File {
                 };
                 Some(Coupled {
                     path: index.paths.path_lossy(other),
+                    role: role_word(index.paths.path(other).unwrap_or_default()),
                     together: p.both,
                     degree: (p.jaccard * 100.0).round() / 100.0,
                 })
             })
             .collect();
         coupled.sort_by(|x, y| y.degree.total_cmp(&x.degree));
-        coupled.truncate(12);
         Some(File {
             path: path.to_string(),
             lines: head.map(|h| h.loc),
@@ -889,6 +918,7 @@ impl File {
                 }
                 .to_string()
             }),
+            role: role_word(index.paths.path(id).unwrap_or_default()),
             churn: a.churn_of(id),
             first_seen: history.map(|h| h.first_seen),
             last_touched: history.map(|h| h.last_touched),
@@ -904,13 +934,13 @@ impl File {
             commits: a
                 .commits_touching(&[id])
                 .into_iter()
-                .take(30)
                 .map(|c| CommitLine {
                     id: c.id.to_string(),
                     time: c.time,
                     person: index.author_of(c).map(|p| cx.person(index, p)),
                 })
                 .collect(),
+            lists: Lists::new(),
         })
     }
 }
@@ -1173,6 +1203,7 @@ mod types {
             Address::decl(&cfg),
             PathCount::decl(&cfg),
             Area::decl(&cfg),
+            crate::lists::ListPage::decl(&cfg),
             MapLevel::decl(&cfg),
             MapBlock::decl(&cfg),
             File::decl(&cfg),
