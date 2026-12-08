@@ -234,7 +234,8 @@ fn gather_with_no_token_writes_null_responses_and_asks_nobody() {
     let deps = &written["/api/deps?"];
     assert_eq!(deps["github"], "not_asked");
     assert_eq!(deps["packages"], serde_json::json!([]));
-    assert_eq!(written.as_object().map(|o| o.len()), Some(2), "{written}");
+    assert_eq!(written["/api/codeowners/file?"], serde_json::Value::Null);
+    assert_eq!(written.as_object().map(|o| o.len()), Some(3), "{written}");
 }
 
 #[test]

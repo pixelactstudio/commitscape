@@ -1,36 +1,42 @@
-                           acme/rockets                        acme/fuel
-─────────────────────────  ──────────────────────────────────  ──────────────────────────────────
-Status                     Active *                            Quiet
-                           last commit 1 day ago               last commit 6 months ago
+                            acme/rockets                        acme/fuel
+──────────────────────────  ──────────────────────────────────  ──────────────────────────────────
+Status                      Active *                            Quiet
+                            last commit 1 day ago               last commit 6 months ago
 
-Stars                      321                                 GitHub was not asked
+Stars                       321                                 GitHub was not asked
 
-Maintainers                2 *                                 0
-                           alice, bob                          nobody in 90 days
+Maintainers                 2 *                                 0
+                            alice, bob                          nobody in 90 days
 
-Bus Factor                 2 *                                 1
+Bus Factor                  2 *                                 1
 
-Release rhythm             6 in a year *                       1 in a year
-                           about every 2 months · last 12      about every 7 months · last 6
-                           days ago                            months ago
+Release rhythm              6 in a year *                       1 in a year
+                            about every 2 months · last 12      about every 7 months · last 6
+                            days ago                            months ago
 
-Issues answered in         5 h                                 GitHub was not asked
-                           typical, 36 of 40 answered
+Issues answered in          5 h                                 GitHub was not asked
+                            typical, 36 of 40 answered
 
-Pull requests reviewed in  3 h                                 GitHub was not asked
-                           typical, 55 of 60 reviewed
+Pull requests reviewed in   3 h                                 GitHub was not asked
+                            typical, 55 of 60 reviewed
 
-Pull requests merged in    21 h                                GitHub was not asked
-                           typical, 50 of 60 merged
+Pull requests merged in     21 h                                GitHub was not asked
+                            typical, 50 of 60 merged
 
-Code older than a year     42%                                 90%
-                           of 12k lines                        of 3,000 lines
+Code older than a year      42%                                 90%
+                            of 12k lines                        of 3,000 lines
 
-Who does the work          company-led (acme.example)          community
-                           67% of 180 commits                  83% from personal addresses
+Where the changes go        62%                                 71%
+                            of 900 changes went to 30 files     of 120 changes went to 8 files
 
-Activity                   145 commits *                       37 commits
-                           in the last 12 months               in the last 12 months
-                           ▆▇▇██▆▇▇██▆▇▇██▆▇▇██▆▇▇█            ▂▂▃▃▄▂▂▃▃▄▂▂▃▃▄▂▂▃▃▄▂▂▃▃
+Code whose owners are gone  10% *                               40%
+                            15% quiet · 75% Active              20% quiet · 40% Active
+
+Who does the work           company-led (acme.example)          community
+                            67% of 180 commits                  83% from personal addresses
+
+Activity                    145 commits *                       37 commits
+                            in the last 12 months               in the last 12 months
+                            ▆▇▇██▆▇▇██▆▇▇██▆▇▇██▆▇▇█            ▂▂▃▃▄▂▂▃▃▄▂▂▃▃▄▂▂▃▃▄▂▂▃▃
 
 * the strongest in its row. Stars, code age and who does the work are not ranked.

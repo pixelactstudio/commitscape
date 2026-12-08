@@ -186,7 +186,24 @@
       }
      ],
      "code_lines": 12000,
-     "older_than_year": 0.42
+     "older_than_year": 0.42,
+     "concentration": {
+      "busiest": 20,
+      "files": 30,
+      "changes": 900,
+      "share": 0.62
+     },
+     "knowledge": {
+      "lines": 12000,
+      "active": 9000,
+      "quiet": 1800,
+      "gone": 1200,
+      "nobody": 0,
+      "active_share": 0.75,
+      "quiet_share": 0.15,
+      "gone_share": 0.1,
+      "nobody_share": 0
+     }
     },
     "/api/affiliation?": {
      "since": 1733011200,
@@ -388,7 +405,24 @@
       }
      ],
      "code_lines": 3000,
-     "older_than_year": 0.9
+     "older_than_year": 0.9,
+     "concentration": {
+      "busiest": 20,
+      "files": 8,
+      "changes": 120,
+      "share": 0.71
+     },
+     "knowledge": {
+      "lines": 3000,
+      "active": 1200,
+      "quiet": 600,
+      "gone": 1200,
+      "nobody": 0,
+      "active_share": 0.4,
+      "quiet_share": 0.2,
+      "gone_share": 0.4,
+      "nobody_share": 0
+     }
     },
     "/api/affiliation?": {
      "since": 1733011200,
