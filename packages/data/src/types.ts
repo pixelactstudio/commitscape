@@ -57,3 +57,13 @@ export type Surviving = { head: string, people: Array<SurvivingPerson>, };
 export type SurvivingPerson = { id: number, name: string | null, status: SurvivingStatus, surviving: number | null, added: number | null, files: number, oldest: number | null, seconds: number, };
 
 export type SurvivingStatus = "counted" | "over_budget" | "unknown_person";
+
+export type Vitals = { anchor: number, status: VitalsStatus, last_commit: number | null, maintainers: Array<PersonCommits>, bus_factor: number | null, releases: ReleaseRhythm, trend: ActivityTrend, months: Array<MonthCount>, code_lines: number, older_than_year: number | null, };
+
+export type VitalsStatus = "active" | "quiet" | "abandoned" | "archived";
+
+export type ReleaseRhythm = { in_year: number, typical_gap_days: number | null, since_last_days: number | null, };
+
+export type ActivityTrend = { commits: number, commits_before: number, people: number, people_before: number, };
+
+export type MonthCount = { start: number, commits: number, people: number, };

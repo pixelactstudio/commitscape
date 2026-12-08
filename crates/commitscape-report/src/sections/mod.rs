@@ -1,0 +1,285 @@
+use std::borrow::Cow;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
+
+use commitscape_core::{AuthorId, Index};
+use commitscape_metrics::{Analysis, Coupling, Options, Span, Window};
+use rayon::prelude::*;
+use serde::Serialize;
+use serde_json::Value;
+
+use crate::api;
+use crate::pack::Pack;
+use crate::report::Report;
+use crate::screens::key;
+
+pub mod vitals;
+
+pub type Asked = BTreeMap<String, String>;
+
+pub const WINDOWED: &[&str] = &[];
+
+pub const UNWINDOWED: &[&str] = &[vitals::PATH];
+
+pub const HEAD_KEYS: &[&str] = &[];
+
+pub const GATHERED_KEYS: &[&str] = &[];
+
+pub struct Input<'a> {
+    pub index: &'a Index,
+    pub anchor: i64,
+    pub options: Options,
+    pub releases: &'a [(String, i64)],
+    pub release_commits: &'a [(String, String)],
+    pub mainline: &'a [u8],
+    pub arrival: &'a [Option<i64>],
+    pub lines_counted: bool,
+    pub colours: Cow<'a, HashMap<AuthorId, u8>>,
+    pub login_of: Cow<'a, HashMap<AuthorId, String>>,
+}
+
+impl<'a> Input<'a> {
+    /// What a pack's Sections are worked out from, with its colours and logins converted here.
+    pub fn of_pack(pack: &'a Pack) -> Input<'a> {
+        let colours = pack
+            .colours
+            .iter()
+            .map(|&(id, colour)| (AuthorId(id), colour))
+            .collect();
+        let login_of = pack
+            .logins
+            .iter()
+            .map(|(id, login)| (AuthorId(*id), login.clone()))
+            .collect();
+        Input::of_pack_with(pack, Cow::Owned(colours), Cow::Owned(login_of))
+    }
+
+    /// What a pack's Sections are worked out from, with colours and logins already converted.
+    pub fn of_pack_with(
+        pack: &'a Pack,
+        colours: Cow<'a, HashMap<AuthorId, u8>>,
+        login_of: Cow<'a, HashMap<AuthorId, String>>,
+    ) -> Input<'a> {
+        Input {
+            index: &pack.index,
+            anchor: pack.anchor,
+            options: pack.options,
+            releases: &pack.releases,
+            release_commits: &pack.release_commits,
+            mainline: &pack.mainline,
+            arrival: &pack.arrival,
+            lines_counted: pack.lines_mainline,
+            colours,
+            login_of,
+        }
+    }
+
+    /// What a Report's Sections are worked out from.
+    pub fn of_report(r: &'a Report) -> Input<'a> {
+        let logins = api::logins(&r.index, &r.accounts);
+        Input {
+            index: &r.index,
+            anchor: r.anchor,
+            options: r.options,
+            releases: &r.releases,
+            release_commits: &r.release_commits,
+            mainline: &r.mainline,
+            arrival: &r.arrival,
+            lines_counted: r.lines_counted,
+            colours: Cow::Owned(api::colours(&r.index)),
+            login_of: Cow::Owned(api::login_of(&logins)),
+        }
+    }
+
+    /// The context a Section draws people in for one Window, with no email address.
+    pub fn context<'c>(&'c self, window: &'c str) -> api::Context<'c> {
+        api::Context {
+            window,
+            colours: &self.colours,
+            releases: self.releases,
+            lines_counted: self.lines_counted,
+            login_of: &self.login_of,
+            emails: false,
+        }
+    }
+}
+
+pub trait Held {
+    fn shared(&self, a: &Analysis<'_>) -> Arc<api::Shared>;
+    fn coupling(&self, a: &Analysis<'_>) -> Arc<Coupling>;
+}
+
+pub struct Fresh;
+
+impl Held for Fresh {
+    fn shared(&self, a: &Analysis<'_>) -> Arc<api::Shared> {
+        Arc::new(api::Shared::of(a))
+    }
+
+    fn coupling(&self, a: &Analysis<'_>) -> Arc<Coupling> {
+        Arc::new(a.coupling())
+    }
+}
+
+fn value(answer: impl Serialize) -> Option<Value> {
+    serde_json::to_value(answer).ok()
+}
+
+fn number(text: &str) -> Option<f64> {
+    text.trim().parse::<f64>().ok().filter(|n| n.is_finite())
+}
+
+/// The Window a Section is asked for, as the engine's `window_of` reads it: one of the Report's spans back from the anchor, or any `from`..`to` in seconds, rounded inward to whole seconds.
+pub fn window_of(anchor: i64, asked: &Asked) -> Option<(String, Window)> {
+    let from = asked.get("from");
+    let to = asked.get("to");
+    if from.is_some() || to.is_some() {
+        let from = match from {
+            Some(f) => Some(number(f)?),
+            None => None,
+        };
+        let end = match to {
+            Some(t) => number(t)?,
+            None => anchor as f64,
+        };
+        if from.is_some_and(|f| f > end) {
+            return None;
+        }
+        return Some((
+            "range".to_string(),
+            Window {
+                from: from.map(|f| f.ceil() as i64),
+                to: end.floor() as i64,
+            },
+        ));
+    }
+    let label = asked.get("window").map_or("all", String::as_str);
+    let span = Span::from_label(label)?;
+    Some((label.to_string(), span.window(anchor)))
+}
+
+/// The key a Section's answer is held under: its path and asked params, as `screens::key` writes them.
+pub fn key_of(path: &str, asked: &Asked) -> String {
+    let params: Vec<(&str, &str)> = asked
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    key(path, &params)
+}
+
+fn windowed(
+    input: &Input<'_>,
+    held: &impl Held,
+    a: &Analysis<'_>,
+    label: &str,
+    path: &str,
+    asked: &Asked,
+) -> Option<Value> {
+    let _ = (input, held, a, label, path, asked);
+    None
+}
+
+/// One Section's answer: a Window Section for the Window `asked` names, an unwindowed one for the whole history to the anchor; None for any other path.
+pub fn answer(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) -> Option<Value> {
+    match path {
+        vitals::PATH => value(vitals::Vitals::of(input)),
+        _ if WINDOWED.contains(&path) => {
+            let (label, window) = window_of(input.anchor, asked)?;
+            let a = Analysis::new(input.index, window, input.options);
+            windowed(input, held, &a, &label, path, asked)
+        }
+        _ => None,
+    }
+}
+
+fn asked_written(path: &str) -> Vec<Asked> {
+    if WINDOWED.contains(&path) {
+        Span::EVERY
+            .iter()
+            .map(|s| Asked::from([("window".to_string(), s.label().to_string())]))
+            .collect()
+    } else {
+        vec![Asked::new()]
+    }
+}
+
+/// Every Section key a Shared Report holds with its answer: each Window Section for every Window, and each unwindowed one.
+pub fn written(input: &Input<'_>) -> Vec<(String, Value)> {
+    let asks: Vec<(&str, Asked)> = WINDOWED
+        .iter()
+        .chain(UNWINDOWED)
+        .flat_map(|&path| asked_written(path).into_iter().map(move |a| (path, a)))
+        .collect();
+    asks.into_par_iter()
+        .filter_map(|(path, asked)| {
+            let found = answer(input, &Fresh, path, &asked)?;
+            Some((key_of(path, &asked), found))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn asking(pairs: &[(&str, &str)]) -> Asked {
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn windows_are_the_reports_spans_or_any_range() {
+        let anchor = 1_000_000;
+        let w = |pairs: &[(&str, &str)]| window_of(anchor, &asking(pairs));
+        assert_eq!(w(&[]), Some(("all".into(), Window::all(anchor))));
+        assert_eq!(
+            w(&[("window", "30d")]),
+            Some(("30d".into(), Window::last(30, anchor)))
+        );
+        assert_eq!(w(&[("window", "7d")]), None);
+        assert_eq!(
+            w(&[("from", "10.5"), ("to", "20.5"), ("window", "30d")]),
+            Some((
+                "range".into(),
+                Window {
+                    from: Some(11),
+                    to: 20
+                }
+            ))
+        );
+        assert_eq!(
+            w(&[("to", "50")]).map(|(_, w)| w),
+            Some(Window { from: None, to: 50 })
+        );
+        assert_eq!(w(&[("from", "2000000")]), None);
+        assert_eq!(w(&[("from", "x")]), None);
+        assert_eq!(w(&[("to", "Infinity")]), None);
+        assert_eq!(w(&[("from", "NaN")]), None);
+    }
+
+    #[test]
+    fn keys_are_the_screens_keys() {
+        assert_eq!(key_of("/api/vitals", &Asked::new()), "/api/vitals?");
+        assert_eq!(
+            key_of("/api/release", &asking(&[("tag", "v2"), ("base", "v1")])),
+            "/api/release?base=v1&tag=v2"
+        );
+    }
+
+    #[test]
+    fn the_kinds_do_not_overlap() {
+        for path in WINDOWED {
+            assert!(!UNWINDOWED.contains(path), "{path}");
+        }
+        for k in HEAD_KEYS.iter().chain(GATHERED_KEYS) {
+            let path = k.split_once('?').map_or(*k, |(p, _)| p);
+            assert!(
+                !WINDOWED.contains(&path) && !UNWINDOWED.contains(&path),
+                "{k}"
+            );
+        }
+        assert!(HEAD_KEYS.iter().all(|k| !GATHERED_KEYS.contains(k)));
+    }
+}

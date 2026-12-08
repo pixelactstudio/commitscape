@@ -1077,6 +1077,11 @@ mod types {
             Surviving::decl(&cfg),
             SurvivingPerson::decl(&cfg),
             SurvivingStatus::decl(&cfg),
+            crate::sections::vitals::Vitals::decl(&cfg),
+            crate::sections::vitals::VitalsStatus::decl(&cfg),
+            crate::sections::vitals::ReleaseRhythm::decl(&cfg),
+            crate::sections::vitals::ActivityTrend::decl(&cfg),
+            crate::sections::vitals::MonthCount::decl(&cfg),
         ] {
             out.push_str("\nexport ");
             out.push_str(&decl);

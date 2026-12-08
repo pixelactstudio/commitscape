@@ -307,6 +307,10 @@ pub fn build(args: ExportArgs) -> anyhow::Result<()> {
         avatars: !args.common.offline,
         commit_link: commit_link(&repo),
         emails: false,
+        mainline: Vec::new(),
+        arrival: Vec::new(),
+        release_commits: Vec::new(),
+        extra: Default::default(),
     };
 
     let span = tracing::info_span!("meta", people = Empty);

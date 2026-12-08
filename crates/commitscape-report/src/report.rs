@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use crate::api;
 use crate::screens::key;
+use crate::sections::{self, Input};
 
 const PROFILES: usize = 30;
 
@@ -24,6 +25,10 @@ pub struct Report {
     pub avatars: bool,
     pub commit_link: Option<String>,
     pub emails: bool,
+    pub mainline: Vec<u8>,
+    pub arrival: Vec<Option<i64>>,
+    pub release_commits: Vec<(String, String)>,
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 pub struct Written {
@@ -216,7 +221,7 @@ pub fn data(r: Report) -> String {
     write(r, false).report
 }
 
-/// Writes a repository's Report, and with `commits_apart` its commit list as its own JSON rather than inside the Report.
+/// Writes a repository's Report, with its Sections and the extra ones it carries, and with `commits_apart` its commit list as its own JSON rather than inside the Report.
 pub fn write(r: Report, commits_apart: bool) -> Written {
     let colours = api::colours(&r.index);
     let logins = api::logins(&r.index, &r.accounts);
@@ -230,7 +235,7 @@ pub fn write(r: Report, commits_apart: bool) -> Written {
         login_of: &login_of,
         emails: r.emails,
     };
-    let ((windows, commits), stats) = rayon::join(
+    let ((windows, commits), (stats, written)) = rayon::join(
         || {
             rayon::join(
                 || {
@@ -245,16 +250,23 @@ pub fn write(r: Report, commits_apart: bool) -> Written {
                 },
             )
         },
-        || api::Stats::of(index, r.anchor, r.options, &r.releases),
+        || {
+            rayon::join(
+                || api::Stats::of(index, r.anchor, r.options, &r.releases),
+                || sections::written(&Input::of_report(&r)),
+            )
+        },
     );
     let mut data: BTreeMap<String, serde_json::Value> = windows.into_iter().collect();
+    data.extend(written);
+    let meta = r.meta();
+    data.extend(r.extra);
     let commits = if commits_apart {
         Some(commits.to_string())
     } else {
         data.insert(COMMITS.to_string(), commits);
         None
     };
-    let meta = r.meta();
     let inlined = Inlined { meta, data, stats };
     Written {
         report: serde_json::to_string(&inlined).unwrap_or_default(),

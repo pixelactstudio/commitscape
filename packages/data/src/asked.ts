@@ -2,7 +2,7 @@ import type { Params } from "./source";
 
 const LISTS = new Set(["/api/people", "/api/overview"]);
 
-const ASKED = ["window", "from", "to", "id", "path", "top"];
+const ASKED = ["window", "from", "to", "id", "path", "top", "base", "tag"];
 
 export const TOP_MAX = 1000;
 

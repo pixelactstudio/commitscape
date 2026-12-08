@@ -2,6 +2,7 @@
 
 mod common;
 
+use commitscape_report::sections::{GATHERED_KEYS, HEAD_KEYS, UNWINDOWED};
 use serde_json::{json, Map, Value};
 
 const FIXTURES: &[&str] = &[
@@ -36,10 +37,19 @@ async fn compare(fixture: &str) {
     let key = format!("packs/report/{fixture}.pack");
     let served = common::serve(&[(&key, &read.pack())]).await;
     let data = written["data"].as_object().unwrap();
+    for path in UNWINDOWED {
+        assert!(
+            data.contains_key(&format!("{path}?")),
+            "{fixture}: the Report has no {path}?"
+        );
+    }
     let mut asked = 0;
     let mut differences = Vec::new();
     for (question, want) in data {
-        if question.starts_with("/api/commits") {
+        if question.starts_with("/api/commits")
+            || HEAD_KEYS.contains(&question.as_str())
+            || GATHERED_KEYS.contains(&question.as_str())
+        {
             continue;
         }
         let (path, query) = question.split_once('?').unwrap_or((question, ""));

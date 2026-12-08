@@ -17,7 +17,7 @@ pub type Params = BTreeMap<String, Option<Param>>;
 
 pub type Asked = BTreeMap<String, Param>;
 
-const ASKED: [&str; 6] = ["window", "from", "to", "id", "path", "top"];
+const ASKED: [&str; 8] = ["window", "from", "to", "id", "path", "top", "base", "tag"];
 
 const LISTS: [&str; 2] = ["/api/people", "/api/overview"];
 
@@ -166,6 +166,21 @@ fn encode_component(s: &str, out: &mut String) {
     }
 }
 
+/// A question's asked params as text, as the Report's Sections read them: `from` and `to` as the numbers `Number()` makes of them, every other one as `String()` writes it.
+pub fn texts(asked: &Asked) -> BTreeMap<String, String> {
+    asked
+        .iter()
+        .map(|(k, v)| {
+            let text = if k == "from" || k == "to" {
+                js_string(v.number())
+            } else {
+                v.text()
+            };
+            (k.clone(), text)
+        })
+        .collect()
+}
+
 /// One key per question: the path and the asked params sorted by name.
 pub fn key(path: &str, asked: &Asked) -> String {
     let mut out = String::with_capacity(path.len() + 32);
@@ -301,18 +316,41 @@ mod tests {
             ("id".to_string(), Some(Param::Number(3.0))),
             ("other".to_string(), text("x")),
             ("top".to_string(), Some(Param::Number(0.0))),
+            ("base".to_string(), text("v1.0.0")),
+            ("tag".to_string(), text("v1.1.0")),
         ]
         .into_iter()
         .collect();
         let asked = asked(&params);
         assert_eq!(
             asked.keys().map(String::as_str).collect::<Vec<_>>(),
-            ["id", "top", "window"]
+            ["base", "id", "tag", "top", "window"]
         );
         assert_eq!(
             key("/api/person", &asked),
-            "/api/person?id=3&top=0&window=30d"
+            "/api/person?base=v1.0.0&id=3&tag=v1.1.0&top=0&window=30d"
         );
+    }
+
+    #[test]
+    fn sections_read_the_asked_params_as_text() {
+        let asked: Asked = [
+            ("from".to_string(), Param::Text(" 0x10 ".to_string())),
+            ("to".to_string(), Param::Number(20.5)),
+            ("window".to_string(), Param::Text("1y".to_string())),
+            ("id".to_string(), Param::Number(3.0)),
+        ]
+        .into_iter()
+        .collect();
+        let read = texts(&asked);
+        assert_eq!(read.get("from").map(String::as_str), Some("16"));
+        assert_eq!(read.get("to").map(String::as_str), Some("20.5"));
+        assert_eq!(read.get("window").map(String::as_str), Some("1y"));
+        assert_eq!(read.get("id").map(String::as_str), Some("3"));
+        let bad: Asked = [("from".to_string(), Param::Text("x".to_string()))]
+            .into_iter()
+            .collect();
+        assert_eq!(texts(&bad).get("from").map(String::as_str), Some("NaN"));
     }
 
     #[test]

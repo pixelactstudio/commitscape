@@ -344,7 +344,7 @@ pub(crate) fn read_accounts(path: &Path) -> anyhow::Result<HashMap<String, Strin
         .collect())
 }
 
-/// Reads a repository and gathers everything its Report is made from.
+/// Reads a repository and gathers everything its Report is made from: the Index, its Mainline and when each commit reached it, and its release tags with their commits.
 pub(crate) fn make_report(
     path: &Path,
     common: &Common,
@@ -363,6 +363,8 @@ pub(crate) fn make_report(
         count_lines_kept(&repo, &options, &mut loaded, common.metrics(), budget, None)?;
     }
     let accounts = with_accounts(&repo, &options, &mut loaded.index, given)?;
+    let mainline = commitscape_index::mainline(&repo, &loaded.index)?;
+    let tags = repo.release_tags();
     let name = repo_name(&loaded.index);
     let report = commitscape_report::report::Report {
         name: name.clone(),
@@ -370,12 +372,16 @@ pub(crate) fn make_report(
         anchor: common.anchor(),
         span: window,
         options: common.metrics(),
-        releases: repo.version_tags(),
+        releases: tags.iter().map(|(n, t, _)| (n.clone(), *t)).collect(),
         lines_counted: count_lines,
         accounts,
         avatars: !common.offline,
         commit_link: commit_link(&repo),
         emails,
+        mainline: mainline.bits,
+        arrival: mainline.arrival,
+        release_commits: tags.into_iter().map(|(n, _, c)| (n, c.to_hex())).collect(),
+        extra: std::collections::BTreeMap::new(),
     };
     Ok((name, report))
 }

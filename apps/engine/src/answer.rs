@@ -1,6 +1,7 @@
 use commitscape_core::AuthorId;
 use commitscape_metrics::Analysis;
 use commitscape_report::api;
+use commitscape_report::sections::{self, Held};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -26,7 +27,7 @@ fn person_id(asked: &Asked) -> Option<AuthorId> {
     (whole && (0.0..=f64::from(u32::MAX)).contains(&n)).then_some(AuthorId(n as u32))
 }
 
-/// One Data Source answer from a pack before `top` cuts its lists, exactly as `answer(view, path, askedOf(params))` works it out from the Stored Index: the screens of any Window and `/api/stats`; None where that gives null.
+/// One Data Source answer from a pack before `top` cuts its lists, exactly as `answer(view, path, askedOf(params))` works it out from the Stored Index: the screens of any Window, `/api/stats` and the Report's Sections; None where that gives null.
 pub fn whole(held: &LoadedPack, path: &str, asked: &Asked) -> Option<Value> {
     let pack = &held.pack;
     if path == "/api/stats" {
@@ -38,7 +39,7 @@ pub fn whole(held: &LoadedPack, path: &str, asked: &Asked) -> Option<Value> {
         ));
     }
     if !SCREENS.contains(&path) {
-        return None;
+        return sections::answer(&held.section_input(), held, path, &params::texts(asked));
     }
     let asking = params::window_of(pack.anchor, asked)?;
     let a = Analysis::new(&pack.index, asking.window, pack.options);

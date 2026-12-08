@@ -74,6 +74,10 @@ fn pack(name: &str) -> Pack {
             avatars: false,
             commit_link: None,
             emails: false,
+            mainline: Vec::new(),
+            arrival: Vec::new(),
+            release_commits: Vec::new(),
+            extra: Default::default(),
         },
         Reading {
             lineage: 1,
@@ -353,7 +357,7 @@ async fn a_pack_of_the_format_before_answers_as_the_same_pack_does_unpacked() {
 async fn the_standard_screens_worked_out_ahead_are_the_engines_answers() {
     let s = setup().await;
     let screens = commitscape_report::screens::standard(&pack("acme/rocket"));
-    assert_eq!(screens.len(), 13);
+    assert_eq!(screens.len(), 14);
     for (key, want) in screens {
         let (path, query) = key.split_once('?').unwrap();
         let params: serde_json::Map<String, Value> = query

@@ -546,6 +546,10 @@ mod tests {
             avatars: false,
             commit_link: None,
             emails: false,
+            mainline: Vec::new(),
+            arrival: Vec::new(),
+            release_commits: Vec::new(),
+            extra: Default::default(),
         }
     }
 

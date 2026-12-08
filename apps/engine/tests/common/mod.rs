@@ -64,6 +64,10 @@ impl Read {
             avatars: false,
             commit_link: None,
             emails: false,
+            mainline: self.reading.mainline.clone(),
+            arrival: self.reading.arrival.clone(),
+            release_commits: self.reading.release_commits.clone(),
+            extra: Default::default(),
         }
     }
 

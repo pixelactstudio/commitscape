@@ -55,6 +55,10 @@ fn made() -> Report {
         avatars: false,
         commit_link: Some("https://github.com/acme/acme/commit/".to_string()),
         emails: true,
+        mainline: Vec::new(),
+        arrival: Vec::new(),
+        release_commits: Vec::new(),
+        extra: Default::default(),
     }
 }
 
@@ -209,4 +213,21 @@ fn a_months_people_are_all_counted_past_the_ranking_limit() {
     };
     let stats = commitscape_report::api::Stats::of(&index, ANCHOR, Options::default(), &[]);
     assert_eq!((stats.commits_30d, stats.people_30d), (1005, 1005));
+}
+
+#[test]
+fn the_report_holds_its_sections_and_the_extra_ones_it_carries() {
+    let inside = report();
+    assert_eq!(inside["data"]["/api/vitals?"]["status"], "active");
+    assert_eq!(
+        inside["data"]["/api/vitals?"]["maintainers"][0]["person"]["name"],
+        "Alice Example"
+    );
+    let mut r = made();
+    r.extra.insert(
+        "/api/elsewhere?".to_string(),
+        serde_json::json!({ "read": true }),
+    );
+    let written: serde_json::Value = serde_json::from_str(&data(r)).expect("JSON");
+    assert_eq!(written["data"]["/api/elsewhere?"]["read"], true);
 }

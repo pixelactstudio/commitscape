@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use crate::api;
 use crate::pack::Pack;
+use crate::sections::{self, Fresh, Input};
 
 /// The Windows whose screens are worked out ahead for every head.
 pub const SPANS: [Span; 3] = [Span::All, Span::Year, Span::Quarter];
@@ -36,7 +37,7 @@ pub fn key(path: &str, params: &[(&str, &str)]) -> String {
     format!("{path}?{}", query.join("&"))
 }
 
-/// The standard screens of a pack's head, as the engine answers them before `top` cuts their lists: its stats, and the overview, activity, people and top of the map for the whole history, the last year and the last 90 days. One Window is worked out at a time.
+/// The standard screens of a pack's head, as the engine answers them before `top` cuts their lists: its stats and Vitals, and the overview, activity, people and top of the map for the whole history, the last year and the last 90 days. One Window is worked out at a time.
 pub fn standard(pack: &Pack) -> Vec<(String, Value)> {
     let colours: HashMap<AuthorId, u8> = pack
         .colours
@@ -56,6 +57,14 @@ pub fn standard(pack: &Pack) -> Vec<(String, Value)> {
         &pack.releases,
     )) {
         out.push((key("/api/stats", &[]), stats));
+    }
+    if let Some(vitals) = sections::answer(
+        &Input::of_pack(pack),
+        &Fresh,
+        sections::vitals::PATH,
+        &sections::Asked::new(),
+    ) {
+        out.push((key(sections::vitals::PATH, &[]), vitals));
     }
     for span in SPANS {
         let label = span.label();

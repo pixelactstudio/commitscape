@@ -66,6 +66,15 @@ fn a_report_for_the_site_names_people_but_holds_no_address() {
 }
 
 #[test]
+fn a_report_holds_its_vitals() {
+    let report = report_data(&["--no-emails"]);
+    let vitals = &report["data"]["/api/vitals?"];
+    assert!(vitals["status"].is_string(), "{vitals}");
+    assert_eq!(vitals["months"].as_array().map(Vec::len), Some(24));
+    assert_eq!(vitals["anchor"], report["meta"]["anchor"]);
+}
+
+#[test]
 fn without_lines_the_report_says_they_were_not_counted() {
     let counted = report_data(&[]);
     assert_eq!(counted["meta"]["lines"], "counted");
