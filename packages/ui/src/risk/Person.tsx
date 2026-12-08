@@ -38,7 +38,7 @@ export function IfLeft({ asked, id, onPick, span, opens }: { asked: Params; id: 
             <li key={r.person.id}>
               <button type="button" onClick={() => onPick(r.person.id === id ? undefined : r.person.id)} aria-pressed={r.person.id === id} className={`plain-button row-hover inline-flex h-8 items-center gap-1.5 rounded-md border px-2 type-caption ${r.person.id === id ? "border-brand-line bg-brand-soft text-primary" : "border-line"}`}>
                 <span className="truncate">{r.person.name}</span>
-                <span className="tnum text-secondary">{grouped(r.commits)}</span>
+                <span className="tnum text-secondary" title="Commits without Bulk Commits, as the Risk map counts them">{grouped(r.commits - (r.bulk ?? 0))}</span>
               </button>
             </li>
           ))}
