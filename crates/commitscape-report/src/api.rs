@@ -46,6 +46,8 @@ pub struct Overview {
     pub timeline: Vec<TimelineMoment>,
     pub facts: Vec<Fact>,
     pub code_age: Vec<QuarterLines>,
+    pub lines_over_time: crate::over_time::LinesOverTime,
+    pub quarters: Vec<crate::over_time::QuarterPeople>,
     pub basis: WindowBasis,
     pub lists: Lists,
 }
@@ -126,6 +128,8 @@ pub struct Activity {
     pub scopes: Vec<ScopeCount>,
     pub scopes_total: u32,
     pub scoped_commits: u32,
+    pub over_time: crate::over_time::ActivityOverTime,
+    pub sizes: crate::over_time::CommitSizes,
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, PartialEq, Eq)]
@@ -214,6 +218,12 @@ pub struct People {
     pub bots: Vec<PersonCommits>,
     pub suspects: Vec<Suspects>,
     pub basis: WindowBasis,
+    pub bulk_commits: u32,
+    pub max_changeset_size: u32,
+    pub flow: crate::over_time::PeopleFlow,
+    pub tenure: crate::over_time::Tenure,
+    pub bus_factor: crate::over_time::BusFactorSet,
+    pub first_timers: Vec<crate::over_time::FirstTimer>,
     pub lists: Lists,
 }
 
@@ -246,6 +256,7 @@ pub struct PersonRow {
     pub identities: u32,
     pub state: Option<Presence>,
     pub last_commit: Option<i64>,
+    pub bulk: u32,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -726,6 +737,12 @@ impl Overview {
                 .collect(),
             lists: people_capped(a.activity().1 as usize, contributors.len()),
             basis: window_basis(a, a.activity().1),
+            lines_over_time: crate::over_time::lines_over_time(
+                a,
+                cx.lines_counted,
+                &crate::over_time::Periods::of(a),
+            ),
+            quarters: crate::over_time::quarters(a, cx.lines_counted),
             timeline,
             facts,
             code_age: a
@@ -781,6 +798,11 @@ impl Activity {
         };
 
         let read = kinds_read(index, a.window_commits());
+        let over_time = crate::over_time::activity_over_time(
+            a,
+            &crate::over_time::Periods::of(a),
+            &read.scopes,
+        );
         Activity {
             window: cx.window.to_string(),
             first_day: split.first_day,
@@ -794,6 +816,8 @@ impl Activity {
             scopes: read.scopes,
             scopes_total: read.scopes_total,
             scoped_commits: read.scoped_commits,
+            over_time,
+            sizes: crate::over_time::sizes(a),
         }
     }
 }
@@ -802,16 +826,24 @@ impl People {
     pub fn of(a: &Analysis<'_>, cx: &Context<'_>, shared: &Shared) -> People {
         let index = a.index();
         let lasts = lasts_of(a);
+        let bulk = crate::over_time::bulk_by_person(a);
         let rows = shared
             .contributors
             .iter()
             .zip(&shared.contributions)
-            .map(|(c, x)| row(index, cx, c, x, &lasts))
+            .map(|(c, x)| row(index, cx, c, x, &lasts, &bulk))
             .collect();
         let rows: Vec<PersonRow> = rows;
         let people = a.activity().1;
+        let spells = crate::over_time::Spells::of(a);
         People {
             window: cx.window.to_string(),
+            bulk_commits: bulk.values().sum(),
+            max_changeset_size: a.options().max_changeset_size,
+            flow: crate::over_time::flow(a, cx, &spells),
+            tenure: crate::over_time::tenure(a, &shared.contributors, &spells),
+            bus_factor: crate::over_time::bus_factor_set(a, cx, &shared.contributors),
+            first_timers: crate::over_time::first_timers(a, cx, &shared.contributors, &spells),
             lists: people_capped(people as usize, rows.len()),
             basis: window_basis(a, people),
             people: rows,
@@ -891,6 +923,7 @@ fn row(
     c: &commitscape_metrics::Contributor,
     x: &commitscape_metrics::Contribution,
     lasts: &Lasts,
+    bulk: &HashMap<AuthorId, u32>,
 ) -> PersonRow {
     PersonRow {
         person: cx.person(index, c.author),
@@ -904,6 +937,7 @@ fn row(
         identities: index.authors.addresses_of(c.author).len().max(1) as u32,
         state: Some(lasts.presence(c.author)),
         last_commit: lasts.last(c.author),
+        bulk: bulk.get(&c.author).copied().unwrap_or(0),
     }
 }
 
@@ -913,12 +947,13 @@ impl Person {
         let author = index.authors.get(id)?;
         let pulse = a.pulse(Some(id));
         let lasts = lasts_of(a);
+        let bulk = crate::over_time::bulk_by_person(a);
         let row = shared
             .contributors
             .iter()
             .zip(&shared.contributions)
             .find(|(c, _)| c.author == id)
-            .map(|(c, x)| row(index, cx, c, x, &lasts));
+            .map(|(c, x)| row(index, cx, c, x, &lasts, &bulk));
         let traits = [
             (PersonTraits::SAME_NAME, "same_name"),
             (PersonTraits::SAME_ACCOUNT, "same_account"),
@@ -1429,6 +1464,19 @@ mod types {
             crate::sections::releases::HeldIn::decl(&cfg),
             crate::sections::org::Org::decl(&cfg),
             crate::sections::org::OrgRow::decl(&cfg),
+            crate::over_time::LinesOverTime::decl(&cfg),
+            crate::over_time::LinesPeriod::decl(&cfg),
+            crate::over_time::QuarterPeople::decl(&cfg),
+            crate::over_time::PeopleFlow::decl(&cfg),
+            crate::over_time::FlowMonth::decl(&cfg),
+            crate::over_time::Tenure::decl(&cfg),
+            crate::over_time::TenureBucket::decl(&cfg),
+            crate::over_time::BusFactorSet::decl(&cfg),
+            crate::over_time::FirstTimer::decl(&cfg),
+            crate::over_time::ActivityOverTime::decl(&cfg),
+            crate::over_time::ActivityPeriod::decl(&cfg),
+            crate::over_time::CommitSizes::decl(&cfg),
+            crate::over_time::SizeRange::decl(&cfg),
         ] {
             out.push_str("\nexport ");
             out.push_str(&decl);
