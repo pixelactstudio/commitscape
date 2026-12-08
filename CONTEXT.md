@@ -132,8 +132,16 @@ The tags named by the same text before their version: `eslint-plugin-react-hooks
 _Avoid_: tag prefix, package tags.
 
 **Channel**:
-Whether a tag is a stable release or a pre-release: a pre-release has a part after its numbers (`-rc.1`, `-beta`, `-alpha`, `-canary`, `-next`, `-experimental`) or is all zeros (`0.0.0-…`). Only stable tags are default bases; the Releases list shows stable tags by default. A tag's Release line is its major and minor number (`19.1`), and its step is major, minor or patch from its base.
+Whether a tag is a stable release or a pre-release: a pre-release has a part after its numbers (`-rc.1`, `-beta`, `-alpha`, `-canary`, `-next`, `-experimental`) or is all zeros (`0.0.0-…`). Only stable tags are default bases unless a pre-release base is asked for (`channel=pre-release` on a release: the newest earlier pre-release of the family, `1.2.0-rc.1` before `1.2.0-rc.2` before `1.2.0`); the Releases list shows stable tags by default. A tag's Release line is its major and minor number (`19.1`), and its step is major, minor or patch from its base.
 _Avoid_: prerelease flag, stability.
+
+**Release event**:
+One release as the release rhythm counts it: a stable tag of the main family, with every such tag less than 24 hours after the one before it counted in the same event, so patch tags pushed together on several release lines are one event. The typical gap is the median gap between events, in the last 365 days in Vitals, Compare and Org, and also over the whole history in the Releases summary. The Releases summary also counts events per year for each Channel, and how many patch releases came within 7 days of the release they patch.
+_Avoid_: release day, tag date.
+
+**Released in**:
+The first release that holds a commit, by ancestry: the oldest tag that reaches it. The first stable release of the main family is named first, and the first tag of any family or Channel beside it. A pull request is released in the release that holds the commit it was merged as.
+_Avoid_: shipped in, deployed in.
 
 **Unreleased work**:
 The Release range of HEAD from the newest stable tag of the main family on the Mainline: its commits, people, and how many days the oldest of them has waited since its Main Arrival.
@@ -238,7 +246,7 @@ A Section read from outside the history (GitHub, package registries) and from th
 _Avoid_: live data, external data, fetched section.
 
 **Vitals**:
-Whether a repository is still kept, at a glance: its status, its Maintainers and Bus Factor, how often it releases (version tags made on the same day count as one release), how much of its code is older than a year, and its commits and people over 24 months. Its status is Active with at least one Maintainer, Quiet with a commit in the last 365 days but no Maintainer, Abandoned with no commit in 365 days (shown as "No commits in a year", since a finished library may still be looked after), and Archived, over all three, when GitHub says it is archived.
+Whether a repository is still kept, at a glance: its status, its Maintainers and Bus Factor, how often it releases (Release events in the last year and the median gap between them), how much of its code is older than a year, and its commits and people over 24 months. Its status is Active with at least one Maintainer, Quiet with a commit in the last 365 days but no Maintainer, Abandoned with no commit in 365 days (shown as "No commits in a year", since a finished library may still be looked after), and Archived, over all three, when GitHub says it is archived.
 _Avoid_: health score, repository health, grade.
 
 **Commit List**:
