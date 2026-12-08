@@ -39,6 +39,8 @@ pub struct CommitQuery {
     pub mainline: Option<f64>,
     #[serde(default)]
     pub q: Option<String>,
+    #[serde(default)]
+    pub scope: Option<String>,
 }
 
 const WORDS_MAX: usize = 12;
@@ -150,6 +152,10 @@ fn keeps(index: &Index, q: &CommitQuery, c: &CommitMeta, on_mainline: bool) -> b
         q.mainline.is_none_or(|m| (m != 0.0) == on_mainline),
     ];
     tests.iter().all(|&t| t)
+        && q.scope.as_deref().is_none_or(|want| {
+            commitscape_core::scope_of(index.subject_of(c))
+                .is_some_and(|s| s == want.to_lowercase())
+        })
 }
 
 /// How many commits a page holds when `limit` asks for some: 50 unless a number, then 1 to 200.

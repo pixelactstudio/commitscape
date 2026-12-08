@@ -35,7 +35,7 @@ fn pack(name: &str) -> Pack {
             ("Ada", "ada@example.com"),
             &[(b"src/a.rs", Added, blob(1)), (b"old.txt", Added, blob(2))],
         )
-        .said("feat: first")
+        .said("feat(Core): first")
         .commit(
             DAY0 + DAY,
             ("Bob", "12+bob@users.noreply.github.com"),
@@ -505,7 +505,7 @@ async fn the_code_window_and_the_universe_are_answered_from_the_pack() {
     )
     .await;
     assert_eq!(history["total"], 3);
-    assert_eq!(history["commits"][2]["subject"], "feat: first");
+    assert_eq!(history["commits"][2]["subject"], "feat(Core): first");
     assert_eq!(history["months"]["counts"], json!([3]));
 
     let last = view(
@@ -631,6 +631,13 @@ async fn commits_are_searched_by_their_words_in_the_engine_as_the_commit_list_se
     );
     assert_eq!(search(json!({ "q": "feat first" })).await["total"], 1);
     assert_eq!(search(json!({ "q": "feat nothing" })).await["total"], 0);
+    assert_eq!(
+        search(json!({ "scope": "core" })).await["shas"],
+        json!([newest_first[2]])
+    );
+    assert_eq!(search(json!({ "scope": "CORE", "kind": 0 })).await["total"], 1);
+    assert_eq!(search(json!({ "scope": "core", "kind": 1 })).await["total"], 0);
+    assert_eq!(search(json!({ "scope": "elsewhere" })).await["total"], 0);
     assert_eq!(
         search(json!({ "q": "bob" })).await["shas"],
         json!([newest_first[1]])
