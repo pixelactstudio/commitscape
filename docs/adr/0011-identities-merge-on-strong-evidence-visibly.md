@@ -25,8 +25,9 @@ Resolution runs in this order:
 3. **GitHub noreply normalization.**
 4. **GitHub accounts.** When `gh` is available and the remote is GitHub, commits are linked to the accounts GitHub resolved them to. Signatures that resolve to the same account merge.
 5. **Same full display name.** The names are equal ignoring case, accents and extra spaces, have two or more words, and are not on a list of generic names (`root`, `ubuntu`, `admin`, `builder`, `Your Name`, `unknown`, and similar). Signatures that match merge.
+6. **A login named by a person who has none** (added 2026-12-08). A person with no GitHub login whose name, or the part of one of their addresses before the `@`, equals another person's login, ignoring case, joins that person when it names exactly one. Logins come from GitHub's account links (rule 4, or the accounts file a hosted Build is given) and from noreply addresses. Generic words (`admin`, `dev`, `root` and the like) never count. React showed why: `mvitousek` with an address on a build machine was a second Mike Vitousek.
 
-Weaker signals are suggested, never merged:
+Weaker signals are suggested, never merged, each with the `.mailmap` lines that would join them:
 - a single-word name
 - the same email local-part under different domains
 - similar names
@@ -42,4 +43,4 @@ Every merge is visible:
 
 - Two different people with the same two-word name in one repository would be fused. This is rare, visible and undoable. We accept it in exchange for correct numbers in the common case.
 - Resolution stays a pure function of the Signature table plus the mailmap, the GitHub account links and the user's undo list. Changing any of them never requires re-reading history.
-- Without `gh`, rule 4 is skipped and single-word names stay split. The suggestion tells the user.
+- Without `gh`, rule 4 is skipped and single-word names stay split unless rule 6 joins them through a noreply login. The suggestion tells the user.

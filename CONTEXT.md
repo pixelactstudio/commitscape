@@ -11,7 +11,7 @@ The number of commits touching a file within the active Window. Merge Commits an
 _Avoid_: activity, edits, changes, revisions.
 
 **Change Coupling**:
-The tendency of two files to appear in the same commit. Reported symmetrically as a Jaccard degree, and directionally as the probability that one changes given the other did.
+The tendency of two files to appear in the same commit. Reported symmetrically as a Jaccard degree, and directionally as the probability that one changes given the other did. A pair counts when both files changed in at least the support's commits (5) together and its degree is at least 0.15; it is strong from 0.5, moderate from 0.3 and weak below. Lists show strong and moderate pairs unless weak ones are asked for (`strength=weak` or `all`).
 _Avoid_: logical coupling, dependency, correlation, co-change.
 
 **Ownership**:
@@ -27,8 +27,15 @@ Someone who made at least three commits in the last 90 days: who keeps a project
 _Avoid_: owner, core team, admin.
 
 **Active** (of a person):
-An Author Identity with a non-Merge Commit in the 180 days before the anchor. Bots are never ranked, or listed as owners, reviewers or contributors.
+An Author Identity with a non-Merge Commit on the Mainline in the 180 days up to the anchor. Bots are never ranked, or listed as owners, reviewers or contributors. Maintainers, CODEOWNERS owners, Knowledge Islands and `review`'s reviewers are Active people.
 _Avoid_: current, recent, still around.
+
+**Quiet** (of a person):
+An Author Identity whose last non-Merge Commit on the Mainline is 180 to 365 days before the anchor: not Active, but not Gone. Code mostly theirs is a warning beside code whose owners left, not part of it. Not to be confused with a repository's Quiet status in Vitals.
+
+**Gone** (of a person):
+An Author Identity with no non-Merge Commit on the Mainline in the 365 days up to the anchor. Code whose owners left counts Gone people's share. Every owner row (Risk's owners, People rows, a Person, a Release's people) says Active, Quiet or Gone with the date of the last commit.
+_Avoid_: left, departed (for the person; "owners left" names the folder list).
 
 **Staleness**:
 Time since the last commit touching a file, reported in buckets. Unlike Churn, it counts Bulk Commits — a file that was touched was touched.
@@ -113,11 +120,11 @@ The identity of a file across its history, preserved through exact renames so th
 _Avoid_: path, filename, file key.
 
 **Author Identity**:
-A single person, resolved from the several Signatures they have committed under (ADR-0011): the repository's own mailmap, the same address in any case, GitHub's noreply addresses by account number, addresses GitHub links to one account, and the same full name. The last two are Merges, shown and undoable; anything less certain, such as a one-word name, is surfaced as a suspected duplicate rather than merged.
+A single person, resolved from the several Signatures they have committed under (ADR-0011): the repository's own mailmap, the same address in any case, GitHub's noreply addresses by account number, addresses GitHub links to one account, the same full name, and a login named by a person who has none. The last three are Merges, shown and undoable; anything less certain, such as a one-word name, is surfaced as a suspected duplicate rather than merged.
 _Avoid_: author, committer, contributor, user.
 
 **Merge** (of identities):
-Joining two addresses into one Author Identity on evidence weaker than the address itself: the same GitHub account, or the same full name of two or more words that is not a placeholder. Every Merge is shown on the person ("merged 2 identities"), and the user can undo it; the undo is kept in the cache directory, never in the repository. Not to be confused with a Merge Commit.
+Joining two addresses into one Author Identity on evidence weaker than the address itself: the same GitHub account, the same full name of two or more words that is not a placeholder, or a person with no GitHub login whose name, or the part of an address before the `@`, is another person's login (case aside) in the same repository, when it names exactly one such person. A noreply address `12345+login@users.noreply.github.com` gives its login. Every Merge is shown on the person ("merged 2 identities"), and the user can undo it; the undo is kept in the cache directory, never in the repository. Not to be confused with a Merge Commit.
 _Avoid_: dedupe, alias, link.
 
 **Bot**:
