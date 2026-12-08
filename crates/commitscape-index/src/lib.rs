@@ -26,7 +26,7 @@ pub use cache::{
     IdentityStore, LineStore, Loaded, LogMark, Progress, RebuildReason,
 };
 pub use commitscape_core::LinePass;
-pub use gix_source::{GixError, GixRepo, GixThreads};
+pub use gix_source::{GixError, GixRepo, GixThreads, TreeChange};
 pub use identity::{resolve_authors, IdentityRules};
 pub use lines::{line_pass, LinePlan};
 pub use mailmap::Mailmap;

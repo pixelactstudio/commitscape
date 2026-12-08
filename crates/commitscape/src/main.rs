@@ -7,6 +7,7 @@ mod format;
 mod gather;
 mod health;
 mod mark;
+mod review;
 mod screens;
 mod share;
 mod signatures;
@@ -75,6 +76,10 @@ enum Command {
     /// else email address. Prints it, writes it with --out, or with --check
     /// exits 1 when the file there differs.
     Codeowners(codeowners::CodeownersArgs),
+    /// Review notes for a pull request: who knows the lines and folders it
+    /// changes, the Hotspots it touches, and the files that usually change
+    /// with the ones it changes but are left out. Prints Markdown or JSON.
+    Review(review::ReviewArgs),
     /// Write every author address in the history, after the mailmap, with
     /// its name, its commits and its newest commit, as JSON.
     #[command(hide = true)]
@@ -251,6 +256,7 @@ fn counted_as(command: Option<&Command>) -> Option<&'static str> {
         Some(
             Command::Signatures(_)
             | Command::Codeowners(_)
+            | Command::Review(_)
             | Command::Export(_)
             | Command::Build(_)
             | Command::Screens(_)
@@ -292,6 +298,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Some(Command::Surviving(args)) => surviving::run(args),
         Some(Command::Signatures(args)) => signatures::run(args),
         Some(Command::Codeowners(args)) => codeowners::run(args),
+        Some(Command::Review(args)) => review::run(args),
         Some(Command::Export(args)) => build::export(args),
         Some(Command::Build(args)) => build::build(args),
         Some(Command::Screens(args)) => screens::run(args),

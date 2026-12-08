@@ -31,6 +31,20 @@ pub fn line_delta(before: &[u8], after: &[u8]) -> Option<LineDelta> {
     })
 }
 
+/// The hunks of the line diff `line_delta` counts, each as the lines it replaces in `before` and the lines it puts in `after`, counted from 0; None for a binary or too large file.
+pub fn hunks(
+    before: &[u8],
+    after: &[u8],
+) -> Option<Vec<(std::ops::Range<u32>, std::ops::Range<u32>)>> {
+    if before.len() > MAX_BYTES || after.len() > MAX_BYTES || is_binary(before) || is_binary(after)
+    {
+        return None;
+    }
+    let input = InternedInput::new(before, after);
+    let diff = Diff::compute(Algorithm::Myers, &input);
+    Some(diff.hunks().map(|h| (h.before, h.after)).collect())
+}
+
 fn differing_lines<'a>(before: &'a [u8], after: &'a [u8]) -> (&'a [u8], &'a [u8]) {
     let same = common_prefix(before, after);
     if same == before.len() && same == after.len() {

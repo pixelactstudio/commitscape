@@ -92,6 +92,7 @@ once it runs.
 | `commitscape surviving [path] --person <id>` | A person's Surviving Lines: the lines at the head that blame gives them, reformats passed through |
 | `commitscape health <owner/name>` | Whether a GitHub project is alive and whether it depends on one person |
 | `commitscape codeowners [path] --out .github/CODEOWNERS` | A CODEOWNERS file from who made the commits under each folder; `--check` exits 1 when the file there is out of date |
+| `commitscape review --base main --head <branch>` | Notes for a pull request: suggested reviewers, the Hotspots it touches and files that usually change with it but were left out; the [review action](./actions/review) comments them on every pull request |
 
 `--help` on any command lists every option.
 

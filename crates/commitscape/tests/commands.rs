@@ -277,3 +277,208 @@ fn codeowners_check_fails_on_a_stale_file_and_passes_after_out() {
     assert_eq!(stale.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&stale.stderr).contains("--window all --out"));
 }
+
+const ANN: (&str, &str) = ("Ann", "ann@example.com");
+const BOB: (&str, &str) = ("Bob", "bob@example.com");
+const CAT: (&str, &str) = ("Cat", "123+cat@users.noreply.github.com");
+const DAN: (&str, &str) = ("Dan", "dan@example.com");
+
+struct Scripted {
+    dir: std::path::PathBuf,
+    clock: i64,
+}
+
+impl Scripted {
+    fn git(&self, args: &[&str], who: (&str, &str)) {
+        let date = format!("@{} +0000", self.clock);
+        let out = Command::new("git")
+            .current_dir(&self.dir)
+            .args(args)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_AUTHOR_NAME", who.0)
+            .env("GIT_AUTHOR_EMAIL", who.1)
+            .env("GIT_COMMITTER_NAME", who.0)
+            .env("GIT_COMMITTER_EMAIL", who.1)
+            .env("GIT_AUTHOR_DATE", &date)
+            .env("GIT_COMMITTER_DATE", &date)
+            .output()
+            .expect("git");
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    fn write(&self, path: &str, lines: &[String]) {
+        let at = self.dir.join(path);
+        std::fs::create_dir_all(at.parent().expect("a folder")).expect("a folder");
+        std::fs::write(
+            at,
+            lines.iter().map(|l| format!("{l}\n")).collect::<String>(),
+        )
+        .expect("written");
+    }
+
+    fn commit(&mut self, who: (&str, &str), message: &str) {
+        self.clock += 86_400;
+        self.git(&["add", "-A"], who);
+        self.git(&["commit", "-q", "-m", message], who);
+    }
+}
+
+fn numbered(prefix: &str, n: usize) -> Vec<String> {
+    (1..=n).map(|i| format!("{prefix}{i}")).collect()
+}
+
+fn pull_request(dir: &std::path::Path) -> std::path::PathBuf {
+    let mut repo = Scripted {
+        dir: dir.join("repo"),
+        clock: 1_700_000_000,
+    };
+    std::fs::create_dir_all(&repo.dir).expect("a folder");
+    repo.git(&["init", "-q", "-b", "main"], ANN);
+    let mut engine = numbered("dan ", 5);
+    repo.write("src/core/engine.rs", &engine);
+    repo.commit(DAN, "engine");
+    repo.clock += 300 * 86_400;
+    let mut tests = Vec::new();
+    let mut gone = Vec::new();
+    for k in 1..=6 {
+        engine.extend(numbered(&format!("ann {k}."), 4));
+        tests.push(format!("test {k}"));
+        gone.push(format!("gone {k}"));
+        repo.write("src/core/engine.rs", &engine);
+        repo.write("tests/engine_test.rs", &tests);
+        repo.write("src/core/gone.rs", &gone);
+        repo.commit(ANN, "engine and its test");
+    }
+    std::fs::remove_file(repo.dir.join("src/core/gone.rs")).expect("removed");
+    repo.commit(ANN, "drop gone");
+    let mut other = Vec::new();
+    for k in 1..=5 {
+        other.push(format!("bob {k}"));
+        repo.write("src/core/other.rs", &other);
+        repo.commit(BOB, "other");
+    }
+    engine.extend(numbered("cat ", 3));
+    repo.write("src/core/engine.rs", &engine);
+    repo.commit(CAT, "cat's lines");
+    repo.git(&["checkout", "-q", "-b", "feature"], CAT);
+    let changed: Vec<String> = engine
+        .iter()
+        .flat_map(|line| match line.as_str() {
+            "dan 2" | "ann 2.1" | "ann 2.2" | "ann 2.3" | "ann 2.4" | "ann 3.1" | "ann 3.2"
+            | "ann 3.3" | "ann 3.4" | "cat 1" => vec![format!("{line} changed")],
+            "ann 5.4" => vec![line.clone(), "added".to_string()],
+            _ => vec![line.clone()],
+        })
+        .collect();
+    repo.write("src/core/engine.rs", &changed);
+    repo.write("src/core/new.rs", &["new".to_string()]);
+    repo.commit(CAT, "the pull request");
+    repo.git(&["checkout", "-q", "main"], CAT);
+    repo.dir
+}
+
+fn review(repo: &std::path::Path, extra: &[&str]) -> String {
+    let run = commitscape()
+        .args([
+            "review",
+            "--no-cache",
+            "--offline",
+            "--base",
+            "main",
+            "--head",
+            "feature",
+        ])
+        .args(extra)
+        .arg(repo)
+        .env_remove("GITHUB_TOKEN")
+        .env_remove("GH_TOKEN")
+        .output()
+        .expect("running commitscape");
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    String::from_utf8_lossy(&run.stdout).into_owned()
+}
+
+#[test]
+fn review_suggests_who_wrote_the_lines_and_names_hotspots_and_left_out_partners() {
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let repo = pull_request(dir.path());
+    let markdown = review(&repo, &["--author", "cat"]);
+    let json: serde_json::Value =
+        serde_json::from_str(&review(&repo, &["--author", "@Cat", "--format", "json"]))
+            .expect("JSON");
+    let short = |key: &str| json[key].as_str().expect("a commit")[..7].to_string();
+    let expected = format!(
+        "### commitscape review\n\n\
+         **Suggested reviewers**\n\n\
+         - Ann: wrote 14 of the 16 lines this changes, and made 50% of the commits under `src/core/` in the last year\n\
+         - Bob: made 36% of the commits under `src/core/` in the last year\n\n\
+         **Hotspots touched**\n\n\
+         Changed files that are large and changed often in the last year.\n\n\
+         | File | Churn | Lines |\n|---|--:|--:|\n\
+         | `src/core/engine.rs` | 8 | 32 |\n\n\
+         **Usually changes with**\n\n\
+         - `src/core/engine.rs` usually changes with `tests/engine_test.rs`, which this leaves alone: changed together in 6 of its 8 commits.\n\n\
+         <sub>From the history up to `{}`, for the changes up to `{}`.</sub>\n",
+        short("base"),
+        short("head")
+    );
+    assert_eq!(markdown, expected);
+
+    assert_eq!(json["window"], "1y");
+    assert_eq!(
+        (json["files"].as_u64(), json["lines"].as_u64()),
+        (Some(2), Some(16))
+    );
+    let reviewers = json["reviewers"].as_array().expect("reviewers");
+    let names: Vec<&str> = reviewers
+        .iter()
+        .map(|r| r["person"]["name"].as_str().unwrap_or(""))
+        .collect();
+    assert_eq!(names, ["Ann", "Bob"]);
+    let ann = &reviewers[0];
+    assert_eq!(ann["person"]["login"], serde_json::Value::Null);
+    assert_eq!(
+        (ann["lines"].as_u64(), ann["commits"].as_u64()),
+        (Some(14), Some(7))
+    );
+    assert_eq!(ann["share"], 0.688);
+    assert_eq!(
+        (ann["folder"].as_str(), ann["folder_share"].as_f64()),
+        (Some("src/core/"), Some(0.5))
+    );
+    let hotspots: Vec<&str> = json["hotspots"]
+        .as_array()
+        .expect("hotspots")
+        .iter()
+        .map(|h| h["path"].as_str().unwrap_or(""))
+        .collect();
+    assert_eq!(hotspots, ["src/core/engine.rs"]);
+    assert_eq!(json["hotspots"][0]["churn"], 8);
+    assert_eq!(
+        json["missing"],
+        serde_json::json!([{
+            "changed": "src/core/engine.rs",
+            "partner": "tests/engine_test.rs",
+            "together": 6,
+            "commits": 8,
+            "probability": 0.75
+        }])
+    );
+
+    let with_cat = review(&repo, &["--reviewers", "5"]);
+    assert!(
+        with_cat.contains("- @cat: wrote 1 of the 16 lines"),
+        "{with_cat}"
+    );
+    assert!(!with_cat.contains("Dan"), "{with_cat}");
+    assert!(!with_cat.contains("gone.rs"), "{with_cat}");
+}

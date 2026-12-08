@@ -47,14 +47,40 @@ const BOUNDS: [u32; 12] = [0, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, u32::MAX
 
 impl Analysis<'_> {
     pub fn coupling(&self) -> Coupling {
+        self.coupled(None)
+    }
+
+    /// Change Coupling over the commits people made: as `coupling`, with every Bot's commits left out of each file's commits and of the pairs.
+    pub fn coupling_by_people(&self) -> Coupling {
+        let index = self.index();
+        let options = self.options();
+        let mut churn = vec![0u32; index.paths.len()];
+        for commit in self.window_commits() {
+            if !counts(commit, &options) || self.person_of(commit).is_none() {
+                continue;
+            }
+            for change in index.changes_of(commit) {
+                if let Some(n) = churn.get_mut(change.file.idx()) {
+                    *n += 1;
+                }
+            }
+        }
+        self.coupled(Some(&churn))
+    }
+
+    fn coupled(&self, people: Option<&[u32]>) -> Coupling {
         let index = self.index();
         let options = self.options();
         let support = options.coupling_support.max(1);
+        let churn_of = |file: FileId| match people {
+            Some(churn) => churn.get(file.idx()).copied().unwrap_or(0),
+            None => self.churn_of(file),
+        };
 
         let mut supported = vec![false; index.paths.len()];
         let mut files = 0u32;
         for h in self.ranked() {
-            if self.churn_of(h.file) >= support {
+            if churn_of(h.file) >= support {
                 if let Some(s) = supported.get_mut(h.file.idx()) {
                     *s = true;
                     files += 1;
@@ -65,7 +91,7 @@ impl Analysis<'_> {
         let mut together: HashMap<(FileId, FileId), u32> = HashMap::new();
         let mut touched: Vec<FileId> = Vec::new();
         for commit in self.window_commits() {
-            if !counts(commit, &options) {
+            if !counts(commit, &options) || (people.is_some() && self.person_of(commit).is_none()) {
                 continue;
             }
             touched.clear();
@@ -93,8 +119,8 @@ impl Analysis<'_> {
                     std::cmp::Ordering::Greater => (b, a),
                     _ => (a, b),
                 };
-                let first_commits = self.churn_of(first);
-                let second_commits = self.churn_of(second);
+                let first_commits = churn_of(first);
+                let second_commits = churn_of(second);
                 let either = first_commits + second_commits - both;
                 CoupledPair {
                     first,

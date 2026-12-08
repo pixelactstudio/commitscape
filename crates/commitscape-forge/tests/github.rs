@@ -215,3 +215,19 @@ fn fetches_a_public_repository_through_gh() {
     assert!(!g.archived);
     assert!(!g.recent_issues.is_empty());
 }
+
+#[test]
+fn commit_authors_are_read_in_the_order_they_were_asked() {
+    let shas = vec!["a".repeat(40), "b".repeat(40), "c".repeat(40)];
+    let query = commitscape_forge::client::authors_query(&shas);
+    assert!(query.contains(&format!("c1: object(oid: \"{}\")", "b".repeat(40))));
+    let body = br#"{"data":{"repository":{"c0":{"author":{"user":{"login":"ann"}}},"c1":{"author":{"user":null}},"c2":null}}}"#;
+    assert_eq!(
+        commitscape_forge::client::authors_from(body, 3),
+        vec![Some("ann".to_string()), None, None]
+    );
+    assert_eq!(
+        commitscape_forge::client::authors_from(b"not json", 2),
+        vec![None, None]
+    );
+}

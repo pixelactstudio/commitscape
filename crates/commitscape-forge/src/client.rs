@@ -112,3 +112,62 @@ impl GitHubClient {
         read_answer(status, remaining.as_deref(), reset.as_deref(), &bytes)
     }
 }
+
+/// The GraphQL query for the GitHub account of each commit's author, one aliased field a commit.
+pub fn authors_query(shas: &[String]) -> String {
+    let fields: Vec<String> = shas
+        .iter()
+        .enumerate()
+        .map(|(i, sha)| {
+            format!("c{i}: object(oid: \"{sha}\") {{ ... on Commit {{ author {{ user {{ login }} }} }} }}")
+        })
+        .collect();
+    format!(
+        "query($owner: String!, $name: String!) {{ repository(owner: $owner, name: $name) {{ {} }} }}",
+        fields.join(" ")
+    )
+}
+
+/// Each commit's author login from an answer to `authors_query`, in the order the commits were asked, None where GitHub links the commit to no account.
+pub fn authors_from(body: &[u8], asked: usize) -> Vec<Option<String>> {
+    let value: serde_json::Value = serde_json::from_slice(body).unwrap_or_default();
+    (0..asked)
+        .map(|i| {
+            value
+                .pointer(&format!("/data/repository/c{i}/author/user/login"))
+                .and_then(serde_json::Value::as_str)
+                .filter(|l| !l.is_empty())
+                .map(str::to_string)
+        })
+        .collect()
+}
+
+impl GitHubClient {
+    /// The GitHub login of each commit's author, asked in one request for at most a hundred commits; only full commit ids are asked.
+    pub fn commit_authors(
+        &self,
+        remote: &Remote,
+        shas: &[String],
+    ) -> Result<Vec<Option<String>>, ForgeError> {
+        let asked: Vec<String> = shas
+            .iter()
+            .take(100)
+            .filter(|s| s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+            .cloned()
+            .collect();
+        if asked.is_empty() {
+            return Ok(vec![None; shas.len()]);
+        }
+        let body = self.repository_query(remote, &authors_query(&asked))?;
+        let found = authors_from(&body, asked.len());
+        Ok(shas
+            .iter()
+            .map(|s| {
+                asked
+                    .iter()
+                    .position(|a| a == s)
+                    .and_then(|i| found.get(i).cloned().flatten())
+            })
+            .collect())
+    }
+}

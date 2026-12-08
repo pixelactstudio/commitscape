@@ -339,7 +339,7 @@ impl Risk {
         let active = active(index, input.anchor);
         let lines = source_lines(index);
         let shared = held.shared(a);
-        let coupling = held.coupling(a);
+        let coupling = a.coupling_by_people();
         let support = a.options().coupling_support.max(1);
         let whole = Analysis::new(index, Window::all(input.anchor), input.options);
         let all = held.shared(&whole);
@@ -475,6 +475,26 @@ mod tests {
         assert_eq!(c.degree, 0.545);
         assert_eq!(c.second_given_first, 0.545);
         assert_eq!(c.first_given_second, 1.0);
+    }
+
+    #[test]
+    fn a_bots_commits_never_make_a_coupling() {
+        let bot = (
+            "dependabot[bot]",
+            "49699333+dependabot[bot]@users.noreply.github.com",
+        );
+        let index = Script::new()
+            .commits(8, 100, bot, &["package.json", "web/package.json"])
+            .commits(6, 80, ANN, &["src/x.rs", "src/y.rs"])
+            .commits(2, 60, ANN, &["package.json"])
+            .index();
+        let r = risk_of(&index, Span::All);
+        let pairs: Vec<(&str, &str)> = r
+            .coupling
+            .iter()
+            .map(|c| (c.first.as_str(), c.second.as_str()))
+            .collect();
+        assert_eq!(pairs, [("src/x.rs", "src/y.rs")]);
     }
 
     #[test]

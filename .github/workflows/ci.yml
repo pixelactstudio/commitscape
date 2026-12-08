@@ -79,6 +79,35 @@ jobs:
       - name: Workflows
         uses: raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7 # v2.2.0
 
+  review:
+    name: review notes (commitscape built from this pull request)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - name: Build commitscape from this pull request
+        run: |
+          cargo build --release -p commitscape
+          cp target/release/commitscape "$RUNNER_TEMP/commitscape"
+      - name: Review notes in the job summary
+        id: review
+        uses: ./actions/review
+        with:
+          comment: "false"
+          binary: ${{ runner.temp }}/commitscape
+      - name: The outputs are set
+        env:
+          REVIEWERS: ${{ steps.review.outputs.reviewers }}
+          HOTSPOTS: ${{ steps.review.outputs.hotspots }}
+        run: |
+          echo "reviewers: $REVIEWERS"
+          echo "hotspots: $HOTSPOTS"
+          [ -n "$HOTSPOTS" ]
+
   msrv:
     name: minimum Rust version
     runs-on: ubuntu-latest
