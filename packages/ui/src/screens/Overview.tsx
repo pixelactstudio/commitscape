@@ -72,12 +72,12 @@ function KeyNumbers({ o, listed, span }: { o: Data; listed: number; span: string
         <NumberCell id="commits" value={grouped(t.commits - t.merges)} label="commits" note={o.window === "all" ? "merges left out" : `${grouped(o.commits)} ${span}`} />
         <NumberCell id="people" value={grouped(t.people)} label="people" note={o.window === "all" ? "bots left out" : `${grouped(listed)} ${span}`} />
         <NumberCell id="lines" value={compact(t.code_lines)} label="lines of code" note={`and ${compact(t.prose_lines)} of prose`} />
-        <NumberCell id="files" value={grouped(t.files)} label="files" note={`${grouped(t.code_files)} of them code`} />
+        <NumberCell id="files" value={grouped(t.files)} label="files" note={`${grouped(t.code_files)} of them code${t.generated_files > 0 ? `; ${grouped(t.generated_files)} generated, vendored or binary left out` : ""}`} />
         <NumberCell id="history" value={age === null ? "—" : duration(age)} label="of history" note={t.first_commit === null ? "no commits" : `since ${date(t.first_commit)}`} />
         <NumberCell id="days" value={grouped(o.active_days)} label="active days" note={span} />
       </NumberStrip>
       <Explain>
-        Every number counts the default branch only{t.off_mainline_commits > 0 ? `: ${many(t.off_mainline_commits, "commit", "commits")} and ${many(t.off_mainline_people, "person", "people")} only other branches reach are left out` : ""}. Commits leave out merges; people count each person once, however many addresses they used, and leave out bots. Files and lines are at HEAD, the newest commit: code is what is not prose, generated, vendored or binary,
+        Every number counts the default branch only{t.off_mainline_commits > 0 ? `: ${many(t.off_mainline_commits, "commit", "commits")} and ${many(t.off_mainline_people, "person", "people")} only other branches reach are left out` : ""}. Commits leave out merges; people count each person once, however many addresses they used, and leave out bots. Files and lines are at HEAD, the newest commit, and leave out generated, vendored and binary files, which the Code window lists with the rest: code is what is not prose, generated, vendored or binary,
         and blank lines are left out. Active days are days with a commit, on each author’s own clock.
       </Explain>
     </section>
