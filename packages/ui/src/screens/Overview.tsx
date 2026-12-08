@@ -12,6 +12,7 @@ import { Panel } from "../kit/layout";
 import { FILL_PANEL } from "../reading/classes";
 import { ROW_HEIGHT, WhoBuiltIt } from "../reading/who";
 import { BarList, EmptyWindow, Failed, NumberCell, NumberStrip, Quiet, ScreenFrame, TrendOverTime } from "./kit";
+import { GrowthPanel, LinesPanel } from "../overtime/Overview";
 import { useReload } from "./reload";
 import { openers, type ScreenProps } from "./props";
 import { LISTED, WhereWork } from "./WhereWork";
@@ -55,6 +56,8 @@ export function Overview({ params, route, go }: ScreenProps) {
           <Explain>Commits that are not merges, by the day they landed on their author’s clock. Select a period for its commits. The ticks beneath are releases: hover one for its name.</Explain>
         </Panel>
       )}
+      {o.commits > 0 && <LinesPanel o={o} />}
+      <GrowthPanel o={o} />
       <div className="grid items-start gap-gutter @min-[58rem]:grid-cols-2">
         <Languages o={o} />
         <CodeAge ages={ages} />
