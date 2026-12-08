@@ -14,20 +14,21 @@ import { useGitOptional } from "../git/source";
 import { Panel } from "../kit/layout";
 import { Pill, Quiet } from "../kit/primitives";
 import { Nothing } from "../motion/Nothing";
-import { baseChoices, chosenRow, releaseAsk } from "../releases/picker";
+import { baseChoices, chosenRow, hasRange, releaseAsk, UNRELEASED, unreleasedRow } from "../releases/picker";
+import type { Route } from "../route";
 import { folderLabel } from "../risk/lookup";
 import { BarList, Failed, NumberCell, NumberStrip, ScreenFrame } from "./kit";
 import { useReload } from "./reload";
 import { openers, type ScreenProps } from "./props";
 
-const OFF_MAINLINE = "This tag is not on the default branch";
+const DEFAULT_FAMILY = "~default";
 const ONLY_DEFAULT = "This Report holds only each tag’s default comparison";
 
 type Open = { person: (id: number) => void; path?: (path: string) => void };
 
-/** The Report's version tags, newest first, and one release against its base: who made it, the areas it changed, its Commit Kinds, and a thank-you list and release notes to copy. */
+/** The Report's tags, newest first, filtered by family and channel (stable tags of the main family by default), the Unreleased work on HEAD first, and one release against its base: who made it, the areas it changed, its Commit Kinds, and a thank-you list and release notes to copy. */
 export function ReleasesScreen({ route, go }: ScreenProps) {
-  const { data, error, stale } = useData<Releases>("/api/releases", { top: TOP_MAX });
+  const { data, error, stale } = useData<Releases>("/api/releases", { top: TOP_MAX, ...(route.family ? { family: route.family } : {}), ...(route.channel ? { channel: route.channel } : {}) });
   const reload = useReload();
   const anyPair = useSource().ranges === true;
   const git = useGitOptional();
@@ -37,8 +38,10 @@ export function ReleasesScreen({ route, go }: ScreenProps) {
     const missing = error === NOT_IN_REPORT;
     return <Failed words={missing ? "This Report was written before the Releases screen. Share it again with a newer commitscape to add it." : error} retry={missing ? undefined : reload} />;
   }
-  const row = chosenRow(data.tags, route.tag);
-  if (!row) {
+  const head = unreleasedRow(data, Number.MAX_SAFE_INTEGER);
+  const rows = head ? [head, ...data.tags] : data.tags;
+  const row = chosenRow(rows, route.tag);
+  if (!row && (data.families ?? []).length === 0) {
     return (
       <ScreenFrame stale={stale}>
         <div className="surface">
@@ -50,38 +53,79 @@ export function ReleasesScreen({ route, go }: ScreenProps) {
   return (
     <ScreenFrame stale={stale}>
       <div className="grid items-start gap-gutter @min-[56rem]:grid-cols-[18rem_minmax(0,1fr)]">
-        <TagList rows={data.tags} total={totalOf(data, "tags", data.tags)} chosen={row.name} onPick={(tag) => go({ tag, base: undefined })} />
+        <TagList data={data} rows={rows} total={totalOf(data, "tags", data.tags)} chosen={row?.name ?? ""} route={route} go={go} />
         <div className="flex min-w-0 flex-col gap-gutter">
-          <Suspense fallback={<DetailSkeleton />}>
-            <Detail rows={data.tags} row={row} base={route.base} anyPair={anyPair} onBase={(base) => go({ base: base ?? undefined }, true)} opens={opens} />
-          </Suspense>
+          {row ? (
+            <Suspense fallback={<DetailSkeleton />}>
+              <Detail rows={rows} row={row} base={route.base} anyPair={anyPair} onBase={(base) => go({ base: base ?? undefined }, true)} opens={opens} />
+            </Suspense>
+          ) : (
+            <div className="surface">
+              <Quiet>No tag is of this family and channel.</Quiet>
+            </div>
+          )}
         </div>
       </div>
     </ScreenFrame>
   );
 }
 
-function TagList({ rows, total, chosen, onPick }: { rows: ReleaseRow[]; total: number; chosen: string; onPick: (tag: string) => void }) {
+const familyLabel = (family: string | null) => (family === null ? "Tags without a version" : family === "" ? "Plain version tags" : family);
+
+function Filters({ data, route, go }: { data: Releases; route: Route; go: ScreenProps["go"] }) {
+  const families = [
+    { value: DEFAULT_FAMILY, label: `${familyLabel(data.main_family)} (main)` },
+    ...(data.families ?? []).filter((f) => f.family !== null && f.family !== data.main_family).map((f) => ({ value: f.family ?? "", label: `${familyLabel(f.family)} (${grouped(f.tags)})` })),
+    { value: "all", label: "Every family" },
+  ];
+  const channels = [
+    { value: "stable", label: "Stable" },
+    { value: "pre-release", label: "Pre-releases" },
+    { value: "all", label: "Every channel" },
+  ];
   return (
-    <Panel title="Version tags" description={rows.length < total ? `The newest ${grouped(rows.length)} of ${many(total, "tag", "tags")}` : `${many(total, "tag", "tags")}, newest first`} padding={0}>
-      <ol aria-label="Version tags" className="m-0 flex max-h-[70vh] list-none flex-col overflow-y-auto p-0 pb-2">
+    <div className="flex flex-wrap gap-2 px-5 pb-3">
+      <Selector label="Family" size="sm" value={route.family ?? DEFAULT_FAMILY} onChange={(v: string) => go({ family: v === DEFAULT_FAMILY ? undefined : v, tag: undefined, base: undefined }, true)} options={families} width={180} />
+      <Selector label="Channel" size="sm" value={route.channel ?? "stable"} onChange={(v: string) => go({ channel: v === "stable" ? undefined : v, tag: undefined, base: undefined }, true)} options={channels} width={140} />
+    </div>
+  );
+}
+
+function TagLine({ r }: { r: ReleaseRow }) {
+  if (r.name === UNRELEASED) {
+    return (
+      <span className="type-caption tnum">
+        {many(r.commits, "commit", "commits")}, {many(r.people, "person", "people")} {r.base ? `since ${r.base}` : "with no stable tag before"}
+      </span>
+    );
+  }
+  if (!hasRange(r)) return <span className="type-caption">No Release range</span>;
+  return (
+    <span className="type-caption tnum">
+      {many(r.commits, "commit", "commits")}, {many(r.people, "person", "people")}
+      {r.first_time > 0 && <>, {grouped(r.first_time)} new</>}
+      {!r.mainline && <>, on a branch</>}
+    </span>
+  );
+}
+
+function TagList({ data, rows, total, chosen, route, go }: { data: Releases; rows: ReleaseRow[]; total: number; chosen: string; route: Route; go: ScreenProps["go"] }) {
+  const shown = data.tags.length;
+  return (
+    <Panel title="Tags" description={shown < total ? `The newest ${grouped(shown)} of ${many(total, "tag", "tags")}` : `${many(total, "tag", "tags")}, newest first`} padding={0}>
+      <Filters data={data} route={route} go={go} />
+      <ol aria-label="Tags" className="m-0 flex max-h-[70vh] list-none flex-col overflow-y-auto border-t border-separator p-0 pb-2">
         {rows.map((r) => {
           const on = r.name === chosen;
+          const head = r.name === UNRELEASED;
           return (
             <li key={r.name} className="border-t border-separator first:border-t-0">
-              <button type="button" aria-current={on ? "true" : undefined} onClick={() => onPick(r.name)} className={`plain-button row-hover flex w-full flex-col gap-1 px-5 py-3 text-start ${on ? "bg-sunken" : ""}`}>
+              <button type="button" aria-current={on ? "true" : undefined} onClick={() => go({ tag: r.name, base: undefined })} className={`plain-button row-hover flex w-full flex-col gap-1 px-5 py-3 text-start ${on ? "bg-sunken" : ""}`}>
                 <span className="flex min-w-0 items-center justify-between gap-2">
-                  <span className={`mono truncate type-ui ${on ? "font-semibold text-primary" : "text-primary"}`}>{r.name}</span>
-                  <span className="flex-none type-caption tnum">{date(r.time)}</span>
+                  <span className={`truncate type-ui ${head ? "" : "mono"} ${on ? "font-semibold text-primary" : "text-primary"}`}>{head ? "Unreleased" : r.name}</span>
+                  <span className="flex-none type-caption tnum">{head ? (data.unreleased?.days_waiting != null ? `waiting ${many(data.unreleased.days_waiting, "day", "days")}` : "") : date(r.time)}</span>
                 </span>
-                {r.mainline ? (
-                  <span className="type-caption tnum">
-                    {many(r.commits, "commit", "commits")}, {many(r.people, "person", "people")}
-                    {r.first_time > 0 && <>, {grouped(r.first_time)} new</>}
-                  </span>
-                ) : (
-                  <span className="type-caption">Not on the default branch</span>
-                )}
+                <TagLine r={r} />
               </button>
             </li>
           );
@@ -96,20 +140,20 @@ function Detail({ rows, row, base, anyPair, onBase, opens }: { rows: ReleaseRow[
   const choices = baseChoices(rows, row, anyPair);
   const chosen = ask.kind === "ask" ? ask.base : null;
   const picker =
-    row.mainline && choices.length > 0 ? (
+    choices.length > 0 ? (
       <Selector label="Compare with" size="sm" value={chosen ?? undefined} onChange={(v: string) => onBase(v === row.base ? null : v)} options={choices} width={200} isDisabled={!anyPair} disabledMessage={anyPair ? undefined : ONLY_DEFAULT} />
     ) : null;
   const head = (description: ReactNode) => (
-    <Panel title={<span className="mono">{row.name}</span>} description={description} actions={picker}>
-      {!anyPair && row.mainline && <p className="m-0 type-caption">{ONLY_DEFAULT}; on the Site any earlier tag can be chosen.</p>}
+    <Panel title={row.name === UNRELEASED ? "Unreleased" : <span className="mono">{row.name}</span>} description={description} actions={picker}>
+      {!anyPair && hasRange(row) && <p className="m-0 type-caption">{ONLY_DEFAULT}; on the Site any earlier tag can be chosen.</p>}
     </Panel>
   );
-  if (ask.kind === "off-mainline") {
+  if (ask.kind === "none") {
     return (
       <>
         {head(`Tagged ${date(row.time)}`)}
         <div className="surface">
-          <Quiet>{OFF_MAINLINE}, so it has no release to show.</Quiet>
+          <Quiet>{ask.why}.</Quiet>
         </div>
       </>
     );
@@ -146,14 +190,14 @@ function Release({ params, row, head, opens }: { params: Params; row: ReleaseRow
       <>
         {head(`Tagged ${date(row.time)}`)}
         <div className="surface">
-          <Quiet>{OFF_MAINLINE}, or the tag it is compared with is not, so there is no release to show.</Quiet>
+          <Quiet>There is no Release range from the tag it is compared with.</Quiet>
         </div>
       </>
     );
   }
   return (
     <>
-      {head(data.base ? `Since ${data.base}, ${date(data.base_time ?? 0)} to ${date(data.tag_time)}` : `From the start of the history to ${date(data.tag_time)}`)}
+      {head(data.base ? `Since ${data.base}, ${date(data.base_time ?? 0)} to ${date(data.tag_time)}${data.tag === UNRELEASED ? ", the head" : ""}` : `From the start of the history to ${date(data.tag_time)}`)}
       <ReleaseView r={data} opens={opens} />
     </>
   );
@@ -181,6 +225,16 @@ function ReleaseView({ r, opens }: { r: ReleaseReport; opens: Open }) {
           <NumberCell id="lines" value={lines(r.lines_added, r.lines_removed)} label="Lines Changed" note={`in ${many(r.files, "file", "files")}`} />
         </NumberStrip>
       </section>
+      {(r.diverged || r.lines_note) && (
+        <div className="flex flex-col gap-1 surface px-5 py-3">
+          {r.diverged && (
+            <Quiet>
+              {r.tag} does not reach {r.base}: these are the commits it holds that {r.base} does not.
+            </Quiet>
+          )}
+          {r.lines_note && <Quiet>{r.lines_note}.</Quiet>}
+        </div>
+      )}
       <div className="grid items-start gap-gutter @min-[64rem]:grid-cols-2">
         <Contributors people={r.people} bots={r.bots.map((b) => b.person.name)} opens={opens} />
         {kinds.length > 0 && (
@@ -195,8 +249,9 @@ function ReleaseView({ r, opens }: { r: ReleaseReport; opens: Open }) {
         <Copyable title="Release notes (Markdown)" what="release notes" description="The commits by kind, with the thank-you list last" text={r.notes} />
       </div>
       <Explain>
-        A release is the commits that reached the default branch after its base tag and up to its tag, merges left out. A first-time contributor made their first commit on the default branch in this release. Bots are counted, never
-        thanked. Areas are folders two levels deep; their changes are the release&apos;s commits that touched them.
+        A release is the commits its tag reaches that its base does not, merges left out. Its base is by default the stable tag of the same family with the highest version below its own that it reaches; a tag with no base
+        brings every commit it reaches. A first-time contributor made no commit the base reaches. Bots are counted, never thanked. Areas are folders two levels deep; their changes are the release&apos;s commits that
+        touched them.
       </Explain>
     </>
   );
