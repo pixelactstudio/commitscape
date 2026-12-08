@@ -16,7 +16,7 @@ export function hasRange(r: ReleaseRow): boolean {
 export function unreleasedRow(data: Releases, time: number): ReleaseRow | null {
   const u = data.unreleased;
   if (!u) return null;
-  return { name: UNRELEASED, time, commit: "", version: false, mainline: true, base: u.base, commits: u.commits, people: u.people, first_time: u.first_time, why_empty: null, family: data.main_family, major: null, minor: null, patch: null, pre: null, line: null, channel: null, step: null, range: "mainline" };
+  return { name: UNRELEASED, time, commit: "", version: false, mainline: true, base: u.base, commits: u.commits, people: u.people, first_time: u.first_time, why_empty: null, family: data.main_family, major: null, minor: null, patch: null, pre: null, line: null, channel: null, step: null, range: "mainline", merges: 0, files: 0, lines_added: null, lines_removed: null, lines_note: null, kinds: [], scopes: [], days_since_base: u.days_since_base, wait_median_days: null, wait_p90_days: null, breaking: 0, reverts: 0, areas: [] };
 }
 
 /** The tag on view: the one named in the address when it is listed, else the newest tag with a Release range, else the newest; null with no tags. */

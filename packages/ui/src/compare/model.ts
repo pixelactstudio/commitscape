@@ -137,7 +137,7 @@ const SPECS: Spec[] = [
   {
     key: "releases",
     label: "Release rhythm",
-    about: "Version tags in the last year, the typical gap between them, and how long since the last.",
+    about: "Release events in the last year (stable tags of the main family; tags less than 24 hours apart count once), the typical gap between them, and how long since the last.",
     better: "higher",
     from: "vitals",
     cell: (c) =>
