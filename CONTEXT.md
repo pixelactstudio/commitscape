@@ -124,8 +124,20 @@ When a commit of the Mainline reached the default branch: the committer time of 
 _Avoid_: merge date, landing, integration time.
 
 **Release range**:
-The commits a release brought, from a base tag to a tag: the Mainline commits whose Main Arrival is later than the base commit's and no later than the tag commit's. Both tag commits must be on the Mainline; otherwise there is no Release range. The default base is the newest earlier version tag on the Mainline in the same family.
+The commits a release brought, from a base tag to a tag: the commits the tag reaches that the base does not. When both tags are on the Mainline, base first and reached by the tag, these are the Mainline commits whose Main Arrival is later than the base commit's and no later than the tag commit's. The default base is the stable tag of the same Tag family with the highest version below the tag's that the tag reaches (the highest it reaches when none is lower; without the commits' parents, the one that arrived before it). A tag with no base brings every commit it reaches. A base the tag does not reach is still answered, and the release says the two diverged. A first-time contributor made no commit the base reaches. Lines Changed are counted on the Mainline first; a release holding commits off it whose lines are not counted shows none and says so.
 _Avoid_: changelog, diff, tag range.
+
+**Tag family**:
+The tags named by the same text before their version: `eslint-plugin-react-hooks@7.1.1` and `cli-v1.2.3` are each a package's family; tags named by a version alone (`v19.1.0`, `15.2.0`) are the plain family. The main family is the plain one when there is one, else the one with the most stable tags; the Releases list shows it by default. A tag with no version (`status`) has no family.
+_Avoid_: tag prefix, package tags.
+
+**Channel**:
+Whether a tag is a stable release or a pre-release: a pre-release has a part after its numbers (`-rc.1`, `-beta`, `-alpha`, `-canary`, `-next`, `-experimental`) or is all zeros (`0.0.0-…`). Only stable tags are default bases; the Releases list shows stable tags by default. A tag's Release line is its major and minor number (`19.1`), and its step is major, minor or patch from its base.
+_Avoid_: prerelease flag, stability.
+
+**Unreleased work**:
+The Release range of HEAD from the newest stable tag of the main family on the Mainline: its commits, people, and how many days the oldest of them has waited since its Main Arrival.
+_Avoid_: pending changes, next release.
 
 **Changeset**:
 The set of files a single commit touched, along with how each was touched. The Index stores Changesets rather than aggregates, which is what makes the Window changeable without re-reading the repository. A Merge Commit's Changeset holds only the files it changed relative to every parent, such as a conflict resolution, never the branch it merged.
