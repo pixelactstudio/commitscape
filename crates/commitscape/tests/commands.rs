@@ -680,7 +680,12 @@ fn deps_offline_lists_every_manifests_dependencies_and_asks_nobody() {
     assert!(said.contains("--offline"), "{said}");
     let deps: serde_json::Value = serde_json::from_slice(&run.stdout).expect("JSON");
     assert_eq!(deps["github"], "not_asked");
+    assert_eq!(deps["osv"], "not_asked");
     assert_eq!(deps["read_at"], 1_765_000_000);
+    assert_eq!(deps["summary"]["total"], 3);
+    assert_eq!(deps["history"]["read"], true);
+    assert_eq!(deps["history"]["added"], 3);
+    assert_eq!(deps["packages"][0]["git"]["added_by"], "Ann");
     assert_eq!(
         deps["manifests"],
         serde_json::json!(["Cargo.toml", "web/package.json"])

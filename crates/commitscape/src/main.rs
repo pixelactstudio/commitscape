@@ -8,6 +8,7 @@ mod events;
 mod format;
 mod gather;
 mod health;
+mod manifest_history;
 mod mark;
 mod org;
 mod release_notes;

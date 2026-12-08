@@ -570,6 +570,15 @@ pub fn status_of(
 
 const RANGE_MARKS: [char; 9] = ['^', '~', '<', '>', '*', '|', ',', ' ', '!'];
 
+/// The version a dependency uses: the resolved one, else the wanted one when it names one version rather than a range.
+pub fn used_version<'a>(
+    ecosystem: &str,
+    wanted: &'a str,
+    resolved: Option<&'a str>,
+) -> Option<&'a str> {
+    resolved.or_else(|| exact_version(ecosystem, wanted))
+}
+
 fn exact_version<'a>(ecosystem: &str, wanted: &'a str) -> Option<&'a str> {
     let pinned = wanted.trim().starts_with('=');
     let bare = wanted.trim().trim_start_matches('=');

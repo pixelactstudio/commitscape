@@ -10,7 +10,7 @@ use commitscape_report::sections::deps;
 use hkdf::Hkdf;
 use sha2::{Digest, Sha256};
 
-use crate::gather::{dependencies, gathered, manifest_files, remote_of, GitHubAsked};
+use crate::gather::{dependencies, gathered, manifest_files, own_names, remote_of, GitHubAsked};
 use crate::{gzip, make_report, Common};
 
 pub const MAX_BYTES: usize = 25 * 1024 * 1024;
@@ -351,8 +351,11 @@ pub fn run(args: ShareArgs) -> anyhow::Result<()> {
         }
         None if args.common.offline => {
             if let Ok(repo) = GixRepo::open(&args.repo) {
+                let files = manifest_files(&repo);
+                let changes = crate::manifest_history::changes(&repo, &own_names(&files), true);
                 let (deps, _) = dependencies(
-                    &manifest_files(&repo),
+                    &files,
+                    changes,
                     None,
                     Err("--offline was given".into()),
                     crate::now(),
