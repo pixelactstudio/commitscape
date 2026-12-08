@@ -80,15 +80,19 @@ export async function gatherJob(job: GatherJob, ctx: GatherContext): Promise<Gat
   }).catch((e: unknown): Ran => ({ error: (e as Error).message }));
   if ("error" in ran) return fail(ran.error);
   const object = gatheredKey(repo.id, repo.reportHead);
-  await ctx.storage.put(object, gzipSync(ran.body), { type: "application/gzip" });
-  const [before] = await db.select({ key: gathered.key }).from(gathered).where(eq(gathered.repoId, repo.id));
-  const at = now();
-  const row = { head: repo.reportHead, key: object, github: ran.github, state: "done" as const, gatheredAt: at };
-  await db
-    .insert(gathered)
-    .values({ repoId: repo.id, askedAt: at, ...row })
-    .onConflictDoUpdate({ target: gathered.repoId, set: row });
-  if (before?.key && before.key !== object) await ctx.storage.delete([before.key]).catch(() => undefined);
+  const stored = await (async () => {
+    await ctx.storage.put(object, gzipSync(ran.body), { type: "application/gzip" });
+    const [before] = await db.select({ key: gathered.key }).from(gathered).where(eq(gathered.repoId, repo.id));
+    const at = now();
+    const row = { head: repo.reportHead, key: object, github: ran.github, state: "done" as const, gatheredAt: at };
+    await db
+      .insert(gathered)
+      .values({ repoId: repo.id, askedAt: at, ...row })
+      .onConflictDoUpdate({ target: gathered.repoId, set: row });
+    return before?.key;
+  })().catch((e: unknown) => new Error(`storing it failed: ${(e as Error).message}`));
+  if (stored instanceof Error) return fail(stored.message).catch(() => "failed" as const);
+  if (stored && stored !== object) await ctx.storage.delete([stored]).catch(() => undefined);
   ctx.log(`gather ${repo.id}: stored, GitHub ${ran.github}`);
   return "gathered";
 }

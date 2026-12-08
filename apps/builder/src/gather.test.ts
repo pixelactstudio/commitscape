@@ -104,3 +104,13 @@ test("the GitHub status comes from the line commitscape gather writes", () => {
   expect(githubStatusOf("github: failed: GitHub answered 502\n")).toBe("failed");
   expect(githubStatusOf("")).toBe("failed");
 });
+
+test("a gather whose upload fails marks its row failed rather than leaving it queued", async () => {
+  const { db, storage, ctx } = await setUp();
+  await db.insert(schema.gathered).values({ repoId: "acme/rocket", state: "queued", askedAt: 1 });
+  storage.put = async () => {
+    throw new Error("R2 is down");
+  };
+  expect(await gatherJob({ repoId: "acme/rocket" }, ctx)).toBe("failed");
+  expect((await db.select().from(schema.gathered))[0]?.state).toBe("failed");
+});

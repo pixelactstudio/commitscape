@@ -354,7 +354,7 @@ export async function reportEntry(deps: Deps, viewer: Viewer, owner: string, nam
   const row = await readable(deps, viewer, owner, name);
   const asked = questionOf(key);
   if (isGatheredPath(asked.path)) {
-    const got = await gatheredEntry(deps, viewer, row, asked.key);
+    const got = await gatheredEntry(deps, viewer, row, `${asked.path}?`);
     if (got.kind === "gathering") return GATHERING;
     return got.kind === "answer" ? got.value : null;
   }
@@ -381,7 +381,7 @@ export async function reportAnswer(deps: Deps, viewer: Viewer, owner: string, na
   const cacheControl = row.isPrivate ? "private, max-age=60" : pinned ? `public, max-age=${YEAR}, immutable` : "public, max-age=60";
   const tagOf = (version: string) => `"${sha256(`${version}\n${asked.key}`).slice(0, 32)}"`;
   if (isGatheredPath(asked.path)) {
-    const got = await gatheredEntry(deps, viewer, row, asked.key);
+    const got = await gatheredEntry(deps, viewer, row, `${asked.path}?`);
     if (got.kind === "gathering") return { packed: await packed(packText(JSON.stringify(GATHERING))), etag: tagOf("gathering"), cacheControl: "no-store", status: 202 };
     if (got.kind === "none" || got.value === null) throw new SiteError(404, NOT_IN_REPORT);
     const etag = tagOf(got.version);

@@ -140,7 +140,7 @@ const RESPONSES: &str = "query($owner: String!, $name: String!) {
     }
     recentPullRequests: pullRequests(last: 100) {
       nodes {
-        createdAt mergedAt author { login }
+        createdAt mergedAt author { login __typename }
         reviews(first: 5) { nodes { createdAt author { login __typename } } }
         comments(first: 5) { nodes { createdAt author { login __typename } } }
       }
@@ -163,7 +163,7 @@ impl GitHub {
         GitHub::from_graphql(&gh_graphql(remote, QUERY, "1h")?)
     }
 
-    /// Asks GitHub in one query whether a repository is archived, its stars, and its last 100 issues and pull requests with when each was first answered, reviewed and merged.
+    /// Asks GitHub in one query whether a repository is archived, its stars, and its last 100 issues and pull requests with when each was first answered, reviewed and merged; pull requests a Bot opened are left out.
     pub fn responses(client: &GitHubClient, remote: &Remote) -> Result<GitHub, ForgeError> {
         let json = client.repository_query(remote, RESPONSES)?;
         GitHub::read(&json, &format!("{}/{}", remote.owner, remote.name))
@@ -196,6 +196,7 @@ impl GitHub {
                 .recent_pull_requests
                 .nodes
                 .into_iter()
+                .filter(|p| p.author.as_ref().is_none_or(|a| !a.is_bot()))
                 .filter_map(|p| {
                     let author = p.author.map(|a| a.login);
                     let first_review = by_someone_else(

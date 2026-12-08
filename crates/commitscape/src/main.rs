@@ -1,6 +1,7 @@
 mod atlas;
 mod build;
 mod clone;
+mod codeowners;
 mod events;
 mod format;
 mod gather;
@@ -69,6 +70,11 @@ enum Command {
     /// .git-blame-ignore-revs through to who wrote the lines before, and
     /// leaving out Generated Files and Prose Files. Prints one JSON document.
     Surviving(surviving::SurvivingArgs),
+    /// Write a CODEOWNERS file from who made the commits under each folder:
+    /// its Active people with at least a fifth of them, by GitHub login or
+    /// else email address. Prints it, writes it with --out, or with --check
+    /// exits 1 when the file there differs.
+    Codeowners(codeowners::CodeownersArgs),
     /// Write every author address in the history, after the mailmap, with
     /// its name, its commits and its newest commit, as JSON.
     #[command(hide = true)]
@@ -244,6 +250,7 @@ fn counted_as(command: Option<&Command>) -> Option<&'static str> {
         Some(Command::Report(_)) => Some("report"),
         Some(
             Command::Signatures(_)
+            | Command::Codeowners(_)
             | Command::Export(_)
             | Command::Build(_)
             | Command::Screens(_)
@@ -284,6 +291,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Some(Command::Health(args)) => health::run(args),
         Some(Command::Surviving(args)) => surviving::run(args),
         Some(Command::Signatures(args)) => signatures::run(args),
+        Some(Command::Codeowners(args)) => codeowners::run(args),
         Some(Command::Export(args)) => build::export(args),
         Some(Command::Build(args)) => build::build(args),
         Some(Command::Screens(args)) => screens::run(args),

@@ -83,7 +83,7 @@ const JUNE_1_2025: i64 = JULY_1_2025 - 30 * 24 * HOUR;
 const DAY: i64 = 24 * HOUR;
 
 #[test]
-fn one_answer_holds_stars_issues_and_pull_requests() {
+fn one_answer_holds_stars_issues_and_pull_requests_people_opened() {
     let g =
         GitHub::from_graphql(include_bytes!("acme-responses.json")).expect("the response parses");
     assert!(!g.archived);

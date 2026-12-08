@@ -42,6 +42,24 @@
             }
           },
           {
+            "createdAt": "2025-06-03T00:00:00Z",
+            "mergedAt": "2025-06-03T00:10:00Z",
+            "author": { "login": "dependabot", "__typename": "Bot" },
+            "reviews": { "nodes": [] },
+            "comments": {
+              "nodes": [
+                { "createdAt": "2025-06-03T00:05:00Z", "author": { "login": "carl", "__typename": "User" } }
+              ]
+            }
+          },
+          {
+            "createdAt": "2025-06-04T00:00:00Z",
+            "mergedAt": "2025-06-04T00:10:00Z",
+            "author": { "login": "renovate[bot]" },
+            "reviews": { "nodes": [] },
+            "comments": { "nodes": [] }
+          },
+          {
             "createdAt": "2025-06-05T00:00:00Z",
             "mergedAt": null,
             "author": { "login": "dan" },

@@ -1087,6 +1087,15 @@ mod types {
             crate::sections::responses::Responses::decl(&cfg),
             crate::sections::responses::IssueResponses::decl(&cfg),
             crate::sections::responses::PullResponses::decl(&cfg),
+            crate::sections::risk::Risk::decl(&cfg),
+            crate::sections::risk::Hotspot::decl(&cfg),
+            crate::sections::risk::CoupledRow::decl(&cfg),
+            crate::sections::risk::OwnerShare::decl(&cfg),
+            crate::sections::risk::DepartedFolder::decl(&cfg),
+            crate::sections::risk::Island::decl(&cfg),
+            crate::sections::risk::FolderOwners::decl(&cfg),
+            crate::sections::codeowners::CodeOwners::decl(&cfg),
+            crate::sections::codeowners::OwnerRule::decl(&cfg),
         ] {
             out.push_str("\nexport ");
             out.push_str(&decl);

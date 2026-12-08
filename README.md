@@ -91,6 +91,7 @@ once it runs.
 | `commitscape share [path]` | A locked link to this repository's Report, for any browser; `--list` and `--delete <link>` manage them |
 | `commitscape surviving [path] --person <id>` | A person's Surviving Lines: the lines at the head that blame gives them, reformats passed through |
 | `commitscape health <owner/name>` | Whether a GitHub project is alive and whether it depends on one person |
+| `commitscape codeowners [path] --out .github/CODEOWNERS` | A CODEOWNERS file from who made the commits under each folder; `--check` exits 1 when the file there is out of date |
 
 `--help` on any command lists every option.
 

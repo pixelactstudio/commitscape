@@ -342,15 +342,17 @@ pub fn run(args: ShareArgs) -> anyhow::Result<()> {
         false,
         None,
     )?;
-    if let Some(repo) = &repo {
-        let g = gathered(repo, remote.as_ref(), client.as_ref());
-        match &g.github {
-            GitHubAsked::Failed(why) => {
-                eprintln!("GitHub did not answer, so the Report goes without it: {why}")
-            }
-            GitHubAsked::Read | GitHubAsked::NotAsked(_) => {}
+    let asked = match &repo {
+        Some(repo) => {
+            let g = gathered(repo, remote.as_ref(), client.as_ref());
+            report.extra.extend(g.answers);
+            g.github
         }
-        report.extra.extend(g.answers);
+        None if args.common.offline => GitHubAsked::NotAsked("--offline was given".into()),
+        None => GitHubAsked::NotAsked("the repository could not be read for its remote".into()),
+    };
+    if let Some(line) = without_responses(&asked) {
+        eprintln!("{line}");
     }
     let json = commitscape_report::report::data(report);
     let shared = upload(&name, &json, args.expires, &args.common)?;
@@ -378,6 +380,18 @@ fn asks_github(remote: Option<&Remote>, token: bool, offline: bool) -> Option<St
     } else {
         "  GitHub is not asked how quickly issues and pull requests are answered: there is no GITHUB_TOKEN, GH_TOKEN or gh sign-in.".to_string()
     })
+}
+
+fn without_responses(asked: &GitHubAsked) -> Option<String> {
+    match asked {
+        GitHubAsked::Read => None,
+        GitHubAsked::NotAsked(why) => Some(format!(
+            "The Report goes without response times: GitHub was not asked ({why})."
+        )),
+        GitHubAsked::Failed(why) => Some(format!(
+            "The Report goes without response times: GitHub did not answer ({why})."
+        )),
+    }
 }
 
 fn explain(name: &str, site: &str, hours: u32, github: Option<&str>) -> String {

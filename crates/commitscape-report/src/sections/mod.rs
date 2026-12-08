@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use commitscape_core::{AuthorId, Index};
@@ -14,13 +14,19 @@ use crate::report::Report;
 use crate::screens::key;
 
 pub mod affiliation;
+pub mod codeowners;
 pub mod head;
 pub mod responses;
+pub mod risk;
+#[cfg(test)]
+mod scripted;
 pub mod vitals;
 
 pub type Asked = BTreeMap<String, String>;
 
-pub const WINDOWED: &[&str] = &[];
+pub const ACTIVE_DAYS: i64 = 180;
+
+pub const WINDOWED: &[&str] = &[risk::PATH, codeowners::PATH];
 
 pub const UNWINDOWED: &[&str] = &[vitals::PATH];
 
@@ -124,6 +130,21 @@ impl Held for Fresh {
     }
 }
 
+/// The people who are Active at the anchor: each Author Identity, never a Bot, with a non-Merge Commit in the 180 days up to it.
+pub fn active(index: &Index, anchor: i64) -> HashSet<AuthorId> {
+    let since = anchor - ACTIVE_DAYS * 86_400;
+    let start = index.commits.partition_point(|c| c.time < since);
+    index
+        .commits
+        .get(start..)
+        .unwrap_or(&[])
+        .iter()
+        .filter(|c| c.time <= anchor && !c.is_merge())
+        .filter_map(|c| index.author_of(c))
+        .filter(|&id| !index.authors.is_bot(id))
+        .collect()
+}
+
 fn value(answer: impl Serialize) -> Option<Value> {
     serde_json::to_value(answer).ok()
 }
@@ -178,8 +199,12 @@ fn windowed(
     path: &str,
     asked: &Asked,
 ) -> Option<Value> {
-    let _ = (input, held, a, label, path, asked);
-    None
+    let _ = asked;
+    match path {
+        risk::PATH => value(risk::Risk::of(input, held, a, label)),
+        codeowners::PATH => value(codeowners::CodeOwners::of(input, held, a, label)),
+        _ => None,
+    }
 }
 
 /// One Section's answer: a Window Section for the Window `asked` names, an unwindowed one for the whole history to the anchor; None for any other path.

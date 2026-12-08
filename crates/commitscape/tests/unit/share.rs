@@ -83,3 +83,16 @@ fn the_explanation_says_what_github_is_asked_and_with_whose_token() {
     assert_eq!(asks_github(None, true, false), None);
     assert!(!explain("rocket", "https://example.com", 1, None).contains("GitHub is"));
 }
+
+#[test]
+fn a_report_without_response_times_says_so() {
+    assert_eq!(without_responses(&GitHubAsked::Read), None);
+    let not_asked =
+        without_responses(&GitHubAsked::NotAsked("--offline was given".into())).expect("said");
+    assert!(not_asked.contains("without response times"), "{not_asked}");
+    assert!(not_asked.contains("--offline"), "{not_asked}");
+    let failed =
+        without_responses(&GitHubAsked::Failed("GitHub answered 502".into())).expect("said");
+    assert!(failed.contains("did not answer"), "{failed}");
+    assert_eq!(not_asked.lines().count(), 1);
+}

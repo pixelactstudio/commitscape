@@ -77,3 +77,21 @@ export type Responses = { read_at: number, archived: boolean, stars: number, iss
 export type IssueResponses = { asked: number, answered: number, typical_hours: number | null, };
 
 export type PullResponses = { opened: number, reviewed: number, typical_review_hours: number | null, merged: number, typical_merge_hours: number | null, };
+
+export type Risk = { window: string, hotspots: Array<Hotspot>, coupling: Array<CoupledRow>, departed: Array<DepartedFolder>, islands: Array<Island>, folders: Array<FolderOwners>, };
+
+export type Hotspot = { path: string, lines: number, churn: number, score: number, last_touched: number, owners: Array<PersonCommits>, };
+
+export type CoupledRow = { first: string, second: string, together: number, degree: number, first_given_second: number, second_given_first: number, };
+
+export type OwnerShare = { person: PersonRef, commits: number, share: number, active: boolean, };
+
+export type DepartedFolder = { folder: string, lines: number, commits: number, departed_share: number, owners: Array<OwnerShare>, };
+
+export type Island = { folder: string, lines: number, commits: number, owner: OwnerShare, };
+
+export type FolderOwners = { folder: string, commits: number, bus_factor: number, owners: Array<OwnerShare>, };
+
+export type CodeOwners = { window: string, text: string, rules: Array<OwnerRule>, };
+
+export type OwnerRule = { pattern: string, owners: Array<PersonRef>, };

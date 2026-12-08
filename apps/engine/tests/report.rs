@@ -2,7 +2,8 @@
 
 mod common;
 
-use commitscape_report::sections::{GATHERED_KEYS, HEAD_KEYS, UNWINDOWED};
+use commitscape_metrics::Span;
+use commitscape_report::sections::{GATHERED_KEYS, HEAD_KEYS, UNWINDOWED, WINDOWED};
 use serde_json::{json, Map, Value};
 
 const FIXTURES: &[&str] = &[
@@ -42,6 +43,15 @@ async fn compare(fixture: &str) {
             data.contains_key(&format!("{path}?")),
             "{fixture}: the Report has no {path}?"
         );
+    }
+    for path in WINDOWED {
+        for span in Span::EVERY {
+            assert!(
+                data.contains_key(&format!("{path}?window={}", span.label())),
+                "{fixture}: the Report has no {path} for {}",
+                span.label()
+            );
+        }
     }
     let mut asked = 0;
     let mut differences = Vec::new();

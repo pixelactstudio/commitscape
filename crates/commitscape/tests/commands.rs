@@ -232,3 +232,48 @@ fn gather_with_no_token_writes_null_responses_and_asks_nobody() {
         serde_json::from_slice(&std::fs::read(&out).expect("written")).expect("JSON");
     assert_eq!(written, serde_json::json!({ "/api/responses?": null }));
 }
+
+#[test]
+fn codeowners_check_fails_on_a_stale_file_and_passes_after_out() {
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let file = dir.path().join(".github").join("CODEOWNERS");
+    let codeowners = |extra: &[&str]| {
+        commitscape()
+            .args([
+                "codeowners",
+                "--no-cache",
+                "--window",
+                "all",
+                "--anchor",
+                "1705798800",
+                "--out",
+            ])
+            .arg(&file)
+            .args(extra)
+            .arg(fixture("ownership"))
+            .output()
+            .expect("running commitscape")
+    };
+    let missing = codeowners(&["--check"]);
+    assert_eq!(missing.status.code(), Some(1));
+    let wrote = codeowners(&[]);
+    assert!(
+        wrote.status.success(),
+        "{}",
+        String::from_utf8_lossy(&wrote.stderr)
+    );
+    let text = std::fs::read_to_string(&file).expect("written");
+    assert!(text.contains("/alpha/ alice@example.com"), "{text}");
+    assert!(text.contains("named by their email address"), "{text}");
+    let fresh = codeowners(&["--check"]);
+    assert_eq!(
+        fresh.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&fresh.stderr)
+    );
+    std::fs::write(&file, text.replace("/alpha/", "/gamma/")).expect("changed");
+    let stale = codeowners(&["--check"]);
+    assert_eq!(stale.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&stale.stderr).contains("--out"));
+}

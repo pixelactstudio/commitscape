@@ -59,6 +59,15 @@ describe("Gathered Sections on the Site", () => {
     expect(asked).toEqual([]);
   });
 
+  test("a Gathered path asked with params answers the stored key without them", async () => {
+    const { deps, asked } = await setUp();
+    await stored(deps, {});
+    expect(await reportEntry(deps, withToken(), "acme", "rocket", "/api/responses?window=30d")).toEqual({ stars: 7 });
+    const sent = await reportAnswer(deps, withToken(), "acme", "rocket", "/api/responses?window=30d", null);
+    expect(sent.packed ? await jsonOf(sent.packed) : null).toEqual({ stars: 7 });
+    expect(asked).toEqual([]);
+  });
+
   test("a gather where GitHub was not asked is asked again for a viewer with a token, still answering the stored one", async () => {
     const { deps, asked } = await setUp();
     await stored(deps, { github: "not_asked" }, { [KEY]: null });
