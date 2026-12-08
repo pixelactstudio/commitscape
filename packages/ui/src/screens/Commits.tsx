@@ -6,7 +6,7 @@ import { Switch } from "@astryxdesign/core/Switch";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { CalendarRange, Clock, FileCode, FolderTree, GitMerge, Search, Tag, Users, X } from "lucide-react";
-import { UNKNOWN_PERSON, type CommitPage, type CommitQuery, type CommitRow as Row, type People, type PersonRef } from "@commitscape/data";
+import { UNKNOWN_PERSON, type CommitPage, type CommitQuery, type Activity, type CommitRow as Row, type People, type PersonRef } from "@commitscape/data";
 import { Face } from "../components/Face";
 import { Key } from "../components/Key";
 import { Name } from "../components/Name";
@@ -158,7 +158,7 @@ export function Commits({ meta, route, params, go }: ScreenProps) {
       <Explain>
         Every word typed must appear in a commit’s subject line, or in the name or GitHub login of who made it, in any case. The kind, the person and the Window narrow it further; the folder filter cannot, as the list
         keeps no files. They come fifty at a time, newest first, and more load as you scroll. Lines are what the commit added and removed{first.lines ? "" : ", once they are counted"}. The time is the hour on the
-        author’s own clock.
+        author’s own clock; when the commit landed on another day than it was written, that day shows under it.
       </Explain>
     </ScreenFrame>
   );
@@ -204,6 +204,9 @@ function CommitFilters({
   const who = route.who ?? route.person;
   const everyone = useLazyData<People>("/api/people", params);
   const listed = (everyone.data?.people ?? []).slice(0, 300).map((r) => ({ id: r.person.id, name: r.person.name, login: r.person.login, commits: r.commits }));
+  const activity = useLazyData<Activity>("/api/activity", params);
+  const scopes = (activity.data?.scopes ?? []).map((s) => ({ value: s.scope, label: s.scope, description: many(s.commits, "commit", "commits") as string | undefined }));
+  if (route.scope && !scopes.some((s) => s.value === route.scope)) scopes.unshift({ value: route.scope, label: route.scope, description: undefined });
   const chosen = who === undefined ? undefined : people[String(who)];
   if (who !== undefined && !listed.some((p) => p.id === who) && chosen) listed.unshift({ id: chosen.id, name: chosen.name, login: chosen.login, commits: 0 });
   return (
@@ -244,6 +247,22 @@ function CommitFilters({
           options={first.kinds.map((k, i) => ({ value: String(i), label: k }))}
         />
       </ToolbarField>
+      {scopes.length > 0 && (
+        <ToolbarField kind="option">
+          <Selector
+            label="Scope"
+            isLabelHidden
+            hasClear
+            hasSearch
+            searchPlaceholder="Find a scope"
+            placeholder="Every scope"
+            width="100%"
+            value={route.scope ?? null}
+            onChange={(v: string | null) => go({ scope: v ?? undefined }, true)}
+            options={scopes}
+          />
+        </ToolbarField>
+      )}
       <Switch size="sm" label="Hide merges" value={route.merges === "out"} onChange={(on: boolean) => go({ merges: on ? "out" : undefined }, true)} />
       <Switch size="sm" label="Other branches too" value={route.branches === "all"} onChange={(on: boolean) => go({ branches: on ? "all" : undefined }, true)} />
       {filtered && <Button label="Clear filters" variant="ghost" size="sm" onClick={onClear} />}
@@ -368,6 +387,11 @@ const CommitRow = memo(function CommitRow({
           <span className="type-caption tnum" title="The hour on the author’s own clock">
             {hhmm(row.at, row.offset)}
           </span>
+          {date(row.landed + row.offset * 60) !== date(when) && (
+            <span className="type-caption tnum" title="When the commit landed in the history; the Window places it by this day">
+              landed {date(row.landed + row.offset * 60)}
+            </span>
+          )}
         </span>
       </td>
       <td className="hidden px-3 py-0 @min-[40rem]:table-cell">
@@ -380,6 +404,11 @@ const CommitRow = memo(function CommitRow({
               <span className="inline-flex flex-none text-secondary" title="A merge commit">
                 <GitMerge size={ICON.sm} aria-hidden />
                 <span className="sr-only">Merge: </span>
+              </span>
+            )}
+            {!row.mainline && (
+              <span className="flex-none" title="Not on the default branch: it reached the history from another branch">
+                <Pill tone="quiet">other branch</Pill>
               </span>
             )}
             {kind && kind !== "other" && (
