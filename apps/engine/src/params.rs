@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use commitscape_metrics::{Span, Window};
+use commitscape_report::lists::{self, Ask};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -17,11 +18,12 @@ pub type Params = BTreeMap<String, Option<Param>>;
 
 pub type Asked = BTreeMap<String, Param>;
 
-const ASKED: [&str; 8] = ["window", "from", "to", "id", "path", "top", "base", "tag"];
+const ASKED: [&str; 13] = [
+    "window", "from", "to", "id", "path", "base", "tag", "list", "top", "offset", "sort", "prefix",
+    "roles",
+];
 
-const LISTS: [&str; 2] = ["/api/people", "/api/overview"];
-
-pub const TOP_MAX: f64 = 1000.0;
+pub const TOP_MAX: f64 = lists::TOP_MAX as f64;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Asking {
@@ -227,39 +229,59 @@ pub fn window_of(anchor: i64, asked: &Asked) -> Option<Asking> {
     })
 }
 
-/// How many of an answer's people a request asks for, as `topOf` reads it.
+/// How many rows of a list a request asks for, as `topOf` reads it: a whole number up to a thousand.
 pub fn top_of(asked: &Asked) -> Option<usize> {
     let n = asked.get("top")?.number();
     (n.is_finite() && n.fract() == 0.0 && (0.0..=TOP_MAX).contains(&n)).then_some(n as usize)
 }
 
-/// Whether `top` cuts the answers of a path.
-pub fn cuts(path: &str) -> bool {
-    LISTS.contains(&path)
+/// How many rows of a list a request skips, as `offsetOf` reads it: a whole number, else none.
+pub fn offset_of(asked: &Asked) -> usize {
+    let n = asked.get("offset").map_or(0.0, Param::number);
+    if n.is_finite() && n.fract() == 0.0 && n >= 0.0 {
+        n.min(u32::MAX as f64) as usize
+    } else {
+        0
+    }
 }
 
-/// An answer cut to its first `top` people with `count` saying how many it listed, as `limited` cuts it.
-pub fn limited(path: &str, top: Option<usize>, mut value: Value) -> Value {
-    let Some(top) = top else {
-        return value;
-    };
-    if !cuts(path) {
-        return value;
+/// The page of one list a request asks for, as `askOf` reads it.
+pub fn ask_of(asked: &Asked) -> Ask {
+    let text = |k: &str| asked.get(k).map(Param::text).filter(|t| !t.is_empty());
+    Ask {
+        list: text("list"),
+        top: top_of(asked),
+        offset: offset_of(asked),
+        sort: text("sort").filter(|s| lists::is_sort(s)),
+        prefix: text("prefix"),
+        roles: text("roles").and_then(|r| lists::roles_of(&r)),
     }
-    let Some(object) = value.as_object_mut() else {
-        return value;
-    };
-    let Some(Value::Array(people)) = object.get_mut("people") else {
-        return value;
-    };
-    let count = people.len();
-    people.truncate(top);
-    object.insert("count".to_string(), Value::from(count));
+}
+
+/// A request's asked params without the ones that page a list, as the whole answer is kept.
+pub fn uncut(asked: &Asked) -> Asked {
+    asked
+        .iter()
+        .filter(|(k, _)| !lists::PARAMS.contains(&k.as_str()))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect()
+}
+
+/// Whether an answer's path holds lists that are cut.
+pub fn cuts(path: &str) -> bool {
+    lists::cuts(path)
+}
+
+/// An answer with every list cut to one page and its total under `lists`, as `limited` cuts it: the list `ask` names (the path's first when it names none) as asked, the rest by their defaults.
+pub fn limited(path: &str, ask: &Ask, mut value: Value) -> Value {
+    lists::cut(path, &mut value, ask, false);
     value
 }
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::indexing_slicing)]
+
     use super::*;
     use serde_json::json;
 
@@ -318,6 +340,7 @@ mod tests {
             ("top".to_string(), Some(Param::Number(0.0))),
             ("base".to_string(), text("v1.0.0")),
             ("tag".to_string(), text("v1.1.0")),
+            ("roles".to_string(), text("")),
         ]
         .into_iter()
         .collect();
@@ -325,6 +348,14 @@ mod tests {
         assert_eq!(
             asked.keys().map(String::as_str).collect::<Vec<_>>(),
             ["base", "id", "tag", "top", "window"]
+        );
+        let paging: Params = ["list", "offset", "sort", "prefix", "roles", "top"]
+            .into_iter()
+            .map(|k| (k.to_string(), text("x")))
+            .collect();
+        assert_eq!(
+            asked_of_paging(&paging),
+            ["list", "offset", "prefix", "roles", "sort", "top"]
         );
         assert_eq!(
             key("/api/person", &asked),
@@ -436,15 +467,68 @@ mod tests {
         assert_eq!(top_of(&Asked::new()), None);
     }
 
+    fn asked_of_paging(params: &Params) -> Vec<String> {
+        asked(params).into_keys().collect()
+    }
+
     #[test]
-    fn lists_are_cut_to_their_first_people_and_say_how_many() {
+    fn a_page_of_a_list_is_read_from_its_params() {
+        let ask = ask_of(&asking(&[
+            ("list", Param::Text("coupling".into())),
+            ("top", Param::Text("200".into())),
+            ("offset", Param::Text("50".into())),
+            ("sort", Param::Text("-together".into())),
+            ("prefix", Param::Text("src/".into())),
+            ("roles", Param::Text("code,test".into())),
+        ]));
+        assert_eq!(ask.list.as_deref(), Some("coupling"));
+        assert_eq!((ask.top, ask.offset), (Some(200), 50));
+        assert_eq!(ask.sort.as_deref(), Some("-together"));
+        assert_eq!(ask.prefix.as_deref(), Some("src/"));
+        assert_eq!(ask.roles.map(|r| r.len()), Some(2));
+        let bad = ask_of(&asking(&[
+            ("offset", Param::Text("-3".into())),
+            ("sort", Param::Text("a b".into())),
+            ("roles", Param::Text("nope".into())),
+        ]));
+        assert_eq!(bad, Ask::default());
+        let kept = uncut(&asking(&[
+            ("window", Param::Text("all".into())),
+            ("top", Param::Number(5.0)),
+            ("roles", Param::Text("all".into())),
+        ]));
+        assert_eq!(kept.keys().collect::<Vec<_>>(), ["window"]);
+    }
+
+    #[test]
+    fn lists_are_cut_to_a_page_and_say_their_total() {
         let value = json!({ "window": "all", "people": [1, 2, 3], "bots": [4, 5] });
+        let two = Ask {
+            top: Some(2),
+            ..Ask::default()
+        };
+        let cut = limited("/api/people", &two, value.clone());
+        assert_eq!(cut["people"], json!([1, 2]));
+        assert_eq!(cut["bots"], json!([4, 5]));
+        assert_eq!(cut["lists"]["people"]["total"], 3);
+        assert_eq!(cut["lists"]["people"]["shown"], 2);
         assert_eq!(
-            limited("/api/people", Some(2), value.clone()),
-            json!({ "window": "all", "people": [1, 2], "bots": [4, 5], "count": 3 })
+            limited("/api/people", &Ask::default(), value.clone())["people"],
+            json!([1, 2, 3])
         );
-        assert_eq!(limited("/api/people", None, value.clone()), value);
-        assert_eq!(limited("/api/activity", Some(1), value.clone()), value);
-        assert_eq!(limited("/api/overview", Some(1), json!([1])), json!([1]));
+        assert_eq!(limited("/api/activity", &two, value.clone()), value);
+        assert_eq!(limited("/api/overview", &two, json!([1])), json!([1]));
+        let risk = json!({ "hotspots": (0..80).map(|i| json!({ "path": format!("f{i}"), "role": "code" })).collect::<Vec<_>>() });
+        let page = limited(
+            "/api/risk",
+            &ask_of(&asking(&[
+                ("top", Param::Text("200".into())),
+                ("offset", Param::Text("50".into())),
+            ])),
+            risk,
+        );
+        assert_eq!(page["hotspots"].as_array().map(Vec::len), Some(30));
+        assert_eq!(page["hotspots"][0]["path"], "f50");
+        assert_eq!(page["lists"]["hotspots"]["total"], 80);
     }
 }

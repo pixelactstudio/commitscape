@@ -239,13 +239,15 @@ async fn answers_are_the_reports_screens_for_any_window() {
     assert_eq!(overview["commits"], 3);
     assert_eq!(overview["people"].as_array().map(Vec::len), Some(2));
     assert!(overview.get("count").is_none());
+    assert_eq!(overview["lists"]["people"]["total"], 2);
 
     let (_, people) = ask(
         &s.app,
         json!({ "pack": ROCKET, "path": "/api/people", "params": { "top": "1" } }),
     )
     .await;
-    assert_eq!(people["count"], 2);
+    assert_eq!(people["lists"]["people"]["total"], 2);
+    assert_eq!(people["lists"]["people"]["shown"], 1);
     assert_eq!(people["people"].as_array().map(Vec::len), Some(1));
     let ada = &people["people"][0];
     assert_eq!(ada["person"]["name"], "Ada");
@@ -354,12 +356,69 @@ async fn a_pack_of_the_format_before_answers_as_the_same_pack_does_unpacked() {
 }
 
 #[tokio::test]
+async fn every_list_says_its_total_and_any_page_of_it_can_be_asked() {
+    let s = setup().await;
+    let people = |params: Value| {
+        let app = &s.app;
+        async move {
+            ask(
+                app,
+                json!({ "pack": ROCKET, "path": "/api/people", "params": params }),
+            )
+            .await
+            .1
+        }
+    };
+    let whole = people(json!({ "window": "all" })).await;
+    assert_eq!(whole["lists"]["people"]["total"], 2);
+    assert_eq!(whole["lists"]["people"]["complete"], true);
+    let second = people(json!({ "window": "all", "top": "1", "offset": "1" })).await;
+    assert_eq!(second["people"], json!([whole["people"][1]]));
+    assert_eq!(second["lists"]["people"]["offset"], 1);
+    assert_eq!(second["lists"]["people"]["total"], 2);
+    let fewest = people(json!({ "window": "all", "sort": "commits", "list": "people" })).await;
+    assert_eq!(fewest["people"][0], whole["people"][1]);
+    assert_eq!(fewest["lists"]["people"]["sort"], "commits");
+    let (status, risk) = ask(
+        &s.app,
+        json!({ "pack": ROCKET, "path": "/api/risk", "params": { "window": "all" } }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    for list in ["hotspots", "coupling", "departed", "islands", "folders"] {
+        let total = risk["lists"][list]["total"].as_u64().unwrap();
+        assert!(
+            risk[list].as_array().unwrap().len() as u64 <= total,
+            "{list}"
+        );
+    }
+    assert_eq!(risk["lists"]["hotspots"]["roles"], json!(["code"]));
+    let (_, one) = ask(
+        &s.app,
+        json!({ "pack": ROCKET, "path": "/api/risk", "params": { "window": "all", "list": "folders", "top": 1, "roles": "all" } }),
+    )
+    .await;
+    let folders = risk["lists"]["folders"]["total"].as_u64().unwrap();
+    assert_eq!(
+        one["folders"].as_array().map(|f| f.len() as u64),
+        Some(folders.min(1))
+    );
+    assert_eq!(
+        one["lists"]["folders"]["total"],
+        risk["lists"]["folders"]["total"]
+    );
+    assert_eq!(one["lists"]["hotspots"], risk["lists"]["hotspots"]);
+}
+
+#[tokio::test]
 async fn the_standard_screens_worked_out_ahead_are_the_engines_answers() {
     let s = setup().await;
     let screens = commitscape_report::screens::standard(&pack("acme/rocket"));
     assert_eq!(screens.len(), 14);
-    for (key, want) in screens {
+    for (key, whole) in screens {
         let (path, query) = key.split_once('?').unwrap();
+        let mut want = whole;
+        commitscape_report::lists::cut(path, &mut want, &Default::default(), false);
         let params: serde_json::Map<String, Value> = query
             .split('&')
             .filter(|q| !q.is_empty())
@@ -635,8 +694,14 @@ async fn commits_are_searched_by_their_words_in_the_engine_as_the_commit_list_se
         search(json!({ "scope": "core" })).await["shas"],
         json!([newest_first[2]])
     );
-    assert_eq!(search(json!({ "scope": "CORE", "kind": 0 })).await["total"], 1);
-    assert_eq!(search(json!({ "scope": "core", "kind": 1 })).await["total"], 0);
+    assert_eq!(
+        search(json!({ "scope": "CORE", "kind": 0 })).await["total"],
+        1
+    );
+    assert_eq!(
+        search(json!({ "scope": "core", "kind": 1 })).await["total"],
+        0
+    );
     assert_eq!(search(json!({ "scope": "elsewhere" })).await["total"], 0);
     assert_eq!(
         search(json!({ "q": "bob" })).await["shas"],
@@ -935,7 +1000,7 @@ async fn a_packs_standard_screens_are_answered_from_what_its_build_stored_beside
     )
     .await;
     assert_eq!(people["people"].as_array().map(Vec::len), Some(1));
-    assert_eq!(people["count"], json!(2));
+    assert_eq!(people["lists"]["people"]["total"], json!(2));
     let (_, worked_out) = ask(
         &s.app,
         json!({ "pack": ROCKET, "path": "/api/overview", "params": { "window": "1y" } }),
