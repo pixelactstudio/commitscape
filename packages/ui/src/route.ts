@@ -102,6 +102,10 @@ export type Route = {
   base?: string;
   status?: string;
   eco?: string;
+  prio?: string;
+  level?: string;
+  use?: string;
+  find?: string;
   roles?: string;
   froles?: string;
   fpage?: number;
@@ -116,7 +120,7 @@ export const NO_DRILL: Drill = { who: undefined, since: undefined, until: undefi
 export const NO_GIT: Pick<Route, "line" | "pr" | "page" | "branch" | "state" | "by" | "tab" | "author" | "prefix" | "bots" | "label" | "size" | "review" | "stale" | "draft"> = { line: undefined, pr: undefined, page: undefined, branch: undefined, state: undefined, by: undefined, tab: undefined, author: undefined, prefix: undefined, bots: undefined, label: undefined, size: undefined, review: undefined, stale: undefined, draft: undefined };
 
 const NUMBERS = ["from", "to", "person", "id", "who", "since", "until", "weekday", "hour", "at", "line", "pr", "page", "fpage"] as const;
-const TEXTS = ["window", "folder", "path", "file", "q", "merges", "branches", "kind", "scope", "rank", "card", "concept", "cam", "branch", "under", "state", "by", "tab", "code", "win", "view", "author", "prefix", "bots", "lens", "label", "size", "review", "stale", "draft", "tag", "base", "status", "eco", "roles", "froles", "family", "channel"] as const;
+const TEXTS = ["window", "folder", "path", "file", "q", "merges", "branches", "kind", "scope", "rank", "card", "concept", "cam", "branch", "under", "state", "by", "tab", "code", "win", "view", "author", "prefix", "bots", "lens", "label", "size", "review", "stale", "draft", "tag", "base", "status", "eco", "prio", "level", "use", "find", "roles", "froles", "family", "channel"] as const;
 
 export function toRoute(search: Record<string, unknown>): Route {
   const screen = (SCREENS as readonly unknown[]).includes(search.screen) ? (search.screen as Screen) : "overview";
@@ -145,7 +149,8 @@ export function screenRoute(route: Route, screen: Screen): Route {
   if (screen === "code") return { ...route, code: route.code ?? "/", win: undefined };
   const fromGit = GIT_SCREENS.includes(route.screen);
   const fromRisk = route.screen === "risk" ? { rank: undefined, lens: undefined, roles: undefined, froles: undefined, fpage: undefined } : {};
-  return { ...route, screen, id: undefined, file: undefined, tag: undefined, base: undefined, family: undefined, channel: undefined, status: undefined, eco: undefined, ...fromRisk, ...NO_DRILL, ...NO_GIT, ...(fromGit ? { q: undefined } : {}), ...(route.screen === "code" ? { path: undefined } : {}), ...(route.code ? { line: route.line } : {}) };
+  const fromDeps = route.screen === "deps" ? { prio: undefined, level: undefined, use: undefined, find: undefined } : {};
+  return { ...route, screen, id: undefined, file: undefined, tag: undefined, base: undefined, family: undefined, channel: undefined, status: undefined, eco: undefined, ...fromRisk, ...fromDeps, ...NO_DRILL, ...NO_GIT, ...(fromGit ? { q: undefined } : {}), ...(route.screen === "code" ? { path: undefined } : {}), ...(route.code ? { line: route.line } : {}) };
 }
 
 /** A route as an address's query string, with a leading "?" when it has anything in it. */
