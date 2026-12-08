@@ -2,10 +2,13 @@ use std::collections::{HashMap, HashSet};
 use std::io::Write;
 
 use commitscape_core::{CommitFlags, FileId, Oid, SignatureId};
+use commitscape_metrics::{Analysis, Window};
 use serde::Serialize;
 
 use crate::export::Files;
 use crate::pack::Pack;
+use crate::presence::{Lasts, Presence};
+use crate::sections::risk::summary::main_owners;
 
 const REACHABLE: u8 = 8;
 
@@ -32,6 +35,10 @@ pub struct FileRow {
     pub generated: bool,
     pub lockfile: bool,
     pub lines: Option<u32>,
+    pub complexity: Option<u32>,
+    pub owner: Option<u32>,
+    #[serde(rename = "ownerState")]
+    pub owner_state: u8,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -168,15 +175,41 @@ mod erased {
     }
 }
 
+fn state_byte(state: Presence) -> u8 {
+    match state {
+        Presence::Active => 1,
+        Presence::Quiet => 2,
+        Presence::Gone => 3,
+    }
+}
+
 fn files(pack: &Pack) -> Vec<FileRow> {
     let index = &pack.index;
     let facts = Files::of(index);
     let loc: HashMap<FileId, u32> = index.head.iter().map(|h| (h.file, h.loc)).collect();
+    let complexity: HashMap<FileId, u32> = index
+        .head
+        .iter()
+        .filter(|h| h.class.is_code())
+        .map(|h| (h.file, h.indent_levels))
+        .collect();
+    let whole = Analysis::on(
+        index,
+        &pack.mainline,
+        Window::all(pack.anchor),
+        pack.options,
+    );
+    let owners = main_owners(&whole);
+    let lasts = Lasts::of(index, &pack.mainline, pack.anchor);
     (0..index.paths.len())
         .map(|i| {
             let file = FileId(i as u32);
             let f = facts.facts(file);
+            let owner = owners.get(&file).copied();
             FileRow {
+                complexity: complexity.get(&file).copied().filter(|_| f.alive),
+                owner: owner.map(|o| o.0),
+                owner_state: owner.map_or(0, |o| state_byte(lasts.presence(o))),
                 file: file.0,
                 path: f.path,
                 alive: f.alive,
@@ -253,7 +286,7 @@ fn releases(pack: &Pack) -> Vec<(String, i64)> {
 }
 
 const ATLAS_MAGIC: i64 = 0x4153_4331;
-const ATLAS_VERSION: i64 = 1;
+const ATLAS_VERSION: i64 = 2;
 const ROLE: u8 = 7;
 const ALIVE: u8 = 8;
 const GENERATED: u8 = 16;
@@ -429,6 +462,9 @@ pub fn atlas(pack: &Pack) -> std::io::Result<Atlas> {
     let mut info = Vec::with_capacity(ordered.len());
     let mut language = Vec::with_capacity(ordered.len());
     let mut lines = Vec::with_capacity(ordered.len());
+    let mut complexity = Vec::with_capacity(ordered.len());
+    let mut owner = Vec::with_capacity(ordered.len());
+    let mut owner_state = Vec::with_capacity(ordered.len());
     for &file in &ordered {
         let Some(f) = files.get(file as usize) else {
             continue;
@@ -451,6 +487,13 @@ pub fn atlas(pack: &Pack) -> std::io::Result<Atlas> {
             (true, Some(n)) => i64::from(n),
             _ => -1,
         });
+        complexity.push(f.complexity.map_or(-1, i64::from));
+        owner.push(
+            f.owner
+                .and_then(|o| person_index.get(&i64::from(o)).copied())
+                .unwrap_or(-1),
+        );
+        owner_state.push(f.owner_state);
     }
     w.uint(folders.parent.len() as i64)?;
     for (i, parent) in folders.parent.iter().enumerate().skip(1) {
@@ -477,6 +520,15 @@ pub fn atlas(pack: &Pack) -> std::io::Result<Atlas> {
     }
     for &n in &lines {
         w.uint(n + 1)?;
+    }
+    for &n in &complexity {
+        w.uint(n + 1)?;
+    }
+    for &n in &owner {
+        w.uint(n + 1)?;
+    }
+    for &b in &owner_state {
+        w.byte(b);
     }
 
     w.uint(picked.len() as i64)?;

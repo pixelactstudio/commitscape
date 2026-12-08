@@ -308,9 +308,12 @@ pub struct MapBlock {
     pub role: Option<String>,
     pub lines: u64,
     pub files: u32,
+    pub complexity: u64,
+    pub hotspots: u32,
     pub churn: u32,
     pub last_touched: i64,
     pub owner: Option<PersonRef>,
+    pub owner_state: Option<Presence>,
     pub inside: Vec<MapBlock>,
 }
 
@@ -366,21 +369,56 @@ pub struct Shared {
     pub ownership: Ownership,
     pub contributions: Vec<Contribution>,
     pub map: CodeMap,
+    pub hotspots_under: Vec<u32>,
+    pub lasts: Lasts,
+}
+
+fn hotspots_under(map: &CodeMap, hot: &std::collections::HashSet<FileId>) -> Vec<u32> {
+    let mut out: Vec<u32> = map
+        .nodes
+        .iter()
+        .map(|n| u32::from(n.file.is_some_and(|f| hot.contains(&f))))
+        .collect();
+    for i in (1..map.nodes.len()).rev() {
+        let n = out.get(i).copied().unwrap_or(0);
+        if let Some(slot) = map
+            .nodes
+            .get(i)
+            .and_then(|m| m.parent)
+            .and_then(|p| out.get_mut(p))
+        {
+            *slot += n;
+        }
+    }
+    out
 }
 
 impl Shared {
-    /// Works out the contributors, ownership, contributions and code map of one Window.
+    /// Works out the contributors, ownership, contributions and code map of one Window, how many Hotspots each block of the map holds, and when each person last made a commit up to the Window's end.
     pub fn of(a: &Analysis<'_>) -> Shared {
-        let ((contributors, ownership), (lines, map)) = rayon::join(
-            || rayon::join(|| a.contributors(), || a.ownership()),
-            || rayon::join(|| a.lines_by_person(), || a.code_map()),
+        let (((contributors, ownership), (lines, map)), (hot, lasts)) = rayon::join(
+            || {
+                rayon::join(
+                    || rayon::join(|| a.contributors(), || a.ownership()),
+                    || rayon::join(|| a.lines_by_person(), || a.code_map()),
+                )
+            },
+            || {
+                rayon::join(
+                    || crate::sections::risk::hot(a),
+                    || Lasts::of(a.index(), a.mainline().bits(), a.window().to),
+                )
+            },
         );
         let contributions = commitscape_metrics::combine(&contributors, &ownership, &lines);
+        let hot: std::collections::HashSet<FileId> = hot.found.iter().map(|h| h.file).collect();
         Shared {
             contributors,
             ownership,
             contributions,
+            hotspots_under: hotspots_under(&map, &hot),
             map,
+            lasts,
         }
     }
 }
@@ -491,6 +529,18 @@ pub fn window_basis(a: &Analysis<'_>, people: u32) -> WindowBasis {
 }
 
 /// The Role of a file's path as answers write it.
+/// The word a file's class goes by in an answer.
+pub fn class_word(class: FileClass) -> &'static str {
+    match class {
+        FileClass::Source => "source",
+        FileClass::Prose => "prose",
+        FileClass::Generated => "generated",
+        FileClass::Vendored => "vendored",
+        FileClass::Binary => "binary",
+        FileClass::Symlink => "symlink",
+    }
+}
+
 pub fn role_word(path: &[u8]) -> String {
     commitscape_metrics::role_of(path).word().to_string()
 }
@@ -944,13 +994,13 @@ impl MapLevel {
         let at = map.nodes.iter().position(|n| n.path == path)?;
         let block = |i: usize, depth: u8| -> Option<MapBlock> {
             fn build(
-                map: &commitscape_metrics::CodeMap,
+                shared: &Shared,
                 index: &Index,
                 cx: &Context<'_>,
                 i: usize,
                 depth: u8,
             ) -> Option<MapBlock> {
-                let n = map.nodes.get(i)?;
+                let n = shared.map.nodes.get(i)?;
                 Some(MapBlock {
                     name: n.name.clone(),
                     path: n.path.clone(),
@@ -958,21 +1008,24 @@ impl MapLevel {
                     role: n.file.and_then(|f| index.paths.path(f)).map(role_word),
                     lines: n.lines,
                     files: n.files,
+                    complexity: n.complexity,
+                    hotspots: shared.hotspots_under.get(i).copied().unwrap_or(0),
                     churn: n.churn,
                     last_touched: n.last_touched,
                     owner: n.owner.map(|o| cx.person(index, o.author)),
+                    owner_state: n.owner.map(|o| shared.lasts.presence(o.author)),
                     inside: if depth == 0 {
                         Vec::new()
                     } else {
                         n.children
                             .iter()
                             .take(40)
-                            .filter_map(|&c| build(map, index, cx, c, depth - 1))
+                            .filter_map(|&c| build(shared, index, cx, c, depth - 1))
                             .collect()
                     },
                 })
             }
-            build(map, index, cx, i, depth)
+            build(shared, index, cx, i, depth)
         };
         let here = map.nodes.get(at)?;
         Some(MapLevel {
@@ -1002,21 +1055,12 @@ impl File {
         let id = file_named(index, path)?;
         let head = index.head.iter().find(|h| h.file == id);
         let history = a.history_of(id);
-        let (coupled_commits, coupled) = crate::sections::risk::coupling::file_partners(a, coupling, id);
+        let (coupled_commits, coupled) =
+            crate::sections::risk::coupling::file_partners(a, coupling, id);
         Some(File {
             path: path.to_string(),
             lines: head.map(|h| h.loc),
-            class: head.map(|h| {
-                match h.class {
-                    FileClass::Source => "source",
-                    FileClass::Prose => "prose",
-                    FileClass::Generated => "generated",
-                    FileClass::Vendored => "vendored",
-                    FileClass::Binary => "binary",
-                    _ => "symlink",
-                }
-                .to_string()
-            }),
+            class: head.map(|h| class_word(h.class).to_string()),
             role: role_word(index.paths.path(id).unwrap_or_default()),
             churn: a.churn_of(id),
             first_seen: history.map(|h| h.first_seen),
@@ -1357,6 +1401,12 @@ mod types {
             crate::sections::risk::person::PersonHotspot::decl(&cfg),
             crate::sections::risk::person::OnlyFile::decl(&cfg),
             crate::sections::risk::person::PersonKnowledge::decl(&cfg),
+            crate::sections::risk::RiskTrend::decl(&cfg),
+            crate::sections::risk::trend::TrendBasis::decl(&cfg),
+            crate::sections::risk::trend::TrendPoint::decl(&cfg),
+            crate::sections::files::FileTable::decl(&cfg),
+            crate::sections::files::FilesBasis::decl(&cfg),
+            crate::sections::files::FileRow::decl(&cfg),
             crate::sections::codeowners::CodeOwners::decl(&cfg),
             crate::sections::codeowners::OwnerRule::decl(&cfg),
             crate::sections::codeowners::CodeOwnersBasis::decl(&cfg),

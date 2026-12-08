@@ -12,10 +12,12 @@ use crate::presence::{Lasts, Presence, ACTIVE_DAYS, QUIET_DAYS};
 pub mod coupling;
 pub mod person;
 pub mod summary;
+pub mod trend;
 
 pub use coupling::{CoupledFile, CoupledGroup, CouplingKind};
 pub use person::{RiskPerson, PERSON_PATH};
 pub use summary::{Concentration, Knowledge, RiskSummary};
+pub use trend::{RiskTrend, TREND_PATH};
 
 pub const PATH: &str = "/api/risk";
 
@@ -314,7 +316,10 @@ pub fn source_lines(index: &Index) -> HashMap<Vec<u8>, u64> {
 }
 
 /// The people who changed each file in a Window's commits people made (merges and Bulk Commits aside), with their commits on it, most first.
-pub fn people_by_file(a: &Analysis<'_>, only: Option<&HashSet<FileId>>) -> HashMap<FileId, Vec<Owner>> {
+pub fn people_by_file(
+    a: &Analysis<'_>,
+    only: Option<&HashSet<FileId>>,
+) -> HashMap<FileId, Vec<Owner>> {
     let index = a.index();
     let options = a.options();
     let mut counted: HashMap<(FileId, AuthorId), u32> = HashMap::new();
@@ -486,7 +491,9 @@ pub fn periods_of(a: &Analysis<'_>) -> Periods {
     match Buckets::of(a) {
         Some(b) => Periods {
             step: b.step.word().to_string(),
-            starts: (0..b.count as i64).map(|n| b.step.start(b.first + n)).collect(),
+            starts: (0..b.count as i64)
+                .map(|n| b.step.start(b.first + n))
+                .collect(),
         },
         None => Periods {
             step: "month".to_string(),
@@ -593,9 +600,9 @@ fn rows_of(
 
 fn ranked(hotspots: &mut [Hotspot], rank: Rank) {
     match rank {
-        Rank::Lines => hotspots.sort_by(|x, y| {
-            y.score.cmp(&x.score).then_with(|| x.path.cmp(&y.path))
-        }),
+        Rank::Lines => {
+            hotspots.sort_by(|x, y| y.score.cmp(&x.score).then_with(|| x.path.cmp(&y.path)))
+        }
         Rank::Complexity => hotspots.sort_by(|x, y| {
             y.complexity_score
                 .cmp(&x.complexity_score)
@@ -626,7 +633,13 @@ pub fn coupled(a: &Analysis<'_>) -> commitscape_metrics::Coupling {
     )
 }
 
-fn owner_share(index: &Index, cx: &Context<'_>, o: &Owner, whole: u32, lasts: &Lasts) -> OwnerShare {
+pub(crate) fn owner_share(
+    index: &Index,
+    cx: &Context<'_>,
+    o: &Owner,
+    whole: u32,
+    lasts: &Lasts,
+) -> OwnerShare {
     let state = lasts.presence(o.author);
     OwnerShare {
         person: cx.person(index, o.author),
@@ -669,8 +682,10 @@ pub fn areas<'d>(
     lines: &HashMap<Vec<u8>, u64>,
 ) -> Vec<(&'d DirectoryOwnership, f64)> {
     let lines_of = |d: &[u8]| lines.get(d).copied().unwrap_or(0);
-    let listed: Vec<(&DirectoryOwnership, f64)> =
-        listed.into_iter().filter(|(d, _)| !d.dir.is_empty()).collect();
+    let listed: Vec<(&DirectoryOwnership, f64)> = listed
+        .into_iter()
+        .filter(|(d, _)| !d.dir.is_empty())
+        .collect();
     let narrowed: Vec<(&DirectoryOwnership, f64)> = listed
         .iter()
         .filter(|(d, _)| {
@@ -890,7 +905,13 @@ fn outermost_lines<T>(rows: &[T], folder: impl Fn(&T) -> &str, lines: impl Fn(&T
 
 impl Risk {
     /// The Risk map of one Window: a summary, Hotspots ranked by `rank`, Change Coupling (pairs across folders, pairs in one folder, groups of files that all change together, the files coupled to the most others), Code whose owners left and whose owners are quiet (always over the whole history, one row per area), Knowledge Islands, every folder Ownership lists as a tree with its top three owners, and the basis: what the Window held and the thresholds each list needed.
-    pub fn of(input: &Input<'_>, held: &impl Held, a: &Analysis<'_>, label: &str, rank: Rank) -> Risk {
+    pub fn of(
+        input: &Input<'_>,
+        held: &impl Held,
+        a: &Analysis<'_>,
+        label: &str,
+        rank: Rank,
+    ) -> Risk {
         let index = input.index;
         let cx = input.context(label);
         let lasts = Lasts::of(index, input.mainline, input.anchor);
@@ -963,7 +984,9 @@ impl Risk {
         let islands_wider = if has_island(&held_alone, &lasts) {
             None
         } else {
-            wider_where(a, |w| has_island(&held.shared(w).ownership.held_alone(), &lasts))
+            wider_where(a, |w| {
+                has_island(&held.shared(w).ownership.held_alone(), &lasts)
+            })
         };
         let [active, quiet_people, gone] = people_by_state(&all.ownership.directories, &lasts);
         let min_commits = a.options().ownership_min_commits;
@@ -1112,9 +1135,9 @@ mod tests {
     use commitscape_metrics::{Options, Span};
 
     use super::super::scripted::{input, Script, ANCHOR, ANN, BOB, CAT, DAY};
-    use crate::presence::Presence;
     use super::super::Fresh;
     use super::*;
+    use crate::presence::Presence;
 
     fn risk_of(index: &Index, span: Span) -> Risk {
         let a = Analysis::new(index, span.window(ANCHOR), Options::default());
@@ -1330,10 +1353,7 @@ mod tests {
         assert_eq!(ann.state, Presence::Gone);
         assert_eq!(ann.last_commit, Some(ANCHOR - 891 * DAY));
         let owners = &r.basis.owners;
-        assert_eq!(
-            (owners.active, owners.quiet, owners.gone),
-            (1, 1, 1)
-        );
+        assert_eq!((owners.active, owners.quiet, owners.gone), (1, 1, 1));
         assert_eq!((owners.active_days, owners.quiet_days), (180, 365));
     }
 
@@ -1415,7 +1435,10 @@ mod tests {
         assert_eq!((b.score, b.complexity, b.complexity_score), (40, 30, 120));
         assert_eq!(b.complexity_mean, 3.0);
         assert_eq!((a.authors, a.fixes, b.authors, b.fixes), (2, 0, 1, 4));
-        let owner = a.owner.as_ref().map(|o| (o.person.name.as_str(), o.share, o.state));
+        let owner = a
+            .owner
+            .as_ref()
+            .map(|o| (o.person.name.as_str(), o.share, o.state));
         assert_eq!(owner, Some(("Ann", 0.667, Presence::Active)));
         assert_eq!(b.owner.as_ref().map(|o| o.share), Some(1.0));
         assert_eq!(r.periods.step, "month");
@@ -1426,20 +1449,42 @@ mod tests {
         let c = with_rank(&index, Rank::Complexity);
         assert_eq!(c.rank, Rank::Complexity);
         assert_eq!(paths(&c.hotspots), ["src/b.rs", "src/a.rs"]);
-        assert_eq!(paths(&r.clone().ranked(Rank::Complexity).hotspots), ["src/b.rs", "src/a.rs"]);
+        assert_eq!(
+            paths(&r.clone().ranked(Rank::Complexity).hotspots),
+            ["src/b.rs", "src/a.rs"]
+        );
     }
 
     #[test]
     fn the_summary_says_what_share_of_code_and_commits_the_hotspots_hold() {
         let r = with_rank(&hot_script(), Rank::Lines);
         let s = &r.summary;
-        assert_eq!((s.code_files, s.code_lines, s.changed_files, s.changed_lines), (8, 26, 8, 26));
-        assert_eq!((s.hotspots, s.hotspot_lines, s.hotspot_lines_share), (2, 20, 0.769));
-        assert_eq!((s.commits, s.hotspot_commits, s.hotspot_commits_share), (16, 10, 0.625));
-        assert_eq!((s.fix_commits, s.hotspot_fix_commits, s.hotspot_fix_share), (4, 4, 1.0));
-        let top = s.concentration.iter().find(|c| c.busiest == 20).map(|c| (c.files, c.changes, c.share));
+        assert_eq!(
+            (s.code_files, s.code_lines, s.changed_files, s.changed_lines),
+            (8, 26, 8, 26)
+        );
+        assert_eq!(
+            (s.hotspots, s.hotspot_lines, s.hotspot_lines_share),
+            (2, 20, 0.769)
+        );
+        assert_eq!(
+            (s.commits, s.hotspot_commits, s.hotspot_commits_share),
+            (16, 10, 0.625)
+        );
+        assert_eq!(
+            (s.fix_commits, s.hotspot_fix_commits, s.hotspot_fix_share),
+            (4, 4, 1.0)
+        );
+        let top = s
+            .concentration
+            .iter()
+            .find(|c| c.busiest == 20)
+            .map(|c| (c.files, c.changes, c.share));
         assert_eq!(top, Some((2, 10, 0.625)));
-        assert_eq!((s.knowledge.lines, s.knowledge.active, s.knowledge.gone), (26, 26, 0));
+        assert_eq!(
+            (s.knowledge.lines, s.knowledge.active, s.knowledge.gone),
+            (26, 26, 0)
+        );
     }
 
     fn coupled_script() -> Index {
@@ -1465,12 +1510,19 @@ mod tests {
         let g = &r.groups[0];
         assert_eq!(g.folder, "g/");
         assert_eq!(g.files, ["g/one.js", "g/three.js", "g/two.js"]);
-        assert_eq!((g.file_count, g.together, g.commits, g.degree), (3, 6, 6, 1.0));
+        assert_eq!(
+            (g.file_count, g.together, g.commits, g.degree),
+            (3, 6, 6, 1.0)
+        );
         assert_eq!(g.role, "code");
         assert_eq!(
             pairs(&r.coupling),
             [
-                ("src/parser.rs", "tests/parser.rs", CouplingKind::TestWithSource),
+                (
+                    "src/parser.rs",
+                    "tests/parser.rs",
+                    CouplingKind::TestWithSource
+                ),
                 ("lib/z.rs", "src/x.rs", CouplingKind::Pair),
             ]
         );
@@ -1482,14 +1534,25 @@ mod tests {
         assert!(!r.coupling_same_folder[0].cross_folder);
         let s = &r.summary;
         assert_eq!(
-            (s.coupled_pairs, s.cross_folder_pairs, s.same_folder_pairs, s.test_pairs),
+            (
+                s.coupled_pairs,
+                s.cross_folder_pairs,
+                s.same_folder_pairs,
+                s.test_pairs
+            ),
             (3, 2, 1, 1)
         );
         assert_eq!((s.groups, s.grouped_files), (1, 3));
         assert_eq!(r.basis.coupling.grouped_pairs, 3);
         let top = &r.coupled_files[0];
-        assert_eq!((top.path.as_str(), top.partners, top.cross_folder), ("src/x.rs", 2, 1));
-        assert_eq!((top.strongest.as_str(), top.strongest_degree), ("src/y.rs", 0.545));
+        assert_eq!(
+            (top.path.as_str(), top.partners, top.cross_folder),
+            ("src/x.rs", 2, 1)
+        );
+        assert_eq!(
+            (top.strongest.as_str(), top.strongest_degree),
+            ("src/y.rs", 0.545)
+        );
         let index = coupled_script();
         let a = Analysis::new(&index, Span::All.window(ANCHOR), Options::default());
         let input = input(&index, &[]);
@@ -1525,8 +1588,14 @@ mod tests {
         assert_eq!(file.coupled.len(), 1);
         let side = &file.coupled[0];
         assert_eq!(side.path, "src/side.rs");
-        assert_eq!((side.together, side.share, side.partner_share, side.degree), (10, 0.25, 0.25, 0.143));
-        assert_eq!((side.kind, side.strength), (CouplingKind::Pair, Strength::Weak));
+        assert_eq!(
+            (side.together, side.share, side.partner_share, side.degree),
+            (10, 0.25, 0.25, 0.143)
+        );
+        assert_eq!(
+            (side.kind, side.strength),
+            (CouplingKind::Pair, Strength::Weak)
+        );
         let few = Script::new()
             .commits(4, 300, ANN, &["src/core.rs", "src/side.rs"])
             .index();
@@ -1596,19 +1665,35 @@ mod tests {
         assert_eq!((k.without_active_now, k.without_active_after), (20, 61));
         assert_eq!(k.without_active_after_share, 0.859);
         let bob = RiskPerson::of(&a, &cx, &shared, &base, id_of(&index, BOB));
-        let bob = bob.map(|b| (folders(&b.folders, |f| &f.folder).join(","), b.folders[0].alone, folders(&b.files, |f| &f.path).join(",")));
-        assert_eq!(bob, Some(("mix/".to_string(), false, "mix/only.rs".to_string())));
+        let bob = bob.map(|b| {
+            (
+                folders(&b.folders, |f| &f.folder).join(","),
+                b.folders[0].alone,
+                folders(&b.files, |f| &f.path).join(","),
+            )
+        });
+        assert_eq!(
+            bob,
+            Some(("mix/".to_string(), false, "mix/only.rs".to_string()))
+        );
         assert!(RiskPerson::of(&a, &cx, &shared, &base, AuthorId(9_999)).is_none());
         let asked = super::super::Asked::from([
             ("window".to_string(), "all".to_string()),
             ("id".to_string(), id_of(&index, ANN).0.to_string()),
         ]);
         let found = super::super::answer(&input, &Fresh, PERSON_PATH, &asked);
-        assert_eq!(found.and_then(|v| v["hotspots"][0]["path"].as_str().map(String::from)).as_deref(), Some("solo/a.rs"));
+        assert_eq!(
+            found
+                .and_then(|v| v["hotspots"][0]["path"].as_str().map(String::from))
+                .as_deref(),
+            Some("solo/a.rs")
+        );
         let key = format!("/api/risk/person?id={}&window=all", id_of(&index, ANN).0);
         let written = super::super::written(&input);
         assert!(written.iter().any(|(k, _)| *k == key), "{key}");
-        assert!(written.iter().any(|(k, _)| k == "/api/risk?rank=complexity&window=all"));
+        assert!(written
+            .iter()
+            .any(|(k, _)| k == "/api/risk?rank=complexity&window=all"));
     }
 
     #[test]
@@ -1625,11 +1710,20 @@ mod tests {
         let input = input(&index, &[]);
         let shared = api::Shared::of(&a);
         let base = person::Base::of(&a, ANCHOR);
-        let ann = RiskPerson::of(&a, &input.context("all"), &shared, &base, id_of(&index, ANN));
+        let ann = RiskPerson::of(
+            &a,
+            &input.context("all"),
+            &shared,
+            &base,
+            id_of(&index, ANN),
+        );
         let rows: Vec<(String, bool)> = ann
             .map(|p| p.folders.into_iter().map(|f| (f.folder, f.alone)).collect())
             .unwrap_or_default();
-        assert_eq!(rows, [("big/".to_string(), false), ("big/mine/".to_string(), true)]);
+        assert_eq!(
+            rows,
+            [("big/".to_string(), false), ("big/mine/".to_string(), true)]
+        );
     }
 
     #[test]
@@ -1642,7 +1736,11 @@ mod tests {
             .collect();
         assert_eq!(
             rows,
-            [("", None, 0, 71), ("mix/", Some(""), 1, 11), ("solo/", Some(""), 1, 40)]
+            [
+                ("", None, 0, 71),
+                ("mix/", Some(""), 1, 11),
+                ("solo/", Some(""), 1, 40)
+            ]
         );
     }
 
@@ -1659,6 +1757,11 @@ mod tests {
         let year = risk_of(&index, Span::Year);
         assert_eq!(year.periods.step, "month");
         assert_eq!(year.periods.starts.len(), 13);
-        assert_eq!(year.hotspots.first().map(|h| h.churn_by.iter().sum::<u32>()), Some(3));
+        assert_eq!(
+            year.hotspots
+                .first()
+                .map(|h| h.churn_by.iter().sum::<u32>()),
+            Some(3)
+        );
     }
 }

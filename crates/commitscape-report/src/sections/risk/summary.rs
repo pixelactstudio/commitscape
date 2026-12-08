@@ -105,8 +105,14 @@ pub fn concentration(churns: &[u32]) -> Vec<Concentration> {
         .collect()
 }
 
-/// Each file's main owner over the whole history up to the Window's end: the person with the most non-merge, non-bulk commits on the Mainline that changed it, ties to the one with the lower id.
-pub fn main_owners(a: &Analysis<'_>) -> HashMap<FileId, AuthorId> {
+pub struct MainOwner {
+    pub author: AuthorId,
+    pub commits: u32,
+    pub of: u32,
+}
+
+/// Each file's main owner over the whole history up to the Window's end with their commits on it and the commits it had from people: the person with the most non-merge, non-bulk commits on the Mainline that changed it, ties to the one with the lower id.
+pub fn main_owners_counted(a: &Analysis<'_>) -> HashMap<FileId, MainOwner> {
     let index = a.index();
     let options = a.options();
     let mut counted: HashMap<(FileId, AuthorId), u32> = HashMap::new();
@@ -121,14 +127,28 @@ pub fn main_owners(a: &Analysis<'_>) -> HashMap<FileId, AuthorId> {
             *counted.entry((ch.file, person)).or_default() += 1;
         }
     }
-    let mut best: HashMap<FileId, (AuthorId, u32)> = HashMap::new();
+    let mut best: HashMap<FileId, MainOwner> = HashMap::new();
     for ((file, person), n) in counted {
-        let e = best.entry(file).or_insert((person, n));
-        if n > e.1 || (n == e.1 && person < e.0) {
-            *e = (person, n);
+        let e = best.entry(file).or_insert(MainOwner {
+            author: person,
+            commits: n,
+            of: 0,
+        });
+        e.of += n;
+        if n > e.commits || (n == e.commits && person < e.author) {
+            e.author = person;
+            e.commits = n;
         }
     }
-    best.into_iter().map(|(f, (p, _))| (f, p)).collect()
+    best
+}
+
+/// Each file's main owner over the whole history up to the Window's end: the person with the most non-merge, non-bulk commits on the Mainline that changed it, ties to the one with the lower id.
+pub fn main_owners(a: &Analysis<'_>) -> HashMap<FileId, AuthorId> {
+    main_owners_counted(a)
+        .into_iter()
+        .map(|(f, o)| (f, o.author))
+        .collect()
 }
 
 /// Code lines at HEAD by the state of each file's main owner (Active, Quiet, Gone), and the lines of files no person ever changed in a counted commit.
@@ -210,7 +230,12 @@ mod tests {
     fn the_busiest_files_take_their_share_of_the_changes() {
         let churns: Vec<u32> = (1..=20).collect();
         let curve = concentration(&churns);
-        let at = |p: u32| curve.iter().find(|c| c.busiest == p).map(|c| (c.files, c.changes, c.share));
+        let at = |p: u32| {
+            curve
+                .iter()
+                .find(|c| c.busiest == p)
+                .map(|c| (c.files, c.changes, c.share))
+        };
         assert_eq!(at(1), Some((1, 20, 0.095)));
         assert_eq!(at(5), Some((1, 20, 0.095)));
         assert_eq!(at(10), Some((2, 39, 0.186)));
@@ -218,6 +243,8 @@ mod tests {
         assert_eq!(at(50), Some((10, 155, 0.738)));
         let one = concentration(&[0, 7, 0]);
         assert!(one.iter().all(|c| c.files == 1 && c.share == 1.0));
-        assert!(concentration(&[]).iter().all(|c| c.files == 0 && c.share == 0.0));
+        assert!(concentration(&[])
+            .iter()
+            .all(|c| c.files == 0 && c.share == 0.0));
     }
 }

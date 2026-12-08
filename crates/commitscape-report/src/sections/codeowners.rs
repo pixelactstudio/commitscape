@@ -204,13 +204,7 @@ fn last_of(index: &Index, a: &Analysis<'_>) -> Option<i64> {
     let end = index.commits.partition_point(|c| c.time <= to);
     (0..end)
         .rev()
-        .find(|&i| {
-            a.counts_at(i)
-                && index
-                    .commits
-                    .get(i)
-                    .is_some_and(|c| !c.is_merge())
-        })
+        .find(|&i| a.counts_at(i) && index.commits.get(i).is_some_and(|c| !c.is_merge()))
         .and_then(|i| index.commits.get(i))
         .map(|c| c.time)
 }

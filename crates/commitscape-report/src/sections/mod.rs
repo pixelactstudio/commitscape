@@ -16,6 +16,7 @@ use crate::screens::key;
 pub mod affiliation;
 pub mod codeowners;
 pub mod deps;
+pub mod files;
 pub mod head;
 pub mod org;
 pub mod releases;
@@ -29,9 +30,14 @@ pub type Asked = BTreeMap<String, String>;
 
 pub use crate::presence::ACTIVE_DAYS;
 
-pub const WINDOWED: &[&str] = &[risk::PATH, codeowners::PATH];
+pub const WINDOWED: &[&str] = &[risk::PATH, codeowners::PATH, files::PATH];
 
-pub const UNWINDOWED: &[&str] = &[vitals::PATH, releases::LIST_PATH, releases::PATH];
+pub const UNWINDOWED: &[&str] = &[
+    vitals::PATH,
+    releases::LIST_PATH,
+    releases::PATH,
+    risk::TREND_PATH,
+];
 
 pub const HEAD_KEYS: &[&str] = &[affiliation::KEY];
 
@@ -198,6 +204,7 @@ fn windowed(
     match path {
         risk::PATH => value(risk::Risk::of(input, held, a, label, risk::Rank::of(asked))),
         codeowners::PATH => value(codeowners::CodeOwners::of(input, held, a, label)),
+        files::PATH => value(files::FileTable::of(input, a, label)),
         _ => None,
     }
 }
@@ -208,13 +215,20 @@ pub fn answer(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) ->
         vitals::PATH => value(vitals::Vitals::of(input)),
         releases::LIST_PATH => value(releases::Releases::of(input)),
         releases::PATH => value(releases::answer(input, asked)),
+        risk::TREND_PATH => value(risk::RiskTrend::of(input)),
         risk::PERSON_PATH => {
             let (label, window) = window_of(input.anchor, asked)?;
             let id = asked.get("id")?.trim().parse::<u32>().ok()?;
             let a = Analysis::on(input.index, input.mainline, window, input.options);
             let base = risk::person::Base::of(&a, input.anchor);
             let cx = input.context(&label);
-            value(risk::RiskPerson::of(&a, &cx, &held.shared(&a), &base, AuthorId(id))?)
+            value(risk::RiskPerson::of(
+                &a,
+                &cx,
+                &held.shared(&a),
+                &base,
+                AuthorId(id),
+            )?)
         }
         _ if WINDOWED.contains(&path) => {
             let (label, window) = window_of(input.anchor, asked)?;
@@ -249,11 +263,19 @@ fn window_asked(span: Span) -> Asked {
 }
 
 fn risk_written(input: &Input<'_>, span: Span) -> Vec<(String, Value)> {
-    let a = Analysis::on(input.index, input.mainline, span.window(input.anchor), input.options);
+    let a = Analysis::on(
+        input.index,
+        input.mainline,
+        span.window(input.anchor),
+        input.options,
+    );
     let lines = risk::Risk::of(input, &Fresh, &a, span.label(), risk::Rank::Lines);
     let complexity = lines.clone().ranked(risk::Rank::Complexity);
     let mut ranked = window_asked(span);
-    ranked.insert("rank".to_string(), risk::Rank::Complexity.word().to_string());
+    ranked.insert(
+        "rank".to_string(),
+        risk::Rank::Complexity.word().to_string(),
+    );
     [
         value(lines).map(|v| (key_of(risk::PATH, &window_asked(span)), v)),
         value(complexity).map(|v| (key_of(risk::PATH, &ranked), v)),
@@ -264,7 +286,12 @@ fn risk_written(input: &Input<'_>, span: Span) -> Vec<(String, Value)> {
 }
 
 fn people_written(input: &Input<'_>, span: Span) -> Vec<(String, Value)> {
-    let a = Analysis::on(input.index, input.mainline, span.window(input.anchor), input.options);
+    let a = Analysis::on(
+        input.index,
+        input.mainline,
+        span.window(input.anchor),
+        input.options,
+    );
     let shared = api::Shared::of(&a);
     let base = risk::person::Base::of(&a, input.anchor);
     let cx = input.context(span.label());
@@ -389,7 +416,11 @@ mod tests {
             named.suspects[0].mailmap,
             "dev <one@example.com> <two@example.com>\n"
         );
-        let month = Analysis::new(&index, scripted_month(ANCHOR - 100 * DAY), Options::default());
+        let month = Analysis::new(
+            &index,
+            scripted_month(ANCHOR - 100 * DAY),
+            Options::default(),
+        );
         let quiet = api::People::of(&month, &input.context("range"), &api::Shared::of(&month));
         assert!(quiet.people.is_empty());
         assert_eq!(quiet.basis.commits, 0);

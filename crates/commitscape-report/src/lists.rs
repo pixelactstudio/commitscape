@@ -180,6 +180,14 @@ const RISK_PERSON: &[List] = &[
         strength: None,
     },
 ];
+const FILES: &[List] = &[List {
+    name: "files",
+    top: Some(100),
+    paths: &["path"],
+    roles: &["role"],
+    default_roles: &[],
+    strength: None,
+}];
 const CODEOWNERS: &[List] = &[list("rules", Some(200))];
 const RELEASES: &[List] = &[by_path("tags", 100, &["name"])];
 const RELEASE: &[List] = &[list("people", Some(100)), by_path("areas", 15, &["folder"])];
@@ -193,6 +201,7 @@ pub const PATHS: &[(&str, &[List])] = &[
     ("/api/file", FILE),
     ("/api/risk", RISK),
     ("/api/risk/person", RISK_PERSON),
+    ("/api/files", FILES),
     ("/api/codeowners", CODEOWNERS),
     ("/api/releases", RELEASES),
     ("/api/release", RELEASE),
@@ -396,9 +405,10 @@ fn page(
     let (kept, strengths, by_strength) = match spec.strength {
         None => (kept, None, None),
         Some(f) => {
-            let wanted: Vec<String> = ask.strengths.clone().unwrap_or_else(|| {
-                DEFAULT_STRENGTHS.iter().map(|s| s.to_string()).collect()
-            });
+            let wanted: Vec<String> = ask
+                .strengths
+                .clone()
+                .unwrap_or_else(|| DEFAULT_STRENGTHS.iter().map(|s| s.to_string()).collect());
             let mut by: BTreeMap<String, u32> = BTreeMap::new();
             let kept: Vec<Value> = kept
                 .into_iter()
@@ -512,9 +522,7 @@ mod tests {
 
     #[test]
     fn coupled_pairs_show_strong_and_moderate_ones_unless_weak_ones_are_asked_for() {
-        let pair = |first: &str, strength: &str| {
-            json!({ "first": first, "second": "z.js", "first_role": "code", "second_role": "code", "strength": strength })
-        };
+        let pair = |first: &str, strength: &str| json!({ "first": first, "second": "z.js", "first_role": "code", "second_role": "code", "strength": strength });
         let risk = || json!({ "coupling": [pair("a.js", "strong"), pair("b.js", "moderate"), pair("c.js", "weak")] });
         let mut plain = risk();
         cut("/api/risk", &mut plain, &Ask::default(), false);

@@ -89,12 +89,7 @@ impl Base {
     /// The shared part of every person's answer for the Window `a` is over.
     pub fn of(a: &Analysis<'_>, anchor: i64) -> Base {
         let index = a.index();
-        let whole = Analysis::on(
-            index,
-            a.mainline().bits(),
-            Window::all(anchor),
-            a.options(),
-        );
+        let whole = Analysis::on(index, a.mainline().bits(), Window::all(anchor), a.options());
         Base {
             hot: hot(a).found,
             people: people_by_file(a, None),
@@ -116,7 +111,13 @@ fn ratio(part: u64, whole: u64) -> f64 {
 
 impl RiskPerson {
     /// If this person left: the areas they lead in the Window's Ownership (one row per area) and, even inside those, the areas they hold alone (Bus Factor 1), the Hotspots whose main owner they are, the files at HEAD only they changed in the Window, and the code lines whose main owner over the whole history they are, with the lines that have no Active main owner now and would have none without them. None for an id that is no person.
-    pub fn of(a: &Analysis<'_>, cx: &api::Context<'_>, shared: &Shared, base: &Base, id: AuthorId) -> Option<RiskPerson> {
+    pub fn of(
+        a: &Analysis<'_>,
+        cx: &api::Context<'_>,
+        shared: &Shared,
+        base: &Base,
+        id: AuthorId,
+    ) -> Option<RiskPerson> {
         let index = a.index();
         let author = index.authors.get(id)?;
         if author.traits.is_bot() {
@@ -128,11 +129,15 @@ impl RiskPerson {
             .iter()
             .filter_map(|d| {
                 let first = d.owners.first()?;
-                (first.author == id).then(|| (d, f64::from(first.commits) / f64::from(d.commits.max(1))))
+                (first.author == id)
+                    .then(|| (d, f64::from(first.commits) / f64::from(d.commits.max(1))))
             })
             .collect();
-        let alone: Vec<(&DirectoryOwnership, f64)> =
-            led.iter().filter(|(d, _)| d.bus_factor == 1).copied().collect();
+        let alone: Vec<(&DirectoryOwnership, f64)> = led
+            .iter()
+            .filter(|(d, _)| d.bus_factor == 1)
+            .copied()
+            .collect();
         let mut picked = areas(led, &base.lines);
         for (d, s) in areas(alone, &base.lines) {
             if !picked.iter().any(|(p, _)| p.dir == d.dir) {
@@ -142,7 +147,11 @@ impl RiskPerson {
         let weight = |(d, s): &(&DirectoryOwnership, f64)| {
             base.lines.get(&d.dir).copied().unwrap_or(0) as f64 * s
         };
-        picked.sort_by(|x, y| weight(y).total_cmp(&weight(x)).then_with(|| x.0.dir.cmp(&y.0.dir)));
+        picked.sort_by(|x, y| {
+            weight(y)
+                .total_cmp(&weight(x))
+                .then_with(|| x.0.dir.cmp(&y.0.dir))
+        });
         let folders: Vec<PersonFolder> = picked
             .into_iter()
             .map(|(d, _)| {

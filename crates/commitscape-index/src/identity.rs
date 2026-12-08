@@ -270,7 +270,10 @@ fn join_on_logins(groups: &[Group], rules: &IdentityRules, sets: &mut Sets) {
             bots.insert(root);
         }
         if !with_login.contains(&root) {
-            words_of_root.entry(root).or_default().extend(g.login_words());
+            words_of_root
+                .entry(root)
+                .or_default()
+                .extend(g.login_words());
         }
     }
     let mut lone: Vec<(usize, HashSet<String>)> = words_of_root

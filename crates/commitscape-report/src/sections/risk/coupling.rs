@@ -93,16 +93,18 @@ pub fn groups_of(index: &Index, pairs: &[CoupledPair]) -> Groups {
         }
         let mut candidates: Vec<FileId> = next
             .get(&seed)
-            .map(|n| n.iter().filter(|f| !out.of.contains_key(f)).copied().collect())
+            .map(|n| {
+                n.iter()
+                    .filter(|f| !out.of.contains_key(f))
+                    .copied()
+                    .collect()
+            })
             .unwrap_or_default();
         candidates.sort_by(order);
         let mut clique = vec![seed];
         for c in candidates {
             let linked = next.get(&c);
-            if clique
-                .iter()
-                .all(|m| linked.is_some_and(|l| l.contains(m)))
-            {
+            if clique.iter().all(|m| linked.is_some_and(|l| l.contains(m))) {
                 clique.push(c);
             }
         }
@@ -127,7 +129,9 @@ fn name_stem(path: &[u8]) -> String {
 
 fn tested_stem(stem: &str) -> String {
     let mut s = stem.to_string();
-    for suffix in ["-test", "_test", "-tests", "_tests", "-spec", "_spec", "test", "tests", "spec"] {
+    for suffix in [
+        "-test", "_test", "-tests", "_tests", "-spec", "_spec", "test", "tests", "spec",
+    ] {
         if let Some(rest) = s.strip_suffix(suffix) {
             if !rest.is_empty() {
                 s = rest.to_string();
@@ -308,7 +312,11 @@ pub fn coupled_files(index: &Index, coupling: &Coupling, groups: &Groups) -> Vec
         best: Option<(FileId, f64, u32)>,
     }
     let mut by: HashMap<FileId, Tally> = HashMap::new();
-    for p in coupling.pairs.iter().filter(|p| !groups.same(p.first, p.second)) {
+    for p in coupling
+        .pairs
+        .iter()
+        .filter(|p| !groups.same(p.first, p.second))
+    {
         for (me, other) in [(p.first, p.second), (p.second, p.first)] {
             let t = by.entry(me).or_insert(Tally {
                 partners: 0,
@@ -323,9 +331,9 @@ pub fn coupled_files(index: &Index, coupling: &Coupling, groups: &Groups) -> Vec
             if p.cross_directory {
                 t.cross += 1;
             }
-            let better = t.best.is_none_or(|(_, d, n)| {
-                p.jaccard > d || (p.jaccard == d && p.both > n)
-            });
+            let better = t
+                .best
+                .is_none_or(|(_, d, n)| p.jaccard > d || (p.jaccard == d && p.both > n));
             if better {
                 t.best = Some((other, p.jaccard, p.both));
             }
@@ -361,7 +369,11 @@ pub fn coupled_files(index: &Index, coupling: &Coupling, groups: &Groups) -> Vec
 }
 
 /// The files one file changes with, from its own commits people made in the Window: each file at HEAD in at least the coupling support of them and in at least 15% of them, with that share, the share of the partner's own commits, the degree, the strength of the share and the kind of pair (files of one group by the Window's Change Coupling `coupling`); the most often first.
-pub fn file_partners(a: &Analysis<'_>, coupling: &Coupling, file: FileId) -> (u32, Vec<api::Coupled>) {
+pub fn file_partners(
+    a: &Analysis<'_>,
+    coupling: &Coupling,
+    file: FileId,
+) -> (u32, Vec<api::Coupled>) {
     let index = a.index();
     let found = a.changes_with(file);
     let groups = groups_of(index, &coupling.pairs);
@@ -403,12 +415,18 @@ mod tests {
     #[test]
     fn a_test_goes_with_the_source_of_its_name() {
         let yes: [(&str, &str); 6] = [
-            ("src/__tests__/ReactHooks-test.internal.js", "src/ReactHooks.js"),
+            (
+                "src/__tests__/ReactHooks-test.internal.js",
+                "src/ReactHooks.js",
+            ),
             ("tests/parser.rs", "src/parser.rs"),
             ("pkg/foo_test.go", "pkg/foo.go"),
             ("tests/test_views.py", "app/views.py"),
             ("src/test/java/FooTest.java", "src/main/java/Foo.java"),
-            ("__tests__/ESLintRulesOfHooks-test.js", "src/rules/RulesOfHooks.ts"),
+            (
+                "__tests__/ESLintRulesOfHooks-test.js",
+                "src/rules/RulesOfHooks.ts",
+            ),
         ];
         for (t, s) in yes {
             assert!(test_with_source(t.as_bytes(), s.as_bytes()), "{t} {s}");

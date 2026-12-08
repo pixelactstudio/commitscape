@@ -12,6 +12,7 @@ mod mark;
 mod org;
 mod release_notes;
 mod review;
+mod risk;
 mod screens;
 mod share;
 mod signatures;
@@ -104,6 +105,11 @@ enum Command {
     /// unknown. Asks npm, crates.io, the Go proxy, PyPI and GitHub;
     /// --offline asks nobody. Prints a table, JSON or Markdown.
     Deps(deps::DepsArgs),
+    /// Where the code is fragile and who can deal with it, over one Window:
+    /// a summary, the top Hotspots, files that change together across
+    /// folders, code whose owners left and Knowledge Islands. Prints a
+    /// table, JSON or Markdown.
+    Risk(risk::RiskArgs),
     /// Write every author address in the history, after the mailmap, with
     /// its name, its commits and its newest commit, as JSON.
     #[command(hide = true)]
@@ -283,6 +289,7 @@ fn counted_as(command: Option<&Command>) -> Option<&'static str> {
             | Command::Review(_)
             | Command::ReleaseNotes(_)
             | Command::Deps(_)
+            | Command::Risk(_)
             | Command::Export(_)
             | Command::Build(_)
             | Command::Screens(_)
@@ -335,6 +342,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Some(Command::Review(args)) => review::run(args),
         Some(Command::ReleaseNotes(args)) => release_notes::run(args),
         Some(Command::Deps(args)) => deps::run(args),
+        Some(Command::Risk(args)) => risk::run(args),
         Some(Command::Export(args)) => build::export(args),
         Some(Command::Build(args)) => build::build(args),
         Some(Command::Screens(args)) => screens::run(args),

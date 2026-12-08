@@ -776,3 +776,81 @@ fn org_owner_offline_is_refused_since_it_asks_github_for_the_list() {
     let said = String::from_utf8_lossy(&run.stderr);
     assert!(said.contains("--offline asks GitHub nothing"), "{said}");
 }
+
+fn risk(format: &str) -> String {
+    let run = commitscape()
+        .args([
+            "risk",
+            "--window",
+            "all",
+            "--offline",
+            "--no-cache",
+            "--anchor",
+            "1764547200",
+            "--top",
+            "3",
+            "--format",
+            format,
+        ])
+        .arg(fixture("crafted"))
+        .output()
+        .expect("running commitscape");
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    String::from_utf8(run.stdout).expect("UTF-8")
+}
+
+#[test]
+fn risk_prints_the_summary_top_hotspots_pairs_across_folders_owners_left_and_islands() {
+    let answer: serde_json::Value = serde_json::from_str(&risk("json")).expect("JSON");
+    assert_eq!(answer["window"], "all");
+    assert_eq!(answer["summary"]["hotspots"], 5);
+    assert_eq!(answer["lists"]["hotspots"]["total"], 5);
+    assert_eq!(answer["hotspots"][0]["path"], "src/app.ts");
+    assert_eq!(answer["coupling"][0]["first"], "lib/util.ts");
+    assert_eq!(answer["coupling"][0]["cross_folder"], true);
+    let departed: Vec<&str> = answer["departed"]
+        .as_array()
+        .expect("departed")
+        .iter()
+        .map(|d| d["folder"].as_str().unwrap_or(""))
+        .collect();
+    assert_eq!(departed, ["src/", "lib/"]);
+
+    let markdown = risk("markdown");
+    assert!(
+        markdown.starts_with("## Risk map of crafted, the whole history\n"),
+        "{markdown}"
+    );
+    assert!(
+        markdown.contains("- Hotspots: 5 code files hold 71% of the code lines"),
+        "{markdown}"
+    );
+    assert!(
+        markdown.contains("### Hotspots in code (top 3 of 5, by Churn times lines)"),
+        "{markdown}"
+    );
+    assert!(markdown.contains("| src/app.ts | 29 | 80 |"), "{markdown}");
+    assert!(
+        markdown.contains("| lib/util.ts | src/app.ts | 15 | 0.48 | moderate | pair |"),
+        "{markdown}"
+    );
+    assert!(
+        markdown.contains("### Knowledge Islands (0)\n\nNo Knowledge Island in this Window."),
+        "{markdown}"
+    );
+
+    let table = risk("table");
+    assert!(
+        table.starts_with("crafted: Risk over the whole history\n"),
+        "{table}"
+    );
+    assert!(table.contains("  FILE             CHURN"), "{table}");
+    assert!(
+        table.contains("Code whose owners left, over the whole history (2)"),
+        "{table}"
+    );
+}
