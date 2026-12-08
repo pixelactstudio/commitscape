@@ -82,6 +82,26 @@ test("each screen is drawn on the server from its address, with no email address
   await expect(page.locator("[data-commit]")).toHaveCount(0);
 });
 
+async function seesDepth(page: Page, at: (screen: string) => string) {
+  await page.goto(at(""));
+  for (const panel of ["Lines added and removed", "The whole history by quarter"]) await expect(page.getByRole("heading", { name: panel, exact: true })).toBeVisible();
+  await page.goto(at("people"));
+  for (const panel of ["Joined, came back, went quiet", "How long people stay", "Bus Factor", "First-time contributors"]) await expect(page.getByRole("heading", { name: panel, exact: true })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Month by month" }).locator("tbody tr")).not.toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Bus Factor" }).getByRole("button").first()).toBeVisible();
+  await expect(page.getByText("Over all time everyone is new")).toBeVisible();
+  await expect(page.getByText(/^Commits count every commit that is not a merge/)).toBeVisible();
+  await page.goto(at("activity"));
+  for (const panel of ["Kinds of work over time", "Commit sizes"]) await expect(page.getByRole("heading", { name: panel, exact: true })).toBeVisible();
+  await expect(page.getByText("files, the median")).toBeVisible();
+}
+
+test("the Overview, People and Activity show lines, people and work over time, hosted and in a Shared Report", async ({ page }) => {
+  await seesDepth(page, (screen) => `/gh/acme/ownership?${screen ? `screen=${screen}&` : ""}window=all`);
+  const [base, key] = share("--yes", join(root, "fixtures/ownership")).split("#");
+  await seesDepth(page, (screen) => `${base}?${screen ? `screen=${screen}&` : ""}window=all#${key}`);
+});
+
 test("the repository's page carries its social preview, and the card is served", async ({ request }) => {
   const html = await (await request.get("/gh/acme/ownership")).text();
   expect(html).toContain('<meta property="og:title" content="acme/ownership on commitscape"/>');
