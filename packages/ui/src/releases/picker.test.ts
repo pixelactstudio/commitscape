@@ -22,6 +22,19 @@ const row = (name: string, time: number, base: string | null, mainline = true, r
   channel: "stable",
   step: null,
   range: ranged ? (mainline ? "mainline" : "ancestry") : null,
+  merges: 0,
+  files: 0,
+  lines_added: null,
+  lines_removed: null,
+  lines_note: null,
+  kinds: [],
+  scopes: [],
+  days_since_base: null,
+  wait_median_days: null,
+  wait_p90_days: null,
+  breaking: 0,
+  reverts: 0,
+  areas: [],
 });
 
 const v3 = row("v3.0.0", 40, "v2.0.0");
@@ -57,10 +70,12 @@ test("a Shared Report offers only each tag's default comparison", () => {
   expect(releaseAsk(rows, v3, "v1.0.0", false)).toEqual({ kind: "ask", params: { base: "v2.0.0", tag: "v3.0.0" }, base: "v2.0.0" });
   expect(releaseAsk(rows, first, undefined, false)).toEqual({ kind: "not-held" });
   expect(releaseAsk(rows, hotfix, undefined, false)).toEqual({ kind: "ask", params: { base: "v2.0.0", tag: "v2.0.1" }, base: "v2.0.0" });
+  expect(releaseAsk(rows, { ...hotfix, detail: false }, undefined, false)).toEqual({ kind: "not-held" });
+  expect(releaseAsk(rows, { ...v3, detail: true }, undefined, false)).toEqual({ kind: "ask", params: { base: "v2.0.0", tag: "v3.0.0" }, base: "v2.0.0" });
 });
 
 test("the Unreleased work is a row asked for as HEAD against its base", () => {
-  const data: Releases = { tags: rows, main_family: "", families: [], lists: {}, unreleased: { base: "v3.0.0", base_time: 40, commits: 4, people: 2, first_time: 1, oldest: 41, days_waiting: 3, days_since_base: 5 } };
+  const data: Releases = { tags: rows, main_family: "", families: [], lists: {}, summary: { family: "", years: [], events: 0, in_year: 0, typical_gap_days: null, typical_gap_days_all: null, since_last_days: null, patches: 0, quick_patches: 0, event_hours: 24, quick_days: 7 }, unreleased: { base: "v3.0.0", base_time: 40, commits: 4, people: 2, first_time: 1, oldest: 41, days_waiting: 3, days_since_base: 5 } };
   const head = unreleasedRow(data, 50);
   expect(head && releaseAsk(rows, head, undefined, false)).toEqual({ kind: "ask", params: { base: "v3.0.0", tag: "HEAD" }, base: "v3.0.0" });
   expect(unreleasedRow({ ...data, unreleased: null }, 50)).toBeNull();

@@ -3,7 +3,7 @@ use std::path::Path;
 
 use clap::Args;
 use commitscape_forge::{GitHub, Remote};
-use commitscape_index::{default_cache_root, load, GixRepo};
+use commitscape_index::{default_cache_root, load, GixRepo, RepoSource};
 use commitscape_metrics::{Analysis, Health, Window};
 
 use crate::clone::{clone, remote, Clone};

@@ -37,6 +37,6 @@ export function releaseAsk(rows: readonly ReleaseRow[], row: ReleaseRow, base: s
   if (!hasRange(row)) return { kind: "none", why: row.why_empty ?? `${row.name} has no Release range` };
   const chosen = base !== undefined && baseChoices(rows, row, anyPair).some((c) => c.value === base) ? base : row.base;
   if (anyPair) return { kind: "ask", params: chosen ? { base: chosen, tag: row.name } : { tag: row.name }, base: chosen };
-  if (!row.base) return { kind: "not-held" };
+  if (!row.base || row.detail === false) return { kind: "not-held" };
   return { kind: "ask", params: { base: row.base, tag: row.name }, base: row.base };
 }
