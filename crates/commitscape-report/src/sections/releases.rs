@@ -22,6 +22,16 @@ pub const AREA_DEPTH: usize = 2;
 
 pub const NOTE_LINES: usize = 200;
 
+pub const ROW_AREAS: usize = 3;
+
+pub const ROW_SCOPES: usize = 3;
+
+pub const QUICK_PATCH_DAYS: i64 = 7;
+
+pub const RELEASED_PATH: &str = "/api/released";
+
+pub const RELEASED_WRITTEN: usize = 100;
+
 pub const SHORT_SHA: usize = 7;
 
 pub const OTHER_TAGS: &str = "\u{0}other";
@@ -34,14 +44,48 @@ const DAY: i64 = 86_400;
 
 const MARKDOWN_SPECIAL: &[char] = &['\\', '*', '_', '<', '[', ']', '~'];
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Releases {
     pub tags: Vec<ReleaseRow>,
     pub main_family: Option<String>,
     pub families: Vec<FamilyCount>,
     pub unreleased: Option<Unreleased>,
+    pub summary: ReleaseSummary,
     pub lists: Lists,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReleaseSummary {
+    pub family: Option<String>,
+    pub years: Vec<YearEvents>,
+    pub events: u32,
+    pub in_year: u32,
+    pub typical_gap_days: Option<i64>,
+    pub typical_gap_days_all: Option<i64>,
+    pub since_last_days: Option<i64>,
+    pub patches: u32,
+    pub quick_patches: u32,
+    pub event_hours: u32,
+    pub quick_days: u32,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct YearEvents {
+    pub year: i64,
+    pub stable: u32,
+    pub pre_release: u32,
+    pub stable_tags: u32,
+    pub pre_release_tags: u32,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RowArea {
+    pub folder: String,
+    pub commits: u32,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -70,6 +114,35 @@ pub enum Step {
     Patch,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BaseChannel {
+    #[default]
+    Stable,
+    PreRelease,
+    Any,
+}
+
+impl BaseChannel {
+    /// The channel a `channel` word names for the base of a release: `stable`, `pre-release` or `all` (any tag of the family).
+    pub fn of_word(word: &str) -> Option<BaseChannel> {
+        match word.trim().to_ascii_lowercase().as_str() {
+            "stable" => Some(BaseChannel::Stable),
+            "pre-release" | "prerelease" | "pre" => Some(BaseChannel::PreRelease),
+            "all" | "any" => Some(BaseChannel::Any),
+            _ => None,
+        }
+    }
+
+    fn takes(self, version: Option<&Version>) -> bool {
+        match (self, version) {
+            (_, None) => false,
+            (BaseChannel::Stable, Some(v)) => v.stable(),
+            (BaseChannel::PreRelease, Some(v)) => !v.stable(),
+            (BaseChannel::Any, Some(_)) => true,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
@@ -78,7 +151,7 @@ pub enum RangeBy {
     Ancestry,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct ReleaseRow {
     pub name: String,
@@ -100,6 +173,19 @@ pub struct ReleaseRow {
     pub channel: Option<Channel>,
     pub step: Option<Step>,
     pub range: Option<RangeBy>,
+    pub merges: u32,
+    pub files: u32,
+    pub lines_added: Option<u64>,
+    pub lines_removed: Option<u64>,
+    pub lines_note: Option<String>,
+    pub kinds: Vec<KindCount>,
+    pub scopes: Vec<ScopeCount>,
+    pub days_since_base: Option<u32>,
+    pub wait_median_days: Option<f64>,
+    pub wait_p90_days: Option<f64>,
+    pub breaking: u32,
+    pub reverts: u32,
+    pub areas: Vec<RowArea>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -144,7 +230,20 @@ pub struct ReleaseReport {
     pub notes_left: u32,
     pub notes_by: NotesBy,
     pub why_empty: Option<String>,
+    pub days_since_base: Option<u32>,
+    pub wait_median_days: Option<f64>,
+    pub wait_p90_days: Option<f64>,
+    pub breaking: u32,
+    pub reverts: u32,
+    pub pulls: Vec<NotePull>,
     pub lists: Lists,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct NotePull {
+    pub number: u32,
+    pub commit: String,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
@@ -209,6 +308,26 @@ impl Version {
     /// Whether this version's numbers come before `other`'s, so it can be the base of a release of `other` (`1.2` before `1.2.1`; a pre-release of the same numbers does not).
     pub fn below(&self, other: &Version) -> bool {
         self.padded(&other.numbers) < other.padded(&self.numbers)
+    }
+
+    fn pre_parts(&self) -> Vec<(u64, String)> {
+        self.pre
+            .iter()
+            .flat_map(|p| p.split(['.', '-']))
+            .map(|part| match part.parse::<u64>() {
+                Ok(n) => (n, String::new()),
+                Err(_) => (u64::MAX, part.to_ascii_lowercase()),
+            })
+            .collect()
+    }
+
+    fn order(&self, other: &[u64]) -> (Vec<u64>, bool, Vec<(u64, String)>) {
+        (self.padded(other), self.pre.is_none(), self.pre_parts())
+    }
+
+    /// Whether this version comes before `other` counting pre-releases too: `1.2.0-rc.1` before `1.2.0-rc.2` before `1.2.0`.
+    pub fn precedes(&self, other: &Version) -> bool {
+        self.order(&other.numbers) < other.order(&self.numbers)
     }
 
     /// The release line the version is on: its major and minor number (`19.1`), or its major number alone when it has no minor one.
@@ -345,18 +464,24 @@ struct Releasing<'i, 'a> {
     first: HashMap<AuthorId, i64>,
     parents: Option<&'i ParentTable>,
     main_family: Option<String>,
+    channel: BaseChannel,
 }
 
 /// The family a Report's Releases are of by default: the tags named by their version alone (`v19.1.0`) when there are any, else the family with the most stable releases.
 fn main_family_of(tags: &[Tag<'_>]) -> Option<String> {
-    if tags.iter().any(|t| t.family.as_deref() == Some("")) {
+    main_family_by(tags.iter().map(|t| (t.family.as_deref(), t.stable())))
+}
+
+fn main_family_by<'n>(tags: impl Iterator<Item = (Option<&'n str>, bool)>) -> Option<String> {
+    let tags: Vec<(Option<&str>, bool)> = tags.collect();
+    if tags.iter().any(|(f, _)| *f == Some("")) {
         return Some(String::new());
     }
     let mut counts: BTreeMap<&str, (u32, u32)> = BTreeMap::new();
-    for t in tags {
-        if let Some(f) = t.family.as_deref() {
+    for (family, stable) in tags {
+        if let Some(f) = family {
             let e = counts.entry(f).or_default();
-            e.0 += u32::from(t.stable());
+            e.0 += u32::from(stable);
             e.1 += 1;
         }
     }
@@ -433,6 +558,7 @@ impl<'i, 'a> Releasing<'i, 'a> {
             first,
             parents: Some(input.parents).filter(|p| p.known(index.commits.len())),
             main_family,
+            channel: BaseChannel::Stable,
         }
     }
 
@@ -454,7 +580,9 @@ impl<'i, 'a> Releasing<'i, 'a> {
     fn default_base(&self, tag: &Tag<'_>, reach: Option<&[bool]>) -> Option<&Tag<'i>> {
         let family = self.family_of(tag)?;
         let head = tag.name == HEAD;
-        let eligible = |t: &&Tag<'i>| t.stable() && t.family.as_deref() == Some(family);
+        let channel = self.channel;
+        let eligible =
+            |t: &&Tag<'i>| channel.takes(t.ver.as_ref()) && t.family.as_deref() == Some(family);
         let candidates: Vec<&Tag<'i>> = match (reach, tag.at) {
             (Some(reach), Some(at)) => self
                 .tags
@@ -477,13 +605,14 @@ impl<'i, 'a> Releasing<'i, 'a> {
             }
         };
         let below = |t: &&&Tag<'i>| match (&t.ver, &tag.ver) {
-            (Some(b), Some(v)) => b.below(v),
+            (Some(b), Some(v)) if channel == BaseChannel::Stable => b.below(v),
+            (Some(b), Some(v)) => b.precedes(v),
             _ => true,
         };
         let lower: Vec<&Tag<'i>> = candidates.iter().filter(below).copied().collect();
         let pool = if lower.is_empty() { candidates } else { lower };
         pool.into_iter().max_by(|x, y| {
-            let numbers = |t: &Tag<'_>| t.ver.as_ref().map(|v| v.padded(&[]));
+            let numbers = |t: &Tag<'_>| t.ver.as_ref().map(|v| v.order(&[]));
             numbers(x)
                 .cmp(&numbers(y))
                 .then(x.arrival.cmp(&y.arrival))
@@ -635,9 +764,23 @@ impl<'i, 'a> Releasing<'i, 'a> {
             }),
             step: None,
             range: None,
+            merges: 0,
+            files: 0,
+            lines_added: None,
+            lines_removed: None,
+            lines_note: None,
+            kinds: Vec::new(),
+            scopes: Vec::new(),
+            days_since_base: None,
+            wait_median_days: None,
+            wait_p90_days: None,
+            breaking: 0,
+            reverts: 0,
+            areas: Vec::new(),
         };
         match ranged {
             Ok(r) => {
+                self.tallied(&mut row, &r, tag);
                 let (commits, people, first_time) = self.counted(&r, tag);
                 row.base = r.base.map(|b| b.name.to_string());
                 row.step = ver
@@ -652,6 +795,70 @@ impl<'i, 'a> Releasing<'i, 'a> {
             Err(why) => row.why_empty = Some(why),
         }
         row
+    }
+
+    fn tallied(&self, row: &mut ReleaseRow, r: &Ranged<'_, '_>, tag: &Tag<'_>) {
+        let index = self.input.index;
+        let range = self.commits(&r.commits);
+        let kept: Vec<(usize, &CommitMeta)> = range
+            .iter()
+            .filter(|(_, c)| !c.is_merge())
+            .copied()
+            .collect();
+        let note = self
+            .input
+            .lines_counted
+            .then(|| lines_note(self.input, &kept))
+            .flatten();
+        let counted = self.input.lines_counted && note.is_none();
+        let mut files: HashSet<FileId> = HashSet::new();
+        let mut total = Lines::default();
+        let mut kinds: BTreeMap<CommitKind, u32> = BTreeMap::new();
+        let mut areas: HashMap<String, u32> = HashMap::new();
+        let mut waits: Vec<i64> = Vec::with_capacity(kept.len());
+        for &(_, c) in &kept {
+            total.add(lines_of(index, c));
+            *kinds.entry(c.kind).or_default() += 1;
+            let mut touched: HashSet<String> = HashSet::new();
+            for ch in index.changes_of(c) {
+                files.insert(ch.file);
+                touched.insert(area_of(index.paths.path(ch.file).unwrap_or_default()));
+            }
+            for folder in touched {
+                *areas.entry(folder).or_default() += 1;
+            }
+            waits.push((tag.time - c.time).max(0));
+            let subject = index.subject_of(c);
+            row.breaking += u32::from(commitscape_core::is_breaking(subject));
+            row.reverts += u32::from(c.kind == CommitKind::Revert);
+        }
+        waits.sort_unstable();
+        let (added, removed) = total.known(counted);
+        let mut areas: Vec<RowArea> = areas
+            .into_iter()
+            .map(|(folder, commits)| RowArea { folder, commits })
+            .collect();
+        areas.sort_by(|x, y| {
+            y.commits
+                .cmp(&x.commits)
+                .then_with(|| x.folder.cmp(&y.folder))
+        });
+        areas.truncate(ROW_AREAS);
+        let mut scopes = kinds_read(index, kept.iter().map(|(_, c)| *c)).scopes;
+        scopes.truncate(ROW_SCOPES);
+        row.merges = (range.len() - kept.len()) as u32;
+        row.files = files.len() as u32;
+        row.lines_added = added;
+        row.lines_removed = removed;
+        row.lines_note = note;
+        row.kinds = kind_counts(&kinds);
+        row.scopes = scopes;
+        row.areas = areas;
+        row.days_since_base = r
+            .base
+            .and_then(|b| u32::try_from((tag.time - b.time) / DAY).ok());
+        row.wait_median_days = quantile(&waits, 0.5).map(in_days);
+        row.wait_p90_days = quantile(&waits, 0.9).map(in_days);
     }
 
     fn is_first(&self, id: &AuthorId, base: Option<&Tag<'_>>, tag: &Tag<'_>) -> bool {
@@ -705,6 +912,175 @@ impl<'i, 'a> Releasing<'i, 'a> {
         })
     }
 
+    fn summary(&self, rows: &[ReleaseRow]) -> ReleaseSummary {
+        let anchor = self.input.anchor;
+        let mut years: BTreeMap<i64, YearEvents> = BTreeMap::new();
+        let year_of = |t: i64| commitscape_core::Month::of(t).0.div_euclid(12);
+        let main: Vec<&Tag<'i>> = self
+            .tags
+            .iter()
+            .filter(|t| t.family.is_some() && t.family == self.main_family && t.ver.is_some())
+            .filter(|t| t.at.is_some() && t.time <= anchor)
+            .collect();
+        for stable in [true, false] {
+            let times: Vec<i64> = main
+                .iter()
+                .filter(|t| t.stable() == stable)
+                .map(|t| t.time)
+                .collect();
+            for &t in &times {
+                let y = years.entry(year_of(t)).or_insert_with(|| YearEvents {
+                    year: year_of(t),
+                    stable: 0,
+                    pre_release: 0,
+                    stable_tags: 0,
+                    pre_release_tags: 0,
+                });
+                if stable {
+                    y.stable_tags += 1;
+                } else {
+                    y.pre_release_tags += 1;
+                }
+            }
+            for t in commitscape_metrics::release_events(&times) {
+                if let Some(y) = years.get_mut(&year_of(t)) {
+                    if stable {
+                        y.stable += 1;
+                    } else {
+                        y.pre_release += 1;
+                    }
+                }
+            }
+        }
+        let rhythm = rhythm_of(self.input.releases, anchor);
+        let patches: Vec<&ReleaseRow> = rows
+            .iter()
+            .filter(|r| r.family.is_some() && r.family == self.main_family)
+            .filter(|r| r.channel == Some(Channel::Stable) && r.step == Some(Step::Patch))
+            .collect();
+        let quick = patches
+            .iter()
+            .filter(|r| {
+                r.base
+                    .as_deref()
+                    .and_then(|b| self.named(b))
+                    .is_some_and(|b| r.time - b.time <= QUICK_PATCH_DAYS * DAY)
+            })
+            .count();
+        ReleaseSummary {
+            family: self.main_family.clone(),
+            years: years.into_values().collect(),
+            events: rhythm.events,
+            in_year: rhythm.in_year,
+            typical_gap_days: rhythm.typical_gap_days,
+            typical_gap_days_all: rhythm.typical_gap_days_all,
+            since_last_days: rhythm.since_last_days,
+            patches: patches.len() as u32,
+            quick_patches: quick as u32,
+            event_hours: (commitscape_metrics::EVENT_SECONDS / 3600) as u32,
+            quick_days: QUICK_PATCH_DAYS as u32,
+        }
+    }
+
+    fn holds(
+        &self,
+        tag: &Tag<'_>,
+        at: usize,
+        reach: &mut HashMap<usize, Vec<bool>>,
+    ) -> Option<bool> {
+        let tag_at = tag.at?;
+        if let (Some(c), Some(t)) = (arrival_of(self.input, at), tag.arrival) {
+            return Some(c <= t);
+        }
+        let parents = self.parents?;
+        let reached = reach
+            .entry(tag_at)
+            .or_insert_with(|| parents.reached(&[tag_at], None));
+        Some(reached.get(at) == Some(&true))
+    }
+
+    fn released(&self, commits: &[usize]) -> Vec<Released> {
+        let index = self.input.index;
+        let mut order: Vec<&Tag<'i>> = self.tags.iter().filter(|t| t.at.is_some()).collect();
+        order.sort_by(|x, y| {
+            x.time
+                .cmp(&y.time)
+                .then(x.arrival.cmp(&y.arrival))
+                .then(x.name.cmp(y.name))
+        });
+        let mut out: Vec<Released> = commits
+            .iter()
+            .filter_map(|&i| {
+                let c = index.commits.get(i)?;
+                Some(Released {
+                    commit: c.id.to_hex(),
+                    subject: index.subject_of(c).to_string(),
+                    time: c.time,
+                    mainline: arrival_of(self.input, i).is_some(),
+                    stable: None,
+                    any: None,
+                    tags: 0,
+                    why: None,
+                })
+            })
+            .collect();
+        let mut unknown = vec![false; out.len()];
+        let mut reach: HashMap<usize, Vec<bool>> = HashMap::new();
+        for tag in order {
+            for (k, &at) in commits.iter().enumerate() {
+                let Some(r) = out.get_mut(k) else {
+                    continue;
+                };
+                match self.holds(tag, at, &mut reach) {
+                    Some(true) => {
+                        r.tags += 1;
+                        let held = || HeldIn {
+                            name: tag.name.to_string(),
+                            time: tag.time,
+                            family: tag.family.clone(),
+                            channel: tag.ver.as_ref().map(|v| {
+                                if v.stable() {
+                                    Channel::Stable
+                                } else {
+                                    Channel::PreRelease
+                                }
+                            }),
+                            days: Some(in_days((tag.time - r.time).max(0))),
+                        };
+                        if r.any.is_none() {
+                            r.any = Some(held());
+                        }
+                        if r.stable.is_none()
+                            && tag.stable()
+                            && tag.family.is_some()
+                            && tag.family == self.main_family
+                        {
+                            r.stable = Some(held());
+                        }
+                    }
+                    Some(false) => {}
+                    None => {
+                        if let Some(u) = unknown.get_mut(k) {
+                            *u = true;
+                        }
+                    }
+                }
+            }
+            reach.clear();
+        }
+        for (r, unknown) in out.iter_mut().zip(unknown) {
+            r.why = match (&r.any, unknown) {
+                (None, true) => Some(
+                    "this Report was made without the commit parents needed to follow tags off the default branch".to_string(),
+                ),
+                (None, false) if self.tags.is_empty() => Some("the repository has no tags".to_string()),
+                (None, false) => Some("no tag holds this commit yet".to_string()),
+                _ => None,
+            };
+        }
+        out
+    }
+
     fn families(&self) -> Vec<FamilyCount> {
         let mut counts: BTreeMap<Option<&str>, (u32, u32, Option<&Tag<'i>>)> = BTreeMap::new();
         for t in &self.tags {
@@ -752,6 +1128,30 @@ fn why_empty(tag: &Tag<'_>, base: Option<&Tag<'_>>, by: RangeBy, commits: u32) -
         }
         (RangeBy::Ancestry, None) => format!("no commit leads up to {}", tag.name),
     })
+}
+
+fn kind_counts(kinds: &BTreeMap<CommitKind, u32>) -> Vec<KindCount> {
+    CommitKind::EVERY
+        .iter()
+        .filter_map(|k| {
+            kinds.get(k).map(|&commits| KindCount {
+                kind: k.label().to_string(),
+                commits,
+            })
+        })
+        .collect()
+}
+
+fn quantile(sorted: &[i64], q: f64) -> Option<i64> {
+    if sorted.is_empty() {
+        return None;
+    }
+    let rank = ((q * sorted.len() as f64).ceil() as usize).clamp(1, sorted.len());
+    sorted.get(rank - 1).copied()
+}
+
+fn in_days(seconds: i64) -> f64 {
+    (seconds as f64 / DAY as f64 * 10.0).round() / 10.0
 }
 
 fn arrival_of(input: &Input<'_>, at: usize) -> Option<i64> {
@@ -1048,17 +1448,180 @@ pub fn notes_of(
     notes_counted(index, commits, link, thanks).0
 }
 
-/// A release's notes as `notes_of` writes them, with how many commit lines they list and how many they leave out past the 200th.
+/// The address of a repository's pull requests from the address its commits are linked to (`https://github.com/o/r/commit/` gives `https://github.com/o/r/pull/`).
+pub fn pull_link_of(commit_link: &str) -> Option<String> {
+    commit_link
+        .strip_suffix("commit/")
+        .map(|base| format!("{base}pull/"))
+}
+
+/// The pull request numbers a commit subject names the way GitHub's squash merges write them: `(#123)`, in order, each once.
+pub fn pulls_of(subject: &str) -> Vec<u32> {
+    let mut out = Vec::new();
+    let mut rest = subject;
+    while let Some(at) = rest.find("(#") {
+        let after = rest.get(at + 2..).unwrap_or_default();
+        let digits = after.len() - after.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        if digits > 0 && after.get(digits..).is_some_and(|t| t.starts_with(')')) {
+            if let Some(n) = after.get(..digits).and_then(|d| d.parse::<u32>().ok()) {
+                if !out.contains(&n) {
+                    out.push(n);
+                }
+            }
+        }
+        rest = after;
+    }
+    out
+}
+
+/// Markdown text with each `(#123)` turned into a link to that pull request, when the repository's pull request address is known.
+pub fn linked_pulls(text: &str, pull_link: Option<&str>) -> String {
+    let Some(link) = pull_link else {
+        return text.to_string();
+    };
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("(#") {
+        let (before, tail) = rest.split_at(at);
+        out.push_str(before);
+        let after = tail.get(2..).unwrap_or_default();
+        let digits = after.len() - after.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        let number = after.get(..digits).unwrap_or_default();
+        if digits > 0 && after.get(digits..).is_some_and(|t| t.starts_with(')')) {
+            out.push_str(&format!("([#{number}]({link}{number}))"));
+            rest = after.get(digits + 1..).unwrap_or_default();
+        } else {
+            out.push_str("(#");
+            rest = after;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+struct Reverts<'c> {
+    pairs: Vec<(&'c CommitMeta, &'c CommitMeta)>,
+    earlier: HashMap<Oid, &'c CommitMeta>,
+}
+
+fn reverts_of<'c>(index: &'c commitscape_core::Index, commits: &[&'c CommitMeta]) -> Reverts<'c> {
+    let mut by_subject: HashMap<&str, &'c CommitMeta> = HashMap::new();
+    for &c in commits {
+        by_subject.entry(index.subject_of(c).trim()).or_insert(c);
+    }
+    let mut pairs = Vec::new();
+    let mut paired: HashSet<Oid> = HashSet::new();
+    let mut unpaired: Vec<(&'c CommitMeta, &str)> = Vec::new();
+    for &c in commits {
+        let Some(target) = commitscape_core::reverted_subject(index.subject_of(c)) else {
+            continue;
+        };
+        match by_subject.get(target.trim()) {
+            Some(&d) if d.id != c.id && !paired.contains(&d.id) && !paired.contains(&c.id) => {
+                paired.insert(d.id);
+                paired.insert(c.id);
+                pairs.push((d, c));
+            }
+            _ => unpaired.push((c, target.trim())),
+        }
+    }
+    let mut earlier = HashMap::new();
+    if !unpaired.is_empty() {
+        let wanted: HashSet<&str> = unpaired.iter().map(|(_, t)| *t).collect();
+        let mut found: HashMap<&str, Vec<&'c CommitMeta>> = HashMap::new();
+        for c in &index.commits {
+            let subject = index.subject_of(c).trim();
+            if wanted.contains(subject) {
+                found.entry(subject).or_default().push(c);
+            }
+        }
+        for (c, target) in unpaired {
+            let before = found
+                .get(target)
+                .into_iter()
+                .flatten()
+                .filter(|d| d.id != c.id && d.time <= c.time)
+                .max_by_key(|d| d.time);
+            if let Some(&d) = before {
+                earlier.insert(c.id, d);
+            }
+        }
+    }
+    Reverts { pairs, earlier }
+}
+
+/// A release's notes as `notes_of` writes them, with how many commit lines they list and how many they leave out past the 200th. Breaking changes come first; a revert of a commit in the same release is listed with it under "Reverted in this release", and a revert of an earlier commit names it; `(#123)` links to the pull request when `link` is known.
 pub fn notes_counted(
     index: &commitscape_core::Index,
     commits: &[&CommitMeta],
     link: Option<&str>,
     thanks: &str,
 ) -> (String, u32, u32) {
+    let pulls = link.and_then(pull_link_of);
+    let pulls = pulls.as_deref();
+    let line = |c: &CommitMeta, text: &str| {
+        format!(
+            "{} ({})",
+            linked_pulls(&escaped(text), pulls),
+            sha_of(c.id, link)
+        )
+    };
+    let reverts = reverts_of(index, commits);
+    let paired: HashSet<Oid> = reverts
+        .pairs
+        .iter()
+        .flat_map(|(d, c)| [d.id, c.id])
+        .collect();
+    let breaking: Vec<&CommitMeta> = commits
+        .iter()
+        .copied()
+        .filter(|c| !paired.contains(&c.id))
+        .filter(|c| commitscape_core::is_breaking(index.subject_of(c)))
+        .collect();
+    let rest: Vec<&CommitMeta> = commits
+        .iter()
+        .copied()
+        .filter(|c| !paired.contains(&c.id))
+        .filter(|c| !commitscape_core::is_breaking(index.subject_of(c)))
+        .collect();
+    let mut sections: Vec<(String, Vec<String>)> = vec![(
+        "Breaking changes".to_string(),
+        breaking
+            .iter()
+            .map(|c| line(c, plain_subject(index.subject_of(c))))
+            .collect(),
+    )];
+    for (title, items) in grouped(index, &rest, notes_by(index, commits)) {
+        let lines = items
+            .into_iter()
+            .map(|(c, text)| {
+                let mut l = line(c, &text);
+                if let Some(d) = reverts.earlier.get(&c.id) {
+                    l.push_str(&format!(", reverting {}", sha_of(d.id, link)));
+                }
+                l
+            })
+            .collect();
+        sections.push((title, lines));
+    }
+    sections.push((
+        "Reverted in this release".to_string(),
+        reverts
+            .pairs
+            .iter()
+            .map(|(d, c)| {
+                format!(
+                    "{}, reverted in {}",
+                    line(d, plain_subject(index.subject_of(d))),
+                    sha_of(c.id, link)
+                )
+            })
+            .collect(),
+    ));
     let mut out = String::new();
     let mut written = 0;
     let mut left = 0;
-    for (title, items) in grouped(index, commits, notes_by(index, commits)) {
+    for (title, items) in sections {
         if items.is_empty() {
             continue;
         }
@@ -1067,18 +1630,20 @@ pub fn notes_counted(
             continue;
         }
         out.push_str(&format!("### {title}\n\n"));
-        for (c, line) in items {
+        for item in items {
             if written >= NOTE_LINES {
                 left += 1;
                 continue;
             }
-            out.push_str(&format!("- {} ({})\n", escaped(&line), sha_of(c.id, link)));
+            out.push_str(&format!("- {item}\n"));
             written += 1;
         }
         out.push('\n');
     }
     if left > 0 {
-        out.push_str(&format!("And {left} more.\n\n"));
+        out.push_str(&format!(
+            "And {left} more, left out because these notes stop at {NOTE_LINES} lines.\n\n"
+        ));
     }
     if !thanks.is_empty() {
         out.push_str(thanks);
@@ -1087,12 +1652,145 @@ pub fn notes_counted(
     (out, written as u32, left as u32)
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Released {
+    pub commit: String,
+    pub subject: String,
+    pub time: i64,
+    pub mainline: bool,
+    pub stable: Option<HeldIn>,
+    pub any: Option<HeldIn>,
+    pub tags: u32,
+    pub why: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct HeldIn {
+    pub name: String,
+    pub time: i64,
+    pub family: Option<String>,
+    pub channel: Option<Channel>,
+    pub days: Option<f64>,
+}
+
+pub struct Rhythm {
+    pub events: u32,
+    pub in_year: u32,
+    pub typical_gap_days: Option<i64>,
+    pub typical_gap_days_all: Option<i64>,
+    pub since_last_days: Option<i64>,
+}
+
+/// The tags a release rhythm counts: the stable version tags of the main family (`v19.1.0`, not `v19.1.0-rc.1`, `0.0.0-experimental-…` or another package's tags).
+pub fn rhythm_tags(releases: &[(String, i64)]) -> Vec<(String, i64)> {
+    let read: Vec<(Option<String>, bool)> = releases
+        .iter()
+        .map(|(name, _)| {
+            let family = tag_family_of(name).key;
+            (
+                (family != OTHER_TAGS).then_some(family),
+                version_of(name).is_some_and(|v| v.stable()),
+            )
+        })
+        .collect();
+    let main = main_family_by(read.iter().map(|(f, s)| (f.as_deref(), *s)));
+    releases
+        .iter()
+        .zip(&read)
+        .filter(|(_, (family, stable))| *stable && family.is_some() && *family == main)
+        .map(|(r, _)| r.clone())
+        .collect()
+}
+
+/// The release rhythm at `end`: release events (`rhythm_tags`, tags less than 24 hours apart counted once), those in the 365 days up to `end`, the median gap between events in that year and over the whole history, and the days since the last tag.
+pub fn rhythm_of(releases: &[(String, i64)], end: i64) -> Rhythm {
+    let times: Vec<i64> = rhythm_tags(releases)
+        .into_iter()
+        .map(|(_, t)| t)
+        .filter(|&t| t <= end)
+        .collect();
+    let events = commitscape_metrics::release_events(&times);
+    let year: Vec<i64> = events
+        .iter()
+        .copied()
+        .filter(|&t| t > end - 365 * DAY)
+        .collect();
+    Rhythm {
+        events: events.len() as u32,
+        in_year: year.len() as u32,
+        typical_gap_days: commitscape_metrics::typical_gap_days(&year),
+        typical_gap_days_all: commitscape_metrics::typical_gap_days(&events),
+        since_last_days: times.iter().max().map(|t| (end - t) / DAY),
+    }
+}
+
+/// The commit a sha names: the whole sha, or a prefix of at least 7 characters that only one commit has.
+fn commit_named(index: &commitscape_core::Index, sha: &str) -> Option<usize> {
+    let sha = sha.trim().to_ascii_lowercase();
+    if sha.len() < SHORT_SHA || !sha.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let mut found = None;
+    for (i, c) in index.commits.iter().enumerate() {
+        if c.id.to_hex().starts_with(&sha) {
+            if found.is_some() {
+                return None;
+            }
+            found = Some(i);
+        }
+    }
+    found
+}
+
+impl Released {
+    /// Which release first holds the commit a sha names, by ancestry: the first stable release of the main family, and the first tag of any family or channel, each with the days the commit waited for it; how many tags hold it, or why none does. None for a sha the history does not hold.
+    pub fn of(input: &Input<'_>, sha: &str) -> Option<Released> {
+        let at = commit_named(input.index, sha)?;
+        Releasing::of(input).released(&[at]).into_iter().next()
+    }
+}
+
+/// The answer to `/api/released?sha=`: None when no sha is asked or the history does not hold it.
+pub fn released_answer(input: &Input<'_>, asked: &Asked) -> Option<Released> {
+    Released::of(input, asked.get("sha")?)
+}
+
+/// The `/api/released` answers a Shared Report holds: those of the newest 100 non-merge commits on the Mainline, each asked by its whole sha.
+pub fn released_written(input: &Input<'_>) -> Vec<(Asked, Released)> {
+    let mut newest: Vec<(i64, usize)> = input
+        .index
+        .commits
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| !c.is_merge())
+        .filter_map(|(i, _)| arrival_of(input, i).map(|a| (a, i)))
+        .collect();
+    newest.sort_unstable_by(|x, y| y.cmp(x));
+    let commits: Vec<usize> = newest
+        .into_iter()
+        .take(RELEASED_WRITTEN)
+        .map(|(_, i)| i)
+        .collect();
+    if commits.is_empty() {
+        return Vec::new();
+    }
+    Releasing::of(input)
+        .released(&commits)
+        .into_iter()
+        .map(|r| (Asked::from([("sha".to_string(), r.commit.clone())]), r))
+        .collect()
+}
+
 impl Releases {
     /// Every tag, newest first, each with its family, version in parts, release line, channel, whether it is on the Mainline, its default base, its step from it and the commits, people and first-time contributors of its Release range; the families with their counts, the family listed by default, and the Unreleased work on HEAD since the newest stable tag on the Mainline.
     pub fn of(input: &Input<'_>) -> Releases {
         let r = Releasing::of(input);
+        let tags: Vec<ReleaseRow> = r.newest().into_iter().map(|t| r.row(t)).collect();
         Releases {
-            tags: r.newest().into_iter().map(|t| r.row(t)).collect(),
+            summary: r.summary(&tags),
+            tags,
             main_family: r.main_family.clone(),
             families: r.families(),
             unreleased: r.unreleased(),
@@ -1135,7 +1833,18 @@ fn lines_note(input: &Input<'_>, made: &[(usize, &CommitMeta)]) -> Option<String
 impl ReleaseReport {
     /// The Release range from `base` (by default the newest earlier stable tag of the tag's family that is on the Mainline before it, or, for a tag off the Mainline, that it reaches) to `tag` (`HEAD` names the head): its people, Bots, areas, Commit Kinds, Lines Changed, thank-you sentence and notes. A base the tag does not reach is still answered, as the commits the tag reaches that the base does not, and says the two diverged. None when either name is unknown or no range can be followed.
     pub fn of(input: &Input<'_>, base: Option<&str>, tag: &str) -> Option<ReleaseReport> {
-        let r = Releasing::of(input);
+        ReleaseReport::of_channel(input, base, tag, BaseChannel::Stable)
+    }
+
+    /// The Release range as `of` answers it, its default base taken from the tags of `channel`: the newest earlier stable tag, pre-release, or tag of either kind of the tag's family.
+    pub fn of_channel(
+        input: &Input<'_>,
+        base: Option<&str>,
+        tag: &str,
+        channel: BaseChannel,
+    ) -> Option<ReleaseReport> {
+        let mut r = Releasing::of(input);
+        r.channel = channel;
         let tag = r.named(tag)?;
         let asked = match base {
             Some(name) => Some(r.tags.iter().find(|t| t.name == name)?),
@@ -1254,6 +1963,19 @@ impl ReleaseReport {
             notes_counted(index, &made, input.commit_link, &thanks);
         let read = kinds_read(index, made.iter().copied());
         let (lines_added, lines_removed) = total.known(counted);
+        let mut waits: Vec<i64> = made.iter().map(|c| (tag.time - c.time).max(0)).collect();
+        waits.sort_unstable();
+        let pulls: Vec<NotePull> = made
+            .iter()
+            .flat_map(|c| {
+                pulls_of(index.subject_of(c))
+                    .into_iter()
+                    .map(|number| NotePull {
+                        number,
+                        commit: c.id.to_hex(),
+                    })
+            })
+            .collect();
         Some(ReleaseReport {
             tag: tag.name.to_string(),
             base: base.map(|b| b.name.to_string()),
@@ -1266,15 +1988,7 @@ impl ReleaseReport {
             people,
             bots,
             areas,
-            kinds: CommitKind::EVERY
-                .iter()
-                .filter_map(|k| {
-                    kinds.get(k).map(|&commits| KindCount {
-                        kind: k.label().to_string(),
-                        commits,
-                    })
-                })
-                .collect(),
+            kinds: kind_counts(&kinds),
             classified: read.classified,
             scopes: read.scopes,
             scopes_total: read.scopes_total,
@@ -1289,15 +2003,28 @@ impl ReleaseReport {
             notes,
             notes_lines,
             notes_left,
+            days_since_base: base.and_then(|b| u32::try_from((tag.time - b.time) / DAY).ok()),
+            wait_median_days: quantile(&waits, 0.5).map(in_days),
+            wait_p90_days: quantile(&waits, 0.9).map(in_days),
+            breaking: made
+                .iter()
+                .filter(|c| commitscape_core::is_breaking(index.subject_of(c)))
+                .count() as u32,
+            reverts: made.iter().filter(|c| c.kind == CommitKind::Revert).count() as u32,
+            pulls,
             lists: Lists::new(),
         })
     }
 }
 
-/// The Release Section a Report is asked for: None when no tag is asked or there is no such Release range.
+/// The Release Section a Report is asked for, its default base from the `channel` asked (stable by default): None when no tag is asked or there is no such Release range.
 pub fn answer(input: &Input<'_>, asked: &Asked) -> Option<ReleaseReport> {
     let tag = asked.get("tag")?;
-    ReleaseReport::of(input, asked.get("base").map(String::as_str), tag)
+    let channel = asked
+        .get("channel")
+        .and_then(|w| BaseChannel::of_word(w))
+        .unwrap_or_default();
+    ReleaseReport::of_channel(input, asked.get("base").map(String::as_str), tag, channel)
 }
 
 /// The Release params a Shared Report holds, each with its default base: HEAD's Unreleased work, the newest 20 tags the Releases list shows by default (stable tags of the main family), and the newest 10 others.
@@ -1798,7 +2525,7 @@ mod tests {
     }
 
     #[test]
-    fn the_notes_group_commits_by_kind_and_thank_people_last() {
+    fn the_notes_list_breaking_changes_first_then_group_by_kind_and_thank_people_last() {
         let r = repo();
         let link = "https://github.com/acme/rocket/commit/";
         let Some(report) = ReleaseReport::of(&input(&r, false, Some(link)), None, "v1.1.0") else {
@@ -1815,7 +2542,7 @@ mod tests {
             format!("[{}]({link}{id})", &id[..7])
         };
         let want = format!(
-            "### Features\n\n- a parser ({})\n\n### Performance\n\n- faster ({})\n\n### Documentation\n\n- a readme ({})\n\n### Other changes\n\n- bump things ({})\n\n{}\n",
+            "### Breaking changes\n\n- a parser ({})\n\n### Performance\n\n- faster ({})\n\n### Documentation\n\n- a readme ({})\n\n### Other changes\n\n- bump things ({})\n\n{}\n",
             sha("feat(parser)!: a parser"),
             sha("perf: faster"),
             sha("docs: a readme"),
@@ -1848,7 +2575,12 @@ mod tests {
         let made: Vec<&CommitMeta> = index.commits.iter().collect();
         let notes = notes_of(&index, &made, None, "Thanks!");
         assert_eq!(notes.lines().filter(|l| l.starts_with("- ")).count(), 200);
-        assert!(notes.ends_with("And 5 more.\n\nThanks!\n"), "{notes}");
+        assert!(
+            notes.ends_with(
+                "And 5 more, left out because these notes stop at 200 lines.\n\nThanks!\n"
+            ),
+            "{notes}"
+        );
         assert!(notes.starts_with("### Fixes\n\n- number 0 ("));
     }
 
@@ -1890,6 +2622,246 @@ mod tests {
         assert_eq!(titles, ["### lib/x/", "### Top level"]);
         let (by, _) = notes_for(&[("Fix one", b"a.rs"), ("Tweak two", b"b.rs")]);
         assert_eq!(by, NotesBy::Kind);
+    }
+
+    #[test]
+    fn a_revert_is_listed_with_what_it_reverted_and_pull_requests_are_linked() {
+        let mut scripted = ScriptedRepo::new();
+        let said: [&str; 5] = [
+            "fix: an old bug (#7)",
+            "feat: a cache (#12)",
+            "docs: a guide",
+            "Revert \"feat: a cache (#12)\" (#13)",
+            "Revert \"fix: an old bug (#7)\"",
+        ];
+        for (n, subject) in said.iter().enumerate() {
+            scripted = scripted
+                .commit(
+                    DAY0 + n as i64 * 60,
+                    ANN,
+                    &[(
+                        b"a.rs",
+                        if n == 0 { Added } else { Modified },
+                        blob(n as u8 + 1),
+                    )],
+                )
+                .said(subject);
+        }
+        let index = match index_from_scratch(&scripted) {
+            Ok(i) => i,
+            Err(never) => match never {},
+        };
+        let made: Vec<&CommitMeta> = index.commits.iter().skip(1).collect();
+        let link = "https://github.com/acme/rocket/commit/";
+        let notes = notes_of(&index, &made, Some(link), "");
+        let short = |n: usize| {
+            let id = index.commits[n].id.to_hex();
+            format!("[{}]({link}{id})", &id[..7])
+        };
+        assert_eq!(
+            notes,
+            format!(
+                "### Documentation\n\n- a guide ({})\n\n### Other changes\n\n- Revert \"fix: an old bug ([#7](https://github.com/acme/rocket/pull/7))\" ({}), reverting {}\n\n### Reverted in this release\n\n- a cache ([#12](https://github.com/acme/rocket/pull/12)) ({}), reverted in {}\n\n",
+                short(2),
+                short(4),
+                short(0),
+                short(1),
+                short(3)
+            )
+        );
+        assert_eq!(
+            pulls_of("Revert \"x (#12)\" (#13) (#13) (#x)"),
+            vec![12, 13]
+        );
+        assert_eq!(linked_pulls("a (#1) (#) b", None), "a (#1) (#) b");
+        assert_eq!(
+            pull_link_of(link).as_deref(),
+            Some("https://github.com/acme/rocket/pull/")
+        );
+    }
+
+    #[test]
+    fn each_row_says_its_size_kinds_waits_and_biggest_areas() {
+        let r = repo();
+        let rows = Releases::of(&input(&r, true, None)).tags;
+        let Some(row) = rows.iter().find(|t| t.name == "v1.1.0") else {
+            panic!("listed");
+        };
+        assert_eq!((row.commits, row.merges, row.files), (4, 1, 4));
+        assert_eq!((row.breaking, row.reverts), (1, 0));
+        assert_eq!(row.days_since_base, Some(5));
+        assert_eq!(
+            (row.wait_median_days, row.wait_p90_days),
+            (Some(2.0), Some(4.0))
+        );
+        let kinds: Vec<(&str, u32)> = row
+            .kinds
+            .iter()
+            .map(|k| (k.kind.as_str(), k.commits))
+            .collect();
+        assert_eq!(kinds.len(), 4);
+        assert_eq!(kinds.iter().map(|k| k.1).sum::<u32>(), 4);
+        let areas: Vec<(&str, u32)> = row
+            .areas
+            .iter()
+            .map(|a| (a.folder.as_str(), a.commits))
+            .collect();
+        assert_eq!(areas, vec![("", 2), ("src/core/", 1), ("src/parser/", 1)]);
+        assert_eq!(
+            row.scopes
+                .iter()
+                .map(|s| s.scope.as_str())
+                .collect::<Vec<_>>(),
+            vec!["deps", "parser"]
+        );
+        let Some(off) = rows.iter().find(|t| t.name == "v1.0.1") else {
+            panic!("listed");
+        };
+        assert_eq!((off.commits, off.merges, off.files), (1, 0, 1));
+        assert_eq!(off.lines_added, None);
+        assert!(off.lines_note.is_some() || off.lines_added.is_none());
+        let none = Releases::of(&input(&r, false, None)).tags;
+        assert!(none
+            .iter()
+            .all(|t| t.lines_added.is_none() && t.lines_note.is_none()));
+    }
+
+    #[test]
+    fn the_base_can_be_taken_from_the_pre_releases() {
+        let mut r = repo();
+        let hex = |subject: &str| {
+            r.index
+                .commits
+                .iter()
+                .find(|c| r.index.subject_of(c) == subject)
+                .map(|c| c.id.to_hex())
+                .unwrap_or_default()
+        };
+        let rc1 = ("v1.1.0-rc.1".to_string(), hex("docs: a readme"));
+        let rc2 = ("v1.1.0-rc.2".to_string(), hex("perf: faster"));
+        r.tags.extend([rc1, rc2]);
+        let i = input(&r, false, None);
+        let base = |channel: BaseChannel| {
+            ReleaseReport::of_channel(&i, None, "v1.1.0", channel).and_then(|x| x.base)
+        };
+        assert_eq!(base(BaseChannel::Stable).as_deref(), Some("v1.0.0"));
+        assert_eq!(
+            base(BaseChannel::PreRelease).as_deref(),
+            Some("v1.1.0-rc.2")
+        );
+        assert_eq!(base(BaseChannel::Any).as_deref(), Some("v1.1.0-rc.2"));
+        let asked = Asked::from([
+            ("tag".to_string(), "v1.1.0".to_string()),
+            ("channel".to_string(), "pre-release".to_string()),
+        ]);
+        assert_eq!(
+            answer(&i, &asked).and_then(|x| x.base).as_deref(),
+            Some("v1.1.0-rc.2")
+        );
+        let v = |n: &str| {
+            version_of(n).unwrap_or(Version {
+                numbers: vec![],
+                pre: None,
+            })
+        };
+        assert!(v("1.2.0-rc.1").precedes(&v("1.2.0-rc.2")));
+        assert!(v("1.2.0-rc.2").precedes(&v("1.2.0-rc.10")));
+        assert!(v("1.2.0-rc.10").precedes(&v("1.2.0")));
+        assert!(v("1.1.9").precedes(&v("1.2.0-alpha")));
+        assert!(!v("1.2.0").precedes(&v("1.2.0-rc.1")));
+        assert_eq!(BaseChannel::of_word("All"), Some(BaseChannel::Any));
+        assert_eq!(BaseChannel::of_word("nightly"), None);
+    }
+
+    #[test]
+    fn the_summary_counts_release_events_by_year_and_quick_patches() {
+        let r = repo();
+        let mut i = input(&r, false, None);
+        let releases = vec![
+            ("v1.0.0".to_string(), DAY0 + 2 * DAY),
+            ("v1.1.0".to_string(), DAY0 + 7 * DAY),
+            ("v1.0.1".to_string(), DAY0 + 7 * DAY + 3600),
+        ];
+        i.releases = &releases;
+        let s = Releases::of(&i).summary;
+        assert_eq!(s.family.as_deref(), Some(""));
+        assert_eq!(
+            s.years,
+            vec![YearEvents {
+                year: 2024,
+                stable: 3,
+                pre_release: 0,
+                stable_tags: 3,
+                pre_release_tags: 0
+            }]
+        );
+        assert_eq!((s.events, s.in_year), (2, 2));
+        assert_eq!(
+            (s.typical_gap_days, s.typical_gap_days_all),
+            (Some(5), Some(5))
+        );
+        assert_eq!((s.patches, s.quick_patches), (1, 1));
+        assert_eq!((s.event_hours, s.quick_days), (24, 7));
+    }
+
+    #[test]
+    fn the_first_release_holding_a_commit_is_found_by_ancestry() {
+        let r = repo();
+        let i = input(&r, false, None);
+        let hex = |subject: &str| {
+            r.index
+                .commits
+                .iter()
+                .find(|c| r.index.subject_of(c) == subject)
+                .map(|c| c.id.to_hex())
+                .unwrap_or_default()
+        };
+        let held = |subject: &str| {
+            let found = Released::of(&i, &hex(subject));
+            found.map(|f| {
+                (
+                    f.stable.map(|h| h.name),
+                    f.any.map(|h| h.name),
+                    f.tags,
+                    f.why,
+                )
+            })
+        };
+        assert_eq!(
+            held("fix: on a branch"),
+            Some((Some("v1.0.1".into()), Some("v1.0.1".into()), 1, None))
+        );
+        assert_eq!(
+            held("feat(parser)!: a parser"),
+            Some((Some("v1.1.0".into()), Some("tools-0.1.0".into()), 2, None))
+        );
+        assert_eq!(
+            held("feat: start"),
+            Some((Some("v1.0.0".into()), Some("v1.0.0".into()), 4, None))
+        );
+        let Some(days) = Released::of(&i, &hex("docs: a readme"))
+            .and_then(|f| f.stable)
+            .and_then(|h| h.days)
+        else {
+            panic!("held by v1.1.0");
+        };
+        assert_eq!(days, 3.0);
+        assert_eq!(Released::of(&i, "0000000"), None);
+        assert_eq!(Released::of(&i, "zz"), None);
+        let asked = Asked::from([("sha".to_string(), hex("feat: start"))]);
+        assert!(released_answer(&i, &asked).is_some());
+        assert_eq!(released_answer(&i, &Asked::new()), None);
+        let written = released_written(&i);
+        assert!(!written.is_empty());
+        assert!(written.iter().all(|(a, r)| a.get("sha") == Some(&r.commit)));
+        let mut old = repo();
+        old.parents = ParentTable::default();
+        let i = input(&old, false, None);
+        let Some(off) = Released::of(&i, &hex("fix: on a branch")) else {
+            panic!("the commit is known");
+        };
+        assert!(off.any.is_none());
+        assert!(off.why.is_some_and(|w| w.contains("parents")));
     }
 
     #[test]

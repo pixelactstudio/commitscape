@@ -36,6 +36,7 @@ pub const UNWINDOWED: &[&str] = &[
     vitals::PATH,
     releases::LIST_PATH,
     releases::PATH,
+    releases::RELEASED_PATH,
     risk::TREND_PATH,
 ];
 
@@ -218,6 +219,7 @@ pub fn answer(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) ->
         vitals::PATH => value(vitals::Vitals::of(input)),
         releases::LIST_PATH => value(releases::Releases::of(input)),
         releases::PATH => value(releases::answer(input, asked)),
+        releases::RELEASED_PATH => value(releases::released_answer(input, asked)),
         risk::TREND_PATH => value(risk::RiskTrend::of(input)),
         risk::PERSON_PATH => {
             let (label, window) = window_of(input.anchor, asked)?;
@@ -245,6 +247,8 @@ pub fn answer(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) ->
 fn asked_written(input: &Input<'_>, path: &str) -> Vec<Asked> {
     if path == releases::PATH {
         releases::written(input)
+    } else if path == releases::RELEASED_PATH {
+        Vec::new()
     } else if WINDOWED.contains(&path) {
         Span::EVERY
             .iter()
@@ -259,6 +263,7 @@ enum Job {
     Answer(&'static str, Asked),
     Risk(Span),
     People(Span),
+    Released,
 }
 
 fn window_asked(span: Span) -> Asked {
@@ -311,7 +316,7 @@ fn people_written(input: &Input<'_>, span: Span) -> Vec<(String, Value)> {
         .collect()
 }
 
-/// Every Section key a Shared Report holds with its answer: each Window Section for every Window (the Risk map ranked by lines and by complexity), each unwindowed one, the Release of each of the newest 20 tags with its default base, and for every Window the Risk map of each of its 30 people with the most commits if they left.
+/// Every Section key a Shared Report holds with its answer: each Window Section for every Window (the Risk map ranked by lines and by complexity), each unwindowed one, the Release of each of the newest 20 tags with its default base, which release holds each of the newest 100 commits on the Mainline, and for every Window the Risk map of each of its 30 people with the most commits if they left.
 pub fn written(input: &Input<'_>) -> Vec<(String, Value)> {
     let mut jobs: Vec<Job> = WINDOWED
         .iter()
@@ -325,6 +330,7 @@ pub fn written(input: &Input<'_>) -> Vec<(String, Value)> {
         .collect();
     jobs.extend(Span::EVERY.iter().map(|&s| Job::Risk(s)));
     jobs.extend(Span::EVERY.iter().map(|&s| Job::People(s)));
+    jobs.push(Job::Released);
     jobs.into_par_iter()
         .flat_map_iter(|job| match job {
             Job::Answer(path, asked) => answer(input, &Fresh, path, &asked)
@@ -333,6 +339,10 @@ pub fn written(input: &Input<'_>) -> Vec<(String, Value)> {
                 .collect::<Vec<_>>(),
             Job::Risk(span) => risk_written(input, span),
             Job::People(span) => people_written(input, span),
+            Job::Released => releases::released_written(input)
+                .into_iter()
+                .filter_map(|(asked, r)| Some((key_of(releases::RELEASED_PATH, &asked), value(r)?)))
+                .collect(),
         })
         .collect()
 }

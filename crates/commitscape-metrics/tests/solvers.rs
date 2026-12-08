@@ -100,3 +100,21 @@ fn tags_made_on_the_same_day_count_as_one_release() {
         }
     );
 }
+
+#[test]
+fn tags_less_than_a_day_apart_are_one_release_event_even_across_midnight() {
+    let hour = 3_600;
+    let events = commitscape_metrics::release_events(&[
+        EPOCH + 23 * hour,
+        EPOCH + 25 * hour,
+        EPOCH + 47 * hour,
+        EPOCH + 30 * DAY,
+        EPOCH + 30 * DAY + 24 * hour,
+    ]);
+    assert_eq!(
+        events,
+        vec![EPOCH + 23 * hour, EPOCH + 30 * DAY, EPOCH + 31 * DAY]
+    );
+    assert_eq!(commitscape_metrics::typical_gap_days(&events), Some(15));
+    assert_eq!(commitscape_metrics::typical_gap_days(&events[..1]), None);
+}

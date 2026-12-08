@@ -329,9 +329,50 @@ pub fn kind_by(commit: &CommitMeta, subject: &str) -> KindBy {
     }
 }
 
+/// Whether a subject announces a breaking change: a conventional prefix marked with `!` (`feat!:`, `fix(api)!:`), or the word `BREAKING` in capitals.
+pub fn is_breaking(subject: &str) -> bool {
+    let subject = subject.trim();
+    if subject.contains("BREAKING") {
+        return true;
+    }
+    subject
+        .split_once(": ")
+        .is_some_and(|(head, _)| head.ends_with('!') && conventional(subject).is_some())
+}
+
+/// The subject a revert's subject names (`Revert "Add a cache"` reverts `Add a cache`); None for a subject that is not git's revert subject.
+pub fn reverted_subject(subject: &str) -> Option<&str> {
+    let subject = subject.trim();
+    let rest = subject.strip_prefix("Revert ")?;
+    let quote = rest.chars().next().filter(|c| *c == '"' || *c == '\'')?;
+    let inner = rest.get(1..)?;
+    let end = inner.rfind(quote)?;
+    inner.get(..end).filter(|s| !s.is_empty())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn breaking_changes_and_reverts_are_read_from_subjects() {
+        assert!(is_breaking("feat!: drop the old API"));
+        assert!(is_breaking("fix(api)!: rename a field"));
+        assert!(is_breaking("[Fiber] BREAKING: remove legacy mode"));
+        assert!(!is_breaking("feat: a thing!"));
+        assert!(!is_breaking("Wow!: not a prefix"));
+        assert!(!is_breaking("Breaking news"));
+        assert_eq!(
+            reverted_subject("Revert \"Add a cache\""),
+            Some("Add a cache")
+        );
+        assert_eq!(
+            reverted_subject("Revert \"Revert \"Add a cache\"\""),
+            Some("Revert \"Add a cache\"")
+        );
+        assert_eq!(reverted_subject("Revert 'x' (#12)"), Some("x"));
+        assert_eq!(reverted_subject("Revert the cache"), None);
+    }
     use CommitKind::*;
 
     fn read(subject: &str) -> (Option<CommitKind>, KindBy, Option<&str>) {

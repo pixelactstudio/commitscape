@@ -63,7 +63,10 @@ pub fn run(args: HealthArgs) -> anyhow::Result<()> {
         Window::all(anchor),
         args.common.metrics(),
     );
-    let health = analysis.health(&repo.version_tags(), issues.as_deref());
+    let health = analysis.health(
+        &commitscape_report::sections::releases::rhythm_tags(&repo.version_tags()),
+        issues.as_deref(),
+    );
 
     let mut out = std::io::stdout().lock();
     if args.json {

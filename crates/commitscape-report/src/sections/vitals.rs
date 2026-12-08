@@ -99,7 +99,8 @@ impl Vitals {
             Window::all(anchor),
             input.options,
         );
-        let health = a.health(input.releases, None);
+        let health = a.health(&[], None);
+        let rhythm = super::releases::rhythm_of(input.releases, anchor);
         let cx = input.context("all");
         let last = Month::of(anchor).0;
         let first = last - (MONTHS - 1);
@@ -144,9 +145,9 @@ impl Vitals {
                 .collect(),
             bus_factor: health.bus_factor,
             releases: ReleaseRhythm {
-                in_year: health.releases.in_year,
-                typical_gap_days: health.releases.typical_gap_days,
-                since_last_days: health.releases.since_last_days,
+                in_year: rhythm.in_year,
+                typical_gap_days: rhythm.typical_gap_days,
+                since_last_days: rhythm.since_last_days,
             },
             trend: ActivityTrend {
                 commits: health.trend.commits,
@@ -339,11 +340,15 @@ mod tests {
     }
 
     #[test]
-    fn the_release_rhythm_is_healths() {
+    fn the_release_rhythm_counts_release_events_of_stable_main_family_tags() {
         let releases = vec![
-            ("v1".to_string(), ANCHOR - 100 * DAY),
-            ("v2".to_string(), ANCHOR - 40 * DAY),
-            ("v3".to_string(), ANCHOR - 10 * DAY),
+            ("v1.0.0".to_string(), ANCHOR - 100 * DAY),
+            ("v2.0.0-rc.1".to_string(), ANCHOR - 50 * DAY),
+            ("v2.0.0".to_string(), ANCHOR - 40 * DAY),
+            ("v1.0.1".to_string(), ANCHOR - 40 * DAY + 60),
+            ("v0.9.9".to_string(), ANCHOR - 40 * DAY + 120),
+            ("0.0.0-experimental-abc".to_string(), ANCHOR - 20 * DAY),
+            ("v3.0.0".to_string(), ANCHOR - 10 * DAY),
         ];
         let v = vitals_of(&index_of(&[(100, ADA)]), &releases);
         assert_eq!(

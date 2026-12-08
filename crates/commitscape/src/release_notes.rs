@@ -1,6 +1,8 @@
 use clap::{Args, ValueEnum};
 use commitscape_metrics::Span;
-use commitscape_report::sections::releases::{row_of, ReleaseReport, ReleaseRow, Releases, HEAD};
+use commitscape_report::sections::releases::{
+    row_of, BaseChannel, ReleaseReport, ReleaseRow, Releases, HEAD,
+};
 use commitscape_report::sections::Input;
 
 use crate::{make_report, repo_source, Common};
@@ -9,6 +11,23 @@ use crate::{make_report, repo_source, Common};
 enum Format {
     Markdown,
     Json,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub(crate) enum Channel {
+    Stable,
+    PreRelease,
+    All,
+}
+
+impl Channel {
+    pub(crate) fn base(self) -> BaseChannel {
+        match self {
+            Channel::Stable => BaseChannel::Stable,
+            Channel::PreRelease => BaseChannel::PreRelease,
+            Channel::All => BaseChannel::Any,
+        }
+    }
 }
 
 #[derive(Args)]
@@ -27,6 +46,12 @@ pub struct ReleaseNotesArgs {
     /// of the same family that the release reaches.
     #[arg(long)]
     base: Option<String>,
+
+    /// Which tags the default base is taken from: the newest earlier stable
+    /// release (the default), pre-release (notes since the last release
+    /// candidate), or all of them.
+    #[arg(long, value_enum, default_value = "stable")]
+    channel: Channel,
 
     /// Markdown release notes, or the whole release as JSON.
     #[arg(long, value_enum, default_value = "markdown")]
@@ -104,11 +129,13 @@ pub fn run(args: ReleaseNotesArgs) -> anyhow::Result<()> {
     if let Some(base) = &args.base {
         known(&input, base)?;
     }
-    let release = ReleaseReport::of(&input, args.base.as_deref(), &args.tag).ok_or_else(|| {
-        NoRelease(row.why_empty.clone().unwrap_or_else(|| {
-            format!("{} has no Release range from the base asked for", args.tag)
-        }))
-    })?;
+    let release =
+        ReleaseReport::of_channel(&input, args.base.as_deref(), &args.tag, args.channel.base())
+            .ok_or_else(|| {
+                NoRelease(row.why_empty.clone().unwrap_or_else(|| {
+                    format!("{} has no Release range from the base asked for", args.tag)
+                }))
+            })?;
     if release.diverged {
         eprintln!(
             "{} does not reach {}: these are the commits it holds that {} does not",

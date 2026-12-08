@@ -854,3 +854,49 @@ fn risk_prints_the_summary_top_hotspots_pairs_across_folders_owners_left_and_isl
         "{table}"
     );
 }
+
+fn releases(extra: &[&str]) -> String {
+    let run = commitscape()
+        .args(["releases", "--no-cache"])
+        .args(extra)
+        .arg(fixture("tags"))
+        .output()
+        .expect("running commitscape");
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    String::from_utf8(run.stdout).expect("UTF-8")
+}
+
+#[test]
+fn releases_list_each_release_with_its_size_and_the_rhythm_beside_them() {
+    let answer: serde_json::Value =
+        serde_json::from_str(&releases(&["--format", "json"])).expect("JSON");
+    let names: Vec<&str> = answer["tags"]
+        .as_array()
+        .expect("tags")
+        .iter()
+        .map(|t| t["name"].as_str().unwrap_or(""))
+        .collect();
+    assert_eq!(names, ["v1.1.0", "v1.0.0"]);
+    assert_eq!(answer["tags"][0]["base"], "v1.0.0");
+    assert_eq!(answer["tags"][0]["commits"], 3);
+    assert_eq!(answer["lists"]["tags"]["facets"]["channel"], "stable");
+    assert_eq!(answer["summary"]["events"], 2);
+    let table = releases(&[]);
+    assert!(
+        table.contains("Release events (stable tags of the main family"),
+        "{table}"
+    );
+    assert!(table.contains("v1.1.0"), "{table}");
+    let markdown = releases(&["--format", "markdown", "--top", "1"]);
+    assert!(markdown.starts_with("## Releases of tags\n"), "{markdown}");
+    assert!(markdown.contains("| v1.1.0 |"), "{markdown}");
+    assert!(!markdown.contains("| v1.0.0 | 20"), "{markdown}");
+    assert!(
+        markdown.contains("### Stable tags of the main family (1 of 2, newest first)"),
+        "{markdown}"
+    );
+}

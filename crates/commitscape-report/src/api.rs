@@ -1421,6 +1421,12 @@ mod types {
             crate::sections::releases::ReleasePerson::decl(&cfg),
             crate::sections::releases::ReleaseArea::decl(&cfg),
             crate::sections::releases::NotesBy::decl(&cfg),
+            crate::sections::releases::ReleaseSummary::decl(&cfg),
+            crate::sections::releases::YearEvents::decl(&cfg),
+            crate::sections::releases::RowArea::decl(&cfg),
+            crate::sections::releases::NotePull::decl(&cfg),
+            crate::sections::releases::Released::decl(&cfg),
+            crate::sections::releases::HeldIn::decl(&cfg),
             crate::sections::org::Org::decl(&cfg),
             crate::sections::org::OrgRow::decl(&cfg),
         ] {

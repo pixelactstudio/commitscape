@@ -18,7 +18,9 @@ pub use analysis::{Analysis, Churn, CommitCounts, LargeFile, Options, Totals, RA
 pub use code_map::{CodeMap, MapNode};
 pub use contributions::{combine, Contribution, LinesChanged};
 pub use coupling::{ChangesetSizes, CoupledPair, Coupling, Partner, Partners, SizeBucket};
-pub use health::{Answers, Health, Maintainer, Releases, Trend};
+pub use health::{
+    release_events, typical_gap_days, Answers, Health, Maintainer, Releases, Trend, EVENT_SECONDS,
+};
 pub use languages::{language_of, Language, Languages};
 pub use mainline::{Mainline, ON_MAINLINE};
 pub use people::{Contributor, DirectoryOwnership, Owner, Ownership, SuspectedDuplicate};

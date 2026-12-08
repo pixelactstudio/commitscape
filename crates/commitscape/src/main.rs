@@ -11,6 +11,7 @@ mod health;
 mod mark;
 mod org;
 mod release_notes;
+mod releases;
 mod review;
 mod risk;
 mod screens;
@@ -99,6 +100,11 @@ enum Command {
     /// its commits by kind and a thank-you to its people, first-time
     /// contributors welcomed. Prints Markdown or JSON.
     ReleaseNotes(release_notes::ReleaseNotesArgs),
+    /// Every release of a tag family and channel, newest first: its base,
+    /// commits, merges, people, files, Lines Changed, days since its base,
+    /// how long its commits waited, breaking changes and biggest areas,
+    /// with the release rhythm beside them. Prints a table, JSON or Markdown.
+    Releases(releases::ReleasesArgs),
     /// Every direct dependency in the manifests at HEAD, with its latest
     /// version, its repository's last commit, Maintainers and Bus Factor,
     /// and a status: retired, abandoned, one person, quiet, healthy or
@@ -288,6 +294,7 @@ fn counted_as(command: Option<&Command>) -> Option<&'static str> {
             | Command::Codeowners(_)
             | Command::Review(_)
             | Command::ReleaseNotes(_)
+            | Command::Releases(_)
             | Command::Deps(_)
             | Command::Risk(_)
             | Command::Export(_)
@@ -341,6 +348,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Some(Command::Codeowners(args)) => codeowners::run(args),
         Some(Command::Review(args)) => review::run(args),
         Some(Command::ReleaseNotes(args)) => release_notes::run(args),
+        Some(Command::Releases(args)) => releases::run(args),
         Some(Command::Deps(args)) => deps::run(args),
         Some(Command::Risk(args)) => risk::run(args),
         Some(Command::Export(args)) => build::export(args),
