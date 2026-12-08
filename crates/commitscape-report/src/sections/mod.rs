@@ -316,7 +316,23 @@ fn people_written(input: &Input<'_>, span: Span) -> Vec<(String, Value)> {
         .collect()
 }
 
-/// Every Section key a Shared Report holds with its answer: each Window Section for every Window (the Risk map ranked by lines and by complexity), each unwindowed one, the Release of each of the newest 20 tags with its default base, which release holds each of the newest 100 commits on the Mainline, and for every Window the Risk map of each of its 30 people with the most commits if they left.
+/// The Releases list as a Shared Report holds it: each row says whether the Report holds its Release with its default base.
+fn with_detail(mut releases: Value, detailed: &HashSet<String>) -> Value {
+    if let Some(tags) = releases.get_mut("tags").and_then(Value::as_array_mut) {
+        for row in tags {
+            let held = row
+                .get("name")
+                .and_then(Value::as_str)
+                .is_some_and(|n| detailed.contains(n));
+            if let Some(row) = row.as_object_mut() {
+                row.insert("detail".to_string(), Value::Bool(held));
+            }
+        }
+    }
+    releases
+}
+
+/// Every Section key a Shared Report holds with its answer: each Window Section for every Window (the Risk map ranked by lines and by complexity), each unwindowed one, the Releases list with every row, each saying whether its Release is held, the Release of each of the newest 20 tags with its default base, which release holds each of the newest 100 commits on the Mainline, and for every Window the Risk map of each of its 30 people with the most commits if they left.
 pub fn written(input: &Input<'_>) -> Vec<(String, Value)> {
     let mut jobs: Vec<Job> = WINDOWED
         .iter()
@@ -331,8 +347,23 @@ pub fn written(input: &Input<'_>) -> Vec<(String, Value)> {
     jobs.extend(Span::EVERY.iter().map(|&s| Job::Risk(s)));
     jobs.extend(Span::EVERY.iter().map(|&s| Job::People(s)));
     jobs.push(Job::Released);
+    let detailed: HashSet<String> = releases::written(input)
+        .into_iter()
+        .filter_map(|a| a.get("tag").cloned())
+        .collect();
     jobs.into_par_iter()
         .flat_map_iter(|job| match job {
+            Job::Answer(releases::LIST_PATH, asked) => {
+                answer(input, &Fresh, releases::LIST_PATH, &asked)
+                    .map(|found| {
+                        (
+                            key_of(releases::LIST_PATH, &asked),
+                            with_detail(found, &detailed),
+                        )
+                    })
+                    .into_iter()
+                    .collect::<Vec<_>>()
+            }
             Job::Answer(path, asked) => answer(input, &Fresh, path, &asked)
                 .map(|found| (key_of(path, &asked), found))
                 .into_iter()
