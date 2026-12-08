@@ -116,5 +116,8 @@ fn tags_less_than_a_day_apart_are_one_release_event_even_across_midnight() {
         vec![EPOCH + 23 * hour, EPOCH + 30 * DAY, EPOCH + 31 * DAY]
     );
     assert_eq!(commitscape_metrics::typical_gap_days(&events), Some(15));
-    assert_eq!(commitscape_metrics::typical_gap_days(events.get(..1).expect("one event")), None);
+    assert_eq!(
+        commitscape_metrics::typical_gap_days(events.get(..1).expect("one event")),
+        None
+    );
 }
