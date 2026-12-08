@@ -34,6 +34,7 @@ import { GATHERING, gatheredEntry } from "./gathered";
 import { answerTimed } from "./telemetry";
 import type { EngineService } from "./engine-service";
 import { jsonOf, pack as packText, packed, type Packed } from "./packed";
+import { JOINED_PATHS, pullAsked, withGitHub } from "./releases";
 
 const { access, builds, repoNames, repoPeople, repositories } = schema;
 
@@ -348,11 +349,7 @@ function packedAnswer(deps: Deps, viewer: Viewer, pack: string, asked: ReturnTyp
   );
 }
 
-/** One answer of a Report the viewer may read: from the engine service, which answers from its Stored Index's pack, else read from the stored Report of a repository not built since; a range of dates only as whole days and within the address's limit. With `refresh` false, GitHub's facts are not asked again. */
-export async function reportEntry(deps: Deps, viewer: Viewer, owner: string, name: string, key: string, refresh = true): Promise<unknown> {
-  const started = performance.now();
-  const row = await readable(deps, viewer, owner, name, refresh);
-  const asked = questionOf(key);
+async function entryOf(deps: Deps, viewer: Viewer, row: Row & { reportKey: string }, asked: ReturnType<typeof askedKey>, started: number): Promise<unknown> {
   if (isGatheredPath(asked.path)) {
     const got = await gatheredEntry(deps, viewer, row, `${asked.path}?`);
     if (got.kind === "gathering") return GATHERING;
@@ -370,6 +367,28 @@ export async function reportEntry(deps: Deps, viewer: Viewer, owner: string, nam
   return kept?.value ?? null;
 }
 
+async function pullResolved(deps: Deps, row: Row, asked: ReturnType<typeof askedKey>): Promise<ReturnType<typeof askedKey> | null> {
+  const params = await pullAsked(deps.db, row, asked.path, asked.params);
+  if (params === null) return null;
+  return params === asked.params ? asked : { path: asked.path, params, key: keyOf(asked.path, params) };
+}
+
+async function joinedEntry(deps: Deps, viewer: Viewer, row: Row & { reportKey: string }, asked: ReturnType<typeof askedKey>, started: number): Promise<unknown> {
+  const resolved = await pullResolved(deps, row, asked);
+  if (!resolved) return null;
+  const value = await entryOf(deps, viewer, row, resolved, started);
+  return withGitHub(deps.db, row, asked.path, asked.params, value);
+}
+
+/** One answer of a Report the viewer may read: from the engine service, which answers from its Stored Index's pack, else read from the stored Report of a repository not built since; a range of dates only as whole days and within the address's limit. Release answers have GitHub's releases and pull requests joined in. With `refresh` false, GitHub's facts are not asked again. */
+export async function reportEntry(deps: Deps, viewer: Viewer, owner: string, name: string, key: string, refresh = true): Promise<unknown> {
+  const started = performance.now();
+  const row = await readable(deps, viewer, owner, name, refresh);
+  const asked = questionOf(key);
+  if (JOINED_PATHS.includes(asked.path)) return joinedEntry(deps, viewer, row, asked, started);
+  return entryOf(deps, viewer, row, asked, started);
+}
+
 const matches = (seen: string | null | undefined, etag: string) => !!seen && seen.split(",").some((t) => t.trim().replace(/^W\//, "") === etag);
 
 /** One answer of a Report the viewer may read as JSON packed to send, with its ETag and how long a browser may keep it: for good when `at` names the Report it is of. No body when `seen` is its ETag already. */
@@ -380,6 +399,15 @@ export async function reportAnswer(deps: Deps, viewer: Viewer, owner: string, na
   const pinned = at !== null && at === row.reportAt;
   const cacheControl = row.isPrivate ? "private, max-age=60" : pinned ? `public, max-age=${YEAR}, immutable` : "public, max-age=60";
   const tagOf = (version: string) => `"${sha256(`${version}\n${asked.key}`).slice(0, 32)}"`;
+  if (JOINED_PATHS.includes(asked.path)) {
+    const value = await joinedEntry(deps, viewer, row, asked, started);
+    if (value === null) throw new SiteError(404, NOT_IN_REPORT);
+    const text = JSON.stringify(value);
+    const etag = tagOf(sha256(text));
+    const joinedControl = row.isPrivate ? "private, max-age=60" : "public, max-age=60";
+    if (matches(seen, etag)) return { packed: null, etag, cacheControl: joinedControl };
+    return { packed: await packed(packText(text)), etag, cacheControl: joinedControl };
+  }
   if (isGatheredPath(asked.path)) {
     const got = await gatheredEntry(deps, viewer, row, `${asked.path}?`);
     if (got.kind === "gathering") return { packed: await packed(packText(JSON.stringify(GATHERING))), etag: tagOf("gathering"), cacheControl: "no-store", status: 202 };
