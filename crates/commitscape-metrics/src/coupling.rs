@@ -28,6 +28,21 @@ pub struct Coupling {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Partner {
+    pub file: FileId,
+    pub together: u32,
+    pub commits: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Partners {
+    pub file: FileId,
+    pub commits: u32,
+    pub support: u32,
+    pub partners: Vec<Partner>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct SizeBucket {
     pub from: u32,
     pub to: u32,
@@ -62,6 +77,11 @@ impl Analysis<'_> {
         keep: &dyn Fn(&CoupledPair) -> bool,
         limit: usize,
     ) -> Coupling {
+        let churn = self.people_churn();
+        self.coupled(Some(&churn), keep, limit)
+    }
+
+    fn people_churn(&self) -> Vec<u32> {
         let index = self.index();
         let options = self.options();
         let mut churn = vec![0u32; index.paths.len()];
@@ -75,7 +95,65 @@ impl Analysis<'_> {
                 }
             }
         }
-        self.coupled(Some(&churn), keep, limit)
+        churn
+    }
+
+    /// The files that changed with one file, worked out from that file's own commits people made in the Window (merges and Bulk Commits aside): each file at HEAD that was in at least `coupling_support` of them, with how many it was in and how many commits it had itself, most often first. A busy file gets an answer however many other files it changed with.
+    pub fn changes_with(&self, file: FileId) -> Partners {
+        let index = self.index();
+        let options = self.options();
+        let support = options.coupling_support.max(1);
+        let churn = self.people_churn();
+        let mut at_head = vec![false; index.paths.len()];
+        for h in self.ranked() {
+            if let Some(s) = at_head.get_mut(h.file.idx()) {
+                *s = true;
+            }
+        }
+        let mut together: HashMap<FileId, u32> = HashMap::new();
+        let mut touched: Vec<FileId> = Vec::new();
+        for commit in self.window_commits() {
+            if !counts(commit, &options) || self.person_of(commit).is_none() {
+                continue;
+            }
+            let changes = index.changes_of(commit);
+            if !changes.iter().any(|c| c.file == file) {
+                continue;
+            }
+            touched.clear();
+            touched.extend(
+                changes
+                    .iter()
+                    .map(|c| c.file)
+                    .filter(|&f| f != file && at_head.get(f.idx()).copied().unwrap_or(false)),
+            );
+            touched.sort_unstable();
+            touched.dedup();
+            for &f in &touched {
+                *together.entry(f).or_default() += 1;
+            }
+        }
+        let mut partners: Vec<Partner> = together
+            .into_iter()
+            .filter(|&(_, n)| n >= support)
+            .map(|(f, n)| Partner {
+                file: f,
+                together: n,
+                commits: churn.get(f.idx()).copied().unwrap_or(0),
+            })
+            .collect();
+        partners.sort_by(|a, b| {
+            b.together
+                .cmp(&a.together)
+                .then(a.commits.cmp(&b.commits))
+                .then_with(|| self.by_path(a.file, b.file))
+        });
+        Partners {
+            file,
+            commits: churn.get(file.idx()).copied().unwrap_or(0),
+            support,
+            partners,
+        }
     }
 
     fn coupled(

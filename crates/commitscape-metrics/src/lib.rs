@@ -17,7 +17,7 @@ pub use ages::{Age, AgeCount, QuarterAge, StaleFile, Staleness};
 pub use analysis::{Analysis, Churn, CommitCounts, LargeFile, Options, Totals, RANKING_LIMIT};
 pub use code_map::{CodeMap, MapNode};
 pub use contributions::{combine, Contribution, LinesChanged};
-pub use coupling::{ChangesetSizes, CoupledPair, Coupling, SizeBucket};
+pub use coupling::{ChangesetSizes, CoupledPair, Coupling, Partner, Partners, SizeBucket};
 pub use health::{Answers, Health, Maintainer, Releases, Trend};
 pub use languages::{language_of, Language, Languages};
 pub use mainline::{Mainline, ON_MAINLINE};

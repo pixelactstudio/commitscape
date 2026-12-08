@@ -326,6 +326,7 @@ pub struct File {
     pub last_touched: Option<i64>,
     pub owners: Vec<PersonCommits>,
     pub coupled: Vec<Coupled>,
+    pub coupled_commits: u32,
     pub commits: Vec<CommitLine>,
     pub lists: Lists,
 }
@@ -337,6 +338,10 @@ pub struct Coupled {
     pub role: String,
     pub together: u32,
     pub degree: f64,
+    pub share: f64,
+    pub partner_share: f64,
+    pub strength: crate::sections::risk::Strength,
+    pub kind: crate::sections::risk::CouplingKind,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -991,32 +996,13 @@ fn file_named(index: &Index, path: &str) -> Option<FileId> {
 }
 
 impl File {
-    /// The screen of the file whose path is `path` now, or was when it was deleted, with the Window's Change Coupling worked out once by the caller.
+    /// The screen of the file whose path is `path` now, or was when it was deleted: the files it changes with are worked out from its own commits in the Window, and the Window's Change Coupling `coupling` (as the Risk map lists it, worked out once by the caller) only says which of them are in one group with it.
     pub fn of(a: &Analysis<'_>, cx: &Context<'_>, coupling: &Coupling, path: &str) -> Option<File> {
         let index = a.index();
         let id = file_named(index, path)?;
         let head = index.head.iter().find(|h| h.file == id);
         let history = a.history_of(id);
-        let mut coupled: Vec<Coupled> = coupling
-            .pairs
-            .iter()
-            .filter_map(|p| {
-                let other = if p.first == id {
-                    p.second
-                } else if p.second == id {
-                    p.first
-                } else {
-                    return None;
-                };
-                Some(Coupled {
-                    path: index.paths.path_lossy(other),
-                    role: role_word(index.paths.path(other).unwrap_or_default()),
-                    together: p.both,
-                    degree: (p.jaccard * 100.0).round() / 100.0,
-                })
-            })
-            .collect();
-        coupled.sort_by(|x, y| y.degree.total_cmp(&x.degree));
+        let (coupled_commits, coupled) = crate::sections::risk::coupling::file_partners(a, coupling, id);
         Some(File {
             path: path.to_string(),
             lines: head.map(|h| h.loc),
@@ -1044,6 +1030,7 @@ impl File {
                 })
                 .collect(),
             coupled,
+            coupled_commits,
             commits: a
                 .commits_touching(&[id])
                 .into_iter()
@@ -1357,6 +1344,19 @@ mod types {
             crate::sections::risk::DepartedFolder::decl(&cfg),
             crate::sections::risk::Island::decl(&cfg),
             crate::sections::risk::FolderOwners::decl(&cfg),
+            crate::sections::risk::Rank::decl(&cfg),
+            crate::sections::risk::Periods::decl(&cfg),
+            crate::sections::risk::CouplingKind::decl(&cfg),
+            crate::sections::risk::CoupledGroup::decl(&cfg),
+            crate::sections::risk::CoupledFile::decl(&cfg),
+            crate::sections::risk::RiskSummary::decl(&cfg),
+            crate::sections::risk::Concentration::decl(&cfg),
+            crate::sections::risk::Knowledge::decl(&cfg),
+            crate::sections::risk::RiskPerson::decl(&cfg),
+            crate::sections::risk::person::PersonFolder::decl(&cfg),
+            crate::sections::risk::person::PersonHotspot::decl(&cfg),
+            crate::sections::risk::person::OnlyFile::decl(&cfg),
+            crate::sections::risk::person::PersonKnowledge::decl(&cfg),
             crate::sections::codeowners::CodeOwners::decl(&cfg),
             crate::sections::codeowners::OwnerRule::decl(&cfg),
             crate::sections::codeowners::CodeOwnersBasis::decl(&cfg),

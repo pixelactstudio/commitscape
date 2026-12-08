@@ -132,10 +132,53 @@ const RISK: &[List] = &[
         default_roles: CODE,
         strength: Some("strength"),
     },
+    List {
+        name: "coupling_same_folder",
+        top: Some(50),
+        paths: &["first", "second"],
+        roles: &["first_role", "second_role"],
+        default_roles: CODE,
+        strength: Some("strength"),
+    },
+    List {
+        name: "groups",
+        top: Some(30),
+        paths: &["folder"],
+        roles: &["role"],
+        default_roles: CODE,
+        strength: None,
+    },
+    List {
+        name: "coupled_files",
+        top: Some(30),
+        paths: &["path"],
+        roles: &["role"],
+        default_roles: CODE,
+        strength: None,
+    },
     by_path("departed", 30, &["folder"]),
     by_path("quiet", 30, &["folder"]),
     by_path("islands", 30, &["folder"]),
     by_path("folders", 1000, &["folder"]),
+];
+const RISK_PERSON: &[List] = &[
+    by_path("folders", 50, &["folder"]),
+    List {
+        name: "hotspots",
+        top: Some(50),
+        paths: &["path"],
+        roles: &["role"],
+        default_roles: &[],
+        strength: None,
+    },
+    List {
+        name: "files",
+        top: Some(100),
+        paths: &["path"],
+        roles: &["role"],
+        default_roles: &[],
+        strength: None,
+    },
 ];
 const CODEOWNERS: &[List] = &[list("rules", Some(200))];
 const RELEASES: &[List] = &[by_path("tags", 100, &["name"])];
@@ -149,6 +192,7 @@ pub const PATHS: &[(&str, &[List])] = &[
     ("/api/map", MAP),
     ("/api/file", FILE),
     ("/api/risk", RISK),
+    ("/api/risk/person", RISK_PERSON),
     ("/api/codeowners", CODEOWNERS),
     ("/api/releases", RELEASES),
     ("/api/release", RELEASE),

@@ -132,7 +132,7 @@ impl Held for Fresh {
     }
 
     fn coupling(&self, a: &Analysis<'_>) -> Arc<Coupling> {
-        Arc::new(a.coupling())
+        Arc::new(risk::coupled(a))
     }
 }
 
@@ -195,9 +195,8 @@ fn windowed(
     path: &str,
     asked: &Asked,
 ) -> Option<Value> {
-    let _ = asked;
     match path {
-        risk::PATH => value(risk::Risk::of(input, held, a, label)),
+        risk::PATH => value(risk::Risk::of(input, held, a, label, risk::Rank::of(asked))),
         codeowners::PATH => value(codeowners::CodeOwners::of(input, held, a, label)),
         _ => None,
     }
@@ -209,6 +208,14 @@ pub fn answer(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) ->
         vitals::PATH => value(vitals::Vitals::of(input)),
         releases::LIST_PATH => value(releases::Releases::of(input)),
         releases::PATH => value(releases::answer(input, asked)),
+        risk::PERSON_PATH => {
+            let (label, window) = window_of(input.anchor, asked)?;
+            let id = asked.get("id")?.trim().parse::<u32>().ok()?;
+            let a = Analysis::on(input.index, input.mainline, window, input.options);
+            let base = risk::person::Base::of(&a, input.anchor);
+            let cx = input.context(&label);
+            value(risk::RiskPerson::of(&a, &cx, &held.shared(&a), &base, AuthorId(id))?)
+        }
         _ if WINDOWED.contains(&path) => {
             let (label, window) = window_of(input.anchor, asked)?;
             let a = Analysis::on(input.index, input.mainline, window, input.options);
@@ -231,21 +238,71 @@ fn asked_written(input: &Input<'_>, path: &str) -> Vec<Asked> {
     }
 }
 
-/// Every Section key a Shared Report holds with its answer: each Window Section for every Window, each unwindowed one, and the Release of each of the newest 20 tags with its default base.
+enum Job {
+    Answer(&'static str, Asked),
+    Risk(Span),
+    People(Span),
+}
+
+fn window_asked(span: Span) -> Asked {
+    Asked::from([("window".to_string(), span.label().to_string())])
+}
+
+fn risk_written(input: &Input<'_>, span: Span) -> Vec<(String, Value)> {
+    let a = Analysis::on(input.index, input.mainline, span.window(input.anchor), input.options);
+    let lines = risk::Risk::of(input, &Fresh, &a, span.label(), risk::Rank::Lines);
+    let complexity = lines.clone().ranked(risk::Rank::Complexity);
+    let mut ranked = window_asked(span);
+    ranked.insert("rank".to_string(), risk::Rank::Complexity.word().to_string());
+    [
+        value(lines).map(|v| (key_of(risk::PATH, &window_asked(span)), v)),
+        value(complexity).map(|v| (key_of(risk::PATH, &ranked), v)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+fn people_written(input: &Input<'_>, span: Span) -> Vec<(String, Value)> {
+    let a = Analysis::on(input.index, input.mainline, span.window(input.anchor), input.options);
+    let shared = api::Shared::of(&a);
+    let base = risk::person::Base::of(&a, input.anchor);
+    let cx = input.context(span.label());
+    shared
+        .contributors
+        .iter()
+        .take(risk::person::PEOPLE_WRITTEN)
+        .filter_map(|c| {
+            let found = risk::RiskPerson::of(&a, &cx, &shared, &base, c.author)?;
+            let mut asked = window_asked(span);
+            asked.insert("id".to_string(), c.author.0.to_string());
+            Some((key_of(risk::PERSON_PATH, &asked), value(found)?))
+        })
+        .collect()
+}
+
+/// Every Section key a Shared Report holds with its answer: each Window Section for every Window (the Risk map ranked by lines and by complexity), each unwindowed one, the Release of each of the newest 20 tags with its default base, and for every Window the Risk map of each of its 30 people with the most commits if they left.
 pub fn written(input: &Input<'_>) -> Vec<(String, Value)> {
-    let asks: Vec<(&str, Asked)> = WINDOWED
+    let mut jobs: Vec<Job> = WINDOWED
         .iter()
         .chain(UNWINDOWED)
+        .filter(|&&path| path != risk::PATH)
         .flat_map(|&path| {
             asked_written(input, path)
                 .into_iter()
-                .map(move |a| (path, a))
+                .map(move |a| Job::Answer(path, a))
         })
         .collect();
-    asks.into_par_iter()
-        .filter_map(|(path, asked)| {
-            let found = answer(input, &Fresh, path, &asked)?;
-            Some((key_of(path, &asked), found))
+    jobs.extend(Span::EVERY.iter().map(|&s| Job::Risk(s)));
+    jobs.extend(Span::EVERY.iter().map(|&s| Job::People(s)));
+    jobs.into_par_iter()
+        .flat_map_iter(|job| match job {
+            Job::Answer(path, asked) => answer(input, &Fresh, path, &asked)
+                .map(|found| (key_of(path, &asked), found))
+                .into_iter()
+                .collect::<Vec<_>>(),
+            Job::Risk(span) => risk_written(input, span),
+            Job::People(span) => people_written(input, span),
         })
         .collect()
 }

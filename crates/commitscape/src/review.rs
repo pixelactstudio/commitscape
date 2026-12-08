@@ -499,30 +499,27 @@ fn missing(
 ) -> anyhow::Result<Vec<Missing>> {
     let index = a.index();
     let mut out = Vec::new();
-    for p in a.coupling_by_people().pairs {
-        if p.both < PARTNER_TOGETHER {
-            continue;
-        }
-        let (Some(first), Some(second)) = (index.paths.path(p.first), index.paths.path(p.second))
-        else {
+    for h in &index.head {
+        let Some(one) = index.paths.path(h.file).filter(|p| changed.contains(p)) else {
             continue;
         };
-        for (one, other, probability, commits) in [
-            (first, second, p.second_given_first, p.first_commits),
-            (second, first, p.first_given_second, p.second_commits),
-        ] {
-            if probability < PARTNER_PROBABILITY
-                || !changed.contains(one)
-                || changed.contains(other)
-                || !repo.has_file(head, other)?
-            {
+        let found = a.changes_with(h.file);
+        for p in found.partners {
+            let probability = ratio(p.together, found.commits);
+            if p.together < PARTNER_TOGETHER || probability < PARTNER_PROBABILITY {
+                continue;
+            }
+            let Some(other) = index.paths.path(p.file) else {
+                continue;
+            };
+            if changed.contains(other) || !repo.has_file(head, other)? {
                 continue;
             }
             out.push(Missing {
                 changed: String::from_utf8_lossy(one).into_owned(),
                 partner: String::from_utf8_lossy(other).into_owned(),
-                together: p.both,
-                commits,
+                together: p.together,
+                commits: found.commits,
                 probability: rounded(probability),
             });
         }
