@@ -1,5 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+pub use commitscape_core::{compare_versions, version_core};
+use commitscape_core::version_parts;
+
 use serde_json::Value;
 use toml::Table;
 use yaml_rust2::{Yaml, YamlLoader};
@@ -274,43 +277,6 @@ pub fn resolve(lockfile_path: &str, bytes: &[u8]) -> Vec<(Ecosystem, String, Str
         .collect()
 }
 
-fn version_parts(version: &str) -> Vec<u64> {
-    version
-        .split(|c: char| !c.is_ascii_digit())
-        .filter(|p| !p.is_empty())
-        .filter_map(|p| p.parse().ok())
-        .collect()
-}
-
-/// The numbers of a version's release, before any pre-release or build part, without trailing zeros: `v4.8.0-rc.2` is [4, 8].
-pub fn version_core(version: &str) -> Vec<u64> {
-    let (core, _) = split_core(version);
-    let mut parts = version_parts(core);
-    while parts.last() == Some(&0) {
-        parts.pop();
-    }
-    parts
-}
-
-fn split_core(version: &str) -> (&str, &str) {
-    let bare = version.trim().trim_start_matches(['v', 'V', '=']);
-    let end = bare
-        .find(|c: char| !(c.is_ascii_digit() || c == '.'))
-        .unwrap_or(bare.len());
-    (
-        bare.get(..end).unwrap_or_default(),
-        bare.get(end..).unwrap_or_default(),
-    )
-}
-
-/// Orders two versions by their release numbers, a stable release after its pre-releases, then by every number in them.
-pub fn compare_versions(a: &str, b: &str) -> std::cmp::Ordering {
-    use crate::registry::is_prerelease;
-    version_core(a)
-        .cmp(&version_core(b))
-        .then_with(|| is_prerelease(b).cmp(&is_prerelease(a)))
-        .then_with(|| version_parts(split_core(a).1).cmp(&version_parts(split_core(b).1)))
-}
 
 /// The pinned version that best fits a wanted range: the exact one, else the highest with the same leading number (major, or major.minor below 1), else the highest.
 pub fn pick<'a>(wanted: &str, versions: &[&'a str]) -> Option<&'a str> {

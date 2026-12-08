@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+pub use commitscape_core::is_prerelease;
 use commitscape_core::parse_iso8601;
 use flate2::read::GzDecoder;
 use serde::Deserialize;
@@ -70,34 +71,6 @@ pub struct Package {
 pub struct Published {
     pub version: String,
     pub at: Option<i64>,
-}
-
-const PRERELEASE_WORDS: [&str; 13] = [
-    "alpha", "beta", "rc", "pre", "dev", "snapshot", "canary", "next", "nightly", "preview",
-    "insiders", "experimental", "milestone",
-];
-
-/// Whether a version names a pre-release: a word such as `alpha`, `beta`, `rc`, `canary` or `snapshot` in it, a PyPI `a1`/`b2`, or a Maven milestone `-M1`.
-pub fn is_prerelease(version: &str) -> bool {
-    let lower = version.to_ascii_lowercase();
-    let bytes = lower.as_bytes();
-    let pep440 = bytes.windows(3).any(|w| {
-        matches!(w, [d, b'a' | b'b', n] if d.is_ascii_digit() && n.is_ascii_digit())
-    });
-    let milestone = lower
-        .split(['-', '.'])
-        .any(|part| {
-            part.len() > 1
-                && part.starts_with('m')
-                && part
-                    .get(1..)
-                    .is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))
-        });
-    pep440
-        || milestone
-        || lower
-            .split(|c: char| !c.is_ascii_alphabetic())
-            .any(|word| PRERELEASE_WORDS.contains(&word))
 }
 
 /// The newest stable version of those published, by version number; None when every one is a pre-release.
