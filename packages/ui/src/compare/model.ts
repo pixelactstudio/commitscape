@@ -1,4 +1,4 @@
-import { reportSource, type Affiliation, type DataSource, type Lookup, type MonthCount, type Report, type Responses, type Vitals, type VitalsStatus } from "@commitscape/data";
+import { reportSource, type Affiliation, type DataSource, type Dependencies, type Lookup, type MonthCount, type Report, type Responses, type Vitals, type VitalsStatus } from "@commitscape/data";
 import { sectionOf, type Answer } from "../data";
 import { compact, date, duration, grouped, many } from "../format";
 import { hours } from "../profile/view";
@@ -8,7 +8,8 @@ export type CompareEntry = { name: string; source: DataSource | null; lookup?: L
 export const VITALS = "/api/vitals";
 export const AFFILIATION = "/api/affiliation";
 export const RESPONSES = "/api/responses";
-export const COMPARED = [VITALS, AFFILIATION, RESPONSES] as const;
+export const DEPS = "/api/deps";
+export const COMPARED = [VITALS, AFFILIATION, RESPONSES, DEPS] as const;
 
 export const READING = "Reading it…";
 export const ASKING = "Asking GitHub…";
@@ -17,7 +18,7 @@ export const NOT_HELD = "Not in this Report";
 
 export type Got<T> = { state: "loading" } | { state: "gathering" } | { state: "missing" } | { state: "error"; error: string } | { state: "ok"; data: T };
 
-export type Column = { absent: string | null; reading?: boolean; vitals: Got<Vitals>; affiliation: Got<Affiliation>; responses: Got<Responses> };
+export type Column = { absent: string | null; reading?: boolean; vitals: Got<Vitals>; affiliation: Got<Affiliation>; responses: Got<Responses>; deps?: Got<Dependencies> };
 
 export type Cell = { kind: "loading" } | { kind: "note"; words: string } | { kind: "value"; text: string; sub?: string; n: number | null; months?: MonthCount[] };
 
@@ -74,11 +75,19 @@ export function strongest(cells: Cell[], better: Better): number[] {
 
 const percent = (n: number) => `${Math.round(n * 100)}%`;
 
-type Spec = { key: string; label: string; about: string; better: Better; from: "vitals" | "affiliation" | "responses"; cell: (c: Column) => Cell };
+type Spec = { key: string; label: string; about: string; better: Better; from: "vitals" | "affiliation" | "responses" | "deps"; cell: (c: Column) => Cell };
 
 const fromVitals = (c: Column, f: (v: Vitals) => Cell): Cell => (c.vitals.state === "ok" ? f(c.vitals.data) : waiting(c.vitals, c.reading ? READING : NOT_HELD));
 const fromAffiliation = (c: Column, f: (a: Affiliation) => Cell): Cell => (c.affiliation.state === "ok" ? f(c.affiliation.data) : waiting(c.affiliation, c.reading ? READING : NOT_HELD));
 const fromResponses = (c: Column, f: (r: Responses) => Cell): Cell => (c.responses.state === "ok" ? f(c.responses.data) : waiting(c.responses, NOT_ASKED));
+
+const fromDeps = (c: Column, f: (d: Dependencies) => Cell): Cell => (c.deps?.state === "ok" ? f(c.deps.data) : waiting(c.deps ?? { state: "missing" }, NOT_HELD));
+
+/** The dependencies that need a look, as the Dependencies screen flags them: retired, abandoned or kept by one person. */
+export function depsToActOn(d: Dependencies): { act: number; of: number } {
+  const of = d.lists?.packages?.total ?? d.packages.length;
+  return { act: d.packages.filter((p) => p.status === "retired" || p.status === "abandoned" || p.status === "one_person").length, of };
+}
 
 function waiting(got: Got<unknown>, missing: string): Cell {
   if (got.state === "loading") return { kind: "loading" };
@@ -179,6 +188,47 @@ const SPECS: Spec[] = [
     from: "vitals",
     cell: (c) =>
       fromVitals(c, (v) => (v.older_than_year === null ? { kind: "value", text: "—", sub: "no Source lines", n: null } : { kind: "value", text: percent(v.older_than_year), sub: `of ${v.code_lines >= 10_000 ? `${compact(v.code_lines)} lines` : many(v.code_lines, "line", "lines")}`, n: v.older_than_year })),
+  },
+  {
+    key: "concentration",
+    label: "Where the changes go",
+    about: "The share of the last year's changes to code files that the busiest 20% of them took. Near 20% the work is spread out; near 100% a few files take nearly all of it.",
+    better: null,
+    from: "vitals",
+    cell: (c) =>
+      fromVitals(c, (v) => {
+        const k = (v as Partial<Vitals>).concentration;
+        if (k === undefined) return { kind: "note", words: NOT_HELD };
+        if (k === null) return { kind: "value", text: "—", sub: "no code changed in a year", n: null };
+        return { kind: "value", text: percent(k.share), sub: `of ${grouped(k.changes)} changes went to ${many(k.files, "file", "files")}`, n: k.share };
+      }),
+  },
+  {
+    key: "gone",
+    label: "Code whose owners are gone",
+    about: "The share of code lines whose main owner (most commits on the file) has had no commit in a year. Quiet owners (no commit in 180 days) are named under it.",
+    better: "lower",
+    from: "vitals",
+    cell: (c) =>
+      fromVitals(c, (v) => {
+        const k = (v as Partial<Vitals>).knowledge;
+        if (k === undefined) return { kind: "note", words: NOT_HELD };
+        if (k.lines === 0) return { kind: "value", text: "—", sub: "no code lines", n: null };
+        return { kind: "value", text: percent(k.gone_share), sub: `${percent(k.quiet_share)} quiet · ${percent(k.active_share)} Active`, n: k.gone_share };
+      }),
+  },
+  {
+    key: "deps",
+    label: "Dependencies to act on",
+    about: "Dependencies whose project is retired, abandoned or kept by one person.",
+    better: "lower",
+    from: "deps",
+    cell: (c) =>
+      fromDeps(c, (d) => {
+        const { act, of } = depsToActOn(d);
+        if (of === 0) return { kind: "value", text: "—", sub: "no dependencies found", n: null };
+        return { kind: "value", text: grouped(act), sub: `of ${many(of, "dependency", "dependencies")}`, n: act };
+      }),
   },
   {
     key: "work",

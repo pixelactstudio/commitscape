@@ -1,14 +1,14 @@
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { useQueries } from "@tanstack/react-query";
 import { Crown, X } from "lucide-react";
-import { isGathering, type Affiliation, type MonthCount, type Responses, type Vitals } from "@commitscape/data";
+import { isGathering, type Affiliation, type Dependencies, type MonthCount, type Responses, type Vitals } from "@commitscape/data";
 import { AreaTrend, type Point } from "../charts/Trend";
 import { avatarUrl } from "../components/avatar";
 import { dataQuery, GATHERING_POLL_MS, type Answer } from "../data";
 import { ICON } from "../design/tokens";
 import { date } from "../format";
 import { A } from "../kit/A";
-import { absentOf, AFFILIATION, isReading, COMPARED, gotOf, RESPONSES, rowsOf, VITALS, type Cell, type Column, type CompareEntry, type CompareRow } from "./model";
+import { absentOf, AFFILIATION, DEPS, isReading, COMPARED, gotOf, RESPONSES, rowsOf, VITALS, type Cell, type Column, type CompareEntry, type CompareRow } from "./model";
 
 const STICKY = "sticky start-0 z-1 bg-(--surface)";
 
@@ -100,7 +100,7 @@ export function CompareView({ entries, onRemove }: { entries: CompareEntry[]; on
   const results = useQueries({
     queries: asked.map(({ source, path }) => ({
       ...dataQuery<unknown>(source, path, {}),
-      refetchInterval: path === RESPONSES ? (q: { state: { data?: Answer<unknown> } }) => (isGathering(q.state.data?.data) ? GATHERING_POLL_MS : false) : false,
+      refetchInterval: path === RESPONSES || path === DEPS ? (q: { state: { data?: Answer<unknown> } }) => (isGathering(q.state.data?.data) ? GATHERING_POLL_MS : false) : false,
     })),
   });
   let at = 0;
@@ -114,6 +114,7 @@ export function CompareView({ entries, onRemove }: { entries: CompareEntry[]; on
       vitals: gotOf(found[VITALS] as Answer<Vitals> | undefined),
       affiliation: gotOf(found[AFFILIATION] as Answer<Affiliation> | undefined),
       responses: gotOf(found[RESPONSES] as Answer<Responses> | undefined),
+      deps: gotOf(found[DEPS] as Answer<Dependencies> | undefined),
     };
   });
   const rows = rowsOf(columns);

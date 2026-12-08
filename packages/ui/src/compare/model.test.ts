@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { NOT_IN_REPORT, readShared, type Affiliation, type Lookup, type Responses, type Vitals } from "@commitscape/data";
+import { NOT_IN_REPORT, readShared, type Affiliation, type Dependencies, type Lookup, type Responses, type Vitals } from "@commitscape/data";
 import fixture from "./fixtures/compare.json";
 import { absentOf, ASKING, compareEntries, gotOf, NOT_ASKED, NOT_HELD, READING, rowsOf, statusOf, strongest, type Cell, type Column } from "./model";
 
@@ -86,5 +86,26 @@ describe("a Shared compare bundle", () => {
     expect(rows.trend?.cells[0]).toMatchObject({ kind: "value", n: 145 });
     expect(rows.stars?.cells).toEqual([{ kind: "value", text: "321", n: 321 }, { kind: "note", words: NOT_ASKED }]);
     expect(rows.stars?.strongest).toEqual([]);
+  });
+});
+
+describe("the rows of concentration, owners gone and dependencies", () => {
+  test("read the Vitals' new numbers and the flagged dependencies, and say when an older Report lacks them", () => {
+    const knowledge = { lines: 1000, active: 500, quiet: 200, gone: 300, nobody: 0, active_share: 0.5, quiet_share: 0.2, gone_share: 0.3, nobody_share: 0 };
+    const now: Column = {
+      absent: null,
+      vitals: gotOf({ data: { ...vitals, concentration: { busiest: 20, files: 4, changes: 80, share: 0.8 }, knowledge }, error: null }),
+      affiliation: { state: "missing" },
+      responses: { state: "missing" },
+      deps: gotOf({ data: { read_at: 1, github: "read", manifests: [], packages: [{ status: "abandoned" }, { status: "healthy" }, { status: "one_person" }], lists: {} } as unknown as Dependencies, error: null }),
+    };
+    const old: Column = { absent: null, vitals: gotOf({ data: { ...vitals, concentration: undefined, knowledge: undefined } as unknown as Vitals, error: null }), affiliation: { state: "missing" }, responses: { state: "missing" } };
+    const rows = Object.fromEntries(rowsOf([now, old]).map((r) => [r.key, r]));
+    expect(rows.concentration?.cells[0]).toMatchObject({ kind: "value", text: "80%", n: 0.8 });
+    expect(rows.gone?.cells[0]).toMatchObject({ kind: "value", text: "30%", n: 0.3 });
+    expect(rows.deps?.cells[0]).toMatchObject({ kind: "value", text: "2", n: 2 });
+    expect(rows.concentration?.cells[1]).toEqual({ kind: "note", words: NOT_HELD });
+    expect(rows.gone?.cells[1]).toEqual({ kind: "note", words: NOT_HELD });
+    expect(rows.deps?.cells[1]).toEqual({ kind: "note", words: NOT_HELD });
   });
 });
