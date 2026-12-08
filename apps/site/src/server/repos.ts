@@ -88,20 +88,21 @@ async function settled(deps: Deps, row: Row): Promise<Row> {
   return settleRepository(deps.db, deps.storage, { githubId: row.githubId, ...(current ?? { owner: row.owner, name: row.name }) });
 }
 
-/** A repository's row under its current name, with GitHub's facts asked again when an hour old (with the visitor's token if any); an old name of a renamed or moved repository leads to its row. */
-export async function known(deps: Deps, owner: string, name: string, address?: string, token?: () => Promise<string | null>): Promise<Row | null> {
+/** A repository's row under its current name, with GitHub's facts asked again when an hour old: with a signed-in viewer's own token only, with the Site's for someone signed out; an old name of a renamed or moved repository leads to its row. */
+export async function known(deps: Deps, owner: string, name: string, address?: string, reader?: Pick<Viewer, "session" | "token">): Promise<Row | null> {
   const id = idOf(owner, name);
   const [own] = await deps.db.select().from(repositories).where(eq(repositories.id, id));
   const moved = own ? undefined : await repoNamed(deps.db, id);
-  if (moved && (moved.movedAt ?? 0) > now() - FACTS_FOR) return known(deps, moved.owner, moved.name, address, token);
+  if (moved && (moved.movedAt ?? 0) > now() - FACTS_FOR) return known(deps, moved.owner, moved.name, address, reader);
   const row: Row | undefined = own ?? moved;
   if (own && (own.installationId || (own.factsAt && own.factsAt > now() - FACTS_FOR))) return settled(deps, own);
   if (address && !(await allow(deps.db, LOOKUP_LIMIT, address))) {
     if (row) return row;
     throw new SiteError(429, "This address has looked up many repositories this hour. Try again later.");
   }
-  const lent = await token?.().catch(() => null);
-  const asked = await askGitHub(deps, owner, name, { token: lent }).catch(() => null);
+  const signedIn = (await reader?.session().catch(() => null)) ? true : false;
+  const lent = signedIn ? await reader?.token().catch(() => null) : null;
+  const asked = signedIn && !lent ? null : await askGitHub(deps, owner, name, { token: lent, only: signedIn }).catch(() => null);
   if (!asked) return row ?? null;
   if (asked.status === "ok" && asked.githubId) {
     const current = nameOf(asked.facts.fullName) ?? { owner, name };
@@ -242,7 +243,7 @@ export async function withStoredReport(deps: Pick<Deps, "db" | "storage">, row: 
 
 /** A repository's row and what the viewer may know of it. */
 export async function resolve(deps: Deps, viewer: Viewer, owner: string, name: string): Promise<{ row: Row; access: Lookup["access"] }> {
-  const found = await known(deps, owner, name, viewer.address, viewer.token);
+  const found = await known(deps, owner, name, viewer.address, viewer);
   if (!found) throw new SiteError(503, "GitHub could not be asked just now. Try again in a moment.");
   const row = await withStoredReport(deps, found);
   if (row.status === "ok" && !row.installationId) return { row, access: "public" };
@@ -284,7 +285,7 @@ const VIEWED_KEPT = 10_000;
 function refreshed(deps: Deps, viewer: Viewer, id: string, owner: string, name: string): Promise<Row | null> {
   let asked = refreshing.get(id);
   if (!asked) {
-    asked = known(deps, owner, name, undefined, viewer.token).finally(() => refreshing.delete(id));
+    asked = known(deps, owner, name, undefined, viewer).finally(() => refreshing.delete(id));
     refreshing.set(id, asked);
   }
   return asked;

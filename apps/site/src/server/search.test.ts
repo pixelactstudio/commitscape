@@ -34,4 +34,19 @@ describe("searchGitHub", () => {
     const { fetcher } = fakeGitHub({});
     expect(await searchGitHub(await searching(fetcher), "nobody-here")).toEqual({ people: [], repositories: [] });
   });
+
+  test("a signed-in person's search goes on their own token, and what it found is kept for them alone", async () => {
+    const tokens: (string | null)[] = [];
+    const fetcher = (async (input: string | URL | Request, init?: RequestInit) => {
+      tokens.push(new Headers(init?.headers).get("authorization"));
+      const url = new URL(String(input));
+      return Response.json(url.pathname === "/search/repositories" ? { items: [{ full_name: "acme/secret-plan", description: null, stargazers_count: 0, language: null }] } : { items: [] });
+    }) as typeof fetch;
+    const deps = { db: await testDb(), github: { api: "http://github.test", token: "site", fetcher } };
+    const mine = await searchGitHub(deps, "secret-pl", { token: "ghu_alice", scope: "user:u1" });
+    expect(mine.repositories.map((r) => r.name)).toEqual(["secret-plan"]);
+    expect(tokens).toEqual(["Bearer ghu_alice", "Bearer ghu_alice"]);
+    await searchGitHub(deps, "secret-pl", { token: "ghu_bob", scope: "user:u2" });
+    expect(tokens.slice(2)).toEqual(["Bearer ghu_bob", "Bearer ghu_bob"]);
+  });
 });

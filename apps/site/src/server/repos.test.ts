@@ -128,6 +128,8 @@ describe("a Report's head", () => {
   });
 });
 
+const reading = (token: string | null) => ({ session: async () => ({ id: "s1", userId: "u1" }), token: async () => token });
+
 describe("what asking GitHub costs", () => {
   type Seen = { path: string; token: string | null; match: string | null };
   const asking = (reply: (path: string, match: string | null) => Response) => {
@@ -145,11 +147,11 @@ describe("what asking GitHub costs", () => {
   test("a visitor's own token pays for a public repository's facts, and the next visitor's cost nothing", async () => {
     const gh = asking((path) => (path === "/repos/acme/rocket" ? Response.json(repoFacts(1)) : Response.json([])));
     const deps = await testDeps({ github: { api: "http://github.test", token: "site", fetcher: gh.fetcher } });
-    expect(await known(deps, "acme", "rocket", "1.1.1.1", async () => "ghu_visitor")).toMatchObject({ status: "ok", githubId: 1 });
+    expect(await known(deps, "acme", "rocket", "1.1.1.1", reading("ghu_visitor"))).toMatchObject({ status: "ok", githubId: 1 });
     expect(gh.seen.every((s) => s.token === "ghu_visitor")).toBe(true);
     const requests = gh.seen.length;
     await deps.db.update(repositories).set({ factsAt: now() - 7200 });
-    await known(deps, "acme", "rocket", "2.2.2.2", async () => "ghu_other");
+    await known(deps, "acme", "rocket", "2.2.2.2", reading("ghu_other"));
     await known(deps, "acme", "rocket", "3.3.3.3");
     expect(gh.seen).toHaveLength(requests);
   });
@@ -157,14 +159,23 @@ describe("what asking GitHub costs", () => {
   test("without a visitor's token the Site's is used", async () => {
     const gh = asking(() => Response.json(repoFacts(1)));
     const deps = await testDeps({ github: { api: "http://github.test", token: "site", fetcher: gh.fetcher } });
-    await known(deps, "acme", "rocket", "1.1.1.1", async () => null);
+    await known(deps, "acme", "rocket", "1.1.1.1", { session: async () => null, token: async () => null });
     expect(gh.seen.every((s) => s.token === "site")).toBe(true);
+  });
+
+  test("someone signed in reads GitHub with their own token only: never the Site's, not even when theirs is refused or lost", async () => {
+    const gh = asking(() => new Response("{}", { status: 403 }));
+    const deps = await testDeps({ github: { api: "http://github.test", token: "site", fetcher: gh.fetcher } });
+    expect(await known(deps, "acme", "rocket", "1.1.1.1", reading("ghu_spent"))).toBeNull();
+    expect(gh.seen.map((s) => s.token)).toEqual(["ghu_spent"]);
+    expect(await known(deps, "acme", "missile", "1.1.1.1", reading(null))).toBeNull();
+    expect(gh.seen).toHaveLength(1);
   });
 
   test("a private repository a visitor's token can see is no more than not found for everyone else, and none of its facts are kept", async () => {
     const gh = asking(() => Response.json(repoFacts(5, { full_name: "acme/secret", private: true })));
     const deps = await testDeps({ github: { api: "http://github.test", token: "site", fetcher: gh.fetcher } });
-    const row = await known(deps, "acme", "secret", "1.1.1.1", async () => "ghu_member");
+    const row = await known(deps, "acme", "secret", "1.1.1.1", reading("ghu_member"));
     expect(row).toMatchObject({ status: "not_found", isPrivate: false, facts: null });
     expect(await deps.db.select().from(schema.githubCache)).toEqual([]);
   });
