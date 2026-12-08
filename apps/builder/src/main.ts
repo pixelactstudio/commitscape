@@ -35,6 +35,7 @@ import { runJob } from "./job";
 import { admitting } from "./admission";
 import { jobLimitOf, run } from "./run";
 import { pullsToken, readPulls } from "./pulls";
+import { readReleases } from "./releases";
 import { repackClones } from "./repack";
 import { budgetOf, runSurvival } from "./survival";
 import { queueRebuilds } from "./rebuild";
@@ -194,6 +195,11 @@ async function work() {
     const token = await pullsToken(db, app, env.TOKEN_SECRET, repo, github.token);
     if (!token) return;
     const before = repo.pullsCursor;
+    const releases = await readReleases(db, { ...github, token }, repo.id, repo.owner, repo.name).catch((e: unknown) => {
+      log(`releases ${repo.id}: ${(e as Error).message}`);
+      return null;
+    });
+    if (releases !== null) log(`releases ${repo.id}: ${releases} GitHub releases`);
     const read = await readPulls(db, { ...github, token }, repo.id, repo.owner, repo.name, Date.now() + env.PULLS_TIME_LIMIT_SECONDS * 1000).catch(async (e: unknown) => {
       log(`pulls ${repo.id}: ${(e as Error).message}`);
       const [after] = await db.select({ cursor: schema.repositories.pullsCursor }).from(schema.repositories).where(eq(schema.repositories.id, repo.id));
