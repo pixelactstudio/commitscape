@@ -37,6 +37,11 @@ describe("a repository's Status", () => {
     expect(statusOf(vitals, { archived: false } as Responses)).toBe("active");
     expect(statusOf(vitals, { archived: true } as Responses)).toBe("archived");
   });
+
+  test("without a commit in a year it says so, rather than calling the repository abandoned", () => {
+    const column: Column = { absent: null, vitals: gotOf({ data: { ...vitals, status: "abandoned" }, error: null }), affiliation: { state: "missing" }, responses: { state: "missing" } };
+    expect(rowsOf([column]).find((r) => r.key === "status")?.cells[0]).toMatchObject({ kind: "value", text: "No commits in a year" });
+  });
 });
 
 describe("a column without numbers", () => {
@@ -57,6 +62,7 @@ describe("a column without numbers", () => {
     expect(cell({ ...base, responses: gotOf({ data: null as unknown as Responses, error: null }) }, "reviews")).toEqual({ kind: "note", words: NOT_ASKED });
     expect(cell({ ...base, responses: gotOf<Responses>({ data: null, error: NOT_IN_REPORT }) }, "merges")).toEqual({ kind: "note", words: NOT_ASKED });
     expect(cell({ ...base, absent: READING }, "status")).toEqual({ kind: "note", words: READING });
+    expect(cell({ ...base, reading: true }, "work")).toEqual({ kind: "note", words: READING });
   });
 });
 
@@ -78,5 +84,7 @@ describe("a Shared compare bundle", () => {
     expect(rows.issues?.cells[1]).toEqual({ kind: "note", words: NOT_ASKED });
     expect(rows.issues?.strongest).toEqual([]);
     expect(rows.trend?.cells[0]).toMatchObject({ kind: "value", n: 145 });
+    expect(rows.stars?.cells).toEqual([{ kind: "value", text: "321", n: 321 }, { kind: "note", words: NOT_ASKED }]);
+    expect(rows.stars?.strongest).toEqual([]);
   });
 });

@@ -3,6 +3,8 @@
 Status                     Active *                            Quiet
                            last commit 1 day ago               last commit 6 months ago
 
+Stars                      321                                 GitHub was not asked
+
 Maintainers                2 *                                 0
                            alice, bob                          nobody in 90 days
 
@@ -31,4 +33,4 @@ Activity                   145 commits *                       37 commits
                            in the last 12 months               in the last 12 months
                            ▆▇▇██▆▇▇██▆▇▇██▆▇▇██▆▇▇█            ▂▂▃▃▄▂▂▃▃▄▂▂▃▃▄▂▂▃▃▄▂▂▃▃
 
-* the strongest in its row. Code age and who does the work are not ranked.
+* the strongest in its row. Stars, code age and who does the work are not ranked.

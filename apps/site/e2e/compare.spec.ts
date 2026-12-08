@@ -19,7 +19,7 @@ async function seesColumns(page: Page, names: string[]) {
   await expect(table(page).getByRole("columnheader")).toHaveText(names.map((n) => new RegExp(`^${n}`)));
   const status = table(page).getByRole("row", { name: /^Status/ }).getByRole("cell");
   await expect(status).toHaveCount(names.length);
-  for (const cell of await status.all()) await expect(cell).toHaveText(/^(Active|Quiet|Abandoned|Archived)/);
+  for (const cell of await status.all()) await expect(cell).toHaveText(/^(Active|Quiet|No commits in a year|Archived)/);
   await expect(table(page).getByRole("row", { name: /^Who does the work/ }).getByRole("cell").first()).toHaveText(/community|company-led/);
   await expect(table(page).getByRole("row", { name: /^Issues answered in/ }).getByRole("cell").first()).toHaveText(/Asking GitHub…|GitHub was not asked|—|\d/);
 }

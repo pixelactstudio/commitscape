@@ -117,11 +117,16 @@ impl Analysis<'_> {
             .filter(|&t| t <= end)
             .collect();
         times.sort_unstable();
-        let last_year: Vec<i64> = times.iter().copied().filter(|&t| t > year).collect();
+        let mut last_year: Vec<i64> = times
+            .iter()
+            .filter(|&&t| t > year)
+            .map(|t| t.div_euclid(DAY))
+            .collect();
+        last_year.dedup();
         let mut gaps: Vec<f64> = last_year
             .windows(2)
             .map(|w| match w {
-                [a, b] => ((b - a) / DAY) as f64,
+                [a, b] => (b - a) as f64,
                 _ => 0.0,
             })
             .collect();

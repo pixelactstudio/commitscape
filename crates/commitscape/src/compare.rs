@@ -311,7 +311,7 @@ fn asks_github(remotes: &[&Remote], token: bool, offline: bool) -> Option<String
 fn explain(names: &[String], site: &str, github: Option<&str>) -> String {
     let mut lines = vec![
         format!("This uploads a comparison of {} to {site}.", names.join(", ")),
-        "  For each it holds the stats, Status, Maintainers' names and GitHub logins, Bus Factor, releases, 24 months of commits, code age, the email domains that do the work, and response times. No email addresses, file paths or commit subjects.".to_string(),
+        "  For each it holds the stats, Status, Maintainers' names and GitHub logins, Bus Factor, releases, 24 months of commits, code age, the email domains that do the work, response times and stars. No email addresses, file paths or commit subjects.".to_string(),
         "  It is locked with a key only the link holds, so the Site cannot read it.".to_string(),
         "  The link works for 4 hours.".to_string(),
     ];
@@ -449,7 +449,7 @@ fn status(data: Data<'_>) -> Cell {
             "active" => ("Active", 3.0),
             "quiet" => ("Quiet", 2.0),
             "archived" => ("Archived", 0.0),
-            _ => ("Abandoned", 1.0),
+            _ => ("No commits in a year", 1.0),
         };
         let sub = match (num(v, &["last_commit"]), num(v, &["anchor"])) {
             (Some(last), Some(anchor)) => {
@@ -458,6 +458,13 @@ fn status(data: Data<'_>) -> Cell {
             _ => "no commits".to_string(),
         };
         value(word, Some(sub), Some(rank))
+    })
+}
+
+fn stars(data: Data<'_>) -> Cell {
+    from_responses(data, |r| {
+        let n = num(r, &["stars"]).unwrap_or(0.0);
+        value(grouped(n as u64), None, Some(n))
     })
 }
 
@@ -603,8 +610,9 @@ fn activity(data: Data<'_>) -> Cell {
 
 fn rows(columns: &[(&str, Data<'_>)]) -> Vec<Row> {
     type Spec = (&'static str, Option<Better>, fn(Data<'_>) -> Cell);
-    let specs: [Spec; 10] = [
+    let specs: [Spec; 11] = [
         ("Status", Some(Better::Higher), status),
+        ("Stars", None, stars),
         ("Maintainers", Some(Better::Higher), maintainers),
         ("Bus Factor", Some(Better::Higher), bus_factor),
         ("Release rhythm", Some(Better::Higher), releases),
@@ -803,7 +811,9 @@ fn table(columns: &[(&str, Data<'_>)], width: usize) -> String {
         out.extend(block(row.label, cells));
         out.push(String::new());
     }
-    out.push("* the strongest in its row. Code age and who does the work are not ranked.".into());
+    out.push(
+        "* the strongest in its row. Stars, code age and who does the work are not ranked.".into(),
+    );
     let mut s = out.join("\n");
     s.push('\n');
     s

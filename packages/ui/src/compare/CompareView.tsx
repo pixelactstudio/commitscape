@@ -8,7 +8,7 @@ import { dataQuery, GATHERING_POLL_MS, type Answer } from "../data";
 import { ICON } from "../design/tokens";
 import { date } from "../format";
 import { A } from "../kit/A";
-import { absentOf, AFFILIATION, COMPARED, gotOf, RESPONSES, rowsOf, VITALS, type Cell, type Column, type CompareEntry, type CompareRow } from "./model";
+import { absentOf, AFFILIATION, isReading, COMPARED, gotOf, RESPONSES, rowsOf, VITALS, type Cell, type Column, type CompareEntry, type CompareRow } from "./model";
 
 const STICKY = "sticky start-0 z-1 bg-(--surface)";
 
@@ -94,7 +94,7 @@ function Row({ row }: { row: CompareRow }) {
   );
 }
 
-/** Two to four repositories side by side: Status, Maintainers, Bus Factor, release rhythm, response times, code age, who does the work and 24 months of activity, each row marking its strongest without an overall winner. Each column reads its own Data Source; one without a source says why. */
+/** Two to four repositories side by side: Status, stars, Maintainers, Bus Factor, release rhythm, response times, code age, who does the work and 24 months of activity, each row marking its strongest without an overall winner. Each column reads its own Data Source; one without a source says why. */
 export function CompareView({ entries, onRemove }: { entries: CompareEntry[]; onRemove?: (name: string) => void }) {
   const asked = entries.flatMap(({ source }) => (source ? COMPARED.map((path) => ({ source, path })) : []));
   const results = useQueries({
@@ -110,6 +110,7 @@ export function CompareView({ entries, onRemove }: { entries: CompareEntry[]; on
     for (const path of COMPARED) found[path] = results[at++]?.data;
     return {
       absent: null,
+      reading: isReading(e.lookup),
       vitals: gotOf(found[VITALS] as Answer<Vitals> | undefined),
       affiliation: gotOf(found[AFFILIATION] as Answer<Affiliation> | undefined),
       responses: gotOf(found[RESPONSES] as Answer<Responses> | undefined),

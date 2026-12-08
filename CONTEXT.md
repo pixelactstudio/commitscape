@@ -179,7 +179,7 @@ A Section read from outside the history (GitHub, package registries) and from th
 _Avoid_: live data, external data, fetched section.
 
 **Vitals**:
-Whether a repository is still kept, at a glance: its status, its Maintainers and Bus Factor, how often it releases, how much of its code is older than a year, and its commits and people over 24 months. Its status is Active with at least one Maintainer, Quiet with a commit in the last 365 days but no Maintainer, Abandoned with no commit in 365 days, and Archived, over all three, when GitHub says it is archived.
+Whether a repository is still kept, at a glance: its status, its Maintainers and Bus Factor, how often it releases (version tags made on the same day count as one release), how much of its code is older than a year, and its commits and people over 24 months. Its status is Active with at least one Maintainer, Quiet with a commit in the last 365 days but no Maintainer, Abandoned with no commit in 365 days (shown as "No commits in a year", since a finished library may still be looked after), and Archived, over all three, when GitHub says it is archived.
 _Avoid_: health score, repository health, grade.
 
 **Commit List**:

@@ -74,3 +74,29 @@ fn health_says_who_keeps_it_going_how_often_it_ships_and_where_it_is_heading() {
         }
     );
 }
+
+#[test]
+fn tags_made_on_the_same_day_count_as_one_release() {
+    let idx = index(&[c(100, "ann@x.org", &["a.ts"])], &[h("a.ts", 1, 0)]);
+    let at = |day: i64| EPOCH + day * DAY;
+    let a = Analysis::new(&idx, Window::all(at(400)), Options::default());
+    let releases: Vec<(String, i64)> = [
+        ("v1.0.0", at(100)),
+        ("v1.0.0-core", at(100)),
+        ("v1.0.1", at(100) + 3_600),
+        ("v1.1.0", at(130)),
+        ("v1.1.1", at(160)),
+        ("v1.1.2", at(160) + 7_200),
+    ]
+    .iter()
+    .map(|&(n, t)| (n.to_string(), t))
+    .collect();
+    assert_eq!(
+        a.health(&releases, None).releases,
+        Releases {
+            in_year: 3,
+            typical_gap_days: Some(30),
+            since_last_days: Some(239),
+        }
+    );
+}

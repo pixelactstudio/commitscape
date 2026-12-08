@@ -17,7 +17,7 @@ export const NOT_HELD = "Not in this Report";
 
 export type Got<T> = { state: "loading" } | { state: "gathering" } | { state: "missing" } | { state: "error"; error: string } | { state: "ok"; data: T };
 
-export type Column = { absent: string | null; vitals: Got<Vitals>; affiliation: Got<Affiliation>; responses: Got<Responses> };
+export type Column = { absent: string | null; reading?: boolean; vitals: Got<Vitals>; affiliation: Got<Affiliation>; responses: Got<Responses> };
 
 export type Cell = { kind: "loading" } | { kind: "note"; words: string } | { kind: "value"; text: string; sub?: string; n: number | null; months?: MonthCount[] };
 
@@ -35,6 +35,11 @@ export function gotOf<T>(answer: Answer<T> | undefined): Got<T> {
   return { state: "ok", data: s.data };
 }
 
+/** Whether a repository's Build is still on its way, so a Section its first, quick Report lacks is still being read. */
+export function isReading(lookup: Lookup | undefined): boolean {
+  return lookup?.build?.state === "queued" || lookup?.build?.state === "running";
+}
+
 /** Why a repository has no column of numbers yet: not found, private, a failed Build, or being read. */
 export function absentOf(lookup: Lookup | undefined): string {
   if (!lookup) return NOT_HELD;
@@ -44,7 +49,7 @@ export function absentOf(lookup: Lookup | undefined): string {
   return READING;
 }
 
-const STATUS_WORDS: Record<VitalsStatus, string> = { active: "Active", quiet: "Quiet", abandoned: "Abandoned", archived: "Archived" };
+const STATUS_WORDS: Record<VitalsStatus, string> = { active: "Active", quiet: "Quiet", abandoned: "No commits in a year", archived: "Archived" };
 const STATUS_RANK: Record<VitalsStatus, number> = { active: 3, quiet: 2, abandoned: 1, archived: 0 };
 
 /** A repository's Status: the history's, with GitHub's word that it is archived over it, as `Vitals::archived` does. */
@@ -71,8 +76,8 @@ const percent = (n: number) => `${Math.round(n * 100)}%`;
 
 type Spec = { key: string; label: string; about: string; better: Better; from: "vitals" | "affiliation" | "responses"; cell: (c: Column) => Cell };
 
-const fromVitals = (c: Column, f: (v: Vitals) => Cell): Cell => (c.vitals.state === "ok" ? f(c.vitals.data) : waiting(c.vitals, NOT_HELD));
-const fromAffiliation = (c: Column, f: (a: Affiliation) => Cell): Cell => (c.affiliation.state === "ok" ? f(c.affiliation.data) : waiting(c.affiliation, NOT_HELD));
+const fromVitals = (c: Column, f: (v: Vitals) => Cell): Cell => (c.vitals.state === "ok" ? f(c.vitals.data) : waiting(c.vitals, c.reading ? READING : NOT_HELD));
+const fromAffiliation = (c: Column, f: (a: Affiliation) => Cell): Cell => (c.affiliation.state === "ok" ? f(c.affiliation.data) : waiting(c.affiliation, c.reading ? READING : NOT_HELD));
 const fromResponses = (c: Column, f: (r: Responses) => Cell): Cell => (c.responses.state === "ok" ? f(c.responses.data) : waiting(c.responses, NOT_ASKED));
 
 function waiting(got: Got<unknown>, missing: string): Cell {
@@ -91,7 +96,7 @@ const SPECS: Spec[] = [
   {
     key: "status",
     label: "Status",
-    about: "Active with a Maintainer, Quiet with a commit in the last year, Abandoned without one, Archived when GitHub says so.",
+    about: "Active with a Maintainer, Quiet with a commit in the last year but no Maintainer, else no commits in a year; Archived when GitHub says so.",
     better: "higher",
     from: "vitals",
     cell: (c) =>
@@ -99,6 +104,14 @@ const SPECS: Spec[] = [
         const status = statusOf(v, c.responses.state === "ok" ? c.responses.data : null);
         return { kind: "value", text: STATUS_WORDS[status], sub: v.last_commit === null ? "no commits" : `last commit ${date(v.last_commit)}`, n: STATUS_RANK[status] };
       }),
+  },
+  {
+    key: "stars",
+    label: "Stars",
+    about: "GitHub stars: how many people follow it, not how well it is kept, so not ranked.",
+    better: null,
+    from: "responses",
+    cell: (c) => fromResponses(c, (r) => ({ kind: "value", text: grouped(r.stars), n: r.stars })),
   },
   {
     key: "maintainers",
