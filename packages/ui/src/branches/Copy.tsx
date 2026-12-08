@@ -1,24 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Check, Copy } from "lucide-react";
+import { copyText } from "../clipboard";
 import { ICON } from "../design/tokens";
-
-function copyText(text: string): Promise<void> {
-  if (typeof navigator !== "undefined" && navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
-  return new Promise((resolve, reject) => {
-    const area = document.createElement("textarea");
-    area.value = text;
-    area.setAttribute("readonly", "");
-    area.style.position = "fixed";
-    area.style.opacity = "0";
-    document.body.append(area);
-    area.select();
-    const ok = document.execCommand("copy");
-    area.remove();
-    if (ok) resolve();
-    else reject(new Error("Copying is not allowed here."));
-  });
-}
 
 /** A button that copies a text and says so, to a screen reader too. */
 export function CopyButton({ text, label, variant = "ghost" }: { text: string; label: string; variant?: "ghost" | "secondary" }) {

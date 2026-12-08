@@ -105,6 +105,8 @@ function countsOf(route: Route, span: string, git: GitSource | null): string {
       return `Every commit ${over}, newest first`;
     case "risk":
       return `Files and folders that need care ${over}`;
+    case "releases":
+      return "Each version tag and what it brought since the one before";
     case "universe":
       return "Every file the default branch ever had, as land, replayed commit by commit";
     case "code":

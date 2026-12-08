@@ -9,6 +9,7 @@ export const SCREEN_LIST = [
   { screen: "map", title: "Map", group: "Report" },
   { screen: "commits", title: "Commits", group: "Report" },
   { screen: "risk", title: "Risk", group: "Report", opens: "1y" },
+  { screen: "releases", title: "Releases", group: "Report", unwindowed: true },
   { screen: "universe", title: "Universe", group: "Explore", unwindowed: true },
   { screen: "code", title: "Code", group: "Git", git: true, unwindowed: true },
   { screen: "branches", title: "Branches", group: "Git", git: true, unwindowed: true },
@@ -94,6 +95,8 @@ export type Route = {
   review?: string;
   stale?: string;
   draft?: string;
+  tag?: string;
+  base?: string;
 };
 
 export type Drill = Pick<Route, "who" | "since" | "until" | "weekday" | "hour" | "merges" | "under" | "kind">;
@@ -103,7 +106,7 @@ export const NO_DRILL: Drill = { who: undefined, since: undefined, until: undefi
 export const NO_GIT: Pick<Route, "line" | "pr" | "page" | "branch" | "state" | "by" | "tab" | "author" | "prefix" | "bots" | "label" | "size" | "review" | "stale" | "draft"> = { line: undefined, pr: undefined, page: undefined, branch: undefined, state: undefined, by: undefined, tab: undefined, author: undefined, prefix: undefined, bots: undefined, label: undefined, size: undefined, review: undefined, stale: undefined, draft: undefined };
 
 const NUMBERS = ["from", "to", "person", "id", "who", "since", "until", "weekday", "hour", "at", "line", "pr", "page"] as const;
-const TEXTS = ["window", "folder", "path", "file", "q", "merges", "kind", "rank", "card", "concept", "cam", "branch", "under", "state", "by", "tab", "code", "win", "view", "author", "prefix", "bots", "lens", "label", "size", "review", "stale", "draft"] as const;
+const TEXTS = ["window", "folder", "path", "file", "q", "merges", "kind", "rank", "card", "concept", "cam", "branch", "under", "state", "by", "tab", "code", "win", "view", "author", "prefix", "bots", "lens", "label", "size", "review", "stale", "draft", "tag", "base"] as const;
 
 export function toRoute(search: Record<string, unknown>): Route {
   const screen = (SCREENS as readonly unknown[]).includes(search.screen) ? (search.screen as Screen) : "overview";
@@ -131,7 +134,7 @@ export type Go = (change: Partial<Route>, replace?: boolean) => void;
 export function screenRoute(route: Route, screen: Screen): Route {
   if (screen === "code") return { ...route, code: route.code ?? "/", win: undefined };
   const fromGit = GIT_SCREENS.includes(route.screen);
-  return { ...route, screen, id: undefined, file: undefined, ...NO_DRILL, ...NO_GIT, ...(fromGit ? { q: undefined } : {}), ...(route.screen === "code" ? { path: undefined } : {}), ...(route.code ? { line: route.line } : {}) };
+  return { ...route, screen, id: undefined, file: undefined, tag: undefined, base: undefined, ...NO_DRILL, ...NO_GIT, ...(fromGit ? { q: undefined } : {}), ...(route.screen === "code" ? { path: undefined } : {}), ...(route.code ? { line: route.line } : {}) };
 }
 
 /** A route as an address's query string, with a leading "?" when it has anything in it. */

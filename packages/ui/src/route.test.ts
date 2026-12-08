@@ -2,11 +2,11 @@ import { expect, test } from "vitest";
 import { GIT_SCREENS, GROUPS, paramsOf, SCREENS, screensOf, TITLES, UNWINDOWED, windowOf } from "./route";
 
 test("the screens come from their one list, in the sidebar's order", () => {
-  expect(SCREENS).toEqual(["overview", "people", "activity", "map", "commits", "risk", "universe", "code", "branches", "pulls"]);
+  expect(SCREENS).toEqual(["overview", "people", "activity", "map", "commits", "risk", "releases", "universe", "code", "branches", "pulls"]);
   expect(GROUPS.map((g) => g.title)).toEqual(["Report", "Explore", "Git"]);
   expect(GIT_SCREENS).toEqual(["code", "branches", "pulls"]);
-  expect(screensOf(false)).toEqual(["overview", "people", "activity", "map", "commits", "risk", "universe"]);
-  expect([...UNWINDOWED]).toEqual(["universe", "code", "branches"]);
+  expect(screensOf(false)).toEqual(["overview", "people", "activity", "map", "commits", "risk", "releases", "universe"]);
+  expect([...UNWINDOWED]).toEqual(["releases", "universe", "code", "branches"]);
   expect(TITLES.pulls).toBe("Pull requests");
 });
 

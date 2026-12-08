@@ -20,6 +20,7 @@ const PAGES: [string, string][] = [
   ["repository-map", "/gh/acme/ownership?screen=map"],
   ["repository-commits", "/gh/acme/ownership?screen=commits"],
   ["repository-risk", "/gh/acme/ownership?screen=risk"],
+  ["repository-releases", "/gh/acme/ownership?screen=releases"],
   ["not-found", "/gh/nobody/nothing"],
 ];
 
