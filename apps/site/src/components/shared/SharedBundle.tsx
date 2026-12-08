@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import type { Report, Shared } from "@commitscape/data";
 import { Notice } from "#/components/Notice";
-import { OrgPlaceholder } from "./placeholders";
 import { SharedCompare } from "./SharedCompare";
+import { SharedOrg } from "./SharedOrg";
 
 export const NEWER_SITE = "This link needs a newer commitscape Site";
 
@@ -15,7 +15,7 @@ export function SharedBundle({ id, shared, report, actions }: { id: string; shar
     case "compare":
       return <SharedCompare id={id} reports={shared.reports} actions={actions} />;
     case "org":
-      return <OrgPlaceholder org={shared.org} actions={actions} />;
+      return <SharedOrg org={shared.org} actions={actions} />;
     default:
       return (
         <Notice

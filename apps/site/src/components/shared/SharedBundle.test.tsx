@@ -10,6 +10,8 @@ const drawn = (report: Report) => <p>the report of {report.meta.name}</p>;
 
 const fixture = readFileSync(new URL("../../../../../packages/ui/src/compare/fixtures/compare.json", import.meta.url));
 
+const orgFixture = readFileSync(new URL("../../../../../packages/ui/src/org/fixtures/org.json", import.meta.url));
+
 test("a kind this Site does not know says the link needs a newer Site", () => {
   const html = renderToStaticMarkup(<SharedBundle id="x" shared={{ kind: "unknown", named: "timeline" }} report={drawn} />);
   expect(html).toContain(NEWER_SITE);
@@ -36,4 +38,20 @@ test("a compare bundle draws a column for each repository, its rows, and the str
   expect(html.match(/<th scope="col"/g)).toHaveLength(2);
   for (const words of ["Active", "Quiet", "company-led (acme.example)", "community", NOT_ASKED, "Bus Factor", "Release rhythm", 'href="/gh/acme/fuel"']) expect(html).toContain(words);
   expect(html).toContain('data-strongest="true"');
+});
+
+test("an org bundle draws its repositories, their Status and who works where", async () => {
+  const shared = await readShared(new Uint8Array(orgFixture));
+  if (shared.kind !== "org") throw new Error("not an org bundle");
+  const html = renderToStaticMarkup(<SharedBundle id="fixture" shared={shared} report={drawn} />);
+  expect(html).not.toContain(NEWER_SITE);
+  expect(html).toContain("acme");
+  for (const name of ["rockets", "fuel", "engines", "boosters", "vault"]) expect(html).toContain(`data-repo="acme/${name}"`);
+  for (const words of ["Active", "Quiet", "Archived", "Not read", "Private", "Who works where", "Carol Example"]) expect(html).toContain(words);
+  expect(html.match(/<tr[^>]*data-repo=/g)).toHaveLength(5);
+  expect(html).not.toContain('href="/gh/');
+});
+
+test("an org bundle without an organisation says so", () => {
+  expect(renderToStaticMarkup(<SharedBundle id="x" shared={{ kind: "org", org: null }} report={drawn} />)).toContain("This link holds no repositories");
 });

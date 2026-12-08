@@ -10,6 +10,7 @@ import { getCardGallery } from "#/functions/cards";
 import { getSharedWork, getWork } from "#/functions/work";
 import { getVersus } from "#/functions/versus";
 import { getCompare } from "#/functions/compare";
+import { getMyOrgs, getOrg } from "#/functions/org";
 import { getReported } from "#/functions/reported";
 import { getDayCommits, getEngine, getFullProfile, getProfile, getProfileLookup, getTraits, getWrapped } from "#/functions/profiles";
 
@@ -97,3 +98,7 @@ export const compareQuery = (repos: string[]) =>
 
 export const reportedQuery = (repos: readonly string[]) =>
   queryOptions({ queryKey: ["reported", ...repos.map((r) => r.toLowerCase())], queryFn: () => getReported({ data: { repos: [...repos] } }), staleTime: 5 * 60_000, refetchOnWindowFocus: false });
+
+export const orgQuery = (owner: string) => queryOptions({ queryKey: ["org", owner.toLowerCase()], queryFn: () => getOrg({ data: { owner } }), staleTime: 5 * 60_000, refetchOnWindowFocus: false });
+
+export const myOrgsQuery = () => queryOptions({ queryKey: ["my-orgs"], queryFn: () => getMyOrgs(), staleTime: 10 * 60_000 });

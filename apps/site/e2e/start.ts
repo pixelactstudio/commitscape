@@ -39,6 +39,7 @@ symlinkSync(join(root, "fixtures", "tags", ".git"), join(remotes, "acme", "tags.
 symlinkSync(join(root, "fixtures", "rhythm", ".git"), join(remotes, "acme", "rockets.git"));
 symlinkSync(join(root, "fixtures", "merges", ".git"), join(remotes, "acme", "fuel.git"));
 symlinkSync(join(root, "fixtures", "tags", ".git"), join(remotes, "acme", "engines.git"));
+symlinkSync(join(root, "fixtures", "rhythm", ".git"), join(remotes, "acme", "boosters.git"));
 const app = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const appPublic = app.publicKey.export({ type: "spki", format: "pem" }).toString();
 

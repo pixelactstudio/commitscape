@@ -2,9 +2,10 @@ import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Spinner } from "@astryxdesign/core/Spinner";
+import type { ReactNode } from "react";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { Briefcase, Eye, EyeOff, GitBranch, GitFork, GitMerge, GitPullRequest, Hash, Image as ImageIcon, Lock, Plus, Settings, Sparkles, Star, Swords, Tag, Upload, type LucideIcon } from "lucide-react";
+import { Briefcase, Building2, ChevronRight, Eye, EyeOff, GitBranch, GitFork, GitMerge, GitPullRequest, Hash, Image as ImageIcon, Lock, Plus, Settings, Sparkles, Star, Swords, Tag, Upload, type LucideIcon } from "lucide-react";
 import type { PrivateShow } from "@commitscape/data";
 import { PRODUCT } from "@commitscape/data";
 import { Chip, Face, grouped, LangDot, many, Meter, Page, PageHead, Panel, PanelSkeleton, Stat, Surface } from "@commitscape/ui";
@@ -13,14 +14,17 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Section } from "#/components/Boundary";
 import { Lookup } from "#/components/Lookup";
 import { setPrivateWork } from "#/functions/dashboard";
-import { dashboardQuery, profileQuery } from "#/lib/queries";
+import { dashboardQuery, myOrgsQuery, profileQuery } from "#/lib/queries";
 import { useToast } from "#/lib/toast";
 
 export const Route = createFileRoute("/dashboard")({
   beforeLoad: ({ context }) => {
     if (!context.user) throw redirect({ to: "/sign-in", search: { next: "/dashboard" } });
   },
-  loader: ({ context }) => void context.queryClient.prefetchQuery(dashboardQuery()),
+  loader: ({ context }) => {
+    void context.queryClient.prefetchQuery(dashboardQuery());
+    void context.queryClient.prefetchQuery(myOrgsQuery());
+  },
   head: () => ({ meta: [{ title: `Dashboard · ${PRODUCT}` }] }),
   component: Dashboard,
 });
@@ -55,6 +59,11 @@ function Dashboard() {
       <Section fallback={<Skeletons />}>
         <Body />
       </Section>
+      {login && (
+        <Section fallback={<PanelSkeleton title="Your organisations" height={160} />}>
+          <Organisations login={login} />
+        </Section>
+      )}
     </Page>
   );
 }
@@ -123,6 +132,39 @@ function Shortcuts({ login }: { login: string }) {
         </Link>
       ))}
     </nav>
+  );
+}
+
+function Organisations({ login }: { login: string }) {
+  const { data } = useSuspenseQuery(myOrgsQuery());
+  const orgs = data.state === "ok" ? data.orgs : [];
+  const row = (to: string, name: string, note: string, face: ReactNode) => (
+    <li key={to}>
+      <Link to={to as "/"} preload="intent" className="row-hover flex items-center gap-3 px-5 py-3 no-underline">
+        {face}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate type-label text-primary">{name}</span>
+          <span className="type-caption">{note}</span>
+        </span>
+        <ChevronRight size={ICON.sm} aria-hidden className="flex-none text-tertiary" />
+      </Link>
+    </li>
+  );
+  return (
+    <Panel padding={0} title="Your organisations" description="Every repository of an organisation you belong to, or of your own account: its Status, Maintainers and Bus Factor, and who works where.">
+      <ul aria-label="Your organisations" className="m-0 list-none divide-y divide-line border-t border-line p-0">
+        {row(`/org/${login}`, login, "your own repositories", <Face login={login} name={login} size={32} />)}
+        {orgs.map((o) => row(`/org/${o.login}`, o.login, "organisation", <Face login={o.login} name={o.login} size={32} shape="rounded" />))}
+      </ul>
+      {data.state === "sign_in" ? (
+        <p className="m-0 border-t border-line px-5 py-4 type-caption text-pretty">{data.words}</p>
+      ) : orgs.length === 0 ? (
+        <p className="m-0 flex items-center gap-2 border-t border-line px-5 py-4 type-caption text-pretty">
+          <Building2 size={ICON.sm} aria-hidden className="flex-none" />
+          GitHub lists no organisation for you, or none that lets commitscape’s GitHub App see your membership.
+        </p>
+      ) : null}
+    </Panel>
   );
 }
 

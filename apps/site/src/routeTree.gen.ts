@@ -23,6 +23,7 @@ import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiTelemetryRouteImport } from './routes/api/telemetry'
 import { Route as IngestSplatRouteImport } from './routes/ingest.$'
+import { Route as OrgOwnerRouteImport } from './routes/org.$owner'
 import { Route as SIdRouteImport } from './routes/s.$id'
 import { Route as ULoginRouteImport } from './routes/u.$login'
 import { Route as VsIndexRouteImport } from './routes/vs.index'
@@ -119,6 +120,11 @@ const ApiTelemetryRoute = ApiTelemetryRouteImport.update({
 const IngestSplatRoute = IngestSplatRouteImport.update({
   id: '/ingest/$',
   path: '/ingest/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OrgOwnerRoute = OrgOwnerRouteImport.update({
+  id: '/org/$owner',
+  path: '/org/$owner',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SIdRoute = SIdRouteImport.update({
@@ -279,6 +285,7 @@ export interface FileRoutesByFullPath {
   '/api/health': typeof ApiHealthRoute
   '/api/telemetry': typeof ApiTelemetryRoute
   '/ingest/$': typeof IngestSplatRoute
+  '/org/$owner': typeof OrgOwnerRoute
   '/s/$id': typeof SIdRoute
   '/u/$login': typeof ULoginRoute
   '/vs/': typeof VsIndexRoute
@@ -322,6 +329,7 @@ export interface FileRoutesByTo {
   '/api/health': typeof ApiHealthRoute
   '/api/telemetry': typeof ApiTelemetryRoute
   '/ingest/$': typeof IngestSplatRoute
+  '/org/$owner': typeof OrgOwnerRoute
   '/s/$id': typeof SIdRoute
   '/u/$login': typeof ULoginRoute
   '/vs': typeof VsIndexRoute
@@ -366,6 +374,7 @@ export interface FileRoutesById {
   '/api/health': typeof ApiHealthRoute
   '/api/telemetry': typeof ApiTelemetryRoute
   '/ingest/$': typeof IngestSplatRoute
+  '/org/$owner': typeof OrgOwnerRoute
   '/s/$id': typeof SIdRoute
   '/u/$login': typeof ULoginRoute
   '/vs/': typeof VsIndexRoute
@@ -411,6 +420,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/telemetry'
     | '/ingest/$'
+    | '/org/$owner'
     | '/s/$id'
     | '/u/$login'
     | '/vs/'
@@ -454,6 +464,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/telemetry'
     | '/ingest/$'
+    | '/org/$owner'
     | '/s/$id'
     | '/u/$login'
     | '/vs'
@@ -497,6 +508,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/telemetry'
     | '/ingest/$'
+    | '/org/$owner'
     | '/s/$id'
     | '/u/$login'
     | '/vs/'
@@ -541,6 +553,7 @@ export interface RootRouteChildren {
   ApiHealthRoute: typeof ApiHealthRoute
   ApiTelemetryRoute: typeof ApiTelemetryRoute
   IngestSplatRoute: typeof IngestSplatRoute
+  OrgOwnerRoute: typeof OrgOwnerRoute
   SIdRoute: typeof SIdRoute
   ULoginRoute: typeof ULoginRoute
   VsIndexRoute: typeof VsIndexRoute
@@ -668,6 +681,13 @@ declare module '@tanstack/react-router' {
       path: '/ingest/$'
       fullPath: '/ingest/$'
       preLoaderRoute: typeof IngestSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/org/$owner': {
+      id: '/org/$owner'
+      path: '/org/$owner'
+      fullPath: '/org/$owner'
+      preLoaderRoute: typeof OrgOwnerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/s/$id': {
@@ -877,6 +897,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHealthRoute: ApiHealthRoute,
   ApiTelemetryRoute: ApiTelemetryRoute,
   IngestSplatRoute: IngestSplatRoute,
+  OrgOwnerRoute: OrgOwnerRoute,
   SIdRoute: SIdRoute,
   ULoginRoute: ULoginRoute,
   VsIndexRoute: VsIndexRoute,

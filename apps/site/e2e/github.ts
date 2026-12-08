@@ -25,6 +25,17 @@ function who(req: IncomingMessage, appKey: KeyObject): string | null {
 
 export const fake = { next: "alice", aliceSees: true };
 
+const ACME = ["ownership", "rockets", "fuel", "engines", "boosters"];
+
+function acmeRepos(as: string) {
+  const listed = (name: string, extra: Record<string, unknown> = {}) => ({ name, full_name: `acme/${name}`, private: false, archived: false, pushed_at: "2024-06-01T00:00:00Z", ...extra });
+  return [
+    ...ACME.map((name) => listed(name)),
+    listed("attic", { archived: true, pushed_at: "2019-03-01T00:00:00Z" }),
+    ...(as === "dana" ? [listed("vault", { private: true, pushed_at: "2024-05-01T00:00:00Z" })] : []),
+  ];
+}
+
 export function fakeGitHub(port: number, appPublicKey: string): Promise<Server> {
   const appKey = createPublicKey(appPublicKey);
   const server = createServer((req, res) => {
@@ -76,6 +87,12 @@ export function fakeGitHub(port: number, appPublicKey: string): Promise<Server> 
     if (url.pathname === "/user/installations") return send(200, as === "alice" ? recorded("installations-alice") : { total_count: 0, installations: [] });
     if (url.pathname === "/user/installations/42/repositories") return as === "alice" ? send(200, recorded("installation-42-repositories")) : send(404, { message: "Not Found" });
     if (url.pathname === "/repos/acme/private-thing/installation") return as === "app" ? send(200, { id: 42 }) : send(401, { message: "A JSON web token could not be decoded" });
+    if (url.pathname === "/users/acme") return send(200, { login: "acme", type: "Organization" });
+    if (url.pathname === "/users/dana") return send(200, { login: "dana", type: "User" });
+    if (url.pathname === "/orgs/acme/repos") return as && as !== "app" ? send(200, url.searchParams.get("page") === "1" ? acmeRepos(as) : []) : send(401, { message: "Bad credentials" });
+    if (url.pathname === "/user/repos") return as && as !== "app" ? send(200, []) : send(401, { message: "Bad credentials" });
+    if (url.pathname === "/user/orgs") return as && as !== "app" ? send(200, as === "dana" ? [{ login: "acme", avatar_url: "http://127.0.0.1/acme.png" }] : []) : send(401, { message: "Bad credentials" });
+    if (url.pathname === "/repos/acme/vault/installation") return send(404, { message: "Not Found" });
     if (url.pathname === "/repos/bob/diary/installation") return send(404, { message: "Not Found" });
     if (url.pathname === "/repos/bob/diary") return as === "bob" ? send(200, repo("bob", "diary", 3, { private: true, visibility: "private" })) : send(404, { message: "Not Found" });
     if (url.pathname === "/app/installations/42/access_tokens") {
@@ -93,8 +110,9 @@ export function fakeGitHub(port: number, appPublicKey: string): Promise<Server> 
     if (id === "acme/ownership") body = recorded("acme-ownership");
     else if (id === "acme/private-thing") body = as === "alice" && fake.aliceSees ? recorded("acme-private-thing") : null;
     else if (id === "acme/secret") body = as === "alice" ? repo(owner, name, 10, { private: true, visibility: "private" }) : null;
+    else if (id === "acme/vault") body = as === "dana" ? repo(owner, name, 10, { private: true, visibility: "private" }) : null;
     else if (id === "acme/huge") body = repo(owner, name, 5_000_000);
-    else if (id === "acme/slow" || id === "acme/tags" || id === "acme/rockets" || id === "acme/fuel" || id === "acme/engines" || /^acme\/r\d+$/.test(id)) body = repo(owner, name, 10);
+    else if (id === "acme/slow" || id === "acme/tags" || id === "acme/rockets" || id === "acme/fuel" || id === "acme/engines" || id === "acme/boosters" || /^acme\/r\d+$/.test(id)) body = repo(owner, name, 10);
     else body = null;
     if (!body) return send(404, { message: "Not Found" });
     if (part === "/languages") return send(200, id === "acme/ownership" ? { Text: 2400, Shell: 600 } : {});
