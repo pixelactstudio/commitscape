@@ -541,6 +541,48 @@ fn older(data: Data<'_>) -> Cell {
     })
 }
 
+fn concentration(data: Data<'_>) -> Cell {
+    from_vitals(data, |v| match v.get("concentration") {
+        None => Cell::Note(NOT_HELD.into()),
+        Some(Value::Null) => value("—", Some("no code changed in a year".into()), None),
+        Some(c) => {
+            let share = num(c, &["share"]).unwrap_or(0.0);
+            let files = num(c, &["files"]).unwrap_or(0.0) as u64;
+            let changes = num(c, &["changes"]).unwrap_or(0.0) as u64;
+            value(
+                percent(share),
+                Some(format!(
+                    "of {} went to {}",
+                    many(changes, "change", "changes"),
+                    many(files, "file", "files")
+                )),
+                Some(share),
+            )
+        }
+    })
+}
+
+fn gone(data: Data<'_>) -> Cell {
+    from_vitals(data, |v| {
+        let Some(k) = v.get("knowledge") else {
+            return Cell::Note(NOT_HELD.into());
+        };
+        if num(k, &["lines"]).unwrap_or(0.0) == 0.0 {
+            return value("—", Some("no code lines".into()), None);
+        }
+        let gone = num(k, &["gone_share"]).unwrap_or(0.0);
+        value(
+            percent(gone),
+            Some(format!(
+                "{} quiet · {} Active",
+                percent(num(k, &["quiet_share"]).unwrap_or(0.0)),
+                percent(num(k, &["active_share"]).unwrap_or(0.0))
+            )),
+            Some(gone),
+        )
+    })
+}
+
 fn work(data: Data<'_>) -> Cell {
     let Some(a) = held(data, affiliation::KEY) else {
         return Cell::Note(NOT_HELD.into());
@@ -614,7 +656,7 @@ fn activity(data: Data<'_>) -> Cell {
 
 fn rows(columns: &[(&str, Data<'_>)]) -> Vec<Row> {
     type Spec = (&'static str, Option<Better>, fn(Data<'_>) -> Cell);
-    let specs: [Spec; 11] = [
+    let specs: [Spec; 13] = [
         ("Status", Some(Better::Higher), status),
         ("Stars", None, stars),
         ("Maintainers", Some(Better::Higher), maintainers),
@@ -657,6 +699,8 @@ fn rows(columns: &[(&str, Data<'_>)]) -> Vec<Row> {
             })
         }),
         ("Code older than a year", None, older),
+        ("Where the changes go", None, concentration),
+        ("Code whose owners are gone", Some(Better::Lower), gone),
         ("Who does the work", None, work),
         ("Activity", Some(Better::Higher), activity),
     ];

@@ -389,7 +389,11 @@ fn days_ago(at: i64, anchor: i64) -> String {
     ago((anchor - at).div_euclid(DAY))
 }
 
-/// The overview as a table: a row per repository with its Status, Maintainers, Bus Factor, commits in the last 90 days and last commit.
+fn percent_of(share: f64) -> String {
+    format!("{}%", (share * 100.0).round())
+}
+
+/// The overview as a table: a row per repository with its Status, Maintainers, Bus Factor, the share of the last year's changes its busiest 20% of code files took, the share of its code whose main owner is gone, commits in the last 90 days and last commit.
 fn table(org: &Org) -> String {
     let dash = || "—".to_string();
     let header = [
@@ -397,10 +401,12 @@ fn table(org: &Org) -> String {
         "Status",
         "Maintainers",
         "Bus Factor",
+        "Busiest 20%",
+        "Owner gone",
         "Commits, 90 days",
         "Last commit",
     ];
-    let mut lines: Vec<[String; 6]> = vec![header.map(str::to_string)];
+    let mut lines: Vec<[String; 8]> = vec![header.map(str::to_string)];
     for row in &org.rows {
         let name = match (&row.remote, row.private) {
             (Some(r), Some(true)) => format!("{r} (private)"),
@@ -413,6 +419,14 @@ fn table(org: &Org) -> String {
                 status_word(row),
                 grouped(v.maintainers.len() as u64),
                 v.bus_factor.map_or_else(dash, |b| grouped(u64::from(b))),
+                v.concentration
+                    .as_ref()
+                    .map_or_else(dash, |c| percent_of(c.share)),
+                if v.knowledge.lines == 0 {
+                    dash()
+                } else {
+                    percent_of(v.knowledge.gone_share)
+                },
                 grouped(u64::from(v.trend.commits)),
                 v.last_commit
                     .map_or_else(|| "none".to_string(), |at| days_ago(at, v.anchor)),
@@ -423,13 +437,15 @@ fn table(org: &Org) -> String {
                 dash(),
                 dash(),
                 dash(),
+                dash(),
+                dash(),
                 row.pushed_at
                     .map_or_else(dash, |at| format!("pushed {}", days_ago(at, org.read_at))),
             ],
         };
         lines.push(cells);
     }
-    let widths: Vec<usize> = (0..6)
+    let widths: Vec<usize> = (0..8)
         .map(|i| {
             lines
                 .iter()
@@ -438,7 +454,7 @@ fn table(org: &Org) -> String {
                 .unwrap_or(0)
         })
         .collect();
-    let numeric = [false, false, true, true, true, false];
+    let numeric = [false, false, true, true, true, true, true, false];
     let mut out = String::new();
     for (n, line) in lines.iter().enumerate() {
         let mut text = String::new();

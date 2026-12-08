@@ -184,6 +184,8 @@ fn the_table_has_a_row_per_repository_under_its_columns() {
         "Status",
         "Maintainers",
         "Bus Factor",
+        "Busiest 20%",
+        "Owner gone",
         "Commits, 90 days",
         "Last commit",
     ] {
