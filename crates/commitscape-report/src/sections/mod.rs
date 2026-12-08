@@ -19,13 +19,13 @@ pub mod deps;
 pub mod files;
 pub mod head;
 pub mod org;
+#[cfg(test)]
+mod over_time_tests;
 pub mod releases;
 pub mod responses;
 pub mod risk;
 #[cfg(test)]
 mod scripted;
-#[cfg(test)]
-mod over_time_tests;
 pub mod vitals;
 
 pub type Asked = BTreeMap<String, String>;

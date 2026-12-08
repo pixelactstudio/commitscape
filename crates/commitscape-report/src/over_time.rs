@@ -151,10 +151,7 @@ impl LineRule {
     }
 
     fn lines(&self, index: &Index, c: &CommitMeta) -> Option<(u64, u64)> {
-        if c.is_merge()
-            || self.options.is_bulk(c)
-            || c.flags.contains(CommitFlags::BLAME_IGNORED)
-        {
+        if c.is_merge() || self.options.is_bulk(c) || c.flags.contains(CommitFlags::BLAME_IGNORED) {
             return None;
         }
         let mut out = (0u64, 0u64);
@@ -397,10 +394,7 @@ pub fn flow(a: &Analysis<'_>, cx: &Context<'_>, spells: &Spells) -> PeopleFlow {
         step: Step::Month.word().to_string(),
         active_days: ACTIVE_DAYS as u32,
         months,
-        named: named
-            .into_iter()
-            .map(|p| cx.person(a.index(), p))
-            .collect(),
+        named: named.into_iter().map(|p| cx.person(a.index(), p)).collect(),
     }
 }
 
@@ -531,7 +525,10 @@ pub fn first_timers(
 pub fn bulk_by_person(a: &Analysis<'_>) -> HashMap<AuthorId, u32> {
     let options = a.options();
     let mut out: HashMap<AuthorId, u32> = HashMap::new();
-    for c in a.window_commits().filter(|c| !c.is_merge() && options.is_bulk(c)) {
+    for c in a
+        .window_commits()
+        .filter(|c| !c.is_merge() && options.is_bulk(c))
+    {
         if let Some(p) = a.person_of(c) {
             *out.entry(p).or_default() += 1;
         }

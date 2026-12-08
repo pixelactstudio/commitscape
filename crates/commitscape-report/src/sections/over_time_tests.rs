@@ -79,7 +79,11 @@ fn tenure_bus_factor_and_first_timers_follow_the_people_of_the_window() {
     assert_eq!(people.bus_factor.held, 19);
     assert!(people.first_timers.is_empty());
     assert_eq!(people.bulk_commits, 1);
-    let cat = people.people.iter().find(|p| p.person.name == "Cat").unwrap();
+    let cat = people
+        .people
+        .iter()
+        .find(|p| p.person.name == "Cat")
+        .unwrap();
     assert_eq!((cat.commits, cat.bulk), (3, 1));
 
     let year = Analysis::new(&index, Window::last(365, ANCHOR), Options::default());
@@ -133,5 +137,8 @@ fn overview_counts_quarters_over_the_whole_history_and_periods_over_the_window()
     assert_eq!(o.quarters.last().map(|q| q.end), Some(ANCHOR));
     let all = Analysis::new(&index, Window::all(ANCHOR), Options::default());
     assert_eq!(Periods::of(&all).step, Step::Month);
-    assert_eq!(Step::Month.start(ANCHOR + 5 * DAY), Step::Month.start(ANCHOR));
+    assert_eq!(
+        Step::Month.start(ANCHOR + 5 * DAY),
+        Step::Month.start(ANCHOR)
+    );
 }
