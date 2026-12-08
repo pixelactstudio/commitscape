@@ -275,5 +275,5 @@ fn codeowners_check_fails_on_a_stale_file_and_passes_after_out() {
     std::fs::write(&file, text.replace("/alpha/", "/gamma/")).expect("changed");
     let stale = codeowners(&["--check"]);
     assert_eq!(stale.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&stale.stderr).contains("--out"));
+    assert!(String::from_utf8_lossy(&stale.stderr).contains("--window all --out"));
 }

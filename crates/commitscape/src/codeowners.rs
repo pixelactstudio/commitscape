@@ -75,8 +75,10 @@ pub fn run(args: CodeownersArgs) -> anyhow::Result<()> {
         let there = std::fs::read_to_string(&at).unwrap_or_default();
         anyhow::ensure!(
             there == text,
-            "{} is not what commitscape codeowners writes now: run commitscape codeowners --out {}",
+            "{} is not what commitscape codeowners writes now: run commitscape codeowners {} --window {} --out {}",
             at.display(),
+            args.repo,
+            args.window.label(),
             at.display()
         );
         println!("{} is up to date", at.display());

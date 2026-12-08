@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -33,10 +33,18 @@ test("the Risk screen opens on a year in a hosted Report, answers who knows a fo
   await expect(panel.getByRole("button", { name: "Download CODEOWNERS" })).toBeEnabled();
   const saved = page.waitForEvent("download");
   await panel.getByRole("button", { name: "Download CODEOWNERS" }).click();
-  expect((await saved).suggestedFilename()).toBe("CODEOWNERS");
+  const download = await saved;
+  expect(download.suggestedFilename()).toBe("CODEOWNERS");
+  expect(readFileSync(await download.path(), "utf8")).toMatch(/^# Written by commitscape codeowners from the commits of the last year\.\n/);
   await page.getByRole("radio", { name: /All time/ }).check({ force: true });
   await expect(page).toHaveURL(/window=all/);
   await expect(page.getByRole("heading", { name: "Hotspots" })).toBeVisible();
+  await panel.getByRole("textbox", { name: "A folder or a file" }).fill("alpha");
+  await expect(panel.getByText(/^10 commits, bus factor/)).toBeVisible();
+  await panel.getByRole("textbox", { name: "A folder or a file" }).fill("alpha/f.txt");
+  await expect(panel.getByText("Who changes it")).toBeVisible();
+  await expect(panel.getByText("Not known for this file here: see its folder below.")).toBeHidden();
+  await expect(panel.getByText("Nearest folder listed: alpha/")).toBeVisible();
 });
 
 test("the Risk screen opens in a Shared Report with its panels", async ({ page }) => {

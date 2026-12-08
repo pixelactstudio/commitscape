@@ -34,7 +34,7 @@ export function lookup(risk: Pick<Risk, "folders" | "hotspots" | "coupling" | "d
   const typed = normalise(text);
   if (typed === "") return null;
   const bare = typed.replace(/\/+$/, "");
-  const asFolder = typed.endsWith("/") || risk.folders.some((f) => f.folder === `${bare}/`);
+  const asFolder = typed.endsWith("/") || [...risk.folders, ...risk.departed, ...risk.islands].some((f) => f.folder === `${bare}/`);
   if (asFolder) {
     const path = bare === "" ? "" : `${bare}/`;
     const folder = holderOf(risk.folders, path);

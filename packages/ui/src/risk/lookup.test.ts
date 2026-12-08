@@ -44,6 +44,7 @@ test("a folder that is not listed walks up to the nearest listed one", () => {
   expect(lookup(risk, "src/parser/deep/")).toMatchObject({ kind: "folder", path: "src/parser/deep/", exact: false, folder: { folder: "src/parser/" } });
   expect(lookup(risk, "tests/")).toMatchObject({ kind: "folder", exact: false, folder: { folder: "" } });
   expect(lookup(risk, "old/")).toMatchObject({ kind: "folder", exact: false, departed: { folder: "old/" } });
+  expect(lookup(risk, "old")).toMatchObject({ kind: "folder", path: "old/", exact: false, departed: { folder: "old/" } });
   expect(holderOf(risk.folders.filter((f) => f.folder !== ""), "tests/x.rs")).toBeNull();
   expect(holderOf(risk.folders, "srcx/a.rs")?.folder).toBe("");
 });
