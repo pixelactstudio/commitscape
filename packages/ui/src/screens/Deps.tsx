@@ -58,6 +58,15 @@ export function DepsScreen({ meta, route, go }: ScreenProps) {
       </ScreenFrame>
     );
   }
+  if (!("summary" in data) || !("history" in data)) {
+    return (
+      <ScreenFrame stale={stale}>
+        <div className="surface">
+          <Nothing compact title="Read by an older commitscape" words="These dependencies were read before priorities, vulnerabilities and the manifests’ history were. A hosted Report reads them again within a day; share a Shared Report again with a newer commitscape." />
+        </div>
+      </ScreenFrame>
+    );
+  }
   return <DepsView deps={data} anchor={meta.anchor} route={route} go={go} stale={stale} />;
 }
 
@@ -367,7 +376,7 @@ function ago(anchor: number, at: number): string {
 function Row({ dep, anchor, href }: { dep: Dependency; anchor: number; href: ReportHref }) {
   const report = dep.repo ? href(dep.repo) : undefined;
   const version = dep.resolved ?? (dep.wanted || "any");
-  const worst = dep.vulns[0]?.severity;
+  const worst = SEVERITIES.find((v) => dep.vulns.some((x) => x.severity === v));
   return (
     <tr className="row-hover" data-dep={`${dep.ecosystem}:${dep.name}`} data-priority={dep.priority}>
       <th scope="row" className={`${FIRST} align-top`}>
