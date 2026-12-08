@@ -90,13 +90,43 @@ export type IssueResponses = { asked: number, answered: number, typical_hours: n
 
 export type PullResponses = { opened: number, reviewed: number, typical_review_hours: number | null, merged: number, typical_merge_hours: number | null, };
 
-export type Dependencies = { read_at: number, github: DepsGitHub, manifests: Array<string>, packages: Array<Dependency>, lists: { [key in string]: ListPage }, };
+export type Dependencies = { read_at: number, github: DepsGitHub, osv: DepsGitHub, manifests: Array<string>, summary: DepsSummary, history: DepsHistory, packages: Array<Dependency>, lists: { [key in string]: ListPage }, };
 
-export type Dependency = { ecosystem: string, name: string, wanted: string, resolved: string | null, dev: boolean, manifests: Array<string>, latest: string | null, latest_at: number | null, deprecated: boolean, repo: string | null, archived: boolean | null, last_commit: number | null, maintainers: number | null, bus_factor: number | null, sampled: boolean, status: DepStatus, };
+export type Dependency = { ecosystem: string, name: string, wanted: string, resolved: string | null, used_at: number | null, dev: boolean, manifests: Array<string>, latest: string | null, latest_at: number | null, behind: Behind, licence: string | null, downloads: number | null, downloads_days: number | null, deprecated: boolean, deprecation: string | null, pinned: boolean | null, vulns: Array<Vuln>, repo: string | null, archived: boolean | null, last_commit: number | null, maintainers: number | null, bus_factor: number | null, sampled: boolean, status: DepStatus, priority: DepPriority, reasons: Array<DepReason>, git: DepGit | null, };
 
 export type DepsGitHub = "read" | "not_asked" | "failed";
 
 export type DepStatus = "retired" | "abandoned" | "one_person" | "quiet" | "healthy" | "unknown";
+
+export type DepPriority = "act" | "plan" | "watch" | "fine" | "unknown";
+
+export type DepReason = "vulnerable" | "deprecated" | "archived" | "abandoned" | "majors_behind" | "major_behind" | "one_person" | "quiet";
+
+export type BehindLevel = "major" | "minor" | "patch" | "current" | "ahead" | "unknown";
+
+export type Severity = "critical" | "high" | "medium" | "low" | "unknown";
+
+export type Behind = { level: BehindLevel, exact: boolean, majors: number, minors: number, patches: number, releases: number | null, days: number | null, };
+
+export type Vuln = { id: string, aliases: Array<string>, summary: string | null, severity: Severity, score: number | null, fixed: string | null, published: number | null, };
+
+export type DepGit = { added_at: number | null, added_by: string | null, bumps: number, bot_bumps: number, last_bump_at: number | null, last_bump_by: string | null, last_bump_bot: boolean, bumpers: Array<Bumper>, };
+
+export type Bumper = { name: string, bumps: number, bot: boolean, };
+
+export type DepCount = { key: string, count: number, };
+
+export type DepTally = { key: string, ecosystem: string | null, total: number, runtime: number, dev: number, act: number, plan: number, watch: number, fine: number, unknown: number, vulnerable: number, major_behind: number, };
+
+export type AgeBucket = { key: string, from_days: number, to_days: number | null, count: number, };
+
+export type DepsSummary = { total: number, runtime: number, dev: number, by_priority: Array<DepCount>, by_status: Array<DepCount>, by_behind: Array<DepCount>, by_ecosystem: Array<DepTally>, by_manifest: Array<DepTally>, licences: Array<DepCount>, vulnerable: number, advisories: number, by_severity: Array<DepCount>, fixable: number, days_behind: number, ages: Array<AgeBucket>, actions: number, actions_pinned: number, };
+
+export type DepsHistory = { read: boolean, why: string | null, commits: number, first_at: number | null, added: number, removed: number, bumps: number, bot_bumps: number, bot_share: number | null, bumps_year: number, bot_bumps_year: number, quarters: Array<DepQuarter>, months: Array<DepMonth>, bumpers: Array<Bumper>, };
+
+export type DepQuarter = { quarter: string, start: number, added: number, removed: number, bumps: number, bot_bumps: number, };
+
+export type DepMonth = { month: string, start: number, bumps: number, bot_bumps: number, };
 
 export type Risk = { window: string, rank: Rank, summary: RiskSummary, periods: Periods, hotspots: Array<Hotspot>, coupling: Array<CoupledRow>, coupling_same_folder: Array<CoupledRow>, groups: Array<CoupledGroup>, coupled_files: Array<CoupledFile>, departed: Array<DepartedFolder>, quiet: Array<DepartedFolder>, islands: Array<Island>, folders: Array<FolderOwners>, basis: RiskBasis, lists: { [key in string]: ListPage }, };
 
