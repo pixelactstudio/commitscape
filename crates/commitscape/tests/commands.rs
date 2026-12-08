@@ -900,3 +900,87 @@ fn releases_list_each_release_with_its_size_and_the_rhythm_beside_them() {
         "{markdown}"
     );
 }
+
+fn get(extra: &[&str]) -> std::process::Output {
+    commitscape()
+        .args(["get"])
+        .args(extra)
+        .args(["--no-cache", "--offline", "--anchor", "1764547200"])
+        .output()
+        .expect("running commitscape")
+}
+
+fn got(extra: &[&str]) -> serde_json::Value {
+    let run = get(extra);
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    serde_json::from_slice(&run.stdout).expect("JSON")
+}
+
+#[test]
+fn get_prints_any_answer_as_the_site_gives_it() {
+    let tags = fixture("tags");
+    let tags = tags.to_str().expect("a path");
+    let stats = got(&["/api/stats", tags]);
+    let counted = Command::new("git")
+        .args(["rev-list", "--count", "--no-merges", "HEAD"])
+        .current_dir(fixture("tags"))
+        .output()
+        .expect("git");
+    assert_eq!(
+        stats["commits"].as_u64().map(|n| n.to_string()),
+        Some(String::from_utf8_lossy(&counted.stdout).trim().to_string())
+    );
+    let releases = got(&["releases", tags]);
+    assert_eq!(releases["tags"][0]["name"], "v1.1.0");
+    assert_eq!(releases["lists"]["tags"]["facets"]["channel"], "stable");
+    let release = got(&["release?tag=v1.1.0", tags]);
+    assert_eq!(release["base"], "v1.0.0");
+    let risk = got(&["/api/risk?top=1&roles=all", "--window", "all", tags]);
+    assert_eq!(risk["window"], "all");
+    assert!(risk["hotspots"].as_array().expect("hotspots").len() <= 1);
+    assert!(risk["lists"]["hotspots"]["total"].as_u64().is_some());
+    let trend = got(&["risk/trend", "--json", tags]);
+    assert!(trend["points"].as_array().is_some_and(|p| !p.is_empty()));
+
+    let table = get(&["overview", "--format", "table", tags]);
+    assert!(table.status.success());
+    let table = String::from_utf8_lossy(&table.stdout);
+    assert!(table.starts_with("tags: overview\n"), "{table}");
+    assert!(table.contains("totals.commits:"), "{table}");
+    let markdown = get(&["overview", "--format", "markdown", tags]);
+    assert!(String::from_utf8_lossy(&markdown.stdout).starts_with("## tags: overview\n"));
+
+    let nothing = get(&["/api/nothing", tags]);
+    assert!(!nothing.status.success());
+    assert!(String::from_utf8_lossy(&nothing.stderr).contains("/api/releases"));
+    let listed = get(&["list"]);
+    assert!(String::from_utf8_lossy(&listed.stdout).contains("/api/risk/trend"));
+}
+
+#[test]
+fn health_reads_a_local_repository_and_json_is_short_for_format_json() {
+    let run = commitscape()
+        .args(["health", "--offline", "--no-cache", "--json"])
+        .arg(fixture("tags"))
+        .output()
+        .expect("running commitscape");
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let health: serde_json::Value = serde_json::from_slice(&run.stdout).expect("JSON");
+    assert!(health.get("bus_factor").is_some(), "{health}");
+    let markdown = commitscape()
+        .args(["health", "--offline", "--no-cache", "--format", "markdown"])
+        .arg(fixture("tags"))
+        .output()
+        .expect("running commitscape");
+    let text = String::from_utf8_lossy(&markdown.stdout);
+    assert!(text.starts_with("## tags: "), "{text}");
+    assert!(text.contains("- **Maintainers:**"), "{text}");
+}
