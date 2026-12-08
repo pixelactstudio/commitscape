@@ -286,6 +286,30 @@ mod tests {
         assert!(HEAD_KEYS.iter().all(|k| !GATHERED_KEYS.contains(k)));
     }
 
+    fn web_keys() -> String {
+        let list = |keys: &[&str]| serde_json::to_string(keys).unwrap_or_default();
+        format!(
+            "// Generated from crates/commitscape-report/src/sections/mod.rs by its tests. Do not edit.\n\nexport const GATHERED_KEYS: readonly string[] = {};\n",
+            list(GATHERED_KEYS)
+        )
+    }
+
+    #[test]
+    fn the_web_apps_gathered_keys_match() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../packages/data/src/sections.ts");
+        let now = web_keys();
+        if std::env::var_os("COMMITSCAPE_UPDATE_TYPES").is_some() {
+            let _ = std::fs::write(&path, &now);
+            return;
+        }
+        let written = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            written == now,
+            "packages/data/src/sections.ts is out of date: run COMMITSCAPE_UPDATE_TYPES=1 cargo test -p commitscape-report"
+        );
+    }
+
     #[test]
     fn head_sections_are_its_keys_and_none_is_worked_out_from_a_pack() {
         let index =

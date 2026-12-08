@@ -341,6 +341,21 @@ export const lentTokens = pgTable("lent_tokens", {
   until: seconds("until").notNull(),
 });
 
+export type GatheredGitHub = "read" | "not_asked" | "failed";
+export type GatheredState = "queued" | "done" | "failed";
+
+export const gathered = pgTable("gathered", {
+  repoId: text("repo_id")
+    .primaryKey()
+    .references(() => repositories.id, { onDelete: "cascade" }),
+  head: text("head"),
+  key: text("key"),
+  github: text("github").$type<GatheredGitHub>(),
+  state: text("state").$type<GatheredState>().notNull().default("queued"),
+  askedAt: seconds("asked_at").notNull(),
+  gatheredAt: seconds("gathered_at"),
+});
+
 export const repoEvents = pgTable(
   "repo_events",
   {

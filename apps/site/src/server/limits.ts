@@ -17,3 +17,4 @@ export async function allow(db: Db, limit: Limit, address: string): Promise<bool
 }
 
 export const RANGE_LIMIT: Limit = { action: "range", max: 240, seconds: 3600 };
+export const GATHER_LIMIT: Limit = { action: "gather", max: 30, seconds: 3600 };

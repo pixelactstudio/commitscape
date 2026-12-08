@@ -17,7 +17,7 @@ export const Route = createFileRoute("/api/reports/$owner/$repo/answer")({
           const found = await reportAnswer(deps(), viewerOf(request), params.owner, params.repo, key, at === null ? null : Number(at), request.headers.get("if-none-match"));
           const headers = { etag: found.etag, "cache-control": found.cacheControl, vary: "cookie, accept-encoding" };
           if (!found.packed) return new Response(null, { status: 304, headers });
-          return sendPacked(request, found.packed, headers);
+          return sendPacked(request, found.packed, headers, found.status);
         }),
     },
   },

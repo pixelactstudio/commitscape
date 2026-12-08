@@ -5,6 +5,7 @@ export * from "./db/client";
 export * as schema from "./db/schema";
 export * from "./git-data";
 export * from "./github-app";
+export * from "./gathered";
 export * from "./github-cache";
 export * from "./lent";
 export * from "./names";

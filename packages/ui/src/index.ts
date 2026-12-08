@@ -2,7 +2,7 @@ export { default as App, ScreenColumn, Workspace, type WorkspaceSlots } from "./
 export { Key } from "./components/Key";
 export { LinesSkeleton } from "./components/Loading";
 export { Logo } from "./components/Logo";
-export { dataQuery, SourceContext, useData, useSource } from "./data";
+export { dataQuery, sectionOf, SourceContext, useData, useSection, useSource, type Section } from "./data";
 export { searcher } from "./searcher";
 export { GROUPS, paramsOf, primaryRequest, queryOf, SCREENS, screenRoute, screensOf, TITLES, toRoute, toSearch, UNWINDOWED, type Go, type Route, type Screen, type Search } from "./route";
 export { commitscapeTheme, MODE_COOKIE, MODES, ModeContext, modeOf, themeCss, useMode, type Mode } from "./theme";

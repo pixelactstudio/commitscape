@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 import { and, desc, eq } from "drizzle-orm";
-import { FAILURE_WORDS, key as keyOf, limited, NOT_IN_REPORT, topOf, withoutTop, type Lookup } from "@commitscape/data";
+import { FAILURE_WORDS, isGatheredPath, key as keyOf, limited, NOT_IN_REPORT, topOf, withoutTop, type Lookup } from "@commitscape/data";
 import {
   busy,
   cachedGet,
@@ -30,9 +30,10 @@ import { apiOf, askGitHub, GITHUB_TTL, type GitHubConfig } from "./github";
 import { SiteError } from "./http";
 import { allow, RANGE_LIMIT } from "./limits";
 import { askedKey, isKept, isRange, keptEntry, keptText, packedOf, withPack, wholeDays } from "./answers";
+import { GATHERING, gatheredEntry } from "./gathered";
 import { answerTimed } from "./telemetry";
 import type { EngineService } from "./engine-service";
-import { jsonOf, type Packed } from "./packed";
+import { jsonOf, pack as packText, packed, type Packed } from "./packed";
 
 const { access, builds, repoNames, repoPeople, repositories } = schema;
 
@@ -315,7 +316,7 @@ const MANY_RANGES = "This address has asked for many date ranges this hour. Try 
 
 const YEAR = 31_536_000;
 
-export type SentAnswer = { packed: Packed | null; etag: string; cacheControl: string };
+export type SentAnswer = { packed: Packed | null; etag: string; cacheControl: string; status?: 202 };
 
 function questionOf(key: string): ReturnType<typeof askedKey> {
   const asked = askedKey(key);
@@ -352,6 +353,11 @@ export async function reportEntry(deps: Deps, viewer: Viewer, owner: string, nam
   const started = performance.now();
   const row = await readable(deps, viewer, owner, name);
   const asked = questionOf(key);
+  if (isGatheredPath(asked.path)) {
+    const got = await gatheredEntry(deps, viewer, row, asked.key);
+    if (got.kind === "gathering") return GATHERING;
+    return got.kind === "answer" ? got.value : null;
+  }
   const found = await withPack(deps.db, row.indexId, (pack) => packedAnswer(deps, viewer, pack, asked), row.reportAt);
   if (found) {
     if (found.value === null) return null;
@@ -374,6 +380,15 @@ export async function reportAnswer(deps: Deps, viewer: Viewer, owner: string, na
   const pinned = at !== null && at === row.reportAt;
   const cacheControl = row.isPrivate ? "private, max-age=60" : pinned ? `public, max-age=${YEAR}, immutable` : "public, max-age=60";
   const tagOf = (version: string) => `"${sha256(`${version}\n${asked.key}`).slice(0, 32)}"`;
+  if (isGatheredPath(asked.path)) {
+    const got = await gatheredEntry(deps, viewer, row, asked.key);
+    if (got.kind === "gathering") return { packed: await packed(packText(JSON.stringify(GATHERING))), etag: tagOf("gathering"), cacheControl: "no-store", status: 202 };
+    if (got.kind === "none" || got.value === null) throw new SiteError(404, NOT_IN_REPORT);
+    const etag = tagOf(got.version);
+    const gatheredControl = row.isPrivate ? "private, max-age=300" : "public, max-age=300";
+    if (matches(seen, etag)) return { packed: null, etag, cacheControl: gatheredControl };
+    return { packed: await packed(packText(JSON.stringify(got.value))), etag, cacheControl: gatheredControl };
+  }
   const found = await withPack(
     deps.db,
     row.indexId,
