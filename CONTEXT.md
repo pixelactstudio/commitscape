@@ -81,6 +81,14 @@ _Avoid_: module, component.
 Of a file: the person with the most non-merge, non-bulk commits on the Mainline that changed it over the whole history. The Risk summary sorts code lines by their file's main owner's state (Active, Quiet, Gone, or nobody when no person ever changed it), so nested folders never count a line twice. Of a Hotspot: the person with the most of its commits in the Window.
 _Avoid_: author, blame owner.
 
+**File table**:
+One row per file at HEAD for a Window: its Role, class, lines and Complexity, its Churn, fix commits and authors in the Window, when the Mainline first and last changed it, whether it is a Hotspot, and its main owner with whether they are Active, Quiet or Gone at the Window's end. It is paged, sorted and filtered by path prefix and Role like every list.
+_Avoid_: file list, inventory.
+
+**Risk trend**:
+The Risk map over time, one point per calendar quarter from the Mainline's first commit to the anchor: its commits (Merge Commits aside) and the people who made them, the Bus Factor of the year up to the quarter's end, the people Active at its end, those whose first commit fell in it, those who stopped being Active in it (went quiet), and the Knowledge Islands of the year up to its end. Knowledge Islands count only folders of files still at HEAD.
+_Avoid_: risk history, risk score.
+
 **Affiliation**:
 Who does a repository's work, by the domains of the addresses people commit with: over the non-Merge, non-Bot commits of the last 365 days, each person counts once, under the domain of the address they used most. Personal domains (`gmail.com`, `users.noreply.github.com` and the like) count as personal. A domain is listed when it has at least 2 people and at least 5% of the commits; a repository is company-led when its top domain holds at least 50% of the commits, else community. No address is ever shown.
 _Avoid_: company, employer, sponsor.
@@ -242,7 +250,7 @@ The repository's whole default-branch history as a map to explore: one hex for e
 _Avoid_: galaxy, 3D view, city.
 
 **Atlas**:
-The compact binary history the Universe is made from: the files, folders and people of a Pack and every commit on the Mainline by when it arrived, Merge Commits left out. The Builder makes it once per Pack, from rows the Build writes beside it, and stores it before the Pack is published; the Site only sends it, and makes it itself only for a Pack the Builder did not.
+The compact binary history the Universe is made from: the files, folders and people of a Pack and every commit on the Mainline by when it arrived, Merge Commits left out, with each file's Complexity at HEAD and its main owner and whether they are Active, Quiet or Gone at the anchor. The Builder makes it once per Pack, from rows the Build writes beside it, and stores it before the Pack is published; the Site only sends it, and makes it itself only for a Pack the Builder did not.
 _Avoid_: payload, snapshot, graph.
 
 **Branch state**:
