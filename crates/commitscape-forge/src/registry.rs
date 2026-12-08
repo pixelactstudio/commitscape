@@ -10,6 +10,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::manifests::Ecosystem;
+use crate::osv::{self, advisory_from, batch_body, batch_ids, Advisory, Query};
 use crate::Remote;
 
 pub const AT_ONCE: usize = 8;
@@ -18,6 +19,8 @@ const NPM_LIMIT: u64 = 1024 * 1024 * 1024;
 const INACTIVE: &str = "Development Status :: 7 - Inactive";
 
 static CRATES_IO: Throttle = Throttle::new(Duration::from_secs(1));
+
+static RUBYGEMS: Throttle = Throttle::new(Duration::from_millis(150));
 
 #[derive(Debug)]
 pub struct Throttle {
@@ -55,7 +58,66 @@ pub struct Package {
     pub latest: Option<String>,
     pub latest_at: Option<i64>,
     pub deprecated: bool,
+    pub deprecation: Option<String>,
+    pub licence: Option<String>,
+    pub downloads: Option<u64>,
+    pub downloads_days: Option<u32>,
+    pub versions: Vec<Published>,
     pub repo: Option<Remote>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Published {
+    pub version: String,
+    pub at: Option<i64>,
+}
+
+const PRERELEASE_WORDS: [&str; 13] = [
+    "alpha", "beta", "rc", "pre", "dev", "snapshot", "canary", "next", "nightly", "preview",
+    "insiders", "experimental", "milestone",
+];
+
+/// Whether a version names a pre-release: a word such as `alpha`, `beta`, `rc`, `canary` or `snapshot` in it, a PyPI `a1`/`b2`, or a Maven milestone `-M1`.
+pub fn is_prerelease(version: &str) -> bool {
+    let lower = version.to_ascii_lowercase();
+    let bytes = lower.as_bytes();
+    let pep440 = bytes.windows(3).any(|w| {
+        matches!(w, [d, b'a' | b'b', n] if d.is_ascii_digit() && n.is_ascii_digit())
+    });
+    let milestone = lower
+        .split(['-', '.'])
+        .any(|part| {
+            part.len() > 1
+                && part.starts_with('m')
+                && part
+                    .get(1..)
+                    .is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))
+        });
+    pep440
+        || milestone
+        || lower
+            .split(|c: char| !c.is_ascii_alphabetic())
+            .any(|word| PRERELEASE_WORDS.contains(&word))
+}
+
+/// The newest stable version of those published, by version number; None when every one is a pre-release.
+pub fn newest_stable(versions: &[Published]) -> Option<&Published> {
+    versions
+        .iter()
+        .filter(|v| !is_prerelease(&v.version))
+        .max_by(|a, b| crate::manifests::compare_versions(&a.version, &b.version))
+}
+
+fn licence_of(value: &Value) -> Option<String> {
+    match value {
+        Value::String(s) => Some(s.trim().to_string()).filter(|s| !s.is_empty()),
+        Value::Object(_) => text(value, "/type"),
+        Value::Array(items) => {
+            let names: Vec<String> = items.iter().filter_map(licence_of).collect();
+            (!names.is_empty()).then(|| names.join(" OR "))
+        }
+        _ => None,
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -171,12 +233,14 @@ struct Packument {
     #[serde(default)]
     versions: HashMap<String, NpmVersion>,
     repository: Option<Value>,
+    license: Option<Value>,
 }
 
 #[derive(Deserialize)]
 struct NpmVersion {
     deprecated: Option<Value>,
     repository: Option<Value>,
+    license: Option<Value>,
 }
 
 fn npm_repository(value: &Value) -> Option<String> {
@@ -204,16 +268,36 @@ fn npm_read(packument: impl Read) -> Result<Package, RegistryError> {
         .and_then(|v| v.repository.as_ref())
         .or(doc.repository.as_ref())
         .and_then(npm_repository);
+    let deprecation = version
+        .and_then(|v| v.deprecated.as_ref())
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let mut versions: Vec<Published> = doc
+        .versions
+        .keys()
+        .map(|v| Published {
+            version: v.clone(),
+            at: doc.time.get(v).and_then(Value::as_str).and_then(instant),
+        })
+        .collect();
+    versions.sort_by(|a, b| crate::manifests::compare_versions(&a.version, &b.version));
     Ok(Package {
         latest_at: latest
             .as_ref()
             .and_then(|v| doc.time.get(v))
             .and_then(Value::as_str)
             .and_then(instant),
-        deprecated: version
-            .and_then(|v| v.deprecated.as_ref())
-            .and_then(Value::as_str)
-            .is_some_and(|s| !s.trim().is_empty()),
+        deprecated: deprecation.is_some(),
+        deprecation,
+        licence: version
+            .and_then(|v| v.license.as_ref())
+            .or(doc.license.as_ref())
+            .and_then(licence_of),
+        downloads: None,
+        downloads_days: None,
+        versions,
         repo: repository.as_deref().and_then(github_of),
         latest,
     })
@@ -226,14 +310,29 @@ pub fn crates_from(body: &[u8]) -> Result<Package, RegistryError> {
         .get("crate")
         .ok_or_else(|| RegistryError::Unreadable("no crate in the answer".to_string()))?;
     let latest = text(krate, "/max_stable_version").or_else(|| text(krate, "/max_version"));
-    let published = latest.as_ref().and_then(|v| {
-        answer
-            .get("versions")?
-            .as_array()?
+    let listed: Vec<&Value> = answer
+        .get("versions")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .collect();
+    let of_latest = latest.as_ref().and_then(|v| {
+        listed
             .iter()
             .find(|x| x.get("num").and_then(Value::as_str) == Some(v.as_str()))
-            .and_then(|x| text(x, "/created_at"))
     });
+    let published = of_latest.and_then(|x| text(x, "/created_at"));
+    let mut versions: Vec<Published> = listed
+        .iter()
+        .filter(|x| x.get("yanked").and_then(Value::as_bool) != Some(true))
+        .filter_map(|x| {
+            Some(Published {
+                version: text(x, "/num")?,
+                at: text(x, "/created_at").as_deref().and_then(instant),
+            })
+        })
+        .collect();
+    versions.sort_by(|a, b| crate::manifests::compare_versions(&a.version, &b.version));
     Ok(Package {
         latest,
         latest_at: published
@@ -241,19 +340,45 @@ pub fn crates_from(body: &[u8]) -> Result<Package, RegistryError> {
             .as_deref()
             .and_then(instant),
         deprecated: false,
+        deprecation: None,
+        licence: of_latest.and_then(|x| text(x, "/license")),
+        downloads: krate.get("recent_downloads").and_then(Value::as_u64),
+        downloads_days: Some(90),
+        versions,
         repo: text(krate, "/repository").as_deref().and_then(github_of),
     })
 }
 
 /// Whether a `go.mod` file marks its module deprecated with a `// Deprecated:` comment.
 pub fn go_deprecated(module_file: &str) -> bool {
+    go_deprecation(module_file).is_some()
+}
+
+/// The message of a `// Deprecated:` comment on a `go.mod` file's module line or above it.
+pub fn go_deprecation(module_file: &str) -> Option<String> {
     module_file
         .lines()
         .take_while(|line| !line.trim_start().starts_with("go "))
-        .any(|line| {
-            line.split_once("//")
-                .is_some_and(|(_, c)| c.trim_start().starts_with("Deprecated:"))
+        .find_map(|line| {
+            let (_, comment) = line.split_once("//")?;
+            let message = comment.trim_start().strip_prefix("Deprecated:")?;
+            Some(message.trim().to_string())
         })
+}
+
+/// The versions a Go module proxy's `@v/list` names, without dates.
+pub fn go_versions(list: &str) -> Vec<Published> {
+    let mut versions: Vec<Published> = list
+        .lines()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(|v| Published {
+            version: v.to_string(),
+            at: None,
+        })
+        .collect();
+    versions.sort_by(|a, b| crate::manifests::compare_versions(&a.version, &b.version));
+    versions
 }
 
 /// What the Go module proxy says about a module, from its `@latest` answer and, when read, that version's `go.mod`.
@@ -272,12 +397,18 @@ pub fn go_from(
                 .then(|| github_of(module))
                 .flatten()
         });
+    let deprecation = module_file
+        .map(String::from_utf8_lossy)
+        .and_then(|m| go_deprecation(&m));
     Ok(Package {
         latest: text(&answer, "/Version"),
         latest_at: text(&answer, "/Time").as_deref().and_then(instant),
-        deprecated: module_file
-            .map(String::from_utf8_lossy)
-            .is_some_and(|m| go_deprecated(&m)),
+        deprecated: deprecation.is_some(),
+        deprecation: deprecation.filter(|m| !m.is_empty()),
+        licence: None,
+        downloads: None,
+        downloads_days: None,
+        versions: Vec::new(),
         repo,
     })
 }
@@ -325,17 +456,309 @@ pub fn pypi_from(body: &[u8]) -> Result<Package, RegistryError> {
         .chain(urls.iter().map(|(_, v)| v.clone()))
         .chain(text(info, "/home_page"))
         .find_map(|url| github_of(&url));
+    let classifiers: Vec<&str> = info
+        .get("classifiers")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let licence = text(info, "/license_expression")
+        .or_else(|| text(info, "/license").filter(|l| l.len() <= 64 && !l.contains('\n')))
+        .or_else(|| {
+            classifiers
+                .iter()
+                .filter_map(|c| c.strip_prefix("License :: "))
+                .filter_map(|c| c.rsplit(" :: ").next())
+                .find(|c| *c != "OSI Approved")
+                .map(str::to_string)
+        });
+    let mut versions: Vec<Published> = answer
+        .get("releases")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(version, files)| {
+            let files = files.as_array()?;
+            let kept: Vec<&Value> = files
+                .iter()
+                .filter(|f| f.get("yanked").and_then(Value::as_bool) != Some(true))
+                .collect();
+            if kept.is_empty() {
+                return None;
+            }
+            Some(Published {
+                version: version.clone(),
+                at: kept
+                    .iter()
+                    .filter_map(|f| text(f, "/upload_time_iso_8601").as_deref().and_then(instant))
+                    .min(),
+            })
+        })
+        .collect();
+    versions.sort_by(|a, b| crate::manifests::compare_versions(&a.version, &b.version));
     Ok(Package {
         latest: text(info, "/version"),
         latest_at: uploaded,
-        deprecated: info
-            .get("classifiers")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .any(|c| c.as_str() == Some(INACTIVE)),
+        deprecated: classifiers.contains(&INACTIVE),
+        deprecation: None,
+        licence,
+        downloads: None,
+        downloads_days: None,
+        versions,
         repo,
     })
+}
+
+/// What RubyGems says about a gem, from `/api/v1/gems/<name>.json` and `/api/v1/versions/<name>.json`.
+pub fn rubygems_from(gem: &[u8], versions: &[u8]) -> Result<Package, RegistryError> {
+    let gem = json(gem)?;
+    let listed = json(versions)?;
+    let latest = text(&gem, "/version");
+    let mut published: Vec<Published> = listed
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| {
+            Some(Published {
+                version: text(v, "/number")?,
+                at: text(v, "/created_at").as_deref().and_then(instant),
+            })
+        })
+        .collect();
+    published.sort_by(|a, b| crate::manifests::compare_versions(&a.version, &b.version));
+    published.dedup_by(|a, b| a.version == b.version);
+    let repo = ["/source_code_uri", "/homepage_uri", "/bug_tracker_uri"]
+        .iter()
+        .filter_map(|p| text(&gem, p))
+        .find_map(|url| github_of(&url));
+    Ok(Package {
+        latest_at: latest
+            .as_ref()
+            .and_then(|l| published.iter().find(|p| &p.version == l))
+            .and_then(|p| p.at),
+        latest,
+        deprecated: false,
+        deprecation: None,
+        licence: gem.get("licenses").and_then(licence_of),
+        downloads: None,
+        downloads_days: None,
+        versions: published,
+        repo,
+    })
+}
+
+fn composer_dev(version: &str) -> bool {
+    version.starts_with("dev-") || version.ends_with("-dev")
+}
+
+/// What Packagist says about a package, from `/packages/<vendor>/<name>.json`; an abandoned package counts as deprecated.
+pub fn packagist_from(body: &[u8]) -> Result<Package, RegistryError> {
+    let answer = json(body)?;
+    let package = answer
+        .get("package")
+        .ok_or_else(|| RegistryError::Unreadable("no package in the answer".to_string()))?;
+    let entries: Vec<(&String, &Value)> = package
+        .get("versions")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter(|(v, _)| !composer_dev(v))
+        .collect();
+    let mut versions: Vec<Published> = entries
+        .iter()
+        .map(|(v, entry)| Published {
+            version: v.trim_start_matches('v').to_string(),
+            at: text(entry, "/time").as_deref().and_then(instant),
+        })
+        .collect();
+    versions.sort_by(|a, b| crate::manifests::compare_versions(&a.version, &b.version));
+    let newest = newest_stable(&versions).cloned();
+    let entry = newest.as_ref().and_then(|n| {
+        entries
+            .iter()
+            .find(|(v, _)| v.trim_start_matches('v') == n.version)
+            .map(|(_, e)| *e)
+    });
+    let deprecation = match package.get("abandoned") {
+        Some(Value::String(instead)) if !instead.is_empty() => {
+            Some(format!("Abandoned; use {instead} instead"))
+        }
+        Some(Value::Bool(true)) | Some(Value::String(_)) => Some("Abandoned".to_string()),
+        _ => None,
+    };
+    let repo = text(package, "/repository")
+        .or_else(|| entry.and_then(|e| text(e, "/source/url")))
+        .as_deref()
+        .and_then(github_of);
+    Ok(Package {
+        latest: newest.as_ref().map(|n| n.version.clone()),
+        latest_at: newest.and_then(|n| n.at),
+        deprecated: deprecation.is_some(),
+        deprecation,
+        licence: entry.and_then(|e| e.get("license")).and_then(licence_of),
+        downloads: package.pointer("/downloads/monthly").and_then(Value::as_u64),
+        downloads_days: Some(30),
+        versions,
+        repo,
+    })
+}
+
+fn nuget_entries(page: &Value) -> Vec<&Value> {
+    page.get("items")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item.get("catalogEntry"))
+        .collect()
+}
+
+/// What NuGet says about a package, from its registration index and the pages the index does not hold inline; unlisted versions are left out.
+pub fn nuget_from(index: &[u8], pages: &[Vec<u8>]) -> Result<Package, RegistryError> {
+    let index = json(index)?;
+    let fetched: Vec<Value> = pages.iter().filter_map(|p| json(p).ok()).collect();
+    let mut entries: Vec<&Value> = index
+        .get("items")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .flat_map(nuget_entries)
+        .collect();
+    entries.extend(fetched.iter().flat_map(nuget_entries));
+    let listed: Vec<&Value> = entries
+        .into_iter()
+        .filter(|e| e.get("listed").and_then(Value::as_bool) != Some(false))
+        .filter(|e| !text(e, "/published").is_some_and(|p| p.starts_with("1900")))
+        .collect();
+    let mut versions: Vec<Published> = listed
+        .iter()
+        .filter_map(|e| {
+            Some(Published {
+                version: text(e, "/version")?,
+                at: text(e, "/published").as_deref().and_then(instant),
+            })
+        })
+        .collect();
+    versions.sort_by(|a, b| crate::manifests::compare_versions(&a.version, &b.version));
+    versions.dedup_by(|a, b| a.version == b.version);
+    let newest = newest_stable(&versions).cloned();
+    let entry = newest.as_ref().and_then(|n| {
+        listed
+            .iter()
+            .find(|e| text(e, "/version").as_deref() == Some(n.version.as_str()))
+    });
+    let deprecation = entry.and_then(|e| e.get("deprecation")).map(|d| {
+        text(d, "/message").unwrap_or_else(|| {
+            let reasons: Vec<&str> = d
+                .get("reasons")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
+            reasons.join(", ")
+        })
+    });
+    Ok(Package {
+        latest: newest.as_ref().map(|n| n.version.clone()),
+        latest_at: newest.and_then(|n| n.at),
+        deprecated: deprecation.is_some(),
+        deprecation: deprecation.filter(|d| !d.is_empty()),
+        licence: entry.and_then(|e| text(e, "/licenseExpression")),
+        downloads: None,
+        downloads_days: None,
+        versions,
+        repo: entry
+            .and_then(|e| text(e, "/projectUrl"))
+            .as_deref()
+            .and_then(github_of),
+    })
+}
+
+fn xml_values(text: &str, tag: &str) -> Vec<String> {
+    let (open, close) = (format!("<{tag}>"), format!("</{tag}>"));
+    let mut found = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find(&open) {
+        let Some(inner) = rest.get(start + open.len()..) else {
+            break;
+        };
+        let Some(end) = inner.find(&close) else {
+            break;
+        };
+        found.push(inner.get(..end).unwrap_or_default().trim().to_string());
+        rest = inner.get(end + close.len()..).unwrap_or_default();
+    }
+    found
+}
+
+fn maven_time(stamp: &str) -> Option<i64> {
+    let s = stamp.trim();
+    if s.len() != 14 || !s.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    instant(&format!(
+        "{}-{}-{}T{}:{}:{}Z",
+        s.get(..4)?,
+        s.get(4..6)?,
+        s.get(6..8)?,
+        s.get(8..10)?,
+        s.get(10..12)?,
+        s.get(12..14)?
+    ))
+}
+
+/// What Maven Central says about an artifact, from its `maven-metadata.xml` and, when read, the newest release's POM; the date is when the metadata last changed.
+pub fn maven_from(metadata: &[u8], pom: Option<&[u8]>) -> Result<Package, RegistryError> {
+    let meta = String::from_utf8_lossy(metadata);
+    if !meta.contains("<metadata") {
+        return Err(RegistryError::Unreadable("no metadata in the answer".to_string()));
+    }
+    let mut versions: Vec<Published> = xml_values(&meta, "version")
+        .into_iter()
+        .filter(|v| !v.is_empty())
+        .map(|version| Published { version, at: None })
+        .collect();
+    versions.sort_by(|a, b| crate::manifests::compare_versions(&a.version, &b.version));
+    versions.dedup_by(|a, b| a.version == b.version);
+    let latest = xml_values(&meta, "release")
+        .into_iter()
+        .next()
+        .filter(|r| !is_prerelease(r))
+        .or_else(|| newest_stable(&versions).map(|v| v.version.clone()));
+    let pom = pom.map(String::from_utf8_lossy);
+    let licence = pom.as_deref().and_then(|p| {
+        let names: Vec<String> = xml_values(p, "license")
+            .iter()
+            .flat_map(|l| xml_values(l, "name"))
+            .collect();
+        (!names.is_empty()).then(|| names.join(" OR "))
+    });
+    let repo = pom.as_deref().and_then(|p| {
+        xml_values(p, "scm")
+            .iter()
+            .flat_map(|scm| xml_values(scm, "url").into_iter().chain(xml_values(scm, "connection")))
+            .chain(xml_values(p, "url"))
+            .find_map(|url| github_of(url.trim_start_matches("scm:git:")))
+    });
+    Ok(Package {
+        latest_at: xml_values(&meta, "lastUpdated")
+            .first()
+            .and_then(|s| maven_time(s)),
+        latest,
+        deprecated: false,
+        deprecation: None,
+        licence,
+        downloads: None,
+        downloads_days: None,
+        versions,
+        repo,
+    })
+}
+
+/// How many times npm says a package was downloaded in the last week, from `api.npmjs.org/downloads/point/last-week/<name>`.
+pub fn npm_downloads(body: &[u8]) -> Option<u64> {
+    json(body).ok()?.get("downloads")?.as_u64()
 }
 
 fn go_escape(module: &str) -> String {
@@ -424,18 +847,33 @@ impl Registries {
         }
     }
 
-    /// Asks a package's registry for its latest version and date, whether it is deprecated, and its GitHub repository.
-    pub fn package(&self, ecosystem: Ecosystem, name: &str) -> Result<Package, RegistryError> {
+    /// Asks a package's registry for its versions and their dates, its latest version, licence, downloads, whether it is deprecated, and its GitHub repository; `version` is the one in use, whose date the Go proxy is asked for. GitHub Actions have no registry.
+    pub fn package(
+        &self,
+        ecosystem: Ecosystem,
+        name: &str,
+        version: Option<&str>,
+    ) -> Result<Package, RegistryError> {
         match ecosystem {
             Ecosystem::Npm => {
                 let path = name.replacen('/', "%2F", 1);
                 let (body, gzipped) =
                     self.fetch(name, &format!("https://registry.npmjs.org/{path}"), None)?;
-                if gzipped {
+                let mut package = if gzipped {
                     npm_read(GzDecoder::new(body.as_slice()).take(NPM_LIMIT))
                 } else {
                     npm_read(body.as_slice())
-                }
+                }?;
+                package.downloads = self
+                    .get(
+                        name,
+                        &format!("https://api.npmjs.org/downloads/point/last-week/{name}"),
+                        None,
+                    )
+                    .ok()
+                    .and_then(|b| npm_downloads(&b));
+                package.downloads_days = package.downloads.map(|_| 7);
+                Ok(package)
             }
             Ecosystem::Cargo => {
                 CRATES_IO.wait();
@@ -452,8 +890,8 @@ impl Registries {
                     &format!("https://proxy.golang.org/{module}/@latest"),
                     None,
                 )?;
-                let version = text(&json(&latest)?, "/Version");
-                let module_file = version.and_then(|v| {
+                let newest = text(&json(&latest)?, "/Version");
+                let module_file = newest.and_then(|v| {
                     self.get(
                         name,
                         &format!("https://proxy.golang.org/{module}/@v/{}.mod", go_escape(&v)),
@@ -461,16 +899,183 @@ impl Registries {
                     )
                     .ok()
                 });
-                go_from(name, &latest, module_file.as_deref())
+                let mut package = go_from(name, &latest, module_file.as_deref())?;
+                if let Ok(list) =
+                    self.get(name, &format!("https://proxy.golang.org/{module}/@v/list"), None)
+                {
+                    package.versions = go_versions(&String::from_utf8_lossy(&list));
+                }
+                let dated = [version, package.latest.as_deref()];
+                for v in dated.into_iter().flatten() {
+                    let at = self
+                        .get(
+                            name,
+                            &format!("https://proxy.golang.org/{module}/@v/{}.info", go_escape(v)),
+                            None,
+                        )
+                        .ok()
+                        .and_then(|b| json(&b).ok())
+                        .and_then(|info| text(&info, "/Time"))
+                        .as_deref()
+                        .and_then(instant);
+                    match package.versions.iter_mut().find(|p| p.version == v) {
+                        Some(p) => p.at = at,
+                        None => package.versions.push(Published {
+                            version: v.to_string(),
+                            at,
+                        }),
+                    }
+                }
+                Ok(package)
             }
             Ecosystem::Python => {
                 pypi_from(&self.get(name, &format!("https://pypi.org/pypi/{name}/json"), None)?)
             }
+            Ecosystem::RubyGems => {
+                RUBYGEMS.wait();
+                let gem = self.get(
+                    name,
+                    &format!("https://rubygems.org/api/v1/gems/{name}.json"),
+                    None,
+                )?;
+                RUBYGEMS.wait();
+                let versions = self.get(
+                    name,
+                    &format!("https://rubygems.org/api/v1/versions/{name}.json"),
+                    None,
+                )?;
+                rubygems_from(&gem, &versions)
+            }
+            Ecosystem::Composer => packagist_from(&self.get(
+                name,
+                &format!("https://packagist.org/packages/{name}.json"),
+                None,
+            )?),
+            Ecosystem::NuGet => {
+                let id = name.to_ascii_lowercase();
+                let index = self.get(
+                    name,
+                    &format!("https://api.nuget.org/v3/registration5-gz-semver2/{id}/index.json"),
+                    None,
+                )?;
+                let pages: Vec<Vec<u8>> = json(&index)?
+                    .get("items")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter(|page| page.get("items").is_none())
+                    .filter_map(|page| text(page, "/@id"))
+                    .filter_map(|url| self.get(name, &url, None).ok())
+                    .collect();
+                nuget_from(&index, &pages)
+            }
+            Ecosystem::Maven => {
+                let (group, artifact) = name
+                    .split_once(':')
+                    .ok_or_else(|| RegistryError::NotFound(name.to_string()))?;
+                let base = format!(
+                    "https://repo1.maven.org/maven2/{}/{artifact}",
+                    group.replace('.', "/")
+                );
+                let metadata = self.get(name, &format!("{base}/maven-metadata.xml"), None)?;
+                let first = maven_from(&metadata, None)?;
+                let pom = first.latest.as_ref().and_then(|v| {
+                    self.get(name, &format!("{base}/{v}/{artifact}-{v}.pom"), None)
+                        .ok()
+                });
+                maven_from(&metadata, pom.as_deref())
+            }
+            Ecosystem::Actions => Err(RegistryError::NotFound(name.to_string())),
         }
     }
 
-    /// Asks about many packages, at most eight at a time and crates.io at most once a second, and answers in the order they were asked.
-    pub fn packages(&self, asked: &[(Ecosystem, String)]) -> Vec<Result<Package, RegistryError>> {
+    fn post(&self, url: &str, body: &str) -> Result<Vec<u8>, RegistryError> {
+        let mut response = self
+            .agent
+            .post(url)
+            .header("content-type", "application/json")
+            .send(body)
+            .map_err(|e| RegistryError::Failed(e.to_string()))?;
+        match response.status().as_u16() {
+            200 => response
+                .body_mut()
+                .with_config()
+                .limit(BODY_LIMIT)
+                .read_to_vec()
+                .map_err(|e| RegistryError::Failed(e.to_string())),
+            status => Err(RegistryError::Status(status)),
+        }
+    }
+
+    /// Asks OSV which advisories affect each package at its version, a thousand in a request, sending only ecosystems, names and versions; then reads each advisory once, at most eight at a time. An advisory OSV does not describe keeps only its id.
+    pub fn advisories(&self, queries: &[Query]) -> Result<Vec<Vec<Advisory>>, RegistryError> {
+        let mut ids: Vec<Vec<String>> = Vec::with_capacity(queries.len());
+        for chunk in queries.chunks(osv::BATCH) {
+            let body = batch_body(chunk).to_string();
+            let answer = self.post("https://api.osv.dev/v1/querybatch", &body)?;
+            ids.extend(batch_ids(&answer, chunk.len())?);
+        }
+        let unique: Vec<String> = ids
+            .iter()
+            .flatten()
+            .cloned()
+            .collect::<std::collections::BTreeSet<String>>()
+            .into_iter()
+            .collect();
+        let next = AtomicUsize::new(0);
+        let mut found: HashMap<String, Advisory> = HashMap::new();
+        std::thread::scope(|scope| {
+            let workers: Vec<_> = (0..AT_ONCE.min(unique.len()))
+                .map(|_| {
+                    scope.spawn(|| {
+                        let mut done = Vec::new();
+                        loop {
+                            let i = next.fetch_add(1, Ordering::Relaxed);
+                            let Some(id) = unique.get(i) else {
+                                break;
+                            };
+                            let read = self
+                                .get(id, &format!("https://api.osv.dev/v1/vulns/{id}"), None)
+                                .and_then(|b| advisory_from(&b));
+                            if let Ok(advisory) = read {
+                                done.push(advisory);
+                            }
+                        }
+                        done
+                    })
+                })
+                .collect();
+            for worker in workers {
+                for advisory in worker.join().unwrap_or_default() {
+                    found.insert(advisory.id.clone(), advisory);
+                }
+            }
+        });
+        Ok(ids
+            .into_iter()
+            .map(|list| {
+                list.into_iter()
+                    .map(|id| {
+                        found.get(&id).cloned().unwrap_or(Advisory {
+                            id,
+                            aliases: Vec::new(),
+                            summary: None,
+                            severity: None,
+                            score: None,
+                            published: None,
+                            affected: Vec::new(),
+                        })
+                    })
+                    .collect()
+            })
+            .collect())
+    }
+
+    /// Asks about many packages, each with the version in use, at most eight at a time and crates.io at most once a second, and answers in the order they were asked.
+    pub fn packages(
+        &self,
+        asked: &[(Ecosystem, String, Option<String>)],
+    ) -> Vec<Result<Package, RegistryError>> {
         let next = AtomicUsize::new(0);
         let mut answers: Vec<Option<Result<Package, RegistryError>>> =
             asked.iter().map(|_| None).collect();
@@ -481,10 +1086,10 @@ impl Registries {
                         let mut done = Vec::new();
                         loop {
                             let i = next.fetch_add(1, Ordering::Relaxed);
-                            let Some((ecosystem, name)) = asked.get(i) else {
+                            let Some((ecosystem, name, version)) = asked.get(i) else {
                                 break;
                             };
-                            done.push((i, self.package(*ecosystem, name)));
+                            done.push((i, self.package(*ecosystem, name, version.as_deref())));
                         }
                         done
                     })
