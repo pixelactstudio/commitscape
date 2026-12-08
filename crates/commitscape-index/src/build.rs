@@ -543,7 +543,14 @@ impl CommitSink for IndexBuilder {
                 .clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16,
             author_delta: (commit.author_time - commit.time)
                 .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
-            kind: commit.kind,
+            kind: if commit.kind == CommitKind::Other && commit.parent_count <= 1 {
+                commitscape_core::kind_of_roles(
+                    changes.iter().map(|c| commitscape_core::role_of(c.path)),
+                )
+                .unwrap_or(CommitKind::Other)
+            } else {
+                commit.kind
+            },
             subject_start: self.subjects.len() as u32,
             subject_len: commit.subject.len().min(commitscape_core::SUBJECT_CAP) as u8,
         });

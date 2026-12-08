@@ -4,7 +4,7 @@ use commitscape_core::{AuthorId, CommitFlags, CommitKind, CommitMeta, FileId, Oi
 use serde::Serialize;
 
 use super::{Asked, Input};
-use crate::api::{KindCount, PersonCommits, PersonRef};
+use crate::api::{kinds_read, Classified, KindCount, PersonCommits, PersonRef, ScopeCount};
 
 pub const LIST_PATH: &str = "/api/releases";
 
@@ -64,11 +64,25 @@ pub struct ReleaseReport {
     pub bots: Vec<PersonCommits>,
     pub areas: Vec<ReleaseArea>,
     pub kinds: Vec<KindCount>,
+    pub classified: Classified,
+    pub scopes: Vec<ScopeCount>,
+    pub scopes_total: u32,
+    pub scoped_commits: u32,
     pub files: u32,
     pub lines_added: Option<u64>,
     pub lines_removed: Option<u64>,
     pub thanks: String,
     pub notes: String,
+    pub notes_by: NotesBy,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum NotesBy {
+    Kind,
+    Scope,
+    Area,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -490,13 +504,13 @@ const GROUPS: [(&str, &[CommitKind]); 6] = [
 ];
 
 /// A commit's subject without its conventional prefix (`feat(parser)!: ` and the like), as release notes list it.
-pub fn plain_subject(subject: &str, kind: CommitKind) -> &str {
-    if kind == CommitKind::Other || subject.starts_with("Revert \"") {
-        return subject;
+pub fn plain_subject(subject: &str) -> &str {
+    let read = commitscape_core::read_subject(subject);
+    if read.by == commitscape_core::KindBy::Prefix {
+        read.rest
+    } else {
+        subject
     }
-    subject
-        .split_once(": ")
-        .map_or(subject, |(_, rest)| rest.trim_start())
 }
 
 fn sha_of(id: Oid, link: Option<&str>) -> String {
@@ -508,7 +522,88 @@ fn sha_of(id: Oid, link: Option<&str>) -> String {
     }
 }
 
-/// A release's notes as Markdown: its commits grouped by Commit Kind (features, fixes, performance, refactors, documentation, then the rest), each a subject without its conventional prefix and a short sha, linked when `link` is known; at most 200 lines, then how many more; the thank-you sentence last.
+/// How a release's notes group its commits: by Commit Kind when at least half of them have one, else by scope when at least half have one, else by area.
+pub fn notes_by(index: &commitscape_core::Index, commits: &[&CommitMeta]) -> NotesBy {
+    let all = commits.len();
+    let kinds = commits.iter().filter(|c| c.kind != CommitKind::Other).count();
+    let scoped = commits
+        .iter()
+        .filter(|c| commitscape_core::read_subject(index.subject_of(c)).scope.is_some())
+        .count();
+    if all == 0 || kinds * 2 >= all {
+        NotesBy::Kind
+    } else if scoped * 2 >= all {
+        NotesBy::Scope
+    } else {
+        NotesBy::Area
+    }
+}
+
+fn main_area(index: &commitscape_core::Index, c: &CommitMeta) -> Option<String> {
+    let mut counts: BTreeMap<String, u32> = BTreeMap::new();
+    for ch in index.changes_of(c) {
+        *counts
+            .entry(area_of(index.paths.path(ch.file).unwrap_or_default()))
+            .or_default() += 1;
+    }
+    let most = counts.values().copied().max()?;
+    counts.into_iter().find(|(_, n)| *n == most).map(|(a, _)| a)
+}
+
+type Group<'c> = (String, Vec<(&'c CommitMeta, String)>);
+
+fn grouped<'c>(
+    index: &commitscape_core::Index,
+    commits: &[&'c CommitMeta],
+    by: NotesBy,
+) -> Vec<Group<'c>> {
+    if by == NotesBy::Kind {
+        return GROUPS
+            .iter()
+            .map(|(title, kinds)| {
+                let items = commits
+                    .iter()
+                    .filter(|c| kinds.contains(&c.kind))
+                    .map(|c| (*c, plain_subject(index.subject_of(c)).to_string()))
+                    .collect();
+                ((*title).to_string(), items)
+            })
+            .collect();
+    }
+    let mut named: HashMap<String, Group<'c>> = HashMap::new();
+    let mut rest: Vec<(&CommitMeta, String)> = Vec::new();
+    for &c in commits {
+        let subject = index.subject_of(c);
+        let read = commitscape_core::read_subject(subject);
+        let key = match by {
+            NotesBy::Scope => read
+                .scope
+                .map(|s| (s.to_lowercase(), s.to_string(), read.rest.to_string())),
+            _ => main_area(index, c).map(|a| {
+                let title = if a.is_empty() {
+                    "Top level".to_string()
+                } else {
+                    a.clone()
+                };
+                (a, title, plain_subject(subject).to_string())
+            }),
+        };
+        match key {
+            Some((key, title, line)) => named
+                .entry(key)
+                .or_insert_with(|| (title, Vec::new()))
+                .1
+                .push((c, line)),
+            None => rest.push((c, plain_subject(subject).to_string())),
+        }
+    }
+    let mut groups: Vec<Group<'c>> = named.into_values().collect();
+    groups.sort_by(|x, y| y.1.len().cmp(&x.1.len()).then_with(|| x.0.cmp(&y.0)));
+    groups.push(("Other changes".to_string(), rest));
+    groups
+}
+
+/// A release's notes as Markdown: its commits grouped by Commit Kind (features, fixes, performance, refactors, documentation, then the rest) when at least half have a kind, else by scope, else by area (`notes_by`), each a subject without its conventional prefix and a short sha, linked when `link` is known; at most 200 lines, then how many more; the thank-you sentence last.
 pub fn notes_of(
     index: &commitscape_core::Index,
     commits: &[&CommitMeta],
@@ -518,8 +613,7 @@ pub fn notes_of(
     let mut out = String::new();
     let mut written = 0;
     let mut left = 0;
-    for (title, kinds) in GROUPS {
-        let items: Vec<&&CommitMeta> = commits.iter().filter(|c| kinds.contains(&c.kind)).collect();
+    for (title, items) in grouped(index, commits, notes_by(index, commits)) {
         if items.is_empty() {
             continue;
         }
@@ -528,13 +622,12 @@ pub fn notes_of(
             continue;
         }
         out.push_str(&format!("### {title}\n\n"));
-        for c in items {
+        for (c, line) in items {
             if written >= NOTE_LINES {
                 left += 1;
                 continue;
             }
-            let subject = escaped(plain_subject(index.subject_of(c), c.kind));
-            out.push_str(&format!("- {subject} ({})\n", sha_of(c.id, link)));
+            out.push_str(&format!("- {} ({})\n", escaped(&line), sha_of(c.id, link)));
             written += 1;
         }
         out.push('\n');
@@ -679,6 +772,7 @@ impl ReleaseReport {
         areas.truncate(AREAS);
         let thanks = thanks_of(&people);
         let notes = notes_of(index, &made, input.commit_link, &thanks);
+        let read = kinds_read(index, made.iter().copied());
         let (lines_added, lines_removed) = total.known(counted);
         Some(ReleaseReport {
             tag: tag.name.to_string(),
@@ -699,10 +793,15 @@ impl ReleaseReport {
                     })
                 })
                 .collect(),
+            classified: read.classified,
+            scopes: read.scopes,
+            scopes_total: read.scopes_total,
+            scoped_commits: read.scoped_commits,
             files: files.len() as u32,
             lines_added,
             lines_removed,
             thanks,
+            notes_by: notes_by(index, &made),
             notes,
         })
     }
@@ -1115,18 +1214,53 @@ mod tests {
         assert!(notes.starts_with("### Fixes\n\n- number 0 ("));
     }
 
+    fn notes_for(said: &[(&str, &[u8])]) -> (NotesBy, String) {
+        let mut scripted = ScriptedRepo::new();
+        for (n, (subject, path)) in said.iter().enumerate() {
+            scripted = scripted
+                .commit(DAY0 + n as i64 * 60, ANN, &[(path, Added, blob(n as u8))])
+                .said(subject);
+        }
+        let index = match index_from_scratch(&scripted) {
+            Ok(i) => i,
+            Err(never) => match never {},
+        };
+        let made: Vec<&CommitMeta> = index.commits.iter().collect();
+        (notes_by(&index, &made), notes_of(&index, &made, None, ""))
+    }
+
+    #[test]
+    fn notes_group_by_scope_when_few_commits_have_a_kind_and_else_by_area() {
+        let (by, notes) = notes_for(&[
+            ("[DevTools] Tweak the tree", b"src/a.rs"),
+            ("[DevTools] Polish the panel", b"src/b.rs"),
+            ("[Fizz] Outline a boundary", b"src/c.rs"),
+            ("Tweak the build", b"src/d.rs"),
+            ("Fix the walk", b"src/e.rs"),
+        ]);
+        assert_eq!(by, NotesBy::Scope);
+        let titles: Vec<&str> = notes.lines().filter(|l| l.starts_with("### ")).collect();
+        assert_eq!(titles, ["### DevTools", "### Fizz", "### Other changes"]);
+        assert!(notes.contains("- Tweak the tree ("), "{notes}");
+        let (by, notes) = notes_for(&[
+            ("Tweak one", b"lib/x/a.rs"),
+            ("Tweak two", b"lib/x/b.rs"),
+            ("Tweak three", b"top.rs"),
+        ]);
+        assert_eq!(by, NotesBy::Area);
+        let titles: Vec<&str> = notes.lines().filter(|l| l.starts_with("### ")).collect();
+        assert_eq!(titles, ["### lib/x/", "### Top level"]);
+        let (by, _) = notes_for(&[("Fix one", b"a.rs"), ("Tweak two", b"b.rs")]);
+        assert_eq!(by, NotesBy::Kind);
+    }
+
     #[test]
     fn subjects_lose_only_a_conventional_prefix() {
-        assert_eq!(
-            plain_subject("feat(ui)!: dark mode", CommitKind::Feature),
-            "dark mode"
-        );
-        assert_eq!(plain_subject("fix: x: y", CommitKind::Fix), "x: y");
-        assert_eq!(plain_subject("note: kept", CommitKind::Other), "note: kept");
-        assert_eq!(
-            plain_subject("Revert \"feat: x\"", CommitKind::Revert),
-            "Revert \"feat: x\""
-        );
+        assert_eq!(plain_subject("feat(ui)!: dark mode"), "dark mode");
+        assert_eq!(plain_subject("fix: x: y"), "x: y");
+        assert_eq!(plain_subject("note: kept"), "note: kept");
+        assert_eq!(plain_subject("[DevTools] Fix x"), "[DevTools] Fix x");
+        assert_eq!(plain_subject("Revert \"feat: x\""), "Revert \"feat: x\"");
         assert_eq!(
             escaped("<!-- hide --> *all* of [this](x) ~~now~~ a\\b"),
             "\\<!-- hide --> \\*all\\* of \\[this\\](x) \\~\\~now\\~\\~ a\\\\b"

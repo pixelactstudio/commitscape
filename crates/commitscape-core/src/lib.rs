@@ -2,8 +2,10 @@ mod bots;
 mod column;
 mod ids;
 mod index;
+mod kinds;
 mod oid;
 mod record;
+mod roles;
 mod time;
 
 pub use bots::{is_bot_name, AUTOMATION};
@@ -14,6 +16,11 @@ pub use index::{
     FileClass, FileHistory, HeadFile, HistorySpan, Index, LineDelta, LinePass, PathEvent,
     PathTable, PersonTraits, RepoIdentity, Signature, SignatureRef, SCHEMA_VERSION, SUBJECT_CAP,
 };
+pub use kinds::{
+    classify, is_merge_subject, kind_by, kind_of_roles, read_subject, scope_of, word_kind, KindBy,
+    Reading,
+};
 pub use oid::Oid;
 pub use record::Record;
+pub use roles::{role_of, Role};
 pub use time::{civil_from_unix, parse_iso8601, Month};

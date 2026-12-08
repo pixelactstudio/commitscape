@@ -71,30 +71,28 @@ impl Work {
         }
     }
 
+    /// The kind of work a commit is: its Commit Kind, with build split into dependencies and CI by the Roles of its files, and an unclassified commit given one when its files are all tests, docs, dependencies or CI.
     pub fn of(mut roles: impl Iterator<Item = Role>, kind: CommitKind) -> Work {
-        if let Some(first) = roles.next() {
-            if roles.all(|r| r == first) {
-                match first {
-                    Role::Test => return Work::Tests,
-                    Role::Docs => return Work::Docs,
-                    Role::Dependencies => return Work::Dependencies,
-                    Role::Ci => return Work::Ci,
-                    Role::Code => {}
-                }
-            }
-        }
-        match kind {
-            CommitKind::Feature => Work::Feature,
-            CommitKind::Fix => Work::Fix,
-            CommitKind::Docs => Work::Docs,
-            CommitKind::Refactor => Work::Refactor,
-            CommitKind::Test => Work::Tests,
-            CommitKind::Performance => Work::Performance,
-            CommitKind::Style => Work::Style,
-            CommitKind::Build => Work::Build,
-            CommitKind::Chore => Work::Chore,
-            CommitKind::Revert => Work::Revert,
-            CommitKind::Other => Work::Unclassified,
+        let only = match roles.next() {
+            Some(first) if roles.all(|r| r == first) => Some(first),
+            _ => None,
+        };
+        match (kind, only) {
+            (CommitKind::Other | CommitKind::Build, Some(Role::Dependencies)) => Work::Dependencies,
+            (CommitKind::Other | CommitKind::Build, Some(Role::Ci)) => Work::Ci,
+            (CommitKind::Other, Some(Role::Test)) => Work::Tests,
+            (CommitKind::Other, Some(Role::Docs)) => Work::Docs,
+            (CommitKind::Feature, _) => Work::Feature,
+            (CommitKind::Fix, _) => Work::Fix,
+            (CommitKind::Docs, _) => Work::Docs,
+            (CommitKind::Refactor, _) => Work::Refactor,
+            (CommitKind::Test, _) => Work::Tests,
+            (CommitKind::Performance, _) => Work::Performance,
+            (CommitKind::Style, _) => Work::Style,
+            (CommitKind::Build, _) => Work::Build,
+            (CommitKind::Chore, _) => Work::Chore,
+            (CommitKind::Revert, _) => Work::Revert,
+            (CommitKind::Other, _) => Work::Unclassified,
         }
     }
 }

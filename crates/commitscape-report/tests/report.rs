@@ -137,7 +137,19 @@ fn the_commit_list_is_every_commit_newest_first_in_columns() {
                 .to_string()
         })
         .collect();
-    assert_eq!(kinds, ["other", "reverts", "fixes", "features"]);
+    assert_eq!(kinds, ["refactors", "reverts", "fixes", "features"]);
+    assert_eq!(l["scopes"], serde_json::json!(["main"]));
+    assert_eq!(l["scope"], serde_json::json!([null, null, 0, null]));
+    let a = &r["data"]["/api/activity?window=all"];
+    assert_eq!(
+        a["classified"],
+        serde_json::json!({ "commits": 4, "prefix": 2, "word": 2, "files": 0, "unclassified": 0 })
+    );
+    assert_eq!(
+        a["scopes"],
+        serde_json::json!([{ "scope": "main", "commits": 1 }])
+    );
+    assert_eq!((a["scopes_total"].clone(), a["scoped_commits"].clone()), (1.into(), 1.into()));
     assert_eq!(l["files"], serde_json::json!([1, 1, 1, 1]));
     assert_eq!(l["merge"], serde_json::json!([false, false, false, false]));
     assert_eq!(l["lines"], false);

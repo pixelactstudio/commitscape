@@ -524,7 +524,7 @@ fn release_notes_list_what_arrived_since_the_previous_version_and_thank_its_peop
     );
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        "### Other changes\n\n\
+        "### Documentation\n\n\
          - main 5 (a670c27)\n\
          - side 2 (f059e53)\n\
          - side 3 (dfc19ce)\n\n\

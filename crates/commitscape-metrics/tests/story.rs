@@ -343,7 +343,7 @@ fn a_persons_work_is_the_files_they_changed_most() {
 }
 
 #[test]
-fn kinds_of_work_are_judged_from_the_files_first_then_the_message() {
+fn kinds_of_work_are_the_commit_kind_and_the_files_say_the_rest() {
     use commitscape_metrics::Work;
     let idx = index(
         &[
@@ -367,10 +367,9 @@ fn kinds_of_work_are_judged_from_the_files_first_then_the_message() {
     assert_eq!(
         work,
         vec![
-            (Work::Feature, 1),
+            (Work::Feature, 2),
             (Work::Fix, 1),
             (Work::Tests, 1),
-            (Work::Docs, 1),
             (Work::Dependencies, 1),
             (Work::Ci, 1),
             (Work::Unclassified, 1),

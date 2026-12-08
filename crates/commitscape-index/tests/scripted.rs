@@ -188,7 +188,10 @@ fn a_commit_message_gives_its_kind() {
         ("chore: release 0.2", Chore),
         ("Revert \"feat: add the parser\"", Revert),
         ("Merge branch 'main' into topic", Other),
-        ("Fix the thing", Other),
+        ("Fix the thing", Fix),
+        ("[DevTools] Add a toggle", Feature),
+        ("mm/slab: fix the leak", Fix),
+        ("Tweak the walk", Other),
         (
             "fix: pair\n\nCo-authored-by: Bob Example <bob@example.com>",
             Fix,
@@ -203,5 +206,27 @@ fn a_commit_message_gives_its_kind() {
     let idx = index(&repo);
     for (commit, (message, kind)) in idx.commits.iter().zip(cases) {
         assert_eq!(commit.kind, *kind, "{message:?}");
+    }
+}
+
+#[test]
+fn a_commit_whose_subject_says_nothing_takes_its_kind_from_its_files() {
+    use commitscape_core::CommitKind::*;
+    let cases: &[(&[u8], commitscape_core::CommitKind)] = &[
+        (b"tests/a.rs", Test),
+        (b"docs/guide.md", Docs),
+        (b"Cargo.lock", Build),
+        (b".github/workflows/ci.yml", Build),
+        (b"src/a.rs", Other),
+    ];
+    let mut repo = ScriptedRepo::new();
+    for (n, (path, _)) in cases.iter().enumerate() {
+        repo = repo
+            .commit(n as i64, ALICE, &[(path, Modified, blob(n as u8))])
+            .said("Tweak things");
+    }
+    let idx = index(&repo);
+    for (commit, (path, kind)) in idx.commits.iter().zip(cases) {
+        assert_eq!(commit.kind, *kind, "{}", String::from_utf8_lossy(path));
     }
 }

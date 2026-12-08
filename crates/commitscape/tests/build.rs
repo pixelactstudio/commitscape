@@ -103,7 +103,7 @@ fn build_writes_the_export_the_pack_and_the_meta_from_one_reading() {
     );
 
     let manifest = json(&out.join("manifest.json"));
-    assert_eq!(manifest["format"], 4);
+    assert_eq!(manifest["format"], 5);
     assert_eq!(manifest["full"], true);
     assert_eq!(manifest["lines"], true);
     assert_eq!(manifest["lines_counted"], 6);
@@ -120,7 +120,7 @@ fn build_writes_the_export_the_pack_and_the_meta_from_one_reading() {
     }
     let commits = rows(&out.join("commits.tsv"));
     assert_eq!(commits.len(), 7);
-    assert!(commits.iter().all(|c| c.len() == 13));
+    assert!(commits.iter().all(|c| c.len() == 14));
     assert!(rows(&out.join("mainline.tsv")).is_empty());
     assert!(rows(&out.join("lines.tsv")).is_empty());
     let mainline: Vec<Vec<String>> = commits

@@ -117,6 +117,70 @@ pub struct Activity {
     pub week: Vec<Vec<u32>>,
     pub kinds: Vec<KindCount>,
     pub unclassified: u32,
+    pub classified: Classified,
+    pub scopes: Vec<ScopeCount>,
+    pub scopes_total: u32,
+    pub scoped_commits: u32,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Classified {
+    pub commits: u32,
+    pub prefix: u32,
+    pub word: u32,
+    pub files: u32,
+    pub unclassified: u32,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ScopeCount {
+    pub scope: String,
+    pub commits: u32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct KindsRead {
+    pub classified: Classified,
+    pub scopes: Vec<ScopeCount>,
+    pub scopes_total: u32,
+    pub scoped_commits: u32,
+}
+
+const SCOPES_LISTED: usize = 30;
+
+/// How the Commit Kinds of some commits (merges left out) were found, by conventional prefix, first word, files or not at all, and their scopes, the 30 most used first with how many there are and how many commits have one.
+pub fn kinds_read<'c>(
+    index: &Index,
+    commits: impl Iterator<Item = &'c commitscape_core::CommitMeta>,
+) -> KindsRead {
+    let mut out = KindsRead::default();
+    let mut scopes: HashMap<String, u32> = HashMap::new();
+    for c in commits.filter(|c| !c.is_merge()) {
+        let subject = index.subject_of(c);
+        let n = &mut out.classified;
+        n.commits += 1;
+        match commitscape_core::kind_by(c, subject) {
+            commitscape_core::KindBy::Prefix => n.prefix += 1,
+            commitscape_core::KindBy::Word => n.word += 1,
+            commitscape_core::KindBy::Files => n.files += 1,
+            commitscape_core::KindBy::Unclassified => n.unclassified += 1,
+        }
+        if let Some(scope) = commitscape_core::scope_of(subject) {
+            out.scoped_commits += 1;
+            *scopes.entry(scope).or_default() += 1;
+        }
+    }
+    out.scopes_total = scopes.len() as u32;
+    let mut scopes: Vec<ScopeCount> = scopes
+        .into_iter()
+        .map(|(scope, commits)| ScopeCount { scope, commits })
+        .collect();
+    scopes.sort_by(|x, y| y.commits.cmp(&x.commits).then_with(|| x.scope.cmp(&y.scope)));
+    scopes.truncate(SCOPES_LISTED);
+    out.scopes = scopes;
+    out
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -582,6 +646,7 @@ impl Activity {
             k
         };
 
+        let read = kinds_read(index, a.window_commits());
         Activity {
             window: cx.window.to_string(),
             first_day: split.first_day,
@@ -591,6 +656,10 @@ impl Activity {
             week: pulse.week.iter().map(|d| d.to_vec()).collect(),
             kinds,
             unclassified,
+            classified: read.classified,
+            scopes: read.scopes,
+            scopes_total: read.scopes_total,
+            scoped_commits: read.scoped_commits,
         }
     }
 }
@@ -859,6 +928,8 @@ pub struct CommitList {
     pub person: Vec<u32>,
     pub subjects: Vec<String>,
     pub kind: Vec<u8>,
+    pub scopes: Vec<String>,
+    pub scope: Vec<Option<u32>>,
     pub merge: Vec<bool>,
     pub mainline: Vec<bool>,
     pub files: Vec<u32>,
@@ -897,6 +968,8 @@ impl CommitList {
             person: Vec::with_capacity(index.commits.len()),
             subjects: Vec::with_capacity(index.commits.len()),
             kind: Vec::with_capacity(index.commits.len()),
+            scopes: Vec::new(),
+            scope: Vec::with_capacity(index.commits.len()),
             merge: Vec::with_capacity(index.commits.len()),
             mainline: Vec::with_capacity(index.commits.len()),
             files: Vec::with_capacity(index.commits.len()),
@@ -904,6 +977,7 @@ impl CommitList {
             removed: Vec::with_capacity(index.commits.len()),
         };
         let mut seen: HashMap<Option<AuthorId>, u32> = HashMap::new();
+        let mut scoped: HashMap<String, u32> = HashMap::new();
         for (at, c) in index.commits.iter().enumerate().rev() {
             let who = index.author_of(c);
             let next = seen.len() as u32;
@@ -954,6 +1028,15 @@ impl CommitList {
                     .iter()
                     .position(|k| *k == c.kind)
                     .unwrap_or(0) as u8,
+            );
+            out.scope.push(
+                commitscape_core::scope_of(index.subject_of(c)).map(|scope| {
+                    let next = out.scopes.len() as u32;
+                    *scoped.entry(scope.clone()).or_insert_with(|| {
+                        out.scopes.push(scope);
+                        next
+                    })
+                }),
             );
             out.merge.push(c.is_merge());
             out.mainline.push(on.holds(at));
@@ -1082,6 +1165,8 @@ mod types {
             Activity::decl(&cfg),
             Release::decl(&cfg),
             KindCount::decl(&cfg),
+            Classified::decl(&cfg),
+            ScopeCount::decl(&cfg),
             People::decl(&cfg),
             PersonRow::decl(&cfg),
             Person::decl(&cfg),
@@ -1127,6 +1212,7 @@ mod types {
             crate::sections::releases::ReleaseReport::decl(&cfg),
             crate::sections::releases::ReleasePerson::decl(&cfg),
             crate::sections::releases::ReleaseArea::decl(&cfg),
+            crate::sections::releases::NotesBy::decl(&cfg),
             crate::sections::org::Org::decl(&cfg),
             crate::sections::org::OrgRow::decl(&cfg),
         ] {
