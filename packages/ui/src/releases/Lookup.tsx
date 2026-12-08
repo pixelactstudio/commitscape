@@ -108,7 +108,7 @@ export function Lookup({ held, anyPair, onHeld, onTag }: { held: string | undefi
         <div className="min-w-0 flex-1">
           <TextInput label="Commit sha or pull request" isLabelHidden placeholder="A commit sha, or #123" value={text} onChange={setText} hasClear width="100%" autoComplete="off" startIcon={<Search size={ICON.sm} strokeWidth={1.75} absoluteStrokeWidth aria-hidden />} />
         </div>
-        <Button label="Look up" variant="secondary" size="md" type="submit" />
+        <Button label="Look up" variant="secondary" type="submit" />
       </form>
       {rows.length > 0 && !held && (
         <div className="flex flex-col gap-1.5">
