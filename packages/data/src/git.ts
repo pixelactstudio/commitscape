@@ -1,4 +1,4 @@
-import type { PersonRef } from "./types";
+import type { Companion, PersonRef, Presence } from "./types";
 
 export const GIT_FORMAT = 1;
 
@@ -406,7 +406,7 @@ export type PullStats = {
 
 export type PullAuthor = { login: string; pulls: number };
 
-export type PullHolder = { person: PersonRef; files: number; commits: number; last: number; maintainer: boolean };
+export type PullHolder = { person: PersonRef; files: number; commits: number; last: number; maintainer: boolean; state?: Presence };
 
 export type PullPartner = { path: string; together: number; commits: number };
 
@@ -425,6 +425,7 @@ export type PullInsight = {
   landed: PullLanded[];
   files: PullFileChange[];
   filesTotal: number;
+  companion?: Companion | null;
 };
 
 export type PullReview = { login: string; reviews: number; firstAt: number; lastAt: number | null; state: PullReviewState | null; approvedAt: number | null };

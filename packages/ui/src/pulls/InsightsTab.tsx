@@ -8,6 +8,8 @@ import { PathText } from "../branches/PathText";
 import { codeLink } from "../code/address";
 import { Face } from "../components/Face";
 import { useStanding } from "../components/Name";
+import { PresenceBadge } from "../components/Presence";
+import { ReleasedIn } from "../components/ReleasedIn";
 import { ICON } from "../design/tokens";
 import { date, grouped, many } from "../format";
 import { useGit } from "../git/source";
@@ -19,7 +21,98 @@ import { agoOf } from "./model";
 
 const HOLDERS = "People with the most commits on the files this pull request changes, in the default branch, merges, bulk commits and bots left out, and its author too.";
 const PARTNERS = "Files at HEAD that changed in the same commits as these at least three times, and in three in ten of the commits that changed them, which this pull request leaves alone.";
-const LANDED = "Commits in the default branch whose subject names this pull request, or that are its merge commit.";
+const LANDED = "Commits in the default branch whose subject names this pull request, or that are its merge commit, with the release each first shipped in.";
+const COMPANION = "What `commitscape review` says of the same files over the last year of the default branch: Hotspots touched, files left out that change with these in 70% of their commits, Knowledge Islands, files whose main owner is no longer Active, and whether tests usually change with them.";
+
+function CompanionBox({ c, route }: { c: NonNullable<PullInsight["companion"]>; route: Route }) {
+  const git = useGit();
+  const link = (path: string) => (
+    <A href={git.href(codeLink(route, path))} className="block min-w-0 no-underline hover:underline" title="Open it in the Code window">
+      <PathText path={path} />
+    </A>
+  );
+  return (
+    <Box title="What the history says" caption={COMPANION}>
+      <div className="flex flex-col gap-4">
+        {c.notes.length > 0 ? (
+          <ul className="m-0 flex list-disc flex-col gap-1 ps-5" aria-label="Notes">
+            {c.notes.map((n) => (
+              <li key={n} className="text-base text-pretty">
+                {n.replaceAll("`", "")}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Quiet className="py-0 text-start">Nothing to warn about: no Knowledge Island, no file whose owner left, and tests are not usually changed with these files or were changed.</Quiet>
+        )}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-1">
+            <span className="type-label">Hotspots touched, last year</span>
+            {c.hotspots.length === 0 ? (
+              <span className="type-caption">None.</span>
+            ) : (
+              c.hotspots.map((x) => (
+                <div key={x.path} className="flex min-w-0 flex-col">
+                  {link(x.path)}
+                  <span className="type-caption tnum">
+                    {many(x.churn, "change", "changes")}, {many(x.lines, "line", "lines")}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+          <div className="flex min-w-0 flex-col gap-1">
+            <span className="type-label">Usually changed with, left out</span>
+            {c.missing.length === 0 ? (
+              <span className="type-caption">Nothing left out.</span>
+            ) : (
+              c.missing.map((m) => (
+                <div key={`${m.changed}>${m.partner}`} className="flex min-w-0 flex-col">
+                  {link(m.partner)}
+                  <span className="type-caption tnum">
+                    with {m.changed} in {grouped(m.together)} of its {many(m.commits, "commit", "commits")} ({Math.round(m.probability * 100)}%)
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+          <div className="flex min-w-0 flex-col gap-1">
+            <span className="type-label">Tests with these files</span>
+            <span className="type-caption tnum">
+              {c.tests.commits === 0 ? "No commit changed these code files in the last year." : `${grouped(c.tests.with_tests)} of ${many(c.tests.commits, "commit", "commits")} on these code files also changed a test (${Math.round(c.tests.share * 100)}%); ${c.tests.changed_tests ? "this one changes tests too" : "this one changes none"}.`}
+            </span>
+          </div>
+          <div className="flex min-w-0 flex-col gap-1">
+            <span className="type-label">Owners gone</span>
+            {c.gone.length === 0 ? (
+              <span className="type-caption">Every changed file's main owner is Active.</span>
+            ) : (
+              c.gone.map((g) => (
+                <div key={g.path} className="flex min-w-0 flex-col">
+                  {link(g.path)}
+                  <span className="flex items-center gap-2 type-caption">
+                    {g.owner.name} <PresenceBadge state={g.state} last={g.last_commit} />
+                  </span>
+                </div>
+              ))
+            )}
+            {c.gone_files > c.gone.length && <span className="type-caption">and {grouped(c.gone_files - c.gone.length)} more</span>}
+          </div>
+        </div>
+        {c.islands.length > 0 && (
+          <div className="flex min-w-0 flex-col gap-1">
+            <span className="type-label">Knowledge Islands touched</span>
+            {c.islands.map((i) => (
+              <span key={i.folder} className="type-caption">
+                {i.folder}: only {i.holder.name} works there ({many(i.commits, "commit", "commits")}); {many(i.files, "changed file", "changed files")} in it
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    </Box>
+  );
+}
 
 function Holder({ h, files, anchor }: { h: PullInsight["holders"][number]; files: number; anchor: number }) {
   const standing = useStanding(h.person.login);
@@ -36,6 +129,7 @@ function Holder({ h, files, anchor }: { h: PullInsight["holders"][number]; files
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
           {name}
+          {h.state && h.state !== "active" && <PresenceBadge state={h.state} last={h.last} />}
           {h.maintainer && (
             <Pill tone="brand" title="Made at least three commits in the 90 days before the Build">
               Maintainer
@@ -66,7 +160,7 @@ function why(i: PullInsight): ReactNode {
   return "Git kept none of its files and no commit in the default branch names it, so who holds them and what changes with them cannot be told.";
 }
 
-/** A pull request set against the history: who holds the files it changes, what usually changes with them, and the commits that took it in. */
+/** A pull request set against the history: who holds the files it changes (Active people first), what usually changes with them, what `review` says of them, and the commits that took it in with the release each shipped in. */
 export function InsightsTab({ h, route, insight, anchor }: { h: PullHeader; route: Route; insight: UseQueryResult<PullInsight>; anchor: number }) {
   const git = useGit();
   const data = insight.data;
@@ -110,6 +204,7 @@ export function InsightsTab({ h, route, insight, anchor }: { h: PullHeader; rout
           )}
         </Box>
       </div>
+      {data?.companion && <CompanionBox c={data.companion} route={route} />}
       <Box title="On the default branch" caption={LANDED}>
         {insight.isPending && <Pending rows={2} height={44} />}
         {failed && (
@@ -134,6 +229,7 @@ export function InsightsTab({ h, route, insight, anchor }: { h: PullHeader; rout
                       </span>
                     )}
                     <span>{date(c.at)}</span>
+                    <ReleasedIn sha={c.sha} />
                     {c.files > 0 && <span>{many(c.files, "file", "files")}</span>}
                     {c.added !== null && c.removed !== null && (
                       <span>

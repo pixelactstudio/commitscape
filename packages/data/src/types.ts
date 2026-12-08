@@ -207,3 +207,13 @@ export type HeldIn = { name: string, time: number, family: string | null, channe
 export type Org = { owner: string, read_at: number, rows: Array<OrgRow>, };
 
 export type OrgRow = { name: string, remote: string | null, private: boolean | null, archived: boolean | null, pushed_at: number | null, built: boolean, vitals: Vitals | null, people: Array<PersonCommits>, };
+
+export type Companion = { window: string, hotspots: Array<Hotspot>, missing: Array<Missing>, islands: Array<IslandTouched>, gone: Array<GoneTouched>, gone_files: number, tests: TestHabit, notes: Array<string>, };
+
+export type Missing = { changed: string, partner: string, together: number, commits: number, probability: number, };
+
+export type IslandTouched = { folder: string, holder: PersonRef, commits: number, files: number, };
+
+export type GoneTouched = { path: string, owner: PersonRef, state: Presence, last_commit: number | null, };
+
+export type TestHabit = { code_files: number, commits: number, with_tests: number, share: number, usual: boolean, changed_tests: boolean, };
