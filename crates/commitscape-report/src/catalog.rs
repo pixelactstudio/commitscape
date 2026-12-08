@@ -296,6 +296,24 @@ pub const ANSWERS: &[Answer] = &[
         window: false,
         params: &[],
     },
+    Answer {
+        path: "/api/codeowners/file",
+        title: "CODEOWNERS file",
+        about: "The repository's own CODEOWNERS file at HEAD, from .github/, the root or docs/; null when it has none.",
+        answer_type: "OwnersFile",
+        kind: Kind::Gathered,
+        window: false,
+        params: &[],
+    },
+    Answer {
+        path: "/api/codeowners/compare",
+        title: "CODEOWNERS check",
+        about: "The repository's own CODEOWNERS file set against its history: the share of files a rule covers, the owners it names who are no longer Active, and the folders whose most frequent committers it does not name.",
+        answer_type: "OwnersCompared",
+        kind: Kind::Section,
+        window: true,
+        params: &[],
+    },
 ];
 
 /// The catalog entry of an answer's path, if the Report has that answer.
