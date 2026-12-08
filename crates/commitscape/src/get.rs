@@ -13,8 +13,14 @@ use crate::{make_report, parse_span, repo_source, Common};
 /// Every answer `get` gives, with what it holds and the params it takes beside the list params.
 pub const ANSWERS: &[(&str, &str)] = &[
     ("/api/stats", "the repository in numbers"),
-    ("/api/overview", "commits, people, languages and the timeline of a Window"),
-    ("/api/activity", "when the work happens, Commit Kinds and scopes"),
+    (
+        "/api/overview",
+        "commits, people, languages and the timeline of a Window",
+    ),
+    (
+        "/api/activity",
+        "when the work happens, Commit Kinds and scopes",
+    ),
     ("/api/people", "everyone with commits in the Window"),
     ("/api/person", "one person (id=N)"),
     ("/api/map", "the map of folders and files (path=folder/)"),
@@ -23,11 +29,23 @@ pub const ANSWERS: &[(&str, &str)] = &[
     ("/api/risk", "the Risk map (rank=lines|complexity)"),
     ("/api/risk/person", "the Risk map if one person left (id=N)"),
     ("/api/risk/trend", "Risk over time, quarter by quarter"),
-    ("/api/codeowners", "the CODEOWNERS file the history suggests"),
-    ("/api/vitals", "Maintainers, Bus Factor, release rhythm and trend"),
-    ("/api/releases", "every tag with its Release range (family, channel, line)"),
+    (
+        "/api/codeowners",
+        "the CODEOWNERS file the history suggests",
+    ),
+    (
+        "/api/vitals",
+        "Maintainers, Bus Factor, release rhythm and trend",
+    ),
+    (
+        "/api/releases",
+        "every tag with its Release range (family, channel, line)",
+    ),
     ("/api/release", "one Release (tag=v1.2.0, base, channel)"),
-    ("/api/released", "which release first holds a commit (sha=...)"),
+    (
+        "/api/released",
+        "which release first holds a commit (sha=...)",
+    ),
     ("/api/affiliation", "where the people of the history work"),
 ];
 
@@ -128,15 +146,18 @@ fn whole_number(text: &str) -> Option<usize> {
 
 /// The page of one list the params ask for, as the Site reads them.
 pub fn ask_of(asked: &Asked) -> Ask {
-    let text = |k: &str| asked.get(k).map(|v| v.trim().to_string()).filter(|t| !t.is_empty());
+    let text = |k: &str| {
+        asked
+            .get(k)
+            .map(|v| v.trim().to_string())
+            .filter(|t| !t.is_empty())
+    };
     Ask {
         list: text("list"),
         top: text("top")
             .and_then(|t| whole_number(&t))
             .map(|n| n.min(lists::TOP_MAX)),
-        offset: text("offset")
-            .and_then(|t| whole_number(&t))
-            .unwrap_or(0),
+        offset: text("offset").and_then(|t| whole_number(&t)).unwrap_or(0),
         sort: text("sort").filter(|s| lists::is_sort(s)),
         prefix: text("prefix"),
         roles: text("roles").and_then(|r| lists::roles_of(&r)),
@@ -299,10 +320,15 @@ mod tests {
 
     #[test]
     fn list_params_are_read_as_the_site_reads_them() {
-        let asked: Asked = [("top", "5"), ("offset", "10"), ("roles", "all"), ("sort", "-churn")]
-            .iter()
-            .map(|(k, v)| (k.to_string(), v.to_string()))
-            .collect();
+        let asked: Asked = [
+            ("top", "5"),
+            ("offset", "10"),
+            ("roles", "all"),
+            ("sort", "-churn"),
+        ]
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
         let ask = ask_of(&asked);
         assert_eq!(ask.top, Some(5));
         assert_eq!(ask.offset, 10);

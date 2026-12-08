@@ -63,10 +63,12 @@ fn number_text(n: &serde_json::Number) -> String {
 }
 
 fn named(map: &serde_json::Map<String, serde_json::Value>) -> Option<String> {
-    ["name", "path", "folder", "login", "quarter", "word", "kind", "scope"]
-        .iter()
-        .find_map(|k| map.get(*k).and_then(serde_json::Value::as_str))
-        .map(str::to_string)
+    [
+        "name", "path", "folder", "login", "quarter", "word", "kind", "scope",
+    ]
+    .iter()
+    .find_map(|k| map.get(*k).and_then(serde_json::Value::as_str))
+    .map(str::to_string)
 }
 
 fn cell(value: &serde_json::Value) -> Option<String> {
@@ -114,7 +116,9 @@ fn table_of(
         })
         .collect();
     let page = lists.and_then(|l| l.get(&name));
-    let total = page.and_then(|p| p.get("total")).and_then(serde_json::Value::as_u64);
+    let total = page
+        .and_then(|p| p.get("total"))
+        .and_then(serde_json::Value::as_u64);
     let heading = match total {
         Some(t) if t as usize != rows.len() => format!("{name} ({} of {})", rows.len(), t),
         _ => format!("{name} ({})", rows.len()),
@@ -130,8 +134,7 @@ fn rendered(value: &serde_json::Value) -> Rendered {
     };
     let Some(map) = value.as_object() else {
         if let Value::Array(rows) = value {
-            out.tables
-                .push(table_of("rows".to_string(), rows, None));
+            out.tables.push(table_of("rows".to_string(), rows, None));
         } else {
             out.facts
                 .push(("value".to_string(), cell(value).unwrap_or_default()));
@@ -151,8 +154,7 @@ fn rendered(value: &serde_json::Value) -> Rendered {
                 for (ik, iv) in inner {
                     match iv {
                         Value::Array(rows) if rows.iter().any(Value::is_object) => {
-                            out.tables
-                                .push(table_of(format!("{k}.{ik}"), rows, None));
+                            out.tables.push(table_of(format!("{k}.{ik}"), rows, None));
                         }
                         Value::Object(deeper) if named(deeper).is_none() => {
                             for (dk, dv) in deeper {
