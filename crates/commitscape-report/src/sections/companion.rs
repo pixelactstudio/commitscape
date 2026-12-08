@@ -213,7 +213,7 @@ impl Companion {
                         .iter()
                         .filter(|p| p.starts_with(i.folder.as_str()))
                         .count() as u32;
-                    (files > 0).then(|| IslandTouched {
+                    (files > 0).then_some(IslandTouched {
                         folder: i.folder,
                         holder: i.owner.person,
                         commits: i.commits,

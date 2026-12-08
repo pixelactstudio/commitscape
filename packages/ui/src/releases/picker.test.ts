@@ -61,7 +61,7 @@ test("a Shared Report offers only each tag's default comparison", () => {
 });
 
 test("the Unreleased work is a row asked for as HEAD against its base", () => {
-  const data = { tags: rows, main_family: "", families: [], lists: {}, unreleased: { base: "v3.0.0", base_time: 40, commits: 4, people: 2, first_time: 1, oldest: 41, days_waiting: 3, days_since_base: 5 } } as Releases;
+  const data = { tags: rows, main_family: "", families: [], lists: {}, unreleased: { base: "v3.0.0", base_time: 40, commits: 4, people: 2, first_time: 1, oldest: 41, days_waiting: 3, days_since_base: 5 }, summary: { family: null, years: [], events: 0, in_year: 0, typical_gap_days: null, typical_gap_days_all: null, since_last_days: null, patches: 0, quick_patches: 0, event_hours: 0, quick_days: 0 } } as Releases;
   const head = unreleasedRow(data, 50);
   expect(head && releaseAsk(rows, head, undefined, false)).toEqual({ kind: "ask", params: { base: "v3.0.0", tag: "HEAD" }, base: "v3.0.0" });
   expect(unreleasedRow({ ...data, unreleased: null }, 50)).toBeNull();
