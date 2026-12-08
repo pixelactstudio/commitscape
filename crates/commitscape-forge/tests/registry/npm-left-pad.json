@@ -1,0 +1,40 @@
+{
+ "name": "left-pad",
+ "dist-tags": {
+  "latest": "1.3.0"
+ },
+ "versions": {
+  "1.2.0": {
+   "name": "left-pad",
+   "version": "1.2.0",
+   "devDependencies": {
+    "tape": "*",
+    "benchmark": "^2.1.0"
+   },
+   "dist": {
+    "shasum": "d30a73c6b8201d8f7d8e7956ba9616087a68e0ee",
+    "tarball": "https://registry.npmjs.org/left-pad/-/left-pad-1.2.0.tgz",
+    "integrity": "sha512-OQadpCyFCT/VLniZQgym8d3/ofIJtuZyw2ibsVeIUOexKgW/osn8+mMFJbwGMPeDC4GnLzD8q115WPCDx4YRWg=="
+   },
+   "deprecated": "use String.prototype.padStart()"
+  },
+  "1.3.0": {
+   "name": "left-pad",
+   "version": "1.3.0",
+   "devDependencies": {
+    "tape": "*",
+    "benchmark": "^2.1.0",
+    "fast-check": "0.0.8"
+   },
+   "dist": {
+    "shasum": "5b8a3a7765dfe001261dde915589e782f8c94d1e",
+    "tarball": "https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz",
+    "fileCount": 10,
+    "integrity": "sha512-XI5MPzVNApjAyhQzphX8BkmKsKUxD4LdyK24iZeQGinBN9yTQT3bFlCBy/aVx2HrNcqQGsdot8ghrjyrvMCoEA==",
+    "unpackedSize": 9752
+   },
+   "deprecated": "use String.prototype.padStart()"
+  }
+ },
+ "modified": "2026-11-18T13:37:02.787Z"
+}

@@ -1,0 +1,375 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+use commitscape_core::parse_iso8601;
+use serde_json::Value;
+
+use crate::manifests::Ecosystem;
+use crate::Remote;
+
+pub const AT_ONCE: usize = 8;
+const BODY_LIMIT: u64 = 64 * 1024 * 1024;
+const INACTIVE: &str = "Development Status :: 7 - Inactive";
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Package {
+    pub latest: Option<String>,
+    pub latest_at: Option<i64>,
+    pub deprecated: bool,
+    pub repo: Option<Remote>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum RegistryError {
+    #[error("{0} is not on its registry")]
+    NotFound(String),
+    #[error("the registry answered {0}")]
+    Status(u16),
+    #[error("the registry could not be reached: {0}")]
+    Failed(String),
+    #[error("the registry's answer could not be read: {0}")]
+    Unreadable(String),
+}
+
+/// A unix time from an ISO 8601 date and time with any fraction of a second and a `Z` or `±HH:MM` offset.
+pub fn instant(text: &str) -> Option<i64> {
+    let text = text.trim();
+    let base = parse_iso8601(&format!("{}Z", text.get(..19)?))?;
+    let rest = text.get(19..)?;
+    let rest = rest
+        .strip_prefix('.')
+        .map_or(rest, |r| r.trim_start_matches(|c: char| c.is_ascii_digit()));
+    match rest {
+        "" | "Z" => Some(base),
+        _ => {
+            let sign = match rest.get(..1)? {
+                "+" => 1,
+                "-" => -1,
+                _ => return None,
+            };
+            let hours: i64 = rest.get(1..3)?.parse().ok()?;
+            let minutes: i64 = rest.get(4..6)?.parse().ok()?;
+            Some(base - sign * (hours * 3600 + minutes * 60))
+        }
+    }
+}
+
+/// The GitHub repository a registry's repository or homepage URL points at, cut to owner and name; None for any other host.
+pub fn github_of(url: &str) -> Option<Remote> {
+    let url = url.trim();
+    let url = url.strip_prefix("git+").unwrap_or(url);
+    let url = url.split(['#', '?']).next()?;
+    if let Some(short) = url.strip_prefix("github:") {
+        return Remote::parse(&format!("https://github.com/{short}"));
+    }
+    if !url.contains(':') && url.matches('/').count() == 1 {
+        return Remote::parse(&format!("https://github.com/{url}"));
+    }
+    let at = url.find("github.com")?;
+    let path = url.get(at + "github.com".len()..)?;
+    let path = path.trim_start_matches([':', '/']);
+    let mut parts = path.split('/');
+    let (owner, name) = (parts.next()?, parts.next()?);
+    Remote::parse(&format!("https://github.com/{owner}/{name}"))
+}
+
+fn json(body: &[u8]) -> Result<Value, RegistryError> {
+    serde_json::from_slice(body).map_err(|e| RegistryError::Unreadable(e.to_string()))
+}
+
+fn text(value: &Value, pointer: &str) -> Option<String> {
+    value
+        .pointer(pointer)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+/// What npm says about a package, from its abbreviated metadata and its `/latest` document.
+pub fn npm_from(abbreviated: &[u8], latest: &[u8]) -> Result<Package, RegistryError> {
+    let meta = json(abbreviated)?;
+    let doc = json(latest)?;
+    let version = text(&meta, "/dist-tags/latest").or_else(|| text(&doc, "/version"));
+    let deprecated_in_meta = version
+        .as_ref()
+        .and_then(|v| meta.get("versions")?.get(v)?.get("deprecated"))
+        .and_then(Value::as_str)
+        .is_some_and(|s| !s.trim().is_empty());
+    let deprecated_in_doc = doc
+        .get("deprecated")
+        .and_then(Value::as_str)
+        .is_some_and(|s| !s.trim().is_empty());
+    let repository = doc
+        .get("repository")
+        .and_then(|r| r.as_str().map(str::to_string).or_else(|| text(r, "/url")));
+    Ok(Package {
+        latest: version,
+        latest_at: text(&meta, "/modified").as_deref().and_then(instant),
+        deprecated: deprecated_in_meta || deprecated_in_doc,
+        repo: repository.as_deref().and_then(github_of),
+    })
+}
+
+/// What crates.io says about a crate, from `/api/v1/crates/<name>`.
+pub fn crates_from(body: &[u8]) -> Result<Package, RegistryError> {
+    let answer = json(body)?;
+    let krate = answer
+        .get("crate")
+        .ok_or_else(|| RegistryError::Unreadable("no crate in the answer".to_string()))?;
+    let latest = text(krate, "/max_stable_version").or_else(|| text(krate, "/max_version"));
+    let published = latest.as_ref().and_then(|v| {
+        answer
+            .get("versions")?
+            .as_array()?
+            .iter()
+            .find(|x| x.get("num").and_then(Value::as_str) == Some(v.as_str()))
+            .and_then(|x| text(x, "/created_at"))
+    });
+    Ok(Package {
+        latest,
+        latest_at: published
+            .or_else(|| text(krate, "/updated_at"))
+            .as_deref()
+            .and_then(instant),
+        deprecated: false,
+        repo: text(krate, "/repository").as_deref().and_then(github_of),
+    })
+}
+
+/// Whether a `go.mod` file marks its module deprecated with a `// Deprecated:` comment.
+pub fn go_deprecated(module_file: &str) -> bool {
+    module_file
+        .lines()
+        .take_while(|line| !line.trim_start().starts_with("go "))
+        .any(|line| {
+            line.split_once("//")
+                .is_some_and(|(_, c)| c.trim_start().starts_with("Deprecated:"))
+        })
+}
+
+/// What the Go module proxy says about a module, from its `@latest` answer and, when read, that version's `go.mod`.
+pub fn go_from(
+    module: &str,
+    latest: &[u8],
+    module_file: Option<&[u8]>,
+) -> Result<Package, RegistryError> {
+    let answer = json(latest)?;
+    let repo = text(&answer, "/Origin/URL")
+        .as_deref()
+        .and_then(github_of)
+        .or_else(|| {
+            module
+                .starts_with("github.com/")
+                .then(|| github_of(module))
+                .flatten()
+        });
+    Ok(Package {
+        latest: text(&answer, "/Version"),
+        latest_at: text(&answer, "/Time").as_deref().and_then(instant),
+        deprecated: module_file
+            .map(String::from_utf8_lossy)
+            .is_some_and(|m| go_deprecated(&m)),
+        repo,
+    })
+}
+
+const PYPI_SOURCES: [&str; 7] = [
+    "source",
+    "source code",
+    "repository",
+    "code",
+    "github",
+    "homepage",
+    "home",
+];
+
+/// What PyPI says about a project, from `/pypi/<name>/json`; the Inactive classifier counts as deprecated.
+pub fn pypi_from(body: &[u8]) -> Result<Package, RegistryError> {
+    let answer = json(body)?;
+    let info = answer
+        .get("info")
+        .ok_or_else(|| RegistryError::Unreadable("no info in the answer".to_string()))?;
+    let uploaded = answer
+        .get("urls")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|f| {
+            text(f, "/upload_time_iso_8601")
+                .as_deref()
+                .and_then(instant)
+        })
+        .min();
+    let urls: Vec<(String, String)> = info
+        .get("project_urls")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(k, v)| Some((k.to_ascii_lowercase(), v.as_str()?.to_string())))
+        .collect();
+    let preferred = PYPI_SOURCES.iter().flat_map(|key| {
+        urls.iter()
+            .filter(move |(k, _)| k == key)
+            .map(|(_, v)| v.clone())
+    });
+    let repo = preferred
+        .chain(urls.iter().map(|(_, v)| v.clone()))
+        .chain(text(info, "/home_page"))
+        .find_map(|url| github_of(&url));
+    Ok(Package {
+        latest: text(info, "/version"),
+        latest_at: uploaded,
+        deprecated: info
+            .get("classifiers")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .any(|c| c.as_str() == Some(INACTIVE)),
+        repo,
+    })
+}
+
+fn go_escape(module: &str) -> String {
+    module
+        .chars()
+        .flat_map(|c| {
+            if c.is_ascii_uppercase() {
+                vec!['!', c.to_ascii_lowercase()]
+            } else {
+                vec![c]
+            }
+        })
+        .collect()
+}
+
+pub struct Registries {
+    agent: ureq::Agent,
+}
+
+impl std::fmt::Debug for Registries {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Registries")
+    }
+}
+
+impl Default for Registries {
+    fn default() -> Self {
+        Registries::new()
+    }
+}
+
+impl Registries {
+    /// A client for npm, crates.io, the Go module proxy and PyPI, with no token.
+    pub fn new() -> Registries {
+        Registries {
+            agent: ureq::Agent::config_builder()
+                .http_status_as_error(false)
+                .timeout_global(Some(Duration::from_secs(30)))
+                .user_agent("commitscape")
+                .build()
+                .into(),
+        }
+    }
+
+    fn get(&self, name: &str, url: &str, accept: Option<&str>) -> Result<Vec<u8>, RegistryError> {
+        let mut request = self.agent.get(url);
+        if let Some(accept) = accept {
+            request = request.header("accept", accept);
+        }
+        let mut response = request
+            .call()
+            .map_err(|e| RegistryError::Failed(e.to_string()))?;
+        match response.status().as_u16() {
+            200 => response
+                .body_mut()
+                .with_config()
+                .limit(BODY_LIMIT)
+                .read_to_vec()
+                .map_err(|e| RegistryError::Failed(e.to_string())),
+            404 | 410 => Err(RegistryError::NotFound(name.to_string())),
+            status => Err(RegistryError::Status(status)),
+        }
+    }
+
+    /// Asks a package's registry for its latest version and date, whether it is deprecated, and its GitHub repository.
+    pub fn package(&self, ecosystem: Ecosystem, name: &str) -> Result<Package, RegistryError> {
+        match ecosystem {
+            Ecosystem::Npm => {
+                let path = name.replacen('/', "%2F", 1);
+                let meta = self.get(
+                    name,
+                    &format!("https://registry.npmjs.org/{path}"),
+                    Some("application/vnd.npm.install-v1+json"),
+                )?;
+                let latest = self.get(
+                    name,
+                    &format!("https://registry.npmjs.org/{path}/latest"),
+                    None,
+                )?;
+                npm_from(&meta, &latest)
+            }
+            Ecosystem::Cargo => crates_from(&self.get(
+                name,
+                &format!("https://crates.io/api/v1/crates/{name}"),
+                None,
+            )?),
+            Ecosystem::Go => {
+                let module = go_escape(name);
+                let latest = self.get(
+                    name,
+                    &format!("https://proxy.golang.org/{module}/@latest"),
+                    None,
+                )?;
+                let version = text(&json(&latest)?, "/Version");
+                let module_file = version.and_then(|v| {
+                    self.get(
+                        name,
+                        &format!("https://proxy.golang.org/{module}/@v/{}.mod", go_escape(&v)),
+                        None,
+                    )
+                    .ok()
+                });
+                go_from(name, &latest, module_file.as_deref())
+            }
+            Ecosystem::Python => {
+                pypi_from(&self.get(name, &format!("https://pypi.org/pypi/{name}/json"), None)?)
+            }
+        }
+    }
+
+    /// Asks about many packages, at most eight at a time, and answers in the order they were asked.
+    pub fn packages(&self, asked: &[(Ecosystem, String)]) -> Vec<Result<Package, RegistryError>> {
+        let next = AtomicUsize::new(0);
+        let mut answers: Vec<Option<Result<Package, RegistryError>>> =
+            asked.iter().map(|_| None).collect();
+        std::thread::scope(|scope| {
+            let workers: Vec<_> = (0..AT_ONCE.min(asked.len()))
+                .map(|_| {
+                    scope.spawn(|| {
+                        let mut done = Vec::new();
+                        loop {
+                            let i = next.fetch_add(1, Ordering::Relaxed);
+                            let Some((ecosystem, name)) = asked.get(i) else {
+                                break;
+                            };
+                            done.push((i, self.package(*ecosystem, name)));
+                        }
+                        done
+                    })
+                })
+                .collect();
+            for worker in workers {
+                for (i, answer) in worker.join().unwrap_or_default() {
+                    if let Some(slot) = answers.get_mut(i) {
+                        *slot = Some(answer);
+                    }
+                }
+            }
+        });
+        answers
+            .into_iter()
+            .map(|a| a.unwrap_or_else(|| Err(RegistryError::Failed("not asked".to_string()))))
+            .collect()
+    }
+}

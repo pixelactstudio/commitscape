@@ -4,6 +4,9 @@ use commitscape_core::parse_iso8601;
 use serde::Deserialize;
 
 pub mod client;
+pub mod depfacts;
+pub mod manifests;
+pub mod registry;
 
 pub use client::GitHubClient;
 

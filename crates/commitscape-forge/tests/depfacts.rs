@@ -1,0 +1,134 @@
+#![allow(clippy::expect_used, clippy::indexing_slicing)]
+
+use commitscape_forge::depfacts::{parse, query, slug, variables, DepCommit, BATCH, SAMPLE};
+use commitscape_forge::registry::instant;
+use commitscape_forge::{ForgeError, Remote};
+
+fn fixture(name: &str) -> Vec<u8> {
+    std::fs::read(format!("{}/tests/{name}", env!("CARGO_MANIFEST_DIR"))).expect("fixture")
+}
+
+fn remote(url: &str) -> Remote {
+    Remote::parse(url).expect("remote")
+}
+
+#[test]
+fn one_query_asks_for_each_repository_under_an_alias() {
+    let q = query(3);
+    for i in 0..3 {
+        assert!(q.contains(&format!("r{i}: repository(owner: $o{i}, name: $n{i})")));
+    }
+    assert!(!q.contains("r3:"));
+    assert!(q.contains("history(since: $since, first: 100)"));
+    assert!(q.contains("latestRelease { publishedAt }"));
+    assert_eq!(BATCH, 20);
+
+    let repos = [
+        remote("https://github.com/dtolnay/itoa"),
+        remote("https://github.com/TanStack/query"),
+    ];
+    let vars = variables(&repos, 1_733_616_000);
+    assert_eq!(vars["since"], "2024-12-08T00:00:00Z");
+    assert_eq!(vars["o1"], "TanStack");
+    assert_eq!(vars["n1"], "query");
+    assert_eq!(slug(&repos[1]), "tanstack/query");
+}
+
+#[test]
+fn a_recorded_answer_gives_each_repositorys_facts_in_the_order_asked() {
+    let facts = parse(&fixture("depfacts.json"), 5).expect("answer");
+    assert_eq!(facts.len(), 5);
+
+    let itoa = facts[0].as_ref().expect("itoa");
+    assert_eq!(itoa.repo, "dtolnay/itoa");
+    assert!(!itoa.archived);
+    assert_eq!(itoa.pushed_at, instant("2026-11-09T01:42:33Z"));
+    assert_eq!(itoa.latest_release, instant("2026-11-09T01:43:03Z"));
+    assert_eq!(itoa.total_commits, 54);
+    assert_eq!(itoa.commits.len(), 54);
+    assert!(!itoa.sampled);
+    assert_eq!(
+        itoa.commits[0].at,
+        instant("2026-11-09T01:42:12Z").expect("time")
+    );
+    assert_eq!(itoa.commits[0].person().as_deref(), Some("user1"));
+
+    let left_pad = facts[1].as_ref().expect("left-pad");
+    assert!(left_pad.archived);
+    assert_eq!(left_pad.latest_release, None);
+    assert!(left_pad.commits.is_empty());
+    assert!(!left_pad.sampled);
+
+    let query = facts[2].as_ref().expect("query");
+    assert_eq!(query.repo, "TanStack/query");
+    assert_eq!(query.total_commits, 1921);
+    assert_eq!(query.commits.len() as u64, SAMPLE);
+    assert!(query.sampled);
+
+    assert_eq!(facts[3], None);
+    assert_eq!(facts[4], None);
+}
+
+#[test]
+fn sampled_means_github_has_more_than_a_hundred_commits_in_the_year() {
+    let answer = |total: u64| {
+        format!(
+            r#"{{"data":{{"r0":{{"nameWithOwner":"a/b","isArchived":false,"pushedAt":null,"latestRelease":null,
+            "defaultBranchRef":{{"target":{{"history":{{"totalCount":{total},"nodes":[]}}}}}}}}}}}}"#
+        )
+    };
+    let sampled = |total| {
+        parse(answer(total).as_bytes(), 1).expect("answer")[0]
+            .as_ref()
+            .expect("facts")
+            .sampled
+    };
+    assert!(!sampled(100));
+    assert!(sampled(101));
+}
+
+#[test]
+fn an_empty_repository_has_no_history() {
+    let body = br#"{"data":{"r0":{"nameWithOwner":"a/b","isArchived":false,"pushedAt":"2024-01-01T00:00:00Z","latestRelease":null,"defaultBranchRef":null}}}"#;
+    let facts = parse(body, 1).expect("answer");
+    let facts = facts[0].as_ref().expect("facts");
+    assert_eq!(facts.total_commits, 0);
+    assert!(facts.commits.is_empty());
+    assert!(!facts.sampled);
+}
+
+#[test]
+fn people_are_their_login_else_their_email() {
+    let commit = |login: Option<&str>, email: Option<&str>| DepCommit {
+        at: 0,
+        login: login.map(str::to_string),
+        email: email.map(str::to_string),
+    };
+    assert_eq!(
+        commit(Some("ada"), Some("ada@example.com"))
+            .person()
+            .as_deref(),
+        Some("ada")
+    );
+    assert_eq!(
+        commit(None, Some("Ada@Example.com")).person().as_deref(),
+        Some("ada@example.com")
+    );
+    assert_eq!(commit(None, None).person(), None);
+}
+
+#[test]
+fn a_spent_rate_limit_or_an_unreadable_answer_is_an_error() {
+    assert!(matches!(
+        parse(&fixture("rate-limited.json"), 1),
+        Err(ForgeError::RateLimited { .. })
+    ));
+    assert!(matches!(
+        parse(br#"{"errors":[{"message":"Something went wrong"}]}"#, 1),
+        Err(ForgeError::Unreadable(m)) if m == "Something went wrong"
+    ));
+    assert!(matches!(
+        parse(b"<html>", 1),
+        Err(ForgeError::Unreadable(_))
+    ));
+}

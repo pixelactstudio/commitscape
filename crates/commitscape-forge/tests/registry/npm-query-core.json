@@ -1,0 +1,84 @@
+{
+ "name": "@tanstack/query-core",
+ "dist-tags": {
+  "alpha": "5.0.0-alpha.91",
+  "beta": "5.0.0-beta.35",
+  "rc": "5.0.0-rc.12",
+  "previous": "4.44.0",
+  "latest": "5.108.6"
+ },
+ "versions": {
+  "4.44.0": {
+   "name": "@tanstack/query-core",
+   "version": "4.44.0",
+   "dist": {
+    "shasum": "c507e55f2e2c9a4a49fd2a9fcb1eda449e6c77ef",
+    "tarball": "https://registry.npmjs.org/@tanstack/query-core/-/query-core-4.44.0.tgz",
+    "fileCount": 249,
+    "integrity": "sha512-swSgb7OiPRR3UuIL7NuDrZNSMGmQD+wdtHxPD7j60SvBEnxbXurl5XOirtGEX2gm2hbK6mC8kMV1I+uO3l0UOw==",
+    "attestations": {
+     "url": "https://registry.npmjs.org/-/npm/v1/attestations/@tanstack%2fquery-core@4.44.0",
+     "provenance": {
+      "predicateType": "https://slsa.dev/provenance/v1"
+     }
+    },
+    "unpackedSize": 2334856
+   },
+   "funding": {
+    "url": "https://github.com/sponsors/tannerlinsley",
+    "type": "github"
+   }
+  },
+  "5.108.5": {
+   "name": "@tanstack/query-core",
+   "version": "5.108.5",
+   "devDependencies": {
+    "typescript": "6.0.3",
+    "@tanstack/query-test-utils": "0.0.0"
+   },
+   "dist": {
+    "shasum": "24deb311c81eb36f6214a0b9f73be451d4685907",
+    "tarball": "https://registry.npmjs.org/@tanstack/query-core/-/query-core-5.108.5.tgz",
+    "fileCount": 365,
+    "integrity": "sha512-jdRxvdXnM+BnmwRtKUjeSeML/Tqi/Nwe4tzMe9OtnQAZNGDe3fi2W2OeC3Tj1v77o5BtOEJQgjMKXVz+OOxKFQ==",
+    "attestations": {
+     "url": "https://registry.npmjs.org/-/npm/v1/attestations/@tanstack%2fquery-core@5.108.5",
+     "provenance": {
+      "predicateType": "https://slsa.dev/provenance/v1"
+     }
+    },
+    "unpackedSize": 3955787
+   },
+   "funding": {
+    "url": "https://github.com/sponsors/tannerlinsley",
+    "type": "github"
+   }
+  },
+  "5.108.6": {
+   "name": "@tanstack/query-core",
+   "version": "5.108.6",
+   "devDependencies": {
+    "typescript": "6.0.3",
+    "@tanstack/query-test-utils": "0.0.0"
+   },
+   "dist": {
+    "shasum": "69c91eb2eafc6def4a250e3a36fe2e0caff488c0",
+    "tarball": "https://registry.npmjs.org/@tanstack/query-core/-/query-core-5.108.6.tgz",
+    "fileCount": 365,
+    "integrity": "sha512-HvF8gQzWHTd3rSQcY/0wa11qeeCXSd5AOiqzJGiE6tSnA81Y61/aEgt9j94FcBPscMNof+ViDnWPBCOOrxW2fw==",
+    "attestations": {
+     "url": "https://registry.npmjs.org/-/npm/v1/attestations/@tanstack%2fquery-core@5.108.6",
+     "provenance": {
+      "predicateType": "https://slsa.dev/provenance/v1"
+     }
+    },
+    "unpackedSize": 3958088
+   },
+   "funding": {
+    "url": "https://github.com/sponsors/tannerlinsley",
+    "type": "github"
+   }
+  }
+ },
+ "modified": "2026-12-06T10:27:45.120Z"
+}

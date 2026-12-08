@@ -84,10 +84,19 @@ impl GitHubClient {
 
     /// Asks GitHub one GraphQL query about a repository, with `owner` and `name` as its variables, and returns the answer's body.
     pub fn repository_query(&self, remote: &Remote, query: &str) -> Result<Vec<u8>, ForgeError> {
-        let body = serde_json::json!({
-            "query": query,
-            "variables": { "owner": remote.owner, "name": remote.name },
-        });
+        self.graphql(
+            query,
+            serde_json::json!({ "owner": remote.owner, "name": remote.name }),
+        )
+    }
+
+    /// Asks GitHub one GraphQL query with these variables and returns the answer's body.
+    pub fn graphql(
+        &self,
+        query: &str,
+        variables: serde_json::Value,
+    ) -> Result<Vec<u8>, ForgeError> {
+        let body = serde_json::json!({ "query": query, "variables": variables });
         let mut response = self
             .agent
             .post(ENDPOINT)
