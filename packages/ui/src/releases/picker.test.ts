@@ -2,27 +2,28 @@ import { expect, test } from "vitest";
 import type { ReleaseRow, Releases } from "@commitscape/data";
 import { baseChoices, chosenRow, releaseAsk, unreleasedRow } from "./picker";
 
-const row = (name: string, time: number, base: string | null, mainline = true, ranged = true): ReleaseRow => ({
-  name,
-  time,
-  commit: name,
-  mainline,
-  base,
-  commits: 1,
-  people: 1,
-  first_time: 0,
-  version: true,
-  why_empty: ranged ? null : `${name} points at a commit the history does not hold`,
-  family: "",
-  major: null,
-  minor: null,
-  patch: null,
-  pre: null,
-  line: null,
-  channel: "stable",
-  step: null,
-  range: ranged ? (mainline ? "mainline" : "ancestry") : null,
-});
+const row = (name: string, time: number, base: string | null, mainline = true, ranged = true): ReleaseRow =>
+  ({
+    name,
+    time,
+    commit: name,
+    mainline,
+    base,
+    commits: 1,
+    people: 1,
+    first_time: 0,
+    version: true,
+    why_empty: ranged ? null : `${name} points at a commit the history does not hold`,
+    family: "",
+    major: null,
+    minor: null,
+    patch: null,
+    pre: null,
+    line: null,
+    channel: "stable",
+    step: null,
+    range: ranged ? (mainline ? "mainline" : "ancestry") : null,
+  }) as ReleaseRow;
 
 const v3 = row("v3.0.0", 40, "v2.0.0");
 const hotfix = row("v2.0.1", 35, "v2.0.0", false);
@@ -60,7 +61,7 @@ test("a Shared Report offers only each tag's default comparison", () => {
 });
 
 test("the Unreleased work is a row asked for as HEAD against its base", () => {
-  const data: Releases = { tags: rows, main_family: "", families: [], lists: {}, unreleased: { base: "v3.0.0", base_time: 40, commits: 4, people: 2, first_time: 1, oldest: 41, days_waiting: 3, days_since_base: 5 } };
+  const data = { tags: rows, main_family: "", families: [], lists: {}, unreleased: { base: "v3.0.0", base_time: 40, commits: 4, people: 2, first_time: 1, oldest: 41, days_waiting: 3, days_since_base: 5 } } as Releases;
   const head = unreleasedRow(data, 50);
   expect(head && releaseAsk(rows, head, undefined, false)).toEqual({ kind: "ask", params: { base: "v3.0.0", tag: "HEAD" }, base: "v3.0.0" });
   expect(unreleasedRow({ ...data, unreleased: null }, 50)).toBeNull();
