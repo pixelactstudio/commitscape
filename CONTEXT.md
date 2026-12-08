@@ -39,8 +39,16 @@ The distribution of surviving code by the quarter in which it was introduced. Un
 _Avoid_: code lifetime, Surviving Lines (a different, line-level measure).
 
 **Hotspot**:
-A file at HEAD of class Source (not a Prose File, Generated File or lockfile) with Churn of at least 3 in the Window, whose Churn and lines are both at or above the 75th percentile of the Source files at HEAD with Churn of at least 1. Hotspots are ranked by Churn times lines.
+A file at HEAD of class Source (not a Prose File, Generated File or lockfile) with Churn of at least 3 in the Window, whose Churn and lines are both at or above the 75th percentile of the Source files at HEAD with Churn of at least 1. Hotspots are ranked by Churn times lines. A Hotspot has a Role; the Risk map lists code ones unless asked for others, and says how many of each other Role there are.
 _Avoid_: hot file, risky file, churn hotspot.
+
+**Role**:
+What a file is for, read from its path alone: dependencies (a manifest or lockfile), CI (`.github/workflows/`, `.gitlab-ci.yml` and the like), test (in a `test`, `tests`, `__tests__`, `spec`, `e2e`, `testdata`, `fixtures`, `__fixtures__`, `__snapshots__` or `__mocks__` folder, or named `*.test.*`, `*-test.*`, `*_test.*`, `*.spec.*`, `*-spec.*`, `*_spec.*`, `test_*`, `*.expect.*` or `*.snap`), docs (in a `docs` folder, or Markdown, reStructuredText, AsciiDoc or text), else code; the first that fits. Every row of an answer that names a file says its Role.
+_Avoid_: file type, kind (a Commit Kind is about commits).
+
+**List total**:
+Every list in an answer says how many rows it has before it was cut to a page (`lists.<name>.total`), and can be asked for another page, order, path prefix or Roles. A Shared Report holds each list's first page only, and says so.
+_Avoid_: count (of a page), top N as a finding.
 
 **Knowledge Island**:
 A folder in the Window with a Bus Factor of 1 (one person holds more than 80% of its commits) and at least 10 commits, whose holder is Active. A folder whose holder is no longer Active is code whose owners left, not an island.
