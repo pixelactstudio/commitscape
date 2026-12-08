@@ -72,7 +72,7 @@ describe("a Shared compare bundle", () => {
     const rows = Object.fromEntries(rowsOf(await columnsOf()).map((r) => [r.key, r]));
     expect(rows.status?.cells.map((c) => c.kind === "value" && c.text)).toEqual(["Active", "Quiet"]);
     expect(rows.status?.strongest).toEqual([0]);
-    expect(rows.old?.strongest).toEqual([0]);
+    expect(rows.old?.strongest).toEqual([]);
     expect(rows.work?.cells.map((c) => c.kind === "value" && c.text)).toEqual(["company-led (acme.example)", "community"]);
     expect(rows.work?.strongest).toEqual([]);
     expect(rows.issues?.cells[1]).toEqual({ kind: "note", words: NOT_ASKED });

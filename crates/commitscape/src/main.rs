@@ -2,6 +2,7 @@ mod atlas;
 mod build;
 mod clone;
 mod codeowners;
+mod compare;
 mod events;
 mod format;
 mod gather;
@@ -67,6 +68,11 @@ enum Command {
     /// person: its maintainers, Bus Factor, releases, issue answers and
     /// trend. Keeps a partial clone in the cache directory.
     Health(health::HealthArgs),
+    /// Put 2 to 4 repositories side by side: Status, Maintainers, Bus
+    /// Factor, releases, how quickly issues and pull requests are answered,
+    /// code age, who does the work and the last 24 months of activity.
+    /// Prints a table, JSON with --json, or a link with --share.
+    Compare(compare::CompareArgs),
     /// Count each person's Surviving Lines: the lines at the head that blame
     /// gives them, passing Bulk Commits and the commits named in
     /// .git-blame-ignore-revs through to who wrote the lines before, and
@@ -267,7 +273,8 @@ fn counted_as(command: Option<&Command>) -> Option<&'static str> {
             | Command::Build(_)
             | Command::Screens(_)
             | Command::Atlas(_)
-            | Command::Gather(_),
+            | Command::Gather(_)
+            | Command::Compare(_),
         ) => None,
     }
 }
@@ -289,7 +296,9 @@ fn main() -> ExitCode {
             eprintln!("commitscape: {e:#}");
             if e.downcast_ref::<surviving::HeadMoved>().is_some() {
                 ExitCode::from(3)
-            } else if e.downcast_ref::<release_notes::NoRelease>().is_some() {
+            } else if e.downcast_ref::<release_notes::NoRelease>().is_some()
+                || e.downcast_ref::<compare::WrongCount>().is_some()
+            {
                 ExitCode::from(2)
             } else {
                 ExitCode::FAILURE
@@ -303,6 +312,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Some(Command::Share(args)) => share::run(args),
         Some(Command::Report(args)) => report(args),
         Some(Command::Health(args)) => health::run(args),
+        Some(Command::Compare(args)) => compare::run(args),
         Some(Command::Surviving(args)) => surviving::run(args),
         Some(Command::Signatures(args)) => signatures::run(args),
         Some(Command::Codeowners(args)) => codeowners::run(args),

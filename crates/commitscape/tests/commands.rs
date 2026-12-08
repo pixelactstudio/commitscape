@@ -554,3 +554,64 @@ fn release_notes_for_an_unknown_tag_exit_2_and_say_which_tags_there_are() {
     assert!(said.contains("v1.1.0, v1.0.0"), "{said}");
     assert!(out.stdout.is_empty());
 }
+
+#[test]
+fn compare_offline_prints_the_four_answers_of_each_repository_as_json() {
+    let run = commitscape()
+        .env_remove("GITHUB_TOKEN")
+        .env_remove("GH_TOKEN")
+        .args([
+            "compare",
+            "--json",
+            "--offline",
+            "--no-cache",
+            "--anchor",
+            "1764547200",
+        ])
+        .arg(fixture("tags"))
+        .arg(fixture("ownership"))
+        .output()
+        .expect("running commitscape");
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let bundle: serde_json::Value = serde_json::from_slice(&run.stdout).expect("JSON");
+    assert_eq!(bundle["kind"], "compare");
+    let reports = bundle["reports"].as_array().expect("reports");
+    let names: Vec<&str> = reports
+        .iter()
+        .map(|r| r["meta"]["name"].as_str().unwrap_or(""))
+        .collect();
+    assert_eq!(names, ["tags", "ownership"]);
+    for report in reports {
+        let keys: Vec<&String> = report["data"].as_object().expect("data").keys().collect();
+        assert_eq!(
+            keys,
+            [
+                "/api/affiliation?",
+                "/api/responses?",
+                "/api/stats?",
+                "/api/vitals?"
+            ]
+        );
+        assert!(report["data"]["/api/responses?"].is_null());
+        assert_eq!(report["data"]["/api/vitals?"]["anchor"], 1764547200);
+    }
+    assert!(!String::from_utf8_lossy(&run.stdout).contains('@'));
+}
+
+#[test]
+fn compare_with_one_or_five_repositories_exits_2_and_says_how_many_it_takes() {
+    for count in [1, 5] {
+        let run = commitscape()
+            .args(["compare", "--offline", "--no-cache"])
+            .args(std::iter::repeat_n(fixture("tags"), count))
+            .output()
+            .expect("running commitscape");
+        assert_eq!(run.status.code(), Some(2));
+        let said = String::from_utf8_lossy(&run.stderr);
+        assert!(said.contains("compare takes 2 to 4 repositories"), "{said}");
+    }
+}

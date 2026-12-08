@@ -91,6 +91,7 @@ once it runs.
 | `commitscape share [path]` | A locked link to this repository's Report, for any browser; `--list` and `--delete <link>` manage them |
 | `commitscape surviving [path] --person <id>` | A person's Surviving Lines: the lines at the head that blame gives them, reformats passed through |
 | `commitscape health <owner/name>` | Whether a GitHub project is alive and whether it depends on one person |
+| `commitscape compare <repo> <repo> [<repo> <repo>]` | 2 to 4 repositories side by side, from a path, a GitHub URL or `owner/name`: Status, Maintainers, Bus Factor, releases, response times, code age, who does the work and 24 months of activity; `--json` for the data, `--share` for a link |
 | `commitscape codeowners [path] --out .github/CODEOWNERS` | A CODEOWNERS file from who made the commits under each folder; `--check` exits 1 when the file there is out of date |
 | `commitscape review --base main --head <branch>` | Notes for a pull request: suggested reviewers, the Hotspots it touches and files that usually change with it but were left out; the [review action](./actions/review) comments them on every pull request |
 | `commitscape release-notes [path] --tag v2.1.0` | Release notes for a version tag, or `--tag HEAD` before tagging: its commits by Commit Kind since the previous version and a thank-you to its people, first-time contributors welcomed; `--format json` for the whole release; the [release action](./actions/release) adds them to every published release |

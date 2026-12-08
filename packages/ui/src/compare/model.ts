@@ -161,8 +161,8 @@ const SPECS: Spec[] = [
   {
     key: "old",
     label: "Code older than a year",
-    about: "The share of Source lines in files whose Code Age is more than a year; less means fresher code.",
-    better: "lower",
+    about: "The share of Source lines in files whose Code Age is more than a year.",
+    better: null,
     from: "vitals",
     cell: (c) =>
       fromVitals(c, (v) => (v.older_than_year === null ? { kind: "value", text: "—", sub: "no Source lines", n: null } : { kind: "value", text: percent(v.older_than_year), sub: `of ${v.code_lines >= 10_000 ? `${compact(v.code_lines)} lines` : many(v.code_lines, "line", "lines")}`, n: v.older_than_year })),
