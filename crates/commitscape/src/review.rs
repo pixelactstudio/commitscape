@@ -19,7 +19,7 @@ pub const CONTEXT_LINES: u32 = 3;
 
 pub const PARTNER_TOGETHER: u32 = 5;
 
-pub const PARTNER_PROBABILITY: f64 = 0.5;
+pub const PARTNER_PROBABILITY: f64 = 0.7;
 
 pub const PARTNERS: usize = 5;
 
@@ -554,6 +554,14 @@ pub fn run(args: ReviewArgs) -> anyhow::Result<()> {
     let mut loaded = load(&repo, &options, &mut |p| meter.show(p))?;
     meter.clear();
     let accounts = with_accounts(&repo, &options, &mut loaded.index, None)?;
+    let own = repo.commits_only_in(head, base_tip)?;
+    if !own.is_empty() {
+        loaded
+            .index
+            .commits
+            .vec_mut()
+            .retain(|c| !own.contains(&c.id));
+    }
     let index = &loaded.index;
     let anchor = match args.common.anchor {
         Some(anchor) => anchor,

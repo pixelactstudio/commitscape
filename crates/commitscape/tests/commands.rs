@@ -482,3 +482,21 @@ fn review_suggests_who_wrote_the_lines_and_names_hotspots_and_left_out_partners(
     assert!(!with_cat.contains("Dan"), "{with_cat}");
     assert!(!with_cat.contains("gone.rs"), "{with_cat}");
 }
+
+#[test]
+fn review_leaves_the_pull_requests_own_commits_out_of_the_history() {
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let path = pull_request(dir.path());
+    let mut repo = Scripted {
+        dir: path.clone(),
+        clock: 1_700_000_000 + 320 * 86_400,
+    };
+    repo.write("docs/notes.md", &["later".to_string()]);
+    repo.commit(BOB, "main moves on after the pull request's commit");
+    let json: serde_json::Value =
+        serde_json::from_str(&review(&path, &["--author", "cat", "--format", "json"]))
+            .expect("JSON");
+    assert_eq!(json["hotspots"][0]["churn"], 8);
+    assert_eq!(json["missing"][0]["commits"], 8);
+    assert_eq!(json["missing"][0]["probability"], 0.75);
+}

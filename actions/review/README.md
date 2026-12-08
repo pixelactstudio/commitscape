@@ -9,7 +9,7 @@ Reads your repository's history and comments on each pull request with:
 - **Hotspots touched.** Changed files that are large and changed often in
   the last year, with their Churn and lines.
 - **Usually changes with.** Files that changed together with a changed file
-  in at least half of its commits (five or more), that the pull request
+  in at least 70% of its commits (five or more), that the pull request
   leaves alone.
 
 It keeps one comment and updates it on every push. It runs the
@@ -47,7 +47,7 @@ what is new.
 | `reviewers` | `3` | How many reviewers to suggest at most |
 | `comment` | `true` | Comment on the pull request. With `false` the notes go to the job summary |
 | `token` | `${{ github.token }}` | Reads authors' GitHub logins and writes the comment |
-| `binary` | | A `commitscape` binary to run instead of the npm package |
+| `binary` | | A `commitscape` binary to run instead of the npm package, kept outside the workspace (in `runner.temp`, say), which the action's checkout cleans |
 
 ## Outputs
 
@@ -72,7 +72,9 @@ Request the suggested reviewers in a later step:
 ## Pull requests from forks
 
 GitHub gives a pull request from a fork a token that cannot comment. The
-action then writes the same notes to the job summary instead. It never
+action then writes the same notes to the job summary instead, as it does
+whenever the token cannot comment, on Dependabot's pull requests for
+example. It never
 uses `pull_request_target`, so it never runs a fork's code with a token
 that can write.
 

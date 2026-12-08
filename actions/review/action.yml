@@ -31,7 +31,9 @@ inputs:
   binary:
     description: >-
       A commitscape binary to run instead of the npm package, such as one
-      built earlier in the same job. Leave it empty to use the npm package.
+      built earlier in the same job. Keep it outside the workspace, in
+      runner.temp for example: the action's checkout cleans the workspace.
+      Leave it empty to use the npm package.
     default: ""
 outputs:
   reviewers:
@@ -117,9 +119,13 @@ runs:
           --jq "[.[] | select(.body | startswith(\"$marker\")) | .id] | first // empty")
         id="${ids%%$'\n'*}"
         if [ -n "$id" ]; then
-          gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
-          echo "Updated the review comment."
-        else
-          gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -f body="$body" > /dev/null
+          if gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null; then
+            echo "Updated the review comment."
+            exit 0
+          fi
+        elif gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -f body="$body" > /dev/null; then
           echo "Commented on the pull request."
+          exit 0
         fi
+        echo "::warning::The token cannot comment on this pull request, so the review notes are in the job summary."
+        cat "$notes" >> "$GITHUB_STEP_SUMMARY"

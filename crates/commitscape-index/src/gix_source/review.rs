@@ -40,6 +40,27 @@ impl GixRepo {
         Self::to_oid(base.as_ref())
     }
 
+    /// The commits `tip` reaches that `base` does not, as `git rev-list base..tip` lists them.
+    pub fn commits_only_in(
+        &self,
+        tip: Oid,
+        base: Oid,
+    ) -> Result<std::collections::HashSet<Oid>, GixError> {
+        let (Some(t), Some(b)) = (Self::to_gix(tip), Self::to_gix(base)) else {
+            return Err(GixError::UnsupportedHash);
+        };
+        let walk = git_ctx!(
+            self.repo.rev_walk([t]).with_hidden([b]).all(),
+            "walking the commits a pull request adds"
+        )?;
+        let mut out = std::collections::HashSet::new();
+        for info in walk {
+            let info = git_ctx!(info, "walking the commits a pull request adds")?;
+            out.insert(Self::to_oid(info.id.as_ref())?);
+        }
+        Ok(out)
+    }
+
     /// Every file that differs between two commits' trees, with its blob on each side.
     pub fn changes_between(&self, from: Oid, to: Oid) -> Result<Vec<TreeChange>, GixError> {
         let (Some(f), Some(t)) = (Self::to_gix(from), Self::to_gix(to)) else {
