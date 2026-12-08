@@ -291,7 +291,7 @@ function FilePanel({
   const later = useLazyData<FileData>(page > 0 ? "/api/file" : null, { ...params, path, list: "commits", top: COMMITS_PAGE, offset: page * COMMITS_PAGE });
   const span = within(params.from !== undefined || params.to !== undefined ? "range" : String(params.window ?? "all"));
   const commits = page > 0 ? (later.data?.commits ?? []) : (file?.commits ?? []);
-  const commitList = page > 0 ? later.data?.lists?.commits : file?.lists?.commits;
+  const commitList = page > 0 ? later.data?.lists.commits : file?.lists.commits;
   const shown = file?.path ?? path;
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -366,7 +366,7 @@ function FilePanel({
               </ul>
             )}
             {file.owners.length > OWNERS_SHOWN && (
-              <Button label={everyone ? "Show fewer" : `Show all ${grouped(file.lists?.owners?.total ?? file.owners.length)}`} variant="ghost" size="sm" onClick={() => setEveryone(!everyone)} />
+              <Button label={everyone ? "Show fewer" : `Show all ${grouped(file.lists.owners?.total ?? file.owners.length)}`} variant="ghost" size="sm" onClick={() => setEveryone(!everyone)} />
             )}
           </Section>
           <Section title="Changes with">
