@@ -248,6 +248,7 @@ export async function workOf(deps: ProfileDeps, viewer: ProfileViewer, login: st
   const scope = mine ? "self" : "public";
   const own = await viewer.token().catch(() => null);
   const member = (await viewer.member?.().catch(() => false)) ?? false;
+  if (member && !own) throw new SiteError(401, TOKEN_LOST, { reason: "token_lost" });
   const key = `${login.toLowerCase()}:${scope}:${ask.from}:${ask.to}:${ask.filter ?? ""}`;
   const fresh = Date.now() - KEPT_FOR;
   const hit = kept.get(key);
@@ -258,7 +259,6 @@ export async function workOf(deps: ProfileDeps, viewer: ProfileViewer, login: st
   if (refused && refused.at > fresh) throw new WorkGateError({ ...refused.gate, signedIn: who !== null });
   const already = reading.get(key);
   if (already) return already;
-  if (member && !own) throw new SiteError(401, TOKEN_LOST, { reason: "token_lost" });
   const read = readWork(deps, own, who !== null, login, ask, scope).finally(() => reading.delete(key));
   reading.set(key, read);
   try {
