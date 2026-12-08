@@ -278,11 +278,11 @@ async function sawView(deps: Deps, row: Row): Promise<void> {
   await deps.db.update(repositories).set({ viewedAt: at }).where(eq(repositories.id, row.id));
 }
 
-/** The row of a Report the viewer may read, or a 404 when there is none or they may not; GitHub's facts are asked again once an hour by one request while the others wait for it. */
-export async function readable(deps: Deps, viewer: Viewer, owner: string, name: string): Promise<Row & { reportKey: string }> {
+/** The row of a Report the viewer may read, or a 404 when there is none or they may not; GitHub's facts are asked again once an hour by one request while the others wait for it, unless `refresh` is false. */
+export async function readable(deps: Deps, viewer: Viewer, owner: string, name: string, refresh = true): Promise<Row & { reportKey: string }> {
   const id = idOf(owner, name);
   let row = await rowOf(deps.db, id);
-  if (row && !row.installationId && (row.factsAt ?? 0) < now() - FACTS_FOR) row = (await refreshed(deps, viewer, id, owner, name)) ?? row;
+  if (refresh && row && !row.installationId && (row.factsAt ?? 0) < now() - FACTS_FOR) row = (await refreshed(deps, viewer, id, owner, name)) ?? row;
   if (!row?.reportKey) throw new SiteError(404, NO_REPORT);
   if (row.isPrivate || row.installationId) {
     const s = await viewer.session();
@@ -348,10 +348,10 @@ function packedAnswer(deps: Deps, viewer: Viewer, pack: string, asked: ReturnTyp
   );
 }
 
-/** One answer of a Report the viewer may read: from the engine service, which answers from its Stored Index's pack, else read from the stored Report of a repository not built since; a range of dates only as whole days and within the address's limit. */
-export async function reportEntry(deps: Deps, viewer: Viewer, owner: string, name: string, key: string): Promise<unknown> {
+/** One answer of a Report the viewer may read: from the engine service, which answers from its Stored Index's pack, else read from the stored Report of a repository not built since; a range of dates only as whole days and within the address's limit. With `refresh` false, GitHub's facts are not asked again. */
+export async function reportEntry(deps: Deps, viewer: Viewer, owner: string, name: string, key: string, refresh = true): Promise<unknown> {
   const started = performance.now();
-  const row = await readable(deps, viewer, owner, name);
+  const row = await readable(deps, viewer, owner, name, refresh);
   const asked = questionOf(key);
   if (isGatheredPath(asked.path)) {
     const got = await gatheredEntry(deps, viewer, row, `${asked.path}?`);

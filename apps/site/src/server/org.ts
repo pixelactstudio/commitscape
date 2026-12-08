@@ -113,7 +113,7 @@ async function rowOf(deps: Deps, viewer: Viewer, repo: Listed, built: boolean): 
   const row: OrgRow = { name: repo.name, remote: repo.full_name, private: repo.private, archived: repo.archived, pushed_at: unix(repo.pushed_at), built, vitals: null, people: [] };
   if (!built) return row;
   try {
-    const [vitals, people] = await Promise.all([reportEntry(deps, viewer, owner, name, VITALS_KEY), reportEntry(deps, viewer, owner, name, PEOPLE_KEY)]);
+    const [vitals, people] = await Promise.all([reportEntry(deps, viewer, owner, name, VITALS_KEY, false), reportEntry(deps, viewer, owner, name, PEOPLE_KEY, false)]);
     return { ...row, vitals: (vitals as Vitals | null) ?? null, people: peopleOf(people) };
   } catch {
     return row;

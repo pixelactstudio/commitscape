@@ -1,8 +1,9 @@
 import { gzipSync } from "node:zlib";
 import { describe, expect, test, vi } from "vitest";
 import { now, reportPrefix, schema, storeReport } from "@commitscape/server";
-import { signedIn, testDeps } from "#/test/deps";
+import { signedIn, testDeps, viewer as anyone } from "#/test/deps";
 import { siteGitHub } from "./context";
+import { allow, ORG_LIMIT } from "./limits";
 import { ORG_PAGE, orgOf, readAll, viewerOrgs } from "./org";
 
 vi.mock("./context", () => ({ siteGitHub: vi.fn(() => ({ api: "http://github.test", token: "site token" })) }));
@@ -129,6 +130,49 @@ describe("an organisation's overview on the Site", () => {
     expect(github.asked.length).toBeGreaterThan(3);
     expect(new Set(github.asked.map((a) => a.auth))).toEqual(new Set([`Bearer ${VIEWER_TOKEN}`]));
     expect(siteGitHub).not.toHaveBeenCalled();
+  });
+
+  test("one viewer's listing is never served to another, even from the cache", async () => {
+    const asked: string[] = [];
+    const fetcher = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input instanceof Request ? input.url : input));
+      const auth = new Headers(init?.headers).get("authorization");
+      asked.push(`${auth} ${url.pathname}`);
+      if (url.pathname === "/users/acme") return Response.json({ login: "acme", type: "Organization" });
+      if (url.pathname === "/user") return Response.json({ login: auth === `Bearer ${VIEWER_TOKEN}` ? "ada" : "bob" });
+      const repos = auth === `Bearer ${VIEWER_TOKEN}` ? [listed("acme", "rocket"), listed("acme", "vault", { private: true })] : [listed("acme", "rocket")];
+      return Response.json(repos);
+    }) as typeof fetch;
+    const deps = await testDeps({ github: { api: "http://github.test", token: "site token", fetcher } });
+    await deps.db.insert(user).values([
+      { id: "u1", name: "Ada", email: "ada@example.com" },
+      { id: "u2", name: "Bob", email: "bob@example.com" },
+    ]);
+    const bob = anyone({ session: async () => ({ id: "s2", userId: "u2" }), token: async () => "ghu_bob" });
+    const ada = await orgOf(deps, viewer(), "acme");
+    expect(ada.state === "ok" && ada.org.rows.map((r) => r.name)).toEqual(["rocket", "vault"]);
+    const seen = await orgOf(deps, bob, "acme");
+    expect(seen.state === "ok" && seen.org.rows.map((r) => r.name)).toEqual(["rocket"]);
+    expect(asked.filter((a) => a.endsWith("/orgs/acme/repos"))).toEqual([`Bearer ${VIEWER_TOKEN} /orgs/acme/repos`, "Bearer ghu_bob /orgs/acme/repos"]);
+  });
+
+  test("an old Report's facts are not asked of GitHub again from the overview", async () => {
+    const { deps, github } = await setUp({
+      "/users/acme": { login: "acme", type: "Organization" },
+      "/user": { login: "ada" },
+      "/orgs/acme/repos?type=all&sort=pushed&per_page=100&page=1": [listed("acme", "rocket")],
+    });
+    await built(deps, "acme/rocket", { factsAt: now() - 86_400 });
+    const found = await orgOf(deps, viewer(), "acme");
+    expect(found.state === "ok" && found.org.rows[0]?.vitals).toEqual(vitals);
+    expect(github.asked.some((a) => a.path.startsWith("/repos/"))).toBe(false);
+  });
+
+  test("each person may ask for 60 overviews an hour", async () => {
+    const { deps, github } = await setUp({});
+    for (let i = 0; i < ORG_LIMIT.max; i++) await allow(deps.db, ORG_LIMIT, "user:u1");
+    await expect(orgOf(deps, viewer(), "acme")).rejects.toMatchObject({ status: 429 });
+    expect(github.asked).toEqual([]);
   });
 
   test("Read all asks a Build of each unread repository and names the private ones the GitHub App cannot read", async () => {
