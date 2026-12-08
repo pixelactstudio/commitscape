@@ -6,6 +6,7 @@ use serde::Serialize;
 use super::{Asked, Input};
 use crate::api::{kinds_read, Classified, KindCount, PersonCommits, PersonRef, ScopeCount};
 use crate::lists::Lists;
+use crate::presence::{Lasts, Presence};
 
 pub const LIST_PATH: &str = "/api/releases";
 
@@ -48,6 +49,7 @@ pub struct ReleaseRow {
     pub commits: u32,
     pub people: u32,
     pub first_time: u32,
+    pub why_empty: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -75,6 +77,7 @@ pub struct ReleaseReport {
     pub notes_lines: u32,
     pub notes_left: u32,
     pub notes_by: NotesBy,
+    pub why_empty: Option<String>,
     pub lists: Lists,
 }
 
@@ -95,6 +98,8 @@ pub struct ReleasePerson {
     pub lines_added: Option<u64>,
     pub lines_removed: Option<u64>,
     pub first_time: bool,
+    pub state: Presence,
+    pub last_commit: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -313,6 +318,7 @@ impl<'i, 'a> Releasing<'i, 'a> {
             commits,
             people: people.len() as u32,
             first_time: first_time as u32,
+            why_empty: why_empty(tag, base, commits),
         }
     }
 
@@ -329,6 +335,22 @@ impl<'i, 'a> Releasing<'i, 'a> {
         tags.sort_by(|x, y| y.time.cmp(&x.time).then(y.name.cmp(x.name)));
         tags
     }
+}
+
+fn why_empty(tag: &Tag<'_>, base: Option<&Tag<'_>>, commits: u32) -> Option<String> {
+    if !tag.on_mainline() {
+        return Some(format!(
+            "{} is not on the default branch, so it has no Release range",
+            tag.name
+        ));
+    }
+    (commits == 0).then(|| match base {
+        Some(b) => format!(
+            "no commit reached the default branch between {} and {}",
+            b.name, tag.name
+        ),
+        None => format!("no commit reached the default branch up to {}", tag.name),
+    })
 }
 
 fn arrival_of(input: &Input<'_>, at: usize) -> Option<i64> {
@@ -738,6 +760,7 @@ impl ReleaseReport {
                 }
             }
         }
+        let lasts = Lasts::of(index, input.mainline, input.anchor);
         let mut people: Vec<ReleasePerson> = people
             .into_iter()
             .map(|(id, (commits, lines))| {
@@ -748,6 +771,8 @@ impl ReleaseReport {
                     lines_added,
                     lines_removed,
                     first_time: r.is_first(&id, base, tag),
+                    state: lasts.presence(id),
+                    last_commit: lasts.last(id),
                 }
             })
             .collect();
@@ -820,6 +845,7 @@ impl ReleaseReport {
             lines_removed,
             thanks,
             notes_by: notes_by(index, &made),
+            why_empty: why_empty(tag, base, made.len() as u32),
             notes,
             notes_lines,
             notes_left,
@@ -1049,6 +1075,8 @@ mod tests {
             vec![("", 2, 2), ("src/core/", 1, 1), ("src/parser/", 1, 1)]
         );
         assert_eq!(report.files, 4);
+        assert_eq!(report.why_empty, None);
+        assert!(report.people.iter().all(|p| p.last_commit.is_some()));
         assert_eq!((report.lines_added, report.lines_removed), (None, None));
         assert!(report.areas.iter().all(|a| a.lines_added.is_none()));
         assert_eq!(
@@ -1090,6 +1118,14 @@ mod tests {
         assert_eq!(ReleaseReport::of(&i, None, "v9.9.9"), None);
         assert_eq!(ReleaseReport::of(&i, Some("v9.9.9"), "v1.1.0"), None);
         assert_eq!(answer(&i, &Asked::new()), None);
+        let rows = Releases::of(&i).tags;
+        let off = rows.iter().find(|t| t.name == "v1.0.1");
+        assert_eq!(
+            off.and_then(|t| t.why_empty.clone()).as_deref(),
+            Some("v1.0.1 is not on the default branch, so it has no Release range")
+        );
+        let on = rows.iter().find(|t| t.name == "v1.1.0");
+        assert_eq!(on.map(|t| t.why_empty.clone()), Some(None));
     }
 
     #[test]

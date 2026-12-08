@@ -22,6 +22,11 @@ impl<'i> Mainline<'i> {
         self.known
     }
 
+    /// Each commit's Mainline bits, as `of` was given them.
+    pub fn bits(&self) -> &'i [u8] {
+        self.bits
+    }
+
     /// Whether the commit at `at` in `index.commits` counts.
     pub fn holds(&self, at: usize) -> bool {
         !self.known || self.bits.get(at).is_some_and(|b| b & ON_MAINLINE != 0)

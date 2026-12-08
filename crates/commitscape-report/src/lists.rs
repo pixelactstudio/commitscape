@@ -5,11 +5,17 @@ use commitscape_core::Role;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const PARAMS: [&str; 6] = ["list", "top", "offset", "sort", "prefix", "roles"];
+pub const PARAMS: [&str; 7] = [
+    "list", "top", "offset", "sort", "prefix", "roles", "strength",
+];
 
 pub const TOP_MAX: usize = 1000;
 
 pub const EVERY_ROLE: &str = "all";
+
+pub const STRENGTHS: [&str; 3] = ["strong", "moderate", "weak"];
+
+const DEFAULT_STRENGTHS: &[&str] = &["strong", "moderate"];
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -21,6 +27,10 @@ pub struct ListPage {
     pub prefix: Option<String>,
     pub roles: Option<Vec<String>>,
     pub by_role: Option<BTreeMap<String, u32>>,
+    #[serde(default)]
+    pub strengths: Option<Vec<String>>,
+    #[serde(default)]
+    pub by_strength: Option<BTreeMap<String, u32>>,
     pub complete: bool,
 }
 
@@ -45,6 +55,7 @@ pub struct List {
     pub paths: &'static [&'static str],
     pub roles: &'static [&'static str],
     pub default_roles: &'static [Role],
+    pub strength: Option<&'static str>,
 }
 
 const fn list(name: &'static str, top: Option<usize>) -> List {
@@ -54,6 +65,7 @@ const fn list(name: &'static str, top: Option<usize>) -> List {
         paths: &[],
         roles: &[],
         default_roles: &[],
+        strength: None,
     }
 }
 
@@ -64,6 +76,7 @@ const fn by_path(name: &'static str, top: usize, paths: &'static [&'static str])
         paths,
         roles: &[],
         default_roles: &[],
+        strength: None,
     }
 }
 
@@ -78,6 +91,7 @@ const PERSON: &[List] = &[
         paths: &["path"],
         roles: &["role"],
         default_roles: &[],
+        strength: None,
     },
     by_path("areas", 50, &["folder"]),
 ];
@@ -87,6 +101,7 @@ const MAP: &[List] = &[List {
     paths: &["path"],
     roles: &["role"],
     default_roles: &[],
+    strength: None,
 }];
 const FILE: &[List] = &[
     list("commits", Some(30)),
@@ -97,6 +112,7 @@ const FILE: &[List] = &[
         paths: &["path"],
         roles: &["role"],
         default_roles: &[],
+        strength: None,
     },
 ];
 const RISK: &[List] = &[
@@ -106,6 +122,7 @@ const RISK: &[List] = &[
         paths: &["path"],
         roles: &["role"],
         default_roles: CODE,
+        strength: None,
     },
     List {
         name: "coupling",
@@ -113,8 +130,10 @@ const RISK: &[List] = &[
         paths: &["first", "second"],
         roles: &["first_role", "second_role"],
         default_roles: CODE,
+        strength: Some("strength"),
     },
     by_path("departed", 30, &["folder"]),
+    by_path("quiet", 30, &["folder"]),
     by_path("islands", 30, &["folder"]),
     by_path("folders", 1000, &["folder"]),
 ];
@@ -157,6 +176,22 @@ pub struct Ask {
     pub sort: Option<String>,
     pub prefix: Option<String>,
     pub roles: Option<Vec<Role>>,
+    pub strengths: Option<Vec<String>>,
+}
+
+/// The Change Coupling strengths a `strength` param names, as a comma list of `strong`, `moderate` and `weak` or `all`, in that order; None when it names none.
+pub fn strengths_of(text: &str) -> Option<Vec<String>> {
+    let asked: Vec<String> = text
+        .split(',')
+        .map(|w| w.trim().to_ascii_lowercase())
+        .collect();
+    let every = asked.iter().any(|w| w == EVERY_ROLE);
+    let out: Vec<String> = STRENGTHS
+        .iter()
+        .filter(|s| every || asked.iter().any(|w| w == *s))
+        .map(|s| s.to_string())
+        .collect();
+    (!out.is_empty()).then_some(out)
 }
 
 /// The Roles a `roles` param names, as a comma list of Role words or `all`; None when it names none.
@@ -314,6 +349,26 @@ fn page(
             .collect();
         (kept, Some(words(&roles)), Some(by_role))
     };
+    let (kept, strengths, by_strength) = match spec.strength {
+        None => (kept, None, None),
+        Some(f) => {
+            let wanted: Vec<String> = ask.strengths.clone().unwrap_or_else(|| {
+                DEFAULT_STRENGTHS.iter().map(|s| s.to_string()).collect()
+            });
+            let mut by: BTreeMap<String, u32> = BTreeMap::new();
+            let kept: Vec<Value> = kept
+                .into_iter()
+                .filter(|r| match field(r, f).as_str() {
+                    Some(word) => {
+                        *by.entry(word.to_string()).or_default() += 1;
+                        wanted.iter().any(|w| w == word)
+                    }
+                    None => true,
+                })
+                .collect();
+            (kept, Some(wanted), Some(by))
+        }
+    };
     let total = kept.len();
     let from = ask.offset.min(total);
     let shown = cut(kept);
@@ -326,6 +381,8 @@ fn page(
         prefix,
         roles,
         by_role,
+        strengths,
+        by_strength,
         complete,
     };
     (shown, page)
@@ -407,6 +464,31 @@ mod tests {
             .iter()
             .map(|r| r["path"].as_str().unwrap_or_default().to_string())
             .collect()
+    }
+
+    #[test]
+    fn coupled_pairs_show_strong_and_moderate_ones_unless_weak_ones_are_asked_for() {
+        let pair = |first: &str, strength: &str| {
+            json!({ "first": first, "second": "z.js", "first_role": "code", "second_role": "code", "strength": strength })
+        };
+        let risk = || json!({ "coupling": [pair("a.js", "strong"), pair("b.js", "moderate"), pair("c.js", "weak")] });
+        let mut plain = risk();
+        cut("/api/risk", &mut plain, &Ask::default(), false);
+        assert_eq!(plain["coupling"].as_array().map(Vec::len), Some(2));
+        let page: ListPage = serde_json::from_value(plain["lists"]["coupling"].clone()).unwrap();
+        assert_eq!(page.total, 2);
+        assert_eq!(page.by_strength.unwrap().get("weak"), Some(&1));
+        let mut weak = risk();
+        let ask = Ask {
+            list: Some("coupling".into()),
+            strengths: strengths_of("Weak"),
+            ..Ask::default()
+        };
+        cut("/api/risk", &mut weak, &ask, false);
+        assert_eq!(weak["coupling"][0]["first"], "c.js");
+        assert_eq!(weak["lists"]["coupling"]["total"], 1);
+        assert_eq!(strengths_of("all").map(|s| s.len()), Some(3));
+        assert_eq!(strengths_of("nope"), None);
     }
 
     #[test]
@@ -565,6 +647,7 @@ mod tests {
                             "paths": l.paths,
                             "roles": l.roles,
                             "default_roles": words(l.default_roles),
+                            "strength": l.strength,
                         })
                     })
                     .collect();
@@ -572,9 +655,10 @@ mod tests {
             })
             .collect();
         format!(
-            "// Generated from crates/commitscape-report/src/lists.rs by its tests. Do not edit.\n\nexport type ListSpec = {{ name: string; top: number | null; paths: string[]; roles: string[]; default_roles: string[] }};\n\nexport const LIST_PARAMS: readonly string[] = {};\n\nexport const LIST_TOP_MAX = {TOP_MAX};\n\nexport const ROLE_WORDS: readonly string[] = {};\n\nexport const LISTS: Record<string, ListSpec[]> = Object.fromEntries({});\n",
+            "// Generated from crates/commitscape-report/src/lists.rs by its tests. Do not edit.\n\nexport type ListSpec = {{ name: string; top: number | null; paths: string[]; roles: string[]; default_roles: string[]; strength: string | null }};\n\nexport const LIST_PARAMS: readonly string[] = {};\n\nexport const LIST_TOP_MAX = {TOP_MAX};\n\nexport const ROLE_WORDS: readonly string[] = {};\n\nexport const STRENGTH_WORDS: readonly string[] = {};\n\nexport const LISTS: Record<string, ListSpec[]> = Object.fromEntries({});\n",
             serde_json::to_string(&PARAMS).unwrap_or_default(),
             serde_json::to_string(&words(&Role::EVERY)).unwrap_or_default(),
+            serde_json::to_string(&STRENGTHS).unwrap_or_default(),
             serde_json::to_string(&lists).unwrap_or_default(),
         )
     }

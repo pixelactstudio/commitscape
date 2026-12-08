@@ -156,6 +156,28 @@ fn addresses_given_one_login_are_one_person_shown_with_it() {
 }
 
 #[test]
+fn an_address_whose_local_part_is_a_login_from_the_accounts_file_joins_that_person() {
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let accounts = dir.path().join("accounts.json");
+    std::fs::write(&accounts, r#"{"alice@example.com": "bob"}"#).expect("written");
+    let after = report_data(&["--accounts", accounts.to_str().expect("UTF-8")]);
+    let people = after["data"]["/api/people?window=all"]["people"]
+        .as_array()
+        .expect("people")
+        .clone();
+    assert_eq!(people.len(), 2);
+    let joined = people
+        .iter()
+        .find(|p| p["person"]["login"] == "bob")
+        .expect("the person with the login");
+    assert_eq!(joined["commits"], 16);
+    let id = joined["person"]["id"].as_u64().expect("an id");
+    let person = &after["data"][format!("/api/person?id={id}&window=all").as_str()];
+    let traits = person["traits"].as_array().expect("traits");
+    assert!(traits.iter().any(|t| t == "same_login"), "{traits:?}");
+}
+
+#[test]
 fn the_commit_list_says_a_commit_with_no_counted_change_was_not_counted() {
     let dir = tempfile::tempdir().expect("a temporary directory");
     let out = dir.path().join("lines.json.gz");

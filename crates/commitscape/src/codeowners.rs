@@ -5,7 +5,8 @@ use commitscape_core::{AuthorId, Index};
 use commitscape_index::{load, GixRepo};
 use commitscape_metrics::{Analysis, Span};
 use commitscape_report::api;
-use commitscape_report::sections::{active, codeowners};
+use commitscape_report::presence::Lasts;
+use commitscape_report::sections::codeowners;
 
 use crate::{parse_span, repo_source, with_accounts, Common, ProgressLine};
 
@@ -16,7 +17,8 @@ pub struct CodeownersArgs {
     #[arg(default_value = ".")]
     repo: String,
 
-    /// The Window whose commits choose the owners: 30d, 90d, 1y or all.
+    /// The Window whose commits choose the owners: 30d, 90d, 1y or all. When
+    /// no folder has 10 commits in it, the whole history chooses them.
     #[arg(long, default_value = "1y", value_parser = parse_span)]
     window: Span,
 
@@ -35,7 +37,7 @@ pub struct CodeownersArgs {
     common: Common,
 }
 
-/// A CODEOWNERS file for an Index: each person by their GitHub login, else by their email address.
+/// A CODEOWNERS file for an Index: each person by their GitHub login, else by their email address, from the whole history when the Window has too few commits.
 fn written(
     index: &Index,
     mainline: &[u8],
@@ -55,12 +57,14 @@ fn written(
                 .filter(|e| e.contains('@'))
         })
     };
-    let rules = codeowners::rules(
-        &a.ownership().directories,
-        &active(index, mainline, anchor),
+    let (rules, basis) = codeowners::chosen(
+        &a,
+        window.label(),
+        |w| w.ownership().directories,
+        &Lasts::of(index, mainline, anchor),
         name,
     );
-    codeowners::text(window.label(), true, &rules)
+    codeowners::text(&basis, true, &rules)
 }
 
 /// `commitscape codeowners`: prints a CODEOWNERS file worked out from who made the commits under each folder, writes it with --out, or with --check says whether the one there is up to date.

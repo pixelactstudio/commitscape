@@ -27,7 +27,7 @@ pub mod vitals;
 
 pub type Asked = BTreeMap<String, String>;
 
-pub const ACTIVE_DAYS: i64 = 180;
+pub use crate::presence::ACTIVE_DAYS;
 
 pub const WINDOWED: &[&str] = &[risk::PATH, codeowners::PATH];
 
@@ -138,21 +138,7 @@ impl Held for Fresh {
 
 /// The people who are Active at the anchor: each Author Identity, never a Bot, with a non-Merge Commit in the 180 days up to it, on the Mainline when `mainline` knows one.
 pub fn active(index: &Index, mainline: &[u8], anchor: i64) -> HashSet<AuthorId> {
-    let since = anchor - ACTIVE_DAYS * 86_400;
-    let start = index.commits.partition_point(|c| c.time < since);
-    let on = commitscape_metrics::Mainline::of(mainline);
-    index
-        .commits
-        .get(start..)
-        .unwrap_or(&[])
-        .iter()
-        .enumerate()
-        .filter(|(n, _)| on.holds(start + n))
-        .map(|(_, c)| c)
-        .filter(|c| c.time <= anchor && !c.is_merge())
-        .filter_map(|c| index.author_of(c))
-        .filter(|&id| !index.authors.is_bot(id))
-        .collect()
+    crate::presence::Lasts::of(index, mainline, anchor).active(index)
 }
 
 fn value(answer: impl Serialize) -> Option<Value> {
@@ -266,6 +252,8 @@ pub fn written(input: &Input<'_>) -> Vec<(String, Value)> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::indexing_slicing)]
+
     use super::*;
 
     fn asking(pairs: &[(&str, &str)]) -> Asked {
@@ -303,6 +291,59 @@ mod tests {
         assert_eq!(w(&[("from", "x")]), None);
         assert_eq!(w(&[("to", "Infinity")]), None);
         assert_eq!(w(&[("from", "NaN")]), None);
+    }
+
+    #[test]
+    fn people_rows_say_whether_each_person_is_active_quiet_or_gone_and_suspects_how_to_join_them() {
+        use scripted::{Script, ANCHOR, ANN, BOB, CAT, DAY};
+        let index = Script::new()
+            .commits(3, 500, ANN, &["a.rs"])
+            .commits(3, 250, BOB, &["b.rs"])
+            .commits(3, 20, CAT, &["c.rs"])
+            .commit(10, ("dev", "one@example.com"), &["d.rs"])
+            .commit(11, ("dev", "two@example.com"), &["d.rs"])
+            .index();
+        let input = scripted::input(&index, &[]);
+        let a = Analysis::new(&index, Window::all(ANCHOR), Options::default());
+        let mut cx = input.context("all");
+        let people = api::People::of(&a, &cx, &api::Shared::of(&a));
+        let state = |name: &str| {
+            people
+                .people
+                .iter()
+                .find(|p| p.person.name == name)
+                .map(|p| (p.state, p.last_commit))
+        };
+        use crate::presence::Presence;
+        assert_eq!(
+            state("Ann"),
+            Some((Some(Presence::Gone), Some(ANCHOR - 498 * DAY)))
+        );
+        assert_eq!(state("Bob").and_then(|s| s.0), Some(Presence::Quiet));
+        assert_eq!(state("Cat").and_then(|s| s.0), Some(Presence::Active));
+        assert_eq!(people.suspects.len(), 1);
+        assert_eq!(people.suspects[0].people.len(), 2);
+        assert_eq!(people.suspects[0].mailmap, "");
+        assert_eq!(people.basis.commits, 11);
+        assert_eq!(people.basis.wider, None);
+        cx.emails = true;
+        let named = api::People::of(&a, &cx, &api::Shared::of(&a));
+        assert_eq!(
+            named.suspects[0].mailmap,
+            "dev <one@example.com> <two@example.com>\n"
+        );
+        let month = Analysis::new(&index, scripted_month(ANCHOR - 100 * DAY), Options::default());
+        let quiet = api::People::of(&month, &input.context("range"), &api::Shared::of(&month));
+        assert!(quiet.people.is_empty());
+        assert_eq!(quiet.basis.commits, 0);
+        assert_eq!(quiet.basis.wider.as_deref(), Some("1y"));
+    }
+
+    fn scripted_month(to: i64) -> Window {
+        Window {
+            from: Some(to - 30 * 86_400),
+            to,
+        }
     }
 
     #[test]

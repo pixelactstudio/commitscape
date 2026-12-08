@@ -1,11 +1,12 @@
 use std::collections::HashSet;
 
-use commitscape_core::AuthorId;
-use commitscape_metrics::{Analysis, DirectoryOwnership};
+use commitscape_core::{civil_from_unix, AuthorId, Index};
+use commitscape_metrics::{Analysis, DirectoryOwnership, Span, Window};
 use serde::Serialize;
 
-use super::{active, Held, Input};
+use super::{Held, Input};
 use crate::api;
+use crate::presence::{Lasts, ACTIVE_DAYS};
 
 pub const PATH: &str = "/api/codeowners";
 
@@ -21,7 +22,25 @@ pub struct CodeOwners {
     pub window: String,
     pub text: String,
     pub rules: Vec<OwnerRule>,
+    pub basis: CodeOwnersBasis,
     pub lists: crate::lists::Lists,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CodeOwnersBasis {
+    pub window: String,
+    pub from: String,
+    pub fell_back: bool,
+    pub commits: u32,
+    pub folders: u32,
+    pub min_commits: u32,
+    pub min_share: f64,
+    pub max_owners: u32,
+    pub active_days: u32,
+    pub active: u32,
+    pub last_commit: Option<i64>,
+    pub why_none: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -100,26 +119,128 @@ pub fn rules(
         .collect()
 }
 
-/// A CODEOWNERS file of the rules, with a header saying how they were chosen and how people without a GitHub login are written.
-pub fn text(window: &str, emails: bool, rules: &[Rule]) -> String {
-    let who = if emails {
-        "People without a GitHub login are named by their email address."
-    } else {
-        "People without a GitHub login are left out."
-    };
-    let commits = match window {
+fn day(time: i64) -> String {
+    let (y, m, d) = civil_from_unix(time);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+fn window_words(window: &str) -> &str {
+    match window {
         "30d" => "the last 30 days",
         "90d" => "the last 90 days",
         "1y" => "the last year",
         "all" => "the whole history",
         other => other,
+    }
+}
+
+/// The CODEOWNERS rules of a Window, falling back to the whole history when no folder has 10 commits in it, and the basis: what the Window held, which history the rules come from, and why there are none when there are none.
+pub fn chosen(
+    a: &Analysis<'_>,
+    label: &str,
+    ownership: impl Fn(&Analysis<'_>) -> Vec<DirectoryOwnership>,
+    lasts: &Lasts,
+    name: impl Fn(AuthorId) -> Option<String>,
+) -> (Vec<Rule>, CodeOwnersBasis) {
+    let index = a.index();
+    let active = lasts.active(index);
+    let enough = |dirs: &[DirectoryOwnership]| {
+        dirs.iter().filter(|d| d.commits >= MIN_COMMITS).count() as u32
+    };
+    let asked = ownership(a);
+    let fall_back = enough(&asked) == 0 && a.window().from.is_some();
+    let (directories, from) = if fall_back {
+        let whole = Analysis::on(
+            index,
+            a.mainline().bits(),
+            Window::all(a.window().to),
+            a.options(),
+        );
+        (ownership(&whole), Span::All.label().to_string())
+    } else {
+        (asked, label.to_string())
+    };
+    let found = rules(&directories, &active, &name);
+    let folders = enough(&directories);
+    let last_commit = last_of(index, a);
+    let why_none = found.is_empty().then(|| {
+        if folders == 0 {
+            format!("no folder has {MIN_COMMITS} commits in {}", window_words(&from))
+        } else if active.is_empty() {
+            match last_commit {
+                Some(t) => format!(
+                    "nobody is Active (a commit in the {ACTIVE_DAYS} days up to {}): the newest commit is from {}",
+                    day(lasts.anchor),
+                    day(t)
+                ),
+                None => "nobody is Active".to_string(),
+            }
+        } else {
+            format!(
+                "no Active person with a name to write holds {}% of a folder's commits",
+                (MIN_SHARE * 100.0).round()
+            )
+        }
+    });
+    let basis = CodeOwnersBasis {
+        window: label.to_string(),
+        from,
+        fell_back: fall_back,
+        commits: a.commits().counted as u32,
+        folders,
+        min_commits: MIN_COMMITS,
+        min_share: MIN_SHARE,
+        max_owners: MAX_OWNERS as u32,
+        active_days: ACTIVE_DAYS as u32,
+        active: active.len() as u32,
+        last_commit,
+        why_none,
+    };
+    (found, basis)
+}
+
+fn last_of(index: &Index, a: &Analysis<'_>) -> Option<i64> {
+    let to = a.window().to;
+    let end = index.commits.partition_point(|c| c.time <= to);
+    (0..end)
+        .rev()
+        .find(|&i| {
+            a.counts_at(i)
+                && index
+                    .commits
+                    .get(i)
+                    .is_some_and(|c| !c.is_merge())
+        })
+        .and_then(|i| index.commits.get(i))
+        .map(|c| c.time)
+}
+
+/// A CODEOWNERS file of the rules, with a header saying which commits chose them, how, why there are none when there are none, and how people without a GitHub login are written.
+pub fn text(basis: &CodeOwnersBasis, emails: bool, rules: &[Rule]) -> String {
+    let who = if emails {
+        "People without a GitHub login are named by their email address."
+    } else {
+        "People without a GitHub login are left out."
     };
     let mut out = format!(
-        "# Written by commitscape codeowners from the commits of {commits}.\n\
-         # Each folder with at least {MIN_COMMITS} commits is owned by its Active people with at least {}% of them, at most {MAX_OWNERS}.\n\
-         # {who}\n",
-        (MIN_SHARE * 100.0).round()
+        "# Written by commitscape codeowners from the commits of {}.\n",
+        window_words(&basis.from)
     );
+    if basis.fell_back {
+        out.push_str(&format!(
+            "# {} had {} {}, too few for any folder to reach {MIN_COMMITS}, so the rules come from the whole history.\n",
+            capital(window_words(&basis.window)),
+            basis.commits,
+            if basis.commits == 1 { "commit" } else { "commits" }
+        ));
+    }
+    out.push_str(&format!(
+        "# Each folder with at least {MIN_COMMITS} commits is owned by its Active people (a commit in the last {ACTIVE_DAYS} days) with at least {}% of them, at most {MAX_OWNERS}.\n# {who}\n",
+        (MIN_SHARE * 100.0).round()
+    ));
+    if let Some(why) = &basis.why_none {
+        out.push_str(&format!("# No rule: {why}.\n"));
+    }
     if !rules.is_empty() {
         out.push('\n');
     }
@@ -134,19 +255,30 @@ pub fn text(window: &str, emails: bool, rules: &[Rule]) -> String {
     out
 }
 
+fn capital(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(c) => c.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
 impl CodeOwners {
-    /// A CODEOWNERS file for one Window, naming people by GitHub login only: a Pack holds no email addresses.
+    /// A CODEOWNERS file for one Window, falling back to the whole history when the Window has too few commits, naming people by GitHub login only: a Pack holds no email addresses.
     pub fn of(input: &Input<'_>, held: &impl Held, a: &Analysis<'_>, label: &str) -> CodeOwners {
         let index = input.index;
         let cx = input.context(label);
-        let active = active(index, input.mainline, input.anchor);
-        let shared = held.shared(a);
-        let rules = rules(&shared.ownership.directories, &active, |id| {
-            input.login_of.get(&id).map(|l| format!("@{l}"))
-        });
+        let lasts = Lasts::of(index, input.mainline, input.anchor);
+        let (rules, basis) = chosen(
+            a,
+            label,
+            |w| held.shared(w).ownership.directories.clone(),
+            &lasts,
+            |id| input.login_of.get(&id).map(|l| format!("@{l}")),
+        );
         CodeOwners {
             window: label.to_string(),
-            text: text(label, false, &rules),
+            text: text(&basis, false, &rules),
             rules: rules
                 .iter()
                 .map(|r| OwnerRule {
@@ -154,6 +286,7 @@ impl CodeOwners {
                     owners: r.people.iter().map(|&id| cx.person(index, id)).collect(),
                 })
                 .collect(),
+            basis,
             lists: crate::lists::Lists::new(),
         }
     }
@@ -166,7 +299,8 @@ mod tests {
     use commitscape_core::Index;
     use commitscape_metrics::{Options, Span, Window};
 
-    use super::super::scripted::{id_of, input, Script, ANCHOR, ANN, BOB, CAT, DAN};
+    use super::super::active;
+    use super::super::scripted::{id_of, input, Script, ANCHOR, ANN, BOB, CAT, DAN, DAY};
     use super::super::Fresh;
     use super::*;
 
@@ -221,7 +355,21 @@ mod tests {
             &active(&index, &[], ANCHOR),
             name,
         );
-        let text = text("all", true, &found);
+        let basis = CodeOwnersBasis {
+            window: "all".into(),
+            from: "all".into(),
+            fell_back: false,
+            commits: 0,
+            folders: 0,
+            min_commits: MIN_COMMITS,
+            min_share: MIN_SHARE,
+            max_owners: 3,
+            active_days: 180,
+            active: 0,
+            last_commit: None,
+            why_none: None,
+        };
+        let text = text(&basis, true, &found);
         assert_eq!(
             lines(&text),
             [
@@ -254,6 +402,52 @@ mod tests {
             (id == id_of(&index, CAT)).then(|| "cat".to_string())
         });
         assert_eq!(at_most_one[0].names, ["cat"]);
+    }
+
+    #[test]
+    fn a_window_with_too_few_commits_falls_back_to_the_whole_history_and_says_so() {
+        let index = Script::new()
+            .commits(12, 150, ANN, &["src/a.rs"])
+            .commit(5, BOB, &["src/b.rs"])
+            .index();
+        let a = Analysis::new(&index, Span::Month.window(ANCHOR), Options::default());
+        let c = CodeOwners::of(&input(&index, &LOGINS), &Fresh, &a, "30d");
+        assert!(c.basis.fell_back);
+        assert_eq!(c.basis.from, "all");
+        assert_eq!(c.basis.window, "30d");
+        assert_eq!(c.basis.commits, 1);
+        assert_eq!(c.basis.folders, 2);
+        assert_eq!(c.basis.why_none, None);
+        assert_eq!(lines(&c.text), ["* @ann"]);
+        assert!(c.text.contains("from the commits of the whole history"));
+        assert!(c
+            .text
+            .contains("# The last 30 days had 1 commit, too few for any folder to reach 10, so the rules come from the whole history."));
+        let year = Analysis::new(&index, Span::Year.window(ANCHOR), Options::default());
+        let kept = CodeOwners::of(&input(&index, &LOGINS), &Fresh, &year, "1y");
+        assert!(!kept.basis.fell_back);
+        assert_eq!(kept.basis.from, "1y");
+    }
+
+    #[test]
+    fn with_nobody_active_the_file_says_why_it_has_no_rule() {
+        let index = Script::new().commits(20, 250, ANN, &["src/a.rs"]).index();
+        let a = Analysis::new(&index, Span::Year.window(ANCHOR), Options::default());
+        let c = CodeOwners::of(&input(&index, &LOGINS), &Fresh, &a, "1y");
+        assert!(c.rules.is_empty());
+        assert_eq!(c.basis.active, 0);
+        assert_eq!(c.basis.last_commit, Some(ANCHOR - 231 * DAY));
+        let why = c.basis.why_none.clone().unwrap_or_default();
+        assert!(why.starts_with("nobody is Active"), "{why}");
+        assert!(c.text.contains("# No rule: nobody is Active"));
+        let empty = Script::new().commits(3, 20, ANN, &["src/a.rs"]).index();
+        let a = Analysis::new(&empty, Span::All.window(ANCHOR), Options::default());
+        let c = CodeOwners::of(&input(&empty, &LOGINS), &Fresh, &a, "all");
+        assert!(!c.basis.fell_back);
+        assert_eq!(
+            c.basis.why_none.as_deref(),
+            Some("no folder has 10 commits in the whole history")
+        );
     }
 
     #[test]

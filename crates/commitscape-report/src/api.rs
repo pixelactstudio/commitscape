@@ -2,11 +2,12 @@ use std::collections::HashMap;
 
 use commitscape_core::{AuthorId, FileClass, FileId, Index, PersonTraits};
 use commitscape_metrics::{
-    Analysis, CodeMap, Contribution, Contributor, Coupling, Moment, Ownership, Work,
+    Analysis, CodeMap, Contribution, Contributor, Coupling, Moment, Ownership, Span, Window, Work,
 };
 use serde::Serialize;
 
 use crate::lists::{ListPage, Lists};
+use crate::presence::{Lasts, Presence};
 
 const DAY: i64 = 86_400;
 
@@ -45,6 +46,7 @@ pub struct Overview {
     pub timeline: Vec<TimelineMoment>,
     pub facts: Vec<Fact>,
     pub code_age: Vec<QuarterLines>,
+    pub basis: WindowBasis,
     pub lists: Lists,
 }
 
@@ -210,8 +212,24 @@ pub struct People {
     pub window: String,
     pub people: Vec<PersonRow>,
     pub bots: Vec<PersonCommits>,
-    pub suspects: Vec<Vec<PersonRef>>,
+    pub suspects: Vec<Suspects>,
+    pub basis: WindowBasis,
     pub lists: Lists,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Suspects {
+    pub people: Vec<PersonRef>,
+    pub mailmap: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct WindowBasis {
+    pub commits: u32,
+    pub people: u32,
+    pub wider: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -226,6 +244,8 @@ pub struct PersonRow {
     pub lines_removed: Option<u64>,
     pub areas: u32,
     pub identities: u32,
+    pub state: Option<Presence>,
+    pub last_commit: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -233,6 +253,8 @@ pub struct PersonRow {
 pub struct Person {
     pub person: PersonRef,
     pub email: String,
+    pub state: Presence,
+    pub last_commit: Option<i64>,
     pub row: Option<PersonRow>,
     pub addresses: Vec<Address>,
     pub traits: Vec<String>,
@@ -428,6 +450,41 @@ pub fn logins(index: &Index, accounts: &HashMap<String, String>) -> HashMap<Stri
     out
 }
 
+/// The Report's Windows wider than the one `a` is over, narrowest first, each back from the same end.
+pub fn wider_than(a: &Analysis<'_>) -> Vec<(Span, Window)> {
+    let now = a.window();
+    let Some(from) = now.from else {
+        return Vec::new();
+    };
+    Span::EVERY
+        .iter()
+        .map(|&s| (s, s.window(now.to)))
+        .filter(|(_, w)| w.from.is_none_or(|f| f < from))
+        .collect()
+}
+
+/// The narrowest Report Window wider than the one `a` is over in which `enough` holds; None when none does.
+pub fn wider_where(a: &Analysis<'_>, enough: impl Fn(&Analysis<'_>) -> bool) -> Option<String> {
+    wider_than(a).into_iter().find_map(|(span, window)| {
+        let w = Analysis::on(a.index(), a.mainline().bits(), window, a.options());
+        enough(&w).then(|| span.label().to_string())
+    })
+}
+
+/// What a Window held, and the narrowest wider Window with a commit when it held none.
+pub fn window_basis(a: &Analysis<'_>, people: u32) -> WindowBasis {
+    let commits = a.commits().counted as u32;
+    WindowBasis {
+        commits,
+        people,
+        wider: if commits == 0 {
+            wider_where(a, |w| w.commits().counted > 0)
+        } else {
+            None
+        },
+    }
+}
+
 /// The Role of a file's path as answers write it.
 pub fn role_word(path: &[u8]) -> String {
     commitscape_metrics::role_of(path).word().to_string()
@@ -613,6 +670,7 @@ impl Overview {
                 })
                 .collect(),
             lists: people_capped(a.activity().1 as usize, contributors.len()),
+            basis: window_basis(a, a.activity().1),
             timeline,
             facts,
             code_age: a
@@ -688,16 +746,19 @@ impl Activity {
 impl People {
     pub fn of(a: &Analysis<'_>, cx: &Context<'_>, shared: &Shared) -> People {
         let index = a.index();
+        let lasts = lasts_of(a);
         let rows = shared
             .contributors
             .iter()
             .zip(&shared.contributions)
-            .map(|(c, x)| row(index, cx, c, x))
+            .map(|(c, x)| row(index, cx, c, x, &lasts))
             .collect();
         let rows: Vec<PersonRow> = rows;
+        let people = a.activity().1;
         People {
             window: cx.window.to_string(),
-            lists: people_capped(a.activity().1 as usize, rows.len()),
+            lists: people_capped(people as usize, rows.len()),
+            basis: window_basis(a, people),
             people: rows,
             bots: a
                 .bots()
@@ -710,10 +771,55 @@ impl People {
             suspects: a
                 .suspected_duplicates()
                 .iter()
-                .map(|g| g.people.iter().map(|&p| cx.person(index, p)).collect())
+                .map(|g| Suspects {
+                    people: g.people.iter().map(|&p| cx.person(index, p)).collect(),
+                    mailmap: if cx.emails {
+                        mailmap_joining(index, &g.people)
+                    } else {
+                        String::new()
+                    },
+                })
                 .collect(),
         }
     }
+}
+
+/// Each person's last default-branch commit up to the end of `a`'s Window, which is the anchor for the Report's Windows.
+pub fn lasts_of(a: &Analysis<'_>) -> Lasts {
+    Lasts::of(a.index(), a.mainline().bits(), a.window().to)
+}
+
+/// The `.mailmap` lines that would join suspected duplicates into the one of them with most commits.
+pub fn mailmap_joining(index: &Index, people: &[AuthorId]) -> String {
+    let used = index.authors.used();
+    let commits = |id: AuthorId| -> u32 {
+        index
+            .authors
+            .get(id)
+            .map(|a| {
+                a.signatures
+                    .iter()
+                    .map(|s| used.get(s.idx()).copied().unwrap_or(0))
+                    .sum()
+            })
+            .unwrap_or(0)
+    };
+    let Some(&keep) = people
+        .iter()
+        .max_by(|&&x, &&y| commits(x).cmp(&commits(y)).then(y.cmp(&x)))
+    else {
+        return String::new();
+    };
+    let Some(main) = index.authors.get(keep) else {
+        return String::new();
+    };
+    people
+        .iter()
+        .filter(|&&p| p != keep)
+        .flat_map(|&p| index.authors.addresses_of(p))
+        .filter(|(e, _)| !e.eq_ignore_ascii_case(main.email))
+        .map(|(e, _)| format!("{} <{}> <{e}>\n", main.name, main.email))
+        .collect()
 }
 
 fn people_capped(people: usize, listed: usize) -> Lists {
@@ -729,6 +835,7 @@ fn row(
     cx: &Context<'_>,
     c: &commitscape_metrics::Contributor,
     x: &commitscape_metrics::Contribution,
+    lasts: &Lasts,
 ) -> PersonRow {
     PersonRow {
         person: cx.person(index, c.author),
@@ -740,6 +847,8 @@ fn row(
         lines_removed: cx.lines_counted.then_some(x.lines.removed),
         areas: x.areas,
         identities: index.authors.addresses_of(c.author).len().max(1) as u32,
+        state: Some(lasts.presence(c.author)),
+        last_commit: lasts.last(c.author),
     }
 }
 
@@ -748,15 +857,17 @@ impl Person {
         let index = a.index();
         let author = index.authors.get(id)?;
         let pulse = a.pulse(Some(id));
+        let lasts = lasts_of(a);
         let row = shared
             .contributors
             .iter()
             .zip(&shared.contributions)
             .find(|(c, _)| c.author == id)
-            .map(|(c, x)| row(index, cx, c, x));
+            .map(|(c, x)| row(index, cx, c, x, &lasts));
         let traits = [
             (PersonTraits::SAME_NAME, "same_name"),
             (PersonTraits::SAME_ACCOUNT, "same_account"),
+            (PersonTraits::SAME_LOGIN, "same_login"),
             (PersonTraits::KEPT_APART, "kept_apart"),
             (PersonTraits::BOT, "bot"),
         ]
@@ -771,6 +882,8 @@ impl Person {
             } else {
                 String::new()
             },
+            state: lasts.presence(id),
+            last_commit: lasts.last(id),
             row,
             addresses: if cx.emails {
                 index
@@ -1198,6 +1311,9 @@ mod types {
             Classified::decl(&cfg),
             ScopeCount::decl(&cfg),
             People::decl(&cfg),
+            Suspects::decl(&cfg),
+            WindowBasis::decl(&cfg),
+            crate::presence::Presence::decl(&cfg),
             PersonRow::decl(&cfg),
             Person::decl(&cfg),
             Address::decl(&cfg),
@@ -1232,12 +1348,18 @@ mod types {
             crate::sections::risk::Risk::decl(&cfg),
             crate::sections::risk::Hotspot::decl(&cfg),
             crate::sections::risk::CoupledRow::decl(&cfg),
+            crate::sections::risk::Strength::decl(&cfg),
+            crate::sections::risk::RiskBasis::decl(&cfg),
+            crate::sections::risk::HotspotBasis::decl(&cfg),
+            crate::sections::risk::CouplingBasis::decl(&cfg),
+            crate::sections::risk::OwnersBasis::decl(&cfg),
             crate::sections::risk::OwnerShare::decl(&cfg),
             crate::sections::risk::DepartedFolder::decl(&cfg),
             crate::sections::risk::Island::decl(&cfg),
             crate::sections::risk::FolderOwners::decl(&cfg),
             crate::sections::codeowners::CodeOwners::decl(&cfg),
             crate::sections::codeowners::OwnerRule::decl(&cfg),
+            crate::sections::codeowners::CodeOwnersBasis::decl(&cfg),
             crate::sections::releases::Releases::decl(&cfg),
             crate::sections::releases::ReleaseRow::decl(&cfg),
             crate::sections::releases::ReleaseReport::decl(&cfg),
