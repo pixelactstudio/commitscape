@@ -665,7 +665,11 @@ fn deps_offline_lists_every_manifests_dependencies_and_asks_nobody() {
     #[cfg(unix)]
     {
         let found = std::env::var_os("PATH")
-            .map(|p| std::env::split_paths(&p).map(|d| d.join("git")).find(|g| g.is_file()))
+            .map(|p| {
+                std::env::split_paths(&p)
+                    .map(|d| d.join("git"))
+                    .find(|g| g.is_file())
+            })
             .unwrap_or_default()
             .expect("git on the PATH");
         std::os::unix::fs::symlink(found, no_gh.join("git")).expect("git linked");
