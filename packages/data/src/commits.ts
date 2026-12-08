@@ -34,6 +34,7 @@ export function localTime(at: number, offset: number): { day: number; weekday: n
 export type CommitRow = {
   sha: string;
   at: number;
+  landed: number;
   offset: number;
   personId: number;
   subject: string;
@@ -181,7 +182,7 @@ function after(found: Int32Array, seq: number): number {
 }
 
 /** Pages through a Commit List held in memory, the way the Site pages through its rows. */
-export function listPager(list: CommitList, finder?: Finder): (query: CommitQuery, cursor?: string) => Promise<CommitPage> {
+export function listPager(list: Omit<CommitList, "landed"> & { landed?: number[] }, finder?: Finder): (query: CommitQuery, cursor?: string) => Promise<CommitPage> {
   let own = finder ?? null;
   const found = new Map<string, Promise<Int32Array>>();
   return async (query, cursor) => {
@@ -210,6 +211,7 @@ export function listPager(list: CommitList, finder?: Finder): (query: CommitQuer
       return {
         sha: list.ids[i] ?? "",
         at: list.times[i] ?? 0,
+        landed: list.landed?.[i] ?? list.times[i] ?? 0,
         offset: list.offsets[i] ?? 0,
         personId: who?.id ?? UNKNOWN_PERSON,
         subject: list.subjects[i] ?? "",

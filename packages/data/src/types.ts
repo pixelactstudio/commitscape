@@ -52,13 +52,17 @@ export type MapLevel = { path: string, children: Array<MapBlock>, lists: { [key 
 
 export type MapBlock = { name: string, path: string, file: boolean, role: string | null, lines: number, files: number, complexity: number, hotspots: number, churn: number, last_touched: number, owner: PersonRef | null, owner_state: Presence | null, inside: Array<MapBlock>, };
 
-export type File = { path: string, lines: number | null, class: string | null, role: string, churn: number, first_seen: number | null, last_touched: number | null, owners: Array<PersonCommits>, coupled: Array<Coupled>, coupled_commits: number, commits: Array<CommitLine>, lists: { [key in string]: ListPage }, };
+export type File = { path: string, lines: number | null, class: string | null, role: string, churn: number, first_seen: number | null, last_touched: number | null, complexity: number | null, complexity_mean: number | null, owners: Array<FileOwner>, coupled: Array<Coupled>, coupled_commits: number, commits: Array<CommitLine>, size: Array<SizePoint>, size_why: string | null, lists: { [key in string]: ListPage }, };
+
+export type FileOwner = { person: PersonRef, commits: number, share: number, state: Presence | null, last_commit: number | null, };
+
+export type SizePoint = { start: number, lines: number, commits: number, };
 
 export type Coupled = { path: string, role: string, together: number, degree: number, share: number, partner_share: number, strength: Strength, kind: CouplingKind, };
 
-export type CommitLine = { id: string, time: number, person: PersonRef | null, };
+export type CommitLine = { id: string, time: number, person: PersonRef | null, subject: string, kind: string, added: number | null, removed: number | null, released: string | null, };
 
-export type CommitList = { link: string | null, lines: boolean, kinds: Array<string>, people: Array<CommitPerson>, ids: Array<string>, times: Array<number>, offsets: Array<number>, person: Array<number>, subjects: Array<string>, kind: Array<number>, scopes: Array<string>, scope: Array<number | null>, merge: Array<boolean>, mainline: Array<boolean>, files: Array<number>, added: Array<number | null>, removed: Array<number | null>, };
+export type CommitList = { link: string | null, lines: boolean, kinds: Array<string>, people: Array<CommitPerson>, ids: Array<string>, times: Array<number>, landed: Array<number>, offsets: Array<number>, person: Array<number>, subjects: Array<string>, kind: Array<number>, scopes: Array<string>, scope: Array<number | null>, merge: Array<boolean>, mainline: Array<boolean>, files: Array<number>, added: Array<number | null>, removed: Array<number | null>, };
 
 export type CommitPerson = { person: PersonRef, emails: Array<string>, };
 

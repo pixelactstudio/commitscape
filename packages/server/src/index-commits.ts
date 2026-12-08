@@ -108,6 +108,7 @@ export async function indexCommitPage(db: Db, ask: IndexCommitAsk): Promise<Comm
     return {
       sha: r.sha,
       at: r.at,
+      landed: r.stored,
       offset: r.offset,
       personId: p.id,
       subject: r.subject,
