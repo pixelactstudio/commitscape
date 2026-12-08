@@ -60,6 +60,7 @@ export function Commits({ meta, route, params, go }: ScreenProps) {
     weekday: route.weekday,
     hour: route.hour,
     merges: route.merges === "out" ? 0 : undefined,
+    mainline: route.branches === "all" ? undefined : 1,
     under: route.under,
   };
   const pages = useInfiniteQuery({
@@ -98,11 +99,12 @@ export function Commits({ meta, route, params, go }: ScreenProps) {
     route.weekday !== undefined ||
     route.hour !== undefined ||
     route.merges === "out" ||
+    route.branches === "all" ||
     !!route.under;
   const total = first.total ?? rows.length;
   const clear = () => {
     setAsked("");
-    go({ ...NO_DRILL, person: undefined, q: undefined }, true);
+    go({ ...NO_DRILL, person: undefined, q: undefined, branches: undefined }, true);
   };
   return (
     <ScreenFrame>
@@ -118,6 +120,7 @@ export function Commits({ meta, route, params, go }: ScreenProps) {
         <p role="status" className="m-0 px-4 py-3 type-caption tnum sm:px-5">
           <strong className="font-semibold text-primary">{filtered ? `${grouped(total)} of ${many(first.all, "commit", "commits")}` : many(total, "commit", "commits")}</strong> over {span}
           {route.merges === "out" ? ", merges left out" : ", merges included"}
+          {route.branches === "all" ? ", every branch" : ", on the default branch"}
         </p>
         <table className="w-full table-fixed border-separate border-spacing-0 text-start">
           <caption className="sr-only">Commits, newest first</caption>
@@ -240,6 +243,7 @@ function CommitFilters({
         />
       </ToolbarField>
       <Switch size="sm" label="Hide merges" value={route.merges === "out"} onChange={(on: boolean) => go({ merges: on ? "out" : undefined }, true)} />
+      <Switch size="sm" label="Other branches too" value={route.branches === "all"} onChange={(on: boolean) => go({ branches: on ? "all" : undefined }, true)} />
       {filtered && <Button label="Clear filters" variant="ghost" size="sm" onClick={onClear} />}
     </Toolbar>
   );

@@ -10,7 +10,7 @@ export function Explain({ children }: { children: ReactNode }) {
 
 const RISK_WORDS = {
   hotspots:
-    "A hotspot is a code file at HEAD (not prose, generated or a lockfile) changed at least 3 times in the Window, whose changes and lines are both in the top quarter of the code files changed in the Window. The list is ranked by changes times lines and keeps the top 50. Who changes it counts commits in the Window, leaving out merges, bulk commits and bots. Last changed counts the whole history.",
+    "A hotspot is a code file at HEAD (not prose, generated or a lockfile) changed at least 3 times in the Window, whose changes and lines are both in the top quarter of the code files changed in the Window. The list is ranked by changes times lines and keeps the top 50. Who changes it counts commits in the Window, leaving out merges, bulk commits and bots. Last changed counts the whole history. Every count here is of commits on the default branch; commits only other branches reach are left out.",
   coupling:
     "Two files are coupled when each changed at least 5 times, they changed together in at least 5 commits, and those shared commits are at least 30% of the commits that touch either file. “If the 1st changes” is how often the second file changes in the same commit as the first; “If the 2nd changes” is the reverse. At most 50 pairs.",
   departed:
