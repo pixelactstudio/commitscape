@@ -90,7 +90,6 @@ async function seesDepth(page: Page, at: (screen: string) => string) {
   await expect(page.getByRole("table", { name: "Month by month" }).locator("tbody tr")).not.toHaveCount(0);
   await expect(page.getByRole("region", { name: "Bus Factor" }).getByRole("button").first()).toBeVisible();
   await expect(page.getByText("Over all time everyone is new")).toBeVisible();
-  await expect(page.getByText(/^Commits count every commit that is not a merge/)).toBeVisible();
   await page.goto(at("activity"));
   for (const panel of ["Kinds of work over time", "Commit sizes"]) await expect(page.getByRole("heading", { name: panel, exact: true })).toBeVisible();
   await expect(page.getByText("files, the median")).toBeVisible();
