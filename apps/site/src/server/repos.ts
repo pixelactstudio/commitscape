@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 import { and, desc, eq } from "drizzle-orm";
-import { FAILURE_WORDS, isGatheredPath, key as keyOf, limited, NOT_IN_REPORT, topOf, withoutTop, type Lookup } from "@commitscape/data";
+import { askOf, FAILURE_WORDS, isGatheredPath, key as keyOf, limited, NOT_IN_REPORT, withoutList, type Lookup } from "@commitscape/data";
 import {
   busy,
   cachedGet,
@@ -330,8 +330,8 @@ const admitting = (deps: Deps, viewer: Viewer) => async () => {
 };
 
 const fromReport = (deps: Deps, reportKey: string, asked: ReturnType<typeof askedKey>) => async () => {
-  const found = await readEntry(deps.storage, reportKey, keyOf(asked.path, withoutTop(asked.params)));
-  return found === null ? null : limited(asked.path, topOf(asked.params), found);
+  const found = await readEntry(deps.storage, reportKey, keyOf(asked.path, withoutList(asked.params)));
+  return found === null ? null : limited(asked.path, askOf(asked.params), found);
 };
 
 /** One answer of a pack as JSON packed to send, asked of the engine service once per pack and question; a range of dates not asked before counts against the address's limit. Null when there is no such answer. */
@@ -356,7 +356,7 @@ export async function reportEntry(deps: Deps, viewer: Viewer, owner: string, nam
   if (isGatheredPath(asked.path)) {
     const got = await gatheredEntry(deps, viewer, row, `${asked.path}?`);
     if (got.kind === "gathering") return GATHERING;
-    return got.kind === "answer" ? got.value : null;
+    return got.kind === "answer" ? limited(asked.path, askOf(asked.params), got.value) : null;
   }
   const found = await withPack(deps.db, row.indexId, (pack) => packedAnswer(deps, viewer, pack, asked), row.reportAt);
   if (found) {
@@ -387,7 +387,7 @@ export async function reportAnswer(deps: Deps, viewer: Viewer, owner: string, na
     const etag = tagOf(got.version);
     const gatheredControl = row.isPrivate ? "private, max-age=300" : "public, max-age=300";
     if (matches(seen, etag)) return { packed: null, etag, cacheControl: gatheredControl };
-    return { packed: await packed(packText(JSON.stringify(got.value))), etag, cacheControl: gatheredControl };
+    return { packed: await packed(packText(JSON.stringify(limited(asked.path, askOf(asked.params), got.value)))), etag, cacheControl: gatheredControl };
   }
   const found = await withPack(
     deps.db,

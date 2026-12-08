@@ -1,7 +1,7 @@
 import { brotliDecompressSync, gunzipSync, gzipSync } from "node:zlib";
 import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
-import { key, limited, OVERVIEW_TOP, topOf, type People, type Params } from "@commitscape/data";
+import { askOf, key, limited, OVERVIEW_TOP, type People, type Params } from "@commitscape/data";
 import { now, schema, seedIndex, sha256, storeReport, type SeedIndex } from "@commitscape/server";
 import { fakeEngine, packed, testDeps, viewer, type Asked } from "#/test/deps";
 import { forgetPack, packOf, wholeDays } from "./answers";
@@ -30,7 +30,7 @@ function answering({ endpoint, body }: Asked): unknown {
   if (endpoint !== "/v1/answer") return undefined;
   const params = body.params as Params;
   if (body.path === "/api/overview") return params.from !== undefined ? { window: "range", commits: 2 } : { window: params.window ?? "all", commits: 3 };
-  if (body.path === "/api/people") return limited("/api/people", topOf(params), people);
+  if (body.path === "/api/people") return limited("/api/people", askOf(params), people);
   return undefined;
 }
 
@@ -98,15 +98,16 @@ describe("a Report's answers as plain JSON", () => {
   test("cut to the first people asked for, as the engine cuts them", async () => {
     const { deps } = await stored();
     const whole = (await reportEntry(deps, viewer(), "acme", "rocket", key("/api/people", { window: "all" }))) as People;
-    const cut = (await brotliJson(await reportAnswer(deps, viewer(), "acme", "rocket", key("/api/people", { window: "all", top: 1 }), 500))) as People & { count: number };
+    const cut = (await brotliJson(await reportAnswer(deps, viewer(), "acme", "rocket", key("/api/people", { window: "all", top: 1 }), 500))) as People;
     expect(whole.people).toHaveLength(2);
-    expect(cut).toEqual({ ...whole, people: whole.people.slice(0, 1), count: 2 });
+    expect(cut).toEqual({ ...whole, people: whole.people.slice(0, 1), lists: { people: { ...whole.lists.people, shown: 1 } } });
+    expect(cut.lists.people).toMatchObject({ total: 2, shown: 1, complete: true });
   });
 
   test("come from the stored Report of a repository without a pack, cut the same way", async () => {
     const { deps, engine } = await stored();
     const sent = await reportAnswer(deps, viewer(), "acme", "old", key("/api/people", { window: "all", top: 1 }), 700);
-    expect(await brotliJson(sent)).toMatchObject({ people: [{ person: { name: "Ann" } }], count: 2 });
+    expect(await brotliJson(sent)).toMatchObject({ people: [{ person: { name: "Ann" } }], lists: { people: { total: 2, shown: 1 } } });
     expect(await reportEntry(deps, viewer(), "acme", "old", key("/api/people", { window: "all" }))).toMatchObject({ people: [{}, {}] });
     expect(await failure(reportAnswer(deps, viewer(), "acme", "old", key("/api/activity", { window: "all" }), 700))).toEqual([404, expect.stringContaining("without it")]);
     expect(await reportEntry(deps, viewer(), "acme", "old", key("/api/activity", { window: "all" }))).toBeNull();

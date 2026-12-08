@@ -23,7 +23,7 @@ function share(path: string): string {
 async function seesRelease(page: Page, thanks: string) {
   await expect(page.getByRole("heading", { level: 1, name: "Releases" })).toBeVisible();
   const tags = page.getByRole("list", { name: "Version tags" });
-  await expect(tags.getByRole("button")).toHaveText([/^v1\.1\.0/, /^v1\.0\.0/]);
+  await expect(tags.getByRole("button")).toHaveText([/^v1\.1\.0/, /^tools-0\.1\.0/, /^v1\.0\.0/]);
   await expect(tags.getByRole("button", { name: /^v1\.1\.0/ })).toHaveAttribute("aria-current", "true");
   await expect(page.getByRole("heading", { level: 2, name: "v1.1.0" })).toBeVisible();
   await expect(page.getByText("Since v1.0.0,")).toBeVisible();
