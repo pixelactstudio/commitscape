@@ -52,9 +52,9 @@ export type MapLevel = { path: string, children: Array<MapBlock>, lists: { [key 
 
 export type MapBlock = { name: string, path: string, file: boolean, role: string | null, lines: number, files: number, churn: number, last_touched: number, owner: PersonRef | null, inside: Array<MapBlock>, };
 
-export type File = { path: string, lines: number | null, class: string | null, role: string, churn: number, first_seen: number | null, last_touched: number | null, owners: Array<PersonCommits>, coupled: Array<Coupled>, commits: Array<CommitLine>, lists: { [key in string]: ListPage }, };
+export type File = { path: string, lines: number | null, class: string | null, role: string, churn: number, first_seen: number | null, last_touched: number | null, owners: Array<PersonCommits>, coupled: Array<Coupled>, coupled_commits: number, commits: Array<CommitLine>, lists: { [key in string]: ListPage }, };
 
-export type Coupled = { path: string, role: string, together: number, degree: number, };
+export type Coupled = { path: string, role: string, together: number, degree: number, share: number, partner_share: number, strength: Strength, kind: CouplingKind, };
 
 export type CommitLine = { id: string, time: number, person: PersonRef | null, };
 
@@ -98,11 +98,11 @@ export type DepsGitHub = "read" | "not_asked" | "failed";
 
 export type DepStatus = "retired" | "abandoned" | "one_person" | "quiet" | "healthy" | "unknown";
 
-export type Risk = { window: string, hotspots: Array<Hotspot>, coupling: Array<CoupledRow>, departed: Array<DepartedFolder>, quiet: Array<DepartedFolder>, islands: Array<Island>, folders: Array<FolderOwners>, basis: RiskBasis, lists: { [key in string]: ListPage }, };
+export type Risk = { window: string, rank: Rank, summary: RiskSummary, periods: Periods, hotspots: Array<Hotspot>, coupling: Array<CoupledRow>, coupling_same_folder: Array<CoupledRow>, groups: Array<CoupledGroup>, coupled_files: Array<CoupledFile>, departed: Array<DepartedFolder>, quiet: Array<DepartedFolder>, islands: Array<Island>, folders: Array<FolderOwners>, basis: RiskBasis, lists: { [key in string]: ListPage }, };
 
-export type Hotspot = { path: string, role: string, lines: number, churn: number, score: number, last_touched: number, owners: Array<PersonCommits>, };
+export type Hotspot = { path: string, role: string, lines: number, churn: number, score: number, complexity: number, complexity_mean: number, complexity_score: number, authors: number, fixes: number, churn_by: Array<number>, lines_added: number | null, lines_removed: number | null, net_lines: number | null, last_touched: number, owner: OwnerShare | null, owners: Array<PersonCommits>, };
 
-export type CoupledRow = { first: string, second: string, first_role: string, second_role: string, together: number, degree: number, strength: Strength, first_given_second: number, second_given_first: number, };
+export type CoupledRow = { first: string, second: string, first_role: string, second_role: string, cross_folder: boolean, kind: CouplingKind, together: number, degree: number, strength: Strength, first_given_second: number, second_given_first: number, };
 
 export type Strength = "strong" | "moderate" | "weak";
 
@@ -110,9 +110,9 @@ export type RiskBasis = { commits: number, files: number, code_files: number, ho
 
 export type HotspotBasis = { min_churn: number, percentile: number, least_churn: number | null, least_lines: number | null, files: number, wider: string | null, };
 
-export type CouplingBasis = { support: number, strong: number, moderate: number, weak: number, files: number, pairs: number, strong_pairs: number, moderate_pairs: number, weak_pairs: number, wider: string | null, };
+export type CouplingBasis = { support: number, strong: number, moderate: number, weak: number, group_degree: number, group_files: number, files: number, pairs: number, strong_pairs: number, moderate_pairs: number, weak_pairs: number, grouped_pairs: number, wider: string | null, };
 
-export type OwnersBasis = { active_days: number, quiet_days: number, departed_share: number, island_commits: number, min_commits: number, folders: number, folders_all: number, active: number, quiet: number, gone: number, islands_wider: string | null, };
+export type OwnersBasis = { active_days: number, quiet_days: number, departed_share: number, area_lines: number, island_commits: number, min_commits: number, folders: number, folders_all: number, active: number, quiet: number, gone: number, islands_wider: string | null, };
 
 export type OwnerShare = { person: PersonRef, commits: number, share: number, active: boolean, state: Presence, last_commit: number | null, };
 
@@ -120,7 +120,33 @@ export type DepartedFolder = { folder: string, lines: number, commits: number, d
 
 export type Island = { folder: string, lines: number, commits: number, owner: OwnerShare, };
 
-export type FolderOwners = { folder: string, commits: number, bus_factor: number, owners: Array<OwnerShare>, };
+export type FolderOwners = { folder: string, parent: string | null, depth: number, lines: number, commits: number, bus_factor: number, owners: Array<OwnerShare>, };
+
+export type Rank = "lines" | "complexity";
+
+export type Periods = { step: string, starts: Array<number>, };
+
+export type CouplingKind = "test_with_source" | "same_group" | "pair";
+
+export type CoupledGroup = { folder: string, role: string, file_count: number, files: Array<string>, together: number, commits: number, degree: number, };
+
+export type CoupledFile = { path: string, role: string, partners: number, strong: number, cross_folder: number, strongest: string, strongest_role: string, strongest_degree: number, strongest_together: number, };
+
+export type RiskSummary = { code_files: number, code_lines: number, changed_files: number, changed_lines: number, commits: number, hotspots: number, hotspot_lines: number, hotspot_lines_share: number, hotspot_commits: number, hotspot_commits_share: number, fix_commits: number, hotspot_fix_commits: number, hotspot_fix_share: number, concentration: Array<Concentration>, knowledge: Knowledge, islands: number, island_lines: number, coupled_pairs: number, cross_folder_pairs: number, same_folder_pairs: number, test_pairs: number, groups: number, grouped_files: number, };
+
+export type Concentration = { busiest: number, files: number, changes: number, share: number, };
+
+export type Knowledge = { lines: number, active: number, quiet: number, gone: number, nobody: number, active_share: number, quiet_share: number, gone_share: number, nobody_share: number, };
+
+export type RiskPerson = { window: string, person: PersonRef, state: Presence, last_commit: number | null, commits: number, folders: Array<PersonFolder>, hotspots: Array<PersonHotspot>, files: Array<OnlyFile>, knowledge: PersonKnowledge, lists: { [key in string]: ListPage }, };
+
+export type PersonFolder = { folder: string, lines: number, commits: number, theirs: number, share: number, bus_factor: number, alone: boolean, };
+
+export type PersonHotspot = { path: string, role: string, lines: number, churn: number, complexity: number, theirs: number, share: number, };
+
+export type OnlyFile = { path: string, role: string, lines: number, commits: number, };
+
+export type PersonKnowledge = { code_lines: number, owned_files: number, owned_lines: number, owned_share: number, without_active_now: number, without_active_now_share: number, without_active_after: number, without_active_after_share: number, };
 
 export type CodeOwners = { window: string, text: string, rules: Array<OwnerRule>, basis: CodeOwnersBasis, lists: { [key in string]: ListPage }, };
 

@@ -2,7 +2,7 @@ import { LIST_PARAMS, LIST_TOP_MAX, LISTS, ROLE_WORDS, STRENGTH_WORDS, type List
 import type { Params } from "./source";
 import type { ListPage } from "./types";
 
-const ASKED = ["window", "from", "to", "id", "path", "base", "tag", ...LIST_PARAMS];
+const ASKED = ["window", "from", "to", "id", "path", "base", "tag", "rank", ...LIST_PARAMS];
 
 export const TOP_MAX = LIST_TOP_MAX;
 

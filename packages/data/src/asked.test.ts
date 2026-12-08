@@ -107,6 +107,7 @@ describe("a request's params", () => {
   test("a question keeps only the params its answer depends on", () => {
     expect(askedOf({ window: "all", person: 3, folder: "src/", top: 8, path: "" })).toEqual({ window: "all", top: 8 });
     expect(askedOf({ base: "v1.0.0", tag: "v1.1.0", from: "" })).toEqual({ base: "v1.0.0", tag: "v1.1.0" });
+    expect(askedOf({ window: "1y", rank: "complexity", id: 7 })).toEqual({ window: "1y", rank: "complexity", id: 7 });
     expect(askedOf({ list: "coupling", offset: 50, sort: "-degree", prefix: "src/", roles: "code", other: 1 })).toEqual({ list: "coupling", offset: 50, sort: "-degree", prefix: "src/", roles: "code" });
   });
 });
