@@ -57,6 +57,8 @@ pub struct Totals {
     pub prose_lines: u64,
     pub first_commit: Option<i64>,
     pub last_commit: Option<i64>,
+    pub off_mainline_commits: u64,
+    pub off_mainline_people: u32,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -503,6 +505,8 @@ impl Overview {
                 prose_lines: t.prose_lines,
                 first_commit: t.first_commit,
                 last_commit: t.last_commit,
+                off_mainline_commits: t.off_mainline_commits,
+                off_mainline_people: t.off_mainline_people as u32,
             },
             languages: a
                 .languages()
@@ -781,7 +785,7 @@ impl File {
         let index = a.index();
         let id = file_named(index, path)?;
         let head = index.head.iter().find(|h| h.file == id);
-        let history = index.history_of(id);
+        let history = a.history_of(id);
         let mut coupled: Vec<Coupled> = coupling
             .pairs
             .iter()
@@ -856,6 +860,7 @@ pub struct CommitList {
     pub subjects: Vec<String>,
     pub kind: Vec<u8>,
     pub merge: Vec<bool>,
+    pub mainline: Vec<bool>,
     pub files: Vec<u32>,
     pub added: Vec<Option<u32>>,
     pub removed: Vec<Option<u32>>,
@@ -869,7 +874,15 @@ pub struct CommitPerson {
 }
 
 impl CommitList {
-    pub fn of(index: &Index, cx: &Context<'_>, link: Option<&str>, emails: bool) -> CommitList {
+    /// Every commit of the Index, newest first, each marked as on the default branch or not: `mainline` holds the Mainline bits aligned with `index.commits`, and with none known every commit is marked as on it.
+    pub fn of(
+        index: &Index,
+        mainline: &[u8],
+        cx: &Context<'_>,
+        link: Option<&str>,
+        emails: bool,
+    ) -> CommitList {
+        let on = commitscape_metrics::Mainline::of(mainline);
         let mut out = CommitList {
             link: link.map(str::to_string),
             lines: cx.lines_counted,
@@ -885,15 +898,16 @@ impl CommitList {
             subjects: Vec::with_capacity(index.commits.len()),
             kind: Vec::with_capacity(index.commits.len()),
             merge: Vec::with_capacity(index.commits.len()),
+            mainline: Vec::with_capacity(index.commits.len()),
             files: Vec::with_capacity(index.commits.len()),
             added: Vec::with_capacity(index.commits.len()),
             removed: Vec::with_capacity(index.commits.len()),
         };
         let mut seen: HashMap<Option<AuthorId>, u32> = HashMap::new();
-        for c in index.commits.iter().rev() {
+        for (at, c) in index.commits.iter().enumerate().rev() {
             let who = index.author_of(c);
             let next = seen.len() as u32;
-            let at = *seen.entry(who).or_insert_with(|| {
+            let row = *seen.entry(who).or_insert_with(|| {
                 out.people.push(match who {
                     Some(id) => CommitPerson {
                         person: cx.person(index, id),
@@ -933,7 +947,7 @@ impl CommitList {
             out.ids.push(c.id.to_string());
             out.times.push(c.time + i64::from(c.author_delta));
             out.offsets.push(c.offset_minutes);
-            out.person.push(at);
+            out.person.push(row);
             out.subjects.push(index.subject_of(c).to_string());
             out.kind.push(
                 commitscape_core::CommitKind::EVERY
@@ -942,6 +956,7 @@ impl CommitList {
                     .unwrap_or(0) as u8,
             );
             out.merge.push(c.is_merge());
+            out.mainline.push(on.holds(at));
             out.files.push(c.changes_len);
             out.added
                 .push((cx.lines_counted && counted).then_some(added));
@@ -995,17 +1010,25 @@ pub struct Stats {
 }
 
 impl Stats {
+    /// The headline numbers of a Report at its anchor, counted over the Mainline when `mainline` knows one.
     pub fn of(
         index: &Index,
+        mainline: &[u8],
         anchor: i64,
         options: commitscape_metrics::Options,
         releases: &[(String, i64)],
     ) -> Stats {
-        let all = Analysis::new(index, commitscape_metrics::Window::all(anchor), options);
+        let all = Analysis::on(
+            index,
+            mainline,
+            commitscape_metrics::Window::all(anchor),
+            options,
+        );
         let totals = all.totals();
         let health = all.health(releases, None);
-        let month = Analysis::new(
+        let month = Analysis::on(
             index,
+            mainline,
             commitscape_metrics::Span::Month.window(anchor),
             options,
         );
@@ -1016,8 +1039,7 @@ impl Stats {
             .iter()
             .filter(|h| h.class.is_code())
             .filter(|h| {
-                index
-                    .history_of(h.file)
+                all.history_of(h.file)
                     .is_some_and(|f| f.last_touched < cutoff)
             })
             .map(|h| u64::from(h.loc))

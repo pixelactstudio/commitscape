@@ -87,10 +87,10 @@ pub fn summary(r: &Report) -> Summary {
     };
     let ((contributors, lines), stats) = rayon::join(
         || {
-            let a = Analysis::new(&r.index, Span::All.window(r.anchor), r.options);
+            let a = Analysis::on(&r.index, &r.mainline, Span::All.window(r.anchor), r.options);
             rayon::join(|| a.contributors(), || a.lines_by_person())
         },
-        || api::Stats::of(&r.index, r.anchor, r.options, &r.releases),
+        || api::Stats::of(&r.index, &r.mainline, r.anchor, r.options, &r.releases),
     );
     Summary {
         meta: r.meta(),
@@ -143,12 +143,13 @@ enum Screen {
 
 fn window(
     index: &Index,
+    mainline: &[u8],
     span: Span,
     anchor: i64,
     options: Options,
     cx: &api::Context<'_>,
 ) -> Vec<(String, serde_json::Value)> {
-    let a = Analysis::new(index, span.window(anchor), options);
+    let a = Analysis::on(index, mainline, span.window(anchor), options);
     let shared = api::Shared::of(&a);
     let w = span.label();
     let folders = shared
@@ -241,18 +242,26 @@ pub fn write(r: Report, commits_apart: bool) -> Written {
                 || {
                     Span::EVERY
                         .par_iter()
-                        .flat_map_iter(|&span| window(index, span, r.anchor, r.options, &cx))
+                        .flat_map_iter(|&span| {
+                            window(index, &r.mainline, span, r.anchor, r.options, &cx)
+                        })
                         .collect::<Vec<_>>()
                 },
                 || {
-                    let list = api::CommitList::of(index, &cx, r.commit_link.as_deref(), r.emails);
+                    let list = api::CommitList::of(
+                        index,
+                        &r.mainline,
+                        &cx,
+                        r.commit_link.as_deref(),
+                        r.emails,
+                    );
                     serde_json::to_value(&list).unwrap_or_default()
                 },
             )
         },
         || {
             rayon::join(
-                || api::Stats::of(index, r.anchor, r.options, &r.releases),
+                || api::Stats::of(index, &r.mainline, r.anchor, r.options, &r.releases),
                 || sections::written(&Input::of_report(&r)),
             )
         },

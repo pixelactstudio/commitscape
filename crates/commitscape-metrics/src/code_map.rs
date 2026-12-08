@@ -62,7 +62,7 @@ impl Analysis<'_> {
             );
             leaf.lines = u64::from(h.loc);
             leaf.files = 1;
-            leaf.last_touched = index.history_of(h.file).map_or(0, |f| f.last_touched);
+            leaf.last_touched = self.history_of(h.file).map_or(0, |f| f.last_touched);
             let n = add(&mut nodes, leaf);
             if let Some(slot) = leaf_of.get_mut(h.file.idx()) {
                 *slot = Some(n);
@@ -85,7 +85,7 @@ impl Analysis<'_> {
         let options = self.options();
         let mut counted_for = vec![0u32; nodes.len()];
         let mut made: HashMap<(usize, AuthorId), u32> = HashMap::new();
-        for (n, commit) in self.window_commits().iter().enumerate() {
+        for (n, commit) in self.window_commits().enumerate() {
             if !counts(commit, &options) {
                 continue;
             }

@@ -179,7 +179,7 @@ fn a_reports_stats_are_the_leaderboards_numbers() {
         Ok(i) => i,
         Err(never) => match never {},
     };
-    let stats = commitscape_report::api::Stats::of(&index, ANCHOR, Options::default(), &[]);
+    let stats = commitscape_report::api::Stats::of(&index, &[], ANCHOR, Options::default(), &[]);
     assert_eq!(stats.commits, 5);
     assert_eq!(stats.people, 2);
     assert_eq!(stats.bus_factor, Some(2));
@@ -211,7 +211,7 @@ fn a_months_people_are_all_counted_past_the_ranking_limit() {
         Ok(i) => i,
         Err(never) => match never {},
     };
-    let stats = commitscape_report::api::Stats::of(&index, ANCHOR, Options::default(), &[]);
+    let stats = commitscape_report::api::Stats::of(&index, &[], ANCHOR, Options::default(), &[]);
     assert_eq!((stats.commits_30d, stats.people_30d), (1005, 1005));
 }
 

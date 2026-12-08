@@ -214,7 +214,7 @@ pub fn hotspots(a: &Analysis<'_>, cx: &Context<'_>) -> Vec<Hotspot> {
             lines: loc,
             churn,
             score,
-            last_touched: index.history_of(file).map_or(0, |h| h.last_touched),
+            last_touched: a.history_of(file).map_or(0, |h| h.last_touched),
             owners: owners
                 .get(&file)
                 .map(|o| {
@@ -336,12 +336,17 @@ impl Risk {
     pub fn of(input: &Input<'_>, held: &impl Held, a: &Analysis<'_>, label: &str) -> Risk {
         let index = input.index;
         let cx = input.context(label);
-        let active = active(index, input.anchor);
+        let active = active(index, input.mainline, input.anchor);
         let lines = source_lines(index);
         let shared = held.shared(a);
         let coupling = a.coupling_by_people();
         let support = a.options().coupling_support.max(1);
-        let whole = Analysis::new(index, Window::all(input.anchor), input.options);
+        let whole = Analysis::on(
+            index,
+            input.mainline,
+            Window::all(input.anchor),
+            input.options,
+        );
         let all = held.shared(&whole);
         let mut folders: Vec<FolderOwners> = shared
             .ownership

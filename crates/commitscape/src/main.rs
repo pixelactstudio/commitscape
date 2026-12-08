@@ -426,7 +426,7 @@ pub(crate) fn make_report(
     let tags = repo.release_tags();
     let name = repo_name(&loaded.index);
     let anchor = common.anchor();
-    let extra = commitscape_report::sections::head::of(&loaded.index, anchor);
+    let extra = commitscape_report::sections::head::of(&loaded.index, &mainline.bits, anchor);
     let report = commitscape_report::report::Report {
         name: name.clone(),
         index: loaded.index,

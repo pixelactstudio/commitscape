@@ -137,7 +137,8 @@ fn compared(
     meter.clear();
     let accounts = with_accounts(&repo, &options, &mut loaded.index, None)?;
     let anchor = common.anchor();
-    let mut heads = head::of(&loaded.index, anchor);
+    let mainline = commitscape_index::mainline(&repo, &loaded.index)?;
+    let mut heads = head::of(&loaded.index, &mainline.bits, anchor);
     let name = t
         .remote
         .as_ref()
@@ -159,12 +160,18 @@ fn compared(
         avatars: !common.offline,
         commit_link: commit_link(&repo),
         emails: false,
-        mainline: Vec::new(),
-        arrival: Vec::new(),
+        mainline: mainline.bits,
+        arrival: mainline.arrival,
         release_commits: Vec::new(),
         extra: BTreeMap::new(),
     };
-    let stats = api::Stats::of(&report.index, anchor, report.options, &report.releases);
+    let stats = api::Stats::of(
+        &report.index,
+        &report.mainline,
+        anchor,
+        report.options,
+        &report.releases,
+    );
     let vitals = vitals::Vitals::of(&Input::of_report(&report));
     let (answer, github) = if common.offline {
         (

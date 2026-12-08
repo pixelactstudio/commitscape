@@ -180,6 +180,7 @@ fn read(
     let mut loaded = load(&repo, &options, &mut |p| meter.show(p))?;
     meter.clear();
     let accounts = with_accounts(&repo, &options, &mut loaded.index, None)?;
+    let mainline = commitscape_index::mainline(&repo, &loaded.index)?;
     let report = Report {
         name: String::new(),
         index: loaded.index,
@@ -196,8 +197,8 @@ fn read(
         avatars: false,
         commit_link: commit_link(&repo),
         emails: false,
-        mainline: Vec::new(),
-        arrival: Vec::new(),
+        mainline: mainline.bits,
+        arrival: mainline.arrival,
         release_commits: Vec::new(),
         extra: BTreeMap::new(),
     };

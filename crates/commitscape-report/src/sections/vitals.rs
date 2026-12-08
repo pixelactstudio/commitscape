@@ -93,7 +93,12 @@ impl Vitals {
     /// A repository's Vitals at the anchor, over its whole history: Status, Maintainers, Bus Factor, release rhythm, the 90-day trend, 24 calendar months of commits and people, and the share of code older than a year.
     pub fn of(input: &Input<'_>) -> Vitals {
         let anchor = input.anchor;
-        let a = Analysis::new(input.index, Window::all(anchor), input.options);
+        let a = Analysis::on(
+            input.index,
+            input.mainline,
+            Window::all(anchor),
+            input.options,
+        );
         let health = a.health(input.releases, None);
         let cx = input.context("all");
         let last = Month::of(anchor).0;
@@ -101,7 +106,7 @@ impl Vitals {
         let mut months: Vec<(u32, HashSet<AuthorId>)> =
             (first..=last).map(|_| (0, HashSet::new())).collect();
         let mut last_commit: Option<i64> = None;
-        for c in input.index.commits.iter() {
+        for c in a.history_commits() {
             if c.is_merge() || c.time > anchor {
                 continue;
             }

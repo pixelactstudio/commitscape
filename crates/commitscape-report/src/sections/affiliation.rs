@@ -116,12 +116,13 @@ fn share(part: u32, whole: u32) -> f64 {
 }
 
 impl Affiliation {
-    /// Who does the work over the 365 days to the anchor: each person's non-Merge commits counted once under the domain of the address they used most, with personal mail providers apart and small domains as other. Worked out from an Index that still holds email addresses; it never writes one.
-    pub fn of(index: &Index, anchor: i64) -> Affiliation {
+    /// Who does the work over the 365 days to the anchor, on the Mainline when `mainline` knows one: each person's non-Merge commits counted once under the domain of the address they used most, with personal mail providers apart and small domains as other. Worked out from an Index that still holds email addresses; it never writes one.
+    pub fn of(index: &Index, mainline: &[u8], anchor: i64) -> Affiliation {
         let since = anchor - DAYS * DAY;
+        let on = commitscape_metrics::Mainline::of(mainline);
         let mut people: HashMap<AuthorId, HashMap<String, u32>> = HashMap::new();
-        for c in index.commits.iter() {
-            if c.is_merge() || c.time <= since || c.time > anchor {
+        for (at, c) in index.commits.iter().enumerate() {
+            if c.is_merge() || c.time <= since || c.time > anchor || !on.holds(at) {
                 continue;
             }
             let Some(person) = index.author_of(c) else {
@@ -284,7 +285,7 @@ mod tests {
         commits.extend(times(2, 30, ("Cy", "cy@gmail.com")));
         commits.extend(times(1, 40, ("Dee", "dee@tiny.dev")));
         commits.extend(times(5, 400, ("Old", "old@acme.com")));
-        let a = Affiliation::of(&index_of(&commits), ANCHOR);
+        let a = Affiliation::of(&index_of(&commits), &[], ANCHOR);
         assert_eq!(a.since, ANCHOR - 365 * DAY);
         assert_eq!(a.commits, 13);
         assert_eq!(
@@ -308,7 +309,7 @@ mod tests {
         commits.extend(times(1, 10, ("Cy", "cy@corp.com")));
         commits.extend(times(1, 10, ("Dee", "dee@corp.com")));
         commits.extend(times(29, 10, ("Eve", "eve@yahoo.com")));
-        let a = Affiliation::of(&index_of(&commits), ANCHOR);
+        let a = Affiliation::of(&index_of(&commits), &[], ANCHOR);
         assert_eq!(a.commits, 50);
         assert!(a.domains.is_empty());
         assert_eq!(a.other_commits, 12);
@@ -323,7 +324,7 @@ mod tests {
         commits.extend(times(1, 10, ("Bob", "bob@acme.com")));
         commits.extend(times(4, 10, ("Bob", "bob@gmail.com")));
         let mailmap = b"Ada <ada@acme.com> <ada@gmail.com>\nBob <bob@gmail.com> <bob@acme.com>\n";
-        let a = Affiliation::of(&mapped(&commits, mailmap), ANCHOR);
+        let a = Affiliation::of(&mapped(&commits, mailmap), &[], ANCHOR);
         assert_eq!(a.commits, 10);
         assert_eq!(a.personal_commits, 5);
         assert_eq!(a.other_commits, 5);
@@ -336,7 +337,7 @@ mod tests {
         commits.extend(times(3, 10, ("Bob", "bob@acme.com")));
         commits.extend(times(4, 10, ("Cy", "cy@gmail.com")));
         commits.extend(times(3, 10, ("Dee", "dee@gmail.com")));
-        let a = Affiliation::of(&index_of(&commits), ANCHOR);
+        let a = Affiliation::of(&index_of(&commits), &[], ANCHOR);
         assert_eq!(a.domains.len(), 1);
         assert_eq!(a.domains[0].share, 0.462);
         assert_eq!(a.lead, None);
@@ -348,13 +349,13 @@ mod tests {
         commits.extend(times(2, 10, ("Bob", "bob@acme.com")));
         commits.extend(times(5, 10, ("dependabot[bot]", "bot@acme.com")));
         let index = index_of(&commits);
-        let a = Affiliation::of(&index, ANCHOR);
+        let a = Affiliation::of(&index, &[], ANCHOR);
         assert_eq!(a.commits, 5);
         assert_eq!(a.domains[0].people, 2);
         let written = serde_json::to_string(&a).unwrap_or_default();
         assert!(written.contains("acme.com"));
         assert!(!written.contains('@'), "{written}");
-        let empty = Affiliation::of(&index_of(&[]), ANCHOR);
+        let empty = Affiliation::of(&index_of(&[]), &[], ANCHOR);
         assert_eq!(empty.commits, 0);
         assert!(empty.domains.is_empty());
         assert_eq!(empty.lead, None);

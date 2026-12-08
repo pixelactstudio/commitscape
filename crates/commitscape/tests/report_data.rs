@@ -26,15 +26,19 @@ fn gunzip(path: &std::path::Path) -> serde_json::Value {
 }
 
 fn report_data(args: &[&str]) -> serde_json::Value {
+    report_of("ownership", args)
+}
+
+fn report_of(name: &str, args: &[&str]) -> serde_json::Value {
     let dir = tempfile::tempdir().expect("a temporary directory");
-    let out = dir.path().join("ownership.json.gz");
+    let out = dir.path().join("report.json.gz");
     let run = Command::new(env!("CARGO_BIN_EXE_commitscape"))
         .env("COMMITSCAPE_TELEMETRY", "0")
         .args(["report", "--no-cache", "--offline", "--window", "all"])
         .args(args)
         .arg("--out")
         .arg(&out)
-        .arg(fixture("ownership"))
+        .arg(fixture(name))
         .output()
         .expect("running commitscape");
     assert!(
@@ -190,5 +194,50 @@ fn the_commit_list_says_a_commit_with_no_counted_change_was_not_counted() {
     assert_eq!(
         row("add sixty files"),
         (serde_json::Value::Null, serde_json::Value::Null)
+    );
+}
+
+#[test]
+fn a_report_counts_the_branch_checked_out_and_says_what_it_left_out() {
+    let report = report_of("stray", &["--no-emails", "--anchor", "1704499200"]);
+    assert_eq!(report["stats"]["commits"], 4);
+    assert_eq!(report["stats"]["people"], 2);
+    let overview = &report["data"]["/api/overview?window=all"];
+    let totals = &overview["totals"];
+    assert_eq!(totals["commits"], 4);
+    assert_eq!(totals["merges"], 0);
+    assert_eq!(totals["people"], 2);
+    assert_eq!(totals["off_mainline_commits"], 2);
+    assert_eq!(totals["off_mainline_people"], 1);
+    let people: Vec<(&str, u64)> = report["data"]["/api/people?window=all"]["people"]
+        .as_array()
+        .expect("people")
+        .iter()
+        .map(|p| {
+            (
+                p["person"]["name"].as_str().unwrap_or(""),
+                p["commits"].as_u64().unwrap_or(0),
+            )
+        })
+        .collect();
+    assert_eq!(people, vec![("Alice Example", 3), ("Bob Example", 1)]);
+    let list = &report["data"]["/api/commits?"];
+    let on: Vec<(&str, bool)> = list["subjects"]
+        .as_array()
+        .expect("subjects")
+        .iter()
+        .zip(list["mainline"].as_array().expect("mainline"))
+        .map(|(s, m)| (s.as_str().unwrap_or(""), m.as_bool().unwrap_or(false)))
+        .collect();
+    assert_eq!(
+        on,
+        vec![
+            ("notes 3", true),
+            ("main 4", true),
+            ("notes 3", false),
+            ("wip 2", false),
+            ("main 1", true),
+            ("main 0", true),
+        ]
     );
 }

@@ -182,7 +182,6 @@ impl Analysis<'_> {
         };
         for c in self
             .window_commits()
-            .iter()
             .filter(|c| !c.is_merge())
             .filter(|c| who.is_none_or(|w| index.author_of(c) == Some(w)))
         {
@@ -200,7 +199,6 @@ impl Analysis<'_> {
         let window = self.window();
         let commits: Vec<&CommitMeta> = self
             .window_commits()
-            .iter()
             .filter(|c| !c.is_merge())
             .filter(|c| who.is_none_or(|w| index.author_of(c) == Some(w)))
             .collect();
@@ -283,7 +281,7 @@ impl Analysis<'_> {
         let people: Vec<AuthorId> = contributors.iter().take(top).map(|c| c.author).collect();
         let index = self.index();
         let mut days = vec![vec![0u32; people.len() + 1]; pulse.days.len()];
-        for c in self.window_commits().iter().filter(|c| !c.is_merge()) {
+        for c in self.window_commits().filter(|c| !c.is_merge()) {
             let column = index
                 .author_of(c)
                 .and_then(|a| people.iter().position(|&p| p == a))

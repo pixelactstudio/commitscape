@@ -52,6 +52,7 @@ pub fn standard(pack: &Pack) -> Vec<(String, Value)> {
     let mut out = Vec::new();
     if let Some(stats) = value(api::Stats::of(
         &pack.index,
+        &pack.mainline,
         pack.anchor,
         pack.options,
         &pack.releases,
@@ -68,7 +69,12 @@ pub fn standard(pack: &Pack) -> Vec<(String, Value)> {
     }
     for span in SPANS {
         let label = span.label();
-        let a = Analysis::new(&pack.index, span.window(pack.anchor), pack.options);
+        let a = Analysis::on(
+            &pack.index,
+            &pack.mainline,
+            span.window(pack.anchor),
+            pack.options,
+        );
         let shared = api::Shared::of(&a);
         let cx = api::Context {
             window: label,

@@ -136,15 +136,19 @@ impl Held for Fresh {
     }
 }
 
-/// The people who are Active at the anchor: each Author Identity, never a Bot, with a non-Merge Commit in the 180 days up to it.
-pub fn active(index: &Index, anchor: i64) -> HashSet<AuthorId> {
+/// The people who are Active at the anchor: each Author Identity, never a Bot, with a non-Merge Commit in the 180 days up to it, on the Mainline when `mainline` knows one.
+pub fn active(index: &Index, mainline: &[u8], anchor: i64) -> HashSet<AuthorId> {
     let since = anchor - ACTIVE_DAYS * 86_400;
     let start = index.commits.partition_point(|c| c.time < since);
+    let on = commitscape_metrics::Mainline::of(mainline);
     index
         .commits
         .get(start..)
         .unwrap_or(&[])
         .iter()
+        .enumerate()
+        .filter(|(n, _)| on.holds(start + n))
+        .map(|(_, c)| c)
         .filter(|c| c.time <= anchor && !c.is_merge())
         .filter_map(|c| index.author_of(c))
         .filter(|&id| !index.authors.is_bot(id))
@@ -221,7 +225,7 @@ pub fn answer(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) ->
         releases::PATH => value(releases::answer(input, asked)),
         _ if WINDOWED.contains(&path) => {
             let (label, window) = window_of(input.anchor, asked)?;
-            let a = Analysis::new(input.index, window, input.options);
+            let a = Analysis::on(input.index, input.mainline, window, input.options);
             windowed(input, held, &a, &label, path, asked)
         }
         _ => None,
@@ -356,7 +360,7 @@ mod tests {
                 Ok(i) => i,
                 Err(never) => match never {},
             };
-        let head = head::of(&index, 1_751_328_000);
+        let head = head::of(&index, &[], 1_751_328_000);
         let keys: Vec<&str> = head.keys().map(String::as_str).collect();
         assert_eq!(keys, HEAD_KEYS);
         let input = Input {

@@ -155,7 +155,6 @@ impl Analysis<'_> {
     pub fn changeset_sizes(&self) -> ChangesetSizes {
         let mut sizes: Vec<u32> = self
             .window_commits()
-            .iter()
             .filter(|c| !c.is_merge())
             .map(|c| c.changes_len)
             .collect();

@@ -33,8 +33,9 @@ pub struct OrgRow {
 /// The people of `/api/people?window=90d`, as Org rows hold them: each with their commits, the first fifty.
 pub fn people(input: &Input<'_>, held: &impl Held) -> Vec<api::PersonCommits> {
     let label = PEOPLE_WINDOW.label();
-    let a = Analysis::new(
+    let a = Analysis::on(
         input.index,
+        input.mainline,
         PEOPLE_WINDOW.window(input.anchor),
         input.options,
     );

@@ -295,7 +295,7 @@ pub fn build(args: ExportArgs) -> anyhow::Result<()> {
         anchor,
         ..
     } = r;
-    let head = commitscape_report::sections::head::of(&loaded.index, anchor);
+    let head = commitscape_report::sections::head::of(&loaded.index, &mainline.bits, anchor);
     std::fs::write(args.out.join("sections.json"), serde_json::to_vec(&head)?)?;
     let report = Report {
         name: repo_name(&loaded.index),
@@ -309,7 +309,7 @@ pub fn build(args: ExportArgs) -> anyhow::Result<()> {
         avatars: !args.common.offline,
         commit_link: commit_link(&repo),
         emails: false,
-        mainline: Vec::new(),
+        mainline: mainline.bits.clone(),
         arrival: Vec::new(),
         release_commits: Vec::new(),
         extra: Default::default(),

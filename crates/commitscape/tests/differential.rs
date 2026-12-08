@@ -281,6 +281,31 @@ impl Repo {
         self.git(&["branch", "-q", "-D", &side], PEOPLE[0]);
     }
 
+    fn stray(&mut self, rng: &mut Rng) {
+        self.sides += 1;
+        let side = format!("stray{}", self.sides);
+        self.git(&["checkout", "-q", "-b", &side], PEOPLE[0]);
+        self.change(rng, &BTreeSet::new());
+        let made = self.git(&["rev-parse", "HEAD"], PEOPLE[0]);
+        self.git(&["checkout", "-q", "main"], PEOPLE[0]);
+        if rng.one_in(2) {
+            self.clock += 3600;
+            let who = *rng.pick(&PEOPLE);
+            let picked = self.run(
+                &[
+                    "cherry-pick",
+                    "--allow-empty",
+                    "--keep-redundant-commits",
+                    &made,
+                ],
+                who,
+            );
+            if !picked.status.success() {
+                self.git(&["cherry-pick", "--abort"], who);
+            }
+        }
+    }
+
     fn force_push(&mut self, rng: &mut Rng) -> bool {
         let depth = self.depth();
         if depth < 3 {
@@ -990,6 +1015,23 @@ fn compare(seed: u64, log: &[String], site: &mut Site, repo: &Path, built: &Buil
     ));
     let at = format!("seed {seed} after {}", log.join(", "));
     assert!(found.is_empty(), "{at}:\n{found}");
+    let on_main = Command::new("git")
+        .current_dir(repo)
+        .args(["rev-list", "--count", "--no-merges", "HEAD"])
+        .output()
+        .expect("git");
+    let on_main: u64 = String::from_utf8_lossy(&on_main.stdout)
+        .trim()
+        .parse()
+        .expect("a count");
+    let meta: Value =
+        serde_json::from_slice(&std::fs::read(built.out.join("meta.json")).expect("a meta"))
+            .expect("JSON");
+    assert_eq!(
+        meta["stats"]["commits"].as_u64(),
+        Some(on_main),
+        "{at}: the Report counts the commits HEAD reaches, merges left out"
+    );
     if na == nb {
         let meta = |dir: &Path| std::fs::read(dir.join("meta.json")).expect("written");
         assert!(
@@ -1031,9 +1073,13 @@ fn run(seed: u64, steps: usize) {
     for step in 0..steps {
         let roll = rng.below(100);
         let op = match roll {
-            0..=34 => {
+            0..=30 => {
                 repo.change(&mut rng, &BTreeSet::new());
                 "commit"
+            }
+            31..=34 => {
+                repo.stray(&mut rng);
+                "stray branch"
             }
             35..=41 => {
                 if !repo.rename(&mut rng) {

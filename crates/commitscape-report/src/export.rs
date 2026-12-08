@@ -506,12 +506,13 @@ struct Snapshot {
 }
 
 fn write_snapshot(dir: &Path, e: &Export<'_>) -> std::io::Result<()> {
-    let a = Analysis::new(e.index, Window::all(e.anchor), e.options);
+    let a = Analysis::on(e.index, e.mainline.bits, Window::all(e.anchor), e.options);
+    let totals = a.totals();
     let snapshot = Snapshot {
-        commits: e.index.span.commits,
-        merges: e.index.span.merges,
-        oldest: e.index.span.oldest,
-        newest: e.index.span.newest,
+        commits: totals.commits,
+        merges: totals.merges,
+        oldest: totals.first_commit,
+        newest: totals.last_commit,
         languages: a
             .languages()
             .languages

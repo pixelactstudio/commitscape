@@ -56,7 +56,13 @@ pub fn run(args: HealthArgs) -> anyhow::Result<()> {
             .collect()
     });
     let anchor = now();
-    let analysis = Analysis::new(&loaded.index, Window::all(anchor), args.common.metrics());
+    let mainline = commitscape_index::mainline(&repo, &loaded.index)?;
+    let analysis = Analysis::on(
+        &loaded.index,
+        &mainline.bits,
+        Window::all(anchor),
+        args.common.metrics(),
+    );
     let health = analysis.health(&repo.version_tags(), issues.as_deref());
 
     let mut out = std::io::stdout().lock();

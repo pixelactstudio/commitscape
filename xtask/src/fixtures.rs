@@ -164,6 +164,7 @@ pub fn build(force: bool) -> Result<()> {
     renames(&dir)?;
     bulk(&dir)?;
     merges(&dir)?;
+    stray(&dir)?;
     conflict(&dir)?;
     rhythm(&dir)?;
     lines(&dir)?;
@@ -360,6 +361,28 @@ fn merges(dir: &Path) -> Result<()> {
             ("GIT_AUTHOR_DATE", stamp.clone()),
             ("GIT_COMMITTER_NAME", ALICE.name.to_string()),
             ("GIT_COMMITTER_EMAIL", ALICE.email.to_string()),
+            ("GIT_COMMITTER_DATE", stamp),
+        ],
+    )?;
+    Ok(())
+}
+
+fn stray(dir: &Path) -> Result<()> {
+    let mut fx = Fx::init(dir.join("stray"))?;
+    fx.commit_touching(ALICE, "main 0", &[("main.txt", "0\n")])?;
+    fx.commit_touching(ALICE, "main 1", &[("main.txt", "1\n")])?;
+    fx.git(&["checkout", "-q", "-b", "wip"])?;
+    fx.commit_touching(CAROL_PLAIN, "wip 2", &[("wip.txt", "2\n")])?;
+    fx.commit_touching(BOB, "notes 3", &[("notes.txt", "3\n")])?;
+    let picked = fx.git(&["rev-parse", "HEAD"])?.trim().to_string();
+    fx.git(&["checkout", "-q", "main"])?;
+    fx.commit_touching(ALICE, "main 4", &[("main.txt", "4\n")])?;
+    let stamp = format!("{} +0000", EPOCH + fx.day * DAY);
+    fx.git_env(
+        &["cherry-pick", &picked],
+        &[
+            ("GIT_COMMITTER_NAME", BOB.name.to_string()),
+            ("GIT_COMMITTER_EMAIL", BOB.email.to_string()),
             ("GIT_COMMITTER_DATE", stamp),
         ],
     )?;

@@ -8,7 +8,7 @@ use commitscape_forge::{GitHubClient, Remote};
 use commitscape_index::blame::{blame_lines, BlameFile};
 use commitscape_index::lines::hunks;
 use commitscape_index::{load, BlameSource, GixRepo, RepoSource, TreeChange};
-use commitscape_metrics::{is_lockfile, skipped_files, Analysis, Span};
+use commitscape_metrics::{is_lockfile, skipped_files, Analysis, Span, ON_MAINLINE};
 use commitscape_report::api::{self, PersonRef};
 use commitscape_report::sections::{active, risk};
 use serde::Serialize;
@@ -563,12 +563,31 @@ pub fn run(args: ReviewArgs) -> anyhow::Result<()> {
             .retain(|c| !own.contains(&c.id));
     }
     let index = &loaded.index;
+    let mainline: Vec<u8> = match repo.ancestors(&[base_tip])? {
+        Some(reached) => index
+            .commits
+            .iter()
+            .map(|c| {
+                if reached.contains(&c.id) {
+                    ON_MAINLINE
+                } else {
+                    0
+                }
+            })
+            .collect(),
+        None => Vec::new(),
+    };
     let anchor = match args.common.anchor {
         Some(anchor) => anchor,
         None => repo.commit_time(base_tip)?,
     };
     let label = args.window.label();
-    let a = Analysis::new(index, args.window.window(anchor), args.common.metrics());
+    let a = Analysis::on(
+        index,
+        &mainline,
+        args.window.window(anchor),
+        args.common.metrics(),
+    );
     let mut logins = api::login_of(&api::logins(index, &accounts));
     let colours = api::colours(index);
     let (lines, total_lines) = blamed_lines(&repo, index, base, &changes)?;
@@ -579,7 +598,7 @@ pub fn run(args: ReviewArgs) -> anyhow::Result<()> {
         &lines,
         total_lines,
         &commits,
-        &active(index, anchor),
+        &active(index, &mainline, anchor),
         &mut logins,
         args.author.as_deref(),
         args.reviewers,

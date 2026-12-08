@@ -38,13 +38,14 @@ pub struct CodeownersArgs {
 /// A CODEOWNERS file for an Index: each person by their GitHub login, else by their email address.
 fn written(
     index: &Index,
+    mainline: &[u8],
     accounts: &std::collections::HashMap<String, String>,
     window: Span,
     common: &Common,
 ) -> String {
     let anchor = common.anchor();
     let login_of = api::login_of(&api::logins(index, accounts));
-    let a = Analysis::new(index, window.window(anchor), common.metrics());
+    let a = Analysis::on(index, mainline, window.window(anchor), common.metrics());
     let name = |id: AuthorId| {
         login_of.get(&id).map(|l| format!("@{l}")).or_else(|| {
             index
@@ -54,7 +55,11 @@ fn written(
                 .filter(|e| e.contains('@'))
         })
     };
-    let rules = codeowners::rules(&a.ownership().directories, &active(index, anchor), name);
+    let rules = codeowners::rules(
+        &a.ownership().directories,
+        &active(index, mainline, anchor),
+        name,
+    );
     codeowners::text(window.label(), true, &rules)
 }
 
@@ -67,7 +72,14 @@ pub fn run(args: CodeownersArgs) -> anyhow::Result<()> {
     let mut loaded = load(&repo, &options, &mut |p| meter.show(p))?;
     meter.clear();
     let accounts = with_accounts(&repo, &options, &mut loaded.index, None)?;
-    let text = written(&loaded.index, &accounts, args.window, &args.common);
+    let mainline = commitscape_index::mainline(&repo, &loaded.index)?;
+    let text = written(
+        &loaded.index,
+        &mainline.bits,
+        &accounts,
+        args.window,
+        &args.common,
+    );
     if args.check {
         let at = args
             .out

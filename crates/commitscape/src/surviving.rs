@@ -119,7 +119,8 @@ pub fn run(args: SurvivingArgs) -> anyhow::Result<()> {
     }
     let index = &loaded.index;
     let added = if count_lines {
-        Some(added_by_person(index, metrics)?)
+        let mainline = commitscape_index::mainline(&repo, index)?;
+        Some(added_by_person(index, &mainline.bits, metrics)?)
     } else {
         None
     };
@@ -239,9 +240,10 @@ pub fn run(args: SurvivingArgs) -> anyhow::Result<()> {
 
 fn added_by_person(
     index: &Index,
+    mainline: &[u8],
     metrics: commitscape_metrics::Options,
 ) -> anyhow::Result<HashMap<AuthorId, u64>> {
-    let analysis = Analysis::new(index, Window::all(now()), metrics);
+    let analysis = Analysis::on(index, mainline, Window::all(now()), metrics);
     Ok(analysis
         .lines_by_person()
         .into_iter()

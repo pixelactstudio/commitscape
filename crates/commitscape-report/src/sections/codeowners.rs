@@ -138,7 +138,7 @@ impl CodeOwners {
     pub fn of(input: &Input<'_>, held: &impl Held, a: &Analysis<'_>, label: &str) -> CodeOwners {
         let index = input.index;
         let cx = input.context(label);
-        let active = active(index, input.anchor);
+        let active = active(index, input.mainline, input.anchor);
         let shared = held.shared(a);
         let rules = rules(&shared.ownership.directories, &active, |id| {
             input.login_of.get(&id).map(|l| format!("@{l}"))
@@ -214,7 +214,11 @@ mod tests {
                 .map(|l| format!("@{l}"))
                 .or_else(|| index.authors.get(id).map(|a| a.email.to_string()))
         };
-        let found = rules(&a.ownership().directories, &active(&index, ANCHOR), name);
+        let found = rules(
+            &a.ownership().directories,
+            &active(&index, &[], ANCHOR),
+            name,
+        );
         let text = text("all", true, &found);
         assert_eq!(
             lines(&text),
@@ -238,13 +242,13 @@ mod tests {
             .index();
         let a = Analysis::new(&index, Window::all(ANCHOR), Options::default());
         let ownership = a.ownership();
-        let named = rules(&ownership.directories, &active(&index, ANCHOR), |id| {
+        let named = rules(&ownership.directories, &active(&index, &[], ANCHOR), |id| {
             index.authors.get(id).map(|a| a.name.to_string())
         });
         assert_eq!(named.len(), 1);
         assert_eq!(named[0].pattern, "*");
         assert_eq!(named[0].names, ["Ann", "Bob", "Cat"]);
-        let at_most_one = rules(&ownership.directories, &active(&index, ANCHOR), |id| {
+        let at_most_one = rules(&ownership.directories, &active(&index, &[], ANCHOR), |id| {
             (id == id_of(&index, CAT)).then(|| "cat".to_string())
         });
         assert_eq!(at_most_one[0].names, ["cat"]);
