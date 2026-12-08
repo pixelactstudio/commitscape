@@ -400,3 +400,157 @@ fn dependency_groups_and_a_requirements_folder_are_read() {
         .iter()
         .all(|d| !d.dev));
 }
+
+fn listed(path: &str, text: &str) -> Vec<(String, String, bool)> {
+    let mut found: Vec<(String, String, bool)> = parse(path, text.as_bytes())
+        .into_iter()
+        .map(|d| (d.name, d.wanted, d.dev))
+        .collect();
+    found.sort();
+    found
+}
+
+#[test]
+fn workflows_and_actions_declare_what_they_use_and_pin_by_the_tag_comment() {
+    let workflow = "jobs:\n  test:\n    steps:\n      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n      - uses: ./local\n      - uses: docker://alpine:3\n      - name: Node\n        uses: \"actions/setup-node@v4\"\n      - uses: github/codeql-action/init@v3.27.0\n  call:\n    uses: acme/shared/.github/workflows/ci.yml@main\n";
+    assert!(is_manifest(".github/workflows/ci.yml"));
+    assert!(is_manifest("actions/deps/action.yml"));
+    assert!(!is_manifest(".github/dependabot.yml"));
+    assert!(!is_manifest("ci/workflows/ci.yml"));
+    assert_eq!(
+        listed(".github/workflows/ci.yml", workflow),
+        vec![
+            d("acme/shared", "main", true),
+            d(
+                "actions/checkout",
+                "11d5960a326750d5838078e36cf38b85af677262",
+                true
+            ),
+            d("actions/setup-node", "v4", true),
+            d("github/codeql-action", "v3.27.0", true),
+        ]
+    );
+    let mut pins = resolve(".github/workflows/ci.yml", workflow.as_bytes());
+    pins.sort();
+    assert_eq!(
+        pins,
+        vec![
+            r(Ecosystem::Actions, "actions/checkout", "v4.4.0"),
+            r(Ecosystem::Actions, "github/codeql-action", "v3.27.0"),
+        ]
+    );
+}
+
+#[test]
+fn gemfiles_read_groups_and_skip_gems_from_git_or_a_path() {
+    let gemfile = "source 'https://rubygems.org'\ngem 'rails', '~> 7.1', '>= 7.1.2'\ngem \"pg\"\ngem 'local', path: '../local'\ngem 'fork', git: 'https://example.com/fork'\ngem 'rubocop', require: false, group: :development\ngroup :development, :test do\n  gem 'rspec'\nend\nplatforms :jruby do\n  gem 'jdbc'\nend\n";
+    assert_eq!(
+        listed("Gemfile", gemfile),
+        vec![
+            d("jdbc", "", false),
+            d("pg", "", false),
+            d("rails", "~> 7.1, >= 7.1.2", false),
+            d("rspec", "", true),
+            d("rubocop", "", true),
+        ]
+    );
+    let lock = "GIT\n  remote: https://example.com/fork\n  specs:\n    fork (0.1.0)\n\nGEM\n  remote: https://rubygems.org/\n  specs:\n    nokogiri (1.16.0-x86_64-linux)\n      racc (~> 1.4)\n    rails (7.1.3)\n\nPLATFORMS\n  ruby\n";
+    let mut found = resolve("Gemfile.lock", lock.as_bytes());
+    found.sort();
+    assert_eq!(
+        found,
+        vec![
+            r(Ecosystem::RubyGems, "nokogiri", "1.16.0"),
+            r(Ecosystem::RubyGems, "rails", "7.1.3"),
+        ]
+    );
+}
+
+#[test]
+fn composer_reads_require_and_its_lock_without_platform_packages() {
+    let manifest = r#"{"name":"acme/app","require":{"php":">=8.1","ext-json":"*","symfony/console":"^6.4"},"require-dev":{"PHPUnit/PHPUnit":"^10"}}"#;
+    assert_eq!(
+        listed("composer.json", manifest),
+        vec![
+            d("phpunit/phpunit", "^10", true),
+            d("symfony/console", "^6.4", false),
+        ]
+    );
+    let lock = r#"{"packages":[{"name":"symfony/console","version":"v6.4.3"},{"name":"acme/fork","version":"dev-main"}],"packages-dev":[{"name":"phpunit/phpunit","version":"10.5.9"}]}"#;
+    let mut found = resolve("composer.lock", lock.as_bytes());
+    found.sort();
+    assert_eq!(
+        found,
+        vec![
+            r(Ecosystem::Composer, "phpunit/phpunit", "10.5.9"),
+            r(Ecosystem::Composer, "symfony/console", "6.4.3"),
+        ]
+    );
+}
+
+#[test]
+fn dotnet_projects_read_package_references_and_central_versions() {
+    let project = r#"<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="Serilog">
+      <Version>[3.1.1]</Version>
+    </PackageReference>
+    <PackageReference Include="StyleCop.Analyzers" Version="1.1.118" PrivateAssets="all" />
+    <PackageReference Include="Polly" />
+    <PackageReference Update="Ignored" Version="1.0.0" />
+  </ItemGroup>
+</Project>"#;
+    assert_eq!(
+        listed("src/App/App.csproj", project),
+        vec![
+            d("Newtonsoft.Json", "13.0.3", false),
+            d("Polly", "", false),
+            d("Serilog", "3.1.1", false),
+            d("StyleCop.Analyzers", "1.1.118", true),
+        ]
+    );
+    let props = r#"<Project><ItemGroup><PackageVersion Include="Polly" Version="8.2.0" /></ItemGroup></Project>"#;
+    assert_eq!(
+        listed("Directory.Packages.props", props),
+        vec![d("Polly", "8.2.0", false)]
+    );
+    let lock = r#"{"version":1,"dependencies":{"net8.0":{"Polly":{"type":"Direct","requested":"[8.2.0, )","resolved":"8.2.0"},"App.Core":{"type":"Project"}}}}"#;
+    assert_eq!(
+        resolve("packages.lock.json", lock.as_bytes()),
+        vec![r(Ecosystem::NuGet, "Polly", "8.2.0")]
+    );
+}
+
+#[test]
+fn poms_resolve_properties_and_leave_out_their_own_modules_and_plugins() {
+    let pom = r#"<project>
+  <parent><groupId>org.acme</groupId><artifactId>parent</artifactId><version>1</version></parent>
+  <artifactId>app</artifactId>
+  <properties><jackson.version>2.17.0</jackson.version></properties>
+  <!-- <dependency><groupId>x</groupId><artifactId>commented</artifactId></dependency> -->
+  <dependencies>
+    <dependency><groupId>com.fasterxml.jackson.core</groupId><artifactId>jackson-databind</artifactId><version>${jackson.version}</version></dependency>
+    <dependency><groupId>org.acme</groupId><artifactId>core</artifactId><version>${project.version}</version></dependency>
+    <dependency><groupId>junit</groupId><artifactId>junit</artifactId><version>4.13.2</version><scope>test</scope>
+      <exclusions><exclusion><groupId>org.hamcrest</groupId><artifactId>hamcrest-core</artifactId></exclusion></exclusions></dependency>
+  </dependencies>
+  <build><plugins><plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId>
+    <dependencies><dependency><groupId>p</groupId><artifactId>plugin-dep</artifactId><version>1</version></dependency></dependencies></plugin></plugins></build>
+</project>"#;
+    assert_eq!(
+        listed("pom.xml", pom),
+        vec![
+            d(
+                "com.fasterxml.jackson.core:jackson-databind",
+                "2.17.0",
+                false
+            ),
+            d("junit:junit", "4.13.2", true),
+        ]
+    );
+    assert_eq!(
+        commitscape_forge::manifests::own_name("pom.xml", pom.as_bytes()),
+        Some((Ecosystem::Maven, "org.acme:app".to_string()))
+    );
+}

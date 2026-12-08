@@ -101,6 +101,18 @@ _Avoid_: company, employer, sponsor.
 A package declared in one of a repository's manifests at HEAD, counted once per ecosystem and name, with every manifest that declares it. Dependencies of dependencies are not listed.
 _Avoid_: package, requirement, transitive dependency.
 
+**Behind**:
+How far a Direct dependency's version in use (the lockfile's, else an exact one in the manifest) is from the latest stable release on its registry: by majors, minors or patches (a leading 0 counts the next number as the major), how many stable releases came between, and how many days the latest came after it. A range in the manifest only says whether it allows the latest major.
+_Avoid_: outdated, stale, drift.
+
+**Priority**:
+What to do about a Direct dependency, with its reasons: act (a known vulnerability in the version in use, or deprecated or archived at run time), plan (deprecated or archived in development, abandoned at run time, or two or more majors behind at run time), watch (one person, quiet, abandoned in development, or a major behind), fine, or unknown when neither its upstream nor its versions are known.
+_Avoid_: severity, risk score, health.
+
+**Manifest history**:
+Every commit on the default branch that changed a manifest, over the whole history: when each Direct dependency was first added and by whom, when one was removed (no manifest holds it any more), and each bump of its version, with how many of those bumps a Bot made.
+_Avoid_: dependency churn, upgrade log.
+
 ### What we measure it over
 
 **Window**:

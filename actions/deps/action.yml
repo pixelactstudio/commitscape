@@ -1,7 +1,8 @@
 name: commitscape dependency watch
 description: >-
-  Keeps one issue listing the direct dependencies that need a look: retired,
-  abandoned, or kept by one person.
+  Keeps one issue listing the direct dependencies to act on (a known
+  vulnerability, or deprecated or archived at run time) or plan for
+  (abandoned, or majors behind), with why.
 branding:
   icon: package
   color: blue
@@ -22,6 +23,11 @@ inputs:
   label:
     description: The label the issue gets. It is created when the repository lacks it.
     default: dependencies
+  fail-on:
+    description: >-
+      Fails the job, after the issue is written, when any dependency is at
+      this priority or above: act, or plan. Leave it empty never to fail.
+    default: ""
   token:
     description: >-
       The token that reads the dependencies' repositories on GitHub and
@@ -29,7 +35,7 @@ inputs:
     default: ${{ github.token }}
 outputs:
   flagged:
-    description: Whether any dependency is flagged, true or false.
+    description: Whether any dependency is to act on or plan for, true or false.
     value: ${{ steps.deps.outputs.flagged }}
   issue:
     description: The number of the issue written, empty when none was.
@@ -46,6 +52,7 @@ runs:
       env:
         VERSION: ${{ inputs.version }}
         BINARY: ${{ inputs.binary }}
+        FAIL_ON: ${{ inputs.fail-on }}
         GITHUB_TOKEN: ${{ inputs.token }}
         COMMITSCAPE_CACHE_DIR: ${{ runner.temp }}/commitscape-cache
         COMMITSCAPE_TELEMETRY: "0"
@@ -58,7 +65,20 @@ runs:
         else
           run=(npx --yes "commitscape@$VERSION")
         fi
-        "${run[@]}" deps --format markdown --flagged > "$out/deps.md"
+        args=(deps --format markdown --flagged)
+        if [ -n "$FAIL_ON" ]; then
+          args+=(--fail-on "$FAIL_ON")
+        fi
+        status=0
+        "${run[@]}" "${args[@]}" > "$out/deps.md" || status=$?
+        if [ "$status" -ne 0 ]; then
+          if ! grep -q '^\*\*Dependency watch\.\*\*' "$out/deps.md"; then
+            exit "$status"
+          fi
+          echo "failing=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "failing=false" >> "$GITHUB_OUTPUT"
+        fi
         if grep -q '^| Dependency |' "$out/deps.md"; then
           echo "flagged=true" >> "$GITHUB_OUTPUT"
         else
@@ -75,3 +95,11 @@ runs:
         FLAGGED: ${{ steps.deps.outputs.flagged }}
         DEPS: ${{ runner.temp }}/commitscape-deps/deps.md
       run: bash "$GITHUB_ACTION_PATH/upsert.sh"
+    - name: Fail on priority
+      if: steps.deps.outputs.failing == 'true'
+      shell: bash
+      env:
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        echo "::error::A dependency is at priority $FAIL_ON or above; see the issue and the job summary."
+        exit 1

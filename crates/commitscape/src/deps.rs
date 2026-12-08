@@ -4,10 +4,12 @@ use clap::{Args, ValueEnum};
 use commitscape_forge::registry::Registries;
 use commitscape_forge::GitHubClient;
 use commitscape_index::GixRepo;
-use commitscape_report::sections::deps::{DepStatus, Dependencies, Dependency, DepsGitHub};
+use commitscape_report::sections::deps::{
+    BehindLevel, DepPriority, DepReason, DepStatus, Dependencies, Dependency, DepsGitHub, Severity,
+};
 
-use crate::format::ago;
-use crate::gather::{dependencies, manifest_files, GitHubAsked};
+use crate::format::{ago, days};
+use crate::gather::{dependencies, manifest_files, own_names, GitHubAsked};
 use crate::{repo_source, Common};
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -15,6 +17,12 @@ enum Format {
     Table,
     Json,
     Markdown,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum FailOn {
+    Act,
+    Plan,
 }
 
 #[derive(Args)]
@@ -26,14 +34,18 @@ pub struct DepsArgs {
     repo: String,
 
     /// A table, the whole answer as JSON, or Markdown: a summary line and a
-    /// table of the flagged dependencies with why each is flagged.
+    /// table of the dependencies with their priority and why.
     #[arg(long, value_enum, default_value = "table")]
     format: Format,
 
-    /// List only the flagged dependencies: retired, abandoned or kept by one
-    /// person.
+    /// List only the flagged dependencies: those to act on or plan for.
     #[arg(long)]
     flagged: bool,
+
+    /// Exit 1 when any dependency is at this priority or above: `act` (a
+    /// known vulnerability, or deprecated or archived at run time) or `plan`.
+    #[arg(long, value_enum, value_name = "PRIORITY")]
+    fail_on: Option<FailOn>,
 
     #[command(flatten)]
     common: Common,
@@ -41,30 +53,94 @@ pub struct DepsArgs {
 
 const DAY: i64 = 86_400;
 
-/// Why a dependency has its status, in a few words.
-pub fn reason(dep: &Dependency, anchor: i64) -> String {
+fn plural(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+fn vulns_words(dep: &Dependency) -> String {
+    let worst = dep
+        .vulns
+        .iter()
+        .map(|v| v.severity)
+        .min()
+        .unwrap_or(Severity::Unknown);
+    let worst = match worst {
+        Severity::Unknown => String::new(),
+        s => format!(", the worst {}", s.word()),
+    };
+    let fixed = dep
+        .vulns
+        .iter()
+        .filter_map(|v| v.fixed.as_deref())
+        .max_by(|a, b| commitscape_core::compare_versions(a, b))
+        .map(|f| format!("; fixed in {f}"))
+        .unwrap_or_default();
+    format!(
+        "{}{worst}{fixed}",
+        plural(
+            dep.vulns.len(),
+            "known vulnerability",
+            "known vulnerabilities"
+        )
+    )
+}
+
+fn behind_words(dep: &Dependency) -> String {
+    let latest = dep
+        .latest
+        .as_deref()
+        .map(|l| format!(" (latest {l})"))
+        .unwrap_or_default();
+    format!(
+        "{} behind{latest}",
+        plural(dep.behind.majors as usize, "major", "majors")
+    )
+}
+
+fn reason_words(dep: &Dependency, reason: DepReason, anchor: i64) -> String {
     let of_newest = if dep.sampled {
         " (of its newest 100 commits)"
     } else {
         ""
     };
-    match dep.status {
-        DepStatus::Retired => match (dep.deprecated, dep.archived == Some(true)) {
-            (true, true) => "Deprecated on its registry and archived on GitHub".into(),
-            (true, false) => "Deprecated on its registry".into(),
-            _ => "Archived on GitHub".into(),
+    match reason {
+        DepReason::Vulnerable => vulns_words(dep),
+        DepReason::Deprecated => match &dep.deprecation {
+            Some(message) => format!("Deprecated: {message}"),
+            None => "Deprecated on its registry".into(),
         },
-        DepStatus::Abandoned => {
+        DepReason::Archived => "Archived on GitHub".into(),
+        DepReason::Abandoned => {
             let released = dep
                 .latest_at
                 .map(|at| format!(", last release {}", ago((anchor - at) / DAY)))
                 .unwrap_or_default();
             format!("No commit or release in a year{released}")
         }
-        DepStatus::OnePerson => {
+        DepReason::MajorsBehind | DepReason::MajorBehind => behind_words(dep),
+        DepReason::OnePerson => {
             format!("One person made over 80% of its commits in the last year{of_newest}")
         }
-        DepStatus::Quiet => "Nobody made 3 commits in the last 90 days".into(),
+        DepReason::Quiet => "Nobody made 3 commits in the last 90 days".into(),
+    }
+}
+
+/// Why a dependency has its priority, in a few words: each reason, or for one without any, what is known of it.
+pub fn reason(dep: &Dependency, anchor: i64) -> String {
+    if !dep.reasons.is_empty() {
+        let words: Vec<String> = dep
+            .reasons
+            .iter()
+            .map(|r| reason_words(dep, *r, anchor))
+            .collect();
+        return words.join("; ");
+    }
+    let of_newest = if dep.sampled {
+        " (of its newest 100 commits)"
+    } else {
+        ""
+    };
+    match dep.status {
         DepStatus::Healthy => match dep.maintainers {
             Some(1) => format!("1 Maintainer{of_newest}"),
             Some(n) => format!("{n} Maintainers{of_newest}"),
@@ -75,61 +151,72 @@ pub fn reason(dep: &Dependency, anchor: i64) -> String {
         }
         DepStatus::Unknown if dep.repo.is_none() => "No GitHub repository found".into(),
         DepStatus::Unknown => "Its repository was not read".into(),
+        _ => String::new(),
     }
 }
 
-fn label(status: DepStatus) -> &'static str {
-    match status {
-        DepStatus::Retired => "retired",
-        DepStatus::Abandoned => "abandoned",
-        DepStatus::OnePerson => "one person",
-        DepStatus::Quiet => "quiet",
-        DepStatus::Healthy => "healthy",
-        DepStatus::Unknown => "unknown",
+/// How far behind the version in use is, in a few words, such as `2 majors, 400 days` or `current`.
+pub fn behind(dep: &Dependency) -> String {
+    let b = &dep.behind;
+    let how = match b.level {
+        BehindLevel::Major => plural(b.majors as usize, "major", "majors"),
+        BehindLevel::Minor => plural(b.minors as usize, "minor", "minors"),
+        BehindLevel::Patch => plural(b.patches.max(1) as usize, "patch", "patches"),
+        BehindLevel::Current => return "current".into(),
+        BehindLevel::Ahead => return "ahead".into(),
+        BehindLevel::Unknown => return "-".into(),
+    };
+    match b.days {
+        Some(d) if d > 0 => format!("{how}, {}", days(d)),
+        _ => how,
     }
 }
 
-const ORDER: [DepStatus; 6] = [
-    DepStatus::Retired,
-    DepStatus::Abandoned,
-    DepStatus::OnePerson,
-    DepStatus::Quiet,
-    DepStatus::Healthy,
-    DepStatus::Unknown,
-];
-
-fn plural(n: usize, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
+fn label(priority: DepPriority) -> &'static str {
+    priority.word()
 }
 
-/// The one-line summary: how many direct dependencies there are, how many are flagged and why, and what was not asked.
+/// The one-line summary: how many direct dependencies there are, how many are flagged, the count at each priority, the known vulnerabilities, and what was not asked.
 pub fn summary(deps: &Dependencies) -> String {
     let total = deps.packages.len();
-    let counts: Vec<String> = ORDER
-        .iter()
-        .filter(|s| s.flagged())
-        .filter_map(|s| {
-            let n = deps.packages.iter().filter(|d| d.status == *s).count();
-            (n > 0).then(|| format!("{n} {}", label(*s)))
-        })
-        .collect();
-    let flagged: usize = deps.packages.iter().filter(|d| d.status.flagged()).count();
+    let at = |p: DepPriority| deps.packages.iter().filter(|d| d.priority == p).count();
+    let flagged = at(DepPriority::Act) + at(DepPriority::Plan);
     let mut line = if total == 0 {
         "No direct dependencies were found at HEAD.".to_string()
-    } else if flagged == 0 {
-        format!(
-            "No dependency is flagged among {}.",
-            plural(total, "direct dependency", "direct dependencies")
-        )
     } else {
-        format!(
-            "{} of {} {} flagged: {}.",
-            flagged,
-            plural(total, "direct dependency", "direct dependencies"),
-            if flagged == 1 { "is" } else { "are" },
-            counts.join(", ")
-        )
+        let counts: Vec<String> = DepPriority::EVERY
+            .iter()
+            .filter(|p| at(**p) > 0)
+            .map(|p| format!("{} {}", at(*p), label(*p)))
+            .collect();
+        let head = if flagged == 0 {
+            format!(
+                "No dependency needs action among {}",
+                plural(total, "direct dependency", "direct dependencies")
+            )
+        } else {
+            format!(
+                "{} of {} {} flagged",
+                flagged,
+                plural(total, "direct dependency", "direct dependencies"),
+                if flagged == 1 { "is" } else { "are" },
+            )
+        };
+        format!("{head}: {}.", counts.join(", "))
     };
+    let vulnerable = deps.packages.iter().filter(|d| !d.vulns.is_empty()).count();
+    if vulnerable > 0 {
+        line.push_str(&format!(
+            " {} {} a known vulnerability.",
+            plural(vulnerable, "dependency", "dependencies"),
+            if vulnerable == 1 { "has" } else { "have" }
+        ));
+    }
+    match deps.osv {
+        DepsGitHub::Read => {}
+        DepsGitHub::NotAsked => line.push_str(" OSV was not asked, so no vulnerability is known."),
+        DepsGitHub::Failed => line.push_str(" OSV did not answer, so no vulnerability is known."),
+    }
     match deps.github {
         DepsGitHub::Read => {}
         DepsGitHub::NotAsked => {
@@ -150,38 +237,53 @@ fn version(dep: &Dependency) -> String {
     dep.resolved.clone().unwrap_or_else(|| dep.wanted.clone())
 }
 
-/// The Markdown the Action posts: the summary line, then a table of the listed dependencies with why each has its status.
+fn listed(deps: &Dependencies, flagged_only: bool) -> Vec<&Dependency> {
+    let mut list: Vec<&Dependency> = deps
+        .packages
+        .iter()
+        .filter(|d| !flagged_only || d.priority.flagged())
+        .collect();
+    list.sort_by(|a, b| {
+        a.priority
+            .cmp(&b.priority)
+            .then_with(|| b.vulns.len().cmp(&a.vulns.len()))
+            .then_with(|| b.behind.majors.cmp(&a.behind.majors))
+            .then_with(|| a.ecosystem.cmp(&b.ecosystem))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    list
+}
+
+/// The Markdown the Action posts: the summary line, then a table of the listed dependencies with their priority and why.
 pub fn markdown(deps: &Dependencies, anchor: i64, flagged_only: bool) -> String {
     let mut out = vec![
         format!("**Dependency watch.** {}", summary(deps)),
         String::new(),
     ];
-    let listed: Vec<&Dependency> = ORDER
-        .iter()
-        .flat_map(|s| deps.packages.iter().filter(move |d| d.status == *s))
-        .filter(|d| !flagged_only || d.status.flagged())
-        .collect();
+    let listed = listed(deps, flagged_only);
     if !listed.is_empty() {
-        out.push("| Dependency | Ecosystem | Version | Latest | Status | Why |".into());
-        out.push("|---|---|---|---|---|---|".into());
+        out.push("| Dependency | Ecosystem | Version | Latest | Behind | Priority | Why |".into());
+        out.push("|---|---|---|---|---|---|---|".into());
         for d in listed {
             let name = match &d.repo {
                 Some(repo) => format!("[`{}`](https://github.com/{repo})", cell(&d.name)),
                 None => format!("`{}`", cell(&d.name)),
             };
+            let dev = if d.dev { " (dev)" } else { "" };
             out.push(format!(
-                "| {name} | {} | {} | {} | {} | {} |",
+                "| {name}{dev} | {} | {} | {} | {} | {} | {} |",
                 d.ecosystem,
                 cell(&version(d)),
                 cell(d.latest.as_deref().unwrap_or("")),
-                label(d.status),
+                behind(d),
+                label(d.priority),
                 cell(&reason(d, anchor)),
             ));
         }
         out.push(String::new());
     }
     out.push(format!(
-        "Read from {} at HEAD. Flagged means retired, abandoned or kept by one person.",
+        "Read from {} at HEAD. Flagged means act (a known vulnerability, or deprecated or archived at run time) or plan (deprecated or archived in development, abandoned at run time, or two or more majors behind at run time).",
         plural(deps.manifests.len(), "manifest", "manifests")
     ));
     let mut s = out.join("\n");
@@ -189,39 +291,36 @@ pub fn markdown(deps: &Dependencies, anchor: i64, flagged_only: bool) -> String 
     s
 }
 
-/// A plain table for the terminal: one row per dependency, grouped by status.
+/// A plain table for the terminal: one row per dependency, by priority.
 pub fn table(deps: &Dependencies, anchor: i64, flagged_only: bool) -> String {
     let header = [
-        "STATUS",
+        "PRIORITY",
         "ECOSYSTEM",
         "NAME",
         "VERSION",
         "LATEST",
+        "BEHIND",
+        "VULNS",
         "LAST COMMIT",
-        "MAINT",
         "BUS",
         "WHY",
     ];
     let mut rows: Vec<Vec<String>> = vec![header.iter().map(|h| h.to_string()).collect()];
-    for s in ORDER {
-        for d in deps.packages.iter().filter(|d| d.status == s) {
-            if flagged_only && !d.status.flagged() {
-                continue;
-            }
-            let number = |n: Option<u32>| n.map_or("-".to_string(), |n| n.to_string());
-            rows.push(vec![
-                d.status.word().to_string(),
-                d.ecosystem.clone(),
-                d.name.clone(),
-                version(d),
-                d.latest.clone().unwrap_or_else(|| "-".into()),
-                d.last_commit
-                    .map_or("-".to_string(), |at| ago((anchor - at) / DAY)),
-                number(d.maintainers),
-                number(d.bus_factor),
-                reason(d, anchor),
-            ]);
-        }
+    for d in listed(deps, flagged_only) {
+        let number = |n: Option<u32>| n.map_or("-".to_string(), |n| n.to_string());
+        rows.push(vec![
+            d.priority.word().to_string(),
+            d.ecosystem.clone(),
+            d.name.clone(),
+            version(d),
+            d.latest.clone().unwrap_or_else(|| "-".into()),
+            behind(d),
+            d.vulns.len().to_string(),
+            d.last_commit
+                .map_or("-".to_string(), |at| ago((anchor - at) / DAY)),
+            number(d.bus_factor),
+            reason(d, anchor),
+        ]);
     }
     let widths: Vec<usize> = (0..header.len())
         .map(|i| {
@@ -247,7 +346,31 @@ pub fn table(deps: &Dependencies, anchor: i64, flagged_only: bool) -> String {
     out
 }
 
-/// `commitscape deps`: every direct dependency at HEAD with its registry and GitHub facts and its status.
+/// How many dependencies are at a priority or above it.
+pub fn at_or_above(deps: &Dependencies, worst: DepPriority) -> usize {
+    deps.packages.iter().filter(|d| d.priority <= worst).count()
+}
+
+#[derive(Debug)]
+pub struct Failing {
+    count: usize,
+    word: &'static str,
+}
+
+impl std::fmt::Display for Failing {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let are = if self.count == 1 {
+            "dependency is"
+        } else {
+            "dependencies are"
+        };
+        write!(f, "{} {are} at {} or above", self.count, self.word)
+    }
+}
+
+impl std::error::Error for Failing {}
+
+/// `commitscape deps`: every direct dependency at HEAD with its registry, OSV and GitHub facts, its status and priority, and what the manifests' history says of it.
 pub fn run(args: DepsArgs) -> anyhow::Result<()> {
     let options = args.common.cache();
     let partial = !Path::new(&args.repo).exists();
@@ -255,6 +378,7 @@ pub fn run(args: DepsArgs) -> anyhow::Result<()> {
     let repo = GixRepo::open(&path)?;
     let anchor = args.common.anchor();
     let files = manifest_files(&repo);
+    let changes = crate::manifest_history::changes(&repo, &own_names(&files), args.common.offline);
     let registries = (!args.common.offline).then(Registries::new);
     let client = if args.common.offline {
         Err("--offline was given".to_string())
@@ -265,6 +389,7 @@ pub fn run(args: DepsArgs) -> anyhow::Result<()> {
     };
     let (mut deps, asked) = dependencies(
         &files,
+        changes,
         registries.as_ref(),
         client.as_ref().map_err(Clone::clone),
         anchor,
@@ -274,8 +399,18 @@ pub fn run(args: DepsArgs) -> anyhow::Result<()> {
         GitHubAsked::NotAsked(why) => eprintln!("GitHub was not asked: {why}"),
         GitHubAsked::Failed(why) => eprintln!("GitHub did not answer: {why}"),
     }
+    if let Some(why) = &deps.history.why {
+        eprintln!("{why}");
+    }
+    let failing = args.fail_on.map(|f| {
+        let worst = match f {
+            FailOn::Act => DepPriority::Act,
+            FailOn::Plan => DepPriority::Plan,
+        };
+        (at_or_above(&deps, worst), worst.word())
+    });
     if args.flagged && matches!(args.format, Format::Json) {
-        deps.packages.retain(|d| d.status.flagged());
+        deps.packages.retain(|d| d.priority.flagged());
     }
     let text = match args.format {
         Format::Json => {
@@ -287,7 +422,10 @@ pub fn run(args: DepsArgs) -> anyhow::Result<()> {
         Format::Table => table(&deps, anchor, args.flagged),
     };
     print!("{text}");
-    Ok(())
+    match failing {
+        Some((count, word)) if count > 0 => Err(Failing { count, word }.into()),
+        _ => Ok(()),
+    }
 }
 
 #[cfg(test)]

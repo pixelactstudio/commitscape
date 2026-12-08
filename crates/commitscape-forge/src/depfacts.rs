@@ -32,6 +32,7 @@ pub struct RepoFacts {
     pub archived: bool,
     pub pushed_at: Option<i64>,
     pub latest_release: Option<i64>,
+    pub latest_tag: Option<String>,
     pub commits: Vec<DepCommit>,
     pub total_commits: u64,
     pub sampled: bool,
@@ -54,7 +55,7 @@ fn iso(unix: i64) -> String {
 }
 
 const FACTS: &str = "fragment facts on Repository {
-  nameWithOwner isArchived pushedAt latestRelease { publishedAt }
+  nameWithOwner isArchived pushedAt latestRelease { publishedAt tagName }
   defaultBranchRef { target { ... on Commit {
     history(since: $since, first: 100) { totalCount nodes { committedDate author { email user { login } } } }
   } } }
@@ -122,6 +123,7 @@ fn facts_of(repo: &Value) -> Option<RepoFacts> {
         latest_release: str_at(repo, "/latestRelease/publishedAt")
             .as_deref()
             .and_then(instant),
+        latest_tag: str_at(repo, "/latestRelease/tagName"),
         commits,
         total_commits,
         sampled: total_commits > SAMPLE,
