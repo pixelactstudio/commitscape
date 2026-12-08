@@ -95,3 +95,13 @@ export type FolderOwners = { folder: string, commits: number, bus_factor: number
 export type CodeOwners = { window: string, text: string, rules: Array<OwnerRule>, };
 
 export type OwnerRule = { pattern: string, owners: Array<PersonRef>, };
+
+export type Releases = { tags: Array<ReleaseRow>, };
+
+export type ReleaseRow = { name: string, time: number, commit: string, mainline: boolean, base: string | null, commits: number, people: number, first_time: number, };
+
+export type ReleaseReport = { tag: string, base: string | null, tag_time: number, base_time: number | null, commits: number, merges: number, people: Array<ReleasePerson>, bots: Array<PersonCommits>, areas: Array<ReleaseArea>, kinds: Array<KindCount>, files: number, lines_added: number | null, lines_removed: number | null, thanks: string, notes: string, };
+
+export type ReleasePerson = { person: PersonRef, commits: number, lines_added: number | null, lines_removed: number | null, first_time: boolean, };
+
+export type ReleaseArea = { folder: string, commits: number, files: number, lines_added: number | null, lines_removed: number | null, };

@@ -836,6 +836,49 @@ async fn packs_are_fetched_from_s3_with_a_signed_get() {
 }
 
 #[tokio::test]
+async fn a_release_is_answered_for_any_pair_of_tags_on_the_mainline() {
+    let s = setup().await;
+    let (status, list) = ask(&s.app, json!({ "pack": ROCKET, "path": "/api/releases" })).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(list["tags"][0]["name"], "v1.0.0");
+    assert_eq!(list["tags"][0]["base"], Value::Null);
+    assert_eq!(list["tags"][0]["commits"], 2);
+    let (status, head) = ask(
+        &s.app,
+        json!({ "pack": ROCKET, "path": "/api/release", "params": { "base": "v1.0.0", "tag": "HEAD" } }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        (head["tag"].clone(), head["base"].clone()),
+        (json!("HEAD"), json!("v1.0.0"))
+    );
+    assert_eq!(
+        (head["commits"].clone(), head["merges"].clone()),
+        (json!(1), json!(0))
+    );
+    assert_eq!(head["people"][0]["person"]["name"], "Ada");
+    assert_eq!(head["people"][0]["first_time"], false);
+    assert!(head["lines_added"].is_number());
+    assert_eq!(head["thanks"], "Thanks to Ada for this release!");
+    let (_, first) = ask(
+        &s.app,
+        json!({ "pack": ROCKET, "path": "/api/release", "params": { "tag": "v1.0.0" } }),
+    )
+    .await;
+    assert_eq!(
+        (first["base"].clone(), first["commits"].clone()),
+        (Value::Null, json!(2))
+    );
+    let (status, unknown) = ask(
+        &s.app,
+        json!({ "pack": ROCKET, "path": "/api/release", "params": { "base": "v0.9.0", "tag": "HEAD" } }),
+    )
+    .await;
+    assert_eq!((status, unknown), (StatusCode::OK, Value::Null));
+}
+
+#[tokio::test]
 async fn a_head_section_is_answered_from_the_screens_its_build_stored() {
     let s = setup().await;
     let affiliation = json!({ "since": 1, "commits": 4, "domains": [], "other_commits": 0, "personal_commits": 4, "lead": null });

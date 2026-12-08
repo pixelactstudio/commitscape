@@ -1,0 +1,136 @@
+use clap::{Args, ValueEnum};
+use commitscape_metrics::Span;
+use commitscape_report::sections::releases::{on_mainline, ReleaseReport, Releases, HEAD};
+use commitscape_report::sections::Input;
+
+use crate::{make_report, repo_source, Common};
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Format {
+    Markdown,
+    Json,
+}
+
+#[derive(Args)]
+pub struct ReleaseNotesArgs {
+    /// Path to the repository, or a GitHub URL or owner/name, which is
+    /// cloned into the cache. Defaults to the current directory.
+    #[arg(default_value = ".")]
+    repo: String,
+
+    /// The release: a version tag on the default branch, or HEAD for what
+    /// the next release would hold.
+    #[arg(long, default_value = HEAD)]
+    tag: String,
+
+    /// The release to count from. Defaults to the newest earlier version tag
+    /// on the default branch in the same family.
+    #[arg(long)]
+    base: Option<String>,
+
+    /// Markdown release notes, or the whole release as JSON.
+    #[arg(long, value_enum, default_value = "markdown")]
+    format: Format,
+
+    /// Print only the sentence thanking the release's people.
+    #[arg(long)]
+    thanks_only: bool,
+
+    /// Leave Lines Changed out, so no old file contents are read.
+    #[arg(long)]
+    no_lines: bool,
+
+    /// Given a GitHub project: clone its history without old file
+    /// contents. Implies --no-lines.
+    #[arg(long)]
+    partial: bool,
+
+    #[command(flatten)]
+    common: Common,
+}
+
+#[derive(Debug)]
+pub struct NoRelease(pub String);
+
+impl std::fmt::Display for NoRelease {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for NoRelease {}
+
+fn known(input: &Input<'_>, name: &str) -> anyhow::Result<()> {
+    match on_mainline(input, name) {
+        Some(true) => Ok(()),
+        Some(false) => Err(NoRelease(format!(
+            "{name} is not on the default branch, so it has no Release range"
+        ))
+        .into()),
+        None => {
+            let rows = Releases::of(input);
+            let newest: Vec<&str> = rows
+                .tags
+                .iter()
+                .filter(|t| t.mainline)
+                .take(5)
+                .map(|t| t.name.as_str())
+                .collect();
+            let hint = if newest.is_empty() {
+                "it has no version tags on its default branch".to_string()
+            } else {
+                format!("its newest are {}", newest.join(", "))
+            };
+            Err(NoRelease(format!(
+                "{name} is not a version tag of this repository ({hint}); pass --tag HEAD for what is not tagged yet"
+            ))
+            .into())
+        }
+    }
+}
+
+/// `commitscape release-notes`: prints a release's notes as Markdown (its commits by Commit Kind and a thank-you to its people), or the whole release as JSON.
+pub fn run(args: ReleaseNotesArgs) -> anyhow::Result<()> {
+    let options = args.common.cache();
+    let path = repo_source(&args.repo, args.partial, &options, args.common.offline)?;
+    let count_lines = !(args.no_lines || args.partial);
+    let (_, report) = make_report(
+        &path,
+        &args.common,
+        Span::All,
+        count_lines,
+        None,
+        false,
+        None,
+    )?;
+    let input = Input::of_report(&report);
+    known(&input, &args.tag)?;
+    if let Some(base) = &args.base {
+        known(&input, base)?;
+    }
+    let release = ReleaseReport::of(&input, args.base.as_deref(), &args.tag).ok_or_else(|| {
+        NoRelease(format!(
+            "{} has no Release range from the base asked for",
+            args.tag
+        ))
+    })?;
+    match (args.format, args.thanks_only) {
+        (Format::Json, false) => println!("{}", serde_json::to_string_pretty(&release)?),
+        (Format::Json, true) => println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::json!({ "thanks": release.thanks }))?
+        ),
+        (Format::Markdown, true) => println!("{}", release.thanks),
+        (Format::Markdown, false) => {
+            if release.commits == 0 {
+                eprintln!(
+                    "{} holds no commits since {}",
+                    release.tag,
+                    release.base.as_deref().unwrap_or("the first commit")
+                );
+            }
+            print!("{}", release.notes);
+        }
+    }
+    Ok(())
+}

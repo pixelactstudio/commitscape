@@ -500,3 +500,57 @@ fn review_leaves_the_pull_requests_own_commits_out_of_the_history() {
     assert_eq!(json["missing"][0]["commits"], 8);
     assert_eq!(json["missing"][0]["probability"], 0.75);
 }
+
+fn release_notes(extra: &[&str]) -> std::process::Output {
+    commitscape()
+        .args(["release-notes", "--no-cache"])
+        .args(extra)
+        .arg(fixture("tags"))
+        .output()
+        .expect("running commitscape")
+}
+
+#[test]
+fn release_notes_list_what_arrived_since_the_previous_version_and_thank_its_people() {
+    let out = release_notes(&["--tag", "v1.1.0"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "### Other changes\n\n\
+         - main 5 (a670c27)\n\
+         - side 2 (f059e53)\n\
+         - side 3 (dfc19ce)\n\n\
+         Thanks to Bob Example and Alice Example for this release, and welcome to Bob Example, contributing for the first time!\n"
+    );
+    let thanks = release_notes(&["--tag", "v1.1.0", "--thanks-only"]);
+    assert_eq!(
+        String::from_utf8_lossy(&thanks.stdout),
+        "Thanks to Bob Example and Alice Example for this release, and welcome to Bob Example, contributing for the first time!\n"
+    );
+    let json = release_notes(&["--tag", "v1.0.0", "--format", "json"]);
+    let first: serde_json::Value = serde_json::from_slice(&json.stdout).expect("JSON");
+    assert_eq!(first["base"], serde_json::Value::Null);
+    assert_eq!(
+        (first["commits"].clone(), first["merges"].clone()),
+        (3.into(), 0.into())
+    );
+    let head = release_notes(&["--format", "json", "--base", "v1.0.0"]);
+    let head: serde_json::Value = serde_json::from_slice(&head.stdout).expect("JSON");
+    assert_eq!(head["tag"], "HEAD");
+    assert_eq!(head["people"][0]["first_time"], true);
+    assert_eq!(head["lines_added"], 3);
+}
+
+#[test]
+fn release_notes_for_an_unknown_tag_exit_2_and_say_which_tags_there_are() {
+    let out = release_notes(&["--tag", "v9.9.9"]);
+    assert_eq!(out.status.code(), Some(2));
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(said.contains("v9.9.9 is not a version tag"), "{said}");
+    assert!(said.contains("v1.1.0, v1.0.0"), "{said}");
+    assert!(out.stdout.is_empty());
+}

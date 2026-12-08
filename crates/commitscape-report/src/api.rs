@@ -1096,6 +1096,11 @@ mod types {
             crate::sections::risk::FolderOwners::decl(&cfg),
             crate::sections::codeowners::CodeOwners::decl(&cfg),
             crate::sections::codeowners::OwnerRule::decl(&cfg),
+            crate::sections::releases::Releases::decl(&cfg),
+            crate::sections::releases::ReleaseRow::decl(&cfg),
+            crate::sections::releases::ReleaseReport::decl(&cfg),
+            crate::sections::releases::ReleasePerson::decl(&cfg),
+            crate::sections::releases::ReleaseArea::decl(&cfg),
         ] {
             out.push_str("\nexport ");
             out.push_str(&decl);

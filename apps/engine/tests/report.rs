@@ -3,7 +3,7 @@
 mod common;
 
 use commitscape_metrics::Span;
-use commitscape_report::sections::{GATHERED_KEYS, HEAD_KEYS, UNWINDOWED, WINDOWED};
+use commitscape_report::sections::{releases, GATHERED_KEYS, HEAD_KEYS, UNWINDOWED, WINDOWED};
 use serde_json::{json, Map, Value};
 
 const FIXTURES: &[&str] = &[
@@ -38,10 +38,16 @@ async fn compare(fixture: &str) {
     let key = format!("packs/report/{fixture}.pack");
     let served = common::serve(&[(&key, &read.pack())]).await;
     let data = written["data"].as_object().unwrap();
-    for path in UNWINDOWED {
+    for path in UNWINDOWED.iter().filter(|p| **p != releases::PATH) {
         assert!(
             data.contains_key(&format!("{path}?")),
             "{fixture}: the Report has no {path}?"
+        );
+    }
+    if fixture == "tags" {
+        assert!(
+            data.contains_key("/api/release?base=v1.0.0&tag=v1.1.0"),
+            "tags: the Report has no release of v1.1.0"
         );
     }
     for path in WINDOWED {

@@ -16,6 +16,7 @@ use crate::screens::key;
 pub mod affiliation;
 pub mod codeowners;
 pub mod head;
+pub mod releases;
 pub mod responses;
 pub mod risk;
 #[cfg(test)]
@@ -28,7 +29,7 @@ pub const ACTIVE_DAYS: i64 = 180;
 
 pub const WINDOWED: &[&str] = &[risk::PATH, codeowners::PATH];
 
-pub const UNWINDOWED: &[&str] = &[vitals::PATH];
+pub const UNWINDOWED: &[&str] = &[vitals::PATH, releases::LIST_PATH, releases::PATH];
 
 pub const HEAD_KEYS: &[&str] = &[affiliation::KEY];
 
@@ -43,6 +44,7 @@ pub struct Input<'a> {
     pub mainline: &'a [u8],
     pub arrival: &'a [Option<i64>],
     pub lines_counted: bool,
+    pub commit_link: Option<&'a str>,
     pub colours: Cow<'a, HashMap<AuthorId, u8>>,
     pub login_of: Cow<'a, HashMap<AuthorId, String>>,
 }
@@ -78,6 +80,7 @@ impl<'a> Input<'a> {
             mainline: &pack.mainline,
             arrival: &pack.arrival,
             lines_counted: pack.lines_mainline,
+            commit_link: None,
             colours,
             login_of,
         }
@@ -95,6 +98,7 @@ impl<'a> Input<'a> {
             mainline: &r.mainline,
             arrival: &r.arrival,
             lines_counted: r.lines_counted,
+            commit_link: r.commit_link.as_deref(),
             colours: Cow::Owned(api::colours(&r.index)),
             login_of: Cow::Owned(api::login_of(&logins)),
         }
@@ -211,6 +215,8 @@ fn windowed(
 pub fn answer(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) -> Option<Value> {
     match path {
         vitals::PATH => value(vitals::Vitals::of(input)),
+        releases::LIST_PATH => value(releases::Releases::of(input)),
+        releases::PATH => value(releases::answer(input, asked)),
         _ if WINDOWED.contains(&path) => {
             let (label, window) = window_of(input.anchor, asked)?;
             let a = Analysis::new(input.index, window, input.options);
@@ -220,8 +226,10 @@ pub fn answer(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) ->
     }
 }
 
-fn asked_written(path: &str) -> Vec<Asked> {
-    if WINDOWED.contains(&path) {
+fn asked_written(input: &Input<'_>, path: &str) -> Vec<Asked> {
+    if path == releases::PATH {
+        releases::written(input)
+    } else if WINDOWED.contains(&path) {
         Span::EVERY
             .iter()
             .map(|s| Asked::from([("window".to_string(), s.label().to_string())]))
@@ -231,12 +239,16 @@ fn asked_written(path: &str) -> Vec<Asked> {
     }
 }
 
-/// Every Section key a Shared Report holds with its answer: each Window Section for every Window, and each unwindowed one.
+/// Every Section key a Shared Report holds with its answer: each Window Section for every Window, each unwindowed one, and the Release of each of the newest 20 tags with its default base.
 pub fn written(input: &Input<'_>) -> Vec<(String, Value)> {
     let asks: Vec<(&str, Asked)> = WINDOWED
         .iter()
         .chain(UNWINDOWED)
-        .flat_map(|&path| asked_written(path).into_iter().map(move |a| (path, a)))
+        .flat_map(|&path| {
+            asked_written(input, path)
+                .into_iter()
+                .map(move |a| (path, a))
+        })
         .collect();
     asks.into_par_iter()
         .filter_map(|(path, asked)| {
@@ -354,6 +366,7 @@ mod tests {
             mainline: &[],
             arrival: &[],
             lines_counted: false,
+            commit_link: None,
             colours: Cow::Owned(HashMap::new()),
             login_of: Cow::Owned(HashMap::new()),
         };

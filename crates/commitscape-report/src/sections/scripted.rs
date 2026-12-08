@@ -110,6 +110,7 @@ pub fn input<'a>(index: &'a Index, logins: &[(Who, &str)]) -> Input<'a> {
         mainline: &[],
         arrival: &[],
         lines_counted: false,
+        commit_link: None,
         colours: Cow::Owned(HashMap::new()),
         login_of: Cow::Owned(
             logins

@@ -7,6 +7,7 @@ mod format;
 mod gather;
 mod health;
 mod mark;
+mod release_notes;
 mod review;
 mod screens;
 mod share;
@@ -80,6 +81,10 @@ enum Command {
     /// changes, the Hotspots it touches, and the files that usually change
     /// with the ones it changes but are left out. Prints Markdown or JSON.
     Review(review::ReviewArgs),
+    /// Release notes for a version tag, or for HEAD before it is tagged:
+    /// its commits by kind and a thank-you to its people, first-time
+    /// contributors welcomed. Prints Markdown or JSON.
+    ReleaseNotes(release_notes::ReleaseNotesArgs),
     /// Write every author address in the history, after the mailmap, with
     /// its name, its commits and its newest commit, as JSON.
     #[command(hide = true)]
@@ -257,6 +262,7 @@ fn counted_as(command: Option<&Command>) -> Option<&'static str> {
             Command::Signatures(_)
             | Command::Codeowners(_)
             | Command::Review(_)
+            | Command::ReleaseNotes(_)
             | Command::Export(_)
             | Command::Build(_)
             | Command::Screens(_)
@@ -283,6 +289,8 @@ fn main() -> ExitCode {
             eprintln!("commitscape: {e:#}");
             if e.downcast_ref::<surviving::HeadMoved>().is_some() {
                 ExitCode::from(3)
+            } else if e.downcast_ref::<release_notes::NoRelease>().is_some() {
+                ExitCode::from(2)
             } else {
                 ExitCode::FAILURE
             }
@@ -299,6 +307,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Some(Command::Signatures(args)) => signatures::run(args),
         Some(Command::Codeowners(args)) => codeowners::run(args),
         Some(Command::Review(args)) => review::run(args),
+        Some(Command::ReleaseNotes(args)) => release_notes::run(args),
         Some(Command::Export(args)) => build::export(args),
         Some(Command::Build(args)) => build::build(args),
         Some(Command::Screens(args)) => screens::run(args),

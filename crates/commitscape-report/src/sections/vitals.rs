@@ -227,6 +227,7 @@ mod tests {
             mainline: &[],
             arrival: &[],
             lines_counted: false,
+            commit_link: None,
             colours: Cow::Owned(HashMap::new()),
             login_of: Cow::Owned(HashMap::new()),
         })
