@@ -43,6 +43,7 @@ async function indexedOnDay(deps: Pick<Deps, "db">, login: string, day: number):
     sql`lower(${repoPeople.login}) = ${login.toLowerCase()}`,
     eq(repositories.isPrivate, false),
     sql`floor((${time} + ${indexCommits.offset} * 60) / 86400) = ${day}`,
+    sql`((${indexCommits.flags} & 8) = 8 or not exists (select 1 from ${indexCommits} m where m.si = ${indexCommits.si} and (m.flags & 8) = 8))`,
   );
   const base = () =>
     deps.db

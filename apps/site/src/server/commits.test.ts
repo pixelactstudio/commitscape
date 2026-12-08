@@ -70,6 +70,32 @@ describe("the commits API", () => {
     expect(next.page?.people).toEqual({ "3": { id: 3, name: "Alice Example", colour: null, login: "alice" } });
   });
 
+  test("marks each commit as on the default branch or not, and keeps only those it asks for", async () => {
+    const deps = await testDeps();
+    await deps.db.insert(repositories).values({ id: "acme/rocket", owner: "acme", name: "rocket", githubId: 1, status: "ok", factsAt: now(), reportKey: "reports/gh/acme/rocket/b1", reportAt: 500 });
+    await seedIndex(deps.db, "acme/rocket", { ...seed, commits: seed.commits.map((c) => ({ ...c, mainline: c.sha !== sha("b2") })) });
+    const every = await reportCommitPage(deps, viewer(), "acme", "rocket", {});
+    expect(every.page?.rows.map((r) => [r.sha, r.mainline])).toEqual([
+      [sha("a1"), true],
+      [sha("b2"), false],
+      [sha("c3"), true],
+    ]);
+    const on = await reportCommitPage(deps, viewer(), "acme", "rocket", { mainline: 1 });
+    expect(on.page).toMatchObject({ total: 2, all: 3 });
+    expect(on.page?.rows.map((r) => r.sha)).toEqual([sha("a1"), sha("c3")]);
+    const off = await reportCommitPage(deps, viewer(), "acme", "rocket", { mainline: 0 });
+    expect(off.page?.rows.map((r) => r.sha)).toEqual([sha("b2")]);
+    expect(commitAskOf(new URLSearchParams("mainline=1")).mainline).toBe(1);
+    expect(() => commitAskOf(new URLSearchParams("mainline=2"))).toThrow("mainline must be 0 or 1.");
+  });
+
+  test("with no default branch known every commit counts as on it", async () => {
+    const deps = await stored();
+    const on = await reportCommitPage(deps, viewer(), "acme", "rocket", { mainline: 1 });
+    expect(on.page?.rows.map((r) => r.mainline)).toEqual([true, true, true]);
+    expect(on.page?.total).toBe(3);
+  });
+
   test("answers an ETag it gave with no page, and a changed query with another", async () => {
     const deps = await stored();
     const first = await reportCommitPage(deps, viewer(), "acme", "rocket", { q: "fix" });
