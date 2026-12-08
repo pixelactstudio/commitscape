@@ -83,7 +83,7 @@ function shapeOf(entry: CatalogEntry): Shape {
       shape.window = WINDOW;
       continue;
     }
-    const base = p.values.length > 0 ? z.enum(p.values as [string, ...string[]]) : z.union([z.string(), z.number()]);
+    const base: z.ZodType = p.values.length > 0 ? z.enum(p.values as [string, ...string[]]) : z.union([z.string(), z.number()]);
     shape[p.name] = (p.required ? base : base.optional()).describe(p.about);
   }
   if (entry.lists.length > 0) for (const name of LIST_PARAMS) if (!shape[name]) shape[name] = z.union([z.string(), z.number()]).optional().describe(LIST_ABOUT[name] ?? name);
