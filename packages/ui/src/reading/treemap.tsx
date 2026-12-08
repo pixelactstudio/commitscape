@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import type { File as FileData, MapBlock } from "@commitscape/data";
 import { useWidth } from "../branches/useWidth";
 import { useTip } from "../charts/tip";
@@ -8,7 +8,7 @@ import { centre, neighbour, type Cell, type Dir } from "./cells";
 const pct = (n: number, whole: number) => `${(n * 100) / whole}%`;
 
 /** A level of the code at HEAD as one box of blocks sized by their lines: real buttons in a box that scales, one stop for the keyboard with arrows between blocks, Enter to open a folder or choose a file. Lines join the chosen file to the files that change with it. */
-export function Treemap({ cells, size, className, fill, chosen, coupled, label, onPick }: { cells: Cell[]; size: { w: number; h: number }; className: string; fill: (b: MapBlock) => string; chosen: string | null; coupled: FileData["coupled"]; label: string; onPick: (b: MapBlock) => void }) {
+export function Treemap({ cells, size, className, fill, chosen, coupled, label, onPick, more }: { cells: Cell[]; size: { w: number; h: number }; className: string; fill: (b: MapBlock) => string; chosen: string | null; coupled: FileData["coupled"]; label: string; onPick: (b: MapBlock) => void; more?: (b: MapBlock) => ReactNode }) {
   const tip = useTip();
   const [ref, width] = useWidth<HTMLDivElement>();
   const scale = width > 0 ? width / size.w : 0.9;
@@ -47,6 +47,7 @@ export function Treemap({ cells, size, className, fill, chosen, coupled, label, 
               <div>changed in {many(b.churn, "commit", "commits")}</div>
               {b.last_touched > 0 && <div>last changed {date(b.last_touched)}</div>}
               {b.owner && <div>most commits by {b.owner.name}</div>}
+              {more?.(b)}
               <div className="note">{b.file ? "Enter for its details" : "Enter to open"}</div>
             </>
           );

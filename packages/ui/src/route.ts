@@ -102,6 +102,9 @@ export type Route = {
   base?: string;
   status?: string;
   eco?: string;
+  roles?: string;
+  froles?: string;
+  fpage?: number;
 };
 
 export type Drill = Pick<Route, "who" | "since" | "until" | "weekday" | "hour" | "merges" | "under" | "kind" | "scope">;
@@ -110,8 +113,8 @@ export const NO_DRILL: Drill = { who: undefined, since: undefined, until: undefi
 
 export const NO_GIT: Pick<Route, "line" | "pr" | "page" | "branch" | "state" | "by" | "tab" | "author" | "prefix" | "bots" | "label" | "size" | "review" | "stale" | "draft"> = { line: undefined, pr: undefined, page: undefined, branch: undefined, state: undefined, by: undefined, tab: undefined, author: undefined, prefix: undefined, bots: undefined, label: undefined, size: undefined, review: undefined, stale: undefined, draft: undefined };
 
-const NUMBERS = ["from", "to", "person", "id", "who", "since", "until", "weekday", "hour", "at", "line", "pr", "page"] as const;
-const TEXTS = ["window", "folder", "path", "file", "q", "merges", "branches", "kind", "scope", "rank", "card", "concept", "cam", "branch", "under", "state", "by", "tab", "code", "win", "view", "author", "prefix", "bots", "lens", "label", "size", "review", "stale", "draft", "tag", "base", "status", "eco"] as const;
+const NUMBERS = ["from", "to", "person", "id", "who", "since", "until", "weekday", "hour", "at", "line", "pr", "page", "fpage"] as const;
+const TEXTS = ["window", "folder", "path", "file", "q", "merges", "branches", "kind", "scope", "rank", "card", "concept", "cam", "branch", "under", "state", "by", "tab", "code", "win", "view", "author", "prefix", "bots", "lens", "label", "size", "review", "stale", "draft", "tag", "base", "status", "eco", "roles", "froles"] as const;
 
 export function toRoute(search: Record<string, unknown>): Route {
   const screen = (SCREENS as readonly unknown[]).includes(search.screen) ? (search.screen as Screen) : "overview";
@@ -139,7 +142,8 @@ export type Go = (change: Partial<Route>, replace?: boolean) => void;
 export function screenRoute(route: Route, screen: Screen): Route {
   if (screen === "code") return { ...route, code: route.code ?? "/", win: undefined };
   const fromGit = GIT_SCREENS.includes(route.screen);
-  return { ...route, screen, id: undefined, file: undefined, tag: undefined, base: undefined, status: undefined, eco: undefined, ...NO_DRILL, ...NO_GIT, ...(fromGit ? { q: undefined } : {}), ...(route.screen === "code" ? { path: undefined } : {}), ...(route.code ? { line: route.line } : {}) };
+  const fromRisk = route.screen === "risk" ? { rank: undefined, lens: undefined, roles: undefined, froles: undefined, fpage: undefined } : {};
+  return { ...route, screen, id: undefined, file: undefined, tag: undefined, base: undefined, status: undefined, eco: undefined, ...fromRisk, ...NO_DRILL, ...NO_GIT, ...(fromGit ? { q: undefined } : {}), ...(route.screen === "code" ? { path: undefined } : {}), ...(route.code ? { line: route.line } : {}) };
 }
 
 /** A route as an address's query string, with a leading "?" when it has anything in it. */
@@ -164,6 +168,11 @@ export function paramsOf(route: Route, meta: Meta): Params {
   return { window: windowOf(route, meta), person: route.person, folder: route.folder };
 }
 
+/** What the Risk screen asks `/api/risk` for: its Window, without a person or folder filter, and the Hotspot ranking the address names. */
+export function riskAsked(route: Pick<Route, "rank">, params: Params): Params {
+  return { window: params.window, from: params.from, to: params.to, rank: route.rank === "complexity" ? "complexity" : undefined };
+}
+
 /** The answer a screen needs before it can draw. */
 export function primaryRequest(route: Route, params: Params): [string, Params] | null {
   switch (route.screen) {
@@ -175,6 +184,8 @@ export function primaryRequest(route: Route, params: Params): [string, Params] |
       return route.id !== undefined ? ["/api/person", { ...params, id: route.id }] : ["/api/people", params];
     case "map":
       return ["/api/map", { ...params, path: route.path ?? "" }];
+    case "risk":
+      return ["/api/risk", riskAsked(route, params)];
     default:
       return null;
   }
