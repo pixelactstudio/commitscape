@@ -11,8 +11,16 @@ The number of commits touching a file within the active Window. Merge Commits an
 _Avoid_: activity, edits, changes, revisions.
 
 **Change Coupling**:
-The tendency of two files to appear in the same commit. Reported symmetrically as a Jaccard degree, and directionally as the probability that one changes given the other did. A pair counts when both files changed in at least the support's commits (5) together and its degree is at least 0.15; it is strong from 0.5, moderate from 0.3 and weak below. Lists show strong and moderate pairs unless weak ones are asked for (`strength=weak` or `all`).
+The tendency of two files to appear in the same commit. Reported symmetrically as a Jaccard degree, and directionally as the probability that one changes given the other did. A pair counts when both files changed in at least the support's commits (5) together and its degree is at least 0.15; it is strong from 0.5, moderate from 0.3 and weak below. Lists show strong and moderate pairs unless weak ones are asked for (`strength=weak` or `all`). Each pair says whether its files are in different folders and its Coupling Kind; pairs across folders and pairs in one folder are listed apart. For one file, what it changes with is read from that file's own commits instead: each file in at least the support's commits with it and in at least 15% of them, as that share, so a busy file still has partners.
 _Avoid_: logical coupling, dependency, correlation, co-change.
+
+**Coupling Kind**:
+What a coupled pair is: a test with the source it tests (one file has the Test Role, the other not, and the test's name, without its test words such as `-test`, `_spec`, `Test` or `test_` and everything after its first dot, is the source's name, or ends or starts with it when that is six letters or more), two files of one Coupling Group, or a pair.
+_Avoid_: pair type.
+
+**Coupling Group**:
+At least three files in which every two have a Change Coupling degree of 0.8 or more: files that all change together, such as the forks of one config or a folder of fixtures. Found greedily from the file with the most such partners; a file is in one group at most. A group is one row (its deepest common folder, its files, how many commits touched all of them and how many touched any) and its pairs are left out of the pair lists.
+_Avoid_: cluster, clique.
 
 **Ownership**:
 The distribution of commit counts by Author across a directory within the Window, counting commits that touched a file people wrote under that directory. Merge Commits and Bulk Commits are excluded. Commit-weighted, never line-weighted — a distinction the tool states rather than hides.
@@ -46,8 +54,12 @@ The distribution of surviving code by the quarter in which it was introduced. Un
 _Avoid_: code lifetime, Surviving Lines (a different, line-level measure).
 
 **Hotspot**:
-A file at HEAD of class Source (not a Prose File, Generated File or lockfile) with Churn of at least 3 in the Window, whose Churn and lines are both at or above the 75th percentile of the Source files at HEAD with Churn of at least 1. Hotspots are ranked by Churn times lines. A Hotspot has a Role; the Risk map lists code ones unless asked for others, and says how many of each other Role there are.
+A file at HEAD of class Source (not a Prose File, Generated File or lockfile) with Churn of at least 3 in the Window, whose Churn and lines are both at or above the 75th percentile of the Source files at HEAD with Churn of at least 1. Hotspots are ranked by Churn times lines (the score), or by Churn times Complexity when asked (`rank=complexity`). A Hotspot has a Role; the Risk map lists code ones unless asked for others, and says how many of each other Role there are.
 _Avoid_: hot file, risky file, churn hotspot.
+
+**Complexity**:
+How deeply a file at HEAD is indented, standing in for how hard it is to read: the sum over its non-blank lines of each line's indentation level (tabs, or spaces in the file's own indentation unit), with the mean level per non-blank line beside it as the figure that does not grow with size. Measured for Source files only.
+_Avoid_: cyclomatic complexity (not measured), difficulty.
 
 **Role**:
 What a file is for, read from its path alone: dependencies (a manifest or lockfile), CI (`.github/workflows/`, `.gitlab-ci.yml` and the like), test (in a `test`, `tests`, `__tests__`, `spec`, `e2e`, `testdata`, `fixtures`, `__fixtures__`, `__snapshots__` or `__mocks__` folder, or named `*.test.*`, `*-test.*`, `*_test.*`, `*.spec.*`, `*-spec.*`, `*_spec.*`, `test_*`, `*.expect.*` or `*.snap`), docs (in a `docs` folder, or Markdown, reStructuredText, AsciiDoc or text), else code; the first that fits. Every row of an answer that names a file says its Role.
@@ -60,6 +72,14 @@ _Avoid_: count (of a page), top N as a finding.
 **Knowledge Island**:
 A folder in the Window with a Bus Factor of 1 (one person holds more than 80% of its commits) and at least 10 commits, whose holder is Active. A folder whose holder is no longer Active is code whose owners left, not an island.
 _Avoid_: silo, single point of failure.
+
+**Area**:
+How the Risk map names a stretch of code that shares a verdict (owners left, owners quiet, led by one person): one folder, never the root. Where a folder right inside a listed one holds at least 80% of its Source lines and has the same verdict, the inner one stands for both, so one area is not listed at every depth; a folder inside a listed area is never listed again.
+_Avoid_: module, component.
+
+**Main owner**:
+Of a file: the person with the most non-merge, non-bulk commits on the Mainline that changed it over the whole history. The Risk summary sorts code lines by their file's main owner's state (Active, Quiet, Gone, or nobody when no person ever changed it), so nested folders never count a line twice. Of a Hotspot: the person with the most of its commits in the Window.
+_Avoid_: author, blame owner.
 
 **Affiliation**:
 Who does a repository's work, by the domains of the addresses people commit with: over the non-Merge, non-Bot commits of the last 365 days, each person counts once, under the domain of the address they used most. Personal domains (`gmail.com`, `users.noreply.github.com` and the like) count as personal. A domain is listed when it has at least 2 people and at least 5% of the commits; a repository is company-led when its top domain holds at least 50% of the commits, else community. No address is ever shown.
