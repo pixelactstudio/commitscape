@@ -50,7 +50,7 @@ export type ListPage = { total: number, offset: number, shown: number, sort: str
 
 export type MapLevel = { path: string, children: Array<MapBlock>, lists: { [key in string]: ListPage }, };
 
-export type MapBlock = { name: string, path: string, file: boolean, role: string | null, lines: number, files: number, churn: number, last_touched: number, owner: PersonRef | null, inside: Array<MapBlock>, };
+export type MapBlock = { name: string, path: string, file: boolean, role: string | null, lines: number, files: number, complexity: number, hotspots: number, churn: number, last_touched: number, owner: PersonRef | null, owner_state: Presence | null, inside: Array<MapBlock>, };
 
 export type File = { path: string, lines: number | null, class: string | null, role: string, churn: number, first_seen: number | null, last_touched: number | null, owners: Array<PersonCommits>, coupled: Array<Coupled>, coupled_commits: number, commits: Array<CommitLine>, lists: { [key in string]: ListPage }, };
 
@@ -147,6 +147,18 @@ export type PersonHotspot = { path: string, role: string, lines: number, churn: 
 export type OnlyFile = { path: string, role: string, lines: number, commits: number, };
 
 export type PersonKnowledge = { code_lines: number, owned_files: number, owned_lines: number, owned_share: number, without_active_now: number, without_active_now_share: number, without_active_after: number, without_active_after_share: number, };
+
+export type RiskTrend = { points: Array<TrendPoint>, basis: TrendBasis, };
+
+export type TrendBasis = { step: string, year_days: number, active_days: number, island_commits: number, mainline: boolean, };
+
+export type TrendPoint = { quarter: string, start: number, end: number, commits: number, people: number, bus_factor: number | null, active: number, joined: number, went_quiet: number, islands: number, };
+
+export type FileTable = { window: string, files: Array<FileRow>, basis: FilesBasis, lists: { [key in string]: ListPage }, };
+
+export type FilesBasis = { files: number, lines: number, changed: number, hotspots: number, commits: number, };
+
+export type FileRow = { path: string, role: string, class: string, lines: number, complexity: number | null, complexity_mean: number | null, churn: number, fixes: number, authors: number, first_seen: number | null, last_touched: number | null, hot: boolean, owner: OwnerShare | null, };
 
 export type CodeOwners = { window: string, text: string, rules: Array<OwnerRule>, basis: CodeOwnersBasis, lists: { [key in string]: ListPage }, };
 

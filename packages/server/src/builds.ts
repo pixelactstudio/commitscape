@@ -13,7 +13,7 @@ export const RESEND_AFTER = 120;
 export const UNCHANGED_FOR = 7 * 24 * 3600;
 
 /** What a Build of this release makes beside a Stored Index, recorded on it when its pack is published: format 3 packs, the head's standard screens stored with the Report, the Builder's Atlas and everyone's Ownership of lines, every number counted over the Mainline. A Stored Index made otherwise is built again. */
-export const BUILD_FORMAT = 6;
+export const BUILD_FORMAT = 7;
 
 type Reported = Pick<typeof repositories.$inferSelect, "reportKey" | "reportAt" | "reportLines"> & { checkedAt?: number | null; reportRefs?: string | null };
 
