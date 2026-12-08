@@ -38,7 +38,10 @@ async fn compare(fixture: &str) {
     let key = format!("packs/report/{fixture}.pack");
     let served = common::serve(&[(&key, &read.pack())]).await;
     let data = written["data"].as_object().unwrap();
-    for path in UNWINDOWED.iter().filter(|p| **p != releases::PATH) {
+    for path in UNWINDOWED
+        .iter()
+        .filter(|p| **p != releases::PATH && **p != releases::RELEASED_PATH)
+    {
         assert!(
             data.contains_key(&format!("{path}?")),
             "{fixture}: the Report has no {path}?"
@@ -48,6 +51,10 @@ async fn compare(fixture: &str) {
         assert!(
             data.contains_key("/api/release?base=v1.0.0&tag=v1.1.0"),
             "tags: the Report has no release of v1.1.0"
+        );
+        assert!(
+            data.keys().any(|k| k.starts_with("/api/released?sha=")),
+            "tags: the Report says no commit's first release"
         );
     }
     for path in WINDOWED {
