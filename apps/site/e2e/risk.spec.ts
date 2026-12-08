@@ -47,11 +47,43 @@ test("the Risk screen opens on a year in a hosted Report, answers who knows a fo
   await expect(panel.getByText("Nearest folder listed: alpha/")).toBeVisible();
 });
 
+test("the Risk screen draws its charts and keeps where it is in the address", async ({ page }) => {
+  await page.goto("/gh/acme/ownership?screen=risk&window=all");
+  await seesRisk(page, /All time/);
+  for (const panel of ["Who knows the code", "Where the changes go", "Hotspot map", "Folders", "Risk over time", "If this person left", "Every file"]) await expect(page.getByRole("heading", { name: panel, exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Hotspot map" }).getByRole("group", { name: /The repository at HEAD/ }).first()).toBeAttached();
+  await page.getByRole("radio", { name: "Owner state", exact: true }).check({ force: true });
+  await expect(page).toHaveURL(/lens=owner/);
+  await page.getByRole("radio", { name: "Changes × complexity" }).click({ force: true });
+  await expect(page).toHaveURL(/rank=complexity/);
+  await expect(page.getByRole("heading", { name: "Hotspots" })).toBeVisible();
+  const files = page.getByRole("region", { name: "Every file" });
+  await expect(files.getByRole("row")).not.toHaveCount(0);
+  await files.getByRole("button", { name: "Lines" }).click();
+  await expect(page).toHaveURL(/by=-lines/);
+  const saved = page.waitForEvent("download");
+  await files.getByRole("button", { name: "Download CSV" }).click();
+  const csv = await saved;
+  expect(csv.suggestedFilename()).toMatch(/^files-all/);
+  expect(readFileSync(await csv.path(), "utf8")).toMatch(/^path,role,class,lines,complexity/);
+  const left = page.getByRole("region", { name: "If this person left" });
+  await left.getByRole("list", { name: "Top contributors" }).getByRole("button").first().click();
+  await expect(page).toHaveURL(/id=\d+/);
+  await expect(left.getByText("of code lines they own")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("radio", { name: "Changes × complexity" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Owner state", exact: true })).toBeChecked();
+  await expect(left.getByText("of code lines they own")).toBeVisible();
+});
+
 test("the Risk screen opens in a Shared Report with its panels", async ({ page }) => {
   const link = share(join(root, "fixtures/ownership"));
   const [base, key] = link.split("#");
   await page.goto(`${base}?screen=risk#${key}`);
   await seesRisk(page);
+  for (const panel of ["Hotspot map", "Risk over time", "Every file"]) await expect(page.getByRole("heading", { name: panel, exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Every file" }).getByRole("row")).not.toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Risk over time" }).getByText("People and Bus Factor")).toBeVisible();
   await page.getByRole("button", { name: "Help" }).click();
   await expect(page.getByText(/changed at least 3 times in the Window/)).toBeVisible();
 });
