@@ -23,7 +23,11 @@ import { choicesQuery, meQuery, tokensQuery } from "#/lib/queries";
 import { useToast } from "#/lib/toast";
 
 export const Route = createFileRoute("/me")({
-  loader: ({ context }) => Promise.all([context.queryClient.ensureQueryData(meQuery()), context.queryClient.ensureQueryData(choicesQuery())]),
+  loader: ({ context }) =>
+    Promise.all([
+      context.queryClient.ensureQueryData(meQuery()).then((me) => (me ? context.queryClient.ensureQueryData(tokensQuery()) : null)),
+      context.queryClient.ensureQueryData(choicesQuery()),
+    ]),
   head: () => ({ meta: [{ title: `Settings · ${PRODUCT}` }] }),
   component: Me,
 });
