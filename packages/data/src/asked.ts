@@ -10,9 +10,11 @@ export const EVERY_ROLE = "all";
 
 export const SPANS: Record<string, number | null> = { "30d": 30, "90d": 90, "1y": 365, all: null };
 
-export type Ask = { list: string | null; top: number | null; offset: number; sort: string | null; prefix: string | null; roles: string[] | null; strengths: string[] | null };
+export type Ask = { list: string | null; top: number | null; offset: number; sort: string | null; prefix: string | null; roles: string[] | null; strengths: string[] | null; facets?: Record<string, string> };
 
 export const PLAIN: Ask = { list: null, top: null, offset: 0, sort: null, prefix: null, roles: null, strengths: null };
+
+const FACETS = ["family", "channel", "line"];
 
 const DEFAULT_STRENGTHS = ["strong", "moderate"];
 
@@ -60,7 +62,12 @@ export function askOf(params: Params): Ask {
   const sort = text("sort");
   const roles = text("roles");
   const strength = text("strength");
-  return { list: text("list"), top: topOf(params), offset: offsetOf(params), sort: sort !== null && isSort(sort) ? sort : null, prefix: text("prefix"), roles: roles === null ? null : rolesOf(roles), strengths: strength === null ? null : strengthsOf(strength) };
+  const facets: Record<string, string> = {};
+  for (const f of FACETS) {
+    const v = text(f);
+    if (v !== null) facets[f] = v;
+  }
+  return { list: text("list"), top: topOf(params), offset: offsetOf(params), sort: sort !== null && isSort(sort) ? sort : null, prefix: text("prefix"), roles: roles === null ? null : rolesOf(roles), strengths: strength === null ? null : strengthsOf(strength), ...(Object.keys(facets).length > 0 ? { facets } : {}) };
 }
 
 /** A request's params without the ones that page a list, as a Report holds the answer. */
@@ -111,7 +118,7 @@ const under = (spec: ListSpec, row: unknown, prefix: string) => spec.paths.some(
   return typeof v === "string" && v.startsWith(prefix);
 });
 
-function page(spec: ListSpec, ask: Ask, rows: unknown[], prior: ListPage | null): [unknown[], ListPage] {
+function page(spec: ListSpec, ask: Ask, rows: unknown[], prior: ListPage | null, answer: Row): [unknown[], ListPage] {
   const top = ask.top ?? spec.top;
   const sort = ask.sort !== null && isSort(ask.sort) ? ask.sort : null;
   const cut = (all: unknown[]) => {
@@ -155,9 +162,20 @@ function page(spec: ListSpec, ask: Ask, rows: unknown[], prior: ListPage | null)
     strengths = [...wanted];
     byStrength = counts;
   }
+  let facets: Record<string, string> | null = null;
+  if (spec.facets.length > 0) {
+    facets = {};
+    for (const f of spec.facets) {
+      const fromAnswer = f.field === null ? null : answer[f.field];
+      const asked = ask.facets?.[f.name];
+      const wanted = asked !== undefined && asked !== "" ? asked : (f.default ?? (typeof fromAnswer === "string" ? fromAnswer : EVERY_ROLE));
+      if (wanted !== EVERY_ROLE) kept = kept.filter((r) => (r as Row)[f.name] === undefined || field(r, f.name) === wanted);
+      facets[f.name] = wanted;
+    }
+  }
   const from = Math.min(ask.offset, kept.length);
   const shown = cut(kept);
-  return [shown, { total: kept.length, offset: from, shown: shown.length, sort, prefix, roles, by_role: byRole, strengths, by_strength: byStrength, complete: true }];
+  return [shown, { total: kept.length, offset: from, shown: shown.length, sort, prefix, roles, by_role: byRole, strengths, by_strength: byStrength, facets, complete: true }];
 }
 
 /** An answer with every list cut to one page and what each page is of under `lists`, as the engine cuts it: the list `ask` names (the path's first when it names none) as asked, every other by its defaults. A list a Shared Report holds only part of keeps its total and is paged within the rows it holds. Other answers as they are. */
@@ -172,7 +190,7 @@ export function limited(path: string, ask: Ask, value: unknown): unknown {
     const rows = out[spec.name];
     if (!Array.isArray(rows)) return;
     const asked = ask.list === null ? i === 0 : ask.list === spec.name;
-    const [shown, made] = page(spec, asked ? ask : PLAIN, rows, priorLists[spec.name] ?? null);
+    const [shown, made] = page(spec, asked ? ask : PLAIN, rows, priorLists[spec.name] ?? null, value as Row);
     out[spec.name] = shown;
     lists[spec.name] = made;
     cut = true;

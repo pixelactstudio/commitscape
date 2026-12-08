@@ -32,7 +32,7 @@ const paths = (v: unknown, list: string) => ((v as Listed)[list] as { path: stri
 
 describe("an answer's lists", () => {
   test("say their total, and a request pages the first list unless it names another", () => {
-    expect(limited("/api/people", askOf({ top: 1 }), people)).toEqual({ ...people, people: [{ id: 1 }], lists: { people: { total: 3, offset: 0, shown: 1, sort: null, prefix: null, roles: null, by_role: null, strengths: null, by_strength: null, complete: true } } });
+    expect(limited("/api/people", askOf({ top: 1 }), people)).toEqual({ ...people, people: [{ id: 1 }], lists: { people: { total: 3, offset: 0, shown: 1, sort: null, prefix: null, roles: null, by_role: null, strengths: null, by_strength: null, facets: null, complete: true } } });
     expect((limited("/api/people", PLAIN, people) as Listed).people).toHaveLength(3);
     expect(limited("/api/activity", askOf({ top: 1 }), people)).toBe(people);
     expect(limited("/api/people", askOf({ top: 1 }), null)).toBeNull();
@@ -78,6 +78,21 @@ describe("an answer's lists", () => {
     const weak = limited("/api/risk", askOf({ list: "coupling", strength: "weak" }), { coupling: pairs }) as Listed;
     expect(weak.coupling).toEqual([pairs[2]]);
     expect((limited("/api/risk", askOf({ list: "coupling", strength: "all" }), { coupling: pairs }) as Listed).coupling).toHaveLength(3);
+  });
+
+  test("the Releases' tags show the stable tags of the main family unless a family, channel or line is asked for", () => {
+    const tag = (name: string, family: string | null, channel: string | null, line: string | null) => ({ name, family, channel, line });
+    const tags = [tag("v2.0.0-rc.1", "", "pre-release", "2.0"), tag("v1.1.0", "", "stable", "1.1"), tag("cli-0.3.0", "cli", "stable", "0.3"), tag("v1.0.1", "", "stable", "1.0"), tag("status", null, null, null)];
+    const releases = { tags, main_family: "" };
+    const plain = limited("/api/releases", PLAIN, releases) as Listed;
+    expect((plain.tags as { name: string }[]).map((t) => t.name)).toEqual(["v1.1.0", "v1.0.1"]);
+    expect(plain.lists.tags).toMatchObject({ total: 2, facets: { family: "", channel: "stable", line: "all" } });
+    const names = (params: Record<string, string>) => ((limited("/api/releases", askOf(params), releases) as Listed).tags as { name: string }[]).map((t) => t.name);
+    expect(names({ family: "cli" })).toEqual(["cli-0.3.0"]);
+    expect(names({ channel: "all" })).toEqual(["v2.0.0-rc.1", "v1.1.0", "v1.0.1"]);
+    expect(names({ family: "all", channel: "all" })).toEqual(["v2.0.0-rc.1", "v1.1.0", "cli-0.3.0", "v1.0.1", "status"]);
+    expect(names({ line: "1.0" })).toEqual(["v1.0.1"]);
+    expect(withoutList({ family: "cli", channel: "all", line: "1.0", tag: "v1" })).toEqual({ tag: "v1" });
   });
 
   test("rows written before Roles pass any Role filter", () => {

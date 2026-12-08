@@ -46,7 +46,7 @@ export type PathCount = { path: string, role: string, commits: number, };
 
 export type Area = { folder: string, theirs: number, all: number, };
 
-export type ListPage = { total: number, offset: number, shown: number, sort: string | null, prefix: string | null, roles: Array<string> | null, by_role: { [key in string]: number } | null, strengths: Array<string> | null, by_strength: { [key in string]: number } | null, complete: boolean, };
+export type ListPage = { total: number, offset: number, shown: number, sort: string | null, prefix: string | null, roles: Array<string> | null, by_role: { [key in string]: number } | null, strengths: Array<string> | null, by_strength: { [key in string]: number } | null, facets: { [key in string]: string } | null, complete: boolean, };
 
 export type MapLevel = { path: string, children: Array<MapBlock>, lists: { [key in string]: ListPage }, };
 
@@ -166,11 +166,21 @@ export type OwnerRule = { pattern: string, owners: Array<PersonRef>, };
 
 export type CodeOwnersBasis = { window: string, from: string, fell_back: boolean, commits: number, folders: number, min_commits: number, min_share: number, max_owners: number, active_days: number, active: number, last_commit: number | null, why_none: string | null, };
 
-export type Releases = { tags: Array<ReleaseRow>, lists: { [key in string]: ListPage }, };
+export type Releases = { tags: Array<ReleaseRow>, main_family: string | null, families: Array<FamilyCount>, unreleased: Unreleased | null, lists: { [key in string]: ListPage }, };
 
-export type ReleaseRow = { name: string, time: number, commit: string, version: boolean, mainline: boolean, base: string | null, commits: number, people: number, first_time: number, why_empty: string | null, };
+export type ReleaseRow = { name: string, time: number, commit: string, version: boolean, mainline: boolean, base: string | null, commits: number, people: number, first_time: number, why_empty: string | null, family: string | null, major: number | null, minor: number | null, patch: number | null, pre: string | null, line: string | null, channel: Channel | null, step: Step | null, range: RangeBy | null, };
 
-export type ReleaseReport = { tag: string, base: string | null, tag_time: number, base_time: number | null, commits: number, merges: number, people: Array<ReleasePerson>, bots: Array<PersonCommits>, areas: Array<ReleaseArea>, kinds: Array<KindCount>, classified: Classified, scopes: Array<ScopeCount>, scopes_total: number, scoped_commits: number, files: number, lines_added: number | null, lines_removed: number | null, thanks: string, notes: string, notes_lines: number, notes_left: number, notes_by: NotesBy, why_empty: string | null, lists: { [key in string]: ListPage }, };
+export type FamilyCount = { family: string | null, tags: number, stable: number, newest: string | null, };
+
+export type Unreleased = { base: string | null, base_time: number | null, commits: number, people: number, first_time: number, oldest: number | null, days_waiting: number | null, days_since_base: number | null, };
+
+export type Channel = "stable" | "pre-release";
+
+export type Step = "major" | "minor" | "patch";
+
+export type RangeBy = "mainline" | "ancestry";
+
+export type ReleaseReport = { tag: string, base: string | null, tag_time: number, base_time: number | null, range: RangeBy, diverged: boolean, commits: number, merges: number, people: Array<ReleasePerson>, bots: Array<PersonCommits>, areas: Array<ReleaseArea>, kinds: Array<KindCount>, classified: Classified, scopes: Array<ScopeCount>, scopes_total: number, scoped_commits: number, files: number, lines_added: number | null, lines_removed: number | null, lines_note: string | null, thanks: string, notes: string, notes_lines: number, notes_left: number, notes_by: NotesBy, why_empty: string | null, lists: { [key in string]: ListPage }, };
 
 export type ReleasePerson = { person: PersonRef, commits: number, lines_added: number | null, lines_removed: number | null, first_time: boolean, state: Presence, last_commit: number | null, };
 
