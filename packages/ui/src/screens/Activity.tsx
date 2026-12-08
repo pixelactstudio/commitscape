@@ -16,6 +16,7 @@ import { Panel } from "../kit/layout";
 import { Surface } from "../kit/primitives";
 import { personColour } from "../theme";
 import { BarList, EmptyWindow, Failed, ScreenFrame, StacksOverTime, type Stack } from "./kit";
+import { BotsPanel, KindsOverTime, ScopesOverTime, SizesPanel } from "../overtime/Activity";
 import { useReload } from "./reload";
 import { openers, type ScreenProps } from "./props";
 
@@ -129,6 +130,8 @@ export function Activity({ params, route, go }: ScreenProps) {
         </Panel>
       )}
 
+      <KindsOverTime a={a} />
+
       {scopes.length > 0 && (
         <Panel title="Scopes" description={`${many(a.scoped_commits, "commit", "commits")} of ${grouped(classified?.commits ?? all)} ${span} name a scope; ${many(a.scopes_total, "scope", "scopes")}${a.scopes_total > scopes.length ? `, the ${scopes.length} used most shown` : ""}`}>
           <BarList
@@ -139,6 +142,10 @@ export function Activity({ params, route, go }: ScreenProps) {
           <Explain>{SCOPE_WORDS} Select one for its commits.</Explain>
         </Panel>
       )}
+
+      <ScopesOverTime a={a} />
+      <SizesPanel a={a} />
+      <BotsPanel a={a} />
     </ScreenFrame>
   );
 }
