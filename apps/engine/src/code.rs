@@ -208,10 +208,10 @@ pub fn story(held: &LoadedPack, path: &str) -> CodeStory {
     let index = &pack.index;
     let view = held.view();
     let want = wanted(held, path);
-    let commits = if want.kind == "missing" {
-        Default::default()
+    let commits: Vec<u32> = if want.kind == "missing" {
+        Vec::new()
     } else {
-        held.under(path)
+        held.under_mainline(path)
     };
     let mut bytes = 0u64;
     let mut lines = 0u64;
@@ -382,10 +382,10 @@ pub fn code_log(held: &LoadedPack, path: &str, page: u32) -> CodeLog {
     let pack = &held.pack;
     let index = &pack.index;
     let want = wanted(held, path);
-    let all = if want.kind == "missing" {
-        Default::default()
+    let all: Vec<u32> = if want.kind == "missing" {
+        Vec::new()
     } else {
-        held.under(path)
+        held.under_mainline(path)
     };
     let pages = all.len().div_ceil(CODE_LOG_PAGE).max(1);
     let from = (page as usize).saturating_sub(1) * CODE_LOG_PAGE;

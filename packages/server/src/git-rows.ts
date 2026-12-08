@@ -62,7 +62,7 @@ export function withPeople<B extends { author: string; login: string | null; bot
   });
 }
 
-/** How many commits touched each file at HEAD in a repository's live Stored Index, by path, Merge Commits left out. */
+/** How many commits on the Mainline touched each file at HEAD in a repository's live Stored Index, by path, Merge Commits left out; every commit counts when no Mainline is known. */
 export async function headChurn(db: Db, repoId: string): Promise<Map<string, number>> {
   const [repo] = await db.select({ si: repositories.indexId }).from(repositories).where(eq(repositories.id, repoId));
   if (!repo?.si) return new Map();
@@ -71,6 +71,7 @@ export async function headChurn(db: Db, repoId: string): Promise<Map<string, num
     FROM index_commits c CROSS JOIN LATERAL unnest(c.files) AS u(file)
     JOIN index_files f ON f.si = c.si AND f.file = u.file
     WHERE c.si = ${repo.si} AND f.alive AND (c.flags & 1) = 0
+      AND ((c.flags & 8) = 8 OR NOT EXISTS (SELECT 1 FROM index_commits m WHERE m.si = ${repo.si} AND (m.flags & 8) = 8))
     GROUP BY f.path`);
   const rows = (result as unknown as { rows?: { path: string; n: number }[] }).rows ?? [];
   return new Map(rows.map((r) => [r.path, Number(r.n)]));

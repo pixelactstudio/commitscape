@@ -96,6 +96,21 @@ impl LoadedPack {
         made
     }
 
+    /// The commits that touched a file at HEAD, or a folder and everything in it, newest first, Merge Commits left out, only those on the Mainline (every one when no Mainline is known): what the Code window counts.
+    pub fn under_mainline(&self, path: &str) -> Vec<u32> {
+        let on = self.mainline();
+        self.under(path)
+            .iter()
+            .copied()
+            .filter(|&c| on.holds(c as usize))
+            .collect()
+    }
+
+    /// The pack's Mainline: the commits its default branch holds.
+    pub fn mainline(&self) -> commitscape_metrics::Mainline<'_> {
+        commitscape_metrics::Mainline::of(&self.pack.mainline)
+    }
+
     /// A person as the screens show them: name, colour and GitHub login, never an email address.
     pub fn person(&self, id: AuthorId) -> api::PersonRef {
         api::PersonRef {

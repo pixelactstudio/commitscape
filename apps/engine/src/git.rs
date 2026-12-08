@@ -246,8 +246,9 @@ pub fn tree(held: &LoadedPack, blobs: &BTreeMap<String, BlobFacts>, of: &TreeOf)
     let mut dir_stats: HashMap<&str, DirStat> = HashMap::new();
     let mut logged = 0u32;
     let mut seen: HashSet<&str> = HashSet::new();
-    for c in index.commits.iter() {
-        if c.is_merge() {
+    let on = held.mainline();
+    for (i, c) in index.commits.iter().enumerate() {
+        if c.is_merge() || !on.holds(i) {
             continue;
         }
         logged += 1;
@@ -406,8 +407,9 @@ pub fn coupling(held: &LoadedPack) -> GitCoupling {
     let mut churn = vec![0u64; n];
     let mut pairs: HashMap<u64, u32> = HashMap::new();
     let mut touched: Vec<usize> = Vec::new();
-    for c in index.commits.iter() {
-        if !counts(&pack.options, c) {
+    let on = held.mainline();
+    for (i, c) in index.commits.iter().enumerate() {
+        if !counts(&pack.options, c) || !on.holds(i) {
             continue;
         }
         touched.clear();
@@ -606,7 +608,7 @@ pub fn months_of(index: &Index, commits: &[u32], until: i64) -> Option<Months> {
 pub fn path_history(held: &LoadedPack, path: &str) -> PathHistory {
     let pack = &held.pack;
     let index = &pack.index;
-    let commits = held.under(path);
+    let commits = held.under_mainline(path);
     let list = commits
         .iter()
         .take(PATH_RECENT)
@@ -620,7 +622,13 @@ pub fn path_history(held: &LoadedPack, path: &str) -> PathHistory {
             person: index.author_of(c).map(|p| held.person(p)),
         })
         .collect();
-    let logged = index.commits.iter().filter(|c| !c.is_merge()).count() as u32;
+    let on = held.mainline();
+    let logged = index
+        .commits
+        .iter()
+        .enumerate()
+        .filter(|(i, c)| !c.is_merge() && on.holds(*i))
+        .count() as u32;
     let until = pack.anchor.max(index.commits.last().map_or(0, |c| c.time));
     PathHistory {
         path: path.to_string(),
@@ -650,11 +658,12 @@ pub fn last_in_folder(held: &LoadedPack, path: &str) -> Vec<(String, usize)> {
     let names: HashSet<&str> = inside.values().map(String::as_str).collect();
     let mut found: Vec<(String, usize)> = Vec::new();
     let mut seen: HashSet<&str> = HashSet::new();
+    let on = held.mainline();
     for (at, c) in index.commits.iter().enumerate().rev() {
         if seen.len() >= names.len() {
             break;
         }
-        if c.is_merge() {
+        if c.is_merge() || !on.holds(at) {
             continue;
         }
         for ch in index.changes_of(c) {
