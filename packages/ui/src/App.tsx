@@ -5,7 +5,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { SideNav, SideNavItem, SideNavSection } from "@astryxdesign/core/SideNav";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
-import { CircleHelp, FileCode, GitBranch, GitPullRequest, Orbit, FolderTree, GitCommitHorizontal, LayoutGrid, PanelLeftOpen, Search, Users, Activity as Pulse, type LucideIcon } from "lucide-react";
+import { CircleHelp, PanelLeftOpen, Search } from "lucide-react";
 import type { Meta } from "@commitscape/data";
 import { TipLayer } from "./charts/Tip";
 import { useFocusHeading } from "./components/focus";
@@ -14,7 +14,6 @@ import { ScreenHeader } from "./kit/primitives";
 import { ICON } from "./design/tokens";
 import { AnimatePresence, DURATION, EASE, motion } from "./motion";
 import { StandingContext } from "./components/Name";
-import { SCREEN_SKELETONS } from "./components/skeletons";
 import { CountingContext, StaleContext, useSource } from "./data";
 import { grouped, WINDOW_WORDS, within } from "./format";
 import { HelpContext, LoginsContext } from "./help";
@@ -22,16 +21,9 @@ import { SHORTCUT_WORDS, useShortcuts } from "./keys";
 import { Dates } from "./Dates";
 import { Palette } from "./Palette";
 import { GitContext, type GitSource } from "./git/source";
-import { GROUPS, paramsOf, screenRoute, screensOf, TITLES, UNWINDOWED, type Go, type Route, type Screen } from "./route";
-import { Activity } from "./screens/Activity";
-import { BranchesScreen } from "./screens/Branches";
+import { GIT_SCREENS, GROUPS, paramsOf, screenRoute, screensOf, TITLES, UNWINDOWED, type Go, type Route, type Screen } from "./route";
 import { CodeLayer } from "./screens/Code";
-import { PullsScreen } from "./screens/Pulls";
-import { Commits } from "./screens/Commits";
-import { MapScreen } from "./screens/Map";
-import { UniverseScreen } from "./screens/Universe";
-import { Overview } from "./screens/Overview";
-import { People } from "./screens/People";
+import { SCREEN_VIEWS } from "./screens/registry";
 
 const WINDOW_BUTTONS: Record<string, string> = {
   "30d": "30 days",
@@ -41,18 +33,6 @@ const WINDOW_BUTTONS: Record<string, string> = {
 };
 
 const WINDOW_SHORT: Record<string, string> = { "30d": "30d", "90d": "90d", "1y": "1y", all: "All" };
-
-const ICONS: Record<Screen, LucideIcon> = {
-  overview: LayoutGrid,
-  people: Users,
-  activity: Pulse,
-  map: FolderTree,
-  universe: Orbit,
-  commits: GitCommitHorizontal,
-  code: FileCode,
-  branches: GitBranch,
-  pulls: GitPullRequest,
-};
 
 const NO_LOGINS: ReadonlyMap<number, string> = new Map();
 
@@ -175,7 +155,8 @@ function Shell({ meta, route, go, slots, extras, notice, git }: { meta: Meta; ro
   });
   useShortcuts(shortcuts);
   useFocusHeading(route.screen);
-  const Skeleton = SCREEN_SKELETONS[route.screen];
+  const { Skeleton, View } = SCREEN_VIEWS[route.screen];
+  const drawn = View && (git || !GIT_SCREENS.includes(route.screen));
   const windowed = !UNWINDOWED.has(route.screen);
   const windows = meta.windows.map((w) => ({ value: w, label: WINDOW_BUTTONS[w] ?? w, short: WINDOW_SHORT[w] ?? w }));
   const reason = windowReason(route.screen);
@@ -206,14 +187,7 @@ function Shell({ meta, route, go, slots, extras, notice, git }: { meta: Meta; ro
           <StaleContext value={deferredParams !== params}>
             <ScreenMotion screen={route.screen}>
               <Suspense fallback={<Skeleton />}>
-                {route.screen === "overview" && <Overview {...props} />}
-                {route.screen === "activity" && <Activity {...props} />}
-                {route.screen === "people" && <People {...props} extra={extras?.people} />}
-                {route.screen === "map" && <MapScreen {...props} />}
-                {route.screen === "universe" && <UniverseScreen {...props} />}
-                {route.screen === "commits" && <Commits {...props} />}
-                {route.screen === "branches" && git && <BranchesScreen {...props} />}
-                {route.screen === "pulls" && git && <PullsScreen {...props} />}
+                {drawn && <View {...props} extra={route.screen === "people" ? extras?.people : undefined} />}
               </Suspense>
               {route.screen !== "people" && extras?.[route.screen] && <div className="pt-gutter">{extras[route.screen]}</div>}
             </ScreenMotion>
@@ -304,7 +278,7 @@ function ScreenNav({ route, screens, link, counts, help, onPick }: { route: Pick
         return (
           <SideNavSection key={group.title} title={group.title}>
             {shown.map((s) => {
-              const Glyph = ICONS[s];
+              const Glyph = SCREEN_VIEWS[s].icon;
               const count = counts?.[s];
               const key = screens.indexOf(s) + 1;
               return (

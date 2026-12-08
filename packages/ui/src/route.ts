@@ -1,38 +1,45 @@
 import { OVERVIEW_TOP, type Params } from "@commitscape/data";
 import type { Meta } from "@commitscape/data";
 
-export const SCREENS = ["overview", "people", "activity", "map", "commits", "universe", "code", "branches", "pulls"] as const;
+/** Every Report screen, one entry each: its title, its group in the sidebar, and whether it needs the Site's git data or reads no Window. Its view, icon and skeleton go in `screens/registry.tsx`. */
+export const SCREEN_LIST = [
+  { screen: "overview", title: "Overview", group: "Report" },
+  { screen: "people", title: "People", group: "Report" },
+  { screen: "activity", title: "Activity", group: "Report" },
+  { screen: "map", title: "Map", group: "Report" },
+  { screen: "commits", title: "Commits", group: "Report" },
+  { screen: "universe", title: "Universe", group: "Explore", unwindowed: true },
+  { screen: "code", title: "Code", group: "Git", git: true, unwindowed: true },
+  { screen: "branches", title: "Branches", group: "Git", git: true, unwindowed: true },
+  { screen: "pulls", title: "Pull requests", group: "Git", git: true },
+] as const satisfies readonly ScreenEntry[];
 
-export const GIT_SCREENS = ["code", "branches", "pulls"] as const;
+type ScreenEntry = { screen: string; title: string; group: Group; git?: boolean; unwindowed?: boolean };
 
-export type Screen = (typeof SCREENS)[number];
+const GROUP_ORDER = ["Report", "Explore", "Git"] as const;
 
-const WITHOUT_GIT = SCREENS.filter((s) => !(GIT_SCREENS as readonly Screen[]).includes(s));
+type Group = (typeof GROUP_ORDER)[number];
+
+export type Screen = (typeof SCREEN_LIST)[number]["screen"];
+
+const ENTRIES: readonly (ScreenEntry & { screen: Screen })[] = SCREEN_LIST;
+
+export const GROUPS: readonly { title: string; screens: readonly Screen[] }[] = GROUP_ORDER.map((title) => ({ title, screens: ENTRIES.filter((e) => e.group === title).map((e) => e.screen) }));
+
+export const SCREENS: readonly Screen[] = GROUPS.flatMap((g) => g.screens);
+
+export const GIT_SCREENS: readonly Screen[] = ENTRIES.filter((e) => e.git).map((e) => e.screen);
+
+const WITHOUT_GIT = SCREENS.filter((s) => !GIT_SCREENS.includes(s));
 
 /** The screens a Report has: the git ones only where the Site kept git data. */
 export function screensOf(git: boolean): readonly Screen[] {
   return git ? SCREENS : WITHOUT_GIT;
 }
 
-export const GROUPS: readonly { title: string; screens: readonly Screen[] }[] = [
-  { title: "Report", screens: ["overview", "people", "activity", "map", "commits"] },
-  { title: "Explore", screens: ["universe"] },
-  { title: "Git", screens: ["code", "branches", "pulls"] },
-];
+export const UNWINDOWED: ReadonlySet<Screen> = new Set(ENTRIES.filter((e) => e.unwindowed).map((e) => e.screen));
 
-export const UNWINDOWED: ReadonlySet<Screen> = new Set(["universe", "code", "branches"]);
-
-export const TITLES: Record<Screen, string> = {
-  overview: "Overview",
-  activity: "Activity",
-  people: "People",
-  map: "Map",
-  universe: "Universe",
-  commits: "Commits",
-  code: "Code",
-  branches: "Branches",
-  pulls: "Pull requests",
-};
+export const TITLES = Object.fromEntries(ENTRIES.map((e) => [e.screen, e.title])) as Record<Screen, string>;
 
 export type Route = {
   screen: Screen;
@@ -113,7 +120,7 @@ export type Go = (change: Partial<Route>, replace?: boolean) => void;
 /** Where a screen opens from the one on view: the Window and filters kept, everything that belongs to one screen dropped. */
 export function screenRoute(route: Route, screen: Screen): Route {
   if (screen === "code") return { ...route, code: route.code ?? "/", win: undefined };
-  const fromGit = (GIT_SCREENS as readonly Screen[]).includes(route.screen);
+  const fromGit = GIT_SCREENS.includes(route.screen);
   return { ...route, screen, id: undefined, file: undefined, ...NO_DRILL, ...NO_GIT, ...(fromGit ? { q: undefined } : {}), ...(route.screen === "code" ? { path: undefined } : {}), ...(route.code ? { line: route.line } : {}) };
 }
 

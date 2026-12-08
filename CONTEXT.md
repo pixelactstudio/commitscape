@@ -26,6 +26,10 @@ _Avoid_: truck factor, key person risk.
 Someone who made at least three commits in the last 90 days: who keeps a project going now. Not a role anyone was given.
 _Avoid_: owner, core team, admin.
 
+**Active** (of a person):
+An Author Identity with a non-Merge Commit in the 180 days before the anchor. Bots are never ranked, or listed as owners, reviewers or contributors.
+_Avoid_: current, recent, still around.
+
 **Staleness**:
 Time since the last commit touching a file, reported in buckets. Unlike Churn, it counts Bulk Commits — a file that was touched was touched.
 _Avoid_: age, freshness, last modified.
@@ -33,6 +37,22 @@ _Avoid_: age, freshness, last modified.
 **Code Age**:
 The distribution of surviving code by the quarter in which it was introduced. Until line-level history exists it is measured per file: each file's lines count toward the quarter the file first appeared. Distinct from Staleness, which is per-file and backward-looking from now.
 _Avoid_: code lifetime, Surviving Lines (a different, line-level measure).
+
+**Hotspot**:
+A file at HEAD of class Source (not a Prose File, Generated File or lockfile) with Churn of at least 3 in the Window, whose Churn and lines are both at or above the 75th percentile of the Source files at HEAD with Churn of at least 1. Hotspots are ranked by Churn times lines.
+_Avoid_: hot file, risky file, churn hotspot.
+
+**Knowledge Island**:
+A folder in the Window with a Bus Factor of 1 (one person holds more than 80% of its commits) and at least 10 commits, whose holder is Active. A folder whose holder is no longer Active is code whose owners left, not an island.
+_Avoid_: silo, single point of failure.
+
+**Affiliation**:
+Who does a repository's work, by the domains of the addresses people commit with: over the non-Merge, non-Bot commits of the last 365 days, each person counts once, under the domain of the address they used most. Personal domains (`gmail.com`, `users.noreply.github.com` and the like) count as personal. A domain is listed when it has at least 2 people and at least 5% of the commits; a repository is company-led when its top domain holds at least 50% of the commits, else community. No address is ever shown.
+_Avoid_: company, employer, sponsor.
+
+**Direct dependency**:
+A package declared in one of a repository's manifests at HEAD, counted once per ecosystem and name, with every manifest that declares it. Dependencies of dependencies are not listed.
+_Avoid_: package, requirement, transitive dependency.
 
 ### What we measure it over
 
@@ -59,6 +79,10 @@ _Avoid_: main branch, trunk, reachable commits.
 **Main Arrival**:
 When a commit of the Mainline reached the default branch: the committer time of the first-parent commit that brought it there. A commit on the first-parent line arrives by itself; a commit made on a branch arrives with the merge that first brought it in, however long before it was written.
 _Avoid_: merge date, landing, integration time.
+
+**Release range**:
+The commits a release brought, from a base tag to a tag: the Mainline commits whose Main Arrival is later than the base commit's and no later than the tag commit's. Both tag commits must be on the Mainline; otherwise there is no Release range. The default base is the newest earlier version tag on the Mainline in the same family.
+_Avoid_: changelog, diff, tag range.
 
 **Changeset**:
 The set of files a single commit touched, along with how each was touched. The Index stores Changesets rather than aggregates, which is what makes the Window changeable without re-reading the repository. A Merge Commit's Changeset holds only the files it changed relative to every parent, such as a conflict resolution, never the branch it merged.
@@ -141,6 +165,22 @@ _Avoid_: export, snapshot, dump.
 **Shared Report**:
 A Report someone uploaded from their own machine, with `commitscape share` or a bare `commitscape`, so another browser can open it, locked with a key that exists only in its link. The Site stores it without being able to read it; its Commit List stays inside it and is searched in the browser. It expires after hours, and anyone with the link can delete it.
 _Avoid_: session, tunnel, upload, snapshot.
+
+**Section**:
+One answer of a Report under one name, drawn the same way on the Site and in a Shared Report. Most are worked out from the history at a head, for a Window or for the whole of it; a Head Section and a Gathered Section are the two kinds that need more.
+_Avoid_: widget, panel, module, endpoint.
+
+**Head Section**:
+A Section worked out when the history is read, from what a Pack does not keep, such as people's email addresses, and kept with the Report's head. Affiliation is one.
+_Avoid_: precomputed section, build section.
+
+**Gathered Section**:
+A Section read from outside the history (GitHub, package registries) and from the manifests at HEAD, which can change while the head does not. It is read again when it is a day old; a Shared Report holds it as it was read when it was written, or without it when nothing outside was asked.
+_Avoid_: live data, external data, fetched section.
+
+**Vitals**:
+Whether a repository is still kept, at a glance: its status, its Maintainers and Bus Factor, how often it releases, how much of its code is older than a year, and its commits and people over 24 months. Its status is Active with at least one Maintainer, Quiet with a commit in the last 365 days but no Maintainer, Abandoned with no commit in 365 days, and Archived, over all three, when GitHub says it is archived.
+_Avoid_: health score, repository health, grade.
 
 **Commit List**:
 One short row per commit (who, when, its subject line, its Commit Kind, how much it changed), read a page at a time. On the Site the rows are kept in Postgres and searched there; in a Shared Report they are searched in the browser. It names people but never shows their email addresses.

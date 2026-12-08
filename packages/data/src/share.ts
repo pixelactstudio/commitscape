@@ -1,3 +1,5 @@
+import { readReport, type Report } from "./source";
+
 export function base64url(bytes: Uint8Array): string {
   let text = "";
   for (const b of bytes) text += String.fromCharCode(b);
@@ -35,4 +37,20 @@ export async function deleteToken(key: Uint8Array): Promise<string> {
     256,
   );
   return base64url(new Uint8Array(bits));
+}
+
+export type SharedCompare = { kind: "compare"; reports: Report[] };
+
+export type SharedOrg = { kind: "org"; org: unknown };
+
+export type Shared = { kind: "report"; report: Report } | SharedCompare | SharedOrg | { kind: "unknown"; named: string };
+
+/** Reads an unlocked share upload, gzipped or not: a Report when it names no kind, else the bundle its `kind` names. */
+export async function readShared(bytes: Uint8Array): Promise<Shared> {
+  const read = (await readReport(bytes)) as Report & { kind?: unknown; reports?: unknown; org?: unknown };
+  const kind = read.kind ?? "report";
+  if (kind === "report") return { kind, report: read };
+  if (kind === "compare") return { kind, reports: Array.isArray(read.reports) ? (read.reports as Report[]) : [] };
+  if (kind === "org") return { kind, org: read.org ?? null };
+  return { kind: "unknown", named: String(kind) };
 }

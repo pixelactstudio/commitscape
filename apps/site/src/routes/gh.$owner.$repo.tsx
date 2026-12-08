@@ -213,7 +213,7 @@ function Report({ lookup, owner, repo, at, busy, slots: base, notice, counting }
   const queryClient = useQueryClient();
   const { data: status } = useQuery(gitStatusQuery(owner, repo, at));
   const git = useMemo(() => (status ? siteGit(owner, repo, status, (number) => <PullConversation owner={owner} repo={repo} number={number} />) : null), [owner, repo, status]);
-  const where = git || !(GIT_SCREENS as readonly string[]).includes(asked.screen) ? asked : { ...asked, screen: "overview" as const };
+  const where = git || !GIT_SCREENS.includes(asked.screen) ? asked : { ...asked, screen: "overview" as const };
   const navigate = useNavigate({ from: Route.fullPath });
   const { card } = Route.useLoaderData();
   const { data: head } = useSuspenseQuery(reportHeadQuery(owner, repo, at));

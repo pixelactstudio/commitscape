@@ -1,0 +1,34 @@
+import type { ComponentType, ReactNode } from "react";
+import { FileCode, FolderTree, GitBranch, GitCommitHorizontal, GitPullRequest, LayoutGrid, Orbit, Users, Activity as Pulse, type LucideIcon } from "lucide-react";
+import type { Screen } from "../route";
+import { Activity, ActivitySkeleton } from "./Activity";
+import { BranchesScreen, BranchesSkeleton } from "./Branches";
+import { CodeSkeleton } from "./Code";
+import { Commits, CommitsLoading } from "./Commits";
+import { MapScreen, MapSkeleton } from "./Map";
+import { Overview, OverviewSkeleton } from "./Overview";
+import { People, PeopleSkeleton } from "./People";
+import type { ScreenProps } from "./props";
+import { PullsScreen, PullsSkeleton } from "./Pulls";
+import { UniverseScreen, UniverseSkeleton } from "./Universe";
+
+export type ScreenView = {
+  icon: LucideIcon;
+  Skeleton: ComponentType;
+  View: ComponentType<ScreenProps & { extra?: ReactNode }> | null;
+};
+
+/** How each screen in `SCREEN_LIST` is drawn: its sidebar icon, its loading skeleton and its view (none for Code, which opens as a layer). */
+export const SCREEN_VIEWS: Record<Screen, ScreenView> = {
+  overview: { icon: LayoutGrid, Skeleton: OverviewSkeleton, View: Overview },
+  people: { icon: Users, Skeleton: PeopleSkeleton, View: People },
+  activity: { icon: Pulse, Skeleton: ActivitySkeleton, View: Activity },
+  map: { icon: FolderTree, Skeleton: MapSkeleton, View: MapScreen },
+  commits: { icon: GitCommitHorizontal, Skeleton: CommitsLoading, View: Commits },
+  universe: { icon: Orbit, Skeleton: UniverseSkeleton, View: UniverseScreen },
+  code: { icon: FileCode, Skeleton: CodeSkeleton, View: null },
+  branches: { icon: GitBranch, Skeleton: BranchesSkeleton, View: BranchesScreen },
+  pulls: { icon: GitPullRequest, Skeleton: PullsSkeleton, View: PullsScreen },
+};
+
+export const SCREEN_SKELETONS = Object.fromEntries(Object.entries(SCREEN_VIEWS).map(([screen, v]) => [screen, v.Skeleton])) as Record<Screen, ComponentType>;
