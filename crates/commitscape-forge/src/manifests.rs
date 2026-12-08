@@ -277,7 +277,6 @@ pub fn resolve(lockfile_path: &str, bytes: &[u8]) -> Vec<(Ecosystem, String, Str
         .collect()
 }
 
-
 /// The pinned version that best fits a wanted range: the exact one, else the highest with the same leading number (major, or major.minor below 1), else the highest.
 pub fn pick<'a>(wanted: &str, versions: &[&'a str]) -> Option<&'a str> {
     let wanted = wanted.trim();
