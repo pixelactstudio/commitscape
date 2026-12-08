@@ -7,18 +7,23 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { ChevronLeft, ChevronRight, ExternalLink, FileCode, House, X } from "lucide-react";
 import { NOT_IN_REPORT, type File as FileData, type MapBlock, type MapLevel } from "@commitscape/data";
 import { TableView } from "../charts/common";
+import { AreaTrend, type Point } from "../charts/Trend";
 import { useFocusOnChange } from "../components/focus";
 import { LinesSkeleton } from "../components/Loading";
 import { Name } from "../components/Name";
+import { PresenceBadge } from "../components/Presence";
+import { ReleasedIn } from "../components/ReleasedIn";
 import { useData, useLazyData } from "../data";
 import { heat, ICON } from "../design/tokens";
 import { Explain } from "../explain";
 import { useGitOptional } from "../git/source";
-import { date, day, duration, grouped, many } from "../format";
+import { compact, date, day, duration, grouped, many, within } from "../format";
+import { Pager } from "../risk/table";
 import { activityScale, cellsOf, NARROW, WIDE, type Scale } from "../reading/cells";
 import { Treemap } from "../reading/treemap";
 import { personColour, ramp } from "../theme";
 import { Failed, ScreenFrame } from "./kit";
+import { Pill } from "../kit/primitives";
 import { useReload } from "./reload";
 import { folderOf, openers, type ScreenProps } from "./props";
 
@@ -80,7 +85,7 @@ export function MapScreen({ meta, params, route, go }: ScreenProps) {
     at += `${part}/`;
     crumbs.push({ name: part, path: at });
   }
-  const pick = (b: MapBlock) => (b.file ? go({ file: b.path }, true) : open.folder(b.path));
+  const pick = (b: MapBlock) => (b.file ? go({ file: b.path, page: undefined }, true) : open.folder(b.path));
   const label = `The code at ${path || "the top"}, each block sized by its lines`;
   return (
     <ScreenFrame stale={stale}>
@@ -129,7 +134,22 @@ export function MapScreen({ meta, params, route, go }: ScreenProps) {
             ])}
           />
         </div>
-        {route.file && <FilePanel path={route.file} block={blockAt(level.children, route.file)} anchor={meta.anchor} file={file.data} error={file.error} onClose={() => go({ file: undefined }, true)} open={open} github={git?.github ?? null} head={git?.status.head ?? null} />}
+        {route.file && (
+          <FilePanel
+            path={route.file}
+            block={blockAt(level.children, route.file)}
+            anchor={meta.anchor}
+            file={file.data}
+            error={file.error}
+            onClose={() => go({ file: undefined, page: undefined }, true)}
+            open={open}
+            github={git?.github ?? null}
+            head={git?.status.head ?? null}
+            params={params}
+            page={route.page ?? 0}
+            onPage={(p) => go({ page: p > 0 ? p : undefined }, true)}
+          />
+        )}
       </div>
       <Explain>
         Each block is a folder or file at HEAD, sized by its lines of code; a folder’s own contents are drawn inside it. Press Enter or click on a folder to open it, a file for its details and the files that change with it, drawn as lines. How often it changes is its commits in the Window; who changes it most is the
@@ -228,8 +248,50 @@ function Facts({ items }: { items: [string, string][] }) {
   );
 }
 
-function FilePanel({ path, block, file, error, onClose, open, anchor, github, head }: { path: string; block: MapBlock | null; anchor: number; file: FileData | null; error: string | null; onClose: () => void; open: ReturnType<typeof openers>; github: string | null; head: string | null }) {
+const COMMITS_PAGE = 30;
+const OWNERS_SHOWN = 6;
+
+function sizePoints(file: FileData): Point[] {
+  return file.size.map((s, i) => {
+    const d = new Date(s.start * 1000);
+    const month = d.toLocaleDateString("en", { month: "short", year: "numeric", timeZone: "UTC" });
+    return { key: String(s.start), label: month, title: `${month}: ${grouped(s.lines)} lines after ${many(s.commits, "commit", "commits")}`, tick: i === 0 || d.getUTCMonth() === 0 ? d.toLocaleDateString("en", { year: "numeric", timeZone: "UTC" }) : undefined, lines: s.lines };
+  });
+}
+
+function FilePanel({
+  path,
+  block,
+  file,
+  error,
+  onClose,
+  open,
+  anchor,
+  github,
+  head,
+  params,
+  page,
+  onPage,
+}: {
+  path: string;
+  block: MapBlock | null;
+  anchor: number;
+  file: FileData | null;
+  error: string | null;
+  onClose: () => void;
+  open: ReturnType<typeof openers>;
+  github: string | null;
+  head: string | null;
+  params: ScreenProps["params"];
+  page: number;
+  onPage: (page: number) => void;
+}) {
   const missing = error === NOT_IN_REPORT;
+  const [everyone, setEveryone] = useState(false);
+  const later = useLazyData<FileData>(page > 0 ? "/api/file" : null, { ...params, path, list: "commits", top: COMMITS_PAGE, offset: page * COMMITS_PAGE });
+  const span = within(params.from !== undefined || params.to !== undefined ? "range" : String(params.window ?? "all"));
+  const commits = page > 0 ? (later.data?.commits ?? []) : (file?.commits ?? []);
+  const commitList = page > 0 ? later.data?.lists?.commits : file?.lists?.commits;
   const shown = file?.path ?? path;
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -265,18 +327,47 @@ function FilePanel({ path, block, file, error, onClose, open, anchor, github, he
               ["Changed", many(file.churn, "time", "times")],
               ["First seen", file.first_seen !== null ? date(file.first_seen) : "—"],
               ["Last changed", file.last_touched !== null ? `${duration((anchor - file.last_touched) / 86_400)} ago` : "—"],
+              ["Role", file.role],
+              ["Complexity", file.complexity === null ? "not measured" : grouped(file.complexity)],
             ]}
           />
           {file.class && <p className="m-0 type-caption">A {file.class} file</p>}
-          <Section title="Who changes it">
-            <ul className="m-0 flex list-none flex-col gap-2 p-0 type-ui">
-              {file.owners.slice(0, 6).map((o) => (
-                <li key={o.person.id} className="flex items-center justify-between gap-2">
-                  <Name p={o.person} onOpen={open.person} />
-                  <span className="flex-none type-caption tnum">{many(o.commits, "commit", "commits")}</span>
-                </li>
-              ))}
-            </ul>
+          {file.complexity !== null && file.complexity_mean !== null && (
+            <p className="m-0 type-caption">
+              Complexity is how deeply its lines at HEAD are indented, summed over its lines: {file.complexity_mean} levels a line on average.
+            </p>
+          )}
+          <Section title="Its size over time">
+            {file.size.length > 1 ? (
+              <>
+                <AreaTrend points={sizePoints(file)} series={{ key: "lines", label: "lines", colour: "var(--brand)" }} unit="lines" height={140} plain />
+                <p className="m-0 type-caption">Lines at the end of each month it changed in, added minus removed by its commits since it was first seen, over its whole history.</p>
+              </>
+            ) : (
+              <p className="m-0 type-description">{file.size_why ?? "It changed in one month only, too little to draw."}</p>
+            )}
+          </Section>
+          <Section title={`Who changed it ${span}`}>
+            {file.owners.length === 0 ? (
+              <p className="m-0 type-description">No one changed it {span}.</p>
+            ) : (
+              <ul className="m-0 flex list-none flex-col gap-2 p-0 type-ui">
+                {(everyone ? file.owners : file.owners.slice(0, OWNERS_SHOWN)).map((o) => (
+                  <li key={o.person.id} className="flex items-center justify-between gap-2">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <Name p={o.person} onOpen={open.person} />
+                      {o.state && o.state !== "active" && <PresenceBadge state={o.state} last={o.last_commit} />}
+                    </span>
+                    <span className="flex-none type-caption tnum">
+                      {many(o.commits, "commit", "commits")} · {Math.round(o.share * 100)}%
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {file.owners.length > OWNERS_SHOWN && (
+              <Button label={everyone ? "Show fewer" : `Show all ${grouped(file.lists?.owners?.total ?? file.owners.length)}`} variant="ghost" size="sm" onClick={() => setEveryone(!everyone)} />
+            )}
           </Section>
           <Section title="Changes with">
             {file.coupled.length === 0 ? (
@@ -297,10 +388,14 @@ function FilePanel({ path, block, file, error, onClose, open, anchor, github, he
               </ul>
             )}
           </Section>
-          <Section title="Recent commits">
-            <ul className="m-0 flex list-none flex-col gap-2 p-0 type-ui">
-              {file.commits.slice(0, 10).map((c) => (
-                <li key={c.id} className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-2">
+          <Section title={`Its commits ${span}`}>
+            {page > 0 && !later.data && !later.error && <LinesSkeleton lines={6} />}
+            {later.error && <p className="m-0 type-description">{later.error === NOT_IN_REPORT ? "This Shared Report keeps only the newest commits of a file." : later.error}</p>}
+            <ul className="m-0 flex list-none flex-col gap-3 p-0 type-ui">
+              {commits.map((c) => (
+                <li key={c.id} className="flex flex-col gap-1">
+                  <span className="line-clamp-2 type-ui text-primary">{c.subject || <span className="text-secondary">(no subject)</span>}</span>
+                  <span className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-2">
                   {github ? (
                     <a href={`${github}/commit/${c.id}`} target="_blank" rel="noreferrer noopener" title="Open this commit on GitHub" className="mono type-caption text-secondary no-underline hover:text-primary hover:underline hover:underline-offset-4">
                       {c.id.slice(0, 7)}
@@ -308,13 +403,26 @@ function FilePanel({ path, block, file, error, onClose, open, anchor, github, he
                   ) : (
                     <code className="mono type-caption text-secondary">{c.id.slice(0, 7)}</code>
                   )}
-                  <span className="flex min-w-0 items-center justify-between gap-2">
-                    <Name p={c.person} />
-                    <span className="flex-none type-caption tnum">{day(Math.floor(c.time / 86_400))}</span>
+                    <span className="flex min-w-0 items-center justify-between gap-2">
+                      <Name p={c.person} />
+                      <span className="flex-none type-caption tnum">{day(Math.floor(c.time / 86_400))}</span>
+                    </span>
+                  </span>
+                  <span className="flex flex-wrap items-center gap-2 type-caption tnum">
+                    {c.kind !== "other" && <Pill tone="quiet">{c.kind}</Pill>}
+                    {c.added !== null && (
+                      <span>
+                        <span className="text-added">+{compact(c.added)}</span> <span className="text-removed">−{compact(c.removed ?? 0)}</span>
+                      </span>
+                    )}
+                    <ReleasedIn sha={c.id} name={c.released} />
                   </span>
                 </li>
               ))}
             </ul>
+            <div className="-mx-panel">
+              <Pager page={page} size={COMMITS_PAGE} shown={commits.length} list={commitList} what={["commit", "commits"]} onPage={onPage} loading={later.stale} />
+            </div>
           </Section>
         </>
       )}
