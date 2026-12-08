@@ -5,13 +5,8 @@ use commitscape_report::sections::releases::{
 };
 use commitscape_report::sections::Input;
 
+use crate::format::{chosen, Format};
 use crate::{make_report, repo_source, Common};
-
-#[derive(Clone, Copy, ValueEnum)]
-enum Format {
-    Markdown,
-    Json,
-}
 
 #[derive(Clone, Copy, ValueEnum)]
 pub(crate) enum Channel {
@@ -53,9 +48,14 @@ pub struct ReleaseNotesArgs {
     #[arg(long, value_enum, default_value = "stable")]
     channel: Channel,
 
-    /// Markdown release notes, or the whole release as JSON.
+    /// Markdown release notes (table prints the same notes), or the whole
+    /// release as JSON.
     #[arg(long, value_enum, default_value = "markdown")]
     format: Format,
+
+    /// The same as --format json.
+    #[arg(long, conflicts_with = "format")]
+    json: bool,
 
     /// Print only the sentence thanking the release's people.
     #[arg(long)]
@@ -147,14 +147,14 @@ pub fn run(args: ReleaseNotesArgs) -> anyhow::Result<()> {
     if let Some(note) = &release.lines_note {
         eprintln!("{note}");
     }
-    match (args.format, args.thanks_only) {
+    match (chosen(args.format, args.json), args.thanks_only) {
         (Format::Json, false) => println!("{}", serde_json::to_string_pretty(&release)?),
         (Format::Json, true) => println!(
             "{}",
             serde_json::to_string_pretty(&serde_json::json!({ "thanks": release.thanks }))?
         ),
-        (Format::Markdown, true) => println!("{}", release.thanks),
-        (Format::Markdown, false) => {
+        (Format::Markdown | Format::Table, true) => println!("{}", release.thanks),
+        (Format::Markdown | Format::Table, false) => {
             if release.commits == 0 {
                 eprintln!(
                     "{} holds no commits since {}",

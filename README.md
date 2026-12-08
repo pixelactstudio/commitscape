@@ -90,7 +90,7 @@ once it runs.
 | `commitscape [path]` | The same as `commitscape share`: asks, uploads the locked Report and opens its link |
 | `commitscape share [path]` | A locked link to this repository's Report, for any browser; `--list` and `--delete <link>` manage them |
 | `commitscape surviving [path] --person <id>` | A person's Surviving Lines: the lines at the head that blame gives them, reformats passed through |
-| `commitscape health <owner/name>` | Whether a GitHub project is alive and whether it depends on one person |
+| `commitscape health [path]` | Whether a project is alive and whether it depends on one person, from a path, a GitHub URL or `owner/name` |
 | `commitscape compare <repo> <repo> [<repo> <repo>]` | 2 to 4 repositories side by side, from a path, a GitHub URL or `owner/name`: Status, Maintainers, Bus Factor, releases, response times, code age, who does the work and 24 months of activity; `--json` for the data, `--share` for a link |
 | `commitscape org <folder>` | One row per repository of a folder, of `--repos owner/a,owner/b` (or a file of them) or of a GitHub organisation or user with `--owner <login>` (the 30 most recently pushed, `--limit` for more): Status, Maintainers, Bus Factor, commits in 90 days and the last commit; `--json` for the data, `--share` for a link |
 | `commitscape codeowners [path] --out .github/CODEOWNERS` | A CODEOWNERS file from who made the commits under each folder; `--check` exits 1 when the file there is out of date |
@@ -98,7 +98,12 @@ once it runs.
 | `commitscape release-notes [path] --tag v2.1.0` | Release notes for a version tag, or `--tag HEAD` before tagging: its commits by Commit Kind since the previous version and a thank-you to its people, first-time contributors welcomed; `--format json` for the whole release; the [release action](./actions/release) adds them to every published release |
 | `commitscape deps [path] --flagged` | Every direct dependency in the manifests at HEAD with its latest release, its repository's last commit, Maintainers and Bus Factor, and a status: retired, abandoned, one person, quiet, healthy or unknown; `--format json` or `markdown`, `--offline` to ask no registry; the [dependency watch action](./actions/deps) keeps one issue of the flagged ones |
 
-`--help` on any command lists every option.
+| `commitscape risk [path] --window 1y` | Where the code is fragile and who can deal with it: a summary, Hotspots, files that change together, code whose owners left, Knowledge Islands |
+| `commitscape releases [path]` | Every release of a tag family and channel with its Release range, size and the release rhythm |
+| `commitscape get <answer> [path]` | Any answer the Site gives, as the same JSON, from a local repository: `get /api/risk?rank=complexity`, `get releases`, `get "release?tag=v2.1.0"`; `get list` names them all |
+
+Every command prints with `--format table`, `json` or `markdown`; `--json` is
+short for `--format json`. `--help` on any command lists every option.
 
 ## Cards in a README
 

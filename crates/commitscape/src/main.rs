@@ -7,6 +7,7 @@ mod deps;
 mod events;
 mod format;
 mod gather;
+mod get;
 mod health;
 mod mark;
 mod org;
@@ -116,6 +117,12 @@ enum Command {
     /// folders, code whose owners left and Knowledge Islands. Prints a
     /// table, JSON or Markdown.
     Risk(risk::RiskArgs),
+    /// Any answer the Site gives, worked out from a local repository and
+    /// printed as the same JSON: `commitscape get /api/risk?rank=complexity`,
+    /// `get releases --window 1y`, `get release?tag=v1.2.0`. Lists are cut
+    /// to the page the params ask for (top, offset, sort, prefix, roles),
+    /// each with its total. `commitscape get list` names every answer.
+    Get(get::GetArgs),
     /// Write every author address in the history, after the mailmap, with
     /// its name, its commits and its newest commit, as JSON.
     #[command(hide = true)]
@@ -297,6 +304,7 @@ fn counted_as(command: Option<&Command>) -> Option<&'static str> {
             | Command::Releases(_)
             | Command::Deps(_)
             | Command::Risk(_)
+            | Command::Get(_)
             | Command::Export(_)
             | Command::Build(_)
             | Command::Screens(_)
@@ -351,6 +359,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Some(Command::Releases(args)) => releases::run(args),
         Some(Command::Deps(args)) => deps::run(args),
         Some(Command::Risk(args)) => risk::run(args),
+        Some(Command::Get(args)) => get::run(args),
         Some(Command::Export(args)) => build::export(args),
         Some(Command::Build(args)) => build::build(args),
         Some(Command::Screens(args)) => screens::run(args),
