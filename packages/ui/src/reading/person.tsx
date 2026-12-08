@@ -6,6 +6,7 @@ import { NOT_IN_REPORT, type PathCount, type Person, type PersonRow } from "@com
 import { WeekGrid } from "../charts/Grid";
 import { YearGrid } from "../charts/Year";
 import { Face } from "../components/Face";
+import { PresenceBadge } from "../components/Presence";
 import { ICON } from "../design/tokens";
 import { useLogin } from "../components/login";
 import { Path, useStanding } from "../components/Name";
@@ -23,6 +24,7 @@ import { folderOf, openers, type ScreenProps } from "../screens/props";
 const TRAITS: Record<string, string> = {
   same_name: "Joined because the addresses share a name.",
   same_account: "Joined because GitHub links the addresses to one account.",
+  same_login: "Joined because an address without a GitHub login carries that login as its name or before the @ of its email.",
   kept_apart: "A merge was undone here: these addresses are kept apart.",
   bot: "An automation account.",
 };
@@ -72,6 +74,7 @@ export function Profile({ params, go, route, id }: ScreenProps & { id: number })
             )}
             {p.email && <span className="truncate">{p.email}</span>}
             <span>{span}</span>
+            <PresenceBadge state={p.state} last={p.last_commit} />
           </p>
         </div>
       </div>

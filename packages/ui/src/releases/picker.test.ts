@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { ReleaseRow } from "@commitscape/data";
 import { baseChoices, chosenRow, releaseAsk } from "./picker";
 
-const row = (name: string, time: number, base: string | null, mainline = true): ReleaseRow => ({ name, time, commit: name, mainline, base, commits: 1, people: 1, first_time: 0 });
+const row = (name: string, time: number, base: string | null, mainline = true): ReleaseRow => ({ name, time, commit: name, mainline, base, commits: 1, people: 1, first_time: 0, version: true, why_empty: null });
 
 const v3 = row("v3.0.0", 40, "v2.0.0");
 const hotfix = row("v2.1.0-hotfix", 35, null, false);

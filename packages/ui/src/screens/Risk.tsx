@@ -6,6 +6,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { Download, Search } from "lucide-react";
 import { NOT_IN_REPORT, TOP_MAX, totalOf, type CodeOwners, type File as FileData, type ListPage, type OwnerShare, type Params, type PersonCommits, type Risk } from "@commitscape/data";
 import { Name, Path } from "../components/Name";
+import { PresenceBadge } from "../components/Presence";
 import { useData, useLazyData } from "../data";
 import { ICON } from "../design/tokens";
 import { RiskExplain, type RiskPart } from "../explain";
@@ -24,19 +25,20 @@ const ASK_FILE_AFTER_MS = 300;
 
 const MORE = 50;
 
-type Listed = "hotspots" | "coupling" | "departed" | "islands";
+type Listed = "hotspots" | "coupling" | "departed" | "quiet" | "islands";
 
 type Paged<K extends Listed> = { rows: Risk[K]; page: ListPage | undefined; more: (() => void) | null; loading: boolean };
 
-/** One list of the Risk answer, with a way to ask for 50 more rows while the source holds them, up to a thousand. */
-function usePaged<K extends Listed>(risk: Risk, name: K, asked: Params): Paged<K> {
+/** One list of the Risk answer, with a way to ask for 50 more rows while the source holds them, up to a thousand; `extra` asks the list again with more params, such as weaker pairs. */
+function usePaged<K extends Listed>(risk: Risk, name: K, asked: Params, extra?: Params): Paged<K> {
   const [top, setTop] = useState<number | null>(null);
-  const bigger = useLazyData<Risk>(top === null ? null : "/api/risk", { ...asked, list: name, top: top ?? undefined });
-  const from = top !== null && bigger.data ? bigger.data : risk;
-  const rows = from[name];
+  const want = top !== null || extra !== undefined;
+  const bigger = useLazyData<Risk>(want ? "/api/risk" : null, { ...asked, list: name, ...extra, top: top ?? undefined });
+  const from = want && bigger.data ? bigger.data : risk;
+  const rows = from[name] ?? [];
   const page = from.lists?.[name];
   const can = page !== undefined && page.complete && rows.length < page.total && rows.length < TOP_MAX;
-  return { rows, page, more: can ? () => setTop(Math.min(TOP_MAX, rows.length + MORE)) : null, loading: top !== null && (bigger.data === null || bigger.stale) };
+  return { rows, page, more: can ? () => setTop(Math.min(TOP_MAX, rows.length + MORE)) : null, loading: want && (bigger.data === null || bigger.stale) };
 }
 
 const ROLE_NAMES: Record<string, [string, string]> = { code: ["code file", "code files"], test: ["test file", "test files"], docs: ["docs file", "docs files"], ci: ["CI file", "CI files"], dependencies: ["dependency file", "dependency files"] };
@@ -86,15 +88,17 @@ export function RiskScreen({ meta, route, params, go }: ScreenProps) {
           <NumberCell id="hotspots" value={grouped(totalOf(data, "hotspots", data.hotspots))} label="hotspots in code" note={span} />
           <NumberCell id="coupled" value={grouped(totalOf(data, "coupling", data.coupling))} label="coupled pairs with code" note={span} />
           <NumberCell id="departed" value={grouped(totalOf(data, "departed", data.departed))} label="folders whose owners left" note="over all time" />
+          <NumberCell id="quiet" value={grouped(totalOf(data, "quiet", data.quiet ?? []))} label="folders whose owners went quiet" note="over all time" />
           <NumberCell id="islands" value={grouped(totalOf(data, "islands", data.islands))} label="knowledge islands" note={span} />
         </NumberStrip>
       </section>
       <Hotspots risk={data} asked={asked} anchor={meta.anchor} span={span} opens={opens} />
       <Coupling risk={data} asked={asked} span={span} opens={opens} />
       <div className="grid items-start gap-gutter @min-[64rem]:grid-cols-2">
-        <Departed risk={data} asked={asked} opens={opens} />
-        <Islands risk={data} asked={asked} span={span} opens={opens} />
+        <Departed risk={data} asked={asked} opens={opens} name="departed" />
+        <Departed risk={data} asked={asked} opens={opens} name="quiet" />
       </div>
+      <Islands risk={data} asked={asked} span={span} opens={opens} />
       <WhoKnows risk={data} asked={asked} opens={opens} />
     </ScreenFrame>
   );
@@ -144,8 +148,9 @@ function Owners({ owners, opens }: { owners: PersonCommits[]; opens: Open }) {
   );
 }
 
-function Status({ active }: { active: boolean }) {
-  return active ? <Pill tone="quiet">active</Pill> : <Pill tone="warning">left</Pill>;
+function Status({ owner }: { owner: OwnerShare }) {
+  if (owner.state) return <PresenceBadge state={owner.state} last={owner.last_commit} />;
+  return owner.active ? <Pill tone="quiet">active</Pill> : <Pill tone="warning">left</Pill>;
 }
 
 function Shares({ owners, opens }: { owners: OwnerShare[]; opens: Open }) {
@@ -159,7 +164,7 @@ function Shares({ owners, opens }: { owners: OwnerShare[]; opens: Open }) {
             <span className="type-caption tnum" title={many(o.commits, "commit", "commits")}>
               {percent(o.share)}
             </span>
-            <Status active={o.active} />
+            <Status owner={o} />
           </span>
         </li>
       ))}
@@ -182,7 +187,7 @@ function Hotspots({ risk, asked, anchor, span, opens }: { risk: Risk; asked: Par
   return (
     <Panel title="Hotspots" description={`Code files that change often and are large, ${span}`} padding={0}>
       {hotspots.length === 0 ? (
-        <Quiet>No hotspots in this window.</Quiet>
+        <Quiet>{hotspotsWhy(risk)}</Quiet>
       ) : (
         <Table
           caption="Hotspots, ranked by changes times lines"
@@ -228,12 +233,20 @@ function Hotspots({ risk, asked, anchor, span, opens }: { risk: Risk; asked: Par
 }
 
 function Coupling({ risk, asked, span, opens }: { risk: Risk; asked: Params; span: string; opens: Open }) {
-  const paged = usePaged(risk, "coupling", asked);
+  const [weak, setWeak] = useState(false);
+  const paged = usePaged(risk, "coupling", asked, weak ? { strength: "all" } : undefined);
   const coupling = paged.rows;
+  const counts = paged.page?.by_strength ?? null;
+  const hidden = !weak && counts ? (counts.weak ?? 0) : 0;
   return (
-    <Panel title="Change Coupling" description={`Files that change in the same commits, ${span}`} padding={0}>
+    <Panel
+      title="Change Coupling"
+      description={`Files that change in the same commits, ${span}`}
+      padding={0}
+      actions={hidden > 0 || weak ? <Button label={weak ? "Hide weak pairs" : `Show ${many(hidden, "weak pair", "weak pairs")}`} variant="secondary" size="sm" isLoading={weak && paged.loading} onClick={() => setWeak(!weak)} /> : undefined}
+    >
       {coupling.length === 0 ? (
-        <Quiet>No files changed together often enough in this window.</Quiet>
+        <Quiet>{couplingWhy(risk, hidden)}</Quiet>
       ) : (
         <Table
           caption="Pairs of files that change together"
@@ -241,7 +254,7 @@ function Coupling({ risk, asked, span, opens }: { risk: Risk; asked: Params; spa
             <>
               <Head className="ps-5">Files</Head>
               <Head align="end" className="w-24">Together</Head>
-              <Head align="end" className="w-24">Coupling</Head>
+              <Head align="end" className="w-28">Coupling</Head>
               <Head align="end" className="hidden w-36 @min-[44rem]:table-cell">If the 1st changes</Head>
               <Head align="end" className="hidden w-36 pe-5 @min-[44rem]:table-cell">If the 2nd changes</Head>
             </>
@@ -265,7 +278,12 @@ function Coupling({ risk, asked, span, opens }: { risk: Risk; asked: Params; spa
               <td className={`${CELL} text-end`} title={many(c.together, "commit", "commits")}>
                 {grouped(c.together)}
               </td>
-              <td className={`${CELL} text-end`}>{percent(c.degree)}</td>
+              <td className={`${CELL} text-end`}>
+                <span className="inline-flex flex-col items-end gap-1">
+                  {percent(c.degree)}
+                  {c.strength && <Pill tone={c.strength === "strong" ? "strong" : c.strength === "weak" ? "quiet" : "neutral"}>{c.strength}</Pill>}
+                </span>
+              </td>
               <td className={`${CELL} hidden text-end @min-[44rem]:table-cell`}>{percent(c.second_given_first)}</td>
               <td className={`${CELL} ${LAST} hidden text-end @min-[44rem]:table-cell`}>{percent(c.first_given_second)}</td>
             </tr>
@@ -278,26 +296,66 @@ function Coupling({ risk, asked, span, opens }: { risk: Risk; asked: Params; spa
   );
 }
 
-function Departed({ risk, asked, opens }: { risk: Risk; asked: Params; opens: Open }) {
-  const paged = usePaged(risk, "departed", asked);
-  const departed = paged.rows;
+/** Why the Hotspots list is empty: what the Window changed, what a Hotspot needs, and a longer Window that has some. */
+function hotspotsWhy(risk: Risk): string {
+  const b = risk.basis;
+  if (!b) return "No hotspots in this window.";
+  const h = b.hotspots;
+  const needs = h.least_churn !== null && h.least_lines !== null ? `at least ${Math.max(h.min_churn, h.least_churn)} changes and ${many(h.least_lines, "line", "lines")} (the top quarter of both)` : `at least ${h.min_churn} changes and to be in the top quarter by changes and lines`;
+  const then = h.wider ? ` There are some ${within(h.wider)}.` : "";
+  return `No hotspots: ${many(b.commits, "commit", "commits")} changed ${many(b.code_files, "code file", "code files")} here, and a hotspot needs ${needs}.${then}`;
+}
+
+/** Why the Change Coupling list is empty: what a pair needs, how many files had enough commits, and a longer Window that has pairs. */
+function couplingWhy(risk: Risk, hidden: number): string {
+  const b = risk.basis;
+  if (!b) return "No files changed together often enough in this window.";
+  const c = b.coupling;
+  const weak = hidden > 0 ? ` ${many(hidden, "weak pair is", "weak pairs are")} hidden.` : "";
+  const then = c.wider ? ` There are pairs ${within(c.wider)}.` : "";
+  return `No pair of files changed together in ${c.support} commits with a coupling of ${percent(c.weak)} or more: ${many(c.files, "file", "files")} had ${c.support} commits here.${weak}${then}`;
+}
+
+const AWAY = {
+  departed: {
+    title: "Code whose owners left",
+    description: "Folders mostly written by people with no commit on the default branch in the last year, over all time",
+    empty: "No folder is mostly owned by people who left.",
+    column: "Left",
+    meter: "the share of commits by people who left",
+  },
+  quiet: {
+    title: "Code whose owners went quiet",
+    description: "Folders mostly written by people with no commit in the last 180 days (some gone a year), over all time",
+    empty: "No other folder is mostly owned by people who went quiet.",
+    column: "Quiet",
+    meter: "the share of commits by people who went quiet or left",
+  },
+} as const;
+
+function Departed({ risk, asked, opens, name }: { risk: Risk; asked: Params; opens: Open; name: "departed" | "quiet" }) {
+  const paged = usePaged(risk, name, asked);
+  const rows = paged.rows;
+  const words = AWAY[name];
+  const away = (d: (typeof rows)[number]) => (name === "departed" ? d.departed_share : d.departed_share + (d.quiet_share ?? 0));
+  if (name === "quiet" && risk.quiet === undefined) return null;
   return (
-    <Panel title="Code whose owners left" description="Folders mostly written by people no longer active, over all time" padding={0}>
-      {departed.length === 0 ? (
-        <Quiet>No folder is mostly owned by people who left.</Quiet>
+    <Panel title={words.title} description={words.description} padding={0}>
+      {rows.length === 0 ? (
+        <Quiet>{words.empty}</Quiet>
       ) : (
         <Table
-          caption="Folders whose owners left"
+          caption={words.title}
           head={
             <>
               <Head className="ps-5">Folder</Head>
-              <Head align="end" className="w-24 pe-5 @min-[36rem]:pe-3">Left</Head>
+              <Head align="end" className="w-24 pe-5 @min-[36rem]:pe-3">{words.column}</Head>
               <Head align="end" className="hidden w-24 @min-[36rem]:table-cell">Lines</Head>
               <Head className="hidden pe-5 @min-[36rem]:table-cell">Owners</Head>
             </>
           }
         >
-          {departed.map((d) => (
+          {rows.map((d) => (
             <tr key={d.folder} className="row-hover">
               <th scope="row" className={FIRST}>
                 <span className="flex min-w-0 flex-col gap-1.5">
@@ -306,6 +364,8 @@ function Departed({ risk, asked, opens }: { risk: Risk; asked: Params; opens: Op
                   </span>
                   <span className="type-caption">
                     {many(d.commits, "commit", "commits")}
+                    {(d.quiet_share ?? 0) > 0 && name === "departed" ? `, ${percent(d.quiet_share)} by people now quiet` : ""}
+                    {name === "quiet" && d.departed_share > 0 ? `, ${percent(d.departed_share)} by people who left` : ""}
                     <span className="@min-[36rem]:hidden">, {many(d.lines, "line", "lines")}</span>
                   </span>
                   <span className="@min-[36rem]:hidden">
@@ -315,8 +375,8 @@ function Departed({ risk, asked, opens }: { risk: Risk; asked: Params; opens: Op
               </th>
               <td className={`${CELL} text-end @max-[36rem]:pe-5`}>
                 <span className="inline-flex w-16 flex-col items-end gap-1">
-                  {percent(d.departed_share)}
-                  <Meter value={d.departed_share} label={`${folderLabel(d.folder)}, the share of commits by people who left`} tone="neutral" />
+                  {percent(away(d))}
+                  <Meter value={away(d)} label={`${folderLabel(d.folder)}, ${words.meter}`} tone="neutral" />
                 </span>
               </td>
               <td className={`${CELL} hidden text-end @min-[36rem]:table-cell`}>{grouped(d.lines)}</td>
@@ -328,7 +388,7 @@ function Departed({ risk, asked, opens }: { risk: Risk; asked: Params; opens: Op
         </Table>
       )}
       <Shown paged={paged} what={["folder", "folders"]} />
-      <Words part="departed" />
+      {name === "departed" ? <Words part="departed" /> : <Words part="quiet" />}
     </Panel>
   );
 }
@@ -339,7 +399,7 @@ function Islands({ risk, asked, span, opens }: { risk: Risk; asked: Params; span
   return (
     <Panel title="Knowledge islands" description={`Folders one person holds, ${span}`} padding={0}>
       {islands.length === 0 ? (
-        <Quiet>No folder is held by one person in this window.</Quiet>
+        <Quiet>{risk.basis?.owners.islands_wider ? `No folder is held by one Active person in this window; there are some ${within(risk.basis.owners.islands_wider)}.` : "No folder is held by one Active person in this window."}</Quiet>
       ) : (
         <Table
           caption="Knowledge islands"
@@ -388,7 +448,9 @@ function CodeOwnersButton({ asked }: { asked: Params }) {
   const owners = useData<CodeOwners>("/api/codeowners", asked);
   const text = owners.data?.text ?? null;
   const rules = owners.data ? totalOf(owners.data, "rules", owners.data.rules) : 0;
-  const why = owners.error === NOT_IN_REPORT ? "This Report was written without CODEOWNERS" : (owners.error ?? `${many(rules, "rule", "rules")} for this Window`);
+  const basis = owners.data?.basis;
+  const from = basis?.fell_back ? `${many(rules, "rule", "rules")} from the whole history: this Window had too few commits` : `${many(rules, "rule", "rules")} for this Window`;
+  const why = owners.error === NOT_IN_REPORT ? "This Report was written without CODEOWNERS" : (owners.error ?? (basis?.why_none ? `No rule: ${basis.why_none}` : from));
   return (
     <span className="flex flex-wrap items-center gap-2">
       <span className="type-caption">{why}</span>

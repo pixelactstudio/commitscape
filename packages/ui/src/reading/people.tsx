@@ -6,6 +6,7 @@ import { totalOf, type People as Data, type PersonRow } from "@commitscape/data"
 import { LoginsContext } from "../help";
 import { useCounting } from "../data";
 import { Face } from "../components/Face";
+import { PresenceBadge } from "../components/Presence";
 import { useStanding } from "../components/Name";
 import { ICON } from "../design/tokens";
 import { Explain } from "../explain";
@@ -173,6 +174,7 @@ const PersonLine = memo(function PersonLine({ r, lines, most, commits, span, onO
               <button type="button" onClick={() => onOpen(r.person.id)} className={`${link} w-fit max-w-full truncate`}>
                 <bdi>{r.person.name}</bdi>
               </button>
+              <PresenceBadge state={r.state} last={r.last_commit} />
               {standing && (
                 <A href={standing} aria-label={`Where ${r.person.name} stands here`} title={`Where ${r.person.name} stands here`} className="hit grid size-6 flex-none place-items-center rounded-md text-secondary no-underline hover:bg-hover hover:text-primary">
                   <Trophy size={ICON.sm} aria-hidden />
