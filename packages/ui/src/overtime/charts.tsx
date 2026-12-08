@@ -36,7 +36,7 @@ export function LinesChart({ rows, measures, height = 220, unit }: { rows: Row[]
     <div className="flex flex-col gap-2">
       <div style={{ height }} className="-mx-1">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+          <LineChart accessibilityLayer={false} data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
             <CartesianGrid vertical={false} stroke={CHART.grid} />
             <XAxis dataKey="label" tick={TICK} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={24} />
             <YAxis tickFormatter={(v: number) => compact(v)} tick={TICK} tickLine={false} axisLine={false} width={42} allowDecimals={false} domain={[0, "auto"]} />
@@ -61,7 +61,7 @@ export function UpDownChart({ rows, up, down, height = 220, unit }: { rows: Row[
     <div className="flex flex-col gap-2">
       <div style={{ height }} className="-mx-1">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={drawn} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} stackOffset="sign" barCategoryGap="18%">
+          <BarChart accessibilityLayer={false} data={drawn} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} stackOffset="sign" barCategoryGap="18%">
             <CartesianGrid vertical={false} stroke={CHART.grid} />
             <XAxis dataKey="label" tick={TICK} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={18} />
             <YAxis tickFormatter={(v: number) => compact(Math.abs(v))} tick={TICK} tickLine={false} axisLine={false} width={42} allowDecimals={false} />
