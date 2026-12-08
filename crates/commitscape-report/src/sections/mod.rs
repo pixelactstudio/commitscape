@@ -15,6 +15,7 @@ use crate::screens::key;
 
 pub mod affiliation;
 pub mod codeowners;
+pub mod companion;
 pub mod deps;
 pub mod files;
 pub mod head;

@@ -431,6 +431,8 @@ fn review_suggests_who_wrote_the_lines_and_names_hotspots_and_left_out_partners(
          | `src/core/engine.rs` | 8 | 32 |\n\n\
          **Usually changes with**\n\n\
          - `src/core/engine.rs` usually changes with `tests/engine_test.rs`, which this leaves alone: changed together in 6 of its 8 commits.\n\n\
+         **Notes**\n\n\
+         - Tests usually change with these files (6 of 8 commits, 75%), but none changed this time.\n\n\
          <sub>From the history up to `{}`, for the changes up to `{}`.</sub>\n",
         short("base"),
         short("head")
@@ -477,6 +479,19 @@ fn review_suggests_who_wrote_the_lines_and_names_hotspots_and_left_out_partners(
             "probability": 0.75
         }])
     );
+    assert_eq!(
+        json["tests"],
+        serde_json::json!({
+            "code_files": 1,
+            "commits": 8,
+            "with_tests": 6,
+            "share": 0.75,
+            "usual": true,
+            "changed_tests": false
+        })
+    );
+    assert_eq!(json["gone_files"], 0);
+    assert_eq!(json["islands"], serde_json::json!([]));
 
     let with_cat = review(&repo, &["--reviewers", "5"]);
     assert!(

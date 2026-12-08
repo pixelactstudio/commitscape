@@ -10,18 +10,13 @@ use commitscape_index::lines::hunks;
 use commitscape_index::{load, BlameSource, GixRepo, RepoSource, TreeChange};
 use commitscape_metrics::{is_lockfile, skipped_files, Analysis, Span, ON_MAINLINE};
 use commitscape_report::api::{self, PersonRef};
-use commitscape_report::sections::{active, risk};
+use commitscape_report::sections::active;
+use commitscape_report::sections::companion::Companion;
 use serde::Serialize;
 
 use crate::{parse_span, with_accounts, Common, ProgressLine};
 
 pub const CONTEXT_LINES: u32 = 3;
-
-pub const PARTNER_TOGETHER: u32 = 5;
-
-pub const PARTNER_PROBABILITY: f64 = 0.7;
-
-pub const PARTNERS: usize = 5;
 
 const LOOKED_UP_BEYOND: usize = 3;
 
@@ -78,8 +73,8 @@ pub struct Review {
     pub files: u32,
     pub lines: u32,
     pub reviewers: Vec<Reviewer>,
-    pub hotspots: Vec<risk::Hotspot>,
-    pub missing: Vec<Missing>,
+    #[serde(flatten)]
+    pub companion: Companion,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -90,15 +85,6 @@ pub struct Reviewer {
     pub share: f64,
     pub folder: String,
     pub folder_share: f64,
-}
-
-#[derive(Debug, Clone, Serialize, PartialEq)]
-pub struct Missing {
-    pub changed: String,
-    pub partner: String,
-    pub together: u32,
-    pub commits: u32,
-    pub probability: f64,
 }
 
 fn rounded(x: f64) -> f64 {
@@ -343,7 +329,7 @@ fn short(id: &str) -> &str {
     id.get(..7).unwrap_or(id)
 }
 
-/// A review as the Markdown of a pull request comment: suggested reviewers with why, the Hotspots it touches, and the files that usually change with the ones it changes but are left out.
+/// A review as the Markdown of a pull request comment: suggested reviewers with why, the Hotspots it touches, the files that usually change with the ones it changes but are left out, and notes on Knowledge Islands, code whose owners are gone and tests that usually change with these files.
 pub fn markdown(r: &Review) -> String {
     let mut out = String::from("### commitscape review\n\n**Suggested reviewers**\n\n");
     if r.reviewers.is_empty() {
@@ -376,24 +362,30 @@ pub fn markdown(r: &Review) -> String {
         "\n**Hotspots touched**\n\nChanged files that are large and changed often{}.\n\n",
         over(&r.window)
     );
-    if r.hotspots.is_empty() {
+    if r.companion.hotspots.is_empty() {
         out.push_str("None.\n");
     } else {
         out.push_str("| File | Churn | Lines |\n|---|--:|--:|\n");
-        for h in &r.hotspots {
+        for h in &r.companion.hotspots {
             let _ = writeln!(out, "| `{}` | {} | {} |", h.path, h.churn, h.lines);
         }
     }
     out.push_str("\n**Usually changes with**\n\n");
-    if r.missing.is_empty() {
+    if r.companion.missing.is_empty() {
         out.push_str("Nothing left out: no file that usually changes with these is missing.\n");
     }
-    for m in &r.missing {
+    for m in &r.companion.missing {
         let _ = writeln!(
             out,
             "- `{}` usually changes with `{}`, which this leaves alone: changed together in {} of its {} commits.",
             m.changed, m.partner, m.together, m.commits
         );
+    }
+    if !r.companion.notes.is_empty() {
+        out.push_str("\n**Notes**\n\n");
+        for note in &r.companion.notes {
+            let _ = writeln!(out, "- {note}");
+        }
     }
     let _ = writeln!(
         out,
@@ -491,51 +483,7 @@ fn reviewers(
         .collect()
 }
 
-fn missing(
-    repo: &GixRepo,
-    a: &Analysis<'_>,
-    changed: &HashSet<&[u8]>,
-    head: Oid,
-) -> anyhow::Result<Vec<Missing>> {
-    let index = a.index();
-    let mut out = Vec::new();
-    for h in &index.head {
-        let Some(one) = index.paths.path(h.file).filter(|p| changed.contains(p)) else {
-            continue;
-        };
-        let found = a.changes_with(h.file);
-        for p in found.partners {
-            let probability = ratio(p.together, found.commits);
-            if p.together < PARTNER_TOGETHER || probability < PARTNER_PROBABILITY {
-                continue;
-            }
-            let Some(other) = index.paths.path(p.file) else {
-                continue;
-            };
-            if changed.contains(other) || !repo.has_file(head, other)? {
-                continue;
-            }
-            out.push(Missing {
-                changed: String::from_utf8_lossy(one).into_owned(),
-                partner: String::from_utf8_lossy(other).into_owned(),
-                together: p.together,
-                commits: found.commits,
-                probability: rounded(probability),
-            });
-        }
-    }
-    out.sort_by(|x, y| {
-        y.probability
-            .total_cmp(&x.probability)
-            .then(y.together.cmp(&x.together))
-            .then_with(|| x.changed.cmp(&y.changed))
-            .then_with(|| x.partner.cmp(&y.partner))
-    });
-    out.truncate(PARTNERS);
-    Ok(out)
-}
-
-/// `commitscape review`: for the changes between a pull request's merge base and its head, the people best placed to review them, the Hotspots they touch and the files that usually change with them but are left out.
+/// `commitscape review`: for the changes between a pull request's merge base and its head, the people best placed to review them, the Hotspots they touch, the files that usually change with them but are left out, and notes on Knowledge Islands, code whose owners are gone and tests left unchanged.
 pub fn run(args: ReviewArgs) -> anyhow::Result<()> {
     let repo = GixRepo::open(&args.repo)?;
     let head = repo
@@ -602,7 +550,10 @@ pub fn run(args: ReviewArgs) -> anyhow::Result<()> {
         args.common.offline,
         &colours,
     );
-    let changed: HashSet<&[u8]> = changes.iter().map(|c| c.path.as_slice()).collect();
+    let changed: Vec<String> = changes
+        .iter()
+        .map(|c| String::from_utf8_lossy(&c.path).into_owned())
+        .collect();
     let cx = api::Context {
         window: label,
         colours: &colours,
@@ -611,11 +562,8 @@ pub fn run(args: ReviewArgs) -> anyhow::Result<()> {
         login_of: &logins,
         emails: false,
     };
-    let hotspots = risk::hotspots(&a, &cx)
-        .into_iter()
-        .filter(|h| h.role == commitscape_metrics::Role::Code.word())
-        .filter(|h| changed.contains(h.path.as_bytes()))
-        .collect();
+    let alive = |path: &[u8]| repo.has_file(head, path).unwrap_or(false);
+    let companion = Companion::of(&a, &cx, &changed, &alive);
     let review = Review {
         base: base.to_hex(),
         head: head.to_hex(),
@@ -623,8 +571,7 @@ pub fn run(args: ReviewArgs) -> anyhow::Result<()> {
         files: changes.len() as u32,
         lines: total_lines,
         reviewers: suggested,
-        hotspots,
-        missing: missing(&repo, &a, &changed, head)?,
+        companion,
     };
     let json = serde_json::to_string_pretty(&review)?;
     if let Some(path) = &args.json {

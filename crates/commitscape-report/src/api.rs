@@ -1530,6 +1530,11 @@ mod types {
             crate::sections::releases::NotePull::decl(&cfg),
             crate::sections::releases::Released::decl(&cfg),
             crate::sections::releases::HeldIn::decl(&cfg),
+            crate::sections::companion::Companion::decl(&cfg),
+            crate::sections::companion::Missing::decl(&cfg),
+            crate::sections::companion::IslandTouched::decl(&cfg),
+            crate::sections::companion::GoneTouched::decl(&cfg),
+            crate::sections::companion::TestHabit::decl(&cfg),
             crate::sections::org::Org::decl(&cfg),
             crate::sections::org::OrgRow::decl(&cfg),
         ] {
