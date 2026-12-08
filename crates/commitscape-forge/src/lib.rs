@@ -6,6 +6,7 @@ use serde::Deserialize;
 pub mod client;
 pub mod depfacts;
 pub mod manifests;
+pub mod osv;
 pub mod owners;
 pub mod registry;
 
