@@ -414,6 +414,7 @@ pub fn run(args: RiskArgs) -> anyhow::Result<()> {
         release_commits: &[],
         mainline: &mainline.bits,
         arrival: &[],
+        parents: commitscape_core::ParentTable::unknown(),
         lines_counted: false,
         commit_link: None,
         colours: Cow::Owned(HashMap::new()),

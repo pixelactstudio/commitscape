@@ -1,6 +1,6 @@
 use clap::{Args, ValueEnum};
 use commitscape_metrics::Span;
-use commitscape_report::sections::releases::{on_mainline, ReleaseReport, Releases, HEAD};
+use commitscape_report::sections::releases::{row_of, ReleaseReport, ReleaseRow, Releases, HEAD};
 use commitscape_report::sections::Input;
 
 use crate::{make_report, repo_source, Common};
@@ -18,13 +18,13 @@ pub struct ReleaseNotesArgs {
     #[arg(default_value = ".")]
     repo: String,
 
-    /// The release: a version tag on the default branch, or HEAD for what
-    /// the next release would hold.
+    /// The release: a tag, on the default branch or off it, or HEAD for
+    /// what the next release would hold.
     #[arg(long, default_value = HEAD)]
     tag: String,
 
-    /// The release to count from. Defaults to the newest earlier version tag
-    /// on the default branch in the same family.
+    /// The release to count from. Defaults to the newest earlier stable tag
+    /// of the same family that the release reaches.
     #[arg(long)]
     base: Option<String>,
 
@@ -60,19 +60,15 @@ impl std::fmt::Display for NoRelease {
 
 impl std::error::Error for NoRelease {}
 
-fn known(input: &Input<'_>, name: &str) -> anyhow::Result<()> {
-    match on_mainline(input, name) {
-        Some(true) => Ok(()),
-        Some(false) => Err(NoRelease(format!(
-            "{name} is not on the default branch, so it has no Release range"
-        ))
-        .into()),
+fn known(input: &Input<'_>, name: &str) -> anyhow::Result<ReleaseRow> {
+    match row_of(input, name) {
+        Some(row) => Ok(row),
         None => {
             let rows = Releases::of(input);
             let newest: Vec<&str> = rows
                 .tags
                 .iter()
-                .filter(|t| t.mainline && t.version)
+                .filter(|t| t.version && t.family == rows.main_family)
                 .take(5)
                 .map(|t| t.name.as_str())
                 .collect();
@@ -104,16 +100,26 @@ pub fn run(args: ReleaseNotesArgs) -> anyhow::Result<()> {
         None,
     )?;
     let input = Input::of_report(&report);
-    known(&input, &args.tag)?;
+    let row = known(&input, &args.tag)?;
     if let Some(base) = &args.base {
         known(&input, base)?;
     }
     let release = ReleaseReport::of(&input, args.base.as_deref(), &args.tag).ok_or_else(|| {
-        NoRelease(format!(
-            "{} has no Release range from the base asked for",
-            args.tag
-        ))
+        NoRelease(row.why_empty.clone().unwrap_or_else(|| {
+            format!("{} has no Release range from the base asked for", args.tag)
+        }))
     })?;
+    if release.diverged {
+        eprintln!(
+            "{} does not reach {}: these are the commits it holds that {} does not",
+            release.tag,
+            release.base.as_deref().unwrap_or_default(),
+            release.base.as_deref().unwrap_or_default()
+        );
+    }
+    if let Some(note) = &release.lines_note {
+        eprintln!("{note}");
+    }
     match (args.format, args.thanks_only) {
         (Format::Json, false) => println!("{}", serde_json::to_string_pretty(&release)?),
         (Format::Json, true) => println!(

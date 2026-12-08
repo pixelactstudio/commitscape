@@ -200,6 +200,7 @@ fn read(
         mainline: mainline.bits,
         arrival: mainline.arrival,
         release_commits: Vec::new(),
+        parents: Default::default(),
         extra: BTreeMap::new(),
     };
     let input = Input::of_report(&report);

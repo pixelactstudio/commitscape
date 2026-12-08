@@ -431,6 +431,7 @@ pub(crate) fn make_report(
     }
     let accounts = with_accounts(&repo, &options, &mut loaded.index, given)?;
     let mainline = commitscape_index::mainline(&repo, &loaded.index)?;
+    let parents = commitscape_index::parent_table(&repo, &loaded.index)?;
     let tags = repo.tags();
     let name = repo_name(&loaded.index);
     let anchor = common.anchor();
@@ -454,6 +455,7 @@ pub(crate) fn make_report(
         mainline: mainline.bits,
         arrival: mainline.arrival,
         release_commits: tags.into_iter().map(|(n, _, c)| (n, c.to_hex())).collect(),
+        parents,
         extra,
     };
     Ok((name, report))

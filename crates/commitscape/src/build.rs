@@ -3,15 +3,15 @@ use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 
 use clap::Args;
-use commitscape_core::{CommitFlags, Index, Oid};
+use commitscape_core::{CommitFlags, Index, Oid, ParentTable};
 use commitscape_index::graph::CommitGraph;
 use commitscape_index::mainline::mainline_since;
 use commitscape_index::{
-    cache_generations, load, GixRepo, LineStore, Loaded, Mainline, RepoSource,
+    cache_generations, load, parent_table, GixRepo, LineStore, Loaded, Mainline, RepoSource,
 };
 use commitscape_metrics::Span;
 use commitscape_report::export::{self, Manifest, Since};
-use commitscape_report::pack::{write_pack, write_pack_2, Pack, Reading};
+use commitscape_report::pack::{write_pack, write_pack_2, write_pack_3, Pack, Reading};
 use commitscape_report::report::{summary, Report};
 use tracing::field::Empty;
 
@@ -61,9 +61,9 @@ pub struct ExportArgs {
     #[arg(long, value_name = "MARK", requires = "after")]
     since: Option<String>,
 
-    /// The pack format to write: 3, or 2 for an engine service of an
-    /// earlier release, which reads no other.
-    #[arg(long, default_value_t = 3, value_parser = clap::value_parser!(u32).range(2..=3), hide = true)]
+    /// The pack format to write: 4, or 3 or 2 for an engine service of an
+    /// earlier release, which reads no newer one.
+    #[arg(long, default_value_t = 4, value_parser = clap::value_parser!(u32).range(2..=4), hide = true)]
     pack_format: u32,
 
     #[command(flatten)]
@@ -77,6 +77,7 @@ struct Read {
     repo: GixRepo,
     loaded: Loaded,
     mainline: Mainline,
+    parents: ParentTable,
     lines: Option<LineCount>,
     accounts: HashMap<String, String>,
     known: Option<Vec<bool>>,
@@ -143,6 +144,10 @@ fn read(args: &ExportArgs) -> anyhow::Result<Read> {
         }
         None => mainline_since(&repo, &loaded.index, before)?,
     };
+    let parents = match graph.as_ref() {
+        Some(g) => g.parent_table(),
+        None => parent_table(&repo, &loaded.index)?,
+    };
     if let (Some(from), Some(store), false) = (
         args.lines_from.as_deref(),
         LineStore::for_repo(&options, &loaded.index.repo),
@@ -195,6 +200,7 @@ fn read(args: &ExportArgs) -> anyhow::Result<Read> {
         repo,
         loaded,
         mainline,
+        parents,
         lines,
         accounts,
         known,
@@ -292,6 +298,7 @@ pub fn build(args: ExportArgs) -> anyhow::Result<()> {
         repo,
         loaded,
         mainline,
+        parents,
         lines,
         accounts,
         releases,
@@ -316,6 +323,7 @@ pub fn build(args: ExportArgs) -> anyhow::Result<()> {
         mainline: mainline.bits.clone(),
         arrival: Vec::new(),
         release_commits: Vec::new(),
+        parents: ParentTable::default(),
         extra: Default::default(),
     };
 
@@ -341,12 +349,14 @@ pub fn build(args: ExportArgs) -> anyhow::Result<()> {
                 .into_iter()
                 .map(|(name, commit)| (name, commit.to_hex()))
                 .collect(),
+            parents,
         },
     );
     let path = args.out.join("pack.bin");
     let mut out = BufWriter::with_capacity(1 << 20, std::fs::File::create(&path)?);
     match args.pack_format {
         2 => write_pack_2(&mut pack, &mut out)?,
+        3 => write_pack_3(&mut pack, &mut out)?,
         _ => write_pack(&mut pack, &mut out)?,
     }
     out.flush()?;

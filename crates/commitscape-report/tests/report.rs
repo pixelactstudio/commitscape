@@ -58,6 +58,7 @@ fn made() -> Report {
         mainline: Vec::new(),
         arrival: Vec::new(),
         release_commits: Vec::new(),
+        parents: Default::default(),
         extra: Default::default(),
     }
 }

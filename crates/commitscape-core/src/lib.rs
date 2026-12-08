@@ -4,6 +4,7 @@ mod ids;
 mod index;
 mod kinds;
 mod oid;
+mod parents;
 mod record;
 mod roles;
 mod time;
@@ -21,6 +22,7 @@ pub use kinds::{
     Reading,
 };
 pub use oid::Oid;
+pub use parents::{ParentTable, NO_PARENT};
 pub use record::Record;
 pub use roles::{is_release, role_of, Role};
 pub use time::{civil_from_unix, parse_iso8601, Month};

@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 
-use commitscape_core::{AuthorId, Index};
+use commitscape_core::{AuthorId, Index, ParentTable};
 use commitscape_metrics::{Analysis, Options, Span};
 use rayon::prelude::*;
 use serde::Serialize;
@@ -29,6 +29,7 @@ pub struct Report {
     pub mainline: Vec<u8>,
     pub arrival: Vec<Option<i64>>,
     pub release_commits: Vec<(String, String)>,
+    pub parents: ParentTable,
     pub extra: BTreeMap<String, serde_json::Value>,
 }
 

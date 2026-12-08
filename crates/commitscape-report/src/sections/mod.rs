@@ -2,7 +2,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-use commitscape_core::{AuthorId, Index};
+use commitscape_core::{AuthorId, Index, ParentTable};
 use commitscape_metrics::{Analysis, Coupling, Options, Span, Window};
 use rayon::prelude::*;
 use serde::Serialize;
@@ -51,6 +51,7 @@ pub struct Input<'a> {
     pub release_commits: &'a [(String, String)],
     pub mainline: &'a [u8],
     pub arrival: &'a [Option<i64>],
+    pub parents: &'a ParentTable,
     pub lines_counted: bool,
     pub commit_link: Option<&'a str>,
     pub colours: Cow<'a, HashMap<AuthorId, u8>>,
@@ -87,6 +88,7 @@ impl<'a> Input<'a> {
             release_commits: &pack.release_commits,
             mainline: &pack.mainline,
             arrival: &pack.arrival,
+            parents: &pack.parents,
             lines_counted: pack.lines_mainline,
             commit_link: None,
             colours,
@@ -105,6 +107,7 @@ impl<'a> Input<'a> {
             release_commits: &r.release_commits,
             mainline: &r.mainline,
             arrival: &r.arrival,
+            parents: &r.parents,
             lines_counted: r.lines_counted,
             commit_link: r.commit_link.as_deref(),
             colours: Cow::Owned(api::colours(&r.index)),
@@ -500,6 +503,7 @@ mod tests {
             release_commits: &[],
             mainline: &[],
             arrival: &[],
+            parents: commitscape_core::ParentTable::unknown(),
             lines_counted: false,
             commit_link: None,
             colours: Cow::Owned(HashMap::new()),

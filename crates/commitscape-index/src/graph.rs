@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use commitscape_core::{Column, Index, Oid, Record};
+use commitscape_core::{Column, Index, Oid, ParentTable, Record};
 use commitscape_map::Records;
 use foldhash::{HashMap, HashMapExt, HashSet};
 use tracing::field::Empty;
@@ -370,6 +370,14 @@ impl CommitGraph {
         Some(reached)
     }
 
+    /// The parents of every commit of the Index, by place, as a pack holds them.
+    pub fn parent_table(&self) -> ParentTable {
+        ParentTable {
+            ends: self.ends.to_vec(),
+            parents: self.parents.to_vec(),
+        }
+    }
+
     /// Writes the graph and its Mainline to the cache when either changed; a graph that cannot be written is made again next time.
     pub fn keep(&mut self, index: &Index) {
         let Some(path) = self.path.as_deref() else {
@@ -382,6 +390,11 @@ impl CommitGraph {
             self.changed = false;
         }
     }
+}
+
+/// The parents of every commit of the Index, by place, walked from git without a cached graph.
+pub fn parent_table<S: RepoSource>(source: &S, index: &Index) -> Result<ParentTable, S::Error> {
+    Ok(CommitGraph::made(source, index, 0)?.parent_table())
 }
 
 struct Stored {

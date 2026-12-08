@@ -163,6 +163,7 @@ fn compared(
         mainline: mainline.bits,
         arrival: mainline.arrival,
         release_commits: Vec::new(),
+        parents: Default::default(),
         extra: BTreeMap::new(),
     };
     let stats = api::Stats::of(

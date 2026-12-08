@@ -5,8 +5,8 @@ use commitscape_core::Role;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const PARAMS: [&str; 7] = [
-    "list", "top", "offset", "sort", "prefix", "roles", "strength",
+pub const PARAMS: [&str; 10] = [
+    "list", "top", "offset", "sort", "prefix", "roles", "strength", "family", "channel", "line",
 ];
 
 pub const TOP_MAX: usize = 1000;
@@ -31,6 +31,8 @@ pub struct ListPage {
     pub strengths: Option<Vec<String>>,
     #[serde(default)]
     pub by_strength: Option<BTreeMap<String, u32>>,
+    #[serde(default)]
+    pub facets: Option<BTreeMap<String, String>>,
     pub complete: bool,
 }
 
@@ -49,6 +51,19 @@ impl ListPage {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FacetDefault {
+    Every,
+    Word(&'static str),
+    Field(&'static str),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Facet {
+    pub name: &'static str,
+    pub default: FacetDefault,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct List {
     pub name: &'static str,
     pub top: Option<usize>,
@@ -56,6 +71,7 @@ pub struct List {
     pub roles: &'static [&'static str],
     pub default_roles: &'static [Role],
     pub strength: Option<&'static str>,
+    pub facets: &'static [Facet],
 }
 
 const fn list(name: &'static str, top: Option<usize>) -> List {
@@ -66,6 +82,7 @@ const fn list(name: &'static str, top: Option<usize>) -> List {
         roles: &[],
         default_roles: &[],
         strength: None,
+        facets: &[],
     }
 }
 
@@ -77,6 +94,7 @@ const fn by_path(name: &'static str, top: usize, paths: &'static [&'static str])
         roles: &[],
         default_roles: &[],
         strength: None,
+        facets: &[],
     }
 }
 
@@ -92,6 +110,7 @@ const PERSON: &[List] = &[
         roles: &["role"],
         default_roles: &[],
         strength: None,
+        facets: &[],
     },
     by_path("areas", 50, &["folder"]),
 ];
@@ -102,6 +121,7 @@ const MAP: &[List] = &[List {
     roles: &["role"],
     default_roles: &[],
     strength: None,
+    facets: &[],
 }];
 const FILE: &[List] = &[
     list("commits", Some(30)),
@@ -113,6 +133,7 @@ const FILE: &[List] = &[
         roles: &["role"],
         default_roles: &[],
         strength: None,
+        facets: &[],
     },
 ];
 const RISK: &[List] = &[
@@ -123,6 +144,7 @@ const RISK: &[List] = &[
         roles: &["role"],
         default_roles: CODE,
         strength: None,
+        facets: &[],
     },
     List {
         name: "coupling",
@@ -131,6 +153,7 @@ const RISK: &[List] = &[
         roles: &["first_role", "second_role"],
         default_roles: CODE,
         strength: Some("strength"),
+        facets: &[],
     },
     List {
         name: "coupling_same_folder",
@@ -139,6 +162,7 @@ const RISK: &[List] = &[
         roles: &["first_role", "second_role"],
         default_roles: CODE,
         strength: Some("strength"),
+        facets: &[],
     },
     List {
         name: "groups",
@@ -147,6 +171,7 @@ const RISK: &[List] = &[
         roles: &["role"],
         default_roles: CODE,
         strength: None,
+        facets: &[],
     },
     List {
         name: "coupled_files",
@@ -155,6 +180,7 @@ const RISK: &[List] = &[
         roles: &["role"],
         default_roles: CODE,
         strength: None,
+        facets: &[],
     },
     by_path("departed", 30, &["folder"]),
     by_path("quiet", 30, &["folder"]),
@@ -170,6 +196,7 @@ const RISK_PERSON: &[List] = &[
         roles: &["role"],
         default_roles: &[],
         strength: None,
+        facets: &[],
     },
     List {
         name: "files",
@@ -178,6 +205,7 @@ const RISK_PERSON: &[List] = &[
         roles: &["role"],
         default_roles: &[],
         strength: None,
+        facets: &[],
     },
 ];
 const FILES: &[List] = &[List {
@@ -187,9 +215,31 @@ const FILES: &[List] = &[List {
     roles: &["role"],
     default_roles: &[],
     strength: None,
+    facets: &[],
 }];
 const CODEOWNERS: &[List] = &[list("rules", Some(200))];
-const RELEASES: &[List] = &[by_path("tags", 100, &["name"])];
+const RELEASES: &[List] = &[List {
+    name: "tags",
+    top: Some(100),
+    paths: &["name"],
+    roles: &[],
+    default_roles: &[],
+    strength: None,
+    facets: &[
+        Facet {
+            name: "family",
+            default: FacetDefault::Field("main_family"),
+        },
+        Facet {
+            name: "channel",
+            default: FacetDefault::Word("stable"),
+        },
+        Facet {
+            name: "line",
+            default: FacetDefault::Every,
+        },
+    ],
+}];
 const RELEASE: &[List] = &[list("people", Some(100)), by_path("areas", 15, &["folder"])];
 const DEPS: &[List] = &[by_path("packages", 1000, &["name"])];
 
@@ -230,6 +280,7 @@ pub struct Ask {
     pub prefix: Option<String>,
     pub roles: Option<Vec<Role>>,
     pub strengths: Option<Vec<String>>,
+    pub facets: BTreeMap<String, String>,
 }
 
 /// The Change Coupling strengths a `strength` param names, as a comma list of `strong`, `moderate` and `weak` or `all`, in that order; None when it names none.
@@ -344,6 +395,7 @@ fn page(
     rows: Vec<Value>,
     prior: Option<ListPage>,
     stored: bool,
+    defaults: &[(&str, Option<String>)],
 ) -> (Vec<Value>, ListPage) {
     let top = ask.top.or(spec.top);
     let sort = ask.sort.clone().filter(|s| is_sort(s));
@@ -423,6 +475,26 @@ fn page(
             (kept, Some(wanted), Some(by))
         }
     };
+    let (kept, facets) = if spec.facets.is_empty() {
+        (kept, None)
+    } else {
+        let mut kept = kept;
+        let mut applied: BTreeMap<String, String> = BTreeMap::new();
+        for (name, default) in defaults {
+            let wanted = ask
+                .facets
+                .get(*name)
+                .cloned()
+                .filter(|w| !w.is_empty())
+                .or_else(|| default.clone())
+                .unwrap_or_else(|| EVERY_ROLE.to_string());
+            if wanted != EVERY_ROLE {
+                kept.retain(|r| field(r, name).as_str() == Some(wanted.as_str()));
+            }
+            applied.insert((*name).to_string(), wanted);
+        }
+        (kept, Some(applied))
+    };
     let total = kept.len();
     let from = ask.offset.min(total);
     let shown = cut(kept);
@@ -437,9 +509,39 @@ fn page(
         by_role,
         strengths,
         by_strength,
+        facets,
         complete,
     };
     (shown, page)
+}
+
+fn facet_defaults(
+    spec: &List,
+    answer: &serde_json::Map<String, Value>,
+) -> Vec<(&'static str, Option<String>)> {
+    spec.facets
+        .iter()
+        .map(|f| {
+            let default = match f.default {
+                FacetDefault::Every => None,
+                FacetDefault::Word(w) => Some(w.to_string()),
+                FacetDefault::Field(k) => answer.get(k).and_then(Value::as_str).map(str::to_string),
+            };
+            (f.name, default)
+        })
+        .collect()
+}
+
+fn whole(spec: &List) -> Ask {
+    Ask {
+        top: Some(TOP_MAX),
+        facets: spec
+            .facets
+            .iter()
+            .map(|f| (f.name.to_string(), EVERY_ROLE.to_string()))
+            .collect(),
+        ..Ask::default()
+    }
 }
 
 /// Cuts every list of an answer to one page and writes what each page is of under `lists`: the list `ask` names (the path's first when it names none) as asked, every other one by its defaults. With `stored` the answer is being written into a Shared Report, so a list it leaves rows out of is marked as not `complete`. A list already marked not `complete` keeps its total, filters and Roles and is only paged within the rows it holds.
@@ -451,7 +553,15 @@ pub fn cut(path: &str, value: &mut Value, ask: &Ask, stored: bool) {
     let plain = Ask::default();
     for (i, spec) in specs.iter().enumerate() {
         let asked = ask.list.as_deref().map_or(i == 0, |n| n == spec.name);
-        let a = if asked { ask } else { &plain };
+        let held = whole(spec);
+        let a = if stored && !spec.facets.is_empty() {
+            &held
+        } else if asked {
+            ask
+        } else {
+            &plain
+        };
+        let defaults = facet_defaults(spec, object);
         let prior: Option<ListPage> = object
             .get("lists")
             .and_then(|l| l.get(spec.name))
@@ -459,7 +569,7 @@ pub fn cut(path: &str, value: &mut Value, ask: &Ask, stored: bool) {
         let Some(Value::Array(rows)) = object.get_mut(spec.name) else {
             continue;
         };
-        let (shown, made) = page(spec, a, std::mem::take(rows), prior, stored);
+        let (shown, made) = page(spec, a, std::mem::take(rows), prior, stored, &defaults);
         *rows = shown;
         let lists = object
             .entry("lists")
@@ -473,7 +583,7 @@ pub fn cut(path: &str, value: &mut Value, ask: &Ask, stored: bool) {
     }
 }
 
-/// An answer as a Shared Report holds it: every list cut to its default page, each saying its total and whether it holds every row.
+/// An answer as a Shared Report holds it: every list cut to its default page, each saying its total and whether it holds every row; a list with facets (the Releases' tags) is held whole up to a thousand rows, so any facet can be asked of it later.
 pub fn written(path: &str, mut value: Value) -> Value {
     cut(path, &mut value, &Ask::default(), true);
     value
@@ -700,6 +810,14 @@ mod tests {
                             "roles": l.roles,
                             "default_roles": words(l.default_roles),
                             "strength": l.strength,
+                            "facets": l.facets.iter().map(|f| {
+                                let (default, field) = match f.default {
+                                    FacetDefault::Every => (None, None),
+                                    FacetDefault::Word(w) => (Some(w), None),
+                                    FacetDefault::Field(k) => (None, Some(k)),
+                                };
+                                json!({ "name": f.name, "default": default, "field": field })
+                            }).collect::<Vec<_>>(),
                         })
                     })
                     .collect();
@@ -707,7 +825,7 @@ mod tests {
             })
             .collect();
         format!(
-            "// Generated from crates/commitscape-report/src/lists.rs by its tests. Do not edit.\n\nexport type ListSpec = {{ name: string; top: number | null; paths: string[]; roles: string[]; default_roles: string[]; strength: string | null }};\n\nexport const LIST_PARAMS: readonly string[] = {};\n\nexport const LIST_TOP_MAX = {TOP_MAX};\n\nexport const ROLE_WORDS: readonly string[] = {};\n\nexport const STRENGTH_WORDS: readonly string[] = {};\n\nexport const LISTS: Record<string, ListSpec[]> = Object.fromEntries({});\n",
+            "// Generated from crates/commitscape-report/src/lists.rs by its tests. Do not edit.\n\nexport type ListSpec = {{ name: string; top: number | null; paths: string[]; roles: string[]; default_roles: string[]; strength: string | null; facets: {{ name: string; default: string | null; field: string | null }}[] }};\n\nexport const LIST_PARAMS: readonly string[] = {};\n\nexport const LIST_TOP_MAX = {TOP_MAX};\n\nexport const ROLE_WORDS: readonly string[] = {};\n\nexport const STRENGTH_WORDS: readonly string[] = {};\n\nexport const LISTS: Record<string, ListSpec[]> = Object.fromEntries({});\n",
             serde_json::to_string(&PARAMS).unwrap_or_default(),
             serde_json::to_string(&words(&Role::EVERY)).unwrap_or_default(),
             serde_json::to_string(&STRENGTHS).unwrap_or_default(),

@@ -231,6 +231,7 @@ mod tests {
             release_commits: &[],
             mainline: &[],
             arrival: &[],
+            parents: commitscape_core::ParentTable::unknown(),
             lines_counted: false,
             commit_link: None,
             colours: Cow::Owned(HashMap::new()),
