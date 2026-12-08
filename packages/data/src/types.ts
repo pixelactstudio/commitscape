@@ -74,7 +74,7 @@ export type SurvivingPerson = { id: number, name: string | null, status: Survivi
 
 export type SurvivingStatus = "counted" | "over_budget" | "unknown_person";
 
-export type Vitals = { anchor: number, status: VitalsStatus, last_commit: number | null, maintainers: Array<PersonCommits>, bus_factor: number | null, releases: ReleaseRhythm, trend: ActivityTrend, months: Array<MonthCount>, code_lines: number, older_than_year: number | null, };
+export type Vitals = { anchor: number, status: VitalsStatus, last_commit: number | null, maintainers: Array<PersonCommits>, bus_factor: number | null, releases: ReleaseRhythm, trend: ActivityTrend, months: Array<MonthCount>, code_lines: number, older_than_year: number | null, concentration: Concentration | null, knowledge: Knowledge, };
 
 export type VitalsStatus = "active" | "quiet" | "abandoned" | "archived";
 

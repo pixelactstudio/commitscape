@@ -15,6 +15,8 @@ pub const OLD_DAYS: i64 = 365;
 
 pub const MONTHS: i64 = 24;
 
+pub const CONCENTRATION_BUSIEST: u32 = 20;
+
 const DAY: i64 = 86_400;
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
@@ -40,6 +42,8 @@ pub struct Vitals {
     pub months: Vec<MonthCount>,
     pub code_lines: u64,
     pub older_than_year: Option<f64>,
+    pub concentration: Option<super::risk::Concentration>,
+    pub knowledge: super::risk::Knowledge,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -90,7 +94,7 @@ fn share(part: u64, whole: u64) -> Option<f64> {
 }
 
 impl Vitals {
-    /// A repository's Vitals at the anchor, over its whole history: Status, Maintainers, Bus Factor, release rhythm, the 90-day trend, 24 calendar months of commits and people, and the share of code older than a year.
+    /// A repository's Vitals at the anchor, over its whole history: Status, Maintainers, Bus Factor, release rhythm, the 90-day trend, 24 calendar months of commits and people, the share of code older than a year, the share of the last year's changes to code files that the busiest 20% of them took, and the code lines by whether their main owner is Active, Quiet or Gone.
     pub fn of(input: &Input<'_>) -> Vitals {
         let anchor = input.anchor;
         let a = Analysis::on(
@@ -131,6 +135,23 @@ impl Vitals {
             .filter(|q| Month(q.year * 12 + i64::from(q.quarter - 1) * 3).start() < old)
             .map(|q| q.lines)
             .sum();
+        let code = super::risk::summary::code_files(input.index);
+        let year = Analysis::on(
+            input.index,
+            input.mainline,
+            Window::last(365, anchor),
+            input.options,
+        );
+        let churns: Vec<u32> = code.iter().map(|&(f, _)| year.churn_of(f)).collect();
+        let concentration = super::risk::summary::concentration(&churns)
+            .into_iter()
+            .find(|c| c.busiest == CONCENTRATION_BUSIEST)
+            .filter(|c| c.files > 0);
+        let knowledge = super::risk::summary::knowledge(
+            &code,
+            &super::risk::summary::main_owners(&a),
+            &crate::presence::Lasts::of(input.index, input.mainline, anchor),
+        );
         Vitals {
             anchor,
             status: status_of(anchor, last_commit, health.maintainers.len(), None),
@@ -166,6 +187,8 @@ impl Vitals {
                 .collect(),
             code_lines,
             older_than_year: share(older.min(code_lines), code_lines),
+            concentration,
+            knowledge,
         }
     }
 
