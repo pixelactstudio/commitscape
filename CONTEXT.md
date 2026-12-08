@@ -45,6 +45,14 @@ An Author Identity whose last non-Merge Commit on the Mainline is 180 to 365 day
 An Author Identity with no non-Merge Commit on the Mainline in the 365 days up to the anchor. Code whose owners left counts Gone people's share. Every owner row (Risk's owners, People rows, a Person, a Release's people) says Active, Quiet or Gone with the date of the last commit.
 _Avoid_: left, departed (for the person; "owners left" names the folder list).
 
+**Joined, came back, went quiet** (People over time):
+A person joins with their first non-Merge Commit on the Mainline, goes quiet when 180 days pass after a commit with no next one (the moment they stop being Active), and comes back with their next commit after that. People count these per month of the Window, with the people Active at each month's end. Tenure is the time from a person's first commit to their last, up to the Window's end. Bots are left out.
+_Avoid_: churned, retained, attrition.
+
+**Bus Factor set**:
+The fewest people who together made more than 80% of a Window's non-Merge Commits (Bots aside), named, most commits first. Over the last year their number is Vitals' Bus Factor.
+_Avoid_: core team, key people.
+
 **Staleness**:
 Time since the last commit touching a file, reported in buckets. Unlike Churn, it counts Bulk Commits — a file that was touched was touched.
 _Avoid_: age, freshness, last modified.
@@ -162,6 +170,10 @@ _Avoid_: merge, pull request.
 **Bulk Commit**:
 A commit touching more than a configured number of files. Excluded from Churn, Change Coupling and Ownership because reformats, lockfile regenerations, and vendored drops would otherwise dominate every ranking, and its Lines Changed are never counted.
 _Avoid_: large commit, mega commit, noise.
+
+**Commit size**:
+How many files a non-Merge Commit changed (its Changeset), shown in ranges, as the median and 90th percentile per week or month, and with the Bulk Commits marked. A person's commits on the People screen count Bulk Commits; the Risk map leaves them out.
+_Avoid_: diff size, PR size.
 
 **File Identity**:
 The identity of a file across its history, preserved through exact renames so that moving a file does not sever its past. A file lives at one path at a time. A file created later at a path another file moved away from is a different file; a file deleted and re-added at the same path is the same file.
