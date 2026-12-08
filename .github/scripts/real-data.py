@@ -44,9 +44,14 @@ class Run:
         self.rows.append((self.args.name, what, str(expected), str(got), "info"))
 
 
-def newest_stable(repo):
+def stable_on_head(repo):
     tags = [t for t in git(repo, "tag", "--merged", "HEAD").splitlines() if STABLE.match(t)]
-    return max(tags, key=lambda t: tuple(int(n) for n in STABLE.match(t).groups()), default=None)
+    return sorted(tags, key=lambda t: tuple(int(n) for n in STABLE.match(t).groups()), reverse=True)
+
+
+def newest_stable(repo):
+    tags = stable_on_head(repo)
+    return tags[0] if tags else None
 
 
 def tag_time(repo, tag):
@@ -122,8 +127,10 @@ def main():
         if base:
             r.check(f"unreleased: commits since {base}", count(repo, f"{base}..HEAD"), u.get("commits"))
 
-        if base:
-            sha = git(repo, "rev-list", "--no-merges", "--skip=5", "-1", base)
+        older = stable_on_head(repo)
+        if older:
+            pick = older[min(10, len(older) - 1)]
+            sha = git(repo, "rev-list", "--no-merges", "--skip=3", "-1", pick)
             held = [t for t in git(repo, "tag", "--contains", sha).splitlines() if STABLE.match(t)]
             first = min((tag_time(repo, t) for t in held), default=None)
             firsts = sorted(t for t in held if tag_time(repo, t) == first)
