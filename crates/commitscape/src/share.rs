@@ -4,9 +4,12 @@ use std::path::PathBuf;
 use aes_gcm::aead::Aead;
 use aes_gcm::{Aes256Gcm, KeyInit};
 use clap::Args;
+use commitscape_forge::{GitHubClient, Remote};
+use commitscape_index::GixRepo;
 use hkdf::Hkdf;
 use sha2::{Digest, Sha256};
 
+use crate::gather::{gathered, remote_of, GitHubAsked};
 use crate::{gzip, make_report, Common};
 
 pub const MAX_BYTES: usize = 25 * 1024 * 1024;
@@ -303,18 +306,20 @@ pub fn run(args: ShareArgs) -> anyhow::Result<()> {
         println!("Deleted: the link no longer opens anything.");
         return Ok(());
     }
-    anyhow::ensure!(
-        !args.common.offline,
-        "share uploads to the Site, which --offline forbids"
-    );
     let site = site();
     let asking = std::io::stdin().is_terminal();
+    let repo = (!args.common.offline)
+        .then(|| GixRepo::open(&args.repo).ok())
+        .flatten();
+    let remote = repo.as_ref().and_then(remote_of);
+    let client = remote.as_ref().and_then(|_| GitHubClient::from_env());
     if !args.yes {
         let name = std::fs::canonicalize(&args.repo)
             .ok()
             .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
             .unwrap_or_else(|| "this repository".to_string());
-        eprintln!("{}", explain(&name, &site, args.expires));
+        let github = asks_github(remote.as_ref(), client.is_some(), args.common.offline);
+        eprintln!("{}", explain(&name, &site, args.expires, github.as_deref()));
         anyhow::ensure!(
             asking,
             "nothing uploaded: with no terminal to answer, pass --yes to upload"
@@ -328,7 +333,7 @@ pub fn run(args: ShareArgs) -> anyhow::Result<()> {
             return Ok(());
         }
     }
-    let (name, report) = make_report(
+    let (name, mut report) = make_report(
         &args.repo,
         &args.common,
         commitscape_metrics::Span::Quarter,
@@ -337,6 +342,16 @@ pub fn run(args: ShareArgs) -> anyhow::Result<()> {
         false,
         None,
     )?;
+    if let Some(repo) = &repo {
+        let g = gathered(repo, remote.as_ref(), client.as_ref());
+        match &g.github {
+            GitHubAsked::Failed(why) => {
+                eprintln!("GitHub did not answer, so the Report goes without it: {why}")
+            }
+            GitHubAsked::Read | GitHubAsked::NotAsked(_) => {}
+        }
+        report.extra.extend(g.answers);
+    }
     let json = commitscape_report::report::data(report);
     let shared = upload(&name, &json, args.expires, &args.common)?;
     println!("{}", shared.link);
@@ -350,19 +365,35 @@ pub fn run(args: ShareArgs) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn explain(name: &str, site: &str, hours: u32) -> String {
+fn asks_github(remote: Option<&Remote>, token: bool, offline: bool) -> Option<String> {
+    if offline {
+        return Some("  GitHub is not asked anything: --offline was given.".to_string());
+    }
+    let remote = remote?;
+    Some(if token {
+        format!(
+            "  First it asks GitHub, with your GitHub token, whether {}/{} is archived, its stars, and how quickly its last 100 issues and pull requests were answered. --offline skips that.",
+            remote.owner, remote.name
+        )
+    } else {
+        "  GitHub is not asked how quickly issues and pull requests are answered: there is no GITHUB_TOKEN, GH_TOKEN or gh sign-in.".to_string()
+    })
+}
+
+fn explain(name: &str, site: &str, hours: u32, github: Option<&str>) -> String {
     let hours = if hours == 1 {
         "1 hour".to_string()
     } else {
         format!("{hours} hours")
     };
-    [
+    let mut lines = vec![
         format!("This uploads {name}'s Report to {site}."),
         "  It holds file paths, people's names and GitHub logins, and commit subjects. No email addresses.".to_string(),
         "  It is locked with a key only the link holds, so the Site cannot read it.".to_string(),
         format!("  The link works for {hours}."),
-    ]
-    .join("\n")
+    ];
+    lines.extend(github.map(str::to_string));
+    lines.join("\n")
 }
 
 fn agreed(answer: &str) -> bool {

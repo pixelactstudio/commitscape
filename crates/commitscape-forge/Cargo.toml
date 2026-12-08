@@ -1,6 +1,6 @@
 [package]
 name = "commitscape-forge"
-description = "What a code host says about a repository: GitHub, through the gh CLI."
+description = "What a code host says about a repository: GitHub, through its GraphQL API or the gh CLI."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -15,5 +15,6 @@ workspace = true
 commitscape-core.workspace = true
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
+ureq = { version = "3.4.2", default-features = false, features = ["rustls"] }
 thiserror = "2.0.20"
 

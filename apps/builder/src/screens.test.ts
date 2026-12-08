@@ -31,3 +31,27 @@ test("screens that fail say why and store nothing", async () => {
   await expect(storeScreens(failing, storage, { bin: "commitscape", pack: join(dir, "pack.bin"), dir, key: "p.screens", env: {}, timeoutMs: 1000 })).rejects.toThrow("working out the screens failed: not a commitscape pack");
   expect(storage.objects.size).toBe(0);
 });
+
+test("the Head Sections a Build wrote are stored with the screens", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "screens-"));
+  const storage = memoryStorage();
+  const head = { "/api/affiliation?": { commits: 4, lead: "example.com" } };
+  await writeFile(join(dir, "sections.json"), JSON.stringify(head));
+  const screens = { "/api/overview?window=all": { commits: 3 } };
+  const run = async (_cmd: string, args: string[]) => {
+    await writeFile(args[3] ?? "", JSON.stringify(screens));
+    return { code: 0, stderr: "", timedOut: false };
+  };
+  expect(await storeScreens(run, storage, { bin: "commitscape", pack: join(dir, "pack.bin"), dir, key: "p.screens", env: {}, timeoutMs: 1000 })).toBe(2);
+  expect(JSON.parse(gunzipSync(storage.objects.get("p.screens")?.body ?? new Uint8Array()).toString())).toEqual({ ...screens, ...head });
+});
+
+test("when the screens fail, the Head Sections are stored alone", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "screens-"));
+  const storage = memoryStorage();
+  const head = { "/api/affiliation?": { commits: 4, lead: null } };
+  await writeFile(join(dir, "sections.json"), JSON.stringify(head));
+  const failing = async () => ({ code: 1, stderr: "out of memory\n", timedOut: false });
+  await expect(storeScreens(failing, storage, { bin: "commitscape", pack: join(dir, "pack.bin"), dir, key: "p.screens", env: {}, timeoutMs: 1000 })).rejects.toThrow("working out the screens failed: out of memory");
+  expect(JSON.parse(gunzipSync(storage.objects.get("p.screens")?.body ?? new Uint8Array()).toString())).toEqual(head);
+});

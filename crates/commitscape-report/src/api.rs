@@ -1082,6 +1082,11 @@ mod types {
             crate::sections::vitals::ReleaseRhythm::decl(&cfg),
             crate::sections::vitals::ActivityTrend::decl(&cfg),
             crate::sections::vitals::MonthCount::decl(&cfg),
+            crate::sections::affiliation::Affiliation::decl(&cfg),
+            crate::sections::affiliation::DomainShare::decl(&cfg),
+            crate::sections::responses::Responses::decl(&cfg),
+            crate::sections::responses::IssueResponses::decl(&cfg),
+            crate::sections::responses::PullResponses::decl(&cfg),
         ] {
             out.push_str("\nexport ");
             out.push_str(&decl);

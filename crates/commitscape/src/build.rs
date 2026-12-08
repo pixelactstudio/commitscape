@@ -279,7 +279,7 @@ pub fn export(args: ExportArgs) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// `commitscape build`: from one reading of the history, writes the export, the Report's meta, stats and people as `meta.json`, and the pack as `pack.bin`.
+/// `commitscape build`: from one reading of the history, writes the export, the Report's meta, stats and people as `meta.json`, the Head Sections as `sections.json`, and the pack as `pack.bin`.
 pub fn build(args: ExportArgs) -> anyhow::Result<()> {
     events::record_to(args.run.events.as_deref())?;
     let r = read(&args)?;
@@ -295,6 +295,8 @@ pub fn build(args: ExportArgs) -> anyhow::Result<()> {
         anchor,
         ..
     } = r;
+    let head = commitscape_report::sections::head::of(&loaded.index, anchor);
+    std::fs::write(args.out.join("sections.json"), serde_json::to_vec(&head)?)?;
     let report = Report {
         name: repo_name(&loaded.index),
         index: loaded.index,

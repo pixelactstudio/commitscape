@@ -836,6 +836,29 @@ async fn packs_are_fetched_from_s3_with_a_signed_get() {
 }
 
 #[tokio::test]
+async fn a_head_section_is_answered_from_the_screens_its_build_stored() {
+    let s = setup().await;
+    let affiliation = json!({ "since": 1, "commits": 4, "domains": [], "other_commits": 0, "personal_commits": 4, "lead": null });
+    let stored = json!({ "/api/affiliation?": affiliation });
+    let mut z = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    std::io::Write::write_all(&mut z, stored.to_string().as_bytes()).unwrap();
+    std::fs::write(
+        s.source.join(format!("{ROCKET}.screens")),
+        z.finish().unwrap(),
+    )
+    .unwrap();
+    let (status, answered) = ask(
+        &s.app,
+        json!({ "pack": ROCKET, "path": "/api/affiliation" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(answered, affiliation);
+    let (_, other) = ask(&s.app, json!({ "pack": OTHER, "path": "/api/affiliation" })).await;
+    assert_ne!(other, affiliation);
+}
+
+#[tokio::test]
 async fn a_packs_standard_screens_are_answered_from_what_its_build_stored_beside_it() {
     let s = setup().await;
     let stored = json!({

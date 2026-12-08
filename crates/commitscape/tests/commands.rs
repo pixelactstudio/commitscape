@@ -186,3 +186,49 @@ fn signatures_records_its_steps_only_when_asked() {
         .collect();
     assert_eq!(files.len(), 3, "{files:?}");
 }
+
+#[test]
+fn gather_with_no_token_writes_null_responses_and_asks_nobody() {
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let repo = dir.path().join("rocket");
+    let git = |args: &[&std::ffi::OsStr]| {
+        let done = Command::new("git").args(args).output().expect("git");
+        assert!(
+            done.status.success(),
+            "{}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+    };
+    git(&[
+        "clone".as_ref(),
+        "--quiet".as_ref(),
+        fixture("tags").as_os_str(),
+        repo.as_os_str(),
+    ]);
+    git(&[
+        "-C".as_ref(),
+        repo.as_os_str(),
+        "remote".as_ref(),
+        "set-url".as_ref(),
+        "origin".as_ref(),
+        "https://github.com/acme/rocket.git".as_ref(),
+    ]);
+    let no_gh = dir.path().join("bin");
+    std::fs::create_dir_all(&no_gh).expect("an empty folder");
+    let out = dir.path().join("gathered.json");
+    let run = commitscape()
+        .env_remove("GITHUB_TOKEN")
+        .env_remove("GH_TOKEN")
+        .env("PATH", &no_gh)
+        .args(["gather", "--out"])
+        .arg(&out)
+        .arg(&repo)
+        .output()
+        .expect("running commitscape");
+    let said = String::from_utf8_lossy(&run.stderr);
+    assert!(run.status.success(), "{said}");
+    assert!(said.contains("github: not_asked"), "{said}");
+    let written: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&out).expect("written")).expect("JSON");
+    assert_eq!(written, serde_json::json!({ "/api/responses?": null }));
+}

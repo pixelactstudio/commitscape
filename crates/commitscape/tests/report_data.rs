@@ -75,6 +75,23 @@ fn a_report_holds_its_vitals() {
 }
 
 #[test]
+fn a_report_says_who_does_the_work_without_an_address() {
+    let report = report_data(&["--no-emails", "--anchor", "1706745600"]);
+    let affiliation = &report["data"]["/api/affiliation?"];
+    assert!(
+        affiliation["commits"].as_u64().is_some_and(|n| n > 0),
+        "{affiliation}"
+    );
+    assert!(
+        affiliation["personal_commits"]
+            .as_u64()
+            .is_some_and(|n| n > 0),
+        "{affiliation}"
+    );
+    assert!(!affiliation.to_string().contains('@'), "{affiliation}");
+}
+
+#[test]
 fn without_lines_the_report_says_they_were_not_counted() {
     let counted = report_data(&[]);
     assert_eq!(counted["meta"]["lines"], "counted");

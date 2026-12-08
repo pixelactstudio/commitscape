@@ -13,6 +13,9 @@ use crate::pack::Pack;
 use crate::report::Report;
 use crate::screens::key;
 
+pub mod affiliation;
+pub mod head;
+pub mod responses;
 pub mod vitals;
 
 pub type Asked = BTreeMap<String, String>;
@@ -21,9 +24,9 @@ pub const WINDOWED: &[&str] = &[];
 
 pub const UNWINDOWED: &[&str] = &[vitals::PATH];
 
-pub const HEAD_KEYS: &[&str] = &[];
+pub const HEAD_KEYS: &[&str] = &[affiliation::KEY];
 
-pub const GATHERED_KEYS: &[&str] = &[];
+pub const GATHERED_KEYS: &[&str] = &[responses::KEY];
 
 pub struct Input<'a> {
     pub index: &'a Index,
@@ -281,5 +284,34 @@ mod tests {
             );
         }
         assert!(HEAD_KEYS.iter().all(|k| !GATHERED_KEYS.contains(k)));
+    }
+
+    #[test]
+    fn head_sections_are_its_keys_and_none_is_worked_out_from_a_pack() {
+        let index =
+            match commitscape_index::index_from_scratch(&commitscape_index::ScriptedRepo::new()) {
+                Ok(i) => i,
+                Err(never) => match never {},
+            };
+        let head = head::of(&index, 1_751_328_000);
+        let keys: Vec<&str> = head.keys().map(String::as_str).collect();
+        assert_eq!(keys, HEAD_KEYS);
+        let input = Input {
+            index: &index,
+            anchor: 1_751_328_000,
+            options: Options::default(),
+            releases: &[],
+            release_commits: &[],
+            mainline: &[],
+            arrival: &[],
+            lines_counted: false,
+            colours: Cow::Owned(HashMap::new()),
+            login_of: Cow::Owned(HashMap::new()),
+        };
+        for k in HEAD_KEYS.iter().chain(GATHERED_KEYS) {
+            let path = k.split_once('?').map_or(*k, |(p, _)| p);
+            assert_eq!(answer(&input, &Fresh, path, &Asked::new()), None, "{k}");
+            assert!(written(&input).iter().all(|(w, _)| w != k), "{k}");
+        }
     }
 }

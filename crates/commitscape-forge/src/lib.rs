@@ -3,6 +3,10 @@ use std::process::Command;
 use commitscape_core::parse_iso8601;
 use serde::Deserialize;
 
+pub mod client;
+
+pub use client::GitHubClient;
+
 fn gh_graphql(remote: &Remote, query: &str, cache: &str) -> Result<Vec<u8>, ForgeError> {
     let out = Command::new("gh")
         .args(["api", "graphql", "--cache", cache])
@@ -82,13 +86,22 @@ impl Remote {
 #[derive(Debug, Clone, PartialEq)]
 pub struct GitHub {
     pub archived: bool,
+    pub stars: u64,
     pub recent_issues: Vec<Issue>,
+    pub recent_pulls: Vec<Pull>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Issue {
     pub created: i64,
     pub first_answer: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pull {
+    pub created: i64,
+    pub first_review: Option<i64>,
+    pub merged: Option<i64>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -103,6 +116,10 @@ pub enum ForgeError {
     Failed(String),
     #[error("GitHub's answer could not be read: {0}")]
     Unreadable(String),
+    #[error("GitHub refused the token")]
+    BadToken,
+    #[error("GitHub's rate limit for this token is spent{}", reset_at.map(|t| format!(" until {t} (unix seconds)")).unwrap_or_default())]
+    RateLimited { reset_at: Option<i64> },
 }
 
 const QUERY: &str = "query($owner: String!, $name: String!) {
@@ -114,33 +131,93 @@ const QUERY: &str = "query($owner: String!, $name: String!) {
   }
 }";
 
+const RESPONSES: &str = "query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    isArchived
+    stargazerCount
+    recentIssues: issues(last: 100) {
+      nodes { createdAt author { login } comments(first: 5) { nodes { createdAt author { login __typename } } } }
+    }
+    recentPullRequests: pullRequests(last: 100) {
+      nodes {
+        createdAt mergedAt author { login }
+        reviews(first: 5) { nodes { createdAt author { login __typename } } }
+        comments(first: 5) { nodes { createdAt author { login __typename } } }
+      }
+    }
+  }
+}";
+
+fn by_someone_else<'c>(
+    comments: impl Iterator<Item = &'c CommentNode> + 'c,
+    author: Option<&'c String>,
+) -> impl Iterator<Item = i64> + 'c {
+    comments
+        .filter(|c| c.author.as_ref().is_none_or(|a| !a.is_bot()))
+        .filter(move |c| c.author.as_ref().map(|a| &a.login) != author)
+        .filter_map(|c| parse_iso8601(&c.created_at))
+}
+
 impl GitHub {
     pub fn fetch(remote: &Remote) -> Result<GitHub, ForgeError> {
         GitHub::from_graphql(&gh_graphql(remote, QUERY, "1h")?)
     }
 
+    /// Asks GitHub in one query whether a repository is archived, its stars, and its last 100 issues and pull requests with when each was first answered, reviewed and merged.
+    pub fn responses(client: &GitHubClient, remote: &Remote) -> Result<GitHub, ForgeError> {
+        let json = client.repository_query(remote, RESPONSES)?;
+        GitHub::read(&json, &format!("{}/{}", remote.owner, remote.name))
+    }
+
     pub fn from_graphql(json: &[u8]) -> Result<GitHub, ForgeError> {
+        GitHub::read(json, "asked for")
+    }
+
+    fn read(json: &[u8], name: &str) -> Result<GitHub, ForgeError> {
         let response: Response =
             serde_json::from_slice(json).map_err(|e| ForgeError::Unreadable(e.to_string()))?;
-        let r = response
-            .data
-            .and_then(|d| d.repository)
-            .ok_or_else(|| ForgeError::Unreadable("no repository in the answer".to_string()))?;
+        let kind = |k: &str| response.errors.iter().any(|e| e.kind.as_deref() == Some(k));
+        if kind("RATE_LIMITED") {
+            return Err(ForgeError::RateLimited { reset_at: None });
+        }
+        let Some(r) = response.data.and_then(|d| d.repository) else {
+            if kind("NOT_FOUND") {
+                return Err(ForgeError::NotFound(name.to_string()));
+            }
+            let said = response.errors.first().map(|e| e.message.clone());
+            return Err(ForgeError::Unreadable(
+                said.unwrap_or_else(|| "no repository in the answer".to_string()),
+            ));
+        };
         Ok(GitHub {
             archived: r.is_archived,
+            stars: r.stargazer_count,
+            recent_pulls: r
+                .recent_pull_requests
+                .nodes
+                .into_iter()
+                .filter_map(|p| {
+                    let author = p.author.map(|a| a.login);
+                    let first_review = by_someone_else(
+                        p.reviews.nodes.iter().chain(&p.comments.nodes),
+                        author.as_ref(),
+                    )
+                    .min();
+                    Some(Pull {
+                        created: parse_iso8601(&p.created_at)?,
+                        first_review,
+                        merged: p.merged_at.as_deref().and_then(parse_iso8601),
+                    })
+                })
+                .collect(),
             recent_issues: r
                 .recent_issues
                 .nodes
                 .into_iter()
                 .filter_map(|i| {
                     let author = i.author.map(|a| a.login);
-                    let first_answer = i
-                        .comments
-                        .nodes
-                        .iter()
-                        .filter(|c| c.author.as_ref().is_none_or(|a| !a.is_bot()))
-                        .filter(|c| c.author.as_ref().map(|a| &a.login) != author.as_ref())
-                        .find_map(|c| parse_iso8601(&c.created_at));
+                    let first_answer =
+                        by_someone_else(i.comments.nodes.iter(), author.as_ref()).next();
                     Some(Issue {
                         created: parse_iso8601(&i.created_at)?,
                         first_answer,
@@ -154,6 +231,16 @@ impl GitHub {
 #[derive(Deserialize)]
 struct Response {
     data: Option<Data>,
+    #[serde(default)]
+    errors: Vec<GraphQlError>,
+}
+
+#[derive(Deserialize)]
+struct GraphQlError {
+    #[serde(rename = "type", default)]
+    kind: Option<String>,
+    #[serde(default)]
+    message: String,
 }
 
 #[derive(Deserialize)]
@@ -165,12 +252,36 @@ struct Data {
 #[serde(rename_all = "camelCase")]
 struct Repository {
     is_archived: bool,
+    #[serde(default)]
+    stargazer_count: u64,
     recent_issues: Nodes<IssueNode>,
+    #[serde(default)]
+    recent_pull_requests: Nodes<PullNode>,
 }
 
 #[derive(Deserialize)]
 struct Nodes<T> {
     nodes: Vec<T>,
+}
+
+impl<T> Default for Nodes<T> {
+    fn default() -> Self {
+        Nodes { nodes: Vec::new() }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PullNode {
+    created_at: String,
+    #[serde(default)]
+    merged_at: Option<String>,
+    #[serde(default)]
+    author: Option<Login>,
+    #[serde(default)]
+    reviews: CommentNodes,
+    #[serde(default)]
+    comments: CommentNodes,
 }
 
 #[derive(Deserialize)]

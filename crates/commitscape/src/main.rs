@@ -3,6 +3,7 @@ mod build;
 mod clone;
 mod events;
 mod format;
+mod gather;
 mod health;
 mod mark;
 mod screens;
@@ -91,6 +92,11 @@ enum Command {
     /// file names, packed with brotli as the Site sends them.
     #[command(hide = true)]
     Atlas(atlas::AtlasArgs),
+    /// Ask the network what the history cannot say, such as how quickly
+    /// GitHub issues and pull requests are answered, and write the answers
+    /// as one JSON object. Uses GITHUB_TOKEN, GH_TOKEN or gh's sign-in.
+    #[command(hide = true)]
+    Gather(gather::GatherArgs),
 }
 
 #[derive(Args)]
@@ -241,7 +247,8 @@ fn counted_as(command: Option<&Command>) -> Option<&'static str> {
             | Command::Export(_)
             | Command::Build(_)
             | Command::Screens(_)
-            | Command::Atlas(_),
+            | Command::Atlas(_)
+            | Command::Gather(_),
         ) => None,
     }
 }
@@ -281,6 +288,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Some(Command::Build(args)) => build::build(args),
         Some(Command::Screens(args)) => screens::run(args),
         Some(Command::Atlas(args)) => atlas::run(args),
+        Some(Command::Gather(args)) => gather::run(args),
         None => share::run(cli.share),
     }
 }
@@ -344,7 +352,7 @@ pub(crate) fn read_accounts(path: &Path) -> anyhow::Result<HashMap<String, Strin
         .collect())
 }
 
-/// Reads a repository and gathers everything its Report is made from: the Index, its Mainline and when each commit reached it, and its release tags with their commits.
+/// Reads a repository and gathers everything its Report is made from: the Index, its Mainline and when each commit reached it, its release tags with their commits, and its Head Sections, worked out while the Index still holds email addresses.
 pub(crate) fn make_report(
     path: &Path,
     common: &Common,
@@ -366,10 +374,12 @@ pub(crate) fn make_report(
     let mainline = commitscape_index::mainline(&repo, &loaded.index)?;
     let tags = repo.release_tags();
     let name = repo_name(&loaded.index);
+    let anchor = common.anchor();
+    let extra = commitscape_report::sections::head::of(&loaded.index, anchor);
     let report = commitscape_report::report::Report {
         name: name.clone(),
         index: loaded.index,
-        anchor: common.anchor(),
+        anchor,
         span: window,
         options: common.metrics(),
         releases: tags.iter().map(|(n, t, _)| (n.clone(), *t)).collect(),
@@ -381,7 +391,7 @@ pub(crate) fn make_report(
         mainline: mainline.bits,
         arrival: mainline.arrival,
         release_commits: tags.into_iter().map(|(n, _, c)| (n, c.to_hex())).collect(),
-        extra: std::collections::BTreeMap::new(),
+        extra,
     };
     Ok((name, report))
 }

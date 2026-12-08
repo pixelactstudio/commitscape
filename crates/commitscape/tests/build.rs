@@ -278,6 +278,36 @@ fn build_writes_the_export_the_pack_and_the_meta_from_one_reading() {
 }
 
 #[test]
+fn build_writes_the_head_sections_with_no_address_in_them() {
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let out = dir.path().join("out");
+    commitscape(
+        &[
+            "build",
+            "--offline",
+            "--no-lines",
+            "--no-cache",
+            "--anchor",
+            "1706745600",
+            "--out",
+        ],
+        &[&out, &fixture("lines")],
+    );
+    let text = std::fs::read_to_string(out.join("sections.json")).expect("written");
+    assert!(!text.contains('@'), "{text}");
+    let sections: Value = serde_json::from_str(&text).expect("JSON");
+    let keys: Vec<&str> = sections
+        .as_object()
+        .map(|o| o.keys().map(String::as_str).collect())
+        .unwrap_or_default();
+    assert_eq!(keys, commitscape_report::sections::HEAD_KEYS);
+    let affiliation = &sections["/api/affiliation?"];
+    assert_eq!(affiliation["lead"], "example.com");
+    assert_eq!(affiliation["domains"][0]["people"], 2);
+    assert_eq!(affiliation["domains"][0]["share"], 1.0);
+}
+
+#[test]
 fn build_without_lines_says_so_everywhere() {
     let dir = tempfile::tempdir().expect("a temporary directory");
     let out = dir.path().join("out");

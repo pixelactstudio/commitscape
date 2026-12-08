@@ -67,3 +67,13 @@ export type ReleaseRhythm = { in_year: number, typical_gap_days: number | null, 
 export type ActivityTrend = { commits: number, commits_before: number, people: number, people_before: number, };
 
 export type MonthCount = { start: number, commits: number, people: number, };
+
+export type Affiliation = { since: number, commits: number, domains: Array<DomainShare>, other_commits: number, personal_commits: number, lead: string | null, };
+
+export type DomainShare = { domain: string, people: number, commits: number, share: number, };
+
+export type Responses = { read_at: number, archived: boolean, stars: number, issues: IssueResponses, pulls: PullResponses, };
+
+export type IssueResponses = { asked: number, answered: number, typical_hours: number | null, };
+
+export type PullResponses = { opened: number, reviewed: number, typical_review_hours: number | null, merged: number, typical_merge_hours: number | null, };
