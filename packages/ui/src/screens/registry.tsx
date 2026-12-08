@@ -1,10 +1,11 @@
 import type { ComponentType, ReactNode } from "react";
-import { FileCode, FolderTree, GitBranch, GitCommitHorizontal, GitPullRequest, LayoutGrid, Orbit, ShieldAlert, Tag, Users, Activity as Pulse, type LucideIcon } from "lucide-react";
+import { FileCode, FolderTree, Package, GitBranch, GitCommitHorizontal, GitPullRequest, LayoutGrid, Orbit, ShieldAlert, Tag, Users, Activity as Pulse, type LucideIcon } from "lucide-react";
 import type { Screen } from "../route";
 import { Activity, ActivitySkeleton } from "./Activity";
 import { BranchesScreen, BranchesSkeleton } from "./Branches";
 import { CodeSkeleton } from "./Code";
 import { Commits, CommitsLoading } from "./Commits";
+import { DepsScreen, DepsSkeleton } from "./Deps";
 import { MapScreen, MapSkeleton } from "./Map";
 import { Overview, OverviewSkeleton } from "./Overview";
 import { People, PeopleSkeleton } from "./People";
@@ -29,6 +30,7 @@ export const SCREEN_VIEWS: Record<Screen, ScreenView> = {
   commits: { icon: GitCommitHorizontal, Skeleton: CommitsLoading, View: Commits },
   risk: { icon: ShieldAlert, Skeleton: RiskSkeleton, View: RiskScreen },
   releases: { icon: Tag, Skeleton: ReleasesSkeleton, View: ReleasesScreen },
+  deps: { icon: Package, Skeleton: DepsSkeleton, View: DepsScreen },
   universe: { icon: Orbit, Skeleton: UniverseSkeleton, View: UniverseScreen },
   code: { icon: FileCode, Skeleton: CodeSkeleton, View: null },
   branches: { icon: GitBranch, Skeleton: BranchesSkeleton, View: BranchesScreen },

@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 
 use crate::clone::{self, Clone};
 use crate::format::{ago, grouped};
-use crate::gather::{gathered, remote_of, GitHubAsked};
+use crate::gather::{self, remote_of, GitHubAsked};
 use crate::{commit_link, repo_name, share, with_accounts, Common, ProgressLine};
 
 pub const MIN_COMPARED: usize = 2;
@@ -172,11 +172,7 @@ fn compared(
             GitHubAsked::NotAsked("--offline was given".into()),
         )
     } else {
-        let mut g = gathered(&repo, t.remote.as_ref(), client);
-        (
-            g.answers.remove(responses::KEY).unwrap_or(Value::Null),
-            g.github,
-        )
+        gather::responses(&repo, t.remote.as_ref(), client)
     };
     let mut data = BTreeMap::new();
     data.insert(STATS.to_string(), serde_json::to_value(stats)?);

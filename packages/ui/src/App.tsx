@@ -22,6 +22,7 @@ import { Dates } from "./Dates";
 import { Palette } from "./Palette";
 import { GitContext, type GitSource } from "./git/source";
 import { GIT_SCREENS, GROUPS, paramsOf, screenRoute, screensOf, TITLES, UNWINDOWED, windowOf, type Go, type Route, type Screen } from "./route";
+import { ReportHrefContext, type UseReportHref } from "./deps/links";
 import { CodeLayer } from "./screens/Code";
 import { SCREEN_VIEWS } from "./screens/registry";
 
@@ -59,6 +60,7 @@ export default function App({
   notice,
   counting = false,
   git,
+  reportHref,
 }: {
   route: Route;
   go: Go;
@@ -69,6 +71,7 @@ export default function App({
   notice?: ReactNode;
   counting?: boolean;
   git?: GitSource;
+  reportHref?: UseReportHref;
 }) {
   const source = useSource();
   return (
@@ -77,7 +80,9 @@ export default function App({
         <CountingContext value={counting}>
           <TipLayer>
             <GitContext value={git ?? null}>
-              <Shell meta={source.meta} route={route} go={go} slots={slots} extras={extras} notice={notice} git={git ?? null} />
+              <ReportHrefContext value={reportHref ?? null}>
+                <Shell meta={source.meta} route={route} go={go} slots={slots} extras={extras} notice={notice} git={git ?? null} />
+              </ReportHrefContext>
             </GitContext>
           </TipLayer>
         </CountingContext>
@@ -107,6 +112,8 @@ function countsOf(route: Route, span: string, git: GitSource | null): string {
       return `Files and folders that need care ${over}`;
     case "releases":
       return "Each version tag and what it brought since the one before";
+    case "deps":
+      return "Every direct dependency at HEAD, and who keeps each one going";
     case "universe":
       return "Every file the default branch ever had, as land, replayed commit by commit";
     case "code":

@@ -230,7 +230,11 @@ fn gather_with_no_token_writes_null_responses_and_asks_nobody() {
     assert!(said.contains("github: not_asked"), "{said}");
     let written: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&out).expect("written")).expect("JSON");
-    assert_eq!(written, serde_json::json!({ "/api/responses?": null }));
+    assert_eq!(written["/api/responses?"], serde_json::Value::Null);
+    let deps = &written["/api/deps?"];
+    assert_eq!(deps["github"], "not_asked");
+    assert_eq!(deps["packages"], serde_json::json!([]));
+    assert_eq!(written.as_object().map(|o| o.len()), Some(2), "{written}");
 }
 
 #[test]
@@ -614,4 +618,104 @@ fn compare_with_one_or_five_repositories_exits_2_and_says_how_many_it_takes() {
         let said = String::from_utf8_lossy(&run.stderr);
         assert!(said.contains("compare takes 2 to 4 repositories"), "{said}");
     }
+}
+
+#[test]
+fn deps_offline_lists_every_manifests_dependencies_and_asks_nobody() {
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let repo = dir.path().join("shop");
+    std::fs::create_dir_all(repo.join("web")).expect("a folder");
+    std::fs::write(
+        repo.join("web/package.json"),
+        r#"{"dependencies":{"react":"^19.0.0"},"devDependencies":{"vitest":"^3.2.0"}}"#,
+    )
+    .expect("written");
+    std::fs::write(
+        repo.join("Cargo.toml"),
+        "[package]\nname = \"shop\"\nversion = \"0.1.0\"\n\n[dependencies]\nserde = \"1.0\"\n",
+    )
+    .expect("written");
+    std::fs::write(
+        repo.join("Cargo.lock"),
+        "version = 4\n\n[[package]]\nname = \"serde\"\nversion = \"1.0.228\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n\n[[package]]\nname = \"shop\"\nversion = \"0.1.0\"\n",
+    )
+    .expect("written");
+    let git = |args: &[&str]| {
+        let done = Command::new("git")
+            .arg("-C")
+            .arg(&repo)
+            .args(args)
+            .env("GIT_AUTHOR_NAME", "Ann")
+            .env("GIT_AUTHOR_EMAIL", "ann@example.com")
+            .env("GIT_COMMITTER_NAME", "Ann")
+            .env("GIT_COMMITTER_EMAIL", "ann@example.com")
+            .output()
+            .expect("git");
+        assert!(
+            done.status.success(),
+            "{}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+    };
+    git(&["init", "-q", "-b", "main"]);
+    git(&["add", "."]);
+    git(&["commit", "-q", "-m", "shop"]);
+    let no_gh = dir.path().join("bin");
+    std::fs::create_dir_all(&no_gh).expect("an empty folder");
+    let run = commitscape()
+        .env("PATH", &no_gh)
+        .args([
+            "deps",
+            "--offline",
+            "--format",
+            "json",
+            "--anchor",
+            "1765000000",
+        ])
+        .arg(&repo)
+        .output()
+        .expect("running commitscape");
+    let said = String::from_utf8_lossy(&run.stderr);
+    assert!(run.status.success(), "{said}");
+    assert!(said.contains("--offline"), "{said}");
+    let deps: serde_json::Value = serde_json::from_slice(&run.stdout).expect("JSON");
+    assert_eq!(deps["github"], "not_asked");
+    assert_eq!(deps["read_at"], 1_765_000_000);
+    assert_eq!(
+        deps["manifests"],
+        serde_json::json!(["Cargo.toml", "web/package.json"])
+    );
+    let listed: Vec<(String, String, bool, String)> = deps["packages"]
+        .as_array()
+        .expect("packages")
+        .iter()
+        .map(|p| {
+            (
+                format!(
+                    "{}:{}",
+                    p["ecosystem"].as_str().unwrap_or(""),
+                    p["name"].as_str().unwrap_or("")
+                ),
+                p["resolved"].as_str().unwrap_or("-").to_string(),
+                p["dev"].as_bool().unwrap_or(false),
+                p["status"].as_str().unwrap_or("").to_string(),
+            )
+        })
+        .collect();
+    let row = |name: &str, resolved: &str, dev: bool| {
+        (
+            name.to_string(),
+            resolved.to_string(),
+            dev,
+            "unknown".to_string(),
+        )
+    };
+    assert_eq!(
+        listed,
+        [
+            row("cargo:serde", "1.0.228", false),
+            row("npm:react", "-", false),
+            row("npm:vitest", "-", true),
+        ]
+    );
 }

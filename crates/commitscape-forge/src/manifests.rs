@@ -71,6 +71,40 @@ pub fn is_lockfile(path: &str) -> bool {
         )
 }
 
+/// The package a manifest defines itself: `[package] name` in Cargo.toml, `name` in package.json, the `module` of go.mod, or the project's name in pyproject.toml.
+pub fn own_name(path: &str, bytes: &[u8]) -> Option<(Ecosystem, String)> {
+    if skipped(path) {
+        return None;
+    }
+    let text = std::str::from_utf8(bytes).ok()?;
+    let toml_name = |keys: &[&[&str]]| -> Option<String> {
+        let manifest = toml::from_str::<Table>(text).ok()?;
+        keys.iter().find_map(|path| {
+            let (last, parents) = path.split_last()?;
+            let mut table = &manifest;
+            for key in parents {
+                table = table.get(*key)?.as_table()?;
+            }
+            table.get(*last)?.as_str().map(str::to_string)
+        })
+    };
+    match file_name(path) {
+        "package.json" => serde_json::from_str::<Value>(text)
+            .ok()?
+            .get("name")?
+            .as_str()
+            .map(|n| (Ecosystem::Npm, n.to_string())),
+        "Cargo.toml" => toml_name(&[&["package", "name"]]).map(|n| (Ecosystem::Cargo, n)),
+        "go.mod" => text.lines().find_map(|line| {
+            let module = line.trim().strip_prefix("module ")?;
+            Some((Ecosystem::Go, module.trim().trim_matches('"').to_string()))
+        }),
+        "pyproject.toml" => toml_name(&[&["project", "name"], &["tool", "poetry", "name"]])
+            .map(|n| (Ecosystem::Python, python_name(&n))),
+        _ => None,
+    }
+}
+
 /// The direct dependencies a manifest declares; empty for a file that is not a manifest or cannot be read.
 pub fn parse(path: &str, bytes: &[u8]) -> Vec<Declared> {
     if !is_manifest(path) {

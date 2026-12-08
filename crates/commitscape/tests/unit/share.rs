@@ -80,7 +80,15 @@ fn the_explanation_says_what_github_is_asked_and_with_whose_token() {
     assert!(no_token.contains("not asked"), "{no_token}");
     let offline = asks_github(Some(&remote), true, true).expect("said");
     assert!(offline.contains("--offline"), "{offline}");
-    assert_eq!(asks_github(None, true, false), None);
+    let no_remote = asks_github(None, false, false).expect("said");
+    assert!(
+        no_remote.contains("PyPI about its dependencies"),
+        "{no_remote}"
+    );
+    assert!(
+        asked.contains("GitHub (with your GitHub token) about its dependencies"),
+        "{asked}"
+    );
     assert!(!explain("rocket", "https://example.com", 1, None).contains("GitHub is"));
 }
 

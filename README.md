@@ -95,6 +95,7 @@ once it runs.
 | `commitscape codeowners [path] --out .github/CODEOWNERS` | A CODEOWNERS file from who made the commits under each folder; `--check` exits 1 when the file there is out of date |
 | `commitscape review --base main --head <branch>` | Notes for a pull request: suggested reviewers, the Hotspots it touches and files that usually change with it but were left out; the [review action](./actions/review) comments them on every pull request |
 | `commitscape release-notes [path] --tag v2.1.0` | Release notes for a version tag, or `--tag HEAD` before tagging: its commits by Commit Kind since the previous version and a thank-you to its people, first-time contributors welcomed; `--format json` for the whole release; the [release action](./actions/release) adds them to every published release |
+| `commitscape deps [path] --flagged` | Every direct dependency in the manifests at HEAD with its latest release, its repository's last commit, Maintainers and Bus Factor, and a status: retired, abandoned, one person, quiet, healthy or unknown; `--format json` or `markdown`, `--offline` to ask no registry; the [dependency watch action](./actions/deps) keeps one issue of the flagged ones |
 
 `--help` on any command lists every option.
 

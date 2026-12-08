@@ -15,6 +15,7 @@ use crate::screens::key;
 
 pub mod affiliation;
 pub mod codeowners;
+pub mod deps;
 pub mod head;
 pub mod releases;
 pub mod responses;
@@ -33,7 +34,7 @@ pub const UNWINDOWED: &[&str] = &[vitals::PATH, releases::LIST_PATH, releases::P
 
 pub const HEAD_KEYS: &[&str] = &[affiliation::KEY];
 
-pub const GATHERED_KEYS: &[&str] = &[responses::KEY];
+pub const GATHERED_KEYS: &[&str] = &[responses::KEY, deps::KEY];
 
 pub struct Input<'a> {
     pub index: &'a Index,

@@ -107,6 +107,13 @@ jobs:
           echo "reviewers: $REVIEWERS"
           echo "hotspots: $HOTSPOTS"
           [ -n "$HOTSPOTS" ]
+      - name: Dependency watch in the job summary
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          COMMITSCAPE_TELEMETRY: "0"
+        run: '"$RUNNER_TEMP/commitscape" deps --format markdown --flagged >> "$GITHUB_STEP_SUMMARY"'
+      - name: The dependency watch's issue, against a fake gh
+        run: bash actions/deps/test.sh
 
   msrv:
     name: minimum Rust version

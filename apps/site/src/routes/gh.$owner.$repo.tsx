@@ -11,6 +11,7 @@ import { FAILURE_WORDS, PRODUCT, VIEWS, type GitStatus, type Lookup, type View }
 import { App, CARDS, codeLink, dataQuery, date, GIT_SCREENS, gitKeyOf, hallOfFameCardSize, InlineLink, paramsOf, primaryRequest, pullAskOf, pullStatsAskOf, queryOf, Quiet, screensOf, REPO_CARDS, REPO_COMPACT_SIZE, REPO_STATS_SIZE, repoFacesCardSize, Leaderboard, Panel, SCREEN_SKELETONS, ScreenColumn, ScreenHeader, SourceContext, TITLES, toRoute, toSearch, Workspace, type Route as Where, type WorkspaceSlots } from "@commitscape/ui";
 import { startBuild } from "#/functions/repos";
 import { gitStatusQuery, lookupQuery, reportHeadQuery, running, standingsQuery } from "#/lib/queries";
+import { useReportedHref } from "#/lib/reported";
 import { getPull, getPulls, getPullStats } from "#/functions/pulls";
 import { gitId, prefetchTree, siteGit, warmCode } from "#/lib/git-source";
 import { PullConversation } from "#/components/PullConversation";
@@ -250,7 +251,7 @@ function Report({ lookup, owner, repo, at, busy, slots: base, notice, counting }
   return (
     <SourceContext value={source}>
       <div onPointerOver={warmCode} onFocus={warmCode}>
-        <App route={where} go={go} slots={slots} logins={logins} standing={standing} extras={extras} notice={notice} counting={counting} {...(git ? { git } : {})} />
+        <App route={where} go={go} slots={slots} logins={logins} standing={standing} extras={extras} notice={notice} counting={counting} reportHref={useReportedHref} {...(git ? { git } : {})} />
       </div>
     </SourceContext>
   );

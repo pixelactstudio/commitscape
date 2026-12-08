@@ -1,0 +1,77 @@
+name: commitscape dependency watch
+description: >-
+  Keeps one issue listing the direct dependencies that need a look: retired,
+  abandoned, or kept by one person.
+branding:
+  icon: package
+  color: blue
+inputs:
+  version:
+    description: The version of the commitscape npm package to run.
+    default: latest
+  binary:
+    description: >-
+      A commitscape binary to run instead of the npm package, such as one
+      built earlier in the same job. Keep it outside the workspace, in
+      runner.temp for example: the action's checkout cleans the workspace.
+      Leave it empty to use the npm package.
+    default: ""
+  title:
+    description: The title of the issue.
+    default: Dependency watch
+  label:
+    description: The label the issue gets. It is created when the repository lacks it.
+    default: dependencies
+  token:
+    description: >-
+      The token that reads the dependencies' repositories on GitHub and
+      writes the issue. It needs issues write.
+    default: ${{ github.token }}
+outputs:
+  flagged:
+    description: Whether any dependency is flagged, true or false.
+    value: ${{ steps.deps.outputs.flagged }}
+  issue:
+    description: The number of the issue written, empty when none was.
+    value: ${{ steps.issue.outputs.issue }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      with:
+        ref: ${{ github.event.repository.default_branch }}
+    - name: Read the dependencies
+      id: deps
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        BINARY: ${{ inputs.binary }}
+        GITHUB_TOKEN: ${{ inputs.token }}
+        COMMITSCAPE_CACHE_DIR: ${{ runner.temp }}/commitscape-cache
+        COMMITSCAPE_TELEMETRY: "0"
+      run: |
+        set -euo pipefail
+        out="$RUNNER_TEMP/commitscape-deps"
+        mkdir -p "$out"
+        if [ -n "$BINARY" ]; then
+          run=("$BINARY")
+        else
+          run=(npx --yes "commitscape@$VERSION")
+        fi
+        "${run[@]}" deps --format markdown --flagged > "$out/deps.md"
+        if grep -q '^| Dependency |' "$out/deps.md"; then
+          echo "flagged=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "flagged=false" >> "$GITHUB_OUTPUT"
+        fi
+        cat "$out/deps.md" >> "$GITHUB_STEP_SUMMARY"
+    - name: Write the issue
+      id: issue
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        TITLE: ${{ inputs.title }}
+        LABEL: ${{ inputs.label }}
+        FLAGGED: ${{ steps.deps.outputs.flagged }}
+        DEPS: ${{ runner.temp }}/commitscape-deps/deps.md
+      run: bash "$GITHUB_ACTION_PATH/upsert.sh"

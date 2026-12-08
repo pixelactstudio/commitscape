@@ -10,6 +10,7 @@ import { getCardGallery } from "#/functions/cards";
 import { getSharedWork, getWork } from "#/functions/work";
 import { getVersus } from "#/functions/versus";
 import { getCompare } from "#/functions/compare";
+import { getReported } from "#/functions/reported";
 import { getDayCommits, getEngine, getFullProfile, getProfile, getProfileLookup, getTraits, getWrapped } from "#/functions/profiles";
 
 const running = (l: Lookup | undefined) => !!l?.build && (l.build.state === "queued" || l.build.state === "running");
@@ -93,3 +94,6 @@ export const compareQuery = (repos: string[]) =>
     staleTime: 30_000,
     refetchInterval: (q) => (q.state.data?.some((l) => running(l)) ? 2000 : false),
   });
+
+export const reportedQuery = (repos: readonly string[]) =>
+  queryOptions({ queryKey: ["reported", ...repos.map((r) => r.toLowerCase())], queryFn: () => getReported({ data: { repos: [...repos] } }), staleTime: 5 * 60_000, refetchOnWindowFocus: false });

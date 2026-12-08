@@ -91,6 +91,18 @@ impl GixRepo {
         gix::ObjectId::try_from(id.0.as_slice()).ok()
     }
 
+    /// The folder the repository was opened from.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// A blob's bytes, or None when this clone does not hold it.
+    pub fn blob(&self, id: Oid) -> Option<Vec<u8>> {
+        let id = Self::to_gix(id)?;
+        let mut blob = self.repo.find_blob(id).ok()?;
+        Some(blob.take_data())
+    }
+
     /// Whether this is a partial clone, whose missing objects its remote promises.
     pub fn is_partial(&self) -> bool {
         let config = self.repo.config_snapshot();

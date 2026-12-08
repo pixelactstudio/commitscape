@@ -50,3 +50,4 @@ export { plainMarkdown } from "./code/markdown";
 export { highlight, slotClass, syntaxSheet, type Marked } from "./git/highlight";
 export { CompareView } from "./compare/CompareView";
 export { ASKING, COMPARED, compareEntries, NOT_ASKED, NOT_HELD, READING, type CompareEntry } from "./compare/model";
+export { ReportHrefContext, type ReportHref, type UseReportHref } from "./deps/links";

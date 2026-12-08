@@ -6,10 +6,11 @@ use aes_gcm::{Aes256Gcm, KeyInit};
 use clap::Args;
 use commitscape_forge::{GitHubClient, Remote};
 use commitscape_index::GixRepo;
+use commitscape_report::sections::deps;
 use hkdf::Hkdf;
 use sha2::{Digest, Sha256};
 
-use crate::gather::{gathered, remote_of, GitHubAsked};
+use crate::gather::{dependencies, gathered, manifest_files, remote_of, GitHubAsked};
 use crate::{gzip, make_report, Common};
 
 pub const MAX_BYTES: usize = 25 * 1024 * 1024;
@@ -312,7 +313,7 @@ pub fn run(args: ShareArgs) -> anyhow::Result<()> {
         .then(|| GixRepo::open(&args.repo).ok())
         .flatten();
     let remote = repo.as_ref().and_then(remote_of);
-    let client = remote.as_ref().and_then(|_| GitHubClient::from_env());
+    let client = repo.as_ref().and_then(|_| GitHubClient::from_env());
     if !args.yes {
         let name = std::fs::canonicalize(&args.repo)
             .ok()
@@ -348,7 +349,20 @@ pub fn run(args: ShareArgs) -> anyhow::Result<()> {
             report.extra.extend(g.answers);
             g.github
         }
-        None if args.common.offline => GitHubAsked::NotAsked("--offline was given".into()),
+        None if args.common.offline => {
+            if let Ok(repo) = GixRepo::open(&args.repo) {
+                let (deps, _) = dependencies(
+                    &manifest_files(&repo),
+                    None,
+                    Err("--offline was given".into()),
+                    crate::now(),
+                );
+                report
+                    .extra
+                    .insert(deps::KEY.to_string(), serde_json::to_value(deps)?);
+            }
+            GitHubAsked::NotAsked("--offline was given".into())
+        }
         None => GitHubAsked::NotAsked("the repository could not be read for its remote".into()),
     };
     if let Some(line) = without_responses(&asked) {
@@ -369,17 +383,28 @@ pub fn run(args: ShareArgs) -> anyhow::Result<()> {
 
 fn asks_github(remote: Option<&Remote>, token: bool, offline: bool) -> Option<String> {
     if offline {
-        return Some("  GitHub is not asked anything: --offline was given.".to_string());
+        return Some(
+            "  Neither GitHub nor the package registries are asked anything: --offline was given, so its dependencies are listed from its manifests alone."
+                .to_string(),
+        );
     }
-    let remote = remote?;
-    Some(if token {
+    let deps = if token {
+        "  It asks npm, crates.io, the Go proxy, PyPI and GitHub (with your GitHub token) about its dependencies. --offline leaves them out."
+    } else {
+        "  It asks npm, crates.io, the Go proxy and PyPI about its dependencies. --offline leaves them out."
+    };
+    let Some(remote) = remote else {
+        return Some(deps.to_string());
+    };
+    let responses = if token {
         format!(
             "  First it asks GitHub, with your GitHub token, whether {}/{} is archived, its stars, and how quickly its last 100 issues and pull requests were answered. --offline skips that.",
             remote.owner, remote.name
         )
     } else {
         "  GitHub is not asked how quickly issues and pull requests are answered: there is no GITHUB_TOKEN, GH_TOKEN or gh sign-in.".to_string()
-    })
+    };
+    Some(format!("{responses}\n{deps}"))
 }
 
 fn without_responses(asked: &GitHubAsked) -> Option<String> {

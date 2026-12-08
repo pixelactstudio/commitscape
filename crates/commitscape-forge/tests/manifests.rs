@@ -306,3 +306,29 @@ fn pick_chooses_the_pinned_version_that_fits_the_range() {
     assert_eq!(pick("v1.5.4", &["v1.5.4"]), Some("v1.5.4"));
     assert_eq!(pick("^1", &[]), None);
 }
+
+#[test]
+fn own_names_are_the_packages_a_repository_defines() {
+    use commitscape_forge::manifests::own_name;
+    assert_eq!(
+        own_name("crates/a/Cargo.toml", b"[package]\nname = \"a\"\n"),
+        Some((Ecosystem::Cargo, "a".to_string()))
+    );
+    assert_eq!(own_name("Cargo.toml", b"[workspace]\nmembers = []\n"), None);
+    assert_eq!(
+        own_name("web/package.json", br#"{"name":"@acme/web"}"#),
+        Some((Ecosystem::Npm, "@acme/web".to_string()))
+    );
+    assert_eq!(
+        own_name("go.mod", b"module github.com/acme/tool\n\ngo 1.22\n"),
+        Some((Ecosystem::Go, "github.com/acme/tool".to_string()))
+    );
+    assert_eq!(
+        own_name("pyproject.toml", b"[tool.poetry]\nname = \"Flask_Login\"\n"),
+        Some((Ecosystem::Python, "flask-login".to_string()))
+    );
+    assert_eq!(
+        own_name("node_modules/x/package.json", br#"{"name":"x"}"#),
+        None
+    );
+}

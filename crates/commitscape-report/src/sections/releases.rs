@@ -1052,7 +1052,10 @@ mod tests {
         };
         let root = report.areas.iter().find(|a| a.folder.is_empty());
         assert_eq!(root.map(|a| (a.files, a.lines_added)), Some((2, None)));
-        assert_eq!((report.lines_added, report.lines_removed), (Some(6), Some(2)));
+        assert_eq!(
+            (report.lines_added, report.lines_removed),
+            (Some(6), Some(2))
+        );
         let cat = report.people.iter().find(|p| p.person.name == "Cat");
         assert_eq!(cat.map(|p| p.lines_added), Some(None));
     }

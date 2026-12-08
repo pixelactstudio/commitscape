@@ -3,6 +3,7 @@ mod build;
 mod clone;
 mod codeowners;
 mod compare;
+mod deps;
 mod events;
 mod format;
 mod gather;
@@ -91,6 +92,12 @@ enum Command {
     /// its commits by kind and a thank-you to its people, first-time
     /// contributors welcomed. Prints Markdown or JSON.
     ReleaseNotes(release_notes::ReleaseNotesArgs),
+    /// Every direct dependency in the manifests at HEAD, with its latest
+    /// version, its repository's last commit, Maintainers and Bus Factor,
+    /// and a status: retired, abandoned, one person, quiet, healthy or
+    /// unknown. Asks npm, crates.io, the Go proxy, PyPI and GitHub;
+    /// --offline asks nobody. Prints a table, JSON or Markdown.
+    Deps(deps::DepsArgs),
     /// Write every author address in the history, after the mailmap, with
     /// its name, its commits and its newest commit, as JSON.
     #[command(hide = true)]
@@ -269,6 +276,7 @@ fn counted_as(command: Option<&Command>) -> Option<&'static str> {
             | Command::Codeowners(_)
             | Command::Review(_)
             | Command::ReleaseNotes(_)
+            | Command::Deps(_)
             | Command::Export(_)
             | Command::Build(_)
             | Command::Screens(_)
@@ -318,6 +326,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Some(Command::Codeowners(args)) => codeowners::run(args),
         Some(Command::Review(args)) => review::run(args),
         Some(Command::ReleaseNotes(args)) => release_notes::run(args),
+        Some(Command::Deps(args)) => deps::run(args),
         Some(Command::Export(args)) => build::export(args),
         Some(Command::Build(args)) => build::build(args),
         Some(Command::Screens(args)) => screens::run(args),

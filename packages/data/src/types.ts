@@ -78,6 +78,14 @@ export type IssueResponses = { asked: number, answered: number, typical_hours: n
 
 export type PullResponses = { opened: number, reviewed: number, typical_review_hours: number | null, merged: number, typical_merge_hours: number | null, };
 
+export type Dependencies = { read_at: number, github: DepsGitHub, manifests: Array<string>, packages: Array<Dependency>, };
+
+export type Dependency = { ecosystem: string, name: string, wanted: string, resolved: string | null, dev: boolean, manifests: Array<string>, latest: string | null, latest_at: number | null, deprecated: boolean, repo: string | null, archived: boolean | null, last_commit: number | null, maintainers: number | null, bus_factor: number | null, sampled: boolean, status: DepStatus, };
+
+export type DepsGitHub = "read" | "not_asked" | "failed";
+
+export type DepStatus = "retired" | "abandoned" | "one_person" | "quiet" | "healthy" | "unknown";
+
 export type Risk = { window: string, hotspots: Array<Hotspot>, coupling: Array<CoupledRow>, departed: Array<DepartedFolder>, islands: Array<Island>, folders: Array<FolderOwners>, };
 
 export type Hotspot = { path: string, lines: number, churn: number, score: number, last_touched: number, owners: Array<PersonCommits>, };
