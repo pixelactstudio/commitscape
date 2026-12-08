@@ -115,9 +115,7 @@ fn glob(pattern: &[u8], text: &[u8]) -> bool {
     match pattern.split_first() {
         None => text.is_empty(),
         Some((&b'*', rest)) => (0..=text.len()).any(|i| glob(rest, text.get(i..).unwrap_or(&[]))),
-        Some((&b'?', rest)) => text
-            .split_first()
-            .is_some_and(|(_, t)| glob(rest, t)),
+        Some((&b'?', rest)) => text.split_first().is_some_and(|(_, t)| glob(rest, t)),
         Some((c, rest)) => text
             .split_first()
             .is_some_and(|(t, tail)| t == c && glob(rest, tail)),
@@ -151,8 +149,7 @@ pub fn matches(pattern: &str, path: &str) -> bool {
     if anchored {
         segments(&pattern, &path, directory, within)
     } else {
-        (0..path.len())
-            .any(|i| segments(&pattern, path.get(i..).unwrap_or(&[]), directory, within))
+        (0..path.len()).any(|i| segments(&pattern, path.get(i..).unwrap_or(&[]), directory, within))
     }
 }
 
@@ -246,7 +243,10 @@ impl OwnersCompared {
                 }
             }
         }
-        let mut names: Vec<String> = rules.iter().flat_map(|r| r.owners.iter().cloned()).collect();
+        let mut names: Vec<String> = rules
+            .iter()
+            .flat_map(|r| r.owners.iter().cloned())
+            .collect();
         names.sort();
         names.dedup();
         let mut owners: Vec<NamedOwner> = names
@@ -277,12 +277,20 @@ impl OwnersCompared {
             (false, Some(Presence::Active)) => 3,
             (true, _) => 4,
         };
-        owners.sort_by(|x, y| rank(x).cmp(&rank(y)).then(y.files.cmp(&x.files)).then(x.name.cmp(&y.name)));
+        owners.sort_by(|x, y| {
+            rank(x)
+                .cmp(&rank(y))
+                .then(y.files.cmp(&x.files))
+                .then(x.name.cmp(&y.name))
+        });
         let not_active = owners
             .iter()
             .filter(|o| matches!(o.state, Some(Presence::Quiet | Presence::Gone)))
             .count() as u32;
-        let unknown = owners.iter().filter(|o| !o.team && o.person.is_none()).count() as u32;
+        let unknown = owners
+            .iter()
+            .filter(|o| !o.team && o.person.is_none())
+            .count() as u32;
         let teams = owners.iter().filter(|o| o.team).count() as u32;
         let (history, basis) = codeowners::chosen(a, label, ownership, lasts, |id| {
             cx.login_of.get(&id).map(|l| format!("@{l}"))
@@ -359,7 +367,10 @@ pub fn written(input: &Input<'_>, file: Option<&OwnersFile>) -> Vec<(String, Val
             );
             let compared = OwnersCompared::of(input, &super::Fresh, &a, s.label(), file);
             let asked = super::Asked::from([("window".to_string(), s.label().to_string())]);
-            Some((super::key_of(COMPARE_PATH, &asked), serde_json::to_value(compared).ok()?))
+            Some((
+                super::key_of(COMPARE_PATH, &asked),
+                serde_json::to_value(compared).ok()?,
+            ))
         })
         .collect()
 }

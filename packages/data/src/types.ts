@@ -204,10 +204,6 @@ export type Released = { commit: string, subject: string, time: number, mainline
 
 export type HeldIn = { name: string, time: number, family: string | null, channel: Channel | null, days: number | null, };
 
-export type Org = { owner: string, read_at: number, rows: Array<OrgRow>, };
-
-export type OrgRow = { name: string, remote: string | null, private: boolean | null, archived: boolean | null, pushed_at: number | null, built: boolean, vitals: Vitals | null, people: Array<PersonCommits>, };
-
 export type Companion = { window: string, hotspots: Array<Hotspot>, missing: Array<Missing>, islands: Array<IslandTouched>, gone: Array<GoneTouched>, gone_files: number, tests: TestHabit, notes: Array<string>, };
 
 export type Missing = { changed: string, partner: string, together: number, commits: number, probability: number, };
@@ -225,3 +221,7 @@ export type OwnersCompared = { window: string, path: string | null, rules: numbe
 export type NamedOwner = { name: string, team: boolean, person: PersonRef | null, state: Presence | null, last_commit: number | null, files: number, };
 
 export type FolderDisagrees = { folder: string, file_owners: Array<string>, history: Array<PersonRef>, history_names: Array<string>, };
+
+export type Org = { owner: string, read_at: number, rows: Array<OrgRow>, };
+
+export type OrgRow = { name: string, remote: string | null, private: boolean | null, archived: boolean | null, pushed_at: number | null, built: boolean, vitals: Vitals | null, people: Array<PersonCommits>, };

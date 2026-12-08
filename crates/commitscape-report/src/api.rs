@@ -1076,7 +1076,11 @@ fn file_named(index: &Index, path: &str) -> Option<FileId> {
 }
 
 /// A file's size over time from its Lines Changed: one point per month it changed in, its lines at the end of that month, counted from its first commit on; empty with the reason when some of its changes have no line counts.
-pub fn size_of(a: &Analysis<'_>, file: FileId, lines_counted: bool) -> (Vec<SizePoint>, Option<String>) {
+pub fn size_of(
+    a: &Analysis<'_>,
+    file: FileId,
+    lines_counted: bool,
+) -> (Vec<SizePoint>, Option<String>) {
     if !lines_counted {
         return (
             Vec::new(),

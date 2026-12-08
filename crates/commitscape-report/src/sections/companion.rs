@@ -193,7 +193,10 @@ impl Companion {
     ) -> Companion {
         let index = a.index();
         let bytes: HashSet<&[u8]> = changed.iter().map(|p| p.as_bytes()).collect();
-        let ids: Vec<FileId> = changed.iter().filter_map(|p| index.paths.get(p.as_bytes())).collect();
+        let ids: Vec<FileId> = changed
+            .iter()
+            .filter_map(|p| index.paths.get(p.as_bytes()))
+            .collect();
         let lasts = Lasts::of(index, a.mainline().bits(), a.window().to);
         let hotspots: Vec<Hotspot> = risk::hotspots(a, cx)
             .into_iter()
@@ -202,27 +205,22 @@ impl Companion {
             .collect();
         let ownership = a.ownership();
         let held_alone = ownership.held_alone();
-        let islands: Vec<IslandTouched> = risk::islands(
-            index,
-            cx,
-            &held_alone,
-            &lasts,
-            &risk::source_lines(index),
-        )
-        .into_iter()
-        .filter_map(|i| {
-            let files = changed
-                .iter()
-                .filter(|p| p.starts_with(i.folder.as_str()))
-                .count() as u32;
-            (files > 0).then(|| IslandTouched {
-                folder: i.folder,
-                holder: i.owner.person,
-                commits: i.commits,
-                files,
-            })
-        })
-        .collect();
+        let islands: Vec<IslandTouched> =
+            risk::islands(index, cx, &held_alone, &lasts, &risk::source_lines(index))
+                .into_iter()
+                .filter_map(|i| {
+                    let files = changed
+                        .iter()
+                        .filter(|p| p.starts_with(i.folder.as_str()))
+                        .count() as u32;
+                    (files > 0).then(|| IslandTouched {
+                        folder: i.folder,
+                        holder: i.owner.person,
+                        commits: i.commits,
+                        files,
+                    })
+                })
+                .collect();
         let whole = Analysis::on(
             index,
             a.mainline().bits(),
@@ -254,9 +252,7 @@ impl Companion {
         });
         let gone_files = gone.len() as u32;
         gone.truncate(LISTED);
-        let changed_tests = changed
-            .iter()
-            .any(|p| role_of(p.as_bytes()) == Role::Test);
+        let changed_tests = changed.iter().any(|p| role_of(p.as_bytes()) == Role::Test);
         let tests = tests_of(a, &ids, changed_tests);
         let missing = missing(a, &bytes, alive);
         let mut c = Companion {

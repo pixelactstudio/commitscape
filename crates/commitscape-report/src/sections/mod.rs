@@ -227,10 +227,13 @@ pub fn answer(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) ->
             let (label, window) = window_of(input.anchor, asked)?;
             let a = Analysis::on(input.index, input.mainline, window, input.options);
             let file = asked.get("owners").map(|text| owners_file::OwnersFile {
-                path: asked
-                    .get("owners_path")
-                    .cloned()
-                    .unwrap_or_else(|| owners_file::PLACES.first().copied().unwrap_or_default().to_string()),
+                path: asked.get("owners_path").cloned().unwrap_or_else(|| {
+                    owners_file::PLACES
+                        .first()
+                        .copied()
+                        .unwrap_or_default()
+                        .to_string()
+                }),
                 text: text.clone(),
             });
             value(owners_file::OwnersCompared::of(

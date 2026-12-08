@@ -10,7 +10,9 @@ use commitscape_report::sections::{deps, owners_file, Input};
 use hkdf::Hkdf;
 use sha2::{Digest, Sha256};
 
-use crate::gather::{dependencies, gathered, manifest_files, owners_at_head, remote_of, GitHubAsked};
+use crate::gather::{
+    dependencies, gathered, manifest_files, owners_at_head, remote_of, GitHubAsked,
+};
 use crate::{gzip, make_report, Common};
 
 pub const MAX_BYTES: usize = 25 * 1024 * 1024;

@@ -44,6 +44,23 @@
           "anchor": 1706745600,
           "bus_factor": 3,
           "code_lines": 1,
+          "concentration": {
+            "busiest": 20,
+            "changes": 1,
+            "files": 1,
+            "share": 1.0
+          },
+          "knowledge": {
+            "active": 1,
+            "active_share": 1.0,
+            "gone": 0,
+            "gone_share": 0.0,
+            "lines": 1,
+            "nobody": 0,
+            "nobody_share": 0.0,
+            "quiet": 0,
+            "quiet_share": 0.0
+          },
           "last_commit": 1705795200,
           "maintainers": [
             {
@@ -242,6 +259,18 @@
           "anchor": 1706745600,
           "bus_factor": 2,
           "code_lines": 0,
+          "concentration": null,
+          "knowledge": {
+            "active": 0,
+            "active_share": 0.0,
+            "gone": 0,
+            "gone_share": 0.0,
+            "lines": 0,
+            "nobody": 0,
+            "nobody_share": 0.0,
+            "quiet": 0,
+            "quiet_share": 0.0
+          },
           "last_commit": 1704499200,
           "maintainers": [
             {
