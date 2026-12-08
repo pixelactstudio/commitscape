@@ -35,7 +35,7 @@ test("the Risk screen opens on a year in a hosted Report, answers who knows a fo
   await panel.getByRole("button", { name: "Download CODEOWNERS" }).click();
   const download = await saved;
   expect(download.suggestedFilename()).toBe("CODEOWNERS");
-  expect(readFileSync(await download.path(), "utf8")).toMatch(/^# Written by commitscape codeowners from the commits of the last year\.\n/);
+  expect(readFileSync(await download.path(), "utf8")).toMatch(/^# Written by commitscape codeowners from the commits of the whole history\.\n# The last year had 0 commits/);
   await page.getByRole("radio", { name: /All time/ }).check({ force: true });
   await expect(page).toHaveURL(/window=all/);
   await expect(page.getByRole("heading", { name: "Hotspots" })).toBeVisible();
