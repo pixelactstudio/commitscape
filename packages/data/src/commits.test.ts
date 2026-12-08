@@ -62,6 +62,8 @@ const full: CommitList = {
   person: [0, 1, 0, 0, 1],
   subjects: ["feat: one", "fix: two", "docs: three", "feat: four", "fix: five"],
   kind: [0, 1, 2, 0, 1],
+  scopes: ["parser", "ui"],
+  scope: [0, null, 1, null, 0],
   merge: [false, true, false, false, false],
   mainline: [true, true, false, true, true],
   files: [1, 2, 3, 4, 5],
@@ -90,6 +92,9 @@ test("a list in memory is searched as the Site searches its rows", async () => {
   expect((await page({ person: UNKNOWN_PERSON })).rows.map((r) => r.sha)).toEqual(["b2", "e5"]);
   expect((await page({ person: 99 })).total).toBe(0);
   expect((await page({ kind: 2 })).rows.map((r) => r.sha)).toEqual(["c3"]);
+  expect((await page({ scope: "Parser" })).rows.map((r) => r.sha)).toEqual(["a1", "e5"]);
+  expect((await page({ scope: "parser", kind: 1 })).rows.map((r) => r.sha)).toEqual(["e5"]);
+  expect((await page({ scope: "nowhere" })).total).toBe(0);
   expect((await page({ from: 200, to: 400 })).total).toBe(3);
   expect((await page({ mainline: 1 })).rows.map((r) => r.sha)).toEqual(["a1", "b2", "d4", "e5"]);
   expect((await page({ mainline: 0 })).rows.map((r) => [r.sha, r.mainline])).toEqual([["c3", false]]);

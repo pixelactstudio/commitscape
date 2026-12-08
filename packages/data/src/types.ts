@@ -18,11 +18,15 @@ export type Fact = { kind: string, value: number, other: number | null, subject:
 
 export type QuarterLines = { year: number, quarter: number, lines: number, };
 
-export type Activity = { window: string, first_day: number, people: Array<PersonRef>, days: Array<Array<number>>, releases: Array<Release>, week: Array<Array<number>>, kinds: Array<KindCount>, unclassified: number, };
+export type Activity = { window: string, first_day: number, people: Array<PersonRef>, days: Array<Array<number>>, releases: Array<Release>, week: Array<Array<number>>, kinds: Array<KindCount>, unclassified: number, classified: Classified, scopes: Array<ScopeCount>, scopes_total: number, scoped_commits: number, };
 
 export type Release = { name: string, time: number, };
 
 export type KindCount = { kind: string, commits: number, };
+
+export type Classified = { commits: number, prefix: number, word: number, files: number, unclassified: number, };
+
+export type ScopeCount = { scope: string, commits: number, };
 
 export type People = { window: string, people: Array<PersonRow>, bots: Array<PersonCommits>, suspects: Array<Array<PersonRef>>, };
 
@@ -46,7 +50,7 @@ export type Coupled = { path: string, together: number, degree: number, };
 
 export type CommitLine = { id: string, time: number, person: PersonRef | null, };
 
-export type CommitList = { link: string | null, lines: boolean, kinds: Array<string>, people: Array<CommitPerson>, ids: Array<string>, times: Array<number>, offsets: Array<number>, person: Array<number>, subjects: Array<string>, kind: Array<number>, merge: Array<boolean>, mainline: Array<boolean>, files: Array<number>, added: Array<number | null>, removed: Array<number | null>, };
+export type CommitList = { link: string | null, lines: boolean, kinds: Array<string>, people: Array<CommitPerson>, ids: Array<string>, times: Array<number>, offsets: Array<number>, person: Array<number>, subjects: Array<string>, kind: Array<number>, scopes: Array<string>, scope: Array<number | null>, merge: Array<boolean>, mainline: Array<boolean>, files: Array<number>, added: Array<number | null>, removed: Array<number | null>, };
 
 export type CommitPerson = { person: PersonRef, emails: Array<string>, };
 
@@ -108,11 +112,13 @@ export type Releases = { tags: Array<ReleaseRow>, };
 
 export type ReleaseRow = { name: string, time: number, commit: string, mainline: boolean, base: string | null, commits: number, people: number, first_time: number, };
 
-export type ReleaseReport = { tag: string, base: string | null, tag_time: number, base_time: number | null, commits: number, merges: number, people: Array<ReleasePerson>, bots: Array<PersonCommits>, areas: Array<ReleaseArea>, kinds: Array<KindCount>, files: number, lines_added: number | null, lines_removed: number | null, thanks: string, notes: string, };
+export type ReleaseReport = { tag: string, base: string | null, tag_time: number, base_time: number | null, commits: number, merges: number, people: Array<ReleasePerson>, bots: Array<PersonCommits>, areas: Array<ReleaseArea>, kinds: Array<KindCount>, classified: Classified, scopes: Array<ScopeCount>, scopes_total: number, scoped_commits: number, files: number, lines_added: number | null, lines_removed: number | null, thanks: string, notes: string, notes_by: NotesBy, };
 
 export type ReleasePerson = { person: PersonRef, commits: number, lines_added: number | null, lines_removed: number | null, first_time: boolean, };
 
 export type ReleaseArea = { folder: string, commits: number, files: number, lines_added: number | null, lines_removed: number | null, };
+
+export type NotesBy = "kind" | "scope" | "area";
 
 export type Org = { owner: string, read_at: number, rows: Array<OrgRow>, };
 

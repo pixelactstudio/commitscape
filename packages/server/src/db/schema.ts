@@ -543,6 +543,7 @@ export const indexCommits = pgTable(
     flags: smallint("flags").notNull(),
     arrival: seconds("arrival"),
     subject: text("subject").notNull(),
+    scope: text("scope"),
     files: integer("files").array().notNull(),
     changes: smallint("changes").array().notNull(),
     added: integer("added").array(),

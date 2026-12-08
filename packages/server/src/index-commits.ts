@@ -30,6 +30,7 @@ function conditions(ask: Omit<IndexCommitAsk, "link">, who: Who[]): SQL[] {
   const where: SQL[] = [eq(indexCommits.si, ask.si)];
   if (ask.person !== undefined) where.push(inSignatures(signaturesOf((w) => (ask.person === UNKNOWN_PERSON ? w.person === null : w.person === ask.person))));
   if (ask.kind !== undefined) where.push(eq(indexCommits.kind, ask.kind));
+  if (ask.scope !== undefined) where.push(eq(indexCommits.scope, ask.scope.toLowerCase()));
   if (ask.from !== undefined) where.push(sql`${time} >= ${ask.from}`);
   if (ask.to !== undefined) where.push(sql`${time} <= ${ask.to}`);
   if (ask.merges === 0) where.push(sql`(${indexCommits.flags} & 1) = 0`);
@@ -48,7 +49,7 @@ function conditions(ask: Omit<IndexCommitAsk, "link">, who: Who[]): SQL[] {
   return where;
 }
 
-/** One page of a Stored Index's commits, newest first, each marked as on the default branch or not: every word in the subject or in the name or login of who made it, narrowed by person, kind, time, the default branch and the commits named. */
+/** One page of a Stored Index's commits, newest first, each marked as on the default branch or not: every word in the subject or in the name or login of who made it, narrowed by person, kind, scope, time, the default branch and the commits named. */
 export async function indexCommitPage(db: Db, ask: IndexCommitAsk): Promise<CommitPage | null> {
   const [index] = await db.select({ commits: storedIndexes.commits, lines: storedIndexes.lines }).from(storedIndexes).where(eq(storedIndexes.id, ask.si));
   if (!index) return null;

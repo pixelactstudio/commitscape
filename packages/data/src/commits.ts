@@ -9,6 +9,7 @@ export type CommitQuery = {
   q?: string;
   person?: number;
   kind?: number;
+  scope?: string;
   from?: number;
   to?: number;
   since?: number;
@@ -61,6 +62,7 @@ export type Query = {
   from?: number;
   to?: number;
   kind?: number;
+  scope?: string;
   since?: number;
   until?: number;
   weekday?: number;
@@ -78,6 +80,8 @@ export type Prepared = {
   merge: boolean[];
   mainline: boolean[];
   kind: number[];
+  scope: (number | null)[];
+  scopes: string[];
 };
 
 export type Finder = { run(q: Query): Promise<Int32Array> };
@@ -110,7 +114,7 @@ export function seqOf(cursor: string | null | undefined): number | null {
   return /^\d{1,10}$/.test(text) ? Number(text) : null;
 }
 
-export function prepare(list: Pick<CommitList, "subjects" | "people" | "person" | "times" | "offsets" | "merge" | "kind"> & Partial<Pick<CommitList, "mainline">>): Prepared {
+export function prepare(list: Pick<CommitList, "subjects" | "people" | "person" | "times" | "offsets" | "merge" | "kind"> & Partial<Pick<CommitList, "mainline" | "scope" | "scopes">>): Prepared {
   const who = list.people.map((p) => [p.person.name, p.person.login ?? "", ...p.emails].join(" ").toLowerCase());
   return {
     subjects: list.subjects.map((s) => s.toLowerCase()),
@@ -121,17 +125,21 @@ export function prepare(list: Pick<CommitList, "subjects" | "people" | "person" 
     merge: list.merge,
     mainline: list.mainline ?? [],
     kind: list.kind,
+    scope: list.scope ?? [],
+    scopes: list.scopes ?? [],
   };
 }
 
-/** The positions of the commits that match: every word in the subject or in who made it, and every filter. */
+/** The positions of the commits that match: every word in the subject or in who made it, and every filter (the scope in any case). */
 export function search(p: Prepared, q: Query): Int32Array {
   const words = wordsOf(q.text);
+  const scope = q.scope === undefined ? undefined : p.scopes.indexOf(q.scope.toLowerCase());
   const out = new Int32Array(p.subjects.length);
   let n = 0;
   for (let i = 0; i < p.subjects.length; i++) {
     if (q.person !== undefined && p.person[i] !== q.person) continue;
     if (q.kind !== undefined && p.kind[i] !== q.kind) continue;
+    if (scope !== undefined && (scope === -1 || p.scope[i] !== scope)) continue;
     const t = p.times[i] ?? 0;
     if (q.from !== undefined && t < q.from) continue;
     if (q.to !== undefined && t > q.to) continue;
@@ -178,7 +186,7 @@ export function listPager(list: CommitList, finder?: Finder): (query: CommitQuer
   const found = new Map<string, Promise<Int32Array>>();
   return async (query, cursor) => {
     const person = query.person === undefined ? undefined : list.people.findIndex((p) => p.person.id === query.person);
-    const q: Query = { text: wordsOf(query.q).join(" "), person: person === -1 ? -2 : person, kind: query.kind, from: query.from, to: query.to, since: query.since, until: query.until, weekday: query.weekday, hour: query.hour, merges: query.merges, mainline: query.mainline };
+    const q: Query = { text: wordsOf(query.q).join(" "), person: person === -1 ? -2 : person, kind: query.kind, scope: query.scope, from: query.from, to: query.to, since: query.since, until: query.until, weekday: query.weekday, hour: query.hour, merges: query.merges, mainline: query.mainline };
     const k = JSON.stringify(q);
     let rows = found.get(k);
     if (!rows) {
