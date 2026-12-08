@@ -86,7 +86,7 @@ export function RiskScreen({ meta, route, params, go }: ScreenProps) {
       <section aria-label="Risk in numbers">
         <NumberStrip>
           <NumberCell id="hotspots" value={grouped(totalOf(data, "hotspots", data.hotspots))} label="hotspots in code" note={span} />
-          <NumberCell id="coupled" value={grouped(totalOf(data, "coupling", data.coupling))} label="coupled pairs with code" note={span} />
+          <NumberCell id="coupled" value={grouped(totalOf(data, "coupling", data.coupling))} label="coupled pairs across folders" note={span} />
           <NumberCell id="departed" value={grouped(totalOf(data, "departed", data.departed))} label="folders whose owners left" note="over all time" />
           <NumberCell id="quiet" value={grouped(totalOf(data, "quiet", data.quiet ?? []))} label="folders whose owners went quiet" note="over all time" />
           <NumberCell id="islands" value={grouped(totalOf(data, "islands", data.islands))} label="knowledge islands" note={span} />
@@ -241,7 +241,7 @@ function Coupling({ risk, asked, span, opens }: { risk: Risk; asked: Params; spa
   return (
     <Panel
       title="Change Coupling"
-      description={`Files that change in the same commits, ${span}`}
+      description={`Files in different folders that change in the same commits, ${span}`}
       padding={0}
       actions={hidden > 0 || weak ? <Button label={weak ? "Hide weak pairs" : `Show ${many(hidden, "weak pair", "weak pairs")}`} variant="secondary" size="sm" isLoading={weak && paged.loading} onClick={() => setWeak(!weak)} /> : undefined}
     >
@@ -249,7 +249,7 @@ function Coupling({ risk, asked, span, opens }: { risk: Risk; asked: Params; spa
         <Quiet>{couplingWhy(risk, hidden)}</Quiet>
       ) : (
         <Table
-          caption="Pairs of files that change together"
+          caption="Pairs of files in different folders that change together"
           head={
             <>
               <Head className="ps-5">Files</Head>
@@ -290,7 +290,7 @@ function Coupling({ risk, asked, span, opens }: { risk: Risk; asked: Params; spa
           ))}
         </Table>
       )}
-      <Shown paged={paged} what={["pair with code", "pairs with code"]} />
+      <Shown paged={paged} what={["pair across folders", "pairs across folders"]} />
       <Words part="coupling" />
     </Panel>
   );
@@ -452,7 +452,7 @@ function CodeOwnersButton({ asked }: { asked: Params }) {
   const from = basis?.fell_back ? `${many(rules, "rule", "rules")} from the whole history: this Window had too few commits` : `${many(rules, "rule", "rules")} for this Window`;
   const why = owners.error === NOT_IN_REPORT ? "This Report was written without CODEOWNERS" : (owners.error ?? (basis?.why_none ? `No rule: ${basis.why_none}` : from));
   return (
-    <span className="flex flex-wrap items-center gap-2">
+    <span className="flex max-w-md flex-wrap items-center gap-2">
       <span className="type-caption">{why}</span>
       <Button label="Download CODEOWNERS" variant="secondary" size="sm" icon={<Icon icon={Download} size="sm" />} isDisabled={text === null} onClick={() => text !== null && download(text)} />
     </span>
@@ -539,7 +539,7 @@ function Answer({ found, file, opens }: { found: Found; file: FileData | null; o
     );
   }
   const owners = file?.owners ?? found.hotspot?.owners ?? [];
-  const partners = file ? file.coupled.map((c) => ({ path: c.path, words: `${percent(c.degree)} together, ${many(c.together, "commit", "commits")}` })) : found.partners.map((p) => ({ path: p.path, words: `changes with it in ${percent(p.chance)} of its commits, ${many(p.together, "commit", "commits")}` }));
+  const partners = file ? file.coupled.map((c) => ({ path: c.path, words: `changes with it in ${percent(c.share)} of its commits, ${many(c.together, "commit", "commits")}` })) : found.partners.map((p) => ({ path: p.path, words: `changes with it in ${percent(p.chance)} of its commits, ${many(p.together, "commit", "commits")}` }));
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">

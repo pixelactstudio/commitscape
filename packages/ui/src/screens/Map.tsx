@@ -289,7 +289,7 @@ function FilePanel({ path, block, file, error, onClose, open, anchor, github, he
                       {c.path}
                     </button>
                     <span className="type-caption">
-                      {Math.round(c.degree * 100)}% together, {many(c.together, "commit", "commits")}
+                      in {Math.round(c.share * 100)}% of its commits, {many(c.together, "commit", "commits")}
                       {folderOf(c.path) !== folderOf(file.path) ? " · another folder" : ""}
                     </span>
                   </li>

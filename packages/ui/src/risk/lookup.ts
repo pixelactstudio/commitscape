@@ -10,6 +10,8 @@ export type Found = FolderFound | FileFound;
 
 export const ROOT = "(root)";
 
+type Picked = Pick<Risk, "folders" | "hotspots" | "coupling" | "departed" | "islands"> & Partial<Pick<Risk, "coupling_same_folder">>;
+
 /** A folder as people read it: "(root)" for the top of the repository. */
 export function folderLabel(folder: string): string {
   return folder === "" ? ROOT : folder;
@@ -30,7 +32,7 @@ export function holderOf(folders: readonly FolderOwners[], path: string): Folder
 }
 
 /** Who knows a path, from the Risk Section alone: a folder's owners, or the folder above it when it is not listed; a file's owners when it is a Hotspot, and the files that change with it. */
-export function lookup(risk: Pick<Risk, "folders" | "hotspots" | "coupling" | "departed" | "islands">, text: string): Found | null {
+export function lookup(risk: Picked, text: string): Found | null {
   const typed = normalise(text);
   if (typed === "") return null;
   const bare = typed.replace(/\/+$/, "");
@@ -41,7 +43,7 @@ export function lookup(risk: Pick<Risk, "folders" | "hotspots" | "coupling" | "d
     return { kind: "folder", path, folder, exact: folder?.folder === path, departed: risk.departed.find((d) => d.folder === path) ?? null, island: risk.islands.find((i) => i.folder === path) ?? null };
   }
   const partners: Partner[] = [];
-  for (const c of risk.coupling) {
+  for (const c of [...risk.coupling, ...(risk.coupling_same_folder ?? [])]) {
     if (c.first === bare) partners.push({ path: c.second, together: c.together, degree: c.degree, chance: c.second_given_first });
     else if (c.second === bare) partners.push({ path: c.first, together: c.together, degree: c.degree, chance: c.first_given_second });
   }
@@ -50,11 +52,11 @@ export function lookup(risk: Pick<Risk, "folders" | "hotspots" | "coupling" | "d
 }
 
 /** Paths the Risk Section names that contain what was typed, folders first, the shortest first. */
-export function suggest(risk: Pick<Risk, "folders" | "hotspots" | "coupling" | "departed" | "islands">, text: string, limit = 8): string[] {
+export function suggest(risk: Picked, text: string, limit = 8): string[] {
   const asked = normalise(text).toLowerCase();
   if (asked === "") return [];
   const folders = new Set<string>([...risk.folders, ...risk.departed, ...risk.islands].map((f) => f.folder).filter((f) => f !== ""));
-  const files = new Set<string>([...risk.hotspots.map((h) => h.path), ...risk.coupling.flatMap((c) => [c.first, c.second])]);
+  const files = new Set<string>([...risk.hotspots.map((h) => h.path), ...[...risk.coupling, ...(risk.coupling_same_folder ?? [])].flatMap((c) => [c.first, c.second])]);
   const hit = (paths: Set<string>) => [...paths].filter((p) => p.toLowerCase().includes(asked)).sort((a, b) => a.length - b.length || a.localeCompare(b));
   return [...hit(folders), ...hit(files)].slice(0, limit);
 }

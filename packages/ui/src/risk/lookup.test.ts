@@ -1,33 +1,21 @@
 import { expect, test } from "vitest";
-import type { FolderOwners, PersonRef, Risk } from "@commitscape/data";
+import type { CoupledRow, FolderOwners, PersonRef, Risk } from "@commitscape/data";
 import { folderLabel, holderOf, lookup, normalise, suggest } from "./lookup";
 
 const ann: PersonRef = { id: 1, name: "Ann", colour: 0, login: "ann" };
 const bob: PersonRef = { id: 2, name: "Bob", colour: 1, login: null };
 
-const folder = (path: string, commits: number): FolderOwners => ({ folder: path, commits, bus_factor: 1, owners: [{ person: ann, commits, share: 1, active: true, state: "active", last_commit: 0 }] });
+const folder = (path: string, commits: number): FolderOwners => ({ folder: path, parent: null, depth: path.split("/").length - 1, lines: 0, commits, bus_factor: 1, owners: [{ person: ann, commits, share: 1, active: true, state: "active", last_commit: 0 }] });
 
-const risk: Risk = {
-  window: "1y",
-  hotspots: [{ path: "src/parser/lex.rs", role: "code", lines: 400, churn: 12, score: 4800, last_touched: 0, owners: [{ person: bob, commits: 9 }] }],
-  coupling: [
-    { first: "src/parser/lex.rs", second: "src/parser/mod.rs", first_role: "code", second_role: "code", together: 6, degree: 0.5, first_given_second: 0.6, second_given_first: 0.75, strength: "strong" },
-    { first: "docs/a.md", second: "src/parser/lex.rs", first_role: "docs", second_role: "code", together: 5, degree: 0.4, first_given_second: 0.9, second_given_first: 0.42, strength: "moderate" },
-    { first: "docs/a.md", second: "docs/b.md", first_role: "docs", second_role: "docs", together: 5, degree: 0.4, first_given_second: 0.5, second_given_first: 0.5, strength: "moderate" },
-  ],
+const pair = (first: string, second: string, roles: [string, string], degree: number, given: [number, number], together: number, strength: "strong" | "moderate"): CoupledRow => ({ first, second, first_role: roles[0], second_role: roles[1], cross_folder: first.split("/")[0] !== second.split("/")[0], kind: "pair", together, degree, first_given_second: given[0], second_given_first: given[1], strength });
+
+const risk: Pick<Risk, "folders" | "hotspots" | "coupling" | "coupling_same_folder" | "departed" | "islands"> = {
+  hotspots: [{ path: "src/parser/lex.rs", role: "code", lines: 400, churn: 12, score: 4800, complexity: 800, complexity_mean: 2, complexity_score: 9600, authors: 1, fixes: 0, churn_by: [], lines_added: null, lines_removed: null, net_lines: null, last_touched: 0, owner: null, owners: [{ person: bob, commits: 9 }] }],
+  coupling: [pair("docs/a.md", "src/parser/lex.rs", ["docs", "code"], 0.4, [0.9, 0.42], 5, "moderate")],
+  coupling_same_folder: [pair("src/parser/lex.rs", "src/parser/mod.rs", ["code", "code"], 0.5, [0.6, 0.75], 6, "strong"), pair("docs/a.md", "docs/b.md", ["docs", "docs"], 0.4, [0.5, 0.5], 5, "moderate")],
   departed: [{ folder: "old/", lines: 100, commits: 20, departed_share: 0.9, quiet_share: 0, owners: [] }],
-  quiet: [],
   islands: [{ folder: "src/parser/", lines: 900, commits: 30, owner: { person: ann, commits: 28, share: 0.93, active: true, state: "active", last_commit: 0 } }],
   folders: [folder("", 200), folder("src/", 120), folder("src/parser/", 30)],
-  basis: {
-    commits: 200,
-    files: 40,
-    code_files: 30,
-    hotspots: { min_churn: 3, percentile: 75, least_churn: 3, least_lines: 100, files: 1, wider: null },
-    coupling: { support: 5, strong: 0.5, moderate: 0.3, weak: 0.15, files: 4, pairs: 3, strong_pairs: 1, moderate_pairs: 2, weak_pairs: 0, wider: null },
-    owners: { active_days: 180, quiet_days: 365, departed_share: 0.5, island_commits: 10, min_commits: 10, folders: 3, folders_all: 3, active: 1, quiet: 0, gone: 0, islands_wider: null },
-  },
-  lists: {},
 };
 
 test("paths are read as typed, with the root under any of its names", () => {
