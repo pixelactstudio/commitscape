@@ -67,6 +67,7 @@ impl Read {
             mainline: self.reading.mainline.clone(),
             arrival: self.reading.arrival.clone(),
             release_commits: self.reading.release_commits.clone(),
+            parents: self.reading.parents.clone(),
             extra: Default::default(),
         }
     }
@@ -156,6 +157,7 @@ pub fn read(repo: &Path, lines: bool, budget: Option<Duration>, anchor: i64) -> 
             mainline: mainline.bits,
             arrival: mainline.arrival,
             release_commits: tags.into_iter().map(|(n, _, c)| (n, c.to_hex())).collect(),
+            parents: commitscape_index::parent_table(&source, &loaded.index).unwrap(),
         },
         index: loaded.index,
     }

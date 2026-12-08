@@ -18,9 +18,9 @@ pub type Params = BTreeMap<String, Option<Param>>;
 
 pub type Asked = BTreeMap<String, Param>;
 
-const ASKED: [&str; 15] = [
+const ASKED: [&str; 18] = [
     "window", "from", "to", "id", "path", "base", "tag", "rank", "list", "top", "offset", "sort",
-    "prefix", "roles", "strength",
+    "prefix", "roles", "strength", "family", "channel", "line",
 ];
 
 pub const TOP_MAX: f64 = lists::TOP_MAX as f64;
@@ -256,6 +256,10 @@ pub fn ask_of(asked: &Asked) -> Ask {
         prefix: text("prefix"),
         roles: text("roles").and_then(|r| lists::roles_of(&r)),
         strengths: text("strength").and_then(|r| lists::strengths_of(&r)),
+        facets: ["family", "channel", "line"]
+            .into_iter()
+            .filter_map(|k| text(k).map(|v| (k.to_string(), v)))
+            .collect(),
     }
 }
 

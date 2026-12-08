@@ -69,10 +69,21 @@ async fn compare(fixture: &str) {
             continue;
         }
         let (path, query) = question.split_once('?').unwrap_or((question, ""));
+        let mut params = params_of(query);
+        if path == releases::LIST_PATH {
+            for (k, v) in [
+                ("top", "1000"),
+                ("family", "all"),
+                ("channel", "all"),
+                ("line", "all"),
+            ] {
+                params[k] = json!(v);
+            }
+        }
         let got = served
             .post(
                 "/v1/answer",
-                &json!({ "pack": key, "path": path, "params": params_of(query) }),
+                &json!({ "pack": key, "path": path, "params": params }),
             )
             .await
             .unwrap();

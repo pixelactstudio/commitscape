@@ -77,6 +77,7 @@ fn pack(name: &str) -> Pack {
             mainline: Vec::new(),
             arrival: Vec::new(),
             release_commits: Vec::new(),
+            parents: Default::default(),
             extra: Default::default(),
         },
         Reading {
@@ -88,6 +89,7 @@ fn pack(name: &str) -> Pack {
                 .map(|i| Some(DAY0 + i as i64 * DAY + 60))
                 .collect(),
             release_commits: vec![("v1.0.0".into(), release)],
+            ..Reading::default()
         },
     )
 }
@@ -200,7 +202,7 @@ fn the_engine_service_writes_beside_the_packs_which_formats_it_reads() {
         &std::fs::read(dir.path().join("engine/formats.json")).expect("written"),
     )
     .expect("JSON");
-    assert_eq!(marker["pack_formats"], serde_json::json!([2, 3]));
+    assert_eq!(marker["pack_formats"], serde_json::json!([2, 3, 4]));
     assert_eq!(marker["version"], env!("CARGO_PKG_VERSION"));
     assert!(marker["at"].as_u64().unwrap_or(0) > 1_700_000_000);
 }
@@ -211,7 +213,7 @@ async fn health_is_open_and_everything_else_needs_the_token() {
     let (status, health) = call(&s.app, "/healthz", None, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(health["ok"], true);
-    assert_eq!(health["pack_formats"], json!([2, 3]));
+    assert_eq!(health["pack_formats"], json!([2, 3, 4]));
     let body = json!({ "pack": ROCKET, "path": "/api/overview" });
     let (status, error) = call(&s.app, "/v1/answer", None, Some(body.clone())).await;
     assert_eq!(
