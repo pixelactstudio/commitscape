@@ -129,8 +129,12 @@ The day a commit entered history, on its author's calendar. It is what places a 
 _Avoid_: commit date, merge date.
 
 **Commit Kind**:
-What a commit says it is, read from a conventional commit subject (`feat:`, `fix:`, `docs:` and the rest) or from a revert. A commit whose message follows no convention is Other; the tool does not guess from prose.
+What a commit is (feature, fix, docs, refactor, test, performance, style, build, chore, revert or other), the first of these that tells: a conventional prefix (`feat:`, `fix(parser):`); `Revert "…"`; the first word of the subject once a leading Commit Scope is taken off (Fix, Add, Remove, Bump, Docs, Test, Optimize and their kin); the Roles of the files it changed (only tests is test, only docs is docs, only CI or dependency files is build). A commit none of these tells is Other, and a Merge Commit is always Other. Answers that count kinds say how many were told by prefix, by first word, by files, and how many not at all.
 _Avoid_: commit type, category, label.
+
+**Commit Scope**:
+The part of the code a commit names before its message: the scope of a conventional prefix (`fix(parser):` gives `parser`) or a leading one (`[DevTools] Fix …`, `mm/slab: fix …`), a short word or path, kept in lower case. A sentence with a colon in it (`Fix crash: when …`) has none.
+_Avoid_: component, subsystem, area (an area is a folder).
 
 **Prose File**:
 A file a person wrote to be read rather than run: Markdown, reStructuredText, AsciiDoc, plain text. Counted in Churn, Ownership and Change Coupling, but never among the largest files, since size measures code.
@@ -183,7 +187,7 @@ Whether a repository is still kept, at a glance: its status, its Maintainers and
 _Avoid_: health score, repository health, grade.
 
 **Commit List**:
-One short row per commit (who, when, its subject line, its Commit Kind, how much it changed), read a page at a time. On the Site the rows are kept in Postgres and searched there; in a Shared Report they are searched in the browser. It names people but never shows their email addresses.
+One short row per commit (who, when, its subject line, its Commit Kind and Commit Scope, how much it changed), read a page at a time. On the Site the rows are kept in Postgres and searched there; in a Shared Report they are searched in the browser. It names people but never shows their email addresses.
 _Avoid_: log, history, search index.
 
 **Wrapped**:
