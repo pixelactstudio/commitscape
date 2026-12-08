@@ -48,7 +48,19 @@ use crate::format::grouped;
     version,
     about = "Reads a git repository's history and shares what each person built there.",
     long_about = "Reads a git repository's history and shares what each person built there.\n\n\
-                  Run on its own, it shares the repository: the same as commitscape share.",
+                  Run on its own, it shares the repository: the same as commitscape share.\n\n\
+                  Every number counts the default branch: the commits the branch checked out \
+                  reaches (for review, the base). People are Active with a commit in the 180 \
+                  days up to the anchor, Quiet when their last one is 180 to 365 days old, and \
+                  Gone after that; merges never count and bots are never listed. A commit's Kind \
+                  is read from its conventional prefix, else the first word of its subject once \
+                  a scope such as [DevTools] or mm/slab: is taken off, else the files it changed. \
+                  Hotspots are ranked by changes times lines, or times Complexity. Releases \
+                  follow ancestry, so a patch tag off the default branch has its own range; tags \
+                  are sorted into families by the text before their version and into stable and \
+                  pre-release channels, and release events join the tags of one day.\n\n\
+                  Every command prints with --format table, json or markdown; --json is short \
+                  for --format json. commitscape get prints any answer the Site gives.",
     args_conflicts_with_subcommands = true
 )]
 struct Cli {
@@ -69,9 +81,9 @@ enum Command {
     /// gzipped JSON: what a Shared Report uploads.
     #[command(hide = true)]
     Report(ReportArgs),
-    /// Whether a project on GitHub is alive and whether it depends on one
-    /// person: its maintainers, Bus Factor, releases, issue answers and
-    /// trend. Keeps a partial clone in the cache directory.
+    /// Whether a project is alive and whether it depends on one person: its
+    /// maintainers, Bus Factor, release events, issue answers and trend. A
+    /// path, or a GitHub project, kept as a partial clone in the cache.
     Health(health::HealthArgs),
     /// Put 2 to 4 repositories side by side: Status, Maintainers, Bus
     /// Factor, releases, how quickly issues and pull requests are answered,
