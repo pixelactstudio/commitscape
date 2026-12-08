@@ -2,6 +2,7 @@
 
 use commitscape_forge::registry::{
     crates_from, github_of, go_deprecated, go_from, instant, npm_from, pypi_from, RegistryError,
+    Throttle,
 };
 use commitscape_forge::{Host, Remote};
 
@@ -175,4 +176,22 @@ fn unreadable_answers_are_typed_errors() {
         npm_from(b"nope"),
         Err(RegistryError::Unreadable(_))
     ));
+}
+
+#[test]
+fn the_throttle_spaces_turns_by_its_gap_from_any_start() {
+    let gap = std::time::Duration::from_secs(1);
+    let throttle = Throttle::new(gap);
+    let start = std::time::Instant::now();
+    assert_eq!(throttle.reserve(start), std::time::Duration::ZERO);
+    assert_eq!(throttle.reserve(start), gap);
+    assert_eq!(throttle.reserve(start), gap * 2);
+    let later = start + std::time::Duration::from_millis(2500);
+    assert_eq!(
+        throttle.reserve(later),
+        std::time::Duration::from_millis(500)
+    );
+    let idle = start + std::time::Duration::from_secs(10);
+    assert_eq!(throttle.reserve(idle), std::time::Duration::ZERO);
+    assert_eq!(throttle.reserve(idle), gap);
 }

@@ -6,6 +6,7 @@ use serde::Deserialize;
 pub mod client;
 pub mod depfacts;
 pub mod manifests;
+pub mod owners;
 pub mod registry;
 
 pub use client::GitHubClient;

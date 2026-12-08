@@ -17,6 +17,7 @@ pub mod affiliation;
 pub mod codeowners;
 pub mod deps;
 pub mod head;
+pub mod org;
 pub mod releases;
 pub mod responses;
 pub mod risk;

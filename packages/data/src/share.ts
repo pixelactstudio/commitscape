@@ -1,4 +1,5 @@
 import { readReport, type Report } from "./source";
+import type { Org } from "./types";
 
 export function base64url(bytes: Uint8Array): string {
   let text = "";
@@ -41,7 +42,7 @@ export async function deleteToken(key: Uint8Array): Promise<string> {
 
 export type SharedCompare = { kind: "compare"; reports: Report[] };
 
-export type SharedOrg = { kind: "org"; org: unknown };
+export type SharedOrg = { kind: "org"; org: Org | null };
 
 export type Shared = { kind: "report"; report: Report } | SharedCompare | SharedOrg | { kind: "unknown"; named: string };
 
@@ -51,6 +52,6 @@ export async function readShared(bytes: Uint8Array): Promise<Shared> {
   const kind = read.kind ?? "report";
   if (kind === "report") return { kind, report: read };
   if (kind === "compare") return { kind, reports: Array.isArray(read.reports) ? (read.reports as Report[]) : [] };
-  if (kind === "org") return { kind, org: read.org ?? null };
+  if (kind === "org") return { kind, org: (read.org as Org | undefined) ?? null };
   return { kind: "unknown", named: String(kind) };
 }

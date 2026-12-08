@@ -113,3 +113,7 @@ export type ReleaseReport = { tag: string, base: string | null, tag_time: number
 export type ReleasePerson = { person: PersonRef, commits: number, lines_added: number | null, lines_removed: number | null, first_time: boolean, };
 
 export type ReleaseArea = { folder: string, commits: number, files: number, lines_added: number | null, lines_removed: number | null, };
+
+export type Org = { owner: string, read_at: number, rows: Array<OrgRow>, };
+
+export type OrgRow = { name: string, remote: string | null, private: boolean | null, archived: boolean | null, pushed_at: number | null, built: boolean, vitals: Vitals | null, people: Array<PersonCommits>, };

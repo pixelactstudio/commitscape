@@ -719,3 +719,60 @@ fn deps_offline_lists_every_manifests_dependencies_and_asks_nobody() {
         ]
     );
 }
+
+#[test]
+fn org_offline_reads_a_folder_of_repositories_with_no_token_and_no_gh() {
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    for name in ["tags", "ownership"] {
+        let done = Command::new("git")
+            .args(["clone", "--quiet"])
+            .arg(fixture(name))
+            .arg(dir.path().join(name))
+            .status()
+            .expect("git");
+        assert!(done.success());
+    }
+    let empty = tempfile::tempdir().expect("a temporary directory");
+    let run = commitscape()
+        .env_remove("GITHUB_TOKEN")
+        .env_remove("GH_TOKEN")
+        .env("PATH", empty.path())
+        .args([
+            "org",
+            "--json",
+            "--offline",
+            "--no-cache",
+            "--anchor",
+            "1764547200",
+        ])
+        .arg(dir.path())
+        .output()
+        .expect("running commitscape");
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let bundle: serde_json::Value = serde_json::from_slice(&run.stdout).expect("JSON");
+    assert_eq!(bundle["kind"], "org");
+    let rows = bundle["org"]["rows"].as_array().expect("rows");
+    let names: Vec<&str> = rows
+        .iter()
+        .map(|r| r["name"].as_str().unwrap_or(""))
+        .collect();
+    assert_eq!(names, ["ownership", "tags"]);
+    assert!(rows
+        .iter()
+        .all(|r| r["built"] == true && r["archived"].is_null()));
+}
+
+#[test]
+fn org_owner_offline_is_refused_since_it_asks_github_for_the_list() {
+    let run = commitscape()
+        .args(["org", "--owner", "acme", "--offline", "--no-cache"])
+        .output()
+        .expect("running commitscape");
+    assert!(!run.status.success());
+    let said = String::from_utf8_lossy(&run.stderr);
+    assert!(said.contains("--offline asks GitHub nothing"), "{said}");
+}

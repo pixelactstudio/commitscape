@@ -163,7 +163,12 @@ fn people_of(history: &History, anchor: i64) -> People {
     }
     let counts: Vec<usize> = all.into_values().collect();
     People {
-        last_commit: history.commits.iter().map(|(at, _)| *at).max(),
+        last_commit: history
+            .commits
+            .iter()
+            .filter(|(_, who)| !who.as_deref().is_some_and(is_bot))
+            .map(|(at, _)| *at)
+            .max(),
         maintainers: u32::try_from(
             recent
                 .values()
@@ -321,6 +326,7 @@ mod tests {
         let alone = history(&[("ann", 9, 1)]);
         let nobody_lately = history(&[("ann", 5, 200), ("bob", 5, 200)]);
         let stale = history(&[("ann", 5, 400)]);
+        let only_bots = history(&[("dependabot[bot]", 30, 1), ("renovate", 4, 2)]);
         let released_on_github = History {
             latest_release: Some(NOW - 10 * DAY),
             ..History::default()
@@ -348,6 +354,12 @@ mod tests {
                 "no commit, no release",
                 None,
                 Some(&History::default()),
+                DepStatus::Abandoned,
+            ),
+            (
+                "only bot commits, old release",
+                Some(&old_release),
+                Some(&only_bots),
                 DepStatus::Abandoned,
             ),
             (

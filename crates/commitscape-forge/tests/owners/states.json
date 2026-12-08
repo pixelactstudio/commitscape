@@ -1,0 +1,1 @@
+{"data":{"r0":{"nameWithOwner":"acme/rockets","isPrivate":false,"isArchived":true,"pushedAt":"2025-11-30T12:00:00Z"},"r1":null},"errors":[{"type":"NOT_FOUND","path":["r1"],"message":"Could not resolve to a Repository with the name 'acme/gone'."}]}

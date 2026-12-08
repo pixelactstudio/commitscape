@@ -1105,6 +1105,8 @@ mod types {
             crate::sections::releases::ReleaseReport::decl(&cfg),
             crate::sections::releases::ReleasePerson::decl(&cfg),
             crate::sections::releases::ReleaseArea::decl(&cfg),
+            crate::sections::org::Org::decl(&cfg),
+            crate::sections::org::OrgRow::decl(&cfg),
         ] {
             out.push_str("\nexport ");
             out.push_str(&decl);

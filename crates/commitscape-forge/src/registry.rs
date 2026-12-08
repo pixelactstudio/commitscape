@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 use std::io::Read;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use commitscape_core::parse_iso8601;
 use flate2::read::GzDecoder;
@@ -15,6 +16,39 @@ pub const AT_ONCE: usize = 8;
 const BODY_LIMIT: u64 = 64 * 1024 * 1024;
 const NPM_LIMIT: u64 = 1024 * 1024 * 1024;
 const INACTIVE: &str = "Development Status :: 7 - Inactive";
+
+static CRATES_IO: Throttle = Throttle::new(Duration::from_secs(1));
+
+#[derive(Debug)]
+pub struct Throttle {
+    gap: Duration,
+    next: Mutex<Option<Instant>>,
+}
+
+impl Throttle {
+    /// A throttle that lets one request through every `gap`, whichever thread asks.
+    pub const fn new(gap: Duration) -> Throttle {
+        Throttle {
+            gap,
+            next: Mutex::new(None),
+        }
+    }
+
+    /// Takes the next free turn at or after `now` and says how long to wait for it.
+    pub fn reserve(&self, now: Instant) -> Duration {
+        let mut next = self.next.lock().unwrap_or_else(|e| e.into_inner());
+        let at = next.map_or(now, |n| n.max(now));
+        *next = Some(at + self.gap);
+        at - now
+    }
+
+    fn wait(&self) {
+        let wait = self.reserve(Instant::now());
+        if !wait.is_zero() {
+            std::thread::sleep(wait);
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Package {
@@ -403,11 +437,14 @@ impl Registries {
                     npm_read(body.as_slice())
                 }
             }
-            Ecosystem::Cargo => crates_from(&self.get(
-                name,
-                &format!("https://crates.io/api/v1/crates/{name}"),
-                None,
-            )?),
+            Ecosystem::Cargo => {
+                CRATES_IO.wait();
+                crates_from(&self.get(
+                    name,
+                    &format!("https://crates.io/api/v1/crates/{name}"),
+                    None,
+                )?)
+            }
             Ecosystem::Go => {
                 let module = go_escape(name);
                 let latest = self.get(
@@ -432,7 +469,7 @@ impl Registries {
         }
     }
 
-    /// Asks about many packages, at most eight at a time, and answers in the order they were asked.
+    /// Asks about many packages, at most eight at a time and crates.io at most once a second, and answers in the order they were asked.
     pub fn packages(&self, asked: &[(Ecosystem, String)]) -> Vec<Result<Package, RegistryError>> {
         let next = AtomicUsize::new(0);
         let mut answers: Vec<Option<Result<Package, RegistryError>>> =

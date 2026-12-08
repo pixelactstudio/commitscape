@@ -9,6 +9,7 @@ mod format;
 mod gather;
 mod health;
 mod mark;
+mod org;
 mod release_notes;
 mod review;
 mod screens;
@@ -74,6 +75,11 @@ enum Command {
     /// code age, who does the work and the last 24 months of activity.
     /// Prints a table, JSON with --json, or a link with --share.
     Compare(compare::CompareArgs),
+    /// Every repository of a folder, a list or a GitHub organisation or
+    /// user, one row each: Status, Maintainers, Bus Factor, commits in the
+    /// last 90 days and the last commit. Prints a table, JSON with --json,
+    /// or a link with --share.
+    Org(org::OrgArgs),
     /// Count each person's Surviving Lines: the lines at the head that blame
     /// gives them, passing Bulk Commits and the commits named in
     /// .git-blame-ignore-revs through to who wrote the lines before, and
@@ -282,7 +288,8 @@ fn counted_as(command: Option<&Command>) -> Option<&'static str> {
             | Command::Screens(_)
             | Command::Atlas(_)
             | Command::Gather(_)
-            | Command::Compare(_),
+            | Command::Compare(_)
+            | Command::Org(_),
         ) => None,
     }
 }
@@ -321,6 +328,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Some(Command::Report(args)) => report(args),
         Some(Command::Health(args)) => health::run(args),
         Some(Command::Compare(args)) => compare::run(args),
+        Some(Command::Org(args)) => org::run(args),
         Some(Command::Surviving(args)) => surviving::run(args),
         Some(Command::Signatures(args)) => signatures::run(args),
         Some(Command::Codeowners(args)) => codeowners::run(args),
