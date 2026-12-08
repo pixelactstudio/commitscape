@@ -1,7 +1,11 @@
+use std::collections::HashMap;
+use std::io::Read;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use commitscape_core::parse_iso8601;
+use flate2::read::GzDecoder;
+use serde::Deserialize;
 use serde_json::Value;
 
 use crate::manifests::Ecosystem;
@@ -9,6 +13,7 @@ use crate::Remote;
 
 pub const AT_ONCE: usize = 8;
 const BODY_LIMIT: u64 = 64 * 1024 * 1024;
+const NPM_LIMIT: u64 = 1024 * 1024 * 1024;
 const INACTIVE: &str = "Development Status :: 7 - Inactive";
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -65,13 +70,50 @@ pub fn github_of(url: &str) -> Option<Remote> {
     if !url.contains(':') && url.matches('/').count() == 1 {
         return Remote::parse(&format!("https://github.com/{url}"));
     }
-    let at = url.find("github.com")?;
-    let path = url.get(at + "github.com".len()..)?;
-    let path = path.trim_start_matches([':', '/']);
+    let after_scheme = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let after_user = after_scheme
+        .split_once('@')
+        .filter(|(user, _)| !user.contains('/'))
+        .map_or(after_scheme, |(_, rest)| rest);
+    let cut = after_user.find([':', '/'])?;
+    let host = after_user.get(..cut)?;
+    if !matches!(
+        host.to_ascii_lowercase().as_str(),
+        "github.com" | "www.github.com"
+    ) {
+        return None;
+    }
+    let path = after_user.get(cut + 1..)?;
+    let path = match path.split_once('/') {
+        Some((port, rest))
+            if after_user.get(cut..=cut) == Some(":")
+                && !port.is_empty()
+                && port.chars().all(|c| c.is_ascii_digit()) =>
+        {
+            rest
+        }
+        _ => path,
+    };
+    let path = path.trim_start_matches('/');
     let mut parts = path.split('/');
     let (owner, name) = (parts.next()?, parts.next()?);
+    if NOT_OWNERS.contains(&owner.to_ascii_lowercase().as_str()) {
+        return None;
+    }
     Remote::parse(&format!("https://github.com/{owner}/{name}"))
 }
+
+const NOT_OWNERS: [&str; 9] = [
+    "sponsors",
+    "orgs",
+    "users",
+    "apps",
+    "marketplace",
+    "topics",
+    "features",
+    "settings",
+    "advisories",
+];
 
 fn json(body: &[u8]) -> Result<Value, RegistryError> {
     serde_json::from_slice(body).map_err(|e| RegistryError::Unreadable(e.to_string()))
@@ -86,28 +128,60 @@ fn text(value: &Value, pointer: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// What npm says about a package, from its abbreviated metadata and its `/latest` document.
-pub fn npm_from(abbreviated: &[u8], latest: &[u8]) -> Result<Package, RegistryError> {
-    let meta = json(abbreviated)?;
-    let doc = json(latest)?;
-    let version = text(&meta, "/dist-tags/latest").or_else(|| text(&doc, "/version"));
-    let deprecated_in_meta = version
-        .as_ref()
-        .and_then(|v| meta.get("versions")?.get(v)?.get("deprecated"))
+#[derive(Deserialize)]
+struct Packument {
+    #[serde(rename = "dist-tags", default)]
+    dist_tags: HashMap<String, Value>,
+    #[serde(default)]
+    time: HashMap<String, Value>,
+    #[serde(default)]
+    versions: HashMap<String, NpmVersion>,
+    repository: Option<Value>,
+}
+
+#[derive(Deserialize)]
+struct NpmVersion {
+    deprecated: Option<Value>,
+    repository: Option<Value>,
+}
+
+fn npm_repository(value: &Value) -> Option<String> {
+    value
+        .as_str()
+        .map(str::to_string)
+        .or_else(|| text(value, "/url"))
+}
+
+/// What npm says about a package, from its packument: the `latest` tag, when that version was published, whether it is deprecated, and its repository.
+pub fn npm_from(packument: &[u8]) -> Result<Package, RegistryError> {
+    npm_read(packument)
+}
+
+fn npm_read(packument: impl Read) -> Result<Package, RegistryError> {
+    let doc: Packument = serde_json::from_reader(std::io::BufReader::new(packument))
+        .map_err(|e| RegistryError::Unreadable(e.to_string()))?;
+    let latest = doc
+        .dist_tags
+        .get("latest")
         .and_then(Value::as_str)
-        .is_some_and(|s| !s.trim().is_empty());
-    let deprecated_in_doc = doc
-        .get("deprecated")
-        .and_then(Value::as_str)
-        .is_some_and(|s| !s.trim().is_empty());
-    let repository = doc
-        .get("repository")
-        .and_then(|r| r.as_str().map(str::to_string).or_else(|| text(r, "/url")));
+        .map(str::to_string);
+    let version = latest.as_ref().and_then(|v| doc.versions.get(v));
+    let repository = version
+        .and_then(|v| v.repository.as_ref())
+        .or(doc.repository.as_ref())
+        .and_then(npm_repository);
     Ok(Package {
-        latest: version,
-        latest_at: text(&meta, "/modified").as_deref().and_then(instant),
-        deprecated: deprecated_in_meta || deprecated_in_doc,
+        latest_at: latest
+            .as_ref()
+            .and_then(|v| doc.time.get(v))
+            .and_then(Value::as_str)
+            .and_then(instant),
+        deprecated: version
+            .and_then(|v| v.deprecated.as_ref())
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.trim().is_empty()),
         repo: repository.as_deref().and_then(github_of),
+        latest,
     })
 }
 
@@ -273,19 +347,43 @@ impl Registries {
     }
 
     fn get(&self, name: &str, url: &str, accept: Option<&str>) -> Result<Vec<u8>, RegistryError> {
-        let mut request = self.agent.get(url);
+        let (body, gzipped) = self.fetch(name, url, accept)?;
+        if !gzipped {
+            return Ok(body);
+        }
+        let mut out = Vec::new();
+        GzDecoder::new(body.as_slice())
+            .take(BODY_LIMIT)
+            .read_to_end(&mut out)
+            .map_err(|e| RegistryError::Unreadable(e.to_string()))?;
+        Ok(out)
+    }
+
+    fn fetch(
+        &self,
+        name: &str,
+        url: &str,
+        accept: Option<&str>,
+    ) -> Result<(Vec<u8>, bool), RegistryError> {
+        let mut request = self.agent.get(url).header("accept-encoding", "gzip");
         if let Some(accept) = accept {
             request = request.header("accept", accept);
         }
         let mut response = request
             .call()
             .map_err(|e| RegistryError::Failed(e.to_string()))?;
+        let gzipped = response
+            .headers()
+            .get("content-encoding")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.eq_ignore_ascii_case("gzip"));
         match response.status().as_u16() {
             200 => response
                 .body_mut()
                 .with_config()
                 .limit(BODY_LIMIT)
                 .read_to_vec()
+                .map(|body| (body, gzipped))
                 .map_err(|e| RegistryError::Failed(e.to_string())),
             404 | 410 => Err(RegistryError::NotFound(name.to_string())),
             status => Err(RegistryError::Status(status)),
@@ -297,17 +395,13 @@ impl Registries {
         match ecosystem {
             Ecosystem::Npm => {
                 let path = name.replacen('/', "%2F", 1);
-                let meta = self.get(
-                    name,
-                    &format!("https://registry.npmjs.org/{path}"),
-                    Some("application/vnd.npm.install-v1+json"),
-                )?;
-                let latest = self.get(
-                    name,
-                    &format!("https://registry.npmjs.org/{path}/latest"),
-                    None,
-                )?;
-                npm_from(&meta, &latest)
+                let (body, gzipped) =
+                    self.fetch(name, &format!("https://registry.npmjs.org/{path}"), None)?;
+                if gzipped {
+                    npm_read(GzDecoder::new(body.as_slice()).take(NPM_LIMIT))
+                } else {
+                    npm_read(body.as_slice())
+                }
             }
             Ecosystem::Cargo => crates_from(&self.get(
                 name,

@@ -68,7 +68,7 @@ export async function gatherJob(job: GatherJob, ctx: GatherContext): Promise<Gat
         });
         if (cloned.code !== 0 || cloned.timedOut) return { error: `clone ${cloned.timedOut ? "timed out" : (cloned.stderr.trim().split("\n").at(-1) ?? "failed")}` };
       }
-      const asked: NodeJS.ProcessEnv = token ? { GITHUB_TOKEN: token } : {};
+      const asked: NodeJS.ProcessEnv = token ? { ...env, GITHUB_TOKEN: token } : env;
       const done = await ctx.run(cfg.bin, ["gather", "--out", out, "--", dir], asked, cfg.timeLimit * 1000, { nice: cfg.nice, memoryMb: peakMb("gather", { commits: 0, sizeKb: 0 }) });
       if (done.code !== 0 || done.timedOut) return { error: done.timedOut ? "commitscape gather took too long" : `commitscape gather failed: ${done.stderr.trim().split("\n").at(-1) ?? ""}` };
       return { github: githubStatusOf(done.stderr), body: await readFile(out) };

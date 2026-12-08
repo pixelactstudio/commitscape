@@ -99,7 +99,13 @@ pub fn responses(
 
 const NO_TOKEN: &str = "there is no GitHub token: set GITHUB_TOKEN or GH_TOKEN, or sign in with gh";
 
-const SKIPPED_PARTS: [&str; 3] = ["fixtures", "testdata", "__fixtures__"];
+const SKIPPED_PARTS: [&str; 5] = [
+    "fixtures",
+    "testdata",
+    "__fixtures__",
+    "examples",
+    "example",
+];
 
 fn read_blob(repo: &GixRepo, id: Oid) -> Option<Vec<u8>> {
     repo.blob(id).or_else(|| {
@@ -177,6 +183,15 @@ pub fn dependencies(
             }
         }
     }
+    let versioned: BTreeSet<(String, String)> = declared
+        .iter()
+        .filter(|d| !d.wanted.is_empty())
+        .map(|d| (d.ecosystem.clone(), d.name.clone()))
+        .collect();
+    declared.retain(|d| {
+        d.ecosystem != Ecosystem::Cargo.word()
+            || versioned.contains(&(d.ecosystem.clone(), d.name.clone()))
+    });
     let mut asked: Vec<(Ecosystem, String)> = Vec::new();
     let mut wanted: BTreeMap<(String, String), String> = BTreeMap::new();
     for d in &declared {

@@ -42,8 +42,10 @@ fn file_name(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
-fn is_requirements(name: &str) -> bool {
-    name.starts_with("requirements") && name.ends_with(".txt")
+fn is_requirements(path: &str) -> bool {
+    let name = file_name(path);
+    name.ends_with(".txt")
+        && (name.starts_with("requirements") || path.rsplit('/').nth(1) == Some("requirements"))
 }
 
 /// Whether a path is a manifest `parse` reads, outside `node_modules/`, `vendor/` and `third_party/`.
@@ -53,7 +55,7 @@ pub fn is_manifest(path: &str) -> bool {
         && (matches!(
             name,
             "package.json" | "Cargo.toml" | "go.mod" | "pyproject.toml"
-        ) || is_requirements(name))
+        ) || is_requirements(path))
 }
 
 /// Whether a path is a lockfile `resolve` reads, outside `node_modules/`, `vendor/` and `third_party/`; `go.mod` is both.
@@ -219,6 +221,9 @@ fn npm_spec(name: &str, spec: &str) -> Option<(String, String)> {
         let (real, range) = split_descriptor(alias);
         return Some((real.to_string(), range.unwrap_or_default().to_string()));
     }
+    if spec.starts_with("catalog:") {
+        return Some((name.to_string(), spec.to_string()));
+    }
     (!spec.contains(':') && !spec.contains('/')).then(|| (name.to_string(), spec.to_string()))
 }
 
@@ -279,6 +284,7 @@ fn package_lock(text: &str) -> Vec<(String, String)> {
         })
         .filter_map(|(key, entry)| {
             let (_, name) = key.split_once("node_modules/")?;
+            let name = entry.get("name").and_then(Value::as_str).unwrap_or(name);
             let version = entry.get("version")?.as_str()?;
             Some((name.to_string(), version.to_string()))
         })
@@ -302,14 +308,15 @@ fn load_yaml(text: &str) -> Option<Yaml> {
 }
 
 fn pnpm_lock(text: &str) -> Vec<(String, String)> {
-    let Some(lock) = load_yaml(text) else {
-        return Vec::new();
-    };
-    let Some(importers) = yaml_get(&lock, "importers").and_then(Yaml::as_hash) else {
+    let Ok(documents) = YamlLoader::load_from_str(text) else {
         return Vec::new();
     };
     let mut found = Vec::new();
-    for importer in importers.values() {
+    for importer in documents
+        .iter()
+        .filter_map(|doc| yaml_get(doc, "importers").and_then(Yaml::as_hash))
+        .flat_map(|importers| importers.values())
+    {
         for section in ["dependencies", "devDependencies", "optionalDependencies"] {
             let Some(deps) = yaml_get(importer, section).and_then(Yaml::as_hash) else {
                 continue;
@@ -321,13 +328,13 @@ fn pnpm_lock(text: &str) -> Vec<(String, String)> {
                 let (Some(name), Some(version)) = (name.as_str(), version) else {
                     continue;
                 };
-                let version = version
-                    .split(['(', '_'])
-                    .next()
-                    .unwrap_or_default()
-                    .to_string();
+                let version = version.split(['(', '_']).next().unwrap_or_default();
+                let (name, version) = match split_descriptor(version) {
+                    (real, Some(v)) => (real, v),
+                    (_, None) => (name, version),
+                };
                 if !version.is_empty() && !version.contains(':') && !version.contains('/') {
-                    found.push((name.to_string(), version));
+                    found.push((name.to_string(), version.to_string()));
                 }
             }
         }
@@ -383,12 +390,10 @@ fn yarn_berry(text: &str) -> Vec<(String, String)> {
                 return None;
             }
             let resolution = yaml_get(entry, "resolution").and_then(scalar)?;
-            let (_, how) = split_descriptor(&resolution);
+            let (name, how) = split_descriptor(&resolution);
             if how.is_some_and(local_range) {
                 return None;
             }
-            let first = key.split(',').next()?.trim();
-            let (name, _) = split_descriptor(first);
             let version = yaml_get(entry, "version").and_then(scalar)?;
             Some((name.to_string(), version))
         })
@@ -668,6 +673,14 @@ fn pyproject(text: &str) -> Vec<Declared> {
             for (group, deps) in groups {
                 list(Some(deps), dev_group(group), &mut found);
             }
+        }
+    }
+    if let Some(groups) = manifest
+        .get("dependency-groups")
+        .and_then(toml::Value::as_table)
+    {
+        for deps in groups.values() {
+            list(Some(deps), true, &mut found);
         }
     }
     let poetry = manifest

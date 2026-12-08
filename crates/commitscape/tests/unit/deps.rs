@@ -131,3 +131,35 @@ fn the_table_groups_by_status_and_ends_with_the_summary() {
     );
     assert!(drawn.trim_end().ends_with("one person."), "{drawn}");
 }
+
+#[test]
+fn gathering_keeps_catalog_packages_and_drops_crates_a_workspace_takes_from_git() {
+    let files: Vec<(String, Vec<u8>)> = [
+        (
+            "Cargo.toml",
+            "[workspace]\nmembers = ['app']\n[workspace.dependencies]\nserde = '1'\nlocal-fork = { git = 'https://example.com/fork' }\n",
+        ),
+        (
+            "app/Cargo.toml",
+            "[package]\nname = 'app'\n[dependencies]\nserde = { workspace = true }\nlocal-fork = { workspace = true }\n",
+        ),
+        ("web/package.json", r#"{"dependencies":{"react":"catalog:"}}"#),
+        (
+            "pnpm-lock.yaml",
+            "---\nlockfileVersion: '9.0'\nimporters:\n  .:\n    configDependencies: {}\n---\nlockfileVersion: '9.0'\nimporters:\n  web:\n    dependencies:\n      react:\n        specifier: 'catalog:'\n        version: 19.3.0\n",
+        ),
+    ]
+    .into_iter()
+    .map(|(path, text)| (path.to_string(), text.as_bytes().to_vec()))
+    .collect();
+    let (deps, _) = crate::gather::dependencies(&files, None, Err("offline".into()), 1_765_000_000);
+    let listed: Vec<(&str, &str, Option<&str>)> = deps
+        .packages
+        .iter()
+        .map(|d| (d.name.as_str(), d.wanted.as_str(), d.resolved.as_deref()))
+        .collect();
+    assert_eq!(
+        listed,
+        vec![("serde", "1", None), ("react", "catalog:", Some("19.3.0"))]
+    );
+}

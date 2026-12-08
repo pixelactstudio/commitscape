@@ -46,12 +46,19 @@ fn repository_urls_are_cut_to_a_github_owner_and_name() {
         "TanStack/query",
         "git@github.com:TanStack/query.git",
         "github.com/TanStack/query",
+        "https://www.github.com/TanStack/query",
+        "ssh://git@github.com:22/TanStack/query.git",
     ] {
         assert_eq!(github_of(url), github("TanStack", "query"), "{url}");
     }
     for url in [
         "https://gitlab.com/acme/rocket",
         "https://tanstack.com/query",
+        "https://notgithub.com/TanStack/query",
+        "https://docs.github.com/en/rest",
+        "https://github.com/sponsors/tannerlinsley",
+        "https://github.com/orgs/TanStack/projects/1",
+        "https://github.com/TanStack",
         "",
     ] {
         assert_eq!(github_of(url), None, "{url}");
@@ -60,25 +67,26 @@ fn repository_urls_are_cut_to_a_github_owner_and_name() {
 
 #[test]
 fn npm_gives_the_latest_version_its_date_and_repository() {
-    let p = npm_from(
-        &fixture("npm-query-core.json"),
-        &fixture("npm-query-core-latest.json"),
-    )
-    .expect("npm");
+    let p = npm_from(&fixture("npm-query-core.json")).expect("npm");
     assert_eq!(p.latest.as_deref(), Some("5.108.6"));
-    assert_eq!(p.latest_at, instant("2026-12-06T10:27:45.120Z"));
+    assert_eq!(p.latest_at, instant("2026-12-06T10:27:44.729Z"));
     assert!(!p.deprecated);
     assert_eq!(p.repo, github("TanStack", "query"));
 }
 
 #[test]
+fn npm_dates_the_latest_version_by_its_publish_not_the_last_metadata_change() {
+    let p = npm_from(&fixture("npm-once.json")).expect("npm");
+    assert_eq!(p.latest.as_deref(), Some("1.4.0"));
+    assert_eq!(p.latest_at, instant("2016-09-06T21:11:09.367Z"));
+    assert_eq!(p.repo, github("isaacs", "once"));
+}
+
+#[test]
 fn npm_marks_a_deprecated_package() {
-    let p = npm_from(
-        &fixture("npm-left-pad.json"),
-        &fixture("npm-left-pad-latest.json"),
-    )
-    .expect("npm");
+    let p = npm_from(&fixture("npm-left-pad.json")).expect("npm");
     assert_eq!(p.latest.as_deref(), Some("1.3.0"));
+    assert_eq!(p.latest_at, instant("2018-04-09T01:10:45.796Z"));
     assert!(p.deprecated);
     assert_eq!(p.repo, github("stevemao", "left-pad"));
 }
@@ -164,7 +172,7 @@ fn unreadable_answers_are_typed_errors() {
         Err(RegistryError::Unreadable(_))
     ));
     assert!(matches!(
-        npm_from(b"{}", b"nope"),
+        npm_from(b"nope"),
         Err(RegistryError::Unreadable(_))
     ));
 }

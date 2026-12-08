@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use commitscape_core::{is_bot_name, AUTOMATION};
 use serde::Serialize;
 
 pub const PATH: &str = "/api/deps";
@@ -131,9 +132,14 @@ pub fn bus_factor(counts: &[usize]) -> u32 {
     u32::try_from(sorted.len()).unwrap_or(u32::MAX)
 }
 
-/// Whether a commit's person is a bot account, such as `dependabot[bot]`.
+/// Whether a commit's person, a GitHub login or an email, is a bot or release automation, such as `dependabot[bot]`, `facebook-github-bot` or `awstools@amazon.com`.
 pub fn is_bot(who: &str) -> bool {
-    who.ends_with("[bot]")
+    let who = who.trim().to_ascii_lowercase();
+    let local = who.split_once('@').map_or(who.as_str(), |(local, _)| local);
+    is_bot_name(&who)
+        || is_bot_name(local)
+        || AUTOMATION.contains(&who.as_str())
+        || local.contains("[bot]")
 }
 
 struct People {
@@ -438,8 +444,17 @@ mod tests {
         let mut h = history(&[("ann", 4, 1)]);
         h.commits
             .extend([(NOW, None), (NOW, None), (NOW, None), (NOW, None)]);
-        h.commits
-            .extend((0..9).map(|_| (NOW, Some("dependabot[bot]".to_string()))));
+        for bot in [
+            "dependabot[bot]",
+            "facebook-github-bot",
+            "renovate",
+            "awstools@amazon.com",
+            "41898282+github-actions[bot]@users.noreply.github.com",
+        ] {
+            h.commits
+                .extend((0..9).map(|_| (NOW, Some(bot.to_string()))));
+        }
+        assert!(!is_bot("talbot@example.com"));
         let p = people_of(&h, NOW);
         assert_eq!((p.maintainers, p.bus_factor), (1, 1));
     }

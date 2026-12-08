@@ -6,7 +6,7 @@ use commitscape_forge::manifests::{
 
 fn fixture(path: &str) -> Vec<u8> {
     std::fs::read(format!(
-        "{}/tests/manifests/{path}",
+        "{}/tests/fixtures/manifests/{path}",
         env!("CARGO_MANIFEST_DIR")
     ))
     .expect("fixture")
@@ -331,4 +331,72 @@ fn own_names_are_the_packages_a_repository_defines() {
         own_name("node_modules/x/package.json", br#"{"name":"x"}"#),
         None
     );
+}
+
+#[test]
+fn pnpm_catalogs_and_a_lockfile_with_a_config_document_first() {
+    let manifest =
+        br#"{"dependencies":{"react":"catalog:","zod":"catalog:v3","app":"workspace:*"}}"#;
+    let found: Vec<(String, String)> = parse("package.json", manifest)
+        .into_iter()
+        .map(|d| (d.name, d.wanted))
+        .collect();
+    assert_eq!(
+        found,
+        vec![
+            ("react".to_string(), "catalog:".to_string()),
+            ("zod".to_string(), "catalog:v3".to_string()),
+        ]
+    );
+    let lock = "---\nlockfileVersion: '9.0'\nimporters:\n  .:\n    configDependencies: {}\n---\nlockfileVersion: '9.0'\ncatalogs:\n  default:\n    react:\n      specifier: 19.3.0\n      version: 19.3.0\nimporters:\n  apps/site:\n    dependencies:\n      react:\n        specifier: 'catalog:'\n        version: 19.3.0\n      sw:\n        specifier: npm:string-width@^4\n        version: string-width@4.2.3\n";
+    let mut pinned = resolve("pnpm-lock.yaml", lock.as_bytes());
+    pinned.sort();
+    assert_eq!(
+        pinned,
+        vec![
+            r(Ecosystem::Npm, "react", "19.3.0"),
+            r(Ecosystem::Npm, "string-width", "4.2.3"),
+        ]
+    );
+}
+
+#[test]
+fn npm_aliases_pin_the_real_package_in_every_lockfile() {
+    let package_lock =
+        br#"{"packages":{"node_modules/sw":{"name":"string-width","version":"4.2.3"}}}"#;
+    assert_eq!(
+        resolve("package-lock.json", package_lock),
+        vec![r(Ecosystem::Npm, "string-width", "4.2.3")]
+    );
+    let berry = "__metadata:\n  version: 8\n\n\"string-width-cjs@npm:string-width@^4.2.0\":\n  version: 4.2.3\n  resolution: \"string-width@npm:4.2.3\"\n";
+    assert_eq!(
+        resolve("yarn.lock", berry.as_bytes()),
+        vec![r(Ecosystem::Npm, "string-width", "4.2.3")]
+    );
+}
+
+#[test]
+fn dependency_groups_and_a_requirements_folder_are_read() {
+    let pyproject = "[project]\nname = 'm'\ndependencies = ['httpx']\n[dependency-groups]\ndev = ['ruff', { include-group = 'docs' }]\ndocs = ['sphinx']\n";
+    let mut found: Vec<(String, bool)> = parse("pyproject.toml", pyproject.as_bytes())
+        .into_iter()
+        .map(|d| (d.name, d.dev))
+        .collect();
+    found.sort();
+    assert_eq!(
+        found,
+        vec![
+            ("httpx".to_string(), false),
+            ("ruff".to_string(), true),
+            ("sphinx".to_string(), true),
+        ]
+    );
+    assert!(is_manifest("requirements/base.txt"));
+    assert!(!is_manifest("docs/notes.txt"));
+    let dev = parse("requirements/dev.txt", b"pytest>=8\n");
+    assert_eq!(dev.len(), 1);
+    assert!(dev.iter().all(|d| d.dev));
+    assert!(parse("requirements/base.txt", b"django\n")
+        .iter()
+        .all(|d| !d.dev));
 }

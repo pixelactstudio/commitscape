@@ -8,8 +8,10 @@ repository that need a look:
 - **One person:** one person made more than 80% of its commits in the last
   year (Bus Factor 1).
 
-It reads every `package.json`, `Cargo.toml`, `go.mod`, `pyproject.toml` and
-`requirements*.txt` on the default branch, with their lockfiles, and asks
+It reads every `package.json`, `Cargo.toml`, `go.mod`, `pyproject.toml`,
+`requirements*.txt` and `requirements/*.txt` on the default branch, with their
+lockfiles, leaving out `node_modules/`, `vendor/`, `third_party/`, `fixtures/`,
+`testdata/` and `examples/` folders, and asks
 npm, crates.io, the Go proxy and PyPI about each dependency, then GitHub
 about its repository, with the workflow's own token. It runs the
 [`commitscape` npm package](https://www.npmjs.com/package/commitscape) on

@@ -2,6 +2,7 @@ pub const AUTOMATION: &[&str] = &[
     "action@github.com",
     "allcontributors",
     "ansibot",
+    "awstools",
     "bors",
     "codecov",
     "dependabot",
@@ -33,6 +34,7 @@ mod tests {
             "react-native-bot",
             "ElasticsearchMachine",
             "bors",
+            "awstools",
         ] {
             assert!(is_bot_name(bot), "{bot}");
         }

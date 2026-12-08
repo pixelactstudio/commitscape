@@ -58,7 +58,10 @@ test("a gather never asks with the Site's token: only a lent one reaches commits
     calls.length = 0;
     expect(await gatherJob({ repoId: "acme/rocket" }, ctx)).toBe("gathered");
     expect(owns).toEqual([null, null]);
-    expect(calls.find((c) => c.cmd === "commitscape")?.env.GITHUB_TOKEN).toBe("lent token");
+    const lent = calls.find((c) => c.cmd === "commitscape")?.env;
+    expect(lent?.GITHUB_TOKEN).toBe("lent token");
+    expect(lent?.GIT_TERMINAL_PROMPT).toBe("0");
+    expect(Object.values(lent ?? {})).toContain(`AUTHORIZATION: basic ${Buffer.from("x-access-token:lent token").toString("base64")}`);
     expect(JSON.stringify(calls)).not.toContain("the site's token");
   } finally {
     if (before === undefined) delete process.env.GITHUB_TOKEN;
