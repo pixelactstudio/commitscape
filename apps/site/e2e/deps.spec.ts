@@ -39,10 +39,13 @@ test("the Dependencies screen of a Shared Report lists every manifest's dependen
   await expect(page.getByRole("heading", { level: 1, name: "Dependencies" })).toBeVisible();
   await expect(page.locator('[data-stat="direct"] [data-value]')).toHaveText("3");
   await expect(page.getByRole("note")).toContainText("Neither the package registries nor GitHub were asked");
-  const unknown = page.getByRole("region", { name: "Unknown" });
-  await expect(unknown.locator("[data-dep]")).toHaveCount(3);
-  await expect(unknown.locator('[data-dep="cargo:serde"]')).toContainText("1.0.228");
-  await expect(unknown.locator('[data-dep="npm:vitest"]')).toContainText("dev");
+  const table = page.getByRole("region", { name: "Every dependency" });
+  await expect(table.locator("[data-dep]")).toHaveCount(3);
+  await expect(table.locator('[data-priority="unknown"]')).toHaveCount(3);
+  await expect(table.locator('[data-dep="cargo:serde"]')).toContainText("1.0.228");
+  await expect(table.locator('[data-dep="npm:vitest"]')).toContainText("dev");
+  await expect(table.locator('[data-dep="npm:react"]')).toContainText("by Ann");
+  await expect(page.locator('[data-history="added"]')).toHaveText("3 added, 0 removed");
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.screenshot({ path: join(shots, `deps-${scheme}.png`), fullPage: true });
@@ -55,7 +58,10 @@ test("the Dependencies screen of a Shared Report lists every manifest's dependen
   await page.goto(`${base}?screen=deps&eco=cargo#${key}`);
   await expect(page.locator("[data-dep]")).toHaveCount(1);
   await expect(page.locator('[data-dep="cargo:serde"]')).toBeVisible();
-  await page.goto(`${base}?screen=deps&status=flagged#${key}`);
+  await page.goto(`${base}?screen=deps&use=dev#${key}`);
+  await expect(page.locator("[data-dep]")).toHaveCount(1);
+  await expect(page.locator('[data-dep="npm:vitest"]')).toBeVisible();
+  await page.goto(`${base}?screen=deps&prio=flagged#${key}`);
   await expect(page.getByText("No dependencies match these filters")).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page.locator("[data-dep]")).toHaveCount(3);
