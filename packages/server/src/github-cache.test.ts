@@ -201,6 +201,13 @@ describe("cachedGet", () => {
     expect(gh.sent).toHaveLength(1);
   });
 
+  test("requests in flight with different tokens never share one: each goes with its own token", async () => {
+    const db = await testDb();
+    const gh = github([{ body: { id: 1 } }]);
+    await Promise.all([cachedGet(db, { url: URL_, ttl: 600, token: "mine", fetcher: gh.fetcher }), cachedGet(db, { url: URL_, ttl: 600, token: "yours", fetcher: gh.fetcher })]);
+    expect(gh.sent.map((s) => s.headers.authorization).sort()).toEqual(["Bearer mine", "Bearer yours"]);
+  });
+
   test("without a database nothing is kept, but identical requests in flight still share one", async () => {
     const gh = github([{ body: { id: 1 } }]);
     await Promise.all([cachedGet(null, { url: URL_, ttl: 600, token: "a", fetcher: gh.fetcher }), cachedGet(null, { url: URL_, ttl: 600, token: "a", fetcher: gh.fetcher })]);

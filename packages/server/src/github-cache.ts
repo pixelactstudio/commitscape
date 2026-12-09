@@ -175,7 +175,7 @@ export async function cachedGet<T = unknown>(db: Db | null, get: GitHubGet): Pro
   const scope = get.scope ?? (db ? "public" : `token:${tokenId(get.token)}`);
   const key = sha256(`${scope}\n${get.url}`);
   const fetcher = get.fetcher ?? fetch;
-  const raw = await once(key, () =>
+  const raw = await once(`${key}\n${tokenId(get.token)}`, () =>
     settle(db, {
       key,
       ttl: get.ttl,
@@ -219,7 +219,7 @@ export async function githubGraphql<T = unknown>(db: Db | null, q: GitHubQuery):
   const key = sha256(`${scope}\n${url}\n${q.query}\n${JSON.stringify(q.variables ?? {})}`);
   const fetcher = q.fetcher ?? fetch;
   const label = scope.split(":")[0] ?? scope;
-  const raw = await once(key, () =>
+  const raw = await once(`${key}\n${tokenId(q.token)}`, () =>
     settle(db, {
       key,
       ttl: q.ttl,
