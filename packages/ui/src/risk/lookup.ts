@@ -35,7 +35,9 @@ export function holderOf(folders: readonly FolderOwners[], path: string): Folder
 export function lookup(risk: Picked, text: string): Found | null {
   const typed = normalise(text);
   if (typed === "") return null;
-  const bare = typed.replace(/\/+$/, "");
+  let end = typed.length;
+  while (end > 0 && typed[end - 1] === "/") end -= 1;
+  const bare = typed.slice(0, end);
   const asFolder = typed.endsWith("/") || [...risk.folders, ...risk.departed, ...risk.islands].some((f) => f.folder === `${bare}/`);
   if (asFolder) {
     const path = bare === "" ? "" : `${bare}/`;
