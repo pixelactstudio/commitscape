@@ -4,7 +4,7 @@ export type Meta = { name: string, windows: Array<string>, window: string, ancho
 
 export type PersonRef = { id: number, name: string, colour: number | null, login: string | null, };
 
-export type Overview = { window: string, totals: Totals, languages: Array<Language>, commits: number, active_days: number, first_day: number, days: Array<number>, people: Array<PersonCommits>, timeline: Array<TimelineMoment>, facts: Array<Fact>, code_age: Array<QuarterLines>, basis: WindowBasis, lists: { [key in string]: ListPage }, };
+export type Overview = { window: string, totals: Totals, languages: Array<Language>, commits: number, active_days: number, first_day: number, days: Array<number>, people: Array<PersonCommits>, timeline: Array<TimelineMoment>, facts: Array<Fact>, code_age: Array<QuarterLines>, lines_over_time: LinesOverTime, quarters: Array<QuarterPeople>, basis: WindowBasis, lists: { [key in string]: ListPage }, };
 
 export type Totals = { commits: number, merges: number, people: number, files: number, code_files: number, code_lines: number, prose_lines: number, first_commit: number | null, last_commit: number | null, off_mainline_commits: number, off_mainline_people: number, generated_files: number, };
 
@@ -18,7 +18,7 @@ export type Fact = { kind: string, value: number, other: number | null, subject:
 
 export type QuarterLines = { year: number, quarter: number, lines: number, };
 
-export type Activity = { window: string, first_day: number, people: Array<PersonRef>, days: Array<Array<number>>, releases: Array<Release>, week: Array<Array<number>>, kinds: Array<KindCount>, unclassified: number, classified: Classified, scopes: Array<ScopeCount>, scopes_total: number, scoped_commits: number, };
+export type Activity = { window: string, first_day: number, people: Array<PersonRef>, days: Array<Array<number>>, releases: Array<Release>, week: Array<Array<number>>, kinds: Array<KindCount>, unclassified: number, classified: Classified, scopes: Array<ScopeCount>, scopes_total: number, scoped_commits: number, over_time: ActivityOverTime, sizes: CommitSizes, };
 
 export type Release = { name: string, time: number, };
 
@@ -28,7 +28,7 @@ export type Classified = { commits: number, prefix: number, word: number, files:
 
 export type ScopeCount = { scope: string, commits: number, };
 
-export type People = { window: string, people: Array<PersonRow>, bots: Array<PersonCommits>, suspects: Array<Suspects>, basis: WindowBasis, lists: { [key in string]: ListPage }, };
+export type People = { window: string, people: Array<PersonRow>, bots: Array<PersonCommits>, suspects: Array<Suspects>, basis: WindowBasis, bulk_commits: number, max_changeset_size: number, flow: PeopleFlow, tenure: Tenure, bus_factor: BusFactorSet, first_timers: Array<FirstTimer>, lists: { [key in string]: ListPage }, };
 
 export type Suspects = { people: Array<PersonRef>, mailmap: string, };
 
@@ -36,7 +36,7 @@ export type WindowBasis = { commits: number, people: number, wider: string | nul
 
 export type Presence = "active" | "quiet" | "gone";
 
-export type PersonRow = { person: PersonRef, commits: number, active_days: number, first: number, last: number, lines_added: number | null, lines_removed: number | null, areas: number, identities: number, state: Presence | null, last_commit: number | null, };
+export type PersonRow = { person: PersonRef, commits: number, active_days: number, first: number, last: number, lines_added: number | null, lines_removed: number | null, areas: number, identities: number, state: Presence | null, last_commit: number | null, bulk: number, };
 
 export type Person = { person: PersonRef, email: string, state: Presence, last_commit: number | null, row: PersonRow | null, addresses: Array<Address>, traits: Array<string>, mailmap: string, first_day: number, days: Array<number>, week: Array<Array<number>>, longest_streak: number | null, work: Array<PathCount>, areas: Array<Area>, lists: { [key in string]: ListPage }, };
 
@@ -233,3 +233,29 @@ export type HeldIn = { name: string, time: number, family: string | null, channe
 export type Org = { owner: string, read_at: number, rows: Array<OrgRow>, };
 
 export type OrgRow = { name: string, remote: string | null, private: boolean | null, archived: boolean | null, pushed_at: number | null, built: boolean, vitals: Vitals | null, people: Array<PersonCommits>, };
+
+export type LinesOverTime = { step: string, counted: boolean, before: number, periods: Array<LinesPeriod>, };
+
+export type LinesPeriod = { start: number, commits: number, added: number, removed: number, lines: number, };
+
+export type QuarterPeople = { quarter: string, start: number, end: number, commits: number, people: number, joined: number, added: number, removed: number, lines: number, };
+
+export type PeopleFlow = { step: string, active_days: number, months: Array<FlowMonth>, named: Array<PersonRef>, };
+
+export type FlowMonth = { start: number, end: number, active: number, joined: Array<number>, returned: Array<number>, went_quiet: Array<number>, };
+
+export type Tenure = { people: number, median_days: number, buckets: Array<TenureBucket>, };
+
+export type TenureBucket = { from_days: number, to_days: number | null, people: number, active: number, };
+
+export type BusFactorSet = { line: number, commits: number, held: number, people: Array<PersonCommits>, };
+
+export type FirstTimer = { person: PersonRef, first: number, commits: number, };
+
+export type ActivityOverTime = { step: string, kinds: Array<string>, scopes: Array<string>, periods: Array<ActivityPeriod>, };
+
+export type ActivityPeriod = { start: number, commits: number, bots: number, kinds: Array<number>, scopes: Array<number>, other_scopes: number, bulk: number, median_files: number, p90_files: number, max_files: number, };
+
+export type CommitSizes = { commits: number, max_changeset_size: number, bulk: number, median: number, p90: number, p99: number, max: number, buckets: Array<SizeRange>, };
+
+export type SizeRange = { from: number, to: number | null, commits: number, };

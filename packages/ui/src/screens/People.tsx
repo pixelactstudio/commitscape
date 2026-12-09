@@ -15,6 +15,7 @@ import { Toolbar, ToolbarField } from "../kit/toolbar";
 import { EveryoneTable } from "../reading/people";
 import { Profile } from "../reading/person";
 import { BarList, EmptyWindow, Failed, ScreenFrame } from "./kit";
+import { BusFactorPanel, FirstTimersPanel, FlowPanel, TenurePanel } from "../overtime/People";
 import { useReload } from "./reload";
 import { openers, type ScreenProps } from "./props";
 
@@ -50,7 +51,19 @@ function Everyone({ meta, route, params, go, extra }: ScreenProps & { extra?: Re
         </>
       ) : (
         <>
+          <FlowPanel data={data} onOpen={open.person} />
+          <div className="grid items-start gap-gutter @min-[62rem]:grid-cols-2">
+            <TenurePanel data={data} />
+            <BusFactorPanel data={data} onOpen={open.person} />
+          </div>
+          <FirstTimersPanel data={data} onOpen={open.person} />
           <EveryoneTable data={data} lines={lines} empty={<EmptyWindow window={data.window} what={widerWords(data.basis?.wider)} go={go} />} onOpen={open.person} onCommits={(who) => open.commits({ who })} />
+          {data.bulk_commits !== undefined && (
+            <Explain>
+              Commits count every commit that is not a merge, Bulk Commits included{data.bulk_commits > 0 ? `: ${many(data.bulk_commits, "commit", "commits")} ${within(data.window)} touched more than ${grouped(data.max_changeset_size)} files each` : ""}. The Risk map leaves Bulk Commits out,
+              so a person’s commits there can be fewer.
+            </Explain>
+          )}
           {meta.lines !== "counted" && <p className="m-0 type-caption">Lines are {meta.lines === "counting" ? "being counted" : "not counted in this Report"}.</p>}
           {(data.suspects.length > 0 || data.bots.length > 0) && (
             <div className="grid items-start gap-gutter @min-[62rem]:grid-cols-2">

@@ -1,0 +1,144 @@
+#![allow(clippy::indexing_slicing)]
+
+use commitscape_metrics::{Analysis, Options, Window};
+
+use super::scripted::{self, Script, ANCHOR, ANN, BOB, CAT, DAY};
+use crate::api;
+use crate::over_time::{self, Periods, Spells, Step};
+
+const BOT: (&str, &str) = ("dependabot[bot]", "bot@example.com");
+
+fn index() -> commitscape_core::Index {
+    let wide: Vec<String> = (0..60).map(|n| format!("wide/{n}.rs")).collect();
+    let wide: Vec<&str> = wide.iter().map(String::as_str).collect();
+    Script::new()
+        .commits(12, 700, ANN, &["src/a.rs"])
+        .commits(3, 100, ANN, &["src/a.rs"])
+        .commits(4, 400, BOB, &["src/b.rs"])
+        .commits(2, 10, CAT, &["src/c.rs"])
+        .commit(9, CAT, &wide)
+        .commits(2, 20, BOT, &["Cargo.lock"])
+        .index()
+}
+
+fn names(flow: &over_time::PeopleFlow, ids: impl Iterator<Item = u32>) -> Vec<String> {
+    let mut out: Vec<String> = ids
+        .filter_map(|id| flow.named.iter().find(|p| p.id == id))
+        .map(|p| p.name.clone())
+        .collect();
+    out.sort();
+    out
+}
+
+#[test]
+fn each_month_says_who_joined_came_back_and_went_quiet() {
+    let index = index();
+    let input = scripted::input(&index, &[]);
+    let a = Analysis::new(&index, Window::all(ANCHOR), Options::default());
+    let flow = over_time::flow(&a, &input.context("all"), &Spells::of(&a));
+    assert_eq!(flow.step, "month");
+    let all = |f: fn(&over_time::FlowMonth) -> &Vec<u32>| {
+        names(&flow, flow.months.iter().flat_map(|m| f(m).iter().copied()))
+    };
+    assert_eq!(all(|m| &m.joined), ["Ann", "Bob", "Cat"]);
+    assert_eq!(all(|m| &m.returned), ["Ann"]);
+    assert_eq!(all(|m| &m.went_quiet), ["Ann", "Bob"]);
+    let last = flow.months.last().unwrap();
+    assert_eq!(last.end, ANCHOR);
+    assert_eq!(last.active, 2);
+    for w in flow.months.windows(2) {
+        assert_eq!(w[1].start, w[0].end + 1);
+    }
+}
+
+#[test]
+fn tenure_bus_factor_and_first_timers_follow_the_people_of_the_window() {
+    let index = index();
+    let input = scripted::input(&index, &[]);
+    let a = Analysis::new(&index, Window::all(ANCHOR), Options::default());
+    let people = api::People::of(&a, &input.context("all"), &api::Shared::of(&a));
+    assert_eq!(people.tenure.people, 3);
+    let bucket = |days: u32| {
+        people
+            .tenure
+            .buckets
+            .iter()
+            .find(|b| b.from_days <= days && b.to_days.is_none_or(|t| days < t))
+            .map(|b| (b.people, b.active))
+    };
+    assert_eq!(bucket(600), Some((1, 1)));
+    assert_eq!(bucket(2), Some((2, 1)));
+    let set: Vec<&str> = people
+        .bus_factor
+        .people
+        .iter()
+        .map(|p| p.person.name.as_str())
+        .collect();
+    assert_eq!(set, ["Ann", "Bob"]);
+    assert_eq!(people.bus_factor.commits, 22);
+    assert_eq!(people.bus_factor.held, 19);
+    assert!(people.first_timers.is_empty());
+    assert_eq!(people.bulk_commits, 1);
+    let cat = people
+        .people
+        .iter()
+        .find(|p| p.person.name == "Cat")
+        .unwrap();
+    assert_eq!((cat.commits, cat.bulk), (3, 1));
+
+    let year = Analysis::new(&index, Window::last(365, ANCHOR), Options::default());
+    let people = api::People::of(&year, &input.context("1y"), &api::Shared::of(&year));
+    let first: Vec<&str> = people
+        .first_timers
+        .iter()
+        .map(|f| f.person.name.as_str())
+        .collect();
+    assert_eq!(first, ["Cat"]);
+    assert_eq!(people.first_timers[0].commits, 3);
+}
+
+#[test]
+fn activity_over_time_counts_kinds_bots_and_sizes_per_week() {
+    let index = index();
+    let input = scripted::input(&index, &[]);
+    let a = Analysis::new(&index, Window::last(365, ANCHOR), Options::default());
+    let activity = api::Activity::of(&a, &input.context("1y"), &api::Shared::of(&a));
+    let t = &activity.over_time;
+    assert_eq!(t.step, "week");
+    assert_eq!(t.kinds.len(), t.periods[0].kinds.len());
+    for p in &t.periods {
+        assert_eq!((p.start / DAY + 3).rem_euclid(7), 0);
+        assert_eq!(p.kinds.iter().sum::<u32>(), p.commits);
+    }
+    let commits: u32 = t.periods.iter().map(|p| p.commits).sum();
+    assert_eq!(commits, 8);
+    assert_eq!(t.periods.iter().map(|p| p.bots).sum::<u32>(), 2);
+    assert_eq!(t.periods.iter().map(|p| p.bulk).sum::<u32>(), 1);
+    assert_eq!(t.periods.iter().map(|p| p.max_files).max(), Some(60));
+    let s = &activity.sizes;
+    assert_eq!((s.commits, s.bulk, s.max, s.median), (8, 1, 60, 1));
+    assert_eq!(s.buckets.iter().map(|b| b.commits).sum::<u32>(), 8);
+    assert_eq!(s.buckets.last().map(|b| b.to), Some(None));
+}
+
+#[test]
+fn overview_counts_quarters_over_the_whole_history_and_periods_over_the_window() {
+    let index = index();
+    let input = scripted::input(&index, &[]);
+    let a = Analysis::new(&index, Window::last(30, ANCHOR), Options::default());
+    let o = api::Overview::of(&a, &input.context("30d"), &api::Shared::of(&a));
+    assert_eq!(o.lines_over_time.step, "week");
+    assert!(!o.lines_over_time.counted);
+    assert!(o.lines_over_time.periods.len() >= 5);
+    let commits: u32 = o.quarters.iter().map(|q| q.commits).sum();
+    assert_eq!(commits, 24);
+    let joined: u32 = o.quarters.iter().map(|q| q.joined).sum();
+    assert_eq!(joined, 3);
+    assert_eq!(o.quarters.last().map(|q| q.end), Some(ANCHOR));
+    let all = Analysis::new(&index, Window::all(ANCHOR), Options::default());
+    assert_eq!(Periods::of(&all).step, Step::Month);
+    assert_eq!(
+        Step::Month.start(ANCHOR + 5 * DAY),
+        Step::Month.start(ANCHOR)
+    );
+}
