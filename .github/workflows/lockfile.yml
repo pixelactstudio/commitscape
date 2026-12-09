@@ -1,0 +1,24 @@
+name: Lockfile
+
+on:
+  push:
+    branches: [analytics/release-ready]
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          toolchain: stable
+      - run: cargo update -p serde -p serde_core -p serde_derive
+      - run: cargo update -p pin-project-lite --precise 0.2.19
+      - run: git diff --binary > lockfile.patch && git diff --stat
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: lockfile
+          path: lockfile.patch
