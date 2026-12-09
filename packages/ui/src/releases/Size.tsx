@@ -115,8 +115,8 @@ export function WaitPerRelease({ rows, listed, onPick }: { rows: ReleaseRow[]; l
 /** What each release was made of: its commits stacked by Commit Kind, oldest on the left. */
 export function KindsPerRelease({ rows, listed, onPick }: { rows: ReleaseRow[]; listed: number; onPick: (tag: string) => void }) {
   const kinds = kindsIn(rows);
-  const series: Series[] = kinds.map((k) => ({ key: k, label: k[0]?.toUpperCase() + k.slice(1), colour: KIND_COLOUR[k] ?? "var(--other)" }));
-  const points: ReleasePoint[] = rows.map((r) => ({ key: r.name, time: r.time, ...Object.fromEntries(kinds.map((k) => [k, (r.kinds ?? []).find((x) => x.kind === k)?.commits ?? 0])) }));
+  const series: Series[] = kinds.map((k) => ({ key: `kind ${k}`, label: k[0]?.toUpperCase() + k.slice(1), colour: KIND_COLOUR[k] ?? "var(--other)" }));
+  const points: ReleasePoint[] = rows.map((r) => ({ key: r.name, time: r.time, ...Object.fromEntries(kinds.map((k) => [`kind ${k}`, (r.kinds ?? []).find((x) => x.kind === k)?.commits ?? 0])) }));
   return (
     <Panel title="Commit Kinds per release" description={spanWords(rows, listed)}>
       {kinds.length === 0 ? (
