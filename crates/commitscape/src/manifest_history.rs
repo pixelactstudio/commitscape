@@ -225,8 +225,7 @@ pub fn changes_of(
                 declared(path, read(after), own),
             ));
         }
-        let paths: BTreeSet<&String> =
-            read_files.iter().map(|(path, _, _)| *path).collect();
+        let paths: BTreeSet<&String> = read_files.iter().map(|(path, _, _)| *path).collect();
         for (_, was, now) in &read_files {
             for (name, wanted) in now {
                 if let Some(old) = was.get(name) {

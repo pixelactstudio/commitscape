@@ -65,9 +65,15 @@ fn changes_count_additions_removals_and_bumps_once_across_manifests() {
 fn a_bump_on_one_branch_after_a_removal_on_another_is_not_an_addition() {
     let log = "\u{1}c3\u{1f}300\u{1f}Bob\u{1f}bob@example.com\n\n:100644 100644 a1 a3 M\ta/package.json\n\u{1}c2\u{1f}200\u{1f}Ann\u{1f}ann@example.com\n\n:100644 100644 a1 a2 M\ta/package.json\n\u{1}c1\u{1f}100\u{1f}Ann\u{1f}ann@example.com\n\n:000000 100644 0000000000000000000000000000000000000000 a1 A\ta/package.json\n";
     let blobs: HashMap<String, Vec<u8>> = [
-        ("a1", r#"{"name":"a","dependencies":{"x":"1.0.0","y":"1.0.0"}}"#),
+        (
+            "a1",
+            r#"{"name":"a","dependencies":{"x":"1.0.0","y":"1.0.0"}}"#,
+        ),
         ("a2", r#"{"name":"a","dependencies":{"y":"1.0.0"}}"#),
-        ("a3", r#"{"name":"a","dependencies":{"x":"2.0.0","y":"1.0.0"}}"#),
+        (
+            "a3",
+            r#"{"name":"a","dependencies":{"x":"2.0.0","y":"1.0.0"}}"#,
+        ),
     ]
     .into_iter()
     .map(|(k, v)| (k.to_string(), v.as_bytes().to_vec()))
