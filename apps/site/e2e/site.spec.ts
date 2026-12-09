@@ -101,6 +101,30 @@ test("the Overview, People and Activity show lines, people and work over time, h
   await seesDepth(page, (screen) => `${base}?${screen ? `screen=${screen}&` : ""}window=all#${key}`);
 });
 
+async function seesFileVitalsAndCommits(page: Page, at: (query: string) => string) {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(at("screen=map&file=alpha/f.txt"));
+  const panel = page.getByRole("complementary", { name: "The file chosen" });
+  await expect(panel).toBeVisible();
+  for (const section of ["Its size over time", "Changes with"]) await expect(panel.getByRole("heading", { name: section, exact: true })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: /^Its commits/ })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: /^Who changed it/ })).toBeVisible();
+  await page.goto(at("screen=vitals"));
+  await expect(page.getByRole("heading", { level: 1, name: "Vitals" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Vitals in numbers" })).toBeVisible();
+  await page.goto(at("screen=commits"));
+  await expect(page.getByRole("textbox", { name: "Search commits" })).toBeVisible();
+  await expect(page.locator("[data-commit]").first()).toBeVisible();
+  expect(errors).toEqual([]);
+}
+
+test("a file's panel on the Map, Vitals and the Commits are drawn without errors, hosted and in a Shared Report", async ({ page }) => {
+  await seesFileVitalsAndCommits(page, (query) => `/gh/acme/ownership?${query}&window=all`);
+  const [base, key] = share("--yes", join(root, "fixtures/ownership")).split("#");
+  await seesFileVitalsAndCommits(page, (query) => `${base}?${query}&window=all#${key}`);
+});
+
 test("the repository's page carries its social preview, and the card is served", async ({ request }) => {
   const html = await (await request.get("/gh/acme/ownership")).text();
   expect(html).toContain('<meta property="og:title" content="acme/ownership on commitscape"/>');
