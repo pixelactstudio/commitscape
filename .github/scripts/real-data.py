@@ -335,8 +335,9 @@ def check_people(r, a, h, vitals):
     if year_people:
         known = {row["person"]["id"]: row["first"] for row in rows}
         timers = year_people["first_timers"]
-        wrong = [t["person"]["id"] for t in timers if t["first"] < year or known.get(t["person"]["id"], t["first"]) != t["first"]]
-        missing = sorted(i for i, first in known.items() if first >= year and i not in {t["person"]["id"] for t in timers})
+        zone = 14 * 3600
+        wrong = [t["person"]["id"] for t in timers if t["first"] < year or abs(known.get(t["person"]["id"], t["first"]) - t["first"]) > zone]
+        missing = sorted(i for i, first in known.items() if first >= year + zone and i not in {t["person"]["id"] for t in timers})
         r.check(f"people 1y: first-timers = people whose first commit of all is in the year ({len(timers)})", "none wrong or missing", "none wrong or missing" if not wrong and not missing else f"wrong {wrong[:5]}, missing {missing[:5]}")
     if len(rows) < total:
         r.note("people all: rows the answer holds (the rest are cut, so per-month checks are skipped)", total, len(rows))
