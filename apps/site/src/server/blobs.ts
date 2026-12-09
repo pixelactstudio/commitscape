@@ -3,7 +3,7 @@ import { promisify } from "node:util";
 import { gzip } from "node:zlib";
 import { and, eq } from "drizzle-orm";
 import { FILE_BYTES_MAX, rawBase, rawPath } from "@commitscape/data";
-import { gitBlobId, gitBlobKey, lentToken, readGitObject, repoToken, schema, type StoredObject } from "@commitscape/server";
+import { gitBlobId, gitBlobKey, readGitObject, repoToken, schema, type StoredObject } from "@commitscape/server";
 import { gitOf, type GitRepo, type Served } from "./git";
 import { apiOf } from "./github";
 import { SiteError } from "./http";
@@ -54,8 +54,7 @@ export async function headBlob(deps: Pick<Deps, "db">, si: number, sha: string):
 async function tokensFor(deps: Deps, viewer: Viewer, row: GitRepo["row"]): Promise<string[]> {
   const installed = deps.app && row.installationId ? await repoToken(deps.app, row.installationId, row.name).catch(() => null) : null;
   const own = await viewer.token().catch(() => null);
-  const lent = await lentToken(deps.db, deps.tokenSecret, row.id).catch(() => null);
-  return [...new Set([installed, own, lent].filter((t): t is string => !!t))];
+  return [...new Set([installed, own].filter((t): t is string => !!t))];
 }
 
 async function fromGitHub(deps: Deps, viewer: Viewer, row: GitRepo["row"], found: HeadBlob, sha: string): Promise<Uint8Array> {
