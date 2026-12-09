@@ -52,12 +52,14 @@ allowBuilds:
   workerd: true
 
 overrides:
-  seroval: ^1.6.7
+  seroval: ^1.6.8
   seroval-plugins: ^1.6.7
   shell-quote: ^1.11.0
   source-map-js: ^1.2.2
-  dompurify: ^3.4.17
+  dompurify: ^3.5.0
   body-parser: ^2.4.0
   launch-editor: ^2.14.2
   "zod@>=4.0.0 <4.6.6": 4.6.7
   undici: ^7.30.1
+  cross-spawn: ^7.1.1
+  "ws@>=8.0.0 <8.23.0": ^8.23.0
