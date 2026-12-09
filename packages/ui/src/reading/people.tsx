@@ -2,10 +2,11 @@ import { memo, useContext, useMemo, useState, type ReactNode } from "react";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { ArrowDownUp, Search, Trophy } from "lucide-react";
-import { RANKING_LIMIT, type People as Data, type PersonRow } from "@commitscape/data";
+import { totalOf, type People as Data, type PersonRow } from "@commitscape/data";
 import { LoginsContext } from "../help";
 import { useCounting } from "../data";
 import { Face } from "../components/Face";
+import { PresenceBadge } from "../components/Presence";
 import { useStanding } from "../components/Name";
 import { ICON } from "../design/tokens";
 import { Explain } from "../explain";
@@ -82,7 +83,8 @@ export function EveryoneTable({ data, lines, empty, onOpen, onCommits }: { data:
   const height = narrow ? ROW_NARROW : ROW;
   const [bodyRef, rowsWindow] = useWindowRows(rows.length, height, `${sort.key}${sort.down}${asked}`);
   const listed = data.people.length;
-  const capped = listed >= RANKING_LIMIT;
+  const everyone = totalOf(data, "people", data.people);
+  const capped = listed < everyone;
   return (
     <>
       <Toolbar label="Find a person">
@@ -106,7 +108,7 @@ export function EveryoneTable({ data, lines, empty, onOpen, onCommits }: { data:
           {asked === "" ? (
             capped ? (
               <>
-                The <strong className="font-semibold text-primary">{grouped(listed)} people</strong> with most commits
+                The <strong className="font-semibold text-primary">{grouped(listed)} people</strong> with most commits, of {many(everyone, "person", "people")}
               </>
             ) : (
               <strong className="font-semibold text-primary">{many(listed, "person", "people")}</strong>
@@ -172,6 +174,7 @@ const PersonLine = memo(function PersonLine({ r, lines, most, commits, span, onO
               <button type="button" onClick={() => onOpen(r.person.id)} className={`${link} w-fit max-w-full truncate`}>
                 <bdi>{r.person.name}</bdi>
               </button>
+              <PresenceBadge state={r.state} last={r.last_commit} />
               {standing && (
                 <A href={standing} aria-label={`Where ${r.person.name} stands here`} title={`Where ${r.person.name} stands here`} className="hit grid size-6 flex-none place-items-center rounded-md text-secondary no-underline hover:bg-hover hover:text-primary">
                   <Trophy size={ICON.sm} aria-hidden />

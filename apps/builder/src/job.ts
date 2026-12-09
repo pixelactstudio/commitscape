@@ -65,12 +65,13 @@ export type JobContext = {
   prefetch?: Deps["prefetch"];
   queueBuild?: (job: BuildJob & { attempt: number }, priority: number, startAfter?: number) => Promise<void>;
   queueAtlas?: (job: AtlasJob) => Promise<void>;
+  queueGather?: (repoId: string) => Promise<void>;
   packFormat?: () => Promise<number>;
 };
 
 export type JobAsked = Pick<BuildJob, "userId" | "more">;
 
-/** Runs one queued Build: claims it, publishes the Stored Index without lines as soon as it is loaded and with them after, and always leaves the Build ended or queued again. One past its time limit is queued again to go on from the lines it counted; one that left commits not counted queues a quiet Build to count them. */
+/** Runs one queued Build: claims it, publishes the Stored Index without lines as soon as it is loaded and with them after, and always leaves the Build ended or queued again. A lines Report published queues a gather of its Gathered Sections. One past its time limit is queued again to go on from the lines it counted; one that left commits not counted queues a quiet Build to count them. */
 export async function runJob(buildId: string, ctx: JobContext, attempt = 1, asked: JobAsked = {}): Promise<void> {
   const { db, log } = ctx;
   const [claimed] = await db
@@ -150,6 +151,7 @@ async function claimedJob(buildId: string, ctx: JobContext, attempt: number, ask
       pullsQueued = true;
       await ctx.queuePulls?.(target.id).catch((e: unknown) => log(`pulls for ${target.id} not queued: ${(e as Error).message}`));
     }
+    if (made.phase === "full") await ctx.queueGather?.(target.id).catch((e: unknown) => log(`gather for ${target.id} not queued: ${(e as Error).message}`));
     if (made.phase === "full" && target.fresh) await queueEveryone(ctx, target.id, target.prefix, target.people).catch((e: unknown) => log(`counts for ${target.id} not queued: ${(e as Error).message}`));
     log(`build ${buildId} ${target.id}: ${made.phase} Report published after ${at.toFixed(1)} s, built in ${made.seconds} s`);
     return true;

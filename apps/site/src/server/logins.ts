@@ -29,10 +29,10 @@ async function whoIs(deps: GitHubDeps, accountId: string, token: string | null):
     const own = named(await cachedGet<Who>(null, { url: `${base}/user`, token, ttl: 0, fetcher: deps.github.fetcher }));
     if (own) return own;
   }
-  return named(await cachedGet<Who>(deps.db, { url: `${base}/user/${accountId}`, token: deps.github.token, scope: "public", ttl: LOGIN_FOR, fetcher: deps.github.fetcher }));
+  return named(await cachedGet<Who>(deps.db, { url: `${base}/user/${accountId}`, token: token ?? deps.github.token, scope: "public", ttl: LOGIN_FOR, fetcher: deps.github.fetcher }));
 }
 
-/** Asks GitHub for a person's current login and keeps it: by their own token when given, else by their account's numeric id. Null when GitHub cannot say. */
+/** Asks GitHub for a person's current login and keeps it: by their own token when given (both as themselves and by their account's numeric id), else by the id with the Site's token. Null when GitHub cannot say. */
 export async function syncLogin(deps: GitHubDeps, userId: string, token: string | null = null): Promise<string | null> {
   const accountId = await accountIdOf(deps, userId);
   if (!accountId) return null;

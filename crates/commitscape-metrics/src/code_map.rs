@@ -15,6 +15,7 @@ pub struct MapNode {
     pub file: Option<FileId>,
     pub lines: u64,
     pub files: u32,
+    pub complexity: u64,
     pub churn: u32,
     pub last_touched: i64,
     pub owner: Option<Owner>,
@@ -62,7 +63,10 @@ impl Analysis<'_> {
             );
             leaf.lines = u64::from(h.loc);
             leaf.files = 1;
-            leaf.last_touched = index.history_of(h.file).map_or(0, |f| f.last_touched);
+            if h.class.is_code() {
+                leaf.complexity = u64::from(h.indent_levels);
+            }
+            leaf.last_touched = self.history_of(h.file).map_or(0, |f| f.last_touched);
             let n = add(&mut nodes, leaf);
             if let Some(slot) = leaf_of.get_mut(h.file.idx()) {
                 *slot = Some(n);
@@ -73,11 +77,17 @@ impl Analysis<'_> {
             let Some(child) = nodes.get(i) else {
                 continue;
             };
-            let (lines, files, last, parent) =
-                (child.lines, child.files, child.last_touched, child.parent);
+            let (lines, files, complexity, last, parent) = (
+                child.lines,
+                child.files,
+                child.complexity,
+                child.last_touched,
+                child.parent,
+            );
             if let Some(p) = parent.and_then(|p| nodes.get_mut(p)) {
                 p.lines += lines;
                 p.files += files;
+                p.complexity += complexity;
                 p.last_touched = p.last_touched.max(last);
             }
         }
@@ -85,7 +95,7 @@ impl Analysis<'_> {
         let options = self.options();
         let mut counted_for = vec![0u32; nodes.len()];
         let mut made: HashMap<(usize, AuthorId), u32> = HashMap::new();
-        for (n, commit) in self.window_commits().iter().enumerate() {
+        for (n, commit) in self.window_commits().enumerate() {
             if !counts(commit, &options) {
                 continue;
             }
@@ -157,6 +167,7 @@ fn node(name: String, path: String, parent: Option<usize>, file: Option<FileId>)
         file,
         lines: 0,
         files: 0,
+        complexity: 0,
         churn: 0,
         last_touched: 0,
         owner: None,

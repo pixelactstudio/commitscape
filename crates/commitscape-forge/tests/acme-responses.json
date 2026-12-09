@@ -1,0 +1,88 @@
+{
+  "data": {
+    "repository": {
+      "isArchived": false,
+      "stargazerCount": 1234,
+      "recentIssues": {
+        "nodes": [
+          {
+            "createdAt": "2025-06-01T00:00:00Z",
+            "author": { "login": "ann" },
+            "comments": {
+              "nodes": [
+                { "createdAt": "2025-06-01T01:00:00Z", "author": { "login": "ann", "__typename": "User" } },
+                { "createdAt": "2025-06-01T02:00:00Z", "author": { "login": "dependabot", "__typename": "Bot" } },
+                { "createdAt": "2025-06-01T06:00:00Z", "author": { "login": "bob", "__typename": "User" } }
+              ]
+            }
+          },
+          {
+            "createdAt": "2025-06-10T00:00:00Z",
+            "author": { "login": "cat" },
+            "comments": { "nodes": [] }
+          }
+        ]
+      },
+      "recentPullRequests": {
+        "nodes": [
+          {
+            "createdAt": "2025-06-02T00:00:00Z",
+            "mergedAt": "2025-06-04T00:00:00Z",
+            "author": { "login": "ann" },
+            "reviews": {
+              "nodes": [
+                { "createdAt": "2025-06-02T10:00:00Z", "author": { "login": "bob", "__typename": "User" } }
+              ]
+            },
+            "comments": {
+              "nodes": [
+                { "createdAt": "2025-06-02T01:00:00Z", "author": { "login": "github-actions", "__typename": "Bot" } },
+                { "createdAt": "2025-06-02T04:00:00Z", "author": { "login": "carl", "__typename": "User" } }
+              ]
+            }
+          },
+          {
+            "createdAt": "2025-06-03T00:00:00Z",
+            "mergedAt": "2025-06-03T00:10:00Z",
+            "author": { "login": "dependabot", "__typename": "Bot" },
+            "reviews": { "nodes": [] },
+            "comments": {
+              "nodes": [
+                { "createdAt": "2025-06-03T00:05:00Z", "author": { "login": "carl", "__typename": "User" } }
+              ]
+            }
+          },
+          {
+            "createdAt": "2025-06-04T00:00:00Z",
+            "mergedAt": "2025-06-04T00:10:00Z",
+            "author": { "login": "renovate[bot]" },
+            "reviews": { "nodes": [] },
+            "comments": { "nodes": [] }
+          },
+          {
+            "createdAt": "2025-06-05T00:00:00Z",
+            "mergedAt": null,
+            "author": { "login": "dan" },
+            "reviews": {
+              "nodes": [
+                { "createdAt": "2025-06-05T01:00:00Z", "author": { "login": "dan", "__typename": "User" } }
+              ]
+            },
+            "comments": { "nodes": [] }
+          },
+          {
+            "createdAt": "2025-06-06T00:00:00Z",
+            "mergedAt": "2025-06-06T12:00:00Z",
+            "author": { "login": "eve" },
+            "reviews": {
+              "nodes": [
+                { "createdAt": "2025-06-06T02:00:00Z", "author": null }
+              ]
+            },
+            "comments": { "nodes": [] }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -85,10 +85,9 @@ impl Analysis<'_> {
     }
 
     fn stale(&self) -> impl Iterator<Item = StaleFile> + '_ {
-        let index = self.index();
         let anchor = self.window().to;
         self.ranked().filter_map(move |h| {
-            let history = index.history_of(h.file)?;
+            let history = self.history_of(h.file)?;
             Some(StaleFile {
                 file: h.file,
                 last_touched: history.last_touched,
@@ -122,9 +121,8 @@ impl Analysis<'_> {
     }
 
     fn created(&self) -> impl Iterator<Item = (&HeadFile, (i64, u32))> + '_ {
-        let index = self.index();
         self.code().filter_map(move |h| {
-            let month = Month::of(index.history_of(h.file)?.first_seen);
+            let month = Month::of(self.history_of(h.file)?.first_seen);
             Some((h, (month.year(), (month.number() - 1) / 3 + 1)))
         })
     }

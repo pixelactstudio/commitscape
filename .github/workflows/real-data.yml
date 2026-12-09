@@ -1,0 +1,72 @@
+name: Real data
+
+on:
+  push:
+    branches: ["analytics/**", "feat/**"]
+  pull_request:
+
+concurrency:
+  group: real-data-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: real data
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+
+      - name: Build the release CLI
+        run: cargo build --release -p commitscape --bin commitscape
+
+      - name: Clone the repositories with their whole history
+        run: |
+          git clone --quiet https://github.com/sharkdp/hexyl "$RUNNER_TEMP/hexyl"
+          git clone --quiet https://github.com/facebook/react "$RUNNER_TEMP/react"
+          git -C "$RUNNER_TEMP/react" fetch --quiet --tags
+          git -C "$RUNNER_TEMP/hexyl" fetch --quiet --tags
+          echo "ANCHOR=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Check hexyl against git
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          COMMITSCAPE_TELEMETRY: "0"
+        run: >-
+          python3 .github/scripts/real-data.py
+          --name hexyl --repo "$RUNNER_TEMP/hexyl"
+          --binary target/release/commitscape --out "$RUNNER_TEMP/answers"
+          --cache "$RUNNER_TEMP/cache" --anchor "$ANCHOR" --rows "$RUNNER_TEMP/rows.jsonl"
+          --lines --deps
+
+      - name: Check react against git
+        if: always()
+        env:
+          COMMITSCAPE_TELEMETRY: "0"
+        run: >-
+          python3 .github/scripts/real-data.py
+          --name react --repo "$RUNNER_TEMP/react"
+          --binary target/release/commitscape --out "$RUNNER_TEMP/answers"
+          --cache "$RUNNER_TEMP/cache" --anchor "$ANCHOR" --rows "$RUNNER_TEMP/rows.jsonl"
+          --off-branch v19.1.10 --off-branch-base v19.1.9
+
+      - name: Write the summary
+        if: always()
+        run: python3 .github/scripts/real-data.py summary "$RUNNER_TEMP/rows.jsonl" "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: real-data-answers
+          path: ${{ runner.temp }}/answers
+          retention-days: 14

@@ -11,7 +11,7 @@ import * as schema from "./db/schema";
 import { indexCommits, repositories, storedIndexes, type IndexSnapshot } from "./db/schema";
 import { now } from "./time";
 
-export const EXPORT_FORMAT = 4;
+export const EXPORT_FORMAT = 5;
 
 export type ExportManifest = {
   format: number;
@@ -41,7 +41,7 @@ export type LiveIndex = { id: number; lineage: string; kept: boolean; frontier: 
 export type Loaded = { si: number; full: boolean; commits: number; total: number; mainline: number; lines: number; seconds: number };
 
 const STAGING: [file: string, table: string, columns: string, appended: boolean][] = [
-  ["commits.tsv", "s_commits", `sha bytea, at bigint, "offset" smallint, author_delta integer, signature integer, kind smallint, flags smallint, arrival bigint, subject text, files integer[], changes smallint[], added integer[], removed integer[]`, false],
+  ["commits.tsv", "s_commits", `sha bytea, at bigint, "offset" smallint, author_delta integer, signature integer, kind smallint, flags smallint, arrival bigint, subject text, files integer[], changes smallint[], added integer[], removed integer[], scope text`, false],
   ["mainline.tsv", "s_mainline", "sha bytea, flags smallint, arrival bigint", true],
   ["lines.tsv", "s_lines", "sha bytea, added integer[], removed integer[]", true],
   ["files.tsv", "s_files", "file integer, path text, folder text, born bigint, last bigint, alive boolean, role smallint, language text, guessed_generated boolean, lockfile boolean", false],
@@ -163,8 +163,8 @@ function rowCount(result: unknown): number {
 
 async function merge(db: Db, si: number, manifest: ExportManifest): Promise<{ mainline: number; lines: number }> {
   await db.execute(sql`
-    INSERT INTO index_commits (si, sha, at, "offset", author_delta, signature, kind, flags, arrival, subject, files, changes)
-    SELECT ${si}, sha, at, "offset", author_delta, signature, kind, flags, arrival, subject, files, changes FROM s_commits
+    INSERT INTO index_commits (si, sha, at, "offset", author_delta, signature, kind, flags, arrival, subject, scope, files, changes)
+    SELECT ${si}, sha, at, "offset", author_delta, signature, kind, flags, arrival, subject, scope, files, changes FROM s_commits
     ON CONFLICT (si, sha) DO NOTHING`);
   const lines = (from: SQL) =>
     db.execute(sql`

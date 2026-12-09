@@ -1,0 +1,105 @@
+name: commitscape dependency watch
+description: >-
+  Keeps one issue listing the direct dependencies to act on (a known
+  vulnerability, or deprecated or archived at run time) or plan for
+  (abandoned, or majors behind), with why.
+branding:
+  icon: package
+  color: blue
+inputs:
+  version:
+    description: The version of the commitscape npm package to run.
+    default: latest
+  binary:
+    description: >-
+      A commitscape binary to run instead of the npm package, such as one
+      built earlier in the same job. Keep it outside the workspace, in
+      runner.temp for example: the action's checkout cleans the workspace.
+      Leave it empty to use the npm package.
+    default: ""
+  title:
+    description: The title of the issue.
+    default: Dependency watch
+  label:
+    description: The label the issue gets. It is created when the repository lacks it.
+    default: dependencies
+  fail-on:
+    description: >-
+      Fails the job, after the issue is written, when any dependency is at
+      this priority or above: act, or plan. Leave it empty never to fail.
+    default: ""
+  token:
+    description: >-
+      The token that reads the dependencies' repositories on GitHub and
+      writes the issue. It needs issues write.
+    default: ${{ github.token }}
+outputs:
+  flagged:
+    description: Whether any dependency is to act on or plan for, true or false.
+    value: ${{ steps.deps.outputs.flagged }}
+  issue:
+    description: The number of the issue written, empty when none was.
+    value: ${{ steps.issue.outputs.issue }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      with:
+        ref: ${{ github.event.repository.default_branch }}
+    - name: Read the dependencies
+      id: deps
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        BINARY: ${{ inputs.binary }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        GITHUB_TOKEN: ${{ inputs.token }}
+        COMMITSCAPE_CACHE_DIR: ${{ runner.temp }}/commitscape-cache
+        COMMITSCAPE_TELEMETRY: "0"
+      run: |
+        set -euo pipefail
+        out="$RUNNER_TEMP/commitscape-deps"
+        mkdir -p "$out"
+        if [ -n "$BINARY" ]; then
+          run=("$BINARY")
+        else
+          run=(npx --yes "commitscape@$VERSION")
+        fi
+        args=(deps --format markdown --flagged)
+        if [ -n "$FAIL_ON" ]; then
+          args+=(--fail-on "$FAIL_ON")
+        fi
+        status=0
+        "${run[@]}" "${args[@]}" > "$out/deps.md" || status=$?
+        if [ "$status" -ne 0 ]; then
+          if ! grep -q '^\*\*Dependency watch\.\*\*' "$out/deps.md"; then
+            exit "$status"
+          fi
+          echo "failing=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "failing=false" >> "$GITHUB_OUTPUT"
+        fi
+        if grep -q '^| Dependency |' "$out/deps.md"; then
+          echo "flagged=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "flagged=false" >> "$GITHUB_OUTPUT"
+        fi
+        cat "$out/deps.md" >> "$GITHUB_STEP_SUMMARY"
+    - name: Write the issue
+      id: issue
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        TITLE: ${{ inputs.title }}
+        LABEL: ${{ inputs.label }}
+        FLAGGED: ${{ steps.deps.outputs.flagged }}
+        DEPS: ${{ runner.temp }}/commitscape-deps/deps.md
+      run: bash "$GITHUB_ACTION_PATH/upsert.sh"
+    - name: Fail on priority
+      if: steps.deps.outputs.failing == 'true'
+      shell: bash
+      env:
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        echo "::error::A dependency is at priority $FAIL_ON or above; see the issue and the job summary."
+        exit 1

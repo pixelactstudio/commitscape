@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::column::Column;
 use crate::{AuthorId, FileId, Oid, PathId, SignatureId};
 
-pub const SCHEMA_VERSION: u32 = 11;
+pub const SCHEMA_VERSION: u32 = 13;
 
 pub const SUBJECT_CAP: usize = 200;
 
@@ -281,6 +281,7 @@ impl PersonTraits {
     pub const SAME_ACCOUNT: PersonTraits = PersonTraits(1 << 1);
     pub const BOT: PersonTraits = PersonTraits(1 << 2);
     pub const KEPT_APART: PersonTraits = PersonTraits(1 << 3);
+    pub const SAME_LOGIN: PersonTraits = PersonTraits(1 << 4);
 
     #[inline]
     pub fn contains(self, other: PersonTraits) -> bool {
@@ -293,7 +294,7 @@ impl PersonTraits {
     }
 
     pub fn merged(self) -> bool {
-        self.0 & (Self::SAME_NAME.0 | Self::SAME_ACCOUNT.0) != 0
+        self.0 & (Self::SAME_NAME.0 | Self::SAME_ACCOUNT.0 | Self::SAME_LOGIN.0) != 0
     }
 
     pub fn is_bot(self) -> bool {

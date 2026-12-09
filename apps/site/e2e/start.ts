@@ -3,7 +3,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import pg from "pg";
-import { fakeGitHub } from "./github.ts";
+import { fakeGitHub, REMOTES } from "./github.ts";
 
 const site = resolve(import.meta.dirname, "..");
 const root = resolve(site, "../..");
@@ -35,6 +35,15 @@ mkdirSync(join(remotes, "acme"), { recursive: true });
 symlinkSync(join(root, "fixtures", "ownership", ".git"), join(remotes, "acme", "ownership.git"));
 symlinkSync(join(root, "fixtures", "ownership", ".git"), join(remotes, "acme", "slow.git"));
 symlinkSync(join(root, "fixtures", "coupling", ".git"), join(remotes, "acme", "private-thing.git"));
+symlinkSync(join(root, "fixtures", "tags", ".git"), join(remotes, "acme", "tags.git"));
+symlinkSync(join(root, "fixtures", "rhythm", ".git"), join(remotes, "acme", "rockets.git"));
+symlinkSync(join(root, "fixtures", "merges", ".git"), join(remotes, "acme", "fuel.git"));
+symlinkSync(join(root, "fixtures", "tags", ".git"), join(remotes, "acme", "engines.git"));
+symlinkSync(join(root, "fixtures", "rhythm", ".git"), join(remotes, "acme", "boosters.git"));
+for (const [id, dir] of Object.entries(REMOTES)) {
+  mkdirSync(join(remotes, id.split("/")[0] ?? ""), { recursive: true });
+  symlinkSync(dir, join(remotes, `${id}.git`));
+}
 const app = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const appPublic = app.publicKey.export({ type: "spki", format: "pem" }).toString();
 
@@ -54,7 +63,7 @@ const builderEnv = {
   COMMITSCAPE_REAL: bin,
   WORK_DIR: work,
   GIT_BASE: `file://${remotes}`,
-  TIME_LIMIT_SECONDS: "4",
+  TIME_LIMIT_SECONDS: process.env.E2E_TIME_LIMIT_SECONDS ?? "4",
   MAX_REPOSITORY_MB: "3000",
   SEED_LANGUAGES: "Shell",
   SEED_PER_LANGUAGE: "5",

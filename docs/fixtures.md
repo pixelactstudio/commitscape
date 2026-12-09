@@ -140,6 +140,29 @@ nothing the branch commits did not already record. Recording only what differs
 from every parent keeps the facts that are real (conflict resolutions, see
 `conflict` below) and drops the replay.
 
+## `stray`: an unmerged branch and a rebased copy of a commit
+
+```
+day 0  main 0   Alice   main.txt
+day 1  main 1   Alice   main.txt     <- wip branches from here
+day 2  wip 2    Carol   wip.txt      (on wip only)
+day 3  notes 3  Bob     notes.txt    (on wip only)
+day 4  main 4   Alice   main.txt
+day 5  notes 3  Bob     notes.txt    (cherry-picked onto main: written day 3, committed day 5)
+```
+
+`main` is HEAD; `wip` is left unmerged. The Index holds all six commits; the
+Mainline is the four `git rev-list main` lists. Expected over the Mainline,
+anchored at day 5:
+
+- Commits 4, merges 0; people 2 (Alice and Bob); left out: 2 commits and 1
+  person (Carol, whose only commit is on `wip`).
+- Churn: `main.txt` 3, `notes.txt` 1. `wip.txt` has none and no first or last
+  change; `notes.txt` was first and last changed on day 5, when its copy
+  reached `main`, not on day 3.
+- Without the Mainline (every ref counted) `notes.txt` would show 2 commits
+  and Carol would be one of 3 people.
+
 ## `conflict`: a merge that resolves a conflict and adds a file
 
 ```

@@ -19,6 +19,7 @@ dist/
 .turbo/
 test-results/
 playwright-report/
+apps/site/screens/
 
 /result
 /result-*

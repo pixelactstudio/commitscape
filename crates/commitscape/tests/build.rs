@@ -103,7 +103,7 @@ fn build_writes_the_export_the_pack_and_the_meta_from_one_reading() {
     );
 
     let manifest = json(&out.join("manifest.json"));
-    assert_eq!(manifest["format"], 4);
+    assert_eq!(manifest["format"], 5);
     assert_eq!(manifest["full"], true);
     assert_eq!(manifest["lines"], true);
     assert_eq!(manifest["lines_counted"], 6);
@@ -120,7 +120,7 @@ fn build_writes_the_export_the_pack_and_the_meta_from_one_reading() {
     }
     let commits = rows(&out.join("commits.tsv"));
     assert_eq!(commits.len(), 7);
-    assert!(commits.iter().all(|c| c.len() == 13));
+    assert!(commits.iter().all(|c| c.len() == 14));
     assert!(rows(&out.join("mainline.tsv")).is_empty());
     assert!(rows(&out.join("lines.tsv")).is_empty());
     let mainline: Vec<Vec<String>> = commits
@@ -275,6 +275,36 @@ fn build_writes_the_export_the_pack_and_the_meta_from_one_reading() {
         .collect();
     assert!(!people.is_empty());
     assert_eq!(meta["people"], Value::Array(people));
+}
+
+#[test]
+fn build_writes_the_head_sections_with_no_address_in_them() {
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let out = dir.path().join("out");
+    commitscape(
+        &[
+            "build",
+            "--offline",
+            "--no-lines",
+            "--no-cache",
+            "--anchor",
+            "1706745600",
+            "--out",
+        ],
+        &[&out, &fixture("lines")],
+    );
+    let text = std::fs::read_to_string(out.join("sections.json")).expect("written");
+    assert!(!text.contains('@'), "{text}");
+    let sections: Value = serde_json::from_str(&text).expect("JSON");
+    let keys: Vec<&str> = sections
+        .as_object()
+        .map(|o| o.keys().map(String::as_str).collect())
+        .unwrap_or_default();
+    assert_eq!(keys, commitscape_report::sections::HEAD_KEYS);
+    let affiliation = &sections["/api/affiliation?"];
+    assert_eq!(affiliation["lead"], "example.com");
+    assert_eq!(affiliation["domains"][0]["people"], 2);
+    assert_eq!(affiliation["domains"][0]["share"], 1.0);
 }
 
 #[test]

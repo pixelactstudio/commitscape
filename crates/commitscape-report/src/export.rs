@@ -13,7 +13,7 @@ use serde::Serialize;
 
 use crate::api;
 
-pub const FORMAT: u32 = 4;
+pub const FORMAT: u32 = 5;
 
 const REACHABLE: u8 = 8;
 
@@ -308,6 +308,10 @@ fn write_commits(
             .array(changes.iter().map(|ch| Some(ch.file.0)))
             .array(changes.iter().map(|ch| Some(change_code(ch.kind))));
         lines_of(&mut out, changes, settled(e, at));
+        match commitscape_core::scope_of(index.subject_of(c)) {
+            Some(scope) => out.text(&scope),
+            None => out.null(),
+        };
         out.end()?;
     }
     out.finish()
@@ -506,12 +510,13 @@ struct Snapshot {
 }
 
 fn write_snapshot(dir: &Path, e: &Export<'_>) -> std::io::Result<()> {
-    let a = Analysis::new(e.index, Window::all(e.anchor), e.options);
+    let a = Analysis::on(e.index, e.mainline.bits, Window::all(e.anchor), e.options);
+    let totals = a.totals();
     let snapshot = Snapshot {
-        commits: e.index.span.commits,
-        merges: e.index.span.merges,
-        oldest: e.index.span.oldest,
-        newest: e.index.span.newest,
+        commits: totals.commits,
+        merges: totals.merges,
+        oldest: totals.first_commit,
+        newest: totals.last_commit,
         languages: a
             .languages()
             .languages
@@ -539,6 +544,7 @@ fn write_snapshot(dir: &Path, e: &Export<'_>) -> std::io::Result<()> {
         release_shas: e
             .release_commits
             .iter()
+            .filter(|(name, _)| commitscape_core::is_release(name))
             .map(|(name, commit)| (name.clone(), commit.to_hex()))
             .collect(),
     };
@@ -749,11 +755,11 @@ mod tests {
             .any(|l| l.contains("feat: first\\ttabbed \\\\ line")));
         assert!(commits
             .iter()
-            .all(|l| l.starts_with("\\\\x") && l.split('\t').count() == 13));
+            .all(|l| l.starts_with("\\\\x") && l.split('\t').count() == 14));
         let columns: Vec<&str> = commits[1].split('\t').collect();
         assert_eq!(columns[6], "8");
         assert_eq!(columns[7], (DAY0 + 2 * DAY).to_string());
-        assert_eq!(&columns[11..], ["\\N", "\\N"]);
+        assert_eq!(&columns[11..], ["\\N", "\\N", "\\N"]);
         assert!(lines(&dir, "mainline.tsv").is_empty());
         assert!(lines(&dir, "lines.tsv").is_empty());
         assert_eq!(lines(&dir, "files.tsv").len(), 3);
@@ -775,7 +781,7 @@ mod tests {
         let manifest: serde_json::Value =
             serde_json::from_slice(&std::fs::read(dir.join("manifest.json")).expect("read"))
                 .expect("JSON");
-        assert_eq!(manifest["format"], 4);
+        assert_eq!(manifest["format"], 5);
         assert_eq!(manifest["mark"], "a mark");
         assert_eq!(manifest["changes_only"], false);
         let _ = std::fs::remove_dir_all(dir);
@@ -866,7 +872,7 @@ mod tests {
         assert_eq!((m.lines_counted, m.lines_left), (3, Some(0)));
         assert!(lines(&dir, "commits.tsv")
             .iter()
-            .all(|l| !l.ends_with("\\N\t\\N")));
+            .all(|l| !l.ends_with("\\N\t\\N\t\\N")));
         let _ = std::fs::remove_dir_all(dir);
     }
 

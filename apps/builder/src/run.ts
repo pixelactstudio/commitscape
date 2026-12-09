@@ -202,7 +202,8 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
     if (accounts) args.push("--accounts", accounts);
     const seed = phase === "full" && req.forkOf ? await lineStoreOf(cfg, req.forkOf, join(scratch, "lines-from")) : null;
     if (seed) args.push("--lines-from", seed);
-    if ((await deps.packFormat?.()) === 2) args.push("--pack-format", "2");
+    const format = await deps.packFormat?.();
+    if (format === 2 || format === 3) args.push("--pack-format", String(format));
     if (appendable(before)) {
       const frontier = join(scratch, `${phase}.frontier`);
       await writeFile(frontier, before.frontier.join("\n"));

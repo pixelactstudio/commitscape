@@ -319,7 +319,7 @@ fn rhythm_keeps_each_authors_clock_and_what_each_message_says() {
             (-420, (2024, 1, 6, 2, 5), Docs),
             (0, (2024, 1, 3, 14, 0), Refactor),
             (0, (2024, 1, 7, 12, 0), Revert),
-            (60, (2024, 1, 8, 8, 0), Other),
+            (60, (2024, 1, 8, 8, 0), Docs),
         ]
     );
     let rebased = idx.commits.get(3).expect("the fourth commit");

@@ -1,0 +1,1 @@
+ALTER TABLE "index_commits" ADD COLUMN "scope" text;

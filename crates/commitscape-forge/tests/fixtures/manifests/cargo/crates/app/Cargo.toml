@@ -1,0 +1,21 @@
+[package]
+name = "acme-app"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde.workspace = true
+acme-core = { workspace = true }
+itoa = "1.0.11"
+json = { package = "serde_json", version = "1.0.133" }
+local = { path = "../local" }
+patched = { git = "https://github.com/acme/patched" }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.164"
+
+[dev-dependencies]
+insta = { version = "1.41.1", features = ["json"] }
+
+[build-dependencies]
+cc = "1.2.1"

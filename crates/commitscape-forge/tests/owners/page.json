@@ -1,0 +1,1 @@
+{"data":{"repositoryOwner":{"repositories":{"pageInfo":{"hasNextPage":true,"endCursor":"Y3Vyc29yOjI="},"nodes":[{"nameWithOwner":"acme/rockets","isPrivate":false,"isArchived":false,"pushedAt":"2025-11-30T12:00:00Z"},{"nameWithOwner":"acme/vault","isPrivate":true,"isArchived":true,"pushedAt":null}]}}}}

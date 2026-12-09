@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { now, schema } from "@commitscape/server";
 import { testDb } from "#/test/deps";
 import type { Profile } from "@commitscape/data";
-import { assemble, CLOCK_RETRY, localSlot, upgraded, lookupProfile, NotRead, PROFILE_FOR, readProfile, searchPrs, STORED_ONLY, type ProfileViewer } from "./profiles";
+import { assemble, CLOCK_RETRY, localSlot, upgraded, lookupProfile, NotRead, PROFILE_FOR, readProfile, searchPrs, STORED_ONLY, TOKEN_LOST, type ProfileViewer } from "./profiles";
 
 const repo = (nameWithOwner: string, isPrivate = false, language = "Rust") => ({ nameWithOwner, isPrivate, stargazerCount: 10, primaryLanguage: { name: language, color: "#dea584" } });
 const who = (login: string, type = "User") => ({ __typename: type, login, avatarUrl: `https://a/${login}` });
@@ -118,7 +118,7 @@ function fakeGitHub(answers: { owner?: unknown; clock?: () => Response | Promise
   return { asked, tokens, fetcher };
 }
 
-const member: ProfileViewer = { login: async () => null, token: async () => null, member: async () => true };
+const member: ProfileViewer = { login: async () => null, token: async () => "ghu_member", member: async () => true };
 const visitor: ProfileViewer = { login: async () => null, token: async () => null };
 const as = (login: string, token: string): ProfileViewer => ({ login: async () => login, token: async () => token });
 
@@ -157,7 +157,7 @@ describe("a Profile from GitHub", () => {
     expect(p.clock?.week?.[2]?.[23]).toBe(1);
     expect(p.clock?.week?.[3]?.[9]).toBe(1);
     expect(p.clock?.week?.flat().reduce((a, b) => a + b, 0)).toBe(3);
-    expect(gh.tokens.every((t) => t === "Bearer site")).toBe(true);
+    expect(gh.tokens.every((t) => t === "Bearer ghu_member")).toBe(true);
   });
 
   test("the person themselves sees their private work by name, read with their own token", async () => {
@@ -204,18 +204,18 @@ describe("a Profile from GitHub", () => {
     expect(gh.asked).toHaveLength(asked);
   });
 
-  test("the Site's token reads a person once for the lookup and the Profile together, and a visitor's own token is spent apart", async () => {
+  test("someone signed in reads a person with their own token, never the Site's, and each visitor's token is spent apart", async () => {
     const gh = fakeGitHub();
     const db = await testDb();
     const deps = { db, github: { api: "http://github.test", token: "site", fetcher: gh.fetcher } };
     await lookupProfile(deps, member, "alice");
     await readProfile(deps, member, "alice");
-    expect(gh.asked.filter((a) => a === "owner")).toHaveLength(1);
-    expect(gh.tokens.every((t) => t === "Bearer site")).toBe(true);
+    expect(gh.tokens.length).toBeGreaterThan(0);
+    expect(gh.tokens.every((t) => t === "Bearer ghu_member")).toBe(true);
     await db.delete(schema.profiles);
     await readProfile(deps, as("bob", "ghu_bob"), "alice");
-    expect(gh.asked.filter((a) => a === "owner")).toHaveLength(2);
     expect(gh.tokens.at(-1)).toBe("Bearer ghu_bob");
+    expect(gh.tokens).not.toContain("Bearer site");
   });
 
   test("a name GitHub does not know, an organization, and a name that cannot be a login", async () => {
@@ -227,9 +227,11 @@ describe("a Profile from GitHub", () => {
     expect(await lookupProfile({ db, github: { api: "http://github.test", token: "t", fetcher: org.fetcher } }, member, "-x")).toMatchObject({ status: "not_found", requests: 0 });
   });
 
-  test("with no token at all it says how to get one", async () => {
+  test("someone signed in whose GitHub token is lost is asked to sign in again, and the Site's token is not spent for them", async () => {
     const gh = fakeGitHub();
-    await expect(readProfile({ db: await testDb(), github: { api: "http://github.test", fetcher: gh.fetcher } }, member, "alice")).rejects.toThrow("Sign in with GitHub");
+    const lost: ProfileViewer = { ...member, token: async () => null };
+    await expect(readProfile({ db: await testDb(), github: { api: "http://github.test", token: "site", fetcher: gh.fetcher } }, lost, "alice")).rejects.toMatchObject({ status: 401, message: TOKEN_LOST });
+    expect(gh.asked).toEqual([]);
   });
 });
 

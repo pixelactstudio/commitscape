@@ -11,8 +11,16 @@ The number of commits touching a file within the active Window. Merge Commits an
 _Avoid_: activity, edits, changes, revisions.
 
 **Change Coupling**:
-The tendency of two files to appear in the same commit. Reported symmetrically as a Jaccard degree, and directionally as the probability that one changes given the other did.
+The tendency of two files to appear in the same commit. Reported symmetrically as a Jaccard degree, and directionally as the probability that one changes given the other did. A pair counts when both files changed in at least the support's commits (5) together and its degree is at least 0.15; it is strong from 0.5, moderate from 0.3 and weak below. Lists show strong and moderate pairs unless weak ones are asked for (`strength=weak` or `all`). Each pair says whether its files are in different folders and its Coupling Kind; pairs across folders and pairs in one folder are listed apart. For one file, what it changes with is read from that file's own commits instead: each file in at least the support's commits with it and in at least 15% of them, as that share, so a busy file still has partners.
 _Avoid_: logical coupling, dependency, correlation, co-change.
+
+**Coupling Kind**:
+What a coupled pair is: a test with the source it tests (one file has the Test Role, the other not, and the test's name, without its test words such as `-test`, `_spec`, `Test` or `test_` and everything after its first dot, is the source's name, or ends or starts with it when that is six letters or more), two files of one Coupling Group, or a pair.
+_Avoid_: pair type.
+
+**Coupling Group**:
+At least three files in which every two have a Change Coupling degree of 0.8 or more: files that all change together, such as the forks of one config or a folder of fixtures. Found greedily from the file with the most such partners; a file is in one group at most. A group is one row (its deepest common folder, its files, how many commits touched all of them and how many touched any) and its pairs are left out of the pair lists.
+_Avoid_: cluster, clique.
 
 **Ownership**:
 The distribution of commit counts by Author across a directory within the Window, counting commits that touched a file people wrote under that directory. Merge Commits and Bulk Commits are excluded. Commit-weighted, never line-weighted — a distinction the tool states rather than hides.
@@ -26,6 +34,29 @@ _Avoid_: truck factor, key person risk.
 Someone who made at least three commits in the last 90 days: who keeps a project going now. Not a role anyone was given.
 _Avoid_: owner, core team, admin.
 
+**Active** (of a person):
+An Author Identity with a non-Merge Commit on the Mainline in the 180 days up to the anchor. Bots are never ranked, or listed as owners, reviewers or contributors. Maintainers, CODEOWNERS owners, Knowledge Islands and `review`'s reviewers are Active people.
+_Avoid_: current, recent, still around.
+
+**Quiet** (of a person):
+An Author Identity whose last non-Merge Commit on the Mainline is 180 to 365 days before the anchor: not Active, but not Gone. Code mostly theirs is a warning beside code whose owners left, not part of it. Not to be confused with a repository's Quiet status in Vitals.
+
+**Gone** (of a person):
+An Author Identity with no non-Merge Commit on the Mainline in the 365 days up to the anchor. Code whose owners left counts Gone people's share. Every owner row (Risk's owners, People rows, a Person, a Release's people) says Active, Quiet or Gone with the date of the last commit.
+_Avoid_: left, departed (for the person; "owners left" names the folder list).
+
+**Presence**:
+Which of Active, Quiet or Gone a person is at a moment: the anchor for Vitals, Risk's owners and CODEOWNERS, the end of the Window for People, a Person and a Release's people. Measured from their last non-Merge Commit on the Mainline; Bots have none.
+_Avoid_: status (a repository's), activity.
+
+**Joined, came back, went quiet** (People over time):
+A person joins with their first non-Merge Commit on the Mainline, goes quiet when 180 days pass after a commit with no next one (the moment they stop being Active), and comes back with their next commit after that. People count these per month of the Window, with the people Active at each month's end. Tenure is the time from a person's first commit to their last, up to the Window's end. Bots are left out.
+_Avoid_: churned, retained, attrition.
+
+**Bus Factor set**:
+The fewest people who together made more than 80% of a Window's non-Merge Commits (Bots aside), named, most commits first. Over the last year their number is Vitals' Bus Factor.
+_Avoid_: core team, key people.
+
 **Staleness**:
 Time since the last commit touching a file, reported in buckets. Unlike Churn, it counts Bulk Commits — a file that was touched was touched.
 _Avoid_: age, freshness, last modified.
@@ -33,6 +64,62 @@ _Avoid_: age, freshness, last modified.
 **Code Age**:
 The distribution of surviving code by the quarter in which it was introduced. Until line-level history exists it is measured per file: each file's lines count toward the quarter the file first appeared. Distinct from Staleness, which is per-file and backward-looking from now.
 _Avoid_: code lifetime, Surviving Lines (a different, line-level measure).
+
+**Hotspot**:
+A file at HEAD of class Source (not a Prose File, Generated File or lockfile) with Churn of at least 3 in the Window, whose Churn and lines are both at or above the 75th percentile of the Source files at HEAD with Churn of at least 1. Hotspots are ranked by Churn times lines (the score), or by Churn times Complexity when asked (`rank=complexity`). A Hotspot has a Role; the Risk map lists code ones unless asked for others, and says how many of each other Role there are.
+_Avoid_: hot file, risky file, churn hotspot.
+
+**Complexity**:
+How deeply a file at HEAD is indented, standing in for how hard it is to read: the sum over its non-blank lines of each line's indentation level (tabs, or spaces in the file's own indentation unit), with the mean level per non-blank line beside it as the figure that does not grow with size. Measured for Source files only.
+_Avoid_: cyclomatic complexity (not measured), difficulty.
+
+**Role**:
+What a file is for, read from its path alone: dependencies (a manifest or lockfile), CI (`.github/workflows/`, `.gitlab-ci.yml` and the like), test (in a `test`, `tests`, `__tests__`, `spec`, `e2e`, `testdata`, `fixtures`, `__fixtures__`, `__snapshots__` or `__mocks__` folder, or named `*.test.*`, `*-test.*`, `*_test.*`, `*.spec.*`, `*-spec.*`, `*_spec.*`, `test_*`, `*.expect.*` or `*.snap`), docs (in a `docs` folder, or Markdown, reStructuredText, AsciiDoc or text), else code; the first that fits. Every row of an answer that names a file says its Role.
+_Avoid_: file type, kind (a Commit Kind is about commits).
+
+**List total**:
+Every list in an answer says how many rows it has before it was cut to a page (`lists.<name>.total`), and can be asked for another page, order, path prefix or Roles. A Shared Report holds each list's first page only, and says so, except the Releases list, which it holds whole.
+_Avoid_: count (of a page), top N as a finding.
+
+**Knowledge Island**:
+A folder in the Window with a Bus Factor of 1 (one person holds more than 80% of its commits) and at least 10 commits, whose holder is Active. A folder whose holder is no longer Active is code whose owners left, not an island.
+_Avoid_: silo, single point of failure.
+
+**Area**:
+How the Risk map names a stretch of code that shares a verdict (owners left, owners quiet, led by one person): one folder, never the root. Where a folder right inside a listed one holds at least 80% of its Source lines and has the same verdict, the inner one stands for both, so one area is not listed at every depth; a folder inside a listed area is never listed again.
+_Avoid_: module, component.
+
+**Main owner**:
+Of a file: the person with the most non-merge, non-bulk commits on the Mainline that changed it over the whole history. The Risk summary sorts code lines by their file's main owner's state (Active, Quiet, Gone, or nobody when no person ever changed it), so nested folders never count a line twice. Of a Hotspot: the person with the most of its commits in the Window.
+_Avoid_: author, blame owner.
+
+**File table**:
+One row per file at HEAD for a Window: its Role, class, lines and Complexity, its Churn, fix commits and authors in the Window, when the Mainline first and last changed it, whether it is a Hotspot, and its main owner with whether they are Active, Quiet or Gone at the Window's end. It is paged, sorted and filtered by path prefix and Role like every list.
+_Avoid_: file list, inventory.
+
+**Risk trend**:
+The Risk map over time, one point per calendar quarter from the Mainline's first commit to the anchor: its commits (Merge Commits aside) and the people who made them, the Bus Factor of the year up to the quarter's end, the people Active at its end, those whose first commit fell in it, those who stopped being Active in it (went quiet), and the Knowledge Islands of the year up to its end. Knowledge Islands count only folders of files still at HEAD.
+_Avoid_: risk history, risk score.
+
+**Affiliation**:
+Who does a repository's work, by the domains of the addresses people commit with: over the non-Merge, non-Bot commits of the last 365 days, each person counts once, under the domain of the address they used most. Personal domains (`gmail.com`, `users.noreply.github.com` and the like) count as personal. A domain is listed when it has at least 2 people and at least 5% of the commits; a repository is company-led when its top domain holds at least 50% of the commits, else community. No address is ever shown.
+_Avoid_: company, employer, sponsor.
+
+**Direct dependency**:
+A package declared in one of a repository's manifests at HEAD, counted once per ecosystem and name, with every manifest that declares it. Dependencies of dependencies are not listed.
+_Avoid_: package, requirement, transitive dependency.
+
+**Behind**:
+How far a Direct dependency's version in use (the lockfile's, else an exact one in the manifest) is from the latest stable release on its registry: by majors, minors or patches (a leading 0 counts the next number as the major), how many stable releases came between, and how many days the latest came after it. A range in the manifest only says whether it allows the latest major.
+_Avoid_: outdated, stale, drift.
+
+**Priority**:
+What to do about a Direct dependency, with its reasons: act (a known vulnerability in the version in use, or deprecated or archived at run time), plan (deprecated or archived in development, abandoned at run time, or two or more majors behind at run time), watch (one person, quiet, abandoned in development, or a major behind), fine, or unknown when neither its upstream nor its versions are known.
+_Avoid_: severity, risk score, health.
+
+**Manifest history**:
+Every commit on the default branch that changed a manifest, over the whole history: when each Direct dependency was first added and by whom, when one was removed (no manifest holds it any more), and each bump of its version, with how many of those bumps a Bot made.
+_Avoid_: dependency churn, upgrade log.
 
 ### What we measure it over
 
@@ -53,12 +140,36 @@ A repository's Index at one head as the engine service reads it, with its people
 _Avoid_: snapshot, bundle, cache, export.
 
 **Mainline**:
-The commits of a Stored Index that the default branch holds: every commit reachable from HEAD, and among them the first-parent line, the commits HEAD itself went through. The Stored Index also holds commits only other branches and tags reach, which never reached the default branch; the Mainline tells them apart. A Build brings it up to date from the commits added since, walking only the new part of the first-parent line, and works it out again whole when that line no longer runs through the head it was last worked out for, since a merge can bring older commits into it.
+The commits of a Stored Index that the default branch holds: every commit reachable from HEAD, and among them the first-parent line, the commits HEAD itself went through. The Stored Index also holds commits only other branches and tags reach, which never reached the default branch; the Mainline tells them apart. A Build brings it up to date from the commits added since, walking only the new part of the first-parent line, and works it out again whole when that line no longer runs through the head it was last worked out for, since a merge can bring older commits into it. Every number of a Report counts the Mainline only: its totals, people, Windows, Maintainers, Ownership, Churn, Change Coupling, Risk, CODEOWNERS and when a file was first and last changed. Commits only other branches reach belong to Branches and pull requests and to a lookup by sha; the Overview says how many commits and people it left out for that, and the Commit List marks each commit as on the default branch or not and shows the default branch's unless asked for every branch. For a run of the CLI on a local repository, the default branch is the branch checked out (HEAD); for `review`, the base branch. When no Mainline is known (a repository without HEAD), every commit counts.
 _Avoid_: main branch, trunk, reachable commits.
 
 **Main Arrival**:
 When a commit of the Mainline reached the default branch: the committer time of the first-parent commit that brought it there. A commit on the first-parent line arrives by itself; a commit made on a branch arrives with the merge that first brought it in, however long before it was written.
 _Avoid_: merge date, landing, integration time.
+
+**Release range**:
+The commits a release brought, from a base tag to a tag: the commits the tag reaches that the base does not. When both tags are on the Mainline, base first and reached by the tag, these are the Mainline commits whose Main Arrival is later than the base commit's and no later than the tag commit's. The default base is the stable tag of the same Tag family with the highest version below the tag's that the tag reaches (the highest it reaches when none is lower; without the commits' parents, the one that arrived before it). A tag with no base brings every commit it reaches. A base the tag does not reach is still answered, and the release says the two diverged. A first-time contributor made no commit the base reaches. Lines Changed are counted on the Mainline first; a release holding commits off it whose lines are not counted shows none and says so.
+_Avoid_: changelog, diff, tag range.
+
+**Tag family**:
+The tags named by the same text before their version: `eslint-plugin-react-hooks@7.1.1` and `cli-v1.2.3` are each a package's family; tags named by a version alone (`v19.1.0`, `15.2.0`) are the plain family. The main family is the plain one when there is one, else the one with the most stable tags; the Releases list shows it by default. A tag with no version (`status`) has no family.
+_Avoid_: tag prefix, package tags.
+
+**Channel**:
+Whether a tag is a stable release or a pre-release: a pre-release has a part after its numbers (`-rc.1`, `-beta`, `-alpha`, `-canary`, `-next`, `-experimental`) or is all zeros (`0.0.0-…`). Only stable tags are default bases unless a pre-release base is asked for (`channel=pre-release` on a release: the newest earlier pre-release of the family, `1.2.0-rc.1` before `1.2.0-rc.2` before `1.2.0`); the Releases list shows stable tags by default. A tag's Release line is its major and minor number (`19.1`), and its step is major, minor or patch from its base.
+_Avoid_: prerelease flag, stability.
+
+**Release event**:
+One release as the release rhythm counts it: a stable tag of the main family, with every such tag less than 24 hours after the one before it counted in the same event, so patch tags pushed together on several release lines are one event. The typical gap is the median gap between events, in the last 365 days in Vitals, Compare and Org, and also over the whole history in the Releases summary. The Releases summary also counts events per year for each Channel, and how many patch releases came within 7 days of the release they patch.
+_Avoid_: release day, tag date.
+
+**Released in**:
+The first release that holds a commit, by ancestry: the oldest tag that reaches it. The first stable release of the main family is named first, and the first tag of any family or Channel beside it. A pull request is released in the release that holds the commit it was merged as.
+_Avoid_: shipped in, deployed in.
+
+**Unreleased work**:
+The Release range of HEAD from the newest stable tag of the main family on the Mainline: its commits, people, and how many days the oldest of them has waited since its Main Arrival.
+_Avoid_: pending changes, next release.
 
 **Changeset**:
 The set of files a single commit touched, along with how each was touched. The Index stores Changesets rather than aggregates, which is what makes the Window changeable without re-reading the repository. A Merge Commit's Changeset holds only the files it changed relative to every parent, such as a conflict resolution, never the branch it merged.
@@ -76,16 +187,20 @@ _Avoid_: merge, pull request.
 A commit touching more than a configured number of files. Excluded from Churn, Change Coupling and Ownership because reformats, lockfile regenerations, and vendored drops would otherwise dominate every ranking, and its Lines Changed are never counted.
 _Avoid_: large commit, mega commit, noise.
 
+**Commit size**:
+How many files a non-Merge Commit changed (its Changeset), shown in ranges, as the median and 90th percentile per week or month, and with the Bulk Commits marked. A person's commits on the People screen count Bulk Commits; the Risk map leaves them out.
+_Avoid_: diff size, PR size.
+
 **File Identity**:
 The identity of a file across its history, preserved through exact renames so that moving a file does not sever its past. A file lives at one path at a time. A file created later at a path another file moved away from is a different file; a file deleted and re-added at the same path is the same file.
 _Avoid_: path, filename, file key.
 
 **Author Identity**:
-A single person, resolved from the several Signatures they have committed under (ADR-0011): the repository's own mailmap, the same address in any case, GitHub's noreply addresses by account number, addresses GitHub links to one account, and the same full name. The last two are Merges, shown and undoable; anything less certain, such as a one-word name, is surfaced as a suspected duplicate rather than merged.
+A single person, resolved from the several Signatures they have committed under (ADR-0011): the repository's own mailmap, the same address in any case, GitHub's noreply addresses by account number, addresses GitHub links to one account, the same full name, and a login named by a person who has none. The last three are Merges, shown and undoable; anything less certain, such as a one-word name, is surfaced as a suspected duplicate rather than merged.
 _Avoid_: author, committer, contributor, user.
 
 **Merge** (of identities):
-Joining two addresses into one Author Identity on evidence weaker than the address itself: the same GitHub account, or the same full name of two or more words that is not a placeholder. Every Merge is shown on the person ("merged 2 identities"), and the user can undo it; the undo is kept in the cache directory, never in the repository. Not to be confused with a Merge Commit.
+Joining two addresses into one Author Identity on evidence weaker than the address itself: the same GitHub account, the same full name of two or more words that is not a placeholder, or a person with no GitHub login whose name, or the part of an address before the `@`, is another person's login (case aside) in the same repository, when it names exactly one such person. A noreply address `12345+login@users.noreply.github.com` gives its login. Every Merge is shown on the person ("merged 2 identities"), and the user can undo it; the undo is kept in the cache directory, never in the repository. Not to be confused with a Merge Commit.
 _Avoid_: dedupe, alias, link.
 
 **Bot**:
@@ -105,8 +220,12 @@ The day a commit entered history, on its author's calendar. It is what places a 
 _Avoid_: commit date, merge date.
 
 **Commit Kind**:
-What a commit says it is, read from a conventional commit subject (`feat:`, `fix:`, `docs:` and the rest) or from a revert. A commit whose message follows no convention is Other; the tool does not guess from prose.
+What a commit is (feature, fix, docs, refactor, test, performance, style, build, chore, revert or other), the first of these that tells: a conventional prefix (`feat:`, `fix(parser):`); `Revert "…"`; the first word of the subject once a leading Commit Scope is taken off (Fix, Add, Remove, Bump, Docs, Test, Optimize and their kin); the Roles of the files it changed (only tests is test, only docs is docs, only CI or dependency files is build). A commit none of these tells is Other, and a Merge Commit is always Other. Answers that count kinds say how many were told by prefix, by first word, by files, and how many not at all.
 _Avoid_: commit type, category, label.
+
+**Commit Scope**:
+The part of the code a commit names before its message: the scope of a conventional prefix (`fix(parser):` gives `parser`) or a leading one (`[DevTools] Fix …`, `mm/slab: fix …`), a short word or path, kept in lower case. A sentence with a colon in it (`Fix crash: when …`) has none.
+_Avoid_: component, subsystem, area (an area is a folder).
 
 **Prose File**:
 A file a person wrote to be read rather than run: Markdown, reStructuredText, AsciiDoc, plain text. Counted in Churn, Ownership and Change Coupling, but never among the largest files, since size measures code.
@@ -119,7 +238,7 @@ _Avoid_: artifact, build output, ignored file.
 ### What we produce
 
 **Overview**:
-The screen a Report opens on: the repository's story at a glance. Its size, age and languages, how the Window's commits fell over time, who wrote them, and facts worth sharing.
+The screen a Report opens on: the repository's story at a glance. Its size, age and languages, how the Window's commits fell over time, who wrote them, and facts worth sharing. Its files are those at HEAD less Generated Files, vendored and binary ones, which it counts apart; the Code window lists every file in the tree.
 _Avoid_: dashboard, home, summary.
 
 **Map**:
@@ -139,15 +258,35 @@ A repository's story told screen by screen (the Overview, Activity, People, a pe
 _Avoid_: export, snapshot, dump.
 
 **Shared Report**:
-A Report someone uploaded from their own machine, with `commitscape share` or a bare `commitscape`, so another browser can open it, locked with a key that exists only in its link. The Site stores it without being able to read it; its Commit List stays inside it and is searched in the browser. It expires after hours, and anyone with the link can delete it.
+A Report someone uploaded from their own machine, with `commitscape share` or a bare `commitscape`, so another browser can open it, locked with a key that exists only in its link. The Site stores it without being able to read it; its Commit List stays inside it and is searched in the browser. It expires after hours, and anyone with the link can delete it. It holds every Section for every Window (the Risk map ranked both ways, and the Risk map of each of a Window's 30 busiest people if they left), each list's first page with its total, the Releases list whole with the Release of its newest 20 tags (each row says whether its Release is held, `detail`), and which release holds each of the newest 100 commits. It must stay under 25 MB.
 _Avoid_: session, tunnel, upload, snapshot.
 
+**Section**:
+One answer of a Report under one name, its path (`/api/risk`), drawn the same way on the Site and in a Shared Report, and printed as the same JSON by `commitscape get <path>` from a local repository. Most are worked out from the history at a head, for a Window or for the whole of it; a Head Section and a Gathered Section are the two kinds that need more.
+_Avoid_: widget, panel, module, endpoint.
+
+**Head Section**:
+A Section worked out when the history is read, from what a Pack does not keep, such as people's email addresses, and kept with the Report's head. Affiliation is one.
+_Avoid_: precomputed section, build section.
+
+**Gathered Section**:
+A Section read from outside the history (GitHub, package registries) and from the manifests and the CODEOWNERS file at HEAD, which can change while the head does not. It is read again when it is a day old; a Shared Report holds it as it was read when it was written, or without it when nothing outside was asked.
+_Avoid_: live data, external data, fetched section.
+
+**Vitals**:
+Whether a repository is still kept, at a glance: its status, its Maintainers and Bus Factor, how often it releases (Release events in the last year and the median gap between them), how much of its code is older than a year, its commits and people over 24 months, the share of the last year's changes to code files that the busiest 20% of them took, and its code lines by whether their main owner is Active, Quiet or Gone. Its status is Active with at least one Maintainer, Quiet with a commit in the last 365 days but no Maintainer, Abandoned with no commit in 365 days (shown as "No commits in a year", since a finished library may still be looked after), and Archived, over all three, when GitHub says it is archived.
+_Avoid_: health score, repository health, grade.
+
+**CODEOWNERS check**:
+The repository's own CODEOWNERS file (in `.github/`, the root or `docs/`, as GitHub looks) set against its history in a Window: the share of the files at HEAD whose deciding rule (the last that matches) names an owner, each owner it names with whether they are still Active (a team cannot be checked from commits), and the folders the CODEOWNERS rules worked out from the commits give owners to where the file names none of them.
+_Avoid_: CODEOWNERS audit, CODEOWNERS lint.
+
 **Commit List**:
-One short row per commit (who, when, its subject line, its Commit Kind, how much it changed), read a page at a time. On the Site the rows are kept in Postgres and searched there; in a Shared Report they are searched in the browser. It names people but never shows their email addresses.
+One short row per commit (who, when it was written and, when that was another day, when it landed, its subject line, its Commit Kind and Commit Scope, how much it changed), read a page at a time. On the Site the rows are kept in Postgres and searched there; in a Shared Report they are searched in the browser. It names people but never shows their email addresses.
 _Avoid_: log, history, search index.
 
 **Wrapped**:
-One person's year across GitHub, told as a page on the Site and a set of Cards.
+One person's year across GitHub, told as a page on the Site and a set of Cards. Its merged pull requests are counted from the pull requests read: until every one has been read it says "at least" (the Card shows a +), and with none read the Card shows the pull requests opened, which GitHub counts itself, never 0 merged.
 _Avoid_: year in review, stats, recap.
 
 **Moment**:
@@ -163,7 +302,7 @@ The repository's whole default-branch history as a map to explore: one hex for e
 _Avoid_: galaxy, 3D view, city.
 
 **Atlas**:
-The compact binary history the Universe is made from: the files, folders and people of a Pack and every commit on the Mainline by when it arrived, Merge Commits left out. The Builder makes it once per Pack, from rows the Build writes beside it, and stores it before the Pack is published; the Site only sends it, and makes it itself only for a Pack the Builder did not.
+The compact binary history the Universe is made from: the files, folders and people of a Pack and every commit on the Mainline by when it arrived, Merge Commits left out, with each file's Complexity at HEAD and its main owner and whether they are Active, Quiet or Gone at the anchor. The Builder makes it once per Pack, from rows the Build writes beside it, and stores it before the Pack is published; the Site only sends it, and makes it itself only for a Pack the Builder did not.
 _Avoid_: payload, snapshot, graph.
 
 **Branch state**:

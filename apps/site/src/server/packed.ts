@@ -89,7 +89,7 @@ export async function bodyOf(p: Packed, encoding: Encoding): Promise<{ body: Uin
 }
 
 /** A response with a packed JSON body in the best encoding the request accepts. */
-export async function sendPacked(request: Request, p: Packed, headers: Record<string, string>): Promise<Response> {
+export async function sendPacked(request: Request, p: Packed, headers: Record<string, string>, status = 200): Promise<Response> {
   const { body, encoding } = await bodyOf(p, encodingOf(request.headers.get("accept-encoding")));
-  return new Response(body as BodyInit, { headers: { ...headers, "content-type": "application/json", ...(encoding === "identity" ? {} : { "content-encoding": encoding }) } });
+  return new Response(body as BodyInit, { status, headers: { ...headers, "content-type": "application/json", ...(encoding === "identity" ? {} : { "content-encoding": encoding }) } });
 }

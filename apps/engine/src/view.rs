@@ -102,7 +102,7 @@ impl View {
             .collect();
         let mainline = pack.mainline.iter().any(|b| b & REACHABLE != 0);
         View {
-            maintainers: maintainers(index, pack.anchor),
+            maintainers: maintainers(index, &pack.mainline, pack.anchor),
             paths,
             order,
             sorted,
@@ -172,14 +172,15 @@ impl View {
     }
 }
 
-fn maintainers(index: &Index, anchor: i64) -> HashSet<AuthorId> {
+fn maintainers(index: &Index, mainline: &[u8], anchor: i64) -> HashSet<AuthorId> {
     let since = anchor - MAINTAINER_DAYS * DAY;
+    let on = commitscape_metrics::Mainline::of(mainline);
     let mut made: HashMap<AuthorId, u32> = HashMap::new();
-    for c in index.commits.iter().rev() {
+    for (at, c) in index.commits.iter().enumerate().rev() {
         if c.time <= since {
             break;
         }
-        if c.is_merge() || c.time > anchor {
+        if c.is_merge() || c.time > anchor || !on.holds(at) {
             continue;
         }
         if let Some(p) = person_of(index, c) {

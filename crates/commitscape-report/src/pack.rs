@@ -2,7 +2,7 @@ use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
-use commitscape_core::{Column, CommitMeta, FileChange, Index, Record};
+use commitscape_core::{Column, CommitMeta, FileChange, Index, ParentTable, Record};
 use commitscape_map::Records;
 use commitscape_metrics::Options;
 use flate2::read::ZlibDecoder;
@@ -13,20 +13,26 @@ use serde::{Deserialize, Serialize};
 use crate::api;
 use crate::report::Report;
 
-pub const MAGIC: &[u8] = b"commitscape pack 3\n";
+pub const MAGIC: &[u8] = b"commitscape pack 4\n";
+
+const MAGIC_3: &[u8] = b"commitscape pack 3\n";
 
 const MAGIC_2: &[u8] = b"commitscape pack 1\n";
 
-const UNPACKED: &[u8; 8] = b"CSUNPK03";
+const UNPACKED: &[u8; 8] = b"CSUNPK04";
 
-pub const FORMAT: u32 = 3;
+const UNPACKED_3: &[u8; 8] = b"CSUNPK03";
 
-/// The pack formats this release reads: the one it writes, and the one before, which an engine service of an earlier release reads alone.
-pub const FORMATS_READ: [u32; 2] = [2, FORMAT];
+pub const FORMAT: u32 = 4;
+
+/// The pack formats this release reads: the one it writes, and the ones before, which an engine service of an earlier release reads.
+pub const FORMATS_READ: [u32; 3] = [2, 3, FORMAT];
 
 const LEVEL: u32 = 6;
 
-const SECTIONS: usize = 5;
+const SECTIONS: usize = 7;
+
+const SECTIONS_3: usize = 5;
 
 const PAGE: u64 = 4096;
 
@@ -50,6 +56,8 @@ pub struct Pack {
     pub release_commits: Vec<(String, String)>,
     pub mainline: Vec<u8>,
     pub arrival: Vec<Option<i64>>,
+    #[serde(skip)]
+    pub parents: ParentTable,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -60,6 +68,7 @@ pub struct Reading {
     pub mainline: Vec<u8>,
     pub arrival: Vec<Option<i64>>,
     pub release_commits: Vec<(String, String)>,
+    pub parents: ParentTable,
 }
 
 #[derive(Debug)]
@@ -131,6 +140,7 @@ impl Pack {
             release_commits: reading.release_commits,
             mainline: reading.mainline,
             arrival: reading.arrival,
+            parents: reading.parents,
         }
     }
 
@@ -154,6 +164,7 @@ impl Pack {
                 .sum::<usize>()
             + self.mainline.capacity()
             + self.arrival.capacity() * std::mem::size_of::<Option<i64>>()
+            + (self.parents.ends.capacity() + self.parents.parents.capacity()) * 4
     }
 }
 
@@ -213,17 +224,40 @@ fn records<T: Record>(out: &mut dyn Write, items: &[T]) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Writes a pack: its magic line, the zlib of its bincode without the Index's long columns, then each column as zlib of its records, and a table of the sections' sizes at the end.
+/// Writes a pack: its magic line, the zlib of its bincode without the Index's long columns, then each column as zlib of its records (the commits' parents last), and a table of the sections' sizes at the end.
 pub fn write_pack(pack: &mut Pack, out: &mut impl Write) -> Result<(), PackError> {
+    write_columns(pack, FORMAT, out)
+}
+
+/// Writes a pack in format 3, for an engine service that reads no newer one: as `write_pack` does, without the commits' parents.
+pub fn write_pack_3(pack: &mut Pack, out: &mut impl Write) -> Result<(), PackError> {
+    write_columns(pack, 3, out)
+}
+
+fn write_columns(pack: &mut Pack, format: u32, out: &mut impl Write) -> Result<(), PackError> {
+    let was = std::mem::replace(&mut pack.format, format);
     let commits = std::mem::take(&mut pack.index.commits);
     let changes = std::mem::take(&mut pack.index.changes);
     let subjects = std::mem::take(&mut pack.index.subjects);
     let arrival = std::mem::take(&mut pack.arrival);
-    let written = write_sections(pack, &commits, &changes, &subjects, &arrival, out);
+    let parents = std::mem::take(&mut pack.parents);
+    let written = write_sections(
+        pack,
+        Columns {
+            commits: &commits,
+            changes: &changes,
+            subjects: &subjects,
+            arrival: &arrival,
+            parents: (format == FORMAT).then_some(&parents),
+        },
+        out,
+    );
     pack.index.commits = commits;
     pack.index.changes = changes;
     pack.index.subjects = subjects;
     pack.arrival = arrival;
+    pack.parents = parents;
+    pack.format = was;
     written
 }
 
@@ -241,15 +275,16 @@ pub fn write_pack_2(pack: &mut Pack, out: &mut impl Write) -> Result<(), PackErr
     Ok(())
 }
 
-fn write_sections(
-    rest: &Pack,
-    commits: &[CommitMeta],
-    changes: &[FileChange],
-    subjects: &[u8],
-    arrival: &[Option<i64>],
-    out: &mut impl Write,
-) -> Result<(), PackError> {
-    out.write_all(MAGIC)?;
+struct Columns<'c> {
+    commits: &'c [CommitMeta],
+    changes: &'c [FileChange],
+    subjects: &'c [u8],
+    arrival: &'c [Option<i64>],
+    parents: Option<&'c ParentTable>,
+}
+
+fn write_sections(rest: &Pack, c: Columns<'_>, out: &mut impl Write) -> Result<(), PackError> {
+    out.write_all(if c.parents.is_some() { MAGIC } else { MAGIC_3 })?;
     let mut out = Counting { inner: out, n: 0 };
     let mut sizes = Vec::with_capacity(SECTIONS);
     sizes.push(section(&mut out, &mut |mut w| {
@@ -257,11 +292,11 @@ fn write_sections(
             .map(|_| ())
             .map_err(|e| std::io::Error::other(e.to_string()))
     })?);
-    sizes.push(section(&mut out, &mut |w| records(w, commits))?);
-    sizes.push(section(&mut out, &mut |w| records(w, changes))?);
-    sizes.push(section(&mut out, &mut |w| w.write_all(subjects))?);
+    sizes.push(section(&mut out, &mut |w| records(w, c.commits))?);
+    sizes.push(section(&mut out, &mut |w| records(w, c.changes))?);
+    sizes.push(section(&mut out, &mut |w| w.write_all(c.subjects))?);
     sizes.push(section(&mut out, &mut |w| {
-        for chunk in arrival.chunks(4096) {
+        for chunk in c.arrival.chunks(4096) {
             let bytes: Vec<u8> = chunk
                 .iter()
                 .flat_map(|a| a.unwrap_or(NO_ARRIVAL).to_le_bytes())
@@ -270,6 +305,10 @@ fn write_sections(
         }
         Ok(())
     })?);
+    if let Some(parents) = c.parents {
+        sizes.push(section(&mut out, &mut |w| records(w, &parents.ends))?);
+        sizes.push(section(&mut out, &mut |w| records(w, &parents.parents))?);
+    }
     for (raw, packed) in &sizes {
         out.write_all(&raw.to_le_bytes())?;
         out.write_all(&packed.to_le_bytes())?;
@@ -278,21 +317,29 @@ fn write_sections(
     Ok(())
 }
 
-const TAIL: usize = 4 + 16 * SECTIONS;
+const fn tail_of(count: usize) -> usize {
+    4 + 16 * count
+}
 
-fn sections(tail: &[u8], size: u64) -> Result<Vec<(u64, u64, u64)>, PackError> {
+fn sections(
+    tail: &[u8],
+    size: u64,
+    count: usize,
+    magic: usize,
+) -> Result<Vec<(u64, u64, u64)>, PackError> {
     let bad = || PackError::Decode("the section table does not add up".into());
-    let count = tail
-        .get(TAIL - 4..TAIL)
+    let at_end = tail_of(count);
+    let said = tail
+        .get(at_end - 4..at_end)
         .and_then(|b| b.try_into().ok())
         .map(u32::from_le_bytes)
         .ok_or_else(bad)?;
-    if count as usize != SECTIONS {
+    if said as usize != count {
         return Err(bad());
     }
-    let mut at = MAGIC.len() as u64;
-    let mut out = Vec::with_capacity(SECTIONS);
-    for i in 0..SECTIONS {
+    let mut at = magic as u64;
+    let mut out = Vec::with_capacity(count);
+    for i in 0..count {
         let e = 16 * i;
         let raw = tail
             .get(e..e + 8)
@@ -307,31 +354,50 @@ fn sections(tail: &[u8], size: u64) -> Result<Vec<(u64, u64, u64)>, PackError> {
         out.push((at, packed, raw));
         at = at.checked_add(packed).ok_or_else(bad)?;
     }
-    if at + TAIL as u64 != size {
+    if at + at_end as u64 != size {
         return Err(bad());
     }
     Ok(out)
 }
 
-fn table(bytes: &[u8]) -> Result<Vec<(u64, u64, u64)>, PackError> {
-    let from = bytes.len().checked_sub(TAIL).ok_or(PackError::NotAPack)?;
-    sections(bytes.get(from..).unwrap_or(&[]), bytes.len() as u64)
+fn layout_of(head: &[u8]) -> Option<(u32, usize, usize)> {
+    if head.starts_with(MAGIC) {
+        Some((FORMAT, SECTIONS, MAGIC.len()))
+    } else if head.starts_with(MAGIC_3) {
+        Some((3, SECTIONS_3, MAGIC_3.len()))
+    } else {
+        None
+    }
 }
 
-fn footer(file: &File) -> Result<Vec<(u64, u64, u64)>, PackError> {
+fn table(bytes: &[u8], count: usize, magic: usize) -> Result<Vec<(u64, u64, u64)>, PackError> {
+    let from = bytes
+        .len()
+        .checked_sub(tail_of(count))
+        .ok_or(PackError::NotAPack)?;
+    sections(
+        bytes.get(from..).unwrap_or(&[]),
+        bytes.len() as u64,
+        count,
+        magic,
+    )
+}
+
+type Table = Vec<(u64, u64, u64)>;
+
+fn footer(file: &File) -> Result<(u32, Table), PackError> {
     let size = file.metadata()?.len();
     let mut head = vec![0u8; MAGIC.len()];
     commitscape_map::read_exact_at(file, &mut head, 0)?;
-    if head != MAGIC {
-        return Err(PackError::NotAPack);
-    }
-    let mut tail = vec![0u8; TAIL];
+    let (format, count, magic) = layout_of(&head).ok_or(PackError::NotAPack)?;
+    let mut tail = vec![0u8; tail_of(count)];
     commitscape_map::read_exact_at(
         file,
         &mut tail,
-        size.checked_sub(TAIL as u64).ok_or(PackError::NotAPack)?,
+        size.checked_sub(tail_of(count) as u64)
+            .ok_or(PackError::NotAPack)?,
     )?;
-    sections(&tail, size)
+    Ok((format, sections(&tail, size, count, magic)?))
 }
 
 fn inflate(bytes: &[u8], raw: u64) -> Result<Vec<u8>, PackError> {
@@ -345,11 +411,11 @@ fn inflate(bytes: &[u8], raw: u64) -> Result<Vec<u8>, PackError> {
     Ok(out)
 }
 
-fn decoded_rest(bytes: &[u8]) -> Result<Pack, PackError> {
+fn decoded_rest(bytes: &[u8], want: u32) -> Result<Pack, PackError> {
     let format: u32 = bincode::serde::decode_from_slice(bytes, config())
         .map(|(f, _)| f)
         .map_err(|e| PackError::Decode(e.to_string()))?;
-    if format != FORMAT {
+    if format != want {
         return Err(PackError::Format(format));
     }
     bincode::serde::decode_from_slice(bytes, config())
@@ -363,15 +429,22 @@ fn column<T: Record>(records: std::io::Result<Records<T>>) -> Result<Column<T>, 
     )))
 }
 
-/// Reads a pack `write_pack` wrote, or one of format 2, whole into memory.
+fn numbers(bytes: &[u8]) -> Vec<u32> {
+    bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|&b| u32::from_le_bytes(b))
+        .collect()
+}
+
+/// Reads a pack `write_pack` wrote, or one of format 3 or 2, whole into memory.
 pub fn read_pack(bytes: &[u8]) -> Result<Pack, PackError> {
     if let Some(rest) = bytes.strip_prefix(MAGIC_2) {
         return read_pack_2(rest);
     }
-    if !bytes.starts_with(MAGIC) {
-        return Err(PackError::NotAPack);
-    }
-    let sections = table(bytes)?;
+    let (format, count, magic) = layout_of(bytes).ok_or(PackError::NotAPack)?;
+    let sections = table(bytes, count, magic)?;
     let part = |i: usize| -> Result<Vec<u8>, PackError> {
         let &(at, packed, raw) = sections
             .get(i)
@@ -380,11 +453,17 @@ pub fn read_pack(bytes: &[u8]) -> Result<Pack, PackError> {
         let to = at + usize::try_from(packed).map_err(|e| PackError::Decode(e.to_string()))?;
         inflate(bytes.get(at..to).unwrap_or(&[]), raw)
     };
-    let mut pack = decoded_rest(&part(0)?)?;
+    let mut pack = decoded_rest(&part(0)?, format)?;
     pack.index.commits = column(Records::<CommitMeta>::copied(&part(1)?))?;
     pack.index.changes = column(Records::<FileChange>::copied(&part(2)?))?;
     pack.index.subjects = column(Records::<u8>::copied(&part(3)?))?;
     pack.arrival = arrivals(&part(4)?);
+    if count == SECTIONS {
+        pack.parents = ParentTable {
+            ends: numbers(&part(5)?),
+            parents: numbers(&part(6)?),
+        };
+    }
     Ok(pack)
 }
 
@@ -402,7 +481,7 @@ fn read_pack_2(rest: &[u8]) -> Result<Pack, PackError> {
         .map_err(|e| PackError::Decode(e.to_string()))
 }
 
-/// Unpacks a pack of this format from `from` into `to`, its columns laid out on page boundaries to be mapped by `open_unpacked`, streaming each section so only a little of it is in memory at once. Returns the bytes written; a pack of an older format is `PackError::Format`, to be read whole instead.
+/// Unpacks a pack of format 4 or 3 from `from` into `to`, its columns laid out on page boundaries to be mapped by `open_unpacked`, streaming each section so only a little of it is in memory at once. Returns the bytes written; a pack of an older format is `PackError::Format`, to be read whole instead.
 pub fn unpack(from: &Path, to: &Path) -> Result<u64, PackError> {
     let file = File::open(from)?;
     let mut head = vec![0u8; MAGIC.len().max(MAGIC_2.len())];
@@ -410,10 +489,10 @@ pub fn unpack(from: &Path, to: &Path) -> Result<u64, PackError> {
     if head.starts_with(MAGIC_2) {
         return Err(PackError::Format(2));
     }
-    let sections = footer(&file)?;
+    let (format, sections) = footer(&file)?;
     let part = to.with_extension("part");
     let out = File::create(&part)?;
-    let mut placed: Vec<(u64, u64)> = Vec::with_capacity(SECTIONS);
+    let mut placed: Vec<(u64, u64)> = Vec::with_capacity(sections.len());
     let mut at = PAGE;
     for &(from_at, packed, raw) in &sections {
         let mut reader = BufReader::with_capacity(1 << 16, &file);
@@ -438,7 +517,11 @@ pub fn unpack(from: &Path, to: &Path) -> Result<u64, PackError> {
         placed.push((at, raw));
         at = (at + raw).div_ceil(PAGE) * PAGE;
     }
-    let mut header = UNPACKED.to_vec();
+    let mut header = if format == FORMAT {
+        UNPACKED.to_vec()
+    } else {
+        UNPACKED_3.to_vec()
+    };
     for (offset, len) in &placed {
         header.extend_from_slice(&offset.to_le_bytes());
         header.extend_from_slice(&len.to_le_bytes());
@@ -454,12 +537,18 @@ pub fn unpack(from: &Path, to: &Path) -> Result<u64, PackError> {
 /// Opens a pack `unpack` laid out, the Index's columns read in place from the file.
 pub fn open_unpacked(path: &Path) -> Result<Pack, PackError> {
     let file = File::open(path)?;
-    let mut header = vec![0u8; UNPACKED.len() + 16 * SECTIONS];
-    commitscape_map::read_exact_at(&file, &mut header, 0)?;
-    if header.get(..UNPACKED.len()) != Some(UNPACKED.as_slice()) {
+    let mut magic = [0u8; 8];
+    commitscape_map::read_exact_at(&file, &mut magic, 0)?;
+    let (format, count) = if &magic == UNPACKED {
+        (FORMAT, SECTIONS)
+    } else if &magic == UNPACKED_3 {
+        (3, SECTIONS_3)
+    } else {
         return Err(PackError::NotAPack);
-    }
-    let placed: Vec<(u64, usize)> = (0..SECTIONS)
+    };
+    let mut header = vec![0u8; UNPACKED.len() + 16 * count];
+    commitscape_map::read_exact_at(&file, &mut header, 0)?;
+    let placed: Vec<(u64, usize)> = (0..count)
         .filter_map(|i| {
             let e = UNPACKED.len() + 16 * i;
             let offset = u64::from_le_bytes(header.get(e..e + 8)?.try_into().ok()?);
@@ -467,14 +556,20 @@ pub fn open_unpacked(path: &Path) -> Result<Pack, PackError> {
             Some((offset, usize::try_from(len).ok()?))
         })
         .collect();
-    let [rest, commits, changes, subjects, arrival] = placed.as_slice() else {
+    let (Some(rest), Some(commits), Some(changes), Some(subjects), Some(arrival)) = (
+        placed.first(),
+        placed.get(1),
+        placed.get(2),
+        placed.get(3),
+        placed.get(4),
+    ) else {
         return Err(PackError::Decode(
             "the unpacked pack has no section table".into(),
         ));
     };
     let mut bytes = vec![0u8; rest.1];
     commitscape_map::read_exact_at(&file, &mut bytes, rest.0)?;
-    let mut pack = decoded_rest(&bytes)?;
+    let mut pack = decoded_rest(&bytes, format)?;
     drop(bytes);
     pack.index.commits = column(Records::<CommitMeta>::open(
         &file,
@@ -490,6 +585,17 @@ pub fn open_unpacked(path: &Path) -> Result<Pack, PackError> {
     let mut times = vec![0u8; arrival.1];
     commitscape_map::read_exact_at(&file, &mut times, arrival.0)?;
     pack.arrival = arrivals(&times);
+    if let (Some(ends), Some(parents)) = (placed.get(5), placed.get(6)) {
+        let read = |&(offset, len): &(u64, usize)| -> Result<Vec<u32>, PackError> {
+            let mut bytes = vec![0u8; len];
+            commitscape_map::read_exact_at(&file, &mut bytes, offset)?;
+            Ok(numbers(&bytes))
+        };
+        pack.parents = ParentTable {
+            ends: read(ends)?,
+            parents: read(parents)?,
+        };
+    }
     Ok(pack)
 }
 
@@ -546,6 +652,11 @@ mod tests {
             avatars: false,
             commit_link: None,
             emails: false,
+            mainline: Vec::new(),
+            arrival: Vec::new(),
+            release_commits: Vec::new(),
+            parents: Default::default(),
+            extra: Default::default(),
         }
     }
 
@@ -563,6 +674,10 @@ mod tests {
                 mainline: vec![24, 24],
                 arrival: vec![Some(1), Some(2)],
                 release_commits: vec![("v1".into(), "ab".repeat(20))],
+                parents: ParentTable {
+                    ends: vec![0, 1],
+                    parents: vec![0],
+                },
             },
         );
         assert_eq!(pack.index, expected);
@@ -598,6 +713,10 @@ mod tests {
                 mainline: vec![24, 24],
                 arrival: vec![Some(1), Some(2)],
                 release_commits: vec![("v1".into(), "ab".repeat(20))],
+                parents: ParentTable {
+                    ends: vec![0, 1],
+                    parents: vec![0],
+                },
             },
         );
         let mut bytes = Vec::new();
@@ -607,6 +726,7 @@ mod tests {
         let mut read = read_pack(&bytes).expect("read");
         assert_eq!(read.format, 2);
         read.format = FORMAT;
+        read.parents = pack.parents.clone();
         assert_eq!(read, pack);
         let dir = tempfile::tempdir().expect("a folder");
         let packed = dir.path().join("a.pack");
@@ -615,7 +735,34 @@ mod tests {
             unpack(&packed, &dir.path().join("a.unpacked")),
             Err(PackError::Format(2))
         ));
-        assert_eq!(FORMATS_READ, [2, 3]);
+        assert_eq!(FORMATS_READ, [2, 3, 4]);
+    }
+
+    #[test]
+    fn a_pack_written_in_format_3_reads_back_and_unpacks_without_the_parents() {
+        let mut pack = Pack::of(
+            report(),
+            Reading {
+                lineage: 9,
+                parents: ParentTable {
+                    ends: vec![0, 1],
+                    parents: vec![0],
+                },
+                ..Reading::default()
+            },
+        );
+        let mut bytes = Vec::new();
+        write_pack_3(&mut pack, &mut bytes).expect("written");
+        assert!(bytes.starts_with(MAGIC_3));
+        let mut want = pack.clone();
+        want.format = 3;
+        want.parents = ParentTable::default();
+        assert_eq!(read_pack(&bytes).expect("read"), want);
+        let dir = tempfile::tempdir().expect("a folder");
+        let (packed, unpacked) = (dir.path().join("a.pack"), dir.path().join("a.unpacked"));
+        std::fs::write(&packed, &bytes).expect("a pack file");
+        unpack(&packed, &unpacked).expect("unpacked");
+        assert_eq!(open_unpacked(&unpacked).expect("opened"), want);
     }
 
     #[test]

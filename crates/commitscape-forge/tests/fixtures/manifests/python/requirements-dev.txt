@@ -1,0 +1,9 @@
+# Tools for working on acme
+-r requirements.txt
+--index-url https://pypi.org/simple
+pytest==8.3.3  # tests
+Flask_Login>=0.6
+coverage[toml] >= 7.6 ; python_version >= "3.10"
+-e .
+git+https://github.com/acme/forked.git#egg=forked
+https://example.com/pkg-1.0.tar.gz

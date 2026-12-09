@@ -1,53 +1,75 @@
 use std::io::Write;
+use std::path::Path;
 
 use clap::Args;
 use commitscape_forge::{GitHub, Remote};
-use commitscape_index::{default_cache_root, load, GixRepo};
+use commitscape_index::{default_cache_root, load, GixRepo, RepoSource};
 use commitscape_metrics::{Analysis, Health, Window};
 
 use crate::clone::{clone, remote, Clone};
-use crate::format::{ago, days, grouped};
-use crate::{now, Common, ProgressLine};
+use crate::format::{ago, chosen, days, grouped, Format};
+use crate::{Common, ProgressLine};
 
 #[derive(Args)]
 pub struct HealthArgs {
-    /// The project: a GitHub URL, or owner/name.
-    url: String,
+    /// Path to the repository, or a GitHub URL or owner/name, which is
+    /// cloned into the cache without old file contents. Defaults to the
+    /// current directory.
+    #[arg(default_value = ".")]
+    repo: String,
 
-    /// Print it as JSON.
-    #[arg(long)]
+    /// A few lines for reading (the default), the whole answer as JSON, or
+    /// the same lines as Markdown.
+    #[arg(long, value_enum, default_value = "table")]
+    format: Format,
+
+    /// The same as --format json.
+    #[arg(long, conflicts_with = "format")]
     json: bool,
 
     #[command(flatten)]
     common: Common,
 }
 
-/// `commitscape health`: whether a GitHub project is alive and who it rests on.
+/// `commitscape health`: whether a project is alive and who it rests on, from a local repository or a GitHub project.
 pub fn run(args: HealthArgs) -> anyhow::Result<()> {
-    let remote = remote(&args.url).ok_or_else(|| {
-        anyhow::anyhow!(
-            "{} is not a GitHub project: give its URL or owner/name",
-            args.url
-        )
-    })?;
     let options = args.common.cache();
-    let root = options
-        .root
-        .clone()
-        .or_else(default_cache_root)
-        .ok_or_else(|| {
-            anyhow::anyhow!("there is no cache directory to clone into; pass --cache-dir")
+    let local = Path::new(&args.repo);
+    let (dir, remote) = if local.exists() {
+        let found = GixRepo::open(local)?
+            .remote_url()
+            .and_then(|u| Remote::parse(&u));
+        (local.to_path_buf(), found)
+    } else {
+        let remote = remote(&args.repo).ok_or_else(|| {
+            anyhow::anyhow!(
+                "{} is neither a folder here nor a GitHub project: give a path, a URL or owner/name",
+                args.repo
+            )
         })?;
-    let dir = clone(&remote, &root, Clone::Partial)?;
+        anyhow::ensure!(
+            !args.common.offline,
+            "{} is not a folder here, and --offline does not clone it",
+            args.repo
+        );
+        let root = options
+            .root
+            .clone()
+            .or_else(default_cache_root)
+            .ok_or_else(|| {
+                anyhow::anyhow!("there is no cache directory to clone into; pass --cache-dir")
+            })?;
+        (clone(&remote, &root, Clone::Partial)?, Some(remote))
+    };
     let repo = GixRepo::open(&dir)?;
     let mut meter = ProgressLine::new();
     let loaded = load(&repo, &options, &mut |p| meter.show(p))?;
     meter.clear();
 
-    let github = if args.common.offline {
-        Err("--offline was given".to_string())
-    } else {
-        GitHub::fetch(&remote).map_err(|e| e.to_string())
+    let github = match &remote {
+        _ if args.common.offline => Err("--offline was given".to_string()),
+        None => Err("the repository has no GitHub remote".to_string()),
+        Some(remote) => GitHub::fetch(remote).map_err(|e| e.to_string()),
     };
     let issues: Option<Vec<(i64, Option<i64>)>> = github.as_ref().ok().map(|g| {
         g.recent_issues
@@ -55,12 +77,22 @@ pub fn run(args: HealthArgs) -> anyhow::Result<()> {
             .map(|i| (i.created, i.first_answer))
             .collect()
     });
-    let anchor = now();
-    let analysis = Analysis::new(&loaded.index, Window::all(anchor), args.common.metrics());
-    let health = analysis.health(&repo.version_tags(), issues.as_deref());
+    let anchor = args.common.anchor();
+    let mainline = commitscape_index::mainline(&repo, &loaded.index)?;
+    let analysis = Analysis::on(
+        &loaded.index,
+        &mainline.bits,
+        Window::all(anchor),
+        args.common.metrics(),
+    );
+    let health = analysis.health(
+        &commitscape_report::sections::releases::rhythm_tags(&repo.version_tags()),
+        issues.as_deref(),
+    );
 
     let mut out = std::io::stdout().lock();
-    if args.json {
+    let format = chosen(args.format, args.json);
+    if format == Format::Json {
         let value = crate::with_names(serde_json::to_value(&health)?, &loaded.index.authors);
         serde_json::to_writer_pretty(&mut out, &value)?;
         writeln!(out)?;
@@ -76,7 +108,16 @@ pub fn run(args: HealthArgs) -> anyhow::Result<()> {
     };
     let archived = github.as_ref().is_ok_and(|g| g.archived);
     let why = github.as_ref().err().map(String::as_str);
-    write!(out, "{}", words(&remote, &health, archived, why, &name))?;
+    let title = remote.as_ref().map_or_else(
+        || crate::repo_name(&loaded.index),
+        |r| format!("{}/{}", r.owner, r.name),
+    );
+    let text = words(&title, &health, archived, why, &name);
+    if format == Format::Markdown {
+        write!(out, "{}", markdown(&text))?;
+    } else {
+        write!(out, "{text}")?;
+    }
     Ok(())
 }
 
@@ -89,7 +130,7 @@ fn many(n: u32, one: &str, more: &str) -> String {
 }
 
 fn words(
-    remote: &Remote,
+    title: &str,
     h: &Health,
     archived: bool,
     github_why: Option<&str>,
@@ -108,7 +149,7 @@ fn words(
         Some(_) => "and it does not depend on one person",
         None => "with no commits in the last year to say who it depends on",
     };
-    let mut s = format!("{}/{}: {alive}, {depends}.\n\n", remote.owner, remote.name);
+    let mut s = format!("{title}: {alive}, {depends}.\n\n");
 
     let maintainers = if h.maintainers.is_empty() {
         "nobody made 3 or more commits in the last 90 days".to_string()
@@ -196,4 +237,22 @@ fn words(
         grouped(u64::from(t.people_before))
     ));
     s
+}
+
+/// The health lines as Markdown: the sentence as a heading, each line a bullet with its name in bold.
+fn markdown(text: &str) -> String {
+    let mut out = String::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        match line.split_once(':') {
+            Some((name, rest)) if !out.is_empty() => {
+                out.push_str(&format!("- **{name}:** {}\n", rest.trim()));
+            }
+            _ => out.push_str(&format!("## {line}\n\n")),
+        }
+    }
+    out
 }

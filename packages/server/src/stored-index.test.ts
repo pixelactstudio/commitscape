@@ -50,7 +50,7 @@ function writeExport(manifest: Partial<ExportManifest>, commits: Commit[], extra
   writeFileSync(join(dir, "manifest.json"), JSON.stringify(full));
   writeFileSync(
     join(dir, "commits.tsv"),
-    tsv(commits.map((c) => [sha(c.n), c.at, 0, 0, c.signature, 10, c.flags ?? 24, c.arrival === undefined ? c.at : (c.arrival ?? "\\N"), `commit ${c.n}`, arr(c.files), arr(c.files.map(() => 1)), arr(c.added), arr(c.added ? c.added.map(() => 0) : null)])),
+    tsv(commits.map((c) => [sha(c.n), c.at, 0, 0, c.signature, 10, c.flags ?? 24, c.arrival === undefined ? c.at : (c.arrival ?? "\\N"), `commit ${c.n}`, arr(c.files), arr(c.files.map(() => 1)), arr(c.added), arr(c.added ? c.added.map(() => 0) : null), "\\N"])),
   );
   writeFileSync(join(dir, "mainline.tsv"), tsv((extra.mainline ?? []).map((m) => [sha(m.n), m.flags, m.arrival ?? "\\N"])));
   writeFileSync(join(dir, "lines.tsv"), tsv((extra.lines ?? []).map((l) => [sha(l.n), arr(l.added), arr(l.added.map(() => 0))])));

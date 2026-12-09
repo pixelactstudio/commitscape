@@ -1,8 +1,27 @@
+import { execFileSync } from "node:child_process";
 import { createPublicKey, verify, type KeyObject } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { join } from "node:path";
 import { authorOf, commitSearch, graphqlAnswer } from "./graphql.ts";
+
+/** Real clones served as GitHub repositories, from `E2E_REMOTES` ("owner/name=/path/to/bare.git,…"). */
+export const REMOTES: Record<string, string> = Object.fromEntries(
+  (process.env.E2E_REMOTES ?? "")
+    .split(",")
+    .filter((pair) => pair.includes("="))
+    .map((pair) => [pair.slice(0, pair.indexOf("=")).toLowerCase(), pair.slice(pair.indexOf("=") + 1)]),
+);
+
+const REMOTE_OWNERS = new Set(Object.keys(REMOTES).map((id) => id.split("/")[0] ?? ""));
+
+function remoteRepo(id: string) {
+  const dir = REMOTES[id] ?? "";
+  const [owner = "", name = ""] = id.split("/");
+  const sizeKb = Number(execFileSync("du", ["-sk", "-L", dir], { encoding: "utf8" }).split(/\s/)[0]);
+  const branch = execFileSync("git", ["-C", dir, "symbolic-ref", "--short", "HEAD"], { encoding: "utf8" }).trim();
+  return repo(owner, name, sizeKb, { default_branch: branch, pushed_at: new Date().toISOString(), stargazers_count: 1000 });
+}
 
 const recorded = (name: string) => JSON.parse(readFileSync(join(import.meta.dirname, "github", `${name}.json`), "utf8"));
 
@@ -24,6 +43,17 @@ function who(req: IncomingMessage, appKey: KeyObject): string | null {
 }
 
 export const fake = { next: "alice", aliceSees: true };
+
+const ACME = ["ownership", "rockets", "fuel", "engines", "boosters"];
+
+function acmeRepos(as: string) {
+  const listed = (name: string, extra: Record<string, unknown> = {}) => ({ name, full_name: `acme/${name}`, private: false, archived: false, pushed_at: "2024-06-01T00:00:00Z", ...extra });
+  return [
+    ...ACME.map((name) => listed(name)),
+    listed("attic", { archived: true, pushed_at: "2019-03-01T00:00:00Z" }),
+    ...(as === "dana" ? [listed("vault", { private: true, pushed_at: "2024-05-01T00:00:00Z" })] : []),
+  ];
+}
 
 export function fakeGitHub(port: number, appPublicKey: string): Promise<Server> {
   const appKey = createPublicKey(appPublicKey);
@@ -76,6 +106,19 @@ export function fakeGitHub(port: number, appPublicKey: string): Promise<Server> 
     if (url.pathname === "/user/installations") return send(200, as === "alice" ? recorded("installations-alice") : { total_count: 0, installations: [] });
     if (url.pathname === "/user/installations/42/repositories") return as === "alice" ? send(200, recorded("installation-42-repositories")) : send(404, { message: "Not Found" });
     if (url.pathname === "/repos/acme/private-thing/installation") return as === "app" ? send(200, { id: 42 }) : send(401, { message: "A JSON web token could not be decoded" });
+    if (url.pathname === "/users/acme") return send(200, { login: "acme", type: "Organization" });
+    const owned = /^\/(?:users|orgs)\/([^/]+)(\/repos)?$/.exec(url.pathname);
+    if (owned && REMOTE_OWNERS.has((owned[1] ?? "").toLowerCase())) {
+      const owner = (owned[1] ?? "").toLowerCase();
+      if (!owned[2]) return send(200, { login: owner, type: "Organization" });
+      const listed = Object.keys(REMOTES).filter((id) => id.startsWith(`${owner}/`)).map((id) => ({ name: id.split("/")[1], full_name: id, private: false, archived: false, pushed_at: new Date().toISOString() }));
+      return send(200, url.searchParams.get("page") === "1" ? listed : []);
+    }
+    if (url.pathname === "/users/dana") return send(200, { login: "dana", type: "User" });
+    if (url.pathname === "/orgs/acme/repos") return as && as !== "app" ? send(200, url.searchParams.get("page") === "1" ? acmeRepos(as) : []) : send(401, { message: "Bad credentials" });
+    if (url.pathname === "/user/repos") return as && as !== "app" ? send(200, []) : send(401, { message: "Bad credentials" });
+    if (url.pathname === "/user/orgs") return as && as !== "app" ? send(200, as === "dana" ? [{ login: "acme", avatar_url: "http://127.0.0.1/acme.png" }] : []) : send(401, { message: "Bad credentials" });
+    if (url.pathname === "/repos/acme/vault/installation") return send(404, { message: "Not Found" });
     if (url.pathname === "/repos/bob/diary/installation") return send(404, { message: "Not Found" });
     if (url.pathname === "/repos/bob/diary") return as === "bob" ? send(200, repo("bob", "diary", 3, { private: true, visibility: "private" })) : send(404, { message: "Not Found" });
     if (url.pathname === "/app/installations/42/access_tokens") {
@@ -90,11 +133,13 @@ export function fakeGitHub(port: number, appPublicKey: string): Promise<Server> 
     const [, owner = "", name = "", part] = m;
     const id = `${owner}/${name}`.toLowerCase();
     let body: Record<string, unknown> | null;
-    if (id === "acme/ownership") body = recorded("acme-ownership");
+    if (REMOTES[id]) body = remoteRepo(id);
+    else if (id === "acme/ownership") body = recorded("acme-ownership");
     else if (id === "acme/private-thing") body = as === "alice" && fake.aliceSees ? recorded("acme-private-thing") : null;
     else if (id === "acme/secret") body = as === "alice" ? repo(owner, name, 10, { private: true, visibility: "private" }) : null;
+    else if (id === "acme/vault") body = as === "dana" ? repo(owner, name, 10, { private: true, visibility: "private" }) : null;
     else if (id === "acme/huge") body = repo(owner, name, 5_000_000);
-    else if (id === "acme/slow" || /^acme\/r\d+$/.test(id)) body = repo(owner, name, 10);
+    else if (id === "acme/slow" || id === "acme/tags" || id === "acme/rockets" || id === "acme/fuel" || id === "acme/engines" || id === "acme/boosters" || /^acme\/r\d+$/.test(id)) body = repo(owner, name, 10);
     else body = null;
     if (!body) return send(404, { message: "Not Found" });
     if (part === "/languages") return send(200, id === "acme/ownership" ? { Text: 2400, Shell: 600 } : {});

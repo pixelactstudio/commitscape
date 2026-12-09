@@ -1,0 +1,425 @@
+{
+  "kind": "org",
+  "org": {
+    "owner": "fixtures",
+    "read_at": 1706745600,
+    "rows": [
+      {
+        "archived": null,
+        "built": true,
+        "name": "ownership",
+        "people": [
+          {
+            "commits": 10,
+            "person": {
+              "colour": 0,
+              "id": 2,
+              "login": null,
+              "name": "Alice Example"
+            }
+          },
+          {
+            "commits": 6,
+            "person": {
+              "colour": 1,
+              "id": 0,
+              "login": null,
+              "name": "Bob Example"
+            }
+          },
+          {
+            "commits": 5,
+            "person": {
+              "colour": 2,
+              "id": 1,
+              "login": "carol",
+              "name": "Carol"
+            }
+          }
+        ],
+        "private": null,
+        "pushed_at": null,
+        "remote": null,
+        "vitals": {
+          "anchor": 1706745600,
+          "bus_factor": 3,
+          "code_lines": 1,
+          "concentration": {
+            "busiest": 20,
+            "changes": 1,
+            "files": 1,
+            "share": 1.0
+          },
+          "knowledge": {
+            "active": 1,
+            "active_share": 1.0,
+            "gone": 0,
+            "gone_share": 0.0,
+            "lines": 1,
+            "nobody": 0,
+            "nobody_share": 0.0,
+            "quiet": 0,
+            "quiet_share": 0.0
+          },
+          "last_commit": 1705795200,
+          "maintainers": [
+            {
+              "commits": 10,
+              "person": {
+                "colour": 0,
+                "id": 2,
+                "login": null,
+                "name": "Alice Example"
+              }
+            },
+            {
+              "commits": 6,
+              "person": {
+                "colour": 1,
+                "id": 0,
+                "login": null,
+                "name": "Bob Example"
+              }
+            },
+            {
+              "commits": 5,
+              "person": {
+                "colour": 2,
+                "id": 1,
+                "login": "carol",
+                "name": "Carol"
+              }
+            }
+          ],
+          "months": [
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1646092800
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1648771200
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1651363200
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1654041600
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1656633600
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1659312000
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1661990400
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1664582400
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1667260800
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1669852800
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1672531200
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1675209600
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1677628800
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1680307200
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1682899200
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1685577600
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1688169600
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1690848000
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1693526400
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1696118400
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1698796800
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1701388800
+            },
+            {
+              "commits": 21,
+              "people": 3,
+              "start": 1704067200
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1706745600
+            }
+          ],
+          "older_than_year": 0.0,
+          "releases": {
+            "in_year": 0,
+            "since_last_days": null,
+            "typical_gap_days": null
+          },
+          "status": "active",
+          "trend": {
+            "commits": 21,
+            "commits_before": 0,
+            "people": 3,
+            "people_before": 0
+          }
+        }
+      },
+      {
+        "archived": null,
+        "built": true,
+        "name": "tags",
+        "people": [
+          {
+            "commits": 4,
+            "person": {
+              "colour": 0,
+              "id": 0,
+              "login": null,
+              "name": "Alice Example"
+            }
+          },
+          {
+            "commits": 2,
+            "person": {
+              "colour": 1,
+              "id": 1,
+              "login": null,
+              "name": "Bob Example"
+            }
+          }
+        ],
+        "private": null,
+        "pushed_at": null,
+        "remote": null,
+        "vitals": {
+          "anchor": 1706745600,
+          "bus_factor": 2,
+          "code_lines": 0,
+          "concentration": null,
+          "knowledge": {
+            "active": 0,
+            "active_share": 0.0,
+            "gone": 0,
+            "gone_share": 0.0,
+            "lines": 0,
+            "nobody": 0,
+            "nobody_share": 0.0,
+            "quiet": 0,
+            "quiet_share": 0.0
+          },
+          "last_commit": 1704499200,
+          "maintainers": [
+            {
+              "commits": 4,
+              "person": {
+                "colour": 0,
+                "id": 0,
+                "login": null,
+                "name": "Alice Example"
+              }
+            }
+          ],
+          "months": [
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1646092800
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1648771200
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1651363200
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1654041600
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1656633600
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1659312000
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1661990400
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1664582400
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1667260800
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1669852800
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1672531200
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1675209600
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1677628800
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1680307200
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1682899200
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1685577600
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1688169600
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1690848000
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1693526400
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1696118400
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1698796800
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1701388800
+            },
+            {
+              "commits": 6,
+              "people": 2,
+              "start": 1704067200
+            },
+            {
+              "commits": 0,
+              "people": 0,
+              "start": 1706745600
+            }
+          ],
+          "older_than_year": null,
+          "releases": {
+            "in_year": 2,
+            "since_last_days": 25,
+            "typical_gap_days": 2
+          },
+          "status": "active",
+          "trend": {
+            "commits": 6,
+            "commits_before": 0,
+            "people": 2,
+            "people_before": 0
+          }
+        }
+      }
+    ]
+  }
+}

@@ -3,7 +3,7 @@ import type { Db } from "./db/client";
 import { indexCommitLines, indexCommits, indexFiles, indexFolders, indexHeadFiles, indexPeople, indexPersons, repositories, storedIndexes } from "./db/schema";
 import { now } from "./time";
 
-export type SeedCommit = { sha: string; at: number; person: number | null; subject?: string; files: number[]; merge?: boolean; kind?: number; offset?: number; added?: number[] | null; removed?: number[] | null };
+export type SeedCommit = { sha: string; at: number; person: number | null; subject?: string; scope?: string; files: number[]; merge?: boolean; mainline?: boolean; kind?: number; offset?: number; added?: number[] | null; removed?: number[] | null };
 
 export type SeedIndex = {
   anchor: number;
@@ -78,8 +78,9 @@ export async function seedIndex(db: Db, repoId: string, seed: SeedIndex): Promis
         authorDelta: 0,
         signature: c.person ?? UNKNOWN,
         kind: c.kind ?? 10,
-        flags: c.merge ? 1 : 0,
+        flags: (c.merge ? 1 : 0) | (c.mainline ? 8 : 0),
         subject: c.subject ?? "",
+        scope: c.scope ?? null,
         files: c.files,
         changes: c.files.map(() => 1),
       })),

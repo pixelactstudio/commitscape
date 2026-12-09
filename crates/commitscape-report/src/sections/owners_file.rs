@@ -1,0 +1,452 @@
+use std::collections::{BTreeMap, HashMap};
+
+use commitscape_core::{AuthorId, Index};
+use commitscape_metrics::{Analysis, DirectoryOwnership, Span};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::codeowners;
+use super::{Held, Input};
+use crate::api;
+use crate::presence::{Lasts, Presence};
+
+pub const KEY: &str = "/api/codeowners/file?";
+
+pub const COMPARE_PATH: &str = "/api/codeowners/compare";
+
+pub const PLACES: [&str; 3] = [".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"];
+
+pub const LISTED: usize = 50;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct OwnersFile {
+    pub path: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileRule {
+    pub line: u32,
+    pub pattern: String,
+    pub owners: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct NamedOwner {
+    pub name: String,
+    pub team: bool,
+    pub person: Option<api::PersonRef>,
+    pub state: Option<Presence>,
+    pub last_commit: Option<i64>,
+    pub files: u32,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct FolderDisagrees {
+    pub folder: String,
+    pub file_owners: Vec<String>,
+    pub history: Vec<api::PersonRef>,
+    pub history_names: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct OwnersCompared {
+    pub window: String,
+    pub path: Option<String>,
+    pub rules: u32,
+    pub files: u32,
+    pub covered: u32,
+    pub covered_share: f64,
+    pub named: u32,
+    pub owners: Vec<NamedOwner>,
+    pub not_active: u32,
+    pub unknown: u32,
+    pub teams: u32,
+    pub history_from: String,
+    pub folders_checked: u32,
+    pub folders_teams: u32,
+    pub disagree: Vec<FolderDisagrees>,
+    pub disagree_total: u32,
+}
+
+/// The rules of a CODEOWNERS file in order: each line's pattern and owners, comments and blank lines left out, with `\ ` kept as a space in the pattern.
+pub fn parse(text: &str) -> Vec<FileRule> {
+    text.lines()
+        .enumerate()
+        .filter_map(|(n, raw)| {
+            let line = raw.split(" #").next().unwrap_or("").trim();
+            if line.is_empty() || line.starts_with('#') {
+                return None;
+            }
+            let mut words: Vec<String> = Vec::new();
+            let mut word = String::new();
+            let mut chars = line.chars().peekable();
+            while let Some(c) = chars.next() {
+                if c == '\\' && chars.peek() == Some(&' ') {
+                    word.push(' ');
+                    chars.next();
+                } else if c.is_whitespace() {
+                    if !word.is_empty() {
+                        words.push(std::mem::take(&mut word));
+                    }
+                } else {
+                    word.push(c);
+                }
+            }
+            if !word.is_empty() {
+                words.push(word);
+            }
+            let mut words = words.into_iter();
+            let pattern = words.next()?;
+            Some(FileRule {
+                line: n as u32 + 1,
+                pattern,
+                owners: words.collect(),
+            })
+        })
+        .collect()
+}
+
+fn glob(pattern: &[u8], text: &[u8]) -> bool {
+    match pattern.split_first() {
+        None => text.is_empty(),
+        Some((&b'*', rest)) => (0..=text.len()).any(|i| glob(rest, text.get(i..).unwrap_or(&[]))),
+        Some((&b'?', rest)) => text.split_first().is_some_and(|(_, t)| glob(rest, t)),
+        Some((c, rest)) => text
+            .split_first()
+            .is_some_and(|(t, tail)| t == c && glob(rest, tail)),
+    }
+}
+
+fn segments(pattern: &[&str], path: &[&str], directory: bool, within: bool) -> bool {
+    match pattern.split_first() {
+        None if path.is_empty() => !directory,
+        None => within,
+        Some((&"**", rest)) => (0..=path.len())
+            .any(|i| segments(rest, path.get(i..).unwrap_or(&[]), directory, within)),
+        Some((p, rest)) => path.split_first().is_some_and(|(s, tail)| {
+            glob(p.as_bytes(), s.as_bytes()) && segments(rest, tail, directory, within)
+        }),
+    }
+}
+
+/// Whether a CODEOWNERS pattern covers a file, as GitHub reads one: a pattern with a slash at its start or in its middle is matched from the root, any other at any depth; `*` stays within a folder and `**` crosses folders; a pattern ending in `/`, or naming a folder, covers everything in it, except one ending in `/*`, which covers only the files directly in it.
+pub fn matches(pattern: &str, path: &str) -> bool {
+    let directory = pattern.ends_with('/');
+    let core = pattern.trim_end_matches('/');
+    let anchored = core.starts_with('/') || core.contains('/');
+    let core = core.trim_start_matches('/');
+    if core.is_empty() {
+        return true;
+    }
+    let pattern: Vec<&str> = core.split('/').collect();
+    let within = pattern.last() != Some(&"*");
+    let path: Vec<&str> = path.split('/').collect();
+    if anchored {
+        segments(&pattern, &path, directory, within)
+    } else {
+        (0..path.len()).any(|i| segments(&pattern, path.get(i..).unwrap_or(&[]), directory, within))
+    }
+}
+
+/// The rule that decides who owns a file: the last one in the file whose pattern covers it.
+pub fn owning<'r>(rules: &'r [FileRule], path: &str) -> Option<&'r FileRule> {
+    rules.iter().rev().find(|r| matches(&r.pattern, path))
+}
+
+fn is_team(name: &str) -> bool {
+    name.starts_with('@') && name.contains('/')
+}
+
+fn people_named(index: &Index, login_of: &HashMap<AuthorId, String>, name: &str) -> Vec<AuthorId> {
+    let wanted = name.trim_start_matches('@').to_lowercase();
+    if name.starts_with('@') {
+        let mut ids: Vec<AuthorId> = login_of
+            .iter()
+            .filter(|(_, l)| l.to_lowercase() == wanted)
+            .map(|(&id, _)| id)
+            .collect();
+        ids.sort_by_key(|id| id.0);
+        ids
+    } else {
+        index
+            .authors
+            .iter()
+            .filter(|(_, a)| !a.email.is_empty() && a.email.to_lowercase() == wanted)
+            .map(|(id, _)| id)
+            .collect()
+    }
+}
+
+fn folder_owners(owned: &[(&String, Option<&FileRule>)], dir: &str) -> Option<Vec<String>> {
+    let mut counts: BTreeMap<Vec<String>, u32> = BTreeMap::new();
+    for (_, rule) in owned.iter().filter(|(p, _)| p.starts_with(dir)) {
+        let owners = rule.map(|r| r.owners.clone()).unwrap_or_default();
+        *counts.entry(owners).or_insert(0) += 1;
+    }
+    counts
+        .into_iter()
+        .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(&a.0)))
+        .map(|(o, _)| o)
+}
+
+impl OwnersCompared {
+    /// The repository's own CODEOWNERS file set against its history in one Window: the share of the files at HEAD a rule names an owner for, each owner the file names with whether they are still Active (teams cannot be checked), and the folders where the rules `codeowners` would write from the Window's commits share no one with the file. With no file, only the history's side.
+    pub fn of(
+        input: &Input<'_>,
+        held: &impl Held,
+        a: &Analysis<'_>,
+        label: &str,
+        file: Option<&OwnersFile>,
+    ) -> OwnersCompared {
+        let cx = input.context(label);
+        let lasts = Lasts::of(input.index, input.mainline, input.anchor);
+        OwnersCompared::with(
+            a,
+            &cx,
+            &lasts,
+            |w| held.shared(w).ownership.directories.clone(),
+            file,
+        )
+    }
+
+    /// The same comparison from its parts: the Window's Analysis, the context people are drawn in (whose logins name them), where each person stands, and how a Window's Ownership is worked out.
+    pub fn with(
+        a: &Analysis<'_>,
+        cx: &api::Context<'_>,
+        lasts: &Lasts,
+        ownership: impl Fn(&Analysis<'_>) -> Vec<DirectoryOwnership>,
+        file: Option<&OwnersFile>,
+    ) -> OwnersCompared {
+        let index = a.index();
+        let label = cx.window;
+        let rules = file.map(|f| parse(&f.text)).unwrap_or_default();
+        let paths: Vec<String> = index
+            .head
+            .iter()
+            .filter_map(|h| index.paths.path(h.file))
+            .map(|p| String::from_utf8_lossy(p).into_owned())
+            .collect();
+        let owned: Vec<(&String, Option<&FileRule>)> =
+            paths.iter().map(|p| (p, owning(&rules, p))).collect();
+        let mut by_owner: HashMap<String, u32> = HashMap::new();
+        let mut covered = 0u32;
+        for (_, rule) in &owned {
+            if let Some(r) = rule.filter(|r| !r.owners.is_empty()) {
+                covered += 1;
+                for o in &r.owners {
+                    *by_owner.entry(o.clone()).or_insert(0) += 1;
+                }
+            }
+        }
+        let mut names: Vec<String> = rules
+            .iter()
+            .flat_map(|r| r.owners.iter().cloned())
+            .collect();
+        names.sort();
+        names.dedup();
+        let mut owners: Vec<NamedOwner> = names
+            .into_iter()
+            .map(|name| {
+                let team = is_team(&name);
+                let found = if team {
+                    None
+                } else {
+                    people_named(index, cx.login_of, &name)
+                        .into_iter()
+                        .max_by_key(|&id| (lasts.last(id), std::cmp::Reverse(id.0)))
+                };
+                NamedOwner {
+                    files: by_owner.get(&name).copied().unwrap_or(0),
+                    person: found.map(|id| cx.person(index, id)),
+                    state: found.map(|id| lasts.presence(id)),
+                    last_commit: found.and_then(|id| lasts.last(id)),
+                    team,
+                    name,
+                }
+            })
+            .collect();
+        let rank = |o: &NamedOwner| match (o.team, o.state) {
+            (false, Some(Presence::Gone)) => 0,
+            (false, Some(Presence::Quiet)) => 1,
+            (false, None) => 2,
+            (false, Some(Presence::Active)) => 3,
+            (true, _) => 4,
+        };
+        owners.sort_by(|x, y| {
+            rank(x)
+                .cmp(&rank(y))
+                .then(y.files.cmp(&x.files))
+                .then(x.name.cmp(&y.name))
+        });
+        let not_active = owners
+            .iter()
+            .filter(|o| matches!(o.state, Some(Presence::Quiet | Presence::Gone)))
+            .count() as u32;
+        let unknown = owners
+            .iter()
+            .filter(|o| !o.team && o.person.is_none())
+            .count() as u32;
+        let teams = owners.iter().filter(|o| o.team).count() as u32;
+        let (history, basis) = codeowners::chosen(a, label, ownership, lasts, |id| {
+            cx.login_of.get(&id).map(|l| format!("@{l}"))
+        });
+        let mut checked = 0u32;
+        let mut folders_teams = 0u32;
+        let mut disagree: Vec<FolderDisagrees> = Vec::new();
+        if file.is_some() {
+            for r in &history {
+                let dir = String::from_utf8_lossy(&r.dir).into_owned();
+                let Some(said) = folder_owners(&owned, &dir) else {
+                    continue;
+                };
+                let lower: Vec<String> = said.iter().map(|s| s.to_lowercase()).collect();
+                let shared = r.names.iter().any(|n| lower.contains(&n.to_lowercase()));
+                if !shared && said.iter().any(|s| is_team(s)) {
+                    folders_teams += 1;
+                    continue;
+                }
+                checked += 1;
+                if !shared {
+                    disagree.push(FolderDisagrees {
+                        folder: if dir.is_empty() { "/".to_string() } else { dir },
+                        file_owners: said,
+                        history: r.people.iter().map(|&id| cx.person(index, id)).collect(),
+                        history_names: r.names.clone(),
+                    });
+                }
+            }
+        }
+        let disagree_total = disagree.len() as u32;
+        disagree.truncate(LISTED);
+        let files = paths.len() as u32;
+        OwnersCompared {
+            window: label.to_string(),
+            path: file.map(|f| f.path.clone()),
+            rules: rules.len() as u32,
+            files,
+            covered,
+            covered_share: if files == 0 {
+                0.0
+            } else {
+                (f64::from(covered) / f64::from(files) * 1000.0).round() / 1000.0
+            },
+            named: owners.len() as u32,
+            owners,
+            not_active,
+            unknown,
+            teams,
+            history_from: basis.from,
+            folders_checked: checked,
+            folders_teams,
+            disagree,
+            disagree_total,
+        }
+    }
+}
+
+/// The repository's CODEOWNERS file as a Gathered Section stored it: None when there is none, or when the answers hold no such Section.
+pub fn from_answers(answers: &BTreeMap<String, Value>) -> Option<OwnersFile> {
+    serde_json::from_value(answers.get(KEY)?.clone()).ok()
+}
+
+/// The comparison for every Window, as a Shared Report holds it, under `/api/codeowners/compare?window=`.
+pub fn written(input: &Input<'_>, file: Option<&OwnersFile>) -> Vec<(String, Value)> {
+    Span::EVERY
+        .iter()
+        .filter_map(|s| {
+            let a = Analysis::on(
+                input.index,
+                input.mainline,
+                s.window(input.anchor),
+                input.options,
+            );
+            let compared = OwnersCompared::of(input, &super::Fresh, &a, s.label(), file);
+            let asked = super::Asked::from([("window".to_string(), s.label().to_string())]);
+            Some((
+                super::key_of(COMPARE_PATH, &asked),
+                serde_json::to_value(compared).ok()?,
+            ))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::indexing_slicing)]
+
+    use commitscape_core::Index;
+    use commitscape_metrics::{Options, Window};
+
+    use super::super::scripted::{input, Script, ANCHOR, ANN, BOB, CAT, DAN};
+    use super::super::Fresh;
+    use super::*;
+
+    #[test]
+    fn patterns_match_as_github_reads_them() {
+        assert!(matches("*", "src/a.rs"));
+        assert!(matches("*.rs", "src/deep/a.rs"));
+        assert!(!matches("*.rs", "src/a.ts"));
+        assert!(matches("/src/", "src/a.rs"));
+        assert!(!matches("/src/", "lib/src/a.rs"));
+        assert!(matches("src/", "lib/src/a.rs"));
+        assert!(matches("docs/*", "docs/a.md"));
+        assert!(!matches("docs/*", "docs/deep/a.md"));
+        assert!(matches("/docs", "docs/deep/a.md"));
+        assert!(matches("**/logs", "a/b/logs/x.txt"));
+        assert!(matches("/a/**/z.rs", "a/b/c/z.rs"));
+        assert!(!matches("/src/core/", "src/main.rs"));
+    }
+
+    #[test]
+    fn the_last_rule_that_matches_owns_and_comments_are_left_out() {
+        let rules = parse("# owners\n* @ann\n\n/src/core/ @bob @org/team # core\n/docs/\n");
+        assert_eq!(rules.len(), 3);
+        assert_eq!(rules[1].owners, ["@bob", "@org/team"]);
+        assert_eq!(owning(&rules, "src/core/c.rs").map(|r| r.line), Some(4));
+        assert_eq!(owning(&rules, "src/main.rs").map(|r| r.line), Some(2));
+        assert!(owning(&rules, "docs/guide.rs").is_some_and(|r| r.owners.is_empty()));
+    }
+
+    fn index() -> Index {
+        Script::new()
+            .commits(6, 400, DAN, &["src/main.rs"])
+            .commits(10, 60, ANN, &["src/parser/p.rs"])
+            .commits(6, 40, ANN, &["src/core/c.rs"])
+            .commits(4, 30, BOB, &["src/core/c.rs"])
+            .commits(10, 20, CAT, &["docs/guide.rs"])
+            .index()
+    }
+
+    const LOGINS: [((&str, &str), &str); 3] = [(ANN, "ann"), (BOB, "bob"), (DAN, "dan")];
+
+    #[test]
+    fn coverage_owners_gone_and_folders_that_disagree_are_counted() {
+        let index = index();
+        let a = Analysis::new(&index, Window::all(ANCHOR), Options::default());
+        let file = OwnersFile {
+            path: ".github/CODEOWNERS".to_string(),
+            text: "/src/ @dan\n/docs/ @org/docs\n/src/core/ @nobody\n".to_string(),
+        };
+        let c = OwnersCompared::of(&input(&index, &LOGINS), &Fresh, &a, "all", Some(&file));
+        assert_eq!(c.files, 4);
+        assert_eq!(c.covered, 4);
+        assert_eq!(c.rules, 3);
+        let dan = c.owners.iter().find(|o| o.name == "@dan").expect("dan");
+        assert_eq!(dan.state, Some(Presence::Gone));
+        assert_eq!(c.not_active, 1);
+        assert_eq!(c.unknown, 1);
+        assert_eq!(c.teams, 1);
+        assert_eq!(c.owners[0].name, "@dan");
+        assert!(c.disagree.iter().any(|d| d.folder == "src/core/"));
+        assert!(c.disagree.iter().all(|d| !d.folder.starts_with("docs")));
+        let none = OwnersCompared::of(&input(&index, &LOGINS), &Fresh, &a, "all", None);
+        assert_eq!(none.path, None);
+        assert_eq!(none.covered, 0);
+        assert!(none.disagree.is_empty());
+    }
+}

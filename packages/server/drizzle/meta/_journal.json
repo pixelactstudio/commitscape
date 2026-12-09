@@ -295,6 +295,34 @@
       "when": 1793102458043,
       "tag": "0041_magenta_iron_patriot",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796676577815,
+      "tag": "0042_windy_colonel_america",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796738014509,
+      "tag": "0043_slimy_venom",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796763613214,
+      "tag": "0044_cultured_zaladane",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796767531236,
+      "tag": "0045_magical_mandarin",
+      "breakpoints": true
     }
   ]
 }

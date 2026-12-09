@@ -6,11 +6,12 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
-import { Check, Download, ExternalLink, FileCode, History } from "lucide-react";
+import { Check, Columns3, Download, ExternalLink, FileCode, History } from "lucide-react";
 import { FAILURE_WORDS, PRODUCT, VIEWS, type GitStatus, type Lookup, type View } from "@commitscape/data";
 import { App, CARDS, codeLink, dataQuery, date, GIT_SCREENS, gitKeyOf, hallOfFameCardSize, InlineLink, paramsOf, primaryRequest, pullAskOf, pullStatsAskOf, queryOf, Quiet, screensOf, REPO_CARDS, REPO_COMPACT_SIZE, REPO_STATS_SIZE, repoFacesCardSize, Leaderboard, Panel, SCREEN_SKELETONS, ScreenColumn, ScreenHeader, SourceContext, TITLES, toRoute, toSearch, Workspace, type Route as Where, type WorkspaceSlots } from "@commitscape/ui";
 import { startBuild } from "#/functions/repos";
 import { gitStatusQuery, lookupQuery, reportHeadQuery, running, standingsQuery } from "#/lib/queries";
+import { useReportedHref } from "#/lib/reported";
 import { getPull, getPulls, getPullStats } from "#/functions/pulls";
 import { gitId, prefetchTree, siteGit, warmCode } from "#/lib/git-source";
 import { PullConversation } from "#/components/PullConversation";
@@ -213,7 +214,7 @@ function Report({ lookup, owner, repo, at, busy, slots: base, notice, counting }
   const queryClient = useQueryClient();
   const { data: status } = useQuery(gitStatusQuery(owner, repo, at));
   const git = useMemo(() => (status ? siteGit(owner, repo, status, (number) => <PullConversation owner={owner} repo={repo} number={number} />) : null), [owner, repo, status]);
-  const where = git || !(GIT_SCREENS as readonly string[]).includes(asked.screen) ? asked : { ...asked, screen: "overview" as const };
+  const where = git || !GIT_SCREENS.includes(asked.screen) ? asked : { ...asked, screen: "overview" as const };
   const navigate = useNavigate({ from: Route.fullPath });
   const { card } = Route.useLoaderData();
   const { data: head } = useSuspenseQuery(reportHeadQuery(owner, repo, at));
@@ -226,6 +227,7 @@ function Report({ lookup, owner, repo, at, busy, slots: base, notice, counting }
   const actions = (
     <>
       {shareable && <HallShare owner={lookup.owner} repo={lookup.name} people={people} label="Share" variant="primary" />}
+      <Button label="Compare" variant="secondary" icon={<Icon icon={Columns3} size="sm" />} href={`/compare?repos=${lookup.owner}/${lookup.name}`} tooltip="Put it side by side with other repositories" />
       <GitHubButton owner={lookup.owner} repo={lookup.name} />
     </>
   );
@@ -249,7 +251,7 @@ function Report({ lookup, owner, repo, at, busy, slots: base, notice, counting }
   return (
     <SourceContext value={source}>
       <div onPointerOver={warmCode} onFocus={warmCode}>
-        <App route={where} go={go} slots={slots} logins={logins} standing={standing} extras={extras} notice={notice} counting={counting} {...(git ? { git } : {})} />
+        <App route={where} go={go} slots={slots} logins={logins} standing={standing} extras={extras} notice={notice} counting={counting} reportHref={useReportedHref} {...(git ? { git } : {})} />
       </div>
     </SourceContext>
   );

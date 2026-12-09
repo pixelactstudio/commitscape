@@ -1,0 +1,224 @@
+{
+ "kind": "org",
+ "org": {
+  "owner": "acme",
+  "read_at": 1764547200,
+  "rows": [
+   {
+    "name": "rockets",
+    "remote": "acme/rockets",
+    "private": false,
+    "archived": false,
+    "pushed_at": 1764460800,
+    "built": true,
+    "vitals": {
+     "anchor": 1764547200,
+     "status": "active",
+     "last_commit": 1764374400,
+     "maintainers": [
+      {
+       "person": {
+        "id": 1,
+        "name": "Alice",
+        "colour": 1,
+        "login": "alice"
+       },
+       "commits": 9
+      },
+      {
+       "person": {
+        "id": 2,
+        "name": "Bob",
+        "colour": 2,
+        "login": "bob"
+       },
+       "commits": 8
+      }
+     ],
+     "bus_factor": 2,
+     "releases": {
+      "in_year": 3,
+      "typical_gap_days": 90,
+      "since_last_days": 20
+     },
+     "trend": {
+      "commits": 19,
+      "commits_before": 9,
+      "people": 2,
+      "people_before": 1
+     },
+     "months": [],
+     "code_lines": 12000,
+     "older_than_year": 0.4
+    },
+    "people": [
+     {
+      "person": {
+       "id": 1,
+       "name": "Alice",
+       "colour": 1,
+       "login": "alice"
+      },
+      "commits": 9
+     },
+     {
+      "person": {
+       "id": 2,
+       "name": "Bob",
+       "colour": 2,
+       "login": "bob"
+      },
+      "commits": 8
+     },
+     {
+      "person": {
+       "id": 3,
+       "name": "Carol Example",
+       "colour": 3,
+       "login": null
+      },
+      "commits": 2
+     }
+    ]
+   },
+   {
+    "name": "fuel",
+    "remote": "acme/fuel",
+    "private": false,
+    "archived": false,
+    "pushed_at": 1755907200,
+    "built": true,
+    "vitals": {
+     "anchor": 1764547200,
+     "status": "quiet",
+     "last_commit": 1755907200,
+     "maintainers": [],
+     "bus_factor": 1,
+     "releases": {
+      "in_year": 3,
+      "typical_gap_days": 90,
+      "since_last_days": 20
+     },
+     "trend": {
+      "commits": 0,
+      "commits_before": 0,
+      "people": 0,
+      "people_before": 1
+     },
+     "months": [],
+     "code_lines": 12000,
+     "older_than_year": 0.4
+    },
+    "people": []
+   },
+   {
+    "name": "engines",
+    "remote": "acme/engines",
+    "private": false,
+    "archived": true,
+    "pushed_at": 1686787200,
+    "built": true,
+    "vitals": {
+     "anchor": 1764547200,
+     "status": "abandoned",
+     "last_commit": 1686787200,
+     "maintainers": [],
+     "bus_factor": null,
+     "releases": {
+      "in_year": 3,
+      "typical_gap_days": 90,
+      "since_last_days": 20
+     },
+     "trend": {
+      "commits": 0,
+      "commits_before": 0,
+      "people": 0,
+      "people_before": 1
+     },
+     "months": [],
+     "code_lines": 12000,
+     "older_than_year": 0.4
+    },
+    "people": []
+   },
+   {
+    "name": "boosters",
+    "remote": "acme/boosters",
+    "private": true,
+    "archived": false,
+    "pushed_at": 1764115200,
+    "built": true,
+    "vitals": {
+     "anchor": 1764547200,
+     "status": "active",
+     "last_commit": 1764115200,
+     "maintainers": [
+      {
+       "person": {
+        "id": 7,
+        "name": "Alice",
+        "colour": 7,
+        "login": "alice"
+       },
+       "commits": 4
+      }
+     ],
+     "bus_factor": 1,
+     "releases": {
+      "in_year": 3,
+      "typical_gap_days": 90,
+      "since_last_days": 20
+     },
+     "trend": {
+      "commits": 6,
+      "commits_before": 3,
+      "people": 1,
+      "people_before": 1
+     },
+     "months": [],
+     "code_lines": 12000,
+     "older_than_year": 0.4
+    },
+    "people": [
+     {
+      "person": {
+       "id": 1,
+       "name": "alice",
+       "colour": 1,
+       "login": null
+      },
+      "commits": 2
+     },
+     {
+      "person": {
+       "id": 2,
+       "name": "Alice",
+       "colour": 2,
+       "login": null
+      },
+      "commits": 4
+     },
+     {
+      "person": {
+       "id": 5,
+       "name": "Dan Example",
+       "colour": 5,
+       "login": null
+      },
+      "commits": 1
+     }
+    ]
+   },
+   {
+    "name": "vault",
+    "remote": "acme/vault",
+    "private": true,
+    "archived": false,
+    "pushed_at": 1764288000,
+    "built": false,
+    "vitals": null,
+    "people": []
+   }
+  ]
+ }
+}

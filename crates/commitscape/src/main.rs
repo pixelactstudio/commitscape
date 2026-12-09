@@ -1,10 +1,21 @@
 mod atlas;
 mod build;
 mod clone;
+mod codeowners;
+mod compare;
+mod deps;
 mod events;
 mod format;
+mod gather;
+mod get;
 mod health;
+mod manifest_history;
 mod mark;
+mod org;
+mod release_notes;
+mod releases;
+mod review;
+mod risk;
 mod screens;
 mod share;
 mod signatures;
@@ -38,7 +49,19 @@ use crate::format::grouped;
     version,
     about = "Reads a git repository's history and shares what each person built there.",
     long_about = "Reads a git repository's history and shares what each person built there.\n\n\
-                  Run on its own, it shares the repository: the same as commitscape share.",
+                  Run on its own, it shares the repository: the same as commitscape share.\n\n\
+                  Every number counts the default branch: the commits the branch checked out \
+                  reaches (for review, the base). People are Active with a commit in the 180 \
+                  days up to the anchor, Quiet when their last one is 180 to 365 days old, and \
+                  Gone after that; merges never count and bots are never listed. A commit's Kind \
+                  is read from its conventional prefix, else the first word of its subject once \
+                  a scope such as [DevTools] or mm/slab: is taken off, else the files it changed. \
+                  Hotspots are ranked by changes times lines, or times Complexity. Releases \
+                  follow ancestry, so a patch tag off the default branch has its own range; tags \
+                  are sorted into families by the text before their version and into stable and \
+                  pre-release channels, and release events join the tags of one day.\n\n\
+                  Every command prints with --format table, json or markdown; --json is short \
+                  for --format json. commitscape get prints any answer the Site gives.",
     args_conflicts_with_subcommands = true
 )]
 struct Cli {
@@ -59,15 +82,60 @@ enum Command {
     /// gzipped JSON: what a Shared Report uploads.
     #[command(hide = true)]
     Report(ReportArgs),
-    /// Whether a project on GitHub is alive and whether it depends on one
-    /// person: its maintainers, Bus Factor, releases, issue answers and
-    /// trend. Keeps a partial clone in the cache directory.
+    /// Whether a project is alive and whether it depends on one person: its
+    /// maintainers, Bus Factor, release events, issue answers and trend. A
+    /// path, or a GitHub project, kept as a partial clone in the cache.
     Health(health::HealthArgs),
+    /// Put 2 to 4 repositories side by side: Status, Maintainers, Bus
+    /// Factor, releases, how quickly issues and pull requests are answered,
+    /// code age, who does the work and the last 24 months of activity.
+    /// Prints a table, JSON with --json, or a link with --share.
+    Compare(compare::CompareArgs),
+    /// Every repository of a folder, a list or a GitHub organisation or
+    /// user, one row each: Status, Maintainers, Bus Factor, commits in the
+    /// last 90 days and the last commit. Prints a table, JSON with --json,
+    /// or a link with --share.
+    Org(org::OrgArgs),
     /// Count each person's Surviving Lines: the lines at the head that blame
     /// gives them, passing Bulk Commits and the commits named in
     /// .git-blame-ignore-revs through to who wrote the lines before, and
     /// leaving out Generated Files and Prose Files. Prints one JSON document.
     Surviving(surviving::SurvivingArgs),
+    /// Write a CODEOWNERS file from who made the commits under each folder:
+    /// its Active people with at least a fifth of them, by GitHub login or
+    /// else email address. Prints it, writes it with --out, or with --check
+    /// exits 1 when the file there differs.
+    Codeowners(codeowners::CodeownersArgs),
+    /// Review notes for a pull request: who knows the lines and folders it
+    /// changes, the Hotspots it touches, and the files that usually change
+    /// with the ones it changes but are left out. Prints Markdown or JSON.
+    Review(review::ReviewArgs),
+    /// Release notes for a version tag, or for HEAD before it is tagged:
+    /// its commits by kind and a thank-you to its people, first-time
+    /// contributors welcomed. Prints Markdown or JSON.
+    ReleaseNotes(release_notes::ReleaseNotesArgs),
+    /// Every release of a tag family and channel, newest first: its base,
+    /// commits, merges, people, files, Lines Changed, days since its base,
+    /// how long its commits waited, breaking changes and biggest areas,
+    /// with the release rhythm beside them. Prints a table, JSON or Markdown.
+    Releases(releases::ReleasesArgs),
+    /// Every direct dependency in the manifests at HEAD, with its latest
+    /// version, its repository's last commit, Maintainers and Bus Factor,
+    /// and a status: retired, abandoned, one person, quiet, healthy or
+    /// unknown. Asks npm, crates.io, the Go proxy, PyPI and GitHub;
+    /// --offline asks nobody. Prints a table, JSON or Markdown.
+    Deps(deps::DepsArgs),
+    /// Where the code is fragile and who can deal with it, over one Window:
+    /// a summary, the top Hotspots, files that change together across
+    /// folders, code whose owners left and Knowledge Islands. Prints a
+    /// table, JSON or Markdown.
+    Risk(risk::RiskArgs),
+    /// Any answer the Site gives, worked out from a local repository and
+    /// printed as the same JSON: `commitscape get /api/risk?rank=complexity`,
+    /// `get releases --window 1y`, `get release?tag=v1.2.0`. Lists are cut
+    /// to the page the params ask for (top, offset, sort, prefix, roles),
+    /// each with its total. `commitscape get list` names every answer.
+    Get(get::GetArgs),
     /// Write every author address in the history, after the mailmap, with
     /// its name, its commits and its newest commit, as JSON.
     #[command(hide = true)]
@@ -91,6 +159,11 @@ enum Command {
     /// file names, packed with brotli as the Site sends them.
     #[command(hide = true)]
     Atlas(atlas::AtlasArgs),
+    /// Ask the network what the history cannot say, such as how quickly
+    /// GitHub issues and pull requests are answered, and write the answers
+    /// as one JSON object. Uses GITHUB_TOKEN, GH_TOKEN or gh's sign-in.
+    #[command(hide = true)]
+    Gather(gather::GatherArgs),
 }
 
 #[derive(Args)]
@@ -238,10 +311,20 @@ fn counted_as(command: Option<&Command>) -> Option<&'static str> {
         Some(Command::Report(_)) => Some("report"),
         Some(
             Command::Signatures(_)
+            | Command::Codeowners(_)
+            | Command::Review(_)
+            | Command::ReleaseNotes(_)
+            | Command::Releases(_)
+            | Command::Deps(_)
+            | Command::Risk(_)
+            | Command::Get(_)
             | Command::Export(_)
             | Command::Build(_)
             | Command::Screens(_)
-            | Command::Atlas(_),
+            | Command::Atlas(_)
+            | Command::Gather(_)
+            | Command::Compare(_)
+            | Command::Org(_),
         ) => None,
     }
 }
@@ -263,6 +346,10 @@ fn main() -> ExitCode {
             eprintln!("commitscape: {e:#}");
             if e.downcast_ref::<surviving::HeadMoved>().is_some() {
                 ExitCode::from(3)
+            } else if e.downcast_ref::<release_notes::NoRelease>().is_some()
+                || e.downcast_ref::<compare::WrongCount>().is_some()
+            {
+                ExitCode::from(2)
             } else {
                 ExitCode::FAILURE
             }
@@ -275,12 +362,22 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Some(Command::Share(args)) => share::run(args),
         Some(Command::Report(args)) => report(args),
         Some(Command::Health(args)) => health::run(args),
+        Some(Command::Compare(args)) => compare::run(args),
+        Some(Command::Org(args)) => org::run(args),
         Some(Command::Surviving(args)) => surviving::run(args),
         Some(Command::Signatures(args)) => signatures::run(args),
+        Some(Command::Codeowners(args)) => codeowners::run(args),
+        Some(Command::Review(args)) => review::run(args),
+        Some(Command::ReleaseNotes(args)) => release_notes::run(args),
+        Some(Command::Releases(args)) => releases::run(args),
+        Some(Command::Deps(args)) => deps::run(args),
+        Some(Command::Risk(args)) => risk::run(args),
+        Some(Command::Get(args)) => get::run(args),
         Some(Command::Export(args)) => build::export(args),
         Some(Command::Build(args)) => build::build(args),
         Some(Command::Screens(args)) => screens::run(args),
         Some(Command::Atlas(args)) => atlas::run(args),
+        Some(Command::Gather(args)) => gather::run(args),
         None => share::run(cli.share),
     }
 }
@@ -344,7 +441,7 @@ pub(crate) fn read_accounts(path: &Path) -> anyhow::Result<HashMap<String, Strin
         .collect())
 }
 
-/// Reads a repository and gathers everything its Report is made from.
+/// Reads a repository and gathers everything its Report is made from: the Index, its Mainline and when each commit reached it, its release tags with their commits, and its Head Sections, worked out while the Index still holds email addresses.
 pub(crate) fn make_report(
     path: &Path,
     common: &Common,
@@ -363,19 +460,33 @@ pub(crate) fn make_report(
         count_lines_kept(&repo, &options, &mut loaded, common.metrics(), budget, None)?;
     }
     let accounts = with_accounts(&repo, &options, &mut loaded.index, given)?;
+    let mainline = commitscape_index::mainline(&repo, &loaded.index)?;
+    let parents = commitscape_index::parent_table(&repo, &loaded.index)?;
+    let tags = repo.tags();
     let name = repo_name(&loaded.index);
+    let anchor = common.anchor();
+    let extra = commitscape_report::sections::head::of(&loaded.index, &mainline.bits, anchor);
     let report = commitscape_report::report::Report {
         name: name.clone(),
         index: loaded.index,
-        anchor: common.anchor(),
+        anchor,
         span: window,
         options: common.metrics(),
-        releases: repo.version_tags(),
+        releases: tags
+            .iter()
+            .filter(|(n, _, _)| commitscape_core::is_release(n))
+            .map(|(n, t, _)| (n.clone(), *t))
+            .collect(),
         lines_counted: count_lines,
         accounts,
         avatars: !common.offline,
         commit_link: commit_link(&repo),
         emails,
+        mainline: mainline.bits,
+        arrival: mainline.arrival,
+        release_commits: tags.into_iter().map(|(n, _, c)| (n, c.to_hex())).collect(),
+        parents,
+        extra,
     };
     Ok((name, report))
 }

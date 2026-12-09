@@ -5,6 +5,7 @@ mod contributions;
 mod coupling;
 mod health;
 mod languages;
+mod mainline;
 mod people;
 mod pulse;
 mod roles;
@@ -16,9 +17,12 @@ pub use ages::{Age, AgeCount, QuarterAge, StaleFile, Staleness};
 pub use analysis::{Analysis, Churn, CommitCounts, LargeFile, Options, Totals, RANKING_LIMIT};
 pub use code_map::{CodeMap, MapNode};
 pub use contributions::{combine, Contribution, LinesChanged};
-pub use coupling::{ChangesetSizes, CoupledPair, Coupling, SizeBucket};
-pub use health::{Answers, Health, Maintainer, Releases, Trend};
+pub use coupling::{ChangesetSizes, CoupledPair, Coupling, Partner, Partners, SizeBucket};
+pub use health::{
+    release_events, typical_gap_days, Answers, Health, Maintainer, Releases, Trend, EVENT_SECONDS,
+};
 pub use languages::{language_of, Language, Languages};
+pub use mainline::{Mainline, ON_MAINLINE};
 pub use people::{Contributor, DirectoryOwnership, Owner, Ownership, SuspectedDuplicate};
 pub use pulse::{CommitsByPerson, KindCount, Pulse, Streak, Work, WorkCount};
 pub use roles::{is_lockfile, looks_generated, role_of, skipped_files, Role};

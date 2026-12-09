@@ -21,8 +21,11 @@ macro_rules! git_ctx {
 mod blame;
 mod blobs;
 mod lines;
+mod review;
 mod tree_diff;
 mod walk;
+
+pub use review::TreeChange;
 
 const OBJECT_CACHE_BYTES: usize = 4 * 1024 * 1024;
 
@@ -88,6 +91,18 @@ impl GixRepo {
         gix::ObjectId::try_from(id.0.as_slice()).ok()
     }
 
+    /// The folder the repository was opened from.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// A blob's bytes, or None when this clone does not hold it.
+    pub fn blob(&self, id: Oid) -> Option<Vec<u8>> {
+        let id = Self::to_gix(id)?;
+        let mut blob = self.repo.find_blob(id).ok()?;
+        Some(blob.take_data())
+    }
+
     /// Whether this is a partial clone, whose missing objects its remote promises.
     pub fn is_partial(&self) -> bool {
         let config = self.repo.config_snapshot();
@@ -134,6 +149,13 @@ impl GixRepo {
 
     /// The tags named by a version, each with its commit's time and the commit it points at, peeled through annotated tags, oldest first.
     pub fn release_tags(&self) -> Vec<(String, i64, Oid)> {
+        let mut tags = self.tags();
+        tags.retain(|(name, _, _)| is_release(name));
+        tags
+    }
+
+    /// Every tag that points at a commit, each with its commit's time and the commit, peeled through annotated tags, oldest first.
+    pub fn tags(&self) -> Vec<(String, i64, Oid)> {
         let Ok(platform) = self.repo.references() else {
             return Vec::new();
         };
@@ -143,9 +165,6 @@ impl GixRepo {
         let mut out = Vec::new();
         for mut reference in tags.flatten() {
             let name = reference.name().shorten().to_string();
-            if !is_release(&name) {
-                continue;
-            }
             let Ok(id) = reference.peel_to_id() else {
                 continue;
             };
@@ -636,11 +655,5 @@ impl BlameSource for GixRepo {
 }
 
 fn is_release(name: &str) -> bool {
-    let bare = name.strip_prefix(['v', 'V']).unwrap_or(name);
-    let lower = bare.to_ascii_lowercase();
-    bare.starts_with(|c: char| c.is_ascii_digit())
-        && bare.contains('.')
-        && !["rc", "alpha", "beta", "pre", "dev", "nightly"]
-            .iter()
-            .any(|w| lower.contains(w))
+    commitscape_core::is_release(name)
 }

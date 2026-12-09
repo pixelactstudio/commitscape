@@ -1,7 +1,7 @@
 import { useContext } from "react";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { useSuspenseQueries } from "@tanstack/react-query";
-import { OVERVIEW_TOP, type MapLevel, type Overview as Data, type People, type QuarterLines } from "@commitscape/data";
+import { OVERVIEW_TOP, totalOf, type MapLevel, type Overview as Data, type People, type QuarterLines } from "@commitscape/data";
 import { TableView, ChartFrame } from "../charts/common";
 import { useTip } from "../charts/tip";
 import { TipCard } from "../charts/Tip";
@@ -12,13 +12,12 @@ import { Panel } from "../kit/layout";
 import { FILL_PANEL } from "../reading/classes";
 import { ROW_HEIGHT, WhoBuiltIt } from "../reading/who";
 import { BarList, EmptyWindow, Failed, NumberCell, NumberStrip, Quiet, ScreenFrame, TrendOverTime } from "./kit";
+import { GrowthPanel, LinesPanel } from "../overtime/Overview";
 import { useReload } from "./reload";
 import { openers, type ScreenProps } from "./props";
 import { LISTED, WhereWork } from "./WhereWork";
 
 export const CONTRIBUTORS_SHOWN = OVERVIEW_TOP;
-
-type Listed<T> = T & { count?: number };
 
 export const LANGUAGES_SHOWN = 6;
 
@@ -29,7 +28,7 @@ export function Overview({ params, route, go }: ScreenProps) {
   const reload = useReload();
   const asked = { ...params, top: OVERVIEW_TOP };
   const [overview, people, map] = useSuspenseQueries({
-    queries: [dataQuery<Listed<Data>>(source, "/api/overview", asked), dataQuery<Listed<People>>(source, "/api/people", asked), dataQuery<MapLevel>(source, "/api/map", { ...params, path: "" })],
+    queries: [dataQuery<Data>(source, "/api/overview", asked), dataQuery<People>(source, "/api/people", asked), dataQuery<MapLevel>(source, "/api/map", { ...params, path: "" })],
   });
   const o = overview.data.data;
   if (!o) return <Failed words={overview.data.error} retry={reload} />;
@@ -38,11 +37,11 @@ export function Overview({ params, route, go }: ScreenProps) {
   const releases = o.timeline.filter((m) => m.kind === "release").map((r) => ({ day: Math.floor(r.time / 86_400), label: r.name ?? "a release" }));
   const inWindow = releases.filter((r) => r.day >= o.first_day && r.day < o.first_day + o.days.length);
   const rows = people.data.data?.people ?? [];
-  const listedPeople = people.data.data?.count ?? rows.length;
+  const listedPeople = totalOf(people.data.data, "people", rows);
   const ages = ageBuckets(o.code_age);
   return (
     <ScreenFrame stale={stale}>
-      <KeyNumbers o={o} listed={o.count ?? o.people.length} span={span} />
+      <KeyNumbers o={o} listed={totalOf(o, "people", o.people)} span={span} />
       <div className="grid gap-gutter @min-[58rem]:grid-cols-2">
         <WhoBuiltIt rows={rows} listed={listedPeople} everyone={o.window === "all" ? o.totals.people : null} commits={o.commits} span={span} empty={<EmptyWindow window={o.window} what="Choose a longer Window to see who built it." go={go} />} onPerson={open.person} onCommits={(who) => open.commits({ who })} onAll={() => go({ screen: "people", id: undefined, tab: undefined })} />
         <WhereWork root={map.data.data} params={params} span={span} commits={o.commits} onFile={open.code} onMap={open.folder} onCode={open.code} />
@@ -57,6 +56,8 @@ export function Overview({ params, route, go }: ScreenProps) {
           <Explain>Commits that are not merges, by the day they landed on their author’s clock. Select a period for its commits. The ticks beneath are releases: hover one for its name.</Explain>
         </Panel>
       )}
+      {o.commits > 0 && <LinesPanel o={o} />}
+      <GrowthPanel o={o} />
       <div className="grid items-start gap-gutter @min-[58rem]:grid-cols-2">
         <Languages o={o} />
         <CodeAge ages={ages} />
@@ -74,12 +75,12 @@ function KeyNumbers({ o, listed, span }: { o: Data; listed: number; span: string
         <NumberCell id="commits" value={grouped(t.commits - t.merges)} label="commits" note={o.window === "all" ? "merges left out" : `${grouped(o.commits)} ${span}`} />
         <NumberCell id="people" value={grouped(t.people)} label="people" note={o.window === "all" ? "bots left out" : `${grouped(listed)} ${span}`} />
         <NumberCell id="lines" value={compact(t.code_lines)} label="lines of code" note={`and ${compact(t.prose_lines)} of prose`} />
-        <NumberCell id="files" value={grouped(t.files)} label="files" note={`${grouped(t.code_files)} of them code`} />
+        <NumberCell id="files" value={grouped(t.files)} label="files" note={`${grouped(t.code_files)} of them code${t.generated_files > 0 ? `; ${grouped(t.generated_files)} generated, vendored or binary left out` : ""}`} />
         <NumberCell id="history" value={age === null ? "—" : duration(age)} label="of history" note={t.first_commit === null ? "no commits" : `since ${date(t.first_commit)}`} />
         <NumberCell id="days" value={grouped(o.active_days)} label="active days" note={span} />
       </NumberStrip>
       <Explain>
-        Commits leave out merges; people count each person once, however many addresses they used, and leave out bots. Files and lines are at HEAD, the newest commit: code is what is not prose, generated, vendored or binary,
+        Every number counts the default branch only{t.off_mainline_commits > 0 ? `: ${many(t.off_mainline_commits, "commit", "commits")} and ${many(t.off_mainline_people, "person", "people")} only other branches reach are left out` : ""}. Commits leave out merges; people count each person once, however many addresses they used, and leave out bots. Files and lines are at HEAD, the newest commit, and leave out generated, vendored and binary files, which the Code window lists with the rest: code is what is not prose, generated, vendored or binary,
         and blank lines are left out. Active days are days with a commit, on each author’s own clock.
       </Explain>
     </section>

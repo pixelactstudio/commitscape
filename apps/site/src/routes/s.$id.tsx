@@ -1,13 +1,14 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { KeyRound, Lock, Timer, Trash2 } from "lucide-react";
 import { ICON } from "@commitscape/ui/design";
-import { deleteToken, readReport, reportSource, unlock, type DataSource } from "@commitscape/data";
-import { App, Pill, queryOf, SCREEN_SKELETONS, ScreenColumn, ScreenHeader, screensOf, searcher, SourceContext, TITLES, toRoute, toSearch, Workspace, type Route as Where, type WorkspaceSlots } from "@commitscape/ui";
+import { deleteToken, readShared, reportSource, unlock, type Report, type Shared } from "@commitscape/data";
+import { App, Pill, queryOf, SCREEN_SKELETONS, ScreenColumn, ScreenHeader, screensOf, searcher, SourceContext, TITLES, toRoute, toSearch, Workspace, type Go, type Route as Where, type WorkspaceSlots } from "@commitscape/ui";
 import { Notice } from "#/components/Notice";
+import { SharedBundle } from "#/components/shared/SharedBundle";
 import { shareKey } from "#/share-key";
 import { track } from "#/lib/analytics";
 
@@ -18,7 +19,7 @@ export const Route = createFileRoute("/s/$id")({
   component: SharedReport,
 });
 
-type State = { kind: "opening" } | { kind: "open"; source: DataSource; expiresAt: number } | { kind: "deleted" } | { kind: "error"; words: string };
+type State = { kind: "opening" } | { kind: "open"; shared: Shared; expiresAt: number } | { kind: "deleted" } | { kind: "error"; words: string };
 
 function left(expiresAt: number): string {
   const s = Math.max(0, expiresAt - Math.floor(Date.now() / 1000));
@@ -110,8 +111,9 @@ function SharedReport() {
         track("shared report unlocked", { ok: false });
         return set({ kind: "error", words: "This Shared Report could not be unlocked: the link’s key is not its key, or what is stored was changed." });
       }
-      track("shared report unlocked", { ok: true, bytes: plain.byteLength });
-      set({ kind: "open", source: reportSource(await readReport(plain), `share:${id}`, searcher), expiresAt });
+      const shared = await readShared(plain);
+      track("shared report unlocked", { ok: true, bytes: plain.byteLength, kind: shared.kind });
+      set({ kind: "open", shared, expiresAt });
     })().catch((e: Error) => set({ kind: "error", words: e.message }));
     const timer = setInterval(() => tick((n) => n + 1), 30_000);
     return () => {
@@ -132,21 +134,9 @@ function SharedReport() {
   const Opening = SCREEN_SKELETONS[where.screen];
   const link = (r: Where) => `/s/${encodeURIComponent(id)}${queryOf(r)}${typeof window === "undefined" ? "" : window.location.hash}`;
   if (state.kind === "open") {
-    const name = state.source.meta.name;
     const expires = left(state.expiresAt);
-    const slots: WorkspaceSlots = {
-      label: name,
-      identity: <Identity name={name} expires={expires} />,
-      bar: <span className="truncate type-label">{name}</span>,
-      actions: <Button label={deleting ?? "Delete"} variant="destructive" icon={<Icon icon={Trash2} size="sm" />} onClick={() => void remove()} isDisabled={deleting === "Deleting…"} tooltip="Take it down now, for everyone with the link" />,
-      hero: <Hero name={name} expires={expires} />,
-      link,
-    };
-    return (
-      <SourceContext value={state.source}>
-        <App route={where} go={go} slots={slots} />
-      </SourceContext>
-    );
+    const actions = <Button label={deleting ?? "Delete"} variant="destructive" icon={<Icon icon={Trash2} size="sm" />} onClick={() => void remove()} isDisabled={deleting === "Deleting…"} tooltip="Take it down now, for everyone with the link" />;
+    return <SharedBundle id={id} shared={state.shared} actions={actions} report={(report) => <OpenReport id={id} report={report} expires={expires} actions={actions} where={where} go={go} link={link} />} />;
   }
   if (state.kind === "opening") {
     const slots: WorkspaceSlots = { label: "A Shared Report", identity: <Identity name={<Skeleton height={16} width={140} radius={1} />} />, bar: <span className="type-label text-secondary">Unlocking it in this browser…</span>, link };
@@ -175,5 +165,23 @@ function SharedReport() {
         </>
       }
     />
+  );
+}
+
+function OpenReport({ id, report, expires, actions, where, go, link }: { id: string; report: Report; expires: string; actions: ReactNode; where: Where; go: Go; link: (r: Where) => string }) {
+  const source = useMemo(() => reportSource(report, `share:${id}`, searcher), [report, id]);
+  const name = source.meta.name;
+  const slots: WorkspaceSlots = {
+    label: name,
+    identity: <Identity name={name} expires={expires} />,
+    bar: <span className="truncate type-label">{name}</span>,
+    actions,
+    hero: <Hero name={name} expires={expires} />,
+    link,
+  };
+  return (
+    <SourceContext value={source}>
+      <App route={where} go={go} slots={slots} />
+    </SourceContext>
   );
 }

@@ -189,9 +189,11 @@ impl Engine {
         if let Some(hit) = self.kept(&key) {
             return Ok(Some(hit));
         }
-        let mut uncut = asked.clone();
-        let top = uncut.remove("top").and_then(|_| params::top_of(&asked));
-        let whole_key = format!("{pack}\n{}", params::key(&path, &uncut));
+        let uncut = params::uncut(&asked);
+        let uncut_len = uncut.len();
+        let ask = params::ask_of(&asked);
+        let whole_mark = if params::cuts(&path) { "\nwhole" } else { "" };
+        let whole_key = format!("{pack}\n{}{whole_mark}", params::key(&path, &uncut));
         let whole = match self.kept(&whole_key) {
             Some(hit) => Some(hit),
             None => {
@@ -214,8 +216,8 @@ impl Engine {
         let Some(whole) = whole else {
             return Ok(None);
         };
-        if top.is_none() || !params::cuts(&path) {
-            if asked.contains_key("top") {
+        if !params::cuts(&path) {
+            if asked.len() > uncut_len {
                 self.keep(key, whole.clone());
             }
             return Ok(Some(whole));
@@ -224,7 +226,7 @@ impl Engine {
             .work
             .run(move || {
                 let value: serde_json::Value = serde_json::from_slice(&whole).ok()?;
-                serde_json::to_vec(&params::limited(&path, top, value))
+                serde_json::to_vec(&params::limited(&path, &ask, value))
                     .ok()
                     .map(Bytes::from)
             })

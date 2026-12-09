@@ -1,0 +1,37 @@
+{
+ "name": "@tanstack/query-core",
+ "dist-tags": {
+  "latest": "5.108.6"
+ },
+ "time": {
+  "created": "2022-07-18T19:04:32.867Z",
+  "modified": "2026-12-06T10:27:45.120Z",
+  "5.108.5": "2026-12-05T12:01:37.430Z",
+  "5.108.6": "2026-12-06T10:27:44.729Z"
+ },
+ "versions": {
+  "5.108.5": {
+   "name": "@tanstack/query-core",
+   "version": "5.108.5",
+   "repository": {
+    "url": "git+https://github.com/TanStack/query.git",
+    "type": "git",
+    "directory": "packages/query-core"
+   }
+  },
+  "5.108.6": {
+   "name": "@tanstack/query-core",
+   "version": "5.108.6",
+   "repository": {
+    "url": "git+https://github.com/TanStack/query.git",
+    "type": "git",
+    "directory": "packages/query-core"
+   }
+  }
+ },
+ "repository": {
+  "url": "git+https://github.com/TanStack/query.git",
+  "type": "git",
+  "directory": "packages/query-core"
+ }
+}

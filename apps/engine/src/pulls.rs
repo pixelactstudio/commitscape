@@ -1,8 +1,10 @@
 use std::collections::{HashMap, HashSet};
 
 use commitscape_core::{AuthorId, FileId, Oid};
-use commitscape_metrics::{is_lockfile, looks_generated};
+use commitscape_metrics::{is_lockfile, looks_generated, Analysis, Span};
 use commitscape_report::api::PersonRef;
+use commitscape_report::presence::{Lasts, Presence};
+use commitscape_report::sections::companion::Companion;
 use serde::{Deserialize, Serialize};
 
 use crate::loaded::LoadedPack;
@@ -32,6 +34,7 @@ pub struct PullHolder {
     pub commits: u32,
     pub last: i64,
     pub maintainer: bool,
+    pub state: Presence,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -73,6 +76,7 @@ pub struct PullInsight {
     pub landed: Vec<PullLanded>,
     pub files: Vec<PullFileChange>,
     pub files_total: usize,
+    pub companion: Option<Companion>,
 }
 
 struct Found {
@@ -302,6 +306,7 @@ fn insight_of(held: &LoadedPack, paths: &[String], author: Option<&str>) -> Foun
             *held_files.entry(p).or_insert(0) += 1;
         }
     }
+    let lasts = Lasts::of(index, &pack.mainline, pack.anchor);
     let mut holders: Vec<PullHolder> = people
         .iter()
         .filter(|&(&p, _)| !is_author(p))
@@ -311,11 +316,18 @@ fn insight_of(held: &LoadedPack, paths: &[String], author: Option<&str>) -> Foun
             commits,
             last,
             maintainer: view.maintainers.contains(&p),
+            state: lasts.presence(p),
         })
         .collect();
+    let rank = |s: Presence| match s {
+        Presence::Active => 0,
+        Presence::Quiet => 1,
+        Presence::Gone => 2,
+    };
     holders.sort_by(|a, b| {
-        b.files
-            .cmp(&a.files)
+        rank(a.state)
+            .cmp(&rank(b.state))
+            .then(b.files.cmp(&a.files))
             .then(b.commits.cmp(&a.commits))
             .then(b.last.cmp(&a.last))
             .then(a.person.id.cmp(&b.person.id))
@@ -358,7 +370,7 @@ fn insight_of(held: &LoadedPack, paths: &[String], author: Option<&str>) -> Foun
     }
 }
 
-/// A pull request set against the Stored Index, as `pullInsight` worked it out from its files (`own`, empty when none were kept), its author and the commits that name it: who holds its files, the files that usually change with them, and what those commits changed.
+/// A pull request set against the Stored Index, as `pullInsight` worked it out from its files (`own`, empty when none were kept), its author and the commits that name it: who holds its files (Active people first), the files that usually change with them, what those commits changed, and what `commitscape review` says of the same files over the last year: Hotspots touched, partners left out, Knowledge Islands, owners gone and tests left unchanged.
 pub fn insight(
     held: &LoadedPack,
     number: u64,
@@ -395,6 +407,24 @@ pub fn insight(
     });
     let files_total = ranked.len();
     ranked.truncate(FILES_KEPT);
+    let companion = (!paths.is_empty()).then(|| {
+        let pack = &held.pack;
+        let index = &pack.index;
+        let view = held.view();
+        let a = Analysis::on(
+            index,
+            &pack.mainline,
+            Span::Year.window(pack.anchor),
+            pack.options,
+        );
+        let alive = |p: &[u8]| {
+            std::str::from_utf8(p)
+                .ok()
+                .and_then(|p| view.file_named(p))
+                .is_some_and(|f| view.head(index, f).is_some())
+        };
+        Companion::of(&a, &held.context(Span::Year.label()), &paths, &alive)
+    });
     PullInsight {
         number,
         source,
@@ -406,6 +436,7 @@ pub fn insight(
         landed: landed.landed,
         files: ranked,
         files_total,
+        companion,
     }
 }
 

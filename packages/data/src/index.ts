@@ -1,8 +1,13 @@
 export * from "./asked";
 export * from "./builds";
+export * from "./catalog";
 export * from "./commits";
+export * from "./compare";
+export * from "./gathered";
+export * from "./lists";
 export * from "./git";
 export * from "./github";
+export * from "./hosted-releases";
 export type * from "./lookup";
 export type * from "./profile";
 export * from "./product";

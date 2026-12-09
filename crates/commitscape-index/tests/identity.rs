@@ -122,15 +122,11 @@ fn ryan() -> Vec<Signature> {
 }
 
 #[test]
-fn without_github_a_contributor_can_stay_split() {
+fn without_github_a_name_or_address_that_is_a_noreply_login_joins_that_account() {
     let t = resolve(&ryan(), &plain());
-    let mut seen = people(&t);
-    seen.sort();
-    assert_eq!(seen, vec![vec![0, 2, 4, 5], vec![1, 6], vec![3, 7]]);
-    assert!(
-        !t.suspected_duplicates.is_empty(),
-        "\"Ryan\" on two of them is suggested"
-    );
+    assert_eq!(people(&t), vec![vec![0, 1, 2, 3, 4, 5, 6, 7]]);
+    assert!(traits_of(&t, 0).contains(PersonTraits::SAME_LOGIN));
+    assert!(t.suspected_duplicates.is_empty());
 }
 
 #[test]
@@ -225,14 +221,16 @@ fn bots_are_grouped_as_bots_and_never_joined_by_name() {
 }
 
 #[test]
-fn a_name_that_is_someone_elses_login_is_suggested() {
+fn a_name_that_is_someone_elses_login_joins_them() {
     let t = resolve(
         &[
             sig("Ryan", "46247385+RyanLandDev@users.noreply.github.com"),
             sig("RyanLandDev", "ryanlandofficial@hotmail.example"),
+            sig("Ryan", "ryan@elsewhere.example"),
         ],
         &plain(),
     );
-    assert_eq!(t.len(), 2);
+    assert_eq!(people(&t), vec![vec![0, 1], vec![2]]);
+    assert!(traits_of(&t, 0).contains(PersonTraits::SAME_LOGIN));
     assert_eq!(t.suspected_duplicates, vec![vec![AuthorId(0), AuthorId(1)]]);
 }

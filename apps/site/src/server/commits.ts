@@ -11,7 +11,7 @@ export type CommitAnswer = { page: CommitPage | null; etag: string; cacheControl
 
 export const COMMITS_UNAVAILABLE = "This repository's commits show once it is built again.";
 
-const INTEGERS = ["at", "person", "kind", "from", "to", "since", "until", "weekday", "hour", "merges", "limit"] as const;
+const INTEGERS = ["at", "person", "kind", "from", "to", "since", "until", "weekday", "hour", "merges", "mainline", "limit"] as const;
 
 const CURSOR = /^(?:[A-Za-z0-9_-]{1,40}|-?[0-9a-z]{1,12}\.[0-9a-f]{40,64})$/;
 
@@ -25,10 +25,16 @@ export function commitAskOf(params: URLSearchParams): CommitAsk {
     ask[name] = Number(raw) as never;
   }
   if (ask.merges !== undefined && ask.merges !== 0 && ask.merges !== 1) throw new SiteError(400, "merges must be 0 or 1.");
+  if (ask.mainline !== undefined && ask.mainline !== 0 && ask.mainline !== 1) throw new SiteError(400, "mainline must be 0 or 1.");
   if (ask.weekday !== undefined && (ask.weekday < 0 || ask.weekday > 6)) throw new SiteError(400, "weekday must be 0 (Monday) to 6.");
   if (ask.hour !== undefined && (ask.hour < 0 || ask.hour > 23)) throw new SiteError(400, "hour must be 0 to 23.");
   const q = params.get("q")?.trim();
   if (q) ask.q = q.slice(0, 200);
+  const scope = params.get("scope")?.trim();
+  if (scope) {
+    if (scope.length > 100) throw new SiteError(400, "scope must be at most 100 characters.");
+    ask.scope = scope.toLowerCase();
+  }
   const under = params.get("under");
   if (under !== null) {
     if (under.length > 1000 || under.includes("\0")) throw new SiteError(400, "under must be a path.");

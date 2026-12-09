@@ -2,12 +2,12 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "analytics/**"]
   pull_request:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/analytics/') }}
 
 permissions:
   contents: read
@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(startsWith(github.ref, 'refs/heads/analytics/') && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
@@ -56,6 +56,60 @@ jobs:
       - name: Doc tests
         run: cargo test --workspace --doc
 
+  generated:
+    name: generated files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          toolchain: stable
+          components: rustfmt
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Configure git for fixture generation
+        run: |
+          git config --global user.name "commitscape ci"
+          git config --global user.email "ci@example.invalid"
+          git config --global init.defaultBranch main
+
+      - name: Write every generated file again
+        run: |
+          cargo xtask fixtures --force
+          cargo fmt --all
+          COMMITSCAPE_UPDATE_TYPES=1 cargo test -p commitscape-report --lib || echo "::warning::commitscape-report tests failed while writing types"
+          UPDATE_GOLDENS=1 cargo test -p commitscape-engine --test golden || echo "::warning::the engine's golden tests failed while writing goldens"
+          COMMITSCAPE_UPDATE_SNAPSHOTS=1 cargo test -p commitscape --bins || echo "::warning::commitscape tests failed while writing snapshots"
+          pnpm install --frozen-lockfile
+          pnpm db:generate
+
+      - name: Compare with the commit
+        id: diff
+        run: |
+          git add -A -N
+          git diff --binary > "$RUNNER_TEMP/regenerated.patch"
+          if [ -s "$RUNNER_TEMP/regenerated.patch" ]; then
+            git diff --stat
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.diff.outputs.changed == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: regenerated
+          path: ${{ runner.temp }}/regenerated.patch
+          retention-days: 7
+
+      - if: steps.diff.outputs.changed == 'true'
+        run: |
+          echo "::error::Generated files are out of date. Download the regenerated artifact of this run and git apply regenerated.patch."
+          exit 1
+
   lint:
     name: lint
     runs-on: ubuntu-latest
@@ -79,8 +133,45 @@ jobs:
       - name: Workflows
         uses: raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7 # v2.2.0
 
+  review:
+    name: review notes (commitscape built from this pull request)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - name: Build commitscape from this pull request
+        run: |
+          cargo build --release -p commitscape
+          cp target/release/commitscape "$RUNNER_TEMP/commitscape"
+      - name: Review notes in the job summary
+        id: review
+        uses: ./actions/review
+        with:
+          comment: "false"
+          binary: ${{ runner.temp }}/commitscape
+      - name: The outputs are set
+        env:
+          REVIEWERS: ${{ steps.review.outputs.reviewers }}
+          HOTSPOTS: ${{ steps.review.outputs.hotspots }}
+        run: |
+          echo "reviewers: $REVIEWERS"
+          echo "hotspots: $HOTSPOTS"
+          [ -n "$HOTSPOTS" ]
+      - name: Dependency watch in the job summary
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          COMMITSCAPE_TELEMETRY: "0"
+        run: '"$RUNNER_TEMP/commitscape" deps --format markdown --flagged >> "$GITHUB_STEP_SUMMARY"'
+      - name: The dependency watch's issue, against a fake gh
+        run: bash actions/deps/test.sh
+
   msrv:
     name: minimum Rust version
+    if: ${{ !startsWith(github.ref, 'refs/heads/analytics/') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -158,6 +249,7 @@ jobs:
 
   coverage:
     name: coverage
+    if: ${{ !startsWith(github.ref, 'refs/heads/analytics/') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -205,6 +297,7 @@ jobs:
 
   packages:
     name: packages install
+    if: ${{ !startsWith(github.ref, 'refs/heads/analytics/') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

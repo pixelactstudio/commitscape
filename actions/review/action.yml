@@ -1,0 +1,131 @@
+name: commitscape review
+description: >-
+  Comments on a pull request with who should review it, the Hotspots it
+  touches and the files that usually change with it but were left out,
+  worked out from the repository's history.
+branding:
+  icon: users
+  color: blue
+inputs:
+  version:
+    description: The version of the commitscape npm package to run.
+    default: latest
+  window:
+    description: >-
+      The Window whose commits choose reviewers, Hotspots and the files that
+      usually change together: 30d, 90d, 1y or all.
+    default: 1y
+  reviewers:
+    description: How many reviewers to suggest at most.
+    default: "3"
+  comment:
+    description: >-
+      Whether to comment on the pull request. With false, or on a pull
+      request from a fork, the notes go to the job summary instead.
+    default: "true"
+  token:
+    description: >-
+      The token that reads authors' GitHub logins and writes the comment. It
+      needs pull-requests write to comment.
+    default: ${{ github.token }}
+  binary:
+    description: >-
+      A commitscape binary to run instead of the npm package, such as one
+      built earlier in the same job. Keep it outside the workspace, in
+      runner.temp for example: the action's checkout cleans the workspace.
+      Leave it empty to use the npm package.
+    default: ""
+outputs:
+  reviewers:
+    description: The suggested reviewers' GitHub logins, comma-separated.
+    value: ${{ steps.review.outputs.reviewers }}
+  hotspots:
+    description: How many Hotspots the pull request touches.
+    value: ${{ steps.review.outputs.hotspots }}
+runs:
+  using: composite
+  steps:
+    - name: Check the event
+      shell: bash
+      env:
+        EVENT: ${{ github.event_name }}
+      run: |
+        if [ "$EVENT" != "pull_request" ]; then
+          echo "::error::commitscape review runs on pull_request events, not $EVENT."
+          exit 1
+        fi
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      with:
+        fetch-depth: 0
+    - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+      with:
+        path: ${{ runner.temp }}/commitscape-cache
+        key: commitscape-review-${{ runner.os }}-${{ github.event.pull_request.base.sha }}
+        restore-keys: commitscape-review-${{ runner.os }}-
+    - name: Work out the review notes
+      id: review
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        WINDOW: ${{ inputs.window }}
+        REVIEWERS: ${{ inputs.reviewers }}
+        BINARY: ${{ inputs.binary }}
+        BASE: ${{ github.event.pull_request.base.sha }}
+        HEAD: ${{ github.event.pull_request.head.sha }}
+        AUTHOR: ${{ github.event.pull_request.user.login }}
+        GITHUB_TOKEN: ${{ inputs.token }}
+        COMMITSCAPE_CACHE_DIR: ${{ runner.temp }}/commitscape-cache
+        COMMITSCAPE_TELEMETRY: "0"
+      run: |
+        set -euo pipefail
+        out="$RUNNER_TEMP/commitscape-review"
+        mkdir -p "$out"
+        if [ -n "$BINARY" ]; then
+          run=("$BINARY")
+        else
+          run=(npx --yes "commitscape@$VERSION")
+        fi
+        "${run[@]}" review \
+          --base "$BASE" \
+          --head "$HEAD" \
+          --window "$WINDOW" \
+          --reviewers "$REVIEWERS" \
+          --author "$AUTHOR" \
+          --cache-key "$GITHUB_REPOSITORY" \
+          --format markdown \
+          --json "$out/review.json" > "$out/review.md"
+        {
+          echo "reviewers=$(jq -r '[.reviewers[].person.login | select(. != null)] | join(",")' "$out/review.json")"
+          echo "hotspots=$(jq '.hotspots | length' "$out/review.json")"
+        } >> "$GITHUB_OUTPUT"
+    - name: Comment on the pull request, or write the job summary
+      shell: bash
+      env:
+        COMMENT: ${{ inputs.comment }}
+        GH_TOKEN: ${{ inputs.token }}
+        FROM: ${{ github.event.pull_request.head.repo.full_name }}
+        NUMBER: ${{ github.event.pull_request.number }}
+      run: |
+        set -euo pipefail
+        marker="<!-- commitscape-review -->"
+        notes="$RUNNER_TEMP/commitscape-review/review.md"
+        if [ "$COMMENT" != "true" ] || [ "$FROM" != "$GITHUB_REPOSITORY" ]; then
+          cat "$notes" >> "$GITHUB_STEP_SUMMARY"
+          echo "Wrote the review notes to the job summary."
+          exit 0
+        fi
+        body="$marker"$'\n'"$(cat "$notes")"
+        ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" \
+          --jq "[.[] | select(.body | startswith(\"$marker\")) | .id] | first // empty")
+        id="${ids%%$'\n'*}"
+        if [ -n "$id" ]; then
+          if gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null; then
+            echo "Updated the review comment."
+            exit 0
+          fi
+        elif gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -f body="$body" > /dev/null; then
+          echo "Commented on the pull request."
+          exit 0
+        fi
+        echo "::warning::The token cannot comment on this pull request, so the review notes are in the job summary."
+        cat "$notes" >> "$GITHUB_STEP_SUMMARY"

@@ -35,7 +35,7 @@ fn pack(name: &str) -> Pack {
             ("Ada", "ada@example.com"),
             &[(b"src/a.rs", Added, blob(1)), (b"old.txt", Added, blob(2))],
         )
-        .said("feat: first")
+        .said("feat(Core): first")
         .commit(
             DAY0 + DAY,
             ("Bob", "12+bob@users.noreply.github.com"),
@@ -74,6 +74,11 @@ fn pack(name: &str) -> Pack {
             avatars: false,
             commit_link: None,
             emails: false,
+            mainline: Vec::new(),
+            arrival: Vec::new(),
+            release_commits: Vec::new(),
+            parents: Default::default(),
+            extra: Default::default(),
         },
         Reading {
             lineage: 1,
@@ -84,6 +89,7 @@ fn pack(name: &str) -> Pack {
                 .map(|i| Some(DAY0 + i as i64 * DAY + 60))
                 .collect(),
             release_commits: vec![("v1.0.0".into(), release)],
+            ..Reading::default()
         },
     )
 }
@@ -196,7 +202,7 @@ fn the_engine_service_writes_beside_the_packs_which_formats_it_reads() {
         &std::fs::read(dir.path().join("engine/formats.json")).expect("written"),
     )
     .expect("JSON");
-    assert_eq!(marker["pack_formats"], serde_json::json!([2, 3]));
+    assert_eq!(marker["pack_formats"], serde_json::json!([2, 3, 4]));
     assert_eq!(marker["version"], env!("CARGO_PKG_VERSION"));
     assert!(marker["at"].as_u64().unwrap_or(0) > 1_700_000_000);
 }
@@ -207,7 +213,7 @@ async fn health_is_open_and_everything_else_needs_the_token() {
     let (status, health) = call(&s.app, "/healthz", None, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(health["ok"], true);
-    assert_eq!(health["pack_formats"], json!([2, 3]));
+    assert_eq!(health["pack_formats"], json!([2, 3, 4]));
     let body = json!({ "pack": ROCKET, "path": "/api/overview" });
     let (status, error) = call(&s.app, "/v1/answer", None, Some(body.clone())).await;
     assert_eq!(
@@ -235,13 +241,15 @@ async fn answers_are_the_reports_screens_for_any_window() {
     assert_eq!(overview["commits"], 3);
     assert_eq!(overview["people"].as_array().map(Vec::len), Some(2));
     assert!(overview.get("count").is_none());
+    assert_eq!(overview["lists"]["people"]["total"], 2);
 
     let (_, people) = ask(
         &s.app,
         json!({ "pack": ROCKET, "path": "/api/people", "params": { "top": "1" } }),
     )
     .await;
-    assert_eq!(people["count"], 2);
+    assert_eq!(people["lists"]["people"]["total"], 2);
+    assert_eq!(people["lists"]["people"]["shown"], 1);
     assert_eq!(people["people"].as_array().map(Vec::len), Some(1));
     let ada = &people["people"][0];
     assert_eq!(ada["person"]["name"], "Ada");
@@ -350,12 +358,69 @@ async fn a_pack_of_the_format_before_answers_as_the_same_pack_does_unpacked() {
 }
 
 #[tokio::test]
+async fn every_list_says_its_total_and_any_page_of_it_can_be_asked() {
+    let s = setup().await;
+    let people = |params: Value| {
+        let app = &s.app;
+        async move {
+            ask(
+                app,
+                json!({ "pack": ROCKET, "path": "/api/people", "params": params }),
+            )
+            .await
+            .1
+        }
+    };
+    let whole = people(json!({ "window": "all" })).await;
+    assert_eq!(whole["lists"]["people"]["total"], 2);
+    assert_eq!(whole["lists"]["people"]["complete"], true);
+    let second = people(json!({ "window": "all", "top": "1", "offset": "1" })).await;
+    assert_eq!(second["people"], json!([whole["people"][1]]));
+    assert_eq!(second["lists"]["people"]["offset"], 1);
+    assert_eq!(second["lists"]["people"]["total"], 2);
+    let fewest = people(json!({ "window": "all", "sort": "commits", "list": "people" })).await;
+    assert_eq!(fewest["people"][0], whole["people"][1]);
+    assert_eq!(fewest["lists"]["people"]["sort"], "commits");
+    let (status, risk) = ask(
+        &s.app,
+        json!({ "pack": ROCKET, "path": "/api/risk", "params": { "window": "all" } }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    for list in ["hotspots", "coupling", "departed", "islands", "folders"] {
+        let total = risk["lists"][list]["total"].as_u64().unwrap();
+        assert!(
+            risk[list].as_array().unwrap().len() as u64 <= total,
+            "{list}"
+        );
+    }
+    assert_eq!(risk["lists"]["hotspots"]["roles"], json!(["code"]));
+    let (_, one) = ask(
+        &s.app,
+        json!({ "pack": ROCKET, "path": "/api/risk", "params": { "window": "all", "list": "folders", "top": 1, "roles": "all" } }),
+    )
+    .await;
+    let folders = risk["lists"]["folders"]["total"].as_u64().unwrap();
+    assert_eq!(
+        one["folders"].as_array().map(|f| f.len() as u64),
+        Some(folders.min(1))
+    );
+    assert_eq!(
+        one["lists"]["folders"]["total"],
+        risk["lists"]["folders"]["total"]
+    );
+    assert_eq!(one["lists"]["hotspots"], risk["lists"]["hotspots"]);
+}
+
+#[tokio::test]
 async fn the_standard_screens_worked_out_ahead_are_the_engines_answers() {
     let s = setup().await;
     let screens = commitscape_report::screens::standard(&pack("acme/rocket"));
-    assert_eq!(screens.len(), 13);
-    for (key, want) in screens {
+    assert_eq!(screens.len(), 14);
+    for (key, whole) in screens {
         let (path, query) = key.split_once('?').unwrap();
+        let mut want = whole;
+        commitscape_report::lists::cut(path, &mut want, &Default::default(), false);
         let params: serde_json::Map<String, Value> = query
             .split('&')
             .filter(|q| !q.is_empty())
@@ -501,7 +566,7 @@ async fn the_code_window_and_the_universe_are_answered_from_the_pack() {
     )
     .await;
     assert_eq!(history["total"], 3);
-    assert_eq!(history["commits"][2]["subject"], "feat: first");
+    assert_eq!(history["commits"][2]["subject"], "feat(Core): first");
     assert_eq!(history["months"]["counts"], json!([3]));
 
     let last = view(
@@ -627,6 +692,19 @@ async fn commits_are_searched_by_their_words_in_the_engine_as_the_commit_list_se
     );
     assert_eq!(search(json!({ "q": "feat first" })).await["total"], 1);
     assert_eq!(search(json!({ "q": "feat nothing" })).await["total"], 0);
+    assert_eq!(
+        search(json!({ "scope": "core" })).await["shas"],
+        json!([newest_first[2]])
+    );
+    assert_eq!(
+        search(json!({ "scope": "CORE", "kind": 0 })).await["total"],
+        1
+    );
+    assert_eq!(
+        search(json!({ "scope": "core", "kind": 1 })).await["total"],
+        0
+    );
+    assert_eq!(search(json!({ "scope": "elsewhere" })).await["total"], 0);
     assert_eq!(
         search(json!({ "q": "bob" })).await["shas"],
         json!([newest_first[1]])
@@ -832,6 +910,72 @@ async fn packs_are_fetched_from_s3_with_a_signed_get() {
 }
 
 #[tokio::test]
+async fn a_release_is_answered_for_any_pair_of_tags_on_the_mainline() {
+    let s = setup().await;
+    let (status, list) = ask(&s.app, json!({ "pack": ROCKET, "path": "/api/releases" })).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(list["tags"][0]["name"], "v1.0.0");
+    assert_eq!(list["tags"][0]["base"], Value::Null);
+    assert_eq!(list["tags"][0]["commits"], 2);
+    let (status, head) = ask(
+        &s.app,
+        json!({ "pack": ROCKET, "path": "/api/release", "params": { "base": "v1.0.0", "tag": "HEAD" } }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        (head["tag"].clone(), head["base"].clone()),
+        (json!("HEAD"), json!("v1.0.0"))
+    );
+    assert_eq!(
+        (head["commits"].clone(), head["merges"].clone()),
+        (json!(1), json!(0))
+    );
+    assert_eq!(head["people"][0]["person"]["name"], "Ada");
+    assert_eq!(head["people"][0]["first_time"], false);
+    assert_eq!(head["lines_added"], Value::Null);
+    assert_eq!(head["thanks"], "Thanks to Ada for this release!");
+    let (_, first) = ask(
+        &s.app,
+        json!({ "pack": ROCKET, "path": "/api/release", "params": { "tag": "v1.0.0" } }),
+    )
+    .await;
+    assert_eq!(
+        (first["base"].clone(), first["commits"].clone()),
+        (Value::Null, json!(2))
+    );
+    let (status, unknown) = ask(
+        &s.app,
+        json!({ "pack": ROCKET, "path": "/api/release", "params": { "base": "v0.9.0", "tag": "HEAD" } }),
+    )
+    .await;
+    assert_eq!((status, unknown), (StatusCode::OK, Value::Null));
+}
+
+#[tokio::test]
+async fn a_head_section_is_answered_from_the_screens_its_build_stored() {
+    let s = setup().await;
+    let affiliation = json!({ "since": 1, "commits": 4, "domains": [], "other_commits": 0, "personal_commits": 4, "lead": null });
+    let stored = json!({ "/api/affiliation?": affiliation });
+    let mut z = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    std::io::Write::write_all(&mut z, stored.to_string().as_bytes()).unwrap();
+    std::fs::write(
+        s.source.join(format!("{ROCKET}.screens")),
+        z.finish().unwrap(),
+    )
+    .unwrap();
+    let (status, answered) = ask(
+        &s.app,
+        json!({ "pack": ROCKET, "path": "/api/affiliation" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(answered, affiliation);
+    let (_, other) = ask(&s.app, json!({ "pack": OTHER, "path": "/api/affiliation" })).await;
+    assert_ne!(other, affiliation);
+}
+
+#[tokio::test]
 async fn a_packs_standard_screens_are_answered_from_what_its_build_stored_beside_it() {
     let s = setup().await;
     let stored = json!({
@@ -858,7 +1002,7 @@ async fn a_packs_standard_screens_are_answered_from_what_its_build_stored_beside
     )
     .await;
     assert_eq!(people["people"].as_array().map(Vec::len), Some(1));
-    assert_eq!(people["count"], json!(2));
+    assert_eq!(people["lists"]["people"]["total"], json!(2));
     let (_, worked_out) = ask(
         &s.app,
         json!({ "pack": ROCKET, "path": "/api/overview", "params": { "window": "1y" } }),

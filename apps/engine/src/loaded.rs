@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -5,6 +6,7 @@ use commitscape_core::AuthorId;
 use commitscape_metrics::{Analysis, Coupling};
 use commitscape_report::api;
 use commitscape_report::pack::{read_pack, Pack, PackError};
+use commitscape_report::sections::{Held, Input};
 
 use crate::lru::SizedLru;
 use crate::view::View;
@@ -94,6 +96,21 @@ impl LoadedPack {
         made
     }
 
+    /// The commits that touched a file at HEAD, or a folder and everything in it, newest first, Merge Commits left out, only those on the Mainline (every one when no Mainline is known): what the Code window counts.
+    pub fn under_mainline(&self, path: &str) -> Vec<u32> {
+        let on = self.mainline();
+        self.under(path)
+            .iter()
+            .copied()
+            .filter(|&c| on.holds(c as usize))
+            .collect()
+    }
+
+    /// The pack's Mainline: the commits its default branch holds.
+    pub fn mainline(&self) -> commitscape_metrics::Mainline<'_> {
+        commitscape_metrics::Mainline::of(&self.pack.mainline)
+    }
+
     /// A person as the screens show them: name, colour and GitHub login, never an email address.
     pub fn person(&self, id: AuthorId) -> api::PersonRef {
         api::PersonRef {
@@ -122,13 +139,24 @@ impl LoadedPack {
         }
     }
 
-    /// One Window's contributors, ownership, contributions and code map, worked out once and kept for the few Windows most asked.
-    pub fn shared(&self, a: &Analysis<'_>) -> Arc<api::Shared> {
+    /// What the pack's Sections are worked out from, borrowing the colours and logins it already converted.
+    pub fn section_input(&self) -> Input<'_> {
+        Input::of_pack_with(
+            &self.pack,
+            Cow::Borrowed(&self.colours),
+            Cow::Borrowed(&self.login_of),
+        )
+    }
+}
+
+impl Held for LoadedPack {
+    fn shared(&self, a: &Analysis<'_>) -> Arc<api::Shared> {
         kept_or_made(&self.windows, a, || api::Shared::of(a))
     }
 
-    /// One Window's Change Coupling, worked out once and kept for the few Windows most asked.
-    pub fn coupling(&self, a: &Analysis<'_>) -> Arc<Coupling> {
-        kept_or_made(&self.couplings, a, || a.coupling())
+    fn coupling(&self, a: &Analysis<'_>) -> Arc<Coupling> {
+        kept_or_made(&self.couplings, a, || {
+            commitscape_report::sections::risk::coupled(a)
+        })
     }
 }

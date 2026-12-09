@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ByteReader, ByteWriter } from "./bytes";
 import { AtlasEngine, COLOUR, DAY_SECONDS } from "./engine";
 import { cellKey, DIRECTIONS, gosper, hexAt, hexX, hexZ, layoutOf } from "./layout";
-import { atlasOf, decodeAtlas, decodeNames, encodeAtlas, encodeNames, folderPath, type AtlasRows } from "./payload";
+import { atlasOf, decodeAtlas, decodeNames, encodeAtlas, encodeNames, folderPath, OWNER_STATE, type AtlasRows } from "./payload";
 
 const T0 = 1_500_000_000;
 const D = DAY_SECONDS;
@@ -10,7 +10,7 @@ const D = DAY_SECONDS;
 function rows(): AtlasRows {
   const files = [
     { file: 10, path: "README.md", alive: true, role: 3, language: "Markdown", generated: false, lockfile: false, lines: 40 },
-    { file: 11, path: "src/a.ts", alive: true, role: 0, language: "TypeScript", generated: false, lockfile: false, lines: 120 },
+    { file: 11, path: "src/a.ts", alive: true, role: 0, language: "TypeScript", generated: false, lockfile: false, lines: 120, complexity: 37, owner: 7, ownerState: 3 },
     { file: 12, path: "src/b.ts", alive: false, role: 0, language: "TypeScript", generated: false, lockfile: false, lines: null },
     { file: 13, path: "src/deep/c.ts", alive: true, role: 0, language: "TypeScript", generated: false, lockfile: false, lines: 9 },
     { file: 14, path: "test/a.test.ts", alive: true, role: 2, language: "TypeScript", generated: false, lockfile: false, lines: 30 },
@@ -91,6 +91,19 @@ describe("payload", () => {
     expect(atlas.files.lines[1]).toBe(120);
     expect(atlas.releases.names).toEqual(["v0", "v1"]);
     expect(atlas.changes.kind[2]).toBe(0);
+  });
+
+  it("holds each file's Complexity and its main owner with their state, and reads an Atlas of version 1 without them", () => {
+    const { atlas } = atlasOf(rows());
+    expect(atlas.files.complexity[1]).toBe(37);
+    expect(atlas.people.names[atlas.files.owner[1] as number]).toBe("Ada");
+    expect(atlas.files.ownerState[1]).toBe(OWNER_STATE.gone);
+    expect(atlas.files.complexity[0]).toBe(-1);
+    expect(atlas.files.owner[0]).toBe(-1);
+    const old = decodeAtlas(encodeAtlas(atlas, 1));
+    expect(old.files.complexity.every((c) => c === -1)).toBe(true);
+    expect(old.files.ownerState.every((c) => c === OWNER_STATE.nobody)).toBe(true);
+    expect({ ...old, files: { ...old.files, complexity: atlas.files.complexity, owner: atlas.files.owner, ownerState: atlas.files.ownerState } }).toEqual(atlas);
   });
 
   it("refuses bytes that are not an Atlas", () => {

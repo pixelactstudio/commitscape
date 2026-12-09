@@ -6,7 +6,7 @@ use commitscape_core::{
 
 use crate::mailmap::Mailmap;
 
-pub const RULES_VERSION: u32 = 2;
+pub const RULES_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Account {
@@ -86,6 +86,9 @@ pub fn resolve_authors(
             if let Some(n) = full_name(name) {
                 group.names.insert(n);
             }
+            if let Some(w) = login_like(name) {
+                group.words.insert(w);
+            }
         }
     }
     let undo_of_key: HashMap<&str, usize> = rules
@@ -140,6 +143,8 @@ pub fn resolve_authors(
             }
         }
     }
+
+    join_on_logins(&groups, rules, &mut sets);
 
     let mut person_of_root: HashMap<usize, AuthorId> = HashMap::new();
     let mut members: Vec<(Vec<SignatureId>, PersonTraits)> = Vec::new();
@@ -206,8 +211,88 @@ struct Group {
     signatures: Vec<SignatureId>,
     emails: HashSet<String>,
     names: HashSet<String>,
+    words: HashSet<String>,
     bot: bool,
     kept: bool,
+}
+
+fn login_like(text: &str) -> Option<String> {
+    let word = text.trim().to_lowercase();
+    let fits = word.len() >= 2
+        && word
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
+        && !GENERIC_LOCAL.contains(&word.as_str())
+        && !PLACEHOLDER_WORDS.contains(&word.as_str());
+    fits.then_some(word)
+}
+
+impl Group {
+    fn logins(&self, rules: &IdentityRules) -> HashSet<String> {
+        self.emails
+            .iter()
+            .filter_map(|e| match noreply(e) {
+                Some((_, login)) => Some(login),
+                None => rules.accounts.get(e).map(|a| a.login.to_lowercase()),
+            })
+            .filter(|l| !l.is_empty())
+            .collect()
+    }
+
+    fn login_words(&self) -> HashSet<String> {
+        let locals = self
+            .emails
+            .iter()
+            .filter(|e| noreply(e).is_none())
+            .filter_map(|e| e.split_once('@').and_then(|(l, _)| login_like(l)));
+        self.words.iter().cloned().chain(locals).collect()
+    }
+}
+
+fn join_on_logins(groups: &[Group], rules: &IdentityRules, sets: &mut Sets) {
+    let mut roots_of_login: HashMap<String, HashSet<usize>> = HashMap::new();
+    let mut with_login: HashSet<usize> = HashSet::new();
+    for (i, g) in groups.iter().enumerate() {
+        if g.bot {
+            continue;
+        }
+        let root = sets.find(i);
+        for login in g.logins(rules) {
+            roots_of_login.entry(login).or_default().insert(root);
+            with_login.insert(root);
+        }
+    }
+    let mut words_of_root: HashMap<usize, HashSet<String>> = HashMap::new();
+    let mut bots: HashSet<usize> = HashSet::new();
+    for (i, g) in groups.iter().enumerate() {
+        let root = sets.find(i);
+        if g.bot {
+            bots.insert(root);
+        }
+        if !with_login.contains(&root) {
+            words_of_root
+                .entry(root)
+                .or_default()
+                .extend(g.login_words());
+        }
+    }
+    let mut lone: Vec<(usize, HashSet<String>)> = words_of_root
+        .into_iter()
+        .filter(|(root, _)| !bots.contains(root))
+        .collect();
+    lone.sort_unstable_by_key(|(root, _)| *root);
+    for (root, words) in lone {
+        let targets: HashSet<usize> = words
+            .iter()
+            .filter_map(|w| roots_of_login.get(w))
+            .flatten()
+            .copied()
+            .filter(|t| !bots.contains(t))
+            .collect();
+        if let [target] = targets.into_iter().collect::<Vec<_>>().as_slice() {
+            sets.join(*target, root, PersonTraits::SAME_LOGIN);
+        }
+    }
 }
 
 impl Group {
@@ -217,6 +302,7 @@ impl Group {
             signatures: Vec::new(),
             emails: HashSet::new(),
             names: HashSet::new(),
+            words: HashSet::new(),
             bot: false,
             kept: false,
         }
@@ -645,6 +731,132 @@ mod tests {
         );
         assert_eq!(t.len(), 4);
         assert!(t.suspected_duplicates.is_empty());
+    }
+
+    fn with_accounts(sigs: &[Signature], accounts: &[(&str, u64, &str)]) -> AuthorTable {
+        let rules = IdentityRules {
+            accounts: accounts
+                .iter()
+                .map(|&(email, id, login)| {
+                    (
+                        email.to_string(),
+                        Account {
+                            id,
+                            login: login.to_string(),
+                        },
+                    )
+                })
+                .collect(),
+            ..IdentityRules::default()
+        };
+        resolve_authors(sigs.to_vec(), vec![1; sigs.len()], &rules)
+    }
+
+    #[test]
+    fn a_person_without_a_login_named_as_another_persons_login_is_that_person() {
+        let t = with_accounts(
+            &[
+                sig("Mike Vitousek", "mike@example.com"),
+                sig("mvitousek", "mvitousek@devbox.example.com"),
+                sig("MVitousek", "other@example.org"),
+            ],
+            &[("mike@example.com", 7, "mvitousek")],
+        );
+        assert!(same_person(&t, 0, 1));
+        assert!(same_person(&t, 0, 2));
+        assert_eq!(t.len(), 1);
+        let p = t.get(AuthorId(0)).expect("one person");
+        assert!(p.traits.contains(PersonTraits::SAME_LOGIN));
+        assert!(p.traits.merged());
+        assert!(t.suspected_duplicates.is_empty());
+    }
+
+    #[test]
+    fn an_address_whose_local_part_is_a_noreply_login_joins_that_person() {
+        let t = resolve(
+            &[
+                sig("mvitousek", "12345+MVitousek@users.noreply.github.com"),
+                sig("Mike Vitousek", "mvitousek@corp.example.com"),
+                sig("Mike Vitousek", "mmv@home.example.org"),
+            ],
+            Mailmap::default(),
+        );
+        assert!(same_person(&t, 0, 1));
+        assert!(same_person(&t, 0, 2));
+        assert_eq!(t.len(), 1);
+    }
+
+    #[test]
+    fn two_people_with_logins_never_join_on_their_names() {
+        let t = resolve(
+            &[
+                sig("dan", "1+dan@users.noreply.github.com"),
+                sig("gaearon", "2+gaearon@users.noreply.github.com"),
+                sig("dan", "dan@example.com"),
+            ],
+            Mailmap::default(),
+        );
+        assert!(!same_person(&t, 0, 1));
+        assert!(same_person(&t, 0, 2));
+        assert_eq!(t.len(), 2);
+    }
+
+    #[test]
+    fn a_shared_first_name_or_an_unrelated_login_joins_nobody() {
+        let t = with_accounts(
+            &[
+                sig("Dan Abramov", "dan@example.com"),
+                sig("Dan Smith", "dsmith@example.org"),
+                sig("dan", "dan.smith@example.net"),
+            ],
+            &[("dan@example.com", 1, "gaearon")],
+        );
+        assert_eq!(t.len(), 3);
+        assert!(!same_person(&t, 0, 1));
+        assert!(!same_person(&t, 0, 2));
+        assert!(!same_person(&t, 1, 2));
+    }
+
+    #[test]
+    fn a_name_matching_two_logins_is_only_suspected() {
+        let t = resolve(
+            &[
+                sig("ann", "1+ann@users.noreply.github.com"),
+                sig("bob", "2+bob@users.noreply.github.com"),
+                sig("ann", "bob@example.com"),
+            ],
+            Mailmap::default(),
+        );
+        assert_eq!(t.len(), 3);
+        assert!(!t.suspected_duplicates.is_empty());
+    }
+
+    #[test]
+    fn generic_names_and_kept_apart_addresses_never_join_on_a_login() {
+        let t = resolve(
+            &[
+                sig("admin", "1+admin@users.noreply.github.com"),
+                sig("admin", "admin@example.com"),
+            ],
+            Mailmap::default(),
+        );
+        assert!(!same_person(&t, 0, 1));
+        let rules = IdentityRules {
+            kept_apart: vec![vec![
+                "github:1".to_string(),
+                "mvitousek@devbox.example.com".to_string(),
+            ]],
+            ..IdentityRules::default()
+        };
+        let apart = resolve_authors(
+            vec![
+                sig("Mike", "1+mvitousek@users.noreply.github.com"),
+                sig("mvitousek", "mvitousek@devbox.example.com"),
+            ],
+            vec![1, 1],
+            &rules,
+        );
+        assert!(!same_person(&apart, 0, 1));
     }
 
     #[test]

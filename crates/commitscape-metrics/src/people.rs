@@ -95,7 +95,7 @@ impl Analysis<'_> {
         let mut counted: std::collections::HashMap<(u32, AuthorId), u32> =
             std::collections::HashMap::new();
 
-        for (n, commit) in self.window_commits().iter().enumerate() {
+        for (n, commit) in self.window_commits().enumerate() {
             if !counts(commit, &options) {
                 continue;
             }
@@ -195,7 +195,7 @@ impl Analysis<'_> {
         let index = self.index();
         let mut people = std::collections::HashSet::new();
         let mut commits = 0;
-        for c in self.window_commits().iter().filter(|c| !c.is_merge()) {
+        for c in self.window_commits().filter(|c| !c.is_merge()) {
             if let Some(a) = index.author_of(c).filter(|&a| !index.authors.is_bot(a)) {
                 commits += 1;
                 people.insert(a);
@@ -212,7 +212,6 @@ impl Analysis<'_> {
         let index = self.index();
         let made = || {
             self.window_commits()
-                .iter()
                 .filter(|c| !c.is_merge())
                 .filter_map(|c| index.author_of(c).map(|a| (a, c.landed_clock())))
                 .filter(|&(a, _)| index.authors.is_bot(a) == bots)

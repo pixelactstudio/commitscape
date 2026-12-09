@@ -1,0 +1,439 @@
+{
+ "kind": "compare",
+ "reports": [
+  {
+   "meta": {
+    "name": "acme/rockets",
+    "windows": [
+     "30d",
+     "90d",
+     "1y",
+     "all"
+    ],
+    "window": "1y",
+    "anchor": 1764547200,
+    "history": "full",
+    "lines": "counted",
+    "avatars": false
+   },
+   "data": {
+    "/api/stats?": {
+     "commits": 420,
+     "people": 9,
+     "bus_factor": 2,
+     "maintainers": 2,
+     "commits_30d": 5,
+     "people_30d": 2,
+     "code_lines": 12000,
+     "untouched_5y": 0
+    },
+    "/api/vitals?": {
+     "anchor": 1764547200,
+     "status": "active",
+     "last_commit": 1764460800,
+     "maintainers": [
+      {
+       "person": {
+        "id": 1,
+        "name": "Alice",
+        "colour": 1,
+        "login": "alice"
+       },
+       "commits": 9
+      },
+      {
+       "person": {
+        "id": 2,
+        "name": "Bob",
+        "colour": 2,
+        "login": "bob"
+       },
+       "commits": 8
+      }
+     ],
+     "bus_factor": 2,
+     "releases": {
+      "in_year": 6,
+      "typical_gap_days": 45,
+      "since_last_days": 12
+     },
+     "trend": {
+      "commits": 40,
+      "commits_before": 30,
+      "people": 4,
+      "people_before": 3
+     },
+     "months": [
+      {
+       "start": 1704931200,
+       "commits": 10,
+       "people": 1
+      },
+      {
+       "start": 1707523200,
+       "commits": 11,
+       "people": 2
+      },
+      {
+       "start": 1710115200,
+       "commits": 12,
+       "people": 3
+      },
+      {
+       "start": 1712707200,
+       "commits": 13,
+       "people": 1
+      },
+      {
+       "start": 1715299200,
+       "commits": 14,
+       "people": 2
+      },
+      {
+       "start": 1717891200,
+       "commits": 10,
+       "people": 3
+      },
+      {
+       "start": 1720483200,
+       "commits": 11,
+       "people": 1
+      },
+      {
+       "start": 1723075200,
+       "commits": 12,
+       "people": 2
+      },
+      {
+       "start": 1725667200,
+       "commits": 13,
+       "people": 3
+      },
+      {
+       "start": 1728259200,
+       "commits": 14,
+       "people": 1
+      },
+      {
+       "start": 1730851200,
+       "commits": 10,
+       "people": 2
+      },
+      {
+       "start": 1733443200,
+       "commits": 11,
+       "people": 3
+      },
+      {
+       "start": 1736035200,
+       "commits": 12,
+       "people": 1
+      },
+      {
+       "start": 1738627200,
+       "commits": 13,
+       "people": 2
+      },
+      {
+       "start": 1741219200,
+       "commits": 14,
+       "people": 3
+      },
+      {
+       "start": 1743811200,
+       "commits": 10,
+       "people": 1
+      },
+      {
+       "start": 1746403200,
+       "commits": 11,
+       "people": 2
+      },
+      {
+       "start": 1748995200,
+       "commits": 12,
+       "people": 3
+      },
+      {
+       "start": 1751587200,
+       "commits": 13,
+       "people": 1
+      },
+      {
+       "start": 1754179200,
+       "commits": 14,
+       "people": 2
+      },
+      {
+       "start": 1756771200,
+       "commits": 10,
+       "people": 3
+      },
+      {
+       "start": 1759363200,
+       "commits": 11,
+       "people": 1
+      },
+      {
+       "start": 1761955200,
+       "commits": 12,
+       "people": 2
+      },
+      {
+       "start": 1764547200,
+       "commits": 13,
+       "people": 3
+      }
+     ],
+     "code_lines": 12000,
+     "older_than_year": 0.42,
+     "concentration": {
+      "busiest": 20,
+      "files": 30,
+      "changes": 900,
+      "share": 0.62
+     },
+     "knowledge": {
+      "lines": 12000,
+      "active": 9000,
+      "quiet": 1800,
+      "gone": 1200,
+      "nobody": 0,
+      "active_share": 0.75,
+      "quiet_share": 0.15,
+      "gone_share": 0.1,
+      "nobody_share": 0
+     }
+    },
+    "/api/affiliation?": {
+     "since": 1733011200,
+     "commits": 180,
+     "domains": [
+      {
+       "domain": "acme.example",
+       "people": 4,
+       "commits": 120,
+       "share": 0.667
+      }
+     ],
+     "other_commits": 10,
+     "personal_commits": 50,
+     "lead": "acme.example"
+    },
+    "/api/responses?": {
+     "read_at": 1764547200,
+     "archived": false,
+     "stars": 321,
+     "issues": {
+      "asked": 40,
+      "answered": 36,
+      "typical_hours": 5.2
+     },
+     "pulls": {
+      "opened": 60,
+      "reviewed": 55,
+      "typical_review_hours": 3.1,
+      "merged": 50,
+      "typical_merge_hours": 20.5
+     }
+    }
+   }
+  },
+  {
+   "meta": {
+    "name": "acme/fuel",
+    "windows": [
+     "30d",
+     "90d",
+     "1y",
+     "all"
+    ],
+    "window": "1y",
+    "anchor": 1764547200,
+    "history": "full",
+    "lines": "counted",
+    "avatars": false
+   },
+   "data": {
+    "/api/stats?": {
+     "commits": 150,
+     "people": 4,
+     "bus_factor": 2,
+     "maintainers": 2,
+     "commits_30d": 5,
+     "people_30d": 2,
+     "code_lines": 12000,
+     "untouched_5y": 0
+    },
+    "/api/vitals?": {
+     "anchor": 1764547200,
+     "status": "quiet",
+     "last_commit": 1747267200,
+     "maintainers": [],
+     "bus_factor": 1,
+     "releases": {
+      "in_year": 1,
+      "typical_gap_days": 200,
+      "since_last_days": 180
+     },
+     "trend": {
+      "commits": 0,
+      "commits_before": 3,
+      "people": 0,
+      "people_before": 1
+     },
+     "months": [
+      {
+       "start": 1704931200,
+       "commits": 1,
+       "people": 1
+      },
+      {
+       "start": 1707523200,
+       "commits": 2,
+       "people": 2
+      },
+      {
+       "start": 1710115200,
+       "commits": 3,
+       "people": 3
+      },
+      {
+       "start": 1712707200,
+       "commits": 4,
+       "people": 1
+      },
+      {
+       "start": 1715299200,
+       "commits": 5,
+       "people": 2
+      },
+      {
+       "start": 1717891200,
+       "commits": 1,
+       "people": 3
+      },
+      {
+       "start": 1720483200,
+       "commits": 2,
+       "people": 1
+      },
+      {
+       "start": 1723075200,
+       "commits": 3,
+       "people": 2
+      },
+      {
+       "start": 1725667200,
+       "commits": 4,
+       "people": 3
+      },
+      {
+       "start": 1728259200,
+       "commits": 5,
+       "people": 1
+      },
+      {
+       "start": 1730851200,
+       "commits": 1,
+       "people": 2
+      },
+      {
+       "start": 1733443200,
+       "commits": 2,
+       "people": 3
+      },
+      {
+       "start": 1736035200,
+       "commits": 3,
+       "people": 1
+      },
+      {
+       "start": 1738627200,
+       "commits": 4,
+       "people": 2
+      },
+      {
+       "start": 1741219200,
+       "commits": 5,
+       "people": 3
+      },
+      {
+       "start": 1743811200,
+       "commits": 1,
+       "people": 1
+      },
+      {
+       "start": 1746403200,
+       "commits": 2,
+       "people": 2
+      },
+      {
+       "start": 1748995200,
+       "commits": 3,
+       "people": 3
+      },
+      {
+       "start": 1751587200,
+       "commits": 4,
+       "people": 1
+      },
+      {
+       "start": 1754179200,
+       "commits": 5,
+       "people": 2
+      },
+      {
+       "start": 1756771200,
+       "commits": 1,
+       "people": 3
+      },
+      {
+       "start": 1759363200,
+       "commits": 2,
+       "people": 1
+      },
+      {
+       "start": 1761955200,
+       "commits": 3,
+       "people": 2
+      },
+      {
+       "start": 1764547200,
+       "commits": 4,
+       "people": 3
+      }
+     ],
+     "code_lines": 3000,
+     "older_than_year": 0.9,
+     "concentration": {
+      "busiest": 20,
+      "files": 8,
+      "changes": 120,
+      "share": 0.71
+     },
+     "knowledge": {
+      "lines": 3000,
+      "active": 1200,
+      "quiet": 600,
+      "gone": 1200,
+      "nobody": 0,
+      "active_share": 0.4,
+      "quiet_share": 0.2,
+      "gone_share": 0.4,
+      "nobody_share": 0
+     }
+    },
+    "/api/affiliation?": {
+     "since": 1733011200,
+     "commits": 12,
+     "domains": [],
+     "other_commits": 2,
+     "personal_commits": 10,
+     "lead": null
+    },
+    "/api/responses?": null
+   }
+  }
+ ]
+}

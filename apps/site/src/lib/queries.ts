@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { Lookup } from "@commitscape/data";
-import { getMe } from "#/functions/account";
+import { getMe, getMyTokens } from "#/functions/account";
 import { getDashboard } from "#/functions/dashboard";
 import { getGitStatus } from "#/functions/git";
 import { getPullConversation } from "#/functions/pulls";
@@ -9,6 +9,9 @@ import { getMyChoices, getStandings } from "#/functions/standings";
 import { getCardGallery } from "#/functions/cards";
 import { getSharedWork, getWork } from "#/functions/work";
 import { getVersus } from "#/functions/versus";
+import { getCompare } from "#/functions/compare";
+import { getMyOrgs, getOrg } from "#/functions/org";
+import { getReported } from "#/functions/reported";
 import { getDayCommits, getEngine, getFullProfile, getProfile, getProfileLookup, getTraits, getWrapped } from "#/functions/profiles";
 
 const running = (l: Lookup | undefined) => !!l?.build && (l.build.state === "queued" || l.build.state === "running");
@@ -67,6 +70,8 @@ export const standingsQuery = (owner: string, repo: string, focus?: string, limi
 
 export const choicesQuery = () => queryOptions({ queryKey: ["choices"], queryFn: () => getMyChoices(), staleTime: 60_000 });
 
+export const tokensQuery = () => queryOptions({ queryKey: ["api-tokens"], queryFn: () => getMyTokens(), staleTime: 60_000 });
+
 export const cardGalleryQuery = (login: string) => queryOptions({ queryKey: ["card-gallery", login.toLowerCase()], queryFn: () => getCardGallery({ data: { login } }), staleTime: 60_000 });
 
 export const workQuery = (login: string, from: string, to: string, filter: string | null) =>
@@ -84,3 +89,18 @@ export const dayCommitsQuery = (login: string, day: number) =>
   queryOptions({ queryKey: ["day-commits", login.toLowerCase(), day], queryFn: () => getDayCommits({ data: { login, day } }), staleTime: 5 * 60_000 });
 
 export const dashboardQuery = () => queryOptions({ queryKey: ["dashboard"], queryFn: () => getDashboard(), staleTime: 30_000 });
+
+export const compareQuery = (repos: string[]) =>
+  queryOptions({
+    queryKey: ["compare", ...repos.map((r) => r.toLowerCase())],
+    queryFn: () => getCompare({ data: { repos } }),
+    staleTime: 30_000,
+    refetchInterval: (q) => (q.state.data?.some((l) => running(l)) ? 2000 : false),
+  });
+
+export const reportedQuery = (repos: readonly string[]) =>
+  queryOptions({ queryKey: ["reported", ...repos.map((r) => r.toLowerCase())], queryFn: () => getReported({ data: { repos: [...repos] } }), staleTime: 5 * 60_000, refetchOnWindowFocus: false });
+
+export const orgQuery = (owner: string) => queryOptions({ queryKey: ["org", owner.toLowerCase()], queryFn: () => getOrg({ data: { owner } }), staleTime: 5 * 60_000, refetchOnWindowFocus: false });
+
+export const myOrgsQuery = () => queryOptions({ queryKey: ["my-orgs"], queryFn: () => getMyOrgs(), staleTime: 10 * 60_000 });

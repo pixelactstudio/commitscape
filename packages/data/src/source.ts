@@ -1,4 +1,4 @@
-import { limited, topOf, withoutTop } from "./asked";
+import { askOf, limited, withoutList } from "./asked";
 import { listPager, type CommitPage, type CommitQuery, type Finder } from "./commits";
 import type { CommitList, Meta } from "./types";
 
@@ -43,10 +43,9 @@ export function reportSource(report: Report, id: string, finder?: (list: CommitL
     id,
     meta: report.meta,
     async get<T>(path: string, params: Params = {}) {
-      const top = topOf(params);
-      const found = report.data[key(path, withoutTop(params))];
+      const found = report.data[key(path, withoutList(params))];
       if (found === undefined) throw new Error(NOT_IN_REPORT);
-      return limited(path, top, found) as T;
+      return limited(path, askOf(params), found) as T;
     },
     async commits(query, cursor) {
       if (!pager) {

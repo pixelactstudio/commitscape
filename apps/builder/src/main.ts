@@ -11,6 +11,7 @@ import {
   PRIORITY,
   PULLS_QUEUE,
   ATLAS_QUEUE,
+  GATHER_QUEUE,
   reapBuilds,
   runMigrations,
   s3Storage,
@@ -24,6 +25,7 @@ import {
   type Db,
   type PullsJob,
   type AtlasJob,
+  type GatherJob,
   type SurvivalJob,
 } from "@commitscape/server";
 import { configOf, loadEnv, type Config } from "./config";
@@ -33,12 +35,14 @@ import { runJob } from "./job";
 import { admitting } from "./admission";
 import { jobLimitOf, run } from "./run";
 import { pullsToken, readPulls } from "./pulls";
+import { readReleases } from "./releases";
 import { repackClones } from "./repack";
 import { budgetOf, runSurvival } from "./survival";
 import { queueRebuilds } from "./rebuild";
 import { forgetStates, saveState as saveRepoState, stateKeys } from "./state";
 import { headsOf, queueSeeds, seedConfig, seedList } from "./seeds";
 import { atlasJob } from "./universe";
+import { gatherJob } from "./gather";
 import { packFormatOf } from "./formats";
 
 const command = process.argv[2] ?? "work";
@@ -142,7 +146,10 @@ async function work() {
   const queueAtlas = async (job: AtlasJob) => {
     await boss.send(ATLAS_QUEUE, job, { singletonKey: job.pack });
   };
-  const ctx = { db, pool, storage, cfg, app, run: engine, github, tokenSecret: env.TOKEN_SECRET, log, telemetry, queuePulls, queueCounts, queueBuild, queueAtlas, packFormat: packFormatOf({ setting: cfg.packFormat, url: cfg.engineUrl, storage, log }), ...(saveState ? { saveState } : {}) };
+  const queueGather = async (repoId: string) => {
+    await boss.send(GATHER_QUEUE, { repoId }, { singletonKey: repoId });
+  };
+  const ctx = { db, pool, storage, cfg, app, run: engine, github, tokenSecret: env.TOKEN_SECRET, log, telemetry, queuePulls, queueCounts, queueBuild, queueAtlas, queueGather, packFormat: packFormatOf({ setting: cfg.packFormat, url: cfg.engineUrl, storage, log }), ...(saveState ? { saveState } : {}) };
   const building = (queue: string, job: { id: string; data: BuildJob }) =>
     inQueueSpan(job, queue, () => runJob(job.data.buildId, ctx, job.data.attempt ?? 1, { ...(job.data.userId ? { userId: job.data.userId } : {}), ...(job.data.more ? { more: job.data.more } : {}) }));
   await reapTimed();
@@ -176,6 +183,10 @@ async function work() {
     const done = await atlasJob(job.data, ctx);
     log(`atlas of ${job.data.repoId} (${job.data.pack}): ${done}`);
   });
+  await boss.work<GatherJob>(GATHER_QUEUE, { localConcurrency: 1, batchSize: 1 }, async ([job]) => {
+    if (!job) return;
+    await gatherJob(job.data, ctx);
+  });
   await boss.work<PullsJob>(PULLS_QUEUE, { localConcurrency: 1, batchSize: 1 }, async ([job]) => {
     if (!job) return;
     await site.ready();
@@ -184,6 +195,11 @@ async function work() {
     const token = await pullsToken(db, app, env.TOKEN_SECRET, repo, github.token);
     if (!token) return;
     const before = repo.pullsCursor;
+    const releases = await readReleases(db, { ...github, token }, repo.id, repo.owner, repo.name).catch((e: unknown) => {
+      log(`releases ${repo.id}: ${(e as Error).message}`);
+      return null;
+    });
+    if (releases !== null) log(`releases ${repo.id}: ${releases} GitHub releases`);
     const read = await readPulls(db, { ...github, token }, repo.id, repo.owner, repo.name, Date.now() + env.PULLS_TIME_LIMIT_SECONDS * 1000).catch(async (e: unknown) => {
       log(`pulls ${repo.id}: ${(e as Error).message}`);
       const [after] = await db.select({ cursor: schema.repositories.pullsCursor }).from(schema.repositories).where(eq(schema.repositories.id, repo.id));

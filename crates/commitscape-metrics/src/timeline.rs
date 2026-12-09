@@ -87,11 +87,7 @@ impl Analysis<'_> {
     pub fn timeline(&self, releases: &[(String, i64)]) -> Vec<Moment> {
         let index = self.index();
         let window = self.window();
-        let commits: Vec<&CommitMeta> = self
-            .window_commits()
-            .iter()
-            .filter(|c| !c.is_merge())
-            .collect();
+        let commits: Vec<&CommitMeta> = self.window_commits().filter(|c| !c.is_merge()).collect();
         let mut out = Vec::new();
         if commits.is_empty() {
             return out;

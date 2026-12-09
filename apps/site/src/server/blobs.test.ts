@@ -1,6 +1,6 @@
 import { gunzipSync } from "node:zlib";
 import { describe, expect, test } from "vitest";
-import { gitBlobId, gitBlobKey, now, schema, seedIndex } from "@commitscape/server";
+import { gitBlobId, gitBlobKey, lendToken, now, schema, seedIndex } from "@commitscape/server";
 import { signedIn, testDeps, viewer } from "#/test/deps";
 import { readThroughBlob } from "./blobs";
 import { SiteError } from "./http";
@@ -14,7 +14,7 @@ const BIG = text("x".repeat(300 * 1024));
 const id = (b: Uint8Array) => gitBlobId(b);
 const head = "a".repeat(40);
 
-async function stored(fetched: string[], answers: Record<string, Uint8Array | number>) {
+async function stored(fetched: string[], answers: Record<string, Uint8Array | number>, tokenSecret?: string) {
   const fetcher = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
     fetched.push(`${url} ${new Headers(init?.headers).get("authorization") ?? ""}`.trim());
@@ -23,7 +23,7 @@ async function stored(fetched: string[], answers: Record<string, Uint8Array | nu
     if (typeof found === "number") return new Response("no", { status: found });
     return new Response(found as BodyInit);
   }) as typeof fetch;
-  const deps = await testDeps({ github: { api: "http://github.test", fetcher } });
+  const deps = await testDeps({ github: { api: "http://github.test", fetcher }, tokenSecret });
   await deps.db.insert(repositories).values([
     { id: "acme/rocket", owner: "acme", name: "rocket", githubId: 1, status: "ok", factsAt: now(), reportKey: "reports/gh/acme/rocket/b1", reportAt: 500 },
     { id: "acme/secret", owner: "acme", name: "secret", githubId: 2, status: "private", isPrivate: true, factsAt: now(), reportKey: "reports/gh/acme/secret/b1", reportAt: 600 },
@@ -91,5 +91,21 @@ describe("a file's text", () => {
     expect(body(read)).toBe("export const a = 1;\n");
     expect(read.cacheControl).toBe("private, max-age=31536000, immutable");
     expect(fetched).toEqual([`http://github.test/repos/acme/secret/git/blobs/${id(MAIN)} Bearer their-token`]);
+  });
+
+  test("of a private repository is never read with a token another person lent", async () => {
+    const fetched: string[] = [];
+    const url = `http://github.test/repos/acme/secret/git/blobs/${id(MAIN)}`;
+    const secret = "s".repeat(32);
+    const deps = await stored(fetched, { [url]: 403 }, secret);
+    await deps.db.insert(user).values([
+      { id: "u1", name: "U", email: "u@example.com" },
+      { id: "u2", name: "V", email: "v@example.com" },
+    ]);
+    await lendToken(deps.db, secret, "acme/secret", "u2", "someone-elses-token");
+    await deps.db.insert(session).values({ id: "s1", expiresAt: new Date(Date.now() + 1e6), token: "t", userId: "u1", updatedAt: new Date() });
+    await deps.db.insert(access).values({ sessionId: "s1", repoId: "acme/secret", allowed: true, until: now() + 100 });
+    expect(await failure(readThroughBlob(deps, signedIn({ token: async () => "their-token" }), "acme", "secret", id(MAIN)))).toEqual([503, "GitHub is not sending files just now. Try again in a minute."]);
+    expect(fetched).toEqual([`${url} Bearer their-token`]);
   });
 });

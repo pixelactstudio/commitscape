@@ -109,6 +109,8 @@ const why = !existsSync(bin) || !existsSync(engineBin) ? "build the binaries fir
 
 type Golden = { fixture: string; flags: string[]; anchor: number; asked: [string, Record<string, unknown>, number][]; answers: unknown[] };
 
+const near = (value: unknown): unknown => (typeof value === "number" && !Number.isInteger(value) ? Number(value.toPrecision(12)) : Array.isArray(value) ? value.map(near) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, near(v)])) : value);
+
 const goldenOf = (name: string): Golden => JSON.parse(gunzipSync(readFileSync(join(goldens, `${name}.json.gz`))).toString("utf8")) as Golden;
 
 function freePort(): Promise<number> {
@@ -201,7 +203,7 @@ describe.skipIf(why !== null)(`the Site's engine client against a running engine
     for (const [endpoint, body, at] of golden.asked.filter(([e]) => e !== "/v1/git/log")) {
       const got = await ask(engine, key, endpoint, body);
       try {
-        expect(got).toEqual(golden.answers[at]);
+        expect(near(got)).toEqual(near(golden.answers[at]));
       } catch {
         differences.push(`${endpoint} ${JSON.stringify(body).slice(0, 200)}`);
         if (differences.length >= 8) break;

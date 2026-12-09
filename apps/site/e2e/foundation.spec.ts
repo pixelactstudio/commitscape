@@ -19,6 +19,8 @@ const PAGES: [string, string][] = [
   ["repository-activity", "/gh/acme/ownership?screen=activity"],
   ["repository-map", "/gh/acme/ownership?screen=map"],
   ["repository-commits", "/gh/acme/ownership?screen=commits"],
+  ["repository-risk", "/gh/acme/ownership?screen=risk"],
+  ["repository-releases", "/gh/acme/ownership?screen=releases"],
   ["not-found", "/gh/nobody/nothing"],
 ];
 
@@ -83,7 +85,7 @@ test("the theme chosen is drawn by the server, so the page never flashes the oth
 
 test("the repository page has avatars, one chart, and none of the panels the Site dropped", async ({ page }) => {
   await page.goto("/gh/acme/ownership");
-  for (const gone of ["The story so far", "Did you know?", "Worth a look", "Risk"]) await expect(page.getByText(gone, { exact: true })).toHaveCount(0);
+  for (const gone of ["The story so far", "Did you know?", "Worth a look"]) await expect(page.getByText(gone, { exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Commits over time" })).toHaveCount(1);
   await expect(page.getByRole("list", { name: "Contributors" }).getByRole("listitem")).toHaveCount(3);
   await expect(page.getByRole("list", { name: "Contributors" }).locator("img, [role=img]").first()).toBeVisible();

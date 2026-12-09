@@ -3,18 +3,19 @@ import { Button } from "@astryxdesign/core/Button";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Bot } from "lucide-react";
-import { RANKING_LIMIT, type People as Data } from "@commitscape/data";
+import { totalOf, type People as Data } from "@commitscape/data";
 import { pageHeading, useFocusOnChange } from "../components/focus";
 import { Name } from "../components/Name";
 import { useCounting, useData } from "../data";
 import { ICON } from "../design/tokens";
 import { Explain } from "../explain";
-import { grouped, many } from "../format";
+import { grouped, many, within } from "../format";
 import { Panel } from "../kit/layout";
 import { Toolbar, ToolbarField } from "../kit/toolbar";
 import { EveryoneTable } from "../reading/people";
 import { Profile } from "../reading/person";
 import { BarList, EmptyWindow, Failed, ScreenFrame } from "./kit";
+import { BusFactorPanel, FirstTimersPanel, FlowPanel, TenurePanel } from "../overtime/People";
 import { useReload } from "./reload";
 import { openers, type ScreenProps } from "./props";
 
@@ -39,7 +40,7 @@ function Everyone({ meta, route, params, go, extra }: ScreenProps & { extra?: Re
     <ScreenFrame stale={stale}>
       {extra !== undefined && (
         <TabList value={standings ? "standings" : "everyone"} onChange={(v) => go({ tab: v === "standings" ? "standings" : undefined }, true)} size="md" hasDivider aria-label="What to show">
-          <Tab value="everyone" label="Everyone" endContent={<span className="type-micro tnum">{grouped(data.people.length)}{data.people.length >= RANKING_LIMIT ? "+" : ""}</span>} />
+          <Tab value="everyone" label="Everyone" endContent={<span className="type-micro tnum">{grouped(totalOf(data, "people", data.people))}</span>} />
           <Tab value="standings" label="Standings" />
         </TabList>
       )}
@@ -50,18 +51,33 @@ function Everyone({ meta, route, params, go, extra }: ScreenProps & { extra?: Re
         </>
       ) : (
         <>
-          <EveryoneTable data={data} lines={lines} empty={<EmptyWindow window={data.window} what="Choose a longer Window to see who made them." go={go} />} onOpen={open.person} onCommits={(who) => open.commits({ who })} />
+          <FlowPanel data={data} onOpen={open.person} />
+          <div className="grid items-start gap-gutter @min-[62rem]:grid-cols-2">
+            <TenurePanel data={data} />
+            <BusFactorPanel data={data} onOpen={open.person} />
+          </div>
+          <FirstTimersPanel data={data} onOpen={open.person} />
+          <EveryoneTable data={data} lines={lines} empty={<EmptyWindow window={data.window} what={widerWords(data.basis?.wider)} go={go} />} onOpen={open.person} onCommits={(who) => open.commits({ who })} />
+          {data.bulk_commits !== undefined && (
+            <Explain>
+              Commits count every commit that is not a merge, Bulk Commits included{data.bulk_commits > 0 ? `: ${many(data.bulk_commits, "commit", "commits")} ${within(data.window)} touched more than ${grouped(data.max_changeset_size)} files each` : ""}. The Risk map leaves Bulk Commits out,
+              so a person’s commits there can be fewer.
+            </Explain>
+          )}
           {meta.lines !== "counted" && <p className="m-0 type-caption">Lines are {meta.lines === "counting" ? "being counted" : "not counted in this Report"}.</p>}
           {(data.suspects.length > 0 || data.bots.length > 0) && (
             <div className="grid items-start gap-gutter @min-[62rem]:grid-cols-2">
               {data.suspects.length > 0 && (
-                <Panel title="May be one person" description="Names that look alike but were not joined: nothing strong enough links them.">
+                <Panel title="May be one person" description="Names that look alike but were not joined: no shared account, full name or login links them.">
                   <ul className="m-0 flex list-none flex-col gap-2 p-0">
                     {data.suspects.slice(0, suspects).map((g) => (
-                      <li key={g.map((p) => p.id).join("-")} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-line px-3 py-2 type-ui">
-                        {g.map((p) => (
-                          <Name key={p.id} p={p} onOpen={open.person} />
-                        ))}
+                      <li key={g.people.map((p) => p.id).join("-")} className="flex flex-col gap-2 rounded-md border border-line px-3 py-2 type-ui">
+                        <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                          {g.people.map((p) => (
+                            <Name key={p.id} p={p} onOpen={open.person} />
+                          ))}
+                        </span>
+                        {g.mailmap !== "" && <pre className="m-0 overflow-x-auto mono type-caption whitespace-pre">{g.mailmap}</pre>}
                       </li>
                     ))}
                   </ul>
@@ -70,7 +86,7 @@ function Everyone({ meta, route, params, go, extra }: ScreenProps & { extra?: Re
                       <Button label={`Show ${grouped(data.suspects.length - suspects)} more`} variant="ghost" size="sm" onClick={() => setSuspects(data.suspects.length)} />
                     </div>
                   )}
-                  <Explain>To join them for good, add their lines to the repository’s .mailmap: each person’s page shows them.</Explain>
+                  <Explain>To join them for good, add the lines shown to the repository’s .mailmap (a Report written without email addresses cannot show them; each person’s page then has theirs).</Explain>
                 </Panel>
               )}
               {data.bots.length > 0 && (
@@ -95,6 +111,12 @@ function Everyone({ meta, route, params, go, extra }: ScreenProps & { extra?: Re
       )}
     </ScreenFrame>
   );
+}
+
+/** What a Window with no commits suggests: the narrowest Report Window with some, when the answer names one. */
+function widerWords(wider: string | null | undefined): string {
+  if (!wider) return "Choose a longer Window to see who made them.";
+  return `There are commits ${within(wider)}: choose that Window to see who made them.`;
 }
 
 function botsByName(bots: Data["bots"]): { name: string; id: number; commits: number; accounts: number }[] {

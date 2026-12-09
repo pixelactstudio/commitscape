@@ -4,9 +4,15 @@ use std::path::PathBuf;
 use aes_gcm::aead::Aead;
 use aes_gcm::{Aes256Gcm, KeyInit};
 use clap::Args;
+use commitscape_forge::{GitHubClient, Remote};
+use commitscape_index::GixRepo;
+use commitscape_report::sections::{deps, owners_file, Input};
 use hkdf::Hkdf;
 use sha2::{Digest, Sha256};
 
+use crate::gather::{
+    dependencies, gathered, manifest_files, own_names, owners_at_head, remote_of, GitHubAsked,
+};
 use crate::{gzip, make_report, Common};
 
 pub const MAX_BYTES: usize = 25 * 1024 * 1024;
@@ -303,18 +309,20 @@ pub fn run(args: ShareArgs) -> anyhow::Result<()> {
         println!("Deleted: the link no longer opens anything.");
         return Ok(());
     }
-    anyhow::ensure!(
-        !args.common.offline,
-        "share uploads to the Site, which --offline forbids"
-    );
     let site = site();
     let asking = std::io::stdin().is_terminal();
+    let repo = (!args.common.offline)
+        .then(|| GixRepo::open(&args.repo).ok())
+        .flatten();
+    let remote = repo.as_ref().and_then(remote_of);
+    let client = repo.as_ref().and_then(|_| GitHubClient::from_env());
     if !args.yes {
         let name = std::fs::canonicalize(&args.repo)
             .ok()
             .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
             .unwrap_or_else(|| "this repository".to_string());
-        eprintln!("{}", explain(&name, &site, args.expires));
+        let github = asks_github(remote.as_ref(), client.is_some(), args.common.offline);
+        eprintln!("{}", explain(&name, &site, args.expires, github.as_deref()));
         anyhow::ensure!(
             asking,
             "nothing uploaded: with no terminal to answer, pass --yes to upload"
@@ -328,7 +336,7 @@ pub fn run(args: ShareArgs) -> anyhow::Result<()> {
             return Ok(());
         }
     }
-    let (name, report) = make_report(
+    let (name, mut report) = make_report(
         &args.repo,
         &args.common,
         commitscape_metrics::Span::Quarter,
@@ -337,6 +345,43 @@ pub fn run(args: ShareArgs) -> anyhow::Result<()> {
         false,
         None,
     )?;
+    let asked = match &repo {
+        Some(repo) => {
+            let g = gathered(repo, remote.as_ref(), client.as_ref());
+            report.extra.extend(g.answers);
+            g.github
+        }
+        None if args.common.offline => {
+            if let Ok(repo) = GixRepo::open(&args.repo) {
+                let files = manifest_files(&repo);
+                let changes = crate::manifest_history::changes(&repo, &own_names(&files), true);
+                let (deps, _) = dependencies(
+                    &files,
+                    changes,
+                    None,
+                    Err("--offline was given".into()),
+                    crate::now(),
+                );
+                report
+                    .extra
+                    .insert(deps::KEY.to_string(), serde_json::to_value(deps)?);
+                report.extra.insert(
+                    owners_file::KEY.to_string(),
+                    serde_json::to_value(owners_at_head(&repo))?,
+                );
+            }
+            GitHubAsked::NotAsked("--offline was given".into())
+        }
+        None => GitHubAsked::NotAsked("the repository could not be read for its remote".into()),
+    };
+    if report.extra.contains_key(owners_file::KEY) {
+        let file = owners_file::from_answers(&report.extra);
+        let compared = owners_file::written(&Input::of_report(&report), file.as_ref());
+        report.extra.extend(compared);
+    }
+    if let Some(line) = without_responses(&asked) {
+        eprintln!("{line}");
+    }
     let json = commitscape_report::report::data(report);
     let shared = upload(&name, &json, args.expires, &args.common)?;
     println!("{}", shared.link);
@@ -350,19 +395,58 @@ pub fn run(args: ShareArgs) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn explain(name: &str, site: &str, hours: u32) -> String {
+fn asks_github(remote: Option<&Remote>, token: bool, offline: bool) -> Option<String> {
+    if offline {
+        return Some(
+            "  Neither GitHub nor the package registries are asked anything: --offline was given, so its dependencies are listed from its manifests alone."
+                .to_string(),
+        );
+    }
+    let deps = if token {
+        "  It asks npm, crates.io, the Go proxy, PyPI and GitHub (with your GitHub token) about its dependencies. --offline leaves them out."
+    } else {
+        "  It asks npm, crates.io, the Go proxy and PyPI about its dependencies. --offline leaves them out."
+    };
+    let Some(remote) = remote else {
+        return Some(deps.to_string());
+    };
+    let responses = if token {
+        format!(
+            "  First it asks GitHub, with your GitHub token, whether {}/{} is archived, its stars, and how quickly its last 100 issues and pull requests were answered. --offline skips that.",
+            remote.owner, remote.name
+        )
+    } else {
+        "  GitHub is not asked how quickly issues and pull requests are answered: there is no GITHUB_TOKEN, GH_TOKEN or gh sign-in.".to_string()
+    };
+    Some(format!("{responses}\n{deps}"))
+}
+
+fn without_responses(asked: &GitHubAsked) -> Option<String> {
+    match asked {
+        GitHubAsked::Read => None,
+        GitHubAsked::NotAsked(why) => Some(format!(
+            "The Report goes without response times: GitHub was not asked ({why})."
+        )),
+        GitHubAsked::Failed(why) => Some(format!(
+            "The Report goes without response times: GitHub did not answer ({why})."
+        )),
+    }
+}
+
+fn explain(name: &str, site: &str, hours: u32, github: Option<&str>) -> String {
     let hours = if hours == 1 {
         "1 hour".to_string()
     } else {
         format!("{hours} hours")
     };
-    [
+    let mut lines = vec![
         format!("This uploads {name}'s Report to {site}."),
         "  It holds file paths, people's names and GitHub logins, and commit subjects. No email addresses.".to_string(),
         "  It is locked with a key only the link holds, so the Site cannot read it.".to_string(),
         format!("  The link works for {hours}."),
-    ]
-    .join("\n")
+    ];
+    lines.extend(github.map(str::to_string));
+    lines.join("\n")
 }
 
 fn agreed(answer: &str) -> bool {

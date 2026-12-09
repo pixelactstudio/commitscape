@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SplatRouteImport } from './routes/$'
+import { Route as CompareRouteImport } from './routes/compare'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as DesignRouteImport } from './routes/design'
 import { Route as McpRouteImport } from './routes/mcp'
@@ -20,8 +21,10 @@ import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as YouRouteImport } from './routes/you'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as ApiReportsCatalogRouteImport } from './routes/api/reports/catalog'
 import { Route as ApiTelemetryRouteImport } from './routes/api/telemetry'
 import { Route as IngestSplatRouteImport } from './routes/ingest.$'
+import { Route as OrgOwnerRouteImport } from './routes/org.$owner'
 import { Route as SIdRouteImport } from './routes/s.$id'
 import { Route as ULoginRouteImport } from './routes/u.$login'
 import { Route as VsIndexRouteImport } from './routes/vs.index'
@@ -58,6 +61,11 @@ const IndexRoute = IndexRouteImport.update({
 const SplatRoute = SplatRouteImport.update({
   id: '/$',
   path: '/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CompareRoute = CompareRouteImport.update({
+  id: '/compare',
+  path: '/compare',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DashboardRoute = DashboardRouteImport.update({
@@ -105,6 +113,11 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
   path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiReportsCatalogRoute = ApiReportsCatalogRouteImport.update({
+  id: '/api/reports/catalog',
+  path: '/api/reports/catalog',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiTelemetryRoute = ApiTelemetryRouteImport.update({
   id: '/api/telemetry',
   path: '/api/telemetry',
@@ -113,6 +126,11 @@ const ApiTelemetryRoute = ApiTelemetryRouteImport.update({
 const IngestSplatRoute = IngestSplatRouteImport.update({
   id: '/ingest/$',
   path: '/ingest/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OrgOwnerRoute = OrgOwnerRouteImport.update({
+  id: '/org/$owner',
+  path: '/org/$owner',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SIdRoute = SIdRouteImport.update({
@@ -261,6 +279,7 @@ const ApiCardsULoginWrappedYearFileRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
+  '/compare': typeof CompareRoute
   '/dashboard': typeof DashboardRoute
   '/design': typeof DesignRoute
   '/mcp': typeof McpRoute
@@ -270,8 +289,10 @@ export interface FileRoutesByFullPath {
   '/you': typeof YouRoute
   '/api/$': typeof ApiSplatRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/reports/catalog': typeof ApiReportsCatalogRoute
   '/api/telemetry': typeof ApiTelemetryRoute
   '/ingest/$': typeof IngestSplatRoute
+  '/org/$owner': typeof OrgOwnerRoute
   '/s/$id': typeof SIdRoute
   '/u/$login': typeof ULoginRoute
   '/vs/': typeof VsIndexRoute
@@ -303,6 +324,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
+  '/compare': typeof CompareRoute
   '/dashboard': typeof DashboardRoute
   '/design': typeof DesignRoute
   '/mcp': typeof McpRoute
@@ -312,8 +334,10 @@ export interface FileRoutesByTo {
   '/you': typeof YouRoute
   '/api/$': typeof ApiSplatRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/reports/catalog': typeof ApiReportsCatalogRoute
   '/api/telemetry': typeof ApiTelemetryRoute
   '/ingest/$': typeof IngestSplatRoute
+  '/org/$owner': typeof OrgOwnerRoute
   '/s/$id': typeof SIdRoute
   '/u/$login': typeof ULoginRoute
   '/vs': typeof VsIndexRoute
@@ -346,6 +370,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
+  '/compare': typeof CompareRoute
   '/dashboard': typeof DashboardRoute
   '/design': typeof DesignRoute
   '/mcp': typeof McpRoute
@@ -355,8 +380,10 @@ export interface FileRoutesById {
   '/you': typeof YouRoute
   '/api/$': typeof ApiSplatRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/reports/catalog': typeof ApiReportsCatalogRoute
   '/api/telemetry': typeof ApiTelemetryRoute
   '/ingest/$': typeof IngestSplatRoute
+  '/org/$owner': typeof OrgOwnerRoute
   '/s/$id': typeof SIdRoute
   '/u/$login': typeof ULoginRoute
   '/vs/': typeof VsIndexRoute
@@ -390,6 +417,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/$'
+    | '/compare'
     | '/dashboard'
     | '/design'
     | '/mcp'
@@ -399,8 +427,10 @@ export interface FileRouteTypes {
     | '/you'
     | '/api/$'
     | '/api/health'
+    | '/api/reports/catalog'
     | '/api/telemetry'
     | '/ingest/$'
+    | '/org/$owner'
     | '/s/$id'
     | '/u/$login'
     | '/vs/'
@@ -432,6 +462,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/$'
+    | '/compare'
     | '/dashboard'
     | '/design'
     | '/mcp'
@@ -441,8 +472,10 @@ export interface FileRouteTypes {
     | '/you'
     | '/api/$'
     | '/api/health'
+    | '/api/reports/catalog'
     | '/api/telemetry'
     | '/ingest/$'
+    | '/org/$owner'
     | '/s/$id'
     | '/u/$login'
     | '/vs'
@@ -474,6 +507,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/$'
+    | '/compare'
     | '/dashboard'
     | '/design'
     | '/mcp'
@@ -483,8 +517,10 @@ export interface FileRouteTypes {
     | '/you'
     | '/api/$'
     | '/api/health'
+    | '/api/reports/catalog'
     | '/api/telemetry'
     | '/ingest/$'
+    | '/org/$owner'
     | '/s/$id'
     | '/u/$login'
     | '/vs/'
@@ -517,6 +553,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SplatRoute: typeof SplatRoute
+  CompareRoute: typeof CompareRoute
   DashboardRoute: typeof DashboardRoute
   DesignRoute: typeof DesignRoute
   McpRoute: typeof McpRoute
@@ -526,8 +563,10 @@ export interface RootRouteChildren {
   YouRoute: typeof YouRoute
   ApiSplatRoute: typeof ApiSplatRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  ApiReportsCatalogRoute: typeof ApiReportsCatalogRoute
   ApiTelemetryRoute: typeof ApiTelemetryRoute
   IngestSplatRoute: typeof IngestSplatRoute
+  OrgOwnerRoute: typeof OrgOwnerRoute
   SIdRoute: typeof SIdRoute
   ULoginRoute: typeof ULoginRoute
   VsIndexRoute: typeof VsIndexRoute
@@ -571,6 +610,13 @@ declare module '@tanstack/react-router' {
       path: '/$'
       fullPath: '/$'
       preLoaderRoute: typeof SplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/compare': {
+      id: '/compare'
+      path: '/compare'
+      fullPath: '/compare'
+      preLoaderRoute: typeof CompareRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dashboard': {
@@ -636,6 +682,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/reports/catalog': {
+      id: '/api/reports/catalog'
+      path: '/api/reports/catalog'
+      fullPath: '/api/reports/catalog'
+      preLoaderRoute: typeof ApiReportsCatalogRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/telemetry': {
       id: '/api/telemetry'
       path: '/api/telemetry'
@@ -648,6 +701,13 @@ declare module '@tanstack/react-router' {
       path: '/ingest/$'
       fullPath: '/ingest/$'
       preLoaderRoute: typeof IngestSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/org/$owner': {
+      id: '/org/$owner'
+      path: '/org/$owner'
+      fullPath: '/org/$owner'
+      preLoaderRoute: typeof OrgOwnerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/s/$id': {
@@ -845,6 +905,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SplatRoute: SplatRoute,
+  CompareRoute: CompareRoute,
   DashboardRoute: DashboardRoute,
   DesignRoute: DesignRoute,
   McpRoute: McpRoute,
@@ -854,8 +915,10 @@ const rootRouteChildren: RootRouteChildren = {
   YouRoute: YouRoute,
   ApiSplatRoute: ApiSplatRoute,
   ApiHealthRoute: ApiHealthRoute,
+  ApiReportsCatalogRoute: ApiReportsCatalogRoute,
   ApiTelemetryRoute: ApiTelemetryRoute,
   IngestSplatRoute: IngestSplatRoute,
+  OrgOwnerRoute: OrgOwnerRoute,
   SIdRoute: SIdRoute,
   ULoginRoute: ULoginRoute,
   VsIndexRoute: VsIndexRoute,

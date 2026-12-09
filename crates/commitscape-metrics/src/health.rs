@@ -10,6 +10,7 @@ const RECENT_DAYS: i64 = 90;
 const YEAR_DAYS: i64 = 365;
 const MAINTAINER_COMMITS: u32 = 3;
 const BUS_SHARE: f64 = 0.8;
+pub const EVENT_SECONDS: i64 = 24 * 3600;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Health {
@@ -48,6 +49,34 @@ pub struct Trend {
     pub people_before: u32,
 }
 
+/// Release times as release events, oldest first: a tag less than 24 hours after the one before it joins that tag's event, so patch tags pushed together count once. Each event is the time of its first tag.
+pub fn release_events(times: &[i64]) -> Vec<i64> {
+    let mut sorted = times.to_vec();
+    sorted.sort_unstable();
+    let mut events = Vec::new();
+    let mut last: Option<i64> = None;
+    for t in sorted {
+        if last.is_none_or(|l| t - l >= EVENT_SECONDS) {
+            events.push(t);
+        }
+        last = Some(t);
+    }
+    events
+}
+
+/// The median gap between release events in whole days; None with fewer than two events.
+pub fn typical_gap_days(events: &[i64]) -> Option<i64> {
+    let mut gaps: Vec<f64> = events
+        .windows(2)
+        .map(|w| match w {
+            [a, b] => (b - a) as f64 / DAY as f64,
+            _ => 0.0,
+        })
+        .collect();
+    gaps.sort_by(f64::total_cmp);
+    middle(&gaps).map(|g| g.round() as i64)
+}
+
 fn middle(sorted: &[f64]) -> Option<f64> {
     let n = sorted.len();
     match (sorted.get(n / 2), n % 2) {
@@ -71,7 +100,7 @@ impl Analysis<'_> {
         let mut lately: HashMap<AuthorId, u32> = HashMap::new();
         let mut earlier: HashMap<AuthorId, u32> = HashMap::new();
         let mut in_year: HashMap<AuthorId, u32> = HashMap::new();
-        for c in self.index().commits.iter() {
+        for c in self.history_commits() {
             if c.is_merge() || c.time > end {
                 continue;
             }
@@ -117,18 +146,13 @@ impl Analysis<'_> {
             .filter(|&t| t <= end)
             .collect();
         times.sort_unstable();
-        let last_year: Vec<i64> = times.iter().copied().filter(|&t| t > year).collect();
-        let mut gaps: Vec<f64> = last_year
-            .windows(2)
-            .map(|w| match w {
-                [a, b] => ((b - a) / DAY) as f64,
-                _ => 0.0,
-            })
+        let last_year: Vec<i64> = release_events(&times)
+            .into_iter()
+            .filter(|&t| t > year)
             .collect();
-        gaps.sort_by(f64::total_cmp);
         let releases = Releases {
             in_year: last_year.len() as u32,
-            typical_gap_days: middle(&gaps).map(|g| g.round() as i64),
+            typical_gap_days: typical_gap_days(&last_year),
             since_last_days: times.last().map(|t| (end - t) / DAY),
         };
 

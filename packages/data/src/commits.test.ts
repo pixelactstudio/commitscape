@@ -58,11 +58,15 @@ const full: CommitList = {
   people: [person(7, "Alice Example", "alice", []), { person: { id: UNKNOWN_PERSON, name: "someone unknown", colour: null, login: null }, emails: [] }],
   ids: ["a1", "b2", "c3", "d4", "e5"],
   times: [500, 400, 300, 200, 100],
+  landed: [500, 450, 300, 200, 100],
   offsets: [60, 0, 0, 0, -120],
   person: [0, 1, 0, 0, 1],
   subjects: ["feat: one", "fix: two", "docs: three", "feat: four", "fix: five"],
   kind: [0, 1, 2, 0, 1],
+  scopes: ["parser", "ui"],
+  scope: [0, null, 1, null, 0],
   merge: [false, true, false, false, false],
+  mainline: [true, true, false, true, true],
   files: [1, 2, 3, 4, 5],
   added: [1, null, 3, 4, 5],
   removed: [0, null, 1, 2, 3],
@@ -74,7 +78,7 @@ test("a list in memory is paged newest first, a cursor after the last row shown"
   expect(first.rows.map((r) => r.sha)).toEqual(["a1", "b2"]);
   expect(first).toMatchObject({ all: 5, total: 5, link: full.link, lines: true });
   expect(Object.keys(first.people).sort()).toEqual(["4294967295", "7"]);
-  expect(first.rows[1]).toEqual({ sha: "b2", at: 400, offset: 0, personId: UNKNOWN_PERSON, subject: "fix: two", kind: 1, merge: true, files: 2, added: null, removed: null });
+  expect(first.rows[1]).toEqual({ sha: "b2", at: 400, landed: 450, offset: 0, personId: UNKNOWN_PERSON, subject: "fix: two", kind: 1, merge: true, mainline: true, files: 2, added: null, removed: null });
   const second = await page({ limit: 2 }, first.next ?? undefined);
   expect(second.rows.map((r) => r.sha)).toEqual(["c3", "d4"]);
   const third = await page({ limit: 2 }, second.next ?? undefined);
@@ -89,5 +93,10 @@ test("a list in memory is searched as the Site searches its rows", async () => {
   expect((await page({ person: UNKNOWN_PERSON })).rows.map((r) => r.sha)).toEqual(["b2", "e5"]);
   expect((await page({ person: 99 })).total).toBe(0);
   expect((await page({ kind: 2 })).rows.map((r) => r.sha)).toEqual(["c3"]);
+  expect((await page({ scope: "Parser" })).rows.map((r) => r.sha)).toEqual(["a1", "e5"]);
+  expect((await page({ scope: "parser", kind: 1 })).rows.map((r) => r.sha)).toEqual(["e5"]);
+  expect((await page({ scope: "nowhere" })).total).toBe(0);
   expect((await page({ from: 200, to: 400 })).total).toBe(3);
+  expect((await page({ mainline: 1 })).rows.map((r) => r.sha)).toEqual(["a1", "b2", "d4", "e5"]);
+  expect((await page({ mainline: 0 })).rows.map((r) => [r.sha, r.mainline])).toEqual([["c3", false]]);
 });

@@ -66,3 +66,41 @@ fn a_link_gives_its_site_id_and_key() {
     assert!(parse_link("https://example.com/s/abc").is_none());
     assert!(parse_link("https://example.com/s/a/b#xyz").is_none());
 }
+
+#[test]
+fn the_explanation_says_what_github_is_asked_and_with_whose_token() {
+    let remote = Remote::parse("https://github.com/acme/rocket").expect("a GitHub remote");
+    let asked = asks_github(Some(&remote), true, false).expect("GitHub is asked");
+    assert!(asked.contains("acme/rocket"), "{asked}");
+    assert!(asked.contains("your GitHub token"), "{asked}");
+    let text = explain("rocket", "https://example.com", 4, Some(&asked));
+    assert!(text.contains("No email addresses"), "{text}");
+    assert!(text.ends_with(&asked), "{text}");
+    let no_token = asks_github(Some(&remote), false, false).expect("said");
+    assert!(no_token.contains("not asked"), "{no_token}");
+    let offline = asks_github(Some(&remote), true, true).expect("said");
+    assert!(offline.contains("--offline"), "{offline}");
+    let no_remote = asks_github(None, false, false).expect("said");
+    assert!(
+        no_remote.contains("PyPI about its dependencies"),
+        "{no_remote}"
+    );
+    assert!(
+        asked.contains("GitHub (with your GitHub token) about its dependencies"),
+        "{asked}"
+    );
+    assert!(!explain("rocket", "https://example.com", 1, None).contains("GitHub is"));
+}
+
+#[test]
+fn a_report_without_response_times_says_so() {
+    assert_eq!(without_responses(&GitHubAsked::Read), None);
+    let not_asked =
+        without_responses(&GitHubAsked::NotAsked("--offline was given".into())).expect("said");
+    assert!(not_asked.contains("without response times"), "{not_asked}");
+    assert!(not_asked.contains("--offline"), "{not_asked}");
+    let failed =
+        without_responses(&GitHubAsked::Failed("GitHub answered 502".into())).expect("said");
+    assert!(failed.contains("did not answer"), "{failed}");
+    assert_eq!(not_asked.lines().count(), 1);
+}

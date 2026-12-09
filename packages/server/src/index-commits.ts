@@ -20,6 +20,9 @@ async function peopleOf(db: Db, si: number): Promise<Who[]> {
   }));
 }
 
+const onMainline = (si: number): SQL =>
+  sql`((${indexCommits.flags} & 8) = 8 or not exists (select 1 from ${indexCommits} m where m.si = ${si} and (m.flags & 8) = 8))`;
+
 function conditions(ask: Omit<IndexCommitAsk, "link">, who: Who[]): SQL[] {
   const signaturesOf = (match: (w: Who) => boolean) => who.filter(match).map((w) => w.signature);
   const inSignatures = (list: number[]) => (list.length === 0 ? sql`false` : sql`${indexCommits.signature} = ANY (${sql.param(list)}::int[])`);
@@ -27,9 +30,11 @@ function conditions(ask: Omit<IndexCommitAsk, "link">, who: Who[]): SQL[] {
   const where: SQL[] = [eq(indexCommits.si, ask.si)];
   if (ask.person !== undefined) where.push(inSignatures(signaturesOf((w) => (ask.person === UNKNOWN_PERSON ? w.person === null : w.person === ask.person))));
   if (ask.kind !== undefined) where.push(eq(indexCommits.kind, ask.kind));
+  if (ask.scope !== undefined) where.push(eq(indexCommits.scope, ask.scope.toLowerCase()));
   if (ask.from !== undefined) where.push(sql`${time} >= ${ask.from}`);
   if (ask.to !== undefined) where.push(sql`${time} <= ${ask.to}`);
   if (ask.merges === 0) where.push(sql`(${indexCommits.flags} & 1) = 0`);
+  if (ask.mainline !== undefined) where.push(sql`(${onMainline(ask.si)}) = ${ask.mainline === 1}`);
   if (ask.shas) where.push(ask.shas.length === 0 ? sql`false` : sql`${indexCommits.sha} = ANY (SELECT decode(x, 'hex') FROM unnest(${sql.param(ask.shas.filter((s) => /^[0-9a-f]+$/.test(s) && s.length % 2 === 0))}::text[]) AS x)`);
   const local = sql`(${time} + ${indexCommits.offset} * 60)`;
   if (ask.since !== undefined) where.push(sql`floor(${local} / 86400) >= ${ask.since}`);
@@ -44,7 +49,7 @@ function conditions(ask: Omit<IndexCommitAsk, "link">, who: Who[]): SQL[] {
   return where;
 }
 
-/** One page of a Stored Index's commits, newest first: every word in the subject or in the name or login of who made it, narrowed by person, kind, time and the commits named. */
+/** One page of a Stored Index's commits, newest first, each marked as on the default branch or not: every word in the subject or in the name or login of who made it, narrowed by person, kind, scope, time, the default branch and the commits named. */
 export async function indexCommitPage(db: Db, ask: IndexCommitAsk): Promise<CommitPage | null> {
   const [index] = await db.select({ commits: storedIndexes.commits, lines: storedIndexes.lines }).from(storedIndexes).where(eq(storedIndexes.id, ask.si));
   if (!index) return null;
@@ -68,6 +73,7 @@ export async function indexCommitPage(db: Db, ask: IndexCommitAsk): Promise<Comm
         subject: indexCommits.subject,
         kind: indexCommits.kind,
         flags: indexCommits.flags,
+        mainline: sql<boolean>`${onMainline(ask.si)}`,
         files: sql<number>`cardinality(${indexCommits.files})`.mapWith(Number),
         added: indexCommitLines.added,
         removed: indexCommitLines.removed,
@@ -102,11 +108,13 @@ export async function indexCommitPage(db: Db, ask: IndexCommitAsk): Promise<Comm
     return {
       sha: r.sha,
       at: r.at,
+      landed: r.stored,
       offset: r.offset,
       personId: p.id,
       subject: r.subject,
       kind: r.kind,
       merge: (r.flags & 1) !== 0,
+      mainline: r.mainline,
       files: r.files,
       added: index.lines ? r.added : null,
       removed: index.lines ? r.removed : null,

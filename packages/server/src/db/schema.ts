@@ -113,6 +113,7 @@ export const repositories = pgTable(
     pullsCursor: text("pulls_cursor"),
     pullsMark: text("pulls_mark"),
     pullsVersion: integer("pulls_version").notNull().default(0),
+    releasesReadAt: seconds("releases_read_at"),
     indexId: integer("index_id"),
     reportMeta: jsonb("report_meta").$type<Meta>(),
     reportStats: jsonb("report_stats").$type<BuildStats>(),
@@ -287,6 +288,21 @@ export const pullRequests = pgTable(
   (t) => [primaryKey({ columns: [t.repoId, t.number] }), index("pull_requests_head").on(t.repoId, t.headRef)],
 );
 
+export const githubReleases = pgTable(
+  "github_releases",
+  {
+    repoId: text("repo_id")
+      .notNull()
+      .references(() => repositories.id, { onDelete: "cascade" }),
+    tag: text("tag").notNull(),
+    name: text("name"),
+    prerelease: boolean("prerelease").notNull(),
+    publishedAt: seconds("published_at"),
+    url: text("url").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.repoId, t.tag] })],
+);
+
 export const pullReviews = pgTable(
   "pull_reviews",
   {
@@ -339,6 +355,37 @@ export const lentTokens = pgTable("lent_tokens", {
     .references(() => user.id, { onDelete: "cascade" }),
   token: text("token").notNull(),
   until: seconds("until").notNull(),
+});
+
+export const apiTokens = pgTable(
+  "api_tokens",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    prefix: text("prefix").notNull(),
+    hash: text("hash").notNull().unique(),
+    createdAt: seconds("created_at").notNull(),
+    usedAt: seconds("used_at"),
+  },
+  (t) => [index("api_tokens_user").on(t.userId)],
+);
+
+export type GatheredGitHub = "read" | "not_asked" | "failed";
+export type GatheredState = "queued" | "done" | "failed";
+
+export const gathered = pgTable("gathered", {
+  repoId: text("repo_id")
+    .primaryKey()
+    .references(() => repositories.id, { onDelete: "cascade" }),
+  head: text("head"),
+  key: text("key"),
+  github: text("github").$type<GatheredGitHub>(),
+  state: text("state").$type<GatheredState>().notNull().default("queued"),
+  askedAt: seconds("asked_at").notNull(),
+  gatheredAt: seconds("gathered_at"),
 });
 
 export const repoEvents = pgTable(
@@ -528,6 +575,7 @@ export const indexCommits = pgTable(
     flags: smallint("flags").notNull(),
     arrival: seconds("arrival"),
     subject: text("subject").notNull(),
+    scope: text("scope"),
     files: integer("files").array().notNull(),
     changes: smallint("changes").array().notNull(),
     added: integer("added").array(),

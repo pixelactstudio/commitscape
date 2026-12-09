@@ -18,7 +18,7 @@ const seed: SeedIndex = {
     { file: 2, path: "c.ts" },
   ],
   commits: [
-    { sha: sha("c3"), at: 100, person: 3, subject: "fix: the launch", kind: 1, files: [0, 1, 2], added: [1, 1, 1] },
+    { sha: sha("c3"), at: 100, person: 3, subject: "fix(engine): the launch", scope: "engine", kind: 1, files: [0, 1, 2], added: [1, 1, 1] },
     { sha: sha("b2"), at: 200, person: null, subject: "fix: the fuel", kind: 1, files: [0, 1], added: [1, 1] },
     { sha: sha("a1"), at: 300, person: 3, subject: "feat: launch", kind: 0, files: [0], added: [1] },
   ],
@@ -41,6 +41,7 @@ const failure = (p: Promise<unknown>) => p.then(() => null, (e: SiteError) => [e
 describe("the commits API", () => {
   test("reads its query, and refuses what is not a number or a cursor", () => {
     expect(commitAskOf(new URLSearchParams("at=500&q=%20fix%20&person=3&kind=1&from=10&to=20&limit=5&cursor=MQ"))).toEqual({ at: 500, q: "fix", person: 3, kind: 1, from: 10, to: 20, limit: 5, cursor: "MQ" });
+    expect(commitAskOf(new URLSearchParams("scope=%20Engine%20&kind=1"))).toEqual({ scope: "engine", kind: 1 });
     expect(() => commitAskOf(new URLSearchParams("limit=ten"))).toThrow("limit must be a whole number.");
     expect(() => commitAskOf(new URLSearchParams(`cursor=${"x".repeat(41)}`))).toThrow(SiteError);
     expect(commitAskOf(new URLSearchParams(`cursor=2s.${"ab".repeat(20)}`)).cursor).toBe(`2s.${"ab".repeat(20)}`);
@@ -68,6 +69,32 @@ describe("the commits API", () => {
     expect(next.cacheControl).toBe("public, max-age=300");
     expect(next.page?.rows.map((r) => r.sha)).toEqual([sha("c3")]);
     expect(next.page?.people).toEqual({ "3": { id: 3, name: "Alice Example", colour: null, login: "alice" } });
+  });
+
+  test("marks each commit as on the default branch or not, and keeps only those it asks for", async () => {
+    const deps = await testDeps();
+    await deps.db.insert(repositories).values({ id: "acme/rocket", owner: "acme", name: "rocket", githubId: 1, status: "ok", factsAt: now(), reportKey: "reports/gh/acme/rocket/b1", reportAt: 500 });
+    await seedIndex(deps.db, "acme/rocket", { ...seed, commits: seed.commits.map((c) => ({ ...c, mainline: c.sha !== sha("b2") })) });
+    const every = await reportCommitPage(deps, viewer(), "acme", "rocket", {});
+    expect(every.page?.rows.map((r) => [r.sha, r.mainline])).toEqual([
+      [sha("a1"), true],
+      [sha("b2"), false],
+      [sha("c3"), true],
+    ]);
+    const on = await reportCommitPage(deps, viewer(), "acme", "rocket", { mainline: 1 });
+    expect(on.page).toMatchObject({ total: 2, all: 3 });
+    expect(on.page?.rows.map((r) => r.sha)).toEqual([sha("a1"), sha("c3")]);
+    const off = await reportCommitPage(deps, viewer(), "acme", "rocket", { mainline: 0 });
+    expect(off.page?.rows.map((r) => r.sha)).toEqual([sha("b2")]);
+    expect(commitAskOf(new URLSearchParams("mainline=1")).mainline).toBe(1);
+    expect(() => commitAskOf(new URLSearchParams("mainline=2"))).toThrow("mainline must be 0 or 1.");
+  });
+
+  test("with no default branch known every commit counts as on it", async () => {
+    const deps = await stored();
+    const on = await reportCommitPage(deps, viewer(), "acme", "rocket", { mainline: 1 });
+    expect(on.page?.rows.map((r) => r.mainline)).toEqual([true, true, true]);
+    expect(on.page?.total).toBe(3);
   });
 
   test("answers an ETag it gave with no page, and a changed query with another", async () => {
@@ -103,6 +130,9 @@ describe("the commits API", () => {
     expect(under.page?.rows.map((r) => r.subject)).toEqual(["fix: the fuel"]);
     const plain = await reportCommitPage(deps, viewer(), "acme", "rocket", { kind: 1 });
     expect(plain.page?.rows).toHaveLength(2);
+    const scoped = await reportCommitPage(deps, viewer(), "acme", "rocket", { kind: 1, scope: "engine" });
+    expect(scoped.page?.rows.map((r) => r.subject)).toEqual(["fix(engine): the launch"]);
+    expect(scoped.page?.total).toBe(1);
     expect(engine.asked).toHaveLength(2);
   });
 

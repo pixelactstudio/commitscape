@@ -87,6 +87,78 @@ pub fn blame<S: BlameSource>(
     batch_bytes: usize,
     finished: &mut dyn FnMut(usize, Blamed),
 ) -> Result<Walked, S::Error> {
+    blame_some(
+        source,
+        head,
+        files,
+        None,
+        pass_through,
+        may_change,
+        deadline,
+        batch_bytes,
+        finished,
+    )
+}
+
+/// Blames only some lines of each file at `head`: for the `i`th file, the runs `(first line, count)` in `lines[i]`, counted from 0. Hands each file's count of those lines per commit to `finished`.
+pub fn blame_lines<S: BlameSource>(
+    source: &S,
+    head: Oid,
+    files: &[BlameFile],
+    lines: &[Vec<(u32, u32)>],
+    pass_through: &HashSet<Oid>,
+    may_change: MayChange<'_>,
+    finished: &mut dyn FnMut(usize, Blamed),
+) -> Result<Walked, S::Error> {
+    blame_some(
+        source,
+        head,
+        files,
+        Some(lines),
+        pass_through,
+        may_change,
+        None,
+        BATCH_BYTES,
+        finished,
+    )
+}
+
+fn chosen(lines: Option<&[Vec<Seg>]>, file: usize, n: u32) -> Vec<Seg> {
+    let Some(runs) = lines else {
+        return vec![(0, n)];
+    };
+    let mut out: Vec<Seg> = Vec::new();
+    let mut runs: Vec<Seg> = runs.get(file).cloned().unwrap_or_default();
+    runs.sort_unstable();
+    for (start, len) in runs {
+        let end = start.saturating_add(len).min(n);
+        let start = match out.last() {
+            Some(&(s, l)) if s + l > start => s + l,
+            _ => start,
+        };
+        if start >= end {
+            continue;
+        }
+        match out.last_mut() {
+            Some(last) if last.0 + last.1 == start => last.1 += end - start,
+            _ => out.push((start, end - start)),
+        }
+    }
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn blame_some<S: BlameSource>(
+    source: &S,
+    head: Oid,
+    files: &[BlameFile],
+    lines: Option<&[Vec<Seg>]>,
+    pass_through: &HashSet<Oid>,
+    may_change: MayChange<'_>,
+    deadline: Option<Instant>,
+    batch_bytes: usize,
+    finished: &mut dyn FnMut(usize, Blamed),
+) -> Result<Walked, S::Error> {
     let late = || deadline.is_some_and(|d| Instant::now() >= d);
     let mut next = 0;
     while next < files.len() {
@@ -114,7 +186,8 @@ pub fn blame<S: BlameSource>(
             next += 1;
             let text = source.blame_blob(f.blob)?;
             held += text.len();
-            let n = line_count(&text);
+            let segs = chosen(lines, i, line_count(&text));
+            let n: u32 = segs.iter().map(|s| s.1).sum();
             if n == 0 {
                 finished(i, Vec::new());
                 continue;
@@ -129,7 +202,7 @@ pub fn blame<S: BlameSource>(
                     path: f.path.as_slice().into(),
                     blob: f.blob,
                     text: Rc::new(text),
-                    segs: vec![(0, n)],
+                    segs,
                 },
             )?;
         }
