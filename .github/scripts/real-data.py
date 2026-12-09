@@ -1,21 +1,162 @@
 #!/usr/bin/env python3
 import argparse
+import calendar
+import datetime
+import fnmatch
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tomllib
 
 STABLE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 DAY = 86_400
+ACTIVE_DAYS = 180
+BULK = 50
+AUTOMATION = {
+    "action@github.com", "allcontributors", "ansibot", "awstools", "bors", "codecov", "dependabot", "dependabot-preview",
+    "elasticsearchmachine", "github-actions", "greenkeeper", "imgbot", "mergify", "pre-commit-ci", "renovate", "snyk-bot",
+}
+LOCK_NAMES = {"npm-shrinkwrap.json", "go.sum", "go.work.sum", "package.resolved"}
+GENERATED_DIRS = {"node_modules", "vendor", "third_party", "dist", ".next", "__snapshots__"}
+WINDOWS = {"30d": 30, "90d": 90, "1y": 365, "all": None}
 
 
 def git(repo, *args):
-    return subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True, text=True).stdout.strip()
+    return subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True, text=True, errors="replace").stdout.strip()
+
+
+def git_bytes(repo, *args):
+    return subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True).stdout
 
 
 def count(repo, *revs):
     return int(git(repo, "rev-list", "--count", "--no-merges", *revs))
+
+
+def month_index(t):
+    d = datetime.datetime.fromtimestamp(t, datetime.timezone.utc)
+    return d.year * 12 + d.month - 1
+
+
+def month_start(m):
+    return calendar.timegm((m // 12, m % 12 + 1, 1, 0, 0, 0))
+
+
+def quarter_start(t):
+    return month_start(month_index(t) // 3 * 3)
+
+
+def rounded(x):
+    return int(x + 0.5) if x >= 0 else -int(-x + 0.5)
+
+
+def median(values):
+    s = sorted(values)
+    n = len(s)
+    if n == 0:
+        return None
+    return s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2
+
+
+def bot_name(name):
+    name = name.strip().lower()
+    return name.endswith("[bot]") or name.endswith("-bot") or name in AUTOMATION
+
+
+def is_bot(name, email):
+    n, e = name.strip().lower(), email.strip().lower()
+    return bot_name(n) or "[bot]@" in e or (" " in n and n.split()[-1] == "bot") or e in AUTOMATION
+
+
+def deps_bot(who):
+    who = who.strip().lower()
+    local = who.split("@", 1)[0]
+    return bot_name(who) or bot_name(local) or who in AUTOMATION or "[bot]" in local
+
+
+def skipped_lines(path):
+    path = path.lower()
+    name = path.rsplit("/", 1)[-1]
+    lock = name.endswith((".lock", ".lockb", "-lock.json", "-lock.yaml", ".lockfile")) or name in LOCK_NAMES
+    dirs = path.split("/")[:-1]
+    generated = (any(d in GENERATED_DIRS for d in dirs) or ".min." in name or name.endswith(".map") or ".generated." in name
+                 or ".gen." in name or name.endswith(".snap") or name.endswith(".pb.go"))
+    return lock or generated
+
+
+def renamed_to(path):
+    m = re.match(r"^(.*)\{(.*) => (.*)\}(.*)$", path)
+    if m:
+        return (m.group(1) + m.group(3) + m.group(4)).replace("//", "/")
+    if " => " in path:
+        return path.split(" => ", 1)[1]
+    return path
+
+
+class Commit:
+    def __init__(self, sha, ct, at, name, email):
+        self.sha, self.ct, self.at, self.name, self.email = sha, ct, at, name, email
+        self.files = []
+        self.numstat = []
+
+    @property
+    def bot(self):
+        return is_bot(self.name, self.email)
+
+    @property
+    def bulk(self):
+        return len(self.files) > BULK
+
+
+class History:
+    """The non-merge commits HEAD reaches, as git tells them, with their files (renames followed) and, when asked, their numstat."""
+
+    def __init__(self, repo, numstat):
+        self.repo = repo
+        fmt = "--format=%x01%H%x1f%ct%x1f%at%x1f%aN%x1f%aE"
+        self.commits = []
+        by = {}
+        for line in git(repo, "log", "--no-merges", "--use-mailmap", "-M", "--name-only", fmt, "HEAD").splitlines():
+            if line.startswith("\x01"):
+                sha, ct, at, name, email = line[1:].split("\x1f")
+                c = Commit(sha, int(ct), int(at), name, email)
+                self.commits.append(c)
+                by[sha] = c
+            elif line.strip() and self.commits:
+                self.commits[-1].files.append(line)
+        if numstat:
+            current = None
+            for line in git(repo, "log", "--no-merges", "-M", "--numstat", "--format=%x01%H", "HEAD").splitlines():
+                if line.startswith("\x01"):
+                    current = by.get(line[1:])
+                elif line.strip() and current is not None:
+                    a, r, p = line.split("\t", 2)
+                    current.numstat.append((None if a == "-" else int(a), None if r == "-" else int(r), renamed_to(p)))
+        self.commits.sort(key=lambda c: (c.ct, c.sha))
+        self.ignored = set()
+        ignore = os.path.join(repo, ".git-blame-ignore-revs")
+        if os.path.exists(ignore):
+            for line in open(ignore, encoding="utf-8", errors="replace"):
+                line = line.split("#", 1)[0].strip()
+                if re.fullmatch(r"[0-9a-f]{40}", line):
+                    self.ignored.add(line)
+
+    def within(self, frm, to):
+        return [c for c in self.commits if (frm is None or frm <= c.ct) and c.ct <= to]
+
+    def lines_of(self, c):
+        if c.bulk or c.sha in self.ignored:
+            return None
+        added = removed = 0
+        for a, r, p in c.numstat:
+            if a is None or skipped_lines(p):
+                continue
+            added += a
+            removed += r
+        return added, removed
 
 
 class Run:
@@ -24,16 +165,21 @@ class Run:
         self.rows = []
         os.makedirs(args.out, exist_ok=True)
 
-    def get(self, name, answer):
-        a = self.args
-        command = [a.binary, "get", answer, a.repo, "--offline", "--no-lines", "--anchor", str(a.anchor), "--cache-dir", a.cache]
+    def run(self, name, command, json_out=True):
         done = subprocess.run(command, capture_output=True, text=True)
         if done.returncode != 0:
-            self.check(f"get {answer}", "an answer", f"exit {done.returncode}: {done.stderr.strip()[:200]}", False)
+            self.check(f"{name}: ran", "exit 0", f"exit {done.returncode}: {done.stderr.strip()[-300:]}", False)
             return None
-        with open(os.path.join(a.out, f"{a.name}-{name}.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(self.args.out, f"{self.args.name}-{name}.json"), "w", encoding="utf-8") as f:
             f.write(done.stdout)
-        return json.loads(done.stdout)
+        return json.loads(done.stdout) if json_out else done.stdout
+
+    def get(self, name, answer, lines=False):
+        a = self.args
+        command = [a.binary, "get", answer, a.repo, "--offline", "--anchor", str(a.anchor), "--cache-dir", a.cache]
+        if not lines:
+            command.append("--no-lines")
+        return self.run(name, command)
 
     def check(self, what, expected, got, ok=None):
         if ok is None:
@@ -42,6 +188,10 @@ class Run:
 
     def note(self, what, expected, got):
         self.rows.append((self.args.name, what, str(expected), str(got), "info"))
+
+    def equal_lists(self, what, pairs):
+        wrong = [f"{k}: {got} vs {want}" for k, want, got in pairs if want != got]
+        self.check(f"{what} ({len(pairs)})", "all equal git", "all equal git" if not wrong else "; ".join(wrong[:6]))
 
 
 def stable_on_head(repo):
@@ -58,6 +208,497 @@ def tag_time(repo, tag):
     return int(git(repo, "log", "-1", "--format=%ct", tag))
 
 
+def window_from(a, label):
+    days = WINDOWS[label]
+    return None if days is None else a.anchor - days * DAY
+
+
+def check_overview(r, a, h, lines):
+    overview = r.get("overview-lines" if lines else "overview", "/api/overview?window=all", lines=lines)
+    if not overview:
+        return None
+    every = h.within(None, a.anchor)
+    if not lines:
+        t = overview["totals"]
+        r.check("overview: commits without merges", len(h.commits), t["commits"] - t["merges"])
+        r.check("overview: merge commits = rev-list --merges HEAD", int(git(a.repo, "rev-list", "--count", "--merges", "HEAD")), t["merges"])
+        quarters = overview["quarters"]
+        pairs = [(q["quarter"], sum(1 for c in every if q["start"] <= c.ct <= q["end"]), q["commits"]) for q in quarters]
+        r.equal_lists("overview quarters: commits per quarter = git log --no-merges in it", pairs)
+        r.check("overview quarters: add up to every non-merge commit", len(every), sum(q["commits"] for q in quarters))
+        humans = {(c.name.lower(), c.email.lower()) for c in every if not c.bot}
+        r.note("overview quarters: people joined in all quarters / mailmapped (name, email) pairs of people in git", len(humans), sum(q["joined"] for q in quarters))
+        files = len(git(a.repo, "ls-tree", "-r", "--name-only", "HEAD").splitlines())
+        r.note("overview: files + generated/vendored/binary left out / git ls-tree HEAD", files, t["files"] + t.get("generated_files", 0))
+        return overview
+    lot = overview["lines_over_time"]
+    r.check("overview lines: counted", True, lot["counted"])
+    periods = lot["periods"]
+    starts = [p["start"] for p in periods] + [None]
+    counted = [(c, h.lines_of(c)) for c in every]
+    counted = [(c, l) for c, l in counted if l is not None]
+    commits_pairs, net_pairs, added_git, added_ours = [], [], 0, 0
+    for i, p in enumerate(periods):
+        end = starts[i + 1]
+        inside = [(c, l) for c, l in counted if p["start"] <= c.ct and (end is None or c.ct < end)]
+        commits_pairs.append((p["start"], len(inside), p["commits"]))
+        net_pairs.append((p["start"], sum(l[0] - l[1] for _, l in inside), p["added"] - p["removed"]))
+        added_git += sum(l[0] + l[1] for _, l in inside)
+        added_ours += p["added"] + p["removed"]
+    r.equal_lists("overview lines: counted commits per month = non-merge, non-Bulk commits in it", commits_pairs)
+    r.equal_lists("overview lines: net lines per month = git numstat added - removed (lockfiles, generated left out)", net_pairs)
+    off = abs(added_ours - added_git) / max(added_git, 1)
+    r.check("overview lines: lines added + removed within 2% of git numstat (diffs may differ)", f"{added_git}", f"{added_ours} ({off:+.2%})", off <= 0.02)
+    last = periods[-1]["lines"] if periods else lot["before"]
+    r.check("overview lines: the last running total = before + every net change", lot["before"] + sum(p["added"] - p["removed"] for p in periods), last)
+    q = overview["quarters"]
+    r.check("overview lines: quarters' net lines = the months' net lines", sum(p["added"] - p["removed"] for p in periods), sum(x["added"] - x["removed"] for x in q))
+    return overview
+
+
+def all_rows(r, name, path):
+    rows, offset = [], 0
+    while True:
+        page = r.get(f"{name}-{offset}", f"{path}&top=1000&offset={offset}")
+        if not page:
+            return None, None
+        rows += page["people"]
+        total = page["lists"]["people"]["total"]
+        offset += 1000
+        if offset >= total:
+            return rows, page
+
+
+def check_people(r, a, h, vitals):
+    year = window_from(a, "1y")
+    people = r.get("people-1y", "/api/people?window=1y&top=1000")
+    if people:
+        bus = people["bus_factor"]
+        humans = [c for c in h.within(year, a.anchor) if not c.bot]
+        r.check("people 1y bus factor: commits = git non-merge commits in the year by people (Bots aside)", len(humans), bus["commits"])
+        held = [p["commits"] for p in bus["people"]]
+        r.check("people 1y bus factor: held = the set's commits", sum(held), bus["held"])
+        minimal = sum(held) > 0.8 * bus["commits"] and sum(held[:-1]) <= 0.8 * bus["commits"] if held else bus["commits"] == 0
+        r.check("people 1y bus factor: the fewest people past 80%", True, minimal)
+        top = sorted((p["commits"] for p in people["people"]), reverse=True)[: len(held)]
+        r.check("people 1y bus factor: the set is the people with most commits", top, held)
+        if vitals is not None:
+            r.check("people 1y bus factor: its size = Vitals' Bus Factor", vitals.get("bus_factor"), len(bus["people"]))
+
+    rows, page = all_rows(r, "people-all", "/api/people?window=all")
+    if rows is None:
+        return
+    flow = page["flow"]
+    months = flow["months"]
+    r.check("people all: joined over every month = the people listed", len(rows), sum(len(m["joined"]) for m in months))
+    starts = [m["start"] for m in months]
+    by_month = {}
+    for row in rows:
+        by_month[month_start(month_index(row["first"]))] = by_month.get(month_start(month_index(row["first"])), 0) + 1
+    r.equal_lists("people all: joined per month = people whose first commit is in it", [(s, by_month.get(s, 0), len(m["joined"])) for s, m in zip(starts, months)])
+    active = sum(1 for row in rows if row.get("state") == "active")
+    r.check("people all: Active at the last month's end = rows Active at the end", active, months[-1]["active"] if months else 0)
+    running, wrong = 0, []
+    for m in months:
+        running += len(m["joined"]) + len(m["returned"]) - len(m["went_quiet"])
+        if running != m["active"]:
+            wrong.append(f"{m['start']}: {m['active']} vs {running}")
+    r.check("people all: Active each month = joined + came back - went quiet so far", "all equal", "all equal" if not wrong else "; ".join(wrong[:5]))
+    year_people = r.get("people-1y-first", "/api/people?window=1y&top=1000")
+    if year_people:
+        firsts = sorted(row["person"]["id"] for row in rows if row["first"] >= year)
+        timers = sorted(t["person"]["id"] for t in year_people["first_timers"])
+        r.check("people 1y: first-timers = people whose first commit of all is in the year", firsts, timers)
+    last_by = {}
+    for c in h.within(None, a.anchor):
+        if not c.bot:
+            last_by[c.email.lower()] = c.ct
+    r.note("people all: Active at the end / mailmapped emails with a commit in the last 180 days", sum(1 for t in last_by.values() if a.anchor - t <= ACTIVE_DAYS * DAY), active)
+
+
+def check_activity(r, a, h):
+    for label in ["1y", "all"]:
+        act = r.get(f"activity-{label}", f"/api/activity?window={label}")
+        if not act:
+            continue
+        inside = h.within(window_from(a, label), a.anchor)
+        periods = act["over_time"]["periods"]
+        sizes = act["sizes"]
+        r.check(f"activity {label}: sizes count every non-merge commit in the Window", len(inside), sizes["commits"])
+        r.check(f"activity {label}: the periods add up to it", len(inside), sum(p["commits"] for p in periods))
+        r.check(f"activity {label}: Bulk Commits = commits touching more than {BULK} files", sum(1 for c in inside if c.bulk), sizes["bulk"])
+        r.check(f"activity {label}: Bot commits = commits by Bots", sum(1 for c in inside if c.bot), sum(p["bots"] for p in periods))
+        r.check(f"activity {label}: kinds add up to the commits in each period", True, all(sum(p["kinds"]) == p["commits"] for p in periods))
+        r.check(f"activity {label}: the biggest commit = git's most files in one commit", max((len(c.files) for c in inside), default=0), sizes["max"])
+
+
+def check_file(r, a, h, lines):
+    files = r.get("files-all", "/api/files?window=all&top=40")
+    if not files:
+        return
+    picked = None
+    for row in files["files"]:
+        path = row["path"]
+        plain = git(a.repo, "log", "--format=%H", "HEAD", "--", path).splitlines()
+        followed = git(a.repo, "log", "--follow", "--format=%H", "HEAD", "--", path).splitlines()
+        if plain == followed and git(a.repo, "ls-tree", "HEAD", "--", path):
+            picked = path
+            break
+    if not picked:
+        r.note("file: a file never renamed among the 40 most changed", "one", "none")
+        return
+    path = picked
+    touching = [c for c in h.within(None, a.anchor) if path in c.files]
+    counted = [c for c in touching if not c.bulk]
+    answer = r.get("file" + ("-lines" if lines else ""), f"/api/file?path={path}&window=all&top=1000", lines=lines)
+    if not answer:
+        return
+    r.check(f"file {path}: commits = git log --no-merges, Bulk Commits aside", len(counted), answer["lists"]["commits"]["total"])
+    shas = [c.sha for c in sorted(counted, key=lambda c: (c.ct, c.sha), reverse=True)]
+    r.check(f"file {path}: the listed commits are git's, newest first", shas[:1000], [c["id"] for c in answer["commits"]])
+    owners = r.get("file-owners", f"/api/file?path={path}&window=all&list=owners&top=1000")
+    if owners:
+        r.check(f"file {path}: owners' commits = its commits by people (Bots aside)", sum(1 for c in counted if not c.bot), sum(o["commits"] for o in owners["owners"]))
+        by = {}
+        for c in counted:
+            if not c.bot:
+                by[c.email.lower()] = by.get(c.email.lower(), 0) + 1
+        r.note(f"file {path}: top owner's commits / git shortlog's top mailmapped email", max(by.values(), default=0), owners["owners"][0]["commits"] if owners["owners"] else 0)
+    if lines:
+        size = answer["size"]
+        text = git_bytes(a.repo, "show", f"HEAD:{path}")
+        at_head = text.count(b"\n") + (0 if text.endswith(b"\n") or not text else 1)
+        r.check(f"file {path}: size now = its lines at HEAD", at_head, size[-1]["lines"] if size else None)
+        r.check(f"file {path}: size counts every non-merge commit touching it", len(touching), sum(p["commits"] for p in size))
+        with_tag = [c for c in answer["commits"] if c.get("released")][:8]
+        wrong = []
+        for c in with_tag:
+            held = [t for t in git(a.repo, "tag", "--contains", c["id"]).splitlines() if STABLE.match(t)]
+            first = min((tag_time(a.repo, t) for t in held), default=None)
+            names = [t for t in held if tag_time(a.repo, t) == first]
+            if c["released"] not in names:
+                wrong.append(f"{c['id'][:10]} {c['released']} vs {names}")
+        r.check(f"file {path}: released in = first stable tag of git tag --contains ({len(with_tag)} commits)", "all equal git", "all equal git" if not wrong else "; ".join(wrong[:4]))
+
+
+def check_commits(r, a, h):
+    out = os.path.join(a.out, f"{a.name}-report.json.gz")
+    commits_out = os.path.join(a.out, f"{a.name}-commits.json.gz")
+    command = [a.binary, "report", a.repo, "--offline", "--no-lines", "--no-emails", "--anchor", str(a.anchor), "--cache-dir", a.cache, "--out", out, "--commits-out", commits_out]
+    done = subprocess.run(command, capture_output=True, text=True)
+    if done.returncode != 0:
+        r.check("report: written", "exit 0", f"exit {done.returncode}: {done.stderr.strip()[-300:]}", False)
+        return
+    size = os.path.getsize(out) + os.path.getsize(commits_out)
+    r.check("report: a Shared Report (report and commit list, gzipped) is under 25 MB", "< 25 MB", f"{size / 1e6:.1f} MB", size < 25e6)
+    import gzip
+
+    with gzip.open(commits_out, "rt", encoding="utf-8") as f:
+        cl = json.load(f)
+    on = {sha for sha, m in zip(cl["ids"], cl["mainline"]) if m}
+    head = set(git(a.repo, "rev-list", "HEAD").splitlines())
+    r.check("commits: the default branch's commits = git rev-list HEAD", len(head), len(on), on == head)
+    every = set(git(a.repo, "rev-list", "--all").splitlines())
+    r.check("commits: every commit listed is one git holds", True, set(cl["ids"]) <= every)
+    times = {}
+    for line in git(a.repo, "log", "--format=%H %ct %at %P", "HEAD").splitlines():
+        sha, ct, at, *parents = line.split(" ")
+        times[sha] = (int(ct), int(at), len(parents) > 1)
+    wrong_landed = wrong_time = wrong_merge = 0
+    for i, sha in enumerate(cl["ids"]):
+        if sha not in times:
+            continue
+        ct, at, merge = times[sha]
+        wrong_landed += cl["landed"][i] != ct
+        wrong_time += cl["times"][i] != at
+        wrong_merge += cl["merge"][i] != merge
+    r.check("commits: landed = committer time (%ct)", 0, wrong_landed)
+    r.check("commits: times = author time (%at)", 0, wrong_time)
+    r.check("commits: merge = more than one parent", 0, wrong_merge)
+    r.check("commits: newest landed first", True, all(x >= y for x, y in zip(cl["landed"], cl["landed"][1:])))
+    r.note("commits: commits whose landing differs from their author day", "-", sum(1 for x, y in zip(cl["landed"], cl["times"]) if x // DAY != y // DAY))
+
+
+def check_releases(r, a):
+    releases = r.get("releases", "/api/releases?top=1000")
+    r.get("releases-every-tag", "/api/releases?top=1000&family=all&channel=all")
+    repo = a.repo
+    if not releases:
+        return
+    wrong = []
+    rows = releases["tags"]
+    for row in rows:
+        expected = count(repo, f"{row['base']}..{row['name']}") if row["base"] else count(repo, row["name"])
+        if expected != row["commits"]:
+            wrong.append(f"{row['name']} {row['commits']} vs {expected}")
+    r.check(f"releases: each range = rev-list --no-merges base..tag ({len(rows)} stable tags)", "all equal git", "all equal git" if not wrong else "; ".join(wrong[:5]))
+    base = newest_stable(repo)
+    u = releases.get("unreleased") or {}
+    r.check("unreleased: base is the newest stable tag on HEAD", base, u.get("base"))
+    if base:
+        r.check(f"unreleased: commits since {base}", count(repo, f"{base}..HEAD"), u.get("commits"))
+
+    times = sorted(int(git(repo, "log", "-1", "--format=%ct", t)) for t in git(repo, "tag", "--list").splitlines() if STABLE.match(t))
+    times = [t for t in times if t <= a.anchor]
+    events, last = [], None
+    for t in times:
+        if last is None or t - last >= DAY:
+            events.append(t)
+        last = t
+    year = [t for t in events if t > a.anchor - 365 * DAY]
+    gap = lambda ev: None if len(ev) < 2 else rounded(median([(y - x) / DAY for x, y in zip(ev, ev[1:])]))
+    s = releases["summary"]
+    r.check("releases summary: release events (stable vX.Y.Z tags a day apart)", len(events), s["events"])
+    r.check("releases summary: events in the last year", len(year), s["in_year"])
+    r.check("releases summary: typical gap in the last year", gap(year), s["typical_gap_days"])
+    r.check("releases summary: typical gap over the whole history", gap(events), s["typical_gap_days_all"])
+    r.check("releases summary: stable events per year add up to the events", s["events"], sum(y["stable"] for y in s["years"]))
+    r.check("releases summary: stable tags per year add up to the stable tags", len(times), sum(y["stable_tags"] for y in s["years"]))
+    if times:
+        r.check("releases summary: days since the last stable tag", (a.anchor - times[-1]) // DAY, s["since_last_days"])
+
+    older = stable_on_head(repo)
+    if older:
+        pick = older[min(10, len(older) - 1)]
+        sha = git(repo, "rev-list", "--no-merges", "--skip=3", "-1", pick)
+        held = [t for t in git(repo, "tag", "--contains", sha).splitlines() if STABLE.match(t)]
+        first = min((tag_time(repo, t) for t in held), default=None)
+        firsts = sorted(t for t in held if tag_time(repo, t) == first)
+        released = r.get("released", f"/api/released?sha={sha}")
+        if released:
+            got = (released.get("stable") or {}).get("name")
+            r.check(f"released in: {sha[:10]} first stable tag of git tag --contains", " or ".join(firsts), got, got in firsts)
+
+
+def codeowners_match(pattern, path):
+    directory = pattern.endswith("/")
+    core = pattern.rstrip("/")
+    anchored = core.startswith("/") or "/" in core
+    core = core.lstrip("/")
+    if not core:
+        return True
+    pat = core.split("/")
+    parts = path.split("/")
+
+    def walk(ps, xs):
+        if not ps:
+            return bool(xs) and pat[-1] != "*"
+        if ps[0] == "**":
+            return any(walk(ps[1:], xs[i:]) for i in range(len(xs) + 1))
+        if not xs or not fnmatch.fnmatchcase(xs[0], ps[0]):
+            return False
+        if len(ps) == 1 and len(xs) == 1:
+            return not directory
+        return walk(ps[1:], xs[1:])
+
+    return walk(pat, parts) if anchored else any(walk(pat, parts[i:]) for i in range(len(parts)))
+
+
+def check_codeowners(r, a, h):
+    copy = os.path.join(a.out, f"{a.name}-owners-clone")
+    shutil.rmtree(copy, ignore_errors=True)
+    subprocess.run(["git", "clone", "--quiet", a.repo, copy], check=True)
+    every = h.within(None, a.anchor)
+    by = {}
+    for c in every:
+        if not c.bot:
+            by.setdefault(c.email.lower(), []).append(c.ct)
+    top = max(by, key=lambda e: len(by[e]))
+    quiet = min(by, key=lambda e: (max(by[e]), e))
+    rules = [
+        ("*", [top]),
+        ("*.md", ["nobody@example.invalid"]),
+        ("/.github/", ["@example/automation"]),
+        ("tests/", [quiet]),
+        ("/src/*", [top, quiet]),
+        ("docs/*", []),
+    ]
+    text = "# made by the real-data check\n" + "".join(f"{p} {' '.join(o)}\n".replace(" \n", "\n") for p, o in rules)
+    os.makedirs(os.path.join(copy, ".github"), exist_ok=True)
+    with open(os.path.join(copy, ".github", "CODEOWNERS"), "w", encoding="utf-8") as f:
+        f.write(text)
+    subprocess.run(["git", "-C", copy, "add", ".github/CODEOWNERS"], check=True)
+    subprocess.run(["git", "-C", copy, "-c", "user.name=check", "-c", "user.email=check@example.invalid", "commit", "--quiet", "-m", "codeowners", "--date", f"@{a.anchor - DAY}"], check=True, env={**os.environ, "GIT_COMMITTER_DATE": f"@{a.anchor - DAY}"})
+    command = [a.binary, "codeowners", copy, "--compare", "--format", "json", "--window", "all", "--offline", "--anchor", str(a.anchor), "--no-cache"]
+    c = r.run("codeowners-compare", command)
+    if not c:
+        return
+    files = git(copy, "ls-tree", "-r", "--name-only", "HEAD").splitlines()
+    covered = 0
+    for path in files:
+        owner = None
+        for pattern, owners in rules:
+            if codeowners_match(pattern, path):
+                owner = owners
+        covered += bool(owner)
+    r.check("codeowners compare: the rules read", len(rules), c["rules"])
+    r.check("codeowners compare: files at HEAD", len(files), c["files"])
+    r.check("codeowners compare: files a rule with owners covers (GitHub's matching)", covered, c["covered"])
+    r.check("codeowners compare: owners named nowhere in the history", 1, c["unknown"])
+    r.check("codeowners compare: teams", 1, c["teams"])
+    last = max(by[quiet])
+    expected_not_active = (a.anchor - last > ACTIVE_DAYS * DAY) + (a.anchor - max(by[top]) > ACTIVE_DAYS * DAY)
+    r.check("codeowners compare: people named who are not Active (by their last commit)", expected_not_active, c["not_active"])
+    shutil.rmtree(copy, ignore_errors=True)
+
+
+def declared(path, blob):
+    if blob is None:
+        return {}
+    text = blob.decode("utf-8", errors="replace")
+    out = {}
+    if path.rsplit("/", 1)[-1] == "Cargo.toml":
+        try:
+            manifest = tomllib.loads(text)
+        except tomllib.TOMLDecodeError:
+            return {}
+
+        def section(table):
+            for key, spec in (table or {}).items():
+                if isinstance(spec, str):
+                    out.setdefault(("cargo", key), spec)
+                elif isinstance(spec, dict):
+                    if "path" in spec or "git" in spec:
+                        continue
+                    out.setdefault(("cargo", spec.get("package", key)), spec.get("version", "") if isinstance(spec.get("version", ""), str) else "")
+
+        def sections(table):
+            for name in ["dependencies", "dev-dependencies", "build-dependencies"]:
+                if isinstance(table.get(name), dict):
+                    section(table[name])
+
+        sections(manifest)
+        for target in (manifest.get("target") or {}).values():
+            if isinstance(target, dict):
+                sections(target)
+        shared = (manifest.get("workspace") or {}).get("dependencies")
+        if isinstance(shared, dict):
+            section(shared)
+        return out
+    for line in text.splitlines():
+        line = line.lstrip()
+        while line.startswith("- "):
+            line = line[2:].lstrip()
+        if not line.startswith("uses:"):
+            continue
+        value = line[5:].split(" #", 1)[0].strip().strip("\"'")
+        if value.startswith("./") or value.startswith("docker://") or "@" not in value:
+            continue
+        target, reference = value.rsplit("@", 1)
+        parts = target.split("/")
+        if len(parts) < 2 or not parts[0] or not parts[1] or not reference:
+            continue
+        out.setdefault(("actions", f"{parts[0]}/{parts[1]}".lower()), reference)
+    return out
+
+
+def manifest_kind(path):
+    name = path.rsplit("/", 1)[-1]
+    skipped = any(p in {"node_modules", "vendor", "third_party", "fixtures", "testdata", "__fixtures__", "examples", "example"} for p in path.split("/"))
+    if skipped:
+        return False
+    workflow = (name.endswith((".yml", ".yaml")) and path.startswith(".github/workflows/") and path.count("/") == 2) or name in ("action.yml", "action.yaml")
+    return name == "Cargo.toml" or workflow
+
+
+def check_deps(r, a):
+    deps = r.run("deps-offline", [a.binary, "deps", a.repo, "--offline", "--format", "json", "--anchor", str(a.anchor), "--cache-dir", a.cache])
+    if not deps:
+        return
+    h = deps["history"]
+    r.check("deps history: read", True, h["read"])
+    repo = a.repo
+    log = git(repo, "log", "--no-merges", "--no-renames", "--raw", "--no-abbrev", "--format=%x01%H%x1f%ct%x1f%an%x1f%ae", "HEAD", "--",
+              ":(glob)**/Cargo.toml", ":(glob).github/workflows/*.yml", ":(glob).github/workflows/*.yaml", ":(glob)**/action.yml", ":(glob)**/action.yaml")
+    commits = []
+    for line in log.splitlines():
+        if line.startswith("\x01"):
+            sha, at, name, email = line[1:].split("\x1f")
+            commits.append({"at": int(at), "name": name, "email": email, "files": []})
+        elif line.startswith(":") and commits:
+            meta, path = line[1:].split("\t", 1)
+            fields = meta.split()
+            if manifest_kind(path):
+                blob = lambda oid: None if set(oid) == {"0"} else oid
+                commits[-1]["files"].append((path, blob(fields[2]), blob(fields[3])))
+    own = set()
+    for path in git(repo, "ls-tree", "-r", "--name-only", "HEAD").splitlines():
+        if path.rsplit("/", 1)[-1] == "Cargo.toml" and manifest_kind(path):
+            try:
+                name = tomllib.loads(git(repo, "show", f"HEAD:{path}")).get("package", {}).get("name")
+            except tomllib.TOMLDecodeError:
+                name = None
+            if name:
+                own.add(("cargo", name))
+    cache = {}
+
+    def read(oid):
+        if oid is None:
+            return None
+        if oid not in cache:
+            cache[oid] = git_bytes(repo, "cat-file", "blob", oid)
+        return cache[oid]
+
+    holders = {}
+    totals = {"commits": 0, "added": 0, "removed": 0, "bumps": 0, "bot_bumps": 0}
+    for c in reversed([c for c in commits if c["files"]]):
+        touched, held_before, bumped = set(), {}, set()
+        for path, before, after in c["files"]:
+            was = {k: v for k, v in declared(path, read(before)).items() if k not in own}
+            now = {k: v for k, v in declared(path, read(after)).items() if k not in own}
+            for name, wanted in now.items():
+                old = was.get(name)
+                if old and wanted and old != wanted:
+                    bumped.add(name)
+            for name in list(was) + list(now):
+                held = holders.setdefault(name, set())
+                held_before.setdefault(name, bool(held))
+                if name in now:
+                    held.add(path)
+                else:
+                    held.discard(path)
+                touched.add(name)
+        holds = lambda n: bool(holders.get(n))
+        added = [n for n in touched if not held_before.get(n) and holds(n)]
+        removed = [n for n in touched if held_before.get(n) and not holds(n)]
+        if not added and not removed and not bumped:
+            continue
+        totals["commits"] += 1
+        totals["added"] += len(added)
+        totals["removed"] += len(removed)
+        totals["bumps"] += len(bumped)
+        if deps_bot(c["email"]) or deps_bot(c["name"]):
+            totals["bot_bumps"] += len(bumped)
+    for key in ["commits", "added", "removed", "bumps", "bot_bumps"]:
+        r.check(f"deps history: {key} = the manifests' git log -p, read again", totals[key], h[key])
+    at_head = {}
+    for path in git(repo, "ls-tree", "-r", "--name-only", "HEAD").splitlines():
+        if manifest_kind(path):
+            at_head.update({k: v for k, v in declared(path, git_bytes(repo, "show", f"HEAD:{path}")).items() if k not in own})
+    r.check("deps history: added - removed = the dependencies the manifests declare at HEAD", len(at_head), h["added"] - h["removed"])
+    r.check("deps: packages listed = the dependencies declared at HEAD", len(at_head), len(deps["packages"]))
+
+
+def check_deps_network(r, a):
+    if not os.environ.get("GITHUB_TOKEN"):
+        r.note("deps over the network: asked", "a GITHUB_TOKEN", "none, not asked")
+        return
+    deps = r.run("deps-network", [a.binary, "deps", a.repo, "--format", "json", "--anchor", str(a.anchor), "--cache-dir", a.cache])
+    if not deps:
+        return
+    packages = deps["packages"]
+    s = deps["summary"]
+    r.check("deps network: OSV was asked", "read", deps.get("osv"))
+    r.check("deps network: the summary counts every package", len(packages), s["total"])
+    r.check("deps network: priorities add up to the packages", len(packages), sum(x["count"] for x in s["by_priority"]))
+    known = [p for p in packages if p.get("latest")]
+    r.check("deps network: most packages have a latest version from their registry", f">= 80% of {len(packages)}", len(known), len(known) >= 0.8 * len(packages))
+    acting = [p for p in packages if p.get("priority") == "act"]
+    r.check("deps network: every package to act on says why", True, all(p.get("reasons") for p in acting))
+    current = [p for p in packages if p.get("resolved") and p.get("latest") and p["resolved"].lstrip("v") == p["latest"].lstrip("v")]
+    r.check(f"deps network: a package at its latest version is current ({len(current)})", True, all(p["behind"]["level"] == "current" for p in current))
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--name", required=True)
@@ -68,15 +709,15 @@ def main():
     p.add_argument("--anchor", type=int, required=True)
     p.add_argument("--off-branch", default=None)
     p.add_argument("--off-branch-base", default=None)
-    p.add_argument("--summary", default=None)
+    p.add_argument("--lines", action="store_true")
+    p.add_argument("--deps", action="store_true")
     p.add_argument("--rows", required=True)
     a = p.parse_args()
     r = Run(a)
     repo = a.repo
-
-    times = [int(t) for t in git(repo, "log", "--no-merges", "--format=%ct", "HEAD").splitlines() if t]
+    h = History(repo, numstat=a.lines)
+    times = [c.ct for c in h.commits]
     commits = len(times)
-    merges = int(git(repo, "rev-list", "--count", "--merges", "HEAD"))
 
     stats = r.get("stats", "/api/stats")
     if stats:
@@ -84,11 +725,9 @@ def main():
         month = sum(1 for t in times if a.anchor - 30 * DAY <= t <= a.anchor)
         r.check("stats: commits in the last 30 days", month, stats["commits_30d"])
 
-    overview = r.get("overview", "/api/overview?window=all")
-    if overview:
-        t = overview["totals"]
-        r.check("overview: commits without merges", commits, t["commits"] - t["merges"])
-        r.check("overview: merge commits = rev-list --merges HEAD", merges, t["merges"])
+    check_overview(r, a, h, lines=False)
+    if a.lines:
+        check_overview(r, a, h, lines=True)
 
     risk = r.get("risk-1y", "/api/risk?window=1y")
     if risk:
@@ -111,33 +750,7 @@ def main():
         at_head = len(git(repo, "ls-tree", "-r", "--name-only", "HEAD").splitlines())
         r.note("files: rows in the file table / files in git ls-tree HEAD", at_head, files["lists"]["files"]["total"])
 
-    releases = r.get("releases", "/api/releases?top=1000")
-    r.get("releases-every-tag", "/api/releases?top=1000&family=all&channel=all")
-    if releases:
-        wrong = []
-        rows = releases["tags"]
-        for row in rows:
-            expected = count(repo, f"{row['base']}..{row['name']}") if row["base"] else count(repo, row["name"])
-            if expected != row["commits"]:
-                wrong.append(f"{row['name']} {row['commits']} vs {expected}")
-        r.check(f"releases: each range = rev-list --no-merges base..tag ({len(rows)} stable tags)", "all equal git", "all equal git" if not wrong else "; ".join(wrong[:5]))
-        base = newest_stable(repo)
-        u = releases.get("unreleased") or {}
-        r.check("unreleased: base is the newest stable tag on HEAD", base, u.get("base"))
-        if base:
-            r.check(f"unreleased: commits since {base}", count(repo, f"{base}..HEAD"), u.get("commits"))
-
-        older = stable_on_head(repo)
-        if older:
-            pick = older[min(10, len(older) - 1)]
-            sha = git(repo, "rev-list", "--no-merges", "--skip=3", "-1", pick)
-            held = [t for t in git(repo, "tag", "--contains", sha).splitlines() if STABLE.match(t)]
-            first = min((tag_time(repo, t) for t in held), default=None)
-            firsts = sorted(t for t in held if tag_time(repo, t) == first)
-            released = r.get("released", f"/api/released?sha={sha}")
-            if released:
-                got = (released.get("stable") or {}).get("name")
-                r.check(f"released in: {sha[:10]} first stable tag of git tag --contains", " or ".join(firsts), got, got in firsts)
+    check_releases(r, a)
 
     if a.off_branch:
         release = r.get("release-off-branch", f"/api/release?tag={a.off_branch}")
@@ -148,10 +761,19 @@ def main():
     vitals = r.get("vitals", "/api/vitals")
     if vitals is not None:
         r.check("vitals: answered", True, True)
+    check_people(r, a, h, vitals)
     people = r.get("people-90d", "/api/people?window=90d")
     if people is not None:
         quarter = sum(1 for t in times if a.anchor - 90 * DAY <= t <= a.anchor)
         r.note("people 90d: people listed / git non-merge commits in 90 days", quarter, people["lists"]["people"]["total"])
+
+    check_activity(r, a, h)
+    check_file(r, a, h, lines=a.lines)
+    check_commits(r, a, h)
+    check_codeowners(r, a, h)
+    if a.deps:
+        check_deps(r, a)
+        check_deps_network(r, a)
 
     with open(a.rows, "a", encoding="utf-8") as f:
         for row in r.rows:

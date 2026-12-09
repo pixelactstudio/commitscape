@@ -39,14 +39,20 @@ jobs:
           echo "ANCHOR=$(date +%s)" >> "$GITHUB_ENV"
 
       - name: Check hexyl against git
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          COMMITSCAPE_TELEMETRY: "0"
         run: >-
           python3 .github/scripts/real-data.py
           --name hexyl --repo "$RUNNER_TEMP/hexyl"
           --binary target/release/commitscape --out "$RUNNER_TEMP/answers"
           --cache "$RUNNER_TEMP/cache" --anchor "$ANCHOR" --rows "$RUNNER_TEMP/rows.jsonl"
+          --lines --deps
 
       - name: Check react against git
         if: always()
+        env:
+          COMMITSCAPE_TELEMETRY: "0"
         run: >-
           python3 .github/scripts/real-data.py
           --name react --repo "$RUNNER_TEMP/react"
