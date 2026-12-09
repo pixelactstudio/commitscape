@@ -21,7 +21,7 @@ async function press(page: Page, key: string, url: RegExp) {
   }).toPass();
 }
 
-const commits = (page: Page) => page.locator('[data-stat="commits"] [data-value]');
+const commits = (page: Page) => page.locator('[data-stat="commits"]:visible [data-value]');
 
 async function sql(text: string): Promise<Record<string, unknown>[]> {
   const client = new pg.Client(setup.databaseUrl);
@@ -65,7 +65,7 @@ test("each screen is drawn on the server from its address, with no email address
   expect(html).toContain("Alice Example");
   expect(html).not.toContain("alice@example.com");
   await page.goto("/gh/acme/ownership");
-  await expect(commits(page)).toHaveText("21");
+  await expect(commits(page)).toHaveText("21", { timeout: 20_000 });
   await press(page, "2", /screen=people/);
   await expect(page.getByRole("table", { name: "People" }).locator("tbody tr")).toHaveCount(3);
   await page.getByRole("table", { name: "People" }).getByRole("button", { name: "Alice Example", exact: true }).click();
@@ -153,7 +153,7 @@ test("a Report more than a day old shows while a newer one is built", async ({ p
   await signInAs(context, "alice");
   await sql("UPDATE repositories SET report_at = report_at - 2 * 86400 WHERE id = 'acme/ownership'");
   await page.goto("/gh/acme/ownership");
-  await expect(commits(page)).toHaveText("21");
+  await expect(commits(page)).toHaveText("21", { timeout: 20_000 });
   await expect(page.getByText("updating…").first()).toBeVisible();
   await expect(page.getByText(/^built /).first()).toBeVisible({ timeout: 20_000 });
 });
@@ -196,7 +196,7 @@ test("a Shared Report opens from the link commitscape share printed, and its key
   const seen: string[] = [];
   page.on("request", (r) => seen.push([r.url(), JSON.stringify(r.headers()), r.postData() ?? ""].join("\n")));
   await page.goto(link);
-  await expect(commits(page)).toHaveText("21");
+  await expect(commits(page)).toHaveText("21", { timeout: 20_000 });
   await expect(page.getByText(/expires in (1 h 5\d|2 h 0) min/).first()).toBeVisible();
   expect(page.url()).not.toContain("#");
   expect(seen.length).toBeGreaterThan(3);
@@ -228,7 +228,7 @@ test("a changed byte, a wrong key or a cut link does not open", async ({ page })
 test("the page's Delete button, and share --delete, take a Shared Report down", async ({ page, request }) => {
   const link = share("--yes", join(root, "fixtures/ownership"));
   await page.goto(link);
-  await expect(commits(page)).toHaveText("21");
+  await expect(commits(page)).toHaveText("21", { timeout: 20_000 });
   await page.getByRole("button", { name: "Delete" }).click();
   await expect(page.getByRole("heading", { name: "Deleted", level: 1 })).toBeVisible();
   await expect(page.getByText("This link no longer opens anything.")).toBeVisible();

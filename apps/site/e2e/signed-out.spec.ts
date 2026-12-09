@@ -69,7 +69,7 @@ test("a Shared Report opens for someone signed out", async ({ page }) => {
   const link = done.stdout.trim().split("\n").find((l) => l.startsWith("http")) ?? "";
   await page.goto(link);
   await expect(page).toHaveURL(/\/s\/[A-Za-z0-9_-]{22}$/);
-  await expect(page.locator('[data-stat="commits"] [data-value]')).toHaveText("21");
+  await expect(page.locator('[data-stat="commits"]:visible [data-value]')).toHaveText("21");
 });
 
 test("a shared Proof of Work opens for someone signed out, its files too", async ({ browser, page, request }) => {
