@@ -12,6 +12,7 @@ import sys
 import tomllib
 
 STABLE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
+MAIN_STABLE = re.compile(r"^v?\d+\.\d+\.\d+$")
 DAY = 86_400
 ACTIVE_DAYS = 180
 BULK = 50
@@ -99,8 +100,10 @@ def renamed_to(path):
 class Commit:
     def __init__(self, sha, ct, at, name, email):
         self.sha, self.ct, self.at, self.name, self.email = sha, ct, at, name, email
-        self.files = []
+        self.raw = []
         self.numstat = []
+        self.renamed = set()
+        self.changes = 0
 
     @property
     def bot(self):
@@ -108,34 +111,60 @@ class Commit:
 
     @property
     def bulk(self):
-        return len(self.files) > BULK
+        return self.changes > BULK
+
+    @property
+    def files(self):
+        return [path for _, _, _, path in self.raw]
+
+    def settle(self):
+        deleted = {}
+        for status, old, _, path in self.raw:
+            if status == "D":
+                deleted.setdefault(old, []).append(path)
+        pairs = 0
+        for status, _, new, path in self.raw:
+            if status == "A" and set(new) != {"0"} and deleted.get(new):
+                self.renamed.update([deleted[new].pop(), path])
+                pairs += 1
+        self.changes = len(self.raw) - pairs
 
 
 class History:
-    """The non-merge commits HEAD reaches, as git tells them, with their files (renames followed) and, when asked, their numstat."""
+    """The non-merge commits HEAD reaches, as git tells them: their changes with only exact renames paired (as commitscape pairs them), and, when asked, their numstat."""
 
     def __init__(self, repo, numstat):
         self.repo = repo
         fmt = "--format=%x01%H%x1f%ct%x1f%at%x1f%aN%x1f%aE"
         self.commits = []
-        by = {}
-        for line in git(repo, "log", "--no-merges", "--use-mailmap", "-M", "--name-only", fmt, "HEAD").splitlines():
+        args = ["log", "--no-merges", "--use-mailmap", "--no-renames", "--raw", "--no-abbrev", fmt, "HEAD"]
+        if numstat:
+            args.insert(4, "--numstat")
+        for line in git(repo, *args).splitlines():
             if line.startswith("\x01"):
                 sha, ct, at, name, email = line[1:].split("\x1f")
-                c = Commit(sha, int(ct), int(at), name, email)
-                self.commits.append(c)
-                by[sha] = c
-            elif line.strip() and self.commits:
-                self.commits[-1].files.append(line)
+                self.commits.append(Commit(sha, int(ct), int(at), name, email))
+            elif line.startswith(":") and self.commits:
+                meta, path = line[1:].split("\t", 1)
+                old_mode, new_mode, old, new, status = meta.split()[:5]
+                if "160000" not in (old_mode, new_mode):
+                    self.commits[-1].raw.append((status[0], old, new, path))
+            elif "\t" in line and self.commits:
+                a, r, path = line.split("\t", 2)
+                self.commits[-1].numstat.append((None if a == "-" else int(a), None if r == "-" else int(r), path))
+        for c in self.commits:
+            c.settle()
+        self.commits.sort(key=lambda c: (c.ct, c.sha))
+        self.renamed_numstat = None
         if numstat:
+            self.renamed_numstat = {}
             current = None
             for line in git(repo, "log", "--no-merges", "-M", "--numstat", "--format=%x01%H", "HEAD").splitlines():
                 if line.startswith("\x01"):
-                    current = by.get(line[1:])
+                    current = self.renamed_numstat.setdefault(line[1:], [])
                 elif line.strip() and current is not None:
-                    a, r, p = line.split("\t", 2)
-                    current.numstat.append((None if a == "-" else int(a), None if r == "-" else int(r), renamed_to(p)))
-        self.commits.sort(key=lambda c: (c.ct, c.sha))
+                    a, r, path = line.split("\t", 2)
+                    current.append((None if a == "-" else int(a), None if r == "-" else int(r), renamed_to(path)))
         self.ignored = set()
         ignore = os.path.join(repo, ".git-blame-ignore-revs")
         if os.path.exists(ignore):
@@ -147,12 +176,12 @@ class History:
     def within(self, frm, to):
         return [c for c in self.commits if (frm is None or frm <= c.ct) and c.ct <= to]
 
-    def lines_of(self, c):
+    def lines_of(self, c, renames=False):
         if c.bulk or c.sha in self.ignored:
             return None
         added = removed = 0
-        for a, r, p in c.numstat:
-            if a is None or skipped_lines(p):
+        for a, r, p in self.renamed_numstat.get(c.sha, []) if renames else c.numstat:
+            if a is None or skipped_lines(p) or (not renames and p in c.renamed):
                 continue
             added += a
             removed += r
@@ -248,7 +277,10 @@ def check_overview(r, a, h, lines):
     r.equal_lists("overview lines: counted commits per month = non-merge, non-Bulk commits in it", commits_pairs)
     r.equal_lists("overview lines: net lines per month = git numstat added - removed (lockfiles, generated left out)", net_pairs)
     off = abs(added_ours - added_git) / max(added_git, 1)
-    r.check("overview lines: lines added + removed within 2% of git numstat (diffs may differ)", f"{added_git}", f"{added_ours} ({off:+.2%})", off <= 0.02)
+    r.check("overview lines: lines added + removed within 1% of git numstat --no-renames, exact renames paired (diffs may differ)", f"{added_git}", f"{added_ours} ({off:+.2%})", off <= 0.01)
+    moved = [h.lines_of(c, renames=True) for c, _ in counted]
+    moved = sum(l[0] + l[1] for l in moved if l)
+    r.note("overview lines: lines added + removed / git numstat with renames found by similarity (-M)", moved, added_ours)
     last = periods[-1]["lines"] if periods else lot["before"]
     r.check("overview lines: the last running total = before + every net change", lot["before"] + sum(p["added"] - p["removed"] for p in periods), last)
     q = overview["quarters"]
@@ -265,7 +297,7 @@ def all_rows(r, name, path):
         rows += page["people"]
         total = page["lists"]["people"]["total"]
         offset += 1000
-        if offset >= total:
+        if offset >= total or not page["people"]:
             return rows, page
 
 
@@ -288,16 +320,11 @@ def check_people(r, a, h, vitals):
     rows, page = all_rows(r, "people-all", "/api/people?window=all")
     if rows is None:
         return
+    year = window_from(a, "1y")
     flow = page["flow"]
     months = flow["months"]
-    r.check("people all: joined over every month = the people listed", len(rows), sum(len(m["joined"]) for m in months))
-    starts = [m["start"] for m in months]
-    by_month = {}
-    for row in rows:
-        by_month[month_start(month_index(row["first"]))] = by_month.get(month_start(month_index(row["first"])), 0) + 1
-    r.equal_lists("people all: joined per month = people whose first commit is in it", [(s, by_month.get(s, 0), len(m["joined"])) for s, m in zip(starts, months)])
-    active = sum(1 for row in rows if row.get("state") == "active")
-    r.check("people all: Active at the last month's end = rows Active at the end", active, months[-1]["active"] if months else 0)
+    total = page["lists"]["people"]["total"]
+    r.check("people all: joined over every month = the people listed", total, sum(len(m["joined"]) for m in months))
     running, wrong = 0, []
     for m in months:
         running += len(m["joined"]) + len(m["returned"]) - len(m["went_quiet"])
@@ -306,9 +333,21 @@ def check_people(r, a, h, vitals):
     r.check("people all: Active each month = joined + came back - went quiet so far", "all equal", "all equal" if not wrong else "; ".join(wrong[:5]))
     year_people = r.get("people-1y-first", "/api/people?window=1y&top=1000")
     if year_people:
-        firsts = sorted(row["person"]["id"] for row in rows if row["first"] >= year)
-        timers = sorted(t["person"]["id"] for t in year_people["first_timers"])
-        r.check("people 1y: first-timers = people whose first commit of all is in the year", firsts, timers)
+        known = {row["person"]["id"]: row["first"] for row in rows}
+        timers = year_people["first_timers"]
+        wrong = [t["person"]["id"] for t in timers if t["first"] < year or known.get(t["person"]["id"], t["first"]) != t["first"]]
+        missing = sorted(i for i, first in known.items() if first >= year and i not in {t["person"]["id"] for t in timers})
+        r.check(f"people 1y: first-timers = people whose first commit of all is in the year ({len(timers)})", "none wrong or missing", "none wrong or missing" if not wrong and not missing else f"wrong {wrong[:5]}, missing {missing[:5]}")
+    if len(rows) < total:
+        r.note("people all: rows the answer holds (the rest are cut, so per-month checks are skipped)", total, len(rows))
+        return
+    starts = [m["start"] for m in months]
+    by_month = {}
+    for row in rows:
+        by_month[month_start(month_index(row["first"]))] = by_month.get(month_start(month_index(row["first"])), 0) + 1
+    r.equal_lists("people all: joined per month = people whose first commit is in it", [(s, by_month.get(s, 0), len(m["joined"])) for s, m in zip(starts, months)])
+    active = sum(1 for row in rows if row.get("state") == "active")
+    r.check("people all: Active at the last month's end = rows Active at the end", active, months[-1]["active"] if months else 0)
     last_by = {}
     for c in h.within(None, a.anchor):
         if not c.bot:
@@ -329,7 +368,7 @@ def check_activity(r, a, h):
         r.check(f"activity {label}: Bulk Commits = commits touching more than {BULK} files", sum(1 for c in inside if c.bulk), sizes["bulk"])
         r.check(f"activity {label}: Bot commits = commits by Bots", sum(1 for c in inside if c.bot), sum(p["bots"] for p in periods))
         r.check(f"activity {label}: kinds add up to the commits in each period", True, all(sum(p["kinds"]) == p["commits"] for p in periods))
-        r.check(f"activity {label}: the biggest commit = git's most files in one commit", max((len(c.files) for c in inside), default=0), sizes["max"])
+        r.check(f"activity {label}: the biggest commit = git's most changes in one commit (exact renames paired)", max((c.changes for c in inside), default=0), sizes["max"])
 
 
 def check_file(r, a, h, lines):
@@ -438,7 +477,7 @@ def check_releases(r, a):
     if base:
         r.check(f"unreleased: commits since {base}", count(repo, f"{base}..HEAD"), u.get("commits"))
 
-    times = sorted(int(git(repo, "log", "-1", "--format=%ct", t)) for t in git(repo, "tag", "--list").splitlines() if STABLE.match(t))
+    times = sorted(int(git(repo, "log", "-1", "--format=%ct", t)) for t in git(repo, "tag", "--list").splitlines() if MAIN_STABLE.match(t))
     times = [t for t in times if t <= a.anchor]
     events, last = [], None
     for t in times:
@@ -448,7 +487,7 @@ def check_releases(r, a):
     year = [t for t in events if t > a.anchor - 365 * DAY]
     gap = lambda ev: None if len(ev) < 2 else rounded(median([(y - x) / DAY for x, y in zip(ev, ev[1:])]))
     s = releases["summary"]
-    r.check("releases summary: release events (stable vX.Y.Z tags a day apart)", len(events), s["events"])
+    r.check("releases summary: release events (stable X.Y.Z tags, v or not, a day apart)", len(events), s["events"])
     r.check("releases summary: events in the last year", len(year), s["in_year"])
     r.check("releases summary: typical gap in the last year", gap(year), s["typical_gap_days"])
     r.check("releases summary: typical gap over the whole history", gap(events), s["typical_gap_days_all"])
@@ -642,25 +681,28 @@ def check_deps(r, a):
     holders = {}
     totals = {"commits": 0, "added": 0, "removed": 0, "bumps": 0, "bot_bumps": 0}
     for c in reversed([c for c in commits if c["files"]]):
-        touched, held_before, bumped = set(), {}, set()
-        for path, before, after in c["files"]:
-            was = {k: v for k, v in declared(path, read(before)).items() if k not in own}
-            now = {k: v for k, v in declared(path, read(after)).items() if k not in own}
+        touched, held_before, bumped = set(), set(), set()
+        files = [(path, {k: v for k, v in declared(path, read(before)).items() if k not in own}, {k: v for k, v in declared(path, read(after)).items() if k not in own}) for path, before, after in c["files"]]
+        paths = {path for path, _, _ in files}
+        for path, was, now in files:
             for name, wanted in now.items():
                 old = was.get(name)
                 if old and wanted and old != wanted:
                     bumped.add(name)
             for name in list(was) + list(now):
+                if name in was or any(p not in paths for p in holders.get(name, ())):
+                    held_before.add(name)
+                touched.add(name)
+        for path, was, now in files:
+            for name in list(was) + list(now):
                 held = holders.setdefault(name, set())
-                held_before.setdefault(name, bool(held))
                 if name in now:
                     held.add(path)
                 else:
                     held.discard(path)
-                touched.add(name)
         holds = lambda n: bool(holders.get(n))
-        added = [n for n in touched if not held_before.get(n) and holds(n)]
-        removed = [n for n in touched if held_before.get(n) and not holds(n)]
+        added = [n for n in touched if n not in held_before and holds(n)]
+        removed = [n for n in touched if n in held_before and not holds(n)]
         if not added and not removed and not bumped:
             continue
         totals["commits"] += 1
