@@ -209,8 +209,9 @@ pub fn changes_of(
     let mut out = Vec::new();
     for c in commits.iter().rev() {
         let mut touched: BTreeSet<Named> = BTreeSet::new();
-        let mut held_before: HashMap<Named, bool> = HashMap::new();
+        let mut held_before: BTreeSet<Named> = BTreeSet::new();
         let mut bumped: BTreeSet<Named> = BTreeSet::new();
+        let mut read_files = Vec::new();
         for (path, before, after) in &c.files {
             let read = |oid: &Option<String>| oid.as_ref().and_then(|o| blobs.get(o));
             if (before.is_some() && read(before).is_none())
@@ -218,9 +219,16 @@ pub fn changes_of(
             {
                 continue;
             }
-            let was = declared(path, read(before), own);
-            let now = declared(path, read(after), own);
-            for (name, wanted) in &now {
+            read_files.push((
+                path,
+                declared(path, read(before), own),
+                declared(path, read(after), own),
+            ));
+        }
+        let paths: BTreeSet<&String> =
+            read_files.iter().map(|(path, _, _)| *path).collect();
+        for (_, was, now) in &read_files {
+            for (name, wanted) in now {
                 if let Some(old) = was.get(name) {
                     if !old.is_empty() && !wanted.is_empty() && old != wanted {
                         bumped.insert(name.clone());
@@ -228,20 +236,27 @@ pub fn changes_of(
                 }
             }
             for name in was.keys().chain(now.keys()) {
-                let held = holders.entry(name.clone()).or_default();
-                held_before
-                    .entry(name.clone())
-                    .or_insert_with(|| !held.is_empty());
-                if now.contains_key(name) {
-                    held.insert(path.clone());
-                } else {
-                    held.remove(path);
+                let elsewhere = holders
+                    .get(name)
+                    .is_some_and(|h| h.iter().any(|p| !paths.contains(p)));
+                if was.contains_key(name) || elsewhere {
+                    held_before.insert(name.clone());
                 }
                 touched.insert(name.clone());
             }
         }
+        for (path, was, now) in &read_files {
+            for name in was.keys().chain(now.keys()) {
+                let held = holders.entry(name.clone()).or_default();
+                if now.contains_key(name) {
+                    held.insert((*path).clone());
+                } else {
+                    held.remove(*path);
+                }
+            }
+        }
         let holds = |name: &Named| holders.get(name).is_some_and(|h| !h.is_empty());
-        let before = |name: &Named| held_before.get(name).copied().unwrap_or(false);
+        let before = |name: &Named| held_before.contains(name);
         let added: Vec<Named> = touched
             .iter()
             .filter(|n| !before(n) && holds(n))
