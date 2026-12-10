@@ -3,35 +3,35 @@ packages:
   - packages/*
 
 catalog:
-  "@astryxdesign/core": 0.7.1
-  "@astryxdesign/theme-neutral": 0.7.1
-  "@stylexjs/stylex": 0.19.1
-  "@playwright/test": 1.63.0
-  "@types/node": 24.13.6
-  "@types/react": 19.3.0
+  "@astryxdesign/core": 0.7.20
+  "@astryxdesign/theme-neutral": 0.7.20
+  "@stylexjs/stylex": 0.19.2
+  "@playwright/test": 1.65.2
+  "@types/node": 24.19.4
+  "@types/react": 19.3.3
   "@types/react-dom": 19.3.0
-  "@vitejs/plugin-react": 6.1.1
-  oxlint: 1.85.0
-  react: 19.3.0
-  react-dom: 19.3.0
+  "@vitejs/plugin-react": 6.3.1
+  oxlint: 1.97.0
+  react: 19.3.1
+  react-dom: 19.3.1
   typescript: 6.0.3
-  vite: 8.3.5
-  vitest: 5.0.1
-  "@aws-sdk/client-s3": 3.1141.0
-  "@electric-sql/pglite": 0.5.8
-  "@tanstack/react-query": 5.104.0
+  vite: 8.4.1
+  vitest: 5.1.2
+  "@aws-sdk/client-s3": 3.1186.0
+  "@electric-sql/pglite": 0.6.2
+  "@tanstack/react-query": 5.108.6
   "@types/pg": 8.23.1
-  better-auth: 1.7.13
+  better-auth: 1.7.30
   drizzle-kit: 0.31.11
-  drizzle-orm: 0.45.3
-  lru-cache: 11.5.3
-  pg: 8.23.0
-  pg-boss: 12.35.0
+  drizzle-orm: 0.45.4
+  lru-cache: 11.5.4
+  pg: 8.23.1
+  pg-boss: 12.41.0
   pg-copy-streams: 7.0.0
   "@types/pg-copy-streams": 1.2.5
   zod: 4.6.7
-  "@axe-core/playwright": 4.13.0
-  "@vitest/coverage-v8": 5.0.1
+  "@axe-core/playwright": 4.14.1
+  "@vitest/coverage-v8": 5.1.2
   "@t3-oss/env-core": 0.13.11
 
 minimumReleaseAgeExclude:
