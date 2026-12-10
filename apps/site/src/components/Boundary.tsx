@@ -1,8 +1,7 @@
 import { Component, Suspense, type ReactNode } from "react";
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { useQueryErrorResetBoundary } from "@tanstack/react-query";
-class Catch extends Component<{ children: ReactNode; quiet?: boolean; note?: string; onRetry?: () => void }, { error: Error | null }> {
+import { SectionState } from "@commitscape/ui/sheet";
+class Catch extends Component<{ children: ReactNode; quiet?: boolean; note?: string; onRetry?: () => void; minHeight?: number }, { error: Error | null }> {
   state = { error: null as Error | null };
   static getDerivedStateFromError(error: Error) {
     return { error };
@@ -23,16 +22,16 @@ class Catch extends Component<{ children: ReactNode; quiet?: boolean; note?: str
           </button>
         </div>
       );
-    if (error) return <Banner status="warning" title={error.message || "This part could not be drawn."} endContent={<Button label="Try again" variant="ghost" size="sm" onClick={retry} />} />;
+    if (error) return <SectionState kind="error" title="This part could not be drawn" text={error.message || undefined} action={{ label: "Try again", onClick: retry }} minHeight={this.props.minHeight ?? 160} />;
     return this.props.children;
   }
 }
 
 /** One slow part of a page: its skeleton until its data streams in, and if it fails a banner with Try again, nothing at all (`quiet`) or, in a small slot, a short note (`note` is its classes). */
-export function Section({ fallback, quiet = false, note, children }: { fallback: ReactNode; quiet?: boolean; note?: string; children: ReactNode }) {
+export function Section({ fallback, quiet = false, note, minHeight, children }: { fallback: ReactNode; quiet?: boolean; note?: string; minHeight?: number; children: ReactNode }) {
   const { reset } = useQueryErrorResetBoundary();
   return (
-    <Catch quiet={quiet} note={note} onRetry={reset}>
+    <Catch quiet={quiet} note={note} onRetry={reset} minHeight={minHeight}>
       <Suspense fallback={fallback}>{children}</Suspense>
     </Catch>
   );

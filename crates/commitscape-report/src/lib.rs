@@ -8,4 +8,5 @@ pub mod presence;
 pub mod report;
 pub mod screens;
 pub mod sections;
+pub mod story;
 pub mod universe;

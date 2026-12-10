@@ -39,7 +39,6 @@ const PAGES: [string, string][] = [
   ["person-alice", "/u/alice"],
   ["person-alice-in-ownership", "/u/alice/acme/ownership"],
   ["person-alice-work", "/u/alice/work?from=2026-08-01&to=2026-08-31"],
-  ["person-alice-wrapped", "/u/alice/wrapped/2026"],
   ["person-alice-cards", "/u/alice/cards"],
   ["versus-alice-bob", "/vs/alice/bob"],
 ];

@@ -59,6 +59,4 @@ export const ARCHETYPE_SIZE = { width: 600, height: 268 };
 
 export const ACHIEVEMENT_SIZE = { width: 600, height: 236 };
 
-export const WRAPPED_SIZE = { width: 1200, height: 630 };
 
-export const WRAPPED_CALENDAR_SIZE = { width: 30 * 2 + 53 * (CELL + GAP), height: 236 };

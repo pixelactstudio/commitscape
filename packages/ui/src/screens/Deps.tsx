@@ -1,500 +1,667 @@
-import { useContext, useMemo } from "react";
-import { Button } from "@astryxdesign/core/Button";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { Selector } from "@astryxdesign/core/Selector";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { TextInput } from "@astryxdesign/core/TextInput";
-import { Search } from "lucide-react";
-import { totalOf, type DepPriority, type Dependencies, type Dependency, type DepTally, type DepsHistory } from "@commitscape/data";
-import { SeriesLegend, StackedColumns, type Point } from "../charts/Trend";
-import { TipCard } from "../charts/Tip";
-import { useTip } from "../charts/tip";
-import { useSection } from "../data";
+import { useContext, useMemo, type ReactNode } from "react";
+import { Package, PackageOpen, History as HistoryIcon, Scale } from "lucide-react";
+import { OVERVIEW_TOP, type DepCount, type DepPriority, type Dependencies, type Dependency, type DepsHistory, type Overview } from "@commitscape/data";
+import { useLazyData, useSection } from "../data";
 import { ReportHrefContext, useNoReportHref, type ReportHref } from "../deps/links";
-import { AGE_WORDS, behindWords, ecosystemsOf, filterDeps, LEVEL_WORDS, LEVELS, PRIORITIES, PRIORITY_WORDS, reasonWords, registriesRead, SEVERITIES, SEVERITY_WORDS, sortDeps, STATUS_WORDS, type DepFilter } from "../deps/model";
-import { ICON } from "../design/tokens";
-import { Explain } from "../explain";
-import { compact, date, duration, grouped, many } from "../format";
-import { Panel } from "../kit/layout";
-import { InlineLink, Pill, Quiet, type PillTone } from "../kit/primitives";
-import { Nothing } from "../motion/Nothing";
-import { StackBar } from "../risk/charts";
-import { CELL, FIRST, Head, LAST, SortHead, Table } from "../risk/table";
+import { BEHIND_COLUMNS, behindColumn, behindWords, filterDeps, oldestOf, PRIORITY_WORDS, reasonWords, registriesRead, SEVERITY_WORDS, sortDeps, STATUS_ROWS, STATUS_WORDS, worstOf, type DepFilter } from "../deps/model";
+import { compact, date, grouped, many } from "../format";
 import type { Route } from "../route";
-import { BarList, Failed, NoMatch, NumberCell, NumberStrip, ScreenFrame } from "./kit";
+import { Avatar, Badge, Fact, Legend, Swatch, cx, type LegendEntry } from "../sheet/atoms";
+import { MoreLink, Segmented } from "../sheet/controls";
+import { Col, Hero, Ledger, RuleV, Rows, Section, SecHead, Th, Tr } from "../sheet/layout";
+import { ShareBar } from "../sheet/marks";
+import { niceMax, useChartWidth } from "../sheet/chart";
+import { Skel, SkelLedger, SkelRows, SectionState } from "../sheet/states";
+import { fill, type Mark, type Tone } from "../sheet/tones";
+import { useRepo } from "../story/context";
 import { useReload } from "./reload";
 import type { ScreenProps } from "./props";
 
 const DAY = 86_400;
 
-const ROWS = 50;
+const FIRST = 7;
 
-const TONES: Record<DepPriority, PillTone> = {
-  act: "warning",
-  plan: "warning",
-  watch: "quiet",
-  fine: "brand",
-  unknown: "neutral",
-};
+const PAGE = 50;
 
-const USES = [
-  ["all", "All"],
-  ["runtime", "Run time"],
-  ["dev", "Dev"],
-] as const;
+const SHOWN: readonly DepPriority[] = ["act", "plan", "watch"];
 
-/** Every direct dependency in the manifests at HEAD: how far behind it is, its known vulnerabilities, who keeps it going, what to do about it, and the manifests' history. */
-export function DepsScreen({ meta, route, go }: ScreenProps) {
-  const { data, error, gathering, missing, stale } = useSection<Dependencies>("/api/deps", {});
-  const reload = useReload();
-  if (gathering) return <DepsGathering />;
-  if (error) return <Failed words={error} retry={reload} />;
-  if (missing || !data) {
-    return (
-      <ScreenFrame>
-        <div className="surface">
-          <Nothing compact title="This Report was written without it" words="Dependencies are read from the package registries and GitHub when a Report is shared. Share it again with a newer commitscape, without --offline, to add them." />
-        </div>
-      </ScreenFrame>
-    );
-  }
-  if (!("summary" in data) || !("history" in data)) {
-    return (
-      <ScreenFrame stale={stale}>
-        <div className="surface">
-          <Nothing compact title="Read by an older commitscape" words="These dependencies were read before priorities, vulnerabilities and the manifests’ history were. A hosted Report reads them again within a day; share a Shared Report again with a newer commitscape." />
-        </div>
-      </ScreenFrame>
-    );
-  }
-  return <DepsView deps={data} anchor={meta.anchor} route={route} go={go} stale={stale} />;
+const WINDOW_DAYS: Record<string, number> = { "30d": 30, "90d": 90, "1y": 365 };
+
+const LICENCE_TONES: Record<string, Tone> = { mit: "blue", "apache-2.0": "teal", isc: "orchid", "bsd-3-clause": "slate", "bsd-2-clause": "slate", "mpl-2.0": "orange", "0bsd": "sky", unlicense: "pink", unknown: "mist" };
+
+const SPARE: readonly Tone[] = ["pink", "orange", "sky", "violet"];
+
+function licenceTone(key: string): Tone {
+  const known = LICENCE_TONES[key.toLowerCase()];
+  if (known) return known;
+  let h = 0;
+  for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return SPARE[h % SPARE.length] ?? "pink";
 }
 
-function DepsView({ deps, anchor, route, go, stale }: { deps: Dependencies; anchor: number; route: Route; go: ScreenProps["go"]; stale: boolean }) {
+const count = (list: readonly DepCount[], key: string) => list.find((c) => c.key === key)?.count ?? 0;
+
+function age(days: number): string {
+  if (days < 45) return many(Math.max(1, Math.round(days)), "day", "days");
+  if (days < 365) return many(Math.round(days / 30.4), "month", "months");
+  const years = Math.floor(days / 365.25);
+  const months = Math.round((days - years * 365.25) / 30.4);
+  return months > 0 && months < 12 ? `${years}y ${months}m` : `${years}y`;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
+function when(at: number, anchor: number): string {
+  const d = new Date(at * 1000);
+  const a = new Date(anchor * 1000);
+  if (anchor - at < 300 * DAY && d.getUTCFullYear() === a.getUTCFullYear()) return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
+/** Every direct dependency in the manifests at HEAD: what to act on, how far behind each is against how its upstream is doing, the reason for its priority, the manifests' history and the licences. */
+export function DepsScreen({ meta, route, go, params }: ScreenProps) {
+  const { data, error, gathering, missing } = useSection<Dependencies>("/api/deps", {});
+  const reload = useReload();
+  if (gathering) return <DepsLoading note="Asking the package registries, OSV and GitHub about its dependencies. The screen fills in by itself." />;
+  if (error) return <Whole kind="error" title="The dependencies could not be read" text={error} onRetry={reload} />;
+  if (missing || !data) return <Whole kind="empty" title="This Report was written without them" text="Dependencies are read from the package registries and GitHub when a Report is shared. Share it again without --offline to add them." />;
+  if (!("summary" in data) || !("history" in data)) return <Whole kind="empty" title="Read by an older commitscape" text="These dependencies were read before priorities and the manifests’ history were. A hosted Report reads them again within a day." />;
+  if (data.packages.length === 0) return <NoManifests deps={data} />;
+  return <DepsView deps={data} anchor={meta.anchor} route={route} go={go} span={WINDOW_DAYS[params.window ?? ""] ?? null} />;
+}
+
+function Whole({ kind, title, text, onRetry }: { kind: "empty" | "error"; title: string; text: string; onRetry?: () => void }) {
+  return (
+    <Section last label="Dependencies">
+      <SectionState kind={kind} icon={kind === "empty" ? PackageOpen : undefined} title={title} text={text} action={onRetry ? { label: "Try again", onClick: onRetry } : undefined} minHeight={320} />
+    </Section>
+  );
+}
+
+function DepsView({ deps, anchor, route, go, span }: { deps: Dependencies; anchor: number; route: Route; go: ScreenProps["go"]; span: number | null }) {
+  const runtime = route.use === "runtime";
+  const used = useMemo(() => (runtime ? deps.packages.filter((d) => !d.dev) : deps.packages), [deps, runtime]);
+  return (
+    <>
+      <DepsHero deps={deps} used={used} runtime={runtime} go={go} />
+      <ByPriority deps={deps} used={used} anchor={anchor} route={route} go={go} />
+      <Section last label="Manifest history and licences">
+        <Col w={600}>
+          <ManifestHistory history={deps.history} anchor={anchor} span={span} />
+        </Col>
+        <RuleV />
+        <Col className="gap-8">
+          <WhoBumps history={deps.history} />
+          <Licences deps={deps} />
+        </Col>
+      </Section>
+    </>
+  );
+}
+
+function DepsHero({ deps, used, runtime, go }: { deps: Dependencies; used: readonly Dependency[]; runtime: boolean; go: ScreenProps["go"] }) {
   const s = deps.summary;
   const registries = registriesRead(deps.packages);
-  const read = `at HEAD, read ${date(deps.read_at)}`;
-  if (deps.packages.length === 0) {
-    return (
-      <ScreenFrame stale={stale}>
-        <div className="surface">
-          <Nothing compact title="No direct dependencies" words="No manifest at HEAD declares any: package.json, Cargo.toml, go.mod, pyproject.toml, requirements files, Gemfile, composer.json, .NET projects, pom.xml or GitHub Actions workflows." />
-        </div>
-      </ScreenFrame>
-    );
-  }
-  const count = (list: { key: string; count: number }[], key: string) => list.find((c) => c.key === key)?.count ?? 0;
-  const act = count(s.by_priority, "act");
-  const plan = count(s.by_priority, "plan");
-  const majors = count(s.by_behind, "major");
+  const severe = count(s.by_severity, "critical") + count(s.by_severity, "high");
+  const licences = s.licences.filter((l) => l.key !== "unknown");
+  const unknownLicences = count(s.licences, "unknown");
+  const unplaced = used.filter((d) => behindColumn(d) === null).length;
+  const oldest = oldestOf(used);
+  const legend: LegendEntry[] = [...SHOWN, "fine" as const].map((p) => ({ label: PRIORITY_WORDS[p].title, tone: PRIORITY_WORDS[p].tone, shape: "dot" as const }));
+  legend.push({ label: "Vulnerable", tone: "gone", shape: "dot" });
   return (
-    <ScreenFrame stale={stale}>
-      <section aria-label="Dependencies in numbers">
-        <NumberStrip>
-          <NumberCell id="direct" value={grouped(totalOf(deps, "packages", deps.packages))} label="direct dependencies" note={`${grouped(s.runtime)} at run time, ${grouped(s.dev)} dev, in ${many(deps.manifests.length, "manifest", "manifests")}`} />
-          <NumberCell id="act" value={grouped(act)} label="to act on" note={`and ${grouped(plan)} to plan for`} />
-          <NumberCell id="vulnerable" value={deps.osv === "read" ? grouped(s.vulnerable) : "—"} label="with known vulnerabilities" note={deps.osv === "read" ? `${many(s.advisories, "advisory", "advisories")}, ${grouped(s.fixable)} with a fix` : "OSV was not asked"} />
-          <NumberCell id="major" value={grouped(majors)} label="behind a major" note={s.days_behind > 0 ? `${duration(s.days_behind)} behind in all` : undefined} />
-          <NumberCell id="read" value={date(deps.read_at)} label="read" note={registries ? githubNote(deps.github) : "from the manifests only"} />
-        </NumberStrip>
-      </section>
-      <Notes deps={deps} registries={registries} />
-      <div className="grid gap-gutter @min-[56rem]:grid-cols-2">
-        <Panel title="By priority" description={`Every direct dependency, ${read}`}>
-          <StackBar label="Dependencies by priority" unit="dependencies" parts={PRIORITIES.map((p) => ({ key: p, label: PRIORITY_WORDS[p].title, value: count(s.by_priority, p), colour: PRIORITY_WORDS[p].colour, note: PRIORITY_WORDS[p].words }))} />
-          <BarList
-            label="Dependencies by priority"
-            items={PRIORITIES.map((p) => ({ key: p, label: PRIORITY_WORDS[p].title, value: count(s.by_priority, p), shown: grouped(count(s.by_priority, p)), colour: PRIORITY_WORDS[p].colour, title: PRIORITY_WORDS[p].words, onClick: () => go({ prio: p, page: undefined }, true) }))}
-          />
-        </Panel>
-        <Panel title="By ecosystem" description={`Each ecosystem's dependencies by priority, ${read}`}>
-          <EcosystemBars tallies={s.by_ecosystem} onPick={(eco) => go({ eco, page: undefined }, true)} />
-        </Panel>
-        <Panel title="How far behind" description={`The version in use against the latest stable release, ${read}`}>
-          <BarList label="Dependencies by how far behind" items={LEVELS.map((l) => ({ key: l, label: LEVEL_WORDS[l].title, value: count(s.by_behind, l), shown: grouped(count(s.by_behind, l)), colour: LEVEL_WORDS[l].colour, onClick: () => go({ level: l, page: undefined }, true) }))} />
-        </Panel>
-        <Panel title="How long behind" description="Days between the release in use and the latest one, for each dependency behind">
-          {s.ages.some((a) => a.count > 0) ? (
-            <BarList label="Dependencies by how long behind" items={s.ages.map((a) => ({ key: a.key, label: AGE_WORDS[a.key] ?? a.key, value: a.count, shown: grouped(a.count), colour: "var(--s4)" }))} />
-          ) : (
-            <Quiet>{registries ? "None is behind, or no release dates were found." : "The registries were not asked, so no release dates are known."}</Quiet>
-          )}
-        </Panel>
-        <Panel title="Known vulnerabilities" description={`Advisories from OSV for the versions in use, by severity, ${read}`}>
-          {deps.osv !== "read" ? (
-            <Quiet>{deps.osv === "failed" ? "OSV did not answer, so no vulnerability is known." : "OSV was not asked, so no vulnerability is known."}</Quiet>
-          ) : s.advisories === 0 ? (
-            <Quiet>No known vulnerability in the versions in use.</Quiet>
-          ) : (
-            <>
-              <BarList label="Advisories by severity" items={SEVERITIES.map((v) => ({ key: v, label: SEVERITY_WORDS[v].title, value: count(s.by_severity, v), shown: grouped(count(s.by_severity, v)), colour: SEVERITY_WORDS[v].colour }))} />
-              <p className="m-0 type-caption">{`${many(s.vulnerable, "dependency has", "dependencies have")} ${many(s.advisories, "advisory", "advisories")}; ${grouped(s.fixable)} can move to a fixed version.`}</p>
-            </>
-          )}
-        </Panel>
-        <Panel title="Licences" description={`As each registry names them, ${read}`}>
-          {registries ? (
-            <BarList label="Dependencies by licence" items={s.licences.slice(0, 8).map((c) => ({ key: c.key, label: c.key === "unknown" ? "Not named" : c.key, value: c.count, shown: grouped(c.count), colour: c.key === "unknown" ? "var(--other)" : "var(--s1)" }))} />
-          ) : (
-            <Quiet>The registries were not asked, so no licence is known.</Quiet>
-          )}
-        </Panel>
-      </div>
-      <History history={deps.history} />
-      <Manifests tallies={s.by_manifest} read={read} />
-      <DepsTable deps={deps} anchor={anchor} route={route} go={go} />
-      <Explain>
-        A direct dependency is declared in a manifest at HEAD; each counts once per ecosystem and name. Behind compares the version in use (the lockfile&apos;s, else an exact one in the manifest) with the latest stable release on its registry; a leading 0 counts the next
-        number as the major. Days behind is how long after the release in use the latest came out. Vulnerabilities are OSV advisories that name the version in use. Act: a known vulnerability, or deprecated or archived at run time. Plan: deprecated or
-        archived in development, abandoned at run time, or two or more majors behind at run time. Watch: one person, quiet, abandoned in development, or a major behind. Maintainers made at least 3 commits on its default branch in the last 90 days; Bus
-        Factor is the fewest people who made more than 80% of its commits in the last 365 days. The manifests&apos; history reads every commit that changed one, over the whole history: a dependency is added when no manifest held it before, and a bump
-        changes its version. Bot bumps are made by Dependabot, Renovate and other bots.
-      </Explain>
-    </ScreenFrame>
-  );
-}
-
-function Notes({ deps, registries }: { deps: Dependencies; registries: boolean }) {
-  const notes: string[] = [];
-  if (!registries) notes.push("Neither the package registries nor GitHub were asked, so each dependency is listed from its manifests alone and its priority is unknown.");
-  else if (deps.github !== "read") notes.push(`${deps.github === "failed" ? "GitHub did not answer" : "GitHub was not asked"}, so no dependency’s commits were read: its status rests on its registry alone.`);
-  if (registries && deps.osv === "failed") notes.push("OSV did not answer, so no known vulnerability is shown.");
-  if (!deps.history.read) notes.push(`The manifests’ history was not read${deps.history.why ? `: ${deps.history.why}` : ""}.`);
-  if (notes.length === 0) return null;
-  return (
-    <div role="note" className="flex flex-col gap-1 surface px-5 py-3 type-caption text-pretty">
-      {notes.map((n) => (
-        <p key={n} className="m-0">
-          {n}
-        </p>
-      ))}
-    </div>
-  );
-}
-
-function githubNote(github: Dependencies["github"]): string {
-  if (github === "read") return "from the registries, OSV and GitHub";
-  if (github === "failed") return "GitHub did not answer";
-  return "from the registries only";
-}
-
-function EcosystemBars({ tallies, onPick }: { tallies: DepTally[]; onPick: (eco: string) => void }) {
-  const tip = useTip();
-  const most = Math.max(1, ...tallies.map((t) => t.total));
-  return (
-    <ol className="m-0 flex list-none flex-col p-0" aria-label="Dependencies by ecosystem and priority">
-      {tallies.map((t) => (
-        <li key={t.key}>
-          <button type="button" onClick={() => onPick(t.key)} className="plain-button row-hover grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-md px-2 py-2 text-start">
-            <span className="min-w-0 truncate type-ui text-primary">{t.key}</span>
-            <span className="type-caption whitespace-nowrap tnum">{`${grouped(t.total)} · ${grouped(t.runtime)} run time`}</span>
-            <span className="col-span-2 flex h-1.5 overflow-hidden rounded-full bg-track" style={{ width: `${Math.max(1.5, (t.total * 100) / most)}%` }}>
-              {PRIORITIES.map((p) =>
-                t[p] > 0 ? <span key={p} className="block h-full" style={{ width: `${(t[p] * 100) / Math.max(1, t.total)}%`, background: PRIORITY_WORDS[p].colour }} {...tip(<TipCard swatch={PRIORITY_WORDS[p].colour} title={`${t.key}: ${PRIORITY_WORDS[p].title}`} value={grouped(t[p])} unit="dependencies" />)} /> : null,
-              )}
+    <Hero
+      ledger={
+        <Ledger
+          label="To act on"
+          figure={
+            <span className="inline-flex items-baseline gap-2">
+              {grouped(count(s.by_priority, "act"))}
+              <span className="t-body tracking-normal text-ink-3">{`of ${grouped(s.total)} direct`}</span>
             </span>
-          </button>
-        </li>
-      ))}
-    </ol>
+          }
+          rows={[
+            { label: "Plan", value: grouped(count(s.by_priority, "plan")) },
+            { label: "Watch", value: grouped(count(s.by_priority, "watch")) },
+            { label: "Fine", value: grouped(count(s.by_priority, "fine")) },
+            { label: "Vulnerable", value: deps.osv === "read" ? grouped(s.vulnerable) : "–", aux: deps.osv !== "read" ? "OSV not read" : severe > 0 ? `${grouped(severe)} high` : undefined, explain: "Dependencies whose version in use has an OSV advisory" },
+            { label: "A major behind", value: grouped(count(s.by_behind, "major")) },
+            { label: "Bumped by bots", value: deps.history.read ? grouped(deps.history.bot_bumps_year) : "–", aux: deps.history.read ? `of ${grouped(deps.history.bumps_year)} in a year` : undefined },
+            { label: "Licences", value: registries ? grouped(licences.length) : "–", aux: registries && unknownLicences > 0 ? `${grouped(unknownLicences)} unknown` : undefined },
+          ]}
+        />
+      }
+      head={
+        <SecHead
+          title="How far behind, and who keeps them"
+          sub={`Every direct dependency by how far behind upstream it is and how upstream is doing.${unplaced > 0 ? ` ${many(unplaced, "has", "have")} no known versions and ${unplaced === 1 ? "is" : "are"} left out.` : ""}`}
+          right={
+            <Segmented
+              label="Which dependencies"
+              value={runtime ? "runtime" : "all"}
+              options={[
+                { value: "all", label: "Runtime and dev" },
+                { value: "runtime", label: "Runtime" },
+              ]}
+              onChange={(v) => go({ use: v === "all" ? undefined : v, page: undefined }, true)}
+            />
+          }
+        />
+      }
+      chart={registries ? <Matrix packages={used} /> : <SectionState kind="empty" icon={Package} title="The registries were not asked" text="These dependencies were listed from the manifests alone, so how far behind each is and how its upstream is doing are not known." minHeight={240} />}
+      foot={<Legend items={legend} />}
+      footRight={
+        oldest ? (
+          <span className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap">
+            <span className="t-small text-ink-3">Oldest</span>
+            <span className="min-w-0 truncate t-body font-semibold text-ink tabular-nums">{`${oldest.name} ${oldest.resolved ?? oldest.wanted}`}</span>
+            <span className="t-small text-ink-3">{`${behindWords(oldest)} behind`}</span>
+          </span>
+        ) : null
+      }
+    />
   );
 }
 
-const ADDED = [
-  { key: "added", label: "Added", colour: "var(--green-3)" },
-  { key: "removed", label: "Removed", colour: "var(--removed-solid)" },
-];
+const DOTS = 36;
 
-const BUMPS = [
-  { key: "people", label: "Bumped by people", colour: "var(--s1)" },
-  { key: "bots", label: "Bumped by a Bot", colour: "var(--s4)" },
-];
-
-function History({ history }: { history: DepsHistory }) {
-  if (!history.read) return null;
-  const added: Point[] = history.quarters.map((q) => ({ key: q.quarter, label: q.quarter, added: q.added, removed: q.removed }));
-  const bumps: Point[] = history.quarters.map((q) => ({ key: q.quarter, label: q.quarter, people: q.bumps - q.bot_bumps, bots: q.bot_bumps }));
-  const since = history.first_at === null ? "" : ` since ${date(history.first_at)}`;
+function Matrix({ packages }: { packages: readonly Dependency[] }) {
+  const cells = useMemo(() => {
+    const map = new Map<string, Dependency[]>();
+    for (const d of packages) {
+      const col = behindColumn(d);
+      if (col === null) continue;
+      const key = `${d.status}:${col}`;
+      map.set(key, [...(map.get(key) ?? []), d]);
+    }
+    for (const list of map.values()) list.sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || b.vulns.length - a.vulns.length || a.name.localeCompare(b.name));
+    return map;
+  }, [packages]);
+  const rows = STATUS_ROWS.filter((s) => s !== "unknown");
   return (
-    <div className="grid gap-gutter @min-[56rem]:grid-cols-2">
-      <Panel id="deps-history" title="Dependencies added and removed" description={`Per quarter, over the whole history${since}, from ${many(history.commits, "commit", "commits")} that changed a manifest`}>
-        <StackedColumns plain points={added} series={ADDED} unit="dependencies" />
-        <SeriesLegend series={ADDED} />
-        <p className="m-0 type-caption" data-history="added">{`${grouped(history.added)} added, ${grouped(history.removed)} removed`}</p>
-      </Panel>
-      <Panel title="Version bumps" description={`Per quarter, over the whole history${since}`}>
-        <StackedColumns plain points={bumps} series={BUMPS} unit="bumps" />
-        <SeriesLegend series={BUMPS} />
-        <p className="m-0 type-caption">
-          {`${many(history.bumps, "bump", "bumps")}${history.bot_share === null ? "" : `, ${Math.round(history.bot_share * 100)}% by a Bot`}; in the last year ${grouped(history.bumps_year)}, ${grouped(history.bot_bumps_year)} by a Bot.`}
-          {history.bumpers.length > 0 && ` Most bumps: ${history.bumpers.slice(0, 5).map((b) => `${b.name}${b.bot ? " (Bot)" : ""} ${grouped(b.bumps)}`).join(", ")}.`}
-        </p>
-      </Panel>
+    <div role="table" aria-label="Direct dependencies by how far behind and how upstream is doing" className="grid w-full grid-cols-[68px_repeat(5,minmax(0,1fr))] gap-1 sm:grid-cols-[92px_repeat(5,minmax(0,1fr))]">
+      <div role="row" className="contents">
+        <span role="columnheader" />
+        {BEHIND_COLUMNS.map((c) => (
+          <span key={c.key} role="columnheader" className="px-0.5 pb-1 t-small-m leading-tight text-ink-2 sm:truncate sm:px-2">
+            {c.title}
+          </span>
+        ))}
+      </div>
+      {rows.map((status, j) => (
+        <div key={status} role="row" className="contents">
+          <span role="rowheader" title={STATUS_WORDS[status].words} className="flex items-center t-small-m text-ink-2">
+            {STATUS_WORDS[status].title}
+          </span>
+          {BEHIND_COLUMNS.map((c, i) => {
+            const list = cells.get(`${status}:${c.key}`) ?? [];
+            const acts = list.filter((d) => d.priority === "act");
+            const risk = i + j;
+            return (
+              <div key={c.key} role="cell" className={cx("flex min-h-[46px] min-w-0 flex-col justify-between gap-1 rounded-md p-2", risk >= 6 ? "bg-hover" : "bg-sunken")}>
+                <span className="flex flex-wrap items-center gap-[2.5px]">
+                  {list.slice(0, DOTS).map((d) => (
+                    <Dot key={`${d.ecosystem}:${d.name}`} dep={d} />
+                  ))}
+                  {list.length > DOTS && <span className="ms-0.5 t-tick text-ink-3 tabular-nums">+{grouped(list.length - DOTS)}</span>}
+                </span>
+                {acts.length > 0 && (
+                  <span className={cx("truncate t-small-m", acts.some((d) => d.vulns.length > 0) ? "text-presence-gone-ink" : "text-ink")} title={acts.map((d) => d.name).join(", ")}>
+                    {acts.map((d) => d.name).join(", ")}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      ))}
     </div>
   );
 }
 
-function Manifests({ tallies, read }: { tallies: DepTally[]; read: string }) {
-  if (tallies.length < 2) return null;
-  return (
-    <Panel title="Manifests" description={`Each manifest's direct dependencies, ${read}`} padding={0}>
-      <Table
-        caption="Manifests"
-        head={
-          <>
-            <Head className="ps-5">Manifest</Head>
-            <Head align="end">Dependencies</Head>
-            <Head align="end">Act</Head>
-            <Head align="end">Plan</Head>
-            <Head align="end">Vulnerable</Head>
-            <Head align="end" className="pe-5">
-              Behind a major
-            </Head>
-          </>
-        }
-      >
-        {tallies.map((t) => (
-          <tr key={t.key} className="row-hover">
-            <th scope="row" className={FIRST}>
-              <span className="mono break-all text-primary">{t.key}</span>
-              {t.ecosystem && <span className="ms-2 type-caption">{t.ecosystem}</span>}
-            </th>
-            <td className={`${CELL} text-end`}>{grouped(t.total)}</td>
-            <td className={`${CELL} text-end`}>{grouped(t.act)}</td>
-            <td className={`${CELL} text-end`}>{grouped(t.plan)}</td>
-            <td className={`${CELL} text-end`}>{grouped(t.vulnerable)}</td>
-            <td className={`${CELL} ${LAST} text-end`}>{grouped(t.major_behind)}</td>
-          </tr>
-        ))}
-      </Table>
-    </Panel>
-  );
+const PRIORITY_RANK: Record<DepPriority, number> = { act: 0, plan: 1, watch: 2, fine: 3, unknown: 4 };
+
+function Dot({ dep }: { dep: Dependency }) {
+  const tone: Mark = dep.vulns.length > 0 ? "gone" : PRIORITY_WORDS[dep.priority].tone;
+  const title = `${dep.name}: ${PRIORITY_WORDS[dep.priority].title}${dep.vulns.length > 0 ? ", vulnerable" : ""}`;
+  if (dep.priority === "unknown") return <span title={title} className="block size-2 rounded-full" style={{ border: `1.5px solid ${fill("past")}` }} />;
+  return <span title={title} className="block size-2 rounded-full" style={{ background: fill(tone) }} />;
 }
 
-function DepsTable({ deps, anchor, route, go }: { deps: Dependencies; anchor: number; route: Route; go: ScreenProps["go"] }) {
+function ByPriority({ deps, used, anchor, route, go }: { deps: Dependencies; used: readonly Dependency[]; anchor: number; route: Route; go: ScreenProps["go"] }) {
   const useHref = useContext(ReportHrefContext) ?? useNoReportHref;
   const repos = useMemo(() => [...new Set(deps.packages.flatMap((d) => (d.repo ? [d.repo] : [])))], [deps]);
   const href = useHref(repos);
-  const filter: DepFilter = { prio: route.prio, eco: route.eco, level: route.level, use: route.use, find: route.find, status: route.status };
-  const rows = sortDeps(filterDeps(deps.packages, filter), route.by);
-  const shown = ROWS * Math.max(1, (route.page ?? 0) + 1);
-  const ecosystems = ecosystemsOf(deps.packages);
-  const flagged = deps.packages.filter((d) => d.priority === "act" || d.priority === "plan").length;
-  const sort = route.by ?? "priority";
-  const onSort = (by: string) => go({ by, page: undefined }, true);
-  const clear = () => go({ prio: undefined, eco: undefined, level: undefined, use: undefined, find: undefined, status: undefined, page: undefined }, true);
+  const filter: DepFilter = { prio: route.prio, eco: route.eco, level: route.level, find: route.find, status: route.status };
+  const rows = sortDeps(filterDeps(used, filter), route.by);
+  const shown = route.page ? PAGE * route.page : FIRST;
+  const page = rows.slice(0, shown);
+  const left = rows.slice(shown);
+  const fineLeft = left.filter((d) => d.priority === "fine").length;
+  const tally = (p: DepPriority) => used.filter((d) => d.priority === p).length;
+  const chosen = route.prio && (SHOWN as readonly string[]).includes(route.prio) ? route.prio : route.prio ? null : "all";
   return (
-    <Panel id="deps-table" title="Every dependency" description={`${many(rows.length, "dependency", "dependencies")} of ${grouped(deps.packages.length)}, at HEAD`} padding={0}>
-      <div className="flex flex-wrap items-center gap-3 px-5">
-        <Selector
-          label="Priority"
-          isLabelHidden
-          hasClear
-          placeholder="Every priority"
-          size="sm"
-          width={190}
-          value={route.prio ?? null}
-          onChange={(v: string | null) => go({ prio: v ?? undefined, page: undefined }, true)}
-          options={[{ value: "flagged", label: "Act or plan", description: many(flagged, "dependency", "dependencies") }, ...PRIORITIES.map((p) => ({ value: p, label: PRIORITY_WORDS[p].title, description: PRIORITY_WORDS[p].words }))]}
-        />
-        {ecosystems.length > 1 && (
-          <Selector
-            label="Ecosystem"
-            isLabelHidden
-            hasClear
-            placeholder="Every ecosystem"
-            size="sm"
-            width={180}
-            value={route.eco ?? null}
-            onChange={(v: string | null) => go({ eco: v ?? undefined, page: undefined }, true)}
-            options={ecosystems.map((e) => ({ value: e.ecosystem, label: e.ecosystem, description: many(e.count, "dependency", "dependencies") }))}
+    <Section label="By priority">
+      <div className="flex w-full min-w-0 flex-col gap-3">
+      <SecHead
+        title="By priority"
+        sub={`Each with the reason it is where it is, from ${many(deps.manifests.length, "manifest", "manifests")}.`}
+        right={
+          <Segmented
+            label="Priority"
+            value={chosen}
+            options={[{ value: "all", label: "All", count: grouped(used.length) }, ...SHOWN.map((p) => ({ value: p, label: PRIORITY_WORDS[p].title, count: grouped(tally(p)) }))]}
+            onChange={(v) => go({ prio: v === "all" ? undefined : v, page: undefined }, true)}
           />
-        )}
-        <Selector label="Behind" isLabelHidden hasClear placeholder="However far behind" size="sm" width={190} value={route.level ?? null} onChange={(v: string | null) => go({ level: v ?? undefined, page: undefined }, true)} options={LEVELS.map((l) => ({ value: l, label: LEVEL_WORDS[l].title }))} />
-        <SegmentedControl label="Used" size="sm" value={route.use ?? "all"} onChange={(v) => go({ use: v === "all" ? undefined : v, page: undefined }, true)}>
-          {USES.map(([value, words]) => (
-            <SegmentedControlItem key={value} value={value} label={words} />
-          ))}
-        </SegmentedControl>
-        <span className="min-w-48 flex-1">
-          <TextInput label="Find a dependency" isLabelHidden placeholder="Find a dependency" value={route.find ?? ""} onChange={(v: string) => go({ find: v || undefined, page: undefined }, true)} hasClear width="100%" autoComplete="off" startIcon={<Search size={ICON.sm} strokeWidth={1.75} absoluteStrokeWidth aria-hidden />} />
-        </span>
-      </div>
+        }
+      />
       {rows.length === 0 ? (
-        <NoMatch what="dependencies" words={route.prio === "flagged" ? "None of these is to act on or to plan for." : undefined} onClear={clear} />
+        route.prio || route.eco || route.level || route.find || route.status ? (
+          <SectionState kind="clear" title={`Nothing ${route.prio ? `to ${PRIORITY_WORDS[route.prio as DepPriority]?.title.toLowerCase() ?? "show"}` : "matches"}`} text="No direct dependency is in this group." action={{ label: "Show them all", onClick: () => go({ prio: undefined, eco: undefined, level: undefined, find: undefined, status: undefined, page: undefined }, true) }} minHeight={180} />
+        ) : (
+          <SectionState kind="empty" icon={Package} title="No dependencies here" text="None of the direct dependencies is used at run time." minHeight={180} />
+        )
       ) : (
-        <>
-          <Table
-            caption="Every direct dependency"
-            head={
-              <>
-                <SortHead field="name" sort={sort} onSort={onSort} align="start" className="ps-5">
-                  Dependency
-                </SortHead>
-                <Head className="hidden @min-[36rem]:table-cell">Version</Head>
-                <SortHead field="latest_at" sort={sort} onSort={onSort} align="start" className="hidden @min-[48rem]:table-cell">
-                  Latest
-                </SortHead>
-                <SortHead field="behind" sort={sort} onSort={onSort} align="start" className="hidden @min-[30rem]:table-cell">
-                  Behind
-                </SortHead>
-                <SortHead field="days" sort={sort} onSort={onSort} className="hidden @min-[52rem]:table-cell">
-                  Days behind
-                </SortHead>
-                <SortHead field="vulns" sort={sort} onSort={onSort} className="hidden @min-[42rem]:table-cell">
-                  Vulnerabilities
-                </SortHead>
-                <SortHead field="bumps" sort={sort} onSort={onSort} className="hidden @min-[60rem]:table-cell">
-                  Bumps
-                </SortHead>
-                <SortHead field="priority" sort={sort} onSort={onSort} align="start" className="pe-5">
-                  Priority
-                </SortHead>
-              </>
-            }
-          >
-            {rows.slice(0, shown).map((d) => (
-              <Row key={`${d.ecosystem}:${d.name}`} dep={d} anchor={anchor} href={href} />
+        <div className="flex w-full flex-col">
+          <Th className="hidden md:flex">
+            <span className="min-w-0 flex-1">Dependency, reason</span>
+            <C w={132}>Used → latest</C>
+            <C w={92}>Behind</C>
+            <C w={88} show="hidden lg:flex">
+              Upstream
+            </C>
+            <C w={84} show="hidden lg:flex">
+              Advisory
+            </C>
+            <C w={72} show="hidden xl:flex">
+              Licence
+            </C>
+            <C w={150} show="hidden xl:flex">
+              Last bumped
+            </C>
+            <C w={64} end>
+              Priority
+            </C>
+          </Th>
+          <Rows label="Direct dependencies" className="md:border-t md:border-rule">
+            {page.map((d) => (
+              <DepRow key={`${d.ecosystem}:${d.name}`} dep={d} anchor={anchor} href={href} />
             ))}
-          </Table>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-separator px-5 py-3">
-            <p className="m-0 type-caption" aria-live="polite">{`${grouped(Math.min(shown, rows.length))} of ${many(rows.length, "dependency", "dependencies")}`}</p>
-            {shown < rows.length && <Button label="Show more" variant="secondary" size="sm" onClick={() => go({ page: (route.page ?? 0) + 1 }, true)} />}
-          </div>
-        </>
-      )}
-    </Panel>
-  );
-}
-
-function ago(anchor: number, at: number): string {
-  const days = Math.floor((anchor - at) / DAY);
-  if (days <= 0) return "today";
-  return `${duration(days)} ago`;
-}
-
-function Row({ dep, anchor, href }: { dep: Dependency; anchor: number; href: ReportHref }) {
-  const report = dep.repo ? href(dep.repo) : undefined;
-  const version = dep.resolved ?? (dep.wanted || "any");
-  const worst = SEVERITIES.find((v) => dep.vulns.some((x) => x.severity === v));
-  return (
-    <tr className="row-hover" data-dep={`${dep.ecosystem}:${dep.name}`} data-priority={dep.priority}>
-      <th scope="row" className={`${FIRST} align-top`}>
-        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="mono break-all text-primary">{dep.name}</span>
-          <Pill tone="quiet">{dep.ecosystem}</Pill>
-          {dep.dev && <Pill tone="quiet">dev</Pill>}
-          {dep.deprecated && <Pill tone="warning">deprecated</Pill>}
-          {dep.archived && <Pill tone="warning">archived</Pill>}
-          {dep.pinned === true && <Pill tone="quiet">pinned</Pill>}
-        </span>
-        <span className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 type-caption">
-          {dep.repo ? (
-            <InlineLink href={`https://github.com/${dep.repo}`} external>
-              {dep.repo}
-            </InlineLink>
-          ) : (
-            <span>{dep.latest === null && dep.latest_at === null ? "Its registry was not read" : "No GitHub repository found"}</span>
+          </Rows>
+          {(left.length > 0 || (route.page ?? 0) > 0) && (
+            <div className="flex min-h-9 items-center justify-between gap-3 border-t border-rule px-2">
+              <span className="t-small text-ink-3">{left.length > 0 ? `${grouped(left.length)} more${fineLeft > 0 ? `, ${grouped(fineLeft)} of them fine` : ""}` : `All ${grouped(rows.length)}`}</span>
+              {left.length > 0 ? (
+                <MoreLink onClick={() => go({ page: (route.page ?? 0) + 1 }, true)}>{route.page ? `${grouped(Math.min(PAGE, left.length))} more` : `All ${grouped(rows.length)}`}</MoreLink>
+              ) : (
+                <MoreLink onClick={() => go({ page: undefined }, true)}>Fewer</MoreLink>
+              )}
+            </div>
           )}
-          {report && <InlineLink href={report}>Its Report</InlineLink>}
-          <span className="@min-[36rem]:hidden">{version}</span>
-          {dep.licence && <span>{dep.licence}</span>}
-          {dep.status !== "unknown" && <span title={STATUS_WORDS[dep.status].words}>{STATUS_WORDS[dep.status].title}</span>}
-          {dep.last_commit !== null && <span>{`last commit ${ago(anchor, dep.last_commit)}`}</span>}
-          {dep.git && dep.git.added_at !== null && <span>{`added ${date(dep.git.added_at)}${dep.git.added_by ? ` by ${dep.git.added_by}` : ""}`}</span>}
-          {dep.downloads !== null && dep.downloads_days !== null && <span>{`${compact(dep.downloads)} downloads in ${dep.downloads_days} days`}</span>}
-        </span>
-      </th>
-      <td className={`${CELL} hidden align-top @min-[36rem]:table-cell`}>
-        <span className="mono">{version}</span>
-        {dep.resolved && dep.wanted && dep.wanted !== dep.resolved && <span className="block type-caption">wants {dep.wanted}</span>}
-        {dep.used_at !== null && <span className="block type-caption">{date(dep.used_at)}</span>}
-      </td>
-      <td className={`${CELL} hidden align-top @min-[48rem]:table-cell`}>
-        {dep.latest ? <span className="mono">{dep.latest}</span> : <span className="type-caption">—</span>}
-        {dep.latest_at !== null && <span className="block type-caption">{date(dep.latest_at)}</span>}
-      </td>
-      <td className={`${CELL} hidden align-top whitespace-nowrap @min-[30rem]:table-cell`}>
-        <span style={{ color: dep.behind.level === "major" ? LEVEL_WORDS.major.colour : undefined }}>{behindWords(dep)}</span>
-        {dep.behind.releases !== null && dep.behind.releases > 0 && <span className="block type-caption">{many(dep.behind.releases, "release", "releases")}</span>}
-      </td>
-      <td className={`${CELL} hidden text-end align-top @min-[52rem]:table-cell`}>{dep.behind.days === null || dep.behind.days === 0 ? "—" : grouped(dep.behind.days)}</td>
-      <td className={`${CELL} hidden text-end align-top @min-[42rem]:table-cell`}>
-        {dep.vulns.length === 0 ? "—" : grouped(dep.vulns.length)}
-        {worst && <span className="block type-caption">{SEVERITY_WORDS[worst].title}</span>}
-      </td>
-      <td className={`${CELL} hidden text-end align-top @min-[60rem]:table-cell`}>
-        {dep.git ? grouped(dep.git.bumps) : "—"}
-        {dep.git && dep.git.bot_bumps > 0 && <span className="block type-caption">{`${grouped(dep.git.bot_bumps)} by a Bot`}</span>}
-      </td>
-      <td className={`${CELL} ${LAST} align-top`}>
-        <Pill tone={TONES[dep.priority]}>{PRIORITY_WORDS[dep.priority].title}</Pill>
-        {dep.reasons.length > 0 && (
-          <ul className="m-0 mt-1 flex list-none flex-col gap-0.5 p-0 type-caption">
-            {dep.reasons.map((r) => (
-              <li key={r} className="max-w-64 text-pretty">
-                {reasonWords(dep, r)}
-              </li>
-            ))}
-          </ul>
-        )}
-      </td>
-    </tr>
-  );
-}
-
-function DepsGathering() {
-  return (
-    <ScreenFrame label="Gathering">
-      <div role="status" className="flex flex-col gap-1 surface px-5 py-4">
-        <p className="m-0 type-ui text-primary">Asking the package registries, OSV and GitHub about its dependencies…</p>
-        <p className="m-0 type-caption">This takes a minute the first time. The screen fills in by itself.</p>
-      </div>
-      <DepsSkeletonBody />
-    </ScreenFrame>
-  );
-}
-
-function DepsSkeletonBody() {
-  return (
-    <div className="flex flex-col gap-gutter" aria-hidden>
-      <div className="grid grid-cols-2 overflow-hidden surface @min-[40rem]:grid-cols-5">
-        {Array.from({ length: 5 }, (_, i) => (
-          <div key={i} className="flex flex-col gap-2 px-5 py-4">
-            <Skeleton height={28} width={56} radius={1} index={i} />
-            <Skeleton height={13} width={120} radius={1} index={i} />
-          </div>
-        ))}
-      </div>
-      <div className="grid gap-gutter @min-[56rem]:grid-cols-2">
-        {Array.from({ length: 2 }, (_, i) => (
-          <div key={i} className="flex flex-col gap-3 surface px-5 py-5">
-            <Skeleton height={18} width={120} radius={1} index={i} />
-            <Skeleton height={160} radius={2} index={i} />
-          </div>
-        ))}
-      </div>
-      <div className="flex flex-col surface">
-        <div className="flex flex-col gap-2 px-5 pt-5 pb-3">
-          <Skeleton height={18} width={120} radius={1} index={5} />
-          <Skeleton height={13} width={280} radius={1} index={5} />
         </div>
-        {Array.from({ length: 6 }, (_, i) => (
-          <div key={i} className="flex items-center justify-between gap-3 border-t border-separator px-5 py-3">
-            <Skeleton height={14} width={160} radius={1} index={i} />
-            <Skeleton height={14} width={48} radius={1} index={i} />
-          </div>
+      )}
+    </div>
+    </Section>
+  );
+}
+
+function C({ w, show = "flex", end = false, children }: { w: number; show?: string; end?: boolean; children?: ReactNode }) {
+  return (
+    <span className={cx("min-w-0 shrink-0 items-center", show, end && "justify-end text-end")} style={{ width: w }}>
+      {children}
+    </span>
+  );
+}
+
+function DepRow({ dep, anchor, href }: { dep: Dependency; anchor: number; href: ReportHref }) {
+  const report = dep.repo ? href(dep.repo) : undefined;
+  const vuln = dep.vulns[0];
+  const worst = worstOf(dep);
+  const version = dep.resolved ?? (dep.wanted || "any");
+  const reason = vuln ? `${vuln.summary ?? vuln.id}${vuln.fixed ? `, fixed in ${vuln.fixed}` : ""}` : dep.reasons[0] ? reasonWords(dep, dep.reasons[0]) : null;
+  const where = `${dep.ecosystem}, ${dep.dev ? "dev" : "runtime"}`;
+  const bump = dep.git;
+  const newer = dep.latest && dep.latest !== version && dep.behind.level !== "current" && dep.behind.level !== "ahead" ? dep.latest : null;
+  return (
+    <Tr className="py-2.5">
+      <span className="flex min-w-0 flex-1 items-start gap-2.5" data-dep={`${dep.ecosystem}:${dep.name}`} data-priority={dep.priority}>
+        <Package size={15} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0 text-ink-3" />
+        <span className="flex min-w-0 flex-col">
+          <span className="flex min-w-0 items-baseline gap-2">
+            {dep.repo ? (
+              <a href={report ?? `https://github.com/${dep.repo}`} {...(report ? {} : { target: "_blank", rel: "noopener noreferrer" })} className="truncate t-body-m text-ink no-underline hover:underline" title={report ? "Its Report" : dep.repo}>
+                {dep.name}
+              </a>
+            ) : (
+              <span className="truncate t-body-m text-ink">{dep.name}</span>
+            )}
+            <span className="shrink-0 t-small text-ink-3">{where}</span>
+          </span>
+          {reason && <span className={cx("truncate t-small", vuln ? "text-presence-gone-ink" : "text-ink-3")}>{reason}</span>}
+          <span className="t-small text-ink-3 md:hidden">
+            {version}
+            {newer ? ` → ${newer}` : ""} · {behindWords(dep)}
+          </span>
+        </span>
+      </span>
+      <C w={132} show="hidden md:flex">
+        <span className="inline-flex items-baseline gap-1.5 truncate tabular-nums">
+          <span className="t-body text-ink">{version}</span>
+          {newer && (
+            <>
+              <span className="t-small text-ink-4">→</span>
+              <span className="t-small text-ink-3">{newer}</span>
+            </>
+          )}
+        </span>
+      </C>
+      <C w={92} show="hidden md:flex">
+        <span className="flex flex-col">
+          <span className="t-body text-ink" title={dep.behind.level === "current" && !dep.behind.exact ? "The manifest's range allows the latest" : undefined}>
+            {dep.behind.level === "current" && !dep.behind.exact ? "In range" : behindWords(dep)}
+          </span>
+          {dep.behind.days !== null && dep.behind.days > 0 && <span className="t-small text-ink-3">{age(dep.behind.days)}</span>}
+        </span>
+      </C>
+      <C w={88} show="hidden lg:flex">
+        <span className={cx("t-body", dep.status === "unknown" ? "text-ink-4" : "text-ink")} title={STATUS_WORDS[dep.status].words}>
+          {dep.status === "unknown" ? "–" : STATUS_WORDS[dep.status].title}
+        </span>
+      </C>
+      <C w={84} show="hidden lg:flex">
+        {worst ? (
+          <Badge tone="gone" title={many(dep.vulns.length, "advisory", "advisories")}>
+            {SEVERITY_WORDS[worst]}
+          </Badge>
+        ) : (
+          <span className="t-body text-ink-4">–</span>
+        )}
+      </C>
+      <C w={72} show="hidden xl:flex">
+        <span className={cx("truncate t-body", dep.licence ? "text-ink-2" : "text-ink-4")} title={dep.licence ?? undefined}>{dep.licence ?? "–"}</span>
+      </C>
+      <C w={150} show="hidden xl:flex">
+        {bump?.last_bump_by ? (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <Avatar name={bump.last_bump_by} size={16} bot={bump.last_bump_bot} />
+            <span className="truncate t-body text-ink">{bump.last_bump_bot ? bump.last_bump_by.replace(/\[bot\]$/, "") : bump.last_bump_by.split(" ")[0]}</span>
+            {bump.last_bump_at !== null && <span className="shrink-0 t-small text-ink-3">{when(bump.last_bump_at, anchor)}</span>}
+          </span>
+        ) : (
+          <span className="t-body text-ink-4">–</span>
+        )}
+      </C>
+      <C w={64} end>
+        <span className="inline-flex items-center gap-1.5 t-body text-ink" title={PRIORITY_WORDS[dep.priority].words}>
+          <Swatch tone={PRIORITY_WORDS[dep.priority].tone} />
+          {PRIORITY_WORDS[dep.priority].title}
+        </span>
+      </C>
+    </Tr>
+  );
+}
+
+function ManifestHistory({ history, anchor, span }: { history: DepsHistory; anchor: number; span: number | null }) {
+  const head = (sub: string) => (
+    <SecHead
+      title="Manifest history"
+      sub={sub}
+      right={
+        history.read && history.bumps > 0 ? (
+          <Legend
+            items={[
+              { label: "People", colour: "var(--data)" },
+              { label: "Bots", colour: "var(--brand-200)" },
+              ...(span !== null ? [{ label: "Before the Window", colour: "var(--data-past)" }] : []),
+            ]}
+          />
+        ) : undefined
+      }
+    />
+  );
+  if (!history.read)
+    return (
+      <>
+        {head("Bumps a quarter, by people and by bots.")}
+        <SectionState kind="empty" icon={HistoryIcon} title="Not read" text={history.why ? `The manifests’ history was not read: ${history.why}.` : "The manifests’ history was not read for this Report."} minHeight={200} />
+      </>
+    );
+  const quarters = history.quarters.slice(-12);
+  if (quarters.length === 0 || history.commits === 0)
+    return (
+      <>
+        {head("Bumps a quarter, by people and by bots.")}
+        <SectionState kind="empty" icon={HistoryIcon} title="No manifest history" text="A manifest’s changes show here from the quarter it is added." minHeight={200} />
+      </>
+    );
+  return (
+    <>
+      {head(`Bumps a quarter, by people and by bots; dependencies added and removed below.${history.quarters.length > 12 ? " The last three years." : ""}`)}
+      <QuarterChart quarters={quarters} since={span === null ? null : anchor - span * DAY} />
+    </>
+  );
+}
+
+function QuarterChart({ quarters, since }: { quarters: DepsHistory["quarters"]; since: number | null }) {
+  const [ref, width] = useChartWidth<HTMLDivElement>(600);
+  const gx = 30;
+  const top = 8;
+  const bottom = 168;
+  const H = bottom + 38;
+  const { top: max, ticks } = niceMax(Math.max(1, ...quarters.map((q) => q.bumps)), 2);
+  const step = (width - gx) / quarters.length;
+  const bw = Math.max(4, Math.min(36, step - 12));
+  const y = (v: number) => bottom - (v / max) * (bottom - top);
+  const every = Math.max(1, Math.ceil(46 / step));
+  return (
+    <div ref={ref} className="w-full">
+      <svg width={width} height={H} role="img" aria-label="Version bumps a quarter, by people and by bots" className="block overflow-visible">
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={gx} x2={width} y1={y(t)} y2={y(t)} stroke={t === 0 ? "var(--chart-axis)" : "var(--chart-grid)"} />
+            <text x={gx - 8} y={y(t) + 3.5} textAnchor="end" className="t-tick" fill="var(--chart-tick)">
+              {compact(t)}
+            </text>
+          </g>
         ))}
+        {quarters.map((q, i) => {
+          const x = gx + i * step + (step - bw) / 2;
+          const inWindow = since === null || q.start + 91 * DAY > since;
+          const people = q.bumps - q.bot_bumps;
+          const [year, part] = q.quarter.split(" ");
+          const label = i === 0 || part === "Q1" ? `${part} ${year?.slice(2)}` : part;
+          return (
+            <g key={q.quarter}>
+              <title>{`${q.quarter}: ${many(people, "bump", "bumps")} by people, ${grouped(q.bot_bumps)} by bots; ${grouped(q.added)} added, ${grouped(q.removed)} removed`}</title>
+              {q.bot_bumps > 0 && <rect x={x} width={bw} y={y(q.bumps)} height={Math.max(1, y(people) - y(q.bumps) - (people > 0 ? 1.5 : 0))} rx={2} fill={inWindow ? "var(--brand-200)" : "var(--data-past-soft)"} />}
+              {people > 0 && <rect x={x} width={bw} y={y(people)} height={Math.max(1, bottom - y(people))} rx={2} fill={inWindow ? "var(--data)" : "var(--data-past)"} />}
+              {i % every === 0 && (
+                <>
+                  <text x={x + bw / 2} y={bottom + 15} textAnchor="middle" className="t-tick" fill="var(--chart-tick)">
+                    {label}
+                  </text>
+                  <text x={x + bw / 2} y={bottom + 31} textAnchor="middle" className="t-tick" fill="var(--chart-tick)">
+                    {`+${q.added} −${q.removed}`}
+                  </text>
+                </>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+function WhoBumps({ history }: { history: DepsHistory }) {
+  if (!history.read || history.bumps === 0)
+    return (
+      <div className="flex flex-col gap-2">
+        <SecHead title="Who bumps" sub="Version bumps over the whole history." />
+        <p className="m-0 t-body text-ink-3">No version was bumped yet.</p>
       </div>
+    );
+  const people = history.bumpers.filter((b) => !b.bot);
+  const bots = history.bumpers.filter((b) => b.bot);
+  if (people.length <= 1) {
+    const one = people[0];
+    return (
+      <div className="flex flex-col gap-2">
+        <SecHead title="Who bumps" sub={`Over the whole history, ${many(history.bumps, "bump", "bumps")}.`} />
+        {one && <p className="m-0 t-body text-ink-2">{`${one.name} bumps them, ${many(one.bumps, "time", "times")}.`}</p>}
+        {bots.length > 0 && (
+          <Rows>
+            {bots.slice(0, 3).map((b) => (
+              <Bumper key={b.name} name={b.name} bumps={b.bumps} bot />
+            ))}
+          </Rows>
+        )}
+      </div>
+    );
+  }
+  const top = history.bumpers.slice(0, 4);
+  const rest = history.bumpers.slice(4);
+  return (
+    <div className="flex flex-col gap-2">
+      <SecHead title="Who bumps" sub={`Over the whole history, ${many(history.bumps, "bump", "bumps")}.`} />
+      <Rows>
+        {top.map((b) => (
+          <Bumper key={b.name} name={b.name} bumps={b.bumps} bot={b.bot} />
+        ))}
+        {rest.length > 0 && (
+          <div className="flex h-9 items-center justify-between gap-3">
+            <span className="t-small text-ink-3">{many(rest.length, "more person", "more people")}</span>
+            <span className="t-body text-ink-2 tabular-nums">{grouped(rest.reduce((n, b) => n + b.bumps, 0))}</span>
+          </div>
+        )}
+      </Rows>
+    </div>
+  );
+}
+
+function Bumper({ name, bumps, bot }: { name: string; bumps: number; bot: boolean }) {
+  return (
+    <div className="flex h-[37px] items-center justify-between gap-3">
+      <span className="flex min-w-0 items-center gap-2">
+        <Avatar name={name} size={20} bot={bot} />
+        <span className="truncate t-body text-ink">{bot ? name.replace(/\[bot\]$/, "") : name}</span>
+      </span>
+      <span className="t-body font-medium text-ink tabular-nums">{grouped(bumps)}</span>
+    </div>
+  );
+}
+
+function Licences({ deps }: { deps: Dependencies }) {
+  const registries = registriesRead(deps.packages);
+  const list = deps.summary.licences;
+  const total = list.reduce((n, l) => n + l.count, 0);
+  if (!registries || total === 0)
+    return (
+      <div className="flex flex-col gap-2">
+        <SecHead title="Licences" sub="Of the direct dependencies." />
+        <SectionState kind="empty" icon={Scale} title="No licences to count" text="Licences are read from each dependency’s registry." minHeight={140} />
+      </div>
+    );
+  const named = list.filter((l) => l.key !== "unknown");
+  const unknown = count(list, "unknown");
+  const head = named.slice(0, 5);
+  const tail = named.slice(5).reduce((n, l) => n + l.count, 0);
+  const parts = [...head.map((l) => ({ value: l.count, tone: licenceTone(l.key) as Mark, label: `${l.key}: ${l.count}` })), ...(tail > 0 ? [{ value: tail, tone: "slate" as Mark, label: `Others: ${tail}` }] : []), ...(unknown > 0 ? [{ value: unknown, tone: "mist" as Mark, label: `Unknown: ${unknown}` }] : [])];
+  const legend: LegendEntry[] = [...head.map((l) => ({ tone: licenceTone(l.key) as Mark, label: <Labelled name={l.key} n={l.count} /> })), ...(tail > 0 ? [{ tone: "slate" as Mark, label: <Labelled name={`${named.length - 5} more`} n={tail} /> }] : []), ...(unknown > 0 ? [{ tone: "mist" as Mark, label: <Labelled name="Unknown" n={unknown} /> }] : [])];
+  return (
+    <div className="flex flex-col gap-3">
+      <SecHead title="Licences" sub={`${many(total, "direct dependency", "direct dependencies")}.`} />
+      <ShareBar parts={parts} />
+      <Legend items={legend} className="gap-x-4" />
+    </div>
+  );
+}
+
+function Labelled({ name, n }: { name: string; n: number }) {
+  return (
+    <>
+      <span className="text-ink">{name}</span>
+      <span className="text-ink-3 tabular-nums">{grouped(n)}</span>
+    </>
+  );
+}
+
+function NoManifests({ deps }: { deps: Dependencies }) {
+  const name = useRepo()?.name ?? "This repository";
+  const overview = useLazyData<Overview>("/api/overview", { window: "all", top: OVERVIEW_TOP }).data;
+  const languages = overview?.languages.filter((l) => l.lines > 0) ?? [];
+  const first = languages[0];
+  return (
+    <>
+      <Hero
+        ledger={
+          <Ledger
+            label="To act on"
+            figure={
+              <span className="inline-flex items-baseline gap-2">
+                0<span className="t-body tracking-normal text-ink-3">no dependencies</span>
+              </span>
+            }
+            rows={[
+              { label: "Manifests", value: "0", aux: "at HEAD" },
+              { label: "Direct dependencies", value: "0" },
+              { label: "Vulnerable", value: "0" },
+              { label: "Languages", value: first?.name ?? "–", aux: languages.length > 1 ? `and ${grouped(languages.length - 1)} more` : undefined },
+              { label: "Files", value: overview ? grouped(overview.totals.files) : "–" },
+            ]}
+          />
+        }
+        head={<SecHead title="How far behind, and who keeps them" sub="Every direct dependency by how far behind upstream it is and how upstream is doing." />}
+        chart={<SectionState kind="empty" icon={PackageOpen} title="No manifests" text={`${name} has no package.json, Cargo.toml, go.mod or other manifest at HEAD, so it has no dependencies to read.`} minHeight={168} />}
+        foot={overview ? <Fact label="Looked in" value={many(overview.totals.files, "file", "files")} aux={`at HEAD, ${date(deps.read_at)}`} /> : <Fact label="Read" value={date(deps.read_at)} aux="at HEAD" />}
+      />
+      <Section label="By priority">
+      <div className="flex w-full min-w-0 flex-col gap-3">
+        <SecHead title="By priority" sub="Each with the reason it is where it is." />
+        <SectionState kind="clear" title="Nothing to act on" text="No dependency can fall behind or turn vulnerable here." minHeight={180} />
+      </div>
+    </Section>
+      <Section last label="Manifest history and licences">
+        <Col w={600}>
+          <SecHead title="Manifest history" sub="Bumps a quarter, by people and by bots." />
+          <SectionState kind="empty" icon={HistoryIcon} title="No manifest history" text="A manifest’s changes show here from the quarter it is added." minHeight={180} />
+        </Col>
+        <RuleV />
+        <Col>
+          <SecHead title="Licences" sub="Of the direct dependencies." />
+          <SectionState kind="empty" icon={Scale} title="No licences to count" text="Licences are read from each dependency’s registry." minHeight={180} />
+        </Col>
+      </Section>
+    </>
+  );
+}
+
+function DepsLoading({ note }: { note?: string }) {
+  return (
+    <div aria-busy className="flex w-full flex-col">
+      <Section label="Loading">
+        <SkelLedger rows={7} />
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
+          <Skel w={260} h={16} />
+          {note ? <p className="m-0 t-small text-ink-2">{note}</p> : <Skel w={420} h={12} />}
+          <div aria-hidden className="grid grid-cols-5 gap-1">
+            {Array.from({ length: 25 }, (_, i) => (
+              <Skel key={i} h={46} />
+            ))}
+          </div>
+        </div>
+      </Section>
+      <Section last label="Loading the list">
+        <div className="flex w-full flex-col gap-4">
+          <Skel w={120} h={16} />
+          <SkelRows n={7} avatar={false} />
+        </div>
+      </Section>
     </div>
   );
 }
 
 /** The Dependencies screen while its answer is fetched. */
 export function DepsSkeleton() {
-  return (
-    <ScreenFrame label="Loading">
-      <DepsSkeletonBody />
-    </ScreenFrame>
-  );
+  return <DepsLoading />;
 }

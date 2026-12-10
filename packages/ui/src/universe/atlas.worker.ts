@@ -209,7 +209,7 @@ function answer(ask: Exclude<Ask, { type: "open" } | { type: "names" }>): void |
   if (!e) return tell({ type: "answer", id: ask.id, value: null });
   switch (ask.type) {
     case "frame": {
-      const f = e.frame({ at: ask.at, from: ask.from, solo: ask.solo });
+      const f = e.frame({ at: ask.at, from: ask.from, solo: ask.solo, presence: ask.presence });
       const value: FrameAnswer = { at: f.at, from: f.from, height: f.height, colour: f.colour, touched: f.touched, slots: f.slots, beacons: f.beacons, tallest: f.tallest };
       return tell({ type: "answer", id: ask.id, value }, [f.height.buffer, f.colour.buffer, f.touched.buffer]);
     }

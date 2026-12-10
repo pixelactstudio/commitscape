@@ -36,8 +36,8 @@ There are two ways to use it:
    hours, and the Site cannot read what it stores.
 2. **On the Site.** Sign in with GitHub, then type any GitHub username for
    their Profile: totals, Surviving Lines, Archetype and Achievements, where
-   their work is, Cards to embed, Proof of Work for a period, Versus and
-   Wrapped. Paste a repository link for its Report and Standings, or choose
+   their work is, Cards to embed, Proof of Work for a period and Versus.
+   Paste a repository link for its Report and Standings, or choose
    your own repositories, private ones included. Anyone can stay out of
    comparisons.
 

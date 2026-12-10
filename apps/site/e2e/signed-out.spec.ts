@@ -69,22 +69,23 @@ test("a Shared Report opens for someone signed out", async ({ page }) => {
   const link = done.stdout.trim().split("\n").find((l) => l.startsWith("http")) ?? "";
   await page.goto(link);
   await expect(page).toHaveURL(/\/s\/[A-Za-z0-9_-]{22}$/);
-  await expect(page.locator('[data-stat="commits"]:visible [data-value]')).toHaveText("21");
+  await expect(page.locator('dt:has-text("On the Mainline") + dd').first()).toHaveText("21 commits");
 });
 
 test("a shared Proof of Work opens for someone signed out, its files too", async ({ browser, page, request }) => {
-  const alice = await browser.newContext();
+  const alice = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
   await signInAs(alice, "alice");
   const mine = await alice.newPage();
   await mine.goto("/u/alice/work?from=2026-08-01&to=2026-08-31");
-  await mine.getByRole("button", { name: "Share", exact: true }).click();
-  await mine.getByRole("button", { name: /^Create (the|a) link/ }).click();
-  const link = await mine.getByRole("textbox", { name: "Link" }).inputValue();
+  await expect(mine.getByRole("link", { name: "Change 3" })).toBeVisible();
+  await mine.getByRole("button", { name: "Copy link" }).click();
+  await expect(mine.getByRole("region", { name: "Notifications" }).getByText("Link copied. It keeps this Proof of Work as it is now.")).toBeVisible();
+  const link = await mine.evaluate(() => navigator.clipboard.readText());
   await alice.close();
   expect(link).toMatch(/\/u\/alice\/work\/[A-Za-z0-9_-]+$/);
   await page.goto(link);
   await expect(page).toHaveURL(link);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Alice Example’s Proof of Work");
+  await expect(page.getByRole("heading", { name: "What Alice Example shipped" })).toBeVisible();
   const id = link.split("/").at(-1) ?? "";
   const md = await request.get(`/api/work/s/${id}/proof.md`);
   expect(md.status()).toBe(200);

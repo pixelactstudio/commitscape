@@ -1,12 +1,11 @@
 import type { ComponentType, ReactNode } from "react";
-import { FileCode, FolderTree, HeartPulse, Package, GitBranch, GitCommitHorizontal, GitPullRequest, LayoutGrid, Orbit, ShieldAlert, Tag, Users, Activity as Pulse, type LucideIcon } from "lucide-react";
+import { FileCode, HeartPulse, Package, GitBranch, GitCommitHorizontal, GitPullRequest, LayoutGrid, Orbit, ShieldAlert, Tag, Users, Activity as Pulse, type LucideIcon } from "lucide-react";
 import type { Screen } from "../route";
 import { Activity, ActivitySkeleton } from "./Activity";
 import { BranchesScreen, BranchesSkeleton } from "./Branches";
-import { CodeSkeleton } from "./Code";
+import { CodeScreen, CodeSkeleton } from "./Code";
 import { Commits, CommitsLoading } from "./Commits";
 import { DepsScreen, DepsSkeleton } from "./Deps";
-import { MapScreen, MapSkeleton } from "./Map";
 import { Overview, OverviewSkeleton } from "./Overview";
 import { People, PeopleSkeleton } from "./People";
 import type { ScreenProps } from "./props";
@@ -22,19 +21,18 @@ export type ScreenView = {
   View: ComponentType<ScreenProps & { extra?: ReactNode }> | null;
 };
 
-/** How each screen in `SCREEN_LIST` is drawn: its sidebar icon, its loading skeleton and its view (none for Code, which opens as a layer). */
+/** How each screen in `SCREEN_LIST` is drawn: its sidebar icon, its loading skeleton and and its view. */
 export const SCREEN_VIEWS: Record<Screen, ScreenView> = {
   overview: { icon: LayoutGrid, Skeleton: OverviewSkeleton, View: Overview },
   people: { icon: Users, Skeleton: PeopleSkeleton, View: People },
   activity: { icon: Pulse, Skeleton: ActivitySkeleton, View: Activity },
-  map: { icon: FolderTree, Skeleton: MapSkeleton, View: MapScreen },
   commits: { icon: GitCommitHorizontal, Skeleton: CommitsLoading, View: Commits },
   risk: { icon: ShieldAlert, Skeleton: RiskSkeleton, View: RiskScreen },
   releases: { icon: Tag, Skeleton: ReleasesSkeleton, View: ReleasesScreen },
   deps: { icon: Package, Skeleton: DepsSkeleton, View: DepsScreen },
   vitals: { icon: HeartPulse, Skeleton: VitalsSkeleton, View: VitalsScreen },
   universe: { icon: Orbit, Skeleton: UniverseSkeleton, View: UniverseScreen },
-  code: { icon: FileCode, Skeleton: CodeSkeleton, View: null },
+  code: { icon: FileCode, Skeleton: CodeSkeleton, View: CodeScreen },
   branches: { icon: GitBranch, Skeleton: BranchesSkeleton, View: BranchesScreen },
   pulls: { icon: GitPullRequest, Skeleton: PullsSkeleton, View: PullsScreen },
 };

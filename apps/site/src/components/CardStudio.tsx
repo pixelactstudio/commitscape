@@ -1,50 +1,65 @@
-import { Outputs } from "#/components/studio/Outputs";
-import { Shelf } from "#/components/studio/Shelf";
-import { Stage } from "#/components/studio/Stage";
-import { Style } from "#/components/studio/Style";
+import { Info } from "lucide-react";
+import { Col, RuleH, SecHead, Section, Segmented } from "@commitscape/ui/sheet";
+import { Embed } from "#/components/studio/Embed";
+import { Gallery } from "#/components/studio/Gallery";
+import { Preview } from "#/components/studio/Preview";
+import { Theme } from "#/components/studio/Theme";
 import type { CardChoice, StudioState } from "#/components/studio/types";
 import { useStudio } from "#/components/studio/useStudio";
 
 export type { CardChoice, StudioState };
 
-/** The Card studio page: the chosen Card on a living stage with the strip of Cards under it, the style beside them, and every way to use it below. */
+/** The Cards page: the chosen Card at its real size beside its theme and the ways to embed it, then every Card to open in its place. */
 export function CardStudio({ choices, state, onChange, origin }: { choices: CardChoice[]; state: StudioState; onChange: (next: StudioState) => void; origin: string }) {
   const s = useStudio(choices, state, onChange);
   if (!s.choice) return null;
   return (
-    <div className="flex flex-col gap-section">
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] xl:grid-cols-[minmax(0,1fr)_26rem]">
-        <div className="studio-dock flex min-w-0 flex-col gap-4 max-lg:contents">
-          <Stage
-            choice={s.choice}
-            mode={state.mode}
-            style={state.style}
-            query={s.query}
-            spin={s.spin}
-            changed={s.changed}
-            onMode={s.mode}
-            onSurprise={s.surprise}
-            onReset={s.reset}
-            step={{ at: s.at, of: choices.length, go: s.step }}
-            className="sticky top-[calc(var(--header-height)-0.25rem)] z-[var(--z-sticky)] -mx-4 rounded-none [--card-h:21dvh] sm:top-[var(--header-height)] sm:mx-0 sm:rounded-xl sm:[--card-h:15rem] lg:relative lg:top-auto lg:z-auto lg:h-104 lg:[--card-h:15.5rem]"
+    <>
+      <Section label="Editor">
+        <Col>
+          <SecHead
+            title={s.choice.title}
+            sub={s.choice.about}
+            right={
+              <Segmented
+                label="Page"
+                value={state.mode}
+                onChange={s.mode}
+                options={[
+                  { value: "light", label: "Light page" },
+                  { value: "dark", label: "Dark page" },
+                ]}
+              />
+            }
           />
-          {choices.length > 1 && (
-            <section aria-label="Pick a Card" className="min-w-0 rounded-xl border border-line bg-surface p-4">
-              <Shelf choices={choices} value={s.choice.id} query={s.query} mode={state.mode} onPick={s.pick} />
-            </section>
-          )}
+          <Preview choice={s.choice} mode={state.mode} query={s.query} />
+          <p className="m-0 flex items-start gap-2 t-small text-ink-3">
+            <Info size={14} aria-hidden className="mt-px shrink-0" />
+            Shown at its real size. As an SVG in a README it moves once as it opens; as a PNG it is still.
+          </p>
+        </Col>
+        <Col w={340} className="gap-5">
+          <Theme style={state.style} mode={state.mode} set={s.set} />
+          <RuleH />
+          <Embed choice={s.choice} query={s.query} origin={origin} mode={state.mode} />
+        </Col>
+      </Section>
+      <Section label="All Cards" last>
+        <div className="flex w-full min-w-0 flex-col gap-5">
+          <Gallery
+            title="All Cards"
+            sub={`${choices.length} ${choices.length === 1 ? "kind" : "kinds"}. Each opens here to set its theme and what it shows.`}
+            choices={choices}
+            value={s.choice.id}
+            query={s.query}
+            mode={state.mode}
+            onPick={(id) => {
+              s.pick(id);
+              if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          />
         </div>
-        <section aria-labelledby="studio-style" className="min-w-0 rounded-xl border border-line bg-surface p-5">
-          <div className="flex flex-col gap-1 pb-5">
-            <h2 id="studio-style" className="m-0 type-panel">
-              Style it
-            </h2>
-            <p className="m-0 type-description">A preset to start from, then any colour, background and corners.</p>
-          </div>
-          <Style style={state.style} mode={state.mode} set={s.set} />
-        </section>
-      </div>
-      <Outputs choice={s.choice} query={s.query} origin={origin} />
-    </div>
+      </Section>
+    </>
   );
 }

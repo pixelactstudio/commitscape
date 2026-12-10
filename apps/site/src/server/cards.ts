@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { Resvg } from "@resvg/resvg-js";
 import { and, eq } from "drizzle-orm";
-import { type AchievementCardData, type ArchetypeCardData, type CardImages, type WrappedCardData, type CardKind, type Facts, type HallOfFameData, type Profile, type ProfileCardData, type StandingCardData, type VersusCardData } from "@commitscape/data";
+import { type AchievementCardData, type ArchetypeCardData, type CardImages, type CardKind, type Facts, type HallOfFameData, type Profile, type ProfileCardData, type StandingCardData, type VersusCardData } from "@commitscape/data";
 import { now, repoId, schema } from "@commitscape/server";
 import { CARD_DESIGN, CARDS, FACES_SHOWN, HALL_SHOWN, DEFAULT_STYLE, isOffered, placesFor, styleKey, topLine, type CardSpec, type CardStyle, type CardTheme } from "@commitscape/ui";
 import { renderCard, renderPending } from "@commitscape/ui/cards/render";
@@ -13,7 +13,6 @@ import { NotRead, STORED_ONLY } from "./profiles";
 import type { Deps } from "./repos";
 import { standingsOf } from "./standings";
 import { traitsOf } from "./traits";
-import { wrappedFor } from "./wrapped";
 import { versusOf } from "./versus";
 
 const { profiles, repositories, storedIndexes } = schema;
@@ -23,7 +22,7 @@ const PENDING_FOR = 60;
 const UNOFFERED_BYTES = 32 * 1024 ** 2;
 
 export type CardDeps = Deps & { site: string; avatar?: (login: string) => Promise<string | null> };
-export type Subject = { login?: string; owner?: string; repo?: string; versus?: string; achievement?: string; year?: number };
+export type Subject = { login?: string; owner?: string; repo?: string; versus?: string; achievement?: string };
 export type Format = "svg" | "png";
 export type Served = { body: Uint8Array; type: string; maxAge: number; ms: number | null };
 
@@ -145,18 +144,13 @@ function baseKey(kind: CardKind, subject: Subject, theme: CardTheme, format: For
   if (subject.versus) return `cards/vs/${subject.login?.toLowerCase()}/${subject.versus.toLowerCase()}/${kind}-${theme}-d${CARD_DESIGN}.${format}`;
   const repo = `gh/${subject.owner?.toLowerCase()}/${subject.repo?.toLowerCase()}`;
   const who = subject.login ? (subject.owner ? `${repo}/u/${subject.login.toLowerCase()}` : `u/${subject.login.toLowerCase()}`) : repo;
-  return `cards/${who}/${kind}${subject.achievement ? `-${subject.achievement}` : ""}${subject.year ? `-${subject.year}` : ""}-${theme}-d${CARD_DESIGN}.${format}`;
+  return `cards/${who}/${kind}${subject.achievement ? `-${subject.achievement}` : ""}-${theme}-d${CARD_DESIGN}.${format}`;
 }
 
 async function draw(deps: CardDeps, kind: CardKind, subject: Subject, theme: CardTheme, style: CardStyle): Promise<Drawn | null> {
-  let data: ProfileCardData | StandingCardData | HallOfFameData | VersusCardData | ArchetypeCardData | AchievementCardData | WrappedCardData | null;
+  let data: ProfileCardData | StandingCardData | HallOfFameData | VersusCardData | ArchetypeCardData | AchievementCardData | null;
   let logins: (string | null)[];
-  if (kind === "wrapped" || kind === "wrapped-calendar") {
-    if (!(await profileCardData(deps, subject.login ?? ""))) return null;
-    const w = await wrappedFor(deps, anonymous, subject.login ?? "", subject.year ?? 0);
-    data = w;
-    logins = [w.login];
-  } else if (kind === "archetype" || kind === "achievement") {
+  if (kind === "archetype" || kind === "achievement") {
     const login = subject.login ?? "";
     const card = await profileCardData(deps, login);
     if (!card) return null;

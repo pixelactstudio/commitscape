@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import { FILE_BINARY, type CodeStory, type GitBranchDetail, type GitBranchInsight, type GitBranches, type GitCoupling, type GitPull, type GitStatus, type GitTree } from "@commitscape/data";
 import { gitKeyOf, readText, toSearch, type GitSource } from "@commitscape/ui";
-import { getBranchInsight, getFolderLast, getPathHistory } from "#/functions/git";
-import { getCodeLog, getCodeStory } from "#/functions/code";
-import { getPull, getPullAuthors, getPullInsight, getPullLabels, getPulls, getPullStats } from "#/functions/pulls";
+import { getBranchConflicts, getBranchInsight, getFolderLast, getPathHistory } from "#/functions/git";
+import { getCodeBlame, getCodeLog, getCodeStory } from "#/functions/code";
+import { getPull, getPullAuthors, getPullInsight, getPullLabels, getPulls, getPullStats, getPullWaiting } from "#/functions/pulls";
 
 export const gitId = (owner: string, repo: string, builtAt: number) => `gh:${owner}/${repo}@git${builtAt}`.toLowerCase();
 
@@ -34,15 +34,18 @@ export function siteGit(owner: string, repo: string, status: GitStatus, conversa
     lastIn: (path) => getFolderLast({ data: { owner, repo, path } }),
     story: (path) => getCodeStory({ data: { owner, repo, path } }),
     log: (path, page) => getCodeLog({ data: { owner, repo, path, page } }),
+    blame: (path) => getCodeBlame({ data: { owner, repo, path } }),
     branches: () => json<GitBranches>("branches.json"),
     branch: (index) => json<GitBranchDetail>(`branch-${index}.json`),
     branchInsight: (index): Promise<GitBranchInsight> => getBranchInsight({ data: { owner, repo, position: index } }),
+    branchConflicts: () => getBranchConflicts({ data: { owner, repo } }),
     pulls: (ask) => getPulls({ data: { owner, repo, ...ask } }),
     pull: (number) => getPull({ data: { owner, repo, number } }),
     pullStats: (ask) => getPullStats({ data: { owner, repo, ...ask } }),
     pullAuthors: (q) => getPullAuthors({ data: { owner, repo, q } }),
     pullLabels: () => getPullLabels({ data: { owner, repo } }),
     pullInsight: (number) => getPullInsight({ data: { owner, repo, number } }),
+    pullWaiting: () => getPullWaiting({ data: { owner, repo } }),
     pullGit: (number) => json<GitPull>(`pull-${number}.json`),
     conversation,
     rawUrl: (sha) => `${root}/blob/${sha}`,

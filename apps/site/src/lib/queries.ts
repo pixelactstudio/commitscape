@@ -1,10 +1,10 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { Lookup } from "@commitscape/data";
-import { getMe, getMyTokens } from "#/functions/account";
-import { getDashboard } from "#/functions/dashboard";
+import { getMe, getMySettings, getMyTokens } from "#/functions/account";
+import { getDashboard, getNeeds } from "#/functions/dashboard";
 import { getGitStatus } from "#/functions/git";
 import { getPullConversation } from "#/functions/pulls";
-import { getLookup, getReportHead } from "#/functions/repos";
+import { getBuildProgress, getLookup, getReportHead } from "#/functions/repos";
 import { getMyChoices, getStandings } from "#/functions/standings";
 import { getCardGallery } from "#/functions/cards";
 import { getSharedWork, getWork } from "#/functions/work";
@@ -12,7 +12,7 @@ import { getVersus } from "#/functions/versus";
 import { getCompare } from "#/functions/compare";
 import { getMyOrgs, getOrg } from "#/functions/org";
 import { getReported } from "#/functions/reported";
-import { getDayCommits, getEngine, getFullProfile, getProfile, getProfileLookup, getTraits, getWrapped } from "#/functions/profiles";
+import { getDayCommits, getEngine, getFullProfile, getProfile, getProfileLookup, getTraits, getYouWindow } from "#/functions/profiles";
 
 const running = (l: Lookup | undefined) => !!l?.build && (l.build.state === "queued" || l.build.state === "running");
 
@@ -22,6 +22,14 @@ export const lookupQuery = (owner: string, repo: string) =>
     queryFn: () => getLookup({ data: { owner, repo } }),
     staleTime: 30_000,
     refetchInterval: (q) => (running(q.state.data) ? 2000 : false),
+  });
+
+export const buildProgressQuery = (owner: string, repo: string, build: string) =>
+  queryOptions({
+    queryKey: ["build-progress", owner.toLowerCase(), repo.toLowerCase(), build],
+    queryFn: () => getBuildProgress({ data: { owner, repo } }),
+    staleTime: 0,
+    refetchInterval: (q) => (!q.state.data || q.state.data.state === "queued" || q.state.data.state === "running" ? 2000 : false),
   });
 
 export const reportHeadQuery = (owner: string, repo: string, at: number) =>
@@ -83,8 +91,6 @@ export const versusQuery = (a: string, b: string) => queryOptions({ queryKey: ["
 
 export const traitsQuery = (login: string) => queryOptions({ queryKey: ["traits", login.toLowerCase()], queryFn: () => getTraits({ data: { login } }), staleTime: 5 * 60_000 });
 
-export const wrappedQuery = (login: string, year: number) => queryOptions({ queryKey: ["wrapped", login.toLowerCase(), year], queryFn: () => getWrapped({ data: { login, year } }), staleTime: 5 * 60_000 });
-
 export const dayCommitsQuery = (login: string, day: number) =>
   queryOptions({ queryKey: ["day-commits", login.toLowerCase(), day], queryFn: () => getDayCommits({ data: { login, day } }), staleTime: 5 * 60_000 });
 
@@ -104,3 +110,10 @@ export const reportedQuery = (repos: readonly string[]) =>
 export const orgQuery = (owner: string) => queryOptions({ queryKey: ["org", owner.toLowerCase()], queryFn: () => getOrg({ data: { owner } }), staleTime: 5 * 60_000, refetchOnWindowFocus: false });
 
 export const myOrgsQuery = () => queryOptions({ queryKey: ["my-orgs"], queryFn: () => getMyOrgs(), staleTime: 10 * 60_000 });
+
+export const mySettingsQuery = () => queryOptions({ queryKey: ["my-settings"], queryFn: () => getMySettings(), staleTime: 5 * 60_000 });
+
+export const needsQuery = () => queryOptions({ queryKey: ["needs"], queryFn: () => getNeeds(), staleTime: 60_000 });
+
+export const youWindowQuery = (login: string, span: "30d" | "90d" | "1y" | "all") =>
+  queryOptions({ queryKey: ["you-window", login.toLowerCase(), span], queryFn: () => getYouWindow({ data: { login, span } }), staleTime: 5 * 60_000 });

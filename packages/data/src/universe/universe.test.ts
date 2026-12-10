@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ByteReader, ByteWriter } from "./bytes";
-import { AtlasEngine, COLOUR, DAY_SECONDS } from "./engine";
+import { AtlasEngine, COLOUR, DAY_SECONDS, PRESENCE } from "./engine";
 import { cellKey, DIRECTIONS, gosper, hexAt, hexX, hexZ, layoutOf } from "./layout";
 import { atlasOf, decodeAtlas, decodeNames, encodeAtlas, encodeNames, folderPath, OWNER_STATE, type AtlasRows } from "./payload";
 
@@ -209,6 +209,16 @@ describe("engine", () => {
     expect(f.height[rank(1)]).toBe(2);
     expect(f.height[rank(0)]).toBe(0);
     expect(f.slots[0]).toBe(0);
+  });
+
+  it("colours each hex by its holder's Presence, yours apart, with no pins", () => {
+    const f = engine.frame({ at: T0 + 50 * D, presence: { you: 1 } });
+    expect(f.colour[rank(0)]).toBe(PRESENCE.yours);
+    expect(f.colour[rank(1)]).toBe(PRESENCE.active);
+    expect(f.colour[rank(4)]).toBe(COLOUR.nobody);
+    expect(f.beacons).toEqual([]);
+    const later = engine.frame({ at: T0 + 300 * D, presence: { you: null } });
+    expect(later.colour[rank(1)]).toBe(PRESENCE.quiet);
   });
 
   it("solos a person", () => {

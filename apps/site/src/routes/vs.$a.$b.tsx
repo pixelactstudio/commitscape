@@ -1,29 +1,24 @@
-import { useState } from "react";
-import { Button } from "@astryxdesign/core/Button";
-import { Icon } from "@astryxdesign/core/Icon";
-import { Popover } from "@astryxdesign/core/Popover";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { TextInput } from "@astryxdesign/core/TextInput";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
-import { Award, Pencil } from "lucide-react";
-import { isLogin, PRODUCT, type Identity, type VersusFull, type VersusRow } from "@commitscape/data";
-import { Nothing } from "@commitscape/ui/motion";
-import { ICON } from "@commitscape/ui/design";
-import { Chip, compact, DuelRows, Face, grouped, hours, Page, PanelSkeleton, TipLayer, TONE, VersusSections, type Duel, type Side } from "@commitscape/ui";
+import { createFileRoute, redirect, useNavigate, useRouteContext } from "@tanstack/react-router";
+import { Swords, UserX } from "lucide-react";
+import { PRODUCT, type Identity, type ProfileLookup, type VersusFull } from "@commitscape/data";
+import { BothWork, Facing, MonthByMonth, VersusPeople, VersusSkeleton, ViewByView, YearSideBySide } from "@commitscape/ui";
+import { Button, Section as Sheet, SectionState } from "@commitscape/ui/sheet";
 import { Section } from "#/components/Boundary";
-import { Missing } from "#/components/Missing";
+import { PersonPicker, PersonSearch } from "#/components/PersonPicker";
 import { ShareButton } from "#/components/ShareDialog";
+import { YouSpace } from "#/components/YouSpace";
+import { YouWindow } from "#/components/YouWindow";
+import { useYouSpan, youSearch, type YouSpan } from "#/lib/you-span";
 import { profileLookupQuery, versusQuery } from "#/lib/queries";
-
-type Search = { view?: string };
 
 const DAY = 24 * 3600;
 
 export const Route = createFileRoute("/vs/$a/$b")({
-  validateSearch: (s: Record<string, unknown>): Search => (s.view === undefined ? {} : { view: String(s.view) }),
+  staticData: { frame: "you" },
+  validateSearch: (s: Record<string, unknown>): { w?: YouSpan; view?: string } => ({ ...youSearch(s), ...(s.view === undefined ? {} : { view: String(s.view) }) }),
   beforeLoad: ({ search, params }) => {
-    if (search.view !== undefined) throw redirect({ to: "/vs/$a/$b", params, search: {}, replace: true, statusCode: 301 });
+    if (search.view !== undefined) throw redirect({ to: "/vs/$a/$b", params, search: { w: search.w }, replace: true, statusCode: 301 });
   },
   loader: async ({ params, context }) => {
     const [a, b] = await Promise.all([context.queryClient.ensureQueryData(profileLookupQuery(params.a)), context.queryClient.ensureQueryData(profileLookupQuery(params.b))]);
@@ -47,118 +42,46 @@ export const Route = createFileRoute("/vs/$a/$b")({
   component: VersusPage,
 });
 
-function shown(r: VersusRow): (n: number) => string {
-  if (r.view === "hoursToMerge") return hours;
-  if (r.view === "activeDays" || r.view === "longestStreak") return (n) => `${grouped(n)} ${Math.round(n) === 1 ? "day" : "days"}`;
-  return Math.max(r.a ?? 0, r.b ?? 0) >= 100_000 ? compact : grouped;
-}
-
-const duels = (rows: VersusRow[]): Duel[] => rows.map((r) => ({ key: r.view, label: r.label, a: r.a, b: r.b, winner: r.winner, lowerWins: r.view === "hoursToMerge", format: shown(r) }));
+const refusal = (l: Exclude<ProfileLookup, { status: "ok" }>) => (l.status === "hidden" ? `@${l.login} has chosen to stay out of comparisons.` : l.status === "organization" ? `@${l.login} is an organisation, not a person.` : `GitHub has no person called @${l.login}.`);
 
 function VersusPage() {
   const { a, b } = Route.useParams();
   const { a: left, b: right } = Route.useLoaderData();
-  const refused = [left, right].find((l) => l.status !== "ok");
-  if (a.toLowerCase() === b.toLowerCase()) return <Missing title="A Versus needs two people" words={`Pick someone to put next to @${a}.`} back={{ label: "Pick two people", href: "/vs" }} lookup={false} />;
-  if (refused) {
-    const words = refused.status === "hidden" ? `@${refused.login} has chosen to stay out of comparisons.` : refused.status === "organization" ? `@${refused.login} is an organization, not a person.` : `GitHub has no person called @${refused.login}.`;
-    const kept = [left, right].find((l) => l.status === "ok");
-    if (kept?.status === "ok") return <NoVersus words={words} kept={kept.identity} side={kept === left ? "a" : "b"} />;
-    return <Missing title="No Versus here" words={words} back={{ label: "Pick two people", href: "/vs" }} lookup={false} />;
-  }
-  if (left.status !== "ok" || right.status !== "ok") return null;
-  return (
-    <TipLayer>
-      <section className="versus-stage relative overflow-hidden border-b border-line">
-        <h1 className="sr-only">
-          {left.identity.login} versus {right.identity.login}
-        </h1>
-        <Page className="relative grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2 pt-page-top pb-10 sm:gap-6 sm:pb-12">
-          <Corner identity={left.identity} other={right.identity.login} side="a" />
-          <span className="vs-badge rise mt-6 grid size-11 place-items-center self-center rounded-full text-xs font-bold sm:mt-0 sm:size-14 sm:text-base">VS</span>
-          <Corner identity={right.identity} other={left.identity.login} side="b" />
-        </Page>
-      </section>
-      <Page className="flex flex-col gap-section pt-page-top pb-16">
-        <section aria-labelledby="views" className="flex flex-col gap-stack">
-          <div className="flex flex-wrap items-end justify-between gap-cluster">
-            <div className="flex min-w-0 flex-col gap-1">
-              <h2 id="views" className="m-0 type-heading">
-                View by view
-              </h2>
-              <p className="m-0 type-description">A winner for each view and none overall: each counts something different.</p>
-            </div>
-            <Section quiet fallback={<Skeleton width={84} height={32} radius={2} />}>
-              <Share a={left.identity.login} b={right.identity.login} />
-            </Section>
-          </div>
-          <Section fallback={<DuelSkeleton />}>
-            <Views />
-          </Section>
-        </section>
-        <Section quiet fallback={<SectionsSkeleton />}>
-          <Sections />
-        </Section>
-        <p className="m-0 text-center type-micro">Numbers come from GitHub’s public record and the repositories commitscape has read.</p>
-      </Page>
-    </TipLayer>
-  );
-}
-
-function Corner({ identity, other, side }: { identity: Pick<Identity, "login" | "name">; other: string; side: Side }) {
-  const right = side === "b";
-  return (
-    <div className={`rise flex min-w-0 flex-col items-center gap-4 text-center sm:flex-row sm:items-start sm:gap-6 ${right ? "sm:flex-row-reverse sm:text-end" : "sm:text-start"}`}>
-      <Link to="/u/$login" params={{ login: identity.login }} className="flex flex-none rounded-full" aria-label={`@${identity.login}’s Profile`}>
-        <Face login={identity.login} name={identity.name ?? identity.login} size={72} wide={128} ring={TONE[side]} glow />
-      </Link>
-      <div className={`flex min-w-0 max-w-full flex-col items-center gap-2 sm:pt-3 ${right ? "sm:items-end" : "sm:items-start"}`}>
-        <Link to="/u/$login" params={{ login: identity.login }} className="max-w-full text-lg font-semibold tracking-snug break-words text-balance text-primary no-underline hover:underline sm:type-title">
-          {identity.name ?? identity.login}
-        </Link>
-        <div className={`flex max-w-full items-center gap-0.5 type-caption ${right ? "sm:flex-row-reverse" : ""}`}>
-          <span className="truncate font-medium">@{identity.login}</span>
-          <Change side={side} other={other} />
-        </div>
-        <Section quiet fallback={<Skeleton width={120} height={24} radius="rounded" />}>
-          <Standout side={side} />
-        </Section>
-      </div>
-    </div>
-  );
-}
-
-function Change({ side, other }: { side: Side; other: string }) {
   const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState("");
-  const login = text.trim().replace(/^@/, "");
-  const valid = isLogin(login) && login.toLowerCase() !== other.toLowerCase();
+  const put = (side: "a" | "b", login: string) => void navigate({ to: "/vs/$a/$b", params: side === "a" ? { a: login, b } : { a, b: login }, search: (s: Record<string, unknown>) => ({ w: s.w as YouSpan | undefined }) });
+  if (a.toLowerCase() === b.toLowerCase())
+    return (
+      <YouSpace title="Versus">
+        <Sheet last>
+          <SectionState icon={Swords} title="A Versus needs two people" text={`Pick someone to put next to @${a}.`} action={{ label: "Pick two people", href: "/vs" }} minHeight={360} />
+        </Sheet>
+      </YouSpace>
+    );
+  if (left.status !== "ok" || right.status !== "ok") {
+    const refused = left.status !== "ok" ? left : right;
+    const kept = left.status === "ok" ? { l: left, side: "a" as const } : right.status === "ok" ? { l: right, side: "b" as const } : null;
+    return <NoVersus words={refusal(refused as Exclude<ProfileLookup, { status: "ok" }>)} kept={kept ? { identity: kept.l.identity, side: kept.side } : null} onPick={(login) => (kept ? put(kept.side === "a" ? "b" : "a", login) : undefined)} />;
+  }
   return (
-    <Popover
-      isOpen={open}
-      onOpenChange={setOpen}
-      label="Put someone else here"
-      width={280}
-      alignment={side === "b" ? "end" : "start"}
-      content={
-        <form
-          className="flex flex-col gap-3 p-1"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!valid) return;
-            setOpen(false);
-            setText("");
-            void navigate({ to: "/vs/$a/$b", params: side === "a" ? { a: login, b: other } : { a: other, b: login } });
-          }}
-        >
-          <TextInput label={`Someone else on the ${side === "a" ? "left" : "right"}`} placeholder="a GitHub username" value={text} onChange={setText} hasAutoFocus />
-          <Button label="Compare" variant="primary" size="sm" type="submit" isDisabled={!valid} />
-        </form>
+    <YouSpace
+      title="Versus"
+      window={<YouWindow />}
+      actions={
+        <>
+          <PersonPicker label={right.identity.name ?? `@${right.identity.login}`} current={right.identity.login} not={[left.identity.login]} onPick={(login) => put("b", login)} />
+          <Section quiet fallback={<Button icon={Swords} disabled>Share</Button>}>
+            <Share a={left.identity.login} b={right.identity.login} />
+          </Section>
+        </>
       }
     >
-      <Button label="Put someone else here" isIconOnly size="sm" variant="ghost" icon={<Icon icon={Pencil} size="sm" />} tooltip="Put someone else here" />
-    </Popover>
+      <h1 className="sr-only">
+        {left.identity.login} versus {right.identity.login}
+      </h1>
+      <Section fallback={<VersusSkeleton />}>
+        <Body />
+      </Section>
+    </YouSpace>
   );
 }
 
@@ -167,25 +90,19 @@ function useVersus(): VersusFull {
   return useSuspenseQuery(versusQuery(a, b)).data;
 }
 
-function Standout({ side }: { side: Side }) {
+function Body() {
   const v = useVersus();
-  const main = v.people[side].archetypes[0];
-  const ahead = v.rows.filter((r) => r.winner === side).map((r) => r.label);
+  const span = useYouSpan();
+  const { user } = useRouteContext({ from: "__root__" });
+  const you = user?.login ?? null;
   return (
-    <div className={`fade flex max-w-full flex-col items-center gap-2 ${side === "b" ? "sm:items-end" : "sm:items-start"}`}>
-      {main && (
-        <span title={main.rule} className="max-w-full">
-          <Chip icon={<Award size={ICON.xs} aria-hidden className="flex-none" style={{ color: TONE[side] }} />} className="max-w-full">
-            <span className="truncate">{main.title}</span>
-          </Chip>
-        </span>
-      )}
-      {ahead.length > 0 && (
-        <p className="m-0 hidden max-w-88 type-description sm:block">
-          Ahead in <span className="text-primary">{ahead.join(", ").toLowerCase()}</span>
-        </p>
-      )}
-    </div>
+    <>
+      <VersusPeople v={v} you={you} />
+      <YearSideBySide v={v} span={span} you={you} />
+      <ViewByView key={span} v={v} span={span} />
+      <MonthByMonth v={v} span={span} you={you} />
+      <BothWork v={v} you={you} />
+    </>
   );
 }
 
@@ -197,6 +114,7 @@ function Share({ a, b }: { a: string; b: string }) {
     <ShareButton
       origin={origin}
       title="Share this Versus"
+      variant="secondary"
       choices={[
         {
           id: "versus",
@@ -214,79 +132,25 @@ function Share({ a, b }: { a: string; b: string }) {
   );
 }
 
-function DuelSkeleton() {
+function NoVersus({ words, kept, onPick }: { words: string; kept: { identity: Identity; side: "a" | "b" } | null; onPick: (login: string) => void }) {
   return (
-    <div className="grid overflow-hidden rounded-lg border border-line lg:grid-cols-2">
-      {Array.from({ length: 8 }, (_, i) => (
-        <div key={i} className="-mb-px flex flex-col gap-2 border-b border-line px-5 py-3.5 lg:odd:border-e">
-          <div className="flex items-center justify-between gap-3">
-            <Skeleton width={70} height={18} radius={2} index={i} />
-            <Skeleton width={110} height={12} radius={2} index={i} />
-            <Skeleton width={70} height={18} radius={2} index={i} />
+    <YouSpace title="Versus">
+      <Sheet last>
+        <div className="mx-auto flex w-full max-w-[420px] flex-col items-center gap-5 py-12 text-center">
+          {kept ? <Facing login={kept.identity.login} name={kept.identity.name ?? kept.identity.login} side={kept.side} /> : <UserX size={28} aria-hidden className="text-ink-3" />}
+          <div className="flex flex-col gap-1">
+            <h2 className="m-0 t-h2 text-ink">No Versus here</h2>
+            <p className="m-0 t-body text-ink-2 text-pretty">{words}</p>
           </div>
-          <Skeleton height={8} radius={4} index={i} />
+          {kept ? (
+            <div className="w-full text-start">
+              <PersonSearch onPick={onPick} not={[kept.identity.login]} placeholder={`Someone to put next to ${kept.identity.name ?? `@${kept.identity.login}`}`} />
+            </div>
+          ) : (
+            <Button href="/vs">Pick two people</Button>
+          )}
         </div>
-      ))}
-    </div>
-  );
-}
-
-function SectionsSkeleton() {
-  return (
-    <div className="flex flex-col gap-section">
-      <PanelSkeleton title="The last year" height={150} />
-      <PanelSkeleton title="Over the years" height={260} />
-      <div className="grid gap-gutter lg:grid-cols-2">
-        <PanelSkeleton title="Pull requests" height={360} />
-        <PanelSkeleton title="Streaks and days" height={360} />
-      </div>
-    </div>
-  );
-}
-
-function Views() {
-  const v = useVersus();
-  return (
-    <>
-      <DuelRows rows={duels(v.rows)} label="View by view" columns={2} />
-      <p className="m-0 text-center type-caption">— means not known for one of them. Lines that still run count only repositories commitscape has read.</p>
-    </>
-  );
-}
-
-function Sections() {
-  return <VersusSections v={useVersus()} />;
-}
-
-function NoVersus({ words, kept, side }: { words: string; kept: Pick<Identity, "login" | "name">; side: Side }) {
-  const navigate = useNavigate();
-  const [text, setText] = useState("");
-  const login = text.trim().replace(/^@/, "");
-  const valid = isLogin(login) && login.toLowerCase() !== kept.login.toLowerCase();
-  return (
-    <Page width="narrow" className="flex flex-col items-center gap-6 py-16 text-center">
-      <div className="flex items-center gap-4">
-        <Face login={kept.login} name={kept.name ?? kept.login} size={72} ring={TONE[side]} glow />
-        <span className="vs-badge grid size-11 place-items-center rounded-full text-xs font-bold">VS</span>
-        <span className="grid size-18 place-items-center rounded-full border-2 border-dashed border-line-strong text-2xl font-semibold text-secondary">?</span>
-      </div>
-      <h1 className="m-0 type-title">No Versus here</h1>
-      <Nothing compact title={words} words={`Put someone else next to ${kept.name ?? `@${kept.login}`}.`} />
-      <form
-        className="flex w-full max-w-md items-end gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (valid) void navigate({ to: "/vs/$a/$b", params: side === "a" ? { a: kept.login, b: login } : { a: login, b: kept.login } });
-        }}
-      >
-        <div className="min-w-0 flex-1 text-start">
-          <TextInput label="Someone else" isLabelHidden placeholder="a GitHub username" value={text} onChange={setText} hasAutoFocus />
-        </div>
-        <Button label="Compare" variant="primary" type="submit" isDisabled={!valid} />
-      </form>
-      <Link to="/vs" className="type-caption no-underline hover:text-primary hover:underline">
-        Or pick two other people
-      </Link>
-    </Page>
+      </Sheet>
+    </YouSpace>
   );
 }

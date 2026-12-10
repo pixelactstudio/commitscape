@@ -318,10 +318,10 @@ async function readWork(deps: ProfileDeps, own: string | null, signedIn: boolean
 }
 
 /** Keeps a person's Proof of Work as a link: their public items, and only the private repositories they chose. */
-export async function shareWork(db: Db, userId: string, work: Work, privateRepos: string[]): Promise<string> {
+export async function shareWork(db: Db, userId: string, work: Work, privateRepos: string[], counts = false): Promise<string> {
   if (work.scope !== "self") throw new SiteError(403, "Only the person themselves can share their Proof of Work.");
   const chosen = new Set(privateRepos.map((r) => r.toLowerCase()));
-  const items = work.items.filter((i) => !i.private || chosen.has(i.repo.toLowerCase()));
+  const items = work.items.flatMap((i) => (!i.private || chosen.has(i.repo.toLowerCase()) ? [i] : counts ? [{ ...i, repo: "", title: "", url: "", number: null, sha: null }] : []));
   const id = randomId();
   await db.insert(proofs).values({ id, login: work.login.toLowerCase(), userId, data: JSON.stringify({ ...work, items, scope: "public", shared: id }), createdAt: now() });
   return id;

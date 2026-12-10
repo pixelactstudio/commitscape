@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
-import { inArray } from "drizzle-orm";
-import { key, type Lookup, type Org, type OrgRow, type People, type PersonCommits, type Vitals } from "@commitscape/data";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { isGathering, key, worthALook, type Dependencies, type Finding, type Holder, type Lookup, type Org, type OrgRow, type People, type PersonCommits, type Vitals, type Waiting, type WorthInput } from "@commitscape/data";
 import { cachedGet, now, repoId, schema } from "@commitscape/server";
 import { apiOf } from "./github";
 import { SiteError } from "./http";
@@ -16,6 +16,8 @@ const AT_ONCE = 8;
 
 const VITALS_KEY = key("/api/vitals", {});
 const PEOPLE_KEY = key("/api/people", { window: "90d" });
+const YEAR_PEOPLE_KEY = key("/api/people", { window: "1y" });
+const DEPS_KEY = key("/api/deps", {});
 
 export const SIGN_IN_AGAIN = "Sign in again so commitscape can ask GitHub with your account.";
 
@@ -24,7 +26,7 @@ export type AccountKind = "organization" | "user";
 export type OrgAnswer =
   | { state: "sign_in"; words: string }
   | { state: "not_found"; owner: string }
-  | { state: "ok"; org: Org; kind: AccountKind; mine: boolean; more: boolean };
+  | { state: "ok"; org: Org; kind: AccountKind; mine: boolean; more: boolean; languages: Record<string, string | null>; building: string[]; worth: Finding[] | null };
 
 export type ReadAll =
   | { state: "sign_in"; words: string }
@@ -33,7 +35,7 @@ export type ReadAll =
 
 export type MyOrgs = { state: "sign_in"; words: string } | { state: "ok"; orgs: { login: string; avatar: string | null }[] };
 
-type Listed = { name: string; full_name: string; private: boolean; archived: boolean; pushed_at: string | null };
+type Listed = { name: string; full_name: string; private: boolean; archived: boolean; pushed_at: string | null; language?: string | null };
 
 type Asking = { userId: string; token: string };
 
@@ -108,16 +110,59 @@ function peopleOf(answer: unknown): PersonCommits[] {
   return rows.slice(0, ORG_PEOPLE).map((p) => ({ person: p.person, commits: p.commits }));
 }
 
-async function rowOf(deps: Deps, viewer: Viewer, repo: Listed, built: boolean): Promise<OrgRow> {
+type Read = { row: OrgRow; worth: WorthInput | null };
+
+function holderOf(answer: unknown): { holder: Holder | null; people: number } {
+  const p = answer as People | null;
+  if (!p || isGathering(p)) return { holder: null, people: 0 };
+  const top = p.bus_factor?.people[0];
+  const total = p.people.reduce((n, r) => n + r.commits, 0);
+  const row = top ? p.people.find((r) => r.person.id === top.person.id) : undefined;
+  return { holder: top && total > 0 ? { name: top.person.name, state: row?.state ?? null, share: top.commits / total, last: row?.last_commit ?? null } : null, people: p.people.length };
+}
+
+function vulnerableOf(answer: unknown): WorthInput["vulnerable"] {
+  const d = answer as Dependencies | null;
+  if (!d || isGathering(d) || !Array.isArray(d.packages)) return [];
+  return d.packages.filter((x) => x.vulns.length > 0).map((x) => ({ name: x.name, resolved: x.resolved, wanted: x.wanted, vulns: x.vulns }));
+}
+
+async function rowOf(deps: Deps, viewer: Viewer, repo: Listed, built: boolean): Promise<Read> {
   const [owner = "", name = repo.name] = repo.full_name.split("/");
   const row: OrgRow = { name: repo.name, remote: repo.full_name, private: repo.private, archived: repo.archived, pushed_at: unix(repo.pushed_at), built, vitals: null, people: [] };
-  if (!built) return row;
+  if (!built) return { row, worth: null };
   try {
     const [vitals, people] = await Promise.all([reportEntry(deps, viewer, owner, name, VITALS_KEY, false), reportEntry(deps, viewer, owner, name, PEOPLE_KEY, false)]);
-    return { ...row, vitals: (vitals as Vitals | null) ?? null, people: peopleOf(people) };
+    const v = (vitals as Vitals | null) ?? null;
+    const read = { ...row, vitals: v, people: peopleOf(people) };
+    if (!v) return { row: read, worth: null };
+    const [year, packages] = await Promise.all([v.bus_factor === 1 ? reportEntry(deps, viewer, owner, name, YEAR_PEOPLE_KEY, false).catch(() => null) : null, reportEntry(deps, viewer, owner, name, DEPS_KEY, false).catch(() => null)]);
+    const { holder, people: count } = holderOf(year);
+    return { row: read, worth: { repo: repo.full_name, name: repo.name, vitals: v, holder, people: count, vulnerable: vulnerableOf(packages) } };
   } catch {
-    return row;
+    return { row, worth: null };
   }
+}
+
+async function waitingOf(deps: Deps, ids: string[]): Promise<Map<string, Waiting>> {
+  if (ids.length === 0) return new Map();
+  const { pullRequests } = schema;
+  const rows = await deps.db
+    .select({ repoId: pullRequests.repoId, open: sql<number>`count(*)::int`, oldest: sql<number>`min(${pullRequests.createdAt})` })
+    .from(pullRequests)
+    .where(and(inArray(pullRequests.repoId, ids), eq(pullRequests.state, "OPEN")))
+    .groupBy(pullRequests.repoId);
+  return new Map(rows.map((r) => [r.repoId, { open: Number(r.open), oldest: Number(r.oldest) }]));
+}
+
+async function buildingOf(deps: Deps, ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const { builds } = schema;
+  const rows = await deps.db
+    .select({ repoId: builds.repoId })
+    .from(builds)
+    .where(and(inArray(builds.repoId, ids), inArray(builds.state, ["queued", "running"])));
+  return [...new Set(rows.map((r) => r.repoId))];
 }
 
 /** An organisation's or user's repositories as the signed-in viewer's GitHub token lists them, each with its Vitals and people of the last 90 days where commitscape has a Report the viewer may read. Never asks with the Site's token. */
@@ -137,8 +182,16 @@ export async function orgOf(deps: Deps, viewer: Viewer, owner: string): Promise<
         .where(inArray(schema.repositories.id, ids))
     : [];
   const built = new Set(reported.filter((r) => r.reportKey).map((r) => r.id));
-  const rows = await inTurn(listed.repos, (r) => rowOf(deps, viewer, r, built.has(r.full_name.toLowerCase())));
-  return { state: "ok", org: { owner, read_at: now(), rows }, kind: listed.kind, mine: listed.mine, more: listed.more };
+  const read = await inTurn(listed.repos, (r) => rowOf(deps, viewer, r, built.has(r.full_name.toLowerCase())));
+  const rows = read.map((r) => r.row);
+  const readable = read.flatMap((r) => (r.worth ? [r.worth] : []));
+  const at = now();
+  const worth = await waitingOf(deps, readable.map((w) => w.repo.toLowerCase()))
+    .then((waiting) => worthALook(readable.map((w) => ({ ...w, waiting: waiting.get(w.repo.toLowerCase()) ?? null })), at))
+    .catch(() => null);
+  const building = await buildingOf(deps, ids).catch(() => []);
+  const languages = Object.fromEntries(listed.repos.map((r) => [r.full_name, r.language ?? null]));
+  return { state: "ok", org: { owner, read_at: at, rows }, kind: listed.kind, mine: listed.mine, more: listed.more, languages, building, worth };
 }
 
 /** Queues Builds of up to twenty of an account's unread, unarchived repositories through the usual Build requests and their limits; a private one commitscape's GitHub App is not installed on is named in `connect`. */

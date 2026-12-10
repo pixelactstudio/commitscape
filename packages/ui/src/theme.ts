@@ -5,8 +5,8 @@ import { neutralTheme } from "@astryxdesign/theme-neutral";
 import { MOTION } from "./design/tokens";
 import type { Mode } from "./mode";
 
-const SANS = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
-const MONO = "ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace";
+const SANS = "'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+const MONO = "'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace";
 
 
 const syntax = defineSyntaxTheme({
@@ -37,15 +37,15 @@ const syntax = defineSyntaxTheme({
 const defined = defineTheme({
   name: "commitscape",
   extends: neutralTheme,
-  color: { accent: ["#0f7a37", "#3ccf74"], neutralStyle: "cool" },
+  color: { accent: ["#623cdb", "#9479f0"], neutralStyle: "cool" },
   typography: {
-    scale: { base: 14, ratio: 1.2 },
-    body: { family: "InterVariable", fallbacks: SANS, weight: "normal" },
-    heading: { family: "InterVariable", fallbacks: SANS, weight: "semibold", weights: { 1: "semibold", 2: "semibold", 3: "semibold", 4: "semibold", 5: "semibold", 6: "semibold" } },
-    code: { family: "JetBrains Mono Variable", fallbacks: MONO, weight: "normal" },
+    scale: { base: 13, ratio: 1.2 },
+    body: { family: "Geist Variable", fallbacks: SANS, weight: "normal" },
+    heading: { family: "Geist Variable", fallbacks: SANS, weight: "semibold", weights: { 1: "semibold", 2: "semibold", 3: "semibold", 4: "semibold", 5: "semibold", 6: "semibold" } },
+    code: { family: "Geist Mono Variable", fallbacks: MONO, weight: "normal" },
   },
   motion: { ...MOTION, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-  radius: { base: 4, multiplier: 1 },
+  radius: { base: 6, multiplier: 1 },
   syntax,
   tokens: {
     "--color-background-body": "var(--color-bg-page)",

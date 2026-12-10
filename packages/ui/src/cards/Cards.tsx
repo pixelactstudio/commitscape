@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
-import { ordinal, type CardImages, type ProfileCardData, type ProfileRepo, type StandingCardData, type VersusCardData, type ArchetypeCardData, type AchievementCardData, type WrappedCardData } from "@commitscape/data";
+import { ordinal, type CardImages, type ProfileCardData, type ProfileRepo, type StandingCardData, type VersusCardData, type ArchetypeCardData, type AchievementCardData } from "@commitscape/data";
 import { compact, grouped, many } from "../format";
 import { STILL, type Paint } from "./paint";
 import { versusValue } from "./values";
 import { clip, glass, inner, STAR } from "./parts";
-import { calendarSize, CELL, GAP, languagesSize, repositoriesSize, STANDING_SIZE, SURVIVAL_SIZE, TOTALS_SIZE, versusSize, ARCHETYPE_SIZE, ACHIEVEMENT_SIZE, WRAPPED_CALENDAR_SIZE } from "./sizes";
+import { calendarSize, CELL, GAP, languagesSize, repositoriesSize, STANDING_SIZE, SURVIVAL_SIZE, TOTALS_SIZE, versusSize, ARCHETYPE_SIZE, ACHIEVEMENT_SIZE } from "./sizes";
 import { alpha, lookOf, mix, type CardStyle, type Look } from "./style";
 import type { CardTheme, Tokens } from "./tokens";
 
@@ -660,95 +660,6 @@ export function AchievementCard({ data, theme, paint, images, site, style }: Car
         <Avatar look={look} src={images[data.identity.login.toLowerCase()]} size={24} />
         <span style={{ fontSize: 14, fontWeight: 600, marginLeft: 9, color: paint.mark("rise", t.text, 240) }}>{data.identity.name ?? data.identity.login}</span>
       </div>
-    </Shell>
-  );
-}
-
-function yearCells(t: Tokens, paint: Paint, data: WrappedCardData, cell: number, gap: number, delay: number) {
-  const { firstDay, days } = data.calendar;
-  const offset = (firstDay + 4) % 7;
-  const weeks = Math.ceil((days.length + offset) / 7);
-  const sorted = days.filter((n) => n > 0).sort((a, b) => a - b);
-  const q = (p: number) => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] ?? 1;
-  const bounds = [q(0.25), q(0.5), q(0.75), Infinity];
-  return (
-    <div style={{ display: "flex" }}>
-      {Array.from({ length: weeks }, (_, w) => (
-        <div key={w} style={{ display: "flex", flexDirection: "column", marginRight: gap }}>
-          {Array.from({ length: 7 }, (_, d) => {
-            const i = w * 7 + d - offset;
-            const n = days[i];
-            if (n === undefined) return <div key={d} style={{ display: "flex", width: cell, height: cell, marginBottom: gap }} />;
-            const s = stepOf(n, bounds);
-            const colour = s < 0 ? t.empty : (t.ramp[s] ?? t.ramp[3]);
-            return <div key={d} style={{ display: "flex", width: cell, height: cell, marginBottom: gap, borderRadius: cell / 4, background: s < 0 ? colour : paint.mark("fill", colour, delay + w * 14 + d * 4) }} />;
-          })}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** The Wrapped Card's pull request number: the merged ones when every pull request was read, at least those read so far, or else the ones opened, which GitHub counts itself. */
-export function mergedStat(data: Pick<WrappedCardData, "prsMerged" | "prsOpened" | "complete">): [string, string] {
-  if (data.complete) return [grouped(data.prsMerged), "pull requests merged"];
-  if (data.prsMerged > 0) return [`${grouped(data.prsMerged)}+`, "pull requests merged"];
-  return [grouped(data.prsOpened), "pull requests opened"];
-}
-
-/** A person's year across GitHub, for posting: the year, its numbers and its calendar. */
-export function WrappedCard({ data, theme, paint, images, style }: CardProps<WrappedCardData>) {
-  const look = lookOf(theme, style);
-  const t = look.t;
-  const stats: [string, string][] = [
-    [grouped(data.contributions), "contributions"],
-    mergedStat(data),
-    [grouped(data.reviews), "reviews given"],
-    [many(data.longestStreak, "day", "days"), "longest streak"],
-  ];
-  return (
-    <div style={{ display: "flex", flexDirection: "column", width: 1200, height: 630, padding: "56px 64px 44px", backgroundColor: t.bg, ...paper(look, 1200, 630), fontFamily: font, color: t.text, boxSizing: "border-box" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ display: "flex", alignItems: "center" }}>
-          <Avatar look={look} src={images[data.login.toLowerCase()]} size={72} />
-          <div style={{ display: "flex", flexDirection: "column", marginLeft: 20 }}>
-            <span style={{ fontSize: 34, fontWeight: 700, letterSpacing: -0.8, color: paint.mark("rise", t.text, 0) }}>{data.name ?? data.login}</span>
-            <span style={{ fontSize: 20, color: paint.mark("rise", t.muted, 60) }}>{`@${data.login}'s year on GitHub`}</span>
-          </div>
-        </div>
-        <span style={{ fontSize: 96, fontWeight: 700, letterSpacing: -4, color: paint.mark("rise", t.accent, 120) }}>{String(data.year)}</span>
-      </div>
-      <div style={{ display: "flex", marginTop: 28, gap: 14 }}>
-        {stats.map(([value, label], i) => (
-          <div key={label} style={{ display: "flex", flexDirection: "column", flexGrow: 1, flexBasis: 0, padding: "16px 20px", borderRadius: inner(look, 4), ...glass(look, i === 0) }}>
-            <span style={{ fontSize: 48, fontWeight: 700, letterSpacing: -2, lineHeight: 1.1, color: paint.mark("rise", i === 0 ? t.accent : t.text, 200 + i * 90) }}>{value}</span>
-            <span style={{ fontSize: 19, marginTop: 4, color: paint.mark("rise", t.muted, 240 + i * 90) }}>{label}</span>
-          </div>
-        ))}
-      </div>
-      <div style={{ display: "flex", marginTop: 30 }}>{yearCells(t, paint, data, 15, 4, 500)}</div>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: "auto" }}>
-        <span style={{ fontSize: 20, color: t.muted }}>{[data.languages[0] ? `mostly ${data.languages[0].name}` : null, data.repositories[0] && !data.repositories[0].private ? `most in ${data.repositories[0].repo}` : null, data.busiest ? `busiest on ${data.busiest.day}` : null].filter(Boolean).join(" · ")}</span>
-        <div style={{ display: "flex", alignItems: "center" }}>
-          <img src={LOGO} width={30} height={30} style={{ borderRadius: 8 }} />
-          <span style={{ marginLeft: 10, fontSize: 22, fontWeight: 700 }}>commitscape</span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** A person's year, a square a day. */
-export function WrappedCalendarCard({ data, theme, paint, site, style }: CardProps<WrappedCardData>) {
-  const look = lookOf(theme, style);
-  const t = look.t;
-  return (
-    <Shell look={look} paint={paint} {...WRAPPED_CALENDAR_SIZE} site={site} login={data.login} padX={30}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <span style={{ fontSize: 19, fontWeight: 700, letterSpacing: -0.3, color: paint.mark("rise", t.text, 0) }}>{`${grouped(data.contributions)} contributions in ${data.year}`}</span>
-        <span style={{ fontSize: 12, color: paint.mark("rise", t.muted, 60) }}>{`${many(data.activeDays, "active day", "active days")} · longest streak ${many(data.longestStreak, "day", "days")}`}</span>
-      </div>
-      <div style={{ display: "flex", marginTop: 20 }}>{yearCells(t, paint, data, CELL, GAP, 200)}</div>
     </Shell>
   );
 }

@@ -1,9 +1,13 @@
-import type { SearchableItem, SearchSource } from "@astryxdesign/core/Typeahead";
 import type { Route } from "./route";
 
-export type Jump = SearchableItem<{ group: string; to: Partial<Route>; login?: string | null; hint?: string; file?: string }>;
+export type JumpData = { group: string; to: Partial<Route>; login?: string | null; hint?: string; meta?: string; file?: string };
 
-export function jumpSource(items: Promise<Jump[]>): SearchSource<Jump> {
+export type Jump = { id: string; label: string; auxiliaryData?: JumpData };
+
+export type JumpSource = { bootstrap(): Promise<Jump[]>; search(query: string): Promise<Jump[]> };
+
+/** Where ⌘K can go in a Report: the screens before anything is typed, then everything whose name holds every word typed, names that begin with the first word first, and the commits that mention it. */
+export function jumpSource(items: Promise<Jump[]>): JumpSource {
   const shown = (list: Jump[]) => list.slice(0, 60);
   return {
     bootstrap: async () => shown((await items).filter((i) => i.auxiliaryData?.group === "Screens")),

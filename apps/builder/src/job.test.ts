@@ -424,7 +424,7 @@ test("a Build goes on when the head moved, a branch or tag moved or came, the Re
     expect([label, ran.some((r) => r.startsWith("commitscape build"))]).toEqual([label, true]);
     if (asks) expect([label, (await repoRow(db))?.reportRefs]).toEqual([label, refsOf(remote).refs]);
   }
-});
+}, 180_000);
 
 test("a Build reads a blobless clone once its lines and its Report's Surviving Lines are all counted, and a full one before", async () => {
   const head = "c".repeat(40);

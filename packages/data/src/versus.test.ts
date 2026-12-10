@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { ProfileRepo } from "./profile";
-import { betweenOf, sharedRepositories, versusRows, type VersusSide } from "./versus";
+import { betweenOf, sharedRepositories, versusRows, windowRows, windowTotals, type VersusSide } from "./versus";
 
 const totals = (over: Record<string, number | null>) => ({ prsOpened: 0, prsMerged: 0, prsClosed: 0, prsOpen: 0, reviews: 0, commits: 0, issues: 0, hidden: 0, linesAdded: 0, linesRemoved: 0, hoursToMerge: null, activeDays: 0, longestStreak: 0, currentStreak: 0, contributions: 0, ...over });
 
@@ -37,4 +37,14 @@ test("between two people: each one's reviews of the other, from either Profile, 
   const bo = { identity: { login: "bo" }, partners: [{ login: "ada", avatar: "", reviewedTheirs: 3, reviewedYours: 2 }] };
   expect(betweenOf(ada as never, bo as never)).toEqual({ aReviewedB: 4, bReviewedA: 3 });
   expect(betweenOf(ada as never, { identity: { login: "cy" }, partners: [] } as never)).toBeNull();
+});
+
+test("a Window's totals, worked out by hand: the calendar's days in it, the longest run of them, and the pull requests merged in it", () => {
+  const at = 20_010 * 86_400 + 3600;
+  const pr = (merged: string, created: string, additions: number) => ({ repo: "a/b", number: 1, title: "", state: "MERGED" as const, createdAt: created, mergedAt: merged, additions, deletions: 0, private: false, stars: 0 });
+  const day = (d: number, h = 12) => new Date((d * 86_400 + h * 3600) * 1000).toISOString();
+  const p = { calendar: { firstDay: 20_000, days: [5, 0, 1, 1, 1, 0, 2, 3, 0, 0, 4] }, prs: [pr(day(20_009), day(20_009, 2), 10), pr(day(20_008), day(20_007), 30), pr(day(20_001), day(20_000), 99)], read: { prs: 3, prsTotal: 3, requests: 0, complete: true } };
+  expect(windowTotals(p, 5, at)).toEqual({ contributions: 9, activeDays: 3, longestStreak: 2, prsMerged: 2, linesAdded: 40, hoursToMerge: 17 });
+  expect(windowTotals({ ...p, prs: [], read: { ...p.read, complete: false } }, 5, at).prsMerged).toBeNull();
+  expect(windowRows(windowTotals(p, 5, at), windowTotals(p, 11, at)).map((r) => r.winner)).toEqual(["b", "b", "b", "b", "b", "a"]);
 });

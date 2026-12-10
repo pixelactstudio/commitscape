@@ -1,399 +1,464 @@
-import { Button } from "@astryxdesign/core/Button";
-import { Icon } from "@astryxdesign/core/Icon";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { Spinner } from "@astryxdesign/core/Spinner";
-import type { ReactNode } from "react";
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { Briefcase, Building2, ChevronRight, Eye, EyeOff, GitBranch, GitFork, GitMerge, GitPullRequest, Hash, Image as ImageIcon, Lock, Plus, Settings, Sparkles, Star, Swords, Tag, Upload, type LucideIcon } from "lucide-react";
-import type { PrivateShow } from "@commitscape/data";
-import { PRODUCT } from "@commitscape/data";
-import { Chip, Face, grouped, LangDot, many, Meter, Page, PageHead, Panel, PanelSkeleton, Stat, Surface } from "@commitscape/ui";
-import { ICON } from "@commitscape/ui/design";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { Section } from "#/components/Boundary";
-import { Lookup } from "#/components/Lookup";
-import { setPrivateWork } from "#/functions/dashboard";
-import { dashboardQuery, myOrgsQuery, profileQuery } from "#/lib/queries";
-import { useToast } from "#/lib/toast";
+import { useState, type ComponentType, type ReactNode } from "react";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { Award, Eye, GitBranch, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hash, MessageSquareWarning, ShieldAlert, Star, Tag, ThumbsUp, Upload, UserRound, Zap, type LucideProps } from "lucide-react";
+import { PRODUCT, type Profile } from "@commitscape/data";
+import { compact, grouped } from "@commitscape/ui";
+import {
+  Badge,
+  Cell,
+  Col,
+  Delta,
+  Fact,
+  HeatScale,
+  Hero,
+  Ledger,
+  Meter,
+  MoreLink,
+  PersonCell,
+  Rows,
+  SecHead,
+  Section,
+  SectionState,
+  Segmented,
+  Skel,
+  SkelBars,
+  SkelLedger,
+  SkelRows,
+  Th,
+  Tr,
+} from "@commitscape/ui/sheet";
+import { Section as Part } from "#/components/Boundary";
+import { useHydrated } from "#/lib/hydrated";
+import { YouSpace } from "#/components/YouSpace";
+import { YouWindow } from "#/components/YouWindow";
+import { useYouSpan, youSearch, type YouSpan } from "#/lib/you-span";
+import { Calendar } from "#/components/you/Calendar";
+import { beforeIn, busiest, daysIn, nextAchievements, shortDay, streaks } from "#/components/you/days";
+import { WhereYouStand } from "#/components/you/Standing";
+import { dashboardQuery, engineQuery, needsQuery, profileQuery, traitsQuery, youWindowQuery } from "#/lib/queries";
 
 export const Route = createFileRoute("/dashboard")({
+  staticData: { frame: "you" },
+  validateSearch: youSearch,
   beforeLoad: ({ context }) => {
     if (!context.user) throw redirect({ to: "/sign-in", search: { next: "/dashboard" } });
   },
-  loader: ({ context }) => {
+  loaderDeps: ({ search }) => ({ w: search.w }),
+  loader: ({ context, deps }) => {
+    const login = context.user?.login;
     void context.queryClient.prefetchQuery(dashboardQuery());
-    void context.queryClient.prefetchQuery(myOrgsQuery());
+    void context.queryClient.prefetchQuery(needsQuery());
+    if (login) {
+      void context.queryClient.prefetchQuery(profileQuery(login));
+      void context.queryClient.prefetchQuery(youWindowQuery(login, deps.w ?? "1y"));
+    }
   },
-  head: () => ({ meta: [{ title: `Dashboard · ${PRODUCT}` }] }),
-  component: Dashboard,
+  head: () => ({ meta: [{ title: `Home · ${PRODUCT}` }] }),
+  component: Home,
 });
 
-const YEAR = new Date().getUTCFullYear();
+const SPAN_TITLE: Record<YouSpan, string> = { "30d": "Your 30 days, a square a day", "90d": "Your 90 days, a square a day", "1y": "Your year, a square a day", all: "Every year, a square a day" };
+const BEFORE: Record<YouSpan, string> = { "30d": "on the 30 days before", "90d": "on the 90 days before", "1y": "on the 12 months before", all: "" };
 
-type Data = Awaited<ReturnType<ReturnType<typeof dashboardQuery>["queryFn"] & {}>>;
+function today(): string {
+  return new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+}
 
-function Dashboard() {
+function Home() {
   const { user } = Route.useRouteContext();
   const login = user?.login ?? null;
+  const span = useYouSpan();
   return (
-    <Page className="flex flex-col gap-gutter pb-section">
-      <PageHead
-        eyebrow="Dashboard"
-        title={user?.name ?? login ?? "You"}
-        description="Your numbers, the repositories you let commitscape read and what happened in them, and what your Profile shows of your private work."
-        media={login ? <Face login={login} name={user?.name ?? login} size={64} /> : undefined}
-        actions={
-          <>
-            {login && <Button label="Open your Profile" variant="primary" icon={<Icon icon={Eye} size="sm" />} href={`/u/${login}`} />}
-            <Button label="Settings" variant="secondary" icon={<Icon icon={Settings} size="sm" />} href="/me" />
-          </>
-        }
-      />
-      {login && (
-        <Section fallback={<NumbersSkeleton />}>
-          <YourNumbers login={login} />
+    <YouSpace title="Home" window={<YouWindow />} actions={<span className="hidden t-body text-ink-3 xl:inline">{today()}</span>}>
+      {login ? (
+        <Part fallback={<HeroSkeleton />}>
+          <YourYear login={login} span={span} />
+        </Part>
+      ) : (
+        <Section>
+          <SectionState title="GitHub has not told us your username yet" text="Sign out and in again so commitscape can read your work." />
         </Section>
       )}
-      {login && <Shortcuts login={login} />}
-      <Section fallback={<Skeletons />}>
-        <Body />
+      <Section>
+        <Col w={560}>
+          <SecHead title="Needs you" sub="Across your repositories, most pressing first." />
+          <Part fallback={<SkelRows n={4} />}>
+            <NeedsYou />
+          </Part>
+        </Col>
+        <Col>
+          <Part fallback={<SkelRows n={5} avatar={false} />}>
+            <WhatChanged login={login} />
+          </Part>
+        </Col>
       </Section>
       {login && (
-        <Section fallback={<PanelSkeleton title="Your organisations" height={160} />}>
-          <Organisations login={login} />
+        <Section className="lg:flex-col! lg:gap-4!">
+          <SecHead title="Where you stand" sub="Your place in each view of each repository, with the number behind it. Never combined into one score." right={<MoreLink href={`/u/${login}#standings`}>All Standings</MoreLink>} />
+          <Part fallback={<SkelRows n={4} avatar={false} />}>
+            <WhereYouStand login={login} you />
+          </Part>
         </Section>
       )}
-    </Page>
+      {login && (
+        <Section last>
+          <Col w={560}>
+            <SecHead title="Review partners" sub="Whose pull requests you reviewed, and who reviewed yours." />
+            <Part fallback={<SkelRows n={4} />}>
+              <Partners login={login} />
+            </Part>
+          </Col>
+          <Col>
+            <SecHead title="Next Achievements" sub="The closest ones, with how far along you are." right={<MoreLink href={`/u/${login}#achievements`}>All</MoreLink>} />
+            <Part fallback={<SkelRows n={3} avatar={false} />}>
+              <NextAchievements login={login} />
+            </Part>
+          </Col>
+        </Section>
+      )}
+    </YouSpace>
   );
 }
 
-const NUMBERS = 5;
-
-function NumbersSkeleton() {
+function HeroSkeleton() {
   return (
-    <Surface className="overflow-hidden" aria-hidden>
-      <div className="-me-px -mb-px grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
-        {Array.from({ length: NUMBERS }, (_, i) => (
-          <div key={i} className="flex flex-col gap-2 border-e border-b border-line p-panel">
-            <Skeleton height={28} width="50%" radius={2} index={i} />
-            <Skeleton height={14} width="70%" radius={1} index={i} />
-          </div>
-        ))}
+    <Section>
+      <SkelLedger />
+      <div className="flex flex-1 flex-col gap-4">
+        <Skel w={220} h={16} />
+        <SkelBars n={53} h={180} />
       </div>
-    </Surface>
+    </Section>
   );
 }
 
-function YourNumbers({ login }: { login: string }) {
-  const profile = useSuspenseQuery(profileQuery(login)).data;
-  const t = profile.totals;
-  const cells: [string, string, string][] = [
-    [grouped(t.prsMerged), "Pull requests merged", t.prsOpened > 0 ? `${Math.round((t.prsMerged * 100) / t.prsOpened)}% of ${grouped(t.prsOpened)} opened` : "none opened yet"],
-    [grouped(t.reviews), "Reviews given", "on other people’s pull requests"],
-    [grouped(t.commits), "Commits", t.hidden > 0 ? `with ${grouped(t.hidden)} private contributions` : "as GitHub counts them"],
-    [grouped(t.activeDays), "Active days", `${many(t.contributions, "contribution", "contributions")} in all`],
-    [`${grouped(t.currentStreak)} ${t.currentStreak === 1 ? "day" : "days"}`, t.currentStreak > 0 ? "Streak now" : "No streak today", `longest ${many(t.longestStreak, "day", "days")}`],
-  ];
+function YourYear({ login, span }: { login: string; span: YouSpan }) {
+  const { data: profile } = useSuspenseQuery(profileQuery(login));
+  const hydrated = useHydrated();
+  const figuresQuery = useQuery({ ...youWindowQuery(login, span), enabled: hydrated });
+  const engineAnswer = useQuery({ ...engineQuery(login), enabled: hydrated });
+  const figures = hydrated ? figuresQuery.data : undefined;
+  const engine = hydrated ? engineAnswer.data : undefined;
+  const days = daysIn(profile.calendar, span === "all" ? "1y" : span);
+  const all = span === "all";
+  const inWindow = daysIn(profile.calendar, span);
+  const contributions = inWindow.days.reduce((a, b) => a + b, 0);
+  const active = inWindow.days.filter((n) => n > 0).length;
+  const runs = streaks(inWindow);
+  const peak = busiest(inWindow);
+  const before = beforeIn(profile.calendar, span);
+  const delta = before && before > 0 ? ((contributions - before) * 100) / before : null;
+  const value = (n: number | null | undefined) => (n === null || n === undefined ? "–" : grouped(n));
+  const repos = profile.repositories.length;
   return (
-    <section aria-label="Your numbers" className="flex flex-col gap-2">
-      <Surface className="overflow-hidden">
-        <div className="-me-px -mb-px grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 [&>:last-child:nth-child(odd)]:col-span-2 sm:[&>:last-child:nth-child(odd)]:col-span-1">
-          {cells.map(([value, label, note]) => (
-            <div key={label} className="border-e border-b border-line p-panel">
-              <Stat value={value} label={label} note={note} />
-            </div>
-          ))}
+    <Hero
+      ledger={
+        <Ledger
+          label="Contributions in the Window"
+          figure={grouped(contributions)}
+          below={!all && delta !== null ? <Delta value={delta} unit="%" against={BEFORE[span]} /> : undefined}
+          rows={[
+            { label: "Pull requests merged", value: value(figures?.prsMerged) },
+            { label: "Reviews given", value: value(figures?.reviews) },
+            { label: "Commits", value: value(figures?.commits) },
+            { label: "Active days", value: grouped(active), aux: `of ${grouped(inWindow.days.length)}` },
+            { label: "Surviving Lines", value: engine?.surviving != null ? compact(engine.surviving) : "–", explain: "Lines of yours at the heads of the repositories commitscape has read, that blame still gives to you." },
+          ]}
+        />
+      }
+      head={<SecHead title={SPAN_TITLE[span]} sub={`Commits, pull requests, reviews and issues${repos > 0 ? ` across ${repos} ${repos === 1 ? "repository" : "repositories"}` : ""}${all ? ", the last 12 months drawn" : ""}.`} />}
+      chart={contributions === 0 && !all ? <SectionState title="No contributions in this Window" text="GitHub counts none for these days. Try a longer Window." minHeight={150} /> : <Calendar days={days} label={`Contributions a day, ${grouped(contributions)} in all`} />}
+      foot={
+        <>
+          {runs.longest && <Fact label="Longest streak" value={`${runs.longest.length} ${runs.longest.length === 1 ? "day" : "days"}`} aux={runs.longest.length > 1 ? `${shortDay(runs.longest.from)} – ${shortDay(runs.longest.to)}` : shortDay(runs.longest.from)} />}
+          {runs.current && <Fact label="Current streak" value={`${runs.current.length} ${runs.current.length === 1 ? "day" : "days"}`} aux={`since ${shortDay(runs.current.from)}`} />}
+          {peak && <Fact label="Busiest day" value={grouped(peak.n)} aux={shortDay(peak.day)} />}
+        </>
+      }
+      footRight={<HeatScale low="1" high={`${grouped(Math.max(1, ...days.days))} a day`} />}
+    />
+  );
+}
+
+type Icon = ComponentType<LucideProps>;
+
+type Need = Awaited<ReturnType<ReturnType<typeof needsQuery>["queryFn"] & {}>>["items"][number];
+
+const NEED_SHOWN = 6;
+
+function ago(seconds: number): string {
+  const s = Math.max(0, Math.floor(Date.now() / 1000) - seconds);
+  if (s < 3600) return `${Math.max(1, Math.round(s / 60))}m ago`;
+  if (s < 86_400) return `${Math.round(s / 3600)}h ago`;
+  return `${Math.round(s / 86_400)}d ago`;
+}
+
+const repoName = (id: string) => id.split("/")[1] ?? id;
+const fileName = (path: string) => path.split("/").at(-1) ?? path;
+
+function needView(n: Need): { icon: Icon; kind: string; title: ReactNode; meta: string; href: string; action?: string; badge?: ReactNode } {
+  switch (n.kind) {
+    case "review":
+      return { icon: GitPullRequestArrow, kind: "Review requested", title: n.title, meta: `#${n.number} in ${repoName(n.repo)}${n.who ? `, by ${n.who}` : ""}, ${ago(n.at)}`, href: n.url, action: "Review" };
+    case "changes":
+      return { icon: MessageSquareWarning, kind: "Changes requested", title: n.title, meta: `#${n.number} in ${repoName(n.repo)}${n.who ? `, by ${n.who}` : ""}, ${ago(n.at)}`, href: n.url, action: "Open" };
+    case "approved":
+      return { icon: ThumbsUp, kind: "Approved, not merged", title: n.title, meta: `#${n.number} in ${repoName(n.repo)}${n.who ? `, by ${n.who}` : ""}, ${ago(n.at)}`, href: n.url, action: "Open" };
+    case "vulnerable":
+      return {
+        icon: ShieldAlert,
+        kind: "Vulnerable dependency",
+        title: `${n.name}${n.version ? ` ${n.version}` : ""}`,
+        meta: `in ${repoName(n.repo)}${n.fixed ? `, fixed in ${n.fixed}` : ", no fixed version yet"}`,
+        href: `/gh/${n.repo}?screen=deps`,
+        badge: <Badge tone={n.severity === "critical" || n.severity === "high" ? "gone" : n.severity === "medium" ? "quiet" : undefined}>{n.severity === "unknown" ? "Unrated" : n.severity[0]?.toUpperCase() + n.severity.slice(1)}</Badge>,
+      };
+    case "hotspot":
+      return { icon: Zap, kind: "Hotspot without an owner", title: fileName(n.path), meta: `in ${repoName(n.repo)}. ${n.owner} is Gone; ${grouped(n.yours)} of its ${grouped(n.commits)} commits are yours`, href: `/gh/${n.repo}?screen=risk` };
+  }
+}
+
+function NeedsYou() {
+  const { data } = useSuspenseQuery(needsQuery());
+  const [all, setAll] = useState(false);
+  if (data.items.length === 0)
+    return data.github === "failed" ? (
+      <SectionState kind="error" title="GitHub could not be asked" text="Review requests are read from GitHub with your sign-in. The rest of the list is clear." minHeight={200} />
+    ) : (
+      <SectionState kind="clear" title="Nothing needs you" text="No reviews wait on you, no dependency you maintain is vulnerable and every Hotspot you work in has an owner." minHeight={200} />
+    );
+  const shown = all ? data.items : data.items.slice(0, NEED_SHOWN);
+  return (
+    <div className="flex flex-col">
+      <span className="sr-only">{data.items.length} things need you</span>
+      <Rows label="What needs you">
+        {shown.map((n, i) => {
+          const v = needView(n);
+          const external = v.href.startsWith("http");
+          return (
+            <a key={i} href={v.href} {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})} className="row-hover group flex min-h-[60px] items-center gap-3 rounded-md px-2 py-2.5 no-underline">
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-rule text-ink-2">
+                <v.icon size={16} strokeWidth={1.75} aria-hidden />
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate t-body-m text-ink">{v.title}</span>
+                <span className="truncate t-small text-ink-3">
+                  <span className="t-small-m text-ink-2">{v.kind}</span> {v.meta}
+                </span>
+              </span>
+              {v.badge}
+              {v.action && <span className="hidden h-[26px] shrink-0 items-center rounded-md border border-rule-strong px-[9px] t-small-m text-ink shadow-xs group-hover:bg-hover sm:inline-flex">{v.action}</span>}
+            </a>
+          );
+        })}
+      </Rows>
+      {data.items.length > NEED_SHOWN && (
+        <div className="flex h-9 items-center border-t border-rule px-2">
+          <MoreLink onClick={() => setAll((a) => !a)}>{all ? "Show fewer" : `${data.items.length - NEED_SHOWN} more`}</MoreLink>
         </div>
-      </Surface>
-      <p className="m-0 type-caption">
-        Read from GitHub {ago(profile.fetchedAt)}, {profile.scope === "self" ? "with your own sign-in, so private work counts" : "public work only"}.{" "}
-        <Link to="/u/$login" params={{ login }} className="inline-link">
-          Everything on your Profile
-        </Link>
-      </p>
-    </section>
-  );
-}
-
-function Shortcuts({ login }: { login: string }) {
-  const items: [string, string, LucideIcon][] = [
-    ["Your Cards", `/u/${login}/cards`, ImageIcon],
-    ["Proof of Work", `/u/${login}/work`, Briefcase],
-    [`Wrapped ${YEAR}`, `/u/${login}/wrapped/${YEAR}`, Sparkles],
-    ["Versus", "/vs", Swords],
-  ];
-  return (
-    <nav aria-label="Your pages" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {items.map(([label, href, Glyph]) => (
-        <Link key={href} to={href as "/"} preload="intent" className="group surface row-hover flex items-center gap-2.5 px-3.5 py-3 text-primary no-underline">
-          <Glyph size={ICON.md} aria-hidden className="flex-none text-tertiary transition-colors group-hover:text-brand" />
-          <span className="type-label">{label}</span>
-        </Link>
-      ))}
-    </nav>
-  );
-}
-
-function Organisations({ login }: { login: string }) {
-  const { data } = useSuspenseQuery(myOrgsQuery());
-  const orgs = data.state === "ok" ? data.orgs : [];
-  const row = (to: string, name: string, note: string, face: ReactNode) => (
-    <li key={to}>
-      <Link to={to as "/"} preload="intent" className="row-hover flex items-center gap-3 px-5 py-3 no-underline">
-        {face}
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate type-label text-primary">{name}</span>
-          <span className="type-caption">{note}</span>
-        </span>
-        <ChevronRight size={ICON.sm} aria-hidden className="flex-none text-tertiary" />
-      </Link>
-    </li>
-  );
-  return (
-    <Panel padding={0} title="Your organisations" description="Every repository of an organisation you belong to, or of your own account: its Status, Maintainers and Bus Factor, and who works where.">
-      <ul aria-label="Your organisations" className="m-0 list-none divide-y divide-line border-t border-line p-0">
-        {row(`/org/${login}`, login, "your own repositories", <Face login={login} name={login} size={32} />)}
-        {orgs.map((o) => row(`/org/${o.login}`, o.login, "organisation", <Face login={o.login} name={o.login} size={32} shape="rounded" />))}
-      </ul>
-      {data.state === "sign_in" ? (
-        <p className="m-0 border-t border-line px-5 py-4 type-caption text-pretty">{data.words}</p>
-      ) : orgs.length === 0 ? (
-        <p className="m-0 flex items-center gap-2 border-t border-line px-5 py-4 type-caption text-pretty">
-          <Building2 size={ICON.sm} aria-hidden className="flex-none" />
-          GitHub lists no organisation for you, or none that lets commitscape’s GitHub App see your membership.
-        </p>
-      ) : null}
-    </Panel>
-  );
-}
-
-function Skeletons() {
-  return (
-    <div className="grid gap-gutter lg:grid-cols-[1.5fr_1fr]">
-      <PanelSkeleton title="Your repositories" height={320} />
-      <PanelSkeleton title="Lately" height={320} />
+      )}
     </div>
   );
 }
 
-function Body() {
+type Event = Awaited<ReturnType<ReturnType<typeof dashboardQuery>["queryFn"] & {}>>["events"][number];
+
+const EVENT: Record<string, { icon: Icon; verb: string; object?: (e: Event) => string | null }> = {
+  push: { icon: Upload, verb: "pushed", object: (e) => `${grouped(e.count ?? 1)} ${e.count === 1 ? "commit" : "commits"}` },
+  pr_opened: { icon: GitPullRequest, verb: "opened", object: (e) => e.title },
+  pr_reopened: { icon: GitPullRequest, verb: "reopened", object: (e) => e.title },
+  pr_merged: { icon: GitMerge, verb: "merged", object: (e) => e.title },
+  pr_closed: { icon: GitPullRequest, verb: "closed", object: (e) => e.title },
+  review: { icon: Eye, verb: "reviewed", object: (e) => e.title },
+  release: { icon: Tag, verb: "released", object: (e) => e.title },
+  star: { icon: Star, verb: "starred it", object: (e) => (e.count ? `, star ${grouped(e.count)}` : null) },
+  fork: { icon: GitFork, verb: "forked it", object: (e) => e.title },
+  branch_created: { icon: GitBranch, verb: "made the branch", object: (e) => e.title },
+  branch_deleted: { icon: GitBranch, verb: "deleted the branch", object: (e) => e.title },
+  tag_created: { icon: Hash, verb: "tagged", object: (e) => e.title },
+  tag_deleted: { icon: Hash, verb: "deleted the tag", object: (e) => e.title },
+};
+
+type Feed = "all" | "yours" | "releases";
+
+const FEED_SHOWN = 7;
+
+function dayGroup(at: number): string {
+  const d = new Date(at * 1000);
+  const now = new Date();
+  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((start(now) - start(d)) / 86_400_000);
+  if (diff <= 0) return "Today";
+  if (diff === 1) return "Yesterday";
+  if (diff < 7) return "Earlier this week";
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+}
+
+function when(at: number): string {
+  const s = Math.max(0, Math.floor(Date.now() / 1000) - at);
+  if (s < 3600) return `${Math.max(1, Math.round(s / 60))}m`;
+  if (s < 6 * 3600) return `${Math.round(s / 3600)}h`;
+  const d = new Date(at * 1000);
+  if (s < 2 * 86_400) return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleDateString("en-GB", { weekday: "short" });
+}
+
+function WhatChanged({ login }: { login: string | null }) {
   const { data } = useSuspenseQuery(dashboardQuery());
+  const [feed, setFeed] = useState<Feed>("all");
+  const events = data.events.filter((e) => (feed === "yours" ? !!login && e.actor?.toLowerCase() === login.toLowerCase() : feed === "releases" ? e.kind === "release" || e.kind === "tag_created" : true)).slice(0, FEED_SHOWN);
+  const groups: { label: string; items: Event[] }[] = [];
+  for (const e of events) {
+    const label = dayGroup(e.at);
+    const g = groups.at(-1);
+    if (g?.label === label) g.items.push(e);
+    else groups.push({ label, items: [e] });
+  }
   return (
     <>
-      <div className="grid items-start gap-gutter lg:grid-cols-[1.5fr_1fr]">
-        <Repositories data={data} />
-        <Feed data={data} />
-      </div>
-      <PrivateWork data={data} />
-      <Allowance data={data} />
+      <SecHead
+        title="What changed"
+        sub="In your repositories, newest first."
+        right={
+          <Segmented
+            label="What changed"
+            value={feed}
+            onChange={setFeed}
+            options={[
+              { value: "all", label: "All" },
+              { value: "yours", label: "Yours" },
+              { value: "releases", label: "Releases" },
+            ]}
+          />
+        }
+      />
+      {events.length === 0 ? (
+        <SectionState title={data.repositories.length === 0 ? "No repositories connected yet" : "Nothing yet"} text={data.repositories.length === 0 ? "Connect repositories through commitscape's GitHub App and what happens in them shows here." : "Pushes, pull requests, reviews and releases show here as GitHub tells us."} action={data.repositories.length === 0 && data.install ? { label: "Connect repositories", href: data.install } : undefined} minHeight={200} />
+      ) : (
+        <div className="flex flex-col gap-1">
+          {groups.map((g) => (
+            <div key={g.label} className="flex flex-col">
+              <div className="flex h-7 items-center gap-2">
+                <span className="t-small-m text-ink-2">{g.label}</span>
+                <span className="inline-flex h-[18px] items-center rounded-full bg-hover px-1.5 text-[11px] leading-[14px] font-medium text-ink-3 tabular-nums">{g.items.length}</span>
+                <span aria-hidden className="h-px flex-1 bg-rule" />
+              </div>
+              {g.items.map((e) => {
+                const kind = EVENT[e.kind] ?? { icon: Hash, verb: e.kind.replace(/_/g, " ") };
+                const object = kind.object?.(e) ?? null;
+                const body = (
+                  <>
+                    <kind.icon size={16} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0 text-ink-3" />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="line-clamp-1 t-body text-ink-2">
+                        <span className="font-medium text-ink">{e.actor ?? "Someone"}</span> {kind.verb} {object && <span className="font-medium text-ink">{object}</span>}
+                      </span>
+                      <span className="truncate t-small text-ink-3">{repoName(e.repo)}</span>
+                    </span>
+                    <span className="shrink-0 t-small text-ink-3 tabular-nums">{when(e.at)}</span>
+                  </>
+                );
+                return e.url ? (
+                  <a key={e.id} href={e.url} target="_blank" rel="noopener noreferrer" className="row-hover flex gap-2.5 rounded-md px-2 py-2 no-underline">
+                    {body}
+                  </a>
+                ) : (
+                  <div key={e.id} className="flex gap-2.5 px-2 py-2">
+                    {body}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      )}
     </>
   );
 }
 
-function Repositories({ data }: { data: Data }) {
-  return (
-    <Panel
-      padding={0}
-      title="Your repositories"
-      description="The repositories you let commitscape read through its GitHub App. Pushes to them rebuild their Report on their own."
-      actions={data.install ? <Button label="Add repositories" size="sm" variant="secondary" icon={<Icon icon={Plus} size="sm" />} href={data.install} target="_blank" rel="noopener" /> : undefined}
-    >
-      <div className="px-5 pb-4">
-        <Lookup label="Read" placeholder="A repository, like react/react" />
-      </div>
-      {data.repositories.length === 0 ? (
-        <p className="m-0 border-t border-line px-5 py-6 type-description text-secondary">No repositories yet. Install the App on the ones you want read, private ones included; nothing private is shown to anyone but you unless you choose it below.</p>
-      ) : (
-        <ul className="m-0 list-none divide-y divide-line border-t border-line p-0">
-          {data.repositories.slice(0, 30).map((r) => (
-            <li key={r.id}>
-              <Link to="/gh/$owner/$repo" params={{ owner: r.owner, repo: r.name }} preload="intent" className="row-hover flex items-center gap-3 px-5 py-3 no-underline">
-                <Face login={r.owner} name={r.owner} size={32} />
-                <div className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate type-label text-primary">
-                    <span className="text-secondary">{r.owner}/</span>
-                    {r.name}
-                  </span>
-                  <span className="type-caption">{r.building ? "being read now" : r.builtAt ? `read ${ago(r.builtAt)}` : "not read yet: open it to start"}</span>
-                </div>
-                {r.private && (
-                  <Chip icon={<Lock size={ICON.xs} aria-hidden />} tone="quiet">
-                    private
-                  </Chip>
-                )}
-                {r.stars !== null && r.stars > 0 && (
-                  <span className="inline-flex items-center gap-1 type-caption tnum">
-                    <Star size={ICON.xs} aria-hidden /> {grouped(r.stars)}
-                  </span>
-                )}
-                {r.building && <Spinner size="sm" />}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Panel>
-  );
+const PARTNERS = 5;
+
+function Partners({ login }: { login: string }) {
+  const { data: profile } = useSuspenseQuery(profileQuery(login));
+  return <PartnerRows partners={profile.partners} you />;
 }
 
-function Allowance({ data }: { data: Data }) {
-  const a = data.allowance;
-  if (!a) return null;
-  const row = (label: string, l: { remaining: number; limit: number; reset: number }) => (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="type-label">{label}</span>
-        <span className="type-caption tnum">
-          {l.remaining.toLocaleString("en-US")} of {l.limit.toLocaleString("en-US")} left, until {new Date(l.reset * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
-        </span>
+/** Review partners: whose pull requests a person reviewed, and who reviewed theirs, each on a Meter. */
+function PartnerRows({ partners, you = false }: { partners: Profile["partners"]; you?: boolean }) {
+  if (partners.length === 0) return <SectionState icon={UserRound} title="No review partners yet" text={you ? "Nobody has reviewed your pull requests, and you have reviewed nobody's, as far as GitHub shows." : "GitHub shows no reviews either way."} minHeight={180} />;
+  const shown = partners.slice(0, PARTNERS);
+  const max = Math.max(1, ...shown.flatMap((p) => [p.reviewedTheirs, p.reviewedYours]));
+  const rest = partners.slice(PARTNERS);
+  const restReviews = rest.reduce((s, p) => s + p.reviewedTheirs, 0);
+  const meter = (n: number, tone: "brand" | "teal") => (
+    <Cell w={156} className="gap-2.5">
+      <span className="w-6 text-end t-body-m text-ink tabular-nums">{n}</span>
+      <Meter value={n} max={max} tone={tone} className="flex-1" />
+    </Cell>
+  );
+  return (
+    <div className="flex flex-col overflow-x-auto">
+      <div className="flex min-w-[480px] flex-col">
+      <Th>
+        <Cell grow>Person</Cell>
+        <Cell w={156}>{you ? "You reviewed" : "They reviewed"}</Cell>
+        <Cell w={156}>{you ? "Reviewed you" : "Reviewed them"}</Cell>
+      </Th>
+      <Rows className="border-t border-rule">
+        {shown.map((p) => (
+          <Tr key={p.login} href={`/u/${p.login}`}>
+            <Cell grow>
+              <PersonCell login={p.login} name={p.login} size={24} />
+            </Cell>
+            {meter(p.reviewedTheirs, "brand")}
+            {meter(p.reviewedYours, "teal")}
+          </Tr>
+        ))}
+        {rest.length > 0 && (
+          <Tr small>
+            <span className="t-small text-ink-3">
+              {restReviews > 0 ? `${grouped(restReviews)} more ${restReviews === 1 ? "review" : "reviews"} went to ` : "And "}
+              {rest.length} other {rest.length === 1 ? "person" : "people"}
+            </span>
+          </Tr>
+        )}
+      </Rows>
       </div>
-      <Meter value={l.limit > 0 ? l.remaining / l.limit : 0} label={`${label} left`} tone={l.remaining / Math.max(1, l.limit) < 0.2 ? "neutral" : "brand"} />
     </div>
   );
+}
+
+const ACHIEVEMENT_ICON: Record<string, Icon> = { "streak-30": Zap, "streak-100": Zap, "prs-100": GitPullRequest, "prs-1000": GitPullRequest, "reviews-100": Eye, "reviews-1000": Eye, "surviving-10k": Award, "survivor-5y": Award };
+
+function NextAchievements({ login }: { login: string }) {
+  const { data: traits } = useSuspenseQuery(traitsQuery(login));
+  const { data: profile } = useSuspenseQuery(profileQuery(login));
+  const hydrated = useHydrated();
+  const engineAnswer = useQuery({ ...engineQuery(login), enabled: hydrated }).data;
+  const engine = hydrated ? (engineAnswer ?? null) : null;
+  const next = nextAchievements(traits.achievements, profile.totals, engine, null, profile.fetchedAt).slice(0, 3);
+  if (next.length === 0) return <SectionState kind="clear" icon={Award} title="Every Achievement reached" text="There is nothing left to reach. Your Profile lists each one with its day." minHeight={180} />;
   return (
-    <Panel title="Your GitHub allowance" description="What commitscape reads for you is read with your own sign-in, so it uses your hourly allowance, not anyone else’s.">
-      <div className="flex flex-col gap-4">
-        {row("REST", a.core)}
-        {row("GraphQL", a.graphql)}
-      </div>
-    </Panel>
+    <div className="flex flex-col gap-5 pt-2">
+      {next.map((a) => {
+        const I = ACHIEVEMENT_ICON[a.id] ?? Award;
+        return (
+          <div key={a.id} className="flex flex-col gap-2">
+            <span className="flex items-center gap-2 t-body-m text-ink">
+              <I size={16} strokeWidth={1.75} aria-hidden className="text-ink-3" />
+              {a.title}
+            </span>
+            <Meter value={a.value} max={a.goal} label={a.title} />
+            <span className="flex items-center justify-between gap-3 t-small">
+              <span className="text-ink-3">{a.note}</span>
+              <span className="text-ink-2 tabular-nums">{a.text}</span>
+            </span>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
-const EVENT: Record<string, { icon: LucideIcon; words: (e: Data["events"][number]) => string }> = {
-  push: { icon: Upload, words: (e) => `pushed ${e.count ?? 1} commit${e.count === 1 ? "" : "s"}${e.title ? `: ${e.title}` : ""}` },
-  pr_opened: { icon: GitPullRequest, words: (e) => `opened ${e.title ?? "a pull request"}` },
-  pr_reopened: { icon: GitPullRequest, words: (e) => `reopened ${e.title ?? "a pull request"}` },
-  pr_merged: { icon: GitMerge, words: (e) => `merged ${e.title ?? "a pull request"}` },
-  pr_closed: { icon: GitPullRequest, words: (e) => `closed ${e.title ?? "a pull request"}` },
-  review: { icon: Eye, words: (e) => `reviewed ${e.title ?? "a pull request"}` },
-  release: { icon: Tag, words: (e) => `released ${e.title ?? "a new version"}` },
-  star: { icon: Star, words: (e) => `starred it${e.count ? `, star ${e.count.toLocaleString("en-US")}` : ""}` },
-  fork: { icon: GitFork, words: (e) => `forked it${e.title ? ` to ${e.title}` : ""}` },
-  branch_created: { icon: GitBranch, words: (e) => `made the branch ${e.title ?? ""}` },
-  branch_deleted: { icon: GitBranch, words: (e) => `deleted the branch ${e.title ?? ""}` },
-  tag_created: { icon: Hash, words: (e) => `tagged ${e.title ?? ""}` },
-  tag_deleted: { icon: Hash, words: (e) => `deleted the tag ${e.title ?? ""}` },
-};
-
-function Feed({ data }: { data: Data }) {
-  return (
-    <Panel padding={0} title="Lately" description="What happened in your repositories, as GitHub tells us.">
-      {data.events.length === 0 ? (
-        <p className="m-0 px-5 pb-5 type-description text-secondary">Nothing yet. Pushes, pull requests, reviews, releases and stars show here as they happen.</p>
-      ) : (
-        <ul className="m-0 flex list-none flex-col p-0 pb-2">
-          {data.events.map((e) => {
-            const kind = EVENT[e.kind] ?? { icon: Hash, words: () => e.kind };
-            const Glyph = kind.icon;
-            const body = (
-              <>
-                <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-raised text-secondary">
-                  <Glyph size={ICON.sm} aria-hidden />
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="line-clamp-2 type-description text-primary">
-                    <span className="font-medium">{e.actor ?? "someone"}</span> {kind.words(e)}
-                  </span>
-                  <span className="type-caption">
-                    {e.repo} · {ago(e.at)}
-                  </span>
-                </span>
-              </>
-            );
-            return (
-              <li key={e.id}>
-                {e.url ? (
-                  <a href={e.url} target="_blank" rel="noopener noreferrer" className="row-hover flex gap-3 px-5 py-2.5 no-underline">
-                    {body}
-                  </a>
-                ) : (
-                  <div className="flex gap-3 px-5 py-2.5">{body}</div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </Panel>
-  );
-}
-
-const SHOW: { value: PrivateShow; label: string }[] = [
-  { value: "hidden", label: "Hidden" },
-  { value: "counts", label: "Numbers only" },
-  { value: "named", label: "Named" },
-];
-
-function PrivateWork({ data }: { data: Data }) {
-  const queryClient = useQueryClient();
-  const toast = useToast();
-  const choose = useMutation({
-    mutationFn: (v: { repo: string; show: PrivateShow }) => setPrivateWork({ data: v }),
-    onSuccess: (privateWork) => {
-      queryClient.setQueryData(dashboardQuery().queryKey, (d) => (d ? { ...d, privateWork } : d));
-      void queryClient.invalidateQueries({ queryKey: ["profile"] });
-      toast("Saved. Your Profile shows it at once.");
-    },
-    onError: (e) => toast(e instanceof Error ? e.message : "Could not save that."),
-  });
-  const shown = data.privateWork.filter((r) => r.show !== "hidden");
-  return (
-    <Panel
-      padding={0}
-      title="Private work on your Profile"
-      description="Most work is private. Choose what each private repository shows to everyone else: nothing, only its numbers added beside your public ones, or its name too. Its code and commits are never shown."
-      actions={
-        shown.length > 0 ? (
-          <Chip icon={<Eye size={ICON.xs} aria-hidden />} tone="brand">
-            {shown.length} shown
-          </Chip>
-        ) : (
-          <Chip icon={<EyeOff size={ICON.xs} aria-hidden />} tone="quiet">
-            all hidden
-          </Chip>
-        )
-      }
-    >
-      {data.privateWork.length === 0 ? (
-        <p className="m-0 px-5 pb-5 type-description text-secondary">No private work found yet. Install the App on your private repositories, then open your Profile once so it is read with your sign-in.</p>
-      ) : (
-        <ul className="m-0 list-none divide-y divide-line border-t border-line p-0">
-          {data.privateWork.map((r) => (
-            <li key={r.repo} className="flex flex-col gap-3 px-5 py-3 sm:flex-row sm:items-center">
-              <div className="flex min-w-0 flex-1 items-center gap-3">
-                <Lock size={ICON.sm} aria-hidden className="shrink-0 text-tertiary" />
-                <div className="flex min-w-0 flex-col">
-                  <span className="truncate type-label text-primary">{r.repo}</span>
-                  <span className="inline-flex items-center gap-1.5 type-caption tnum">
-                    {r.language && <LangDot colour={r.colour} />}
-                    {r.language ? `${r.language} · ` : ""}
-                    {count(r.commits, "commit", "commits")} · {count(r.prsMerged, "merged pull request", "merged pull requests")}
-                  </span>
-                </div>
-              </div>
-              <SegmentedControl label={`What ${r.repo} shows`} size="md" value={r.show} onChange={(v) => choose.mutate({ repo: r.repo, show: v as PrivateShow })}>
-                {SHOW.map((s) => (
-                  <SegmentedControlItem key={s.value} value={s.value} label={s.label} />
-                ))}
-              </SegmentedControl>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Panel>
-  );
-}
-
-const count = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
-
-function ago(at: number): string {
-  const s = Math.max(0, Math.floor(Date.now() / 1000) - at);
-  if (s < 60) return "just now";
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86_400) return `${Math.floor(s / 3600)} h ago`;
-  if (s < 30 * 86_400) return `${Math.floor(s / 86_400)} d ago`;
-  return new Date(at * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-}
 

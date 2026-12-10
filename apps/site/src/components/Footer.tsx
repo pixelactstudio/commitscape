@@ -41,7 +41,6 @@ export function Footer({ compact = false }: { compact?: boolean }) {
             [me ?? "/me", me ? "Your Profile" : "Settings"],
             [me ? `${me}/cards` : "/me", "Your Cards"],
             [me ? `${me}/work` : "/me", "Proof of Work"],
-            [me ? `${me}/wrapped/${YEAR}` : "/me", `Wrapped ${YEAR}`],
             ["/privacy", "What we keep"],
           ]
         : [

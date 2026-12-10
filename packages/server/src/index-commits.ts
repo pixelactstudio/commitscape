@@ -72,6 +72,7 @@ export async function indexCommitPage(db: Db, ask: IndexCommitAsk): Promise<Comm
         signature: indexCommits.signature,
         subject: indexCommits.subject,
         kind: indexCommits.kind,
+        scope: indexCommits.scope,
         flags: indexCommits.flags,
         mainline: sql<boolean>`${onMainline(ask.si)}`,
         files: sql<number>`cardinality(${indexCommits.files})`.mapWith(Number),
@@ -118,6 +119,7 @@ export async function indexCommitPage(db: Db, ask: IndexCommitAsk): Promise<Comm
       files: r.files,
       added: index.lines ? r.added : null,
       removed: index.lines ? r.removed : null,
+      scope: r.scope,
     };
   });
   return {

@@ -1,107 +1,111 @@
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import type { RiskTrend, TrendPoint } from "@commitscape/data";
-import { ChartFrame, Legend, TableView } from "../charts/common";
-import { useHydrated } from "../charts/hydrated";
-import { StackedColumns, type Point } from "../charts/Trend";
-import { TipCard } from "../charts/Tip";
+import type { Params, RiskTrend, TrendPoint } from "@commitscape/data";
 import { useLazyData } from "../data";
-import { CHART } from "../design/tokens";
-import { compact, date, grouped } from "../format";
-import { Panel } from "../kit/layout";
+import { grouped } from "../format";
+import { Col, fill, SecHead, SectionState, SkelBars, useChartWidth } from "../sheet";
 
-type Measure = { key: keyof TrendPoint; label: string; colour: string };
+const QUARTERS = 12;
+const ROW = 68;
+const GX = 128;
+const DAY = 86_400;
+const SPANS: Record<string, number> = { "30d": 30, "90d": 90, "1y": 365 };
 
-const PEOPLE: Measure[] = [
-  { key: "active", label: "Active people", colour: "var(--s1)" },
-  { key: "bus_factor", label: "Bus Factor", colour: "var(--removed-solid)" },
-  { key: "joined", label: "Joined", colour: "var(--green-3)" },
-  { key: "went_quiet", label: "Went quiet", colour: "var(--s4)" },
-  { key: "islands", label: "Knowledge islands", colour: "var(--s6)" },
+type Measure = { name: string; key: "bus_factor" | "islands" | "active" | "went_quiet"; kind: "step" | "line" | "bars" };
+
+const MEASURES: Measure[] = [
+  { name: "Bus Factor", key: "bus_factor", kind: "step" },
+  { name: "Knowledge Islands", key: "islands", kind: "line" },
+  { name: "Active people", key: "active", kind: "bars" },
+  { name: "Went quiet", key: "went_quiet", kind: "bars" },
 ];
 
-const TICK = { ...CHART.tick, style: { fontVariantNumeric: "tabular-nums" } } as const;
-
-type Payload = { name?: string; value?: number | null; color?: string; payload?: TrendPoint };
-
-function Tip({ active, payload }: { active?: boolean; payload?: Payload[] }) {
-  if (!active || !payload?.length) return null;
-  const p = payload[0]?.payload;
+function Chart({ points, from, width }: { points: TrendPoint[]; from: number; width: number }) {
+  const n = points.length;
+  const step = (width - GX) / Math.max(1, n);
+  const height = 22 + MEASURES.length * ROW;
+  const base = 22 + MEASURES.length * ROW - 22;
+  const years = points.map((p, i) => ({ i, year: new Date(p.start * 1000).getUTCFullYear(), first: new Date(p.start * 1000).getUTCMonth() < 3 })).filter((y) => y.first);
   return (
-    <div className="rounded-lg border border-line bg-raised text-primary shadow-lg">
-      <TipCard title={p?.quarter ?? ""} rows={payload.map((x) => ({ label: x.name ?? "", value: x.value === null || x.value === undefined ? "—" : grouped(x.value), swatch: x.color }))} />
-    </div>
+    <svg width={width} height={height} role="img" aria-label={`Risk a quarter at a time, from ${points[0]?.quarter ?? ""} to ${points.at(-1)?.quarter ?? ""}`} className="block">
+      {MEASURES.map((m, k) => {
+        const y0 = 22 + k * ROW;
+        const y1 = y0 + ROW - 22;
+        const values = points.map((p) => p[m.key] ?? 0);
+        const max = Math.max(1, ...values) * 1.15;
+        const y = (v: number) => y1 - (v / max) * (y1 - y0);
+        const now = points.at(-1)?.[m.key];
+        const was = points[0]?.[m.key];
+        const nowText = now === null || now === undefined ? "–" : grouped(now);
+        const wasText = m.key === "went_quiet" ? "this quarter" : `from ${was === null || was === undefined ? "–" : grouped(was)}`;
+        const pts = values.map((v, i) => [GX + i * step + step / 2, y(v)] as const);
+        const path =
+          m.kind === "step"
+            ? `${pts.map((p, i) => (i === 0 ? `M${GX} ${p[1]}` : `H${p[0] - step / 2} V${p[1]}`)).join(" ")} H${width}`
+            : pts.map((p, i) => `${i === 0 ? "M" : "L"}${p[0]} ${p[1]}`).join(" ");
+        const last = pts.at(-1);
+        return (
+          <g key={m.key}>
+            <text x={0} y={y0 + 12} fontSize={12} fill="var(--color-text-secondary)">
+              {m.name}
+            </text>
+            <text x={0} y={y0 + 34} fontSize={17} fontWeight={500} fill="var(--color-text-primary)" className="tabular-nums">
+              {nowText}
+              <tspan dx={6} fontSize={11} fontWeight={400} fill="var(--color-text-tertiary)">
+                {wasText}
+              </tspan>
+            </text>
+            <line x1={GX} x2={width} y1={y1} y2={y1} stroke="var(--chart-axis)" />
+            {m.kind === "bars"
+              ? points.map((p, i) => {
+                  const v = p[m.key] ?? 0;
+                  if (v <= 0) return null;
+                  return (
+                    <rect key={p.quarter} x={GX + i * step + 3} y={y(v)} width={Math.max(2, step - 6)} height={y1 - y(v)} rx={2} fill={p.end >= from ? fill("brand") : "var(--data-past)"}>
+                      <title>{`${p.quarter}: ${grouped(v)}`}</title>
+                    </rect>
+                  );
+                })
+              : (
+                  <>
+                    <path d={path} fill="none" stroke={fill("brand")} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+                    {m.kind === "line" && last && <circle cx={last[0]} cy={last[1]} r={3.5} fill={fill("brand")} stroke="var(--color-bg-page)" strokeWidth={1.5} />}
+                  </>
+                )}
+          </g>
+        );
+      })}
+      {years.map((y) => (
+        <g key={y.year}>
+          <line x1={GX + y.i * step} x2={GX + y.i * step} y1={base} y2={base + 4} stroke="var(--chart-axis)" />
+          <text x={GX + y.i * step + 3} y={base + 16} className="t-tick" fill="var(--chart-tick)">
+            {y.year}
+          </text>
+        </g>
+      ))}
+    </svg>
   );
 }
 
-function Lines({ points, measures, height = 240 }: { points: TrendPoint[]; measures: Measure[]; height?: number }) {
-  const hydrated = useHydrated();
-  if (!hydrated) return <Skeleton height={height} />;
-  return (
-    <div style={{ height }} className="-mx-1">
-      <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={points} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-          <CartesianGrid vertical={false} stroke={CHART.grid} />
-          <XAxis dataKey="quarter" tick={TICK} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={24} />
-          <YAxis tickFormatter={(v: number) => compact(v)} tick={TICK} tickLine={false} axisLine={false} width={38} allowDecimals={false} />
-          <Tooltip content={<Tip />} cursor={{ stroke: "var(--color-border-emphasized)" }} />
-          {measures.map((m) => (
-            <Line key={m.key} type="linear" dataKey={m.key} name={m.label} stroke={m.colour} strokeWidth={m.key === "bus_factor" ? 2.5 : 1.75} dot={false} connectNulls={false} isAnimationActive={false} />
-          ))}
-        </LineChart>
-      </ResponsiveContainer>
-    </div>
-  );
-}
-
-/** Whether the project is getting safer: Bus Factor, Active people, who joined and went quiet, Knowledge Islands and commits, one point per quarter over the whole history. */
-export function RiskOverTime() {
+/** Whether the project is getting safer: Bus Factor, Knowledge Islands, Active people and who went quiet, a quarter at a time over the last three years, the Window's quarters in purple. */
+export function Trend({ asked }: { asked: Params }) {
   const trend = useLazyData<RiskTrend>("/api/risk/trend", {});
-  const t = trend.data;
-  if (trend.error) {
-    return (
-      <Panel title="Risk over time" description="Every quarter over the whole history">
-        <p className="m-0 type-caption">{trend.error}</p>
-      </Panel>
-    );
-  }
-  if (!t) {
-    return (
-      <Panel title="Risk over time" description="Every quarter over the whole history">
-        <Skeleton height={240} />
-      </Panel>
-    );
-  }
-  const points = t.points;
-  const first = points[0];
-  const last = points.at(-1);
-  const commits: Point[] = points.map((p) => ({ key: p.quarter, label: p.quarter, title: p.quarter, commits: p.commits }));
-  const head = ["Quarter", "Commits", "People", "Active", "Bus Factor", "Joined", "Went quiet", "Islands"];
-  const rows = points.map((p) => [p.quarter, p.commits, p.people, p.active, p.bus_factor ?? "—", p.joined, p.went_quiet, p.islands]);
+  const [ref, width] = useChartWidth<HTMLDivElement>(418);
+  const points = trend.data?.points.slice(-QUARTERS) ?? [];
+  const end = points.at(-1)?.end ?? 0;
+  const from = typeof asked.from === "number" ? asked.from : (asked.window && SPANS[asked.window] ? end - (SPANS[asked.window] ?? 0) * DAY : 0);
   return (
-    <Panel
-      title="Risk over time"
-      description={first && last ? `Each quarter from ${first.quarter} to ${last.quarter} (to ${date(last.end)}, so the last is partial), whatever the Window: Bus Factor and islands over the year up to each quarter's end, Active over the ${t.basis.active_days} days before it` : "Every quarter over the whole history"}
-    >
-      {points.length === 0 ? (
-        <p className="m-0 type-caption">No commits on the default branch.</p>
-      ) : (
-        <div className="grid gap-gutter @min-[64rem]:grid-cols-2">
-          <ChartFrame label="People and Bus Factor by quarter" summary={`From ${first?.quarter} to ${last?.quarter}: Bus Factor ${first?.bus_factor ?? "none"} then ${last?.bus_factor ?? "none"}, Active people ${first?.active} then ${last?.active}`} table={<TableView title="Risk over time" head={head} rows={rows} />}>
-            <div className="flex flex-col gap-2">
-              <span className="type-label">People and Bus Factor</span>
-              <Lines points={points} measures={PEOPLE} />
-              <Legend items={PEOPLE.map((m) => ({ label: m.label, colour: m.colour, mark: "line" as const }))} />
-            </div>
-          </ChartFrame>
-          <ChartFrame label="Commits by quarter" summary={`${grouped(points.reduce((n, p) => n + p.commits, 0))} commits without merges from ${first?.quarter} to ${last?.quarter}`}>
-            <div className="flex flex-col gap-2">
-              <span className="type-label">Commits without merges</span>
-              <StackedColumns plain points={commits} series={[{ key: "commits", label: "Commits", colour: "var(--brand)" }]} unit="commits" height={240} />
-            </div>
-          </ChartFrame>
-        </div>
-      )}
-    </Panel>
+    <Col className="lg:flex-[419_1_0%]">
+      <SecHead title="Risk trend" sub={`A quarter at a time${points.length >= QUARTERS ? ", the last three years" : ""}.`} />
+      <div ref={ref} className="w-full">
+        {trend.error ? (
+          <SectionState kind="error" title="The trend could not be read" text={trend.error} minHeight={294} />
+        ) : !trend.data ? (
+          <SkelBars h={294} n={12} />
+        ) : points.length === 0 ? (
+          <SectionState title="No quarter yet" text="There are no commits on the default branch." minHeight={294} />
+        ) : (
+          <Chart points={points} from={from} width={width} />
+        )}
+      </div>
+    </Col>
   );
 }

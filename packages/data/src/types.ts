@@ -4,7 +4,21 @@ export type Meta = { name: string, windows: Array<string>, window: string, ancho
 
 export type PersonRef = { id: number, name: string, colour: number | null, login: string | null, };
 
-export type Overview = { window: string, totals: Totals, languages: Array<Language>, commits: number, active_days: number, first_day: number, days: Array<number>, people: Array<PersonCommits>, timeline: Array<TimelineMoment>, facts: Array<Fact>, code_age: Array<QuarterLines>, lines_over_time: LinesOverTime, quarters: Array<QuarterPeople>, basis: WindowBasis, lists: { [key in string]: ListPage }, };
+export type Overview = { window: string, totals: Totals, languages: Array<Language>, commits: number, active_days: number, first_day: number, days: Array<number>, people: Array<PersonCommits>, timeline: Array<TimelineMoment>, facts: Array<Fact>, code_age: Array<QuarterLines>, lines_over_time: LinesOverTime, quarters: Array<QuarterPeople>, basis: WindowBasis, lists: { [key in string]: ListPage }, before: Before | null, months: Array<MonthPoint>, active_people: number, people_months: Array<Array<number>>, month_starts: Array<number>, };
+
+export type Before = { commits: number, people: Array<PersonCommits>, };
+
+export type MonthPoint = { start: number, commits: number, people: number, lines: number | null, };
+
+export type WeekPoint = { start: number, commits: number, people: number, added: number | null, removed: number | null, year_before: number, };
+
+export type OffsetCount = { minutes: number, commits: number, people: number, };
+
+export type Apart = { bots: number, merges: number, bulk: number, off_mainline: number, off_mainline_people: number, };
+
+export type RoleCount = { role: string, files: number, commits: number, };
+
+export type Habit = { id: string, count: number, of: number, value: number, everyone: number, };
 
 export type Totals = { commits: number, merges: number, people: number, files: number, code_files: number, code_lines: number, prose_lines: number, first_commit: number | null, last_commit: number | null, off_mainline_commits: number, off_mainline_people: number, generated_files: number, };
 
@@ -18,7 +32,7 @@ export type Fact = { kind: string, value: number, other: number | null, subject:
 
 export type QuarterLines = { year: number, quarter: number, lines: number, };
 
-export type Activity = { window: string, first_day: number, people: Array<PersonRef>, days: Array<Array<number>>, releases: Array<Release>, week: Array<Array<number>>, kinds: Array<KindCount>, unclassified: number, classified: Classified, scopes: Array<ScopeCount>, scopes_total: number, scoped_commits: number, over_time: ActivityOverTime, sizes: CommitSizes, };
+export type Activity = { window: string, first_day: number, people: Array<PersonRef>, days: Array<Array<number>>, releases: Array<Release>, week: Array<Array<number>>, kinds: Array<KindCount>, unclassified: number, classified: Classified, scopes: Array<ScopeCount>, scopes_total: number, scoped_commits: number, over_time: ActivityOverTime, sizes: CommitSizes, weeks: Array<WeekPoint>, offsets: Array<OffsetCount>, landed: Array<number>, kinds_before: Array<KindCount>, apart: Apart, line_sizes: CommitSizes | null, };
 
 export type Release = { name: string, time: number, };
 
@@ -28,9 +42,9 @@ export type Classified = { commits: number, prefix: number, word: number, files:
 
 export type ScopeCount = { scope: string, commits: number, };
 
-export type People = { window: string, people: Array<PersonRow>, bots: Array<PersonCommits>, suspects: Array<Suspects>, basis: WindowBasis, bulk_commits: number, max_changeset_size: number, flow: PeopleFlow, tenure: Tenure, bus_factor: BusFactorSet, first_timers: Array<FirstTimer>, lists: { [key in string]: ListPage }, };
+export type People = { window: string, people: Array<PersonRow>, bots: Array<PersonCommits>, suspects: Array<Suspects>, basis: WindowBasis, bulk_commits: number, max_changeset_size: number, flow: PeopleFlow, tenure: Tenure, bus_factor: BusFactorSet, first_timers: Array<FirstTimer>, lists: { [key in string]: ListPage }, months: Array<Array<number>>, month_starts: Array<number>, };
 
-export type Suspects = { people: Array<PersonRef>, mailmap: string, };
+export type Suspects = { people: Array<PersonRef>, mailmap: string, reason: string, commits: Array<number>, };
 
 export type WindowBasis = { commits: number, people: number, wider: string | null, };
 
@@ -38,7 +52,7 @@ export type Presence = "active" | "quiet" | "gone";
 
 export type PersonRow = { person: PersonRef, commits: number, active_days: number, first: number, last: number, lines_added: number | null, lines_removed: number | null, areas: number, identities: number, state: Presence | null, last_commit: number | null, bulk: number, };
 
-export type Person = { person: PersonRef, email: string, state: Presence, last_commit: number | null, row: PersonRow | null, addresses: Array<Address>, traits: Array<string>, mailmap: string, first_day: number, days: Array<number>, week: Array<Array<number>>, longest_streak: number | null, work: Array<PathCount>, areas: Array<Area>, lists: { [key in string]: ListPage }, };
+export type Person = { person: PersonRef, email: string, state: Presence, last_commit: number | null, row: PersonRow | null, addresses: Array<Address>, traits: Array<string>, mailmap: string, first_day: number, days: Array<number>, week: Array<Array<number>>, longest_streak: number | null, work: Array<PathCount>, areas: Array<Area>, lists: { [key in string]: ListPage }, kinds: Array<KindCount>, roles: Array<RoleCount>, offset: number | null, habits: Array<Habit>, };
 
 export type Address = { email: string, commits: number, };
 
@@ -132,7 +146,7 @@ export type DepQuarter = { quarter: string, start: number, added: number, remove
 
 export type DepMonth = { month: string, start: number, bumps: number, bot_bumps: number, };
 
-export type Risk = { window: string, rank: Rank, summary: RiskSummary, periods: Periods, hotspots: Array<Hotspot>, coupling: Array<CoupledRow>, coupling_same_folder: Array<CoupledRow>, groups: Array<CoupledGroup>, coupled_files: Array<CoupledFile>, departed: Array<DepartedFolder>, quiet: Array<DepartedFolder>, islands: Array<Island>, folders: Array<FolderOwners>, basis: RiskBasis, lists: { [key in string]: ListPage }, };
+export type Risk = { window: string, rank: Rank, summary: RiskSummary, periods: Periods, hotspots: Array<Hotspot>, coupling: Array<CoupledRow>, coupling_same_folder: Array<CoupledRow>, groups: Array<CoupledGroup>, coupled_files: Array<CoupledFile>, departed: Array<DepartedFolder>, quiet: Array<DepartedFolder>, islands: Array<Island>, folders: Array<FolderOwners>, areas: Array<HeldArea>, basis: RiskBasis, lists: { [key in string]: ListPage }, };
 
 export type Hotspot = { path: string, role: string, lines: number, churn: number, score: number, complexity: number, complexity_mean: number, complexity_score: number, authors: number, fixes: number, churn_by: Array<number>, lines_added: number | null, lines_removed: number | null, net_lines: number | null, last_touched: number, owner: OwnerShare | null, owners: Array<PersonCommits>, };
 
@@ -152,9 +166,11 @@ export type OwnerShare = { person: PersonRef, commits: number, share: number, ac
 
 export type DepartedFolder = { folder: string, lines: number, commits: number, departed_share: number, quiet_share: number, owners: Array<OwnerShare>, };
 
-export type Island = { folder: string, lines: number, commits: number, owner: OwnerShare, };
+export type Island = { folder: string, lines: number, commits: number, owner: OwnerShare, next: OwnerShare | null, };
 
 export type FolderOwners = { folder: string, parent: string | null, depth: number, lines: number, commits: number, bus_factor: number, owners: Array<OwnerShare>, };
+
+export type HeldArea = { folder: string, lines: number, owner: PersonRef | null, owner_lines: number, state: Presence | null, };
 
 export type Rank = "lines" | "complexity";
 
@@ -214,7 +230,7 @@ export type Step = "major" | "minor" | "patch";
 
 export type RangeBy = "mainline" | "ancestry";
 
-export type ReleaseReport = { tag: string, base: string | null, tag_time: number, base_time: number | null, range: RangeBy, diverged: boolean, commits: number, merges: number, people: Array<ReleasePerson>, bots: Array<PersonCommits>, areas: Array<ReleaseArea>, kinds: Array<KindCount>, classified: Classified, scopes: Array<ScopeCount>, scopes_total: number, scoped_commits: number, files: number, lines_added: number | null, lines_removed: number | null, lines_note: string | null, thanks: string, notes: string, notes_lines: number, notes_left: number, notes_by: NotesBy, why_empty: string | null, days_since_base: number | null, wait_median_days: number | null, wait_p90_days: number | null, breaking: number, reverts: number, pulls: Array<NotePull>, lists: { [key in string]: ListPage }, };
+export type ReleaseReport = { tag: string, base: string | null, tag_time: number, base_time: number | null, range: RangeBy, diverged: boolean, commits: number, merges: number, people: Array<ReleasePerson>, bots: Array<PersonCommits>, areas: Array<ReleaseArea>, kinds: Array<KindCount>, classified: Classified, scopes: Array<ScopeCount>, scopes_total: number, scoped_commits: number, files: number, lines_added: number | null, lines_removed: number | null, lines_note: string | null, thanks: string, notes: string, notes_lines: number, notes_left: number, notes_by: NotesBy, why_empty: string | null, days_since_base: number | null, wait_median_days: number | null, wait_p90_days: number | null, breaking: number, reverts: number, pulls: Array<NotePull>, build_up: Array<BuildDay>, lists: { [key in string]: ListPage }, };
 
 export type ReleasePerson = { person: PersonRef, commits: number, lines_added: number | null, lines_removed: number | null, first_time: boolean, state: Presence, last_commit: number | null, };
 
@@ -222,9 +238,13 @@ export type ReleaseArea = { folder: string, commits: number, files: number, line
 
 export type NotesBy = "kind" | "scope" | "area";
 
-export type ReleaseSummary = { family: string | null, years: Array<YearEvents>, events: number, in_year: number, typical_gap_days: number | null, typical_gap_days_all: number | null, since_last_days: number | null, patches: number, quick_patches: number, event_hours: number, quick_days: number, };
+export type ReleaseSummary = { family: string | null, years: Array<YearEvents>, events: number, in_year: number, typical_gap_days: number | null, typical_gap_days_all: number | null, since_last_days: number | null, patches: number, quick_patches: number, event_hours: number, quick_days: number, wait: WaitSpread | null, };
 
 export type YearEvents = { year: number, stable: number, pre_release: number, stable_tags: number, pre_release_tags: number, };
+
+export type WaitSpread = { releases: number, commits: number, median: number, p90: number, longest: number, longest_tag: string, };
+
+export type BuildDay = { day: number, kinds: Array<KindCount>, };
 
 export type RowArea = { folder: string, commits: number, };
 

@@ -4,7 +4,7 @@ import { GIT_FORMAT } from "@commitscape/data";
 import { gitFileKey, now, putGitJson, schema } from "@commitscape/server";
 import { SiteError } from "./http";
 import { gitStatus } from "./git";
-import { listPulls, pullAuthors, pullConversation, pullHeader, pullLabels, spanOf } from "./pulls";
+import { listPulls, pullAuthors, pullConversation, pullHeader, pullLabels, pullWaiting, spanOf } from "./pulls";
 import { fakeGitHub, signedIn, testDeps, viewer } from "#/test/deps";
 
 const { pullRequests, pullReviews, repoGit, repositories, session, user } = schema;
@@ -186,6 +186,11 @@ describe("a pull request's conversation", () => {
   const answers = {
     "/repos/acme/rocket/pulls/2": { state: "open", draft: false, merged: false, body: "Fixes the fuel line.", user: { login: "bob" }, created_at: "2026-01-01T00:00:00Z", head: { ref: "fuel" }, base: { ref: "main" }, labels: [{ name: "bug", color: "ff0000" }], html_url: "https://github.com/acme/rocket/pull/2" },
     "/repos/acme/rocket/issues/2/comments": [{ id: 1, user: { login: "alice" }, created_at: "2026-01-02T00:00:00Z", body: "Looks good", html_url: "u" }],
+    "/repos/acme/rocket/pulls": [
+      { number: 2, draft: false, requested_reviewers: [{ login: "Cy" }, { login: "bob" }], requested_teams: [{ slug: "core" }] },
+      { number: 3, draft: false, requested_reviewers: [{ login: "cy" }], requested_teams: [] },
+      { number: 4, draft: true, requested_reviewers: [{ login: "bob" }], requested_teams: [] },
+    ],
     "/repos/acme/rocket/pulls/2/reviews": [{ id: 5, user: { login: "cy" }, state: "APPROVED", submitted_at: "2026-01-03T00:00:00Z", body: "", html_url: "r" }, { id: 6, user: { login: "x" }, state: "PENDING", body: "", html_url: "r" }],
   };
 
@@ -206,6 +211,14 @@ describe("a pull request's conversation", () => {
     expect(github.asked).toHaveLength(3);
     await pullConversation(deps, mine, "acme", "rocket", 2);
     expect(github.asked).toHaveLength(3);
+  });
+
+  test("says who is asked to review the open pull requests now, drafts aside, and reads nothing for someone signed out", async () => {
+    const { deps, github } = await signed();
+    expect(await pullWaiting(deps, viewer(), "acme", "rocket")).toEqual({ read: false, open: 0, reviewers: [], teams: 0 });
+    expect(github.asked).toEqual([]);
+    const mine = signedIn({ token: async () => "their-token" });
+    expect(await pullWaiting(deps, mine, "acme", "rocket")).toEqual({ read: true, open: 3, reviewers: [{ login: "cy", pulls: 2 }, { login: "bob", pulls: 1 }], teams: 1 });
   });
 
   test("is not sent to someone signed out, nor read without the person's token, and spends no request", async () => {

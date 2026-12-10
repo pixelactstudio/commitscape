@@ -23,3 +23,23 @@ export const FAILURE_WORDS: Record<BuildFailure, string> = {
   error: "Something went wrong while reading this repository. Try again in a while.",
   paused: "Builds are paused: the machine that reads histories is not answering. GitHub's facts are below; try again later.",
 };
+
+export type BuildStepId = "history" | "code" | "lines" | "hotspots" | "github";
+
+export type BuildStepState = "done" | "running" | "waiting";
+
+export type BuildStepFound = { commits?: number; people?: number; codeLines?: number };
+
+export type BuildStepNow = { id: BuildStepId; state: BuildStepState; percent: number | null; found: BuildStepFound | null; seconds: number | null };
+
+export type BuildProgress = {
+  state: "queued" | "running" | "done" | "failed";
+  requestedAt: number;
+  startedAt: number | null;
+  ahead: number;
+  elapsed: number;
+  expected: number | null;
+  left: number | null;
+  percent: number;
+  steps: BuildStepNow[];
+};

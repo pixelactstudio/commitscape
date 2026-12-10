@@ -227,6 +227,9 @@ describe("Proof of Work", () => {
     expect(plain.scope).toBe("public");
     const chosen = await sharedWork(db, await shareWork(db, "u-alice", own, ["ACME/secret"]));
     expect(chosen.items.filter((i) => i.private)).toHaveLength(2);
+    const counted = await sharedWork(db, await shareWork(db, "u-alice", own, [], true));
+    expect(counted.items.filter((i) => i.private)).toHaveLength(2);
+    expect(counted.items.filter((i) => i.private).every((i) => i.repo === "" && i.title === "" && i.url === "")).toBe(true);
     const publicView = await workOf(d, anyone, "alice", { from: "2026-09-01", to: "2026-09-28" });
     await expect(shareWork(db, "u-alice", publicView, ["acme/secret"])).rejects.toThrow("Only the person themselves");
     await expect(unshareWork(db, "u-bob", chosen.shared ?? "")).rejects.toThrow("no shared Proof of Work of yours");

@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { KeyRound, Lock, Timer, Trash2 } from "lucide-react";
 import { ICON } from "@commitscape/ui/design";
 import { deleteToken, readShared, reportSource, unlock, type Report, type Shared } from "@commitscape/data";
-import { App, Pill, queryOf, SCREEN_SKELETONS, ScreenColumn, ScreenHeader, screensOf, searcher, SourceContext, TITLES, toRoute, toSearch, Workspace, type Go, type Route as Where, type WorkspaceSlots } from "@commitscape/ui";
+import { App, Pill, queryOf, SCREEN_SKELETONS, ScreenColumn, screensOf, searcher, SourceContext, toRoute, toSearch, Workspace, type Go, type Route as Where, type WorkspaceSlots } from "@commitscape/ui";
 import { Notice } from "#/components/Notice";
 import { SharedBundle } from "#/components/shared/SharedBundle";
 import { shareKey } from "#/share-key";
@@ -30,31 +29,6 @@ function left(expiresAt: number): string {
 
 const ABOUT = "Locked on the machine that made it, with a key only its link holds: the Site stores what it cannot read.";
 
-function Identity({ name, expires }: { name: ReactNode; expires?: string }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-2.5 px-2 pt-1">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <span className="grid size-8 flex-none place-items-center rounded-md bg-brand-soft text-brand">
-          <Lock size={ICON.md} aria-hidden />
-        </span>
-        <span className="flex min-w-0 flex-col">
-          <span className="type-caption">A Shared Report</span>
-          <span className="truncate type-body font-semibold">{name}</span>
-        </span>
-      </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 type-micro">
-        <span className="inline-flex items-center gap-1">
-          <Lock size={ICON.xs} aria-hidden /> read in this browser only
-        </span>
-        {expires && (
-          <span className="inline-flex items-center gap-1 text-brand">
-            <Timer size={ICON.xs} aria-hidden /> expires in {expires}
-          </span>
-        )}
-      </div>
-    </div>
-  );
-}
 
 function Hero({ name, expires }: { name: string; expires: string }) {
   return (
@@ -139,12 +113,11 @@ function SharedReport() {
     return <SharedBundle id={id} shared={state.shared} actions={actions} report={(report) => <OpenReport id={id} report={report} expires={expires} actions={actions} where={where} go={go} link={link} />} />;
   }
   if (state.kind === "opening") {
-    const slots: WorkspaceSlots = { label: "A Shared Report", identity: <Identity name={<Skeleton height={16} width={140} radius={1} />} />, bar: <span className="type-label text-secondary">Unlocking it in this browser…</span>, link };
+    const slots: WorkspaceSlots = { label: "A Shared Report", owner: "A Shared Report", name: "Unlocking…", build: { state: "running", title: "Unlocking it in this browser", progress: null }, link };
     return (
       <Workspace slots={slots} route={where} screens={screensOf(false)}>
         <div aria-busy="true" aria-label="Unlocking">
           <ScreenColumn wide={where.screen === "universe"}>
-            <ScreenHeader title={where.screen === "overview" ? "A Shared Report" : TITLES[where.screen]} counts="Unlocking it in this browser…" />
             <Opening />
           </ScreenColumn>
         </div>
@@ -171,10 +144,13 @@ function SharedReport() {
 function OpenReport({ id, report, expires, actions, where, go, link }: { id: string; report: Report; expires: string; actions: ReactNode; where: Where; go: Go; link: (r: Where) => string }) {
   const source = useMemo(() => reportSource(report, `share:${id}`, searcher), [report, id]);
   const name = source.meta.name;
+  const [owner = "A Shared Report", repoName = name] = name.includes("/") ? name.split("/") : ["A Shared Report", name];
   const slots: WorkspaceSlots = {
     label: name,
-    identity: <Identity name={name} expires={expires} />,
-    bar: <span className="truncate type-label">{name}</span>,
+    owner,
+    name: repoName,
+    visibility: "Shared",
+    build: { state: "built", title: "A Shared Report", detail: expires },
     actions,
     hero: <Hero name={name} expires={expires} />,
     link,

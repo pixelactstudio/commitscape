@@ -7,7 +7,7 @@ import type { Profile } from "@commitscape/data";
 import { now, schema } from "@commitscape/server";
 import { CARDS, DEFAULT_STYLE } from "@commitscape/ui";
 import { renderCard } from "@commitscape/ui/cards/render";
-import { ACHIEVEMENT, ARCHETYPE, HALL, PROFILE, STANDING, VERSUS, WRAPPED } from "../../../../packages/ui/src/cards/fixture";
+import { ACHIEVEMENT, ARCHETYPE, HALL, PROFILE, STANDING, VERSUS } from "../../../../packages/ui/src/cards/fixture";
 import { testDeps } from "#/test/deps";
 import { CARD_FOR, cardImage, profileCardData, type CardDeps } from "./cards";
 import { saveChoices } from "./people";
@@ -93,7 +93,6 @@ describe("a Card as an image", () => {
     for (const [kind, subject] of [
       ["totals", { login: "nobody" }],
       ["archetype", { login: "nobody" }],
-      ["wrapped", { login: "nobody", year: 2026 }],
       ["versus", { login: "alice", versus: "nobody" }],
     ] as const) {
       const card = await cardImage(deps, kind, subject, "light", "svg");
@@ -132,7 +131,7 @@ const BUDGET_MS = Number(process.env.CARD_BUDGET_MS ?? 200);
 describe("every Card as a PNG", () => {
   const out = join(import.meta.dirname, "__snapshots__", "cards");
   mkdirSync(out, { recursive: true });
-  const data = { totals: PROFILE, survival: PROFILE, repositories: PROFILE, calendar: PROFILE, languages: PROFILE, preview: PROFILE, standing: STANDING, "hall-of-fame": HALL, "repo-compact": HALL, "repo-stats": HALL, "repo-faces": HALL, versus: VERSUS, archetype: ARCHETYPE, achievement: ACHIEVEMENT, wrapped: WRAPPED, "wrapped-calendar": WRAPPED } as const;
+  const data = { totals: PROFILE, survival: PROFILE, repositories: PROFILE, calendar: PROFILE, languages: PROFILE, preview: PROFILE, standing: STANDING, "hall-of-fame": HALL, "repo-compact": HALL, "repo-stats": HALL, "repo-faces": HALL, versus: VERSUS, archetype: ARCHETYPE, achievement: ACHIEVEMENT } as const;
   for (const kind of Object.keys(CARDS) as (keyof typeof CARDS)[]) {
     for (const theme of ["light", "dark"] as const) {
       test(`${kind} in ${theme}, under 200 ms`, async () => {

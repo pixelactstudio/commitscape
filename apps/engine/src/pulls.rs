@@ -64,6 +64,15 @@ pub struct PullFileChange {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PullFileOwner {
+    pub path: String,
+    pub person: PersonRef,
+    pub commits: u32,
+    pub share: f64,
+    pub state: Presence,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PullInsight {
     pub number: u64,
@@ -76,6 +85,7 @@ pub struct PullInsight {
     pub landed: Vec<PullLanded>,
     pub files: Vec<PullFileChange>,
     pub files_total: usize,
+    pub owners: Vec<PullFileOwner>,
     pub companion: Option<Companion>,
 }
 
@@ -84,6 +94,7 @@ struct Found {
     together: u32,
     holders: Vec<PullHolder>,
     partners: Vec<PullPartner>,
+    owners: Vec<PullFileOwner>,
 }
 
 fn digit_run(bytes: &[u8]) -> usize {
@@ -244,6 +255,7 @@ fn insight_of(held: &LoadedPack, paths: &[String], author: Option<&str>) -> Foun
             together: 0,
             holders: Vec::new(),
             partners: Vec::new(),
+            owners: Vec::new(),
         };
     }
     let mut per = vec![0u32; index.paths.len()];
@@ -307,6 +319,21 @@ fn insight_of(held: &LoadedPack, paths: &[String], author: Option<&str>) -> Foun
         }
     }
     let lasts = Lasts::of(index, &pack.mainline, pack.anchor);
+    let mut owners: Vec<PullFileOwner> = per_file
+        .iter()
+        .filter_map(|(&f, by)| {
+            let total: u32 = by.iter().map(|&(_, n)| n).sum();
+            let &(p, n) = by.iter().max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0)))?;
+            (total > 0).then(|| PullFileOwner {
+                path: view.path(f).to_string(),
+                person: held.person(p),
+                commits: n,
+                share: f64::from(n) / f64::from(total),
+                state: lasts.presence(p),
+            })
+        })
+        .collect();
+    owners.sort_by(|a, b| compare_text(&a.path, &b.path));
     let mut holders: Vec<PullHolder> = people
         .iter()
         .filter(|&(&p, _)| !is_author(p))
@@ -367,6 +394,7 @@ fn insight_of(held: &LoadedPack, paths: &[String], author: Option<&str>) -> Foun
         together,
         holders,
         partners,
+        owners,
     }
 }
 
@@ -436,6 +464,7 @@ pub fn insight(
         landed: landed.landed,
         files: ranked,
         files_total,
+        owners: told.owners,
         companion,
     }
 }

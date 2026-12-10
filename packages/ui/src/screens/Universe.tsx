@@ -1,17 +1,12 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
-import { Button } from "@astryxdesign/core/Button";
-import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { Icon } from "@astryxdesign/core/Icon";
-import { IconButton } from "@astryxdesign/core/IconButton";
-import { Popover } from "@astryxdesign/core/Popover";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { Selector } from "@astryxdesign/core/Selector";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { Switch } from "@astryxdesign/core/Switch";
-import { FolderTree, Info, Map as MapIcon, Maximize, Minus, Plus, RotateCcw, Search, SlidersHorizontal } from "lucide-react";
-import { WEEK_SECONDS, type Described, type FolderFacts, type Found, type PersonFacts } from "@commitscape/data/universe";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import { Button, Segmented } from "../sheet/controls";
+import { Skel } from "../sheet/states";
+import { FolderTree, RotateCcw } from "lucide-react";
+import { WEEK_SECONDS, type Described, type FolderFacts, type PersonFacts } from "@commitscape/data/universe";
 import { codeLink } from "../code/address";
-import { useSource } from "../data";
+import { useLazyData, useSource } from "../data";
+import { OVERVIEW_TOP, type Overview } from "@commitscape/data";
+import { pickMoments, type Picked } from "../story/moments";
 import { date, grouped, share } from "../format";
 import { Nothing } from "../motion/Nothing";
 import { NO_DRILL } from "../route";
@@ -22,20 +17,22 @@ import { FrameRequester } from "../universe/frames";
 import { Clock, SPEEDS } from "../universe/clock";
 import { Feed } from "../universe/feed";
 import { Flat } from "../universe/Flat";
-import { LegendRow, Reading } from "../universe/Legend";
+import { LegendRow } from "../universe/Legend";
 import { LENSES, type LensName } from "../universe/lenses";
-import { lookOf, ROLE_NAMES, type Look } from "../universe/look";
+import { byPresence, lookOf, type Look } from "../universe/look";
 import { FilePanel, FolderHoverCard, FolderPanel, HoverCard, PersonPanel, type Who } from "../universe/Panels";
 import type { FileAnswer, FolderAnswer, FrameAnswer, Summary } from "../universe/protocol";
 import type { DetailChoice, StageApi, Target } from "../universe/Stage";
 import { Timeline } from "../universe/Timeline";
 import type { AtlasClient } from "../universe/client";
+import { useIsYou } from "../story/context";
 import type { ScreenProps } from "./props";
 
 const Stage = lazy(() => import("../universe/Stage"));
 
 const DAY = 86_400;
 const STAGE = "relative h-(--main-height) min-h-120 overflow-hidden bg-sunken";
+
 const DETAIL_KEY = "commitscape.universe.detail";
 const DETAILS: { value: DetailChoice; label: string }[] = [
   { value: "auto", label: "Automatic" },
@@ -66,20 +63,19 @@ function webgl2(): boolean {
 export function UniverseSkeleton({ words }: { words?: string }) {
   return (
     <div className={STAGE} aria-busy aria-label={words ?? "Loading the Universe"}>
-      <div className="absolute top-3 right-14 left-3 flex flex-wrap items-center gap-2">
-        <h1 tabIndex={-1} className="m-0 me-2 type-heading text-primary">Universe</h1>
-        <Skeleton width={288} height={32} radius={3} />
-        <Skeleton width={300} height={32} radius={3} />
+      <div className="absolute inset-x-0 top-0 flex h-[52px] items-center gap-3 border-b border-rule bg-canvas px-4 sm:px-sheet-pad">
+        <Skel w={300} h={26} />
+        <Skel w={240} h={14} />
       </div>
-      <div className="absolute top-3 right-3 flex flex-col gap-2">
-        <Skeleton width={32} height={32} radius={3} />
-        <Skeleton width={32} height={32} radius={3} />
-        <Skeleton width={32} height={32} radius={3} />
+      <div className="absolute top-[64px] right-3 flex flex-col gap-2">
+        <Skel w={26} h={26} />
+        <Skel w={26} h={26} />
+        <Skel w={26} h={26} />
       </div>
-      <div className="absolute inset-x-2 bottom-2 sm:inset-x-3 sm:bottom-3">
-        <Skeleton height={132} radius={4} />
+      <div className="absolute inset-x-0 bottom-0 border-t border-rule bg-canvas px-4 py-3 sm:px-sheet-pad">
+        <Skel h={84} />
       </div>
-      {words && <p className="absolute inset-x-0 top-1/2 m-0 -translate-y-1/2 text-center type-caption text-secondary">{words}</p>}
+      {words && <p className="absolute inset-x-0 top-1/2 m-0 -translate-y-1/2 text-center t-small text-ink-3">{words}</p>}
     </div>
   );
 }
@@ -87,7 +83,6 @@ export function UniverseSkeleton({ words }: { words?: string }) {
 function Message({ title, words, action }: { title: string; words: ReactNode; action?: ReactNode }) {
   return (
     <div className={`${STAGE} flex items-center justify-center p-6`}>
-      <h1 tabIndex={-1} className="absolute top-3 left-3 m-0 type-heading text-primary">Universe</h1>
       <Nothing title={title} words={words} action={action} />
     </div>
   );
@@ -106,7 +101,11 @@ export function UniverseScreen(props: ScreenProps) {
   const source = useSource();
   const gl = useSyncExternalStore(noop, webgl, () => null);
   const [attempt, setAttempt] = useState(0);
-  const toMap = <Button label="Open the Map" variant="secondary" size="sm" icon={<Icon icon={FolderTree} size="sm" />} onClick={() => props.go({ screen: "map" })} />;
+  const toMap = (
+    <Button size="sm" icon={FolderTree} onClick={() => props.go({ screen: "code", code: "/" })}>
+      Open the code
+    </Button>
+  );
   if (!source.atlas) return <Message title="No history to replay here" words="The Universe replays the commits the Site keeps for the repositories it builds. This Report does not carry them; the Map shows its code at HEAD." action={toMap} />;
   if (gl === null) return <UniverseSkeleton />;
   return <Loaded key={attempt} url={source.atlas} gl={gl} retry={() => setAttempt((a) => a + 1)} {...props} />;
@@ -115,7 +114,7 @@ export function UniverseScreen(props: ScreenProps) {
 function Loaded({ url, gl, retry, ...props }: ScreenProps & { url: string; gl: boolean; retry: () => void }) {
   const atlas = useAtlas(url);
   if (atlas.phase === "loading") return <UniverseSkeleton words="Reading every commit on the default branch…" />;
-  if (atlas.phase === "failed") return <Message title="The Universe could not be drawn" words={atlas.message} action={<Button label="Try again" variant="secondary" size="sm" icon={<Icon icon={RotateCcw} size="sm" />} onClick={retry} />} />;
+  if (atlas.phase === "failed") return <Message title="The Universe could not be drawn" words={atlas.message} action={<Button size="sm" icon={RotateCcw} onClick={retry}>Try again</Button>} />;
   if (atlas.summary.count === 0) return <Message title="No files yet" words="The default branch has no commits that change a file, so there is no land to draw." />;
   return <Atlas {...props} summary={atlas.summary} client={atlas.client} names={atlas.names} gl={gl} />;
 }
@@ -164,11 +163,10 @@ type Shown = { slots: number[]; tallest: number };
 
 function Atlas({ route, go, summary, client, names, gl }: ScreenProps & { summary: Summary; client: AtlasClient; names: boolean; gl: boolean }) {
   const stageBox = useRef<HTMLDivElement>(null);
-  const look = useLook();
+  const base = useLook();
   const reduced = useMedia("(prefers-reduced-motion: reduce)");
   const narrow = useMedia("(max-width: 767px)");
-  const [topView, setTopView] = useState(false);
-  const top = narrow || topView;
+  const top = narrow;
   const [lost, setLost] = useState(false);
   const flat = !gl || lost;
 
@@ -186,23 +184,22 @@ function Atlas({ route, go, summary, client, names, gl }: ScreenProps & { summar
     const i = summary.people.id.indexOf(route.who);
     return i >= 0 ? i : null;
   }, [route.who, summary]);
-  const [roleMask, setRoleMask] = useState(31);
-  const [hideBots, setHideBots] = useState(true);
+  const isYou = useIsYou();
+  const you = useMemo(() => {
+    const i = summary.people.id.findIndex((id, k) => isYou({ id, login: summary.people.logins[k] ?? null }));
+    return i >= 0 ? i : null;
+  }, [summary, isYou]);
+  const presence = lens === "holder" && soloIndex === null;
+  const look = useMemo(() => (base && presence ? byPresence(base) : base), [base, presence]);
+  const stripLook = useMemo(() => (base && presence ? { ...base, css: { ...base.css, slots: base.css.slots.map(() => base.css.presence[0] ?? base.css.other), other: base.css.presence[0] ?? base.css.other } } : look), [base, presence, look]);
+  const roleMask = 31;
+  const hideBots = true;
   const [strip, setStrip] = useState(summary.strip);
   const [shown, setShown] = useState<Shown>({ slots: [], tallest: 0 });
   const slots = shown.slots;
-  const tallest = shown.tallest;
   const [feed] = useState(() => new Feed<FrameAnswer | null>(null));
   const [hoverFeed] = useState(() => new Feed<{ target: Target | null; x: number; y: number }>({ target: null, x: 0, y: 0 }));
-  const [detail, setDetail] = useState<DetailChoice>(storedDetail);
-  const chooseDetail = (d: DetailChoice) => {
-    setDetail(d);
-    try {
-      localStorage.setItem(DETAIL_KEY, d);
-    } catch {
-      return;
-    }
-  };
+  const [detail] = useState<DetailChoice>(storedDetail);
   const api = useRef<StageApi | null>(null);
   const dock = useRef<HTMLDivElement>(null);
   const tools = useRef<HTMLDivElement>(null);
@@ -226,9 +223,9 @@ function Atlas({ route, go, summary, client, names, gl }: ScreenProps & { summar
   const who = useCallback(
     (p: number): Who => {
       const k = slots.indexOf(p);
-      return { name: summary.people.names[p] ?? "Someone", login: summary.people.logins[p] ?? null, colour: k >= 0 && look ? (look.css.slots[k] ?? null) : null };
+      return { name: summary.people.names[p] ?? "Someone", login: summary.people.logins[p] ?? null, colour: k >= 0 && look && !presence ? (look.css.slots[k] ?? null) : null };
     },
-    [summary, slots, look],
+    [summary, slots, look, presence],
   );
 
   const [frames] = useState(() => {
@@ -245,8 +242,8 @@ function Atlas({ route, go, summary, client, names, gl }: ScreenProps & { summar
 
   useEffect(() => {
     if (range) clock.set(range[1]);
-    frames.set({ from: range ? range[0] : null, to: range ? range[1] : null, solo: soloIndex });
-  }, [range, soloIndex, frames, clock]);
+    frames.set({ from: range ? range[0] : null, to: range ? range[1] : null, solo: soloIndex, presence: presence ? { you } : null });
+  }, [range, soloIndex, frames, clock, presence, you]);
 
   useEffect(() => {
     let last = 0;
@@ -481,16 +478,12 @@ function Atlas({ route, go, summary, client, names, gl }: ScreenProps & { summar
   const solo = soloIndex;
   const focusRange = useMemo<[number, number] | null>(() => (focus && focus.from >= 0 ? [focus.from, focus.to] : null), [focus]);
   const lensIndex = LENS_INDEX[lens];
+  const history = useLazyData<Overview>("/api/overview", { window: "all", top: OVERVIEW_TOP });
+  const moments = useMemo(() => pickMoments(history.data?.timeline ?? [], 7), [history.data]);
 
   return (
     <section className={STAGE} aria-label="The Universe: every file the default branch ever had, as land, over time" onKeyDown={onKey}>
-      <Toolbar bar={tools} detail={gl && !lost ? detail : null} onDetail={chooseDetail} reading={<Reading tallest={tallest} range={range} mainline={summary.mainline} commits={summary.commits} files={summary.count} />} client={client} names={names} lens={lens} onLens={(l) => go({ lens: l === "holder" ? undefined : l }, true)} roleMask={roleMask} onRoles={setRoleMask} hideBots={hideBots} onBots={setHideBots} narrow={narrow} onFound={(f) => {
-        if (f.kind === "person") choosePerson(f.id);
-        else if (f.kind === "folder") void chooseFolder(f.id);
-        else void client.ask("lookup", { kind: "file", path: f.label }).then((rank) => {
-          if (rank >= 0) void chooseFile(rank, true);
-        });
-      }} />
+      <Toolbar bar={tools} lens={lens} onLens={(l) => go({ lens: l === "holder" ? undefined : l }, true)} legend={look && <LegendRow lens={lens} presence={presence} look={look} slots={slots} who={who} at={range ? range[1] : at} range={range} languages={summary.languages} solo={solo} onPerson={(p) => choosePerson(p === solo ? null : p)} narrow={narrow} />} alive={described?.alive ?? null} ever={summary.count} />
       <div
         ref={stageBox}
         tabIndex={0}
@@ -502,7 +495,7 @@ function Atlas({ route, go, summary, client, names, gl }: ScreenProps & { summar
           (flat ? (
             <Flat summary={summary} feed={feed} look={look} lens={lensIndex} focus={focusRange} roleMask={roleMask} selected={selected} at={at} insets={insets} onHover={(rank, x, y) => hoverFeed.set({ target: rank === null ? null : { kind: "file", rank }, x, y })} onPick={(rank, double) => onPick(rank === null ? null : { kind: "file", rank }, double)} />
           ) : (
-            <Suspense fallback={<Skeleton height="100%" radius={4} />}>
+            <Suspense fallback={<Skel h={400} className="h-full" />}>
               <Stage
                 summary={summary}
                 feed={feed}
@@ -536,29 +529,22 @@ function Atlas({ route, go, summary, client, names, gl }: ScreenProps & { summar
           ))}
       </div>
       <HoverLayer feed={hoverFeed} client={client} clock={clock} range={range} who={who} box={stageBox} hidden={inspect !== null && narrow} top={toolsHeight + 22} />
-      {!flat && (
-        <div data-atlas-cover className="absolute top-3 right-3 z-10 flex flex-col gap-1.5">
-          <IconButton label="Show the whole map (0)" size="sm" variant="secondary" icon={<Icon icon={Maximize} size="sm" />} onClick={() => api.current?.home()} />
-          <IconButton label="Come closer (+)" size="sm" variant="secondary" icon={<Icon icon={Plus} size="sm" />} onClick={() => api.current?.zoom(1 / 1.4)} />
-          <IconButton label="Step back (−)" size="sm" variant="secondary" icon={<Icon icon={Minus} size="sm" />} onClick={() => api.current?.zoom(1.4)} />
-          {!narrow && <IconButton label={topView ? "Tilt the map" : "Look straight down"} size="sm" variant={topView ? "primary" : "secondary"} icon={<Icon icon={MapIcon} size="sm" />} onClick={() => setTopView((t) => !t)} />}
-        </div>
-      )}
+      {!inspect && !narrow && <Moments moments={moments} top={toolsHeight + 12} at={at} newest={summary.newest} alive={described?.alive ?? null} onJump={(t) => scrub(t, true)} />}
       {inspect && (
         <div data-atlas-cover className={narrow ? "absolute inset-x-2 z-20 flex max-h-[55%] min-h-0" : "absolute right-14 z-20 flex w-84 min-h-0 items-start"} style={{ top: narrow ? undefined : toolsHeight + 20, bottom: dockHeight + 16 }}>
-          <Inspector inspect={inspect} client={client} at={range ? range[1] : at} range={range} who={who} solo={solo} focus={focus?.folder ?? null} look={look} slots={slots} route={route} go={go} onClose={() => {
+          <Inspector inspect={inspect} client={client} at={range ? range[1] : at} range={range} who={who} solo={solo} focus={focus?.folder ?? null} look={base} slots={slots} route={route} go={go} onClose={() => {
             if (inspect.kind === "file") go({ file: undefined }, true);
             else if (inspect.kind === "person") choosePerson(null);
             else go({ folder: undefined }, true);
           }} onPerson={(p) => choosePerson(p)} onFolder={(f) => void chooseFolder(f)} />
         </div>
       )}
-      {look && (
-        <div data-atlas-cover ref={dock} className="absolute inset-x-2 bottom-2 z-10 sm:inset-x-3 sm:bottom-3">
+      {stripLook && (
+        <div data-atlas-cover ref={dock} className="absolute inset-x-0 bottom-0 z-10 border-t border-rule bg-canvas px-4 py-3 sm:px-sheet-pad">
           <Timeline
             summary={summary}
             strip={strip}
-            look={look}
+            look={stripLook}
             clock={clock}
             playing={playing}
             ready
@@ -573,8 +559,7 @@ function Atlas({ route, go, summary, client, names, gl }: ScreenProps & { summar
             }}
             onRange={setRange}
             onScrub={scrub}
-            note={described && <MomentLine d={described} folder={describedFolder} who={who} />}
-            legend={<LegendRow lens={lens} look={look} slots={slots} who={who} at={range ? range[1] : at} range={range} languages={summary.languages} solo={solo} onPerson={(p) => choosePerson(p === solo ? null : p)} narrow={narrow} />}
+            pins={moments.map((m) => m.time)}
           />
         </div>
       )}
@@ -585,26 +570,44 @@ function Atlas({ route, go, summary, client, names, gl }: ScreenProps & { summar
   );
 }
 
+function Moments({ moments, top, at, newest, alive, onJump }: { moments: readonly Picked[]; top: number; at: number; newest: number; alive: number | null; onJump: (t: number) => void }) {
+  if (moments.length === 0) return null;
+  const now = at >= newest - 3600;
+  const current = now ? -1 : moments.reduce((k, m, i) => (m.time <= at ? i : k), -1);
+  return (
+    <nav data-atlas-cover aria-label="Moments" className="absolute right-3 z-10 flex w-60 flex-col rounded-xl bg-canvas p-2 shadow-overlay" style={{ top }}>
+      <span className="flex items-center justify-between px-2 pt-1 pb-1.5">
+        <span className="t-small-m text-ink">Moments</span>
+        <span className="t-micro text-ink-3">jump the replay</span>
+      </span>
+      {moments.map((m, i) => (
+        <button key={`${m.time}-${m.title}`} type="button" onClick={() => onJump(m.time)} className={`plain-button flex items-start gap-2.5 rounded-md px-2 py-1.5 text-start hover:bg-hover ${i === current ? "bg-sunken" : ""}`}>
+          <span className="mt-0.5 inline-grid size-[18px] shrink-0 place-items-center rounded-full border-[1.25px] border-ink text-[10.5px] leading-none font-semibold text-ink">{i + 1}</span>
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate t-small-m text-ink">{m.title}</span>
+            <span className="truncate t-micro text-ink-3">{m.when}</span>
+          </span>
+        </button>
+      ))}
+      <button type="button" onClick={() => onJump(newest)} className={`plain-button mt-1 flex items-start gap-2.5 rounded-md border-t border-rule px-2 py-1.5 text-start hover:bg-hover ${now ? "bg-brand-50" : ""}`}>
+        <span className="mt-1.5 ms-1.5 me-1 size-2 shrink-0 rounded-full bg-data" />
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate t-small-m text-ink">Today</span>
+          <span className="truncate t-micro text-ink-3">
+            {date(newest)}
+            {alive !== null && now ? `, ${grouped(alive)} files` : ""}
+          </span>
+        </span>
+      </button>
+    </nav>
+  );
+}
+
 function momentWords(d: Described, folder: string, who: (p: number) => Who): string {
   const parts = [`${date(d.at)}: ${grouped(d.alive)} files alive`, `${share(d.frozen, d.alive)} untouched for a year`];
   if (d.folder !== null && folder) parts.push(`most commits in the 30 days before in ${folder}/ (${grouped(d.folderCommits)}${d.person !== null ? `; most by ${who(d.person).name}, ${grouped(d.personCommits)}` : ""})`);
   else parts.push(`${grouped(d.month)} commits in the 30 days before`);
   return parts.join("; ");
-}
-
-function MomentLine({ d, folder, who }: { d: Described; folder: string; who: (p: number) => Who }) {
-  return (
-    <>
-      <span className="font-semibold text-primary tabular-nums">{grouped(d.alive)}</span> files alive · <span className="font-semibold text-primary tabular-nums">{share(d.frozen, d.alive)}</span> untouched for a year ·{" "}
-      {d.folder !== null && folder ? (
-        <>
-          busiest: <span className="mono text-primary">{folder}/</span> ({grouped(d.folderCommits)} commits in 30 days{d.person !== null ? `, most by ${who(d.person).name}` : ""})
-        </>
-      ) : (
-        <>{grouped(d.month)} commits in the 30 days before</>
-      )}
-    </>
-  );
 }
 
 function HoverLayer({ feed, client, clock, range, who, box, hidden, top }: { feed: Feed<{ target: Target | null; x: number; y: number }>; client: AtlasClient; clock: Clock; range: [number, number] | null; who: (p: number) => Who; box: React.RefObject<HTMLDivElement | null>; hidden: boolean; top: number }) {
@@ -628,149 +631,17 @@ function sameTarget(a: Target | null, b: Target | null): boolean {
   return b.kind === "folder" && a.folder === b.folder;
 }
 
-function Toolbar({ bar, detail, onDetail, reading, client, names, lens, onLens, roleMask, onRoles, hideBots, onBots, narrow, onFound }: { bar: React.RefObject<HTMLDivElement | null>; detail: DetailChoice | null; onDetail: (d: DetailChoice) => void; reading: ReactNode; client: AtlasClient; names: boolean; lens: LensName; onLens: (l: LensName) => void; roleMask: number; onRoles: (m: number) => void; hideBots: boolean; onBots: (b: boolean) => void; narrow: boolean; onFound: (f: Found) => void }) {
-  const [filters, setFilters] = useState(false);
-  const filtersBody = (
-    <div className="flex w-60 flex-col gap-3 p-3">
-      <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
-        <legend className="mb-1 type-label text-primary">Show files that are</legend>
-        {ROLE_NAMES.map((name, i) => (
-          <CheckboxInput key={name} size="sm" label={name} value={((roleMask >> i) & 1) === 1} onChange={(on) => onRoles(on ? roleMask | (1 << i) : roleMask & ~(1 << i))} />
-        ))}
-      </fieldset>
-      <Switch size="sm" label="Leave out Bots' commits" value={hideBots} onChange={onBots} />
-      {detail && <Selector label="Detail" size="sm" value={detail} onChange={(v) => onDetail(v as DetailChoice)} options={DETAILS} />}
-      {(roleMask !== 31 || !hideBots) && (
-        <Button
-          label="Reset"
-          size="sm"
-          variant="ghost"
-          onClick={() => {
-            onRoles(31);
-            onBots(true);
-          }}
-        />
-      )}
-    </div>
-  );
-  const changed = roleMask !== 31 || !hideBots;
-  const [about, setAbout] = useState(false);
+function Toolbar({ bar, lens, onLens, legend, alive, ever }: { bar: React.RefObject<HTMLDivElement | null>; lens: LensName; onLens: (l: LensName) => void; legend: ReactNode; alive: number | null; ever: number }) {
   return (
-    <div ref={bar} data-atlas-cover className="pointer-events-none absolute top-3 right-14 left-3 z-20 flex flex-wrap items-center gap-2">
-      <div className="pointer-events-auto flex h-8 flex-none items-center gap-0.5 pe-1">
-        <h1 tabIndex={-1} className="m-0 type-heading text-primary outline-offset-4">
-          Universe
-        </h1>
-        <Popover label="How to read the Universe" isOpen={about} onOpenChange={setAbout} content={reading} padding={0} placement="below" alignment="start">
-          <IconButton label="How to read the Universe" size="sm" variant="ghost" icon={<Icon icon={Info} size="sm" />} />
-        </Popover>
+    <div ref={bar} data-atlas-cover className="absolute inset-x-0 top-0 z-20 flex min-h-[52px] flex-wrap items-center gap-x-4 gap-y-2 border-b border-rule bg-canvas px-4 py-2.5 sm:px-sheet-pad">
+      <div className="max-w-full shrink-0 overflow-x-auto [scrollbar-width:none]">
+        <Segmented label="Colour the land by" value={lens} onChange={onLens} options={LENSES.map((l) => ({ value: l.value, label: l.label }))} />
       </div>
-      <div className="pointer-events-auto order-last w-full sm:order-none sm:w-72">
-        <SearchBox client={client} names={names} narrow={narrow} onFound={onFound} />
-      </div>
-      <div className="pointer-events-auto rounded-md bg-surface/90 shadow-(--shadow-sm) backdrop-blur-md">
-        {narrow ? (
-          <Selector label="Colour by" isLabelHidden size="sm" value={lens} onChange={(v) => onLens(v as LensName)} options={LENSES.map((l) => ({ value: l.value, label: l.label }))} width={136} />
-        ) : (
-          <SegmentedControl label="Colour the land by" size="sm" value={lens} onChange={(v) => onLens(v as LensName)}>
-            {LENSES.map((l) => (
-              <SegmentedControlItem key={l.value} value={l.value} label={l.label} />
-            ))}
-          </SegmentedControl>
-        )}
-      </div>
-      <div className="pointer-events-auto">
-        <Popover label="Filters" isOpen={filters} onOpenChange={setFilters} content={filtersBody} padding={0} placement="below" alignment="start">
-          {narrow ? <IconButton label={changed ? "Filters, on" : "Filters"} size="sm" variant={changed ? "primary" : "secondary"} icon={<Icon icon={SlidersHorizontal} size="sm" />} /> : <Button label={changed ? "Filters · on" : "Filters"} size="sm" variant={changed ? "primary" : "secondary"} icon={<Icon icon={SlidersHorizontal} size="sm" />} />}
-        </Popover>
-      </div>
-    </div>
-  );
-}
-
-function SearchBox({ client, names, narrow, onFound }: { client: AtlasClient; names: boolean; narrow: boolean; onFound: (f: Found) => void }) {
-  const [q, setQ] = useState("");
-  const [active, setActive] = useState(0);
-  const [open, setOpen] = useState(false);
-  const list = useId();
-  const found = useAnswer<Found[]>(q.trim() ? `${q}|${names}` : null, () => client.ask("search", { q }), 90) ?? [];
-  const pick = (f: Found | undefined) => {
-    if (!f) return;
-    onFound(f);
-    setQ("");
-    setOpen(false);
-  };
-  const shown = open && found.length > 0;
-  return (
-    <div className="relative">
-      <div className="flex h-8 items-center gap-2 rounded-md bg-surface/90 px-2.5 shadow-(--shadow-sm) backdrop-blur-md focus-within:outline-2 focus-within:outline-(--color-border-focus)">
-        <Search size={14} className="flex-none text-secondary" aria-hidden />
-        <input
-          type="search"
-          role="combobox"
-          aria-expanded={shown}
-          aria-controls={list}
-          aria-activedescendant={shown ? `${list}-${active}` : undefined}
-          aria-autocomplete="list"
-          aria-label="Find a file, folder or person and fly there"
-          placeholder={narrow ? "Search the map" : names ? "Find a file, folder or person" : "Find a folder or person"}
-          className="min-w-0 flex-1 border-0 bg-transparent type-ui text-primary outline-none placeholder:text-tertiary"
-          value={q}
-          onChange={(e) => {
-            setQ(e.target.value);
-            setActive(0);
-            setOpen(true);
-          }}
-          onFocus={() => setOpen(true)}
-          onBlur={() => setTimeout(() => setOpen(false), 120)}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown") {
-              e.preventDefault();
-              setActive((a) => Math.min(found.length - 1, a + 1));
-            } else if (e.key === "ArrowUp") {
-              e.preventDefault();
-              setActive((a) => Math.max(0, a - 1));
-            } else if (e.key === "Enter") {
-              e.preventDefault();
-              pick(found[active]);
-            } else if (e.key === "Escape") {
-              e.stopPropagation();
-              setQ("");
-              setOpen(false);
-            }
-          }}
-        />
-      </div>
-      {shown && (
-        <ul id={list} role="listbox" aria-label="Places found" className="absolute top-full left-0 z-30 m-0 mt-1 max-h-96 w-[min(30rem,calc(100vw-2rem))] list-none overflow-y-auto rounded-md bg-surface p-1 shadow-(--shadow-lg)">
-          {found.map((f, i) => {
-            const cut = f.kind === "person" ? -1 : f.label.replace(/\/$/, "").lastIndexOf("/");
-            const name = cut < 0 ? f.label : f.label.slice(cut + 1);
-            const where = cut < 0 ? "" : f.label.slice(0, cut + 1);
-            return (
-              <li
-                key={`${f.kind}-${f.id}`}
-                id={`${list}-${i}`}
-                role="option"
-                aria-selected={i === active}
-                className={`grid cursor-pointer grid-cols-[3.5rem_minmax(0,1fr)_auto] items-baseline gap-x-2 rounded-sm px-2 py-1.5 ${i === active ? "bg-active" : "hover:bg-hover"}`}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  pick(f);
-                }}
-                onMouseEnter={() => setActive(i)}
-              >
-                <span className="type-caption text-tertiary">{f.kind === "person" ? "Person" : f.kind === "folder" ? "Folder" : "File"}</span>
-                <span className="flex min-w-0 flex-col">
-                  <span className={`truncate type-ui text-primary ${f.kind === "person" ? "" : "mono"}`}>{name}</span>
-                  {where && <span className="truncate mono type-caption text-secondary">{where}</span>}
-                </span>
-                {f.detail && <span className="type-caption text-secondary">{f.detail}</span>}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <div className="min-w-0 flex-1">{legend}</div>
+      <span className="flex items-baseline gap-1.5 whitespace-nowrap">
+        {alive !== null && <span className="t-body font-semibold text-ink tabular-nums">{grouped(alive)}</span>}
+        <span className="t-small text-ink-3">{alive !== null ? `files alive of ${grouped(ever)} ever` : `${grouped(ever)} files ever`}</span>
+      </span>
     </div>
   );
 }
@@ -795,7 +666,7 @@ function Inspector({ inspect, client, at, range, who, solo, focus, look, slots, 
         onPerson={onPerson}
         onCode={() => file && go(codeLink(route, file.path))}
         onCommits={() => file && go({ screen: "commits", ...NO_DRILL, window: "all", under: file.path, file: undefined })}
-        onMap={() => file && go({ screen: "map", path: file.path.slice(0, file.path.lastIndexOf("/") + 1), file: file.path })}
+        onMap={() => file && go({ screen: "code", code: file.path })}
       />
     );
   if (inspect.kind === "folder")
@@ -808,7 +679,7 @@ function Inspector({ inspect, client, at, range, who, solo, focus, look, slots, 
         onPerson={onPerson}
         focused={focus === inspect.folder}
         onFocus={() => (focus === inspect.folder ? go({ folder: undefined }, true) : onFolder(inspect.folder))}
-        onMap={() => folder && go({ screen: "map", path: folder.path ? `${folder.path}/` : "", file: undefined })}
+        onMap={() => folder && go({ screen: "code", code: folder.path ? `${folder.path}/` : "/" })}
         onCommits={() => folder && go({ screen: "commits", ...NO_DRILL, window: "all", under: folder.path ? `${folder.path}/` : undefined, since: yearFrom, until: yearTo, file: undefined })}
       />
     );

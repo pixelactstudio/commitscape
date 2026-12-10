@@ -16,29 +16,20 @@ async function sql(text: string) {
   }
 }
 
-test("two people side by side, a winner for each view, and their Card", async ({ page, request }) => {
+test("two people side by side, never one overall winner, and their Card", async ({ page, request }) => {
   await page.goto("/vs/alice/bob");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("alice versus bob");
-  await expect(page.getByRole("heading", { name: "View by view" })).toBeVisible();
-  const row = (label: string) => page.getByRole("list", { name: "View by view" }).getByRole("listitem").filter({ hasText: label });
-  await expect(row("Commits")).toContainText("30");
-  await expect(row("Commits")).toContainText("40");
-  await expect(row("Commits").getByLabel("leads this view")).toHaveCount(1);
-  await expect(row("Reviews given")).toContainText("5");
+  await expect(page.getByRole("heading", { level: 1, name: "alice versus bob" })).toBeAttached();
+  await expect(page.getByRole("link", { name: "Alice Example’s Profile" })).toHaveAttribute("href", "/u/alice");
+  await expect(page.getByRole("link", { name: "Bob Example’s Profile" })).toHaveAttribute("href", "/u/bob");
   await expect(page.locator("body")).not.toContainText(/wins \d|\d+ views? won|overall winner:|leads \d+ views?/i);
-  await expect(page.getByRole("radio", { name: "Full" })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "The last year" })).toBeAttached();
-  await expect(page.getByRole("region", { name: "Pull requests" })).toBeAttached();
-  await expect(page.getByRole("region", { name: "Where both work" })).toBeAttached();
   await page.goto("/vs/alice/bob?view=full");
   await expect(page).toHaveURL(/\/vs\/alice\/bob$/);
-  await expect(page.getByRole("region", { name: "The last year" })).toBeAttached();
   const card = await request.get("/api/cards/vs/alice/bob/versus.png");
   expect(card.headers()["content-type"]).toBe("image/png");
   await page.goto("/vs/alice/nobody-here");
   await expect(page.getByText("GitHub has no person called @nobody-here.")).toBeVisible();
   await page.goto("/vs");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Versus");
+  await expect(page.getByRole("heading", { level: 1, name: "Versus", exact: true })).toBeVisible();
 });
 
 test("a hidden Profile is refused, its Card too", async ({ page, request }) => {

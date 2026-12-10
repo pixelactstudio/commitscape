@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { siteAnalytics } from "#/server/context";
+import { buildProgress } from "#/server/build-progress";
 import { lookup, reportEntry, reportHead, requestBuild } from "#/server/repos";
 import { deps, viewerOf } from "#/server/viewer";
 
@@ -35,6 +36,11 @@ export const startBuild = createServerFn({ method: "POST" })
     }
     return after;
   });
+
+/** The last Build of a repository, step by step: what each step found, how far it is and how long it has left. */
+export const getBuildProgress = createServerFn({ method: "GET" })
+  .validator(repo)
+  .handler(async ({ data }) => buildProgress(deps(), viewerOf(getRequest()), data.owner, data.repo));
 
 /** A Report's meta and Windows. */
 export const getReportHead = createServerFn({ method: "GET" })

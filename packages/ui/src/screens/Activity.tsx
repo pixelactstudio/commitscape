@@ -1,311 +1,569 @@
-import { useState } from "react";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { Clock } from "lucide-react";
-import type { Activity as Data, PersonRef } from "@commitscape/data";
-import { WeekGrid } from "../charts/Grid";
-import { peakOf } from "../charts/peak";
-import { useTip } from "../charts/tip";
-import { TipCard } from "../charts/Tip";
-import { Face } from "../components/Face";
-import { useLogin } from "../components/login";
-import { useData } from "../data";
-import { ICON } from "../design/tokens";
-import { Explain, KIND_WORDS, SCOPE_WORDS } from "../explain";
-import { grouped, many, share, within } from "../format";
-import { Panel } from "../kit/layout";
-import { Surface } from "../kit/primitives";
-import { personColour } from "../theme";
-import { BarList, EmptyWindow, Failed, ScreenFrame, StacksOverTime, type Stack } from "./kit";
-import { BotsPanel, KindsOverTime, ScopesOverTime, SizesPanel } from "../overtime/Activity";
-import { useReload } from "./reload";
+import { useContext, useState } from "react";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { Tag } from "lucide-react";
+import type { Activity as Data, CommitSizes, Person } from "@commitscape/data";
+import { dataQuery, StaleContext, useLazyData, useSource } from "../data";
+import { compact, grouped } from "../format";
+import { LoginsContext } from "../help";
+import { Delta, Fact, Legend, ScopeTag, Swatch, cx } from "../sheet/atoms";
+import { Segmented } from "../sheet/controls";
+import { Cell, Col, Hero, Kv, Ledger, RuleH, RuleV, Rows, SecHead, Section, Sheet, Th, Tr } from "../sheet/layout";
+import { Meter, Spark } from "../sheet/marks";
+import { SectionState, Skel, SkelBars, SkelLedger, SkelRows } from "../sheet/states";
+import { fill, STEP } from "../sheet/tones";
+import { Columns, type Column, type Diamond } from "../story/Columns";
+import { useRepo } from "../story/context";
+import { kindColour, kindKey, kindWord, type Maybe } from "../story/kinds";
+import { OneLine } from "../story/parts";
+import { median, monthWords, offsetWords, points, shortDay, WEEKDAY_NAMES, MONTH_NAMES, weekShare } from "../story/time";
+import { WeekGrid } from "../story/Week";
 import { openers, type ScreenProps } from "./props";
+import { useReload } from "./reload";
 
-const WEEKDAYS = ["Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays", "Sundays"];
+type Plus = Maybe<Data, "weeks" | "offsets" | "landed" | "kinds_before" | "apart" | "line_sizes">;
 
-const hh = (h: number) => `${String(h % 24).padStart(2, "0")}:00`;
+type Measure = "commits" | "lines" | "people";
 
-const CHART = 280;
 
-/** How the work moved: commits over time by person, the hours of the week, and the kinds of work. */
+/** How the work moved: commits a week against the same weeks a year before with the releases above, the hours of the week and whose clocks they are on, the kinds of work, where the work went, how big a commit is, how long it took to land, and what is counted apart. */
 export function Activity({ params, route, go }: ScreenProps) {
-  const { data: a, error, stale } = useData<Data>("/api/activity", params);
+  const source = useSource();
+  const stale = useContext(StaleContext);
   const reload = useReload();
-  const [focus, setFocus] = useState<string | null>(null);
-  if (error || !a) return <Failed words={error} retry={reload} />;
+  const q = useSuspenseQuery(dataQuery<Data>(source, "/api/activity", params));
+  const a = q.data.data as Plus | null;
+  if (!a) return <SectionState kind="error" title="Activity did not load" text={q.data.error ?? undefined} action={{ label: "Try again", onClick: reload }} minHeight={320} />;
   const open = openers(go, route);
-  const span = within(a.window);
-  const stacks: (Stack & { person: PersonRef | null })[] = [
-    ...a.people.map((p, i) => ({ key: `p${i}`, label: p.name, colour: personColour(p.colour), days: a.days.map((d) => d[i] ?? 0), person: p })),
-    { key: "rest", label: "Everyone else", colour: "var(--other)", days: a.days.map((d) => d[a.people.length] ?? 0), person: null },
-  ].filter((s) => s.days.some((v) => v > 0));
-  const personOf = (key: string | null) => stacks.find((s) => s.key === key)?.person ?? null;
-  const commits = a.days.reduce((n, d) => n + d.reduce((m, v) => m + v, 0), 0);
-  const told = a.kinds.reduce((n, k) => n + k.commits, 0);
-  const kinds = told > 0;
-  const classified = a.classified as Data["classified"] | undefined;
-  const scopes = a.scopes ?? [];
-  const releases = a.releases.filter((r) => {
-    const d = Math.floor(r.time / 86_400);
-    return d >= a.first_day && d < a.first_day + a.days.length;
+  const daily = a.days.map((d) => d.reduce((s, n) => s + n, 0));
+  const total = daily.reduce((s, n) => s + n, 0);
+  return (
+    <Sheet className={cx("transition-opacity", stale && "opacity-60")}>
+      <Weeks a={a} daily={daily} total={total} />
+      <Section>
+        <Col w={760}>
+          <Rhythm a={a} params={params} />
+        </Col>
+        <RuleV />
+        <Col>
+          <WeekSays a={a} />
+          <Clocks a={a} />
+        </Col>
+      </Section>
+      <Section>
+        <Kinds a={a} onKind={(kind) => open.commits({ kind })} />
+      </Section>
+      <Section>
+        <Col w={640}>
+          <Scopes a={a} onScope={(scope) => open.commits({ scope })} />
+        </Col>
+        <RuleV />
+        <Col>
+          <Sizes lines={a.line_sizes ?? null} files={a.sizes} />
+        </Col>
+      </Section>
+      <Section last>
+        <Col w={640}>
+          <Landed a={a} />
+        </Col>
+        <RuleV />
+        <Col>
+          <Apart a={a} />
+        </Col>
+      </Section>
+    </Sheet>
+  );
+}
+
+function version(name: string): [number, number, number] | null {
+  const m = /v?(\d+)\.(\d+)\.(\d+)$/.exec(name.trim());
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+
+function releaseMarks(a: Plus): { marks: Diamond[]; steps: Set<string> } {
+  const steps = new Set<string>();
+  const marks = a.releases.map((r) => {
+    const v = version(r.name);
+    const step = v === null ? "minor" : v[1] === 0 && v[2] === 0 ? "major" : v[2] === 0 ? "minor" : "patch";
+    steps.add(step);
+    return { at: r.time, label: step === "patch" ? undefined : r.name, hollow: step === "patch", colour: fill(STEP[step] ?? "violet") };
   });
-  const peak = peakOf(a.week);
-  const all = told + a.unclassified;
-  if (commits === 0) {
-    return (
-      <ScreenFrame stale={stale}>
-        <Surface>
-          <EmptyWindow window={a.window} what="Choose a longer Window to see how the work moved over time and through the week." go={go} />
-        </Surface>
-      </ScreenFrame>
-    );
+  const named = marks.filter((m) => m.label);
+  if (named.length > 6) {
+    const keep = new Set(named.filter((_, i) => i % Math.ceil(named.length / 6) === 0 || i === named.length - 1));
+    return { marks: marks.map((m) => (m.label && !keep.has(m) ? { ...m, label: undefined } : m)), steps };
   }
-  return (
-    <ScreenFrame stale={stale}>
-      <Panel
-        title="Commits over time, by person"
-        description={`${many(commits, "commit", "commits")} ${span}: the ${a.people.length === 1 ? "one person" : `${a.people.length} who made most`}, then everyone else`}
-        actions={releases.length > 0 ? <span className="type-caption">{many(releases.length, "release", "releases")} in this Window</span> : undefined}
-      >
-        <div className="flex flex-col gap-4">
-          <StacksOverTime
-            firstDay={a.first_day}
-            stacks={stacks}
-            unit="commits"
-            height={CHART}
-            focus={focus}
-            releases={releases.map((r) => ({ day: Math.floor(r.time / 86_400), label: r.name }))}
-            onPick={(d, key) => {
-              const who = personOf(key);
-              open.commits(who ? { ...d, who: who.id } : d);
-            }}
-          />
-          <StackLegend
-            stacks={stacks}
-            total={commits}
-            focus={focus}
-            onFocus={setFocus}
-            onPick={(key) => {
-              const who = personOf(key);
-              if (who) open.commits({ who: who.id });
-            }}
-          />
-        </div>
-        <Explain>
-          Commits that are not merges, stacked by who made them. Each person keeps one colour on every screen, fixed by their commits over all of history. Hover a name to bring their commits forward; select a column for
-          its commits, or a name for all of theirs.
-        </Explain>
-      </Panel>
-
-      <Panel
-        title="When the work happens"
-        description={
-          peak
-            ? `Busiest on ${WEEKDAYS[peak.day]} from ${hh(peak.hour)} to ${hh(peak.hour + 1)}: ${many(peak.commits, "commit", "commits")}, ${peak.times.toFixed(peak.times >= 10 ? 0 : 1)}× a typical hour`
-            : "Commits by weekday and hour"
-        }
-        actions={<ClockNote />}
-      >
-        <WeekGrid week={a.week} onPick={(p) => open.commits(p)} />
-        <Rhythm week={a.week} />
-        <Explain>
-          Each commit at the hour its author’s clock showed, so a team across time zones still shows its working day. The bars above are each hour’s total across the week, those beside each day’s share; the ringed cell
-          is the busiest hour. Select a cell, an hour or a day for its commits.
-        </Explain>
-      </Panel>
-
-      {kinds && (
-        <Panel title="Kinds of work" description={classified ? classifiedLine(classified, span) : `${many(all, "commit", "commits")} ${span}`}>
-          <KindsList kinds={a.kinds} all={all} />
-          <Explain>
-            {KIND_WORDS} {grouped(a.unclassified)} commits could be told by none of these.
-          </Explain>
-        </Panel>
-      )}
-
-      {classified && !kinds && classified.commits > 0 && (
-        <Panel title="Kinds of work" description={classifiedLine(classified, span)}>
-          <Explain>
-            {KIND_WORDS} Fewer than half of the commits {span} have one, so no breakdown is shown.
-          </Explain>
-        </Panel>
-      )}
-
-      <KindsOverTime a={a} />
-
-      {scopes.length > 0 && (
-        <Panel title="Scopes" description={`${many(a.scoped_commits, "commit", "commits")} of ${grouped(classified?.commits ?? all)} ${span} name a scope; ${many(a.scopes_total, "scope", "scopes")}${a.scopes_total > scopes.length ? `, the ${scopes.length} used most shown` : ""}`}>
-          <BarList
-            label="Commits by scope"
-            max={scopes[0]?.commits ?? 1}
-            items={scopes.map((x) => ({ key: x.scope, label: x.scope, value: x.commits, shown: `${grouped(x.commits)} · ${share(x.commits, a.scoped_commits)}`, title: `Commits of the scope ${x.scope}`, onClick: () => open.commits({ scope: x.scope }) }))}
-          />
-          <Explain>{SCOPE_WORDS} Select one for its commits.</Explain>
-        </Panel>
-      )}
-
-      <ScopesOverTime a={a} />
-      <SizesPanel a={a} />
-      <BotsPanel a={a} />
-    </ScreenFrame>
-  );
+  return { marks, steps };
 }
 
-function classifiedLine(c: Data["classified"], span: string): string {
-  const told = c.prefix + c.word + c.files;
-  return `${share(told, c.commits)} of ${many(c.commits, "commit", "commits")} ${span} have a kind: ${grouped(c.prefix)} by a conventional prefix, ${grouped(c.word)} by the first word, ${grouped(c.files)} by the files changed; ${grouped(c.unclassified)} unclassified`;
+function weeksOf(firstDay: number, daily: readonly number[]): NonNullable<Plus["weeks"]> {
+  const out: NonNullable<Plus["weeks"]> = [];
+  daily.forEach((n, i) => {
+    const day = firstDay + i;
+    const monday = day - ((day + 3) % 7);
+    const last = out.at(-1);
+    if (last && last.start === monday * 86_400) last.commits += n;
+    else out.push({ start: monday * 86_400, commits: n, people: 0, added: null, removed: null, year_before: 0 });
+  });
+  return out;
 }
 
-const NIGHT = new Set([22, 23, 0, 1, 2, 3, 4]);
+type Period = Plus["over_time"]["periods"][number];
 
-function Rhythm({ week }: { week: number[][] }) {
-  const all = week.flat().reduce((a, b) => a + b, 0);
-  if (all === 0) return null;
-  const weekend = [5, 6].reduce((n, d) => n + (week[d] ?? []).reduce((a, b) => a + b, 0), 0);
-  const night = week.reduce((n, hours) => n + hours.reduce((m, v, h) => (NIGHT.has(h) ? m + v : m), 0), 0);
-  const office = week.slice(0, 5).reduce((n, hours) => n + hours.reduce((m, v, h) => (h >= 9 && h < 18 ? m + v : m), 0), 0);
-  const days = week.map((hours) => hours.reduce((a, b) => a + b, 0));
-  const top = days.indexOf(Math.max(...days));
-  const facts: [string, string][] = [
-    [share(office, all), "in office hours, 09:00 to 18:00 on weekdays"],
-    [share(weekend, all), "on weekends"],
-    [share(night, all), "at night, 22:00 to 05:00"],
-    [WEEKDAYS[top] ?? "", "the busiest day"],
-  ];
-  return (
-    <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-separator pt-4 sm:grid-cols-4">
-      {facts.map(([value, label]) => (
-        <div key={label} className="flex flex-col gap-1">
-          <dd className="order-1 m-0 type-stat">{value}</dd>
-          <dt className="order-2 type-caption text-pretty">{label}</dt>
-        </div>
-      ))}
-    </dl>
-  );
+function monthly(t: Plus["over_time"]): Period[] {
+  if (t.step !== "week") return t.periods;
+  const out: Period[] = [];
+  for (const p of t.periods) {
+    const d = new Date(p.start * 1000);
+    const start = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000;
+    const last = out.at(-1);
+    if (last && last.start === start) {
+      last.commits += p.commits;
+      last.kinds = last.kinds.map((n, i) => n + (p.kinds[i] ?? 0));
+      last.scopes = last.scopes.map((n, i) => n + (p.scopes[i] ?? 0));
+    } else out.push({ ...p, start, kinds: [...p.kinds], scopes: [...p.scopes] });
+  }
+  return out;
 }
 
-function KindsList({ kinds, all }: { kinds: Data["kinds"]; all: number }) {
-  const sorted = [...kinds].sort((a, b) => b.commits - a.commits);
+function Weeks({ a, daily, total }: { a: Plus; daily: number[]; total: number }) {
+  const [measure, setMeasure] = useState<Measure>("commits");
+  const weeks = a.weeks && a.weeks.length > 0 ? a.weeks : weeksOf(a.first_day, daily);
+  const hasLines = weeks.some((w) => w.added !== null);
+  const shown: Measure = measure === "lines" && !hasLines ? "commits" : measure;
+  const value = (w: (typeof weeks)[number]) => (shown === "commits" ? w.commits : shown === "people" ? w.people : (w.added ?? 0) + (w.removed ?? 0));
+  const cols: Column[] = weeks.map((w) => ({ start: w.start, value: value(w), inWindow: true, compare: shown === "commits" ? w.year_before : undefined, title: `Week of ${shortDay(w.start)}: ${grouped(value(w))}${shown === "commits" ? `, a year before ${grouped(w.year_before)}` : ""}` }));
+  const before = weeks.reduce((s, w) => s + w.year_before, 0);
+  const change = before > 0 ? ((total - before) * 100) / before : null;
+  const counts = weeks.map((w) => w.commits);
+  const busiest = weeks.reduce<(typeof weeks)[number] | null>((b, w) => (b === null || w.commits > b.commits ? w : b), null);
+  const active = daily.filter((n) => n > 0).length;
+  let run = 0;
+  let best = 0;
+  for (const n of daily) {
+    run = n > 0 ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  const landed = a.landed ?? [];
+  const landedAll = landed.reduce((s, n) => s + n, 0);
+  const later = landedAll > 0 ? Math.round(((landedAll - (landed[0] ?? 0)) * 100) / landedAll) : null;
+  const { marks, steps } = releaseMarks(a);
+  const tick = (c: Column, i: number) => {
+    const d = new Date(c.start * 1000);
+    const prev = i > 0 ? new Date((cols[i - 1]?.start ?? 0) * 1000) : null;
+    if (prev && prev.getUTCMonth() === d.getUTCMonth()) return null;
+    if (cols.length > 30 && i > 0 && d.getUTCMonth() % (cols.length > 60 ? 3 : 1) !== 0) return null;
+    return d.getUTCMonth() === 0 || i === 0 ? `${MONTH_NAMES[d.getUTCMonth()]} ${d.getUTCFullYear()}` : (MONTH_NAMES[d.getUTCMonth()] ?? "");
+  };
+  const segs = [{ value: "commits" as const, label: "Commits" }, ...(hasLines ? [{ value: "lines" as const, label: "Lines changed" }] : []), { value: "people" as const, label: "People" }];
   return (
-    <div className="grid gap-x-10 @min-[60rem]:grid-cols-2">
-      <BarList
-        label="Commits by kind of work"
-        max={sorted[0]?.commits ?? 1}
-        items={sorted.slice(0, Math.ceil(sorted.length / 2)).map((k) => ({ key: k.kind, label: k.kind, value: k.commits, shown: `${grouped(k.commits)} · ${share(k.commits, all)}` }))}
-      />
-      {sorted.length > 1 && (
-        <BarList
-          label="Commits by kind of work, continued"
-          max={sorted[0]?.commits ?? 1}
-          items={sorted.slice(Math.ceil(sorted.length / 2)).map((k) => ({ key: k.kind, label: k.kind, value: k.commits, shown: `${grouped(k.commits)} · ${share(k.commits, all)}` }))}
+    <Hero
+      ledger={
+        <Ledger
+          label="Commits in the Window"
+          figure={grouped(total)}
+          below={change !== null ? <Delta value={change} unit="%" against="on the same weeks a year before" /> : undefined}
+          rows={[
+            { label: "A typical week", value: grouped(Math.round(median(counts))), aux: "median" },
+            { label: "Busiest week", value: busiest ? grouped(busiest.commits) : "–", aux: busiest ? shortDay(busiest.start) : undefined },
+            { label: "Active days", value: grouped(active), aux: `of ${grouped(daily.length)}` },
+            { label: "Longest streak", value: `${grouped(best)} ${best === 1 ? "day" : "days"}` },
+            ...(later !== null ? [{ label: "Landed a later day", value: `${later}%`, explain: "Commits that reached the Mainline on a later day than their author wrote them." }] : []),
+          ]}
         />
+      }
+      head={<SecHead title="Commits by week" sub={shown === "commits" ? "Weeks start on Monday. Behind each bar, the same week a year before." : shown === "lines" ? "Lines added and removed each week." : "People with a commit each week."} right={<Segmented label="What to count" value={shown} options={segs} onChange={setMeasure} />} />}
+      chart={
+        total === 0 ? (
+          <SectionState title="No commits in this Window" text="Choose a longer Window to see the weeks." minHeight={200} />
+        ) : weeks.length === 0 ? (
+          <SectionState title="Weeks come with the next Build" text="This Report was written before commits were counted by week." minHeight={200} />
+        ) : (
+          <Columns cols={cols} height={210} label={`${shown} by week`} windowBand={false} marks={marks} tick={tick} />
+        )
+      }
+      foot={
+        <Legend
+          items={[
+            { label: "This Window", tone: "brand" },
+            ...(shown === "commits" ? [{ label: "A year before", colour: "var(--data-past-soft)" }] : []),
+            ...(steps.has("major") ? [{ label: "Major release", tone: STEP.major, shape: "diamond" as const }] : []),
+            ...(steps.has("minor") ? [{ label: "Minor release", tone: STEP.minor, shape: "diamond" as const }] : []),
+            ...(steps.has("patch") ? [{ label: "Patch", tone: STEP.patch, shape: "hollow" as const }] : []),
+          ]}
+        />
+      }
+      footRight={busiest && busiest.commits > 0 ? <Fact label="Busiest week" value={grouped(busiest.commits)} aux={shortDay(busiest.start)} /> : undefined}
+    />
+  );
+}
+
+function Rhythm({ a, params }: { a: Plus; params: ScreenProps["params"] }) {
+  const repo = useRepo();
+  const logins = useContext(LoginsContext);
+  const [who, setWho] = useState<"all" | "you">("all");
+  const viewer = repo?.viewer?.toLowerCase() ?? null;
+  const youId = viewer ? ([...logins].find(([, l]) => l.toLowerCase() === viewer)?.[0] ?? null) : null;
+  const mine = useLazyData<Person>(who === "you" && youId !== null ? "/api/person" : null, { ...params, id: youId ?? undefined });
+  const week = who === "you" ? mine.data?.week : a.week;
+  const total = a.week.flat().reduce((s, n) => s + n, 0);
+  return (
+    <div className="flex flex-col gap-5">
+      <SecHead title="Week rhythm" sub="Every commit at the hour its author made it, on the author's own clock." right={youId !== null ? <Segmented label="Whose week" value={who} onChange={setWho} options={[{ value: "all", label: "Everyone" }, { value: "you", label: "You" }]} /> : undefined} />
+      {total === 0 ? <SectionState title="No commits in this Window" minHeight={260} /> : week ? <WeekGrid week={week} label="Commits by weekday and hour" cell={28} /> : <Skel h={300} />}
+    </div>
+  );
+}
+
+function WeekSays({ a }: { a: Plus }) {
+  let best = { d: 0, h: 0, n: 0 };
+  a.week.forEach((hours, d) => hours.forEach((n, h) => n > best.n && (best = { d, h, n })));
+  const byDay = a.week.map((h) => h.reduce((s, n) => s + n, 0));
+  const busyDay = byDay.indexOf(Math.max(...byDay));
+  const office = weekShare(a.week, [0, 1, 2, 3, 4], 9, 18);
+  const weekend = weekShare(a.week, [5, 6], 0, 24);
+  const night = weekShare(a.week, [0, 1, 2, 3, 4, 5, 6], 22, 5);
+  const pc = (x: { n: number; total: number }) => (x.total > 0 ? `${Math.round((x.n * 100) / x.total)}%` : "–");
+  if (best.n === 0) return null;
+  return (
+    <div className="flex flex-col gap-3">
+      <SecHead title="What the week says" />
+      <Rows label="What the week says">
+        <Kv label="Busiest hour" value={`${WEEKDAY_NAMES[best.d]?.slice(0, 3)} ${String(best.h).padStart(2, "0")}:00`} aux={`${grouped(best.n)} commits`} />
+        <Kv label="Busiest weekday" value={WEEKDAY_NAMES[busyDay]} aux={grouped(byDay[busyDay] ?? 0)} />
+        <Kv label="Weekdays, 09:00 to 18:00" value={pc(office)} />
+        <Kv label="Weekends" value={pc(weekend)} aux={grouped(weekend.n)} />
+        <Kv label="Nights, 22:00 to 05:00" value={pc(night)} aux={grouped(night.n)} />
+      </Rows>
+    </div>
+  );
+}
+
+const CLOCKS_SHOWN = 4;
+
+function Clocks({ a }: { a: Plus }) {
+  const offsets = a.offsets ?? [];
+  if (offsets.length === 0) return null;
+  const total = offsets.reduce((s, o) => s + o.commits, 0);
+  const shown = offsets.slice(0, CLOCKS_SHOWN);
+  const rest = offsets.slice(shown.length);
+  return (
+    <div className="mt-4 flex flex-col gap-3">
+      <SecHead title="Whose clocks" sub={offsets.length === 1 ? "Every commit was made on one clock." : undefined} />
+      <Rows label="Whose clocks">
+        {shown.map((o) => (
+          <Tr key={o.minutes} small>
+            <Cell w={64} className="t-body-m text-ink">
+              {offsetWords(o.minutes)}
+            </Cell>
+            <Cell w={68} className="t-small text-ink-3">
+              {grouped(o.people)} {o.people === 1 ? "person" : "people"}
+            </Cell>
+            <Cell grow>
+              <span className="min-w-8 flex-1">
+                <Meter value={o.commits} max={total} />
+              </span>
+            </Cell>
+            <Cell w={40} num className="t-body font-medium text-ink">
+              {Math.round((o.commits * 100) / Math.max(1, total))}%
+            </Cell>
+          </Tr>
+        ))}
+      </Rows>
+      {rest.length > 0 && <span className="px-2 t-small text-ink-3">{grouped(rest.length)} more clocks made {grouped(rest.reduce((s, o) => s + o.commits, 0))} commits</span>}
+    </div>
+  );
+}
+
+function Kinds({ a, onKind }: { a: Plus; onKind: (kind: string) => void }) {
+  const [as, setAs] = useState<"commits" | "share">("commits");
+  const t = a.over_time;
+  const kinds = a.kinds;
+  const total = kinds.reduce((s, k) => s + k.commits, 0) + a.unclassified;
+  const before = new Map((a.kinds_before ?? []).map((k) => [k.kind, k.commits]));
+  const beforeTotal = (a.kinds_before ?? []).reduce((s, k) => s + k.commits, 0);
+  const periods = monthly(t);
+  const cols: Column[] = periods.map((p) => {
+    const sum = p.kinds.reduce((s, n) => s + n, 0) || 1;
+    const parts = t.kinds.map((k, i) => ({ value: as === "share" ? ((p.kinds[i] ?? 0) * 100) / sum : (p.kinds[i] ?? 0), colour: fill(kindColour(k)) }));
+    return { start: p.start, value: parts.reduce((s, x) => s + x.value, 0), inWindow: true, parts, title: `${t.step === "quarter" ? `Quarter of ${monthWords(p.start)}` : monthWords(p.start)}: ${grouped(p.commits)} commits` };
+  });
+  const tick = (c: Column, i: number) => {
+    const d = new Date(c.start * 1000);
+    const prev = i > 0 ? new Date((cols[i - 1]?.start ?? 0) * 1000) : null;
+    if (prev && prev.getUTCMonth() === d.getUTCMonth()) return null;
+    return d.getUTCMonth() === 0 || i === 0 ? `${MONTH_NAMES[d.getUTCMonth()]} ${d.getUTCFullYear()}` : (MONTH_NAMES[d.getUTCMonth()] ?? "");
+  };
+  const c = a.classified;
+  const told = c.commits > 0 ? `Told by a prefix ${Math.round((c.prefix * 100) / c.commits)}%, by the first word ${Math.round((c.word * 100) / c.commits)}%, by the files changed ${Math.round((c.files * 100) / c.commits)}%.` : "";
+  const max = Math.max(1, ...kinds.map((k) => k.commits));
+  return (
+    <>
+      <Col w={560}>
+        <SecHead title="Kinds of work" sub={`What each commit is, told from its own words. A column a ${t.step === "quarter" ? "quarter" : "month"}.`} right={kinds.length > 0 ? <Segmented label="Show as" value={as} onChange={setAs} options={[{ value: "commits", label: "Commits" }, { value: "share", label: "Share" }]} /> : undefined} />
+        {kinds.length === 0 ? <SectionState title="Too few commits say what they are" text="Over half the commits in this Window name no Kind, so the Kinds are left out." minHeight={240} /> : <Columns cols={cols} height={250} label="Commits by Kind over time" windowBand={false} tick={tick} unit={as === "share" ? "%" : ""} fallback={560} />}
+      </Col>
+      <RuleV />
+      <Col>
+        {kinds.length > 0 && (
+          <div className="flex flex-col">
+            <Th>
+              <Cell grow>Commit Kind</Cell>
+              <Cell w={120}>Share of the Window</Cell>
+              <Cell w={48} num>
+                Commits
+              </Cell>
+              <Cell w={36} num>
+                Share
+              </Cell>
+              {beforeTotal > 0 && <Cell w={64}>On last year</Cell>}
+            </Th>
+            <RuleH />
+            <Rows label="Commit Kinds">
+              {kinds.slice(0, 8).map((k) => {
+                const pts = beforeTotal > 0 ? points(k.commits / Math.max(1, total), (before.get(k.kind) ?? 0) / beforeTotal) : null;
+                return (
+                  <Tr key={k.kind} small onClick={() => onKind(kindKey(k.kind))}>
+                    <Cell grow className="gap-2">
+                      <Swatch tone={kindColour(k.kind)} />
+                      <span className="truncate t-body text-ink">{kindWord(k.kind)}</span>
+                    </Cell>
+                    <Cell w={120}>
+                      <Meter value={k.commits} max={max} tone={kindColour(k.kind)} />
+                    </Cell>
+                    <Cell w={48} num className="t-body font-medium text-ink">
+                      {grouped(k.commits)}
+                    </Cell>
+                    <Cell w={36} num className="t-body text-ink-3">
+                      {Math.round((k.commits * 100) / Math.max(1, total))}%
+                    </Cell>
+                    {pts !== null && (
+                      <Cell w={64}>
+                        <Delta value={pts} unit={Math.abs(pts) === 1 ? " pt" : " pts"} />
+                      </Cell>
+                    )}
+                  </Tr>
+                );
+              })}
+            </Rows>
+            <RuleH />
+            <span className="px-2 pt-3 t-small text-ink-3">{told}</span>
+          </div>
+        )}
+      </Col>
+    </>
+  );
+}
+
+const SCOPES_SHOWN = 7;
+
+function Scopes({ a, onScope }: { a: Plus; onScope: (scope: string) => void }) {
+  const t = a.over_time;
+  const total = a.days.reduce((s, d) => s + d.reduce((x, n) => x + n, 0), 0);
+  const rows = a.scopes.slice(0, SCOPES_SHOWN);
+  const none = Math.max(0, total - a.scoped_commits);
+  const max = Math.max(1, ...rows.map((r) => r.commits), none);
+  const sparkOf = (scope: string) => {
+    const i = t.scopes.indexOf(scope);
+    return i === -1 ? null : monthly(t).map((p) => p.scopes[i] ?? 0);
+  };
+  return (
+    <div className="flex flex-col gap-5">
+      <SecHead title="Where the work went" sub="Commit Scopes, the parts of the code the commits name." />
+      {rows.length === 0 ? (
+        <SectionState title="No Commit Scopes" text="No commit in this Window names a part of the code, as in “fix(router): …”." minHeight={220} />
+      ) : (
+        <div className="flex flex-col">
+          <Th>
+            <Cell grow>Commit Scope</Cell>
+            <Cell w={104}>A month each</Cell>
+            <Cell w={120}>Share of the Window</Cell>
+            <Cell w={48} num>
+              Commits
+            </Cell>
+            <Cell w={36} num>
+              Share
+            </Cell>
+          </Th>
+          <RuleH />
+          <Rows label="Commit Scopes">
+            {rows.map((r) => {
+              const spark = sparkOf(r.scope);
+              return (
+                <Tr key={r.scope} small onClick={() => onScope(r.scope)}>
+                  <Cell grow>
+                    <ScopeTag scope={r.scope} />
+                  </Cell>
+                  <Cell w={104}>{spark && <Spark values={spark.slice(-13)} width={104} tone="past" />}</Cell>
+                  <Cell w={120}>
+                    <Meter value={r.commits} max={max} />
+                  </Cell>
+                  <Cell w={48} num className="t-body font-medium text-ink">
+                    {grouped(r.commits)}
+                  </Cell>
+                  <Cell w={36} num className="t-body text-ink-3">
+                    {Math.round((r.commits * 100) / Math.max(1, total))}%
+                  </Cell>
+                </Tr>
+              );
+            })}
+            {none > 0 && (
+              <Tr small>
+                <Cell grow className="t-body text-ink-3">
+                  no scope
+                </Cell>
+                <Cell w={104} />
+                <Cell w={120}>
+                  <Meter value={none} max={max} tone="mist" />
+                </Cell>
+                <Cell w={48} num className="t-body font-medium text-ink">
+                  {grouped(none)}
+                </Cell>
+                <Cell w={36} num className="t-body text-ink-3">
+                  {Math.round((none * 100) / Math.max(1, total))}%
+                </Cell>
+              </Tr>
+            )}
+          </Rows>
+          {a.scopes_total > rows.length && (
+            <>
+              <RuleH />
+              <span className="flex min-h-9 items-center px-2 t-small text-ink-3">{grouped(a.scopes_total - rows.length)} more Commit Scopes</span>
+            </>
+          )}
+        </div>
       )}
     </div>
   );
 }
 
-function ClockNote() {
-  const tip = useTip();
-  return (
-    <span
-      tabIndex={0}
-      className="inline-flex h-6 cursor-help items-center gap-1.5 rounded-full border border-line px-2.5 type-caption font-medium whitespace-nowrap"
-      {...tip(
-        <TipCard
-          icon={<Clock size={ICON.sm} aria-hidden />}
-          title="On each author’s own clock"
-          body="The hour their commit recorded, in their own time zone: not your time, and not UTC. A team spread across the world still shows its working day."
-        />,
-      )}
-    >
-      <Clock size={ICON.xs} aria-hidden />
-      Authors’ local time
-    </span>
-  );
+function rangeWords(from: number, to: number | null): string {
+  if (to === null) return `${compact(from)}+`;
+  if (from === to) return compact(from);
+  return `${compact(from)}–${compact(to)}`;
 }
 
-function StackLegend({
-  stacks,
-  total,
-  focus,
-  onFocus,
-  onPick,
-}: {
-  stacks: (Stack & { person: PersonRef | null })[];
-  total: number;
-  focus: string | null;
-  onFocus: (key: string | null) => void;
-  onPick: (key: string) => void;
-}) {
-  return (
-    <ul className="m-0 flex list-none flex-wrap gap-2 p-0" aria-label="People in the chart" onMouseLeave={() => onFocus(null)}>
-      {stacks.map((s) => (
-        <LegendChip key={s.key} stack={s} total={total} dim={focus !== null && focus !== s.key} onFocus={onFocus} onPick={onPick} />
-      ))}
-    </ul>
-  );
+function rebucket(buckets: CommitSizes["buckets"], bounds: readonly number[]): CommitSizes["buckets"] {
+  const out = [...bounds.map((to, i) => ({ from: i === 0 ? 1 : (bounds[i - 1] ?? 0) + 1, to: to as number | null, commits: 0 })), { from: (bounds.at(-1) ?? 0) + 1, to: null as number | null, commits: 0 }];
+  for (const b of buckets) {
+    const target = out.find((o) => b.from >= o.from && (o.to === null || b.from <= o.to));
+    if (target) target.commits += b.commits;
+  }
+  return out;
 }
 
-function LegendChip({ stack, total, dim, onFocus, onPick }: { stack: Stack & { person: PersonRef | null }; total: number; dim: boolean; onFocus: (key: string | null) => void; onPick: (key: string) => void }) {
-  const login = useLogin(stack.person);
-  const n = stack.days.reduce((a, b) => a + b, 0);
-  const body = (
-    <>
-      {stack.person ? (
-        <Face login={login} name={stack.person.name} size={20} ring={stack.colour} tint={stack.colour} decorative />
+function Sizes({ lines, files }: { lines: CommitSizes | null; files: CommitSizes }) {
+  const sizes = lines ?? files;
+  const buckets = lines ? sizes.buckets.filter((b) => b.to === null || b.to > 0) : rebucket(files.buckets, [1, 3, 10, 50]);
+  const max = Math.max(1, ...buckets.map((b) => b.commits));
+  const medianAt = buckets.findIndex((b) => sizes.median >= b.from && (b.to === null || sizes.median <= b.to));
+  const p90At = buckets.findIndex((b) => sizes.p90 >= b.from && (b.to === null || sizes.p90 <= b.to));
+  const p99At = buckets.findIndex((b) => sizes.p99 >= b.from && (b.to === null || sizes.p99 <= b.to));
+  return (
+    <div className="flex flex-col gap-5">
+      <SecHead title="Commit size" sub={lines ? "Lines changed in a commit." : "Files changed in a commit."} />
+      {sizes.commits === 0 ? (
+        <SectionState title="No commits in this Window" minHeight={200} />
       ) : (
-        <span aria-hidden className="ms-1 size-3 flex-none rounded-cell" style={{ background: stack.colour }} />
-      )}
-      <span className="max-w-40 truncate type-caption font-medium text-primary">
-        <bdi>{stack.label}</bdi>
-      </span>
-      <span className="type-caption tnum">{grouped(n)}</span>
-      <span className="type-micro tnum">{share(n, total)}</span>
-    </>
-  );
-  const cls = `flex h-8 items-center gap-2 rounded-full border border-line bg-surface ps-1 pe-3 transition-opacity duration-(--duration-instant) ${dim ? "opacity-45" : ""}`;
-  return (
-    <li onMouseEnter={() => onFocus(stack.key)}>
-      {stack.person ? (
-        <button type="button" onClick={() => onPick(stack.key)} onFocus={() => onFocus(stack.key)} onBlur={() => onFocus(null)} title={`${stack.label}’s commits`} className={`${cls} plain-button row-hover`}>
-          {body}
-        </button>
-      ) : (
-        <span className={cls}>{body}</span>
-      )}
-    </li>
-  );
-}
-
-function Line() {
-  return (
-    <span className="block h-5">
-      <Skeleton height={14} width={260} radius={1} />
-    </span>
-  );
-}
-
-/** The Activity screen while its answer is fetched, the same size as what fills it. */
-export function ActivitySkeleton() {
-  return (
-    <ScreenFrame label="Loading">
-      <Panel title="Commits over time, by person" description={<Line />}>
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1">
-            <Skeleton height={CHART} index={1} />
-            <div className="h-5" />
-            <div className="h-7" />
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {[0, 1, 2, 3, 4, 5].map((i) => (
-              <Skeleton key={i} height={32} width={190} radius="rounded" index={i} />
+        <>
+          <div className="flex h-[170px] items-end gap-2.5" role="img" aria-label={`Commits by size: median ${grouped(sizes.median)}`}>
+            {buckets.map((b, i) => (
+              <div key={b.from} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
+                <span className="t-small-m text-ink tabular-nums">{grouped(b.commits)}</span>
+                <span className="block w-full rounded-t-[3px]" style={{ height: Math.max(2, (b.commits / max) * 110), background: i === medianAt ? "var(--data)" : "var(--brand-300)" }} />
+                <span className="flex flex-col items-center border-t border-(--chart-axis) pt-1.5 t-micro text-ink-3 tabular-nums">
+                  {rangeWords(b.from, b.to)}
+                  <span className={cx("min-h-3.5", i === medianAt ? "text-brand-600" : "text-ink-3")}>{i === medianAt ? `median ${grouped(sizes.median)}` : i === p90At ? `p90 ${grouped(sizes.p90)}` : i === p99At ? `p99 ${compact(sizes.p99)}` : ""}</span>
+                </span>
+              </div>
             ))}
           </div>
-        </div>
-      </Panel>
-      <Panel title="When the work happens" description={<Line />}>
-        <WeekGrid week={Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 0))} />
-        <div className="h-21.5 @max-[40rem]:h-57" />
-      </Panel>
-    </ScreenFrame>
+          <Rows label="Files in a commit">
+            <Kv label="Files in a commit" value={grouped(files.median)} aux={`median, ${grouped(files.p90)} at p90`} />
+            <Kv label="Most files in one commit" value={grouped(files.max)} />
+          </Rows>
+        </>
+      )}
+    </div>
   );
 }
+
+const LANDED = ["The same day", "The next day", "2 to 3 days", "4 to 7 days", "Later"] as const;
+
+function Landed({ a }: { a: Plus }) {
+  const landed = a.landed ?? [];
+  const total = landed.reduce((s, n) => s + n, 0);
+  return (
+    <div className="flex flex-col gap-5">
+      <SecHead title="From written to landed" sub="How long a commit waited to reach the Mainline." />
+      {landed.length === 0 ? (
+        <SectionState title="Comes with the next Build" minHeight={180} />
+      ) : total === 0 ? (
+        <SectionState title="No commits in this Window" minHeight={180} />
+      ) : (
+        <Rows label="From written to landed">
+          {LANDED.map((label, i) => (
+            <Tr key={label} small>
+              <Cell grow className="t-body text-ink">
+                {label}
+              </Cell>
+              <Cell w={240}>
+                <Meter value={landed[i] ?? 0} max={total} />
+              </Cell>
+              <Cell w={56} num className="t-body font-medium text-ink">
+                {grouped(landed[i] ?? 0)}
+              </Cell>
+              <Cell w={40} num className="t-body text-ink-3">
+                {Math.round(((landed[i] ?? 0) * 100) / total)}%
+              </Cell>
+            </Tr>
+          ))}
+        </Rows>
+      )}
+    </div>
+  );
+}
+
+function Apart({ a }: { a: Plus }) {
+  const x = a.apart;
+  return (
+    <div className="flex flex-col gap-5">
+      <SecHead title="Counted apart" sub="Left out of the numbers above, or counted on their own." />
+      {!x ? (
+        <OneLine icon={Tag}>Bulk Commits: {grouped(a.sizes.bulk)}.</OneLine>
+      ) : (
+        <Rows label="Counted apart">
+          <Kv label="Bot commits" value={grouped(x.bots)} />
+          <Kv label="Merge commits" value={grouped(x.merges)} />
+          <Kv label="Bulk Commits" value={grouped(x.bulk)} aux={`over ${grouped(a.sizes.max_changeset_size)} files each`} />
+          <Kv label="Off the Mainline" value={grouped(x.off_mainline)} aux={x.off_mainline_people > 0 ? `by ${grouped(x.off_mainline_people)} ${x.off_mainline_people === 1 ? "person" : "people"}` : undefined} />
+        </Rows>
+      )}
+    </div>
+  );
+}
+
+/** Activity while its answer is fetched. */
+export function ActivitySkeleton() {
+  return (
+    <Sheet>
+      <Section>
+        <SkelLedger rows={5} />
+        <div className="flex flex-1 flex-col gap-4">
+          <Skel w={140} h={15} />
+          <SkelBars n={52} h={210} />
+        </div>
+      </Section>
+      <Section last>
+        <Col w={760}>
+          <Skel w={120} h={15} />
+          <Skel h={260} />
+        </Col>
+        <RuleV />
+        <Col>
+          <SkelRows n={5} avatar={false} />
+        </Col>
+      </Section>
+    </Sheet>
+  );
+}
+

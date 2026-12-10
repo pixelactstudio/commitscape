@@ -3,24 +3,23 @@ import type { Meta } from "@commitscape/data";
 
 /** Every Report screen, one entry each: its title, its group in the sidebar, whether it needs the Site's git data or reads no Window, and the Window it opens on when none is chosen. Its view, icon and skeleton go in `screens/registry.tsx`. */
 export const SCREEN_LIST = [
-  { screen: "overview", title: "Overview", group: "Report" },
-  { screen: "people", title: "People", group: "Report" },
-  { screen: "activity", title: "Activity", group: "Report" },
-  { screen: "map", title: "Map", group: "Report" },
-  { screen: "commits", title: "Commits", group: "Report" },
-  { screen: "risk", title: "Risk", group: "Report", opens: "1y" },
-  { screen: "releases", title: "Releases", group: "Report", unwindowed: true },
-  { screen: "deps", title: "Dependencies", group: "Report", unwindowed: true },
-  { screen: "vitals", title: "Vitals", group: "Report", unwindowed: true },
-  { screen: "universe", title: "Universe", group: "Explore", unwindowed: true },
-  { screen: "code", title: "Code", group: "Git", git: true, unwindowed: true },
-  { screen: "branches", title: "Branches", group: "Git", git: true, unwindowed: true },
-  { screen: "pulls", title: "Pull requests", group: "Git", git: true },
+  { screen: "overview", title: "Overview", group: "The story" },
+  { screen: "activity", title: "Activity", group: "The story" },
+  { screen: "people", title: "People", group: "The story" },
+  { screen: "universe", title: "Universe", group: "The story", unwindowed: true },
+  { screen: "commits", title: "Commits", group: "The work" },
+  { screen: "pulls", title: "Pull requests", group: "The work", git: true },
+  { screen: "branches", title: "Branches", group: "The work", git: true, unwindowed: true },
+  { screen: "releases", title: "Releases", group: "The work", unwindowed: true },
+  { screen: "code", title: "Code", group: "The code", git: true, unwindowed: true },
+  { screen: "risk", title: "Risk", group: "The code", opens: "1y" },
+  { screen: "deps", title: "Dependencies", group: "The code", unwindowed: true },
+  { screen: "vitals", title: "Vitals", group: "The code", unwindowed: true },
 ] as const satisfies readonly ScreenEntry[];
 
 type ScreenEntry = { screen: string; title: string; group: Group; git?: boolean; unwindowed?: boolean; opens?: string };
 
-const GROUP_ORDER = ["Report", "Explore", "Git"] as const;
+const GROUP_ORDER = ["The story", "The work", "The code"] as const;
 
 type Group = (typeof GROUP_ORDER)[number];
 
@@ -88,7 +87,6 @@ export type Route = {
   by?: string;
   tab?: string;
   code?: string;
-  win?: string;
   view?: string;
   author?: string;
   prefix?: string;
@@ -123,10 +121,11 @@ export const NO_DRILL: Drill = { who: undefined, since: undefined, until: undefi
 export const NO_GIT: Pick<Route, "line" | "pr" | "page" | "branch" | "state" | "by" | "tab" | "author" | "prefix" | "bots" | "label" | "size" | "review" | "stale" | "draft"> = { line: undefined, pr: undefined, page: undefined, branch: undefined, state: undefined, by: undefined, tab: undefined, author: undefined, prefix: undefined, bots: undefined, label: undefined, size: undefined, review: undefined, stale: undefined, draft: undefined };
 
 const NUMBERS = ["from", "to", "person", "id", "who", "since", "until", "weekday", "hour", "at", "line", "pr", "page", "fpage"] as const;
-const TEXTS = ["window", "folder", "path", "file", "q", "merges", "branches", "kind", "scope", "rank", "card", "concept", "cam", "branch", "under", "state", "by", "tab", "code", "win", "view", "author", "prefix", "bots", "lens", "label", "size", "review", "stale", "draft", "tag", "base", "status", "eco", "prio", "level", "use", "find", "roles", "froles", "family", "channel", "rline", "held"] as const;
+const TEXTS = ["window", "folder", "path", "file", "q", "merges", "branches", "kind", "scope", "rank", "card", "concept", "cam", "branch", "under", "state", "by", "tab", "code", "view", "author", "prefix", "bots", "lens", "label", "size", "review", "stale", "draft", "tag", "base", "status", "eco", "prio", "level", "use", "find", "roles", "froles", "family", "channel", "rline", "held"] as const;
 
 export function toRoute(search: Record<string, unknown>): Route {
-  const screen = (SCREENS as readonly unknown[]).includes(search.screen) ? (search.screen as Screen) : "overview";
+  const asked = search.screen === "map" ? "risk" : search.screen;
+  const screen = (SCREENS as readonly unknown[]).includes(asked) ? (asked as Screen) : "overview";
   const route: Route = { screen };
   for (const k of NUMBERS) {
     const v = search[k];
@@ -137,8 +136,8 @@ export function toRoute(search: Record<string, unknown>): Route {
     if (typeof v === "string" && v !== "") route[k] = v;
     else if (typeof v === "number") route[k] = String(v);
   }
-  if (route.screen === "code") {
-    route.screen = "overview";
+  if (route.screen === "code" || route.code !== undefined) {
+    route.screen = "code";
     route.code ??= route.path ?? "/";
     delete route.path;
   }
@@ -149,11 +148,10 @@ export type Go = (change: Partial<Route>, replace?: boolean) => void;
 
 /** Where a screen opens from the one on view: the Window and filters kept, everything that belongs to one screen dropped. */
 export function screenRoute(route: Route, screen: Screen): Route {
-  if (screen === "code") return { ...route, code: route.code ?? "/", win: undefined };
   const fromGit = GIT_SCREENS.includes(route.screen);
   const fromRisk = route.screen === "risk" ? { rank: undefined, lens: undefined, roles: undefined, froles: undefined, fpage: undefined } : {};
   const fromDeps = route.screen === "deps" ? { prio: undefined, level: undefined, use: undefined, find: undefined } : {};
-  return { ...route, screen, id: undefined, file: undefined, tag: undefined, base: undefined, family: undefined, channel: undefined, rline: undefined, held: undefined, status: undefined, eco: undefined, ...fromRisk, ...fromDeps, ...NO_DRILL, ...NO_GIT, ...(fromGit ? { q: undefined } : {}), ...(route.screen === "code" ? { path: undefined } : {}), ...(route.code ? { line: route.line } : {}) };
+  return { ...route, screen, id: undefined, file: undefined, tag: undefined, base: undefined, family: undefined, channel: undefined, rline: undefined, held: undefined, status: undefined, eco: undefined, ...fromRisk, ...fromDeps, ...NO_DRILL, ...NO_GIT, ...(fromGit ? { q: undefined } : {}), path: undefined, view: undefined, code: screen === "code" ? (route.screen === "code" ? (route.code ?? "/") : "/") : undefined, line: screen === "code" && route.screen === "code" ? route.line : undefined };
 }
 
 /** A route as an address's query string, with a leading "?" when it has anything in it. */
@@ -192,8 +190,6 @@ export function primaryRequest(route: Route, params: Params): [string, Params] |
       return ["/api/activity", params];
     case "people":
       return route.id !== undefined ? ["/api/person", { ...params, id: route.id }] : ["/api/people", params];
-    case "map":
-      return ["/api/map", { ...params, path: route.path ?? "" }];
     case "risk":
       return ["/api/risk", riskAsked(route, params)];
     default:

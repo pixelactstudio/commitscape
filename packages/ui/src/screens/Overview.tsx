@@ -1,246 +1,656 @@
-import { useContext } from "react";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { useContext, useState } from "react";
 import { useSuspenseQueries } from "@tanstack/react-query";
-import { OVERVIEW_TOP, totalOf, type MapLevel, type Overview as Data, type People, type QuarterLines } from "@commitscape/data";
-import { TableView, ChartFrame } from "../charts/common";
-import { useTip } from "../charts/tip";
-import { TipCard } from "../charts/Tip";
-import { dataQuery, StaleContext, useSource } from "../data";
-import { Explain } from "../explain";
-import { compact, date, duration, grouped, many, share, within } from "../format";
-import { Panel } from "../kit/layout";
-import { FILL_PANEL } from "../reading/classes";
-import { ROW_HEIGHT, WhoBuiltIt } from "../reading/who";
-import { BarList, EmptyWindow, Failed, NumberCell, NumberStrip, Quiet, ScreenFrame, TrendOverTime } from "./kit";
-import { GrowthPanel, LinesPanel } from "../overtime/Overview";
-import { useReload } from "./reload";
+import { Bot, User } from "lucide-react";
+import { OVERVIEW_TOP, type ListPage, type Overview as Data, type People, type PersonRow, type QuarterPeople, type Releases } from "@commitscape/data";
+import { dataQuery, StaleContext, useLazyData, useSource } from "../data";
+import { compact, date, grouped } from "../format";
+import { Avatar, Badge, Delta, Fact, Legend, Signed, cx } from "../sheet/atoms";
+import { MoreLink, Segmented } from "../sheet/controls";
+import { Cell, Col, Hero, Kv, Ledger, RuleH, RuleV, Rows, SecHead, Section, Sheet, Th, Tr } from "../sheet/layout";
+import { Meter, Spark } from "../sheet/marks";
+import { SectionState, Skel, SkelBars, SkelLedger, SkelRows } from "../sheet/states";
+import { langColour, roleTone, type Mark } from "../sheet/tones";
+import { Columns, type Column } from "../story/Columns";
+import { useIsYou, useRepo } from "../story/context";
+import { pickMoments } from "../story/moments";
+import { MomentItem, OneLine, Readings, ReadingsSkeleton, ShareList, type ShareItem } from "../story/parts";
+import { ago, daysToMonths, joined, median, monthWords, nextMonth, points, span, weekShare } from "../story/time";
+import { WeekGrid } from "../story/Week";
+import type { Maybe } from "../story/kinds";
 import { openers, type ScreenProps } from "./props";
-import { LISTED, WhereWork } from "./WhereWork";
+import { useReload } from "./reload";
 
-export const CONTRIBUTORS_SHOWN = OVERVIEW_TOP;
 
-export const LANGUAGES_SHOWN = 6;
+type Month = { start: number; commits: number; people: number; lines: number | null };
 
-/** The repository at a glance: its size and age, who built it and where the work is, how its commits fell over time, its languages and how old its code is. */
-export function Overview({ params, route, go }: ScreenProps) {
+type Plus = Maybe<Data, "before" | "months" | "active_people" | "people_months" | "month_starts">;
+
+type PeoplePlus = Maybe<People, "months" | "month_starts">;
+
+type Measure = "commits" | "people" | "lines";
+
+const DAY = 86_400;
+
+const ROWS_SHOWN = 7;
+
+/** The repository at a glance: who it is and its five facts, its whole history a month a column with the Moments that shaped it, who writes it, what it is made of, each quarter, and how old its code is. */
+export function Overview({ params, route, go, meta }: ScreenProps) {
   const source = useSource();
   const stale = useContext(StaleContext);
   const reload = useReload();
-  const asked = { ...params, top: OVERVIEW_TOP };
-  const [overview, people, map] = useSuspenseQueries({
-    queries: [dataQuery<Data>(source, "/api/overview", asked), dataQuery<People>(source, "/api/people", asked), dataQuery<MapLevel>(source, "/api/map", { ...params, path: "" })],
+  const youOf = useIsYou();
+  const whole = params.window !== "all" || params.from !== undefined || params.to !== undefined;
+  const main = dataQuery<Data>(source, "/api/overview", { ...params, top: OVERVIEW_TOP });
+  const [overview, people, wider] = useSuspenseQueries({
+    queries: [main, dataQuery<People>(source, "/api/people", params), ...(whole ? [dataQuery<Data>(source, "/api/overview", { window: "all", top: OVERVIEW_TOP })] : [])],
   });
-  const o = overview.data.data;
-  if (!o) return <Failed words={overview.data.error} retry={reload} />;
-  const open = openers(go, route);
-  const span = within(o.window);
-  const releases = o.timeline.filter((m) => m.kind === "release").map((r) => ({ day: Math.floor(r.time / 86_400), label: r.name ?? "a release" }));
-  const inWindow = releases.filter((r) => r.day >= o.first_day && r.day < o.first_day + o.days.length);
-  const rows = people.data.data?.people ?? [];
-  const listedPeople = totalOf(people.data.data, "people", rows);
-  const ages = ageBuckets(o.code_age);
+  const all = wider ?? overview;
+  const files = useLazyData<{ lists: Record<string, ListPage> }>("/api/files", { window: "all", top: 1 });
+  const releases = useLazyData<Releases>("/api/releases", {});
+  const o = overview.data.data as Plus | null;
+  if (!o) return <SectionState kind="error" title="The Overview did not load" text={overview.data.error ?? undefined} action={{ label: "Try again", onClick: reload }} minHeight={320} />;
+  const p = people.data.data as PeoplePlus | null;
+  const history = (whole ? all.data.data : o) as Plus | null;
+  const few = o.totals.people <= 2;
+  const one = o.totals.people <= 1;
   return (
-    <ScreenFrame stale={stale}>
-      <KeyNumbers o={o} listed={totalOf(o, "people", o.people)} span={span} />
-      <div className="grid gap-gutter @min-[58rem]:grid-cols-2">
-        <WhoBuiltIt rows={rows} listed={listedPeople} everyone={o.window === "all" ? o.totals.people : null} commits={o.commits} span={span} empty={<EmptyWindow window={o.window} what="Choose a longer Window to see who built it." go={go} />} onPerson={open.person} onCommits={(who) => open.commits({ who })} onAll={() => go({ screen: "people", id: undefined, tab: undefined })} />
-        <WhereWork root={map.data.data} params={params} span={span} commits={o.commits} onFile={open.code} onMap={open.folder} onCode={open.code} />
-      </div>
-      {o.commits > 0 && (
-        <Panel
-          title="Commits over time"
-          description={`${many(o.commits, "commit", "commits")} ${span}, merges left out`}
-          actions={inWindow.length > 0 ? <span className="type-caption">{many(inWindow.length, "release", "releases")}, newest {inWindow.at(-1)?.label}</span> : undefined}
-        >
-          <TrendOverTime firstDay={o.first_day} days={o.days} unit="commits" releases={releases} onPick={(d) => open.commits(d)} />
-          <Explain>Commits that are not merges, by the day they landed on their author’s clock. Select a period for its commits. The ticks beneath are releases: hover one for its name.</Explain>
-        </Panel>
-      )}
-      {o.commits > 0 && <LinesPanel o={o} />}
-      <GrowthPanel o={o} />
-      <div className="grid items-start gap-gutter @min-[58rem]:grid-cols-2">
-        <Languages o={o} />
-        <CodeAge ages={ages} />
-      </div>
-    </ScreenFrame>
+    <Sheet className={cx("transition-opacity", stale && "opacity-60")}>
+      <Head o={o} people={p} releases={releases.data} anchor={meta.anchor} one={one} />
+      <RuleH />
+      <History o={o} history={history} windowed={whole} one={one} />
+      <Section>
+        <Col w={640}>
+          <WhoWrites o={o} people={p} few={few} one={one} anchor={meta.anchor} onPerson={openers(go, route).person} onAll={() => go({ screen: "people", id: undefined, tab: undefined })} />
+          {one && <SoloWeek params={params} you={!!p?.people[0] && youOf(p.people[0].person)} />}
+        </Col>
+        <RuleV />
+        <Col className="gap-6">
+          <Languages o={o} />
+          <RuleH />
+          <Roles lists={files.data?.lists ?? null} generated={o.totals.generated_files} />
+        </Col>
+      </Section>
+      <Section last>
+        <Col w={640}>
+          <Quarters quarters={o.quarters} one={one} counted={o.lines_over_time.counted} windowFrom={o.window === "all" ? null : o.first_day * DAY} />
+        </Col>
+        <RuleV />
+        <Col>
+          <CodeAge o={o} anchor={meta.anchor} />
+        </Col>
+      </Section>
+    </Sheet>
   );
 }
 
-function KeyNumbers({ o, listed, span }: { o: Data; listed: number; span: string }) {
+function presenceOfRepo(last: number | null, anchor: number): { tone: Mark; word: string } {
+  if (last === null) return { tone: "gone", word: "No commits" };
+  const days = (anchor - last) / DAY;
+  if (days <= 90) return { tone: "active", word: "Active" };
+  if (days <= 365) return { tone: "quiet", word: "Quiet" };
+  return { tone: "gone", word: "Inactive" };
+}
+
+function Head({ o, people, releases, anchor, one }: { o: Plus; people: PeoplePlus | null; releases: Releases | null; anchor: number; one: boolean }) {
+  const repo = useRepo();
+  const isYou = useIsYou();
   const t = o.totals;
-  const age = t.first_commit !== null && t.last_commit !== null ? (t.last_commit - t.first_commit) / 86_400 : null;
+  const state = presenceOfRepo(t.last_commit, anchor);
+  const latest = releases?.tags[0] ?? null;
+  const since = releases?.unreleased?.commits ?? 0;
+  const bus = people?.bus_factor.people ?? [];
+  const busNames = bus.slice(0, 3).map((b) => (isYou(b.person) ? "you" : b.person.name.split(" ")[0] ?? b.person.name));
+  const solo = one ? people?.people[0] : undefined;
   return (
-    <section aria-label="The repository in numbers" className="flex flex-col gap-2">
-      <NumberStrip>
-        <NumberCell id="commits" value={grouped(t.commits - t.merges)} label="commits" note={o.window === "all" ? "merges left out" : `${grouped(o.commits)} ${span}`} />
-        <NumberCell id="people" value={grouped(t.people)} label="people" note={o.window === "all" ? "bots left out" : `${grouped(listed)} ${span}`} />
-        <NumberCell id="lines" value={compact(t.code_lines)} label="lines of code" note={`and ${compact(t.prose_lines)} of prose`} />
-        <NumberCell id="files" value={grouped(t.files)} label="files" note={`${grouped(t.code_files)} of them code${t.generated_files > 0 ? `; ${grouped(t.generated_files)} generated, vendored or binary left out` : ""}`} />
-        <NumberCell id="history" value={age === null ? "—" : duration(age)} label="of history" note={t.first_commit === null ? "no commits" : `since ${date(t.first_commit)}`} />
-        <NumberCell id="days" value={grouped(o.active_days)} label="active days" note={span} />
-      </NumberStrip>
-      <Explain>
-        Every number counts the default branch only{t.off_mainline_commits > 0 ? `: ${many(t.off_mainline_commits, "commit", "commits")} and ${many(t.off_mainline_people, "person", "people")} only other branches reach are left out` : ""}. Commits leave out merges; people count each person once, however many addresses they used, and leave out bots. Files and lines are at HEAD, the newest commit, and leave out generated, vendored and binary files, which the Code window lists with the rest: code is what is not prose, generated, vendored or binary,
-        and blank lines are left out. Active days are days with a commit, on each author’s own clock.
-      </Explain>
+    <section aria-label="The repository" className="flex flex-col gap-6 px-4 py-7 sm:px-sheet-pad">
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h1 className="m-0 flex min-w-0 items-baseline gap-1.5 t-display">
+            <span className="truncate text-ink-3">{repo?.owner}</span>
+            <span className="text-ink-4">/</span>
+            <span className="truncate text-ink">{repo?.name}</span>
+          </h1>
+          <span className="flex items-center gap-1.5 pt-1">
+            {repo?.visibility && <Badge outline>{repo.visibility}</Badge>}
+            <Badge tone={state.tone}>{state.word}</Badge>
+          </span>
+        </div>
+        {repo?.about && <p className="m-0 max-w-[720px] t-body text-ink-2 text-pretty">{repo.about}</p>}
+      </div>
+      <Readings
+        label="The repository in five facts"
+        items={[
+          { key: "first", label: "First commit", value: t.first_commit === null ? "None yet" : date(t.first_commit), sub: t.first_commit === null ? undefined : `${span(t.first_commit, anchor)} ago` },
+          { key: "mainline", label: "On the Mainline", value: `${grouped(t.commits - t.merges)} commits`, sub: one ? "all of them yours" : `${grouped(t.people)} people${o.active_people !== undefined ? `, ${grouped(o.active_people)} Active now` : ""}` },
+          { key: "head", label: "At HEAD", value: `${compact(t.code_lines)} code lines`, sub: `${grouped(t.files)} files, ${compact(t.prose_lines)} lines of prose` },
+          { key: "release", label: "Latest release", value: latest ? latest.name : releases ? "None yet" : <Skel w={60} h={16} />, sub: latest ? `${ago(latest.time, anchor).replace(/^./, (c) => c.toUpperCase())}, ${since === 0 ? "nothing since" : `${grouped(since)} ${since === 1 ? "commit" : "commits"} since`}` : releases ? "no tags read" : undefined },
+          one
+            ? { key: "who", label: "Who", value: solo && isYou(solo.person) ? "Only you" : (solo?.person.name ?? "One person"), sub: "every commit, every line", lead: solo ? <Avatar login={solo.person.login} name={solo.person.name} size={20} /> : undefined }
+            : {
+                key: "bus",
+                label: "Bus Factor",
+                value: bus.length > 0 ? grouped(bus.length) : "–",
+                sub: bus.length > 0 ? (bus.length <= 3 ? joined(busNames).replace(/^./, (c) => c.toUpperCase()) : `${busNames.slice(0, 2).join(", ")} and ${bus.length - 2} more`) : "no commits in the Window",
+                lead:
+                  bus.length > 0 ? (
+                    <span className="flex -space-x-1.5">
+                      {bus.slice(0, 3).map((b) => (
+                        <span key={b.person.id} className="rounded-full ring-2 ring-(--color-bg-page)">
+                          <Avatar login={b.person.login} name={b.person.name} size={20} />
+                        </span>
+                      ))}
+                    </span>
+                  ) : undefined,
+              },
+        ]}
+      />
     </section>
   );
 }
 
-function Languages({ o }: { o: Data }) {
-  const total = Math.max(1, o.languages.reduce((n, l) => n + l.lines, 0));
-  const named = o.languages.slice(0, LANGUAGES_SHOWN);
-  const rest = o.languages.slice(LANGUAGES_SHOWN).reduce((n, l) => n + l.lines, 0);
-  const items = [
-    ...named.map((l) => ({ key: l.name, label: l.name, value: l.lines, shown: `${share(l.lines, total)} · ${compact(l.lines)} lines`, title: `${grouped(l.lines)} lines` })),
-    ...(rest > 0 ? [{ key: "other", label: "Other languages", value: rest, shown: `${share(rest, total)} · ${compact(rest)} lines`, title: `${grouped(rest)} lines`, colour: "var(--other)" }] : []),
+function monthsOf(history: Plus | null, o: Plus): Month[] {
+  if (history?.months && history.months.length > 0) return history.months;
+  const from = history ?? o;
+  if (from.window === "all" || from === history) return daysToMonths(from.first_day, from.days).map((m) => ({ start: m.start, commits: m.value, people: 0, lines: null }));
+  return daysToMonths(o.first_day, o.days).map((m) => ({ start: m.start, commits: m.value, people: 0, lines: null }));
+}
+
+function linesIn(o: Plus): { added: number; removed: number } | null {
+  if (!o.lines_over_time.counted) return null;
+  return o.lines_over_time.periods.reduce((s, x) => ({ added: s.added + x.added, removed: s.removed + x.removed }), { added: 0, removed: 0 });
+}
+
+function History({ o, history, windowed, one }: { o: Plus; history: Plus | null; windowed: boolean; one: boolean }) {
+  const isYou = useIsYou();
+  const youOne = one && o.people.length > 0 && isYou(o.people[0]?.person);
+  const [measure, setMeasure] = useState<Measure>("commits");
+  const months = monthsOf(history, o);
+  const windowFrom = windowed ? o.first_day * DAY : null;
+  const hasPeople = months.some((m) => m.people > 0) && !one;
+  const hasLines = months.some((m) => m.lines !== null);
+  const shown: Measure = (measure === "people" && !hasPeople) || (measure === "lines" && !hasLines) ? "commits" : measure;
+  const value = (m: Month) => (shown === "commits" ? m.commits : shown === "people" ? m.people : (m.lines ?? 0));
+  const cols: Column[] = months.map((m) => ({ start: m.start, value: value(m), inWindow: windowFrom === null || nextMonth(m.start) > windowFrom, title: `${monthWords(m.start)}: ${grouped(value(m))} ${shown === "commits" ? "commits" : shown === "people" ? "people" : "code lines"}` }));
+  const moments = pickMoments(history?.timeline ?? o.timeline);
+  const lines = linesIn(o);
+  const releasesIn = o.timeline.filter((m) => m.kind === "release").length;
+  const before = o.before;
+  const change = before && before.commits > 0 ? ((o.commits - before.commits) * 100) / before.commits : null;
+  const windowDays = o.days.length;
+  const busiest = months.reduce<Month | null>((a, m) => (a === null || m.commits > a.commits ? m : a), null);
+  const typical = median(months.filter((m) => m.commits > 0).map((m) => m.commits));
+  const now = months.at(-1);
+  const year = new Date((now?.start ?? 0) * 1000).getUTCFullYear();
+  const thisYear = months.filter((m) => new Date(m.start * 1000).getUTCFullYear() === year).reduce((a, m) => a + m.commits, 0);
+  const segs = [{ value: "commits" as const, label: "Commits" }, ...(hasPeople ? [{ value: "people" as const, label: "People" }] : []), ...(hasLines ? [{ value: "lines" as const, label: "Code lines" }] : [])];
+  const peopleNow = o.basis.people;
+  const peopleBefore = before ? before.people.length : null;
+  return (
+    <>
+      <Hero
+        last
+        ledger={
+          <Ledger
+            label="Commits in the Window"
+            figure={grouped(o.commits)}
+            below={change !== null ? <Delta value={change} unit="%" against={`on the ${windowWords(o.window)} before`} /> : undefined}
+            rows={[
+              ...(one ? [] : [{ label: "People", value: grouped(peopleNow), aux: peopleBefore !== null && peopleNow !== peopleBefore ? `${grouped(Math.abs(peopleNow - peopleBefore))} ${peopleNow > peopleBefore ? "more" : "fewer"}` : undefined }]),
+              { label: "Active days", value: grouped(o.active_days), aux: `of ${grouped(windowDays)}` },
+              ...(lines ? [{ label: "Lines added", value: compact(lines.added) }, { label: "Lines removed", value: compact(lines.removed) }] : []),
+              { label: "Releases", value: grouped(releasesIn) },
+              ...(one ? [{ label: "Longest gap", value: `${grouped(longestGap(o.days))} days` }, { label: "People", value: "1", aux: youOne ? "you" : undefined }] : []),
+            ]}
+          />
+        }
+        head={<SecHead title="History" sub={`${shown === "commits" ? "Commits" : shown === "people" ? "People with a commit" : "Code lines at the end of"} a month since the first commit, with the Moments that shaped it.`} right={segs.length > 1 ? <Segmented label="What History counts" value={shown} options={segs} onChange={setMeasure} /> : undefined} />}
+        chart={cols.length > 0 ? <Columns cols={cols} label={`History: ${shown} a month since the first commit`} pins={moments.map((m, i) => ({ at: m.time, label: i + 1 }))} windowBand={windowed} /> : <SectionState title="No commits yet" text="The history starts with the first commit on the Mainline." minHeight={200} />}
+        foot={
+          <>
+            {busiest && busiest.commits > 0 && <Fact label="Busiest month" value={grouped(busiest.commits)} aux={monthWords(busiest.start)} />}
+            {!one && typical > 0 && <Fact label="A typical month" value={grouped(Math.round(typical))} aux={`the median of ${grouped(months.filter((m) => m.commits > 0).length)}`} />}
+            {!one && now && <Fact label="This month" value={grouped(now.commits)} aux="so far" />}
+            {one && <Fact label="This year" value={grouped(thisYear)} aux="commits" />}
+          </>
+        }
+        footRight={
+          windowed ? (
+            <Legend
+              items={[
+                { label: "The Window", tone: "brand" },
+                { label: "Before it", colour: "var(--data-past)" },
+              ]}
+            />
+          ) : undefined
+        }
+      />
+      {moments.length > 0 && (
+        <>
+          <section aria-label="Moments" className="grid grid-cols-2 gap-5 px-4 pb-8 sm:grid-cols-3 sm:px-sheet-pad lg:flex lg:gap-5">
+            {moments.map((m, i) => (
+              <MomentItem key={`${m.time}-${m.title}`} n={i + 1} when={m.when} title={m.title} about={m.about} />
+            ))}
+          </section>
+        </>
+      )}
+      <RuleH />
+    </>
+  );
+}
+
+function longestGap(days: readonly number[]): number {
+  let best = 0;
+  let run = 0;
+  let seen = false;
+  for (const n of days) {
+    if (n > 0) {
+      if (seen) best = Math.max(best, run);
+      seen = true;
+      run = 0;
+    } else run += 1;
+  }
+  return best;
+}
+
+function windowWords(w: string): string {
+  return w === "30d" ? "30 days" : w === "90d" ? "90 days" : w === "1y" ? "12 months" : "same span";
+}
+
+function rowMeta(row: PersonRow, anchor: number): string {
+  if (row.state === "quiet" || row.state === "gone") return `since ${date(row.last_commit ?? row.last)}`;
+  return ago(row.last_commit ?? row.last, anchor);
+}
+
+function WhoWrites({ o, people, few, one, anchor, onPerson, onAll }: { o: Plus; people: PeoplePlus | null; few: boolean; one: boolean; anchor: number; onPerson: (id: number) => void; onAll: () => void }) {
+  const isYou = useIsYou();
+  const rows = people?.people ?? [];
+  const total = people?.basis.people ?? o.basis.people;
+  const commits = o.commits;
+  const bus = people?.bus_factor;
+  const shown = rows.slice(0, one ? 1 : ROWS_SHOWN);
+  const rest = rows.slice(shown.length);
+  const restCommits = rest.reduce((s, r) => s + r.commits, 0);
+  const bots = people?.bots ?? [];
+  const botCommits = bots.reduce((s, b) => s + b.commits, 0);
+  const before = o.before ? new Map(o.before.people.map((x) => [x.person.id, x.commits])) : null;
+  const beforeTotal = o.before?.commits ?? 0;
+  const monthsOfRow = (i: number) => people?.months?.[i] ?? null;
+  const held = bus ? bus.people.length : 0;
+  const busShare = bus && bus.commits > 0 ? (bus.held * 100) / bus.commits : 0;
+  const sub = one ? "One person, the whole history." : total === 0 ? "Nobody made a commit in the Window." : `${grouped(total)} ${total === 1 ? "person" : "people"} made the Window's commits.${held > 0 && !few ? ` ${held === 1 ? "One of them" : `${numberWord(held)} of them`} made more than ${Math.round((bus?.line ?? 0.8) * 100)}%.` : ""}`;
+  return (
+    <div className="flex flex-col gap-5">
+      <SecHead title="Who writes it" sub={sub} right={!one && total > 0 ? <MoreLink onClick={onAll}>All {grouped(total)} people</MoreLink> : undefined} />
+      {total === 0 ? (
+        <SectionState title="No commits in this Window" text="Choose a longer Window to see who writes it." minHeight={200} />
+      ) : (
+        <>
+          {!few && bus && bus.people.length > 0 && <BusBar rows={rows} set={bus.people.map((b) => b.person.id)} total={commits} share={busShare} isYou={(r) => isYou(r.person)} />}
+          <div className="-mx-2 overflow-x-auto px-2"><div className="flex min-w-[560px] flex-col">
+            {!one && (
+              <>
+                <Th>
+                  <Cell grow>Person, last commit</Cell>
+                  <Cell w={104}>A month each</Cell>
+                  <Cell w={44} num>
+                    Commits
+                  </Cell>
+                  <Cell w={36} num>
+                    Share
+                  </Cell>
+                  {before && <Cell w={64}>On last year</Cell>}
+                </Th>
+                <RuleH />
+              </>
+            )}
+            <Rows label="Who writes it">
+              {shown.map((r, i) => {
+                const you = isYou(r.person);
+                const m = monthsOfRow(i);
+                const was = before ? (before.get(r.person.id) ?? 0) / Math.max(1, beforeTotal) : 0;
+                return (
+                  <Tr key={r.person.id} you={you} onClick={() => onPerson(r.person.id)}>
+                    <Cell grow>
+                      <span className="flex min-w-0 items-center gap-2">
+                        <Avatar login={r.person.login} name={r.person.name} size={24} />
+                        <span className="truncate t-body-m text-ink">{r.person.name}</span>
+                        <span className="truncate t-small text-ink-3">{rowMeta(r, anchor)}</span>
+                        {you && <Badge tone="brand">You</Badge>}
+                        {(r.state === "quiet" || r.state === "gone") && <Badge tone={r.state}>{r.state === "quiet" ? "Quiet" : "Gone"}</Badge>}
+                      </span>
+                    </Cell>
+                    <Cell w={104}>{m ? <Spark values={m} width={104} tone={you ? "brand" : "past"} /> : null}</Cell>
+                    {one ? (
+                      <Cell w={96} num className="t-body font-medium text-ink">
+                        {grouped(r.commits)}<span className="ms-1 font-normal t-small text-ink-3">{r.commits === 1 ? "commit" : "commits"}</span>
+                      </Cell>
+                    ) : (
+                      <>
+                        <Cell w={44} num className="t-body font-medium text-ink">
+                          {grouped(r.commits)}
+                        </Cell>
+                        <Cell w={36} num className="t-body text-ink-3">
+                          {pct(r.commits, commits)}
+                        </Cell>
+                      </>
+                    )}
+                    {before && (
+                      <Cell w={64}>
+                        <Delta value={points(r.commits / Math.max(1, commits), was)} unit={Math.abs(points(r.commits / Math.max(1, commits), was)) === 1 ? " pt" : " pts"} />
+                      </Cell>
+                    )}
+                  </Tr>
+                );
+              })}
+            </Rows>
+            {one ? (
+              <OneLine icon={User}>A repository of one has no Bus Factor or Standings to compare. All {compact(o.totals.code_lines)} lines are theirs.</OneLine>
+            ) : (
+              (rest.length > 0 || bots.length > 0) && (
+                <>
+                  <RuleH />
+                  <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 px-2 t-small text-ink-3">
+                    <span>{rest.length > 0 ? `${grouped(rest.length)} more ${rest.length === 1 ? "person" : "people"} made ${grouped(restCommits)} commits` : ""}</span>
+                    {bots.length > 0 && (
+                      <span className="flex items-center gap-1.5">
+                        <Bot size={14} aria-hidden />
+                        {grouped(bots.length)} {bots.length === 1 ? "bot" : "bots"} made {grouped(botCommits)} commits, counted apart
+                      </span>
+                    )}
+                  </div>
+                </>
+              )
+            )}
+          </div></div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function numberWord(n: number): string {
+  return ["None", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"][n] ?? grouped(n);
+}
+
+function pct(n: number, whole: number): string {
+  if (whole <= 0) return "–";
+  const p = (n * 100) / whole;
+  return p > 0 && p < 1 ? "<1%" : `${Math.round(p)}%`;
+}
+
+function BusBar({ rows, set, total, share, isYou }: { rows: readonly PersonRow[]; set: readonly number[]; total: number; share: number; isYou: (r: PersonRow) => boolean }) {
+  const named = rows.slice(0, 8);
+  const rest = Math.max(0, total - named.reduce((s, r) => s + r.commits, 0));
+  const inSet = new Set(set);
+  const setCommits = named.filter((r) => inSet.has(r.person.id)).reduce((s, r) => s + r.commits, 0);
+  const width = Math.max(1, total);
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="flex items-baseline gap-2">
+        <span className="t-small-m text-ink">Bus Factor set</span>
+        <span className="t-small text-ink-3">
+          {set.length} {set.length === 1 ? "person" : "people"}, {share.toFixed(1)}% of commits
+        </span>
+      </span>
+      <div className="relative pt-3">
+        <span aria-hidden className="absolute top-0 left-0 h-[7px] rounded-t-[2px] border-x border-t border-ink-3" style={{ width: `calc(${(setCommits * 100) / width}% - 2px)` }} />
+        <span className="flex h-3 w-full gap-[2px]" role="img" aria-label={`The Bus Factor set holds ${share.toFixed(1)}% of the Window's commits`}>
+          {named.map((r, i) => (
+            <span key={r.person.id} title={`${r.person.name}: ${grouped(r.commits)}`} className="block h-full rounded-[2.5px]" style={{ flexGrow: r.commits, flexBasis: 0, minWidth: 3, background: isYou(r) ? "var(--data)" : inSet.has(r.person.id) ? (i % 2 === 0 ? "var(--cat-slate)" : "color-mix(in oklab, var(--cat-slate) 55%, var(--cat-mist))") : "var(--cat-mist)" }} />
+          ))}
+          {rest > 0 && <span title={`Everyone else: ${grouped(rest)}`} className="block h-full rounded-[2.5px]" style={{ flexGrow: rest, flexBasis: 0, minWidth: 3, background: "var(--data-past-soft)" }} />}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function SoloWeek({ params, you }: { params: ScreenProps["params"]; you: boolean }) {
+  const activity = useLazyData<{ week: number[][] }>("/api/activity", params);
+  const week = activity.data?.week;
+  const total = week?.flat().reduce((a, b) => a + b, 0) ?? 0;
+  const pc = (x: { n: number; total: number }) => (x.total > 0 ? `${Math.round((x.n * 100) / x.total)}%` : "–");
+  return (
+    <div className="mt-6 flex flex-col gap-5">
+      <SecHead title={you ? "When you work on it" : "When the work happens"} sub={`All ${grouped(total)} commits in the Window, at the hour ${you ? "you" : "they"} made them.`} />
+      {!week ? (
+        <Skel h={180} />
+      ) : total === 0 ? (
+        <SectionState title="No commits in this Window" minHeight={140} />
+      ) : (
+        <div className="flex flex-col gap-6 md:flex-row md:items-start">
+          <div className="min-w-0 flex-1">
+            <WeekGrid week={week} label="Commits by weekday and hour" cell={16} parts={false} scale={false} />
+          </div>
+          <Rows label="When the work happens" className="md:w-[176px]">
+            <Kv label="Weekends" value={pc(weekShare(week, [5, 6], 0, 24))} />
+            <Kv label="Weekday evenings" value={pc(weekShare(week, [0, 1, 2, 3, 4], 18, 24))} />
+            <Kv label="Weekdays, 9 to 6" value={pc(weekShare(week, [0, 1, 2, 3, 4], 9, 18))} />
+          </Rows>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const LANGS_SHOWN = 3;
+
+function Languages({ o }: { o: Plus }) {
+  const total = o.languages.reduce((s, l) => s + l.lines, 0);
+  const named = o.languages.slice(0, LANGS_SHOWN);
+  const rest = o.languages.slice(LANGS_SHOWN);
+  const items: ShareItem[] = [
+    ...named.map((l) => ({ key: l.name, label: l.name, value: l.lines, colour: langColour(l.name) })),
+    ...(rest.length > 0 ? [{ key: "rest", label: `${grouped(rest.length)} more`, value: rest.reduce((s, l) => s + l.lines, 0), colour: "var(--lang-other)" }] : []),
   ];
   return (
-    <Panel title="Languages" description="Lines of code at HEAD">
-      {items.length === 0 ? <Quiet>No code at HEAD in a language this tool knows.</Quiet> : <BarList label="Languages by lines of code" items={items} />}
-    </Panel>
+    <div className="flex flex-col gap-4">
+      <SecHead title="Languages" sub={`${compact(o.totals.code_lines)} code lines at HEAD`} />
+      {items.length === 0 ? <SectionState title="No code at HEAD" text="No file at HEAD is in a language this tool knows." minHeight={120} /> : <ShareList items={items} total={total} short label="Languages by code lines" />}
+    </div>
   );
 }
 
-type Age = { key: string; label: string; short: string; lines: number };
+const ROLE_WORDS: Record<string, string> = { code: "Code", test: "Tests", docs: "Docs", ci: "CI and dependencies", config: "CI and dependencies", dependencies: "CI and dependencies", assets: "Assets", generated: "Generated" };
 
-function ageBuckets(quarters: QuarterLines[]): Age[] {
-  if (quarters.length === 0) return [];
-  const sorted = [...quarters].sort((a, b) => a.year - b.year || a.quarter - b.quarter);
-  const first = sorted[0];
-  const last = sorted.at(-1);
-  if (!first || !last) return [];
-  const span = (last.year - first.year) * 4 + last.quarter - first.quarter + 1;
-  if (span <= 12) {
-    const out: Age[] = [];
-    for (let i = 0; i < span; i++) {
-      const year = first.year + Math.floor((first.quarter - 1 + i) / 4);
-      const quarter = ((first.quarter - 1 + i) % 4) + 1;
-      const lines = sorted.find((q) => q.year === year && q.quarter === quarter)?.lines ?? 0;
-      out.push({ key: `${year}q${quarter}`, label: `Q${quarter} ${year}`, short: quarter === 1 || i === 0 ? `Q${quarter} ’${String(year).slice(2)}` : `Q${quarter}`, lines });
-    }
-    return out;
+function Roles({ lists, generated }: { lists: Record<string, ListPage> | null; generated: number }) {
+  const by = lists?.files?.by_role ?? null;
+  const merged = new Map<string, { value: number; role: string }>();
+  for (const [role, n] of Object.entries(by ?? {})) {
+    const word = ROLE_WORDS[role] ?? role.replace(/^./, (c) => c.toUpperCase());
+    const was = merged.get(word);
+    merged.set(word, { value: (was?.value ?? 0) + n, role: was?.role ?? role });
   }
-  const out: Age[] = [];
-  for (let year = first.year; year <= last.year; year++) {
-    const lines = sorted.filter((q) => q.year === year).reduce((n, q) => n + q.lines, 0);
-    out.push({ key: String(year), label: String(year), short: `’${String(year).slice(2)}`, lines });
-  }
-  return out;
-}
-
-const AGE_HEIGHT = "h-40";
-
-function CodeAge({ ages }: { ages: Age[] }) {
-  const tip = useTip();
-  const total = Math.max(1, ages.reduce((n, a) => n + a.lines, 0));
-  const most = Math.max(1, ...ages.map((a) => a.lines));
-  const old = ages.slice(0, Math.max(1, Math.floor(ages.length / 2))).reduce((n, a) => n + a.lines, 0);
-  const label = (i: number) => ages.length <= 8 || i % Math.ceil(ages.length / 7) === 0 || i === ages.length - 1;
+  const items: ShareItem[] = [...merged.entries()].sort((a, b) => b[1].value - a[1].value).map(([word, v]) => ({ key: word, label: word, value: v.value, tone: roleTone(v.role) }));
+  const total = items.reduce((s, i) => s + i.value, 0);
   return (
-    <Panel title="How old the code is" description={ages.length === 0 ? "Lines of code at HEAD by when their file first appeared" : `${share(old, total)} of the lines at HEAD are in files from the first half of its history`}>
-      {ages.length === 0 ? (
-        <Quiet>No dated code at HEAD.</Quiet>
+    <div className="flex flex-col gap-4">
+      <SecHead title="Files by Role" sub={by ? `${grouped(total)} files, told from each file's path` : "Files at HEAD, told from each file's path"} />
+      {by === null ? (
+        <div className="flex flex-col gap-3">
+          <Skel h={10} />
+          <SkelRows n={4} avatar={false} />
+        </div>
+      ) : items.length === 0 ? (
+        <SectionState title="No files at HEAD" minHeight={120} />
       ) : (
-        <ChartFrame
-          label="How old the code is"
-          summary={`Lines of code at HEAD by when their file first appeared, from ${ages[0]?.label} to ${ages.at(-1)?.label}; ${share(old, total)} are from the first half`}
-          table={
-            <TableView title="How old the code is" head={["Files first seen", "Lines at HEAD", "Share"]} rows={ages.map((a) => [a.label, a.lines, share(a.lines, total)])} />
-          }
-        >
-          <div className="flex flex-col gap-1.5">
-            <div className={`flex items-end gap-0.5 border-b border-separator ${AGE_HEIGHT}`}>
-              {ages.map((a) => (
-                <span key={a.key} className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" {...tip(<TipCard kicker="Files first seen" title={a.label} value={compact(a.lines)} unit="lines at HEAD" note={`${share(a.lines, total)} of all`} />)}>
-                  {a.lines === most && <span className="type-micro tnum">{compact(a.lines)}</span>}
-                  <span className="block w-full max-w-6 rounded-t-xs bg-heat-3 group-hover:bg-heat-4" style={{ height: `${Math.max(a.lines > 0 ? 2 : 0, (a.lines * 100) / most) * 0.82}%` }} />
-                </span>
-              ))}
-            </div>
-            <div className="flex gap-0.5 type-micro tnum" aria-hidden>
-              {ages.map((a, i) => (
-                <span key={a.key} className="min-w-0 flex-1 text-center whitespace-nowrap">
-                  {label(i) ? a.short : ""}
-                </span>
-              ))}
-            </div>
-          </div>
-        </ChartFrame>
+        <>
+          <ShareList items={items} total={total} label="Files by Role" />
+          {generated > 0 && <span className="t-small text-ink-3">{grouped(generated)} generated, vendored or binary files are counted apart.</span>}
+        </>
       )}
-    </Panel>
+    </div>
   );
 }
 
-function Line() {
+const QUARTERS_SHOWN = 8;
+
+function Quarters({ quarters, counted, windowFrom, one }: { quarters: readonly QuarterPeople[]; counted: boolean; windowFrom: number | null; one: boolean }) {
+  const rows = [...quarters].reverse().slice(0, QUARTERS_SHOWN);
+  const max = Math.max(1, ...rows.map((q) => q.commits));
   return (
-    <span className="block h-5">
-      <Skeleton height={14} width={220} radius={1} />
-    </span>
+    <div className="flex flex-col gap-4">
+      <SecHead title="Quarter by quarter" sub={one ? (counted ? "What each quarter added." : "Each quarter's commits.") : counted ? "What each quarter added, and who was there." : "Each quarter's commits, and who was there."} />
+      {rows.length === 0 ? (
+        <SectionState title="No quarters yet" minHeight={160} />
+      ) : (
+        <div className="-mx-2 overflow-x-auto px-2"><div className="flex min-w-[600px] flex-col">
+          <Th>
+            <Cell w={96}>Quarter</Cell>
+            <Cell grow>Commits</Cell>
+            {!one && (
+              <>
+                <Cell w={48} num>
+                  People
+                </Cell>
+                <Cell w={44} num>
+                  Joined
+                </Cell>
+              </>
+            )}
+            {counted && (
+              <>
+                <Cell w={52} num>
+                  Added
+                </Cell>
+                <Cell w={56} num>
+                  Removed
+                </Cell>
+                <Cell w={64} num>
+                  Code lines
+                </Cell>
+              </>
+            )}
+          </Th>
+          <RuleH />
+          <Rows label="Quarters">
+            {rows.map((q, i) => {
+              const inWindow = windowFrom === null || q.end > windowFrom;
+              return (
+                <Tr key={q.quarter} small>
+                  <Cell w={96}>
+                    <span className="truncate t-body-m text-ink">
+                      {quarterWords(q.quarter)}
+                      {i === 0 && <span className="font-normal t-small text-ink-3"> so far</span>}
+                    </span>
+                  </Cell>
+                  <Cell grow className="gap-2.5">
+                    <span className="min-w-0 flex-1">
+                      <Meter value={q.commits} max={max} tone={inWindow ? "brand" : "violet"} className={inWindow ? undefined : "opacity-45"} />
+                    </span>
+                    <span className="w-10 text-end t-body font-medium text-ink tabular-nums">{q.commits > 0 ? grouped(q.commits) : "–"}</span>
+                  </Cell>
+                  {!one && (
+                    <>
+                      <Cell w={48} num className="t-body text-ink">
+                        {grouped(q.people)}
+                      </Cell>
+                      <Cell w={44} num className="t-body text-ink-2">
+                        {q.joined > 0 ? `+${grouped(q.joined)}` : "–"}
+                      </Cell>
+                    </>
+                  )}
+                  {counted && (
+                    <>
+                      <Cell w={52} num>
+                        <Signed added={q.added} removed={undefined} short />
+                      </Cell>
+                      <Cell w={56} num>
+                        <Signed added={undefined} removed={q.removed} short />
+                      </Cell>
+                      <Cell w={64} num className="t-body text-ink">
+                        {compact(q.lines)}
+                      </Cell>
+                    </>
+                  )}
+                </Tr>
+              );
+            })}
+          </Rows>
+        </div></div>
+      )}
+    </div>
   );
+}
+
+function quarterWords(q: string): string {
+  const m = /^(\d{4}) (Q\d)$/.exec(q);
+  return m ? `${m[2]} ${m[1]}` : q;
+}
+
+function CodeAge({ o, anchor }: { o: Plus; anchor: number }) {
+  const sorted = [...o.code_age].sort((a, b) => a.year - b.year || a.quarter - b.quarter);
+  const first = sorted[0];
+  const cols: Column[] = [];
+  if (first) {
+    const last = sorted.at(-1) ?? first;
+    for (let y = first.year, q = first.quarter; y < last.year || (y === last.year && q <= last.quarter); q === 4 ? ((q = 1), y++) : q++) {
+      const lines = sorted.find((x) => x.year === y && x.quarter === q)?.lines ?? 0;
+      const start = Date.UTC(y, (q - 1) * 3, 1) / 1000;
+      cols.push({ start, value: lines, inWindow: anchor - start < 366 * DAY, title: `Q${q} ${y}: ${grouped(lines)} lines` });
+    }
+  }
+  const total = cols.reduce((s, c) => s + c.value, 0);
+  let acc = 0;
+  const half = cols.findIndex((c) => (acc += c.value) >= total / 2);
+  const years = new Set(cols.map((c) => new Date(c.start * 1000).getUTCFullYear())).size;
+  const tick = (c: Column, i: number) => {
+    const d = new Date(c.start * 1000);
+    const q = Math.floor(d.getUTCMonth() / 3) + 1;
+    if (years <= 3) return i === 0 || q === 1 ? `Q${q} ’${String(d.getUTCFullYear()).slice(2)}` : `Q${q}`;
+    const every = Math.max(1, Math.ceil(years / 5));
+    return q === 1 && d.getUTCFullYear() % every === 0 ? String(d.getUTCFullYear()) : null;
+  };
+  const halfCol = cols[half];
+  return (
+    <div className="flex flex-col gap-4">
+      <SecHead title="Code age" sub="Code lines at HEAD by the quarter their file first appeared." />
+      {cols.length === 0 || total === 0 ? (
+        <SectionState title="No dated code at HEAD" minHeight={190} />
+      ) : (
+        <Columns cols={cols} height={190} label="Code lines at HEAD by the quarter their file first appeared" windowBand={false} tick={tick} fallback={358} marker={halfCol && half > 0 ? { index: half, label: "half is younger", note: `${quarterOf(halfCol.start)} →` } : undefined} />
+      )}
+    </div>
+  );
+}
+
+function quarterOf(start: number): string {
+  const d = new Date(start * 1000);
+  return `Q${Math.floor(d.getUTCMonth() / 3) + 1} ${d.getUTCFullYear()}`;
 }
 
 /** The Overview while its answers are fetched, in the shape of the screen they fill. */
 export function OverviewSkeleton() {
   return (
-    <ScreenFrame label="Loading">
-      <NumberStrip>
-        {["commits", "people", "lines of code", "files", "of history", "active days"].map((l, i) => (
-          <NumberCell key={l} id={l} value={<Skeleton height={29} width="55%" radius={2} index={i} />} label={l} note={<Skeleton height={13} width="70%" radius={1} index={i} />} />
-        ))}
-      </NumberStrip>
-      <div className="grid gap-gutter @min-[58rem]:grid-cols-2">
-        <SkeletonList title="Who built it" rows={CONTRIBUTORS_SHOWN} />
-        <SkeletonList title="Where the work is" rows={LISTED} />
-      </div>
-      <Panel title="Commits over time" description={<Line />}>
-        <div className="flex flex-col gap-1">
-          <div className="flex flex-col gap-1">
-            <Skeleton height={240} index={3} />
-            <div className="h-5" />
-          </div>
-          <div className="h-7" />
+    <Sheet>
+      <section aria-hidden className="flex flex-col gap-6 px-4 py-7 sm:px-sheet-pad">
+        <div className="flex flex-col gap-3">
+          <Skel w={260} h={28} />
+          <Skel w={420} h={13} />
         </div>
-      </Panel>
-      <div className="grid items-start gap-gutter @min-[58rem]:grid-cols-2">
-        <Panel title="Languages" description="Lines of code at HEAD">
-          <div className="flex flex-col">
-            {Array.from({ length: 4 }, (_, i) => (
-              <div key={i} className="flex flex-col gap-1.5 px-2 py-2">
-                <div className="flex h-5 items-center justify-between">
-                  <Skeleton height={14} width={`${25 + ((i * 17) % 25)}%`} radius={1} index={i} />
-                  <Skeleton height={13} width={96} radius={1} index={i} />
-                </div>
-                <Skeleton height={6} radius={3} index={i} />
-              </div>
-            ))}
-          </div>
-        </Panel>
-        <Panel title="How old the code is" description={<Line />}>
-          <Skeleton height={214} index={2} />
-        </Panel>
-      </div>
-    </ScreenFrame>
+        <ReadingsSkeleton />
+      </section>
+      <RuleH />
+      <Section>
+        <SkelLedger rows={5} />
+        <div className="flex flex-1 flex-col gap-4">
+          <Skel w={120} h={15} />
+          <SkelBars n={48} h={200} />
+        </div>
+      </Section>
+      <Section last>
+        <Col w={640}>
+          <Skel w={140} h={15} />
+          <SkelRows n={7} />
+        </Col>
+        <RuleV />
+        <Col>
+          <Skel w={100} h={15} />
+          <Skel h={10} />
+          <SkelRows n={4} avatar={false} />
+        </Col>
+      </Section>
+    </Sheet>
   );
 }
 
-function SkeletonList({ title, rows }: { title: string; rows: number }) {
-  return (
-    <Panel padding={0} title={title} description={<Line />} className={FILL_PANEL}>
-      <div className="h-13 @max-[40rem]:h-17.5" />
-      <div>
-        {Array.from({ length: rows }, (_, i) => (
-          <div key={i} className={`flex ${ROW_HEIGHT} items-center gap-3 border-t border-separator px-5`}>
-            <Skeleton height={32} width={32} radius="rounded" index={i} />
-            <span className="flex flex-1 flex-col gap-2">
-              <Skeleton height={14} width={`${30 + ((i * 17) % 30)}%`} radius={1} index={i} />
-              <Skeleton height={6} radius={3} index={i} />
-            </span>
-            <Skeleton height={14} width={64} radius={1} index={i} />
-          </div>
-        ))}
-      </div>
-      <div className="mt-auto box-content h-12 border-t border-separator" />
-    </Panel>
-  );
-}

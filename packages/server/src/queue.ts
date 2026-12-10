@@ -1,4 +1,5 @@
 import { PgBoss } from "pg-boss";
+import { DIGEST_QUEUE } from "./notices";
 
 export const BUILD_QUEUE = "builds";
 export const BUILD_LARGE_QUEUE = "builds-large";
@@ -45,6 +46,7 @@ export async function startQueue(url: string, options: { worker: boolean; expire
   await boss.createQueue(SURVIVAL_QUEUE, { policy: "stately", retryLimit: 0, expireInSeconds: LONGEST_JOB_SECONDS, retentionSeconds: 24 * 3600 });
   await boss.createQueue(GATHER_QUEUE, { policy: "stately", retryLimit: 0, expireInSeconds: 1800, retentionSeconds: 24 * 3600 });
   await boss.createQueue(ATLAS_QUEUE, { policy: "stately", retryLimit: 1, expireInSeconds: 3600, retentionSeconds: 24 * 3600 });
+  await boss.createQueue(DIGEST_QUEUE, { policy: "singleton", retryLimit: 0, expireInSeconds: 1800, retentionSeconds: 7 * 24 * 3600 });
   if (options.worker && options.expireInSeconds) {
     for (const name of [BUILD_QUEUE, BUILD_LARGE_QUEUE]) await boss.updateQueue(name, { expireInSeconds: options.expireInSeconds });
   }

@@ -54,6 +54,7 @@ export type Look = {
     stale: string[];
     languages: string[];
     slots: string[];
+    presence: string[];
   };
   sky: Rgb;
   fog: Rgb;
@@ -80,6 +81,7 @@ export type Look = {
   roles: Rgb[];
   stale: Rgb[];
   languages: Rgb[];
+  presence: Rgb[];
 };
 
 let paint: CanvasRenderingContext2D | null = null;
@@ -95,7 +97,7 @@ function rgbOf(css: string): Rgb {
   return [r / 255, g / 255, b / 255];
 }
 
-/** Works out the Atlas's look for the colour mode the page shows, reading the person colours from the design tokens as they resolve under `host`. */
+/** Works out the Atlas's look for the colour mode the page shows, reading the person and Presence colours from the design tokens as they resolve under `host`. */
 export function lookOf(host: HTMLElement): Look {
   const probe = document.createElement("span");
   probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none";
@@ -107,6 +109,7 @@ export function lookOf(host: HTMLElement): Look {
   };
   const surface = rgbOf(resolve("var(--surface)"));
   const slotsCss = SERIES.map(resolve);
+  const presenceCss = ["var(--data)", "var(--presence-active)", "var(--presence-quiet)", "var(--presence-gone)"].map(resolve);
   probe.remove();
   const night = surface[0] * 0.3 + surface[1] * 0.59 + surface[2] * 0.11 < 0.5;
   const pick = (p: Pair) => (night ? p[1] : p[0]);
@@ -122,6 +125,7 @@ export function lookOf(host: HTMLElement): Look {
     stale: STALE.map(pick),
     languages: languagesCss,
     slots: slotsCss,
+    presence: presenceCss,
   };
   return {
     night,
@@ -151,5 +155,11 @@ export function lookOf(host: HTMLElement): Look {
     roles: css.roles.map(rgbOf),
     stale: css.stale.map(rgbOf),
     languages: languagesCss.map(rgbOf),
+    presence: presenceCss.map(rgbOf),
   };
+}
+
+/** The look with the holder colours swapped for Presence: yours, Active, Quiet and Gone in the first four slots. */
+export function byPresence(look: Look): Look {
+  return { ...look, slots: [...look.presence, ...look.slots.slice(look.presence.length)], css: { ...look.css, slots: [...look.css.presence, ...look.css.slots.slice(look.css.presence.length)] } };
 }

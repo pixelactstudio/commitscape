@@ -78,7 +78,7 @@ test("a list in memory is paged newest first, a cursor after the last row shown"
   expect(first.rows.map((r) => r.sha)).toEqual(["a1", "b2"]);
   expect(first).toMatchObject({ all: 5, total: 5, link: full.link, lines: true });
   expect(Object.keys(first.people).sort()).toEqual(["4294967295", "7"]);
-  expect(first.rows[1]).toEqual({ sha: "b2", at: 400, landed: 450, offset: 0, personId: UNKNOWN_PERSON, subject: "fix: two", kind: 1, merge: true, mainline: true, files: 2, added: null, removed: null });
+  expect(first.rows[1]).toEqual({ sha: "b2", at: 400, landed: 450, offset: 0, personId: UNKNOWN_PERSON, subject: "fix: two", kind: 1, merge: true, mainline: true, files: 2, added: null, removed: null, scope: null });
   const second = await page({ limit: 2 }, first.next ?? undefined);
   expect(second.rows.map((r) => r.sha)).toEqual(["c3", "d4"]);
   const third = await page({ limit: 2 }, second.next ?? undefined);

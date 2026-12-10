@@ -1,271 +1,169 @@
 import { useState } from "react";
-import { Button } from "@astryxdesign/core/Button";
-import { IconButton } from "@astryxdesign/core/IconButton";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { X } from "lucide-react";
-import { NOT_IN_REPORT, type CoupledRow, type File as FileData, type Params, type Risk } from "@commitscape/data";
-import { Path } from "../components/Name";
-import { useLazyData } from "../data";
-import { RiskExplain } from "../explain";
-import { grouped, many, within } from "../format";
-import { Meter, Panel } from "../kit/layout";
-import { Pill, Quiet } from "../kit/primitives";
-import { percent } from "./charts";
-import { lookup } from "./lookup";
-import { CELL, FIRST, Head, LAST, Pager, Table, usePage, type Open } from "./table";
+import { ArrowRight, Link2 } from "lucide-react";
+import type { CoupledRow, Risk } from "@commitscape/data";
+import { grouped, many } from "../format";
+import { Badge, Col, fill, Legend, Meter, MoreLink, RuleV, Section, SecHead, SectionState, useChartWidth } from "../sheet";
+import { arcLayout, arcsOf, CHAR } from "./model";
+import { FileName, type Open } from "./parts";
 
-export type CouplingTab = "across" | "same" | "groups" | "files";
+const H = 238;
+const BASE = 178;
+const SHOWN = 4;
 
-export function tabOf(text: string | undefined): CouplingTab {
-  return text === "same" || text === "groups" || text === "files" ? text : "across";
-}
+const stem = (path: string) => (path.split("/").at(-1) ?? path).split(".")[0] ?? path;
 
-const LIST: Record<CouplingTab, { name: string; size: number }> = {
-  across: { name: "coupling", size: 50 },
-  same: { name: "coupling_same_folder", size: 50 },
-  groups: { name: "groups", size: 30 },
-  files: { name: "coupled_files", size: 30 },
-};
-
-const KIND_WORDS: Record<CoupledRow["kind"], string> = { test_with_source: "test with its source", same_group: "one group", pair: "pair" };
-
-function StrengthPill({ strength }: { strength: CoupledRow["strength"] }) {
-  return <Pill tone={strength === "strong" ? "strong" : strength === "weak" ? "quiet" : "neutral"}>{strength}</Pill>;
-}
-
-function FileButton({ path, onPick, picked }: { path: string; onPick: (p: string) => void; picked: boolean }) {
+function Arcs({ pairs, width }: { pairs: CoupledRow[]; width: number }) {
+  const { groups, arcs } = arcsOf(pairs);
+  const { files, spans, scale } = arcLayout(groups, width - 36);
+  const pos = new Map(files.map((r) => [r.path, 18 + r.x * scale]));
+  const degree = new Map<string, number>();
+  for (const a of arcs) for (const p of [a.a, a.b]) degree.set(p, (degree.get(p) ?? 0) + 1);
+  const ordered = [...arcs].sort((a, b) => Number(a.across) - Number(b.across));
   return (
-    <button type="button" onClick={() => onPick(path)} aria-pressed={picked} title="Show what this file changes with" className={`plain-button mono inline-link hit min-w-0 text-start type-caption break-all ${picked ? "font-semibold text-primary" : ""}`}>
-      {path}
-    </button>
-  );
-}
-
-/** Change Coupling: pairs across folders first, then pairs in one folder, groups of files that always move together, and the files coupled to the most others; picking a file shows what it changes with. */
-export function Coupling({ risk, asked, span, opens, tab, onTab, file, onFile }: { risk: Risk; asked: Params; span: string; opens: Open; tab: CouplingTab; onTab: (t: CouplingTab) => void; file: string | undefined; onFile: (p: string | undefined) => void }) {
-  const [weak, setWeak] = useState(false);
-  const [page, setPage] = useState(0);
-  const spec = LIST[tab];
-  const pairs = tab === "across" || tab === "same";
-  const got = usePage("/api/risk", risk, asked, spec.name, page, { strength: pairs && weak ? "all" : undefined }, spec.size);
-  const data = got.data ?? risk;
-  const list = data.lists?.[spec.name];
-  const counts = list?.by_strength ?? null;
-  const hidden = pairs && !weak && counts ? (counts.weak ?? 0) : 0;
-  const s = risk.summary;
-  const total = (name: string, fallback: number) => risk.lists?.[name]?.total ?? fallback;
-  const go = (t: CouplingTab) => {
-    setPage(0);
-    onTab(t);
-  };
-  const shown = tab === "across" ? data.coupling : tab === "same" ? data.coupling_same_folder : tab === "groups" ? data.groups : data.coupled_files;
-  return (
-    <Panel
-      title="Change Coupling"
-      description={`Files that change in the same commits, ${span}. Across folders first: those are the surprising ones`}
-      padding={0}
-      actions={pairs && (hidden > 0 || weak) ? <Button label={weak ? "Hide weak pairs" : `Show ${many(hidden, "weak pair", "weak pairs")}`} variant="secondary" size="sm" isLoading={weak && got.loading} onClick={() => setWeak(!weak)} /> : undefined}
-    >
-      <div className="px-5">
-        <SegmentedControl label="Which coupling" size="sm" value={tab} onChange={(v) => go(tabOf(v))}>
-          <SegmentedControlItem value="across" label={`Across folders (${grouped(total("coupling", s.cross_folder_pairs))})`} />
-          <SegmentedControlItem value="same" label={`In one folder (${grouped(total("coupling_same_folder", s.same_folder_pairs))})`} />
-          <SegmentedControlItem value="groups" label={`Groups (${grouped(total("groups", s.groups))})`} />
-          <SegmentedControlItem value="files" label={`Most coupled files (${grouped(total("coupled_files", risk.coupled_files.length))})`} />
-        </SegmentedControl>
-      </div>
-      <div className={`grid items-start ${file ? "@min-[64rem]:grid-cols-[minmax(0,1fr)_22rem]" : ""}`}>
-        <div className="min-w-0">
-          {shown.length === 0 ? (
-            <Quiet>{page > 0 ? "No more rows." : pairs ? couplingWhy(risk, hidden) : tab === "groups" ? "No three or more code files all change together here." : "No code file is coupled to another here."}</Quiet>
-          ) : tab === "groups" ? (
-            <Groups risk={data} file={file} onFile={onFile} />
-          ) : tab === "files" ? (
-            <Most risk={data} file={file} onFile={onFile} />
-          ) : (
-            <Pairs rows={tab === "across" ? data.coupling : data.coupling_same_folder} file={file} onFile={onFile} />
-          )}
-          <Pager page={page} size={spec.size} shown={shown.length} list={list} what={pairs ? ["pair", "pairs"] : tab === "groups" ? ["group", "groups"] : ["file", "files"]} onPage={setPage} loading={got.loading} />
-        </div>
-        {file && <Partners risk={risk} asked={asked} path={file} span={span} opens={opens} onFile={onFile} />}
-      </div>
-      <div className="px-5 pb-5 empty:hidden">
-        <RiskExplain parts={["coupling"]} />
-      </div>
-    </Panel>
-  );
-}
-
-function Pairs({ rows, file, onFile }: { rows: CoupledRow[]; file: string | undefined; onFile: (p: string) => void }) {
-  return (
-    <Table
-      caption="Pairs of files that change together"
-      head={
-        <>
-          <Head className="ps-5">Files</Head>
-          <Head align="end" className="w-20">Together</Head>
-          <Head className="w-36">Coupling</Head>
-          <Head align="end" className="hidden w-28 @min-[44rem]:table-cell">If the 1st changes</Head>
-          <Head align="end" className="hidden w-28 pe-5 @min-[44rem]:table-cell">If the 2nd changes</Head>
-        </>
-      }
-    >
-      {rows.map((c) => (
-        <tr key={`${c.first}|${c.second}`} className="row-hover">
-          <th scope="row" className={FIRST}>
-            <span className="flex min-w-0 flex-col items-start gap-0.5">
-              <FileButton path={c.first} onPick={onFile} picked={file === c.first} />
-              <FileButton path={c.second} onPick={onFile} picked={file === c.second} />
-              {c.kind !== "pair" && <span className="type-caption">{KIND_WORDS[c.kind]}</span>}
-            </span>
-          </th>
-          <td className={`${CELL} text-end`} title={many(c.together, "commit", "commits")}>
-            {grouped(c.together)}
-          </td>
-          <td className={CELL}>
-            <span className="flex flex-col gap-1">
-              <span className="flex items-center justify-between gap-2">
-                <span className="tnum">{percent(c.degree)}</span>
-                <StrengthPill strength={c.strength} />
-              </span>
-              <Meter value={c.degree} label={`${c.first} and ${c.second}, coupling`} tone="neutral" />
-            </span>
-          </td>
-          <td className={`${CELL} hidden text-end @min-[44rem]:table-cell`}>{percent(c.second_given_first)}</td>
-          <td className={`${CELL} ${LAST} hidden text-end @min-[44rem]:table-cell`}>{percent(c.first_given_second)}</td>
-        </tr>
+    <svg width={width} height={H} role="img" aria-label={`${many(arcs.length, "pair", "pairs")} of files that change together, in ${many(groups.length, "folder", "folders")}`} className="block">
+      {ordered.map((a) => {
+        const xa = Math.min(pos.get(a.a) ?? 0, pos.get(a.b) ?? 0);
+        const xb = Math.max(pos.get(a.a) ?? 0, pos.get(a.b) ?? 0);
+        const r = (xb - xa) / 2;
+        const ry = Math.min(r, BASE - 12);
+        return (
+          <path key={`${a.a}|${a.b}`} d={`M${xa} ${BASE} A${r} ${ry} 0 0 1 ${xb} ${BASE}`} fill="none" strokeLinecap="round" stroke={a.across ? fill("orange") : "var(--brand-300)"} strokeWidth={1 + a.degree * 5}>
+            <title>{`${a.a} and ${a.b}: degree ${a.degree.toFixed(2)}`}</title>
+          </path>
+        );
+      })}
+      {spans.map(({ g, x0, x1, room }) => {
+        const a = 18 + x0 * scale;
+        const b = 18 + x1 * scale;
+        const mid = (a + b) / 2;
+        const fit = Math.max(3, Math.floor((room * scale) / CHAR));
+        const label = g.label.length > fit ? `${g.label.slice(0, fit - 1)}…` : g.label;
+        return (
+          <g key={g.key}>
+            <path d={`M${a - 9} ${BASE + 14} v5 H${b + 9} v-5`} stroke="var(--color-text-disabled)" fill="none" />
+            <text x={mid} y={BASE + 37} textAnchor="middle" fontSize={12} fontWeight={500} fill="var(--color-text-primary)">
+              <title>{g.key || "The top of the repository"}</title>
+              {label}
+            </text>
+            <text x={mid} y={BASE + 53} textAnchor="middle" className="t-tick" fill="var(--chart-tick)">
+              {many(g.files.length, "file", "files")}
+            </text>
+          </g>
+        );
+      })}
+      {files.map((r) => (
+        <circle key={r.path} cx={18 + r.x * scale} cy={BASE} r={4.5} fill={fill("slate")} stroke="var(--color-bg-page)" strokeWidth={1.5}>
+          <title>{r.path}</title>
+        </circle>
       ))}
-    </Table>
+    </svg>
   );
 }
 
-function Groups({ risk, file, onFile }: { risk: Risk; file: string | undefined; onFile: (p: string) => void }) {
+function ArcColumn({ risk }: { risk: Risk }) {
+  const [ref, width] = useChartWidth<HTMLDivElement>(600);
+  const pairs = [...risk.coupling, ...risk.coupling_same_folder];
   return (
-    <Table
-      caption="Groups of files that all change together"
-      head={
-        <>
-          <Head className="ps-5">Files</Head>
-          <Head align="end" className="w-28">All together</Head>
-          <Head align="end" className="w-28 pe-5">Weakest pair</Head>
-        </>
-      }
-    >
-      {risk.groups.map((g) => (
-        <tr key={`${g.folder}|${g.files[0] ?? ""}`} className="row-hover">
-          <th scope="row" className={FIRST}>
-            <span className="flex min-w-0 flex-col items-start gap-0.5">
-              <span className="type-caption">
-                {many(g.file_count, "file", "files")} in <span className="mono">{g.folder || "(root)"}</span>
-              </span>
-              {g.files.map((f) => (
-                <FileButton key={f} path={f} onPick={onFile} picked={file === f} />
-              ))}
-              {g.file_count > g.files.length && <span className="type-caption">and {grouped(g.file_count - g.files.length)} more</span>}
-            </span>
-          </th>
-          <td className={`${CELL} text-end`} title={`${grouped(g.together)} of ${many(g.commits, "commit", "commits")} touching any of them`}>
-            {grouped(g.together)}
-            <span className="block type-caption">of {grouped(g.commits)}</span>
-          </td>
-          <td className={`${CELL} ${LAST} text-end`}>{percent(g.degree)}</td>
-        </tr>
-      ))}
-    </Table>
+    <Col className="lg:flex-[600_1_0%]">
+      <SecHead
+        title="What changes together"
+        sub="Change Coupling between the files that change most. The thicker the arc, the higher the degree."
+        right={
+          <Legend
+            items={[
+              { label: "In one folder", colour: "var(--brand-300)", shape: "line" },
+              { label: "Across folders", tone: "orange", shape: "line" },
+            ]}
+          />
+        }
+      />
+      <div ref={ref} className="w-full">
+        <Arcs pairs={pairs} width={width} />
+      </div>
+    </Col>
   );
 }
 
-function Most({ risk, file, onFile }: { risk: Risk; file: string | undefined; onFile: (p: string) => void }) {
-  const most = Math.max(1, ...risk.coupled_files.map((c) => c.partners));
+function Pair({ c, opens }: { c: CoupledRow; opens: Open }) {
+  const a = stem(c.first);
+  const b = stem(c.second);
   return (
-    <Table
-      caption="Files coupled to the most other files"
-      head={
-        <>
-          <Head className="ps-5">File</Head>
-          <Head className="w-40">Partners</Head>
-          <Head align="end" className="w-24">Strong</Head>
-          <Head align="end" className="w-28">Across folders</Head>
-          <Head className="hidden pe-5 @min-[48rem]:table-cell">Strongest partner</Head>
-        </>
-      }
-    >
-      {risk.coupled_files.map((c) => (
-        <tr key={c.path} className="row-hover">
-          <th scope="row" className={FIRST}>
-            <FileButton path={c.path} onPick={onFile} picked={file === c.path} />
-          </th>
-          <td className={CELL}>
-            <span className="flex flex-col gap-1">
-              <span className="tnum">{grouped(c.partners)}</span>
-              <Meter value={c.partners / most} label={`${c.path}, partners`} tone="neutral" />
-            </span>
-          </td>
-          <td className={`${CELL} text-end`}>{grouped(c.strong)}</td>
-          <td className={`${CELL} text-end`}>{grouped(c.cross_folder)}</td>
-          <td className={`${CELL} ${LAST} hidden @min-[48rem]:table-cell`}>
-            <span className="flex min-w-0 flex-col items-start gap-0.5">
-              <FileButton path={c.strongest} onPick={onFile} picked={file === c.strongest} />
-              <span className="type-caption">
-                {percent(c.strongest_degree)}, {many(c.strongest_together, "commit", "commits")} together
-              </span>
-            </span>
-          </td>
-        </tr>
-      ))}
-    </Table>
-  );
-}
-
-/** What one file changes with: on the Site from its own commits, in a Shared Report from the pairs listed. */
-function Partners({ risk, asked, path, span, opens, onFile }: { risk: Risk; asked: Params; path: string; span: string; opens: Open; onFile: (p: string | undefined) => void }) {
-  const file = useLazyData<FileData>("/api/file", { window: asked.window, from: asked.from, to: asked.to, path });
-  const held = file.error === NOT_IN_REPORT || (file.error !== null && file.data === null);
-  const found = lookup(risk, path);
-  const rows = file.data && !file.stale ? file.data.coupled.map((c) => ({ path: c.path, share: c.share, together: c.together, strength: c.strength as CoupledRow["strength"] | null })) : held && found?.kind === "file" ? found.partners.map((p) => ({ path: p.path, share: p.chance, together: p.together, strength: null })) : [];
-  const loading = !held && (file.data === null || file.stale);
-  return (
-    <aside aria-label={`What ${path} changes with`} className="m-3 flex min-w-0 flex-col gap-3 rounded-lg border border-line p-4">
-      <div className="flex items-start justify-between gap-2">
-        <span className="flex min-w-0 flex-col gap-1">
-          <span className="type-eyebrow">Changes with</span>
-          <span className="min-w-0 break-all">
-            <Path path={path} onOpen={opens.path} />
-          </span>
-          <span className="type-caption">{file.data && !file.stale ? `${many(file.data.coupled_commits, "commit", "commits")} of it ${span}` : held ? "From the pairs listed above" : ""}</span>
+    <div className="flex flex-col gap-1 py-2.5">
+      <div className="flex items-center justify-between gap-3">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          <FileName path={c.first} onOpen={opens.path} />
+          <Link2 size={14} aria-label="and" className="shrink-0 text-ink-3" />
+          <FileName path={c.second} onOpen={opens.path} />
         </span>
-        <IconButton label="Close" variant="ghost" size="sm" icon={<X size={14} />} onClick={() => onFile(undefined)} />
+        <span className="flex shrink-0 items-center gap-2.5">
+          <Meter value={c.degree} max={1} tone="orange" width={56} />
+          <span className="w-8 text-end t-body-m text-ink tabular-nums">{c.degree.toFixed(2)}</span>
+        </span>
       </div>
-      {loading ? (
-        <p className="m-0 type-caption">Reading its commits…</p>
-      ) : rows.length === 0 ? (
-        <p className="m-0 type-caption">No file changes with it in 15% of its commits {span}.</p>
-      ) : (
-        <ol className="m-0 flex list-none flex-col gap-2 p-0">
-          {rows.map((r) => (
-            <li key={r.path} className="flex min-w-0 flex-col gap-1">
-              <FileButton path={r.path} onPick={(p) => onFile(p)} picked={false} />
-              <span className="flex items-center gap-2">
-                <Meter value={r.share} label={`${r.path}, share of its commits`} tone="brand" className="max-w-32" />
-                <span className="type-caption tnum">
-                  {percent(r.share)} of its commits, {grouped(r.together)}
-                </span>
-                {r.strength && <StrengthPill strength={r.strength} />}
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
-    </aside>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 t-small text-ink-3">
+        <span>{grouped(c.together)} together</span>
+        <span className="inline-flex items-center gap-1">
+          {a}
+          <ArrowRight size={12} aria-label="then" />
+          {b}
+          <span className="t-small-m text-ink-2 tabular-nums">{Math.round(c.second_given_first * 100)}%</span>
+        </span>
+        <span className="inline-flex items-center gap-1">
+          {b}
+          <ArrowRight size={12} aria-label="then" />
+          {a}
+          <span className="t-small-m text-ink-2 tabular-nums">{Math.round(c.first_given_second * 100)}%</span>
+        </span>
+      </div>
+    </div>
   );
 }
 
-/** Why the Change Coupling list is empty: what a pair needs, how many files had enough commits, and a longer Window that has pairs. */
-export function couplingWhy(risk: Risk, hidden: number): string {
-  const b = risk.basis;
-  if (!b) return "No files changed together often enough in this window.";
-  const c = b.coupling;
-  const weak = hidden > 0 ? ` ${many(hidden, "weak pair is", "weak pairs are")} hidden.` : "";
-  const then = c.wider ? ` There are pairs ${within(c.wider)}.` : "";
-  return `No pair of files changed together in ${c.support} commits with a coupling of ${percent(c.weak)} or more: ${many(c.files, "file", "files")} had ${c.support} commits here.${weak}${then}`;
+function AcrossColumn({ risk, opens }: { risk: Risk; opens: Open }) {
+  const [all, setAll] = useState(false);
+  const across = risk.coupling;
+  const same = risk.coupling_same_folder;
+  const rows = all ? [...across, ...same] : across.slice(0, SHOWN);
+  const sameTotal = risk.lists.coupling_same_folder?.total ?? same.length;
+  const left = across.length - Math.min(across.length, SHOWN);
+  return (
+    <Col className="lg:flex-[479_1_0%]">
+      <SecHead title="Across folders" sub="Pairs nothing in the code ties together." right={across.length > 0 ? <Badge tone="orange">{many(risk.lists.coupling?.total ?? across.length, "pair", "pairs")}</Badge> : undefined} />
+      {rows.length === 0 ? (
+        <SectionState kind="clear" title="No pair across folders" text="Files that change together sit in one folder." />
+      ) : (
+        <div className="flex flex-col [&>*+*]:border-t [&>*+*]:border-rule">
+          {rows.map((c) => (
+            <Pair key={`${c.first}|${c.second}`} c={c} opens={opens} />
+          ))}
+        </div>
+      )}
+      {(left > 0 || sameTotal > 0) && (
+        <div className="flex h-9 items-center justify-between border-t border-rule">
+          <span className="t-small text-ink-3">{all ? `${many(across.length + same.length, "pair", "pairs")}, strong and moderate` : [left > 0 ? `${grouped(left)} more across` : "", sameTotal > 0 ? `${many(sameTotal, "pair", "pairs")} in one folder` : ""].filter(Boolean).join(", ")}</span>
+          <MoreLink onClick={() => setAll((a) => !a)}>{all ? "Fewer" : "All pairs"}</MoreLink>
+        </div>
+      )}
+    </Col>
+  );
+}
+
+/** Change Coupling: the files that change most together as arcs grouped by folder, beside the pairs across folders that nothing in the code ties together. */
+export function Coupling({ risk, opens }: { risk: Risk; opens: Open }) {
+  if (risk.coupling.length + risk.coupling_same_folder.length === 0)
+    return (
+      <Section label="What changes together">
+        <Col className="flex-1">
+          <SecHead title="What changes together" sub="Change Coupling between the files that change most." />
+          <SectionState title="No files change together" text={`No two code files changed in ${risk.basis.coupling.support} or more of the same commits in this Window.`} />
+        </Col>
+      </Section>
+    );
+  return (
+    <Section label="What changes together">
+      <ArcColumn risk={risk} />
+      <RuleV />
+      <AcrossColumn risk={risk} opens={opens} />
+    </Section>
+  );
 }

@@ -1,54 +1,106 @@
-import type { ReleaseSummary } from "@commitscape/data";
-import { ChartFrame, TableView } from "../charts/common";
-import { SeriesLegend, StackedColumns, type Point } from "../charts/Trend";
-import { grouped, many } from "../format";
-import { Panel } from "../kit/layout";
-import { Quiet } from "../kit/primitives";
-import { NumberCell, NumberStrip } from "../screens/kit";
-import { daysText, yearPoints } from "./model";
+import type { ReleaseRow } from "@commitscape/data";
+import { monthLabel, niceMax, useChartWidth } from "../sheet/chart";
+import { fill } from "../sheet/tones";
+import { compact, grouped } from "../format";
+import { filled, stepOf, stepTone } from "./model";
 
-export const familyLabel = (family: string | null) => (family === null ? "Tags without a version" : family === "" ? "Plain version tags" : family);
+export type Measure = "commits" | "people";
 
-const SERIES = [
-  { key: "stable", label: "Stable", colour: "var(--brand)" },
-  { key: "pre_release", label: "Pre-release", colour: "var(--s4)" },
-];
-
-/** The release rhythm of the main family, its stable tags: events in the last year, the typical gap, the days since the last release and the quick patches as tiles, then release events per year by channel. */
-export function Rhythm({ summary }: { summary: ReleaseSummary }) {
-  const family = familyLabel(summary.family);
-  const years = yearPoints(summary);
-  const points: Point[] = years.map((y) => ({ key: y.key, label: y.label, title: y.label, stable: y.stable, pre_release: y.pre_release }));
-  const first = years[0]?.label;
-  const last = years.at(-1)?.label;
-  const stable = years.reduce((n, y) => n + y.stable, 0);
-  const pre = years.reduce((n, y) => n + y.pre_release, 0);
+/** Release rhythm: each release of the span as a lollipop on the day it shipped, as tall as the commits (or people) it brought; majors and minors named, patches small, a typical release dashed across, and the work still waiting at the right edge. */
+export function Rhythm({ tags, from, to, measure, waiting, height = 276, onPick }: { tags: readonly ReleaseRow[]; from: number; to: number; measure: Measure; waiting: number; height?: number; onPick: (tag: string) => void }) {
+  const [ref, width] = useChartWidth<HTMLDivElement>();
+  const gutter = 34;
+  const right = 72;
+  const top = 46;
+  const axis = 24;
+  const base = height - axis;
+  const value = (t: ReleaseRow) => (measure === "people" ? t.people : t.commits);
+  const values = tags.map(value);
+  const sorted = [...values].sort((a, b) => a - b);
+  const typical = sorted.length > 0 ? (sorted[Math.floor((sorted.length - 1) / 2)] ?? 0) : null;
+  const { top: max, ticks } = niceMax(Math.max(1, ...values, measure === "commits" ? waiting : 0));
+  const plotW = Math.max(60, width - gutter - right);
+  const x = (t: number) => gutter + 10 + ((t - from) / Math.max(1, to - from)) * (plotW - 10);
+  const y = (v: number) => base - (v / max) * (base - top);
+  const months: number[] = [];
+  const start = new Date(from * 1000);
+  for (let d = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1)); d.getTime() / 1000 < to; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) months.push(d.getTime() / 1000);
+  const every = Math.max(1, Math.ceil((months.length * 52) / plotW));
+  const unit = measure === "people" ? "people" : "commits";
+  const named = new Set<string>();
+  tags.reduce((last, t) => {
+    const cx = x(t.time);
+    if (filled(stepOf(t)) && cx - last > 64) {
+      named.add(t.name);
+      return cx;
+    }
+    return last;
+  }, -Infinity);
   return (
-    <>
-      <section aria-label="Release rhythm">
-        <NumberStrip>
-          <NumberCell id="events-year" value={grouped(summary.in_year)} label="stable release events in the last year" note={`${many(summary.events, "event", "events")} over the whole history`} />
-          <NumberCell id="gap" value={daysText(summary.typical_gap_days)} label="typical gap between stable releases" note={summary.typical_gap_days_all != null ? `over the last year; ${daysText(summary.typical_gap_days_all)} over the whole history` : "over the last year"} />
-          <NumberCell id="since-last" value={daysText(summary.since_last_days)} label="since the last stable release" note="to the end of the Report" />
-          <NumberCell id="quick" value={grouped(summary.quick_patches)} label="quick patches" note={`of ${many(summary.patches, "stable patch release", "stable patch releases")}, within ${many(summary.quick_days, "day", "days")} of their base`} />
-        </NumberStrip>
-      </section>
-      <Panel title="Release events per year" description={first && last ? `${family}, ${first} to ${last}, by channel. Tags less than ${summary.event_hours} hours apart are one event.` : `${family}, over the whole history`}>
-        {points.length === 0 ? (
-          <Quiet>No tag of this family has a version.</Quiet>
-        ) : (
-          <ChartFrame
-            label="Release events per year"
-            summary={`${many(stable, "stable release event", "stable release events")} and ${many(pre, "pre-release event", "pre-release events")} from ${first} to ${last}`}
-            table={<TableView title="Release events per year" head={["Year", "Stable events", "Pre-release events", "Stable tags", "Pre-release tags"]} rows={years.map((y) => [y.label, y.stable, y.pre_release, y.stable_tags, y.pre_release_tags])} />}
-          >
-            <div className="flex flex-col gap-2">
-              <StackedColumns plain points={points} series={SERIES} unit="release events" height={200} />
-              <SeriesLegend series={SERIES} />
-            </div>
-          </ChartFrame>
+    <div ref={ref} className="w-full">
+      <svg width={width} height={height} role="img" aria-label={`Every release of the last 12 months on the day it shipped, as tall as the ${unit} it brought`} className="block overflow-visible">
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={gutter} x2={width} y1={y(t)} y2={y(t)} stroke={t === 0 ? "var(--chart-axis)" : "var(--chart-grid)"} />
+            <text x={gutter - 8} y={y(t) + 3.5} textAnchor="end" className="t-tick" fill="var(--chart-tick)">
+              {compact(t)}
+            </text>
+          </g>
+        ))}
+        {typical !== null && tags.length > 1 && (
+          <g>
+            <line x1={gutter} x2={width} y1={y(typical)} y2={y(typical)} stroke="var(--color-text-disabled)" strokeDasharray="3 4" />
+            <text x={gutter + 4} y={y(typical) - 6} className="t-tick" fill="var(--color-text-tertiary)">
+              a typical release, {grouped(typical)} {unit}
+            </text>
+          </g>
         )}
-      </Panel>
-    </>
+        {months.map((m, i) =>
+          i % every === 0 ? (
+            <g key={m}>
+              <line x1={x(m)} x2={x(m)} y1={base} y2={base + 4} stroke="var(--chart-axis)" />
+              <text x={x(m) + 3} y={base + 16} className="t-tick" fill="var(--chart-tick)">
+                {monthLabel(m)}
+              </text>
+            </g>
+          ) : null,
+        )}
+        {tags.map((t) => {
+          const step = stepOf(t);
+          const big = filled(step);
+          const cx = x(t.time);
+          const cy = y(value(t));
+          const colour = fill(stepTone(step));
+          const labelled = named.has(t.name);
+          return (
+            <g key={t.name} className="cursor-pointer" onClick={() => onPick(t.name)}>
+              <title>{`${t.name}: ${grouped(value(t))} ${unit}`}</title>
+              <line x1={cx} x2={cx} y1={base} y2={cy + (big ? 6 : 4)} stroke={colour} strokeWidth={big ? 2 : 1.5} />
+              <circle cx={cx} cy={cy} r={big ? 6 : 4} fill={colour} stroke="var(--color-bg-page)" strokeWidth={1.5} />
+              {labelled && (
+                <>
+                  <text x={cx} y={cy - 13} textAnchor="middle" fontSize={11.5} fontWeight={600} fill="var(--color-text-primary)">
+                    {t.name}
+                  </text>
+                  <text x={cx} y={cy - 27} textAnchor="middle" className="t-tick" fill="var(--color-text-tertiary)">
+                    {grouped(value(t))} {unit}
+                  </text>
+                </>
+              )}
+              <rect x={cx - 8} y={Math.min(cy - 8, base - 16)} width={16} height={base - Math.min(cy - 8, base - 16)} fill="transparent" />
+            </g>
+          );
+        })}
+        {measure === "commits" && waiting > 0 && (
+          <g>
+            <line x1={x(to)} x2={x(to)} y1={base} y2={y(waiting) + 4} stroke="var(--color-text-secondary)" strokeWidth={1.5} strokeDasharray="2 2" />
+            <circle cx={x(to)} cy={y(waiting)} r={4} fill="var(--color-bg-page)" stroke="var(--color-text-secondary)" strokeWidth={1.5} strokeDasharray="2 1.5" />
+            <text x={x(to) + 9} y={y(waiting) + 4} className="t-tick" fontWeight={500} fill="var(--color-text-secondary)">
+              {grouped(waiting)} waiting
+            </text>
+          </g>
+        )}
+      </svg>
+    </div>
   );
 }

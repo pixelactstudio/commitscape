@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
 import { now, schema, seedIndex, type SeedIndex } from "@commitscape/server";
 import { fakeEngine, packed, testDeps, viewer, type Asked } from "#/test/deps";
-import { codeLog, codeStory } from "./code";
+import { codeBlame, codeLog, codeStory } from "./code";
 import { SiteError } from "./http";
 
 const { pullRequests, repoGit, repositories, storedIndexes } = schema;
@@ -75,5 +75,36 @@ describe("the Code window's history of a file", () => {
     const { deps } = await stored();
     expect(await failure(codeLog(deps, viewer(), "acme", "rocket", "src/a.ts", 0))).toEqual([400, "That is not a page."]);
     expect(await failure(codeLog(deps, viewer(), "acme", "rocket", "src/a.ts", 100_001))).toEqual([400, "That is not a page."]);
+  });
+});
+
+describe("the Code screen's blame of a file", () => {
+  const range = (from: number, to: number, oid: string, login: string | null) => ({ startingLine: from, endingLine: to, commit: { oid, committedDate: "2026-01-02T03:04:05Z", messageHeadline: `Change ${oid.slice(0, 2)}`, author: { name: login ? `${login} Example` : "Ghost", user: login ? { login } : null } } });
+
+  test("is GitHub's blame at the Stored Index's head, as runs of lines with their commit, who and when", async () => {
+    const { deps } = await stored();
+    const asked: { variables: Record<string, unknown> }[] = [];
+    const fetcher = async (_: string | URL | Request, init?: RequestInit) => {
+      asked.push(JSON.parse(String(init?.body)) as { variables: Record<string, unknown> });
+      return Response.json({ data: { repository: { object: { blame: { ranges: [range(1, 2, commit(1), "alice"), range(3, 3, commit(2), null)] } } } } });
+    };
+    const blame = await codeBlame({ ...deps, github: { api: "http://github.test", token: "site", fetcher } }, viewer(), "acme", "rocket", "src/a.ts");
+    expect(asked[0]?.variables).toEqual({ owner: "acme", name: "rocket", oid: sha("a"), path: "src/a.ts" });
+    expect(blame).toEqual({
+      path: "src/a.ts",
+      head: sha("a"),
+      ranges: [
+        { from: 1, to: 2, sha: commit(1), at: Date.parse("2026-01-02T03:04:05Z") / 1000, subject: "Change c1", person: { name: "alice Example", login: "alice" } },
+        { from: 3, to: 3, sha: commit(2), at: Date.parse("2026-01-02T03:04:05Z") / 1000, subject: "Change c2", person: { name: "Ghost", login: null } },
+      ],
+    });
+  });
+
+  test("refuses a folder, and says so when GitHub has no blame for the file", async () => {
+    const { deps } = await stored();
+    const fetcher = async () => Response.json({ data: { repository: { object: {} } } });
+    const withGitHub = { ...deps, github: { api: "http://github.test", token: "site", fetcher } };
+    expect(await failure(codeBlame(withGitHub, viewer(), "acme", "rocket", "src/"))).toEqual([400, "Only a file has a blame."]);
+    expect(await failure(codeBlame(withGitHub, viewer(), "acme", "rocket", "src/a.ts"))).toEqual([404, expect.stringContaining("no blame")]);
   });
 });

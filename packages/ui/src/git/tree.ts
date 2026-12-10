@@ -1,5 +1,3 @@
-import { rangeOf, type GitTree } from "@commitscape/data";
-
 export type TreeNode = {
   path: string;
   name: string;
@@ -73,12 +71,6 @@ export function ancestorsOf(root: TreeNode, path: string): string[] {
     found.push(next.path);
     node = next;
   }
-}
-
-/** The index of a file in a tree, or -1. */
-export function indexOfPath(tree: GitTree, path: string): number {
-  const [lo, hi] = rangeOf(tree.paths, path);
-  return hi - lo === 1 && tree.paths[lo] === path ? lo : tree.paths.indexOf(path);
 }
 
 const score = (text: string, q: string): number | null => {

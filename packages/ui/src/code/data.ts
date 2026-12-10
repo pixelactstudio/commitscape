@@ -1,4 +1,4 @@
-import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+import { queryOptions } from "@tanstack/react-query";
 import { rawPath } from "@commitscape/data";
 import { gitKey, type GitSource } from "../git/source";
 
@@ -18,22 +18,10 @@ export const treeQuery = (git: GitSource) => queryOptions({ queryKey: gitKey(git
 
 export const storyQuery = (git: GitSource, path: string) => queryOptions({ queryKey: gitKey(git, "story", path), queryFn: () => git.story(path), staleTime: Infinity, retry: 1 });
 
-export const couplingQuery = (git: GitSource) => queryOptions({ queryKey: gitKey(git, "coupling"), queryFn: () => git.coupling(), staleTime: Infinity, retry: 1 });
-
 export const lastQuery = (git: GitSource, folder: string) => queryOptions({ queryKey: gitKey(git, "last", folder), queryFn: () => git.lastIn(folder), staleTime: Infinity, retry: 1 });
 
 export const textQuery = (git: GitSource, raw: string | null | undefined, path: string, sha: string) =>
   queryOptions({ queryKey: gitKey(git, "text", sha), queryFn: () => readText(git, raw, path, sha), staleTime: Infinity, gcTime: 10 * 60_000, retry: 1, enabled: sha !== "" });
-
-export const logQuery = (git: GitSource, path: string) =>
-  infiniteQueryOptions({
-    queryKey: gitKey(git, "log", path),
-    queryFn: ({ pageParam }) => git.log(path, pageParam),
-    initialPageParam: 1,
-    getNextPageParam: (last) => (last.page < last.pages ? last.page + 1 : undefined),
-    staleTime: Infinity,
-    retry: 1,
-  });
 
 /** What a Git LFS pointer says of the file it stands for, or null when the text is not one. */
 export function lfsOf(text: string): { oid: string; size: number } | null {
@@ -48,14 +36,7 @@ const IMAGES = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "ico", "bmp
 /** Whether a file can be shown as a picture. */
 export const isImage = (path: string): boolean => IMAGES.has(path.slice(path.lastIndexOf(".") + 1).toLowerCase());
 
-export const isSvg = (path: string): boolean => path.toLowerCase().endsWith(".svg");
-
-export const isMarkdown = (lang: string): boolean => lang === "markdown" || lang === "mdx";
-
 export const SHOW_MAX = 1024 * 1024;
-
-/** Whether a file has a drawn form beside its source: Markdown as prose, SVG as a picture. */
-export const hasPreview = (path: string, lang: string): boolean => isMarkdown(lang) || isSvg(path);
 
 /** The Staleness bucket a number of days since the last change falls in. */
 export function stalenessOf(days: number): string {
@@ -64,4 +45,21 @@ export function stalenessOf(days: number): string {
   if (days < 90) return "under 3 months";
   if (days < 365) return "under a year";
   return "a year or more";
+}
+
+/** How long ago a moment was, in the fewest letters: "today", "3d", "4mo", "2y". */
+export function ageOf(at: number, now: number): string {
+  const days = Math.floor((now - at) / 86_400);
+  if (days < 1) return "today";
+  if (days < 31) return `${days}d`;
+  if (days < 365) return `${Math.max(1, Math.round(days / 30.44))}mo`;
+  return `${Math.max(1, Math.round(days / 365.25))}y`;
+}
+
+/** A byte count in the unit that reads best. */
+export function bytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 ** 2) return `${Math.round((n / 1024) * 10) / 10} KB`;
+  if (n < 1024 ** 3) return `${Math.round((n / 1024 ** 2) * 10) / 10} MB`;
+  return `${Math.round((n / 1024 ** 3) * 10) / 10} GB`;
 }

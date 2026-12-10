@@ -8,7 +8,9 @@ export const SLOTS = 8;
 
 export const COLOUR = { other: 8, nobody: 9, solo: 10 } as const;
 
-export type Moment = { at: number; from?: number | null; solo?: number | null };
+export const PRESENCE = { yours: 0, active: 1, quiet: 2, gone: 3 } as const;
+
+export type Moment = { at: number; from?: number | null; solo?: number | null; presence?: { you: number | null } | null };
 
 export type Frame = {
   at: number;
@@ -306,6 +308,7 @@ export class AtlasEngine {
         holder[f] = p;
       }
     }
+    const by = m.presence && (m.solo === undefined || m.solo === null) ? this.presenceAt(t, m.presence.you) : null;
     let tallest = 0;
     for (let f = 0; f < n; f++) {
       const s = this.fileStart[f] as number;
@@ -319,13 +322,29 @@ export class AtlasEngine {
       const p = holder[f] as number;
       if (p >= 0) {
         if (m.solo !== undefined && m.solo !== null) colour[rank] = p === m.solo ? COLOUR.solo : COLOUR.nobody;
+        else if (by) colour[rank] = by(p);
         else {
           const at = slots.indexOf(p);
           colour[rank] = at >= 0 ? at : COLOUR.other;
         }
       }
     }
-    return { at: t, from, height, colour, touched, slots, beacons: from === null ? this.beacons(t, slots) : [], tallest };
+    return { at: t, from, height, colour, touched, slots, beacons: from === null && !by ? this.beacons(t, slots) : [], tallest };
+  }
+
+  private presenceAt(t: number, you: number | null): (p: number) => number {
+    const a = this.atlas;
+    const hi = upper(a.commits.time, 0, a.commits.time.length, t);
+    const last = new Map<number, number>();
+    for (let i = 0; i < hi; i++) {
+      const p = a.commits.person[i] as number;
+      if (p >= 0 && this.holds(p)) last.set(p, a.commits.time[i] as number);
+    }
+    return (p) => {
+      if (p === you) return PRESENCE.yours;
+      const since = t - (last.get(p) ?? Number.NEGATIVE_INFINITY);
+      return since <= 180 * DAY_SECONDS ? PRESENCE.active : since <= YEAR_SECONDS ? PRESENCE.quiet : PRESENCE.gone;
+    };
   }
 
   private beacons(t: number, slots: number[]): Beacon[] {

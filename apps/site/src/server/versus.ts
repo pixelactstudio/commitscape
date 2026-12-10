@@ -1,5 +1,5 @@
 import "@tanstack/react-start/server-only";
-import { achievementsOf, archetypesOf, betweenOf, isLogin, sharedRepositories, versusRows, type Profile, type VersusFull, type VersusPerson, type VersusRow, type VersusSide } from "@commitscape/data";
+import { achievementsOf, archetypesOf, betweenOf, isLogin, sharedRepositories, versusRows, VERSUS_SPANS, windowTotals, type Profile, type VersusFull, type VersusPerson, type VersusRow, type VersusSide } from "@commitscape/data";
 import { survivingTotal } from "./engine";
 import { SiteError } from "./http";
 import { isHidden } from "./people";
@@ -42,6 +42,7 @@ export function personOf(p: Profile, engine: Awaited<ReturnType<typeof surviving
     achievements: achievementsOf(input),
     repositories: p.repositories.filter((r) => !r.private).length,
     read: { prs: p.read.prs, prsTotal: p.read.prsTotal, complete: p.read.complete },
+    windows: { "30d": windowTotals(p, VERSUS_SPANS["30d"], at), "90d": windowTotals(p, VERSUS_SPANS["90d"], at), "1y": windowTotals(p, VERSUS_SPANS["1y"], at) },
   };
 }
 

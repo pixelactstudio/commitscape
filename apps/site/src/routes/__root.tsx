@@ -19,11 +19,13 @@ import { Analytics } from "#/integrations/posthog";
 import type { Person } from "#/lib/analytics";
 import { ConsentBanner } from "#/components/Consent";
 import { PUBLIC_GLOBAL } from "#/lib/env";
+import { dashboardQuery, myOrgsQuery } from "#/lib/queries";
 import { Frame } from "#/components/Frame";
 import { RouterLink } from "#/components/RouterLink";
 import "#/share-key";
 import app from "#/styles/app.css?url";
 import look from "#/styles/look.css?url";
+import geist from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
 
 type Viewer = Awaited<ReturnType<typeof getViewer>>;
 
@@ -35,7 +37,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient } & P
     if (!v.user && location.pathname !== "/" && !isOpenPage(location.pathname)) throw redirect({ to: "/sign-in", search: { next: returnTo(location.href) } });
     return v;
   },
-  loader: ({ context }) => ({ public: context.public ?? {}, origin: context.origin ?? "" }),
+  loader: ({ context }) => {
+    if (context.user) {
+      void context.queryClient.prefetchQuery(dashboardQuery());
+      void context.queryClient.prefetchQuery(myOrgsQuery());
+    }
+    return { public: context.public ?? {}, origin: context.origin ?? "" };
+  },
   head: ({ loaderData }) => ({
     scripts: [{ children: `window.${PUBLIC_GLOBAL}=${JSON.stringify(loaderData?.public ?? {}).replaceAll("<", "\\u003c")}` }],
     meta: [
@@ -53,7 +61,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient } & P
       { rel: "stylesheet", href: styles },
       { rel: "stylesheet", href: app },
       { rel: "stylesheet", href: look },
-      { rel: "preload", as: "font", type: "font/woff2", href: "/fonts/InterVariable.woff2", crossOrigin: "anonymous" },
+      { rel: "preload", as: "font", type: "font/woff2", href: geist, crossOrigin: "anonymous" },
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
     ],
     styles: [{ children: THEME_CSS }],

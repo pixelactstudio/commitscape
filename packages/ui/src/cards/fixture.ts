@@ -1,4 +1,4 @@
-import type { AchievementCardData, ArchetypeCardData, WrappedCardData, HallOfFameData, ProfileCardData, StandingCardData, VersusCardData } from "@commitscape/data";
+import type { AchievementCardData, ArchetypeCardData, HallOfFameData, ProfileCardData, StandingCardData, VersusCardData } from "@commitscape/data";
 
 const days = Array.from({ length: 400 }, (_, i) => ((i * 7) % 11 === 0 ? 0 : (i * 13) % 9));
 
@@ -74,31 +74,4 @@ export const ARCHETYPE: ArchetypeCardData = {
 export const ACHIEVEMENT: AchievementCardData = {
   identity: { login: "alice", name: "Alice Example" },
   achievement: { id: "star-10k", title: "Merged into a 10k-star repository", rule: "A pull request of theirs merged into a repository with 10,000 stars or more, as it has now.", earned: true, at: "2024-03-02", detail: "facebook/react#28411" },
-};
-
-export const WRAPPED: WrappedCardData = {
-  login: "alice",
-  name: "Alice Example",
-  year: 2026,
-  contributions: 4_917,
-  commits: 3_683,
-  prsOpened: 600,
-  prsMerged: 581,
-  reviews: 190,
-  issues: 37,
-  linesAdded: 1_400_000,
-  linesRemoved: 520_000,
-  activeDays: 263,
-  longestStreak: 33,
-  busiest: { day: "2026-09-19", contributions: 161 },
-  languages: [{ name: "TypeScript", commits: 2600, colour: "#3178c6" }],
-  repositories: [{ repo: "acme/rocket", commits: 900, private: false }],
-  mergedIn: [{ repo: "acme/rocket", prs: 581, private: false }],
-  months: [100, 200, 300, 400, 500, 600, 700, 800, 900, 417, 0, 0],
-  weekdays: [900, 880, 860, 840, 800, 330, 307],
-  merges: [20, 30, 40, 50, 60, 70, 80, 90, 100, 41, 0, 0],
-  opened: { merged: 560, closed: 30, open: 10 },
-  biggest: { repo: "acme/rocket", number: 42, title: "Ship the engine", additions: 12_000, deletions: 3_000, private: false },
-  calendar: { firstDay: Date.UTC(2026, 0, 1) / 86_400_000, days: Array.from({ length: 365 }, (_, i) => (i > 276 ? 0 : (i * 7) % 13)) },
-  complete: true,
 };
