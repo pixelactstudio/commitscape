@@ -6,6 +6,7 @@ import { gitBlobKey, now, putGitBlob, schema, seedIndex, writeBlobs, writeBranch
 import { fakeEngine, packed, signedIn, testDeps, viewer, type Asked } from "#/test/deps";
 import { reportCommitPage } from "./commits";
 import { readThroughBlob } from "./blobs";
+import { branchConflicts } from "./branch-conflicts";
 import { branchInsight, folderLast, gitFile, gitStatus, pathHistory } from "./git";
 import { SiteError } from "./http";
 
@@ -105,6 +106,22 @@ describe("the git data of a repository", () => {
     expect(await failure(branchInsight(deps, viewer(), "acme", "rocket", 2))).toEqual([404, "This branch's files were not kept."]);
     expect(await failure(branchInsight(deps, viewer(), "acme", "rocket", -1))).toEqual([400, "That is not a branch."]);
     expect(await failure(branchInsight(deps, viewer(), "acme", "secret", 1))).toEqual([404, "No Report of this repository yet."]);
+  });
+
+  test("lists likely conflicts across every open branch, each file once with the branches that change it", async () => {
+    const deps = await stored();
+    const tip = (name: string, over: object = {}) => ({ name, sha: sha("b"), at: 800, author: "Alice", login: "alice", subject: "work", ahead: 1, behind: 2, base: sha("a"), baseAt: 150, merged: false, squashed: false, parent: "main", shared: 0, ...over });
+    const more: GitBranches = { ...branches, total: 4, branches: [...branches.branches, tip("feature/x"), tip("feature/y", { baseAt: 250 }), tip("deps/z", { bot: true })] };
+    const detail = (name: string, paths: string[]): GitBranchDetail => ({ v: GIT_FORMAT, name, against: "main", commits: [], commitsTotal: 0, files: paths.map((path) => ({ path, added: 1, removed: 0 })), filesTotal: paths.length, added: paths.length, removed: 0 });
+    await writeBranches(deps.db, "acme/rocket", more, new Map([[1, detail("feature/x", ["src/a.ts", "README.md"])], [2, detail("feature/y", ["src/a.ts"])], [3, detail("deps/z", ["src/b.ts"])]]));
+    await deps.db.update(schema.indexCommits).set({ flags: 8, arrival: sql`${schema.indexCommits.at}` });
+    const found = await branchConflicts(deps, viewer(), "acme", "rocket");
+    expect(found.branches).toEqual([
+      { position: 1, files: 2, conflicts: 1, holders: [{ name: "Alice Example", login: "alice" }] },
+      { position: 2, files: 1, conflicts: 1, holders: [{ name: "Alice Example", login: "alice" }] },
+    ]);
+    expect(found.files).toEqual([{ path: "src/a.ts", branches: ["feature/x", "feature/y"], main: 2, holder: { name: "Alice Example", login: "alice" } }]);
+    expect(found.filesTotal).toBe(1);
   });
 
   test("serves the engine's tree of the files at HEAD packed with brotli once per pack and build, kept for good when the address names its build", async () => {

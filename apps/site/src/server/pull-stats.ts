@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 import { sql, type SQL } from "drizzle-orm";
-import { PULL_SIZES, PULL_STALE_DAYS, type PullSize, type PullSpan, type PullStats, type PullStatsAsk } from "@commitscape/data";
+import { PULL_SIZES, PULL_STALE_DAYS, PULL_WAIT_BUCKETS, type PullSize, type PullSpan, type PullStats, type PullStatsAsk } from "@commitscape/data";
 import { now, schema } from "@commitscape/server";
 import { closedOn, DAY, rowsOf, spanOf } from "./pulls";
 import { readable, type Deps, type Viewer } from "./repos";
@@ -15,6 +15,14 @@ const num = (v: unknown): number => (v === null || v === undefined ? 0 : Number(
 const maybe = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 
 const inSpan = (column: SQL, span: PullSpan): SQL => (span.since === null ? sql`${column} <= ${span.until}` : sql`${column} between ${span.since} and ${span.until}`);
+
+const waitCase = (column: string) => sql.raw(`CASE ${PULL_WAIT_BUCKETS.map((b, i) => (b.under === null ? `ELSE ${i}` : `WHEN ${column} < ${b.under} THEN ${i}`)).join(" ")} END`);
+
+const bucketsOf = (rows: { b: number | string; n: number | string }[]): number[] => {
+  const out = PULL_WAIT_BUCKETS.map(() => 0);
+  for (const r of rows) out[Number(r.b)] = Number(r.n);
+  return out;
+};
 
 const sizeCase = sql.raw(`CASE ${PULL_SIZES.map((s) => (s.under === null ? `ELSE '${s.id}'` : `WHEN (additions + deletions) < ${s.under} THEN '${s.id}'`)).join(" ")} END`);
 
@@ -47,7 +55,8 @@ export async function pullStats(deps: Deps, viewer: Viewer, owner: string, name:
   const series = (on: SQL, column: SQL) =>
     deps.db.execute(sql`select ${trunc(column)} as m, count(*)::int as n from ${pullRequests} where ${repo} and ${on} group by 1`);
 
-  const [totals, counted, merging, reviewing, unreviewed, opens, merges, closes, sizes, reviewers] = await Promise.all([
+  const before: PullSpan | null = span.since === null ? null : { since: span.since - (span.until - span.since), until: span.since - 1 };
+  const [totals, counted, merging, reviewing, unreviewed, opens, merges, closes, sizes, reviewers, mergeBuckets, reviewBuckets, earlier, reviewersAll] = await Promise.all([
     deps.db.execute(sql`
       select count(*)::int as total, (count(*) filter (where changed_files is null))::int as unread,
         (count(*) filter (where state = 'OPEN'))::int as open, (count(*) filter (where ${stale}))::int as idle
@@ -67,7 +76,8 @@ export async function pullStats(deps: Deps, viewer: Viewer, owner: string, name:
       from ${pullRequests} where ${repo} and ${mergedIn}`),
     deps.db.execute(sql`
       select count(*)::int as of, (count(f.first_at))::int as n,
-        percentile_cont(0.5) within group (order by case when f.first_at is not null then greatest(f.first_at - p.created_at, 0) end) as median
+        percentile_cont(0.5) within group (order by case when f.first_at is not null then greatest(f.first_at - p.created_at, 0) end) as median,
+        percentile_cont(0.9) within group (order by case when f.first_at is not null then greatest(f.first_at - p.created_at, 0) end) as p90
       from ${pullRequests} p left join ${firsts} f on f.repo_id = p.repo_id and f.number = p.number
       where p.repo_id = ${row.id} and ${inSpan(sql`p.created_at`, span)}`),
     deps.db.execute(sql`
@@ -78,7 +88,8 @@ export async function pullStats(deps: Deps, viewer: Viewer, owner: string, name:
     series(mergedIn, sql`merged_at`),
     series(closedIn, closedOn),
     deps.db.execute(sql`
-      select ${sizeCase} as size, (count(*) filter (where ${created}))::int as opened, (count(*) filter (where ${mergedIn}))::int as merged, (count(*) filter (where ${closedIn}))::int as closed
+      select ${sizeCase} as size, (count(*) filter (where ${created}))::int as opened, (count(*) filter (where ${mergedIn}))::int as merged, (count(*) filter (where ${closedIn}))::int as closed,
+        percentile_cont(0.5) within group (order by case when ${mergedIn} then merged_at - created_at end) as merge_median
       from ${pullRequests} where ${repo} group by 1`),
     deps.db.execute(sql`
       select r.reviewer as login, count(*)::int as pulls, sum(r.reviews)::int as reviews,
@@ -86,6 +97,19 @@ export async function pullStats(deps: Deps, viewer: Viewer, owner: string, name:
       from ${pullReviews} r join ${pullRequests} p on p.repo_id = r.repo_id and p.number = r.number
       where r.repo_id = ${row.id} and ${inSpan(sql`r.first_at`, span)}
       group by r.reviewer order by pulls desc, reviews desc, login limit ${REVIEWERS_SHOWN}`),
+    deps.db.execute(sql`select ${waitCase("merged_at - created_at")} as b, count(*)::int as n from ${pullRequests} where ${repo} and ${mergedIn} group by 1`),
+    deps.db.execute(sql`
+      select ${waitCase("greatest(f.first_at - p.created_at, 0)")} as b, count(*)::int as n
+      from ${pullRequests} p join ${firsts} f on f.repo_id = p.repo_id and f.number = p.number
+      where p.repo_id = ${row.id} and ${inSpan(sql`p.created_at`, span)} group by 1`),
+    before === null
+      ? Promise.resolve(null)
+      : deps.db.execute(sql`
+      select percentile_cont(0.5) within group (order by merged_at - created_at) as median
+      from ${pullRequests} where ${repo} and ${pullRequests.state} = 'MERGED' and ${inSpan(sql`${pullRequests.mergedAt}`, before)}`),
+    deps.db.execute(sql`
+      select count(distinct r.reviewer)::int as people, coalesce(sum(r.reviews), 0)::int as reviews
+      from ${pullReviews} r where r.repo_id = ${row.id} and ${inSpan(sql`r.first_at`, span)}`),
   ]);
 
   const t = rowsOf<Record<string, unknown>>(totals)[0] ?? {};
@@ -111,7 +135,8 @@ export async function pullStats(deps: Deps, viewer: Viewer, owner: string, name:
     months = { unit, from: first, opened: dense(found[0] ?? []), merged: dense(found[1] ?? []), closed: dense(found[2] ?? []) };
   }
 
-  const bySize = new Map(rowsOf<{ size: PullSize; opened: number; merged: number; closed: number }>(sizes).map((x) => [x.size, x]));
+  const bySize = new Map(rowsOf<{ size: PullSize; opened: number; merged: number; closed: number; merge_median: number | string | null }>(sizes).map((x) => [x.size, x]));
+  const everyone = rowsOf<Record<string, unknown>>(reviewersAll)[0] ?? {};
   return {
     span,
     total: num(t.total),
@@ -121,11 +146,12 @@ export async function pullStats(deps: Deps, viewer: Viewer, owner: string, name:
     closed: num(c.closed),
     open: num(t.open),
     idle: num(t.idle),
-    mergeTime: { n: num(m.n), median: maybe(m.median), p90: maybe(m.p90), bands: [num(m.b0), num(m.b1), num(m.b2), num(m.b3), num(m.b4)] },
-    firstReview: { n: num(f.n), of: num(f.of), median: maybe(f.median) },
+    mergeTime: { n: num(m.n), median: maybe(m.median), p90: maybe(m.p90), bands: [num(m.b0), num(m.b1), num(m.b2), num(m.b3), num(m.b4)], buckets: bucketsOf(rowsOf(mergeBuckets)), before: earlier === null ? null : maybe(rowsOf<Record<string, unknown>>(earlier)[0]?.median) },
+    firstReview: { n: num(f.n), of: num(f.of), median: maybe(f.median), p90: maybe(f.p90), buckets: bucketsOf(rowsOf(reviewBuckets)) },
     unreviewed: { n: num(u.n), of: num(u.of) },
     months,
-    sizes: PULL_SIZES.map((s) => ({ size: s.id, opened: num(bySize.get(s.id)?.opened), merged: num(bySize.get(s.id)?.merged), closed: num(bySize.get(s.id)?.closed) })),
+    sizes: PULL_SIZES.map((s) => ({ size: s.id, opened: num(bySize.get(s.id)?.opened), merged: num(bySize.get(s.id)?.merged), closed: num(bySize.get(s.id)?.closed), mergeMedian: maybe(bySize.get(s.id)?.merge_median) })),
     reviewers: rowsOf<{ login: string; pulls: number; reviews: number; median: number | string | null }>(reviewers).map((r) => ({ login: r.login, pulls: num(r.pulls), reviews: num(r.reviews), median: maybe(r.median) })),
+    reviewersTotal: { people: num(everyone.people), reviews: num(everyone.reviews) },
   };
 }

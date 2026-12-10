@@ -9,11 +9,13 @@ use crate::api::{self, role_word, wider_where, Context};
 use crate::lists::{ListPage, Lists};
 use crate::presence::{Lasts, Presence, ACTIVE_DAYS, QUIET_DAYS};
 
+pub mod areas;
 pub mod coupling;
 pub mod person;
 pub mod summary;
 pub mod trend;
 
+pub use areas::HeldArea;
 pub use coupling::{CoupledFile, CoupledGroup, CouplingKind};
 pub use person::{RiskPerson, PERSON_PATH};
 pub use summary::{Concentration, Knowledge, RiskSummary};
@@ -59,6 +61,7 @@ pub struct Risk {
     pub quiet: Vec<DepartedFolder>,
     pub islands: Vec<Island>,
     pub folders: Vec<FolderOwners>,
+    pub areas: Vec<HeldArea>,
     pub basis: RiskBasis,
     pub lists: Lists,
 }
@@ -243,6 +246,7 @@ pub struct Island {
     pub lines: u64,
     pub commits: u32,
     pub owner: OwnerShare,
+    pub next: Option<OwnerShare>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -795,6 +799,10 @@ pub fn islands(
                 lines: lines.get(&d.dir).copied().unwrap_or(0),
                 commits: d.commits,
                 owner: owner_share(index, cx, holder, d.commits, lasts),
+                next: d
+                    .owners
+                    .get(1)
+                    .map(|o| owner_share(index, cx, o, d.commits, lasts)),
             })
         })
         .collect();
@@ -1066,6 +1074,7 @@ impl Risk {
             .sum();
         let code_lines: u64 = code.iter().map(|&(_, l)| u64::from(l)).sum();
         let owners = summary::main_owners(&whole);
+        let areas = areas::held_areas(index, &cx, &code, &owners, &lasts);
         let summary = RiskSummary {
             code_files: code.len() as u32,
             code_lines,
@@ -1114,6 +1123,7 @@ impl Risk {
             quiet: quiet(index, &cx, &all.ownership.directories, &lasts, &lines),
             islands,
             folders,
+            areas,
             basis,
             lists,
         }
@@ -1317,6 +1327,61 @@ mod tests {
         let month = risk_of(&index, Span::Month);
         assert_eq!(folders(&month.islands, |i| &i.folder), [""]);
         assert_eq!(folders(&month.departed, |d| &d.folder), ["solo/"]);
+    }
+
+    #[test]
+    fn the_areas_are_sized_by_code_lines_and_open_the_folder_that_holds_most_of_them() {
+        let index = Script::new()
+            .commits(6, 90, ANN, &["src/core/a.rs"])
+            .commits(4, 80, BOB, &["src/core/a.rs"])
+            .commits(5, 70, BOB, &["src/ui/b.rs"])
+            .commits(3, 60, CAT, &["lib/c.rs"])
+            .commits(3, 50, CAT, &["docs/guide.md"])
+            .lines("src/core/a.rs", 600)
+            .lines("src/ui/b.rs", 300)
+            .lines("lib/c.rs", 100)
+            .lines("docs/guide.md", 5000)
+            .index();
+        let r = risk_of(&index, Span::All);
+        let held: Vec<(&str, u64, Option<&str>, u64)> = r
+            .areas
+            .iter()
+            .map(|a| {
+                (
+                    a.folder.as_str(),
+                    a.lines,
+                    a.owner.as_ref().map(|p| p.name.as_str()),
+                    a.owner_lines,
+                )
+            })
+            .collect();
+        assert_eq!(
+            held,
+            [
+                ("src/core/", 600, Some("Ann"), 600),
+                ("src/ui/", 300, Some("Bob"), 300),
+                ("lib/", 100, Some("Cat"), 100),
+            ]
+        );
+        assert!(r.areas.iter().all(|a| a.state == Some(Presence::Active)));
+    }
+
+    #[test]
+    fn an_island_names_the_person_with_the_next_largest_share_as_its_hand_over() {
+        let index = Script::new()
+            .commits(18, 40, CAT, &["mine/b.rs"])
+            .commits(2, 30, BOB, &["mine/b.rs"])
+            .commits(12, 20, ANN, &["solo/a.rs"])
+            .index();
+        let r = risk_of(&index, Span::All);
+        let mine = r.islands.iter().find(|i| i.folder == "mine/");
+        let next = mine.and_then(|i| i.next.as_ref());
+        assert_eq!(
+            next.map(|n| (n.person.name.as_str(), n.commits, n.share)),
+            Some(("Bob", 2, 0.1))
+        );
+        let solo = r.islands.iter().find(|i| i.folder == "solo/");
+        assert_eq!(solo.map(|i| i.next.is_none()), Some(true));
     }
 
     #[test]

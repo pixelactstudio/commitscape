@@ -1,8 +1,6 @@
 import type { ReactNode } from "react";
-import { Button } from "@astryxdesign/core/Button";
-import { Icon } from "@astryxdesign/core/Icon";
-import { IconButton } from "@astryxdesign/core/IconButton";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { Button } from "../sheet/controls";
+import { Skel } from "../sheet/states";
 import { FileCode, FolderTree, GitCommitHorizontal, Users, X } from "lucide-react";
 import type { FolderFacts, Holder, PersonFacts } from "@commitscape/data/universe";
 import { Face } from "../components/Face";
@@ -24,7 +22,7 @@ function Dot({ colour }: { colour: string | null }) {
   return <span className="inline-block size-2 flex-none rounded-full" style={{ background: colour ?? "var(--other)" }} aria-hidden />;
 }
 
-const CARD = "pointer-events-none absolute z-20 flex w-80 flex-col overflow-hidden rounded-lg border border-line bg-surface/95 shadow-(--shadow-lg) backdrop-blur-md";
+const CARD = "pointer-events-none absolute z-20 flex w-80 flex-col overflow-hidden rounded-lg border border-line bg-canvas/95 shadow-overlay ";
 
 function placeCard(x: number, y: number, width: number, height: number, tall: number): { left: number; top: number } {
   const left = x + 20 + 320 > width - 8 ? Math.max(8, x - 20 - 320) : x + 20;
@@ -73,11 +71,11 @@ function Where({ path, name }: { path: string; name: string }) {
   return (
     <div className="flex min-w-0 flex-col">
       {folder && (
-        <span className="truncate mono type-caption text-tertiary" style={{ direction: "rtl", textAlign: "left" }}>
+        <span className="truncate mono t-small text-ink-3" style={{ direction: "rtl", textAlign: "left" }}>
           <bdi>{folder}</bdi>
         </span>
       )}
-      <span className="truncate mono type-label font-semibold text-primary">{name || path.slice(cut + 1)}</span>
+      <span className="truncate mono t-small-m font-semibold text-ink">{name || path.slice(cut + 1)}</span>
     </div>
   );
 }
@@ -88,9 +86,9 @@ export function HoverCard({ facts, at, range, who, x, y, width, height }: { fact
   if (!facts)
     return (
       <div className={`${CARD} gap-2 p-3`} style={{ left, top }} role="tooltip">
-        <Skeleton width="55%" height={12} />
-        <Skeleton width="80%" height={14} />
-        <Skeleton width="65%" height={12} />
+        <Skel w={"55%"} h={12} />
+        <Skel w={"80%"} h={14} />
+        <Skel w={"65%"} h={12} />
       </div>
     );
   const holder = facts.holder ? who(facts.holder.person) : null;
@@ -100,7 +98,7 @@ export function HoverCard({ facts, at, range, who, x, y, width, height }: { fact
     <div className={CARD} style={{ left, top }} role="tooltip">
       <div className="flex flex-col gap-1.5 px-3 pt-2.5 pb-2">
         <Where path={facts.path} name={facts.name} />
-        <div className="flex flex-wrap items-center gap-1.5 type-caption text-secondary">
+        <div className="flex flex-wrap items-center gap-1.5 t-small text-ink-2">
           <span className="rounded-sm bg-track px-1.5 py-px">{ROLE_NAMES[facts.role] ?? "Code"}</span>
           {facts.language && <span className="rounded-sm bg-track px-1.5 py-px">{facts.language}</span>}
           {facts.lines !== null && !gone && <span className="tabular-nums">{grouped(facts.lines)} lines</span>}
@@ -108,27 +106,27 @@ export function HoverCard({ facts, at, range, who, x, y, width, height }: { fact
       </div>
       <div className="flex items-center gap-2.5 border-t border-line px-3 py-2">
         {gone ? (
-          <p className="m-0 type-caption text-secondary">{facts.dated ? `Deleted ${date(facts.died ?? at)}. Its foundations lie under the water.` : `Gone by HEAD after ${date(facts.died ?? at)}, removed by a merge or a move.`}</p>
+          <p className="m-0 t-small text-ink-2">{facts.dated ? `Deleted ${date(facts.died ?? at)}. Its foundations lie under the water.` : `Gone by HEAD after ${date(facts.died ?? at)}, removed by a merge or a move.`}</p>
         ) : holder && facts.holder ? (
           <>
             <Face login={holder.login} name={holder.name} size={32} ring={holder.colour ?? undefined} />
             <div className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate type-ui font-semibold text-primary">{holder.name}</span>
-              <span className="type-caption text-secondary tabular-nums">
+              <span className="truncate t-body font-semibold text-ink">{holder.name}</span>
+              <span className="t-small text-ink-2 tabular-nums">
                 holds it: {grouped(facts.holder.commits)} of {grouped(facts.inYear)} commits {span}
               </span>
             </div>
           </>
         ) : (
-          <p className="m-0 type-caption text-secondary">Nobody holds it: no commits {span}.</p>
+          <p className="m-0 t-small text-ink-2">Nobody holds it: no commits {span}.</p>
         )}
       </div>
       <div className="flex items-center gap-3 border-t border-line bg-sunken/60 px-3 py-2">
         <Spark list={facts.perYear} colour={holder?.colour ?? null} />
-        <span className="min-w-0 type-caption text-secondary">
-          <span className="font-semibold text-primary tabular-nums">{grouped(facts.commits)}</span> commits
+        <span className="min-w-0 t-small text-ink-2">
+          <span className="font-semibold text-ink tabular-nums">{grouped(facts.commits)}</span> commits
           {facts.lastTouch !== null && <> · last {date(facts.lastTouch)}</>}
-          <span className="block text-tertiary">{gone ? "under the water" : staleWords(facts.lastTouch, at)}</span>
+          <span className="block text-ink-3">{gone ? "under the water" : staleWords(facts.lastTouch, at)}</span>
         </span>
       </div>
     </div>
@@ -141,9 +139,9 @@ export function FolderHoverCard({ facts, at, who, top, right }: { facts: FolderF
   if (!facts)
     return (
       <div className={`${CARD} gap-2 p-3`} style={place} role="tooltip">
-        <Skeleton width="60%" height={14} />
-        <Skeleton width="85%" height={10} />
-        <Skeleton width="70%" height={12} />
+        <Skel w={"60%"} h={14} />
+        <Skel w={"85%"} h={10} />
+        <Skel w={"70%"} h={12} />
       </div>
     );
   const holders = facts.holders.slice(0, 5);
@@ -152,9 +150,9 @@ export function FolderHoverCard({ facts, at, who, top, right }: { facts: FolderF
   return (
     <div className={CARD} style={place} role="tooltip">
       <div className="flex flex-col gap-0.5 px-3 pt-2.5 pb-2">
-        <span className="type-caption text-tertiary">Folder</span>
-        <span className="truncate mono type-label font-semibold text-primary">{facts.path ? `${facts.path}/` : "The whole repository"}</span>
-        <span className="type-caption text-secondary tabular-nums">
+        <span className="t-small text-ink-3">Folder</span>
+        <span className="truncate mono t-small-m font-semibold text-ink">{facts.path ? `${facts.path}/` : "The whole repository"}</span>
+        <span className="t-small text-ink-2 tabular-nums">
           {grouped(facts.alive)} files alive{facts.alive > 0 ? ` · ${share(facts.frozen, facts.alive)} frozen` : ""} · {grouped(facts.commits)} commits in the year to {date(at)}
         </span>
       </div>
@@ -172,15 +170,15 @@ export function FolderHoverCard({ facts, at, who, top, right }: { facts: FolderF
               return (
                 <li key={h.person} className="flex items-center gap-2">
                   <Face login={w.login} name={w.name} size={20} ring={w.colour ?? undefined} />
-                  <span className="min-w-0 flex-1 truncate type-caption text-primary">{w.name}</span>
-                  <span className="type-caption text-secondary tabular-nums">{share(h.commits, facts.commits)}</span>
+                  <span className="min-w-0 flex-1 truncate t-small text-ink">{w.name}</span>
+                  <span className="t-small text-ink-2 tabular-nums">{share(h.commits, facts.commits)}</span>
                 </li>
               );
             })}
           </ol>
         </div>
       )}
-      <div className="flex items-center justify-between gap-2 border-t border-line bg-sunken/60 px-3 py-1.5 type-caption text-tertiary">
+      <div className="flex items-center justify-between gap-2 border-t border-line bg-sunken/60 px-3 py-1.5 t-small text-ink-3">
         <span>Bus Factor {facts.busFactor === null ? "none" : grouped(facts.busFactor)}</span>
         <span>Click to fly in</span>
       </div>
@@ -193,21 +191,21 @@ function FileLines({ facts, at, range, who, compact = false, path = true }: { fa
   const yearTo = range ? `${date(range[0])} – ${date(range[1])}` : `the year to ${date(at)}`;
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      {path && <p className={`m-0 mono type-caption break-all text-primary ${compact ? "line-clamp-2" : ""}`}>{facts.path || facts.name}</p>}
+      {path && <p className={`m-0 mono t-small break-all text-ink ${compact ? "line-clamp-2" : ""}`}>{facts.path || facts.name}</p>}
       {!facts.alive && facts.died !== null && at >= facts.died ? (
-        <p className="m-0 type-caption text-secondary">{facts.dated ? `Deleted ${date(facts.died)}: its foundations lie under the water` : `Gone by HEAD, last changed ${date(facts.died)} (removed by a Merge Commit or a move)`}</p>
+        <p className="m-0 t-small text-ink-2">{facts.dated ? `Deleted ${date(facts.died)}: its foundations lie under the water` : `Gone by HEAD, last changed ${date(facts.died)} (removed by a Merge Commit or a move)`}</p>
       ) : facts.holder && holder ? (
-        <p className="m-0 flex items-center gap-1.5 type-caption text-secondary">
+        <p className="m-0 flex items-center gap-1.5 t-small text-ink-2">
           <Dot colour={holder.colour} />
           <span className="min-w-0">
-            Held by <span className="font-semibold text-primary">{holder.name}</span>: {grouped(facts.holder.commits)} of {grouped(facts.inYear)} commits in {yearTo}
+            Held by <span className="font-semibold text-ink">{holder.name}</span>: {grouped(facts.holder.commits)} of {grouped(facts.inYear)} commits in {yearTo}
           </span>
         </p>
       ) : (
-        <p className="m-0 type-caption text-secondary">Nobody holds it: no commits in {yearTo}</p>
+        <p className="m-0 t-small text-ink-2">Nobody holds it: no commits in {yearTo}</p>
       )}
-      <p className="m-0 type-caption text-secondary">
-        <span className="font-semibold text-primary tabular-nums">{grouped(facts.commits)}</span> commits so far
+      <p className="m-0 t-small text-ink-2">
+        <span className="font-semibold text-ink tabular-nums">{grouped(facts.commits)}</span> commits so far
         {facts.lastTouch !== null && (
           <>
             {" "}
@@ -221,13 +219,13 @@ function FileLines({ facts, at, range, who, compact = false, path = true }: { fa
 
 function Panel({ title, label, sub, onClose, children, actions }: { title: ReactNode; label: string; sub?: ReactNode; onClose: () => void; children: ReactNode; actions?: ReactNode }) {
   return (
-    <section className="pointer-events-auto flex max-h-full min-h-0 w-full flex-col overflow-hidden rounded-lg bg-surface shadow-(--shadow-lg)" aria-label={label}>
+    <section className="pointer-events-auto flex max-h-full min-h-0 w-full flex-col overflow-hidden rounded-lg bg-canvas shadow-overlay" aria-label={label}>
       <header className="flex items-start gap-2 border-b border-line px-3.5 pt-3 pb-2.5">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h2 className="m-0 type-heading [overflow-wrap:anywhere] text-primary">{title}</h2>
-          {sub && <p className="m-0 type-caption text-secondary">{sub}</p>}
+          <h2 className="m-0 t-h2 [overflow-wrap:anywhere] text-ink">{title}</h2>
+          {sub && <p className="m-0 t-small text-ink-2">{sub}</p>}
         </div>
-        <IconButton label="Close (Esc)" size="sm" variant="ghost" icon={<Icon icon={X} size="sm" />} onClick={onClose} />
+        <Button size="sm" variant="ghost" icon={X} label="Close (Esc)" onClick={onClose} />
       </header>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3.5 py-3 [&>*]:shrink-0">{children}</div>
       {actions && <footer className="flex flex-wrap gap-2 border-t border-line px-3.5 py-2.5">{actions}</footer>}
@@ -239,10 +237,10 @@ function Numbers({ items }: { items: { label: string; value: ReactNode; note?: R
   return (
     <dl className="m-0 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line">
       {items.map((i) => (
-        <div key={i.label} className="flex min-w-0 flex-col gap-0.5 bg-surface px-2.5 py-2">
-          <dt className="order-2 type-caption text-secondary">{i.label}</dt>
-          <dd className="order-1 m-0 truncate type-stat-sm text-primary tabular-nums">{i.value}</dd>
-          {i.note && <dd className="order-3 m-0 type-caption text-tertiary">{i.note}</dd>}
+        <div key={i.label} className="flex min-w-0 flex-col gap-0.5 bg-canvas px-2.5 py-2">
+          <dt className="order-2 t-small text-ink-2">{i.label}</dt>
+          <dd className="order-1 m-0 truncate type-stat-sm text-ink tabular-nums">{i.value}</dd>
+          {i.note && <dd className="order-3 m-0 t-small text-ink-3">{i.note}</dd>}
         </div>
       ))}
     </dl>
@@ -254,7 +252,7 @@ function People({ title, list, who, onPerson, total }: { title: string; list: Ho
   const most = Math.max(1, ...list.map((h) => h.commits));
   return (
     <div className="flex flex-col gap-1">
-      <h3 className="m-0 type-label text-secondary">{title}</h3>
+      <h3 className="m-0 t-small-m text-ink-2">{title}</h3>
       <ol className="m-0 flex list-none flex-col p-0">
         {list.map((h) => {
           const w = who(h.person);
@@ -262,8 +260,8 @@ function People({ title, list, who, onPerson, total }: { title: string; list: Ho
             <li key={h.person}>
               <button type="button" className="plain-button grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 rounded-md px-1.5 py-1 text-start hover:bg-hover" onClick={() => onPerson(h.person)}>
                 <Face login={w.login} name={w.name} size={20} ring={w.colour ?? undefined} />
-                <span className="truncate type-ui text-primary">{w.name}</span>
-                <span className="type-caption text-secondary tabular-nums">
+                <span className="truncate t-body text-ink">{w.name}</span>
+                <span className="t-small text-ink-2 tabular-nums">
                   {grouped(h.commits)}
                   {total ? ` · ${share(h.commits, total)}` : ""}
                 </span>
@@ -288,13 +286,13 @@ function Years({ list }: { list: { year: number; commits: number }[] }) {
   const most = Math.max(1, ...list.map((y) => y.commits));
   return (
     <div className="flex flex-col gap-1">
-      <h3 className="m-0 type-label text-secondary">Commits a year</h3>
+      <h3 className="m-0 t-small-m text-ink-2">Commits a year</h3>
       <div className="flex h-12 items-end gap-px" role="img" aria-label={list.map((y) => `${y.year}: ${y.commits}`).join(", ")}>
         {years.map((y) => (
           <span key={y} className="min-w-0 flex-1 rounded-t-xs bg-brand" style={{ height: `${Math.max((by.get(y) ?? 0) > 0 ? 6 : 0, ((by.get(y) ?? 0) * 100) / most)}%` }} title={`${y}: ${by.get(y) ?? 0} commits`} />
         ))}
       </div>
-      <div className="flex justify-between type-caption text-tertiary tabular-nums">
+      <div className="flex justify-between t-small text-ink-3 tabular-nums">
         <span>{first}</span>
         {last !== first && <span>{last}</span>}
       </div>
@@ -310,7 +308,7 @@ export function FilePanel({ facts, at, range, who, onClose, onPerson, onCode, on
   return (
     <Panel
       label={`File ${facts.path}`}
-      title={<span className="mono type-label break-all">{facts.name || facts.path}</span>}
+      title={<span className="mono t-small-m break-all">{facts.name || facts.path}</span>}
       sub={
         <>
           <span className="mono">{folder ? `${folder}/` : "the top folder"}</span> · {status} · {ROLE_NAMES[facts.role] ?? "Code"}
@@ -320,9 +318,9 @@ export function FilePanel({ facts, at, range, who, onClose, onPerson, onCode, on
       onClose={onClose}
       actions={
         <>
-          {facts.aliveAtHead && <Button label="Open in Code" size="sm" variant="primary" icon={<Icon icon={FileCode} size="sm" />} onClick={onCode} />}
-          <Button label="Its commits" size="sm" variant="secondary" icon={<Icon icon={GitCommitHorizontal} size="sm" />} onClick={onCommits} />
-          {facts.aliveAtHead && <Button label="On the Map" size="sm" variant="ghost" icon={<Icon icon={FolderTree} size="sm" />} onClick={onMap} />}
+          {facts.aliveAtHead && <Button size="sm" variant="primary" icon={FileCode} onClick={onCode}>{"Open in Code"}</Button>}
+          <Button size="sm" variant="secondary" icon={GitCommitHorizontal} onClick={onCommits}>{"Its commits"}</Button>
+          {facts.aliveAtHead && <Button size="sm" variant="ghost" icon={FolderTree} onClick={onMap}>{"On the Map"}</Button>}
         </>
       }
     >
@@ -353,9 +351,9 @@ export function FolderPanel({ facts, at, who, onClose, onPerson, onMap, onCommit
       onClose={onClose}
       actions={
         <>
-          <Button label={focused ? "Show everything" : "Show only this folder"} size="sm" variant="secondary" onClick={onFocus} />
-          <Button label="On the Map" size="sm" variant="ghost" icon={<Icon icon={FolderTree} size="sm" />} onClick={onMap} />
-          <Button label="Its commits" size="sm" variant="ghost" icon={<Icon icon={GitCommitHorizontal} size="sm" />} onClick={onCommits} />
+          <Button size="sm" variant="secondary" onClick={onFocus}>{focused ? "Show everything" : "Show only this folder"}</Button>
+          <Button size="sm" variant="ghost" icon={FolderTree} onClick={onMap}>{"On the Map"}</Button>
+          <Button size="sm" variant="ghost" icon={GitCommitHorizontal} onClick={onCommits}>{"Its commits"}</Button>
         </>
       }
     >
@@ -368,7 +366,7 @@ export function FolderPanel({ facts, at, who, onClose, onPerson, onMap, onCommit
         ]}
       />
       <People title="Who made its commits in the year" list={facts.holders} who={who} onPerson={onPerson} total={facts.commits} />
-      {facts.holders.length === 0 && <p className="m-0 type-caption text-secondary">Nobody made a commit here in the year to {date(at)}.</p>}
+      {facts.holders.length === 0 && <p className="m-0 t-small text-ink-2">Nobody made a commit here in the year to {date(at)}.</p>}
     </Panel>
   );
 }
@@ -389,8 +387,8 @@ export function PersonPanel({ facts, at, who, colour, solo, onClose, onSolo, onP
       onClose={onClose}
       actions={
         <>
-          <Button label={solo ? "Show everyone" : "Show only what they hold"} size="sm" variant="secondary" onClick={onSolo} />
-          {onPeople && <Button label="In People" size="sm" variant="ghost" icon={<Icon icon={Users} size="sm" />} onClick={onPeople} />}
+          <Button size="sm" variant="secondary" onClick={onSolo}>{solo ? "Show everyone" : "Show only what they hold"}</Button>
+          {onPeople && <Button size="sm" variant="ghost" icon={Users} onClick={onPeople}>{"In People"}</Button>}
         </>
       }
     >
@@ -404,14 +402,14 @@ export function PersonPanel({ facts, at, who, colour, solo, onClose, onSolo, onP
       />
       {facts.folders.length > 0 && (
         <div className="flex flex-col gap-1">
-          <h3 className="m-0 type-label text-secondary">Where they worked, by first commit</h3>
+          <h3 className="m-0 t-small-m text-ink-2">Where they worked, by first commit</h3>
           <ol className="m-0 flex list-none flex-col p-0">
             {facts.folders.slice(0, 14).map((f) => (
               <li key={f.folder}>
                 <button type="button" className="plain-button grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-2 rounded-md px-1.5 py-1 text-start hover:bg-hover" onClick={() => onFolder(f.folder)}>
-                  <span className="type-caption text-tertiary tabular-nums">{new Date(f.first * 1000).getUTCFullYear()}</span>
-                  <span className="truncate mono type-caption text-primary">{f.path ? `${f.path}/` : "top folder"}</span>
-                  <span className="type-caption text-secondary tabular-nums">{grouped(f.commits)}</span>
+                  <span className="t-small text-ink-3 tabular-nums">{new Date(f.first * 1000).getUTCFullYear()}</span>
+                  <span className="truncate mono t-small text-ink">{f.path ? `${f.path}/` : "top folder"}</span>
+                  <span className="t-small text-ink-2 tabular-nums">{grouped(f.commits)}</span>
                 </button>
               </li>
             ))}
@@ -424,11 +422,11 @@ export function PersonPanel({ facts, at, who, colour, solo, onClose, onSolo, onP
 
 function PanelSkeleton({ onClose }: { onClose: () => void }) {
   return (
-    <Panel label="Loading the details" title={<Skeleton width={180} height={18} />} onClose={onClose}>
-      <Skeleton height={112} radius={3} />
-      <Skeleton height={14} width="70%" />
-      <Skeleton height={14} width="55%" />
-      <Skeleton height={14} width="62%" />
+    <Panel label="Loading the details" title={<Skel w={180} h={18} />} onClose={onClose}>
+      <Skel h={112} />
+      <Skel h={14} w="70%" />
+      <Skel h={14} w="55%" />
+      <Skel h={14} w="62%" />
     </Panel>
   );
 }

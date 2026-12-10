@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { BehindLevel, DepPriority, Dependency } from "@commitscape/data";
-import { behindWords, ecosystemsOf, filterDeps, reasonWords, registriesRead, sortDeps } from "./model";
+import { behindColumn, behindWords, filterDeps, oldestOf, reasonWords, registriesRead, sortDeps, worstOf } from "./model";
 
 function dep(name: string, ecosystem: string, priority: DepPriority, extra: Partial<Dependency> = {}): Dependency {
   return {
@@ -71,9 +71,28 @@ describe("dependencies on the screen", () => {
     expect(reasonWords(dep("x", "npm", "act", { vulns: [{ id: "GHSA-1", aliases: [], summary: null, severity: "high", score: 7.5, fixed: "1.2.4", published: null }] }), "vulnerable")).toBe("1 known vulnerability, the worst high");
   });
 
-  test("ecosystems are listed most used first, and registries count as read once any answered", () => {
-    expect(ecosystemsOf(PACKAGES)[0]).toEqual({ ecosystem: "npm", count: 3 });
+  test("registries count as read once any answered", () => {
     expect(registriesRead(PACKAGES)).toBe(true);
     expect(registriesRead([dep("a", "npm", "unknown", { latest: null })])).toBe(false);
+  });
+});
+
+describe("the Behind matrix", () => {
+  const behind = (level: BehindLevel, majors: number, days: number | null) => ({ level, exact: true, majors, minors: 0, patches: 0, releases: null, days });
+  test("puts each dependency in its column", () => {
+    expect(behindColumn({ behind: behind("current", 0, 0) })).toBe("current");
+    expect(behindColumn({ behind: behind("ahead", 0, 0) })).toBe("current");
+    expect(behindColumn({ behind: behind("major", 1, 9) })).toBe("major");
+    expect(behindColumn({ behind: behind("major", 3, 9) })).toBe("majors");
+    expect(behindColumn({ behind: behind("unknown", 0, null) })).toBeNull();
+  });
+  test("finds the oldest and the worst", () => {
+    const a = dep("a", "npm", "plan", { behind: behind("major", 2, 400) });
+    const b = dep("b", "npm", "watch", { behind: behind("minor", 0, 900) });
+    const c = dep("c", "npm", "fine");
+    expect(oldestOf([a, b, c])?.name).toBe("b");
+    expect(oldestOf([c])).toBeNull();
+    expect(worstOf({ vulns: [{ id: "x", aliases: [], summary: null, severity: "low", score: null, fixed: null, published: null }, { id: "y", aliases: [], summary: null, severity: "high", score: null, fixed: null, published: null }] })).toBe("high");
+    expect(worstOf({ vulns: [] })).toBeNull();
   });
 });

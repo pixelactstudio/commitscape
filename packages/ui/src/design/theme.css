@@ -100,6 +100,91 @@
 
   --font-sans: var(--font-family-body);
   --font-mono: var(--font-family-code);
+  --color-canvas: var(--color-bg-page);
+  --color-rail: var(--color-bg-rail);
+  --color-panel: var(--color-bg-panel);
+  --color-tile: var(--color-bg-tile);
+  --color-ink: var(--color-text-primary);
+  --color-ink-2: var(--color-text-secondary);
+  --color-ink-3: var(--color-text-tertiary);
+  --color-ink-4: var(--color-text-disabled);
+  --color-rule: var(--line);
+  --color-rule-strong: var(--line-strong);
+  --color-track: var(--track);
+  --color-data: var(--data);
+  --color-data-soft: var(--data-soft);
+  --color-data-past: var(--data-past);
+  --color-data-past-soft: var(--data-past-soft);
+  --color-data-compare: var(--data-compare);
+  --color-heat-5: var(--heat-5);
+  --color-grid: var(--chart-grid);
+  --color-axis: var(--chart-axis);
+  --color-tick: var(--chart-tick);
+  --color-add: var(--added);
+  --color-remove: var(--removed);
+  --color-brand-50: var(--brand-50);
+  --color-brand-100: var(--brand-100);
+  --color-brand-200: var(--brand-200);
+  --color-brand-300: var(--brand-300);
+  --color-brand-400: var(--brand-400);
+  --color-brand-500: var(--brand-500);
+  --color-brand-600: var(--brand-600);
+  --color-brand-700: var(--brand-700);
+  --color-brand-800: var(--brand-800);
+  --color-presence-active: var(--presence-active);
+  --color-presence-active-ink: var(--presence-active-ink);
+  --color-presence-active-bg: var(--presence-active-bg);
+  --color-presence-quiet: var(--presence-quiet);
+  --color-presence-quiet-ink: var(--presence-quiet-ink);
+  --color-presence-quiet-bg: var(--presence-quiet-bg);
+  --color-presence-gone: var(--presence-gone);
+  --color-presence-gone-ink: var(--presence-gone-ink);
+  --color-presence-gone-bg: var(--presence-gone-bg);
+  --color-presence-nobody: var(--presence-nobody);
+  --color-cat-violet: var(--cat-violet);
+  --color-cat-violet-bg: var(--cat-violet-bg);
+  --color-cat-violet-ink: var(--cat-violet-ink);
+  --color-cat-teal: var(--cat-teal);
+  --color-cat-teal-bg: var(--cat-teal-bg);
+  --color-cat-teal-ink: var(--cat-teal-ink);
+  --color-cat-blue: var(--cat-blue);
+  --color-cat-blue-bg: var(--cat-blue-bg);
+  --color-cat-blue-ink: var(--cat-blue-ink);
+  --color-cat-pink: var(--cat-pink);
+  --color-cat-pink-bg: var(--cat-pink-bg);
+  --color-cat-pink-ink: var(--cat-pink-ink);
+  --color-cat-orange: var(--cat-orange);
+  --color-cat-orange-bg: var(--cat-orange-bg);
+  --color-cat-orange-ink: var(--cat-orange-ink);
+  --color-cat-sky: var(--cat-sky);
+  --color-cat-sky-bg: var(--cat-sky-bg);
+  --color-cat-sky-ink: var(--cat-sky-ink);
+  --color-cat-orchid: var(--cat-orchid);
+  --color-cat-orchid-bg: var(--cat-orchid-bg);
+  --color-cat-orchid-ink: var(--cat-orchid-ink);
+  --color-cat-slate: var(--cat-slate);
+  --color-cat-slate-bg: var(--cat-slate-bg);
+  --color-cat-slate-ink: var(--cat-slate-ink);
+  --color-cat-mist: var(--cat-mist);
+  --color-cat-mist-bg: var(--cat-mist-bg);
+  --color-cat-mist-ink: var(--cat-mist-ink);
+  --color-lang-typescript: var(--lang-typescript);
+  --color-lang-javascript: var(--lang-javascript);
+  --color-lang-rust: var(--lang-rust);
+  --color-lang-go: var(--lang-go);
+  --color-lang-css: var(--lang-css);
+  --color-lang-mdx: var(--lang-mdx);
+  --color-lang-html: var(--lang-html);
+  --color-lang-shell: var(--lang-shell);
+  --color-lang-python: var(--lang-python);
+  --color-lang-other: var(--lang-other);
+  --shadow-raise: var(--shadow-raise);
+  --shadow-overlay: var(--shadow-overlay);
+  --spacing-rail: var(--rail-width);
+  --spacing-panel-w: var(--panel-width);
+  --spacing-sheet: var(--sheet);
+  --spacing-sheet-pad: var(--sheet-pad);
+  --spacing-ledger: var(--ledger-width);
 }
 
 @utility type-hero {
@@ -297,3 +382,19 @@
   font-feature-settings: normal;
   font-variant-ligatures: none;
 }
+
+@utility t-display { font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.025em; }
+@utility t-figure-xl { font-size: 44px; line-height: 48px; font-weight: 500; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
+@utility t-figure-l { font-size: 24px; line-height: 28px; font-weight: 500; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; }
+@utility t-figure-m { font-size: 17px; line-height: 24px; font-weight: 500; letter-spacing: -0.015em; font-variant-numeric: tabular-nums; }
+@utility t-h1 { font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -0.01em; }
+@utility t-h2 { font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -0.01em; }
+@utility t-body { font-size: 13px; line-height: 20px; font-weight: 400; }
+@utility t-body-m { font-size: 13px; line-height: 20px; font-weight: 500; }
+@utility t-small { font-size: 12px; line-height: 16px; font-weight: 400; }
+@utility t-small-m { font-size: 12px; line-height: 16px; font-weight: 500; }
+@utility t-th { font-size: 11.5px; line-height: 16px; font-weight: 500; }
+@utility t-micro { font-size: 11px; line-height: 14px; font-weight: 400; }
+@utility t-tick { font-size: 10.5px; line-height: 14px; font-weight: 400; font-variant-numeric: tabular-nums; }
+@utility t-mono { font-family: var(--font-family-code); font-size: 12px; line-height: 16px; font-weight: 400; letter-spacing: -0.01em; font-feature-settings: normal; }
+@utility t-mono-m { font-family: var(--font-family-code); font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: -0.01em; font-feature-settings: normal; }

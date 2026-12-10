@@ -3,7 +3,7 @@ import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { pullInsight } from "#/server/pull-insight";
 import { pullStats } from "#/server/pull-stats";
-import { listPulls, pullAuthors, pullConversation, pullHeader, pullLabels } from "#/server/pulls";
+import { listPulls, pullAuthors, pullConversation, pullHeader, pullLabels, pullWaiting } from "#/server/pulls";
 import { deps, viewerOf } from "#/server/viewer";
 
 const repo = z.object({ owner: z.string().min(1).max(100), repo: z.string().min(1).max(100) });
@@ -59,3 +59,8 @@ export const getPull = createServerFn({ method: "GET" })
 export const getPullConversation = createServerFn({ method: "GET" })
   .validator(repo.extend({ number: z.number().int().min(1) }))
   .handler(({ data }) => pullConversation(deps(), viewerOf(getRequest()), data.owner, data.repo, data.number));
+
+/** Who is asked to review the open pull requests right now, read from GitHub with the signed-in person's own token. */
+export const getPullWaiting = createServerFn({ method: "GET" })
+  .validator(repo)
+  .handler(({ data }) => pullWaiting(deps(), viewerOf(getRequest()), data.owner, data.repo));

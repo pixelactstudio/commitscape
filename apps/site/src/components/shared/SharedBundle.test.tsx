@@ -35,9 +35,8 @@ test("a compare bundle draws a column for each repository, its rows, and the str
   );
   expect(html).not.toContain(NEWER_SITE);
   expect(html).toContain("acme/rockets · acme/fuel");
-  expect(html.match(/<th scope="col"/g)).toHaveLength(2);
-  for (const words of ["Active", "Quiet", "company-led (acme.example)", "community", NOT_ASKED, "Bus Factor", "Release rhythm", 'href="/gh/acme/fuel"']) expect(html).toContain(words);
-  expect(html).toContain('data-strongest="true"');
+  expect(html.match(/commits in the Window/g)).toHaveLength(2);
+  for (const words of ["Active", "Quiet", "Company-led, acme.example", "Community", NOT_ASKED, "Bus Factor", "Release events in a year", 'href="/gh/acme/fuel"', 'href="/gh/acme/rockets"']) expect(html).toContain(words);
 });
 
 test("an org bundle draws its repositories, their Status and who works where", async () => {
@@ -46,9 +45,8 @@ test("an org bundle draws its repositories, their Status and who works where", a
   const html = renderToStaticMarkup(<SharedBundle id="fixture" shared={shared} report={drawn} />);
   expect(html).not.toContain(NEWER_SITE);
   expect(html).toContain("acme");
-  for (const name of ["rockets", "fuel", "engines", "boosters", "vault"]) expect(html).toContain(`data-repo="acme/${name}"`);
-  for (const words of ["Active", "Quiet", "Archived", "Not read", "Private", "Who works where", "Carol Example"]) expect(html).toContain(words);
-  expect(html.match(/<tr[^>]*data-repo=/g)).toHaveLength(5);
+  for (const name of ["rockets", "fuel", "engines", "boosters", "vault"]) expect(html).toContain(`>${name}<`);
+  for (const words of ["Active", "Quiet", "Archived", "Not built", "Who keeps acme going", "Worth a look"]) expect(html).toContain(words);
   expect(html).not.toContain('href="/gh/');
 });
 

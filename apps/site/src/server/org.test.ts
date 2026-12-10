@@ -45,12 +45,12 @@ const vitals = { anchor: 1_764_547_200, status: "active", last_commit: 1_764_500
 
 const people = (n: number) => ({ window: "90d", people: Array.from({ length: n }, (_, i) => ({ person: { id: i, name: `P${i}`, login: null, colour: 0 }, commits: n - i, active_days: 1, first: 0, last: 0, lines_added: null, lines_removed: null, areas: 1, identities: 1 })), bots: [], suspects: [] });
 
-async function built(deps: Awaited<ReturnType<typeof setUp>>["deps"], id: string, extra: Partial<typeof repositories.$inferInsert> = {}) {
+async function built(deps: Awaited<ReturnType<typeof setUp>>["deps"], id: string, extra: Partial<typeof repositories.$inferInsert> = {}, data: Record<string, unknown> = {}) {
   const [owner = "", name = ""] = id.split("/");
   const reportKey = reportPrefix(id, "b1");
   await deps.db.insert(repositories).values({ id, owner, name, status: "ok", githubId: id.length, reportKey, reportAt: now() - 60, factsAt: now(), ...extra });
-  const meta = { name: id, windows: ["90d"], window: "90d", anchor: 0, history: "full", lines: "counted", avatars: false };
-  await storeReport(deps.storage, reportKey, gzipSync(JSON.stringify({ meta, data: { "/api/vitals?": vitals, "/api/people?window=90d": people(60) } })));
+  const meta = { name: id, windows: ["90d", "1y"], window: "90d", anchor: 0, history: "full", lines: "counted", avatars: false };
+  await storeReport(deps.storage, reportKey, gzipSync(JSON.stringify({ meta, data: { "/api/vitals?": vitals, "/api/people?window=90d": people(60), ...data } })));
 }
 
 describe("an organisation's overview on the Site", () => {
@@ -166,6 +166,37 @@ describe("an organisation's overview on the Site", () => {
     const found = await orgOf(deps, viewer(), "acme");
     expect(found.state === "ok" && found.org.rows[0]?.vitals).toEqual(vitals);
     expect(github.asked.some((a) => a.path.startsWith("/repos/"))).toBe(false);
+  });
+
+  test("Worth a look names a Quiet repository resting on a Gone holder with pull requests waiting, and which repositories are building", async () => {
+    const { deps } = await setUp({
+      "/users/acme": { login: "acme", type: "Organization" },
+      "/user": { login: "ada" },
+      "/orgs/acme/repos?type=all&sort=pushed&per_page=100&page=1": [listed("acme", "probe", { language: "Rust" }), listed("acme", "fuel"), listed("acme", "fresh")],
+    });
+    const at = now();
+    const quiet = { ...vitals, status: "quiet", bus_factor: 1, last_commit: at - 200 * 86_400 };
+    const year = { ...people(2), bus_factor: { line: 0.5, commits: 9, held: 9, people: [{ person: { id: 0, name: "P0", login: null, colour: 0 }, commits: 2 }] } };
+    year.people[0] = { ...year.people[0], state: "gone", last_commit: at - 400 * 86_400 } as (typeof year.people)[number];
+    await built(deps, "acme/probe", {}, { "/api/vitals?": quiet, "/api/people?window=1y": year });
+    await built(deps, "acme/fuel");
+    await deps.db.insert(schema.repositories).values({ id: "acme/fresh", owner: "acme", name: "fresh", status: "ok", githubId: 3, factsAt: at });
+    await deps.db.insert(schema.builds).values({ id: "b-fresh", repoId: "acme/fresh", state: "queued", requestedAt: at });
+    await deps.db.insert(schema.pullRequests).values([
+      { repoId: "acme/probe", number: 1, state: "OPEN", title: "a", createdAt: at - 30 * 86_400, updatedAt: at, additions: 1, deletions: 0 },
+      { repoId: "acme/probe", number: 2, state: "OPEN", title: "b", createdAt: at - 3 * 86_400, updatedAt: at, additions: 1, deletions: 0 },
+      { repoId: "acme/probe", number: 3, state: "MERGED", title: "c", createdAt: at - 90 * 86_400, updatedAt: at, additions: 1, deletions: 0 },
+    ]);
+    const found = await orgOf(deps, viewer(), "acme");
+    if (found.state !== "ok") throw new Error(found.state);
+    expect(found.languages).toEqual({ "acme/probe": "Rust", "acme/fuel": null, "acme/fresh": null });
+    expect(found.building).toEqual(["acme/fresh"]);
+    expect(found.worth?.map((f) => [f.kind, f.repo, f.screen])).toEqual([
+      ["holder_gone", "acme/probe", "people"],
+      ["waiting_pulls", "acme/probe", "pulls"],
+    ]);
+    expect(found.worth?.[1]?.title).toBe("probe has 2 open pull requests");
+    expect(found.worth?.[1]?.why).toMatch(/the oldest waits 30 days\.$/);
   });
 
   test("each person may ask for 60 overviews an hour", async () => {

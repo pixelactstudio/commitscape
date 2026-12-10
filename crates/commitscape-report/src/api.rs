@@ -50,6 +50,18 @@ pub struct Overview {
     pub quarters: Vec<crate::over_time::QuarterPeople>,
     pub basis: WindowBasis,
     pub lists: Lists,
+    pub before: Option<Before>,
+    pub months: Vec<crate::story::MonthPoint>,
+    pub active_people: u32,
+    pub people_months: Vec<Vec<u32>>,
+    pub month_starts: Vec<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Before {
+    pub commits: u32,
+    pub people: Vec<PersonCommits>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -131,6 +143,12 @@ pub struct Activity {
     pub scoped_commits: u32,
     pub over_time: crate::over_time::ActivityOverTime,
     pub sizes: crate::over_time::CommitSizes,
+    pub weeks: Vec<crate::story::WeekPoint>,
+    pub offsets: Vec<crate::story::OffsetCount>,
+    pub landed: Vec<u32>,
+    pub kinds_before: Vec<KindCount>,
+    pub apart: crate::story::Apart,
+    pub line_sizes: Option<crate::over_time::CommitSizes>,
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, PartialEq, Eq)]
@@ -226,6 +244,8 @@ pub struct People {
     pub bus_factor: crate::over_time::BusFactorSet,
     pub first_timers: Vec<crate::over_time::FirstTimer>,
     pub lists: Lists,
+    pub months: Vec<Vec<u32>>,
+    pub month_starts: Vec<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -233,6 +253,8 @@ pub struct People {
 pub struct Suspects {
     pub people: Vec<PersonRef>,
     pub mailmap: String,
+    pub reason: String,
+    pub commits: Vec<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -278,6 +300,10 @@ pub struct Person {
     pub work: Vec<PathCount>,
     pub areas: Vec<Area>,
     pub lists: Lists,
+    pub kinds: Vec<KindCount>,
+    pub roles: Vec<crate::story::RoleCount>,
+    pub offset: Option<i32>,
+    pub habits: Vec<crate::story::Habit>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -553,6 +579,22 @@ pub fn wider_where(a: &Analysis<'_>, enough: impl Fn(&Analysis<'_>) -> bool) -> 
     })
 }
 
+/// The Window of the same length that ends where `a`'s starts; None when `a`'s has no start.
+pub fn before_of<'i>(a: &Analysis<'i>) -> Option<Analysis<'i>> {
+    let now = a.window();
+    let from = now.from?;
+    let window = Window {
+        from: Some(from - (now.to - from)),
+        to: from - 1,
+    };
+    Some(Analysis::on(
+        a.index(),
+        a.mainline().bits(),
+        window,
+        a.options(),
+    ))
+}
+
 /// What a Window held, and the narrowest wider Window with a commit when it held none.
 pub fn window_basis(a: &Analysis<'_>, people: u32) -> WindowBasis {
     let commits = a.commits().counted as u32;
@@ -728,7 +770,32 @@ impl Overview {
             });
         }
 
+        let before = before_of(a).map(|b| Before {
+            commits: b.window_commits().filter(|c| !c.is_merge()).count() as u32,
+            people: b
+                .contributors()
+                .iter()
+                .map(|c| PersonCommits {
+                    person: cx.person(index, c.author),
+                    commits: c.commits,
+                })
+                .collect(),
+        });
+        let listed: Vec<AuthorId> = contributors.iter().map(|c| c.author).collect();
+        let (month_starts, people_months) = crate::story::person_months(a, &listed);
+        let active_people = index
+            .authors
+            .iter()
+            .filter(|(id, au)| {
+                !au.traits.is_bot() && shared.lasts.presence(*id) == Presence::Active
+            })
+            .count() as u32;
         Overview {
+            before,
+            months: crate::story::months(a, cx.lines_counted),
+            active_people,
+            people_months,
+            month_starts,
             window: cx.window.to_string(),
             totals: Totals {
                 commits: t.commits,
@@ -813,18 +880,11 @@ impl Activity {
         let kinds = if total == 0 || unclassified * 2 > total {
             Vec::new()
         } else {
-            let mut k: Vec<KindCount> = pulse
-                .work
-                .iter()
-                .filter(|w| w.commits > 0 && w.work != Work::Unclassified)
-                .map(|w| KindCount {
-                    kind: w.work.label().to_string(),
-                    commits: w.commits,
-                })
-                .collect();
-            k.sort_by_key(|k| std::cmp::Reverse(k.commits));
-            k
+            crate::story::kinds_of(&pulse.work, false)
         };
+        let kinds_before = before_of(a)
+            .map(|b| crate::story::kinds_of(&b.pulse(None).work, false))
+            .unwrap_or_default();
 
         let read = kinds_read(index, a.window_commits());
         let over_time = crate::over_time::activity_over_time(
@@ -847,6 +907,12 @@ impl Activity {
             scoped_commits: read.scoped_commits,
             over_time,
             sizes: crate::over_time::sizes(a),
+            weeks: crate::story::weeks(a, pulse.first_day, pulse.days.len(), cx.lines_counted),
+            offsets: crate::story::offsets(a),
+            landed: crate::story::landed(a),
+            kinds_before,
+            apart: crate::story::apart(a),
+            line_sizes: crate::story::line_sizes(a, cx.lines_counted),
         }
     }
 }
@@ -865,7 +931,11 @@ impl People {
         let rows: Vec<PersonRow> = rows;
         let people = a.activity().1;
         let spells = crate::over_time::Spells::of(a);
+        let listed: Vec<AuthorId> = shared.contributors.iter().map(|c| c.author).collect();
+        let (month_starts, months) = crate::story::person_months(a, &listed);
         People {
+            months,
+            month_starts,
             window: cx.window.to_string(),
             bulk_commits: bulk.values().sum(),
             max_changeset_size: a.options().max_changeset_size,
@@ -887,13 +957,19 @@ impl People {
             suspects: a
                 .suspected_duplicates()
                 .iter()
-                .map(|g| Suspects {
-                    people: g.people.iter().map(|&p| cx.person(index, p)).collect(),
-                    mailmap: if cx.emails {
-                        mailmap_joining(index, &g.people)
-                    } else {
-                        String::new()
-                    },
+                .map(|g| {
+                    let people: Vec<PersonRef> =
+                        g.people.iter().map(|&p| cx.person(index, p)).collect();
+                    Suspects {
+                        reason: crate::story::suspect_reason(index, &people, cx.login_of),
+                        commits: g.commits.clone(),
+                        people,
+                        mailmap: if cx.emails {
+                            mailmap_joining(index, &g.people)
+                        } else {
+                            String::new()
+                        },
+                    }
                 })
                 .collect(),
         }
@@ -1034,6 +1110,10 @@ impl Person {
                 })
                 .collect(),
             lists: Lists::new(),
+            kinds: crate::story::kinds_of(&pulse.work, true),
+            roles: crate::story::roles_of(a, id),
+            offset: crate::story::offset_of(a, id),
+            habits: crate::story::habits(a, id),
             areas: shared
                 .ownership
                 .held_alone()
@@ -1472,6 +1552,13 @@ mod types {
             Meta::decl(&cfg),
             PersonRef::decl(&cfg),
             Overview::decl(&cfg),
+            Before::decl(&cfg),
+            crate::story::MonthPoint::decl(&cfg),
+            crate::story::WeekPoint::decl(&cfg),
+            crate::story::OffsetCount::decl(&cfg),
+            crate::story::Apart::decl(&cfg),
+            crate::story::RoleCount::decl(&cfg),
+            crate::story::Habit::decl(&cfg),
             Totals::decl(&cfg),
             Language::decl(&cfg),
             PersonCommits::decl(&cfg),
@@ -1547,6 +1634,7 @@ mod types {
             crate::sections::risk::DepartedFolder::decl(&cfg),
             crate::sections::risk::Island::decl(&cfg),
             crate::sections::risk::FolderOwners::decl(&cfg),
+            crate::sections::risk::HeldArea::decl(&cfg),
             crate::sections::risk::Rank::decl(&cfg),
             crate::sections::risk::Periods::decl(&cfg),
             crate::sections::risk::CouplingKind::decl(&cfg),
@@ -1582,6 +1670,8 @@ mod types {
             crate::sections::releases::NotesBy::decl(&cfg),
             crate::sections::releases::ReleaseSummary::decl(&cfg),
             crate::sections::releases::YearEvents::decl(&cfg),
+            crate::sections::releases::WaitSpread::decl(&cfg),
+            crate::sections::releases::BuildDay::decl(&cfg),
             crate::sections::releases::RowArea::decl(&cfg),
             crate::sections::releases::NotePull::decl(&cfg),
             crate::sections::releases::Released::decl(&cfg),

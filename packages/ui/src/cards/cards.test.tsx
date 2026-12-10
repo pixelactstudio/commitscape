@@ -1,10 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { CARDS } from "./kinds";
-import { mergedStat } from "./Cards";
-import { ACHIEVEMENT, ARCHETYPE, HALL, PROFILE, STANDING, VERSUS, WRAPPED } from "./fixture";
+import { ACHIEVEMENT, ARCHETYPE, HALL, PROFILE, STANDING, VERSUS } from "./fixture";
 import { renderCard } from "./render";
 
-const DATA = { totals: PROFILE, survival: PROFILE, repositories: PROFILE, calendar: PROFILE, languages: PROFILE, preview: PROFILE, standing: STANDING, "hall-of-fame": HALL, "repo-compact": HALL, "repo-stats": HALL, "repo-faces": HALL, versus: VERSUS, archetype: ARCHETYPE, achievement: ACHIEVEMENT, wrapped: WRAPPED, "wrapped-calendar": WRAPPED } as const;
+const DATA = { totals: PROFILE, survival: PROFILE, repositories: PROFILE, calendar: PROFILE, languages: PROFILE, preview: PROFILE, standing: STANDING, "hall-of-fame": HALL, "repo-compact": HALL, "repo-stats": HALL, "repo-faces": HALL, versus: VERSUS, archetype: ARCHETYPE, achievement: ACHIEVEMENT } as const;
 
 describe("every Card", () => {
   for (const kind of Object.keys(CARDS) as (keyof typeof CARDS)[]) {
@@ -20,12 +19,4 @@ describe("every Card", () => {
       });
     }
   }
-});
-
-describe("the Wrapped Card's pull requests", () => {
-  test("never says 0 merged when the pull requests were not read", () => {
-    expect(mergedStat({ complete: true, prsMerged: 246, prsOpened: 260 })).toEqual(["246", "pull requests merged"]);
-    expect(mergedStat({ complete: false, prsMerged: 40, prsOpened: 260 })).toEqual(["40+", "pull requests merged"]);
-    expect(mergedStat({ complete: false, prsMerged: 0, prsOpened: 260 })).toEqual(["260", "pull requests opened"]);
-  });
 });

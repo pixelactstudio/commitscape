@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { Route } from "../route";
-import type { CodeLog, CodeStory, FolderLast, GitBranchDetail, GitBranchInsight, GitBranches, GitCoupling, GitPull, GitStatus, GitTree, PathHistory, PullAsk, PullAuthor, PullHeader, PullInsight, PullLabel, PullList, PullStats, PullStatsAsk } from "@commitscape/data";
+import type { CodeBlame, CodeLog, CodeStory, FolderLast, GitBranchDetail, GitBranchInsight, GitBranches, GitCoupling, GitPull, GitStatus, GitTree, PathHistory, PullAsk, PullAuthor, PullHeader, PullInsight, PullLabel, PullList, PullStats, PullStatsAsk, PullWaiting, GitConflictsAcross } from "@commitscape/data";
 
 export interface GitSource {
   readonly id: string;
@@ -13,15 +13,18 @@ export interface GitSource {
   lastIn(path: string): Promise<FolderLast>;
   story(path: string): Promise<CodeStory>;
   log(path: string, page: number): Promise<CodeLog>;
+  blame(path: string): Promise<CodeBlame>;
   branches(): Promise<GitBranches>;
   branch(index: number): Promise<GitBranchDetail>;
   branchInsight(index: number): Promise<GitBranchInsight>;
+  branchConflicts?(): Promise<GitConflictsAcross>;
   pulls(ask: PullAsk): Promise<PullList>;
   pull(number: number): Promise<PullHeader>;
   pullStats(ask: PullStatsAsk): Promise<PullStats>;
   pullAuthors(q: string): Promise<PullAuthor[]>;
   pullLabels(): Promise<(PullLabel & { pulls: number })[]>;
   pullInsight(number: number): Promise<PullInsight>;
+  pullWaiting?(): Promise<PullWaiting>;
   pullGit(number: number): Promise<GitPull>;
   conversation(number: number): ReactNode;
   rawUrl(sha: string): string;

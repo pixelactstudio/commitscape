@@ -116,6 +116,12 @@ export type GitBranchInsight = {
   conflictCommits: number;
 };
 
+export type GitConflictsAcross = {
+  branches: { position: number; files: number; conflicts: number; holders: { name: string; login: string | null }[] }[];
+  files: { path: string; branches: string[]; main: number; holder: { name: string; login: string | null } | null }[];
+  filesTotal: number;
+};
+
 export type BranchState = "flight" | "waiting" | "abandoned" | "merged";
 
 export const BRANCH_QUIET_DAYS = 30;
@@ -396,13 +402,31 @@ export type PullStats = {
   closed: number;
   open: number;
   idle: number;
-  mergeTime: { n: number; median: number | null; p90: number | null; bands: number[] };
-  firstReview: { n: number; of: number; median: number | null };
+  mergeTime: { n: number; median: number | null; p90: number | null; bands: number[]; buckets?: number[]; before?: number | null };
+  firstReview: { n: number; of: number; median: number | null; p90?: number | null; buckets?: number[] };
   unreviewed: { n: number; of: number };
   months: { unit: "week" | "month"; from: number; opened: number[]; merged: number[]; closed: number[] } | null;
-  sizes: { size: PullSize; opened: number; merged: number; closed: number }[];
+  sizes: { size: PullSize; opened: number; merged: number; closed: number; mergeMedian?: number | null }[];
   reviewers: PullReviewerLoad[];
+  reviewersTotal?: { people: number; reviews: number };
 };
+
+export const PULL_WAIT_BUCKETS: readonly { under: number | null; label: string }[] = [
+  { under: 3600, label: "<1h" },
+  { under: 4 * 3600, label: "1–4h" },
+  { under: 12 * 3600, label: "4–12h" },
+  { under: 86_400, label: "12–24h" },
+  { under: 2 * 86_400, label: "1–2d" },
+  { under: 4 * 86_400, label: "2–4d" },
+  { under: 7 * 86_400, label: "4–7d" },
+  { under: 14 * 86_400, label: "1–2w" },
+  { under: 28 * 86_400, label: "2–4w" },
+  { under: null, label: "4w+" },
+];
+
+export type PullWaiting = { read: boolean; open: number; reviewers: { login: string; pulls: number }[]; teams: number };
+
+export type PullFileOwner = { path: string; person: PersonRef; commits: number; share: number; state: Presence };
 
 export type PullAuthor = { login: string; pulls: number };
 
@@ -425,6 +449,7 @@ export type PullInsight = {
   landed: PullLanded[];
   files: PullFileChange[];
   filesTotal: number;
+  owners?: PullFileOwner[];
   companion?: Companion | null;
 };
 
@@ -477,6 +502,10 @@ export type CodeStory = {
   years: CodeYear[];
   paths: string[];
 };
+
+export type BlameRange = { from: number; to: number; sha: string; at: number; subject: string; person: GitPerson };
+
+export type CodeBlame = { path: string; head: string; ranges: BlameRange[] };
 
 export type CodePull = { number: number; title: string | null; state: PullState | null };
 

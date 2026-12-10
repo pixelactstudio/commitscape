@@ -69,6 +69,25 @@ pub struct ReleaseSummary {
     pub quick_patches: u32,
     pub event_hours: u32,
     pub quick_days: u32,
+    pub wait: Option<WaitSpread>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct WaitSpread {
+    pub releases: u32,
+    pub commits: u32,
+    pub median: i64,
+    pub p90: i64,
+    pub longest: i64,
+    pub longest_tag: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BuildDay {
+    pub day: i64,
+    pub kinds: Vec<KindCount>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -239,6 +258,7 @@ pub struct ReleaseReport {
     pub breaking: u32,
     pub reverts: u32,
     pub pulls: Vec<NotePull>,
+    pub build_up: Vec<BuildDay>,
     pub lists: Lists,
 }
 
@@ -983,7 +1003,48 @@ impl<'i, 'a> Releasing<'i, 'a> {
             quick_patches: quick as u32,
             event_hours: (commitscape_metrics::EVENT_SECONDS / 3600) as u32,
             quick_days: QUICK_PATCH_DAYS as u32,
+            wait: self.wait_in_year(),
         }
+    }
+
+    fn wait_in_year(&self) -> Option<WaitSpread> {
+        let anchor = self.input.anchor;
+        let mut waits: Vec<i64> = Vec::new();
+        let mut releases = 0;
+        let mut longest: Option<(i64, &str)> = None;
+        for tag in self
+            .tags
+            .iter()
+            .filter(|t| self.listed(t) && t.at.is_some())
+        {
+            if tag.time > anchor || tag.time < anchor - 365 * DAY {
+                continue;
+            }
+            let Ok(r) = self.ranged(tag, None) else {
+                continue;
+            };
+            releases += 1;
+            for (_, c) in self.commits(&r.commits) {
+                if c.is_merge() {
+                    continue;
+                }
+                let wait = (tag.time - c.time).max(0);
+                waits.push(wait);
+                if longest.is_none_or(|(w, _)| wait > w) {
+                    longest = Some((wait, tag.name));
+                }
+            }
+        }
+        waits.sort_unstable();
+        let (most, tag) = longest?;
+        Some(WaitSpread {
+            releases,
+            commits: waits.len() as u32,
+            median: quantile(&waits, 0.5)?,
+            p90: quantile(&waits, 0.9)?,
+            longest: most,
+            longest_tag: tag.to_string(),
+        })
     }
 
     fn holds(
@@ -2009,6 +2070,22 @@ impl ReleaseReport {
         let (lines_added, lines_removed) = total.known(counted);
         let mut waits: Vec<i64> = made.iter().map(|c| (tag.time - c.time).max(0)).collect();
         waits.sort_unstable();
+        let mut days: BTreeMap<i64, BTreeMap<CommitKind, u32>> = BTreeMap::new();
+        for &(i, c) in &kept {
+            let at = arrival_of(input, i).unwrap_or(c.time);
+            *days
+                .entry(at.div_euclid(DAY) * DAY)
+                .or_default()
+                .entry(c.kind)
+                .or_default() += 1;
+        }
+        let build_up: Vec<BuildDay> = days
+            .iter()
+            .map(|(&day, kinds)| BuildDay {
+                day,
+                kinds: kind_counts(kinds),
+            })
+            .collect();
         let pulls: Vec<NotePull> = made
             .iter()
             .flat_map(|c| {
@@ -2056,6 +2133,7 @@ impl ReleaseReport {
                 .count() as u32,
             reverts: made.iter().filter(|c| c.kind == CommitKind::Revert).count() as u32,
             pulls,
+            build_up,
             lists: Lists::new(),
         })
     }
@@ -2891,6 +2969,29 @@ mod tests {
         );
         assert_eq!((s.patches, s.quick_patches), (1, 1));
         assert_eq!((s.event_hours, s.quick_days), (24, 7));
+    }
+
+    #[test]
+    fn a_release_builds_up_a_day_at_a_time_and_the_year_says_how_long_work_waited() {
+        let r = repo();
+        let i = input(&r, false, None);
+        let Some(one) = ReleaseReport::of(&i, None, "v1.1.0") else {
+            panic!("v1.1.0 has a range");
+        };
+        let built: u32 = one
+            .build_up
+            .iter()
+            .flat_map(|d| d.kinds.iter().map(|k| k.commits))
+            .sum();
+        assert_eq!(built, one.commits);
+        assert!(one.build_up.windows(2).all(|w| w[0].day < w[1].day));
+        assert!(one.build_up.iter().all(|d| d.day % DAY == 0));
+        let Some(wait) = Releases::of(&i).summary.wait else {
+            panic!("releases in the year");
+        };
+        assert!(wait.releases >= 1 && wait.commits >= 1);
+        assert!(wait.median <= wait.p90 && wait.p90 <= wait.longest);
+        assert!(!wait.longest_tag.is_empty());
     }
 
     #[test]

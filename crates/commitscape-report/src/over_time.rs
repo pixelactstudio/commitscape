@@ -137,20 +137,20 @@ pub struct QuarterPeople {
     pub lines: i64,
 }
 
-struct LineRule {
+pub(crate) struct LineRule {
     skipped: Vec<bool>,
     options: commitscape_metrics::Options,
 }
 
 impl LineRule {
-    fn of(a: &Analysis<'_>) -> LineRule {
+    pub(crate) fn of(a: &Analysis<'_>) -> LineRule {
         LineRule {
             skipped: skipped_files(a.index()),
             options: a.options(),
         }
     }
 
-    fn lines(&self, index: &Index, c: &CommitMeta) -> Option<(u64, u64)> {
+    pub(crate) fn lines(&self, index: &Index, c: &CommitMeta) -> Option<(u64, u64)> {
         if c.is_merge() || self.options.is_bulk(c) || c.flags.contains(CommitFlags::BLAME_IGNORED) {
             return None;
         }
@@ -581,7 +581,7 @@ pub struct SizeRange {
     pub commits: u32,
 }
 
-fn rank(sorted: &[u32], p: f64) -> u32 {
+pub(crate) fn rank(sorted: &[u32], p: f64) -> u32 {
     let at = (p * sorted.len() as f64).ceil() as usize;
     sorted.get(at.saturating_sub(1)).copied().unwrap_or(0)
 }

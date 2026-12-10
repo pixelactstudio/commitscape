@@ -19,11 +19,6 @@ export function unreleasedRow(data: Releases, time: number): ReleaseRow | null {
   return { name: UNRELEASED, time, commit: "", version: false, mainline: true, base: u.base, commits: u.commits, people: u.people, first_time: u.first_time, why_empty: null, family: data.main_family, major: null, minor: null, patch: null, pre: null, line: null, channel: null, step: null, range: "mainline", merges: 0, files: 0, lines_added: null, lines_removed: null, lines_note: null, kinds: [], scopes: [], days_since_base: u.days_since_base, wait_median_days: null, wait_p90_days: null, breaking: 0, reverts: 0, areas: [] };
 }
 
-/** The tag on view: the one named in the address when it is listed, else the newest tag with a Release range, else the newest; null with no tags. */
-export function chosenRow(rows: readonly ReleaseRow[], tag: string | undefined): ReleaseRow | null {
-  return rows.find((r) => r.name === tag) ?? rows.find((r) => r.name !== UNRELEASED && hasRange(r)) ?? rows[0] ?? null;
-}
-
 /** The tags a release can be compared with: any earlier tag when the source answers any pair (one the release does not reach is answered as diverged), else only the tag's default base. */
 export function baseChoices(rows: readonly ReleaseRow[], row: ReleaseRow, anyPair: boolean): BaseChoice[] {
   if (!hasRange(row)) return [];

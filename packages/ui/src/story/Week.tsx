@@ -1,0 +1,88 @@
+import { heatFill, HeatScale } from "../sheet/chart";
+import { useChartWidth } from "../sheet/chart";
+import { grouped, share } from "../format";
+import { WEEKDAYS } from "./time";
+
+const PARTS = [
+  { label: "Night", from: 0, to: 6 },
+  { label: "Morning", from: 6, to: 12 },
+  { label: "Afternoon", from: 12, to: 18 },
+  { label: "Evening", from: 18, to: 24 },
+] as const;
+
+/** Commits by weekday and hour on each author's own clock: a heat cell an hour, the busiest ringed, the parts of the day totalled under the columns. */
+export function WeekGrid({ week, label, gap = 2, cell = 28, parts = true, inline = false, scale = true }: { week: readonly (readonly number[])[]; label: string; gap?: number; cell?: number; parts?: boolean; inline?: boolean; scale?: boolean }) {
+  const [ref, width] = useChartWidth<HTMLDivElement>(720);
+  const gutter = 40;
+  const size = Math.max(8, Math.min(cell, (width - gutter - gap * 23) / 24));
+  const rowH = Math.min(size, cell);
+  let max = 0;
+  let busy: [number, number] = [-1, -1];
+  let total = 0;
+  week.forEach((hours, d) =>
+    hours.forEach((n, h) => {
+      total += n;
+      if (n > max) {
+        max = n;
+        busy = [d, h];
+      }
+    }),
+  );
+  const low = Math.min(...week.flatMap((h) => h.filter((n) => n > 0)), max);
+  const sum = (from: number, to: number) => week.reduce((s, hours) => s + hours.slice(from, to).reduce((a, b) => a + b, 0), 0);
+  const gridW = 24 * size + 23 * gap;
+  const h = 18 + 7 * rowH + 6 * gap;
+  return (
+    <div className="flex w-full flex-col gap-3">
+      <div ref={ref} className="w-full">
+        <svg width={gutter + gridW} height={h} role="img" aria-label={label} className="block">
+          {[0, 3, 6, 9, 12, 15, 18, 21].map((hr) => (
+            <text key={hr} x={gutter + hr * (size + gap)} y={10} className="t-tick" fill="var(--chart-tick)">
+              {`${String(hr).padStart(2, "0")}:00`}
+            </text>
+          ))}
+          {week.map((hours, d) => (
+            <g key={d}>
+              <text x={0} y={18 + d * (rowH + gap) + rowH / 2 + 4} className="t-tick" fontWeight={d === busy[0] ? 600 : 400} fill={d === busy[0] ? "var(--color-text-primary)" : "var(--chart-tick)"}>
+                {WEEKDAYS[d]}
+              </text>
+              {hours.map((n, hr) => (
+                <rect key={hr} x={gutter + hr * (size + gap)} y={18 + d * (rowH + gap)} width={size} height={rowH} rx={Math.min(4, size / 5)} fill={heatFill(n, max)}>
+                  <title>{`${WEEKDAYS[d]} ${String(hr).padStart(2, "0")}:00 · ${grouped(n)} ${n === 1 ? "commit" : "commits"}`}</title>
+                </rect>
+              ))}
+            </g>
+          ))}
+          {busy[0] >= 0 && <rect x={gutter + busy[1] * (size + gap) - 1.5} y={18 + busy[0] * (rowH + gap) - 1.5} width={size + 3} height={rowH + 3} rx={Math.min(5, size / 4)} fill="none" stroke="var(--color-text-primary)" strokeWidth={1.5} />}
+        </svg>
+        {parts && (
+          <div className="mt-2 flex" style={{ paddingInlineStart: gutter, width: gutter + gridW }}>
+            {PARTS.map((p) => (
+              <div key={p.label} className="flex flex-1 flex-col items-center gap-0.5 border-t border-(--chart-axis) pt-2" style={{ marginInline: gap }}>
+                {inline ? (
+                  <span className="t-small text-ink-3">
+                    {p.label} <span className="t-small-m text-ink">{share(sum(p.from, p.to), total)}</span>
+                  </span>
+                ) : (
+                  <>
+                    <span className="t-small text-ink-3">{p.label}</span>
+                    <span className="t-small-m text-ink">{share(sum(p.from, p.to), total)}</span>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      {scale && max > 0 && (
+        <span className="flex items-center gap-4">
+          <HeatScale low={grouped(low)} high={`${grouped(max)} ${max === 1 ? "commit" : "commits"} in an hour`} />
+          <span className="inline-flex items-center gap-1.5 t-small text-ink-3">
+            <span aria-hidden className="size-2.5 rounded-[2px]" style={{ background: "var(--heat-0)" }} />
+            none
+          </span>
+        </span>
+      )}
+    </div>
+  );
+}

@@ -24,7 +24,6 @@ const at = (path: string) => new URL(`https://commitscape.example${path}`);
 const OPEN = [
   ["GET", "/api/cards/u/alice/totals.svg"],
   ["GET", "/api/cards/u/alice/acme/ownership/standing.png?theme=dark"],
-  ["GET", "/api/cards/u/alice/wrapped/2026/wrapped.png"],
   ["GET", "/api/cards/gh/acme/ownership/hall-of-fame.svg"],
   ["GET", "/api/cards/vs/alice/bob/versus.png"],
   ["GET", "/api/cards/site/preview.png"],
@@ -53,7 +52,7 @@ const OPEN = [
   ["GET", `${OPEN_FN}?payload=x`],
 ] as const;
 
-const PAGES = ["/dashboard", "/me", "/u/alice", "/u/alice/cards", "/u/alice/work?from=2026-08-01&to=2026-08-31", "/u/alice/wrapped/2026", "/u/alice/acme/ownership", "/vs", "/vs/alice/bob", "/gh/acme/ownership?screen=people", "/gh/vercel/next.js", "/you", "/design", "/leaderboards", "/races"];
+const PAGES = ["/dashboard", "/me", "/u/alice", "/u/alice/cards", "/u/alice/work?from=2026-08-01&to=2026-08-31", "/u/alice/acme/ownership", "/vs", "/vs/alice/bob", "/gh/acme/ownership?screen=people", "/gh/vercel/next.js", "/you", "/design", "/leaderboards", "/races"];
 
 const API = ["/api/reports/acme/ownership/answer?key=x", "/api/reports/acme/ownership/commits", "/api/reports/acme/ownership/git/tree.json", "/api/reports/acme/ownership/atlas", "/api/work/u/alice/proof.md", "/api/nope", "/api/cards"];
 

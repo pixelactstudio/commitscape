@@ -128,6 +128,12 @@ export function fakeGitHub(port: number, appPublicKey: string): Promise<Server> 
       const shell = url.searchParams.get("q")?.includes('language:"Shell"');
       return send(200, { total_count: shell ? 1 : 0, incomplete_results: false, items: shell ? [{ ...recorded("acme-ownership"), language: "Shell", stargazers_count: 42 }] : [] });
     }
+    const listed = /^\/repos\/([^/]+)\/([^/]+)\/pulls$/.exec(url.pathname);
+    if (listed) {
+      const id = `${listed[1]}/${listed[2]}`.toLowerCase();
+      const open = id === "acme/ownership" && url.searchParams.get("state") === "open";
+      return send(200, open ? [{ number: 4, draft: false, state: "open", user: { login: "bob" }, requested_reviewers: [{ login: "alice" }], requested_teams: [] }] : []);
+    }
     const m = /^\/repos\/([^/]+)\/([^/?]+)(\/[a-z]+)?/.exec(url.pathname);
     if (!m) return send(404, { message: "Not Found" });
     const [, owner = "", name = "", part] = m;

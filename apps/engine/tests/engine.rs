@@ -664,6 +664,15 @@ async fn the_code_window_and_the_universe_are_answered_from_the_pack() {
         .unwrap()
         .iter()
         .all(|h| h["person"]["login"] != "bob"));
+    let owners = insight["owners"].as_array().unwrap();
+    assert_eq!(owners.len(), 2);
+    assert!(owners.iter().all(|o| {
+        let share = o["share"].as_f64().unwrap_or(0.0);
+        share > 0.0
+            && share <= 1.0
+            && o["commits"].as_u64().unwrap_or(0) >= 1
+            && o["person"]["name"].is_string()
+    }));
 }
 
 #[tokio::test]

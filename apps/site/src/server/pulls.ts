@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 import { and, count, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
-import { PULL_SIZES, PULL_STALE_DAYS, SPANS, type GitPullIndex, type PullAsk, type PullAuthor, type PullConversation, type PullDecision, type PullHeader, type PullLabel, type PullList, type PullReview, type PullReviewState, type PullRow, type PullSize, type PullSort, type PullSpan, type PullState } from "@commitscape/data";
+import { PULL_SIZES, PULL_STALE_DAYS, SPANS, type GitPullIndex, type PullAsk, type PullAuthor, type PullConversation, type PullDecision, type PullHeader, type PullLabel, type PullList, type PullReview, type PullReviewState, type PullRow, type PullSize, type PullSort, type PullSpan, type PullState, type PullWaiting } from "@commitscape/data";
 import { cachedGet, gitFileKey, now, readGitJson, schema } from "@commitscape/server";
 import { apiOf, GITHUB_TTL } from "./github";
 import { SiteError } from "./http";
@@ -238,3 +238,26 @@ export async function pullConversation(deps: Deps, viewer: Viewer, owner: string
 }
 
 
+
+/** Who is asked to review the open pull requests right now, from GitHub with the signed-in person's own token (a team counted apart), the most asked first; nothing read when no one is signed in. */
+export async function pullWaiting(deps: Deps, viewer: Viewer, owner: string, name: string): Promise<PullWaiting> {
+  const row = await readable(deps, viewer, owner, name);
+  const s = await viewer.session();
+  const token = s ? await viewer.token() : null;
+  if (!s || !token) return { read: false, open: 0, reviewers: [], teams: 0 };
+  const url = `${apiOf(deps.github)}/repos/${row.owner}/${row.name}/pulls?state=open&per_page=100`;
+  const got = await cachedGet<Gh[]>(deps.db, { url, token, scope: `user:${s.userId}`, ttl: GITHUB_TTL.pull, fetcher: deps.github.fetcher });
+  if (got.status < 200 || got.status >= 300 || !Array.isArray(got.body)) return { read: false, open: 0, reviewers: [], teams: 0 };
+  const asked = new Map<string, number>();
+  let teams = 0;
+  for (const p of got.body) {
+    if (p.draft === true) continue;
+    for (const r of (p.requested_reviewers as Gh[] | undefined) ?? []) {
+      const login = who(r)?.toLowerCase();
+      if (login) asked.set(login, (asked.get(login) ?? 0) + 1);
+    }
+    teams += ((p.requested_teams as Gh[] | undefined) ?? []).length;
+  }
+  const reviewers = [...asked.entries()].map(([login, pulls]) => ({ login, pulls })).sort((a, b) => b.pulls - a.pulls || a.login.localeCompare(b.login));
+  return { read: true, open: got.body.length, reviewers, teams };
+}

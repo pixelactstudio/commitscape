@@ -20,3 +20,4 @@ export * from "./index-seed";
 export * from "./index-commits";
 export * from "./time";
 export * from "./pulls";
+export * from "./notices";

@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PRODUCT } from "@commitscape/data";
-import { Eyebrow, Page } from "@commitscape/ui";
+import { Page } from "@commitscape/ui";
 import { AnalyticsChoice } from "#/components/Consent";
 import { FEATURES, featuresAt, REGIONS, SIGNALLED, type FeatureId, type Region } from "@commitscape/data/analytics";
 
@@ -26,11 +26,11 @@ function Privacy() {
   return (
     <Page className="pt-page-top pb-16">
       <div className="grid gap-12 lg:grid-cols-[minmax(0,42rem)_14rem] lg:justify-start lg:gap-x-24">
-        <article className="min-w-0 type-body text-primary text-pretty">
-          <header className="flex flex-col gap-4 border-b border-separator pb-8">
-            <Eyebrow className="text-brand">What we keep</Eyebrow>
-            <h1 className="m-0 type-page text-balance">What {PRODUCT} keeps, and who can read it</h1>
-            <p className="m-0 type-lead">
+        <article className="min-w-0 t-body text-ink text-pretty">
+          <header className="flex flex-col gap-4 border-b border-rule pb-8">
+            <span className="t-small-m text-brand-600">What we keep</span>
+            <h1 className="m-0 t-display text-ink text-balance">What {PRODUCT} keeps, and who can read it</h1>
+            <p className="m-0 text-[15px] leading-6 text-ink-2">
               The {PRODUCT} command reads repositories on your own machine and sends a repository nowhere unless you share it. This page is about what the Site shows about people, what it stores, what we learn from how it is used, and how to choose.
             </p>
           </header>
@@ -105,7 +105,7 @@ function Privacy() {
             </Item>
             <Item label="Your choice">
               The box in the corner the first time you visit, Usage data in <Inline to="/me">Settings</Inline>, or here, at any time:
-              <div className="mt-3 surface px-panel py-3">
+              <div className="mt-3 rounded-lg bg-sunken px-4 py-3">
                 <AnalyticsChoice />
               </div>
             </Item>
@@ -132,9 +132,9 @@ function Privacy() {
             <Item>Errors in the Site are reported to Sentry, without the request’s body, headers or cookies.</Item>
           </Part>
 
-          <p className="mt-12 mb-0 surface px-panel py-4 type-description">
+          <p className="mt-12 mb-0 rounded-lg bg-sunken px-4 py-4 t-small text-ink-2">
             The Site’s code is open, so all of this can be checked:{" "}
-            <a href="https://github.com/pixelactstudio/commitscape" className="font-medium text-primary">
+            <a href="https://github.com/pixelactstudio/commitscape" className="font-medium text-ink">
               github.com/pixelactstudio/commitscape
             </a>
             .
@@ -162,8 +162,8 @@ function Features({ ids }: { ids: readonly FeatureId[] }) {
   return (
     <ul className="m-0 mt-2 flex list-none flex-col gap-1.5 p-0">
       {ids.map((id) => (
-        <li key={id} className="type-description">
-          <span className="font-medium text-primary">{FEATURES[id].label}.</span> {FEATURES[id].says}
+        <li key={id} className="t-small text-ink-2">
+          <span className="font-medium text-ink">{FEATURES[id].label}.</span> {FEATURES[id].says}
         </li>
       ))}
     </ul>
@@ -195,10 +195,10 @@ function Contents() {
   const current = useCurrent();
   return (
     <nav aria-label="On this page" className="hidden lg:block">
-      <div className="sticky top-[calc(var(--chrome-top)+1.5rem)] flex flex-col gap-0.5 border-s border-separator">
-        <span className="type-eyebrow ps-4 pb-2">On this page</span>
+      <div className="sticky top-[calc(var(--chrome-top)+1.5rem)] flex flex-col gap-0.5 border-s border-rule">
+        <span className="t-small-m text-ink-3 ps-4 pb-2">On this page</span>
         {PARTS.map(([id, label]) => (
-          <a key={id} href={`#${id}`} aria-current={current === id ? "location" : undefined} className={`-ms-px border-s py-1 ps-4 type-description no-underline transition-colors duration-(--duration-instant) hover:text-primary ${current === id ? "border-brand font-medium text-primary" : "border-transparent"}`}>
+          <a key={id} href={`#${id}`} aria-current={current === id ? "location" : undefined} className={`-ms-px border-s py-1 ps-4 t-small text-ink-2 no-underline transition-colors duration-(--duration-instant) hover:text-ink ${current === id ? "border-data font-medium text-ink" : "border-transparent"}`}>
             {label}
           </a>
         ))}
@@ -210,7 +210,7 @@ function Contents() {
 function Part({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-(--chrome-top) pt-10">
-      <h2 id={`${id}-title`} className="m-0 pb-3 type-heading">
+      <h2 id={`${id}-title`} className="m-0 pb-3 t-h2 text-ink">
         {title}
       </h2>
       <ul className="m-0 flex list-none flex-col gap-3 p-0">{children}</ul>
@@ -220,20 +220,20 @@ function Part({ id, title, children }: { id: string; title: string; children: Re
 
 function Item({ label, children }: { label?: string; children: ReactNode }) {
   return (
-    <li className="relative ps-5 text-primary before:absolute before:start-0 before:top-[0.8em] before:size-1.5 before:rounded-full before:bg-line-strong before:content-['']">
-      {label && <strong className="font-semibold text-primary">{label}: </strong>}
+    <li className="relative ps-5 text-ink before:absolute before:start-0 before:top-[0.55em] before:size-1.5 before:rounded-full before:bg-rule-strong before:content-['']">
+      {label && <strong className="font-semibold text-ink">{label}: </strong>}
       {children}
     </li>
   );
 }
 
 function Code({ children }: { children: ReactNode }) {
-  return <code className="rounded-md border border-line bg-surface px-1.5 py-0.5 font-mono">{children}</code>;
+  return <code className="rounded-[4px] bg-sunken px-1.5 py-0.5 t-mono-m text-ink-2">{children}</code>;
 }
 
 function Inline({ to, children }: { to: "/me"; children: ReactNode }) {
   return (
-    <Link to={to} className="font-medium text-primary underline decoration-line underline-offset-4 hover:decoration-current">
+    <Link to={to} className="font-medium text-ink underline decoration-rule-strong underline-offset-4 hover:decoration-current">
       {children}
     </Link>
   );

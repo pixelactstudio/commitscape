@@ -1,12 +1,9 @@
-import type { BehindLevel, DepPriority, DepReason, Dependency, DepStatus, Severity } from "@commitscape/data";
+import type { DepPriority, DepReason, Dependency, DepStatus, Severity } from "@commitscape/data";
+import { PRIORITY, type Mark } from "../sheet/tones";
 
-export const DEP_STATUSES: readonly DepStatus[] = ["retired", "abandoned", "one_person", "quiet", "healthy", "unknown"];
+const PRIORITIES: readonly DepPriority[] = ["act", "plan", "watch", "fine", "unknown"];
 
-export const PRIORITIES: readonly DepPriority[] = ["act", "plan", "watch", "fine", "unknown"];
-
-export const LEVELS: readonly BehindLevel[] = ["major", "minor", "patch", "current", "ahead", "unknown"];
-
-export const SEVERITIES: readonly Severity[] = ["critical", "high", "medium", "low", "unknown"];
+const SEVERITIES: readonly Severity[] = ["critical", "high", "medium", "low", "unknown"];
 
 export const STATUS_WORDS: Record<DepStatus, { title: string; words: string }> = {
   retired: { title: "Retired", words: "Deprecated on its registry, or archived on GitHub" },
@@ -17,39 +14,65 @@ export const STATUS_WORDS: Record<DepStatus, { title: string; words: string }> =
   unknown: { title: "Unknown", words: "Its repository was not read: none was found, or GitHub was not asked" },
 };
 
-export const PRIORITY_WORDS: Record<DepPriority, { title: string; words: string; colour: string }> = {
-  act: { title: "Act", words: "A known vulnerability, or deprecated or archived and used at run time", colour: "var(--removed-solid)" },
-  plan: { title: "Plan", words: "Deprecated or archived in development, abandoned at run time, or two or more majors behind at run time", colour: "var(--s2)" },
-  watch: { title: "Watch", words: "Kept by one person, quiet, abandoned in development, or a major behind", colour: "var(--s4)" },
-  fine: { title: "Fine", words: "Nothing to do", colour: "var(--green-3)" },
-  unknown: { title: "Unknown", words: "Neither its upstream nor its versions are known", colour: "var(--other)" },
+export const PRIORITY_WORDS: Record<DepPriority, { title: string; words: string; tone: Mark }> = {
+  act: { title: "Act", words: "A known vulnerability, or deprecated or archived and used at run time", tone: PRIORITY.act ?? "orange" },
+  plan: { title: "Plan", words: "Deprecated or archived in development, abandoned at run time, or two or more majors behind at run time", tone: PRIORITY.plan ?? "blue" },
+  watch: { title: "Watch", words: "Kept by one person, quiet, abandoned in development, or a major behind", tone: PRIORITY.watch ?? "sky" },
+  fine: { title: "Fine", words: "Nothing to do", tone: PRIORITY.fine ?? "mist" },
+  unknown: { title: "Unknown", words: "Neither its upstream nor its versions are known", tone: "past" },
 };
 
-export const LEVEL_WORDS: Record<BehindLevel, { title: string; colour: string }> = {
-  major: { title: "Behind a major", colour: "var(--s2)" },
-  minor: { title: "Behind a minor", colour: "var(--s4)" },
-  patch: { title: "Behind a patch", colour: "var(--s7)" },
-  current: { title: "Current", colour: "var(--green-3)" },
-  ahead: { title: "Ahead of the latest", colour: "var(--s1)" },
-  unknown: { title: "Unknown", colour: "var(--other)" },
+export const SEVERITY_WORDS: Record<Severity, string> = {
+  critical: "Critical",
+  high: "High",
+  medium: "Moderate",
+  low: "Low",
+  unknown: "Not rated",
 };
 
-export const SEVERITY_WORDS: Record<Severity, { title: string; colour: string }> = {
-  critical: { title: "Critical", colour: "var(--removed-solid)" },
-  high: { title: "High", colour: "var(--s2)" },
-  medium: { title: "Medium", colour: "var(--s4)" },
-  low: { title: "Low", colour: "var(--s7)" },
-  unknown: { title: "Not rated", colour: "var(--other)" },
-};
+export type BehindColumn = "current" | "patch" | "minor" | "major" | "majors";
 
-export const AGE_WORDS: Record<string, string> = {
-  under_30_days: "Under 30 days",
-  "30_to_90_days": "30–90 days",
-  "90_to_180_days": "90–180 days",
-  "180_days_to_1_year": "180 days–1 year",
-  "1_to_2_years": "1–2 years",
-  over_2_years: "Over 2 years",
-};
+export const BEHIND_COLUMNS: readonly { key: BehindColumn; title: string }[] = [
+  { key: "current", title: "Current" },
+  { key: "patch", title: "Patches" },
+  { key: "minor", title: "Minors" },
+  { key: "major", title: "1 major" },
+  { key: "majors", title: "2 or more" },
+];
+
+/** The column of the Behind matrix a dependency falls in, or null when its versions are not known. */
+export function behindColumn(dep: Pick<Dependency, "behind">): BehindColumn | null {
+  switch (dep.behind.level) {
+    case "current":
+    case "ahead":
+      return "current";
+    case "patch":
+      return "patch";
+    case "minor":
+      return "minor";
+    case "major":
+      return dep.behind.majors >= 2 ? "majors" : "major";
+    case "unknown":
+      return null;
+  }
+}
+
+export const STATUS_ROWS: readonly DepStatus[] = ["healthy", "quiet", "one_person", "abandoned", "retired", "unknown"];
+
+/** The dependency furthest behind in time, the one longest since a newer release came out; null when none is behind. */
+export function oldestOf(packages: readonly Dependency[]): Dependency | null {
+  let best: Dependency | null = null;
+  for (const d of packages) {
+    if (d.behind.level !== "major" && d.behind.level !== "minor" && d.behind.level !== "patch") continue;
+    if (!best || (d.behind.days ?? -1) > (best.behind.days ?? -1) || ((d.behind.days ?? -1) === (best.behind.days ?? -1) && d.behind.majors > best.behind.majors)) best = d;
+  }
+  return best;
+}
+
+/** The worst severity among a dependency's known vulnerabilities, or null when it has none. */
+export function worstOf(dep: Pick<Dependency, "vulns">): Severity | null {
+  return SEVERITIES.find((s) => dep.vulns.some((v) => v.severity === s)) ?? null;
+}
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -129,8 +152,6 @@ const KEYS: Record<string, (d: Dependency) => number | string> = {
   last_commit: (d) => d.last_commit ?? 0,
 };
 
-export const SORTS = Object.keys(KEYS);
-
 /** The dependencies in the order a sort names (`field` smallest first, `-field` largest first), ties by priority then name; by priority when it names none. */
 export function sortDeps(packages: readonly Dependency[], sort: string | undefined): Dependency[] {
   const down = sort?.startsWith("-") ?? false;
@@ -143,13 +164,6 @@ export function sortDeps(packages: readonly Dependency[], sort: string | undefin
     const by = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
     return (down ? -by : by) || tie(a, b);
   });
-}
-
-/** Each ecosystem with how many direct dependencies it has, most first. */
-export function ecosystemsOf(packages: readonly Dependency[]): { ecosystem: string; count: number }[] {
-  const counts = new Map<string, number>();
-  for (const d of packages) counts.set(d.ecosystem, (counts.get(d.ecosystem) ?? 0) + 1);
-  return [...counts].map(([ecosystem, count]) => ({ ecosystem, count })).sort((a, b) => b.count - a.count || a.ecosystem.localeCompare(b.ecosystem));
 }
 
 /** Whether any registry answered: false when the dependencies were listed from the manifests alone, as `--offline` does. */

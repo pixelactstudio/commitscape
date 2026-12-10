@@ -28,6 +28,8 @@ pub mod responses;
 pub mod risk;
 #[cfg(test)]
 mod scripted;
+#[cfg(test)]
+mod story_tests;
 pub mod vitals;
 
 pub type Asked = BTreeMap<String, String>;

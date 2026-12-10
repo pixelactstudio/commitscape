@@ -8,7 +8,7 @@ import { engineOf } from "#/server/engine";
 import { commitsOnDay } from "#/server/day-commits";
 import { survivalOf } from "#/server/survival";
 import { traitsOf } from "#/server/traits";
-import { wrappedFor } from "#/server/wrapped";
+import { youWindowOf } from "#/server/you-window";
 import { deps, profileDeps, profileViewer } from "#/server/viewer";
 
 const withoutPrs = (p: Profile): Profile => ({ ...p, prs: [] });
@@ -51,12 +51,21 @@ export const getTraits = createServerFn({ method: "GET" })
   .validator(person)
   .handler(({ data }) => traitsOf(profileDeps(), profileViewer(getRequest()), data.login));
 
-/** A person's year across GitHub. */
-export const getWrapped = createServerFn({ method: "GET" })
-  .validator(person.extend({ year: z.number().int() }))
-  .handler(({ data }) => wrappedFor(profileDeps(), profileViewer(getRequest()), data.login, data.year));
 
 /** A person's commits on one day, in the public repositories the Site has read. */
 export const getDayCommits = createServerFn({ method: "GET" })
   .validator(person.extend({ day: z.number().int().min(0).max(200_000) }))
   .handler(({ data }) => commitsOnDay(deps(), data.login, data.day));
+
+/** A person's figures in a Window of 30 days, 90 days, 12 months or all time. */
+export const getYouWindow = createServerFn({ method: "GET" })
+  .validator(person.extend({ span: z.enum(["30d", "90d", "1y", "all"]) }))
+  .handler(async ({ data }) => {
+    const viewer = profileViewer(getRequest());
+    const profile = await readProfile(profileDeps(), viewer, data.login);
+    const token = await viewer.token().catch(() => null);
+    const github = profileDeps().github;
+    const fallback = github.token ?? null;
+    const used = token ?? fallback;
+    return youWindowOf(profile, data.span, used ? { api: github.api, token: used, fetcher: github.fetcher } : null);
+  });

@@ -3,6 +3,12 @@ import {
   BUILD_LARGE_QUEUE,
   BUILD_QUEUE,
   bossQueue,
+  buildNotice,
+  DIGEST_QUEUE,
+  loggingSender,
+  now,
+  sendDigests,
+  type DigestJob,
   buildJobStates,
   buildKey,
   cleanup,
@@ -150,8 +156,12 @@ async function work() {
     await boss.send(GATHER_QUEUE, { repoId }, { singletonKey: repoId });
   };
   const ctx = { db, pool, storage, cfg, app, run: engine, github, tokenSecret: env.TOKEN_SECRET, log, telemetry, queuePulls, queueCounts, queueBuild, queueAtlas, queueGather, packFormat: packFormatOf({ setting: cfg.packFormat, url: cfg.engineUrl, storage, log }), ...(saveState ? { saveState } : {}) };
-  const building = (queue: string, job: { id: string; data: BuildJob }) =>
-    inQueueSpan(job, queue, () => runJob(job.data.buildId, ctx, job.data.attempt ?? 1, { ...(job.data.userId ? { userId: job.data.userId } : {}), ...(job.data.more ? { more: job.data.more } : {}) }));
+  const notify = loggingSender(log);
+  const building = async (queue: string, job: { id: string; data: BuildJob }) => {
+    await inQueueSpan(job, queue, () => runJob(job.data.buildId, ctx, job.data.attempt ?? 1, { ...(job.data.userId ? { userId: job.data.userId } : {}), ...(job.data.more ? { more: job.data.more } : {}) }));
+    const notice = job.data.userId ? await buildNotice(db, job.data.buildId, job.data.userId).catch(() => null) : null;
+    if (notice) await notify(notice);
+  };
   await reapTimed();
   await tidyOnce();
   const reaper = setInterval(() => void reapTimed(), REAP_MINUTES * 60_000);
@@ -187,6 +197,12 @@ async function work() {
     if (!job) return;
     await gatherJob(job.data, ctx);
   });
+  await boss.work<DigestJob>(DIGEST_QUEUE, { localConcurrency: 1, batchSize: 1 }, async ([job]) => {
+    if (!job) return;
+    log(`digests ${job.data.cadence}: ${await sendDigests(db, job.data, now(), notify)} due`);
+  });
+  await boss.schedule(DIGEST_QUEUE, "0 7 * * *", { cadence: "daily" }, { key: "daily" });
+  await boss.schedule(DIGEST_QUEUE, "0 7 * * 1", { cadence: "weekly" }, { key: "weekly" });
   await boss.work<PullsJob>(PULLS_QUEUE, { localConcurrency: 1, batchSize: 1 }, async ([job]) => {
     if (!job) return;
     await site.ready();

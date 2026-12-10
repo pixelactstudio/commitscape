@@ -1,10 +1,9 @@
 import type { Identity, ProfileRepo, ProfileTotals, ProfileYear } from "./profile";
 import type { Place } from "./standings";
 import type { Achievement, Archetype } from "./traits";
-import type { Wrapped } from "./wrapped";
 import type { VersusRow, VersusSide } from "./versus";
 
-export type CardKind = "totals" | "repositories" | "survival" | "calendar" | "languages" | "standing" | "hall-of-fame" | "repo-compact" | "repo-stats" | "repo-faces" | "preview" | "versus" | "archetype" | "achievement" | "wrapped" | "wrapped-calendar";
+export type CardKind = "totals" | "repositories" | "survival" | "calendar" | "languages" | "standing" | "hall-of-fame" | "repo-compact" | "repo-stats" | "repo-faces" | "preview" | "versus" | "archetype" | "achievement";
 
 export type ProfileCardData = {
   identity: Pick<Identity, "login" | "name">;
@@ -43,4 +42,3 @@ export type ArchetypeCardData = { identity: Pick<Identity, "login" | "name">; ar
 
 export type AchievementCardData = { identity: Pick<Identity, "login" | "name">; achievement: Achievement };
 
-export type WrappedCardData = Wrapped;

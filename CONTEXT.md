@@ -285,10 +285,6 @@ _Avoid_: CODEOWNERS audit, CODEOWNERS lint.
 One short row per commit (who, when it was written and, when that was another day, when it landed, its subject line, its Commit Kind and Commit Scope, how much it changed), read a page at a time. On the Site the rows are kept in Postgres and searched there; in a Shared Report they are searched in the browser. It names people but never shows their email addresses.
 _Avoid_: log, history, search index.
 
-**Wrapped**:
-One person's year across GitHub, told as a page on the Site and a set of Cards. Its merged pull requests are counted from the pull requests read: until every one has been read it says "at least" (the Card shows a +), and with none read the Card shows the pull requests opened, which GitHub counts itself, never 0 merged.
-_Avoid_: year in review, stats, recap.
-
 **Moment**:
 One event in the project's life, on the Overview's story line: the first commit, a release, someone who made a real share of the commits joining or leaving, the busiest day, the biggest clean-up, a quiet stretch, a change of main language.
 _Avoid_: event, milestone.
@@ -324,7 +320,7 @@ _Avoid_: stale pull request, abandoned.
 ### Where it runs
 
 **Site**:
-The hosted website, for people signed in: Profiles, any public GitHub repository's Report, a person's Connected Repositories, Versus and Wrapped. Cards, Shared Reports and shared Proof of Work open without signing in. The Landing page is not part of it.
+The hosted website, for people signed in: Profiles, any public GitHub repository's Report, a person's Connected Repositories and Versus. Cards, Shared Reports and shared Proof of Work open without signing in. The Landing page is not part of it.
 _Avoid_: dashboard, cloud, platform, web app.
 
 **Landing page**:

@@ -5,19 +5,7 @@ import css from "./tokens.css?raw";
 const value = (name: string) => css.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1]?.trim();
 const kebab = (s: string) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
-function hexOf(oklch: string): string {
-  const [l, c, h] = (oklch.match(/oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)/)?.slice(1) ?? []).map(Number) as [number, number, number];
-  const a = c * Math.cos((h * Math.PI) / 180);
-  const b = c * Math.sin((h * Math.PI) / 180);
-  const L = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-  const M = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-  const S = (l - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  const linear = [4.0767416621 * L - 3.3077115913 * M + 0.2309699292 * S, -1.2684380046 * L + 2.6097574011 * M - 0.3413193965 * S, -0.0041960863 * L - 0.7034186147 * M + 1.707614701 * S];
-  const gamma = (x: number) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
-  return `#${linear.map((x) => Math.round(Math.max(0, Math.min(1, gamma(x))) * 255).toString(16).padStart(2, "0")).join("")}`;
-}
 
-const pair = (name: string) => value(name)?.match(/^light-dark\((oklch\([^)]*\)), (oklch\([^)]*\))\)$/)?.slice(1);
 
 describe("design tokens", () => {
   it("keep the type scale the same in CSS and TypeScript, with unitless line heights", () => {
@@ -63,21 +51,13 @@ describe("design tokens", () => {
     for (const [, , v] of colours) expect(v).toMatch(/^(light-dark\(|var\()/);
   });
 
-  it("keep every surface and text colour solid, on the one neutral hue", () => {
+  it("keep every surface and text colour solid in both modes", () => {
     const solid = ["bg-page", "bg-surface", "bg-raised", "bg-sunken", "bg-hover", "bg-active", "bg-inverse", "text-primary", "text-secondary", "text-tertiary", "text-disabled", "text-inverse", "border-subtle", "border-default", "border-strong"];
-    for (const name of solid) {
-      const both = pair(`color-${name}`);
-      expect(both, name).toBeDefined();
-      for (const c of both ?? []) {
-        expect(c, name).not.toContain("/");
-        const [, , chroma, hue] = c.match(/oklch\(([\d.]+) ([\d.]+)(?: ([\d.]+))?\)/) ?? [];
-        if (Number(chroma) > 0) expect(Number(hue), name).toBe(262);
-      }
-    }
+    for (const name of solid) expect(value(`color-${name}`), name).toMatch(/^light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\)$/);
   });
 
-  it("pin the brand to its exact greens", () => {
-    expect(pair("color-accent-solid")?.map(hexOf)).toEqual(["#0f7a37", "#3ccf74"]);
+  it("pin the brand to its exact purples", () => {
+    expect(value("color-accent-solid")).toBe("light-dark(#623cdb, #9479f0)");
     expect(value("color-border-focus")).toBe("var(--color-accent-solid)");
     expect(value("brand")).toBe("var(--color-accent-solid)");
   });

@@ -1,26 +1,14 @@
-import type { Route } from "../route";
+import { screenRoute, type Route } from "../route";
 
-export type CodeView = "code" | "history" | "insights";
-
-export type WindowState = "normal" | "max" | "min";
-
-export const CODE_VIEWS: readonly CodeView[] = ["code", "history", "insights"];
-
-/** Where the Code window opens a file or folder over the screen on view: `path` at HEAD (a folder ends in "/", "" or "/" is the top), and a line to show. */
+/** Where the Code screen opens a file or folder: `path` at HEAD (a folder ends in "/", "" or "/" is the top), and a line to show. */
 export function codeLink(route: Route, path: string, line?: number): Route {
-  return { ...route, code: path === "" ? "/" : path, line, view: undefined, win: route.win === "max" ? "max" : undefined };
+  return { ...screenRoute(route, "code"), code: path === "" ? "/" : path, line };
 }
 
-export const CODE_SHUT: Pick<Route, "code" | "line" | "win" | "view"> = { code: undefined, line: undefined, win: undefined, view: undefined };
-
-/** The path the Code window shows, as the tree names it: "" for the top of the repository. */
+/** The path the Code screen shows, as the tree names it: "" for the top of the repository. */
 export const codePath = (route: Pick<Route, "code">): string => (route.code === undefined || route.code === "/" ? "" : route.code.replace(/^\/+/, ""));
 
 export const isFolderPath = (path: string): boolean => path === "" || path.endsWith("/");
-
-export const windowState = (route: Pick<Route, "win">): WindowState => (route.win === "max" || route.win === "min" ? route.win : "normal");
-
-export const codeView = (route: Pick<Route, "view">): CodeView => ((CODE_VIEWS as readonly string[]).includes(route.view ?? "") ? (route.view as CodeView) : "code");
 
 export const nameOf = (path: string): string => {
   const trimmed = path.endsWith("/") ? path.slice(0, -1) : path;
@@ -64,4 +52,19 @@ export function repoPathOf(from: string, href: string): string | null {
     } else parts.push(decoded(part));
   }
   return `${parts.join("/")}${clean.endsWith("/") && parts.length > 0 ? "/" : ""}`;
+}
+
+const README = /^readme(\.(md|markdown|mdx|txt|rst))?$/i;
+
+/** The file the Code screen opens on at the top of the repository: its read-me, else its first Hotspot, else its first file. */
+export function openingFile(paths: readonly string[], hotspots: readonly string[]): string | null {
+  return paths.find((p) => !p.includes("/") && README.test(p)) ?? hotspots[0] ?? paths[0] ?? null;
+}
+
+/** The file the Code screen shows for a folder: the folder's read-me, else its first file, else the first file anywhere inside it. */
+export function folderFile(paths: readonly string[], folder: string): string | null {
+  const base = folder.endsWith("/") ? folder : `${folder}/`;
+  const inside = paths.filter((p) => p.startsWith(base));
+  const here = inside.filter((p) => !p.slice(base.length).includes("/"));
+  return here.find((p) => README.test(p.slice(base.length))) ?? here[0] ?? inside[0] ?? null;
 }

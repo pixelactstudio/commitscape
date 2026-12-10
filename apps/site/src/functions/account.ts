@@ -5,6 +5,7 @@ import { MODE_COOKIE, modeOf } from "@commitscape/ui/mode";
 import { visitorOf } from "@commitscape/data/analytics";
 import { z } from "zod";
 import { listTokens, makeToken, revokeToken } from "#/server/api-tokens";
+import { saveSettings, settingsOf } from "#/server/settings";
 import { deleteMyData, mine } from "#/server/me";
 import { deletePerson } from "#/server/posthog-people";
 import { auth, githubTokenOf } from "#/server/auth";
@@ -77,3 +78,28 @@ export const makeMyToken = createServerFn({ method: "POST" })
 export const revokeMyToken = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.string().min(1).max(100) }))
   .handler(async ({ data }) => ({ revoked: await revokeToken(db(), await changingPerson(), data.id) }));
+
+/** The signed-in person's settings, or null when nobody is signed in. */
+export const getMySettings = createServerFn({ method: "GET" }).handler(async () => {
+  const s = await auth.api.getSession({ headers: getRequest().headers });
+  return s ? settingsOf({ db: db() }, s.user.id) : null;
+});
+
+/** Saves the settings the signed-in person changed: the Window Reports open on, their clock, the digest and the Build notice. */
+export const saveMySettings = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      window: z.enum(["30d", "90d", "1y", "all"]).nullable().optional(),
+      clock: z.object({ mode: z.enum(["commits", "browser", "utc", "zone"]), zone: z.string().max(64).nullable().optional() }).optional(),
+      digest: z.enum(["off", "daily", "weekly"]).optional(),
+      buildDone: z.boolean().optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const userId = await changingPerson();
+    try {
+      return await saveSettings({ db: db() }, userId, data);
+    } catch (e) {
+      throw new SiteError(400, (e as Error).message);
+    }
+  });

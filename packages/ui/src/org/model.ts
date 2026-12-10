@@ -2,17 +2,19 @@ import type { Org, OrgRow, VitalsStatus } from "@commitscape/data";
 
 export type OrgStatus = VitalsStatus | "unread";
 
-export type OrgShow = "all" | OrgStatus;
+export type OrgShow = "all" | "active" | "quiet" | "other";
 
 export type OrgSort = "name" | "status" | "maintainers" | "bus" | "concentration" | "gone" | "commits" | "last";
 
 export type OrgOrder = { show: OrgShow; sort: OrgSort; down: boolean };
 
-export const ORG_SHOWS: readonly OrgShow[] = ["all", "active", "quiet", "abandoned", "archived", "unread"];
+export const ORG_SHOWS: readonly OrgShow[] = ["all", "active", "quiet", "other"];
 
 export const ORG_SORTS: readonly OrgSort[] = ["name", "status", "maintainers", "bus", "concentration", "gone", "commits", "last"];
 
-export const ORG_STATUS_WORDS: Record<OrgStatus, string> = { active: "Active", quiet: "Quiet", abandoned: "No commits in a year", archived: "Archived", unread: "Not read" };
+export const ORG_STATUS_WORDS: Record<OrgStatus, string> = { active: "Active", quiet: "Quiet", abandoned: "Abandoned", archived: "Archived", unread: "Not built" };
+
+export const ORG_SHOW_WORDS: Record<OrgShow, string> = { all: "All", active: "Active", quiet: "Quiet", other: "Other" };
 
 export const DEFAULT_ORDER: OrgOrder = { show: "all", sort: "commits", down: true };
 
@@ -22,6 +24,11 @@ const RANK: Record<OrgStatus, number> = { active: 4, quiet: 3, abandoned: 2, arc
 export function orgStatusOf(row: OrgRow): OrgStatus {
   if (row.archived) return "archived";
   return row.vitals?.status ?? "unread";
+}
+
+/** Which filter a Status falls under: Active, Quiet, or the rest. */
+export function showOf(status: OrgStatus): Exclude<OrgShow, "all"> {
+  return status === "active" || status === "quiet" ? status : "other";
 }
 
 /** Commits in the last 90 days, when the repository has been read. */
@@ -62,7 +69,7 @@ function keyOf(row: OrgRow, sort: OrgSort): number | string | null {
 
 /** An Org's rows for one filter, sorted by a column; rows without a value for it go last either way, and ties go by name. */
 export function orgRows(org: Org, order: OrgOrder): OrgRow[] {
-  const shown = order.show === "all" ? org.rows : org.rows.filter((r) => orgStatusOf(r) === order.show);
+  const shown = order.show === "all" ? org.rows : org.rows.filter((r) => showOf(orgStatusOf(r)) === order.show);
   const byName = (a: OrgRow, b: OrgRow) => a.name.localeCompare(b.name);
   return [...shown].sort((a, b) => {
     const x = keyOf(a, order.sort);
@@ -75,7 +82,14 @@ export function orgRows(org: Org, order: OrgOrder): OrgRow[] {
 
 /** How many rows each filter shows. */
 export function orgCounts(org: Org): Record<OrgShow, number> {
-  const counts: Record<OrgShow, number> = { all: org.rows.length, active: 0, quiet: 0, abandoned: 0, archived: 0, unread: 0 };
+  const counts: Record<OrgShow, number> = { all: org.rows.length, active: 0, quiet: 0, other: 0 };
+  for (const r of org.rows) counts[showOf(orgStatusOf(r))]++;
+  return counts;
+}
+
+/** How many rows have each Status. */
+export function statusCounts(org: Org): Record<OrgStatus, number> {
+  const counts: Record<OrgStatus, number> = { active: 0, quiet: 0, abandoned: 0, archived: 0, unread: 0 };
   for (const r of org.rows) counts[orgStatusOf(r)]++;
   return counts;
 }

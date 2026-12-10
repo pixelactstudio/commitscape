@@ -19,9 +19,9 @@ export function folderOf(path: string): string {
 export function openers(go: ScreenProps["go"], route: Route) {
   return {
     person: (id: number) => go({ screen: "people", id, tab: undefined }),
-    file: (path: string) => go({ screen: "map", path: folderOf(path), file: path }),
+    file: (path: string) => go(codeLink(route, path)),
     code: (path: string, line?: number) => go(codeLink(route, path, line)),
-    folder: (path: string) => go({ screen: "map", path, file: undefined }),
+    folder: (path: string) => go(codeLink(route, path.endsWith("/") || path === "" ? path || "/" : `${path}/`)),
     commits: (drill: Drill) => go({ screen: "commits", id: undefined, file: undefined, q: undefined, tab: undefined, ...NO_DRILL, merges: "out", ...drill }),
   };
 }

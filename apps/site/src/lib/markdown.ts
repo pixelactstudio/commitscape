@@ -18,3 +18,8 @@ export function cardSrc(url: string, format: "svg" | "png", theme: "light" | "da
   const q = query(theme, style);
   return `${url}.${format}${q ? `?${q}` : ""}`;
 }
+
+/** A Card as a Markdown image that links to its page. */
+export function imageMarkdownOf(url: string, alt: string, link: string, style = ""): string {
+  return `[![${alt}](${cardSrc(url, "svg", "light", style)})](${link})`;
+}

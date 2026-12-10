@@ -50,7 +50,62 @@ export type VersusPerson = {
   achievements: Achievement[];
   repositories: number;
   read: { prs: number; prsTotal: number; complete: boolean };
+  windows?: Record<VersusSpan, WindowTotals>;
 };
+
+export type VersusSpan = "30d" | "90d" | "1y";
+
+export const VERSUS_SPANS: Record<VersusSpan, number> = { "30d": 30, "90d": 90, "1y": 365 };
+
+export type WindowTotals = { contributions: number; activeDays: number; longestStreak: number; prsMerged: number | null; linesAdded: number | null; hoursToMerge: number | null };
+
+export type WindowView = keyof WindowTotals;
+
+export const WINDOW_VIEWS: { id: WindowView; label: string; lowerWins?: boolean }[] = [
+  { id: "contributions", label: "Contributions" },
+  { id: "prsMerged", label: "Pull requests merged" },
+  { id: "linesAdded", label: "Lines added, merged" },
+  { id: "activeDays", label: "Active days" },
+  { id: "longestStreak", label: "Longest streak" },
+  { id: "hoursToMerge", label: "Time to merge", lowerWins: true },
+];
+
+const DAY_SECONDS = 86_400;
+
+/** What a person did in the last `days` days ending at `at`: contributions, active days and the longest streak from their calendar, and pull requests merged in it with their lines and median hours to merge; the pull request numbers are null when their pull requests were not read. */
+export function windowTotals(p: Pick<Profile, "calendar" | "prs" | "read">, days: number, at: number): WindowTotals {
+  const today = Math.floor(at / DAY_SECONDS);
+  const start = today - days + 1;
+  let contributions = 0;
+  let activeDays = 0;
+  let longestStreak = 0;
+  let run = 0;
+  p.calendar.days.forEach((n, i) => {
+    if (p.calendar.firstDay + i < start) return;
+    contributions += n;
+    activeDays += n > 0 ? 1 : 0;
+    run = n > 0 ? run + 1 : 0;
+    longestStreak = Math.max(longestStreak, run);
+  });
+  if (!p.read.complete && p.prs.length === 0) return { contributions, activeDays, longestStreak, prsMerged: null, linesAdded: null, hoursToMerge: null };
+  const merged = p.prs.filter((r) => r.state === "MERGED" && r.mergedAt && Date.parse(r.mergedAt) / 1000 >= start * DAY_SECONDS);
+  const hours = merged.map((r) => (Date.parse(r.mergedAt ?? r.createdAt) - Date.parse(r.createdAt)) / 3_600_000).sort((x, y) => x - y);
+  const mid = hours.length > 0 ? ((hours[Math.floor((hours.length - 1) / 2)] ?? 0) + (hours[Math.ceil((hours.length - 1) / 2)] ?? 0)) / 2 : null;
+  return { contributions, activeDays, longestStreak, prsMerged: merged.length, linesAdded: merged.reduce((s, r) => s + r.additions, 0), hoursToMerge: mid };
+}
+
+export type WindowRow = { view: WindowView; label: string; a: number | null; b: number | null; winner: "a" | "b" | "tie" | null };
+
+/** Each Window view's winner between two people, the same way as `versusRows`: the higher number, the lower time to merge, a tie, or none when either is unknown. */
+export function windowRows(a: WindowTotals, b: WindowTotals): WindowRow[] {
+  return WINDOW_VIEWS.map((v) => {
+    const x = a[v.id];
+    const y = b[v.id];
+    let winner: WindowRow["winner"] = null;
+    if (x !== null && y !== null && !(x === 0 && y === 0)) winner = x === y ? "tie" : (x > y) !== !!v.lowerWins ? "a" : "b";
+    return { view: v.id, label: v.label, a: x, b: y, winner };
+  });
+}
 
 export type SharedWork = { prsMerged: number; commits: number; reviews: number };
 

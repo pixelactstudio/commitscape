@@ -4,7 +4,7 @@ import type { Clock } from "./clock";
 import type { Feed } from "./feed";
 import type { FrameAnswer } from "./protocol";
 
-export type FrameAsk = { from: number | null; to: number | null; solo: number | null };
+export type FrameAsk = { from: number | null; to: number | null; solo: number | null; presence: { you: number | null } | null };
 
 export class FrameRequester {
   private readonly client: AtlasClient;
@@ -12,7 +12,7 @@ export class FrameRequester {
   private readonly feed: Feed<FrameAnswer | null>;
   private readonly origin: number;
   private readonly onFrame: (f: FrameAnswer) => void;
-  private ask: FrameAsk = { from: null, to: null, solo: null };
+  private ask: FrameAsk = { from: null, to: null, solo: null, presence: null };
   private busy = false;
   private again = false;
   private key = "";
@@ -51,13 +51,13 @@ export class FrameRequester {
       return;
     }
     const c = this.clock.state.current;
-    const { from, to, solo } = this.ask;
+    const { from, to, solo, presence } = this.ask;
     const at = from !== null && to !== null ? to : c.at;
-    const key = `${Math.floor((at - this.origin) / WEEK_SECONDS)}|${from}|${solo}|${this.version}|${c.playing ? 0 : Math.round(at / 86_400)}`;
+    const key = `${Math.floor((at - this.origin) / WEEK_SECONDS)}|${from}|${solo}|${presence ? `p${presence.you}` : ""}|${this.version}|${c.playing ? 0 : Math.round(at / 86_400)}`;
     if (key === this.key) return;
     this.key = key;
     this.busy = true;
-    void this.client.ask("frame", { at, from, solo }).then((f) => {
+    void this.client.ask("frame", { at, from, solo, presence }).then((f) => {
       this.busy = false;
       this.feed.set(f);
       this.onFrame(f);

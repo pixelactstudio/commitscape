@@ -1,210 +1,126 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { IconButton } from "@astryxdesign/core/IconButton";
-import { Kbd } from "@astryxdesign/core/Kbd";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Copy, ExternalLink, FileCode, Folder, Search, X } from "lucide-react";
-import { rawPath } from "@commitscape/data";
-import { ICON } from "../design/tokens";
-import { typing } from "../keys";
+import { FileCode2 } from "lucide-react";
+import type { File as FileData, Meta, Risk } from "@commitscape/data";
+import { useLazyData } from "../data";
+import { useShortcuts } from "../keys";
 import { useGitOptional, type GitSource } from "../git/source";
-import { CODE_SHUT, codeLink, codePath, codeView, isFolderPath, nameOf, windowState, type CodeView } from "../code/address";
+import { SectionState, Skel } from "../sheet/states";
+import { codeLink, codePath, folderFile, isFolderPath, openingFile } from "../code/address";
 import { CodeApp } from "../code/CodeApp";
 import { CodeContext, type CodeCtx } from "../code/context";
 import { storyQuery, treeQuery } from "../code/data";
-import { useTabs } from "../code/tabs";
-import { CodeWindow, WINDOW_ID } from "../code/Window";
-import type { Go, Route } from "../route";
+import { riskAsked, windowOf, type Go, type Route } from "../route";
+import type { ScreenProps } from "./props";
 
-const DOCK_ID = "code-dock";
+const SPAN_DAYS: Record<string, number> = { "30d": 30, "90d": 90, "1y": 365 };
 
-let booted = false;
-
-function Dock({ name, folder, onRestore, onClose }: { name: string; folder: boolean; onRestore: () => void; onClose: () => void }) {
-  return (
-    <div id={DOCK_ID} className="fixed end-4 bottom-4 z-(--z-overlay) flex h-10 items-center gap-0.5 rounded-full border border-line bg-raised ps-1 pe-1 shadow-md">
-      <button type="button" onClick={onRestore} className="plain-button press flex h-8 max-w-64 items-center gap-2 rounded-full ps-3 pe-3 text-sm font-medium text-primary hover:bg-hover" aria-label={`Restore the Code window: ${name}`}>
-        {folder ? <Folder size={ICON.sm} className="flex-none text-secondary" aria-hidden /> : <FileCode size={ICON.sm} className="flex-none text-secondary" aria-hidden />}
-        <span className="truncate type-id">{name}</span>
-      </button>
-      <IconButton label="Close the Code window" variant="ghost" size="sm" icon={<X size={ICON.sm} aria-hidden />} onClick={onClose} />
-    </div>
-  );
+/** The start of the Window on view, in seconds: what Blame and the size chart draw in purple. */
+function sinceOf(route: Route, meta: Meta): number {
+  if (route.from !== undefined) return route.from * 86_400;
+  const days = SPAN_DAYS[windowOf({ screen: "overview", window: route.window }, meta)];
+  return days === undefined ? Number.NEGATIVE_INFINITY : meta.anchor - days * 86_400;
 }
 
-function CopyPath({ path }: { path: string }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 1500);
-    return () => clearTimeout(t);
-  }, [copied]);
-  return (
-    <>
-      <IconButton
-        label={copied ? "Path copied" : "Copy the path"}
-        tooltip={copied ? "Copied" : "Copy the path"}
-        variant="ghost"
-        size="sm"
-        icon={copied ? <Check size={ICON.sm} aria-hidden /> : <Copy size={ICON.sm} aria-hidden />}
-        onClick={() => void navigator.clipboard?.writeText(path === "" ? "/" : path).then(() => setCopied(true))}
-      />
-      <span className="sr-only" role="status">
-        {copied ? "Path copied" : ""}
-      </span>
-    </>
-  );
-}
-
-function Actions({ git, path, raw, head, onFind }: { git: GitSource; path: string; raw: string | null; head: string; onFind: () => void }) {
-  const folder = isFolderPath(path);
-  return (
-    <>
-      <button type="button" onClick={onFind} className="plain-button me-1 hidden h-7 items-center gap-2 rounded-md border border-line bg-surface ps-2 pe-1 text-xs text-secondary hover:border-line-strong hover:text-primary sm:flex" aria-keyshortcuts="Control+P Meta+P t">
-        <Search size={ICON.sm} aria-hidden />
-        Find a file
-        <Kbd keys="mod+p" />
-      </button>
-      <span className="sm:hidden">
-        <IconButton label="Find a file" variant="ghost" size="sm" icon={<Search size={ICON.sm} aria-hidden />} onClick={onFind} />
-      </span>
-      <CopyPath path={path} />
-      {!folder && raw && <IconButton label="Open the raw file" tooltip="Raw" variant="ghost" size="sm" icon={<FileCode size={ICON.sm} aria-hidden />} href={`${raw}${rawPath(path)}`} target="_blank" rel="noopener noreferrer" />}
-      <IconButton label="Open on GitHub" tooltip="Open on GitHub" variant="ghost" size="sm" icon={<ExternalLink size={ICON.sm} aria-hidden />} href={`${git.github}/${folder ? "tree" : "blob"}/${head}/${rawPath(path)}`} target="_blank" rel="noopener noreferrer" />
-    </>
-  );
-}
-
-/** The Code window over the workspace when the address opens it (`code=`), drawn by the server; minimised (`win=min`) it is a chip in the corner that stays across screens. Focus moves into it when it opens and back to what opened it when it goes. */
-export function CodeLayer({ route, go, link, repo }: { route: Route; go: Go; link: (route: Route) => string; repo: string }) {
+/** The Code screen: it opens straight to the source. The file tree with its Hotspots, the file at HEAD with Blame for the lines in view, and a strip with its facts, owners, the files it changes with and its size over time; its History a click away. A folder opens on its read-me or first file. Where it is lives in the address (`code`, `line`). */
+export function CodeScreen({ meta, route, go }: ScreenProps) {
   const git = useGitOptional();
-  useEffect(() => {
-    booted = true;
-  }, []);
-  if (!git || route.code === undefined) return null;
-  return <Layer git={git} route={route} go={go} link={link} repo={repo} />;
+  if (!git) return <SectionState icon={FileCode2} title="No files yet" text="This repository's files are read at its next Build." />;
+  return <Space git={git} meta={meta} route={route} go={go} />;
 }
 
-function Layer({ git, route, go, link, repo }: { git: GitSource; route: Route; go: Go; link: (route: Route) => string; repo: string }) {
+function Space({ git, meta, route, go }: { git: GitSource; meta: Meta; route: Route; go: Go }) {
   const path = codePath(route);
-  const state = windowState(route);
-  const view = codeView(route);
   const tree = useQuery(treeQuery(git));
   const story = useQuery(storyQuery(git, path));
-  const file = !isFolderPath(path) && story.data?.kind !== "missing" ? path : null;
-  const { tabs, close } = useTabs(repo, file);
-  const [finding, setFinding] = useState(false);
-  const opener = useRef<Element | null>(null);
-  const [focusKey, setFocusKey] = useState(0);
-  const visible = state !== "min";
-  const was = useRef(booted ? false : visible);
-  const [drawn] = useState(() => !booted);
-
+  const folder = isFolderPath(path) || story.data?.kind === "folder";
+  const file = useLazyData<FileData>(!folder && story.data?.kind === "file" ? "/api/file" : null, { window: "all", path });
+  const risk = useLazyData<Risk>("/api/risk", riskAsked({}, { window: windowOf({ screen: "risk" }, meta) }));
+  const hot = useMemo(() => new Map((risk.data?.hotspots ?? []).map((h, i) => [h.path, i + 1])), [risk.data]);
+  const first = !tree.data ? null : path === "" ? openingFile(tree.data.paths, [...hot.keys()]) : folder ? folderFile(tree.data.paths, path) : null;
   useEffect(() => {
-    if (visible && !was.current) {
-      const active = document.activeElement;
-      if (active && active !== document.body && !document.getElementById(WINDOW_ID)?.contains(active) && !document.getElementById(DOCK_ID)?.contains(active)) opener.current = active;
-      setFocusKey((k) => k + 1);
-    }
-    was.current = visible;
-  }, [visible]);
-
-  const ctx = useMemo<CodeCtx>(() => {
-    const href = (p: string, line?: number) => link(codeLink(route, p, line));
-    return {
+    if (first) go(codeLink(route, first), true);
+  }, [first, go, route]);
+  const field = useRef<HTMLInputElement>(null);
+  const [filesOpen, setFilesOpen] = useState(false);
+  const find = () => {
+    setFilesOpen(true);
+    requestAnimationFrame(() => field.current?.focus());
+  };
+  useShortcuts({ t: find });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        setFilesOpen(true);
+        requestAnimationFrame(() => field.current?.focus());
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const link = useMemo(() => (r: Route) => git.href(r), [git]);
+  const ctx = useMemo<CodeCtx>(
+    () => ({
       git,
       route,
       go,
-      repo,
+      repo: meta.name,
       path,
       tree: tree.data,
       raw: story.data?.raw ?? tree.data?.raw ?? null,
       head: story.data?.head ?? tree.data?.head ?? git.status.head,
-      open: (p, line) => {
-        const next = codeLink(route, p, line);
-        go({ code: next.code, line: next.line, view: route.view === "code" ? undefined : isFolderPath(p) === isFolderPath(path) ? route.view : undefined, win: next.win });
-      },
-      href,
+      open: (p, line) => go({ ...codeLink(route, p, line), view: undefined }),
+      href: (p, line) => link(codeLink(route, p, line)),
       link,
-    };
-  }, [git, route, go, repo, path, tree.data, story.data, link]);
-
-  const restoreFocus = useCallback((to: "opener" | "dock") => {
-    requestAnimationFrame(() => {
-      const target = to === "dock" ? document.querySelector<HTMLElement>(`#${DOCK_ID} button`) : opener.current instanceof HTMLElement && opener.current.isConnected ? opener.current : document.querySelector<HTMLElement>("main h1, h1");
-      target?.focus({ preventScroll: true });
-    });
-  }, []);
-  const shut = () => {
-    go(CODE_SHUT);
-    restoreFocus("opener");
-  };
-  const minimise = () => {
-    go({ win: "min" });
-    restoreFocus("dock");
-  };
-  const onKey = (e: KeyboardEvent<HTMLElement>) => {
-    if (e.defaultPrevented) return;
-    const mod = e.metaKey || e.ctrlKey;
-    if ((mod && e.key.toLowerCase() === "p" && !e.altKey) || (e.key === "t" && !mod && !e.altKey && !typing(e.target))) {
-      e.preventDefault();
-      setFinding(true);
-    } else if (e.key === "Escape" && !finding) {
-      e.preventDefault();
-      minimise();
-    }
-  };
-  const name = path === "" ? repo.split("/").pop() ?? repo : nameOf(path);
-  const head = ctx.head;
+    }),
+    [git, route, go, meta.name, path, tree.data, story.data, link],
+  );
   return (
     <CodeContext value={ctx}>
-      {state === "min" && <Dock name={name} folder={isFolderPath(path)} onRestore={() => go({ win: undefined })} onClose={shut} />}
-      <CodeWindow
-        state={state}
-        name="the Code window"
-        focusKey={focusKey}
-        drawn={drawn}
-        onClose={shut}
-        onMinimise={minimise}
-        onToggleMax={() => go({ win: state === "max" ? undefined : "max" }, true)}
-        onKey={onKey}
-        title={
-          <>
-            <span className="hidden flex-none text-secondary sm:inline">{repo.split("/").pop()}</span>
-            <span className="hidden flex-none text-tertiary sm:inline" aria-hidden>
-              —
-            </span>
-            <span className="sr-only sm:hidden">{repo} — </span>
-            <span className="min-w-0 truncate type-id" dir="auto" title={path === "" ? undefined : path}>
-              {path === "" ? "/" : path}
-            </span>
-          </>
-        }
-        actions={<Actions git={git} path={path} raw={ctx.raw} head={head} onFind={() => setFinding(true)} />}
-      >
-        <CodeApp
-          story={story.data}
-          failed={story.isError ? () => void story.refetch() : null}
-          treeFailed={tree.isError ? () => void tree.refetch() : null}
-          path={path}
-          view={view}
-          onView={(v: CodeView) => go({ view: v === "code" ? undefined : v }, true)}
-          line={route.line}
-          onLine={(line) => go({ line }, true)}
-          tabs={tabs}
-          onCloseTab={(p) => {
-            const next = close(p);
-            if (p === path) ctx.open(next ?? path.slice(0, path.lastIndexOf("/") + 1));
-          }}
-          finding={finding}
-          setFinding={setFinding}
-        />
-      </CodeWindow>
+      <CodeApp
+        story={story.data}
+        failed={story.isError ? () => void story.refetch() : null}
+        treeFailed={tree.isError ? () => void tree.refetch() : null}
+        path={path}
+        folder={folder}
+        line={route.line}
+        onLine={(line) => go({ line }, true)}
+        hot={hot}
+        file={file.data}
+        fileFailed={file.error !== null}
+        since={sinceOf(route, meta)}
+        field={field}
+        filesOpen={filesOpen}
+        setFilesOpen={setFilesOpen}
+      />
     </CodeContext>
   );
 }
 
-/** Stands in for the Code window in the list of screen skeletons: the window draws its own loading states. */
+/** The Code screen while it loads: the tree, the file bar and lines of text, and the strip, in their places. */
 export function CodeSkeleton() {
-  return <Skeleton height={320} />;
+  return (
+    <div aria-busy className="flex w-full flex-col lg:h-[calc(100dvh-53px)] lg:flex-row">
+      <div className="hidden flex-col gap-3 bg-panel px-2.5 py-3 lg:flex lg:w-[224px]">
+        <Skel h={28} />
+        {Array.from({ length: 14 }, (_, i) => (
+          <Skel key={i} w={`${40 + ((i * 23) % 40)}%`} h={11} />
+        ))}
+      </div>
+      <div className="hidden w-px bg-rule lg:block" />
+      <div className="flex min-w-0 flex-1 flex-col gap-3 px-4 py-4">
+        <Skel w={160} h={16} />
+        {Array.from({ length: 18 }, (_, i) => (
+          <Skel key={i} w={`${15 + ((i * 41) % 60)}%`} h={10} />
+        ))}
+      </div>
+      <div className="hidden w-px bg-rule lg:block" />
+      <div className="hidden flex-col gap-3 px-[18px] py-4 lg:flex lg:w-[256px]">
+        {Array.from({ length: 6 }, (_, i) => (
+          <Skel key={i} h={12} />
+        ))}
+      </div>
+    </div>
+  );
 }

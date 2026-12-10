@@ -71,7 +71,6 @@
 }
 .scene-stage > * { position: relative; }
 .mini { box-shadow: var(--shadow-md); }
-.wrapped-stage { background: var(--gradient-wrapped); }
 .cards-mini { background-color: var(--c-bg); color: var(--c-text); border-color: var(--c-border); transition: background-color var(--t) var(--ease-out), color var(--t) var(--ease-out), border-color var(--t) var(--ease-out); }
 .cards-mini-muted { color: var(--c-muted); transition: color var(--t) var(--ease-out); }
 .cards-mini-accent { color: var(--c-accent); transition: color var(--t) var(--ease-out); }

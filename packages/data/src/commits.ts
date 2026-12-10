@@ -44,6 +44,7 @@ export type CommitRow = {
   files: number;
   added: number | null;
   removed: number | null;
+  scope?: string | null;
 };
 
 export type CommitPage = {
@@ -221,6 +222,7 @@ export function listPager(list: Omit<CommitList, "landed"> & { landed?: number[]
         files: list.files[i] ?? 0,
         added: list.added[i] ?? null,
         removed: list.removed[i] ?? null,
+        scope: list.scopes?.[list.scope?.[i] ?? -1] ?? null,
       };
     });
     const last = page.at(-1);

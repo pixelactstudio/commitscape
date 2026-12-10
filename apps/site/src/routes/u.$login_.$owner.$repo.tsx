@@ -1,24 +1,18 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
-import { Icon } from "@astryxdesign/core/Icon";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { Spinner } from "@astryxdesign/core/Spinner";
+import { useState } from "react";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { ArrowRight, BookMarked, Hourglass, Play, Trophy, UserRound } from "lucide-react";
-import { FAILURE_WORDS, PRODUCT, type Lookup, type View } from "@commitscape/data";
-import { avatarUrl, Chip, compact, date, Face, hallOfFameCardSize, Leaderboard, NextUp, Page, Panel, PlaceCards, STANDING_CARD_SIZE, topLine, placesFor, viewsOf } from "@commitscape/ui";
-import { ICON } from "@commitscape/ui/design";
-import { Nothing } from "@commitscape/ui/motion";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { ArrowDown, ArrowUp, BookMarked, Play, Trophy, UserRound } from "lucide-react";
+import { FAILURE_WORDS, PRODUCT, VIEWS, type Lookup, type StandingRow, type Standings, type View } from "@commitscape/data";
+import { compact, date, grouped, hallOfFameCardSize, many, Leaderboard, placesFor, STANDING_CARD_SIZE, topLine, viewsOf } from "@commitscape/ui";
+import { Avatar, Button, Columns, Meter, PersonCell, Rows, SecHead, Section, SectionState, Signed, Skel, SkelRows, Tr } from "@commitscape/ui/sheet";
 import { startBuild } from "#/functions/repos";
-import { Section } from "#/components/Boundary";
-import { Missing } from "#/components/Missing";
+import { Section as Part } from "#/components/Boundary";
 import { ShareButton } from "#/components/ShareDialog";
-import { useHydrated } from "#/lib/hydrated";
+import { YouSpace } from "#/components/YouSpace";
 import { lookupQuery, profileLookupQuery, running, standingsQuery } from "#/lib/queries";
 
 export const Route = createFileRoute("/u/$login_/$owner/$repo")({
+  staticData: { frame: "you" },
   loader: async ({ params, context }) => {
     const [lookup, repo] = await Promise.all([
       context.queryClient.ensureQueryData(profileLookupQuery(params.login)),
@@ -50,56 +44,62 @@ type Where = { login: string; owner: string; repo: string; name: string };
 function PersonInRepository() {
   const { login, owner, repo } = Route.useParams();
   const { data: lookup } = useSuspenseQuery(profileLookupQuery(login));
-  if (lookup.status === "hidden") return <Missing title="No Standing here" words="This person has chosen to stay out of comparisons." back={{ label: `${owner}/${repo}`, href: `/gh/${owner}/${repo}` }} />;
-  if (lookup.status !== "ok") return <Missing title={`No one called @${login}`} words="GitHub has no person by that name." back={{ label: `${owner}/${repo}`, href: `/gh/${owner}/${repo}` }} />;
+  if (lookup.status !== "ok")
+    return (
+      <YouSpace title="Standing">
+        <Section last>
+          <SectionState title={lookup.status === "hidden" ? "No Standing here" : `No one called @${login}`} text={lookup.status === "hidden" ? "This person has chosen to stay out of comparisons." : "GitHub has no person by that name."} action={{ label: `${owner}/${repo}`, href: `/gh/${owner}/${repo}` }} minHeight={360} />
+        </Section>
+      </YouSpace>
+    );
   const where = { login: lookup.identity.login, owner, repo, name: lookup.identity.name ?? lookup.identity.login };
   return (
-    <>
-      <section className="face-backdrop relative overflow-hidden border-b border-line" style={{ "--face": `url(${avatarUrl(where.login, 64)})` } as CSSProperties}>
-        <Page className="flex flex-col gap-6 pt-page-top pb-8 md:flex-row md:items-end md:justify-between">
-          <div className="flex min-w-0 items-center gap-5">
-            <span className="relative flex flex-none">
-              <Face login={where.login} name={where.name} size={80} wide={96} edge="body" lift="md" />
-              <span className="absolute -end-1 -bottom-1 flex">
-                <Face login={owner} name={owner} size={36} wide={40} shape="rounded" edge="body" />
-              </span>
-            </span>
-            <div className="flex min-w-0 flex-col gap-2">
-              <span className="type-eyebrow">Standing</span>
-              <h1 tabIndex={-1} className="m-0 type-page [overflow-wrap:anywhere] outline-offset-4">
-                <Link to="/u/$login" params={{ login: where.login }} className="text-primary no-underline hover:underline">
-                  {where.name}
-                </Link>
-                <span className="font-normal text-secondary"> in </span>
-                <Link to="/gh/$owner/$repo" params={{ owner, repo }} className="text-primary no-underline hover:underline">
-                  {owner}/{repo}
-                </Link>
-              </h1>
-              <Section
-                fallback={
-                  <div className="h-11 sm:h-7">
-                    <Skeleton height="100%" width="min(24rem, 100%)" radius={4} />
-                  </div>
-                }
-              >
-                <Headline {...where} />
-              </Section>
-            </div>
+    <YouSpace
+      title="Standing"
+      actions={
+        <>
+          <Part quiet fallback={null}>
+            <Share {...where} />
+          </Part>
+          <Button icon={BookMarked} href={`/gh/${owner}/${repo}`}>
+            Repository
+          </Button>
+        </>
+      }
+    >
+      <Section className="lg:items-center">
+        <div className="flex min-w-0 items-center gap-4">
+          <Avatar login={where.login} name={where.name} size={56} />
+          <div className="flex min-w-0 flex-col gap-1">
+            <h2 className="m-0 t-display text-ink [overflow-wrap:anywhere]">
+              <a href={`/u/${where.login}`} className="text-ink no-underline hover:underline">
+                {where.name}
+              </a>
+              <span className="font-normal text-ink-3"> in </span>
+              <a href={`/gh/${owner}/${repo}`} className="text-ink no-underline hover:underline">
+                <span className="font-normal text-ink-3">{owner} / </span>
+                {repo}
+              </a>
+            </h2>
+            <Part quiet fallback={<Skel w={260} h={14} />}>
+              <Headline {...where} />
+            </Part>
           </div>
-          <div className="flex flex-wrap gap-cluster">
-            <Section fallback={null}>
-              <Share {...where} />
-            </Section>
-            <Button label="Repository" variant="secondary" icon={<Icon icon={BookMarked} size="sm" />} href={`/gh/${owner}/${repo}`} />
-          </div>
-        </Page>
-      </section>
-      <Page className="flex flex-col gap-gutter pt-8 pb-section">
-        <Section fallback={<BodySkeleton />}>
-          <Standing {...where} />
-        </Section>
-      </Page>
-    </>
+        </div>
+      </Section>
+      <Part fallback={<Loading />}>
+        <Standing {...where} />
+      </Part>
+    </YouSpace>
+  );
+}
+
+function Loading() {
+  return (
+    <Section last className="lg:flex-col!">
+      <SkelRows n={2} avatar={false} />
+      <SkelRows n={6} />
+    </Section>
   );
 }
 
@@ -110,28 +110,19 @@ function useRepository(owner: string, repo: string): Lookup {
 function Headline(where: Where) {
   const found = useRepository(where.owner, where.repo);
   if (found.report) return <Place {...where} />;
-  if (running(found))
-    return (
-      <Chip tone="brand" icon={<Spinner size="sm" />} className="w-fit">
-        Reading its history now
-      </Chip>
-    );
+  if (running(found)) return <span className="t-body text-ink-2">Reading its history now.</span>;
   if (found.status !== "ok") return null;
-  return (
-    <Chip tone="quiet" icon={<Hourglass size={ICON.xs} aria-hidden />} className="w-fit">
-      Not read by {PRODUCT} yet
-    </Chip>
-  );
+  return <span className="t-body text-ink-3">Not read by {PRODUCT} yet.</span>;
 }
 
 function Place({ login, owner, repo }: Where) {
   const { data: standings } = useSuspenseQuery(standingsQuery(owner, repo, login));
   const row = standings.people.find((r) => r.login?.toLowerCase() === login.toLowerCase());
   const top = row ? topLine(standings, placesFor(standings, row.key)) : null;
-  if (!top) return null;
+  if (!top) return <span className="t-body text-ink-3">Read {date(standings.repo.builtAt)}.</span>;
   return (
-    <span className="inline-flex w-fit max-w-full items-start gap-1.5 rounded-lg border border-brand-line bg-brand-soft px-2.5 py-1 type-caption font-medium text-brand text-pretty">
-      <Trophy size={ICON.sm} aria-hidden className="mt-0.5 flex-none" />
+    <span className="inline-flex items-center gap-1.5 t-body-m text-brand-600">
+      <Trophy size={14} aria-hidden />
       {top}
     </span>
   );
@@ -159,41 +150,11 @@ function ShareStanding({ login, name, owner, repo }: Where) {
   );
 }
 
-function BodySkeleton() {
-  return (
-    <>
-      <div className="grid grid-cols-2 gap-gutter md:grid-cols-3 lg:grid-cols-5">
-        {[0, 1, 2, 3, 4].map((i) => (
-          <Skeleton key={i} height={150} index={i} radius={4} />
-        ))}
-      </div>
-      <Skeleton height={72} radius={4} />
-      <Skeleton height={20 * 53 + 120} radius={4} />
-    </>
-  );
-}
-
 function Standing(where: Where) {
   const found = useRepository(where.owner, where.repo);
   if (found.report) return <Body {...where} />;
   return <NotRead found={found} {...where} />;
 }
-
-function WayOut({ login, name, owner, repo, tone = "secondary" }: Where & { tone?: "secondary" | "ghost" }) {
-  return (
-    <>
-      <Button label={`${name}’s profile`} variant={tone} icon={<Icon icon={UserRound} size="sm" />} href={`/u/${login}`} />
-      <Button label={`${owner}/${repo}`} variant={tone} icon={<Icon icon={BookMarked} size="sm" />} href={`/gh/${owner}/${repo}`} />
-    </>
-  );
-}
-
-const STEP_WORDS: Record<string, string> = {
-  queued: "Waiting for its turn: Builds run one at a time.",
-  cloning: "Fetching its history from GitHub.",
-  reading: "Reading every commit, who made it, and the lines each one changed.",
-  uploading: "Storing its Report.",
-};
 
 function NotRead({ found, ...where }: Where & { found: Lookup }) {
   const { owner, repo, name } = where;
@@ -203,83 +164,80 @@ function NotRead({ found, ...where }: Where & { found: Lookup }) {
     onSuccess: (next) => queryClient.setQueryData(lookupQuery(owner, repo).queryKey, next),
   });
   const full = `${owner}/${repo}`;
-  const profile = <Button label={`${name}’s profile`} variant="secondary" icon={<Icon icon={UserRound} size="sm" />} href={`/u/${where.login}`} />;
-  if (found.status === "not_found")
-    return (
-      <Boxed>
-        <Nothing title={`GitHub shows no repository called ${full}`} words={`${FAILURE_WORDS.not_found} There is nothing to rank ${name} in.`} action={<Actions>{profile}</Actions>} />
-      </Boxed>
-    );
-  if (found.status === "private")
-    return (
-      <Boxed>
-        <Nothing title={`${full} is private`} words={FAILURE_WORDS.private} action={<Actions><WayOut {...where} /></Actions>} />
-      </Boxed>
-    );
-  if (running(found) && found.build) return <Building build={found.build} {...where} />;
+  const state = (title: string, text: string, action?: { label: string; onClick?: () => void; href?: string }, kind: "empty" | "error" = "empty") => (
+    <Section last>
+      <SectionState kind={kind} title={title} text={text} action={action} minHeight={320} />
+    </Section>
+  );
+  if (found.status === "not_found") return state(`GitHub shows no repository called ${full}`, `${FAILURE_WORDS.not_found} There is nothing to rank ${name} in.`, { label: `${name}’s Profile`, href: `/u/${where.login}` });
+  if (found.status === "private") return state(`${full} is private`, FAILURE_WORDS.private, { label: `${name}’s Profile`, href: `/u/${where.login}` });
+  if (running(found)) return state(`Reading ${full}`, `${name}’s place in it shows here by itself when it is done; you can leave this page open.`, { label: "Watch it on the repository page", href: `/gh/${owner}/${repo}` });
   const failed = found.build?.state === "failed" && found.build.reason ? found.build.reason : null;
+  if (build.error) return state("The Build could not start", build.error.message, undefined, "error");
   return (
-    <div className="flex flex-col gap-gutter">
-      {build.error && <Banner status="error" title={build.error.message} />}
-      {failed && !found.canBuild && <Banner status={failed === "paused" ? "info" : "warning"} title={FAILURE_WORDS[failed]} />}
-      <Boxed>
-        <Nothing
-          title={`${PRODUCT} has not read ${full} yet`}
-          words={`Once its history is read, ${name}’s place in it shows here: commits, lines changed, pull requests merged, reviews and the lines of theirs that still run. Most repositories take under a minute.`}
-          action={
-            <Actions>
-              {found.canBuild && <Button label={`Read ${full}`} variant="primary" icon={<Icon icon={Play} size="sm" />} isLoading={build.isPending} onClick={() => build.mutate()} />}
-              <WayOut {...where} />
-            </Actions>
-          }
-        />
-      </Boxed>
-    </div>
+    <Section last>
+      <SectionState
+        icon={Play}
+        title={`${PRODUCT} has not read ${full} yet`}
+        text={failed && !found.canBuild ? FAILURE_WORDS[failed] : `Once its history is read, ${name}’s place in it shows here. Most repositories take under a minute.`}
+        action={found.canBuild ? { label: build.isPending ? "Starting…" : `Read ${full}`, onClick: () => build.mutate() } : { label: `${name}’s Profile`, href: `/u/${where.login}` }}
+        minHeight={320}
+      />
+    </Section>
   );
 }
 
-function Boxed({ children }: { children: ReactNode }) {
-  return <div className="surface px-4">{children}</div>;
-}
+const valueOf = (r: StandingRow, v: View): number | null => r[v];
 
-function Actions({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap justify-center gap-cluster pt-1">{children}</div>;
-}
-
-function useSince(from: number): number | null {
-  const hydrated = useHydrated();
-  const [at, setAt] = useState(() => Math.floor(Date.now() / 1000));
-  useEffect(() => {
-    const t = setInterval(() => setAt(Math.floor(Date.now() / 1000)), 1000);
-    return () => clearInterval(t);
-  }, []);
-  return hydrated ? Math.max(0, at - from) : null;
-}
-
-function Building({ build, ...where }: Where & { build: NonNullable<Lookup["build"]> }) {
-  const { owner, repo, name } = where;
-  const since = useSince(build.requestedAt);
-  const step = build.state === "queued" ? "queued" : (build.step ?? "reading");
+function Places({ standings, row }: { standings: Standings; row: StandingRow }) {
+  const places = placesFor(standings, row.key);
   return (
-    <Panel
-      title={`Reading ${owner}/${repo}`}
-      description={`${name}’s place in it shows here by itself when it is done; you can leave this page open.`}
-      actions={
-        <Chip icon={<Spinner size="sm" />} className="tnum">
-          <span className="text-secondary" aria-live="off">{since === null ? " " : since >= 60 ? `${Math.floor(since / 60)} min ${String(since % 60).padStart(2, "0")} s` : `${since} s`}</span>
-        </Chip>
-      }
-    >
-      <div className="flex flex-col gap-stack">
-        <p className="m-0 flex items-center gap-2 type-body" aria-live="polite">
-          {STEP_WORDS[step] ?? STEP_WORDS.reading}
-        </p>
-        <div className="flex flex-wrap gap-cluster">
-          <Button label="Watch it on the repository page" variant="secondary" icon={<Icon icon={ArrowRight} size="sm" />} href={`/gh/${owner}/${repo}`} />
-          <Button label={`${name}’s profile`} variant="ghost" icon={<Icon icon={UserRound} size="sm" />} href={`/u/${where.login}`} />
-        </div>
-      </div>
-    </Panel>
+    <Columns>
+      {viewsOf(standings).map((v) => {
+        const p = places.find((x) => x.view === v.id);
+        const value = valueOf(row, v.id);
+        return (
+          <div key={v.id} className="flex min-w-0 flex-1 flex-col gap-1.5" title={v.why}>
+            <span className="t-small text-ink-3">{v.label}</span>
+            {p ? (
+              <span className="t-figure-l tabular-nums">
+                <span className={p.place === 1 ? "text-brand-600" : "text-ink"}>#{p.place}</span>
+                <span className="t-small text-ink-3"> of {grouped(p.of)}</span>
+              </span>
+            ) : (
+              <span className="t-figure-l text-ink-4">–</span>
+            )}
+            <Meter value={p ? p.of - p.place + 1 : 0} max={p?.of ?? 1} label={`${v.label}: place`} />
+            <span className="t-small text-ink-2 tabular-nums">{value !== null ? `${v.id === "surviving" || v.id === "linesAdded" ? compact(value) : grouped(value)} ${value === 1 ? v.unit[0] : v.unit[1]}` : v.id === "surviving" && row.survivingStatus === "counting" ? "Counting" : "None"}</span>
+          </div>
+        );
+      })}
+    </Columns>
+  );
+}
+
+function Neighbours({ standings, row, view }: { standings: Standings; row: StandingRow; view: View }) {
+  const mine = valueOf(row, view);
+  const unit = VIEWS.find((v) => v.id === view)?.unit ?? ["", ""];
+  if (mine === null || mine <= 0) return null;
+  const valued = standings.people.filter((r) => (valueOf(r, view) ?? 0) > 0 && r.key !== row.key);
+  const ahead = valued.filter((r) => (valueOf(r, view) ?? 0) > mine).sort((a, b) => (valueOf(a, view) ?? 0) - (valueOf(b, view) ?? 0))[0];
+  const behind = valued.filter((r) => (valueOf(r, view) ?? 0) < mine).sort((a, b) => (valueOf(b, view) ?? 0) - (valueOf(a, view) ?? 0))[0];
+  if (!ahead && !behind) return null;
+  const line = (r: StandingRow, up: boolean) => (
+    <Tr href={r.login ? `/u/${r.login}/${standings.repo.owner}/${standings.repo.name}` : undefined}>
+      {up ? <ArrowUp size={16} aria-hidden className="shrink-0 text-ink-3" /> : <ArrowDown size={16} aria-hidden className="shrink-0 text-ink-3" />}
+      <span className="flex-1">
+        <PersonCell login={r.login} name={r.name} size={24} />
+      </span>
+      <span className="t-small text-ink-2 tabular-nums">{many(Math.abs((valueOf(r, view) ?? 0) - mine), unit[0], unit[1])} {up ? "ahead" : "behind"}</span>
+    </Tr>
+  );
+  return (
+    <Rows>
+      {ahead ? line(ahead, true) : <Tr><span className="t-body-m text-brand-600">Nobody ahead: first in this view.</span></Tr>}
+      {behind ? line(behind, false) : <Tr><span className="t-small text-ink-3">Nobody behind in this view.</span></Tr>}
+    </Rows>
   );
 }
 
@@ -288,32 +246,41 @@ function Body(where: Where) {
   const { data: standings } = useSuspenseQuery(standingsQuery(owner, repo, login));
   const row = standings.people.find((r) => r.login?.toLowerCase() === login.toLowerCase());
   const [view, setView] = useState<View>(() => viewsOf(standings)[0]?.id ?? "commits");
+  const label = VIEWS.find((v) => v.id === view)?.label ?? "";
   return (
     <>
       {row ? (
         <>
-          <PlaceCards standings={standings} row={row} />
-          <NextUp standings={standings} row={row} view={view} />
-          <p className="m-0 type-caption">
-            {row.first ? `First commit ${date(row.first)}, last ${date(row.last ?? row.first)}. ` : ""}
-            {row.linesAdded !== null ? `+${compact(row.linesAdded)} −${compact(row.linesRemoved ?? 0)} lines changed, lockfiles, generated files and bulk commits left out.` : ""}
-          </p>
+          <Section className="lg:flex-col! lg:gap-5!">
+            <SecHead title="Their place in each view" sub="Counted from the top; those tied share the higher place. Never combined into one score." />
+            <Places standings={standings} row={row} />
+            <p className="m-0 flex flex-wrap items-center gap-x-2 t-small text-ink-3">
+              {row.first ? `First commit ${date(row.first)}, last ${date(row.last ?? row.first)}.` : ""}
+              {row.linesAdded !== null && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Signed added={row.linesAdded} removed={row.linesRemoved ?? 0} short /> lines changed, lockfiles, generated files and bulk commits left out.
+                </span>
+              )}
+            </p>
+          </Section>
+          <Section>
+            <div className="flex w-full flex-col gap-3 lg:w-[560px]">
+              <SecHead title="Next to them" sub={`Who is just ahead and just behind in ${label.toLowerCase()}.`} />
+              <Neighbours standings={standings} row={row} view={view} />
+            </div>
+          </Section>
         </>
       ) : (
-        <Boxed>
-          <Nothing
-            compact
-            title={`${name} has no commits, pull requests or reviews in ${standings.repo.owner}/${standings.repo.name} that ${PRODUCT} has read`}
-            words={`Read ${date(standings.repo.builtAt)}. Commits are tied to @${login} through the email GitHub knows for them; ones made under another email show under that name below.`}
-            action={
-              <Actions>
-                <WayOut {...where} tone="ghost" />
-              </Actions>
-            }
-          />
-        </Boxed>
+        <Section>
+          <SectionState icon={UserRound} title={`${name} has nothing here that ${PRODUCT} has read`} text={`Read ${date(standings.repo.builtAt)}. Commits are tied to @${login} through the email GitHub knows for them; ones made under another email show under that name below.`} minHeight={200} />
+        </Section>
       )}
-      {standings.people.length > 0 && <Leaderboard standings={standings} focus={login} view={view} onView={setView} />}
+      {standings.people.length > 0 && (
+        <Section last className="lg:flex-col! lg:gap-4!">
+          <SecHead title="Everyone" sub={`${owner} / ${repo}, place by place in the view chosen.`} />
+          <Leaderboard standings={standings} focus={login} view={view} onView={setView} />
+        </Section>
+      )}
     </>
   );
 }

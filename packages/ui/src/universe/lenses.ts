@@ -1,5 +1,5 @@
 export const LENSES = [
-  { value: "holder", label: "Who holds it" },
+  { value: "holder", label: "Holder" },
   { value: "role", label: "Role" },
   { value: "stale", label: "Staleness" },
   { value: "language", label: "Language" },

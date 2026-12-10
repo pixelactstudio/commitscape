@@ -99,9 +99,29 @@ const prs = [
   pr(1, "MERGED", "acme/ownership", "2026-03-01T00:00:00Z", "2026-03-01T01:00:00Z", 30, 3),
 ];
 
+function needsFor(requested: string) {
+  if (!requested.includes("review-requested:alice")) return { requested: { nodes: [] }, mine: { nodes: [] } };
+  const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  return {
+    requested: { nodes: [{ number: 6, title: "Count the rockets on launch", url: "https://github.com/acme/ownership/pull/6", createdAt: ago(5), updatedAt: ago(2), isDraft: false, repository: { nameWithOwner: "acme/ownership" }, author: { login: "bob" } }] },
+    mine: {
+      nodes: [{ number: 4, title: "Change 4", url: "https://github.com/acme/ownership/pull/4", updatedAt: ago(20), isDraft: false, reviewDecision: "CHANGES_REQUESTED", repository: { nameWithOwner: "acme/ownership" }, latestReviews: { nodes: [{ state: "CHANGES_REQUESTED", submittedAt: ago(20), author: { login: "bob" } }] } }],
+    },
+  };
+}
+
 /** GitHub's GraphQL API as the Site's Profiles ask it, answered by hand. */
 export function graphqlAnswer(query: string, variables: Record<string, unknown>): unknown {
   const login = String(variables.login ?? "").toLowerCase();
+  if (query.includes("requested: search(")) return { data: needsFor(String(variables.r ?? "")) };
+  if (query.includes("w: contributionsCollection(")) {
+    const from = String(variables.from ?? "").slice(0, 10);
+    const to = String(variables.to ?? "").slice(0, 10);
+    const merged = login === "alice" ? prs.filter((p) => p.mergedAt && p.mergedAt.slice(0, 10) >= from && p.mergedAt.slice(0, 10) <= to).length : 0;
+    const share = login === "alice" ? Math.min(1, (Date.parse(to) - Date.parse(from)) / (365 * 86_400_000)) : 0;
+    const w = { totalCommitContributions: Math.round(21 * share), totalPullRequestReviewContributions: Math.round(5 * share), totalIssueContributions: Math.round(2 * share), restrictedContributionsCount: Math.round(7 * share) };
+    return { data: { user: login === "alice" || login === "bob" || QUIET[login] ? { w } : null, merged: { issueCount: merged } } };
+  }
   if (query.includes("u0: user(")) {
     const counts: Record<string, [number, number, number, number]> = { alice: [3, 5, 21, 40], bob: [5, 2, 40, 61], carol: [1, 9, 4, 12] };
     const data: Record<string, unknown> = {};
@@ -125,6 +145,7 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
     if (login === "acme") return { data: { repositoryOwner: { __typename: "Organization", login: "acme", databaseId: 2002, name: "Acme", avatarUrl: "http://127.0.0.1/acme.png", description: "Rockets", createdAt: "2018-01-01T00:00:00Z" } } };
     return { data: { repositoryOwner: null }, errors: [{ type: "NOT_FOUND", message: "Could not resolve to a User" }] };
   }
+  if (query.includes("blame(path: $path)")) return { data: { repository: { object: blameOf(String(variables.owner ?? ""), String(variables.name ?? ""), String(variables.oid ?? ""), String(variables.path ?? "")) } } };
   if (query.includes("repository(owner: $owner, name: $name)")) {
     const name = String(variables.name ?? "");
     const fields: Record<string, unknown> = {};
@@ -163,4 +184,53 @@ export function commitSearch(q: string): unknown {
     { sha: "3".repeat(40), html_url: "https://github.com/acme/private-thing/commit/333", commit: { message: "Quiet fix", author: { date: "2026-08-05T10:00:00Z" } }, repository: { full_name: "acme/private-thing", private: true } },
   ];
   return { total_count: items.length, items };
+}
+
+function gitDirOf(owner: string, name: string): string {
+  const id = `${owner}/${name}`.toLowerCase();
+  const pair = (process.env.E2E_REMOTES ?? "").split(",").find((p) => p.slice(0, p.indexOf("=")).toLowerCase() === id);
+  return pair ? pair.slice(pair.indexOf("=") + 1) : resolve(fixtures, name);
+}
+
+/** A file's blame at a commit as GitHub's GraphQL API gives it, read from the repository with `git blame`. */
+export function blameOf(owner: string, name: string, oid: string, path: string): { blame: { ranges: unknown[] } } | null {
+  let text: string;
+  try {
+    text = execFileSync("git", ["-C", gitDirOf(owner, name), "blame", "--porcelain", oid, "--", path], { encoding: "utf8", maxBuffer: 64 << 20 });
+  } catch {
+    return null;
+  }
+  const commits = new Map<string, { at: string; name: string; email: string; summary: string }>();
+  const ranges: { startingLine: number; endingLine: number; oid: string }[] = [];
+  let current = "";
+  for (const line of text.split("\n")) {
+    const head = /^([0-9a-f]{40}) \d+ (\d+)(?: (\d+))?$/.exec(line);
+    if (head) {
+      current = head[1] ?? "";
+      if (!commits.has(current)) commits.set(current, { at: "", name: "", email: "", summary: "" });
+      if (head[3]) {
+        const from = Number(head[2]);
+        const last = ranges.at(-1);
+        if (last && last.oid === current && last.endingLine === from - 1) last.endingLine = from + Number(head[3]) - 1;
+        else ranges.push({ startingLine: from, endingLine: from + Number(head[3]) - 1, oid: current });
+      }
+      continue;
+    }
+    const c = commits.get(current);
+    if (!c) continue;
+    if (line.startsWith("author ")) c.name = line.slice(7);
+    else if (line.startsWith("author-mail ")) c.email = line.slice(12).replace(/[<>]/g, "").toLowerCase();
+    else if (line.startsWith("committer-time ")) c.at = new Date(Number(line.slice(15)) * 1000).toISOString();
+    else if (line.startsWith("summary ")) c.summary = line.slice(8);
+  }
+  const loginOf = (email: string) => (email.startsWith("alice@") ? "alice" : email.startsWith("bob@") ? "bob" : email.includes("carol@") ? "carol" : null);
+  return {
+    blame: {
+      ranges: ranges.map((r) => {
+        const c = commits.get(r.oid);
+        const login = loginOf(c?.email ?? "");
+        return { startingLine: r.startingLine, endingLine: r.endingLine, commit: { oid: r.oid, committedDate: c?.at ?? "", messageHeadline: c?.summary ?? "", author: { name: c?.name ?? null, user: login ? { login } : null } } };
+      }),
+    },
+  };
 }

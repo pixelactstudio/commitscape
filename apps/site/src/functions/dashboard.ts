@@ -4,12 +4,15 @@ import { z } from "zod";
 import { auth, githubTokenOf } from "#/server/auth";
 import { db } from "#/server/context";
 import { dashboardOf } from "#/server/dashboard";
+import { engineOf } from "#/server/engine";
+import { needsOf } from "#/server/needs";
+import { reportEntry } from "#/server/repos";
 import { env } from "#/server/env";
 import { SiteError } from "#/server/http";
 import { loginOf } from "#/server/logins";
 import { mine } from "#/server/me";
 import { choosePrivate, privateReposOf } from "#/server/private-work";
-import { profileDeps } from "#/server/viewer";
+import { deps, profileDeps, viewerOf } from "#/server/viewer";
 
 async function signedIn() {
   const request = getRequest();
@@ -39,3 +42,18 @@ export const setPrivateWork = createServerFn({ method: "POST" })
     await choosePrivate(db(), who.login, data.repo, data.show);
     return privateReposOf(db(), who.login);
   });
+
+/** What waits on the signed-in person across their repositories, most pressing first: review requests and reviews on their pull requests from GitHub, vulnerable dependencies where they are a Maintainer, and Hotspots they work in whose main owner is Gone. */
+export const getNeeds = createServerFn({ method: "GET" }).handler(async () => {
+  const who = await signedIn();
+  if (!who.login) return { items: [], github: "not_asked" as const, repos: [], failed: [] };
+  const login = who.login;
+  const request = getRequest();
+  const viewer = viewerOf(request);
+  const d = deps();
+  const listed = who.token ? await mine(profileDeps(), who.userId, who.user, who.token, env.GITHUB_APP_SLUG).catch(() => null) : null;
+  const connected = listed ? (await dashboardOf(profileDeps(), listed, null)).repositories.filter((r) => r.builtAt !== null).map((r) => `${r.owner}/${r.name}`) : [];
+  const worked = (await engineOf(d, { ...viewer, login: async () => login }, login).catch(() => ({ repos: [] }))).repos.map((r) => `${r.owner}/${r.name}`);
+  const gh = who.token ? { api: d.github.api, token: who.token, fetcher: d.github.fetcher } : null;
+  return needsOf({ gh, read: (owner, name, key) => reportEntry(d, viewer, owner, name, key, false) }, login, [...connected, ...worked]);
+});

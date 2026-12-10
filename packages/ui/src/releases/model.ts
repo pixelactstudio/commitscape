@@ -1,110 +1,120 @@
-import type { ReleaseRow, ReleaseSummary } from "@commitscape/data";
-import { hasRange, UNRELEASED } from "./picker";
+import type { KindCount, ReleaseRow } from "@commitscape/data";
+import type { Tone } from "../sheet/tones";
+import { STEP } from "../sheet/tones";
 
-export const CHARTED = 40;
+export const DAY = 86_400;
 
-export const KIND_ORDER = ["features", "fixes", "docs", "refactors", "tests", "performance", "style", "build and CI", "chores", "reverts", "other"] as const;
+export const YEAR = 365 * DAY;
 
-export const KIND_COLOUR: Record<string, string> = {
-  features: "var(--s1)",
-  fixes: "var(--s2)",
-  docs: "var(--s4)",
-  refactors: "var(--s3)",
-  tests: "var(--s5)",
-  performance: "var(--s7)",
-  style: "var(--s6)",
-  "build and CI": "var(--s8)",
-  chores: "var(--ink-3)",
-  reverts: "var(--removed-solid)",
-  other: "var(--other)",
-};
+export type StepKey = "major" | "minor" | "patch" | "pre";
 
-export type Measure = "commits" | "lines" | "people";
-
-export const MEASURES: { value: Measure; label: string }[] = [
-  { value: "commits", label: "Commits" },
-  { value: "lines", label: "Lines Changed" },
-  { value: "people", label: "People" },
-];
-
-/** The measure the address names for the size chart, commits when it names none. */
-export function measureOf(by: string | undefined): Measure {
-  return by === "lines" || by === "people" ? by : "commits";
+/** A tag's step for its mark and badge: its own step, a pre-release as "pre", and a first stable release, which has no step, as a minor. */
+export function stepOf(r: Pick<ReleaseRow, "step" | "channel">): StepKey {
+  if (r.channel === "pre-release") return "pre";
+  return r.step ?? "minor";
 }
 
-/** The listed tags a chart draws: the newest ones with a Release range, at most `most`, oldest first so time runs left to right. */
-export function charted(rows: readonly ReleaseRow[], most = CHARTED): ReleaseRow[] {
-  return rows
-    .filter((r) => r.name !== UNRELEASED && hasRange(r))
-    .slice(0, most)
-    .reverse();
+export const STEP_WORDS: Record<StepKey, string> = { major: "Major", minor: "Minor", patch: "Patch", pre: "Pre-release" };
+
+/** The colour a step is drawn in. */
+export function stepTone(step: StepKey): Tone {
+  return STEP[step] ?? "slate";
 }
 
-export type YearPoint = { key: string; label: string; stable: number; pre_release: number; stable_tags: number; pre_release_tags: number };
+/** Whether a step's diamond is filled (majors and minors) or hollow (patches and pre-releases). */
+export const filled = (step: StepKey): boolean => step === "major" || step === "minor";
 
-/** Release events per year, every year from the first to the last with a tag, a year with none as zero. */
-export function yearPoints(summary: ReleaseSummary | null | undefined): YearPoint[] {
-  const years = summary?.years ?? [];
-  const first = years[0]?.year;
-  const last = years.at(-1)?.year;
-  if (first === undefined || last === undefined) return [];
-  const by = new Map(years.map((y) => [y.year, y]));
-  const out: YearPoint[] = [];
-  for (let y = first; y <= last; y++) {
-    const e = by.get(y);
-    out.push({ key: String(y), label: String(y), stable: e?.stable ?? 0, pre_release: e?.pre_release ?? 0, stable_tags: e?.stable_tags ?? 0, pre_release_tags: e?.pre_release_tags ?? 0 });
+/** The version tags of the main family, newest first: stable only, or with the pre-releases. */
+export function listed(tags: readonly ReleaseRow[], withPre: boolean): ReleaseRow[] {
+  return tags.filter((t) => t.version && (withPre || t.channel !== "pre-release")).sort((a, b) => b.time - a.time);
+}
+
+/** The stable tags made in the span `[from, to]`, oldest first. */
+export function inSpan(tags: readonly ReleaseRow[], from: number, to: number): ReleaseRow[] {
+  return tags.filter((t) => t.version && t.channel !== "pre-release" && t.time > from && t.time <= to).sort((a, b) => a.time - b.time);
+}
+
+/** The middle value of a list, or null for none. */
+export function median(values: readonly number[]): number | null {
+  if (values.length === 0) return null;
+  const s = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 === 1 ? (s[mid] ?? null) : Math.round(((s[mid - 1] ?? 0) + (s[mid] ?? 0)) / 2);
+}
+
+export type KindSplit = { feature: number; fix: number; other: number };
+
+/** A release's commits as features, fixes and the rest, for the small bar in the list. */
+export function splitOf(kinds: readonly KindCount[]): KindSplit {
+  let feature = 0;
+  let fix = 0;
+  let other = 0;
+  for (const k of kinds) {
+    if (k.kind === "features") feature += k.commits;
+    else if (k.kind === "fixes") fix += k.commits;
+    else other += k.commits;
+  }
+  return { feature, fix, other };
+}
+
+/** Days as words: "1 day", "21 days", "3 hours" under a day. */
+export function waitWords(seconds: number): string {
+  if (seconds < DAY) {
+    const h = Math.max(1, Math.round(seconds / 3600));
+    return `${h} ${h === 1 ? "hour" : "hours"}`;
+  }
+  const d = Math.round(seconds / DAY);
+  return `${d.toLocaleString("en")} ${d === 1 ? "day" : "days"}`;
+}
+
+/** How long ago something was, as a reader says it: "today", "yesterday", "5 days ago", "3 months ago". */
+export function ago(seconds: number, now: number): string {
+  const days = Math.floor((now - seconds) / DAY);
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  if (days < 45) return `${days} days ago`;
+  if (days < 365) return `${Math.round(days / 30)} months ago`;
+  const y = Math.round((days / 365) * 10) / 10;
+  return `${y} ${y === 1 ? "year" : "years"} ago`;
+}
+
+export type BuildPoint = { day: number; total: number; parts: { kind: string; value: number }[] };
+
+/** A release building up a day at a time: for each day from its base to its tag, the commits that had reached main by then, by Kind. */
+export function buildUp(days: readonly { day: number; kinds: readonly KindCount[] }[], kinds: readonly string[], from: number, to: number): BuildPoint[] {
+  const start = Math.floor(from / DAY) * DAY;
+  const end = Math.floor(to / DAY) * DAY;
+  const by = new Map(days.map((d) => [d.day, d.kinds]));
+  const running = new Map<string, number>(kinds.map((k) => [k, 0]));
+  const out: BuildPoint[] = [];
+  const first = Math.min(start, days[0]?.day ?? start);
+  for (let d = first; d <= Math.max(end, days.at(-1)?.day ?? end) && out.length < 4000; d += DAY) {
+    for (const k of by.get(d) ?? []) running.set(k.kind, (running.get(k.kind) ?? 0) + k.commits);
+    const parts = kinds.map((k) => ({ kind: k, value: running.get(k) ?? 0 }));
+    out.push({ day: d, total: parts.reduce((s, p) => s + p.value, 0), parts });
   }
   return out;
 }
 
-/** The Commit Kinds the charted releases hold, in the Kinds' own order. */
-export function kindsIn(rows: readonly ReleaseRow[]): string[] {
-  const seen = new Set(rows.flatMap((r) => (r.kinds ?? []).filter((k) => k.commits > 0).map((k) => k.kind)));
-  const known: string[] = KIND_ORDER.filter((k) => seen.has(k));
-  return [...known, ...[...seen].filter((k) => !known.includes(k)).sort()];
-}
+export type Note = { text: string; pull: number | null };
 
-/** The release lines a list of tags holds, highest version first. */
-export function linesOf(rows: readonly ReleaseRow[]): string[] {
-  const lines = new Map<string, [number, number]>();
-  for (const r of rows) if (r.line && !lines.has(r.line)) lines.set(r.line, [r.major ?? 0, r.minor ?? 0]);
-  return [...lines.entries()].sort(([, a], [, b]) => b[0] - a[0] || b[1] - a[1]).map(([l]) => l);
-}
-
-/** The items listed under one heading of a release's Markdown notes, each without its leading dash. */
-export function noteItems(notes: string, heading: string): string[] {
-  const out: string[] = [];
-  let inside = false;
-  for (const line of notes.split("\n")) {
-    if (line.startsWith("### ")) {
-      inside = line.slice(4).trim() === heading;
-      continue;
+/** The notes Markdown as groups of plain items: each `### Title` with its `- item` lines, links reduced to their words, the commit link dropped and the pull request kept as a number. */
+export function notesOf(markdown: string): { title: string; items: Note[] }[] {
+  const out: { title: string; items: Note[] }[] = [];
+  for (const line of markdown.split("\n")) {
+    if (line.startsWith("### ")) out.push({ title: line.slice(4).trim(), items: [] });
+    else if (line.startsWith("- ") && out.length > 0) {
+      let text = line.slice(2);
+      const pr = /\[#(\d+)\]\([^)]*\)|#(\d+)/.exec(text);
+      text = text
+        .replace(/\s*\(\[[0-9a-f]{7,40}\]\([^)]*\)\)\s*$/, "")
+        .replace(/\s*\([0-9a-f]{7,40}\)\s*$/, "")
+        .replace(/\s*\((?:\[#\d+\]\([^)]*\)|#\d+)\)/g, "")
+        .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+        .replace(/\\([\\*_<[\]~])/g, "$1");
+      out.at(-1)?.items.push({ text, pull: pr ? Number(pr[1] ?? pr[2]) : null });
     }
-    if (inside && line.startsWith("- ")) out.push(line.slice(2));
   }
-  return out;
+  return out.filter((g) => g.items.length > 0 && !/^thank/i.test(g.title));
 }
 
-/** The note lines that are reverts of a commit outside the release, the revert named and the commit it reverts. */
-export function revertingItems(notes: string): string[] {
-  return notes.split("\n").filter((l) => l.startsWith("- ") && /, reverting [0-9a-f]{7,40}$/.test(l)).map((l) => l.slice(2));
-}
-
-export type HeldAsk = { sha: string } | { pull: number } | null;
-
-/** What the "which release holds it" box asks for: a pull request by `#123` or a bare number of up to six digits, else a commit by a sha of at least seven hex digits; null for anything else. */
-export function heldAsk(text: string | undefined): HeldAsk {
-  const t = (text ?? "").trim().toLowerCase();
-  const named = /^(?:#|pr\s*#?|pull\s*#?)(\d{1,9})$/.exec(t);
-  if (named) return { pull: Number(named[1]) };
-  if (/^\d{1,6}$/.test(t)) return { pull: Number(t) };
-  if (/^[0-9a-f]{7,40}$/.test(t)) return { sha: t };
-  return null;
-}
-
-/** Days as a short number with its unit, one decimal under ten. */
-export function daysText(days: number | null | undefined): string {
-  if (days === null || days === undefined) return "—";
-  const shown = days < 10 ? Math.round(days * 10) / 10 : Math.round(days);
-  return `${shown.toLocaleString("en")} ${shown === 1 ? "day" : "days"}`;
-}

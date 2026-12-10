@@ -1,0 +1,36 @@
+import { expect, test } from "vitest";
+import type { Profile } from "@commitscape/data";
+import { calendarSlice, youWindowOf } from "./you-window";
+
+const DAY = 86_400;
+const days = Array.from({ length: 800 }, (_, i) => (i % 2 === 0 ? 1 : 0));
+const profile = {
+  identity: { login: "alice" },
+  fetchedAt: 20_000 * DAY,
+  scope: "self",
+  calendar: { firstDay: 20_000 - 799, days },
+  totals: { commits: 30, prsMerged: 3, reviews: 5, issues: 2 },
+} as unknown as Profile;
+
+test("a span takes the calendar's last days and the same number just before them", () => {
+  const year = calendarSlice(profile, "1y");
+  expect(year.days).toHaveLength(365);
+  expect(year.before).toHaveLength(365);
+  expect(year.firstDay).toBe(20_000 - 364);
+  expect(calendarSlice(profile, "all").before).toBeNull();
+});
+
+test("all time reads the Profile's totals; a shorter span asks GitHub for exactly its days, and says nothing it was not told", async () => {
+  const all = await youWindowOf(profile, "all", null);
+  expect(all).toMatchObject({ span: "all", contributions: 400, activeDays: 400, commits: 30, prsMerged: 3, reviews: 5, read: "profile", before: null });
+  let asked: Record<string, unknown> = {};
+  const fetcher = (async (_url: string, init: RequestInit) => {
+    asked = (JSON.parse(String(init.body)) as { variables: Record<string, unknown> }).variables;
+    return Response.json({ data: { user: { w: { totalCommitContributions: 12, totalPullRequestReviewContributions: 4, totalIssueContributions: 1 } }, merged: { issueCount: 2 } } });
+  }) as unknown as typeof fetch;
+  const month = await youWindowOf(profile, "30d", { api: "http://github.test", token: "t", fetcher });
+  expect(month).toMatchObject({ commits: 12, reviews: 4, issues: 1, prsMerged: 2, days: 30, read: "github" });
+  expect(String(asked.q)).toContain("is:merged author:alice merged:");
+  const silent = await youWindowOf(profile, "30d", null);
+  expect(silent).toMatchObject({ commits: null, reviews: null, prsMerged: null, contributions: 15 });
+});

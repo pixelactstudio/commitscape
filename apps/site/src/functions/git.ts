@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { branchInsight, folderLast, gitStatus, pathHistory } from "#/server/git";
+import { branchConflicts } from "#/server/branch-conflicts";
 import { deps, viewerOf } from "#/server/viewer";
 
 const repo = z.object({ owner: z.string().min(1).max(100), repo: z.string().min(1).max(100) });
@@ -25,3 +26,8 @@ export const getFolderLast = createServerFn({ method: "GET" })
 export const getBranchInsight = createServerFn({ method: "GET" })
   .validator(repo.extend({ position: z.number().int().min(0).max(100_000) }))
   .handler(({ data }) => branchInsight(deps(), viewerOf(getRequest()), data.owner, data.repo, data.position));
+
+/** Likely conflicts across every open branch at once, each file once with the branches that change it. */
+export const getBranchConflicts = createServerFn({ method: "GET" })
+  .validator(repo)
+  .handler(({ data }) => branchConflicts(deps(), viewerOf(getRequest()), data.owner, data.repo));

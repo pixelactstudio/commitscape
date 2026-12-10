@@ -63,7 +63,11 @@ describe("the pull request numbers of a Window", () => {
     expect(stats.mergeTime.bands).toEqual([1, 1, 1, 1, 0]);
     expect(stats.mergeTime.median).toBe((5 * HOUR + 3 * DAY) / 2);
     expect(stats.mergeTime.p90).toBeCloseTo(3 * DAY + (10 * DAY - 3 * DAY) * 0.7, 0);
-    expect(stats.firstReview).toEqual({ n: 2, of: 6, median: 6 * HOUR });
+    expect(stats.firstReview).toMatchObject({ n: 2, of: 6, median: 6 * HOUR });
+    expect(stats.firstReview.buckets?.reduce((a, b) => a + b, 0)).toBe(2);
+    expect(stats.firstReview.p90).toBeGreaterThanOrEqual(6 * HOUR);
+    expect(stats.mergeTime.buckets?.reduce((a, b) => a + b, 0)).toBe(4);
+    expect(stats.mergeTime.buckets).toHaveLength(10);
     expect(stats.unreviewed).toEqual({ n: 2, of: 4 });
   });
 
@@ -82,6 +86,9 @@ describe("the pull request numbers of a Window", () => {
   test("buckets sizes and ranks who reviewed the most", async () => {
     const stats = await pullStats(await stored(), viewer(), "acme", "rocket", { window: "all" }, AT);
     expect(stats.sizes.map((s) => [s.size, s.opened])).toEqual([["xs", 0], ["s", 6], ["m", 0], ["l", 1], ["xl", 1]]);
+    expect(stats.sizes.find((s) => s.size === "xs")?.mergeMedian).toBeNull();
+    expect(stats.sizes.find((s) => s.size === "s")?.mergeMedian).toBeGreaterThan(0);
+    expect(stats.reviewersTotal).toEqual({ people: 2, reviews: 8 });
     expect(stats.reviewers).toEqual([
       { login: "cy", pulls: 2, reviews: 5, median: (20 * HOUR + HOUR) / 2 },
       { login: "bob", pulls: 2, reviews: 3, median: (2 * HOUR + 10 * HOUR) / 2 },

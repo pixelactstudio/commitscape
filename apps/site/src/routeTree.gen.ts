@@ -13,7 +13,6 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as SplatRouteImport } from './routes/$'
 import { Route as CompareRouteImport } from './routes/compare'
 import { Route as DashboardRouteImport } from './routes/dashboard'
-import { Route as DesignRouteImport } from './routes/design'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as MeRouteImport } from './routes/me'
 import { Route as PrivacyRouteImport } from './routes/privacy'
@@ -21,7 +20,6 @@ import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as YouRouteImport } from './routes/you'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
-import { Route as ApiReportsCatalogRouteImport } from './routes/api/reports/catalog'
 import { Route as ApiTelemetryRouteImport } from './routes/api/telemetry'
 import { Route as IngestSplatRouteImport } from './routes/ingest.$'
 import { Route as OrgOwnerRouteImport } from './routes/org.$owner'
@@ -30,6 +28,7 @@ import { Route as ULoginRouteImport } from './routes/u.$login'
 import { Route as VsIndexRouteImport } from './routes/vs.index'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiGithubWebhooksRouteImport } from './routes/api/github/webhooks'
+import { Route as ApiReportsCatalogRouteImport } from './routes/api/reports/catalog'
 import { Route as ApiSharesIndexRouteImport } from './routes/api/shares/index'
 import { Route as ApiSharesIdRouteImport } from './routes/api/shares/$id'
 import { Route as GhOwnerRepoRouteImport } from './routes/gh.$owner.$repo'
@@ -39,7 +38,6 @@ import { Route as VsABRouteImport } from './routes/vs.$a.$b'
 import { Route as ApiCardsSiteFileRouteImport } from './routes/api/cards/site/$file'
 import { Route as ULoginOwnerRepoRouteImport } from './routes/u.$login_.$owner.$repo'
 import { Route as ULoginWorkIdRouteImport } from './routes/u.$login_.work_.$id'
-import { Route as ULoginWrappedYearRouteImport } from './routes/u.$login_.wrapped.$year'
 import { Route as ApiCardsULoginFileRouteImport } from './routes/api/cards/u/$login/$file'
 import { Route as ApiReportsOwnerRepoAnswerRouteImport } from './routes/api/reports/$owner/$repo/answer'
 import { Route as ApiReportsOwnerRepoAtlasRouteImport } from './routes/api/reports/$owner/$repo/atlas'
@@ -51,7 +49,6 @@ import { Route as ApiCardsVsABFileRouteImport } from './routes/api/cards/vs/$a/$
 import { Route as ApiReportsOwnerRepoBlobShaRouteImport } from './routes/api/reports/$owner/$repo/blob/$sha'
 import { Route as ApiReportsOwnerRepoGitFileRouteImport } from './routes/api/reports/$owner/$repo/git/$file'
 import { Route as ApiCardsULoginOwnerRepoFileRouteImport } from './routes/api/cards/u/$login/$owner/$repo/$file'
-import { Route as ApiCardsULoginWrappedYearFileRouteImport } from './routes/api/cards/u/$login/wrapped/$year/$file'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -71,11 +68,6 @@ const CompareRoute = CompareRouteImport.update({
 const DashboardRoute = DashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DesignRoute = DesignRouteImport.update({
-  id: '/design',
-  path: '/design',
   getParentRoute: () => rootRouteImport,
 } as any)
 const McpRoute = McpRouteImport.update({
@@ -111,11 +103,6 @@ const ApiSplatRoute = ApiSplatRouteImport.update({
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiReportsCatalogRoute = ApiReportsCatalogRouteImport.update({
-  id: '/api/reports/catalog',
-  path: '/api/reports/catalog',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiTelemetryRoute = ApiTelemetryRouteImport.update({
@@ -156,6 +143,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 const ApiGithubWebhooksRoute = ApiGithubWebhooksRouteImport.update({
   id: '/api/github/webhooks',
   path: '/api/github/webhooks',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiReportsCatalogRoute = ApiReportsCatalogRouteImport.update({
+  id: '/api/reports/catalog',
+  path: '/api/reports/catalog',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiSharesIndexRoute = ApiSharesIndexRouteImport.update({
@@ -201,11 +193,6 @@ const ULoginOwnerRepoRoute = ULoginOwnerRepoRouteImport.update({
 const ULoginWorkIdRoute = ULoginWorkIdRouteImport.update({
   id: '/u/$login_/work_/$id',
   path: '/u/$login/work/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ULoginWrappedYearRoute = ULoginWrappedYearRouteImport.update({
-  id: '/u/$login_/wrapped/$year',
-  path: '/u/$login/wrapped/$year',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiCardsULoginFileRoute = ApiCardsULoginFileRouteImport.update({
@@ -269,19 +256,12 @@ const ApiCardsULoginOwnerRepoFileRoute =
     path: '/api/cards/u/$login/$owner/$repo/$file',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiCardsULoginWrappedYearFileRoute =
-  ApiCardsULoginWrappedYearFileRouteImport.update({
-    id: '/api/cards/u/$login/wrapped/$year/$file',
-    path: '/api/cards/u/$login/wrapped/$year/$file',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/compare': typeof CompareRoute
   '/dashboard': typeof DashboardRoute
-  '/design': typeof DesignRoute
   '/mcp': typeof McpRoute
   '/me': typeof MeRoute
   '/privacy': typeof PrivacyRoute
@@ -289,7 +269,6 @@ export interface FileRoutesByFullPath {
   '/you': typeof YouRoute
   '/api/$': typeof ApiSplatRoute
   '/api/health': typeof ApiHealthRoute
-  '/api/reports/catalog': typeof ApiReportsCatalogRoute
   '/api/telemetry': typeof ApiTelemetryRoute
   '/ingest/$': typeof IngestSplatRoute
   '/org/$owner': typeof OrgOwnerRoute
@@ -298,6 +277,7 @@ export interface FileRoutesByFullPath {
   '/vs/': typeof VsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/github/webhooks': typeof ApiGithubWebhooksRoute
+  '/api/reports/catalog': typeof ApiReportsCatalogRoute
   '/api/shares/$id': typeof ApiSharesIdRoute
   '/gh/$owner/$repo': typeof GhOwnerRepoRoute
   '/u/$login/cards': typeof ULoginCardsRoute
@@ -307,7 +287,6 @@ export interface FileRoutesByFullPath {
   '/api/cards/site/$file': typeof ApiCardsSiteFileRoute
   '/u/$login/$owner/$repo': typeof ULoginOwnerRepoRoute
   '/u/$login/work/$id': typeof ULoginWorkIdRoute
-  '/u/$login/wrapped/$year': typeof ULoginWrappedYearRoute
   '/api/cards/u/$login/$file': typeof ApiCardsULoginFileRoute
   '/api/reports/$owner/$repo/answer': typeof ApiReportsOwnerRepoAnswerRoute
   '/api/reports/$owner/$repo/atlas': typeof ApiReportsOwnerRepoAtlasRoute
@@ -319,14 +298,12 @@ export interface FileRoutesByFullPath {
   '/api/reports/$owner/$repo/blob/$sha': typeof ApiReportsOwnerRepoBlobShaRoute
   '/api/reports/$owner/$repo/git/$file': typeof ApiReportsOwnerRepoGitFileRoute
   '/api/cards/u/$login/$owner/$repo/$file': typeof ApiCardsULoginOwnerRepoFileRoute
-  '/api/cards/u/$login/wrapped/$year/$file': typeof ApiCardsULoginWrappedYearFileRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/compare': typeof CompareRoute
   '/dashboard': typeof DashboardRoute
-  '/design': typeof DesignRoute
   '/mcp': typeof McpRoute
   '/me': typeof MeRoute
   '/privacy': typeof PrivacyRoute
@@ -334,7 +311,6 @@ export interface FileRoutesByTo {
   '/you': typeof YouRoute
   '/api/$': typeof ApiSplatRoute
   '/api/health': typeof ApiHealthRoute
-  '/api/reports/catalog': typeof ApiReportsCatalogRoute
   '/api/telemetry': typeof ApiTelemetryRoute
   '/ingest/$': typeof IngestSplatRoute
   '/org/$owner': typeof OrgOwnerRoute
@@ -343,6 +319,7 @@ export interface FileRoutesByTo {
   '/vs': typeof VsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/github/webhooks': typeof ApiGithubWebhooksRoute
+  '/api/reports/catalog': typeof ApiReportsCatalogRoute
   '/api/shares/$id': typeof ApiSharesIdRoute
   '/gh/$owner/$repo': typeof GhOwnerRepoRoute
   '/u/$login/cards': typeof ULoginCardsRoute
@@ -352,7 +329,6 @@ export interface FileRoutesByTo {
   '/api/cards/site/$file': typeof ApiCardsSiteFileRoute
   '/u/$login/$owner/$repo': typeof ULoginOwnerRepoRoute
   '/u/$login/work/$id': typeof ULoginWorkIdRoute
-  '/u/$login/wrapped/$year': typeof ULoginWrappedYearRoute
   '/api/cards/u/$login/$file': typeof ApiCardsULoginFileRoute
   '/api/reports/$owner/$repo/answer': typeof ApiReportsOwnerRepoAnswerRoute
   '/api/reports/$owner/$repo/atlas': typeof ApiReportsOwnerRepoAtlasRoute
@@ -364,7 +340,6 @@ export interface FileRoutesByTo {
   '/api/reports/$owner/$repo/blob/$sha': typeof ApiReportsOwnerRepoBlobShaRoute
   '/api/reports/$owner/$repo/git/$file': typeof ApiReportsOwnerRepoGitFileRoute
   '/api/cards/u/$login/$owner/$repo/$file': typeof ApiCardsULoginOwnerRepoFileRoute
-  '/api/cards/u/$login/wrapped/$year/$file': typeof ApiCardsULoginWrappedYearFileRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -372,7 +347,6 @@ export interface FileRoutesById {
   '/$': typeof SplatRoute
   '/compare': typeof CompareRoute
   '/dashboard': typeof DashboardRoute
-  '/design': typeof DesignRoute
   '/mcp': typeof McpRoute
   '/me': typeof MeRoute
   '/privacy': typeof PrivacyRoute
@@ -380,7 +354,6 @@ export interface FileRoutesById {
   '/you': typeof YouRoute
   '/api/$': typeof ApiSplatRoute
   '/api/health': typeof ApiHealthRoute
-  '/api/reports/catalog': typeof ApiReportsCatalogRoute
   '/api/telemetry': typeof ApiTelemetryRoute
   '/ingest/$': typeof IngestSplatRoute
   '/org/$owner': typeof OrgOwnerRoute
@@ -389,6 +362,7 @@ export interface FileRoutesById {
   '/vs/': typeof VsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/github/webhooks': typeof ApiGithubWebhooksRoute
+  '/api/reports/catalog': typeof ApiReportsCatalogRoute
   '/api/shares/$id': typeof ApiSharesIdRoute
   '/gh/$owner/$repo': typeof GhOwnerRepoRoute
   '/u/$login_/cards': typeof ULoginCardsRoute
@@ -398,7 +372,6 @@ export interface FileRoutesById {
   '/api/cards/site/$file': typeof ApiCardsSiteFileRoute
   '/u/$login_/$owner/$repo': typeof ULoginOwnerRepoRoute
   '/u/$login_/work_/$id': typeof ULoginWorkIdRoute
-  '/u/$login_/wrapped/$year': typeof ULoginWrappedYearRoute
   '/api/cards/u/$login/$file': typeof ApiCardsULoginFileRoute
   '/api/reports/$owner/$repo/answer': typeof ApiReportsOwnerRepoAnswerRoute
   '/api/reports/$owner/$repo/atlas': typeof ApiReportsOwnerRepoAtlasRoute
@@ -410,7 +383,6 @@ export interface FileRoutesById {
   '/api/reports/$owner/$repo/blob/$sha': typeof ApiReportsOwnerRepoBlobShaRoute
   '/api/reports/$owner/$repo/git/$file': typeof ApiReportsOwnerRepoGitFileRoute
   '/api/cards/u/$login/$owner/$repo/$file': typeof ApiCardsULoginOwnerRepoFileRoute
-  '/api/cards/u/$login/wrapped/$year/$file': typeof ApiCardsULoginWrappedYearFileRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -419,7 +391,6 @@ export interface FileRouteTypes {
     | '/$'
     | '/compare'
     | '/dashboard'
-    | '/design'
     | '/mcp'
     | '/me'
     | '/privacy'
@@ -427,7 +398,6 @@ export interface FileRouteTypes {
     | '/you'
     | '/api/$'
     | '/api/health'
-    | '/api/reports/catalog'
     | '/api/telemetry'
     | '/ingest/$'
     | '/org/$owner'
@@ -436,6 +406,7 @@ export interface FileRouteTypes {
     | '/vs/'
     | '/api/auth/$'
     | '/api/github/webhooks'
+    | '/api/reports/catalog'
     | '/api/shares/$id'
     | '/gh/$owner/$repo'
     | '/u/$login/cards'
@@ -445,7 +416,6 @@ export interface FileRouteTypes {
     | '/api/cards/site/$file'
     | '/u/$login/$owner/$repo'
     | '/u/$login/work/$id'
-    | '/u/$login/wrapped/$year'
     | '/api/cards/u/$login/$file'
     | '/api/reports/$owner/$repo/answer'
     | '/api/reports/$owner/$repo/atlas'
@@ -457,14 +427,12 @@ export interface FileRouteTypes {
     | '/api/reports/$owner/$repo/blob/$sha'
     | '/api/reports/$owner/$repo/git/$file'
     | '/api/cards/u/$login/$owner/$repo/$file'
-    | '/api/cards/u/$login/wrapped/$year/$file'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/$'
     | '/compare'
     | '/dashboard'
-    | '/design'
     | '/mcp'
     | '/me'
     | '/privacy'
@@ -472,7 +440,6 @@ export interface FileRouteTypes {
     | '/you'
     | '/api/$'
     | '/api/health'
-    | '/api/reports/catalog'
     | '/api/telemetry'
     | '/ingest/$'
     | '/org/$owner'
@@ -481,6 +448,7 @@ export interface FileRouteTypes {
     | '/vs'
     | '/api/auth/$'
     | '/api/github/webhooks'
+    | '/api/reports/catalog'
     | '/api/shares/$id'
     | '/gh/$owner/$repo'
     | '/u/$login/cards'
@@ -490,7 +458,6 @@ export interface FileRouteTypes {
     | '/api/cards/site/$file'
     | '/u/$login/$owner/$repo'
     | '/u/$login/work/$id'
-    | '/u/$login/wrapped/$year'
     | '/api/cards/u/$login/$file'
     | '/api/reports/$owner/$repo/answer'
     | '/api/reports/$owner/$repo/atlas'
@@ -502,14 +469,12 @@ export interface FileRouteTypes {
     | '/api/reports/$owner/$repo/blob/$sha'
     | '/api/reports/$owner/$repo/git/$file'
     | '/api/cards/u/$login/$owner/$repo/$file'
-    | '/api/cards/u/$login/wrapped/$year/$file'
   id:
     | '__root__'
     | '/'
     | '/$'
     | '/compare'
     | '/dashboard'
-    | '/design'
     | '/mcp'
     | '/me'
     | '/privacy'
@@ -517,7 +482,6 @@ export interface FileRouteTypes {
     | '/you'
     | '/api/$'
     | '/api/health'
-    | '/api/reports/catalog'
     | '/api/telemetry'
     | '/ingest/$'
     | '/org/$owner'
@@ -526,6 +490,7 @@ export interface FileRouteTypes {
     | '/vs/'
     | '/api/auth/$'
     | '/api/github/webhooks'
+    | '/api/reports/catalog'
     | '/api/shares/$id'
     | '/gh/$owner/$repo'
     | '/u/$login_/cards'
@@ -535,7 +500,6 @@ export interface FileRouteTypes {
     | '/api/cards/site/$file'
     | '/u/$login_/$owner/$repo'
     | '/u/$login_/work_/$id'
-    | '/u/$login_/wrapped/$year'
     | '/api/cards/u/$login/$file'
     | '/api/reports/$owner/$repo/answer'
     | '/api/reports/$owner/$repo/atlas'
@@ -547,7 +511,6 @@ export interface FileRouteTypes {
     | '/api/reports/$owner/$repo/blob/$sha'
     | '/api/reports/$owner/$repo/git/$file'
     | '/api/cards/u/$login/$owner/$repo/$file'
-    | '/api/cards/u/$login/wrapped/$year/$file'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -555,7 +518,6 @@ export interface RootRouteChildren {
   SplatRoute: typeof SplatRoute
   CompareRoute: typeof CompareRoute
   DashboardRoute: typeof DashboardRoute
-  DesignRoute: typeof DesignRoute
   McpRoute: typeof McpRoute
   MeRoute: typeof MeRoute
   PrivacyRoute: typeof PrivacyRoute
@@ -563,7 +525,6 @@ export interface RootRouteChildren {
   YouRoute: typeof YouRoute
   ApiSplatRoute: typeof ApiSplatRoute
   ApiHealthRoute: typeof ApiHealthRoute
-  ApiReportsCatalogRoute: typeof ApiReportsCatalogRoute
   ApiTelemetryRoute: typeof ApiTelemetryRoute
   IngestSplatRoute: typeof IngestSplatRoute
   OrgOwnerRoute: typeof OrgOwnerRoute
@@ -572,6 +533,7 @@ export interface RootRouteChildren {
   VsIndexRoute: typeof VsIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiGithubWebhooksRoute: typeof ApiGithubWebhooksRoute
+  ApiReportsCatalogRoute: typeof ApiReportsCatalogRoute
   ApiSharesIdRoute: typeof ApiSharesIdRoute
   GhOwnerRepoRoute: typeof GhOwnerRepoRoute
   ULoginCardsRoute: typeof ULoginCardsRoute
@@ -581,7 +543,6 @@ export interface RootRouteChildren {
   ApiCardsSiteFileRoute: typeof ApiCardsSiteFileRoute
   ULoginOwnerRepoRoute: typeof ULoginOwnerRepoRoute
   ULoginWorkIdRoute: typeof ULoginWorkIdRoute
-  ULoginWrappedYearRoute: typeof ULoginWrappedYearRoute
   ApiCardsULoginFileRoute: typeof ApiCardsULoginFileRoute
   ApiReportsOwnerRepoAnswerRoute: typeof ApiReportsOwnerRepoAnswerRoute
   ApiReportsOwnerRepoAtlasRoute: typeof ApiReportsOwnerRepoAtlasRoute
@@ -593,7 +554,6 @@ export interface RootRouteChildren {
   ApiReportsOwnerRepoBlobShaRoute: typeof ApiReportsOwnerRepoBlobShaRoute
   ApiReportsOwnerRepoGitFileRoute: typeof ApiReportsOwnerRepoGitFileRoute
   ApiCardsULoginOwnerRepoFileRoute: typeof ApiCardsULoginOwnerRepoFileRoute
-  ApiCardsULoginWrappedYearFileRoute: typeof ApiCardsULoginWrappedYearFileRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -624,13 +584,6 @@ declare module '@tanstack/react-router' {
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof DashboardRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/design': {
-      id: '/design'
-      path: '/design'
-      fullPath: '/design'
-      preLoaderRoute: typeof DesignRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/mcp': {
@@ -680,13 +633,6 @@ declare module '@tanstack/react-router' {
       path: '/api/health'
       fullPath: '/api/health'
       preLoaderRoute: typeof ApiHealthRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/reports/catalog': {
-      id: '/api/reports/catalog'
-      path: '/api/reports/catalog'
-      fullPath: '/api/reports/catalog'
-      preLoaderRoute: typeof ApiReportsCatalogRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/telemetry': {
@@ -743,6 +689,13 @@ declare module '@tanstack/react-router' {
       path: '/api/github/webhooks'
       fullPath: '/api/github/webhooks'
       preLoaderRoute: typeof ApiGithubWebhooksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/reports/catalog': {
+      id: '/api/reports/catalog'
+      path: '/api/reports/catalog'
+      fullPath: '/api/reports/catalog'
+      preLoaderRoute: typeof ApiReportsCatalogRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/shares/': {
@@ -806,13 +759,6 @@ declare module '@tanstack/react-router' {
       path: '/u/$login/work/$id'
       fullPath: '/u/$login/work/$id'
       preLoaderRoute: typeof ULoginWorkIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/u/$login_/wrapped/$year': {
-      id: '/u/$login_/wrapped/$year'
-      path: '/u/$login/wrapped/$year'
-      fullPath: '/u/$login/wrapped/$year'
-      preLoaderRoute: typeof ULoginWrappedYearRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/cards/u/$login/$file': {
@@ -892,13 +838,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCardsULoginOwnerRepoFileRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/cards/u/$login/wrapped/$year/$file': {
-      id: '/api/cards/u/$login/wrapped/$year/$file'
-      path: '/api/cards/u/$login/wrapped/$year/$file'
-      fullPath: '/api/cards/u/$login/wrapped/$year/$file'
-      preLoaderRoute: typeof ApiCardsULoginWrappedYearFileRouteImport
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
 
@@ -907,7 +846,6 @@ const rootRouteChildren: RootRouteChildren = {
   SplatRoute: SplatRoute,
   CompareRoute: CompareRoute,
   DashboardRoute: DashboardRoute,
-  DesignRoute: DesignRoute,
   McpRoute: McpRoute,
   MeRoute: MeRoute,
   PrivacyRoute: PrivacyRoute,
@@ -915,7 +853,6 @@ const rootRouteChildren: RootRouteChildren = {
   YouRoute: YouRoute,
   ApiSplatRoute: ApiSplatRoute,
   ApiHealthRoute: ApiHealthRoute,
-  ApiReportsCatalogRoute: ApiReportsCatalogRoute,
   ApiTelemetryRoute: ApiTelemetryRoute,
   IngestSplatRoute: IngestSplatRoute,
   OrgOwnerRoute: OrgOwnerRoute,
@@ -924,6 +861,7 @@ const rootRouteChildren: RootRouteChildren = {
   VsIndexRoute: VsIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiGithubWebhooksRoute: ApiGithubWebhooksRoute,
+  ApiReportsCatalogRoute: ApiReportsCatalogRoute,
   ApiSharesIdRoute: ApiSharesIdRoute,
   GhOwnerRepoRoute: GhOwnerRepoRoute,
   ULoginCardsRoute: ULoginCardsRoute,
@@ -933,7 +871,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCardsSiteFileRoute: ApiCardsSiteFileRoute,
   ULoginOwnerRepoRoute: ULoginOwnerRepoRoute,
   ULoginWorkIdRoute: ULoginWorkIdRoute,
-  ULoginWrappedYearRoute: ULoginWrappedYearRoute,
   ApiCardsULoginFileRoute: ApiCardsULoginFileRoute,
   ApiReportsOwnerRepoAnswerRoute: ApiReportsOwnerRepoAnswerRoute,
   ApiReportsOwnerRepoAtlasRoute: ApiReportsOwnerRepoAtlasRoute,
@@ -945,7 +882,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiReportsOwnerRepoBlobShaRoute: ApiReportsOwnerRepoBlobShaRoute,
   ApiReportsOwnerRepoGitFileRoute: ApiReportsOwnerRepoGitFileRoute,
   ApiCardsULoginOwnerRepoFileRoute: ApiCardsULoginOwnerRepoFileRoute,
-  ApiCardsULoginWrappedYearFileRoute: ApiCardsULoginWrappedYearFileRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

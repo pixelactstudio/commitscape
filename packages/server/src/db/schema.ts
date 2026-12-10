@@ -332,6 +332,27 @@ export const people = pgTable(
   (t) => [index("people_user").on(t.userId)],
 );
 
+export type WindowChoice = "30d" | "90d" | "1y" | "all";
+export type ClockChoice = "commits" | "browser" | "utc" | "zone";
+export type DigestChoice = "off" | "daily" | "weekly";
+
+export const personSettings = pgTable(
+  "person_settings",
+  {
+    userId: text("user_id")
+      .primaryKey()
+      .references(() => user.id, { onDelete: "cascade" }),
+    window: text("window").$type<WindowChoice>(),
+    clock: text("clock").$type<ClockChoice>().notNull().default("commits"),
+    zone: text("zone"),
+    digest: text("digest").$type<DigestChoice>().notNull().default("off"),
+    digestSentAt: seconds("digest_sent_at"),
+    buildDone: boolean("build_done").notNull().default(false),
+    updatedAt: seconds("updated_at").notNull(),
+  },
+  (t) => [index("person_settings_digest").on(t.digest)],
+);
+
 export const proofs = pgTable(
   "proofs",
   {

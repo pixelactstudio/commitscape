@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { IconButton } from "@astryxdesign/core/IconButton";
-import { Icon } from "@astryxdesign/core/Icon";
-import { Selector } from "@astryxdesign/core/Selector";
+import { Button } from "../sheet/controls";
 import { Pause, Play, X } from "lucide-react";
 import { SLOTS, WEEK_SECONDS } from "@commitscape/data/universe";
 import { date, grouped } from "../format";
-import { SPEEDS, type Clock } from "./clock";
+import type { Clock } from "./clock";
 import type { Look } from "./look";
 import type { Summary } from "./protocol";
 
@@ -25,6 +23,7 @@ export type TimelineProps = {
   onRange: (range: [number, number] | null) => void;
   onScrub: (at: number, done: boolean) => void;
   legend?: ReactNode;
+  pins?: readonly number[];
   note?: ReactNode;
 };
 
@@ -225,29 +224,31 @@ export function Timeline(p: TimelineProps) {
   }, [summary, width, span]);
 
   return (
-    <div className="flex flex-col gap-1.5 rounded-lg bg-surface/90 px-3 pt-2 pb-1.5 shadow-(--shadow-md) backdrop-blur-md">
-      <div className="flex min-w-0 items-center gap-2">
-        <IconButton label={p.playing ? "Pause (Space)" : "Play the history (Space)"} size="sm" variant="primary" icon={<Icon icon={p.playing ? Pause : Play} size="sm" />} onClick={p.onPlay} isDisabled={!p.ready} />
-        <span ref={label} className={`flex-none type-label text-primary tabular-nums ${p.compact ? "" : "min-w-26"} ${p.range ? "hidden" : ""}`} aria-hidden>
-          {date(p.clock.at)}
-        </span>
-        {p.range ? (
-          <span className="line-clamp-2 min-w-0 type-caption text-secondary">
-            <span className="font-semibold text-primary tabular-nums">
-              {date(p.range[0])} – {date(p.range[1])}
-            </span>
-            {!p.compact && ": heights count the commits in this range, colours go to its eight busiest people"}
-          </span>
-        ) : (
-          !p.compact && <span className="line-clamp-2 min-w-0 type-caption text-secondary">{p.note && !p.playing ? p.note : p.clock.at >= summary.newest - 3600 ? "now: the newest commit on the default branch" : `${grouped(Math.round((summary.newest - p.clock.at) / 86_400))} days before the newest commit`}</span>
-        )}
-        <span className="ml-auto" />
-        {p.range && <IconButton label="Clear the range" size="sm" variant="secondary" icon={<Icon icon={X} size="sm" />} onClick={() => p.onRange(null)} />}
-        <div className="flex-none">
-        <Selector label="Speed" isLabelHidden size="sm" value={String(p.speed)} onChange={(v) => p.onSpeed(Number(v))} options={SPEEDS.map((s) => ({ value: String(s.value), label: p.compact ? s.short : s.label }))} width={p.compact ? 104 : 120} />
+    <div className="flex items-center gap-4">
+      <Button variant="primary" icon={p.playing ? Pause : Play} label={p.playing ? "Pause (Space)" : "Play the history (Space)"} onClick={p.onPlay} disabled={!p.ready} className="size-9! shrink-0 rounded-full!" />
+      <span ref={label} className="sr-only" aria-hidden>
+        {date(p.clock.at)}
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+      {p.pins && p.pins.length > 0 && (
+        <div className="relative h-5" aria-hidden>
+          {p.pins
+            .reduce<number[]>((xs, t) => [...xs, Math.max(xOf(t), (xs.at(-1) ?? -Infinity) + 20)], [])
+            .map((x, i) => (
+              <span key={i} className="absolute top-0 inline-grid size-[18px] -translate-x-1/2 place-items-center rounded-full border-[1.25px] border-ink bg-canvas text-[10.5px] leading-none font-semibold text-ink" style={{ left: x }}>
+                {i + 1}
+              </span>
+            ))}
         </div>
-      </div>
-      {p.legend}
+      )}
+      {p.range && (
+        <span className="flex items-center gap-2 t-small text-ink-2">
+          <span className="font-medium text-ink tabular-nums">
+            {date(p.range[0])} – {date(p.range[1])}
+          </span>
+          <Button size="sm" variant="ghost" icon={X} label="Clear the range" onClick={() => p.onRange(null)} />
+        </span>
+      )}
       <div
         ref={slider}
         role="slider"
@@ -274,29 +275,30 @@ export function Timeline(p: TimelineProps) {
             <span className="absolute -top-1 -left-1 size-2.5 rounded-full border-2 border-surface bg-primary" />
           </div>
           {tip && tipText && (
-            <div className="pointer-events-none absolute bottom-full z-10 mb-3 w-56 rounded-md bg-surface p-2 shadow-(--shadow-lg)" style={{ left: Math.max(0, Math.min(width - 224, tip.x - 112)) }}>
-              <p className="m-0 type-caption text-secondary">
-                Week of {date(tipText.start)} · <span className="font-semibold text-primary tabular-nums">{grouped(tipText.total)}</span> commits
+            <div className="pointer-events-none absolute bottom-full z-10 mb-3 w-56 rounded-lg bg-canvas p-2 shadow-overlay" style={{ left: Math.max(0, Math.min(width - 224, tip.x - 112)) }}>
+              <p className="m-0 t-small text-ink-2">
+                Week of {date(tipText.start)} · <span className="font-semibold text-ink tabular-nums">{grouped(tipText.total)}</span> commits
               </p>
               {tipText.parts.map((x) => (
-                <p key={x.who} className="m-0 flex items-center gap-1.5 type-caption text-primary">
+                <p key={x.who} className="m-0 flex items-center gap-1.5 t-small text-ink">
                   <span className="size-2 flex-none rounded-full" style={{ background: x.colour }} />
                   <span className="truncate">{x.who}</span>
-                  <span className="ml-auto tabular-nums text-secondary">{grouped(x.n)}</span>
+                  <span className="ml-auto tabular-nums text-ink-2">{grouped(x.n)}</span>
                 </p>
               ))}
-              {tipText.more > 0 && <p className="m-0 type-caption text-tertiary">and {tipText.more} more</p>}
-              {cut && tipText.total > most && <p className="m-0 mt-1 type-caption text-tertiary">Bars stop at {grouped(most)}; a mark on top shows a taller week. The busiest had {grouped(peak)}. A commit counts in the week it reached the default branch, so one merge can bring many at once.</p>}
+              {tipText.more > 0 && <p className="m-0 t-micro text-ink-3">and {tipText.more} more</p>}
+              {cut && tipText.total > most && <p className="m-0 mt-1 t-micro text-ink-3">Bars stop at {grouped(most)}; a mark on top shows a taller week. The busiest had {grouped(peak)}. A commit counts in the week it reached the default branch, so one merge can bring many at once.</p>}
             </div>
           )}
         </div>
         <div className="relative h-4" aria-hidden>
           {years.map((y) => (
-            <span key={y.text} className="absolute top-0.5 -translate-x-1/2 type-caption text-tertiary tabular-nums" style={{ left: y.x }}>
+            <span key={y.text} className="absolute top-0.5 -translate-x-1/2 t-micro text-ink-3 tabular-nums" style={{ left: y.x }}>
               {y.text}
             </span>
           ))}
         </div>
+      </div>
       </div>
     </div>
   );
