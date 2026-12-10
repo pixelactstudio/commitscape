@@ -195,9 +195,12 @@ function KindsSection({ route, go, onMain, offMain, activity, names, error, span
         {error ? (
           <p className="m-0 t-small text-ink-3">The Kinds of the Window’s commits could not be read.</p>
         ) : !strip ? (
-          <div aria-hidden className="flex flex-col gap-2">
-            <Skel h={8} />
-            <Skel w={420} h={12} />
+          <div aria-hidden className="flex flex-col gap-3">
+            <div className="flex flex-col gap-2">
+              <Skel h={8} />
+              <Skel w={420} h={16} className="max-w-full" />
+            </div>
+            <Skel w={480} h={16} className="max-w-full" />
           </div>
         ) : strip.length === 0 ? (
           <p className="m-0 t-small text-ink-3">No commits in the Window to tell apart by Kind.</p>

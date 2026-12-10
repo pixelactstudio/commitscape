@@ -3,7 +3,7 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { UserRound } from "lucide-react";
 import { VIEWS, type EngineRepo, type Place, type View } from "@commitscape/data";
 import { compact, grouped } from "@commitscape/ui";
-import { Cell, MoreLink, RepoCell, Rows, SectionState, Skel, Th, Tr } from "@commitscape/ui/sheet";
+import { Cell, cx, MoreLink, RepoCell, Rows, SectionState, Skel, Th, Tr } from "@commitscape/ui/sheet";
 import { engineQuery, profileQuery, standingsQuery } from "#/lib/queries";
 
 const SHOWN = 6;
@@ -106,7 +106,7 @@ function Row({ repo, login, language, you }: { repo: EngineRepo; login: string; 
                   </span>
                 </>
               ) : (
-                <span className="t-small text-ink-4">{v.id === "surviving" && counting ? "Counting" : "–"}</span>
+                <span className={cx("t-small", v.id === "surviving" && counting ? "text-ink-3" : "text-ink-4")}>{v.id === "surviving" && counting ? "Counting" : "–"}</span>
               )}
             </Cell>
           );

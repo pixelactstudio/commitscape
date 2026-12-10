@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
 
 test("a personal API token made on the account page reads Reports, CSV and MCP as its person, until it is revoked", async ({ page, playwright }) => {
-  await page.goto("/me#tokens");
-  const tokens = page.getByRole("region", { name: "API tokens" });
-  await tokens.getByLabel("New token’s name").fill("e2e script");
+  await page.goto("/me#command-line");
+  const tokens = page.getByRole("region", { name: "Tokens" });
+  await tokens.getByRole("button", { name: "New token" }).click();
+  await tokens.getByLabel("The new token’s name").fill("e2e script");
   await tokens.getByRole("button", { name: "Make token" }).click();
   const shown = page.getByTestId("new-token").getByRole("textbox");
   await expect(shown).toHaveValue(/^csp_[A-Za-z0-9_-]{40}$/);

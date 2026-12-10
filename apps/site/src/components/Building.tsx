@@ -75,7 +75,7 @@ function Step({ step, n, progress }: { step: BuildStepNow; n: number; progress: 
         </span>
       </span>
       <span className="flex flex-col gap-0.5 ps-7 t-small">
-        <span className={waiting ? "text-ink-4" : "text-ink-2"}>{foundWords(step)}</span>
+        <span className={waiting ? "text-ink-3" : "text-ink-2"}>{foundWords(step)}</span>
         {time && <span className={step.state === "running" ? "text-brand-600" : "text-ink-3"}>{time}</span>}
       </span>
     </li>

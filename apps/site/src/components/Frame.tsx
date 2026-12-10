@@ -77,7 +77,7 @@ function SiteRail() {
   const { user } = useRouteContext({ from: "__root__" });
   const path = useRouterState({ select: (s) => s.location.pathname });
   const hydrated = useHydrated();
-  const { data } = useQuery({ ...dashboardQuery(), enabled: !!user && hydrated });
+  const { data } = useQuery({ ...dashboardQuery(), enabled: !!user });
   const current = path.match(/^\/gh\/([^/]+)\/([^/]+)/);
   const here = current ? `${current[1]}/${current[2]}`.toLowerCase() : null;
   const listed = (hydrated ? (data?.repositories ?? []) : []).filter((r) => r.builtAt !== null || r.building).slice(0, 8);

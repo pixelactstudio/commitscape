@@ -22,7 +22,7 @@ export function HistoryStrip({ bars, from, width = 188, height = 22 }: { bars: r
   const last = bars.length - 1 - [...bars].reverse().findIndex((b) => b.inWindow);
   return (
     <span className="hidden items-center gap-2 xl:flex">
-      {from && <span className="t-micro text-ink-4 tabular-nums">{from}</span>}
+      {from && <span className="t-micro text-ink-3 tabular-nums">{from}</span>}
       <svg width={width} height={height} aria-hidden className="block">
         {bars.map((b, i) => {
           const h = Math.max(1.5, (b.value / max) * (height - 4));

@@ -160,7 +160,17 @@ export function Tr({ children, small = false, you = false, href, onClick, classN
 export function Rows({ children, className, label }: { children: ReactNode; className?: string; label?: string }) {
   return (
     <div role={label ? "list" : undefined} aria-label={label} className={cx("flex w-full flex-col [&>*+*]:border-t [&>*+*]:border-rule", className)}>
-      {children}
+      {label
+        ? Children.toArray(children).map((child, i) =>
+            isValidElement<{ role?: string }>(child) && child.props.role === "listitem" ? (
+              child
+            ) : (
+              <div role="listitem" key={isValidElement(child) && child.key !== null ? child.key : i} className="flex w-full flex-col">
+                {child}
+              </div>
+            ),
+          )
+        : children}
     </div>
   );
 }

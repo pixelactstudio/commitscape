@@ -154,14 +154,14 @@ function Showcase({ short }: { short: boolean }) {
           <span className="t-small text-ink-4">your best run, day by day</span>
         </span>
       </div>
-      <div className="flex w-[440px] max-w-full shrink-0 flex-col justify-between gap-5 overflow-hidden rounded-t-[18px] bg-data p-5 shadow-overlay sm:p-7" style={{ height: short ? 260 : 304 }}>
+      <div className="flex w-[440px] max-w-full shrink-0 flex-col justify-between gap-5 overflow-hidden rounded-t-[18px] bg-[#623cdb] p-5 shadow-overlay sm:p-7" style={{ height: short ? 260 : 304 }}>
         <span className="flex items-center gap-2.5">
           <span className="grid size-8 place-items-center rounded-full bg-white/20">
             <Logo size={20} />
           </span>
           <span className="flex flex-col text-start">
             <span className="text-[15px] leading-5 font-semibold text-white">Your year</span>
-            <span className="text-[12px] leading-4 text-brand-200">last 12 months, a square a day</span>
+            <span className="text-[12px] leading-4 text-white/85">last 12 months, a square a day</span>
           </span>
         </span>
         <span className="grid grid-flow-col grid-rows-7 gap-[3px] self-start">
@@ -177,7 +177,7 @@ function Showcase({ short }: { short: boolean }) {
           ].map(([n, l]) => (
             <span key={l} className="flex flex-col gap-0.5">
               <span className="text-[28px] leading-8 font-semibold tracking-[-0.5px] text-white">{n}</span>
-              <span className="text-[11.5px] leading-[14px] text-brand-200">{l}</span>
+              <span className="text-[11.5px] leading-[14px] text-white/85">{l}</span>
             </span>
           ))}
         </span>

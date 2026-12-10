@@ -19,6 +19,7 @@ import { Analytics } from "#/integrations/posthog";
 import type { Person } from "#/lib/analytics";
 import { ConsentBanner } from "#/components/Consent";
 import { PUBLIC_GLOBAL } from "#/lib/env";
+import { dashboardQuery, myOrgsQuery } from "#/lib/queries";
 import { Frame } from "#/components/Frame";
 import { RouterLink } from "#/components/RouterLink";
 import "#/share-key";
@@ -35,7 +36,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient } & P
     if (!v.user && location.pathname !== "/" && !isOpenPage(location.pathname)) throw redirect({ to: "/sign-in", search: { next: returnTo(location.href) } });
     return v;
   },
-  loader: ({ context }) => ({ public: context.public ?? {}, origin: context.origin ?? "" }),
+  loader: ({ context }) => {
+    if (context.user) {
+      void context.queryClient.prefetchQuery(dashboardQuery());
+      void context.queryClient.prefetchQuery(myOrgsQuery());
+    }
+    return { public: context.public ?? {}, origin: context.origin ?? "" };
+  },
   head: ({ loaderData }) => ({
     scripts: [{ children: `window.${PUBLIC_GLOBAL}=${JSON.stringify(loaderData?.public ?? {}).replaceAll("<", "\\u003c")}` }],
     meta: [

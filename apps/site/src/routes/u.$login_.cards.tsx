@@ -29,7 +29,10 @@ export const Route = createFileRoute("/u/$login_/cards")({
   },
   loader: async ({ params, context }) => {
     const lookup = await context.queryClient.ensureQueryData(profileLookupQuery(params.login));
-    if (lookup.status === "ok") void context.queryClient.prefetchQuery(cardGalleryQuery(params.login));
+    if (lookup.status === "ok") {
+      void context.queryClient.prefetchQuery(cardGalleryQuery(params.login));
+      void context.queryClient.prefetchQuery(profileQuery(params.login));
+    }
     return { lookup, origin: context.origin ?? "", mode: context.mode };
   },
   head: ({ params }) => ({ meta: [{ title: `@${params.login}’s Cards · ${PRODUCT}` }] }),

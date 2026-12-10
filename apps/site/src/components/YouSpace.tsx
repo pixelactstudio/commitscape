@@ -21,8 +21,8 @@ export function YouSpace({ title, window, actions, children, wide = false }: { t
   const openSearch = useOpenSearch();
   const signedIn = !!user;
   const hydrated = useHydrated();
-  const { data } = useQuery({ ...dashboardQuery(), enabled: signedIn && hydrated });
-  const { data: orgs } = useQuery({ ...myOrgsQuery(), enabled: signedIn && hydrated });
+  const { data } = useQuery({ ...dashboardQuery(), enabled: signedIn });
+  const { data: orgs } = useQuery({ ...myOrgsQuery(), enabled: signedIn });
   const login = user?.login ?? null;
   const me = login ? `/u/${login}` : "/dashboard";
   const on = (href: string, exact = true) => (exact ? path === href : path === href || path.startsWith(`${href}/`));

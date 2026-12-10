@@ -96,7 +96,7 @@
 
   --color-text-primary: light-dark(#17171c, #ededf1);
   --color-text-secondary: light-dark(#55555f, #b0b0ba);
-  --color-text-tertiary: light-dark(#7c7c86, #8a8a95);
+  --color-text-tertiary: light-dark(#6b6b75, #8a8a95);
   --color-text-disabled: light-dark(#b3b3bc, #50505a);
   --color-text-inverse: light-dark(#ffffff, #0e0e12);
   --color-text-on-accent: light-dark(#ffffff, #0e0e12);

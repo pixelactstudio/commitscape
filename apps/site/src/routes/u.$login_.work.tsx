@@ -115,7 +115,7 @@ function Actions({ login, search, self, gated }: { login: string; search: Search
   const copy = () => {
     if (gated) return void signIn(here());
     const loaded = work && !isWorkGate(work) ? work : null;
-    if (self && loaded && loaded.items.some((i) => i.private) && search.show && search.show !== "hidden") return share.mutate(loaded);
+    if (self && loaded) return share.mutate(loaded);
     void navigator.clipboard?.writeText(`${origin}/u/${login}/work?${query}`).then(() => toast(self ? "Link copied. Others who open it see your public work." : "Link copied"));
   };
   const download = (file: string) => (gated ? { onClick: () => void signIn(here()) } : { href: `/api/work/u/${login}/${file}?${query}` });

@@ -19,6 +19,11 @@ test("the fixture repository and its owner are read for someone signed in", asyn
   await page.goto("/gh/acme/ownership");
   await expect.poll(async () => (await sql("SELECT report_at FROM repositories WHERE id = 'acme/ownership'"))[0]?.report_at ?? null, { timeout: 60_000 }).not.toBeNull();
   await page.goto("/u/alice");
-  await expect(page.getByRole("group", { name: "Lines that still run", exact: true })).not.toContainText("Counting", { timeout: 60_000 });
+  const counted = async () => {
+    const [row] = await sql("SELECT count(*)::int AS waiting, (SELECT count(*)::int FROM surviving WHERE repo_id = 'acme/ownership') AS rows FROM surviving WHERE repo_id = 'acme/ownership' AND status <> 'counted'");
+    return Number(row?.rows) > 0 && Number(row?.waiting) === 0;
+  };
+  await expect.poll(counted, { timeout: 60_000 }).toBe(true);
+  await expect(page.getByText("Surviving Lines").first()).toBeVisible();
   await context.close();
 });

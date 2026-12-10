@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Building2, Check, Info, Link2, Lock, MapPin, Minus, Share, Swords } from "lucide-react";
@@ -96,7 +96,7 @@ function Person({ identity, self }: { identity: Identity; self: boolean }) {
       </Part>
       <Section>
         <Col w={620}>
-          <SecHead title={`How ${w.they} work${self ? "" : "s"}`} sub={`Each Archetype is a written rule over ${w.their} numbers. The first that fits is ${self ? "yours" : "theirs"}.`} />
+          <SecHead title={`How ${w.they} work`} sub={`Each Archetype is a written rule over ${w.their} numbers. The first that fits is ${self ? "yours" : "theirs"}.`} />
           <Part fallback={<SkelRows n={6} avatar={false} />}>
             <Archetypes login={login} w={w} />
           </Part>
@@ -109,14 +109,14 @@ function Person({ identity, self }: { identity: Identity; self: boolean }) {
         </Col>
       </Section>
       <Section className="lg:flex-col! lg:gap-4!" id="standings">
-        <SecHead title={`Where ${w.they} work${self ? "" : "s"}`} sub="Public repositories, most commits first. Standing is the place by Surviving Lines, where commitscape has read the repository." />
+        <SecHead title={`Where ${w.they} work`} sub="Public repositories, most commits first. Standing is the place by Surviving Lines, where commitscape has read the repository." />
         <Part fallback={<SkelRows n={4} avatar={false} />}>
           <WhereTheyWork login={login} w={w} />
         </Part>
       </Section>
       <Section last>
         <Col w={560}>
-          <SecHead title={`When ${w.they} commit${self ? "" : "s"}`} sub={`${self ? "Your" : "Their"} newest commits, on each commit's own clock.`} />
+          <SecHead title={`When ${w.they} commit`} sub={`${self ? "Your" : "Their"} newest commits, on each commit's own clock.`} />
           <Part fallback={<SkelBars n={24} h={170} />}>
             <Clock login={login} />
           </Part>
@@ -513,9 +513,16 @@ function WhereTheyWork({ login, w }: { login: string; w: Words }) {
   );
 }
 
-function StandingCell({ owner, name, login }: { owner: string; name: string; login: string }) {
-  const { data, isPending } = useQuery(standingsQuery(owner, name, login, 1));
-  if (isPending) return <Skel w={80} />;
+function StandingCell(props: { owner: string; name: string; login: string }) {
+  return (
+    <Suspense fallback={<Skel w={80} />}>
+      <StandingWords {...props} />
+    </Suspense>
+  );
+}
+
+function StandingWords({ owner, name, login }: { owner: string; name: string; login: string }) {
+  const { data } = useSuspenseQuery(standingsQuery(owner, name, login, 1));
   const row = data?.people.find((p) => p.login?.toLowerCase() === login.toLowerCase());
   const people = data ? (data.total ?? data.counted) : 0;
   if (people <= 1) return <span className="t-small text-ink-3">No Standing, alone</span>;
