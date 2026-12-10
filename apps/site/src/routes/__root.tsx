@@ -25,6 +25,7 @@ import { RouterLink } from "#/components/RouterLink";
 import "#/share-key";
 import app from "#/styles/app.css?url";
 import look from "#/styles/look.css?url";
+import geist from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
 
 type Viewer = Awaited<ReturnType<typeof getViewer>>;
 
@@ -60,6 +61,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient } & P
       { rel: "stylesheet", href: styles },
       { rel: "stylesheet", href: app },
       { rel: "stylesheet", href: look },
+      { rel: "preload", as: "font", type: "font/woff2", href: geist, crossOrigin: "anonymous" },
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
     ],
     styles: [{ children: THEME_CSS }],
