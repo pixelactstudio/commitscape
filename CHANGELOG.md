@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/pixelactstudio/commitscape/compare/v0.5.0...v0.6.0) (2026-12-10)
+
+
+### Features
+
+* build the approved v3 design into the app ([#70](https://github.com/pixelactstudio/commitscape/issues/70)) ([f1c9deb](https://github.com/pixelactstudio/commitscape/commit/f1c9deb3f51e25888301dd64ed4eee892eb38562))
+
 ## [0.5.0](https://github.com/pixelactstudio/commitscape/compare/v0.4.0...v0.5.0) (2026-12-09)
 
 
