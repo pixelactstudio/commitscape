@@ -23,7 +23,7 @@ gix = { version = "0.91.0", default-features = false, features = [
     "sha1",
     "mailmap",
     "parallel",
-    "max-performance-safe",
+    "max-performance",
     "revision",
 ] }
 xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
