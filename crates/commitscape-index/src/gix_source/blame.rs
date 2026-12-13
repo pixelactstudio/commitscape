@@ -195,7 +195,7 @@ pub(super) fn moves(source: &GixRepo, commit: Oid, parent: Oid) -> Result<Moves,
         .diff(&source.repo.objects, ct, &[Some(pt)], &mut changed)
         .map_err(|e| GixError::Git {
             context: "looking for the file a commit renamed",
-            source: e.into(),
+            source: e,
         })?;
     let mut moves = Moves::default();
     for c in changed {
