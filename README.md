@@ -216,7 +216,7 @@ bucket.
 
 ## Development
 
-Requirements: Rust (stable), Node.js 24, pnpm 12 and Docker.
+Requirements: Rust (stable), Node.js 26, pnpm 12 and Docker.
 
 ```sh
 git clone git@github.com:pixelactstudio/commitscape.git

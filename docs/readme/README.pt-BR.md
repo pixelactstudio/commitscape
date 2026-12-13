@@ -116,7 +116,7 @@ O README em inglês descreve em detalhes como é feito e como trabalhar nele.
 
 ## Desenvolvimento
 
-Requisitos: Rust (stable), Node.js 24, pnpm 12 e Docker.
+Requisitos: Rust (stable), Node.js 26, pnpm 12 e Docker.
 
 ```sh
 git clone git@github.com:pixelactstudio/commitscape.git

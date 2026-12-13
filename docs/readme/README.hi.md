@@ -116,7 +116,7 @@ npx commitscape
 
 ## डेवलपमेंट
 
-ज़रूरतें: Rust (stable), Node.js 24, pnpm 12 और Docker।
+ज़रूरतें: Rust (stable), Node.js 26, pnpm 12 और Docker।
 
 ```sh
 git clone git@github.com:pixelactstudio/commitscape.git

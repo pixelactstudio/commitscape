@@ -116,7 +116,7 @@ npx commitscape
 
 ## 開発
 
-必要なもの：Rust（stable）、Node.js 24、pnpm 12、Docker。
+必要なもの：Rust（stable）、Node.js 26、pnpm 12、Docker。
 
 ```sh
 git clone git@github.com:pixelactstudio/commitscape.git

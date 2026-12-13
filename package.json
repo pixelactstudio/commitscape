@@ -1,7 +1,7 @@
 {
   "name": "commitscape-workspace",
   "private": true,
-  "packageManager": "pnpm@12.6.0",
+  "packageManager": "pnpm@12.27.0",
   "scripts": {
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
@@ -24,7 +24,7 @@
   "devDependencies": {
     "@commitscape/lint-config": "workspace:*",
     "@tanstack/intent": "0.5.7",
-    "turbo": "2.11.4",
+    "turbo": "2.11.14",
     "vite-plus": "catalog:"
   },
   "intent": {

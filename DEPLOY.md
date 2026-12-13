@@ -410,8 +410,8 @@ Build variables:
 
 | Variable | Value |
 |---|---|
-| `NODE_VERSION` | `24` |
-| `PNPM_VERSION` | `12.6.0` |
+| `NODE_VERSION` | `26` |
+| `PNPM_VERSION` | `12.27.0` |
 | `SKIP_DEPENDENCY_INSTALL` | `1`, so the build leaves the install to the build command |
 | `PUBLIC_APP_URL` | The Site's address, like `https://example.com`: where "Sign in", "Open the app", the lookup, the examples and the hero's Cards go |
 | `PUBLIC_LANDING_URL` | The page's own address, like `https://example.org`: its canonical link, Open Graph image, `robots.txt` and sitemap |

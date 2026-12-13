@@ -116,7 +116,7 @@ npx commitscape
 
 ## 개발
 
-필요한 것: Rust(stable), Node.js 24, pnpm 12, Docker.
+필요한 것: Rust(stable), Node.js 26, pnpm 12, Docker.
 
 ```sh
 git clone git@github.com:pixelactstudio/commitscape.git

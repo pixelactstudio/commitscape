@@ -5,7 +5,7 @@ export default mergeConfig(testConfig(), {
   ssr: { noExternal: true, external: ["pg-native"], target: "node" },
   build: {
     ssr: "src/main.ts",
-    target: "node24",
+    target: "node26",
     outDir: "dist",
     emptyOutDir: true,
     minify: false,

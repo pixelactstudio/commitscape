@@ -116,7 +116,7 @@ npx commitscape
 
 ## 开发
 
-要求：Rust（stable）、Node.js 24、pnpm 12 和 Docker。
+要求：Rust（stable）、Node.js 26、pnpm 12 和 Docker。
 
 ```sh
 git clone git@github.com:pixelactstudio/commitscape.git
