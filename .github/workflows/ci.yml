@@ -87,6 +87,7 @@ jobs:
           COMMITSCAPE_UPDATE_SNAPSHOTS=1 cargo test -p commitscape --bins || echo "::warning::commitscape tests failed while writing snapshots"
           pnpm install --no-frozen-lockfile
           pnpm --filter @commitscape/ui exec vp test run src/cards --update || echo "::warning::the Card tests failed while writing snapshots"
+          pnpm --filter @commitscape/site exec vp test run src/server/cards.test.ts --update || echo "::warning::the Card PNG tests failed while writing hashes"
           pnpm db:generate
           pnpm format:fix
 
