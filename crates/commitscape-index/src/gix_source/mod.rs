@@ -281,16 +281,16 @@ impl RepoSource for GixRepo {
 
     fn refs_fingerprint(&self) -> Result<u64, Self::Error> {
         let mut h = xxhash_rust::xxh3::Xxh3::new();
-        match git_ctx!(self.repo.head(), "reading HEAD")?.kind {
-            gix::head::Kind::Symbolic(r) => {
+        match git_ctx!(self.repo.head(), "reading HEAD")?.detach_repo() {
+            gix::HeadOwned::Symbolic(r) => {
                 h.update(b"S");
                 h.update(r.name.as_bstr());
             }
-            gix::head::Kind::Unborn(name) => {
+            gix::HeadOwned::Unborn(name) => {
                 h.update(b"U");
                 h.update(name.as_bstr());
             }
-            gix::head::Kind::Detached { target, .. } => {
+            gix::HeadOwned::Detached { target, .. } => {
                 h.update(b"D");
                 h.update(target.as_bytes());
             }
@@ -377,7 +377,7 @@ impl RepoSource for GixRepo {
                 h.update(id.as_bytes());
             }
         } else if let Ok(head) = self.repo.head() {
-            if let gix::head::Kind::Detached { target, .. } = head.kind {
+            if let gix::HeadOwned::Detached { target, .. } = head.detach_repo() {
                 h.update(target.as_bytes());
             }
         }

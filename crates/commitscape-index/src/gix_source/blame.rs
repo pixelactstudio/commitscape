@@ -22,7 +22,7 @@ pub(super) fn commit(source: &GixRepo, id: Oid) -> Result<Option<BlameCommit>, G
     let found = gix::objs::Find::try_find(&source.repo.objects, &oid, &mut buf).map_err(|e| {
         GixError::Git {
             context: "reading a commit to blame",
-            source: e,
+            source: Box::new(e),
         }
     })?;
     let Some(data) = found else {
@@ -195,7 +195,7 @@ pub(super) fn moves(source: &GixRepo, commit: Oid, parent: Oid) -> Result<Moves,
         .diff(&source.repo.objects, ct, &[Some(pt)], &mut changed)
         .map_err(|e| GixError::Git {
             context: "looking for the file a commit renamed",
-            source: e,
+            source: Box::new(e),
         })?;
     let mut moves = Moves::default();
     for c in changed {
