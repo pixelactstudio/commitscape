@@ -1,5 +1,5 @@
 {
   "extends": "@commitscape/typescript-config/app.json",
-  "include": ["src", "scripts", "test", "vite.config.ts", "vitest.config.ts"],
+  "include": ["src", "scripts", "test", "vite.config.ts"],
   "exclude": ["test/worker.test.ts"]
 }

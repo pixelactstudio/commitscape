@@ -1,51 +1,34 @@
+import { readFileSync } from "node:fs";
+import { tanstackStartConfig } from "@commitscape/vite-config/tanstack-start";
 import { sentryTanstackStart } from "@sentry/tanstackstart-react/vite";
-import tailwindcss from "@tailwindcss/vite";
 import { devtools } from "@tanstack/devtools-vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
-import react from "@vitejs/plugin-react";
-import { nitro } from "nitro/vite";
-import { readFileSync } from "node:fs";
-import { defineConfig, lazyPlugins } from "vite-plus";
 
 const tree = readFileSync(new URL("./src/routeTree.gen.ts", import.meta.url), "utf8");
 const routes = [
   ...(/fullPaths:([\s\S]*?)\n\s+fileRoutesByTo/.exec(tree)?.[1] ?? "").matchAll(/'([^']+)'/g),
 ].map((m) => m[1]);
+const serverOnly = ["satori", "@resvg/resvg-js", "pdfkit"];
 
-export default defineConfig({
-  resolve: { tsconfigPaths: true },
-  define: { __ROUTES__: JSON.stringify(routes) },
-  ssr: {
-    external: ["satori", "@resvg/resvg-js", "pdfkit"],
-    optimizeDeps: { exclude: ["satori", "@resvg/resvg-js", "pdfkit"] },
-  },
-  optimizeDeps: { exclude: ["satori", "@resvg/resvg-js"] },
-  worker: { format: "es" },
-  plugins: lazyPlugins(() => [
-    devtools(),
-    tailwindcss(),
-    tanstackStart(),
-    nitro({
-      traceDeps: ["satori*", "harfbuzzjs*", "@resvg/resvg-js*", "pdfkit*", "react", "react-dom"],
-      compressPublicAssets: { gzip: true, brotli: true },
-      routeRules: { "/fonts/**": { headers: { "cache-control": "public, max-age=2592000" } } },
-    }),
-    react(),
-    sentryTanstackStart({
+export default tanstackStartConfig({
+  plugins: () => ({
+    devtools: devtools(),
+    tanstackStart: tanstackStart(),
+    monitoring: sentryTanstackStart({
       org: process.env.SENTRY_ORG,
       project: process.env.SENTRY_PROJECT,
       authToken: process.env.SENTRY_AUTH_TOKEN,
       telemetry: false,
       sourcemaps: { disable: !process.env.SENTRY_AUTH_TOKEN },
     }),
-  ]),
-  build: {
-    chunkSizeWarningLimit: 2000,
-    rollupOptions: {
-      onwarn(warning, warn) {
-        if (warning.code === "MODULE_LEVEL_DIRECTIVE") return;
-        warn(warning);
-      },
-    },
+  }),
+  nitro: {
+    traceDeps: ["satori*", "harfbuzzjs*", "@resvg/resvg-js*", "pdfkit*", "react", "react-dom"],
+    routeRules: { "/fonts/**": { headers: { "cache-control": "public, max-age=2592000" } } },
+  },
+  app: {
+    define: { __ROUTES__: JSON.stringify(routes) },
+    ssr: { external: serverOnly, optimizeDeps: { exclude: serverOnly } },
+    optimizeDeps: { exclude: ["satori", "@resvg/resvg-js"] },
   },
 });

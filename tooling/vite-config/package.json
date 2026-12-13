@@ -2,10 +2,19 @@
   "name": "@commitscape/vite-config",
   "version": "0.0.0",
   "private": true,
-  "description": "The Vite and Vitest configs every app and package builds and tests with.",
+  "description": "Every Vite and Vitest config: TanStack Start apps, static sites, Node bundles and tests.",
   "type": "module",
   "exports": {
+    "./node-bundle": "./src/node-bundle.ts",
+    "./static-site": "./src/static-site.ts",
+    "./tanstack-start": "./src/tanstack-start.ts",
     "./test": "./src/test.ts"
+  },
+  "dependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@vitejs/plugin-react": "catalog:",
+    "nitro": "3.0.261103-rc",
+    "tailwindcss": "4.3.5"
   },
   "devDependencies": {
     "@commitscape/typescript-config": "workspace:*",
