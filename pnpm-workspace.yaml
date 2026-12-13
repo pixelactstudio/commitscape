@@ -37,6 +37,12 @@ catalog:
 
 minimumReleaseAge: 10080
 
+minimumReleaseAgeExclude:
+  - "@vitest/istanbul-lib-coverage@2.1.2"
+  - "@vitest/istanbul-lib-report@2.1.2"
+  - ast-v8-to-istanbul@1.1.1
+  - tinyexec@1.5.1
+
 allowBuilds:
   "@astryxdesign/core": false
   core-js: false
