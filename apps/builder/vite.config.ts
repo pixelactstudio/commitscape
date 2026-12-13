@@ -1,22 +1,7 @@
-import { testConfig } from "@commitscape/vite-config/test";
-import { mergeConfig } from "vite-plus";
+import { nodeBundleConfig } from "@commitscape/vite-config/node-bundle";
 
-export default mergeConfig(testConfig(), {
-  ssr: { noExternal: true, external: ["pg-native"], target: "node" },
-  build: {
-    ssr: "src/main.ts",
-    target: "node26",
-    outDir: "dist",
-    emptyOutDir: true,
-    minify: false,
-    rolldownOptions: {
-      output: {
-        format: "esm",
-        entryFileNames: "builder.mjs",
-        inlineDynamicImports: true,
-        banner:
-          "import { createRequire as bannerRequire } from 'node:module'; const require = bannerRequire(import.meta.url);",
-      },
-    },
-  },
+export default nodeBundleConfig({
+  entry: "src/main.ts",
+  fileName: "builder.mjs",
+  external: ["pg-native"],
 });
