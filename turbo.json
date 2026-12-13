@@ -1,9 +1,28 @@
 {
   "$schema": "https://turborepo.com/schema.json",
   "tasks": {
+    "transit": {
+      "description": "Carries a dependency's source changes into the hashes of typecheck and test.",
+      "dependsOn": [
+        "^transit"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.test.*",
+        "!**/*.md"
+      ]
+    },
     "build": {
+      "description": "Build an app for production.",
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.test.*",
+        "!**/*.md",
+        "!e2e/**",
+        "!test/**"
       ],
       "outputs": [
         "dist/**",
@@ -11,24 +30,92 @@
       ],
       "env": [
         "PUBLIC_APP_URL",
-        "PUBLIC_LANDING_URL"
+        "PUBLIC_LANDING_URL",
+        "SENTRY_ORG",
+        "SENTRY_PROJECT"
+      ],
+      "passThroughEnv": [
+        "SENTRY_AUTH_TOKEN"
       ]
     },
-    "typecheck": {},
-    "lint": {},
+    "typecheck": {
+      "description": "Type-check one app or package with tsc.",
+      "dependsOn": [
+        "transit"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md"
+      ],
+      "outputs": []
+    },
     "test": {
+      "description": "Run one app's or package's Vitest tests. Tests that need Postgres and S3 run only when TEST_DATABASE_URL and TEST_S3_ENDPOINT are set.",
+      "dependsOn": [
+        "transit"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "!e2e/**"
+      ],
+      "outputs": [],
       "passThroughEnv": [
+        "TEST_DATABASE_URL",
+        "TEST_S3_ENDPOINT",
         "CARD_BUDGET_MS"
       ]
     },
-    "@commitscape/landing#test": {
-      "dependsOn": [
-        "build"
+    "//#lint": {
+      "description": "Lint the whole repository with Oxlint, type-aware.",
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.{md,css,svg,png,jpg,webp,woff2,sql,rs}",
+        "!crates/**",
+        "!xtask/**",
+        "!docs/**"
       ],
-      "env": [
-        "PUBLIC_APP_URL",
-        "PUBLIC_LANDING_URL"
+      "outputs": []
+    },
+    "//#format": {
+      "description": "Check that every file Oxfmt formats is formatted.",
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.{md,svg,png,jpg,webp,woff2,sql,rs}",
+        "!crates/**",
+        "!xtask/**",
+        "!docs/**"
+      ],
+      "outputs": []
+    },
+    "dev": {
+      "description": "Start one app in development.",
+      "cache": false,
+      "persistent": true
+    },
+    "e2e": {
+      "description": "Run the Site end to end in Playwright. Needs the release binaries and the fixtures.",
+      "cache": false,
+      "passThroughEnv": [
+        "CI",
+        "CHROMIUM",
+        "SITE_PORT",
+        "COMMITSCAPE_BIN",
+        "COMMITSCAPE_ENGINE_BIN",
+        "SCREENS",
+        "SCREENS_REPOS",
+        "PLAYWRIGHT_*",
+        "E2E_DATABASE_URL",
+        "E2E_S3_ENDPOINT"
       ]
+    },
+    "db:generate": {
+      "description": "Write the migration for a change to the database schema.",
+      "cache": false
+    },
+    "db:custom": {
+      "description": "Write an empty migration for SQL Drizzle cannot generate.",
+      "cache": false
     }
   }
 }

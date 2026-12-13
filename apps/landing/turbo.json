@@ -1,0 +1,10 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "dependsOn": ["transit", "build"],
+      "env": ["PUBLIC_APP_URL", "PUBLIC_LANDING_URL"]
+    }
+  }
+}

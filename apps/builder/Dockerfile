@@ -11,7 +11,8 @@ RUN cargo build --profile dist -p commitscape
 FROM node:24-trixie-slim AS runner
 WORKDIR /repo
 RUN npm install -g pnpm@12.6.0
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json .oxlintrc.json turbo.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json vite.config.ts ./
+COPY tooling tooling
 COPY apps/builder/package.json apps/builder/
 COPY packages/data/package.json packages/data/
 COPY packages/server/package.json packages/server/

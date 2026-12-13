@@ -17,6 +17,8 @@ dist/
 .nitro/
 .tanstack/
 .turbo/
+.vitest/
+.cache/
 test-results/
 playwright-report/
 apps/site/screens/
@@ -42,3 +44,5 @@ coverage/
 *.lcov
 
 /.plan/
+
+.vite-hooks/_/

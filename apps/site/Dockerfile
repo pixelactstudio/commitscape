@@ -2,7 +2,8 @@
 FROM node:24-bookworm-slim AS build
 WORKDIR /repo
 RUN npm install -g pnpm@12.6.0
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json .oxlintrc.json turbo.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json vite.config.ts ./
+COPY tooling tooling
 COPY apps/site/package.json apps/site/
 COPY packages/data/package.json packages/data/
 COPY packages/server/package.json packages/server/

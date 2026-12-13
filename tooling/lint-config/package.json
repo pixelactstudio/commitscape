@@ -1,0 +1,22 @@
+{
+  "name": "@commitscape/lint-config",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The lint and format configs the root vite.config.ts applies to the whole repository.",
+  "type": "module",
+  "exports": {
+    "./lint": "./src/lint.ts",
+    "./fmt": "./src/fmt.ts"
+  },
+  "devDependencies": {
+    "@commitscape/typescript-config": "workspace:*",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "peerDependencies": {
+    "vite-plus": "catalog:"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

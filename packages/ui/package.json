@@ -23,7 +23,6 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "lint": "vp lint src",
     "test": "vp test run"
   },
   "dependencies": {
@@ -46,6 +45,8 @@
     "three": "0.186.1"
   },
   "devDependencies": {
+    "@commitscape/typescript-config": "workspace:*",
+    "@commitscape/vite-config": "workspace:*",
     "@tanstack/react-query": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",

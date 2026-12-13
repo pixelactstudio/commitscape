@@ -10,7 +10,6 @@
     "preview": "vp preview --port 3200",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
-    "lint": "vp lint src scripts test worker",
     "test": "vp test run"
   },
   "dependencies": {
@@ -28,6 +27,8 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261025.1",
+    "@commitscape/typescript-config": "workspace:*",
+    "@commitscape/vite-config": "workspace:*",
     "@tailwindcss/vite": "4.3.3",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

@@ -12,7 +12,6 @@
     "build": "vp build && cp instrument.server.mjs .output/server/",
     "start": "node --import ./.output/server/instrument.server.mjs .output/server/index.mjs",
     "typecheck": "tsc --noEmit",
-    "lint": "vp lint src e2e scripts",
     "test": "vp test run",
     "e2e": "playwright test"
   },
@@ -51,6 +50,8 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "catalog:",
+    "@commitscape/typescript-config": "workspace:*",
+    "@commitscape/vite-config": "workspace:*",
     "@electric-sql/pglite": "catalog:",
     "@playwright/test": "catalog:",
     "@tailwindcss/vite": "4.3.3",

@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - tooling/*
 
 catalog:
   "@astryxdesign/core": 0.7.1

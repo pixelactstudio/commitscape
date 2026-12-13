@@ -85,8 +85,9 @@ jobs:
           COMMITSCAPE_UPDATE_TYPES=1 cargo test -p commitscape-report --lib || echo "::warning::commitscape-report tests failed while writing types"
           UPDATE_GOLDENS=1 cargo test -p commitscape-engine --test golden || echo "::warning::the engine's golden tests failed while writing goldens"
           COMMITSCAPE_UPDATE_SNAPSHOTS=1 cargo test -p commitscape --bins || echo "::warning::commitscape tests failed while writing snapshots"
-          pnpm install --frozen-lockfile
+          pnpm install --no-frozen-lockfile
           pnpm db:generate
+          pnpm format:fix
 
       - name: Compare with the commit
         id: diff

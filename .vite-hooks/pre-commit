@@ -1,0 +1,24 @@
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$staged" ] && exit 0
+
+secrets=$(printf '%s\n' "$staged" | grep -E '(^|/)\.env(\.[^/]*)?$' | grep -v '\.env\.example$' || true)
+if [ -n "$secrets" ]; then
+  echo "✖ These files hold secrets and stay out of git:"
+  printf '%s\n' "$secrets" | sed 's/^/    /'
+  exit 1
+fi
+
+large=$(printf '%s\n' "$staged" | while IFS= read -r file; do
+  [ -f "$file" ] && [ "$(wc -c < "$file")" -gt 5242880 ] && echo "$file"
+done)
+if [ -n "$large" ]; then
+  echo "✖ These files are over 5 MB:"
+  printf '%s\n' "$large" | sed 's/^/    /'
+  exit 1
+fi
+
+if git diff --cached --diff-filter=ACMR -G '^(<<<<<<<|>>>>>>>)( |$)' --name-only | grep -q .; then
+  echo "✖ A staged file still holds merge conflict markers:"
+  git diff --cached --diff-filter=ACMR -G '^(<<<<<<<|>>>>>>>)( |$)' --name-only | sed 's/^/    /'
+  exit 1
+fi

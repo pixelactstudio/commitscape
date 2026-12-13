@@ -1,5 +1,3 @@
-// vp migrate: merged apps%2Fsite%2F.oxlintrc.json (a20a6c281606e1940c7d40bc2d4a5f22).
-import oxlintConfig1 from "../../.oxlintrc.js";
 import { sentryTanstackStart } from "@sentry/tanstackstart-react/vite";
 import tailwindcss from "@tailwindcss/vite";
 import { devtools } from "@tanstack/devtools-vite";
@@ -15,25 +13,6 @@ const routes = [
 ].map((m) => m[1]);
 
 export default defineConfig({
-  lint: {
-    extends: [oxlintConfig1],
-    overrides: [
-      {
-        files: ["src/routes/**"],
-        rules: {
-          "react/only-export-components": "off",
-        },
-      },
-    ],
-    options: {
-      typeAware: true,
-      typeCheck: true,
-    },
-    jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
-    rules: {
-      "vite-plus/prefer-vite-plus-imports": "error",
-    },
-  },
   resolve: { tsconfigPaths: true },
   define: { __ROUTES__: JSON.stringify(routes) },
   ssr: {

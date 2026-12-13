@@ -1,6 +1,6 @@
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { createServer } from "vite";
+import { createServer } from "vite-plus";
 import { fillTemplate } from "./template.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
