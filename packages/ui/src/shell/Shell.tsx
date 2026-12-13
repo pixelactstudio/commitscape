@@ -85,7 +85,7 @@ export function Rail({
                   t.on ? "bg-canvas text-ink shadow-raise" : "bg-tile text-ink-2 hover:text-ink",
                 )}
               >
-                {t.mono}
+                <span aria-hidden>{t.mono}</span>
                 {typeof t.progress === "number" && (
                   <span
                     aria-hidden
