@@ -13,7 +13,12 @@ export const TYPE = {
   "2xl": { size: 32, leading: 1.2 },
 } as const;
 
-export const MOTION = { fast: DURATION.fast * 1000, medium: DURATION.base * 1000, slow: DURATION.slow * 1000, ratio: 0.75 } as const;
+export const MOTION = {
+  fast: DURATION.fast * 1000,
+  medium: DURATION.base * 1000,
+  slow: DURATION.slow * 1000,
+  ratio: 0.75,
+} as const;
 
 export const FRAME = {
   page: 76,
@@ -77,17 +82,50 @@ export const COLOR = {
   sideB: "var(--side-b)",
 } as const;
 
-export const SERIES = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)", "var(--s6)", "var(--s7)", "var(--s8)"] as const;
+export const SERIES = [
+  "var(--s1)",
+  "var(--s2)",
+  "var(--s3)",
+  "var(--s4)",
+  "var(--s5)",
+  "var(--s6)",
+  "var(--s7)",
+  "var(--s8)",
+] as const;
 
-export const HEAT = ["var(--heat-0)", "var(--heat-1)", "var(--heat-2)", "var(--heat-3)", "var(--heat-4)"] as const;
+export const HEAT = [
+  "var(--heat-0)",
+  "var(--heat-1)",
+  "var(--heat-2)",
+  "var(--heat-3)",
+  "var(--heat-4)",
+] as const;
 
-export const AREA_HEAT = ["var(--heat-0)", "var(--area-heat-1)", "var(--area-heat-2)", "var(--area-heat-3)", "var(--area-heat-4)"] as const;
+export const AREA_HEAT = [
+  "var(--heat-0)",
+  "var(--area-heat-1)",
+  "var(--area-heat-2)",
+  "var(--area-heat-3)",
+  "var(--area-heat-4)",
+] as const;
 
-export const STAGE_HEAT = ["var(--stage-cell-0)", "var(--stage-cell-1)", "var(--stage-cell-2)", "var(--stage-cell-3)", "var(--stage-cell-4)"] as const;
+export const STAGE_HEAT = [
+  "var(--stage-cell-0)",
+  "var(--stage-cell-1)",
+  "var(--stage-cell-2)",
+  "var(--stage-cell-3)",
+  "var(--stage-cell-4)",
+] as const;
 
 export const MEDAL = ["var(--medal-1)", "var(--medal-2)", "var(--medal-3)"] as const;
 
-export const FLAME = ["var(--flame-1)", "var(--flame-2)", "var(--flame-3)", "var(--flame-4)", "var(--flame-5)"] as const;
+export const FLAME = [
+  "var(--flame-1)",
+  "var(--flame-2)",
+  "var(--flame-3)",
+  "var(--flame-4)",
+  "var(--flame-5)",
+] as const;
 
 /** The colour of a contribution cell for a level from 0 (nothing) to 4 (the most). */
 export function heat(level: number, on: "page" | "stage" | "area" = "page"): string {

@@ -77,7 +77,15 @@ function roundAxial(fq: number, fr: number): [number, number] {
 
 export const cellKey = (q: number, r: number) => (q + 32768) * 65536 + (r + 32768);
 
-export type Island = { folder: number; filesOnly: boolean; from: number; to: number; x: number; z: number; radius: number };
+export type Island = {
+  folder: number;
+  filesOnly: boolean;
+  from: number;
+  to: number;
+  x: number;
+  z: number;
+  radius: number;
+};
 
 export type Layout = {
   count: number;
@@ -149,22 +157,41 @@ export function layoutOf(a: Atlas): Layout {
     }
   }
   const subfolders: number[][] = Array.from({ length: f }, () => []);
-  for (let i = 1; i < f; i++) if ((size[i] as number) > 0) subfolders[a.folders.parent[i] as number]?.push(i);
+  for (let i = 1; i < f; i++)
+    if ((size[i] as number) > 0) subfolders[a.folders.parent[i] as number]?.push(i);
   const filesIn: number[][] = Array.from({ length: f }, () => []);
   for (let i = 0; i < n; i++) filesIn[a.files.folder[i] as number]?.push(i);
   const byTime = (x: number, y: number) => x - y;
-  for (const list of subfolders) list.sort((x, y) => byTime(folderFirst[x] as number, folderFirst[y] as number) || x - y);
-  for (const list of filesIn) list.sort((x, y) => byTime(born[x] as number, born[y] as number) || x - y);
+  for (const list of subfolders)
+    list.sort((x, y) => byTime(folderFirst[x] as number, folderFirst[y] as number) || x - y);
+  for (const list of filesIn)
+    list.sort((x, y) => byTime(born[x] as number, born[y] as number) || x - y);
 
   type Root = { folder: number; filesOnly: boolean; size: number };
-  const firstOf = (x: Root) => (x.filesOnly ? Math.min(...(filesIn[x.folder] ?? []).map((i) => born[i] as number)) : (folderFirst[x.folder] as number));
+  const firstOf = (x: Root) =>
+    x.filesOnly
+      ? Math.min(...(filesIn[x.folder] ?? []).map((i) => born[i] as number))
+      : (folderFirst[x.folder] as number);
   const rootsOf = (folder: number, splits: number): Root[] => {
-    const kids: Root[] = (subfolders[folder] ?? []).map((s) => ({ folder: s, filesOnly: false, size: size[s] as number }));
+    const kids: Root[] = (subfolders[folder] ?? []).map((s) => ({
+      folder: s,
+      filesOnly: false,
+      size: size[s] as number,
+    }));
     const own = filesIn[folder]?.length ?? 0;
     if (own > 0) kids.push({ folder, filesOnly: true, size: own });
-    kids.sort((x, y) => firstOf(x) - firstOf(y) || x.folder - y.folder || Number(x.filesOnly) - Number(y.filesOnly));
+    kids.sort(
+      (x, y) =>
+        firstOf(x) - firstOf(y) || x.folder - y.folder || Number(x.filesOnly) - Number(y.filesOnly),
+    );
     const biggest = kids.reduce<Root | null>((b, x) => (!b || x.size > b.size ? x : b), null);
-    if (splits < ISLAND_SPLITS && biggest && !biggest.filesOnly && biggest.size >= n * ISLAND_SHARE && (subfolders[biggest.folder]?.length ?? 0) >= 2) {
+    if (
+      splits < ISLAND_SPLITS &&
+      biggest &&
+      !biggest.filesOnly &&
+      biggest.size >= n * ISLAND_SHARE &&
+      (subfolders[biggest.folder]?.length ?? 0) >= 2
+    ) {
       return kids.flatMap((k) => (k === biggest ? rootsOf(k.folder, splits + 1) : [k]));
     }
     return kids;
@@ -185,7 +212,10 @@ export function layoutOf(a: Atlas): Layout {
     while (s < subs.length || o < own.length) {
       const sub = subs[s];
       const file = own[o];
-      if (sub !== undefined && (file === undefined || (folderFirst[sub] as number) <= (born[file] as number))) {
+      if (
+        sub !== undefined &&
+        (file === undefined || (folderFirst[sub] as number) <= (born[file] as number))
+      ) {
         place(sub, false);
         s++;
       } else if (file !== undefined) {
@@ -204,7 +234,15 @@ export function layoutOf(a: Atlas): Layout {
   for (const root of roots) {
     const from = at;
     place(root.folder, root.filesOnly);
-    islands.push({ folder: root.folder, filesOnly: root.filesOnly, from, to: at, x: 0, z: 0, radius: 0 });
+    islands.push({
+      folder: root.folder,
+      filesOnly: root.filesOnly,
+      from,
+      to: at,
+      x: 0,
+      z: 0,
+      radius: 0,
+    });
   }
   for (let d = f - 1; d >= 0; d--) {
     if ((folderFrom[d] as number) >= 0) continue;
@@ -241,7 +279,10 @@ export function layoutOf(a: Atlas): Layout {
     for (let i = 0; i < cells.q.length; i++) {
       cells.q[i] = (cells.q[i] as number) - oq;
       cells.r[i] = (cells.r[i] as number) - or;
-      radius = Math.max(radius, Math.hypot(hexX(cells.q[i] as number, cells.r[i] as number), hexZ(cells.r[i] as number)));
+      radius = Math.max(
+        radius,
+        Math.hypot(hexX(cells.q[i] as number, cells.r[i] as number), hexZ(cells.r[i] as number)),
+      );
     }
     isl.radius = radius + 1;
     return cells;
@@ -261,7 +302,14 @@ export function layoutOf(a: Atlas): Layout {
     return true;
   };
   const placed: { x: number; z: number; rad: number }[] = [];
-  const bySize = islands.map((_, k) => k).sort((a, b) => (islands[b] as Island).to - (islands[b] as Island).from - ((islands[a] as Island).to - (islands[a] as Island).from) || a - b);
+  const bySize = islands
+    .map((_, k) => k)
+    .sort(
+      (a, b) =>
+        (islands[b] as Island).to -
+          (islands[b] as Island).from -
+          ((islands[a] as Island).to - (islands[a] as Island).from) || a - b,
+    );
   for (const k of bySize) {
     const isl = islands[k] as Island;
     const cells = local[k] as { q: Int32Array; r: Int32Array };
@@ -293,7 +341,8 @@ export function layoutOf(a: Atlas): Layout {
         }
       }
       if (!spot) {
-        const far = placed.reduce((m, p) => Math.max(m, Math.hypot(p.x, p.z) + p.rad), 0) + isl.radius + 4;
+        const far =
+          placed.reduce((m, p) => Math.max(m, Math.hypot(p.x, p.z) + p.rad), 0) + isl.radius + 4;
         for (let ring = 0; ring < 400 && !spot; ring++) {
           const [oq, or] = hexAt(far + ring * 2, 0);
           if (fits(cells, oq, or)) spot = [oq, or];
@@ -398,5 +447,26 @@ export function layoutOf(a: Atlas): Layout {
     borders[i] = mask;
   }
 
-  return { count: n, order, rank, q, r, x, z, borders, born, died, dated, depth, folderFrom, folderTo, folderX, folderZ, folderRadius, folderFirst, islands, bounds };
+  return {
+    count: n,
+    order,
+    rank,
+    q,
+    r,
+    x,
+    z,
+    borders,
+    born,
+    died,
+    dated,
+    depth,
+    folderFrom,
+    folderTo,
+    folderX,
+    folderZ,
+    folderRadius,
+    folderFirst,
+    islands,
+    bounds,
+  };
 }

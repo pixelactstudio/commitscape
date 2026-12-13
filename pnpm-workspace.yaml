@@ -1,49 +1,41 @@
 packages:
   - apps/*
   - packages/*
+  - tooling/*
 
 catalog:
-  "@astryxdesign/core": 0.7.1
-  "@astryxdesign/theme-neutral": 0.7.1
-  "@stylexjs/stylex": 0.19.1
-  "@playwright/test": 1.63.0
-  "@types/node": 24.13.6
-  "@types/react": 19.3.0
+  "@astryxdesign/core": 0.7.19
+  "@astryxdesign/theme-neutral": 0.7.19
+  "@stylexjs/stylex": 0.19.2
+  "@playwright/test": 1.65.2
+  "@types/node": 26.6.11
+  "@types/react": 19.3.3
   "@types/react-dom": 19.3.0
-  "@vitejs/plugin-react": 6.1.1
-  oxlint: 1.85.0
-  react: 19.3.0
-  react-dom: 19.3.0
-  typescript: 6.0.3
-  vite: 8.3.5
-  vitest: 5.0.1
-  "@aws-sdk/client-s3": 3.1141.0
-  "@electric-sql/pglite": 0.5.8
-  "@tanstack/react-query": 5.104.0
+  "@vitejs/plugin-react": 6.3.1
+  react: 19.3.1
+  react-dom: 19.3.1
+  typescript: 7.0.2
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.0
+  vitest: 5.1.2
+  "@aws-sdk/client-s3": 3.1185.0
+  "@electric-sql/pglite": 0.6.1
+  "@tanstack/react-query": 5.108.6
   "@types/pg": 8.23.1
-  better-auth: 1.7.13
+  better-auth: 1.7.29
   drizzle-kit: 0.31.11
-  drizzle-orm: 0.45.3
-  lru-cache: 11.5.3
-  pg: 8.23.0
-  pg-boss: 12.35.0
+  drizzle-orm: 0.45.4
+  lru-cache: 11.5.4
+  pg: 8.23.1
+  pg-boss: 12.41.0
   pg-copy-streams: 7.0.0
   "@types/pg-copy-streams": 1.2.5
   zod: 4.6.7
-  "@axe-core/playwright": 4.13.0
-  "@vitest/coverage-v8": 5.0.1
+  "@axe-core/playwright": 4.14.1
+  "@vitest/coverage-v8": 5.1.2
   "@t3-oss/env-core": 0.13.11
+  vite-plus: 1.9.0
 
-minimumReleaseAgeExclude:
-  - '@turbo/darwin-64@2.11.4'
-  - '@turbo/darwin-arm64@2.11.4'
-  - '@turbo/linux-64@2.11.4'
-  - '@turbo/linux-arm64@2.11.4'
-  - '@turbo/windows-64@2.11.4'
-  - '@turbo/windows-arm64@2.11.4'
-  - turbo@2.11.4
-  - pg-boss@12.35.0
-  - posthog-js@1.434.15
+minimumReleaseAge: 10080
 
 allowBuilds:
   "@astryxdesign/core": false
@@ -53,7 +45,7 @@ allowBuilds:
 
 overrides:
   seroval: ~1.6.8
-  seroval-plugins: ^1.6.7
+  seroval-plugins: ~1.6.7
   shell-quote: ^1.11.0
   source-map-js: ^1.2.2
   dompurify: ^3.5.0
@@ -63,3 +55,5 @@ overrides:
   undici: ^7.30.1
   cross-spawn: ^7.1.1
   "ws@>=8.0.0 <8.23.0": ^8.23.0
+  vite@*: "catalog:"
+  vitest@*: "catalog:"

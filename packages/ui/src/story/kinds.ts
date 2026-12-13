@@ -25,7 +25,22 @@ const KEYS: Record<string, string> = {
   other: "other",
 };
 
-const WORDS: Record<string, string> = { features: "Feature", fixes: "Fix", refactors: "Refactor", performance: "Performance", style: "Style", tests: "Test", docs: "Docs", dependencies: "Dependencies", ci: "CI", build: "Build", chores: "Chore", reverts: "Revert", unclassified: "Other", other: "Other" };
+const WORDS: Record<string, string> = {
+  features: "Feature",
+  fixes: "Fix",
+  refactors: "Refactor",
+  performance: "Performance",
+  style: "Style",
+  tests: "Test",
+  docs: "Docs",
+  dependencies: "Dependencies",
+  ci: "CI",
+  build: "Build",
+  chores: "Chore",
+  reverts: "Revert",
+  unclassified: "Other",
+  other: "Other",
+};
 
 /** A Commit Kind as the engine names it ("features", "CI") in the colour the sheet gives that Kind. */
 export function kindColour(kind: string): Tone {

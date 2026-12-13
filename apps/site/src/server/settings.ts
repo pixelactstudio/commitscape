@@ -9,9 +9,21 @@ export type WindowChoice = schema.WindowChoice;
 export type ClockChoice = schema.ClockChoice;
 export type DigestChoice = schema.DigestChoice;
 
-export type Settings = { window: WindowChoice | null; clock: { mode: ClockChoice; zone: string | null }; digest: DigestChoice; buildDone: boolean; email: string | null; joined: number | null };
+export type Settings = {
+  window: WindowChoice | null;
+  clock: { mode: ClockChoice; zone: string | null };
+  digest: DigestChoice;
+  buildDone: boolean;
+  email: string | null;
+  joined: number | null;
+};
 
-export type SettingsChange = { window?: WindowChoice | null; clock?: { mode: ClockChoice; zone?: string | null }; digest?: DigestChoice; buildDone?: boolean };
+export type SettingsChange = {
+  window?: WindowChoice | null;
+  clock?: { mode: ClockChoice; zone?: string | null };
+  digest?: DigestChoice;
+  buildDone?: boolean;
+};
 
 /** Whether a name is a time zone this runtime knows, like "Europe/Lisbon". */
 export function knownZone(zone: string): boolean {
@@ -28,7 +40,13 @@ const NOREPLY = /@users\.noreply\.github\.com$/i;
 
 /** A person's settings: the Window every Report opens on (null: each Report's own), their clock, the digest of what needs them, and whether a Build they started tells them when it ends; with the address mail would go to and when they first signed in. */
 export async function settingsOf(deps: Pick<Deps, "db">, userId: string): Promise<Settings> {
-  const [[row], [who]] = await Promise.all([deps.db.select().from(personSettings).where(eq(personSettings.userId, userId)), deps.db.select({ email: user.email, createdAt: user.createdAt }).from(user).where(eq(user.id, userId))]);
+  const [[row], [who]] = await Promise.all([
+    deps.db.select().from(personSettings).where(eq(personSettings.userId, userId)),
+    deps.db
+      .select({ email: user.email, createdAt: user.createdAt })
+      .from(user)
+      .where(eq(user.id, userId)),
+  ]);
   return {
     window: row?.window ?? null,
     clock: { mode: row?.clock ?? "commits", zone: row?.zone ?? null },
@@ -40,14 +58,25 @@ export async function settingsOf(deps: Pick<Deps, "db">, userId: string): Promis
 }
 
 /** Keeps the settings a person changed and returns them all; a clock that names a zone must name one this runtime knows. */
-export async function saveSettings(deps: Pick<Deps, "db">, userId: string, change: SettingsChange): Promise<Settings> {
+export async function saveSettings(
+  deps: Pick<Deps, "db">,
+  userId: string,
+  change: SettingsChange,
+): Promise<Settings> {
   const set: Partial<typeof personSettings.$inferInsert> = { updatedAt: now() };
   if (change.window !== undefined) set.window = change.window;
   if (change.digest !== undefined) set.digest = change.digest;
   if (change.buildDone !== undefined) set.buildDone = change.buildDone;
   if (change.clock !== undefined) {
-    const zone = change.clock.mode === "utc" || change.clock.mode === "commits" ? null : (change.clock.zone ?? null);
-    if ((change.clock.mode === "zone" || change.clock.mode === "browser") && (zone === null || !knownZone(zone))) throw new Error("That is not a time zone we know.");
+    const zone =
+      change.clock.mode === "utc" || change.clock.mode === "commits"
+        ? null
+        : (change.clock.zone ?? null);
+    if (
+      (change.clock.mode === "zone" || change.clock.mode === "browser") &&
+      (zone === null || !knownZone(zone))
+    )
+      throw new Error("That is not a time zone we know.");
     set.clock = change.clock.mode;
     set.zone = zone;
   }

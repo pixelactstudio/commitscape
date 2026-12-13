@@ -6,11 +6,34 @@ import { cx } from "./atoms";
 export type StateKind = "empty" | "clear" | "error";
 
 /** The one pattern for a section with nothing to show: Empty (what is missing), Clear (a queue that is good to see empty) or Error (what failed, and Try again). The section keeps its head. */
-export function SectionState({ kind = "empty", icon, title, text, action, minHeight = 160 }: { kind?: StateKind; icon?: ComponentType<LucideProps>; title: ReactNode; text?: ReactNode; action?: { label: string; onClick?: () => void; href?: string }; minHeight?: number }) {
+export function SectionState({
+  kind = "empty",
+  icon,
+  title,
+  text,
+  action,
+  minHeight = 160,
+}: {
+  kind?: StateKind;
+  icon?: ComponentType<LucideProps>;
+  title: ReactNode;
+  text?: ReactNode;
+  action?: { label: string; onClick?: () => void; href?: string };
+  minHeight?: number;
+}) {
   const Icon = icon ?? (kind === "clear" ? Check : kind === "error" ? CircleAlert : Inbox);
-  const tile = kind === "clear" ? "bg-presence-active-bg text-presence-active-ink" : kind === "error" ? "bg-presence-gone-bg text-presence-gone-ink" : "bg-sunken text-ink-2";
+  const tile =
+    kind === "clear"
+      ? "bg-presence-active-bg text-presence-active-ink"
+      : kind === "error"
+        ? "bg-presence-gone-bg text-presence-gone-ink"
+        : "bg-sunken text-ink-2";
   return (
-    <div role={kind === "error" ? "alert" : "status"} className="flex w-full flex-col items-center justify-center gap-3 py-6" style={{ minHeight }}>
+    <div
+      role={kind === "error" ? "alert" : "status"}
+      className="flex w-full flex-col items-center justify-center gap-3 py-6"
+      style={{ minHeight }}
+    >
       <span className={cx("grid size-10 place-items-center rounded-[10px]", tile)}>
         <Icon size={18} strokeWidth={1.75} aria-hidden />
       </span>
@@ -19,7 +42,12 @@ export function SectionState({ kind = "empty", icon, title, text, action, minHei
         {text && <span className="max-w-[280px] t-small text-ink-3 text-pretty">{text}</span>}
       </span>
       {(action || kind === "error") && (
-        <Button size="sm" variant="secondary" onClick={action?.onClick ?? (() => window.location.reload())} href={action?.href}>
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={action?.onClick ?? (() => window.location.reload())}
+          href={action?.href}
+        >
           {action?.label ?? "Try again"}
         </Button>
       )}
@@ -28,8 +56,28 @@ export function SectionState({ kind = "empty", icon, title, text, action, minHei
 }
 
 /** A grey block in the shape of what is loading. */
-export function Skel({ w, h = 12, className, round = false }: { w?: number | string; h?: number; className?: string; round?: boolean }) {
-  return <span aria-hidden className={cx("block animate-pulse bg-(--color-bg-skeleton)", round ? "rounded-full" : "rounded-[4px]", className)} style={{ width: w ?? "100%", height: h }} />;
+export function Skel({
+  w,
+  h = 12,
+  className,
+  round = false,
+}: {
+  w?: number | string;
+  h?: number;
+  className?: string;
+  round?: boolean;
+}) {
+  return (
+    <span
+      aria-hidden
+      className={cx(
+        "block animate-pulse bg-(--color-bg-skeleton)",
+        round ? "rounded-full" : "rounded-[4px]",
+        className,
+      )}
+      style={{ width: w ?? "100%", height: h }}
+    />
+  );
 }
 
 /** Loading rows of a table: a photo, a name and a number on each. */
@@ -51,9 +99,17 @@ export function SkelRows({ n = 6, avatar = true }: { n?: number; avatar?: boolea
 /** A loading chart: bars on the baseline, no counts, no controls. */
 export function SkelBars({ n = 24, h = 200 }: { n?: number; h?: number }) {
   return (
-    <div aria-hidden className="flex w-full items-end gap-1 border-b border-(--chart-axis)" style={{ height: h }}>
+    <div
+      aria-hidden
+      className="flex w-full items-end gap-1 border-b border-(--chart-axis)"
+      style={{ height: h }}
+    >
       {Array.from({ length: n }, (_, i) => (
-        <span key={i} className="block flex-1 animate-pulse rounded-t-[2px] bg-(--color-bg-skeleton)" style={{ height: `${25 + ((i * 37) % 60)}%` }} />
+        <span
+          key={i}
+          className="block flex-1 animate-pulse rounded-t-[2px] bg-(--color-bg-skeleton)"
+          style={{ height: `${25 + ((i * 37) % 60)}%` }}
+        />
       ))}
     </div>
   );

@@ -31,7 +31,12 @@ export function rowsOf(n: number): number[] {
 }
 
 /** Each row's height: its share of the lines, never under the least a row needs to be read. */
-export function rowHeights(lines: readonly number[], height: number, least = 72, gap = 4): number[] {
+export function rowHeights(
+  lines: readonly number[],
+  height: number,
+  least = 72,
+  gap = 4,
+): number[] {
   const room = height - gap * Math.max(0, lines.length - 1);
   const total = lines.reduce((n, v) => n + v, 0) || 1;
   const raw = lines.map((v) => Math.max(least, (room * v) / total));
@@ -47,8 +52,13 @@ export type ArcGroup = { key: string; label: string; files: string[] };
 export type Arc = { a: string; b: string; degree: number; across: boolean };
 
 /** The files that change together most and the arcs between them, the files grouped by the folder they sit in, the folders with most files first. */
-export function arcsOf(pairs: readonly CoupledRow[], max = 14): { groups: ArcGroup[]; arcs: Arc[] } {
-  const chosen = [...pairs].sort((a, b) => b.degree - a.degree || b.together - a.together).slice(0, max);
+export function arcsOf(
+  pairs: readonly CoupledRow[],
+  max = 14,
+): { groups: ArcGroup[]; arcs: Arc[] } {
+  const chosen = [...pairs]
+    .sort((a, b) => b.degree - a.degree || b.together - a.together)
+    .slice(0, max);
   const files = new Map<string, string[]>();
   const folderOf = (p: string) => p.slice(0, p.lastIndexOf("/") + 1);
   for (const c of chosen)
@@ -64,11 +74,21 @@ export function arcsOf(pairs: readonly CoupledRow[], max = 14): { groups: ArcGro
     .map((key, i) => {
       const twin = short.filter((s) => s === short[i]).length > 1;
       const parts = key.replace(/\/$/, "").split("/");
-      const label = key === "" ? "root" : twin && parts.length > 1 ? `${parts.at(-2)} / ${parts.at(-1)}` : (short[i] ?? key);
+      const label =
+        key === ""
+          ? "root"
+          : twin && parts.length > 1
+            ? `${parts.at(-2)} / ${parts.at(-1)}`
+            : (short[i] ?? key);
       return { key, label, files: files.get(key) ?? [] };
     })
     .sort((a, b) => b.files.length - a.files.length || a.key.localeCompare(b.key));
-  const arcs = chosen.map((c) => ({ a: c.first, b: c.second, degree: c.degree, across: folderOf(c.first) !== folderOf(c.second) }));
+  const arcs = chosen.map((c) => ({
+    a: c.first,
+    b: c.second,
+    degree: c.degree,
+    across: folderOf(c.first) !== folderOf(c.second),
+  }));
   return { groups, arcs };
 }
 
@@ -78,7 +98,14 @@ const STEP = 30;
 const GAP = 44;
 
 /** Where the arc chart puts each file and each folder's bracket: a folder takes the room its files or its name need, whichever is wider, and the whole is scaled to the width, never more than 1.6 times. */
-export function arcLayout(groups: readonly ArcGroup[], width: number): { files: { path: string; x: number }[]; spans: { g: ArcGroup; x0: number; x1: number; room: number }[]; scale: number } {
+export function arcLayout(
+  groups: readonly ArcGroup[],
+  width: number,
+): {
+  files: { path: string; x: number }[];
+  spans: { g: ArcGroup; x0: number; x1: number; room: number }[];
+  scale: number;
+} {
   const files: { path: string; x: number }[] = [];
   const spans: { g: ArcGroup; x0: number; x1: number; room: number }[] = [];
   let x = 0;
@@ -113,16 +140,22 @@ const LINE_STEPS = [1, 2.5, 5];
 /** The lines scale's ticks between its ends on a log axis: 10, 25, 50, 100, 250… */
 export function lineTicks(lo: number, hi: number): number[] {
   const out: number[] = [];
-  for (let mag = 1; mag <= hi * 10; mag *= 10) for (const s of LINE_STEPS) if (s * mag >= lo && s * mag <= hi) out.push(s * mag);
+  for (let mag = 1; mag <= hi * 10; mag *= 10)
+    for (const s of LINE_STEPS) if (s * mag >= lo && s * mag <= hi) out.push(s * mag);
   return out;
 }
 
 export type Box = { x: number; y: number; w: number; h: number };
 
-const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const overlaps = (a: Box, b: Box) =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /** Where each dot's label goes: right of it, else left, else nowhere, never over another label or out of the plot. */
-export function placeLabels(dots: readonly { x: number; y: number; r: number; w: number }[], bounds: Box, taken: Box[] = []): ("right" | "left" | null)[] {
+export function placeLabels(
+  dots: readonly { x: number; y: number; r: number; w: number }[],
+  bounds: Box,
+  taken: Box[] = [],
+): ("right" | "left" | null)[] {
   const placed: Box[] = [...taken];
   return dots.map((d) => {
     for (const side of ["right", "left"] as const) {
@@ -148,7 +181,10 @@ export function leaveScale(now: number, afters: readonly number[]): [number, num
 /** Why the Hotspots list is empty: what the Window changed, what a Hotspot needs, and a longer Window that has some. */
 export function hotspotsWhy(risk: Risk): string {
   const h = risk.basis.hotspots;
-  const needs = h.least_churn !== null && h.least_lines !== null ? `at least ${Math.max(h.min_churn, h.least_churn)} commits and ${many(h.least_lines, "line", "lines")}` : `at least ${h.min_churn} commits and to be in the top quarter by commits and lines`;
+  const needs =
+    h.least_churn !== null && h.least_lines !== null
+      ? `at least ${Math.max(h.min_churn, h.least_churn)} commits and ${many(h.least_lines, "line", "lines")}`
+      : `at least ${h.min_churn} commits and to be in the top quarter by commits and lines`;
   const then = h.wider ? ` There are some ${within(h.wider)}.` : "";
   return `${many(risk.basis.commits, "commit", "commits")} changed ${many(risk.basis.code_files, "code file", "code files")}; a Hotspot needs ${needs}.${then}`;
 }

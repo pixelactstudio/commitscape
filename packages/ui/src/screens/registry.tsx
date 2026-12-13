@@ -1,5 +1,19 @@
 import type { ComponentType, ReactNode } from "react";
-import { FileCode, HeartPulse, Package, GitBranch, GitCommitHorizontal, GitPullRequest, LayoutGrid, Orbit, ShieldAlert, Tag, Users, Activity as Pulse, type LucideIcon } from "lucide-react";
+import {
+  FileCode,
+  HeartPulse,
+  Package,
+  GitBranch,
+  GitCommitHorizontal,
+  GitPullRequest,
+  LayoutGrid,
+  Orbit,
+  ShieldAlert,
+  Tag,
+  Users,
+  Activity as Pulse,
+  type LucideIcon,
+} from "lucide-react";
 import type { Screen } from "../route";
 import { Activity, ActivitySkeleton } from "./Activity";
 import { BranchesScreen, BranchesSkeleton } from "./Branches";
@@ -37,4 +51,6 @@ export const SCREEN_VIEWS: Record<Screen, ScreenView> = {
   pulls: { icon: GitPullRequest, Skeleton: PullsSkeleton, View: PullsScreen },
 };
 
-export const SCREEN_SKELETONS = Object.fromEntries(Object.entries(SCREEN_VIEWS).map(([screen, v]) => [screen, v.Skeleton])) as Record<Screen, ComponentType>;
+export const SCREEN_SKELETONS = Object.fromEntries(
+  Object.entries(SCREEN_VIEWS).map(([screen, v]) => [screen, v.Skeleton]),
+) as Record<Screen, ComponentType>;

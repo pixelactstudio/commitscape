@@ -1,12 +1,41 @@
 import { PostHogProvider } from "@posthog/react";
 import posthog from "posthog-js";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { useRouterState } from "@tanstack/react-router";
-import { applyLevel, recording, startAnalytics, track, UNRECORDED, type Person } from "#/lib/analytics";
-import { consentCookie, levelOf, regionById, sharedCookieDomain, type Choice, type Level, type Region } from "@commitscape/data/analytics";
+import {
+  applyLevel,
+  recording,
+  startAnalytics,
+  track,
+  UNRECORDED,
+  type Person,
+} from "#/lib/analytics";
+import {
+  consentCookie,
+  levelOf,
+  regionById,
+  sharedCookieDomain,
+  type Choice,
+  type Level,
+  type Region,
+} from "@commitscape/data/analytics";
 import { publicEnv } from "#/lib/env";
 
-export type AnalyticsState = { on: boolean; region: Region; choice: Choice | null; level: Level; choose: (c: Choice) => void };
+export type AnalyticsState = {
+  on: boolean;
+  region: Region;
+  choice: Choice | null;
+  level: Level;
+  choose: (c: Choice) => void;
+};
 
 const AnalyticsContext = createContext<AnalyticsState | null>(null);
 
@@ -16,7 +45,21 @@ export function useAnalytics(): AnalyticsState | null {
 }
 
 /** Runs PostHog for the visitor at the level their region and choice allow, and gives the page their choice. */
-export function Analytics({ children, on, region: regionId, choice: chosen, level: first, person }: { children: ReactNode; on: boolean; region: string | undefined; choice: Choice | null | undefined; level: Level | undefined; person: Person | null }) {
+export function Analytics({
+  children,
+  on,
+  region: regionId,
+  choice: chosen,
+  level: first,
+  person,
+}: {
+  children: ReactNode;
+  on: boolean;
+  region: string | undefined;
+  choice: Choice | null | undefined;
+  level: Level | undefined;
+  person: Person | null;
+}) {
   const region = regionById(regionId);
   const [choice, setChoice] = useState<Choice | null>(chosen ?? null);
   const level = choice ? levelOf(region, choice, false) : (first ?? region.before);
@@ -32,14 +75,27 @@ export function Analytics({ children, on, region: regionId, choice: chosen, leve
   }, [path, level]);
   const choose = useCallback(
     (c: Choice) => {
-      const landing = publicEnv.PUBLIC_LANDING_URL ? new URL(publicEnv.PUBLIC_LANDING_URL).hostname : null;
-      document.cookie = consentCookie(c, sharedCookieDomain(window.location.hostname, landing), window.location.protocol === "https:");
+      const landing = publicEnv.PUBLIC_LANDING_URL
+        ? new URL(publicEnv.PUBLIC_LANDING_URL).hostname
+        : null;
+      document.cookie = consentCookie(
+        c,
+        sharedCookieDomain(window.location.hostname, landing),
+        window.location.protocol === "https:",
+      );
       applyLevel(levelOf(region, c, false), person);
       track("analytics choice made", { choice: c, region: region.id });
       setChoice(c);
     },
     [region, person, setChoice],
   );
-  const state = useMemo(() => ({ on, region, choice, level, choose }), [on, region, choice, level, choose]);
-  return <AnalyticsContext value={state}>{on ? <PostHogProvider client={posthog}>{children}</PostHogProvider> : children}</AnalyticsContext>;
+  const state = useMemo(
+    () => ({ on, region, choice, level, choose }),
+    [on, region, choice, level, choose],
+  );
+  return (
+    <AnalyticsContext value={state}>
+      {on ? <PostHogProvider client={posthog}>{children}</PostHogProvider> : children}
+    </AnalyticsContext>
+  );
 }

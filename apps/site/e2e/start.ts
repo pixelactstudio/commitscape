@@ -12,17 +12,28 @@ const githubPort = port + 1;
 const enginePort = port + 2;
 const work = join(root, "target", "site-e2e-work");
 const remotes = join(root, "target", "site-e2e-git");
-const admin = process.env.E2E_DATABASE_URL ?? "postgres://commitscape:commitscape@localhost:5434/commitscape";
-const bin = [process.env.COMMITSCAPE_BIN, join(root, "target/release/commitscape"), join(root, "target/debug/commitscape")]
+const admin =
+  process.env.E2E_DATABASE_URL ?? "postgres://commitscape:commitscape@localhost:5434/commitscape";
+const bin = [
+  process.env.COMMITSCAPE_BIN,
+  join(root, "target/release/commitscape"),
+  join(root, "target/debug/commitscape"),
+]
   .filter((p): p is string => !!p)
   .find((p) => existsSync(p));
 if (!bin) throw new Error("build commitscape first: cargo build --release");
-const engineBin = [process.env.COMMITSCAPE_ENGINE_BIN, join(root, "target/release/commitscape-engine"), join(root, "target/debug/commitscape-engine")]
+const engineBin = [
+  process.env.COMMITSCAPE_ENGINE_BIN,
+  join(root, "target/release/commitscape-engine"),
+  join(root, "target/debug/commitscape-engine"),
+]
   .filter((p): p is string => !!p)
   .find((p) => existsSync(p));
-if (!engineBin) throw new Error("build the engine first: cargo build --release -p commitscape-engine");
+if (!engineBin)
+  throw new Error("build the engine first: cargo build --release -p commitscape-engine");
 const builderScript = join(root, "apps/builder/dist/builder.mjs");
-if (!existsSync(builderScript)) throw new Error("build the Builder first: pnpm --filter @commitscape/builder build");
+if (!existsSync(builderScript))
+  throw new Error("build the Builder first: pnpm --filter @commitscape/builder build");
 
 const database = new pg.Client(admin);
 await database.connect();
@@ -69,20 +80,43 @@ const builderEnv = {
   SEED_PER_LANGUAGE: "5",
   GITHUB_TOKEN: "ghs_builder",
 };
-writeFileSync(join(root, "target", "site-e2e-env.json"), JSON.stringify({ builderScript, builderEnv, databaseUrl: shared.DATABASE_URL }));
+writeFileSync(
+  join(root, "target", "site-e2e-env.json"),
+  JSON.stringify({ builderScript, builderEnv, databaseUrl: shared.DATABASE_URL }),
+);
 
 const children: ChildProcess[] = [];
 const github = await fakeGitHub(githubPort, appPublic);
 const engineToken = "e2e-engine-token";
-const engine = spawn(engineBin, [], { stdio: ["ignore", "inherit", "inherit"], env: { PATH: process.env.PATH ?? "", ...shared, PORT: String(enginePort), ENGINE_TOKEN: engineToken, PACK_DIR: join(work, "packs"), COMMITSCAPE_THREADS: "2", RUST_LOG: "warn" } });
+const engine = spawn(engineBin, [], {
+  stdio: ["ignore", "inherit", "inherit"],
+  env: {
+    PATH: process.env.PATH ?? "",
+    ...shared,
+    PORT: String(enginePort),
+    ENGINE_TOKEN: engineToken,
+    PACK_DIR: join(work, "packs"),
+    COMMITSCAPE_THREADS: "2",
+    RUST_LOG: "warn",
+  },
+});
 children.push(engine);
 for (let i = 0; ; i++) {
   if (engine.exitCode !== null) throw new Error(`the engine exited with ${engine.exitCode}`);
-  if (await fetch(`http://127.0.0.1:${enginePort}/healthz`).then((r) => r.ok, () => false)) break;
+  if (
+    await fetch(`http://127.0.0.1:${enginePort}/healthz`).then(
+      (r) => r.ok,
+      () => false,
+    )
+  )
+    break;
   if (i > 200) throw new Error("the engine did not start");
   await new Promise((done) => setTimeout(done, 50));
 }
-const builder = spawn(process.execPath, [builderScript, "work"], { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, ...builderEnv } });
+const builder = spawn(process.execPath, [builderScript, "work"], {
+  stdio: ["ignore", "pipe", "inherit"],
+  env: { ...process.env, ...builderEnv },
+});
 children.push(builder);
 await new Promise<void>((ready, fail) => {
   builder.stdout?.on("data", (d: Buffer) => {

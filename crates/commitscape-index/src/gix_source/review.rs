@@ -36,7 +36,13 @@ impl GixRepo {
         let (Some(a), Some(b)) = (Self::to_gix(one), Self::to_gix(two)) else {
             return Err(GixError::UnsupportedHash);
         };
-        let base = git_ctx!(self.repo.merge_base(a, b), "finding the merge base")?;
+        let base =
+            git_ctx!(self.repo.merge_base(a, b), "finding the merge base")?.ok_or_else(|| {
+                GixError::Git {
+                    context: "finding the merge base",
+                    source: "the two commits share no history".into(),
+                }
+            })?;
         Self::to_oid(base.as_ref())
     }
 

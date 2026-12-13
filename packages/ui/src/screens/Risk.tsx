@@ -22,24 +22,59 @@ export function RiskScreen({ route, params, go }: ScreenProps) {
   const git = useGitOptional();
   const open = openers(go, route);
   const solo = useSolo(asked);
-  const opens: Open = { person: open.person, path: git ? (p) => open.code(p) : undefined, folder: open.folder };
+  const opens: Open = {
+    person: open.person,
+    path: git ? (p) => open.code(p) : undefined,
+    folder: open.folder,
+  };
   if (error || !data) {
     const missing = error === NOT_IN_REPORT;
     return (
       <Section last>
-        <SectionState kind={missing ? "empty" : "error"} title={missing ? "This Report has no Risk" : "Risk could not be read"} text={missing ? "It was written before the Risk screen. Share it again with a newer commitscape to add it." : (error ?? undefined)} action={missing ? undefined : { label: "Try again", onClick: reload }} minHeight={320} />
+        <SectionState
+          kind={missing ? "empty" : "error"}
+          title={missing ? "This Report has no Risk" : "Risk could not be read"}
+          text={
+            missing
+              ? "It was written before the Risk screen. Share it again with a newer commitscape to add it."
+              : (error ?? undefined)
+          }
+          action={missing ? undefined : { label: "Try again", onClick: reload }}
+          minHeight={320}
+        />
       </Section>
     );
   }
   const rank = data.rank === "complexity" ? "complexity" : "lines";
   const set = (change: Parameters<typeof go>[0]) => go(change, true);
   const busFactor = data.folders.find((f) => f.folder === "")?.bus_factor ?? null;
-  const holders = <Holders key="holders" asked={asked} risk={data} opens={opens} open={route.id} onOpen={(id) => set({ id })} />;
+  const holders = (
+    <Holders
+      key="holders"
+      asked={asked}
+      risk={data}
+      opens={opens}
+      open={route.id}
+      onOpen={(id) => set({ id })}
+    />
+  );
   const coupling = <Coupling key="coupling" risk={data} opens={opens} />;
   return (
-    <div aria-busy={stale || undefined} className={cx("flex flex-col transition-opacity duration-(--duration-instant)", stale && "opacity-60")}>
+    <div
+      aria-busy={stale || undefined}
+      className={cx(
+        "flex flex-col transition-opacity duration-(--duration-instant)",
+        stale && "opacity-60",
+      )}
+    >
       <RiskHero risk={data} asked={asked} opens={opens} busFactor={busFactor} />
-      <Hotspots risk={data} asked={asked} opens={opens} rank={rank} onRank={(r) => set({ rank: r === "complexity" ? r : undefined })} />
+      <Hotspots
+        risk={data}
+        asked={asked}
+        opens={opens}
+        rank={rank}
+        onRank={(r) => set({ rank: r === "complexity" ? r : undefined })}
+      />
       {solo ? [coupling, holders] : [holders, coupling]}
       <Section label="Knowledge Islands and the trend" last>
         <Islands risk={data} asked={asked} opens={opens} solo={solo} />

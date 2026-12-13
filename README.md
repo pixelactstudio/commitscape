@@ -3,7 +3,7 @@
 <div align="center">
   <img src="./.github/logo.svg" alt="commitscape" width="64" height="64" />
   <h1>commitscape</h1>
-  <p>What you have built, how you stand next to the people you work with, and Cards to share it.</p>
+  <p>Repository analytics from git history: what happened, who built it, and where the code is fragile.</p>
 </div>
 
 <p align="center">
@@ -18,28 +18,26 @@
   </a>
 </p>
 
-commitscape shows a developer what they have built: pull requests merged,
-reviews given, and the lines of theirs that still run, counted from each
-repository's own history with blame. It shows how they stand next to the
-people they work with, view by view and never by one score, and turns it
-into Cards for a README, a self-review or a post. It reads the whole
-history of a large repository in seconds, from git's own data.
+commitscape reads a repository's whole history and turns it into a Report:
+activity over time, the people who did the work and whether they are still
+around, who owns each folder, the Hotspots where change and size meet, files
+that always change together, Knowledge Islands, releases and dependencies.
+Every number says what it counts, and none is a guess. It reads the history
+of a large repository in seconds, from git's own data.
 
-![commitscape's own story, drawn by commitscape](.github/commitscape-card.svg)
+![commitscape's own Report, drawn by commitscape](.github/commitscape-card.svg)
 
-There are two ways to use it:
+There are three ways to use it:
 
-1. **From your terminal.** Run `npx commitscape` in any git repository. It
-   says what it will upload and asks first (Enter means yes), reads the
-   history on your machine, uploads the Report locked with a key only the
-   link holds, and opens the link in your browser. The link works for 4
-   hours, and the Site cannot read what it stores.
-2. **On the Site.** Sign in with GitHub, then type any GitHub username for
-   their Profile: totals, Surviving Lines, Archetype and Achievements, where
-   their work is, Cards to embed, Proof of Work for a period and Versus.
-   Paste a repository link for its Report and Standings, or choose
-   your own repositories, private ones included. Anyone can stay out of
-   comparisons.
+1. **In your terminal.** Run `npx commitscape` in any git repository for a
+   private link to its Report, or ask one question: `commitscape risk`,
+   `commitscape releases`, `commitscape deps`, `commitscape health`.
+2. **On the Site.** Sign in with GitHub and open any public repository, or
+   choose your own, private ones included, through commitscape's read-only
+   GitHub App.
+3. **In GitHub Actions.** Review notes on every pull request, release notes
+   on every release, an issue for risky dependencies, and Cards for a
+   README, from the [actions](./actions) in this repository.
 
 The project is in early development. The CLI and the Site work end to end.
 
@@ -58,10 +56,12 @@ Upload it? [Y/n]
 https://app.commitscape.com/s/k3f9q2x7#0dbf…
 ```
 
-`--no-open` prints the link without opening a browser, `--yes` uploads
-without asking (for scripts; it never opens a browser), and `--expires 12`
-keeps the link up for 12 hours. `commitscape share --list` lists the links
-this machine made and `--delete <link>` takes one down.
+The history is read on your machine. The Report is uploaded only after you
+say yes (Enter means yes), locked with a key only the link holds, and the
+link opens in your browser. `--no-open` prints the link without opening a
+browser, `--yes` uploads without asking, and `--expires 12` keeps the link
+up for 12 hours. `commitscape share --list` lists the links this machine
+made and `--delete <link>` takes one down.
 
 ## Install
 
@@ -87,39 +87,36 @@ once it runs.
 
 | Command | What it does |
 |---|---|
-| `commitscape [path]` | The same as `commitscape share`: asks, uploads the locked Report and opens its link |
+| `commitscape [path]` | The same as `commitscape share` |
 | `commitscape share [path]` | A locked link to this repository's Report, for any browser; `--list` and `--delete <link>` manage them |
-| `commitscape surviving [path] --person <id>` | A person's Surviving Lines: the lines at the head that blame gives them, reformats passed through |
-| `commitscape health [path]` | Whether a project is alive and whether it depends on one person, from a path, a GitHub URL or `owner/name` |
-| `commitscape compare <repo> <repo> [<repo> <repo>]` | 2 to 4 repositories side by side, from a path, a GitHub URL or `owner/name`: Status, Maintainers, Bus Factor, releases, response times, code age, who does the work and 24 months of activity; `--json` for the data, `--share` for a link |
-| `commitscape org <folder>` | One row per repository of a folder, of `--repos owner/a,owner/b` (or a file of them) or of a GitHub organisation or user with `--owner <login>` (the 30 most recently pushed, `--limit` for more): Status, Maintainers, Bus Factor, commits in 90 days and the last commit; `--json` for the data, `--share` for a link |
-| `commitscape codeowners [path] --out .github/CODEOWNERS` | A CODEOWNERS file from who made the commits under each folder; `--check` exits 1 when the file there is out of date |
-| `commitscape review --base main --head <branch>` | Notes for a pull request: suggested reviewers, the Hotspots it touches and files that usually change with it but were left out; the [review action](./actions/review) comments them on every pull request |
-| `commitscape release-notes [path] --tag v2.1.0` | Release notes for a version tag, or `--tag HEAD` before tagging: its commits by Commit Kind since the previous version and a thank-you to its people, first-time contributors welcomed; `--format json` for the whole release; the [release action](./actions/release) adds them to every published release |
-| `commitscape deps [path] --flagged` | Every direct dependency in the manifests at HEAD with its latest release, its repository's last commit, Maintainers and Bus Factor, and a status: retired, abandoned, one person, quiet, healthy or unknown; `--format json` or `markdown`, `--offline` to ask no registry; the [dependency watch action](./actions/deps) keeps one issue of the flagged ones |
-
 | `commitscape risk [path] --window 1y` | Where the code is fragile and who can deal with it: a summary, Hotspots, files that change together, code whose owners left, Knowledge Islands |
-| `commitscape releases [path]` | Every release of a tag family and channel with its Release range, size and the release rhythm |
-| `commitscape get <answer> [path]` | Any answer the Site gives, as the same JSON, from a local repository: `get /api/risk?rank=complexity`, `get releases`, `get "release?tag=v2.1.0"`; `get list` names them all |
+| `commitscape releases [path]` | Every release of a tag family and channel with its Release range, size, people and the release rhythm |
+| `commitscape release-notes [path] --tag v2.1.0` | Release notes for a version tag, or `--tag HEAD` before tagging: its commits by Commit Kind and a thank-you to its people, first-time contributors welcomed |
+| `commitscape review --base main --head <branch>` | Notes for a pull request: suggested reviewers, the Hotspots it touches and files that usually change with it but were left out |
+| `commitscape deps [path] --flagged` | Every direct dependency in the manifests at HEAD with its latest release, its repository's last commit, Maintainers and Bus Factor, and a status: retired, abandoned, one person, quiet, healthy or unknown |
+| `commitscape health [path]` | Whether a project is alive and whether it depends on one person, from a path, a GitHub URL or `owner/name` |
+| `commitscape compare <repo> <repo> [<repo> <repo>]` | 2 to 4 repositories side by side: Status, Maintainers, Bus Factor, releases, response times, code age, who does the work and 24 months of activity |
+| `commitscape org <folder>` | One row per repository of a folder, a list (`--repos owner/a,owner/b`) or a GitHub organisation or user (`--owner <login>`): Status, Maintainers, Bus Factor, commits in 90 days and the last commit |
+| `commitscape codeowners [path] --out .github/CODEOWNERS` | A CODEOWNERS file from who made the commits under each folder; `--check` exits 1 when the file there is out of date |
+| `commitscape surviving [path] --person <id>` | A person's Surviving Lines: the lines at the head that blame gives them, reformats passed through |
+| `commitscape get <answer> [path]` | Any answer the Site gives, as the same JSON, from a local repository: `get /api/risk?rank=complexity`, `get releases`; `get list` names them all |
 
 Every command prints with `--format table`, `json` or `markdown`; `--json` is
-short for `--format json`. `--help` on any command lists every option.
+short for `--format json`. `compare` and `org` also give a link with
+`--share`. `--help` on any command lists every option.
 
-## Cards in a README
+## GitHub Actions
 
-The [card action](./actions/card) keeps Cards from the Site in your
-repository, up to date on a schedule:
+| Action | What it does |
+|---|---|
+| [review](./actions/review) | Comments review notes on every pull request: reviewers, Hotspots, files left out |
+| [release](./actions/release) | Adds release notes to every published release |
+| [deps](./actions/deps) | Keeps one issue listing the dependencies that are retired, abandoned or in one person's hands |
+| [card](./actions/card) | Keeps Cards from the Site in your repository, up to date on a schedule |
 
 ```yaml
-- uses: pixelactstudio/commitscape/actions/card@v1
-  with:
-    cards: |
-      u/octocat/totals?theme=dark .github/cards/totals.svg
+- uses: pixelactstudio/commitscape/actions/review@v1
 ```
-
-Or embed a Card's address from the Site directly; its Cards studio at
-`/u/<login>/cards` gives the address for each. Cards open without signing
-in, so READMEs can show them.
 
 ## On the Site
 
@@ -130,11 +127,11 @@ in, so READMEs can show them.
 - **Your own repositories.** Choose repositories through commitscape's
   GitHub App, which can only read. A private repository's Report is shown
   only to people GitHub says can see it.
-- **Open to anyone.** Cards, Shared Reports and shared Proof of Work. Every
-  other page asks you to sign in with GitHub, so what you open is read with
-  your own GitHub allowance.
-- **For MCP clients.** When the Site sets a token, `/mcp` looks up a
-  repository and reads its Report, Profiles and Standings.
+- **An API and MCP.** Every screen's answer is JSON under `/api`, and
+  `/mcp` lets an MCP client look up a repository and read its Report.
+- **Open to anyone.** Cards and Shared Reports. Every other page asks you
+  to sign in with GitHub, so what you open is read with your own GitHub
+  allowance.
 
 `/privacy` on the Site says what it keeps, where, for how long, and who can
 read it.
@@ -147,14 +144,12 @@ On your machine, commitscape sends a repository nowhere until you say yes:
   AES-256-GCM. The key is only in the link, after the `#`, which browsers
   never send, so the Site stores what it cannot read. No email address is
   ever included.
-- `surviving` reads the repository on your machine (given a GitHub address
-  instead, it clones it). `health` asks GitHub, through the
-  [GitHub CLI](https://cli.github.com), about the project it is given.
-- Each run of `share`, `health`, `surviving` or `report` sends one
-  anonymous usage count to the Site: the command, how long it took, how it
-  ended, the version and your platform, under a random id. Never a path or
-  anything from a repository. `COMMITSCAPE_TELEMETRY=0` or `DO_NOT_TRACK=1`
-  turns it off.
+- `health`, `compare`, `org` and `deps` ask GitHub or a package registry
+  about the projects they are given; `deps --offline` asks nobody.
+- Each run of `share`, `health` or `surviving` sends one anonymous usage
+  count to the Site: the command, how long it took, how it ended, the version and your platform,
+  under a random id. Never a path or anything from a repository.
+  `COMMITSCAPE_TELEMETRY=0` or `DO_NOT_TRACK=1` turns it off.
 - No update checks, and nothing runs at install time.
 
 On the Site, no email address leaves the Builder: the packs the engine
@@ -167,10 +162,10 @@ Builder for the Site. The Site never runs git.
 
 ![Who talks to whom: the Site, the engine service, the Builder, Postgres, R2 and GitHub](./docs/diagrams/system.svg)
 
-- **The Site** (TanStack Start on Node) draws every page on the server, for
-  people signed in. It keeps rows and the Build queue in Postgres and files
-  in R2, and asks the engine service for anything that needs a pass over a
-  repository's history.
+- **The Site** (TanStack Start on Node) draws every page on the server. It
+  keeps rows and the Build queue in Postgres and files in R2, and asks the
+  engine service for anything that needs a pass over a repository's
+  history.
 - **The engine service** (Rust, `apps/engine`) answers from packs: each is a
   repository's Index at one head, written by a Build and never changed. It
   fetches a pack from R2 once and keeps it on disk and in memory, so any
@@ -192,9 +187,7 @@ engine service fetches that pack at the first question about it.
 
 A page's loader reads the pack's key from Postgres, asks the engine service
 with it, and reads rows (Commits pages, branches, pull requests) from
-Postgres and stored files (file text, the Universe's Atlas, Cards) from R2.
-Answers are kept in the engine service and, packed, in the Site; a public
-repository's addresses pinned to a Build are cached for a year.
+Postgres and stored files (file text, Cards) from R2.
 
 | Folder | What |
 |---|---|
@@ -206,25 +199,24 @@ repository's addresses pinned to a Build are cached for a year.
 | `packages/server/` | The database schema and migrations, R2 storage, the queue and the Stored Index loader |
 | `packages/ui/` | Every screen and chart the Site shows |
 | `packages/data/` | The Report's types, generated from Rust, and the Data Sources |
+| `tooling/` | The shared configs: TypeScript, Vite and Vitest, lint and format |
+| `actions/` | The GitHub Actions |
+| `xtask/` | Repository tasks: fixtures, benchmarks, the npm packages, layering checks |
 
 - [Domain language](./CONTEXT.md)
-- [Architecture decisions](./docs/adr), the latest [ADR-0030](./docs/adr/0030-the-builder-keeps-a-repo-state-and-works-out-only-what-changed.md)
-- [How the pieces work together](./docs/working.md)
-- [The Stored Index in Postgres](./docs/index-in-postgres.md)
-- [GitHub's API limits](./docs/github-api.md)
+- [Architecture decisions](./docs/adr)
 - [Deploying](./DEPLOY.md)
-- [Releasing](./RELEASING.md)
 
 ## Self-hosting
 
 The Site, the engine service and the Builder are published as Docker images
-on every merge and every release. [DEPLOY.md](./DEPLOY.md) runs them in
-Dokploy, on one server or two, with Postgres, a Cloudflare R2 bucket and
-the landing page on Cloudflare Workers.
+on every merge and every release. [DEPLOY.md](./DEPLOY.md) explains how the
+parts fit together and how to run them with Postgres and an S3-compatible
+bucket.
 
 ## Development
 
-Requirements: Rust (stable), Node.js 24, pnpm 12 and Docker.
+Requirements: Rust (stable), Node.js 26, pnpm 12 and Docker.
 
 ```sh
 git clone git@github.com:pixelactstudio/commitscape.git
@@ -248,31 +240,42 @@ on port 4100, and `pnpm dev:landing` draws the landing page at
 [http://localhost:3200](http://localhost:3200). GitHub sign-in, Sentry and
 PostHog stay off while their keys are empty.
 
+Turborepo runs every task. Each app and package builds and tests with
+Vite+ (`vp build`, `vp test`), and lint and format run once over the whole
+repository from the root `vite.config.ts`. Shared configs live in
+`tooling/`.
+
 | Command | Purpose |
 |---|---|
+| `pnpm check` | Typecheck, lint, format check, test and build every TypeScript package |
+| `pnpm lint`, `pnpm format:fix` | Oxlint and Oxfmt over the whole repository |
+| `pnpm e2e` | The Site, the engine service and the Builder end to end in Chromium, with accessibility checks |
+| `pnpm db:generate` | Write the migration for a schema change |
 | `cargo test --workspace` | Every Rust test, the engine service's golden answers included |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Rust lints |
 | `cargo xtask check-layering` | Check that the crates depend on each other only as designed |
-| `pnpm check` | Typecheck, lint, test and build every TypeScript package |
-| `pnpm e2e` | The Site, the engine service and the Builder end to end in Chromium, with accessibility checks |
-| `pnpm db:generate` | Write the migration for a schema change |
 | `cargo xtask bench` | Timings on large repositories |
+
+CI runs every check on each pull request. Its "generated files" job writes
+the lockfile, the formatting, the generated types and the migrations again,
+and fails when they differ from the commit; its `regenerated` artifact is a
+patch to `git apply`. Renovate keeps the dependencies current.
 
 ## Stack
 
 - Rust, gix and imara-diff; axum and tokio for the engine service
-- TanStack Start, React 19, TypeScript and Vite
+- TanStack Start, React 19 and TypeScript
 - Astryx and Tailwind CSS
-- PostgreSQL, Drizzle ORM, pg-boss and Cloudflare R2
+- PostgreSQL, Drizzle ORM, pg-boss and S3-compatible storage (Cloudflare R2)
 - Better Auth, PostHog and Sentry
-- Turborepo, oxlint, Vitest and Playwright
+- Turborepo and Vite+ (Vite, Vitest, Oxlint, Oxfmt), Playwright
 
 ## Commit workflow
 
 Commits and pull request titles use
-[Conventional Commits](https://www.conventionalcommits.org/). Releases,
-version numbers and the changelog are generated from them
-([RELEASING.md](./RELEASING.md)):
+[Conventional Commits](https://www.conventionalcommits.org/).
+release-please builds the version numbers, the changelog and the releases
+from them:
 
 ```text
 feat: count lines changed per person

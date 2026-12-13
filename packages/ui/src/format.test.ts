@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { compact, date, day, grouped, share } from "./format";
 
 describe("numbers in words", () => {

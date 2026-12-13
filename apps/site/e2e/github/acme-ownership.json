@@ -2,7 +2,7 @@
   "full_name": "acme/ownership",
   "private": false,
   "visibility": "public",
-  "description": "Three people and two folders: the fixture docs/fixtures.md works out by hand.",
+  "description": "Three people and two folders: the fixture xtask/fixtures.md works out by hand.",
   "homepage": "",
   "stargazers_count": 1234,
   "forks_count": 56,

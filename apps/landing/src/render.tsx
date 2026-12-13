@@ -6,9 +6,15 @@ import { Page } from "./page/Page";
 
 export const TITLE = `${PRODUCT}: what you have built, in numbers worth sharing`;
 
-export const DESCRIPTION = "Your pull requests, reviews and the lines of yours that still run. Where you stand in every repository you work on. And Cards for your README, LinkedIn and X.";
+export const DESCRIPTION =
+  "Your pull requests, reviews and the lines of yours that still run. Where you stand in every repository you work on. And Cards for your README, LinkedIn and X.";
 
-const escape = (text: string) => text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+const escape = (text: string) =>
+  text
+    .replaceAll("&", "&amp;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
 
 /** The page's head (title, description, Open Graph), its theme's CSS and its body, drawn as static HTML. */
 export function render(): { head: string; theme: string; body: string } {

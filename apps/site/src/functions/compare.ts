@@ -16,7 +16,11 @@ export const compareInput = z.object({
 /** The input of a comparison, or a 400 when it is not two to four distinct owner/name names. */
 export function comparedInput(input: unknown): z.infer<typeof compareInput> {
   const parsed = compareInput.safeParse(input);
-  if (!parsed.success) throw Object.assign(new Error(`Compare ${MIN_COMPARED} to ${MAX_COMPARED} repositories, each named owner/name.`), { status: 400 });
+  if (!parsed.success)
+    throw Object.assign(
+      new Error(`Compare ${MIN_COMPARED} to ${MAX_COMPARED} repositories, each named owner/name.`),
+      { status: 400 },
+    );
   return parsed.data;
 }
 

@@ -6,7 +6,9 @@ export type GitHubConfig = { api: string; token?: string; fetcher?: typeof fetch
 
 export type GitHubDeps = { db: Db; github: GitHubConfig };
 
-export type Asked = { status: "ok"; facts: Facts; githubId: number | null } | { status: "not_found" | "private"; githubId?: undefined };
+export type Asked =
+  | { status: "ok"; facts: Facts; githubId: number | null }
+  | { status: "not_found" | "private"; githubId?: undefined };
 
 export type Reader = { token?: string | null; scope?: string; only?: boolean };
 
@@ -28,14 +30,21 @@ export const apiOf = (gh: GitHubConfig) => gh.api.replace(/\/$/, "");
 const ok = (status: number) => status >= 200 && status < 300;
 
 /** GitHub's facts about a repository, from the cache while fresh. A visitor's token (`as.token`) is spent first and the Site's follows if GitHub refuses it, unless `as.only` says the visitor's token is the only one to spend; without `as.scope` nothing private is kept or told, with a person's scope private facts are kept for that scope only. */
-export async function askGitHub(deps: GitHubDeps, owner: string, name: string, as: Reader = {}): Promise<Asked> {
+export async function askGitHub(
+  deps: GitHubDeps,
+  owner: string,
+  name: string,
+  as: Reader = {},
+): Promise<Asked> {
   const base = `${apiOf(deps.github)}/repos/${owner}/${name}`;
   const own = as.scope !== undefined;
   const scope = as.scope ?? "public";
-  const lent = [...new Set([as.token, own || as.only ? undefined : deps.github.token])].filter((t): t is string => !!t);
+  const lent = [...new Set([as.token, own || as.only ? undefined : deps.github.token])].filter(
+    (t): t is string => !!t,
+  );
   const tokens: (string | undefined)[] = lent.length > 0 ? lent : [undefined];
   const isPrivate = (r: Json | null) => r?.private === true || r?.visibility === "private";
-  const get = <T,>(token: string | undefined, path: string, ttl: number) =>
+  const get = <T>(token: string | undefined, path: string, ttl: number) =>
     cachedGet<T>(deps.db, {
       url: `${base}${path}`,
       token,
@@ -54,11 +63,18 @@ export async function askGitHub(deps: GitHubDeps, owner: string, name: string, a
   if (repo.status === 404) return { status: "not_found" };
   if (!ok(repo.status) || !repo.body) throw new Error(`GitHub answered ${repo.status}`);
   const r = repo.body;
-  if (isPrivate(r) && !own) return used === deps.github.token ? { status: "private" } : { status: "not_found" };
+  if (isPrivate(r) && !own)
+    return used === deps.github.token ? { status: "private" } : { status: "not_found" };
   const [languages, contributors, releases] = await Promise.all([
-    get<Record<string, number>>(used, "/languages", GITHUB_TTL.details).then((x) => (ok(x.status) && x.body ? x.body : {})),
-    get<Json[]>(used, "/contributors?per_page=12", GITHUB_TTL.details).then((x) => (ok(x.status) && x.status !== 204 && Array.isArray(x.body) ? x.body : [])),
-    get<Json[]>(used, "/releases?per_page=5", GITHUB_TTL.details).then((x) => (ok(x.status) && Array.isArray(x.body) ? x.body : [])),
+    get<Record<string, number>>(used, "/languages", GITHUB_TTL.details).then((x) =>
+      ok(x.status) && x.body ? x.body : {},
+    ),
+    get<Json[]>(used, "/contributors?per_page=12", GITHUB_TTL.details).then((x) =>
+      ok(x.status) && x.status !== 204 && Array.isArray(x.body) ? x.body : [],
+    ),
+    get<Json[]>(used, "/releases?per_page=5", GITHUB_TTL.details).then((x) =>
+      ok(x.status) && Array.isArray(x.body) ? x.body : [],
+    ),
   ]);
   const text = (v: unknown) => (typeof v === "string" ? v : null);
   const num = (v: unknown) => (typeof v === "number" ? v : 0);
@@ -75,7 +91,9 @@ export async function askGitHub(deps: GitHubDeps, owner: string, name: string, a
       sizeKb: num(r.size),
       defaultBranch: text(r.default_branch) ?? "main",
       license: text((r.license as Json | null)?.spdx_id),
-      topics: Array.isArray(r.topics) ? (r.topics as unknown[]).filter((t): t is string => typeof t === "string").slice(0, 10) : [],
+      topics: Array.isArray(r.topics)
+        ? (r.topics as unknown[]).filter((t): t is string => typeof t === "string").slice(0, 10)
+        : [],
       archived: r.archived === true,
       createdAt: text(r.created_at) ?? "",
       pushedAt: text(r.pushed_at),

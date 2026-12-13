@@ -33,11 +33,14 @@ export function key(path: string, params: Params = {}): string {
   return `${path}?${query}`;
 }
 
-export const NOT_IN_REPORT =
-  "This Report was written without it.";
+export const NOT_IN_REPORT = "This Report was written without it.";
 
 /** A whole Report in memory as a Data Source; its Commit List is searched by `finder`, on this thread when there is none. */
-export function reportSource(report: Report, id: string, finder?: (list: CommitList) => Finder): DataSource {
+export function reportSource(
+  report: Report,
+  id: string,
+  finder?: (list: CommitList) => Finder,
+): DataSource {
   let pager: ReturnType<typeof listPager> | null = null;
   return {
     id,
@@ -63,7 +66,9 @@ function gzipped(bytes: Uint8Array): boolean {
 }
 
 export async function gunzip(bytes: Uint8Array): Promise<Uint8Array> {
-  const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream("gzip"));
+  const stream = new Blob([bytes as BlobPart])
+    .stream()
+    .pipeThrough(new DecompressionStream("gzip"));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 

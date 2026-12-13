@@ -12,9 +12,16 @@ function useSettled<T>(value: T, ms: number): T {
 }
 
 /** The studio's state and what can be done to it: pick a Card, change its theme or the page it is shown on. */
-export function useStudio(choices: CardChoice[], state: StudioState, onChange: (next: StudioState) => void) {
+export function useStudio(
+  choices: CardChoice[],
+  state: StudioState,
+  onChange: (next: StudioState) => void,
+) {
   const query = useSettled(styleQuery(state.style), 220);
-  const at = Math.max(0, choices.findIndex((c) => c.id === state.card));
+  const at = Math.max(
+    0,
+    choices.findIndex((c) => c.id === state.card),
+  );
   return {
     choice: choices[at],
     query,

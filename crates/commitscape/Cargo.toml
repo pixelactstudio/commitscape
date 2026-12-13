@@ -20,25 +20,25 @@ path = "src/main.rs"
 
 [dependencies]
 aes-gcm = "0.11.1"
-anyhow = "1.0.104"
+anyhow = "1.0.105"
 brotli = "9"
-clap = { version = "4.6.6", features = ["derive"] }
+clap = { version = "4.6.10", features = ["derive"] }
 commitscape-core.workspace = true
 commitscape-forge.workspace = true
 commitscape-index.workspace = true
 commitscape-map.workspace = true
 commitscape-metrics.workspace = true
 commitscape-report.workspace = true
-flate2 = { version = "1.1.10", default-features = false, features = ["zlib-rs"] }
-getrandom = "0.3"
+flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
+getrandom = "0.4.3"
 rayon = "1.12.0"
 hkdf = "0.13.0"
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.151"
-sha2 = "0.11.0"
-tracing = { version = "0.1.41", default-features = false, features = ["std"] }
-tracing-subscriber = { version = "0.3.20", default-features = false, features = ["registry", "std"] }
-ureq = { version = "3.4.2", default-features = false, features = ["rustls"] }
+serde_json = "1.0.154"
+sha2 = "0.11.3"
+tracing = { version = "0.1.44", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["registry", "std"] }
+ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"

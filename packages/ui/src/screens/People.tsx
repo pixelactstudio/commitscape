@@ -7,7 +7,20 @@ import { dataQuery, StaleContext, useSource } from "../data";
 import { date, grouped } from "../format";
 import { Avatar, Badge, Count, Delta, Fact, Legend, Swatch, cx } from "../sheet/atoms";
 import { Button, MoreLink, Segmented } from "../sheet/controls";
-import { Cell, Col, Hero, Ledger, RuleH, RuleV, Rows, SecHead, Section, Sheet, Th, Tr } from "../sheet/layout";
+import {
+  Cell,
+  Col,
+  Hero,
+  Ledger,
+  RuleH,
+  RuleV,
+  Rows,
+  SecHead,
+  Section,
+  Sheet,
+  Th,
+  Tr,
+} from "../sheet/layout";
 import { Meter, Spark } from "../sheet/marks";
 import { SectionState, Skel, SkelBars, SkelLedger, SkelRows } from "../sheet/states";
 import { Columns, type Column } from "../story/Columns";
@@ -19,7 +32,9 @@ import { openers, type ScreenProps } from "./props";
 import { Person } from "./Person";
 import { useReload } from "./reload";
 
-type Plus = Omit<Maybe<Data, "months" | "month_starts">, "suspects"> & { suspects: Maybe<Suspects, "reason" | "commits">[] };
+type Plus = Omit<Maybe<Data, "months" | "month_starts">, "suspects"> & {
+  suspects: Maybe<Suspects, "reason" | "commits">[];
+};
 
 const DAY = 86_400;
 
@@ -36,10 +51,24 @@ function Everyone({ params, route, go, meta }: ScreenProps) {
   const stale = useContext(StaleContext);
   const reload = useReload();
   const whole = params.window !== "all" || params.from !== undefined || params.to !== undefined;
-  const [q, wider] = useSuspenseQueries({ queries: [dataQuery<Data>(source, "/api/people", params), ...(whole ? [dataQuery<Data>(source, "/api/people", { window: "all" })] : [])] });
+  const [q, wider] = useSuspenseQueries({
+    queries: [
+      dataQuery<Data>(source, "/api/people", params),
+      ...(whole ? [dataQuery<Data>(source, "/api/people", { window: "all" })] : []),
+    ],
+  });
   const all = wider ?? q;
   const d = q.data.data as Plus | null;
-  if (!d) return <SectionState kind="error" title="People did not load" text={q.data.error ?? undefined} action={{ label: "Try again", onClick: reload }} minHeight={320} />;
+  if (!d)
+    return (
+      <SectionState
+        kind="error"
+        title="People did not load"
+        text={q.data.error ?? undefined}
+        action={{ label: "Try again", onClick: reload }}
+        minHeight={320}
+      />
+    );
   const open = openers(go, route);
   const history = (whole ? all.data.data : d) as Plus | null;
   const ever = Math.max(d.people.length, history?.people.length ?? 0);
@@ -49,7 +78,18 @@ function Everyone({ params, route, go, meta }: ScreenProps) {
     <Sheet className={cx("transition-opacity", stale && "opacity-60")}>
       <Flow d={d} history={history} windowed={whole} one={one} anchor={meta.anchor} />
       <Section>
-        <EveryoneTable d={d} gone={(history?.people ?? []).filter((r) => r.state === "gone" && !d.people.some((x) => x.person.id === r.person.id)).length} firsts={new Map((history ?? d).people.map((r) => [r.person.id, r.first]))} anchor={meta.anchor} windowWords={windowWords(d.window)} onPerson={open.person} />
+        <EveryoneTable
+          d={d}
+          gone={
+            (history?.people ?? []).filter(
+              (r) => r.state === "gone" && !d.people.some((x) => x.person.id === r.person.id),
+            ).length
+          }
+          firsts={new Map((history ?? d).people.map((r) => [r.person.id, r.first]))}
+          anchor={meta.anchor}
+          windowWords={windowWords(d.window)}
+          onPerson={open.person}
+        />
       </Section>
       <Section>
         <Col w={560}>
@@ -74,14 +114,34 @@ function Everyone({ params, route, go, meta }: ScreenProps) {
 }
 
 function windowWords(w: string): string {
-  return w === "30d" ? "the last 30 days" : w === "90d" ? "the last 90 days" : w === "1y" ? "the last 12 months" : w === "all" ? "its whole history" : "the dates chosen";
+  return w === "30d"
+    ? "the last 30 days"
+    : w === "90d"
+      ? "the last 90 days"
+      : w === "1y"
+        ? "the last 12 months"
+        : w === "all"
+          ? "its whole history"
+          : "the dates chosen";
 }
 
 function sum(months: readonly FlowMonth[], key: "joined" | "returned" | "went_quiet"): number {
   return new Set(months.flatMap((m) => m[key])).size;
 }
 
-function Flow({ d, history, windowed, one, anchor }: { d: Plus; history: Plus | null; windowed: boolean; one: boolean; anchor: number }) {
+function Flow({
+  d,
+  history,
+  windowed,
+  one,
+  anchor,
+}: {
+  d: Plus;
+  history: Plus | null;
+  windowed: boolean;
+  one: boolean;
+  anchor: number;
+}) {
   const [measure, setMeasure] = useState<"active" | "month">("active");
   const isYou = useIsYou();
   const months = (history ?? d).flow.months;
@@ -97,10 +157,18 @@ function Flow({ d, history, windowed, one, anchor }: { d: Plus; history: Plus | 
   };
   const shown = measure === "month" && hasInMonth ? "month" : "active";
   const value = shown === "active" ? activeAt : peopleIn;
-  const cols: Column[] = months.map((m) => ({ start: m.start, value: value(m), inWindow: windowFrom === null || m.end > windowFrom, title: `${monthWords(m.start)}: ${grouped(value(m))} ${shown === "active" ? "Active at its end" : "with a commit"}` }));
+  const cols: Column[] = months.map((m) => ({
+    start: m.start,
+    value: value(m),
+    inWindow: windowFrom === null || m.end > windowFrom,
+    title: `${monthWords(m.start)}: ${grouped(value(m))} ${shown === "active" ? "Active at its end" : "with a commit"}`,
+  }));
   const nowActive = d.flow.months.at(-1)?.active ?? 0;
   const yearAgo = months.length > 12 ? (months.at(-13)?.active ?? null) : null;
-  const peak = months.reduce<FlowMonth | null>((a, m) => (a === null || m.active > a.active ? m : a), null);
+  const peak = months.reduce<FlowMonth | null>(
+    (a, m) => (a === null || m.active > a.active ? m : a),
+    null,
+  );
   const joined = d.first_timers.length;
   const back = sum(d.flow.months, "returned");
   const quiet = sum(d.flow.months, "went_quiet");
@@ -110,8 +178,17 @@ function Flow({ d, history, windowed, one, anchor }: { d: Plus; history: Plus | 
   const lanes = one
     ? []
     : [
-        { label: "In", dots: months.map((m) => [...m.joined.map(() => ({ colour: "var(--presence-active)" })), ...m.returned.map(() => ({ colour: "var(--presence-active)", hollow: true }))]) },
-        { label: "Out", dots: months.map((m) => m.went_quiet.map(() => ({ colour: "var(--presence-quiet)" }))) },
+        {
+          label: "In",
+          dots: months.map((m) => [
+            ...m.joined.map(() => ({ colour: "var(--presence-active)" })),
+            ...m.returned.map(() => ({ colour: "var(--presence-active)", hollow: true })),
+          ]),
+        },
+        {
+          label: "Out",
+          dots: months.map((m) => m.went_quiet.map(() => ({ colour: "var(--presence-quiet)" }))),
+        },
       ];
   return (
     <Hero
@@ -121,40 +198,110 @@ function Flow({ d, history, windowed, one, anchor }: { d: Plus; history: Plus | 
           figure={
             <span className="flex items-baseline gap-2">
               {grouped(nowActive)}
-              <span className="t-body text-ink-3">{solo && isYou(solo.person) ? "now, you" : "now"}</span>
+              <span className="t-body text-ink-3">
+                {solo && isYou(solo.person) ? "now, you" : "now"}
+              </span>
             </span>
           }
-          below={yearAgo !== null && !one ? <Delta value={nowActive - yearAgo} against="on a year ago" /> : undefined}
+          below={
+            yearAgo !== null && !one ? (
+              <Delta value={nowActive - yearAgo} against="on a year ago" />
+            ) : undefined
+          }
           rows={
             one
               ? [
                   { label: "In the Window", value: grouped(d.basis.people) },
                   { label: "Joined", value: grouped(joined), aux: "in the Window" },
-                  { label: "All time", value: grouped(Math.max(1, history?.people.length ?? 1)), aux: first ? `since ${monthWords(first)}` : undefined },
-                  { label: "Active months", value: grouped(d.flow.months.filter((m) => m.active > 0).length), aux: `of ${grouped(d.flow.months.length)}` },
+                  {
+                    label: "All time",
+                    value: grouped(Math.max(1, history?.people.length ?? 1)),
+                    aux: first ? `since ${monthWords(first)}` : undefined,
+                  },
+                  {
+                    label: "Active months",
+                    value: grouped(d.flow.months.filter((m) => m.active > 0).length),
+                    aux: `of ${grouped(d.flow.months.length)}`,
+                  },
                   { label: "Bots", value: grouped(bots) },
                 ]
               : [
-                  { label: "In the Window", value: grouped(d.basis.people), aux: history && history.people.length > d.basis.people ? `of ${grouped(history.people.length)}` : undefined },
+                  {
+                    label: "In the Window",
+                    value: grouped(d.basis.people),
+                    aux:
+                      history && history.people.length > d.basis.people
+                        ? `of ${grouped(history.people.length)}`
+                        : undefined,
+                  },
                   { label: "Joined", value: grouped(joined), aux: "first commit" },
                   { label: "Came back", value: grouped(back) },
                   { label: "Went quiet", value: grouped(quiet) },
-                  { label: "Bus Factor", value: grouped(d.bus_factor.people.length), aux: d.bus_factor.people.length === 1 ? "person" : "people" },
+                  {
+                    label: "Bus Factor",
+                    value: grouped(d.bus_factor.people.length),
+                    aux: d.bus_factor.people.length === 1 ? "person" : "people",
+                  },
                   { label: "Median tenure", value: shortSpan(d.tenure.median_days) },
                   { label: "Bots", value: grouped(bots), aux: "counted apart" },
                 ]
           }
         />
       }
-      head={<SecHead title="People over time" sub={shown === "active" ? "Active at each month's end, and who came and went." : "People with a commit in each month, and who came and went."} right={hasInMonth ? <Segmented label="What to count" value={shown} options={[{ value: "active", label: "Active" }, { value: "month", label: "In the month" }]} onChange={setMeasure} /> : undefined} />}
-      chart={cols.length > 0 ? <Columns cols={cols} height={one ? 252 : 290} label="People Active at each month's end" windowBand={windowed} lanes={lanes} /> : <SectionState title="Nobody yet" minHeight={240} />}
+      head={
+        <SecHead
+          title="People over time"
+          sub={
+            shown === "active"
+              ? "Active at each month's end, and who came and went."
+              : "People with a commit in each month, and who came and went."
+          }
+          right={
+            hasInMonth ? (
+              <Segmented
+                label="What to count"
+                value={shown}
+                options={[
+                  { value: "active", label: "Active" },
+                  { value: "month", label: "In the month" },
+                ]}
+                onChange={setMeasure}
+              />
+            ) : undefined
+          }
+        />
+      }
+      chart={
+        cols.length > 0 ? (
+          <Columns
+            cols={cols}
+            height={one ? 252 : 290}
+            label="People Active at each month's end"
+            windowBand={windowed}
+            lanes={lanes}
+          />
+        ) : (
+          <SectionState title="Nobody yet" minHeight={240} />
+        )
+      }
       foot={
         one ? (
-          <>{solo && first !== null && <Fact label={isYou(solo.person) ? "You" : solo.person.name} value={shortSpan((anchor - first) / DAY)} aux={`since ${date(first)}`} />}</>
+          <>
+            {solo && first !== null && (
+              <Fact
+                label={isYou(solo.person) ? "You" : solo.person.name}
+                value={shortSpan((anchor - first) / DAY)}
+                aux={`since ${date(first)}`}
+              />
+            )}
+          </>
         ) : (
           <Legend
             items={[
-              { label: shown === "active" ? "Active at the month's end" : "With a commit", tone: "brand" },
+              {
+                label: shown === "active" ? "Active at the month's end" : "With a commit",
+                tone: "brand",
+              },
               { label: "Joined", tone: "active", shape: "dot" },
               { label: "Came back", tone: "active", shape: "ring" },
               { label: "Went quiet", tone: "quiet", shape: "dot" },
@@ -162,7 +309,15 @@ function Flow({ d, history, windowed, one, anchor }: { d: Plus; history: Plus | 
           />
         )
       }
-      footRight={!one && peak && peak.active > 0 ? <Fact label="Peak" value={`${grouped(peak.active)} Active`} aux={monthWords(peak.start)} /> : undefined}
+      footRight={
+        !one && peak && peak.active > 0 ? (
+          <Fact
+            label="Peak"
+            value={`${grouped(peak.active)} Active`}
+            aux={monthWords(peak.start)}
+          />
+        ) : undefined
+      }
     />
   );
 }
@@ -174,13 +329,33 @@ function metaOf(r: PersonRow): string {
   return r.person.login ? `@${r.person.login}` : "no account";
 }
 
-function EveryoneTable({ d, gone, firsts, anchor, windowWords: span, onPerson }: { d: Plus; gone: number; firsts: ReadonlyMap<number, number>; anchor: number; windowWords: string; onPerson: (id: number) => void }) {
+function EveryoneTable({
+  d,
+  gone,
+  firsts,
+  anchor,
+  windowWords: span,
+  onPerson,
+}: {
+  d: Plus;
+  gone: number;
+  firsts: ReadonlyMap<number, number>;
+  anchor: number;
+  windowWords: string;
+  onPerson: (id: number) => void;
+}) {
   const [filter, setFilter] = useState<Filter>("all");
   const [more, setMore] = useState(false);
   const isYou = useIsYou();
   const rows = d.people;
-  const counts = { all: rows.length, active: rows.filter((r) => r.state === "active").length, quiet: rows.filter((r) => r.state === "quiet").length };
-  const kept = rows.map((r, i) => ({ r, i })).filter(({ r }) => filter === "all" || r.state === filter);
+  const counts = {
+    all: rows.length,
+    active: rows.filter((r) => r.state === "active").length,
+    quiet: rows.filter((r) => r.state === "quiet").length,
+  };
+  const kept = rows
+    .map((r, i) => ({ r, i }))
+    .filter(({ r }) => filter === "all" || r.state === filter);
   const shown = more ? kept : kept.slice(0, ROWS_SHOWN);
   const rest = kept.slice(shown.length);
   const total = rows.reduce((s, r) => s + r.commits, 0);
@@ -203,15 +378,33 @@ function EveryoneTable({ d, gone, firsts, anchor, windowWords: span, onPerson }:
               }}
               options={[
                 { value: "all", label: "All", count: grouped(counts.all) },
-                { value: "active", label: "Active", count: grouped(counts.active), disabled: counts.active === 0 },
-                { value: "quiet", label: "Quiet", count: grouped(counts.quiet), disabled: counts.quiet === 0 },
+                {
+                  value: "active",
+                  label: "Active",
+                  count: grouped(counts.active),
+                  disabled: counts.active === 0,
+                },
+                {
+                  value: "quiet",
+                  label: "Quiet",
+                  count: grouped(counts.quiet),
+                  disabled: counts.quiet === 0,
+                },
               ]}
             />
           ) : undefined
         }
       />
       {rows.length === 0 ? (
-        <SectionState title="Nobody made a commit in this Window" text={d.basis.wider ? `Choose ${d.basis.wider === "all" ? "All time" : d.basis.wider} to see who did.` : "Choose a longer Window."} minHeight={200} />
+        <SectionState
+          title="Nobody made a commit in this Window"
+          text={
+            d.basis.wider
+              ? `Choose ${d.basis.wider === "all" ? "All time" : d.basis.wider} to see who did.`
+              : "Choose a longer Window."
+          }
+          minHeight={200}
+        />
       ) : (
         <div className="flex flex-col overflow-x-auto">
           <div className="flex min-w-[760px] flex-col">
@@ -247,7 +440,12 @@ function EveryoneTable({ d, gone, firsts, anchor, windowWords: span, onPerson }:
                 const you = isYou(r.person);
                 const spark = d.months?.[i];
                 return (
-                  <Tr key={r.person.id} you={you} onClick={() => onPerson(r.person.id)} className="min-h-[52px]">
+                  <Tr
+                    key={r.person.id}
+                    you={you}
+                    onClick={() => onPerson(r.person.id)}
+                    className="min-h-[52px]"
+                  >
                     <Cell grow>
                       <span className="flex min-w-0 items-center gap-2.5">
                         <Avatar login={r.person.login} name={r.person.name} size={24} />
@@ -263,24 +461,36 @@ function EveryoneTable({ d, gone, firsts, anchor, windowWords: span, onPerson }:
                         </span>
                       </span>
                     </Cell>
-                    <Cell w={104}>{spark ? <Spark values={spark} width={104} tone={you ? "brand" : "past"} /> : null}</Cell>
+                    <Cell w={104}>
+                      {spark ? (
+                        <Spark values={spark} width={104} tone={you ? "brand" : "past"} />
+                      ) : null}
+                    </Cell>
                     <Cell w={52} num className="t-body font-medium text-ink">
                       {grouped(r.commits)}
                     </Cell>
                     <Cell w={44} num className="t-body text-ink-3">
-                      {total > 0 ? `${Math.max(r.commits > 0 ? 1 : 0, Math.round((r.commits * 100) / total))}%` : "–"}
+                      {total > 0
+                        ? `${Math.max(r.commits > 0 ? 1 : 0, Math.round((r.commits * 100) / total))}%`
+                        : "–"}
                     </Cell>
                     <Cell w={92} num className="t-body text-ink">
                       {grouped(r.active_days)}
-                      {days > 0 && <span className="t-small text-ink-3">&nbsp;of {grouped(days)}</span>}
+                      {days > 0 && (
+                        <span className="t-small text-ink-3">&nbsp;of {grouped(days)}</span>
+                      )}
                     </Cell>
                     <Cell w={44} num className="t-body text-ink">
                       {grouped(r.areas)}
                     </Cell>
                     <Cell w={88} num>
                       <span className="flex flex-col items-end">
-                        <span className="t-body text-ink">{monthWords(firsts.get(r.person.id) ?? r.first)}</span>
-                        <span className="t-small text-ink-3">{tenure(firsts.get(r.person.id) ?? r.first, anchor)}</span>
+                        <span className="t-body text-ink">
+                          {monthWords(firsts.get(r.person.id) ?? r.first)}
+                        </span>
+                        <span className="t-small text-ink-3">
+                          {tenure(firsts.get(r.person.id) ?? r.first, anchor)}
+                        </span>
                       </span>
                     </Cell>
                     <Cell w={84} num className="t-body text-ink">
@@ -294,9 +504,18 @@ function EveryoneTable({ d, gone, firsts, anchor, windowWords: span, onPerson }:
               <>
                 <RuleH />
                 <div className="flex min-h-9 items-center justify-between gap-4 px-2">
-                  <span className="t-small text-ink-3">{rest.length > 0 ? `${grouped(rest.length)} more ${rest.length === 1 ? "person" : "people"} made ${grouped(rest.reduce((s, x) => s + x.r.commits, 0))} commits` : ""}
-                    {gone > 0 && `${rest.length > 0 ? "; " : ""}${grouped(gone)} Gone ${gone === 1 ? "person is" : "people are"} not in the Window`}</span>
-                  {(rest.length > 0 || more) && <MoreLink onClick={() => setMore(!more)}>{more ? "Show fewer" : `Show all ${grouped(kept.length)}`}</MoreLink>}
+                  <span className="t-small text-ink-3">
+                    {rest.length > 0
+                      ? `${grouped(rest.length)} more ${rest.length === 1 ? "person" : "people"} made ${grouped(rest.reduce((s, x) => s + x.r.commits, 0))} commits`
+                      : ""}
+                    {gone > 0 &&
+                      `${rest.length > 0 ? "; " : ""}${grouped(gone)} Gone ${gone === 1 ? "person is" : "people are"} not in the Window`}
+                  </span>
+                  {(rest.length > 0 || more) && (
+                    <MoreLink onClick={() => setMore(!more)}>
+                      {more ? "Show fewer" : `Show all ${grouped(kept.length)}`}
+                    </MoreLink>
+                  )}
                 </div>
               </>
             )}
@@ -326,18 +545,36 @@ const TENURE_GROUPS = [
 function Tenure({ d, few, anchor }: { d: Plus; few: boolean; anchor: number }) {
   const isYou = useIsYou();
   const groups = TENURE_GROUPS.map((g, i) => {
-    const from = i === 0 ? 0 : TENURE_GROUPS[i - 1]?.to ?? 0;
+    const from = i === 0 ? 0 : (TENURE_GROUPS[i - 1]?.to ?? 0);
     const inIt = d.tenure.buckets.filter((b) => b.from_days >= from && b.from_days < g.to);
-    return { label: g.label, people: inIt.reduce((s, b) => s + b.people, 0), active: inIt.reduce((s, b) => s + b.active, 0) };
+    return {
+      label: g.label,
+      people: inIt.reduce((s, b) => s + b.people, 0),
+      active: inIt.reduce((s, b) => s + b.active, 0),
+    };
   }).filter((g) => g.people > 0);
-  const by = { active: d.people.filter((r) => r.state === "active").length, quiet: d.people.filter((r) => r.state === "quiet").length, gone: d.people.filter((r) => r.state === "gone").length };
+  const by = {
+    active: d.people.filter((r) => r.state === "active").length,
+    quiet: d.people.filter((r) => r.state === "quiet").length,
+    gone: d.people.filter((r) => r.state === "gone").length,
+  };
   const solo = d.people[0];
   return (
     <div className="flex flex-col gap-5">
-      <SecHead title="How long people stay" sub={few ? "Tenure, from a person's first commit to their last." : `Tenure, from a person's first commit to their last, for the ${grouped(d.tenure.people)} people in the Window.`} />
+      <SecHead
+        title="How long people stay"
+        sub={
+          few
+            ? "Tenure, from a person's first commit to their last."
+            : `Tenure, from a person's first commit to their last, for the ${grouped(d.tenure.people)} people in the Window.`
+        }
+      />
       {few ? (
         <OneLine icon={User}>
-          A repository of {d.people.length === 1 ? "one" : "two"} has no tenure to compare.{solo ? ` ${isYou(solo.person) ? "You have" : `${solo.person.name} has`} been here ${tenure(solo.first, anchor)}.` : ""}
+          A repository of {d.people.length === 1 ? "one" : "two"} has no tenure to compare.
+          {solo
+            ? ` ${isYou(solo.person) ? "You have" : `${solo.person.name} has`} been here ${tenure(solo.first, anchor)}.`
+            : ""}
         </OneLine>
       ) : d.tenure.people === 0 ? (
         <SectionState title="Nobody in this Window" minHeight={160} />
@@ -357,7 +594,10 @@ function Tenure({ d, few, anchor }: { d: Plus; few: boolean; anchor: number }) {
                   {word}
                 </dt>
                 <dd className="m-0 flex items-baseline gap-1.5">
-                  <span className="t-figure-m" style={{ color: tone === "active" ? undefined : `var(--presence-${tone}-ink)` }}>
+                  <span
+                    className="t-figure-m"
+                    style={{ color: tone === "active" ? undefined : `var(--presence-${tone}-ink)` }}
+                  >
                     {grouped(n)}
                   </span>
                   <span className="t-small text-ink-3">{aux}</span>
@@ -394,7 +634,10 @@ function Tenure({ d, few, anchor }: { d: Plus; few: boolean; anchor: number }) {
                     {grouped(g.people)}
                   </Cell>
                   <Cell w={72} num className="t-body text-ink">
-                    {grouped(g.active)}&nbsp;<span className="t-small text-ink-3">{Math.round((g.active * 100) / Math.max(1, g.people))}%</span>
+                    {grouped(g.active)}&nbsp;
+                    <span className="t-small text-ink-3">
+                      {Math.round((g.active * 100) / Math.max(1, g.people))}%
+                    </span>
                   </Cell>
                 </Tr>
               ))}
@@ -419,7 +662,14 @@ function NewComers({ d, onPerson }: { d: Plus; onPerson: (id: number) => void })
   const rows = new Map(d.people.map((r) => [r.person.id, r]));
   return (
     <div className="flex flex-col gap-5">
-      <SecHead title="New in the Window" sub={firsts.length === 0 ? "First commits in the Window." : `${grouped(firsts.length)} ${firsts.length === 1 ? "person" : "people"} made their first commit.${back.length > 0 ? ` ${grouped(back.length)} came back after six months away.` : ""}`} />
+      <SecHead
+        title="New in the Window"
+        sub={
+          firsts.length === 0
+            ? "First commits in the Window."
+            : `${grouped(firsts.length)} ${firsts.length === 1 ? "person" : "people"} made their first commit.${back.length > 0 ? ` ${grouped(back.length)} came back after six months away.` : ""}`
+        }
+      />
       {firsts.length === 0 && back.length === 0 ? (
         <OneLine icon={UserPlus}>Nobody new joined in the Window.</OneLine>
       ) : (
@@ -440,13 +690,24 @@ function NewComers({ d, onPerson }: { d: Plus; onPerson: (id: number) => void })
                 {shown.map((f) => {
                   const row = rows.get(f.person.id);
                   return (
-                    <Tr key={f.person.id} you={isYou(f.person)} onClick={() => onPerson(f.person.id)} className="min-h-[52px]">
+                    <Tr
+                      key={f.person.id}
+                      you={isYou(f.person)}
+                      onClick={() => onPerson(f.person.id)}
+                      className="min-h-[52px]"
+                    >
                       <Cell grow>
                         <span className="flex min-w-0 items-center gap-2.5">
                           <Avatar login={f.person.login} name={f.person.name} size={24} />
                           <span className="flex min-w-0 flex-col">
                             <span className="truncate t-body-m text-ink">{f.person.name}</span>
-                            <span className="truncate t-small text-ink-3">{row ? `${grouped(row.areas)} ${row.areas === 1 ? "Area" : "Areas"}` : f.person.login ? `@${f.person.login}` : ""}</span>
+                            <span className="truncate t-small text-ink-3">
+                              {row
+                                ? `${grouped(row.areas)} ${row.areas === 1 ? "Area" : "Areas"}`
+                                : f.person.login
+                                  ? `@${f.person.login}`
+                                  : ""}
+                            </span>
                           </span>
                         </span>
                       </Cell>
@@ -467,8 +728,14 @@ function NewComers({ d, onPerson }: { d: Plus; onPerson: (id: number) => void })
                 <>
                   <RuleH />
                   <div className="flex min-h-9 items-center justify-between gap-4 px-2">
-                    <span className="t-small text-ink-3">{rest.length > 0 ? `${grouped(rest.length)} more made ${grouped(Math.min(...rest.map((r) => r.commits)))} to ${grouped(Math.max(...rest.map((r) => r.commits)))} commits each` : ""}</span>
-                    <MoreLink onClick={() => setAll(!all)}>{all ? "Fewer" : `All ${grouped(firsts.length)}`}</MoreLink>
+                    <span className="t-small text-ink-3">
+                      {rest.length > 0
+                        ? `${grouped(rest.length)} more made ${grouped(Math.min(...rest.map((r) => r.commits)))} to ${grouped(Math.max(...rest.map((r) => r.commits)))} commits each`
+                        : ""}
+                    </span>
+                    <MoreLink onClick={() => setAll(!all)}>
+                      {all ? "Fewer" : `All ${grouped(firsts.length)}`}
+                    </MoreLink>
                   </div>
                 </>
               )}
@@ -498,7 +765,11 @@ function NewComers({ d, onPerson }: { d: Plus; onPerson: (id: number) => void })
                   );
                 })}
               </Rows>
-              {back.length > 2 && <span className="px-2 t-small text-ink-3">{grouped(back.length - 2)} more came back</span>}
+              {back.length > 2 && (
+                <span className="px-2 t-small text-ink-3">
+                  {grouped(back.length - 2)} more came back
+                </span>
+              )}
             </div>
           )}
         </>
@@ -526,9 +797,22 @@ function Duplicates({ d, onPerson }: { d: Plus; onPerson: (id: number) => void }
   const solo = d.people.length <= 1;
   return (
     <div className="flex flex-col gap-5">
-      <SecHead title="Suspected duplicates" count={groups.length > 0 ? groups.length : undefined} sub="Identities that look like one person. Merging writes a .mailmap line." />
+      <SecHead
+        title="Suspected duplicates"
+        count={groups.length > 0 ? groups.length : undefined}
+        sub="Identities that look like one person. Merging writes a .mailmap line."
+      />
       {groups.length === 0 ? (
-        <SectionState kind="clear" title="No suspected duplicates" text={solo ? "Every commit is from one identity." : "Every identity looks like a different person."} minHeight={160} />
+        <SectionState
+          kind="clear"
+          title="No suspected duplicates"
+          text={
+            solo
+              ? "Every commit is from one identity."
+              : "Every identity looks like a different person."
+          }
+          minHeight={160}
+        />
       ) : (
         <>
           <Rows label="Suspected duplicates">
@@ -545,12 +829,21 @@ function Duplicates({ d, onPerson }: { d: Plus; onPerson: (id: number) => void }
                               ≈
                             </span>
                           )}
-                          <button type="button" onClick={() => onPerson(p.id)} className="plain-button flex min-w-0 items-center gap-2 text-start">
+                          <button
+                            type="button"
+                            onClick={() => onPerson(p.id)}
+                            className="plain-button flex min-w-0 items-center gap-2 text-start"
+                          >
                             <Avatar login={p.login} name={p.name} size={24} />
                             <span className="flex min-w-0 flex-col">
                               <span className="truncate t-body-m text-ink">{p.name}</span>
                               <span className="truncate t-small text-ink-3">
-                                {g.commits?.[i] !== undefined ? `${grouped(g.commits[i] ?? 0)} commits` : rows.get(p.id) ? `${grouped(rows.get(p.id)?.commits ?? 0)} commits` : "outside the Window"}, {p.login ? `@${p.login}` : "no account"}
+                                {g.commits?.[i] !== undefined
+                                  ? `${grouped(g.commits[i] ?? 0)} commits`
+                                  : rows.get(p.id)
+                                    ? `${grouped(rows.get(p.id)?.commits ?? 0)} commits`
+                                    : "outside the Window"}
+                                , {p.login ? `@${p.login}` : "no account"}
                               </span>
                             </span>
                           </button>
@@ -558,7 +851,11 @@ function Duplicates({ d, onPerson }: { d: Plus; onPerson: (id: number) => void }
                       ))}
                     </span>
                     <span className="flex items-center gap-2">
-                      <Button size="sm" variant="ghost" onClick={() => setHidden(new Set([...hidden, k]))}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setHidden(new Set([...hidden, k]))}
+                      >
                         Not the same
                       </Button>
                       {g.mailmap !== "" && (
@@ -587,7 +884,11 @@ function Duplicates({ d, onPerson }: { d: Plus; onPerson: (id: number) => void }
               );
             })}
           </Rows>
-          {groups.length > DUPES_SHOWN && <MoreLink onClick={() => setAll(!all)}>{all ? "Fewer" : `All ${grouped(groups.length)}`}</MoreLink>}
+          {groups.length > DUPES_SHOWN && (
+            <MoreLink onClick={() => setAll(!all)}>
+              {all ? "Fewer" : `All ${grouped(groups.length)}`}
+            </MoreLink>
+          )}
         </>
       )}
     </div>
@@ -604,7 +905,12 @@ function Apart({ d }: { d: Plus }) {
     <div className="flex flex-col gap-5">
       <SecHead title="Counted apart" sub="Bots never count as people." />
       {d.bots.length === 0 && merged === 0 ? (
-        <SectionState icon={Bot} title="No bots" text="Dependency bots show here once they commit." minHeight={160} />
+        <SectionState
+          icon={Bot}
+          title="No bots"
+          text="Dependency bots show here once they commit."
+          minHeight={160}
+        />
       ) : (
         <Rows label="Counted apart">
           {d.bots.slice(0, 6).map((b) => (
@@ -662,4 +968,3 @@ export function PeopleSkeleton() {
     </Sheet>
   );
 }
-

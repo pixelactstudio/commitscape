@@ -144,8 +144,17 @@ export function configOf(env: Env): Config {
     moreLinesBudget: env.MORE_LINES_BUDGET_SECONDS,
     gitBase: env.GIT_BASE,
     engineUrl: env.ENGINE_URL,
-    packFormat: env.PACK_FORMAT === undefined ? undefined : env.PACK_FORMAT === "2" ? 2 : env.PACK_FORMAT === "3" ? 3 : 4,
-    state: env.STATE_KEY ? { secret: env.STATE_KEY, diskDays: env.STATE_DISK_DAYS, keepDays: env.STATE_KEEP_DAYS } : undefined,
+    packFormat:
+      env.PACK_FORMAT === undefined
+        ? undefined
+        : env.PACK_FORMAT === "2"
+          ? 2
+          : env.PACK_FORMAT === "3"
+            ? 3
+            : 4,
+    state: env.STATE_KEY
+      ? { secret: env.STATE_KEY, diskDays: env.STATE_DISK_DAYS, keepDays: env.STATE_KEEP_DAYS }
+      : undefined,
     git: env.GIT_DATA
       ? {
           seconds: env.GIT_TIME_LIMIT_SECONDS,

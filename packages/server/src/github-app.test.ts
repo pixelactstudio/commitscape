@@ -1,8 +1,12 @@
 import { generateKeyPairSync } from "node:crypto";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import { siteToken } from "./github-app";
 
-const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
+const { privateKey } = generateKeyPairSync("rsa", {
+  modulusLength: 2048,
+  privateKeyEncoding: { type: "pkcs8", format: "pem" },
+  publicKeyEncoding: { type: "spki", format: "pem" },
+});
 const app = { appId: "1", privateKey, api: "http://github.test" };
 
 afterEach(() => vi.unstubAllGlobals());
@@ -11,7 +15,11 @@ function github(repositories: { private: boolean }[]) {
   const asked: string[] = [];
   vi.stubGlobal("fetch", async (url: string) => {
     asked.push(new URL(url).pathname);
-    if (url.includes("/access_tokens")) return Response.json({ token: "ghs_site", expires_at: new Date(Date.now() + 3600_000).toISOString() });
+    if (url.includes("/access_tokens"))
+      return Response.json({
+        token: "ghs_site",
+        expires_at: new Date(Date.now() + 3600_000).toISOString(),
+      });
     return Response.json({ repositories });
   });
   return asked;

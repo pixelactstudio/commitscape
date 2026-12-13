@@ -11,7 +11,12 @@ function boxOf(slot: HTMLElement, turn: number, still: boolean): Box {
   const w = slot.offsetWidth;
   const h = slot.offsetHeight;
   const a = still ? 0 : (Math.abs(turn) * Math.PI) / 180;
-  return { cy: slot.offsetTop + h / 2, reach: (w / 2) * Math.sin(a) + (h / 2) * Math.cos(a), left: slot.offsetLeft, right: slot.offsetLeft + w };
+  return {
+    cy: slot.offsetTop + h / 2,
+    reach: (w / 2) * Math.sin(a) + (h / 2) * Math.cos(a),
+    left: slot.offsetLeft,
+    right: slot.offsetLeft + w,
+  };
 }
 
 /**
@@ -70,14 +75,45 @@ export const scene: Scene = {
       const away = travel === 0 ? -DISTANCE.rise : travel;
       const side = turn >= 0 ? DISTANCE.rise : -DISTANCE.rise;
       tl.addLabel(`pull${i}`, i === 0 ? BEAT.base : `+=${BEAT.short}`);
-      tl.to(card, { y: away, x: side, rotation: 0, duration: DURATION.slow, ease: GSAP_EASE.inOut }, `pull${i}`);
+      tl.to(
+        card,
+        { y: away, x: side, rotation: 0, duration: DURATION.slow, ease: GSAP_EASE.inOut },
+        `pull${i}`,
+      );
       tl.set(slot, { zIndex: TURNS.length + 1 }, ">");
-      tl.to(card, { y: -DISTANCE.nudge, x: 0, rotation: turn / 3, scale: 1.03, duration: DURATION.slow, ease: GSAP_EASE.out }, ">");
-      tl.to(chip ?? {}, { opacity: 1, y: 0, duration: DURATION.base, ease: GSAP_EASE.pop }, `<+${DURATION.fast}`);
-      tl.to(chip ?? {}, { opacity: 0, y: DISTANCE.nudge, duration: DURATION.fast, ease: GSAP_EASE.in }, `+=${BEAT.hold}`);
-      tl.to(card, { y: away, x: side, rotation: 0, scale: 1, duration: DURATION.slow, ease: GSAP_EASE.inOut }, ">");
+      tl.to(
+        card,
+        {
+          y: -DISTANCE.nudge,
+          x: 0,
+          rotation: turn / 3,
+          scale: 1.03,
+          duration: DURATION.slow,
+          ease: GSAP_EASE.out,
+        },
+        ">",
+      );
+      tl.to(
+        chip ?? {},
+        { opacity: 1, y: 0, duration: DURATION.base, ease: GSAP_EASE.pop },
+        `<+${DURATION.fast}`,
+      );
+      tl.to(
+        chip ?? {},
+        { opacity: 0, y: DISTANCE.nudge, duration: DURATION.fast, ease: GSAP_EASE.in },
+        `+=${BEAT.hold}`,
+      );
+      tl.to(
+        card,
+        { y: away, x: side, rotation: 0, scale: 1, duration: DURATION.slow, ease: GSAP_EASE.inOut },
+        ">",
+      );
       tl.set(slot, { zIndex: i + 1 }, ">");
-      tl.to(card, { y: 0, x: 0, rotation: turn, duration: DURATION.slow, ease: GSAP_EASE.out }, ">");
+      tl.to(
+        card,
+        { y: 0, x: 0, rotation: turn, duration: DURATION.slow, ease: GSAP_EASE.out },
+        ">",
+      );
     });
   },
   options: { repeatDelay: BEAT.base, still: 0 },

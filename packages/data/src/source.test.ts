@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { key, NOT_IN_REPORT, readReport, reportSource, type Report } from "./source";
 import type { Meta } from "./types";
 

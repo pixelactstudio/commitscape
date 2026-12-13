@@ -9,11 +9,19 @@ export class GitHubError extends Error {
 }
 
 /** One GraphQL request to GitHub; throws on an HTTP failure (GitHub answers 502 when a query takes it too long) or, as a 422, when GitHub answers only errors. */
-export async function graphql<T>(gh: GitHubApi, query: string, variables: Record<string, unknown> = {}): Promise<T> {
+export async function graphql<T>(
+  gh: GitHubApi,
+  query: string,
+  variables: Record<string, unknown> = {},
+): Promise<T> {
   if (!gh.token) throw new GitHubError(401, "GitHub's GraphQL API needs a token");
   const answer = await (gh.fetcher ?? fetch)(`${gh.api.replace(/\/$/, "")}/graphql`, {
     method: "POST",
-    headers: { authorization: `Bearer ${gh.token}`, "content-type": "application/json", "user-agent": "commitscape" },
+    headers: {
+      authorization: `Bearer ${gh.token}`,
+      "content-type": "application/json",
+      "user-agent": "commitscape",
+    },
     body: JSON.stringify({ query, variables }),
   });
   if (!answer.ok) throw new GitHubError(answer.status, `GitHub answered ${answer.status}`);

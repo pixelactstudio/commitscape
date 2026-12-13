@@ -8,9 +8,21 @@ const { builds, repositories } = schema;
 
 type BuildRow = NonNullable<Awaited<ReturnType<typeof lastBuild>>>;
 
-export const STEP_ORDER: readonly BuildStepId[] = ["history", "code", "lines", "hotspots", "github"];
+export const STEP_ORDER: readonly BuildStepId[] = [
+  "history",
+  "code",
+  "lines",
+  "hotspots",
+  "github",
+];
 
-const SHARE: Record<BuildStepId, number> = { history: 0.45, code: 0, lines: 0.55, hotspots: 0, github: 0 };
+const SHARE: Record<BuildStepId, number> = {
+  history: 0.45,
+  code: 0,
+  lines: 0.55,
+  hotspots: 0,
+  github: 0,
+};
 
 const PAST = 200;
 
@@ -29,7 +41,11 @@ export async function expectedSeconds(db: Db, sizeKb: number | null): Promise<nu
     .where(and(eq(builds.state, "done"), gt(builds.seconds, 0), isNotNull(repositories.sizeKb)))
     .orderBy(desc(builds.finishedAt))
     .limit(PAST);
-  const rows = past.flatMap((r) => (r.seconds !== null && r.sizeKb !== null ? [{ seconds: r.seconds, kb: Math.max(1, r.sizeKb) }] : []));
+  const rows = past.flatMap((r) =>
+    r.seconds !== null && r.sizeKb !== null
+      ? [{ seconds: r.seconds, kb: Math.max(1, r.sizeKb) }]
+      : [],
+  );
   if (rows.length === 0) return null;
   const size = Math.max(1, sizeKb ?? 1);
   const near = rows.filter((r) => r.kb >= size / 4 && r.kb <= size * 4);
@@ -38,7 +54,13 @@ export async function expectedSeconds(db: Db, sizeKb: number | null): Promise<nu
 }
 
 /** The steps of a Build as the repository's row and the Build's row tell them at `at`: reading the history and counting the code (both done when its Report without lines is published), lines over time, then Hotspots and coupling (done when the Report with lines is), then GitHub's pull requests and releases; how far it is, from the seconds it has run against `expected`. */
-export function progressOf(row: Row, build: BuildRow, ahead: number, expected: number | null, at = now()): BuildProgress {
+export function progressOf(
+  row: Row,
+  build: BuildRow,
+  ahead: number,
+  expected: number | null,
+  at = now(),
+): BuildProgress {
   const state = build.state as BuildProgress["state"];
   const since = build.startedAt ?? build.requestedAt;
   const fresh = !!row.reportKey && (row.reportAt ?? 0) >= since;
@@ -66,27 +88,74 @@ export function progressOf(row: Row, build: BuildRow, ahead: number, expected: n
   const doneShare = states.reduce((n, [id, s]) => n + (s === "done" ? SHARE[id] : 0), 0);
   const running = states.find(([id, s]) => s === "running" && SHARE[id] > 0)?.[0] ?? null;
   const runShare = running ? SHARE[running] : 0;
-  const elapsed = state === "queued" || build.startedAt === null ? 0 : Math.max(0, (going ? at : (build.finishedAt ?? at)) - build.startedAt);
+  const elapsed =
+    state === "queued" || build.startedAt === null
+      ? 0
+      : Math.max(0, (going ? at : (build.finishedAt ?? at)) - build.startedAt);
   const timed = expected !== null && expected > 0 ? elapsed / expected : null;
-  const overall = finished ? 1 : timed === null ? doneShare : Math.min(Math.max(timed, doneShare), doneShare + runShare * 0.95);
+  const overall = finished
+    ? 1
+    : timed === null
+      ? doneShare
+      : Math.min(Math.max(timed, doneShare), doneShare + runShare * 0.95);
   const stats = row.reportStats;
-  const quick = fresh && row.reportLines === false && build.startedAt !== null ? Math.max(0, (row.reportAt ?? 0) - build.startedAt) : null;
+  const quick =
+    fresh && row.reportLines === false && build.startedAt !== null
+      ? Math.max(0, (row.reportAt ?? 0) - build.startedAt)
+      : null;
   const codeLines = stats?.code_lines ?? row.codeLines;
   const steps = states.map(([id, s]): BuildStepNow => {
-    const percent = s === "running" && id === running ? Math.round(((overall - doneShare) / runShare) * 100) : null;
-    const found = s !== "done" ? null : id === "history" && stats ? { commits: stats.commits, people: stats.people } : id === "code" && codeLines !== null ? { codeLines } : null;
-    return { id, state: s, percent, found, seconds: id === "history" && s === "done" ? quick : null };
+    const percent =
+      s === "running" && id === running
+        ? Math.round(((overall - doneShare) / runShare) * 100)
+        : null;
+    const found =
+      s !== "done"
+        ? null
+        : id === "history" && stats
+          ? { commits: stats.commits, people: stats.people }
+          : id === "code" && codeLines !== null
+            ? { codeLines }
+            : null;
+    return {
+      id,
+      state: s,
+      percent,
+      found,
+      seconds: id === "history" && s === "done" ? quick : null,
+    };
   });
   const left = going && expected !== null && elapsed < expected ? expected - elapsed : null;
-  return { state, requestedAt: build.requestedAt, startedAt: build.startedAt, ahead, elapsed, expected, left, percent: Math.min(finished ? 100 : 99, Math.round(overall * 100)), steps };
+  return {
+    state,
+    requestedAt: build.requestedAt,
+    startedAt: build.startedAt,
+    ahead,
+    elapsed,
+    expected,
+    left,
+    percent: Math.min(finished ? 100 : 99, Math.round(overall * 100)),
+    steps,
+  };
 }
 
 /** The last Build of a repository, step by step, for the page that waits for its Report; null when it has none or the viewer may not see it. */
-export async function buildProgress(deps: Deps, viewer: Viewer, owner: string, name: string): Promise<BuildProgress | null> {
+export async function buildProgress(
+  deps: Deps,
+  viewer: Viewer,
+  owner: string,
+  name: string,
+): Promise<BuildProgress | null> {
   const { row, access } = await resolve(deps, viewer, owner, name);
   if (row.status !== "ok" && access !== "allowed") return null;
   const build = await lastBuild(deps.db, row.id);
   if (!build) return null;
-  const [ahead] = build.state === "queued" ? await deps.db.select({ n: count() }).from(builds).where(and(eq(builds.state, "queued"), lt(builds.requestedAt, build.requestedAt))) : [{ n: 0 }];
+  const [ahead] =
+    build.state === "queued"
+      ? await deps.db
+          .select({ n: count() })
+          .from(builds)
+          .where(and(eq(builds.state, "queued"), lt(builds.requestedAt, build.requestedAt)))
+      : [{ n: 0 }];
   return progressOf(row, build, ahead?.n ?? 0, await expectedSeconds(deps.db, row.sizeKb));
 }

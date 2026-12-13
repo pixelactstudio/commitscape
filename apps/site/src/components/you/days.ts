@@ -44,7 +44,10 @@ export function streaks({ firstDay, days }: Days): { longest: Run | null; curren
   if (end >= 0 && (days[end] ?? 0) === 0) end--;
   let from = end;
   while (from >= 0 && (days[from] ?? 0) > 0) from--;
-  const current = end >= 0 && end - from > 0 ? { length: end - from, from: firstDay + from + 1, to: firstDay + end } : null;
+  const current =
+    end >= 0 && end - from > 0
+      ? { length: end - from, from: firstDay + from + 1, to: firstDay + end }
+      : null;
   return { longest, current };
 }
 
@@ -76,12 +79,25 @@ export function monthWord(year: number, month: number, withYear = false): string
 /** A month's anchor on the Proof of Work page. */
 export const monthAnchor = (month: string) => `m-${month}`;
 
-export type Progress = { id: string; title: string; value: number; goal: number; text: string; note: string };
+export type Progress = {
+  id: string;
+  title: string;
+  value: number;
+  goal: number;
+  text: string;
+  note: string;
+};
 
 const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
 
 /** How far a person is towards each Achievement they have not reached, closest first. */
-export function nextAchievements(achievements: readonly Achievement[], totals: Profile["totals"], engine: Pick<EngineView, "surviving"> | null, oldest: number | null, now: number): Progress[] {
+export function nextAchievements(
+  achievements: readonly Achievement[],
+  totals: Profile["totals"],
+  engine: Pick<EngineView, "surviving"> | null,
+  oldest: number | null,
+  now: number,
+): Progress[] {
   const surviving = engine?.surviving ?? null;
   const years = oldest !== null ? (now - oldest) / (365.25 * DAY) : null;
   const of = (a: Achievement): Progress | null => {
@@ -89,22 +105,61 @@ export function nextAchievements(achievements: readonly Achievement[], totals: P
       case "prs-100":
       case "prs-1000": {
         const goal = a.id === "prs-100" ? 100 : 1000;
-        return { id: a.id, title: a.title, value: totals.prsMerged, goal, text: `${fmt(totals.prsMerged)} of ${fmt(goal)}`, note: "All time" };
+        return {
+          id: a.id,
+          title: a.title,
+          value: totals.prsMerged,
+          goal,
+          text: `${fmt(totals.prsMerged)} of ${fmt(goal)}`,
+          note: "All time",
+        };
       }
       case "reviews-100":
       case "reviews-1000": {
         const goal = a.id === "reviews-100" ? 100 : 1000;
-        return { id: a.id, title: a.title, value: totals.reviews, goal, text: `${fmt(totals.reviews)} of ${fmt(goal)}`, note: "Reviews of others' pull requests" };
+        return {
+          id: a.id,
+          title: a.title,
+          value: totals.reviews,
+          goal,
+          text: `${fmt(totals.reviews)} of ${fmt(goal)}`,
+          note: "Reviews of others' pull requests",
+        };
       }
       case "streak-30":
       case "streak-100": {
         const goal = a.id === "streak-30" ? 30 : 100;
-        return { id: a.id, title: a.title, value: totals.longestStreak, goal, text: `${fmt(totals.longestStreak)} of ${goal} days`, note: "Your longest so far" };
+        return {
+          id: a.id,
+          title: a.title,
+          value: totals.longestStreak,
+          goal,
+          text: `${fmt(totals.longestStreak)} of ${goal} days`,
+          note: "Your longest so far",
+        };
       }
       case "surviving-10k":
-        return surviving === null ? null : { id: a.id, title: a.title, value: surviving, goal: 10_000, text: `${fmt(surviving)} of 10,000`, note: "Lines of yours at the heads read" };
+        return surviving === null
+          ? null
+          : {
+              id: a.id,
+              title: a.title,
+              value: surviving,
+              goal: 10_000,
+              text: `${fmt(surviving)} of 10,000`,
+              note: "Lines of yours at the heads read",
+            };
       case "survivor-5y":
-        return years === null ? null : { id: a.id, title: a.title, value: years, goal: 5, text: `${years.toFixed(1)} of 5 years`, note: "Your oldest line still running" };
+        return years === null
+          ? null
+          : {
+              id: a.id,
+              title: a.title,
+              value: years,
+              goal: 5,
+              text: `${years.toFixed(1)} of 5 years`,
+              note: "Your oldest line still running",
+            };
       default:
         return null;
     }

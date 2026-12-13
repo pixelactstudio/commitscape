@@ -23,19 +23,35 @@ export const KIND_WORDS: Record<string, { label: string; key: string }> = {
 
 /** A Commit Kind as the stream names it ("Feature" for features) and the colour it is marked in. */
 export function kindOf(kind: string | undefined): { label: string; tone: Tone } {
-  const k = KIND_WORDS[kind ?? "other"] ?? { label: kind ? kind[0]?.toUpperCase() + kind.slice(1) : "Other", key: "other" };
+  const k = KIND_WORDS[kind ?? "other"] ?? {
+    label: kind ? kind[0]?.toUpperCase() + kind.slice(1) : "Other",
+    key: "other",
+  };
   return { label: k.label, tone: kindTone(k.key) };
 }
 
 /** The Window's commits by Kind for the strip: the biggest first, "other" last, the empty ones left out. */
-export function stripOf(kinds: readonly KindCount[], names: readonly string[]): { kind: string; index: number; commits: number }[] {
+export function stripOf(
+  kinds: readonly KindCount[],
+  names: readonly string[],
+): { kind: string; index: number; commits: number }[] {
   return kinds
     .filter((k) => k.commits > 0)
     .map((k) => ({ kind: k.kind, index: names.indexOf(k.kind), commits: k.commits }))
-    .sort((a, b) => (a.kind === "other" ? 1 : 0) - (b.kind === "other" ? 1 : 0) || b.commits - a.commits);
+    .sort(
+      (a, b) =>
+        (a.kind === "other" ? 1 : 0) - (b.kind === "other" ? 1 : 0) || b.commits - a.commits,
+    );
 }
 
-export type Tag = { name: string; time: number; step: string | null; channel: string | null; commits: number; people: number };
+export type Tag = {
+  name: string;
+  time: number;
+  step: string | null;
+  channel: string | null;
+  commits: number;
+  people: number;
+};
 
 export type StreamItem = { type: "row"; row: CommitRow } | { type: "tag"; tag: Tag };
 
@@ -50,10 +66,15 @@ export type DayGroup = {
 };
 
 /** The day a commit landed on its author's own clock, as whole days since 1970. */
-export const landedDay = (r: Pick<CommitRow, "landed" | "offset">): number => Math.floor((r.landed + r.offset * 60) / DAY);
+export const landedDay = (r: Pick<CommitRow, "landed" | "offset">): number =>
+  Math.floor((r.landed + r.offset * 60) / DAY);
 
 /** The loaded commits a day at a time, newest first, with the releases that cut the stream: a tag sits above the newest commit it holds, on the day it was made. `top` is true when nothing newer than the first commit is left out, so releases after it show too; the last day is cut when more pages may hold some of it. */
-export function daysOf(rows: readonly CommitRow[], tags: readonly Tag[], { top, more }: { top: boolean; more: boolean }): DayGroup[] {
+export function daysOf(
+  rows: readonly CommitRow[],
+  tags: readonly Tag[],
+  { top, more }: { top: boolean; more: boolean },
+): DayGroup[] {
   const out: DayGroup[] = [];
   const groupOf = (day: number): DayGroup => {
     let g = out.at(-1);
@@ -68,7 +89,8 @@ export function daysOf(rows: readonly CommitRow[], tags: readonly Tag[], { top, 
   for (const r of rows) {
     if (above !== null) {
       const ceiling = above;
-      for (const t of sorted.filter((x) => x.time >= r.landed && x.time < ceiling)) groupOf(Math.floor((t.time + r.offset * 60) / DAY)).items.push({ type: "tag", tag: t });
+      for (const t of sorted.filter((x) => x.time >= r.landed && x.time < ceiling))
+        groupOf(Math.floor((t.time + r.offset * 60) / DAY)).items.push({ type: "tag", tag: t });
     }
     const g = groupOf(landedDay(r));
     g.items.push({ type: "row", row: r });

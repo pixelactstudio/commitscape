@@ -1,9 +1,23 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import type { StandingRow, Standings } from "@commitscape/data";
 import { placesFor } from "./places";
 
 const row = (key: string, commits: number, prsMerged: number | null = null): StandingRow => ({
-  key, login: key, name: key, personId: 1, you: false, commits, linesAdded: null, linesRemoved: null, prsMerged, prsOpened: null, reviews: null, surviving: null, survivingStatus: null, first: null, last: null,
+  key,
+  login: key,
+  name: key,
+  personId: 1,
+  you: false,
+  commits,
+  linesAdded: null,
+  linesRemoved: null,
+  prsMerged,
+  prsOpened: null,
+  reviews: null,
+  surviving: null,
+  survivingStatus: null,
+  first: null,
+  last: null,
 });
 
 const standings = (people: StandingRow[], more: Partial<Standings> = {}): Standings => ({
@@ -15,7 +29,9 @@ const standings = (people: StandingRow[], more: Partial<Standings> = {}): Standi
 });
 
 test("a person's places are counted from the people listed when the Standings hold everyone", () => {
-  expect(placesFor(standings([row("a", 5, 1), row("b", 9)]), "a").map((p) => [p.view, p.place, p.of])).toEqual([
+  expect(
+    placesFor(standings([row("a", 5, 1), row("b", 9)]), "a").map((p) => [p.view, p.place, p.of]),
+  ).toEqual([
     ["prsMerged", 1, 1],
     ["commits", 2, 2],
   ]);

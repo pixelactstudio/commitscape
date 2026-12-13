@@ -7,10 +7,24 @@ export function traced(inner: Queue): Queue {
   return {
     ...inner,
     send: (job, priority) =>
-      Sentry.startSpan({ name: BUILD_QUEUE, op: "queue.publish", attributes: { "messaging.system": "pg-boss", "messaging.destination.name": BUILD_QUEUE, "messaging.message.id": job.buildId } }, () => {
-        const trace = Sentry.getTraceData();
-        const sentryTrace = trace["sentry-trace"];
-        return inner.send(sentryTrace ? { ...job, trace: { sentryTrace, baggage: trace.baggage ?? "" } } : job, priority);
-      }),
+      Sentry.startSpan(
+        {
+          name: BUILD_QUEUE,
+          op: "queue.publish",
+          attributes: {
+            "messaging.system": "pg-boss",
+            "messaging.destination.name": BUILD_QUEUE,
+            "messaging.message.id": job.buildId,
+          },
+        },
+        () => {
+          const trace = Sentry.getTraceData();
+          const sentryTrace = trace["sentry-trace"];
+          return inner.send(
+            sentryTrace ? { ...job, trace: { sentryTrace, baggage: trace.baggage ?? "" } } : job,
+            priority,
+          );
+        },
+      ),
   };
 }

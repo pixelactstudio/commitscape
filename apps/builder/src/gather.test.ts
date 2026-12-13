@@ -7,7 +7,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { gatheredKey, lendToken, memoryStorage, schema, type Db } from "@commitscape/server";
 import type { Config } from "./config";
 import { flagOf } from "./fake";
@@ -24,14 +24,33 @@ async function setUp(stderr = "github: read\n") {
   const db = drizzle(new PGlite(), { schema }) as unknown as Db;
   await migrate(db as never, { migrationsFolder: migrations });
   await db.insert(schema.user).values({ id: "u1", name: "Ada", email: "ada@example.com" });
-  await db.insert(schema.repositories).values({ id: "acme/rocket", owner: "acme", name: "rocket", reportHead: "abc" });
+  await db
+    .insert(schema.repositories)
+    .values({ id: "acme/rocket", owner: "acme", name: "rocket", reportHead: "abc" });
   const work = await mkdtemp(join(tmpdir(), "gather-"));
-  const cfg = { bin: "commitscape", timeLimit: 60, cloneLimit: 60, nice: 10, work, gitBase: "https://github.test" } as Config;
+  const cfg = {
+    bin: "commitscape",
+    timeLimit: 60,
+    cloneLimit: 60,
+    nice: 10,
+    work,
+    gitBase: "https://github.test",
+  } as Config;
   const storage = memoryStorage();
   const calls: Call[] = [];
-  const run = async (cmd: string, args: string[], env: NodeJS.ProcessEnv, _t: number, _o?: RunOptions) => {
+  const run = async (
+    cmd: string,
+    args: string[],
+    env: NodeJS.ProcessEnv,
+    _t: number,
+    _o?: RunOptions,
+  ) => {
     calls.push({ cmd, args, env });
-    if (cmd === "commitscape") await writeFile(flagOf(args, "--out") ?? "", JSON.stringify({ "/api/responses?": { stars: 3 } }));
+    if (cmd === "commitscape")
+      await writeFile(
+        flagOf(args, "--out") ?? "",
+        JSON.stringify({ "/api/responses?": { stars: 3 } }),
+      );
     return { code: 0, stderr, timedOut: false };
   };
   const owns: (string | null)[] = [];
@@ -39,7 +58,16 @@ async function setUp(stderr = "github: read\n") {
     owns.push(own);
     return pullsToken(db, app, secret, repo, own);
   };
-  const ctx: GatherContext = { db, storage, cfg, app: null, run, tokenSecret: SECRET, log: () => undefined, token };
+  const ctx: GatherContext = {
+    db,
+    storage,
+    cfg,
+    app: null,
+    run,
+    tokenSecret: SECRET,
+    log: () => undefined,
+    token,
+  };
   return { db, storage, calls, owns, ctx, work };
 }
 
@@ -61,7 +89,9 @@ test("a gather never asks with the Site's token: only a lent one reaches commits
     const lent = calls.find((c) => c.cmd === "commitscape")?.env;
     expect(lent?.GITHUB_TOKEN).toBe("lent token");
     expect(lent?.GIT_TERMINAL_PROMPT).toBe("0");
-    expect(Object.values(lent ?? {})).toContain(`AUTHORIZATION: basic ${Buffer.from("x-access-token:lent token").toString("base64")}`);
+    expect(Object.values(lent ?? {})).toContain(
+      `AUTHORIZATION: basic ${Buffer.from("x-access-token:lent token").toString("base64")}`,
+    );
     expect(JSON.stringify(calls)).not.toContain("the site's token");
   } finally {
     if (before === undefined) delete process.env.GITHUB_TOKEN;
@@ -70,17 +100,37 @@ test("a gather never asks with the Site's token: only a lent one reaches commits
 });
 
 test("a gather clones shallow without file contents, stores what commitscape wrote under the head and records whether GitHub answered", async () => {
-  const { db, storage, calls, ctx } = await setUp("reading\ngithub: not_asked: there is no GitHub token\n");
+  const { db, storage, calls, ctx } = await setUp(
+    "reading\ngithub: not_asked: there is no GitHub token\n",
+  );
   await storage.put(gatheredKey("acme/rocket", "old"), "old", { type: "application/gzip" });
-  await db.insert(schema.gathered).values({ repoId: "acme/rocket", head: "old", key: gatheredKey("acme/rocket", "old"), github: "read", state: "queued", askedAt: 1 });
+  await db.insert(schema.gathered).values({
+    repoId: "acme/rocket",
+    head: "old",
+    key: gatheredKey("acme/rocket", "old"),
+    github: "read",
+    state: "queued",
+    askedAt: 1,
+  });
   expect(await gatherJob({ repoId: "acme/rocket" }, ctx)).toBe("gathered");
   const clone = calls.find((c) => c.cmd === "git");
-  expect(clone?.args.slice(0, 5)).toEqual(["clone", "--quiet", "--depth", "1", "--filter=blob:none"]);
+  expect(clone?.args.slice(0, 5)).toEqual([
+    "clone",
+    "--quiet",
+    "--depth",
+    "1",
+    "--filter=blob:none",
+  ]);
   expect(clone?.args).toContain("https://github.test/acme/rocket.git");
   const key = gatheredKey("acme/rocket", "abc");
-  expect(JSON.parse(gunzipSync(storage.objects.get(key)?.body ?? new Uint8Array()).toString())).toEqual({ "/api/responses?": { stars: 3 } });
+  expect(
+    JSON.parse(gunzipSync(storage.objects.get(key)?.body ?? new Uint8Array()).toString()),
+  ).toEqual({ "/api/responses?": { stars: 3 } });
   expect(storage.objects.has(gatheredKey("acme/rocket", "old"))).toBe(false);
-  const [row] = await db.select().from(schema.gathered).where(eq(schema.gathered.repoId, "acme/rocket"));
+  const [row] = await db
+    .select()
+    .from(schema.gathered)
+    .where(eq(schema.gathered.repoId, "acme/rocket"));
   expect(row).toMatchObject({ head: "abc", key, github: "not_asked", state: "done", askedAt: 1 });
   expect(row?.gatheredAt).toBeGreaterThan(0);
 });

@@ -8,7 +8,13 @@ const MASKS = {
 };
 
 /** A row that scrolls sideways when it does not fit, fading out at each edge that has more beyond it, so nothing is hidden without a cue. */
-export function ScrollRow({ children, className = "" }: { children: ReactNode; className?: string }) {
+export function ScrollRow({
+  children,
+  className = "",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState<{ start: boolean; end: boolean }>({ start: false, end: false });
   const measure = useCallback(() => {
@@ -27,9 +33,21 @@ export function ScrollRow({ children, className = "" }: { children: ReactNode; c
     if (el.firstElementChild) watch.observe(el.firstElementChild);
     return () => watch.disconnect();
   }, [measure]);
-  const mask = more.start && more.end ? MASKS.both : more.end ? MASKS.end : more.start ? MASKS.start : undefined;
+  const mask =
+    more.start && more.end
+      ? MASKS.both
+      : more.end
+        ? MASKS.end
+        : more.start
+          ? MASKS.start
+          : undefined;
   return (
-    <div ref={box} onScroll={measure} className={`max-w-full overflow-x-auto [scrollbar-width:none] ${className}`} style={mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined}>
+    <div
+      ref={box}
+      onScroll={measure}
+      className={`max-w-full overflow-x-auto [scrollbar-width:none] ${className}`}
+      style={mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined}
+    >
       {children}
     </div>
   );

@@ -1,7 +1,25 @@
 import { useState, type ComponentType, type ReactNode } from "react";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { Award, Eye, GitBranch, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hash, MessageSquareWarning, ShieldAlert, Star, Tag, ThumbsUp, Upload, UserRound, Zap, type LucideProps } from "lucide-react";
+import {
+  Award,
+  Eye,
+  GitBranch,
+  GitFork,
+  GitMerge,
+  GitPullRequest,
+  GitPullRequestArrow,
+  Hash,
+  MessageSquareWarning,
+  ShieldAlert,
+  Star,
+  Tag,
+  ThumbsUp,
+  Upload,
+  UserRound,
+  Zap,
+  type LucideProps,
+} from "lucide-react";
 import { PRODUCT, type Profile } from "@commitscape/data";
 import { compact, grouped } from "@commitscape/ui";
 import {
@@ -34,9 +52,23 @@ import { YouSpace } from "#/components/YouSpace";
 import { YouWindow } from "#/components/YouWindow";
 import { useYouSpan, youSearch, type YouSpan } from "#/lib/you-span";
 import { Calendar } from "#/components/you/Calendar";
-import { beforeIn, busiest, daysIn, nextAchievements, shortDay, streaks } from "#/components/you/days";
+import {
+  beforeIn,
+  busiest,
+  daysIn,
+  nextAchievements,
+  shortDay,
+  streaks,
+} from "#/components/you/days";
 import { WhereYouStand } from "#/components/you/Standing";
-import { dashboardQuery, engineQuery, needsQuery, profileQuery, traitsQuery, youWindowQuery } from "#/lib/queries";
+import {
+  dashboardQuery,
+  engineQuery,
+  needsQuery,
+  profileQuery,
+  traitsQuery,
+  youWindowQuery,
+} from "#/lib/queries";
 
 export const Route = createFileRoute("/dashboard")({
   staticData: { frame: "you" },
@@ -58,8 +90,18 @@ export const Route = createFileRoute("/dashboard")({
   component: Home,
 });
 
-const SPAN_TITLE: Record<YouSpan, string> = { "30d": "Your 30 days, a square a day", "90d": "Your 90 days, a square a day", "1y": "Your year, a square a day", all: "Every year, a square a day" };
-const BEFORE: Record<YouSpan, string> = { "30d": "on the 30 days before", "90d": "on the 90 days before", "1y": "on the 12 months before", all: "" };
+const SPAN_TITLE: Record<YouSpan, string> = {
+  "30d": "Your 30 days, a square a day",
+  "90d": "Your 90 days, a square a day",
+  "1y": "Your year, a square a day",
+  all: "Every year, a square a day",
+};
+const BEFORE: Record<YouSpan, string> = {
+  "30d": "on the 30 days before",
+  "90d": "on the 90 days before",
+  "1y": "on the 12 months before",
+  all: "",
+};
 
 function today(): string {
   return new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
@@ -70,14 +112,21 @@ function Home() {
   const login = user?.login ?? null;
   const span = useYouSpan();
   return (
-    <YouSpace title="Home" window={<YouWindow />} actions={<span className="hidden t-body text-ink-3 xl:inline">{today()}</span>}>
+    <YouSpace
+      title="Home"
+      window={<YouWindow />}
+      actions={<span className="hidden t-body text-ink-3 xl:inline">{today()}</span>}
+    >
       {login ? (
         <Part fallback={<HeroSkeleton />}>
           <YourYear login={login} span={span} />
         </Part>
       ) : (
         <Section>
-          <SectionState title="GitHub has not told us your username yet" text="Sign out and in again so commitscape can read your work." />
+          <SectionState
+            title="GitHub has not told us your username yet"
+            text="Sign out and in again so commitscape can read your work."
+          />
         </Section>
       )}
       <Section>
@@ -95,7 +144,11 @@ function Home() {
       </Section>
       {login && (
         <Section className="lg:flex-col! lg:gap-4!">
-          <SecHead title="Where you stand" sub="Your place in each view of each repository, with the number behind it. Never combined into one score." right={<MoreLink href={`/u/${login}#standings`}>All Standings</MoreLink>} />
+          <SecHead
+            title="Where you stand"
+            sub="Your place in each view of each repository, with the number behind it. Never combined into one score."
+            right={<MoreLink href={`/u/${login}#standings`}>All Standings</MoreLink>}
+          />
           <Part fallback={<SkelRows n={4} avatar={false} />}>
             <WhereYouStand login={login} you />
           </Part>
@@ -104,13 +157,20 @@ function Home() {
       {login && (
         <Section last>
           <Col w={560}>
-            <SecHead title="Review partners" sub="Whose pull requests you reviewed, and who reviewed yours." />
+            <SecHead
+              title="Review partners"
+              sub="Whose pull requests you reviewed, and who reviewed yours."
+            />
             <Part fallback={<SkelRows n={4} />}>
               <Partners login={login} />
             </Part>
           </Col>
           <Col>
-            <SecHead title="Next Achievements" sub="The closest ones, with how far along you are." right={<MoreLink href={`/u/${login}#achievements`}>All</MoreLink>} />
+            <SecHead
+              title="Next Achievements"
+              sub="The closest ones, with how far along you are."
+              right={<MoreLink href={`/u/${login}#achievements`}>All</MoreLink>}
+            />
             <Part fallback={<SkelRows n={3} avatar={false} />}>
               <NextAchievements login={login} />
             </Part>
@@ -149,7 +209,8 @@ function YourYear({ login, span }: { login: string; span: YouSpan }) {
   const peak = busiest(inWindow);
   const before = beforeIn(profile.calendar, span);
   const delta = before && before > 0 ? ((contributions - before) * 100) / before : null;
-  const value = (n: number | null | undefined) => (n === null || n === undefined ? "–" : grouped(n));
+  const value = (n: number | null | undefined) =>
+    n === null || n === undefined ? "–" : grouped(n);
   const repos = profile.repositories.length;
   return (
     <Hero
@@ -157,22 +218,66 @@ function YourYear({ login, span }: { login: string; span: YouSpan }) {
         <Ledger
           label="Contributions in the Window"
           figure={grouped(contributions)}
-          below={!all && delta !== null ? <Delta value={delta} unit="%" against={BEFORE[span]} /> : undefined}
+          below={
+            !all && delta !== null ? (
+              <Delta value={delta} unit="%" against={BEFORE[span]} />
+            ) : undefined
+          }
           rows={[
             { label: "Pull requests merged", value: value(figures?.prsMerged) },
             { label: "Reviews given", value: value(figures?.reviews) },
             { label: "Commits", value: value(figures?.commits) },
-            { label: "Active days", value: grouped(active), aux: `of ${grouped(inWindow.days.length)}` },
-            { label: "Surviving Lines", value: engine?.surviving != null ? compact(engine.surviving) : "–", explain: "Lines of yours at the heads of the repositories commitscape has read, that blame still gives to you." },
+            {
+              label: "Active days",
+              value: grouped(active),
+              aux: `of ${grouped(inWindow.days.length)}`,
+            },
+            {
+              label: "Surviving Lines",
+              value: engine?.surviving != null ? compact(engine.surviving) : "–",
+              explain:
+                "Lines of yours at the heads of the repositories commitscape has read, that blame still gives to you.",
+            },
           ]}
         />
       }
-      head={<SecHead title={SPAN_TITLE[span]} sub={`Commits, pull requests, reviews and issues${repos > 0 ? ` across ${repos} ${repos === 1 ? "repository" : "repositories"}` : ""}${all ? ", the last 12 months drawn" : ""}.`} />}
-      chart={contributions === 0 && !all ? <SectionState title="No contributions in this Window" text="GitHub counts none for these days. Try a longer Window." minHeight={150} /> : <Calendar days={days} label={`Contributions a day, ${grouped(contributions)} in all`} />}
+      head={
+        <SecHead
+          title={SPAN_TITLE[span]}
+          sub={`Commits, pull requests, reviews and issues${repos > 0 ? ` across ${repos} ${repos === 1 ? "repository" : "repositories"}` : ""}${all ? ", the last 12 months drawn" : ""}.`}
+        />
+      }
+      chart={
+        contributions === 0 && !all ? (
+          <SectionState
+            title="No contributions in this Window"
+            text="GitHub counts none for these days. Try a longer Window."
+            minHeight={150}
+          />
+        ) : (
+          <Calendar days={days} label={`Contributions a day, ${grouped(contributions)} in all`} />
+        )
+      }
       foot={
         <>
-          {runs.longest && <Fact label="Longest streak" value={`${runs.longest.length} ${runs.longest.length === 1 ? "day" : "days"}`} aux={runs.longest.length > 1 ? `${shortDay(runs.longest.from)} – ${shortDay(runs.longest.to)}` : shortDay(runs.longest.from)} />}
-          {runs.current && <Fact label="Current streak" value={`${runs.current.length} ${runs.current.length === 1 ? "day" : "days"}`} aux={`since ${shortDay(runs.current.from)}`} />}
+          {runs.longest && (
+            <Fact
+              label="Longest streak"
+              value={`${runs.longest.length} ${runs.longest.length === 1 ? "day" : "days"}`}
+              aux={
+                runs.longest.length > 1
+                  ? `${shortDay(runs.longest.from)} – ${shortDay(runs.longest.to)}`
+                  : shortDay(runs.longest.from)
+              }
+            />
+          )}
+          {runs.current && (
+            <Fact
+              label="Current streak"
+              value={`${runs.current.length} ${runs.current.length === 1 ? "day" : "days"}`}
+              aux={`since ${shortDay(runs.current.from)}`}
+            />
+          )}
           {peak && <Fact label="Busiest day" value={grouped(peak.n)} aux={shortDay(peak.day)} />}
         </>
       }
@@ -197,14 +302,43 @@ function ago(seconds: number): string {
 const repoName = (id: string) => id.split("/")[1] ?? id;
 const fileName = (path: string) => path.split("/").at(-1) ?? path;
 
-function needView(n: Need): { icon: Icon; kind: string; title: ReactNode; meta: string; href: string; action?: string; badge?: ReactNode } {
+function needView(n: Need): {
+  icon: Icon;
+  kind: string;
+  title: ReactNode;
+  meta: string;
+  href: string;
+  action?: string;
+  badge?: ReactNode;
+} {
   switch (n.kind) {
     case "review":
-      return { icon: GitPullRequestArrow, kind: "Review requested", title: n.title, meta: `#${n.number} in ${repoName(n.repo)}${n.who ? `, by ${n.who}` : ""}, ${ago(n.at)}`, href: n.url, action: "Review" };
+      return {
+        icon: GitPullRequestArrow,
+        kind: "Review requested",
+        title: n.title,
+        meta: `#${n.number} in ${repoName(n.repo)}${n.who ? `, by ${n.who}` : ""}, ${ago(n.at)}`,
+        href: n.url,
+        action: "Review",
+      };
     case "changes":
-      return { icon: MessageSquareWarning, kind: "Changes requested", title: n.title, meta: `#${n.number} in ${repoName(n.repo)}${n.who ? `, by ${n.who}` : ""}, ${ago(n.at)}`, href: n.url, action: "Open" };
+      return {
+        icon: MessageSquareWarning,
+        kind: "Changes requested",
+        title: n.title,
+        meta: `#${n.number} in ${repoName(n.repo)}${n.who ? `, by ${n.who}` : ""}, ${ago(n.at)}`,
+        href: n.url,
+        action: "Open",
+      };
     case "approved":
-      return { icon: ThumbsUp, kind: "Approved, not merged", title: n.title, meta: `#${n.number} in ${repoName(n.repo)}${n.who ? `, by ${n.who}` : ""}, ${ago(n.at)}`, href: n.url, action: "Open" };
+      return {
+        icon: ThumbsUp,
+        kind: "Approved, not merged",
+        title: n.title,
+        meta: `#${n.number} in ${repoName(n.repo)}${n.who ? `, by ${n.who}` : ""}, ${ago(n.at)}`,
+        href: n.url,
+        action: "Open",
+      };
     case "vulnerable":
       return {
         icon: ShieldAlert,
@@ -212,10 +346,30 @@ function needView(n: Need): { icon: Icon; kind: string; title: ReactNode; meta: 
         title: `${n.name}${n.version ? ` ${n.version}` : ""}`,
         meta: `in ${repoName(n.repo)}${n.fixed ? `, fixed in ${n.fixed}` : ", no fixed version yet"}`,
         href: `/gh/${n.repo}?screen=deps`,
-        badge: <Badge tone={n.severity === "critical" || n.severity === "high" ? "gone" : n.severity === "medium" ? "quiet" : undefined}>{n.severity === "unknown" ? "Unrated" : n.severity[0]?.toUpperCase() + n.severity.slice(1)}</Badge>,
+        badge: (
+          <Badge
+            tone={
+              n.severity === "critical" || n.severity === "high"
+                ? "gone"
+                : n.severity === "medium"
+                  ? "quiet"
+                  : undefined
+            }
+          >
+            {n.severity === "unknown"
+              ? "Unrated"
+              : n.severity[0]?.toUpperCase() + n.severity.slice(1)}
+          </Badge>
+        ),
       };
     case "hotspot":
-      return { icon: Zap, kind: "Hotspot without an owner", title: fileName(n.path), meta: `in ${repoName(n.repo)}. ${n.owner} is Gone; ${grouped(n.yours)} of its ${grouped(n.commits)} commits are yours`, href: `/gh/${n.repo}?screen=risk` };
+      return {
+        icon: Zap,
+        kind: "Hotspot without an owner",
+        title: fileName(n.path),
+        meta: `in ${repoName(n.repo)}. ${n.owner} is Gone; ${grouped(n.yours)} of its ${grouped(n.commits)} commits are yours`,
+        href: `/gh/${n.repo}?screen=risk`,
+      };
   }
 }
 
@@ -224,9 +378,19 @@ function NeedsYou() {
   const [all, setAll] = useState(false);
   if (data.items.length === 0)
     return data.github === "failed" ? (
-      <SectionState kind="error" title="GitHub could not be asked" text="Review requests are read from GitHub with your sign-in. The rest of the list is clear." minHeight={200} />
+      <SectionState
+        kind="error"
+        title="GitHub could not be asked"
+        text="Review requests are read from GitHub with your sign-in. The rest of the list is clear."
+        minHeight={200}
+      />
     ) : (
-      <SectionState kind="clear" title="Nothing needs you" text="No reviews wait on you, no dependency you maintain is vulnerable and every Hotspot you work in has an owner." minHeight={200} />
+      <SectionState
+        kind="clear"
+        title="Nothing needs you"
+        text="No reviews wait on you, no dependency you maintain is vulnerable and every Hotspot you work in has an owner."
+        minHeight={200}
+      />
     );
   const shown = all ? data.items : data.items.slice(0, NEED_SHOWN);
   return (
@@ -237,7 +401,12 @@ function NeedsYou() {
           const v = needView(n);
           const external = v.href.startsWith("http");
           return (
-            <a key={i} href={v.href} {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})} className="row-hover group flex min-h-[60px] items-center gap-3 rounded-md px-2 py-2.5 no-underline">
+            <a
+              key={i}
+              href={v.href}
+              {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+              className="row-hover group flex min-h-[60px] items-center gap-3 rounded-md px-2 py-2.5 no-underline"
+            >
               <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-rule text-ink-2">
                 <v.icon size={16} strokeWidth={1.75} aria-hidden />
               </span>
@@ -248,31 +417,47 @@ function NeedsYou() {
                 </span>
               </span>
               {v.badge}
-              {v.action && <span className="hidden h-[26px] shrink-0 items-center rounded-md border border-rule-strong px-[9px] t-small-m text-ink shadow-xs group-hover:bg-hover sm:inline-flex">{v.action}</span>}
+              {v.action && (
+                <span className="hidden h-[26px] shrink-0 items-center rounded-md border border-rule-strong px-[9px] t-small-m text-ink shadow-xs group-hover:bg-hover sm:inline-flex">
+                  {v.action}
+                </span>
+              )}
             </a>
           );
         })}
       </Rows>
       {data.items.length > NEED_SHOWN && (
         <div className="flex h-9 items-center border-t border-rule px-2">
-          <MoreLink onClick={() => setAll((a) => !a)}>{all ? "Show fewer" : `${data.items.length - NEED_SHOWN} more`}</MoreLink>
+          <MoreLink onClick={() => setAll((a) => !a)}>
+            {all ? "Show fewer" : `${data.items.length - NEED_SHOWN} more`}
+          </MoreLink>
         </div>
       )}
     </div>
   );
 }
 
-type Event = Awaited<ReturnType<ReturnType<typeof dashboardQuery>["queryFn"] & {}>>["events"][number];
+type Event = Awaited<
+  ReturnType<ReturnType<typeof dashboardQuery>["queryFn"] & {}>
+>["events"][number];
 
 const EVENT: Record<string, { icon: Icon; verb: string; object?: (e: Event) => string | null }> = {
-  push: { icon: Upload, verb: "pushed", object: (e) => `${grouped(e.count ?? 1)} ${e.count === 1 ? "commit" : "commits"}` },
+  push: {
+    icon: Upload,
+    verb: "pushed",
+    object: (e) => `${grouped(e.count ?? 1)} ${e.count === 1 ? "commit" : "commits"}`,
+  },
   pr_opened: { icon: GitPullRequest, verb: "opened", object: (e) => e.title },
   pr_reopened: { icon: GitPullRequest, verb: "reopened", object: (e) => e.title },
   pr_merged: { icon: GitMerge, verb: "merged", object: (e) => e.title },
   pr_closed: { icon: GitPullRequest, verb: "closed", object: (e) => e.title },
   review: { icon: Eye, verb: "reviewed", object: (e) => e.title },
   release: { icon: Tag, verb: "released", object: (e) => e.title },
-  star: { icon: Star, verb: "starred it", object: (e) => (e.count ? `, star ${grouped(e.count)}` : null) },
+  star: {
+    icon: Star,
+    verb: "starred it",
+    object: (e) => (e.count ? `, star ${grouped(e.count)}` : null),
+  },
   fork: { icon: GitFork, verb: "forked it", object: (e) => e.title },
   branch_created: { icon: GitBranch, verb: "made the branch", object: (e) => e.title },
   branch_deleted: { icon: GitBranch, verb: "deleted the branch", object: (e) => e.title },
@@ -292,7 +477,11 @@ function dayGroup(at: number): string {
   if (diff <= 0) return "Today";
   if (diff === 1) return "Yesterday";
   if (diff < 7) return "Earlier this week";
-  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+  return d.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: d.getFullYear() === now.getFullYear() ? undefined : "numeric",
+  });
 }
 
 function when(at: number): string {
@@ -307,7 +496,15 @@ function when(at: number): string {
 function WhatChanged({ login }: { login: string | null }) {
   const { data } = useSuspenseQuery(dashboardQuery());
   const [feed, setFeed] = useState<Feed>("all");
-  const events = data.events.filter((e) => (feed === "yours" ? !!login && e.actor?.toLowerCase() === login.toLowerCase() : feed === "releases" ? e.kind === "release" || e.kind === "tag_created" : true)).slice(0, FEED_SHOWN);
+  const events = data.events
+    .filter((e) =>
+      feed === "yours"
+        ? !!login && e.actor?.toLowerCase() === login.toLowerCase()
+        : feed === "releases"
+          ? e.kind === "release" || e.kind === "tag_created"
+          : true,
+    )
+    .slice(0, FEED_SHOWN);
   const groups: { label: string; items: Event[] }[] = [];
   for (const e of events) {
     const label = dayGroup(e.at);
@@ -334,14 +531,29 @@ function WhatChanged({ login }: { login: string | null }) {
         }
       />
       {events.length === 0 ? (
-        <SectionState title={data.repositories.length === 0 ? "No repositories connected yet" : "Nothing yet"} text={data.repositories.length === 0 ? "Connect repositories through commitscape's GitHub App and what happens in them shows here." : "Pushes, pull requests, reviews and releases show here as GitHub tells us."} action={data.repositories.length === 0 && data.install ? { label: "Connect repositories", href: data.install } : undefined} minHeight={200} />
+        <SectionState
+          title={data.repositories.length === 0 ? "No repositories connected yet" : "Nothing yet"}
+          text={
+            data.repositories.length === 0
+              ? "Connect repositories through commitscape's GitHub App and what happens in them shows here."
+              : "Pushes, pull requests, reviews and releases show here as GitHub tells us."
+          }
+          action={
+            data.repositories.length === 0 && data.install
+              ? { label: "Connect repositories", href: data.install }
+              : undefined
+          }
+          minHeight={200}
+        />
       ) : (
         <div className="flex flex-col gap-1">
           {groups.map((g) => (
             <div key={g.label} className="flex flex-col">
               <div className="flex h-7 items-center gap-2">
                 <span className="t-small-m text-ink-2">{g.label}</span>
-                <span className="inline-flex h-[18px] items-center rounded-full bg-hover px-1.5 text-[11px] leading-[14px] font-medium text-ink-3 tabular-nums">{g.items.length}</span>
+                <span className="inline-flex h-[18px] items-center rounded-full bg-hover px-1.5 text-[11px] leading-[14px] font-medium text-ink-3 tabular-nums">
+                  {g.items.length}
+                </span>
                 <span aria-hidden className="h-px flex-1 bg-rule" />
               </div>
               {g.items.map((e) => {
@@ -349,10 +561,17 @@ function WhatChanged({ login }: { login: string | null }) {
                 const object = kind.object?.(e) ?? null;
                 const body = (
                   <>
-                    <kind.icon size={16} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0 text-ink-3" />
+                    <kind.icon
+                      size={16}
+                      strokeWidth={1.75}
+                      aria-hidden
+                      className="mt-0.5 shrink-0 text-ink-3"
+                    />
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="line-clamp-1 t-body text-ink-2">
-                        <span className="font-medium text-ink">{e.actor ?? "Someone"}</span> {kind.verb} {object && <span className="font-medium text-ink">{object}</span>}
+                        <span className="font-medium text-ink">{e.actor ?? "Someone"}</span>{" "}
+                        {kind.verb}{" "}
+                        {object && <span className="font-medium text-ink">{object}</span>}
                       </span>
                       <span className="truncate t-small text-ink-3">{repoName(e.repo)}</span>
                     </span>
@@ -360,7 +579,13 @@ function WhatChanged({ login }: { login: string | null }) {
                   </>
                 );
                 return e.url ? (
-                  <a key={e.id} href={e.url} target="_blank" rel="noopener noreferrer" className="row-hover flex gap-2.5 rounded-md px-2 py-2 no-underline">
+                  <a
+                    key={e.id}
+                    href={e.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="row-hover flex gap-2.5 rounded-md px-2 py-2 no-underline"
+                  >
                     {body}
                   </a>
                 ) : (
@@ -386,7 +611,19 @@ function Partners({ login }: { login: string }) {
 
 /** Review partners: whose pull requests a person reviewed, and who reviewed theirs, each on a Meter. */
 function PartnerRows({ partners, you = false }: { partners: Profile["partners"]; you?: boolean }) {
-  if (partners.length === 0) return <SectionState icon={UserRound} title="No review partners yet" text={you ? "Nobody has reviewed your pull requests, and you have reviewed nobody's, as far as GitHub shows." : "GitHub shows no reviews either way."} minHeight={180} />;
+  if (partners.length === 0)
+    return (
+      <SectionState
+        icon={UserRound}
+        title="No review partners yet"
+        text={
+          you
+            ? "Nobody has reviewed your pull requests, and you have reviewed nobody's, as far as GitHub shows."
+            : "GitHub shows no reviews either way."
+        }
+        minHeight={180}
+      />
+    );
   const shown = partners.slice(0, PARTNERS);
   const max = Math.max(1, ...shown.flatMap((p) => [p.reviewedTheirs, p.reviewedYours]));
   const rest = partners.slice(PARTNERS);
@@ -400,36 +637,47 @@ function PartnerRows({ partners, you = false }: { partners: Profile["partners"];
   return (
     <div className="flex flex-col overflow-x-auto">
       <div className="flex min-w-[480px] flex-col">
-      <Th>
-        <Cell grow>Person</Cell>
-        <Cell w={156}>{you ? "You reviewed" : "They reviewed"}</Cell>
-        <Cell w={156}>{you ? "Reviewed you" : "Reviewed them"}</Cell>
-      </Th>
-      <Rows className="border-t border-rule">
-        {shown.map((p) => (
-          <Tr key={p.login} href={`/u/${p.login}`}>
-            <Cell grow>
-              <PersonCell login={p.login} name={p.login} size={24} />
-            </Cell>
-            {meter(p.reviewedTheirs, "brand")}
-            {meter(p.reviewedYours, "teal")}
-          </Tr>
-        ))}
-        {rest.length > 0 && (
-          <Tr small>
-            <span className="t-small text-ink-3">
-              {restReviews > 0 ? `${grouped(restReviews)} more ${restReviews === 1 ? "review" : "reviews"} went to ` : "And "}
-              {rest.length} other {rest.length === 1 ? "person" : "people"}
-            </span>
-          </Tr>
-        )}
-      </Rows>
+        <Th>
+          <Cell grow>Person</Cell>
+          <Cell w={156}>{you ? "You reviewed" : "They reviewed"}</Cell>
+          <Cell w={156}>{you ? "Reviewed you" : "Reviewed them"}</Cell>
+        </Th>
+        <Rows className="border-t border-rule">
+          {shown.map((p) => (
+            <Tr key={p.login} href={`/u/${p.login}`}>
+              <Cell grow>
+                <PersonCell login={p.login} name={p.login} size={24} />
+              </Cell>
+              {meter(p.reviewedTheirs, "brand")}
+              {meter(p.reviewedYours, "teal")}
+            </Tr>
+          ))}
+          {rest.length > 0 && (
+            <Tr small>
+              <span className="t-small text-ink-3">
+                {restReviews > 0
+                  ? `${grouped(restReviews)} more ${restReviews === 1 ? "review" : "reviews"} went to `
+                  : "And "}
+                {rest.length} other {rest.length === 1 ? "person" : "people"}
+              </span>
+            </Tr>
+          )}
+        </Rows>
       </div>
     </div>
   );
 }
 
-const ACHIEVEMENT_ICON: Record<string, Icon> = { "streak-30": Zap, "streak-100": Zap, "prs-100": GitPullRequest, "prs-1000": GitPullRequest, "reviews-100": Eye, "reviews-1000": Eye, "surviving-10k": Award, "survivor-5y": Award };
+const ACHIEVEMENT_ICON: Record<string, Icon> = {
+  "streak-30": Zap,
+  "streak-100": Zap,
+  "prs-100": GitPullRequest,
+  "prs-1000": GitPullRequest,
+  "reviews-100": Eye,
+  "reviews-1000": Eye,
+  "surviving-10k": Award,
+  "survivor-5y": Award,
+};
 
 function NextAchievements({ login }: { login: string }) {
   const { data: traits } = useSuspenseQuery(traitsQuery(login));
@@ -437,8 +685,23 @@ function NextAchievements({ login }: { login: string }) {
   const hydrated = useHydrated();
   const engineAnswer = useQuery({ ...engineQuery(login), enabled: hydrated }).data;
   const engine = hydrated ? (engineAnswer ?? null) : null;
-  const next = nextAchievements(traits.achievements, profile.totals, engine, null, profile.fetchedAt).slice(0, 3);
-  if (next.length === 0) return <SectionState kind="clear" icon={Award} title="Every Achievement reached" text="There is nothing left to reach. Your Profile lists each one with its day." minHeight={180} />;
+  const next = nextAchievements(
+    traits.achievements,
+    profile.totals,
+    engine,
+    null,
+    profile.fetchedAt,
+  ).slice(0, 3);
+  if (next.length === 0)
+    return (
+      <SectionState
+        kind="clear"
+        icon={Award}
+        title="Every Achievement reached"
+        text="There is nothing left to reach. Your Profile lists each one with its day."
+        minHeight={180}
+      />
+    );
   return (
     <div className="flex flex-col gap-5 pt-2">
       {next.map((a) => {
@@ -460,5 +723,3 @@ function NextAchievements({ login }: { login: string }) {
     </div>
   );
 }
-
-

@@ -18,8 +18,13 @@ export type FlatProps = {
   onPick: (rank: number | null, double: boolean) => void;
 };
 
-const mix = (a: Rgb, b: Rgb, k: number): Rgb => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
-const css = (c: Rgb) => `rgb(${Math.round(c[0] * 255)} ${Math.round(c[1] * 255)} ${Math.round(c[2] * 255)})`;
+const mix = (a: Rgb, b: Rgb, k: number): Rgb => [
+  a[0] + (b[0] - a[0]) * k,
+  a[1] + (b[1] - a[1]) * k,
+  a[2] + (b[2] - a[2]) * k,
+];
+const css = (c: Rgb) =>
+  `rgb(${Math.round(c[0] * 255)} ${Math.round(c[1] * 255)} ${Math.round(c[2] * 255)})`;
 const bucket = (age: number) => (age < 13 ? 0 : age < 52 ? 1 : age < 104 ? 2 : 3);
 
 /** The Atlas drawn flat on a 2D canvas, for browsers without WebGL: the same hexes, colours and lenses seen from above; drag to move, wheel to zoom. */
@@ -72,12 +77,15 @@ export function Flat(p: FlatProps) {
         const age = now - (f ? (f.touched[i] as number) : -1e6);
         if (q.lens === 1) colour = q.look.roles[q.summary.role[i] as number] ?? q.look.other;
         else if (q.lens === 2) colour = q.look.stale[bucket(age)] ?? q.look.snow;
-        else if (q.lens === 3) colour = q.look.languages[q.summary.language[i] as number] ?? q.look.other;
+        else if (q.lens === 3)
+          colour = q.look.languages[q.summary.language[i] as number] ?? q.look.other;
         else {
           colour = slots[f ? (f.colour[i] as number) : COLOUR.nobody] ?? q.look.sand;
           colour = mix(colour, q.look.snow, [0, 0.25, 0.55, 0.9][bucket(age)] ?? 0);
         }
-        const shown = (!q.focus || (i >= q.focus[0] && i < q.focus[1])) && (q.roleMask >> (q.summary.role[i] as number)) & 1;
+        const shown =
+          (!q.focus || (i >= q.focus[0] && i < q.focus[1])) &&
+          (q.roleMask >> (q.summary.role[i] as number)) & 1;
         if (!shown) colour = mix(q.look.dim, colour, 0.18);
       }
       const key = css(colour);
@@ -117,7 +125,14 @@ export function Flat(p: FlatProps) {
       const ly = (region.z - v.z) * v.scale + h / 2;
       const tw = g.measureText(region.name).width + 16;
       const box: [number, number, number, number] = [lx - tw / 2, ly - 11, lx + tw / 2, ly + 11];
-      if (box[0] < 0 || box[2] > w || box[1] < 0 || box[3] > h || taken.some((o) => box[0] < o[2] && box[2] > o[0] && box[1] < o[3] && box[3] > o[1])) continue;
+      if (
+        box[0] < 0 ||
+        box[2] > w ||
+        box[1] < 0 ||
+        box[3] > h ||
+        taken.some((o) => box[0] < o[2] && box[2] > o[0] && box[1] < o[3] && box[3] > o[1])
+      )
+        continue;
       taken.push(box);
       g.fillStyle = q.look.night ? "rgb(20 22 28 / 0.8)" : "rgb(255 255 255 / 0.85)";
       g.beginPath();
@@ -162,7 +177,10 @@ export function Flat(p: FlatProps) {
           index.current.set(cellKey(hq, hr), i);
         }
       }
-      const [hq, hr] = hexAt((x - c.clientWidth / 2) / v.scale + v.x, (y - c.clientHeight / 2) / v.scale + v.z);
+      const [hq, hr] = hexAt(
+        (x - c.clientWidth / 2) / v.scale + v.x,
+        (y - c.clientHeight / 2) / v.scale + v.z,
+      );
       const i = index.current.get(cellKey(hq, hr));
       if (i === undefined) return null;
       return (q.summary.born[i] as number) <= (q.at - q.summary.origin) / WEEK_SECONDS ? i : null;
@@ -181,20 +199,30 @@ export function Flat(p: FlatProps) {
         view.current.z -= dy / view.current.scale;
         drawRef.current();
       }
-      latest.current.onHover(rankAt(e.clientX - rect.left, e.clientY - rect.top), e.clientX - rect.left, e.clientY - rect.top);
+      latest.current.onHover(
+        rankAt(e.clientX - rect.left, e.clientY - rect.top),
+        e.clientX - rect.left,
+        e.clientY - rect.top,
+      );
     };
     const up = (e: PointerEvent) => {
       const rect = c.getBoundingClientRect();
       if (drag && drag.moved < 5) {
         const now = performance.now();
-        latest.current.onPick(rankAt(e.clientX - rect.left, e.clientY - rect.top), now - last < 320);
+        latest.current.onPick(
+          rankAt(e.clientX - rect.left, e.clientY - rect.top),
+          now - last < 320,
+        );
         last = now;
       }
       drag = null;
     };
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
-      view.current.scale = Math.max(0.2, Math.min(60, view.current.scale * Math.exp(-e.deltaY * 0.0015)));
+      view.current.scale = Math.max(
+        0.2,
+        Math.min(60, view.current.scale * Math.exp(-e.deltaY * 0.0015)),
+      );
       drawRef.current();
     };
     const leave = () => latest.current.onHover(null, 0, 0);

@@ -10,7 +10,8 @@ export function parseGitHub(input: string): RepoName | null {
   if (/^[a-z]+:\/\//i.test(text) || text.includes(" ")) return null;
   const [owner, rawName] = text.split(/[/?#]/);
   const name = rawName?.replace(/\.git$/i, "");
-  if (!owner || !name || !PART.test(owner) || !PART.test(name) || name === "." || name === "..") return null;
+  if (!owner || !name || !PART.test(owner) || !PART.test(name) || name === "." || name === "..")
+    return null;
   return { owner, name };
 }
 

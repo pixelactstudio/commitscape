@@ -1,7 +1,9 @@
 # commitscape
 
-A Rust CLI that reads a git repository's history, and a website that shows
-any GitHub repository's Report. `CONTEXT.md` defines the words this code
+@AGENTS.md
+
+Repository analytics: a Rust CLI that reads a git repository's history,
+and a website that shows any GitHub repository's Report. `CONTEXT.md` defines the words this code
 uses (Report, Build, Window, Pack); use them.
 
 ## Layout
@@ -16,6 +18,7 @@ uses (Report, Build, Window, Pack); use them.
 | `packages/server/` | Drizzle schema and migrations, R2, the queue, the Stored Index loader. Used by the Site and the Builder |
 | `packages/ui/` | Every screen and chart the Site shows a Report with |
 | `packages/data/` | The Report's types (`types.ts` is generated from Rust) and the Data Sources |
+| `tooling/` | The shared configs: TypeScript, Vite and Vitest, lint and format. Every app's and package's config imports from here |
 
 ## Commands
 
@@ -25,11 +28,23 @@ pnpm dev:site                  # the Site on :3100, from apps/site/.env
 pnpm dev:engine                # the engine service on :4100, from apps/engine/.env
 pnpm dev:builder               # the Builder, from apps/builder/.env
 pnpm dev:landing               # the landing page on :3200
-pnpm check                     # typecheck, lint, test and build every package
+pnpm check                     # typecheck, lint, format check, test and build every package
+pnpm lint                      # Oxlint over the whole repository (vp lint)
+pnpm format:fix                # Oxfmt over the whole repository (vp fmt)
 pnpm e2e                       # the Site end to end (needs both release binaries and fixtures)
 cargo test --workspace         # every Rust test (needs `cargo xtask fixtures --force` once)
 cargo clippy --workspace --all-targets -- -D warnings
 ```
+
+Turborepo runs every task; each app and package runs Vite+ (`vp dev`,
+`vp build`, `vp test`) under it. Lint and format are root tasks that read
+the root `vite.config.ts`. A config change goes in `tooling/`, never in a
+package's own config file.
+
+Nothing runs locally: no installs, checks, lint, type checks, tests or
+builds. CI runs all of them, and its "generated files" job writes the
+lockfile, the formatting, the generated types and the migrations: download
+its `regenerated` artifact and `git apply` it.
 
 Set `TEST_DATABASE_URL=postgres://commitscape:commitscape@localhost:5434/commitscape`
 and `TEST_S3_ENDPOINT=http://localhost:9100` to run `packages/server`'s tests
@@ -79,17 +94,18 @@ a shadcn component only when Astryx has nothing for the job.
 Write no comments, except a short JSDoc on the main exported functions
 saying what the function does. No comments in migrations, configuration or
 tests. The one exception is the version after a pinned action in a
-workflow (`uses: owner/action@<sha> # v1.2.3`), which Dependabot updates.
+workflow (`uses: owner/action@<sha> # v1.2.3`), which Renovate updates.
 
 ## Releases
 
 Pull request titles and commits are conventional (`feat:`, `fix:`,
 `chore:` and so on): release-please builds the version and the changelog
-from them (RELEASING.md). Never edit the version or `CHANGELOG.md` by hand.
+from them. Never edit the version or `CHANGELOG.md` by hand.
 Every setting of the Site and the Builder is read at run time, so the
 Docker images CI publishes run on any server.
 
 ## Working here
 
-Leave changes uncommitted: the owner reviews and commits. Never push,
-publish or deploy unless asked to at that moment.
+Work on a branch, never on `main`, and open a pull request. Never publish
+or deploy unless asked to at that moment. Renovate keeps dependencies
+current and waits seven days after each release before it proposes it.

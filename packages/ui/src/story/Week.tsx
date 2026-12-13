@@ -11,7 +11,23 @@ const PARTS = [
 ] as const;
 
 /** Commits by weekday and hour on each author's own clock: a heat cell an hour, the busiest ringed, the parts of the day totalled under the columns. */
-export function WeekGrid({ week, label, gap = 2, cell = 28, parts = true, inline = false, scale = true }: { week: readonly (readonly number[])[]; label: string; gap?: number; cell?: number; parts?: boolean; inline?: boolean; scale?: boolean }) {
+export function WeekGrid({
+  week,
+  label,
+  gap = 2,
+  cell = 28,
+  parts = true,
+  inline = false,
+  scale = true,
+}: {
+  week: readonly (readonly number[])[];
+  label: string;
+  gap?: number;
+  cell?: number;
+  parts?: boolean;
+  inline?: boolean;
+  scale?: boolean;
+}) {
   const [ref, width] = useChartWidth<HTMLDivElement>(720);
   const gutter = 40;
   const size = Math.max(8, Math.min(cell, (width - gutter - gap * 23) / 24));
@@ -29,7 +45,8 @@ export function WeekGrid({ week, label, gap = 2, cell = 28, parts = true, inline
     }),
   );
   const low = Math.min(...week.flatMap((h) => h.filter((n) => n > 0)), max);
-  const sum = (from: number, to: number) => week.reduce((s, hours) => s + hours.slice(from, to).reduce((a, b) => a + b, 0), 0);
+  const sum = (from: number, to: number) =>
+    week.reduce((s, hours) => s + hours.slice(from, to).reduce((a, b) => a + b, 0), 0);
   const gridW = 24 * size + 23 * gap;
   const h = 18 + 7 * rowH + 6 * gap;
   return (
@@ -37,31 +54,67 @@ export function WeekGrid({ week, label, gap = 2, cell = 28, parts = true, inline
       <div ref={ref} className="w-full">
         <svg width={gutter + gridW} height={h} role="img" aria-label={label} className="block">
           {[0, 3, 6, 9, 12, 15, 18, 21].map((hr) => (
-            <text key={hr} x={gutter + hr * (size + gap)} y={10} className="t-tick" fill="var(--chart-tick)">
+            <text
+              key={hr}
+              x={gutter + hr * (size + gap)}
+              y={10}
+              className="t-tick"
+              fill="var(--chart-tick)"
+            >
               {`${String(hr).padStart(2, "0")}:00`}
             </text>
           ))}
           {week.map((hours, d) => (
             <g key={d}>
-              <text x={0} y={18 + d * (rowH + gap) + rowH / 2 + 4} className="t-tick" fontWeight={d === busy[0] ? 600 : 400} fill={d === busy[0] ? "var(--color-text-primary)" : "var(--chart-tick)"}>
+              <text
+                x={0}
+                y={18 + d * (rowH + gap) + rowH / 2 + 4}
+                className="t-tick"
+                fontWeight={d === busy[0] ? 600 : 400}
+                fill={d === busy[0] ? "var(--color-text-primary)" : "var(--chart-tick)"}
+              >
                 {WEEKDAYS[d]}
               </text>
               {hours.map((n, hr) => (
-                <rect key={hr} x={gutter + hr * (size + gap)} y={18 + d * (rowH + gap)} width={size} height={rowH} rx={Math.min(4, size / 5)} fill={heatFill(n, max)}>
+                <rect
+                  key={hr}
+                  x={gutter + hr * (size + gap)}
+                  y={18 + d * (rowH + gap)}
+                  width={size}
+                  height={rowH}
+                  rx={Math.min(4, size / 5)}
+                  fill={heatFill(n, max)}
+                >
                   <title>{`${WEEKDAYS[d]} ${String(hr).padStart(2, "0")}:00 · ${grouped(n)} ${n === 1 ? "commit" : "commits"}`}</title>
                 </rect>
               ))}
             </g>
           ))}
-          {busy[0] >= 0 && <rect x={gutter + busy[1] * (size + gap) - 1.5} y={18 + busy[0] * (rowH + gap) - 1.5} width={size + 3} height={rowH + 3} rx={Math.min(5, size / 4)} fill="none" stroke="var(--color-text-primary)" strokeWidth={1.5} />}
+          {busy[0] >= 0 && (
+            <rect
+              x={gutter + busy[1] * (size + gap) - 1.5}
+              y={18 + busy[0] * (rowH + gap) - 1.5}
+              width={size + 3}
+              height={rowH + 3}
+              rx={Math.min(5, size / 4)}
+              fill="none"
+              stroke="var(--color-text-primary)"
+              strokeWidth={1.5}
+            />
+          )}
         </svg>
         {parts && (
           <div className="mt-2 flex" style={{ paddingInlineStart: gutter, width: gutter + gridW }}>
             {PARTS.map((p) => (
-              <div key={p.label} className="flex flex-1 flex-col items-center gap-0.5 border-t border-(--chart-axis) pt-2" style={{ marginInline: gap }}>
+              <div
+                key={p.label}
+                className="flex flex-1 flex-col items-center gap-0.5 border-t border-(--chart-axis) pt-2"
+                style={{ marginInline: gap }}
+              >
                 {inline ? (
                   <span className="t-small text-ink-3">
-                    {p.label} <span className="t-small-m text-ink">{share(sum(p.from, p.to), total)}</span>
+                    {p.label}{" "}
+                    <span className="t-small-m text-ink">{share(sum(p.from, p.to), total)}</span>
                   </span>
                 ) : (
                   <>
@@ -76,9 +129,16 @@ export function WeekGrid({ week, label, gap = 2, cell = 28, parts = true, inline
       </div>
       {scale && max > 0 && (
         <span className="flex items-center gap-4">
-          <HeatScale low={grouped(low)} high={`${grouped(max)} ${max === 1 ? "commit" : "commits"} in an hour`} />
+          <HeatScale
+            low={grouped(low)}
+            high={`${grouped(max)} ${max === 1 ? "commit" : "commits"} in an hour`}
+          />
           <span className="inline-flex items-center gap-1.5 t-small text-ink-3">
-            <span aria-hidden className="size-2.5 rounded-[2px]" style={{ background: "var(--heat-0)" }} />
+            <span
+              aria-hidden
+              className="size-2.5 rounded-[2px]"
+              style={{ background: "var(--heat-0)" }}
+            />
             none
           </span>
         </span>

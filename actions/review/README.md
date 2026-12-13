@@ -73,10 +73,8 @@ Request the suggested reviewers in a later step:
 
 GitHub gives a pull request from a fork a token that cannot comment. The
 action then writes the same notes to the job summary instead, as it does
-whenever the token cannot comment, on Dependabot's pull requests for
-example. It never
-uses `pull_request_target`, so it never runs a fork's code with a token
-that can write.
+whenever the token cannot comment. It never uses `pull_request_target`, so
+it never runs a fork's code with a token that can write.
 
 ## How reviewers are chosen
 

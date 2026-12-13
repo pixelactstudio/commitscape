@@ -42,7 +42,10 @@ export const REPO_STATS_SIZE = { width: 600, height: 300 };
 
 /** How big a repository's faces Card is for a number of people: eight faces to a row. */
 export function repoFacesCardSize(people: number) {
-  return { width: 720, height: 164 + Math.ceil(Math.max(1, Math.min(FACES_SHOWN, people)) / FACES_ROW) * 96 };
+  return {
+    width: 720,
+    height: 164 + Math.ceil(Math.max(1, Math.min(FACES_SHOWN, people)) / FACES_ROW) * 96,
+  };
 }
 
 export function repoFacesSize(data: HallOfFameData) {
@@ -52,11 +55,12 @@ export function repoFacesSize(data: HallOfFameData) {
 export const PREVIEW_SIZE = { width: 1200, height: 630 };
 
 export function versusSize(data: VersusCardData) {
-  return { width: 640, height: 170 + data.rows.filter((r) => r.a !== null || r.b !== null).length * 34 };
+  return {
+    width: 640,
+    height: 170 + data.rows.filter((r) => r.a !== null || r.b !== null).length * 34,
+  };
 }
 
 export const ARCHETYPE_SIZE = { width: 600, height: 268 };
 
 export const ACHIEVEMENT_SIZE = { width: 600, height: 236 };
-
-

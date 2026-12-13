@@ -6,7 +6,9 @@ import { NotFound, PageError, PageSkeleton } from "./components/States";
 import { routeTree } from "./routeTree.gen";
 
 export function getRouter() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
+  });
   const router = createRouter({
     routeTree,
     context: { queryClient },
@@ -19,7 +21,8 @@ export function getRouter() {
     defaultNotFoundComponent: NotFound,
   });
   setupRouterSsrQueryIntegration({ router, queryClient });
-  if (!router.isServer && Sentry.getClient()) Sentry.addIntegration(Sentry.tanstackRouterBrowserTracingIntegration(router));
+  if (!router.isServer && Sentry.getClient())
+    Sentry.addIntegration(Sentry.tanstackRouterBrowserTracingIntegration(router));
   return router;
 }
 

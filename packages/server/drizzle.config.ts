@@ -4,5 +4,8 @@ export default defineConfig({
   dialect: "postgresql",
   schema: "./src/db/schema.ts",
   out: "./drizzle",
-  dbCredentials: { url: process.env.DATABASE_URL ?? "postgres://commitscape:commitscape@localhost:5434/commitscape" },
+  dbCredentials: {
+    url:
+      process.env.DATABASE_URL ?? "postgres://commitscape:commitscape@localhost:5434/commitscape",
+  },
 });

@@ -1,19 +1,119 @@
-import type { AchievementCardData, ArchetypeCardData, HallOfFameData, ProfileCardData, StandingCardData, VersusCardData } from "@commitscape/data";
+import type {
+  AchievementCardData,
+  ArchetypeCardData,
+  HallOfFameData,
+  ProfileCardData,
+  StandingCardData,
+  VersusCardData,
+} from "@commitscape/data";
 
 const days = Array.from({ length: 400 }, (_, i) => ((i * 7) % 11 === 0 ? 0 : (i * 13) % 9));
 
 export const PROFILE: ProfileCardData = {
   identity: { login: "alice", name: "Alice Example" },
-  totals: { prsOpened: 640, prsMerged: 597, prsClosed: 20, prsOpen: 23, reviews: 212, commits: 4883, issues: 41, hidden: 0, linesAdded: 182_000, linesRemoved: 66_300, hoursToMerge: 2.5, activeDays: 407, longestStreak: 33, currentStreak: 3, contributions: 5384 },
+  totals: {
+    prsOpened: 640,
+    prsMerged: 597,
+    prsClosed: 20,
+    prsOpen: 23,
+    reviews: 212,
+    commits: 4883,
+    issues: 41,
+    hidden: 0,
+    linesAdded: 182_000,
+    linesRemoved: 66_300,
+    hoursToMerge: 2.5,
+    activeDays: 407,
+    longestStreak: 33,
+    currentStreak: 3,
+    contributions: 5384,
+  },
   repositories: [
-    { owner: "acme", name: "rocket", private: false, stars: 1200, language: "TypeScript", colour: "#3178c6", commits: 271, prsOpened: 30, prsMerged: 28, reviews: 1, linesAdded: 1, linesRemoved: 1, first: null, last: null },
-    { owner: "acme", name: "engine", private: false, stars: 3, language: "Rust", colour: "#dea584", commits: 158, prsOpened: 11, prsMerged: 11, reviews: 1, linesAdded: 1, linesRemoved: 1, first: null, last: null },
-    { owner: "alice", name: "dots", private: false, stars: 0, language: "Shell", colour: "#89e051", commits: 81, prsOpened: 3, prsMerged: 3, reviews: 0, linesAdded: 1, linesRemoved: 1, first: null, last: null },
+    {
+      owner: "acme",
+      name: "rocket",
+      private: false,
+      stars: 1200,
+      language: "TypeScript",
+      colour: "#3178c6",
+      commits: 271,
+      prsOpened: 30,
+      prsMerged: 28,
+      reviews: 1,
+      linesAdded: 1,
+      linesRemoved: 1,
+      first: null,
+      last: null,
+    },
+    {
+      owner: "acme",
+      name: "engine",
+      private: false,
+      stars: 3,
+      language: "Rust",
+      colour: "#dea584",
+      commits: 158,
+      prsOpened: 11,
+      prsMerged: 11,
+      reviews: 1,
+      linesAdded: 1,
+      linesRemoved: 1,
+      first: null,
+      last: null,
+    },
+    {
+      owner: "alice",
+      name: "dots",
+      private: false,
+      stars: 0,
+      language: "Shell",
+      colour: "#89e051",
+      commits: 81,
+      prsOpened: 3,
+      prsMerged: 3,
+      reviews: 0,
+      linesAdded: 1,
+      linesRemoved: 1,
+      first: null,
+      last: null,
+    },
   ],
   years: [
-    { year: 2024, commits: 300, prs: 10, reviews: 2, issues: 0, hidden: 0, languages: [{ name: "TypeScript", colour: null, commits: 300 }] },
-    { year: 2025, commits: 900, prs: 80, reviews: 20, issues: 4, hidden: 0, languages: [{ name: "TypeScript", colour: null, commits: 800 }, { name: "Rust", colour: null, commits: 100 }] },
-    { year: 2026, commits: 3683, prs: 550, reviews: 190, issues: 37, hidden: 0, languages: [{ name: "TypeScript", colour: null, commits: 2600 }, { name: "Rust", colour: null, commits: 700 }, { name: "Nix", colour: null, commits: 300 }, { name: "Shell", colour: null, commits: 83 }] },
+    {
+      year: 2024,
+      commits: 300,
+      prs: 10,
+      reviews: 2,
+      issues: 0,
+      hidden: 0,
+      languages: [{ name: "TypeScript", colour: null, commits: 300 }],
+    },
+    {
+      year: 2025,
+      commits: 900,
+      prs: 80,
+      reviews: 20,
+      issues: 4,
+      hidden: 0,
+      languages: [
+        { name: "TypeScript", colour: null, commits: 800 },
+        { name: "Rust", colour: null, commits: 100 },
+      ],
+    },
+    {
+      year: 2026,
+      commits: 3683,
+      prs: 550,
+      reviews: 190,
+      issues: 37,
+      hidden: 0,
+      languages: [
+        { name: "TypeScript", colour: null, commits: 2600 },
+        { name: "Rust", colour: null, commits: 700 },
+        { name: "Nix", colour: null, commits: 300 },
+        { name: "Shell", colour: null, commits: 83 },
+      ],
+    },
   ],
   calendar: { firstDay: 20_000, days },
   engine: { surviving: 41_200, added: 120_400, repositories: 3, of: 7 },
@@ -36,9 +136,23 @@ export const STANDING: StandingCardData = {
 };
 
 export const HALL: HallOfFameData = {
-  repo: { owner: "BurntSushi", name: "ripgrep", stars: 68_826, forks: 2_412, description: "ripgrep recursively searches directories for a regex pattern while respecting your gitignore", language: "Rust" },
+  repo: {
+    owner: "BurntSushi",
+    name: "ripgrep",
+    stars: 68_826,
+    forks: 2_412,
+    description:
+      "ripgrep recursively searches directories for a regex pattern while respecting your gitignore",
+    language: "Rust",
+  },
   people: [
-    { login: "BurntSushi", name: "Andrew Gallant", surviving: 61_148, prsMerged: 106, commits: 1_551 },
+    {
+      login: "BurntSushi",
+      name: "Andrew Gallant",
+      surviving: 61_148,
+      prsMerged: 106,
+      commits: 1_551,
+    },
     { login: "dana", name: "dana", surviving: 893, prsMerged: 33, commits: 56 },
     { login: "lucas", name: "Lucas Trzesniewski", surviving: 656, prsMerged: 4, commits: 5 },
     { login: "behnam", name: "Behnam Esfahbod", surviving: 519, prsMerged: 2, commits: 3 },
@@ -67,11 +181,22 @@ export const VERSUS: VersusCardData = {
 
 export const ARCHETYPE: ArchetypeCardData = {
   identity: { login: "alice", name: "Alice Example" },
-  archetype: { id: "reviewer", title: "Reviewer", rule: "Gave more reviews than they opened pull requests, and at least 20 reviews." },
+  archetype: {
+    id: "reviewer",
+    title: "Reviewer",
+    rule: "Gave more reviews than they opened pull requests, and at least 20 reviews.",
+  },
   also: ["Marathoner", "Builder"],
 };
 
 export const ACHIEVEMENT: AchievementCardData = {
   identity: { login: "alice", name: "Alice Example" },
-  achievement: { id: "star-10k", title: "Merged into a 10k-star repository", rule: "A pull request of theirs merged into a repository with 10,000 stars or more, as it has now.", earned: true, at: "2024-03-02", detail: "facebook/react#28411" },
+  achievement: {
+    id: "star-10k",
+    title: "Merged into a 10k-star repository",
+    rule: "A pull request of theirs merged into a repository with 10,000 stars or more, as it has now.",
+    earned: true,
+    at: "2024-03-02",
+    detail: "facebook/react#28411",
+  },
 };

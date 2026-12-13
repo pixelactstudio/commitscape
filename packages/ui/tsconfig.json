@@ -1,7 +1,6 @@
 {
-  "extends": "../../tsconfig.base.json",
+  "extends": "@commitscape/typescript-config/library.json",
   "compilerOptions": {
-    "types": [],
     "resolveJsonModule": true
   },
   "include": ["src"]

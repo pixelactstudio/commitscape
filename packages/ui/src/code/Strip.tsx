@@ -16,7 +16,13 @@ import { useCode } from "./context";
 const OWNERS_SHOWN = 4;
 const COUPLED_SHOWN = 5;
 
-const ROLE_WORD: Record<string, string> = { code: "Code", test: "Test", docs: "Docs", ci: "CI", dependencies: "Dependencies" };
+const ROLE_WORD: Record<string, string> = {
+  code: "Code",
+  test: "Test",
+  docs: "Docs",
+  ci: "CI",
+  dependencies: "Dependencies",
+};
 
 function FactRow({ label, value }: { label: string; value: ReactNode }) {
   return (
@@ -39,9 +45,20 @@ function Block({ title, aux, children }: { title: string; aux?: ReactNode; child
   );
 }
 
-const presenceTone = (state: FileOwner["state"]): Mark => (state === "gone" ? "gone" : state === "quiet" ? "quiet" : "active");
+const presenceTone = (state: FileOwner["state"]): Mark =>
+  state === "gone" ? "gone" : state === "quiet" ? "quiet" : "active";
 
-function OwnerRow({ person, share, tone, badge }: { person: PersonRef; share: number; tone: Mark; badge?: ReactNode }) {
+function OwnerRow({
+  person,
+  share,
+  tone,
+  badge,
+}: {
+  person: PersonRef;
+  share: number;
+  tone: Mark;
+  badge?: ReactNode;
+}) {
   const login = useLogin(person);
   return (
     <div className="flex h-7 items-center gap-2">
@@ -49,14 +66,20 @@ function OwnerRow({ person, share, tone, badge }: { person: PersonRef; share: nu
       <span className="min-w-0 flex-1 truncate t-small text-ink">{person.name}</span>
       {badge}
       <Meter value={share} width={40} tone={tone} label={`${person.name}'s share of its commits`} />
-      <span className="w-8 text-end t-small-m text-ink tabular-nums">{Math.round(share * 100)}%</span>
+      <span className="w-8 text-end t-small-m text-ink tabular-nums">
+        {Math.round(share * 100)}%
+      </span>
     </div>
   );
 }
 
 function More({ n, onClick }: { n: number; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="plain-button self-start pt-1 t-small-m text-ink-2 hover:text-ink">
+    <button
+      type="button"
+      onClick={onClick}
+      className="plain-button self-start pt-1 t-small-m text-ink-2 hover:text-ink"
+    >
       {grouped(n)} more
     </button>
   );
@@ -65,17 +88,35 @@ function More({ n, onClick }: { n: number; onClick: () => void }) {
 function Owners({ file }: { file: FileData }) {
   const [all, setAll] = useState(false);
   const owners = file.owners;
-  if (owners.length === 0) return <p className="m-0 t-small text-ink-3">No commit that counts touched it.</p>;
+  if (owners.length === 0)
+    return <p className="m-0 t-small text-ink-3">No commit that counts touched it.</p>;
   const only = owners[0];
-  if (owners.length === 1 && only) return <p className="m-0 t-small text-ink-2">All {only.person.name}'s{file.first_seen ? ` since ${date(file.first_seen)}` : ""}.</p>;
+  if (owners.length === 1 && only)
+    return (
+      <p className="m-0 t-small text-ink-2">
+        All {only.person.name}'s{file.first_seen ? ` since ${date(file.first_seen)}` : ""}.
+      </p>
+    );
   const shown = all ? owners : owners.slice(0, OWNERS_SHOWN);
   const total = file.lists.owners?.total ?? owners.length;
   return (
     <div className="flex flex-col">
       {shown.map((o) => (
-        <OwnerRow key={o.person.id} person={o.person} share={o.share} tone={presenceTone(o.state)} badge={o.state === "gone" || o.state === "quiet" ? <Badge tone={o.state}>{o.state === "gone" ? "Gone" : "Quiet"}</Badge> : undefined} />
+        <OwnerRow
+          key={o.person.id}
+          person={o.person}
+          share={o.share}
+          tone={presenceTone(o.state)}
+          badge={
+            o.state === "gone" || o.state === "quiet" ? (
+              <Badge tone={o.state}>{o.state === "gone" ? "Gone" : "Quiet"}</Badge>
+            ) : undefined
+          }
+        />
       ))}
-      {!all && total > shown.length && <More n={total - shown.length} onClick={() => setAll(true)} />}
+      {!all && total > shown.length && (
+        <More n={total - shown.length} onClick={() => setAll(true)} />
+      )}
     </div>
   );
 }
@@ -83,8 +124,13 @@ function Owners({ file }: { file: FileData }) {
 function Coupled({ file }: { file: FileData }) {
   const { open, href } = useCode();
   const [all, setAll] = useState(false);
-  if (file.coupled.length === 0) return <p className="m-0 t-small text-ink-3">It changes with no one file often enough to say.</p>;
-  const ranked = [...file.coupled].sort((a, b) => b.degree - a.degree || a.path.localeCompare(b.path));
+  if (file.coupled.length === 0)
+    return (
+      <p className="m-0 t-small text-ink-3">It changes with no one file often enough to say.</p>
+    );
+  const ranked = [...file.coupled].sort(
+    (a, b) => b.degree - a.degree || a.path.localeCompare(b.path),
+  );
   const shown = all ? ranked : ranked.slice(0, COUPLED_SHOWN);
   const home = parentOf(file.path);
   return (
@@ -108,18 +154,25 @@ function Coupled({ file }: { file: FileData }) {
             <Icon size={14} strokeWidth={1.75} aria-hidden className="flex-none text-ink-3" />
             <span className="min-w-0 flex-1 truncate t-small text-ink">{nameOf(c.path)}</span>
             <Meter value={c.degree} max={1} width={40} tone={tone} />
-            <span className="w-8 text-end t-small-m text-ink-2 tabular-nums">{c.degree.toFixed(2)}</span>
+            <span className="w-8 text-end t-small-m text-ink-2 tabular-nums">
+              {c.degree.toFixed(2)}
+            </span>
           </a>
         );
       })}
-      {!all && file.coupled.length > shown.length && <More n={file.coupled.length - shown.length} onClick={() => setAll(true)} />}
+      {!all && file.coupled.length > shown.length && (
+        <More n={file.coupled.length - shown.length} onClick={() => setAll(true)} />
+      )}
     </div>
   );
 }
 
 function SizeChart({ file, since }: { file: FileData; since: number }) {
   const points = file.size;
-  if (points.length < 2) return <p className="m-0 t-small text-ink-3">{file.size_why ?? "Too little history to draw."}</p>;
+  if (points.length < 2)
+    return (
+      <p className="m-0 t-small text-ink-3">{file.size_why ?? "Too little history to draw."}</p>
+    );
   const W = 220;
   const H = 64;
   const base = H - 14;
@@ -128,12 +181,37 @@ function SizeChart({ file, since }: { file: FileData; since: number }) {
   const first = points[0];
   const last = points.at(-1);
   return (
-    <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`Its lines at each quarter's end, from ${first ? grouped(first.lines) : 0} to ${last ? grouped(last.lines) : 0}`} className="block overflow-visible">
+    <svg
+      width="100%"
+      height={H}
+      viewBox={`0 0 ${W} ${H}`}
+      preserveAspectRatio="none"
+      role="img"
+      aria-label={`Its lines at each quarter's end, from ${first ? grouped(first.lines) : 0} to ${last ? grouped(last.lines) : 0}`}
+      className="block overflow-visible"
+    >
       {points.map((p, i) => {
         const h = Math.max(p.lines > 0 ? 1.5 : 0, (p.lines / top) * (base - 4));
-        return <rect key={p.start} x={i * step + 1} y={base - h} width={Math.max(1, step - 2)} height={h} rx={1} fill={p.start + 92 * 86_400 > since ? "var(--data)" : "var(--data-past)"} />;
+        return (
+          <rect
+            key={p.start}
+            x={i * step + 1}
+            y={base - h}
+            width={Math.max(1, step - 2)}
+            height={h}
+            rx={1}
+            fill={p.start + 92 * 86_400 > since ? "var(--data)" : "var(--data-past)"}
+          />
+        );
       })}
-      <line x1={0} x2={W} y1={base} y2={base} stroke="var(--chart-axis)" vectorEffect="non-scaling-stroke" />
+      <line
+        x1={0}
+        x2={W}
+        y1={base}
+        y2={base}
+        stroke="var(--chart-axis)"
+        vectorEffect="non-scaling-stroke"
+      />
       {first && (
         <text x={0} y={H - 2} className="t-tick" fill="var(--chart-tick)">
           {new Date(first.start * 1000).getUTCFullYear()}
@@ -180,7 +258,10 @@ function StripSkeleton() {
 function History({ path, commits }: { path: string; commits: number | null }) {
   const { route, link } = useCode();
   return (
-    <a href={link({ ...screenRoute(route, "commits"), under: path === "" ? undefined : path })} className="inline-flex items-center gap-1 t-small-m text-ink-2 no-underline hover:text-ink">
+    <a
+      href={link({ ...screenRoute(route, "commits"), under: path === "" ? undefined : path })}
+      className="inline-flex items-center gap-1 t-small-m text-ink-2 no-underline hover:text-ink"
+    >
       {commits === null ? "History" : `History, ${many(commits, "commit", "commits")}`}
       <ArrowRight size={14} aria-hidden className="text-ink-3" />
     </a>
@@ -188,11 +269,34 @@ function History({ path, commits }: { path: string; commits: number | null }) {
 }
 
 /** The strip beside a file: its Role and Hotspot rank, its facts, who owns it with their Presence, the files it changes with, its size over time, and the way to its commits. */
-export function FileStrip({ file, story, rank, failed, since }: { file: FileData | null; story: CodeStory | undefined; rank: number | undefined; failed: boolean; since: number }) {
+export function FileStrip({
+  file,
+  story,
+  rank,
+  failed,
+  since,
+}: {
+  file: FileData | null;
+  story: CodeStory | undefined;
+  rank: number | undefined;
+  failed: boolean;
+  since: number;
+}) {
   const last = story?.last;
-  if (!file) return failed ? <p className="m-0 t-small text-ink-3">What the Report knows of this file could not be read.</p> : <StripSkeleton />;
+  if (!file)
+    return failed ? (
+      <p className="m-0 t-small text-ink-3">
+        What the Report knows of this file could not be read.
+      </p>
+    ) : (
+      <StripSkeleton />
+    );
   const now = story?.anchor ?? 0;
-  const lastWords = last ? `${now - last.at < 86_400 ? "today" : date(last.at)}${last.person ? `, by ${last.person.name}` : ""}` : file.last_touched ? date(file.last_touched) : "–";
+  const lastWords = last
+    ? `${now - last.at < 86_400 ? "today" : date(last.at)}${last.person ? `, by ${last.person.name}` : ""}`
+    : file.last_touched
+      ? date(file.last_touched)
+      : "–";
   return (
     <>
       <section aria-label="This file" className="flex flex-col gap-2.5">
@@ -207,7 +311,9 @@ export function FileStrip({ file, story, rank, failed, since }: { file: FileData
         <div className="flex flex-col">
           <FactRow label="Lines" value={file.lines === null ? "–" : grouped(file.lines)} />
           <FactRow label="Churn" value={many(file.churn, "commit", "commits")} />
-          {file.complexity !== null && <FactRow label="Complexity" value={grouped(file.complexity)} />}
+          {file.complexity !== null && (
+            <FactRow label="Complexity" value={grouped(file.complexity)} />
+          )}
           {file.first_seen !== null && <FactRow label="First seen" value={date(file.first_seen)} />}
           <FactRow label="Last change" value={lastWords} />
         </div>

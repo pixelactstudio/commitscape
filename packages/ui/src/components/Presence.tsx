@@ -9,10 +9,18 @@ const WORDS: Record<Presence, [string, string, PillTone]> = {
 };
 
 /** Whether a person is Active, Quiet or Gone at the anchor, with their last default-branch commit on hover; nothing for an answer written before people had a state. */
-export function PresenceBadge({ state, last }: { state: Presence | null | undefined; last?: number | null }) {
+export function PresenceBadge({
+  state,
+  last,
+}: {
+  state: Presence | null | undefined;
+  last?: number | null;
+}) {
   if (!state) return null;
   const [word, meaning, tone] = WORDS[state];
-  const when = last ? `last commit on the default branch ${date(last)}` : "no commit on the default branch";
+  const when = last
+    ? `last commit on the default branch ${date(last)}`
+    : "no commit on the default branch";
   return (
     <Pill tone={tone} title={`${meaning}: ${when}`}>
       {word}

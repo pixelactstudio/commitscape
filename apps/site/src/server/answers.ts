@@ -24,7 +24,10 @@ export type Kept = { value: unknown; bytes: number; packed: Packed | null };
 type Made = { packed: Promise<Packed>; done: Packed | null };
 
 const sent = new Sized<Made>(SENT_BYTES, (m) => (m.done ? heldBy(m.done) : 0));
-const entries = new Sized<Kept>(ENTRY_BYTES, (k) => k.bytes * 2 + (k.packed ? heldBy(k.packed) : 0));
+const entries = new Sized<Kept>(
+  ENTRY_BYTES,
+  (k) => k.bytes * 2 + (k.packed ? heldBy(k.packed) : 0),
+);
 
 type KnownPack = { pack: string; at: number };
 
@@ -43,10 +46,18 @@ export async function packOf(db: Db, si: number | null, ask: PackAsk = {}): Prom
   if (si === null) return null;
   const known = knownOf(db);
   const memo = known.get(si);
-  if (memo && Date.now() - memo.at < FRESH_FOR && (ask.after === undefined || ask.after === null || memo.at > (ask.after + 1) * 1000)) return memo.pack;
+  if (
+    memo &&
+    Date.now() - memo.at < FRESH_FOR &&
+    (ask.after === undefined || ask.after === null || memo.at > (ask.after + 1) * 1000)
+  )
+    return memo.pack;
   const waits = ask.waits ?? WAITS;
   for (let tries = 0; ; tries++) {
-    const [row] = await db.select({ pack: storedIndexes.pack, loadedAt: storedIndexes.loadedAt }).from(storedIndexes).where(eq(storedIndexes.id, si));
+    const [row] = await db
+      .select({ pack: storedIndexes.pack, loadedAt: storedIndexes.loadedAt })
+      .from(storedIndexes)
+      .where(eq(storedIndexes.id, si));
     if (!row) return null;
     if (row.pack !== null) {
       if (known.size >= KNOWN_MAX) known.clear();
@@ -64,7 +75,12 @@ export function forgetPack(db: Db, si: number): void {
 }
 
 /** Asks the engine service with a Stored Index's pack, reading the key again once when the engine no longer has that pack; undefined when the Stored Index has no pack the engine can read. */
-export async function withPack<T>(db: Db, si: number | null, ask: (pack: string) => Promise<T>, after?: number | null): Promise<{ pack: string; value: T } | undefined> {
+export async function withPack<T>(
+  db: Db,
+  si: number | null,
+  ask: (pack: string) => Promise<T>,
+  after?: number | null,
+): Promise<{ pack: string; value: T } | undefined> {
   let pack = await packOf(db, si, { after });
   for (let tries = 0; pack !== null && tries < 2; tries++) {
     try {
@@ -89,11 +105,17 @@ export function askedKey(key: string): { path: string; params: Params; key: stri
 }
 
 /** Whether a question names its own dates rather than one of the Report's Windows. */
-export const isRange = (params: Params) => (params.from !== undefined && params.from !== "") || (params.to !== undefined && params.to !== "");
+export const isRange = (params: Params) =>
+  (params.from !== undefined && params.from !== "") ||
+  (params.to !== undefined && params.to !== "");
 
 /** Whether a range's dates are whole days, as the Site's pages ask for them: from the start of one day to the end of another. */
 export function wholeDays(params: Params): boolean {
-  const whole = (v: Params[string], end: boolean) => v === undefined || v === null || v === "" || (/^-?\d{1,12}$/.test(String(v)) && (Number(v) + (end ? 1 : 0)) % DAY === 0);
+  const whole = (v: Params[string], end: boolean) =>
+    v === undefined ||
+    v === null ||
+    v === "" ||
+    (/^-?\d{1,12}$/.test(String(v)) && (Number(v) + (end ? 1 : 0)) % DAY === 0);
   return whole(params.from, false) && whole(params.to, true);
 }
 
@@ -103,7 +125,12 @@ const NOTHING = new Error("nothing to pack");
 export const isKept = (key: string): boolean => sent.peek(key) !== undefined;
 
 /** A JSON text made once under its key, packed with brotli off the main thread and kept while there is room; null when `make` has nothing. Each lookup is counted, by `kind`, as kept or made. */
-export async function keptText(key: string, make: () => Promise<string | null>, quality = 6, kind = "file"): Promise<Packed | null> {
+export async function keptText(
+  key: string,
+  make: () => Promise<string | null>,
+  quality = 6,
+  kind = "file",
+): Promise<Packed | null> {
   let made = sent.get(key);
   cacheLooked(made !== undefined, kind);
   if (!made) {
@@ -129,7 +156,10 @@ export async function keptText(key: string, make: () => Promise<string | null>, 
 }
 
 /** A JSON file made once under its key from a value, packed and kept as `keptText` keeps texts; null when `make` has nothing. */
-export function keptFile(key: string, make: () => unknown | Promise<unknown>): Promise<Packed | null> {
+export function keptFile(
+  key: string,
+  make: () => unknown | Promise<unknown>,
+): Promise<Packed | null> {
   return keptText(key, async () => {
     const value = await make();
     return value === null || value === undefined ? null : JSON.stringify(value);
@@ -137,7 +167,11 @@ export function keptFile(key: string, make: () => unknown | Promise<unknown>): P
 }
 
 /** An answer read from a stored Report, kept under its own key; null when there is none. */
-export async function keptEntry(cacheKey: string, read: () => Promise<unknown>, browser = false): Promise<Kept | null> {
+export async function keptEntry(
+  cacheKey: string,
+  read: () => Promise<unknown>,
+  browser = false,
+): Promise<Kept | null> {
   const hit = entries.get(cacheKey);
   cacheLooked(hit !== undefined, "report");
   if (hit) return hit;

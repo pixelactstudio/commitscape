@@ -2,7 +2,7 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { memoryStorage, screensKey } from "@commitscape/server";
 import { storeScreens } from "./screens";
 
@@ -18,17 +18,37 @@ test("a Build's standard screens are worked out from its pack and stored beside 
   };
   const pack = join(dir, "pack.bin");
   const key = screensKey("packs/acme/rocket/1/a-b1-lines.pack");
-  expect(await storeScreens(run, storage, { bin: "commitscape", pack, dir, key, env: {}, timeoutMs: 1000 })).toBe(2);
+  expect(
+    await storeScreens(run, storage, {
+      bin: "commitscape",
+      pack,
+      dir,
+      key,
+      env: {},
+      timeoutMs: 1000,
+    }),
+  ).toBe(2);
   expect(asked).toEqual([["commitscape", "screens", pack, "--out", join(dir, "screens.json")]]);
   expect(key).toBe("packs/acme/rocket/1/a-b1-lines.pack.screens");
-  expect(JSON.parse(gunzipSync(storage.objects.get(key)?.body ?? new Uint8Array()).toString())).toEqual(answers);
+  expect(
+    JSON.parse(gunzipSync(storage.objects.get(key)?.body ?? new Uint8Array()).toString()),
+  ).toEqual(answers);
 });
 
 test("screens that fail say why and store nothing", async () => {
   const dir = await mkdtemp(join(tmpdir(), "screens-"));
   const storage = memoryStorage();
   const failing = async () => ({ code: 1, stderr: "not a commitscape pack\n", timedOut: false });
-  await expect(storeScreens(failing, storage, { bin: "commitscape", pack: join(dir, "pack.bin"), dir, key: "p.screens", env: {}, timeoutMs: 1000 })).rejects.toThrow("working out the screens failed: not a commitscape pack");
+  await expect(
+    storeScreens(failing, storage, {
+      bin: "commitscape",
+      pack: join(dir, "pack.bin"),
+      dir,
+      key: "p.screens",
+      env: {},
+      timeoutMs: 1000,
+    }),
+  ).rejects.toThrow("working out the screens failed: not a commitscape pack");
   expect(storage.objects.size).toBe(0);
 });
 
@@ -42,8 +62,19 @@ test("the Head Sections a Build wrote are stored with the screens", async () => 
     await writeFile(args[3] ?? "", JSON.stringify(screens));
     return { code: 0, stderr: "", timedOut: false };
   };
-  expect(await storeScreens(run, storage, { bin: "commitscape", pack: join(dir, "pack.bin"), dir, key: "p.screens", env: {}, timeoutMs: 1000 })).toBe(2);
-  expect(JSON.parse(gunzipSync(storage.objects.get("p.screens")?.body ?? new Uint8Array()).toString())).toEqual({ ...screens, ...head });
+  expect(
+    await storeScreens(run, storage, {
+      bin: "commitscape",
+      pack: join(dir, "pack.bin"),
+      dir,
+      key: "p.screens",
+      env: {},
+      timeoutMs: 1000,
+    }),
+  ).toBe(2);
+  expect(
+    JSON.parse(gunzipSync(storage.objects.get("p.screens")?.body ?? new Uint8Array()).toString()),
+  ).toEqual({ ...screens, ...head });
 });
 
 test("when the screens fail, the Head Sections are stored alone", async () => {
@@ -52,6 +83,17 @@ test("when the screens fail, the Head Sections are stored alone", async () => {
   const head = { "/api/affiliation?": { commits: 4, lead: null } };
   await writeFile(join(dir, "sections.json"), JSON.stringify(head));
   const failing = async () => ({ code: 1, stderr: "out of memory\n", timedOut: false });
-  await expect(storeScreens(failing, storage, { bin: "commitscape", pack: join(dir, "pack.bin"), dir, key: "p.screens", env: {}, timeoutMs: 1000 })).rejects.toThrow("working out the screens failed: out of memory");
-  expect(JSON.parse(gunzipSync(storage.objects.get("p.screens")?.body ?? new Uint8Array()).toString())).toEqual(head);
+  await expect(
+    storeScreens(failing, storage, {
+      bin: "commitscape",
+      pack: join(dir, "pack.bin"),
+      dir,
+      key: "p.screens",
+      env: {},
+      timeoutMs: 1000,
+    }),
+  ).rejects.toThrow("working out the screens failed: out of memory");
+  expect(
+    JSON.parse(gunzipSync(storage.objects.get("p.screens")?.body ?? new Uint8Array()).toString()),
+  ).toEqual(head);
 });

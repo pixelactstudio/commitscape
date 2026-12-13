@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { base64url, deleteToken, keyOf, readShared, unbase64url, unlock } from "./share";
 
 const key = new Uint8Array(32).fill(7);
@@ -25,17 +25,36 @@ test("a link's fragment is a key only when it is 32 bytes of base64url", () => {
 const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
 
 test("a bundle without a kind is a Report, as every bundle was before kinds", async () => {
-  const report = { meta: { name: "acme/rockets" }, data: { "/api/stats?": { commits: 3 } }, stats: {} };
+  const report = {
+    meta: { name: "acme/rockets" },
+    data: { "/api/stats?": { commits: 3 } },
+    stats: {},
+  };
   expect(await readShared(bytes(report))).toEqual({ kind: "report", report });
-  expect(await readShared(bytes({ ...report, kind: "report" }))).toEqual({ kind: "report", report: { ...report, kind: "report" } });
+  expect(await readShared(bytes({ ...report, kind: "report" }))).toEqual({
+    kind: "report",
+    report: { ...report, kind: "report" },
+  });
 });
 
 test("a compare bundle and an org bundle read as their kinds", async () => {
-  const reports = [{ meta: { name: "acme/a" }, data: {} }, { meta: { name: "acme/b" }, data: {} }];
-  expect(await readShared(bytes({ kind: "compare", reports }))).toEqual({ kind: "compare", reports });
-  expect(await readShared(bytes({ kind: "org", org: { owner: "acme", rows: [] } }))).toEqual({ kind: "org", org: { owner: "acme", rows: [] } });
+  const reports = [
+    { meta: { name: "acme/a" }, data: {} },
+    { meta: { name: "acme/b" }, data: {} },
+  ];
+  expect(await readShared(bytes({ kind: "compare", reports }))).toEqual({
+    kind: "compare",
+    reports,
+  });
+  expect(await readShared(bytes({ kind: "org", org: { owner: "acme", rows: [] } }))).toEqual({
+    kind: "org",
+    org: { owner: "acme", rows: [] },
+  });
 });
 
 test("a kind this Site does not know reads as unknown, with its name", async () => {
-  expect(await readShared(bytes({ kind: "timeline", things: [] }))).toEqual({ kind: "unknown", named: "timeline" });
+  expect(await readShared(bytes({ kind: "timeline", things: [] }))).toEqual({
+    kind: "unknown",
+    named: "timeline",
+  });
 });

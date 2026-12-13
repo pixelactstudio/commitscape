@@ -17,7 +17,16 @@ export const getLookup = createServerFn({ method: "GET" })
     const found = await lookup(deps(), viewer, data.owner, data.repo);
     if (found.status !== "not_found") {
       const s = await viewer.session();
-      siteAnalytics().capture("repository page served", { userId: s?.userId ?? null, headers: request.headers }, { report: !!found.report, lines: found.report?.lines ?? false, private: found.access !== "public" }, found.id);
+      siteAnalytics().capture(
+        "repository page served",
+        { userId: s?.userId ?? null, headers: request.headers },
+        {
+          report: !!found.report,
+          lines: found.report?.lines ?? false,
+          private: found.access !== "public",
+        },
+        found.id,
+      );
     }
     return found;
   });
@@ -32,7 +41,11 @@ export const startBuild = createServerFn({ method: "POST" })
     const after = await requestBuild(deps(), viewer, data.owner, data.repo);
     if (after.build?.state === "queued" && after.build.requestedAt >= asked) {
       const s = await viewer.session();
-      siteAnalytics().capture("build requested", { userId: s?.userId ?? null, headers: request.headers }, { first: !after.report, private: after.access !== "public" });
+      siteAnalytics().capture(
+        "build requested",
+        { userId: s?.userId ?? null, headers: request.headers },
+        { first: !after.report, private: after.access !== "public" },
+      );
     }
     return after;
   });
@@ -40,18 +53,28 @@ export const startBuild = createServerFn({ method: "POST" })
 /** The last Build of a repository, step by step: what each step found, how far it is and how long it has left. */
 export const getBuildProgress = createServerFn({ method: "GET" })
   .validator(repo)
-  .handler(async ({ data }) => buildProgress(deps(), viewerOf(getRequest()), data.owner, data.repo));
+  .handler(async ({ data }) =>
+    buildProgress(deps(), viewerOf(getRequest()), data.owner, data.repo),
+  );
 
 /** A Report's meta and Windows. */
 export const getReportHead = createServerFn({ method: "GET" })
   .validator(repo)
   .handler(async ({ data }) => {
     const head = await reportHead(deps(), viewerOf(getRequest()), data.owner, data.repo);
-    return { at: head.at, meta: head.index.meta, logins: head.logins, private: head.private, ranges: head.ranges };
+    return {
+      at: head.at,
+      meta: head.index.meta,
+      logins: head.logins,
+      private: head.private,
+      ranges: head.ranges,
+    };
   });
 
 /** One answer of a Report. */
 export const getReportEntry = createServerFn({ method: "GET" })
   .validator(repo.extend({ key: z.string().min(1).max(2000) }))
-  .handler(async ({ data }) => (await reportEntry(deps(), viewerOf(getRequest()), data.owner, data.repo, data.key)) ?? null);
-
+  .handler(
+    async ({ data }) =>
+      (await reportEntry(deps(), viewerOf(getRequest()), data.owner, data.repo, data.key)) ?? null,
+  );

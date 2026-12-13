@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { toRoute, screenRoute, toSearch } from "../route";
 import { codeLink, codePath, crumbsOf, folderFile, openingFile, repoPathOf } from "./address";
 import { ageOf, bytes, lfsOf, stalenessOf } from "./data";
@@ -7,21 +7,46 @@ import { plainMarkdown } from "./markdown";
 describe("the Code screen's address", () => {
   test("opens a path on the Code screen, keeping the Window and leaving one screen's state behind", () => {
     const route = toRoute({ screen: "people", window: "1y", id: 4 });
-    expect(codeLink(route, "src/a.ts", 12)).toMatchObject({ screen: "code", window: "1y", code: "src/a.ts", line: 12, id: undefined });
+    expect(codeLink(route, "src/a.ts", 12)).toMatchObject({
+      screen: "code",
+      window: "1y",
+      code: "src/a.ts",
+      line: 12,
+      id: undefined,
+    });
     expect(codeLink(route, "").code).toBe("/");
-    expect(toSearch(codeLink(route, "src/a.ts"))).toEqual({ screen: "code", window: "1y", code: "src/a.ts" });
+    expect(toSearch(codeLink(route, "src/a.ts"))).toEqual({
+      screen: "code",
+      window: "1y",
+      code: "src/a.ts",
+    });
   });
 
   test("keeps old addresses working: the Code screen's path, and the Code window over another screen", () => {
-    expect(toRoute({ screen: "code", path: "crates/core/main.rs", line: "9" })).toEqual({ screen: "code", code: "crates/core/main.rs", line: 9 });
+    expect(toRoute({ screen: "code", path: "crates/core/main.rs", line: "9" })).toEqual({
+      screen: "code",
+      code: "crates/core/main.rs",
+      line: 9,
+    });
     expect(toRoute({ screen: "code" })).toEqual({ screen: "code", code: "/" });
-    expect(toRoute({ screen: "branches", code: "a.ts", win: "max" })).toEqual({ screen: "code", code: "a.ts" });
+    expect(toRoute({ screen: "branches", code: "a.ts", win: "max" })).toEqual({
+      screen: "code",
+      code: "a.ts",
+    });
   });
 
   test("the panel's Code item opens the top, keeps the path on Code, and other screens leave it", () => {
     const here = toRoute({ screen: "code", code: "a.ts", line: 3, view: "story" });
-    expect(screenRoute(toRoute({ screen: "risk" }), "code")).toMatchObject({ screen: "code", code: "/" });
-    expect(screenRoute(here, "code")).toMatchObject({ screen: "code", code: "a.ts", line: 3, view: undefined });
+    expect(screenRoute(toRoute({ screen: "risk" }), "code")).toMatchObject({
+      screen: "code",
+      code: "/",
+    });
+    expect(screenRoute(here, "code")).toMatchObject({
+      screen: "code",
+      code: "a.ts",
+      line: 3,
+      view: undefined,
+    });
     expect(toSearch(screenRoute(here, "people"))).toEqual({ screen: "people" });
   });
 
@@ -31,14 +56,18 @@ describe("the Code screen's address", () => {
   });
 
   test("opens a folder on its read-me, else its first file, else the first file inside it", () => {
-    expect(folderFile(["docs/a.md", "docs/README.md", "docs/x/b.md"], "docs/")).toBe("docs/README.md");
+    expect(folderFile(["docs/a.md", "docs/README.md", "docs/x/b.md"], "docs/")).toBe(
+      "docs/README.md",
+    );
     expect(folderFile(["docs/x/b.md", "docs/a.md"], "docs")).toBe("docs/a.md");
     expect(folderFile(["src/x/y/c.ts"], "src/")).toBe("src/x/y/c.ts");
     expect(folderFile(["src/a.ts"], "docs/")).toBeNull();
   });
 
   test("opens on the read-me at the top, else the first Hotspot, else the first file", () => {
-    expect(openingFile(["docs/README.md", "README.md", "src/a.ts"], ["src/a.ts"])).toBe("README.md");
+    expect(openingFile(["docs/README.md", "README.md", "src/a.ts"], ["src/a.ts"])).toBe(
+      "README.md",
+    );
     expect(openingFile(["docs/README.md", "src/a.ts", "src/b.ts"], ["src/b.ts"])).toBe("src/b.ts");
     expect(openingFile(["src/a.ts"], [])).toBe("src/a.ts");
     expect(openingFile([], [])).toBeNull();
@@ -66,13 +95,21 @@ describe("the Code screen's address", () => {
 describe("what a file says of itself", () => {
   test("tells a Git LFS pointer by its first line", () => {
     const oid = "a".repeat(64);
-    expect(lfsOf(`version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize 12345\n`)).toEqual({ oid, size: 12345 });
+    expect(
+      lfsOf(`version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize 12345\n`),
+    ).toEqual({ oid, size: 12345 });
     expect(lfsOf("version 2\n")).toBeNull();
   });
 
   test("says how long ago a line changed in the fewest letters", () => {
     const now = 1_000_000_000;
-    expect([0, 3, 45, 400, 1200].map((d) => ageOf(now - d * 86_400, now))).toEqual(["today", "3d", "1mo", "1y", "3y"]);
+    expect([0, 3, 45, 400, 1200].map((d) => ageOf(now - d * 86_400, now))).toEqual([
+      "today",
+      "3d",
+      "1mo",
+      "1y",
+      "3y",
+    ]);
   });
 
   test("reads a byte count in the unit that reads best", () => {
@@ -80,10 +117,20 @@ describe("what a file says of itself", () => {
   });
 
   test("puts days since a change in its Staleness bucket", () => {
-    expect([3, 10, 60, 200, 900].map(stalenessOf)).toEqual(["under a week", "under a month", "under 3 months", "under a year", "a year or more"]);
+    expect([3, 10, 60, 200, 900].map(stalenessOf)).toEqual([
+      "under a week",
+      "under a month",
+      "under 3 months",
+      "under a year",
+      "a year or more",
+    ]);
   });
 
   test("makes the HTML in a README plain Markdown", () => {
-    expect(plainMarkdown('<p align="center"><img src="logo.png" alt="Logo" width="80"></p>\n<!-- hidden -->\n# Title')).toBe("![Logo](logo.png)\n\n# Title");
+    expect(
+      plainMarkdown(
+        '<p align="center"><img src="logo.png" alt="Logo" width="80"></p>\n<!-- hidden -->\n# Title',
+      ),
+    ).toBe("![Logo](logo.png)\n\n# Title");
   });
 });

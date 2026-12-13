@@ -1,6 +1,29 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { Route } from "../route";
-import type { CodeBlame, CodeLog, CodeStory, FolderLast, GitBranchDetail, GitBranchInsight, GitBranches, GitCoupling, GitPull, GitStatus, GitTree, PathHistory, PullAsk, PullAuthor, PullHeader, PullInsight, PullLabel, PullList, PullStats, PullStatsAsk, PullWaiting, GitConflictsAcross } from "@commitscape/data";
+import type {
+  CodeBlame,
+  CodeLog,
+  CodeStory,
+  FolderLast,
+  GitBranchDetail,
+  GitBranchInsight,
+  GitBranches,
+  GitCoupling,
+  GitPull,
+  GitStatus,
+  GitTree,
+  PathHistory,
+  PullAsk,
+  PullAuthor,
+  PullHeader,
+  PullInsight,
+  PullLabel,
+  PullList,
+  PullStats,
+  PullStatsAsk,
+  PullWaiting,
+  GitConflictsAcross,
+} from "@commitscape/data";
 
 export interface GitSource {
   readonly id: string;
@@ -45,6 +68,8 @@ export function useGit(): GitSource {
   return git;
 }
 
-export const gitKeyOf = (id: string, ...parts: (string | number)[]) => ["git", id, ...parts] as const;
+export const gitKeyOf = (id: string, ...parts: (string | number)[]) =>
+  ["git", id, ...parts] as const;
 
-export const gitKey = (source: Pick<GitSource, "id">, ...parts: (string | number)[]) => gitKeyOf(source.id, ...parts);
+export const gitKey = (source: Pick<GitSource, "id">, ...parts: (string | number)[]) =>
+  gitKeyOf(source.id, ...parts);

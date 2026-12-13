@@ -13,7 +13,17 @@ export function useStanding(login: string | null | undefined): string | null {
 }
 
 /** A person's face and name; a button that opens what they did here when it can be opened. */
-export function Name({ p, onOpen, size = 20, className = "" }: { p: PersonRef | null | undefined; onOpen?: (id: number) => void; size?: FaceSize; className?: string }) {
+export function Name({
+  p,
+  onOpen,
+  size = 20,
+  className = "",
+}: {
+  p: PersonRef | null | undefined;
+  onOpen?: (id: number) => void;
+  size?: FaceSize;
+  className?: string;
+}) {
   const login = useLogin(p);
   if (!p) return <span className="text-secondary">someone unknown</span>;
   const body = (
@@ -22,9 +32,18 @@ export function Name({ p, onOpen, size = 20, className = "" }: { p: PersonRef | 
       <bdi className="truncate">{p.name}</bdi>
     </>
   );
-  if (!onOpen) return <span className={`inline-flex min-w-0 items-center gap-2 align-middle ${className}`}>{body}</span>;
+  if (!onOpen)
+    return (
+      <span className={`inline-flex min-w-0 items-center gap-2 align-middle ${className}`}>
+        {body}
+      </span>
+    );
   return (
-    <button type="button" onClick={() => onOpen(p.id)} className={`plain-button hit inline-flex min-h-6 max-w-full min-w-0 items-center gap-2 align-middle text-primary hover:underline hover:decoration-line-strong hover:underline-offset-4 ${className}`}>
+    <button
+      type="button"
+      onClick={() => onOpen(p.id)}
+      className={`plain-button hit inline-flex min-h-6 max-w-full min-w-0 items-center gap-2 align-middle text-primary hover:underline hover:decoration-line-strong hover:underline-offset-4 ${className}`}
+    >
       {body}
     </button>
   );
@@ -34,7 +53,11 @@ export function Name({ p, onOpen, size = 20, className = "" }: { p: PersonRef | 
 export function Path({ path, onOpen }: { path: string; onOpen?: (path: string) => void }) {
   if (!onOpen) return <code className="mono truncate type-caption">{path}</code>;
   return (
-    <button type="button" onClick={() => onOpen(path)} className="plain-button hit mono min-h-6 max-w-full truncate type-caption text-primary hover:underline hover:decoration-line-strong hover:underline-offset-4">
+    <button
+      type="button"
+      onClick={() => onOpen(path)}
+      className="plain-button hit mono min-h-6 max-w-full truncate type-caption text-primary hover:underline hover:decoration-line-strong hover:underline-offset-4"
+    >
       {path}
     </button>
   );

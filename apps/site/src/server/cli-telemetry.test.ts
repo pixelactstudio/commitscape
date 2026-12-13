@@ -1,7 +1,18 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { cliRunOf } from "./cli-telemetry";
 
-const RUN = { id: "0123456789abcdef0123456789abcdef", command: "share", version: "0.4.0", os: "linux", arch: "x86_64", outcome: "ok", seconds: 12.345, ci: false, terminal: true, first: true };
+const RUN = {
+  id: "0123456789abcdef0123456789abcdef",
+  command: "share",
+  version: "0.4.0",
+  os: "linux",
+  arch: "x86_64",
+  outcome: "ok",
+  seconds: 12.345,
+  ci: false,
+  terminal: true,
+  first: true,
+};
 
 describe("the command's usage counts", () => {
   test("take one run with only the fields the command sends, rounded", () => {

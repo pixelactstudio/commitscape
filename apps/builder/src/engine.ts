@@ -14,11 +14,22 @@ export type SummaryPerson = {
   last: number;
 };
 
-export type Summary = { meta: Meta; stats: Stats; people: SummaryPerson[]; head: string | null; lines_counted: boolean };
+export type Summary = {
+  meta: Meta;
+  stats: Stats;
+  people: SummaryPerson[];
+  head: string | null;
+  lines_counted: boolean;
+};
 
 export type Built = { manifest: ExportManifest; summary: Summary; pack: string };
 
-export type EngineEvent = { span: string; start_ms: number; end_ms: number; fields: Record<string, unknown> };
+export type EngineEvent = {
+  span: string;
+  start_ms: number;
+  end_ms: number;
+  fields: Record<string, unknown>;
+};
 
 /** What one run of `commitscape build` wrote into its folder: the export's manifest, `meta.json` and where `pack.bin` is. */
 export async function readBuilt(dir: string): Promise<Built> {
@@ -35,7 +46,17 @@ export async function readEvents(file: string): Promise<EngineEvent[]> {
     if (!line.trim()) continue;
     try {
       const e = JSON.parse(line) as Partial<EngineEvent>;
-      if (typeof e.span === "string" && typeof e.start_ms === "number" && typeof e.end_ms === "number") events.push({ span: e.span, start_ms: e.start_ms, end_ms: e.end_ms, fields: e.fields ?? {} });
+      if (
+        typeof e.span === "string" &&
+        typeof e.start_ms === "number" &&
+        typeof e.end_ms === "number"
+      )
+        events.push({
+          span: e.span,
+          start_ms: e.start_ms,
+          end_ms: e.end_ms,
+          fields: e.fields ?? {},
+        });
     } catch {
       continue;
     }

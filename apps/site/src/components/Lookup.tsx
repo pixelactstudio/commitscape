@@ -9,7 +9,15 @@ import { mayTakeFocus } from "#/lib/hydrated";
 import { LookupRow, useLookupSource, type Item } from "#/lib/lookup";
 
 /** The large search box: a GitHub username or a repository, with suggestions from GitHub as it is typed. */
-export function Lookup({ autoFocus = false, label = "Show me", placeholder = "GitHub username, or owner/repo" }: { autoFocus?: boolean; label?: string; placeholder?: string }) {
+export function Lookup({
+  autoFocus = false,
+  label = "Show me",
+  placeholder = "GitHub username, or owner/repo",
+}: {
+  autoFocus?: boolean;
+  label?: string;
+  placeholder?: string;
+}) {
   const navigate = useNavigate();
   const { user } = useRouteContext({ from: "__root__" });
   const source = useLookupSource(user?.login ?? null);
@@ -22,8 +30,10 @@ export function Lookup({ autoFocus = false, label = "Show me", placeholder = "Gi
   const go = () => {
     const target = parseTarget(query);
     if (!target) return setWrong(true);
-    if (target.kind === "person") void navigate({ to: "/u/$login", params: { login: target.login } });
-    else void navigate({ to: "/gh/$owner/$repo", params: { owner: target.owner, repo: target.name } });
+    if (target.kind === "person")
+      void navigate({ to: "/u/$login", params: { login: target.login } });
+    else
+      void navigate({ to: "/gh/$owner/$repo", params: { owner: target.owner, repo: target.name } });
   };
   return (
     <form
@@ -57,11 +67,25 @@ export function Lookup({ autoFocus = false, label = "Show me", placeholder = "Gi
             if (to) void navigate({ to: to as "/" });
           }}
           renderItem={(item) => <LookupRow item={item} selected={false} />}
-          status={wrong ? { type: "error", message: "Type a GitHub username, like gaearon, or a repository, like react/react." } : undefined}
+          status={
+            wrong
+              ? {
+                  type: "error",
+                  message:
+                    "Type a GitHub username, like gaearon, or a repository, like react/react.",
+                }
+              : undefined
+          }
           statusVariant="detached"
         />
       </div>
-      <Button label={label} variant="primary" size="lg" type="submit" endContent={<Icon icon={ArrowRight} size="sm" />} />
+      <Button
+        label={label}
+        variant="primary"
+        size="lg"
+        type="submit"
+        endContent={<Icon icon={ArrowRight} size="sm" />}
+      />
     </form>
   );
 }

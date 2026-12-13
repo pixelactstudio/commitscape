@@ -1,8 +1,27 @@
-export type Tone = "violet" | "teal" | "blue" | "pink" | "orange" | "sky" | "orchid" | "slate" | "mist";
+export type Tone =
+  | "violet"
+  | "teal"
+  | "blue"
+  | "pink"
+  | "orange"
+  | "sky"
+  | "orchid"
+  | "slate"
+  | "mist";
 
 export type Mark = Tone | "brand" | "active" | "quiet" | "gone" | "nobody" | "past";
 
-export const TONES: readonly Tone[] = ["violet", "teal", "blue", "pink", "orange", "sky", "orchid", "slate", "mist"];
+export const TONES: readonly Tone[] = [
+  "violet",
+  "teal",
+  "blue",
+  "pink",
+  "orange",
+  "sky",
+  "orchid",
+  "slate",
+  "mist",
+];
 
 /** The colour a mark is filled with: a category's colour, a Presence or the Window's purple. */
 export function fill(mark: Mark): string {
@@ -136,19 +155,53 @@ export function langColour(language: string): string {
   return LANGS[language.toLowerCase()] ?? "var(--lang-other)";
 }
 
-export const PRESENCE: Record<"active" | "quiet" | "gone", Mark> = { active: "active", quiet: "quiet", gone: "gone" };
+export const PRESENCE: Record<"active" | "quiet" | "gone", Mark> = {
+  active: "active",
+  quiet: "quiet",
+  gone: "gone",
+};
 
-export const STEP: Record<string, Tone> = { major: "pink", minor: "violet", patch: "sky", pre: "slate", prerelease: "slate" };
+export const STEP: Record<string, Tone> = {
+  major: "pink",
+  minor: "violet",
+  patch: "sky",
+  pre: "slate",
+  prerelease: "slate",
+};
 
-export const BRANCH: Record<string, Tone> = { flight: "blue", waiting: "orange", abandoned: "slate", merged: "violet" };
+export const BRANCH: Record<string, Tone> = {
+  flight: "blue",
+  waiting: "orange",
+  abandoned: "slate",
+  merged: "violet",
+};
 
-export const PULL: Record<string, Mark> = { open: "active", merged: "violet", closed: "gone", draft: "slate" };
+export const PULL: Record<string, Mark> = {
+  open: "active",
+  merged: "violet",
+  closed: "gone",
+  draft: "slate",
+};
 
-export const PRIORITY: Record<string, Tone> = { act: "orange", plan: "blue", watch: "sky", fine: "mist" };
+export const PRIORITY: Record<string, Tone> = {
+  act: "orange",
+  plan: "blue",
+  watch: "sky",
+  fine: "mist",
+};
 
 export const COUPLING: Record<string, Tone> = { folder: "violet", across: "orange", test: "sky" };
 
-const REPO_TONES: readonly Tone[] = ["violet", "teal", "orange", "blue", "pink", "sky", "orchid", "slate"];
+const REPO_TONES: readonly Tone[] = [
+  "violet",
+  "teal",
+  "orange",
+  "blue",
+  "pink",
+  "sky",
+  "orchid",
+  "slate",
+];
 
 /** A repository's colour, fixed by its name so it is the same on every screen. */
 export function repoTone(id: string): Tone {

@@ -6,7 +6,8 @@ import { now } from "./time";
 
 const LENT_FOR = 6 * 3600;
 
-const keyOf = (secret: string) => createHash("sha256").update(`commitscape lent token:${secret}`).digest();
+const keyOf = (secret: string) =>
+  createHash("sha256").update(`commitscape lent token:${secret}`).digest();
 
 /** Encrypts a token with the Site and Builder's shared secret (AES-256-GCM). */
 export function sealToken(secret: string, token: string): string {
@@ -30,14 +31,30 @@ export function openToken(secret: string, sealed: string): string | null {
 }
 
 /** Lends the GitHub token of the person who asked for a public repository's Build to the Builder, sealed, for a few hours. */
-export async function lendToken(db: Db, secret: string, repoId: string, userId: string, token: string | null): Promise<void> {
+export async function lendToken(
+  db: Db,
+  secret: string,
+  repoId: string,
+  userId: string,
+  token: string | null,
+): Promise<void> {
   if (!token) return;
   const row = { repoId, userId, token: sealToken(secret, token), until: now() + LENT_FOR };
-  await db.insert(lentTokens).values(row).onConflictDoUpdate({ target: lentTokens.repoId, set: { userId, token: row.token, until: row.until } });
+  await db
+    .insert(lentTokens)
+    .values(row)
+    .onConflictDoUpdate({
+      target: lentTokens.repoId,
+      set: { userId, token: row.token, until: row.until },
+    });
 }
 
 /** The token lent for a repository's work, while it lasts. */
-export async function lentToken(db: Db, secret: string | undefined, repoId: string): Promise<string | null> {
+export async function lentToken(
+  db: Db,
+  secret: string | undefined,
+  repoId: string,
+): Promise<string | null> {
   if (!secret) return null;
   const [row] = await db
     .select({ token: lentTokens.token })
@@ -48,5 +65,10 @@ export async function lentToken(db: Db, secret: string | undefined, repoId: stri
 
 /** Deletes lent tokens past their time. */
 export async function pruneLent(db: Db): Promise<number> {
-  return (await db.delete(lentTokens).where(lte(lentTokens.until, now())).returning({ repoId: lentTokens.repoId })).length;
+  return (
+    await db
+      .delete(lentTokens)
+      .where(lte(lentTokens.until, now()))
+      .returning({ repoId: lentTokens.repoId })
+  ).length;
 }

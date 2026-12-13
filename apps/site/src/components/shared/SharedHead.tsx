@@ -2,7 +2,17 @@ import type { ReactNode } from "react";
 import { RuleH } from "@commitscape/ui/sheet";
 
 /** The head of a Shared page: what it is, its name, one line on how it was made, and its actions. */
-export function SharedHead({ eyebrow, title, words, actions }: { eyebrow: string; title: ReactNode; words: string; actions?: ReactNode }) {
+export function SharedHead({
+  eyebrow,
+  title,
+  words,
+  actions,
+}: {
+  eyebrow: string;
+  title: ReactNode;
+  words: string;
+  actions?: ReactNode;
+}) {
   return (
     <>
       <header className="flex flex-col gap-3 px-4 py-8 sm:flex-row sm:items-end sm:justify-between sm:px-sheet-pad">

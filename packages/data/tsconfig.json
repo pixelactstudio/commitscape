@@ -1,7 +1,4 @@
 {
-  "extends": "../../tsconfig.base.json",
-  "compilerOptions": {
-    "types": []
-  },
+  "extends": "@commitscape/typescript-config/library.json",
   "include": ["src"]
 }

@@ -3,14 +3,30 @@ import { PGlite } from "@electric-sql/pglite";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { GIT_FORMAT, type GitBranch, type GitBranches } from "@commitscape/data";
 import type { Db } from "./db/client";
 import * as schema from "./db/schema";
-import { branchPeople, readBranchInsight, readBranches, readOpenBranches, withPeople, writeBranches } from "./git-rows";
+import {
+  branchPeople,
+  readBranchInsight,
+  readBranches,
+  readOpenBranches,
+  withPeople,
+  writeBranches,
+} from "./git-rows";
 import { seedIndex } from "./index-seed";
 
-const { indexCommits, indexFilePaths, indexPeople, indexPersons, pullRequests, repoGit, repositories, storedIndexes } = schema;
+const {
+  indexCommits,
+  indexFilePaths,
+  indexPeople,
+  indexPersons,
+  pullRequests,
+  repoGit,
+  repositories,
+  storedIndexes,
+} = schema;
 const migrations = fileURLToPath(new URL("../drizzle", import.meta.url));
 
 async function database(): Promise<Db> {
@@ -41,7 +57,24 @@ test("a branch's author is named by the Stored Index's people when the email nam
   const db = await database();
   const [si] = await db
     .insert(storedIndexes)
-    .values({ repoId: "acme/rocket", lineage: "1", kept: true, state: "live", lines: true, builtAt: 1, snapshot: { commits: 0, merges: 0, oldest: null, newest: null, languages: [], code_age: [], suspects: [], releases: [] } })
+    .values({
+      repoId: "acme/rocket",
+      lineage: "1",
+      kept: true,
+      state: "live",
+      lines: true,
+      builtAt: 1,
+      snapshot: {
+        commits: 0,
+        merges: 0,
+        oldest: null,
+        newest: null,
+        languages: [],
+        code_age: [],
+        suspects: [],
+        releases: [],
+      },
+    })
     .returning({ id: storedIndexes.id });
   const id = si?.id ?? 0;
   await db.update(repositories).set({ indexId: id });
@@ -57,7 +90,15 @@ test("a branch's author is named by the Stored Index's people when the email nam
   ]);
   const people = await branchPeople(db, "acme/rocket");
   expect(people.get("andrew gallant")).toEqual({ login: "burntsushi", bot: false });
-  const out = withPeople([branch("ag/wip", "Andrew Gallant"), branch("deps", "dependabot[bot]", "dependabot[bot]"), branch("rel", "Release Robot"), branch("x", "Nobody", "nobody")], people);
+  const out = withPeople(
+    [
+      branch("ag/wip", "Andrew Gallant"),
+      branch("deps", "dependabot[bot]", "dependabot[bot]"),
+      branch("rel", "Release Robot"),
+      branch("x", "Nobody", "nobody"),
+    ],
+    people,
+  );
   expect(out.map((b) => [b.name, b.login, b.bot])).toEqual([
     ["ag/wip", "burntsushi", false],
     ["deps", "dependabot[bot]", true],
@@ -68,23 +109,81 @@ test("a branch's author is named by the Stored Index's people when the email nam
 
 test("a branch's pull request is one opened from the repository itself, not a fork's branch of the same name", async () => {
   const db = await database();
-  await db.insert(repoGit).values({ repoId: "acme/rocket", prefix: "p", buildId: "b", builtAt: 1, head: "h", branch: "main" });
-  const found: GitBranches = { v: GIT_FORMAT, builtAt: 1, default: "main", head: "h", total: 3, inferred: true, branches: [branch("main", "Ada"), branch("patch-1", "Ada"), branch("old", "Ada")], tags: [], tagsTotal: 0 };
+  await db.insert(repoGit).values({
+    repoId: "acme/rocket",
+    prefix: "p",
+    buildId: "b",
+    builtAt: 1,
+    head: "h",
+    branch: "main",
+  });
+  const found: GitBranches = {
+    v: GIT_FORMAT,
+    builtAt: 1,
+    default: "main",
+    head: "h",
+    total: 3,
+    inferred: true,
+    branches: [branch("main", "Ada"), branch("patch-1", "Ada"), branch("old", "Ada")],
+    tags: [],
+    tagsTotal: 0,
+  };
   await writeBranches(db, "acme/rocket", found, new Map());
-  const pull = (number: number, head: string, headOwner: string | null, fromFork: boolean | null, state = "OPEN") => ({ repoId: "acme/rocket", number, state, title: `#${number}`, createdAt: number, updatedAt: number, additions: 0, deletions: 0, headRef: head, headOwner, fromFork });
-  await db.insert(pullRequests).values([pull(1, "patch-1", "stranger", true), pull(2, "patch-1", "acme", false, "MERGED"), pull(3, "patch-1", "other", true), pull(4, "old", null, null, "CLOSED")]);
+  const pull = (
+    number: number,
+    head: string,
+    headOwner: string | null,
+    fromFork: boolean | null,
+    state = "OPEN",
+  ) => ({
+    repoId: "acme/rocket",
+    number,
+    state,
+    title: `#${number}`,
+    createdAt: number,
+    updatedAt: number,
+    additions: 0,
+    deletions: 0,
+    headRef: head,
+    headOwner,
+    fromFork,
+  });
+  await db
+    .insert(pullRequests)
+    .values([
+      pull(1, "patch-1", "stranger", true),
+      pull(2, "patch-1", "acme", false, "MERGED"),
+      pull(3, "patch-1", "other", true),
+      pull(4, "old", null, null, "CLOSED"),
+    ]);
   const read = await readBranches(db, "acme/rocket");
-  const by = Object.fromEntries((read?.branches ?? []).map((b) => [b.name, b.pull?.number ?? null]));
+  const by = Object.fromEntries(
+    (read?.branches ?? []).map((b) => [b.name, b.pull?.number ?? null]),
+  );
   expect(by).toEqual({ main: null, "patch-1": 2, old: 4 });
-  await db.update(pullRequests).set({ headOwner: "elsewhere", fromFork: true }).where(eq(pullRequests.number, 4));
-  expect((await readBranches(db, "acme/rocket"))?.branches.find((b) => b.name === "old")?.pull).toBeNull();
+  await db
+    .update(pullRequests)
+    .set({ headOwner: "elsewhere", fromFork: true })
+    .where(eq(pullRequests.number, 4));
+  expect(
+    (await readBranches(db, "acme/rocket"))?.branches.find((b) => b.name === "old")?.pull,
+  ).toBeNull();
 });
 
 const sha = (k: number) => k.toString(16).padStart(2, "0").repeat(20);
 
 async function seeded() {
   const db = await database();
-  await db.insert(repoGit).values({ repoId: "acme/rocket", prefix: "p", buildId: "b", builtAt: 10_000_000, head: "h", branch: "main", branchesTotal: 4, tagsTotal: 3 });
+  await db.insert(repoGit).values({
+    repoId: "acme/rocket",
+    prefix: "p",
+    buildId: "b",
+    builtAt: 10_000_000,
+    head: "h",
+    branch: "main",
+    branchesTotal: 4,
+    tagsTotal: 3,
+  });
   const si = await seedIndex(db, "acme/rocket", {
     anchor: 10_000_000,
     persons: [
@@ -110,14 +209,26 @@ async function seeded() {
     ],
   });
   for (const k of [1, 2, 3, 4, 5, 6, 7]) {
-    const c = await db.select({ at: indexCommits.at }).from(indexCommits).where(eq(indexCommits.sha, Buffer.from(sha(k), "hex")));
-    await db.update(indexCommits).set({ flags: k === 7 ? 9 : 8, arrival: c[0]?.at ?? 0 }).where(eq(indexCommits.sha, Buffer.from(sha(k), "hex")));
+    const c = await db
+      .select({ at: indexCommits.at })
+      .from(indexCommits)
+      .where(eq(indexCommits.sha, Buffer.from(sha(k), "hex")));
+    await db
+      .update(indexCommits)
+      .set({ flags: k === 7 ? 9 : 8, arrival: c[0]?.at ?? 0 })
+      .where(eq(indexCommits.sha, Buffer.from(sha(k), "hex")));
   }
   await db.insert(indexFilePaths).values({ si, file: 2, path: "src/old-c.ts" });
   return db;
 }
 
-const tip = (name: string, over: Partial<GitBranch> = {}): GitBranch => ({ ...branch(name, "Ada", "ada"), at: 9_990_500, baseAt: 9_990_000, ahead: 2, ...over });
+const tip = (name: string, over: Partial<GitBranch> = {}): GitBranch => ({
+  ...branch(name, "Ada", "ada"),
+  at: 9_990_500,
+  baseAt: 9_990_000,
+  ahead: 2,
+  ...over,
+});
 
 test("a branch carries the times of the commits kept for it, its pull request's draft state, and is counted open unless merged, a bot's or the default branch", async () => {
   const db = await seeded();
@@ -128,12 +239,53 @@ test("a branch carries the times of the commits kept for it, its pull request's 
     head: "h",
     total: 4,
     inferred: true,
-    branches: [tip("main", { ahead: 0 }), tip("feature/a"), tip("feature/b", { merged: true, ahead: 0 }), { ...tip("bot/x"), bot: true }],
+    branches: [
+      tip("main", { ahead: 0 }),
+      tip("feature/a"),
+      tip("feature/b", { merged: true, ahead: 0 }),
+      { ...tip("bot/x"), bot: true },
+    ],
     tags: [],
     tagsTotal: 0,
   };
-  await writeBranches(db, "acme/rocket", found, new Map([[1, { v: GIT_FORMAT, name: "feature/a", against: "main", commits: [{ sha: "x", at: 9_990_400, author: "Ada", subject: "s" }, { sha: "y", at: 9_990_100, author: "Ada", subject: "s" }], commitsTotal: 2, files: [], filesTotal: 0, added: 0, removed: 0 }]]));
-  await db.insert(pullRequests).values({ repoId: "acme/rocket", number: 7, state: "OPEN", title: "A", createdAt: 1, updatedAt: 2, additions: 0, deletions: 0, headRef: "feature/a", headOwner: "acme", fromFork: false, draft: true });
+  await writeBranches(
+    db,
+    "acme/rocket",
+    found,
+    new Map([
+      [
+        1,
+        {
+          v: GIT_FORMAT,
+          name: "feature/a",
+          against: "main",
+          commits: [
+            { sha: "x", at: 9_990_400, author: "Ada", subject: "s" },
+            { sha: "y", at: 9_990_100, author: "Ada", subject: "s" },
+          ],
+          commitsTotal: 2,
+          files: [],
+          filesTotal: 0,
+          added: 0,
+          removed: 0,
+        },
+      ],
+    ]),
+  );
+  await db.insert(pullRequests).values({
+    repoId: "acme/rocket",
+    number: 7,
+    state: "OPEN",
+    title: "A",
+    createdAt: 1,
+    updatedAt: 2,
+    additions: 0,
+    deletions: 0,
+    headRef: "feature/a",
+    headOwner: "acme",
+    fromFork: false,
+    draft: true,
+  });
   const read = await readBranches(db, "acme/rocket");
   const a = read?.branches.find((b) => b.name === "feature/a");
   expect(a?.ticks).toEqual([9_990_100, 9_990_400]);
@@ -144,7 +296,17 @@ test("a branch carries the times of the commits kept for it, its pull request's 
 
 test("the newest tag of a family says how many commits the default branch has taken since its commit arrived, and tags it does not hold say nothing", async () => {
   const db = await seeded();
-  const found: GitBranches = { v: GIT_FORMAT, builtAt: 10_000_000, default: "main", head: "h", total: 1, inferred: true, branches: [tip("main", { ahead: 0 })], tags: [], tagsTotal: 3 };
+  const found: GitBranches = {
+    v: GIT_FORMAT,
+    builtAt: 10_000_000,
+    default: "main",
+    head: "h",
+    total: 1,
+    inferred: true,
+    branches: [tip("main", { ahead: 0 })],
+    tags: [],
+    tagsTotal: 3,
+  };
   await writeBranches(db, "acme/rocket", found, new Map());
   await db.insert(schema.repoTags).values([
     { repoId: "acme/rocket", position: 0, name: "v2.0.0", sha: sha(4), at: 9_990_000 },
@@ -161,11 +323,52 @@ test("the newest tag of a family says how many commits the default branch has ta
 
 test("a branch's changes are met with who holds the files, bots never, and the files the default branch changed after the branch left it", async () => {
   const db = await seeded();
-  const found: GitBranches = { v: GIT_FORMAT, builtAt: 10_000_000, default: "main", head: "h", total: 2, inferred: true, branches: [tip("main", { ahead: 0 }), tip("feature/a", { baseAt: 9_980_000 })], tags: [], tagsTotal: 0 };
-  const files = [{ path: "src/a.ts", added: 9, removed: 1 }, { path: "src/old-c.ts", added: 1, removed: 0 }, { path: "src/new.ts", added: 5, removed: 0 }];
-  await writeBranches(db, "acme/rocket", found, new Map([[1, { v: GIT_FORMAT, name: "feature/a", against: "main", commits: [], commitsTotal: 0, files, filesTotal: 3, added: 15, removed: 1 }]]));
+  const found: GitBranches = {
+    v: GIT_FORMAT,
+    builtAt: 10_000_000,
+    default: "main",
+    head: "h",
+    total: 2,
+    inferred: true,
+    branches: [tip("main", { ahead: 0 }), tip("feature/a", { baseAt: 9_980_000 })],
+    tags: [],
+    tagsTotal: 0,
+  };
+  const files = [
+    { path: "src/a.ts", added: 9, removed: 1 },
+    { path: "src/old-c.ts", added: 1, removed: 0 },
+    { path: "src/new.ts", added: 5, removed: 0 },
+  ];
+  await writeBranches(
+    db,
+    "acme/rocket",
+    found,
+    new Map([
+      [
+        1,
+        {
+          v: GIT_FORMAT,
+          name: "feature/a",
+          against: "main",
+          commits: [],
+          commitsTotal: 0,
+          files,
+          filesTotal: 3,
+          added: 15,
+          removed: 1,
+        },
+      ],
+    ]),
+  );
   const insight = await readBranchInsight(db, "acme/rocket", 1);
-  expect(insight).toMatchObject({ name: "feature/a", forkedAt: 9_980_000, touched: 3, known: 2, atHead: ["src/a.ts"], landed: 3 });
+  expect(insight).toMatchObject({
+    name: "feature/a",
+    forkedAt: 9_980_000,
+    touched: 3,
+    known: 2,
+    atHead: ["src/a.ts"],
+    landed: 3,
+  });
   expect(insight?.holders.map((h) => [h.login, h.files, h.commits])).toEqual([
     ["ada", 1, 2],
     ["bob", 1, 1],
@@ -176,6 +379,14 @@ test("a branch's changes are met with who holds the files, bots never, and the f
   ]);
   expect(insight?.conflictCommits).toBe(2);
   expect(await readBranchInsight(db, "acme/rocket", 0)).toBeNull();
-  await db.update(schema.repoBranches).set({ baseAt: 0 }).where(eq(schema.repoBranches.position, 1));
-  expect(await readBranchInsight(db, "acme/rocket", 1)).toMatchObject({ forkedAt: 0, landed: 0, conflicts: [], conflictCommits: 0 });
+  await db
+    .update(schema.repoBranches)
+    .set({ baseAt: 0 })
+    .where(eq(schema.repoBranches.position, 1));
+  expect(await readBranchInsight(db, "acme/rocket", 1)).toMatchObject({
+    forkedAt: 0,
+    landed: 0,
+    conflicts: [],
+    conflictCommits: 0,
+  });
 });

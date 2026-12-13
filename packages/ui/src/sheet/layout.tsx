@@ -3,8 +3,20 @@ import { Eye } from "lucide-react";
 import { Count, cx } from "./atoms";
 
 /** The main column of a screen: 1151 wide at most, centred in what is left beside the rail and the panel. */
-export function Sheet({ children, wide = false, className }: { children: ReactNode; wide?: boolean; className?: string }) {
-  return <div className={cx("mx-auto flex w-full flex-col", !wide && "max-w-sheet", className)}>{children}</div>;
+export function Sheet({
+  children,
+  wide = false,
+  className,
+}: {
+  children: ReactNode;
+  wide?: boolean;
+  className?: string;
+}) {
+  return (
+    <div className={cx("mx-auto flex w-full flex-col", !wide && "max-w-sheet", className)}>
+      {children}
+    </div>
+  );
 }
 
 /** A full-width hairline between sections. */
@@ -14,14 +26,38 @@ export function RuleH({ className }: { className?: string }) {
 
 /** A hairline between columns of a section. */
 export function RuleV({ className }: { className?: string }) {
-  return <div role="presentation" className={cx("hidden w-px shrink-0 self-stretch bg-rule lg:block", className)} />;
+  return (
+    <div
+      role="presentation"
+      className={cx("hidden w-px shrink-0 self-stretch bg-rule lg:block", className)}
+    />
+  );
 }
 
 /** A section of a screen: padding 32 by 36, holding one block or columns split by rules. A rule follows it unless it is the last. */
-export function Section({ children, className, id, label, last = false }: { children: ReactNode; className?: string; id?: string; label?: string; last?: boolean }) {
+export function Section({
+  children,
+  className,
+  id,
+  label,
+  last = false,
+}: {
+  children: ReactNode;
+  className?: string;
+  id?: string;
+  label?: string;
+  last?: boolean;
+}) {
   return (
     <>
-      <section id={id} aria-label={label} className={cx("flex w-full flex-col gap-10 px-4 py-8 sm:px-sheet-pad lg:flex-row", className)}>
+      <section
+        id={id}
+        aria-label={label}
+        className={cx(
+          "flex w-full flex-col gap-10 px-4 py-8 sm:px-sheet-pad lg:flex-row",
+          className,
+        )}
+      >
         {children}
       </section>
       {!last && <RuleH />}
@@ -30,9 +66,25 @@ export function Section({ children, className, id, label, last = false }: { chil
 }
 
 /** A column inside a section; `w` fixes its width on wide screens, else it takes what is left. */
-export function Col({ children, w, className }: { children: ReactNode; w?: number; className?: string }) {
+export function Col({
+  children,
+  w,
+  className,
+}: {
+  children: ReactNode;
+  w?: number;
+  className?: string;
+}) {
   return (
-    <div className={cx("flex min-w-0 flex-col gap-5", !w && "flex-1 lg:min-w-[240px]", w ? "max-w-full lg:shrink lg:basis-(--col-w)" : false, className)} style={w ? ({ "--col-w": `${w}px` } as CSSProperties) : undefined}>
+    <div
+      className={cx(
+        "flex min-w-0 flex-col gap-5",
+        !w && "flex-1 lg:min-w-[240px]",
+        w ? "max-w-full lg:shrink lg:basis-(--col-w)" : false,
+        className,
+      )}
+      style={w ? ({ "--col-w": `${w}px` } as CSSProperties) : undefined}
+    >
       {children}
     </div>
   );
@@ -54,7 +106,21 @@ export function Columns({ children, className }: { children: ReactNode; classNam
 }
 
 /** A section's head: the title and its control share one 26 px line, and one line under both says what is counted. */
-export function SecHead({ title, sub, right, count, level = 2, id }: { title: ReactNode; sub?: ReactNode; right?: ReactNode; count?: number | string; level?: 2 | 3; id?: string }) {
+export function SecHead({
+  title,
+  sub,
+  right,
+  count,
+  level = 2,
+  id,
+}: {
+  title: ReactNode;
+  sub?: ReactNode;
+  right?: ReactNode;
+  count?: number | string;
+  level?: 2 | 3;
+  id?: string;
+}) {
   const H = level === 2 ? "h2" : "h3";
   return (
     <div className="flex w-full flex-col gap-0.5">
@@ -72,12 +138,31 @@ export function SecHead({ title, sub, right, count, level = 2, id }: { title: Re
   );
 }
 
-export type LedgerRowSpec = { label: ReactNode; value: ReactNode; aux?: ReactNode; explain?: string };
+export type LedgerRowSpec = {
+  label: ReactNode;
+  value: ReactNode;
+  aux?: ReactNode;
+  explain?: string;
+};
 
 /** The figures that open a screen: a label with a purple square, the one hero figure, a delta, then the rows that are the chart's other views. */
-export function Ledger({ label, figure, below, rows, className }: { label: ReactNode; figure: ReactNode; below?: ReactNode; rows: readonly LedgerRowSpec[]; className?: string }) {
+export function Ledger({
+  label,
+  figure,
+  below,
+  rows,
+  className,
+}: {
+  label: ReactNode;
+  figure: ReactNode;
+  below?: ReactNode;
+  rows: readonly LedgerRowSpec[];
+  className?: string;
+}) {
   return (
-    <div className={cx("flex w-full shrink-0 flex-col justify-between gap-5 lg:w-ledger", className)}>
+    <div
+      className={cx("flex w-full shrink-0 flex-col justify-between gap-5 lg:w-ledger", className)}
+    >
       <div className="flex flex-col gap-1.5">
         <span className="flex h-[26px] items-center gap-1.5 t-body-m text-ink-2">
           <span aria-hidden className="size-2 rounded-[2px] bg-data" />
@@ -88,7 +173,10 @@ export function Ledger({ label, figure, below, rows, className }: { label: React
       </div>
       <dl className="m-0 flex flex-col">
         {rows.map((r, i) => (
-          <div key={i} className="flex h-[38px] items-center justify-between gap-3 border-t border-rule">
+          <div
+            key={i}
+            className="flex h-[38px] items-center justify-between gap-3 border-t border-rule"
+          >
             <dt className="flex items-center gap-1.5 t-body text-ink-2">
               {r.label}
               {r.explain && (
@@ -110,7 +198,21 @@ export function Ledger({ label, figure, below, rows, className }: { label: React
 }
 
 /** A screen's hero: the Ledger beside the one hero chart, sharing top and bottom, the chart ending in a footer row on the Ledger's last row. */
-export function Hero({ ledger, head, chart, foot, footRight, last = false }: { ledger: ReactNode; head?: ReactNode; chart: ReactNode; foot?: ReactNode; footRight?: ReactNode; last?: boolean }) {
+export function Hero({
+  ledger,
+  head,
+  chart,
+  foot,
+  footRight,
+  last = false,
+}: {
+  ledger: ReactNode;
+  head?: ReactNode;
+  chart: ReactNode;
+  foot?: ReactNode;
+  footRight?: ReactNode;
+  last?: boolean;
+}) {
   return (
     <Section last={last} className="lg:items-stretch">
       {ledger}
@@ -135,12 +237,39 @@ export function Hero({ ledger, head, chart, foot, footRight, last = false }: { l
 
 /** A table's head row: 28 high, labels in grey. */
 export function Th({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cx("flex h-7 w-full items-center gap-4 px-2 t-th text-ink-3", className)}>{children}</div>;
+  return (
+    <div className={cx("flex h-7 w-full items-center gap-4 px-2 t-th text-ink-3", className)}>
+      {children}
+    </div>
+  );
 }
 
 /** A table row: 44 high (36 when small), 8 px side padding so a highlight can fill, tinted when it is yours. */
-export function Tr({ children, small = false, you = false, href, onClick, className, selected }: { children: ReactNode; small?: boolean; you?: boolean; href?: string; onClick?: () => void; className?: string; selected?: boolean }) {
-  const cls = cx("flex w-full items-center gap-4 px-2 text-start", small ? "min-h-9" : "min-h-11", you && "bg-brand-50", selected && "bg-sunken", (href || onClick) && "row-hover cursor-pointer rounded-md no-underline text-inherit", className);
+export function Tr({
+  children,
+  small = false,
+  you = false,
+  href,
+  onClick,
+  className,
+  selected,
+}: {
+  children: ReactNode;
+  small?: boolean;
+  you?: boolean;
+  href?: string;
+  onClick?: () => void;
+  className?: string;
+  selected?: boolean;
+}) {
+  const cls = cx(
+    "flex w-full items-center gap-4 px-2 text-start",
+    small ? "min-h-9" : "min-h-11",
+    you && "bg-brand-50",
+    selected && "bg-sunken",
+    (href || onClick) && "row-hover cursor-pointer rounded-md no-underline text-inherit",
+    className,
+  );
   if (href)
     return (
       <a href={href} className={cls}>
@@ -157,15 +286,31 @@ export function Tr({ children, small = false, you = false, href, onClick, classN
 }
 
 /** Rows with a rule between each two only: none above the first, none under the last. */
-export function Rows({ children, className, label }: { children: ReactNode; className?: string; label?: string }) {
+export function Rows({
+  children,
+  className,
+  label,
+}: {
+  children: ReactNode;
+  className?: string;
+  label?: string;
+}) {
   return (
-    <div role={label ? "list" : undefined} aria-label={label} className={cx("flex w-full flex-col [&>*+*]:border-t [&>*+*]:border-rule", className)}>
+    <div
+      role={label ? "list" : undefined}
+      aria-label={label}
+      className={cx("flex w-full flex-col [&>*+*]:border-t [&>*+*]:border-rule", className)}
+    >
       {label
         ? Children.toArray(children).map((child, i) =>
             isValidElement<{ role?: string }>(child) && child.props.role === "listitem" ? (
               child
             ) : (
-              <div role="listitem" key={isValidElement(child) && child.key !== null ? child.key : i} className="flex w-full flex-col">
+              <div
+                role="listitem"
+                key={isValidElement(child) && child.key !== null ? child.key : i}
+                className="flex w-full flex-col"
+              >
                 {child}
               </div>
             ),
@@ -176,9 +321,29 @@ export function Rows({ children, className, label }: { children: ReactNode; clas
 }
 
 /** A cell with a fixed width, numbers right-aligned. */
-export function Cell({ children, w, num = false, className, grow = false }: { children?: ReactNode; w?: number; num?: boolean; className?: string; grow?: boolean }) {
+export function Cell({
+  children,
+  w,
+  num = false,
+  className,
+  grow = false,
+}: {
+  children?: ReactNode;
+  w?: number;
+  num?: boolean;
+  className?: string;
+  grow?: boolean;
+}) {
   return (
-    <span className={cx("flex min-w-0 items-center", num && "justify-end text-end tabular-nums", grow && "flex-1", className)} style={w ? { width: w, flexShrink: 0 } : undefined}>
+    <span
+      className={cx(
+        "flex min-w-0 items-center",
+        num && "justify-end text-end tabular-nums",
+        grow && "flex-1",
+        className,
+      )}
+      style={w ? { width: w, flexShrink: 0 } : undefined}
+    >
       {children}
     </span>
   );
@@ -208,7 +373,15 @@ export function GroupHead({ children, right }: { children: ReactNode; right?: Re
 }
 
 /** A reading: a figure with its label under it. */
-export function Reading({ label, value, aux }: { label: ReactNode; value: ReactNode; aux?: ReactNode }) {
+export function Reading({
+  label,
+  value,
+  aux,
+}: {
+  label: ReactNode;
+  value: ReactNode;
+  aux?: ReactNode;
+}) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <span className="t-figure-m text-ink">{value}</span>

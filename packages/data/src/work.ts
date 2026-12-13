@@ -45,20 +45,36 @@ export type WorkGate = {
 export const isWorkGate = (read: Work | WorkGate): read is WorkGate => "gate" in read;
 
 const dayWords = (days: string[]) => {
-  const long = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const long = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
   const named = days.slice(0, 3).map((d) => long.format(new Date(`${d}T00:00:00Z`)));
-  return days.length > 3 ? `${named.join(", ")} and ${days.length - 3} more days` : named.join(" and ");
+  return days.length > 3
+    ? `${named.join(", ")} and ${days.length - 3} more days`
+    : named.join(" and ");
 };
 
 /** What GitHub could not list in full, in words, or null when the Proof of Work is complete. */
 export function cappedWords(capped: WorkCapped | undefined): string | null {
   const parts: string[] = [];
-  if (capped?.prDays.length) parts.push(`On ${dayWords(capped.prDays)}, more than 1,000 pull requests were merged in a single day, and GitHub's search lists at most 1,000 of them.`);
-  if (capped?.repositoryDays.length) parts.push(`On ${dayWords(capped.repositoryDays)}, commits went into more than 100 repositories in a single day, and GitHub lists at most 100 of them.`);
+  if (capped?.prDays.length)
+    parts.push(
+      `On ${dayWords(capped.prDays)}, more than 1,000 pull requests were merged in a single day, and GitHub's search lists at most 1,000 of them.`,
+    );
+  if (capped?.repositoryDays.length)
+    parts.push(
+      `On ${dayWords(capped.repositoryDays)}, commits went into more than 100 repositories in a single day, and GitHub lists at most 100 of them.`,
+    );
   return parts.length > 0 ? parts.join(" ") : null;
 }
 
-export type WorkMonth = { month: string; repositories: { repo: string; private: boolean; items: WorkItem[] }[] };
+export type WorkMonth = {
+  month: string;
+  repositories: { repo: string; private: boolean; items: WorkItem[] }[];
+};
 
 /** A Proof of Work's items by month, newest first, and within a month by repository, busiest first. */
 export function groupWork(items: WorkItem[]): WorkMonth[] {
@@ -74,7 +90,13 @@ export function groupWork(items: WorkItem[]): WorkMonth[] {
     .map(([month, repos]) => ({
       month,
       repositories: [...repos.entries()]
-        .map(([repo, list]) => ({ repo, private: list.some((i) => i.private), items: list.sort((a, b) => (a.kind === b.kind ? (a.at < b.at ? 1 : -1) : a.kind === "pr" ? -1 : 1)) }))
+        .map(([repo, list]) => ({
+          repo,
+          private: list.some((i) => i.private),
+          items: list.sort((a, b) =>
+            a.kind === b.kind ? (a.at < b.at ? 1 : -1) : a.kind === "pr" ? -1 : 1,
+          ),
+        }))
         .sort((a, b) => b.items.length - a.items.length || (a.repo < b.repo ? -1 : 1)),
     }));
 }
@@ -91,7 +113,15 @@ export function workTotals(items: WorkItem[]) {
   };
 }
 
-export type WorkKind = "feature" | "fix" | "docs" | "refactor" | "test" | "perf" | "chore" | "other";
+export type WorkKind =
+  | "feature"
+  | "fix"
+  | "docs"
+  | "refactor"
+  | "test"
+  | "perf"
+  | "chore"
+  | "other";
 
 export const WORK_KINDS: { kind: WorkKind; label: string; short: string }[] = [
   { kind: "feature", label: "Features and improvements", short: "Features" },
@@ -126,13 +156,31 @@ const CONVENTIONAL: Record<string, WorkKind> = {
 };
 
 const WORDS: [WorkKind, RegExp][] = [
-  ["chore", /^(dev|develop|development|main|master|staging|stage|prod|production|release|next|beta)$|^(sync|merge) .*\b(into|to|with) (main|master|dev|develop|staging|production)\b/],
-  ["test", /^(tests?|testing|specs?)\b|\b(add|adds|added|more|write|improve)\s+(unit |e2e |integration |end-to-end )?tests?\b|\btests? for\b|\bin (the )?.*tests$/],
-  ["docs", /^(docs?|documentation|readme|document)\b|\b(readme|documentation|docs|guide|changelog)\b/],
-  ["chore", /^(bump|upgrade|chore|release|merge|lint|format|deps|dependencies|checkpoint|wip|v?\d+\.\d+)\b|\bdependenc(y|ies)\b|\b(flake|lockfile|lock file) update\b|^update (deps|lockfile|lock file|the lockfile|flake)\b|\bci\b/],
+  [
+    "chore",
+    /^(dev|develop|development|main|master|staging|stage|prod|production|release|next|beta)$|^(sync|merge) .*\b(into|to|with) (main|master|dev|develop|staging|production)\b/,
+  ],
+  [
+    "test",
+    /^(tests?|testing|specs?)\b|\b(add|adds|added|more|write|improve)\s+(unit |e2e |integration |end-to-end )?tests?\b|\btests? for\b|\bin (the )?.*tests$/,
+  ],
+  [
+    "docs",
+    /^(docs?|documentation|readme|document)\b|\b(readme|documentation|docs|guide|changelog)\b/,
+  ],
+  [
+    "chore",
+    /^(bump|upgrade|chore|release|merge|lint|format|deps|dependencies|checkpoint|wip|v?\d+\.\d+)\b|\bdependenc(y|ies)\b|\b(flake|lockfile|lock file) update\b|^update (deps|lockfile|lock file|the lockfile|flake)\b|\bci\b/,
+  ],
   ["perf", /^(perf|speed up|optimi[sz]e)|\b(performance|faster|speed up)\b/],
-  ["fix", /^(fix|fixes|fixed|fixing|bugfix|hotfix|resolve[sd]?|correct|repair|patch|prevent|handle|avoid|stop|restore|revert|harden|guard|stabili[sz]e|retry|recover)\b|\bbugs?\b|\bcrash|\bbroken\b/],
-  ["refactor", /^(refactor|rename|move|moved|clean|cleanup|simplify|extract|reorgani[sz]e|restructure|reshape|split|consolidate|unify|remove|delete|drop|replace|migrate|convert|tidy|rework|rewrite|reduce|isolate)\b/],
+  [
+    "fix",
+    /^(fix|fixes|fixed|fixing|bugfix|hotfix|resolve[sd]?|correct|repair|patch|prevent|handle|avoid|stop|restore|revert|harden|guard|stabili[sz]e|retry|recover)\b|\bbugs?\b|\bcrash|\bbroken\b/,
+  ],
+  [
+    "refactor",
+    /^(refactor|rename|move|moved|clean|cleanup|simplify|extract|reorgani[sz]e|restructure|reshape|split|consolidate|unify|remove|delete|drop|replace|migrate|convert|tidy|rework|rewrite|reduce|isolate)\b/,
+  ],
   [
     "feature",
     /^(add|adds|added|adding|implement|introduce|support|create|new|enable|allow|build|show|let|expose|improve|enhance|display|initial|init|redesign|use|make|give|keep|run|route|integrate|serve|load|read|resume|sync|default|filter|stage|cap|limit|restrict|authenticate|reason|stagger|set|switch|wire|connect|ship|launch|track|render|generate|publish|deploy|upload|accept|require|prefer|open|start|store|save|send|return|provide|update|polish|teach|turn|count|draw|list|link|search|share|ask|warn|explain|plan)\b|\bupdate$/,
@@ -141,7 +189,10 @@ const WORDS: [WorkKind, RegExp][] = [
 
 /** What kind of work a pull request or commit is, from its conventional prefix ("feat:", "fix(ui):") or else the words of its title. */
 export function kindOf(title: string): WorkKind {
-  let clean = title.replace(/^[^A-Za-z0-9[(]+/, "").replace(/^\[([^\]]+)\]\s*/, "$1: ").trim();
+  let clean = title
+    .replace(/^[^A-Za-z0-9[(]+/, "")
+    .replace(/^\[([^\]]+)\]\s*/, "$1: ")
+    .trim();
   const head = /^([A-Za-z]+)(\([^)]*\))?!?:\s/.exec(clean);
   const prefix = head?.[1]?.toLowerCase();
   if (prefix && CONVENTIONAL[prefix]) return CONVENTIONAL[prefix];
@@ -151,7 +202,15 @@ export function kindOf(title: string): WorkKind {
   return WORDS.find(([, re]) => re.test(text))?.[0] ?? "other";
 }
 
-export type WorkRepository = { repo: string; private: boolean; prs: number; commits: number; additions: number; deletions: number; items: number };
+export type WorkRepository = {
+  repo: string;
+  private: boolean;
+  prs: number;
+  commits: number;
+  additions: number;
+  deletions: number;
+  items: number;
+};
 
 export type WorkSummary = {
   totals: ReturnType<typeof workTotals>;
@@ -171,7 +230,15 @@ export function workSummary(items: WorkItem[]): WorkSummary {
   for (const i of items) {
     const k = kindOf(i.title);
     counts.set(k, (counts.get(k) ?? 0) + 1);
-    const r = repos.get(i.repo) ?? { repo: i.repo, private: false, prs: 0, commits: 0, additions: 0, deletions: 0, items: 0 };
+    const r = repos.get(i.repo) ?? {
+      repo: i.repo,
+      private: false,
+      prs: 0,
+      commits: 0,
+      additions: 0,
+      deletions: 0,
+      items: 0,
+    };
     r.private ||= i.private;
     r.items++;
     if (i.kind === "pr") {
@@ -185,9 +252,16 @@ export function workSummary(items: WorkItem[]): WorkSummary {
   return {
     totals: workTotals(items),
     activeDays: new Set(items.map((i) => i.at.slice(0, 10))).size,
-    kinds: WORK_KINDS.map(({ kind, label, short }) => ({ kind, label, short, count: counts.get(kind) ?? 0, share: (counts.get(kind) ?? 0) / total }))
-      .filter((k) => k.count > 0),
-    repositories: [...repos.values()].sort((a, b) => b.items - a.items || (a.repo < b.repo ? -1 : 1)),
+    kinds: WORK_KINDS.map(({ kind, label, short }) => ({
+      kind,
+      label,
+      short,
+      count: counts.get(kind) ?? 0,
+      share: (counts.get(kind) ?? 0) / total,
+    })).filter((k) => k.count > 0),
+    repositories: [...repos.values()].sort(
+      (a, b) => b.items - a.items || (a.repo < b.repo ? -1 : 1),
+    ),
     highlights: items
       .filter((i) => i.kind === "pr" && !LOW.has(kindOf(i.title)))
       .sort((a, b) => size(b) - size(a))
@@ -196,7 +270,11 @@ export function workSummary(items: WorkItem[]): WorkSummary {
 }
 
 /** The most telling items of one kind of work: merged pull requests, biggest first, then commits, newest first. */
-export function notable(items: WorkItem[], kind: WorkKind, count: number): { shown: WorkItem[]; total: number } {
+export function notable(
+  items: WorkItem[],
+  kind: WorkKind,
+  count: number,
+): { shown: WorkItem[]; total: number } {
   const all = items.filter((i) => kindOf(i.title) === kind);
   const prs = all.filter((i) => i.kind === "pr").sort((a, b) => size(b) - size(a));
   const commits = all.filter((i) => i.kind === "commit").sort((a, b) => (a.at < b.at ? 1 : -1));
@@ -215,9 +293,19 @@ export function inFilter(item: { repo: string }, filter: string | null): boolean
 export function periodWords(from: string, to: string): string {
   const a = new Date(`${from}T00:00:00Z`);
   const b = new Date(`${to}T00:00:00Z`);
-  const long = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const long = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
   const sameYear = a.getUTCFullYear() === b.getUTCFullYear();
-  const first = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }), timeZone: "UTC" }).format(a);
+  const first = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "long",
+    ...(sameYear ? {} : { year: "numeric" }),
+    timeZone: "UTC",
+  }).format(a);
   return `${first} to ${long.format(b)}`;
 }
 
@@ -232,10 +320,13 @@ export function leadingKinds(summary: WorkSummary): string | null {
 }
 
 /** A share as a whole percentage, and "<1%" for a share too small to round to one. */
-export const percent = (share: number) => (share > 0 && share < 0.005 ? "<1%" : `${Math.round(share * 100)}%`);
+export const percent = (share: number) =>
+  share > 0 && share < 0.005 ? "<1%" : `${Math.round(share * 100)}%`;
 
-const n = (count: number, one: string, more: string) => `${count.toLocaleString("en-US")} ${count === 1 ? one : more}`;
-const signed = (a: number, d: number) => `+${a.toLocaleString("en-US")} −${d.toLocaleString("en-US")}`;
+const n = (count: number, one: string, more: string) =>
+  `${count.toLocaleString("en-US")} ${count === 1 ? one : more}`;
+const signed = (a: number, d: number) =>
+  `+${a.toLocaleString("en-US")} −${d.toLocaleString("en-US")}`;
 const NOTABLE = 8;
 
 /** A Proof of Work as Markdown, for a client or a self-review: a summary first, then the notable work by kind, then every item by month. */
@@ -244,9 +335,19 @@ export function workMarkdown(work: Work, site: string): string {
   const t = s.totals;
   const lead = leadingKinds(s);
   const where = work.filter ? `Only in ${work.filter}` : "Everywhere on GitHub";
-  const lines = [`# Proof of Work: ${work.name ?? work.login} (@${work.login})`, "", `**${periodWords(work.from, work.to)}** · ${where}${work.scope === "self" ? " · includes private work" : ""}`, ""];
+  const lines = [
+    `# Proof of Work: ${work.name ?? work.login} (@${work.login})`,
+    "",
+    `**${periodWords(work.from, work.to)}** · ${where}${work.scope === "self" ? " · includes private work" : ""}`,
+    "",
+  ];
   if (work.items.length === 0) {
-    lines.push("Nothing merged or committed in this period.", "", `Made with commitscape: ${site}/u/${work.login}/work`, "");
+    lines.push(
+      "Nothing merged or committed in this period.",
+      "",
+      `Made with commitscape: ${site}/u/${work.login}/work`,
+      "",
+    );
     return lines.join("\n");
   }
   lines.push(
@@ -260,32 +361,53 @@ export function workMarkdown(work: Work, site: string): string {
     "",
     "| Kind | Items | Share |",
     "|---|---:|---:|",
-    ...s.kinds.map((k) => `| ${k.label} | ${k.count.toLocaleString("en-US")} | ${percent(k.share)} |`),
+    ...s.kinds.map(
+      (k) => `| ${k.label} | ${k.count.toLocaleString("en-US")} | ${percent(k.share)} |`,
+    ),
     "",
     "## Top repositories",
     "",
     "| Repository | Pull requests | Commits | Lines merged |",
     "|---|---:|---:|---:|",
-    ...s.repositories.slice(0, 8).map((r) => `| ${r.repo}${r.private ? " (private)" : ""} | ${r.prs} | ${r.commits} | ${r.prs ? signed(r.additions, r.deletions) : "—"} |`),
+    ...s.repositories
+      .slice(0, 8)
+      .map(
+        (r) =>
+          `| ${r.repo}${r.private ? " (private)" : ""} | ${r.prs} | ${r.commits} | ${r.prs ? signed(r.additions, r.deletions) : "—"} |`,
+      ),
     "",
   );
   if (s.highlights.length > 0) {
     lines.push("## Biggest contributions", "");
-    s.highlights.forEach((i, at) => lines.push(`${at + 1}. [#${i.number} ${escapeMd(i.title)}](${i.url}) in ${i.repo}, ${signed(i.additions ?? 0, i.deletions ?? 0)}, merged ${i.at.slice(0, 10)}`));
+    s.highlights.forEach((i, at) =>
+      lines.push(
+        `${at + 1}. [#${i.number} ${escapeMd(i.title)}](${i.url}) in ${i.repo}, ${signed(i.additions ?? 0, i.deletions ?? 0)}, merged ${i.at.slice(0, 10)}`,
+      ),
+    );
     lines.push("");
   }
   lines.push("## By kind of work", "");
   for (const k of s.kinds) {
     const { shown, total } = notable(work.items, k.kind, LOW.has(k.kind) ? 3 : NOTABLE);
-    lines.push(`### ${k.label} (${total.toLocaleString("en-US")})`, "", ...shown.map((i) => `- ${itemLine(i)} · ${i.repo}`));
-    if (total > shown.length) lines.push(`- …and ${n(total - shown.length, "more", "more")}, in the appendix`);
+    lines.push(
+      `### ${k.label} (${total.toLocaleString("en-US")})`,
+      "",
+      ...shown.map((i) => `- ${itemLine(i)} · ${i.repo}`),
+    );
+    if (total > shown.length)
+      lines.push(`- …and ${n(total - shown.length, "more", "more")}, in the appendix`);
     lines.push("");
   }
   lines.push("## Appendix: everything, by month", "");
   for (const m of groupWork(work.items)) {
     lines.push(`### ${monthName(m.month)}`, "");
     for (const r of m.repositories) {
-      lines.push(`#### ${r.repo}${r.private ? " (private)" : ""}`, "", ...r.items.map((i) => `- ${itemLine(i)}`), "");
+      lines.push(
+        `#### ${r.repo}${r.private ? " (private)" : ""}`,
+        "",
+        ...r.items.map((i) => `- ${itemLine(i)}`),
+        "",
+      );
     }
   }
   const capped = cappedWords(work.capped);
@@ -295,7 +417,9 @@ export function workMarkdown(work: Work, site: string): string {
 }
 
 function itemLine(i: WorkItem): string {
-  return i.kind === "pr" ? `[#${i.number} ${escapeMd(i.title)}](${i.url}), merged ${i.at.slice(0, 10)}, ${signed(i.additions ?? 0, i.deletions ?? 0)}` : `[\`${(i.sha ?? "").slice(0, 7)}\`](${i.url}) ${escapeMd(i.title)}, ${i.at.slice(0, 10)}${i.additions === null ? "" : `, ${signed(i.additions, i.deletions ?? 0)}`}`;
+  return i.kind === "pr"
+    ? `[#${i.number} ${escapeMd(i.title)}](${i.url}), merged ${i.at.slice(0, 10)}, ${signed(i.additions ?? 0, i.deletions ?? 0)}`
+    : `[\`${(i.sha ?? "").slice(0, 7)}\`](${i.url}) ${escapeMd(i.title)}, ${i.at.slice(0, 10)}${i.additions === null ? "" : `, ${signed(i.additions, i.deletions ?? 0)}`}`;
 }
 
 /** A Proof of Work's numbers in one sentence. */
@@ -305,7 +429,11 @@ export function workSentence(items: WorkItem[]): string {
 }
 
 export function monthName(month: string): string {
-  return new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+  return new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-GB", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 }
 
 function escapeMd(text: string): string {
@@ -324,7 +452,10 @@ export type Period = (typeof PERIODS)[number][0];
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 /** A named period's first and last day, on UTC's calendar, from today. */
-export function periodDates(period: Period, today: Date = new Date()): { from: string; to: string } {
+export function periodDates(
+  period: Period,
+  today: Date = new Date(),
+): { from: string; to: string } {
   const y = today.getUTCFullYear();
   const m = today.getUTCMonth();
   const day = (yy: number, mm: number, dd: number) => new Date(Date.UTC(yy, mm, dd));

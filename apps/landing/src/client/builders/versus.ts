@@ -23,10 +23,36 @@ export const scene: Scene = {
       const win = row.querySelector("[data-win]");
       count(tl, a, r.a, 0, "out", { format: short, suffix: r.unit, duration: DURATION.base });
       count(tl, b, r.b, 0, "out", { format: short, suffix: r.unit, duration: DURATION.base });
-      tl.fromTo(pair, { scaleX: 0 }, { scaleX: 1, duration: DURATION.scene, ease: GSAP_EASE.out, immediateRender: false }, at);
-      count(tl, a, 0, r.a, at, { format: short, suffix: r.unit, duration: DURATION.scene, prime: false });
-      count(tl, b, 0, r.b, at, { format: short, suffix: r.unit, duration: DURATION.scene, prime: false });
-      tl.fromTo(win ?? {}, { scale: 0, opacity: 0 }, { scale: 1, opacity: 1, duration: DURATION.base, ease: GSAP_EASE.pop, immediateRender: false }, `${at}+=${DURATION.scene - DURATION.fast}`);
+      tl.fromTo(
+        pair,
+        { scaleX: 0 },
+        { scaleX: 1, duration: DURATION.scene, ease: GSAP_EASE.out, immediateRender: false },
+        at,
+      );
+      count(tl, a, 0, r.a, at, {
+        format: short,
+        suffix: r.unit,
+        duration: DURATION.scene,
+        prime: false,
+      });
+      count(tl, b, 0, r.b, at, {
+        format: short,
+        suffix: r.unit,
+        duration: DURATION.scene,
+        prime: false,
+      });
+      tl.fromTo(
+        win ?? {},
+        { scale: 0, opacity: 0 },
+        {
+          scale: 1,
+          opacity: 1,
+          duration: DURATION.base,
+          ease: GSAP_EASE.pop,
+          immediateRender: false,
+        },
+        `${at}+=${DURATION.scene - DURATION.fast}`,
+      );
     });
   },
   options: { still: "shown", repeatDelay: 0 },

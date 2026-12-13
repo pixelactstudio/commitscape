@@ -30,7 +30,11 @@ async function layoutShift(page: Page): Promise<number> {
       new Promise<number>((done) => {
         let total = 0;
         new PerformanceObserver((list) => {
-          for (const e of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[]) if (!e.hadRecentInput) total += e.value;
+          for (const e of list.getEntries() as (PerformanceEntry & {
+            value: number;
+            hadRecentInput: boolean;
+          })[])
+            if (!e.hadRecentInput) total += e.value;
         }).observe({ type: "layout-shift", buffered: true });
         setTimeout(() => done(total), 500);
       }),
@@ -40,12 +44,16 @@ async function layoutShift(page: Page): Promise<number> {
 test.beforeAll(async ({ browser, request }) => {
   const page = await browser.newPage();
   await page.goto("/gh/acme/ownership");
-  await expect.poll(async () => (await request.get("/gh/acme/ownership")).text(), { timeout: 30_000 }).toContain("Alice Example");
+  await expect
+    .poll(async () => (await request.get("/gh/acme/ownership")).text(), { timeout: 30_000 })
+    .toContain("Alice Example");
   await page.close();
 });
 
 for (const [name, path] of PAGES) {
-  test(`${path} draws on the server, moves less than 0.05, and asks nothing again after hydration`, async ({ page }) => {
+  test(`${path} draws on the server, moves less than 0.05, and asks nothing again after hydration`, async ({
+    page,
+  }) => {
     const after: string[] = [];
     let loaded = false;
     page.on("request", (r) => {
@@ -66,11 +74,22 @@ for (const [name, path] of PAGES) {
   });
 }
 
-test("the theme chosen is drawn by the server, so the page never flashes the other one", async ({ page, request }) => {
-  const html = await (await request.get("/privacy", { headers: { cookie: "commitscape-theme=dark" } })).text();
+test("the theme chosen is drawn by the server, so the page never flashes the other one", async ({
+  page,
+  request,
+}) => {
+  const html = await (
+    await request.get("/privacy", { headers: { cookie: "commitscape-theme=dark" } })
+  ).text();
   expect(html).toMatch(/<html[^>]*data-theme="dark"/);
   expect(html).toContain("@layer astryx-theme");
-  await page.context().addCookies([{ name: "commitscape-theme", value: "dark", url: `http://127.0.0.1:${process.env.SITE_PORT ?? 8790}/` }]);
+  await page.context().addCookies([
+    {
+      name: "commitscape-theme",
+      value: "dark",
+      url: `http://127.0.0.1:${process.env.SITE_PORT ?? 8790}/`,
+    },
+  ]);
   const styles: string[] = [];
   page.on("console", (m) => styles.push(m.text()));
   await page.goto("/privacy");

@@ -11,7 +11,10 @@ export async function allow(db: Db, limit: Limit, address: string): Promise<bool
   const [row] = await db
     .insert(schema.rateLimits)
     .values({ key, count: 1, until: (window + 1) * limit.seconds })
-    .onConflictDoUpdate({ target: schema.rateLimits.key, set: { count: sql`${schema.rateLimits.count} + 1` } })
+    .onConflictDoUpdate({
+      target: schema.rateLimits.key,
+      set: { count: sql`${schema.rateLimits.count} + 1` },
+    })
     .returning({ count: schema.rateLimits.count });
   return (row?.count ?? 1) <= limit.max;
 }

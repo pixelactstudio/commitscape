@@ -13,16 +13,33 @@ const ICONS = [FileText, BriefcaseBusiness, AtSign];
 export function HeroCards() {
   return (
     <div data-hero-box className="relative mx-auto w-full max-w-136">
-      <div data-scene="hero" className="hero-cards relative aspect-[1.02] w-full" role="group" aria-label="Cards made for gaearon">
+      <div
+        data-scene="hero"
+        className="hero-cards relative aspect-[1.02] w-full"
+        role="group"
+        aria-label="Cards made for gaearon"
+      >
         {HERO_CARDS.map((c, i) => {
           const Glyph = ICONS[i] ?? FileText;
           return (
-            <div key={c.src} data-hero-slot className={`rise absolute ${c.place}`} style={{ zIndex: i + 1, animationDelay: `${(i + 2) * 60}ms` }}>
+            <div
+              key={c.src}
+              data-hero-slot
+              className={`rise absolute ${c.place}`}
+              style={{ zIndex: i + 1, animationDelay: `${(i + 2) * 60}ms` }}
+            >
               <div data-hero-layer data-depth={c.depth}>
-                <div data-hero-card className="hero-card relative" style={{ transform: `rotate(${c.turn}deg)` }}>
+                <div
+                  data-hero-card
+                  className="hero-card relative"
+                  style={{ transform: `rotate(${c.turn}deg)` }}
+                >
                   <ThemedCard src={c.src} alt={c.alt} width={c.width} height={c.height} eager />
                   <span data-hero-chip aria-hidden className={`hero-chip absolute ${c.chipPlace}`}>
-                    <Chip icon={<Glyph size={ICON.xs} className="text-brand" />} className="shadow-md">
+                    <Chip
+                      icon={<Glyph size={ICON.xs} className="text-brand" />}
+                      className="shadow-md"
+                    >
                       {c.chip}
                     </Chip>
                   </span>

@@ -22,13 +22,18 @@ export function withSettings(html: string, settings: LandingSettings): string {
 async function page(request: Request, env: Env, key: string): Promise<Response> {
   const asked = new Headers(request.headers);
   for (const h of CONDITIONAL) asked.delete(h);
-  const stored = await env.ASSETS.fetch(new Request(request.url, { method: request.method, headers: asked }));
+  const stored = await env.ASSETS.fetch(
+    new Request(request.url, { method: request.method, headers: asked }),
+  );
   if (!stored.ok || !stored.headers.get("content-type")?.includes("text/html")) return stored;
   const headers = new Headers(stored.headers);
   for (const h of ["content-length", "etag", "last-modified"]) headers.delete(h);
   headers.set("cache-control", "private, no-cache");
   headers.set("vary", "cookie");
-  const body = request.method === "HEAD" ? null : withSettings(await stored.text(), settingsFor(request.headers, key));
+  const body =
+    request.method === "HEAD"
+      ? null
+      : withSettings(await stored.text(), settingsFor(request.headers, key));
   return new Response(body, { status: stored.status, headers });
 }
 
@@ -36,7 +41,14 @@ export default {
   async fetch(request, env): Promise<Response> {
     const { pathname } = new URL(request.url);
     const key = env.POSTHOG_KEY?.trim();
-    if (pathname.startsWith(`${INGEST}/`)) return key ? ingest(request, { apiHost: env.POSTHOG_HOST?.trim() || DEFAULT_HOST, countryHeader: "cf-ipcountry", addressHeader: "x-forwarded-for" }) : new Response(null, { status: 404 });
+    if (pathname.startsWith(`${INGEST}/`))
+      return key
+        ? ingest(request, {
+            apiHost: env.POSTHOG_HOST?.trim() || DEFAULT_HOST,
+            countryHeader: "cf-ipcountry",
+            addressHeader: "x-forwarded-for",
+          })
+        : new Response(null, { status: 404 });
     if (!key) return env.ASSETS.fetch(request);
     return page(request, env, key);
   },

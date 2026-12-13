@@ -4,7 +4,37 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Building2, Check, Info, Link2, Lock, MapPin, Minus, Share, Swords } from "lucide-react";
 import { isLogin, PRODUCT, type Identity, type Profile } from "@commitscape/data";
 import { compact, grouped } from "@commitscape/ui";
-import { Avatar, Badge, Button, Cell, Col, Delta, Fact, GitHubMark, GroupHead, Ledger, Meter, MoreLink, RepoCell, Rows, SecHead, Section, SectionState, Segmented, Signed, Skel, SkelBars, SkelLedger, SkelRows, Swatch, Th, TimeColumns, Tr, langColour, type Bar } from "@commitscape/ui/sheet";
+import {
+  Avatar,
+  Badge,
+  Button,
+  Cell,
+  Col,
+  Delta,
+  Fact,
+  GitHubMark,
+  GroupHead,
+  Ledger,
+  Meter,
+  MoreLink,
+  RepoCell,
+  Rows,
+  SecHead,
+  Section,
+  SectionState,
+  Segmented,
+  Signed,
+  Skel,
+  SkelBars,
+  SkelLedger,
+  SkelRows,
+  Swatch,
+  Th,
+  TimeColumns,
+  Tr,
+  langColour,
+  type Bar,
+} from "@commitscape/ui/sheet";
 import { Section as Part } from "#/components/Boundary";
 import { YouSpace } from "#/components/YouSpace";
 import { YouWindow } from "#/components/YouWindow";
@@ -12,7 +42,16 @@ import { useYouSpan, youSearch, type YouSpan } from "#/lib/you-span";
 import { CommitClock } from "#/components/you/Clock";
 import { beforeIn, daysIn, nextAchievements } from "#/components/you/days";
 import { startBuild } from "#/functions/repos";
-import { engineQuery, fullProfileQuery, liveEngineQuery, profileLookupQuery, profileQuery, standingsQuery, traitsQuery, youWindowQuery } from "#/lib/queries";
+import {
+  engineQuery,
+  fullProfileQuery,
+  liveEngineQuery,
+  profileLookupQuery,
+  profileQuery,
+  standingsQuery,
+  traitsQuery,
+  youWindowQuery,
+} from "#/lib/queries";
 import { useHydrated } from "#/lib/hydrated";
 import { useRemember } from "#/lib/recent";
 import { useToast } from "#/lib/toast";
@@ -35,10 +74,15 @@ export const Route = createFileRoute("/u/$login")({
     return { lookup, origin: context.origin ?? "" };
   },
   head: ({ loaderData, params }) => {
-    const identity = loaderData?.lookup && "identity" in loaderData.lookup ? loaderData.lookup.identity : undefined;
+    const identity =
+      loaderData?.lookup && "identity" in loaderData.lookup
+        ? loaderData.lookup.identity
+        : undefined;
     const name = identity?.name ? `${identity.name} (@${identity.login})` : `@${params.login}`;
     const title = `${name} on ${PRODUCT}`;
-    const words = identity?.bio || `What ${identity?.name ?? params.login} has built, and how they stand next to the people they work with.`;
+    const words =
+      identity?.bio ||
+      `What ${identity?.name ?? params.login} has built, and how they stand next to the people they work with.`;
     return {
       meta: [
         { title },
@@ -47,7 +91,10 @@ export const Route = createFileRoute("/u/$login")({
         { property: "og:description", content: words },
         { property: "og:type", content: "profile" },
         { property: "og:url", content: `${loaderData?.origin ?? ""}/u/${params.login}` },
-        { property: "og:image", content: `${loaderData?.origin ?? ""}/api/cards/u/${params.login}/preview.png` },
+        {
+          property: "og:image",
+          content: `${loaderData?.origin ?? ""}/api/cards/u/${params.login}/preview.png`,
+        },
         { name: "twitter:card", content: "summary_large_image" },
       ],
     };
@@ -57,7 +104,10 @@ export const Route = createFileRoute("/u/$login")({
 
 type Words = { they: string; their: string; them: string; self: boolean };
 
-const wordsOf = (self: boolean): Words => (self ? { they: "you", their: "your", them: "you", self } : { they: "they", their: "their", them: "them", self });
+const wordsOf = (self: boolean): Words =>
+  self
+    ? { they: "you", their: "your", them: "you", self }
+    : { they: "they", their: "their", them: "them", self };
 
 function ProfilePage() {
   const { login } = Route.useParams();
@@ -70,10 +120,27 @@ function ProfilePage() {
       </Section>
     </YouSpace>
   );
-  if (lookup.status === "not_found" && !isLogin(login)) return missing("That is not a GitHub username", "GitHub usernames are letters, digits and single hyphens, up to 39 characters. Check the address, or search for them.");
-  if (lookup.status === "not_found") return missing(`No one called @${login}`, "GitHub has no person by that name. Check its spelling, or search for them.");
-  if (lookup.status === "hidden") return missing("This Profile is hidden", "This person has chosen to stay out of comparisons, so their Profile shows nothing.");
-  if (lookup.status === "organization") return missing(`${lookup.identity?.name ?? login} is an organisation`, "Profiles are about people. Its repositories, their Vitals and who keeps them going are on its organisation page.", { label: "Open the organisation", href: `/org/${login}` });
+  if (lookup.status === "not_found" && !isLogin(login))
+    return missing(
+      "That is not a GitHub username",
+      "GitHub usernames are letters, digits and single hyphens, up to 39 characters. Check the address, or search for them.",
+    );
+  if (lookup.status === "not_found")
+    return missing(
+      `No one called @${login}`,
+      "GitHub has no person by that name. Check its spelling, or search for them.",
+    );
+  if (lookup.status === "hidden")
+    return missing(
+      "This Profile is hidden",
+      "This person has chosen to stay out of comparisons, so their Profile shows nothing.",
+    );
+  if (lookup.status === "organization")
+    return missing(
+      `${lookup.identity?.name ?? login} is an organisation`,
+      "Profiles are about people. Its repositories, their Vitals and who keeps them going are on its organisation page.",
+      { label: "Open the organisation", href: `/org/${login}` },
+    );
   if (lookup.status !== "ok") return null;
   return <Person identity={lookup.identity} self={lookup.self} />;
 }
@@ -84,7 +151,19 @@ function Person({ identity, self }: { identity: Identity; self: boolean }) {
   const w = wordsOf(self);
   const login = identity.login;
   return (
-    <YouSpace title="Profile" window={<YouWindow />} actions={<Button icon={GitHubMark} label="Open on GitHub" variant="ghost" href={`https://github.com/${identity.login}`} external />}>
+    <YouSpace
+      title="Profile"
+      window={<YouWindow />}
+      actions={
+        <Button
+          icon={GitHubMark}
+          label="Open on GitHub"
+          variant="ghost"
+          href={`https://github.com/${identity.login}`}
+          external
+        />
+      }
+    >
       <Section className="lg:items-center">
         <Head identity={identity} />
         <div className="flex shrink-0 items-center gap-2 lg:ms-auto lg:self-start">
@@ -96,7 +175,10 @@ function Person({ identity, self }: { identity: Identity; self: boolean }) {
       </Part>
       <Section>
         <Col w={620}>
-          <SecHead title={`How ${w.they} work`} sub={`Each Archetype is a written rule over ${w.their} numbers. The first that fits is ${self ? "yours" : "theirs"}.`} />
+          <SecHead
+            title={`How ${w.they} work`}
+            sub={`Each Archetype is a written rule over ${w.their} numbers. The first that fits is ${self ? "yours" : "theirs"}.`}
+          />
           <Part fallback={<SkelRows n={6} avatar={false} />}>
             <Archetypes login={login} w={w} />
           </Part>
@@ -109,20 +191,29 @@ function Person({ identity, self }: { identity: Identity; self: boolean }) {
         </Col>
       </Section>
       <Section className="lg:flex-col! lg:gap-4!" id="standings">
-        <SecHead title={`Where ${w.they} work`} sub="Public repositories, most commits first. Standing is the place by Surviving Lines, where commitscape has read the repository." />
+        <SecHead
+          title={`Where ${w.they} work`}
+          sub="Public repositories, most commits first. Standing is the place by Surviving Lines, where commitscape has read the repository."
+        />
         <Part fallback={<SkelRows n={4} avatar={false} />}>
           <WhereTheyWork login={login} w={w} />
         </Part>
       </Section>
       <Section last>
         <Col w={560}>
-          <SecHead title={`When ${w.they} commit`} sub={`${self ? "Your" : "Their"} newest commits, on each commit's own clock.`} />
+          <SecHead
+            title={`When ${w.they} commit`}
+            sub={`${self ? "Your" : "Their"} newest commits, on each commit's own clock.`}
+          />
           <Part fallback={<SkelBars n={24} h={170} />}>
             <Clock login={login} />
           </Part>
         </Col>
         <Col>
-          <SecHead title="Languages" sub={`${self ? "Your" : "Their"} commits, by each repository's main language.`} />
+          <SecHead
+            title="Languages"
+            sub={`${self ? "Your" : "Their"} commits, by each repository's main language.`}
+          />
           <Part fallback={<SkelRows n={4} avatar={false} />}>
             <Languages login={login} span={span} />
           </Part>
@@ -132,16 +223,35 @@ function Person({ identity, self }: { identity: Identity; self: boolean }) {
   );
 }
 
-function Actions({ identity, self, viewer }: { identity: Identity; self: boolean; viewer: string | null }) {
+function Actions({
+  identity,
+  self,
+  viewer,
+}: {
+  identity: Identity;
+  self: boolean;
+  viewer: string | null;
+}) {
   const toast = useToast();
   const { origin } = Route.useLoaderData();
-  const versus = self ? "/vs" : viewer ? `/vs/${viewer}/${identity.login}` : `/vs/${identity.login}`;
+  const versus = self
+    ? "/vs"
+    : viewer
+      ? `/vs/${viewer}/${identity.login}`
+      : `/vs/${identity.login}`;
   return (
     <>
       <Button icon={Swords} href={versus}>
         Versus
       </Button>
-      <Button icon={Share} onClick={() => void navigator.clipboard?.writeText(`${origin}/u/${identity.login}`).then(() => toast("Link to the Profile copied"))}>
+      <Button
+        icon={Share}
+        onClick={() =>
+          void navigator.clipboard
+            ?.writeText(`${origin}/u/${identity.login}`)
+            .then(() => toast("Link to the Profile copied"))
+        }
+      >
         Share profile
       </Button>
     </>
@@ -178,14 +288,25 @@ function Head({ identity }: { identity: Identity }) {
             </span>
           )}
           {site && (
-            <a href={identity.website?.startsWith("http") ? identity.website : `https://${identity.website}`} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1.5 text-ink-2 no-underline hover:text-ink">
+            <a
+              href={
+                identity.website?.startsWith("http")
+                  ? identity.website
+                  : `https://${identity.website}`
+              }
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              className="inline-flex items-center gap-1.5 text-ink-2 no-underline hover:text-ink"
+            >
               <Link2 size={14} aria-hidden className="text-ink-3" />
               {site}
             </a>
           )}
           <span className="text-ink-3">On GitHub since {since}</span>
         </div>
-        {identity.bio && <p className="m-0 max-w-[640px] t-body text-ink-2 text-pretty">{identity.bio}</p>}
+        {identity.bio && (
+          <p className="m-0 max-w-[640px] t-body text-ink-2 text-pretty">{identity.bio}</p>
+        )}
       </div>
     </div>
   );
@@ -203,7 +324,12 @@ function HeroSkeleton() {
   );
 }
 
-const BEFORE: Record<YouSpan, string> = { "30d": "on the 30 days before", "90d": "on the 90 days before", "1y": "on the 12 months before", all: "" };
+const BEFORE: Record<YouSpan, string> = {
+  "30d": "on the 30 days before",
+  "90d": "on the 90 days before",
+  "1y": "on the 12 months before",
+  all: "",
+};
 
 type Lens = "contributions" | "prs";
 
@@ -224,23 +350,43 @@ function MonthByMonth({ login, span, w }: { login: string; span: YouSpan; w: Wor
   const contributions = inWindow.days.reduce((a, b) => a + b, 0);
   const active = inWindow.days.filter((n) => n > 0).length;
   const before = beforeIn(profile.calendar, span);
-  const delta = span !== "all" && before && before > 0 ? ((contributions - before) * 100) / before : null;
+  const delta =
+    span !== "all" && before && before > 0 ? ((contributions - before) * 100) / before : null;
   const windowStart = (inWindow.firstDay * DAY) as number;
   const now = profile.fetchedAt;
-  const shown = span === "all" ? profile.months : profile.months.filter((m) => monthStart(m.month) >= now - 400 * DAY);
+  const shown =
+    span === "all"
+      ? profile.months
+      : profile.months.filter((m) => monthStart(m.month) >= now - 400 * DAY);
   const first = shown[0] ? monthStart(shown[0].month) : now - 365 * DAY;
   const last = shown.at(-1);
-  const to = last ? new Date(Date.UTC(Number(last.month.slice(0, 4)), Number(last.month.slice(5, 7)), 1)).getTime() / 1000 : now;
+  const to = last
+    ? new Date(
+        Date.UTC(Number(last.month.slice(0, 4)), Number(last.month.slice(5, 7)), 1),
+      ).getTime() / 1000
+    : now;
   const bars: Bar[] = shown.map((m) => {
     const at = monthStart(m.month);
     const past = span !== "all" && at + 28 * DAY < windowStart;
     if (lens === "prs") {
       const o = m.prs;
-      return { at, value: o ? o.merged + o.open + o.closed : m.prsMerged, parts: o ? [{ value: o.merged, tone: "violet" as const }, { value: o.open, tone: "active" as const }, { value: o.closed, tone: "gone" as const }] : [{ value: m.prsMerged, tone: "violet" as const }], past };
+      return {
+        at,
+        value: o ? o.merged + o.open + o.closed : m.prsMerged,
+        parts: o
+          ? [
+              { value: o.merged, tone: "violet" as const },
+              { value: o.open, tone: "active" as const },
+              { value: o.closed, tone: "gone" as const },
+            ]
+          : [{ value: m.prsMerged, tone: "violet" as const }],
+        past,
+      };
     }
     return { at, value: m.contributions, past };
   });
-  const value = (n: number | null | undefined) => (n === null || n === undefined ? "–" : grouped(n));
+  const value = (n: number | null | undefined) =>
+    n === null || n === undefined ? "–" : grouped(n);
   const pw = profile.privateWork;
   return (
     <Section className="lg:items-stretch">
@@ -252,15 +398,27 @@ function MonthByMonth({ login, span, w }: { login: string; span: YouSpan; w: Wor
           { label: "Pull requests merged", value: value(figures?.prsMerged) },
           { label: "Reviews given", value: value(figures?.reviews) },
           { label: "Commits", value: value(figures?.commits) },
-          { label: "Active days", value: grouped(active), aux: `of ${grouped(inWindow.days.length)}` },
-          { label: "Surviving Lines", value: engine?.surviving != null ? compact(engine.surviving) : "–", explain: `Lines of ${w.their} at the heads of the repositories commitscape has read, that blame still gives to ${w.them}.` },
+          {
+            label: "Active days",
+            value: grouped(active),
+            aux: `of ${grouped(inWindow.days.length)}`,
+          },
+          {
+            label: "Surviving Lines",
+            value: engine?.surviving != null ? compact(engine.surviving) : "–",
+            explain: `Lines of ${w.their} at the heads of the repositories commitscape has read, that blame still gives to ${w.them}.`,
+          },
         ]}
       />
       <div className="flex min-w-0 flex-1 flex-col justify-between gap-4">
         <div className="flex flex-col gap-4">
           <SecHead
             title="Month by month"
-            sub={lens === "prs" ? `${w.self ? "Your" : "Their"} pull requests a month, by how they ended.` : `What ${w.they} did each month, in public repositories${w.self ? " and your private ones" : ""}.`}
+            sub={
+              lens === "prs"
+                ? `${w.self ? "Your" : "Their"} pull requests a month, by how they ended.`
+                : `What ${w.they} did each month, in public repositories${w.self ? " and your private ones" : ""}.`
+            }
             right={
               <Segmented
                 label="Month by month"
@@ -273,7 +431,21 @@ function MonthByMonth({ login, span, w }: { login: string; span: YouSpan; w: Wor
               />
             }
           />
-          {bars.length === 0 ? <SectionState title="No contributions yet" text="GitHub counts none for them." minHeight={200} /> : <TimeColumns bars={bars} from={first} to={to} height={226} label={lens === "prs" ? "Pull requests a month" : "Contributions a month"} />}
+          {bars.length === 0 ? (
+            <SectionState
+              title="No contributions yet"
+              text="GitHub counts none for them."
+              minHeight={200}
+            />
+          ) : (
+            <TimeColumns
+              bars={bars}
+              from={first}
+              to={to}
+              height={226}
+              label={lens === "prs" ? "Pull requests a month" : "Contributions a month"}
+            />
+          )}
         </div>
         <div className="flex flex-col">
           <span aria-hidden className="h-px bg-rule" />
@@ -297,7 +469,8 @@ function MonthByMonth({ login, span, w }: { login: string; span: YouSpan; w: Wor
             {pw && pw.repositories > 0 && (pw.commits > 0 || pw.prsMerged > 0) && (
               <span className="inline-flex items-center gap-1.5 t-small text-ink-3">
                 <Lock size={12} aria-hidden />
-                Private work, totals only: {grouped(pw.commits)} commits, {grouped(pw.prsMerged)} merged
+                Private work, totals only: {grouped(pw.commits)} commits, {grouped(pw.prsMerged)}{" "}
+                merged
               </span>
             )}
           </div>
@@ -320,7 +493,14 @@ function Archetypes({ login, w }: { login: string; w: Words }) {
   const { data } = useSuspenseQuery(traitsQuery(login));
   const checks = data.checks ?? [];
   const firstMet = checks.find((c) => c.met)?.id;
-  if (checks.length === 0) return <SectionState title="No Archetype yet" text="Archetypes need 50 contributions or more." minHeight={200} />;
+  if (checks.length === 0)
+    return (
+      <SectionState
+        title="No Archetype yet"
+        text="Archetypes need 50 contributions or more."
+        minHeight={200}
+      />
+    );
   return (
     <div className="flex flex-col">
       <Th>
@@ -335,7 +515,13 @@ function Archetypes({ login, w }: { login: string; w: Words }) {
             <Tr key={c.id} you={hers} className="min-h-14 py-2">
               <Cell w={28}>
                 {c.met ? (
-                  <span className={hers ? "grid size-5 place-items-center rounded-full bg-data text-white" : "grid size-5 place-items-center rounded-full border border-(--data) text-brand-600"}>
+                  <span
+                    className={
+                      hers
+                        ? "grid size-5 place-items-center rounded-full bg-data text-white"
+                        : "grid size-5 place-items-center rounded-full border border-(--data) text-brand-600"
+                    }
+                  >
                     <Check size={12} strokeWidth={2.5} aria-hidden />
                   </span>
                 ) : (
@@ -353,13 +539,19 @@ function Archetypes({ login, w }: { login: string; w: Words }) {
                 <span className="t-small text-ink-3">{c.rule}</span>
               </Cell>
               <Cell className="max-w-[220px] justify-end text-end">
-                <span className={c.met ? "t-body-m text-ink" : "t-body text-ink-2"}>{c.numbers}</span>
+                <span className={c.met ? "t-body-m text-ink" : "t-body text-ink-2"}>
+                  {c.numbers}
+                </span>
               </Cell>
             </Tr>
           );
         })}
       </Rows>
-      {!data.complete && <p className="m-0 px-2 pt-2 t-small text-ink-3">Some rules read pull requests, which are still being read from GitHub.</p>}
+      {!data.complete && (
+        <p className="m-0 px-2 pt-2 t-small text-ink-3">
+          Some rules read pull requests, which are still being read from GitHub.
+        </p>
+      )}
     </div>
   );
 }
@@ -373,15 +565,42 @@ function Achievements({ login }: { login: string }) {
   const engineAnswer = useQuery({ ...engineQuery(login), enabled: hydrated }).data;
   const engine = hydrated ? (engineAnswer ?? null) : null;
   const [all, setAll] = useState(false);
-  const reached = data.achievements.filter((a) => a.earned).sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
-  const ahead = nextAchievements(data.achievements, profile.totals, engine, null, profile.fetchedAt);
+  const reached = data.achievements
+    .filter((a) => a.earned)
+    .sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
+  const ahead = nextAchievements(
+    data.achievements,
+    profile.totals,
+    engine,
+    null,
+    profile.fetchedAt,
+  );
   const shownReached = all ? reached : reached.slice(0, REACHED);
-  const date = (iso: string | null) => (iso ? new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : null);
+  const date = (iso: string | null) =>
+    iso
+      ? new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+          timeZone: "UTC",
+        })
+      : null;
   return (
     <>
-      <SecHead title="Achievements" sub={`${reached.length} of ${data.achievements.length} reached, each with the day it happened where it is known.`} />
+      <SecHead
+        title="Achievements"
+        sub={`${reached.length} of ${data.achievements.length} reached, each with the day it happened where it is known.`}
+      />
       <div className="flex flex-col gap-3">
-        <GroupHead right={reached.length > REACHED ? <MoreLink onClick={() => setAll((a) => !a)}>{all ? "Fewer" : `All ${reached.length}`}</MoreLink> : undefined}>
+        <GroupHead
+          right={
+            reached.length > REACHED ? (
+              <MoreLink onClick={() => setAll((a) => !a)}>
+                {all ? "Fewer" : `All ${reached.length}`}
+              </MoreLink>
+            ) : undefined
+          }
+        >
           Reached <span className="t-small text-ink-3">{reached.length}</span>
         </GroupHead>
         {reached.length === 0 ? (
@@ -397,7 +616,9 @@ function Achievements({ login }: { login: string }) {
                   <span className="t-body-m text-ink">{a.title}</span>
                   <span className="truncate t-small text-ink-3">{a.detail ?? a.rule}</span>
                 </Cell>
-                {a.at && <span className="shrink-0 t-small text-ink-2 tabular-nums">{date(a.at)}</span>}
+                {a.at && (
+                  <span className="shrink-0 t-small text-ink-2 tabular-nums">{date(a.at)}</span>
+                )}
               </Tr>
             ))}
           </Rows>
@@ -434,13 +655,27 @@ function WhereTheyWork({ login, w }: { login: string; w: Words }) {
   const { data: profile } = useSuspenseQuery(fullProfileQuery(login));
   const { data: engineFirst } = useSuspenseQuery(engineQuery(login));
   const mounted = useHydrated();
-  const live = useQuery({ ...liveEngineQuery(login), enabled: mounted, initialData: engineFirst, staleTime: Infinity });
+  const live = useQuery({
+    ...liveEngineQuery(login),
+    enabled: mounted,
+    initialData: engineFirst,
+    staleTime: Infinity,
+  });
   const engine = mounted && live.data ? live.data : engineFirst;
   const queryClient = useQueryClient();
   const toast = useToast();
   const [all, setAll] = useState(false);
-  const repos = profile.repositories.filter((r) => w.self || !r.private).sort((a, b) => b.commits - a.commits || b.prsMerged - a.prsMerged);
-  if (repos.length === 0) return <SectionState title="No public repositories yet" text={`GitHub shows no public work by ${w.them}.`} minHeight={160} />;
+  const repos = profile.repositories
+    .filter((r) => w.self || !r.private)
+    .sort((a, b) => b.commits - a.commits || b.prsMerged - a.prsMerged);
+  if (repos.length === 0)
+    return (
+      <SectionState
+        title="No public repositories yet"
+        text={`GitHub shows no public work by ${w.them}.`}
+        minHeight={160}
+      />
+    );
   const shown = all ? repos : repos.slice(0, REPOS_SHOWN);
   const read = async (owner: string, name: string) => {
     try {
@@ -480,7 +715,19 @@ function WhereTheyWork({ login, w }: { login: string; w: Words }) {
             return (
               <Tr key={id} className="min-h-14">
                 <Cell grow>
-                  <RepoCell owner={r.owner} name={r.name} language={r.language} href={built ? `/u/${login}/${r.owner}/${r.name}` : `/gh/${r.owner}/${r.name}`} meta={r.private ? <Lock size={11} aria-label="Private" /> : r.stars > 0 ? <span>{compact(r.stars)} stars</span> : undefined} />
+                  <RepoCell
+                    owner={r.owner}
+                    name={r.name}
+                    language={r.language}
+                    href={built ? `/u/${login}/${r.owner}/${r.name}` : `/gh/${r.owner}/${r.name}`}
+                    meta={
+                      r.private ? (
+                        <Lock size={11} aria-label="Private" />
+                      ) : r.stars > 0 ? (
+                        <span>{compact(r.stars)} stars</span>
+                      ) : undefined
+                    }
+                  />
                 </Cell>
                 <Cell w={72} num className="t-body-m text-ink">
                   {grouped(r.commits)}
@@ -492,12 +739,30 @@ function WhereTheyWork({ login, w }: { login: string; w: Words }) {
                   {r.reviews > 0 ? grouped(r.reviews) : <span className="text-ink-4">–</span>}
                 </Cell>
                 <Cell w={120} num>
-                  {r.linesAdded + r.linesRemoved > 0 ? <Signed added={r.linesAdded} removed={r.linesRemoved} short /> : <span className="text-ink-4">–</span>}
+                  {r.linesAdded + r.linesRemoved > 0 ? (
+                    <Signed added={r.linesAdded} removed={r.linesRemoved} short />
+                  ) : (
+                    <span className="text-ink-4">–</span>
+                  )}
                 </Cell>
                 <Cell w={20} />
-                <Cell w={150}>{built ? <StandingCell owner={r.owner} name={r.name} login={login} /> : unread?.state === "reading" ? <span className="t-small text-ink-3">Being read</span> : unread?.canRead ? <Button size="sm" onClick={() => void read(r.owner, r.name)}>Read it</Button> : <span className="t-small text-ink-3">Not read</span>}</Cell>
+                <Cell w={150}>
+                  {built ? (
+                    <StandingCell owner={r.owner} name={r.name} login={login} />
+                  ) : unread?.state === "reading" ? (
+                    <span className="t-small text-ink-3">Being read</span>
+                  ) : unread?.canRead ? (
+                    <Button size="sm" onClick={() => void read(r.owner, r.name)}>
+                      Read it
+                    </Button>
+                  ) : (
+                    <span className="t-small text-ink-3">Not read</span>
+                  )}
+                </Cell>
                 <Cell w={104} className="t-small text-ink-3">
-                  {r.first ? `since ${new Date(r.first).toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" })}` : "–"}
+                  {r.first
+                    ? `since ${new Date(r.first).toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" })}`
+                    : "–"}
                 </Cell>
               </Tr>
             );
@@ -505,7 +770,9 @@ function WhereTheyWork({ login, w }: { login: string; w: Words }) {
         </Rows>
         {repos.length > REPOS_SHOWN && (
           <div className="flex h-9 items-center border-t border-rule px-2">
-            <MoreLink onClick={() => setAll((a) => !a)}>{all ? "Show fewer" : `${repos.length - REPOS_SHOWN} more repositories`}</MoreLink>
+            <MoreLink onClick={() => setAll((a) => !a)}>
+              {all ? "Show fewer" : `${repos.length - REPOS_SHOWN} more repositories`}
+            </MoreLink>
           </div>
         )}
       </div>
@@ -526,14 +793,17 @@ function StandingWords({ owner, name, login }: { owner: string; name: string; lo
   const row = data?.people.find((p) => p.login?.toLowerCase() === login.toLowerCase());
   const people = data ? (data.total ?? data.counted) : 0;
   if (people <= 1) return <span className="t-small text-ink-3">No Standing, alone</span>;
-  if (row?.survivingStatus === "counting") return <span className="t-small text-ink-3">Being counted</span>;
+  if (row?.survivingStatus === "counting")
+    return <span className="t-small text-ink-3">Being counted</span>;
   const p = row ? data?.places?.[row.key]?.find((x) => x.view === "surviving") : undefined;
   if (!p) return <span className="t-small text-ink-3">No Surviving Lines</span>;
   if (p.of <= 1) return <span className="t-small text-ink-3">Only one person counted</span>;
   const top = p.place <= 3;
   return (
     <span className="t-body tabular-nums">
-      <span className={top ? "font-semibold text-brand-600" : "font-semibold text-ink"}>#{p.place}</span>
+      <span className={top ? "font-semibold text-brand-600" : "font-semibold text-ink"}>
+        #{p.place}
+      </span>
       <span className={top ? "text-brand-600" : "text-ink-3"}> of {grouped(p.of)}</span>
     </span>
   );
@@ -546,9 +816,15 @@ function Clock({ login }: { login: string }) {
 
 const LANGS_SHOWN = 6;
 
-function languagesOf(profile: Profile, span: YouSpan): { name: string; colour: string | null; commits: number }[] {
+function languagesOf(
+  profile: Profile,
+  span: YouSpan,
+): { name: string; colour: string | null; commits: number }[] {
   const year = new Date().getUTCFullYear();
-  const years = span === "all" ? profile.years : profile.years.filter((y) => y.year >= (span === "1y" ? year - 1 : year));
+  const years =
+    span === "all"
+      ? profile.years
+      : profile.years.filter((y) => y.year >= (span === "1y" ? year - 1 : year));
   const by = new Map<string, { name: string; colour: string | null; commits: number }>();
   for (const y of years)
     for (const l of y.languages) {
@@ -562,7 +838,14 @@ function languagesOf(profile: Profile, span: YouSpan): { name: string; colour: s
 function Languages({ login, span }: { login: string; span: YouSpan }) {
   const { data: profile } = useSuspenseQuery(profileQuery(login));
   const langs = languagesOf(profile, span);
-  if (langs.length === 0) return <SectionState title="No languages yet" text="GitHub names no language for the repositories they commit to." minHeight={200} />;
+  if (langs.length === 0)
+    return (
+      <SectionState
+        title="No languages yet"
+        text="GitHub names no language for the repositories they commit to."
+        minHeight={200}
+      />
+    );
   const all = langs.reduce((s, l) => s + l.commits, 0);
   const max = Math.max(1, ...langs.map((l) => l.commits));
   const big = langs.filter((l) => l.commits * 20 >= all).length;
@@ -578,7 +861,14 @@ function Languages({ login, span }: { login: string; span: YouSpan }) {
             </Cell>
             <Cell grow>
               <span className="block h-1.5 w-full overflow-hidden rounded-full bg-track">
-                <span className="block h-full rounded-full" style={{ width: `${(l.commits / max) * 100}%`, minWidth: 3, background: langColour(l.name) }} />
+                <span
+                  className="block h-full rounded-full"
+                  style={{
+                    width: `${(l.commits / max) * 100}%`,
+                    minWidth: 3,
+                    background: langColour(l.name),
+                  }}
+                />
               </span>
             </Cell>
             <Cell w={56} num className="t-body-m text-ink">
@@ -599,7 +889,9 @@ function Languages({ login, span }: { login: string; span: YouSpan }) {
       </Rows>
       <p className="m-0 flex items-center gap-1.5 px-2 t-small text-ink-3">
         <Info size={13} aria-hidden className="shrink-0" />
-        {big >= 5 ? `Polyglot: ${big} languages at 5% of commits or more.` : `Polyglot needs five languages at 5% or more; there ${big === 1 ? "is one" : `are ${big}`}.`}
+        {big >= 5
+          ? `Polyglot: ${big} languages at 5% of commits or more.`
+          : `Polyglot needs five languages at 5% or more; there ${big === 1 ? "is one" : `are ${big}`}.`}
       </p>
     </div>
   );

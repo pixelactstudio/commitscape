@@ -6,5 +6,8 @@ import { useSource } from "../data";
 export function useReload(): () => void {
   const source = useSource();
   const client = useQueryClient();
-  return useCallback(() => void client.invalidateQueries({ queryKey: ["report", source.id] }), [client, source.id]);
+  return useCallback(
+    () => void client.invalidateQueries({ queryKey: ["report", source.id] }),
+    [client, source.id],
+  );
 }

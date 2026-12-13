@@ -7,7 +7,14 @@ export const ROUTES: readonly string[] = typeof __ROUTES__ === "undefined" ? [] 
 
 export const SERVER_FN_ROUTE = "/_serverFn";
 
-export type EngineOutcome = "ok" | "no_answer" | "no_pack" | "refused" | "failed" | "timeout" | "unreachable";
+export type EngineOutcome =
+  | "ok"
+  | "no_answer"
+  | "no_pack"
+  | "refused"
+  | "failed"
+  | "timeout"
+  | "unreachable";
 
 export type AnswerSource = "engine" | "report" | "stored" | "unchanged";
 
@@ -18,14 +25,17 @@ function scoreOf(route: string, parts: string[]): Scored | null {
   let literal = 0;
   for (let i = 0; i < pattern.length; i++) {
     const want = pattern[i] ?? "";
-    if (want === "$") return parts.length > i ? { route, literal, length: pattern.length, splat: true } : null;
+    if (want === "$")
+      return parts.length > i ? { route, literal, length: pattern.length, splat: true } : null;
     const got = parts[i];
     if (got === undefined) return null;
     if (want.startsWith("$")) continue;
     if (want !== got) return null;
     literal++;
   }
-  return parts.length === pattern.length ? { route, literal, length: pattern.length, splat: false } : null;
+  return parts.length === pattern.length
+    ? { route, literal, length: pattern.length, splat: false }
+    : null;
 }
 
 /** The route pattern of the Site that serves a path, as TanStack Router names it (`/api/reports/$owner/$repo/answer`): the most literal match, a splat (`$`) only when nothing else matches. Null when no route does. */
@@ -35,7 +45,13 @@ export function routeOf(path: string, routes: readonly string[] = ROUTES): strin
   for (const route of routes) {
     const s = scoreOf(route.replace(/\/$/, "") || "/", parts);
     if (!s) continue;
-    if (!best || Number(best.splat) - Number(s.splat) > 0 || (best.splat === s.splat && (s.literal > best.literal || (s.literal === best.literal && s.length > best.length)))) best = s;
+    if (
+      !best ||
+      Number(best.splat) - Number(s.splat) > 0 ||
+      (best.splat === s.splat &&
+        (s.literal > best.literal || (s.literal === best.literal && s.length > best.length)))
+    )
+      best = s;
   }
   return best?.route ?? null;
 }
@@ -54,7 +70,11 @@ function nameRoot(name: string, route: string): Sentry.Span | null {
 }
 
 /** Names the request's Sentry transaction after the route that serves it (`GET /api/reports/$owner/$repo/answer`), a server function's as `/_serverFn` until the function is known; the route, or null when none serves the path. */
-export function nameRequest(request: Request, fnBase: string, routes: readonly string[] = ROUTES): string | null {
+export function nameRequest(
+  request: Request,
+  fnBase: string,
+  routes: readonly string[] = ROUTES,
+): string | null {
   const { pathname } = new URL(request.url);
   const route = pathname.startsWith(fnBase) ? SERVER_FN_ROUTE : routeOf(pathname, routes);
   const root = route ? nameRoot(`${request.method} ${route}`, route) : null;
@@ -72,7 +92,10 @@ export function nameServerFn(method: string, name: string | undefined): void {
 
 /** Records how long one request to the engine service took, by endpoint and how it ended. */
 export function engineTimed(endpoint: string, outcome: EngineOutcome, ms: number): void {
-  Sentry.metrics.distribution("engine.latency", ms, { unit: "millisecond", attributes: { endpoint, outcome } });
+  Sentry.metrics.distribution("engine.latency", ms, {
+    unit: "millisecond",
+    attributes: { endpoint, outcome },
+  });
 }
 
 /** An engine service request that failed: its endpoint, its pack and how it failed. */
@@ -81,8 +104,16 @@ export class EngineError extends Error {
   readonly pack: string | null;
   readonly outcome: EngineOutcome;
   readonly status: number | null;
-  constructor(endpoint: string, pack: string | null, outcome: EngineOutcome, status: number | null, detail: string) {
-    super(`engine ${endpoint}: ${outcome}${status === null ? "" : ` ${status}`}${detail ? `: ${detail}` : ""}`);
+  constructor(
+    endpoint: string,
+    pack: string | null,
+    outcome: EngineOutcome,
+    status: number | null,
+    detail: string,
+  ) {
+    super(
+      `engine ${endpoint}: ${outcome}${status === null ? "" : ` ${status}`}${detail ? `: ${detail}` : ""}`,
+    );
     this.name = "EngineError";
     this.endpoint = endpoint;
     this.pack = pack;
@@ -97,7 +128,15 @@ export function engineFailed(error: EngineError, ms: number): void {
   Sentry.captureException(error, {
     level: "error",
     tags: { "engine.endpoint": error.endpoint, "engine.outcome": error.outcome },
-    contexts: { engine: { endpoint: error.endpoint, pack: error.pack, outcome: error.outcome, status: error.status, ms: Math.round(ms) } },
+    contexts: {
+      engine: {
+        endpoint: error.endpoint,
+        pack: error.pack,
+        outcome: error.outcome,
+        status: error.status,
+        ms: Math.round(ms),
+      },
+    },
     fingerprint: ["engine", error.endpoint, error.outcome],
   });
 }
@@ -109,5 +148,8 @@ export function cacheLooked(kept: boolean, kind: string): void {
 
 /** Records how long the Site took to give a screen its answer, by the Data Source path and where the answer came from. */
 export function answerTimed(path: string, source: AnswerSource, ms: number): void {
-  Sentry.metrics.distribution("answer.duration", ms, { unit: "millisecond", attributes: { path, source } });
+  Sentry.metrics.distribution("answer.duration", ms, {
+    unit: "millisecond",
+    attributes: { path, source },
+  });
 }

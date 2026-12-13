@@ -1,6 +1,15 @@
 import "@tanstack/react-start/server-only";
 import { and, desc, eq } from "drizzle-orm";
-import { askOf, FAILURE_WORDS, isGatheredPath, key as keyOf, limited, NOT_IN_REPORT, withoutList, type Lookup } from "@commitscape/data";
+import {
+  askOf,
+  FAILURE_WORDS,
+  isGatheredPath,
+  key as keyOf,
+  limited,
+  NOT_IN_REPORT,
+  withoutList,
+  type Lookup,
+} from "@commitscape/data";
 import {
   busy,
   cachedGet,
@@ -31,7 +40,16 @@ import { apiOf, askGitHub, GITHUB_TTL, type GitHubConfig } from "./github";
 import { SiteError } from "./http";
 import { allow, RANGE_LIMIT } from "./limits";
 import { checkAsked, missingReason } from "./catalog";
-import { askedKey, isKept, isRange, keptEntry, keptText, packedOf, withPack, wholeDays } from "./answers";
+import {
+  askedKey,
+  isKept,
+  isRange,
+  keptEntry,
+  keptText,
+  packedOf,
+  withPack,
+  wholeDays,
+} from "./answers";
 import { GATHERING, gatheredEntry } from "./gathered";
 import { answerTimed } from "./telemetry";
 import type { EngineService } from "./engine-service";
@@ -41,7 +59,15 @@ import { JOINED_PATHS, pullAsked, withGitHub } from "./releases";
 
 const { access, builds, repoNames, repoPeople, repositories } = schema;
 
-export type Deps = { db: Db; storage: Storage; github: GitHubConfig; app: GitHubApp | null; queue: () => Promise<Queue>; engine: EngineService; tokenSecret?: string };
+export type Deps = {
+  db: Db;
+  storage: Storage;
+  github: GitHubConfig;
+  app: GitHubApp | null;
+  queue: () => Promise<Queue>;
+  engine: EngineService;
+  tokenSecret?: string;
+};
 
 export type Viewer = {
   address: string;
@@ -82,33 +108,68 @@ function nameOf(fullName: string | undefined): { owner: string; name: string } |
 
 async function settled(deps: Deps, row: Row): Promise<Row> {
   if (!row.githubId) return row;
-  const twins = await deps.db.select().from(repositories).where(eq(repositories.githubId, row.githubId));
-  const informed = twins.filter((t) => t.facts).sort((a, b) => (b.factsAt ?? 0) - (a.factsAt ?? 0))[0];
-  const current = nameOf(informed?.facts ? (JSON.parse(informed.facts) as { fullName?: string }).fullName : undefined);
+  const twins = await deps.db
+    .select()
+    .from(repositories)
+    .where(eq(repositories.githubId, row.githubId));
+  const informed = twins
+    .filter((t) => t.facts)
+    .sort((a, b) => (b.factsAt ?? 0) - (a.factsAt ?? 0))[0];
+  const current = nameOf(
+    informed?.facts ? (JSON.parse(informed.facts) as { fullName?: string }).fullName : undefined,
+  );
   if (twins.length <= 1 && (!current || repoId(current.owner, current.name) === row.id)) return row;
-  return settleRepository(deps.db, deps.storage, { githubId: row.githubId, ...(current ?? { owner: row.owner, name: row.name }) });
+  return settleRepository(deps.db, deps.storage, {
+    githubId: row.githubId,
+    ...(current ?? { owner: row.owner, name: row.name }),
+  });
 }
 
 /** A repository's row under its current name, with GitHub's facts asked again when an hour old: with a signed-in viewer's own token only, with the Site's for someone signed out; an old name of a renamed or moved repository leads to its row. */
-export async function known(deps: Deps, owner: string, name: string, address?: string, reader?: Pick<Viewer, "session" | "token">): Promise<Row | null> {
+export async function known(
+  deps: Deps,
+  owner: string,
+  name: string,
+  address?: string,
+  reader?: Pick<Viewer, "session" | "token">,
+): Promise<Row | null> {
   const id = idOf(owner, name);
   const [own] = await deps.db.select().from(repositories).where(eq(repositories.id, id));
   const moved = own ? undefined : await repoNamed(deps.db, id);
-  if (moved && (moved.movedAt ?? 0) > now() - FACTS_FOR) return known(deps, moved.owner, moved.name, address, reader);
+  if (moved && (moved.movedAt ?? 0) > now() - FACTS_FOR)
+    return known(deps, moved.owner, moved.name, address, reader);
   const row: Row | undefined = own ?? moved;
-  if (own && (own.installationId || (own.factsAt && own.factsAt > now() - FACTS_FOR))) return settled(deps, own);
+  if (own && (own.installationId || (own.factsAt && own.factsAt > now() - FACTS_FOR)))
+    return settled(deps, own);
   if (address && !(await allow(deps.db, LOOKUP_LIMIT, address))) {
     if (row) return row;
-    throw new SiteError(429, "This address has looked up many repositories this hour. Try again later.");
+    throw new SiteError(
+      429,
+      "This address has looked up many repositories this hour. Try again later.",
+    );
   }
   const signedIn = (await reader?.session().catch(() => null)) ? true : false;
   const lent = signedIn ? await reader?.token().catch(() => null) : null;
-  const asked = signedIn && !lent ? null : await askGitHub(deps, owner, name, { token: lent, only: signedIn }).catch(() => null);
+  const asked =
+    signedIn && !lent
+      ? null
+      : await askGitHub(deps, owner, name, { token: lent, only: signedIn }).catch(() => null);
   if (!asked) return row ?? null;
   if (asked.status === "ok" && asked.githubId) {
     const current = nameOf(asked.facts.fullName) ?? { owner, name };
-    const facts = { status: "ok", isPrivate: false, facts: JSON.stringify(asked.facts), factsAt: now(), sizeKb: asked.facts.sizeKb };
-    return settleRepository(deps.db, deps.storage, { githubId: asked.githubId, ...current, asked: id, set: facts });
+    const facts = {
+      status: "ok",
+      isPrivate: false,
+      facts: JSON.stringify(asked.facts),
+      factsAt: now(),
+      sizeKb: asked.facts.sizeKb,
+    };
+    return settleRepository(deps.db, deps.storage, {
+      githubId: asked.githubId,
+      ...current,
+      asked: id,
+      set: facts,
+    });
   }
   if (moved) await deps.db.delete(repoNames).where(eq(repoNames.id, id));
   const fields = {
@@ -120,22 +181,46 @@ export async function known(deps: Deps, owner: string, name: string, address?: s
     owner: own?.owner ?? owner,
     name: own?.name ?? name,
   };
-  const [saved] = await deps.db.insert(repositories).values({ id, ...fields }).onConflictDoUpdate({ target: repositories.id, set: fields }).returning();
+  const [saved] = await deps.db
+    .insert(repositories)
+    .values({ id, ...fields })
+    .onConflictDoUpdate({ target: repositories.id, set: fields })
+    .returning();
   return saved ?? null;
 }
 
 const tokenAccess = new Map<string, { allowed: boolean; until: number }>();
 const TOKEN_ACCESS_KEPT = 10_000;
 
-async function askAccess(deps: Deps, scope: string, token: string, owner: string, name: string, githubId?: number | null): Promise<boolean> {
-  const answer = await cachedGet<{ id?: unknown }>(deps.db, { url: `${apiOf(deps.github)}/repos/${owner}/${name}`, token, scope, ttl: GITHUB_TTL.access, fetcher: deps.github.fetcher });
+async function askAccess(
+  deps: Deps,
+  scope: string,
+  token: string,
+  owner: string,
+  name: string,
+  githubId?: number | null,
+): Promise<boolean> {
+  const answer = await cachedGet<{ id?: unknown }>(deps.db, {
+    url: `${apiOf(deps.github)}/repos/${owner}/${name}`,
+    token,
+    scope,
+    ttl: GITHUB_TTL.access,
+    fetcher: deps.github.fetcher,
+  });
   let allowed = answer.status >= 200 && answer.status < 300;
   if (allowed && githubId) allowed = answer.body?.id === githubId;
   return allowed;
 }
 
 /** Whether GitHub shows the signed-in person this repository, remembered for five minutes; for an API token in memory, as it has no session row. */
-export async function canSee(deps: Deps, sessionId: string, token: string, owner: string, name: string, githubId?: number | null): Promise<boolean> {
+export async function canSee(
+  deps: Deps,
+  sessionId: string,
+  token: string,
+  owner: string,
+  name: string,
+  githubId?: number | null,
+): Promise<boolean> {
   const id = `${owner}/${name}`.toLowerCase();
   if (isTokenSession(sessionId)) {
     const at = `${sessionId}|${id}`;
@@ -160,16 +245,24 @@ export async function canSee(deps: Deps, sessionId: string, token: string, owner
   return allowed;
 }
 
-async function connected(deps: Deps, viewer: Viewer, row: Row): Promise<{ access: Lookup["access"]; row: Row }> {
+async function connected(
+  deps: Deps,
+  viewer: Viewer,
+  row: Row,
+): Promise<{ access: Lookup["access"]; row: Row }> {
   const { owner, name } = row;
   const s = await viewer.session();
   const token = s ? await viewer.token() : null;
   if (!s || !token) return { access: "signed_out", row };
-  if (!(await canSee(deps, s.id, token, owner, name, row.githubId))) return { access: "denied", row };
+  if (!(await canSee(deps, s.id, token, owner, name, row.githubId)))
+    return { access: "denied", row };
   const installation = row.installationId ?? (await installationOf(deps.app, owner, name));
   if (!installation) return { access: "not_connected", row };
-  if (row.installationId && row.factsAt && row.factsAt > now() - FACTS_FOR) return { access: "allowed", row };
-  const asked = await askGitHub(deps, owner, name, { token, scope: `user:${s.userId}` }).catch(() => null);
+  if (row.installationId && row.factsAt && row.factsAt > now() - FACTS_FOR)
+    return { access: "allowed", row };
+  const asked = await askGitHub(deps, owner, name, { token, scope: `user:${s.userId}` }).catch(
+    () => null,
+  );
   const facts = asked?.status === "ok" ? asked.facts : null;
   const [updated] = await deps.db
     .update(repositories)
@@ -189,20 +282,39 @@ async function connected(deps: Deps, viewer: Viewer, row: Row): Promise<{ access
 }
 
 export async function lastBuild(db: Db, id: string) {
-  const [build] = await db.select().from(builds).where(eq(builds.repoId, id)).orderBy(desc(builds.requestedAt)).limit(1);
+  const [build] = await db
+    .select()
+    .from(builds)
+    .where(eq(builds.repoId, id))
+    .orderBy(desc(builds.requestedAt))
+    .limit(1);
   return build;
 }
 
-export function lookupOf(row: Row, build: Awaited<ReturnType<typeof lastBuild>>, seen: Lookup["access"] = "public", at = now()): Lookup {
+export function lookupOf(
+  row: Row,
+  build: Awaited<ReturnType<typeof lastBuild>>,
+  seen: Lookup["access"] = "public",
+  at = now(),
+): Lookup {
   const visible = row.status === "ok" || seen === "allowed";
-  const stale = (!!row.reportAt && currentAt(row) < at - REPORT_FOR) || (!!row.reportKey && row.reportLines === false);
+  const stale =
+    (!!row.reportAt && currentAt(row) < at - REPORT_FOR) ||
+    (!!row.reportKey && row.reportLines === false);
   return {
     id: row.id,
     owner: row.owner,
     name: row.name,
-    status: visible ? (row.status as Lookup["status"]) : seen === "not_connected" ? "private" : "not_found",
+    status: visible
+      ? (row.status as Lookup["status"])
+      : seen === "not_connected"
+        ? "private"
+        : "not_found",
     facts: visible && row.facts ? (JSON.parse(row.facts) as Lookup["facts"]) : null,
-    report: visible && row.reportKey ? { at: row.reportAt ?? 0, bytes: row.reportBytes ?? 0, lines: row.reportLines ?? true } : null,
+    report:
+      visible && row.reportKey
+        ? { at: row.reportAt ?? 0, bytes: row.reportBytes ?? 0, lines: row.reportLines ?? true }
+        : null,
     build:
       visible && build
         ? {
@@ -243,22 +355,38 @@ export async function withStoredReport(deps: Pick<Deps, "db" | "storage">, row: 
 }
 
 /** A repository's row and what the viewer may know of it. */
-export async function resolve(deps: Deps, viewer: Viewer, owner: string, name: string): Promise<{ row: Row; access: Lookup["access"] }> {
+export async function resolve(
+  deps: Deps,
+  viewer: Viewer,
+  owner: string,
+  name: string,
+): Promise<{ row: Row; access: Lookup["access"] }> {
   const found = await known(deps, owner, name, viewer.address, viewer);
-  if (!found) throw new SiteError(503, "GitHub could not be asked just now. Try again in a moment.");
+  if (!found)
+    throw new SiteError(503, "GitHub could not be asked just now. Try again in a moment.");
   const row = await withStoredReport(deps, found);
   if (row.status === "ok" && !row.installationId) return { row, access: "public" };
   return connected(deps, viewer, row);
 }
 
 /** What the Site knows of a repository: GitHub's facts, its Report and its last Build. */
-export async function lookup(deps: Deps, viewer: Viewer, owner: string, name: string): Promise<Lookup> {
+export async function lookup(
+  deps: Deps,
+  viewer: Viewer,
+  owner: string,
+  name: string,
+): Promise<Lookup> {
   const { row, access: seen } = await resolve(deps, viewer, owner, name);
   return lookupOf(row, await lastBuild(deps.db, row.id), seen);
 }
 
 /** Starts a Build when the Report is missing, a day old or read without lines, within the rate limits. */
-export async function requestBuild(deps: Deps, viewer: Viewer, owner: string, name: string): Promise<Lookup> {
+export async function requestBuild(
+  deps: Deps,
+  viewer: Viewer,
+  owner: string,
+  name: string,
+): Promise<Lookup> {
   const { row, access: seen } = await resolve(deps, viewer, owner, name);
   const state = lookupOf(row, await lastBuild(deps.db, row.id), seen);
   if (seen === "not_connected") throw new SiteError(403, FAILURE_WORDS.private);
@@ -267,14 +395,33 @@ export async function requestBuild(deps: Deps, viewer: Viewer, owner: string, na
   const s = await viewer.session();
   if (!s) throw new SiteError(401, "Sign in to read this repository.");
   if (!viewer.sameOrigin) throw new SiteError(403, "Not from this Site.");
-  if (!(await allow(deps.db, BUILD_LIMIT, viewer.address))) throw new SiteError(429, "This address has asked for many Builds this hour. Try again later.");
-  if ((await waitingBuilds(deps.db)) >= WAITING_MAX) throw new SiteError(503, "The Builder has many repositories to read just now. Try again in a few minutes.");
+  if (!(await allow(deps.db, BUILD_LIMIT, viewer.address)))
+    throw new SiteError(429, "This address has asked for many Builds this hour. Try again later.");
+  if ((await waitingBuilds(deps.db)) >= WAITING_MAX)
+    throw new SiteError(
+      503,
+      "The Builder has many repositories to read just now. Try again in a few minutes.",
+    );
   const queue = await deps.queue().catch(() => null);
   if (queue) {
     await queueBuild(deps.db, queue, row.id, PRIORITY.person, { userId: s.userId });
-    if (deps.tokenSecret && !row.isPrivate) await lendToken(deps.db, deps.tokenSecret, row.id, s.userId, await viewer.token().catch(() => null));
-  }
-  else await deps.db.insert(builds).values({ id: crypto.randomUUID(), repoId: row.id, state: "failed", reason: "paused", requestedAt: now(), finishedAt: now() });
+    if (deps.tokenSecret && !row.isPrivate)
+      await lendToken(
+        deps.db,
+        deps.tokenSecret,
+        row.id,
+        s.userId,
+        await viewer.token().catch(() => null),
+      );
+  } else
+    await deps.db.insert(builds).values({
+      id: crypto.randomUUID(),
+      repoId: row.id,
+      state: "failed",
+      reason: "paused",
+      requestedAt: now(),
+      finishedAt: now(),
+    });
   return lookupOf(row, await lastBuild(deps.db, row.id), seen);
 }
 
@@ -283,7 +430,13 @@ const viewed = new Map<string, number>();
 const VIEWED_EVERY = 3600;
 const VIEWED_KEPT = 10_000;
 
-function refreshed(deps: Deps, viewer: Viewer, id: string, owner: string, name: string): Promise<Row | null> {
+function refreshed(
+  deps: Deps,
+  viewer: Viewer,
+  id: string,
+  owner: string,
+  name: string,
+): Promise<Row | null> {
   let asked = refreshing.get(id);
   if (!asked) {
     asked = known(deps, owner, name, undefined, viewer).finally(() => refreshing.delete(id));
@@ -294,22 +447,34 @@ function refreshed(deps: Deps, viewer: Viewer, id: string, owner: string, name: 
 
 async function sawView(deps: Deps, row: Row): Promise<void> {
   const at = now();
-  if ((row.viewedAt ?? 0) >= at - VIEWED_EVERY || (viewed.get(row.id) ?? 0) >= at - VIEWED_EVERY) return;
+  if ((row.viewedAt ?? 0) >= at - VIEWED_EVERY || (viewed.get(row.id) ?? 0) >= at - VIEWED_EVERY)
+    return;
   if (viewed.size >= VIEWED_KEPT) viewed.clear();
   viewed.set(row.id, at);
   await deps.db.update(repositories).set({ viewedAt: at }).where(eq(repositories.id, row.id));
 }
 
 /** The row of a Report the viewer may read, or a 404 when there is none or they may not; GitHub's facts are asked again once an hour by one request while the others wait for it, unless `refresh` is false. */
-export async function readable(deps: Deps, viewer: Viewer, owner: string, name: string, refresh = true): Promise<Row & { reportKey: string }> {
+export async function readable(
+  deps: Deps,
+  viewer: Viewer,
+  owner: string,
+  name: string,
+  refresh = true,
+): Promise<Row & { reportKey: string }> {
   const id = idOf(owner, name);
   let row = await rowOf(deps.db, id);
-  if (refresh && row && !row.installationId && (row.factsAt ?? 0) < now() - FACTS_FOR) row = (await refreshed(deps, viewer, id, owner, name)) ?? row;
+  if (refresh && row && !row.installationId && (row.factsAt ?? 0) < now() - FACTS_FOR)
+    row = (await refreshed(deps, viewer, id, owner, name)) ?? row;
   if (!row?.reportKey) throw new SiteError(404, NO_REPORT, { reason: "no_report" });
   if (row.isPrivate || row.installationId) {
     const s = await viewer.session();
     const token = s ? await viewer.token() : null;
-    if (row.isPrivate && (!s || !token || !(await canSee(deps, s.id, token, row.owner, row.name, row.githubId)))) throw new SiteError(404, NO_REPORT, { reason: "no_report" });
+    if (
+      row.isPrivate &&
+      (!s || !token || !(await canSee(deps, s.id, token, row.owner, row.name, row.githubId)))
+    )
+      throw new SiteError(404, NO_REPORT, { reason: "no_report" });
   } else if (row.status !== "ok") {
     throw new SiteError(404, NO_REPORT, { reason: "no_report" });
   }
@@ -317,10 +482,21 @@ export async function readable(deps: Deps, viewer: Viewer, owner: string, name: 
   return row as Row & { reportKey: string };
 }
 
-export type ReportHead = { at: number; index: ReportIndex; private: boolean; logins: [number, string][]; ranges: boolean };
+export type ReportHead = {
+  at: number;
+  index: ReportIndex;
+  private: boolean;
+  logins: [number, string][];
+  ranges: boolean;
+};
 
 /** A readable Report's meta and stats (from the repository's row, or the R2 index of a Report not built since), when it was built, and the GitHub login of each of its people the Builder found. */
-export async function reportHead(deps: Deps, viewer: Viewer, owner: string, name: string): Promise<ReportHead> {
+export async function reportHead(
+  deps: Deps,
+  viewer: Viewer,
+  owner: string,
+  name: string,
+): Promise<ReportHead> {
   const row = await readable(deps, viewer, owner, name);
   const [index, people] = await Promise.all([
     reportIndexOf(deps.storage, row),
@@ -330,20 +506,36 @@ export async function reportHead(deps: Deps, viewer: Viewer, owner: string, name
       .where(and(eq(repoPeople.repoId, row.id), eq(repoPeople.reportKey, row.reportKey))),
   ]);
   if (!index) throw new SiteError(404, NO_REPORT, { reason: "no_report" });
-  return { at: row.reportAt ?? 0, index, private: row.isPrivate, ranges: row.indexId !== null, logins: people.flatMap((p) => (p.login ? [[p.id, p.login] as [number, string]] : [])) };
+  return {
+    at: row.reportAt ?? 0,
+    index,
+    private: row.isPrivate,
+    ranges: row.indexId !== null,
+    logins: people.flatMap((p) => (p.login ? [[p.id, p.login] as [number, string]] : [])),
+  };
 }
 
 const NOT_WHOLE_DAYS = "A range of dates goes from the start of one day to the end of another.";
-const MANY_RANGES = "This address has asked for many date ranges this hour. Try one of the Report's Windows, or again later.";
+const MANY_RANGES =
+  "This address has asked for many date ranges this hour. Try one of the Report's Windows, or again later.";
 
 const YEAR = 31_536_000;
 
-export type SentAnswer = { packed: Packed | null; etag: string; cacheControl: string; status?: 202 };
+export type SentAnswer = {
+  packed: Packed | null;
+  etag: string;
+  cacheControl: string;
+  status?: 202;
+};
 
 function questionOf(key: string): ReturnType<typeof askedKey> {
   const asked = askedKey(key);
-  if (!asked.path.startsWith("/api/")) throw new SiteError(400, "That is not a question a Report answers.", { reason: "unknown_answer" });
-  if (isRange(asked.params) && !wholeDays(asked.params)) throw new SiteError(400, NOT_WHOLE_DAYS, { reason: "bad_range" });
+  if (!asked.path.startsWith("/api/"))
+    throw new SiteError(400, "That is not a question a Report answers.", {
+      reason: "unknown_answer",
+    });
+  if (isRange(asked.params) && !wholeDays(asked.params))
+    throw new SiteError(400, NOT_WHOLE_DAYS, { reason: "bad_range" });
   checkAsked(asked.path, asked.params);
   return asked;
 }
@@ -352,13 +544,23 @@ const admitting = (deps: Deps, viewer: Viewer) => async () => {
   if (!(await allow(deps.db, RANGE_LIMIT, viewer.address))) throw new SiteError(429, MANY_RANGES);
 };
 
-const fromReport = (deps: Deps, reportKey: string, asked: ReturnType<typeof askedKey>) => async () => {
-  const found = await readEntry(deps.storage, reportKey, keyOf(asked.path, withoutList(asked.params)));
-  return found === null ? null : limited(asked.path, askOf(asked.params), found);
-};
+const fromReport =
+  (deps: Deps, reportKey: string, asked: ReturnType<typeof askedKey>) => async () => {
+    const found = await readEntry(
+      deps.storage,
+      reportKey,
+      keyOf(asked.path, withoutList(asked.params)),
+    );
+    return found === null ? null : limited(asked.path, askOf(asked.params), found);
+  };
 
 /** One answer of a pack as JSON packed to send, asked of the engine service once per pack and question; a range of dates not asked before counts against the address's limit. Null when there is no such answer. */
-function packedAnswer(deps: Deps, viewer: Viewer, pack: string, asked: ReturnType<typeof askedKey>): Promise<Packed | null> {
+function packedAnswer(
+  deps: Deps,
+  viewer: Viewer,
+  pack: string,
+  asked: ReturnType<typeof askedKey>,
+): Promise<Packed | null> {
   const kept = `${pack}#${asked.key}`;
   return keptText(
     kept,
@@ -371,31 +573,57 @@ function packedAnswer(deps: Deps, viewer: Viewer, pack: string, asked: ReturnTyp
   );
 }
 
-async function entryOf(deps: Deps, viewer: Viewer, row: Row & { reportKey: string }, asked: ReturnType<typeof askedKey>, started: number): Promise<unknown> {
+async function entryOf(
+  deps: Deps,
+  viewer: Viewer,
+  row: Row & { reportKey: string },
+  asked: ReturnType<typeof askedKey>,
+  started: number,
+): Promise<unknown> {
   if (isGatheredPath(asked.path)) {
     const got = await gatheredEntry(deps, viewer, row, `${asked.path}?`);
     if (got.kind === "gathering") return GATHERING;
     return got.kind === "answer" ? limited(asked.path, askOf(asked.params), got.value) : null;
   }
-  const found = await withPack(deps.db, row.indexId, (pack) => packedAnswer(deps, viewer, pack, asked), row.reportAt);
+  const found = await withPack(
+    deps.db,
+    row.indexId,
+    (pack) => packedAnswer(deps, viewer, pack, asked),
+    row.reportAt,
+  );
   if (found) {
     if (found.value === null) return null;
     const value = await jsonOf(found.value);
     answerTimed(asked.path, "engine", performance.now() - started);
     return value;
   }
-  const kept = await keptEntry(`${row.reportKey}#${asked.key}`, fromReport(deps, row.reportKey, asked));
+  const kept = await keptEntry(
+    `${row.reportKey}#${asked.key}`,
+    fromReport(deps, row.reportKey, asked),
+  );
   if (kept) answerTimed(asked.path, "report", performance.now() - started);
   return kept?.value ?? null;
 }
 
-async function pullResolved(deps: Deps, row: Row, asked: ReturnType<typeof askedKey>): Promise<ReturnType<typeof askedKey> | null> {
+async function pullResolved(
+  deps: Deps,
+  row: Row,
+  asked: ReturnType<typeof askedKey>,
+): Promise<ReturnType<typeof askedKey> | null> {
   const params = await pullAsked(deps.db, row, asked.path, asked.params);
   if (params === null) return null;
-  return params === asked.params ? asked : { path: asked.path, params, key: keyOf(asked.path, params) };
+  return params === asked.params
+    ? asked
+    : { path: asked.path, params, key: keyOf(asked.path, params) };
 }
 
-async function joinedEntry(deps: Deps, viewer: Viewer, row: Row & { reportKey: string }, asked: ReturnType<typeof askedKey>, started: number): Promise<unknown> {
+async function joinedEntry(
+  deps: Deps,
+  viewer: Viewer,
+  row: Row & { reportKey: string },
+  asked: ReturnType<typeof askedKey>,
+  started: number,
+): Promise<unknown> {
   const resolved = await pullResolved(deps, row, asked);
   if (!resolved) return null;
   const value = await entryOf(deps, viewer, row, resolved, started);
@@ -403,7 +631,14 @@ async function joinedEntry(deps: Deps, viewer: Viewer, row: Row & { reportKey: s
 }
 
 /** One answer of a Report the viewer may read: from the engine service, which answers from its Stored Index's pack, else read from the stored Report of a repository not built since; a range of dates only as whole days and within the address's limit. Release answers have GitHub's releases and pull requests joined in. With `refresh` false, GitHub's facts are not asked again. */
-export async function reportEntry(deps: Deps, viewer: Viewer, owner: string, name: string, key: string, refresh = true): Promise<unknown> {
+export async function reportEntry(
+  deps: Deps,
+  viewer: Viewer,
+  owner: string,
+  name: string,
+  key: string,
+  refresh = true,
+): Promise<unknown> {
   const started = performance.now();
   const row = await readable(deps, viewer, owner, name, refresh);
   const owned = await withOwnersFile(deps, viewer, row, questionOf(key));
@@ -414,22 +649,42 @@ export async function reportEntry(deps: Deps, viewer: Viewer, owner: string, nam
   return entryOf(deps, viewer, row, asked, started);
 }
 
-const matches = (seen: string | null | undefined, etag: string) => !!seen && seen.split(",").some((t) => t.trim().replace(/^W\//, "") === etag);
+const matches = (seen: string | null | undefined, etag: string) =>
+  !!seen && seen.split(",").some((t) => t.trim().replace(/^W\//, "") === etag);
 
 /** One answer of a Report the viewer may read as JSON packed to send, with its ETag and how long a browser may keep it: for good when `at` names the Report it is of. No body when `seen` is its ETag already. */
-export async function reportAnswer(deps: Deps, viewer: Viewer, owner: string, name: string, key: string, at: number | null, seen?: string | null): Promise<SentAnswer> {
+export async function reportAnswer(
+  deps: Deps,
+  viewer: Viewer,
+  owner: string,
+  name: string,
+  key: string,
+  at: number | null,
+  seen?: string | null,
+): Promise<SentAnswer> {
   const started = performance.now();
   const row = await readable(deps, viewer, owner, name);
   const owned = await withOwnersFile(deps, viewer, row, questionOf(key));
   if (owned === null) throw new SiteError(404, NOT_IN_REPORT);
-  if (owned === "gathering") return { packed: await packed(packText(JSON.stringify(GATHERING))), etag: `"${sha256(`gathering\n${key}`).slice(0, 32)}"`, cacheControl: "no-store", status: 202 };
+  if (owned === "gathering")
+    return {
+      packed: await packed(packText(JSON.stringify(GATHERING))),
+      etag: `"${sha256(`gathering\n${key}`).slice(0, 32)}"`,
+      cacheControl: "no-store",
+      status: 202,
+    };
   const asked = owned;
   const pinned = at !== null && at === row.reportAt;
-  const cacheControl = row.isPrivate ? "private, max-age=60" : pinned ? `public, max-age=${YEAR}, immutable` : "public, max-age=60";
+  const cacheControl = row.isPrivate
+    ? "private, max-age=60"
+    : pinned
+      ? `public, max-age=${YEAR}, immutable`
+      : "public, max-age=60";
   const tagOf = (version: string) => `"${sha256(`${version}\n${asked.key}`).slice(0, 32)}"`;
   if (JOINED_PATHS.includes(asked.path)) {
     const value = await joinedEntry(deps, viewer, row, asked, started);
-    if (value === null) throw new SiteError(404, NOT_IN_REPORT, { reason: missingReason(asked.path) });
+    if (value === null)
+      throw new SiteError(404, NOT_IN_REPORT, { reason: missingReason(asked.path) });
     const text = JSON.stringify(value);
     const etag = tagOf(sha256(text));
     const joinedControl = row.isPrivate ? "private, max-age=60" : "public, max-age=60";
@@ -438,12 +693,25 @@ export async function reportAnswer(deps: Deps, viewer: Viewer, owner: string, na
   }
   if (isGatheredPath(asked.path)) {
     const got = await gatheredEntry(deps, viewer, row, `${asked.path}?`);
-    if (got.kind === "gathering") return { packed: await packed(packText(JSON.stringify(GATHERING))), etag: tagOf("gathering"), cacheControl: "no-store", status: 202 };
-    if (got.kind === "none" || got.value === null) throw new SiteError(404, NOT_IN_REPORT, { reason: missingReason(asked.path) });
+    if (got.kind === "gathering")
+      return {
+        packed: await packed(packText(JSON.stringify(GATHERING))),
+        etag: tagOf("gathering"),
+        cacheControl: "no-store",
+        status: 202,
+      };
+    if (got.kind === "none" || got.value === null)
+      throw new SiteError(404, NOT_IN_REPORT, { reason: missingReason(asked.path) });
     const etag = tagOf(got.version);
     const gatheredControl = row.isPrivate ? "private, max-age=300" : "public, max-age=300";
     if (matches(seen, etag)) return { packed: null, etag, cacheControl: gatheredControl };
-    return { packed: await packed(packText(JSON.stringify(limited(asked.path, askOf(asked.params), got.value)))), etag, cacheControl: gatheredControl };
+    return {
+      packed: await packed(
+        packText(JSON.stringify(limited(asked.path, askOf(asked.params), got.value))),
+      ),
+      etag,
+      cacheControl: gatheredControl,
+    };
   }
   const found = await withPack(
     deps.db,
@@ -464,7 +732,11 @@ export async function reportAnswer(deps: Deps, viewer: Viewer, owner: string, na
   }
   const etag = tagOf(row.reportKey);
   if (matches(seen, etag)) return { packed: null, etag, cacheControl };
-  const kept = await keptEntry(`${row.reportKey}#${asked.key}`, fromReport(deps, row.reportKey, asked), true);
+  const kept = await keptEntry(
+    `${row.reportKey}#${asked.key}`,
+    fromReport(deps, row.reportKey, asked),
+    true,
+  );
   if (!kept) throw new SiteError(404, NOT_IN_REPORT, { reason: missingReason(asked.path) });
   const sent = { packed: await packedOf(kept), etag, cacheControl };
   answerTimed(asked.path, "report", performance.now() - started);

@@ -14,7 +14,12 @@ export function stepOf(r: Pick<ReleaseRow, "step" | "channel">): StepKey {
   return r.step ?? "minor";
 }
 
-export const STEP_WORDS: Record<StepKey, string> = { major: "Major", minor: "Minor", patch: "Patch", pre: "Pre-release" };
+export const STEP_WORDS: Record<StepKey, string> = {
+  major: "Major",
+  minor: "Minor",
+  patch: "Patch",
+  pre: "Pre-release",
+};
 
 /** The colour a step is drawn in. */
 export function stepTone(step: StepKey): Tone {
@@ -26,12 +31,16 @@ export const filled = (step: StepKey): boolean => step === "major" || step === "
 
 /** The version tags of the main family, newest first: stable only, or with the pre-releases. */
 export function listed(tags: readonly ReleaseRow[], withPre: boolean): ReleaseRow[] {
-  return tags.filter((t) => t.version && (withPre || t.channel !== "pre-release")).sort((a, b) => b.time - a.time);
+  return tags
+    .filter((t) => t.version && (withPre || t.channel !== "pre-release"))
+    .sort((a, b) => b.time - a.time);
 }
 
 /** The stable tags made in the span `[from, to]`, oldest first. */
 export function inSpan(tags: readonly ReleaseRow[], from: number, to: number): ReleaseRow[] {
-  return tags.filter((t) => t.version && t.channel !== "pre-release" && t.time > from && t.time <= to).sort((a, b) => a.time - b.time);
+  return tags
+    .filter((t) => t.version && t.channel !== "pre-release" && t.time > from && t.time <= to)
+    .sort((a, b) => a.time - b.time);
 }
 
 /** The middle value of a list, or null for none. */
@@ -39,7 +48,9 @@ export function median(values: readonly number[]): number | null {
   if (values.length === 0) return null;
   const s = [...values].sort((a, b) => a - b);
   const mid = Math.floor(s.length / 2);
-  return s.length % 2 === 1 ? (s[mid] ?? null) : Math.round(((s[mid - 1] ?? 0) + (s[mid] ?? 0)) / 2);
+  return s.length % 2 === 1
+    ? (s[mid] ?? null)
+    : Math.round(((s[mid - 1] ?? 0) + (s[mid] ?? 0)) / 2);
 }
 
 export type KindSplit = { feature: number; fix: number; other: number };
@@ -81,7 +92,12 @@ export function ago(seconds: number, now: number): string {
 export type BuildPoint = { day: number; total: number; parts: { kind: string; value: number }[] };
 
 /** A release building up a day at a time: for each day from its base to its tag, the commits that had reached main by then, by Kind. */
-export function buildUp(days: readonly { day: number; kinds: readonly KindCount[] }[], kinds: readonly string[], from: number, to: number): BuildPoint[] {
+export function buildUp(
+  days: readonly { day: number; kinds: readonly KindCount[] }[],
+  kinds: readonly string[],
+  from: number,
+  to: number,
+): BuildPoint[] {
   const start = Math.floor(from / DAY) * DAY;
   const end = Math.floor(to / DAY) * DAY;
   const by = new Map(days.map((d) => [d.day, d.kinds]));
@@ -117,4 +133,3 @@ export function notesOf(markdown: string): { title: string; items: Note[] }[] {
   }
   return out.filter((g) => g.items.length > 0 && !/^thank/i.test(g.title));
 }
-

@@ -15,11 +15,15 @@ export const search = createServerFn({ method: "GET" })
   .validator(z.object({ q: z.string().max(80) }))
   .handler(async ({ data }) => {
     const request = getRequest();
-    if (!(await allow(db(), LIMIT, clientAddress(request, env.CLIENT_IP_HEADER)))) return { people: [], repositories: [] };
+    if (!(await allow(db(), LIMIT, clientAddress(request, env.CLIENT_IP_HEADER))))
+      return { people: [], repositories: [] };
     const viewer = viewerOf(request);
     const s = await viewer.session();
     if (!s) return searchGitHub({ db: db(), github: siteGitHub() }, data.q);
     const token = await viewer.token().catch(() => null);
     if (!token) return { people: [], repositories: [] };
-    return searchGitHub({ db: db(), github: siteGitHub() }, data.q, { token, scope: `user:${s.userId}` });
+    return searchGitHub({ db: db(), github: siteGitHub() }, data.q, {
+      token,
+      scope: `user:${s.userId}`,
+    });
   });

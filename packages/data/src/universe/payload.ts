@@ -19,7 +19,15 @@ export type Atlas = {
   newest: number;
   people: { id: Int32Array; names: string[]; logins: (string | null)[]; bot: Uint8Array };
   folders: { parent: Int32Array; names: string[] };
-  files: { folder: Int32Array; info: Uint8Array; language: Uint16Array; lines: Int32Array; complexity: Int32Array; owner: Int32Array; ownerState: Uint8Array };
+  files: {
+    folder: Int32Array;
+    info: Uint8Array;
+    language: Uint16Array;
+    lines: Int32Array;
+    complexity: Int32Array;
+    owner: Int32Array;
+    ownerState: Uint8Array;
+  };
   languages: string[];
   commits: { time: Float64Array; person: Int32Array; flags: Uint8Array; start: Uint32Array };
   changes: { file: Int32Array; kind: Uint8Array };
@@ -28,9 +36,28 @@ export type Atlas = {
 
 export type AtlasNames = { names: string[] };
 
-export type AtlasCommitRow = { time: number; person: number; bulk: boolean; firstParent: boolean; files: readonly number[]; changes: readonly number[] };
+export type AtlasCommitRow = {
+  time: number;
+  person: number;
+  bulk: boolean;
+  firstParent: boolean;
+  files: readonly number[];
+  changes: readonly number[];
+};
 
-export type AtlasFileRow = { file: number; path: string; alive: boolean; role: number; language: string | null; generated: boolean; lockfile: boolean; lines: number | null; complexity?: number | null; owner?: number | null; ownerState?: number };
+export type AtlasFileRow = {
+  file: number;
+  path: string;
+  alive: boolean;
+  role: number;
+  language: string | null;
+  generated: boolean;
+  lockfile: boolean;
+  lines: number | null;
+  complexity?: number | null;
+  owner?: number | null;
+  ownerState?: number;
+};
 
 export type AtlasPersonRow = { id: number; name: string; login: string | null; bot: boolean };
 
@@ -61,10 +88,17 @@ export function atlasOf(rows: AtlasRows): { atlas: Atlas; names: AtlasNames } {
   for (const f of rows.files) if (f.alive && !order.has(f.file)) order.set(f.file, order.size);
 
   const known = new Map(rows.people.map((p) => [p.id, p]));
-  const ranked = [...commitsBy.entries()].filter(([id]) => known.has(id)).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+  const ranked = [...commitsBy.entries()]
+    .filter(([id]) => known.has(id))
+    .sort((a, b) => b[1] - a[1] || a[0] - b[0]);
   const personIndex = new Map<number, number>();
   ranked.forEach(([id], i) => personIndex.set(id, i));
-  const people: Atlas["people"] = { id: new Int32Array(ranked.length), names: [], logins: [], bot: new Uint8Array(ranked.length) };
+  const people: Atlas["people"] = {
+    id: new Int32Array(ranked.length),
+    names: [],
+    logins: [],
+    bot: new Uint8Array(ranked.length),
+  };
   ranked.forEach(([id], i) => {
     const p = known.get(id) as AtlasPersonRow;
     people.id[i] = id;
@@ -91,13 +125,25 @@ export function atlasOf(rows: AtlasRows): { atlas: Atlas; names: AtlasNames } {
   };
   const languageIndex = new Map<string, number>();
   const languages: string[] = [];
-  const files: Atlas["files"] = { folder: new Int32Array(n), info: new Uint8Array(n), language: new Uint16Array(n), lines: new Int32Array(n).fill(-1), complexity: new Int32Array(n).fill(-1), owner: new Int32Array(n).fill(-1), ownerState: new Uint8Array(n) };
+  const files: Atlas["files"] = {
+    folder: new Int32Array(n),
+    info: new Uint8Array(n),
+    language: new Uint16Array(n),
+    lines: new Int32Array(n).fill(-1),
+    complexity: new Int32Array(n).fill(-1),
+    owner: new Int32Array(n).fill(-1),
+    ownerState: new Uint8Array(n),
+  };
   const names: string[] = new Array<string>(n).fill("");
   for (const [file, i] of order) {
     const f = fileRow.get(file) as AtlasFileRow;
     files.folder[i] = folderOf(f.path);
     names[i] = f.path.slice(f.path.lastIndexOf("/") + 1);
-    files.info[i] = (f.role & FILE_INFO.role) | (f.alive ? FILE_INFO.alive : 0) | (f.generated ? FILE_INFO.generated : 0) | (f.lockfile ? FILE_INFO.lockfile : 0);
+    files.info[i] =
+      (f.role & FILE_INFO.role) |
+      (f.alive ? FILE_INFO.alive : 0) |
+      (f.generated ? FILE_INFO.generated : 0) |
+      (f.lockfile ? FILE_INFO.lockfile : 0);
     if (f.language) {
       let l = languageIndex.get(f.language);
       if (l === undefined) {
@@ -114,13 +160,19 @@ export function atlasOf(rows: AtlasRows): { atlas: Atlas; names: AtlasNames } {
   }
 
   const count = rows.commits.length;
-  const commits: Atlas["commits"] = { time: new Float64Array(count), person: new Int32Array(count), flags: new Uint8Array(count), start: new Uint32Array(count + 1) };
+  const commits: Atlas["commits"] = {
+    time: new Float64Array(count),
+    person: new Int32Array(count),
+    flags: new Uint8Array(count),
+    start: new Uint32Array(count + 1),
+  };
   const flat: Atlas["changes"] = { file: new Int32Array(changes), kind: new Uint8Array(changes) };
   let at = 0;
   rows.commits.forEach((c, i) => {
     commits.time[i] = c.time;
     commits.person[i] = c.person >= 0 ? (personIndex.get(c.person) ?? -1) : -1;
-    commits.flags[i] = (c.bulk ? COMMIT_FLAG.bulk : 0) | (c.firstParent ? COMMIT_FLAG.firstParent : 0);
+    commits.flags[i] =
+      (c.bulk ? COMMIT_FLAG.bulk : 0) | (c.firstParent ? COMMIT_FLAG.firstParent : 0);
     commits.start[i] = at;
     c.files.forEach((f, j) => {
       const id = order.get(f);
@@ -132,7 +184,9 @@ export function atlasOf(rows: AtlasRows): { atlas: Atlas; names: AtlasNames } {
   });
   commits.start[count] = at;
   const origin = count > 0 ? (commits.time[0] as number) : rows.newest;
-  const releases = [...rows.releases].filter(([, t]) => Number.isFinite(t)).sort((a, b) => a[1] - b[1]);
+  const releases = [...rows.releases]
+    .filter(([, t]) => Number.isFinite(t))
+    .sort((a, b) => a[1] - b[1]);
   return {
     atlas: {
       mainline: rows.mainline,
@@ -144,14 +198,20 @@ export function atlasOf(rows: AtlasRows): { atlas: Atlas; names: AtlasNames } {
       languages,
       commits,
       changes: flat,
-      releases: { names: releases.map(([name]) => name), time: Float64Array.from(releases.map(([, t]) => t)) },
+      releases: {
+        names: releases.map(([name]) => name),
+        time: Float64Array.from(releases.map(([, t]) => t)),
+      },
     },
     names: { names },
   };
 }
 
 /** The Atlas as compact bytes: varints and delta-coded columns, each column apart so it compresses well. Version 1 leaves out each file's Complexity and main owner. */
-export function encodeAtlas(a: Atlas, version: (typeof ATLAS_VERSIONS_READ)[number] = ATLAS_VERSION): Uint8Array {
+export function encodeAtlas(
+  a: Atlas,
+  version: (typeof ATLAS_VERSIONS_READ)[number] = ATLAS_VERSION,
+): Uint8Array {
   const w = new ByteWriter();
   w.uint(ATLAS_MAGIC);
   w.uint(version);
@@ -201,7 +261,8 @@ export function encodeAtlas(a: Atlas, version: (typeof ATLAS_VERSIONS_READ)[numb
   }
   for (let i = 0; i < c; i++) w.uint((a.commits.person[i] as number) + 1);
   for (let i = 0; i < c; i++) w.byte(a.commits.flags[i] as number);
-  for (let i = 0; i < c; i++) w.uint((a.commits.start[i + 1] as number) - (a.commits.start[i] as number));
+  for (let i = 0; i < c; i++)
+    w.uint((a.commits.start[i + 1] as number) - (a.commits.start[i] as number));
   for (let i = 0; i < c; i++) {
     let before = 0;
     for (let j = a.commits.start[i] as number; j < (a.commits.start[i + 1] as number); j++) {
@@ -213,13 +274,15 @@ export function encodeAtlas(a: Atlas, version: (typeof ATLAS_VERSIONS_READ)[numb
   const kinds = a.changes.kind.length;
   for (let j = 0; j < kinds; j += 4) {
     let b = 0;
-    for (let k = 0; k < 4 && j + k < kinds; k++) b |= ((a.changes.kind[j + k] as number) & 3) << (k * 2);
+    for (let k = 0; k < 4 && j + k < kinds; k++)
+      b |= ((a.changes.kind[j + k] as number) & 3) << (k * 2);
     w.byte(b);
   }
 
   w.uint(a.releases.names.length);
   for (const s of a.releases.names) w.text(s);
-  for (let i = 0; i < a.releases.time.length; i++) w.uint(Math.max(0, (a.releases.time[i] as number) - a.origin));
+  for (let i = 0; i < a.releases.time.length; i++)
+    w.uint(Math.max(0, (a.releases.time[i] as number) - a.origin));
   return w.bytes();
 }
 
@@ -228,13 +291,19 @@ export function decodeAtlas(bytes: Uint8Array): Atlas {
   const r = new ByteReader(bytes);
   if (r.uint() !== ATLAS_MAGIC) throw new Error("This is not an Atlas.");
   const version = r.uint();
-  if (!(ATLAS_VERSIONS_READ as readonly number[]).includes(version)) throw new Error(`Atlas version ${version} is not one this page reads.`);
+  if (!(ATLAS_VERSIONS_READ as readonly number[]).includes(version))
+    throw new Error(`Atlas version ${version} is not one this page reads.`);
   const mainline = r.uint() === 1;
   const origin = r.uint();
   const newest = origin + r.uint();
 
   const p = r.uint();
-  const people: Atlas["people"] = { id: new Int32Array(p), names: [], logins: [], bot: new Uint8Array(p) };
+  const people: Atlas["people"] = {
+    id: new Int32Array(p),
+    names: [],
+    logins: [],
+    bot: new Uint8Array(p),
+  };
   for (let i = 0; i < p; i++) people.id[i] = r.uint();
   for (let i = 0; i < p; i++) people.bot[i] = r.byte();
   for (let i = 0; i < p; i++) people.names.push(r.text());
@@ -252,7 +321,15 @@ export function decodeAtlas(bytes: Uint8Array): Atlas {
   for (let i = 0; i < l; i++) languages.push(r.text());
 
   const n = r.uint();
-  const files: Atlas["files"] = { folder: new Int32Array(n), info: new Uint8Array(n), language: new Uint16Array(n), lines: new Int32Array(n), complexity: new Int32Array(n).fill(-1), owner: new Int32Array(n).fill(-1), ownerState: new Uint8Array(n) };
+  const files: Atlas["files"] = {
+    folder: new Int32Array(n),
+    info: new Uint8Array(n),
+    language: new Uint16Array(n),
+    lines: new Int32Array(n),
+    complexity: new Int32Array(n).fill(-1),
+    owner: new Int32Array(n).fill(-1),
+    ownerState: new Uint8Array(n),
+  };
   let prev = 0;
   for (let i = 0; i < n; i++) {
     prev += r.int();
@@ -268,7 +345,12 @@ export function decodeAtlas(bytes: Uint8Array): Atlas {
   }
 
   const c = r.uint();
-  const commits: Atlas["commits"] = { time: new Float64Array(c), person: new Int32Array(c), flags: new Uint8Array(c), start: new Uint32Array(c + 1) };
+  const commits: Atlas["commits"] = {
+    time: new Float64Array(c),
+    person: new Int32Array(c),
+    flags: new Uint8Array(c),
+    start: new Uint32Array(c + 1),
+  };
   let t = origin;
   for (let i = 0; i < c; i++) {
     t += r.uint();
@@ -300,7 +382,18 @@ export function decodeAtlas(bytes: Uint8Array): Atlas {
   for (let i = 0; i < rn; i++) releaseNames.push(r.text());
   const releaseTime = new Float64Array(rn);
   for (let i = 0; i < rn; i++) releaseTime[i] = origin + r.uint();
-  return { mainline, origin, newest, people, folders: { parent, names: folderNames }, files, languages, commits, changes, releases: { names: releaseNames, time: releaseTime } };
+  return {
+    mainline,
+    origin,
+    newest,
+    people,
+    folders: { parent, names: folderNames },
+    files,
+    languages,
+    commits,
+    changes,
+    releases: { names: releaseNames, time: releaseTime },
+  };
 }
 
 /** File names as bytes, one after another in file order. */
@@ -323,6 +416,7 @@ export function decodeNames(bytes: Uint8Array): AtlasNames {
 /** The whole path of a folder, without a trailing slash; "" for the top. */
 export function folderPath(a: Pick<Atlas, "folders">, folder: number): string {
   const parts: string[] = [];
-  for (let f = folder; f > 0; f = a.folders.parent[f] as number) parts.push(a.folders.names[f] ?? "");
+  for (let f = folder; f > 0; f = a.folders.parent[f] as number)
+    parts.push(a.folders.names[f] ?? "");
   return parts.reverse().join("/");
 }

@@ -25,5 +25,5 @@ Record the combined diff. One tree walk covers every commit shape: with one pare
 ## Consequences
 
 - Cold index on `rust-lang/rust` fell from 114s to about 25s, with the diffs also spread across cores. Stored changes fell from 4.8M to 1.5M. Merges now account for 8% of changes, mostly subtree syncs, where the merge's tree genuinely differs from both parents.
-- Staleness no longer treats a merge as touching every file its branch touched. A file's last touch is the branch commit that changed it, not the day it landed. The earlier note in `docs/fixtures.md` that counting the merge is "arguably more truthful" for staleness no longer applies; it answered a question the tool does not ask.
+- Staleness no longer treats a merge as touching every file its branch touched. A file's last touch is the branch commit that changed it, not the day it landed. The earlier note in `xtask/fixtures.md` that counting the merge is "arguably more truthful" for staleness no longer applies; it answered a question the tool does not ask.
 - A future "conflict hotspots" finding (files that keep needing resolution) is possible from stored facts alone.

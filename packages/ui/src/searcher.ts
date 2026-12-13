@@ -14,7 +14,16 @@ export function searcher(list: CommitList): Searcher {
     try {
       const worker = new SearchWorker();
       worker.postMessage({
-        list: { subjects: list.subjects, people: list.people, person: list.person, times: list.times, offsets: list.offsets, merge: list.merge, mainline: list.mainline, kind: list.kind },
+        list: {
+          subjects: list.subjects,
+          people: list.people,
+          person: list.person,
+          times: list.times,
+          offsets: list.offsets,
+          merge: list.merge,
+          mainline: list.mainline,
+          kind: list.kind,
+        },
       });
       let next = 0;
       const waiting = new Map<number, (rows: Int32Array) => void>();
@@ -33,8 +42,7 @@ export function searcher(list: CommitList): Searcher {
         },
         close: () => worker.terminate(),
       };
-    } catch {
-    }
+    } catch {}
   }
   const prepared = prepare(list);
   return { inWorker: false, run: async (q) => search(prepared, q), close() {} };

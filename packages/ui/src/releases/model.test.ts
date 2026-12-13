@@ -1,8 +1,42 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import type { ReleaseRow } from "@commitscape/data";
 import { buildUp, DAY, inSpan, listed, median, splitOf, stepOf, waitWords } from "./model";
 
-const tag = (name: string, time: number, extra: Partial<ReleaseRow> = {}): ReleaseRow => ({ name, time, commit: "", version: true, mainline: true, base: null, commits: 1, people: 1, first_time: 0, why_empty: null, family: "", major: 1, minor: 0, patch: 0, pre: null, line: "1.0", channel: "stable", step: "patch", range: "mainline", merges: 0, files: 0, lines_added: null, lines_removed: null, lines_note: null, kinds: [], scopes: [], days_since_base: null, wait_median_days: null, wait_p90_days: null, breaking: 0, reverts: 0, areas: [], ...extra });
+const tag = (name: string, time: number, extra: Partial<ReleaseRow> = {}): ReleaseRow => ({
+  name,
+  time,
+  commit: "",
+  version: true,
+  mainline: true,
+  base: null,
+  commits: 1,
+  people: 1,
+  first_time: 0,
+  why_empty: null,
+  family: "",
+  major: 1,
+  minor: 0,
+  patch: 0,
+  pre: null,
+  line: "1.0",
+  channel: "stable",
+  step: "patch",
+  range: "mainline",
+  merges: 0,
+  files: 0,
+  lines_added: null,
+  lines_removed: null,
+  lines_note: null,
+  kinds: [],
+  scopes: [],
+  days_since_base: null,
+  wait_median_days: null,
+  wait_p90_days: null,
+  breaking: 0,
+  reverts: 0,
+  areas: [],
+  ...extra,
+});
 
 describe("releases", () => {
   it("reads a tag's step, a pre-release apart and a first release as a minor", () => {
@@ -19,7 +53,14 @@ describe("releases", () => {
   });
 
   it("splits Kinds, takes the middle and says waits in words", () => {
-    expect(splitOf([{ kind: "features", commits: 2 }, { kind: "fixes", commits: 3 }, { kind: "docs", commits: 1 }, { kind: "tests", commits: 1 }])).toEqual({ feature: 2, fix: 3, other: 2 });
+    expect(
+      splitOf([
+        { kind: "features", commits: 2 },
+        { kind: "fixes", commits: 3 },
+        { kind: "docs", commits: 1 },
+        { kind: "tests", commits: 1 },
+      ]),
+    ).toEqual({ feature: 2, fix: 3, other: 2 });
     expect(median([5, 1, 3])).toBe(3);
     expect(median([])).toBeNull();
     expect(waitWords(1800)).toBe("1 hour");
@@ -27,8 +68,19 @@ describe("releases", () => {
   });
 
   it("builds a release up a day at a time from its base to its tag", () => {
-    const points = buildUp([{ day: 2 * DAY, kinds: [{ kind: "fixes", commits: 2 }] }, { day: 4 * DAY, kinds: [{ kind: "features", commits: 1 }] }], ["features", "fixes"], DAY + 100, 4 * DAY + 50);
+    const points = buildUp(
+      [
+        { day: 2 * DAY, kinds: [{ kind: "fixes", commits: 2 }] },
+        { day: 4 * DAY, kinds: [{ kind: "features", commits: 1 }] },
+      ],
+      ["features", "fixes"],
+      DAY + 100,
+      4 * DAY + 50,
+    );
     expect(points.map((p) => p.total)).toEqual([0, 2, 2, 3]);
-    expect(points.at(-1)?.parts).toEqual([{ kind: "features", value: 1 }, { kind: "fixes", value: 2 }]);
+    expect(points.at(-1)?.parts).toEqual([
+      { kind: "features", value: 1 },
+      { kind: "fixes", value: 2 },
+    ]);
   });
 });

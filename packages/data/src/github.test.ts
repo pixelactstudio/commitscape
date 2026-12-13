@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { parseGitHub, parseTarget } from "./github";
 
 test("a GitHub link or owner/name, in the forms people paste", () => {
@@ -20,10 +20,21 @@ test("anything else is not a repository", () => {
 test("a person or a repository, from what someone types", () => {
   expect(parseTarget("torvalds")).toEqual({ kind: "person", login: "torvalds" });
   expect(parseTarget(" @gaearon ")).toEqual({ kind: "person", login: "gaearon" });
-  expect(parseTarget("https://github.com/BurntSushi")).toEqual({ kind: "person", login: "BurntSushi" });
+  expect(parseTarget("https://github.com/BurntSushi")).toEqual({
+    kind: "person",
+    login: "BurntSushi",
+  });
   expect(parseTarget("github.com/BurntSushi/")).toEqual({ kind: "person", login: "BurntSushi" });
-  expect(parseTarget("BurntSushi/ripgrep")).toEqual({ kind: "repository", owner: "BurntSushi", name: "ripgrep" });
-  expect(parseTarget("https://github.com/facebook/react/pulls")).toEqual({ kind: "repository", owner: "facebook", name: "react" });
+  expect(parseTarget("BurntSushi/ripgrep")).toEqual({
+    kind: "repository",
+    owner: "BurntSushi",
+    name: "ripgrep",
+  });
+  expect(parseTarget("https://github.com/facebook/react/pulls")).toEqual({
+    kind: "repository",
+    owner: "facebook",
+    name: "react",
+  });
   expect(parseTarget("-bad")).toBeNull();
   expect(parseTarget("a--b")).toBeNull();
   expect(parseTarget("")).toBeNull();

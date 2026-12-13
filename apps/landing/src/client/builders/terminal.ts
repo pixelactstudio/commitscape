@@ -17,15 +17,31 @@ export const scene: Scene = {
     tl.set(first ?? {}, { opacity: 1 }, 0);
     tl.set(second ?? {}, { opacity: 0 }, 0);
     type(tl, runText, RUN, BEAT.short);
-    tl.from(told, { opacity: 0, x: -DISTANCE.nudge, duration: DURATION.base, stagger: STAGGER.loose }, `+=${DURATION.base}`);
+    tl.from(
+      told,
+      { opacity: 0, x: -DISTANCE.nudge, duration: DURATION.base, stagger: STAGGER.loose },
+      `+=${DURATION.base}`,
+    );
     tl.from(ask ?? {}, { opacity: 0, duration: DURATION.base }, `+=${BEAT.short}`);
     tl.from(read ?? {}, { opacity: 0, duration: DURATION.base }, `+=${BEAT.hold}`);
     count(tl, done, 0, COMMITS, "<", { duration: DURATION.scene });
     tl.addLabel("ran", `+=${DURATION.scene}`);
-    tl.to(first ?? {}, { opacity: 0, duration: DURATION.base, ease: GSAP_EASE.in }, `+=${BEAT.hold}`);
+    tl.to(
+      first ?? {},
+      { opacity: 0, duration: DURATION.base, ease: GSAP_EASE.in },
+      `+=${BEAT.hold}`,
+    );
     tl.set(second ?? {}, { opacity: 1 });
-    tl.from(out, { opacity: 0, y: DISTANCE.nudge, duration: DURATION.base, stagger: STAGGER.loose * 3 }, `+=${DURATION.base}`);
-    tl.to(second ?? {}, { opacity: 0, duration: DURATION.base, ease: GSAP_EASE.in }, `+=${BEAT.hold}`);
+    tl.from(
+      out,
+      { opacity: 0, y: DISTANCE.nudge, duration: DURATION.base, stagger: STAGGER.loose * 3 },
+      `+=${DURATION.base}`,
+    );
+    tl.to(
+      second ?? {},
+      { opacity: 0, duration: DURATION.base, ease: GSAP_EASE.in },
+      `+=${BEAT.hold}`,
+    );
   },
   options: { still: "ran" },
 };

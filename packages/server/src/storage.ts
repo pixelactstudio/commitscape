@@ -9,7 +9,11 @@ import {
 
 export type PutOptions = { type: string; encoding?: string };
 
-export type StoredObject = { body: Uint8Array; type: string | undefined; encoding: string | undefined };
+export type StoredObject = {
+  body: Uint8Array;
+  type: string | undefined;
+  encoding: string | undefined;
+};
 
 export interface Storage {
   put(key: string, body: Uint8Array | string, options: PutOptions): Promise<void>;
@@ -40,20 +44,36 @@ export function s3Storage(config: S3Config): Storage {
   const remove = async (keys: string[]) => {
     for (let i = 0; i < keys.length; i += 1000) {
       const chunk = keys.slice(i, i + 1000);
-      if (chunk.length > 0) await client.send(new DeleteObjectsCommand({ Bucket, Delete: { Objects: chunk.map((Key) => ({ Key })), Quiet: true } }));
+      if (chunk.length > 0)
+        await client.send(
+          new DeleteObjectsCommand({
+            Bucket,
+            Delete: { Objects: chunk.map((Key) => ({ Key })), Quiet: true },
+          }),
+        );
     }
   };
   return {
     async put(key, body, options) {
       await client.send(
-        new PutObjectCommand({ Bucket, Key: key, Body: body, ContentType: options.type, ContentEncoding: options.encoding }),
+        new PutObjectCommand({
+          Bucket,
+          Key: key,
+          Body: body,
+          ContentType: options.type,
+          ContentEncoding: options.encoding,
+        }),
       );
     },
     async get(key) {
       try {
         const answer = await client.send(new GetObjectCommand({ Bucket, Key: key }));
         if (!answer.Body) return null;
-        return { body: await answer.Body.transformToByteArray(), type: answer.ContentType, encoding: answer.ContentEncoding };
+        return {
+          body: await answer.Body.transformToByteArray(),
+          type: answer.ContentType,
+          encoding: answer.ContentEncoding,
+        };
       } catch (e) {
         if (e instanceof NoSuchKey) return null;
         throw e;
@@ -63,7 +83,9 @@ export function s3Storage(config: S3Config): Storage {
     async deletePrefix(prefix) {
       let token: string | undefined;
       do {
-        const page = await client.send(new ListObjectsV2Command({ Bucket, Prefix: prefix, ContinuationToken: token }));
+        const page = await client.send(
+          new ListObjectsV2Command({ Bucket, Prefix: prefix, ContinuationToken: token }),
+        );
         await remove((page.Contents ?? []).flatMap((o) => (o.Key ? [o.Key] : [])));
         token = page.IsTruncated ? page.NextContinuationToken : undefined;
       } while (token);
@@ -72,7 +94,9 @@ export function s3Storage(config: S3Config): Storage {
       const found: string[] = [];
       let token: string | undefined;
       do {
-        const page = await client.send(new ListObjectsV2Command({ Bucket, Prefix: prefix, ContinuationToken: token }));
+        const page = await client.send(
+          new ListObjectsV2Command({ Bucket, Prefix: prefix, ContinuationToken: token }),
+        );
         for (const o of page.Contents ?? []) if (o.Key) found.push(o.Key);
         token = page.IsTruncated ? page.NextContinuationToken : undefined;
       } while (token);
@@ -87,7 +111,11 @@ export function memoryStorage(): Storage & { objects: Map<string, StoredObject> 
   return {
     objects,
     async put(key, body, options) {
-      objects.set(key, { body: typeof body === "string" ? new TextEncoder().encode(body) : body, type: options.type, encoding: options.encoding });
+      objects.set(key, {
+        body: typeof body === "string" ? new TextEncoder().encode(body) : body,
+        type: options.type,
+        encoding: options.encoding,
+      });
     },
     async get(key) {
       return objects.get(key) ?? null;

@@ -542,7 +542,7 @@ impl Blobs {
             .try_find(&id, &mut bytes)
             .map_err(|source| GixError::Git {
                 context: "reading a blob for its lines",
-                source,
+                source: Box::new(source),
             })?;
         let Some(size) = found.map(|d| d.data.len()) else {
             return Ok(None);
@@ -569,7 +569,7 @@ impl Blobs {
             .try_header(id)
             .map_err(|source| GixError::Git {
                 context: "reading the size of a blob for its lines",
-                source,
+                source: Box::new(source),
             })?;
         Ok(header.map(|h| h.size))
     }

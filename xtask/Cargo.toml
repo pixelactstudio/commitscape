@@ -13,10 +13,10 @@ publish = false
 workspace = true
 
 [dependencies]
-anyhow = "1.0.104"
-clap = { version = "4.6.6", features = ["derive"] }
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
 commitscape-core.workspace = true
 commitscape-index.workspace = true
 commitscape-metrics.workspace = true
 commitscape-report.workspace = true
-serde_json = "1.0.151"
+serde_json = "1.0.154"

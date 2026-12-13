@@ -1,0 +1,22 @@
+{
+  "name": "@commitscape/vite-config",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Vite and Vitest configs every app and package builds and tests with.",
+  "type": "module",
+  "exports": {
+    "./test": "./src/test.ts"
+  },
+  "devDependencies": {
+    "@commitscape/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "peerDependencies": {
+    "vite-plus": "catalog:"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

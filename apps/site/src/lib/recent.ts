@@ -8,7 +8,11 @@ const KEY = "commitscape:recent";
 export function recent(): Visit[] {
   try {
     const list = JSON.parse(localStorage.getItem(KEY) ?? "[]") as unknown;
-    return Array.isArray(list) ? (list as Visit[]).filter((v) => (v.kind === "person" || v.kind === "repo") && typeof v.id === "string") : [];
+    return Array.isArray(list)
+      ? (list as Visit[]).filter(
+          (v) => (v.kind === "person" || v.kind === "repo") && typeof v.id === "string",
+        )
+      : [];
   } catch {
     return [];
   }
@@ -21,7 +25,10 @@ export function useRemember(visit: Visit | null) {
   useEffect(() => {
     if (!kind || !id) return;
     try {
-      const next = [{ kind, id }, ...recent().filter((v) => v.id.toLowerCase() !== id.toLowerCase())].slice(0, 8);
+      const next = [
+        { kind, id },
+        ...recent().filter((v) => v.id.toLowerCase() !== id.toLowerCase()),
+      ].slice(0, 8);
       localStorage.setItem(KEY, JSON.stringify(next));
     } catch {
       return;

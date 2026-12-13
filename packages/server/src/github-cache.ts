@@ -23,11 +23,22 @@ export type GitHubQuery = {
   fetcher?: typeof fetch;
 };
 
-export type Cached<T = unknown> = { status: number; body: T | null; cached: boolean; stale: boolean };
+export type Cached<T = unknown> = {
+  status: number;
+  body: T | null;
+  cached: boolean;
+  stale: boolean;
+};
 
 export type GraphqlBody<T> = { data?: T | null; errors?: { type?: string; message: string }[] };
 
-export type GitHubLimit = { label: string; resource: string; limit: number; remaining: number; resetAt: number };
+export type GitHubLimit = {
+  label: string;
+  resource: string;
+  limit: number;
+  remaining: number;
+  resetAt: number;
+};
 
 type Verdict = "store" | "limited" | "plain";
 type Raw = { status: number; text: string | null; cached: boolean; stale: boolean };
@@ -52,8 +63,10 @@ const limits = new Map<string, GitHubLimit>();
 const warned = new Set<string>();
 const flights = new Map<string, Promise<Raw>>();
 
-const tokenId = (token: string | null | undefined) => (token ? sha256(token).slice(0, 16) : "anonymous");
-const bucketOf = (token: string | null | undefined, resource: string) => `${tokenId(token)}:${resource}`;
+const tokenId = (token: string | null | undefined) =>
+  token ? sha256(token).slice(0, 16) : "anonymous";
+const bucketOf = (token: string | null | undefined, resource: string) =>
+  `${tokenId(token)}:${resource}`;
 const parse = (text: string | null) => {
   if (!text) return null;
   try {
@@ -86,7 +99,8 @@ function standing(token: string | null | undefined, resource: string): GitHubLim
   return known && known.resetAt > now() ? known : undefined;
 }
 
-const isLow = (l: GitHubLimit) => l.remaining <= Math.max(LOW_FLOOR, Math.floor(l.limit * LOW_SHARE));
+const isLow = (l: GitHubLimit) =>
+  l.remaining <= Math.max(LOW_FLOOR, Math.floor(l.limit * LOW_SHARE));
 
 /** What GitHub last said each token has left, per resource, in windows that have not reset. */
 export function githubLimits(): GitHubLimit[] {
@@ -99,26 +113,45 @@ export function forgetGitHubLimits(): void {
   warned.clear();
 }
 
-function noteLimit(token: string | null | undefined, label: string, resource: string, seen: { limit: number; remaining: number; resetAt: number }) {
+function noteLimit(
+  token: string | null | undefined,
+  label: string,
+  resource: string,
+  seen: { limit: number; remaining: number; resetAt: number },
+) {
   const bucket = bucketOf(token, resource);
-  const entry: GitHubLimit = { label, resource, limit: seen.limit, remaining: seen.remaining, resetAt: seen.resetAt };
+  const entry: GitHubLimit = {
+    label,
+    resource,
+    limit: seen.limit,
+    remaining: seen.remaining,
+    resetAt: seen.resetAt,
+  };
   limits.set(bucket, entry);
   if (limits.size > 500) limits.delete(limits.keys().next().value as string);
   const mark = `${bucket}:${seen.resetAt}`;
   if (isLow(entry) && !warned.has(mark)) {
     warned.add(mark);
     if (warned.size > 500) warned.delete(warned.values().next().value as string);
-    console.warn(`github rate limit low: ${label} ${resource} ${seen.remaining}/${seen.limit} left, resets ${new Date(seen.resetAt * 1000).toISOString()}`);
+    console.warn(
+      `github rate limit low: ${label} ${resource} ${seen.remaining}/${seen.limit} left, resets ${new Date(seen.resetAt * 1000).toISOString()}`,
+    );
   }
 }
 
-function readHeaders(headers: Headers): { limit: number; remaining: number; resetAt: number; resource: string | null } | null {
+function readHeaders(
+  headers: Headers,
+): { limit: number; remaining: number; resetAt: number; resource: string | null } | null {
   const limit = headers.get("x-ratelimit-limit");
   const remaining = headers.get("x-ratelimit-remaining");
   const reset = headers.get("x-ratelimit-reset");
   if (limit === null || remaining === null || reset === null) return null;
   const seen = { limit: Number(limit), remaining: Number(remaining), resetAt: Number(reset) };
-  return Number.isFinite(seen.limit) && Number.isFinite(seen.remaining) && Number.isFinite(seen.resetAt) ? { ...seen, resource: headers.get("x-ratelimit-resource") } : null;
+  return Number.isFinite(seen.limit) &&
+    Number.isFinite(seen.remaining) &&
+    Number.isFinite(seen.resetAt)
+    ? { ...seen, resource: headers.get("x-ratelimit-resource") }
+    : null;
 }
 
 function once(key: string, run: () => Promise<Raw>): Promise<Raw> {
@@ -130,9 +163,16 @@ function once(key: string, run: () => Promise<Raw>): Promise<Raw> {
 }
 
 async function settle(db: Db | null, ask: Ask): Promise<Raw> {
-  const [kept] = db ? await db.select().from(schema.githubCache).where(eq(schema.githubCache.key, ask.key)) : [];
+  const [kept] = db
+    ? await db.select().from(schema.githubCache).where(eq(schema.githubCache.key, ask.key))
+    : [];
   const at = now();
-  const fromKept = (stale: boolean): Raw => ({ status: kept?.status ?? 0, text: kept?.body ?? null, cached: true, stale });
+  const fromKept = (stale: boolean): Raw => ({
+    status: kept?.status ?? 0,
+    text: kept?.body ?? null,
+    cached: true,
+    stale,
+  });
   if (kept && kept.until > at) return fromKept(false);
   const left = standing(ask.token, ask.resource);
   if (left && left.remaining <= 0) return kept ? fromKept(true) : ask.failed;
@@ -147,12 +187,23 @@ async function settle(db: Db | null, ask: Ask): Promise<Raw> {
   const seen = readHeaders(answer.headers);
   if (seen) noteLimit(ask.token, ask.label, seen.resource ?? ask.resource, seen);
   if (answer.status === 304 && kept && db) {
-    await db.update(schema.githubCache).set({ fetchedAt: at, until: at + ask.ttl }).where(eq(schema.githubCache.key, ask.key));
+    await db
+      .update(schema.githubCache)
+      .set({ fetchedAt: at, until: at + ask.ttl })
+      .where(eq(schema.githubCache.key, ask.key));
     return fromKept(false);
   }
   const text = await answer.text().catch(() => "");
   const verdict = ask.judge(answer, text);
-  if (verdict === "limited" || answer.status >= 500) return kept ? fromKept(true) : { status: answer.status === 200 ? 429 : answer.status, text: null, cached: false, stale: false };
+  if (verdict === "limited" || answer.status >= 500)
+    return kept
+      ? fromKept(true)
+      : {
+          status: answer.status === 200 ? 429 : answer.status,
+          text: null,
+          cached: false,
+          stale: false,
+        };
   if (verdict === "store" && db) {
     const row = {
       etag: ask.etag ? answer.headers.get("etag") : null,
@@ -161,13 +212,26 @@ async function settle(db: Db | null, ask: Ask): Promise<Raw> {
       fetchedAt: at,
       until: at + (answer.ok ? ask.ttl : Math.min(ask.ttl, NEGATIVE_FOR[answer.status] ?? 0)),
     };
-    await db.insert(schema.githubCache).values({ key: ask.key, ...row }).onConflictDoUpdate({ target: schema.githubCache.key, set: row });
+    await db
+      .insert(schema.githubCache)
+      .values({ key: ask.key, ...row })
+      .onConflictDoUpdate({ target: schema.githubCache.key, set: row });
   }
-  return { status: answer.status, text: answer.ok || verdict === "store" ? text || null : null, cached: false, stale: false };
+  return {
+    status: answer.status,
+    text: answer.ok || verdict === "store" ? text || null : null,
+    cached: false,
+    stale: false,
+  };
 }
 
 function shaped<T>(raw: Raw): Cached<T> {
-  return { status: raw.status, body: parse(raw.text) as T | null, cached: raw.cached, stale: raw.stale };
+  return {
+    status: raw.status,
+    body: parse(raw.text) as T | null,
+    cached: raw.cached,
+    stale: raw.stale,
+  };
 }
 
 /** A GET to GitHub's REST API, answered from Postgres while fresh, then revalidated with its ETag (a 304 is free) and, when GitHub is limited or failing, served stale. Give a `scope` whenever the token is a person's: the default, public, is shared by everyone. */
@@ -194,7 +258,12 @@ export async function cachedGet<T = unknown>(db: Db | null, get: GitHubGet): Pro
           },
         }),
       judge: (answer, text) => {
-        const limited = answer.status === 429 || (answer.status === 403 && (answer.headers.get("x-ratelimit-remaining") === "0" || answer.headers.has("retry-after") || /rate limit/i.test(text)));
+        const limited =
+          answer.status === 429 ||
+          (answer.status === 403 &&
+            (answer.headers.get("x-ratelimit-remaining") === "0" ||
+              answer.headers.has("retry-after") ||
+              /rate limit/i.test(text)));
         if (limited) return "limited";
         if (!answer.ok && !(answer.status in NEGATIVE_FOR)) return "plain";
         if (answer.ok && text && !isJson(text)) return "plain";
@@ -213,7 +282,10 @@ function withRateLimit(query: string): string {
 }
 
 /** One request to GitHub's GraphQL API, answered from Postgres while fresh (no ETags, by ttl alone) and served stale when GitHub is limited or failing. Keep only public answers under the `public` scope. */
-export async function githubGraphql<T = unknown>(db: Db | null, q: GitHubQuery): Promise<Cached<GraphqlBody<T>>> {
+export async function githubGraphql<T = unknown>(
+  db: Db | null,
+  q: GitHubQuery,
+): Promise<Cached<GraphqlBody<T>>> {
   const url = `${q.api.replace(/\/$/, "")}/graphql`;
   const scope = q.scope ?? (db ? "public" : `token:${tokenId(q.token)}`);
   const key = sha256(`${scope}\n${url}\n${q.query}\n${JSON.stringify(q.variables ?? {})}`);
@@ -230,20 +302,37 @@ export async function githubGraphql<T = unknown>(db: Db | null, q: GitHubQuery):
       send: () =>
         fetcher(url, {
           method: "POST",
-          headers: { ...(q.token ? { authorization: `Bearer ${q.token}` } : {}), "content-type": "application/json", "user-agent": "commitscape" },
+          headers: {
+            ...(q.token ? { authorization: `Bearer ${q.token}` } : {}),
+            "content-type": "application/json",
+            "user-agent": "commitscape",
+          },
           body: JSON.stringify({ query: withRateLimit(q.query), variables: q.variables ?? {} }),
         }),
       judge: (answer, text) => {
         if (answer.status === 429 || answer.status === 403) return "limited";
         if (answer.status !== 200) return "plain";
-        const body = parse(text) as (GraphqlBody<{ rateLimit?: { limit: number; remaining: number; resetAt: string } }>) | null;
-        if (body?.errors?.some((e) => e.type === "RATE_LIMITED" || /rate limit/i.test(e.message ?? ""))) return "limited";
+        const body = parse(text) as GraphqlBody<{
+          rateLimit?: { limit: number; remaining: number; resetAt: string };
+        }> | null;
+        if (
+          body?.errors?.some(
+            (e) => e.type === "RATE_LIMITED" || /rate limit/i.test(e.message ?? ""),
+          )
+        )
+          return "limited";
         const field = body?.data?.rateLimit;
         if (field && !answer.headers.has("x-ratelimit-remaining")) {
           const resetAt = Math.floor(Date.parse(field.resetAt) / 1000);
-          if (Number.isFinite(resetAt)) noteLimit(q.token, label, "graphql", { limit: field.limit, remaining: field.remaining, resetAt });
+          if (Number.isFinite(resetAt))
+            noteLimit(q.token, label, "graphql", {
+              limit: field.limit,
+              remaining: field.remaining,
+              resetAt,
+            });
         }
-        if (!body?.data || (body.errors && !body.errors.every((e) => e.type === "NOT_FOUND"))) return "plain";
+        if (!body?.data || (body.errors && !body.errors.every((e) => e.type === "NOT_FOUND")))
+          return "plain";
         return "store";
       },
       failed: { status: 429, text: null, cached: false, stale: false },
@@ -269,15 +358,34 @@ export async function keptAnswers<T = unknown>(db: Db, keys: string[]): Promise<
 }
 
 /** Keeps answers that came many to one request, each under its own key, for `ttl` seconds. */
-export async function keepAnswers(db: Db, answers: { key: string; body: unknown }[], ttl: number): Promise<void> {
+export async function keepAnswers(
+  db: Db,
+  answers: { key: string; body: unknown }[],
+  ttl: number,
+): Promise<void> {
   const at = now();
   for (let i = 0; i < answers.length; i += 500) {
-    const rows = answers.slice(i, i + 500).map((a) => ({ key: a.key, etag: null, status: 200, body: JSON.stringify(a.body), fetchedAt: at, until: at + ttl }));
+    const rows = answers.slice(i, i + 500).map((a) => ({
+      key: a.key,
+      etag: null,
+      status: 200,
+      body: JSON.stringify(a.body),
+      fetchedAt: at,
+      until: at + ttl,
+    }));
     if (rows.length === 0) continue;
     await db
       .insert(schema.githubCache)
       .values(rows)
-      .onConflictDoUpdate({ target: schema.githubCache.key, set: { body: sql`excluded.body`, status: sql`excluded.status`, fetchedAt: sql`excluded.fetched_at`, until: sql`excluded.until` } });
+      .onConflictDoUpdate({
+        target: schema.githubCache.key,
+        set: {
+          body: sql`excluded.body`,
+          status: sql`excluded.status`,
+          fetchedAt: sql`excluded.fetched_at`,
+          until: sql`excluded.until`,
+        },
+      });
   }
 }
 

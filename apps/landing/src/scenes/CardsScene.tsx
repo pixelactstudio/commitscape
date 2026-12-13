@@ -13,8 +13,15 @@ import { Cursor, Mini, MiniHead } from "./parts";
 /** The Card studio at work: the cursor picks a preset, an accent, a background and a theme; the Card and its address follow. */
 export function CardsScene() {
   return (
-    <div data-scene="cards" className="relative flex size-full flex-col items-center justify-center gap-3 lg:flex-row lg:gap-8">
-      <div data-card className="cards-mini relative w-full max-w-76 flex-none overflow-hidden rounded-xl border p-4 shadow-md" style={{ ...vars(FIRST), "--t": `${DURATION.slow}s` } as CSSProperties}>
+    <div
+      data-scene="cards"
+      className="relative flex size-full flex-col items-center justify-center gap-3 lg:flex-row lg:gap-8"
+    >
+      <div
+        data-card
+        className="cards-mini relative w-full max-w-76 flex-none overflow-hidden rounded-xl border p-4 shadow-md"
+        style={{ ...vars(FIRST), "--t": `${DURATION.slow}s` } as CSSProperties}
+      >
         <span data-glow className="absolute inset-0" style={art(FIRST)} />
         <div className="relative flex items-center gap-2.5">
           <Face login={DAN.login} name={DAN.name} size={32} />
@@ -41,7 +48,11 @@ export function CardsScene() {
         </div>
         <div className="relative mt-3 grid grid-flow-col grid-rows-7 justify-between gap-0.5">
           {CELLS.map((v, i) => (
-            <span key={i} className="cards-mini-cell size-2 rounded-cell" style={{ backgroundColor: `var(--c-l${v})` }} />
+            <span
+              key={i}
+              className="cards-mini-cell size-2 rounded-cell"
+              style={{ backgroundColor: `var(--c-l${v})` }}
+            />
           ))}
         </div>
       </div>
@@ -51,7 +62,12 @@ export function CardsScene() {
           end={
             <span className="flex rounded-sm bg-sunken p-0.5 text-2xs">
               {(["dark", "light"] as const).map((m) => (
-                <span key={m} data-mode={m} data-on={m === "dark" ? "" : undefined} className="rounded-xs px-2 py-0.5 capitalize text-secondary data-[on]:bg-surface data-[on]:text-primary data-[on]:shadow-xs">
+                <span
+                  key={m}
+                  data-mode={m}
+                  data-on={m === "dark" ? "" : undefined}
+                  className="rounded-xs px-2 py-0.5 capitalize text-secondary data-[on]:bg-surface data-[on]:text-primary data-[on]:shadow-xs"
+                >
                   {m}
                 </span>
               ))}
@@ -60,17 +76,34 @@ export function CardsScene() {
         />
         <Row label="Preset">
           {PRESET_IDS.map((id) => (
-            <span key={id} data-preset={id} data-on={id === "classic" ? "" : undefined} title={PRESETS[id].label} className="size-5 rounded-full ring-offset-2 ring-offset-[var(--color-background-surface)] data-[on]:ring-2 data-[on]:ring-[var(--color-text-primary)]" style={swatch(id)} />
+            <span
+              key={id}
+              data-preset={id}
+              data-on={id === "classic" ? "" : undefined}
+              title={PRESETS[id].label}
+              className="size-5 rounded-full ring-offset-2 ring-offset-[var(--color-background-surface)] data-[on]:ring-2 data-[on]:ring-[var(--color-text-primary)]"
+              style={swatch(id)}
+            />
           ))}
         </Row>
         <Row label="Accent">
           {ACCENTS.map((c) => (
-            <span key={c} data-accent={c} className="size-4 rounded-full ring-offset-2 ring-offset-[var(--color-background-surface)] data-[on]:ring-2 data-[on]:ring-[var(--color-text-primary)]" style={{ background: c }} />
+            <span
+              key={c}
+              data-accent={c}
+              className="size-4 rounded-full ring-offset-2 ring-offset-[var(--color-background-surface)] data-[on]:ring-2 data-[on]:ring-[var(--color-text-primary)]"
+              style={{ background: c }}
+            />
           ))}
         </Row>
         <Row label="Background">
           {BACKS.map((b) => (
-            <span key={b} data-back={b} data-on={b === "plain" ? "" : undefined} className="rounded-xs border border-line px-1.5 py-px text-2xs text-secondary capitalize data-[on]:border-brand-line data-[on]:bg-brand-soft data-[on]:text-brand">
+            <span
+              key={b}
+              data-back={b}
+              data-on={b === "plain" ? "" : undefined}
+              className="rounded-xs border border-line px-1.5 py-px text-2xs text-secondary capitalize data-[on]:border-brand-line data-[on]:bg-brand-soft data-[on]:text-brand"
+            >
               {b}
             </span>
           ))}
@@ -82,7 +115,10 @@ export function CardsScene() {
               {address(FIRST).replaceAll("&", "\u200b&")}
             </span>
           </span>
-          <span data-copy className="group/copy flex size-6 flex-none items-center justify-center rounded-sm border border-line text-secondary data-[on]:border-brand-line data-[on]:bg-brand-soft data-[on]:text-brand">
+          <span
+            data-copy
+            className="group/copy flex size-6 flex-none items-center justify-center rounded-sm border border-line text-secondary data-[on]:border-brand-line data-[on]:bg-brand-soft data-[on]:text-brand"
+          >
             <Copy size={ICON.xs} className="group-data-[on]/copy:hidden" />
             <Check size={ICON.xs} className="hidden group-data-[on]/copy:block" />
           </span>
@@ -90,7 +126,14 @@ export function CardsScene() {
       </Mini>
       <div className="relative -mt-7 flex gap-1.5 rounded-full border border-line bg-surface p-1 shadow-md lg:hidden">
         {PRESET_IDS.map((id) => (
-          <span key={id} data-preset={id} data-on={id === "classic" ? "" : undefined} title={PRESETS[id].label} className="size-5 rounded-full ring-offset-2 ring-offset-[var(--color-background-surface)] data-[on]:ring-2 data-[on]:ring-[var(--color-text-primary)]" style={swatch(id)} />
+          <span
+            key={id}
+            data-preset={id}
+            data-on={id === "classic" ? "" : undefined}
+            title={PRESETS[id].label}
+            className="size-5 rounded-full ring-offset-2 ring-offset-[var(--color-background-surface)] data-[on]:ring-2 data-[on]:ring-[var(--color-text-primary)]"
+            style={swatch(id)}
+          />
         ))}
       </div>
       <Cursor />

@@ -17,7 +17,12 @@ export async function listTree(g: Git, ref: string): Promise<Entry[]> {
   for (const record of out.split("\0")) {
     const m = RECORD.exec(record);
     if (!m || m[2] !== "blob") continue;
-    entries.push({ mode: m[1] as string, sha: m[3] as string, size: m[4] === "-" ? 0 : Number(m[4]), path: m[5] as string });
+    entries.push({
+      mode: m[1] as string,
+      sha: m[3] as string,
+      size: m[4] === "-" ? 0 : Number(m[4]),
+      path: m[5] as string,
+    });
   }
   return entries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
@@ -34,7 +39,10 @@ export const linesOf = (bytes: Uint8Array): number => {
 async function readBlobs(g: Git, shas: string[]): Promise<Map<string, Uint8Array | null>> {
   const found = new Map<string, Uint8Array | null>();
   if (shas.length === 0) return found;
-  const ran = await git(g, ["cat-file", "--batch"], { input: `${shas.join("\n")}\n`, maxBytes: 512 * 1024 * 1024 });
+  const ran = await git(g, ["cat-file", "--batch"], {
+    input: `${shas.join("\n")}\n`,
+    maxBytes: 512 * 1024 * 1024,
+  });
   const buf = ran.out;
   let pos = 0;
   while (pos < buf.length) {
@@ -90,7 +98,14 @@ export function byValue(entries: Entry[], value: ReadonlyMap<string, number>): E
 /** Reads the files at a commit for the Code window and decides which texts to keep in storage; a public repository's texts are not uploaded. */
 export async function readFiles(
   g: Git,
-  deps: { storage: Storage; prefix: string; known: Map<string, Kept>; limits: FileLimits; head: string; value?: ReadonlyMap<string, number> },
+  deps: {
+    storage: Storage;
+    prefix: string;
+    known: Map<string, Kept>;
+    limits: FileLimits;
+    head: string;
+    value?: ReadonlyMap<string, number>;
+  },
 ): Promise<FilesDone> {
   const { storage, prefix, known, limits } = deps;
   const entries = await listTree(g, deps.head);
@@ -117,7 +132,10 @@ export async function readFiles(
     if (had) blobs.set(e.sha, had);
     else wanted.push(e);
   }
-  const contents = await readBlobs(g, wanted.map((e) => e.sha));
+  const contents = await readBlobs(
+    g,
+    wanted.map((e) => e.sha),
+  );
   const writes: [string, Uint8Array][] = [];
   for (const { sha } of wanted) {
     const bytes = contents.get(sha);
@@ -151,9 +169,25 @@ export async function readFiles(
     stored++;
     bytes += sizeOf.get(sha) ?? 0;
   }
-  const dropped = [...known].filter(([sha, b]) => !b.binary && !sizeOf.has(sha)).map(([sha]) => sha);
+  const dropped = [...known]
+    .filter(([sha, b]) => !b.binary && !sizeOf.has(sha))
+    .map(([sha]) => sha);
   const gone = new Set(dropped);
   const at = `${prefix}/blobs/`;
-  const orphans = ((await storage.keys?.(at).catch(() => [])) ?? []).map((k) => k.slice(at.length)).filter((sha) => !sizeOf.has(sha) && !gone.has(sha));
-  return { files: entries.length, stored, skipped, eligible, blobs, dropped, orphans, bytes, uploaded, failed, complete: stored >= eligible };
+  const orphans = ((await storage.keys?.(at).catch(() => [])) ?? [])
+    .map((k) => k.slice(at.length))
+    .filter((sha) => !sizeOf.has(sha) && !gone.has(sha));
+  return {
+    files: entries.length,
+    stored,
+    skipped,
+    eligible,
+    blobs,
+    dropped,
+    orphans,
+    bytes,
+    uploaded,
+    failed,
+    complete: stored >= eligible,
+  };
 }

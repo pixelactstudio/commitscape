@@ -10,7 +10,17 @@ import { useStudio } from "#/components/studio/useStudio";
 export type { CardChoice, StudioState };
 
 /** The Cards page: the chosen Card at its real size beside its theme and the ways to embed it, then every Card to open in its place. */
-export function CardStudio({ choices, state, onChange, origin }: { choices: CardChoice[]; state: StudioState; onChange: (next: StudioState) => void; origin: string }) {
+export function CardStudio({
+  choices,
+  state,
+  onChange,
+  origin,
+}: {
+  choices: CardChoice[];
+  state: StudioState;
+  onChange: (next: StudioState) => void;
+  origin: string;
+}) {
   const s = useStudio(choices, state, onChange);
   if (!s.choice) return null;
   return (
@@ -35,7 +45,8 @@ export function CardStudio({ choices, state, onChange, origin }: { choices: Card
           <Preview choice={s.choice} mode={state.mode} query={s.query} />
           <p className="m-0 flex items-start gap-2 t-small text-ink-3">
             <Info size={14} aria-hidden className="mt-px shrink-0" />
-            Shown at its real size. As an SVG in a README it moves once as it opens; as a PNG it is still.
+            Shown at its real size. As an SVG in a README it moves once as it opens; as a PNG it is
+            still.
           </p>
         </Col>
         <Col w={340} className="gap-5">

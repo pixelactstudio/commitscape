@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { cursorOf, listPager, pageLimit, prepare, search, seqOf, UNKNOWN_PERSON } from "./commits";
 import type { CommitList } from "./types";
 
@@ -8,7 +8,10 @@ const person = (id: number, name: string, login: string | null, emails: string[]
 });
 
 const list = {
-  people: [person(0, "Alice Example", "alice", ["alice@example.com"]), person(1, "Bob Builder", null, [])],
+  people: [
+    person(0, "Alice Example", "alice", ["alice@example.com"]),
+    person(1, "Bob Builder", null, []),
+  ],
   person: [0, 1, 0, 1],
   subjects: ["Fix the Walk", "feat: search commits", "docs: README", "fix: walk twice"],
   times: [400, 300, 200, 100],
@@ -55,7 +58,13 @@ const full: CommitList = {
   link: "https://github.com/acme/rocket/commit/",
   lines: true,
   kinds: ["features", "fixes", "docs"],
-  people: [person(7, "Alice Example", "alice", []), { person: { id: UNKNOWN_PERSON, name: "someone unknown", colour: null, login: null }, emails: [] }],
+  people: [
+    person(7, "Alice Example", "alice", []),
+    {
+      person: { id: UNKNOWN_PERSON, name: "someone unknown", colour: null, login: null },
+      emails: [],
+    },
+  ],
   ids: ["a1", "b2", "c3", "d4", "e5"],
   times: [500, 400, 300, 200, 100],
   landed: [500, 450, 300, 200, 100],
@@ -78,7 +87,21 @@ test("a list in memory is paged newest first, a cursor after the last row shown"
   expect(first.rows.map((r) => r.sha)).toEqual(["a1", "b2"]);
   expect(first).toMatchObject({ all: 5, total: 5, link: full.link, lines: true });
   expect(Object.keys(first.people).sort()).toEqual(["4294967295", "7"]);
-  expect(first.rows[1]).toEqual({ sha: "b2", at: 400, landed: 450, offset: 0, personId: UNKNOWN_PERSON, subject: "fix: two", kind: 1, merge: true, mainline: true, files: 2, added: null, removed: null, scope: null });
+  expect(first.rows[1]).toEqual({
+    sha: "b2",
+    at: 400,
+    landed: 450,
+    offset: 0,
+    personId: UNKNOWN_PERSON,
+    subject: "fix: two",
+    kind: 1,
+    merge: true,
+    mainline: true,
+    files: 2,
+    added: null,
+    removed: null,
+    scope: null,
+  });
   const second = await page({ limit: 2 }, first.next ?? undefined);
   expect(second.rows.map((r) => r.sha)).toEqual(["c3", "d4"]);
   const third = await page({ limit: 2 }, second.next ?? undefined);
@@ -98,5 +121,7 @@ test("a list in memory is searched as the Site searches its rows", async () => {
   expect((await page({ scope: "nowhere" })).total).toBe(0);
   expect((await page({ from: 200, to: 400 })).total).toBe(3);
   expect((await page({ mainline: 1 })).rows.map((r) => r.sha)).toEqual(["a1", "b2", "d4", "e5"]);
-  expect((await page({ mainline: 0 })).rows.map((r) => [r.sha, r.mainline])).toEqual([["c3", false]]);
+  expect((await page({ mainline: 0 })).rows.map((r) => [r.sha, r.mainline])).toEqual([
+    ["c3", false],
+  ]);
 });

@@ -15,7 +15,8 @@ function bytes(dataUrl: string): ArrayBuffer {
   return out.buffer;
 }
 
-let fonts: { name: string; data: ArrayBuffer; weight: 400 | 600 | 700; style: "normal" }[] | null = null;
+let fonts: { name: string; data: ArrayBuffer; weight: 400 | 600 | 700; style: "normal" }[] | null =
+  null;
 
 function loaded() {
   fonts ??= [
@@ -27,19 +28,46 @@ function loaded() {
 }
 
 /** Draws a Card as SVG twice from one render: animated for READMEs, and still, ready to become a PNG. */
-export async function renderCard<T>(spec: CardSpec<T>, data: T, theme: CardTheme, options: { images: CardImages; site: string; style?: CardStyle }): Promise<{ animated: string; still: string; width: number; height: number }> {
+export async function renderCard<T>(
+  spec: CardSpec<T>,
+  data: T,
+  theme: CardTheme,
+  options: { images: CardImages; site: string; style?: CardStyle },
+): Promise<{ animated: string; still: string; width: number; height: number }> {
   const { width, height } = spec.size(data);
   const paint = animatedPaint();
-  const svg = await satori(<spec.Card data={data} theme={theme} paint={paint} images={options.images} site={options.site} style={options.style} />, { width, height, fonts: loaded() });
+  const svg = await satori(
+    <spec.Card
+      data={data}
+      theme={theme}
+      paint={paint}
+      images={options.images}
+      site={options.site}
+      style={options.style}
+    />,
+    { width, height, fonts: loaded() },
+  );
   return { animated: animate(svg, paint.marks), still: still(svg, paint.marks), width, height };
 }
 
 /** The "being read" Card, as SVG. */
-export function renderPending(login: string, theme: CardTheme, site: string, size: { width: number; height: number }): Promise<string> {
-  return satori(<PendingCard login={login} theme={theme} site={site} {...size} />, { ...size, fonts: loaded() });
+export function renderPending(
+  login: string,
+  theme: CardTheme,
+  site: string,
+  size: { width: number; height: number },
+): Promise<string> {
+  return satori(<PendingCard login={login} theme={theme} site={site} {...size} />, {
+    ...size,
+    fonts: loaded(),
+  });
 }
 
 /** The Site's own link preview, as SVG. */
 export function renderSite(theme: CardTheme, site: string): Promise<string> {
-  return satori(<SiteCard theme={theme} site={site} />, { width: 1200, height: 630, fonts: loaded() });
+  return satori(<SiteCard theme={theme} site={site} />, {
+    width: 1200,
+    height: 630,
+    fonts: loaded(),
+  });
 }

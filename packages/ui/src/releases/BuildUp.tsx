@@ -13,7 +13,21 @@ const short = (t: number) => {
 };
 
 /** A release building up from its base to its tag: the commits that had reached main by each day, stacked by Commit Kind, the start and the tag named, the pre-releases between marked. */
-export function BuildUp({ points, kinds, start, end, marks, height = 230 }: { points: readonly BuildPoint[]; kinds: readonly string[]; start: string; end: string; marks: readonly Mark[]; height?: number }) {
+export function BuildUp({
+  points,
+  kinds,
+  start,
+  end,
+  marks,
+  height = 230,
+}: {
+  points: readonly BuildPoint[];
+  kinds: readonly string[];
+  start: string;
+  end: string;
+  marks: readonly Mark[];
+  height?: number;
+}) {
   const [ref, width] = useChartWidth<HTMLDivElement>();
   const gutter = 34;
   const right = 40;
@@ -31,11 +45,17 @@ export function BuildUp({ points, kinds, start, end, marks, height = 230 }: { po
   const layers = kinds.map((k, i) => {
     const upper = points.map((p) => p.parts.slice(0, i + 1).reduce((s, q) => s + q.value, 0));
     const lower = points.map((p) => p.parts.slice(0, i).reduce((s, q) => s + q.value, 0));
-    const step = (vals: number[]) => points.flatMap((p, j) => [`${x(p.day)},${y(vals[j] ?? 0)}`, `${x(p.day + DAY)},${y(vals[j] ?? 0)}`]);
+    const step = (vals: number[]) =>
+      points.flatMap((p, j) => [
+        `${x(p.day)},${y(vals[j] ?? 0)}`,
+        `${x(p.day + DAY)},${y(vals[j] ?? 0)}`,
+      ]);
     const d = `M${step(upper).join(" L")} L${step(lower).reverse().join(" L")} Z`;
     return { kind: k, d };
   });
-  const outline = points.flatMap((p) => [`${x(p.day)},${y(p.total)}`, `${x(p.day + DAY)},${y(p.total)}`]).join(" L");
+  const outline = points
+    .flatMap((p) => [`${x(p.day)},${y(p.total)}`, `${x(p.day + DAY)},${y(p.total)}`])
+    .join(" L");
   const weeks: number[] = [];
   const firstMonday = first + ((7 - ((Math.floor(first / DAY) + 3) % 7)) % 7) * DAY;
   const daysLong = span / DAY;
@@ -44,11 +64,29 @@ export function BuildUp({ points, kinds, start, end, marks, height = 230 }: { po
   const every = Math.max(1, Math.ceil((weeks.length * 56) / plotW));
   return (
     <div ref={ref} className="w-full">
-      <svg width={width} height={height} role="img" aria-label={`The release building up, ${grouped(total)} commits by Kind`} className="block overflow-visible">
+      <svg
+        width={width}
+        height={height}
+        role="img"
+        aria-label={`The release building up, ${grouped(total)} commits by Kind`}
+        className="block overflow-visible"
+      >
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={gutter} x2={width - right + 10} y1={y(t)} y2={y(t)} stroke={t === 0 ? "var(--chart-axis)" : "var(--chart-grid)"} />
-            <text x={gutter - 8} y={y(t) + 3.5} textAnchor="end" className="t-tick" fill="var(--chart-tick)">
+            <line
+              x1={gutter}
+              x2={width - right + 10}
+              y1={y(t)}
+              y2={y(t)}
+              stroke={t === 0 ? "var(--chart-axis)" : "var(--chart-grid)"}
+            />
+            <text
+              x={gutter - 8}
+              y={y(t) + 3.5}
+              textAnchor="end"
+              className="t-tick"
+              fill="var(--chart-tick)"
+            >
               {compact(t)}
             </text>
           </g>
@@ -56,7 +94,15 @@ export function BuildUp({ points, kinds, start, end, marks, height = 230 }: { po
         {layers.map((l) => (
           <path key={l.kind} d={l.d} fill={fill(kindOf(l.kind).tone)} fillOpacity={0.9} />
         ))}
-        {points.length > 0 && <path d={`M${outline}`} fill="none" stroke="var(--color-text-primary)" strokeOpacity={0.7} strokeWidth={1.25} />}
+        {points.length > 0 && (
+          <path
+            d={`M${outline}`}
+            fill="none"
+            stroke="var(--color-text-primary)"
+            strokeOpacity={0.7}
+            strokeWidth={1.25}
+          />
+        )}
         {weeks.map((w, i) =>
           i % every === 0 ? (
             <g key={w}>
@@ -74,8 +120,21 @@ export function BuildUp({ points, kinds, start, end, marks, height = 230 }: { po
           const mx = x(Math.floor(m.at / DAY) * DAY + DAY);
           return (
             <g key={m.label}>
-              <line x1={mx} x2={mx} y1={18} y2={base} stroke="var(--chart-axis)" strokeDasharray="1.5 2.5" />
-              <text x={mx - 6} y={12} textAnchor="end" className="t-tick" fill="var(--color-text-secondary)">
+              <line
+                x1={mx}
+                x2={mx}
+                y1={18}
+                y2={base}
+                stroke="var(--chart-axis)"
+                strokeDasharray="1.5 2.5"
+              />
+              <text
+                x={mx - 6}
+                y={12}
+                textAnchor="end"
+                className="t-tick"
+                fill="var(--color-text-secondary)"
+              >
                 {m.label} · {grouped(m.total)} in
               </text>
             </g>
@@ -83,11 +142,31 @@ export function BuildUp({ points, kinds, start, end, marks, height = 230 }: { po
         })}
         {points.length > 0 && (
           <g>
-            <text x={x(last + DAY)} y={12} textAnchor="end" fontSize={11} fontWeight={600} fill="var(--color-text-primary)">
+            <text
+              x={x(last + DAY)}
+              y={12}
+              textAnchor="end"
+              fontSize={11}
+              fontWeight={600}
+              fill="var(--color-text-primary)"
+            >
               {end}
             </text>
-            <circle cx={x(last + DAY)} cy={y(total)} r={4} fill="var(--data)" stroke="var(--color-bg-page)" strokeWidth={1.5} />
-            <text x={x(last + DAY) + 8} y={y(total) + 4} fontSize={11.5} fontWeight={600} fill="var(--color-text-primary)">
+            <circle
+              cx={x(last + DAY)}
+              cy={y(total)}
+              r={4}
+              fill="var(--data)"
+              stroke="var(--color-bg-page)"
+              strokeWidth={1.5}
+            />
+            <text
+              x={x(last + DAY) + 8}
+              y={y(total) + 4}
+              fontSize={11.5}
+              fontWeight={600}
+              fill="var(--color-text-primary)"
+            >
               {grouped(total)}
             </text>
           </g>

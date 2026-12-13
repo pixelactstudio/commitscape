@@ -1,6 +1,37 @@
 const SRC = /\ssrc=["']([^"']+)["']/i;
 const ALT = /alt=["']([^"']*)["']/i;
-const KEPT_OUT = new Set(["p", "div", "a", "br", "picture", "source", "h1", "h2", "h3", "h4", "h5", "h6", "sup", "sub", "details", "summary", "b", "strong", "em", "i", "span", "table", "tr", "td", "th", "tbody", "thead", "kbd", "code", "hr"]);
+const KEPT_OUT = new Set([
+  "p",
+  "div",
+  "a",
+  "br",
+  "picture",
+  "source",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "sup",
+  "sub",
+  "details",
+  "summary",
+  "b",
+  "strong",
+  "em",
+  "i",
+  "span",
+  "table",
+  "tr",
+  "td",
+  "th",
+  "tbody",
+  "thead",
+  "kbd",
+  "code",
+  "hr",
+]);
 
 function imagesAsMarkdown(text: string): string {
   const lower = text.toLowerCase();
@@ -31,7 +62,9 @@ function withoutTags(text: string): string {
     while (end < text.length && /[a-zA-Z0-9]/.test(text[end] as string)) end++;
     const name = text.slice(i, end).toLowerCase();
     const next = text[end];
-    const kept = KEPT_OUT.has(name) && (next === ">" || next === "/" || (next !== undefined && /\s/.test(next)));
+    const kept =
+      KEPT_OUT.has(name) &&
+      (next === ">" || next === "/" || (next !== undefined && /\s/.test(next)));
     const close = kept ? text.indexOf(">", end) : -1;
     if (kept && close < 0) return out + text.slice(at);
     if (close < 0) {

@@ -1,11 +1,43 @@
-import { expect, test } from "vitest";
-import { GIT_SCREENS, GROUPS, paramsOf, SCREENS, screensOf, TITLES, UNWINDOWED, windowOf } from "./route";
+import { expect, test } from "vite-plus/test";
+import {
+  GIT_SCREENS,
+  GROUPS,
+  paramsOf,
+  SCREENS,
+  screensOf,
+  TITLES,
+  UNWINDOWED,
+  windowOf,
+} from "./route";
 
 test("the screens come from their one list, in the sidebar's order", () => {
-  expect(SCREENS).toEqual(["overview", "activity", "people", "universe", "commits", "pulls", "branches", "releases", "code", "risk", "deps", "vitals"]);
+  expect(SCREENS).toEqual([
+    "overview",
+    "activity",
+    "people",
+    "universe",
+    "commits",
+    "pulls",
+    "branches",
+    "releases",
+    "code",
+    "risk",
+    "deps",
+    "vitals",
+  ]);
   expect(GROUPS.map((g) => g.title)).toEqual(["The story", "The work", "The code"]);
   expect(GIT_SCREENS).toEqual(["pulls", "branches", "code"]);
-  expect(screensOf(false)).toEqual(["overview", "activity", "people", "universe", "commits", "releases", "risk", "deps", "vitals"]);
+  expect(screensOf(false)).toEqual([
+    "overview",
+    "activity",
+    "people",
+    "universe",
+    "commits",
+    "releases",
+    "risk",
+    "deps",
+    "vitals",
+  ]);
   expect([...UNWINDOWED]).toEqual(["universe", "branches", "releases", "code", "deps", "vitals"]);
   expect(TITLES.pulls).toBe("Pull requests");
 });
@@ -16,5 +48,10 @@ test("Risk opens on a year unless a Window is chosen or the Report lacks one", (
   expect(windowOf({ screen: "risk", window: "30d" }, meta)).toBe("30d");
   expect(windowOf({ screen: "people" }, meta)).toBe("all");
   expect(windowOf({ screen: "risk" }, { window: "all", windows: ["all"] })).toBe("all");
-  expect(paramsOf({ screen: "risk" }, { ...meta, name: "x", anchor: 0, history: "full", lines: "counted", avatars: false }).window).toBe("1y");
+  expect(
+    paramsOf(
+      { screen: "risk" },
+      { ...meta, name: "x", anchor: 0, history: "full", lines: "counted", avatars: false },
+    ).window,
+  ).toBe("1y");
 });

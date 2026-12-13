@@ -1,17 +1,16 @@
 {
   "name": "@commitscape/landing",
-  "private": true,
   "version": "0.0.0",
+  "private": true,
   "description": "The landing page: static HTML for Cloudflare Workers, drawn at build time from the Site's components, with a little JavaScript for its scenes.",
   "type": "module",
   "scripts": {
-    "dev": "vite --port 3200",
-    "build": "vite build && node scripts/prerender.ts",
-    "preview": "vite preview --port 3200",
+    "dev": "vp dev --port 3200",
+    "build": "vp build && node scripts/prerender.ts",
+    "preview": "vp preview --port 3200",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
-    "lint": "oxlint -c ../../.oxlintrc.json src scripts test worker",
-    "test": "vitest run"
+    "test": "vp test run"
   },
   "dependencies": {
     "@astryxdesign/core": "catalog:",
@@ -20,25 +19,27 @@
     "@commitscape/ui": "workspace:*",
     "@fontsource-variable/jetbrains-mono": "5.3.0",
     "@stylexjs/stylex": "catalog:",
-    "gsap": "3.15.0",
-    "lucide-react": "1.48.0",
-    "posthog-js": "1.434.15",
+    "gsap": "3.15.1",
+    "lucide-react": "1.88.0",
+    "posthog-js": "1.457.11",
     "react": "catalog:",
     "react-dom": "catalog:"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261025.1",
-    "@tailwindcss/vite": "4.3.3",
+    "@cloudflare/workers-types": "5.20261203.1",
+    "@commitscape/typescript-config": "workspace:*",
+    "@commitscape/vite-config": "workspace:*",
+    "@tailwindcss/vite": "4.3.5",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "@vitest/coverage-v8": "catalog:",
-    "oxlint": "catalog:",
-    "tailwindcss": "4.3.3",
+    "tailwindcss": "4.3.5",
     "typescript": "catalog:",
     "vite": "catalog:",
+    "vite-plus": "catalog:",
     "vitest": "catalog:",
-    "wrangler": "4.152.0"
+    "wrangler": "4.171.0"
   }
 }

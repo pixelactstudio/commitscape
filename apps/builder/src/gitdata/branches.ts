@@ -1,35 +1,71 @@
-import { GIT_FORMAT, type GitBranch, type GitBranchDetail, type GitBranches, type GitTag } from "@commitscape/data";
+import {
+  GIT_FORMAT,
+  type GitBranch,
+  type GitBranchDetail,
+  type GitBranches,
+  type GitTag,
+} from "@commitscape/data";
 import { git, pooled, text, type Git } from "./exec";
 import { parseNumstat } from "./pulls";
 
 export type BranchLimits = { branches: number; tags: number; commits: number };
 
-type Ref = { name: string; sha: string; at: number; author: string; login: string | null; subject: string };
+type Ref = {
+  name: string;
+  sha: string;
+  at: number;
+  author: string;
+  login: string | null;
+  subject: string;
+};
 
 const SEP = "\x1f";
 
 const NOREPLY = /^(?:\d+\+)?([A-Za-z0-9-]+(?:\[bot\])?)@users\.noreply\.github\.com$/i;
 
 /** The account a GitHub noreply address names, else null. */
-export const loginOfEmail = (email: string): string | null => NOREPLY.exec(email.trim())?.[1]?.toLowerCase() ?? null;
+export const loginOfEmail = (email: string): string | null =>
+  NOREPLY.exec(email.trim())?.[1]?.toLowerCase() ?? null;
 const AT_ONCE = 8;
-const FORMAT = ["%(refname)", "%(objectname)", "%(committerdate:unix)", "%(authorname)", "%(authoremail)", "%(subject)"].join(SEP);
+const FORMAT = [
+  "%(refname)",
+  "%(objectname)",
+  "%(committerdate:unix)",
+  "%(authorname)",
+  "%(authoremail)",
+  "%(subject)",
+].join(SEP);
 
 /** The remote's default branch: what `origin/HEAD` points at, else the checked-out branch's name. */
 export async function defaultBranch(g: Git): Promise<string> {
-  const ref = await text(g, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]).catch(() => "");
+  const ref = await text(g, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]).catch(
+    () => "",
+  );
   if (ref.trim().startsWith("origin/")) return ref.trim().slice("origin/".length);
-  return (await text(g, ["rev-parse", "--abbrev-ref", "HEAD"]).catch(() => "HEAD")).trim() || "HEAD";
+  return (
+    (await text(g, ["rev-parse", "--abbrev-ref", "HEAD"]).catch(() => "HEAD")).trim() || "HEAD"
+  );
 }
 
 async function remoteRefs(g: Git): Promise<Ref[]> {
-  const out = await text(g, ["for-each-ref", "--sort=-committerdate", `--format=${FORMAT}`, "refs/remotes/origin"], { maxBytes: 128 * 1024 * 1024 });
+  const out = await text(
+    g,
+    ["for-each-ref", "--sort=-committerdate", `--format=${FORMAT}`, "refs/remotes/origin"],
+    { maxBytes: 128 * 1024 * 1024 },
+  );
   const refs: Ref[] = [];
   for (const line of out.split("\n")) {
     const [ref = "", sha = "", at = "0", author = "", email = "", ...subject] = line.split(SEP);
     const name = ref.slice("refs/remotes/origin/".length);
     if (!sha || !name || name === "HEAD") continue;
-    refs.push({ name, sha, at: Number(at) || 0, author, login: loginOfEmail(email.replace(/^<|>$/g, "")), subject: subject.join(SEP) });
+    refs.push({
+      name,
+      sha,
+      at: Number(at) || 0,
+      author,
+      login: loginOfEmail(email.replace(/^<|>$/g, "")),
+      subject: subject.join(SEP),
+    });
   }
   return refs;
 }
@@ -48,7 +84,16 @@ export function keptTags(all: GitTag[], limit: number): GitTag[] {
 }
 
 async function tagsOf(g: Git, limit: number): Promise<{ tags: GitTag[]; total: number }> {
-  const out = await text(g, ["for-each-ref", "--sort=-creatordate", "--format=%(refname:lstrip=2)%1f%(objectname)%1f%(*objectname)%1f%(creatordate:unix)", "refs/tags"], { maxBytes: 64 * 1024 * 1024 }).catch(() => "");
+  const out = await text(
+    g,
+    [
+      "for-each-ref",
+      "--sort=-creatordate",
+      "--format=%(refname:lstrip=2)%1f%(objectname)%1f%(*objectname)%1f%(creatordate:unix)",
+      "refs/tags",
+    ],
+    { maxBytes: 64 * 1024 * 1024 },
+  ).catch(() => "");
   const all: GitTag[] = [];
   for (const line of out.split("\n")) {
     const [name = "", sha = "", peeled = "", at = "0"] = line.split(SEP);
@@ -60,7 +105,9 @@ async function tagsOf(g: Git, limit: number): Promise<{ tags: GitTag[]; total: n
 async function datesOf(g: Git, shas: string[]): Promise<Map<string, number>> {
   const dates = new Map<string, number>();
   if (shas.length === 0) return dates;
-  const out = await text(g, ["log", "--no-walk=unsorted", "--stdin", "--format=%H %ct"], { input: `${shas.join("\n")}\n` }).catch(() => "");
+  const out = await text(g, ["log", "--no-walk=unsorted", "--stdin", "--format=%H %ct"], {
+    input: `${shas.join("\n")}\n`,
+  }).catch(() => "");
   for (const line of out.split("\n")) {
     const [sha = "", at = ""] = line.split(" ");
     if (sha && at) dates.set(sha, Number(at));
@@ -71,9 +118,16 @@ async function datesOf(g: Git, shas: string[]): Promise<Map<string, number>> {
 type Dag = { reach: Uint32Array[] };
 
 async function dagOf(g: Git, tips: string[], default_: string, max: number): Promise<Dag | null> {
-  const out = await git(g, ["rev-list", "--parents", "--topo-order", "--stdin"], { input: `${[...new Set(tips)].join("\n")}\n^${default_}\n`, maxBytes: max * 130 });
+  const out = await git(g, ["rev-list", "--parents", "--topo-order", "--stdin"], {
+    input: `${[...new Set(tips)].join("\n")}\n^${default_}\n`,
+    maxBytes: max * 130,
+  });
   if (out.code !== 0 || out.timedOut || out.capped) return null;
-  const lines = out.out.toString("latin1").split("\n").filter(Boolean).map((line) => line.split(" "));
+  const lines = out.out
+    .toString("latin1")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => line.split(" "));
   if (lines.length > max) return null;
   const at = new Map<string, number>();
   lines.forEach(([sha = ""], i) => at.set(sha, i));
@@ -88,7 +142,8 @@ async function dagOf(g: Git, tips: string[], default_: string, max: number): Pro
   for (let i = 0; i < lines.length; i++) {
     for (const parent of (lines[i] as string[]).slice(1)) {
       const j = at.get(parent);
-      if (j !== undefined) for (let w = 0; w < words; w++) mask[j * words + w]! |= mask[i * words + w]!;
+      if (j !== undefined)
+        for (let w = 0; w < words; w++) mask[j * words + w]! |= mask[i * words + w]!;
     }
   }
   const size = Math.ceil(lines.length / 32);
@@ -139,7 +194,11 @@ export function parentsOf(dag: Dag, tips: Ref[]): { parent: (string | null)[]; s
       const better =
         best === -1 ||
         distance < bestDistance ||
-        (distance === bestDistance && (both > bestShared || (both === bestShared && !older(other, tips[best] as Ref) && other.name !== (tips[best] as Ref).name)));
+        (distance === bestDistance &&
+          (both > bestShared ||
+            (both === bestShared &&
+              !older(other, tips[best] as Ref) &&
+              other.name !== (tips[best] as Ref).name)));
       if (better) {
         best = c;
         bestDistance = distance;
@@ -160,14 +219,25 @@ async function takenBy(g: Git, head: string, refs: Ref[]): Promise<Set<string>> 
   const tree = (await text(g, ["rev-parse", `${head}^{tree}`]).catch(() => "")).trim();
   if (!tree) return taken;
   await pooled(g, refs, AT_ONCE, async (r) => {
-    const merged = await git(g, ["merge-tree", "--write-tree", "--no-messages", head, r.sha]).catch(() => null);
-    if (merged && merged.code === 0 && merged.out.toString("latin1").split("\n")[0]?.trim() === tree) taken.add(r.sha);
+    const merged = await git(g, ["merge-tree", "--write-tree", "--no-messages", head, r.sha]).catch(
+      () => null,
+    );
+    if (
+      merged &&
+      merged.code === 0 &&
+      merged.out.toString("latin1").split("\n")[0]?.trim() === tree
+    )
+      taken.add(r.sha);
   });
   return taken;
 }
 
 /** Reads every branch on the remote, newest tip first and capped, with how far each is ahead of and behind the default branch, and the tags with their dates. */
-export async function readBranches(g: Git, limits: BranchLimits, builtAt: number): Promise<GitBranches> {
+export async function readBranches(
+  g: Git,
+  limits: BranchLimits,
+  builtAt: number,
+): Promise<GitBranches> {
   const name = await defaultBranch(g);
   const refs = await remoteRefs(g);
   const root = refs.find((r) => r.name === name);
@@ -182,14 +252,51 @@ export async function readBranches(g: Git, limits: BranchLimits, builtAt: number
     return { behind: Number(behind), ahead: Number(ahead), base: base.trim() };
   });
   const dates = await datesOf(g, [...new Set(rows.flatMap((r) => (r?.base ? [r.base] : [])))]);
-  const taken = await takenBy(g, head, others.filter((_, i) => (rows[i]?.ahead ?? 0) > 0));
-  const open = others.map((r, i) => ({ r, i })).filter(({ r, i }) => (rows[i]?.ahead ?? 0) > 0 && !taken.has(r.sha));
-  const dag = open.length > 1 ? await dagOf(g, open.map(({ r }) => r.sha), head, limits.commits).catch(() => null) : null;
-  const inferred = dag ? parentsOf(dag, open.map(({ r }) => r)) : null;
+  const taken = await takenBy(
+    g,
+    head,
+    others.filter((_, i) => (rows[i]?.ahead ?? 0) > 0),
+  );
+  const open = others
+    .map((r, i) => ({ r, i }))
+    .filter(({ r, i }) => (rows[i]?.ahead ?? 0) > 0 && !taken.has(r.sha));
+  const dag =
+    open.length > 1
+      ? await dagOf(
+          g,
+          open.map(({ r }) => r.sha),
+          head,
+          limits.commits,
+        ).catch(() => null)
+      : null;
+  const inferred = dag
+    ? parentsOf(
+        dag,
+        open.map(({ r }) => r),
+      )
+    : null;
   const parentOf = new Map<number, { parent: string | null; shared: number }>();
-  open.forEach(({ i }, k) => parentOf.set(i, { parent: inferred?.parent[k] ?? null, shared: inferred?.shared[k] ?? 0 }));
+  open.forEach(({ i }, k) =>
+    parentOf.set(i, { parent: inferred?.parent[k] ?? null, shared: inferred?.shared[k] ?? 0 }),
+  );
   const branches: GitBranch[] = [];
-  if (root) branches.push({ name, sha: root.sha, at: root.at, author: root.author, login: root.login, subject: root.subject, ahead: 0, behind: 0, base: root.sha, baseAt: root.at, merged: false, squashed: false, parent: null, shared: 0 });
+  if (root)
+    branches.push({
+      name,
+      sha: root.sha,
+      at: root.at,
+      author: root.author,
+      login: root.login,
+      subject: root.subject,
+      ahead: 0,
+      behind: 0,
+      base: root.sha,
+      baseAt: root.at,
+      merged: false,
+      squashed: false,
+      parent: null,
+      shared: 0,
+    });
   others.forEach((r, i) => {
     const row = rows[i];
     if (!row) return;
@@ -229,23 +336,49 @@ export async function readBranches(g: Git, limits: BranchLimits, builtAt: number
 const DETAIL_COMMITS = 100;
 const DETAIL_FILES = 200;
 
-const changed = (f: { added: number | null; removed: number | null }) => (f.added === null && f.removed === null ? -1 : (f.added ?? 0) + (f.removed ?? 0));
+const changed = (f: { added: number | null; removed: number | null }) =>
+  f.added === null && f.removed === null ? -1 : (f.added ?? 0) + (f.removed ?? 0);
 
 /** A branch's changed files, most lines changed first (binary files, which have no line counts, last), then by path. */
-export const byLinesChanged = <T extends { path: string; added: number | null; removed: number | null }>(files: T[]): T[] =>
-  [...files].sort((a, b) => changed(b) - changed(a) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+export const byLinesChanged = <
+  T extends { path: string; added: number | null; removed: number | null },
+>(
+  files: T[],
+): T[] =>
+  [...files].sort(
+    (a, b) => changed(b) - changed(a) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
+  );
 
 /** Reads, for each branch with unmerged work, its commits and the files it changes against its inferred parent, most lines changed first. */
-export async function readBranchDetails(g: Git, found: GitBranches, max: number): Promise<Map<number, GitBranchDetail>> {
+export async function readBranchDetails(
+  g: Git,
+  found: GitBranches,
+  max: number,
+): Promise<Map<number, GitBranchDetail>> {
   const tip = new Map(found.branches.map((b) => [b.name, b.sha]));
-  const open = found.branches.map((b, i) => ({ b, i })).filter(({ b }) => b.name !== found.default && !b.merged).slice(0, max);
+  const open = found.branches
+    .map((b, i) => ({ b, i }))
+    .filter(({ b }) => b.name !== found.default && !b.merged)
+    .slice(0, max);
   const details = new Map<number, GitBranchDetail>();
   await pooled(g, open, AT_ONCE, async ({ b, i }) => {
     const against = b.parent ?? found.default;
     const from = tip.get(against) ?? found.head;
     const [log, stat] = await Promise.all([
-      text(g, ["log", "-n", String(DETAIL_COMMITS), `--format=%H${SEP}%at${SEP}%an${SEP}%s`, `${found.head}..${b.sha}`], { maxBytes: 4 << 20 }).catch(() => ""),
-      text(g, ["diff", "--numstat", "-M", "-z", `${from}...${b.sha}`], { maxBytes: 8 << 20 }).catch(() => ""),
+      text(
+        g,
+        [
+          "log",
+          "-n",
+          String(DETAIL_COMMITS),
+          `--format=%H${SEP}%at${SEP}%an${SEP}%s`,
+          `${found.head}..${b.sha}`,
+        ],
+        { maxBytes: 4 << 20 },
+      ).catch(() => ""),
+      text(g, ["diff", "--numstat", "-M", "-z", `${from}...${b.sha}`], { maxBytes: 8 << 20 }).catch(
+        () => "",
+      ),
     ]);
     const commits = log
       .split("\n")

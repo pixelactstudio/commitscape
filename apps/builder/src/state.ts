@@ -19,7 +19,15 @@ const LEAST_BYTES = 512 << 10;
 const CUT_BITS = 21;
 
 const LOCAL = "state.json";
-const SKIPPED = new Set(["index.lock", "index.load", "graph", "graph.writing", "blame", "merging.part", LOCAL]);
+const SKIPPED = new Set([
+  "index.lock",
+  "index.load",
+  "graph",
+  "graph.writing",
+  "blame",
+  "merging.part",
+  LOCAL,
+]);
 const POINTER = "index.current";
 const GENERATION = /^([0-9a-f]{16})\.(cols|head)$/;
 const PASSING = /\.(tmp|writing|part|runs)$|^building\./;
@@ -74,7 +82,11 @@ async function* chunksOf(path: string): AsyncGenerator<Buffer> {
 const DAY = 24 * 3600;
 const AT_ONCE = 4;
 
-async function* inOrder<T, R>(items: readonly T[], most: number, get: (item: T) => Promise<R>): AsyncGenerator<R> {
+async function* inOrder<T, R>(
+  items: readonly T[],
+  most: number,
+  get: (item: T) => Promise<R>,
+): AsyncGenerator<R> {
   const pending: Promise<R>[] = [];
   let next = 0;
   const start = () => {
@@ -101,12 +113,18 @@ export function stateKeys(secret: string): StateKeys {
   return { seal: derive("repo state seal"), name: derive("repo state name") };
 }
 
-export type StateTier = { storage: Storage; keys: StateKeys; db?: Db; log?: (line: string) => void };
+export type StateTier = {
+  storage: Storage;
+  keys: StateKeys;
+  db?: Db;
+  log?: (line: string) => void;
+};
 
 /** Where a repository's State is kept in R2. */
 export const statePrefix = (repoId: string) => `state/${sha256(repoId).slice(0, 32)}/`;
 
-const nameOf = (keys: StateKeys, bytes: Uint8Array) => createHmac("sha256", keys.name).update(bytes).digest("hex").slice(0, 40);
+const nameOf = (keys: StateKeys, bytes: Uint8Array) =>
+  createHmac("sha256", keys.name).update(bytes).digest("hex").slice(0, 40);
 
 async function seal(keys: StateKeys, bytes: Uint8Array): Promise<Uint8Array> {
   const packed = await zstd(bytes);
@@ -119,7 +137,9 @@ async function unseal(keys: StateKeys, bytes: Uint8Array): Promise<Buffer> {
   const all = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const decipher = createDecipheriv("aes-256-gcm", keys.seal, all.subarray(0, 12));
   decipher.setAuthTag(all.subarray(all.length - 16));
-  return unzstd(Buffer.concat([decipher.update(all.subarray(12, all.length - 16)), decipher.final()]));
+  return unzstd(
+    Buffer.concat([decipher.update(all.subarray(12, all.length - 16)), decipher.final()]),
+  );
 }
 
 async function files(root: string): Promise<string[]> {
@@ -136,7 +156,9 @@ async function files(root: string): Promise<string[]> {
     }
   };
   await walk(root);
-  return out.sort((a, b) => Number(b.endsWith(POINTER)) - Number(a.endsWith(POINTER)) || a.localeCompare(b));
+  return out.sort(
+    (a, b) => Number(b.endsWith(POINTER)) - Number(a.endsWith(POINTER)) || a.localeCompare(b),
+  );
 }
 
 async function readLocal(root: string): Promise<Manifest | null> {
@@ -151,7 +173,8 @@ async function readLocal(root: string): Promise<Manifest | null> {
 
 /** Whether an engine cache is in `root`: some cache folder in it names its current Index. */
 export async function hasCache(root: string): Promise<boolean> {
-  for (const entry of await readdir(root).catch(() => [])) if (existsSync(join(root, entry, POINTER))) return true;
+  for (const entry of await readdir(root).catch(() => []))
+    if (existsSync(join(root, entry, POINTER))) return true;
   return false;
 }
 
@@ -164,10 +187,22 @@ export async function writesColumns(root: string): Promise<boolean> {
   return false;
 }
 
-export type Saved = { files: number; chunks: number; uploaded: number; bytes: number; sent: number; deleted: number };
+export type Saved = {
+  files: number;
+  chunks: number;
+  uploaded: number;
+  bytes: number;
+  sent: number;
+  deleted: number;
+};
 
 /** Keeps a repository's engine cache in R2 as sealed chunks cut and named by their content, uploading only the chunks R2 does not hold yet (an append or an insertion uploads the chunks around it), then the manifest naming them, then deletes the chunks no manifest names any more. A file unchanged since the last save is not read again; files of a cache generation other than the current one, and files being written, are left out. */
-export async function saveState(tier: StateTier, repoId: string, root: string, at = now()): Promise<Saved> {
+export async function saveState(
+  tier: StateTier,
+  repoId: string,
+  root: string,
+  at = now(),
+): Promise<Saved> {
   const prefix = statePrefix(repoId);
   const before = await readLocal(root);
   const known = new Map((before?.files ?? []).map((f) => [f.path, f]));
@@ -212,20 +247,38 @@ export async function saveState(tier: StateTier, repoId: string, root: string, a
   }
   await Promise.all(uploading);
   const manifest: Manifest = { version: 1, files: entries };
-  await tier.storage.put(`${prefix}manifest`, await seal(tier.keys, Buffer.from(JSON.stringify(manifest))), { type: "application/octet-stream" });
+  await tier.storage.put(
+    `${prefix}manifest`,
+    await seal(tier.keys, Buffer.from(JSON.stringify(manifest))),
+    { type: "application/octet-stream" },
+  );
   await writeFile(join(root, LOCAL), JSON.stringify(manifest));
   const named = new Set(entries.flatMap((f) => f.chunks));
-  const stale = [...new Set((before?.files ?? []).flatMap((f) => f.chunks))].filter((c) => !named.has(c)).map((c) => prefix + c);
+  const stale = [...new Set((before?.files ?? []).flatMap((f) => f.chunks))]
+    .filter((c) => !named.has(c))
+    .map((c) => prefix + c);
   if (stale.length > 0) await tier.storage.delete(stale).catch(() => undefined);
   await tier.db
     ?.insert(repoStates)
     .values({ repoId, savedAt: at, usedAt: at, bytes })
     .onConflictDoUpdate({ target: repoStates.repoId, set: { savedAt: at, usedAt: at, bytes } });
-  return { files: entries.length, chunks: named.size, uploaded, bytes, sent, deleted: stale.length };
+  return {
+    files: entries.length,
+    chunks: named.size,
+    uploaded,
+    bytes,
+    sent,
+    deleted: stale.length,
+  };
 }
 
 /** Brings a repository's engine cache back from R2 into `root` when the disk holds none: every chunk is checked against its name, and the files are moved into place only once all are whole. False when R2 holds no State for it, or it could not be read; the Build is then a clean one. */
-export async function restoreState(tier: StateTier, repoId: string, root: string, at = now()): Promise<{ restored: boolean; bytes: number }> {
+export async function restoreState(
+  tier: StateTier,
+  repoId: string,
+  root: string,
+  at = now(),
+): Promise<{ restored: boolean; bytes: number }> {
   if (await hasCache(root)) return { restored: false, bytes: 0 };
   const prefix = statePrefix(repoId);
   const stored = await tier.storage.get(`${prefix}manifest`).catch(() => null);
@@ -233,11 +286,14 @@ export async function restoreState(tier: StateTier, repoId: string, root: string
   const into = `${root}.restoring`;
   await rm(into, { recursive: true, force: true });
   try {
-    const manifest = JSON.parse((await unseal(tier.keys, stored.body)).toString("utf8")) as Manifest;
+    const manifest = JSON.parse(
+      (await unseal(tier.keys, stored.body)).toString("utf8"),
+    ) as Manifest;
     let bytes = 0;
     for (const f of manifest.files) {
       const target = join(into, f.path);
-      if (relative(into, target).startsWith("..")) throw new Error(`a State file outside its folder: ${f.path}`);
+      if (relative(into, target).startsWith(".."))
+        throw new Error(`a State file outside its folder: ${f.path}`);
       await mkdir(dirname(target), { recursive: true });
       await writeFile(target, "");
     }
@@ -246,7 +302,8 @@ export async function restoreState(tier: StateTier, repoId: string, root: string
       const body = await tier.storage.get(prefix + name);
       if (!body) throw new Error(`a State chunk is missing: ${name}`);
       const chunk = await unseal(tier.keys, body.body);
-      if (nameOf(tier.keys, chunk) !== name) throw new Error(`a State chunk does not match its name: ${name}`);
+      if (nameOf(tier.keys, chunk) !== name)
+        throw new Error(`a State chunk does not match its name: ${name}`);
       return { path, chunk };
     });
     let out: Awaited<ReturnType<typeof open>> | null = null;
@@ -264,12 +321,20 @@ export async function restoreState(tier: StateTier, repoId: string, root: string
     } finally {
       await out?.close();
     }
-    const placed = await Promise.all(manifest.files.map(async (f) => ({ ...f, mtime: (await stat(join(into, f.path))).mtimeMs })));
-    await writeFile(join(into, LOCAL), JSON.stringify({ version: 1, files: placed } satisfies Manifest));
+    const placed = await Promise.all(
+      manifest.files.map(async (f) => ({ ...f, mtime: (await stat(join(into, f.path))).mtimeMs })),
+    );
+    await writeFile(
+      join(into, LOCAL),
+      JSON.stringify({ version: 1, files: placed } satisfies Manifest),
+    );
     await mkdir(dirname(root), { recursive: true });
     await rm(root, { recursive: true, force: true });
     await rename(into, root);
-    await tier.db?.update(repoStates).set({ usedAt: at }).where(sql`${repoStates.repoId} = ${repoId}`);
+    await tier.db
+      ?.update(repoStates)
+      .set({ usedAt: at })
+      .where(sql`${repoStates.repoId} = ${repoId}`);
     return { restored: true, bytes };
   } catch (e) {
     await rm(into, { recursive: true, force: true });
@@ -279,8 +344,15 @@ export async function restoreState(tier: StateTier, repoId: string, root: string
 }
 
 /** Deletes from R2 the States no Build has used for `days` days, with their rows. */
-export async function forgetStates(tier: Pick<StateTier, "storage"> & { db: Db }, days: number, at = now()): Promise<string[]> {
-  const old = await tier.db.select({ repoId: repoStates.repoId }).from(repoStates).where(lt(repoStates.usedAt, at - days * DAY));
+export async function forgetStates(
+  tier: Pick<StateTier, "storage"> & { db: Db },
+  days: number,
+  at = now(),
+): Promise<string[]> {
+  const old = await tier.db
+    .select({ repoId: repoStates.repoId })
+    .from(repoStates)
+    .where(lt(repoStates.usedAt, at - days * DAY));
   for (const { repoId } of old) {
     await tier.storage.deletePrefix(statePrefix(repoId));
     await tier.db.delete(repoStates).where(sql`${repoStates.repoId} = ${repoId}`);

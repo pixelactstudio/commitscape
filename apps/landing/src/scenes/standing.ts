@@ -6,7 +6,9 @@ export const ORDINAL = ["1st", "2nd", "3rd", "4th", "5th"];
 
 /** Where each person sits, top first, in one view. */
 export function slots(view: number) {
-  const order = STANDING_PEOPLE.map((p, i) => ({ i, v: p.values[view] ?? 0 })).sort((a, b) => b.v - a.v);
+  const order = STANDING_PEOPLE.map((p, i) => ({ i, v: p.values[view] ?? 0 })).sort(
+    (a, b) => b.v - a.v,
+  );
   const out: number[] = [];
   order.forEach((o, slot) => (out[o.i] = slot));
   return out;

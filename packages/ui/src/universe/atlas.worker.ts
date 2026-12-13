@@ -1,7 +1,18 @@
-import { AtlasEngine, decodeAtlas, decodeNames, folderPath, layoutOf, type Atlas, type Layout } from "@commitscape/data/universe";
+import {
+  AtlasEngine,
+  decodeAtlas,
+  decodeNames,
+  folderPath,
+  layoutOf,
+  type Atlas,
+  type Layout,
+} from "@commitscape/data/universe";
 import type { Ask, FileAnswer, FrameAnswer, Region, Summary, Told } from "./protocol";
 
-const scope = self as unknown as { postMessage(message: Told, transfer?: Transferable[]): void; onmessage: ((e: MessageEvent<Ask>) => void) | null };
+const scope = self as unknown as {
+  postMessage(message: Told, transfer?: Transferable[]): void;
+  onmessage: ((e: MessageEvent<Ask>) => void) | null;
+};
 
 const SUPER_FROM = 60_000;
 
@@ -30,7 +41,19 @@ function regionsOf(a: Atlas, L: Layout): Region[] {
         sz += L.z[L.order[i] as number] as number;
       }
       const path = folderPath(a, isl.folder);
-      out.push({ folder: isl.folder, path, name: path ? `files in ${path}/` : "top-level files", x: sx / size, z: sz / size, radius: isl.radius, files: size, depth: 1, from: isl.from, to: isl.to, island: true });
+      out.push({
+        folder: isl.folder,
+        path,
+        name: path ? `files in ${path}/` : "top-level files",
+        x: sx / size,
+        z: sz / size,
+        radius: isl.radius,
+        files: size,
+        depth: 1,
+        from: isl.from,
+        to: isl.to,
+        island: true,
+      });
       continue;
     }
     islandRoots.add(isl.folder);
@@ -43,9 +66,15 @@ function regionsOf(a: Atlas, L: Layout): Region[] {
     const hi = L.folderTo[d] as number;
     if (lo < 0) continue;
     const size = hi - lo;
-    if (islandRoots.has(d) || ((L.depth[d] as number) <= 4 && size >= Math.max(4, total * 0.0015))) candidates.push(d);
+    if (islandRoots.has(d) || ((L.depth[d] as number) <= 4 && size >= Math.max(4, total * 0.0015)))
+      candidates.push(d);
   }
-  candidates.sort((x, y) => (L.folderTo[y] as number) - (L.folderFrom[y] as number) - ((L.folderTo[x] as number) - (L.folderFrom[x] as number)));
+  candidates.sort(
+    (x, y) =>
+      (L.folderTo[y] as number) -
+      (L.folderFrom[y] as number) -
+      ((L.folderTo[x] as number) - (L.folderFrom[x] as number)),
+  );
   for (const d of candidates.slice(0, 900)) {
     const path = folderPath(a, d);
     out.push({
@@ -79,8 +108,17 @@ function summaryOf(e: AtlasEngine): { summary: Summary; transfer: Transferable[]
   const alive = new Uint8Array(n);
   const fileFolder = new Int32Array(n);
   const counts = new Map<number, number>();
-  for (let f = 0; f < n; f++) if ((a.files.info[f] as number) & 8) counts.set(a.files.language[f] as number, (counts.get(a.files.language[f] as number) ?? 0) + 1);
-  const top = [...counts.entries()].filter(([l]) => l > 0).sort((p, q) => q[1] - p[1]).slice(0, 8).map(([l]) => l);
+  for (let f = 0; f < n; f++)
+    if ((a.files.info[f] as number) & 8)
+      counts.set(
+        a.files.language[f] as number,
+        (counts.get(a.files.language[f] as number) ?? 0) + 1,
+      );
+  const top = [...counts.entries()]
+    .filter(([l]) => l > 0)
+    .sort((p, q) => q[1] - p[1])
+    .slice(0, 8)
+    .map(([l]) => l);
   for (let rank = 0; rank < n; rank++) {
     const f = L.order[rank] as number;
     x[rank] = L.x[f] as number;
@@ -95,7 +133,12 @@ function summaryOf(e: AtlasEngine): { summary: Summary; transfer: Transferable[]
     alive[rank] = (a.files.info[f] as number) & 8 ? 1 : 0;
     fileFolder[rank] = a.files.folder[f] as number;
   }
-  const folders = { parent: a.folders.parent.slice(), from: L.folderFrom.slice(), to: L.folderTo.slice(), radius: L.folderRadius.slice() };
+  const folders = {
+    parent: a.folders.parent.slice(),
+    from: L.folderFrom.slice(),
+    to: L.folderTo.slice(),
+    radius: L.folderRadius.slice(),
+  };
   let supers: Summary["supers"] = null;
   if (n > SUPER_FROM) {
     const starts: number[] = [];
@@ -123,14 +166,24 @@ function summaryOf(e: AtlasEngine): { summary: Summary; transfer: Transferable[]
   const b = L.bounds;
   const span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
   const pad = Math.max(30, span * 0.1);
-  const area: Summary["area"] = [b.minX - pad, b.minZ - pad, b.maxX - b.minX + pad * 2, b.maxZ - b.minZ + pad * 2];
+  const area: Summary["area"] = [
+    b.minX - pad,
+    b.minZ - pad,
+    b.maxX - b.minX + pad * 2,
+    b.maxZ - b.minZ + pad * 2,
+  ];
   const summary: Summary = {
     origin: a.origin,
     newest: a.newest,
     weeks: e.weeks,
     mainline: a.mainline,
     commits: a.commits.time.length,
-    people: { id: a.people.id.slice(), names: a.people.names, logins: a.people.logins, bot: a.people.bot.slice() },
+    people: {
+      id: a.people.id.slice(),
+      names: a.people.names,
+      logins: a.people.logins,
+      bot: a.people.bot.slice(),
+    },
     count: n,
     x,
     z,
@@ -152,7 +205,23 @@ function summaryOf(e: AtlasEngine): { summary: Summary; transfer: Transferable[]
     folders,
     fileFolder,
   };
-  const transfer: Transferable[] = [x.buffer, z.buffer, born.buffer, died.buffer, borders.buffer, role.buffer, language.buffer, alive.buffer, strip.buffer, slotsByWeek.buffer, fileFolder.buffer, folders.parent.buffer, folders.from.buffer, folders.to.buffer, folders.radius.buffer];
+  const transfer: Transferable[] = [
+    x.buffer,
+    z.buffer,
+    born.buffer,
+    died.buffer,
+    borders.buffer,
+    role.buffer,
+    language.buffer,
+    alive.buffer,
+    strip.buffer,
+    slotsByWeek.buffer,
+    fileFolder.buffer,
+    folders.parent.buffer,
+    folders.from.buffer,
+    folders.to.buffer,
+    folders.radius.buffer,
+  ];
   if (supers) transfer.push(supers.x.buffer, supers.z.buffer, supers.start.buffer);
   return { summary, transfer };
 }
@@ -165,7 +234,10 @@ function open(map: ArrayBuffer): void {
     const { summary, transfer } = summaryOf(engine);
     tell({ type: "ready", summary, ms: Math.round(performance.now() - started) }, transfer);
   } catch (e) {
-    tell({ type: "failed", message: e instanceof Error ? e.message : "The Atlas could not be read." });
+    tell({
+      type: "failed",
+      message: e instanceof Error ? e.message : "The Atlas could not be read.",
+    });
   }
 }
 
@@ -184,7 +256,14 @@ function takeNames(bytes: ArrayBuffer | null): void {
 
 function placeOf(e: AtlasEngine, folder: number) {
   const L = e.layout;
-  return { folder, x: L.folderX[folder] as number, z: L.folderZ[folder] as number, radius: L.folderRadius[folder] as number, from: L.folderFrom[folder] as number, to: L.folderTo[folder] as number };
+  return {
+    folder,
+    x: L.folderX[folder] as number,
+    z: L.folderZ[folder] as number,
+    radius: L.folderRadius[folder] as number,
+    from: L.folderFrom[folder] as number,
+    to: L.folderTo[folder] as number,
+  };
 }
 
 async function lookup(e: AtlasEngine, kind: "file" | "folder", path: string): Promise<number> {
@@ -192,14 +271,16 @@ async function lookup(e: AtlasEngine, kind: "file" | "folder", path: string): Pr
   if (kind === "folder") {
     if (!folderIndex) {
       folderIndex = new Map();
-      for (let d = 0; d < e.atlas.folders.parent.length; d++) folderIndex.set(e.pathOf("folder", d), d);
+      for (let d = 0; d < e.atlas.folders.parent.length; d++)
+        folderIndex.set(e.pathOf("folder", d), d);
     }
     return folderIndex.get(clean) ?? -1;
   }
   await named;
   if (!fileIndex) {
     fileIndex = new Map();
-    for (let f = 0; f < e.layout.count; f++) fileIndex.set(e.pathOf("file", f), e.layout.rank[f] as number);
+    for (let f = 0; f < e.layout.count; f++)
+      fileIndex.set(e.pathOf("file", f), e.layout.rank[f] as number);
   }
   return fileIndex.get(clean) ?? -1;
 }
@@ -210,8 +291,21 @@ function answer(ask: Exclude<Ask, { type: "open" } | { type: "names" }>): void |
   switch (ask.type) {
     case "frame": {
       const f = e.frame({ at: ask.at, from: ask.from, solo: ask.solo, presence: ask.presence });
-      const value: FrameAnswer = { at: f.at, from: f.from, height: f.height, colour: f.colour, touched: f.touched, slots: f.slots, beacons: f.beacons, tallest: f.tallest };
-      return tell({ type: "answer", id: ask.id, value }, [f.height.buffer, f.colour.buffer, f.touched.buffer]);
+      const value: FrameAnswer = {
+        at: f.at,
+        from: f.from,
+        height: f.height,
+        colour: f.colour,
+        touched: f.touched,
+        slots: f.slots,
+        beacons: f.beacons,
+        tallest: f.tallest,
+      };
+      return tell({ type: "answer", id: ask.id, value }, [
+        f.height.buffer,
+        f.colour.buffer,
+        f.touched.buffer,
+      ]);
     }
     case "bots": {
       e.setBots(ask.hide);
@@ -221,15 +315,29 @@ function answer(ask: Exclude<Ask, { type: "open" } | { type: "names" }>): void |
     case "file": {
       const file = e.layout.order[ask.rank] as number;
       const facts = e.file(file, ask.at);
-      const value: FileAnswer = { ...facts, path: e.pathOf("file", file), name: e.names?.[file] ?? "" };
+      const value: FileAnswer = {
+        ...facts,
+        path: e.pathOf("file", file),
+        name: e.names?.[file] ?? "",
+      };
       return tell({ type: "answer", id: ask.id, value });
     }
     case "folder":
-      return tell({ type: "answer", id: ask.id, value: { ...e.folder(ask.folder, ask.at), ...placeOf(e, ask.folder) } });
+      return tell({
+        type: "answer",
+        id: ask.id,
+        value: { ...e.folder(ask.folder, ask.at), ...placeOf(e, ask.folder) },
+      });
     case "lookup":
-      return lookup(e, ask.kind, ask.path).then((value) => tell({ type: "answer", id: ask.id, value }));
+      return lookup(e, ask.kind, ask.path).then((value) =>
+        tell({ type: "answer", id: ask.id, value }),
+      );
     case "home":
-      return tell({ type: "answer", id: ask.id, value: placeOf(e, e.atlas.files.folder[e.layout.order[ask.rank] as number] as number) });
+      return tell({
+        type: "answer",
+        id: ask.id,
+        value: placeOf(e, e.atlas.files.folder[e.layout.order[ask.rank] as number] as number),
+      });
     case "person":
       return tell({ type: "answer", id: ask.id, value: e.person(ask.person, ask.at) });
     case "describe":
@@ -237,7 +345,14 @@ function answer(ask: Exclude<Ask, { type: "open" } | { type: "names" }>): void |
     case "search":
       return tell({ type: "answer", id: ask.id, value: e.search(ask.q, 10) });
     case "path":
-      return tell({ type: "answer", id: ask.id, value: ask.kind === "file" ? e.pathOf("file", e.layout.order[ask.ref] as number) : e.pathOf("folder", ask.ref) });
+      return tell({
+        type: "answer",
+        id: ask.id,
+        value:
+          ask.kind === "file"
+            ? e.pathOf("file", e.layout.order[ask.ref] as number)
+            : e.pathOf("folder", ask.ref),
+      });
   }
 }
 

@@ -21,7 +21,18 @@ export function openers(go: ScreenProps["go"], route: Route) {
     person: (id: number) => go({ screen: "people", id, tab: undefined }),
     file: (path: string) => go(codeLink(route, path)),
     code: (path: string, line?: number) => go(codeLink(route, path, line)),
-    folder: (path: string) => go(codeLink(route, path.endsWith("/") || path === "" ? path || "/" : `${path}/`)),
-    commits: (drill: Drill) => go({ screen: "commits", id: undefined, file: undefined, q: undefined, tab: undefined, ...NO_DRILL, merges: "out", ...drill }),
+    folder: (path: string) =>
+      go(codeLink(route, path.endsWith("/") || path === "" ? path || "/" : `${path}/`)),
+    commits: (drill: Drill) =>
+      go({
+        screen: "commits",
+        id: undefined,
+        file: undefined,
+        q: undefined,
+        tab: undefined,
+        ...NO_DRILL,
+        merges: "out",
+        ...drill,
+      }),
   };
 }

@@ -1,4 +1,4 @@
-FROM rust:1-slim-bookworm AS binary
+FROM rust:1-slim-trixie AS binary
 WORKDIR /src
 COPY Cargo.toml Cargo.lock rust-toolchain.toml clippy.toml ./
 COPY .cargo .cargo
@@ -8,7 +8,7 @@ COPY xtask xtask
 RUN cargo build --profile dist -p commitscape-engine \
   && mkdir -p /out/data/packs
 
-FROM gcr.io/distroless/cc-debian12:nonroot
+FROM gcr.io/distroless/cc-debian13:nonroot
 COPY --from=binary /src/target/dist/commitscape-engine /usr/local/bin/commitscape-engine
 COPY --from=binary --chown=65532:65532 /out/data /data
 ENV PORT=4100 PACK_DIR=/data/packs

@@ -177,7 +177,7 @@ pub fn build(force: bool) -> Result<()> {
     crafted(&dir)?;
 
     println!("fixtures built at {}", dir.display());
-    println!("expected values are recorded in docs/fixtures.md");
+    println!("expected values are recorded in xtask/fixtures.md");
     Ok(())
 }
 

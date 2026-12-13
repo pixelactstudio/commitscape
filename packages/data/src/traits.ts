@@ -11,7 +11,15 @@ export type TraitInput = {
   now: number;
 };
 
-export type ArchetypeId = "reviewer" | "janitor" | "firefighter" | "night-owl" | "polyglot" | "weekend" | "marathoner" | "builder";
+export type ArchetypeId =
+  | "reviewer"
+  | "janitor"
+  | "firefighter"
+  | "night-owl"
+  | "polyglot"
+  | "weekend"
+  | "marathoner"
+  | "builder";
 
 export type Archetype = { id: ArchetypeId; title: string; rule: string };
 
@@ -34,14 +42,21 @@ const pct = (part: number, whole: number) => `${whole > 0 ? Math.round((part * 1
 
 function weekendDays(i: TraitInput) {
   const active = lastYear(i).filter((d) => d.n > 0);
-  return { active: active.length, weekend: active.filter((d) => (d.day + 4) % 7 === 6 || (d.day + 4) % 7 === 0).length };
+  return {
+    active: active.length,
+    weekend: active.filter((d) => (d.day + 4) % 7 === 6 || (d.day + 4) % 7 === 0).length,
+  };
 }
 
 function languageShares(i: TraitInput) {
   const by = new Map<string, number>();
-  for (const y of i.years) for (const l of y.languages) by.set(l.name, (by.get(l.name) ?? 0) + l.commits);
+  for (const y of i.years)
+    for (const l of y.languages) by.set(l.name, (by.get(l.name) ?? 0) + l.commits);
   const all = [...by.values()].reduce((a, b) => a + b, 0);
-  return { all, big: [...by.entries()].filter(([, v]) => v * 20 >= all && all > 0).map(([k]) => k) };
+  return {
+    all,
+    big: [...by.entries()].filter(([, v]) => v * 20 >= all && all > 0).map(([k]) => k),
+  };
 }
 
 function nightShare(i: TraitInput) {
@@ -56,29 +71,75 @@ function fixShare(i: TraitInput) {
 
 export type Evidence = { label: string; value: string; goal: string; share: number; met: boolean };
 
-const atLeast = (label: string, value: number, goal: number, unit = ""): Evidence => ({ label, value: `${n(value)}${unit}`, goal: `${n(goal)}${unit} or more`, share: goal > 0 ? Math.min(1, value / goal) : 0, met: value >= goal });
+const atLeast = (label: string, value: number, goal: number, unit = ""): Evidence => ({
+  label,
+  value: `${n(value)}${unit}`,
+  goal: `${n(goal)}${unit} or more`,
+  share: goal > 0 ? Math.min(1, value / goal) : 0,
+  met: value >= goal,
+});
 const shareOf = (label: string, part: number, whole: number, goal: number): Evidence => {
   const p = whole > 0 ? part / whole : 0;
-  return { label, value: pct(part, whole), goal: `${Math.round(goal * 100)}% or more`, share: Math.min(1, p / goal), met: whole > 0 && p >= goal };
+  return {
+    label,
+    value: pct(part, whole),
+    goal: `${Math.round(goal * 100)}% or more`,
+    share: Math.min(1, p / goal),
+    met: whole > 0 && p >= goal,
+  };
 };
-const above = (label: string, value: number, other: number, otherLabel: string): Evidence => ({ label, value: `${n(value)} to ${n(other)}`, goal: `more than ${otherLabel}`, share: value + other > 0 ? Math.min(1, value / Math.max(1, other + 1)) : 0, met: value > other });
+const above = (label: string, value: number, other: number, otherLabel: string): Evidence => ({
+  label,
+  value: `${n(value)} to ${n(other)}`,
+  goal: `more than ${otherLabel}`,
+  share: value + other > 0 ? Math.min(1, value / Math.max(1, other + 1)) : 0,
+  met: value > other,
+});
 
-const RULES: (Archetype & { test: (i: TraitInput) => boolean; measure: (i: TraitInput) => string; evidence: (i: TraitInput) => Evidence[] })[] = [
+const RULES: (Archetype & {
+  test: (i: TraitInput) => boolean;
+  measure: (i: TraitInput) => string;
+  evidence: (i: TraitInput) => Evidence[];
+})[] = [
   {
     id: "reviewer",
     title: "Reviewer",
     rule: "Gave more reviews than they opened pull requests, and at least 20 reviews.",
     test: (i) => i.totals.reviews >= 20 && i.totals.reviews > i.totals.prsOpened,
-    measure: (i) => `${n(i.totals.reviews)} reviews given, ${n(i.totals.prsOpened)} pull requests opened`,
-    evidence: (i) => [atLeast("Reviews given", i.totals.reviews, 20), above("Reviews to pull requests opened", i.totals.reviews, i.totals.prsOpened, "pull requests opened")],
+    measure: (i) =>
+      `${n(i.totals.reviews)} reviews given, ${n(i.totals.prsOpened)} pull requests opened`,
+    evidence: (i) => [
+      atLeast("Reviews given", i.totals.reviews, 20),
+      above(
+        "Reviews to pull requests opened",
+        i.totals.reviews,
+        i.totals.prsOpened,
+        "pull requests opened",
+      ),
+    ],
   },
   {
     id: "janitor",
     title: "Janitor",
     rule: "Removed more lines than they added in their merged pull requests, and at least 1,000 lines.",
-    test: (i) => i.totals.linesRemoved !== null && i.totals.linesAdded !== null && i.totals.linesRemoved >= 1000 && i.totals.linesRemoved > i.totals.linesAdded,
-    measure: (i) => (i.totals.linesAdded === null || i.totals.linesRemoved === null ? "Lines not read yet" : `${n(i.totals.linesRemoved)} lines removed, ${n(i.totals.linesAdded)} added`),
-    evidence: (i) => [atLeast("Lines removed", i.totals.linesRemoved ?? 0, 1000), above("Removed to added", i.totals.linesRemoved ?? 0, i.totals.linesAdded ?? 0, "lines added")],
+    test: (i) =>
+      i.totals.linesRemoved !== null &&
+      i.totals.linesAdded !== null &&
+      i.totals.linesRemoved >= 1000 &&
+      i.totals.linesRemoved > i.totals.linesAdded,
+    measure: (i) =>
+      i.totals.linesAdded === null || i.totals.linesRemoved === null
+        ? "Lines not read yet"
+        : `${n(i.totals.linesRemoved)} lines removed, ${n(i.totals.linesAdded)} added`,
+    evidence: (i) => [
+      atLeast("Lines removed", i.totals.linesRemoved ?? 0, 1000),
+      above(
+        "Removed to added",
+        i.totals.linesRemoved ?? 0,
+        i.totals.linesAdded ?? 0,
+        "lines added",
+      ),
+    ],
   },
   {
     id: "firefighter",
@@ -95,7 +156,10 @@ const RULES: (Archetype & { test: (i: TraitInput) => boolean; measure: (i: Trait
     },
     evidence: (i) => {
       const f = fixShare(i);
-      return [atLeast("Fixes merged", f.fixes, 10), shareOf("Of merged pull requests", f.fixes, f.merged, 0.5)];
+      return [
+        atLeast("Fixes merged", f.fixes, 10),
+        shareOf("Of merged pull requests", f.fixes, f.merged, 0.5),
+      ];
     },
   },
   {
@@ -109,11 +173,16 @@ const RULES: (Archetype & { test: (i: TraitInput) => boolean; measure: (i: Trait
     },
     measure: (i) => {
       const s = nightShare(i);
-      return i.clock ? `${n(s.night)} of ${n(s.sampled)} commits at night (${pct(s.night, s.sampled)})` : "Commit times not read";
+      return i.clock
+        ? `${n(s.night)} of ${n(s.sampled)} commits at night (${pct(s.night, s.sampled)})`
+        : "Commit times not read";
     },
     evidence: (i) => {
       const s = nightShare(i);
-      return [atLeast("Commit times read", s.sampled, 30), shareOf("Made 22:00 to 04:59", s.night, s.sampled, 0.4)];
+      return [
+        atLeast("Commit times read", s.sampled, 30),
+        shareOf("Made 22:00 to 04:59", s.night, s.sampled, 0.4),
+      ];
     },
   },
   {
@@ -122,13 +191,16 @@ const RULES: (Archetype & { test: (i: TraitInput) => boolean; measure: (i: Trait
     rule: "Committed in five or more languages, each at least 5% of their commits, by the main language of each repository.",
     test: (i) => {
       const by = new Map<string, number>();
-      for (const y of i.years) for (const l of y.languages) by.set(l.name, (by.get(l.name) ?? 0) + l.commits);
+      for (const y of i.years)
+        for (const l of y.languages) by.set(l.name, (by.get(l.name) ?? 0) + l.commits);
       const all = [...by.values()].reduce((a, b) => a + b, 0);
       return all > 0 && [...by.values()].filter((n) => n * 20 >= all).length >= 5;
     },
     measure: (i) => {
       const l = languageShares(i);
-      return l.big.length > 0 ? `${l.big.length} at 5% or more: ${l.big.join(", ")}` : "No language read yet";
+      return l.big.length > 0
+        ? `${l.big.length} at 5% or more: ${l.big.join(", ")}`
+        : "No language read yet";
     },
     evidence: (i) => [atLeast("Languages at 5% or more", languageShares(i).big.length, 5)],
   },
@@ -147,7 +219,10 @@ const RULES: (Archetype & { test: (i: TraitInput) => boolean; measure: (i: Trait
     },
     evidence: (i) => {
       const w = weekendDays(i);
-      return [atLeast("Active days, last year", w.active, 30), shareOf("On a weekend", w.weekend, w.active, 0.4)];
+      return [
+        atLeast("Active days, last year", w.active, 30),
+        shareOf("On a weekend", w.weekend, w.active, 0.4),
+      ];
     },
   },
   {
@@ -155,21 +230,35 @@ const RULES: (Archetype & { test: (i: TraitInput) => boolean; measure: (i: Trait
     title: "Marathoner",
     rule: "A streak of 30 days or more in a row with a contribution.",
     test: (i) => i.totals.longestStreak >= 30,
-    measure: (i) => `Longest streak ${n(i.totals.longestStreak)} ${i.totals.longestStreak === 1 ? "day" : "days"}`,
+    measure: (i) =>
+      `Longest streak ${n(i.totals.longestStreak)} ${i.totals.longestStreak === 1 ? "day" : "days"}`,
     evidence: (i) => [atLeast("Longest streak", i.totals.longestStreak, 30, " days")],
   },
   {
     id: "builder",
     title: "Builder",
     rule: "Merged 25 or more pull requests, adding at least twice the lines they removed.",
-    test: (i) => i.totals.prsMerged >= 25 && i.totals.linesAdded !== null && i.totals.linesRemoved !== null && i.totals.linesAdded >= 2 * i.totals.linesRemoved,
-    measure: (i) => `${n(i.totals.prsMerged)} merged${i.totals.linesAdded !== null && i.totals.linesRemoved !== null ? `, ${n(i.totals.linesAdded)} lines added to ${n(i.totals.linesRemoved)} removed` : ""}`,
+    test: (i) =>
+      i.totals.prsMerged >= 25 &&
+      i.totals.linesAdded !== null &&
+      i.totals.linesRemoved !== null &&
+      i.totals.linesAdded >= 2 * i.totals.linesRemoved,
+    measure: (i) =>
+      `${n(i.totals.prsMerged)} merged${i.totals.linesAdded !== null && i.totals.linesRemoved !== null ? `, ${n(i.totals.linesAdded)} lines added to ${n(i.totals.linesRemoved)} removed` : ""}`,
     evidence: (i) => {
       const added = i.totals.linesAdded ?? 0;
       const removed = i.totals.linesRemoved ?? 0;
       return [
         atLeast("Pull requests merged", i.totals.prsMerged, 25),
-        { label: "Lines added to removed", value: removed > 0 ? `${(added / removed).toFixed(1)}×` : added > 0 ? "all added" : "none", goal: "2× or more", share: removed > 0 ? Math.min(1, added / (2 * removed)) : added > 0 ? 1 : 0, met: i.totals.linesAdded !== null && i.totals.linesRemoved !== null && added >= 2 * removed },
+        {
+          label: "Lines added to removed",
+          value:
+            removed > 0 ? `${(added / removed).toFixed(1)}×` : added > 0 ? "all added" : "none",
+          goal: "2× or more",
+          share: removed > 0 ? Math.min(1, added / (2 * removed)) : added > 0 ? 1 : 0,
+          met:
+            i.totals.linesAdded !== null && i.totals.linesRemoved !== null && added >= 2 * removed,
+        },
       ];
     },
   },
@@ -189,19 +278,45 @@ export type ArchetypeCheck = Archetype & { met: boolean; numbers: string; eviden
 /** Every Archetype rule in the order they are tried, whether this person meets it, and the numbers it was tried on. */
 export function archetypeChecks(input: TraitInput): ArchetypeCheck[] {
   const enough = input.totals.contributions >= ARCHETYPE_MINIMUM;
-  return RULES.map(({ id, title, rule, test, measure, evidence }) => ({ id, title, rule, met: enough && test(input), numbers: measure(input), evidence: evidence(input) }));
+  return RULES.map(({ id, title, rule, test, measure, evidence }) => ({
+    id,
+    title,
+    rule,
+    met: enough && test(input),
+    numbers: measure(input),
+    evidence: evidence(input),
+  }));
 }
 
-export type AchievementId = "star-10k" | "prs-100" | "prs-1000" | "reviews-100" | "reviews-1000" | "demolition" | "streak-30" | "streak-100" | "surviving-10k" | "survivor-5y";
+export type AchievementId =
+  | "star-10k"
+  | "prs-100"
+  | "prs-1000"
+  | "reviews-100"
+  | "reviews-1000"
+  | "demolition"
+  | "streak-30"
+  | "streak-100"
+  | "surviving-10k"
+  | "survivor-5y";
 
-export type Achievement = { id: AchievementId; title: string; rule: string; earned: boolean; at: string | null; detail: string | null };
+export type Achievement = {
+  id: AchievementId;
+  title: string;
+  rule: string;
+  earned: boolean;
+  at: string | null;
+  detail: string | null;
+};
 
 const YEAR = 365.25 * 86_400;
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : null);
 
 /** Every Achievement, earned or not, with its rule, when it was reached when that is known, and what reached it. */
 export function achievementsOf(input: TraitInput): Achievement[] {
-  const merged = input.prs.filter((p) => p.state === "MERGED" && p.mergedAt).sort((a, b) => ((a.mergedAt ?? "") < (b.mergedAt ?? "") ? -1 : 1));
+  const merged = input.prs
+    .filter((p) => p.state === "MERGED" && p.mergedAt)
+    .sort((a, b) => ((a.mergedAt ?? "") < (b.mergedAt ?? "") ? -1 : 1));
   const big = merged.find((p) => p.stars >= 10_000);
   const demolition = merged.find((p) => p.deletions >= 10_000);
   const t = input.totals;
@@ -209,16 +324,88 @@ export function achievementsOf(input: TraitInput): Achievement[] {
   const oldest = e?.oldest ?? null;
   const all = merged.length === t.prsMerged;
   const out: Achievement[] = [
-    { id: "star-10k", title: "Merged into a 10k-star repository", rule: "A pull request of theirs merged into a repository with 10,000 stars or more, as it has now.", earned: !!big, at: day(big?.mergedAt ?? null), detail: big ? (big.repo ? `${big.repo}#${big.number}` : "a private repository") : null },
-    { id: "prs-100", title: "100 pull requests merged", rule: "100 or more of their pull requests merged.", earned: t.prsMerged >= 100, at: all ? day(merged[99]?.mergedAt ?? null) : null, detail: null },
-    { id: "prs-1000", title: "1,000 pull requests merged", rule: "1,000 or more of their pull requests merged.", earned: t.prsMerged >= 1000, at: all ? day(merged[999]?.mergedAt ?? null) : null, detail: null },
-    { id: "reviews-100", title: "100 reviews", rule: "100 or more reviews of others' pull requests.", earned: t.reviews >= 100, at: null, detail: null },
-    { id: "reviews-1000", title: "1,000 reviews", rule: "1,000 or more reviews of others' pull requests.", earned: t.reviews >= 1000, at: null, detail: null },
-    { id: "demolition", title: "Removed 10k lines in one pull request", rule: "A merged pull request of theirs that removed 10,000 lines or more.", earned: !!demolition, at: day(demolition?.mergedAt ?? null), detail: demolition ? `${demolition.repo ? `${demolition.repo}#${demolition.number}` : "a private repository"}, −${demolition.deletions.toLocaleString("en-US")}` : null },
-    { id: "streak-30", title: "A 30-day streak", rule: "30 days or more in a row with a contribution.", earned: t.longestStreak >= 30, at: null, detail: null },
-    { id: "streak-100", title: "A 100-day streak", rule: "100 days or more in a row with a contribution.", earned: t.longestStreak >= 100, at: null, detail: null },
-    { id: "surviving-10k", title: "10,000 lines still running", rule: "10,000 or more of their lines at the heads of the repositories commitscape has read.", earned: (e?.surviving ?? 0) >= 10_000, at: null, detail: null },
-    { id: "survivor-5y", title: "A line that has survived five years", rule: "A line of theirs still at a repository's head, written five years ago or more.", earned: oldest !== null && input.now - oldest >= 5 * YEAR, at: oldest !== null ? new Date(oldest * 1000).toISOString().slice(0, 10) : null, detail: null },
+    {
+      id: "star-10k",
+      title: "Merged into a 10k-star repository",
+      rule: "A pull request of theirs merged into a repository with 10,000 stars or more, as it has now.",
+      earned: !!big,
+      at: day(big?.mergedAt ?? null),
+      detail: big ? (big.repo ? `${big.repo}#${big.number}` : "a private repository") : null,
+    },
+    {
+      id: "prs-100",
+      title: "100 pull requests merged",
+      rule: "100 or more of their pull requests merged.",
+      earned: t.prsMerged >= 100,
+      at: all ? day(merged[99]?.mergedAt ?? null) : null,
+      detail: null,
+    },
+    {
+      id: "prs-1000",
+      title: "1,000 pull requests merged",
+      rule: "1,000 or more of their pull requests merged.",
+      earned: t.prsMerged >= 1000,
+      at: all ? day(merged[999]?.mergedAt ?? null) : null,
+      detail: null,
+    },
+    {
+      id: "reviews-100",
+      title: "100 reviews",
+      rule: "100 or more reviews of others' pull requests.",
+      earned: t.reviews >= 100,
+      at: null,
+      detail: null,
+    },
+    {
+      id: "reviews-1000",
+      title: "1,000 reviews",
+      rule: "1,000 or more reviews of others' pull requests.",
+      earned: t.reviews >= 1000,
+      at: null,
+      detail: null,
+    },
+    {
+      id: "demolition",
+      title: "Removed 10k lines in one pull request",
+      rule: "A merged pull request of theirs that removed 10,000 lines or more.",
+      earned: !!demolition,
+      at: day(demolition?.mergedAt ?? null),
+      detail: demolition
+        ? `${demolition.repo ? `${demolition.repo}#${demolition.number}` : "a private repository"}, −${demolition.deletions.toLocaleString("en-US")}`
+        : null,
+    },
+    {
+      id: "streak-30",
+      title: "A 30-day streak",
+      rule: "30 days or more in a row with a contribution.",
+      earned: t.longestStreak >= 30,
+      at: null,
+      detail: null,
+    },
+    {
+      id: "streak-100",
+      title: "A 100-day streak",
+      rule: "100 days or more in a row with a contribution.",
+      earned: t.longestStreak >= 100,
+      at: null,
+      detail: null,
+    },
+    {
+      id: "surviving-10k",
+      title: "10,000 lines still running",
+      rule: "10,000 or more of their lines at the heads of the repositories commitscape has read.",
+      earned: (e?.surviving ?? 0) >= 10_000,
+      at: null,
+      detail: null,
+    },
+    {
+      id: "survivor-5y",
+      title: "A line that has survived five years",
+      rule: "A line of theirs still at a repository's head, written five years ago or more.",
+      earned: oldest !== null && input.now - oldest >= 5 * YEAR,
+      at: oldest !== null ? new Date(oldest * 1000).toISOString().slice(0, 10) : null,
+      detail: null,
+    },
   ];
   return out;
 }

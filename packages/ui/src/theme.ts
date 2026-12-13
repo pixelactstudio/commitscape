@@ -1,13 +1,19 @@
 import { createContext, useContext } from "react";
-import { dataTokenDefaults, defineTheme, generateThemeCSS, type DefinedTheme } from "@astryxdesign/core/theme";
+import {
+  dataTokenDefaults,
+  defineTheme,
+  generateThemeCSS,
+  type DefinedTheme,
+} from "@astryxdesign/core/theme";
 import { defineSyntaxTheme } from "@astryxdesign/core/theme/syntax";
 import { neutralTheme } from "@astryxdesign/theme-neutral";
 import { MOTION } from "./design/tokens";
 import type { Mode } from "./mode";
 
-const SANS = "'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
-const MONO = "'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace";
-
+const SANS =
+  "'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+const MONO =
+  "'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace";
 
 const syntax = defineSyntaxTheme({
   name: "commitscape",
@@ -41,7 +47,19 @@ const defined = defineTheme({
   typography: {
     scale: { base: 13, ratio: 1.2 },
     body: { family: "Geist Variable", fallbacks: SANS, weight: "normal" },
-    heading: { family: "Geist Variable", fallbacks: SANS, weight: "semibold", weights: { 1: "semibold", 2: "semibold", 3: "semibold", 4: "semibold", 5: "semibold", 6: "semibold" } },
+    heading: {
+      family: "Geist Variable",
+      fallbacks: SANS,
+      weight: "semibold",
+      weights: {
+        1: "semibold",
+        2: "semibold",
+        3: "semibold",
+        4: "semibold",
+        5: "semibold",
+        6: "semibold",
+      },
+    },
     code: { family: "Geist Mono Variable", fallbacks: MONO, weight: "normal" },
   },
   motion: { ...MOTION, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
@@ -134,7 +152,11 @@ const defined = defineTheme({
   },
   components: {
     "top-nav": {
-      base: { paddingBlock: "0", paddingInline: "var(--frame-inset)", minHeight: "calc(var(--header-height) - 1px)" },
+      base: {
+        paddingBlock: "0",
+        paddingInline: "var(--frame-inset)",
+        minHeight: "calc(var(--header-height) - 1px)",
+      },
     },
     button: {
       "variant:primary": {
@@ -145,7 +167,12 @@ const defined = defineTheme({
       },
     },
     kbd: {
-      base: { backgroundColor: "var(--color-bg-sunken)", color: "var(--color-text-secondary)", boxShadow: "inset 0 0 0 1px var(--color-border-subtle)", fontFamily: "var(--font-family-code)" },
+      base: {
+        backgroundColor: "var(--color-bg-sunken)",
+        color: "var(--color-text-secondary)",
+        boxShadow: "inset 0 0 0 1px var(--color-border-subtle)",
+        fontFamily: "var(--font-family-code)",
+      },
     },
     code: {
       base: { fontFeatureSettings: "normal", fontVariantLigatures: "none" },
@@ -165,7 +192,11 @@ export function themeCss(): string {
   const defaults = Object.entries(dataTokenDefaults)
     .map(([prop, value]) => `${prop}: ${value};`)
     .join("\n");
-  return [`@layer astryx-base {\n:root {\n${defaults}\n}\n}`, prose && `@layer reset {\n${prose}\n}`, component && `@layer astryx-theme {\n${component}\n}`]
+  return [
+    `@layer astryx-base {\n:root {\n${defaults}\n}\n}`,
+    prose && `@layer reset {\n${prose}\n}`,
+    component && `@layer astryx-theme {\n${component}\n}`,
+  ]
     .filter(Boolean)
     .join("\n");
 }

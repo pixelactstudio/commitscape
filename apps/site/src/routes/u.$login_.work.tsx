@@ -2,9 +2,27 @@ import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Download, FileText, Link2, LogIn } from "lucide-react";
-import { groupWork, isWorkGate, monthName, periodDates, PRODUCT, type Work, type WorkGate } from "@commitscape/data";
+import {
+  groupWork,
+  isWorkGate,
+  monthName,
+  periodDates,
+  PRODUCT,
+  type Work,
+  type WorkGate,
+} from "@commitscape/data";
 import { grouped, many } from "@commitscape/ui";
-import { Button, Section, SectionState, Segmented, Skel, SkelRows, Swatch, Tick, repoTone } from "@commitscape/ui/sheet";
+import {
+  Button,
+  Section,
+  SectionState,
+  Segmented,
+  Skel,
+  SkelRows,
+  Swatch,
+  Tick,
+  repoTone,
+} from "@commitscape/ui/sheet";
 import { Section as Part } from "#/components/Boundary";
 import { YouSpace } from "#/components/YouSpace";
 import { monthAnchor } from "#/components/you/days";
@@ -16,7 +34,14 @@ import { useToast } from "#/lib/toast";
 
 type Show = "hidden" | "counts" | "named";
 
-type Search = { from: string; to: string; filter?: string; off?: string; prs?: "only"; show?: Show };
+type Search = {
+  from: string;
+  to: string;
+  filter?: string;
+  off?: string;
+  prs?: "only";
+  show?: Show;
+};
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -35,12 +60,25 @@ export const Route = createFileRoute("/u/$login_/work")({
       ...(s.show === "counts" || s.show === "named" ? { show: s.show } : {}),
     };
   },
-  loader: async ({ params, context }) => ({ lookup: await context.queryClient.ensureQueryData(profileLookupQuery(params.login)), origin: context.origin ?? "" }),
-  head: ({ params }) => ({ meta: [{ title: `@${params.login}’s Proof of Work on ${PRODUCT}` }, { name: "robots", content: "noindex" }] }),
+  loader: async ({ params, context }) => ({
+    lookup: await context.queryClient.ensureQueryData(profileLookupQuery(params.login)),
+    origin: context.origin ?? "",
+  }),
+  head: ({ params }) => ({
+    meta: [
+      { title: `@${params.login}’s Proof of Work on ${PRODUCT}` },
+      { name: "robots", content: "noindex" },
+    ],
+  }),
   component: ProofOfWork,
 });
 
-const queryOf = (search: Search) => new URLSearchParams({ from: search.from, to: search.to, ...(search.filter ? { filter: search.filter } : {}) }).toString();
+const queryOf = (search: Search) =>
+  new URLSearchParams({
+    from: search.from,
+    to: search.to,
+    ...(search.filter ? { filter: search.filter } : {}),
+  }).toString();
 
 function ProofOfWork() {
   const { login } = Route.useParams();
@@ -50,7 +88,19 @@ function ProofOfWork() {
     return (
       <YouSpace title="Proof of Work">
         <Section last>
-          <SectionState title={lookup.status === "hidden" ? "This Proof of Work is hidden" : `No one called @${login}`} text={lookup.status === "hidden" ? "This person has chosen to stay out, so their Proof of Work shows nothing." : "GitHub has no person by that name. Check its spelling, or search for them."} minHeight={360} />
+          <SectionState
+            title={
+              lookup.status === "hidden"
+                ? "This Proof of Work is hidden"
+                : `No one called @${login}`
+            }
+            text={
+              lookup.status === "hidden"
+                ? "This person has chosen to stay out, so their Proof of Work shows nothing."
+                : "GitHub has no person by that name. Check its spelling, or search for them."
+            }
+            minHeight={360}
+          />
         </Section>
       </YouSpace>
     );
@@ -61,25 +111,45 @@ function ProofOfWork() {
 function useGate(login: string, search: Search): WorkGate | null {
   const base = useQuery(workQuery(login, search.from, search.to, null)).data;
   const gated = !!base && isWorkGate(base);
-  const narrowed = useQuery({ ...workQuery(login, search.from, search.to, search.filter ?? null), enabled: gated && !!search.filter }).data;
+  const narrowed = useQuery({
+    ...workQuery(login, search.from, search.to, search.filter ?? null),
+    enabled: gated && !!search.filter,
+  }).data;
   if (!base || !isWorkGate(base)) return null;
   if (!search.filter) return base;
   return narrowed && isWorkGate(narrowed) ? narrowed : null;
 }
 
-const here = () => (typeof window === "undefined" ? "/" : `${window.location.pathname}${window.location.search}`);
+const here = () =>
+  typeof window === "undefined" ? "/" : `${window.location.pathname}${window.location.search}`;
 
-function Proof({ login, name, self, search }: { login: string; name: string; self: boolean; search: Search }) {
+function Proof({
+  login,
+  name,
+  self,
+  search,
+}: {
+  login: string;
+  name: string;
+  self: boolean;
+  search: Search;
+}) {
   const gate = useGate(login, search);
   return (
-    <YouSpace title="Proof of Work" actions={<Actions login={login} search={search} self={self} gated={!!gate} />}>
+    <YouSpace
+      title="Proof of Work"
+      actions={<Actions login={login} search={search} self={self} gated={!!gate} />}
+    >
       <Section last className="lg:items-start">
         <div className="flex min-w-0 flex-1 flex-col">
           <Part fallback={<DocSkeleton />}>
             <Results login={login} name={name} search={search} />
           </Part>
         </div>
-        <aside aria-label="What to show" className="flex w-full shrink-0 flex-col lg:sticky lg:top-[76px] lg:w-[280px]">
+        <aside
+          aria-label="What to show"
+          className="flex w-full shrink-0 flex-col lg:sticky lg:top-[76px] lg:w-[280px]"
+        >
           <Rail login={login} search={search} self={self} />
         </aside>
       </Section>
@@ -99,26 +169,61 @@ function DocSkeleton() {
   );
 }
 
-function Actions({ login, search, self, gated }: { login: string; search: Search; self: boolean; gated: boolean }) {
+function Actions({
+  login,
+  search,
+  self,
+  gated,
+}: {
+  login: string;
+  search: Search;
+  self: boolean;
+  gated: boolean;
+}) {
   const { origin } = Route.useLoaderData();
   const toast = useToast();
   const query = queryOf(search);
-  const work = useQuery({ ...workQuery(login, search.from, search.to, search.filter ?? null), enabled: self && !gated }).data;
+  const work = useQuery({
+    ...workQuery(login, search.from, search.to, search.filter ?? null),
+    enabled: self && !gated,
+  }).data;
   const share = useMutation({
     mutationFn: (w: Work) => {
-      const privateRepos = search.show === "named" ? [...new Set(w.items.filter((i) => i.private).map((i) => i.repo))] : [];
-      return shareMyWork({ data: { login, from: search.from, to: search.to, filter: search.filter ?? null, privateRepos, counts: search.show === "counts" } });
+      const privateRepos =
+        search.show === "named"
+          ? [...new Set(w.items.filter((i) => i.private).map((i) => i.repo))]
+          : [];
+      return shareMyWork({
+        data: {
+          login,
+          from: search.from,
+          to: search.to,
+          filter: search.filter ?? null,
+          privateRepos,
+          counts: search.show === "counts",
+        },
+      });
     },
-    onSuccess: ({ id }) => void navigator.clipboard?.writeText(`${origin}/u/${login}/work/${id}`).then(() => toast("Link copied. It keeps this Proof of Work as it is now.")),
+    onSuccess: ({ id }) =>
+      void navigator.clipboard
+        ?.writeText(`${origin}/u/${login}/work/${id}`)
+        .then(() => toast("Link copied. It keeps this Proof of Work as it is now.")),
     onError: (e) => toast(e instanceof Error ? e.message : "Could not make the link."),
   });
   const copy = () => {
     if (gated) return void signIn(here());
     const loaded = work && !isWorkGate(work) ? work : null;
     if (self && loaded) return share.mutate(loaded);
-    void navigator.clipboard?.writeText(`${origin}/u/${login}/work?${query}`).then(() => toast(self ? "Link copied. Others who open it see your public work." : "Link copied"));
+    void navigator.clipboard
+      ?.writeText(`${origin}/u/${login}/work?${query}`)
+      .then(() =>
+        toast(self ? "Link copied. Others who open it see your public work." : "Link copied"),
+      );
   };
-  const download = (file: string) => (gated ? { onClick: () => void signIn(here()) } : { href: `/api/work/u/${login}/${file}?${query}` });
+  const download = (file: string) =>
+    gated
+      ? { onClick: () => void signIn(here()) }
+      : { href: `/api/work/u/${login}/${file}?${query}` };
   return (
     <>
       <Button icon={Download} {...download("proof.md")}>
@@ -137,18 +242,37 @@ function Actions({ login, search, self, gated }: { login: string; search: Search
 type Preset = "month" | "quarter" | "year" | "custom";
 
 function presets(): Record<Exclude<Preset, "custom">, { from: string; to: string }> {
-  return { month: periodDates("last-month"), quarter: periodDates("last-3-months"), year: periodDates("last-year") };
+  return {
+    month: periodDates("last-month"),
+    quarter: periodDates("last-3-months"),
+    year: periodDates("last-year"),
+  };
 }
 
 function presetOf(search: Search): Preset {
   const p = presets();
-  for (const k of ["month", "quarter", "year"] as const) if (p[k].from === search.from && p[k].to === search.to) return k;
+  for (const k of ["month", "quarter", "year"] as const)
+    if (p[k].from === search.from && p[k].to === search.to) return k;
   return "custom";
 }
 
-const short = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const short = (iso: string) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 
-function RailGroup({ title, children, note }: { title: string; children: ReactNode; note?: ReactNode }) {
+function RailGroup({
+  title,
+  children,
+  note,
+}: {
+  title: string;
+  children: ReactNode;
+  note?: ReactNode;
+}) {
   return (
     <div className="flex flex-col gap-2.5 border-rule py-4 first:pt-0 [&+&]:border-t">
       <span className="t-small-m text-ink-2">{title}</span>
@@ -162,7 +286,8 @@ function Rail({ login, search, self }: { login: string; search: Search; self: bo
   const navigate = useNavigate({ from: Route.fullPath });
   const [custom, setCustom] = useState(false);
   const preset = custom ? "custom" : presetOf(search);
-  const set = (change: Partial<Search>) => void navigate({ search: (s) => ({ ...s, ...change }), replace: true, resetScroll: false });
+  const set = (change: Partial<Search>) =>
+    void navigate({ search: (s) => ({ ...s, ...change }), replace: true, resetScroll: false });
   return (
     <div className="flex flex-col">
       <RailGroup title="Period" note={`${short(search.from)} – ${short(search.to)}`}>
@@ -184,30 +309,74 @@ function Rail({ login, search, self }: { login: string; search: Search; self: bo
         />
         {preset === "custom" && (
           <div className="flex items-center gap-2">
-            <input type="date" aria-label="From" value={search.from} max={search.to} onChange={(e) => DATE.test(e.target.value) && set({ from: e.target.value })} className="h-[26px] min-w-0 flex-1 rounded-md border border-rule-strong bg-canvas px-1.5 t-small text-ink" />
+            <input
+              type="date"
+              aria-label="From"
+              value={search.from}
+              max={search.to}
+              onChange={(e) => DATE.test(e.target.value) && set({ from: e.target.value })}
+              className="h-[26px] min-w-0 flex-1 rounded-md border border-rule-strong bg-canvas px-1.5 t-small text-ink"
+            />
             <span className="t-small text-ink-3">to</span>
-            <input type="date" aria-label="To" value={search.to} min={search.from} onChange={(e) => DATE.test(e.target.value) && set({ to: e.target.value })} className="h-[26px] min-w-0 flex-1 rounded-md border border-rule-strong bg-canvas px-1.5 t-small text-ink" />
+            <input
+              type="date"
+              aria-label="To"
+              value={search.to}
+              min={search.from}
+              onChange={(e) => DATE.test(e.target.value) && set({ to: e.target.value })}
+              className="h-[26px] min-w-0 flex-1 rounded-md border border-rule-strong bg-canvas px-1.5 t-small text-ink"
+            />
           </div>
         )}
       </RailGroup>
-      <Part fallback={<RailGroup title="Repositories"><SkelRows n={3} avatar={false} /></RailGroup>}>
+      <Part
+        fallback={
+          <RailGroup title="Repositories">
+            <SkelRows n={3} avatar={false} />
+          </RailGroup>
+        }
+      >
         <RailRepos login={login} search={search} set={set} self={self} />
       </Part>
     </div>
   );
 }
 
-function RailRepos({ login, search, set, self }: { login: string; search: Search; set: (change: Partial<Search>) => void; self: boolean }) {
+function RailRepos({
+  login,
+  search,
+  set,
+  self,
+}: {
+  login: string;
+  search: Search;
+  set: (change: Partial<Search>) => void;
+  self: boolean;
+}) {
   const { data: base } = useSuspenseQuery(workQuery(login, search.from, search.to, null));
   if (isWorkGate(base))
     return (
       <RailGroup title="Repositories" note="Pick one repository to read just its work.">
         <div className="flex flex-col">
           {base.repositories.slice(0, 12).map((r) => (
-            <button key={r.repo} type="button" onClick={() => set({ filter: search.filter === r.repo ? undefined : r.repo })} className="plain-button flex h-8 items-center justify-between gap-2 rounded-md px-1.5 text-start hover:bg-hover" aria-pressed={search.filter === r.repo}>
+            <button
+              key={r.repo}
+              type="button"
+              onClick={() => set({ filter: search.filter === r.repo ? undefined : r.repo })}
+              className="plain-button flex h-8 items-center justify-between gap-2 rounded-md px-1.5 text-start hover:bg-hover"
+              aria-pressed={search.filter === r.repo}
+            >
               <span className="flex min-w-0 items-center gap-2 t-body">
                 <Swatch tone={repoTone(r.repo)} />
-                <span className={search.filter === r.repo ? "truncate font-medium text-ink" : "truncate text-ink-2"}>{r.repo}</span>
+                <span
+                  className={
+                    search.filter === r.repo
+                      ? "truncate font-medium text-ink"
+                      : "truncate text-ink-2"
+                  }
+                >
+                  {r.repo}
+                </span>
               </span>
               <span className="t-small text-ink-3 tabular-nums">{grouped(r.commits)}</span>
             </button>
@@ -218,7 +387,12 @@ function RailRepos({ login, search, set, self }: { login: string; search: Search
   const off = new Set((search.off ?? "").split(",").filter(Boolean));
   const repos = [...new Set(base.items.map((i) => i.repo))].map((repo) => {
     const items = base.items.filter((i) => i.repo === repo);
-    return { repo, private: items.some((i) => i.private), prs: items.filter((i) => i.kind === "pr").length, commits: items.filter((i) => i.kind === "commit").length };
+    return {
+      repo,
+      private: items.some((i) => i.private),
+      prs: items.filter((i) => i.kind === "pr").length,
+      commits: items.filter((i) => i.kind === "commit").length,
+    };
   });
   repos.sort((a, b) => b.prs - a.prs || b.commits - a.commits);
   const toggle = (repo: string, on: boolean) => {
@@ -227,7 +401,9 @@ function RailRepos({ login, search, set, self }: { login: string; search: Search
     else next.add(repo);
     set({ off: next.size > 0 ? [...next].join(",") : undefined });
   };
-  const months = groupWork(base.items.filter((i) => !off.has(i.repo) && (search.prs !== "only" || i.kind === "pr")));
+  const months = groupWork(
+    base.items.filter((i) => !off.has(i.repo) && (search.prs !== "only" || i.kind === "pr")),
+  );
   const privates = repos.filter((r) => r.private);
   return (
     <>
@@ -244,18 +420,29 @@ function RailRepos({ login, search, set, self }: { login: string; search: Search
                     label={
                       <span className={off.has(r.repo) ? "t-body text-ink-3" : "t-body"}>
                         <span className="text-ink-3">{owner} / </span>
-                        <span className={off.has(r.repo) ? "" : "font-medium text-ink"}>{name}</span>
+                        <span className={off.has(r.repo) ? "" : "font-medium text-ink"}>
+                          {name}
+                        </span>
                       </span>
                     }
                   />
-                  <span className="shrink-0 t-small text-ink-3 tabular-nums">{r.prs > 0 ? `${grouped(r.prs)} merged` : "commits only"}</span>
+                  <span className="shrink-0 t-small text-ink-3 tabular-nums">
+                    {r.prs > 0 ? `${grouped(r.prs)} merged` : "commits only"}
+                  </span>
                 </div>
               );
             })}
           </div>
         </RailGroup>
       )}
-      <RailGroup title="Include" note={search.prs === "only" ? "Only merged pull requests." : "Merged pull requests, and commits on each repository's main branch."}>
+      <RailGroup
+        title="Include"
+        note={
+          search.prs === "only"
+            ? "Only merged pull requests."
+            : "Merged pull requests, and commits on each repository's main branch."
+        }
+      >
         <Segmented
           className="self-start"
           label="Include"
@@ -268,7 +455,10 @@ function RailRepos({ login, search, set, self }: { login: string; search: Search
         />
       </RailGroup>
       {self && privates.length > 0 && (
-        <RailGroup title="Private work" note={`${privates.map((p) => p.repo).join(", ")} ${privates.length === 1 ? "is" : "are"} private: ${search.show === "named" ? "anyone with the link sees its titles" : search.show === "counts" ? "anyone with the link sees only how much" : "the link leaves it out"}.`}>
+        <RailGroup
+          title="Private work"
+          note={`${privates.map((p) => p.repo).join(", ")} ${privates.length === 1 ? "is" : "are"} private: ${search.show === "named" ? "anyone with the link sees its titles" : search.show === "counts" ? "anyone with the link sees only how much" : "the link leaves it out"}.`}
+        >
           <Segmented<Show>
             className="self-start"
             label="Private work"
@@ -286,7 +476,11 @@ function RailRepos({ login, search, set, self }: { login: string; search: Search
         <RailGroup title="On this page">
           <nav aria-label="Months" className="flex flex-col gap-1">
             {months.map((m) => (
-              <a key={m.month} href={`#${monthAnchor(m.month)}`} className="t-body text-ink-2 no-underline hover:text-ink">
+              <a
+                key={m.month}
+                href={`#${monthAnchor(m.month)}`}
+                className="t-body text-ink-2 no-underline hover:text-ink"
+              >
                 {monthName(m.month)}
               </a>
             ))}
@@ -299,12 +493,19 @@ function RailRepos({ login, search, set, self }: { login: string; search: Search
 
 function Results({ login, name, search }: { login: string; name: string; search: Search }) {
   const { data: base } = useSuspenseQuery(workQuery(login, search.from, search.to, null));
-  if (isWorkGate(base)) return search.filter ? <Narrowed login={login} name={name} search={search} /> : <Gated gate={base} />;
+  if (isWorkGate(base))
+    return search.filter ? (
+      <Narrowed login={login} name={name} search={search} />
+    ) : (
+      <Gated gate={base} />
+    );
   return <Shown work={base} name={name} search={search} />;
 }
 
 function Narrowed({ login, name, search }: { login: string; name: string; search: Search }) {
-  const { data: read } = useSuspenseQuery(workQuery(login, search.from, search.to, search.filter ?? null));
+  const { data: read } = useSuspenseQuery(
+    workQuery(login, search.from, search.to, search.filter ?? null),
+  );
   if (isWorkGate(read)) return <Gated gate={read} />;
   return <Shown work={read} name={name} search={search} />;
 }
@@ -323,12 +524,25 @@ function Gated({ gate }: { gate: WorkGate }) {
 
 function Shown({ work, name, search }: { work: Work; name: string; search: Search }) {
   const off = new Set((search.off ?? "").split(",").filter(Boolean));
-  const shown: Work = { ...work, items: work.items.filter((i) => !off.has(i.repo) && (search.prs !== "only" || i.kind === "pr")) };
+  const shown: Work = {
+    ...work,
+    items: work.items.filter((i) => !off.has(i.repo) && (search.prs !== "only" || i.kind === "pr")),
+  };
   return (
     <WorkDoc
       work={shown}
       name={name}
-      empty={<SectionState title="Nothing in this period" text={work.items.length > 0 ? "Every repository is left out. Tick one in the list to show its work." : "No merged pull request and no commit on a main branch in these days. Try a longer period."} minHeight={240} />}
+      empty={
+        <SectionState
+          title="Nothing in this period"
+          text={
+            work.items.length > 0
+              ? "Every repository is left out. Tick one in the list to show its work."
+              : "No merged pull request and no commit on a main branch in these days. Try a longer period."
+          }
+          minHeight={240}
+        />
+      }
     />
   );
 }

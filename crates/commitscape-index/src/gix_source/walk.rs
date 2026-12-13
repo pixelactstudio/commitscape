@@ -80,7 +80,7 @@ fn walk_in(
     let tips: Vec<ObjectId> = source.tips_gix()?.into_iter().map(|(_, id)| id).collect();
 
     let mut stats = WalkStats {
-        history_truncated: repo.is_shallow(),
+        history_truncated: git_ctx!(repo.is_shallow(), "reading the shallow file")?,
         ..WalkStats::default()
     };
 
@@ -328,7 +328,7 @@ pub(super) fn tree_of_commit(
     let found = gix::objs::Find::try_find(&repo.objects, &id, &mut buf).map_err(|source| {
         GixError::Git {
             context: "reading a parent commit",
-            source,
+            source: Box::new(source),
         }
     })?;
     let Some(data) = found else {

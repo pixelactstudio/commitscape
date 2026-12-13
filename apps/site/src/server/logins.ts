@@ -22,18 +22,47 @@ async function accountIdOf(deps: GitHubDeps, userId: string): Promise<string | n
   return linked?.accountId ?? null;
 }
 
-async function whoIs(deps: GitHubDeps, accountId: string, token: string | null): Promise<string | null> {
+async function whoIs(
+  deps: GitHubDeps,
+  accountId: string,
+  token: string | null,
+): Promise<string | null> {
   const base = apiOf(deps.github);
-  const named = (answer: { status: number; body: Who | null }) => (answer.status === 200 && String(answer.body?.id) === accountId && typeof answer.body?.login === "string" && isLogin(answer.body.login) ? answer.body.login : null);
+  const named = (answer: { status: number; body: Who | null }) =>
+    answer.status === 200 &&
+    String(answer.body?.id) === accountId &&
+    typeof answer.body?.login === "string" &&
+    isLogin(answer.body.login)
+      ? answer.body.login
+      : null;
   if (token) {
-    const own = named(await cachedGet<Who>(null, { url: `${base}/user`, token, ttl: 0, fetcher: deps.github.fetcher }));
+    const own = named(
+      await cachedGet<Who>(null, {
+        url: `${base}/user`,
+        token,
+        ttl: 0,
+        fetcher: deps.github.fetcher,
+      }),
+    );
     if (own) return own;
   }
-  return named(await cachedGet<Who>(deps.db, { url: `${base}/user/${accountId}`, token: token ?? deps.github.token, scope: "public", ttl: LOGIN_FOR, fetcher: deps.github.fetcher }));
+  return named(
+    await cachedGet<Who>(deps.db, {
+      url: `${base}/user/${accountId}`,
+      token: token ?? deps.github.token,
+      scope: "public",
+      ttl: LOGIN_FOR,
+      fetcher: deps.github.fetcher,
+    }),
+  );
 }
 
 /** Asks GitHub for a person's current login and keeps it: by their own token when given (both as themselves and by their account's numeric id), else by the id with the Site's token. Null when GitHub cannot say. */
-export async function syncLogin(deps: GitHubDeps, userId: string, token: string | null = null): Promise<string | null> {
+export async function syncLogin(
+  deps: GitHubDeps,
+  userId: string,
+  token: string | null = null,
+): Promise<string | null> {
   const accountId = await accountIdOf(deps, userId);
   if (!accountId) return null;
   const login = await whoIs(deps, accountId, token).catch(() => null);
@@ -42,7 +71,11 @@ export async function syncLogin(deps: GitHubDeps, userId: string, token: string 
 }
 
 /** The signed-in person's GitHub login, looked up once and kept when none was (people who signed in before it was). A failed lookup waits a minute. */
-export async function loginOf(deps: GitHubDeps, userId: string, token?: () => Promise<string | null>): Promise<string | null> {
+export async function loginOf(
+  deps: GitHubDeps,
+  userId: string,
+  token?: () => Promise<string | null>,
+): Promise<string | null> {
   const [row] = await deps.db.select({ login: user.login }).from(user).where(eq(user.id, userId));
   if (!row) return null;
   if (row.login) return row.login;
@@ -50,7 +83,9 @@ export async function loginOf(deps: GitHubDeps, userId: string, token?: () => Pr
   const running = looking.get(userId);
   if (running) return running;
   const started = (async () => {
-    const login = await syncLogin(deps, userId, (await token?.().catch(() => null)) ?? null).catch(() => null);
+    const login = await syncLogin(deps, userId, (await token?.().catch(() => null)) ?? null).catch(
+      () => null,
+    );
     if (!login) {
       failed.set(userId, Date.now() + LOGIN_RETRY);
       if (failed.size > 1000) failed.delete(failed.keys().next().value as string);

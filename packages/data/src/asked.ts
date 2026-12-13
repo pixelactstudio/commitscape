@@ -1,8 +1,27 @@
-import { LIST_PARAMS, LIST_TOP_MAX, LISTS, ROLE_WORDS, STRENGTH_WORDS, type ListSpec } from "./lists";
+import {
+  LIST_PARAMS,
+  LIST_TOP_MAX,
+  LISTS,
+  ROLE_WORDS,
+  STRENGTH_WORDS,
+  type ListSpec,
+} from "./lists";
 import type { Params } from "./source";
 import type { ListPage } from "./types";
 
-const ASKED = ["window", "from", "to", "id", "path", "base", "tag", "rank", "sha", "pull", ...LIST_PARAMS];
+const ASKED = [
+  "window",
+  "from",
+  "to",
+  "id",
+  "path",
+  "base",
+  "tag",
+  "rank",
+  "sha",
+  "pull",
+  ...LIST_PARAMS,
+];
 
 export const TOP_MAX = LIST_TOP_MAX;
 
@@ -10,15 +29,33 @@ export const EVERY_ROLE = "all";
 
 export const SPANS: Record<string, number | null> = { "30d": 30, "90d": 90, "1y": 365, all: null };
 
-export type Ask = { list: string | null; top: number | null; offset: number; sort: string | null; prefix: string | null; roles: string[] | null; strengths: string[] | null; facets?: Record<string, string> };
+export type Ask = {
+  list: string | null;
+  top: number | null;
+  offset: number;
+  sort: string | null;
+  prefix: string | null;
+  roles: string[] | null;
+  strengths: string[] | null;
+  facets?: Record<string, string>;
+};
 
-export const PLAIN: Ask = { list: null, top: null, offset: 0, sort: null, prefix: null, roles: null, strengths: null };
+export const PLAIN: Ask = {
+  list: null,
+  top: null,
+  offset: 0,
+  sort: null,
+  prefix: null,
+  roles: null,
+  strengths: null,
+};
 
 const FACETS = ["family", "channel", "line"];
 
 const DEFAULT_STRENGTHS = ["strong", "moderate"];
 
-const given = (v: Params[string]): v is string | number => v !== undefined && v !== null && v !== "";
+const given = (v: Params[string]): v is string | number =>
+  v !== undefined && v !== null && v !== "";
 
 /** How many rows of a list a request asks for, or null for the list's default. */
 export function topOf(params: Params): number | null {
@@ -67,7 +104,16 @@ export function askOf(params: Params): Ask {
     const v = text(f);
     if (v !== null) facets[f] = v;
   }
-  return { list: text("list"), top: topOf(params), offset: offsetOf(params), sort: sort !== null && isSort(sort) ? sort : null, prefix: text("prefix"), roles: roles === null ? null : rolesOf(roles), strengths: strength === null ? null : strengthsOf(strength), ...(Object.keys(facets).length > 0 ? { facets } : {}) };
+  return {
+    list: text("list"),
+    top: topOf(params),
+    offset: offsetOf(params),
+    sort: sort !== null && isSort(sort) ? sort : null,
+    prefix: text("prefix"),
+    roles: roles === null ? null : rolesOf(roles),
+    strengths: strength === null ? null : strengthsOf(strength),
+    ...(Object.keys(facets).length > 0 ? { facets } : {}),
+  };
 }
 
 /** A request's params without the ones that page a list, as a Report holds the answer. */
@@ -86,9 +132,24 @@ export function askedOf(params: Params): Params {
 
 type Row = Record<string, unknown>;
 
-const field = (row: unknown, path: string): unknown => path.split(".").reduce<unknown>((v, k) => (v !== null && typeof v === "object" ? (v as Row)[k] : undefined), row) ?? null;
+const field = (row: unknown, path: string): unknown =>
+  path
+    .split(".")
+    .reduce<unknown>(
+      (v, k) => (v !== null && typeof v === "object" ? (v as Row)[k] : undefined),
+      row,
+    ) ?? null;
 
-const rank = (v: unknown) => (typeof v === "number" ? 0 : typeof v === "string" ? 1 : typeof v === "boolean" ? 2 : v === null ? 4 : 3);
+const rank = (v: unknown) =>
+  typeof v === "number"
+    ? 0
+    : typeof v === "string"
+      ? 1
+      : typeof v === "boolean"
+        ? 2
+        : v === null
+          ? 4
+          : 3;
 
 function compare(a: unknown, b: unknown): number {
   if (typeof a === "number" && typeof b === "number") return a < b ? -1 : a > b ? 1 : 0;
@@ -108,17 +169,25 @@ function sorted(rows: unknown[], sort: string): unknown[] {
   });
 }
 
-const rolesIn = (spec: ListSpec, row: unknown): string[] => spec.roles.flatMap((f) => {
-  const v = field(row, f);
-  return typeof v === "string" && ROLE_WORDS.includes(v) ? [v] : [];
-});
+const rolesIn = (spec: ListSpec, row: unknown): string[] =>
+  spec.roles.flatMap((f) => {
+    const v = field(row, f);
+    return typeof v === "string" && ROLE_WORDS.includes(v) ? [v] : [];
+  });
 
-const under = (spec: ListSpec, row: unknown, prefix: string) => spec.paths.some((f) => {
-  const v = field(row, f);
-  return typeof v === "string" && v.startsWith(prefix);
-});
+const under = (spec: ListSpec, row: unknown, prefix: string) =>
+  spec.paths.some((f) => {
+    const v = field(row, f);
+    return typeof v === "string" && v.startsWith(prefix);
+  });
 
-function page(spec: ListSpec, ask: Ask, rows: unknown[], prior: ListPage | null, answer: Row): [unknown[], ListPage] {
+function page(
+  spec: ListSpec,
+  ask: Ask,
+  rows: unknown[],
+  prior: ListPage | null,
+  answer: Row,
+): [unknown[], ListPage] {
   const top = ask.top ?? spec.top;
   const sort = ask.sort !== null && isSort(ask.sort) ? ask.sort : null;
   const cut = (all: unknown[]) => {
@@ -129,15 +198,20 @@ function page(spec: ListSpec, ask: Ask, rows: unknown[], prior: ListPage | null,
   if (prior !== null && !prior.complete) {
     const from = Math.min(ask.offset, rows.length);
     const shown = cut(rows);
-    return [shown, { ...prior, offset: prior.offset + from, shown: shown.length, sort: sort ?? prior.sort }];
+    return [
+      shown,
+      { ...prior, offset: prior.offset + from, shown: shown.length, sort: sort ?? prior.sort },
+    ];
   }
-  const prefix = ask.prefix !== null && ask.prefix !== "" && spec.paths.length > 0 ? ask.prefix : null;
+  const prefix =
+    ask.prefix !== null && ask.prefix !== "" && spec.paths.length > 0 ? ask.prefix : null;
   const prefixed = prefix === null ? rows : rows.filter((r) => under(spec, r, prefix));
   let kept = prefixed;
   let roles: string[] | null = null;
   let byRole: Record<string, number> | null = null;
   if (spec.roles.length > 0) {
-    const wanted = ask.roles ?? (spec.default_roles.length > 0 ? spec.default_roles : [...ROLE_WORDS]);
+    const wanted =
+      ask.roles ?? (spec.default_roles.length > 0 ? spec.default_roles : [...ROLE_WORDS]);
     const counts: Record<string, number> = {};
     kept = prefixed.filter((r) => {
       const has = ROLE_WORDS.filter((w) => rolesIn(spec, r).includes(w));
@@ -168,14 +242,33 @@ function page(spec: ListSpec, ask: Ask, rows: unknown[], prior: ListPage | null,
     for (const f of spec.facets) {
       const fromAnswer = f.field === null ? null : answer[f.field];
       const asked = ask.facets?.[f.name];
-      const wanted = asked !== undefined && asked !== "" ? asked : (f.default ?? (typeof fromAnswer === "string" ? fromAnswer : EVERY_ROLE));
-      if (wanted !== EVERY_ROLE) kept = kept.filter((r) => (r as Row)[f.name] === undefined || field(r, f.name) === wanted);
+      const wanted =
+        asked !== undefined && asked !== ""
+          ? asked
+          : (f.default ?? (typeof fromAnswer === "string" ? fromAnswer : EVERY_ROLE));
+      if (wanted !== EVERY_ROLE)
+        kept = kept.filter((r) => (r as Row)[f.name] === undefined || field(r, f.name) === wanted);
       facets[f.name] = wanted;
     }
   }
   const from = Math.min(ask.offset, kept.length);
   const shown = cut(kept);
-  return [shown, { total: kept.length, offset: from, shown: shown.length, sort, prefix, roles, by_role: byRole, strengths, by_strength: byStrength, facets, complete: true }];
+  return [
+    shown,
+    {
+      total: kept.length,
+      offset: from,
+      shown: shown.length,
+      sort,
+      prefix,
+      roles,
+      by_role: byRole,
+      strengths,
+      by_strength: byStrength,
+      facets,
+      complete: true,
+    },
+  ];
 }
 
 /** An answer with every list cut to one page and what each page is of under `lists`, as the engine cuts it: the list `ask` names (the path's first when it names none) as asked, every other by its defaults. A list a Shared Report holds only part of keeps its total and is paged within the rows it holds. Other answers as they are. */
@@ -183,14 +276,23 @@ export function limited(path: string, ask: Ask, value: unknown): unknown {
   const specs = LISTS[path];
   if (!specs || value === null || typeof value !== "object" || Array.isArray(value)) return value;
   const out: Row = { ...(value as Row) };
-  const priorLists = out.lists !== null && typeof out.lists === "object" ? (out.lists as Record<string, ListPage | undefined>) : {};
+  const priorLists =
+    out.lists !== null && typeof out.lists === "object"
+      ? (out.lists as Record<string, ListPage | undefined>)
+      : {};
   const lists: Record<string, ListPage> = { ...(priorLists as Record<string, ListPage>) };
   let cut = false;
   specs.forEach((spec, i) => {
     const rows = out[spec.name];
     if (!Array.isArray(rows)) return;
     const asked = ask.list === null ? i === 0 : ask.list === spec.name;
-    const [shown, made] = page(spec, asked ? ask : PLAIN, rows, priorLists[spec.name] ?? null, value as Row);
+    const [shown, made] = page(
+      spec,
+      asked ? ask : PLAIN,
+      rows,
+      priorLists[spec.name] ?? null,
+      value as Row,
+    );
     out[spec.name] = shown;
     lists[spec.name] = made;
     cut = true;
@@ -200,6 +302,10 @@ export function limited(path: string, ask: Ask, value: unknown): unknown {
 }
 
 /** The total of one list of an answer: what `lists` says, else how many rows it holds (an answer written before lists said their totals). */
-export function totalOf(value: { lists?: Record<string, ListPage | undefined> } | null | undefined, name: string, rows: readonly unknown[]): number {
+export function totalOf(
+  value: { lists?: Record<string, ListPage | undefined> } | null | undefined,
+  name: string,
+  rows: readonly unknown[],
+): number {
   return value?.lists?.[name]?.total ?? rows.length;
 }

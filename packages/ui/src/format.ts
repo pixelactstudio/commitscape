@@ -23,7 +23,20 @@ export function share(part: number, whole: number): string {
   return p === 0 && part > 0 ? "<1%" : `${p}%`;
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
 
 /** A day as "4 Aug 2026": the same words in every browser and on the server, whatever the locale's own short month. */
 export function day(days: number): string {
@@ -36,7 +49,8 @@ export function date(seconds: number): string {
 }
 
 export function duration(days: number): string {
-  if (days < 45) return `${Math.max(0, Math.round(days))} ${Math.round(days) === 1 ? "day" : "days"}`;
+  if (days < 45)
+    return `${Math.max(0, Math.round(days))} ${Math.round(days) === 1 ? "day" : "days"}`;
   if (days < 365) return `${Math.round(days / 30)} months`;
   const years = Math.round((days / 365.25) * 10) / 10;
   return `${years} ${years === 1 ? "year" : "years"}`;
@@ -53,7 +67,6 @@ export const WINDOW_WORDS: Record<string, string> = {
   all: "all time",
   range: "the dates chosen",
 };
-
 
 /** A Window in words that follow a count: "in the last 30 days", "over all time". */
 export function within(window: string): string {

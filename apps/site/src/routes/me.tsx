@@ -1,10 +1,27 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { AlertDialog, AlertDialogBackdrop, AlertDialogClose, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "@ui-sdk/react/alert-dialog";
+import {
+  AlertDialog,
+  AlertDialogBackdrop,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from "@ui-sdk/react/alert-dialog";
 import { CircleAlert, Copy, Globe, Lock, LogOut, Plus, Trash2 } from "lucide-react";
 import { PRODUCT, type PrivateShow } from "@commitscape/data";
-import { Avatar, Badge, Button, GitHubMark, Rows, Segmented, Skel, Toggle, cx } from "@commitscape/ui/sheet";
+import {
+  Avatar,
+  Badge,
+  Button,
+  GitHubMark,
+  Rows,
+  Segmented,
+  Skel,
+  Toggle,
+  cx,
+} from "@commitscape/ui/sheet";
 import { YouSpace } from "#/components/YouSpace";
 import { deleteMe, makeMyToken, revokeMyToken, saveMySettings } from "#/functions/account";
 import { setPrivateWork } from "#/functions/dashboard";
@@ -21,7 +38,9 @@ export const Route = createFileRoute("/me")({
   loader: ({ context }) => {
     void context.queryClient.prefetchQuery(dashboardQuery());
     return Promise.all([
-      context.queryClient.ensureQueryData(meQuery()).then((me) => (me ? context.queryClient.ensureQueryData(tokensQuery()) : null)),
+      context.queryClient
+        .ensureQueryData(meQuery())
+        .then((me) => (me ? context.queryClient.ensureQueryData(tokensQuery()) : null)),
       context.queryClient.ensureQueryData(choicesQuery()),
       context.queryClient.ensureQueryData(mySettingsQuery()),
     ]);
@@ -30,7 +49,9 @@ export const Route = createFileRoute("/me")({
   component: Me,
 });
 
-type Settings = NonNullable<Awaited<ReturnType<ReturnType<typeof mySettingsQuery>["queryFn"] & {}>>>;
+type Settings = NonNullable<
+  Awaited<ReturnType<ReturnType<typeof mySettingsQuery>["queryFn"] & {}>>
+>;
 type Change = Parameters<typeof saveMySettings>[0] extends { data: infer D } ? D : never;
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -49,10 +70,26 @@ function ago(at: number | null): string {
   return day(at);
 }
 
-function Group({ id, title, sub, children, last = false }: { id?: string; title: ReactNode; sub: ReactNode; children: ReactNode; last?: boolean }) {
+function Group({
+  id,
+  title,
+  sub,
+  children,
+  last = false,
+}: {
+  id?: string;
+  title: ReactNode;
+  sub: ReactNode;
+  children: ReactNode;
+  last?: boolean;
+}) {
   return (
     <>
-      <section id={id} aria-labelledby={id ? `${id}-title` : undefined} className="flex scroll-mt-16 flex-col gap-4 py-7 md:flex-row md:gap-10">
+      <section
+        id={id}
+        aria-labelledby={id ? `${id}-title` : undefined}
+        className="flex scroll-mt-16 flex-col gap-4 py-7 md:flex-row md:gap-10"
+      >
         <div className="flex flex-col gap-1 md:w-[300px] md:shrink-0">
           <h2 id={id ? `${id}-title` : undefined} className="m-0 t-h2 text-ink">
             {title}
@@ -66,7 +103,15 @@ function Group({ id, title, sub, children, last = false }: { id?: string; title:
   );
 }
 
-function Setting({ label, sub, children }: { label: ReactNode; sub?: ReactNode; children: ReactNode }) {
+function Setting({
+  label,
+  sub,
+  children,
+}: {
+  label: ReactNode;
+  sub?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <div className="flex w-full flex-col gap-2 py-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
       <div className="flex min-w-0 flex-col gap-0.5">
@@ -78,7 +123,19 @@ function Setting({ label, sub, children }: { label: ReactNode; sub?: ReactNode; 
   );
 }
 
-function ListRow({ icon, title, meta, mono = false, right }: { icon?: ReactNode; title: ReactNode; meta: ReactNode; mono?: boolean; right?: ReactNode }) {
+function ListRow({
+  icon,
+  title,
+  meta,
+  mono = false,
+  right,
+}: {
+  icon?: ReactNode;
+  title: ReactNode;
+  meta: ReactNode;
+  mono?: boolean;
+  right?: ReactNode;
+}) {
   return (
     <div className="flex min-h-[52px] w-full items-center gap-3 py-1.5">
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -95,7 +152,10 @@ function ListRow({ icon, title, meta, mono = false, right }: { icon?: ReactNode;
 
 function Alert({ children }: { children: ReactNode }) {
   return (
-    <p role="alert" className="m-0 flex items-start gap-2 rounded-lg bg-presence-gone-bg px-3 py-2 t-small text-presence-gone-ink">
+    <p
+      role="alert"
+      className="m-0 flex items-start gap-2 rounded-lg bg-presence-gone-bg px-3 py-2 t-small text-presence-gone-ink"
+    >
       <CircleAlert size={14} aria-hidden className="mt-0.5 shrink-0" />
       {children}
     </p>
@@ -113,26 +173,46 @@ function Me() {
     queryClient.removeQueries();
     await router.invalidate();
   };
-  const signOut = useMutation({ mutationFn: () => endSession(), onSuccess: () => after("Signed out.") });
+  const signOut = useMutation({
+    mutationFn: () => endSession(),
+    onSuccess: () => after("Signed out."),
+  });
   return (
     <YouSpace title="Settings">
       <div className="flex w-full flex-col px-4 pt-3 pb-10 sm:px-sheet-pad">
         <div className="flex w-full max-w-[880px] flex-col">
           {done && (
-            <p role="status" className="m-0 mt-4 rounded-lg bg-presence-active-bg px-3 py-2 t-body text-presence-active-ink">
+            <p
+              role="status"
+              className="m-0 mt-4 rounded-lg bg-presence-active-bg px-3 py-2 t-body text-presence-active-ink"
+            >
               {done}
             </p>
           )}
           {mine && (
             <>
-              <Account user={mine.user} onSignOut={() => signOut.mutate()} signingOut={signOut.isPending} />
+              <Account
+                user={mine.user}
+                onSignOut={() => signOut.mutate()}
+                signingOut={signOut.isPending}
+              />
               <Reading />
               <Email />
               <Privacy />
-              <Repositories installations={mine.installations} install={mine.install} tokenLost={mine.tokenLost} />
+              <Repositories
+                installations={mine.installations}
+                install={mine.install}
+                tokenLost={mine.tokenLost}
+              />
               <Tokens />
               <AnalyticsGroup />
-              <Danger onDone={() => void after("Your data is deleted. Everything listed is gone, and you are signed out.")} />
+              <Danger
+                onDone={() =>
+                  void after(
+                    "Your data is deleted. Everything listed is gone, and you are signed out.",
+                  )
+                }
+              />
             </>
           )}
         </div>
@@ -141,11 +221,23 @@ function Me() {
   );
 }
 
-function Account({ user, onSignOut, signingOut }: { user: { login: string | null; name: string | null; avatar: string | null }; onSignOut: () => void; signingOut: boolean }) {
+function Account({
+  user,
+  onSignOut,
+  signingOut,
+}: {
+  user: { login: string | null; name: string | null; avatar: string | null };
+  onSignOut: () => void;
+  signingOut: boolean;
+}) {
   const { data: settings } = useSuspenseQuery(mySettingsQuery());
   const name = user.name ?? user.login ?? "Signed in";
   return (
-    <Group id="account" title="Account" sub={`Signed in with GitHub. ${PRODUCT} never posts or writes to GitHub as you.`}>
+    <Group
+      id="account"
+      title="Account"
+      sub={`Signed in with GitHub. ${PRODUCT} never posts or writes to GitHub as you.`}
+    >
       <div className="flex w-full items-center gap-3">
         <Avatar login={user.login} name={name} size={40} />
         <div className="flex min-w-0 flex-1 flex-col">
@@ -171,7 +263,14 @@ function useSettings() {
     mutationFn: (change: Change) => saveMySettings({ data: change }),
     onMutate: (change) => {
       const before = queryClient.getQueryData(mySettingsQuery().queryKey);
-      if (before) queryClient.setQueryData(mySettingsQuery().queryKey, { ...before, ...change, clock: change.clock ? { mode: change.clock.mode, zone: change.clock.zone ?? null } : before.clock } as Settings);
+      if (before)
+        queryClient.setQueryData(mySettingsQuery().queryKey, {
+          ...before,
+          ...change,
+          clock: change.clock
+            ? { mode: change.clock.mode, zone: change.clock.zone ?? null }
+            : before.clock,
+        } as Settings);
       return before;
     },
     onError: (_e, _c, before) => {
@@ -209,7 +308,8 @@ function browserZone(): string | null {
 function clockWords(settings: Settings | null): string {
   const mode = settings?.clock.mode ?? "commits";
   if (mode === "utc") return "Week rhythms and “your time” use UTC.";
-  if (mode === "commits") return "Week rhythms and “your time” use the time zone your commits carry.";
+  if (mode === "commits")
+    return "Week rhythms and “your time” use the time zone your commits carry.";
   return `Week rhythms and “your time” use ${settings?.clock.zone ?? "your browser’s time zone"}.`;
 }
 
@@ -217,11 +317,23 @@ function Reading() {
   const { settings, save } = useSettings();
   const mode = settings?.clock.mode ?? "commits";
   return (
-    <Group id="reading" title="Reading" sub="How Reports open for you. Each Report still lets you change them.">
+    <Group
+      id="reading"
+      title="Reading"
+      sub="How Reports open for you. Each Report still lets you change them."
+    >
       {save.error && <Alert>{save.error.message}</Alert>}
       <Rows>
-        <Setting label="Window to open with" sub="The span every Report opens on; the Window control changes it for the visit.">
-          <Segmented label="Window to open with" value={settings?.window ?? "1y"} options={WINDOWS} onChange={(window) => save.mutate({ window })} />
+        <Setting
+          label="Window to open with"
+          sub="The span every Report opens on; the Window control changes it for the visit."
+        >
+          <Segmented
+            label="Window to open with"
+            value={settings?.window ?? "1y"}
+            options={WINDOWS}
+            onChange={(window) => save.mutate({ window })}
+          />
         </Setting>
         <Setting label="Your clock" sub={clockWords(settings)}>
           <Segmented
@@ -230,7 +342,11 @@ function Reading() {
             options={CLOCKS}
             onChange={(m) => {
               const zone = m === "browser" ? browserZone() : null;
-              save.mutate(m === "browser" && !zone ? { clock: { mode: "utc" } } : { clock: { mode: m, zone } });
+              save.mutate(
+                m === "browser" && !zone
+                  ? { clock: { mode: "utc" } }
+                  : { clock: { mode: m, zone } },
+              );
             }}
           />
         </Setting>
@@ -249,13 +365,35 @@ function Email() {
   const { settings, save } = useSettings();
   const to = settings?.email;
   return (
-    <Group id="email" title="Email" sub={to ? `What ${PRODUCT} may send to ${to}. Nothing else is sent.` : `What ${PRODUCT} may send you once GitHub shares an email address with it. Nothing else is sent.`}>
+    <Group
+      id="email"
+      title="Email"
+      sub={
+        to
+          ? `What ${PRODUCT} may send to ${to}. Nothing else is sent.`
+          : `What ${PRODUCT} may send you once GitHub shares an email address with it. Nothing else is sent.`
+      }
+    >
       <Rows>
-        <Setting label="A digest of what needs you" sub="Review requests, vulnerable dependencies and Hotspots without an owner, in one email.">
-          <Segmented label="A digest of what needs you" value={settings?.digest ?? "off"} options={DIGESTS} onChange={(digest) => save.mutate({ digest })} disabled={!to} />
+        <Setting
+          label="A digest of what needs you"
+          sub="Review requests, vulnerable dependencies and Hotspots without an owner, in one email."
+        >
+          <Segmented
+            label="A digest of what needs you"
+            value={settings?.digest ?? "off"}
+            options={DIGESTS}
+            onChange={(digest) => save.mutate({ digest })}
+            disabled={!to}
+          />
         </Setting>
         <Setting label="When a Build finishes" sub="Only for repositories you added.">
-          <Toggle label="When a Build finishes" checked={settings?.buildDone ?? false} onChange={(buildDone) => save.mutate({ buildDone })} disabled={!to} />
+          <Toggle
+            label="When a Build finishes"
+            checked={settings?.buildDone ?? false}
+            onChange={(buildDone) => save.mutate({ buildDone })}
+            disabled={!to}
+          />
         </Setting>
       </Rows>
     </Group>
@@ -275,18 +413,24 @@ function Privacy() {
   const { data: dashboard } = useQuery(dashboardQuery());
   const repos = dashboard?.privateWork ?? [];
   const choose = useMutation({
-    mutationFn: (change: { hidden?: boolean; namePrivate?: boolean }) => saveMyChoices({ data: change }),
+    mutationFn: (change: { hidden?: boolean; namePrivate?: boolean }) =>
+      saveMyChoices({ data: change }),
     onSuccess: (next) => {
       queryClient.setQueryData(choicesQuery().queryKey, next);
-      void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "choices" && q.queryKey[0] !== "my-settings" });
+      void queryClient.invalidateQueries({
+        predicate: (q) => q.queryKey[0] !== "choices" && q.queryKey[0] !== "my-settings",
+      });
       toast("Saved");
     },
   });
   const show = useMutation({
     mutationFn: async (value: PrivateShow) => {
-      await saveMyChoices({ data: { namePrivate: value === "named" } }).then((next) => queryClient.setQueryData(choicesQuery().queryKey, next));
+      await saveMyChoices({ data: { namePrivate: value === "named" } }).then((next) =>
+        queryClient.setQueryData(choicesQuery().queryKey, next),
+      );
       let privateWork = repos;
-      for (const r of repos) privateWork = await setPrivateWork({ data: { repo: r.repo, show: value } });
+      for (const r of repos)
+        privateWork = await setPrivateWork({ data: { repo: r.repo, show: value } });
       return privateWork;
     },
     onSuccess: (privateWork) => {
@@ -295,25 +439,67 @@ function Privacy() {
       toast("Saved");
     },
   });
-  const current: PrivateShow = repos.length > 0 ? (repos.every((r) => r.show === "named") ? "named" : repos.some((r) => r.show !== "hidden") ? "counts" : "hidden") : choices?.namePrivate ? "named" : "hidden";
+  const current: PrivateShow =
+    repos.length > 0
+      ? repos.every((r) => r.show === "named")
+        ? "named"
+        : repos.some((r) => r.show !== "hidden")
+          ? "counts"
+          : "hidden"
+      : choices?.namePrivate
+        ? "named"
+        : "hidden";
   return (
-    <Group id="privacy" title="Privacy" sub="What other people can see of you, and whether you appear in their Versus and Standings.">
+    <Group
+      id="privacy"
+      title="Privacy"
+      sub="What other people can see of you, and whether you appear in their Versus and Standings."
+    >
       {(choose.error ?? show.error) && <Alert>{(choose.error ?? show.error)?.message}</Alert>}
       <Rows>
-        <Setting label="Stay out of comparisons" sub="Hidden: you appear in no Versus and in no one else’s Standings. Your own Profile stays.">
-          <Toggle label="Stay out of comparisons" checked={choices?.hidden ?? false} disabled={choose.isPending} onChange={(hidden) => choose.mutate({ hidden })} />
+        <Setting
+          label="Stay out of comparisons"
+          sub="Hidden: you appear in no Versus and in no one else’s Standings. Your own Profile stays."
+        >
+          <Toggle
+            label="Stay out of comparisons"
+            checked={choices?.hidden ?? false}
+            disabled={choose.isPending}
+            onChange={(hidden) => choose.mutate({ hidden })}
+          />
         </Setting>
-        <Setting label="Private work on your Profile" sub="Totals only, or named, from repositories only you can see.">
-          <Segmented label="Private work on your Profile" value={show.isPending && show.variables ? show.variables : current} options={SHOWS} onChange={(v) => show.mutate(v)} disabled={show.isPending} />
+        <Setting
+          label="Private work on your Profile"
+          sub="Totals only, or named, from repositories only you can see."
+        >
+          <Segmented
+            label="Private work on your Profile"
+            value={show.isPending && show.variables ? show.variables : current}
+            options={SHOWS}
+            onChange={(v) => show.mutate(v)}
+            disabled={show.isPending}
+          />
         </Setting>
       </Rows>
     </Group>
   );
 }
 
-type Installation = { id: number; account: string; repositories: { name: string; private: boolean; description: string | null }[] };
+type Installation = {
+  id: number;
+  account: string;
+  repositories: { name: string; private: boolean; description: string | null }[];
+};
 
-function Repositories({ installations, install, tokenLost }: { installations: Installation[]; install: string | null; tokenLost: boolean }) {
+function Repositories({
+  installations,
+  install,
+  tokenLost,
+}: {
+  installations: Installation[];
+  install: string | null;
+  tokenLost: boolean;
+}) {
   const { data: dashboard } = useQuery(dashboardQuery());
   const state = new Map((dashboard?.repositories ?? []).map((r) => [r.id, r]));
   const repos = installations.flatMap((i) => i.repositories);
@@ -321,19 +507,53 @@ function Repositories({ installations, install, tokenLost }: { installations: In
   const [all, setAll] = useState(false);
   const shown = all ? repos : repos.slice(0, SHOWN);
   return (
-    <Group id="repositories" title="Connected Repositories" sub={`Repositories you let ${PRODUCT} read, through its GitHub App. A private one’s Report is shown only to people who can see it on GitHub.`}>
-      {tokenLost && <Alert>GitHub no longer accepts this sign-in for reading your repositories. Sign out and in again to see them.</Alert>}
-      {repos.length === 0 && !tokenLost && <p className="m-0 t-body text-ink-3">None yet. Choose repositories in the GitHub App to see their Reports here.</p>}
+    <Group
+      id="repositories"
+      title="Connected Repositories"
+      sub={`Repositories you let ${PRODUCT} read, through its GitHub App. A private one’s Report is shown only to people who can see it on GitHub.`}
+    >
+      {tokenLost && (
+        <Alert>
+          GitHub no longer accepts this sign-in for reading your repositories. Sign out and in again
+          to see them.
+        </Alert>
+      )}
+      {repos.length === 0 && !tokenLost && (
+        <p className="m-0 t-body text-ink-3">
+          None yet. Choose repositories in the GitHub App to see their Reports here.
+        </p>
+      )}
       {repos.length > 0 && (
         <Rows>
           {shown.map((r) => {
             const s = state.get(r.name.toLowerCase());
             const [owner = "", name = r.name] = r.name.split("/");
-            const meta = s?.building ? "Building now" : s?.builtAt ? `Built ${ago(s.builtAt)} · rebuilt on every push` : r.description || "Not read yet: open it to start";
-            const badge = s?.building ? <Badge tone="brand">Building</Badge> : s?.builtAt ? <Badge tone="active">Ready</Badge> : <Badge outline>Not read yet</Badge>;
+            const meta = s?.building
+              ? "Building now"
+              : s?.builtAt
+                ? `Built ${ago(s.builtAt)} · rebuilt on every push`
+                : r.description || "Not read yet: open it to start";
+            const badge = s?.building ? (
+              <Badge tone="brand">Building</Badge>
+            ) : s?.builtAt ? (
+              <Badge tone="active">Ready</Badge>
+            ) : (
+              <Badge outline>Not read yet</Badge>
+            );
             return (
-              <a key={r.name} href={`/gh/${owner}/${name}`} className="block rounded-md no-underline hover:bg-hover">
-                <ListRow icon={r.private ? <Lock size={14} aria-hidden /> : <Globe size={14} aria-hidden />} title={r.name} meta={meta} right={dashboard ? badge : <Skel w={48} h={20} />} />
+              <a
+                key={r.name}
+                href={`/gh/${owner}/${name}`}
+                className="block rounded-md no-underline hover:bg-hover"
+              >
+                <ListRow
+                  icon={
+                    r.private ? <Lock size={14} aria-hidden /> : <Globe size={14} aria-hidden />
+                  }
+                  title={r.name}
+                  meta={meta}
+                  right={dashboard ? badge : <Skel w={48} h={20} />}
+                />
               </a>
             );
           })}
@@ -346,7 +566,11 @@ function Repositories({ installations, install, tokenLost }: { installations: In
           </Button>
         )}
         {repos.length > SHOWN && (
-          <button type="button" onClick={() => setAll((a) => !a)} className="plain-button t-small-m text-ink-2 hover:text-ink">
+          <button
+            type="button"
+            onClick={() => setAll((a) => !a)}
+            className="plain-button t-small-m text-ink-2 hover:text-ink"
+          >
             {all ? "Show fewer" : `${repos.length - SHOWN} more`}
           </button>
         )}
@@ -379,15 +603,28 @@ function Tokens() {
       void refresh();
     },
   });
-  const copy = (token: string) => void navigator.clipboard?.writeText(token).then(() => toast("Token copied"));
+  const copy = (token: string) =>
+    void navigator.clipboard?.writeText(token).then(() => toast("Token copied"));
   return (
-    <Group id="command-line" title="Tokens" sub={`For the command line and MCP clients: send one as Authorization: Bearer to /api/reports or /mcp. A token acts as you, read-only; keep it secret.`}>
+    <Group
+      id="command-line"
+      title="Tokens"
+      sub={`For the command line and MCP clients: send one as Authorization: Bearer to /api/reports or /mcp. A token acts as you, read-only; keep it secret.`}
+    >
       {(make.error ?? revoke.error) && <Alert>{(make.error ?? revoke.error)?.message}</Alert>}
       {made && (
         <div className="flex flex-col gap-2 rounded-lg bg-sunken p-3" data-testid="new-token">
-          <span className="t-body-m text-ink">Your new token “{made.name}”. Copy it now: it is not shown again.</span>
+          <span className="t-body-m text-ink">
+            Your new token “{made.name}”. Copy it now: it is not shown again.
+          </span>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <input readOnly value={made.token} aria-label="Token" onFocus={(e) => e.currentTarget.select()} className="h-8 min-w-0 flex-1 rounded-lg border border-rule bg-canvas px-2.5 t-mono text-ink outline-none focus:border-rule-strong" />
+            <input
+              readOnly
+              value={made.token}
+              aria-label="Token"
+              onFocus={(e) => e.currentTarget.select()}
+              className="h-8 min-w-0 flex-1 rounded-lg border border-rule bg-canvas px-2.5 t-mono text-ink outline-none focus:border-rule-strong"
+            />
             <Button size="sm" icon={Copy} onClick={() => copy(made.token)}>
               Copy
             </Button>
@@ -407,8 +644,17 @@ function Tokens() {
               mono
               right={
                 <>
-                  <span className="hidden t-small text-ink-3 sm:inline">{t.usedAt === null ? `made ${ago(t.createdAt)}, never used` : `used ${ago(t.usedAt)}`}</span>
-                  <Button size="sm" variant="ghost" onClick={() => revoke.mutate(t.id)} disabled={revoke.isPending && revoke.variables === t.id}>
+                  <span className="hidden t-small text-ink-3 sm:inline">
+                    {t.usedAt === null
+                      ? `made ${ago(t.createdAt)}, never used`
+                      : `used ${ago(t.usedAt)}`}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => revoke.mutate(t.id)}
+                    disabled={revoke.isPending && revoke.variables === t.id}
+                  >
                     Revoke
                   </Button>
                 </>
@@ -426,8 +672,21 @@ function Tokens() {
             if (name.trim()) make.mutate(name.trim());
           }}
         >
-          <input autoFocus value={name} onChange={(e) => setName(e.target.value)} aria-label="The new token’s name" placeholder="like “laptop” or “Claude Desktop”" maxLength={200} className="h-[26px] min-w-0 flex-1 rounded-md border border-rule-strong bg-canvas px-2.5 t-small text-ink outline-none placeholder:text-ink-4 focus:border-ink-3 sm:max-w-[280px]" />
-          <Button size="sm" variant="primary" type="submit" disabled={!name.trim() || make.isPending}>
+          <input
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            aria-label="The new token’s name"
+            placeholder="like “laptop” or “Claude Desktop”"
+            maxLength={200}
+            className="h-[26px] min-w-0 flex-1 rounded-md border border-rule-strong bg-canvas px-2.5 t-small text-ink outline-none placeholder:text-ink-4 focus:border-ink-3 sm:max-w-[280px]"
+          />
+          <Button
+            size="sm"
+            variant="primary"
+            type="submit"
+            disabled={!name.trim() || make.isPending}
+          >
             Make token
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setNaming(false)}>
@@ -454,10 +713,22 @@ function AnalyticsGroup() {
   const a = useAnalytics();
   if (!a?.on) return null;
   return (
-    <Group id="analytics" title="Analytics" sub={`What ${PRODUCT} may record about how you use it. Nothing about your code leaves the Report.`}>
+    <Group
+      id="analytics"
+      title="Analytics"
+      sub={`What ${PRODUCT} may record about how you use it. Nothing about your code leaves the Report.`}
+    >
       <Rows>
-        <Setting label="Product analytics" sub="All: clicks, recordings with what you type hidden, and speed, tied to your account. Basic: pages and speed, without cookies or your account.">
-          <Segmented label="Product analytics" value={a.level === "full" ? "all" : "basic"} options={LEVELS} onChange={(v) => a.choose(v)} />
+        <Setting
+          label="Product analytics"
+          sub="All: clicks, recordings with what you type hidden, and speed, tied to your account. Basic: pages and speed, without cookies or your account."
+        >
+          <Segmented
+            label="Product analytics"
+            value={a.level === "full" ? "all" : "basic"}
+            options={LEVELS}
+            onChange={(v) => a.choose(v)}
+          />
         </Setting>
       </Rows>
     </Group>
@@ -475,7 +746,12 @@ function Danger({ onDone }: { onDone: () => void }) {
     },
   });
   return (
-    <Group id="danger" title="Delete your account" sub="Removes your account, sessions, choices, tokens, your own copy of your Profile and the Reports of the repositories you connected. Public Reports stay; they belong to their repositories." last>
+    <Group
+      id="danger"
+      title="Delete your account"
+      sub="Removes your account, sessions, choices, tokens, your own copy of your Profile and the Reports of the repositories you connected. Public Reports stay; they belong to their repositories."
+      last
+    >
       <div>
         <Button size="sm" variant="danger" icon={Trash2} onClick={() => setAsking(true)}>
           Delete account…
@@ -486,11 +762,22 @@ function Danger({ onDone }: { onDone: () => void }) {
         <AlertDialogContent className="fixed top-1/2 left-1/2 z-(--z-overlay) flex w-[min(440px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-xl border border-rule bg-canvas p-5 shadow-overlay outline-none">
           <div className="flex flex-col gap-1.5">
             <AlertDialogTitle className="m-0 t-h2 text-ink">Delete your account?</AlertDialogTitle>
-            <AlertDialogDescription className="m-0 t-body text-ink-2">{remove.error ? remove.error.message : "Your account, sessions, choices, tokens, your own copy of your Profile and the Reports you connected are deleted now. This cannot be undone; signing in again starts afresh."}</AlertDialogDescription>
+            <AlertDialogDescription className="m-0 t-body text-ink-2">
+              {remove.error
+                ? remove.error.message
+                : "Your account, sessions, choices, tokens, your own copy of your Profile and the Reports you connected are deleted now. This cannot be undone; signing in again starts afresh."}
+            </AlertDialogDescription>
           </div>
           <div className="flex justify-end gap-2">
-            <AlertDialogClose className="plain-button focus-ring inline-flex h-8 items-center rounded-lg border border-rule-strong bg-canvas px-3 t-body-m text-ink hover:bg-hover">Cancel</AlertDialogClose>
-            <button type="button" onClick={() => remove.mutate()} disabled={remove.isPending} className="plain-button focus-ring inline-flex h-8 items-center gap-1.5 rounded-lg bg-presence-gone px-3 t-body-m text-white hover:opacity-90 disabled:opacity-60">
+            <AlertDialogClose className="plain-button focus-ring inline-flex h-8 items-center rounded-lg border border-rule-strong bg-canvas px-3 t-body-m text-ink hover:bg-hover">
+              Cancel
+            </AlertDialogClose>
+            <button
+              type="button"
+              onClick={() => remove.mutate()}
+              disabled={remove.isPending}
+              className="plain-button focus-ring inline-flex h-8 items-center gap-1.5 rounded-lg bg-presence-gone px-3 t-body-m text-white hover:opacity-90 disabled:opacity-60"
+            >
               <Trash2 size={16} aria-hidden />
               {remove.isPending ? "Deleting…" : "Delete everything"}
             </button>

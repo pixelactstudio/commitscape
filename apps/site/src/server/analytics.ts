@@ -20,9 +20,23 @@ export type Moment =
 
 export type MomentProperties = Record<string, string | number | boolean | null>;
 
-export type Counter = { capture: (event: { distinctId: string; event: string; properties: Record<string, unknown>; disableGeoip?: boolean }) => void; shutdown: (ms?: number) => Promise<void> };
+export type Counter = {
+  capture: (event: {
+    distinctId: string;
+    event: string;
+    properties: Record<string, unknown>;
+    disableGeoip?: boolean;
+  }) => void;
+  shutdown: (ms?: number) => Promise<void>;
+};
 
-export type AnalyticsOptions = { counter: Counter | null; secret: string | undefined; countryHeader?: string; addressHeader?: string; onceFor?: number };
+export type AnalyticsOptions = {
+  counter: Counter | null;
+  secret: string | undefined;
+  countryHeader?: string;
+  addressHeader?: string;
+  onceFor?: number;
+};
 
 export type Who = { userId: string | null; headers?: Headers | null; distinctId?: string };
 
@@ -31,7 +45,13 @@ const ONCE_KEPT = 10_000;
 const COOKIELESS = "$posthog_cookieless";
 
 /** The product's moments as PostHog server events, at the level the visitor's region and choice allow: a signed-in person known by a keyed hash of their account id, the browser's own PostHog id and session when they allowed everything, and as much of their address as their country or city needs. */
-export function analytics({ counter, secret, countryHeader = "cf-ipcountry", addressHeader = "x-forwarded-for", onceFor = ONCE_FOR }: AnalyticsOptions) {
+export function analytics({
+  counter,
+  secret,
+  countryHeader = "cf-ipcountry",
+  addressHeader = "x-forwarded-for",
+  onceFor = ONCE_FOR,
+}: AnalyticsOptions) {
   const seen = new Map<string, number>();
   return {
     /** Counts one moment; with `once`, at most once per key in ten minutes, so a page polled while a Build runs counts as one view. */
@@ -43,7 +63,13 @@ export function analytics({ counter, secret, countryHeader = "cf-ipcountry", add
       const browser = full ? who.headers?.get("x-posthog-distinct-id") : null;
       const session = full ? who.headers?.get("x-posthog-session-id") : null;
       const known = !!who.userId && !!secret;
-      const distinctId = who.distinctId ?? (who.userId && secret ? analyticsId(who.userId, secret) : browser && browser !== COOKIELESS ? browser : randomUUID());
+      const distinctId =
+        who.distinctId ??
+        (who.userId && secret
+          ? analyticsId(who.userId, secret)
+          : browser && browser !== COOKIELESS
+            ? browser
+            : randomUUID());
       if (once !== undefined) {
         const key = `${who.userId ?? who.distinctId ?? ""}\n${moment}\n${once}`;
         const at = Date.now();
@@ -51,7 +77,9 @@ export function analytics({ counter, secret, countryHeader = "cf-ipcountry", add
         if (seen.size >= ONCE_KEPT) seen.clear();
         seen.set(key, at);
       }
-      const address = who.headers ? addressFor(visitorAddress(who.headers, addressHeader), visitor.features) : null;
+      const address = who.headers
+        ? addressFor(visitorAddress(who.headers, addressHeader), visitor.features)
+        : null;
       counter.capture({
         distinctId,
         event: moment,

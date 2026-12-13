@@ -1,3 +1,7 @@
-import { defineConfig } from "vitest/config";
+import { testConfig } from "@commitscape/vite-config/test";
 
-export default defineConfig({ test: { include: ["test/**/*.test.ts"], testTimeout: 180_000, hookTimeout: 180_000 } });
+export default testConfig({
+  include: ["test/**/*.test.ts"],
+  testTimeout: 180_000,
+  hookTimeout: 180_000,
+});

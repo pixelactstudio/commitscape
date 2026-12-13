@@ -6,7 +6,9 @@ import { HelpContext } from "../help";
 export function Key({ keys }: { keys: string }) {
   const help = useContext(HelpContext);
   return (
-    <span className={`inline-flex rounded-xs transition-shadow ${help ? "bg-accent-muted ring-2 ring-accent-bg" : ""}`}>
+    <span
+      className={`inline-flex rounded-xs transition-shadow ${help ? "bg-accent-muted ring-2 ring-accent-bg" : ""}`}
+    >
       <Kbd keys={keys} />
     </span>
   );

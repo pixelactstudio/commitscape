@@ -3,12 +3,23 @@ import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { pullInsight } from "#/server/pull-insight";
 import { pullStats } from "#/server/pull-stats";
-import { listPulls, pullAuthors, pullConversation, pullHeader, pullLabels, pullWaiting } from "#/server/pulls";
+import {
+  listPulls,
+  pullAuthors,
+  pullConversation,
+  pullHeader,
+  pullLabels,
+  pullWaiting,
+} from "#/server/pulls";
 import { deps, viewerOf } from "#/server/viewer";
 
 const repo = z.object({ owner: z.string().min(1).max(100), repo: z.string().min(1).max(100) });
 
-const span = { window: z.enum(["30d", "90d", "1y", "all"]).optional(), from: z.number().int().min(0).max(1_000_000).optional(), to: z.number().int().min(0).max(1_000_000).optional() };
+const span = {
+  window: z.enum(["30d", "90d", "1y", "all"]).optional(),
+  from: z.number().int().min(0).max(1_000_000).optional(),
+  to: z.number().int().min(0).max(1_000_000).optional(),
+};
 
 /** A repository's pull requests from Postgres, filtered, sorted and a page at a time. */
 export const getPulls = createServerFn({ method: "GET" })
@@ -21,7 +32,9 @@ export const getPulls = createServerFn({ method: "GET" })
       label: z.string().min(1).max(100).optional(),
       base: z.string().min(1).max(250).optional(),
       draft: z.boolean().optional(),
-      sort: z.enum(["created", "updated", "merged", "closed", "size", "oldest", "comments"]).optional(),
+      sort: z
+        .enum(["created", "updated", "merged", "closed", "size", "oldest", "comments"])
+        .optional(),
       size: z.enum(["xs", "s", "m", "l", "xl"]).optional(),
       review: z.enum(["none", "reviewed", "approved", "changes"]).optional(),
       stale: z.boolean().optional(),
@@ -38,7 +51,9 @@ export const getPullStats = createServerFn({ method: "GET" })
 /** The people who opened pull requests, the most first, or those whose login holds some letters. */
 export const getPullAuthors = createServerFn({ method: "GET" })
   .validator(repo.extend({ q: z.string().max(60).optional() }))
-  .handler(({ data }) => pullAuthors(deps(), viewerOf(getRequest()), data.owner, data.repo, data.q));
+  .handler(({ data }) =>
+    pullAuthors(deps(), viewerOf(getRequest()), data.owner, data.repo, data.q),
+  );
 
 /** The labels pull requests carry most. */
 export const getPullLabels = createServerFn({ method: "GET" })
@@ -48,17 +63,23 @@ export const getPullLabels = createServerFn({ method: "GET" })
 /** Who holds the files of a pull request, the files that usually change with them, and the commits that name it. */
 export const getPullInsight = createServerFn({ method: "GET" })
   .validator(repo.extend({ number: z.number().int().min(1) }))
-  .handler(({ data }) => pullInsight(deps(), viewerOf(getRequest()), data.owner, data.repo, data.number));
+  .handler(({ data }) =>
+    pullInsight(deps(), viewerOf(getRequest()), data.owner, data.repo, data.number),
+  );
 
 /** One pull request's header, with whether its commits, files and diff were kept. */
 export const getPull = createServerFn({ method: "GET" })
   .validator(repo.extend({ number: z.number().int().min(1) }))
-  .handler(({ data }) => pullHeader(deps(), viewerOf(getRequest()), data.owner, data.repo, data.number));
+  .handler(({ data }) =>
+    pullHeader(deps(), viewerOf(getRequest()), data.owner, data.repo, data.number),
+  );
 
 /** A pull request's description and comments from GitHub, read with the signed-in person's own token. */
 export const getPullConversation = createServerFn({ method: "GET" })
   .validator(repo.extend({ number: z.number().int().min(1) }))
-  .handler(({ data }) => pullConversation(deps(), viewerOf(getRequest()), data.owner, data.repo, data.number));
+  .handler(({ data }) =>
+    pullConversation(deps(), viewerOf(getRequest()), data.owner, data.repo, data.number),
+  );
 
 /** Who is asked to review the open pull requests right now, read from GitHub with the signed-in person's own token. */
 export const getPullWaiting = createServerFn({ method: "GET" })

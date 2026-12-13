@@ -17,7 +17,10 @@ declare module "@tanstack/react-router" {
 export type FrameKind = "page" | "bare" | "workspace" | "you";
 
 function useFrameKind(): FrameKind {
-  return useMatches({ select: (matches) => matches.reduce<FrameKind>((kind, m) => m.staticData?.frame ?? kind, "page") });
+  return useMatches({
+    select: (matches) =>
+      matches.reduce<FrameKind>((kind, m) => m.staticData?.frame ?? kind, "page"),
+  });
 }
 
 const SearchContext = createContext<() => void>(() => {});
@@ -66,7 +69,6 @@ function Progress() {
   return <div aria-hidden className={`nav-progress ${loading ? "nav-progress-on" : ""}`} />;
 }
 
-
 function monogram(name: string): string {
   const words = name.split(/[-_.\s]+/).filter(Boolean);
   const two = words.length > 1 ? `${words[0]?.[0] ?? ""}${words[1]?.[0] ?? ""}` : name.slice(0, 2);
@@ -80,9 +82,25 @@ function SiteRail() {
   const { data } = useQuery({ ...dashboardQuery(), enabled: !!user });
   const current = path.match(/^\/gh\/([^/]+)\/([^/]+)/);
   const here = current ? `${current[1]}/${current[2]}`.toLowerCase() : null;
-  const listed = (hydrated ? (data?.repositories ?? []) : []).filter((r) => r.builtAt !== null || r.building).slice(0, 8);
-  const tiles: RailTileSpec[] = listed.map((r) => ({ id: r.id, label: `${r.owner}/${r.name}`, mono: monogram(r.name), href: `/gh/${r.owner}/${r.name}`, on: r.id === here, progress: r.building ? 50 : null }));
-  if (here && current && !tiles.some((t) => t.on)) tiles.unshift({ id: here, label: `${current[1]}/${current[2]}`, mono: monogram(current[2] ?? ""), href: `/gh/${current[1]}/${current[2]}`, on: true });
+  const listed = (hydrated ? (data?.repositories ?? []) : [])
+    .filter((r) => r.builtAt !== null || r.building)
+    .slice(0, 8);
+  const tiles: RailTileSpec[] = listed.map((r) => ({
+    id: r.id,
+    label: `${r.owner}/${r.name}`,
+    mono: monogram(r.name),
+    href: `/gh/${r.owner}/${r.name}`,
+    on: r.id === here,
+    progress: r.building ? 50 : null,
+  }));
+  if (here && current && !tiles.some((t) => t.on))
+    tiles.unshift({
+      id: here,
+      label: `${current[1]}/${current[2]}`,
+      mono: monogram(current[2] ?? ""),
+      href: `/gh/${current[1]}/${current[2]}`,
+      on: true,
+    });
   const login = user?.login ?? null;
   const name = user?.name ?? login ?? "You";
   const youOn = !here && !path.startsWith("/s/");
@@ -91,10 +109,21 @@ function SiteRail() {
       home={user ? "/dashboard" : "/"}
       you={user ? { login, name, href: "/dashboard", on: youOn } : null}
       tiles={tiles}
-      add={user ? { href: (hydrated ? data?.install : null) ?? "/me#repositories", label: "Add a repository" } : undefined}
+      add={
+        user
+          ? {
+              href: (hydrated ? data?.install : null) ?? "/me#repositories",
+              label: "Add a repository",
+            }
+          : undefined
+      }
       buttons={[
         { icon: SquareTerminal, label: "The command line", href: "/me#command-line" },
-        { icon: CircleHelp, label: "Help: what the numbers mean, and every key (?)", onClick: () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "?" })) },
+        {
+          icon: CircleHelp,
+          label: "Help: what the numbers mean, and every key (?)",
+          onClick: () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "?" })),
+        },
         { icon: Settings, label: "Settings", href: "/me" },
       ]}
     />

@@ -1,8 +1,19 @@
 import "@tanstack/react-start/server-only";
-import { CATALOG, CATALOG_WINDOWS, LIST_PARAMS, type CatalogEntry, type Params } from "@commitscape/data";
+import {
+  CATALOG,
+  CATALOG_WINDOWS,
+  LIST_PARAMS,
+  type CatalogEntry,
+  type Params,
+} from "@commitscape/data";
 import { SiteError } from "./http";
 
-export type Catalog = { answers: readonly CatalogEntry[]; windows: readonly string[]; list_params: readonly string[]; asking: { route: string; csv: string; errors: string } };
+export type Catalog = {
+  answers: readonly CatalogEntry[];
+  windows: readonly string[];
+  list_params: readonly string[];
+  asking: { route: string; csv: string; errors: string };
+};
 
 /** Every answer a Report has, with its params, whether it takes a Window, its lists and whether it comes as CSV, and how to ask for one. */
 export function catalog(): Catalog {
@@ -11,9 +22,11 @@ export function catalog(): Catalog {
     windows: CATALOG_WINDOWS,
     list_params: LIST_PARAMS,
     asking: {
-      route: "GET /api/reports/<owner>/<repo>/answer?path=<path>&<param>=<value>, or ?key=<path>?<params> as the Site's pages ask",
+      route:
+        "GET /api/reports/<owner>/<repo>/answer?path=<path>&<param>=<value>, or ?key=<path>?<params> as the Site's pages ask",
       csv: "Add format=csv to an answer that has lists: the list named by `list` (else its first) comes as CSV, one row per item, nested fields as dotted columns.",
-      errors: "An error is JSON { error, reason }: error is words a screen can show, reason is a word a script can act on.",
+      errors:
+        "An error is JSON { error, reason }: error is words a screen can show, reason is a word a script can act on.",
     },
   };
 }
@@ -29,11 +42,16 @@ const given = (v: Params[string]) => v !== undefined && v !== null && v !== "";
 export function checkAsked(path: string, params: Params): void {
   const entry = entryOf(path);
   const missing = entry?.params.find((p) => p.required && !given(params[p.name]));
-  if (entry && missing) throw new SiteError(400, `${entry.title} needs ${missing.name}: ${missing.about}`, { reason: "missing_param", param: missing.name });
+  if (entry && missing)
+    throw new SiteError(400, `${entry.title} needs ${missing.name}: ${missing.about}`, {
+      reason: "missing_param",
+      param: missing.name,
+    });
 }
 
 /** Why an answer was not found: the Report does not hold it, or no Report has an answer at that path. */
-export const missingReason = (path: string): string => (entryOf(path) ? "not_in_report" : "unknown_answer");
+export const missingReason = (path: string): string =>
+  entryOf(path) ? "not_in_report" : "unknown_answer";
 
 const NOT_KEY = new Set(["key", "path", "format", "at"]);
 
@@ -63,7 +81,10 @@ function flat(value: unknown, at: string, out: Map<string, unknown>): void {
 function cell(value: unknown): string {
   if (value === null || value === undefined) return "";
   let text: string;
-  if (Array.isArray(value)) text = value.every((v) => v === null || typeof v !== "object") ? value.join(";") : JSON.stringify(value);
+  if (Array.isArray(value))
+    text = value.every((v) => v === null || typeof v !== "object")
+      ? value.join(";")
+      : JSON.stringify(value);
   else if (typeof value === "string") text = /^[=+@\t\r]/.test(value) ? `'${value}` : value;
   else text = String(value);
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
@@ -74,10 +95,18 @@ export function csvOf(path: string, value: unknown, list: string | null): string
   const entry = entryOf(path);
   const names = entry?.lists.map((l) => l.name) ?? [];
   const name = list ?? names[0] ?? null;
-  const rows = name !== null && value !== null && typeof value === "object" ? (value as Row)[name] : undefined;
+  const rows =
+    name !== null && value !== null && typeof value === "object" ? (value as Row)[name] : undefined;
   if (name === null || !Array.isArray(rows)) {
-    const which = names.length > 0 ? `Ask for one of its lists: ${names.join(", ")}.` : "It has no list to put in rows; ask for it as JSON.";
-    throw new SiteError(400, `This answer has no list${name ? ` called ${name}` : ""} to send as CSV. ${which}`, { reason: "not_a_table", lists: names });
+    const which =
+      names.length > 0
+        ? `Ask for one of its lists: ${names.join(", ")}.`
+        : "It has no list to put in rows; ask for it as JSON.";
+    throw new SiteError(
+      400,
+      `This answer has no list${name ? ` called ${name}` : ""} to send as CSV. ${which}`,
+      { reason: "not_a_table", lists: names },
+    );
   }
   const flats = rows.map((r) => {
     const out = new Map<string, unknown>();
@@ -92,6 +121,9 @@ export function csvOf(path: string, value: unknown, list: string | null): string
         seen.add(k);
         columns.push(k);
       }
-  const lines = [columns.map((c) => cell(c || "value")).join(","), ...flats.map((f) => columns.map((c) => cell(f.get(c))).join(","))];
+  const lines = [
+    columns.map((c) => cell(c || "value")).join(","),
+    ...flats.map((f) => columns.map((c) => cell(f.get(c))).join(",")),
+  ];
   return `${lines.join("\r\n")}\r\n`;
 }

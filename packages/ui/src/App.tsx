@@ -1,6 +1,29 @@
 import { Suspense, useDeferredValue, useMemo, useState, type ReactNode } from "react";
-import { Activity, CodeXml, Flame, GitBranch, GitCommitHorizontal, GitPullRequest, HeartPulse, Hexagon, LayoutDashboard, Package, Tag, Users, type LucideIcon } from "lucide-react";
-import { BuildStatus, Nav, Panel, RepoIdentity, SearchField, Space, TopBar, type BuildState } from "./shell/Shell";
+import {
+  Activity,
+  CodeXml,
+  Flame,
+  GitBranch,
+  GitCommitHorizontal,
+  GitPullRequest,
+  HeartPulse,
+  Hexagon,
+  LayoutDashboard,
+  Package,
+  Tag,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  BuildStatus,
+  Nav,
+  Panel,
+  RepoIdentity,
+  SearchField,
+  Space,
+  TopBar,
+  type BuildState,
+} from "./shell/Shell";
 import { WindowControl } from "./shell/Window";
 import type { Meta } from "@commitscape/data";
 import { TipLayer } from "./charts/Tip";
@@ -15,7 +38,19 @@ import { SHORTCUT_WORDS, useShortcuts } from "./keys";
 import { Dates } from "./Dates";
 import { Palette } from "./Palette";
 import { GitContext, type GitSource } from "./git/source";
-import { GIT_SCREENS, GROUPS, paramsOf, screenRoute, screensOf, TITLES, UNWINDOWED, windowOf, type Go, type Route, type Screen } from "./route";
+import {
+  GIT_SCREENS,
+  GROUPS,
+  paramsOf,
+  screenRoute,
+  screensOf,
+  TITLES,
+  UNWINDOWED,
+  windowOf,
+  type Go,
+  type Route,
+  type Screen,
+} from "./route";
 import { ReportHrefContext, type UseReportHref } from "./deps/links";
 import { SCREEN_VIEWS } from "./screens/registry";
 import { RepoContext } from "./story/context";
@@ -80,7 +115,15 @@ export default function App({
           <TipLayer>
             <GitContext value={git ?? null}>
               <ReportHrefContext value={reportHref ?? null}>
-                <Shell meta={source.meta} route={route} go={go} slots={slots} extras={extras} notice={notice} git={git ?? null} />
+                <Shell
+                  meta={source.meta}
+                  route={route}
+                  go={go}
+                  slots={slots}
+                  extras={extras}
+                  notice={notice}
+                  git={git ?? null}
+                />
               </ReportHrefContext>
             </GitContext>
           </TipLayer>
@@ -92,17 +135,42 @@ export default function App({
 
 function windowReason(screen: Screen): { short: string; long: string } {
   return screen === "universe"
-    ? { short: "It has its own timeline", long: "Not used here: the Universe has its own timeline." }
-    : { short: "Reads the whole history", long: "Not used here: this screen is read at the last Build, over the whole history." };
+    ? {
+        short: "It has its own timeline",
+        long: "Not used here: the Universe has its own timeline.",
+      }
+    : {
+        short: "Reads the whole history",
+        long: "Not used here: this screen is read at the last Build, over the whole history.",
+      };
 }
 
-function Shell({ meta, route, go, slots, extras, notice, git }: { meta: Meta; route: Route; go: Go; slots: WorkspaceSlots; extras?: Extras; notice?: ReactNode; git: GitSource | null }) {
+function Shell({
+  meta,
+  route,
+  go,
+  slots,
+  extras,
+  notice,
+  git,
+}: {
+  meta: Meta;
+  route: Route;
+  go: Go;
+  slots: WorkspaceSlots;
+  extras?: Extras;
+  notice?: ReactNode;
+  git: GitSource | null;
+}) {
   const ranges = useSource().ranges === true;
   const [help, setHelp] = useState(false);
   const [palette, setPalette] = useState(false);
   const { from, to, person, folder } = route;
   const span = windowOf(route, meta);
-  const params = useMemo(() => paramsOf({ screen: "overview", from, to, person, folder, window: span }, meta), [from, to, person, folder, span, meta]);
+  const params = useMemo(
+    () => paramsOf({ screen: "overview", from, to, person, folder, window: span }, meta),
+    [from, to, person, folder, span, meta],
+  );
   const deferredParams = useDeferredValue(params);
   const ranged = route.from !== undefined || route.to !== undefined;
   const props = { meta, route, go, params: deferredParams };
@@ -151,25 +219,70 @@ function Shell({ meta, route, go, slots, extras, notice, git }: { meta: Meta; ro
     />
   );
 
-  const repo = useMemo(() => ({ owner: slots.owner, name: slots.name, visibility: slots.visibility, about: slots.about, viewer: slots.viewer }), [slots.owner, slots.name, slots.visibility, slots.about, slots.viewer]);
+  const repo = useMemo(
+    () => ({
+      owner: slots.owner,
+      name: slots.name,
+      visibility: slots.visibility,
+      about: slots.about,
+      viewer: slots.viewer,
+    }),
+    [slots.owner, slots.name, slots.visibility, slots.about, slots.viewer],
+  );
   return (
     <HelpContext value={help}>
       <RepoContext value={repo}>
-        <Workspace slots={slots} route={route} screens={screens} window={window} onSearch={() => setPalette(true)} help={help} wide={wide}>
+        <Workspace
+          slots={slots}
+          route={route}
+          screens={screens}
+          window={window}
+          onSearch={() => setPalette(true)}
+          help={help}
+          wide={wide}
+        >
           {route.screen === "overview" && slots.hero}
-          <div className={wide ? "px-4 pt-3 empty:hidden sm:px-sheet-pad" : "px-4 empty:hidden sm:px-sheet-pad"}>
+          <div
+            className={
+              wide ? "px-4 pt-3 empty:hidden sm:px-sheet-pad" : "px-4 empty:hidden sm:px-sheet-pad"
+            }
+          >
             {notice}
-            {help && <Help ranged={ranged} span={span} filtered={route.person !== undefined || !!route.folder} screens={screens.length} windowed={windowed} />}
+            {help && (
+              <Help
+                ranged={ranged}
+                span={span}
+                filtered={route.person !== undefined || !!route.folder}
+                screens={screens.length}
+                windowed={windowed}
+              />
+            )}
           </div>
           <StaleContext value={deferredParams !== params}>
             <ScreenMotion screen={route.screen}>
-              <Suspense fallback={<Skeleton />}>{drawn && <View {...props} extra={route.screen === "people" ? extras?.people : undefined} />}</Suspense>
-              {route.screen !== "people" && extras?.[route.screen] && <div className="mx-auto flex w-full max-w-sheet flex-col pb-8">{extras[route.screen]}</div>}
+              <Suspense fallback={<Skeleton />}>
+                {drawn && (
+                  <View {...props} extra={route.screen === "people" ? extras?.people : undefined} />
+                )}
+              </Suspense>
+              {route.screen !== "people" && extras?.[route.screen] && (
+                <div className="mx-auto flex w-full max-w-sheet flex-col pb-8">
+                  {extras[route.screen]}
+                </div>
+              )}
             </ScreenMotion>
           </StaleContext>
         </Workspace>
       </RepoContext>
-      <Palette isOpen={palette} onOpenChange={setPalette} window={span} go={go} route={route} screens={screens} scope={slots.label} />
+      <Palette
+        isOpen={palette}
+        onOpenChange={setPalette}
+        window={span}
+        go={go}
+        route={route}
+        screens={screens}
+        scope={slots.label}
+      />
     </HelpContext>
   );
 }
@@ -179,7 +292,20 @@ export function ScreenColumn({ wide = false, children }: { wide?: boolean; child
   return <div className={wide ? "w-full" : "w-full pb-8"}>{children}</div>;
 }
 
-const SCREEN_ICONS: Record<Screen, LucideIcon> = { overview: LayoutDashboard, activity: Activity, people: Users, universe: Hexagon, commits: GitCommitHorizontal, pulls: GitPullRequest, branches: GitBranch, releases: Tag, code: CodeXml, risk: Flame, deps: Package, vitals: HeartPulse };
+const SCREEN_ICONS: Record<Screen, LucideIcon> = {
+  overview: LayoutDashboard,
+  activity: Activity,
+  people: Users,
+  universe: Hexagon,
+  commits: GitCommitHorizontal,
+  pulls: GitPullRequest,
+  branches: GitBranch,
+  releases: Tag,
+  code: CodeXml,
+  risk: Flame,
+  deps: Package,
+  vitals: HeartPulse,
+};
 
 /** A Report's space: the panel with the repository, its screens in three groups and its Build, and the main area with the top bar (the screen's title, the Window, the actions). */
 export function Workspace({
@@ -207,14 +333,41 @@ export function Workspace({
       .filter((s) => screens.includes(s))
       .map((s) => {
         const count = slots.counts?.[s];
-        return { id: s, icon: SCREEN_ICONS[s], label: TITLES[s], href: slots.link(screenRoute({ ...route } as Route, s)), on: route.screen === s, count: count && count.n > 0 ? count.n : undefined, end: help ? <Key keys={String(screens.indexOf(s) + 1)} /> : undefined };
+        return {
+          id: s,
+          icon: SCREEN_ICONS[s],
+          label: TITLES[s],
+          href: slots.link(screenRoute({ ...route } as Route, s)),
+          on: route.screen === s,
+          count: count && count.n > 0 ? count.n : undefined,
+          end: help ? <Key keys={String(screens.indexOf(s) + 1)} /> : undefined,
+        };
       }),
   })).filter((g) => g.items.length > 0);
   const panel = (close?: () => void) => (
     <Panel
       label={`${slots.label}: its Report`}
-      search={onSearch ? <SearchField onOpen={() => { close?.(); onSearch(); }} placeholder="Search this Report" /> : undefined}
-      identity={<RepoIdentity owner={slots.owner} name={slots.name} visibility={slots.visibility} language={slots.language} stars={slots.stars} href={slots.link({ screen: "overview" })} />}
+      search={
+        onSearch ? (
+          <SearchField
+            onOpen={() => {
+              close?.();
+              onSearch();
+            }}
+            placeholder="Search this Report"
+          />
+        ) : undefined
+      }
+      identity={
+        <RepoIdentity
+          owner={slots.owner}
+          name={slots.name}
+          visibility={slots.visibility}
+          language={slots.language}
+          stars={slots.stars}
+          href={slots.link({ screen: "overview" })}
+        />
+      }
       nav={<Nav label="Screens of this Report" groups={groups} onPick={close} />}
       foot={slots.build ? <BuildStatus {...slots.build} /> : undefined}
     />
@@ -224,11 +377,7 @@ export function Workspace({
       title={TITLES[route.screen]}
       window={window}
       onMenu={openMenu}
-      actions={
-        <>
-          {slots.actions}
-        </>
-      }
+      actions={<>{slots.actions}</>}
     />
   );
   return (
@@ -241,24 +390,48 @@ export function Workspace({
 function ScreenMotion({ screen, children }: { screen: Screen; children: ReactNode }) {
   return (
     <AnimatePresence initial={false}>
-      <motion.div key={screen} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: DURATION.fast, ease: EASE.out }}>
+      <motion.div
+        key={screen}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: DURATION.fast, ease: EASE.out }}
+      >
         {children}
       </motion.div>
     </AnimatePresence>
   );
 }
 
-function Help({ ranged, span, filtered, screens, windowed }: { ranged: boolean; span: string; filtered: boolean; screens: number; windowed: boolean }) {
+function Help({
+  ranged,
+  span,
+  filtered,
+  screens,
+  windowed,
+}: {
+  ranged: boolean;
+  span: string;
+  filtered: boolean;
+  screens: number;
+  windowed: boolean;
+}) {
   return (
-    <section aria-label="Help" className="fade mt-5 flex flex-col gap-3 rounded-lg border border-brand-line bg-surface p-panel text-sm">
+    <section
+      aria-label="Help"
+      className="fade mt-5 flex flex-col gap-3 rounded-lg border border-brand-line bg-surface p-panel text-sm"
+    >
       <p className="m-0 text-pretty">
         {windowed ? (
           <>
-            Every number is over <strong>{ranged ? "the dates chosen" : (WINDOW_WORDS[span] ?? span)}</strong>
+            Every number is over{" "}
+            <strong>{ranged ? "the dates chosen" : (WINDOW_WORDS[span] ?? span)}</strong>
             {filtered ? ", and the filters chosen" : ""}.
           </>
         ) : (
-          <>Code, branches and pull requests are read from git at the last Build, over the whole history, not over a Window.</>
+          <>
+            Code, branches and pull requests are read from git at the last Build, over the whole
+            history, not over a Window.
+          </>
         )}{" "}
         What each one means is now shown beneath it, and every key is ringed on screen.
       </p>

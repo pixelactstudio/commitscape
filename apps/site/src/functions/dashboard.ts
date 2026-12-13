@@ -20,25 +20,47 @@ async function signedIn() {
   if (!s) throw new SiteError(401, "Sign in to see your dashboard.");
   const token = await githubTokenOf(s.user.id, request.headers);
   const login = await loginOf(profileDeps(), s.user.id, async () => token);
-  return { userId: s.user.id, login, token, user: { login, name: s.user.name, image: s.user.image ?? null } };
+  return {
+    userId: s.user.id,
+    login,
+    token,
+    user: { login, name: s.user.name, image: s.user.image ?? null },
+  };
 }
 
 /** The signed-in person's dashboard. */
 export const getDashboard = createServerFn({ method: "GET" }).handler(async () => {
   const who = await signedIn();
-  const empty = { user: { login: who.login, name: who.user.name, avatar: who.user.image }, installations: [], install: null };
-  const listed = who.token ? await mine(profileDeps(), who.userId, who.user, who.token, env.GITHUB_APP_SLUG).catch(() => empty) : empty;
-  return { login: who.login, install: env.GITHUB_APP_SLUG ? `https://github.com/apps/${env.GITHUB_APP_SLUG}/installations/new` : null, ...(await dashboardOf(profileDeps(), listed, who.token)) };
+  const empty = {
+    user: { login: who.login, name: who.user.name, avatar: who.user.image },
+    installations: [],
+    install: null,
+  };
+  const listed = who.token
+    ? await mine(profileDeps(), who.userId, who.user, who.token, env.GITHUB_APP_SLUG).catch(
+        () => empty,
+      )
+    : empty;
+  return {
+    login: who.login,
+    install: env.GITHUB_APP_SLUG
+      ? `https://github.com/apps/${env.GITHUB_APP_SLUG}/installations/new`
+      : null,
+    ...(await dashboardOf(profileDeps(), listed, who.token)),
+  };
 });
 
 /** Chooses what one of the signed-in person's private repositories shows on their public Profile. */
 export const setPrivateWork = createServerFn({ method: "POST" })
-  .validator(z.object({ repo: z.string().min(3).max(140), show: z.enum(["hidden", "counts", "named"]) }))
+  .validator(
+    z.object({ repo: z.string().min(3).max(140), show: z.enum(["hidden", "counts", "named"]) }),
+  )
   .handler(async ({ data }) => {
     const who = await signedIn();
     if (!who.login) throw new SiteError(400, "GitHub has not told us your username yet.");
     const own = await privateReposOf(db(), who.login);
-    if (!own.some((r) => r.repo.toLowerCase() === data.repo.toLowerCase())) throw new SiteError(404, "That is not one of your private repositories.");
+    if (!own.some((r) => r.repo.toLowerCase() === data.repo.toLowerCase()))
+      throw new SiteError(404, "That is not one of your private repositories.");
     await choosePrivate(db(), who.login, data.repo, data.show);
     return privateReposOf(db(), who.login);
   });
@@ -51,9 +73,23 @@ export const getNeeds = createServerFn({ method: "GET" }).handler(async () => {
   const request = getRequest();
   const viewer = viewerOf(request);
   const d = deps();
-  const listed = who.token ? await mine(profileDeps(), who.userId, who.user, who.token, env.GITHUB_APP_SLUG).catch(() => null) : null;
-  const connected = listed ? (await dashboardOf(profileDeps(), listed, null)).repositories.filter((r) => r.builtAt !== null).map((r) => `${r.owner}/${r.name}`) : [];
-  const worked = (await engineOf(d, { ...viewer, login: async () => login }, login).catch(() => ({ repos: [] }))).repos.map((r) => `${r.owner}/${r.name}`);
+  const listed = who.token
+    ? await mine(profileDeps(), who.userId, who.user, who.token, env.GITHUB_APP_SLUG).catch(
+        () => null,
+      )
+    : null;
+  const connected = listed
+    ? (await dashboardOf(profileDeps(), listed, null)).repositories
+        .filter((r) => r.builtAt !== null)
+        .map((r) => `${r.owner}/${r.name}`)
+    : [];
+  const worked = (
+    await engineOf(d, { ...viewer, login: async () => login }, login).catch(() => ({ repos: [] }))
+  ).repos.map((r) => `${r.owner}/${r.name}`);
   const gh = who.token ? { api: d.github.api, token: who.token, fetcher: d.github.fetcher } : null;
-  return needsOf({ gh, read: (owner, name, key) => reportEntry(d, viewer, owner, name, key, false) }, login, [...connected, ...worked]);
+  return needsOf(
+    { gh, read: (owner, name, key) => reportEntry(d, viewer, owner, name, key, false) },
+    login,
+    [...connected, ...worked],
+  );
 });

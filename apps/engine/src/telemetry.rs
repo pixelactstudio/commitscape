@@ -5,12 +5,14 @@ use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::middleware::Next;
 use axum::response::Response;
+use sentry::integrations::tracing::{BreadcrumbLayer, ErrorLayer, SpanLayer};
 use sentry::protocol::SpanStatus;
 use sentry::SentryFutureExt;
-use tracing::Instrument;
+use tracing::{Instrument, Level};
+use tracing_subscriber::filter::{filter_fn, LevelFilter};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
-use tracing_subscriber::EnvFilter;
+use tracing_subscriber::{EnvFilter, Layer};
 
 use crate::settings::Sentry;
 
@@ -30,11 +32,14 @@ pub fn init(sentry: Option<&Sentry>) -> Option<sentry::ClientInitGuard> {
     let _ = tracing_subscriber::registry()
         .with(filter)
         .with(tracing_subscriber::fmt::layer().with_writer(std::io::stderr))
-        .with(
-            guard
-                .as_ref()
-                .map(|_| sentry::integrations::tracing::layer()),
-        )
+        .with(guard.as_ref().map(|_| {
+            SpanLayer::new()
+                .with_filter(LevelFilter::INFO)
+                .and_then(BreadcrumbLayer::new().with_filter(filter_fn(|metadata| {
+                    matches!(*metadata.level(), Level::WARN | Level::INFO)
+                })))
+                .and_then(ErrorLayer::new().with_filter(LevelFilter::ERROR))
+        }))
         .try_init();
     guard
 }

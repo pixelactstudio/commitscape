@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { animate, animatedPaint, still, STILL } from "./paint";
 
 test("a marked element gets its colour back with its animation, and the still version has no animation", () => {

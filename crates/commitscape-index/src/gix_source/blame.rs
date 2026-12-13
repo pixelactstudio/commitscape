@@ -22,7 +22,7 @@ pub(super) fn commit(source: &GixRepo, id: Oid) -> Result<Option<BlameCommit>, G
     let found = gix::objs::Find::try_find(&source.repo.objects, &oid, &mut buf).map_err(|e| {
         GixError::Git {
             context: "reading a commit to blame",
-            source: e,
+            source: Box::new(e),
         }
     })?;
     let Some(data) = found else {

@@ -10,7 +10,12 @@ export const COLOUR = { other: 8, nobody: 9, solo: 10 } as const;
 
 export const PRESENCE = { yours: 0, active: 1, quiet: 2, gone: 3 } as const;
 
-export type Moment = { at: number; from?: number | null; solo?: number | null; presence?: { you: number | null } | null };
+export type Moment = {
+  at: number;
+  from?: number | null;
+  solo?: number | null;
+  presence?: { you: number | null } | null;
+};
 
 export type Frame = {
   at: number;
@@ -23,7 +28,14 @@ export type Frame = {
   tallest: number;
 };
 
-export type Beacon = { slot: number; person: number; folder: number; x: number; z: number; commits: number };
+export type Beacon = {
+  slot: number;
+  person: number;
+  folder: number;
+  x: number;
+  z: number;
+  commits: number;
+};
 
 export type SlotSpan = { person: number; from: number; to: number };
 
@@ -73,9 +85,24 @@ export type PersonFacts = {
   slot: number | null;
 };
 
-export type Described = { at: number; alive: number; frozen: number; month: number; folder: number | null; folderCommits: number; person: number | null; personCommits: number };
+export type Described = {
+  at: number;
+  alive: number;
+  frozen: number;
+  month: number;
+  folder: number | null;
+  folderCommits: number;
+  person: number | null;
+  personCommits: number;
+};
 
-export type Found = { kind: "person" | "folder" | "file"; id: number; label: string; detail: string; score: number };
+export type Found = {
+  kind: "person" | "folder" | "file";
+  id: number;
+  label: string;
+  detail: string;
+  score: number;
+};
 
 const upper = (a: Float64Array, lo: number, hi: number, t: number): number => {
   while (lo < hi) {
@@ -117,7 +144,11 @@ export class AtlasEngine {
     const fileCommit = new Int32Array(e);
     const fileTime = new Float64Array(e);
     for (let i = 0; i < c; i++) {
-      for (let j = atlas.commits.start[i] as number; j < (atlas.commits.start[i + 1] as number); j++) {
+      for (
+        let j = atlas.commits.start[i] as number;
+        j < (atlas.commits.start[i + 1] as number);
+        j++
+      ) {
         const f = atlas.changes.file[j] as number;
         const at = fill[f] as number;
         fileCommit[at] = i;
@@ -196,7 +227,9 @@ export class AtlasEngine {
         }
         leave++;
       }
-      const top = [...active].sort((x, y) => (counts[y] as number) - (counts[x] as number) || x - y).slice(0, SLOTS);
+      const top = [...active]
+        .sort((x, y) => (counts[y] as number) - (counts[x] as number) || x - y)
+        .slice(0, SLOTS);
       const keep = new Set(top);
       for (let k = 0; k < SLOTS; k++) {
         if (slot[k] !== -1 && !keep.has(slot[k] as number)) {
@@ -207,7 +240,9 @@ export class AtlasEngine {
       for (const p of top) {
         if (slot.includes(p)) continue;
         let best = -1;
-        for (let k = 0; k < SLOTS; k++) if (slot[k] === -1 && (best < 0 || (freed[k] as number) < (freed[best] as number))) best = k;
+        for (let k = 0; k < SLOTS; k++)
+          if (slot[k] === -1 && (best < 0 || (freed[k] as number) < (freed[best] as number)))
+            best = k;
         if (best >= 0) slot[best] = p;
       }
       this.slotsByWeek.set(slot, w * SLOTS);
@@ -223,7 +258,10 @@ export class AtlasEngine {
   }
 
   weekOf(t: number): number {
-    return Math.max(0, Math.min(this.weeks - 1, Math.floor((t - this.atlas.origin) / WEEK_SECONDS)));
+    return Math.max(
+      0,
+      Math.min(this.weeks - 1, Math.floor((t - this.atlas.origin) / WEEK_SECONDS)),
+    );
   }
 
   toWeeks(t: number): number {
@@ -261,7 +299,10 @@ export class AtlasEngine {
       const p = a.commits.person[i] as number;
       if (this.counted[i] && this.holds(p)) counts.set(p, (counts.get(p) ?? 0) + 1);
     }
-    const top = [...counts.entries()].sort((x, y) => y[1] - x[1] || x[0] - y[0]).slice(0, SLOTS).map(([p]) => p);
+    const top = [...counts.entries()]
+      .sort((x, y) => y[1] - x[1] || x[0] - y[0])
+      .slice(0, SLOTS)
+      .map(([p]) => p);
     while (top.length < SLOTS) top.push(-1);
     return top;
   }
@@ -271,7 +312,8 @@ export class AtlasEngine {
     const L = this.layout;
     const n = L.count;
     const t = Math.min(Math.max(m.at, a.origin), a.newest);
-    const from = m.from === undefined || m.from === null ? null : Math.max(a.origin - 1, Math.min(m.from, t));
+    const from =
+      m.from === undefined || m.from === null ? null : Math.max(a.origin - 1, Math.min(m.from, t));
     const height = new Float32Array(n);
     const colour = new Float32Array(n).fill(COLOUR.nobody);
     const touched = new Float32Array(n).fill(-1e6);
@@ -308,7 +350,10 @@ export class AtlasEngine {
         holder[f] = p;
       }
     }
-    const by = m.presence && (m.solo === undefined || m.solo === null) ? this.presenceAt(t, m.presence.you) : null;
+    const by =
+      m.presence && (m.solo === undefined || m.solo === null)
+        ? this.presenceAt(t, m.presence.you)
+        : null;
     let tallest = 0;
     for (let f = 0; f < n; f++) {
       const s = this.fileStart[f] as number;
@@ -321,7 +366,8 @@ export class AtlasEngine {
       if (k > 0) touched[rank] = this.toWeeks(this.fileTime[s + k - 1] as number);
       const p = holder[f] as number;
       if (p >= 0) {
-        if (m.solo !== undefined && m.solo !== null) colour[rank] = p === m.solo ? COLOUR.solo : COLOUR.nobody;
+        if (m.solo !== undefined && m.solo !== null)
+          colour[rank] = p === m.solo ? COLOUR.solo : COLOUR.nobody;
         else if (by) colour[rank] = by(p);
         else {
           const at = slots.indexOf(p);
@@ -329,7 +375,16 @@ export class AtlasEngine {
         }
       }
     }
-    return { at: t, from, height, colour, touched, slots, beacons: from === null && !by ? this.beacons(t, slots) : [], tallest };
+    return {
+      at: t,
+      from,
+      height,
+      colour,
+      touched,
+      slots,
+      beacons: from === null && !by ? this.beacons(t, slots) : [],
+      tallest,
+    };
   }
 
   private presenceAt(t: number, you: number | null): (p: number) => number {
@@ -343,7 +398,11 @@ export class AtlasEngine {
     return (p) => {
       if (p === you) return PRESENCE.yours;
       const since = t - (last.get(p) ?? Number.NEGATIVE_INFINITY);
-      return since <= 180 * DAY_SECONDS ? PRESENCE.active : since <= YEAR_SECONDS ? PRESENCE.quiet : PRESENCE.gone;
+      return since <= 180 * DAY_SECONDS
+        ? PRESENCE.active
+        : since <= YEAR_SECONDS
+          ? PRESENCE.quiet
+          : PRESENCE.gone;
     };
   }
 
@@ -363,7 +422,11 @@ export class AtlasEngine {
         commits++;
         for (let j = a.commits.start[i] as number; j < (a.commits.start[i + 1] as number); j++) {
           changes++;
-          for (let d = a.files.folder[a.changes.file[j] as number] as number; d >= 0; d = a.folders.parent[d] as number) {
+          for (
+            let d = a.files.folder[a.changes.file[j] as number] as number;
+            d >= 0;
+            d = a.folders.parent[d] as number
+          ) {
             byFolder.set(d, (byFolder.get(d) ?? 0) + 1);
             if (d === 0) break;
           }
@@ -371,8 +434,21 @@ export class AtlasEngine {
       }
       if (commits === 0) return;
       let home = 0;
-      for (const [d, k] of byFolder) if (k * 2 >= changes && (L.depth[d] as number) > (L.depth[home] as number) && (L.folderFrom[d] as number) >= 0) home = d;
-      out.push({ slot, person: p, folder: home, x: L.folderX[home] as number, z: L.folderZ[home] as number, commits });
+      for (const [d, k] of byFolder)
+        if (
+          k * 2 >= changes &&
+          (L.depth[d] as number) > (L.depth[home] as number) &&
+          (L.folderFrom[d] as number) >= 0
+        )
+          home = d;
+      out.push({
+        slot,
+        person: p,
+        folder: home,
+        x: L.folderX[home] as number,
+        z: L.folderZ[home] as number,
+        commits,
+      });
     });
     return out;
   }
@@ -427,8 +503,13 @@ export class AtlasEngine {
       inYear,
       holder: top ? { person: top[0], commits: top[1].k } : null,
       year: ranked.slice(0, 6).map(([person, h]) => ({ person, commits: h.k })),
-      ever: [...ever.entries()].sort((x, y) => y[1] - x[1] || x[0] - y[0]).slice(0, 6).map(([person, commits]) => ({ person, commits })),
-      perYear: [...perYear.entries()].sort((x, y) => x[0] - y[0]).map(([year, commits]) => ({ year, commits })),
+      ever: [...ever.entries()]
+        .sort((x, y) => y[1] - x[1] || x[0] - y[0])
+        .slice(0, 6)
+        .map(([person, commits]) => ({ person, commits })),
+      perYear: [...perYear.entries()]
+        .sort((x, y) => x[0] - y[0])
+        .map(([year, commits]) => ({ year, commits })),
       lines: lines >= 0 ? lines : null,
       role: info & 7,
       language: lang > 0 ? (a.languages[lang - 1] ?? null) : null,
@@ -457,7 +538,11 @@ export class AtlasEngine {
     for (let i = from; i < to; i++) {
       if (!this.counted[i]) continue;
       let inside = false;
-      for (let j = a.commits.start[i] as number; j < (a.commits.start[i + 1] as number) && !inside; j++) {
+      for (
+        let j = a.commits.start[i] as number;
+        j < (a.commits.start[i + 1] as number) && !inside;
+        j++
+      ) {
         const r = L.rank[a.changes.file[j] as number] as number;
         if (r >= lo && r < hi) inside = true;
       }
@@ -466,7 +551,9 @@ export class AtlasEngine {
       const p = a.commits.person[i] as number;
       if (this.holds(p)) by.set(p, (by.get(p) ?? 0) + 1);
     }
-    const holders = [...by.entries()].sort((x, y) => y[1] - x[1] || x[0] - y[0]).map(([person, k]) => ({ person, commits: k }));
+    const holders = [...by.entries()]
+      .sort((x, y) => y[1] - x[1] || x[0] - y[0])
+      .map(([person, k]) => ({ person, commits: k }));
     const held = holders.reduce((s, h) => s + h.commits, 0);
     let busFactor: number | null = null;
     if (held > 0) {
@@ -478,7 +565,17 @@ export class AtlasEngine {
         if (run > held * 0.8) break;
       }
     }
-    return { folder, path: folderPath(a, folder), files: Math.max(0, hi - lo), alive, frozen, commits, holders: holders.slice(0, 8), busFactor, first: L.folderFirst[folder] as number };
+    return {
+      folder,
+      path: folderPath(a, folder),
+      files: Math.max(0, hi - lo),
+      alive,
+      frozen,
+      commits,
+      holders: holders.slice(0, 8),
+      busFactor,
+      first: L.folderFirst[folder] as number,
+    };
   }
 
   person(person: number, t: number): PersonFacts {
@@ -511,7 +608,12 @@ export class AtlasEngine {
     const folders = [...firstIn.entries()]
       .sort((x, y) => x[1].first - y[1].first || x[0] - y[0])
       .slice(0, 40)
-      .map(([folder, v]) => ({ folder, path: folderPath(a, folder), first: v.first, commits: v.commits }));
+      .map(([folder, v]) => ({
+        folder,
+        path: folderPath(a, folder),
+        first: v.first,
+        commits: v.commits,
+      }));
     const k = this.slotsAt(t).indexOf(person);
     return { person, commits, first, last, inYear, folders, slot: k >= 0 ? k : null };
   }
@@ -547,7 +649,12 @@ export class AtlasEngine {
     let folder: number | null = null;
     let folderCommits = 0;
     for (const [d, k] of byFolder) {
-      if (k > folderCommits || (k === folderCommits && folder !== null && (L.depth[d] as number) > (L.depth[folder] as number))) {
+      if (
+        k > folderCommits ||
+        (k === folderCommits &&
+          folder !== null &&
+          (L.depth[d] as number) > (L.depth[folder] as number))
+      ) {
         folder = d;
         folderCommits = k;
       }
@@ -582,7 +689,9 @@ export class AtlasEngine {
   }
 
   private folderPathOf(folder: number): string {
-    this.folderPaths ??= Array.from({ length: this.atlas.folders.parent.length }, (_, i) => folderPath(this.atlas, i));
+    this.folderPaths ??= Array.from({ length: this.atlas.folders.parent.length }, (_, i) =>
+      folderPath(this.atlas, i),
+    );
     return this.folderPaths[folder] ?? "";
   }
 
@@ -600,14 +709,28 @@ export class AtlasEngine {
     };
     for (let p = 0; p < a.people.id.length; p++) {
       const s = Math.max(score(a.people.names[p] ?? ""), score(a.people.logins[p] ?? ""));
-      if (s >= 0) out.push({ kind: "person", id: p, label: a.people.names[p] ?? "", detail: a.people.logins[p] ? `@${a.people.logins[p]}` : "", score: s + 25 - p * 0.001 });
+      if (s >= 0)
+        out.push({
+          kind: "person",
+          id: p,
+          label: a.people.names[p] ?? "",
+          detail: a.people.logins[p] ? `@${a.people.logins[p]}` : "",
+          score: s + 25 - p * 0.001,
+        });
     }
     for (let d = 1; d < a.folders.parent.length; d++) {
       if ((this.layout.folderFrom[d] as number) < 0) continue;
       const path = this.folderPathOf(d);
       const s = score(path);
       const files = (this.layout.folderTo[d] as number) - (this.layout.folderFrom[d] as number);
-      if (s >= 0) out.push({ kind: "folder", id: d, label: `${path}/`, detail: `${grouped(files)} files ever`, score: s + 10 + Math.log2(1 + files) * 2 });
+      if (s >= 0)
+        out.push({
+          kind: "folder",
+          id: d,
+          label: `${path}/`,
+          detail: `${grouped(files)} files ever`,
+          score: s + 10 + Math.log2(1 + files) * 2,
+        });
     }
     if (this.names) {
       for (let f = 0; f < this.names.length && out.length < 4000; f++) {
@@ -615,7 +738,13 @@ export class AtlasEngine {
         if (!name.toLowerCase().includes(q)) continue;
         const path = this.pathOf("file", f);
         const alive = ((a.files.info[f] as number) & 8) !== 0;
-        out.push({ kind: "file", id: f, label: path, detail: alive ? "at HEAD" : "deleted", score: score(path) + (alive ? 5 : 0) });
+        out.push({
+          kind: "file",
+          id: f,
+          label: path,
+          detail: alive ? "at HEAD" : "deleted",
+          score: score(path) + (alive ? 5 : 0),
+        });
       }
     }
     return out.sort((x, y) => y.score - x.score).slice(0, limit);

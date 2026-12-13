@@ -14,9 +14,7 @@ export function Footer({ compact = false }: { compact?: boolean }) {
     return (
       <footer className="border-t border-line px-(--frame-inset) py-4">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 type-micro">
-          <span>
-            © {YEAR} Dev Talan · Numbers from GitHub and git history, never guessed.
-          </span>
+          <span>© {YEAR} Dev Talan · Numbers from GitHub and git history, never guessed.</span>
           <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-5 gap-y-1">
             <Link to="/privacy" className="text-secondary no-underline hover:text-primary">
               What we keep
@@ -24,7 +22,10 @@ export function Footer({ compact = false }: { compact?: boolean }) {
             <a href={SOURCE} className="text-secondary no-underline hover:text-primary">
               Source
             </a>
-            <a href={`${SOURCE}/blob/main/CHANGELOG.md`} className="text-secondary no-underline hover:text-primary">
+            <a
+              href={`${SOURCE}/blob/main/CHANGELOG.md`}
+              className="text-secondary no-underline hover:text-primary"
+            >
               Changelog
             </a>
           </nav>
@@ -33,7 +34,17 @@ export function Footer({ compact = false }: { compact?: boolean }) {
     );
   const me = user?.login ? `/u/${user.login}` : null;
   const columns: Column[] = [
-    ...(user ? [{ title: "Explore", links: [["/dashboard", "Dashboard"], ["/vs", "Versus"]] as [string, string][] }] : []),
+    ...(user
+      ? [
+          {
+            title: "Explore",
+            links: [
+              ["/dashboard", "Dashboard"],
+              ["/vs", "Versus"],
+            ] as [string, string][],
+          },
+        ]
+      : []),
     {
       title: "You",
       links: user
@@ -71,11 +82,18 @@ export function Footer({ compact = false }: { compact?: boolean }) {
     <footer className="overflow-hidden border-t border-line">
       <div className="grid gap-12 px-(--frame-inset) pt-section pb-10 lg:grid-cols-[1.1fr_2fr]">
         <div className="flex max-w-sm flex-col gap-4">
-          <Link to={user ? "/dashboard" : "/"} className="flex w-fit items-center gap-2 type-panel text-primary no-underline">
+          <Link
+            to={user ? "/dashboard" : "/"}
+            className="flex w-fit items-center gap-2 type-panel text-primary no-underline"
+          >
             <Logo size={24} />
             {PRODUCT}
           </Link>
-          <p className="m-0 type-description">What you have built on GitHub, where you stand among the people you build with, and Cards to share it. Every number says what it counts. Open source under MIT or Apache-2.0.</p>
+          <p className="m-0 type-description">
+            What you have built on GitHub, where you stand among the people you build with, and
+            Cards to share it. Every number says what it counts. Open source under MIT or
+            Apache-2.0.
+          </p>
           <p className="m-0 type-description">
             Built by{" "}
             <a href="https://damnlabs.com" className="inline-link">
@@ -88,17 +106,28 @@ export function Footer({ compact = false }: { compact?: boolean }) {
             product.
           </p>
         </div>
-        <nav aria-label="Footer" className="grid grid-cols-2 gap-x-8 gap-y-10 text-sm sm:grid-cols-4">
+        <nav
+          aria-label="Footer"
+          className="grid grid-cols-2 gap-x-8 gap-y-10 text-sm sm:grid-cols-4"
+        >
           {columns.map((c) => (
             <div key={c.title} className="flex flex-col gap-2.5">
               <span className="type-label">{c.title}</span>
               {c.links.map(([to, label]) =>
                 to.startsWith("http") ? (
-                  <a key={label} href={to} className="w-fit py-0.5 text-secondary no-underline transition-colors duration-(--duration-instant) hover:text-primary">
+                  <a
+                    key={label}
+                    href={to}
+                    className="w-fit py-0.5 text-secondary no-underline transition-colors duration-(--duration-instant) hover:text-primary"
+                  >
                     {label}
                   </a>
                 ) : (
-                  <Link key={label} to={to as "/"} className="w-fit py-0.5 text-secondary no-underline transition-colors duration-(--duration-instant) hover:text-primary">
+                  <Link
+                    key={label}
+                    to={to as "/"}
+                    className="w-fit py-0.5 text-secondary no-underline transition-colors duration-(--duration-instant) hover:text-primary"
+                  >
                     {label}
                   </Link>
                 ),
@@ -108,9 +137,7 @@ export function Footer({ compact = false }: { compact?: boolean }) {
         </nav>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 px-(--frame-inset) pb-6 type-micro">
-        <span>
-          © {YEAR} Dev Talan
-        </span>
+        <span>© {YEAR} Dev Talan</span>
         <span>Numbers from GitHub and git history, never guessed.</span>
       </div>
       <div aria-hidden className="wordmark -mb-[0.12em] text-center whitespace-nowrap">

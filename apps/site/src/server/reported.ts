@@ -18,6 +18,12 @@ export async function reportedOf(deps: { db: Db }, names: readonly string[]): Pr
   const rows = await deps.db
     .select({ id: repositories.id })
     .from(repositories)
-    .where(and(inArray(repositories.id, [...ids]), isNotNull(repositories.reportKey), eq(repositories.isPrivate, false)));
+    .where(
+      and(
+        inArray(repositories.id, [...ids]),
+        isNotNull(repositories.reportKey),
+        eq(repositories.isPrivate, false),
+      ),
+    );
   return rows.map((r) => r.id).sort();
 }

@@ -1,5 +1,15 @@
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { and, eq, gt, inArray, or } from "drizzle-orm";
 import { now, schema, type Db } from "@commitscape/server";
@@ -17,13 +27,18 @@ export const holding = new Set<string>();
 const LEGACY = /^(clones|health|out|[0-9a-f]{16})$/;
 
 /** Where a public repository's kept clone and commitscape's cache for it live. */
-export const repoDir = (cfg: Config, owner: string, name: string) => join(cfg.work, "repos", owner, name);
+export const repoDir = (cfg: Config, owner: string, name: string) =>
+  join(cfg.work, "repos", owner, name);
 
 /** Where commitscape's cache for a public repository lives: apart from its clone, so pruning the clone never loses the history read from it. */
-export const cacheDir = (cfg: Config, owner: string, name: string) => join(cfg.work, "caches", owner, name);
+export const cacheDir = (cfg: Config, owner: string, name: string) =>
+  join(cfg.work, "caches", owner, name);
 
 /** The cache folder a job hands commitscape: a public repository's lasting one, moved out of its clone's folder where older Builders kept it and marked as just used; a private repository's inside `home`, which its job deletes. */
-export async function cacheFor(cfg: Config, repo: { isPrivate: boolean; owner: string; name: string; home: string }): Promise<string> {
+export async function cacheFor(
+  cfg: Config,
+  repo: { isPrivate: boolean; owner: string; name: string; home: string },
+): Promise<string> {
   if (repo.isPrivate) return join(repo.home, "cache");
   const dir = cacheDir(cfg, repo.owner, repo.name);
   const old = join(repoDir(cfg, repo.owner, repo.name), "cache");
@@ -37,7 +52,14 @@ export async function cacheFor(cfg: Config, repo: { isPrivate: boolean; owner: s
 /** A copy at `into` of the line store a public repository's kept cache holds, such as a fork's parent's, for a fork's first count of lines to start from, made while holding that repository; null when there is none on this disk. */
 export async function lineStoreOf(cfg: Config, repo: string, into: string): Promise<string | null> {
   const [owner = "", name = "", ...rest] = repo.split("/");
-  if (rest.length > 0 || !REPO_PART.test(owner) || !REPO_PART.test(name) || name === "." || name === "..") return null;
+  if (
+    rest.length > 0 ||
+    !REPO_PART.test(owner) ||
+    !REPO_PART.test(name) ||
+    name === "." ||
+    name === ".."
+  )
+    return null;
   return holdingRepo(repoDir(cfg, owner, name), async () => {
     const root = cacheDir(cfg, owner, name);
     for (const entry of await readdir(root, { withFileTypes: true }).catch(() => [])) {
@@ -98,17 +120,25 @@ async function writeSizes(work: string, sizes: Sizes): Promise<void> {
 async function kept(work: string, folder: Kept): Promise<string[]> {
   const out: string[] = [];
   for (const owner of await readdir(join(work, folder)).catch(() => [])) {
-    for (const name of await readdir(join(work, folder, owner)).catch(() => [])) out.push(join(work, folder, owner, name));
+    for (const name of await readdir(join(work, folder, owner)).catch(() => []))
+      out.push(join(work, folder, owner, name));
   }
   return out;
 }
 
 /** The folders (clones by default, or what `where` names) of public repositories with a Build or Surviving Lines still to come, which pruning must leave. */
-export async function inUse(db: Db, cfg: Config, where: (cfg: Config, owner: string, name: string) => string = repoDir, at = now()): Promise<string[]> {
+export async function inUse(
+  db: Db,
+  cfg: Config,
+  where: (cfg: Config, owner: string, name: string) => string = repoDir,
+  at = now(),
+): Promise<string[]> {
   const building = db
     .select({ id: builds.repoId })
     .from(builds)
-    .where(and(inArray(builds.state, ["queued", "running"]), gt(builds.requestedAt, at - KEPT_FOR)));
+    .where(
+      and(inArray(builds.state, ["queued", "running"]), gt(builds.requestedAt, at - KEPT_FOR)),
+    );
   const counting = db
     .select({ id: surviving.repoId })
     .from(surviving)
@@ -116,12 +146,23 @@ export async function inUse(db: Db, cfg: Config, where: (cfg: Config, owner: str
   const repos = await db
     .select({ owner: repositories.owner, name: repositories.name })
     .from(repositories)
-    .where(and(eq(repositories.isPrivate, false), or(inArray(repositories.id, building), inArray(repositories.id, counting))));
+    .where(
+      and(
+        eq(repositories.isPrivate, false),
+        or(inArray(repositories.id, building), inArray(repositories.id, counting)),
+      ),
+    );
   return repos.map((r) => where(cfg, r.owner, r.name));
 }
 
 /** Deletes the least recently used repository folders (clones, or with `folder` caches) until they fit the budget, and with `maxAgeMs` every one unused for longer, leaving the ones in `keep` and any whose repository a job holds; each is deleted holding its repository. A folder is measured again only when it was used since it was last measured. */
-export async function prune(work: string, budget: number, keep: Iterable<string> = [], folder: Kept = "repos", maxAgeMs?: number): Promise<string[]> {
+export async function prune(
+  work: string,
+  budget: number,
+  keep: Iterable<string> = [],
+  folder: Kept = "repos",
+  maxAgeMs?: number,
+): Promise<string[]> {
   const left = new Set(keep);
   const known = await readSizes(work);
   const found = await Promise.all(
@@ -146,14 +187,22 @@ export async function prune(work: string, budget: number, keep: Iterable<string>
   const sizes = await readSizes(work);
   const prefix = join(work, folder) + "/";
   for (const path of Object.keys(sizes)) if (path.startsWith(prefix)) delete sizes[path];
-  for (const c of found) if (!deleted.includes(c.path)) sizes[c.path] = { bytes: c.bytes, at: c.at };
+  for (const c of found)
+    if (!deleted.includes(c.path)) sizes[c.path] = { bytes: c.bytes, at: c.at };
   await writeSizes(work, sizes);
   return deleted;
 }
 
 /** Deletes the private clones and scratch folders no queued or running Build or running job owns, and what older Builders left in the work folder. */
-export async function sweep(db: Db, cfg: Config, running: Iterable<string> = holding): Promise<string[]> {
-  const open = await db.select({ id: builds.id }).from(builds).where(inArray(builds.state, ["queued", "running"]));
+export async function sweep(
+  db: Db,
+  cfg: Config,
+  running: Iterable<string> = holding,
+): Promise<string[]> {
+  const open = await db
+    .select({ id: builds.id })
+    .from(builds)
+    .where(inArray(builds.state, ["queued", "running"]));
   const owned = new Set([...open.map((b) => b.id), ...running]);
   const deleted: string[] = [];
   for (const kind of ["private", "jobs"]) {

@@ -1,7 +1,27 @@
 import * as THREE from "three";
-import { cellKey, COLOUR, DIRECTIONS, hexAt, WEEK_SECONDS, type Beacon } from "@commitscape/data/universe";
+import {
+  cellKey,
+  COLOUR,
+  DIRECTIONS,
+  hexAt,
+  WEEK_SECONDS,
+  type Beacon,
+} from "@commitscape/data/universe";
 import { avatarUrl } from "../components/avatar";
-import { clampCam, EL_REST, fitDistance, fitted, FOV, groundAt, MapCamera, place, restingCam, sampleOf, type Cam, type Insets } from "./camera";
+import {
+  clampCam,
+  EL_REST,
+  fitDistance,
+  fitted,
+  FOV,
+  groundAt,
+  MapCamera,
+  place,
+  restingCam,
+  sampleOf,
+  type Cam,
+  type Insets,
+} from "./camera";
 import { groundGrid, hexPrism, SUPER_SCALE, SUPER_TURN } from "./geometry";
 import type { Look, Rgb } from "./look";
 import { LOWER, Pipeline, type Detail, type ShadowUniforms, type Variant } from "./pipeline";
@@ -10,9 +30,29 @@ import { HEX_FRAGMENT, HEX_VERTEX, SEABED_FRAGMENT, SEABED_VERTEX } from "./shad
 
 export type StageClock = { at: number; playing: boolean; speed: number; intro: boolean };
 
-export type StageApi = { fly: (x: number, z: number, radius: number) => void; home: () => void; zoom: (factor: number) => void; turn: (by: number) => void; tilt: (by: number) => void; pan: (dx: number, dy: number) => void; wake: () => void; intro: (seconds: number) => void; cam: () => Cam };
+export type StageApi = {
+  fly: (x: number, z: number, radius: number) => void;
+  home: () => void;
+  zoom: (factor: number) => void;
+  turn: (by: number) => void;
+  tilt: (by: number) => void;
+  pan: (dx: number, dy: number) => void;
+  wake: () => void;
+  intro: (seconds: number) => void;
+  cam: () => Cam;
+};
 
-export type View = { lens: number; focus: [number, number] | null; roleMask: number; selected: number | null; solo: boolean; soloSlot: number | null; top: boolean; reduced: boolean; insets: Insets };
+export type View = {
+  lens: number;
+  focus: [number, number] | null;
+  roleMask: number;
+  selected: number | null;
+  solo: boolean;
+  soloSlot: number | null;
+  top: boolean;
+  reduced: boolean;
+  insets: Insets;
+};
 
 export type Caption = { key: number; text: string; detail: string; until: number };
 
@@ -47,7 +87,11 @@ export function heightScaleOf(count: number): number {
   return Math.max(1, Math.min(3.2, Math.sqrt(count) / 45));
 }
 
-function instanced(base: THREE.BufferGeometry, count: number, attrs: Record<string, [Float32Array, number, boolean]>): THREE.InstancedBufferGeometry {
+function instanced(
+  base: THREE.BufferGeometry,
+  count: number,
+  attrs: Record<string, [Float32Array, number, boolean]>,
+): THREE.InstancedBufferGeometry {
   const g = new THREE.InstancedBufferGeometry();
   g.index = base.index;
   for (const name of Object.keys(base.attributes)) g.setAttribute(name, base.getAttribute(name));
@@ -60,7 +104,8 @@ function instanced(base: THREE.BufferGeometry, count: number, attrs: Record<stri
   return g;
 }
 
-const attr = (g: THREE.BufferGeometry, name: string) => g.getAttribute(name) as THREE.InstancedBufferAttribute;
+const attr = (g: THREE.BufferGeometry, name: string) =>
+  g.getAttribute(name) as THREE.InstancedBufferAttribute;
 
 const styled = new WeakMap<HTMLElement, { t: string; v: string }>();
 
@@ -72,9 +117,23 @@ function show(el: HTMLElement, visible: boolean, transform?: string): void {
   styled.set(el, { t: transform ?? was.t, v });
 }
 
-const same = (a: Target | null, b: Target | null) => (a === null || b === null ? a === b : a.kind === b.kind && (a.kind === "file" ? a.rank === (b as { rank: number }).rank : a.folder === (b as { folder: number }).folder));
+const same = (a: Target | null, b: Target | null) =>
+  a === null || b === null
+    ? a === b
+    : a.kind === b.kind &&
+      (a.kind === "file"
+        ? a.rank === (b as { rank: number }).rank
+        : a.folder === (b as { folder: number }).folder);
 
-type BeaconState = { x: number; z: number; tx: number; tz: number; vx: number; vz: number; b: Beacon };
+type BeaconState = {
+  x: number;
+  z: number;
+  tx: number;
+  tz: number;
+  vx: number;
+  vz: number;
+  b: Beacon;
+};
 
 type Variants = Record<Variant, THREE.ShaderMaterial>;
 
@@ -99,7 +158,13 @@ export class AtlasRenderer {
   private readonly seabedUniforms: Record<string, { value: unknown }>;
   private readonly waterUniforms: Record<string, { value: unknown }>;
   private readonly supers: THREE.InstancedBufferGeometry | null;
-  private readonly chunks: { mesh: THREE.Mesh; geometry: THREE.InstancedBufferGeometry; count: number; sphere: THREE.Sphere; from: number }[] = [];
+  private readonly chunks: {
+    mesh: THREE.Mesh;
+    geometry: THREE.InstancedBufferGeometry;
+    count: number;
+    sphere: THREE.Sphere;
+    from: number;
+  }[] = [];
   private readonly hexGroup = new THREE.Group();
   private readonly frustum = new THREE.Frustum();
   private readonly viewProjection = new THREE.Matrix4();
@@ -148,7 +213,21 @@ export class AtlasRenderer {
   private slowSince = 0;
   private readonly slow: number[] = [];
 
-  constructor(o: { gl: THREE.WebGLRenderer; camera: THREE.PerspectiveCamera; summary: Summary; layers: Layers; hooks: Hooks; clock: { current: StageClock }; view: View; width: number; height: number; initial: Cam | null; wake: () => void; detail: Detail; auto: boolean }) {
+  constructor(o: {
+    gl: THREE.WebGLRenderer;
+    camera: THREE.PerspectiveCamera;
+    summary: Summary;
+    layers: Layers;
+    hooks: Hooks;
+    clock: { current: StageClock };
+    view: View;
+    width: number;
+    height: number;
+    initial: Cam | null;
+    wake: () => void;
+    detail: Detail;
+    auto: boolean;
+  }) {
     this.gl = o.gl;
     this.camera = o.camera;
     this.summary = o.summary;
@@ -172,7 +251,10 @@ export class AtlasRenderer {
     const was = new Float32Array(n * 2);
     const edge = new Float32Array(n);
     for (let i = 0; i < n; i++) {
-      cell.set([s.x[i] as number, s.z[i] as number, s.born[i] as number, s.died[i] as number], i * 4);
+      cell.set(
+        [s.x[i] as number, s.z[i] as number, s.born[i] as number, s.died[i] as number],
+        i * 4,
+      );
       info.set([s.borders[i] as number, s.role[i] as number, s.language[i] as number, i], i * 4);
       now[i * 3 + 1] = COLOUR.nobody;
       now[i * 3 + 2] = -1e6;
@@ -198,10 +280,21 @@ export class AtlasRenderer {
         sc.set([s.supers.x[i] as number, s.supers.z[i] as number, born, died], i * 4);
         si.set([0, s.role[lo] as number, s.language[lo] as number, lo], i * 4);
       }
-      this.supers = instanced(prism, k, { iCell: [sc, 4, false], iInfo: [si, 4, false], iNow: [new Float32Array(k * 3), 3, true], iWas: [new Float32Array(k * 2), 2, true], iEdge: [new Float32Array(k), 1, false] });
+      this.supers = instanced(prism, k, {
+        iCell: [sc, 4, false],
+        iInfo: [si, 4, false],
+        iNow: [new Float32Array(k * 3), 3, true],
+        iWas: [new Float32Array(k * 2), 2, true],
+        iEdge: [new Float32Array(k), 1, false],
+      });
     } else this.supers = null;
 
-    this.shadow = { uShadowMap: { value: null }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowTexel: { value: 1 / 2048 }, uShadowBias: { value: 0.0002 } };
+    this.shadow = {
+      uShadowMap: { value: null },
+      uShadowMatrix: { value: new THREE.Matrix4() },
+      uShadowTexel: { value: 1 / 2048 },
+      uShadowBias: { value: 0.0002 },
+    };
     this.shared = {
       uSkyTop: { value: new THREE.Color() },
       uSkyHorizon: { value: new THREE.Color() },
@@ -252,22 +345,46 @@ export class AtlasRenderer {
       uSweep: { value: new THREE.Vector4() },
     };
     this.uniforms = u;
-    const superU = { ...u, uCellScale: { value: SUPER_SCALE * 0.96 }, uRotate: { value: SUPER_TURN }, uHover: { value: -10 }, uSelected: { value: -10 } };
+    const superU = {
+      ...u,
+      uCellScale: { value: SUPER_SCALE * 0.96 },
+      uRotate: { value: SUPER_TURN },
+      uHover: { value: -10 },
+      uSelected: { value: -10 },
+    };
     const variantsOf = (uniforms: Record<string, { value: unknown }>): Variants => {
       const make = (defines: Record<string, number>, side: THREE.Side = THREE.FrontSide) => {
-        const m = new THREE.ShaderMaterial({ vertexShader: HEX_VERTEX, fragmentShader: HEX_FRAGMENT, uniforms, defines, side });
+        const m = new THREE.ShaderMaterial({
+          vertexShader: HEX_VERTEX,
+          fragmentShader: HEX_FRAGMENT,
+          uniforms,
+          defines,
+          side,
+        });
         this.materials.push(m);
         return m;
       };
       const main = make({});
       this.mains.push(main);
-      return { main, reflect: make({ REFLECT: 1 }, THREE.BackSide), depth: make({ DEPTH: 1 }, THREE.BackSide), mask: make({ MASK: 1 }), pick: make({ PICK: 1 }) };
+      return {
+        main,
+        reflect: make({ REFLECT: 1 }, THREE.BackSide),
+        depth: make({ DEPTH: 1 }, THREE.BackSide),
+        mask: make({ MASK: 1 }),
+        pick: make({ PICK: 1 }),
+      };
     };
     const hexVariants = variantsOf(u);
     const top = this.scale * 6;
     for (let from = 0; from < n; from += CHUNK) {
       const to = Math.min(n, from + CHUNK);
-      const geometry = instanced(prism, to - from, { iCell: [cell.subarray(from * 4, to * 4), 4, false], iInfo: [info.subarray(from * 4, to * 4), 4, false], iNow: [now.subarray(from * 3, to * 3), 3, true], iWas: [was.subarray(from * 2, to * 2), 2, true], iEdge: [edge.subarray(from, to), 1, true] });
+      const geometry = instanced(prism, to - from, {
+        iCell: [cell.subarray(from * 4, to * 4), 4, false],
+        iInfo: [info.subarray(from * 4, to * 4), 4, false],
+        iNow: [now.subarray(from * 3, to * 3), 3, true],
+        iWas: [was.subarray(from * 2, to * 2), 2, true],
+        iEdge: [edge.subarray(from, to), 1, true],
+      });
       let minX = Infinity;
       let maxX = -Infinity;
       let minZ = Infinity;
@@ -278,7 +395,10 @@ export class AtlasRenderer {
         minZ = Math.min(minZ, s.z[i] as number);
         maxZ = Math.max(maxZ, s.z[i] as number);
       }
-      const sphere = new THREE.Sphere(new THREE.Vector3((minX + maxX) / 2, top / 2 - DEEP / 2, (minZ + maxZ) / 2), Math.hypot(maxX - minX + 2, maxZ - minZ + 2, top + DEEP) / 2);
+      const sphere = new THREE.Sphere(
+        new THREE.Vector3((minX + maxX) / 2, top / 2 - DEEP / 2, (minZ + maxZ) / 2),
+        Math.hypot(maxX - minX + 2, maxZ - minZ + 2, top + DEEP) / 2,
+      );
       geometry.boundingSphere = sphere;
       const mesh = new THREE.Mesh(geometry, hexVariants.main);
       this.variants.set(mesh, hexVariants);
@@ -296,27 +416,59 @@ export class AtlasRenderer {
 
     const b = s.bounds;
     const area = s.area;
-    this.seabedUniforms = { ...this.shared, tLand: { value: null }, uArea: { value: new THREE.Vector4(...area) }, uDeep: { value: DEEP }, uSand: { value: new THREE.Color() }, uSeabed: { value: new THREE.Color() } };
+    this.seabedUniforms = {
+      ...this.shared,
+      tLand: { value: null },
+      uArea: { value: new THREE.Vector4(...area) },
+      uDeep: { value: DEEP },
+      uSand: { value: new THREE.Color() },
+      uSeabed: { value: new THREE.Color() },
+    };
     const seabed = (far: boolean) => {
-      const m = new THREE.ShaderMaterial({ vertexShader: SEABED_VERTEX, fragmentShader: SEABED_FRAGMENT, uniforms: this.seabedUniforms, defines: far ? { FAR: 1 } : {} });
+      const m = new THREE.ShaderMaterial({
+        vertexShader: SEABED_VERTEX,
+        fragmentShader: SEABED_FRAGMENT,
+        uniforms: this.seabedUniforms,
+        defines: far ? { FAR: 1 } : {},
+      });
       this.materials.push(m);
       this.mains.push(m);
       return m;
     };
     const span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
-    const grid = new THREE.Mesh(groundGrid(area, 192, Math.max(16, Math.round((192 * area[3]) / Math.max(1, area[2])))), seabed(false));
+    const grid = new THREE.Mesh(
+      groundGrid(area, 192, Math.max(16, Math.round((192 * area[3]) / Math.max(1, area[2])))),
+      seabed(false),
+    );
     grid.frustumCulled = false;
     const outer = span * 12 + 4000;
-    const far = new THREE.Mesh(groundGrid([area[0] + area[2] / 2 - outer / 2, area[1] + area[3] / 2 - outer / 2, outer, outer], 1, 1), seabed(true));
+    const far = new THREE.Mesh(
+      groundGrid(
+        [area[0] + area[2] / 2 - outer / 2, area[1] + area[3] / 2 - outer / 2, outer, outer],
+        1,
+        1,
+      ),
+      seabed(true),
+    );
     far.frustumCulled = false;
     far.renderOrder = -1;
     this.floor = [grid, far];
 
     const poleGeometry = new THREE.BufferGeometry();
-    poleGeometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(BEACONS * 6), 3).setUsage(THREE.DynamicDrawUsage));
-    poleGeometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(BEACONS * 6), 3).setUsage(THREE.DynamicDrawUsage));
+    poleGeometry.setAttribute(
+      "position",
+      new THREE.BufferAttribute(new Float32Array(BEACONS * 6), 3).setUsage(THREE.DynamicDrawUsage),
+    );
+    poleGeometry.setAttribute(
+      "color",
+      new THREE.BufferAttribute(new Float32Array(BEACONS * 6), 3).setUsage(THREE.DynamicDrawUsage),
+    );
     poleGeometry.setDrawRange(0, 0);
-    const poleMaterial = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.7 });
+    const poleMaterial = new THREE.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.7,
+    });
     this.materials.push(poleMaterial);
     this.poles = new THREE.LineSegments(poleGeometry, poleMaterial);
     this.poles.frustumCulled = false;
@@ -336,12 +488,34 @@ export class AtlasRenderer {
       uCaustics: { value: 1 },
       uWaves: { value: 1 },
     };
-    this.pipeline = new Pipeline({ gl: o.gl, camera: o.camera, scenes: { world: this.world, overlay: this.overlay, floor: this.floor, variant: (v) => this.variant(v) }, area, detail: o.detail, water: this.waterUniforms, shadow: this.shadow });
+    this.pipeline = new Pipeline({
+      gl: o.gl,
+      camera: o.camera,
+      scenes: {
+        world: this.world,
+        overlay: this.overlay,
+        floor: this.floor,
+        variant: (v) => this.variant(v),
+      },
+      area,
+      detail: o.detail,
+      water: this.waterUniforms,
+      shadow: this.shadow,
+    });
     this.seabedUniforms.tLand!.value = this.pipeline.landTexture;
     this.applyShadows();
 
     const start = o.initial ? clampCam(o.initial, b, this.aspect, this.view.top) : this.rest();
-    this.control = new MapCamera(start, () => b, () => this.aspect, () => this.view.top, () => (this.restDist > 0 ? Math.max(this.restDist * 1.6, fitDistance(b, this.aspect, EL_REST) * 1.2) : undefined));
+    this.control = new MapCamera(
+      start,
+      () => b,
+      () => this.aspect,
+      () => this.view.top,
+      () =>
+        this.restDist > 0
+          ? Math.max(this.restDist * 1.6, fitDistance(b, this.aspect, EL_REST) * 1.2)
+          : undefined,
+    );
     this.buildLabels();
     this.unlisten = this.listen();
     place(this.camera, this.control.cam);
@@ -355,7 +529,10 @@ export class AtlasRenderer {
       fly: (x, z, radius) => {
         this.resting = false;
         const fit = fitDistance(b, this.aspect, EL_REST);
-        const dist = Math.max(Math.min(45, fit * 0.6), Math.min(fit, (radius * 2.4) / Math.tan(((FOV / 2) * Math.PI) / 180) / 1.8));
+        const dist = Math.max(
+          Math.min(45, fit * 0.6),
+          Math.min(fit, (radius * 2.4) / Math.tan(((FOV / 2) * Math.PI) / 180) / 1.8),
+        );
         this.control.fly({ x, z: z + 1, dist }, this.view.reduced ? 0 : 0.85);
         this.wake();
       },
@@ -442,7 +619,15 @@ export class AtlasRenderer {
   }
 
   private rest(): Cam {
-    const c = fitted(restingCam(this.summary.bounds, this.width, this.height, this.view.top, this.view.insets), this.camera, this.cells, this.scale * 1.6, this.width, this.height, this.view.insets);
+    const c = fitted(
+      restingCam(this.summary.bounds, this.width, this.height, this.view.top, this.view.insets),
+      this.camera,
+      this.cells,
+      this.scale * 1.6,
+      this.width,
+      this.height,
+      this.view.insets,
+    );
     this.restDist = c.dist;
     return c;
   }
@@ -478,10 +663,15 @@ export class AtlasRenderer {
     u.uSelected!.value = v.selected ?? -10;
     u.uFlat!.value = v.top ? 0.7 : 0;
     if (this.look && was.soloSlot !== v.soloSlot) this.setLook(this.look);
-    const moved = was.insets.top !== v.insets.top || was.insets.bottom !== v.insets.bottom || was.insets.left !== v.insets.left || was.insets.right !== v.insets.right;
+    const moved =
+      was.insets.top !== v.insets.top ||
+      was.insets.bottom !== v.insets.bottom ||
+      was.insets.left !== v.insets.left ||
+      was.insets.right !== v.insets.right;
     if (this.control && was.top !== v.top) this.control.fly(this.rest(), 0);
     else if (moved) this.refit();
-    if (was.focus?.[0] !== v.focus?.[0] || was.focus?.[1] !== v.focus?.[1]) this.pointer.dirty = true;
+    if (was.focus?.[0] !== v.focus?.[0] || was.focus?.[1] !== v.focus?.[1])
+      this.pointer.dirty = true;
     this.dirty = true;
     this.wake();
   }
@@ -490,9 +680,16 @@ export class AtlasRenderer {
     this.look = look;
     const u = this.uniforms;
     const night = look.night;
-    const slots = [...look.slots, look.other, look.sand, look.slots[this.view.soloSlot ?? 0] ?? look.other];
-    const set = (name: string, list: Rgb[]) => list.forEach((c, i) => (u[name]!.value as THREE.Color[])[i]?.copy(colourOf(c)));
-    const colour = (target: { value: unknown }, c: Rgb, k = 1) => (target.value as THREE.Color).copy(colourOf(c)).multiplyScalar(k);
+    const slots = [
+      ...look.slots,
+      look.other,
+      look.sand,
+      look.slots[this.view.soloSlot ?? 0] ?? look.other,
+    ];
+    const set = (name: string, list: Rgb[]) =>
+      list.forEach((c, i) => (u[name]!.value as THREE.Color[])[i]?.copy(colourOf(c)));
+    const colour = (target: { value: unknown }, c: Rgb, k = 1) =>
+      (target.value as THREE.Color).copy(colourOf(c)).multiplyScalar(k);
     set("uSlots", slots);
     set("uRoles", look.roles);
     set("uLangs", look.languages);
@@ -532,14 +729,19 @@ export class AtlasRenderer {
   private buildLabels(): void {
     const layer = this.layers.labels;
     layer.replaceChildren();
-    const regions = [...this.summary.regions].sort((a, b) => Number(b.island) - Number(a.island) || b.files - a.files);
+    const regions = [...this.summary.regions].sort(
+      (a, b) => Number(b.island) - Number(a.island) || b.files - a.files,
+    );
     this.labels = regions.map((region) => {
       const el = document.createElement("button");
       el.type = "button";
       el.className = `pointer-events-auto absolute top-0 left-0 max-w-48 cursor-pointer truncate rounded-full border-0 whitespace-nowrap will-change-transform ${region.island ? "bg-surface/85 px-2.5 py-0.5 type-label text-primary shadow-(--shadow-sm) backdrop-blur-sm" : "bg-surface/60 px-2 py-px type-caption text-primary backdrop-blur-sm"}`;
       el.textContent = region.name;
       el.title = `${region.path}/ · ${region.files.toLocaleString("en-US")} files ever`;
-      el.setAttribute("aria-label", `${region.path || region.name}: ${region.files.toLocaleString("en-US")} files ever. Fly there.`);
+      el.setAttribute(
+        "aria-label",
+        `${region.path || region.name}: ${region.files.toLocaleString("en-US")} files ever. Fly there.`,
+      );
       el.style.visibility = "hidden";
       el.tabIndex = region.island ? 0 : -1;
       el.addEventListener("click", () => this.hooks.onFolder(region.folder));
@@ -571,7 +773,10 @@ export class AtlasRenderer {
       travelled = 0;
       mode = e.button === 2 || e.ctrlKey || e.altKey ? "orbit" : "pan";
       if (pointers.size === 2) {
-        const [a, b] = [...pointers.values()] as [{ x: number; y: number }, { x: number; y: number }];
+        const [a, b] = [...pointers.values()] as [
+          { x: number; y: number },
+          { x: number; y: number },
+        ];
         pinch = Math.hypot(a.x - b.x, a.y - b.y);
         angle = Math.atan2(b.y - a.y, b.x - a.x);
       }
@@ -593,7 +798,10 @@ export class AtlasRenderer {
       travelled += Math.abs(dx) + Math.abs(dy);
       if (travelled > 3) this.resting = false;
       if (pointers.size >= 2) {
-        const [a, b] = [...pointers.values()] as [{ x: number; y: number }, { x: number; y: number }];
+        const [a, b] = [...pointers.values()] as [
+          { x: number; y: number },
+          { x: number; y: number },
+        ];
         const gap = Math.hypot(a.x - b.x, a.y - b.y);
         const ang = Math.atan2(b.y - a.y, b.x - a.x);
         if (pinch > 0) this.control.zoom(pinch / Math.max(1, gap), null);
@@ -693,7 +901,12 @@ export class AtlasRenderer {
     const clock = this.clock.current;
     const wall = performance.now() / 1000;
     this.updateBeacons(f.beacons);
-    if (clock.playing && prev && !this.view.reduced && wall > this.sweep.start + SWEEP_SECONDS * 0.8) {
+    if (
+      clock.playing &&
+      prev &&
+      !this.view.reduced &&
+      wall > this.sweep.start + SWEEP_SECONDS * 0.8
+    ) {
       const rel = s.releases;
       let last = -1;
       for (let i = 0; i < rel.time.length; i++) {
@@ -702,7 +915,12 @@ export class AtlasRenderer {
       }
       if (last >= 0) {
         this.startSweep(wall);
-        this.hooks.onCaption({ key: ++this.captionKey, text: rel.names[last] ?? "", detail: "released", until: wall + 2.4 });
+        this.hooks.onCaption({
+          key: ++this.captionKey,
+          text: rel.names[last] ?? "",
+          detail: "released",
+          until: wall + 2.4,
+        });
       }
     }
     if (clock.playing) this.flashUntil = wall + 0.8;
@@ -715,7 +933,12 @@ export class AtlasRenderer {
     const dx = Math.cos(az);
     const dz = -Math.sin(az);
     const b = this.summary.bounds;
-    const ps = [b.minX * dx + b.minZ * dz, b.maxX * dx + b.minZ * dz, b.minX * dx + b.maxZ * dz, b.maxX * dx + b.maxZ * dz];
+    const ps = [
+      b.minX * dx + b.minZ * dz,
+      b.maxX * dx + b.minZ * dz,
+      b.minX * dx + b.maxZ * dz,
+      b.maxX * dx + b.maxZ * dz,
+    ];
     this.sweep = { start: wall, dx, dz, min: Math.min(...ps), max: Math.max(...ps) };
   }
 
@@ -772,7 +995,8 @@ export class AtlasRenderer {
       if (!el) {
         el = document.createElement("button");
         el.type = "button";
-        el.className = "pointer-events-auto absolute top-0 left-0 flex size-8 cursor-pointer items-center justify-center overflow-hidden rounded-full border-2 bg-surface p-0 type-caption font-semibold text-primary shadow-(--shadow-md) will-change-transform";
+        el.className =
+          "pointer-events-auto absolute top-0 left-0 flex size-8 cursor-pointer items-center justify-center overflow-hidden rounded-full border-2 bg-surface p-0 type-caption font-semibold text-primary shadow-(--shadow-md) will-change-transform";
         const who = this.hooks.avatars(p);
         el.setAttribute("aria-label", `${who.name}: show only the files they hold`);
         el.title = who.name;
@@ -844,7 +1068,8 @@ export class AtlasRenderer {
     }
     const lo = Math.min(was?.[0] ?? Infinity, next?.[0] ?? Infinity);
     const hi = Math.max(was?.[1] ?? -Infinity, next?.[1] ?? -Infinity);
-    for (const c of this.chunks) if (c.from < hi && c.from + c.count > lo) attr(c.geometry, "iEdge").needsUpdate = true;
+    for (const c of this.chunks)
+      if (c.from < hi && c.from + c.count > lo) attr(c.geometry, "iEdge").needsUpdate = true;
   }
 
   private setHovered(t: Target | null): void {
@@ -853,7 +1078,8 @@ export class AtlasRenderer {
     const u = this.uniforms;
     u.uHover!.value = t?.kind === "file" ? t.rank : -10;
     const f = this.summary.folders;
-    const next: [number, number] | null = t?.kind === "folder" ? [f.from[t.folder] as number, f.to[t.folder] as number] : null;
+    const next: [number, number] | null =
+      t?.kind === "folder" ? [f.from[t.folder] as number, f.to[t.folder] as number] : null;
     if (next || this.region) {
       this.outline(this.region, next, u.uNow!.value as number);
       if (next) {
@@ -884,7 +1110,11 @@ export class AtlasRenderer {
       if (focus && from <= focus[0] && to >= focus[1]) continue;
       if ((f.radius[d] as number) * unit <= limit) return { kind: "folder", folder: d };
     }
-    const deepest = chain.find((d) => (f.to[d] as number) - (f.from[d] as number) >= 2 && !(focus && (f.from[d] as number) <= focus[0] && (f.to[d] as number) >= focus[1]));
+    const deepest = chain.find(
+      (d) =>
+        (f.to[d] as number) - (f.from[d] as number) >= 2 &&
+        !(focus && (f.from[d] as number) <= focus[0] && (f.to[d] as number) >= focus[1]),
+    );
     return deepest === undefined ? { kind: "file", rank } : { kind: "folder", folder: deepest };
   }
 
@@ -897,7 +1127,12 @@ export class AtlasRenderer {
       rects: root
         ? [...root.querySelectorAll("[data-atlas-cover]")].map((e) => {
             const r = e.getBoundingClientRect();
-            return [r.left - base.left, r.top - base.top, r.right - base.left, r.bottom - base.top] as [number, number, number, number];
+            return [
+              r.left - base.left,
+              r.top - base.top,
+              r.right - base.left,
+              r.bottom - base.top,
+            ] as [number, number, number, number];
           })
         : [],
     };
@@ -909,7 +1144,11 @@ export class AtlasRenderer {
 
   private screen(x: number, y: number, z: number): { x: number; y: number; behind: boolean } {
     this.projected.set(x, y, z).project(this.camera);
-    return { x: (this.projected.x * 0.5 + 0.5) * this.width, y: (-this.projected.y * 0.5 + 0.5) * this.height, behind: this.projected.z > 1 };
+    return {
+      x: (this.projected.x * 0.5 + 0.5) * this.width,
+      y: (-this.projected.y * 0.5 + 0.5) * this.height,
+      behind: this.projected.z > 1,
+    };
   }
 
   private placeBeacons(dt: number): boolean {
@@ -939,14 +1178,25 @@ export class AtlasRenderer {
         pos.setXYZ(k * 2 + 1, s.x, BEACON_HEIGHT, s.z);
         col.setXYZ(k * 2, c[0] * 0.4, c[1] * 0.4, c[2] * 0.4);
         col.setXYZ(k * 2 + 1, c[0], c[1], c[2]);
-        spots[k]?.set(s.x, s.z, reach, (0.3 + 0.45 * Math.min(1, Math.log2(1 + s.b.commits) / 6)) * (night ? 1.5 : 1));
+        spots[k]?.set(
+          s.x,
+          s.z,
+          reach,
+          (0.3 + 0.45 * Math.min(1, Math.log2(1 + s.b.commits) / 6)) * (night ? 1.5 : 1),
+        );
         tints[k]?.copy(colourOf(c));
         k++;
       }
       const el = this.beaconEls.get(person);
       if (!el) continue;
       const p = this.screen(s.x, BEACON_HEIGHT, s.z);
-      const off = p.behind || p.x < -40 || p.x > this.width + 40 || p.y < -40 || p.y > this.height + 40 || this.covered([p.x - 16, p.y - 32, p.x + 16, p.y]);
+      const off =
+        p.behind ||
+        p.x < -40 ||
+        p.x > this.width + 40 ||
+        p.y < -40 ||
+        p.y > this.height + 40 ||
+        this.covered([p.x - 16, p.y - 32, p.x + 16, p.y]);
       show(el, !off, `translate(${Math.round(p.x - 16)}px, ${Math.round(p.y - 32)}px)`);
       if (!off) this.beaconBoxes.push([p.x - 16, p.y - 32, p.x + 16, p.y]);
     }
@@ -975,12 +1225,17 @@ export class AtlasRenderer {
 
   private placeLabels(): void {
     const placed: [number, number, number, number][] = [...this.covers.rects, ...this.beaconBoxes];
-    const pxPerUnit = this.height / (2 * this.control.cam.dist * Math.tan(((FOV / 2) * Math.PI) / 180));
+    const pxPerUnit =
+      this.height / (2 * this.control.cam.dist * Math.tan(((FOV / 2) * Math.PI) / 180));
     let shown = 0;
     for (const { region, el } of this.labels) {
       const focused = document.activeElement === el;
       const radiusPx = region.radius * pxPerUnit;
-      const wanted = el.dataset.state !== "unborn" && (region.island ? radiusPx > 18 : radiusPx > 70 && region.depth <= 4 && el.dataset.state !== "sunk");
+      const wanted =
+        el.dataset.state !== "unborn" &&
+        (region.island
+          ? radiusPx > 18
+          : radiusPx > 70 && region.depth <= 4 && el.dataset.state !== "sunk");
       if (!focused && (!wanted || shown > 60)) {
         show(el, false);
         continue;
@@ -992,8 +1247,20 @@ export class AtlasRenderer {
       }
       const w = Math.min(192, (region.island ? 9 : 7) * (el.textContent?.length ?? 4) + 16);
       const h = region.island ? 22 : 18;
-      const box: [number, number, number, number] = [p.x - w / 2, p.y - h / 2, p.x + w / 2, p.y + h / 2];
-      const clash = box[0] < 4 || box[2] > this.width - 4 || box[1] < 4 || box[3] > this.height - 4 || placed.some((o) => box[0] < o[2] + 4 && box[2] > o[0] - 4 && box[1] < o[3] + 2 && box[3] > o[1] - 2);
+      const box: [number, number, number, number] = [
+        p.x - w / 2,
+        p.y - h / 2,
+        p.x + w / 2,
+        p.y + h / 2,
+      ];
+      const clash =
+        box[0] < 4 ||
+        box[2] > this.width - 4 ||
+        box[1] < 4 ||
+        box[3] > this.height - 4 ||
+        placed.some(
+          (o) => box[0] < o[2] + 4 && box[2] > o[0] - 4 && box[1] < o[3] + 2 && box[3] > o[1] - 2,
+        );
       if (clash && !focused) {
         show(el, false);
         continue;
@@ -1007,14 +1274,22 @@ export class AtlasRenderer {
   private pick(wall: number, flying: boolean): void {
     const pt = this.pointer;
     const clock = this.clock.current;
-    if (!pt.inside || !(pt.dirty || ((flying || clock.playing) && wall - this.lastPick > 0.15))) return;
+    if (!pt.inside || !(pt.dirty || ((flying || clock.playing) && wall - this.lastPick > 0.15)))
+      return;
     pt.dirty = false;
     this.lastPick = wall;
     const gl = this.gl;
     const dpr = gl.getPixelRatio();
     this.variant("pick");
     for (const o of this.floor) o.visible = false;
-    this.camera.setViewOffset(this.width * dpr, this.height * dpr, Math.round(pt.x * dpr), Math.round(pt.y * dpr), 1, 1);
+    this.camera.setViewOffset(
+      this.width * dpr,
+      this.height * dpr,
+      Math.round(pt.x * dpr),
+      Math.round(pt.y * dpr),
+      1,
+      1,
+    );
     gl.setRenderTarget(this.pickTarget);
     gl.setClearColor(0x000000, 0);
     gl.clear();
@@ -1024,7 +1299,11 @@ export class AtlasRenderer {
     for (const o of this.floor) o.visible = true;
     this.variant("main");
     gl.readRenderTargetPixels(this.pickTarget, 0, 0, 1, 1, this.pixel);
-    const id = (this.pixel[0] as number) + (this.pixel[1] as number) * 256 + (this.pixel[2] as number) * 65536 - 1;
+    const id =
+      (this.pixel[0] as number) +
+      (this.pixel[1] as number) * 256 +
+      (this.pixel[2] as number) * 65536 -
+      1;
     const rank = id >= 0 && id < this.summary.count ? id : null;
     const target = rank === null ? null : this.targetOf(rank);
     this.setHovered(target);
@@ -1063,25 +1342,43 @@ export class AtlasRenderer {
     u.uRise!.value = reduced ? 0 : clock.playing ? Math.max(0.02, speedWeeks * 0.45) : 0;
     u.uFlashSpan!.value = Math.max(0.05, Math.min(26, speedWeeks * 0.6));
     const flashing = wall < this.flashUntil;
-    u.uFlashGain!.value = reduced ? 0 : clock.playing ? 1 : flashing ? Math.max(0, (this.flashUntil - wall) / 0.8) : 0;
+    u.uFlashGain!.value = reduced
+      ? 0
+      : clock.playing
+        ? 1
+        : flashing
+          ? Math.max(0, (this.flashUntil - wall) / 0.8)
+          : 0;
     const blend = Math.min(1, (wall - this.blendStart) / (reduced ? 0.001 : 0.22));
     u.uBlend!.value = blend;
     const regionTarget = this.region ? 1 : 0;
     const regionMoving = this.regionMix !== regionTarget;
-    this.regionMix = reduced ? regionTarget : regionTarget > this.regionMix ? Math.min(1, this.regionMix + dt * 7) : Math.max(0, this.regionMix - dt * 7);
+    this.regionMix = reduced
+      ? regionTarget
+      : regionTarget > this.regionMix
+        ? Math.min(1, this.regionMix + dt * 7)
+        : Math.max(0, this.regionMix - dt * 7);
     u.uRegionMix!.value = this.regionMix;
     const sweepAt = (wall - this.sweep.start) / SWEEP_SECONDS;
     const sweeping = sweepAt >= 0 && sweepAt < 1;
     const sw = u.uSweep!.value as THREE.Vector4;
     if (sweeping) {
       const width = Math.max(5, (this.sweep.max - this.sweep.min) * 0.05);
-      sw.set(this.sweep.min - width * 2 + (this.sweep.max - this.sweep.min + width * 4) * sweepAt, this.sweep.dx, this.sweep.dz, width);
+      sw.set(
+        this.sweep.min - width * 2 + (this.sweep.max - this.sweep.min + width * 4) * sweepAt,
+        this.sweep.dx,
+        this.sweep.dz,
+        width,
+      );
     } else sw.w = 0;
     const fit = fitDistance(s.bounds, this.aspect, EL_REST);
     const dist = this.control.cam.dist;
     this.waterUniforms.uFogNear!.value = dist * 1.1 + fit * 0.2;
     this.waterUniforms.uFogFar!.value = dist * 3.2 + fit * 0.6;
-    this.viewProjection.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
+    this.viewProjection.multiplyMatrices(
+      this.camera.projectionMatrix,
+      this.camera.matrixWorldInverse,
+    );
     this.frustum.setFromProjectionMatrix(this.viewProjection);
     let visible = 0;
     for (const c of this.chunks) if (this.frustum.intersectsSphere(c.sphere)) visible += c.count;
@@ -1093,10 +1390,20 @@ export class AtlasRenderer {
     this.placePin(nowWeeks);
     this.placeLabels();
     this.pick(wall, flying);
-    const camMoved = !this.lastView.equals(this.camera.matrixWorld) || !this.lastProjection.equals(this.camera.projectionMatrix);
+    const camMoved =
+      !this.lastView.equals(this.camera.matrixWorld) ||
+      !this.lastProjection.equals(this.camera.projectionMatrix);
     this.lastView.copy(this.camera.matrixWorld);
     this.lastProjection.copy(this.camera.projectionMatrix);
-    const animating = flying || clock.playing || blend < 1 || flashing || sweeping || moving || regionMoving || changedNow;
+    const animating =
+      flying ||
+      clock.playing ||
+      blend < 1 ||
+      flashing ||
+      sweeping ||
+      moving ||
+      regionMoving ||
+      changedNow;
     const dirty = this.dirty || camMoved || animating;
     const fps = this.pipeline.fps;
     if (!dirty && fps > 0 && wall - this.lastDraw < 1 / fps) return true;
@@ -1105,8 +1412,18 @@ export class AtlasRenderer {
     const cz = (b.minZ + b.maxZ) / 2;
     const whole = Math.hypot(b.maxX - b.minX, b.maxZ - b.minZ) / 2 + 4;
     const half = Math.min(whole, Math.max(16, dist * 0.85));
-    const centre = half >= whole ? new THREE.Vector3(cx, 0, cz) : new THREE.Vector3(this.control.cam.x, 0, this.control.cam.z);
-    this.pipeline.render(dt, { dirty, time: reduced ? 0 : wall % 3600, shadowCentre: centre, shadowHalf: half, shadowHeight: this.scale * 6, sun: SUN });
+    const centre =
+      half >= whole
+        ? new THREE.Vector3(cx, 0, cz)
+        : new THREE.Vector3(this.control.cam.x, 0, this.control.cam.z);
+    this.pipeline.render(dt, {
+      dirty,
+      time: reduced ? 0 : wall % 3600,
+      shadowCentre: centre,
+      shadowHalf: half,
+      shadowHeight: this.scale * 6,
+      sun: SUN,
+    });
     this.dirty = false;
     this.lastDraw = wall;
     this.watch(dt, wall);

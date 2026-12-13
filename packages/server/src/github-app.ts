@@ -33,7 +33,11 @@ function asApp(app: GitHubApp, path: string, init: RequestInit = {}): Promise<Re
 }
 
 /** The GitHub App installation that may read a repository, if any. */
-export async function installationOf(app: GitHubApp | null, owner: string, name: string): Promise<number | null> {
+export async function installationOf(
+  app: GitHubApp | null,
+  owner: string,
+  name: string,
+): Promise<number | null> {
   if (!app?.appId || !app.privateKey) return null;
   const answer = await asApp(app, `/repos/${owner}/${name}/installation`);
   if (!answer.ok) return null;
@@ -41,10 +45,17 @@ export async function installationOf(app: GitHubApp | null, owner: string, name:
 }
 
 /** A one-hour token that can only read one repository. */
-export async function installationToken(app: GitHubApp, installation: number, name: string): Promise<string | null> {
+export async function installationToken(
+  app: GitHubApp,
+  installation: number,
+  name: string,
+): Promise<string | null> {
   const answer = await asApp(app, `/app/installations/${installation}/access_tokens`, {
     method: "POST",
-    body: JSON.stringify({ repositories: [name], permissions: { contents: "read", metadata: "read" } }),
+    body: JSON.stringify({
+      repositories: [name],
+      permissions: { contents: "read", metadata: "read" },
+    }),
   });
   if (!answer.ok) return null;
   return ((await answer.json()) as { token?: string }).token ?? null;
@@ -58,31 +69,54 @@ const REMINT_BEFORE = 35 * 60;
 const RETRY_AFTER = 5 * 60;
 
 async function mintPublic(app: GitHubApp, installation: number): Promise<Minted | null> {
-  const answer = await asApp(app, `/app/installations/${installation}/access_tokens`, { method: "POST", body: JSON.stringify({ permissions: { metadata: "read" } }) });
+  const answer = await asApp(app, `/app/installations/${installation}/access_tokens`, {
+    method: "POST",
+    body: JSON.stringify({ permissions: { metadata: "read" } }),
+  });
   if (!answer.ok) return null;
   const body = (await answer.json()) as { token?: string; expires_at?: string };
   if (!body.token) return null;
-  const until = body.expires_at ? Math.floor(Date.parse(body.expires_at) / 1000) : Math.floor(Date.now() / 1000) + 3600;
+  const until = body.expires_at
+    ? Math.floor(Date.parse(body.expires_at) / 1000)
+    : Math.floor(Date.now() / 1000) + 3600;
   for (let page = 1; page <= 10; page++) {
-    const listed = await fetch(`${app.api.replace(/\/$/, "")}/installation/repositories?per_page=100&page=${page}`, {
-      headers: { authorization: `Bearer ${body.token}`, accept: "application/vnd.github+json", "user-agent": "commitscape" },
-    });
+    const listed = await fetch(
+      `${app.api.replace(/\/$/, "")}/installation/repositories?per_page=100&page=${page}`,
+      {
+        headers: {
+          authorization: `Bearer ${body.token}`,
+          accept: "application/vnd.github+json",
+          "user-agent": "commitscape",
+        },
+      },
+    );
     if (!listed.ok) return null;
-    const { repositories = [] } = (await listed.json()) as { repositories?: { private?: boolean }[] };
-    if (repositories.some((r) => r.private)) throw new Error("the Site's installation can read a private repository; give it public repositories only");
+    const { repositories = [] } = (await listed.json()) as {
+      repositories?: { private?: boolean }[];
+    };
+    if (repositories.some((r) => r.private))
+      throw new Error(
+        "the Site's installation can read a private repository; give it public repositories only",
+      );
     if (repositories.length < 100) break;
   }
   return { token: body.token, until };
 }
 
 /** The Site's own GitHub token: minted from the App's home installation and renewed before it expires, refused if that installation can read anything private; `fallback` (a token with no scopes) when there is no installation. */
-export function siteToken(app: GitHubApp | null, installation: number | null, fallback: string | undefined, log: (line: string) => void = console.log): SiteToken {
+export function siteToken(
+  app: GitHubApp | null,
+  installation: number | null,
+  fallback: string | undefined,
+  log: (line: string) => void = console.log,
+): SiteToken {
   if (!app || !installation) return { current: () => fallback, ready: async () => fallback };
   let minted: Minted | null = null;
   let minting: Promise<void> | null = null;
   let failedAt = 0;
   const nowS = () => Math.floor(Date.now() / 1000);
-  const fresh = () => (!!minted && minted.until - nowS() > REMINT_BEFORE) || nowS() - failedAt < RETRY_AFTER;
+  const fresh = () =>
+    (!!minted && minted.until - nowS() > REMINT_BEFORE) || nowS() - failedAt < RETRY_AFTER;
   const failed = (line: string) => {
     failedAt = nowS();
     log(`site token: ${line}`);
@@ -114,7 +148,11 @@ const REPO_TOKEN_FOR = 50 * 60;
 const repoTokens = new Map<string, Minted>();
 
 /** An installation token for one repository, reused until ten minutes before it expires. */
-export async function repoToken(app: GitHubApp, installation: number, name: string): Promise<string | null> {
+export async function repoToken(
+  app: GitHubApp,
+  installation: number,
+  name: string,
+): Promise<string | null> {
   const key = `${app.appId}:${installation}:${name}`;
   const nowS = Math.floor(Date.now() / 1000);
   const kept = repoTokens.get(key);

@@ -1,8 +1,23 @@
-import { reportSource, type Affiliation, type DataSource, type Lookup, type MonthCount, type Report, type Responses, type Vitals, type VitalsStatus } from "@commitscape/data";
+import {
+  reportSource,
+  type Affiliation,
+  type DataSource,
+  type Lookup,
+  type MonthCount,
+  type Report,
+  type Responses,
+  type Vitals,
+  type VitalsStatus,
+} from "@commitscape/data";
 import { sectionOf, type Answer } from "../data";
 import { compact, duration, grouped } from "../format";
 
-export type CompareEntry = { name: string; source: DataSource | null; lookup?: Lookup; href?: string | null };
+export type CompareEntry = {
+  name: string;
+  source: DataSource | null;
+  lookup?: Lookup;
+  href?: string | null;
+};
 
 export const VITALS = "/api/vitals";
 export const AFFILIATION = "/api/affiliation";
@@ -14,15 +29,36 @@ export const ASKING = "Asking GitHub…";
 export const NOT_ASKED = "GitHub was not asked";
 export const NOT_HELD = "Not in this Report";
 
-export type Got<T> = { state: "loading" } | { state: "gathering" } | { state: "missing" } | { state: "error"; error: string } | { state: "ok"; data: T };
+export type Got<T> =
+  | { state: "loading" }
+  | { state: "gathering" }
+  | { state: "missing" }
+  | { state: "error"; error: string }
+  | { state: "ok"; data: T };
 
-export type Column = { absent: string | null; reading?: boolean; vitals: Got<Vitals>; affiliation: Got<Affiliation>; responses: Got<Responses> };
+export type Column = {
+  absent: string | null;
+  reading?: boolean;
+  vitals: Got<Vitals>;
+  affiliation: Got<Affiliation>;
+  responses: Got<Responses>;
+};
 
-export type Cell = { kind: "loading" } | { kind: "note"; words: string } | { kind: "value"; text: string; aux?: string; n: number | null };
+export type Cell =
+  | { kind: "loading" }
+  | { kind: "note"; words: string }
+  | { kind: "value"; text: string; aux?: string; n: number | null };
 
 export type Scale = "max" | "share" | "none";
 
-export type Measure = { key: string; label: string; about: string; scale: Scale; flag?: "gone"; cells: Cell[] };
+export type Measure = {
+  key: string;
+  label: string;
+  about: string;
+  scale: Scale;
+  flag?: "gone";
+  cells: Cell[];
+};
 
 export type MeasureGroup = { title: string; measures: Measure[] };
 
@@ -46,7 +82,8 @@ export function absentOf(lookup: Lookup | undefined): string {
   if (!lookup) return NOT_HELD;
   if (lookup.status === "not_found") return "Not found";
   if (lookup.status === "private") return "Private: the Site may not read it";
-  if (lookup.build?.state === "failed" && lookup.build.reason) return lookup.build.reason === "paused" ? "Builds are paused" : "Could not be read";
+  if (lookup.build?.state === "failed" && lookup.build.reason)
+    return lookup.build.reason === "paused" ? "Builds are paused" : "Could not be read";
   return READING;
 }
 
@@ -61,11 +98,17 @@ export function lastYearCommits(months: MonthCount[]): number {
 }
 
 /** Commits or people in the Window's months: the last one, three, twelve or all 24 of them; 90 days reads the Vitals' own count. */
-export function inWindow(vitals: Vitals, months: number, measure: "commits" | "people" = "commits"): number {
+export function inWindow(
+  vitals: Vitals,
+  months: number,
+  measure: "commits" | "people" = "commits",
+): number {
   if (months === 3 && measure === "commits") return vitals.trend.commits;
   if (months === 3) return vitals.trend.people;
   const last = vitals.months.slice(-months);
-  return measure === "commits" ? last.reduce((n, m) => n + m.commits, 0) : Math.max(0, ...last.map((m) => m.people));
+  return measure === "commits"
+    ? last.reduce((n, m) => n + m.commits, 0)
+    : Math.max(0, ...last.map((m) => m.people));
 }
 
 /** A duration in hours as "40 min", "19 h" or "3 days". */
@@ -77,9 +120,14 @@ export function hours(h: number): string {
 
 const percent = (n: number) => `${Math.round(n * 100)}%`;
 
-const fromVitals = (c: Column, f: (v: Vitals) => Cell): Cell => (c.vitals.state === "ok" ? f(c.vitals.data) : waiting(c.vitals, c.reading ? READING : NOT_HELD));
-const fromAffiliation = (c: Column, f: (a: Affiliation) => Cell): Cell => (c.affiliation.state === "ok" ? f(c.affiliation.data) : waiting(c.affiliation, c.reading ? READING : NOT_HELD));
-const fromResponses = (c: Column, f: (r: Responses) => Cell): Cell => (c.responses.state === "ok" ? f(c.responses.data) : waiting(c.responses, NOT_ASKED));
+const fromVitals = (c: Column, f: (v: Vitals) => Cell): Cell =>
+  c.vitals.state === "ok" ? f(c.vitals.data) : waiting(c.vitals, c.reading ? READING : NOT_HELD);
+const fromAffiliation = (c: Column, f: (a: Affiliation) => Cell): Cell =>
+  c.affiliation.state === "ok"
+    ? f(c.affiliation.data)
+    : waiting(c.affiliation, c.reading ? READING : NOT_HELD);
+const fromResponses = (c: Column, f: (r: Responses) => Cell): Cell =>
+  c.responses.state === "ok" ? f(c.responses.data) : waiting(c.responses, NOT_ASKED);
 
 function waiting(got: Got<unknown>, missing: string): Cell {
   if (got.state === "loading") return { kind: "loading" };
@@ -89,30 +137,66 @@ function waiting(got: Got<unknown>, missing: string): Cell {
 }
 
 const none = (aux?: string): Cell => ({ kind: "value", text: "–", aux, n: null });
-const count = (n: number | null, aux?: string): Cell => (n === null ? none(aux) : { kind: "value", text: grouped(n), aux, n });
-const share = (n: number | null, aux?: string): Cell => (n === null ? none(aux) : { kind: "value", text: percent(n), aux, n });
-const days = (n: number | null, aux?: string): Cell => (n === null ? none(aux) : { kind: "value", text: duration(n), aux, n });
-const timed = (h: number | null, aux?: string): Cell => (h === null ? none(aux) : { kind: "value", text: hours(h), aux, n: h });
+const count = (n: number | null, aux?: string): Cell =>
+  n === null ? none(aux) : { kind: "value", text: grouped(n), aux, n };
+const share = (n: number | null, aux?: string): Cell =>
+  n === null ? none(aux) : { kind: "value", text: percent(n), aux, n };
+const days = (n: number | null, aux?: string): Cell =>
+  n === null ? none(aux) : { kind: "value", text: duration(n), aux, n };
+const timed = (h: number | null, aux?: string): Cell =>
+  h === null ? none(aux) : { kind: "value", text: hours(h), aux, n: h };
 
-type Spec = { key: string; label: string; about: string; scale: Scale; flag?: "gone"; cell: (c: Column, first: boolean) => Cell };
+type Spec = {
+  key: string;
+  label: string;
+  about: string;
+  scale: Scale;
+  flag?: "gone";
+  cell: (c: Column, first: boolean) => Cell;
+};
 
 const GROUPS: { title: string; specs: Spec[] }[] = [
   {
     title: "Is it kept?",
     specs: [
-      { key: "maintainers", label: "Maintainers", about: "People with at least 3 commits in the last 90 days.", scale: "max", cell: (c) => fromVitals(c, (v) => count(v.maintainers.length)) },
-      { key: "bus", label: "Bus Factor", about: "The fewest people who made half the last year's commits.", scale: "max", cell: (c) => fromVitals(c, (v) => count(v.bus_factor, v.bus_factor === null ? "no commits in a year" : undefined)) },
-      { key: "people", label: "People in 90 days", about: "Everyone with a commit in the last 90 days.", scale: "max", cell: (c) => fromVitals(c, (v) => count(v.trend.people)) },
+      {
+        key: "maintainers",
+        label: "Maintainers",
+        about: "People with at least 3 commits in the last 90 days.",
+        scale: "max",
+        cell: (c) => fromVitals(c, (v) => count(v.maintainers.length)),
+      },
+      {
+        key: "bus",
+        label: "Bus Factor",
+        about: "The fewest people who made half the last year's commits.",
+        scale: "max",
+        cell: (c) =>
+          fromVitals(c, (v) =>
+            count(v.bus_factor, v.bus_factor === null ? "no commits in a year" : undefined),
+          ),
+      },
+      {
+        key: "people",
+        label: "People in 90 days",
+        about: "Everyone with a commit in the last 90 days.",
+        scale: "max",
+        cell: (c) => fromVitals(c, (v) => count(v.trend.people)),
+      },
       {
         key: "concentration",
         label: "Busiest 20% of files take",
-        about: "The share of the last year's changes to code files that the busiest 20% of them took.",
+        about:
+          "The share of the last year's changes to code files that the busiest 20% of them took.",
         scale: "share",
         cell: (c, first) =>
           fromVitals(c, (v) => {
             const k = (v as Partial<Vitals>).concentration;
             if (k === undefined) return { kind: "note", words: NOT_HELD };
-            return share(k?.share ?? null, k ? (first ? "of changes" : undefined) : "no code changed");
+            return share(
+              k?.share ?? null,
+              k ? (first ? "of changes" : undefined) : "no code changed",
+            );
           }),
       },
     ],
@@ -120,8 +204,21 @@ const GROUPS: { title: string; specs: Spec[] }[] = [
   {
     title: "Who holds the code",
     specs: [
-      { key: "lines", label: "Code lines", about: "Lines of Source at HEAD.", scale: "max", cell: (c) => fromVitals(c, (v) => ({ kind: "value", text: compact(v.code_lines), n: v.code_lines })) },
-      { key: "old", label: "Older than a year", about: "The share of Source lines in files whose Code Age is more than a year.", scale: "share", cell: (c) => fromVitals(c, (v) => share(v.older_than_year)) },
+      {
+        key: "lines",
+        label: "Code lines",
+        about: "Lines of Source at HEAD.",
+        scale: "max",
+        cell: (c) =>
+          fromVitals(c, (v) => ({ kind: "value", text: compact(v.code_lines), n: v.code_lines })),
+      },
+      {
+        key: "old",
+        label: "Older than a year",
+        about: "The share of Source lines in files whose Code Age is more than a year.",
+        scale: "share",
+        cell: (c) => fromVitals(c, (v) => share(v.older_than_year)),
+      },
       {
         key: "gone",
         label: "Main owner Gone",
@@ -132,21 +229,39 @@ const GROUPS: { title: string; specs: Spec[] }[] = [
           fromVitals(c, (v) => {
             const k = (v as Partial<Vitals>).knowledge;
             if (k === undefined) return { kind: "note", words: NOT_HELD };
-            return k.lines === 0 ? none("no code lines") : share(k.gone_share, first ? "of code lines" : undefined);
+            return k.lines === 0
+              ? none("no code lines")
+              : share(k.gone_share, first ? "of code lines" : undefined);
           }),
       },
       {
         key: "work",
         label: "Affiliation",
-        about: "By the address each person used most in the last year: company-led when one company's domain made half the commits.",
+        about:
+          "By the address each person used most in the last year: company-led when one company's domain made half the commits.",
         scale: "none",
         cell: (c) =>
           fromAffiliation(c, (a) => {
             const top = a.domains[0];
             if (a.commits === 0) return none("no commits in a year");
-            if (a.lead) return { kind: "value", text: `Company-led, ${a.lead}${top ? ` ${percent(top.share)}` : ""}`, n: null };
-            if (a.domains.length === 0) return { kind: "value", text: "Community", aux: `${percent(a.personal_commits / a.commits)} from personal addresses`, n: null };
-            return { kind: "value", text: `Community, ${a.domains.length === 1 ? "1 domain" : `${grouped(a.domains.length)} domains`}`, n: null };
+            if (a.lead)
+              return {
+                kind: "value",
+                text: `Company-led, ${a.lead}${top ? ` ${percent(top.share)}` : ""}`,
+                n: null,
+              };
+            if (a.domains.length === 0)
+              return {
+                kind: "value",
+                text: "Community",
+                aux: `${percent(a.personal_commits / a.commits)} from personal addresses`,
+                n: null,
+              };
+            return {
+              kind: "value",
+              text: `Community, ${a.domains.length === 1 ? "1 domain" : `${grouped(a.domains.length)} domains`}`,
+              n: null,
+            };
           }),
       },
     ],
@@ -154,9 +269,40 @@ const GROUPS: { title: string; specs: Spec[] }[] = [
   {
     title: "How it ships",
     specs: [
-      { key: "releases", label: "Release events in a year", about: "Stable tags of the main family in the last year; tags less than 24 hours apart count once.", scale: "max", cell: (c) => fromVitals(c, (v) => count(v.releases.in_year)) },
-      { key: "gap", label: "Typical gap", about: "The typical time between two release events.", scale: "max", cell: (c) => fromVitals(c, (v) => days(v.releases.typical_gap_days, v.releases.typical_gap_days === null ? "no releases" : undefined)) },
-      { key: "since", label: "Since the last", about: "How long since the last release event.", scale: "max", cell: (c) => fromVitals(c, (v) => days(v.releases.since_last_days, v.releases.since_last_days === null ? "no releases" : undefined)) },
+      {
+        key: "releases",
+        label: "Release events in a year",
+        about:
+          "Stable tags of the main family in the last year; tags less than 24 hours apart count once.",
+        scale: "max",
+        cell: (c) => fromVitals(c, (v) => count(v.releases.in_year)),
+      },
+      {
+        key: "gap",
+        label: "Typical gap",
+        about: "The typical time between two release events.",
+        scale: "max",
+        cell: (c) =>
+          fromVitals(c, (v) =>
+            days(
+              v.releases.typical_gap_days,
+              v.releases.typical_gap_days === null ? "no releases" : undefined,
+            ),
+          ),
+      },
+      {
+        key: "since",
+        label: "Since the last",
+        about: "How long since the last release event.",
+        scale: "max",
+        cell: (c) =>
+          fromVitals(c, (v) =>
+            days(
+              v.releases.since_last_days,
+              v.releases.since_last_days === null ? "no releases" : undefined,
+            ),
+          ),
+      },
     ],
   },
   {
@@ -165,12 +311,48 @@ const GROUPS: { title: string; specs: Spec[] }[] = [
       {
         key: "issues",
         label: "Issues answered",
-        about: "The share of the last 100 issues with a first comment by someone else, and the typical time to it.",
+        about:
+          "The share of the last 100 issues with a first comment by someone else, and the typical time to it.",
         scale: "share",
-        cell: (c) => fromResponses(c, (r) => (r.issues.asked === 0 ? none("no issues") : share(r.issues.answered / r.issues.asked, r.issues.typical_hours === null ? undefined : `in ${hours(r.issues.typical_hours)}`))),
+        cell: (c) =>
+          fromResponses(c, (r) =>
+            r.issues.asked === 0
+              ? none("no issues")
+              : share(
+                  r.issues.answered / r.issues.asked,
+                  r.issues.typical_hours === null
+                    ? undefined
+                    : `in ${hours(r.issues.typical_hours)}`,
+                ),
+          ),
       },
-      { key: "reviews", label: "Pull requests, first review", about: "The typical time to a first review or comment by someone else, over the last 100 pull requests.", scale: "max", cell: (c) => fromResponses(c, (r) => timed(r.pulls.typical_review_hours, r.pulls.opened === 0 ? "no pull requests" : undefined)) },
-      { key: "merges", label: "Pull requests, to merge", about: "The typical time from opening to merging, over the last 100 pull requests.", scale: "max", cell: (c) => fromResponses(c, (r) => timed(r.pulls.typical_merge_hours, r.pulls.opened === 0 ? "no pull requests" : undefined)) },
+      {
+        key: "reviews",
+        label: "Pull requests, first review",
+        about:
+          "The typical time to a first review or comment by someone else, over the last 100 pull requests.",
+        scale: "max",
+        cell: (c) =>
+          fromResponses(c, (r) =>
+            timed(
+              r.pulls.typical_review_hours,
+              r.pulls.opened === 0 ? "no pull requests" : undefined,
+            ),
+          ),
+      },
+      {
+        key: "merges",
+        label: "Pull requests, to merge",
+        about: "The typical time from opening to merging, over the last 100 pull requests.",
+        scale: "max",
+        cell: (c) =>
+          fromResponses(c, (r) =>
+            timed(
+              r.pulls.typical_merge_hours,
+              r.pulls.opened === 0 ? "no pull requests" : undefined,
+            ),
+          ),
+      },
     ],
   },
 ];
@@ -179,7 +361,16 @@ const GROUPS: { title: string; specs: Spec[] }[] = [
 export function measuresOf(columns: Column[]): MeasureGroup[] {
   return GROUPS.map((g) => ({
     title: g.title,
-    measures: g.specs.map((s) => ({ key: s.key, label: s.label, about: s.about, scale: s.scale, flag: s.flag, cells: columns.map((c, i): Cell => (c.absent ? { kind: "note", words: c.absent } : s.cell(c, i === 0))) })),
+    measures: g.specs.map((s) => ({
+      key: s.key,
+      label: s.label,
+      about: s.about,
+      scale: s.scale,
+      flag: s.flag,
+      cells: columns.map((c, i): Cell =>
+        c.absent ? { kind: "note", words: c.absent } : s.cell(c, i === 0),
+      ),
+    })),
   }));
 }
 
@@ -188,11 +379,18 @@ export function fillOf(measure: Measure, i: number): number | null {
   const cell = measure.cells[i];
   if (measure.scale === "none" || cell?.kind !== "value" || cell.n === null) return null;
   if (measure.scale === "share") return Math.max(0, Math.min(1, cell.n));
-  const top = Math.max(0, ...measure.cells.map((c) => (c.kind === "value" && c.n !== null ? c.n : 0)));
+  const top = Math.max(
+    0,
+    ...measure.cells.map((c) => (c.kind === "value" && c.n !== null ? c.n : 0)),
+  );
   return top > 0 ? cell.n / top : 0;
 }
 
 /** A Shared compare bundle's Reports as columns, each read through its own in-memory Data Source. */
 export function compareEntries(reports: Report[], id: string): CompareEntry[] {
-  return reports.map((r, i) => ({ name: r.meta.name, source: reportSource(r, `${id}:${i}`), href: /^[\w.-]+\/[\w.-]+$/.test(r.meta.name) ? `/gh/${r.meta.name}` : null }));
+  return reports.map((r, i) => ({
+    name: r.meta.name,
+    source: reportSource(r, `${id}:${i}`),
+    href: /^[\w.-]+\/[\w.-]+$/.test(r.meta.name) ? `/gh/${r.meta.name}` : null,
+  }));
 }

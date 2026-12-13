@@ -1,23 +1,36 @@
 {
   "name": "commitscape-workspace",
   "private": true,
-  "packageManager": "pnpm@12.6.0",
+  "packageManager": "pnpm@12.27.0",
   "scripts": {
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
-    "lint": "turbo run lint",
+    "lint": "vp lint .",
+    "lint:fix": "vp lint . --fix",
+    "format": "vp fmt . --check",
+    "format:fix": "vp fmt . --write",
     "test": "turbo run test",
-    "check": "turbo run typecheck lint test build",
-    "e2e": "pnpm --filter @commitscape/site e2e",
+    "check": "turbo run typecheck lint format test build",
+    "e2e": "turbo run e2e --filter=@commitscape/site",
     "services": "docker compose -f compose.dev.yaml up -d --wait",
-    "dev:site": "pnpm --filter @commitscape/site dev",
-    "dev:builder": "pnpm --filter @commitscape/builder dev",
+    "dev:site": "turbo run dev --filter=@commitscape/site",
+    "dev:builder": "turbo run dev --filter=@commitscape/builder",
     "dev:engine": "set -a && . apps/engine/.env && set +a && cargo run --release -p commitscape-engine",
-    "dev:landing": "pnpm --filter @commitscape/landing dev",
-    "db:generate": "pnpm --filter @commitscape/server db:generate",
-    "db:custom": "pnpm --filter @commitscape/server db:custom"
+    "dev:landing": "turbo run dev --filter=@commitscape/landing",
+    "db:generate": "turbo run db:generate --filter=@commitscape/server",
+    "db:custom": "turbo run db:custom --filter=@commitscape/server",
+    "prepare": "git rev-parse --is-inside-work-tree >/dev/null 2>&1 && vp config --no-agent || true"
   },
   "devDependencies": {
-    "turbo": "2.11.4"
+    "@commitscape/lint-config": "workspace:*",
+    "@tanstack/intent": "0.5.7",
+    "turbo": "2.11.14",
+    "vite-plus": "catalog:"
+  },
+  "intent": {
+    "skills": [
+      "@tanstack/*",
+      "@ui-sdk/core"
+    ]
   }
 }

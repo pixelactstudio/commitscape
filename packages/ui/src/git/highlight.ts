@@ -1,4 +1,23 @@
-export const SLOTS = ["", "keyword", "string", "comment", "number", "function", "type", "variable", "operator", "constant", "tag", "attribute", "property", "punctuation", "added-marker", "removed-marker", "heading", "link"] as const;
+export const SLOTS = [
+  "",
+  "keyword",
+  "string",
+  "comment",
+  "number",
+  "function",
+  "type",
+  "variable",
+  "operator",
+  "constant",
+  "tag",
+  "attribute",
+  "property",
+  "punctuation",
+  "added-marker",
+  "removed-marker",
+  "heading",
+  "link",
+] as const;
 
 export type Slot = (typeof SLOTS)[number];
 
@@ -14,11 +33,20 @@ export const HIGHLIGHT_MAX = 400_000;
 /** The class a token of a slot is drawn with: its colour is the theme's syntax token of that name, in light and dark. */
 export const slotClass = (slot: number): string => (slot === 0 ? "" : `syn-${SLOTS[slot]}`);
 
-const colourOf = (slot: Slot) => (slot === "heading" ? "var(--color-syntax-function)" : slot === "link" ? "var(--color-syntax-property)" : `var(--color-syntax-${slot})`);
+const colourOf = (slot: Slot) =>
+  slot === "heading"
+    ? "var(--color-syntax-function)"
+    : slot === "link"
+      ? "var(--color-syntax-property)"
+      : `var(--color-syntax-${slot})`;
 
 /** The style sheet for the syntax classes, scoped under a selector: one colour per slot, from the Astryx syntax tokens. */
 export function syntaxSheet(scope: string): string {
-  return SLOTS.map((slot, i) => (i === 0 ? "" : `${scope} .syn-${slot}{color:${colourOf(slot)}${slot === "heading" ? ";font-weight:600" : ""}${slot === "comment" ? ";font-style:italic" : ""}}`)).join("");
+  return SLOTS.map((slot, i) =>
+    i === 0
+      ? ""
+      : `${scope} .syn-${slot}{color:${colourOf(slot)}${slot === "heading" ? ";font-weight:600" : ""}${slot === "comment" ? ";font-style:italic" : ""}}`,
+  ).join("");
 }
 
 let worker: Worker | null | undefined;

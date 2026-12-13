@@ -1,14 +1,28 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { now, schema, sha256 } from "@commitscape/server";
 import { testDb, testDeps, viewer } from "#/test/deps";
-import { apiViewer, bearerOf, holderOf, isTokenSession, listTokens, makeToken, revokeToken, tokenViewer, TOKENS_MAX, USED_EVERY } from "./api-tokens";
+import {
+  apiViewer,
+  bearerOf,
+  holderOf,
+  isTokenSession,
+  listTokens,
+  makeToken,
+  revokeToken,
+  tokenViewer,
+  TOKENS_MAX,
+  USED_EVERY,
+} from "./api-tokens";
 import { canSee } from "./repos";
 
 const person = async (db: Awaited<ReturnType<typeof testDb>>, id = "u1") => {
   await db.insert(schema.user).values({ id, name: id, email: `${id}@example.com` });
 };
 
-const asked = (authorization?: string) => new Request("https://commitscape.example/api/reports/acme/rocket/answer", { headers: authorization ? { authorization } : {} });
+const asked = (authorization?: string) =>
+  new Request("https://commitscape.example/api/reports/acme/rocket/answer", {
+    headers: authorization ? { authorization } : {},
+  });
 
 describe("personal API tokens", () => {
   test("are shown once when made, kept only as a hash, and listed by name, first characters and dates", async () => {
@@ -20,7 +34,9 @@ describe("personal API tokens", () => {
     const [row] = await db.select().from(schema.apiTokens);
     expect(row?.hash).toBe(sha256(made.token));
     expect(JSON.stringify(row)).not.toContain(made.token);
-    expect(await listTokens(db, "u1")).toEqual([{ id: made.id, name: "laptop", prefix: made.prefix, createdAt: made.createdAt, usedAt: null }]);
+    expect(await listTokens(db, "u1")).toEqual([
+      { id: made.id, name: "laptop", prefix: made.prefix, createdAt: made.createdAt, usedAt: null },
+    ]);
     expect(await listTokens(db, "u2")).toEqual([]);
   });
 
@@ -46,10 +62,16 @@ describe("personal API tokens", () => {
   test("need a name and stop at twenty a person", async () => {
     const db = await testDb();
     await person(db);
-    await expect(makeToken(db, "u1", "   ")).rejects.toMatchObject({ status: 400, detail: { reason: "bad_name" } });
+    await expect(makeToken(db, "u1", "   ")).rejects.toMatchObject({
+      status: 400,
+      detail: { reason: "bad_name" },
+    });
     await expect(makeToken(db, "u1", "x".repeat(61))).rejects.toMatchObject({ status: 400 });
     for (let i = 0; i < TOKENS_MAX; i++) await makeToken(db, "u1", `t${i}`);
-    await expect(makeToken(db, "u1", "one more")).rejects.toMatchObject({ status: 400, detail: { reason: "too_many_tokens" } });
+    await expect(makeToken(db, "u1", "one more")).rejects.toMatchObject({
+      status: 400,
+      detail: { reason: "too_many_tokens" },
+    });
   });
 
   test("an API request is its token's person, with their own GitHub token; without a bearer token it is the cookies' visitor, and a token this Site does not hold is a 401", async () => {
@@ -67,7 +89,9 @@ describe("personal API tokens", () => {
     expect(isTokenSession(s?.id ?? "")).toBe(true);
     expect(await v.token()).toBe("ghu_u1");
     expect(v.sameOrigin).toBe(false);
-    await expect(apiViewer(db, asked("Bearer csp_revoked"), () => cookies, "1.1.1.1", github)).rejects.toMatchObject({ status: 401, detail: { reason: "bad_token" } });
+    await expect(
+      apiViewer(db, asked("Bearer csp_revoked"), () => cookies, "1.1.1.1", github),
+    ).rejects.toMatchObject({ status: 401, detail: { reason: "bad_token" } });
   });
 
   test("whether GitHub shows a token's person a private repository is asked with their own token and remembered without a session row", async () => {

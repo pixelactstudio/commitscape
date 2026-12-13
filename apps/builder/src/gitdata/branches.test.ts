@@ -1,5 +1,12 @@
-import { expect, test } from "vitest";
-import { byLinesChanged, isVersionTag, keptTags, loginOfEmail, readBranchDetails, readBranches } from "./branches";
+import { expect, test } from "vite-plus/test";
+import {
+  byLinesChanged,
+  isVersionTag,
+  keptTags,
+  loginOfEmail,
+  readBranchDetails,
+  readBranches,
+} from "./branches";
 import { repo } from "./fixture";
 
 const limits = { branches: 300, tags: 50, commits: 100_000 };
@@ -39,7 +46,13 @@ test("each branch's tip, its distance from the default branch, and whether the d
   expect(out.total).toBe(5);
   const by = Object.fromEntries(out.branches.map((b) => [b.name, b]));
   expect(out.branches.map((b) => b.name)).toContain("main");
-  expect(by["feature-a"]).toMatchObject({ ahead: 2, behind: 3, merged: false, author: "Bob", subject: "a2" });
+  expect(by["feature-a"]).toMatchObject({
+    ahead: 2,
+    behind: 3,
+    merged: false,
+    author: "Bob",
+    subject: "a2",
+  });
   expect(by["feature-b"]).toMatchObject({ ahead: 2, behind: 3, merged: false, author: "Cy" });
   expect(by["merged-x"]).toMatchObject({ ahead: 0, behind: 2, merged: true });
   expect(by.solo).toMatchObject({ ahead: 1, merged: false, author: "Dee" });
@@ -90,8 +103,18 @@ test("an unmerged branch keeps its commits and the files it changes against the 
   const details = await readBranchDetails(r.git, found, 10);
   const at = (name: string) => found.branches.findIndex((b) => b.name === name);
   const b = details.get(at("feature-b"));
-  expect(b).toMatchObject({ name: "feature-b", against: "feature-a", commitsTotal: 2, filesTotal: 1, added: 1, removed: 0 });
-  expect(b?.commits.map((c) => [c.subject, c.author])).toEqual([["b1", "Cy"], ["a1", "Bob"]]);
+  expect(b).toMatchObject({
+    name: "feature-b",
+    against: "feature-a",
+    commitsTotal: 2,
+    filesTotal: 1,
+    added: 1,
+    removed: 0,
+  });
+  expect(b?.commits.map((c) => [c.subject, c.author])).toEqual([
+    ["b1", "Cy"],
+    ["a1", "Bob"],
+  ]);
   expect(b?.files).toEqual([{ path: "fb.txt", added: 1, removed: 0 }]);
   const a = details.get(at("feature-a"));
   expect(a).toMatchObject({ against: "main", filesTotal: 1 });
@@ -122,18 +145,40 @@ test("a branch merged by squash counts as merged though the default branch lacks
 
 test("every tag named like a version is kept, and only the newest of the others", () => {
   const tag = (name: string, at: number) => ({ name, sha: "s", at });
-  const all = [tag("nightly", 9), tag("grep-0.2.3", 8), tag("15.0.0", 7), tag("deploy-3", 6), tag("v1.2-rc1", 5), tag("ignore-0.4.1", 4), tag("old", 3)];
-  expect(keptTags(all, 1).map((t) => t.name)).toEqual(["nightly", "grep-0.2.3", "15.0.0", "v1.2-rc1", "ignore-0.4.1"]);
-  expect(["v1.2", "15.0.0", "grep-0.2.3", "release/2.0", "pkg@1.0.0"].every(isVersionTag)).toBe(true);
+  const all = [
+    tag("nightly", 9),
+    tag("grep-0.2.3", 8),
+    tag("15.0.0", 7),
+    tag("deploy-3", 6),
+    tag("v1.2-rc1", 5),
+    tag("ignore-0.4.1", 4),
+    tag("old", 3),
+  ];
+  expect(keptTags(all, 1).map((t) => t.name)).toEqual([
+    "nightly",
+    "grep-0.2.3",
+    "15.0.0",
+    "v1.2-rc1",
+    "ignore-0.4.1",
+  ]);
+  expect(["v1.2", "15.0.0", "grep-0.2.3", "release/2.0", "pkg@1.0.0"].every(isVersionTag)).toBe(
+    true,
+  );
   expect(["nightly", "v1", "build-123", "2024"].some(isVersionTag)).toBe(false);
 });
 
 test("a branch's files are ranked by the lines they change, binary ones last", () => {
-  const f = (path: string, added: number | null, removed: number | null) => ({ path, added, removed });
-  expect(byLinesChanged([f(".circleci/config.yml", 1, 1), f("logo.png", null, null), f("src/big.ts", 300, 20), f("src/a.ts", 1, 1)]).map((x) => x.path)).toEqual([
-    "src/big.ts",
-    ".circleci/config.yml",
-    "src/a.ts",
-    "logo.png",
-  ]);
+  const f = (path: string, added: number | null, removed: number | null) => ({
+    path,
+    added,
+    removed,
+  });
+  expect(
+    byLinesChanged([
+      f(".circleci/config.yml", 1, 1),
+      f("logo.png", null, null),
+      f("src/big.ts", 300, 20),
+      f("src/a.ts", 1, 1),
+    ]).map((x) => x.path),
+  ).toEqual(["src/big.ts", ".circleci/config.yml", "src/a.ts", "logo.png"]);
 });
