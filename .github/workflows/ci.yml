@@ -86,6 +86,7 @@ jobs:
           UPDATE_GOLDENS=1 cargo test -p commitscape-engine --test golden || echo "::warning::the engine's golden tests failed while writing goldens"
           COMMITSCAPE_UPDATE_SNAPSHOTS=1 cargo test -p commitscape --bins || echo "::warning::commitscape tests failed while writing snapshots"
           pnpm install --no-frozen-lockfile
+          pnpm --filter @commitscape/ui exec vp test run src/cards --update || echo "::warning::the Card tests failed while writing snapshots"
           pnpm db:generate
           pnpm format:fix
 
