@@ -78,7 +78,6 @@ export function Rail({
               <a
                 href={t.href}
                 title={t.label}
-                aria-label={t.label}
                 aria-current={t.on ? "page" : undefined}
                 className={cx(
                   "relative grid size-8 place-items-center rounded-lg text-[13px] leading-4 font-semibold no-underline transition-[background-color,box-shadow]",
@@ -86,6 +85,7 @@ export function Rail({
                 )}
               >
                 <span aria-hidden>{t.mono}</span>
+                <span className="sr-only">{t.label}</span>
                 {typeof t.progress === "number" && (
                   <span
                     aria-hidden
