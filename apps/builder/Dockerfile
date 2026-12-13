@@ -8,9 +8,9 @@ COPY apps/engine/src apps/engine/src
 COPY xtask xtask
 RUN cargo build --profile dist -p commitscape
 
-FROM node:24-trixie-slim AS runner
+FROM node:26-trixie-slim AS runner
 WORKDIR /repo
-RUN npm install -g pnpm@12.6.0
+RUN npm install -g pnpm@12.27.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json vite.config.ts ./
 COPY tooling tooling
 COPY apps/builder/package.json apps/builder/
@@ -22,7 +22,7 @@ COPY packages/server packages/server
 COPY apps/builder apps/builder
 RUN pnpm --filter @commitscape/builder build
 
-FROM node:24-trixie-slim
+FROM node:26-trixie-slim
 RUN apt-get update \
   && apt-get upgrade -y --no-install-recommends \
   && apt-get install -y --no-install-recommends git ca-certificates \

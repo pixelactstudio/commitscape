@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
-FROM node:24-bookworm-slim AS build
+FROM node:26-trixie-slim AS build
 WORKDIR /repo
-RUN npm install -g pnpm@12.6.0
+RUN npm install -g pnpm@12.27.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json vite.config.ts ./
 COPY tooling tooling
 COPY apps/site/package.json apps/site/
@@ -16,7 +16,7 @@ ARG SENTRY_PROJECT
 RUN --mount=type=secret,id=SENTRY_AUTH_TOKEN \
   SENTRY_AUTH_TOKEN="$(cat /run/secrets/SENTRY_AUTH_TOKEN 2>/dev/null)" pnpm --filter @commitscape/site build
 
-FROM node:24-bookworm-slim
+FROM node:26-trixie-slim
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
