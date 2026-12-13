@@ -18,9 +18,9 @@ This project is using Vite+, a unified toolchain built on top of Vite, Rolldown,
 
 Docs are local at `node_modules/vite-plus/docs` or online at https://viteplus.dev/guide/.
 
-## Built-in Commands vs Scripts
+## Task Runner
 
-`vp <name>` runs a built-in command. `vp run <name>` runs a `package.json` script or a `vite.config.ts` task. Scripts cannot overwrite built-ins, so `vp dev` and `vp run dev` may do different things. Check `package.json` and `vite.config.ts` first, and run `vp run <name>` when the project defines a script or task with that name.
+Turborepo is the only task runner. Root scripts call `turbo run`; each app and package runs `vp dev`, `vp build` and `vp test` under it, and lint and format run once at the root (`vp lint .`, `vp fmt .`). Do not use `vp run` or Vite Task in place of Turbo.
 
 ## Running Scripts
 
@@ -35,5 +35,6 @@ release. Add a tool name to select part of the graph. For example, run
 
 ## Review Checklist
 
-- [ ] Never run installs, checks, lint, type checks, tests or builds locally. Hosted CI runs `vp check`, `vp test` and every other check.
-- [ ] Check if there are `vite.config.ts` tasks or `package.json` scripts CI should run for validation.
+- [ ] Never run installs, checks, lint, type checks, tests or builds locally. Hosted CI runs every check.
+- [ ] Shared config changes go in `tooling/`, not in an app's or package's own config.
+- [ ] A new task goes in `turbo.json` with a description, its inputs, outputs and env.

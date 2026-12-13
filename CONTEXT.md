@@ -1,6 +1,6 @@
 # commitscape
 
-A tool that shows a developer what they have built, how they stand next to the people they work with, and gives them something to share about it (ADR-0020). It reads git history, locally or on the Site, and GitHub's API. Every number says what it counts, and none is a guess.
+Repository analytics: what happened in a repository, who built it, where its code is fragile and who can deal with it. It reads git history, locally with the CLI or on the Site, and GitHub's API. Every number says what it counts, and none is a guess.
 
 ## Language
 
