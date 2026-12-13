@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,7 +17,8 @@ function gate(budget: number, heavy = ["commitscape", "node"]) {
     return { code: name === "fails" ? 1 : 0, stderr: "", timedOut: false };
   };
   const run = admitting(slow, heavy, budget);
-  const ask = (cmd: string, name: string, memoryMb?: number) => run(cmd, [name], {}, 1000, memoryMb === undefined ? {} : ({ memoryMb } satisfies RunOptions));
+  const ask = (cmd: string, name: string, memoryMb?: number) =>
+    run(cmd, [name], {}, 1000, memoryMb === undefined ? {} : ({ memoryMb } satisfies RunOptions));
   const tick = () => new Promise((r) => setTimeout(r, 10));
   const finish = async (name: string) => {
     open.get(name)?.();
@@ -28,7 +29,12 @@ function gate(budget: number, heavy = ["commitscape", "node"]) {
 
 test("runs of the engine start while the memory they say they take fits beside the others, in the order they asked; every other command runs at once", async () => {
   const g = gate(300);
-  const runs = [g.ask("commitscape", "a", 100), g.ask("commitscape", "fails", 150), g.ask("commitscape", "c", 100), g.ask("git", "clone")];
+  const runs = [
+    g.ask("commitscape", "a", 100),
+    g.ask("commitscape", "fails", 150),
+    g.ask("commitscape", "c", 100),
+    g.ask("git", "clone"),
+  ];
   await g.tick();
   expect([...g.order].sort()).toEqual(["start a", "start clone", "start fails"]);
   await g.finish("fails");
@@ -39,7 +45,11 @@ test("runs of the engine start while the memory they say they take fits beside t
 
 test("a run larger than the budget waits until nothing runs and then runs alone, and no run asked after it goes first", async () => {
   const g = gate(300);
-  const runs = [g.ask("commitscape", "small", 100), g.ask("commitscape", "huge", 900), g.ask("commitscape", "after", 50)];
+  const runs = [
+    g.ask("commitscape", "small", 100),
+    g.ask("commitscape", "huge", 900),
+    g.ask("commitscape", "after", 50),
+  ];
   await g.tick();
   expect(g.order).toEqual(["start small"]);
   await g.finish("small");
@@ -63,7 +73,11 @@ test("the Atlas waits in the same line as the engine, and a run that says nothin
 
 test("any other command that says the memory it takes waits in the same line", async () => {
   const g = gate(300);
-  const runs = [g.ask("commitscape", "build", 250), g.ask("git", "repack", 100), g.ask("git", "status")];
+  const runs = [
+    g.ask("commitscape", "build", 250),
+    g.ask("git", "repack", 100),
+    g.ask("git", "status"),
+  ];
   await g.tick();
   expect([...g.order].sort()).toEqual(["start build", "start status"]);
   await g.finish("build");
@@ -75,12 +89,25 @@ test("any other command that says the memory it takes waits in the same line", a
 test("a clone and a fetch say the memory they take, so they wait in the same line as the engine's runs", async () => {
   const dir = await mkdtemp(join(tmpdir(), "gate-"));
   const asked: [string, number | undefined][] = [];
-  const run = async (_cmd: string, args: string[], _env: NodeJS.ProcessEnv, _t: number, opts?: RunOptions): Promise<Ran> => {
+  const run = async (
+    _cmd: string,
+    args: string[],
+    _env: NodeJS.ProcessEnv,
+    _t: number,
+    opts?: RunOptions,
+  ): Promise<Ran> => {
     asked.push([args[0] ?? "", opts?.memoryMb]);
     if (args[0] === "clone") await mkdir(join(args.at(-1) ?? "", ".git"), { recursive: true });
     return { code: 0, stderr: "", timedOut: false };
   };
-  const how = { url: "file:///nowhere", dir: join(dir, "full"), blobless: false, env: {}, timeoutMs: 1000, sizeKb: 1_100_000 };
+  const how = {
+    url: "file:///nowhere",
+    dir: join(dir, "full"),
+    blobless: false,
+    env: {},
+    timeoutMs: 1000,
+    sizeKb: 1_100_000,
+  };
   await ensureClone(run as never, how);
   await ensureClone(run as never, how);
   await ensureClone(run as never, { ...how, dir: join(dir, "lean"), blobless: true });

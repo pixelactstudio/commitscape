@@ -2,12 +2,19 @@ import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Resvg } from "@resvg/resvg-js";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import type { Profile } from "@commitscape/data";
 import { now, schema } from "@commitscape/server";
 import { CARDS, DEFAULT_STYLE } from "@commitscape/ui";
 import { renderCard } from "@commitscape/ui/cards/render";
-import { ACHIEVEMENT, ARCHETYPE, HALL, PROFILE, STANDING, VERSUS } from "../../../../packages/ui/src/cards/fixture";
+import {
+  ACHIEVEMENT,
+  ARCHETYPE,
+  HALL,
+  PROFILE,
+  STANDING,
+  VERSUS,
+} from "../../../../packages/ui/src/cards/fixture";
 import { testDeps } from "#/test/deps";
 import { CARD_FOR, cardImage, profileCardData, type CardDeps } from "./cards";
 import { saveChoices } from "./people";
@@ -15,7 +22,20 @@ import { saveChoices } from "./people";
 const { profiles } = schema;
 
 const profile: Profile = {
-  identity: { login: "alice", githubId: 1, name: "Alice Example", avatar: "", bio: null, company: null, location: null, website: null, twitter: null, followers: 0, createdAt: "2020-01-01T00:00:00Z", kind: "user" },
+  identity: {
+    login: "alice",
+    githubId: 1,
+    name: "Alice Example",
+    avatar: "",
+    bio: null,
+    company: null,
+    location: null,
+    website: null,
+    twitter: null,
+    followers: 0,
+    createdAt: "2020-01-01T00:00:00Z",
+    kind: "user",
+  },
   fetchedAt: 1,
   scope: "public",
   totals: PROFILE.totals,
@@ -29,10 +49,21 @@ const profile: Profile = {
   clock: null,
 };
 
-async function cardDeps(): Promise<CardDeps & { storage: Awaited<ReturnType<typeof testDeps>>["storage"]; sent: string[]; faces: string[] }> {
+async function cardDeps(): Promise<
+  CardDeps & {
+    storage: Awaited<ReturnType<typeof testDeps>>["storage"];
+    sent: string[];
+    faces: string[];
+  }
+> {
   const base = await testDeps();
   const faces: string[] = [];
-  return { ...base, site: "commitscape.example", avatar: async (login) => (faces.push(login), null), faces };
+  return {
+    ...base,
+    site: "commitscape.example",
+    avatar: async (login) => (faces.push(login), null),
+    faces,
+  };
 }
 
 afterEach(() => {
@@ -42,7 +73,16 @@ afterEach(() => {
 describe("a Card as an image", () => {
   test("drawn from the stored Profile, stored, then served as stored for six hours", async () => {
     const deps = await cardDeps();
-    await deps.db.insert(profiles).values({ login: "alice", scope: "public", identity: JSON.stringify(profile.identity), identityAt: now(), data: JSON.stringify(profile), fetchedAt: now() });
+    await deps.db
+      .insert(profiles)
+      .values({
+        login: "alice",
+        scope: "public",
+        identity: JSON.stringify(profile.identity),
+        identityAt: now(),
+        data: JSON.stringify(profile),
+        fetchedAt: now(),
+      });
     const first = await cardImage(deps, "totals", { login: "alice" }, "dark", "svg");
     expect(first.type).toBe("image/svg+xml");
     expect(first.maxAge).toBe(CARD_FOR);
@@ -58,7 +98,16 @@ describe("a Card as an image", () => {
 
   test("a colour outside the swatches is drawn once and kept in memory, never stored", async () => {
     const deps = await cardDeps();
-    await deps.db.insert(profiles).values({ login: "alice", scope: "public", identity: JSON.stringify(profile.identity), identityAt: now(), data: JSON.stringify(profile), fetchedAt: now() });
+    await deps.db
+      .insert(profiles)
+      .values({
+        login: "alice",
+        scope: "public",
+        identity: JSON.stringify(profile.identity),
+        identityAt: now(),
+        data: JSON.stringify(profile),
+        fetchedAt: now(),
+      });
     const style = { ...DEFAULT_STYLE, accent: "123457" };
     const first = await cardImage(deps, "totals", { login: "alice" }, "dark", "png", style);
     expect(first.ms).not.toBeNull();
@@ -70,13 +119,24 @@ describe("a Card as an image", () => {
 
   test("a stale one is served while a new one is drawn; with nothing stored, a pending card for a minute", async () => {
     const deps = await cardDeps();
-    await deps.db.insert(profiles).values({ login: "alice", scope: "public", identity: JSON.stringify(profile.identity), identityAt: now(), data: JSON.stringify(profile), fetchedAt: now() });
+    await deps.db
+      .insert(profiles)
+      .values({
+        login: "alice",
+        scope: "public",
+        identity: JSON.stringify(profile.identity),
+        identityAt: now(),
+        data: JSON.stringify(profile),
+        fetchedAt: now(),
+      });
     await cardImage(deps, "survival", { login: "alice" }, "light", "svg");
     const at = [...deps.storage.objects.keys()].find((k) => k.endsWith(".at")) ?? "";
     await deps.storage.put(at, String(now() - CARD_FOR - 10), { type: "text/plain" });
     const stale = await cardImage(deps, "survival", { login: "alice" }, "light", "svg");
     expect(stale.ms).toBeNull();
-    await expect.poll(async () => Number(new TextDecoder().decode((await deps.storage.get(at))?.body))).toBeGreaterThan(now() - 60);
+    await expect
+      .poll(async () => Number(new TextDecoder().decode((await deps.storage.get(at))?.body)))
+      .toBeGreaterThan(now() - 60);
     const nobody = await cardImage(deps, "totals", { login: "nobody" }, "light", "svg");
     expect(nobody.maxAge).toBe(60);
     expect(new TextDecoder().decode(nobody.body)).toContain("<svg");
@@ -89,7 +149,16 @@ describe("a Card as an image", () => {
       asked.push(String(input instanceof Request ? input.url : input));
       return new Response("{}", { status: 500 });
     });
-    await deps.db.insert(profiles).values({ login: "alice", scope: "public", identity: JSON.stringify(profile.identity), identityAt: now(), data: JSON.stringify(profile), fetchedAt: now() });
+    await deps.db
+      .insert(profiles)
+      .values({
+        login: "alice",
+        scope: "public",
+        identity: JSON.stringify(profile.identity),
+        identityAt: now(),
+        data: JSON.stringify(profile),
+        fetchedAt: now(),
+      });
     for (const [kind, subject] of [
       ["totals", { login: "nobody" }],
       ["archetype", { login: "nobody" }],
@@ -111,18 +180,42 @@ describe("a Card as an image", () => {
     expect(await profileCardData(deps, "alice")).toBeNull();
     expect(await profileCardData(deps, "alice", read)).toBeNull();
     expect(reads).toBe(1);
-    await deps.db.insert(profiles).values({ login: "alice", scope: "public", identity: JSON.stringify(profile.identity), identityAt: now(), data: JSON.stringify(profile), fetchedAt: now() });
-    expect(await profileCardData(deps, "alice", read)).toMatchObject({ identity: { login: "alice" } });
+    await deps.db
+      .insert(profiles)
+      .values({
+        login: "alice",
+        scope: "public",
+        identity: JSON.stringify(profile.identity),
+        identityAt: now(),
+        data: JSON.stringify(profile),
+        fetchedAt: now(),
+      });
+    expect(await profileCardData(deps, "alice", read)).toMatchObject({
+      identity: { login: "alice" },
+    });
     expect(reads).toBe(1);
   });
 
   test("a hidden person has no Cards, stored or not", async () => {
     const deps = await cardDeps();
-    await deps.db.insert(profiles).values({ login: "alice", scope: "public", identity: JSON.stringify(profile.identity), identityAt: now(), data: JSON.stringify(profile), fetchedAt: now() });
+    await deps.db
+      .insert(profiles)
+      .values({
+        login: "alice",
+        scope: "public",
+        identity: JSON.stringify(profile.identity),
+        identityAt: now(),
+        data: JSON.stringify(profile),
+        fetchedAt: now(),
+      });
     await cardImage(deps, "totals", { login: "alice" }, "light", "png");
-    await deps.db.insert(schema.user).values({ id: "u", name: "Alice", email: "a@example.com", login: "alice" });
+    await deps.db
+      .insert(schema.user)
+      .values({ id: "u", name: "Alice", email: "a@example.com", login: "alice" });
     await saveChoices(deps, "u", "alice", { hidden: true });
-    await expect(cardImage(deps, "totals", { login: "alice" }, "light", "png")).rejects.toThrow("no Cards");
+    await expect(cardImage(deps, "totals", { login: "alice" }, "light", "png")).rejects.toThrow(
+      "no Cards",
+    );
   });
 });
 
@@ -131,22 +224,45 @@ const BUDGET_MS = Number(process.env.CARD_BUDGET_MS ?? 200);
 describe("every Card as a PNG", () => {
   const out = join(import.meta.dirname, "__snapshots__", "cards");
   mkdirSync(out, { recursive: true });
-  const data = { totals: PROFILE, survival: PROFILE, repositories: PROFILE, calendar: PROFILE, languages: PROFILE, preview: PROFILE, standing: STANDING, "hall-of-fame": HALL, "repo-compact": HALL, "repo-stats": HALL, "repo-faces": HALL, versus: VERSUS, archetype: ARCHETYPE, achievement: ACHIEVEMENT } as const;
+  const data = {
+    totals: PROFILE,
+    survival: PROFILE,
+    repositories: PROFILE,
+    calendar: PROFILE,
+    languages: PROFILE,
+    preview: PROFILE,
+    standing: STANDING,
+    "hall-of-fame": HALL,
+    "repo-compact": HALL,
+    "repo-stats": HALL,
+    "repo-faces": HALL,
+    versus: VERSUS,
+    archetype: ARCHETYPE,
+    achievement: ACHIEVEMENT,
+  } as const;
   for (const kind of Object.keys(CARDS) as (keyof typeof CARDS)[]) {
     for (const theme of ["light", "dark"] as const) {
       test(`${kind} in ${theme}, under 200 ms`, async () => {
         const spec = CARDS[kind] as (typeof CARDS)["totals"];
-        await renderCard(spec, data[kind] as never, theme, { images: {}, site: "commitscape.example" });
+        await renderCard(spec, data[kind] as never, theme, {
+          images: {},
+          site: "commitscape.example",
+        });
         let ms = Infinity;
         let png: Uint8Array = new Uint8Array();
         for (let i = 0; i < 3; i++) {
           const started = performance.now();
-          const drawn = await renderCard(spec, data[kind] as never, theme, { images: {}, site: "commitscape.example" });
+          const drawn = await renderCard(spec, data[kind] as never, theme, {
+            images: {},
+            site: "commitscape.example",
+          });
           png = new Resvg(drawn.still, { fitTo: { mode: "zoom", value: 2 } }).render().asPng();
           ms = Math.min(ms, performance.now() - started);
         }
         writeFileSync(join(out, `${kind}-${theme}.png`), png);
-        await expect(`${createHash("sha256").update(png).digest("hex")}\n`).toMatchFileSnapshot(join(out, `${kind}-${theme}.png.sha256`));
+        await expect(`${createHash("sha256").update(png).digest("hex")}\n`).toMatchFileSnapshot(
+          join(out, `${kind}-${theme}.png.sha256`),
+        );
         expect(ms).toBeLessThan(BUDGET_MS);
       });
     }

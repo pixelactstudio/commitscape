@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { openToken, sealToken } from "./lent";
 
 const SECRET = "a".repeat(32);

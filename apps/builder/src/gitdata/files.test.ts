@@ -1,6 +1,6 @@
 import { symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { gitBlobKey, memoryStorage, type Storage } from "@commitscape/server";
 import { linesOf, listTree, readFiles, type Kept } from "./files";
 import { repo } from "./fixture";
@@ -10,13 +10,37 @@ const limits = { fileBytes: 200, repoBytes: 10_000, warm: 100 };
 function counting(): Storage & { puts: string[]; objects: Map<string, { body: Uint8Array }> } {
   const inner = memoryStorage();
   const puts: string[] = [];
-  return { ...inner, puts, objects: inner.objects, put: (key, body, options) => (puts.push(key), inner.put(key, body, options)) };
+  return {
+    ...inner,
+    puts,
+    objects: inner.objects,
+    put: (key, body, options) => (puts.push(key), inner.put(key, body, options)),
+  };
 }
 
 function project() {
   const r = repo();
-  r.commit({ "README.md": "# hi\n", "src/a.ts": "export const a = 1;\n", "src/b.ts": "export const b = 2;\nexport const c = 3;\n" }, "start", "Ada", 0);
-  r.commit({ "src/dup.ts": "export const a = 1;\n", "big.txt": "x".repeat(500), "img.png": "PNG", "data": "a\0b" }, "more", "Bob", 1);
+  r.commit(
+    {
+      "README.md": "# hi\n",
+      "src/a.ts": "export const a = 1;\n",
+      "src/b.ts": "export const b = 2;\nexport const c = 3;\n",
+    },
+    "start",
+    "Ada",
+    0,
+  );
+  r.commit(
+    {
+      "src/dup.ts": "export const a = 1;\n",
+      "big.txt": "x".repeat(500),
+      "img.png": "PNG",
+      data: "a\0b",
+    },
+    "more",
+    "Bob",
+    1,
+  );
   symlinkSync("src/a.ts", join(r.origin, "link"));
   r.sh(r.origin, "add", "link");
   r.commit({ "src/a.ts": "export const a = 2;\n" }, "edit", "Ada", 2);
@@ -24,10 +48,22 @@ function project() {
   return r;
 }
 
-const blob = (r: ReturnType<typeof repo>, path: string) => r.sh(r.clone, "rev-parse", `HEAD:${path}`).trim();
+const blob = (r: ReturnType<typeof repo>, path: string) =>
+  r.sh(r.clone, "rev-parse", `HEAD:${path}`).trim();
 
-const done = (r: ReturnType<typeof repo>, storage: Storage, known = new Map<string, Kept>(), more: Partial<typeof limits> = {}) =>
-  readFiles(r.git, { storage, prefix: "git/gh/a/b", known, limits: { ...limits, ...more }, head: r.sh(r.clone, "rev-parse", "HEAD").trim() });
+const done = (
+  r: ReturnType<typeof repo>,
+  storage: Storage,
+  known = new Map<string, Kept>(),
+  more: Partial<typeof limits> = {},
+) =>
+  readFiles(r.git, {
+    storage,
+    prefix: "git/gh/a/b",
+    known,
+    limits: { ...limits, ...more },
+    head: r.sh(r.clone, "rev-parse", "HEAD").trim(),
+  });
 
 test("the text of each small file is kept once per blob, with its lines, and binary files are only noted", async () => {
   const r = project();
@@ -59,8 +95,18 @@ test("a blob kept by the last Build is not written again, and one no longer at H
 
 test("a warm set keeps the README first, then the files changed most, within its size and count", async () => {
   const r = project();
-  const value = new Map([["src/b.ts", 9], ["src/a.ts", 3]]);
-  const counted = await readFiles(r.git, { storage: counting(), prefix: "git/gh/a/b", known: new Map(), limits: { ...limits, warm: 2 }, head: r.sh(r.clone, "rev-parse", "HEAD").trim(), value });
+  const value = new Map([
+    ["src/b.ts", 9],
+    ["src/a.ts", 3],
+  ]);
+  const counted = await readFiles(r.git, {
+    storage: counting(),
+    prefix: "git/gh/a/b",
+    known: new Map(),
+    limits: { ...limits, warm: 2 },
+    head: r.sh(r.clone, "rev-parse", "HEAD").trim(),
+    value,
+  });
   const kept = [...counted.blobs].filter(([, b]) => !b.binary).map(([sha]) => sha);
   expect(kept.sort()).toEqual([blob(r, "README.md"), blob(r, "src/b.ts")].sort());
   expect([counted.stored, counted.eligible, counted.complete]).toEqual([2, 2, true]);
@@ -74,7 +120,12 @@ test("nothing is uploaded when no warm set is asked for, and stored text no long
   await storage.put(gitBlobKey("git/gh/a/b", "e".repeat(40)), "old", { type: "text/plain" });
   await storage.put(gitBlobKey("git/gh/a/b", blob(r, "src/b.ts")), "kept", { type: "text/plain" });
   const out = await done(r, storage, new Map(), { warm: 0 });
-  expect(storage.puts.filter((k) => k.includes("/blobs/") && !k.endsWith("e".repeat(40)) && !k.endsWith(blob(r, "src/b.ts")))).toEqual([]);
+  expect(
+    storage.puts.filter(
+      (k) =>
+        k.includes("/blobs/") && !k.endsWith("e".repeat(40)) && !k.endsWith(blob(r, "src/b.ts")),
+    ),
+  ).toEqual([]);
   expect([out.stored, out.eligible, out.complete, out.files]).toEqual([0, 0, true, 8]);
   expect(out.orphans).toEqual(["e".repeat(40)]);
 });
@@ -83,11 +134,20 @@ test("a warm set cut off by the deadline is not complete", async () => {
   const r = project();
   const g = { ...r.git, deadline: Date.now() + 60_000 };
   const storage = counting();
-  const slow: typeof storage = { ...storage, put: async (key, body, options) => {
-    g.deadline = 0;
-    return storage.put(key, body, options);
-  } };
-  const out = await readFiles(g, { storage: slow, prefix: "git/gh/a/b", known: new Map(), limits, head: r.sh(r.clone, "rev-parse", "HEAD").trim() });
+  const slow: typeof storage = {
+    ...storage,
+    put: async (key, body, options) => {
+      g.deadline = 0;
+      return storage.put(key, body, options);
+    },
+  };
+  const out = await readFiles(g, {
+    storage: slow,
+    prefix: "git/gh/a/b",
+    known: new Map(),
+    limits,
+    head: r.sh(r.clone, "rev-parse", "HEAD").trim(),
+  });
   expect(out.complete).toBe(false);
   expect(out.stored).toBeLessThan(out.eligible);
 });
@@ -109,7 +169,13 @@ test("a blob that could not be written is not kept, and is written by the next B
   const inner = memoryStorage();
   let broken = true;
   const readme = blob(r, "README.md");
-  const storage: Storage = { ...inner, put: (key, body, options) => (broken && key.endsWith(readme) ? Promise.reject(new Error("storage is down")) : inner.put(key, body, options)) };
+  const storage: Storage = {
+    ...inner,
+    put: (key, body, options) =>
+      broken && key.endsWith(readme)
+        ? Promise.reject(new Error("storage is down"))
+        : inner.put(key, body, options),
+  };
   const first = await done(r, storage);
   expect(first.blobs.has(readme)).toBe(false);
   broken = false;

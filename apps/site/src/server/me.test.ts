@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { now, schema } from "@commitscape/server";
 import { testDb } from "#/test/deps";
 import { mine } from "./me";
@@ -9,10 +9,17 @@ function github(status = 200) {
     const url = new URL(String(input));
     const headers = new Headers(init.headers);
     const match = headers.get("if-none-match");
-    asked.push({ path: url.pathname, token: headers.get("authorization")?.replace("Bearer ", "") ?? null, match });
+    asked.push({
+      path: url.pathname,
+      token: headers.get("authorization")?.replace("Bearer ", "") ?? null,
+      match,
+    });
     if (status !== 200) return new Response("{}", { status });
     if (match === '"e"') return new Response(null, { status: 304 });
-    const body = url.pathname === "/user/installations" ? { installations: [{ id: 3, account: { login: "acme" } }] } : { repositories: [{ full_name: "acme/secret", private: true, description: "Hidden" }] };
+    const body =
+      url.pathname === "/user/installations"
+        ? { installations: [{ id: 3, account: { login: "acme" } }] }
+        : { repositories: [{ full_name: "acme/secret", private: true, description: "Hidden" }] };
     return Response.json(body, { headers: { etag: '"e"' } });
   }) as unknown as typeof fetch;
   return { asked, fetcher };
@@ -27,11 +34,19 @@ describe("mine", () => {
     const first = await mine(deps, "u1", person, "ghu_alice", "commitscape");
     expect(first).toEqual({
       user: { login: "alice", name: "Alice", avatar: null },
-      installations: [{ id: 3, account: "acme", repositories: [{ name: "acme/secret", private: true, description: "Hidden" }] }],
+      installations: [
+        {
+          id: 3,
+          account: "acme",
+          repositories: [{ name: "acme/secret", private: true, description: "Hidden" }],
+        },
+      ],
       install: "https://github.com/apps/commitscape/installations/new",
     });
     expect(gh.asked.map((a) => a.token)).toEqual(["ghu_alice", "ghu_alice"]);
-    expect(await mine(deps, "u1", person, "ghu_alice")).toMatchObject({ installations: first.installations });
+    expect(await mine(deps, "u1", person, "ghu_alice")).toMatchObject({
+      installations: first.installations,
+    });
     expect(gh.asked).toHaveLength(2);
   });
 
@@ -54,12 +69,20 @@ describe("mine", () => {
   });
 
   test("a token GitHub no longer accepts asks the person to sign in again", async () => {
-    const deps = { db: await testDb(), github: { api: "http://github.test", fetcher: github(401).fetcher } };
+    const deps = {
+      db: await testDb(),
+      github: { api: "http://github.test", fetcher: github(401).fetcher },
+    };
     await expect(mine(deps, "u1", person, "ghu_old")).rejects.toMatchObject({ status: 401 });
   });
 
   test("a person whose username is not known yet is still listed", async () => {
-    const deps = { db: await testDb(), github: { api: "http://github.test", fetcher: github().fetcher } };
-    expect((await mine(deps, "u1", { login: null, name: "Alice", image: null }, "ghu_alice")).user.login).toBeNull();
+    const deps = {
+      db: await testDb(),
+      github: { api: "http://github.test", fetcher: github().fetcher },
+    };
+    expect(
+      (await mine(deps, "u1", { login: null, name: "Alice", image: null }, "ghu_alice")).user.login,
+    ).toBeNull();
   });
 });

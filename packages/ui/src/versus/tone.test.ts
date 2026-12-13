@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { winnerOf } from "./tone";
 
 test("who leads a view: the higher number, the lower where lower is better, nobody at nought each or unknown", () => {

@@ -3,9 +3,21 @@ import { PGlite } from "@electric-sql/pglite";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import type { GitPull, GitPullIndex } from "@commitscape/data";
-import { gitBlobKey, gitFileKey, gitPullKey, memoryStorage, readBlobs, readBranchDetail, readBranches, readGitJson, removeGit, schema, type Db } from "@commitscape/server";
+import {
+  gitBlobKey,
+  gitFileKey,
+  gitPullKey,
+  memoryStorage,
+  readBlobs,
+  readBranchDetail,
+  readBranches,
+  readGitJson,
+  removeGit,
+  schema,
+  type Db,
+} from "@commitscape/server";
 import type { GitSettings } from "../config";
 import { buildGitData, type GitContext } from "./index";
 import { repo } from "./fixture";
@@ -42,40 +54,92 @@ async function setup() {
   r.commit({ "a.ts": "export const a = 1;\n", "b.ts": "export const b = 1;\n" }, "m0", "Ada", 0);
   const m0 = r.sh(r.origin, "rev-parse", "HEAD").trim();
   r.sh(r.origin, "checkout", "-q", "-b", "feat", m0);
-  const f1 = r.commit({ "a.ts": "export const a = 2;\n", "b.ts": "export const b = 2;\n" }, "feat (#7)", "Bob", 1);
+  const f1 = r.commit(
+    { "a.ts": "export const a = 2;\n", "b.ts": "export const b = 2;\n" },
+    "feat (#7)",
+    "Bob",
+    1,
+  );
   r.sh(r.origin, "checkout", "-q", "main");
   r.commit({ "c.ts": "export const c = 1;\n" }, "m1", "Ada", 2);
   r.sh(r.origin, "update-ref", "refs/pull/7/head", f1);
   r.sync();
   const db = await database();
   await db.insert(repositories).values({ id: "acme/rocket", owner: "acme", name: "rocket" });
-  await db.insert(pullRequests).values({ repoId: "acme/rocket", number: 7, state: "OPEN", title: "feat", createdAt: 1, updatedAt: 2, additions: 2, deletions: 2 });
+  await db
+    .insert(pullRequests)
+    .values({
+      repoId: "acme/rocket",
+      number: 7,
+      state: "OPEN",
+      title: "feat",
+      createdAt: 1,
+      updatedAt: 2,
+      additions: 2,
+      deletions: 2,
+    });
   const storage = memoryStorage();
-  const ctx: GitContext = { db, storage, cfg, repoId: "acme/rocket", buildId: "b1", dir: r.clone, env: {}, log: () => {}, private: true };
+  const ctx: GitContext = {
+    db,
+    storage,
+    cfg,
+    repoId: "acme/rocket",
+    buildId: "b1",
+    dir: r.clone,
+    env: {},
+    log: () => {},
+    private: true,
+  };
   return { r, db, storage, ctx };
 }
 
 test("a Build's git data lands beside its Report and is recorded with how long each step took", async () => {
   const { db, storage, ctx } = await setup();
   const done = await buildGitData(ctx);
-  expect(done.steps.map((s) => [s.name, s.ok])).toEqual([["branches", true], ["files", true], ["pulls", true]]);
+  expect(done.steps.map((s) => [s.name, s.ok])).toEqual([
+    ["branches", true],
+    ["files", true],
+    ["pulls", true],
+  ]);
   const prefix = "git/gh/acme/rocket";
   const blobs = await readBlobs(db, "acme/rocket");
   expect(blobs.size).toBe(3);
   for (const sha of blobs.keys()) expect(storage.objects.has(gitBlobKey(prefix, sha))).toBe(true);
   expect(await readGitJson(storage, gitFileKey(prefix, "tree"))).toBeNull();
   const branches = await readBranches(db, "acme/rocket");
-  expect(branches?.branches.map((b) => [b.name, b.ahead, b.behind, b.merged])).toEqual([["main", 0, 0, false], ["feat", 1, 1, false]]);
+  expect(branches?.branches.map((b) => [b.name, b.ahead, b.behind, b.merged])).toEqual([
+    ["main", 0, 0, false],
+    ["feat", 1, 1, false],
+  ]);
   const detail = await readBranchDetail(db, "acme/rocket", 1);
-  expect(detail).toMatchObject({ name: "feat", against: "main", commitsTotal: 1, filesTotal: 2, added: 2, removed: 2 });
+  expect(detail).toMatchObject({
+    name: "feat",
+    against: "main",
+    commitsTotal: 1,
+    filesTotal: 2,
+    added: 2,
+    removed: 2,
+  });
   expect(detail?.commits.map((c) => c.subject)).toEqual(["feat (#7)"]);
   expect(await readBranchDetail(db, "acme/rocket", 0)).toBeNull();
   const index = await readGitJson<GitPullIndex>(storage, gitFileKey(prefix, "pulls"));
   expect(Object.keys(index?.pulls ?? {})).toEqual(["7"]);
   const pull = await readGitJson<GitPull>(storage, gitPullKey(prefix, 7));
-  expect(pull?.files.map((f) => [f.path, f.added, f.removed])).toEqual([["a.ts", 1, 1], ["b.ts", 1, 1]]);
+  expect(pull?.files.map((f) => [f.path, f.added, f.removed])).toEqual([
+    ["a.ts", 1, 1],
+    ["b.ts", 1, 1],
+  ]);
   const [row] = await db.select().from(repoGit).where(eq(repoGit.repoId, "acme/rocket"));
-  expect(row).toMatchObject({ prefix, buildId: "b1", branch: "main", branches: 2, files: 3, stored: 3, pulls: 1, complete: true });
+  expect(row).toMatchObject({
+    prefix,
+    buildId: "b1",
+    branch: "main",
+    branches: 2,
+    files: 3,
+    stored: 3,
+    pulls: 1,
+    complete: true,
+  });
   expect(row?.bytes).toBeGreaterThan(0);
   expect(JSON.parse(row?.steps ?? "[]")).toHaveLength(3);
 });
@@ -89,7 +153,9 @@ test("a public repository's text is not uploaded, since the Site reads it from G
   const done = await buildGitData({ ...ctx, private: false });
   expect(done.steps.every((s) => s.ok)).toBe(true);
   expect((await readBlobs(db, "acme/rocket")).size).toBe(0);
-  expect([...storage.objects.keys()].filter((k) => k.includes("/blobs/"))).toEqual([gitBlobKey(prefix, a)]);
+  expect([...storage.objects.keys()].filter((k) => k.includes("/blobs/"))).toEqual([
+    gitBlobKey(prefix, a),
+  ]);
   const [row] = await db.select().from(repoGit);
   expect(row).toMatchObject({ files: 3, stored: 0, complete: true });
 });
@@ -120,7 +186,11 @@ test("a step that fails leaves the others written and the Build unharmed", async
   const { r, ctx } = await setup();
   r.sh(r.clone, "remote", "set-url", "origin", "/nowhere/at/all");
   const done = await buildGitData(ctx);
-  expect(done.steps.map((s) => [s.name, s.ok])).toEqual([["branches", true], ["files", true], ["pulls", false]]);
+  expect(done.steps.map((s) => [s.name, s.ok])).toEqual([
+    ["branches", true],
+    ["files", true],
+    ["pulls", false],
+  ]);
   expect((await readBlobs(ctx.db, "acme/rocket")).size).toBe(3);
   const [row] = await ctx.db.select().from(repoGit);
   expect(row?.files).toBe(3);

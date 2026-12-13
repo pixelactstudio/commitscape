@@ -1,17 +1,17 @@
 {
   "name": "@commitscape/landing",
-  "private": true,
   "version": "0.0.0",
+  "private": true,
   "description": "The landing page: static HTML for Cloudflare Workers, drawn at build time from the Site's components, with a little JavaScript for its scenes.",
   "type": "module",
   "scripts": {
-    "dev": "vite --port 3200",
-    "build": "vite build && node scripts/prerender.ts",
-    "preview": "vite preview --port 3200",
+    "dev": "vp dev --port 3200",
+    "build": "vp build && node scripts/prerender.ts",
+    "preview": "vp preview --port 3200",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
-    "lint": "oxlint -c ../../.oxlintrc.json src scripts test worker",
-    "test": "vitest run"
+    "lint": "vp lint src scripts test worker",
+    "test": "vp test run"
   },
   "dependencies": {
     "@astryxdesign/core": "catalog:",
@@ -34,10 +34,10 @@
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "@vitest/coverage-v8": "catalog:",
-    "oxlint": "catalog:",
     "tailwindcss": "4.3.3",
     "typescript": "catalog:",
     "vite": "catalog:",
+    "vite-plus": "catalog:",
     "vitest": "catalog:",
     "wrangler": "4.152.0"
   }

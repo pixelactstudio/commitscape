@@ -6,8 +6,24 @@ import { PGlite } from "@electric-sql/pglite";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import { expect, test } from "vitest";
-import { atlasKey, BUILD_FORMAT, lendToken, memoryStorage, now, PRIORITY, readManifest, schema, settleRepository, type AtlasJob, type BuildJob, type Db, type Loaded, type Queue, type SurvivalJob } from "@commitscape/server";
+import { expect, test } from "vite-plus/test";
+import {
+  atlasKey,
+  BUILD_FORMAT,
+  lendToken,
+  memoryStorage,
+  now,
+  PRIORITY,
+  readManifest,
+  schema,
+  settleRepository,
+  type AtlasJob,
+  type BuildJob,
+  type Db,
+  type Loaded,
+  type Queue,
+  type SurvivalJob,
+} from "@commitscape/server";
 import type { Config } from "./config";
 import { cacheDir, inUse, sweep } from "./disk";
 import { fakePerson, flagOf, writeAtlasMade, writeBuilt, type FakeBuild } from "./fake";
@@ -28,13 +44,18 @@ async function database(): Promise<Db> {
 
 const ok: Ran = { code: 0, stderr: "", timedOut: false };
 
-function tools(built: FakeBuild | ((args: string[]) => FakeBuild) = {}, then: (cmd: string, args: string[]) => Ran | Promise<Ran> = () => ok) {
+function tools(
+  built: FakeBuild | ((args: string[]) => FakeBuild) = {},
+  then: (cmd: string, args: string[]) => Ran | Promise<Ran> = () => ok,
+) {
   return async (cmd: string, args: string[]): Promise<Ran> => {
     const ran = await then(cmd, args);
     if (ran.code !== 0) return ran;
-    if (cmd === "git" && args[0] === "clone") await mkdir(join(args.at(-1) ?? "", ".git"), { recursive: true });
+    if (cmd === "git" && args[0] === "clone")
+      await mkdir(join(args.at(-1) ?? "", ".git"), { recursive: true });
     if (args[0] === "signatures") await writeFile(flagOf(args, "--out") ?? "", "[]");
-    if (args[0] === "build") await writeBuilt(args, typeof built === "function" ? built(args) : built);
+    if (args[0] === "build")
+      await writeBuilt(args, typeof built === "function" ? built(args) : built);
     if (args[0] === "atlas") await writeAtlasMade(args);
     return ran;
   };
@@ -43,7 +64,16 @@ function tools(built: FakeBuild | ((args: string[]) => FakeBuild) = {}, then: (c
 function loader(db: Db) {
   return async (repoId: string, dir: string): Promise<Loaded> => {
     const m = await readManifest(dir);
-    const fields = { lineage: m.lineage, kept: m.kept, head: m.head, frontier: m.frontier, lines: m.lines_mainline, linesLeft: m.lines_left, commits: m.total, loadedAt: now() };
+    const fields = {
+      lineage: m.lineage,
+      kept: m.kept,
+      head: m.head,
+      frontier: m.frontier,
+      lines: m.lines_mainline,
+      linesLeft: m.lines_left,
+      commits: m.total,
+      loadedAt: now(),
+    };
     let si: number;
     if (m.full) {
       const [row] = await db
@@ -52,21 +82,58 @@ function loader(db: Db) {
         .returning({ id: storedIndexes.id });
       si = row?.id ?? 0;
     } else {
-      const [repo] = await db.select({ indexId: repositories.indexId }).from(repositories).where(eq(repositories.id, repoId));
+      const [repo] = await db
+        .select({ indexId: repositories.indexId })
+        .from(repositories)
+        .where(eq(repositories.id, repoId));
       si = repo?.indexId ?? 0;
       await db.update(storedIndexes).set(fields).where(eq(storedIndexes.id, si));
     }
-    return { si, full: m.full, commits: m.commits, total: m.total, mainline: 0, lines: 0, seconds: 0 };
+    return {
+      si,
+      full: m.full,
+      commits: m.commits,
+      total: m.total,
+      mainline: 0,
+      lines: 0,
+      seconds: 0,
+    };
   };
 }
 
 type Captured = [string, Who, Record<string, unknown>];
 
-async function context(db: Db, over: Partial<JobContext> = {}, built: FakeBuild | ((args: string[]) => FakeBuild) = {}): Promise<JobContext & { storage: ReturnType<typeof memoryStorage>; captured: Captured[] }> {
+async function context(
+  db: Db,
+  over: Partial<JobContext> = {},
+  built: FakeBuild | ((args: string[]) => FakeBuild) = {},
+): Promise<JobContext & { storage: ReturnType<typeof memoryStorage>; captured: Captured[] }> {
   const work = await mkdtemp(join(tmpdir(), "builder-"));
-  const cfg: Config = { bin: "commitscape", threads: undefined, linesBudget: 120, nice: 10, work, concurrency: 1, maxMb: undefined, timeLimit: 60, cloneLimit: 120, largeMb: 1500, largeConcurrency: 1, logins: 300, diskGb: 20, cacheGb: 5, engineMemoryMb: 1200, bulkFiles: 50, moreLinesBudget: 600, gitBase: undefined };
+  const cfg: Config = {
+    bin: "commitscape",
+    threads: undefined,
+    linesBudget: 120,
+    nice: 10,
+    work,
+    concurrency: 1,
+    maxMb: undefined,
+    timeLimit: 60,
+    cloneLimit: 120,
+    largeMb: 1500,
+    largeConcurrency: 1,
+    logins: 300,
+    diskGb: 20,
+    cacheGb: 5,
+    engineMemoryMb: 1200,
+    bulkFiles: 50,
+    moreLinesBudget: 600,
+    gitBase: undefined,
+  };
   const captured: Captured[] = [];
-  const telemetry: Telemetry = { capture: (event, who, properties) => void captured.push([event, who, properties]), stop: async () => {} };
+  const telemetry: Telemetry = {
+    capture: (event, who, properties) => void captured.push([event, who, properties]),
+    stop: async () => {},
+  };
   return {
     db,
     storage: memoryStorage(),
@@ -76,42 +143,94 @@ async function context(db: Db, over: Partial<JobContext> = {}, built: FakeBuild 
     loadIndex: loader(db),
     telemetry,
     captured,
-    github: { api: "http://github.test", token: null, fetcher: (async () => new Response("", { status: 404 })) as unknown as typeof fetch },
+    github: {
+      api: "http://github.test",
+      token: null,
+      fetcher: (async () => new Response("", { status: 404 })) as unknown as typeof fetch,
+    },
     log: () => {},
     ...over,
   } as JobContext & { storage: ReturnType<typeof memoryStorage>; captured: Captured[] };
 }
 
-const repoRow = async (db: Db, id = "acme/rocket") => (await db.select().from(repositories).where(eq(repositories.id, id)))[0];
-const packs = (ctx: { storage: ReturnType<typeof memoryStorage> }) => [...ctx.storage.objects.keys()].filter((k) => k.startsWith("packs/")).sort();
+const repoRow = async (db: Db, id = "acme/rocket") =>
+  (await db.select().from(repositories).where(eq(repositories.id, id)))[0];
+const packs = (ctx: { storage: ReturnType<typeof memoryStorage> }) =>
+  [...ctx.storage.objects.keys()].filter((k) => k.startsWith("packs/")).sort();
 
 test("a Build publishes its Stored Index: the pack in R2 and on the Stored Index, the Report's meta and stats on the repository, its people, and the old Report's objects deleted", async () => {
   const db = await database();
   const ctx = await context(db, {}, { people: [fakePerson(1, "ada", 5), fakePerson(2, null, 3)] });
-  await ctx.storage.put("reports/gh/acme/rocket/old/index.json", "{}", { type: "application/json" });
-  await db.insert(repositories).values({ id: "acme/rocket", owner: "acme", name: "rocket", sizeKb: 10, reportKey: "reports/gh/acme/rocket/old", reportLines: true });
-  await db.insert(builds).values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
+  await ctx.storage.put("reports/gh/acme/rocket/old/index.json", "{}", {
+    type: "application/json",
+  });
+  await db
+    .insert(repositories)
+    .values({
+      id: "acme/rocket",
+      owner: "acme",
+      name: "rocket",
+      sizeKb: 10,
+      reportKey: "reports/gh/acme/rocket/old",
+      reportLines: true,
+    });
+  await db
+    .insert(builds)
+    .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
   await runJob("b1", ctx);
 
   const repo = await repoRow(db);
-  expect(repo).toMatchObject({ reportKey: "reports/gh/acme/rocket/b1", reportLines: true, busFactor: 1, codeLines: 40, maintainers: 1, commits30d: 3 });
-  expect(repo?.reportMeta).toEqual({ name: "rocket", windows: ["all"], window: "all", anchor: 1, history: "complete", lines: "counted", avatars: false });
+  expect(repo).toMatchObject({
+    reportKey: "reports/gh/acme/rocket/b1",
+    reportLines: true,
+    busFactor: 1,
+    codeLines: 40,
+    maintainers: 1,
+    commits30d: 3,
+  });
+  expect(repo?.reportMeta).toEqual({
+    name: "rocket",
+    windows: ["all"],
+    window: "all",
+    anchor: 1,
+    history: "complete",
+    lines: "counted",
+    avatars: false,
+  });
   expect(repo?.reportStats).toMatchObject({ commits: 3, people: 2, bus_factor: 1 });
   const [si] = await db.select().from(storedIndexes).where(eq(storedIndexes.repoId, "acme/rocket"));
   expect(repo?.indexId).toBe(si?.id);
   expect(si?.pack).toBe(`packs/acme/rocket/${si?.id}/${"a".repeat(40)}-b1-lines.pack`);
   expect(packs(ctx)).toEqual([si?.pack]);
   expect(repo?.reportBytes).toBe(ctx.storage.objects.get(si?.pack ?? "")?.body.length);
-  expect((await db.select().from(repoPeople)).map((p) => [p.personId, p.login, p.commits, p.linesAdded, p.reportKey])).toEqual([
+  expect(
+    (await db.select().from(repoPeople)).map((p) => [
+      p.personId,
+      p.login,
+      p.commits,
+      p.linesAdded,
+      p.reportKey,
+    ]),
+  ).toEqual([
     [1, "ada", 5, 10, "reports/gh/acme/rocket/b1"],
     [2, null, 3, 20, "reports/gh/acme/rocket/b1"],
   ]);
-  expect(await db.select().from(builds)).toMatchObject([{ state: "done", step: null, partial: false }]);
+  expect(await db.select().from(builds)).toMatchObject([
+    { state: "done", step: null, partial: false },
+  ]);
   expect([...ctx.storage.objects.keys()].filter((k) => k.startsWith("reports/"))).toEqual([]);
   expect(ctx.captured.map((c) => c[0])).toEqual(["build started", "build done"]);
   expect(ctx.captured.at(-1)?.[1]).toEqual({ userId: undefined, repo: "acme/rocket" });
   expect(ctx.captured.at(-1)?.[2]).toMatchObject({ kind: "cold", commits: 3, lines_left: 0 });
-  expect(Object.keys(ctx.captured.at(-1)?.[2] ?? {})).toEqual(expect.arrayContaining(["seconds_clone_full", "seconds_build_full", "seconds_load_full", "seconds_upload_full", "seconds_publish_full"]));
+  expect(Object.keys(ctx.captured.at(-1)?.[2] ?? {})).toEqual(
+    expect.arrayContaining([
+      "seconds_clone_full",
+      "seconds_build_full",
+      "seconds_load_full",
+      "seconds_upload_full",
+      "seconds_publish_full",
+    ]),
+  );
 });
 
 test("a full Build whose publish fails leaves the old Report served, and the next one replaces it whole", async () => {
@@ -128,18 +247,27 @@ test("a full Build whose publish fails leaves the old Report served, and the nex
     if (key.startsWith("packs/") && key !== oldPack) throw new Error("R2 is down");
     return put(key, body, options);
   };
-  await db.insert(builds).values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
+  await db
+    .insert(builds)
+    .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
   await runJob("b1", ctx);
   expect(await db.select({ state: builds.state }).from(builds)).toEqual([{ state: "failed" }]);
   expect((await repoRow(db))?.indexId).toBe(old?.id);
   expect((await repoRow(db))?.reportKey).toBe("reports/gh/acme/rocket/b0");
-  const live = await db.select({ id: storedIndexes.id, pack: storedIndexes.pack }).from(storedIndexes).where(eq(storedIndexes.state, "live"));
+  const live = await db
+    .select({ id: storedIndexes.id, pack: storedIndexes.pack })
+    .from(storedIndexes)
+    .where(eq(storedIndexes.state, "live"));
   expect(live).toEqual([{ id: old?.id, pack: oldPack }]);
   expect(packs(ctx)).toEqual([oldPack]);
   ctx.storage.put = put;
-  await db.insert(builds).values({ id: "b2", repoId: "acme/rocket", state: "queued", requestedAt: 2 });
+  await db
+    .insert(builds)
+    .values({ id: "b2", repoId: "acme/rocket", state: "queued", requestedAt: 2 });
   await runJob("b2", ctx);
-  const rows = await db.select({ id: storedIndexes.id, state: storedIndexes.state, pack: storedIndexes.pack }).from(storedIndexes);
+  const rows = await db
+    .select({ id: storedIndexes.id, state: storedIndexes.state, pack: storedIndexes.pack })
+    .from(storedIndexes);
   expect(rows).toHaveLength(1);
   expect(rows[0]?.state).toBe("live");
   expect((await repoRow(db))?.indexId).toBe(rows[0]?.id);
@@ -152,7 +280,8 @@ test("a Build makes its pack's Atlas in a process of its own, under the engine's
   const base = tools();
   const ctx = await context(db, {
     run: async (cmd, args) => {
-      if (args[0] === "atlas") order.push(`atlas of ${args[1]?.endsWith("pack.bin") ? "the pack" : args[1]}`);
+      if (args[0] === "atlas")
+        order.push(`atlas of ${args[1]?.endsWith("pack.bin") ? "the pack" : args[1]}`);
       return base(cmd, args);
     },
   });
@@ -165,15 +294,30 @@ test("a Build makes its pack's Atlas in a process of its own, under the engine's
     }
     return put(key, body, options);
   };
-  await db.insert(repositories).values({ id: "acme/rocket", owner: "acme", name: "rocket", sizeKb: 10, reportKey: "reports/gh/acme/rocket/old", reportLines: true });
-  await db.insert(builds).values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
+  await db
+    .insert(repositories)
+    .values({
+      id: "acme/rocket",
+      owner: "acme",
+      name: "rocket",
+      sizeKb: 10,
+      reportKey: "reports/gh/acme/rocket/old",
+      reportLines: true,
+    });
+  await db
+    .insert(builds)
+    .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
   await runJob("b1", ctx);
   const [si] = await db.select().from(storedIndexes);
   expect(si?.pack).toBeTruthy();
   expect(si?.buildFormat).toBe(BUILD_FORMAT);
   expect(ctx.storage.objects.has(atlasKey(si?.id ?? 0, si?.pack ?? "", "map"))).toBe(true);
   expect(ctx.storage.objects.has(atlasKey(si?.id ?? 0, si?.pack ?? "", "names"))).toBe(true);
-  expect(order).toEqual(["atlas of the pack", "map.bin.br before the publish", "names.bin.br before the publish"]);
+  expect(order).toEqual([
+    "atlas of the pack",
+    "map.bin.br before the publish",
+    "names.bin.br before the publish",
+  ]);
   expect(Object.keys(ctx.captured.at(-1)?.[2] ?? {})).toContain("seconds_atlas_full");
 });
 
@@ -181,10 +325,25 @@ test("a Build whose Atlas fails is still published, and its Atlas is queued to b
   const db = await database();
   const base = tools();
   const queued: AtlasJob[] = [];
-  const ctx = await context(db, { run: async (cmd, args) => (args[0] === "atlas" ? { code: 1, stderr: "killed", timedOut: false } : base(cmd, args)), queueAtlas: async (job) => void queued.push(job) });
+  const ctx = await context(db, {
+    run: async (cmd, args) =>
+      args[0] === "atlas" ? { code: 1, stderr: "killed", timedOut: false } : base(cmd, args),
+    queueAtlas: async (job) => void queued.push(job),
+  });
   ctx.cfg = { ...ctx.cfg, atlas: { quality: 5 } };
-  await db.insert(repositories).values({ id: "acme/rocket", owner: "acme", name: "rocket", sizeKb: 10, reportKey: "reports/gh/acme/rocket/old", reportLines: true });
-  await db.insert(builds).values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
+  await db
+    .insert(repositories)
+    .values({
+      id: "acme/rocket",
+      owner: "acme",
+      name: "rocket",
+      sizeKb: 10,
+      reportKey: "reports/gh/acme/rocket/old",
+      reportLines: true,
+    });
+  await db
+    .insert(builds)
+    .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
   await runJob("b1", ctx);
   expect(await db.select().from(builds)).toMatchObject([{ state: "done" }]);
   expect([...ctx.storage.objects.keys()].filter((k) => k.startsWith("atlas/"))).toEqual([]);
@@ -198,27 +357,48 @@ test("a repository with no Report gets the quick Stored Index without lines whil
   const ctx = await context(db);
   ctx.run = tools({}, async (cmd, args) => {
     if (cmd === "git" && args[0] === "clone" && !args.includes("--filter=blob:none")) {
-      for (let i = 0; i < 100 && !(await repoRow(db))?.reportKey; i++) await new Promise((r) => setTimeout(r, 50));
+      for (let i = 0; i < 100 && !(await repoRow(db))?.reportKey; i++)
+        await new Promise((r) => setTimeout(r, 50));
     }
     if (args[0] === "build" && !args.includes("--no-lines")) {
       const repo = await repoRow(db);
       const [build] = await db.select().from(builds);
       const [si] = await db.select().from(storedIndexes);
-      seen.push([repo?.reportKey, repo?.reportLines, repo?.reportMeta?.lines, build?.state, build?.partial, si?.pack?.endsWith("-quick.pack"), packs(ctx).length]);
+      seen.push([
+        repo?.reportKey,
+        repo?.reportLines,
+        repo?.reportMeta?.lines,
+        build?.state,
+        build?.partial,
+        si?.pack?.endsWith("-quick.pack"),
+        packs(ctx).length,
+      ]);
     }
     return ok;
   });
-  await db.insert(repositories).values({ id: "acme/rocket", owner: "acme", name: "rocket", sizeKb: 10 });
-  await db.insert(builds).values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
+  await db
+    .insert(repositories)
+    .values({ id: "acme/rocket", owner: "acme", name: "rocket", sizeKb: 10 });
+  await db
+    .insert(builds)
+    .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
   await runJob("b1", ctx, 1, { userId: "u1" });
-  expect(seen).toEqual([["reports/gh/acme/rocket/b1-quick", false, "counting", "running", true, true, 1]]);
+  expect(seen).toEqual([
+    ["reports/gh/acme/rocket/b1-quick", false, "counting", "running", true, true, 1],
+  ]);
   const repo = await repoRow(db);
   expect(repo).toMatchObject({ reportKey: "reports/gh/acme/rocket/b1", reportLines: true });
   expect(await db.select().from(storedIndexes)).toHaveLength(1);
   const [si] = await db.select().from(storedIndexes);
   expect(packs(ctx)).toEqual([`packs/acme/rocket/${si?.id}/${"a".repeat(40)}-b1-lines.pack`]);
-  expect(await db.select().from(builds)).toMatchObject([{ state: "done", partial: false, reason: null }]);
-  expect(ctx.captured.map((c) => c[0])).toEqual(["build started", "build quick published", "build done"]);
+  expect(await db.select().from(builds)).toMatchObject([
+    { state: "done", partial: false, reason: null },
+  ]);
+  expect(ctx.captured.map((c) => c[0])).toEqual([
+    "build started",
+    "build quick published",
+    "build done",
+  ]);
   expect(ctx.captured.every((c) => c[1].userId === "u1")).toBe(true);
 });
 
@@ -227,29 +407,52 @@ test("only the full publish makes its pack's Atlas and stores its screens; the q
   const ctx = await context(db);
   const made: string[] = [];
   ctx.run = tools({}, async (_cmd, args) => {
-    if (args[0] === "atlas" || args[0] === "screens") made.push(`${args[0]} of ${args[1]?.includes("quick") ? "quick" : "full"}`);
+    if (args[0] === "atlas" || args[0] === "screens")
+      made.push(`${args[0]} of ${args[1]?.includes("quick") ? "quick" : "full"}`);
     return ok;
   });
   ctx.cfg = { ...ctx.cfg, atlas: { quality: 5 } };
-  await db.insert(repositories).values({ id: "acme/rocket", owner: "acme", name: "rocket", sizeKb: 10 });
-  await db.insert(builds).values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
+  await db
+    .insert(repositories)
+    .values({ id: "acme/rocket", owner: "acme", name: "rocket", sizeKb: 10 });
+  await db
+    .insert(builds)
+    .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
   await runJob("b1", ctx);
-  expect(ctx.captured.map((c) => c[0])).toEqual(["build started", "build quick published", "build done"]);
+  expect(ctx.captured.map((c) => c[0])).toEqual([
+    "build started",
+    "build quick published",
+    "build done",
+  ]);
   expect(made).toEqual(["atlas of full", "screens of full"]);
 });
 
 test("a full build that fails leaves the quick Stored Index published, says why, and stops saying lines are being counted", async () => {
   const db = await database();
   const ctx = await context(db);
-  ctx.run = tools({}, (_cmd, args) => (args[0] === "build" && !args.includes("--no-lines") ? { code: 101, stderr: "thread panicked\nout of memory", timedOut: false } : ok));
-  await db.insert(repositories).values({ id: "acme/rocket", owner: "acme", name: "rocket", sizeKb: 10 });
-  await db.insert(builds).values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
+  ctx.run = tools({}, (_cmd, args) =>
+    args[0] === "build" && !args.includes("--no-lines")
+      ? { code: 101, stderr: "thread panicked\nout of memory", timedOut: false }
+      : ok,
+  );
+  await db
+    .insert(repositories)
+    .values({ id: "acme/rocket", owner: "acme", name: "rocket", sizeKb: 10 });
+  await db
+    .insert(builds)
+    .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
   await runJob("b1", ctx);
-  expect(await db.select().from(builds)).toMatchObject([{ state: "done", partial: true, reason: "error", detail: "out of memory" }]);
+  expect(await db.select().from(builds)).toMatchObject([
+    { state: "done", partial: true, reason: "error", detail: "out of memory" },
+  ]);
   const repo = await repoRow(db);
   expect(repo).toMatchObject({ reportKey: "reports/gh/acme/rocket/b1-quick", reportLines: false });
   expect(repo?.reportMeta?.lines).toBe("off");
-  expect(ctx.captured.map((c) => c[0])).toEqual(["build started", "build quick published", "build failed"]);
+  expect(ctx.captured.map((c) => c[0])).toEqual([
+    "build started",
+    "build quick published",
+    "build failed",
+  ]);
 });
 
 test("lines show once the Mainline's are counted; commits still left are counted by quiet Builds queued a few times, which keep the Report's version while its head stays", async () => {
@@ -257,20 +460,41 @@ test("lines show once the Mainline's are counted; commits still left are counted
   const queued: [BuildJob & { attempt: number }, number, number | undefined][] = [];
   const counts: SurvivalJob[] = [];
   let left = 40;
-  const ctx = await context(db, { queueBuild: async (job, priority, startAfter) => void queued.push([job, priority, startAfter]), queueCounts: async (job) => void counts.push(job) }, () => ({ left, people: [fakePerson(1, "ada", 5)] }));
-  await db.insert(repositories).values({ id: "acme/rocket", owner: "acme", name: "rocket", sizeKb: 10, seed: true });
-  await db.insert(builds).values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
+  const ctx = await context(
+    db,
+    {
+      queueBuild: async (job, priority, startAfter) =>
+        void queued.push([job, priority, startAfter]),
+      queueCounts: async (job) => void counts.push(job),
+    },
+    () => ({ left, people: [fakePerson(1, "ada", 5)] }),
+  );
+  await db
+    .insert(repositories)
+    .values({ id: "acme/rocket", owner: "acme", name: "rocket", sizeKb: 10, seed: true });
+  await db
+    .insert(builds)
+    .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
   await runJob("b1", ctx);
   let repo = await repoRow(db);
   expect(repo).toMatchObject({ reportKey: "reports/gh/acme/rocket/b1", reportLines: true });
   expect(repo?.reportMeta?.lines).toBe("counted");
-  expect(await db.select({ lines: storedIndexes.lines, left: storedIndexes.linesLeft }).from(storedIndexes)).toEqual([{ lines: true, left: 40 }]);
+  expect(
+    await db
+      .select({ lines: storedIndexes.lines, left: storedIndexes.linesLeft })
+      .from(storedIndexes),
+  ).toEqual([{ lines: true, left: 40 }]);
   expect((await db.select().from(repoPeople))[0]?.linesAdded).toBe(10);
   expect(queued).toHaveLength(1);
   const [job, priority, after] = queued[0] ?? [];
   expect(job).toMatchObject({ repoId: "acme/rocket", attempt: 1, more: 1 });
   expect([priority, after]).toEqual([PRIORITY.lines, MORE_LINES_AFTER]);
-  expect(await db.select({ state: builds.state }).from(builds).where(eq(builds.id, job?.buildId ?? ""))).toEqual([{ state: "queued" }]);
+  expect(
+    await db
+      .select({ state: builds.state })
+      .from(builds)
+      .where(eq(builds.id, job?.buildId ?? "")),
+  ).toEqual([{ state: "queued" }]);
   expect(counts).toHaveLength(1);
 
   left = 10;
@@ -286,21 +510,30 @@ test("lines show once the Mainline's are counted; commits still left are counted
   expect(queued.map((q) => q[0].more)).toEqual([1, 2, 3]);
   expect(counts).toHaveLength(1);
   expect(repo?.reportMeta?.lines).toBe("counted");
-  const last = await db.select({ state: builds.state }).from(builds).where(eq(builds.id, queued.at(-1)?.[0].buildId ?? ""));
+  const last = await db
+    .select({ state: builds.state })
+    .from(builds)
+    .where(eq(builds.id, queued.at(-1)?.[0].buildId ?? ""));
   expect(last).toEqual([{ state: "done" }]);
 });
 
 test("a Build whose budget ran out before the Mainline's lines were counted shows no lines yet and says they are being counted", async () => {
   const db = await database();
   const ctx = await context(db, { queueBuild: async () => {} }, { left: 900, mainline: false });
-  await db.insert(repositories).values({ id: "acme/rocket", owner: "acme", name: "rocket", sizeKb: 10 });
-  await db.insert(builds).values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
+  await db
+    .insert(repositories)
+    .values({ id: "acme/rocket", owner: "acme", name: "rocket", sizeKb: 10 });
+  await db
+    .insert(builds)
+    .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
   await runJob("b1", ctx);
   const repo = await repoRow(db);
   expect(repo).toMatchObject({ reportLines: false });
   expect(repo?.reportMeta?.lines).toBe("counting");
   expect((await db.select().from(repoPeople))[0]?.linesAdded).toBeNull();
-  expect(await db.select({ lines: storedIndexes.lines }).from(storedIndexes)).toEqual([{ lines: false }]);
+  expect(await db.select({ lines: storedIndexes.lines }).from(storedIndexes)).toEqual([
+    { lines: false },
+  ]);
 });
 
 test("a Build that throws after commitscape has run still ends, and one claimed twice runs once", async () => {
@@ -316,8 +549,19 @@ test("a Build that throws after commitscape has run still ends, and one claimed 
     if (args[0] === "build") built++;
     return run(cmd, args, env, t);
   };
-  await db.insert(repositories).values({ id: "acme/rocket", owner: "acme", name: "rocket", sizeKb: 10, reportKey: "r/old", reportLines: true });
-  await db.insert(builds).values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
+  await db
+    .insert(repositories)
+    .values({
+      id: "acme/rocket",
+      owner: "acme",
+      name: "rocket",
+      sizeKb: 10,
+      reportKey: "r/old",
+      reportLines: true,
+    });
+  await db
+    .insert(builds)
+    .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
   await Promise.all([runJob("b1", ctx), runJob("b1", ctx)]);
   expect(await db.select().from(builds)).toMatchObject([{ state: "done" }]);
   expect(built).toBe(1);
@@ -326,30 +570,74 @@ test("a Build that throws after commitscape has run still ends, and one claimed 
 test("a Build of a repository found renamed while it ran stores its Report and people under the current name", async () => {
   const db = await database();
   const ctx = await context(db, {}, { people: [fakePerson(1, "dan", 5)] });
-  await db.insert(repositories).values({ id: "facebook/react", owner: "facebook", name: "react", githubId: 10, sizeKb: 10 });
-  await db.insert(builds).values({ id: "b9", repoId: "facebook/react", state: "queued", requestedAt: 1 });
+  await db
+    .insert(repositories)
+    .values({ id: "facebook/react", owner: "facebook", name: "react", githubId: 10, sizeKb: 10 });
+  await db
+    .insert(builds)
+    .values({ id: "b9", repoId: "facebook/react", state: "queued", requestedAt: 1 });
   const run = ctx.run;
   ctx.run = async (cmd, args, env, t) => {
-    if (args[0] === "build" && !args.includes("--no-lines")) await settleRepository(db, ctx.storage, { githubId: 10, owner: "react", name: "react" });
+    if (args[0] === "build" && !args.includes("--no-lines"))
+      await settleRepository(db, ctx.storage, { githubId: 10, owner: "react", name: "react" });
     return run(cmd, args, env, t);
   };
   await runJob("b9", ctx);
   const rows = await db.select().from(repositories);
-  expect(rows.map((r) => [r.id, r.reportKey])).toEqual([["react/react", "reports/gh/react/react/b9"]]);
-  expect((await db.select().from(repoPeople)).map((p) => [p.repoId, p.login])).toEqual([["react/react", "dan"]]);
-  expect((await db.select().from(builds)).map((b) => [b.repoId, b.state])).toEqual([["react/react", "done"]]);
+  expect(rows.map((r) => [r.id, r.reportKey])).toEqual([
+    ["react/react", "reports/gh/react/react/b9"],
+  ]);
+  expect((await db.select().from(repoPeople)).map((p) => [p.repoId, p.login])).toEqual([
+    ["react/react", "dan"],
+  ]);
+  expect((await db.select().from(builds)).map((b) => [b.repoId, b.state])).toEqual([
+    ["react/react", "done"],
+  ]);
 });
 
-const remoteSays = (head: string, more = "") => `${head}\tHEAD\n${head}\trefs/heads/main\n${"e".repeat(40)}\trefs/tags/v1\n${head}\trefs/tags/v1^{}\n${more}`;
+const remoteSays = (head: string, more = "") =>
+  `${head}\tHEAD\n${head}\trefs/heads/main\n${"e".repeat(40)}\trefs/tags/v1\n${head}\trefs/tags/v1^{}\n${more}`;
 
-async function wholeReport(db: Db, id: string, head: string, over: Partial<typeof repositories.$inferInsert> = {}) {
+async function wholeReport(
+  db: Db,
+  id: string,
+  head: string,
+  over: Partial<typeof repositories.$inferInsert> = {},
+) {
   const [owner = "", name = ""] = id.split("/");
-  await db.insert(repositories).values({ id, owner, name, sizeKb: 10, reportKey: `reports/gh/${id}/b0`, reportAt: now() - 3 * 24 * 3600, reportLines: true, reportRefs: refsOf(remoteSays(head)).refs, ...over });
+  await db
+    .insert(repositories)
+    .values({
+      id,
+      owner,
+      name,
+      sizeKb: 10,
+      reportKey: `reports/gh/${id}/b0`,
+      reportAt: now() - 3 * 24 * 3600,
+      reportLines: true,
+      reportRefs: refsOf(remoteSays(head)).refs,
+      ...over,
+    });
   const [si] = await db
     .insert(storedIndexes)
-    .values({ repoId: id, lineage: "7", kept: true, head, frontier: [head], lines: true, linesLeft: 0, pack: `packs/${id}/1/${head}-b0-lines.pack`, state: "live", builtAt: 1, buildFormat: BUILD_FORMAT })
+    .values({
+      repoId: id,
+      lineage: "7",
+      kept: true,
+      head,
+      frontier: [head],
+      lines: true,
+      linesLeft: 0,
+      pack: `packs/${id}/1/${head}-b0-lines.pack`,
+      state: "live",
+      builtAt: 1,
+      buildFormat: BUILD_FORMAT,
+    })
     .returning({ id: storedIndexes.id });
-  await db.update(repositories).set({ indexId: si?.id ?? null }).where(eq(repositories.id, id));
+  await db
+    .update(repositories)
+    .set({ indexId: si?.id ?? null })
+    .where(eq(repositories.id, id));
 }
 
 test("a Build whose Report is whole and whose head has not moved ends at its head check, without a clone, the engine or an upload", async () => {
@@ -363,10 +651,14 @@ test("a Build whose Report is whole and whose head has not moved ends at its hea
     },
   });
   await wholeReport(db, "acme/rocket", head);
-  await db.insert(builds).values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
+  await db
+    .insert(builds)
+    .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
   await runJob("b1", ctx);
   expect(ran).toEqual(["git ls-remote"]);
-  expect(await db.select().from(builds)).toMatchObject([{ state: "done", partial: false, reason: null }]);
+  expect(await db.select().from(builds)).toMatchObject([
+    { state: "done", partial: false, reason: null },
+  ]);
   const repo = await repoRow(db);
   expect(repo?.checkedAt).toBeGreaterThan(now() - 60);
   expect(repo?.reportKey).toBe("reports/gh/acme/rocket/b0");
@@ -382,12 +674,16 @@ test("a Report published by a Builder of an earlier release is built again even 
   const ctx = await context(db, {
     run: async (cmd, args) => {
       ran.push(`${cmd} ${args[0]}`);
-      return cmd === "git" && args[0] === "ls-remote" ? { ...ok, stdout: remoteSays(head) } : base(cmd, args);
+      return cmd === "git" && args[0] === "ls-remote"
+        ? { ...ok, stdout: remoteSays(head) }
+        : base(cmd, args);
     },
   });
   await wholeReport(db, "acme/rocket", head);
   await db.update(storedIndexes).set({ buildFormat: null });
-  await db.insert(builds).values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
+  await db
+    .insert(builds)
+    .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
   await runJob("b1", ctx);
   expect(ran[0]).toBe("git ls-remote");
   expect(ran.some((r) => r.startsWith("commitscape build"))).toBe(true);
@@ -397,7 +693,14 @@ test("a Report published by a Builder of an earlier release is built again even 
 
 test("a Build goes on when the head moved, a branch or tag moved or came, the Report is not whole, or for quiet Builds and retries, and asks the remote on every first Build that is not quiet", async () => {
   const head = "c".repeat(40);
-  const cases: [string, Partial<typeof repositories.$inferInsert>, string, number, JobAsked, boolean][] = [
+  const cases: [
+    string,
+    Partial<typeof repositories.$inferInsert>,
+    string,
+    number,
+    JobAsked,
+    boolean,
+  ][] = [
     ["moved", {}, remoteSays("d".repeat(40)), 1, {}, true],
     ["a new tag", {}, remoteSays(head, `${"f".repeat(40)}\trefs/tags/v2\n`), 1, {}, true],
     ["a branch moved", {}, remoteSays(head, `${"f".repeat(40)}\trefs/heads/next\n`), 1, {}, true],
@@ -414,21 +717,30 @@ test("a Build goes on when the head moved, a branch or tag moved or came, the Re
     const ctx = await context(db, {
       run: async (cmd, args) => {
         ran.push(`${cmd} ${args[0]}`);
-        return cmd === "git" && args[0] === "ls-remote" ? { ...ok, stdout: remote } : base(cmd, args);
+        return cmd === "git" && args[0] === "ls-remote"
+          ? { ...ok, stdout: remote }
+          : base(cmd, args);
       },
     });
     await wholeReport(db, "acme/rocket", head, over);
-    await db.insert(builds).values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
+    await db
+      .insert(builds)
+      .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
     await runJob("b1", ctx, attempt, asked);
     expect([label, ran.includes("git ls-remote")]).toEqual([label, asks]);
     expect([label, ran.some((r) => r.startsWith("commitscape build"))]).toEqual([label, true]);
-    if (asks) expect([label, (await repoRow(db))?.reportRefs]).toEqual([label, refsOf(remote).refs]);
+    if (asks)
+      expect([label, (await repoRow(db))?.reportRefs]).toEqual([label, refsOf(remote).refs]);
   }
 }, 180_000);
 
 test("a Build reads a blobless clone once its lines and its Report's Surviving Lines are all counted, and a full one before", async () => {
   const head = "c".repeat(40);
-  for (const [label, status, lean] of [["counted", "counted", true], ["still counting", "queued", false], ["never counted", null, false]] as const) {
+  for (const [label, status, lean] of [
+    ["counted", "counted", true],
+    ["still counting", "queued", false],
+    ["never counted", null, false],
+  ] as const) {
     const db = await database();
     const clones: string[][] = [];
     const base = tools();
@@ -440,8 +752,19 @@ test("a Build reads a blobless clone once its lines and its Report's Surviving L
       },
     });
     await wholeReport(db, "acme/rocket", head, { reportAt: now() - 8 * 24 * 3600 });
-    if (status) await db.insert(surviving).values({ repoId: "acme/rocket", reportKey: "reports/gh/acme/rocket/b0", personId: 1, status, askedAt: 1 });
-    await db.insert(builds).values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
+    if (status)
+      await db
+        .insert(surviving)
+        .values({
+          repoId: "acme/rocket",
+          reportKey: "reports/gh/acme/rocket/b0",
+          personId: 1,
+          status,
+          askedAt: 1,
+        });
+    await db
+      .insert(builds)
+      .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
     await runJob("b1", ctx);
     expect([label, clones.some((c) => c.includes("--no-checkout"))]).toEqual([label, lean]);
   }
@@ -450,10 +773,28 @@ test("a Build reads a blobless clone once its lines and its Report's Surviving L
 test("seeds are kept under the name GitHub's search gives, and a row under an older name moves there", async () => {
   const db = await database();
   const storage = memoryStorage();
-  await db.insert(repositories).values({ id: "facebook/react", owner: "facebook", name: "react", githubId: 10, reportKey: "reports/gh/facebook/react/b1", reportAt: now() });
+  await db
+    .insert(repositories)
+    .values({
+      id: "facebook/react",
+      owner: "facebook",
+      name: "react",
+      githubId: 10,
+      reportKey: "reports/gh/facebook/react/b1",
+      reportAt: now(),
+    });
   const sent: string[] = [];
   const queue: Queue = { send: async (job) => void sent.push(job.buildId) };
-  await queueSeeds(db, queue, [{ owner: "react", name: "react", language: "JavaScript", stars: 9, sizeKb: 10, githubId: 10 }, { owner: "a", name: "one", language: "Rust", stars: 1, sizeKb: 1 }], 5, storage);
+  await queueSeeds(
+    db,
+    queue,
+    [
+      { owner: "react", name: "react", language: "JavaScript", stars: 9, sizeKb: 10, githubId: 10 },
+      { owner: "a", name: "one", language: "Rust", stars: 1, sizeKb: 1 },
+    ],
+    5,
+    storage,
+  );
   const rows = await db.select().from(repositories);
   expect(rows.map((r) => [r.id, r.seed, r.reportKey]).sort()).toEqual([
     ["a/one", true, null],
@@ -488,7 +829,12 @@ test("a whole seed is built again only when its head moved and someone viewed it
   const queue: Queue = { send: async (job) => void sent.push(job.repoId ?? "") };
   expect(await queueSeeds(db, queue, [], 10, null, heads)).toBe(3);
   expect(sent.sort()).toEqual(["a/moved-seen", "a/never", "a/old"]);
-  expect(asked.flat().map((r) => r.id).sort()).toEqual(["a/moved-seen", "a/moved-unseen", "a/unknown-unseen", "a/unmoved"]);
+  expect(
+    asked
+      .flat()
+      .map((r) => r.id)
+      .sort(),
+  ).toEqual(["a/moved-seen", "a/moved-unseen", "a/unknown-unseen", "a/unmoved"]);
   const rows = await db.select().from(repositories);
   expect(rows.filter((r) => r.checkedAt !== null).map((r) => r.id)).toEqual(["a/unmoved"]);
 });
@@ -496,7 +842,10 @@ test("a whole seed is built again only when its head moved and someone viewed it
 test("heads are asked of GitHub's GraphQL API a hundred repositories to a request, and one GitHub does not know is left out", async () => {
   const bodies: { query: string; variables: Record<string, string> }[] = [];
   const fetcher = (async (_url: string, init: RequestInit) => {
-    const body = JSON.parse(String(init.body)) as { query: string; variables: Record<string, string> };
+    const body = JSON.parse(String(init.body)) as {
+      query: string;
+      variables: Record<string, string>;
+    };
     bodies.push(body);
     const data = Object.fromEntries(
       Object.keys(body.variables)
@@ -504,12 +853,21 @@ test("heads are asked of GitHub's GraphQL API a hundred repositories to a reques
         .map((k) => {
           const j = k.slice(1);
           const name = body.variables[`n${j}`] ?? "";
-          return [`r${j}`, name === "gone" ? null : { defaultBranchRef: { target: { oid: name.padEnd(40, "0") } } }];
+          return [
+            `r${j}`,
+            name === "gone"
+              ? null
+              : { defaultBranchRef: { target: { oid: name.padEnd(40, "0") } } },
+          ];
         }),
     );
     return new Response(JSON.stringify({ data }), { status: 200 });
   }) as unknown as typeof fetch;
-  const repos = Array.from({ length: 150 }, (_, i) => ({ id: `o/r${i}`, owner: "o", name: i === 7 ? "gone" : `r${i}` }));
+  const repos = Array.from({ length: 150 }, (_, i) => ({
+    id: `o/r${i}`,
+    owner: "o",
+    name: i === 7 ? "gone" : `r${i}`,
+  }));
   const heads = await headsOf({ api: "http://github.test", token: "t", fetcher }, repos);
   expect(bodies).toHaveLength(2);
   expect(heads.size).toBe(149);
@@ -526,8 +884,18 @@ test("a private repository with no installation token fails as private and reads
       return ok;
     },
   });
-  await db.insert(repositories).values({ id: "acme/secret", owner: "acme", name: "secret", isPrivate: true, installationId: 7 });
-  await db.insert(builds).values({ id: "b2", repoId: "acme/secret", state: "queued", requestedAt: 1 });
+  await db
+    .insert(repositories)
+    .values({
+      id: "acme/secret",
+      owner: "acme",
+      name: "secret",
+      isPrivate: true,
+      installationId: 7,
+    });
+  await db
+    .insert(builds)
+    .values({ id: "b2", repoId: "acme/secret", state: "queued", requestedAt: 1 });
   await runJob("b2", ctx);
   const [build] = await db.select().from(builds).where(eq(builds.id, "b2"));
   expect(build).toMatchObject({ state: "failed", reason: "private" });
@@ -548,13 +916,31 @@ test("a public repository is fetched with the Builder's own token, which reads n
       return base(cmd, args);
     },
   });
-  await db.insert(repositories).values({ id: "acme/rocket", owner: "acme", name: "rocket", sizeKb: 10 });
-  await db.insert(schema.user).values({ id: "u1", name: "Ada", email: "ada@example.com", emailVerified: true, createdAt: new Date(), updatedAt: new Date() });
+  await db
+    .insert(repositories)
+    .values({ id: "acme/rocket", owner: "acme", name: "rocket", sizeKb: 10 });
+  await db
+    .insert(schema.user)
+    .values({
+      id: "u1",
+      name: "Ada",
+      email: "ada@example.com",
+      emailVerified: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
   await lendToken(db, "s".repeat(32), "acme/rocket", "u1", "ghu_lent");
-  await db.insert(builds).values({ id: "b9", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
+  await db
+    .insert(builds)
+    .values({ id: "b9", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
   ctx.github = { ...ctx.github, token: "ghs_site" };
   await runJob("b9", ctx);
-  const carries = (e: NodeJS.ProcessEnv, token: string) => Object.values(e).some((v) => typeof v === "string" && v.includes(Buffer.from(`x-access-token:${token}`).toString("base64")));
+  const carries = (e: NodeJS.ProcessEnv, token: string) =>
+    Object.values(e).some(
+      (v) =>
+        typeof v === "string" &&
+        v.includes(Buffer.from(`x-access-token:${token}`).toString("base64")),
+    );
   expect(envs.length).toBeGreaterThan(0);
   expect(envs.some((e) => carries(e, "ghu_lent"))).toBe(false);
   expect(envs.every((e) => carries(e, "ghs_site"))).toBe(true);
@@ -565,13 +951,25 @@ test("a Build that publishes a new Report asks for everyone's Surviving Lines on
   const db = await database();
   const asked: SurvivalJob[] = [];
   const ctx = await context(db, { queueCounts: async (job) => void asked.push(job) });
-  await db.insert(repositories).values({ id: "acme/seed", owner: "acme", name: "seed", sizeKb: 10, seed: true });
-  await db.insert(builds).values({ id: "b3", repoId: "acme/seed", state: "queued", requestedAt: 1 });
+  await db
+    .insert(repositories)
+    .values({ id: "acme/seed", owner: "acme", name: "seed", sizeKb: 10, seed: true });
+  await db
+    .insert(builds)
+    .values({ id: "b3", repoId: "acme/seed", state: "queued", requestedAt: 1 });
   await runJob("b3", ctx);
-  expect(asked).toEqual([{ repoId: "acme/seed", reportKey: "reports/gh/acme/seed/b3", personIds: [], everyone: true }]);
-  expect((await db.select().from(surviving)).map((r) => [r.personId, r.status, r.reportKey])).toEqual([[1, "queued", "reports/gh/acme/seed/b3"]]);
-  await db.insert(repositories).values({ id: "acme/other", owner: "acme", name: "other", sizeKb: 10 });
-  await db.insert(builds).values({ id: "b4", repoId: "acme/other", state: "queued", requestedAt: 1 });
+  expect(asked).toEqual([
+    { repoId: "acme/seed", reportKey: "reports/gh/acme/seed/b3", personIds: [], everyone: true },
+  ]);
+  expect(
+    (await db.select().from(surviving)).map((r) => [r.personId, r.status, r.reportKey]),
+  ).toEqual([[1, "queued", "reports/gh/acme/seed/b3"]]);
+  await db
+    .insert(repositories)
+    .values({ id: "acme/other", owner: "acme", name: "other", sizeKb: 10 });
+  await db
+    .insert(builds)
+    .values({ id: "b4", repoId: "acme/other", state: "queued", requestedAt: 1 });
   await runJob("b4", ctx);
   expect(asked.map((j) => j.repoId)).toEqual(["acme/seed", "acme/other"]);
 });
@@ -591,8 +989,12 @@ test("a Build past its time limit is queued again to go on from the lines it cou
     },
     queueBuild: async (job, priority) => void again.push([job, priority]),
   });
-  await db.insert(repositories).values({ id: "acme/huge", owner: "acme", name: "huge", sizeKb: 50_000_000 });
-  await db.insert(builds).values({ id: "b5", repoId: "acme/huge", state: "queued", requestedAt: 1 });
+  await db
+    .insert(repositories)
+    .values({ id: "acme/huge", owner: "acme", name: "huge", sizeKb: 50_000_000 });
+  await db
+    .insert(builds)
+    .values({ id: "b5", repoId: "acme/huge", state: "queued", requestedAt: 1 });
   await runJob("b5", ctx);
   expect(again).toEqual([[{ buildId: "b5", repoId: "acme/huge", attempt: 2 }, 10]]);
   const [queued] = await db.select().from(builds).where(eq(builds.id, "b5"));
@@ -600,14 +1002,21 @@ test("a Build past its time limit is queued again to go on from the lines it cou
   expect(queued?.requestedAt).toBeGreaterThan(1);
 
   await runJob("b5", ctx, 2, { userId: "u1" });
-  expect(again.at(-1)).toEqual([{ buildId: "b5", repoId: "acme/huge", attempt: 3, userId: "u1" }, 10]);
+  expect(again.at(-1)).toEqual([
+    { buildId: "b5", repoId: "acme/huge", attempt: 3, userId: "u1" },
+    10,
+  ]);
   expect(limits[0]).toBe(60_000);
   expect(limits.at(-1)).toBe(120_000);
 
   await runJob("b5", ctx, BUILD_ATTEMPTS);
   expect(again).toHaveLength(2);
   const [failed] = await db.select().from(builds).where(eq(builds.id, "b5"));
-  expect(failed).toMatchObject({ state: "failed", reason: "timed_out", detail: `${60 * 2 ** (BUILD_ATTEMPTS - 1)} s` });
+  expect(failed).toMatchObject({
+    state: "failed",
+    reason: "timed_out",
+    detail: `${60 * 2 ** (BUILD_ATTEMPTS - 1)} s`,
+  });
 });
 
 test("a timed-out Build that cannot be queued again fails as timed out", async () => {
@@ -618,8 +1027,12 @@ test("a timed-out Build that cannot be queued again fails as timed out", async (
       throw new Error("queue down");
     },
   });
-  await db.insert(repositories).values({ id: "acme/huge", owner: "acme", name: "huge", sizeKb: 10 });
-  await db.insert(builds).values({ id: "b6", repoId: "acme/huge", state: "queued", requestedAt: 1 });
+  await db
+    .insert(repositories)
+    .values({ id: "acme/huge", owner: "acme", name: "huge", sizeKb: 10 });
+  await db
+    .insert(builds)
+    .values({ id: "b6", repoId: "acme/huge", state: "queued", requestedAt: 1 });
   await runJob("b6", ctx);
   const [build] = await db.select().from(builds).where(eq(builds.id, "b6"));
   expect(build).toMatchObject({ state: "failed", reason: "timed_out" });
@@ -646,20 +1059,37 @@ test("pruning leaves the folder of a public repository with a Build or Surviving
     { repoId: "acme/done", reportKey: "r/d", personId: 1, status: "counted", askedAt: now() },
   ]);
   const kept = await inUse(db, cfg);
-  expect(kept.sort()).toEqual([join(work, "repos", "acme", "building"), join(work, "repos", "acme", "counting")]);
-  expect((await inUse(db, cfg, cacheDir)).sort()).toEqual([join(work, "caches", "acme", "building"), join(work, "caches", "acme", "counting")]);
+  expect(kept.sort()).toEqual([
+    join(work, "repos", "acme", "building"),
+    join(work, "repos", "acme", "counting"),
+  ]);
+  expect((await inUse(db, cfg, cacheDir)).sort()).toEqual([
+    join(work, "caches", "acme", "building"),
+    join(work, "caches", "acme", "counting"),
+  ]);
 });
 
 test("sweeping deletes private clones and scratch folders no open Build or running job owns, and what older Builders left", async () => {
   const db = await database();
   const ctx = await context(db);
   const work = ctx.cfg.work;
-  await db.insert(repositories).values({ id: "acme/secret", owner: "acme", name: "secret", isPrivate: true });
+  await db
+    .insert(repositories)
+    .values({ id: "acme/secret", owner: "acme", name: "secret", isPrivate: true });
   await db.insert(builds).values([
     { id: "open", repoId: "acme/secret", state: "queued", requestedAt: now() },
     { id: "ended", repoId: "acme/secret", state: "failed", requestedAt: now() },
   ]);
-  for (const dir of ["private/open", "private/ended", "private/surviving-x", "jobs/ended", "clones/acme/rocket", "health/acme/rocket", "0123456789abcdef", "repos/acme/rocket"]) {
+  for (const dir of [
+    "private/open",
+    "private/ended",
+    "private/surviving-x",
+    "jobs/ended",
+    "clones/acme/rocket",
+    "health/acme/rocket",
+    "0123456789abcdef",
+    "repos/acme/rocket",
+  ]) {
     await mkdir(join(work, dir), { recursive: true });
   }
   await sweep(db, ctx.cfg, ["surviving-x"]);

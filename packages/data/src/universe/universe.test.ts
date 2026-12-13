@@ -1,20 +1,86 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { ByteReader, ByteWriter } from "./bytes";
 import { AtlasEngine, COLOUR, DAY_SECONDS, PRESENCE } from "./engine";
 import { cellKey, DIRECTIONS, gosper, hexAt, hexX, hexZ, layoutOf } from "./layout";
-import { atlasOf, decodeAtlas, decodeNames, encodeAtlas, encodeNames, folderPath, OWNER_STATE, type AtlasRows } from "./payload";
+import {
+  atlasOf,
+  decodeAtlas,
+  decodeNames,
+  encodeAtlas,
+  encodeNames,
+  folderPath,
+  OWNER_STATE,
+  type AtlasRows,
+} from "./payload";
 
 const T0 = 1_500_000_000;
 const D = DAY_SECONDS;
 
 function rows(): AtlasRows {
   const files = [
-    { file: 10, path: "README.md", alive: true, role: 3, language: "Markdown", generated: false, lockfile: false, lines: 40 },
-    { file: 11, path: "src/a.ts", alive: true, role: 0, language: "TypeScript", generated: false, lockfile: false, lines: 120, complexity: 37, owner: 7, ownerState: 3 },
-    { file: 12, path: "src/b.ts", alive: false, role: 0, language: "TypeScript", generated: false, lockfile: false, lines: null },
-    { file: 13, path: "src/deep/c.ts", alive: true, role: 0, language: "TypeScript", generated: false, lockfile: false, lines: 9 },
-    { file: 14, path: "test/a.test.ts", alive: true, role: 2, language: "TypeScript", generated: false, lockfile: false, lines: 30 },
-    { file: 15, path: "never/touched.ts", alive: false, role: 0, language: null, generated: false, lockfile: false, lines: null },
+    {
+      file: 10,
+      path: "README.md",
+      alive: true,
+      role: 3,
+      language: "Markdown",
+      generated: false,
+      lockfile: false,
+      lines: 40,
+    },
+    {
+      file: 11,
+      path: "src/a.ts",
+      alive: true,
+      role: 0,
+      language: "TypeScript",
+      generated: false,
+      lockfile: false,
+      lines: 120,
+      complexity: 37,
+      owner: 7,
+      ownerState: 3,
+    },
+    {
+      file: 12,
+      path: "src/b.ts",
+      alive: false,
+      role: 0,
+      language: "TypeScript",
+      generated: false,
+      lockfile: false,
+      lines: null,
+    },
+    {
+      file: 13,
+      path: "src/deep/c.ts",
+      alive: true,
+      role: 0,
+      language: "TypeScript",
+      generated: false,
+      lockfile: false,
+      lines: 9,
+    },
+    {
+      file: 14,
+      path: "test/a.test.ts",
+      alive: true,
+      role: 2,
+      language: "TypeScript",
+      generated: false,
+      lockfile: false,
+      lines: 30,
+    },
+    {
+      file: 15,
+      path: "never/touched.ts",
+      alive: false,
+      role: 0,
+      language: null,
+      generated: false,
+      lockfile: false,
+      lines: null,
+    },
   ];
   const people = [
     { id: 7, name: "Ada", login: "ada", bot: false },
@@ -22,16 +88,47 @@ function rows(): AtlasRows {
     { id: 9, name: "ci-bot", login: "ci[bot]", bot: true },
   ];
   const commits = [
-    { time: T0, person: 7, bulk: false, firstParent: true, files: [10, 11, 12], changes: [0, 0, 0] },
+    {
+      time: T0,
+      person: 7,
+      bulk: false,
+      firstParent: true,
+      files: [10, 11, 12],
+      changes: [0, 0, 0],
+    },
     { time: T0 + 2 * D, person: 7, bulk: false, firstParent: true, files: [11], changes: [1] },
-    { time: T0 + 10 * D, person: 8, bulk: false, firstParent: false, files: [11, 13], changes: [1, 0] },
+    {
+      time: T0 + 10 * D,
+      person: 8,
+      bulk: false,
+      firstParent: false,
+      files: [11, 13],
+      changes: [1, 0],
+    },
     { time: T0 + 11 * D, person: 8, bulk: false, firstParent: true, files: [11], changes: [1] },
     { time: T0 + 12 * D, person: 8, bulk: false, firstParent: true, files: [12], changes: [2] },
     { time: T0 + 40 * D, person: 9, bulk: false, firstParent: true, files: [14], changes: [0] },
-    { time: T0 + 41 * D, person: 7, bulk: true, firstParent: true, files: [10, 11, 13, 14], changes: [1, 1, 1, 1] },
+    {
+      time: T0 + 41 * D,
+      person: 7,
+      bulk: true,
+      firstParent: true,
+      files: [10, 11, 13, 14],
+      changes: [1, 1, 1, 1],
+    },
     { time: T0 + 800 * D, person: 8, bulk: false, firstParent: true, files: [14], changes: [1] },
   ];
-  return { mainline: true, newest: T0 + 800 * D, commits, files, people, releases: [["v1", T0 + 12 * D], ["v0", T0 + 1 * D]] };
+  return {
+    mainline: true,
+    newest: T0 + 800 * D,
+    commits,
+    files,
+    people,
+    releases: [
+      ["v1", T0 + 12 * D],
+      ["v0", T0 + 1 * D],
+    ],
+  };
 }
 
 describe("bytes", () => {
@@ -70,7 +167,12 @@ describe("gosper", () => {
   });
 
   it("finds the hex under a point", () => {
-    for (const [q, r] of [[0, 0], [3, -2], [-5, 7]] as const) expect(hexAt(hexX(q, r) + 0.3, hexZ(r) - 0.2)).toEqual([q, r]);
+    for (const [q, r] of [
+      [0, 0],
+      [3, -2],
+      [-5, 7],
+    ] as const)
+      expect(hexAt(hexX(q, r) + 0.3, hexZ(r) - 0.2)).toEqual([q, r]);
   });
 });
 
@@ -103,7 +205,15 @@ describe("payload", () => {
     const old = decodeAtlas(encodeAtlas(atlas, 1));
     expect(old.files.complexity.every((c) => c === -1)).toBe(true);
     expect(old.files.ownerState.every((c) => c === OWNER_STATE.nobody)).toBe(true);
-    expect({ ...old, files: { ...old.files, complexity: atlas.files.complexity, owner: atlas.files.owner, ownerState: atlas.files.ownerState } }).toEqual(atlas);
+    expect({
+      ...old,
+      files: {
+        ...old.files,
+        complexity: atlas.files.complexity,
+        owner: atlas.files.owner,
+        ownerState: atlas.files.ownerState,
+      },
+    }).toEqual(atlas);
   });
 
   it("refuses bytes that are not an Atlas", () => {
@@ -117,7 +227,8 @@ describe("layout", () => {
 
   it("gives every file its own hex", () => {
     const keys = new Set<number>();
-    for (let f = 0; f < layout.count; f++) keys.add(cellKey(layout.q[f] as number, layout.r[f] as number));
+    for (let f = 0; f < layout.count; f++)
+      keys.add(cellKey(layout.q[f] as number, layout.r[f] as number));
     expect(keys.size).toBe(layout.count);
   });
 
@@ -131,7 +242,9 @@ describe("layout", () => {
         while (x > 0 && x !== d) x = atlas.folders.parent[x] as number;
         if (x === d) inside.add(f);
       }
-      const ranked = new Set(Array.from({ length: hi - lo }, (_, i) => layout.order[lo + i] as number));
+      const ranked = new Set(
+        Array.from({ length: hi - lo }, (_, i) => layout.order[lo + i] as number),
+      );
       expect(ranked).toEqual(inside);
     }
   });
@@ -145,7 +258,14 @@ describe("layout", () => {
   it("separates islands by sea", () => {
     const island = new Map<number, number>();
     layout.islands.forEach((isl, k) => {
-      for (let i = isl.from; i < isl.to; i++) island.set(cellKey(layout.q[layout.order[i] as number] as number, layout.r[layout.order[i] as number] as number), k);
+      for (let i = isl.from; i < isl.to; i++)
+        island.set(
+          cellKey(
+            layout.q[layout.order[i] as number] as number,
+            layout.r[layout.order[i] as number] as number,
+          ),
+          k,
+        );
     });
     for (const [key, k] of island) {
       const q = Math.floor(key / 65536) - 32768;

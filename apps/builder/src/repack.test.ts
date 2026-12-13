@@ -1,7 +1,7 @@
 import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { ensureClone, gitEnv } from "./clone";
 import { repo } from "./gitdata/fixture";
 import { repackClones, smallPacks } from "./repack";
@@ -19,11 +19,14 @@ const env = {
   [`GIT_CONFIG_KEY_${n + 1}`]: "protocol.file.allow",
   [`GIT_CONFIG_VALUE_${n + 1}`]: "always",
 };
-const files = (dir: string, kind: string) => readdirSync(join(dir, ".git", "objects", "pack")).filter((f) => f.endsWith(kind));
+const files = (dir: string, kind: string) =>
+  readdirSync(join(dir, ".git", "objects", "pack")).filter((f) => f.endsWith(kind));
 
 test("the smallest packs merge until one is twice the size of all before it", () => {
   const sizes = (packs: { bytes: number }[]) => packs.map((p) => p.bytes);
-  expect(sizes(smallPacks([{ bytes: 1000 }, { bytes: 1 }, { bytes: 2 }, { bytes: 3 }, { bytes: 50 }]))).toEqual([1, 2, 3]);
+  expect(
+    sizes(smallPacks([{ bytes: 1000 }, { bytes: 1 }, { bytes: 2 }, { bytes: 3 }, { bytes: 50 }])),
+  ).toEqual([1, 2, 3]);
   expect(sizes(smallPacks([{ bytes: 1000 }, { bytes: 5 }]))).toEqual([]);
   expect(sizes(smallPacks([{ bytes: 4 }, { bytes: 5 }, { bytes: 6 }]))).toEqual([4, 5, 6]);
 });
@@ -36,13 +39,23 @@ test("a kept clone with many packs, whole or blobless, has its small packs merge
   const full = join(work, "repos", "acme", "rocket", "full");
   const lean = join(work, "repos", "acme", "rocket", "lean");
   const url = `file://${r.origin}`;
-  const clones = () => Promise.all([ensureClone(run, { url, dir: full, blobless: false, env, timeoutMs: 60_000 }), ensureClone(run, { url, dir: lean, blobless: true, checkout: false, env, timeoutMs: 60_000 })]);
+  const clones = () =>
+    Promise.all([
+      ensureClone(run, { url, dir: full, blobless: false, env, timeoutMs: 60_000 }),
+      ensureClone(run, { url, dir: lean, blobless: true, checkout: false, env, timeoutMs: 60_000 }),
+    ]);
   await clones();
   for (let i = 1; i <= 6; i++) {
     r.commit({ "a.rs": `${i}\n`.repeat(400 + i), [`f${i}.rs`]: `${i}\n` }, `change ${i}`, "Ada", i);
     await clones();
   }
-  const objects = (dir: string) => r.sh(dir, "rev-list", "--objects", "--all", "--missing=print").trim().split("\n").filter(Boolean).sort();
+  const objects = (dir: string) =>
+    r
+      .sh(dir, "rev-list", "--objects", "--all", "--missing=print")
+      .trim()
+      .split("\n")
+      .filter(Boolean)
+      .sort();
   const before = { full: objects(full), lean: objects(lean) };
   expect(before.lean.some((l) => l.startsWith("?"))).toBe(true);
   expect(files(full, ".pack").length).toBeGreaterThan(4);
@@ -65,6 +78,11 @@ test("a kept clone with many packs, whole or blobless, has its small packs merge
 
 test("every clone and fetch runs with git's own upkeep off", () => {
   const e = gitEnv("t");
-  const config = Object.fromEntries(Array.from({ length: Number(e.GIT_CONFIG_COUNT) }, (_, i) => [e[`GIT_CONFIG_KEY_${i}`], e[`GIT_CONFIG_VALUE_${i}`]]));
+  const config = Object.fromEntries(
+    Array.from({ length: Number(e.GIT_CONFIG_COUNT) }, (_, i) => [
+      e[`GIT_CONFIG_KEY_${i}`],
+      e[`GIT_CONFIG_VALUE_${i}`],
+    ]),
+  );
   expect(config).toMatchObject({ "gc.auto": "0", "maintenance.auto": "false" });
 });

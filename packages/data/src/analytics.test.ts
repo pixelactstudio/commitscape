@@ -1,5 +1,20 @@
-import { describe, expect, test } from "vitest";
-import { addressFor, choiceOf, consentCookie, cookieValue, eventAllowed, FEATURES, featuresAt, levelOf, regionById, regionOf, REGIONS, sharedCookieDomain, visitorOf, type FeatureId } from "./analytics";
+import { describe, expect, test } from "vite-plus/test";
+import {
+  addressFor,
+  choiceOf,
+  consentCookie,
+  cookieValue,
+  eventAllowed,
+  FEATURES,
+  featuresAt,
+  levelOf,
+  regionById,
+  regionOf,
+  REGIONS,
+  sharedCookieDomain,
+  visitorOf,
+  type FeatureId,
+} from "./analytics";
 
 const ASK = regionById("ask");
 const TELL = regionById("tell");
@@ -54,10 +69,15 @@ describe("the analytics config", () => {
 
   test("reads a visitor from a request's country, cookie and signals", () => {
     expect(cookieValue("a=1; commitscape.analytics=all; b=2", "commitscape.analytics")).toBe("all");
-    const v = visitorOf(new Headers({ "cf-ipcountry": "IN", cookie: "commitscape.analytics=all" }), "cf-ipcountry");
+    const v = visitorOf(
+      new Headers({ "cf-ipcountry": "IN", cookie: "commitscape.analytics=all" }),
+      "cf-ipcountry",
+    );
     expect(v).toMatchObject({ choice: "all", level: "full" });
     expect(v.region.id).toBe("ask");
-    expect(visitorOf(new Headers({ "cf-ipcountry": "US", "sec-gpc": "1" }), "cf-ipcountry").level).toBe("basic");
+    expect(
+      visitorOf(new Headers({ "cf-ipcountry": "US", "sec-gpc": "1" }), "cf-ipcountry").level,
+    ).toBe("basic");
     expect(visitorOf(null, "cf-ipcountry").level).toBe("basic");
   });
 });
@@ -70,7 +90,11 @@ describe("the choice's cookie", () => {
     expect(sharedCookieDomain("localhost", "localhost")).toBeNull();
     expect(sharedCookieDomain("10.0.0.1", "10.0.0.2")).toBeNull();
     expect(sharedCookieDomain("app.commitscape.com", undefined)).toBeNull();
-    expect(consentCookie("all", "commitscape.com", true)).toBe("commitscape.analytics=all; path=/; max-age=31536000; samesite=lax; domain=commitscape.com; secure");
-    expect(consentCookie("basic", null, false)).toBe("commitscape.analytics=basic; path=/; max-age=31536000; samesite=lax");
+    expect(consentCookie("all", "commitscape.com", true)).toBe(
+      "commitscape.analytics=all; path=/; max-age=31536000; samesite=lax; domain=commitscape.com; secure",
+    );
+    expect(consentCookie("basic", null, false)).toBe(
+      "commitscape.analytics=basic; path=/; max-age=31536000; samesite=lax",
+    );
   });
 });

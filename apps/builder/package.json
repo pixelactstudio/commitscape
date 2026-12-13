@@ -1,7 +1,7 @@
 {
   "name": "@commitscape/builder",
-  "private": true,
   "version": "0.0.0",
+  "private": true,
   "description": "The Builder: takes Builds from the queue, runs commitscape on a clone, loads its Stored Index into Postgres and its pack into R2.",
   "type": "module",
   "scripts": {
@@ -9,8 +9,8 @@
     "dev": "pnpm build && node --env-file-if-exists=.env dist/builder.mjs work",
     "start": "node dist/builder.mjs",
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint -c ../../.oxlintrc.json src",
-    "test": "vitest run"
+    "lint": "vp lint src",
+    "test": "vp test run"
   },
   "devDependencies": {
     "@commitscape/data": "workspace:*",
@@ -22,9 +22,9 @@
     "@vitest/coverage-v8": "catalog:",
     "drizzle-orm": "catalog:",
     "esbuild": "0.28.2",
-    "oxlint": "catalog:",
     "posthog-node": "5.57.1",
     "typescript": "catalog:",
+    "vite-plus": "catalog:",
     "vitest": "catalog:",
     "zod": "catalog:"
   }

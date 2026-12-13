@@ -1,13 +1,53 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import type { CoupledRow, MapBlock } from "@commitscape/data";
-import { arcLayout, arcsOf, areasOf, churnTicks, leaveScale, lineTicks, placeLabels, rowHeights, rowsOf } from "./model";
+import {
+  arcLayout,
+  arcsOf,
+  areasOf,
+  churnTicks,
+  leaveScale,
+  lineTicks,
+  placeLabels,
+  rowHeights,
+  rowsOf,
+} from "./model";
 
-const block = (path: string, lines: number, inside: MapBlock[] = [], file = false): MapBlock => ({ name: path, path, file, role: null, lines, files: 1, complexity: 0, hotspots: 0, churn: 0, last_touched: 0, owner: null, owner_state: null, inside });
+const block = (path: string, lines: number, inside: MapBlock[] = [], file = false): MapBlock => ({
+  name: path,
+  path,
+  file,
+  role: null,
+  lines,
+  files: 1,
+  complexity: 0,
+  hotspots: 0,
+  churn: 0,
+  last_touched: 0,
+  owner: null,
+  owner_state: null,
+  inside,
+});
 
-const pair = (first: string, second: string, degree: number): CoupledRow => ({ first, second, first_role: "code", second_role: "code", cross_folder: false, kind: "pair", together: 6, degree, strength: "strong", first_given_second: 0.5, second_given_first: 0.5 });
+const pair = (first: string, second: string, degree: number): CoupledRow => ({
+  first,
+  second,
+  first_role: "code",
+  second_role: "code",
+  cross_folder: false,
+  kind: "pair",
+  together: 6,
+  degree,
+  strength: "strong",
+  first_given_second: 0.5,
+  second_given_first: 0.5,
+});
 
 test("a folder holding most of the code is opened into the folders inside it", () => {
-  const src = block("src/", 900, [block("src/a/", 500), block("src/b/", 300), block("src/x.ts", 100, [], true)]);
+  const src = block("src/", 900, [
+    block("src/a/", 500),
+    block("src/b/", 300),
+    block("src/x.ts", 100, [], true),
+  ]);
   const areas = areasOf([src, block("docs/", 100), block("README.md", 50, [], true)]);
   expect(areas.map((a) => a.path)).toEqual(["src/a/", "src/b/", "docs/"]);
 });
@@ -58,7 +98,16 @@ test("ticks keep apart and stay under the top", () => {
 
 test("a label that would cover another moves to the left, then is left out", () => {
   const bounds = { x: 0, y: 0, w: 400, h: 200 };
-  expect(placeLabels([{ x: 100, y: 50, r: 4, w: 60 }, { x: 110, y: 52, r: 4, w: 60 }, { x: 105, y: 51, r: 4, w: 60 }], bounds)).toEqual(["right", "left", null]);
+  expect(
+    placeLabels(
+      [
+        { x: 100, y: 50, r: 4, w: 60 },
+        { x: 110, y: 52, r: 4, w: 60 },
+        { x: 105, y: 51, r: 4, w: 60 },
+      ],
+      bounds,
+    ),
+  ).toEqual(["right", "left", null]);
 });
 
 test("the leaving scale covers today and the largest after, ten points at least", () => {

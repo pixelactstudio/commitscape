@@ -1,11 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { DURATION, EASE, FRAME, MOTION, RADIUS, SPACE, TYPE, Z } from "./tokens";
 import css from "./tokens.css?raw";
 
 const value = (name: string) => css.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1]?.trim();
 const kebab = (s: string) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
-
-
 
 describe("design tokens", () => {
   it("keep the type scale the same in CSS and TypeScript, with unitless line heights", () => {
@@ -20,8 +18,10 @@ describe("design tokens", () => {
   });
 
   it("keep spacing, radii, layers and chrome the same in CSS and TypeScript", () => {
-    for (const [name, px] of Object.entries(SPACE)) expect(value(`space-${kebab(name)}`)).toBe(`${px / 16}rem`);
-    for (const [name, px] of Object.entries(RADIUS)) expect(value(`radius-${name}`)).toBe(`${px}px`);
+    for (const [name, px] of Object.entries(SPACE))
+      expect(value(`space-${kebab(name)}`)).toBe(`${px / 16}rem`);
+    for (const [name, px] of Object.entries(RADIUS))
+      expect(value(`radius-${name}`)).toBe(`${px}px`);
     for (const [name, z] of Object.entries(Z)) expect(value(`z-${name}`)).toBe(`${z}`);
     expect(value("page")).toBe(`${FRAME.page}rem`);
     expect(value("page-narrow")).toBe(`${FRAME.pageNarrow}rem`);
@@ -33,8 +33,10 @@ describe("design tokens", () => {
   });
 
   it("keep motion timings the same in CSS, TypeScript and the Astryx theme", () => {
-    for (const name of ["instant", "exit", "base", "reveal", "scene"] as const) expect(value(`duration-${name}`)).toBe(`${Math.round(DURATION[name] * 1000)}ms`);
-    for (const name of ["fast", "medium", "slow"]) expect(value(`duration-${name}`)).toBeUndefined();
+    for (const name of ["instant", "exit", "base", "reveal", "scene"] as const)
+      expect(value(`duration-${name}`)).toBe(`${Math.round(DURATION[name] * 1000)}ms`);
+    for (const name of ["fast", "medium", "slow"])
+      expect(value(`duration-${name}`)).toBeUndefined();
     expect(MOTION.fast).toBe(DURATION.fast * 1000);
     expect(MOTION.slow).toBe(DURATION.slow * 1000);
     expect(DURATION.instant).toBeLessThanOrEqual(0.15);
@@ -46,14 +48,35 @@ describe("design tokens", () => {
   });
 
   it("give every colour token a light and a dark value or a reference", () => {
-    const colours = [...css.matchAll(/--((?:s|heat|green|blue|orange)-?\d|brand[a-z-]*|added|removed|on-brand|color-(?:bg|text|border|accent|added|removed)-[a-z-]+):\s*([^;]+);/g)];
+    const colours = [
+      ...css.matchAll(
+        /--((?:s|heat|green|blue|orange)-?\d|brand[a-z-]*|added|removed|on-brand|color-(?:bg|text|border|accent|added|removed)-[a-z-]+):\s*([^;]+);/g,
+      ),
+    ];
     expect(colours.length).toBeGreaterThan(50);
     for (const [, , v] of colours) expect(v).toMatch(/^(light-dark\(|var\()/);
   });
 
   it("keep every surface and text colour solid in both modes", () => {
-    const solid = ["bg-page", "bg-surface", "bg-raised", "bg-sunken", "bg-hover", "bg-active", "bg-inverse", "text-primary", "text-secondary", "text-tertiary", "text-disabled", "text-inverse", "border-subtle", "border-default", "border-strong"];
-    for (const name of solid) expect(value(`color-${name}`), name).toMatch(/^light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\)$/);
+    const solid = [
+      "bg-page",
+      "bg-surface",
+      "bg-raised",
+      "bg-sunken",
+      "bg-hover",
+      "bg-active",
+      "bg-inverse",
+      "text-primary",
+      "text-secondary",
+      "text-tertiary",
+      "text-disabled",
+      "text-inverse",
+      "border-subtle",
+      "border-default",
+      "border-strong",
+    ];
+    for (const name of solid)
+      expect(value(`color-${name}`), name).toMatch(/^light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\)$/);
   });
 
   it("pin the brand to its exact purples", () => {

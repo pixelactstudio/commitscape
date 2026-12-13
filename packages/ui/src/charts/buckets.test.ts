@@ -1,7 +1,9 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { buckets, sum, unitFor } from "./buckets";
 
-const day = (iso: string) => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))) / 86_400_000;
+const day = (iso: string) =>
+  Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))) /
+  86_400_000;
 
 test("a chart counts in days, weeks, months, quarters or years, by how long it covers", () => {
   expect(unitFor(30, true)).toBe("day");
@@ -13,7 +15,11 @@ test("a chart counts in days, weeks, months, quarters or years, by how long it c
 
 test("periods follow the calendar and are clipped to the days asked for", () => {
   const list = buckets(day("2025-01-15"), 400, false);
-  expect(list[0]).toMatchObject({ from: day("2025-01-15"), to: day("2025-02-01"), label: "Jan 2025" });
+  expect(list[0]).toMatchObject({
+    from: day("2025-01-15"),
+    to: day("2025-02-01"),
+    label: "Jan 2025",
+  });
   expect(list.at(-1)?.to).toBe(day("2025-01-15") + 400);
   expect(list.filter((b) => b.tick).length).toBeLessThanOrEqual(8);
 });

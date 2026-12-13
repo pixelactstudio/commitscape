@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { beforeAll, describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test } from "vite-plus/test";
 import { schema, type Db } from "@commitscape/server";
 import { testDb } from "#/test/deps";
 import { loginOf, syncLogin } from "./logins";
@@ -10,9 +10,27 @@ beforeAll(async () => {
   db = await testDb();
 });
 
-async function person(id: string, over: { login?: string | null; accountId?: string | null; name?: string } = {}) {
-  await db.insert(schema.user).values({ id, name: over.name ?? "Display Name", email: `${id}@example.com`, login: over.login ?? null });
-  if (over.accountId !== null) await db.insert(schema.account).values({ id: `a-${id}`, accountId: over.accountId ?? "583231", providerId: "github", userId: id });
+async function person(
+  id: string,
+  over: { login?: string | null; accountId?: string | null; name?: string } = {},
+) {
+  await db
+    .insert(schema.user)
+    .values({
+      id,
+      name: over.name ?? "Display Name",
+      email: `${id}@example.com`,
+      login: over.login ?? null,
+    });
+  if (over.accountId !== null)
+    await db
+      .insert(schema.account)
+      .values({
+        id: `a-${id}`,
+        accountId: over.accountId ?? "583231",
+        providerId: "github",
+        userId: id,
+      });
 }
 
 type Step = { status?: number; body?: unknown };
@@ -31,8 +49,13 @@ function github(steps: Record<string, Step | (() => Step)>) {
 }
 
 const octocat = { id: 583_231, login: "octocat" };
-const deps = (fetcher: typeof fetch, token?: string) => ({ db, github: { api: "http://github.test", token, fetcher } });
-const stored = async (id: string) => (await db.select({ login: schema.user.login }).from(schema.user).where(eq(schema.user.id, id)))[0]?.login;
+const deps = (fetcher: typeof fetch, token?: string) => ({
+  db,
+  github: { api: "http://github.test", token, fetcher },
+});
+const stored = async (id: string) =>
+  (await db.select({ login: schema.user.login }).from(schema.user).where(eq(schema.user.id, id)))[0]
+    ?.login;
 
 describe("loginOf", () => {
   test("a kept login is returned without asking GitHub", async () => {
@@ -91,7 +114,9 @@ describe("loginOf", () => {
   test("people asking at once share one lookup", async () => {
     await person("busy", { accountId: "9" });
     const gh = github({ "/user/9": { body: { id: 9, login: "nine" } } });
-    const all = await Promise.all([1, 2, 3, 4].map(() => loginOf(deps(gh.fetcher, "site"), "busy")));
+    const all = await Promise.all(
+      [1, 2, 3, 4].map(() => loginOf(deps(gh.fetcher, "site"), "busy")),
+    );
     expect(all).toEqual(["nine", "nine", "nine", "nine"]);
     expect(gh.asked).toHaveLength(1);
   });
@@ -122,7 +147,10 @@ describe("syncLogin", () => {
 
   test("falls back to the account id when the person's token is no longer accepted", async () => {
     await person("expired", { accountId: "13" });
-    const gh = github({ "/user": { status: 401 }, "/user/13": { body: { id: 13, login: "thirteen" } } });
+    const gh = github({
+      "/user": { status: 401 },
+      "/user/13": { body: { id: 13, login: "thirteen" } },
+    });
     expect(await syncLogin(deps(gh.fetcher, "site"), "expired", "ghu_expired")).toBe("thirteen");
     expect(gh.asked.map((a) => a.path)).toEqual(["/user", "/user/13"]);
   });

@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { Sized } from "./sized";
 
 test("values are dropped least recently used first once their sizes pass the budget, a value changed in place counted again when refreshed", () => {
@@ -9,7 +9,11 @@ test("values are dropped least recently used first once their sizes pass the bud
   expect(kept.bytes()).toBe(8);
   kept.get("a");
   kept.set("c", box(4));
-  expect([kept.peek("a"), kept.peek("b"), kept.peek("c")].map((v) => v?.n ?? null)).toEqual([4, null, 4]);
+  expect([kept.peek("a"), kept.peek("b"), kept.peek("c")].map((v) => v?.n ?? null)).toEqual([
+    4,
+    null,
+    4,
+  ]);
   expect(kept.bytes()).toBe(8);
   const grown = kept.peek("a");
   if (grown) grown.n = 9;

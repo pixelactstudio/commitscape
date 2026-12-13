@@ -1,7 +1,7 @@
 {
   "name": "@commitscape/server",
-  "private": true,
   "version": "0.0.0",
+  "private": true,
   "description": "What the Site and the Builder share on the server: the database, its migrations, R2, the Build queue and stored Reports.",
   "type": "module",
   "exports": {
@@ -10,8 +10,8 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint -c ../../.oxlintrc.json src",
-    "test": "vitest run",
+    "lint": "vp lint src",
+    "test": "vp test run",
     "db:generate": "drizzle-kit generate",
     "db:custom": "drizzle-kit generate --custom",
     "db:migrate": "drizzle-kit migrate",
@@ -33,8 +33,8 @@
     "@types/pg-copy-streams": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "drizzle-kit": "catalog:",
-    "oxlint": "catalog:",
     "typescript": "catalog:",
+    "vite-plus": "catalog:",
     "vitest": "catalog:"
   }
 }

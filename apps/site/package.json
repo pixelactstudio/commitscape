@@ -1,19 +1,19 @@
 {
   "name": "@commitscape/site",
-  "private": true,
   "version": "0.0.0",
+  "private": true,
   "description": "The hosted Site: TanStack Start on Node (Nitro), Postgres and R2.",
   "type": "module",
   "imports": {
     "#/*": "./src/*"
   },
   "scripts": {
-    "dev": "node --env-file-if-exists=.env --import ./instrument.server.mjs node_modules/vite/bin/vite.js dev --port 3100",
-    "build": "vite build && cp instrument.server.mjs .output/server/",
+    "dev": "node --env-file-if-exists=.env --import ./instrument.server.mjs node_modules/vite-plus/bin/vp dev --port 3100",
+    "build": "vp build && cp instrument.server.mjs .output/server/",
     "start": "node --import ./.output/server/instrument.server.mjs .output/server/index.mjs",
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint -c .oxlintrc.json src e2e scripts",
-    "test": "vitest run",
+    "lint": "vp lint src e2e scripts",
+    "test": "vp test run",
     "e2e": "playwright test"
   },
   "dependencies": {
@@ -66,11 +66,11 @@
     "@vitejs/plugin-react": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "nitro": "3.0.260903-beta",
-    "oxlint": "catalog:",
     "pg": "catalog:",
     "tailwindcss": "4.3.3",
     "typescript": "catalog:",
     "vite": "catalog:",
+    "vite-plus": "catalog:",
     "vitest": "catalog:"
   }
 }

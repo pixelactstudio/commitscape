@@ -1,5 +1,7 @@
 # commitscape
 
+@AGENTS.md
+
 A Rust CLI that reads a git repository's history, and a website that shows
 any GitHub repository's Report. `CONTEXT.md` defines the words this code
 uses (Report, Build, Window, Pack); use them.

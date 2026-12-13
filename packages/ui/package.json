@@ -1,7 +1,7 @@
 {
   "name": "@commitscape/ui",
-  "private": true,
   "version": "0.0.0",
+  "private": true,
   "description": "Every screen, chart and component the Site shows a Report with.",
   "type": "module",
   "exports": {
@@ -23,8 +23,8 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint -c ../../.oxlintrc.json src",
-    "test": "vitest run"
+    "lint": "vp lint src",
+    "test": "vp test run"
   },
   "dependencies": {
     "@astryxdesign/core": "catalog:",
@@ -45,21 +45,21 @@
     "shiki": "4.5.0",
     "three": "0.186.1"
   },
-  "peerDependencies": {
-    "@tanstack/react-query": "catalog:",
-    "react": "catalog:",
-    "react-dom": "catalog:"
-  },
   "devDependencies": {
     "@tanstack/react-query": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@types/three": "0.186.0",
     "@vitest/coverage-v8": "catalog:",
-    "oxlint": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "typescript": "catalog:",
+    "vite-plus": "catalog:",
     "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "@tanstack/react-query": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
   }
 }

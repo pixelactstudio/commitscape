@@ -1,7 +1,14 @@
 import { gzipSync } from "node:zlib";
 import { eq } from "drizzle-orm";
-import { describe, expect, test } from "vitest";
-import { gatheredKey, now, reportPrefix, schema, type GatherJob, type Queue } from "@commitscape/server";
+import { describe, expect, test } from "vite-plus/test";
+import {
+  gatheredKey,
+  now,
+  reportPrefix,
+  schema,
+  type GatherJob,
+  type Queue,
+} from "@commitscape/server";
 import { signedIn, testDeps, viewer } from "#/test/deps";
 import { jsonOf } from "./packed";
 import { reportAnswer, reportEntry } from "./repos";
@@ -15,14 +22,39 @@ async function setUp() {
   const queue: Queue = { send: async () => undefined, gather: async (job) => void asked.push(job) };
   const deps = await testDeps({ queue: async () => queue, tokenSecret: "site secret" });
   await deps.db.insert(user).values({ id: "u1", name: "Ada", email: "ada@example.com" });
-  await deps.db.insert(repositories).values({ id: "acme/rocket", owner: "acme", name: "rocket", reportKey: reportPrefix("acme/rocket", "b1"), reportAt: now() - 60, reportHead: "abc", factsAt: now() });
+  await deps.db
+    .insert(repositories)
+    .values({
+      id: "acme/rocket",
+      owner: "acme",
+      name: "rocket",
+      reportKey: reportPrefix("acme/rocket", "b1"),
+      reportAt: now() - 60,
+      reportHead: "abc",
+      factsAt: now(),
+    });
   return { deps, asked };
 }
 
-async function stored(deps: Awaited<ReturnType<typeof setUp>>["deps"], row: Partial<typeof gathered.$inferInsert>, answers: Record<string, unknown> = { [KEY]: { stars: 7 } }) {
+async function stored(
+  deps: Awaited<ReturnType<typeof setUp>>["deps"],
+  row: Partial<typeof gathered.$inferInsert>,
+  answers: Record<string, unknown> = { [KEY]: { stars: 7 } },
+) {
   const key = gatheredKey("acme/rocket", "abc");
   await deps.storage.put(key, gzipSync(JSON.stringify(answers)), { type: "application/gzip" });
-  await deps.db.insert(gathered).values({ repoId: "acme/rocket", head: "abc", key, github: "read", state: "done", askedAt: now() - 3600, gatheredAt: now() - 60, ...row });
+  await deps.db
+    .insert(gathered)
+    .values({
+      repoId: "acme/rocket",
+      head: "abc",
+      key,
+      github: "read",
+      state: "done",
+      askedAt: now() - 3600,
+      gatheredAt: now() - 60,
+      ...row,
+    });
 }
 
 const withToken = () => signedIn({ token: async () => "viewer token" });
@@ -42,8 +74,12 @@ describe("Gathered Sections on the Site", () => {
 
   test("asking again while it is gathered does not queue it twice", async () => {
     const { deps, asked } = await setUp();
-    expect(await reportEntry(deps, withToken(), "acme", "rocket", KEY)).toEqual({ gathering: true });
-    expect(await reportEntry(deps, withToken(), "acme", "rocket", KEY)).toEqual({ gathering: true });
+    expect(await reportEntry(deps, withToken(), "acme", "rocket", KEY)).toEqual({
+      gathering: true,
+    });
+    expect(await reportEntry(deps, withToken(), "acme", "rocket", KEY)).toEqual({
+      gathering: true,
+    });
     expect((await reportAnswer(deps, withToken(), "acme", "rocket", KEY, null)).status).toBe(202);
     expect(asked).toHaveLength(1);
   });
@@ -55,15 +91,26 @@ describe("Gathered Sections on the Site", () => {
     const sent = await reportAnswer(deps, withToken(), "acme", "rocket", KEY, null);
     expect(sent.status).toBeUndefined();
     expect(sent.packed ? await jsonOf(sent.packed) : null).toEqual({ stars: 7 });
-    expect((await reportAnswer(deps, withToken(), "acme", "rocket", KEY, null, sent.etag)).packed).toBeNull();
+    expect(
+      (await reportAnswer(deps, withToken(), "acme", "rocket", KEY, null, sent.etag)).packed,
+    ).toBeNull();
     expect(asked).toEqual([]);
   });
 
   test("a Gathered path asked with params answers the stored key without them", async () => {
     const { deps, asked } = await setUp();
     await stored(deps, {});
-    expect(await reportEntry(deps, withToken(), "acme", "rocket", "/api/responses?window=30d")).toEqual({ stars: 7 });
-    const sent = await reportAnswer(deps, withToken(), "acme", "rocket", "/api/responses?window=30d", null);
+    expect(
+      await reportEntry(deps, withToken(), "acme", "rocket", "/api/responses?window=30d"),
+    ).toEqual({ stars: 7 });
+    const sent = await reportAnswer(
+      deps,
+      withToken(),
+      "acme",
+      "rocket",
+      "/api/responses?window=30d",
+      null,
+    );
     expect(sent.packed ? await jsonOf(sent.packed) : null).toEqual({ stars: 7 });
     expect(asked).toEqual([]);
   });
@@ -75,7 +122,13 @@ describe("Gathered Sections on the Site", () => {
     expect(asked).toEqual([]);
     expect(await reportEntry(deps, withToken(), "acme", "rocket", KEY)).toBeNull();
     expect(asked).toEqual([{ repoId: "acme/rocket" }]);
-    expect((await deps.db.select().from(gathered).where(eq(gathered.repoId, "acme/rocket")))[0]).toMatchObject({ state: "queued", github: "not_asked", key: gatheredKey("acme/rocket", "abc") });
+    expect(
+      (await deps.db.select().from(gathered).where(eq(gathered.repoId, "acme/rocket")))[0],
+    ).toMatchObject({
+      state: "queued",
+      github: "not_asked",
+      key: gatheredKey("acme/rocket", "abc"),
+    });
   });
 
   test("a gather a day old answers and is asked again", async () => {
@@ -88,7 +141,9 @@ describe("Gathered Sections on the Site", () => {
   test("a gather stored without the key asked for, by an older commitscape, is gathered again", async () => {
     const { deps, asked } = await setUp();
     await stored(deps, {}, {});
-    expect(await reportEntry(deps, withToken(), "acme", "rocket", KEY)).toEqual({ gathering: true });
+    expect(await reportEntry(deps, withToken(), "acme", "rocket", KEY)).toEqual({
+      gathering: true,
+    });
     expect(asked).toHaveLength(1);
   });
 });
