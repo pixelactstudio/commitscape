@@ -15,7 +15,7 @@ catalog:
   react: 19.3.0
   react-dom: 19.3.0
   typescript: 6.0.3
-  vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.0
   vitest: 5.1.2
   "@aws-sdk/client-s3": 3.1141.0
   "@electric-sql/pglite": 0.5.8
@@ -33,18 +33,9 @@ catalog:
   "@axe-core/playwright": 4.13.0
   "@vitest/coverage-v8": 5.1.2
   "@t3-oss/env-core": 0.13.11
-  vite-plus: 1.10.0
+  vite-plus: 1.9.0
 
-minimumReleaseAgeExclude:
-  - "@turbo/darwin-64@2.11.4"
-  - "@turbo/darwin-arm64@2.11.4"
-  - "@turbo/linux-64@2.11.4"
-  - "@turbo/linux-arm64@2.11.4"
-  - "@turbo/windows-64@2.11.4"
-  - "@turbo/windows-arm64@2.11.4"
-  - turbo@2.11.4
-  - pg-boss@12.35.0
-  - posthog-js@1.434.15
+minimumReleaseAge: 10080
 
 allowBuilds:
   "@astryxdesign/core": false
