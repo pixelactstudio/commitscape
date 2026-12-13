@@ -578,15 +578,13 @@ export async function shareWork(
         : [],
   );
   const id = randomId();
-  await db
-    .insert(proofs)
-    .values({
-      id,
-      login: work.login.toLowerCase(),
-      userId,
-      data: JSON.stringify({ ...work, items, scope: "public", shared: id }),
-      createdAt: now(),
-    });
+  await db.insert(proofs).values({
+    id,
+    login: work.login.toLowerCase(),
+    userId,
+    data: JSON.stringify({ ...work, items, scope: "public", shared: id }),
+    createdAt: now(),
+  });
   return id;
 }
 

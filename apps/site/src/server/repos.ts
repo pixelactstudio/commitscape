@@ -414,16 +414,14 @@ export async function requestBuild(
         await viewer.token().catch(() => null),
       );
   } else
-    await deps.db
-      .insert(builds)
-      .values({
-        id: crypto.randomUUID(),
-        repoId: row.id,
-        state: "failed",
-        reason: "paused",
-        requestedAt: now(),
-        finishedAt: now(),
-      });
+    await deps.db.insert(builds).values({
+      id: crypto.randomUUID(),
+      repoId: row.id,
+      state: "failed",
+      reason: "paused",
+      requestedAt: now(),
+      finishedAt: now(),
+    });
   return lookupOf(row, await lastBuild(deps.db, row.id), seen);
 }
 

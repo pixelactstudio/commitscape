@@ -130,15 +130,13 @@ export function YouSpace({
               groups={[
                 {
                   label: "Organisations",
-                  items: orgList
-                    .slice(0, 6)
-                    .map((o) => ({
-                      id: o.login,
-                      icon: Building2,
-                      label: o.login,
-                      href: `/org/${o.login}`,
-                      on: on(`/org/${o.login}`),
-                    })),
+                  items: orgList.slice(0, 6).map((o) => ({
+                    id: o.login,
+                    icon: Building2,
+                    label: o.login,
+                    href: `/org/${o.login}`,
+                    on: on(`/org/${o.login}`),
+                  })),
                 },
               ]}
             />

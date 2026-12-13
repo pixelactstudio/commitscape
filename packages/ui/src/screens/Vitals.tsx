@@ -726,13 +726,11 @@ function WhoPays({ affiliation, solo }: { affiliation: Aside<Affiliation>; solo:
   const lead = a.lead;
   const personal = !lead && a.personal_commits * 2 > a.commits;
   const rows: { name: string; meta?: string; commits: number }[] = [
-    ...a.domains
-      .slice(0, 5)
-      .map((d) => ({
-        name: d.domain,
-        meta: many(d.people, "person", "people"),
-        commits: d.commits,
-      })),
+    ...a.domains.slice(0, 5).map((d) => ({
+      name: d.domain,
+      meta: many(d.people, "person", "people"),
+      commits: d.commits,
+    })),
     ...(a.domains.length > 5
       ? [
           {

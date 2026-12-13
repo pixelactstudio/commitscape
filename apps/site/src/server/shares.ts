@@ -47,16 +47,14 @@ export async function createShare(db: Db, address: string, asked: ShareAsk | nul
   const id = randomId(16);
   const uploadToken = randomId(32);
   const expiresAt = now() + hours * 3600;
-  await db
-    .insert(shares)
-    .values({
-      id,
-      bytes,
-      createdAt: now(),
-      expiresAt,
-      deleteHash,
-      uploadHash: sha256(uploadToken),
-    });
+  await db.insert(shares).values({
+    id,
+    bytes,
+    createdAt: now(),
+    expiresAt,
+    deleteHash,
+    uploadHash: sha256(uploadToken),
+  });
   return { id, uploadToken, expiresAt };
 }
 

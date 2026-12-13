@@ -83,15 +83,13 @@ test("the theme chosen is drawn by the server, so the page never flashes the oth
   ).text();
   expect(html).toMatch(/<html[^>]*data-theme="dark"/);
   expect(html).toContain("@layer astryx-theme");
-  await page
-    .context()
-    .addCookies([
-      {
-        name: "commitscape-theme",
-        value: "dark",
-        url: `http://127.0.0.1:${process.env.SITE_PORT ?? 8790}/`,
-      },
-    ]);
+  await page.context().addCookies([
+    {
+      name: "commitscape-theme",
+      value: "dark",
+      url: `http://127.0.0.1:${process.env.SITE_PORT ?? 8790}/`,
+    },
+  ]);
   const styles: string[] = [];
   page.on("console", (m) => styles.push(m.text()));
   await page.goto("/privacy");

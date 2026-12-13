@@ -456,14 +456,12 @@ function Toolbar({
   const who = route.who ?? route.person;
   const everyone = useLazyData<People>("/api/people", params);
   const activity = useLazyData<Activity>("/api/activity", params);
-  const listed = (everyone.data?.people ?? [])
-    .slice(0, 300)
-    .map((r) => ({
-      value: String(r.person.id),
-      label: r.person.name,
-      hint: grouped(r.commits),
-      lead: <Avatar login={r.person.login} name={r.person.name} size={16} />,
-    }));
+  const listed = (everyone.data?.people ?? []).slice(0, 300).map((r) => ({
+    value: String(r.person.id),
+    label: r.person.name,
+    hint: grouped(r.commits),
+    lead: <Avatar login={r.person.login} name={r.person.name} size={16} />,
+  }));
   const chosen = who === undefined ? undefined : people[String(who)];
   if (who !== undefined && chosen && !listed.some((p) => p.value === String(who)))
     listed.unshift({

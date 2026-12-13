@@ -212,20 +212,18 @@ function useChoices(
       group: "Repositories",
     },
   ]);
-  const someone: CardChoice[] = partners
-    .slice(0, 3)
-    .map((p) => ({
-      id: `versus-${p.login}`,
-      title: `Versus @${p.login}`,
-      about: "Two people, view by view: a winner for each, never a total.",
-      url: `/api/cards/vs/${login}/${p.login}/versus`,
-      width: 640,
-      height: 170 + 8 * 34,
-      link: `/vs/${login}/${p.login}`,
-      share: `@${login} versus @${p.login}, view by view.`,
-      alt: `${login} versus ${p.login}`,
-      group: "With someone",
-    }));
+  const someone: CardChoice[] = partners.slice(0, 3).map((p) => ({
+    id: `versus-${p.login}`,
+    title: `Versus @${p.login}`,
+    about: "Two people, view by view: a winner for each, never a total.",
+    url: `/api/cards/vs/${login}/${p.login}/versus`,
+    width: 640,
+    height: 170 + 8 * 34,
+    link: `/vs/${login}/${p.login}`,
+    share: `@${login} versus @${p.login}, view by view.`,
+    alt: `${login} versus ${p.login}`,
+    group: "With someone",
+  }));
   const moments: CardChoice[] = data.achievements.map((a) => ({
     id: `achievement-${a.id}`,
     title: a.title,

@@ -70,41 +70,37 @@ export async function seedIndex(db: Db, repoId: string, seed: SeedIndex): Promis
     .returning({ id: storedIndexes.id });
   if (!row) throw new Error("no Stored Index was made");
   const si = row.id;
-  await db
-    .insert(indexPersons)
-    .values(
-      seed.persons.map((p) => ({
-        si,
-        person: p.id,
-        traits: p.bot ? 4 : 0,
-        identities: 1,
-        commits: seed.commits.filter((c) => c.person === p.id).length,
-      })),
-    );
-  await db
-    .insert(indexPeople)
-    .values([
-      ...seed.persons.map((p) => ({
-        si,
-        signature: p.id,
-        name: p.name,
-        person: p.id,
-        personName: p.name,
-        colour: null,
-        login: p.login ?? null,
-        bot: p.bot ?? false,
-      })),
-      {
-        si,
-        signature: UNKNOWN,
-        name: "someone",
-        person: null,
-        personName: null,
-        colour: null,
-        login: null,
-        bot: false,
-      },
-    ]);
+  await db.insert(indexPersons).values(
+    seed.persons.map((p) => ({
+      si,
+      person: p.id,
+      traits: p.bot ? 4 : 0,
+      identities: 1,
+      commits: seed.commits.filter((c) => c.person === p.id).length,
+    })),
+  );
+  await db.insert(indexPeople).values([
+    ...seed.persons.map((p) => ({
+      si,
+      signature: p.id,
+      name: p.name,
+      person: p.id,
+      personName: p.name,
+      colour: null,
+      login: p.login ?? null,
+      bot: p.bot ?? false,
+    })),
+    {
+      si,
+      signature: UNKNOWN,
+      name: "someone",
+      person: null,
+      personName: null,
+      colour: null,
+      login: null,
+      bot: false,
+    },
+  ]);
   const folders = new Set<string>([""]);
   for (const f of seed.files) {
     const parts = f.path.split("/").slice(0, -1);
@@ -133,21 +129,19 @@ export async function seedIndex(db: Db, repoId: string, seed: SeedIndex): Promis
     })),
   );
   if (seed.headFiles?.length)
-    await db
-      .insert(indexHeadFiles)
-      .values(
-        seed.headFiles.map((h) => ({
-          si,
-          file: h.file,
-          blob: Buffer.from(h.blob, "hex"),
-          bytes: h.bytes,
-          lines: h.lines,
-          class: h.class,
-          indentLevels: 0,
-          indentMean: 0,
-          indentStddev: 0,
-        })),
-      );
+    await db.insert(indexHeadFiles).values(
+      seed.headFiles.map((h) => ({
+        si,
+        file: h.file,
+        blob: Buffer.from(h.blob, "hex"),
+        bytes: h.bytes,
+        lines: h.lines,
+        class: h.class,
+        indentLevels: 0,
+        indentMean: 0,
+        indentStddev: 0,
+      })),
+    );
   if (seed.commits.length)
     await db.insert(indexCommits).values(
       seed.commits.map((c) => ({
@@ -167,16 +161,14 @@ export async function seedIndex(db: Db, repoId: string, seed: SeedIndex): Promis
     );
   const total = (list: number[]) => list.reduce((a, b) => a + b, 0);
   if (seed.commits.length && seed.lines !== false)
-    await db
-      .insert(indexCommitLines)
-      .values(
-        seed.commits.map((c) => ({
-          si,
-          sha: Buffer.from(c.sha, "hex"),
-          added: total(c.added ?? c.files.map(() => 1)),
-          removed: total(c.removed ?? []),
-        })),
-      );
+    await db.insert(indexCommitLines).values(
+      seed.commits.map((c) => ({
+        si,
+        sha: Buffer.from(c.sha, "hex"),
+        added: total(c.added ?? c.files.map(() => 1)),
+        removed: total(c.removed ?? []),
+      })),
+    );
   await db.update(repositories).set({ indexId: si }).where(eq(repositories.id, repoId));
   return si;
 }

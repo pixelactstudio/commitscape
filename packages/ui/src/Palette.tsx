@@ -231,14 +231,12 @@ function JumpRow({ jump, screens }: { jump: Jump; screens: readonly Screen[] }) 
 }
 
 function commitHits(page: CommitPage): CommitHit[] {
-  return page.rows
-    .slice(0, 3)
-    .map((r) => ({
-      sha: r.sha,
-      subject: r.subject,
-      who: page.people[String(r.personId)]?.name ?? null,
-      at: r.at,
-    }));
+  return page.rows.slice(0, 3).map((r) => ({
+    sha: r.sha,
+    subject: r.subject,
+    who: page.people[String(r.personId)]?.name ?? null,
+    at: r.at,
+  }));
 }
 
 function fileMeta(b: MapBlock, parent: string | undefined): string {

@@ -444,13 +444,11 @@ export function workPdf(work: Work, site: string): Promise<Uint8Array> {
         y,
         { width: W - 80, lineBreak: false, link: `${site}/u/${work.login}/work` },
       );
-    doc
-      .font("semi")
-      .text(`${p - range.start + 1} of ${range.count}`, SIDE, y, {
-        width: W,
-        align: "right",
-        lineBreak: false,
-      });
+    doc.font("semi").text(`${p - range.start + 1} of ${range.count}`, SIDE, y, {
+      width: W,
+      align: "right",
+      lineBreak: false,
+    });
   }
   doc.end();
   return done;

@@ -365,16 +365,14 @@ export async function keepAnswers(
 ): Promise<void> {
   const at = now();
   for (let i = 0; i < answers.length; i += 500) {
-    const rows = answers
-      .slice(i, i + 500)
-      .map((a) => ({
-        key: a.key,
-        etag: null,
-        status: 200,
-        body: JSON.stringify(a.body),
-        fetchedAt: at,
-        until: at + ttl,
-      }));
+    const rows = answers.slice(i, i + 500).map((a) => ({
+      key: a.key,
+      etag: null,
+      status: 200,
+      body: JSON.stringify(a.body),
+      fetchedAt: at,
+      until: at + ttl,
+    }));
     if (rows.length === 0) continue;
     await db
       .insert(schema.githubCache)

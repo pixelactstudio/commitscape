@@ -281,22 +281,20 @@ export async function runSurvival(
   }
   const at = now();
   for (let i = 0; i < answer.people.length; i += 500) {
-    const rows = answer.people
-      .slice(i, i + 500)
-      .map((p) => ({
-        repoId: job.repoId,
-        reportKey: job.reportKey,
-        personId: p.id,
-        status: "counted",
-        lines: p.surviving,
-        added: p.added,
-        files: p.files,
-        seconds: p.seconds,
-        head: answer.head,
-        oldest: p.oldest ?? null,
-        askedAt: at,
-        countedAt: at,
-      }));
+    const rows = answer.people.slice(i, i + 500).map((p) => ({
+      repoId: job.repoId,
+      reportKey: job.reportKey,
+      personId: p.id,
+      status: "counted",
+      lines: p.surviving,
+      added: p.added,
+      files: p.files,
+      seconds: p.seconds,
+      head: answer.head,
+      oldest: p.oldest ?? null,
+      askedAt: at,
+      countedAt: at,
+    }));
     await db
       .insert(surviving)
       .values(rows)
