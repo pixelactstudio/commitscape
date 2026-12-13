@@ -257,7 +257,7 @@ catalogs:
 
 overrides:
   seroval: ~1.6.8
-  seroval-plugins: ^1.6.7
+  seroval-plugins: ~1.6.7
   shell-quote: ^1.11.0
   source-map-js: ^1.2.2
   dompurify: ^3.5.0
@@ -5161,9 +5161,9 @@ packages:
     resolution: {integrity: sha512-FT1EL2Pz7lAWA48I6Qb1qHEvGT9ZGz2pb1sYZ9Dhu2t+RmHN6O12WMu7HzFcqFRQaUWEl3Q+++EYBTrZpCoykQ==}
     engines: {node: '>=20'}
 
-  seroval-plugins@1.8.1:
-    resolution: {integrity: sha512-4sKSORDRE0pGQdOzaJidLHCHfAR1vQy4LgUe88Q3osb5pF/vbrrTnkSh6cJtjsoAFB6du+OeGzuiFiAz0hgGjg==}
-    engines: {node: '>=20'}
+  seroval-plugins@1.6.12:
+    resolution: {integrity: sha512-+reiwp/lYxiyctSrdvX7OQ1YLrcbWYgBiZrhSFL+V43b0/DGRLNVSDyZINbQe+tWplPOI2fw2dPrdv6hcc09kQ==}
+    engines: {node: '>=10'}
     peerDependencies:
       seroval: ~1.6.8
 
@@ -7617,7 +7617,7 @@ snapshots:
       '@tanstack/history': 1.162.5
       cookie-es: 3.1.1
       seroval: 1.6.12
-      seroval-plugins: 1.8.1(seroval@1.6.12)
+      seroval-plugins: 1.6.12(seroval@1.6.12)
 
   '@tanstack/router-devtools-core@1.168.2(@tanstack/router-core@1.171.39)(csstype@3.2.4)':
     dependencies:
@@ -9523,7 +9523,7 @@ snapshots:
       non-error: 0.1.0
       type-fest: 5.10.0
 
-  seroval-plugins@1.8.1(seroval@1.6.12):
+  seroval-plugins@1.6.12(seroval@1.6.12):
     dependencies:
       seroval: 1.6.12
 
@@ -9632,7 +9632,7 @@ snapshots:
     dependencies:
       csstype: 3.2.4
       seroval: 1.6.12
-      seroval-plugins: 1.8.1(seroval@1.6.12)
+      seroval-plugins: 1.6.12(seroval@1.6.12)
 
   solid-presence@0.2.0(solid-js@1.9.20):
     dependencies:
