@@ -34,8 +34,6 @@ catalog:
   "@t3-oss/env-core": 0.13.11
   vite-plus: 1.10.0
 
-minimumReleaseAge: 10080
-
 minimumReleaseAgeExclude:
   - "@turbo/darwin-64@2.11.4"
   - "@turbo/darwin-arm64@2.11.4"
