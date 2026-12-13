@@ -30,7 +30,13 @@ export default createServerEntry(
       nameRequest(request, fnBase);
       await siteTokenOf().ready();
       warmSite(env.DATABASE_URL, () => ({ db: db(), storage: reports(), engine: engine() }));
-      const stopped = await gate(request, { fnBase, openFns, landing: env.PUBLIC_LANDING_URL, signedIn: () => signedIn(request), tokenHolder: () => tokenHolder(request) });
+      const stopped = await gate(request, {
+        fnBase,
+        openFns,
+        landing: env.PUBLIC_LANDING_URL,
+        signedIn: () => signedIn(request),
+        tokenHolder: () => tokenHolder(request),
+      });
       return stopped ?? handler.fetch(request);
     },
   }),

@@ -1,7 +1,21 @@
 export const YEAR = new Date().getUTCFullYear();
 
-export const DAN = { login: "gaearon", name: "dan", lines: 78_000, merged: 2928, reviews: 3669, streak: 43 };
-export const ANDREW = { login: "acdlite", name: "Andrew Clark", lines: 75_000, merged: 1465, reviews: 1364, streak: 28 };
+export const DAN = {
+  login: "gaearon",
+  name: "dan",
+  lines: 78_000,
+  merged: 2928,
+  reviews: 3669,
+  streak: 43,
+};
+export const ANDREW = {
+  login: "acdlite",
+  name: "Andrew Clark",
+  lines: 75_000,
+  merged: 1465,
+  reviews: 1364,
+  streak: 28,
+};
 
 export const VERSUS = [
   { label: "Lines that still run", a: DAN.lines, b: ANDREW.lines, unit: "" },

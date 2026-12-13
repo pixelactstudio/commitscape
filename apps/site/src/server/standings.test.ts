@@ -114,15 +114,13 @@ async function seeded() {
     { id: "u-bob", name: "Bob", email: "bob@example.com", login: "bob" },
     { id: "u-alice", name: "Alice", email: "alice@example.com", login: "alice" },
   ]);
-  await deps.db
-    .insert(session)
-    .values({
-      id: "s-bob",
-      token: "t-bob",
-      userId: "u-bob",
-      expiresAt: new Date(Date.now() + 3600_000),
-      updatedAt: new Date(),
-    });
+  await deps.db.insert(session).values({
+    id: "s-bob",
+    token: "t-bob",
+    userId: "u-bob",
+    expiresAt: new Date(Date.now() + 3600_000),
+    updatedAt: new Date(),
+  });
   return deps;
 }
 
@@ -213,20 +211,18 @@ describe("Standings", () => {
       send: async () => {},
       count: async (job) => void counted.push(job),
     });
-    await deps.db
-      .insert(repoPeople)
-      .values({
-        repoId: "acme/rocket",
-        reportKey: "r/rocket/b1",
-        personId: 7,
-        name: "Alice at work",
-        login: "alice",
-        commits: 4,
-        linesAdded: 40,
-        linesRemoved: 4,
-        first: 1,
-        last: 2,
-      });
+    await deps.db.insert(repoPeople).values({
+      repoId: "acme/rocket",
+      reportKey: "r/rocket/b1",
+      personId: 7,
+      name: "Alice at work",
+      login: "alice",
+      commits: 4,
+      linesAdded: 40,
+      linesRemoved: 4,
+      first: 1,
+      last: 2,
+    });
     const first = await standingsOf(deps, erin, "acme", "rocket");
     expect(first.people.find((r) => r.key === "alice")).toMatchObject({
       commits: 34,

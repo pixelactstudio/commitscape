@@ -51,54 +51,46 @@ async function moved() {
   await deps.storage.put(`${key}/index.json`, JSON.stringify({ meta: {}, stats: null, keys: [] }), {
     type: "application/json",
   });
-  await deps.db
-    .insert(repoPeople)
-    .values({
-      repoId: "facebook/react",
-      reportKey: key,
-      personId: 1,
-      name: "Dan",
-      login: "gaearon",
-      commits: 40,
-      linesAdded: 400,
-      linesRemoved: 40,
-      first: 1,
-      last: 2,
-    });
-  await deps.db
-    .insert(surviving)
-    .values({
-      repoId: "facebook/react",
-      reportKey: key,
-      personId: 1,
-      status: "counted",
-      lines: 100,
-      added: 400,
-      askedAt: now(),
-    });
-  await deps.db
-    .insert(pullRequests)
-    .values({
-      repoId: "facebook/react",
-      number: 7,
-      author: "gaearon",
-      state: "MERGED",
-      title: "Hooks",
-      createdAt: 1,
-      mergedAt: 2,
-      updatedAt: 3,
-      additions: 1,
-      deletions: 1,
-    });
-  await deps.db
-    .insert(builds)
-    .values({
-      id: "b1",
-      repoId: "facebook/react",
-      state: "done",
-      requestedAt: now() - 120,
-      finishedAt: now() - 60,
-    });
+  await deps.db.insert(repoPeople).values({
+    repoId: "facebook/react",
+    reportKey: key,
+    personId: 1,
+    name: "Dan",
+    login: "gaearon",
+    commits: 40,
+    linesAdded: 400,
+    linesRemoved: 40,
+    first: 1,
+    last: 2,
+  });
+  await deps.db.insert(surviving).values({
+    repoId: "facebook/react",
+    reportKey: key,
+    personId: 1,
+    status: "counted",
+    lines: 100,
+    added: 400,
+    askedAt: now(),
+  });
+  await deps.db.insert(pullRequests).values({
+    repoId: "facebook/react",
+    number: 7,
+    author: "gaearon",
+    state: "MERGED",
+    title: "Hooks",
+    createdAt: 1,
+    mergedAt: 2,
+    updatedAt: 3,
+    additions: 1,
+    deletions: 1,
+  });
+  await deps.db.insert(builds).values({
+    id: "b1",
+    repoId: "facebook/react",
+    state: "done",
+    requestedAt: now() - 120,
+    finishedAt: now() - 60,
+  });
   return { deps, key };
 }
 
@@ -178,17 +170,15 @@ describe("renamed and moved repositories", () => {
   test("a repository GitHub answers for under a new name moves there when asked by its old one, and its Builds start there", async () => {
     const deps = await testDeps();
     const key = reportPrefix("acme/rocket", "b1");
-    await deps.db
-      .insert(repositories)
-      .values({
-        id: "acme/rocket",
-        owner: "acme",
-        name: "rocket",
-        githubId: 1,
-        reportKey: key,
-        reportAt: now() - 2 * 86400,
-        factsAt: 0,
-      });
+    await deps.db.insert(repositories).values({
+      id: "acme/rocket",
+      owner: "acme",
+      name: "rocket",
+      githubId: 1,
+      reportKey: key,
+      reportAt: now() - 2 * 86400,
+      factsAt: 0,
+    });
     await deps.storage.put(`${key}/index.json`, "{}", { type: "application/json" });
     vi.stubGlobal(
       "fetch",
@@ -215,18 +205,16 @@ describe("renamed and moved repositories", () => {
 
   test("an old name that GitHub now gives to another repository leads to that one, and the moved one keeps its Report", async () => {
     const deps = await testDeps();
-    await deps.db
-      .insert(repositories)
-      .values({
-        id: "acme/missile",
-        owner: "acme",
-        name: "missile",
-        githubId: 1,
-        reportKey: "r/missile/b1",
-        reportAt: now(),
-        factsAt: now(),
-        facts: facts("acme/missile"),
-      });
+    await deps.db.insert(repositories).values({
+      id: "acme/missile",
+      owner: "acme",
+      name: "missile",
+      githubId: 1,
+      reportKey: "r/missile/b1",
+      reportAt: now(),
+      factsAt: now(),
+      facts: facts("acme/missile"),
+    });
     await deps.db
       .insert(repoNames)
       .values({ id: "acme/rocket", repoId: "acme/missile", at: now() - 7200 });
@@ -239,44 +227,38 @@ describe("renamed and moved repositories", () => {
 
   test("a name taken by another repository forgets the old one's people and pull requests too", async () => {
     const deps = await testDeps();
-    await deps.db
-      .insert(repositories)
-      .values({
-        id: "acme/rocket",
-        owner: "acme",
-        name: "rocket",
-        githubId: 1,
-        reportKey: "r/rocket/b1",
-        reportAt: now(),
-        factsAt: 0,
-        pullsReadAt: now(),
-      });
-    await deps.db
-      .insert(repoPeople)
-      .values({
-        repoId: "acme/rocket",
-        reportKey: "r/rocket/b1",
-        personId: 1,
-        name: "Old",
-        login: "old",
-        commits: 3,
-        first: 1,
-        last: 2,
-      });
-    await deps.db
-      .insert(pullRequests)
-      .values({
-        repoId: "acme/rocket",
-        number: 1,
-        author: "old",
-        state: "MERGED",
-        title: "x",
-        createdAt: 1,
-        mergedAt: 2,
-        updatedAt: 3,
-        additions: 1,
-        deletions: 1,
-      });
+    await deps.db.insert(repositories).values({
+      id: "acme/rocket",
+      owner: "acme",
+      name: "rocket",
+      githubId: 1,
+      reportKey: "r/rocket/b1",
+      reportAt: now(),
+      factsAt: 0,
+      pullsReadAt: now(),
+    });
+    await deps.db.insert(repoPeople).values({
+      repoId: "acme/rocket",
+      reportKey: "r/rocket/b1",
+      personId: 1,
+      name: "Old",
+      login: "old",
+      commits: 3,
+      first: 1,
+      last: 2,
+    });
+    await deps.db.insert(pullRequests).values({
+      repoId: "acme/rocket",
+      number: 1,
+      author: "old",
+      state: "MERGED",
+      title: "x",
+      createdAt: 1,
+      mergedAt: 2,
+      updatedAt: 3,
+      additions: 1,
+      deletions: 1,
+    });
     vi.stubGlobal("fetch", fakeGitHub({ "/repos/acme/rocket": repoFacts(2) }).fetcher);
     expect(await known(deps, "acme", "rocket")).toMatchObject({
       githubId: 2,
@@ -357,15 +339,13 @@ describe("a Report's head", () => {
     const deps = await testDeps({
       queue: async () => ({ send: async (job) => void jobs.push(job) }),
     });
-    await deps.db
-      .insert(repositories)
-      .values({
-        id: "acme/rocket",
-        owner: "acme",
-        name: "rocket",
-        factsAt: now(),
-        facts: facts("acme/rocket"),
-      });
+    await deps.db.insert(repositories).values({
+      id: "acme/rocket",
+      owner: "acme",
+      name: "rocket",
+      factsAt: now(),
+      facts: facts("acme/rocket"),
+    });
     await requestBuild(deps, signedIn({ token: async () => "ghu_member" }), "acme", "rocket");
     expect(jobs).toEqual([{ buildId: expect.any(String), repoId: "acme/rocket", userId: "u1" }]);
   });
@@ -458,16 +438,14 @@ describe("what asking GitHub costs", () => {
     await deps.db
       .insert(schema.user)
       .values({ id: "u1", name: "Alice", email: "alice@example.com" });
-    await deps.db
-      .insert(schema.session)
-      .values(
-        ["session-1", "session-2"].map((id) => ({
-          id,
-          token: id,
-          userId: "u1",
-          expiresAt: new Date(Date.now() + 3_600_000),
-        })),
-      );
+    await deps.db.insert(schema.session).values(
+      ["session-1", "session-2"].map((id) => ({
+        id,
+        token: id,
+        userId: "u1",
+        expiresAt: new Date(Date.now() + 3_600_000),
+      })),
+    );
     const github = {
       ...deps,
       github: { api: "http://github.test", token: "site", fetcher: gh.fetcher },
@@ -486,20 +464,18 @@ describe("a Report whose objects are gone", () => {
   test("reads as never built, so the page waits for a Build instead of failing, and its pointer is cleared", async () => {
     const deps = await testDeps();
     const key = reportPrefix("acme/gone", "old");
-    await deps.db
-      .insert(repositories)
-      .values({
-        id: "acme/gone",
-        owner: "acme",
-        name: "gone",
-        githubId: 77,
-        status: "ok",
-        reportKey: key,
-        reportAt: now() - 3 * 86_400,
-        reportLines: true,
-        factsAt: now() - 60,
-        facts: facts("acme/gone"),
-      });
+    await deps.db.insert(repositories).values({
+      id: "acme/gone",
+      owner: "acme",
+      name: "gone",
+      githubId: 77,
+      status: "ok",
+      reportKey: key,
+      reportAt: now() - 3 * 86_400,
+      reportLines: true,
+      factsAt: now() - 60,
+      facts: facts("acme/gone"),
+    });
     const found = await lookup(deps, viewer(), "acme", "gone");
     expect(found).toMatchObject({ report: null, canBuild: true });
     const [row] = await deps.db.select().from(repositories).where(eq(repositories.id, "acme/gone"));
@@ -509,20 +485,18 @@ describe("a Report whose objects are gone", () => {
   test("keeps a Report from before the Builder kept its meta on the row while its index is still stored", async () => {
     const deps = await testDeps();
     const key = reportPrefix("acme/kept", "old");
-    await deps.db
-      .insert(repositories)
-      .values({
-        id: "acme/kept",
-        owner: "acme",
-        name: "kept",
-        githubId: 78,
-        status: "ok",
-        reportKey: key,
-        reportAt: now() - 60,
-        reportLines: true,
-        factsAt: now() - 60,
-        facts: facts("acme/kept"),
-      });
+    await deps.db.insert(repositories).values({
+      id: "acme/kept",
+      owner: "acme",
+      name: "kept",
+      githubId: 78,
+      status: "ok",
+      reportKey: key,
+      reportAt: now() - 60,
+      reportLines: true,
+      factsAt: now() - 60,
+      facts: facts("acme/kept"),
+    });
     await deps.storage.put(
       `${key}/index.json`,
       JSON.stringify({ meta: {}, stats: null, keys: [] }),

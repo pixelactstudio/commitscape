@@ -11,7 +11,17 @@ const hhmm = (at: number, offset: number) => {
 };
 
 /** A person's commits on one day of their calendar, from the repositories the Site has read, in a dialog the address can open. */
-export function DayCommits({ login, day, contributions, onClose }: { login: string; day: number; contributions: number | null; onClose: () => void }) {
+export function DayCommits({
+  login,
+  day,
+  contributions,
+  onClose,
+}: {
+  login: string;
+  day: number;
+  contributions: number | null;
+  onClose: () => void;
+}) {
   const { data, error } = useQuery(dayCommitsQuery(login, day));
   const close = (open: boolean) => !open && onClose();
   return (
@@ -49,15 +59,22 @@ export function DayCommits({ login, day, contributions, onClose }: { login: stri
             </div>
             {contributions !== null && (
               <p className="m-0 rounded-md bg-sunken px-3 py-2.5 type-description">
-                GitHub counts {many(contributions, "contribution", "contributions")} that day: its count also holds pull requests, reviews and issues, commits in repositories commitscape has not read, and private ones.
-                Only the commits commitscape has read are listed here.
+                GitHub counts {many(contributions, "contribution", "contributions")} that day: its
+                count also holds pull requests, reviews and issues, commits in repositories
+                commitscape has not read, and private ones. Only the commits commitscape has read
+                are listed here.
               </p>
             )}
             {data.repos.length === 0 ? (
-              <p className="m-0 py-6 text-center type-caption">No commits of theirs that day in the repositories commitscape has read.</p>
+              <p className="m-0 py-6 text-center type-caption">
+                No commits of theirs that day in the repositories commitscape has read.
+              </p>
             ) : (
               data.repos.map((r) => (
-                <section key={`${r.owner}/${r.name}`} className="flex flex-col overflow-hidden surface">
+                <section
+                  key={`${r.owner}/${r.name}`}
+                  className="flex flex-col overflow-hidden surface"
+                >
                   <div className="flex items-center gap-2.5 border-b border-separator bg-sunken px-3 py-2">
                     <Face login={r.owner} name={r.owner} size={20} shape="rounded" />
                     <a
@@ -67,23 +84,38 @@ export function DayCommits({ login, day, contributions, onClose }: { login: stri
                       <span className="text-secondary">{r.owner}/</span>
                       {r.name}
                     </a>
-                    <span className="flex-none type-caption tnum">{many(r.commits.length, "commit", "commits")}</span>
+                    <span className="flex-none type-caption tnum">
+                      {many(r.commits.length, "commit", "commits")}
+                    </span>
                   </div>
                   <ol className="m-0 list-none p-0">
                     {r.commits.map((c) => (
-                      <li key={c.sha} className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-separator px-3 py-2 type-ui last:border-b-0">
+                      <li
+                        key={c.sha}
+                        className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-separator px-3 py-2 type-ui last:border-b-0"
+                      >
                         <span className="type-caption tnum">{hhmm(c.at, c.offset)}</span>
                         <span className="flex min-w-0 items-center gap-1.5">
-                          {c.merge && <GitMerge size={ICON.sm} className="flex-none text-secondary" aria-label="merge" />}
+                          {c.merge && (
+                            <GitMerge
+                              size={ICON.sm}
+                              className="flex-none text-secondary"
+                              aria-label="merge"
+                            />
+                          )}
                           <span className="truncate" title={c.subject}>
                             {c.subject || "(no subject)"}
                           </span>
-                          <PullChip subject={c.subject} github={`https://github.com/${r.owner}/${r.name}`} />
+                          <PullChip
+                            subject={c.subject}
+                            github={`https://github.com/${r.owner}/${r.name}`}
+                          />
                         </span>
                         <span className="flex flex-none items-center gap-3">
                           {c.added !== null && (
                             <span className="hidden type-caption tnum sm:inline">
-                              <span className="text-added">+{compact(c.added)}</span> <span className="text-removed">−{compact(c.removed ?? 0)}</span>
+                              <span className="text-added">+{compact(c.added)}</span>{" "}
+                              <span className="text-removed">−{compact(c.removed ?? 0)}</span>
                             </span>
                           )}
                           <a

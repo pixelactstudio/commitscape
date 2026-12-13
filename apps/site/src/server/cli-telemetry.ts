@@ -24,5 +24,7 @@ export type CliRun = z.infer<typeof Run>;
 /** One run of the command as it reported itself, when it is one: an anonymous install id, the command, its version, the platform, how it ended and how long it took. Nothing else is accepted. */
 export function cliRunOf(body: unknown): CliRun | null {
   const parsed = Run.safeParse(body);
-  return parsed.success ? { ...parsed.data, seconds: Math.round(parsed.data.seconds * 10) / 10 } : null;
+  return parsed.success
+    ? { ...parsed.data, seconds: Math.round(parsed.data.seconds * 10) / 10 }
+    : null;
 }

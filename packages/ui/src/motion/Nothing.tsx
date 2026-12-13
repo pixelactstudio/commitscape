@@ -2,7 +2,12 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { motion, useMotionValue, useReducedMotion, useSpring } from "motion/react";
 import { SPRING } from "./constants";
 
-const LINES = ["Nothing to count here yet.", "Still nothing. Poke me again?", "I checked twice. Empty.", "Okay, you win: here is a jump."];
+const LINES = [
+  "Nothing to count here yet.",
+  "Still nothing. Poke me again?",
+  "I checked twice. Empty.",
+  "Okay, you win: here is a jump.",
+];
 
 function Blob({ onPoke, mood }: { onPoke: () => void; mood: number }) {
   const ref = useRef<HTMLButtonElement>(null);
@@ -34,7 +39,12 @@ function Blob({ onPoke, mood }: { onPoke: () => void; mood: number }) {
     };
   }, [reduce, x, y]);
   const eye = (
-    <motion.span className="block h-2.5 w-2 rounded-full bg-[#08090b]" style={{ x: eyeX, y: eyeY }} animate={{ scaleY: blink ? 0.1 : 1 }} transition={{ duration: 0.08 }} />
+    <motion.span
+      className="block h-2.5 w-2 rounded-full bg-[#08090b]"
+      style={{ x: eyeX, y: eyeY }}
+      animate={{ scaleY: blink ? 0.1 : 1 }}
+      transition={{ duration: 0.08 }}
+    />
   );
   return (
     <motion.button
@@ -43,24 +53,48 @@ function Blob({ onPoke, mood }: { onPoke: () => void; mood: number }) {
       aria-label="Poke the mascot"
       onClick={onPoke}
       className="relative grid size-14 cursor-pointer place-items-center rounded-2xl border-0 bg-brand p-0 shadow-[0_10px_30px_-10px_var(--brand),inset_0_-4px_0_rgb(0_0_0/0.18)]"
-      animate={reduce ? undefined : mood === LINES.length - 1 ? { y: [0, -26, 0], rotate: [0, 360] } : { y: [0, -3, 0] }}
-      transition={mood === LINES.length - 1 ? { duration: 0.7, ease: "easeOut" } : { duration: 2.6, repeat: Infinity, ease: "easeInOut" }}
+      animate={
+        reduce
+          ? undefined
+          : mood === LINES.length - 1
+            ? { y: [0, -26, 0], rotate: [0, 360] }
+            : { y: [0, -3, 0] }
+      }
+      transition={
+        mood === LINES.length - 1
+          ? { duration: 0.7, ease: "easeOut" }
+          : { duration: 2.6, repeat: Infinity, ease: "easeInOut" }
+      }
       whileTap={{ scale: 0.9 }}
     >
       <span className="flex gap-2">
         {eye}
         {eye}
       </span>
-      <span className={`absolute bottom-3 h-1 rounded-full bg-[#08090b] transition-[width] ${mood > 0 ? "w-2.5" : "w-4"}`} />
+      <span
+        className={`absolute bottom-3 h-1 rounded-full bg-[#08090b] transition-[width] ${mood > 0 ? "w-2.5" : "w-4"}`}
+      />
     </motion.button>
   );
 }
 
 /** A section with nothing to show: a small mascot that follows the pointer and answers pokes, with what is missing and why. */
-export function Nothing({ title, words, action, compact = false }: { title?: ReactNode; words?: ReactNode; action?: ReactNode; compact?: boolean }) {
+export function Nothing({
+  title,
+  words,
+  action,
+  compact = false,
+}: {
+  title?: ReactNode;
+  words?: ReactNode;
+  action?: ReactNode;
+  compact?: boolean;
+}) {
   const [mood, setMood] = useState(0);
   return (
-    <div className={`flex flex-col items-center justify-center gap-3 text-center ${compact ? "py-6" : "py-10"}`}>
+    <div
+      className={`flex flex-col items-center justify-center gap-3 text-center ${compact ? "py-6" : "py-10"}`}
+    >
       <Blob mood={mood} onPoke={() => setMood((m) => (m + 1) % LINES.length)} />
       <div className="flex max-w-sm flex-col gap-1">
         <span className="type-ui font-medium text-primary" aria-live="polite">

@@ -1,8 +1,24 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { Button, Segmented } from "../sheet/controls";
 import { Skel } from "../sheet/states";
 import { FolderTree, RotateCcw } from "lucide-react";
-import { WEEK_SECONDS, type Described, type FolderFacts, type PersonFacts } from "@commitscape/data/universe";
+import {
+  WEEK_SECONDS,
+  type Described,
+  type FolderFacts,
+  type PersonFacts,
+} from "@commitscape/data/universe";
 import { codeLink } from "../code/address";
 import { useLazyData, useSource } from "../data";
 import { OVERVIEW_TOP, type Overview } from "@commitscape/data";
@@ -20,7 +36,14 @@ import { Flat } from "../universe/Flat";
 import { LegendRow } from "../universe/Legend";
 import { LENSES, type LensName } from "../universe/lenses";
 import { byPresence, lookOf, type Look } from "../universe/look";
-import { FilePanel, FolderHoverCard, FolderPanel, HoverCard, PersonPanel, type Who } from "../universe/Panels";
+import {
+  FilePanel,
+  FolderHoverCard,
+  FolderPanel,
+  HoverCard,
+  PersonPanel,
+  type Who,
+} from "../universe/Panels";
 import type { FileAnswer, FolderAnswer, FrameAnswer, Summary } from "../universe/protocol";
 import type { DetailChoice, StageApi, Target } from "../universe/Stage";
 import { Timeline } from "../universe/Timeline";
@@ -75,12 +98,24 @@ export function UniverseSkeleton({ words }: { words?: string }) {
       <div className="absolute inset-x-0 bottom-0 border-t border-rule bg-canvas px-4 py-3 sm:px-sheet-pad">
         <Skel h={84} />
       </div>
-      {words && <p className="absolute inset-x-0 top-1/2 m-0 -translate-y-1/2 text-center t-small text-ink-3">{words}</p>}
+      {words && (
+        <p className="absolute inset-x-0 top-1/2 m-0 -translate-y-1/2 text-center t-small text-ink-3">
+          {words}
+        </p>
+      )}
     </div>
   );
 }
 
-function Message({ title, words, action }: { title: string; words: ReactNode; action?: ReactNode }) {
+function Message({
+  title,
+  words,
+  action,
+}: {
+  title: string;
+  words: ReactNode;
+  action?: ReactNode;
+}) {
   return (
     <div className={`${STAGE} flex items-center justify-center p-6`}>
       <Nothing title={title} words={words} action={action} />
@@ -106,17 +141,57 @@ export function UniverseScreen(props: ScreenProps) {
       Open the code
     </Button>
   );
-  if (!source.atlas) return <Message title="No history to replay here" words="The Universe replays the commits the Site keeps for the repositories it builds. This Report does not carry them; the Map shows its code at HEAD." action={toMap} />;
+  if (!source.atlas)
+    return (
+      <Message
+        title="No history to replay here"
+        words="The Universe replays the commits the Site keeps for the repositories it builds. This Report does not carry them; the Map shows its code at HEAD."
+        action={toMap}
+      />
+    );
   if (gl === null) return <UniverseSkeleton />;
-  return <Loaded key={attempt} url={source.atlas} gl={gl} retry={() => setAttempt((a) => a + 1)} {...props} />;
+  return (
+    <Loaded
+      key={attempt}
+      url={source.atlas}
+      gl={gl}
+      retry={() => setAttempt((a) => a + 1)}
+      {...props}
+    />
+  );
 }
 
-function Loaded({ url, gl, retry, ...props }: ScreenProps & { url: string; gl: boolean; retry: () => void }) {
+function Loaded({
+  url,
+  gl,
+  retry,
+  ...props
+}: ScreenProps & { url: string; gl: boolean; retry: () => void }) {
   const atlas = useAtlas(url);
-  if (atlas.phase === "loading") return <UniverseSkeleton words="Reading every commit on the default branch…" />;
-  if (atlas.phase === "failed") return <Message title="The Universe could not be drawn" words={atlas.message} action={<Button size="sm" icon={RotateCcw} onClick={retry}>Try again</Button>} />;
-  if (atlas.summary.count === 0) return <Message title="No files yet" words="The default branch has no commits that change a file, so there is no land to draw." />;
-  return <Atlas {...props} summary={atlas.summary} client={atlas.client} names={atlas.names} gl={gl} />;
+  if (atlas.phase === "loading")
+    return <UniverseSkeleton words="Reading every commit on the default branch…" />;
+  if (atlas.phase === "failed")
+    return (
+      <Message
+        title="The Universe could not be drawn"
+        words={atlas.message}
+        action={
+          <Button size="sm" icon={RotateCcw} onClick={retry}>
+            Try again
+          </Button>
+        }
+      />
+    );
+  if (atlas.summary.count === 0)
+    return (
+      <Message
+        title="No files yet"
+        words="The default branch has no commits that change a file, so there is no land to draw."
+      />
+    );
+  return (
+    <Atlas {...props} summary={atlas.summary} client={atlas.client} names={atlas.names} gl={gl} />
+  );
 }
 
 const DARK = "(prefers-color-scheme: dark)";
@@ -125,14 +200,18 @@ function watchTheme(changed: () => void): () => void {
   const media = window.matchMedia(DARK);
   media.addEventListener("change", changed);
   const watch = new MutationObserver(changed);
-  watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class", "style"] });
+  watch.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme", "class", "style"],
+  });
   return () => {
     media.removeEventListener("change", changed);
     watch.disconnect();
   };
 }
 
-const themeKey = () => `${document.documentElement.dataset.theme ?? ""}|${window.matchMedia(DARK).matches}`;
+const themeKey = () =>
+  `${document.documentElement.dataset.theme ?? ""}|${window.matchMedia(DARK).matches}`;
 
 function useLook(): Look | null {
   const key = useSyncExternalStore(watchTheme, themeKey, () => "");
@@ -157,11 +236,22 @@ function useMedia(query: string): boolean {
 
 const LENS_INDEX: Record<LensName, number> = { holder: 0, role: 1, stale: 2, language: 3 };
 
-type Inspect = { kind: "file"; rank: number } | { kind: "folder"; folder: number } | { kind: "person"; person: number } | null;
+type Inspect =
+  | { kind: "file"; rank: number }
+  | { kind: "folder"; folder: number }
+  | { kind: "person"; person: number }
+  | null;
 
 type Shown = { slots: number[]; tallest: number };
 
-function Atlas({ route, go, summary, client, names, gl }: ScreenProps & { summary: Summary; client: AtlasClient; names: boolean; gl: boolean }) {
+function Atlas({
+  route,
+  go,
+  summary,
+  client,
+  names,
+  gl,
+}: ScreenProps & { summary: Summary; client: AtlasClient; names: boolean; gl: boolean }) {
   const stageBox = useRef<HTMLDivElement>(null);
   const base = useLook();
   const reduced = useMedia("(prefers-reduced-motion: reduce)");
@@ -172,13 +262,27 @@ function Atlas({ route, go, summary, client, names, gl }: ScreenProps & { summar
 
   const first = summary.origin;
   const last = summary.newest;
-  const [clock] = useState(() => new Clock(route.at !== undefined ? Math.max(first, Math.min(last, route.at * DAY + DAY - 1)) : last, first, last));
+  const [clock] = useState(
+    () =>
+      new Clock(
+        route.at !== undefined ? Math.max(first, Math.min(last, route.at * DAY + DAY - 1)) : last,
+        first,
+        last,
+      ),
+  );
   useEffect(() => () => clock.pause(), [clock]);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<number>(SPEEDS[1].value);
   const [at, setAt] = useState(() => clock.at);
-  const range = useMemo<[number, number] | null>(() => (route.since !== undefined && route.until !== undefined && route.until >= route.since ? [route.since * DAY, Math.min(last, route.until * DAY + DAY - 1)] : null), [route.since, route.until, last]);
-  const lens: LensName = (LENSES.find((l) => l.value === route.lens)?.value ?? "holder") as LensName;
+  const range = useMemo<[number, number] | null>(
+    () =>
+      route.since !== undefined && route.until !== undefined && route.until >= route.since
+        ? [route.since * DAY, Math.min(last, route.until * DAY + DAY - 1)]
+        : null,
+    [route.since, route.until, last],
+  );
+  const lens: LensName = (LENSES.find((l) => l.value === route.lens)?.value ??
+    "holder") as LensName;
   const soloIndex = useMemo(() => {
     if (route.who === undefined) return null;
     const i = summary.people.id.indexOf(route.who);
@@ -186,19 +290,36 @@ function Atlas({ route, go, summary, client, names, gl }: ScreenProps & { summar
   }, [route.who, summary]);
   const isYou = useIsYou();
   const you = useMemo(() => {
-    const i = summary.people.id.findIndex((id, k) => isYou({ id, login: summary.people.logins[k] ?? null }));
+    const i = summary.people.id.findIndex((id, k) =>
+      isYou({ id, login: summary.people.logins[k] ?? null }),
+    );
     return i >= 0 ? i : null;
   }, [summary, isYou]);
   const presence = lens === "holder" && soloIndex === null;
   const look = useMemo(() => (base && presence ? byPresence(base) : base), [base, presence]);
-  const stripLook = useMemo(() => (base && presence ? { ...base, css: { ...base.css, slots: base.css.slots.map(() => base.css.presence[0] ?? base.css.other), other: base.css.presence[0] ?? base.css.other } } : look), [base, presence, look]);
+  const stripLook = useMemo(
+    () =>
+      base && presence
+        ? {
+            ...base,
+            css: {
+              ...base.css,
+              slots: base.css.slots.map(() => base.css.presence[0] ?? base.css.other),
+              other: base.css.presence[0] ?? base.css.other,
+            },
+          }
+        : look,
+    [base, presence, look],
+  );
   const roleMask = 31;
   const hideBots = true;
   const [strip, setStrip] = useState(summary.strip);
   const [shown, setShown] = useState<Shown>({ slots: [], tallest: 0 });
   const slots = shown.slots;
   const [feed] = useState(() => new Feed<FrameAnswer | null>(null));
-  const [hoverFeed] = useState(() => new Feed<{ target: Target | null; x: number; y: number }>({ target: null, x: 0, y: 0 }));
+  const [hoverFeed] = useState(
+    () => new Feed<{ target: Target | null; x: number; y: number }>({ target: null, x: 0, y: 0 }),
+  );
   const [detail] = useState<DetailChoice>(storedDetail);
   const api = useRef<StageApi | null>(null);
   const dock = useRef<HTMLDivElement>(null);
@@ -217,13 +338,30 @@ function Atlas({ route, go, summary, client, names, gl }: ScreenProps & { summar
     ro.observe(bar);
     return () => ro.disconnect();
   }, [look]);
-  const insets = useMemo(() => (narrow ? { top: toolsHeight + 20, right: 48, bottom: dockHeight + 16, left: 8 } : { top: toolsHeight + 24, right: 56, bottom: dockHeight + 24, left: 16 }), [narrow, dockHeight, toolsHeight]);
-  const introDone = useRef(route.at !== undefined || route.since !== undefined || route.cam !== undefined || route.file !== undefined || route.folder !== undefined || route.who !== undefined);
+  const insets = useMemo(
+    () =>
+      narrow
+        ? { top: toolsHeight + 20, right: 48, bottom: dockHeight + 16, left: 8 }
+        : { top: toolsHeight + 24, right: 56, bottom: dockHeight + 24, left: 16 },
+    [narrow, dockHeight, toolsHeight],
+  );
+  const introDone = useRef(
+    route.at !== undefined ||
+      route.since !== undefined ||
+      route.cam !== undefined ||
+      route.file !== undefined ||
+      route.folder !== undefined ||
+      route.who !== undefined,
+  );
 
   const who = useCallback(
     (p: number): Who => {
       const k = slots.indexOf(p);
-      return { name: summary.people.names[p] ?? "Someone", login: summary.people.logins[p] ?? null, colour: k >= 0 && look && !presence ? (look.css.slots[k] ?? null) : null };
+      return {
+        name: summary.people.names[p] ?? "Someone",
+        login: summary.people.logins[p] ?? null,
+        colour: k >= 0 && look && !presence ? (look.css.slots[k] ?? null) : null,
+      };
     },
     [summary, slots, look, presence],
   );
@@ -242,7 +380,12 @@ function Atlas({ route, go, summary, client, names, gl }: ScreenProps & { summar
 
   useEffect(() => {
     if (range) clock.set(range[1]);
-    frames.set({ from: range ? range[0] : null, to: range ? range[1] : null, solo: soloIndex, presence: presence ? { you } : null });
+    frames.set({
+      from: range ? range[0] : null,
+      to: range ? range[1] : null,
+      solo: soloIndex,
+      presence: presence ? { you } : null,
+    });
   }, [range, soloIndex, frames, clock, presence, you]);
 
   useEffect(() => {
@@ -319,7 +462,12 @@ function Atlas({ route, go, summary, client, names, gl }: ScreenProps & { summar
   const setRange = (r: [number, number] | null) => {
     clock.pause();
     introDone.current = true;
-    go(r ? { since: Math.floor(r[0] / DAY), until: Math.floor(r[1] / DAY) } : { since: undefined, until: undefined }, true);
+    go(
+      r
+        ? { since: Math.floor(r[0] / DAY), until: Math.floor(r[1] / DAY) }
+        : { since: undefined, until: undefined },
+      true,
+    );
   };
 
   const jumpRelease = (dir: 1 | -1) => {
@@ -328,19 +476,34 @@ function Atlas({ route, go, summary, client, names, gl }: ScreenProps & { summar
     let target: number | null = null;
     if (times.length === 0) target = now + dir * 365.25 * DAY;
     else if (dir > 0) target = Array.from(times).find((t) => t > now + 60) ?? null;
-    else target = Array.from(times).reverse().find((t) => t < now - 60) ?? null;
+    else
+      target =
+        Array.from(times)
+          .reverse()
+          .find((t) => t < now - 60) ?? null;
     if (target !== null) scrub(target, true);
   };
 
-  const focus = useAnswer<{ folder: number; from: number; to: number } | null>(route.folder ? `folder:${route.folder}` : null, async () => {
-    const folder = await client.ask("lookup", { kind: "folder", path: route.folder ?? "" });
-    if (folder < 0) return null;
-    const facts = await client.ask("folder", { folder, at: clock.at });
-    return { folder, from: facts.from, to: facts.to };
-  });
+  const focus = useAnswer<{ folder: number; from: number; to: number } | null>(
+    route.folder ? `folder:${route.folder}` : null,
+    async () => {
+      const folder = await client.ask("lookup", { kind: "folder", path: route.folder ?? "" });
+      if (folder < 0) return null;
+      const facts = await client.ask("folder", { folder, at: clock.at });
+      return { folder, from: facts.from, to: facts.to };
+    },
+  );
   const [picked, setPicked] = useState<{ path: string; rank: number } | null>(null);
-  const looked = useAnswer<number>(route.file ? `file:${route.file}:${names}` : null, () => client.ask("lookup", { kind: "file", path: route.file ?? "" }));
-  const selected = !route.file ? null : picked && picked.path === route.file ? picked.rank : looked !== null && looked >= 0 ? looked : null;
+  const looked = useAnswer<number>(route.file ? `file:${route.file}:${names}` : null, () =>
+    client.ask("lookup", { kind: "file", path: route.file ?? "" }),
+  );
+  const selected = !route.file
+    ? null
+    : picked && picked.path === route.file
+      ? picked.rank
+      : looked !== null && looked >= 0
+        ? looked
+        : null;
 
   const flewTo = useRef(route.cam !== undefined);
   useEffect(() => {
@@ -349,7 +512,17 @@ function Atlas({ route, go, summary, client, names, gl }: ScreenProps & { summar
     api.current.fly(summary.x[selected] as number, summary.z[selected] as number, 12);
   }, [selected, summary]);
 
-  const inspect = useMemo<Inspect>(() => (selected !== null ? { kind: "file", rank: selected } : soloIndex !== null ? { kind: "person", person: soloIndex } : focus ? { kind: "folder", folder: focus.folder } : null), [selected, soloIndex, focus]);
+  const inspect = useMemo<Inspect>(
+    () =>
+      selected !== null
+        ? { kind: "file", rank: selected }
+        : soloIndex !== null
+          ? { kind: "person", person: soloIndex }
+          : focus
+            ? { kind: "folder", folder: focus.folder }
+            : null,
+    [selected, soloIndex, focus],
+  );
 
   const flyToFolder = useCallback(
     async (folder: number) => {
@@ -421,8 +594,16 @@ function Atlas({ route, go, summary, client, names, gl }: ScreenProps & { summar
     [go],
   );
 
-  const described = useAnswer<Described>(playing ? null : `at:${Math.round(at)}`, () => client.ask("describe", { at: clock.at }), 200);
-  const describedFolder = useAnswer<string>(described && described.folder !== null ? `folder:${described.folder}` : null, () => client.ask("path", { kind: "folder", ref: described?.folder ?? 0 })) ?? "";
+  const described = useAnswer<Described>(
+    playing ? null : `at:${Math.round(at)}`,
+    () => client.ask("describe", { at: clock.at }),
+    200,
+  );
+  const describedFolder =
+    useAnswer<string>(
+      described && described.folder !== null ? `folder:${described.folder}` : null,
+      () => client.ask("path", { kind: "folder", ref: described?.folder ?? 0 }),
+    ) ?? "";
 
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
@@ -438,13 +619,22 @@ function Atlas({ route, go, summary, client, names, gl }: ScreenProps & { summar
       if (target.closest("button") && k === " ") return;
       handled();
       play();
-    } else if (onStage && (k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp" || k === "ArrowDown")) {
+    } else if (
+      onStage &&
+      (k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp" || k === "ArrowDown")
+    ) {
       handled();
       const d = 60;
-      api.current?.pan(k === "ArrowLeft" ? d : k === "ArrowRight" ? -d : 0, k === "ArrowUp" ? d : k === "ArrowDown" ? -d : 0);
+      api.current?.pan(
+        k === "ArrowLeft" ? d : k === "ArrowRight" ? -d : 0,
+        k === "ArrowUp" ? d : k === "ArrowDown" ? -d : 0,
+      );
     } else if (k === "ArrowLeft" || k === "ArrowRight") {
       handled();
-      scrub(clock.at + (k === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 30.44 * DAY : WEEK_SECONDS), true);
+      scrub(
+        clock.at + (k === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 30.44 * DAY : WEEK_SECONDS),
+        true,
+      );
     } else if (k === "[" || k === "]") {
       handled();
       jumpRelease(k === "]" ? 1 : -1);
@@ -474,16 +664,52 @@ function Atlas({ route, go, summary, client, names, gl }: ScreenProps & { summar
     }
   };
 
-  const avatars = useCallback((p: number) => ({ name: summary.people.names[p] ?? "Someone", login: summary.people.logins[p] ?? null }), [summary]);
+  const avatars = useCallback(
+    (p: number) => ({
+      name: summary.people.names[p] ?? "Someone",
+      login: summary.people.logins[p] ?? null,
+    }),
+    [summary],
+  );
   const solo = soloIndex;
-  const focusRange = useMemo<[number, number] | null>(() => (focus && focus.from >= 0 ? [focus.from, focus.to] : null), [focus]);
+  const focusRange = useMemo<[number, number] | null>(
+    () => (focus && focus.from >= 0 ? [focus.from, focus.to] : null),
+    [focus],
+  );
   const lensIndex = LENS_INDEX[lens];
   const history = useLazyData<Overview>("/api/overview", { window: "all", top: OVERVIEW_TOP });
   const moments = useMemo(() => pickMoments(history.data?.timeline ?? [], 7), [history.data]);
 
   return (
-    <section className={STAGE} aria-label="The Universe: every file the default branch ever had, as land, over time" onKeyDown={onKey}>
-      <Toolbar bar={tools} lens={lens} onLens={(l) => go({ lens: l === "holder" ? undefined : l }, true)} legend={look && <LegendRow lens={lens} presence={presence} look={look} slots={slots} who={who} at={range ? range[1] : at} range={range} languages={summary.languages} solo={solo} onPerson={(p) => choosePerson(p === solo ? null : p)} narrow={narrow} />} alive={described?.alive ?? null} ever={summary.count} />
+    <section
+      className={STAGE}
+      aria-label="The Universe: every file the default branch ever had, as land, over time"
+      onKeyDown={onKey}
+    >
+      <Toolbar
+        bar={tools}
+        lens={lens}
+        onLens={(l) => go({ lens: l === "holder" ? undefined : l }, true)}
+        legend={
+          look && (
+            <LegendRow
+              lens={lens}
+              presence={presence}
+              look={look}
+              slots={slots}
+              who={who}
+              at={range ? range[1] : at}
+              range={range}
+              languages={summary.languages}
+              solo={solo}
+              onPerson={(p) => choosePerson(p === solo ? null : p)}
+              narrow={narrow}
+            />
+          )
+        }
+        alive={described?.alive ?? null}
+        ever={summary.count}
+      />
       <div
         ref={stageBox}
         tabIndex={0}
@@ -493,7 +719,23 @@ function Atlas({ route, go, summary, client, names, gl }: ScreenProps & { summar
       >
         {look &&
           (flat ? (
-            <Flat summary={summary} feed={feed} look={look} lens={lensIndex} focus={focusRange} roleMask={roleMask} selected={selected} at={at} insets={insets} onHover={(rank, x, y) => hoverFeed.set({ target: rank === null ? null : { kind: "file", rank }, x, y })} onPick={(rank, double) => onPick(rank === null ? null : { kind: "file", rank }, double)} />
+            <Flat
+              summary={summary}
+              feed={feed}
+              look={look}
+              lens={lensIndex}
+              focus={focusRange}
+              roleMask={roleMask}
+              selected={selected}
+              at={at}
+              insets={insets}
+              onHover={(rank, x, y) =>
+                hoverFeed.set({ target: rank === null ? null : { kind: "file", rank }, x, y })
+              }
+              onPick={(rank, double) =>
+                onPick(rank === null ? null : { kind: "file", rank }, double)
+              }
+            />
           ) : (
             <Suspense fallback={<Skel h={400} className="h-full" />}>
               <Stage
@@ -528,19 +770,64 @@ function Atlas({ route, go, summary, client, names, gl }: ScreenProps & { summar
             </Suspense>
           ))}
       </div>
-      <HoverLayer feed={hoverFeed} client={client} clock={clock} range={range} who={who} box={stageBox} hidden={inspect !== null && narrow} top={toolsHeight + 22} />
-      {!inspect && !narrow && <Moments moments={moments} top={toolsHeight + 12} at={at} newest={summary.newest} alive={described?.alive ?? null} onJump={(t) => scrub(t, true)} />}
+      <HoverLayer
+        feed={hoverFeed}
+        client={client}
+        clock={clock}
+        range={range}
+        who={who}
+        box={stageBox}
+        hidden={inspect !== null && narrow}
+        top={toolsHeight + 22}
+      />
+      {!inspect && !narrow && (
+        <Moments
+          moments={moments}
+          top={toolsHeight + 12}
+          at={at}
+          newest={summary.newest}
+          alive={described?.alive ?? null}
+          onJump={(t) => scrub(t, true)}
+        />
+      )}
       {inspect && (
-        <div data-atlas-cover className={narrow ? "absolute inset-x-2 z-20 flex max-h-[55%] min-h-0" : "absolute right-14 z-20 flex w-84 min-h-0 items-start"} style={{ top: narrow ? undefined : toolsHeight + 20, bottom: dockHeight + 16 }}>
-          <Inspector inspect={inspect} client={client} at={range ? range[1] : at} range={range} who={who} solo={solo} focus={focus?.folder ?? null} look={base} slots={slots} route={route} go={go} onClose={() => {
-            if (inspect.kind === "file") go({ file: undefined }, true);
-            else if (inspect.kind === "person") choosePerson(null);
-            else go({ folder: undefined }, true);
-          }} onPerson={(p) => choosePerson(p)} onFolder={(f) => void chooseFolder(f)} />
+        <div
+          data-atlas-cover
+          className={
+            narrow
+              ? "absolute inset-x-2 z-20 flex max-h-[55%] min-h-0"
+              : "absolute right-14 z-20 flex w-84 min-h-0 items-start"
+          }
+          style={{ top: narrow ? undefined : toolsHeight + 20, bottom: dockHeight + 16 }}
+        >
+          <Inspector
+            inspect={inspect}
+            client={client}
+            at={range ? range[1] : at}
+            range={range}
+            who={who}
+            solo={solo}
+            focus={focus?.folder ?? null}
+            look={base}
+            slots={slots}
+            route={route}
+            go={go}
+            onClose={() => {
+              if (inspect.kind === "file") go({ file: undefined }, true);
+              else if (inspect.kind === "person") choosePerson(null);
+              else go({ folder: undefined }, true);
+            }}
+            onPerson={(p) => choosePerson(p)}
+            onFolder={(f) => void chooseFolder(f)}
+          />
         </div>
       )}
       {stripLook && (
-        <div data-atlas-cover ref={dock} className="absolute inset-x-0 bottom-0 z-10 border-t border-rule bg-canvas px-4 py-3 sm:px-sheet-pad">
+        <div
+          data-atlas-cover
+          ref={dock}
+          className="absolute inset-x-0 bottom-0 z-10 border-t border-rule bg-canvas px-4 py-3 sm:px-sheet-pad"
+        >
           <Timeline
             summary={summary}
             strip={strip}
@@ -570,26 +857,56 @@ function Atlas({ route, go, summary, client, names, gl }: ScreenProps & { summar
   );
 }
 
-function Moments({ moments, top, at, newest, alive, onJump }: { moments: readonly Picked[]; top: number; at: number; newest: number; alive: number | null; onJump: (t: number) => void }) {
+function Moments({
+  moments,
+  top,
+  at,
+  newest,
+  alive,
+  onJump,
+}: {
+  moments: readonly Picked[];
+  top: number;
+  at: number;
+  newest: number;
+  alive: number | null;
+  onJump: (t: number) => void;
+}) {
   if (moments.length === 0) return null;
   const now = at >= newest - 3600;
   const current = now ? -1 : moments.reduce((k, m, i) => (m.time <= at ? i : k), -1);
   return (
-    <nav data-atlas-cover aria-label="Moments" className="absolute right-3 z-10 flex w-60 flex-col rounded-xl bg-canvas p-2 shadow-overlay" style={{ top }}>
+    <nav
+      data-atlas-cover
+      aria-label="Moments"
+      className="absolute right-3 z-10 flex w-60 flex-col rounded-xl bg-canvas p-2 shadow-overlay"
+      style={{ top }}
+    >
       <span className="flex items-center justify-between px-2 pt-1 pb-1.5">
         <span className="t-small-m text-ink">Moments</span>
         <span className="t-micro text-ink-3">jump the replay</span>
       </span>
       {moments.map((m, i) => (
-        <button key={`${m.time}-${m.title}`} type="button" onClick={() => onJump(m.time)} className={`plain-button flex items-start gap-2.5 rounded-md px-2 py-1.5 text-start hover:bg-hover ${i === current ? "bg-sunken" : ""}`}>
-          <span className="mt-0.5 inline-grid size-[18px] shrink-0 place-items-center rounded-full border-[1.25px] border-ink text-[10.5px] leading-none font-semibold text-ink">{i + 1}</span>
+        <button
+          key={`${m.time}-${m.title}`}
+          type="button"
+          onClick={() => onJump(m.time)}
+          className={`plain-button flex items-start gap-2.5 rounded-md px-2 py-1.5 text-start hover:bg-hover ${i === current ? "bg-sunken" : ""}`}
+        >
+          <span className="mt-0.5 inline-grid size-[18px] shrink-0 place-items-center rounded-full border-[1.25px] border-ink text-[10.5px] leading-none font-semibold text-ink">
+            {i + 1}
+          </span>
           <span className="flex min-w-0 flex-col">
             <span className="truncate t-small-m text-ink">{m.title}</span>
             <span className="truncate t-micro text-ink-3">{m.when}</span>
           </span>
         </button>
       ))}
-      <button type="button" onClick={() => onJump(newest)} className={`plain-button mt-1 flex items-start gap-2.5 rounded-md border-t border-rule px-2 py-1.5 text-start hover:bg-hover ${now ? "bg-brand-50" : ""}`}>
+      <button
+        type="button"
+        onClick={() => onJump(newest)}
+        className={`plain-button mt-1 flex items-start gap-2.5 rounded-md border-t border-rule px-2 py-1.5 text-start hover:bg-hover ${now ? "bg-brand-50" : ""}`}
+      >
         <span className="mt-1.5 ms-1.5 me-1 size-2 shrink-0 rounded-full bg-data" />
         <span className="flex min-w-0 flex-col">
           <span className="truncate t-small-m text-ink">Today</span>
@@ -604,25 +921,93 @@ function Moments({ moments, top, at, newest, alive, onJump }: { moments: readonl
 }
 
 function momentWords(d: Described, folder: string, who: (p: number) => Who): string {
-  const parts = [`${date(d.at)}: ${grouped(d.alive)} files alive`, `${share(d.frozen, d.alive)} untouched for a year`];
-  if (d.folder !== null && folder) parts.push(`most commits in the 30 days before in ${folder}/ (${grouped(d.folderCommits)}${d.person !== null ? `; most by ${who(d.person).name}, ${grouped(d.personCommits)}` : ""})`);
+  const parts = [
+    `${date(d.at)}: ${grouped(d.alive)} files alive`,
+    `${share(d.frozen, d.alive)} untouched for a year`,
+  ];
+  if (d.folder !== null && folder)
+    parts.push(
+      `most commits in the 30 days before in ${folder}/ (${grouped(d.folderCommits)}${d.person !== null ? `; most by ${who(d.person).name}, ${grouped(d.personCommits)}` : ""})`,
+    );
   else parts.push(`${grouped(d.month)} commits in the 30 days before`);
   return parts.join("; ");
 }
 
-function HoverLayer({ feed, client, clock, range, who, box, hidden, top }: { feed: Feed<{ target: Target | null; x: number; y: number }>; client: AtlasClient; clock: Clock; range: [number, number] | null; who: (p: number) => Who; box: React.RefObject<HTMLDivElement | null>; hidden: boolean; top: number }) {
-  const [state, setState] = useState<{ target: Target | null; x: number; y: number }>({ target: null, x: 0, y: 0 });
-  useEffect(() => feed.listen((v) => setState((s) => (sameTarget(s.target, v.target) && Math.abs(s.x - v.x) < 1 && Math.abs(s.y - v.y) < 1 ? s : v))), [feed]);
+function HoverLayer({
+  feed,
+  client,
+  clock,
+  range,
+  who,
+  box,
+  hidden,
+  top,
+}: {
+  feed: Feed<{ target: Target | null; x: number; y: number }>;
+  client: AtlasClient;
+  clock: Clock;
+  range: [number, number] | null;
+  who: (p: number) => Who;
+  box: React.RefObject<HTMLDivElement | null>;
+  hidden: boolean;
+  top: number;
+}) {
+  const [state, setState] = useState<{ target: Target | null; x: number; y: number }>({
+    target: null,
+    x: 0,
+    y: 0,
+  });
+  useEffect(
+    () =>
+      feed.listen((v) =>
+        setState((s) =>
+          sameTarget(s.target, v.target) && Math.abs(s.x - v.x) < 1 && Math.abs(s.y - v.y) < 1
+            ? s
+            : v,
+        ),
+      ),
+    [feed],
+  );
   const atNow = range ? range[1] : clock.at;
   const t = state.target;
   const id = t === null ? null : t.kind === "file" ? `f${t.rank}` : `d${t.folder}`;
-  const file = useAnswer<FileAnswer>(t?.kind === "file" ? `${id}@${Math.round(atNow)}` : null, () => client.ask("file", { rank: t?.kind === "file" ? t.rank : 0, at: atNow }), 40, id ?? undefined);
-  const folder = useAnswer<FolderAnswer>(t?.kind === "folder" ? `${id}@${Math.round(atNow)}` : null, () => client.ask("folder", { folder: t?.kind === "folder" ? t.folder : 0, at: atNow }), 40, id ?? undefined);
+  const file = useAnswer<FileAnswer>(
+    t?.kind === "file" ? `${id}@${Math.round(atNow)}` : null,
+    () => client.ask("file", { rank: t?.kind === "file" ? t.rank : 0, at: atNow }),
+    40,
+    id ?? undefined,
+  );
+  const folder = useAnswer<FolderAnswer>(
+    t?.kind === "folder" ? `${id}@${Math.round(atNow)}` : null,
+    () => client.ask("folder", { folder: t?.kind === "folder" ? t.folder : 0, at: atNow }),
+    40,
+    id ?? undefined,
+  );
   if (t === null || hidden) return null;
   const w = box.current?.clientWidth ?? 800;
   const h = box.current?.clientHeight ?? 600;
-  if (t.kind === "folder") return <FolderHoverCard facts={folder && folder.folder === t.folder ? folder : null} at={atNow} who={who} top={top} right={state.x < w / 2} />;
-  return <HoverCard facts={file} at={atNow} range={range} who={who} x={state.x} y={state.y} width={w} height={h} />;
+  if (t.kind === "folder")
+    return (
+      <FolderHoverCard
+        facts={folder && folder.folder === t.folder ? folder : null}
+        at={atNow}
+        who={who}
+        top={top}
+        right={state.x < w / 2}
+      />
+    );
+  return (
+    <HoverCard
+      facts={file}
+      at={atNow}
+      range={range}
+      who={who}
+      x={state.x}
+      y={state.y}
+      width={w}
+      height={h}
+    />
+  );
 }
 
 function sameTarget(a: Target | null, b: Target | null): boolean {
@@ -631,28 +1016,105 @@ function sameTarget(a: Target | null, b: Target | null): boolean {
   return b.kind === "folder" && a.folder === b.folder;
 }
 
-function Toolbar({ bar, lens, onLens, legend, alive, ever }: { bar: React.RefObject<HTMLDivElement | null>; lens: LensName; onLens: (l: LensName) => void; legend: ReactNode; alive: number | null; ever: number }) {
+function Toolbar({
+  bar,
+  lens,
+  onLens,
+  legend,
+  alive,
+  ever,
+}: {
+  bar: React.RefObject<HTMLDivElement | null>;
+  lens: LensName;
+  onLens: (l: LensName) => void;
+  legend: ReactNode;
+  alive: number | null;
+  ever: number;
+}) {
   return (
-    <div ref={bar} data-atlas-cover className="absolute inset-x-0 top-0 z-20 flex min-h-[52px] flex-wrap items-center gap-x-4 gap-y-2 border-b border-rule bg-canvas px-4 py-2.5 sm:px-sheet-pad">
+    <div
+      ref={bar}
+      data-atlas-cover
+      className="absolute inset-x-0 top-0 z-20 flex min-h-[52px] flex-wrap items-center gap-x-4 gap-y-2 border-b border-rule bg-canvas px-4 py-2.5 sm:px-sheet-pad"
+    >
       <div className="max-w-full shrink-0 overflow-x-auto [scrollbar-width:none]">
-        <Segmented label="Colour the land by" value={lens} onChange={onLens} options={LENSES.map((l) => ({ value: l.value, label: l.label }))} />
+        <Segmented
+          label="Colour the land by"
+          value={lens}
+          onChange={onLens}
+          options={LENSES.map((l) => ({ value: l.value, label: l.label }))}
+        />
       </div>
       <div className="min-w-0 flex-1">{legend}</div>
       <span className="flex items-baseline gap-1.5 whitespace-nowrap">
-        {alive !== null && <span className="t-body font-semibold text-ink tabular-nums">{grouped(alive)}</span>}
-        <span className="t-small text-ink-3">{alive !== null ? `files alive of ${grouped(ever)} ever` : `${grouped(ever)} files ever`}</span>
+        {alive !== null && (
+          <span className="t-body font-semibold text-ink tabular-nums">{grouped(alive)}</span>
+        )}
+        <span className="t-small text-ink-3">
+          {alive !== null ? `files alive of ${grouped(ever)} ever` : `${grouped(ever)} files ever`}
+        </span>
       </span>
     </div>
   );
 }
 
-function Inspector({ inspect, client, at, range, who, solo, focus, look, slots, route, go, onClose, onPerson, onFolder }: { inspect: NonNullable<Inspect>; client: AtlasClient; at: number; range: [number, number] | null; who: (p: number) => Who; solo: number | null; focus: number | null; look: Look | null; slots: number[]; route: ScreenProps["route"]; go: ScreenProps["go"]; onClose: () => void; onPerson: (p: number) => void; onFolder: (f: number) => void }) {
-  const ref = inspect.kind === "file" ? inspect.rank : inspect.kind === "folder" ? inspect.folder : inspect.person;
+function Inspector({
+  inspect,
+  client,
+  at,
+  range,
+  who,
+  solo,
+  focus,
+  look,
+  slots,
+  route,
+  go,
+  onClose,
+  onPerson,
+  onFolder,
+}: {
+  inspect: NonNullable<Inspect>;
+  client: AtlasClient;
+  at: number;
+  range: [number, number] | null;
+  who: (p: number) => Who;
+  solo: number | null;
+  focus: number | null;
+  look: Look | null;
+  slots: number[];
+  route: ScreenProps["route"];
+  go: ScreenProps["go"];
+  onClose: () => void;
+  onPerson: (p: number) => void;
+  onFolder: (f: number) => void;
+}) {
+  const ref =
+    inspect.kind === "file"
+      ? inspect.rank
+      : inspect.kind === "folder"
+        ? inspect.folder
+        : inspect.person;
   const key = `${inspect.kind}:${ref}@${Math.round(at)}`;
   const keep = `${inspect.kind}:${ref}`;
-  const file = useAnswer<FileAnswer>(inspect.kind === "file" ? key : null, () => client.ask("file", { rank: ref, at }), 60, keep);
-  const folder = useAnswer<FolderAnswer>(inspect.kind === "folder" ? key : null, () => client.ask("folder", { folder: ref, at }), 60, keep);
-  const person = useAnswer<PersonFacts>(inspect.kind === "person" ? key : null, () => client.ask("person", { person: ref, at }), 60, keep);
+  const file = useAnswer<FileAnswer>(
+    inspect.kind === "file" ? key : null,
+    () => client.ask("file", { rank: ref, at }),
+    60,
+    keep,
+  );
+  const folder = useAnswer<FolderAnswer>(
+    inspect.kind === "folder" ? key : null,
+    () => client.ask("folder", { folder: ref, at }),
+    60,
+    keep,
+  );
+  const person = useAnswer<PersonFacts>(
+    inspect.kind === "person" ? key : null,
+    () => client.ask("person", { person: ref, at }),
+    60,
+    keep,
+  );
   const yearFrom = Math.floor((range ? range[0] : at - 365 * DAY) / DAY);
   const yearTo = Math.floor(at / DAY);
   if (inspect.kind === "file")
@@ -665,7 +1127,10 @@ function Inspector({ inspect, client, at, range, who, solo, focus, look, slots, 
         onClose={onClose}
         onPerson={onPerson}
         onCode={() => file && go(codeLink(route, file.path))}
-        onCommits={() => file && go({ screen: "commits", ...NO_DRILL, window: "all", under: file.path, file: undefined })}
+        onCommits={() =>
+          file &&
+          go({ screen: "commits", ...NO_DRILL, window: "all", under: file.path, file: undefined })
+        }
         onMap={() => file && go({ screen: "code", code: file.path })}
       />
     );
@@ -678,9 +1143,22 @@ function Inspector({ inspect, client, at, range, who, solo, focus, look, slots, 
         onClose={onClose}
         onPerson={onPerson}
         focused={focus === inspect.folder}
-        onFocus={() => (focus === inspect.folder ? go({ folder: undefined }, true) : onFolder(inspect.folder))}
+        onFocus={() =>
+          focus === inspect.folder ? go({ folder: undefined }, true) : onFolder(inspect.folder)
+        }
         onMap={() => folder && go({ screen: "code", code: folder.path ? `${folder.path}/` : "/" })}
-        onCommits={() => folder && go({ screen: "commits", ...NO_DRILL, window: "all", under: folder.path ? `${folder.path}/` : undefined, since: yearFrom, until: yearTo, file: undefined })}
+        onCommits={() =>
+          folder &&
+          go({
+            screen: "commits",
+            ...NO_DRILL,
+            window: "all",
+            under: folder.path ? `${folder.path}/` : undefined,
+            since: yearFrom,
+            until: yearTo,
+            file: undefined,
+          })
+        }
       />
     );
   const k = slots.indexOf(inspect.person);

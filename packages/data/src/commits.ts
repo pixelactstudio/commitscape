@@ -25,7 +25,10 @@ export type CommitQuery = {
 const DAY = 86_400;
 
 /** The weekday, Monday as 0, and the hour a commit was made on its author's own clock. */
-export function localTime(at: number, offset: number): { day: number; weekday: number; hour: number } {
+export function localTime(
+  at: number,
+  offset: number,
+): { day: number; weekday: number; hour: number } {
   const local = at + offset * 60;
   const day = Math.floor(local / DAY);
   return { day, weekday: (((day + 3) % 7) + 7) % 7, hour: Math.floor((local - day * DAY) / 3600) };
@@ -88,10 +91,13 @@ export type Prepared = {
 
 export type Finder = { run(q: Query): Promise<Int32Array> };
 
-export const wordsOf = (text: string | undefined): string[] => (text ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+export const wordsOf = (text: string | undefined): string[] =>
+  (text ?? "").toLowerCase().split(/\s+/).filter(Boolean);
 
 export const pageLimit = (limit: number | undefined): number =>
-  limit === undefined || !Number.isFinite(limit) ? COMMIT_PAGE : Math.min(COMMIT_PAGE_MAX, Math.max(1, Math.floor(limit)));
+  limit === undefined || !Number.isFinite(limit)
+    ? COMMIT_PAGE
+    : Math.min(COMMIT_PAGE_MAX, Math.max(1, Math.floor(limit)));
 
 export const cursorOf = (seq: number): string => base64url(new TextEncoder().encode(String(seq)));
 
@@ -116,8 +122,16 @@ export function seqOf(cursor: string | null | undefined): number | null {
   return /^\d{1,10}$/.test(text) ? Number(text) : null;
 }
 
-export function prepare(list: Pick<CommitList, "subjects" | "people" | "person" | "times" | "offsets" | "merge" | "kind"> & Partial<Pick<CommitList, "mainline" | "scope" | "scopes">>): Prepared {
-  const who = list.people.map((p) => [p.person.name, p.person.login ?? "", ...p.emails].join(" ").toLowerCase());
+export function prepare(
+  list: Pick<
+    CommitList,
+    "subjects" | "people" | "person" | "times" | "offsets" | "merge" | "kind"
+  > &
+    Partial<Pick<CommitList, "mainline" | "scope" | "scopes">>,
+): Prepared {
+  const who = list.people.map((p) =>
+    [p.person.name, p.person.login ?? "", ...p.emails].join(" ").toLowerCase(),
+  );
   return {
     subjects: list.subjects.map((s) => s.toLowerCase()),
     who,
@@ -147,7 +161,12 @@ export function search(p: Prepared, q: Query): Int32Array {
     if (q.to !== undefined && t > q.to) continue;
     if (q.merges === 0 && p.merge[i]) continue;
     if (q.mainline !== undefined && (p.mainline[i] ?? true) !== (q.mainline === 1)) continue;
-    if (q.weekday !== undefined || q.hour !== undefined || q.since !== undefined || q.until !== undefined) {
+    if (
+      q.weekday !== undefined ||
+      q.hour !== undefined ||
+      q.since !== undefined ||
+      q.until !== undefined
+    ) {
       const local = localTime(t, p.offsets[i] ?? 0);
       if (q.since !== undefined && local.day < q.since) continue;
       if (q.until !== undefined && local.day > q.until) continue;
@@ -183,12 +202,31 @@ function after(found: Int32Array, seq: number): number {
 }
 
 /** Pages through a Commit List held in memory, the way the Site pages through its rows. */
-export function listPager(list: Omit<CommitList, "landed"> & { landed?: number[] }, finder?: Finder): (query: CommitQuery, cursor?: string) => Promise<CommitPage> {
+export function listPager(
+  list: Omit<CommitList, "landed"> & { landed?: number[] },
+  finder?: Finder,
+): (query: CommitQuery, cursor?: string) => Promise<CommitPage> {
   let own = finder ?? null;
   const found = new Map<string, Promise<Int32Array>>();
   return async (query, cursor) => {
-    const person = query.person === undefined ? undefined : list.people.findIndex((p) => p.person.id === query.person);
-    const q: Query = { text: wordsOf(query.q).join(" "), person: person === -1 ? -2 : person, kind: query.kind, scope: query.scope, from: query.from, to: query.to, since: query.since, until: query.until, weekday: query.weekday, hour: query.hour, merges: query.merges, mainline: query.mainline };
+    const person =
+      query.person === undefined
+        ? undefined
+        : list.people.findIndex((p) => p.person.id === query.person);
+    const q: Query = {
+      text: wordsOf(query.q).join(" "),
+      person: person === -1 ? -2 : person,
+      kind: query.kind,
+      scope: query.scope,
+      from: query.from,
+      to: query.to,
+      since: query.since,
+      until: query.until,
+      weekday: query.weekday,
+      hour: query.hour,
+      merges: query.merges,
+      mainline: query.mainline,
+    };
     const k = JSON.stringify(q);
     let rows = found.get(k);
     if (!rows) {

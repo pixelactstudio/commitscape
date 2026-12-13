@@ -66,18 +66,16 @@ async function setup() {
   r.sync();
   const db = await database();
   await db.insert(repositories).values({ id: "acme/rocket", owner: "acme", name: "rocket" });
-  await db
-    .insert(pullRequests)
-    .values({
-      repoId: "acme/rocket",
-      number: 7,
-      state: "OPEN",
-      title: "feat",
-      createdAt: 1,
-      updatedAt: 2,
-      additions: 2,
-      deletions: 2,
-    });
+  await db.insert(pullRequests).values({
+    repoId: "acme/rocket",
+    number: 7,
+    state: "OPEN",
+    title: "feat",
+    createdAt: 1,
+    updatedAt: 2,
+    additions: 2,
+    deletions: 2,
+  });
   const storage = memoryStorage();
   const ctx: GitContext = {
     db,

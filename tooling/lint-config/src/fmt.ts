@@ -4,5 +4,5 @@ import { ignored } from "./ignored.ts";
 export const fmt = {
   printWidth: 100,
   sortPackageJson: false,
-  ignorePatterns: [...ignored, "**/*.md", "**/*.svg", "**/*.yml", "**/*.yaml"],
+  ignorePatterns: [...ignored, "**/*.md", "**/*.svg", "**/*.yml", "**/*.yaml", "**/*.toml"],
 } satisfies OxfmtConfig;

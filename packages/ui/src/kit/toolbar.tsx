@@ -1,9 +1,21 @@
 import type { ReactNode } from "react";
 
 /** A screen's one row of filters, above the list it narrows: two to a row on a phone, side by side from the width of a tablet. */
-export function Toolbar({ label, children, className = "" }: { label: string; children: ReactNode; className?: string }) {
+export function Toolbar({
+  label,
+  children,
+  className = "",
+}: {
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
   return (
-    <div role="group" aria-label={label} className={`grid grid-cols-2 items-center gap-2 @min-[40rem]:flex @min-[40rem]:flex-wrap ${className}`}>
+    <div
+      role="group"
+      aria-label={label}
+      className={`grid grid-cols-2 items-center gap-2 @min-[40rem]:flex @min-[40rem]:flex-wrap ${className}`}
+    >
       {children}
     </div>
   );
@@ -20,6 +32,14 @@ const FIELDS = {
 export type Field = keyof typeof FIELDS;
 
 /** One control of a Toolbar at the width its kind takes: the search grows to what is left, a search on its own and the others have a set width. */
-export function ToolbarField({ kind, children, className = "" }: { kind: Field; children: ReactNode; className?: string }) {
+export function ToolbarField({
+  kind,
+  children,
+  className = "",
+}: {
+  kind: Field;
+  children: ReactNode;
+  className?: string;
+}) {
   return <div className={`${FIELDS[kind]} ${className}`}>{children}</div>;
 }

@@ -4,7 +4,12 @@ import type { Clock } from "./clock";
 import type { Feed } from "./feed";
 import type { FrameAnswer } from "./protocol";
 
-export type FrameAsk = { from: number | null; to: number | null; solo: number | null; presence: { you: number | null } | null };
+export type FrameAsk = {
+  from: number | null;
+  to: number | null;
+  solo: number | null;
+  presence: { you: number | null } | null;
+};
 
 export class FrameRequester {
   private readonly client: AtlasClient;
@@ -18,7 +23,13 @@ export class FrameRequester {
   private key = "";
   private version = 0;
 
-  constructor(client: AtlasClient, clock: Clock, feed: Feed<FrameAnswer | null>, origin: number, onFrame: (f: FrameAnswer) => void) {
+  constructor(
+    client: AtlasClient,
+    clock: Clock,
+    feed: Feed<FrameAnswer | null>,
+    origin: number,
+    onFrame: (f: FrameAnswer) => void,
+  ) {
     this.client = client;
     this.clock = clock;
     this.feed = feed;

@@ -6,23 +6,53 @@ import { SiteError } from "./http";
 
 export type Mine = {
   user: { login: string | null; name: string | null; avatar: string | null };
-  installations: { id: number; account: string; repositories: { name: string; private: boolean; description: string | null }[] }[];
+  installations: {
+    id: number;
+    account: string;
+    repositories: { name: string; private: boolean; description: string | null }[];
+  }[];
   install: string | null;
 };
 
 type Repo = { full_name: string; private: boolean; description: string | null };
 
 /** The signed-in person and every repository the GitHub App may read for them, asked with their own token and kept a minute under their scope. */
-export async function mine(deps: GitHubDeps, userId: string, user: { login: string | null; name: string | null; image: string | null }, token: string, slug?: string): Promise<Mine> {
-  const get = <T,>(path: string) => cachedGet<T>(deps.db, { url: `${apiOf(deps.github)}${path}`, token, scope: `user:${userId}`, ttl: GITHUB_TTL.installations, fetcher: deps.github.fetcher });
-  const installed = await get<{ installations?: { id: number; account: { login: string } }[] }>("/user/installations?per_page=100");
-  if (installed.status === 401) throw new SiteError(401, "GitHub no longer accepts this sign-in. Sign in again.");
+export async function mine(
+  deps: GitHubDeps,
+  userId: string,
+  user: { login: string | null; name: string | null; image: string | null },
+  token: string,
+  slug?: string,
+): Promise<Mine> {
+  const get = <T>(path: string) =>
+    cachedGet<T>(deps.db, {
+      url: `${apiOf(deps.github)}${path}`,
+      token,
+      scope: `user:${userId}`,
+      ttl: GITHUB_TTL.installations,
+      fetcher: deps.github.fetcher,
+    });
+  const installed = await get<{ installations?: { id: number; account: { login: string } }[] }>(
+    "/user/installations?per_page=100",
+  );
+  if (installed.status === 401)
+    throw new SiteError(401, "GitHub no longer accepts this sign-in. Sign in again.");
   const installations = installed.body?.installations ?? [];
   const lists = await Promise.all(
     installations.slice(0, 20).map(async (i) => {
-      const answer = await get<{ repositories?: Repo[] }>(`/user/installations/${i.id}/repositories?per_page=100`);
+      const answer = await get<{ repositories?: Repo[] }>(
+        `/user/installations/${i.id}/repositories?per_page=100`,
+      );
       const repos = answer.body?.repositories ?? [];
-      return { id: i.id, account: i.account.login, repositories: repos.map((r) => ({ name: r.full_name, private: r.private, description: r.description })) };
+      return {
+        id: i.id,
+        account: i.account.login,
+        repositories: repos.map((r) => ({
+          name: r.full_name,
+          private: r.private,
+          description: r.description,
+        })),
+      };
     }),
   );
   return {
@@ -34,11 +64,21 @@ export async function mine(deps: GitHubDeps, userId: string, user: { login: stri
 
 /** Deletes a person's account, sessions and connected Reports. */
 export async function deleteMyData(db: Db, storage: Storage, userId: string): Promise<number> {
-  const theirs = await db.select().from(schema.repositories).where(eq(schema.repositories.connectedBy, userId));
+  const theirs = await db
+    .select()
+    .from(schema.repositories)
+    .where(eq(schema.repositories.connectedBy, userId));
   await removeReports(db, storage, theirs);
-  const [who] = await db.select({ login: schema.user.login }).from(schema.user).where(eq(schema.user.id, userId));
+  const [who] = await db
+    .select({ login: schema.user.login })
+    .from(schema.user)
+    .where(eq(schema.user.id, userId));
   if (who?.login) {
-    await db.delete(schema.profiles).where(and(eq(schema.profiles.login, who.login.toLowerCase()), eq(schema.profiles.scope, "self")));
+    await db
+      .delete(schema.profiles)
+      .where(
+        and(eq(schema.profiles.login, who.login.toLowerCase()), eq(schema.profiles.scope, "self")),
+      );
     await db.delete(schema.people).where(eq(schema.people.login, who.login.toLowerCase()));
   }
   await db.delete(schema.user).where(eq(schema.user.id, userId));

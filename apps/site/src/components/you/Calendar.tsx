@@ -4,7 +4,17 @@ import { busiest, DAY, monthWord, weekday, type Days } from "./days";
 const ROWS = ["Mon", "", "Wed", "", "Fri", "", "Sun"];
 
 /** A square a day, a column a week, Monday on top; the months named above, each month's total under its bracket, the busiest day ringed. */
-export function Calendar({ days, label, heat = "heat", totals = true }: { days: Days; label: string; heat?: "heat" | "teal"; totals?: boolean }) {
+export function Calendar({
+  days,
+  label,
+  heat = "heat",
+  totals = true,
+}: {
+  days: Days;
+  label: string;
+  heat?: "heat" | "teal";
+  totals?: boolean;
+}) {
   const [ref, width] = useChartWidth<HTMLDivElement>();
   const gutter = 30;
   const top = 20;
@@ -27,7 +37,8 @@ export function Calendar({ days, label, heat = "heat", totals = true }: { days: 
     const month = d.getUTCMonth();
     const col = Math.floor((lead + i) / 7);
     const m = months.at(-1);
-    if (!m || m.year !== year || m.month !== month) months.push({ year, month, first: col, last: col, total: n });
+    if (!m || m.year !== year || m.month !== month)
+      months.push({ year, month, first: col, last: col, total: n });
     else {
       m.last = col;
       m.total += n;
@@ -39,50 +50,84 @@ export function Calendar({ days, label, heat = "heat", totals = true }: { days: 
   return (
     <div className="w-full overflow-x-auto">
       <div ref={ref} className="w-full min-w-[620px]">
-      <svg width={width} height={height} role="img" aria-label={label} className="block">
-        {ROWS.map((r, i) =>
-          r ? (
-            <text key={r} x={0} y={top + i * step + cell - 2} className="t-tick" fill="var(--chart-tick)">
-              {r}
-            </text>
-          ) : null,
-        )}
-        {days.days.map((n, i) => {
-          const p = at(i);
-          return (
-            <rect key={i} x={p.x} y={p.y} width={cell} height={cell} rx={Math.min(3, cell / 4)} fill={fillOf(n)}>
-              <title>{`${new Date((days.firstDay + i) * DAY * 1000).toUTCString().slice(0, 16)}: ${n} ${n === 1 ? "contribution" : "contributions"}`}</title>
-            </rect>
-          );
-        })}
-        {peak && (
-          <rect x={at(peak.day - days.firstDay).x - 2} y={at(peak.day - days.firstDay).y - 2} width={cell + 4} height={cell + 4} rx={Math.min(5, cell / 2.4)} fill="none" stroke="var(--color-text-primary)" strokeWidth={1.5} />
-        )}
-        {months.map((m, k) => {
-          const x0 = gutter + m.first * step;
-          const x1 = gutter + m.last * step + cell;
-          const wide = x1 - x0 >= minLabel || k === months.length - 1;
-          return (
-            <g key={`${m.year}-${m.month}`}>
-              {wide && (
-                <text x={x0} y={11} className="t-tick" fill="var(--chart-tick)">
-                  {monthWord(m.year, m.month, k === 0 && m.month !== 0 && months.length > 13)}
-                </text>
-              )}
-              {totals && (
-                <>
-                  <path d={`M${x0} ${by} v4 H${Math.max(x0, x1 - 4)} v-4`} stroke="var(--chart-axis)" fill="none" />
-                  {wide && (
-                    <text x={(x0 + x1) / 2} y={by + 19} textAnchor="middle" className="t-micro tabular-nums" fontWeight={500} fill="var(--color-text-secondary)">
-                      {m.total.toLocaleString("en-US")}
-                    </text>
-                  )}
-                </>
-              )}
-            </g>
-          );
-        })}
-      </svg>
+        <svg width={width} height={height} role="img" aria-label={label} className="block">
+          {ROWS.map((r, i) =>
+            r ? (
+              <text
+                key={r}
+                x={0}
+                y={top + i * step + cell - 2}
+                className="t-tick"
+                fill="var(--chart-tick)"
+              >
+                {r}
+              </text>
+            ) : null,
+          )}
+          {days.days.map((n, i) => {
+            const p = at(i);
+            return (
+              <rect
+                key={i}
+                x={p.x}
+                y={p.y}
+                width={cell}
+                height={cell}
+                rx={Math.min(3, cell / 4)}
+                fill={fillOf(n)}
+              >
+                <title>{`${new Date((days.firstDay + i) * DAY * 1000).toUTCString().slice(0, 16)}: ${n} ${n === 1 ? "contribution" : "contributions"}`}</title>
+              </rect>
+            );
+          })}
+          {peak && (
+            <rect
+              x={at(peak.day - days.firstDay).x - 2}
+              y={at(peak.day - days.firstDay).y - 2}
+              width={cell + 4}
+              height={cell + 4}
+              rx={Math.min(5, cell / 2.4)}
+              fill="none"
+              stroke="var(--color-text-primary)"
+              strokeWidth={1.5}
+            />
+          )}
+          {months.map((m, k) => {
+            const x0 = gutter + m.first * step;
+            const x1 = gutter + m.last * step + cell;
+            const wide = x1 - x0 >= minLabel || k === months.length - 1;
+            return (
+              <g key={`${m.year}-${m.month}`}>
+                {wide && (
+                  <text x={x0} y={11} className="t-tick" fill="var(--chart-tick)">
+                    {monthWord(m.year, m.month, k === 0 && m.month !== 0 && months.length > 13)}
+                  </text>
+                )}
+                {totals && (
+                  <>
+                    <path
+                      d={`M${x0} ${by} v4 H${Math.max(x0, x1 - 4)} v-4`}
+                      stroke="var(--chart-axis)"
+                      fill="none"
+                    />
+                    {wide && (
+                      <text
+                        x={(x0 + x1) / 2}
+                        y={by + 19}
+                        textAnchor="middle"
+                        className="t-micro tabular-nums"
+                        fontWeight={500}
+                        fill="var(--color-text-secondary)"
+                      >
+                        {m.total.toLocaleString("en-US")}
+                      </text>
+                    )}
+                  </>
+                )}
+              </g>
+            );
+          })}
+        </svg>
       </div>
     </div>
   );

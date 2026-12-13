@@ -1,7 +1,18 @@
 import type { RunOptions, Runner } from "./run";
 
 /** What an engine run does, as far as its memory goes. */
-export type EngineRun = "build" | "columns" | "cold" | "signatures" | "surviving" | "screens" | "atlas" | "clone" | "blobless" | "fetch" | "gather";
+export type EngineRun =
+  | "build"
+  | "columns"
+  | "cold"
+  | "signatures"
+  | "surviving"
+  | "screens"
+  | "atlas"
+  | "clone"
+  | "blobless"
+  | "fetch"
+  | "gather";
 
 /** What is known of a repository before a run starts: its commits from its live Stored Index (0 when it has none) and its size on GitHub. */
 export type Sized = { commits: number; sizeKb: number };
@@ -44,8 +55,15 @@ export function admitting(runner: Runner, heavy: string[], budgetMb: number): Ru
       next.start();
     }
   };
-  return async (cmd: string, args: string[], env: NodeJS.ProcessEnv, timeoutMs: number, opts?: RunOptions) => {
-    if (!commands.has(cmd) && opts?.memoryMb === undefined) return runner(cmd, args, env, timeoutMs, opts);
+  return async (
+    cmd: string,
+    args: string[],
+    env: NodeJS.ProcessEnv,
+    timeoutMs: number,
+    opts?: RunOptions,
+  ) => {
+    if (!commands.has(cmd) && opts?.memoryMb === undefined)
+      return runner(cmd, args, env, timeoutMs, opts);
     const need = Math.min(Math.max(1, opts?.memoryMb ?? UNKNOWN_MB), budgetMb);
     await new Promise<void>((start) => {
       waiting.push({ need, start });

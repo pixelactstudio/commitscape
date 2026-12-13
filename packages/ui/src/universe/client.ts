@@ -30,7 +30,11 @@ export class AtlasClient {
       for (const l of this.listeners) l(m);
     };
     this.worker.onerror = (e) => {
-      for (const l of this.listeners) l({ type: "failed", message: e.message || "The Atlas could not be worked out in this browser." });
+      for (const l of this.listeners)
+        l({
+          type: "failed",
+          message: e.message || "The Atlas could not be worked out in this browser.",
+        });
     };
     void this.load(url);
   }
@@ -40,7 +44,11 @@ export class AtlasClient {
       const map = await bytesOf(`${url}&part=map`);
       this.worker.postMessage({ type: "open", map } satisfies Ask, [map]);
     } catch (e) {
-      for (const l of this.listeners) l({ type: "failed", message: e instanceof Error ? e.message : "The Atlas could not be read." });
+      for (const l of this.listeners)
+        l({
+          type: "failed",
+          message: e instanceof Error ? e.message : "The Atlas could not be read.",
+        });
       return;
     }
     const names = await bytesOf(`${url}&part=names`).catch(() => null);
@@ -67,7 +75,10 @@ export class AtlasClient {
   }
 }
 
-export type AtlasState = { phase: "loading" } | { phase: "failed"; message: string } | { phase: "ready"; summary: Summary; client: AtlasClient; names: boolean; ms: number };
+export type AtlasState =
+  | { phase: "loading" }
+  | { phase: "failed"; message: string }
+  | { phase: "ready"; summary: Summary; client: AtlasClient; names: boolean; ms: number };
 
 /** Opens the Atlas at an address in a worker and follows it from loading to ready, or to what went wrong. */
 export function useAtlas(url: string | undefined): AtlasState {
@@ -78,13 +89,31 @@ export function useAtlas(url: string | undefined): AtlasState {
     try {
       client = new AtlasClient(url);
     } catch {
-      queueMicrotask(() => setState({ url, state: { phase: "failed", message: "This browser cannot run the worker the Universe is worked out in." } }));
+      queueMicrotask(() =>
+        setState({
+          url,
+          state: {
+            phase: "failed",
+            message: "This browser cannot run the worker the Universe is worked out in.",
+          },
+        }),
+      );
       return;
     }
     const stop = client.listen((m) => {
-      if (m.type === "ready") setState({ url, state: { phase: "ready", summary: m.summary, client, names: false, ms: m.ms } });
-      else if (m.type === "failed") setState({ url, state: { phase: "failed", message: m.message } });
-      else if (m.type === "names") setState((s) => (s && s.url === url && s.state.phase === "ready" ? { url, state: { ...s.state, names: true } } : s));
+      if (m.type === "ready")
+        setState({
+          url,
+          state: { phase: "ready", summary: m.summary, client, names: false, ms: m.ms },
+        });
+      else if (m.type === "failed")
+        setState({ url, state: { phase: "failed", message: m.message } });
+      else if (m.type === "names")
+        setState((s) =>
+          s && s.url === url && s.state.phase === "ready"
+            ? { url, state: { ...s.state, names: true } }
+            : s,
+        );
     });
     return () => {
       stop();

@@ -52,10 +52,13 @@ export function hexPrism(): THREE.BufferGeometry {
     index.push(e, f, g, e, g, h);
   }
   const fix: number[] = [];
-  const v = (k: number) => new THREE.Vector3(pos[k * 3], part[k] === 0 ? 0 : 1 - (drop[k] as number), pos[k * 3 + 2]);
+  const v = (k: number) =>
+    new THREE.Vector3(pos[k * 3], part[k] === 0 ? 0 : 1 - (drop[k] as number), pos[k * 3 + 2]);
   for (let t = 0; t < index.length; t += 3) {
     const [a, b, c] = [index[t] as number, index[t + 1] as number, index[t + 2] as number];
-    const n = new THREE.Vector3().subVectors(v(b), v(a)).cross(new THREE.Vector3().subVectors(v(c), v(a)));
+    const n = new THREE.Vector3()
+      .subVectors(v(b), v(a))
+      .cross(new THREE.Vector3().subVectors(v(c), v(a)));
     const want = new THREE.Vector3(normal[a * 3], normal[a * 3 + 1], normal[a * 3 + 2]);
     if (n.dot(want) < 0) fix.push(a, c, b);
     else fix.push(a, b, c);
@@ -70,7 +73,11 @@ export function hexPrism(): THREE.BufferGeometry {
 }
 
 /** A flat grid of `cols` by `rows` quads over an area of the ground, for the seabed to bend by the land around it. */
-export function groundGrid(area: [number, number, number, number], cols: number, rows: number): THREE.BufferGeometry {
+export function groundGrid(
+  area: [number, number, number, number],
+  cols: number,
+  rows: number,
+): THREE.BufferGeometry {
   const [x0, z0, w, h] = area;
   const pos = new Float32Array((cols + 1) * (rows + 1) * 3);
   for (let r = 0; r <= rows; r++)
@@ -97,7 +104,10 @@ export function groundGrid(area: [number, number, number, number], cols: number,
 /** One triangle that covers the whole screen. */
 export function screenTriangle(): THREE.BufferGeometry {
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+  geometry.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3),
+  );
   return geometry;
 }
 

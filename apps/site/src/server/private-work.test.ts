@@ -74,16 +74,14 @@ async function seeded() {
     repo("secret", true, 40, 3),
     repo("quiet", true, 10),
   ]);
-  await db
-    .insert(schema.profiles)
-    .values({
-      login: "ada",
-      scope: "self",
-      identity: JSON.stringify(own.identity),
-      identityAt: now(),
-      data: JSON.stringify(own),
-      fetchedAt: now(),
-    });
+  await db.insert(schema.profiles).values({
+    login: "ada",
+    scope: "self",
+    identity: JSON.stringify(own.identity),
+    identityAt: now(),
+    data: JSON.stringify(own),
+    fetchedAt: now(),
+  });
   return db;
 }
 

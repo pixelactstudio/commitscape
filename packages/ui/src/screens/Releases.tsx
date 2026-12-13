@@ -1,6 +1,14 @@
 import { useState } from "react";
 import { CalendarRange, GitCompareArrows, Hourglass, Tag as TagIcon } from "lucide-react";
-import { NOT_IN_REPORT, OVERVIEW_TOP, TOP_MAX, type HostedReleases, type Overview, type ReleaseRow, type ReleaseSummary } from "@commitscape/data";
+import {
+  NOT_IN_REPORT,
+  OVERVIEW_TOP,
+  TOP_MAX,
+  type HostedReleases,
+  type Overview,
+  type ReleaseRow,
+  type ReleaseSummary,
+} from "@commitscape/data";
 import { useData, useLazyData } from "../data";
 import { date, grouped, many } from "../format";
 import { Badge, Delta, Fact, Legend, Signed, Swatch, cx } from "../sheet/atoms";
@@ -8,7 +16,20 @@ import { MoreLink, Segmented } from "../sheet/controls";
 import { Columns, Col, Hero, Ledger, RuleH, SecHead, Section, Kv, Rows } from "../sheet/layout";
 import { ShareBar } from "../sheet/marks";
 import { SectionState, Skel, SkelBars, SkelLedger, SkelRows } from "../sheet/states";
-import { ago, filled, inSpan, listed, median, splitOf, stepOf, STEP_WORDS, stepTone, waitWords, YEAR, type StepKey } from "../releases/model";
+import {
+  ago,
+  filled,
+  inSpan,
+  listed,
+  median,
+  splitOf,
+  stepOf,
+  STEP_WORDS,
+  stepTone,
+  waitWords,
+  YEAR,
+  type StepKey,
+} from "../releases/model";
 import { Rhythm, type Measure } from "../releases/Rhythm";
 import { Years } from "../releases/Years";
 import { ReleasePage } from "../releases/ReleasePage";
@@ -20,7 +41,8 @@ const RELEASES: Record<string, string | number> = { top: TOP_MAX, channel: "all"
 
 /** A step's mark: a diamond in the step's colour, filled for majors and minors, hollow for patches and pre-releases; dashed for the work no release holds yet. */
 export function StepMark({ step, size = 12 }: { step: StepKey | "unreleased"; size?: number }) {
-  if (step === "unreleased") return <Swatch shape="dashed" size={size - 2} colour="var(--color-text-tertiary)" />;
+  if (step === "unreleased")
+    return <Swatch shape="dashed" size={size - 2} colour="var(--color-text-tertiary)" />;
   return <Swatch shape={filled(step) ? "diamond" : "hollow"} size={size} tone={stepTone(step)} />;
 }
 
@@ -33,14 +55,25 @@ export function ReleasesScreen(props: ScreenProps) {
 function ReleaseList({ meta, route, go }: ScreenProps) {
   const { data, error } = useData<HostedReleases>("/api/releases", RELEASES);
   const overview = useLazyData<Overview>("/api/overview", { window: "all", top: OVERVIEW_TOP });
-  const recent = useLazyData<Overview>(data && data.tags.length === 0 ? "/api/overview" : null, { window: "1y", top: OVERVIEW_TOP });
+  const recent = useLazyData<Overview>(data && data.tags.length === 0 ? "/api/overview" : null, {
+    window: "1y",
+    top: OVERVIEW_TOP,
+  });
   const [measure, setMeasure] = useState<Measure>("commits");
   const [all, setAll] = useState(false);
   const pick = (tag: string) => go({ tag, base: undefined });
   if (error || !data) {
     return (
       <Section last>
-        <SectionState kind="error" title="The releases could not be read" text={error === NOT_IN_REPORT ? "This Report was written before the Releases screen. Share it again with a newer commitscape to add it." : (error ?? undefined)} />
+        <SectionState
+          kind="error"
+          title="The releases could not be read"
+          text={
+            error === NOT_IN_REPORT
+              ? "This Report was written before the Releases screen. Share it again with a newer commitscape to add it."
+              : (error ?? undefined)
+          }
+        />
       </Section>
     );
   }
@@ -49,18 +82,23 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
   const stable = listed(data.tags, false);
   const year = inSpan(data.tags, from, anchor);
   const before = inSpan(data.tags, from - YEAR, from);
-  const pre = data.tags.filter((t) => t.version && t.channel === "pre-release" && t.time > from && t.time <= anchor).length;
+  const pre = data.tags.filter(
+    (t) => t.version && t.channel === "pre-release" && t.time > from && t.time <= anchor,
+  ).length;
   const s = data.summary;
   const u = data.unreleased;
   const latest = stable[0];
   const typical = median(year.map((t) => t.commits));
   const patches = year.filter((t) => stepOf(t) === "patch").length;
-  const quick = year.filter((t) => stepOf(t) === "patch" && t.days_since_base !== null && t.days_since_base <= s.quick_days).length;
+  const quick = year.filter(
+    (t) => stepOf(t) === "patch" && t.days_since_base !== null && t.days_since_base <= s.quick_days,
+  ).length;
   const largest = [...year].sort((a, b) => b.commits - a.commits)[0];
   const withPre = route.channel === "all";
   const rows = listed(data.tags, withPre);
   const totals = overview.data?.totals;
-  if (stable.length === 0 && data.tags.filter((t) => t.version).length === 0) return <NoTags meta={meta} totals={totals ?? null} onMain={recent.data?.commits ?? null} />;
+  if (stable.length === 0 && data.tags.filter((t) => t.version).length === 0)
+    return <NoTags meta={meta} totals={totals ?? null} onMain={recent.data?.commits ?? null} />;
   return (
     <div className="flex w-full flex-col">
       <Hero
@@ -70,10 +108,37 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
             figure={grouped(year.length)}
             below={<Delta value={year.length - before.length} against="on the 12 months before" />}
             rows={[
-              { label: "Typical gap", value: s.typical_gap_days === null ? "–" : `${s.typical_gap_days} ${s.typical_gap_days === 1 ? "day" : "days"}`, aux: s.typical_gap_days_all !== null && s.typical_gap_days_all !== s.typical_gap_days ? `all time ${s.typical_gap_days_all}` : undefined, explain: "The middle gap between two release events in the last 12 months; tags within a day of each other are one event." },
-              { label: "Since the last", value: s.since_last_days === null ? "–" : `${s.since_last_days} ${s.since_last_days === 1 ? "day" : "days"}`, aux: latest?.name },
-              { label: "A typical release", value: typical === null ? "–" : grouped(typical), aux: "commits" },
-              { label: `Patched within ${s.quick_days} days`, value: quick === 0 ? "None" : grouped(quick), aux: `of ${grouped(patches)}` },
+              {
+                label: "Typical gap",
+                value:
+                  s.typical_gap_days === null
+                    ? "–"
+                    : `${s.typical_gap_days} ${s.typical_gap_days === 1 ? "day" : "days"}`,
+                aux:
+                  s.typical_gap_days_all !== null && s.typical_gap_days_all !== s.typical_gap_days
+                    ? `all time ${s.typical_gap_days_all}`
+                    : undefined,
+                explain:
+                  "The middle gap between two release events in the last 12 months; tags within a day of each other are one event.",
+              },
+              {
+                label: "Since the last",
+                value:
+                  s.since_last_days === null
+                    ? "–"
+                    : `${s.since_last_days} ${s.since_last_days === 1 ? "day" : "days"}`,
+                aux: latest?.name,
+              },
+              {
+                label: "A typical release",
+                value: typical === null ? "–" : grouped(typical),
+                aux: "commits",
+              },
+              {
+                label: `Patched within ${s.quick_days} days`,
+                value: quick === 0 ? "None" : grouped(quick),
+                aux: `of ${grouped(patches)}`,
+              },
               { label: "Pre-releases", value: grouped(pre) },
               { label: "Unreleased work", value: grouped(u?.commits ?? 0), aux: "commits" },
               { label: "Stable, all time", value: grouped(stable.length) },
@@ -99,22 +164,56 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
         }
         chart={
           year.length === 0 ? (
-            <SectionState icon={TagIcon} title="No release in 12 months" text={latest ? `The last was ${latest.name}, ${date(latest.time)}.` : "No stable release yet."} minHeight={220} />
+            <SectionState
+              icon={TagIcon}
+              title="No release in 12 months"
+              text={
+                latest
+                  ? `The last was ${latest.name}, ${date(latest.time)}.`
+                  : "No stable release yet."
+              }
+              minHeight={220}
+            />
           ) : (
-            <Rhythm tags={year} from={from} to={anchor} measure={measure} waiting={u?.commits ?? 0} onPick={pick} />
+            <Rhythm
+              tags={year}
+              from={from}
+              to={anchor}
+              measure={measure}
+              waiting={u?.commits ?? 0}
+              onPick={pick}
+            />
           )
         }
         foot={
           <Legend
             items={[
-              ...(year.some((t) => stepOf(t) === "major") ? [{ label: "Major", tone: stepTone("major"), shape: "dot" as const }] : []),
+              ...(year.some((t) => stepOf(t) === "major")
+                ? [{ label: "Major", tone: stepTone("major"), shape: "dot" as const }]
+                : []),
               { label: "Minor", tone: stepTone("minor"), shape: "dot" as const },
               { label: "Patch", tone: stepTone("patch"), shape: "dot" as const },
-              ...(u && u.commits > 0 ? [{ label: "Unreleased work", colour: "var(--color-text-secondary)", shape: "dashed" as const }] : []),
+              ...(u && u.commits > 0
+                ? [
+                    {
+                      label: "Unreleased work",
+                      colour: "var(--color-text-secondary)",
+                      shape: "dashed" as const,
+                    },
+                  ]
+                : []),
             ]}
           />
         }
-        footRight={largest ? <Fact label="Largest" value={`${grouped(largest.commits)} commits`} aux={largest.name} /> : undefined}
+        footRight={
+          largest ? (
+            <Fact
+              label="Largest"
+              value={`${grouped(largest.commits)} commits`}
+              aux={largest.name}
+            />
+          ) : undefined
+        }
       />
       <Section label="Releases">
         <Col>
@@ -133,9 +232,19 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
               />
             }
           />
-          <ReleaseTable rows={all ? rows : rows.slice(0, SHOWN)} latest={latest?.name ?? null} unreleased={u} anchor={anchor} onPick={pick} />
+          <ReleaseTable
+            rows={all ? rows : rows.slice(0, SHOWN)}
+            latest={latest?.name ?? null}
+            unreleased={u}
+            anchor={anchor}
+            onPick={pick}
+          />
           <div className="flex min-h-9 flex-wrap items-center justify-between gap-3 px-2">
-            <span className="t-small text-ink-3">{rows.length > SHOWN && !all ? `${grouped(rows.length - SHOWN)} more ${withPre ? "tags" : "releases"}` : `${many(rows.length, withPre ? "tag" : "release", withPre ? "tags" : "releases")}`}</span>
+            <span className="t-small text-ink-3">
+              {rows.length > SHOWN && !all
+                ? `${grouped(rows.length - SHOWN)} more ${withPre ? "tags" : "releases"}`
+                : `${many(rows.length, withPre ? "tag" : "release", withPre ? "tags" : "releases")}`}
+            </span>
             <span className="flex items-center gap-6">
               <Legend
                 items={[
@@ -144,7 +253,11 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
                   { label: "Other", tone: "mist" },
                 ]}
               />
-              {rows.length > SHOWN && <MoreLink onClick={() => setAll((a) => !a)}>{all ? "Fewer" : `All ${grouped(rows.length)}`}</MoreLink>}
+              {rows.length > SHOWN && (
+                <MoreLink onClick={() => setAll((a) => !a)}>
+                  {all ? "Fewer" : `All ${grouped(rows.length)}`}
+                </MoreLink>
+              )}
             </span>
           </div>
         </Col>
@@ -152,8 +265,32 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
       <Section label="Years and waiting" last>
         <Columns>
           <Col w={560}>
-            <SecHead title="Every year" sub={s.years[0] ? `Release events a year, since the first release in ${s.years[0].year}.` : "Release events a year."} right={<Legend items={[{ label: "Stable", tone: "brand" }, { label: "Pre-release", colour: "var(--brand-200)" }]} />} />
-            {s.years.length === 0 ? <SectionState icon={CalendarRange} title="No release events" text="A year gets a column once its first tag is read." minHeight={236} /> : <Years years={s.years} now={anchor} />}
+            <SecHead
+              title="Every year"
+              sub={
+                s.years[0]
+                  ? `Release events a year, since the first release in ${s.years[0].year}.`
+                  : "Release events a year."
+              }
+              right={
+                <Legend
+                  items={[
+                    { label: "Stable", tone: "brand" },
+                    { label: "Pre-release", colour: "var(--brand-200)" },
+                  ]}
+                />
+              }
+            />
+            {s.years.length === 0 ? (
+              <SectionState
+                icon={CalendarRange}
+                title="No release events"
+                text="A year gets a column once its first tag is read."
+                minHeight={236}
+              />
+            ) : (
+              <Years years={s.years} now={anchor} />
+            )}
           </Col>
           <Col className="gap-8">
             <Steps year={year} stable={stable} />
@@ -165,7 +302,19 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
   );
 }
 
-function ReleaseTable({ rows, latest, unreleased, anchor, onPick }: { rows: readonly ReleaseRow[]; latest: string | null; unreleased: HostedReleases["unreleased"]; anchor: number; onPick: (tag: string) => void }) {
+function ReleaseTable({
+  rows,
+  latest,
+  unreleased,
+  anchor,
+  onPick,
+}: {
+  rows: readonly ReleaseRow[];
+  latest: string | null;
+  unreleased: HostedReleases["unreleased"];
+  anchor: number;
+  onPick: (tag: string) => void;
+}) {
   return (
     <div className="flex w-full flex-col overflow-x-auto">
       <div className="min-w-[760px]">
@@ -181,18 +330,40 @@ function ReleaseTable({ rows, latest, unreleased, anchor, onPick }: { rows: read
         </div>
         <Rows className="border-t border-rule">
           {unreleased && unreleased.commits > 0 && (
-            <button type="button" onClick={() => onPick(UNRELEASED)} className="plain-button row-hover flex min-h-[52px] w-full items-center gap-4 bg-sunken px-2 text-start">
+            <button
+              type="button"
+              onClick={() => onPick(UNRELEASED)}
+              className="plain-button row-hover flex min-h-[52px] w-full items-center gap-4 bg-sunken px-2 text-start"
+            >
               <span className="flex w-[200px] shrink-0 items-center gap-2.5">
                 <StepMark step="unreleased" />
                 <span className="flex flex-col">
                   <span className="t-body-m text-ink">Unreleased work</span>
-                  <span className="t-small text-ink-3">{unreleased.base ? `since ${unreleased.base}${unreleased.base_time ? `, ${ago(unreleased.base_time, anchor)}` : ""}` : "since the first commit"}</span>
+                  <span className="t-small text-ink-3">
+                    {unreleased.base
+                      ? `since ${unreleased.base}${unreleased.base_time ? `, ${ago(unreleased.base_time, anchor)}` : ""}`
+                      : "since the first commit"}
+                  </span>
                 </span>
               </span>
-              <span className="flex-1 t-small text-ink-2">{unreleased.days_waiting !== null ? `The oldest commit has waited ${many(unreleased.days_waiting, "day", "days")}.` : "Waiting for the next release."}</span>
-              <span className="w-[60px] text-end t-body-m text-ink tabular-nums">{grouped(unreleased.commits)}</span>
-              <span className="w-14 text-end t-body text-ink tabular-nums">{grouped(unreleased.people)}</span>
-              <span className="w-20 text-end t-body text-ink tabular-nums">{unreleased.first_time > 0 ? grouped(unreleased.first_time) : <span className="text-ink-4">–</span>}</span>
+              <span className="flex-1 t-small text-ink-2">
+                {unreleased.days_waiting !== null
+                  ? `The oldest commit has waited ${many(unreleased.days_waiting, "day", "days")}.`
+                  : "Waiting for the next release."}
+              </span>
+              <span className="w-[60px] text-end t-body-m text-ink tabular-nums">
+                {grouped(unreleased.commits)}
+              </span>
+              <span className="w-14 text-end t-body text-ink tabular-nums">
+                {grouped(unreleased.people)}
+              </span>
+              <span className="w-20 text-end t-body text-ink tabular-nums">
+                {unreleased.first_time > 0 ? (
+                  grouped(unreleased.first_time)
+                ) : (
+                  <span className="text-ink-4">–</span>
+                )}
+              </span>
               <span className="w-24" />
               <span className="w-24" />
               <span className="w-14 text-end t-body text-ink-4">–</span>
@@ -203,11 +374,23 @@ function ReleaseTable({ rows, latest, unreleased, anchor, onPick }: { rows: read
             const split = splitOf(r.kinds);
             const total = split.feature + split.fix + split.other;
             return (
-              <button key={r.name} type="button" onClick={() => onPick(r.name)} className="plain-button row-hover flex min-h-[52px] w-full items-center gap-4 rounded-md px-2 text-start">
+              <button
+                key={r.name}
+                type="button"
+                onClick={() => onPick(r.name)}
+                className="plain-button row-hover flex min-h-[52px] w-full items-center gap-4 rounded-md px-2 text-start"
+              >
                 <span className="flex w-[200px] shrink-0 items-center gap-2.5">
                   <StepMark step={step} />
                   <span className="flex min-w-0 flex-col">
-                    <span className={cx("truncate t-body-m", step === "pre" ? "text-ink-2" : "text-ink")}>{r.name}</span>
+                    <span
+                      className={cx(
+                        "truncate t-body-m",
+                        step === "pre" ? "text-ink-2" : "text-ink",
+                      )}
+                    >
+                      {r.name}
+                    </span>
                     <span className="t-small text-ink-3">{date(r.time)}</span>
                   </span>
                 </span>
@@ -215,26 +398,44 @@ function ReleaseTable({ rows, latest, unreleased, anchor, onPick }: { rows: read
                   <Badge tone={stepTone(step)}>{STEP_WORDS[step]}</Badge>
                   {r.name === latest && <Badge outline>Latest</Badge>}
                 </span>
-                <span className="w-[60px] text-end t-body-m text-ink tabular-nums">{grouped(r.commits)}</span>
-                <span className="w-14 text-end t-body text-ink tabular-nums">{grouped(r.people)}</span>
-                <span className="w-20 text-end t-body text-ink tabular-nums">{r.first_time > 0 ? grouped(r.first_time) : <span className="text-ink-4">–</span>}</span>
+                <span className="w-[60px] text-end t-body-m text-ink tabular-nums">
+                  {grouped(r.commits)}
+                </span>
+                <span className="w-14 text-end t-body text-ink tabular-nums">
+                  {grouped(r.people)}
+                </span>
+                <span className="w-20 text-end t-body text-ink tabular-nums">
+                  {r.first_time > 0 ? grouped(r.first_time) : <span className="text-ink-4">–</span>}
+                </span>
                 <span className="flex w-24 justify-end">
                   {total > 0 ? (
                     <ShareBar
                       className="w-24"
                       parts={[
-                        { value: split.feature, tone: "violet", label: `${split.feature} features` },
+                        {
+                          value: split.feature,
+                          tone: "violet",
+                          label: `${split.feature} features`,
+                        },
                         { value: split.fix, tone: "orange", label: `${split.fix} fixes` },
                         { value: split.other, tone: "mist", label: `${split.other} other` },
                       ]}
                     />
                   ) : null}
                 </span>
-                <span className="flex w-24 justify-end">{r.lines_added !== null ? <Signed added={r.lines_added} removed={r.lines_removed} short /> : <span className="t-body text-ink-4">–</span>}</span>
+                <span className="flex w-24 justify-end">
+                  {r.lines_added !== null ? (
+                    <Signed added={r.lines_added} removed={r.lines_removed} short />
+                  ) : (
+                    <span className="t-body text-ink-4">–</span>
+                  )}
+                </span>
                 <span className="w-14 text-end">
                   {r.days_since_base !== null ? (
                     <>
-                      <span className="t-body text-ink tabular-nums">{grouped(r.days_since_base)}</span>
+                      <span className="t-body text-ink tabular-nums">
+                        {grouped(r.days_since_base)}
+                      </span>
                       <span className="t-small text-ink-3"> d</span>
                     </>
                   ) : (
@@ -256,13 +457,20 @@ function Steps({ year, stable }: { year: readonly ReleaseRow[]; stable: readonly
   const minors = count("minor");
   const patches = count("patch");
   const lastMajor = stable.find((t) => stepOf(t) === "major");
-  const quick = year.filter((t) => stepOf(t) === "patch" && t.days_since_base !== null && t.days_since_base <= 7).length;
+  const quick = year.filter(
+    (t) => stepOf(t) === "patch" && t.days_since_base !== null && t.days_since_base <= 7,
+  ).length;
   const head = <SecHead title="Steps" sub="Majors, minors and patches in the last 12 months." />;
   if (year.length === 0)
     return (
       <div className="flex flex-col gap-3">
         {head}
-        <SectionState icon={GitCompareArrows} title="No steps to count" text="Steps are read from version tags such as v1.2.0." minHeight={112} />
+        <SectionState
+          icon={GitCompareArrows}
+          title="No steps to count"
+          text="Steps are read from version tags such as v1.2.0."
+          minHeight={112}
+        />
       </div>
     );
   return (
@@ -277,9 +485,33 @@ function Steps({ year, stable }: { year: readonly ReleaseRow[]; stable: readonly
         ]}
       />
       <Rows>
-        <StepRow step="major" n={majors} aux={lastMajor ? `the last was ${lastMajor.name}, ${date(lastMajor.time)}` : "none yet"} />
-        <StepRow step="minor" n={minors} aux={minors > 1 ? `every ${Math.max(1, Math.round(12 / minors))} ${Math.round(12 / minors) === 1 ? "month" : "months"}` : minors === 1 ? "one this year" : "none this year"} />
-        <StepRow step="patch" n={patches} aux={patches === 0 ? "none this year" : quick === 0 ? "none within 7 days of its release" : `${grouped(quick)} within 7 days of its release`} />
+        <StepRow
+          step="major"
+          n={majors}
+          aux={lastMajor ? `the last was ${lastMajor.name}, ${date(lastMajor.time)}` : "none yet"}
+        />
+        <StepRow
+          step="minor"
+          n={minors}
+          aux={
+            minors > 1
+              ? `every ${Math.max(1, Math.round(12 / minors))} ${Math.round(12 / minors) === 1 ? "month" : "months"}`
+              : minors === 1
+                ? "one this year"
+                : "none this year"
+          }
+        />
+        <StepRow
+          step="patch"
+          n={patches}
+          aux={
+            patches === 0
+              ? "none this year"
+              : quick === 0
+                ? "none within 7 days of its release"
+                : `${grouped(quick)} within 7 days of its release`
+          }
+        />
       </Rows>
     </div>
   );
@@ -304,7 +536,10 @@ function Waits({ summary }: { summary: ReleaseSummary }) {
   const w = summary.wait ?? null;
   return (
     <div className="flex flex-col gap-2">
-      <SecHead title="How long work waits" sub="From a commit to the first stable release that holds it, over the last 12 months." />
+      <SecHead
+        title="How long work waits"
+        sub="From a commit to the first stable release that holds it, over the last 12 months."
+      />
       {w ? (
         <Rows>
           <Kv label="Typical wait" value={waitWords(w.median)} aux="median" />
@@ -312,13 +547,30 @@ function Waits({ summary }: { summary: ReleaseSummary }) {
           <Kv label="Longest" value={waitWords(w.longest)} aux={`before ${w.longest_tag}`} />
         </Rows>
       ) : (
-        <SectionState icon={Hourglass} title="Nothing has waited for a release" text={summary.wait === undefined ? "The waits are read at the next Build." : "No stable release in the last 12 months to measure."} minHeight={112} />
+        <SectionState
+          icon={Hourglass}
+          title="Nothing has waited for a release"
+          text={
+            summary.wait === undefined
+              ? "The waits are read at the next Build."
+              : "No stable release in the last 12 months to measure."
+          }
+          minHeight={112}
+        />
       )}
     </div>
   );
 }
 
-function NoTags({ meta, totals, onMain }: { meta: ScreenProps["meta"]; totals: Overview["totals"] | null; onMain: number | null }) {
+function NoTags({
+  meta,
+  totals,
+  onMain,
+}: {
+  meta: ScreenProps["meta"];
+  totals: Overview["totals"] | null;
+  onMain: number | null;
+}) {
   const first = totals?.first_commit ?? null;
   return (
     <div className="flex w-full flex-col">
@@ -333,16 +585,45 @@ function NoTags({ meta, totals, onMain }: { meta: ScreenProps["meta"]; totals: O
             }
             rows={[
               { label: "Tags, all time", value: "0" },
-              { label: "On main", value: onMain === null ? "–" : grouped(onMain), aux: "in 12 months" },
-              { label: "Unreleased work", value: totals ? grouped(totals.commits) : "–", aux: "every commit" },
+              {
+                label: "On main",
+                value: onMain === null ? "–" : grouped(onMain),
+                aux: "in 12 months",
+              },
+              {
+                label: "Unreleased work",
+                value: totals ? grouped(totals.commits) : "–",
+                aux: "every commit",
+              },
               { label: "First commit", value: first ? date(first) : "–" },
               { label: "People", value: totals ? grouped(totals.people) : "–" },
             ]}
           />
         }
-        head={<SecHead title="Release rhythm" sub="Every release on the day it shipped; its height is what it brought." />}
-        chart={<SectionState icon={TagIcon} title="No releases yet" text={`This repository has no version tags. Tag a commit and the rhythm starts here; until then every commit is Unreleased work.`} action={{ label: "How releases are read", href: "https://semver.org" }} minHeight={198} />}
-        foot={first ? <Fact label="Oldest unreleased commit" value={ago(first, meta.anchor).replace(" ago", "")} aux={`since ${date(first)}`} /> : undefined}
+        head={
+          <SecHead
+            title="Release rhythm"
+            sub="Every release on the day it shipped; its height is what it brought."
+          />
+        }
+        chart={
+          <SectionState
+            icon={TagIcon}
+            title="No releases yet"
+            text={`This repository has no version tags. Tag a commit and the rhythm starts here; until then every commit is Unreleased work.`}
+            action={{ label: "How releases are read", href: "https://semver.org" }}
+            minHeight={198}
+          />
+        }
+        foot={
+          first ? (
+            <Fact
+              label="Oldest unreleased commit"
+              value={ago(first, meta.anchor).replace(" ago", "")}
+              aux={`since ${date(first)}`}
+            />
+          ) : undefined
+        }
       />
       <Section label="Releases">
         <Col>
@@ -362,12 +643,20 @@ function NoTags({ meta, totals, onMain }: { meta: ScreenProps["meta"]; totals: O
                   <StepMark step="unreleased" />
                   <span className="flex flex-col">
                     <span className="t-body-m text-ink">Unreleased work</span>
-                    <span className="t-small text-ink-3">{first ? `since the first commit, ${date(first)}` : "since the first commit"}</span>
+                    <span className="t-small text-ink-3">
+                      {first ? `since the first commit, ${date(first)}` : "since the first commit"}
+                    </span>
                   </span>
                 </span>
-                <span className="flex-1 t-small text-ink-2">Every commit on main still waits for its first release.</span>
-                <span className="w-[60px] text-end t-body-m text-ink tabular-nums">{totals ? grouped(totals.commits) : "–"}</span>
-                <span className="w-14 text-end t-body text-ink tabular-nums">{totals ? grouped(totals.people) : "–"}</span>
+                <span className="flex-1 t-small text-ink-2">
+                  Every commit on main still waits for its first release.
+                </span>
+                <span className="w-[60px] text-end t-body-m text-ink tabular-nums">
+                  {totals ? grouped(totals.commits) : "–"}
+                </span>
+                <span className="w-14 text-end t-body text-ink tabular-nums">
+                  {totals ? grouped(totals.people) : "–"}
+                </span>
                 <span className="w-20 text-end t-body text-ink-4">–</span>
                 <span className="w-14 text-end t-body text-ink-4">–</span>
               </div>
@@ -379,16 +668,34 @@ function NoTags({ meta, totals, onMain }: { meta: ScreenProps["meta"]; totals: O
         <Columns>
           <Col w={560}>
             <SecHead title="Every year" sub="Release events a year." />
-            <SectionState icon={CalendarRange} title="No release events" text="A year gets a column once its first tag is read." minHeight={236} />
+            <SectionState
+              icon={CalendarRange}
+              title="No release events"
+              text="A year gets a column once its first tag is read."
+              minHeight={236}
+            />
           </Col>
           <Col className="gap-8">
             <div className="flex flex-col gap-3">
               <SecHead title="Steps" sub="Majors, minors and patches in the last 12 months." />
-              <SectionState icon={GitCompareArrows} title="No steps to count" text="Steps are read from version tags such as v1.2.0." minHeight={112} />
+              <SectionState
+                icon={GitCompareArrows}
+                title="No steps to count"
+                text="Steps are read from version tags such as v1.2.0."
+                minHeight={112}
+              />
             </div>
             <div className="flex flex-col gap-2">
-              <SecHead title="How long work waits" sub="From a commit to the first stable release that holds it." />
-              <SectionState icon={Hourglass} title="Nothing has waited for a release" text="With no releases there is no wait to measure." minHeight={112} />
+              <SecHead
+                title="How long work waits"
+                sub="From a commit to the first stable release that holds it."
+              />
+              <SectionState
+                icon={Hourglass}
+                title="Nothing has waited for a release"
+                text="With no releases there is no wait to measure."
+                minHeight={112}
+              />
             </div>
           </Col>
         </Columns>
@@ -416,4 +723,3 @@ export function ReleasesSkeleton() {
     </div>
   );
 }
-

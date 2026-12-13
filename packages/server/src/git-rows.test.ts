@@ -109,16 +109,14 @@ test("a branch's author is named by the Stored Index's people when the email nam
 
 test("a branch's pull request is one opened from the repository itself, not a fork's branch of the same name", async () => {
   const db = await database();
-  await db
-    .insert(repoGit)
-    .values({
-      repoId: "acme/rocket",
-      prefix: "p",
-      buildId: "b",
-      builtAt: 1,
-      head: "h",
-      branch: "main",
-    });
+  await db.insert(repoGit).values({
+    repoId: "acme/rocket",
+    prefix: "p",
+    buildId: "b",
+    builtAt: 1,
+    head: "h",
+    branch: "main",
+  });
   const found: GitBranches = {
     v: GIT_FORMAT,
     builtAt: 1,
@@ -176,18 +174,16 @@ const sha = (k: number) => k.toString(16).padStart(2, "0").repeat(20);
 
 async function seeded() {
   const db = await database();
-  await db
-    .insert(repoGit)
-    .values({
-      repoId: "acme/rocket",
-      prefix: "p",
-      buildId: "b",
-      builtAt: 10_000_000,
-      head: "h",
-      branch: "main",
-      branchesTotal: 4,
-      tagsTotal: 3,
-    });
+  await db.insert(repoGit).values({
+    repoId: "acme/rocket",
+    prefix: "p",
+    buildId: "b",
+    builtAt: 10_000_000,
+    head: "h",
+    branch: "main",
+    branchesTotal: 4,
+    tagsTotal: 3,
+  });
   const si = await seedIndex(db, "acme/rocket", {
     anchor: 10_000_000,
     persons: [
@@ -276,22 +272,20 @@ test("a branch carries the times of the commits kept for it, its pull request's 
       ],
     ]),
   );
-  await db
-    .insert(pullRequests)
-    .values({
-      repoId: "acme/rocket",
-      number: 7,
-      state: "OPEN",
-      title: "A",
-      createdAt: 1,
-      updatedAt: 2,
-      additions: 0,
-      deletions: 0,
-      headRef: "feature/a",
-      headOwner: "acme",
-      fromFork: false,
-      draft: true,
-    });
+  await db.insert(pullRequests).values({
+    repoId: "acme/rocket",
+    number: 7,
+    state: "OPEN",
+    title: "A",
+    createdAt: 1,
+    updatedAt: 2,
+    additions: 0,
+    deletions: 0,
+    headRef: "feature/a",
+    headOwner: "acme",
+    fromFork: false,
+    draft: true,
+  });
   const read = await readBranches(db, "acme/rocket");
   const a = read?.branches.find((b) => b.name === "feature/a");
   expect(a?.ticks).toEqual([9_990_100, 9_990_400]);

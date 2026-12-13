@@ -3,7 +3,14 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import type { QueryClient } from "@tanstack/react-query";
 import { TanStackDevtools } from "@tanstack/react-devtools";
 import { ReactQueryDevtoolsPanel } from "@tanstack/react-query-devtools";
-import { createRootRouteWithContext, HeadContent, Outlet, redirect, Scripts, useRouteContext } from "@tanstack/react-router";
+import {
+  createRootRouteWithContext,
+  HeadContent,
+  Outlet,
+  redirect,
+  Scripts,
+  useRouteContext,
+} from "@tanstack/react-router";
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 import { Theme } from "@astryxdesign/core/theme";
 import { LinkProvider } from "@astryxdesign/core/Link";
@@ -34,7 +41,8 @@ const THEME_CSS = themeCss();
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient } & Partial<Viewer>>()({
   beforeLoad: async ({ location }) => {
     const v = await viewer();
-    if (!v.user && location.pathname !== "/" && !isOpenPage(location.pathname)) throw redirect({ to: "/sign-in", search: { next: returnTo(location.href) } });
+    if (!v.user && location.pathname !== "/" && !isOpenPage(location.pathname))
+      throw redirect({ to: "/sign-in", search: { next: returnTo(location.href) } });
     return v;
   },
   loader: ({ context }) => {
@@ -45,12 +53,20 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient } & P
     return { public: context.public ?? {}, origin: context.origin ?? "" };
   },
   head: ({ loaderData }) => ({
-    scripts: [{ children: `window.${PUBLIC_GLOBAL}=${JSON.stringify(loaderData?.public ?? {}).replaceAll("<", "\\u003c")}` }],
+    scripts: [
+      {
+        children: `window.${PUBLIC_GLOBAL}=${JSON.stringify(loaderData?.public ?? {}).replaceAll("<", "\\u003c")}`,
+      },
+    ],
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: PRODUCT },
-      { name: "description", content: "What a developer has built, how they stand next to the people they work with, and cards to share it." },
+      {
+        name: "description",
+        content:
+          "What a developer has built, how they stand next to the people they work with, and cards to share it.",
+      },
       { name: "theme-color", content: "#f6f7f9", media: "(prefers-color-scheme: light)" },
       { name: "theme-color", content: "#090a0d", media: "(prefers-color-scheme: dark)" },
       { property: "og:site_name", content: PRODUCT },
@@ -73,7 +89,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient } & P
 function Document({ children }: { children: ReactNode }) {
   const { mode } = useRouteContext({ from: "__root__" });
   return (
-    <html lang="en" data-theme={mode && mode !== "system" ? mode : undefined} data-astryx-theme={commitscapeTheme.name} suppressHydrationWarning>
+    <html
+      lang="en"
+      data-theme={mode && mode !== "system" ? mode : undefined}
+      data-astryx-theme={commitscapeTheme.name}
+      suppressHydrationWarning
+    >
       <head>
         <HeadContent />
       </head>
@@ -90,7 +111,20 @@ function Root() {
   const context = useRouteContext({ from: "__root__" });
   const first = context.mode;
   useState(() => {
-    if (context.origin !== undefined && context.public && context.user !== undefined && context.mode && context.analytics) rememberViewer({ origin: context.origin, public: context.public, user: context.user, mode: context.mode, analytics: context.analytics } as Viewer);
+    if (
+      context.origin !== undefined &&
+      context.public &&
+      context.user !== undefined &&
+      context.mode &&
+      context.analytics
+    )
+      rememberViewer({
+        origin: context.origin,
+        public: context.public,
+        user: context.user,
+        mode: context.mode,
+        analytics: context.analytics,
+      } as Viewer);
     return null;
   });
   const [mode, setMode] = useState<Mode>(first ?? "system");
@@ -107,13 +141,22 @@ function Root() {
   const value = useMemo(() => [mode, choose] as [Mode, (m: Mode) => void], [mode, choose]);
   const id = context.analytics?.id ?? null;
   const { login = null, name = null, image = null } = context.user ?? {};
-  const person = useMemo<Person | null>(() => (id ? { id, login, name, image } : null), [id, login, name, image]);
+  const person = useMemo<Person | null>(
+    () => (id ? { id, login, name, image } : null),
+    [id, login, name, image],
+  );
   return (
     <ModeContext value={value}>
       <Theme theme={commitscapeTheme} mode={mode}>
         <LinkProvider component={RouterLink}>
           <ToastViewport>
-            <Analytics on={!!context.public?.PUBLIC_POSTHOG_KEY} region={context.analytics?.region} choice={context.analytics?.choice} level={context.analytics?.level} person={person}>
+            <Analytics
+              on={!!context.public?.PUBLIC_POSTHOG_KEY}
+              region={context.analytics?.region}
+              choice={context.analytics?.choice}
+              level={context.analytics?.level}
+              person={person}
+            >
               <MotionProvider>
                 <Frame>
                   <Outlet />

@@ -10,7 +10,10 @@ export const auth = createAuth({
   db: db(),
   baseURL: env.BETTER_AUTH_URL,
   secret: env.BETTER_AUTH_SECRET,
-  github: env.GITHUB_APP_CLIENT_ID && env.GITHUB_APP_CLIENT_SECRET ? { clientId: env.GITHUB_APP_CLIENT_ID, clientSecret: env.GITHUB_APP_CLIENT_SECRET } : null,
+  github:
+    env.GITHUB_APP_CLIENT_ID && env.GITHUB_APP_CLIENT_SECRET
+      ? { clientId: env.GITHUB_APP_CLIENT_ID, clientSecret: env.GITHUB_APP_CLIENT_SECRET }
+      : null,
   plugins: [tanstackStartCookies()],
   onSignIn: async (userId, { first, headers }) => {
     siteAnalytics().capture("signed in", { userId, headers }, { first });

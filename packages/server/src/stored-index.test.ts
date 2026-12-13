@@ -196,21 +196,19 @@ test("deleting a Stored Index deletes its rows, with no foreign key checked on e
     })
     .returning({ id: storedIndexes.id });
   const si = row?.id ?? 0;
-  await db
-    .insert(indexCommits)
-    .values({
-      si,
-      sha: Buffer.from(hex(1), "hex"),
-      at: 1,
-      offset: 0,
-      authorDelta: 0,
-      signature: 0,
-      kind: 10,
-      flags: 0,
-      subject: "",
-      files: [],
-      changes: [],
-    });
+  await db.insert(indexCommits).values({
+    si,
+    sha: Buffer.from(hex(1), "hex"),
+    at: 1,
+    offset: 0,
+    authorDelta: 0,
+    signature: 0,
+    kind: 10,
+    flags: 0,
+    subject: "",
+    files: [],
+    changes: [],
+  });
   await db
     .insert(indexCommitLines)
     .values({ si, sha: Buffer.from(hex(1), "hex"), added: 3, removed: 1 });

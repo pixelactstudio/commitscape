@@ -1,11 +1,27 @@
 import * as THREE from "three";
-import { BloomEffect, EffectComposer, EffectPass, Pass, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode } from "postprocessing";
+import {
+  BloomEffect,
+  EffectComposer,
+  EffectPass,
+  Pass,
+  SMAAEffect,
+  SMAAPreset,
+  ToneMappingEffect,
+  ToneMappingMode,
+} from "postprocessing";
 import { screenTriangle } from "./geometry";
 import { BLUR_FRAGMENT, SCREEN_VERTEX, WATER_FRAGMENT } from "./shaders";
 
 export type Detail = "high" | "balanced" | "low";
 
-export type Tier = { shadow: number; reflect: number; samples: number; bloom: boolean; fps: number; dpr: number };
+export type Tier = {
+  shadow: number;
+  reflect: number;
+  samples: number;
+  bloom: boolean;
+  fps: number;
+  dpr: number;
+};
 
 export const TIERS: Record<Detail, Tier> = {
   high: { shadow: 2048, reflect: 0.5, samples: 4, bloom: true, fps: 0, dpr: 2 },
@@ -13,7 +29,11 @@ export const TIERS: Record<Detail, Tier> = {
   low: { shadow: 0, reflect: 0, samples: 0, bloom: false, fps: 30, dpr: 1 },
 };
 
-export const LOWER: Record<Detail, Detail | null> = { high: "balanced", balanced: "low", low: null };
+export const LOWER: Record<Detail, Detail | null> = {
+  high: "balanced",
+  balanced: "low",
+  low: null,
+};
 
 export type Variant = "main" | "reflect" | "depth" | "mask" | "pick";
 
@@ -31,14 +51,26 @@ export type Scenes = {
   variant: (v: Variant) => void;
 };
 
-export type Frame = { dirty: boolean; time: number; shadowCentre: THREE.Vector3; shadowHalf: number; shadowHeight: number; sun: THREE.Vector3 };
+export type Frame = {
+  dirty: boolean;
+  time: number;
+  shadowCentre: THREE.Vector3;
+  shadowHalf: number;
+  shadowHeight: number;
+  sun: THREE.Vector3;
+};
 
 const FLIP = new THREE.Matrix4().makeScale(1, -1, 1);
 
 class DrawPass extends Pass {
-  private readonly draw: (renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget | null) => void;
+  private readonly draw: (
+    renderer: THREE.WebGLRenderer,
+    target: THREE.WebGLRenderTarget | null,
+  ) => void;
 
-  constructor(draw: (renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget | null) => void) {
+  constructor(
+    draw: (renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget | null) => void,
+  ) {
     super("AtlasPass");
     this.draw = draw;
     this.needsSwap = false;
@@ -50,7 +82,11 @@ class DrawPass extends Pass {
 }
 
 function target(w: number, h: number, o: THREE.RenderTargetOptions): THREE.WebGLRenderTarget {
-  return new THREE.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), { depthBuffer: true, stencilBuffer: false, ...o });
+  return new THREE.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), {
+    depthBuffer: true,
+    stencilBuffer: false,
+    ...o,
+  });
 }
 
 /** The Atlas's frame from light to screen: shadows, a top-down mask of the living land, the mirrored land for the water to reflect, the land and seabed, then the water over them, bloom, tone mapping and SMAA. */
@@ -79,7 +115,15 @@ export class Pipeline {
   private frame: Frame | null = null;
   private stale = true;
 
-  constructor(o: { gl: THREE.WebGLRenderer; camera: THREE.PerspectiveCamera; scenes: Scenes; area: [number, number, number, number]; detail: Detail; water: Record<string, { value: unknown }>; shadow: ShadowUniforms }) {
+  constructor(o: {
+    gl: THREE.WebGLRenderer;
+    camera: THREE.PerspectiveCamera;
+    scenes: Scenes;
+    area: [number, number, number, number];
+    detail: Detail;
+    water: Record<string, { value: unknown }>;
+    shadow: ShadowUniforms;
+  }) {
     this.gl = o.gl;
     this.camera = o.camera;
     this.scenes = o.scenes;
@@ -91,7 +135,11 @@ export class Pipeline {
     this.gl.getDrawingBufferSize(this.size);
     const w = this.size.x;
     const h = this.size.y;
-    this.opaque = target(w, h, { type: THREE.HalfFloatType, samples: this.tier.samples, depthTexture: new THREE.DepthTexture(w, h) });
+    this.opaque = target(w, h, {
+      type: THREE.HalfFloatType,
+      samples: this.tier.samples,
+      depthTexture: new THREE.DepthTexture(w, h),
+    });
     const [ax, az, aw, ah] = o.area;
     const mw = 512;
     const mh = Math.max(64, Math.round((512 * ah) / Math.max(1, aw)));
@@ -130,12 +178,23 @@ export class Pipeline {
         uReflect: { value: 0 },
       },
     });
-    this.blur = new THREE.ShaderMaterial({ vertexShader: SCREEN_VERTEX, fragmentShader: BLUR_FRAGMENT, depthTest: false, depthWrite: false, uniforms: { tInput: { value: null }, uStep: { value: new THREE.Vector2() } } });
+    this.blur = new THREE.ShaderMaterial({
+      vertexShader: SCREEN_VERTEX,
+      fragmentShader: BLUR_FRAGMENT,
+      depthTest: false,
+      depthWrite: false,
+      uniforms: { tInput: { value: null }, uStep: { value: new THREE.Vector2() } },
+    });
     this.quad = new THREE.Mesh(screenTriangle(), this.water);
     this.quad.frustumCulled = false;
     this.quadScene.add(this.quad);
 
-    this.composer = new EffectComposer(this.gl, { frameBufferType: THREE.HalfFloatType, depthBuffer: true, stencilBuffer: false, multisampling: 0 });
+    this.composer = new EffectComposer(this.gl, {
+      frameBufferType: THREE.HalfFloatType,
+      depthBuffer: true,
+      stencilBuffer: false,
+      multisampling: 0,
+    });
     this.composer.addPass(new DrawPass((renderer, out) => this.draw(renderer, out)));
     this.applyTier();
   }
@@ -181,7 +240,12 @@ export class Pipeline {
     } else this.shadow.uShadowMap.value = null;
     this.reflect?.dispose();
     this.reflect = null;
-    if (t.reflect > 0) this.reflect = target(Math.round(this.size.x * t.reflect), Math.round(this.size.y * t.reflect), { type: THREE.HalfFloatType });
+    if (t.reflect > 0)
+      this.reflect = target(
+        Math.round(this.size.x * t.reflect),
+        Math.round(this.size.y * t.reflect),
+        { type: THREE.HalfFloatType },
+      );
     this.water.uniforms.tReflect!.value = this.reflect?.texture ?? null;
     this.water.uniforms.uReflect!.value = this.reflect ? 1 : 0;
     for (const p of this.effects) {
@@ -189,8 +253,23 @@ export class Pipeline {
       p.dispose();
     }
     const tone = new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL });
-    const first = t.bloom ? new EffectPass(this.camera, new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1, luminanceSmoothing: 0.35, intensity: 0.8, radius: 0.7 }), tone) : new EffectPass(this.camera, tone);
-    this.effects = [first, new EffectPass(this.camera, new SMAAEffect({ preset: SMAAPreset.HIGH }))];
+    const first = t.bloom
+      ? new EffectPass(
+          this.camera,
+          new BloomEffect({
+            mipmapBlur: true,
+            luminanceThreshold: 1,
+            luminanceSmoothing: 0.35,
+            intensity: 0.8,
+            radius: 0.7,
+          }),
+          tone,
+        )
+      : new EffectPass(this.camera, tone);
+    this.effects = [
+      first,
+      new EffectPass(this.camera, new SMAAEffect({ preset: SMAAPreset.HIGH })),
+    ];
     for (const p of this.effects) this.composer.addPass(p);
   }
 
@@ -199,7 +278,10 @@ export class Pipeline {
     this.composer.setSize(width, height, false);
     this.gl.getDrawingBufferSize(this.size);
     this.opaque.setSize(this.size.x, this.size.y);
-    this.reflect?.setSize(Math.max(1, Math.round(this.size.x * this.tier.reflect)), Math.max(1, Math.round(this.size.y * this.tier.reflect)));
+    this.reflect?.setSize(
+      Math.max(1, Math.round(this.size.x * this.tier.reflect)),
+      Math.max(1, Math.round(this.size.y * this.tier.reflect)),
+    );
     this.stale = true;
   }
 
@@ -210,7 +292,11 @@ export class Pipeline {
     this.composer.render(delta);
   }
 
-  private screen(renderer: THREE.WebGLRenderer, material: THREE.ShaderMaterial, out: THREE.WebGLRenderTarget | null): void {
+  private screen(
+    renderer: THREE.WebGLRenderer,
+    material: THREE.ShaderMaterial,
+    out: THREE.WebGLRenderTarget | null,
+  ): void {
     this.quad.material = material;
     renderer.setRenderTarget(out);
     renderer.render(this.quadScene, this.quadCamera);
@@ -265,7 +351,10 @@ export class Pipeline {
       renderer.render(world, camera);
     }
     const u = this.water.uniforms;
-    (u.uViewProjection!.value as THREE.Matrix4).multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    (u.uViewProjection!.value as THREE.Matrix4).multiplyMatrices(
+      camera.projectionMatrix,
+      camera.matrixWorldInverse,
+    );
     (u.uInverse!.value as THREE.Matrix4).copy(u.uViewProjection!.value as THREE.Matrix4).invert();
     (u.uCam!.value as THREE.Vector3).setFromMatrixPosition(camera.matrixWorld);
     u.uPixel!.value = (2 * Math.tan(((camera.fov / 2) * Math.PI) / 180)) / Math.max(1, this.size.y);

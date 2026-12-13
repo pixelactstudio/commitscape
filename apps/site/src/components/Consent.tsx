@@ -10,7 +10,10 @@ export function ConsentBanner() {
   if (!a?.on || a.choice !== null) return null;
   const asks = a.region.before === "basic";
   return (
-    <section aria-label="Usage data" className="fixed bottom-4 start-4 z-50 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-3 surface p-4 shadow-lg">
+    <section
+      aria-label="Usage data"
+      className="fixed bottom-4 start-4 z-50 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-3 surface p-4 shadow-lg"
+    >
       <p className="m-0 type-description text-pretty">
         {asks
           ? `We count visits to make ${PRODUCT} better. Allow all to also share how you use it: clicks, recordings of your visits with what you type hidden, and how fast pages are for you. Only basic counts pages without cookies.`
@@ -21,7 +24,12 @@ export function ConsentBanner() {
       </p>
       <div className="flex flex-wrap gap-2">
         <Button label="Allow all" variant="primary" size="sm" onClick={() => a.choose("all")} />
-        <Button label="Only basic" variant="secondary" size="sm" onClick={() => a.choose("basic")} />
+        <Button
+          label="Only basic"
+          variant="secondary"
+          size="sm"
+          onClick={() => a.choose("basic")}
+        />
       </div>
     </section>
   );

@@ -1,5 +1,13 @@
 import type { CSSProperties } from "react";
-import { DEFAULT_STYLE, lookOf, PRESETS, styleQuery, type Background, type CardStyle, type PresetId } from "@commitscape/ui/cards/style";
+import {
+  DEFAULT_STYLE,
+  lookOf,
+  PRESETS,
+  styleQuery,
+  type Background,
+  type CardStyle,
+  type PresetId,
+} from "@commitscape/ui/cards/style";
 import { levels } from "./data";
 
 type Theme = "light" | "dark";
@@ -30,8 +38,14 @@ export const FULL: Step[] = [
 
 export const SMALL: Step[] = [
   { target: "[data-preset=ocean]", look: { style: OCEAN, theme: "dark" } },
-  { target: "[data-preset=sunset]", look: { style: { ...DEFAULT_STYLE, preset: "sunset" }, theme: "dark" } },
-  { target: "[data-preset=paper]", look: { style: { ...DEFAULT_STYLE, preset: "paper" }, theme: "light" } },
+  {
+    target: "[data-preset=sunset]",
+    look: { style: { ...DEFAULT_STYLE, preset: "sunset" }, theme: "dark" },
+  },
+  {
+    target: "[data-preset=paper]",
+    look: { style: { ...DEFAULT_STYLE, preset: "paper" }, theme: "light" },
+  },
   { target: "[data-preset=classic]", look: FIRST },
 ];
 
@@ -39,13 +53,27 @@ export const SMALL: Step[] = [
 export function vars({ style, theme }: Look): Record<string, string> {
   const { t } = lookOf(theme, style);
   const ramp = t.ramp;
-  return { "--c-bg": t.bg, "--c-text": t.text, "--c-muted": t.muted, "--c-accent": t.accent, "--c-border": t.border, "--c-l0": t.empty, "--c-l1": ramp[0], "--c-l2": ramp[1], "--c-l3": ramp[2], "--c-l4": ramp[3] };
+  return {
+    "--c-bg": t.bg,
+    "--c-text": t.text,
+    "--c-muted": t.muted,
+    "--c-accent": t.accent,
+    "--c-border": t.border,
+    "--c-l0": t.empty,
+    "--c-l1": ramp[0],
+    "--c-l2": ramp[1],
+    "--c-l3": ramp[2],
+    "--c-l4": ramp[3],
+  };
 }
 
 /** A Card look's background art. */
 export function art({ style, theme }: Look) {
   const look = lookOf(theme, style);
-  return { backgroundImage: look.backgroundImage ?? "none", backgroundSize: look.backgroundSize ?? "auto" };
+  return {
+    backgroundImage: look.backgroundImage ?? "none",
+    backgroundSize: look.backgroundSize ?? "auto",
+  };
 }
 
 /** The query a Card look adds to its address. */

@@ -4,8 +4,30 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { KeyRound, Lock, Timer, Trash2 } from "lucide-react";
 import { ICON } from "@commitscape/ui/design";
-import { deleteToken, readShared, reportSource, unlock, type Report, type Shared } from "@commitscape/data";
-import { App, Pill, queryOf, SCREEN_SKELETONS, ScreenColumn, screensOf, searcher, SourceContext, toRoute, toSearch, Workspace, type Go, type Route as Where, type WorkspaceSlots } from "@commitscape/ui";
+import {
+  deleteToken,
+  readShared,
+  reportSource,
+  unlock,
+  type Report,
+  type Shared,
+} from "@commitscape/data";
+import {
+  App,
+  Pill,
+  queryOf,
+  SCREEN_SKELETONS,
+  ScreenColumn,
+  screensOf,
+  searcher,
+  SourceContext,
+  toRoute,
+  toSearch,
+  Workspace,
+  type Go,
+  type Route as Where,
+  type WorkspaceSlots,
+} from "@commitscape/ui";
 import { Notice } from "#/components/Notice";
 import { SharedBundle } from "#/components/shared/SharedBundle";
 import { shareKey } from "#/share-key";
@@ -14,11 +36,17 @@ import { track } from "#/lib/analytics";
 export const Route = createFileRoute("/s/$id")({
   staticData: { frame: "workspace" },
   validateSearch: (search: Record<string, unknown>) => toSearch(search),
-  head: () => ({ meta: [{ title: "A Shared Report · commitscape" }, { name: "robots", content: "noindex" }] }),
+  head: () => ({
+    meta: [{ title: "A Shared Report · commitscape" }, { name: "robots", content: "noindex" }],
+  }),
   component: SharedReport,
 });
 
-type State = { kind: "opening" } | { kind: "open"; shared: Shared; expiresAt: number } | { kind: "deleted" } | { kind: "error"; words: string };
+type State =
+  | { kind: "opening" }
+  | { kind: "open"; shared: Shared; expiresAt: number }
+  | { kind: "deleted" }
+  | { kind: "error"; words: string };
 
 function left(expiresAt: number): string {
   const s = Math.max(0, expiresAt - Math.floor(Date.now() / 1000));
@@ -27,14 +55,17 @@ function left(expiresAt: number): string {
   return h > 0 ? `${h} h ${m} min` : `${m} min`;
 }
 
-const ABOUT = "Locked on the machine that made it, with a key only its link holds: the Site stores what it cannot read.";
-
+const ABOUT =
+  "Locked on the machine that made it, with a key only its link holds: the Site stores what it cannot read.";
 
 function Hero({ name, expires }: { name: string; expires: string }) {
   return (
     <section aria-labelledby="shared-title" className="border-b border-separator">
       <div className="mx-auto flex w-full max-w-(--content) flex-col gap-4 px-(--main-pad) pt-8 pb-6 sm:flex-row sm:items-center sm:gap-5">
-        <span aria-hidden className="grid size-14 flex-none place-items-center rounded-xl border border-brand-line bg-brand-soft text-brand shadow-float sm:size-18">
+        <span
+          aria-hidden
+          className="grid size-14 flex-none place-items-center rounded-xl border border-brand-line bg-brand-soft text-brand shadow-float sm:size-18"
+        >
           <KeyRound size={ICON.lg} />
         </span>
         <div className="flex min-w-0 flex-col gap-2">
@@ -60,7 +91,12 @@ function SharedReport() {
   const { id } = Route.useParams();
   const where = toRoute(Route.useSearch());
   const navigate = useNavigate({ from: Route.fullPath });
-  const go = (change: Partial<Where>, replace = false) => void navigate({ search: (prev) => toSearch({ ...prev, ...change }), replace, resetScroll: false });
+  const go = (change: Partial<Where>, replace = false) =>
+    void navigate({
+      search: (prev) => toSearch({ ...prev, ...change }),
+      replace,
+      resetScroll: false,
+    });
   const [state, setState] = useState<State>({ kind: "opening" });
   const [deleting, setDeleting] = useState<string | null>(null);
   const [, tick] = useState(0);
@@ -70,20 +106,33 @@ function SharedReport() {
     let current = true;
     const set = (s: State) => current && setState(s);
     if (!key) {
-      set({ kind: "error", words: "This link has lost its key: the part after # is missing or cut short. Ask for the whole link." });
+      set({
+        kind: "error",
+        words:
+          "This link has lost its key: the part after # is missing or cut short. Ask for the whole link.",
+      });
       return;
     }
     (async () => {
       const answer = await fetch(`/api/shares/${encodeURIComponent(id)}`);
-      if (answer.status === 410) return set({ kind: "error", words: "This Shared Report has expired. Ask for a new link." });
-      if (!answer.ok) return set({ kind: "error", words: "There is no Shared Report here: it was deleted, or never made." });
+      if (answer.status === 410)
+        return set({ kind: "error", words: "This Shared Report has expired. Ask for a new link." });
+      if (!answer.ok)
+        return set({
+          kind: "error",
+          words: "There is no Shared Report here: it was deleted, or never made.",
+        });
       const expiresAt = Number(answer.headers.get("x-expires-at") ?? 0);
       let plain: Uint8Array;
       try {
         plain = await unlock(key, new Uint8Array(await answer.arrayBuffer()));
       } catch {
         track("shared report unlocked", { ok: false });
-        return set({ kind: "error", words: "This Shared Report could not be unlocked: the link’s key is not its key, or what is stored was changed." });
+        return set({
+          kind: "error",
+          words:
+            "This Shared Report could not be unlocked: the link’s key is not its key, or what is stored was changed.",
+        });
       }
       const shared = await readShared(plain);
       track("shared report unlocked", { ok: true, bytes: plain.byteLength, kind: shared.kind });
@@ -100,20 +149,59 @@ function SharedReport() {
     const key = shareKey();
     if (!key) return;
     setDeleting("Deleting…");
-    const answer = await fetch(`/api/shares/${encodeURIComponent(id)}`, { method: "DELETE", headers: { "x-delete-token": await deleteToken(key) } });
+    const answer = await fetch(`/api/shares/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { "x-delete-token": await deleteToken(key) },
+    });
     if (answer.ok) setState({ kind: "deleted" });
-    else setDeleting(((await answer.json()) as { error?: string }).error ?? "It could not be deleted.");
+    else
+      setDeleting(
+        ((await answer.json()) as { error?: string }).error ?? "It could not be deleted.",
+      );
   };
 
   const Opening = SCREEN_SKELETONS[where.screen];
-  const link = (r: Where) => `/s/${encodeURIComponent(id)}${queryOf(r)}${typeof window === "undefined" ? "" : window.location.hash}`;
+  const link = (r: Where) =>
+    `/s/${encodeURIComponent(id)}${queryOf(r)}${typeof window === "undefined" ? "" : window.location.hash}`;
   if (state.kind === "open") {
     const expires = left(state.expiresAt);
-    const actions = <Button label={deleting ?? "Delete"} variant="destructive" icon={<Icon icon={Trash2} size="sm" />} onClick={() => void remove()} isDisabled={deleting === "Deleting…"} tooltip="Take it down now, for everyone with the link" />;
-    return <SharedBundle id={id} shared={state.shared} actions={actions} report={(report) => <OpenReport id={id} report={report} expires={expires} actions={actions} where={where} go={go} link={link} />} />;
+    const actions = (
+      <Button
+        label={deleting ?? "Delete"}
+        variant="destructive"
+        icon={<Icon icon={Trash2} size="sm" />}
+        onClick={() => void remove()}
+        isDisabled={deleting === "Deleting…"}
+        tooltip="Take it down now, for everyone with the link"
+      />
+    );
+    return (
+      <SharedBundle
+        id={id}
+        shared={state.shared}
+        actions={actions}
+        report={(report) => (
+          <OpenReport
+            id={id}
+            report={report}
+            expires={expires}
+            actions={actions}
+            where={where}
+            go={go}
+            link={link}
+          />
+        )}
+      />
+    );
   }
   if (state.kind === "opening") {
-    const slots: WorkspaceSlots = { label: "A Shared Report", owner: "A Shared Report", name: "Unlocking…", build: { state: "running", title: "Unlocking it in this browser", progress: null }, link };
+    const slots: WorkspaceSlots = {
+      label: "A Shared Report",
+      owner: "A Shared Report",
+      name: "Unlocking…",
+      build: { state: "running", title: "Unlocking it in this browser", progress: null },
+      link,
+    };
     return (
       <Workspace slots={slots} route={where} screens={screensOf(false)}>
         <div aria-busy="true" aria-label="Unlocking">
@@ -124,7 +212,15 @@ function SharedReport() {
       </Workspace>
     );
   }
-  if (state.kind === "deleted") return <Notice eyebrow="A Shared Report" title="Deleted" words="This link no longer opens anything. Anyone who had it now sees that it is gone." actions={<Button label="Go home" variant="secondary" href="/" />} />;
+  if (state.kind === "deleted")
+    return (
+      <Notice
+        eyebrow="A Shared Report"
+        title="Deleted"
+        words="This link no longer opens anything. Anyone who had it now sees that it is gone."
+        actions={<Button label="Go home" variant="secondary" href="/" />}
+      />
+    );
   const words = state.kind === "error" ? state.words : "";
   return (
     <Notice
@@ -141,10 +237,28 @@ function SharedReport() {
   );
 }
 
-function OpenReport({ id, report, expires, actions, where, go, link }: { id: string; report: Report; expires: string; actions: ReactNode; where: Where; go: Go; link: (r: Where) => string }) {
+function OpenReport({
+  id,
+  report,
+  expires,
+  actions,
+  where,
+  go,
+  link,
+}: {
+  id: string;
+  report: Report;
+  expires: string;
+  actions: ReactNode;
+  where: Where;
+  go: Go;
+  link: (r: Where) => string;
+}) {
   const source = useMemo(() => reportSource(report, `share:${id}`, searcher), [report, id]);
   const name = source.meta.name;
-  const [owner = "A Shared Report", repoName = name] = name.includes("/") ? name.split("/") : ["A Shared Report", name];
+  const [owner = "A Shared Report", repoName = name] = name.includes("/")
+    ? name.split("/")
+    : ["A Shared Report", name];
   const slots: WorkspaceSlots = {
     label: name,
     owner,

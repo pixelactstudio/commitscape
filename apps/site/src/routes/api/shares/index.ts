@@ -11,7 +11,11 @@ export const Route = createFileRoute("/api/shares/")({
         answer(async () => {
           const asked = (await request.json().catch(() => null)) as ShareAsk | null;
           const made = await createShare(db(), clientAddress(request, env.CLIENT_IP_HEADER), asked);
-          siteAnalytics().capture("share created", { userId: null, headers: request.headers }, { bytes: Number(asked?.bytes), hours: Number(asked?.hours) });
+          siteAnalytics().capture(
+            "share created",
+            { userId: null, headers: request.headers },
+            { bytes: Number(asked?.bytes), hours: Number(asked?.hours) },
+          );
           return json(made, 201);
         }),
     },

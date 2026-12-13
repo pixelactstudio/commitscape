@@ -5,7 +5,16 @@ import { now, schema, type Db } from "@commitscape/server";
 
 const { privateWork, profiles } = schema;
 
-export type PrivateRepo = { repo: string; commits: number; prsMerged: number; reviews: number; language: string | null; colour: string | null; last: string | null; show: PrivateShow };
+export type PrivateRepo = {
+  repo: string;
+  commits: number;
+  prsMerged: number;
+  reviews: number;
+  language: string | null;
+  colour: string | null;
+  last: string | null;
+  show: PrivateShow;
+};
 
 const nameOf = (r: ProfileRepo) => `${r.owner}/${r.name}`.toLowerCase();
 
@@ -19,7 +28,10 @@ async function ownPrivate(db: Db, login: string): Promise<ProfileRepo[]> {
 }
 
 async function choicesOf(db: Db, login: string): Promise<Map<string, PrivateShow>> {
-  const rows = await db.select().from(privateWork).where(eq(privateWork.login, login.toLowerCase()));
+  const rows = await db
+    .select()
+    .from(privateWork)
+    .where(eq(privateWork.login, login.toLowerCase()));
   return new Map(rows.map((r) => [r.repo, r.show as PrivateShow]));
 }
 
@@ -27,21 +39,40 @@ async function choicesOf(db: Db, login: string): Promise<Map<string, PrivateShow
 export async function privateReposOf(db: Db, login: string): Promise<PrivateRepo[]> {
   const [repos, chosen] = await Promise.all([ownPrivate(db, login), choicesOf(db, login)]);
   return repos
-    .map((r) => ({ repo: `${r.owner}/${r.name}`, commits: r.commits, prsMerged: r.prsMerged, reviews: r.reviews, language: r.language, colour: r.colour, last: r.last, show: chosen.get(nameOf(r)) ?? "hidden" }))
+    .map((r) => ({
+      repo: `${r.owner}/${r.name}`,
+      commits: r.commits,
+      prsMerged: r.prsMerged,
+      reviews: r.reviews,
+      language: r.language,
+      colour: r.colour,
+      last: r.last,
+      show: chosen.get(nameOf(r)) ?? "hidden",
+    }))
     .sort((a, b) => b.commits + b.prsMerged - (a.commits + a.prsMerged));
 }
 
 /** Chooses what one of a person's private repositories shows to everyone else; hidden is kept as no choice at all. */
-export async function choosePrivate(db: Db, login: string, repo: string, show: PrivateShow): Promise<void> {
+export async function choosePrivate(
+  db: Db,
+  login: string,
+  repo: string,
+  show: PrivateShow,
+): Promise<void> {
   const key = { login: login.toLowerCase(), repo: repo.toLowerCase() };
   if (show === "hidden") {
-    await db.delete(privateWork).where(and(eq(privateWork.login, key.login), eq(privateWork.repo, key.repo)));
+    await db
+      .delete(privateWork)
+      .where(and(eq(privateWork.login, key.login), eq(privateWork.repo, key.repo)));
     return;
   }
   await db
     .insert(privateWork)
     .values({ ...key, show, updatedAt: now() })
-    .onConflictDoUpdate({ target: [privateWork.login, privateWork.repo], set: { show, updatedAt: now() } });
+    .onConflictDoUpdate({
+      target: [privateWork.login, privateWork.repo],
+      set: { show, updatedAt: now() },
+    });
 }
 
 /** A public Profile with the private work its person chose to show: named repositories listed with a lock, and every shown repository's numbers summed apart from the public totals. */
@@ -56,6 +87,12 @@ export async function withPrivateWork(db: Db, p: Profile): Promise<Profile> {
   return {
     ...p,
     repositories: [...p.repositories, ...named.map((r) => ({ ...r, private: true }))],
-    privateWork: { repositories: shown.length, named: named.length, commits: sum("commits"), prsMerged: sum("prsMerged"), reviews: sum("reviews") },
+    privateWork: {
+      repositories: shown.length,
+      named: named.length,
+      commits: sum("commits"),
+      prsMerged: sum("prsMerged"),
+      reviews: sum("reviews"),
+    },
   };
 }

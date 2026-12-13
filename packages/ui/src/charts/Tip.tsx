@@ -1,4 +1,11 @@
-import { isValidElement, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  isValidElement,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { MousePointerClick } from "lucide-react";
 import { Face } from "../components/Face";
 import { ICON } from "../design/tokens";
@@ -51,7 +58,11 @@ export function TipLayer({ children }: { children: ReactNode }) {
           ref={box}
           role="tooltip"
           className={`pointer-events-none fixed z-(--z-toast) w-max max-w-72 rounded-lg border border-line bg-raised text-sm break-words text-primary shadow-lg [&_.note]:text-secondary ${card ? "" : "px-3 py-2.5 [&>strong]:mb-0.5 [&>strong]:block [&>strong]:font-semibold"}`}
-          style={{ left: at?.left ?? tip.x + GAP, top: at?.top ?? tip.y + GAP, visibility: at ? "visible" : "hidden" }}
+          style={{
+            left: at?.left ?? tip.x + GAP,
+            top: at?.top ?? tip.y + GAP,
+            visibility: at ? "visible" : "hidden",
+          }}
         >
           {tip.content}
         </div>
@@ -95,16 +106,28 @@ export function TipCard({
       <div className="flex flex-col gap-1 px-3 pt-2.5">
         {kicker && <span className="type-eyebrow">{kicker}</span>}
         <span className="flex min-w-0 items-center gap-2">
-          {swatch && <span aria-hidden className="size-2.5 flex-none rounded-cell" style={{ background: swatch }} />}
+          {swatch && (
+            <span
+              aria-hidden
+              className="size-2.5 flex-none rounded-cell"
+              style={{ background: swatch }}
+            />
+          )}
           {icon && <span className="flex flex-none text-secondary">{icon}</span>}
-          <span className={`min-w-0 text-sm font-semibold break-all ${mono ? "mono" : ""}`}>{title}</span>
+          <span className={`min-w-0 text-sm font-semibold break-all ${mono ? "mono" : ""}`}>
+            {title}
+          </span>
         </span>
       </div>
       {value !== undefined && (
         <div className="flex flex-wrap items-baseline gap-x-1.5 px-3 pt-2">
           <span className="type-stat-sm">{value}</span>
           {unit && <span className="text-sm text-secondary">{unit}</span>}
-          {note && <span className="ms-auto ps-3 text-sm font-medium whitespace-nowrap text-secondary tnum">{note}</span>}
+          {note && (
+            <span className="ms-auto ps-3 text-sm font-medium whitespace-nowrap text-secondary tnum">
+              {note}
+            </span>
+          )}
         </div>
       )}
       {body && <p className="m-0 px-3 pt-1.5 type-caption text-pretty">{body}</p>}
@@ -113,7 +136,13 @@ export function TipCard({
           {rows.map((r, i) => (
             <div key={i} className="flex items-center justify-between gap-4 text-sm">
               <dt className="flex min-w-0 items-center gap-1.5 text-secondary">
-                {r.swatch && <span aria-hidden className="size-2 flex-none rounded-full" style={{ background: r.swatch }} />}
+                {r.swatch && (
+                  <span
+                    aria-hidden
+                    className="size-2 flex-none rounded-full"
+                    style={{ background: r.swatch }}
+                  />
+                )}
                 <span className="truncate">{r.label}</span>
               </dt>
               <dd className="m-0 font-medium whitespace-nowrap text-primary tnum">{r.value}</dd>

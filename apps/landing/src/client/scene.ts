@@ -8,7 +8,11 @@ export type SceneOptions = {
   still?: number | string;
 };
 
-export type SceneBuilder = (tl: gsap.core.Timeline, q: (selector: string) => Element[], root: HTMLElement) => void;
+export type SceneBuilder = (
+  tl: gsap.core.Timeline,
+  q: (selector: string) => Element[],
+  root: HTMLElement,
+) => void;
 
 export type Scene = { build: SceneBuilder; options?: SceneOptions };
 
@@ -19,7 +23,11 @@ let defaulted = false;
  * screen and paused when it leaves, looped if asked. With reduced motion it shows one still frame: `still` (a time or
  * label) when given, else the last frame.
  */
-export function runScene(gsap: typeof Gsap, root: HTMLElement, { build, options = {} }: Scene): void {
+export function runScene(
+  gsap: typeof Gsap,
+  root: HTMLElement,
+  { build, options = {} }: Scene,
+): void {
   const { loop = true, repeatDelay = 1.6, amount = 0.35, still } = options;
   if (!defaulted) {
     gsap.defaults({ ease: GSAP_EASE.out, duration: 0.5 });
@@ -33,5 +41,7 @@ export function runScene(gsap: typeof Gsap, root: HTMLElement, { build, options 
     else tl.seek(still, false).pause();
     return;
   }
-  new IntersectionObserver(([entry]) => (entry?.isIntersecting ? tl.play() : tl.pause()), { threshold: amount }).observe(root);
+  new IntersectionObserver(([entry]) => (entry?.isIntersecting ? tl.play() : tl.pause()), {
+    threshold: amount,
+  }).observe(root);
 }

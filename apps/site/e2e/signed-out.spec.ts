@@ -10,7 +10,10 @@ const shots = resolve(import.meta.dirname, "../../../target/preview/site");
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
-test("a page sends someone signed out to sign in, keeping where they were going, and back there once signed in", async ({ page, context }) => {
+test("a page sends someone signed out to sign in, keeping where they were going, and back there once signed in", async ({
+  page,
+  context,
+}) => {
   await page.goto("/u/alice?day=2026-08-01");
   await expect(page).toHaveURL(`${site}/sign-in?next=%2Fu%2Falice%3Fday%3D2026-08-01`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sign in to commitscape");
@@ -32,26 +35,42 @@ test("a page sends someone signed out to sign in, keeping where they were going,
   await expect(page).toHaveURL(`${site}/dashboard`);
 });
 
-test("the API and server functions answer 401 to someone signed out; health and webhooks stay open", async ({ request }) => {
+test("the API and server functions answer 401 to someone signed out; health and webhooks stay open", async ({
+  request,
+}) => {
   const api = await request.get("/api/reports/acme/ownership/commits");
   expect(api.status()).toBe(401);
-  expect(await api.json()).toEqual({ error: "Sign in with GitHub to use commitscape.", reason: "sign_in" });
-  expect((await request.get("/api/work/u/alice/proof.md?from=2026-08-01&to=2026-08-31")).status()).toBe(401);
+  expect(await api.json()).toEqual({
+    error: "Sign in with GitHub to use commitscape.",
+    reason: "sign_in",
+  });
+  expect(
+    (await request.get("/api/work/u/alice/proof.md?from=2026-08-01&to=2026-08-31")).status(),
+  ).toBe(401);
   expect((await request.post("/_serverFn/anything", { data: {} })).status()).toBe(401);
   expect((await request.get("/api/health")).status()).toBe(200);
-  expect(await (await request.post("/api/github/webhooks", { data: {} })).json()).toEqual({ error: "Not signed by GitHub.", reason: "sign_in" });
+  expect(await (await request.post("/api/github/webhooks", { data: {} })).json()).toEqual({
+    error: "Not signed by GitHub.",
+    reason: "sign_in",
+  });
 });
 
-test("Cards still load for anyone, and one of someone not read yet reads nothing from GitHub", async ({ request }) => {
+test("Cards still load for anyone, and one of someone not read yet reads nothing from GitHub", async ({
+  request,
+}) => {
   const totals = await request.get("/api/cards/u/alice/totals.svg");
   expect(totals.status()).toBe(200);
   expect(totals.headers()["content-type"]).toBe("image/svg+xml");
-  expect((await request.get("/api/cards/gh/acme/ownership/hall-of-fame.png")).headers()["content-type"]).toBe("image/png");
+  expect(
+    (await request.get("/api/cards/gh/acme/ownership/hall-of-fame.png")).headers()["content-type"],
+  ).toBe("image/png");
   expect((await request.get("/api/cards/u/alice/acme/ownership/standing.png")).status()).toBe(200);
   const pending = await request.get("/api/cards/u/erin/totals.svg");
   expect(pending.status()).toBe(200);
   expect(pending.headers()["cache-control"]).toBe("public, max-age=60");
-  expect((await request.get("/api/cards/vs/alice/erin/versus.svg")).headers()["cache-control"]).toBe("public, max-age=60");
+  expect(
+    (await request.get("/api/cards/vs/alice/erin/versus.svg")).headers()["cache-control"],
+  ).toBe("public, max-age=60");
   expect((await request.get("/api/cards/gh/acme/r7/hall-of-fame.png")).status()).toBe(404);
   await new Promise((done) => setTimeout(done, 1000));
   expect(await sql("SELECT login FROM profiles WHERE login = 'erin'")).toEqual([]);
@@ -61,25 +80,49 @@ test("Cards still load for anyone, and one of someone not read yet reads nothing
 });
 
 test("a Shared Report opens for someone signed out", async ({ page }) => {
-  const done = spawnSync(join(root, "target/release/commitscape"), ["share", "--yes", "--cache-dir", join(root, "target/site-e2e-share-cache"), join(root, "fixtures/ownership")], {
-    encoding: "utf8",
-    env: { ...process.env, COMMITSCAPE_SITE: site, COMMITSCAPE_TELEMETRY: "0" },
-  });
+  const done = spawnSync(
+    join(root, "target/release/commitscape"),
+    [
+      "share",
+      "--yes",
+      "--cache-dir",
+      join(root, "target/site-e2e-share-cache"),
+      join(root, "fixtures/ownership"),
+    ],
+    {
+      encoding: "utf8",
+      env: { ...process.env, COMMITSCAPE_SITE: site, COMMITSCAPE_TELEMETRY: "0" },
+    },
+  );
   expect(done.status).toBe(0);
-  const link = done.stdout.trim().split("\n").find((l) => l.startsWith("http")) ?? "";
+  const link =
+    done.stdout
+      .trim()
+      .split("\n")
+      .find((l) => l.startsWith("http")) ?? "";
   await page.goto(link);
   await expect(page).toHaveURL(/\/s\/[A-Za-z0-9_-]{22}$/);
-  await expect(page.locator('dt:has-text("On the Mainline") + dd').first()).toHaveText("21 commits");
+  await expect(page.locator('dt:has-text("On the Mainline") + dd').first()).toHaveText(
+    "21 commits",
+  );
 });
 
-test("a shared Proof of Work opens for someone signed out, its files too", async ({ browser, page, request }) => {
+test("a shared Proof of Work opens for someone signed out, its files too", async ({
+  browser,
+  page,
+  request,
+}) => {
   const alice = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
   await signInAs(alice, "alice");
   const mine = await alice.newPage();
   await mine.goto("/u/alice/work?from=2026-08-01&to=2026-08-31");
   await expect(mine.getByRole("link", { name: "Change 3" })).toBeVisible();
   await mine.getByRole("button", { name: "Copy link" }).click();
-  await expect(mine.getByRole("region", { name: "Notifications" }).getByText("Link copied. It keeps this Proof of Work as it is now.")).toBeVisible();
+  await expect(
+    mine
+      .getByRole("region", { name: "Notifications" })
+      .getByText("Link copied. It keeps this Proof of Work as it is now."),
+  ).toBeVisible();
   const link = await mine.evaluate(() => navigator.clipboard.readText());
   await alice.close();
   expect(link).toMatch(/\/u\/alice\/work\/[A-Za-z0-9_-]+$/);
@@ -95,8 +138,15 @@ test("a shared Proof of Work opens for someone signed out, its files too", async
 test("the sign-in page has no serious accessibility problems", async ({ page }) => {
   await page.goto("/sign-in?next=%2Fu%2Falice");
   await page.waitForLoadState("networkidle");
-  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-  const serious = violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id} (${v.impact}): ${v.help} — ${v.nodes.length} element(s), e.g. ${v.nodes[0]?.target.join(" ")}`);
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  const serious = violations
+    .filter((v) => v.impact === "serious" || v.impact === "critical")
+    .map(
+      (v) =>
+        `${v.id} (${v.impact}): ${v.help} — ${v.nodes.length} element(s), e.g. ${v.nodes[0]?.target.join(" ")}`,
+    );
   expect(serious).toEqual([]);
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });

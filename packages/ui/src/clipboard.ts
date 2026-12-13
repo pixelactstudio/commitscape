@@ -1,6 +1,7 @@
 /** Puts a text on the clipboard, by the Clipboard API where the page may use it and by a hidden text area elsewhere. */
 export function copyText(text: string): Promise<void> {
-  if (typeof navigator !== "undefined" && navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+  if (typeof navigator !== "undefined" && navigator.clipboard && window.isSecureContext)
+    return navigator.clipboard.writeText(text);
   return new Promise((resolve, reject) => {
     const area = document.createElement("textarea");
     area.value = text;

@@ -17,7 +17,14 @@ export const SCREEN_LIST = [
   { screen: "vitals", title: "Vitals", group: "The code", unwindowed: true },
 ] as const satisfies readonly ScreenEntry[];
 
-type ScreenEntry = { screen: string; title: string; group: Group; git?: boolean; unwindowed?: boolean; opens?: string };
+type ScreenEntry = {
+  screen: string;
+  title: string;
+  group: Group;
+  git?: boolean;
+  unwindowed?: boolean;
+  opens?: string;
+};
 
 const GROUP_ORDER = ["The story", "The work", "The code"] as const;
 
@@ -27,7 +34,9 @@ export type Screen = (typeof SCREEN_LIST)[number]["screen"];
 
 const ENTRIES: readonly (ScreenEntry & { screen: Screen })[] = SCREEN_LIST;
 
-export const GROUPS: readonly { title: string; screens: readonly Screen[] }[] = GROUP_ORDER.map((title) => ({ title, screens: ENTRIES.filter((e) => e.group === title).map((e) => e.screen) }));
+export const GROUPS: readonly { title: string; screens: readonly Screen[] }[] = GROUP_ORDER.map(
+  (title) => ({ title, screens: ENTRIES.filter((e) => e.group === title).map((e) => e.screen) }),
+);
 
 export const SCREENS: readonly Screen[] = GROUPS.flatMap((g) => g.screens);
 
@@ -40,18 +49,28 @@ export function screensOf(git: boolean): readonly Screen[] {
   return git ? SCREENS : WITHOUT_GIT;
 }
 
-export const UNWINDOWED: ReadonlySet<Screen> = new Set(ENTRIES.filter((e) => e.unwindowed).map((e) => e.screen));
+export const UNWINDOWED: ReadonlySet<Screen> = new Set(
+  ENTRIES.filter((e) => e.unwindowed).map((e) => e.screen),
+);
 
-const OPENS: Partial<Record<Screen, string>> = Object.fromEntries(ENTRIES.flatMap((e) => (e.opens ? [[e.screen, e.opens]] : [])));
+const OPENS: Partial<Record<Screen, string>> = Object.fromEntries(
+  ENTRIES.flatMap((e) => (e.opens ? [[e.screen, e.opens]] : [])),
+);
 
 /** The Window a screen reads: the one chosen, else the one the screen opens on when the Report has it, else the Report's own. */
-export function windowOf(route: Pick<Route, "screen" | "window">, meta: Pick<Meta, "window" | "windows">): string {
+export function windowOf(
+  route: Pick<Route, "screen" | "window">,
+  meta: Pick<Meta, "window" | "windows">,
+): string {
   if (route.window) return route.window;
   const opens = OPENS[route.screen];
   return opens && meta.windows.includes(opens) ? opens : meta.window;
 }
 
-export const TITLES = Object.fromEntries(ENTRIES.map((e) => [e.screen, e.title])) as Record<Screen, string>;
+export const TITLES = Object.fromEntries(ENTRIES.map((e) => [e.screen, e.title])) as Record<
+  Screen,
+  string
+>;
 
 export type Route = {
   screen: Screen;
@@ -114,14 +133,119 @@ export type Route = {
   held?: string;
 };
 
-export type Drill = Pick<Route, "who" | "since" | "until" | "weekday" | "hour" | "merges" | "under" | "kind" | "scope">;
+export type Drill = Pick<
+  Route,
+  "who" | "since" | "until" | "weekday" | "hour" | "merges" | "under" | "kind" | "scope"
+>;
 
-export const NO_DRILL: Drill = { who: undefined, since: undefined, until: undefined, weekday: undefined, hour: undefined, merges: undefined, under: undefined, kind: undefined, scope: undefined };
+export const NO_DRILL: Drill = {
+  who: undefined,
+  since: undefined,
+  until: undefined,
+  weekday: undefined,
+  hour: undefined,
+  merges: undefined,
+  under: undefined,
+  kind: undefined,
+  scope: undefined,
+};
 
-export const NO_GIT: Pick<Route, "line" | "pr" | "page" | "branch" | "state" | "by" | "tab" | "author" | "prefix" | "bots" | "label" | "size" | "review" | "stale" | "draft"> = { line: undefined, pr: undefined, page: undefined, branch: undefined, state: undefined, by: undefined, tab: undefined, author: undefined, prefix: undefined, bots: undefined, label: undefined, size: undefined, review: undefined, stale: undefined, draft: undefined };
+export const NO_GIT: Pick<
+  Route,
+  | "line"
+  | "pr"
+  | "page"
+  | "branch"
+  | "state"
+  | "by"
+  | "tab"
+  | "author"
+  | "prefix"
+  | "bots"
+  | "label"
+  | "size"
+  | "review"
+  | "stale"
+  | "draft"
+> = {
+  line: undefined,
+  pr: undefined,
+  page: undefined,
+  branch: undefined,
+  state: undefined,
+  by: undefined,
+  tab: undefined,
+  author: undefined,
+  prefix: undefined,
+  bots: undefined,
+  label: undefined,
+  size: undefined,
+  review: undefined,
+  stale: undefined,
+  draft: undefined,
+};
 
-const NUMBERS = ["from", "to", "person", "id", "who", "since", "until", "weekday", "hour", "at", "line", "pr", "page", "fpage"] as const;
-const TEXTS = ["window", "folder", "path", "file", "q", "merges", "branches", "kind", "scope", "rank", "card", "concept", "cam", "branch", "under", "state", "by", "tab", "code", "view", "author", "prefix", "bots", "lens", "label", "size", "review", "stale", "draft", "tag", "base", "status", "eco", "prio", "level", "use", "find", "roles", "froles", "family", "channel", "rline", "held"] as const;
+const NUMBERS = [
+  "from",
+  "to",
+  "person",
+  "id",
+  "who",
+  "since",
+  "until",
+  "weekday",
+  "hour",
+  "at",
+  "line",
+  "pr",
+  "page",
+  "fpage",
+] as const;
+const TEXTS = [
+  "window",
+  "folder",
+  "path",
+  "file",
+  "q",
+  "merges",
+  "branches",
+  "kind",
+  "scope",
+  "rank",
+  "card",
+  "concept",
+  "cam",
+  "branch",
+  "under",
+  "state",
+  "by",
+  "tab",
+  "code",
+  "view",
+  "author",
+  "prefix",
+  "bots",
+  "lens",
+  "label",
+  "size",
+  "review",
+  "stale",
+  "draft",
+  "tag",
+  "base",
+  "status",
+  "eco",
+  "prio",
+  "level",
+  "use",
+  "find",
+  "roles",
+  "froles",
+  "family",
+  "channel",
+  "rline",
+  "held",
+] as const;
 
 export function toRoute(search: Record<string, unknown>): Route {
   const asked = search.screen === "map" ? "risk" : search.screen;
@@ -129,7 +253,8 @@ export function toRoute(search: Record<string, unknown>): Route {
   const route: Route = { screen };
   for (const k of NUMBERS) {
     const v = search[k];
-    if (v !== null && v !== "" && v !== undefined && Number.isFinite(Number(v))) route[k] = Number(v);
+    if (v !== null && v !== "" && v !== undefined && Number.isFinite(Number(v)))
+      route[k] = Number(v);
   }
   for (const k of TEXTS) {
     const v = search[k];
@@ -149,15 +274,44 @@ export type Go = (change: Partial<Route>, replace?: boolean) => void;
 /** Where a screen opens from the one on view: the Window and filters kept, everything that belongs to one screen dropped. */
 export function screenRoute(route: Route, screen: Screen): Route {
   const fromGit = GIT_SCREENS.includes(route.screen);
-  const fromRisk = route.screen === "risk" ? { rank: undefined, lens: undefined, roles: undefined, froles: undefined, fpage: undefined } : {};
-  const fromDeps = route.screen === "deps" ? { prio: undefined, level: undefined, use: undefined, find: undefined } : {};
-  return { ...route, screen, id: undefined, file: undefined, tag: undefined, base: undefined, family: undefined, channel: undefined, rline: undefined, held: undefined, status: undefined, eco: undefined, ...fromRisk, ...fromDeps, ...NO_DRILL, ...NO_GIT, ...(fromGit ? { q: undefined } : {}), path: undefined, view: undefined, code: screen === "code" ? (route.screen === "code" ? (route.code ?? "/") : "/") : undefined, line: screen === "code" && route.screen === "code" ? route.line : undefined };
+  const fromRisk =
+    route.screen === "risk"
+      ? { rank: undefined, lens: undefined, roles: undefined, froles: undefined, fpage: undefined }
+      : {};
+  const fromDeps =
+    route.screen === "deps"
+      ? { prio: undefined, level: undefined, use: undefined, find: undefined }
+      : {};
+  return {
+    ...route,
+    screen,
+    id: undefined,
+    file: undefined,
+    tag: undefined,
+    base: undefined,
+    family: undefined,
+    channel: undefined,
+    rline: undefined,
+    held: undefined,
+    status: undefined,
+    eco: undefined,
+    ...fromRisk,
+    ...fromDeps,
+    ...NO_DRILL,
+    ...NO_GIT,
+    ...(fromGit ? { q: undefined } : {}),
+    path: undefined,
+    view: undefined,
+    code: screen === "code" ? (route.screen === "code" ? (route.code ?? "/") : "/") : undefined,
+    line: screen === "code" && route.screen === "code" ? route.line : undefined,
+  };
 }
 
 /** A route as an address's query string, with a leading "?" when it has anything in it. */
 export function queryOf(route: Partial<Route>): string {
   const search = new URLSearchParams();
-  for (const [k, v] of Object.entries(toSearch(route))) if (v !== undefined) search.set(k, String(v));
+  for (const [k, v] of Object.entries(toSearch(route)))
+    if (v !== undefined) search.set(k, String(v));
   const text = search.toString();
   return text ? `?${text}` : "";
 }
@@ -178,7 +332,12 @@ export function paramsOf(route: Route, meta: Meta): Params {
 
 /** What the Risk screen asks `/api/risk` for: its Window, without a person or folder filter, and the Hotspot ranking the address names. */
 export function riskAsked(route: Pick<Route, "rank">, params: Params): Params {
-  return { window: params.window, from: params.from, to: params.to, rank: route.rank === "complexity" ? "complexity" : undefined };
+  return {
+    window: params.window,
+    from: params.from,
+    to: params.to,
+    rank: route.rank === "complexity" ? "complexity" : undefined,
+  };
 }
 
 /** The answer a screen needs before it can draw. */
@@ -189,7 +348,9 @@ export function primaryRequest(route: Route, params: Params): [string, Params] |
     case "activity":
       return ["/api/activity", params];
     case "people":
-      return route.id !== undefined ? ["/api/person", { ...params, id: route.id }] : ["/api/people", params];
+      return route.id !== undefined
+        ? ["/api/person", { ...params, id: route.id }]
+        : ["/api/people", params];
     case "risk":
       return ["/api/risk", riskAsked(route, params)];
     default:

@@ -12,12 +12,31 @@ const BRANCHES = [
   { name: "release/2.0", state: "Merged", from: 0.4, to: 0.8, tone: "var(--s7)" },
 ];
 
-const CODE = ["pub fn blame(path: &Path) -> Result<Lines> {", "    let history = log.follow(path)?;", "    let mut owners = Owners::new();", "    for commit in history.newest_first() {", "        owners.credit(commit.author, commit.lines());", "    }", "    Ok(owners.surviving())", "}"];
+const CODE = [
+  "pub fn blame(path: &Path) -> Result<Lines> {",
+  "    let history = log.follow(path)?;",
+  "    let mut owners = Owners::new();",
+  "    for commit in history.newest_first() {",
+  "        owners.credit(commit.author, commit.lines());",
+  "    }",
+  "    Ok(owners.surviving())",
+  "}",
+];
 
 const CELLS = Array.from({ length: 40 }, (_, i) => {
   const x = Math.sin(i * 12.9898) * 43758.5453;
   const r = x - Math.floor(x);
-  return { height: 28 + Math.round(r * 72), tone: i % 7 === 0 ? "var(--brand)" : i % 5 === 0 ? "var(--s1)" : i % 3 === 0 ? "var(--s7)" : "var(--s3)" };
+  return {
+    height: 28 + Math.round(r * 72),
+    tone:
+      i % 7 === 0
+        ? "var(--brand)"
+        : i % 5 === 0
+          ? "var(--s1)"
+          : i % 3 === 0
+            ? "var(--s7)"
+            : "var(--s3)",
+  };
 });
 
 const most = HOLDERS[0]?.lines ?? 1;
@@ -30,16 +49,29 @@ export function ReportScene() {
         <MiniHead title="acme/engine" end={<Chip tone="brand">Report</Chip>} />
         <div className="grid grid-cols-[8.5rem_minmax(0,1fr)]">
           <ul className="relative m-0 flex list-none flex-col border-e border-line p-1.5">
-            <span data-pill aria-hidden className="absolute start-1.5 end-1.5 top-1.5 rounded-md bg-sunken" style={{ height: ROW, transform: `translateY(${1 * ROW}px)` }} />
+            <span
+              data-pill
+              aria-hidden
+              className="absolute start-1.5 end-1.5 top-1.5 rounded-md bg-sunken"
+              style={{ height: ROW, transform: `translateY(${1 * ROW}px)` }}
+            />
             {NAV.map((label, i) => (
-              <li key={label} data-item data-on={i === 1 ? "" : undefined} className="relative flex items-center ps-2.5 type-caption data-[on]:font-medium data-[on]:text-primary" style={{ height: ROW }}>
+              <li
+                key={label}
+                data-item
+                data-on={i === 1 ? "" : undefined}
+                className="relative flex items-center ps-2.5 type-caption data-[on]:font-medium data-[on]:text-primary"
+                style={{ height: ROW }}
+              >
                 {label}
               </li>
             ))}
           </ul>
           <div className="relative h-60">
             <div data-pane className="absolute inset-0 flex flex-col gap-3 p-4">
-              <span className="type-caption font-medium text-primary">Who holds the lines still running</span>
+              <span className="type-caption font-medium text-primary">
+                Who holds the lines still running
+              </span>
               <ol className="m-0 flex list-none flex-col gap-3 p-0">
                 {HOLDERS.map((h, i) => (
                   <li key={h.name} className="flex items-center gap-2.5">
@@ -52,7 +84,11 @@ export function ReportScene() {
                         </span>
                       </div>
                       <span className="block h-1.5 overflow-hidden rounded-full bg-sunken">
-                        <span data-hbar className={`block h-full origin-left rounded-full ${i === 0 ? "bg-brand" : "bg-line-strong"}`} style={{ width: `${(h.lines / most) * 100}%` }} />
+                        <span
+                          data-hbar
+                          className={`block h-full origin-left rounded-full ${i === 0 ? "bg-brand" : "bg-line-strong"}`}
+                          style={{ width: `${(h.lines / most) * 100}%` }}
+                        />
                       </span>
                     </div>
                   </li>
@@ -60,10 +96,17 @@ export function ReportScene() {
               </ol>
             </div>
             <div data-pane className="absolute inset-0 flex flex-col gap-3 p-4 opacity-0">
-              <span className="type-caption font-medium text-primary">Every file it ever had, one cell each</span>
+              <span className="type-caption font-medium text-primary">
+                Every file it ever had, one cell each
+              </span>
               <div className="grid flex-1 grid-cols-8 items-end gap-1">
                 {CELLS.map((c, i) => (
-                  <span key={i} data-cell className="block origin-bottom rounded-xs" style={{ height: `${c.height}%`, background: c.tone, opacity: 0.85 }} />
+                  <span
+                    key={i}
+                    data-cell
+                    className="block origin-bottom rounded-xs"
+                    style={{ height: `${c.height}%`, background: c.tone, opacity: 0.85 }}
+                  />
                 ))}
               </div>
               <span className="type-micro">Height is commits so far; colour is who holds it.</span>
@@ -83,7 +126,9 @@ export function ReportScene() {
               </ol>
             </div>
             <div data-pane className="absolute inset-0 flex flex-col gap-3 p-4 opacity-0">
-              <span className="type-caption font-medium text-primary">What is stuck, and what is safe to delete</span>
+              <span className="type-caption font-medium text-primary">
+                What is stuck, and what is safe to delete
+              </span>
               <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
                 {BRANCHES.map((b) => (
                   <li key={b.name} className="flex flex-col gap-1">
@@ -92,7 +137,15 @@ export function ReportScene() {
                       <span>{b.state}</span>
                     </div>
                     <span className="relative block h-1.5 rounded-full bg-sunken">
-                      <span data-branch className="absolute inset-y-0 origin-left rounded-full" style={{ background: b.tone, insetInlineStart: `${b.from * 100}%`, insetInlineEnd: `${(1 - b.to) * 100}%` }} />
+                      <span
+                        data-branch
+                        className="absolute inset-y-0 origin-left rounded-full"
+                        style={{
+                          background: b.tone,
+                          insetInlineStart: `${b.from * 100}%`,
+                          insetInlineEnd: `${(1 - b.to) * 100}%`,
+                        }}
+                      />
                     </span>
                   </li>
                 ))}

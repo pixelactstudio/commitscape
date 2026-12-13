@@ -71,16 +71,14 @@ describe.skipIf(!url || !s3)("against Postgres and S3", async () => {
 
   test("a renamed repository's rows become one in a transaction, its old name kept as a way to it", async () => {
     await db.delete(repositories).where(inArray(repositories.id, ["t/old-name", "t/new-name"]));
-    await db
-      .insert(repositories)
-      .values({
-        id: "t/old-name",
-        owner: "t",
-        name: "old-name",
-        githubId: -42,
-        reportKey: "reports/gh/t/old-name/b1",
-        reportAt: now(),
-      });
+    await db.insert(repositories).values({
+      id: "t/old-name",
+      owner: "t",
+      name: "old-name",
+      githubId: -42,
+      reportKey: "reports/gh/t/old-name/b1",
+      reportAt: now(),
+    });
     await db
       .insert(builds)
       .values({ id: `t-${now()}`, repoId: "t/old-name", state: "done", requestedAt: now() });
@@ -103,16 +101,14 @@ describe.skipIf(!url || !s3)("against Postgres and S3", async () => {
   });
 
   test("cleanup removes what has expired", async () => {
-    await db
-      .insert(shares)
-      .values({
-        id: "gone",
-        bytes: 30,
-        createdAt: now() - 7200,
-        expiresAt: now() - 60,
-        deleteHash: "x",
-        uploaded: true,
-      });
+    await db.insert(shares).values({
+      id: "gone",
+      bytes: 30,
+      createdAt: now() - 7200,
+      expiresAt: now() - 60,
+      deleteHash: "x",
+      uploaded: true,
+    });
     await storage.put("shares/gone", "locked", { type: "application/octet-stream" });
     const swept = await cleanup(db, storage);
     expect(swept.shared).toBeGreaterThanOrEqual(1);

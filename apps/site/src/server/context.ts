@@ -1,5 +1,16 @@
 import "@tanstack/react-start/server-only";
-import { bossQueue, createDb, s3Storage, siteToken, startQueue, type Db, type GitHubApp, type Queue, type SiteToken, type Storage } from "@commitscape/server";
+import {
+  bossQueue,
+  createDb,
+  s3Storage,
+  siteToken,
+  startQueue,
+  type Db,
+  type GitHubApp,
+  type Queue,
+  type SiteToken,
+  type Storage,
+} from "@commitscape/server";
 import { PostHog } from "posthog-node";
 import { analytics, stopOnExit, type Analytics } from "./analytics";
 import { engineService, type EngineService } from "./engine-service";
@@ -45,7 +56,9 @@ export function builds(): Promise<Queue> {
 }
 
 export function githubApp(): GitHubApp | null {
-  return env.GITHUB_APP_ID && env.GITHUB_APP_PRIVATE_KEY ? { appId: env.GITHUB_APP_ID, privateKey: env.GITHUB_APP_PRIVATE_KEY, api: env.GITHUB_API } : null;
+  return env.GITHUB_APP_ID && env.GITHUB_APP_PRIVATE_KEY
+    ? { appId: env.GITHUB_APP_ID, privateKey: env.GITHUB_APP_PRIVATE_KEY, api: env.GITHUB_API }
+    : null;
 }
 
 export function siteTokenOf(): SiteToken {
@@ -61,8 +74,19 @@ export function siteGitHub(): { api: string; token?: string } {
 /** The Site's one PostHog client, made on first use when a key is set and shut down when the process stops. */
 export function siteAnalytics(): Analytics {
   if (!counting) {
-    const counter = env.PUBLIC_POSTHOG_KEY ? new PostHog(env.PUBLIC_POSTHOG_KEY, { host: env.PUBLIC_POSTHOG_HOST, flushAt: 20, flushInterval: 10_000 }) : null;
-    counting = analytics({ counter, secret: env.TOKEN_SECRET, countryHeader: env.COUNTRY_HEADER, addressHeader: env.CLIENT_IP_HEADER });
+    const counter = env.PUBLIC_POSTHOG_KEY
+      ? new PostHog(env.PUBLIC_POSTHOG_KEY, {
+          host: env.PUBLIC_POSTHOG_HOST,
+          flushAt: 20,
+          flushInterval: 10_000,
+        })
+      : null;
+    counting = analytics({
+      counter,
+      secret: env.TOKEN_SECRET,
+      countryHeader: env.COUNTRY_HEADER,
+      addressHeader: env.CLIENT_IP_HEADER,
+    });
     if (counter) stopOnExit(counting);
   }
   return counting;

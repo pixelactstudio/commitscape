@@ -39,7 +39,12 @@ const STALE: readonly Pair[] = [
 
 export const ROLE_NAMES = ["Code", "Dependencies", "Tests", "Docs", "CI"] as const;
 
-export const STALE_NAMES = ["Touched in the last 90 days", "90 days to a year", "1 to 2 years", "Over 2 years: frozen"] as const;
+export const STALE_NAMES = [
+  "Touched in the last 90 days",
+  "90 days to a year",
+  "1 to 2 years",
+  "Over 2 years: frozen",
+] as const;
 
 export type Look = {
   night: boolean;
@@ -109,7 +114,12 @@ export function lookOf(host: HTMLElement): Look {
   };
   const surface = rgbOf(resolve("var(--surface)"));
   const slotsCss = SERIES.map(resolve);
-  const presenceCss = ["var(--data)", "var(--presence-active)", "var(--presence-quiet)", "var(--presence-gone)"].map(resolve);
+  const presenceCss = [
+    "var(--data)",
+    "var(--presence-active)",
+    "var(--presence-quiet)",
+    "var(--presence-gone)",
+  ].map(resolve);
   probe.remove();
   const night = surface[0] * 0.3 + surface[1] * 0.59 + surface[2] * 0.11 < 0.5;
   const pick = (p: Pair) => (night ? p[1] : p[0]);
@@ -161,5 +171,12 @@ export function lookOf(host: HTMLElement): Look {
 
 /** The look with the holder colours swapped for Presence: yours, Active, Quiet and Gone in the first four slots. */
 export function byPresence(look: Look): Look {
-  return { ...look, slots: [...look.presence, ...look.slots.slice(look.presence.length)], css: { ...look.css, slots: [...look.css.presence, ...look.css.slots.slice(look.css.presence.length)] } };
+  return {
+    ...look,
+    slots: [...look.presence, ...look.slots.slice(look.presence.length)],
+    css: {
+      ...look.css,
+      slots: [...look.css.presence, ...look.css.slots.slice(look.css.presence.length)],
+    },
+  };
 }

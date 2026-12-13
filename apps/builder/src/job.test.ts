@@ -164,16 +164,14 @@ test("a Build publishes its Stored Index: the pack in R2 and on the Stored Index
   await ctx.storage.put("reports/gh/acme/rocket/old/index.json", "{}", {
     type: "application/json",
   });
-  await db
-    .insert(repositories)
-    .values({
-      id: "acme/rocket",
-      owner: "acme",
-      name: "rocket",
-      sizeKb: 10,
-      reportKey: "reports/gh/acme/rocket/old",
-      reportLines: true,
-    });
+  await db.insert(repositories).values({
+    id: "acme/rocket",
+    owner: "acme",
+    name: "rocket",
+    sizeKb: 10,
+    reportKey: "reports/gh/acme/rocket/old",
+    reportLines: true,
+  });
   await db
     .insert(builds)
     .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
@@ -294,16 +292,14 @@ test("a Build makes its pack's Atlas in a process of its own, under the engine's
     }
     return put(key, body, options);
   };
-  await db
-    .insert(repositories)
-    .values({
-      id: "acme/rocket",
-      owner: "acme",
-      name: "rocket",
-      sizeKb: 10,
-      reportKey: "reports/gh/acme/rocket/old",
-      reportLines: true,
-    });
+  await db.insert(repositories).values({
+    id: "acme/rocket",
+    owner: "acme",
+    name: "rocket",
+    sizeKb: 10,
+    reportKey: "reports/gh/acme/rocket/old",
+    reportLines: true,
+  });
   await db
     .insert(builds)
     .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
@@ -331,16 +327,14 @@ test("a Build whose Atlas fails is still published, and its Atlas is queued to b
     queueAtlas: async (job) => void queued.push(job),
   });
   ctx.cfg = { ...ctx.cfg, atlas: { quality: 5 } };
-  await db
-    .insert(repositories)
-    .values({
-      id: "acme/rocket",
-      owner: "acme",
-      name: "rocket",
-      sizeKb: 10,
-      reportKey: "reports/gh/acme/rocket/old",
-      reportLines: true,
-    });
+  await db.insert(repositories).values({
+    id: "acme/rocket",
+    owner: "acme",
+    name: "rocket",
+    sizeKb: 10,
+    reportKey: "reports/gh/acme/rocket/old",
+    reportLines: true,
+  });
   await db
     .insert(builds)
     .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
@@ -549,16 +543,14 @@ test("a Build that throws after commitscape has run still ends, and one claimed 
     if (args[0] === "build") built++;
     return run(cmd, args, env, t);
   };
-  await db
-    .insert(repositories)
-    .values({
-      id: "acme/rocket",
-      owner: "acme",
-      name: "rocket",
-      sizeKb: 10,
-      reportKey: "r/old",
-      reportLines: true,
-    });
+  await db.insert(repositories).values({
+    id: "acme/rocket",
+    owner: "acme",
+    name: "rocket",
+    sizeKb: 10,
+    reportKey: "r/old",
+    reportLines: true,
+  });
   await db
     .insert(builds)
     .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
@@ -605,19 +597,17 @@ async function wholeReport(
   over: Partial<typeof repositories.$inferInsert> = {},
 ) {
   const [owner = "", name = ""] = id.split("/");
-  await db
-    .insert(repositories)
-    .values({
-      id,
-      owner,
-      name,
-      sizeKb: 10,
-      reportKey: `reports/gh/${id}/b0`,
-      reportAt: now() - 3 * 24 * 3600,
-      reportLines: true,
-      reportRefs: refsOf(remoteSays(head)).refs,
-      ...over,
-    });
+  await db.insert(repositories).values({
+    id,
+    owner,
+    name,
+    sizeKb: 10,
+    reportKey: `reports/gh/${id}/b0`,
+    reportAt: now() - 3 * 24 * 3600,
+    reportLines: true,
+    reportRefs: refsOf(remoteSays(head)).refs,
+    ...over,
+  });
   const [si] = await db
     .insert(storedIndexes)
     .values({
@@ -753,15 +743,13 @@ test("a Build reads a blobless clone once its lines and its Report's Surviving L
     });
     await wholeReport(db, "acme/rocket", head, { reportAt: now() - 8 * 24 * 3600 });
     if (status)
-      await db
-        .insert(surviving)
-        .values({
-          repoId: "acme/rocket",
-          reportKey: "reports/gh/acme/rocket/b0",
-          personId: 1,
-          status,
-          askedAt: 1,
-        });
+      await db.insert(surviving).values({
+        repoId: "acme/rocket",
+        reportKey: "reports/gh/acme/rocket/b0",
+        personId: 1,
+        status,
+        askedAt: 1,
+      });
     await db
       .insert(builds)
       .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
@@ -773,16 +761,14 @@ test("a Build reads a blobless clone once its lines and its Report's Surviving L
 test("seeds are kept under the name GitHub's search gives, and a row under an older name moves there", async () => {
   const db = await database();
   const storage = memoryStorage();
-  await db
-    .insert(repositories)
-    .values({
-      id: "facebook/react",
-      owner: "facebook",
-      name: "react",
-      githubId: 10,
-      reportKey: "reports/gh/facebook/react/b1",
-      reportAt: now(),
-    });
+  await db.insert(repositories).values({
+    id: "facebook/react",
+    owner: "facebook",
+    name: "react",
+    githubId: 10,
+    reportKey: "reports/gh/facebook/react/b1",
+    reportAt: now(),
+  });
   const sent: string[] = [];
   const queue: Queue = { send: async (job) => void sent.push(job.buildId) };
   await queueSeeds(
@@ -884,15 +870,13 @@ test("a private repository with no installation token fails as private and reads
       return ok;
     },
   });
-  await db
-    .insert(repositories)
-    .values({
-      id: "acme/secret",
-      owner: "acme",
-      name: "secret",
-      isPrivate: true,
-      installationId: 7,
-    });
+  await db.insert(repositories).values({
+    id: "acme/secret",
+    owner: "acme",
+    name: "secret",
+    isPrivate: true,
+    installationId: 7,
+  });
   await db
     .insert(builds)
     .values({ id: "b2", repoId: "acme/secret", state: "queued", requestedAt: 1 });
@@ -919,16 +903,14 @@ test("a public repository is fetched with the Builder's own token, which reads n
   await db
     .insert(repositories)
     .values({ id: "acme/rocket", owner: "acme", name: "rocket", sizeKb: 10 });
-  await db
-    .insert(schema.user)
-    .values({
-      id: "u1",
-      name: "Ada",
-      email: "ada@example.com",
-      emailVerified: true,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
+  await db.insert(schema.user).values({
+    id: "u1",
+    name: "Ada",
+    email: "ada@example.com",
+    emailVerified: true,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
   await lendToken(db, "s".repeat(32), "acme/rocket", "u1", "ghu_lent");
   await db
     .insert(builds)

@@ -67,7 +67,13 @@ export type GitBranch = {
   ticks?: number[];
 };
 
-export type GitBranchPull = { number: number; state: string; title: string; mergedAt: number | null; draft?: boolean | null };
+export type GitBranchPull = {
+  number: number;
+  state: string;
+  title: string;
+  mergedAt: number | null;
+  draft?: boolean | null;
+};
 
 export type GitTag = { name: string; sha: string; at: number; since?: number | null };
 
@@ -99,9 +105,22 @@ export type GitBranches = {
   tagsTotal: number;
 };
 
-export type GitHolder = { name: string; login: string | null; files: number; commits: number; last: number; maintainer: boolean };
+export type GitHolder = {
+  name: string;
+  login: string | null;
+  files: number;
+  commits: number;
+  last: number;
+  maintainer: boolean;
+};
 
-export type GitConflict = { path: string; commits: number; last: number; name: string | null; login: string | null };
+export type GitConflict = {
+  path: string;
+  commits: number;
+  last: number;
+  name: string | null;
+  login: string | null;
+};
 
 export type GitBranchInsight = {
   v: typeof GIT_FORMAT;
@@ -117,8 +136,18 @@ export type GitBranchInsight = {
 };
 
 export type GitConflictsAcross = {
-  branches: { position: number; files: number; conflicts: number; holders: { name: string; login: string | null }[] }[];
-  files: { path: string; branches: string[]; main: number; holder: { name: string; login: string | null } | null }[];
+  branches: {
+    position: number;
+    files: number;
+    conflicts: number;
+    holders: { name: string; login: string | null }[];
+  }[];
+  files: {
+    path: string;
+    branches: string[];
+    main: number;
+    holder: { name: string; login: string | null } | null;
+  }[];
   filesTotal: number;
 };
 
@@ -129,7 +158,10 @@ export const BRANCH_QUIET_DAYS = 30;
 export const BRANCH_STALE_DAYS = 90;
 
 /** Which question a branch answers: done with (merged), in flight (an open pull request or a commit within 30 days of `anchor`), waiting (up to 90 days) or abandoned. */
-export function branchStateOf(b: Pick<GitBranch, "merged" | "at" | "pull">, anchor: number): BranchState {
+export function branchStateOf(
+  b: Pick<GitBranch, "merged" | "at" | "pull">,
+  anchor: number,
+): BranchState {
   if (b.merged) return "merged";
   if (b.pull?.state === "OPEN") return "flight";
   const days = (anchor - b.at) / 86_400;
@@ -161,7 +193,8 @@ export function tagFamilyOf(name: string): { key: string; sep: string } {
     return name[end] === "." && isDigit(name[end + 1]);
   };
   for (let k = 0; k < n; k++) {
-    if (TAG_SEPARATORS.includes(name[k] as string) && versionAt(k + 1)) return { key: name.slice(0, k), sep: name[k] as string };
+    if (TAG_SEPARATORS.includes(name[k] as string) && versionAt(k + 1))
+      return { key: name.slice(0, k), sep: name[k] as string };
     if (versionAt(k)) return { key: name.slice(0, k), sep: "" };
   }
   return { key: OTHER_TAGS, sep: "" };
@@ -169,7 +202,11 @@ export function tagFamilyOf(name: string): { key: string; sep: string } {
 
 export type GitPullHead = { head: string; stored: boolean; bytes: number; onto?: string };
 
-export type GitPullIndex = { v: typeof GIT_FORMAT; builtAt: number; pulls: Record<string, GitPullHead> };
+export type GitPullIndex = {
+  v: typeof GIT_FORMAT;
+  builtAt: number;
+  pulls: Record<string, GitPullHead>;
+};
 
 export type GitPullCommit = { sha: string; subject: string; author: string; at: number };
 
@@ -219,24 +256,177 @@ export type GitStatus = {
 };
 
 const LANGUAGES: Record<string, string> = {
-  ts: "typescript", mts: "typescript", cts: "typescript", tsx: "tsx", js: "javascript", mjs: "javascript", cjs: "javascript", jsx: "jsx",
-  json: "json", jsonc: "jsonc", json5: "json5", md: "markdown", mdx: "mdx", rs: "rust", py: "python", pyi: "python", go: "go", java: "java", kt: "kotlin", kts: "kotlin",
-  swift: "swift", c: "c", h: "c", cc: "cpp", cpp: "cpp", cxx: "cpp", hpp: "cpp", hh: "cpp", cs: "csharp", rb: "ruby", php: "php", sh: "bash", bash: "bash", zsh: "bash",
-  fish: "fish", ps1: "powershell", css: "css", scss: "scss", sass: "sass", less: "less", html: "html", htm: "html", vue: "vue", svelte: "svelte", astro: "astro",
-  yml: "yaml", yaml: "yaml", toml: "toml", xml: "xml", svg: "xml", sql: "sql", graphql: "graphql", gql: "graphql", proto: "proto", dockerfile: "docker",
-  lua: "lua", pl: "perl", r: "r", scala: "scala", dart: "dart", ex: "elixir", exs: "elixir", erl: "erlang", hs: "haskell", clj: "clojure", ml: "ocaml", nix: "nix",
-  zig: "zig", tf: "hcl", hcl: "hcl", cmake: "cmake", make: "make", mk: "make", ini: "ini", cfg: "ini", conf: "ini", diff: "diff", patch: "diff", tex: "latex",
-  vim: "viml", el: "emacs-lisp", lisp: "lisp", jl: "julia", m: "objective-c", mm: "objective-cpp", sol: "solidity", wasm: "wasm", txt: "text", csv: "csv", lock: "text",
+  ts: "typescript",
+  mts: "typescript",
+  cts: "typescript",
+  tsx: "tsx",
+  js: "javascript",
+  mjs: "javascript",
+  cjs: "javascript",
+  jsx: "jsx",
+  json: "json",
+  jsonc: "jsonc",
+  json5: "json5",
+  md: "markdown",
+  mdx: "mdx",
+  rs: "rust",
+  py: "python",
+  pyi: "python",
+  go: "go",
+  java: "java",
+  kt: "kotlin",
+  kts: "kotlin",
+  swift: "swift",
+  c: "c",
+  h: "c",
+  cc: "cpp",
+  cpp: "cpp",
+  cxx: "cpp",
+  hpp: "cpp",
+  hh: "cpp",
+  cs: "csharp",
+  rb: "ruby",
+  php: "php",
+  sh: "bash",
+  bash: "bash",
+  zsh: "bash",
+  fish: "fish",
+  ps1: "powershell",
+  css: "css",
+  scss: "scss",
+  sass: "sass",
+  less: "less",
+  html: "html",
+  htm: "html",
+  vue: "vue",
+  svelte: "svelte",
+  astro: "astro",
+  yml: "yaml",
+  yaml: "yaml",
+  toml: "toml",
+  xml: "xml",
+  svg: "xml",
+  sql: "sql",
+  graphql: "graphql",
+  gql: "graphql",
+  proto: "proto",
+  dockerfile: "docker",
+  lua: "lua",
+  pl: "perl",
+  r: "r",
+  scala: "scala",
+  dart: "dart",
+  ex: "elixir",
+  exs: "elixir",
+  erl: "erlang",
+  hs: "haskell",
+  clj: "clojure",
+  ml: "ocaml",
+  nix: "nix",
+  zig: "zig",
+  tf: "hcl",
+  hcl: "hcl",
+  cmake: "cmake",
+  make: "make",
+  mk: "make",
+  ini: "ini",
+  cfg: "ini",
+  conf: "ini",
+  diff: "diff",
+  patch: "diff",
+  tex: "latex",
+  vim: "viml",
+  el: "emacs-lisp",
+  lisp: "lisp",
+  jl: "julia",
+  m: "objective-c",
+  mm: "objective-cpp",
+  sol: "solidity",
+  wasm: "wasm",
+  txt: "text",
+  csv: "csv",
+  lock: "text",
 };
 
 const NAMES: Record<string, string> = {
-  dockerfile: "docker", makefile: "make", gnumakefile: "make", cmakelists: "cmake", gemfile: "ruby", rakefile: "ruby", justfile: "make", ".gitignore": "ini", ".env": "ini",
-  ".editorconfig": "ini", ".npmrc": "ini", ".gitattributes": "ini", "cargo.lock": "toml", "go.mod": "go", "go.sum": "text", license: "text", readme: "markdown", codeowners: "text",
+  dockerfile: "docker",
+  makefile: "make",
+  gnumakefile: "make",
+  cmakelists: "cmake",
+  gemfile: "ruby",
+  rakefile: "ruby",
+  justfile: "make",
+  ".gitignore": "ini",
+  ".env": "ini",
+  ".editorconfig": "ini",
+  ".npmrc": "ini",
+  ".gitattributes": "ini",
+  "cargo.lock": "toml",
+  "go.mod": "go",
+  "go.sum": "text",
+  license: "text",
+  readme: "markdown",
+  codeowners: "text",
 };
 
 const BINARY = new Set([
-  "png", "jpg", "jpeg", "gif", "webp", "avif", "ico", "bmp", "tif", "tiff", "psd", "heic", "pdf", "zip", "gz", "tgz", "bz2", "xz", "7z", "rar", "tar", "jar", "war", "woff", "woff2", "ttf", "otf", "eot",
-  "mp3", "mp4", "mov", "avi", "mkv", "webm", "wav", "ogg", "flac", "m4a", "exe", "dll", "so", "dylib", "a", "o", "obj", "class", "pyc", "wasm", "bin", "dat", "db", "sqlite", "pack", "idx", "node", "iso", "dmg",
+  "png",
+  "jpg",
+  "jpeg",
+  "gif",
+  "webp",
+  "avif",
+  "ico",
+  "bmp",
+  "tif",
+  "tiff",
+  "psd",
+  "heic",
+  "pdf",
+  "zip",
+  "gz",
+  "tgz",
+  "bz2",
+  "xz",
+  "7z",
+  "rar",
+  "tar",
+  "jar",
+  "war",
+  "woff",
+  "woff2",
+  "ttf",
+  "otf",
+  "eot",
+  "mp3",
+  "mp4",
+  "mov",
+  "avi",
+  "mkv",
+  "webm",
+  "wav",
+  "ogg",
+  "flac",
+  "m4a",
+  "exe",
+  "dll",
+  "so",
+  "dylib",
+  "a",
+  "o",
+  "obj",
+  "class",
+  "pyc",
+  "wasm",
+  "bin",
+  "dat",
+  "db",
+  "sqlite",
+  "pack",
+  "idx",
+  "node",
+  "iso",
+  "dmg",
 ]);
 
 export const extensionOf = (path: string): string => {
@@ -245,7 +435,8 @@ export const extensionOf = (path: string): string => {
   return dot <= 0 ? "" : name.slice(dot + 1).toLowerCase();
 };
 
-const own = (table: Record<string, string>, key: string): string | undefined => (Object.hasOwn(table, key) ? table[key] : undefined);
+const own = (table: Record<string, string>, key: string): string | undefined =>
+  Object.hasOwn(table, key) ? table[key] : undefined;
 
 /** The language a file is highlighted as, by its name or extension; "text" when none is known. */
 export function languageOf(path: string): string {
@@ -256,7 +447,8 @@ export function languageOf(path: string): string {
 }
 
 /** Where raw.githubusercontent.com serves a public repository's files at one commit; a file's address is this followed by `rawPath` of its path. */
-export const rawBase = (owner: string, repo: string, commit: string): string => `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${commit}/`;
+export const rawBase = (owner: string, repo: string, commit: string): string =>
+  `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${commit}/`;
 
 /** A path as raw.githubusercontent.com takes it: each part encoded on its own. */
 export const rawPath = (path: string): string => path.split("/").map(encodeURIComponent).join("/");
@@ -293,11 +485,33 @@ export function rangeOf(paths: readonly string[], prefix: string): [number, numb
   return [first(prefix), first(`${prefix}\uffff`)];
 }
 
-export type PathCommit = { sha: string; at: number; offset: number; subject: string; merge: boolean; person: PersonRef | null };
+export type PathCommit = {
+  sha: string;
+  at: number;
+  offset: number;
+  subject: string;
+  merge: boolean;
+  person: PersonRef | null;
+};
 
-export type PathHistory = { path: string; total: number; commits: PathCommit[]; logged: number; complete: boolean; times?: number[]; months?: { from: number; step: number; counts: number[] } | null };
+export type PathHistory = {
+  path: string;
+  total: number;
+  commits: PathCommit[];
+  logged: number;
+  complete: boolean;
+  times?: number[];
+  months?: { from: number; step: number; counts: number[] } | null;
+};
 
-export type FolderEntryLast = { name: string; dir: boolean; sha: string; subject: string; at: number; person: PersonRef | null };
+export type FolderEntryLast = {
+  name: string;
+  dir: boolean;
+  sha: string;
+  subject: string;
+  at: number;
+  person: PersonRef | null;
+};
 
 export type FolderLast = { path: string; entries: FolderEntryLast[] };
 
@@ -350,7 +564,8 @@ export const PULL_SIZES: readonly { id: PullSize; label: string; under: number |
 ];
 
 /** The size bucket of a pull request by the lines it added and removed together: under 10, 50, 250 and 1,000 lines, then larger. */
-export const pullSizeOf = (lines: number): PullSize => PULL_SIZES.find((s) => s.under === null || lines < s.under)?.id ?? "xl";
+export const pullSizeOf = (lines: number): PullSize =>
+  PULL_SIZES.find((s) => s.under === null || lines < s.under)?.id ?? "xl";
 
 export const PULL_STALE_DAYS = 90;
 
@@ -391,7 +606,12 @@ export type PullList = {
 
 export type PullStatsAsk = { window?: PullWindow; from?: number; to?: number };
 
-export type PullReviewerLoad = { login: string; pulls: number; reviews: number; median: number | null };
+export type PullReviewerLoad = {
+  login: string;
+  pulls: number;
+  reviews: number;
+  median: number | null;
+};
 
 export type PullStats = {
   span: PullSpan;
@@ -402,11 +622,36 @@ export type PullStats = {
   closed: number;
   open: number;
   idle: number;
-  mergeTime: { n: number; median: number | null; p90: number | null; bands: number[]; buckets?: number[]; before?: number | null };
-  firstReview: { n: number; of: number; median: number | null; p90?: number | null; buckets?: number[] };
+  mergeTime: {
+    n: number;
+    median: number | null;
+    p90: number | null;
+    bands: number[];
+    buckets?: number[];
+    before?: number | null;
+  };
+  firstReview: {
+    n: number;
+    of: number;
+    median: number | null;
+    p90?: number | null;
+    buckets?: number[];
+  };
   unreviewed: { n: number; of: number };
-  months: { unit: "week" | "month"; from: number; opened: number[]; merged: number[]; closed: number[] } | null;
-  sizes: { size: PullSize; opened: number; merged: number; closed: number; mergeMedian?: number | null }[];
+  months: {
+    unit: "week" | "month";
+    from: number;
+    opened: number[];
+    merged: number[];
+    closed: number[];
+  } | null;
+  sizes: {
+    size: PullSize;
+    opened: number;
+    merged: number;
+    closed: number;
+    mergeMedian?: number | null;
+  }[];
   reviewers: PullReviewerLoad[];
   reviewersTotal?: { people: number; reviews: number };
 };
@@ -424,19 +669,50 @@ export const PULL_WAIT_BUCKETS: readonly { under: number | null; label: string }
   { under: null, label: "4w+" },
 ];
 
-export type PullWaiting = { read: boolean; open: number; reviewers: { login: string; pulls: number }[]; teams: number };
+export type PullWaiting = {
+  read: boolean;
+  open: number;
+  reviewers: { login: string; pulls: number }[];
+  teams: number;
+};
 
-export type PullFileOwner = { path: string; person: PersonRef; commits: number; share: number; state: Presence };
+export type PullFileOwner = {
+  path: string;
+  person: PersonRef;
+  commits: number;
+  share: number;
+  state: Presence;
+};
 
 export type PullAuthor = { login: string; pulls: number };
 
-export type PullHolder = { person: PersonRef; files: number; commits: number; last: number; maintainer: boolean; state?: Presence };
+export type PullHolder = {
+  person: PersonRef;
+  files: number;
+  commits: number;
+  last: number;
+  maintainer: boolean;
+  state?: Presence;
+};
 
 export type PullPartner = { path: string; together: number; commits: number };
 
-export type PullLanded = { sha: string; at: number; subject: string; person: PersonRef | null; added: number | null; removed: number | null; files: number };
+export type PullLanded = {
+  sha: string;
+  at: number;
+  subject: string;
+  person: PersonRef | null;
+  added: number | null;
+  removed: number | null;
+  files: number;
+};
 
-export type PullFileChange = { path: string; added: number | null; removed: number | null; head: boolean };
+export type PullFileChange = {
+  path: string;
+  added: number | null;
+  removed: number | null;
+  head: boolean;
+};
 
 export type PullInsight = {
   number: number;
@@ -453,11 +729,24 @@ export type PullInsight = {
   companion?: Companion | null;
 };
 
-export type PullReview = { login: string; reviews: number; firstAt: number; lastAt: number | null; state: PullReviewState | null; approvedAt: number | null };
+export type PullReview = {
+  login: string;
+  reviews: number;
+  firstAt: number;
+  lastAt: number | null;
+  state: PullReviewState | null;
+  approvedAt: number | null;
+};
 
 export type PullHeader = PullRow & { reviews: PullReview[]; git: boolean };
 
-export type PullComment = { id: number; login: string | null; at: string; body: string; url: string };
+export type PullComment = {
+  id: number;
+  login: string | null;
+  at: string;
+  body: string;
+  url: string;
+};
 
 export type PullConversation = {
   state: string;
@@ -470,13 +759,27 @@ export type PullConversation = {
   base: string;
   labels: { name: string; colour: string }[];
   comments: PullComment[];
-  reviews: { id: number; login: string | null; state: string; at: string | null; body: string; url: string }[];
+  reviews: {
+    id: number;
+    login: string | null;
+    state: string;
+    at: string | null;
+    body: string;
+    url: string;
+  }[];
   url: string;
 };
 
 export type CodeHolder = { person: PersonRef; commits: number; share: number; maintainer: boolean };
 
-export type CodeYear = { year: number; commits: number; added: number | null; removed: number | null; owners: { person: PersonRef; commits: number }[]; others: number };
+export type CodeYear = {
+  year: number;
+  commits: number;
+  added: number | null;
+  removed: number | null;
+  owners: { person: PersonRef; commits: number }[];
+  others: number;
+};
 
 export type CodeMoment = { at: number; sha: string; subject: string; person: PersonRef | null };
 
@@ -486,7 +789,14 @@ export type CodeStory = {
   head: string;
   raw: string | null;
   anchor: number;
-  file: { sha: string; bytes: number; lines: number; class: string; lang: string; flags: number } | null;
+  file: {
+    sha: string;
+    bytes: number;
+    lines: number;
+    class: string;
+    lang: string;
+    flags: number;
+  } | null;
   files: number;
   bytes: number;
   lines: number;
@@ -503,14 +813,38 @@ export type CodeStory = {
   paths: string[];
 };
 
-export type BlameRange = { from: number; to: number; sha: string; at: number; subject: string; person: GitPerson };
+export type BlameRange = {
+  from: number;
+  to: number;
+  sha: string;
+  at: number;
+  subject: string;
+  person: GitPerson;
+};
 
 export type CodeBlame = { path: string; head: string; ranges: BlameRange[] };
 
 export type CodePull = { number: number; title: string | null; state: PullState | null };
 
-export type CodeCommit = { sha: string; at: number; offset: number; subject: string; person: PersonRef | null; added: number | null; removed: number | null; kind: number; bulk: boolean; pull: CodePull | null };
+export type CodeCommit = {
+  sha: string;
+  at: number;
+  offset: number;
+  subject: string;
+  person: PersonRef | null;
+  added: number | null;
+  removed: number | null;
+  kind: number;
+  bulk: boolean;
+  pull: CodePull | null;
+};
 
-export type CodeLog = { path: string; total: number; page: number; pages: number; commits: CodeCommit[] };
+export type CodeLog = {
+  path: string;
+  total: number;
+  page: number;
+  pages: number;
+  commits: CodeCommit[];
+};
 
 export const CODE_LOG_PAGE = 50;

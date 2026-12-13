@@ -5,7 +5,12 @@ import { gitKey, type GitSource } from "../git/source";
 export const LFS = "version https://git-lfs.github.com/spec/";
 
 /** A file's text at HEAD: straight from raw.githubusercontent.com when the repository is public, else, and on any error there, through the Site's blob route. */
-export async function readText(git: Pick<GitSource, "text">, raw: string | null | undefined, path: string, sha: string): Promise<string> {
+export async function readText(
+  git: Pick<GitSource, "text">,
+  raw: string | null | undefined,
+  path: string,
+  sha: string,
+): Promise<string> {
   if (raw) {
     const answer = await fetch(`${raw}${rawPath(path)}`).catch(() => null);
     const text = answer?.ok ? await answer.text().catch(() => null) : null;
@@ -14,14 +19,44 @@ export async function readText(git: Pick<GitSource, "text">, raw: string | null 
   return git.text(sha);
 }
 
-export const treeQuery = (git: GitSource) => queryOptions({ queryKey: gitKey(git, "tree"), queryFn: () => git.tree(), staleTime: Infinity, retry: 1 });
+export const treeQuery = (git: GitSource) =>
+  queryOptions({
+    queryKey: gitKey(git, "tree"),
+    queryFn: () => git.tree(),
+    staleTime: Infinity,
+    retry: 1,
+  });
 
-export const storyQuery = (git: GitSource, path: string) => queryOptions({ queryKey: gitKey(git, "story", path), queryFn: () => git.story(path), staleTime: Infinity, retry: 1 });
+export const storyQuery = (git: GitSource, path: string) =>
+  queryOptions({
+    queryKey: gitKey(git, "story", path),
+    queryFn: () => git.story(path),
+    staleTime: Infinity,
+    retry: 1,
+  });
 
-export const lastQuery = (git: GitSource, folder: string) => queryOptions({ queryKey: gitKey(git, "last", folder), queryFn: () => git.lastIn(folder), staleTime: Infinity, retry: 1 });
+export const lastQuery = (git: GitSource, folder: string) =>
+  queryOptions({
+    queryKey: gitKey(git, "last", folder),
+    queryFn: () => git.lastIn(folder),
+    staleTime: Infinity,
+    retry: 1,
+  });
 
-export const textQuery = (git: GitSource, raw: string | null | undefined, path: string, sha: string) =>
-  queryOptions({ queryKey: gitKey(git, "text", sha), queryFn: () => readText(git, raw, path, sha), staleTime: Infinity, gcTime: 10 * 60_000, retry: 1, enabled: sha !== "" });
+export const textQuery = (
+  git: GitSource,
+  raw: string | null | undefined,
+  path: string,
+  sha: string,
+) =>
+  queryOptions({
+    queryKey: gitKey(git, "text", sha),
+    queryFn: () => readText(git, raw, path, sha),
+    staleTime: Infinity,
+    gcTime: 10 * 60_000,
+    retry: 1,
+    enabled: sha !== "",
+  });
 
 /** What a Git LFS pointer says of the file it stands for, or null when the text is not one. */
 export function lfsOf(text: string): { oid: string; size: number } | null {
@@ -34,7 +69,8 @@ export function lfsOf(text: string): { oid: string; size: number } | null {
 const IMAGES = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "ico", "bmp"]);
 
 /** Whether a file can be shown as a picture. */
-export const isImage = (path: string): boolean => IMAGES.has(path.slice(path.lastIndexOf(".") + 1).toLowerCase());
+export const isImage = (path: string): boolean =>
+  IMAGES.has(path.slice(path.lastIndexOf(".") + 1).toLowerCase());
 
 export const SHOW_MAX = 1024 * 1024;
 

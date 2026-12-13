@@ -10,7 +10,11 @@ async function layoutShift(page: Page): Promise<number> {
       new Promise<number>((done) => {
         let total = 0;
         new PerformanceObserver((list) => {
-          for (const e of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[]) if (!e.hadRecentInput) total += e.value;
+          for (const e of list.getEntries() as (PerformanceEntry & {
+            value: number;
+            hadRecentInput: boolean;
+          })[])
+            if (!e.hadRecentInput) total += e.value;
         }).observe({ type: "layout-shift", buffered: true });
         setTimeout(() => done(total), 500);
       }),
@@ -19,14 +23,27 @@ async function layoutShift(page: Page): Promise<number> {
 
 async function built(page: Page, repo: string) {
   await page.goto(`/gh/${repo}`);
-  await expect.poll(async () => (await sql("SELECT report_at FROM repositories WHERE id = $1", [repo]))[0]?.report_at ?? null, { timeout: 30_000 }).not.toBeNull();
+  await expect
+    .poll(
+      async () =>
+        (await sql("SELECT report_at FROM repositories WHERE id = $1", [repo]))[0]?.report_at ??
+        null,
+      { timeout: 30_000 },
+    )
+    .not.toBeNull();
 }
 
-test("a Profile draws GitHub's facts, streams its numbers in, and never names private work to someone else", async ({ page, context }) => {
+test("a Profile draws GitHub's facts, streams its numbers in, and never names private work to someone else", async ({
+  page,
+  context,
+}) => {
   await signInAs(context, "bob");
   await page.goto("/u/alice");
   await expect(page.getByRole("heading", { level: 2, name: "Alice Example" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "acme / ownership" })).toHaveAttribute("href", "/u/alice/acme/ownership");
+  await expect(page.getByRole("link", { name: "acme / ownership" })).toHaveAttribute(
+    "href",
+    "/u/alice/acme/ownership",
+  );
   await expect(page.getByRole("link", { name: "alice / dots" })).toBeVisible();
   await expect(page.locator("body")).not.toContainText("private-thing");
   await page.waitForLoadState("networkidle");
@@ -40,22 +57,35 @@ test("a Profile draws GitHub's facts, streams its numbers in, and never names pr
 });
 
 test("a link preview gets the whole Profile in the page, with its title", async ({ request }) => {
-  const html = await (await request.get("/u/alice", { headers: { "user-agent": "Twitterbot/1.0" } })).text();
-  expect(html).toContain('<meta property="og:title" content="Alice Example (@alice) on commitscape"/>');
+  const html = await (
+    await request.get("/u/alice", { headers: { "user-agent": "Twitterbot/1.0" } })
+  ).text();
+  expect(html).toContain(
+    '<meta property="og:title" content="Alice Example (@alice) on commitscape"/>',
+  );
   expect(html).toContain("pull requests merged");
 });
 
-test("an unknown name, an organization, and a name that cannot be a login each say so", async ({ page }) => {
+test("an unknown name, an organization, and a name that cannot be a login each say so", async ({
+  page,
+}) => {
   await page.goto("/u/nobody-at-all");
-  await expect(page.getByText("GitHub has no person by that name. Check its spelling, or search for them.")).toBeVisible();
+  await expect(
+    page.getByText("GitHub has no person by that name. Check its spelling, or search for them."),
+  ).toBeVisible();
   await page.goto("/u/acme");
   await expect(page.getByText(/is an organisation$/)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open the organisation" })).toHaveAttribute("href", "/org/acme");
+  await expect(page.getByRole("link", { name: "Open the organisation" })).toHaveAttribute(
+    "href",
+    "/org/acme",
+  );
   await page.goto("/u/-bad-");
   await expect(page.getByText("That is not a GitHub username", { exact: true })).toBeVisible();
 });
 
-test("the Site's front door opens the dashboard, whose search takes a person or a repository", async ({ page }) => {
+test("the Site's front door opens the dashboard, whose search takes a person or a repository", async ({
+  page,
+}) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/dashboard$/);
   const search = async (text: string, option: RegExp) => {
@@ -72,12 +102,17 @@ test("the Site's front door opens the dashboard, whose search takes a person or 
   await expect(page).toHaveURL(/\/gh\/acme\/ownership$/);
 });
 
-test("the engine's numbers stream into the Profile once the repository is read, and Surviving Lines are counted", async ({ page, context }) => {
+test("the engine's numbers stream into the Profile once the repository is read, and Surviving Lines are counted", async ({
+  page,
+  context,
+}) => {
   await signInAs(context, "alice");
   await built(page, "acme/ownership");
   await page.goto("/u/alice");
   await expect(page.getByRole("link", { name: "acme / ownership" })).toBeVisible();
-  await expect(page.locator('dt:has-text("Surviving Lines") + dd')).toHaveText(/^\d/, { timeout: 30_000 });
+  await expect(page.locator('dt:has-text("Surviving Lines") + dd')).toHaveText(/^\d/, {
+    timeout: 30_000,
+  });
 });
 
 test("you in this repository, and a repository never read says so", async ({ page }) => {
@@ -86,10 +121,15 @@ test("you in this repository, and a repository never read says so", async ({ pag
   await expect(page.getByText("Alice Example", { exact: true }).first()).toBeVisible();
   await page.goto("/u/alice/acme/never-read");
   await expect(page.getByText("GitHub shows no repository called acme/never-read")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Alice Example’s Profile" })).toHaveAttribute("href", "/u/alice");
+  await expect(page.getByRole("link", { name: "Alice Example’s Profile" })).toHaveAttribute(
+    "href",
+    "/u/alice",
+  );
 });
 
-test("a Profile's Archetype Card is served, and an Achievement not reached has none", async ({ request }) => {
+test("a Profile's Archetype Card is served, and an Achievement not reached has none", async ({
+  request,
+}) => {
   const card = await request.get("/api/cards/u/alice/archetype.svg");
   expect(card.status()).toBe(200);
   expect((await request.get("/api/cards/u/alice/achievement-star-10k.svg")).status()).toBe(404);

@@ -92,37 +92,33 @@ async function stored(kept: boolean, head = sha("a")) {
   const prefix = `git/gh/acme/rocket${made++}`;
   const engine = fakeEngine(insightOf);
   const deps = await testDeps({ engine });
-  await deps.db
-    .insert(repositories)
-    .values({
-      id: "acme/rocket",
-      owner: "acme",
-      name: "rocket",
-      githubId: 1,
-      status: "ok",
-      isPrivate: false,
-      factsAt: now(),
-      reportKey: "reports/gh/acme/rocket/b1",
-      reportAt: 500,
-    });
-  await deps.db
-    .insert(repoGit)
-    .values({
-      repoId: "acme/rocket",
-      prefix,
-      buildId: "b1",
-      builtAt: ANCHOR,
-      head: sha("b"),
-      branch: "main",
-      branches: 1,
-      tags: 0,
-      files: 4,
-      stored: 0,
-      pulls: 1,
-      bytes: 10,
-      logged: 8,
-      complete: true,
-    });
+  await deps.db.insert(repositories).values({
+    id: "acme/rocket",
+    owner: "acme",
+    name: "rocket",
+    githubId: 1,
+    status: "ok",
+    isPrivate: false,
+    factsAt: now(),
+    reportKey: "reports/gh/acme/rocket/b1",
+    reportAt: 500,
+  });
+  await deps.db.insert(repoGit).values({
+    repoId: "acme/rocket",
+    prefix,
+    buildId: "b1",
+    builtAt: ANCHOR,
+    head: sha("b"),
+    branch: "main",
+    branches: 1,
+    tags: 0,
+    files: 4,
+    stored: 0,
+    pulls: 1,
+    bytes: 10,
+    logged: 8,
+    complete: true,
+  });
   await packed(
     deps.db,
     await seedIndex(deps.db, "acme/rocket", { ...seed, head }),

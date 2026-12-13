@@ -1,7 +1,27 @@
 import { useContext, useState } from "react";
 import { useSuspenseQueries } from "@tanstack/react-query";
-import { ArrowLeft, BookOpen, CalendarOff, Check, FlaskConical, Flame, Moon, Sunrise, Swords, User, Wrench, type LucideIcon } from "lucide-react";
-import { NOT_IN_REPORT, OVERVIEW_TOP, type Overview, type People, type Person as Data, type RiskPerson } from "@commitscape/data";
+import {
+  ArrowLeft,
+  BookOpen,
+  CalendarOff,
+  Check,
+  FlaskConical,
+  Flame,
+  Moon,
+  Sunrise,
+  Swords,
+  User,
+  Wrench,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  NOT_IN_REPORT,
+  OVERVIEW_TOP,
+  type Overview,
+  type People,
+  type Person as Data,
+  type RiskPerson,
+} from "@commitscape/data";
 import { kindColour, kindWord, type Maybe } from "../story/kinds";
 import { copyText } from "../clipboard";
 import { dataQuery, StaleContext, useLazyData, useSource } from "../data";
@@ -9,13 +29,35 @@ import { compact, date, grouped } from "../format";
 import { AreaCell, Avatar, Badge, Delta, Fact, FileCell, Legend, cx } from "../sheet/atoms";
 import { HeatScale } from "../sheet/chart";
 import { Button, MoreLink } from "../sheet/controls";
-import { Cell, Col, Hero, Ledger, RuleH, RuleV, Rows, SecHead, Section, Sheet, Th, Tr } from "../sheet/layout";
+import {
+  Cell,
+  Col,
+  Hero,
+  Ledger,
+  RuleH,
+  RuleV,
+  Rows,
+  SecHead,
+  Section,
+  Sheet,
+  Th,
+  Tr,
+} from "../sheet/layout";
 import { SectionState, Skel, SkelRows } from "../sheet/states";
 import { roleTone } from "../sheet/tones";
 import { Calendar } from "../story/Calendar";
 import { useIsYou, useRepo } from "../story/context";
 import { OneLine, Readings, ShareList, type ShareItem } from "../story/parts";
-import { ago, median, offsetWords, points, shortDay, span, WEEKDAY_NAMES, longestRun } from "../story/time";
+import {
+  ago,
+  median,
+  offsetWords,
+  points,
+  shortDay,
+  span,
+  WEEKDAY_NAMES,
+  longestRun,
+} from "../story/time";
 import { WeekGrid } from "../story/Week";
 import { type ScreenProps } from "./props";
 import { useReload } from "./reload";
@@ -32,11 +74,25 @@ export function Person({ params, go, meta, id }: ScreenProps & { id: number }) {
   const stale = useContext(StaleContext);
   const reload = useReload();
   const whole = params.window !== "all" || params.from !== undefined || params.to !== undefined;
-  const [q, inWindow, wider] = useSuspenseQueries({ queries: [dataQuery<Data>(source, "/api/person", { ...params, id }), dataQuery<People>(source, "/api/people", params), ...(whole ? [dataQuery<People>(source, "/api/people", { window: "all" })] : [])] });
+  const [q, inWindow, wider] = useSuspenseQueries({
+    queries: [
+      dataQuery<Data>(source, "/api/person", { ...params, id }),
+      dataQuery<People>(source, "/api/people", params),
+      ...(whole ? [dataQuery<People>(source, "/api/people", { window: "all" })] : []),
+    ],
+  });
   const people = { data: inWindow.data.data };
   const ever = { data: (wider ?? inWindow).data.data };
-  const risk = useLazyData<RiskPerson>("/api/risk/person", { window: params.window, from: params.from, to: params.to, id });
-  const overview = useLazyData<Maybe<Overview, "before">>("/api/overview", { ...params, top: OVERVIEW_TOP });
+  const risk = useLazyData<RiskPerson>("/api/risk/person", {
+    window: params.window,
+    from: params.from,
+    to: params.to,
+    id,
+  });
+  const overview = useLazyData<Maybe<Overview, "before">>("/api/overview", {
+    ...params,
+    top: OVERVIEW_TOP,
+  });
   const back = (
     <Button size="sm" variant="ghost" icon={ArrowLeft} onClick={() => go({ id: undefined })}>
       Everyone
@@ -50,7 +106,18 @@ export function Person({ params, go, meta, id }: ScreenProps & { id: number }) {
         <Section last>
           <div className="flex w-full flex-col gap-4">
             <span>{back}</span>
-            <SectionState kind={missing ? "empty" : "error"} icon={missing ? User : undefined} title={missing ? "Not kept for this Window" : "This person did not load"} text={missing ? "The Report keeps each Window's detail for the people with most commits in it. Try All time, or another person." : (q.data.error ?? undefined)} action={missing ? undefined : { label: "Try again", onClick: reload }} minHeight={260} />
+            <SectionState
+              kind={missing ? "empty" : "error"}
+              icon={missing ? User : undefined}
+              title={missing ? "Not kept for this Window" : "This person did not load"}
+              text={
+                missing
+                  ? "The Report keeps each Window's detail for the people with most commits in it. Try All time, or another person."
+                  : (q.data.error ?? undefined)
+              }
+              action={missing ? undefined : { label: "Try again", onClick: reload }}
+              minHeight={260}
+            />
           </div>
         </Section>
       </Sheet>
@@ -58,11 +125,19 @@ export function Person({ params, go, meta, id }: ScreenProps & { id: number }) {
   }
   const rows = people.data?.people ?? [];
   const rank = rows.findIndex((r) => r.person.id === id);
-  const firstEver = ever.data?.people.find((r) => r.person.id === id)?.first ?? p.row?.first ?? null;
+  const firstEver =
+    ever.data?.people.find((r) => r.person.id === id)?.first ?? p.row?.first ?? null;
   const few = (ever.data?.people.length ?? rows.length) <= 2;
   return (
     <Sheet className={cx("transition-opacity", stale && "opacity-60")}>
-      <Head p={p} rank={rank} of={rows.length} windowCommits={overview.data?.commits ?? null} firstEver={firstEver} anchor={meta.anchor} />
+      <Head
+        p={p}
+        rank={rank}
+        of={rows.length}
+        windowCommits={overview.data?.commits ?? null}
+        firstEver={firstEver}
+        anchor={meta.anchor}
+      />
       <RuleH />
       <Year p={p} overview={overview.data} few={few} />
       <Section>
@@ -101,7 +176,21 @@ export function Person({ params, go, meta, id }: ScreenProps & { id: number }) {
   );
 }
 
-function Head({ p, rank, of, windowCommits, firstEver, anchor }: { p: Plus; rank: number; of: number; windowCommits: number | null; firstEver: number | null; anchor: number }) {
+function Head({
+  p,
+  rank,
+  of,
+  windowCommits,
+  firstEver,
+  anchor,
+}: {
+  p: Plus;
+  rank: number;
+  of: number;
+  windowCommits: number | null;
+  firstEver: number | null;
+  anchor: number;
+}) {
   const repo = useRepo();
   const isYou = useIsYou();
   const you = isYou(p.person);
@@ -111,7 +200,15 @@ function Head({ p, rank, of, windowCommits, firstEver, anchor }: { p: Plus; rank
   const last = p.last_commit;
   const local = last !== null ? new Date((last + (p.offset ?? 0) * 60) * 1000) : null;
   const identities = p.addresses.length > 0 ? p.addresses.length : (r?.identities ?? 1);
-  const how = p.traits.includes("same_account") ? "merged by GitHub account" : p.traits.includes("same_login") ? "merged by login" : p.traits.includes("same_name") ? "merged by email name" : identities > 1 ? "merged by the .mailmap" : "one address";
+  const how = p.traits.includes("same_account")
+    ? "merged by GitHub account"
+    : p.traits.includes("same_login")
+      ? "merged by login"
+      : p.traits.includes("same_name")
+        ? "merged by email name"
+        : identities > 1
+          ? "merged by the .mailmap"
+          : "one address";
   return (
     <section aria-label="The person" className="flex flex-col gap-6 px-4 py-7 sm:px-sheet-pad">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -123,7 +220,11 @@ function Head({ p, rank, of, windowCommits, firstEver, anchor }: { p: Plus; rank
               {you && <Badge tone="brand">You</Badge>}
             </h1>
             <span className="flex flex-wrap items-center gap-x-2 t-body text-ink-2">
-              {login ? <span>@{login}</span> : <span className="text-ink-3">no GitHub account</span>}
+              {login ? (
+                <span>@{login}</span>
+              ) : (
+                <span className="text-ink-3">no GitHub account</span>
+              )}
               {p.state !== "active" && (
                 <>
                   <span className="text-ink-4">·</span>
@@ -149,17 +250,52 @@ function Head({ p, rank, of, windowCommits, firstEver, anchor }: { p: Plus; rank
       <Readings
         label={`${p.person.name} in five facts`}
         items={[
-          { key: "first", label: "First commit", value: firstEver !== null ? date(firstEver) : "–", sub: firstEver !== null ? `${span(firstEver, anchor)} ago` : undefined },
-          { key: "window", label: "In the Window", value: `${grouped(r?.commits ?? 0)} commits`, sub: of <= 1 ? "the only person" : rank >= 0 && windowCommits ? `#${rank + 1} of ${grouped(of)}, ${Math.round(((r?.commits ?? 0) * 100) / Math.max(1, windowCommits))}% of the commits` : undefined },
-          { key: "last", label: "Last commit", value: last !== null ? ago(last, anchor).replace(/^./, (c) => c.toUpperCase()) : "–", sub: local ? `${WEEKDAY_NAMES[(local.getUTCDay() + 6) % 7]} at ${String(local.getUTCHours()).padStart(2, "0")}:${String(local.getUTCMinutes()).padStart(2, "0")}${p.offset !== undefined && p.offset !== null ? ", their time" : " UTC"}` : undefined },
-          { key: "ids", label: "Identities", value: `${grouped(identities)} ${identities === 1 ? "address" : "addresses"}`, sub: how },
+          {
+            key: "first",
+            label: "First commit",
+            value: firstEver !== null ? date(firstEver) : "–",
+            sub: firstEver !== null ? `${span(firstEver, anchor)} ago` : undefined,
+          },
+          {
+            key: "window",
+            label: "In the Window",
+            value: `${grouped(r?.commits ?? 0)} commits`,
+            sub:
+              of <= 1
+                ? "the only person"
+                : rank >= 0 && windowCommits
+                  ? `#${rank + 1} of ${grouped(of)}, ${Math.round(((r?.commits ?? 0) * 100) / Math.max(1, windowCommits))}% of the commits`
+                  : undefined,
+          },
+          {
+            key: "last",
+            label: "Last commit",
+            value: last !== null ? ago(last, anchor).replace(/^./, (c) => c.toUpperCase()) : "–",
+            sub: local
+              ? `${WEEKDAY_NAMES[(local.getUTCDay() + 6) % 7]} at ${String(local.getUTCHours()).padStart(2, "0")}:${String(local.getUTCMinutes()).padStart(2, "0")}${p.offset !== undefined && p.offset !== null ? ", their time" : " UTC"}`
+              : undefined,
+          },
+          {
+            key: "ids",
+            label: "Identities",
+            value: `${grouped(identities)} ${identities === 1 ? "address" : "addresses"}`,
+            sub: how,
+          },
         ]}
       />
     </section>
   );
 }
 
-function Year({ p, overview, few }: { p: Plus; overview: Maybe<Overview, "before"> | null; few: boolean }) {
+function Year({
+  p,
+  overview,
+  few,
+}: {
+  p: Plus;
+  overview: Maybe<Overview, "before"> | null;
+  few: boolean;
+}) {
   const r = p.row;
   const cut = Math.max(0, p.days.length - YEAR_DAYS);
   const days = p.days.slice(cut);
@@ -168,33 +304,95 @@ function Year({ p, overview, few }: { p: Plus; overview: Maybe<Overview, "before
   const max = Math.max(0, ...days);
   const busiest = days.indexOf(max);
   const active = days.filter((n) => n > 0);
-  const weeks = new Set(days.flatMap((n, i) => (n > 0 ? [Math.floor((first + i + 3) / 7)] : []))).size;
+  const weeks = new Set(days.flatMap((n, i) => (n > 0 ? [Math.floor((first + i + 3) / 7)] : [])))
+    .size;
   const allWeeks = Math.ceil(days.length / 7);
   const share = overview && overview.commits > 0 && r ? r.commits / overview.commits : null;
   const before = overview?.before;
-  const was = before && before.commits > 0 ? (before.people.find((x) => x.person.id === p.person.id)?.commits ?? 0) / before.commits : null;
+  const was =
+    before && before.commits > 0
+      ? (before.people.find((x) => x.person.id === p.person.id)?.commits ?? 0) / before.commits
+      : null;
   return (
     <Hero
       ledger={
         <Ledger
           label="Commits in the Window"
           figure={grouped(r?.commits ?? 0)}
-          below={!few && share !== null && was !== null ? <Delta value={points(share, was)} unit=" pts" against="of all, on the span before" /> : undefined}
+          below={
+            !few && share !== null && was !== null ? (
+              <Delta value={points(share, was)} unit=" pts" against="of all, on the span before" />
+            ) : undefined
+          }
           rows={[
-            { label: "Active days", value: grouped(r?.active_days ?? active.length), aux: `of ${grouped(p.days.length)}` },
-            { label: "Longest streak", value: p.longest_streak ? `${grouped(p.longest_streak)} ${p.longest_streak === 1 ? "day" : "days"}` : "–", aux: run && run.days > 1 ? `${shortDay(run.from * DAY)}–${shortDay((run.from + run.days - 1) * DAY)}` : undefined },
-            ...(r && r.lines_added !== null ? [{ label: "Lines added", value: compact(r.lines_added) }, { label: "Lines removed", value: compact(r.lines_removed ?? 0) }] : []),
+            {
+              label: "Active days",
+              value: grouped(r?.active_days ?? active.length),
+              aux: `of ${grouped(p.days.length)}`,
+            },
+            {
+              label: "Longest streak",
+              value: p.longest_streak
+                ? `${grouped(p.longest_streak)} ${p.longest_streak === 1 ? "day" : "days"}`
+                : "–",
+              aux:
+                run && run.days > 1
+                  ? `${shortDay(run.from * DAY)}–${shortDay((run.from + run.days - 1) * DAY)}`
+                  : undefined,
+            },
+            ...(r && r.lines_added !== null
+              ? [
+                  { label: "Lines added", value: compact(r.lines_added) },
+                  { label: "Lines removed", value: compact(r.lines_removed ?? 0) },
+                ]
+              : []),
           ]}
         />
       }
-      head={<SecHead title="Their year, a square a day" sub={cut > 0 ? "Their commits on the Mainline in the last 53 weeks of the Window." : "Their commits on the Mainline in the Window."} />}
-      chart={max > 0 ? <Calendar firstDay={first} days={days} label="Commits a day" streak={run && run.from >= first ? run : null} /> : <SectionState title="No commits in this Window" text="Choose a longer Window to see their days." minHeight={150} />}
+      head={
+        <SecHead
+          title="Their year, a square a day"
+          sub={
+            cut > 0
+              ? "Their commits on the Mainline in the last 53 weeks of the Window."
+              : "Their commits on the Mainline in the Window."
+          }
+        />
+      }
+      chart={
+        max > 0 ? (
+          <Calendar
+            firstDay={first}
+            days={days}
+            label="Commits a day"
+            streak={run && run.from >= first ? run : null}
+          />
+        ) : (
+          <SectionState
+            title="No commits in this Window"
+            text="Choose a longer Window to see their days."
+            minHeight={150}
+          />
+        )
+      }
       foot={
         max > 0 ? (
           <>
-            <Fact label="Busiest day" value={grouped(max)} aux={shortDay((first + busiest) * DAY)} />
-            <Fact label="A typical active day" value={grouped(Math.round(median(active)))} aux={Math.round(median(active)) === 1 ? "commit" : "commits"} />
-            <Fact label="Weeks with a commit" value={grouped(weeks)} aux={`of ${grouped(allWeeks)}`} />
+            <Fact
+              label="Busiest day"
+              value={grouped(max)}
+              aux={shortDay((first + busiest) * DAY)}
+            />
+            <Fact
+              label="A typical active day"
+              value={grouped(Math.round(median(active)))}
+              aux={Math.round(median(active)) === 1 ? "commit" : "commits"}
+            />
+            <Fact
+              label="Weeks with a commit"
+              value={grouped(weeks)}
+              aux={`of ${grouped(allWeeks)}`}
+            />
           </>
         ) : undefined
       }
@@ -207,20 +405,44 @@ function Week({ p }: { p: Plus }) {
   const total = p.week.flat().reduce((a, b) => a + b, 0);
   return (
     <div className="flex flex-col gap-5">
-      <SecHead title="Their week" sub={`Their commits at the hour they made them, on their own clock${p.offset !== undefined && p.offset !== null ? `, ${offsetWords(p.offset)}` : ""}.`} />
-      {total === 0 ? <SectionState title="No commits in this Window" minHeight={200} /> : <WeekGrid week={p.week} label="Their commits by weekday and hour" cell={18} inline />}
+      <SecHead
+        title="Their week"
+        sub={`Their commits at the hour they made them, on their own clock${p.offset !== undefined && p.offset !== null ? `, ${offsetWords(p.offset)}` : ""}.`}
+      />
+      {total === 0 ? (
+        <SectionState title="No commits in this Window" minHeight={200} />
+      ) : (
+        <WeekGrid week={p.week} label="Their commits by weekday and hour" cell={18} inline />
+      )}
     </div>
   );
 }
 
-const HABITS: Record<string, { title: (high: boolean) => string; rule: string; icon: LucideIcon }> = {
-  early: { title: () => "Starts early", rule: "Days whose first commit is before 09:00 on their clock", icon: Sunrise },
-  late: { title: () => "Night owl", rule: "Commits between 22:00 and 05:00 on their clock", icon: Moon },
-  weekends: { title: (high) => (high ? "Works weekends" : "Weekends off"), rule: "Commits on Saturday or Sunday", icon: CalendarOff },
-  tests: { title: () => "Tests with the code", rule: "Code commits that also change a test", icon: FlaskConical },
-  fixes: { title: () => "Finisher", rule: "Fix commits", icon: Wrench },
-  docs: { title: () => "Writes the docs", rule: "Commits that change the docs", icon: BookOpen },
-};
+const HABITS: Record<string, { title: (high: boolean) => string; rule: string; icon: LucideIcon }> =
+  {
+    early: {
+      title: () => "Starts early",
+      rule: "Days whose first commit is before 09:00 on their clock",
+      icon: Sunrise,
+    },
+    late: {
+      title: () => "Night owl",
+      rule: "Commits between 22:00 and 05:00 on their clock",
+      icon: Moon,
+    },
+    weekends: {
+      title: (high) => (high ? "Works weekends" : "Weekends off"),
+      rule: "Commits on Saturday or Sunday",
+      icon: CalendarOff,
+    },
+    tests: {
+      title: () => "Tests with the code",
+      rule: "Code commits that also change a test",
+      icon: FlaskConical,
+    },
+    fixes: { title: () => "Finisher", rule: "Fix commits", icon: Wrench },
+    docs: { title: () => "Writes the docs", rule: "Commits that change the docs", icon: BookOpen },
+  };
 
 const TRAIT_WORDS: Record<string, string> = {
   same_name: "Addresses joined because they share a name.",
@@ -232,10 +454,19 @@ const TRAIT_WORDS: Record<string, string> = {
 
 function Traits({ p, few }: { p: Plus; few: boolean }) {
   const habits = (p.habits ?? []).filter((h) => h.of >= 5 && HABITS[h.id]);
-  const picked = [...habits].sort((a, b) => Math.abs(b.value - b.everyone) - Math.abs(a.value - a.everyone)).slice(0, 4);
+  const picked = [...habits]
+    .sort((a, b) => Math.abs(b.value - b.everyone) - Math.abs(a.value - a.everyone))
+    .slice(0, 4);
   return (
     <div className="flex flex-col gap-5">
-      <SecHead title="Traits" sub={few ? "How they work, each with its rule." : "What sets their work apart, each with its rule."} />
+      <SecHead
+        title="Traits"
+        sub={
+          few
+            ? "How they work, each with its rule."
+            : "What sets their work apart, each with its rule."
+        }
+      />
       {picked.length === 0 ? (
         p.traits.length > 0 ? (
           <Rows label="Traits">
@@ -246,7 +477,11 @@ function Traits({ p, few }: { p: Plus; few: boolean }) {
             ))}
           </Rows>
         ) : (
-          <SectionState title="Not enough commits yet" text="Traits need a few commits in the Window to say anything." minHeight={180} />
+          <SectionState
+            title="Not enough commits yet"
+            text="Traits need a few commits in the Window to say anything."
+            minHeight={180}
+          />
         )
       ) : (
         <Rows label="Traits">
@@ -256,7 +491,10 @@ function Traits({ p, few }: { p: Plus; few: boolean }) {
             const high = h.value >= h.everyone;
             return (
               <div key={h.id} className="flex min-h-[57px] items-center gap-3 py-2">
-                <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-md bg-sunken text-ink-3">
+                <span
+                  aria-hidden
+                  className="flex size-9 shrink-0 items-center justify-center rounded-md bg-sunken text-ink-3"
+                >
                   <spec.icon size={18} strokeWidth={1.6} />
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col">
@@ -266,7 +504,10 @@ function Traits({ p, few }: { p: Plus; few: boolean }) {
                     {few ? "." : `, against ${Math.round(h.everyone * 100)}% for everyone.`}
                   </span>
                 </span>
-                <span className="t-figure-m text-ink" title={`${grouped(h.count)} of ${grouped(h.of)}`}>
+                <span
+                  className="t-figure-m text-ink"
+                  title={`${grouped(h.count)} of ${grouped(h.of)}`}
+                >
                   {Math.round(h.value * 100)}%
                 </span>
               </div>
@@ -281,7 +522,11 @@ function Traits({ p, few }: { p: Plus; few: boolean }) {
 const AREAS_SHOWN = 6;
 
 function Areas({ p, risk, loading }: { p: Plus; risk: RiskPerson | null; loading: boolean }) {
-  const folders = risk ? [...risk.folders].sort((a, b) => b.theirs - a.theirs).map((f) => ({ folder: f.folder, theirs: f.theirs, all: f.commits, alone: f.alone })) : p.areas.map((a) => ({ folder: a.folder, theirs: a.theirs, all: a.all, alone: true }));
+  const folders = risk
+    ? [...risk.folders]
+        .sort((a, b) => b.theirs - a.theirs)
+        .map((f) => ({ folder: f.folder, theirs: f.theirs, all: f.commits, alone: f.alone }))
+    : p.areas.map((a) => ({ folder: a.folder, theirs: a.theirs, all: a.all, alone: true }));
   const shown = folders.slice(0, AREAS_SHOWN);
   const rest = folders.slice(shown.length);
   const max = Math.max(1, ...shown.map((f) => f.all));
@@ -302,7 +547,11 @@ function Areas({ p, risk, loading }: { p: Plus; risk: RiskPerson | null; loading
       {loading && folders.length === 0 ? (
         <SkelRows n={5} avatar={false} />
       ) : folders.length === 0 ? (
-        <SectionState title="No Areas in this Window" text="Areas are the folders a person works in most." minHeight={180} />
+        <SectionState
+          title="No Areas in this Window"
+          text="Areas are the folders a person works in most."
+          minHeight={180}
+        />
       ) : (
         <div className="flex flex-col">
           <Th>
@@ -326,8 +575,14 @@ function Areas({ p, risk, loading }: { p: Plus; risk: RiskPerson | null; loading
                   <AreaCell path={f.folder} />
                 </Cell>
                 <Cell grow>
-                  <span className="relative block h-1.5 rounded-full bg-(--data-past)" style={{ width: `${(f.all * 100) / max}%` }}>
-                    <span className="absolute inset-y-0 left-0 rounded-full bg-data" style={{ width: `${(f.theirs * 100) / Math.max(1, f.all)}%`, minWidth: 3 }} />
+                  <span
+                    className="relative block h-1.5 rounded-full bg-(--data-past)"
+                    style={{ width: `${(f.all * 100) / max}%` }}
+                  >
+                    <span
+                      className="absolute inset-y-0 left-0 rounded-full bg-data"
+                      style={{ width: `${(f.theirs * 100) / Math.max(1, f.all)}%`, minWidth: 3 }}
+                    />
                   </span>
                 </Cell>
                 <Cell w={48} num className="t-body font-medium text-ink">
@@ -338,7 +593,9 @@ function Areas({ p, risk, loading }: { p: Plus; risk: RiskPerson | null; loading
                 </Cell>
                 <Cell w={96} num className="gap-2">
                   {f.alone && <Badge tone="active">Island</Badge>}
-                  <span className="t-body text-ink-3">{Math.round((f.theirs * 100) / Math.max(1, f.all))}%</span>
+                  <span className="t-body text-ink-3">
+                    {Math.round((f.theirs * 100) / Math.max(1, f.all))}%
+                  </span>
                 </Cell>
               </Tr>
             ))}
@@ -347,7 +604,8 @@ function Areas({ p, risk, loading }: { p: Plus; risk: RiskPerson | null; loading
             <>
               <RuleH />
               <span className="flex min-h-9 items-center px-2 t-small text-ink-3">
-                {grouped(rest.length)} more {rest.length === 1 ? "Area" : "Areas"}, {grouped(rest.reduce((s, f) => s + f.theirs, 0))} commits
+                {grouped(rest.length)} more {rest.length === 1 ? "Area" : "Areas"},{" "}
+                {grouped(rest.reduce((s, f) => s + f.theirs, 0))} commits
               </span>
             </>
           )}
@@ -360,15 +618,24 @@ function Areas({ p, risk, loading }: { p: Plus; risk: RiskPerson | null; loading
 function Holds({ risk, onRisk }: { risk: RiskPerson | null; onRisk: () => void }) {
   const hot = risk?.hotspots.filter((h) => h.share >= 0.3) ?? [];
   const islands = risk?.folders.filter((f) => f.alone) ?? [];
-  const items = [...hot.slice(0, 2).map((h) => ({ kind: "hot" as const, key: h.path, h })), ...islands.slice(0, 1).map((f) => ({ kind: "island" as const, key: f.folder, f }))];
+  const items = [
+    ...hot.slice(0, 2).map((h) => ({ kind: "hot" as const, key: h.path, h })),
+    ...islands.slice(0, 1).map((f) => ({ kind: "island" as const, key: f.folder, f })),
+  ];
   const more = hot.length + islands.length - items.length;
   return (
     <div className="flex flex-col gap-4">
-      <SecHead title="What they hold" sub="Code where they are the main owner." right={<MoreLink onClick={onRisk}>Risk</MoreLink>} />
+      <SecHead
+        title="What they hold"
+        sub="Code where they are the main owner."
+        right={<MoreLink onClick={onRisk}>Risk</MoreLink>}
+      />
       {risk === null ? (
         <SkelRows n={3} avatar={false} />
       ) : items.length === 0 ? (
-        <OneLine icon={Flame}>They are not the main owner of a Hotspot or the one holder of an Area.</OneLine>
+        <OneLine icon={Flame}>
+          They are not the main owner of a Hotspot or the one holder of an Area.
+        </OneLine>
       ) : (
         <>
           <Rows label="What they hold">
@@ -399,7 +666,9 @@ function Holds({ risk, onRisk }: { risk: RiskPerson | null; onRisk: () => void }
               ),
             )}
           </Rows>
-          {more > 0 && <span className="px-2 t-small text-ink-3">{grouped(more)} more Hotspots and Areas</span>}
+          {more > 0 && (
+            <span className="px-2 t-small text-ink-3">{grouped(more)} more Hotspots and Areas</span>
+          )}
         </>
       )}
     </div>
@@ -421,10 +690,29 @@ function IfLeft({ risk }: { risk: RiskPerson | null }) {
           <span className="t-small text-ink-3">Today</span>
           <span className="t-figure-m text-ink">{Math.round(now * 100)}%</span>
         </span>
-        <svg viewBox="0 0 200 12" className="h-3 min-w-0 flex-1" preserveAspectRatio="none" aria-hidden>
+        <svg
+          viewBox="0 0 200 12"
+          className="h-3 min-w-0 flex-1"
+          preserveAspectRatio="none"
+          aria-hidden
+        >
           <line x1={0} x2={200} y1={6} y2={6} stroke="var(--track)" strokeWidth={2} />
-          <line x1={now * 200} x2={after * 200} y1={6} y2={6} stroke="var(--presence-gone)" strokeWidth={2} />
-          <circle cx={Math.max(4, now * 200)} cy={6} r={3.5} fill="var(--color-bg-page)" stroke="var(--color-text-tertiary)" strokeWidth={1.25} />
+          <line
+            x1={now * 200}
+            x2={after * 200}
+            y1={6}
+            y2={6}
+            stroke="var(--presence-gone)"
+            strokeWidth={2}
+          />
+          <circle
+            cx={Math.max(4, now * 200)}
+            cy={6}
+            r={3.5}
+            fill="var(--color-bg-page)"
+            stroke="var(--color-text-tertiary)"
+            strokeWidth={1.25}
+          />
           <circle cx={Math.min(196, after * 200)} cy={6} r={3.5} fill="var(--presence-gone)" />
         </svg>
         <span className="flex flex-col items-end">
@@ -434,7 +722,9 @@ function IfLeft({ risk }: { risk: RiskPerson | null }) {
       </div>
       <span className="t-small text-ink-3 text-pretty">
         {more > 0 ? `${compact(more)} more lines` : "No more lines"}
-        {risk.files.length > 0 ? `; ${grouped(risk.files.length)} ${risk.files.length === 1 ? "file has" : "files have"} no other author.` : "."}
+        {risk.files.length > 0
+          ? `; ${grouped(risk.files.length)} ${risk.files.length === 1 ? "file has" : "files have"} no other author.`
+          : "."}
       </span>
     </div>
   );
@@ -446,36 +736,91 @@ function Kinds({ p }: { p: Plus }) {
   const kinds = p.kinds ?? [];
   const named = kinds.slice(0, KINDS_SHOWN);
   const rest = kinds.slice(KINDS_SHOWN);
-  const items: ShareItem[] = [...named.map((k) => ({ key: k.kind, label: kindWord(k.kind), value: k.commits, tone: kindColour(k.kind) })), ...(rest.length > 0 ? [{ key: "rest", label: `${grouped(rest.length)} more`, value: rest.reduce((s, k) => s + k.commits, 0), tone: "mist" as const }] : [])];
+  const items: ShareItem[] = [
+    ...named.map((k) => ({
+      key: k.kind,
+      label: kindWord(k.kind),
+      value: k.commits,
+      tone: kindColour(k.kind),
+    })),
+    ...(rest.length > 0
+      ? [
+          {
+            key: "rest",
+            label: `${grouped(rest.length)} more`,
+            value: rest.reduce((s, k) => s + k.commits, 0),
+            tone: "mist" as const,
+          },
+        ]
+      : []),
+  ];
   return (
     <div className="flex flex-col gap-4">
       <SecHead title="What they commit" sub="Their Commit Kinds in the Window." />
-      {p.kinds === undefined ? <SectionState title="Kinds come with the next Build" minHeight={140} /> : items.length === 0 ? <SectionState title="No commits in this Window" minHeight={140} /> : <ShareList items={items} label="Their Commit Kinds" />}
+      {p.kinds === undefined ? (
+        <SectionState title="Kinds come with the next Build" minHeight={140} />
+      ) : items.length === 0 ? (
+        <SectionState title="No commits in this Window" minHeight={140} />
+      ) : (
+        <ShareList items={items} label="Their Commit Kinds" />
+      )}
     </div>
   );
 }
 
-const ROLE_WORDS: Record<string, string> = { code: "Code", test: "Tests", docs: "Docs", ci: "CI", config: "Config", dependencies: "Dependencies", assets: "Assets", generated: "Generated" };
+const ROLE_WORDS: Record<string, string> = {
+  code: "Code",
+  test: "Tests",
+  docs: "Docs",
+  ci: "CI",
+  config: "Config",
+  dependencies: "Dependencies",
+  assets: "Assets",
+  generated: "Generated",
+};
 
 function Roles({ p }: { p: Plus }) {
-  const by = p.roles ? p.roles.map((r) => ({ role: r.role, files: r.files })) : Object.entries(p.lists.work?.by_role ?? {}).map(([role, files]) => ({ role, files }));
-  const items: ShareItem[] = [...by].sort((a, b) => b.files - a.files).map((r) => ({ key: r.role, label: ROLE_WORDS[r.role] ?? r.role, value: r.files, tone: roleTone(r.role) }));
+  const by = p.roles
+    ? p.roles.map((r) => ({ role: r.role, files: r.files }))
+    : Object.entries(p.lists.work?.by_role ?? {}).map(([role, files]) => ({ role, files }));
+  const items: ShareItem[] = [...by]
+    .sort((a, b) => b.files - a.files)
+    .map((r) => ({
+      key: r.role,
+      label: ROLE_WORDS[r.role] ?? r.role,
+      value: r.files,
+      tone: roleTone(r.role),
+    }));
   return (
     <div className="flex flex-col gap-4">
       <SecHead title="Which files" sub="Files they changed, by Role." />
-      {items.length === 0 ? <SectionState title="No files in this Window" minHeight={140} /> : <ShareList items={items} label="Files they changed by Role" />}
+      {items.length === 0 ? (
+        <SectionState title="No files in this Window" minHeight={140} />
+      ) : (
+        <ShareList items={items} label="Files they changed by Role" />
+      )}
     </div>
   );
 }
 
 function Identities({ p }: { p: Plus }) {
   const [copied, setCopied] = useState(false);
-  const how = p.traits.includes("same_account") ? "Merged by GitHub account" : p.traits.includes("same_login") ? "Merged by login" : p.traits.includes("same_name") ? "Merged by the name before the @" : "Joined by the .mailmap";
+  const how = p.traits.includes("same_account")
+    ? "Merged by GitHub account"
+    : p.traits.includes("same_login")
+      ? "Merged by login"
+      : p.traits.includes("same_name")
+        ? "Merged by the name before the @"
+        : "Joined by the .mailmap";
   return (
     <div className="flex flex-col gap-4">
       <SecHead title="Identities" sub="Counted as one person." />
       {p.addresses.length === 0 ? (
-        <OneLine icon={User}>{(p.row?.identities ?? 1) > 1 ? `${grouped(p.row?.identities ?? 0)} addresses, kept private in this Report.` : "One address, kept private in this Report."}</OneLine>
+        <OneLine icon={User}>
+          {(p.row?.identities ?? 1) > 1
+            ? `${grouped(p.row?.identities ?? 0)} addresses, kept private in this Report.`
+            : "One address, kept private in this Report."}
+        </OneLine>
       ) : (
         <>
           <Rows label="Identities">
@@ -485,14 +830,18 @@ function Identities({ p }: { p: Plus }) {
                   <span className="truncate">{a.email}</span>
                 </Cell>
                 <span className="flex items-baseline gap-1 whitespace-nowrap">
-                  <span className="t-body font-medium text-ink tabular-nums">{grouped(a.commits)}</span>
+                  <span className="t-body font-medium text-ink tabular-nums">
+                    {grouped(a.commits)}
+                  </span>
                   <span className="t-small text-ink-3">commits</span>
                 </span>
               </Tr>
             ))}
           </Rows>
           <div className="flex items-center justify-between gap-3 px-2">
-            <span className="t-small text-ink-3">{p.addresses.length > 1 ? how : "One address"}</span>
+            <span className="t-small text-ink-3">
+              {p.addresses.length > 1 ? how : "One address"}
+            </span>
             {p.mailmap !== "" && (
               <Button
                 size="sm"

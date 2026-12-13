@@ -7,7 +7,12 @@ import { SiteError } from "#/server/http";
 import { loginFor, profileDeps, profileViewer } from "#/server/viewer";
 import { sharedWork, shareWork, unshareWork, WorkGateError, workOf } from "#/server/work";
 
-const ask = z.object({ login: z.string().min(1).max(39), from: z.string().length(10), to: z.string().length(10), filter: z.string().max(140).nullable().optional() });
+const ask = z.object({
+  login: z.string().min(1).max(39),
+  from: z.string().length(10),
+  to: z.string().length(10),
+  filter: z.string().max(140).nullable().optional(),
+});
 
 /** A person's Proof of Work for a period, or the sign-in again it needs when it is too big for the Site's shared GitHub allowance. */
 export const getWork = createServerFn({ method: "GET" })
@@ -29,10 +34,16 @@ async function me() {
 
 /** Keeps the signed-in person's Proof of Work as a link, with only the private repositories they chose. */
 export const shareMyWork = createServerFn({ method: "POST" })
-  .validator(ask.extend({ privateRepos: z.array(z.string().max(140)).max(200), counts: z.boolean().optional() }))
+  .validator(
+    ask.extend({
+      privateRepos: z.array(z.string().max(140)).max(200),
+      counts: z.boolean().optional(),
+    }),
+  )
   .handler(async ({ data }) => {
     const who = await me();
-    if (who.login?.toLowerCase() !== data.login.toLowerCase()) throw new SiteError(403, "Only the person themselves can share their Proof of Work.");
+    if (who.login?.toLowerCase() !== data.login.toLowerCase())
+      throw new SiteError(403, "Only the person themselves can share their Proof of Work.");
     const work = await workOf(profileDeps(), profileViewer(getRequest()), data.login, data);
     return { id: await shareWork(db(), who.userId, work, data.privateRepos, data.counts ?? false) };
   });

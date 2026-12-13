@@ -18,7 +18,9 @@ export function useRepo(): RepoFacts | null {
 }
 
 /** Whether a person of the Report is the one looking at it, by their GitHub login. */
-export function useIsYou(): (person: Pick<PersonRef, "id" | "login"> | null | undefined) => boolean {
+export function useIsYou(): (
+  person: Pick<PersonRef, "id" | "login"> | null | undefined,
+) => boolean {
   const viewer = useContext(RepoContext)?.viewer?.toLowerCase() ?? null;
   const logins = useContext(LoginsContext);
   return (person) => {

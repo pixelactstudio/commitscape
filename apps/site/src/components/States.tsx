@@ -52,7 +52,10 @@ export function NotFound() {
       words="It may have moved, or the address may have a typo. Look someone up, or go on from here."
       ways
       aside={
-        <div aria-hidden className="terminal hidden overflow-hidden rounded-xl border border-line shadow-lg lg:block">
+        <div
+          aria-hidden
+          className="terminal hidden overflow-hidden rounded-xl border border-line shadow-lg lg:block"
+        >
           <div className="flex items-center gap-1.5 border-b terminal-line px-4 py-2.5">
             {["close", "min", "max"].map((c) => (
               <span key={c} className={`terminal-${c} size-2.5 rounded-full`} />
@@ -64,7 +67,9 @@ export function NotFound() {
               <span className="terminal-go">$ </span>
               <span>git show {path}</span>
             </div>
-            <div className="terminal-soft">fatal: ambiguous argument '{path}': unknown revision or path not in the working tree.</div>
+            <div className="terminal-soft">
+              fatal: ambiguous argument '{path}': unknown revision or path not in the working tree.
+            </div>
             <div>
               <span className="terminal-go">$ </span>
               <span className="terminal-caret" />
@@ -73,7 +78,9 @@ export function NotFound() {
         </div>
       }
     >
-      <code className="mono w-fit max-w-full rounded-md border border-line bg-sunken px-2.5 py-1 type-caption text-primary [overflow-wrap:anywhere] lg:hidden">{path}</code>
+      <code className="mono w-fit max-w-full rounded-md border border-line bg-sunken px-2.5 py-1 type-caption text-primary [overflow-wrap:anywhere] lg:hidden">
+        {path}
+      </code>
       <div className="w-full max-w-lg pt-1">
         <Lookup label="Look" />
       </div>

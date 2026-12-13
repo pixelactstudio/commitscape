@@ -23,7 +23,13 @@ export function atlasKey(si: number, pack: string, part: AtlasPart): string {
 }
 
 /** Where a Build's pack is kept: under its repository and Stored Index, named by its head and Build, and marked when it is the quick one, published without lines before the whole history is read. */
-export function packKey(repoId: string, si: number, head: string | null, buildId: string, quick: boolean): string {
+export function packKey(
+  repoId: string,
+  si: number,
+  head: string | null,
+  buildId: string,
+  quick: boolean,
+): string {
   return `packs/${repoId}/${si}/${head ?? "empty"}-${buildId}-${quick ? "quick" : "lines"}.pack`;
 }
 
@@ -46,12 +52,19 @@ const gz = (value: unknown) => gzipSync(JSON.stringify(value));
 const gunzipAsync = promisify(gunzip);
 
 /** Stores a gzipped Report's index and, unless the Stored Index answers for it, one R2 object per answer. */
-export async function storeReport(storage: Storage, prefix: string, gzipped: Uint8Array, options: { entries: boolean } = { entries: true }): Promise<{ index: ReportIndex; bytes: number }> {
+export async function storeReport(
+  storage: Storage,
+  prefix: string,
+  gzipped: Uint8Array,
+  options: { entries: boolean } = { entries: true },
+): Promise<{ index: ReportIndex; bytes: number }> {
   const report = JSON.parse(gunzipSync(gzipped).toString("utf8")) as Written;
   const keys = Object.keys(report.data).filter((k) => k !== COMMIT_LIST_KEY);
   const index: ReportIndex = { meta: report.meta, stats: report.stats ?? null, keys };
   let bytes = 0;
-  const writes: [string, Uint8Array][] = options.entries ? keys.map((k) => [entryKey(prefix, k), gz(report.data[k])]) : [];
+  const writes: [string, Uint8Array][] = options.entries
+    ? keys.map((k) => [entryKey(prefix, k), gz(report.data[k])])
+    : [];
   writes.push([`${prefix}/index.json`, gz(index)]);
   for (let i = 0; i < writes.length; i += 16) {
     await Promise.all(
@@ -64,7 +77,10 @@ export async function storeReport(storage: Storage, prefix: string, gzipped: Uin
   return { index, bytes };
 }
 
-const cache = new LRUCache<string, Buffer>({ maxSize: 256 * 1024 * 1024, sizeCalculation: (bytes) => Math.max(1, bytes.length) });
+const cache = new LRUCache<string, Buffer>({
+  maxSize: 256 * 1024 * 1024,
+  sizeCalculation: (bytes) => Math.max(1, bytes.length),
+});
 
 const reading = new Map<string, Promise<Buffer | null>>();
 
@@ -76,7 +92,8 @@ function bytesOf(storage: Storage, key: string): Promise<Buffer | null> {
   const read = (async () => {
     const object = await storage.get(key);
     if (!object) return null;
-    const bytes = object.encoding === "gzip" ? await gunzipAsync(object.body) : Buffer.from(object.body);
+    const bytes =
+      object.encoding === "gzip" ? await gunzipAsync(object.body) : Buffer.from(object.body);
     cache.set(key, bytes);
     return bytes;
   })().finally(() => reading.delete(key));
@@ -95,12 +112,19 @@ export function readIndex(storage: Storage, prefix: string): Promise<ReportIndex
 }
 
 /** A repository's Report meta, stats and the answers stored for it: from its row, where Builds write them, else from the `index.json` that Builds before them stored in R2. */
-export async function reportIndexOf(storage: Storage, row: { reportKey: string | null; reportMeta: Meta | null; reportStats: BuildStats | null }): Promise<ReportIndex | null> {
+export async function reportIndexOf(
+  storage: Storage,
+  row: { reportKey: string | null; reportMeta: Meta | null; reportStats: BuildStats | null },
+): Promise<ReportIndex | null> {
   if (row.reportMeta) return { meta: row.reportMeta, stats: row.reportStats, keys: [] };
   return row.reportKey ? readIndex(storage, row.reportKey) : null;
 }
 
 /** One answer of a stored Report, or null when it was written without it. */
-export function readEntry<T = unknown>(storage: Storage, prefix: string, key: string): Promise<T | null> {
+export function readEntry<T = unknown>(
+  storage: Storage,
+  prefix: string,
+  key: string,
+): Promise<T | null> {
   return readJson<T>(storage, entryKey(prefix, key));
 }

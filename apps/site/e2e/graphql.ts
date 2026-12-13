@@ -5,7 +5,13 @@ const fixtures = resolve(import.meta.dirname, "../../../fixtures");
 
 export function authorOf(name: string, oid: string): string | null {
   try {
-    const email = execFileSync("git", ["-C", resolve(fixtures, name), "log", "-1", "--format=%ae", oid], { encoding: "utf8" }).trim().toLowerCase();
+    const email = execFileSync(
+      "git",
+      ["-C", resolve(fixtures, name), "log", "-1", "--format=%ae", oid],
+      { encoding: "utf8" },
+    )
+      .trim()
+      .toLowerCase();
     if (email.startsWith("alice@")) return "alice";
     if (email.startsWith("bob@")) return "bob";
     if (email.includes("carol@")) return "carol";
@@ -15,8 +21,17 @@ export function authorOf(name: string, oid: string): string | null {
   }
 }
 
-const repo = (nameWithOwner: string, isPrivate = false, language = "Rust") => ({ nameWithOwner, isPrivate, stargazerCount: 42, primaryLanguage: { name: language, color: "#dea584" } });
-const who = (login: string) => ({ __typename: "User", login, avatarUrl: `http://127.0.0.1/${login}.png` });
+const repo = (nameWithOwner: string, isPrivate = false, language = "Rust") => ({
+  nameWithOwner,
+  isPrivate,
+  stargazerCount: 42,
+  primaryLanguage: { name: language, color: "#dea584" },
+});
+const who = (login: string) => ({
+  __typename: "User",
+  login,
+  avatarUrl: `http://127.0.0.1/${login}.png`,
+});
 
 const alice = {
   __typename: "User",
@@ -37,11 +52,34 @@ const alice = {
   closed: { totalCount: 0 },
 };
 
-const bob = { ...alice, login: "bob", databaseId: 1002, name: "Bob Example", avatarUrl: "http://127.0.0.1/bob.png", bio: null, contributionsCollection: { contributionYears: [2026] }, merged: { totalCount: 5 }, open: { totalCount: 0 }, closed: { totalCount: 1 } };
+const bob = {
+  ...alice,
+  login: "bob",
+  databaseId: 1002,
+  name: "Bob Example",
+  avatarUrl: "http://127.0.0.1/bob.png",
+  bio: null,
+  contributionsCollection: { contributionYears: [2026] },
+  merged: { totalCount: 5 },
+  open: { totalCount: 0 },
+  closed: { totalCount: 1 },
+};
 
-const quiet = (login: string, databaseId: number, name: string) => ({ ...bob, login, databaseId, name, avatarUrl: `http://127.0.0.1/${login}.png`, merged: { totalCount: 0 }, open: { totalCount: 0 }, closed: { totalCount: 0 } });
+const quiet = (login: string, databaseId: number, name: string) => ({
+  ...bob,
+  login,
+  databaseId,
+  name,
+  avatarUrl: `http://127.0.0.1/${login}.png`,
+  merged: { totalCount: 0 },
+  open: { totalCount: 0 },
+  closed: { totalCount: 0 },
+});
 
-const QUIET: Record<string, ReturnType<typeof quiet>> = { dana: quiet("dana", 1003, "Dana Example"), erin: quiet("erin", 1004, "Erin Example") };
+const QUIET: Record<string, ReturnType<typeof quiet>> = {
+  dana: quiet("dana", 1003, "Dana Example"),
+  erin: quiet("erin", 1004, "Erin Example"),
+};
 
 const calendar = (year: number, every: number) => {
   const days = [];
@@ -61,11 +99,34 @@ const years: Record<string, unknown> = {
     restrictedContributionsCount: 7,
     contributionCalendar: calendar(2026, 3),
     commitContributionsByRepository: [
-      { repository: repo("acme/ownership", false, "Shell"), contributions: { totalCount: 15 }, latest: { nodes: [{ occurredAt: "2026-09-30T10:00:00Z" }] }, earliest: { nodes: [{ occurredAt: "2026-01-05T10:00:00Z" }] } },
-      { repository: repo("acme/private-thing", true), contributions: { totalCount: 6 }, latest: { nodes: [] }, earliest: { nodes: [] } },
+      {
+        repository: repo("acme/ownership", false, "Shell"),
+        contributions: { totalCount: 15 },
+        latest: { nodes: [{ occurredAt: "2026-09-30T10:00:00Z" }] },
+        earliest: { nodes: [{ occurredAt: "2026-01-05T10:00:00Z" }] },
+      },
+      {
+        repository: repo("acme/private-thing", true),
+        contributions: { totalCount: 6 },
+        latest: { nodes: [] },
+        earliest: { nodes: [] },
+      },
     ],
-    pullRequestReviewContributionsByRepository: [{ repository: repo("acme/ownership", false, "Shell"), contributions: { totalCount: 5, nodes: [{ pullRequest: { author: who("bob") } }, { pullRequest: { author: who("carol") } }] } }],
-    pullRequestContributionsByRepository: [{ repository: repo("acme/ownership", false, "Shell"), contributions: { totalCount: 4 } }],
+    pullRequestReviewContributionsByRepository: [
+      {
+        repository: repo("acme/ownership", false, "Shell"),
+        contributions: {
+          totalCount: 5,
+          nodes: [
+            { pullRequest: { author: who("bob") } },
+            { pullRequest: { author: who("carol") } },
+          ],
+        },
+      },
+    ],
+    pullRequestContributionsByRepository: [
+      { repository: repo("acme/ownership", false, "Shell"), contributions: { totalCount: 4 } },
+    ],
   },
   y2025: {
     totalCommitContributions: 9,
@@ -74,13 +135,29 @@ const years: Record<string, unknown> = {
     totalIssueContributions: 0,
     restrictedContributionsCount: 0,
     contributionCalendar: calendar(2025, 9),
-    commitContributionsByRepository: [{ repository: repo("alice/dots", false, "Shell"), contributions: { totalCount: 9 }, latest: { nodes: [{ occurredAt: "2025-12-20T10:00:00Z" }] }, earliest: { nodes: [{ occurredAt: "2025-02-01T10:00:00Z" }] } }],
+    commitContributionsByRepository: [
+      {
+        repository: repo("alice/dots", false, "Shell"),
+        contributions: { totalCount: 9 },
+        latest: { nodes: [{ occurredAt: "2025-12-20T10:00:00Z" }] },
+        earliest: { nodes: [{ occurredAt: "2025-02-01T10:00:00Z" }] },
+      },
+    ],
     pullRequestReviewContributionsByRepository: [],
     pullRequestContributionsByRepository: [],
   },
 };
 
-const pr = (number: number, state: string, nameWithOwner: string, createdAt: string, mergedAt: string | null, additions: number, deletions: number, isPrivate = false) => ({
+const pr = (
+  number: number,
+  state: string,
+  nameWithOwner: string,
+  createdAt: string,
+  mergedAt: string | null,
+  additions: number,
+  deletions: number,
+  isPrivate = false,
+) => ({
   number,
   title: `Change ${number}`,
   url: `https://github.com/${nameWithOwner}/pull/${number}`,
@@ -95,17 +172,53 @@ const pr = (number: number, state: string, nameWithOwner: string, createdAt: str
 const prs = [
   pr(4, "OPEN", "acme/ownership", "2026-09-20T00:00:00Z", null, 10, 1),
   pr(3, "MERGED", "acme/ownership", "2026-08-01T00:00:00Z", "2026-08-01T03:00:00Z", 120, 20),
-  pr(2, "MERGED", "acme/private-thing", "2026-06-01T00:00:00Z", "2026-06-02T00:00:00Z", 60, 6, true),
+  pr(
+    2,
+    "MERGED",
+    "acme/private-thing",
+    "2026-06-01T00:00:00Z",
+    "2026-06-02T00:00:00Z",
+    60,
+    6,
+    true,
+  ),
   pr(1, "MERGED", "acme/ownership", "2026-03-01T00:00:00Z", "2026-03-01T01:00:00Z", 30, 3),
 ];
 
 function needsFor(requested: string) {
-  if (!requested.includes("review-requested:alice")) return { requested: { nodes: [] }, mine: { nodes: [] } };
+  if (!requested.includes("review-requested:alice"))
+    return { requested: { nodes: [] }, mine: { nodes: [] } };
   const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
   return {
-    requested: { nodes: [{ number: 6, title: "Count the rockets on launch", url: "https://github.com/acme/ownership/pull/6", createdAt: ago(5), updatedAt: ago(2), isDraft: false, repository: { nameWithOwner: "acme/ownership" }, author: { login: "bob" } }] },
+    requested: {
+      nodes: [
+        {
+          number: 6,
+          title: "Count the rockets on launch",
+          url: "https://github.com/acme/ownership/pull/6",
+          createdAt: ago(5),
+          updatedAt: ago(2),
+          isDraft: false,
+          repository: { nameWithOwner: "acme/ownership" },
+          author: { login: "bob" },
+        },
+      ],
+    },
     mine: {
-      nodes: [{ number: 4, title: "Change 4", url: "https://github.com/acme/ownership/pull/4", updatedAt: ago(20), isDraft: false, reviewDecision: "CHANGES_REQUESTED", repository: { nameWithOwner: "acme/ownership" }, latestReviews: { nodes: [{ state: "CHANGES_REQUESTED", submittedAt: ago(20), author: { login: "bob" } }] } }],
+      nodes: [
+        {
+          number: 4,
+          title: "Change 4",
+          url: "https://github.com/acme/ownership/pull/4",
+          updatedAt: ago(20),
+          isDraft: false,
+          reviewDecision: "CHANGES_REQUESTED",
+          repository: { nameWithOwner: "acme/ownership" },
+          latestReviews: {
+            nodes: [{ state: "CHANGES_REQUESTED", submittedAt: ago(20), author: { login: "bob" } }],
+          },
+        },
+      ],
     },
   };
 }
@@ -117,35 +230,121 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
   if (query.includes("w: contributionsCollection(")) {
     const from = String(variables.from ?? "").slice(0, 10);
     const to = String(variables.to ?? "").slice(0, 10);
-    const merged = login === "alice" ? prs.filter((p) => p.mergedAt && p.mergedAt.slice(0, 10) >= from && p.mergedAt.slice(0, 10) <= to).length : 0;
-    const share = login === "alice" ? Math.min(1, (Date.parse(to) - Date.parse(from)) / (365 * 86_400_000)) : 0;
-    const w = { totalCommitContributions: Math.round(21 * share), totalPullRequestReviewContributions: Math.round(5 * share), totalIssueContributions: Math.round(2 * share), restrictedContributionsCount: Math.round(7 * share) };
-    return { data: { user: login === "alice" || login === "bob" || QUIET[login] ? { w } : null, merged: { issueCount: merged } } };
+    const merged =
+      login === "alice"
+        ? prs.filter(
+            (p) => p.mergedAt && p.mergedAt.slice(0, 10) >= from && p.mergedAt.slice(0, 10) <= to,
+          ).length
+        : 0;
+    const share =
+      login === "alice" ? Math.min(1, (Date.parse(to) - Date.parse(from)) / (365 * 86_400_000)) : 0;
+    const w = {
+      totalCommitContributions: Math.round(21 * share),
+      totalPullRequestReviewContributions: Math.round(5 * share),
+      totalIssueContributions: Math.round(2 * share),
+      restrictedContributionsCount: Math.round(7 * share),
+    };
+    return {
+      data: {
+        user: login === "alice" || login === "bob" || QUIET[login] ? { w } : null,
+        merged: { issueCount: merged },
+      },
+    };
   }
   if (query.includes("u0: user(")) {
-    const counts: Record<string, [number, number, number, number]> = { alice: [3, 5, 21, 40], bob: [5, 2, 40, 61], carol: [1, 9, 4, 12] };
+    const counts: Record<string, [number, number, number, number]> = {
+      alice: [3, 5, 21, 40],
+      bob: [5, 2, 40, 61],
+      carol: [1, 9, 4, 12],
+    };
     const data: Record<string, unknown> = {};
     for (const m of query.matchAll(/u(\d+): user\(login: "([^"]+)"\)/g)) {
       const c = counts[(m[2] ?? "").toLowerCase()];
-      data[`u${m[1]}`] = c ? { login: m[2], name: `${m[2]} the tester`, contributionsCollection: { totalCommitContributions: c[2], totalPullRequestReviewContributions: c[1], contributionCalendar: { totalContributions: c[3] } } } : null;
+      data[`u${m[1]}`] = c
+        ? {
+            login: m[2],
+            name: `${m[2]} the tester`,
+            contributionsCollection: {
+              totalCommitContributions: c[2],
+              totalPullRequestReviewContributions: c[1],
+              contributionCalendar: { totalContributions: c[3] },
+            },
+          }
+        : null;
       data[`p${m[1]}`] = { issueCount: c?.[0] ?? 0 };
     }
     return { data };
   }
-  if ((query.includes("pullRequests(first: 50") || query.includes("pullRequests(first: $first")) && String(variables.name ?? "") === "ownership") {
+  if (
+    (query.includes("pullRequests(first: 50") || query.includes("pullRequests(first: $first")) &&
+    String(variables.name ?? "") === "ownership"
+  ) {
     const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
     const who = (login: string) => ({ __typename: "User", login });
-    const node = (number: number, author: string, reviewers: string[], ago: number) => ({ number, title: `Change ${number}`, state: "MERGED", createdAt: day(ago + 1), mergedAt: day(ago), updatedAt: day(ago), additions: 10, deletions: 2, author: who(author), reviews: { nodes: reviewers.map((r) => ({ author: who(r), submittedAt: day(ago) })) } });
-    return { data: { repository: { pullRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [node(4, "bob", ["alice"], 0), node(3, "bob", ["carol"], 0), node(2, "alice", ["bob"], 0), node(1, "carol", [], 0)] } } } };
+    const node = (number: number, author: string, reviewers: string[], ago: number) => ({
+      number,
+      title: `Change ${number}`,
+      state: "MERGED",
+      createdAt: day(ago + 1),
+      mergedAt: day(ago),
+      updatedAt: day(ago),
+      additions: 10,
+      deletions: 2,
+      author: who(author),
+      reviews: { nodes: reviewers.map((r) => ({ author: who(r), submittedAt: day(ago) })) },
+    });
+    return {
+      data: {
+        repository: {
+          pullRequests: {
+            pageInfo: { hasNextPage: false, endCursor: null },
+            nodes: [
+              node(4, "bob", ["alice"], 0),
+              node(3, "bob", ["carol"], 0),
+              node(2, "alice", ["bob"], 0),
+              node(1, "carol", [], 0),
+            ],
+          },
+        },
+      },
+    };
   }
   if (query.includes("repositoryOwner")) {
     if (login === "alice") return { data: { repositoryOwner: alice } };
     if (login === "bob") return { data: { repositoryOwner: bob } };
     if (QUIET[login]) return { data: { repositoryOwner: QUIET[login] } };
-    if (login === "acme") return { data: { repositoryOwner: { __typename: "Organization", login: "acme", databaseId: 2002, name: "Acme", avatarUrl: "http://127.0.0.1/acme.png", description: "Rockets", createdAt: "2018-01-01T00:00:00Z" } } };
-    return { data: { repositoryOwner: null }, errors: [{ type: "NOT_FOUND", message: "Could not resolve to a User" }] };
+    if (login === "acme")
+      return {
+        data: {
+          repositoryOwner: {
+            __typename: "Organization",
+            login: "acme",
+            databaseId: 2002,
+            name: "Acme",
+            avatarUrl: "http://127.0.0.1/acme.png",
+            description: "Rockets",
+            createdAt: "2018-01-01T00:00:00Z",
+          },
+        },
+      };
+    return {
+      data: { repositoryOwner: null },
+      errors: [{ type: "NOT_FOUND", message: "Could not resolve to a User" }],
+    };
   }
-  if (query.includes("blame(path: $path)")) return { data: { repository: { object: blameOf(String(variables.owner ?? ""), String(variables.name ?? ""), String(variables.oid ?? ""), String(variables.path ?? "")) } } };
+  if (query.includes("blame(path: $path)"))
+    return {
+      data: {
+        repository: {
+          object: blameOf(
+            String(variables.owner ?? ""),
+            String(variables.name ?? ""),
+            String(variables.oid ?? ""),
+            String(variables.path ?? ""),
+          ),
+        },
+      },
+    };
   if (query.includes("repository(owner: $owner, name: $name)")) {
     const name = String(variables.name ?? "");
     const fields: Record<string, unknown> = {};
@@ -159,18 +358,79 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
     const q = String(variables.q ?? "");
     const [, from = "", to = ""] = /(?:created|merged):(\S+)\.\.(\S+)/.exec(q) ?? [];
     const merged = q.includes("is:merged");
-    const at = (p: (typeof prs)[number]) => (merged ? (p.mergedAt ?? "") : p.createdAt).slice(0, 10);
-    const inside = q.includes("author:alice") ? prs.filter((p) => (!merged || p.mergedAt) && at(p) >= from && at(p) <= to) : [];
-    return { data: { search: { issueCount: inside.length, pageInfo: { hasNextPage: false, endCursor: null }, nodes: inside } } };
+    const at = (p: (typeof prs)[number]) =>
+      (merged ? (p.mergedAt ?? "") : p.createdAt).slice(0, 10);
+    const inside = q.includes("author:alice")
+      ? prs.filter((p) => (!merged || p.mergedAt) && at(p) >= from && at(p) <= to)
+      : [];
+    return {
+      data: {
+        search: {
+          issueCount: inside.length,
+          pageInfo: { hasNextPage: false, endCursor: null },
+          nodes: inside,
+        },
+      },
+    };
   }
   if (query.includes("pullRequests(first: 100")) {
-    return { data: { user: login === "alice" || login === "bob" ? { pullRequests: { nodes: [{ reviews: { nodes: [{ author: who("bob") }] } }, { reviews: { nodes: [{ author: who("bob") }, { author: who("carol") }] } }] } } : null } };
+    return {
+      data: {
+        user:
+          login === "alice" || login === "bob"
+            ? {
+                pullRequests: {
+                  nodes: [
+                    { reviews: { nodes: [{ author: who("bob") }] } },
+                    { reviews: { nodes: [{ author: who("bob") }, { author: who("carol") }] } },
+                  ],
+                },
+              }
+            : null,
+      },
+    };
   }
   if (query.includes("contributionsCollection(from")) {
-    if (login === "bob") return { data: { user: { y2026: { ...(years.y2026 as object), totalCommitContributions: 40, totalPullRequestReviewContributions: 2, restrictedContributionsCount: 0, contributionCalendar: calendar(2026, 2) } } } };
-    if (QUIET[login]) return { data: { user: { y2026: { totalCommitContributions: 0, totalPullRequestContributions: 0, totalPullRequestReviewContributions: 0, totalIssueContributions: 0, restrictedContributionsCount: 0, contributionCalendar: calendar(2026, 32), commitContributionsByRepository: [], pullRequestReviewContributionsByRepository: [], pullRequestContributionsByRepository: [] } } } };
+    if (login === "bob")
+      return {
+        data: {
+          user: {
+            y2026: {
+              ...(years.y2026 as object),
+              totalCommitContributions: 40,
+              totalPullRequestReviewContributions: 2,
+              restrictedContributionsCount: 0,
+              contributionCalendar: calendar(2026, 2),
+            },
+          },
+        },
+      };
+    if (QUIET[login])
+      return {
+        data: {
+          user: {
+            y2026: {
+              totalCommitContributions: 0,
+              totalPullRequestContributions: 0,
+              totalPullRequestReviewContributions: 0,
+              totalIssueContributions: 0,
+              restrictedContributionsCount: 0,
+              contributionCalendar: calendar(2026, 32),
+              commitContributionsByRepository: [],
+              pullRequestReviewContributionsByRepository: [],
+              pullRequestContributionsByRepository: [],
+            },
+          },
+        },
+      };
     if (login !== "alice") return { data: { user: null } };
-    return { data: { user: Object.fromEntries(Object.entries(years).filter(([k]) => query.includes(`${k}: contributionsCollection`))) } };
+    return {
+      data: {
+        user: Object.fromEntries(
+          Object.entries(years).filter(([k]) => query.includes(`${k}: contributionsCollection`)),
+        ),
+      },
+    };
   }
   return { data: null, errors: [{ message: "not in the fake" }] };
 }
@@ -179,24 +439,50 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
 export function commitSearch(q: string): unknown {
   if (!q.includes("author:alice")) return { total_count: 0, items: [] };
   const items = [
-    { sha: "1".repeat(40), html_url: "https://github.com/acme/ownership/commit/111", commit: { message: "Tidy the docs", author: { date: "2026-08-02T10:00:00Z" } }, repository: { full_name: "acme/ownership", private: false } },
-    { sha: "2".repeat(40), html_url: "https://github.com/acme/ownership/commit/222", commit: { message: "Change 3 (#3)", author: { date: "2026-08-01T03:00:00Z" } }, repository: { full_name: "acme/ownership", private: false } },
-    { sha: "3".repeat(40), html_url: "https://github.com/acme/private-thing/commit/333", commit: { message: "Quiet fix", author: { date: "2026-08-05T10:00:00Z" } }, repository: { full_name: "acme/private-thing", private: true } },
+    {
+      sha: "1".repeat(40),
+      html_url: "https://github.com/acme/ownership/commit/111",
+      commit: { message: "Tidy the docs", author: { date: "2026-08-02T10:00:00Z" } },
+      repository: { full_name: "acme/ownership", private: false },
+    },
+    {
+      sha: "2".repeat(40),
+      html_url: "https://github.com/acme/ownership/commit/222",
+      commit: { message: "Change 3 (#3)", author: { date: "2026-08-01T03:00:00Z" } },
+      repository: { full_name: "acme/ownership", private: false },
+    },
+    {
+      sha: "3".repeat(40),
+      html_url: "https://github.com/acme/private-thing/commit/333",
+      commit: { message: "Quiet fix", author: { date: "2026-08-05T10:00:00Z" } },
+      repository: { full_name: "acme/private-thing", private: true },
+    },
   ];
   return { total_count: items.length, items };
 }
 
 function gitDirOf(owner: string, name: string): string {
   const id = `${owner}/${name}`.toLowerCase();
-  const pair = (process.env.E2E_REMOTES ?? "").split(",").find((p) => p.slice(0, p.indexOf("=")).toLowerCase() === id);
+  const pair = (process.env.E2E_REMOTES ?? "")
+    .split(",")
+    .find((p) => p.slice(0, p.indexOf("=")).toLowerCase() === id);
   return pair ? pair.slice(pair.indexOf("=") + 1) : resolve(fixtures, name);
 }
 
 /** A file's blame at a commit as GitHub's GraphQL API gives it, read from the repository with `git blame`. */
-export function blameOf(owner: string, name: string, oid: string, path: string): { blame: { ranges: unknown[] } } | null {
+export function blameOf(
+  owner: string,
+  name: string,
+  oid: string,
+  path: string,
+): { blame: { ranges: unknown[] } } | null {
   let text: string;
   try {
-    text = execFileSync("git", ["-C", gitDirOf(owner, name), "blame", "--porcelain", oid, "--", path], { encoding: "utf8", maxBuffer: 64 << 20 });
+    text = execFileSync(
+      "git",
+      ["-C", gitDirOf(owner, name), "blame", "--porcelain", oid, "--", path],
+      { encoding: "utf8", maxBuffer: 64 << 20 },
+    );
   } catch {
     return null;
   }
@@ -211,25 +497,45 @@ export function blameOf(owner: string, name: string, oid: string, path: string):
       if (head[3]) {
         const from = Number(head[2]);
         const last = ranges.at(-1);
-        if (last && last.oid === current && last.endingLine === from - 1) last.endingLine = from + Number(head[3]) - 1;
-        else ranges.push({ startingLine: from, endingLine: from + Number(head[3]) - 1, oid: current });
+        if (last && last.oid === current && last.endingLine === from - 1)
+          last.endingLine = from + Number(head[3]) - 1;
+        else
+          ranges.push({ startingLine: from, endingLine: from + Number(head[3]) - 1, oid: current });
       }
       continue;
     }
     const c = commits.get(current);
     if (!c) continue;
     if (line.startsWith("author ")) c.name = line.slice(7);
-    else if (line.startsWith("author-mail ")) c.email = line.slice(12).replace(/[<>]/g, "").toLowerCase();
-    else if (line.startsWith("committer-time ")) c.at = new Date(Number(line.slice(15)) * 1000).toISOString();
+    else if (line.startsWith("author-mail "))
+      c.email = line.slice(12).replace(/[<>]/g, "").toLowerCase();
+    else if (line.startsWith("committer-time "))
+      c.at = new Date(Number(line.slice(15)) * 1000).toISOString();
     else if (line.startsWith("summary ")) c.summary = line.slice(8);
   }
-  const loginOf = (email: string) => (email.startsWith("alice@") ? "alice" : email.startsWith("bob@") ? "bob" : email.includes("carol@") ? "carol" : null);
+  const loginOf = (email: string) =>
+    email.startsWith("alice@")
+      ? "alice"
+      : email.startsWith("bob@")
+        ? "bob"
+        : email.includes("carol@")
+          ? "carol"
+          : null;
   return {
     blame: {
       ranges: ranges.map((r) => {
         const c = commits.get(r.oid);
         const login = loginOf(c?.email ?? "");
-        return { startingLine: r.startingLine, endingLine: r.endingLine, commit: { oid: r.oid, committedDate: c?.at ?? "", messageHeadline: c?.summary ?? "", author: { name: c?.name ?? null, user: login ? { login } : null } } };
+        return {
+          startingLine: r.startingLine,
+          endingLine: r.endingLine,
+          commit: {
+            oid: r.oid,
+            committedDate: c?.at ?? "",
+            messageHeadline: c?.summary ?? "",
+            author: { name: c?.name ?? null, user: login ? { login } : null },
+          },
+        };
       }),
     },
   };

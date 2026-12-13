@@ -40,11 +40,18 @@ export function Footer() {
     <footer className="overflow-hidden border-t border-line">
       <div className="grid gap-12 px-(--frame-inset) pt-section pb-10 lg:grid-cols-[1.1fr_2fr]">
         <div className="flex max-w-sm flex-col gap-4">
-          <a href="/" className="flex w-fit items-center gap-2 type-panel text-primary no-underline">
+          <a
+            href="/"
+            className="flex w-fit items-center gap-2 type-panel text-primary no-underline"
+          >
             <Logo size={24} />
             {PRODUCT}
           </a>
-          <p className="m-0 type-description">What you have built on GitHub, where you stand among the people you build with, and Cards to share it. Every number says what it counts. Open source under MIT or Apache-2.0.</p>
+          <p className="m-0 type-description">
+            What you have built on GitHub, where you stand among the people you build with, and
+            Cards to share it. Every number says what it counts. Open source under MIT or
+            Apache-2.0.
+          </p>
           <p className="m-0 type-description">
             Built by{" "}
             <a href="https://damnlabs.com" className="inline-link">
@@ -57,12 +64,19 @@ export function Footer() {
             product.
           </p>
         </div>
-        <nav aria-label="Footer" className="grid grid-cols-2 gap-x-8 gap-y-10 text-sm sm:grid-cols-3">
+        <nav
+          aria-label="Footer"
+          className="grid grid-cols-2 gap-x-8 gap-y-10 text-sm sm:grid-cols-3"
+        >
           {COLUMNS.map((c) => (
             <div key={c.title} className="flex flex-col gap-2.5">
               <span className="type-label">{c.title}</span>
               {c.links.map(([to, label]) => (
-                <a key={label} href={to} className="w-fit py-0.5 text-secondary no-underline transition-colors duration-(--duration-instant) hover:text-primary">
+                <a
+                  key={label}
+                  href={to}
+                  className="w-fit py-0.5 text-secondary no-underline transition-colors duration-(--duration-instant) hover:text-primary"
+                >
                   {label}
                 </a>
               ))}
@@ -71,9 +85,7 @@ export function Footer() {
         </nav>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 px-(--frame-inset) pb-6 type-micro">
-        <span>
-          © {YEAR} Dev Talan
-        </span>
+        <span>© {YEAR} Dev Talan</span>
         <span>Numbers from GitHub and git history, never guessed.</span>
       </div>
       <div aria-hidden className="wordmark -mb-[0.12em] text-center whitespace-nowrap">

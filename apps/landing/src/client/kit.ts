@@ -8,13 +8,30 @@ type Position = gsap.Position;
  * Counts an element's text from one number to another, showing the first number from the start unless `prime` is
  * false; returns a call that puts the first number back.
  */
-export function count(tl: Timeline, el: Element | undefined, from: number, to: number, at: Position, { duration = DURATION.scene, format = whole, suffix = "", prime = true }: { duration?: number; format?: (n: number) => string; suffix?: string; prime?: boolean } = {}) {
+export function count(
+  tl: Timeline,
+  el: Element | undefined,
+  from: number,
+  to: number,
+  at: Position,
+  {
+    duration = DURATION.scene,
+    format = whole,
+    suffix = "",
+    prime = true,
+  }: { duration?: number; format?: (n: number) => string; suffix?: string; prime?: boolean } = {},
+) {
   if (!el) return () => {};
   const box = { v: from };
   const write = () => {
     el.textContent = `${format(box.v)}${suffix}`;
   };
-  tl.fromTo(box, { v: from }, { v: to, duration, ease: GSAP_EASE.out, onUpdate: write, immediateRender: false }, at);
+  tl.fromTo(
+    box,
+    { v: from },
+    { v: to, duration, ease: GSAP_EASE.out, onUpdate: write, immediateRender: false },
+    at,
+  );
   if (prime) write();
   return () => {
     box.v = from;
@@ -50,14 +67,43 @@ function centre(el: Element, root: Element) {
 }
 
 /** Glides the scene's cursor to the middle of an element, measured when the move starts. */
-export function point(tl: Timeline, cursor: Element | undefined, target: Element | undefined, root: Element | null, at: Position) {
+export function point(
+  tl: Timeline,
+  cursor: Element | undefined,
+  target: Element | undefined,
+  root: Element | null,
+  at: Position,
+) {
   if (!cursor || !target || !root) return;
-  tl.to(cursor, { x: () => centre(target, root).x, y: () => centre(target, root).y, opacity: 1, duration: DURATION.slow, ease: GSAP_EASE.inOut }, at);
+  tl.to(
+    cursor,
+    {
+      x: () => centre(target, root).x,
+      y: () => centre(target, root).y,
+      opacity: 1,
+      duration: DURATION.slow,
+      ease: GSAP_EASE.inOut,
+    },
+    at,
+  );
 }
 
 /** The cursor presses and the element under it gives a little. */
-export function press(tl: Timeline, cursor: Element | undefined, target: Element | undefined, at: Position) {
+export function press(
+  tl: Timeline,
+  cursor: Element | undefined,
+  target: Element | undefined,
+  at: Position,
+) {
   if (!cursor || !target) return;
-  tl.to(cursor, { scale: 0.82, duration: DURATION.instant, yoyo: true, repeat: 1, ease: GSAP_EASE.inOut }, at);
-  tl.to(target, { scale: 0.94, duration: DURATION.instant, yoyo: true, repeat: 1, ease: GSAP_EASE.inOut }, "<");
+  tl.to(
+    cursor,
+    { scale: 0.82, duration: DURATION.instant, yoyo: true, repeat: 1, ease: GSAP_EASE.inOut },
+    at,
+  );
+  tl.to(
+    target,
+    { scale: 0.94, duration: DURATION.instant, yoyo: true, repeat: 1, ease: GSAP_EASE.inOut },
+    "<",
+  );
 }

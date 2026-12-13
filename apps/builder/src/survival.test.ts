@@ -23,27 +23,23 @@ async function setup(
 ) {
   const db = drizzle(new PGlite(), { schema }) as unknown as Db;
   await migrate(db as never, { migrationsFolder: migrations });
-  await db
-    .insert(repositories)
-    .values({
-      id: "acme/rocket",
-      owner: "acme",
-      name: "rocket",
+  await db.insert(repositories).values({
+    id: "acme/rocket",
+    owner: "acme",
+    name: "rocket",
+    reportKey: "r/b1",
+    reportLines: true,
+    ...over,
+  });
+  await db.insert(surviving).values(
+    [3, 4].map((personId) => ({
+      repoId: "acme/rocket",
       reportKey: "r/b1",
-      reportLines: true,
-      ...over,
-    });
-  await db
-    .insert(surviving)
-    .values(
-      [3, 4].map((personId) => ({
-        repoId: "acme/rocket",
-        reportKey: "r/b1",
-        personId,
-        status: "queued",
-        askedAt: 1,
-      })),
-    );
+      personId,
+      status: "queued",
+      askedAt: 1,
+    })),
+  );
   const work = await mkdtemp(join(tmpdir(), "survival-"));
   const cloning = async (
     cmd: string,

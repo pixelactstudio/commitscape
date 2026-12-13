@@ -15,7 +15,10 @@ export const UNCHANGED_FOR = 7 * 24 * 3600;
 /** What a Build of this release makes beside a Stored Index, recorded on it when its pack is published: format 3 packs, the head's standard screens stored with the Report, the Builder's Atlas and everyone's Ownership of lines, every number counted over the Mainline. A Stored Index made otherwise is built again. */
 export const BUILD_FORMAT = 10;
 
-type Reported = Pick<typeof repositories.$inferSelect, "reportKey" | "reportAt" | "reportLines"> & { checkedAt?: number | null; reportRefs?: string | null };
+type Reported = Pick<typeof repositories.$inferSelect, "reportKey" | "reportAt" | "reportLines"> & {
+  checkedAt?: number | null;
+  reportRefs?: string | null;
+};
 
 /** When a repository's Report was last known current: built, or found with its head where the Build left it. */
 export function currentAt(row: Reported): number {
@@ -26,28 +29,58 @@ type Whole = Pick<LiveIndex, "pack" | "lines" | "linesLeft" | "head" | "buildFor
 
 /** Whether a repository's Report is whole: published with every Mainline line counted and none left to count, from a Stored Index with a pack made by a Build of this release (BUILD_FORMAT), and built less than UNCHANGED_FOR ago, so the time Windows have not drifted further than that. Only a whole Report is kept when its head has not moved. */
 export function whole(row: Reported, live: Whole | null, at = now()): boolean {
-  return !!row.reportKey && row.reportLines === true && (row.reportAt ?? 0) > at - UNCHANGED_FOR && !!live?.pack && live.buildFormat === BUILD_FORMAT && live.lines && (live.linesLeft ?? 0) === 0 && !!live.head;
+  return (
+    !!row.reportKey &&
+    row.reportLines === true &&
+    (row.reportAt ?? 0) > at - UNCHANGED_FOR &&
+    !!live?.pack &&
+    live.buildFormat === BUILD_FORMAT &&
+    live.lines &&
+    (live.linesLeft ?? 0) === 0 &&
+    !!live.head
+  );
 }
 
 /** Whether a Build has nothing to do: the Report is whole and the default branch's head is still the one it was built from. */
-export function unchanged(row: Reported, live: Whole | null, head: string | null, at = now()): boolean {
+export function unchanged(
+  row: Reported,
+  live: Whole | null,
+  head: string | null,
+  at = now(),
+): boolean {
   return !!head && whole(row, live, at) && live?.head === head;
 }
 
 /** Whether a Build has nothing to do, as `unchanged` says, with every branch and tag on the remote as the Build that published the Report saw them: a Report covers them all, not only the default branch. */
-export function refsUnchanged(row: Reported, live: Whole | null, remote: { head: string | null; refs: string } | null, at = now()): boolean {
-  return !!remote && !!row.reportRefs && row.reportRefs === remote.refs && unchanged(row, live, remote.head, at);
+export function refsUnchanged(
+  row: Reported,
+  live: Whole | null,
+  remote: { head: string | null; refs: string } | null,
+  at = now(),
+): boolean {
+  return (
+    !!remote &&
+    !!row.reportRefs &&
+    row.reportRefs === remote.refs &&
+    unchanged(row, live, remote.head, at)
+  );
 }
 
-type BuildState = Pick<typeof builds.$inferSelect, "state" | "reason" | "requestedAt" | "finishedAt"> & { startedAt?: number | null };
+type BuildState = Pick<
+  typeof builds.$inferSelect,
+  "state" | "reason" | "requestedAt" | "finishedAt"
+> & { startedAt?: number | null };
 
 /** Whether a Build is still running, or ended too recently to try again: failed, or done with only part of its Report. */
 export function busy(build: BuildState | undefined | null, at = now()): boolean {
   if (!build) return false;
-  if (build.state === "running") return (build.startedAt ?? build.requestedAt) > at - LONGEST_JOB_SECONDS;
+  if (build.state === "running")
+    return (build.startedAt ?? build.requestedAt) > at - LONGEST_JOB_SECONDS;
   if (build.state === "queued") return build.requestedAt > at - BUILD_LOST_AFTER;
-  if (build.state === "failed") return build.reason !== "paused" && (build.finishedAt ?? build.requestedAt) > at - RETRY_AFTER;
-  if (build.state === "done") return !!build.reason && (build.finishedAt ?? build.requestedAt) > at - RETRY_AFTER;
+  if (build.state === "failed")
+    return build.reason !== "paused" && (build.finishedAt ?? build.requestedAt) > at - RETRY_AFTER;
+  if (build.state === "done")
+    return !!build.reason && (build.finishedAt ?? build.requestedAt) > at - RETRY_AFTER;
   return false;
 }
 
@@ -57,26 +90,53 @@ export async function waitingBuilds(db: Db): Promise<number> {
     .select({ n: count() })
     .from(builds)
     .innerJoin(repositories, eq(repositories.id, builds.repoId))
-    .where(and(inArray(builds.state, ["queued", "running"]), gt(builds.requestedAt, now() - BUILD_LOST_AFTER), eq(repositories.seed, false)));
+    .where(
+      and(
+        inArray(builds.state, ["queued", "running"]),
+        gt(builds.requestedAt, now() - BUILD_LOST_AFTER),
+        eq(repositories.seed, false),
+      ),
+    );
   return row?.n ?? 0;
 }
 
 /** Records a queued Build and sends it to the queue, with who asked for it when known; a failed send marks it paused. */
-export async function queueBuild(db: Db, queue: Queue, repoId: string, priority: number, extra: Pick<BuildJob, "userId"> = {}): Promise<string> {
+export async function queueBuild(
+  db: Db,
+  queue: Queue,
+  repoId: string,
+  priority: number,
+  extra: Pick<BuildJob, "userId"> = {},
+): Promise<string> {
   const id = randomId();
   await db.insert(builds).values({ id, repoId, state: "queued", requestedAt: now() });
   try {
     await queue.send({ buildId: id, repoId, ...extra }, priority);
   } catch (e) {
-    await db.update(builds).set({ state: "failed", reason: "paused", detail: String(e), finishedAt: now() }).where(eq(builds.id, id));
+    await db
+      .update(builds)
+      .set({ state: "failed", reason: "paused", detail: String(e), finishedAt: now() })
+      .where(eq(builds.id, id));
   }
   return id;
 }
 
 /** Ends every running Build whose queued job is no longer active, which a Builder that stopped mid-Build leaves behind, and sends again every queued Build whose job was lost. */
-export async function reapBuilds(db: Db, jobStates: (buildId: string) => Promise<string[]>, queue: Queue, at = now()): Promise<{ failed: number; resent: number }> {
+export async function reapBuilds(
+  db: Db,
+  jobStates: (buildId: string) => Promise<string[]>,
+  queue: Queue,
+  at = now(),
+): Promise<{ failed: number; resent: number }> {
   const open = await db
-    .select({ id: builds.id, repoId: builds.repoId, state: builds.state, requestedAt: builds.requestedAt, startedAt: builds.startedAt, seed: repositories.seed })
+    .select({
+      id: builds.id,
+      repoId: builds.repoId,
+      state: builds.state,
+      requestedAt: builds.requestedAt,
+      startedAt: builds.startedAt,
+      seed: repositories.seed,
+    })
     .from(builds)
     .innerJoin(repositories, eq(repositories.id, builds.repoId))
     .where(inArray(builds.state, ["queued", "running"]));
@@ -90,19 +150,33 @@ export async function reapBuilds(db: Db, jobStates: (buildId: string) => Promise
       if (!old && states.includes("active")) continue;
       const ended = await db
         .update(builds)
-        .set({ state: "failed", step: null, reason: "error", detail: "the Builder stopped while it ran", finishedAt: at })
+        .set({
+          state: "failed",
+          step: null,
+          reason: "error",
+          detail: "the Builder stopped while it ran",
+          finishedAt: at,
+        })
         .where(and(eq(builds.id, b.id), eq(builds.state, "running")))
         .returning({ id: builds.id });
       failed += ended.length;
     } else if (b.requestedAt < at - LONGEST_JOB_SECONDS) {
       const ended = await db
         .update(builds)
-        .set({ state: "failed", reason: "paused", detail: "it waited a day in the queue", finishedAt: at })
+        .set({
+          state: "failed",
+          reason: "paused",
+          detail: "it waited a day in the queue",
+          finishedAt: at,
+        })
         .where(and(eq(builds.id, b.id), eq(builds.state, "queued")))
         .returning({ id: builds.id });
       failed += ended.length;
     } else if (!states.some((s) => s === "created" || s === "retry" || s === "active")) {
-      await queue.send({ buildId: b.id, repoId: b.repoId }, b.seed ? PRIORITY.seed : PRIORITY.person);
+      await queue.send(
+        { buildId: b.id, repoId: b.repoId },
+        b.seed ? PRIORITY.seed : PRIORITY.person,
+      );
       resent++;
     }
   }

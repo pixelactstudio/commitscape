@@ -3,7 +3,16 @@ import { mkdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { eq } from "drizzle-orm";
-import { gatheredKey, now, randomId, schema, type Db, type GatherJob, type GitHubApp, type Storage } from "@commitscape/server";
+import {
+  gatheredKey,
+  now,
+  randomId,
+  schema,
+  type Db,
+  type GatherJob,
+  type GitHubApp,
+  type Storage,
+} from "@commitscape/server";
 import { peakMb } from "./admission";
 import { cloneUrl, gitEnv } from "./clone";
 import type { Config } from "./config";
@@ -60,17 +69,48 @@ export async function gatherJob(job: GatherJob, ctx: GatherContext): Promise<Gat
     holding.add(key);
     try {
       await mkdir(scratch, { recursive: true });
-      const kept = ["full", "lean"].map((d) => join(home, d)).find((d) => existsSync(join(d, ".git")));
+      const kept = ["full", "lean"]
+        .map((d) => join(home, d))
+        .find((d) => existsSync(join(d, ".git")));
       const dir = kept ?? join(scratch, "clone");
       if (!kept) {
-        const cloned = await ctx.run("git", ["clone", "--quiet", "--depth", "1", "--filter=blob:none", "--", cloneUrl(cfg, repo.owner, repo.name), dir], { ...env, GIT_CEILING_DIRECTORIES: scratch }, cfg.cloneLimit * 1000, {
-          memoryMb: peakMb("blobless", { commits: 0, sizeKb: 0 }),
-        });
-        if (cloned.code !== 0 || cloned.timedOut) return { error: `clone ${cloned.timedOut ? "timed out" : (cloned.stderr.trim().split("\n").at(-1) ?? "failed")}` };
+        const cloned = await ctx.run(
+          "git",
+          [
+            "clone",
+            "--quiet",
+            "--depth",
+            "1",
+            "--filter=blob:none",
+            "--",
+            cloneUrl(cfg, repo.owner, repo.name),
+            dir,
+          ],
+          { ...env, GIT_CEILING_DIRECTORIES: scratch },
+          cfg.cloneLimit * 1000,
+          {
+            memoryMb: peakMb("blobless", { commits: 0, sizeKb: 0 }),
+          },
+        );
+        if (cloned.code !== 0 || cloned.timedOut)
+          return {
+            error: `clone ${cloned.timedOut ? "timed out" : (cloned.stderr.trim().split("\n").at(-1) ?? "failed")}`,
+          };
       }
       const asked: NodeJS.ProcessEnv = token ? { ...env, GITHUB_TOKEN: token } : env;
-      const done = await ctx.run(cfg.bin, ["gather", "--out", out, "--", dir], asked, cfg.timeLimit * 1000, { nice: cfg.nice, memoryMb: peakMb("gather", { commits: 0, sizeKb: 0 }) });
-      if (done.code !== 0 || done.timedOut) return { error: done.timedOut ? "commitscape gather took too long" : `commitscape gather failed: ${done.stderr.trim().split("\n").at(-1) ?? ""}` };
+      const done = await ctx.run(
+        cfg.bin,
+        ["gather", "--out", out, "--", dir],
+        asked,
+        cfg.timeLimit * 1000,
+        { nice: cfg.nice, memoryMb: peakMb("gather", { commits: 0, sizeKb: 0 }) },
+      );
+      if (done.code !== 0 || done.timedOut)
+        return {
+          error: done.timedOut
+            ? "commitscape gather took too long"
+            : `commitscape gather failed: ${done.stderr.trim().split("\n").at(-1) ?? ""}`,
+        };
       return { github: githubStatusOf(done.stderr), body: await readFile(out) };
     } finally {
       await rm(scratch, { recursive: true, force: true });
@@ -82,9 +122,18 @@ export async function gatherJob(job: GatherJob, ctx: GatherContext): Promise<Gat
   const object = gatheredKey(repo.id, repo.reportHead);
   const stored = await (async () => {
     await ctx.storage.put(object, gzipSync(ran.body), { type: "application/gzip" });
-    const [before] = await db.select({ key: gathered.key }).from(gathered).where(eq(gathered.repoId, repo.id));
+    const [before] = await db
+      .select({ key: gathered.key })
+      .from(gathered)
+      .where(eq(gathered.repoId, repo.id));
     const at = now();
-    const row = { head: repo.reportHead, key: object, github: ran.github, state: "done" as const, gatheredAt: at };
+    const row = {
+      head: repo.reportHead,
+      key: object,
+      github: ran.github,
+      state: "done" as const,
+      gatheredAt: at,
+    };
     await db
       .insert(gathered)
       .values({ repoId: repo.id, askedAt: at, ...row })

@@ -12,7 +12,10 @@ const TOLD = [
 /** The command line at work: a run asks before it uploads, reads the history, then prints a link and opens it. */
 export function TerminalScene() {
   return (
-    <div data-scene="terminal" className="terminal overflow-hidden rounded-xl border border-line shadow-lg">
+    <div
+      data-scene="terminal"
+      className="terminal overflow-hidden rounded-xl border border-line shadow-lg"
+    >
       <div className="flex items-center gap-1.5 border-b terminal-line px-4 py-2.5">
         {["close", "min", "max"].map((c) => (
           <span key={c} className={`terminal-light terminal-${c} size-2.5 rounded-full`} />
@@ -27,7 +30,11 @@ export function TerminalScene() {
             <span className="terminal-caret" />
           </div>
           {TOLD.map((line) => (
-            <div key={line} data-told className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${line.startsWith(" ") ? "terminal-dim" : "terminal-soft"}`}>
+            <div
+              key={line}
+              data-told
+              className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${line.startsWith(" ") ? "terminal-dim" : "terminal-soft"}`}
+            >
               {line}
             </div>
           ))}
@@ -35,7 +42,11 @@ export function TerminalScene() {
             Upload it? [Y/n] <span className="terminal-go">⏎</span>
           </div>
           <div data-read className="terminal-dim whitespace-nowrap">
-            indexing history: <span data-done className="terminal-bright tnum">{COMMITS}</span> / {COMMITS} commits
+            indexing history:{" "}
+            <span data-done className="terminal-bright tnum">
+              {COMMITS}
+            </span>{" "}
+            / {COMMITS} commits
           </div>
         </div>
         <div data-second className="absolute inset-0 flex flex-col gap-1.5 p-4 opacity-0 sm:p-5">

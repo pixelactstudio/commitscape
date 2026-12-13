@@ -86,31 +86,27 @@ test("a day's commits carry the Lines Changed counted for them, none for a commi
 
 test("a day's commits leave out those only another branch reaches, once the default branch is known", async () => {
   const deps = await testDeps();
-  await deps.db
-    .insert(repositories)
-    .values({
-      id: "acme/rocket",
-      owner: "acme",
-      name: "rocket",
-      status: "ok",
-      factsAt: now(),
-      reportKey: "r/rocket/b1",
-      reportAt: 500,
-    });
-  await deps.db
-    .insert(repoPeople)
-    .values({
-      repoId: "acme/rocket",
-      reportKey: "r/rocket/b1",
-      personId: 3,
-      name: "Alice",
-      login: "alice",
-      commits: 1,
-      linesAdded: 0,
-      linesRemoved: 0,
-      first: 1,
-      last: 2,
-    });
+  await deps.db.insert(repositories).values({
+    id: "acme/rocket",
+    owner: "acme",
+    name: "rocket",
+    status: "ok",
+    factsAt: now(),
+    reportKey: "r/rocket/b1",
+    reportAt: 500,
+  });
+  await deps.db.insert(repoPeople).values({
+    repoId: "acme/rocket",
+    reportKey: "r/rocket/b1",
+    personId: 3,
+    name: "Alice",
+    login: "alice",
+    commits: 1,
+    linesAdded: 0,
+    linesRemoved: 0,
+    first: 1,
+    last: 2,
+  });
   await seedIndex(deps.db, "acme/rocket", {
     anchor: 1000,
     persons: [{ id: 3, name: "Alice", login: "alice" }],

@@ -104,16 +104,14 @@ test("a gather clones shallow without file contents, stores what commitscape wro
     "reading\ngithub: not_asked: there is no GitHub token\n",
   );
   await storage.put(gatheredKey("acme/rocket", "old"), "old", { type: "application/gzip" });
-  await db
-    .insert(schema.gathered)
-    .values({
-      repoId: "acme/rocket",
-      head: "old",
-      key: gatheredKey("acme/rocket", "old"),
-      github: "read",
-      state: "queued",
-      askedAt: 1,
-    });
+  await db.insert(schema.gathered).values({
+    repoId: "acme/rocket",
+    head: "old",
+    key: gatheredKey("acme/rocket", "old"),
+    github: "read",
+    state: "queued",
+    askedAt: 1,
+  });
   expect(await gatherJob({ repoId: "acme/rocket" }, ctx)).toBe("gathered");
   const clone = calls.find((c) => c.cmd === "git");
   expect(clone?.args.slice(0, 5)).toEqual([

@@ -149,24 +149,22 @@ async function stored() {
   ]);
   for (const id of ["acme/rocket", "acme/secret"]) {
     const prefix = `git/gh/${id}`;
-    await deps.db
-      .insert(repoGit)
-      .values({
-        repoId: id,
-        prefix,
-        buildId: "b1",
-        builtAt: 900,
-        head: sha("a"),
-        branch: "main",
-        branches: 2,
-        tags: 1,
-        files: 3,
-        stored: 3,
-        pulls: 1,
-        bytes: 10,
-        logged: 3,
-        complete: true,
-      });
+    await deps.db.insert(repoGit).values({
+      repoId: id,
+      prefix,
+      buildId: "b1",
+      builtAt: 900,
+      head: sha("a"),
+      branch: "main",
+      branches: 2,
+      tags: 1,
+      files: 3,
+      stored: 3,
+      pulls: 1,
+      bytes: 10,
+      logged: 3,
+      complete: true,
+    });
     await packed(deps.db, await seedIndex(deps.db, id, seed), `packs/${id}/1/pack.pack`);
     await writeBlobs(
       deps.db,
@@ -485,15 +483,13 @@ describe("the git data of a repository", () => {
       "No Report of this repository yet.",
     ]);
     await deps.db.insert(user).values({ id: "u1", name: "U", email: "u@example.com" });
-    await deps.db
-      .insert(session)
-      .values({
-        id: "s1",
-        expiresAt: new Date(Date.now() + 1e6),
-        token: "t",
-        userId: "u1",
-        updatedAt: new Date(),
-      });
+    await deps.db.insert(session).values({
+      id: "s1",
+      expiresAt: new Date(Date.now() + 1e6),
+      token: "t",
+      userId: "u1",
+      updatedAt: new Date(),
+    });
     await deps.db
       .insert(access)
       .values({ sessionId: "s1", repoId: "acme/secret", allowed: true, until: now() + 100 });

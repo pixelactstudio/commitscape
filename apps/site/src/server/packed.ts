@@ -9,14 +9,26 @@ const gunzipAsync = promisify(gunzip);
 
 export type Encoding = "br" | "gzip" | "identity";
 
-export type Packed = { text: string | null; br: Promise<Uint8Array> | null; gzip: Promise<Uint8Array> | null; brBytes: number; gzipBytes: number; length: number };
+export type Packed = {
+  text: string | null;
+  br: Promise<Uint8Array> | null;
+  gzip: Promise<Uint8Array> | null;
+  brBytes: number;
+  gzipBytes: number;
+  length: number;
+};
 
 const KEEP_TEXT = 16 * 1024;
 
 const bytesOf = (b: Buffer) => new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
 
 const brotli = (text: string, quality: number) =>
-  brotliAsync(text, { params: { [constants.BROTLI_PARAM_QUALITY]: quality, [constants.BROTLI_PARAM_SIZE_HINT]: text.length } }).then(bytesOf);
+  brotliAsync(text, {
+    params: {
+      [constants.BROTLI_PARAM_QUALITY]: quality,
+      [constants.BROTLI_PARAM_SIZE_HINT]: text.length,
+    },
+  }).then(bytesOf);
 
 /** The best encoding a request accepts of those the Site sends: brotli, then gzip, else none. */
 export function encodingOf(accept: string | null): Encoding {
@@ -70,7 +82,10 @@ export async function jsonOf(p: Packed): Promise<unknown> {
 }
 
 /** The body to send for an encoding, made and kept the first time it is asked for. */
-export async function bodyOf(p: Packed, encoding: Encoding): Promise<{ body: Uint8Array | string; encoding: Encoding }> {
+export async function bodyOf(
+  p: Packed,
+  encoding: Encoding,
+): Promise<{ body: Uint8Array | string; encoding: Encoding }> {
   if (encoding === "br" && p.br) return { body: await p.br, encoding };
   if (encoding !== "identity") {
     if (!p.gzip) {
@@ -89,7 +104,19 @@ export async function bodyOf(p: Packed, encoding: Encoding): Promise<{ body: Uin
 }
 
 /** A response with a packed JSON body in the best encoding the request accepts. */
-export async function sendPacked(request: Request, p: Packed, headers: Record<string, string>, status = 200): Promise<Response> {
+export async function sendPacked(
+  request: Request,
+  p: Packed,
+  headers: Record<string, string>,
+  status = 200,
+): Promise<Response> {
   const { body, encoding } = await bodyOf(p, encodingOf(request.headers.get("accept-encoding")));
-  return new Response(body as BodyInit, { status, headers: { ...headers, "content-type": "application/json", ...(encoding === "identity" ? {} : { "content-encoding": encoding }) } });
+  return new Response(body as BodyInit, {
+    status,
+    headers: {
+      ...headers,
+      "content-type": "application/json",
+      ...(encoding === "identity" ? {} : { "content-encoding": encoding }),
+    },
+  });
 }

@@ -2,7 +2,19 @@ import { useState } from "react";
 import { ArrowRight, Link2 } from "lucide-react";
 import type { CoupledRow, Risk } from "@commitscape/data";
 import { grouped, many } from "../format";
-import { Badge, Col, fill, Legend, Meter, MoreLink, RuleV, Section, SecHead, SectionState, useChartWidth } from "../sheet";
+import {
+  Badge,
+  Col,
+  fill,
+  Legend,
+  Meter,
+  MoreLink,
+  RuleV,
+  Section,
+  SecHead,
+  SectionState,
+  useChartWidth,
+} from "../sheet";
 import { arcLayout, arcsOf, CHAR } from "./model";
 import { FileName, type Open } from "./parts";
 
@@ -20,14 +32,27 @@ function Arcs({ pairs, width }: { pairs: CoupledRow[]; width: number }) {
   for (const a of arcs) for (const p of [a.a, a.b]) degree.set(p, (degree.get(p) ?? 0) + 1);
   const ordered = [...arcs].sort((a, b) => Number(a.across) - Number(b.across));
   return (
-    <svg width={width} height={H} role="img" aria-label={`${many(arcs.length, "pair", "pairs")} of files that change together, in ${many(groups.length, "folder", "folders")}`} className="block">
+    <svg
+      width={width}
+      height={H}
+      role="img"
+      aria-label={`${many(arcs.length, "pair", "pairs")} of files that change together, in ${many(groups.length, "folder", "folders")}`}
+      className="block"
+    >
       {ordered.map((a) => {
         const xa = Math.min(pos.get(a.a) ?? 0, pos.get(a.b) ?? 0);
         const xb = Math.max(pos.get(a.a) ?? 0, pos.get(a.b) ?? 0);
         const r = (xb - xa) / 2;
         const ry = Math.min(r, BASE - 12);
         return (
-          <path key={`${a.a}|${a.b}`} d={`M${xa} ${BASE} A${r} ${ry} 0 0 1 ${xb} ${BASE}`} fill="none" strokeLinecap="round" stroke={a.across ? fill("orange") : "var(--brand-300)"} strokeWidth={1 + a.degree * 5}>
+          <path
+            key={`${a.a}|${a.b}`}
+            d={`M${xa} ${BASE} A${r} ${ry} 0 0 1 ${xb} ${BASE}`}
+            fill="none"
+            strokeLinecap="round"
+            stroke={a.across ? fill("orange") : "var(--brand-300)"}
+            strokeWidth={1 + a.degree * 5}
+          >
             <title>{`${a.a} and ${a.b}: degree ${a.degree.toFixed(2)}`}</title>
           </path>
         );
@@ -40,19 +65,44 @@ function Arcs({ pairs, width }: { pairs: CoupledRow[]; width: number }) {
         const label = g.label.length > fit ? `${g.label.slice(0, fit - 1)}…` : g.label;
         return (
           <g key={g.key}>
-            <path d={`M${a - 9} ${BASE + 14} v5 H${b + 9} v-5`} stroke="var(--color-text-disabled)" fill="none" />
-            <text x={mid} y={BASE + 37} textAnchor="middle" fontSize={12} fontWeight={500} fill="var(--color-text-primary)">
+            <path
+              d={`M${a - 9} ${BASE + 14} v5 H${b + 9} v-5`}
+              stroke="var(--color-text-disabled)"
+              fill="none"
+            />
+            <text
+              x={mid}
+              y={BASE + 37}
+              textAnchor="middle"
+              fontSize={12}
+              fontWeight={500}
+              fill="var(--color-text-primary)"
+            >
               <title>{g.key || "The top of the repository"}</title>
               {label}
             </text>
-            <text x={mid} y={BASE + 53} textAnchor="middle" className="t-tick" fill="var(--chart-tick)">
+            <text
+              x={mid}
+              y={BASE + 53}
+              textAnchor="middle"
+              className="t-tick"
+              fill="var(--chart-tick)"
+            >
               {many(g.files.length, "file", "files")}
             </text>
           </g>
         );
       })}
       {files.map((r) => (
-        <circle key={r.path} cx={18 + r.x * scale} cy={BASE} r={4.5} fill={fill("slate")} stroke="var(--color-bg-page)" strokeWidth={1.5}>
+        <circle
+          key={r.path}
+          cx={18 + r.x * scale}
+          cy={BASE}
+          r={4.5}
+          fill={fill("slate")}
+          stroke="var(--color-bg-page)"
+          strokeWidth={1.5}
+        >
           <title>{r.path}</title>
         </circle>
       ))}
@@ -106,13 +156,17 @@ function Pair({ c, opens }: { c: CoupledRow; opens: Open }) {
           {a}
           <ArrowRight size={12} aria-label="then" />
           {b}
-          <span className="t-small-m text-ink-2 tabular-nums">{Math.round(c.second_given_first * 100)}%</span>
+          <span className="t-small-m text-ink-2 tabular-nums">
+            {Math.round(c.second_given_first * 100)}%
+          </span>
         </span>
         <span className="inline-flex items-center gap-1">
           {b}
           <ArrowRight size={12} aria-label="then" />
           {a}
-          <span className="t-small-m text-ink-2 tabular-nums">{Math.round(c.first_given_second * 100)}%</span>
+          <span className="t-small-m text-ink-2 tabular-nums">
+            {Math.round(c.first_given_second * 100)}%
+          </span>
         </span>
       </div>
     </div>
@@ -128,9 +182,23 @@ function AcrossColumn({ risk, opens }: { risk: Risk; opens: Open }) {
   const left = across.length - Math.min(across.length, SHOWN);
   return (
     <Col className="lg:flex-[479_1_0%]">
-      <SecHead title="Across folders" sub="Pairs nothing in the code ties together." right={across.length > 0 ? <Badge tone="orange">{many(risk.lists.coupling?.total ?? across.length, "pair", "pairs")}</Badge> : undefined} />
+      <SecHead
+        title="Across folders"
+        sub="Pairs nothing in the code ties together."
+        right={
+          across.length > 0 ? (
+            <Badge tone="orange">
+              {many(risk.lists.coupling?.total ?? across.length, "pair", "pairs")}
+            </Badge>
+          ) : undefined
+        }
+      />
       {rows.length === 0 ? (
-        <SectionState kind="clear" title="No pair across folders" text="Files that change together sit in one folder." />
+        <SectionState
+          kind="clear"
+          title="No pair across folders"
+          text="Files that change together sit in one folder."
+        />
       ) : (
         <div className="flex flex-col [&>*+*]:border-t [&>*+*]:border-rule">
           {rows.map((c) => (
@@ -140,7 +208,16 @@ function AcrossColumn({ risk, opens }: { risk: Risk; opens: Open }) {
       )}
       {(left > 0 || sameTotal > 0) && (
         <div className="flex h-9 items-center justify-between border-t border-rule">
-          <span className="t-small text-ink-3">{all ? `${many(across.length + same.length, "pair", "pairs")}, strong and moderate` : [left > 0 ? `${grouped(left)} more across` : "", sameTotal > 0 ? `${many(sameTotal, "pair", "pairs")} in one folder` : ""].filter(Boolean).join(", ")}</span>
+          <span className="t-small text-ink-3">
+            {all
+              ? `${many(across.length + same.length, "pair", "pairs")}, strong and moderate`
+              : [
+                  left > 0 ? `${grouped(left)} more across` : "",
+                  sameTotal > 0 ? `${many(sameTotal, "pair", "pairs")} in one folder` : "",
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+          </span>
           <MoreLink onClick={() => setAll((a) => !a)}>{all ? "Fewer" : "All pairs"}</MoreLink>
         </div>
       )}
@@ -154,8 +231,14 @@ export function Coupling({ risk, opens }: { risk: Risk; opens: Open }) {
     return (
       <Section label="What changes together">
         <Col className="flex-1">
-          <SecHead title="What changes together" sub="Change Coupling between the files that change most." />
-          <SectionState title="No files change together" text={`No two code files changed in ${risk.basis.coupling.support} or more of the same commits in this Window.`} />
+          <SecHead
+            title="What changes together"
+            sub="Change Coupling between the files that change most."
+          />
+          <SectionState
+            title="No files change together"
+            text={`No two code files changed in ${risk.basis.coupling.support} or more of the same commits in this Window.`}
+          />
         </Col>
       </Section>
     );

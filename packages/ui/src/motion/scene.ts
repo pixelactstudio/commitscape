@@ -13,10 +13,16 @@ export type SceneOptions = {
   still?: number | string;
 };
 
-export type SceneBuilder = (tl: gsap.core.Timeline, q: (selector: string) => Element[], root: HTMLElement) => void;
+export type SceneBuilder = (
+  tl: gsap.core.Timeline,
+  q: (selector: string) => Element[],
+  root: HTMLElement,
+) => void;
 
 function reduced() {
-  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return (
+    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
 }
 
 /**
@@ -24,7 +30,11 @@ function reduced() {
  * when it leaves, looped if asked, killed on unmount. With reduced motion it shows one still frame: `still` (a time or
  * label) when given, else the last frame.
  */
-export function useScene<T extends HTMLElement = HTMLDivElement>(build: SceneBuilder, { loop = true, repeatDelay = 1.6, amount = 0.35, still }: SceneOptions = {}, deps: unknown[] = []): RefObject<T | null> {
+export function useScene<T extends HTMLElement = HTMLDivElement>(
+  build: SceneBuilder,
+  { loop = true, repeatDelay = 1.6, amount = 0.35, still }: SceneOptions = {},
+  deps: unknown[] = [],
+): RefObject<T | null> {
   const ref = useRef<T>(null);
   useGSAP(
     () => {
@@ -38,7 +48,10 @@ export function useScene<T extends HTMLElement = HTMLDivElement>(build: SceneBui
         else tl.seek(still, false).pause();
         return;
       }
-      const watch = new IntersectionObserver(([entry]) => (entry?.isIntersecting ? tl.play() : tl.pause()), { threshold: amount });
+      const watch = new IntersectionObserver(
+        ([entry]) => (entry?.isIntersecting ? tl.play() : tl.pause()),
+        { threshold: amount },
+      );
       watch.observe(root);
       return () => watch.disconnect();
     },

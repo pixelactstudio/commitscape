@@ -1,5 +1,20 @@
 import { sql } from "drizzle-orm";
-import { bigint, boolean, customType, index, integer, jsonb, pgTable, primaryKey, real, serial, smallint, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  boolean,
+  customType,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  real,
+  serial,
+  smallint,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
 import type { BuildStats, Meta } from "@commitscape/data";
 
 const seconds = (name: string) => bigint(name, { mode: "number" });
@@ -118,7 +133,11 @@ export const repositories = pgTable(
     reportMeta: jsonb("report_meta").$type<Meta>(),
     reportStats: jsonb("report_stats").$type<BuildStats>(),
   },
-  (t) => [index("repositories_installation").on(t.installationId), index("repositories_seed").on(t.seed, t.reportAt), index("repositories_github_id").on(t.githubId)],
+  (t) => [
+    index("repositories_installation").on(t.installationId),
+    index("repositories_seed").on(t.seed, t.reportAt),
+    index("repositories_github_id").on(t.githubId),
+  ],
 );
 
 export const repoNames = pgTable(
@@ -150,7 +169,10 @@ export const builds = pgTable(
     startedAt: seconds("started_at"),
     finishedAt: seconds("finished_at"),
   },
-  (t) => [index("builds_repo_requested").on(t.repoId, t.requestedAt), index("builds_state").on(t.state)],
+  (t) => [
+    index("builds_repo_requested").on(t.repoId, t.requestedAt),
+    index("builds_state").on(t.state),
+  ],
 );
 
 export const rateLimits = pgTable("rate_limits", {
@@ -202,7 +224,10 @@ export const repoPeople = pgTable(
     last: seconds("last"),
     reportKey: text("report_key").notNull(),
   },
-  (t) => [primaryKey({ columns: [t.repoId, t.personId] }), index("repo_people_lower_login").on(sql`lower(${t.login})`)],
+  (t) => [
+    primaryKey({ columns: [t.repoId, t.personId] }),
+    index("repo_people_lower_login").on(sql`lower(${t.login})`),
+  ],
 );
 
 export const githubCache = pgTable(
@@ -251,7 +276,10 @@ export const surviving = pgTable(
     askedAt: seconds("asked_at").notNull(),
     countedAt: seconds("counted_at"),
   },
-  (t) => [primaryKey({ columns: [t.repoId, t.reportKey, t.personId] }), index("surviving_status").on(t.status, t.askedAt)],
+  (t) => [
+    primaryKey({ columns: [t.repoId, t.reportKey, t.personId] }),
+    index("surviving_status").on(t.status, t.askedAt),
+  ],
 );
 
 export type PullLabel = { name: string; colour: string };
@@ -285,7 +313,10 @@ export const pullRequests = pgTable(
     mergeCommit: text("merge_commit"),
     comments: integer("comments"),
   },
-  (t) => [primaryKey({ columns: [t.repoId, t.number] }), index("pull_requests_head").on(t.repoId, t.headRef)],
+  (t) => [
+    primaryKey({ columns: [t.repoId, t.number] }),
+    index("pull_requests_head").on(t.repoId, t.headRef),
+  ],
 );
 
 export const githubReleases = pgTable(
@@ -507,9 +538,13 @@ export const repoBranchDetails = pgTable(
     repoId: repoRef(),
     position: integer("position").notNull(),
     against: text("against").notNull(),
-    commits: jsonb("commits").$type<{ sha: string; subject: string; author: string; at: number }[]>().notNull(),
+    commits: jsonb("commits")
+      .$type<{ sha: string; subject: string; author: string; at: number }[]>()
+      .notNull(),
     commitsTotal: integer("commits_total").notNull(),
-    files: jsonb("files").$type<{ path: string; added: number | null; removed: number | null }[]>().notNull(),
+    files: jsonb("files")
+      .$type<{ path: string; added: number | null; removed: number | null }[]>()
+      .notNull(),
     filesTotal: integer("files_total").notNull(),
     added: integer("added").notNull(),
     removed: integer("removed").notNull(),
@@ -529,7 +564,11 @@ export const repoTags = pgTable(
   (t) => [primaryKey({ columns: [t.repoId, t.position] })],
 );
 
-export type IndexOptions = { max_changeset_size: number; coupling_support: number; ownership_min_commits: number };
+export type IndexOptions = {
+  max_changeset_size: number;
+  coupling_support: number;
+  ownership_min_commits: number;
+};
 
 export type IndexSnapshot = {
   commits: number;
@@ -572,7 +611,10 @@ export const storedIndexes = pgTable(
     builtAt: seconds("built_at").notNull(),
     loadedAt: seconds("loaded_at"),
     anchor: seconds("anchor").notNull().default(0),
-    options: jsonb("options").$type<IndexOptions>().notNull().default({ max_changeset_size: 50, coupling_support: 5, ownership_min_commits: 10 }),
+    options: jsonb("options")
+      .$type<IndexOptions>()
+      .notNull()
+      .default({ max_changeset_size: 50, coupling_support: 5, ownership_min_commits: 10 }),
     snapshot: jsonb("snapshot").$type<IndexSnapshot>(),
     pack: text("pack"),
     mark: text("mark"),
@@ -602,7 +644,11 @@ export const indexCommits = pgTable(
     added: integer("added").array(),
     removed: integer("removed").array(),
   },
-  (t) => [primaryKey({ columns: [t.si, t.sha] }), index("index_commits_at").on(t.si, t.at), index("index_commits_signature").on(t.si, t.signature, t.at)],
+  (t) => [
+    primaryKey({ columns: [t.si, t.sha] }),
+    index("index_commits_at").on(t.si, t.at),
+    index("index_commits_signature").on(t.si, t.signature, t.at),
+  ],
 );
 
 export const indexCommitLines = pgTable(
@@ -653,7 +699,11 @@ export const indexFolders = pgTable(
     parent: integer("parent"),
     depth: smallint("depth").notNull(),
   },
-  (t) => [primaryKey({ columns: [t.si, t.id] }), uniqueIndex("index_folders_path").on(t.si, t.path), index("index_folders_parent").on(t.si, t.parent)],
+  (t) => [
+    primaryKey({ columns: [t.si, t.id] }),
+    uniqueIndex("index_folders_path").on(t.si, t.path),
+    index("index_folders_parent").on(t.si, t.parent),
+  ],
 );
 
 export const indexPersons = pgTable(
@@ -680,7 +730,10 @@ export const indexPeople = pgTable(
     login: text("login"),
     bot: boolean("bot").notNull(),
   },
-  (t) => [primaryKey({ columns: [t.si, t.signature] }), index("index_people_person").on(t.si, t.person)],
+  (t) => [
+    primaryKey({ columns: [t.si, t.signature] }),
+    index("index_people_person").on(t.si, t.person),
+  ],
 );
 
 export const indexHeadFiles = pgTable(

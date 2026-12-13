@@ -1,5 +1,18 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { decisionOf, foldReview, installationToken, labelsOf, lentToken, now, PULLS_VERSION, reviewStateOf, schema, type Db, type GitHubApp, type ReviewerRow } from "@commitscape/server";
+import {
+  decisionOf,
+  foldReview,
+  installationToken,
+  labelsOf,
+  lentToken,
+  now,
+  PULLS_VERSION,
+  reviewStateOf,
+  schema,
+  type Db,
+  type GitHubApp,
+  type ReviewerRow,
+} from "@commitscape/server";
 import { GitHubError, graphql, type GitHubApi } from "./github";
 
 const { pullRequests, pullReviews, repositories } = schema;
@@ -36,7 +49,11 @@ export type Node = {
   commits?: { totalCount: number } | null;
   reviews: { nodes: { author: Who; submittedAt: string | null; state?: string | null }[] };
 };
-type Page = { repository: { pullRequests: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Node[] } } | null };
+type Page = {
+  repository: {
+    pullRequests: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Node[] };
+  } | null;
+};
 
 const QUERY = `query($owner: String!, $name: String!, $after: String, $first: Int!) {
   repository(owner: $owner, name: $name) {
@@ -137,14 +154,27 @@ const UPDATED = Object.fromEntries(
   ).map(([key, column]) => [key, sql.raw(`excluded.${column}`)]),
 );
 
-async function keep(db: Db, repoId: string, nodes: Node[], after: Partial<typeof repositories.$inferInsert> | null): Promise<void> {
+async function keep(
+  db: Db,
+  repoId: string,
+  nodes: Node[],
+  after: Partial<typeof repositories.$inferInsert> | null,
+): Promise<void> {
   await db.transaction(async (tx) => {
     if (nodes.length > 0) {
       await tx
         .insert(pullRequests)
         .values(nodes.map((n) => pullRow(repoId, n)))
         .onConflictDoUpdate({ target: [pullRequests.repoId, pullRequests.number], set: UPDATED });
-      await tx.delete(pullReviews).where(and(eq(pullReviews.repoId, repoId), inArray(pullReviews.number, nodes.map((n) => n.number))));
+      await tx.delete(pullReviews).where(
+        and(
+          eq(pullReviews.repoId, repoId),
+          inArray(
+            pullReviews.number,
+            nodes.map((n) => n.number),
+          ),
+        ),
+      );
       const reviews = reviewRows(repoId, nodes);
       if (reviews.length > 0) await tx.insert(pullReviews).values(reviews);
     }
@@ -152,16 +182,27 @@ async function keep(db: Db, repoId: string, nodes: Node[], after: Partial<typeof
   });
 }
 
-type Decisions = { repository: Record<string, { number: number; reviewDecision: string | null } | null> | null };
+type Decisions = {
+  repository: Record<string, { number: number; reviewDecision: string | null } | null> | null;
+};
 
 /** Reads the review decision of the open pull requests given, a few at a time, and keeps it; a decision not read stays as it was. */
-export async function keepDecisions(db: Db, gh: GitHubApi, repoId: string, owner: string, name: string, numbers: number[]): Promise<number> {
+export async function keepDecisions(
+  db: Db,
+  gh: GitHubApi,
+  repoId: string,
+  owner: string,
+  name: string,
+  numbers: number[],
+): Promise<number> {
   let kept = 0;
   for (let i = 0; i < numbers.length; i += DECIDED_AT_ONCE) {
     const part = numbers.slice(i, i + DECIDED_AT_ONCE).filter((n) => Number.isInteger(n) && n > 0);
     const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${part.map((n) => `p${n}: pullRequest(number: ${n}) { number reviewDecision }`).join(" ")} } }`;
     const data = await graphql<Decisions>(gh, query, { owner, name }).catch(() => null);
-    const found = Object.values(data?.repository ?? {}).flatMap((p) => (p ? [{ number: p.number, decision: decisionOf(p.reviewDecision) }] : []));
+    const found = Object.values(data?.repository ?? {}).flatMap((p) =>
+      p ? [{ number: p.number, decision: decisionOf(p.reviewDecision) }] : [],
+    );
     if (found.length === 0) continue;
     await db.execute(sql`
       UPDATE pull_requests p SET review_decision = d.decision
@@ -172,13 +213,31 @@ export async function keepDecisions(db: Db, gh: GitHubApi, repoId: string, owner
   return kept;
 }
 
-export type PullsOutcome = { pages: number; pulls: number; done: boolean; seconds: number; whole: boolean };
+export type PullsOutcome = {
+  pages: number;
+  pulls: number;
+  done: boolean;
+  seconds: number;
+  whole: boolean;
+};
 
 /** Reads a repository's pull requests and reviews into Postgres, newest update first; the first read can stop at its time limit and go on later. */
-export async function readPulls(db: Db, gh: GitHubApi, repoId: string, owner: string, name: string, deadline: number): Promise<PullsOutcome> {
+export async function readPulls(
+  db: Db,
+  gh: GitHubApi,
+  repoId: string,
+  owner: string,
+  name: string,
+  deadline: number,
+): Promise<PullsOutcome> {
   const started = Date.now();
   const [row] = await db
-    .select({ pullsAt: repositories.pullsAt, cursor: repositories.pullsCursor, mark: repositories.pullsMark, version: repositories.pullsVersion })
+    .select({
+      pullsAt: repositories.pullsAt,
+      cursor: repositories.pullsCursor,
+      mark: repositories.pullsMark,
+      version: repositories.pullsVersion,
+    })
     .from(repositories)
     .where(eq(repositories.id, repoId));
   const whole = (row?.version ?? 0) < PULLS_VERSION;
@@ -188,15 +247,31 @@ export async function readPulls(db: Db, gh: GitHubApi, repoId: string, owner: st
   let newest: string | null = null;
   let pages = 0;
   let pulls = 0;
-  const outcome = (done: boolean) => ({ pages, pulls, done, whole, seconds: (Date.now() - started) / 1000 });
+  const outcome = (done: boolean) => ({
+    pages,
+    pulls,
+    done,
+    whole,
+    seconds: (Date.now() - started) / 1000,
+  });
   let first = PAGE;
   let fine = 0;
   let tries = 0;
   for (;;) {
     if (Date.now() > deadline) return outcome(false);
     const resumed = pages === 0 && after !== null;
-    const data: Page | "smaller" | "restart" = await graphql<Page>(gh, QUERY, { owner, name, after, first }).catch((e: unknown) => {
-      if (e instanceof GitHubError && TIMED_OUT.has(e.status) && (first > PAGE_MIN || tries < TRIES)) return "smaller";
+    const data: Page | "smaller" | "restart" = await graphql<Page>(gh, QUERY, {
+      owner,
+      name,
+      after,
+      first,
+    }).catch((e: unknown) => {
+      if (
+        e instanceof GitHubError &&
+        TIMED_OUT.has(e.status) &&
+        (first > PAGE_MIN || tries < TRIES)
+      )
+        return "smaller";
       if (resumed && e instanceof GitHubError && e.status === 422) return "restart";
       throw e;
     });
@@ -224,7 +299,14 @@ export async function readPulls(db: Db, gh: GitHubApi, repoId: string, owner: st
     const more = fresh.length === list.nodes.length && list.pageInfo.hasNextPage;
     const next = more ? list.pageInfo.endCursor : null;
     await keep(db, repoId, fresh, whole && more ? { pullsCursor: next, pullsMark: mark } : null);
-    await keepDecisions(db, gh, repoId, owner, name, fresh.filter((n) => n.state === "OPEN").map((n) => n.number));
+    await keepDecisions(
+      db,
+      gh,
+      repoId,
+      owner,
+      name,
+      fresh.filter((n) => n.state === "OPEN").map((n) => n.number),
+    );
     pulls += fresh.length;
     if (!more) break;
     after = next;
@@ -232,16 +314,37 @@ export async function readPulls(db: Db, gh: GitHubApi, repoId: string, owner: st
   const at = whole ? (mark ?? row?.pullsAt ?? null) : (newest ?? since);
   await db
     .update(repositories)
-    .set({ pullsAt: at, pullsReadAt: now(), pullsCursor: null, pullsMark: null, ...(whole ? { pullsVersion: PULLS_VERSION } : {}) })
+    .set({
+      pullsAt: at,
+      pullsReadAt: now(),
+      pullsCursor: null,
+      pullsMark: null,
+      ...(whole ? { pullsVersion: PULLS_VERSION } : {}),
+    })
     .where(eq(repositories.id, repoId));
   if (!whole || Date.now() > deadline) return outcome(true);
   const rest = await readPulls(db, gh, repoId, owner, name, deadline);
-  return { ...rest, pages: pages + rest.pages, pulls: pulls + rest.pulls, whole: true, seconds: (Date.now() - started) / 1000 };
+  return {
+    ...rest,
+    pages: pages + rest.pages,
+    pulls: pulls + rest.pulls,
+    whole: true,
+    seconds: (Date.now() - started) / 1000,
+  };
 }
 
 /** The token for a repository's GitHub reads: its own installation's, which spends that installation's allowance; else the one lent by whoever asked for it; else the Builder's own. A private repository only ever uses its installation's. */
-export async function pullsToken(db: Db, app: GitHubApp | null, secret: string | undefined, repo: { id: string; isPrivate: boolean; installationId: number | null; name: string }, own: string | null): Promise<string | null> {
-  const installed = repo.installationId && app ? await installationToken(app, repo.installationId, repo.name).catch(() => null) : null;
+export async function pullsToken(
+  db: Db,
+  app: GitHubApp | null,
+  secret: string | undefined,
+  repo: { id: string; isPrivate: boolean; installationId: number | null; name: string },
+  own: string | null,
+): Promise<string | null> {
+  const installed =
+    repo.installationId && app
+      ? await installationToken(app, repo.installationId, repo.name).catch(() => null)
+      : null;
   if (installed || repo.isPrivate) return installed;
   return (await lentToken(db, secret, repo.id).catch(() => null)) ?? own;
 }

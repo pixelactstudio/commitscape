@@ -8,18 +8,41 @@ const SEVERITIES: readonly Severity[] = ["critical", "high", "medium", "low", "u
 export const STATUS_WORDS: Record<DepStatus, { title: string; words: string }> = {
   retired: { title: "Retired", words: "Deprecated on its registry, or archived on GitHub" },
   abandoned: { title: "Abandoned", words: "No commit and no release in the last 365 days" },
-  one_person: { title: "One person", words: "One person made more than 80% of its commits in the last year" },
+  one_person: {
+    title: "One person",
+    words: "One person made more than 80% of its commits in the last year",
+  },
   quiet: { title: "Quiet", words: "No one made 3 commits in the last 90 days" },
   healthy: { title: "Healthy", words: "Kept by more than one person, with a Maintainer" },
-  unknown: { title: "Unknown", words: "Its repository was not read: none was found, or GitHub was not asked" },
+  unknown: {
+    title: "Unknown",
+    words: "Its repository was not read: none was found, or GitHub was not asked",
+  },
 };
 
 export const PRIORITY_WORDS: Record<DepPriority, { title: string; words: string; tone: Mark }> = {
-  act: { title: "Act", words: "A known vulnerability, or deprecated or archived and used at run time", tone: PRIORITY.act ?? "orange" },
-  plan: { title: "Plan", words: "Deprecated or archived in development, abandoned at run time, or two or more majors behind at run time", tone: PRIORITY.plan ?? "blue" },
-  watch: { title: "Watch", words: "Kept by one person, quiet, abandoned in development, or a major behind", tone: PRIORITY.watch ?? "sky" },
+  act: {
+    title: "Act",
+    words: "A known vulnerability, or deprecated or archived and used at run time",
+    tone: PRIORITY.act ?? "orange",
+  },
+  plan: {
+    title: "Plan",
+    words:
+      "Deprecated or archived in development, abandoned at run time, or two or more majors behind at run time",
+    tone: PRIORITY.plan ?? "blue",
+  },
+  watch: {
+    title: "Watch",
+    words: "Kept by one person, quiet, abandoned in development, or a major behind",
+    tone: PRIORITY.watch ?? "sky",
+  },
   fine: { title: "Fine", words: "Nothing to do", tone: PRIORITY.fine ?? "mist" },
-  unknown: { title: "Unknown", words: "Neither its upstream nor its versions are known", tone: "past" },
+  unknown: {
+    title: "Unknown",
+    words: "Neither its upstream nor its versions are known",
+    tone: "past",
+  },
 };
 
 export const SEVERITY_WORDS: Record<Severity, string> = {
@@ -57,14 +80,27 @@ export function behindColumn(dep: Pick<Dependency, "behind">): BehindColumn | nu
   }
 }
 
-export const STATUS_ROWS: readonly DepStatus[] = ["healthy", "quiet", "one_person", "abandoned", "retired", "unknown"];
+export const STATUS_ROWS: readonly DepStatus[] = [
+  "healthy",
+  "quiet",
+  "one_person",
+  "abandoned",
+  "retired",
+  "unknown",
+];
 
 /** The dependency furthest behind in time, the one longest since a newer release came out; null when none is behind. */
 export function oldestOf(packages: readonly Dependency[]): Dependency | null {
   let best: Dependency | null = null;
   for (const d of packages) {
-    if (d.behind.level !== "major" && d.behind.level !== "minor" && d.behind.level !== "patch") continue;
-    if (!best || (d.behind.days ?? -1) > (best.behind.days ?? -1) || ((d.behind.days ?? -1) === (best.behind.days ?? -1) && d.behind.majors > best.behind.majors)) best = d;
+    if (d.behind.level !== "major" && d.behind.level !== "minor" && d.behind.level !== "patch")
+      continue;
+    if (
+      !best ||
+      (d.behind.days ?? -1) > (best.behind.days ?? -1) ||
+      ((d.behind.days ?? -1) === (best.behind.days ?? -1) && d.behind.majors > best.behind.majors)
+    )
+      best = d;
   }
   return best;
 }
@@ -118,13 +154,25 @@ export function behindWords(dep: Dependency): string {
   }
 }
 
-export type DepFilter = { prio?: string; eco?: string; level?: string; use?: string; find?: string; status?: string };
+export type DepFilter = {
+  prio?: string;
+  eco?: string;
+  level?: string;
+  use?: string;
+  find?: string;
+  status?: string;
+};
 
 /** The dependencies a filter keeps: a priority (or `flagged` for act and plan), an ecosystem, how far behind, run time or dev, a status, and a part of the name. */
 export function filterDeps(packages: readonly Dependency[], f: DepFilter): Dependency[] {
   const find = f.find?.trim().toLowerCase();
   return packages.filter((d) => {
-    if (f.prio === "flagged" ? d.priority !== "act" && d.priority !== "plan" : f.prio && d.priority !== f.prio) return false;
+    if (
+      f.prio === "flagged"
+        ? d.priority !== "act" && d.priority !== "plan"
+        : f.prio && d.priority !== f.prio
+    )
+      return false;
     if (f.eco && d.ecosystem !== f.eco) return false;
     if (f.level && d.behind.level !== f.level) return false;
     if (f.use === "runtime" && d.dev) return false;
@@ -157,16 +205,22 @@ export function sortDeps(packages: readonly Dependency[], sort: string | undefin
   const down = sort?.startsWith("-") ?? false;
   const field = sort?.replace(/^-/, "") ?? "priority";
   const key = KEYS[field] ?? byPriority;
-  const tie = (a: Dependency, b: Dependency) => rank(PRIORITIES, a.priority) - rank(PRIORITIES, b.priority) || b.vulns.length - a.vulns.length || a.name.localeCompare(b.name);
+  const tie = (a: Dependency, b: Dependency) =>
+    rank(PRIORITIES, a.priority) - rank(PRIORITIES, b.priority) ||
+    b.vulns.length - a.vulns.length ||
+    a.name.localeCompare(b.name);
   return [...packages].sort((a, b) => {
     const x = key(a);
     const y = key(b);
-    const by = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
+    const by =
+      typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
     return (down ? -by : by) || tie(a, b);
   });
 }
 
 /** Whether any registry answered: false when the dependencies were listed from the manifests alone, as `--offline` does. */
 export function registriesRead(packages: readonly Dependency[]): boolean {
-  return packages.some((d) => d.latest !== null || d.latest_at !== null || d.repo !== null || d.deprecated);
+  return packages.some(
+    (d) => d.latest !== null || d.latest_at !== null || d.repo !== null || d.deprecated,
+  );
 }

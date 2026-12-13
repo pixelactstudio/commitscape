@@ -90,19 +90,17 @@ async function built(
 ) {
   const [owner = "", name = ""] = id.split("/");
   const reportKey = reportPrefix(id, "b1");
-  await deps.db
-    .insert(repositories)
-    .values({
-      id,
-      owner,
-      name,
-      status: "ok",
-      githubId: id.length,
-      reportKey,
-      reportAt: now() - 60,
-      factsAt: now(),
-      ...extra,
-    });
+  await deps.db.insert(repositories).values({
+    id,
+    owner,
+    name,
+    status: "ok",
+    githubId: id.length,
+    reportKey,
+    reportAt: now() - 60,
+    factsAt: now(),
+    ...extra,
+  });
   const meta = {
     name: id,
     windows: ["90d", "1y"],
@@ -320,16 +318,14 @@ describe("an organisation's overview on the Site", () => {
     } as (typeof year.people)[number];
     await built(deps, "acme/probe", {}, { "/api/vitals?": quiet, "/api/people?window=1y": year });
     await built(deps, "acme/fuel");
-    await deps.db
-      .insert(schema.repositories)
-      .values({
-        id: "acme/fresh",
-        owner: "acme",
-        name: "fresh",
-        status: "ok",
-        githubId: 3,
-        factsAt: at,
-      });
+    await deps.db.insert(schema.repositories).values({
+      id: "acme/fresh",
+      owner: "acme",
+      name: "fresh",
+      status: "ok",
+      githubId: 3,
+      factsAt: at,
+    });
     await deps.db
       .insert(schema.builds)
       .values({ id: "b-fresh", repoId: "acme/fresh", state: "queued", requestedAt: at });

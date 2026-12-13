@@ -48,7 +48,13 @@ export function ProfileScene() {
           <div className="grid flex-none grid-flow-col grid-rows-7 gap-[3px]">
             {CELLS.map((v, i) => (
               <span key={i} className="relative size-[9px] rounded-cell bg-heat-0">
-                {v > 0 && <span data-lit className="absolute inset-0 rounded-cell" style={{ background: heat(v) }} />}
+                {v > 0 && (
+                  <span
+                    data-lit
+                    className="absolute inset-0 rounded-cell"
+                    style={{ background: heat(v) }}
+                  />
+                )}
               </span>
             ))}
           </div>

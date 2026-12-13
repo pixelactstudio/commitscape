@@ -98,9 +98,21 @@ function lookups(): void {
       const target = parseTarget(input.value);
       if (!target) return wrong(true);
       track("lookup submitted", { kind: target.kind });
-      window.location.assign(app(target.kind === "person" ? `/u/${encodeURIComponent(target.login)}` : `/gh/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.name)}`));
+      window.location.assign(
+        app(
+          target.kind === "person"
+            ? `/u/${encodeURIComponent(target.login)}`
+            : `/gh/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.name)}`,
+        ),
+      );
     });
-    if (form.hasAttribute("data-autofocus") && window.matchMedia("(hover: hover) and (pointer: fine)").matches && window.scrollY === 0 && !window.location.hash) input.focus({ preventScroll: true });
+    if (
+      form.hasAttribute("data-autofocus") &&
+      window.matchMedia("(hover: hover) and (pointer: fine)").matches &&
+      window.scrollY === 0 &&
+      !window.location.hash
+    )
+      input.focus({ preventScroll: true });
   });
 }
 
@@ -110,7 +122,11 @@ function scenes(): void {
   const start = async (el: HTMLElement) => {
     const load = builders[`./builders/${el.dataset.scene}.ts`];
     if (!load) return;
-    const [{ gsap }, { runScene }, { scene }] = await Promise.all([import("gsap"), import("./scene"), load()]);
+    const [{ gsap }, { runScene }, { scene }] = await Promise.all([
+      import("gsap"),
+      import("./scene"),
+      load(),
+    ]);
     runScene(gsap, el, scene);
   };
   const near = new IntersectionObserver(
@@ -132,14 +148,20 @@ function installPicker(): void {
   if (!box || !view) return;
   let tab = "npm";
   const show = (next: string, copied: boolean, focus: "radio" | "copy" | null) => {
-    const state = box.querySelector<HTMLTemplateElement>(`template[data-install-state="${next}:${copied ? 1 : 0}"]`);
+    const state = box.querySelector<HTMLTemplateElement>(
+      `template[data-install-state="${next}:${copied ? 1 : 0}"]`,
+    );
     if (!state) return;
     tab = next;
     view.replaceChildren(state.content.cloneNode(true));
-    if (focus === "radio") view.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus();
+    if (focus === "radio")
+      view.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus();
     if (focus === "copy") view.querySelector<HTMLElement>("[data-copy] button")?.focus();
   };
-  const tabs = () => Array.from(view.querySelectorAll<HTMLElement>('[role="radio"]')).map((el) => el.dataset.value ?? "");
+  const tabs = () =>
+    Array.from(view.querySelectorAll<HTMLElement>('[role="radio"]')).map(
+      (el) => el.dataset.value ?? "",
+    );
   view.addEventListener("click", (e) => {
     const target = e.target as Element;
     const radio = target.closest<HTMLElement>('[role="radio"]');
@@ -156,7 +178,14 @@ function installPicker(): void {
     const all = tabs();
     const at = all.indexOf(tab);
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-    const next = step !== undefined ? all[(at + step + all.length) % all.length] : e.key === "Home" ? all[0] : e.key === "End" ? all.at(-1) : undefined;
+    const next =
+      step !== undefined
+        ? all[(at + step + all.length) % all.length]
+        : e.key === "Home"
+          ? all[0]
+          : e.key === "End"
+            ? all.at(-1)
+            : undefined;
     if (next === undefined) return;
     e.preventDefault();
     show(next, false, "radio");
@@ -169,5 +198,6 @@ reveals();
 lookups();
 scenes();
 installPicker();
-if ("requestIdleCallback" in window) window.requestIdleCallback(() => void startAnalytics(), { timeout: 2000 });
+if ("requestIdleCallback" in window)
+  window.requestIdleCallback(() => void startAnalytics(), { timeout: 2000 });
 else setTimeout(() => void startAnalytics(), 500);

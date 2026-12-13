@@ -9,14 +9,20 @@ export type Signature = { email: string; name: string; commits: number; sha: str
 export const AUTHOR_FOR = 365 * 24 * 3600;
 export const COMMITS_PER_QUERY = 100;
 const OID = /^[0-9a-f]{40}$/;
-const NOREPLY = /^(?:\d+\+)?([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\[bot\])?)@users\.noreply\.github\.com$/i;
+const NOREPLY =
+  /^(?:\d+\+)?([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\[bot\])?)@users\.noreply\.github\.com$/i;
 
 /** Parses what `commitscape signatures` wrote: one entry per author email, with its newest commit. */
 export function signaturesOf(text: string): Signature[] {
   const list = JSON.parse(text) as unknown;
   if (!Array.isArray(list)) return [];
   return list.filter(
-    (s): s is Signature => !!s && typeof s.email === "string" && typeof s.sha === "string" && typeof s.commits === "number" && typeof s.name === "string",
+    (s): s is Signature =>
+      !!s &&
+      typeof s.email === "string" &&
+      typeof s.sha === "string" &&
+      typeof s.commits === "number" &&
+      typeof s.name === "string",
   );
 }
 
@@ -30,7 +36,9 @@ type Authored = { author?: { user?: { login?: string } | null } | null } | null;
 
 /** The GraphQL query for the authors of up to a hundred commits of one repository at once. */
 export function authorsQuery(shas: string[]): string {
-  const fields = shas.map((sha, i) => `c${i}: object(oid: "${sha}") { ... on Commit { author { user { login } } } }`).join(" ");
+  const fields = shas
+    .map((sha, i) => `c${i}: object(oid: "${sha}") { ... on Commit { author { user { login } } } }`)
+    .join(" ");
   return `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields} } }`;
 }
 
@@ -50,8 +58,12 @@ export async function accountsFor(
     else if (OID.test(s.sha) && wanted.length < most) wanted.push(s);
   }
   const api = gh.api.replace(/\/$/, "");
-  const keyOf = (sha: string) => sha256(`${repo.scope}\n${api}/graphql#author/${repo.owner}/${repo.name}/${sha}`);
-  const kept = await keptAnswers<Author>(db, wanted.map((s) => keyOf(s.sha)));
+  const keyOf = (sha: string) =>
+    sha256(`${repo.scope}\n${api}/graphql#author/${repo.owner}/${repo.name}/${sha}`);
+  const kept = await keptAnswers<Author>(
+    db,
+    wanted.map((s) => keyOf(s.sha)),
+  );
   const found = (s: Signature, a: Author | undefined) => {
     if (a?.login) accounts[s.email] = a.login;
   };
@@ -95,14 +107,38 @@ export async function accountsFor(
 /** Runs `commitscape signatures` on a clone and reads what it wrote, deleting the file at once; null when it could not. */
 export async function readSignatures(
   run: typeof runCommand,
-  how: { bin: string; dir: string; scratch: string; cache?: string[]; env: NodeJS.ProcessEnv; timeoutMs: number; nice?: number; memoryMb?: number; events?: string; log?: (line: string) => void },
+  how: {
+    bin: string;
+    dir: string;
+    scratch: string;
+    cache?: string[];
+    env: NodeJS.ProcessEnv;
+    timeoutMs: number;
+    nice?: number;
+    memoryMb?: number;
+    events?: string;
+    log?: (line: string) => void;
+  },
 ): Promise<Signature[] | null> {
   const file = join(how.scratch, "signatures.json");
   try {
-    const args = ["signatures", ...(how.cache ?? []), ...(how.events ? ["--events", how.events] : []), "--out", file, "--", how.dir];
-    const ran = await run(how.bin, args, how.env, how.timeoutMs, { ...(how.nice === undefined ? {} : { nice: how.nice }), ...(how.memoryMb === undefined ? {} : { memoryMb: how.memoryMb }) });
+    const args = [
+      "signatures",
+      ...(how.cache ?? []),
+      ...(how.events ? ["--events", how.events] : []),
+      "--out",
+      file,
+      "--",
+      how.dir,
+    ];
+    const ran = await run(how.bin, args, how.env, how.timeoutMs, {
+      ...(how.nice === undefined ? {} : { nice: how.nice }),
+      ...(how.memoryMb === undefined ? {} : { memoryMb: how.memoryMb }),
+    });
     if (ran.code !== 0) {
-      how.log?.(`signatures: ${ran.timedOut ? "timed out" : (ran.stderr.trim().split("\n").at(-1) ?? "failed")}`);
+      how.log?.(
+        `signatures: ${ran.timedOut ? "timed out" : (ran.stderr.trim().split("\n").at(-1) ?? "failed")}`,
+      );
       return null;
     }
     return signaturesOf(await readFile(file, "utf8"));
@@ -115,7 +151,10 @@ export async function readSignatures(
 }
 
 /** Writes accounts.json into `scratch` for commitscape's `--accounts`: the emails never leave anywhere but that file. */
-export async function writeAccountsFile(scratch: string, accounts: Record<string, string>): Promise<string> {
+export async function writeAccountsFile(
+  scratch: string,
+  accounts: Record<string, string>,
+): Promise<string> {
   const path = join(scratch, "accounts.json");
   await writeFile(path, JSON.stringify(accounts), { mode: 0o600 });
   return path;
@@ -124,7 +163,17 @@ export async function writeAccountsFile(scratch: string, accounts: Record<string
 /** Runs `commitscape signatures` on a clone, resolves the logins, and writes accounts.json into `scratch` for commitscape's `--accounts`; null when it could not. */
 export async function writeAccounts(
   run: typeof runCommand,
-  how: { bin: string; dir: string; scratch: string; cache?: string[]; env: NodeJS.ProcessEnv; timeoutMs: number; nice?: number; memoryMb?: number; log?: (line: string) => void },
+  how: {
+    bin: string;
+    dir: string;
+    scratch: string;
+    cache?: string[];
+    env: NodeJS.ProcessEnv;
+    timeoutMs: number;
+    nice?: number;
+    memoryMb?: number;
+    log?: (line: string) => void;
+  },
   resolve: (signatures: Signature[]) => Promise<Record<string, string>>,
 ): Promise<string | null> {
   const signatures = await readSignatures(run, how);

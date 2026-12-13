@@ -1,7 +1,14 @@
 import "@tanstack/react-start/server-only";
 import { and, desc, eq, gt, isNotNull } from "drizzle-orm";
 import { key, OVERVIEW_TOP } from "@commitscape/data";
-import { listenForLoads, now, reportIndexOf, schema, type Db, type Storage } from "@commitscape/server";
+import {
+  listenForLoads,
+  now,
+  reportIndexOf,
+  schema,
+  type Db,
+  type Storage,
+} from "@commitscape/server";
 import { forgetPack, packOf } from "./answers";
 import type { EngineService } from "./engine-service";
 
@@ -15,12 +22,27 @@ export type Warming = { db: Db; storage: Storage; engine: EngineService };
 
 /** The answers a repository's first screen asks for, in one Window. */
 export function firstAnswers(window: string): string[] {
-  return ["/api/stats", key("/api/overview", { window, top: OVERVIEW_TOP }), key("/api/people", { window, top: OVERVIEW_TOP }), key("/api/people", { window }), key("/api/map", { window }), key("/api/activity", { window })];
+  return [
+    "/api/stats",
+    key("/api/overview", { window, top: OVERVIEW_TOP }),
+    key("/api/people", { window, top: OVERVIEW_TOP }),
+    key("/api/people", { window }),
+    key("/api/map", { window }),
+    key("/api/activity", { window }),
+  ];
 }
 
-type Warmable = Pick<typeof repositories.$inferSelect, "indexId" | "reportKey" | "reportMeta" | "reportStats">;
+type Warmable = Pick<
+  typeof repositories.$inferSelect,
+  "indexId" | "reportKey" | "reportMeta" | "reportStats"
+>;
 
-const warmable = { indexId: repositories.indexId, reportKey: repositories.reportKey, reportMeta: repositories.reportMeta, reportStats: repositories.reportStats };
+const warmable = {
+  indexId: repositories.indexId,
+  reportKey: repositories.reportKey,
+  reportMeta: repositories.reportMeta,
+  reportStats: repositories.reportStats,
+};
 
 async function warmRepo(w: Warming, repo: Warmable): Promise<number> {
   const pack = await packOf(w.db, repo.indexId, { waits: 0 });
@@ -46,7 +68,10 @@ export async function warmRecent(w: Warming, count = RECENT): Promise<number> {
 /** Warms a Stored Index a Build has just loaded or published when its repository was viewed lately, so its next visitor does not wait for it; nothing until it has a pack. */
 export async function warmLoaded(w: Warming, si: number): Promise<boolean> {
   forgetPack(w.db, si);
-  const [repo] = await w.db.select({ ...warmable, viewedAt: repositories.viewedAt }).from(repositories).where(eq(repositories.indexId, si));
+  const [repo] = await w.db
+    .select({ ...warmable, viewedAt: repositories.viewedAt })
+    .from(repositories)
+    .where(eq(repositories.indexId, si));
   if (!repo || (repo.viewedAt ?? 0) < now() - RECENT_FOR) return false;
   return (await warmRepo(w, repo)) > 0;
 }
@@ -55,7 +80,12 @@ export async function warmLoaded(w: Warming, si: number): Promise<boolean> {
 export function startWarming(url: string, warming: () => Warming): () => Promise<void> {
   let queue = Promise.resolve();
   const later = (work: () => Promise<unknown>) => {
-    queue = queue.then(() => work().then(() => undefined, () => undefined));
+    queue = queue.then(() =>
+      work().then(
+        () => undefined,
+        () => undefined,
+      ),
+    );
   };
   const stop = listenForLoads(url, (si) => later(() => warmLoaded(warming(), si)));
   const start = setTimeout(() => later(() => warmRecent(warming())), START_AFTER);

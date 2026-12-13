@@ -1,6 +1,26 @@
-import type { Beacon, Described, FileFacts, FolderFacts, Found, PersonFacts, SlotSpan } from "@commitscape/data/universe";
+import type {
+  Beacon,
+  Described,
+  FileFacts,
+  FolderFacts,
+  Found,
+  PersonFacts,
+  SlotSpan,
+} from "@commitscape/data/universe";
 
-export type Region = { folder: number; path: string; name: string; x: number; z: number; radius: number; files: number; depth: number; from: number; to: number; island: boolean };
+export type Region = {
+  folder: number;
+  path: string;
+  name: string;
+  x: number;
+  z: number;
+  radius: number;
+  files: number;
+  depth: number;
+  from: number;
+  to: number;
+  island: boolean;
+};
 
 export type Summary = {
   origin: number;
@@ -45,7 +65,14 @@ export type FrameAnswer = {
 export type Ask =
   | { type: "open"; map: ArrayBuffer }
   | { type: "names"; names: ArrayBuffer | null }
-  | { type: "frame"; id: number; at: number; from: number | null; solo: number | null; presence: { you: number | null } | null }
+  | {
+      type: "frame";
+      id: number;
+      at: number;
+      from: number | null;
+      solo: number | null;
+      presence: { you: number | null } | null;
+    }
   | { type: "bots"; id: number; hide: boolean }
   | { type: "file"; id: number; rank: number; at: number }
   | { type: "folder"; id: number; folder: number; at: number }
@@ -58,7 +85,14 @@ export type Ask =
 
 export type FileAnswer = FileFacts & { path: string; name: string };
 
-export type Place = { folder: number; x: number; z: number; radius: number; from: number; to: number };
+export type Place = {
+  folder: number;
+  x: number;
+  z: number;
+  radius: number;
+  from: number;
+  to: number;
+};
 
 export type FolderAnswer = FolderFacts & Place;
 

@@ -138,18 +138,16 @@ describe("a Report's answers as plain JSON", () => {
         ? { window: "all", commits: 9, lines: lines(String(asked.body.pack)) }
         : answering(asked),
     );
-    await deps.db
-      .insert(repositories)
-      .values({
-        id: "acme/again",
-        owner: "acme",
-        name: "again",
-        githubId: 4,
-        status: "ok",
-        factsAt: now(),
-        reportKey: "reports/gh/acme/again/b3",
-        reportAt: 900,
-      });
+    await deps.db.insert(repositories).values({
+      id: "acme/again",
+      owner: "acme",
+      name: "again",
+      githubId: 4,
+      status: "ok",
+      factsAt: now(),
+      reportKey: "reports/gh/acme/again/b3",
+      reportAt: 900,
+    });
     const si = await seedIndex(deps.db, "acme/again", seed);
     await packed(deps.db, si, `packs/acme/${si}/head-b3-lines.pack`);
     const before = await reportAnswer(deps, viewer(), "acme", "again", overview, null);

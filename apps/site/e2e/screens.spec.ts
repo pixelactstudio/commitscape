@@ -7,10 +7,17 @@ const shots = resolve(import.meta.dirname, "../screens");
 
 type Repo = { id: string; name: string; file: string; pr?: number };
 
-const REPOS: Repo[] = (process.env.SCREENS_REPOS ?? "acme/ownership|alpha/f.txt|4").split(",").map((entry) => {
-  const [id = "", file = "README.md", pr] = entry.split("|");
-  return { id: id.toLowerCase(), name: id.split("/")[1] ?? id, file, pr: pr ? Number(pr) : undefined };
-});
+const REPOS: Repo[] = (process.env.SCREENS_REPOS ?? "acme/ownership|alpha/f.txt|4")
+  .split(",")
+  .map((entry) => {
+    const [id = "", file = "README.md", pr] = entry.split("|");
+    return {
+      id: id.toLowerCase(),
+      name: id.split("/")[1] ?? id,
+      file,
+      pr: pr ? Number(pr) : undefined,
+    };
+  });
 
 const SCREENS: [string, string][] = [
   ["overview", ""],
@@ -65,10 +72,25 @@ async function shoot(page: Page, name: string, path: string): Promise<void> {
   await page.screenshot({ path: join(shots, `${name}.png`), fullPage: true });
 }
 
-const QUEUES = ["builds", "builds-large", "surviving-by-people", "pulls-by-repo", "atlases", "gather-by-repo"];
+const QUEUES = [
+  "builds",
+  "builds-large",
+  "surviving-by-people",
+  "pulls-by-repo",
+  "atlases",
+  "gather-by-repo",
+];
 
 async function idle(): Promise<void> {
-  const busy = async () => Number((await sql("SELECT count(*)::int AS n FROM pgboss.job WHERE state IN ('created', 'retry', 'active') AND start_after <= now() AND name = ANY($1)", [QUEUES]).catch(() => [{ n: 0 }]))[0]?.n ?? 0);
+  const busy = async () =>
+    Number(
+      (
+        await sql(
+          "SELECT count(*)::int AS n FROM pgboss.job WHERE state IN ('created', 'retry', 'active') AND start_after <= now() AND name = ANY($1)",
+          [QUEUES],
+        ).catch(() => [{ n: 0 }])
+      )[0]?.n ?? 0,
+    );
   await expect
     .poll(busy, { timeout: 15 * 60_000, intervals: [10_000] })
     .toBe(0)
@@ -84,7 +106,14 @@ test("every repository is built", async ({ page }) => {
   await sql("DELETE FROM rate_limits WHERE key LIKE 'build:%' OR key LIKE 'org:%'");
   for (const repo of REPOS) await page.goto(`/gh/${repo.id}`);
   for (const repo of REPOS) {
-    await expect.poll(async () => (await sql("SELECT report_at FROM repositories WHERE id = $1", [repo.id]))[0]?.report_at ?? null, { timeout: 80 * 60_000, intervals: [10_000] }).not.toBeNull();
+    await expect
+      .poll(
+        async () =>
+          (await sql("SELECT report_at FROM repositories WHERE id = $1", [repo.id]))[0]
+            ?.report_at ?? null,
+        { timeout: 80 * 60_000, intervals: [10_000] },
+      )
+      .not.toBeNull();
     console.log(`${repo.id}: built`);
   }
   await idle();
@@ -104,8 +133,16 @@ for (const repo of REPOS) {
   if (repo.pr !== undefined) {
     test(`${repo.name} pull insight`, async ({ page }) => {
       test.setTimeout(5 * 60_000);
-      await shoot(page, `${repo.name}-pull-${repo.pr}`, `/gh/${repo.id}?screen=pulls&pr=${repo.pr}`);
-      await shoot(page, `${repo.name}-pull-${repo.pr}-insights`, `/gh/${repo.id}?screen=pulls&pr=${repo.pr}&tab=insights`);
+      await shoot(
+        page,
+        `${repo.name}-pull-${repo.pr}`,
+        `/gh/${repo.id}?screen=pulls&pr=${repo.pr}`,
+      );
+      await shoot(
+        page,
+        `${repo.name}-pull-${repo.pr}-insights`,
+        `/gh/${repo.id}?screen=pulls&pr=${repo.pr}&tab=insights`,
+      );
     });
   }
 }

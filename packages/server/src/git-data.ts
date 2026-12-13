@@ -48,7 +48,9 @@ export async function readGitJson<T>(storage: Storage, key: string): Promise<T |
   if (hit) return hit.value as T;
   const object = await storage.get(key);
   if (!object) return null;
-  const text = (object.encoding === "gzip" ? gunzipSync(object.body) : Buffer.from(object.body)).toString("utf8");
+  const text = (
+    object.encoding === "gzip" ? gunzipSync(object.body) : Buffer.from(object.body)
+  ).toString("utf8");
   const value = JSON.parse(text) as T;
   cache.set(key, { value }, { size: Math.max(1, text.length) });
   return value;
@@ -57,8 +59,12 @@ export async function readGitJson<T>(storage: Storage, key: string): Promise<T |
 /** Deletes the git data of repositories, wherever their rows say it is kept. */
 export async function removeGit(db: Db, storage: Storage, ids: string[]): Promise<void> {
   if (ids.length === 0) return;
-  const rows = await db.select({ prefix: repoGit.prefix }).from(repoGit).where(inArray(repoGit.repoId, ids));
-  for (const prefix of new Set([...rows.map((r) => r.prefix), ...ids.map(gitPrefix)])) await storage.deletePrefix(`${prefix}/`);
+  const rows = await db
+    .select({ prefix: repoGit.prefix })
+    .from(repoGit)
+    .where(inArray(repoGit.repoId, ids));
+  for (const prefix of new Set([...rows.map((r) => r.prefix), ...ids.map(gitPrefix)]))
+    await storage.deletePrefix(`${prefix}/`);
   await db.delete(repoBlobs).where(inArray(repoBlobs.repoId, ids));
   await db.delete(repoBranchDetails).where(inArray(repoBranchDetails.repoId, ids));
   await db.delete(repoBranches).where(inArray(repoBranches.repoId, ids));

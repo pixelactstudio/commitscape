@@ -477,14 +477,12 @@ describe("when they commit", () => {
   };
   const age = async (db: Awaited<ReturnType<typeof testDb>>, seconds: number) => {
     const p = await stored(db);
-    await db
-      .update(schema.profiles)
-      .set({
-        data: JSON.stringify({
-          ...p,
-          read: { ...p.read, clockAt: (p.read.clockAt ?? 0) - seconds },
-        }),
-      });
+    await db.update(schema.profiles).set({
+      data: JSON.stringify({
+        ...p,
+        read: { ...p.read, clockAt: (p.read.clockAt ?? 0) - seconds },
+      }),
+    });
     await db.update(schema.githubCache).set({ until: now() - 1 });
   };
 

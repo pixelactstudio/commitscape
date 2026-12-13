@@ -117,31 +117,27 @@ describe("the engine's numbers on a Profile", () => {
 
   test("a count asked for half an hour ago and never answered is asked again", async () => {
     const { deps, counted } = await seeded();
-    await deps.db
-      .insert(surviving)
-      .values({
-        repoId: "acme/rocket",
-        reportKey: "r/rocket/b1",
-        personId: 3,
-        status: "queued",
-        askedAt: now() - 3600,
-      });
+    await deps.db.insert(surviving).values({
+      repoId: "acme/rocket",
+      reportKey: "r/rocket/b1",
+      personId: 3,
+      status: "queued",
+      askedAt: now() - 3600,
+    });
     await engineOf(deps, anyone, "alice");
     expect(counted).toHaveLength(1);
   });
 
   test("a count over budget is asked again half an hour on, and goes on from the files it counted", async () => {
     const { deps, counted } = await seeded();
-    await deps.db
-      .insert(surviving)
-      .values({
-        repoId: "acme/rocket",
-        reportKey: "r/rocket/b1",
-        personId: 3,
-        status: "over_budget",
-        askedAt: now() - 60,
-        countedAt: now(),
-      });
+    await deps.db.insert(surviving).values({
+      repoId: "acme/rocket",
+      reportKey: "r/rocket/b1",
+      personId: 3,
+      status: "over_budget",
+      askedAt: now() - 60,
+      countedAt: now(),
+    });
     expect((await engineOf(deps, anyone, "alice")).repos[0]?.surviving.status).toBe("over_budget");
     expect(counted).toHaveLength(0);
     await deps.db.update(surviving).set({ askedAt: now() - LOST_AFTER - 60 });
@@ -152,16 +148,14 @@ describe("the engine's numbers on a Profile", () => {
   test("a count left uncounted by a Report read without lines is asked again once the repository is read with them", async () => {
     const { deps, counted } = await seeded();
     await deps.db.update(repositories).set({ reportLines: false });
-    await deps.db
-      .insert(surviving)
-      .values({
-        repoId: "acme/rocket",
-        reportKey: "r/rocket/b1",
-        personId: 3,
-        status: "not_counted",
-        askedAt: now(),
-        countedAt: now(),
-      });
+    await deps.db.insert(surviving).values({
+      repoId: "acme/rocket",
+      reportKey: "r/rocket/b1",
+      personId: 3,
+      status: "not_counted",
+      askedAt: now(),
+      countedAt: now(),
+    });
     await engineOf(deps, anyone, "alice");
     expect(counted).toHaveLength(0);
     await deps.db.update(repositories).set({ reportLines: true });

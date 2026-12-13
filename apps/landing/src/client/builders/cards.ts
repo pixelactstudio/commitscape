@@ -23,12 +23,24 @@ export const scene: Scene = {
       if (glow) Object.assign(glow.style, art(look));
       if (query) query.textContent = address(look).replaceAll("&", "​&");
       const back = lookOf(look.theme, look.style).background;
-      q("[data-preset]").forEach((el) => el.toggleAttribute("data-on", el.getAttribute("data-preset") === look.style.preset));
-      q("[data-accent]").forEach((el) => el.toggleAttribute("data-on", el.getAttribute("data-accent") === look.style.accent));
-      q("[data-back]").forEach((el) => el.toggleAttribute("data-on", el.getAttribute("data-back") === back));
-      q("[data-mode]").forEach((el) => el.toggleAttribute("data-on", el.getAttribute("data-mode") === look.theme));
+      q("[data-preset]").forEach((el) =>
+        el.toggleAttribute("data-on", el.getAttribute("data-preset") === look.style.preset),
+      );
+      q("[data-accent]").forEach((el) =>
+        el.toggleAttribute("data-on", el.getAttribute("data-accent") === look.style.accent),
+      );
+      q("[data-back]").forEach((el) =>
+        el.toggleAttribute("data-on", el.getAttribute("data-back") === back),
+      );
+      q("[data-mode]").forEach((el) =>
+        el.toggleAttribute("data-on", el.getAttribute("data-mode") === look.theme),
+      );
     };
-    tl.set(cursor ?? {}, { x: () => root.clientWidth * 0.5, y: () => root.clientHeight * 0.95, opacity: 0 }, 0);
+    tl.set(
+      cursor ?? {},
+      { x: () => root.clientWidth * 0.5, y: () => root.clientHeight * 0.95, opacity: 0 },
+      0,
+    );
     (full ? FULL : SMALL).forEach((step, i) => {
       const target = visible(q, step.target);
       if (!target) return;
@@ -43,7 +55,11 @@ export const scene: Scene = {
       tl.call(() => dress(step.look), undefined, ">");
       tl.to(glow ?? {}, { opacity: 1, duration: DURATION.slow }, ">");
     });
-    tl.to(cursor ?? {}, { opacity: 0, duration: DURATION.base, ease: GSAP_EASE.in }, `+=${BEAT.short}`);
+    tl.to(
+      cursor ?? {},
+      { opacity: 0, duration: DURATION.base, ease: GSAP_EASE.in },
+      `+=${BEAT.short}`,
+    );
   },
   options: { still: 0, repeatDelay: BEAT.base },
 };

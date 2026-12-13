@@ -9,7 +9,15 @@ import type { ProfileDeps, ProfileViewer } from "./profiles";
 import type { Deps, Viewer } from "./repos";
 
 export function deps(): Deps {
-  return { db: db(), storage: reports(), github: siteGitHub(), app: githubApp(), queue: builds, engine: engine(), tokenSecret: env.TOKEN_SECRET };
+  return {
+    db: db(),
+    storage: reports(),
+    github: siteGitHub(),
+    app: githubApp(),
+    queue: builds,
+    engine: engine(),
+    tokenSecret: env.TOKEN_SECRET,
+  };
 }
 
 /** Who a request is from; their session and GitHub token are read only when needed. */
@@ -25,13 +33,20 @@ export function viewerOf(request: Request): Viewer {
     address: clientAddress(request, env.CLIENT_IP_HEADER),
     sameOrigin: sameOrigin(request, env.BETTER_AUTH_URL),
     session: who,
-    token: () => (token ??= who().then((s) => (s ? githubTokenOf(s.userId, request.headers) : null))),
+    token: () =>
+      (token ??= who().then((s) => (s ? githubTokenOf(s.userId, request.headers) : null))),
   };
 }
 
 /** Who an API request is from: the person of the personal API token it carries as a bearer token, else the visitor its cookies sign in. */
 export function apiViewerOf(request: Request): Promise<Viewer> {
-  return apiViewer(db(), request, () => viewerOf(request), clientAddress(request, env.CLIENT_IP_HEADER), (userId) => githubTokenOf(userId));
+  return apiViewer(
+    db(),
+    request,
+    () => viewerOf(request),
+    clientAddress(request, env.CLIENT_IP_HEADER),
+    (userId) => githubTokenOf(userId),
+  );
 }
 
 export function profileDeps(): ProfileDeps {
@@ -61,7 +76,9 @@ export function publicReader(request: Request): ProfileViewer {
 }
 
 /** The signed-in person's account id and GitHub login, or null. */
-export async function personOf(request: Request): Promise<{ userId: string; login: string } | null> {
+export async function personOf(
+  request: Request,
+): Promise<{ userId: string; login: string } | null> {
   const s = await auth.api.getSession({ headers: request.headers }).catch(() => null);
   if (!s) return null;
   const login = await loginFor(request, s.user.id);

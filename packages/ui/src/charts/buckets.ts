@@ -1,6 +1,13 @@
 export type Unit = "day" | "week" | "month" | "quarter" | "year";
 
-export type Bucket = { from: number; to: number; key: string; label: string; short: string; tick?: string };
+export type Bucket = {
+  from: number;
+  to: number;
+  key: string;
+  label: string;
+  short: string;
+  tick?: string;
+};
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DAY_MS = 86_400_000;
@@ -41,9 +48,15 @@ function next(unit: Unit, d: number): number {
 function words(unit: Unit, d: number): { label: string; short: string } {
   const { y, m, day } = ymd(d);
   if (unit === "day") return { label: `${day} ${MONTHS[m]} ${y}`, short: `${day} ${MONTHS[m]}` };
-  if (unit === "week") return { label: `Week of ${day} ${MONTHS[m]} ${y}`, short: `${day} ${MONTHS[m]}` };
-  if (unit === "month") return { label: `${MONTHS[m]} ${y}`, short: `${MONTHS[m]} ${String(y).slice(2)}` };
-  if (unit === "quarter") return { label: `Q${Math.floor(m / 3) + 1} ${y}`, short: `Q${Math.floor(m / 3) + 1} ${String(y).slice(2)}` };
+  if (unit === "week")
+    return { label: `Week of ${day} ${MONTHS[m]} ${y}`, short: `${day} ${MONTHS[m]}` };
+  if (unit === "month")
+    return { label: `${MONTHS[m]} ${y}`, short: `${MONTHS[m]} ${String(y).slice(2)}` };
+  if (unit === "quarter")
+    return {
+      label: `Q${Math.floor(m / 3) + 1} ${y}`,
+      short: `Q${Math.floor(m / 3) + 1} ${String(y).slice(2)}`,
+    };
   return { label: String(y), short: String(y) };
 }
 

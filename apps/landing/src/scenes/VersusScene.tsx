@@ -24,26 +24,47 @@ export function VersusScene() {
             const max = Math.max(r.a, r.b);
             const leftWins = r.a > r.b;
             return (
-              <div key={r.label} data-vrow className="flex flex-col gap-1 border-t border-line py-2">
+              <div
+                key={r.label}
+                data-vrow
+                className="flex flex-col gap-1 border-t border-line py-2"
+              >
                 <div className="flex items-center justify-between text-2xs">
-                  <span data-vnum className={`tnum ${leftWins ? "font-semibold text-primary" : "text-secondary"}`}>
+                  <span
+                    data-vnum
+                    className={`tnum ${leftWins ? "font-semibold text-primary" : "text-secondary"}`}
+                  >
                     {short(r.a)}
                     {r.unit}
                   </span>
                   <span className="truncate px-2 text-secondary">{r.label}</span>
-                  <span data-vnum className={`tnum ${leftWins ? "text-secondary" : "font-semibold text-primary"}`}>
+                  <span
+                    data-vnum
+                    className={`tnum ${leftWins ? "text-secondary" : "font-semibold text-primary"}`}
+                  >
                     {short(r.b)}
                     {r.unit}
                   </span>
                 </div>
                 <div className="relative grid grid-cols-2 gap-0.5">
                   <span className="flex justify-end">
-                    <span data-vbar className={`h-1.5 origin-right rounded-s-full ${leftWins ? "bg-brand" : "bg-line-strong"}`} style={{ width: `${(r.a / max) * 100}%` }} />
+                    <span
+                      data-vbar
+                      className={`h-1.5 origin-right rounded-s-full ${leftWins ? "bg-brand" : "bg-line-strong"}`}
+                      style={{ width: `${(r.a / max) * 100}%` }}
+                    />
                   </span>
                   <span className="flex">
-                    <span data-vbar className={`h-1.5 origin-left rounded-e-full ${leftWins ? "bg-line-strong" : "bg-brand"}`} style={{ width: `${(r.b / max) * 100}%` }} />
+                    <span
+                      data-vbar
+                      className={`h-1.5 origin-left rounded-e-full ${leftWins ? "bg-line-strong" : "bg-brand"}`}
+                      style={{ width: `${(r.b / max) * 100}%` }}
+                    />
                   </span>
-                  <span data-win className={`absolute top-1/2 size-2 -translate-y-1/2 rounded-full bg-brand ring-[3px] ring-brand-soft ${leftWins ? "-start-[3px]" : "-end-[3px]"}`} />
+                  <span
+                    data-win
+                    className={`absolute top-1/2 size-2 -translate-y-1/2 rounded-full bg-brand ring-[3px] ring-brand-soft ${leftWins ? "-start-[3px]" : "-end-[3px]"}`}
+                  />
                 </div>
               </div>
             );

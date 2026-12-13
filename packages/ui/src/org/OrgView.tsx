@@ -1,5 +1,16 @@
 import { useMemo, useState, type ComponentType, type ReactNode } from "react";
-import { Building2, ChevronRight, GitPullRequest, ListChecks, Lock, Play, ShieldAlert, UserX, Users, type LucideProps } from "lucide-react";
+import {
+  Building2,
+  ChevronRight,
+  GitPullRequest,
+  ListChecks,
+  Lock,
+  Play,
+  ShieldAlert,
+  UserX,
+  Users,
+  type LucideProps,
+} from "lucide-react";
 import type { Finding, FindingKind, Org, OrgRow } from "@commitscape/data";
 import { compact, duration, grouped, many } from "../format";
 import { Avatar, Badge, Fact, Legend, PersonCell, Swatch, Language, cx } from "../sheet/atoms";
@@ -10,7 +21,20 @@ import { SectionState, Skel, SkelBars, SkelLedger, SkelRows } from "../sheet/sta
 import { TimeColumns, type Bar } from "../sheet/chart";
 import { repoTone, type Mark } from "../sheet/tones";
 import { whoWorksWhere } from "./matrix";
-import { DEFAULT_ORDER, ORG_SHOW_WORDS, ORG_SHOWS, orgCounts, orgRows, orgStatusOf, statusCounts, goneOf, type OrgOrder, type OrgShow, type OrgSort, type OrgStatus } from "./model";
+import {
+  DEFAULT_ORDER,
+  ORG_SHOW_WORDS,
+  ORG_SHOWS,
+  orgCounts,
+  orgRows,
+  orgStatusOf,
+  statusCounts,
+  goneOf,
+  type OrgOrder,
+  type OrgShow,
+  type OrgSort,
+  type OrgStatus,
+} from "./model";
 
 const DAY = 86_400;
 const PAGE = 10;
@@ -22,9 +46,19 @@ export type OrgSpan = "30d" | "90d" | "1y" | "all";
 
 const SPAN_MONTHS: Record<OrgSpan, number> = { "30d": 1, "90d": 3, "1y": 12, all: 24 };
 
-const SPAN_WORDS: Record<OrgSpan, string> = { "30d": "this month", "90d": "the last 3 months", "1y": "the last 12 months", all: "the last 24 months" };
+const SPAN_WORDS: Record<OrgSpan, string> = {
+  "30d": "this month",
+  "90d": "the last 3 months",
+  "1y": "the last 12 months",
+  all: "the last 24 months",
+};
 
-export type OrgExtras = { languages?: Record<string, string | null>; building?: readonly string[]; worth?: Finding[] | null; viewer?: string | null };
+export type OrgExtras = {
+  languages?: Record<string, string | null>;
+  building?: readonly string[];
+  worth?: Finding[] | null;
+  viewer?: string | null;
+};
 
 type Props = OrgExtras & {
   org: Org;
@@ -57,7 +91,20 @@ function windowCommits(row: OrgRow, span: OrgSpan): number | null {
 }
 
 /** An organisation's or a person's repositories: the hero (how many in each Status beside commits a month across them), every repository with its Vitals, who keeps them going, and what is worth a look. */
-export function OrgView({ org, span = "1y", order, onOrder, href, onBuild, onBuildAll, buildingAll = false, languages = {}, building = [], worth, viewer = null }: Props) {
+export function OrgView({
+  org,
+  span = "1y",
+  order,
+  onOrder,
+  href,
+  onBuild,
+  onBuildAll,
+  buildingAll = false,
+  languages = {},
+  building = [],
+  worth,
+  viewer = null,
+}: Props) {
   const [own, setOwn] = useState(DEFAULT_ORDER);
   const current = order ?? own;
   const set = onOrder ?? setOwn;
@@ -68,15 +115,32 @@ export function OrgView({ org, span = "1y", order, onOrder, href, onBuild, onBui
       <Section last>
         <Col>
           <SecHead title="Repositories" />
-          <SectionState icon={Building2} title="No repositories" text={`GitHub lists no repositories for ${org.owner} that you may see.`} />
+          <SectionState
+            icon={Building2}
+            title="No repositories"
+            text={`GitHub lists no repositories for ${org.owner} that you may see.`}
+          />
         </Col>
       </Section>
     );
   const sparse = read.length < 2 && read.length < org.rows.length;
   return (
     <>
-      {sparse ? <NotBuiltHero org={org} queued={queued} onBuildAll={onBuildAll} buildingAll={buildingAll} /> : <OrgHero org={org} span={span} />}
-      <Repositories org={org} span={span} order={current} onOrder={set} href={href} onBuild={onBuild} languages={languages} queued={queued} />
+      {sparse ? (
+        <NotBuiltHero org={org} queued={queued} onBuildAll={onBuildAll} buildingAll={buildingAll} />
+      ) : (
+        <OrgHero org={org} span={span} />
+      )}
+      <Repositories
+        org={org}
+        span={span}
+        order={current}
+        onOrder={set}
+        href={href}
+        onBuild={onBuild}
+        languages={languages}
+        queued={queued}
+      />
       <Section last>
         <Columns>
           <Col w={560}>
@@ -98,9 +162,12 @@ function splitOf(rows: OrgRow[]): Split[] {
     .map((r) => ({ r, n: (r.vitals?.months ?? []).reduce((s, m) => s + m.commits, 0) }))
     .filter((x) => x.n > 0)
     .sort((a, b) => b.n - a.n || a.r.name.localeCompare(b.r.name));
-  const top = ranked.slice(0, TOP).map(({ r }): Split => ({ key: keyOf(r), label: r.name, tone: repoTone(keyOf(r)), rows: [r] }));
+  const top = ranked
+    .slice(0, TOP)
+    .map(({ r }): Split => ({ key: keyOf(r), label: r.name, tone: repoTone(keyOf(r)), rows: [r] }));
   const rest = ranked.slice(TOP).map((x) => x.r);
-  if (rest.length > 0) top.push({ key: "rest", label: `the other ${grouped(rest.length)}`, tone: "past", rows: rest });
+  if (rest.length > 0)
+    top.push({ key: "rest", label: `the other ${grouped(rest.length)}`, tone: "past", rows: rest });
   return top;
 }
 
@@ -110,7 +177,8 @@ function monthsOf(rows: OrgRow[]): number[] {
   return [...starts].sort((a, b) => a - b).slice(-24);
 }
 
-const faded = (tone: Mark) => `color-mix(in srgb, ${tone === "past" ? "var(--data-past)" : `var(--cat-${tone})`} 38%, transparent)`;
+const faded = (tone: Mark) =>
+  `color-mix(in srgb, ${tone === "past" ? "var(--data-past)" : `var(--cat-${tone})`} 38%, transparent)`;
 
 function OrgHero({ org, span }: { org: Org; span: OrgSpan }) {
   const [measure, setMeasure] = useState<"commits" | "people">("commits");
@@ -128,7 +196,10 @@ function OrgHero({ org, span }: { org: Org; span: OrgSpan }) {
       at: start,
       value: 0,
       parts: split.map((s) => {
-        const value = s.rows.reduce((n, r) => n + (r.vitals?.months.find((m) => m.start === start)?.[measure] ?? 0), 0);
+        const value = s.rows.reduce(
+          (n, r) => n + (r.vitals?.months.find((m) => m.start === start)?.[measure] ?? 0),
+          0,
+        );
         return inWindow ? { value, tone: s.tone } : { value, colour: faded(s.tone) };
       }),
     };
@@ -153,7 +224,13 @@ function OrgHero({ org, span }: { org: Org; span: OrgSpan }) {
             { label: "Quiet", value: grouped(counts.quiet), aux: "no Maintainer" },
             { label: "Abandoned", value: grouped(counts.abandoned), aux: "no commit in a year" },
             { label: "Archived", value: grouped(counts.archived) },
-            { label: "People Active", value: grouped(peopleActive), aux: `in ${grouped(inRepos)}`, explain: "People with commits in the last 90 days, each counted once across the repositories." },
+            {
+              label: "People Active",
+              value: grouped(peopleActive),
+              aux: `in ${grouped(inRepos)}`,
+              explain:
+                "People with commits in the last 90 days, each counted once across the repositories.",
+            },
           ]}
         />
       }
@@ -161,22 +238,67 @@ function OrgHero({ org, span }: { org: Org; span: OrgSpan }) {
         <SecHead
           title={`Commits across ${label}`}
           sub={`A month each${starts.length > 1 ? `, the last ${starts.length} months` : ""}, from ${grouped(read.length)} of ${grouped(org.rows.length)} repositories. ${measure === "people" ? "People are counted in each repository they worked in. " : ""}The Window is solid.`}
-          right={<Segmented label="Measure" value={measure} onChange={setMeasure} options={[{ value: "commits", label: "Commits" }, { value: "people", label: "People" }]} />}
+          right={
+            <Segmented
+              label="Measure"
+              value={measure}
+              onChange={setMeasure}
+              options={[
+                { value: "commits", label: "Commits" },
+                { value: "people", label: "People" },
+              ]}
+            />
+          }
         />
       }
-      chart={starts.length > 0 && last !== undefined ? <TimeColumns bars={bars} from={starts[0] ?? last} to={last + 31 * DAY} height={198} label={`${measure === "commits" ? "Commits" : "People"} a month across ${label}`} /> : <SectionState title="No commits in 24 months" text="None of the built repositories has a commit in the last two years." minHeight={198} />}
+      chart={
+        starts.length > 0 && last !== undefined ? (
+          <TimeColumns
+            bars={bars}
+            from={starts[0] ?? last}
+            to={last + 31 * DAY}
+            height={198}
+            label={`${measure === "commits" ? "Commits" : "People"} a month across ${label}`}
+          />
+        ) : (
+          <SectionState
+            title="No commits in 24 months"
+            text="None of the built repositories has a commit in the last two years."
+            minHeight={198}
+          />
+        )
+      }
       foot={<Legend items={split.map((s) => ({ label: s.label, tone: s.tone }))} />}
-      footRight={unread > 0 ? <Fact label="Not built yet" value={grouped(unread)} aux={unread === 1 ? "repository" : "repositories"} /> : undefined}
+      footRight={
+        unread > 0 ? (
+          <Fact
+            label="Not built yet"
+            value={grouped(unread)}
+            aux={unread === 1 ? "repository" : "repositories"}
+          />
+        ) : undefined
+      }
     />
   );
 }
 
-function NotBuiltHero({ org, queued, onBuildAll, buildingAll }: { org: Org; queued: Set<string>; onBuildAll?: () => void; buildingAll: boolean }) {
+function NotBuiltHero({
+  org,
+  queued,
+  onBuildAll,
+  buildingAll,
+}: {
+  org: Org;
+  queued: Set<string>;
+  onBuildAll?: () => void;
+  buildingAll: boolean;
+}) {
   const read = org.rows.filter((r) => r.vitals);
   const unread = org.rows.filter((r) => !r.built && !r.archived);
   const inQueue = org.rows.filter((r) => queued.has(keyOf(r).toLowerCase()));
   const waiting = unread.filter((r) => !queued.has(keyOf(r).toLowerCase()));
-  const people = new Set(read.flatMap((r) => r.people.map((p) => p.person.login ?? p.person.name))).size;
+  const people = new Set(read.flatMap((r) => r.people.map((p) => p.person.login ?? p.person.name)))
+    .size;
   const privates = org.rows.filter((r) => r.private).length;
   const names = (rows: OrgRow[]) => (rows.length === 1 ? rows[0]?.name : undefined);
   return (
@@ -194,35 +316,102 @@ function NotBuiltHero({ org, queued, onBuildAll, buildingAll }: { org: Org; queu
             { label: "Built", value: grouped(read.length), aux: names(read) },
             { label: "In the queue", value: grouped(inQueue.length), aux: names(inQueue) },
             { label: "Not built", value: grouped(waiting.length) },
-            { label: "People", value: grouped(people), aux: read.length === 1 ? `in ${read[0]?.name}` : "in 90 days" },
-            { label: "Private", value: grouped(privates), aux: privates > 0 ? "through the GitHub App" : undefined },
+            {
+              label: "People",
+              value: grouped(people),
+              aux: read.length === 1 ? `in ${read[0]?.name}` : "in 90 days",
+            },
+            {
+              label: "Private",
+              value: grouped(privates),
+              aux: privates > 0 ? "through the GitHub App" : undefined,
+            },
           ]}
         />
       }
-      head={<SecHead title={`Commits across ${org.owner}`} sub="A month each, the last 24 months." />}
+      head={
+        <SecHead title={`Commits across ${org.owner}`} sub="A month each, the last 24 months." />
+      }
       chart={
         <SectionState
           icon={Building2}
           title="Not built yet"
           text={`${org.owner} fills in as its repositories are built: ${grouped(read.length)} of ${grouped(org.rows.length)} so far. Each takes a few minutes.`}
-          action={onBuildAll && waiting.length > 0 && !buildingAll ? { label: waiting.length === unread.length ? `Build all ${grouped(waiting.length)}` : `Build the other ${grouped(waiting.length)}`, onClick: onBuildAll } : undefined}
+          action={
+            onBuildAll && waiting.length > 0 && !buildingAll
+              ? {
+                  label:
+                    waiting.length === unread.length
+                      ? `Build all ${grouped(waiting.length)}`
+                      : `Build the other ${grouped(waiting.length)}`,
+                  onClick: onBuildAll,
+                }
+              : undefined
+          }
           minHeight={198}
         />
       }
-      foot={inQueue[0] ? <Fact label="Queue" value={`${inQueue[0].name} next`} aux={inQueue.length > 1 ? `${grouped(inQueue.length - 1)} after it` : undefined} /> : <Fact label="Queue" value="empty" />}
+      foot={
+        inQueue[0] ? (
+          <Fact
+            label="Queue"
+            value={`${inQueue[0].name} next`}
+            aux={inQueue.length > 1 ? `${grouped(inQueue.length - 1)} after it` : undefined}
+          />
+        ) : (
+          <Fact label="Queue" value="empty" />
+        )
+      }
     />
   );
 }
 
-const STATUS_BADGE: Record<OrgStatus, { tone?: Mark; outline?: boolean }> = { active: { tone: "active" }, quiet: { tone: "quiet" }, abandoned: { outline: true }, archived: { outline: true }, unread: { outline: true } };
+const STATUS_BADGE: Record<OrgStatus, { tone?: Mark; outline?: boolean }> = {
+  active: { tone: "active" },
+  quiet: { tone: "quiet" },
+  abandoned: { outline: true },
+  archived: { outline: true },
+  unread: { outline: true },
+};
 
-const WIDTH = { repo: 180, status: 120, spark: 112, commits: 70, maint: 112, bus: 70, gap: 80, gone: 96, last: 72 };
+const WIDTH = {
+  repo: 180,
+  status: 120,
+  spark: 112,
+  commits: 70,
+  maint: 112,
+  bus: 70,
+  gap: 80,
+  gone: 96,
+  last: 72,
+};
 
-function SortHead({ label, sort, order, onOrder, w, num = false, className }: { label: string; sort: OrgSort; order: OrgOrder; onOrder: (o: OrgOrder) => void; w: number; num?: boolean; className?: string }) {
+function SortHead({
+  label,
+  sort,
+  order,
+  onOrder,
+  w,
+  num = false,
+  className,
+}: {
+  label: string;
+  sort: OrgSort;
+  order: OrgOrder;
+  onOrder: (o: OrgOrder) => void;
+  w: number;
+  num?: boolean;
+  className?: string;
+}) {
   const on = order.sort === sort;
   return (
     <Cell w={w} num={num} className={className}>
-      <button type="button" aria-sort={on ? (order.down ? "descending" : "ascending") : undefined} onClick={() => onOrder({ ...order, sort, down: on ? !order.down : sort !== "name" })} className={cx("plain-button t-th hover:text-ink", on ? "text-ink-2" : "text-ink-3")}>
+      <button
+        type="button"
+        aria-sort={on ? (order.down ? "descending" : "ascending") : undefined}
+        onClick={() => onOrder({ ...order, sort, down: on ? !order.down : sort !== "name" })}
+        className={cx("plain-button t-th hover:text-ink", on ? "text-ink-2" : "text-ink-3")}
+      >
         {label}
         {on && sort !== DEFAULT_ORDER.sort && <span aria-hidden>{order.down ? " ↓" : " ↑"}</span>}
       </button>
@@ -230,50 +419,147 @@ function SortHead({ label, sort, order, onOrder, w, num = false, className }: { 
   );
 }
 
-function Repositories({ org, span, order, onOrder, href, onBuild, languages, queued }: { org: Org; span: OrgSpan; order: OrgOrder; onOrder: (o: OrgOrder) => void; href?: (row: OrgRow) => string | null; onBuild?: (row: OrgRow) => void; languages: Record<string, string | null>; queued: Set<string> }) {
+function Repositories({
+  org,
+  span,
+  order,
+  onOrder,
+  href,
+  onBuild,
+  languages,
+  queued,
+}: {
+  org: Org;
+  span: OrgSpan;
+  order: OrgOrder;
+  onOrder: (o: OrgOrder) => void;
+  href?: (row: OrgRow) => string | null;
+  onBuild?: (row: OrgRow) => void;
+  languages: Record<string, string | null>;
+  queued: Set<string>;
+}) {
   const [all, setAll] = useState(false);
   const counts = orgCounts(org);
   const rows = orgRows(org, order);
   const shown = all ? rows : rows.slice(0, PAGE);
-  const sub = org.rows.some((r) => r.vitals) ? `Each with its Vitals. Commits in ${SPAN_WORDS[span]}; Gone: code lines whose main owner made no commit in a year.` : "Each with its Vitals once it is built.";
+  const sub = org.rows.some((r) => r.vitals)
+    ? `Each with its Vitals. Commits in ${SPAN_WORDS[span]}; Gone: code lines whose main owner made no commit in a year.`
+    : "Each with its Vitals once it is built.";
   return (
     <Section className="lg:flex-col! lg:gap-4!" label="Repositories">
       <SecHead
         title="Repositories"
         sub={sub}
-        right={org.rows.length > 1 ? <Segmented label="Show" value={order.show} onChange={(show: OrgShow) => onOrder({ ...order, show })} options={ORG_SHOWS.map((s) => ({ value: s, label: ORG_SHOW_WORDS[s], count: grouped(counts[s]), disabled: s !== "all" && counts[s] === 0 }))} /> : undefined}
+        right={
+          org.rows.length > 1 ? (
+            <Segmented
+              label="Show"
+              value={order.show}
+              onChange={(show: OrgShow) => onOrder({ ...order, show })}
+              options={ORG_SHOWS.map((s) => ({
+                value: s,
+                label: ORG_SHOW_WORDS[s],
+                count: grouped(counts[s]),
+                disabled: s !== "all" && counts[s] === 0,
+              }))}
+            />
+          ) : undefined
+        }
       />
       {rows.length === 0 ? (
-        <SectionState title={`No ${ORG_SHOW_WORDS[order.show].toLowerCase()} repositories`} action={{ label: "Show all", onClick: () => onOrder({ ...order, show: "all" }) }} />
+        <SectionState
+          title={`No ${ORG_SHOW_WORDS[order.show].toLowerCase()} repositories`}
+          action={{ label: "Show all", onClick: () => onOrder({ ...order, show: "all" }) }}
+        />
       ) : (
         <div className="flex w-full flex-col">
           <Th>
-            <SortHead label="Repository" sort="name" order={order} onOrder={onOrder} w={WIDTH.repo} className="flex-1 sm:flex-none" />
+            <SortHead
+              label="Repository"
+              sort="name"
+              order={order}
+              onOrder={onOrder}
+              w={WIDTH.repo}
+              className="flex-1 sm:flex-none"
+            />
             <Cell w={WIDTH.status} className="hidden sm:flex">
               Status
             </Cell>
             <Cell w={WIDTH.spark} className="hidden lg:flex">
               A month each
             </Cell>
-            <SortHead label="Commits" sort="commits" order={order} onOrder={onOrder} w={WIDTH.commits} num />
-            <SortHead label="Maintainers" sort="maintainers" order={order} onOrder={onOrder} w={WIDTH.maint} className="hidden lg:flex" />
-            <SortHead label="Bus Factor" sort="bus" order={order} onOrder={onOrder} w={WIDTH.bus} num className="hidden md:flex" />
+            <SortHead
+              label="Commits"
+              sort="commits"
+              order={order}
+              onOrder={onOrder}
+              w={WIDTH.commits}
+              num
+            />
+            <SortHead
+              label="Maintainers"
+              sort="maintainers"
+              order={order}
+              onOrder={onOrder}
+              w={WIDTH.maint}
+              className="hidden lg:flex"
+            />
+            <SortHead
+              label="Bus Factor"
+              sort="bus"
+              order={order}
+              onOrder={onOrder}
+              w={WIDTH.bus}
+              num
+              className="hidden md:flex"
+            />
             <Cell w={WIDTH.gap} num className="hidden xl:flex">
               Release gap
             </Cell>
-            <SortHead label="Gone" sort="gone" order={order} onOrder={onOrder} w={WIDTH.gone} num className="hidden md:flex" />
+            <SortHead
+              label="Gone"
+              sort="gone"
+              order={order}
+              onOrder={onOrder}
+              w={WIDTH.gone}
+              num
+              className="hidden md:flex"
+            />
             <span className="hidden flex-1 sm:block" />
-            <SortHead label="Last commit" sort="last" order={order} onOrder={onOrder} w={WIDTH.last} num className="hidden sm:flex" />
+            <SortHead
+              label="Last commit"
+              sort="last"
+              order={order}
+              onOrder={onOrder}
+              w={WIDTH.last}
+              num
+              className="hidden sm:flex"
+            />
           </Th>
           <Rows className="border-t border-rule">
             {shown.map((r) => (
-              <RepoRow key={keyOf(r)} row={r} now={org.read_at} span={span} href={href?.(r) ?? null} onBuild={onBuild} language={languages[r.remote ?? ""] ?? null} queued={queued.has(keyOf(r).toLowerCase())} />
+              <RepoRow
+                key={keyOf(r)}
+                row={r}
+                now={org.read_at}
+                span={span}
+                href={href?.(r) ?? null}
+                onBuild={onBuild}
+                language={languages[r.remote ?? ""] ?? null}
+                queued={queued.has(keyOf(r).toLowerCase())}
+              />
             ))}
             {rows.length > PAGE && (
               <Tr small>
-                <span className="t-small text-ink-3">{all ? `All ${grouped(rows.length)} shown` : `${many(rows.length - PAGE, "more repository", "more repositories")}`}</span>
+                <span className="t-small text-ink-3">
+                  {all
+                    ? `All ${grouped(rows.length)} shown`
+                    : `${many(rows.length - PAGE, "more repository", "more repositories")}`}
+                </span>
                 <span className="flex-1" />
-                <MoreLink onClick={() => setAll((a) => !a)}>{all ? "Fewer" : `All ${grouped(rows.length)}`}</MoreLink>
+                <MoreLink onClick={() => setAll((a) => !a)}>
+                  {all ? "Fewer" : `All ${grouped(rows.length)}`}
+                </MoreLink>
               </Tr>
             )}
           </Rows>
@@ -294,7 +580,11 @@ function NameCell({ row, language }: { row: OrgRow; language: string | null }) {
           <span className="truncate t-body-m text-ink">{row.name}</span>
           {row.private && <Lock size={12} aria-label="Private" className="shrink-0 text-ink-3" />}
         </span>
-        {language ? <Language name={language} className="t-small text-ink-2" /> : row.vitals ? <span className="t-small text-ink-3">{compact(row.vitals.code_lines)} code lines</span> : null}
+        {language ? (
+          <Language name={language} className="t-small text-ink-2" />
+        ) : row.vitals ? (
+          <span className="t-small text-ink-3">{compact(row.vitals.code_lines)} code lines</span>
+        ) : null}
       </span>
     </span>
   );
@@ -304,7 +594,10 @@ function Faces({ row }: { row: OrgRow }) {
   const m = row.vitals?.maintainers ?? [];
   if (m.length === 0) return <span className="t-small text-ink-3">none</span>;
   return (
-    <span className="flex items-center gap-2" title={m.map((p) => p.person.login ?? p.person.name).join(", ")}>
+    <span
+      className="flex items-center gap-2"
+      title={m.map((p) => p.person.login ?? p.person.name).join(", ")}
+    >
       <span className="flex items-center gap-[3px]">
         {m.slice(0, 3).map((p) => (
           <Avatar key={p.person.id} login={p.person.login} name={p.person.name} size={16} />
@@ -315,11 +608,40 @@ function Faces({ row }: { row: OrgRow }) {
   );
 }
 
-function RepoRow({ row, now, span, href, onBuild, language, queued }: { row: OrgRow; now: number; span: OrgSpan; href: string | null; onBuild?: (row: OrgRow) => void; language: string | null; queued: boolean }) {
+function RepoRow({
+  row,
+  now,
+  span,
+  href,
+  onBuild,
+  language,
+  queued,
+}: {
+  row: OrgRow;
+  now: number;
+  span: OrgSpan;
+  href: string | null;
+  onBuild?: (row: OrgRow) => void;
+  language: string | null;
+  queued: boolean;
+}) {
   const status = orgStatusOf(row);
   const v = row.vitals;
   const badge = STATUS_BADGE[status];
-  const statusWord = status === "unread" ? (queued ? "Queued" : row.built ? "Not yours to read" : "Not built") : status === "abandoned" ? "Abandoned" : status === "archived" ? "Archived" : status === "active" ? "Active" : "Quiet";
+  const statusWord =
+    status === "unread"
+      ? queued
+        ? "Queued"
+        : row.built
+          ? "Not yours to read"
+          : "Not built"
+      : status === "abandoned"
+        ? "Abandoned"
+        : status === "archived"
+          ? "Archived"
+          : status === "active"
+            ? "Active"
+            : "Quiet";
   if (!v)
     return (
       <Tr className="min-h-[52px]">
@@ -330,7 +652,13 @@ function RepoRow({ row, now, span, href, onBuild, language, queued }: { row: Org
           <Badge {...badge}>{statusWord}</Badge>
         </Cell>
         <span className="hidden min-w-0 flex-1 truncate t-small text-ink-3 sm:block">
-          {queued ? "In the queue: its Vitals show once it is built" : row.built ? "Its Report is not yours to read" : row.archived ? "Archived on GitHub" : "Not built yet: its Vitals show once it is"}
+          {queued
+            ? "In the queue: its Vitals show once it is built"
+            : row.built
+              ? "Its Report is not yours to read"
+              : row.archived
+                ? "Archived on GitHub"
+                : "Not built yet: its Vitals show once it is"}
         </span>
         {!row.built && !row.archived && onBuild && (
           <Button size="sm" icon={Play} onClick={() => onBuild(row)} disabled={queued}>
@@ -352,10 +680,25 @@ function RepoRow({ row, now, span, href, onBuild, language, queued }: { row: Org
         <Badge {...badge}>{statusWord}</Badge>
       </Cell>
       <Cell w={WIDTH.spark} className="hidden lg:flex">
-        {months.length > 0 ? <Spark values={months} width={104} tone={status === "active" ? "brand" : "past"} colour={status === "active" ? "var(--data-soft)" : undefined} past={Math.max(0, months.length - SPAN_MONTHS[span])} label={`Commits a month, ${row.name}`} /> : <span className="t-small text-ink-4">–</span>}
+        {months.length > 0 ? (
+          <Spark
+            values={months}
+            width={104}
+            tone={status === "active" ? "brand" : "past"}
+            colour={status === "active" ? "var(--data-soft)" : undefined}
+            past={Math.max(0, months.length - SPAN_MONTHS[span])}
+            label={`Commits a month, ${row.name}`}
+          />
+        ) : (
+          <span className="t-small text-ink-4">–</span>
+        )}
       </Cell>
       <Cell w={WIDTH.commits} num className="t-body text-ink">
-        {commits === null || commits === 0 ? <span className="text-ink-4">—</span> : grouped(commits)}
+        {commits === null || commits === 0 ? (
+          <span className="text-ink-4">—</span>
+        ) : (
+          grouped(commits)
+        )}
       </Cell>
       <Cell w={WIDTH.maint} className="hidden lg:flex">
         <Faces row={row} />
@@ -397,13 +740,24 @@ function keepersOf(org: Org): Keeper[] {
   const by = new Map<string, Keeper>();
   for (const r of org.rows)
     for (const m of r.vitals?.maintainers ?? []) {
-      const key = m.person.login ? `@${m.person.login.toLowerCase()}` : `~${m.person.name.toLowerCase()}`;
-      const k = by.get(key) ?? { key, login: m.person.login, name: m.person.name, repos: [], commits: 0 };
+      const key = m.person.login
+        ? `@${m.person.login.toLowerCase()}`
+        : `~${m.person.name.toLowerCase()}`;
+      const k = by.get(key) ?? {
+        key,
+        login: m.person.login,
+        name: m.person.name,
+        repos: [],
+        commits: 0,
+      };
       k.repos.push(r.name);
       k.commits += m.commits;
       by.set(key, k);
     }
-  return [...by.values()].sort((a, b) => b.repos.length - a.repos.length || b.commits - a.commits || a.name.localeCompare(b.name));
+  return [...by.values()].sort(
+    (a, b) =>
+      b.repos.length - a.repos.length || b.commits - a.commits || a.name.localeCompare(b.name),
+  );
 }
 
 function Maintainers({ org, viewer }: { org: Org; viewer: string | null }) {
@@ -413,11 +767,24 @@ function Maintainers({ org, viewer }: { org: Org; viewer: string | null }) {
   const shown = all ? keepers : keepers.slice(0, PEOPLE_PAGE);
   return (
     <>
-      <SecHead title={`Who keeps ${org.owner} going`} sub="Maintainers: three or more commits in the last 90 days." />
+      <SecHead
+        title={`Who keeps ${org.owner} going`}
+        sub="Maintainers: three or more commits in the last 90 days."
+      />
       {built === 0 ? (
-        <SectionState icon={Users} title="Not built yet" text={`Maintainers show once ${org.owner}'s repositories are built.`} minHeight={180} />
+        <SectionState
+          icon={Users}
+          title="Not built yet"
+          text={`Maintainers show once ${org.owner}'s repositories are built.`}
+          minHeight={180}
+        />
       ) : keepers.length === 0 ? (
-        <SectionState icon={Users} title="Nobody keeps it going" text="No one made three commits in the last 90 days to a built repository here." minHeight={180} />
+        <SectionState
+          icon={Users}
+          title="Nobody keeps it going"
+          text="No one made three commits in the last 90 days to a built repository here."
+          minHeight={180}
+        />
       ) : (
         <div className="flex w-full flex-col">
           <Th>
@@ -435,7 +802,13 @@ function Maintainers({ org, viewer }: { org: Org; viewer: string | null }) {
               return (
                 <Tr key={k.key} you={you} className="min-h-[52px]">
                   <Cell grow>
-                    <PersonCell login={k.login} name={k.name} size={24} you={you} meta={k.repos.slice(0, 3).join(", ") + (k.repos.length > 3 ? ", …" : "")} />
+                    <PersonCell
+                      login={k.login}
+                      name={k.name}
+                      size={24}
+                      you={you}
+                      meta={k.repos.slice(0, 3).join(", ") + (k.repos.length > 3 ? ", …" : "")}
+                    />
                   </Cell>
                   <Cell w={90} num className="t-body text-ink">
                     {grouped(k.repos.length)}
@@ -448,9 +821,15 @@ function Maintainers({ org, viewer }: { org: Org; viewer: string | null }) {
             })}
             {keepers.length > PEOPLE_PAGE && (
               <Tr small>
-                <span className="t-small text-ink-3">{all ? `All ${grouped(keepers.length)} shown` : many(keepers.length - PEOPLE_PAGE, "more Maintainer", "more Maintainers")}</span>
+                <span className="t-small text-ink-3">
+                  {all
+                    ? `All ${grouped(keepers.length)} shown`
+                    : many(keepers.length - PEOPLE_PAGE, "more Maintainer", "more Maintainers")}
+                </span>
                 <span className="flex-1" />
-                <MoreLink onClick={() => setAll((a) => !a)}>{all ? "Fewer" : `All ${grouped(keepers.length)}`}</MoreLink>
+                <MoreLink onClick={() => setAll((a) => !a)}>
+                  {all ? "Fewer" : `All ${grouped(keepers.length)}`}
+                </MoreLink>
               </Tr>
             )}
           </Rows>
@@ -460,27 +839,66 @@ function Maintainers({ org, viewer }: { org: Org; viewer: string | null }) {
   );
 }
 
-const FINDING_ICON: Record<FindingKind, ComponentType<LucideProps>> = { holder_gone: UserX, holder_quiet: UserX, one_person: Users, vulnerable: ShieldAlert, waiting_pulls: GitPullRequest, nobody_active: UserX };
+const FINDING_ICON: Record<FindingKind, ComponentType<LucideProps>> = {
+  holder_gone: UserX,
+  holder_quiet: UserX,
+  one_person: Users,
+  vulnerable: ShieldAlert,
+  waiting_pulls: GitPullRequest,
+  nobody_active: UserX,
+};
 
-function WorthALook({ worth, count, built }: { worth?: Finding[] | null; count: number; built: number }) {
+function WorthALook({
+  worth,
+  count,
+  built,
+}: {
+  worth?: Finding[] | null;
+  count: number;
+  built: number;
+}) {
   const [all, setAll] = useState(false);
   const list = worth ?? [];
   const shown = all ? list : list.slice(0, FINDINGS_PAGE);
   return (
     <>
-      <SecHead title="Worth a look" sub={`Across the ${grouped(count)}, most pressing first.`} count={list.length > 0 ? list.length : undefined} />
+      <SecHead
+        title="Worth a look"
+        sub={`Across the ${grouped(count)}, most pressing first.`}
+        count={list.length > 0 ? list.length : undefined}
+      />
       {built === 0 ? (
-        <SectionState icon={ListChecks} title="Nothing to look at yet" text="Findings come from each repository's Vitals, People, Dependencies and pull requests once it is built." minHeight={180} />
+        <SectionState
+          icon={ListChecks}
+          title="Nothing to look at yet"
+          text="Findings come from each repository's Vitals, People, Dependencies and pull requests once it is built."
+          minHeight={180}
+        />
       ) : worth === null ? (
-        <SectionState kind="error" title="Could not read the findings" text="Each repository's Report was asked; one of them did not answer." minHeight={180} />
+        <SectionState
+          kind="error"
+          title="Could not read the findings"
+          text="Each repository's Report was asked; one of them did not answer."
+          minHeight={180}
+        />
       ) : worth === undefined ? null : list.length === 0 ? (
-        <SectionState kind="clear" title="Nothing needs a look" text="No repository rests on someone Gone, waits with no Maintainer, or uses a vulnerable package." minHeight={180} />
+        <SectionState
+          kind="clear"
+          title="Nothing needs a look"
+          text="No repository rests on someone Gone, waits with no Maintainer, or uses a vulnerable package."
+          minHeight={180}
+        />
       ) : (
         <Rows label="Worth a look">
           {shown.map((f) => {
             const Icon = FINDING_ICON[f.kind];
             return (
-              <a key={`${f.kind}:${f.repo}`} role="listitem" href={`/gh/${f.repo}?screen=${f.screen}`} className="group flex w-full items-start gap-3 rounded-md py-3 text-inherit no-underline">
+              <a
+                key={`${f.kind}:${f.repo}`}
+                role="listitem"
+                href={`/gh/${f.repo}?screen=${f.screen}`}
+                className="group flex w-full items-start gap-3 rounded-md py-3 text-inherit no-underline"
+              >
                 <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-sunken text-ink-3">
                   <Icon size={16} strokeWidth={1.75} aria-hidden />
                 </span>
@@ -494,8 +912,14 @@ function WorthALook({ worth, count, built }: { worth?: Finding[] | null; count: 
           })}
           {list.length > FINDINGS_PAGE && (
             <div className="flex h-9 items-center justify-between">
-              <span className="t-small text-ink-3">{all ? `All ${grouped(list.length)} shown` : many(list.length - FINDINGS_PAGE, "more finding", "more findings")}</span>
-              <MoreLink onClick={() => setAll((a) => !a)}>{all ? "Fewer" : `All ${grouped(list.length)}`}</MoreLink>
+              <span className="t-small text-ink-3">
+                {all
+                  ? `All ${grouped(list.length)} shown`
+                  : many(list.length - FINDINGS_PAGE, "more finding", "more findings")}
+              </span>
+              <MoreLink onClick={() => setAll((a) => !a)}>
+                {all ? "Fewer" : `All ${grouped(list.length)}`}
+              </MoreLink>
             </div>
           )}
         </Rows>

@@ -86,17 +86,15 @@ describe("repositories", () => {
 
   test("a name now another repository's forgets the old one's Report", async () => {
     const deps = await testDeps();
-    await deps.db
-      .insert(repositories)
-      .values({
-        id: "acme/rocket",
-        owner: "acme",
-        name: "rocket",
-        githubId: 1,
-        reportKey: reportPrefix("acme/rocket", "b1"),
-        reportAt: now(),
-        factsAt: 0,
-      });
+    await deps.db.insert(repositories).values({
+      id: "acme/rocket",
+      owner: "acme",
+      name: "rocket",
+      githubId: 1,
+      reportKey: reportPrefix("acme/rocket", "b1"),
+      reportAt: now(),
+      factsAt: 0,
+    });
     await deps.storage.put(`${reportPrefix("acme/rocket", "b1")}/index.json`, "{}", {
       type: "application/json",
     });
@@ -109,18 +107,16 @@ describe("repositories", () => {
 
   test("a private repository's Report is as if there were none to someone GitHub does not show it to", async () => {
     const deps = await testDeps();
-    await deps.db
-      .insert(repositories)
-      .values({
-        id: "acme/secret",
-        owner: "acme",
-        name: "secret",
-        isPrivate: true,
-        status: "private",
-        installationId: 5,
-        reportKey: "reports/gh/acme/secret/b1",
-        factsAt: now(),
-      });
+    await deps.db.insert(repositories).values({
+      id: "acme/secret",
+      owner: "acme",
+      name: "secret",
+      isPrivate: true,
+      status: "private",
+      installationId: 5,
+      reportKey: "reports/gh/acme/secret/b1",
+      factsAt: now(),
+    });
     await expect(
       reportEntry(deps, viewer(), "acme", "secret", "/api/overview?window=all"),
     ).rejects.toThrow("No Report");
@@ -313,29 +309,25 @@ describe("Shared Reports", () => {
 
   test("an expired one says so, and the Site stops taking them when it holds its fill", async () => {
     const { db, storage } = await testDeps();
-    await db
-      .insert(shares)
-      .values({
-        id: "old",
-        bytes: 40,
-        createdAt: 0,
-        expiresAt: now() - 1,
-        deleteHash: hash,
-        uploaded: true,
-      });
+    await db.insert(shares).values({
+      id: "old",
+      bytes: 40,
+      createdAt: 0,
+      expiresAt: now() - 1,
+      deleteHash: hash,
+      uploaded: true,
+    });
     await expect(getShare(db, storage, "old")).rejects.toMatchObject({ status: 410 });
     const third = Math.ceil(SHARES_TOTAL / 3);
     for (const id of ["f1", "f2", "f3"])
-      await db
-        .insert(shares)
-        .values({
-          id,
-          bytes: third,
-          createdAt: now(),
-          expiresAt: now() + 3600,
-          deleteHash: hash,
-          uploaded: true,
-        });
+      await db.insert(shares).values({
+        id,
+        bytes: third,
+        createdAt: now(),
+        expiresAt: now() + 3600,
+        deleteHash: hash,
+        uploaded: true,
+      });
     await expect(
       createShare(db, "a", { bytes: 40, hours: 1, deleteHash: hash }),
     ).rejects.toMatchObject({ status: 503 });

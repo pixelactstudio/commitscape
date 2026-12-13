@@ -11,19 +11,17 @@ const AT = Date.UTC(2026, 5, 15) / 1000;
 
 async function stored(unread = false) {
   const deps = await testDeps();
-  await deps.db
-    .insert(repositories)
-    .values({
-      id: "acme/rocket",
-      owner: "acme",
-      name: "rocket",
-      githubId: 1,
-      status: "ok",
-      factsAt: now(),
-      reportKey: "reports/gh/acme/rocket/b1",
-      reportAt: 500,
-      pullsReadAt: 5,
-    });
+  await deps.db.insert(repositories).values({
+    id: "acme/rocket",
+    owner: "acme",
+    name: "rocket",
+    githubId: 1,
+    status: "ok",
+    factsAt: now(),
+    reportKey: "reports/gh/acme/rocket/b1",
+    reportAt: 500,
+    pullsReadAt: 5,
+  });
   const pull = (
     number: number,
     state: string,

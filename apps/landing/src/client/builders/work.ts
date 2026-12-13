@@ -17,17 +17,41 @@ export const scene: Scene = {
     const many = q("[data-count]")[0];
     const lines = (v: number) => `+${whole(v)}`;
     tl.addLabel("shown", 0);
-    tl.set(cursor ?? {}, { x: () => root.clientWidth * 0.3, y: () => root.clientHeight * 0.95, opacity: 0 }, 0);
+    tl.set(
+      cursor ?? {},
+      { x: () => root.clientWidth * 0.3, y: () => root.clientHeight * 0.95, opacity: 0 },
+      0,
+    );
     tl.addLabel("out", BEAT.long);
     tl.call(() => pdf?.toggleAttribute("data-on", false), undefined, "out");
-    tl.to(ticks, { scale: 0, duration: DURATION.fast, stagger: STAGGER.tight, ease: GSAP_EASE.in }, "out");
+    tl.to(
+      ticks,
+      { scale: 0, duration: DURATION.fast, stagger: STAGGER.tight, ease: GSAP_EASE.in },
+      "out",
+    );
     tl.to(rows, { opacity: 0.35, duration: DURATION.fast }, "out");
     count(tl, total, TOTAL, 0, "out", { duration: DURATION.base, format: lines, suffix: " lines" });
     count(tl, many, WORK.length, 0, "out", { duration: DURATION.base });
     tl.addLabel("in", `out+=${DURATION.base + BEAT.short}`);
     tl.to(rows, { opacity: 1, duration: DURATION.base, stagger: DURATION.slow }, "in");
-    tl.fromTo(ticks, { scale: 0 }, { scale: 1, duration: DURATION.base, ease: GSAP_EASE.pop, stagger: DURATION.slow, immediateRender: false }, "in");
-    count(tl, total, 0, TOTAL, "in", { duration: DURATION.slow * WORK.length, format: lines, suffix: " lines", prime: false });
+    tl.fromTo(
+      ticks,
+      { scale: 0 },
+      {
+        scale: 1,
+        duration: DURATION.base,
+        ease: GSAP_EASE.pop,
+        stagger: DURATION.slow,
+        immediateRender: false,
+      },
+      "in",
+    );
+    count(tl, total, 0, TOTAL, "in", {
+      duration: DURATION.slow * WORK.length,
+      format: lines,
+      suffix: " lines",
+      prime: false,
+    });
     count(tl, many, 0, WORK.length, "in", { duration: DURATION.slow * WORK.length, prime: false });
     point(tl, cursor, pdf, root, `+=${BEAT.short}`);
     press(tl, cursor, pdf, ">");

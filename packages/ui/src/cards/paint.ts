@@ -4,12 +4,17 @@ const KIND: Record<Motion, string> = { rise: "01", grow: "02", fill: "03" };
 const CLASS: Record<Motion, string> = { rise: "r", grow: "g", fill: "c" };
 
 /** How a Card colours its elements: plainly on the Site, or with a sentinel per animated element when it becomes an SVG. */
-export type Paint = { readonly animated: boolean; mark(motion: Motion, colour: string, delay: number): string };
+export type Paint = {
+  readonly animated: boolean;
+  mark(motion: Motion, colour: string, delay: number): string;
+};
 
 export const STILL: Paint = { animated: false, mark: (_motion, colour) => colour };
 
 /** A Paint that remembers each animated element by a colour no Card uses, so the SVG can be given its animation afterwards. */
-export function animatedPaint(): Paint & { marks: Map<string, { motion: Motion; colour: string; delay: number }> } {
+export function animatedPaint(): Paint & {
+  marks: Map<string, { motion: Motion; colour: string; delay: number }>;
+} {
   const marks = new Map<string, { motion: Motion; colour: string; delay: number }>();
   let next = 0;
   return {
@@ -34,7 +39,10 @@ const STYLE = [
 ].join("");
 
 /** Gives each marked element of a Satori SVG its real colour and its animation, and adds the keyframes. */
-export function animate(svg: string, marks: Map<string, { motion: Motion; colour: string; delay: number }>): string {
+export function animate(
+  svg: string,
+  marks: Map<string, { motion: Motion; colour: string; delay: number }>,
+): string {
   const out = svg.replace(/fill="(#0[123][0-9a-f]{4})"/g, (all, sentinel: string) => {
     const m = marks.get(sentinel);
     if (!m) return all;
@@ -44,7 +52,10 @@ export function animate(svg: string, marks: Map<string, { motion: Motion; colour
 }
 
 /** The same SVG without its animation, in its final state, for a PNG. */
-export function still(svg: string, marks: Map<string, { motion: Motion; colour: string; delay: number }>): string {
+export function still(
+  svg: string,
+  marks: Map<string, { motion: Motion; colour: string; delay: number }>,
+): string {
   return svg.replace(/fill="(#0[123][0-9a-f]{4})"/g, (all, sentinel: string) => {
     const m = marks.get(sentinel);
     return m ? `fill="${m.colour}"` : all;

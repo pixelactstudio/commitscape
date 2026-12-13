@@ -1,8 +1,26 @@
 import { useState, type ReactNode } from "react";
 import { useSuspenseQueries } from "@tanstack/react-query";
-import { isGathering, TOP_MAX, type Affiliation, type People, type PersonRef, type Releases, type Responses, type Vitals, type WeekPoint } from "@commitscape/data";
+import {
+  isGathering,
+  TOP_MAX,
+  type Affiliation,
+  type People,
+  type PersonRef,
+  type Releases,
+  type Responses,
+  type Vitals,
+  type WeekPoint,
+} from "@commitscape/data";
 import { useLogin } from "../components/login";
-import { dataQuery, GATHERING_POLL_MS, sectionOf, useLazyData, useSource, type Answer, type Section as Aside } from "../data";
+import {
+  dataQuery,
+  GATHERING_POLL_MS,
+  sectionOf,
+  useLazyData,
+  useSource,
+  type Answer,
+  type Section as Aside,
+} from "../data";
 import { compact, date, grouped, many, share } from "../format";
 import { screenRoute } from "../route";
 import { Avatar, Badge, Fact, Legend, Swatch, cx } from "../sheet/atoms";
@@ -17,9 +35,19 @@ import type { ScreenProps } from "./props";
 
 const DAY = 86_400;
 
-const STATUS_WORDS: Record<Vitals["status"], string> = { active: "Active", quiet: "Quiet", abandoned: "Abandoned", archived: "Archived" };
+const STATUS_WORDS: Record<Vitals["status"], string> = {
+  active: "Active",
+  quiet: "Quiet",
+  abandoned: "Abandoned",
+  archived: "Archived",
+};
 
-const STATUS_TONE: Record<Vitals["status"], "active" | "quiet" | "gone"> = { active: "active", quiet: "quiet", abandoned: "gone", archived: "gone" };
+const STATUS_TONE: Record<Vitals["status"], "active" | "quiet" | "gone"> = {
+  active: "active",
+  quiet: "quiet",
+  abandoned: "gone",
+  archived: "gone",
+};
 
 const STATUS_NOTE: Record<Vitals["status"], string> = {
   active: "Someone made 3 or more commits in the last 90 days",
@@ -31,7 +59,8 @@ const STATUS_NOTE: Record<Vitals["status"], string> = {
 function ago(anchor: number, at: number): string {
   const days = (anchor - at) / DAY;
   if (days < 1 / 24) return "minutes ago";
-  if (days < 1) return `${Math.round(days * 24)} ${Math.round(days * 24) === 1 ? "hour" : "hours"} ago`;
+  if (days < 1)
+    return `${Math.round(days * 24)} ${Math.round(days * 24) === 1 ? "hour" : "hours"} ago`;
   if (days < 45) return `${Math.round(days)} ${Math.round(days) === 1 ? "day" : "days"} ago`;
   if (days < 365) return `${Math.round(days / 30.4)} months ago`;
   return `on ${date(at)}`;
@@ -48,16 +77,30 @@ function pct(part: number, whole: number): string {
 }
 
 function asked<T>(source: ReturnType<typeof useSource>, path: string) {
-  return { ...dataQuery<T>(source, path, {}), refetchInterval: (q: { state: { data?: Answer<T> } }) => (isGathering(q.state.data?.data) ? GATHERING_POLL_MS : false) };
+  return {
+    ...dataQuery<T>(source, path, {}),
+    refetchInterval: (q: { state: { data?: Answer<T> } }) =>
+      isGathering(q.state.data?.data) ? GATHERING_POLL_MS : false,
+  };
 }
 
 function useVitals() {
   const source = useSource();
   const [v, responses, releases, affiliation] = useSuspenseQueries({
-    queries: [asked<Vitals>(source, "/api/vitals"), asked<Responses>(source, "/api/responses"), asked<Releases>(source, "/api/releases"), asked<Affiliation>(source, "/api/affiliation")],
+    queries: [
+      asked<Vitals>(source, "/api/vitals"),
+      asked<Responses>(source, "/api/responses"),
+      asked<Releases>(source, "/api/releases"),
+      asked<Affiliation>(source, "/api/affiliation"),
+    ],
   });
   const aside = <T,>(a: Answer<T>): Aside<T> => ({ ...sectionOf(a), stale: false });
-  return { vitals: v.data, responses: aside(responses.data), releases: aside(releases.data), affiliation: aside(affiliation.data) };
+  return {
+    vitals: v.data,
+    responses: aside(responses.data),
+    releases: aside(releases.data),
+    affiliation: aside(affiliation.data),
+  };
 }
 
 /** A repository's Vitals at the last Build: whether it is alive, its commits and people month by month, who keeps it going, how it releases and answers, who holds its code, who pays for it and how old and spread it is. */
@@ -65,13 +108,21 @@ export function VitalsScreen({ meta, go, route }: ScreenProps) {
   const { vitals: answer, responses, releases, affiliation } = useVitals();
   const everyone = useLazyData<People>("/api/people", { window: "all", top: TOP_MAX }).data;
   const [step, setStep] = useState<"months" | "weeks">("months");
-  const weekly = useLazyData<{ weeks: WeekPoint[] }>(step === "weeks" ? "/api/activity" : null, { window: "all" }).data;
+  const weekly = useLazyData<{ weeks: WeekPoint[] }>(step === "weeks" ? "/api/activity" : null, {
+    window: "all",
+  }).data;
   const reload = useReload();
   const { data: v, error } = answer;
   if (error || !v)
     return (
       <Section last label="Vitals">
-        <SectionState kind="error" title="The Vitals could not be read" text={error ?? undefined} action={{ label: "Try again", onClick: reload }} minHeight={320} />
+        <SectionState
+          kind="error"
+          title="The Vitals could not be read"
+          text={error ?? undefined}
+          action={{ label: "Try again", onClick: reload }}
+          minHeight={320}
+        />
       </Section>
     );
   const months = v.months;
@@ -91,18 +142,54 @@ export function VitalsScreen({ meta, go, route }: ScreenProps) {
             figure={STATUS_WORDS[v.status]}
             below={
               <span title={STATUS_NOTE[v.status]}>
-                <Swatch tone={STATUS_TONE[v.status]} shape="dot" size={6} className="me-1.5 align-middle" />
-                <span className="t-small text-ink-2">{v.last_commit === null ? "No commit yet" : `Last commit ${ago(meta.anchor, v.last_commit)}`}</span>
+                <Swatch
+                  tone={STATUS_TONE[v.status]}
+                  shape="dot"
+                  size={6}
+                  className="me-1.5 align-middle"
+                />
+                <span className="t-small text-ink-2">
+                  {v.last_commit === null
+                    ? "No commit yet"
+                    : `Last commit ${ago(meta.anchor, v.last_commit)}`}
+                </span>
               </span>
             }
             rows={[
-              { label: "Commits", value: grouped(lastYear), aux: yearBefore > 0 ? change(lastYear, yearBefore) : "in 12 months", explain: "Commits on the default branch in the last 12 months, merges left out, against the 12 months before" },
-              { label: "People", value: grouped(v.trend.people), aux: `in 90 days${v.trend.people_before !== v.trend.people ? `, ${Math.abs(v.trend.people - v.trend.people_before)} ${v.trend.people > v.trend.people_before ? "more" : "fewer"}` : ""}` },
-              { label: "Maintainers", value: grouped(v.maintainers.length), aux: "now", explain: "3 or more commits in the last 90 days" },
-              { label: "Bus Factor", value: v.bus_factor === null ? "–" : grouped(v.bus_factor), aux: solo && v.bus_factor === 1 ? "by definition" : undefined },
+              {
+                label: "Commits",
+                value: grouped(lastYear),
+                aux: yearBefore > 0 ? change(lastYear, yearBefore) : "in 12 months",
+                explain:
+                  "Commits on the default branch in the last 12 months, merges left out, against the 12 months before",
+              },
+              {
+                label: "People",
+                value: grouped(v.trend.people),
+                aux: `in 90 days${v.trend.people_before !== v.trend.people ? `, ${Math.abs(v.trend.people - v.trend.people_before)} ${v.trend.people > v.trend.people_before ? "more" : "fewer"}` : ""}`,
+              },
+              {
+                label: "Maintainers",
+                value: grouped(v.maintainers.length),
+                aux: "now",
+                explain: "3 or more commits in the last 90 days",
+              },
+              {
+                label: "Bus Factor",
+                value: v.bus_factor === null ? "–" : grouped(v.bus_factor),
+                aux: solo && v.bus_factor === 1 ? "by definition" : undefined,
+              },
               { label: "Releases", value: grouped(v.releases.in_year), aux: "a year" },
-              { label: "Issues answered", value: r && r.issues.asked > 0 ? pct(r.issues.answered, r.issues.asked) : "–", aux: r ? undefined : responses.gathering ? "reading" : "not read" },
-              { label: "Stars", value: r ? grouped(r.stars) : "–", aux: r ? undefined : "not read" },
+              {
+                label: "Issues answered",
+                value: r && r.issues.asked > 0 ? pct(r.issues.answered, r.issues.asked) : "–",
+                aux: r ? undefined : responses.gathering ? "reading" : "not read",
+              },
+              {
+                label: "Stars",
+                value: r ? grouped(r.stars) : "–",
+                aux: r ? undefined : "not read",
+              },
             ]}
           />
         }
@@ -123,9 +210,41 @@ export function VitalsScreen({ meta, go, route }: ScreenProps) {
             }
           />
         }
-        chart={months.some((m) => m.commits > 0) ? step === "weeks" ? weekly ? <TwoLanes months={lastWeeks(weekly.weeks, meta.anchor)} recent={52} /> : <SkelBars n={52} h={276} /> : <TwoLanes months={months} /> : <SectionState kind="empty" title="No commits in two years" text={v.last_commit === null ? "The default branch has no commit yet." : `The last commit on the default branch was on ${date(v.last_commit)}.`} minHeight={276} />}
+        chart={
+          months.some((m) => m.commits > 0) ? (
+            step === "weeks" ? (
+              weekly ? (
+                <TwoLanes months={lastWeeks(weekly.weeks, meta.anchor)} recent={52} />
+              ) : (
+                <SkelBars n={52} h={276} />
+              )
+            ) : (
+              <TwoLanes months={months} />
+            )
+          ) : (
+            <SectionState
+              kind="empty"
+              title="No commits in two years"
+              text={
+                v.last_commit === null
+                  ? "The default branch has no commit yet."
+                  : `The last commit on the default branch was on ${date(v.last_commit)}.`
+              }
+              minHeight={276}
+            />
+          )
+        }
         foot={<MonthFacts months={months} />}
-        footRight={months.length > 12 && months.some((m) => m.commits > 0) ? <Legend items={[{ label: "The last 12 months", colour: "var(--data)" }, { label: "The year before", colour: "var(--data-past)" }]} /> : undefined}
+        footRight={
+          months.length > 12 && months.some((m) => m.commits > 0) ? (
+            <Legend
+              items={[
+                { label: "The last 12 months", colour: "var(--data)" },
+                { label: "The year before", colour: "var(--data-past)" },
+              ]}
+            />
+          ) : undefined
+        }
       />
       <Section label="Who keeps it going">
         <Col>
@@ -167,10 +286,18 @@ function MonthFacts({ months }: { months: Vitals["months"] }) {
   const last = months.at(-2) ?? months.at(-1);
   const before = months.at(-14);
   if (!last) return null;
-  const name = new Date(last.start * 1000).toLocaleDateString("en", { month: "long", year: "numeric", timeZone: "UTC" });
+  const name = new Date(last.start * 1000).toLocaleDateString("en", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
   return (
     <>
-      <Fact label={name} value={grouped(last.commits)} aux={`commits, ${many(last.people, "person", "people")}`} />
+      <Fact
+        label={name}
+        value={grouped(last.commits)}
+        aux={`commits, ${many(last.people, "person", "people")}`}
+      />
       {before && <Fact label="A year before" value={grouped(before.commits)} />}
     </>
   );
@@ -180,7 +307,9 @@ const WEEK = 7 * 86_400;
 
 function lastWeeks(weeks: readonly WeekPoint[], anchor: number): Vitals["months"] {
   const from = anchor - 104 * WEEK;
-  return weeks.filter((w) => w.start + WEEK > from && w.start <= anchor).map((w) => ({ start: w.start, commits: w.commits, people: w.people }));
+  return weeks
+    .filter((w) => w.start + WEEK > from && w.start <= anchor)
+    .map((w) => ({ start: w.start, commits: w.commits, people: w.people }));
 }
 
 function TwoLanes({ months, recent = 12 }: { months: Vitals["months"]; recent?: number }) {
@@ -203,11 +332,24 @@ function TwoLanes({ months, recent = 12 }: { months: Vitals["months"]; recent?: 
   const ticks = starts.filter((i, k) => i !== 0 || (starts[k + 1] ?? n) * step >= 64);
   return (
     <div ref={ref} className="w-full">
-      <svg width={width} height={H} role="img" aria-label="Commits and people with a commit, each of the last 24 months" className="block overflow-visible">
+      <svg
+        width={width}
+        height={H}
+        role="img"
+        aria-label="Commits and people with a commit, each of the last 24 months"
+        className="block overflow-visible"
+      >
         {from > 0 && (
           <>
             <rect x={wx} y={8} width={width - wx} height={242} rx={4} fill="var(--brand-50)" />
-            <text x={width - 8} y={21} textAnchor="end" className="t-tick" fontWeight={500} fill="var(--brand-600)">
+            <text
+              x={width - 8}
+              y={21}
+              textAnchor="end"
+              className="t-tick"
+              fontWeight={500}
+              fill="var(--brand-600)"
+            >
               The last 12 months
             </text>
           </>
@@ -221,8 +363,20 @@ function TwoLanes({ months, recent = 12 }: { months: Vitals["months"]; recent?: 
               </text>
               {L.scale.ticks.map((t) => (
                 <g key={t}>
-                  <line x1={gx} x2={width} y1={y(t)} y2={y(t)} stroke={t === 0 ? "var(--chart-axis)" : "var(--chart-grid)"} />
-                  <text x={gx - 8} y={y(t) + 3.5} textAnchor="end" className="t-tick" fill="var(--chart-tick)">
+                  <line
+                    x1={gx}
+                    x2={width}
+                    y1={y(t)}
+                    y2={y(t)}
+                    stroke={t === 0 ? "var(--chart-axis)" : "var(--chart-grid)"}
+                  />
+                  <text
+                    x={gx - 8}
+                    y={y(t) + 3.5}
+                    textAnchor="end"
+                    className="t-tick"
+                    fill="var(--chart-tick)"
+                  >
                     {compact(t)}
                   </text>
                 </g>
@@ -231,7 +385,15 @@ function TwoLanes({ months, recent = 12 }: { months: Vitals["months"]; recent?: 
                 const v = m[L.key];
                 if (v <= 0) return null;
                 return (
-                  <rect key={m.start} x={gx + i * step + (step - bw) / 2} y={y(v)} width={bw} height={Math.max(1, L.y1 - y(v))} rx={2} fill={i >= from ? "var(--data)" : "var(--data-past)"}>
+                  <rect
+                    key={m.start}
+                    x={gx + i * step + (step - bw) / 2}
+                    y={y(v)}
+                    width={bw}
+                    height={Math.max(1, L.y1 - y(v))}
+                    rx={2}
+                    fill={i >= from ? "var(--data)" : "var(--data-past)"}
+                  >
                     <title>{`${monthLabel(m.start, true)}: ${many(m.commits, "commit", "commits")}, ${many(m.people, "person", "people")}`}</title>
                   </rect>
                 );
@@ -283,7 +445,17 @@ function newestOf(list: Vitals["maintainers"], everyone: People | null) {
   return best;
 }
 
-function Maintainers({ vitals, solo, everyone, anchor }: { vitals: Vitals; solo: boolean; everyone: People | null; anchor: number }) {
+function Maintainers({
+  vitals,
+  solo,
+  everyone,
+  anchor,
+}: {
+  vitals: Vitals;
+  solo: boolean;
+  everyone: People | null;
+  anchor: number;
+}) {
   const list = vitals.maintainers;
   const top = list[0];
   const newest = newestOf(list, everyone);
@@ -298,11 +470,23 @@ function Maintainers({ vitals, solo, everyone, anchor }: { vitals: Vitals; solo:
             {list.slice(0, 7).map((m) => (
               <Face key={m.person.id} p={m.person} />
             ))}
-            {list.length > 7 && <span className="inline-grid size-8 place-items-center rounded-full bg-hover t-small-m text-ink-2">+{list.length - 7}</span>}
+            {list.length > 7 && (
+              <span className="inline-grid size-8 place-items-center rounded-full bg-hover t-small-m text-ink-2">
+                +{list.length - 7}
+              </span>
+            )}
           </div>
           <Rows>
-            {top && <Kv label={solo || list.length === 1 ? "Keeps it" : "Most commits"} value={top.person.name} aux={`${grouped(top.commits)} in 90 days`} />}
-            {!solo && newest && newest.person.id !== top?.person.id && <Kv label="Newest" value={newest.person.name} aux={since(newest.first, anchor)} />}
+            {top && (
+              <Kv
+                label={solo || list.length === 1 ? "Keeps it" : "Most commits"}
+                value={top.person.name}
+                aux={`${grouped(top.commits)} in 90 days`}
+              />
+            )}
+            {!solo && newest && newest.person.id !== top?.person.id && (
+              <Kv label="Newest" value={newest.person.name} aux={since(newest.first, anchor)} />
+            )}
           </Rows>
         </>
       )}
@@ -322,7 +506,15 @@ function Big({ label, value, unit }: { label: string; value: ReactNode; unit?: s
   );
 }
 
-function Rhythm({ vitals, releases, onReleases }: { vitals: Vitals; releases: Aside<Releases>; onReleases: () => void }) {
+function Rhythm({
+  vitals,
+  releases,
+  onReleases,
+}: {
+  vitals: Vitals;
+  releases: Aside<Releases>;
+  onReleases: () => void;
+}) {
   const rr = vitals.releases;
   const s = releases.data?.summary;
   const u = releases.data?.unreleased;
@@ -337,15 +529,45 @@ function Rhythm({ vitals, releases, onReleases }: { vitals: Vitals; releases: As
         <>
           <div className="flex flex-wrap gap-6">
             <Big label="In a year" value={grouped(rr.in_year)} />
-            <Big label="Typical gap" value={gap === null ? "–" : grouped(gap)} unit={gap === null ? undefined : gap === 1 ? "day" : "days"} />
-            <Big label="Since the last" value={since === null ? "–" : since === 0 ? "Today" : grouped(since)} unit={since === null || since === 0 ? undefined : since === 1 ? "day" : "days"} />
+            <Big
+              label="Typical gap"
+              value={gap === null ? "–" : grouped(gap)}
+              unit={gap === null ? undefined : gap === 1 ? "day" : "days"}
+            />
+            <Big
+              label="Since the last"
+              value={since === null ? "–" : since === 0 ? "Today" : grouped(since)}
+              unit={since === null || since === 0 ? undefined : since === 1 ? "day" : "days"}
+            />
           </div>
           {releases.gathering ? (
             <SkelRows n={2} avatar={false} />
           ) : s ? (
             <Rows>
-              <Kv label="Patches" value={grouped(s.patches)} aux={s.quick_patches > 0 ? `${grouped(s.quick_patches)} within ${s.quick_days} days` : `none within ${s.quick_days} days`} />
-              {u && u.commits > 0 ? <Kv label="Unreleased work" value={many(u.commits, "commit", "commits")} aux={u.days_waiting === null ? undefined : u.days_waiting < 1 ? "under a day old" : `${many(Math.round(u.days_waiting), "day", "days")} old`} /> : <Kv label="Unreleased work" value="None" aux="all released" />}
+              <Kv
+                label="Patches"
+                value={grouped(s.patches)}
+                aux={
+                  s.quick_patches > 0
+                    ? `${grouped(s.quick_patches)} within ${s.quick_days} days`
+                    : `none within ${s.quick_days} days`
+                }
+              />
+              {u && u.commits > 0 ? (
+                <Kv
+                  label="Unreleased work"
+                  value={many(u.commits, "commit", "commits")}
+                  aux={
+                    u.days_waiting === null
+                      ? undefined
+                      : u.days_waiting < 1
+                        ? "under a day old"
+                        : `${many(Math.round(u.days_waiting), "day", "days")} old`
+                  }
+                />
+              ) : (
+                <Kv label="Unreleased work" value="None" aux="all released" />
+              )}
             </Rows>
           ) : null}
         </>
@@ -363,17 +585,45 @@ function ResponsesBlock({ responses }: { responses: Aside<Responses> }) {
       {responses.gathering ? (
         <SkelRows n={4} avatar={false} />
       ) : responses.error ? (
-        <SectionState kind="error" title="GitHub could not be read" text={responses.error} minHeight={150} />
+        <SectionState
+          kind="error"
+          title="GitHub could not be read"
+          text={responses.error}
+          minHeight={150}
+        />
       ) : !r ? (
-        <SectionState kind="empty" title="Not read" text="How fast issues and pull requests are answered is read from GitHub for hosted Reports." minHeight={150} />
+        <SectionState
+          kind="empty"
+          title="Not read"
+          text="How fast issues and pull requests are answered is read from GitHub for hosted Reports."
+          minHeight={150}
+        />
       ) : r.issues.asked === 0 && r.pulls.opened === 0 ? (
-        <p className="m-0 t-body text-ink-3">None from outside yet: no issue or pull request in the last year.</p>
+        <p className="m-0 t-body text-ink-3">
+          None from outside yet: no issue or pull request in the last year.
+        </p>
       ) : (
         <Rows>
-          <Kv label="Issues answered" value={pct(r.issues.answered, r.issues.asked)} aux={`${grouped(r.issues.answered)} of ${grouped(r.issues.asked)}`} />
+          <Kv
+            label="Issues answered"
+            value={pct(r.issues.answered, r.issues.asked)}
+            aux={`${grouped(r.issues.answered)} of ${grouped(r.issues.asked)}`}
+          />
           <Kv label="Typical first answer" value={hours(r.issues.typical_hours)} aux="issues" />
-          <Kv label="Pull requests reviewed" value={pct(r.pulls.reviewed, r.pulls.opened)} aux={`${grouped(r.pulls.reviewed)} of ${grouped(r.pulls.opened)}`} />
-          <Kv label="Typical review" value={hours(r.pulls.typical_review_hours)} aux={r.pulls.typical_merge_hours === null ? undefined : `merge in ${hours(r.pulls.typical_merge_hours)}`} />
+          <Kv
+            label="Pull requests reviewed"
+            value={pct(r.pulls.reviewed, r.pulls.opened)}
+            aux={`${grouped(r.pulls.reviewed)} of ${grouped(r.pulls.opened)}`}
+          />
+          <Kv
+            label="Typical review"
+            value={hours(r.pulls.typical_review_hours)}
+            aux={
+              r.pulls.typical_merge_hours === null
+                ? undefined
+                : `merge in ${hours(r.pulls.typical_merge_hours)}`
+            }
+          />
         </Rows>
       )}
     </>
@@ -391,21 +641,39 @@ function Holders({ vitals, onRisk }: { vitals: Vitals; onRisk: () => void }) {
   const k = vitals.knowledge;
   return (
     <>
-      <SecHead title="Who holds the code" sub="Code lines by their main owner's Presence." right={<MoreLink onClick={onRisk}>Risk</MoreLink>} />
+      <SecHead
+        title="Who holds the code"
+        sub="Code lines by their main owner's Presence."
+        right={<MoreLink onClick={onRisk}>Risk</MoreLink>}
+      />
       {k.lines === 0 ? (
         <p className="m-0 t-body text-ink-3">No code lines at HEAD.</p>
       ) : (
         <>
-          <ShareBar parts={HOLD.map((h) => ({ value: k[h.key], tone: h.tone, label: `${h.label}: ${grouped(k[h.key])} lines` }))} />
+          <ShareBar
+            parts={HOLD.map((h) => ({
+              value: k[h.key],
+              tone: h.tone,
+              label: `${h.label}: ${grouped(k[h.key])} lines`,
+            }))}
+          />
           <Rows>
             {HOLD.map((h) => (
               <div key={h.key} className="flex h-[31px] items-center gap-3">
                 <span className="flex flex-1 items-center gap-2 t-body text-ink">
-                  <span aria-hidden className="size-2 rounded-[2px]" style={{ background: fill(h.tone) }} />
+                  <span
+                    aria-hidden
+                    className="size-2 rounded-[2px]"
+                    style={{ background: fill(h.tone) }}
+                  />
                   {h.label}
                 </span>
-                <span className="w-14 text-end t-body font-medium text-ink tabular-nums">{compact(k[h.key])}</span>
-                <span className="w-10 text-end t-small text-ink-3 tabular-nums">{pct(k[h.key], k.lines)}</span>
+                <span className="w-14 text-end t-body font-medium text-ink tabular-nums">
+                  {compact(k[h.key])}
+                </span>
+                <span className="w-10 text-end t-small text-ink-3 tabular-nums">
+                  {pct(k[h.key], k.lines)}
+                </span>
               </div>
             ))}
           </Rows>
@@ -417,19 +685,28 @@ function Holders({ vitals, onRisk }: { vitals: Vitals; onRisk: () => void }) {
 
 function WhoPays({ affiliation, solo }: { affiliation: Aside<Affiliation>; solo: boolean }) {
   const a = affiliation.data;
-  const head = <SecHead title="Who pays for it" sub="Commits by the author's email domain, last year." />;
-  if (affiliation.gathering) return (
-    <>
-      {head}
-      <SkelRows n={3} avatar={false} />
-    </>
+  const head = (
+    <SecHead title="Who pays for it" sub="Commits by the author's email domain, last year." />
   );
-  if (affiliation.error) return (
-    <>
-      {head}
-      <SectionState kind="error" title="Affiliation could not be read" text={affiliation.error} minHeight={150} />
-    </>
-  );
+  if (affiliation.gathering)
+    return (
+      <>
+        {head}
+        <SkelRows n={3} avatar={false} />
+      </>
+    );
+  if (affiliation.error)
+    return (
+      <>
+        {head}
+        <SectionState
+          kind="error"
+          title="Affiliation could not be read"
+          text={affiliation.error}
+          minHeight={150}
+        />
+      </>
+    );
   if (!a || a.commits === 0)
     return (
       <>
@@ -441,14 +718,34 @@ function WhoPays({ affiliation, solo }: { affiliation: Aside<Affiliation>; solo:
     return (
       <>
         {head}
-        <p className="m-0 t-body text-ink-3">One person is not a company: a repository this size has no affiliation to read.</p>
+        <p className="m-0 t-body text-ink-3">
+          One person is not a company: a repository this size has no affiliation to read.
+        </p>
       </>
     );
   const lead = a.lead;
   const personal = !lead && a.personal_commits * 2 > a.commits;
   const rows: { name: string; meta?: string; commits: number }[] = [
-    ...a.domains.slice(0, 5).map((d) => ({ name: d.domain, meta: many(d.people, "person", "people"), commits: d.commits })),
-    ...(a.domains.length > 5 ? [{ name: `${a.domains.length - 5} other companies`, meta: many(a.domains.slice(5).reduce((n, d) => n + d.people, 0), "person", "people"), commits: a.domains.slice(5).reduce((n, d) => n + d.commits, 0) }] : []),
+    ...a.domains
+      .slice(0, 5)
+      .map((d) => ({
+        name: d.domain,
+        meta: many(d.people, "person", "people"),
+        commits: d.commits,
+      })),
+    ...(a.domains.length > 5
+      ? [
+          {
+            name: `${a.domains.length - 5} other companies`,
+            meta: many(
+              a.domains.slice(5).reduce((n, d) => n + d.people, 0),
+              "person",
+              "people",
+            ),
+            commits: a.domains.slice(5).reduce((n, d) => n + d.commits, 0),
+          },
+        ]
+      : []),
     { name: "Personal addresses", commits: a.personal_commits },
   ].filter((r) => r.commits > 0);
   const most = Math.max(1, ...rows.map((r) => r.commits));
@@ -457,17 +754,28 @@ function WhoPays({ affiliation, solo }: { affiliation: Aside<Affiliation>; solo:
       {head}
       <div className="flex items-center gap-2">
         <Badge outline>{lead ? "Company-led" : personal ? "Independent" : "Community"}</Badge>
-        <span className="t-small text-ink-2">{lead ? `by ${lead}` : personal ? `${pct(a.personal_commits, a.commits)} from personal addresses` : `no domain holds half of ${many(a.commits, "commit", "commits")}`}</span>
+        <span className="t-small text-ink-2">
+          {lead
+            ? `by ${lead}`
+            : personal
+              ? `${pct(a.personal_commits, a.commits)} from personal addresses`
+              : `no domain holds half of ${many(a.commits, "commit", "commits")}`}
+        </span>
       </div>
       <Rows>
         {rows.map((r) => (
-          <div key={r.name} className={cx("flex items-center gap-3", r.meta ? "min-h-[41px] py-1" : "h-9")}>
+          <div
+            key={r.name}
+            className={cx("flex items-center gap-3", r.meta ? "min-h-[41px] py-1" : "h-9")}
+          >
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate t-body text-ink">{r.name}</span>
               {r.meta && <span className="truncate t-small text-ink-3">{r.meta}</span>}
             </span>
             <Meter value={r.commits} max={most} width={72} />
-            <span className="w-10 text-end t-body font-medium text-ink tabular-nums">{pct(r.commits, a.commits)}</span>
+            <span className="w-10 text-end t-body font-medium text-ink tabular-nums">
+              {pct(r.commits, a.commits)}
+            </span>
           </div>
         ))}
       </Rows>
@@ -477,21 +785,54 @@ function WhoPays({ affiliation, solo }: { affiliation: Aside<Affiliation>; solo:
 
 function holdersOf(vitals: Vitals, everyone: People | null): string | undefined {
   const held = everyone?.bus_factor.people ?? [];
-  if (vitals.bus_factor === null || held.length !== vitals.bus_factor || held.length === 0) return undefined;
+  if (vitals.bus_factor === null || held.length !== vitals.bus_factor || held.length === 0)
+    return undefined;
   const names = held.map((p) => p.person.name.split(" ")[0] ?? p.person.name);
-  return names.length <= 3 ? names.join(", ") : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
+  return names.length <= 3
+    ? names.join(", ")
+    : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
 }
 
-function AgeAndSpread({ vitals, responses, solo, everyone }: { vitals: Vitals; responses: Responses | null; solo: boolean; everyone: People | null }) {
+function AgeAndSpread({
+  vitals,
+  responses,
+  solo,
+  everyone,
+}: {
+  vitals: Vitals;
+  responses: Responses | null;
+  solo: boolean;
+  everyone: People | null;
+}) {
   const c = vitals.concentration;
   return (
     <>
       <SecHead title="Age and spread" sub="How old the code is and where change goes." />
       <Rows>
-        <Kv label="Older than a year" value={vitals.older_than_year === null ? "–" : `${Math.round(vitals.older_than_year * 100)}%`} aux={`of ${vitals.code_lines < 10_000 ? many(vitals.code_lines, "code line", "code lines") : `${compact(vitals.code_lines)} code lines`}`} />
-        <Kv label={c ? `Busiest ${c.busiest}% of files` : "Busiest files"} value={c && c.files > 0 ? `${Math.round(c.share * 100)}%` : "–"} aux={c && c.files > 0 ? `of ${grouped(c.changes)} changes` : "no change in a year"} />
-        <Kv label="Bus Factor" value={vitals.bus_factor === null ? "–" : grouped(vitals.bus_factor)} aux={vitals.bus_factor === 1 && solo ? "by definition" : holdersOf(vitals, everyone)} />
-        {responses && <Kv label="Stars" value={grouped(responses.stars)} aux={`read ${date(responses.read_at)}`} />}
+        <Kv
+          label="Older than a year"
+          value={
+            vitals.older_than_year === null ? "–" : `${Math.round(vitals.older_than_year * 100)}%`
+          }
+          aux={`of ${vitals.code_lines < 10_000 ? many(vitals.code_lines, "code line", "code lines") : `${compact(vitals.code_lines)} code lines`}`}
+        />
+        <Kv
+          label={c ? `Busiest ${c.busiest}% of files` : "Busiest files"}
+          value={c && c.files > 0 ? `${Math.round(c.share * 100)}%` : "–"}
+          aux={c && c.files > 0 ? `of ${grouped(c.changes)} changes` : "no change in a year"}
+        />
+        <Kv
+          label="Bus Factor"
+          value={vitals.bus_factor === null ? "–" : grouped(vitals.bus_factor)}
+          aux={vitals.bus_factor === 1 && solo ? "by definition" : holdersOf(vitals, everyone)}
+        />
+        {responses && (
+          <Kv
+            label="Stars"
+            value={grouped(responses.stars)}
+            aux={`read ${date(responses.read_at)}`}
+          />
+        )}
       </Rows>
     </>
   );

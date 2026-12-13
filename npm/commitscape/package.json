@@ -2,10 +2,25 @@
   "name": "commitscape",
   "version": "0.0.0",
   "description": "Reads a git repository's history and shares what each person built there.",
-  "keywords": ["git", "repository", "analytics", "code-ownership", "cli"],
+  "keywords": [
+    "git",
+    "repository",
+    "analytics",
+    "code-ownership",
+    "cli"
+  ],
   "license": "MIT OR Apache-2.0",
-  "bin": { "commitscape": "bin/commitscape.js" },
-  "files": ["bin/commitscape.js", "README.md", "LICENSE-MIT", "LICENSE-APACHE"],
-  "engines": { "node": ">=18" },
+  "bin": {
+    "commitscape": "bin/commitscape.js"
+  },
+  "files": [
+    "bin/commitscape.js",
+    "README.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
   "optionalDependencies": {}
 }

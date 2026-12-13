@@ -25,7 +25,14 @@ function sinceOf(route: Route, meta: Meta): number {
 /** The Code screen: it opens straight to the source. The file tree with its Hotspots, the file at HEAD with Blame for the lines in view, and a strip with its facts, owners, the files it changes with and its size over time; its History a click away. A folder opens on its read-me or first file. Where it is lives in the address (`code`, `line`). */
 export function CodeScreen({ meta, route, go }: ScreenProps) {
   const git = useGitOptional();
-  if (!git) return <SectionState icon={FileCode2} title="No files yet" text="This repository's files are read at its next Build." />;
+  if (!git)
+    return (
+      <SectionState
+        icon={FileCode2}
+        title="No files yet"
+        text="This repository's files are read at its next Build."
+      />
+    );
   return <Space git={git} meta={meta} route={route} go={go} />;
 }
 
@@ -34,10 +41,25 @@ function Space({ git, meta, route, go }: { git: GitSource; meta: Meta; route: Ro
   const tree = useQuery(treeQuery(git));
   const story = useQuery(storyQuery(git, path));
   const folder = isFolderPath(path) || story.data?.kind === "folder";
-  const file = useLazyData<FileData>(!folder && story.data?.kind === "file" ? "/api/file" : null, { window: "all", path });
-  const risk = useLazyData<Risk>("/api/risk", riskAsked({}, { window: windowOf({ screen: "risk" }, meta) }));
-  const hot = useMemo(() => new Map((risk.data?.hotspots ?? []).map((h, i) => [h.path, i + 1])), [risk.data]);
-  const first = !tree.data ? null : path === "" ? openingFile(tree.data.paths, [...hot.keys()]) : folder ? folderFile(tree.data.paths, path) : null;
+  const file = useLazyData<FileData>(!folder && story.data?.kind === "file" ? "/api/file" : null, {
+    window: "all",
+    path,
+  });
+  const risk = useLazyData<Risk>(
+    "/api/risk",
+    riskAsked({}, { window: windowOf({ screen: "risk" }, meta) }),
+  );
+  const hot = useMemo(
+    () => new Map((risk.data?.hotspots ?? []).map((h, i) => [h.path, i + 1])),
+    [risk.data],
+  );
+  const first = !tree.data
+    ? null
+    : path === ""
+      ? openingFile(tree.data.paths, [...hot.keys()])
+      : folder
+        ? folderFile(tree.data.paths, path)
+        : null;
   useEffect(() => {
     if (first) go(codeLink(route, first), true);
   }, [first, go, route]);

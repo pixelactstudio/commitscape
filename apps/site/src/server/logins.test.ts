@@ -14,23 +14,19 @@ async function person(
   id: string,
   over: { login?: string | null; accountId?: string | null; name?: string } = {},
 ) {
-  await db
-    .insert(schema.user)
-    .values({
-      id,
-      name: over.name ?? "Display Name",
-      email: `${id}@example.com`,
-      login: over.login ?? null,
-    });
+  await db.insert(schema.user).values({
+    id,
+    name: over.name ?? "Display Name",
+    email: `${id}@example.com`,
+    login: over.login ?? null,
+  });
   if (over.accountId !== null)
-    await db
-      .insert(schema.account)
-      .values({
-        id: `a-${id}`,
-        accountId: over.accountId ?? "583231",
-        providerId: "github",
-        userId: id,
-      });
+    await db.insert(schema.account).values({
+      id: `a-${id}`,
+      accountId: over.accountId ?? "583231",
+      providerId: "github",
+      userId: id,
+    });
 }
 
 type Step = { status?: number; body?: unknown };

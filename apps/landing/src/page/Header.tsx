@@ -13,7 +13,11 @@ export function Header() {
       <TopNav
         label={PRODUCT}
         heading={
-          <a href="/" className="flex items-center gap-2 rounded-lg pe-2 text-lg font-semibold tracking-tight text-primary no-underline" aria-label={`${PRODUCT}, home`}>
+          <a
+            href="/"
+            className="flex items-center gap-2 rounded-lg pe-2 text-lg font-semibold tracking-tight text-primary no-underline"
+            aria-label={`${PRODUCT}, home`}
+          >
             <Logo size={26} />
             <span className="hidden sm:inline">{PRODUCT}</span>
           </a>

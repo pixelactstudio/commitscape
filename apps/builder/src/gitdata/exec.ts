@@ -7,7 +7,13 @@ export type Git = {
   deadline: number;
 };
 
-export type Out = { code: number | null; out: Buffer; err: string; timedOut: boolean; capped: boolean };
+export type Out = {
+  code: number | null;
+  out: Buffer;
+  err: string;
+  timedOut: boolean;
+  capped: boolean;
+};
 
 export class Late extends Error {
   constructor(what: string) {
@@ -16,15 +22,36 @@ export class Late extends Error {
   }
 }
 
-const ARGS = ["--no-pager", "-c", "core.quotepath=off", "-c", "gc.auto=0", "-c", "maintenance.auto=false", "-c", "log.showSignature=false"];
+const ARGS = [
+  "--no-pager",
+  "-c",
+  "core.quotepath=off",
+  "-c",
+  "gc.auto=0",
+  "-c",
+  "maintenance.auto=false",
+  "-c",
+  "log.showSignature=false",
+];
 
-const left = (g: Git, ms?: number) => Math.max(0, Math.min(g.deadline - Date.now(), ms ?? Infinity));
+const left = (g: Git, ms?: number) =>
+  Math.max(0, Math.min(g.deadline - Date.now(), ms ?? Infinity));
 
 /** Runs git in the clone with only safe environment variables, killing it and its children at the step's deadline; `onData` takes the output as it arrives instead of it being kept. */
-export function git(g: Git, args: string[], opts: { input?: string | Buffer; maxBytes?: number; timeoutMs?: number; onData?: (chunk: Buffer) => void } = {}): Promise<Out> {
+export function git(
+  g: Git,
+  args: string[],
+  opts: {
+    input?: string | Buffer;
+    maxBytes?: number;
+    timeoutMs?: number;
+    onData?: (chunk: Buffer) => void;
+  } = {},
+): Promise<Out> {
   return new Promise((resolve) => {
     const limit = left(g, opts.timeoutMs);
-    if (limit <= 0) return resolve({ code: null, out: Buffer.alloc(0), err: "", timedOut: true, capped: false });
+    if (limit <= 0)
+      return resolve({ code: null, out: Buffer.alloc(0), err: "", timedOut: true, capped: false });
     const child = spawn("git", ["-C", g.dir, ...ARGS, ...args], {
       env: { ...passed(), LC_ALL: "C", GIT_OPTIONAL_LOCKS: "0", ...g.env },
       stdio: [opts.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
@@ -80,16 +107,28 @@ export function git(g: Git, args: string[], opts: { input?: string | Buffer; max
 }
 
 /** Git's output as text, or an error when it failed or ran out of time. */
-export async function text(g: Git, args: string[], opts: { input?: string | Buffer; maxBytes?: number; timeoutMs?: number } = {}): Promise<string> {
+export async function text(
+  g: Git,
+  args: string[],
+  opts: { input?: string | Buffer; maxBytes?: number; timeoutMs?: number } = {},
+): Promise<string> {
   const ran = await git(g, args, opts);
   if (ran.timedOut) throw new Late(`git ${args[0] ?? ""}`);
   if (ran.capped) throw new Error(`git ${args[0] ?? ""} printed more than ${opts.maxBytes} bytes`);
-  if (ran.code !== 0) throw new Error(`git ${args[0] ?? ""} failed: ${ran.err.trim().split("\n").at(-1) ?? ran.code}`);
+  if (ran.code !== 0)
+    throw new Error(
+      `git ${args[0] ?? ""} failed: ${ran.err.trim().split("\n").at(-1) ?? ran.code}`,
+    );
   return ran.out.toString("utf8");
 }
 
 /** Runs `fn` over `items` a few at a time and returns the results in order; stops starting new ones at the deadline. */
-export async function pooled<T, R>(g: Git, items: T[], size: number, fn: (item: T) => Promise<R>): Promise<(R | undefined)[]> {
+export async function pooled<T, R>(
+  g: Git,
+  items: T[],
+  size: number,
+  fn: (item: T) => Promise<R>,
+): Promise<(R | undefined)[]> {
   const out: (R | undefined)[] = new Array(items.length).fill(undefined);
   let next = 0;
   const worker = async () => {

@@ -37,21 +37,19 @@ async function db() {
       url: "https://github.com/acme/rocket/releases/tag/v2.0.0-rc.1",
     },
   ]);
-  await d
-    .insert(pullRequests)
-    .values({
-      repoId: repo.id,
-      number: 12,
-      author: "bob",
-      state: "MERGED",
-      title: "Add a cache",
-      createdAt: 1,
-      updatedAt: 2,
-      additions: 1,
-      deletions: 0,
-      labels: [{ name: "feature", colour: "00ff00" }],
-      mergeCommit: "c".repeat(40),
-    });
+  await d.insert(pullRequests).values({
+    repoId: repo.id,
+    number: 12,
+    author: "bob",
+    state: "MERGED",
+    title: "Add a cache",
+    createdAt: 1,
+    updatedAt: 2,
+    additions: 1,
+    deletions: 0,
+    labels: [{ name: "feature", colour: "00ff00" }],
+    mergeCommit: "c".repeat(40),
+  });
   return d;
 }
 

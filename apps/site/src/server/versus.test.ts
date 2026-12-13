@@ -140,16 +140,14 @@ async function seeded() {
       clock: { hours: Array.from({ length: 24 }, () => 0), sampled: 0 },
     }),
   ]) {
-    await db
-      .insert(schema.profiles)
-      .values({
-        login: p.identity.login,
-        scope: "public",
-        identity: JSON.stringify(p.identity),
-        identityAt: now(),
-        data: JSON.stringify(p),
-        fetchedAt: now(),
-      });
+    await db.insert(schema.profiles).values({
+      login: p.identity.login,
+      scope: "public",
+      identity: JSON.stringify(p.identity),
+      identityAt: now(),
+      data: JSON.stringify(p),
+      fetchedAt: now(),
+    });
   }
   await db.insert(schema.user).values([
     { id: "u-ada", name: "Ada", email: "ada@example.com", login: "ada" },

@@ -76,14 +76,27 @@ function compile(gl: WebGLRenderingContext, type: number, source: string) {
 type Colours = [number, number, number][];
 
 /** A slowly flowing, domain-warped gradient drawn by a WebGL fragment shader behind its parent; still when motion is reduced, paused off screen. A new palette blends in over the old one. It draws its parent's rounded corners itself, so no browser shows it square. */
-export function MeshGradient({ palette, seed = 0, className = "" }: { palette: MeshPalette; seed?: number; className?: string }) {
+export function MeshGradient({
+  palette,
+  seed = 0,
+  className = "",
+}: {
+  palette: MeshPalette;
+  seed?: number;
+  className?: string;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   const key = palette.join();
   const wanted = useRef(key);
   const shift = useRef<((key: string) => void) | null>(null);
   useEffect(() => {
     const canvas = ref.current;
-    const gl = canvas?.getContext("webgl", { antialias: false, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: false });
+    const gl = canvas?.getContext("webgl", {
+      antialias: false,
+      alpha: true,
+      premultipliedAlpha: true,
+      preserveDrawingBuffer: false,
+    });
     if (!canvas || !gl) return;
     const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
     const fragment = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT);
@@ -109,7 +122,8 @@ export function MeshGradient({ palette, seed = 0, className = "" }: { palette: M
     let to = from;
     let now = from;
     let since = 0;
-    const paint = (colours: Colours) => colours.forEach((c, i) => gl.uniform3fv(slots[i] ?? null, c));
+    const paint = (colours: Colours) =>
+      colours.forEach((c, i) => gl.uniform3fv(slots[i] ?? null, c));
     paint(now);
 
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -120,7 +134,13 @@ export function MeshGradient({ palette, seed = 0, className = "" }: { palette: M
       if (now === to) return;
       const t = Math.min(1, (performance.now() - since) / 900);
       const e = 1 - (1 - t) ** 3;
-      now = t >= 1 ? to : from.map((c, i) => c.map((v, j) => v + ((to[i]?.[j] ?? v) - v) * e) as [number, number, number]);
+      now =
+        t >= 1
+          ? to
+          : from.map(
+              (c, i) =>
+                c.map((v, j) => v + ((to[i]?.[j] ?? v) - v) * e) as [number, number, number],
+            );
       paint(now);
     };
     const draw = () => {
@@ -141,7 +161,13 @@ export function MeshGradient({ palette, seed = 0, className = "" }: { palette: M
       gl.uniform2f(size, canvas.width, canvas.height);
       const css = getComputedStyle(canvas);
       const r = (v: string) => (Number.parseFloat(v) || 0) * scale;
-      gl.uniform4f(corners, r(css.borderTopLeftRadius), r(css.borderTopRightRadius), r(css.borderBottomRightRadius), r(css.borderBottomLeftRadius));
+      gl.uniform4f(
+        corners,
+        r(css.borderTopLeftRadius),
+        r(css.borderTopRightRadius),
+        r(css.borderBottomRightRadius),
+        r(css.borderBottomLeftRadius),
+      );
       if (!frame) draw();
     };
     const wake = () => {
@@ -185,5 +211,11 @@ export function MeshGradient({ palette, seed = 0, className = "" }: { palette: M
     wanted.current = key;
     shift.current?.(key);
   }, [key]);
-  return <canvas ref={ref} aria-hidden className={`pointer-events-none absolute inset-0 -z-20 size-full rounded-[inherit] opacity-0 transition-opacity duration-[var(--duration-reveal)] data-[ready]:opacity-100 ${className}`} />;
+  return (
+    <canvas
+      ref={ref}
+      aria-hidden
+      className={`pointer-events-none absolute inset-0 -z-20 size-full rounded-[inherit] opacity-0 transition-opacity duration-[var(--duration-reveal)] data-[ready]:opacity-100 ${className}`}
+    />
+  );
 }

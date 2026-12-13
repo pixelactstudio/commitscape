@@ -19,7 +19,15 @@ export function json(value: unknown, status = 200, headers: HeadersInit = {}): R
   });
 }
 
-const REASONS: Record<number, string> = { 400: "bad_question", 401: "sign_in", 403: "not_allowed", 404: "not_found", 409: "conflict", 429: "too_many", 503: "unavailable" };
+const REASONS: Record<number, string> = {
+  400: "bad_question",
+  401: "sign_in",
+  403: "not_allowed",
+  404: "not_found",
+  409: "conflict",
+  429: "too_many",
+  503: "unavailable",
+};
 
 export function says(status: number, words: string): Response {
   return json({ error: words, reason: REASONS[status] ?? "failed" }, status);
@@ -35,7 +43,8 @@ export async function answer(run: () => Promise<Response>): Promise<Response> {
   try {
     return await run();
   } catch (e) {
-    if (e instanceof SiteError) return json({ error: e.message, ...e.detail, reason: reasonOf(e) }, e.status);
+    if (e instanceof SiteError)
+      return json({ error: e.message, ...e.detail, reason: reasonOf(e) }, e.status);
     throw e;
   }
 }
@@ -47,7 +56,9 @@ export function clientAddress(request: Request, header: string): string {
   const [head = "", tail = ""] = raw.toLowerCase().split("::");
   const left = head ? head.split(":") : [];
   const right = raw.includes("::") && tail ? tail.split(":") : [];
-  const groups = raw.includes("::") ? [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right] : left;
+  const groups = raw.includes("::")
+    ? [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right]
+    : left;
   return `${groups
     .slice(0, 4)
     .map((g) => g.replace(/^0+(?=.)/, ""))

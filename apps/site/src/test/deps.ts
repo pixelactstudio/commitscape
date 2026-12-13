@@ -32,23 +32,44 @@ export function fakeEngine(handle: (asked: Asked) => unknown = () => undefined):
 }
 
 /** Gives a Stored Index the pack the engine service answers it from. */
-export async function packed(db: Db, si: number, pack = `packs/test/${si}/head-b1-lines.pack`): Promise<string> {
+export async function packed(
+  db: Db,
+  si: number,
+  pack = `packs/test/${si}/head-b1-lines.pack`,
+): Promise<string> {
   await db.update(schema.storedIndexes).set({ pack }).where(eq(schema.storedIndexes.id, si));
   forgetPack(db, si);
   return pack;
 }
 
-export async function testDeps(over: Partial<Deps> = {}): Promise<Deps & { storage: ReturnType<typeof memoryStorage>; sent: string[] }> {
+export async function testDeps(
+  over: Partial<Deps> = {},
+): Promise<Deps & { storage: ReturnType<typeof memoryStorage>; sent: string[] }> {
   const sent: string[] = [];
   const queue: Queue = { send: async (job) => void sent.push(job.buildId) };
-  return { db: await testDb(), storage: memoryStorage(), github: { api: "http://github.test" }, app: null, queue: async () => queue, engine: fakeEngine(), sent, ...over } as Deps & {
+  return {
+    db: await testDb(),
+    storage: memoryStorage(),
+    github: { api: "http://github.test" },
+    app: null,
+    queue: async () => queue,
+    engine: fakeEngine(),
+    sent,
+    ...over,
+  } as Deps & {
     storage: ReturnType<typeof memoryStorage>;
     sent: string[];
   };
 }
 
 export function viewer(over: Partial<Viewer> = {}): Viewer {
-  return { address: "203.0.113.9", sameOrigin: true, session: async () => null, token: async () => null, ...over };
+  return {
+    address: "203.0.113.9",
+    sameOrigin: true,
+    session: async () => null,
+    token: async () => null,
+    ...over,
+  };
 }
 
 export function fakeGitHub(answers: Record<string, unknown>) {

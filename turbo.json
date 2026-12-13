@@ -3,68 +3,29 @@
   "tasks": {
     "transit": {
       "description": "Carries a dependency's source changes into the hashes of typecheck and test.",
-      "dependsOn": [
-        "^transit"
-      ],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "!**/*.test.*",
-        "!**/*.md"
-      ]
+      "dependsOn": ["^transit"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.test.*", "!**/*.md"]
     },
     "build": {
       "description": "Build an app for production.",
-      "dependsOn": [
-        "^build"
-      ],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "!**/*.test.*",
-        "!**/*.md",
-        "!e2e/**",
-        "!test/**"
-      ],
-      "outputs": [
-        "dist/**",
-        ".output/**"
-      ],
-      "env": [
-        "PUBLIC_APP_URL",
-        "PUBLIC_LANDING_URL",
-        "SENTRY_ORG",
-        "SENTRY_PROJECT"
-      ],
-      "passThroughEnv": [
-        "SENTRY_AUTH_TOKEN"
-      ]
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.test.*", "!**/*.md", "!e2e/**", "!test/**"],
+      "outputs": ["dist/**", ".output/**"],
+      "env": ["PUBLIC_APP_URL", "PUBLIC_LANDING_URL", "SENTRY_ORG", "SENTRY_PROJECT"],
+      "passThroughEnv": ["SENTRY_AUTH_TOKEN"]
     },
     "typecheck": {
       "description": "Type-check one app or package with tsc.",
-      "dependsOn": [
-        "transit"
-      ],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "!**/*.md"
-      ],
+      "dependsOn": ["transit"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
       "outputs": []
     },
     "test": {
       "description": "Run one app's or package's Vitest tests. Tests that need Postgres and S3 run only when TEST_DATABASE_URL and TEST_S3_ENDPOINT are set.",
-      "dependsOn": [
-        "transit"
-      ],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "!**/*.md",
-        "!e2e/**"
-      ],
+      "dependsOn": ["transit"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!e2e/**"],
       "outputs": [],
-      "passThroughEnv": [
-        "TEST_DATABASE_URL",
-        "TEST_S3_ENDPOINT",
-        "CARD_BUDGET_MS"
-      ]
+      "passThroughEnv": ["TEST_DATABASE_URL", "TEST_S3_ENDPOINT", "CARD_BUDGET_MS"]
     },
     "//#lint": {
       "description": "Lint the whole repository with Oxlint, type-aware.",

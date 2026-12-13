@@ -147,18 +147,16 @@ describe("how long a Build takes", () => {
       .values(
         sizes.map(([kb], i) => ({ id: `acme/r${i}`, owner: "acme", name: `r${i}`, sizeKb: kb })),
       );
-    await deps.db
-      .insert(builds)
-      .values(
-        sizes.map(([, s], i) => ({
-          id: `b${i}`,
-          repoId: `acme/r${i}`,
-          state: "done",
-          seconds: s,
-          requestedAt: now() - 100,
-          finishedAt: now() - i,
-        })),
-      );
+    await deps.db.insert(builds).values(
+      sizes.map(([, s], i) => ({
+        id: `b${i}`,
+        repoId: `acme/r${i}`,
+        state: "done",
+        seconds: s,
+        requestedAt: now() - 100,
+        finishedAt: now() - i,
+      })),
+    );
     expect(await expectedSeconds(deps.db, 1100)).toBe(50);
     expect(await expectedSeconds(deps.db, 20_000)).toBe(900);
   });

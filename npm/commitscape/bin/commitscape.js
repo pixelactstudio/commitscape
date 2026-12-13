@@ -13,7 +13,8 @@ function candidates() {
     return musl ? [alpine, gnu] : [gnu, alpine];
   }
   if (platform === "linux" && arch === "arm64") return ["@commitscape/linux-arm64"];
-  if (platform === "darwin" && (arch === "x64" || arch === "arm64")) return [`@commitscape/darwin-${arch}`];
+  if (platform === "darwin" && (arch === "x64" || arch === "arm64"))
+    return [`@commitscape/darwin-${arch}`];
   if (platform === "win32" && arch === "x64") return ["@commitscape/win32-x64"];
   return [];
 }
@@ -25,8 +26,7 @@ for (const pkg of packages) {
   try {
     binary = require.resolve(`${pkg}/bin/${exe}`);
     break;
-  } catch {
-  }
+  } catch {}
 }
 if (!binary) {
   const where = `${process.platform}-${process.arch}`;

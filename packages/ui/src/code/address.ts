@@ -6,7 +6,8 @@ export function codeLink(route: Route, path: string, line?: number): Route {
 }
 
 /** The path the Code screen shows, as the tree names it: "" for the top of the repository. */
-export const codePath = (route: Pick<Route, "code">): string => (route.code === undefined || route.code === "/" ? "" : route.code.replace(/^\/+/, ""));
+export const codePath = (route: Pick<Route, "code">): string =>
+  route.code === undefined || route.code === "/" ? "" : route.code.replace(/^\/+/, "");
 
 export const isFolderPath = (path: string): boolean => path === "" || path.endsWith("/");
 
@@ -24,7 +25,10 @@ export const parentOf = (path: string): string => {
 /** Each folder above a path and the path itself, as the breadcrumb shows them. */
 export function crumbsOf(path: string): { name: string; path: string }[] {
   const parts = path.split("/").filter(Boolean);
-  return parts.map((name, i) => ({ name, path: `${parts.slice(0, i + 1).join("/")}${i === parts.length - 1 && !isFolderPath(path) ? "" : "/"}` }));
+  return parts.map((name, i) => ({
+    name,
+    path: `${parts.slice(0, i + 1).join("/")}${i === parts.length - 1 && !isFolderPath(path) ? "" : "/"}`,
+  }));
 }
 
 const decoded = (part: string) => {

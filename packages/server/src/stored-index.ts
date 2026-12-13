@@ -36,26 +36,72 @@ export type ExportManifest = {
 
 export const LOADED = "stored_index_loaded";
 
-export type LiveIndex = { id: number; lineage: string; kept: boolean; frontier: string[]; lines: boolean; linesLeft: number | null; head: string | null; pack: string | null; mark: string | null; buildFormat: number | null; commits: number };
+export type LiveIndex = {
+  id: number;
+  lineage: string;
+  kept: boolean;
+  frontier: string[];
+  lines: boolean;
+  linesLeft: number | null;
+  head: string | null;
+  pack: string | null;
+  mark: string | null;
+  buildFormat: number | null;
+  commits: number;
+};
 
-export type Loaded = { si: number; full: boolean; commits: number; total: number; mainline: number; lines: number; seconds: number };
+export type Loaded = {
+  si: number;
+  full: boolean;
+  commits: number;
+  total: number;
+  mainline: number;
+  lines: number;
+  seconds: number;
+};
 
 const STAGING: [file: string, table: string, columns: string, appended: boolean][] = [
-  ["commits.tsv", "s_commits", `sha bytea, at bigint, "offset" smallint, author_delta integer, signature integer, kind smallint, flags smallint, arrival bigint, subject text, files integer[], changes smallint[], added integer[], removed integer[], scope text`, false],
+  [
+    "commits.tsv",
+    "s_commits",
+    `sha bytea, at bigint, "offset" smallint, author_delta integer, signature integer, kind smallint, flags smallint, arrival bigint, subject text, files integer[], changes smallint[], added integer[], removed integer[], scope text`,
+    false,
+  ],
   ["mainline.tsv", "s_mainline", "sha bytea, flags smallint, arrival bigint", true],
   ["lines.tsv", "s_lines", "sha bytea, added integer[], removed integer[]", true],
-  ["files.tsv", "s_files", "file integer, path text, folder text, born bigint, last bigint, alive boolean, role smallint, language text, guessed_generated boolean, lockfile boolean", false],
+  [
+    "files.tsv",
+    "s_files",
+    "file integer, path text, folder text, born bigint, last bigint, alive boolean, role smallint, language text, guessed_generated boolean, lockfile boolean",
+    false,
+  ],
   ["file_paths.tsv", "s_file_paths", "file integer, path text", false],
   ["folders.tsv", "s_folders", "path text, parent text, depth smallint", false],
-  ["persons.tsv", "s_persons", "person integer, traits smallint, identities integer, commits integer", false],
-  ["people.tsv", "s_people", "signature integer, name text, person integer, person_name text, colour smallint, login text, bot boolean", false],
-  ["head_files.tsv", "s_head_files", "file integer, blob bytea, bytes bigint, lines integer, class text, indent_levels integer, indent_mean real, indent_stddev real", false],
+  [
+    "persons.tsv",
+    "s_persons",
+    "person integer, traits smallint, identities integer, commits integer",
+    false,
+  ],
+  [
+    "people.tsv",
+    "s_people",
+    "signature integer, name text, person integer, person_name text, colour smallint, login text, bot boolean",
+    false,
+  ],
+  [
+    "head_files.tsv",
+    "s_head_files",
+    "file integer, blob bytea, bytes bigint, lines integer, class text, indent_levels integer, indent_mean real, indent_stddev real",
+    false,
+  ],
 ];
 
 /** Reads the manifest `commitscape export` wrote beside its files. */
 export async function readManifest(dir: string): Promise<ExportManifest> {
   const manifest = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")) as ExportManifest;
-  if (manifest.format !== EXPORT_FORMAT) throw new Error(`export format ${manifest.format}, expected ${EXPORT_FORMAT}`);
+  if (manifest.format !== EXPORT_FORMAT)
+    throw new Error(`export format ${manifest.format}, expected ${EXPORT_FORMAT}`);
   return manifest;
 }
 
@@ -67,7 +113,19 @@ async function readSnapshot(dir: string): Promise<IndexSnapshot | null> {
 /** The repository's live Stored Index, or null when it has none. */
 export async function liveIndex(db: Db, repoId: string): Promise<LiveIndex | null> {
   const [row] = await db
-    .select({ id: storedIndexes.id, lineage: storedIndexes.lineage, kept: storedIndexes.kept, frontier: storedIndexes.frontier, lines: storedIndexes.lines, linesLeft: storedIndexes.linesLeft, head: storedIndexes.head, pack: storedIndexes.pack, mark: storedIndexes.mark, buildFormat: storedIndexes.buildFormat, commits: storedIndexes.commits })
+    .select({
+      id: storedIndexes.id,
+      lineage: storedIndexes.lineage,
+      kept: storedIndexes.kept,
+      frontier: storedIndexes.frontier,
+      lines: storedIndexes.lines,
+      linesLeft: storedIndexes.linesLeft,
+      head: storedIndexes.head,
+      pack: storedIndexes.pack,
+      mark: storedIndexes.mark,
+      buildFormat: storedIndexes.buildFormat,
+      commits: storedIndexes.commits,
+    })
     .from(repositories)
     .innerJoin(storedIndexes, eq(storedIndexes.id, repositories.indexId))
     .where(eq(repositories.id, repoId));
@@ -92,11 +150,15 @@ export async function loadExport(pool: pg.Pool, repoId: string, dir: string): Pr
       if (appended && manifest.full) continue;
       await client.query(`CREATE TEMP TABLE ${table} (${columns}) ON COMMIT DROP`);
       const path = join(dir, file);
-      if (existsSync(path)) await pipeline(createReadStream(path), client.query(copyFrom(`COPY ${table} FROM STDIN`)));
+      if (existsSync(path))
+        await pipeline(createReadStream(path), client.query(copyFrom(`COPY ${table} FROM STDIN`)));
       await client.query(`ANALYZE ${table}`);
     }
     const merged = await merge(db, si, manifest);
-    const [counted] = await db.select({ commits: count() }).from(indexCommits).where(eq(indexCommits.si, si));
+    const [counted] = await db
+      .select({ commits: count() })
+      .from(indexCommits)
+      .where(eq(indexCommits.si, si));
     const commits = counted?.commits ?? 0;
     await db
       .update(storedIndexes)
@@ -111,7 +173,11 @@ export async function loadExport(pool: pg.Pool, repoId: string, dir: string): Pr
         state: manifest.full ? "ready" : "live",
         loadedAt: sql`greatest(${now()}, coalesce(${storedIndexes.loadedAt}, 0) + 1)`,
         anchor: manifest.anchor,
-        options: { max_changeset_size: manifest.max_changeset_size, coupling_support: manifest.coupling_support, ownership_min_commits: manifest.ownership_min_commits },
+        options: {
+          max_changeset_size: manifest.max_changeset_size,
+          coupling_support: manifest.coupling_support,
+          ownership_min_commits: manifest.ownership_min_commits,
+        },
         snapshot: await readSnapshot(dir),
         mark: manifest.mark,
       })
@@ -119,7 +185,14 @@ export async function loadExport(pool: pg.Pool, repoId: string, dir: string): Pr
     await client.query("SELECT pg_notify($1, $2)", [LOADED, String(si)]);
     await client.query("COMMIT");
     if (manifest.full) await client.query("ANALYZE index_commits").catch(() => undefined);
-    return { si, full: manifest.full, commits: manifest.commits, total: commits, ...merged, seconds: (Date.now() - started) / 1000 };
+    return {
+      si,
+      full: manifest.full,
+      commits: manifest.commits,
+      total: commits,
+      ...merged,
+      seconds: (Date.now() - started) / 1000,
+    };
   } catch (e) {
     await client.query("ROLLBACK").catch(() => undefined);
     throw e;
@@ -131,26 +204,41 @@ export async function loadExport(pool: pg.Pool, repoId: string, dir: string): Pr
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /** Makes a loaded Stored Index the repository's live one, inside the transaction that publishes its pack: points the repository at it and deletes the repository's other Stored Indexes with their rows. Returns what those were and the packs they had, for their R2 objects to be deleted once the transaction has committed. */
-export async function makeLive(tx: Db | Tx, repoId: string, si: number): Promise<{ id: number; pack: string | null }[]> {
+export async function makeLive(
+  tx: Db | Tx,
+  repoId: string,
+  si: number,
+): Promise<{ id: number; pack: string | null }[]> {
   const others = await tx
     .select({ id: storedIndexes.id, pack: storedIndexes.pack })
     .from(storedIndexes)
     .where(and(eq(storedIndexes.repoId, repoId), ne(storedIndexes.id, si)));
   await tx.update(storedIndexes).set({ state: "live" }).where(eq(storedIndexes.id, si));
   await tx.update(repositories).set({ indexId: si }).where(eq(repositories.id, repoId));
-  if (others.length > 0) await tx.delete(storedIndexes).where(and(eq(storedIndexes.repoId, repoId), ne(storedIndexes.id, si)));
+  if (others.length > 0)
+    await tx
+      .delete(storedIndexes)
+      .where(and(eq(storedIndexes.repoId, repoId), ne(storedIndexes.id, si)));
   return others;
 }
 
 async function target(db: Db, repoId: string, manifest: ExportManifest): Promise<number> {
   if (!manifest.full) {
     const live = await liveIndex(db, repoId);
-    if (!live || live.lineage !== manifest.lineage) throw new Error("an export of what is new needs the live Stored Index it was made after");
+    if (!live || live.lineage !== manifest.lineage)
+      throw new Error("an export of what is new needs the live Stored Index it was made after");
     return live.id;
   }
   const [row] = await db
     .insert(storedIndexes)
-    .values({ repoId, lineage: manifest.lineage, kept: manifest.kept, state: "loading", lines: manifest.lines_mainline, builtAt: now() })
+    .values({
+      repoId,
+      lineage: manifest.lineage,
+      kept: manifest.kept,
+      state: "loading",
+      lines: manifest.lines_mainline,
+      builtAt: now(),
+    })
     .returning({ id: storedIndexes.id });
   if (!row) throw new Error("no Stored Index was made");
   return row.id;
@@ -161,7 +249,11 @@ function rowCount(result: unknown): number {
   return r.rowCount ?? 0;
 }
 
-async function merge(db: Db, si: number, manifest: ExportManifest): Promise<{ mainline: number; lines: number }> {
+async function merge(
+  db: Db,
+  si: number,
+  manifest: ExportManifest,
+): Promise<{ mainline: number; lines: number }> {
   await db.execute(sql`
     INSERT INTO index_commits (si, sha, at, "offset", author_delta, signature, kind, flags, arrival, subject, scope, files, changes)
     SELECT ${si}, sha, at, "offset", author_delta, signature, kind, flags, arrival, subject, scope, files, changes FROM s_commits
@@ -200,9 +292,13 @@ async function merge(db: Db, si: number, manifest: ExportManifest): Promise<{ ma
     FROM s_files s JOIN index_folders f ON f.si = ${si} AND f.path = s.folder
     ON CONFLICT (si, file) DO UPDATE SET path = excluded.path, folder = excluded.folder, born = excluded.born, last = excluded.last, alive = excluded.alive,
       role = excluded.role, language = excluded.language, guessed_generated = excluded.guessed_generated, lockfile = excluded.lockfile`);
-  await db.execute(sql`INSERT INTO index_file_paths (si, file, path) SELECT ${si}, file, path FROM s_file_paths ON CONFLICT DO NOTHING`);
+  await db.execute(
+    sql`INSERT INTO index_file_paths (si, file, path) SELECT ${si}, file, path FROM s_file_paths ON CONFLICT DO NOTHING`,
+  );
   await db.execute(sql`DELETE FROM index_persons WHERE si = ${si}`);
-  await db.execute(sql`INSERT INTO index_persons (si, person, traits, identities, commits) SELECT ${si}, person, traits, identities, commits FROM s_persons`);
+  await db.execute(
+    sql`INSERT INTO index_persons (si, person, traits, identities, commits) SELECT ${si}, person, traits, identities, commits FROM s_persons`,
+  );
   await db.execute(sql`DELETE FROM index_people WHERE si = ${si}`);
   await db.execute(sql`
     INSERT INTO index_people (si, signature, name, person, person_name, colour, login, bot)

@@ -27,18 +27,37 @@ export type Insets = { top: number; right: number; bottom: number; left: number 
 export function panned(c: Cam, dx: number, dy: number, height: number): Cam {
   const unit = (2 * c.dist * half) / Math.max(1, height);
   const tilt = 1 / Math.max(0.35, Math.sin(c.el));
-  return { ...c, x: c.x - Math.cos(c.az) * dx * unit - Math.sin(c.az) * dy * unit * tilt, z: c.z + Math.sin(c.az) * dx * unit - Math.cos(c.az) * dy * unit * tilt };
+  return {
+    ...c,
+    x: c.x - Math.cos(c.az) * dx * unit - Math.sin(c.az) * dy * unit * tilt,
+    z: c.z + Math.sin(c.az) * dx * unit - Math.cos(c.az) * dy * unit * tilt,
+  };
 }
 
 /** The camera at rest over the whole map, fitted inside the part of the stage the overlays leave free. */
-export function restingCam(b: Bounds, width: number, height: number, top: boolean, inset: Insets): Cam {
+export function restingCam(
+  b: Bounds,
+  width: number,
+  height: number,
+  top: boolean,
+  inset: Insets,
+): Cam {
   const el = top ? EL_TOP : EL_REST;
   const sw = Math.max(80, width - inset.left - inset.right);
   const sh = Math.max(80, height - inset.top - inset.bottom);
   const dist = fitDistance(b, sw / sh, el) * (height / sh);
   const turn = top && sh > sw * 1.1 && b.maxX - b.minX > (b.maxZ - b.minZ) * 1.1;
-  const across = turn ? fitDistance({ minX: b.minZ, maxX: b.maxZ, minZ: b.minX, maxZ: b.maxX }, sw / sh, el) * (height / sh) : dist;
-  const cam: Cam = { x: (b.minX + b.maxX) / 2, z: (b.minZ + b.maxZ) / 2, dist: across, az: turn ? Math.PI / 2 : top ? 0 : 0.32, el };
+  const across = turn
+    ? fitDistance({ minX: b.minZ, maxX: b.maxZ, minZ: b.minX, maxZ: b.maxX }, sw / sh, el) *
+      (height / sh)
+    : dist;
+  const cam: Cam = {
+    x: (b.minX + b.maxX) / 2,
+    z: (b.minZ + b.maxZ) / 2,
+    dist: across,
+    az: turn ? Math.PI / 2 : top ? 0 : 0.32,
+    el,
+  };
   return panned(cam, (inset.left - inset.right) / 2, (inset.top - inset.bottom) / 2, height);
 }
 
@@ -58,7 +77,11 @@ export function clampCam(c: Cam, b: Bounds, aspect: number, top: boolean, far?: 
 /** Puts a three.js camera where a Cam says. */
 export function place(camera: THREE.PerspectiveCamera, c: Cam): void {
   const ce = Math.cos(c.el);
-  camera.position.set(c.x + Math.sin(c.az) * ce * c.dist, Math.sin(c.el) * c.dist, c.z + Math.cos(c.az) * ce * c.dist);
+  camera.position.set(
+    c.x + Math.sin(c.az) * ce * c.dist,
+    Math.sin(c.el) * c.dist,
+    c.z + Math.cos(c.az) * ce * c.dist,
+  );
   camera.up.set(0, 1, 0);
   if (c.el > 1.5) camera.up.set(-Math.sin(c.az), 0, -Math.cos(c.az));
   camera.lookAt(c.x, 0, c.z);
@@ -88,7 +111,11 @@ const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const hit = new THREE.Vector3();
 
 /** Where a point of the stage lands on the ground plane. */
-export function groundAt(camera: THREE.PerspectiveCamera, ndcX: number, ndcY: number): THREE.Vector3 | null {
+export function groundAt(
+  camera: THREE.PerspectiveCamera,
+  ndcX: number,
+  ndcY: number,
+): THREE.Vector3 | null {
   ray.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
   return ray.ray.intersectPlane(ground, hit) ? hit.clone() : null;
 }
@@ -106,7 +133,13 @@ export class MapCamera {
   private readonly top: () => boolean;
   private readonly far: () => number | undefined;
 
-  constructor(cam: Cam, bounds: () => Bounds, aspect: () => number, top: () => boolean, far: () => number | undefined = () => undefined) {
+  constructor(
+    cam: Cam,
+    bounds: () => Bounds,
+    aspect: () => number,
+    top: () => boolean,
+    far: () => number | undefined = () => undefined,
+  ) {
     this.cam = cam;
     this.bounds = bounds;
     this.aspect = aspect;
@@ -152,8 +185,17 @@ export class MapCamera {
     const lerp = (a: number, b: number) => a + (b - a) * k;
     let daz = tw.to.az - tw.from.az;
     daz = Math.atan2(Math.sin(daz), Math.cos(daz));
-    const lift = Math.sin(Math.PI * k) * 0.18 * Math.min(1, Math.hypot(tw.to.x - tw.from.x, tw.to.z - tw.from.z) / Math.max(1, tw.from.dist));
-    this.cam = { x: lerp(tw.from.x, tw.to.x), z: lerp(tw.from.z, tw.to.z), dist: lerp(tw.from.dist, tw.to.dist) * (1 + lift), az: tw.from.az + daz * k, el: lerp(tw.from.el, tw.to.el) };
+    const lift =
+      Math.sin(Math.PI * k) *
+      0.18 *
+      Math.min(1, Math.hypot(tw.to.x - tw.from.x, tw.to.z - tw.from.z) / Math.max(1, tw.from.dist));
+    this.cam = {
+      x: lerp(tw.from.x, tw.to.x),
+      z: lerp(tw.from.z, tw.to.z),
+      dist: lerp(tw.from.dist, tw.to.dist) * (1 + lift),
+      az: tw.from.az + daz * k,
+      el: lerp(tw.from.el, tw.to.el),
+    };
     if (tw.t >= 1) this.tween = null;
     this.changed = performance.now();
     return true;
@@ -173,7 +215,8 @@ export class MapCamera {
     const c = this.cam;
     const next = this.clamp({ ...c, dist: c.dist * factor });
     const k = 1 - next.dist / c.dist;
-    if (toward) this.set({ dist: next.dist, x: c.x + (toward.x - c.x) * k, z: c.z + (toward.z - c.z) * k });
+    if (toward)
+      this.set({ dist: next.dist, x: c.x + (toward.x - c.x) * k, z: c.z + (toward.z - c.z) * k });
     else this.set({ dist: next.dist });
   }
 }
@@ -190,7 +233,15 @@ export function sampleOf(x: ArrayLike<number>, z: ArrayLike<number>, most = 2400
 }
 
 /** Refines a camera so the map's own cells, from the sea to `height`, fill the part of the stage the overlays leave free, centred in it. */
-export function fitted(start: Cam, camera: THREE.PerspectiveCamera, cells: Float32Array, height: number, width: number, tall: number, inset: Insets): Cam {
+export function fitted(
+  start: Cam,
+  camera: THREE.PerspectiveCamera,
+  cells: Float32Array,
+  height: number,
+  width: number,
+  tall: number,
+  inset: Insets,
+): Cam {
   const probe = camera.clone();
   probe.aspect = width / Math.max(1, tall);
   const v = new THREE.Vector3();

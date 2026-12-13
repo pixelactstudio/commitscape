@@ -7,7 +7,15 @@ import { heat, RADIUS } from "../design/tokens";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DAYS = ["Mon", "", "Wed", "", "Fri", "", ""];
-const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const WEEKDAY_NAMES = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+];
 const CELL = 13;
 const GAP = 3;
 const LEFT = 28;
@@ -32,7 +40,23 @@ function step(n: number, b: number[]): number {
 const fill = (s: number) => heat(s);
 
 /** A year of days as a grid of squares, a column a week from Monday, shaded by how much happened each day; a click on a day picks it. */
-export function YearGrid({ firstDay, days, unit = "contributions", label, table = true, onPick, hint }: { firstDay: number; days: number[]; unit?: string; label?: string; table?: boolean; onPick?: (day: number) => void; hint?: string }) {
+export function YearGrid({
+  firstDay,
+  days,
+  unit = "contributions",
+  label,
+  table = true,
+  onPick,
+  hint,
+}: {
+  firstDay: number;
+  days: number[];
+  unit?: string;
+  label?: string;
+  table?: boolean;
+  onPick?: (day: number) => void;
+  hint?: string;
+}) {
   const tip = useTip();
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -51,13 +75,26 @@ export function YearGrid({ firstDay, days, unit = "contributions", label, table 
     if (date.getUTCDate() === 1 || i === 0) {
       const col = Math.floor((i + offset) / 7);
       const x = LEFT + col * (CELL + GAP);
-      if (months.length === 0 || x - (months.at(-1)?.x ?? 0) > 30) months.push({ x, label: MONTHS[date.getUTCMonth()] ?? "" });
+      if (months.length === 0 || x - (months.at(-1)?.x ?? 0) > 30)
+        months.push({ x, label: MONTHS[date.getUTCMonth()] ?? "" });
     }
   });
   return (
     <div className="flex flex-col gap-3">
-      <div ref={scroller} tabIndex={0} role="group" aria-label={`${label ?? unit}, scrolls sideways`} className="overflow-x-auto pb-1 [scrollbar-width:thin]">
-        <svg viewBox={`0 0 ${width} ${height}`} className="block h-auto w-full" style={{ minWidth: width }} role="img" aria-label={label ?? `${unit} a day`}>
+      <div
+        ref={scroller}
+        tabIndex={0}
+        role="group"
+        aria-label={`${label ?? unit}, scrolls sideways`}
+        className="overflow-x-auto pb-1 [scrollbar-width:thin]"
+      >
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          className="block h-auto w-full"
+          style={{ minWidth: width }}
+          role="img"
+          aria-label={label ?? `${unit} a day`}
+        >
           {months.map((m) => (
             <text key={`${m.x}${m.label}`} x={m.x} y={10} className="fill-(--ink-2) type-micro">
               {m.label}
@@ -65,7 +102,12 @@ export function YearGrid({ firstDay, days, unit = "contributions", label, table 
           ))}
           {DAYS.map((d, i) =>
             d ? (
-              <text key={d} x={0} y={TOP + i * (CELL + GAP) + CELL - 3} className="fill-(--ink-2) type-micro">
+              <text
+                key={d}
+                x={0}
+                y={TOP + i * (CELL + GAP) + CELL - 3}
+                className="fill-(--ink-2) type-micro"
+              >
                 {d}
               </text>
             ) : null,
@@ -84,7 +126,15 @@ export function YearGrid({ firstDay, days, unit = "contributions", label, table 
                 fill={fill(step(n, b))}
                 className={`transition-opacity hover:opacity-80 ${onPick && n > 0 ? "cursor-pointer" : ""}`}
                 onClick={onPick && n > 0 ? () => onPick(d) : undefined}
-                {...tip(<TipCard kicker={WEEKDAY_NAMES[weekday(d)]} title={day(d)} value={grouped(n)} unit={unit} hint={onPick && n > 0 ? (hint ?? "Select for that day") : undefined} />)}
+                {...tip(
+                  <TipCard
+                    kicker={WEEKDAY_NAMES[weekday(d)]}
+                    title={day(d)}
+                    value={grouped(n)}
+                    unit={unit}
+                    hint={onPick && n > 0 ? (hint ?? "Select for that day") : undefined}
+                  />,
+                )}
               />
             );
           })}
@@ -119,7 +169,11 @@ export function YearGrid({ firstDay, days, unit = "contributions", label, table 
         <span className="flex items-center gap-1.5">
           Less
           {[0, 1, 2, 3, 4].map((s) => (
-            <span key={s} className="inline-block size-2.75 rounded-cell" style={{ background: fill(s) }} />
+            <span
+              key={s}
+              className="inline-block size-2.75 rounded-cell"
+              style={{ background: fill(s) }}
+            />
           ))}
           More
         </span>

@@ -12,13 +12,24 @@ export function StandingScene() {
         <div className="flex items-center justify-between gap-2 px-4 pt-3.5 text-xs">
           <span className="font-medium text-primary">react/react</span>
           <span className="text-secondary">
-            gaearon is <span data-rank className="font-semibold text-brand">5th</span>
+            gaearon is{" "}
+            <span data-rank className="font-semibold text-brand">
+              5th
+            </span>
           </span>
         </div>
         <div className="relative mx-4 mt-3 grid h-7 grid-cols-3 rounded-md bg-sunken p-0.5 text-2xs">
-          <span data-pill className="absolute inset-y-0.5 start-0.5 w-[calc((100%-0.25rem)/3)] rounded-sm bg-surface shadow-xs" />
+          <span
+            data-pill
+            className="absolute inset-y-0.5 start-0.5 w-[calc((100%-0.25rem)/3)] rounded-sm bg-surface shadow-xs"
+          />
           {STANDING_VIEWS.map((v, i) => (
-            <span key={v.id} data-tab data-on={i === 0 ? "" : undefined} className="relative flex items-center justify-center text-secondary transition-colors data-[on]:font-medium data-[on]:text-primary">
+            <span
+              key={v.id}
+              data-tab
+              data-on={i === 0 ? "" : undefined}
+              className="relative flex items-center justify-center text-secondary transition-colors data-[on]:font-medium data-[on]:text-primary"
+            >
               {v.label}
             </span>
           ))}
@@ -35,13 +46,29 @@ export function StandingScene() {
             {STANDING_PEOPLE.map((p, i) => {
               const me = p.login === STANDING_FOCUS;
               return (
-                <div key={p.login} data-row className="absolute inset-x-0 flex items-center gap-2 px-1.5 [will-change:transform]" style={{ top: (FIRST[i] ?? 0) * ROW, height: ROW }}>
-                  <span data-bar className={`absolute inset-y-0.5 start-0 rounded-md ${me ? "bg-brand-soft" : "bg-sunken"}`} style={{ width: `${share(p.values[0] ?? 0, 0)}%` }} />
+                <div
+                  key={p.login}
+                  data-row
+                  className="absolute inset-x-0 flex items-center gap-2 px-1.5 [will-change:transform]"
+                  style={{ top: (FIRST[i] ?? 0) * ROW, height: ROW }}
+                >
+                  <span
+                    data-bar
+                    className={`absolute inset-y-0.5 start-0 rounded-md ${me ? "bg-brand-soft" : "bg-sunken"}`}
+                    style={{ width: `${share(p.values[0] ?? 0, 0)}%` }}
+                  />
                   <span className="relative flex">
                     <Face login={p.login} name={p.name} size={20} />
                   </span>
-                  <span className={`relative min-w-0 truncate text-xs ${me ? "font-semibold text-primary" : "text-primary"}`}>{p.login}</span>
-                  <span data-num className={`relative ms-auto text-xs tnum ${me ? "font-semibold text-brand" : "text-secondary"}`}>
+                  <span
+                    className={`relative min-w-0 truncate text-xs ${me ? "font-semibold text-primary" : "text-primary"}`}
+                  >
+                    {p.login}
+                  </span>
+                  <span
+                    data-num
+                    className={`relative ms-auto text-xs tnum ${me ? "font-semibold text-brand" : "text-secondary"}`}
+                  >
                     {compact(p.values[0] ?? 0)}
                   </span>
                 </div>

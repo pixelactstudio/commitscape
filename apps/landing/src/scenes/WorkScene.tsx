@@ -16,7 +16,11 @@ export function WorkScene() {
           end={
             <span className="flex gap-1">
               {EXPORTS.map((e) => (
-                <span key={e} data-export={e} className="rounded-xs border border-line px-1.5 py-px text-2xs transition-colors data-[on]:border-brand-line data-[on]:bg-brand-soft data-[on]:text-brand">
+                <span
+                  key={e}
+                  data-export={e}
+                  className="rounded-xs border border-line px-1.5 py-px text-2xs transition-colors data-[on]:border-brand-line data-[on]:bg-brand-soft data-[on]:text-brand"
+                >
                   {e}
                 </span>
               ))}
@@ -25,9 +29,16 @@ export function WorkScene() {
         />
         <ul className="m-0 flex list-none flex-col p-0">
           {WORK.map((w) => (
-            <li key={w.title} data-item className="flex items-center gap-2.5 border-b border-line px-4 py-1.5">
+            <li
+              key={w.title}
+              data-item
+              className="flex items-center gap-2.5 border-b border-line px-4 py-1.5"
+            >
               <span className="relative flex size-4 flex-none items-center justify-center rounded-full border border-line-strong">
-                <span data-tick className="absolute inset-[-1px] flex items-center justify-center rounded-full bg-brand text-on-brand">
+                <span
+                  data-tick
+                  className="absolute inset-[-1px] flex items-center justify-center rounded-full bg-brand text-on-brand"
+                >
                   <Check size={9} strokeWidth={3.5} />
                 </span>
               </span>

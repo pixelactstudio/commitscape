@@ -1,6 +1,26 @@
 import "@tanstack/react-start/server-only";
 import { and, count, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
-import { PULL_SIZES, PULL_STALE_DAYS, SPANS, type GitPullIndex, type PullAsk, type PullAuthor, type PullConversation, type PullDecision, type PullHeader, type PullLabel, type PullList, type PullReview, type PullReviewState, type PullRow, type PullSize, type PullSort, type PullSpan, type PullState, type PullWaiting } from "@commitscape/data";
+import {
+  PULL_SIZES,
+  PULL_STALE_DAYS,
+  SPANS,
+  type GitPullIndex,
+  type PullAsk,
+  type PullAuthor,
+  type PullConversation,
+  type PullDecision,
+  type PullHeader,
+  type PullLabel,
+  type PullList,
+  type PullReview,
+  type PullReviewState,
+  type PullRow,
+  type PullSize,
+  type PullSort,
+  type PullSpan,
+  type PullState,
+  type PullWaiting,
+} from "@commitscape/data";
 import { cachedGet, gitFileKey, now, readGitJson, schema } from "@commitscape/server";
 import { apiOf, GITHUB_TTL } from "./github";
 import { SiteError } from "./http";
@@ -13,7 +33,8 @@ export const DAY = 86_400;
 const AUTHORS_SHOWN = 12;
 const LABELS_SHOWN = 30;
 
-const stateOf = (db: string): PullState => (db === "MERGED" ? "merged" : db === "OPEN" ? "open" : "closed");
+const stateOf = (db: string): PullState =>
+  db === "MERGED" ? "merged" : db === "OPEN" ? "open" : "closed";
 
 const escaped = (word: string) => word.replace(/[\\%_]/g, (c) => `\\${c}`);
 
@@ -23,13 +44,23 @@ type ReviewDb = typeof pullReviews.$inferSelect;
 export const rowsOf = <T>(result: unknown): T[] => (result as { rows?: T[] } | null)?.rows ?? [];
 
 /** The Window as seconds: the dates chosen, else the span ending at `at`; no start for all time. */
-export function spanOf(ask: { window?: string | undefined; from?: number | undefined; to?: number | undefined }, at: number): PullSpan {
-  if (ask.from !== undefined || ask.to !== undefined) return { since: ask.from === undefined ? null : ask.from * DAY, until: ask.to === undefined ? at : (ask.to + 1) * DAY - 1 };
+export function spanOf(
+  ask: { window?: string | undefined; from?: number | undefined; to?: number | undefined },
+  at: number,
+): PullSpan {
+  if (ask.from !== undefined || ask.to !== undefined)
+    return {
+      since: ask.from === undefined ? null : ask.from * DAY,
+      until: ask.to === undefined ? at : (ask.to + 1) * DAY - 1,
+    };
   const days = SPANS[ask.window ?? "all"];
   return { since: days === null || days === undefined ? null : at - days * DAY, until: at };
 }
 
-const between = (column: SQL | typeof pullRequests.createdAt, span: PullSpan): SQL => (span.since === null ? sql`${column} <= ${span.until}` : sql`${column} between ${span.since} and ${span.until}`);
+const between = (column: SQL | typeof pullRequests.createdAt, span: PullSpan): SQL =>
+  span.since === null
+    ? sql`${column} <= ${span.until}`
+    : sql`${column} between ${span.since} and ${span.until}`;
 
 export const closedOn = sql`coalesce(${pullRequests.closedAt}, ${pullRequests.mergedAt}, ${pullRequests.updatedAt})`;
 
@@ -68,13 +99,23 @@ const ORDER: Record<PullSort, SQL[]> = {
   comments: [sql`${pullRequests.comments} desc nulls last`, desc(pullRequests.number)],
 };
 
-const sortOf = (ask: PullAsk): PullSort => ask.sort ?? (ask.state === "merged" ? "merged" : ask.state === "closed" ? "closed" : "created");
+const sortOf = (ask: PullAsk): PullSort =>
+  ask.sort ?? (ask.state === "merged" ? "merged" : ask.state === "closed" ? "closed" : "created");
 
-const reviewOf = (r: ReviewDb): PullReview => ({ login: r.reviewer, reviews: r.reviews, firstAt: r.firstAt, lastAt: r.lastAt ?? null, state: (r.state as PullReviewState | null) ?? null, approvedAt: r.approvedAt ?? null });
+const reviewOf = (r: ReviewDb): PullReview => ({
+  login: r.reviewer,
+  reviews: r.reviews,
+  firstAt: r.firstAt,
+  lastAt: r.lastAt ?? null,
+  state: (r.state as PullReviewState | null) ?? null,
+  approvedAt: r.approvedAt ?? null,
+});
 
 function rowOf(p: PullDb, reviews: ReviewDb[]): PullRow {
   const firsts = reviews.map((r) => r.firstAt);
-  const ranked = [...reviews].sort((a, b) => b.reviews - a.reviews || a.reviewer.localeCompare(b.reviewer));
+  const ranked = [...reviews].sort(
+    (a, b) => b.reviews - a.reviews || a.reviewer.localeCompare(b.reviewer),
+  );
   return {
     number: p.number,
     title: p.title,
@@ -105,32 +146,59 @@ function rowOf(p: PullDb, reviews: ReviewDb[]): PullRow {
 }
 
 /** Lists a readable repository's pull requests from Postgres, a page at a time, with the filters, sort and per-state counts. */
-export async function listPulls(deps: Deps, viewer: Viewer, owner: string, name: string, ask: PullAsk = {}, at: number = now()): Promise<PullList> {
+export async function listPulls(
+  deps: Deps,
+  viewer: Viewer,
+  owner: string,
+  name: string,
+  ask: PullAsk = {},
+  at: number = now(),
+): Promise<PullList> {
   const row = await readable(deps, viewer, owner, name);
   const span = spanOf(ask, at);
   const words = (ask.q ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 8);
   const numbered = words.some((w) => /^#\d{1,9}$/.test(w));
   const where: SQL[] = [eq(pullRequests.repoId, row.id)];
   if (ask.author) where.push(eq(pullRequests.author, ask.author.toLowerCase()));
-  if (ask.label) where.push(sql`${pullRequests.labels} @> ${JSON.stringify([{ name: ask.label }])}::jsonb`);
+  if (ask.label)
+    where.push(sql`${pullRequests.labels} @> ${JSON.stringify([{ name: ask.label }])}::jsonb`);
   if (ask.base) where.push(eq(pullRequests.baseRef, ask.base));
   if (ask.draft !== undefined) where.push(eq(pullRequests.draft, ask.draft));
   if (ask.size) where.push(sizeWhere(ask.size));
   if (ask.review) where.push(reviewWhere(ask.review));
-  if (ask.stale) where.push(sql`${pullRequests.state} = 'OPEN' and ${pullRequests.updatedAt} < ${at - PULL_STALE_DAYS * DAY}`);
+  if (ask.stale)
+    where.push(
+      sql`${pullRequests.state} = 'OPEN' and ${pullRequests.updatedAt} < ${at - PULL_STALE_DAYS * DAY}`,
+    );
   for (const word of words) {
     const number = /^#?(\d{1,9})$/.exec(word)?.[1];
     const title = ilike(pullRequests.title, `%${escaped(word)}%`);
     where.push(number ? (or(title, eq(pullRequests.number, Number(number))) as SQL) : title);
   }
   const windowed = !numbered;
-  const merged = windowed ? sql`${pullRequests.state} = 'MERGED' and ${between(sql`${pullRequests.mergedAt}`, span)}` : sql`${pullRequests.state} = 'MERGED'`;
-  const closed = windowed ? sql`${pullRequests.state} = 'CLOSED' and ${between(closedOn, span)}` : sql`${pullRequests.state} = 'CLOSED'`;
+  const merged = windowed
+    ? sql`${pullRequests.state} = 'MERGED' and ${between(sql`${pullRequests.mergedAt}`, span)}`
+    : sql`${pullRequests.state} = 'MERGED'`;
+  const closed = windowed
+    ? sql`${pullRequests.state} = 'CLOSED' and ${between(closedOn, span)}`
+    : sql`${pullRequests.state} = 'CLOSED'`;
   const opened = windowed ? between(sql`${pullRequests.createdAt}`, span) : sql`true`;
-  const stated: Record<PullState | "all", SQL> = { open: sql`${pullRequests.state} = 'OPEN'`, merged, closed, all: sql`(${opened})` };
+  const stated: Record<PullState | "all", SQL> = {
+    open: sql`${pullRequests.state} = 'OPEN'`,
+    merged,
+    closed,
+    all: sql`(${opened})`,
+  };
   const which = ask.state ?? "all";
   const filter = and(...where, stated[which]);
-  const page = (n: number) => deps.db.select().from(pullRequests).where(filter).orderBy(...ORDER[sortOf(ask)]).limit(PULLS_PAGE).offset((n - 1) * PULLS_PAGE);
+  const page = (n: number) =>
+    deps.db
+      .select()
+      .from(pullRequests)
+      .where(filter)
+      .orderBy(...ORDER[sortOf(ask)])
+      .limit(PULLS_PAGE)
+      .offset((n - 1) * PULLS_PAGE);
   const asked = Math.max(1, Math.floor(ask.page ?? 1));
   const [[tally], [shown], first] = await Promise.all([
     deps.db
@@ -141,37 +209,84 @@ export async function listPulls(deps: Deps, viewer: Viewer, owner: string, name:
       })
       .from(pullRequests)
       .where(and(...where)),
-    which === "all" ? deps.db.select({ n: count() }).from(pullRequests).where(filter) : Promise.resolve([{ n: 0 }]),
+    which === "all"
+      ? deps.db.select({ n: count() }).from(pullRequests).where(filter)
+      : Promise.resolve([{ n: 0 }]),
     page(asked),
   ]);
-  const counts: PullList["counts"] = { open: tally?.open ?? 0, merged: tally?.merged ?? 0, closed: tally?.closed ?? 0 };
+  const counts: PullList["counts"] = {
+    open: tally?.open ?? 0,
+    merged: tally?.merged ?? 0,
+    closed: tally?.closed ?? 0,
+  };
   const total = which === "all" ? (shown?.n ?? 0) : counts[which];
   const pages = Math.max(1, Math.ceil(total / PULLS_PAGE));
   const place = Math.min(asked, pages);
   const found = place === asked ? first : await page(place);
-  const reviews = found.length === 0 ? [] : await deps.db.select().from(pullReviews).where(and(eq(pullReviews.repoId, row.id), inArray(pullReviews.number, found.map((p) => p.number))));
+  const reviews =
+    found.length === 0
+      ? []
+      : await deps.db
+          .select()
+          .from(pullReviews)
+          .where(
+            and(
+              eq(pullReviews.repoId, row.id),
+              inArray(
+                pullReviews.number,
+                found.map((p) => p.number),
+              ),
+            ),
+          );
   const by = new Map<number, ReviewDb[]>();
   for (const r of reviews) by.set(r.number, [...(by.get(r.number) ?? []), r]);
-  return { total, counts, span, page: place, pages, read: row.pullsReadAt !== null, rows: found.map((p) => rowOf(p, by.get(p.number) ?? [])) };
+  return {
+    total,
+    counts,
+    span,
+    page: place,
+    pages,
+    read: row.pullsReadAt !== null,
+    rows: found.map((p) => rowOf(p, by.get(p.number) ?? [])),
+  };
 }
 
 /** The people who opened the most pull requests, or, for some letters of a login, those whose login holds them, the best match first. */
-export async function pullAuthors(deps: Deps, viewer: Viewer, owner: string, name: string, q = ""): Promise<PullAuthor[]> {
+export async function pullAuthors(
+  deps: Deps,
+  viewer: Viewer,
+  owner: string,
+  name: string,
+  q = "",
+): Promise<PullAuthor[]> {
   const row = await readable(deps, viewer, owner, name);
   const word = q.trim().replace(/^@/, "").toLowerCase().slice(0, 60);
-  const where = [eq(pullRequests.repoId, row.id), sql`${pullRequests.author} is not null`, ...(word ? [ilike(pullRequests.author, `%${escaped(word)}%`)] : [])];
+  const where = [
+    eq(pullRequests.repoId, row.id),
+    sql`${pullRequests.author} is not null`,
+    ...(word ? [ilike(pullRequests.author, `%${escaped(word)}%`)] : []),
+  ];
   const rows = await deps.db
     .select({ login: pullRequests.author, pulls: count() })
     .from(pullRequests)
     .where(and(...where))
     .groupBy(pullRequests.author)
-    .orderBy(...(word ? [sql`(${pullRequests.author} like ${`${escaped(word)}%`}) desc`] : []), desc(count()), pullRequests.author)
+    .orderBy(
+      ...(word ? [sql`(${pullRequests.author} like ${`${escaped(word)}%`}) desc`] : []),
+      desc(count()),
+      pullRequests.author,
+    )
     .limit(AUTHORS_SHOWN);
   return rows.flatMap((r) => (r.login ? [{ login: r.login, pulls: r.pulls }] : []));
 }
 
 /** The labels pull requests carry most, with how many carry each. */
-export async function pullLabels(deps: Deps, viewer: Viewer, owner: string, name: string): Promise<(PullLabel & { pulls: number })[]> {
+export async function pullLabels(
+  deps: Deps,
+  viewer: Viewer,
+  owner: string,
+  name: string,
+): Promise<(PullLabel & { pulls: number })[]> {
   const row = await readable(deps, viewer, owner, name);
   const rows = rowsOf<{ name: string; colour: string | null; pulls: number | string }>(
     await deps.db.execute(sql`
@@ -184,11 +299,21 @@ export async function pullLabels(deps: Deps, viewer: Viewer, owner: string, name
 }
 
 /** One pull request's header from Postgres with each reviewer's reviews, and whether its commits, files and diff were kept from git. */
-export async function pullHeader(deps: Deps, viewer: Viewer, owner: string, name: string, number: number): Promise<PullHeader> {
-  if (!Number.isInteger(number) || number < 1) throw new SiteError(400, "That is not a pull request's number.");
+export async function pullHeader(
+  deps: Deps,
+  viewer: Viewer,
+  owner: string,
+  name: string,
+  number: number,
+): Promise<PullHeader> {
+  if (!Number.isInteger(number) || number < 1)
+    throw new SiteError(400, "That is not a pull request's number.");
   const row = await readable(deps, viewer, owner, name);
   const [[pull], reviews, [git]] = await Promise.all([
-    deps.db.select().from(pullRequests).where(and(eq(pullRequests.repoId, row.id), eq(pullRequests.number, number))),
+    deps.db
+      .select()
+      .from(pullRequests)
+      .where(and(eq(pullRequests.repoId, row.id), eq(pullRequests.number, number))),
     deps.db
       .select()
       .from(pullReviews)
@@ -197,28 +322,61 @@ export async function pullHeader(deps: Deps, viewer: Viewer, owner: string, name
     deps.db.select({ prefix: repoGit.prefix }).from(repoGit).where(eq(repoGit.repoId, row.id)),
   ]);
   if (!pull) throw new SiteError(404, "No such pull request.");
-  const index = git ? await readGitJson<GitPullIndex>(deps.storage, gitFileKey(git.prefix, "pulls")).catch(() => null) : null;
-  return { ...rowOf(pull, reviews), reviews: reviews.map(reviewOf), git: !!index?.pulls[String(number)]?.stored };
+  const index = git
+    ? await readGitJson<GitPullIndex>(deps.storage, gitFileKey(git.prefix, "pulls")).catch(
+        () => null,
+      )
+    : null;
+  return {
+    ...rowOf(pull, reviews),
+    reviews: reviews.map(reviewOf),
+    git: !!index?.pulls[String(number)]?.stored,
+  };
 }
 
 type Gh = Record<string, unknown>;
 const text = (v: unknown) => (typeof v === "string" ? v : "");
-const who = (v: unknown) => (typeof (v as Gh | null)?.login === "string" ? ((v as Gh).login as string) : null);
+const who = (v: unknown) =>
+  typeof (v as Gh | null)?.login === "string" ? ((v as Gh).login as string) : null;
 
 /** A pull request's description, comments and reviews, read from GitHub with the signed-in person's own token and kept for them alone for five minutes. */
-export async function pullConversation(deps: Deps, viewer: Viewer, owner: string, name: string, number: number): Promise<PullConversation> {
+export async function pullConversation(
+  deps: Deps,
+  viewer: Viewer,
+  owner: string,
+  name: string,
+  number: number,
+): Promise<PullConversation> {
   const row = await readable(deps, viewer, owner, name);
   const s = await viewer.session();
   const token = s ? await viewer.token() : null;
   if (!s) throw new SiteError(401, "Sign in with GitHub to read the conversation.");
-  if (!token) throw new SiteError(401, "GitHub no longer accepts your sign-in for reading. Sign out and sign in again to read the conversation.");
+  if (!token)
+    throw new SiteError(
+      401,
+      "GitHub no longer accepts your sign-in for reading. Sign out and sign in again to read the conversation.",
+    );
   const base = `${apiOf(deps.github)}/repos/${row.owner}/${row.name}`;
-  const get = <T>(path: string) => cachedGet<T>(deps.db, { url: `${base}${path}`, token, scope: `user:${s.userId}`, ttl: GITHUB_TTL.pull, fetcher: deps.github.fetcher });
-  const [pull, comments, reviews] = await Promise.all([get<Gh>(`/pulls/${number}`), get<Gh[]>(`/issues/${number}/comments?per_page=50`), get<Gh[]>(`/pulls/${number}/reviews?per_page=50`)]);
-  if (pull.status === 404 || pull.status === 403 || pull.status === 401) throw new SiteError(502, "GitHub did not let your token read this pull request.");
-  if (pull.status < 200 || pull.status >= 300 || !pull.body) throw new SiteError(502, "GitHub could not be asked just now. Try again in a moment.");
+  const get = <T>(path: string) =>
+    cachedGet<T>(deps.db, {
+      url: `${base}${path}`,
+      token,
+      scope: `user:${s.userId}`,
+      ttl: GITHUB_TTL.pull,
+      fetcher: deps.github.fetcher,
+    });
+  const [pull, comments, reviews] = await Promise.all([
+    get<Gh>(`/pulls/${number}`),
+    get<Gh[]>(`/issues/${number}/comments?per_page=50`),
+    get<Gh[]>(`/pulls/${number}/reviews?per_page=50`),
+  ]);
+  if (pull.status === 404 || pull.status === 403 || pull.status === 401)
+    throw new SiteError(502, "GitHub did not let your token read this pull request.");
+  if (pull.status < 200 || pull.status >= 300 || !pull.body)
+    throw new SiteError(502, "GitHub could not be asked just now. Try again in a moment.");
   const p = pull.body;
-  const list = (r: { status: number; body: Gh[] | null }) => (r.status >= 200 && r.status < 300 && Array.isArray(r.body) ? r.body : []);
+  const list = (r: { status: number; body: Gh[] | null }) =>
+    r.status >= 200 && r.status < 300 && Array.isArray(r.body) ? r.body : [];
   return {
     state: text(p.state),
     draft: p.draft === true,
@@ -228,26 +386,52 @@ export async function pullConversation(deps: Deps, viewer: Viewer, owner: string
     at: text(p.created_at),
     head: text((p.head as Gh | undefined)?.ref),
     base: text((p.base as Gh | undefined)?.ref),
-    labels: ((p.labels as Gh[] | undefined) ?? []).map((l) => ({ name: text(l.name), colour: text(l.color) })),
-    comments: list(comments).map((c) => ({ id: Number(c.id), login: who(c.user), at: text(c.created_at), body: text(c.body), url: text(c.html_url) })),
+    labels: ((p.labels as Gh[] | undefined) ?? []).map((l) => ({
+      name: text(l.name),
+      colour: text(l.color),
+    })),
+    comments: list(comments).map((c) => ({
+      id: Number(c.id),
+      login: who(c.user),
+      at: text(c.created_at),
+      body: text(c.body),
+      url: text(c.html_url),
+    })),
     reviews: list(reviews)
       .filter((r) => text(r.state) !== "PENDING")
-      .map((r) => ({ id: Number(r.id), login: who(r.user), state: text(r.state), at: typeof r.submitted_at === "string" ? r.submitted_at : null, body: text(r.body), url: text(r.html_url) })),
+      .map((r) => ({
+        id: Number(r.id),
+        login: who(r.user),
+        state: text(r.state),
+        at: typeof r.submitted_at === "string" ? r.submitted_at : null,
+        body: text(r.body),
+        url: text(r.html_url),
+      })),
     url: text(p.html_url) || `https://github.com/${row.owner}/${row.name}/pull/${number}`,
   };
 }
 
-
-
 /** Who is asked to review the open pull requests right now, from GitHub with the signed-in person's own token (a team counted apart), the most asked first; nothing read when no one is signed in. */
-export async function pullWaiting(deps: Deps, viewer: Viewer, owner: string, name: string): Promise<PullWaiting> {
+export async function pullWaiting(
+  deps: Deps,
+  viewer: Viewer,
+  owner: string,
+  name: string,
+): Promise<PullWaiting> {
   const row = await readable(deps, viewer, owner, name);
   const s = await viewer.session();
   const token = s ? await viewer.token() : null;
   if (!s || !token) return { read: false, open: 0, reviewers: [], teams: 0 };
   const url = `${apiOf(deps.github)}/repos/${row.owner}/${row.name}/pulls?state=open&per_page=100`;
-  const got = await cachedGet<Gh[]>(deps.db, { url, token, scope: `user:${s.userId}`, ttl: GITHUB_TTL.pull, fetcher: deps.github.fetcher });
-  if (got.status < 200 || got.status >= 300 || !Array.isArray(got.body)) return { read: false, open: 0, reviewers: [], teams: 0 };
+  const got = await cachedGet<Gh[]>(deps.db, {
+    url,
+    token,
+    scope: `user:${s.userId}`,
+    ttl: GITHUB_TTL.pull,
+    fetcher: deps.github.fetcher,
+  });
+  if (got.status < 200 || got.status >= 300 || !Array.isArray(got.body))
+    return { read: false, open: 0, reviewers: [], teams: 0 };
   const asked = new Map<string, number>();
   let teams = 0;
   for (const p of got.body) {
@@ -258,6 +442,8 @@ export async function pullWaiting(deps: Deps, viewer: Viewer, owner: string, nam
     }
     teams += ((p.requested_teams as Gh[] | undefined) ?? []).length;
   }
-  const reviewers = [...asked.entries()].map(([login, pulls]) => ({ login, pulls })).sort((a, b) => b.pulls - a.pulls || a.login.localeCompare(b.login));
+  const reviewers = [...asked.entries()]
+    .map(([login, pulls]) => ({ login, pulls }))
+    .sort((a, b) => b.pulls - a.pulls || a.login.localeCompare(b.login));
   return { read: true, open: got.body.length, reviewers, teams };
 }

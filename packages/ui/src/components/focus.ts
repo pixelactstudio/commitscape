@@ -2,7 +2,9 @@ import { useEffect, useRef } from "react";
 
 /** The page's own heading: the first h1 in the main area, else the first on the page. */
 export function pageHeading(): HTMLElement | null {
-  return document.querySelector<HTMLElement>("main h1") ?? document.querySelector<HTMLElement>("h1");
+  return (
+    document.querySelector<HTMLElement>("main h1") ?? document.querySelector<HTMLElement>("h1")
+  );
 }
 
 /** Moves focus to the page's own heading, so a keyboard or screen-reader user starts at the top of what opened. */

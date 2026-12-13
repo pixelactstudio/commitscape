@@ -15,17 +15,23 @@ export const getGitStatus = createServerFn({ method: "GET" })
 /** How a file or folder has changed: how many commits, and the newest with who made them. */
 export const getPathHistory = createServerFn({ method: "GET" })
   .validator(repo.extend({ path: z.string().max(1000) }))
-  .handler(({ data }) => pathHistory(deps(), viewerOf(getRequest()), data.owner, data.repo, data.path));
+  .handler(({ data }) =>
+    pathHistory(deps(), viewerOf(getRequest()), data.owner, data.repo, data.path),
+  );
 
 /** For each file and folder right inside a folder, the newest commit that touched it. */
 export const getFolderLast = createServerFn({ method: "GET" })
   .validator(repo.extend({ path: z.string().max(1000) }))
-  .handler(({ data }) => folderLast(deps(), viewerOf(getRequest()), data.owner, data.repo, data.path));
+  .handler(({ data }) =>
+    folderLast(deps(), viewerOf(getRequest()), data.owner, data.repo, data.path),
+  );
 
 /** Who holds the files a branch changes, and which of them the default branch changed after the branch left it. */
 export const getBranchInsight = createServerFn({ method: "GET" })
   .validator(repo.extend({ position: z.number().int().min(0).max(100_000) }))
-  .handler(({ data }) => branchInsight(deps(), viewerOf(getRequest()), data.owner, data.repo, data.position));
+  .handler(({ data }) =>
+    branchInsight(deps(), viewerOf(getRequest()), data.owner, data.repo, data.position),
+  );
 
 /** Likely conflicts across every open branch at once, each file once with the branches that change it. */
 export const getBranchConflicts = createServerFn({ method: "GET" })

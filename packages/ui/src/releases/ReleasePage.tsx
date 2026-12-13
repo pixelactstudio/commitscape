@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Users } from "lucide-react";
-import { NOT_IN_REPORT, TOP_MAX, totalOf, type Params, type HostedRelease, type HostedReleaseRow, type HostedReleases, type ReleaseReport } from "@commitscape/data";
+import {
+  NOT_IN_REPORT,
+  TOP_MAX,
+  totalOf,
+  type Params,
+  type HostedRelease,
+  type HostedReleaseRow,
+  type HostedReleases,
+  type ReleaseReport,
+} from "@commitscape/data";
 import { copyText } from "../clipboard";
 import { useData, useSource } from "../data";
 import { compact, date, grouped, many } from "../format";
@@ -13,7 +22,16 @@ import { SectionState, Skel, SkelBars, SkelLedger, SkelRows } from "../sheet/sta
 import { clock, kindOf } from "../commits/stream";
 import { useRepo } from "../story/context";
 import { BuildUp } from "./BuildUp";
-import { buildUp, filled, notesOf, stepOf, STEP_WORDS, stepTone, waitWords, type StepKey } from "./model";
+import {
+  buildUp,
+  filled,
+  notesOf,
+  stepOf,
+  STEP_WORDS,
+  stepTone,
+  waitWords,
+  type StepKey,
+} from "./model";
 import { releaseAsk, UNRELEASED, unreleasedRow } from "./picker";
 import type { ScreenProps } from "../screens/props";
 
@@ -25,12 +43,18 @@ export function ReleasePage({ go, tag }: ScreenProps & { tag: string }) {
   const list = useData<HostedReleases>("/api/releases", RELEASES);
   const anyPair = useSource().ranges === true;
   const rows = list.data?.tags ?? [];
-  const head = tag === UNRELEASED && list.data ? unreleasedRow(list.data, Number.MAX_SAFE_INTEGER) : null;
+  const head =
+    tag === UNRELEASED && list.data ? unreleasedRow(list.data, Number.MAX_SAFE_INTEGER) : null;
   const row = tag === UNRELEASED ? head : (rows.find((r) => r.name === tag) ?? null);
   if (!row) {
     return (
       <Section last>
-        <SectionState title={`No tag named ${tag}`} text="It may have been deleted since the last Build." action={{ label: "Every release", onClick: () => go({ tag: undefined }) }} minHeight={320} />
+        <SectionState
+          title={`No tag named ${tag}`}
+          text="It may have been deleted since the last Build."
+          action={{ label: "Every release", onClick: () => go({ tag: undefined }) }}
+          minHeight={320}
+        />
       </Section>
     );
   }
@@ -38,29 +62,73 @@ export function ReleasePage({ go, tag }: ScreenProps & { tag: string }) {
   if (ask.kind !== "ask") {
     return (
       <Section last>
-        <SectionState title={`${tag} has no Release range`} text={ask.kind === "none" ? ask.why : "This Report holds only each tag’s default comparison."} action={{ label: "Every release", onClick: () => go({ tag: undefined }) }} minHeight={320} />
+        <SectionState
+          title={`${tag} has no Release range`}
+          text={
+            ask.kind === "none" ? ask.why : "This Report holds only each tag’s default comparison."
+          }
+          action={{ label: "Every release", onClick: () => go({ tag: undefined }) }}
+          minHeight={320}
+        />
       </Section>
     );
   }
-  return <Loaded go={go} tag={tag} row={tag === UNRELEASED ? null : row} params={ask.params} releases={list.data} />;
+  return (
+    <Loaded
+      go={go}
+      tag={tag}
+      row={tag === UNRELEASED ? null : row}
+      params={ask.params}
+      releases={list.data}
+    />
+  );
 }
 
-function Loaded({ go, tag, row, params, releases }: { go: ScreenProps["go"]; tag: string; row: HostedReleaseRow | null; params: Params; releases: HostedReleases | null }) {
+function Loaded({
+  go,
+  tag,
+  row,
+  params,
+  releases,
+}: {
+  go: ScreenProps["go"];
+  tag: string;
+  row: HostedReleaseRow | null;
+  params: Params;
+  releases: HostedReleases | null;
+}) {
   const { data, error } = useData<HostedRelease>("/api/release", params);
   const repo = useRepo();
   if (error || !data) {
     return (
       <Section last>
-        <SectionState kind={error && error !== NOT_IN_REPORT ? "error" : "empty"} title={error === NOT_IN_REPORT ? "This Report does not hold this release" : "This release could not be read"} text={error === NOT_IN_REPORT ? "A Shared Report holds the newest tags only." : (error ?? "There is no Release range from the tag it is compared with.")} />
+        <SectionState
+          kind={error && error !== NOT_IN_REPORT ? "error" : "empty"}
+          title={
+            error === NOT_IN_REPORT
+              ? "This Report does not hold this release"
+              : "This release could not be read"
+          }
+          text={
+            error === NOT_IN_REPORT
+              ? "A Shared Report holds the newest tags only."
+              : (error ?? "There is no Release range from the tag it is compared with.")
+          }
+        />
       </Section>
     );
   }
   const r = data;
   const un = tag === UNRELEASED;
   const step: StepKey | null = row ? stepOf(row) : null;
-  const stable = (releases?.tags ?? []).filter((t) => t.version && t.channel !== "pre-release").sort((a, b) => b.time - a.time);
+  const stable = (releases?.tags ?? [])
+    .filter((t) => t.version && t.channel !== "pre-release")
+    .sort((a, b) => b.time - a.time);
   const latest = stable[0]?.name ?? null;
-  const previous = step && step !== "pre" ? stable.find((t) => t.time < r.tag_time && stepOf(t) === step) : undefined;
+  const previous =
+    step && step !== "pre"
+      ? stable.find((t) => t.time < r.tag_time && stepOf(t) === step)
+      : undefined;
   const firsts = r.people.filter((p) => p.first_time).length;
   const people = totalOf(r, "people", r.people);
   const areas = totalOf(r, "areas", r.areas);
@@ -69,47 +137,119 @@ function Loaded({ go, tag, row, params, releases }: { go: ScreenProps["go"]; tag
   const days = r.build_up ?? [];
   const points = buildUp(days, kinds, r.base_time ?? days[0]?.day ?? r.tag_time, r.tag_time);
   const marks = (releases?.tags ?? [])
-    .filter((t) => t.version && t.channel === "pre-release" && r.base_time !== null && t.time > r.base_time && t.time < r.tag_time)
+    .filter(
+      (t) =>
+        t.version &&
+        t.channel === "pre-release" &&
+        r.base_time !== null &&
+        t.time > r.base_time &&
+        t.time < r.tag_time,
+    )
     .map((t) => {
       const day = Math.floor(t.time / 86_400) * 86_400;
       const at = points.findLast((p) => p.day <= day);
-      return { at: t.time, label: `${t.pre ?? t.name}, ${shortDate(t.time)}`, total: at?.total ?? 0 };
+      return {
+        at: t.time,
+        label: `${t.pre ?? t.name}, ${shortDate(t.time)}`,
+        total: at?.total ?? 0,
+      };
     })
     .slice(-2);
   const title = un ? "Unreleased work" : r.tag;
   return (
     <div className="flex w-full flex-col">
-      <section aria-label={title} className="flex w-full flex-col gap-6 px-4 pt-6 pb-6 sm:px-sheet-pad">
+      <section
+        aria-label={title}
+        className="flex w-full flex-col gap-6 px-4 pt-6 pb-6 sm:px-sheet-pad"
+      >
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 flex-col gap-1.5">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              {step ? <Swatch shape={filled(step) ? "diamond" : "hollow"} size={18} tone={stepTone(step)} /> : <Swatch shape="dashed" size={14} colour="var(--color-text-tertiary)" />}
+              {step ? (
+                <Swatch
+                  shape={filled(step) ? "diamond" : "hollow"}
+                  size={18}
+                  tone={stepTone(step)}
+                />
+              ) : (
+                <Swatch shape="dashed" size={14} colour="var(--color-text-tertiary)" />
+              )}
               <h2 className="m-0 t-display text-ink">{title}</h2>
               {step && <Badge tone={stepTone(step)}>{STEP_WORDS[step]}</Badge>}
-              {row && <Badge outline>{row.channel === "pre-release" ? "Pre-release" : "Stable"}</Badge>}
+              {row && (
+                <Badge outline>{row.channel === "pre-release" ? "Pre-release" : "Stable"}</Badge>
+              )}
               {row && row.name === latest && <Badge outline>Latest</Badge>}
             </div>
             <p className="m-0 t-body text-ink-2">
-              {un ? `Commits on main since ${r.base ?? "the first commit"}` : `Tagged ${date(r.tag_time)} at ${clock(r.tag_time, 0)} UTC`}
-              {r.base && r.days_since_base !== null && !un && <span className="text-ink-3"> · {many(r.days_since_base, "day", "days")} after {r.base}</span>}
-              {row?.commit && <span className="t-mono text-ink-3"> · {row.commit.slice(0, 7)}</span>}
+              {un
+                ? `Commits on main since ${r.base ?? "the first commit"}`
+                : `Tagged ${date(r.tag_time)} at ${clock(r.tag_time, 0)} UTC`}
+              {r.base && r.days_since_base !== null && !un && (
+                <span className="text-ink-3">
+                  {" "}
+                  · {many(r.days_since_base, "day", "days")} after {r.base}
+                </span>
+              )}
+              {row?.commit && (
+                <span className="t-mono text-ink-3"> · {row.commit.slice(0, 7)}</span>
+              )}
             </p>
           </div>
           <div className="flex items-center gap-2">
-            {(github?.url || (repo && !un)) && <Button icon={GitHubMark} label="The release on GitHub" href={github?.url ?? `https://github.com/${repo?.owner}/${repo?.name}/releases/tag/${encodeURIComponent(r.tag)}`} external variant="ghost" />}
+            {(github?.url || (repo && !un)) && (
+              <Button
+                icon={GitHubMark}
+                label="The release on GitHub"
+                href={
+                  github?.url ??
+                  `https://github.com/${repo?.owner}/${repo?.name}/releases/tag/${encodeURIComponent(r.tag)}`
+                }
+                external
+                variant="ghost"
+              />
+            )}
             <CopyNotes text={r.notes} />
           </div>
         </div>
         <div className="flex flex-col gap-4 sm:flex-row sm:gap-0">
-          <Reading label="Commits" value={grouped(r.commits)} sub={`from ${many(people, "person", "people")}`} />
+          <Reading
+            label="Commits"
+            value={grouped(r.commits)}
+            sub={`from ${many(people, "person", "people")}`}
+          />
           <RuleV className="mx-6 sm:block" />
-          <Reading label="Changes" value={many(r.files, "file", "files")} sub={r.lines_added !== null && r.lines_removed !== null ? `${compact(r.lines_added)} lines added, ${compact(r.lines_removed)} removed` : (r.lines_note ?? "lines not counted")} />
+          <Reading
+            label="Changes"
+            value={many(r.files, "file", "files")}
+            sub={
+              r.lines_added !== null && r.lines_removed !== null
+                ? `${compact(r.lines_added)} lines added, ${compact(r.lines_removed)} removed`
+                : (r.lines_note ?? "lines not counted")
+            }
+          />
           <RuleV className="mx-6 sm:block" />
-          <Reading label="Waited" value={r.wait_median_days === null ? "–" : waitWords(r.wait_median_days * 86_400)} sub={r.wait_p90_days !== null ? `median, ${waitWords(r.wait_p90_days * 86_400)} at p90` : "median"} />
+          <Reading
+            label="Waited"
+            value={r.wait_median_days === null ? "–" : waitWords(r.wait_median_days * 86_400)}
+            sub={
+              r.wait_p90_days !== null
+                ? `median, ${waitWords(r.wait_p90_days * 86_400)} at p90`
+                : "median"
+            }
+          />
           <RuleV className="mx-6 sm:block" />
-          <Reading label="Pull requests" value={grouped(r.pulls.length)} sub="named in its commits" />
+          <Reading
+            label="Pull requests"
+            value={grouped(r.pulls.length)}
+            sub="named in its commits"
+          />
           <RuleV className="mx-6 sm:block" />
-          <Reading label="Breaking" value={many(r.breaking, "commit", "commits")} sub={r.reverts > 0 ? `and ${many(r.reverts, "revert", "reverts")}` : "and no reverts"} />
+          <Reading
+            label="Breaking"
+            value={many(r.breaking, "commit", "commits")}
+            sub={r.reverts > 0 ? `and ${many(r.reverts, "revert", "reverts")}` : "and no reverts"}
+          />
         </div>
       </section>
       <RuleH />
@@ -118,28 +258,81 @@ function Loaded({ go, tag, row, params, releases }: { go: ScreenProps["go"]; tag
           <Ledger
             label="Commits"
             figure={grouped(r.commits)}
-            below={previous ? <Delta value={r.commits - previous.commits} against={`on ${previous.name}, the last ${STEP_WORDS[stepOf(previous)].toLowerCase()}`} /> : undefined}
+            below={
+              previous ? (
+                <Delta
+                  value={r.commits - previous.commits}
+                  against={`on ${previous.name}, the last ${STEP_WORDS[stepOf(previous)].toLowerCase()}`}
+                />
+              ) : undefined
+            }
             rows={[
-              { label: "People", value: grouped(people), aux: firsts > 0 ? `${grouped(firsts)} first time` : undefined },
+              {
+                label: "People",
+                value: grouped(people),
+                aux: firsts > 0 ? `${grouped(firsts)} first time` : undefined,
+              },
               { label: "Areas", value: grouped(areas) },
               { label: "Files", value: grouped(r.files) },
               { label: "Pull requests", value: grouped(r.pulls.length) },
-              { label: "Bots", value: grouped(r.bots.length), aux: r.bots.length > 0 ? "counted apart" : undefined },
+              {
+                label: "Bots",
+                value: grouped(r.bots.length),
+                aux: r.bots.length > 0 ? "counted apart" : undefined,
+              },
             ]}
           />
         }
-        head={<SecHead title="What went in" sub={`The release building up ${r.base ? `from ${r.base}` : "from the first commit"} to ${un ? "now" : "the tag"}: commits as they reached main, by Commit Kind.`} />}
+        head={
+          <SecHead
+            title="What went in"
+            sub={`The release building up ${r.base ? `from ${r.base}` : "from the first commit"} to ${un ? "now" : "the tag"}: commits as they reached main, by Commit Kind.`}
+          />
+        }
         chart={
           points.length > 1 ? (
-            <BuildUp points={points} kinds={kinds} start={r.base ? `from ${r.base}, ${shortDate(r.base_time ?? 0)}` : "from the first commit"} end={un ? "now" : `${r.tag}, ${shortDate(r.tag_time)}`} marks={marks} />
+            <BuildUp
+              points={points}
+              kinds={kinds}
+              start={
+                r.base ? `from ${r.base}, ${shortDate(r.base_time ?? 0)}` : "from the first commit"
+              }
+              end={un ? "now" : `${r.tag}, ${shortDate(r.tag_time)}`}
+              marks={marks}
+            />
           ) : r.build_up === undefined ? (
-            <SectionState title="The build-up shows after the next Build" text="This Report was read before releases kept their days." minHeight={220} />
+            <SectionState
+              title="The build-up shows after the next Build"
+              text="This Report was read before releases kept their days."
+              minHeight={220}
+            />
           ) : (
-            <SectionState title="It all landed on one day" text={`${many(r.commits, "commit", "commits")}, nothing to build up.`} minHeight={220} />
+            <SectionState
+              title="It all landed on one day"
+              text={`${many(r.commits, "commit", "commits")}, nothing to build up.`}
+              minHeight={220}
+            />
           )
         }
-        foot={<Legend items={r.kinds.filter((k) => k.commits > 0).map((k) => ({ label: `${kindOf(k.kind).label} ${grouped(k.commits)}`, tone: kindOf(k.kind).tone }))} />}
-        footRight={r.wait_median_days !== null ? <Fact label="Half waited under" value={waitWords(r.wait_median_days * 86_400)} aux={un ? "so far" : "for the tag"} /> : undefined}
+        foot={
+          <Legend
+            items={r.kinds
+              .filter((k) => k.commits > 0)
+              .map((k) => ({
+                label: `${kindOf(k.kind).label} ${grouped(k.commits)}`,
+                tone: kindOf(k.kind).tone,
+              }))}
+          />
+        }
+        footRight={
+          r.wait_median_days !== null ? (
+            <Fact
+              label="Half waited under"
+              value={waitWords(r.wait_median_days * 86_400)}
+              aux={un ? "so far" : "for the tag"}
+            />
+          ) : undefined
+        }
       />
       <Section label="Notes, people and Areas" last>
         <Columns>
@@ -147,7 +340,10 @@ function Loaded({ go, tag, row, params, releases }: { go: ScreenProps["go"]; tag
             <Notes release={r} />
           </Col>
           <Col className="gap-10">
-            <People release={r} onPerson={(id) => go({ screen: "people", id, tab: undefined, tag: undefined })} />
+            <People
+              release={r}
+              onPerson={(id) => go({ screen: "people", id, tab: undefined, tag: undefined })}
+            />
             <Areas release={r} total={areas} />
           </Col>
         </Columns>
@@ -175,33 +371,79 @@ function Reading({ label, value, sub }: { label: string; value: string; sub: str
 function Notes({ release }: { release: ReleaseReport }) {
   const groups = notesOf(release.notes);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const by = release.notes_by === "kind" ? "Commit Kind" : release.notes_by === "scope" ? "Commit Scope" : "Area";
+  const by =
+    release.notes_by === "kind"
+      ? "Commit Kind"
+      : release.notes_by === "scope"
+        ? "Commit Scope"
+        : "Area";
   return (
     <div className="flex flex-col gap-4">
-      <SecHead title="Notes" sub={`The release notes, written from the commits and grouped by ${by}.`} />
+      <SecHead
+        title="Notes"
+        sub={`The release notes, written from the commits and grouped by ${by}.`}
+      />
       {groups.length === 0 ? (
-        <SectionState title="No notes" text={release.why_empty ?? "No commit in this release."} minHeight={160} />
+        <SectionState
+          title="No notes"
+          text={release.why_empty ?? "No commit in this release."}
+          minHeight={160}
+        />
       ) : (
         groups.map((g) => {
           const full = open.has(g.title);
           const shown = full ? g.items : g.items.slice(0, NOTES_SHOWN);
-          const k = kindOf(Object.entries({ Features: "features", Fixes: "fixes", Performance: "performance", Documentation: "docs", Docs: "docs", Refactors: "refactors", Tests: "tests", Style: "style", "Build and CI": "build and CI", Chores: "chores", Reverts: "reverts" }).find(([t]) => g.title.startsWith(t))?.[1] ?? "other");
+          const k = kindOf(
+            Object.entries({
+              Features: "features",
+              Fixes: "fixes",
+              Performance: "performance",
+              Documentation: "docs",
+              Docs: "docs",
+              Refactors: "refactors",
+              Tests: "tests",
+              Style: "style",
+              "Build and CI": "build and CI",
+              Chores: "chores",
+              Reverts: "reverts",
+            }).find(([t]) => g.title.startsWith(t))?.[1] ?? "other",
+          );
           return (
             <div key={g.title} className="flex flex-col">
               <div className="flex h-8 items-center gap-2">
-                {release.notes_by === "kind" || /^Breaking/.test(g.title) ? <Swatch tone={/^Breaking/.test(g.title) ? "gone" : k.tone} /> : null}
-                <span className={cx("t-body-m text-ink", release.notes_by === "scope" && !/^Breaking/.test(g.title) && "t-mono-m")}>{g.title}</span>
-                <span className="inline-flex h-[18px] items-center rounded-full bg-hover px-1.5 text-[11px] font-medium text-ink-3 tabular-nums">{g.items.length}</span>
+                {release.notes_by === "kind" || /^Breaking/.test(g.title) ? (
+                  <Swatch tone={/^Breaking/.test(g.title) ? "gone" : k.tone} />
+                ) : null}
+                <span
+                  className={cx(
+                    "t-body-m text-ink",
+                    release.notes_by === "scope" && !/^Breaking/.test(g.title) && "t-mono-m",
+                  )}
+                >
+                  {g.title}
+                </span>
+                <span className="inline-flex h-[18px] items-center rounded-full bg-hover px-1.5 text-[11px] font-medium text-ink-3 tabular-nums">
+                  {g.items.length}
+                </span>
                 <span aria-hidden className="ms-2 h-px flex-1 bg-rule" />
               </div>
               {shown.map((n, i) => (
                 <div key={i} className="flex min-h-8 items-center gap-2.5">
                   <span className="min-w-0 flex-1 t-body text-ink">{n.text}</span>
-                  {n.pull !== null && <span className="t-small text-ink-3 tabular-nums">#{n.pull}</span>}
+                  {n.pull !== null && (
+                    <span className="t-small text-ink-3 tabular-nums">#{n.pull}</span>
+                  )}
                 </div>
               ))}
               {g.items.length > NOTES_SHOWN && (
-                <button type="button" onClick={() => setOpen((s) => new Set(s).add(g.title))} className={cx("plain-button h-7 self-start t-small text-ink-3 hover:text-ink", full && "hidden")}>
+                <button
+                  type="button"
+                  onClick={() => setOpen((s) => new Set(s).add(g.title))}
+                  className={cx(
+                    "plain-button h-7 self-start t-small text-ink-3 hover:text-ink",
+                    full && "hidden",
+                  )}
+                >
                   {grouped(g.items.length - NOTES_SHOWN)} more
                 </button>
               )}
@@ -209,7 +451,11 @@ function Notes({ release }: { release: ReleaseReport }) {
           );
         })
       )}
-      {release.notes_left > 0 && <p className="m-0 t-small text-ink-3">{grouped(release.notes_left)} more commits are left out past the notes’ cap.</p>}
+      {release.notes_left > 0 && (
+        <p className="m-0 t-small text-ink-3">
+          {grouped(release.notes_left)} more commits are left out past the notes’ cap.
+        </p>
+      )}
     </div>
   );
 }
@@ -222,26 +468,49 @@ function People({ release, onPerson }: { release: ReleaseReport; onPerson: (id: 
     <div className="flex flex-col gap-3">
       <SecHead title="People" sub="Who made it, with their lines." />
       {list.length === 0 ? (
-        <SectionState icon={Users} title="Only bots" text="No person made a commit in this release." minHeight={120} />
+        <SectionState
+          icon={Users}
+          title="Only bots"
+          text="No person made a commit in this release."
+          minHeight={120}
+        />
       ) : (
         <Rows>
           {list.map((p) => (
-            <button key={p.person.id} type="button" onClick={() => onPerson(p.person.id)} className="plain-button row-hover flex h-[37px] w-full items-center gap-3 rounded-md px-2 text-start">
+            <button
+              key={p.person.id}
+              type="button"
+              onClick={() => onPerson(p.person.id)}
+              className="plain-button row-hover flex h-[37px] w-full items-center gap-3 rounded-md px-2 text-start"
+            >
               <span className="flex min-w-0 flex-1 items-center gap-2">
                 <Avatar login={p.person.login} name={p.person.name} size={20} />
                 <span className="truncate t-body text-ink">{p.person.name}</span>
               </span>
               <Meter value={p.commits} max={max} width={72} className="hidden sm:block" />
-              <span className="w-8 text-end t-body-m text-ink tabular-nums">{grouped(p.commits)}</span>
-              <span className="hidden w-[84px] justify-end sm:flex">{p.lines_added !== null ? <Signed added={p.lines_added} removed={p.lines_removed} short /> : null}</span>
+              <span className="w-8 text-end t-body-m text-ink tabular-nums">
+                {grouped(p.commits)}
+              </span>
+              <span className="hidden w-[84px] justify-end sm:flex">
+                {p.lines_added !== null ? (
+                  <Signed added={p.lines_added} removed={p.lines_removed} short />
+                ) : null}
+              </span>
             </button>
           ))}
         </Rows>
       )}
       {rest.length > 0 && (
         <p className="m-0 px-2 t-small text-ink-3">
-          {many(rest.length, "more person", "more people")} made {many(rest.reduce((s, p) => s + p.commits, 0), "commit", "commits")}
-          {rest.some((p) => p.first_time) ? `, ${grouped(rest.filter((p) => p.first_time).length)} of them for the first time` : ""}
+          {many(rest.length, "more person", "more people")} made{" "}
+          {many(
+            rest.reduce((s, p) => s + p.commits, 0),
+            "commit",
+            "commits",
+          )}
+          {rest.some((p) => p.first_time)
+            ? `, ${grouped(rest.filter((p) => p.first_time).length)} of them for the first time`
+            : ""}
         </p>
       )}
     </div>
@@ -259,15 +528,29 @@ function Areas({ release, total }: { release: ReleaseReport; total: number }) {
         <Rows>
           {release.areas.slice(0, 8).map((a) => (
             <div key={a.folder} className="flex h-[37px] items-center gap-3 px-2">
-              <span className="min-w-0 flex-1">{a.folder === "" ? <span className="t-body text-ink">the root</span> : <AreaCell path={a.folder} />}</span>
-              <span className="w-16 text-end t-small text-ink-3 tabular-nums">{many(a.files, "file", "files")}</span>
+              <span className="min-w-0 flex-1">
+                {a.folder === "" ? (
+                  <span className="t-body text-ink">the root</span>
+                ) : (
+                  <AreaCell path={a.folder} />
+                )}
+              </span>
+              <span className="w-16 text-end t-small text-ink-3 tabular-nums">
+                {many(a.files, "file", "files")}
+              </span>
               <Meter value={a.commits} max={max} width={72} />
-              <span className="w-8 text-end t-body-m text-ink tabular-nums">{grouped(a.commits)}</span>
+              <span className="w-8 text-end t-body-m text-ink tabular-nums">
+                {grouped(a.commits)}
+              </span>
             </div>
           ))}
         </Rows>
       )}
-      {total > Math.min(8, release.areas.length) && <p className="m-0 px-2 t-small text-ink-3">{grouped(total - Math.min(8, release.areas.length))} more Areas</p>}
+      {total > Math.min(8, release.areas.length) && (
+        <p className="m-0 px-2 t-small text-ink-3">
+          {grouped(total - Math.min(8, release.areas.length))} more Areas
+        </p>
+      )}
     </div>
   );
 }
@@ -317,4 +600,3 @@ export function ReleaseSkeleton() {
     </div>
   );
 }
-

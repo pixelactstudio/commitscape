@@ -5,7 +5,10 @@ export function useLeading<T>(fn: (value: T) => void, ms: number): (value: T) =>
   useLayoutEffect(() => {
     latest.current = fn;
   });
-  const state = useRef<{ timer: ReturnType<typeof setTimeout> | null; pending: { value: T } | null }>({
+  const state = useRef<{
+    timer: ReturnType<typeof setTimeout> | null;
+    pending: { value: T } | null;
+  }>({
     timer: null,
     pending: null,
   });

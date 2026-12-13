@@ -22,18 +22,36 @@ export async function isHidden(deps: Pick<Deps, "db">, login: string): Promise<b
 }
 
 /** Keeps a person's own choices: staying out of comparisons, and naming their private work on their Profile. */
-export async function saveChoices(deps: Pick<Deps, "db">, userId: string, login: string, choices: { hidden?: boolean; namePrivate?: boolean }): Promise<{ hidden: boolean; namePrivate: boolean }> {
+export async function saveChoices(
+  deps: Pick<Deps, "db">,
+  userId: string,
+  login: string,
+  choices: { hidden?: boolean; namePrivate?: boolean },
+): Promise<{ hidden: boolean; namePrivate: boolean }> {
   const key = login.toLowerCase();
-  const values = { login: key, userId, hidden: choices.hidden ?? false, namePrivate: choices.namePrivate ?? false, updatedAt: Math.floor(Date.now() / 1000) };
+  const values = {
+    login: key,
+    userId,
+    hidden: choices.hidden ?? false,
+    namePrivate: choices.namePrivate ?? false,
+    updatedAt: Math.floor(Date.now() / 1000),
+  };
   const set: Partial<typeof values> = { userId, updatedAt: values.updatedAt };
   if (choices.hidden !== undefined) set.hidden = choices.hidden;
   if (choices.namePrivate !== undefined) set.namePrivate = choices.namePrivate;
-  const [row] = await deps.db.insert(people).values(values).onConflictDoUpdate({ target: people.login, set }).returning();
+  const [row] = await deps.db
+    .insert(people)
+    .values(values)
+    .onConflictDoUpdate({ target: people.login, set })
+    .returning();
   return { hidden: row?.hidden ?? false, namePrivate: row?.namePrivate ?? false };
 }
 
 /** A person's own choices. */
-export async function choicesOf(deps: Pick<Deps, "db">, login: string): Promise<{ hidden: boolean; namePrivate: boolean }> {
+export async function choicesOf(
+  deps: Pick<Deps, "db">,
+  login: string,
+): Promise<{ hidden: boolean; namePrivate: boolean }> {
   const [row] = await deps.db.select().from(people).where(eq(people.login, login.toLowerCase()));
   return { hidden: row?.hidden ?? false, namePrivate: row?.namePrivate ?? false };
 }

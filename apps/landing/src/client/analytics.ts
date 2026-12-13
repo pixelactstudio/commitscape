@@ -1,5 +1,16 @@
 import type { CaptureResult, CapturedNetworkRequest, PostHog } from "posthog-js";
-import { consentCookie, eventAllowed, featuresAt, levelOf, MASKED_TEXT, regionById, sharedCookieDomain, type Choice, type Level, type Region } from "@commitscape/data/analytics";
+import {
+  consentCookie,
+  eventAllowed,
+  featuresAt,
+  levelOf,
+  MASKED_TEXT,
+  regionById,
+  sharedCookieDomain,
+  type Choice,
+  type Level,
+  type Region,
+} from "@commitscape/data/analytics";
 import { INGEST } from "@commitscape/data/posthog";
 import { APP_URL } from "../env";
 import { SETTINGS_GLOBAL, type LandingSettings } from "../settings";
@@ -28,15 +39,23 @@ function gate(e: CaptureResult | null): CaptureResult | null {
 
 function scrub(r: CapturedNetworkRequest): CapturedNetworkRequest | null {
   if (r.name.includes(`${INGEST}/`)) return null;
-  const keep = (h: CapturedNetworkRequest["requestHeaders"]) => h && Object.fromEntries(Object.entries(h).filter(([name]) => !SECRET_HEADER.test(name)));
-  return { ...r, requestHeaders: keep(r.requestHeaders), responseHeaders: keep(r.responseHeaders), requestBody: null, responseBody: null };
+  const keep = (h: CapturedNetworkRequest["requestHeaders"]) =>
+    h && Object.fromEntries(Object.entries(h).filter(([name]) => !SECRET_HEADER.test(name)));
+  return {
+    ...r,
+    requestHeaders: keep(r.requestHeaders),
+    responseHeaders: keep(r.responseHeaders),
+    requestBody: null,
+    responseBody: null,
+  };
 }
 
 function apply(next: Level): void {
   level = next;
   if (!client) return;
   if (next === "full") {
-    if (client.get_explicit_consent_status() !== "granted") client.opt_in_capturing({ captureEventName: false });
+    if (client.get_explicit_consent_status() !== "granted")
+      client.opt_in_capturing({ captureEventName: false });
   } else if (client.get_explicit_consent_status() === "granted") client.opt_out_capturing();
 }
 
@@ -49,7 +68,11 @@ export function track(event: string, properties: Moment = {}): void {
 function choose(choice: Choice, banner: HTMLElement): void {
   if (!region) return;
   const secure = window.location.protocol === "https:";
-  document.cookie = consentCookie(choice, sharedCookieDomain(window.location.hostname, new URL(APP_URL).hostname), secure);
+  document.cookie = consentCookie(
+    choice,
+    sharedCookieDomain(window.location.hostname, new URL(APP_URL).hostname),
+    secure,
+  );
   apply(levelOf(region, choice, false));
   track("analytics choice made", { choice, region: region.id });
   banner.hidden = true;
@@ -62,7 +85,8 @@ function showBanner(): void {
     w.hidden = w.dataset.consentWords !== region?.before;
   });
   banner.addEventListener("click", (e) => {
-    const choice = (e.target as Element).closest<HTMLElement>("[data-consent-choice]")?.dataset.consentChoice;
+    const choice = (e.target as Element).closest<HTMLElement>("[data-consent-choice]")?.dataset
+      .consentChoice;
     if (choice === "all" || choice === "basic") choose(choice, banner);
   });
   banner.hidden = false;
@@ -90,7 +114,10 @@ export async function startAnalytics(): Promise<void> {
     rageclick: can.has("rageclicks"),
     capture_dead_clicks: can.has("deadclicks"),
     capture_heatmaps: can.has("heatmaps"),
-    capture_performance: { web_vitals: can.has("webVitals"), network_timing: can.has("replayNetwork") },
+    capture_performance: {
+      web_vitals: can.has("webVitals"),
+      network_timing: can.has("replayNetwork"),
+    },
     capture_exceptions: false,
     disable_session_recording: !can.has("replay"),
     enable_recording_console_log: can.has("replayConsole"),

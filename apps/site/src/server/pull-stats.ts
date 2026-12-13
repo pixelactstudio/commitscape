@@ -1,6 +1,14 @@
 import "@tanstack/react-start/server-only";
 import { sql, type SQL } from "drizzle-orm";
-import { PULL_SIZES, PULL_STALE_DAYS, PULL_WAIT_BUCKETS, type PullSize, type PullSpan, type PullStats, type PullStatsAsk } from "@commitscape/data";
+import {
+  PULL_SIZES,
+  PULL_STALE_DAYS,
+  PULL_WAIT_BUCKETS,
+  type PullSize,
+  type PullSpan,
+  type PullStats,
+  type PullStatsAsk,
+} from "@commitscape/data";
 import { now, schema } from "@commitscape/server";
 import { closedOn, DAY, rowsOf, spanOf } from "./pulls";
 import { readable, type Deps, type Viewer } from "./repos";
@@ -14,9 +22,15 @@ const HOUR = 3600;
 const num = (v: unknown): number => (v === null || v === undefined ? 0 : Number(v));
 const maybe = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 
-const inSpan = (column: SQL, span: PullSpan): SQL => (span.since === null ? sql`${column} <= ${span.until}` : sql`${column} between ${span.since} and ${span.until}`);
+const inSpan = (column: SQL, span: PullSpan): SQL =>
+  span.since === null
+    ? sql`${column} <= ${span.until}`
+    : sql`${column} between ${span.since} and ${span.until}`;
 
-const waitCase = (column: string) => sql.raw(`CASE ${PULL_WAIT_BUCKETS.map((b, i) => (b.under === null ? `ELSE ${i}` : `WHEN ${column} < ${b.under} THEN ${i}`)).join(" ")} END`);
+const waitCase = (column: string) =>
+  sql.raw(
+    `CASE ${PULL_WAIT_BUCKETS.map((b, i) => (b.under === null ? `ELSE ${i}` : `WHEN ${column} < ${b.under} THEN ${i}`)).join(" ")} END`,
+  );
 
 const bucketsOf = (rows: { b: number | string; n: number | string }[]): number[] => {
   const out = PULL_WAIT_BUCKETS.map(() => 0);
@@ -24,7 +38,9 @@ const bucketsOf = (rows: { b: number | string; n: number | string }[]): number[]
   return out;
 };
 
-const sizeCase = sql.raw(`CASE ${PULL_SIZES.map((s) => (s.under === null ? `ELSE '${s.id}'` : `WHEN (additions + deletions) < ${s.under} THEN '${s.id}'`)).join(" ")} END`);
+const sizeCase = sql.raw(
+  `CASE ${PULL_SIZES.map((s) => (s.under === null ? `ELSE '${s.id}'` : `WHEN (additions + deletions) < ${s.under} THEN '${s.id}'`)).join(" ")} END`,
+);
 
 function periodStart(at: number, unit: "week" | "month"): number {
   const d = new Date(at * 1000);
@@ -40,7 +56,14 @@ const nextStart = (at: number, unit: "week" | "month"): number => {
 };
 
 /** Adds up a repository's pull requests over the Window in SQL: counts, time to merge and to first review, backlog, throughput, sizes and reviewers. */
-export async function pullStats(deps: Deps, viewer: Viewer, owner: string, name: string, ask: PullStatsAsk = {}, at: number = now()): Promise<PullStats> {
+export async function pullStats(
+  deps: Deps,
+  viewer: Viewer,
+  owner: string,
+  name: string,
+  ask: PullStatsAsk = {},
+  at: number = now(),
+): Promise<PullStats> {
   const row = await readable(deps, viewer, owner, name);
   const span = spanOf(ask, at);
   const repo = sql`${pullRequests.repoId} = ${row.id}`;
@@ -51,12 +74,33 @@ export async function pullStats(deps: Deps, viewer: Viewer, owner: string, name:
   const firsts = sql`(select repo_id, number, min(first_at) as first_at from ${pullReviews} where repo_id = ${row.id} group by repo_id, number)`;
   const days = span.since === null ? Infinity : (span.until - span.since) / DAY;
   const unit: "week" | "month" = days <= WEEKLY_UNDER ? "week" : "month";
-  const trunc = (column: SQL) => sql`extract(epoch from date_trunc(${sql.raw(`'${unit}'`)}, to_timestamp(${column}) at time zone 'UTC'))::bigint`;
+  const trunc = (column: SQL) =>
+    sql`extract(epoch from date_trunc(${sql.raw(`'${unit}'`)}, to_timestamp(${column}) at time zone 'UTC'))::bigint`;
   const series = (on: SQL, column: SQL) =>
-    deps.db.execute(sql`select ${trunc(column)} as m, count(*)::int as n from ${pullRequests} where ${repo} and ${on} group by 1`);
+    deps.db.execute(
+      sql`select ${trunc(column)} as m, count(*)::int as n from ${pullRequests} where ${repo} and ${on} group by 1`,
+    );
 
-  const before: PullSpan | null = span.since === null ? null : { since: span.since - (span.until - span.since), until: span.since - 1 };
-  const [totals, counted, merging, reviewing, unreviewed, opens, merges, closes, sizes, reviewers, mergeBuckets, reviewBuckets, earlier, reviewersAll] = await Promise.all([
+  const before: PullSpan | null =
+    span.since === null
+      ? null
+      : { since: span.since - (span.until - span.since), until: span.since - 1 };
+  const [
+    totals,
+    counted,
+    merging,
+    reviewing,
+    unreviewed,
+    opens,
+    merges,
+    closes,
+    sizes,
+    reviewers,
+    mergeBuckets,
+    reviewBuckets,
+    earlier,
+    reviewersAll,
+  ] = await Promise.all([
     deps.db.execute(sql`
       select count(*)::int as total, (count(*) filter (where changed_files is null))::int as unread,
         (count(*) filter (where state = 'OPEN'))::int as open, (count(*) filter (where ${stale}))::int as idle
@@ -97,7 +141,9 @@ export async function pullStats(deps: Deps, viewer: Viewer, owner: string, name:
       from ${pullReviews} r join ${pullRequests} p on p.repo_id = r.repo_id and p.number = r.number
       where r.repo_id = ${row.id} and ${inSpan(sql`r.first_at`, span)}
       group by r.reviewer order by pulls desc, reviews desc, login limit ${REVIEWERS_SHOWN}`),
-    deps.db.execute(sql`select ${waitCase("merged_at - created_at")} as b, count(*)::int as n from ${pullRequests} where ${repo} and ${mergedIn} group by 1`),
+    deps.db.execute(
+      sql`select ${waitCase("merged_at - created_at")} as b, count(*)::int as n from ${pullRequests} where ${repo} and ${mergedIn} group by 1`,
+    ),
     deps.db.execute(sql`
       select ${waitCase("greatest(f.first_at - p.created_at, 0)")} as b, count(*)::int as n
       from ${pullRequests} p join ${firsts} f on f.repo_id = p.repo_id and f.number = p.number
@@ -118,11 +164,14 @@ export async function pullStats(deps: Deps, viewer: Viewer, owner: string, name:
   const f = rowsOf<Record<string, unknown>>(reviewing)[0] ?? {};
   const u = rowsOf<Record<string, unknown>>(unreviewed)[0] ?? {};
 
-  const found = [opens, merges, closes].map((r) => rowsOf<{ m: number | string; n: number }>(r).map((x) => ({ m: Number(x.m), n: num(x.n) })));
+  const found = [opens, merges, closes].map((r) =>
+    rowsOf<{ m: number | string; n: number }>(r).map((x) => ({ m: Number(x.m), n: num(x.n) })),
+  );
   const every = found.flat();
   let months: PullStats["months"] = null;
   if (every.length > 0) {
-    const first = span.since === null ? Math.min(...every.map((x) => x.m)) : periodStart(span.since, unit);
+    const first =
+      span.since === null ? Math.min(...every.map((x) => x.m)) : periodStart(span.since, unit);
     const last = periodStart(Math.max(span.until, ...every.map((x) => x.m)), unit);
     const starts: number[] = [];
     for (let s = first; s <= last && starts.length < 2000; s = nextStart(s, unit)) starts.push(s);
@@ -132,10 +181,24 @@ export async function pullStats(deps: Deps, viewer: Viewer, owner: string, name:
       for (const x of list) out[at.get(x.m) ?? -1] = (out[at.get(x.m) ?? -1] ?? 0) + x.n;
       return out;
     };
-    months = { unit, from: first, opened: dense(found[0] ?? []), merged: dense(found[1] ?? []), closed: dense(found[2] ?? []) };
+    months = {
+      unit,
+      from: first,
+      opened: dense(found[0] ?? []),
+      merged: dense(found[1] ?? []),
+      closed: dense(found[2] ?? []),
+    };
   }
 
-  const bySize = new Map(rowsOf<{ size: PullSize; opened: number; merged: number; closed: number; merge_median: number | string | null }>(sizes).map((x) => [x.size, x]));
+  const bySize = new Map(
+    rowsOf<{
+      size: PullSize;
+      opened: number;
+      merged: number;
+      closed: number;
+      merge_median: number | string | null;
+    }>(sizes).map((x) => [x.size, x]),
+  );
   const everyone = rowsOf<Record<string, unknown>>(reviewersAll)[0] ?? {};
   return {
     span,
@@ -146,12 +209,41 @@ export async function pullStats(deps: Deps, viewer: Viewer, owner: string, name:
     closed: num(c.closed),
     open: num(t.open),
     idle: num(t.idle),
-    mergeTime: { n: num(m.n), median: maybe(m.median), p90: maybe(m.p90), bands: [num(m.b0), num(m.b1), num(m.b2), num(m.b3), num(m.b4)], buckets: bucketsOf(rowsOf(mergeBuckets)), before: earlier === null ? null : maybe(rowsOf<Record<string, unknown>>(earlier)[0]?.median) },
-    firstReview: { n: num(f.n), of: num(f.of), median: maybe(f.median), p90: maybe(f.p90), buckets: bucketsOf(rowsOf(reviewBuckets)) },
+    mergeTime: {
+      n: num(m.n),
+      median: maybe(m.median),
+      p90: maybe(m.p90),
+      bands: [num(m.b0), num(m.b1), num(m.b2), num(m.b3), num(m.b4)],
+      buckets: bucketsOf(rowsOf(mergeBuckets)),
+      before: earlier === null ? null : maybe(rowsOf<Record<string, unknown>>(earlier)[0]?.median),
+    },
+    firstReview: {
+      n: num(f.n),
+      of: num(f.of),
+      median: maybe(f.median),
+      p90: maybe(f.p90),
+      buckets: bucketsOf(rowsOf(reviewBuckets)),
+    },
     unreviewed: { n: num(u.n), of: num(u.of) },
     months,
-    sizes: PULL_SIZES.map((s) => ({ size: s.id, opened: num(bySize.get(s.id)?.opened), merged: num(bySize.get(s.id)?.merged), closed: num(bySize.get(s.id)?.closed), mergeMedian: maybe(bySize.get(s.id)?.merge_median) })),
-    reviewers: rowsOf<{ login: string; pulls: number; reviews: number; median: number | string | null }>(reviewers).map((r) => ({ login: r.login, pulls: num(r.pulls), reviews: num(r.reviews), median: maybe(r.median) })),
+    sizes: PULL_SIZES.map((s) => ({
+      size: s.id,
+      opened: num(bySize.get(s.id)?.opened),
+      merged: num(bySize.get(s.id)?.merged),
+      closed: num(bySize.get(s.id)?.closed),
+      mergeMedian: maybe(bySize.get(s.id)?.merge_median),
+    })),
+    reviewers: rowsOf<{
+      login: string;
+      pulls: number;
+      reviews: number;
+      median: number | string | null;
+    }>(reviewers).map((r) => ({
+      login: r.login,
+      pulls: num(r.pulls),
+      reviews: num(r.reviews),
+      median: maybe(r.median),
+    })),
     reviewersTotal: { people: num(everyone.people), reviews: num(everyone.reviews) },
   };
 }

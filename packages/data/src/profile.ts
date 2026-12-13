@@ -43,9 +43,19 @@ export type ProfileYear = {
   top?: { repo: string; commits: number; private: boolean }[];
 };
 
-export type ProfileMonth = { month: string; contributions: number; prsMerged: number; prs?: { merged: number; open: number; closed: number } };
+export type ProfileMonth = {
+  month: string;
+  contributions: number;
+  prsMerged: number;
+  prs?: { merged: number; open: number; closed: number };
+};
 
-export type Partner = { login: string; avatar: string; reviewedTheirs: number; reviewedYours: number };
+export type Partner = {
+  login: string;
+  avatar: string;
+  reviewedTheirs: number;
+  reviewedYours: number;
+};
 
 export type ProfilePr = {
   repo: string;
@@ -94,7 +104,13 @@ export type Profile = {
   privateWork?: PrivateWork;
 };
 
-export type PrivateWork = { repositories: number; named: number; commits: number; prsMerged: number; reviews: number };
+export type PrivateWork = {
+  repositories: number;
+  named: number;
+  commits: number;
+  prsMerged: number;
+  reviews: number;
+};
 
 export type PrivateShow = "hidden" | "counts" | "named";
 
@@ -112,7 +128,11 @@ export type EngineRepo = {
   linesRemoved: number | null;
   first: number | null;
   last: number | null;
-  surviving: { status: "counting" | "counted" | "over_budget" | "not_counted" | "failed" | "stale"; lines: number | null; added: number | null };
+  surviving: {
+    status: "counting" | "counted" | "over_budget" | "not_counted" | "failed" | "stale";
+    lines: number | null;
+    added: number | null;
+  };
 };
 
 export type UnreadRepo = {
@@ -125,4 +145,10 @@ export type UnreadRepo = {
   canRead: boolean;
 };
 
-export type EngineView = { repos: EngineRepo[]; surviving: number | null; added: number | null; counting: number; unread?: UnreadRepo[] };
+export type EngineView = {
+  repos: EngineRepo[];
+  surviving: number | null;
+  added: number | null;
+  counting: number;
+  unread?: UnreadRepo[];
+};

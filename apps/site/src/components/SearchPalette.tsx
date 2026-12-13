@@ -6,13 +6,22 @@ import { CommandMenu, CommandMenuGroup, CommandMenuRow } from "@commitscape/ui/s
 import { useLookupSource, type Item } from "#/lib/lookup";
 
 /** The Site-wide search: people and repositories, recent visits, and a Versus with whoever is typed. */
-export function SearchPalette({ isOpen, onOpenChange }: { isOpen: boolean; onOpenChange: (open: boolean) => void }) {
+export function SearchPalette({
+  isOpen,
+  onOpenChange,
+}: {
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const navigate = useNavigate();
   const { user } = useRouteContext({ from: "__root__" });
   const source = useLookupSource(user?.login ?? null);
   const local = useRouterState({ select: (s) => /^\/(gh|s)\//.test(s.location.pathname) });
   const [query, setQuery] = useState("");
-  const [result, setResult] = useState<{ asked: string | null; items: Item[] }>({ asked: null, items: [] });
+  const [result, setResult] = useState<{ asked: string | null; items: Item[] }>({
+    asked: null,
+    items: [],
+  });
   const ticket = useRef(0);
   const asked = query.trim();
   const items = result.items;
@@ -26,7 +35,9 @@ export function SearchPalette({ isOpen, onOpenChange }: { isOpen: boolean; onOpe
   useEffect(() => {
     if (local) return;
     const down = (e: KeyboardEvent) => {
-      const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName));
+      const typing =
+        e.target instanceof HTMLElement &&
+        (e.target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName));
       if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !typing)) {
         e.preventDefault();
         onOpenChange(true);
@@ -68,7 +79,11 @@ export function SearchPalette({ isOpen, onOpenChange }: { isOpen: boolean; onOpe
         if (to) void navigate({ to: to as "/" });
       }}
       loading={loading && items.length === 0}
-      empty={asked ? "Nobody by that name. Try a GitHub username, or owner/repo." : "Type a GitHub username, or owner/repo."}
+      empty={
+        asked
+          ? "Nobody by that name. Try a GitHub username, or owner/repo."
+          : "Type a GitHub username, or owner/repo."
+      }
     >
       {groups.map(({ group, rows }) => (
         <CommandMenuGroup key={group} label={group}>
@@ -84,7 +99,10 @@ export function SearchPalette({ isOpen, onOpenChange }: { isOpen: boolean; onOpe
 function LookupItem({ item }: { item: Item }) {
   const a = item.auxiliaryData;
   const repo = a?.icon === "repo";
-  const lead = a?.icon === "versus" ? undefined : a?.face ? <Face login={a.face} name={a.face} size={20} shape={repo ? "rounded" : "circle"} decorative /> : undefined;
+  const lead =
+    a?.icon === "versus" ? undefined : a?.face ? (
+      <Face login={a.face} name={a.face} size={20} shape={repo ? "rounded" : "circle"} decorative />
+    ) : undefined;
   const label = repo ? (
     <>
       <span className="font-normal text-ink-3">{item.label.split("/")[0]} / </span>
@@ -93,5 +111,13 @@ function LookupItem({ item }: { item: Item }) {
   ) : (
     item.label
   );
-  return <CommandMenuRow value={item.id} lead={lead} icon={a?.icon === "versus" ? Swords : Search} name={label} meta={a?.hint} />;
+  return (
+    <CommandMenuRow
+      value={item.id}
+      lead={lead}
+      icon={a?.icon === "versus" ? Swords : Search}
+      name={label}
+      meta={a?.hint}
+    />
+  );
 }

@@ -38,17 +38,15 @@ const pull = {
 async function setup() {
   const deps = await testDeps();
   const facts = { fullName: "acme/rocket", stars: 100, forks: 8, openIssues: 1 };
-  await deps.db
-    .insert(repositories)
-    .values({
-      id: "acme/rocket",
-      owner: "acme",
-      name: "rocket",
-      reportKey: reportPrefix("acme/rocket", "b1"),
-      reportAt: now(),
-      facts: JSON.stringify(facts),
-      factsAt: now(),
-    });
+  await deps.db.insert(repositories).values({
+    id: "acme/rocket",
+    owner: "acme",
+    name: "rocket",
+    reportKey: reportPrefix("acme/rocket", "b1"),
+    reportAt: now(),
+    facts: JSON.stringify(facts),
+    factsAt: now(),
+  });
   return deps;
 }
 
@@ -297,37 +295,31 @@ describe("GitHub's webhooks", () => {
 
   test("someone who revokes the App loses their stored tokens and anything they lent", async () => {
     const deps = await setup();
-    await deps.db
-      .insert(user)
-      .values({
-        id: "u1",
-        name: "Alice",
-        email: "a@example.com",
-        emailVerified: true,
-        login: "Alice",
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      });
-    await deps.db
-      .insert(account)
-      .values({
-        id: "a1",
-        accountId: "1",
-        providerId: "github",
-        userId: "u1",
-        accessToken: "x",
-        refreshToken: "y",
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      });
-    await deps.db
-      .insert(lentTokens)
-      .values({
-        repoId: "acme/rocket",
-        userId: "u1",
-        token: sealToken("s".repeat(32), "ghu_x"),
-        until: now() + 60,
-      });
+    await deps.db.insert(user).values({
+      id: "u1",
+      name: "Alice",
+      email: "a@example.com",
+      emailVerified: true,
+      login: "Alice",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await deps.db.insert(account).values({
+      id: "a1",
+      accountId: "1",
+      providerId: "github",
+      userId: "u1",
+      accessToken: "x",
+      refreshToken: "y",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await deps.db.insert(lentTokens).values({
+      repoId: "acme/rocket",
+      userId: "u1",
+      token: sealToken("s".repeat(32), "ghu_x"),
+      until: now() + 60,
+    });
     expect(
       await onWebhook(deps, "github_app_authorization", {
         action: "revoked",

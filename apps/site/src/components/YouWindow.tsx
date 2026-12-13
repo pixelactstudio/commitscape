@@ -12,7 +12,17 @@ export function YouWindow({ fallback = "1y", first }: { fallback?: YouSpan; firs
     <WindowControl
       spans={YOU_SPANS}
       value={span}
-      onChange={(v) => void navigate({ to: ".", search: ((s: Record<string, unknown>) => ({ ...s, w: v === fallback ? undefined : v })) as never, replace: true, resetScroll: false })}
+      onChange={(v) =>
+        void navigate({
+          to: ".",
+          search: ((s: Record<string, unknown>) => ({
+            ...s,
+            w: v === fallback ? undefined : v,
+          })) as never,
+          replace: true,
+          resetScroll: false,
+        })
+      }
       range={range ?? undefined}
     />
   );

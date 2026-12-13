@@ -28,14 +28,21 @@ export const getProfile = createServerFn({ method: "GET" })
     const viewer = profileViewer(request);
     const profile = await readProfile(profileDeps(), viewer, data.login);
     const s = await viewer.session();
-    siteAnalytics().capture("profile served", { userId: s?.userId ?? null, headers: request.headers }, { cold: profile.read.requests > 0, own: profile.scope === "self" }, data.login.toLowerCase());
+    siteAnalytics().capture(
+      "profile served",
+      { userId: s?.userId ?? null, headers: request.headers },
+      { cold: profile.read.requests > 0, own: profile.scope === "self" },
+      data.login.toLowerCase(),
+    );
     return withoutPrs(profile);
   });
 
 /** A person's whole Profile, their pull requests read too. */
 export const getFullProfile = createServerFn({ method: "GET" })
   .validator(person)
-  .handler(async ({ data }) => withoutPrs(await readProfile(profileDeps(), profileViewer(getRequest()), data.login, true)));
+  .handler(async ({ data }) =>
+    withoutPrs(await readProfile(profileDeps(), profileViewer(getRequest()), data.login, true)),
+  );
 
 /** What the engine knows of a person in the repositories the Site has built, and which of the repositories they committed to wait to be read. */
 export const getEngine = createServerFn({ method: "GET" })
@@ -43,14 +50,15 @@ export const getEngine = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const viewer = profileViewer(getRequest());
     const profile = await readProfile(profileDeps(), viewer, data.login).catch(() => null);
-    return profile ? survivalOf(deps(), viewer, data.login, profile.repositories) : engineOf(deps(), viewer, data.login);
+    return profile
+      ? survivalOf(deps(), viewer, data.login, profile.repositories)
+      : engineOf(deps(), viewer, data.login);
   });
 
 /** A person's Archetypes and Achievements. */
 export const getTraits = createServerFn({ method: "GET" })
   .validator(person)
   .handler(({ data }) => traitsOf(profileDeps(), profileViewer(getRequest()), data.login));
-
 
 /** A person's commits on one day, in the public repositories the Site has read. */
 export const getDayCommits = createServerFn({ method: "GET" })
@@ -67,5 +75,9 @@ export const getYouWindow = createServerFn({ method: "GET" })
     const github = profileDeps().github;
     const fallback = github.token ?? null;
     const used = token ?? fallback;
-    return youWindowOf(profile, data.span, used ? { api: github.api, token: used, fetcher: github.fetcher } : null);
+    return youWindowOf(
+      profile,
+      data.span,
+      used ? { api: github.api, token: used, fetcher: github.fetcher } : null,
+    );
   });

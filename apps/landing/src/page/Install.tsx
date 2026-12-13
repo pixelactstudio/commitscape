@@ -18,7 +18,8 @@ export function Install() {
             Any repository on your machine, one command
           </Reveal>
           <Reveal as="p" delay={STAGGER.loose} className="m-0 max-w-lg type-lead">
-            Run it in any git repository. It asks first, then uploads a Report locked with a key only its link holds, and opens it in your browser. The link expires within hours.
+            Run it in any git repository. It asks first, then uploads a Report locked with a key
+            only its link holds, and opens it in your browser. The link expires within hours.
           </Reveal>
           <Reveal delay={STAGGER.loose}>
             <InstallPicker />

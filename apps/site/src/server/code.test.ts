@@ -48,53 +48,47 @@ function answering({ endpoint, body }: Asked): unknown {
 async function stored() {
   const engine = fakeEngine(answering);
   const deps = await testDeps({ engine });
-  await deps.db
-    .insert(repositories)
-    .values({
-      id: "acme/rocket",
-      owner: "acme",
-      name: "rocket",
-      githubId: 1,
-      status: "ok",
-      isPrivate: false,
-      factsAt: now(),
-      reportKey: "reports/gh/acme/rocket/b1",
-      reportAt: 500,
-    });
-  await deps.db
-    .insert(repoGit)
-    .values({
-      repoId: "acme/rocket",
-      prefix: "git/gh/acme/rocket",
-      buildId: "b1",
-      builtAt: 900,
-      head: sha("b"),
-      branch: "main",
-      branches: 1,
-      tags: 0,
-      files: 4,
-      stored: 0,
-      pulls: 1,
-      bytes: 10,
-      logged: 6,
-      complete: true,
-    });
+  await deps.db.insert(repositories).values({
+    id: "acme/rocket",
+    owner: "acme",
+    name: "rocket",
+    githubId: 1,
+    status: "ok",
+    isPrivate: false,
+    factsAt: now(),
+    reportKey: "reports/gh/acme/rocket/b1",
+    reportAt: 500,
+  });
+  await deps.db.insert(repoGit).values({
+    repoId: "acme/rocket",
+    prefix: "git/gh/acme/rocket",
+    buildId: "b1",
+    builtAt: 900,
+    head: sha("b"),
+    branch: "main",
+    branches: 1,
+    tags: 0,
+    files: 4,
+    stored: 0,
+    pulls: 1,
+    bytes: 10,
+    logged: 6,
+    complete: true,
+  });
   const si = await seedIndex(deps.db, "acme/rocket", seed);
   const pack = await packed(deps.db, si);
-  await deps.db
-    .insert(pullRequests)
-    .values({
-      repoId: "acme/rocket",
-      number: 12,
-      state: "MERGED",
-      author: "alice",
-      title: "Fix the fuel line",
-      createdAt: 1,
-      mergedAt: 2,
-      updatedAt: 3,
-      additions: 4,
-      deletions: 2,
-    });
+  await deps.db.insert(pullRequests).values({
+    repoId: "acme/rocket",
+    number: 12,
+    state: "MERGED",
+    author: "alice",
+    title: "Fix the fuel line",
+    createdAt: 1,
+    mergedAt: 2,
+    updatedAt: 3,
+    additions: 4,
+    deletions: 2,
+  });
   return { deps, engine, si, pack };
 }
 

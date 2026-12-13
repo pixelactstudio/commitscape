@@ -73,16 +73,14 @@ afterEach(() => {
 describe("a Card as an image", () => {
   test("drawn from the stored Profile, stored, then served as stored for six hours", async () => {
     const deps = await cardDeps();
-    await deps.db
-      .insert(profiles)
-      .values({
-        login: "alice",
-        scope: "public",
-        identity: JSON.stringify(profile.identity),
-        identityAt: now(),
-        data: JSON.stringify(profile),
-        fetchedAt: now(),
-      });
+    await deps.db.insert(profiles).values({
+      login: "alice",
+      scope: "public",
+      identity: JSON.stringify(profile.identity),
+      identityAt: now(),
+      data: JSON.stringify(profile),
+      fetchedAt: now(),
+    });
     const first = await cardImage(deps, "totals", { login: "alice" }, "dark", "svg");
     expect(first.type).toBe("image/svg+xml");
     expect(first.maxAge).toBe(CARD_FOR);
@@ -98,16 +96,14 @@ describe("a Card as an image", () => {
 
   test("a colour outside the swatches is drawn once and kept in memory, never stored", async () => {
     const deps = await cardDeps();
-    await deps.db
-      .insert(profiles)
-      .values({
-        login: "alice",
-        scope: "public",
-        identity: JSON.stringify(profile.identity),
-        identityAt: now(),
-        data: JSON.stringify(profile),
-        fetchedAt: now(),
-      });
+    await deps.db.insert(profiles).values({
+      login: "alice",
+      scope: "public",
+      identity: JSON.stringify(profile.identity),
+      identityAt: now(),
+      data: JSON.stringify(profile),
+      fetchedAt: now(),
+    });
     const style = { ...DEFAULT_STYLE, accent: "123457" };
     const first = await cardImage(deps, "totals", { login: "alice" }, "dark", "png", style);
     expect(first.ms).not.toBeNull();
@@ -119,16 +115,14 @@ describe("a Card as an image", () => {
 
   test("a stale one is served while a new one is drawn; with nothing stored, a pending card for a minute", async () => {
     const deps = await cardDeps();
-    await deps.db
-      .insert(profiles)
-      .values({
-        login: "alice",
-        scope: "public",
-        identity: JSON.stringify(profile.identity),
-        identityAt: now(),
-        data: JSON.stringify(profile),
-        fetchedAt: now(),
-      });
+    await deps.db.insert(profiles).values({
+      login: "alice",
+      scope: "public",
+      identity: JSON.stringify(profile.identity),
+      identityAt: now(),
+      data: JSON.stringify(profile),
+      fetchedAt: now(),
+    });
     await cardImage(deps, "survival", { login: "alice" }, "light", "svg");
     const at = [...deps.storage.objects.keys()].find((k) => k.endsWith(".at")) ?? "";
     await deps.storage.put(at, String(now() - CARD_FOR - 10), { type: "text/plain" });
@@ -149,16 +143,14 @@ describe("a Card as an image", () => {
       asked.push(String(input instanceof Request ? input.url : input));
       return new Response("{}", { status: 500 });
     });
-    await deps.db
-      .insert(profiles)
-      .values({
-        login: "alice",
-        scope: "public",
-        identity: JSON.stringify(profile.identity),
-        identityAt: now(),
-        data: JSON.stringify(profile),
-        fetchedAt: now(),
-      });
+    await deps.db.insert(profiles).values({
+      login: "alice",
+      scope: "public",
+      identity: JSON.stringify(profile.identity),
+      identityAt: now(),
+      data: JSON.stringify(profile),
+      fetchedAt: now(),
+    });
     for (const [kind, subject] of [
       ["totals", { login: "nobody" }],
       ["archetype", { login: "nobody" }],
@@ -180,16 +172,14 @@ describe("a Card as an image", () => {
     expect(await profileCardData(deps, "alice")).toBeNull();
     expect(await profileCardData(deps, "alice", read)).toBeNull();
     expect(reads).toBe(1);
-    await deps.db
-      .insert(profiles)
-      .values({
-        login: "alice",
-        scope: "public",
-        identity: JSON.stringify(profile.identity),
-        identityAt: now(),
-        data: JSON.stringify(profile),
-        fetchedAt: now(),
-      });
+    await deps.db.insert(profiles).values({
+      login: "alice",
+      scope: "public",
+      identity: JSON.stringify(profile.identity),
+      identityAt: now(),
+      data: JSON.stringify(profile),
+      fetchedAt: now(),
+    });
     expect(await profileCardData(deps, "alice", read)).toMatchObject({
       identity: { login: "alice" },
     });
@@ -198,16 +188,14 @@ describe("a Card as an image", () => {
 
   test("a hidden person has no Cards, stored or not", async () => {
     const deps = await cardDeps();
-    await deps.db
-      .insert(profiles)
-      .values({
-        login: "alice",
-        scope: "public",
-        identity: JSON.stringify(profile.identity),
-        identityAt: now(),
-        data: JSON.stringify(profile),
-        fetchedAt: now(),
-      });
+    await deps.db.insert(profiles).values({
+      login: "alice",
+      scope: "public",
+      identity: JSON.stringify(profile.identity),
+      identityAt: now(),
+      data: JSON.stringify(profile),
+      fetchedAt: now(),
+    });
     await cardImage(deps, "totals", { login: "alice" }, "light", "png");
     await deps.db
       .insert(schema.user)

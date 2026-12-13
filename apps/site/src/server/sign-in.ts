@@ -40,7 +40,11 @@ export function createAuth(config: AuthConfig) {
       : {},
     user: { additionalFields: { login: { type: "string", required: false, input: false } } },
     account: { encryptOAuthTokens: true, accountLinking: { enabled: false } },
-    session: { expiresIn: 30 * 24 * 3600, updateAge: 24 * 3600, cookieCache: { enabled: true, maxAge: 300 } },
+    session: {
+      expiresIn: 30 * 24 * 3600,
+      updateAge: 24 * 3600,
+      cookieCache: { enabled: true, maxAge: 300 },
+    },
     advanced: { cookiePrefix: "commitscape" },
     databaseHooks: {
       user: {
@@ -54,7 +58,12 @@ export function createAuth(config: AuthConfig) {
         create: {
           after: async (session, context) => {
             const first = made.delete(session.userId);
-            await config.onSignIn(session.userId, { first, headers: context?.headers ?? context?.request?.headers ?? null }).catch(() => undefined);
+            await config
+              .onSignIn(session.userId, {
+                first,
+                headers: context?.headers ?? context?.request?.headers ?? null,
+              })
+              .catch(() => undefined);
           },
         },
       },
@@ -66,12 +75,19 @@ export function createAuth(config: AuthConfig) {
 export type Auth = ReturnType<typeof createAuth>;
 
 /** A person's GitHub user token, refreshed when expired; without request headers it is read by id, as just after sign-in. */
-export async function userTokenOf(auth: Auth, db: Db, userId: string, headers?: Headers): Promise<string | null> {
+export async function userTokenOf(
+  auth: Auth,
+  db: Db,
+  userId: string,
+  headers?: Headers,
+): Promise<string | null> {
   const [linked] = await db
     .select({ id: schema.account.id })
     .from(schema.account)
     .where(and(eq(schema.account.userId, userId), eq(schema.account.providerId, "github")));
   if (!linked) return null;
-  const answer = await auth.api.getAccessToken({ body: { accountId: linked.id, userId }, headers }).catch(() => null);
+  const answer = await auth.api
+    .getAccessToken({ body: { accountId: linked.id, userId }, headers })
+    .catch(() => null);
   return answer?.accessToken ?? null;
 }

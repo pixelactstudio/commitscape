@@ -22,17 +22,15 @@ async function setUp() {
   const queue: Queue = { send: async () => undefined, gather: async (job) => void asked.push(job) };
   const deps = await testDeps({ queue: async () => queue, tokenSecret: "site secret" });
   await deps.db.insert(user).values({ id: "u1", name: "Ada", email: "ada@example.com" });
-  await deps.db
-    .insert(repositories)
-    .values({
-      id: "acme/rocket",
-      owner: "acme",
-      name: "rocket",
-      reportKey: reportPrefix("acme/rocket", "b1"),
-      reportAt: now() - 60,
-      reportHead: "abc",
-      factsAt: now(),
-    });
+  await deps.db.insert(repositories).values({
+    id: "acme/rocket",
+    owner: "acme",
+    name: "rocket",
+    reportKey: reportPrefix("acme/rocket", "b1"),
+    reportAt: now() - 60,
+    reportHead: "abc",
+    factsAt: now(),
+  });
   return { deps, asked };
 }
 
@@ -43,18 +41,16 @@ async function stored(
 ) {
   const key = gatheredKey("acme/rocket", "abc");
   await deps.storage.put(key, gzipSync(JSON.stringify(answers)), { type: "application/gzip" });
-  await deps.db
-    .insert(gathered)
-    .values({
-      repoId: "acme/rocket",
-      head: "abc",
-      key,
-      github: "read",
-      state: "done",
-      askedAt: now() - 3600,
-      gatheredAt: now() - 60,
-      ...row,
-    });
+  await deps.db.insert(gathered).values({
+    repoId: "acme/rocket",
+    head: "abc",
+    key,
+    github: "read",
+    state: "done",
+    askedAt: now() - 3600,
+    gatheredAt: now() - 60,
+    ...row,
+  });
 }
 
 const withToken = () => signedIn({ token: async () => "viewer token" });

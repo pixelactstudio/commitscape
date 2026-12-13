@@ -1,6 +1,14 @@
 import "@tanstack/react-start/server-only";
 import { and, count, eq, isNotNull } from "drizzle-orm";
-import { key, VIEWS, type Person, type Place, type StandingRow, type Standings, type View } from "@commitscape/data";
+import {
+  key,
+  VIEWS,
+  type Person,
+  type Place,
+  type StandingRow,
+  type Standings,
+  type View,
+} from "@commitscape/data";
 import { readEntry, repoId as idOfRepo, schema } from "@commitscape/server";
 import { packOf } from "./answers";
 import { askCounts, wantsCount } from "./engine";
@@ -11,16 +19,30 @@ import { canSee, rowOf, type Deps, type Viewer } from "./repos";
 const { pullRequests, pullReviews, repoPeople, surviving } = schema;
 
 export const COUNTED_FOR = 30;
-const NO_STANDINGS = "No Standings here: commitscape has not read this repository, or it is not one you can see.";
+const NO_STANDINGS =
+  "No Standings here: commitscape has not read this repository, or it is not one you can see.";
 
 type Counted = NonNullable<StandingRow["survivingStatus"]>;
-const COUNT_ORDER: Counted[] = ["counting", "stale", "over_budget", "failed", "not_counted", "counted"];
+const COUNT_ORDER: Counted[] = [
+  "counting",
+  "stale",
+  "over_budget",
+  "failed",
+  "not_counted",
+  "counted",
+];
 
 export type StandingsViewer = Viewer & { login: () => Promise<string | null> };
 
 const asking = new Map<string, Promise<boolean>>();
 
-function askOnce(deps: Deps, address: string, repoId: string, reportKey: string, ids: number[]): Promise<boolean> {
+function askOnce(
+  deps: Deps,
+  address: string,
+  repoId: string,
+  reportKey: string,
+  ids: number[],
+): Promise<boolean> {
   const id = `${repoId}#${reportKey}`;
   if (asking.has(id)) return Promise.resolve(false);
   const asked = askCounts(deps, address, repoId, reportKey, ids).finally(() => asking.delete(id));
@@ -34,14 +56,21 @@ const valueOf = (r: StandingRow, view: View): number => {
 };
 
 /** The people of Standings cut to the first `limit` in each view, the viewer and the person in focus, with every one's place in each view counted over everyone. */
-export function limitStandings(people: StandingRow[], limit: number, focus?: string): { people: StandingRow[]; places: Record<string, Place[]> } {
+export function limitStandings(
+  people: StandingRow[],
+  limit: number,
+  focus?: string,
+): { people: StandingRow[]; places: Record<string, Place[]> } {
   const keep = new Set<string>();
   const ranked = VIEWS.map(({ id }) => {
-    const order = people.filter((r) => valueOf(r, id) > 0).sort((a, b) => valueOf(b, id) - valueOf(a, id));
+    const order = people
+      .filter((r) => valueOf(r, id) > 0)
+      .sort((a, b) => valueOf(b, id) - valueOf(a, id));
     for (const r of order.slice(0, limit)) keep.add(r.key);
     return { id, values: order.map((r) => valueOf(r, id)) };
   });
-  for (const r of people) if (r.you || (focus && r.login?.toLowerCase() === focus.toLowerCase())) keep.add(r.key);
+  for (const r of people)
+    if (r.you || (focus && r.login?.toLowerCase() === focus.toLowerCase())) keep.add(r.key);
   const places: Record<string, Place[]> = {};
   for (const r of people) {
     if (!keep.has(r.key)) continue;
@@ -64,7 +93,14 @@ export function limitStandings(people: StandingRow[], limit: number, focus?: str
 }
 
 /** Everyone's Standings in one repository the Site has built, view by view and never combined; a private one only for people GitHub shows it to, and nobody who chose to hide but the viewer. With `limit`, only the first in each view, the viewer and the person in focus, with their places and how many there are. Only someone signed in starts work: counting Surviving Lines, and what each person works on. */
-export async function standingsOf(deps: Deps, viewer: StandingsViewer, owner: string, name: string, focus?: string, limit?: number): Promise<Standings> {
+export async function standingsOf(
+  deps: Deps,
+  viewer: StandingsViewer,
+  owner: string,
+  name: string,
+  focus?: string,
+  limit?: number,
+): Promise<Standings> {
   const named = idOfRepo(owner, name);
   const repo = named ? await rowOf(deps.db, named) : undefined;
   if (!repo?.reportKey) throw new SiteError(404, NO_STANDINGS);
@@ -72,7 +108,8 @@ export async function standingsOf(deps: Deps, viewer: StandingsViewer, owner: st
   if (repo.isPrivate || repo.status !== "ok") {
     const s = await viewer.session();
     const token = s ? await viewer.token() : null;
-    if (!s || !token || !(await canSee(deps, s.id, token, repo.owner, repo.name, repo.githubId))) throw new SiteError(404, NO_STANDINGS);
+    if (!s || !token || !(await canSee(deps, s.id, token, repo.owner, repo.name, repo.githubId)))
+      throw new SiteError(404, NO_STANDINGS);
   }
   const me = (await viewer.login().catch(() => null))?.toLowerCase() ?? null;
   const [engine, merged, opened, reviewed, counts] = await Promise.all([
@@ -85,8 +122,16 @@ export async function standingsOf(deps: Deps, viewer: StandingsViewer, owner: st
       .from(pullRequests)
       .where(and(eq(pullRequests.repoId, id), isNotNull(pullRequests.mergedAt)))
       .groupBy(pullRequests.author),
-    deps.db.select({ login: pullRequests.author, n: count() }).from(pullRequests).where(eq(pullRequests.repoId, id)).groupBy(pullRequests.author),
-    deps.db.select({ login: pullReviews.reviewer, n: count() }).from(pullReviews).where(eq(pullReviews.repoId, id)).groupBy(pullReviews.reviewer),
+    deps.db
+      .select({ login: pullRequests.author, n: count() })
+      .from(pullRequests)
+      .where(eq(pullRequests.repoId, id))
+      .groupBy(pullRequests.author),
+    deps.db
+      .select({ login: pullReviews.reviewer, n: count() })
+      .from(pullReviews)
+      .where(eq(pullReviews.repoId, id))
+      .groupBy(pullReviews.reviewer),
     deps.db
       .select()
       .from(surviving)
@@ -129,38 +174,66 @@ export async function standingsOf(deps: Deps, viewer: StandingsViewer, owner: st
     r.personId = r.personId ?? e.personId;
     r.commits = (r.commits ?? 0) + e.commits;
     r.linesAdded = e.linesAdded === null ? r.linesAdded : (r.linesAdded ?? 0) + e.linesAdded;
-    r.linesRemoved = e.linesRemoved === null ? r.linesRemoved : (r.linesRemoved ?? 0) + e.linesRemoved;
+    r.linesRemoved =
+      e.linesRemoved === null ? r.linesRemoved : (r.linesRemoved ?? 0) + e.linesRemoved;
     r.first = Math.min(r.first ?? Infinity, e.first ?? Infinity);
     r.last = Math.max(r.last ?? -Infinity, e.last ?? -Infinity);
     identities.set(r.key, [...(identities.get(r.key) ?? []), e.personId]);
     const c = counts.find((x) => x.personId === e.personId);
-    statuses.set(r.key, [...(statuses.get(r.key) ?? []), c ? (c.status === "queued" ? "counting" : (c.status as Counted)) : null]);
+    statuses.set(r.key, [
+      ...(statuses.get(r.key) ?? []),
+      c ? (c.status === "queued" ? "counting" : (c.status as Counted)) : null,
+    ]);
     if (c?.status === "counted") r.surviving = (r.surviving ?? 0) + (c.lines ?? 0);
   }
   for (const [key, all] of statuses) {
     const r = rows.get(key);
     if (!r) continue;
-    r.survivingStatus = all.includes(null) ? null : (COUNT_ORDER.find((x) => all.includes(x)) ?? null);
+    r.survivingStatus = all.includes(null)
+      ? null
+      : (COUNT_ORDER.find((x) => all.includes(x)) ?? null);
     if (r.survivingStatus !== "counted") r.surviving = null;
   }
   const pulls = merged.length > 0 || opened.length > 0 || reviewed.length > 0;
-  for (const m of opened) if (m.login && !m.login.endsWith("[bot]")) byLogin(m.login).prsOpened = m.n;
-  for (const m of merged) if (m.login && !m.login.endsWith("[bot]")) byLogin(m.login).prsMerged = m.n;
+  for (const m of opened)
+    if (m.login && !m.login.endsWith("[bot]")) byLogin(m.login).prsOpened = m.n;
+  for (const m of merged)
+    if (m.login && !m.login.endsWith("[bot]")) byLogin(m.login).prsMerged = m.n;
   for (const m of reviewed) if (!m.login.endsWith("[bot]")) byLogin(m.login).reviews = m.n;
-  if (pulls) for (const r of rows.values()) if (r.login) {
-    r.prsMerged ??= 0;
-    r.reviews ??= 0;
-  }
-  const hidden = await hiddenAmong(deps, [...rows.values()].flatMap((r) => (r.login ? [r.login] : [])));
-  for (const [key, r] of rows) if (r.login && hidden.has(r.login.toLowerCase()) && !r.you) rows.delete(key);
-  const list = [...rows.values()].map((r) => ({ ...r, first: Number.isFinite(r.first ?? NaN) ? r.first : null, last: Number.isFinite(r.last ?? NaN) ? r.last : null }));
+  if (pulls)
+    for (const r of rows.values())
+      if (r.login) {
+        r.prsMerged ??= 0;
+        r.reviews ??= 0;
+      }
+  const hidden = await hiddenAmong(
+    deps,
+    [...rows.values()].flatMap((r) => (r.login ? [r.login] : [])),
+  );
+  for (const [key, r] of rows)
+    if (r.login && hidden.has(r.login.toLowerCase()) && !r.you) rows.delete(key);
+  const list = [...rows.values()].map((r) => ({
+    ...r,
+    first: Number.isFinite(r.first ?? NaN) ? r.first : null,
+    last: Number.isFinite(r.last ?? NaN) ? r.last : null,
+  }));
 
   const top = list
     .filter((r) => r.personId !== null)
     .sort((a, b) => (b.commits ?? 0) - (a.commits ?? 0))
     .slice(0, COUNTED_FOR);
-  const chosen = [...top, ...list.filter((r) => focus && r.login?.toLowerCase() === focus.toLowerCase() && r.personId !== null)];
-  const ids = [...new Set(chosen.flatMap((r) => identities.get(r.key) ?? []))].filter((p) => wantsCount(counts.find((x) => x.personId === p), repo.reportLines));
+  const chosen = [
+    ...top,
+    ...list.filter(
+      (r) => focus && r.login?.toLowerCase() === focus.toLowerCase() && r.personId !== null,
+    ),
+  ];
+  const ids = [...new Set(chosen.flatMap((r) => identities.get(r.key) ?? []))].filter((p) =>
+    wantsCount(
+      counts.find((x) => x.personId === p),
+      repo.reportLines,
+    ),
+  );
 
   const reportKey = repo.reportKey;
   const signedIn = (await viewer.session()) !== null;
@@ -169,17 +242,47 @@ export async function standingsOf(deps: Deps, viewer: StandingsViewer, owner: st
     signedIn && askOnce(deps, viewer.address, id, reportKey, ids),
     ...(signedIn ? top : []).map(async (r) => {
       const id = r.personId ?? -1;
-      const fromEngine = pack === null ? null : await deps.engine.answer<Person>(pack, "/api/person", { id, window: "all" }).catch(() => null);
-      const p = fromEngine ?? (await readEntry<Person>(deps.storage, reportKey, key("/api/person", { id, window: "all" })).catch(() => null));
+      const fromEngine =
+        pack === null
+          ? null
+          : await deps.engine
+              .answer<Person>(pack, "/api/person", { id, window: "all" })
+              .catch(() => null);
+      const p =
+        fromEngine ??
+        (await readEntry<Person>(
+          deps.storage,
+          reportKey,
+          key("/api/person", { id, window: "all" }),
+        ).catch(() => null));
       r.worksOn = worksOn(p);
     }),
   ]);
-  if (asked) for (const r of list) if ((identities.get(r.key) ?? []).some((p) => ids.includes(p))) r.survivingStatus = "counting";
-  for (const r of list) if (r.personId !== null && r.survivingStatus === null) r.survivingStatus = "not_asked";
-  const people = list.sort((a, b) => (b.surviving ?? -1) - (a.surviving ?? -1) || (b.prsMerged ?? -1) - (a.prsMerged ?? -1) || (b.commits ?? -1) - (a.commits ?? -1));
-  const shown = limit === undefined ? { people } : { ...limitStandings(people, limit, focus), total: people.length };
+  if (asked)
+    for (const r of list)
+      if ((identities.get(r.key) ?? []).some((p) => ids.includes(p)))
+        r.survivingStatus = "counting";
+  for (const r of list)
+    if (r.personId !== null && r.survivingStatus === null) r.survivingStatus = "not_asked";
+  const people = list.sort(
+    (a, b) =>
+      (b.surviving ?? -1) - (a.surviving ?? -1) ||
+      (b.prsMerged ?? -1) - (a.prsMerged ?? -1) ||
+      (b.commits ?? -1) - (a.commits ?? -1),
+  );
+  const shown =
+    limit === undefined
+      ? { people }
+      : { ...limitStandings(people, limit, focus), total: people.length };
   return {
-    repo: { owner: repo.owner, name: repo.name, private: repo.isPrivate, builtAt: repo.reportAt ?? 0, pullsReadAt: repo.pullsReadAt ?? null, stars: repo.stars ?? 0 },
+    repo: {
+      owner: repo.owner,
+      name: repo.name,
+      private: repo.isPrivate,
+      builtAt: repo.reportAt ?? 0,
+      pullsReadAt: repo.pullsReadAt ?? null,
+      stars: repo.stars ?? 0,
+    },
     ...shown,
     counted: list.filter((r) => r.survivingStatus === "counted").length,
     hidden: hidden.size,

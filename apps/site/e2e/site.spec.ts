@@ -27,21 +27,35 @@ async function sql(text: string): Promise<Record<string, unknown>[]> {
 }
 
 function builder(command: string): string {
-  const done = spawnSync(process.execPath, [setup.builderScript, command], { encoding: "utf8", env: { ...process.env, ...setup.builderEnv } });
+  const done = spawnSync(process.execPath, [setup.builderScript, command], {
+    encoding: "utf8",
+    env: { ...process.env, ...setup.builderEnv },
+  });
   if (done.status !== 0) throw new Error(done.stderr);
   return done.stdout;
 }
 
 function share(...args: string[]) {
-  const done = spawnSync(join(root, "target/release/commitscape"), ["share", "--cache-dir", join(root, "target/site-e2e-share-cache"), ...args], {
-    encoding: "utf8",
-    env: { ...process.env, COMMITSCAPE_SITE: site, COMMITSCAPE_TELEMETRY: "0" },
-  });
+  const done = spawnSync(
+    join(root, "target/release/commitscape"),
+    ["share", "--cache-dir", join(root, "target/site-e2e-share-cache"), ...args],
+    {
+      encoding: "utf8",
+      env: { ...process.env, COMMITSCAPE_SITE: site, COMMITSCAPE_TELEMETRY: "0" },
+    },
+  );
   if (done.status !== 0) throw new Error(done.stderr);
-  return done.stdout.trim().split("\n").find((l) => l.startsWith("http")) ?? done.stdout.trim();
+  return (
+    done.stdout
+      .trim()
+      .split("\n")
+      .find((l) => l.startsWith("http")) ?? done.stdout.trim()
+  );
 }
 
-test("a pasted link shows GitHub's facts at once, then the Report once it is built", async ({ page }) => {
+test("a pasted link shows GitHub's facts at once, then the Report once it is built", async ({
+  page,
+}) => {
   await page.goto("/dashboard");
   await page.waitForLoadState("networkidle");
   await page.getByRole("button", { name: /^Search or jump to/ }).click();
@@ -55,7 +69,10 @@ test("a pasted link shows GitHub's facts at once, then the Report once it is bui
   await expect(page.getByText(/^Built \d+m ago$/).first()).toBeVisible();
 });
 
-test("each screen is drawn on the server from its address, with no email address", async ({ page, request }) => {
+test("each screen is drawn on the server from its address, with no email address", async ({
+  page,
+  request,
+}) => {
   const html = await (await request.get("/gh/acme/ownership?screen=people")).text();
   expect(html).toContain("Alice Example");
   expect(html).not.toContain("alice@example.com");
@@ -66,11 +83,15 @@ test("each screen is drawn on the server from its address, with no email address
   await expect(page.getByText("Alice Example").first()).toBeVisible();
 });
 
-test("the repository's page carries its social preview, and the card is served", async ({ request }) => {
+test("the repository's page carries its social preview, and the card is served", async ({
+  request,
+}) => {
   const html = await (await request.get("/gh/acme/ownership")).text();
   expect(html).toContain('<meta property="og:title" content="acme/ownership on commitscape"/>');
   expect(html).toContain("Three people and two folders");
-  expect(html).toMatch(/<meta property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/api\/cards\/gh\/acme\/ownership\/hall-of-fame\.png"\/>/);
+  expect(html).toMatch(
+    /<meta property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/api\/cards\/gh\/acme\/ownership\/hall-of-fame\.png"\/>/,
+  );
   const card = await request.get("/api/cards/gh/acme/ownership/hall-of-fame.png");
   expect(card.status()).toBe(200);
   expect(card.headers()["content-type"]).toBe("image/png");
@@ -84,15 +105,21 @@ test("each way a lookup can fail says so plainly", async ({ page, context }) => 
   await expect(page.getByText("GitHub has no public repository of that name.")).toBeVisible();
   await signInAs(context, "alice");
   await page.goto("/gh/acme/huge");
-  await expect(page.getByRole("main").getByText("This repository is too big for the Site to read.")).toBeVisible({ timeout: 20_000 });
+  await expect(
+    page.getByRole("main").getByText("This repository is too big for the Site to read."),
+  ).toBeVisible({ timeout: 20_000 });
   await page.goto("/gh/acme/slow");
   await expect(page.getByRole("region", { name: "Building the Report" })).toBeVisible();
-  await expect(page.getByRole("main").getByText("took longer than the Site allows")).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByRole("main").getByText("took longer than the Site allows")).toBeVisible({
+    timeout: 120_000,
+  });
 });
 
 test("a Report more than a day old shows while a newer one is built", async ({ page, context }) => {
   await signInAs(context, "alice");
-  await sql("UPDATE repositories SET report_at = report_at - 2 * 86400, checked_at = NULL WHERE id = 'acme/ownership'");
+  await sql(
+    "UPDATE repositories SET report_at = report_at - 2 * 86400, checked_at = NULL WHERE id = 'acme/ownership'",
+  );
   await page.goto("/gh/acme/ownership");
   await expect(commits(page)).toHaveText("21 commits", { timeout: 20_000 });
   await expect(page.getByText("Building a newer Report").first()).toBeVisible();
@@ -113,16 +140,41 @@ test("the API answers in plain words", async ({ request }) => {
 
 test("/privacy says what is kept", async ({ page }) => {
   await page.goto("/privacy");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("What commitscape keeps, and who can read it");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "What commitscape keeps, and who can read it",
+  );
 });
 
-test("an AI agent with the Site's MCP token reads a Report through MCP, and one without it is refused", async ({ playwright }) => {
-  const request = await playwright.request.newContext({ storageState: { cookies: [], origins: [] } });
-  const call = (id: number, method: string, params: unknown, token = "e2e-mcp-token-e2e-mcp-token-e2e-mcp-token") =>
-    request.post("/mcp", { data: { jsonrpc: "2.0", id, method, params }, headers: { accept: "application/json, text/event-stream", authorization: `Bearer ${token}` } });
-  const hello = await (await call(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "1" } })).json();
+test("an AI agent with the Site's MCP token reads a Report through MCP, and one without it is refused", async ({
+  playwright,
+}) => {
+  const request = await playwright.request.newContext({
+    storageState: { cookies: [], origins: [] },
+  });
+  const call = (
+    id: number,
+    method: string,
+    params: unknown,
+    token = "e2e-mcp-token-e2e-mcp-token-e2e-mcp-token",
+  ) =>
+    request.post("/mcp", {
+      data: { jsonrpc: "2.0", id, method, params },
+      headers: { accept: "application/json, text/event-stream", authorization: `Bearer ${token}` },
+    });
+  const hello = await (
+    await call(1, "initialize", {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "e2e", version: "1" },
+    })
+  ).json();
   expect(hello.result.serverInfo.name).toBe("commitscape");
-  const answer = await (await call(2, "tools/call", { name: "read_report", arguments: { owner: "acme", repo: "ownership", screen: "overview", window: "all" } })).json();
+  const answer = await (
+    await call(2, "tools/call", {
+      name: "read_report",
+      arguments: { owner: "acme", repo: "ownership", screen: "overview", window: "all" },
+    })
+  ).json();
   expect(JSON.parse(answer.result.content[0].text).totals.commits).toBe(21);
   const tools = await (await call(3, "tools/list", {})).json();
   expect(tools.result.tools.map((t: { name: string }) => t.name)).not.toContain("request_build");
@@ -130,12 +182,16 @@ test("an AI agent with the Site's MCP token reads a Report through MCP, and one 
   await request.dispose();
 });
 
-test("a Shared Report opens from the link commitscape share printed, and its key never leaves the browser", async ({ page }) => {
+test("a Shared Report opens from the link commitscape share printed, and its key never leaves the browser", async ({
+  page,
+}) => {
   const link = share("--yes", "--expires", "2", join(root, "fixtures/ownership"));
   expect(link).toMatch(new RegExp(`^${site}/s/[A-Za-z0-9_-]{22}#[A-Za-z0-9_-]{43}$`));
   const key = link.split("#")[1] ?? "";
   const seen: string[] = [];
-  page.on("request", (r) => seen.push([r.url(), JSON.stringify(r.headers()), r.postData() ?? ""].join("\n")));
+  page.on("request", (r) =>
+    seen.push([r.url(), JSON.stringify(r.headers()), r.postData() ?? ""].join("\n")),
+  );
   await page.goto(link);
   await expect(commits(page)).toHaveText("21 commits", { timeout: 20_000 });
   await expect(page.getByText(/expires in (1 h 5\d|2 h 0) min/).first()).toBeAttached();
@@ -166,22 +222,32 @@ test("a changed byte, a wrong key or a cut link does not open", async ({ page })
   await expect(page.getByText("This link has lost its key")).toBeVisible();
 });
 
-test("the page's Delete button, and share --delete, take a Shared Report down", async ({ page, request }) => {
+test("the page's Delete button, and share --delete, take a Shared Report down", async ({
+  page,
+  request,
+}) => {
   const link = share("--yes", join(root, "fixtures/ownership"));
   await page.goto(link);
   await expect(commits(page)).toHaveText("21 commits", { timeout: 20_000 });
   await page.getByRole("button", { name: "Delete" }).click();
   await expect(page.getByRole("heading", { name: "Deleted", level: 1 })).toBeVisible();
   await expect(page.getByText("This link no longer opens anything.")).toBeVisible();
-  expect((await request.get(link.split("#")[0]?.replace("/s/", "/api/shares/") ?? "")).status()).toBe(404);
+  expect(
+    (await request.get(link.split("#")[0]?.replace("/s/", "/api/shares/") ?? "")).status(),
+  ).toBe(404);
 
   const other = share("--yes", join(root, "fixtures/ownership"));
   expect(share("--list")).toContain(other.split("#")[0]);
   expect(share("--delete", other)).toContain("Deleted");
-  expect((await request.get(other.split("#")[0]?.replace("/s/", "/api/shares/") ?? "")).status()).toBe(404);
+  expect(
+    (await request.get(other.split("#")[0]?.replace("/s/", "/api/shares/") ?? "")).status(),
+  ).toBe(404);
 });
 
-test("an expired Shared Report answers 410, and the cleanup removes it", async ({ page, request }) => {
+test("an expired Shared Report answers 410, and the cleanup removes it", async ({
+  page,
+  request,
+}) => {
   const link = share("--yes", "--expires", "1", join(root, "fixtures/ownership"));
   const id = link.split("/s/")[1]?.split("#")[0] ?? "";
   await sql(`UPDATE shares SET expires_at = 1 WHERE id = '${id}'`);
@@ -199,7 +265,9 @@ test("the night's seed Builds read the most starred repositories again", async (
   await expect
     .poll(
       async () => {
-        const row = (await sql("SELECT seed, report_at FROM repositories WHERE id = 'acme/ownership'"))[0];
+        const row = (
+          await sql("SELECT seed, report_at FROM repositories WHERE id = 'acme/ownership'")
+        )[0];
         return { seed: row?.seed, built: Number(row?.report_at) > 1 };
       },
       { timeout: 60_000 },
@@ -207,16 +275,30 @@ test("the night's seed Builds read the most starred repositories again", async (
     .toEqual({ seed: true, built: true });
 });
 
-const PAGES = ["/dashboard", "/privacy", "/me", "/u/alice", "/u/alice/acme/ownership", "/gh/acme/ownership", "/gh/acme/ownership?screen=people", "/gh/nobody/nothing"];
+const PAGES = [
+  "/dashboard",
+  "/privacy",
+  "/me",
+  "/u/alice",
+  "/u/alice/acme/ownership",
+  "/gh/acme/ownership",
+  "/gh/acme/ownership?screen=people",
+  "/gh/nobody/nothing",
+];
 
 for (const path of PAGES) {
   test(`${path} has no serious accessibility problems`, async ({ page }) => {
     await page.goto(path);
     await page.waitForLoadState("networkidle");
-    const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
     const serious = violations
       .filter((v) => v.impact === "serious" || v.impact === "critical")
-      .map((v) => `${v.id} (${v.impact}): ${v.help} — ${v.nodes.length} element(s), e.g. ${v.nodes[0]?.target.join(" ")}`);
+      .map(
+        (v) =>
+          `${v.id} (${v.impact}): ${v.help} — ${v.nodes.length} element(s), e.g. ${v.nodes[0]?.target.join(" ")}`,
+      );
     expect(serious).toEqual([]);
   });
 }

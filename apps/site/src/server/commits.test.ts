@@ -165,18 +165,16 @@ describe("the commits API", () => {
 
   test("marks each commit as on the default branch or not, and keeps only those it asks for", async () => {
     const deps = await testDeps();
-    await deps.db
-      .insert(repositories)
-      .values({
-        id: "acme/rocket",
-        owner: "acme",
-        name: "rocket",
-        githubId: 1,
-        status: "ok",
-        factsAt: now(),
-        reportKey: "reports/gh/acme/rocket/b1",
-        reportAt: 500,
-      });
+    await deps.db.insert(repositories).values({
+      id: "acme/rocket",
+      owner: "acme",
+      name: "rocket",
+      githubId: 1,
+      status: "ok",
+      factsAt: now(),
+      reportKey: "reports/gh/acme/rocket/b1",
+      reportAt: 500,
+    });
     await seedIndex(deps.db, "acme/rocket", {
       ...seed,
       commits: seed.commits.map((c) => ({ ...c, mainline: c.sha !== sha("b2") })),
@@ -225,15 +223,13 @@ describe("the commits API", () => {
       "No Report of this repository yet.",
     ]);
     await deps.db.insert(user).values({ id: "u1", name: "Alice", email: "alice@example.com" });
-    await deps.db
-      .insert(session)
-      .values({
-        id: "s1",
-        token: "t",
-        userId: "u1",
-        expiresAt: new Date(Date.now() + 3600_000),
-        updatedAt: new Date(),
-      });
+    await deps.db.insert(session).values({
+      id: "s1",
+      token: "t",
+      userId: "u1",
+      expiresAt: new Date(Date.now() + 3600_000),
+      updatedAt: new Date(),
+    });
     await deps.db
       .insert(access)
       .values({ sessionId: "s1", repoId: "acme/secret", allowed: true, until: now() + 300 });

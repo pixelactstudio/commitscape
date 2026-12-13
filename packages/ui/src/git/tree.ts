@@ -19,16 +19,32 @@ export function nodesOf(paths: readonly string[]): TreeNode {
       const dir = path.slice(0, s + 1);
       let node = made.get(dir);
       if (!node) {
-        node = { path: dir, name: dir.slice(parent.path.length, -1), dir: true, lo: i, hi: i + 1, children: [] };
+        node = {
+          path: dir,
+          name: dir.slice(parent.path.length, -1),
+          dir: true,
+          lo: i,
+          hi: i + 1,
+          children: [],
+        };
         made.set(dir, node);
         parent.children.push(node);
       } else node.hi = i + 1;
       parent = node;
     }
-    parent.children.push({ path, name: path.slice(parent.path.length), dir: false, lo: i, hi: i + 1, children: [] });
+    parent.children.push({
+      path,
+      name: path.slice(parent.path.length),
+      dir: false,
+      lo: i,
+      hi: i + 1,
+      children: [],
+    });
   });
   const sort = (node: TreeNode) => {
-    node.children.sort((a, b) => (a.dir === b.dir ? (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) : a.dir ? -1 : 1));
+    node.children.sort((a, b) =>
+      a.dir === b.dir ? (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) : a.dir ? -1 : 1,
+    );
     for (const c of node.children) if (c.dir) sort(c);
   };
   sort(root);
@@ -99,7 +115,10 @@ export function find(paths: readonly string[], query: string, limit: number): nu
     const inPath = inName === null ? score(p, q) : null;
     if (inName === null && inPath === null) continue;
     const bonus = inName === null ? 0 : 20 + inName * 3 + (name.startsWith(q) ? 10 : 0);
-    scored.push([i, (inName === null ? (inPath as number) : 0) + bonus - name.length * 0.3 - p.length * 0.05]);
+    scored.push([
+      i,
+      (inName === null ? (inPath as number) : 0) + bonus - name.length * 0.3 - p.length * 0.05,
+    ]);
   }
   scored.sort((a, b) => b[1] - a[1]);
   return scored.slice(0, limit).map(([i]) => i);

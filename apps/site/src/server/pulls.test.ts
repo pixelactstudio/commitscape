@@ -19,19 +19,17 @@ const { pullRequests, pullReviews, repoGit, repositories, session, user } = sche
 
 async function stored() {
   const deps = await testDeps();
-  await deps.db
-    .insert(repositories)
-    .values({
-      id: "acme/rocket",
-      owner: "acme",
-      name: "rocket",
-      githubId: 1,
-      status: "ok",
-      factsAt: now(),
-      reportKey: "reports/gh/acme/rocket/b1",
-      reportAt: 500,
-      pullsReadAt: 5,
-    });
+  await deps.db.insert(repositories).values({
+    id: "acme/rocket",
+    owner: "acme",
+    name: "rocket",
+    githubId: 1,
+    status: "ok",
+    factsAt: now(),
+    reportKey: "reports/gh/acme/rocket/b1",
+    reportAt: 500,
+    pullsReadAt: 5,
+  });
   const pull = (number: number, state: string, author: string, title: string) => ({
     repoId: "acme/rocket",
     number,
@@ -114,46 +112,42 @@ describe("the pull requests list", () => {
   test("sorts merged ones by when they were merged, closed ones by when they closed, and narrows by label, base, draft and number", async () => {
     const deps = await stored();
     await deps.db.update(pullRequests).set({ mergedAt: 900 }).where(eq(pullRequests.number, 1));
-    await deps.db
-      .insert(pullRequests)
-      .values({
-        repoId: "acme/rocket",
-        number: 5,
-        state: "MERGED",
-        author: "cy",
-        title: "docs",
-        createdAt: 450,
-        mergedAt: 460,
-        closedAt: 460,
-        updatedAt: 470,
-        additions: 900,
-        deletions: 5,
-        baseRef: "next",
-        draft: false,
-        labels: [{ name: "docs", colour: "0075ca" }],
-        mergedBy: "bob",
-        mergeCommit: "m".repeat(40),
-        headRef: "patch-1",
-        headOwner: "cy",
-        fromFork: true,
-        changedFiles: 2,
-        commits: 1,
-        comments: 4,
-        reviewDecision: "approved",
-      });
+    await deps.db.insert(pullRequests).values({
+      repoId: "acme/rocket",
+      number: 5,
+      state: "MERGED",
+      author: "cy",
+      title: "docs",
+      createdAt: 450,
+      mergedAt: 460,
+      closedAt: 460,
+      updatedAt: 470,
+      additions: 900,
+      deletions: 5,
+      baseRef: "next",
+      draft: false,
+      labels: [{ name: "docs", colour: "0075ca" }],
+      mergedBy: "bob",
+      mergeCommit: "m".repeat(40),
+      headRef: "patch-1",
+      headOwner: "cy",
+      fromFork: true,
+      changedFiles: 2,
+      commits: 1,
+      comments: 4,
+      reviewDecision: "approved",
+    });
     await deps.db.update(pullRequests).set({ closedAt: 1000 }).where(eq(pullRequests.number, 3));
-    await deps.db
-      .insert(pullReviews)
-      .values({
-        repoId: "acme/rocket",
-        number: 5,
-        reviewer: "bob",
-        reviews: 2,
-        firstAt: 455,
-        lastAt: 458,
-        state: "approved",
-        approvedAt: 458,
-      });
+    await deps.db.insert(pullReviews).values({
+      repoId: "acme/rocket",
+      number: 5,
+      reviewer: "bob",
+      reviews: 2,
+      firstAt: 455,
+      lastAt: 458,
+      state: "approved",
+      approvedAt: 458,
+    });
     expect(
       (await listPulls(deps, viewer(), "acme", "rocket", { state: "merged" })).rows.map(
         (r) => r.number,
@@ -197,21 +191,19 @@ describe("the pull requests list", () => {
 
   test("pages by thirty and clamps a page that is not there", async () => {
     const deps = await stored();
-    await deps.db
-      .insert(pullRequests)
-      .values(
-        Array.from({ length: 40 }, (_, i) => ({
-          repoId: "acme/rocket",
-          number: 100 + i,
-          state: "CLOSED",
-          author: "z",
-          title: "t",
-          createdAt: 1000 + i,
-          updatedAt: 1000 + i,
-          additions: 0,
-          deletions: 0,
-        })),
-      );
+    await deps.db.insert(pullRequests).values(
+      Array.from({ length: 40 }, (_, i) => ({
+        repoId: "acme/rocket",
+        number: 100 + i,
+        state: "CLOSED",
+        author: "z",
+        title: "t",
+        createdAt: 1000 + i,
+        updatedAt: 1000 + i,
+        additions: 0,
+        deletions: 0,
+      })),
+    );
     const first = await listPulls(deps, viewer(), "acme", "rocket", { page: 1 });
     expect([first.rows.length, first.pages, first.total]).toEqual([30, 2, 44]);
     const last = await listPulls(deps, viewer(), "acme", "rocket", { page: 99 });
@@ -224,19 +216,17 @@ describe("the pull requests list over the Window", () => {
 
   async function windowed() {
     const deps = await testDeps();
-    await deps.db
-      .insert(repositories)
-      .values({
-        id: "acme/rocket",
-        owner: "acme",
-        name: "rocket",
-        githubId: 1,
-        status: "ok",
-        factsAt: now(),
-        reportKey: "reports/gh/acme/rocket/b1",
-        reportAt: 500,
-        pullsReadAt: 5,
-      });
+    await deps.db.insert(repositories).values({
+      id: "acme/rocket",
+      owner: "acme",
+      name: "rocket",
+      githubId: 1,
+      status: "ok",
+      factsAt: now(),
+      reportKey: "reports/gh/acme/rocket/b1",
+      reportAt: 500,
+      pullsReadAt: 5,
+    });
     const at = 1000 * DAY;
     const pull = (
       number: number,
@@ -256,21 +246,19 @@ describe("the pull requests list over the Window", () => {
       deletions: 1,
       ...extra,
     });
-    await deps.db
-      .insert(pullRequests)
-      .values([
-        pull(1, "MERGED", 200, { mergedAt: at - 150 * DAY, closedAt: at - 150 * DAY }),
-        pull(2, "MERGED", 20, {
-          mergedAt: at - 10 * DAY,
-          closedAt: at - 10 * DAY,
-          additions: 600,
-          deletions: 500,
-        }),
-        pull(3, "CLOSED", 40, { closedAt: at - 20 * DAY }),
-        pull(4, "OPEN", 300, { updatedAt: at - 200 * DAY }),
-        pull(5, "OPEN", 5, { draft: true }),
-        pull(6, "CLOSED", 90, { closedAt: null, updatedAt: at - 60 * DAY }),
-      ]);
+    await deps.db.insert(pullRequests).values([
+      pull(1, "MERGED", 200, { mergedAt: at - 150 * DAY, closedAt: at - 150 * DAY }),
+      pull(2, "MERGED", 20, {
+        mergedAt: at - 10 * DAY,
+        closedAt: at - 10 * DAY,
+        additions: 600,
+        deletions: 500,
+      }),
+      pull(3, "CLOSED", 40, { closedAt: at - 20 * DAY }),
+      pull(4, "OPEN", 300, { updatedAt: at - 200 * DAY }),
+      pull(5, "OPEN", 5, { draft: true }),
+      pull(6, "CLOSED", 90, { closedAt: null, updatedAt: at - 60 * DAY }),
+    ]);
     await deps.db.insert(pullReviews).values([
       {
         repoId: "acme/rocket",
@@ -387,16 +375,14 @@ describe("one pull request", () => {
         { login: "cy", reviews: 1 },
       ],
     });
-    await deps.db
-      .insert(repoGit)
-      .values({
-        repoId: "acme/rocket",
-        prefix: "git/gh/acme/rocket",
-        buildId: "b",
-        builtAt: 1,
-        head: "h",
-        branch: "main",
-      });
+    await deps.db.insert(repoGit).values({
+      repoId: "acme/rocket",
+      prefix: "git/gh/acme/rocket",
+      buildId: "b",
+      builtAt: 1,
+      head: "h",
+      branch: "main",
+    });
     await putGitJson(deps.storage, gitFileKey("git/gh/acme/rocket", "pulls"), {
       v: GIT_FORMAT,
       builtAt: 1,
@@ -420,17 +406,15 @@ describe("one pull request", () => {
 describe("the pull request counts of the git status", () => {
   test("counts every pull request and those open now, for the sidebar", async () => {
     const deps = await stored();
-    await deps.db
-      .insert(repoGit)
-      .values({
-        repoId: "acme/rocket",
-        prefix: "git/gh/acme/rocket",
-        buildId: "b",
-        builtAt: 1,
-        head: "h",
-        branch: "main",
-        pulls: 1,
-      });
+    await deps.db.insert(repoGit).values({
+      repoId: "acme/rocket",
+      prefix: "git/gh/acme/rocket",
+      buildId: "b",
+      builtAt: 1,
+      head: "h",
+      branch: "main",
+      pulls: 1,
+    });
     expect(await gitStatus(deps, viewer(), "acme", "rocket")).toMatchObject({
       openPulls: 2,
       pullsTotal: 4,
@@ -490,15 +474,13 @@ describe("a pull request's conversation", () => {
     const deps = await stored();
     deps.github = { api: "http://github.test", fetcher: github.fetcher };
     await deps.db.insert(user).values({ id: "u1", name: "U", email: "u@example.com" });
-    await deps.db
-      .insert(session)
-      .values({
-        id: "s1",
-        expiresAt: new Date(Date.now() + 1e6),
-        token: "t",
-        userId: "u1",
-        updatedAt: new Date(),
-      });
+    await deps.db.insert(session).values({
+      id: "s1",
+      expiresAt: new Date(Date.now() + 1e6),
+      token: "t",
+      userId: "u1",
+      updatedAt: new Date(),
+    });
     return { deps, github };
   }
 

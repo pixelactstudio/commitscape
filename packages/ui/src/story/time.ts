@@ -1,10 +1,31 @@
 const DAY = 86_400;
 
-export const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+export const MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
 
 export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 
-export const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
+export const WEEKDAY_NAMES = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+] as const;
 
 /** The unix second a calendar month starts, in UTC. */
 export function monthStart(seconds: number): number {
@@ -31,7 +52,10 @@ export function shortDay(seconds: number): string {
 }
 
 /** Commits a day, from `firstDay` (days since 1970), summed into calendar months. */
-export function daysToMonths(firstDay: number, days: readonly number[]): { start: number; value: number }[] {
+export function daysToMonths(
+  firstDay: number,
+  days: readonly number[],
+): { start: number; value: number }[] {
   const out: { start: number; value: number }[] = [];
   days.forEach((n, i) => {
     const start = monthStart((firstDay + i) * DAY);
@@ -103,7 +127,12 @@ export function points(now: number, before: number): number {
 }
 
 /** The share of a week's commits in some days and hours. */
-export function weekShare(week: readonly (readonly number[])[], days: readonly number[], from: number, to: number): { n: number; total: number } {
+export function weekShare(
+  week: readonly (readonly number[])[],
+  days: readonly number[],
+  from: number,
+  to: number,
+): { n: number; total: number } {
   let n = 0;
   let total = 0;
   week.forEach((hours, d) =>
@@ -117,7 +146,10 @@ export function weekShare(week: readonly (readonly number[])[], days: readonly n
 }
 
 /** The longest run of days with a commit: where it starts (days since 1970) and how long it is. */
-export function longestRun(firstDay: number, days: readonly number[]): { from: number; days: number } | null {
+export function longestRun(
+  firstDay: number,
+  days: readonly number[],
+): { from: number; days: number } | null {
   let best: { from: number; days: number } | null = null;
   let start = -1;
   days.forEach((n, i) => {

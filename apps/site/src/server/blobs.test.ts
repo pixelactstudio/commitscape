@@ -52,16 +52,14 @@ async function stored(
     },
   ]);
   for (const repo of ["acme/rocket", "acme/secret"]) {
-    await deps.db
-      .insert(repoGit)
-      .values({
-        repoId: repo,
-        prefix: `git/gh/${repo}`,
-        buildId: "b1",
-        builtAt: 900,
-        head,
-        branch: "main",
-      });
+    await deps.db.insert(repoGit).values({
+      repoId: repo,
+      prefix: `git/gh/${repo}`,
+      buildId: "b1",
+      builtAt: 900,
+      head,
+      branch: "main",
+    });
     await seedIndex(deps.db, repo, {
       anchor: 1000,
       head,
@@ -145,15 +143,13 @@ describe("a file's text", () => {
       "No Report of this repository yet.",
     ]);
     await deps.db.insert(user).values({ id: "u1", name: "U", email: "u@example.com" });
-    await deps.db
-      .insert(session)
-      .values({
-        id: "s1",
-        expiresAt: new Date(Date.now() + 1e6),
-        token: "t",
-        userId: "u1",
-        updatedAt: new Date(),
-      });
+    await deps.db.insert(session).values({
+      id: "s1",
+      expiresAt: new Date(Date.now() + 1e6),
+      token: "t",
+      userId: "u1",
+      updatedAt: new Date(),
+    });
     await deps.db
       .insert(access)
       .values({ sessionId: "s1", repoId: "acme/secret", allowed: true, until: now() + 100 });
@@ -181,15 +177,13 @@ describe("a file's text", () => {
       { id: "u2", name: "V", email: "v@example.com" },
     ]);
     await lendToken(deps.db, secret, "acme/secret", "u2", "someone-elses-token");
-    await deps.db
-      .insert(session)
-      .values({
-        id: "s1",
-        expiresAt: new Date(Date.now() + 1e6),
-        token: "t",
-        userId: "u1",
-        updatedAt: new Date(),
-      });
+    await deps.db.insert(session).values({
+      id: "s1",
+      expiresAt: new Date(Date.now() + 1e6),
+      token: "t",
+      userId: "u1",
+      updatedAt: new Date(),
+    });
     await deps.db
       .insert(access)
       .values({ sessionId: "s1", repoId: "acme/secret", allowed: true, until: now() + 100 });

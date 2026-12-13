@@ -212,16 +212,39 @@
     radial-gradient(95% 85% at 0% 100%, oklch(0.54 0.14 150 / 0.85), transparent 62%),
     radial-gradient(55% 45% at 85% 100%, oklch(0.59 0.22 0 / 0.4), transparent 70%),
     linear-gradient(in oklab 165deg, oklch(0.19 0.015 265), oklch(0.16 0.008 255));
-  --glow-brand: radial-gradient(40rem 30rem at 50% 50%, light-dark(oklch(0.5083 0.1361 149.53 / 0.07), oklch(0.7569 0.1783 151.71 / 0.09)), transparent 70%);
+  --glow-brand: radial-gradient(
+    40rem 30rem at 50% 50%,
+    light-dark(oklch(0.5083 0.1361 149.53 / 0.07), oklch(0.7569 0.1783 151.71 / 0.09)),
+    transparent 70%
+  );
   --dots: radial-gradient(circle, var(--color-border-default) 1px, transparent 1.3px);
-  --face-scrim: linear-gradient(to bottom, light-dark(oklch(0.975 0.003 262 / 0.55), oklch(0.145 0.006 262 / 0.6)), var(--color-bg-page) 92%);
+  --face-scrim: linear-gradient(
+    to bottom,
+    light-dark(oklch(0.975 0.003 262 / 0.55), oklch(0.145 0.006 262 / 0.6)),
+    var(--color-bg-page) 92%
+  );
 
-  --shadow-ring: 0 0 0 1px light-dark(oklch(0 0 0 / 0.06), oklch(1 0 0 / 0.08)), 0 1px 2px -1px light-dark(oklch(0 0 0 / 0.06), transparent), 0 2px 4px 0 light-dark(oklch(0 0 0 / 0.04), transparent);
-  --shadow-ring-hover: 0 0 0 1px light-dark(oklch(0 0 0 / 0.08), oklch(1 0 0 / 0.13)), 0 1px 2px -1px light-dark(oklch(0 0 0 / 0.08), transparent), 0 2px 4px 0 light-dark(oklch(0 0 0 / 0.06), transparent);
+  --shadow-ring:
+    0 0 0 1px light-dark(oklch(0 0 0 / 0.06), oklch(1 0 0 / 0.08)),
+    0 1px 2px -1px light-dark(oklch(0 0 0 / 0.06), transparent),
+    0 2px 4px 0 light-dark(oklch(0 0 0 / 0.04), transparent);
+  --shadow-ring-hover:
+    0 0 0 1px light-dark(oklch(0 0 0 / 0.08), oklch(1 0 0 / 0.13)),
+    0 1px 2px -1px light-dark(oklch(0 0 0 / 0.08), transparent),
+    0 2px 4px 0 light-dark(oklch(0 0 0 / 0.06), transparent);
   --shadow-xs: 0 1px 2px light-dark(oklch(0 0 0 / 0.05), oklch(0 0 0 / 0.3));
-  --shadow-sm: 0 0 0 1px light-dark(oklch(0 0 0 / 0.04), oklch(1 0 0 / 0.07)), 0 1px 2px light-dark(oklch(0 0 0 / 0.06), oklch(0 0 0 / 0.35)), 0 2px 8px light-dark(oklch(0 0 0 / 0.05), oklch(0 0 0 / 0.25));
-  --shadow-md: 0 0 0 1px light-dark(oklch(0 0 0 / 0.05), oklch(1 0 0 / 0.08)), 0 2px 4px light-dark(oklch(0 0 0 / 0.05), oklch(0 0 0 / 0.35)), 0 12px 28px -12px light-dark(oklch(0 0 0 / 0.18), oklch(0 0 0 / 0.6));
-  --shadow-lg: 0 0 0 1px light-dark(oklch(0 0 0 / 0.06), oklch(1 0 0 / 0.1)), 0 4px 8px light-dark(oklch(0 0 0 / 0.06), oklch(0 0 0 / 0.4)), 0 24px 48px -16px light-dark(oklch(0 0 0 / 0.2), oklch(0 0 0 / 0.75));
+  --shadow-sm:
+    0 0 0 1px light-dark(oklch(0 0 0 / 0.04), oklch(1 0 0 / 0.07)),
+    0 1px 2px light-dark(oklch(0 0 0 / 0.06), oklch(0 0 0 / 0.35)),
+    0 2px 8px light-dark(oklch(0 0 0 / 0.05), oklch(0 0 0 / 0.25));
+  --shadow-md:
+    0 0 0 1px light-dark(oklch(0 0 0 / 0.05), oklch(1 0 0 / 0.08)),
+    0 2px 4px light-dark(oklch(0 0 0 / 0.05), oklch(0 0 0 / 0.35)),
+    0 12px 28px -12px light-dark(oklch(0 0 0 / 0.18), oklch(0 0 0 / 0.6));
+  --shadow-lg:
+    0 0 0 1px light-dark(oklch(0 0 0 / 0.06), oklch(1 0 0 / 0.1)),
+    0 4px 8px light-dark(oklch(0 0 0 / 0.06), oklch(0 0 0 / 0.4)),
+    0 24px 48px -16px light-dark(oklch(0 0 0 / 0.2), oklch(0 0 0 / 0.75));
   --shadow-float: 0 18px 40px light-dark(oklch(0 0 0 / 0.14), oklch(0 0 0 / 0.5));
   --ring-brand: 0 0 0 3px var(--brand-soft);
 
@@ -302,8 +325,13 @@
   --lang-python: #3572a5;
   --lang-other: var(--cat-mist);
 
-  --shadow-raise: light-dark(0 1px 2px rgb(23 23 28 / 0.06), 0 0 0 1px rgb(255 255 255 / 0.07)), light-dark(0 2px 6px rgb(23 23 28 / 0.05), 0 1px 2px rgb(0 0 0 / 0.5));
-  --shadow-overlay: 0 0 0 1px light-dark(rgb(23 23 28 / 0.06), rgb(255 255 255 / 0.08)), 0 4px 10px light-dark(rgb(23 23 28 / 0.1), rgb(0 0 0 / 0.4)), 0 16px 40px light-dark(rgb(23 23 28 / 0.16), rgb(0 0 0 / 0.6));
+  --shadow-raise:
+    light-dark(0 1px 2px rgb(23 23 28 / 0.06), 0 0 0 1px rgb(255 255 255 / 0.07)),
+    light-dark(0 2px 6px rgb(23 23 28 / 0.05), 0 1px 2px rgb(0 0 0 / 0.5));
+  --shadow-overlay:
+    0 0 0 1px light-dark(rgb(23 23 28 / 0.06), rgb(255 255 255 / 0.08)),
+    0 4px 10px light-dark(rgb(23 23 28 / 0.1), rgb(0 0 0 / 0.4)),
+    0 16px 40px light-dark(rgb(23 23 28 / 0.16), rgb(0 0 0 / 0.6));
 
   --rail-width: 56px;
   --panel-width: 232px;

@@ -1,6 +1,14 @@
 import { and, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import type { Db } from "./db/client";
-import { access, rateLimits, repoEvents, repositories, session, shares, verification } from "./db/schema";
+import {
+  access,
+  rateLimits,
+  repoEvents,
+  repositories,
+  session,
+  shares,
+  verification,
+} from "./db/schema";
 import { pruneGitHubCache } from "./github-cache";
 import { pruneLent } from "./lent";
 import { removeReports } from "./repos";
@@ -18,7 +26,12 @@ export async function expireShares(db: Db, storage: Storage): Promise<number> {
   const gone = await db
     .select({ id: shares.id })
     .from(shares)
-    .where(or(lt(shares.expiresAt, now()), and(eq(shares.uploaded, false), lt(shares.createdAt, now() - UPLOAD_WITHIN))))
+    .where(
+      or(
+        lt(shares.expiresAt, now()),
+        and(eq(shares.uploaded, false), lt(shares.createdAt, now() - UPLOAD_WITHIN)),
+      ),
+    )
     .limit(1000);
   const ids = gone.map((r) => r.id);
   if (ids.length === 0) return 0;
@@ -36,7 +49,10 @@ export async function retainConnected(db: Db, storage: Storage): Promise<number>
     .where(
       and(
         isNotNull(repositories.installationId),
-        or(lt(repositories.viewedAt, before), and(isNull(repositories.viewedAt), lt(repositories.reportAt, before))),
+        or(
+          lt(repositories.viewedAt, before),
+          and(isNull(repositories.viewedAt), lt(repositories.reportAt, before)),
+        ),
       ),
     )
     .limit(500);
@@ -51,10 +67,22 @@ export async function cleanup(db: Db, storage: Storage): Promise<Record<string, 
   const at = now();
   const shared = await expireShares(db, storage);
   const retained = await retainConnected(db, storage);
-  const limits = await db.delete(rateLimits).where(lt(rateLimits.until, at)).returning({ key: rateLimits.key });
-  const answers = await db.delete(access).where(lt(access.until, at)).returning({ id: access.sessionId });
-  const events = await db.delete(repoEvents).where(lt(repoEvents.at, at - EVENTS_FOR)).returning({ id: repoEvents.id });
-  const sessions = await db.delete(session).where(lt(session.expiresAt, new Date())).returning({ id: session.id });
+  const limits = await db
+    .delete(rateLimits)
+    .where(lt(rateLimits.until, at))
+    .returning({ key: rateLimits.key });
+  const answers = await db
+    .delete(access)
+    .where(lt(access.until, at))
+    .returning({ id: access.sessionId });
+  const events = await db
+    .delete(repoEvents)
+    .where(lt(repoEvents.at, at - EVENTS_FOR))
+    .returning({ id: repoEvents.id });
+  const sessions = await db
+    .delete(session)
+    .where(lt(session.expiresAt, new Date()))
+    .returning({ id: session.id });
   await db.delete(verification).where(lt(verification.expiresAt, new Date()));
   const missing = await db
     .delete(repositories)
@@ -68,5 +96,15 @@ export async function cleanup(db: Db, storage: Storage): Promise<Record<string, 
       ),
     )
     .returning({ id: repositories.id });
-  return { shared, retained, limits: limits.length, answers: answers.length, sessions: sessions.length, missing: missing.length, github: await pruneGitHubCache(db), lent: await pruneLent(db), events: events.length };
+  return {
+    shared,
+    retained,
+    limits: limits.length,
+    answers: answers.length,
+    sessions: sessions.length,
+    missing: missing.length,
+    github: await pruneGitHubCache(db),
+    lent: await pruneLent(db),
+    events: events.length,
+  };
 }

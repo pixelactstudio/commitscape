@@ -1,6 +1,14 @@
 import "@tanstack/react-start/server-only";
 import * as Sentry from "@sentry/tanstackstart-react";
-import type { CodeLog, CodeStory, CommitQuery, FolderLast, Params, PathHistory, PullInsight } from "@commitscape/data";
+import type {
+  CodeLog,
+  CodeStory,
+  CommitQuery,
+  FolderLast,
+  Params,
+  PathHistory,
+  PullInsight,
+} from "@commitscape/data";
 import { SiteError } from "./http";
 import { EngineError, engineFailed, engineTimed, type EngineOutcome } from "./telemetry";
 
@@ -10,7 +18,13 @@ export const ENGINE_DOWN = "The Site could not work this out just now. Try again
 
 export type Blob = { lines: number; binary: boolean };
 
-export type TreeOf = { builtAt: number; head: string; branch: string; raw?: string | null; fileBytes?: number };
+export type TreeOf = {
+  builtAt: number;
+  head: string;
+  branch: string;
+  raw?: string | null;
+  fileBytes?: number;
+};
 
 export type Named = { sha: string; at: number; subject: string };
 
@@ -39,9 +53,21 @@ export type EngineService = {
   folderLast(pack: string, path: string): Promise<FolderLast>;
   story(pack: string, path: string): Promise<Story>;
   codeLog(pack: string, path: string, page: number): Promise<CodeLog>;
-  under(pack: string, path: string, query: CommitQuery, cursor: string | undefined, said: string[] | null): Promise<UnderPage>;
+  under(
+    pack: string,
+    path: string,
+    query: CommitQuery,
+    cursor: string | undefined,
+    said: string[] | null,
+  ): Promise<UnderPage>;
   search(pack: string, query: CommitQuery, cursor: string | undefined): Promise<UnderPage>;
-  insight(pack: string, number: number, paths: string[], author: string | null, named: Named[]): Promise<PullInsight>;
+  insight(
+    pack: string,
+    number: number,
+    paths: string[],
+    author: string | null,
+    named: Named[],
+  ): Promise<PullInsight>;
   warm(pack: string, keys: string[]): Promise<number>;
 };
 
@@ -52,7 +78,8 @@ const parsed = <T>(text: string | null): T => {
 
 /** The engine service's typed calls over one way of sending a request. */
 export function engineOver(post: Post): EngineService {
-  const json = async <T>(endpoint: string, body: Record<string, unknown>) => parsed<T>(await post(endpoint, body));
+  const json = async <T>(endpoint: string, body: Record<string, unknown>) =>
+    parsed<T>(await post(endpoint, body));
   const text = async (endpoint: string, body: Record<string, unknown>) => {
     const found = await post(endpoint, body);
     if (found === null) throw new SiteError(404, "No such answer.");
@@ -70,9 +97,18 @@ export function engineOver(post: Post): EngineService {
     folderLast: (pack, path) => json("/v1/git/folder-last", { pack, path }),
     story: (pack, path) => json("/v1/code/story", { pack, path }),
     codeLog: (pack, path, page) => json("/v1/code/log", { pack, path, page }),
-    under: (pack, path, query, cursor, said) => json("/v1/commits/under", { pack, path, query, ...(cursor === undefined ? {} : { cursor }), said }),
-    search: (pack, query, cursor) => json("/v1/commits/search", { pack, query, ...(cursor === undefined ? {} : { cursor }) }),
-    insight: (pack, number, paths, author, named) => json("/v1/pulls/insight", { pack, number, paths, author, named }),
+    under: (pack, path, query, cursor, said) =>
+      json("/v1/commits/under", {
+        pack,
+        path,
+        query,
+        ...(cursor === undefined ? {} : { cursor }),
+        said,
+      }),
+    search: (pack, query, cursor) =>
+      json("/v1/commits/search", { pack, query, ...(cursor === undefined ? {} : { cursor }) }),
+    insight: (pack, number, paths, author, named) =>
+      json("/v1/pulls/insight", { pack, number, paths, author, named }),
     warm: async (pack, keys) => (await json<{ made: number }>("/v1/warm", { pack, keys })).made,
   };
 }
@@ -88,7 +124,11 @@ const errorOf = async (response: Response): Promise<string> => {
 };
 
 /** Sends requests to the engine service at `base` with its token, the request's trace and a short timeout; its failures become the Site's errors, a missing pack `NoPack`. Each request's time goes to Sentry as `engine.latency` by endpoint and outcome; failures and timeouts are reported with their endpoint and pack. */
-export function httpPost(base: string, token: string, options: { fetcher?: typeof fetch; timeout?: number } = {}): Post {
+export function httpPost(
+  base: string,
+  token: string,
+  options: { fetcher?: typeof fetch; timeout?: number } = {},
+): Post {
   const fetcher = options.fetcher ?? fetch;
   const timeout = options.timeout ?? ENGINE_TIMEOUT;
   const root = base.replace(/\/+$/, "");
@@ -109,13 +149,22 @@ export function httpPost(base: string, token: string, options: { fetcher?: typeo
     try {
       response = await fetcher(`${root}${endpoint}`, {
         method: "POST",
-        headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...(trace["sentry-trace"] ? { "sentry-trace": trace["sentry-trace"] } : {}), ...(trace.baggage ? { baggage: trace.baggage } : {}) },
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+          ...(trace["sentry-trace"] ? { "sentry-trace": trace["sentry-trace"] } : {}),
+          ...(trace.baggage ? { baggage: trace.baggage } : {}),
+        },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(timeout),
       });
     } catch (e) {
       const error = e as Error;
-      return down(error.name === "TimeoutError" ? "timeout" : "unreachable", null, error.name === "TimeoutError" ? `no answer within ${timeout} ms` : error.message);
+      return down(
+        error.name === "TimeoutError" ? "timeout" : "unreachable",
+        null,
+        error.name === "TimeoutError" ? `no answer within ${timeout} ms` : error.message,
+      );
     }
     if (response.ok) {
       const text = await response.text();
@@ -140,6 +189,10 @@ export function httpPost(base: string, token: string, options: { fetcher?: typeo
 }
 
 /** The engine service at `base`, asked with `token`. */
-export function engineService(base: string, token: string, options: { fetcher?: typeof fetch; timeout?: number } = {}): EngineService {
+export function engineService(
+  base: string,
+  token: string,
+  options: { fetcher?: typeof fetch; timeout?: number } = {},
+): EngineService {
   return engineOver(httpPost(base, token, options));
 }

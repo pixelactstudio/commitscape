@@ -1,7 +1,25 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Flame, FlaskConical, Link as LinkIcon, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } from "lucide-react";
-import { PULL_SIZES, pullSizeOf, type Companion, type PersonRef, type PullFileOwner, type PullHeader, type PullInsight, type PullHolder } from "@commitscape/data";
+import {
+  Check,
+  Flame,
+  FlaskConical,
+  Link as LinkIcon,
+  GitMerge,
+  GitPullRequest,
+  GitPullRequestClosed,
+  GitPullRequestDraft,
+} from "lucide-react";
+import {
+  PULL_SIZES,
+  pullSizeOf,
+  type Companion,
+  type PersonRef,
+  type PullFileOwner,
+  type PullHeader,
+  type PullInsight,
+  type PullHolder,
+} from "@commitscape/data";
 import { date, grouped, many } from "../format";
 import { useGit } from "../git/source";
 import type { Go, Route } from "../route";
@@ -18,7 +36,12 @@ import { headerQuery, insightQuery, keptQuery } from "./queries";
 
 const FILES_SHOWN = 12;
 
-const STATE = { open: { Icon: GitPullRequest, word: "Open" }, merged: { Icon: GitMerge, word: "Merged" }, closed: { Icon: GitPullRequestClosed, word: "Closed" }, draft: { Icon: GitPullRequestDraft, word: "Draft" } } as const;
+const STATE = {
+  open: { Icon: GitPullRequest, word: "Open" },
+  merged: { Icon: GitMerge, word: "Merged" },
+  closed: { Icon: GitPullRequestClosed, word: "Closed" },
+  draft: { Icon: GitPullRequestDraft, word: "Draft" },
+} as const;
 
 /** One pull request: its head and what it carries (Hotspots, missing partners, Knowledge Islands, owners gone), what it changes by Area with each file's holder, its conversation and commits, who holds its files and the Hotspots it touches. */
 export function PullPage({ number, go }: { number: number; route: Route; go: Go }) {
@@ -29,15 +52,28 @@ export function PullPage({ number, go }: { number: number; route: Route; go: Go 
   const insight = useQuery(insightQuery(git, number));
   const kept = useQuery(keptQuery(git, number, h?.git === true));
   if (header.isError) {
-    const missing = header.error instanceof Error && /No such pull request/.test(header.error.message);
+    const missing =
+      header.error instanceof Error && /No such pull request/.test(header.error.message);
     return (
       <Section last>
-          <SectionState
+        <SectionState
           kind={missing ? "empty" : "error"}
           icon={GitPullRequest}
-          title={missing ? `No pull request #${number} was read` : "The pull request could not be read"}
-          text={missing ? "It may be an issue, or newer than the last read." : header.error instanceof Error ? header.error.message : undefined}
-          action={missing ? { label: `#${number} on GitHub`, href: `${git.github}/pull/${number}` } : { label: "Try again", onClick: () => void header.refetch() }}
+          title={
+            missing ? `No pull request #${number} was read` : "The pull request could not be read"
+          }
+          text={
+            missing
+              ? "It may be an issue, or newer than the last read."
+              : header.error instanceof Error
+                ? header.error.message
+                : undefined
+          }
+          action={
+            missing
+              ? { label: `#${number} on GitHub`, href: `${git.github}/pull/${number}` }
+              : { label: "Try again", onClick: () => void header.refetch() }
+          }
           minHeight={320}
         />
       </Section>
@@ -47,24 +83,47 @@ export function PullPage({ number, go }: { number: number; route: Route; go: Go 
   const anchor = Math.max(git.status.builtAt, h.updatedAt);
   const i = insight.data;
   const c = i?.companion ?? null;
-  const groups = i ? (by === "size" ? [{ folder: "", files: i.files, missing: (i.companion?.missing ?? []).map((m) => ({ partner: m.partner, changed: m.changed, probability: m.probability })) }] : groupsOf(i)) : [];
+  const groups = i
+    ? by === "size"
+      ? [
+          {
+            folder: "",
+            files: i.files,
+            missing: (i.companion?.missing ?? []).map((m) => ({
+              partner: m.partner,
+              changed: m.changed,
+              probability: m.probability,
+            })),
+          },
+        ]
+      : groupsOf(i)
+    : [];
   const owners = new Map((i?.owners ?? []).map((o) => [o.path, o]));
   const areas = new Set((i?.files ?? []).map((f) => folderOf(f.path))).size;
   return (
     <div className="flex w-full flex-col">
       <Head h={h} anchor={anchor} github={git.github} insight={i ?? null} areas={areas} />
       <RuleH />
-      <section aria-label="What it changes" className="flex w-full flex-col gap-10 px-4 py-8 sm:px-sheet-pad lg:flex-row">
+      <section
+        aria-label="What it changes"
+        className="flex w-full flex-col gap-10 px-4 py-8 sm:px-sheet-pad lg:flex-row"
+      >
         {i ? (
           <Ledger
             label="Files changed"
             figure={
               <>
                 {grouped(i.filesTotal || h.changedFiles || 0)}
-                <span className="ms-2 t-body tracking-normal text-ink-3">in {many(areas, "folder", "folders")}</span>
+                <span className="ms-2 t-body tracking-normal text-ink-3">
+                  in {many(areas, "folder", "folders")}
+                </span>
               </>
             }
-            below={<span className="t-small text-ink-2">What these files carry, from the Report built {date(git.status.builtAt)}.</span>}
+            below={
+              <span className="t-small text-ink-2">
+                What these files carry, from the Report built {date(git.status.builtAt)}.
+              </span>
+            }
             rows={[
               { label: "Hotspots", value: grouped(c?.hotspots.length ?? 0) },
               { label: "Missing partners", value: grouped(c?.missing.length ?? 0) },
@@ -93,13 +152,32 @@ export function PullPage({ number, go }: { number: number; route: Route; go: Go 
             }
           />
           {insight.isError ? (
-            <SectionState kind="error" title="What it changes could not be read" action={{ label: "Try again", onClick: () => void insight.refetch() }} />
+            <SectionState
+              kind="error"
+              title="What it changes could not be read"
+              action={{ label: "Try again", onClick: () => void insight.refetch() }}
+            />
           ) : !i ? (
             <SkelRows n={8} avatar={false} />
           ) : i.files.length === 0 ? (
-            <SectionState title="No files to show" text={i.source === "none" ? "Its files were not kept and no commit on main names it yet." : "It changes no file."} minHeight={200} />
+            <SectionState
+              title="No files to show"
+              text={
+                i.source === "none"
+                  ? "Its files were not kept and no commit on main names it yet."
+                  : "It changes no file."
+              }
+              minHeight={200}
+            />
           ) : (
-            <Changes groups={groups} owners={owners} companion={c} author={h.author} total={i.filesTotal} flat={by === "size"} />
+            <Changes
+              groups={groups}
+              owners={owners}
+              companion={c}
+              author={h.author}
+              total={i.filesTotal}
+              flat={by === "size"}
+            />
           )}
         </div>
       </section>
@@ -108,37 +186,91 @@ export function PullPage({ number, go }: { number: number; route: Route; go: Go 
         <Columns>
           <Col w={640} className="gap-10">
             <div className="flex flex-col gap-4">
-              <SecHead title="Conversation" sub="From GitHub, newest last." right={<MoreLink href={`${git.github}/pull/${number}`}>On GitHub</MoreLink>} />
+              <SecHead
+                title="Conversation"
+                sub="From GitHub, newest last."
+                right={<MoreLink href={`${git.github}/pull/${number}`}>On GitHub</MoreLink>}
+              />
               {git.conversation(number)}
             </div>
-            <Commits h={h} kept={kept.data?.commits ?? null} total={kept.data?.commitsTotal ?? h.commits ?? 0} landed={i?.landed ?? []} anchor={anchor} />
+            <Commits
+              h={h}
+              kept={kept.data?.commits ?? null}
+              total={kept.data?.commitsTotal ?? h.commits ?? 0}
+              landed={i?.landed ?? []}
+              anchor={anchor}
+            />
           </Col>
           <Col className="gap-10">
-            <Holders holders={i?.holders ?? []} owners={i?.owners ?? []} author={h.author} loading={!i} />
+            <Holders
+              holders={i?.holders ?? []}
+              owners={i?.owners ?? []}
+              author={h.author}
+              loading={!i}
+            />
             {c && <Leans c={c} />}
           </Col>
         </Columns>
       </Section>
       <Section label="Hotspots it touches" last>
         <Col>
-          <SecHead title="Hotspots it touches" sub="The busiest files in this pull request, as Risk sees them over the last year." right={<MoreLink onClick={() => go({ screen: "risk", pr: undefined })}>Risk</MoreLink>} />
-          {!i ? <SkelRows n={2} avatar={false} /> : !c ? <SectionState title="Nothing to set against Risk" text="Its files are not known to the last Build." minHeight={120} /> : c.hotspots.length === 0 ? <SectionState kind="clear" title="No Hotspot touched" text="None of its files is among the busiest of the year." minHeight={120} /> : <Hotspots c={c} files={i?.files ?? []} />}
+          <SecHead
+            title="Hotspots it touches"
+            sub="The busiest files in this pull request, as Risk sees them over the last year."
+            right={<MoreLink onClick={() => go({ screen: "risk", pr: undefined })}>Risk</MoreLink>}
+          />
+          {!i ? (
+            <SkelRows n={2} avatar={false} />
+          ) : !c ? (
+            <SectionState
+              title="Nothing to set against Risk"
+              text="Its files are not known to the last Build."
+              minHeight={120}
+            />
+          ) : c.hotspots.length === 0 ? (
+            <SectionState
+              kind="clear"
+              title="No Hotspot touched"
+              text="None of its files is among the busiest of the year."
+              minHeight={120}
+            />
+          ) : (
+            <Hotspots c={c} files={i?.files ?? []} />
+          )}
         </Col>
       </Section>
     </div>
   );
 }
 
-function Head({ h, anchor, github, insight, areas }: { h: PullHeader; anchor: number; github: string; insight: PullInsight | null; areas: number }) {
+function Head({
+  h,
+  anchor,
+  github,
+  insight,
+  areas,
+}: {
+  h: PullHeader;
+  anchor: number;
+  github: string;
+  insight: PullInsight | null;
+  areas: number;
+}) {
   const state = h.state === "open" && h.draft ? "draft" : h.state;
   const look = STATE[state];
   const size = PULL_SIZES.find((p) => p.id === pullSizeOf(h.additions + h.deletions))?.label;
-  const verb = h.state === "merged" ? "merged" : h.state === "closed" ? "wanted to merge" : "wants to merge";
+  const verb =
+    h.state === "merged" ? "merged" : h.state === "closed" ? "wanted to merge" : "wants to merge";
   const tests = insight?.companion?.tests;
-  const folders = [...new Set((insight?.files ?? []).map((f) => nameOf(folderOf(f.path)) || "the root"))].slice(0, 3);
+  const folders = [
+    ...new Set((insight?.files ?? []).map((f) => nameOf(folderOf(f.path)) || "the root")),
+  ].slice(0, 3);
   const comments = h.comments ?? 0;
   return (
-    <section aria-label={`Pull request ${h.number}`} className="flex w-full flex-col gap-6 px-4 pt-6 pb-6 sm:px-sheet-pad">
+    <section
+      aria-label={`Pull request ${h.number}`}
+      className="flex w-full flex-col gap-6 px-4 pt-6 pb-6 sm:px-sheet-pad"
+    >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-2">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -160,7 +292,9 @@ function Head({ h, anchor, github, insight, areas }: { h: PullHeader; anchor: nu
             {h.head && (
               <>
                 <span>from</span>
-                <span className="font-medium text-ink">{h.fork && h.headOwner ? `${h.headOwner}:${h.head}` : h.head}</span>
+                <span className="font-medium text-ink">
+                  {h.fork && h.headOwner ? `${h.headOwner}:${h.head}` : h.head}
+                </span>
               </>
             )}
             <span className="text-ink-3">· opened {agoOf(anchor, h.createdAt)}</span>
@@ -168,21 +302,64 @@ function Head({ h, anchor, github, insight, areas }: { h: PullHeader; anchor: nu
         </div>
         <span className="flex items-center gap-2">
           <CopyLink />
-          <Button variant={h.state === "open" ? "primary" : "secondary"} icon={GitHubMark} href={`${github}/pull/${h.number}`} external>
+          <Button
+            variant={h.state === "open" ? "primary" : "secondary"}
+            icon={GitHubMark}
+            href={`${github}/pull/${h.number}`}
+            external
+          >
             {h.state === "open" ? "Review on GitHub" : "On GitHub"}
           </Button>
         </span>
       </div>
       <div className="flex flex-col gap-4 sm:flex-row sm:gap-0">
-        <Reading label="Changes" value={h.changedFiles !== null ? many(h.changedFiles, "file", "files") : "–"} sub={`+${grouped(h.additions)} −${grouped(h.deletions)}, size ${size}`} />
+        <Reading
+          label="Changes"
+          value={h.changedFiles !== null ? many(h.changedFiles, "file", "files") : "–"}
+          sub={`+${grouped(h.additions)} −${grouped(h.deletions)}, size ${size}`}
+        />
         <RuleV className="mx-6" />
-        <Reading label="Areas" value={insight ? `${grouped(areas)}` : "–"} sub={folders.join(", ") || "–"} />
+        <Reading
+          label="Areas"
+          value={insight ? `${grouped(areas)}` : "–"}
+          sub={folders.join(", ") || "–"}
+        />
         <RuleV className="mx-6" />
-        <Reading label="Reviewers" value={h.reviews.length === 0 ? "None yet" : h.reviews.map((r) => r.login).slice(0, 2).join(" and ") + (h.reviews.length > 2 ? ` and ${h.reviews.length - 2} more` : "")} sub={`${many(comments, "comment", "comments")}, ${h.decision === "approved" ? "approved" : h.decision === "changes_requested" ? "changes requested" : h.reviews.length === 0 ? "no review yet" : "reviewed"}`} />
+        <Reading
+          label="Reviewers"
+          value={
+            h.reviews.length === 0
+              ? "None yet"
+              : h.reviews
+                  .map((r) => r.login)
+                  .slice(0, 2)
+                  .join(" and ") + (h.reviews.length > 2 ? ` and ${h.reviews.length - 2} more` : "")
+          }
+          sub={`${many(comments, "comment", "comments")}, ${h.decision === "approved" ? "approved" : h.decision === "changes_requested" ? "changes requested" : h.reviews.length === 0 ? "no review yet" : "reviewed"}`}
+        />
         <RuleV className="mx-6" />
-        <Reading label="Tests" value={tests ? (tests.changed_tests ? "Changed" : "Not changed") : "–"} sub={tests && tests.commits > 0 ? `${tests.usual ? "as" : "unlike"} in ${Math.round(tests.share * 100)}% of the author’s code commits` : "no code commits to compare"} />
+        <Reading
+          label="Tests"
+          value={tests ? (tests.changed_tests ? "Changed" : "Not changed") : "–"}
+          sub={
+            tests && tests.commits > 0
+              ? `${tests.usual ? "as" : "unlike"} in ${Math.round(tests.share * 100)}% of the author’s code commits`
+              : "no code commits to compare"
+          }
+        />
         <RuleV className="mx-6" />
-        <Reading label="Labels" value={h.labels.length > 0 ? h.labels.map((l) => l.name).slice(0, 2).join(", ") : "None"} sub={`base ${h.base ?? "main"}`} />
+        <Reading
+          label="Labels"
+          value={
+            h.labels.length > 0
+              ? h.labels
+                  .map((l) => l.name)
+                  .slice(0, 2)
+                  .join(", ")
+              : "None"
+          }
+          sub={`base ${h.base ?? "main"}`}
+        />
       </div>
     </section>
   );
@@ -222,20 +399,47 @@ function Owner({ o, author }: { o: PullFileOwner | undefined; author: string | n
       <Avatar login={o.person.login} name={o.person.name} size={20} />
       <span className="truncate t-body text-ink">{o.person.name}</span>
       <span className="t-small text-ink-3 tabular-nums">{Math.round(o.share * 100)}%</span>
-      {o.person.login && author && o.person.login.toLowerCase() === author.toLowerCase() && <span className="t-small text-ink-3">author</span>}
-      {o.state !== "active" && <Badge tone={o.state}>{o.state === "gone" ? "Gone" : "Quiet"}</Badge>}
+      {o.person.login && author && o.person.login.toLowerCase() === author.toLowerCase() && (
+        <span className="t-small text-ink-3">author</span>
+      )}
+      {o.state !== "active" && (
+        <Badge tone={o.state}>{o.state === "gone" ? "Gone" : "Quiet"}</Badge>
+      )}
     </span>
   );
 }
 
-function Changes({ groups, owners, companion, author, total, flat }: { groups: Group[]; owners: Map<string, PullFileOwner>; companion: Companion | null; author: string | null; total: number; flat: boolean }) {
+function Changes({
+  groups,
+  owners,
+  companion,
+  author,
+  total,
+  flat,
+}: {
+  groups: Group[];
+  owners: Map<string, PullFileOwner>;
+  companion: Companion | null;
+  author: string | null;
+  total: number;
+  flat: boolean;
+}) {
   const [all, setAll] = useState(false);
   const hot = new Set((companion?.hotspots ?? []).map((x) => x.path));
   const islands = (companion?.islands ?? []).map((x) => x.folder.replace(/\/$/, ""));
-  const max = Math.max(1, ...groups.flatMap((g) => g.files.map((f) => Math.max(f.added ?? 0, f.removed ?? 0))));
+  const max = Math.max(
+    1,
+    ...groups.flatMap((g) => g.files.map((f) => Math.max(f.added ?? 0, f.removed ?? 0))),
+  );
   const before = groups.map((_, i) => groups.slice(0, i).reduce((n, g) => n + g.files.length, 0));
-  const shown = groups.map((g, i) => ({ ...g, files: all ? g.files : g.files.slice(0, Math.max(0, FILES_SHOWN - (before[i] ?? 0))) })).filter((g) => g.files.length > 0);
-  const hidden = groups.reduce((s, g) => s + g.files.length, 0) - shown.reduce((s, g) => s + g.files.length, 0);
+  const shown = groups
+    .map((g, i) => ({
+      ...g,
+      files: all ? g.files : g.files.slice(0, Math.max(0, FILES_SHOWN - (before[i] ?? 0))),
+    }))
+    .filter((g) => g.files.length > 0);
+  const hidden =
+    groups.reduce((s, g) => s + g.files.length, 0) - shown.reduce((s, g) => s + g.files.length, 0);
   return (
     <div className="flex w-full flex-col overflow-x-auto">
       <div className="min-w-[720px]">
@@ -253,7 +457,9 @@ function Changes({ groups, owners, companion, author, total, flat }: { groups: G
                 <span className="t-small-m text-ink-2">the root</span>
               ) : (
                 <>
-                  {folderOf(g.folder) && <span className="t-small text-ink-3">{nameOf(folderOf(g.folder))} /</span>}
+                  {folderOf(g.folder) && (
+                    <span className="t-small text-ink-3">{nameOf(folderOf(g.folder))} /</span>
+                  )}
                   <span className="t-small-m text-ink-2">{nameOf(g.folder)}</span>
                 </>
               )}
@@ -267,7 +473,14 @@ function Changes({ groups, owners, companion, author, total, flat }: { groups: G
                     {!owners.has(f.path) && <Badge>New</Badge>}
                   </span>
                   <span className="w-[168px]">
-                    <Bars left={f.removed ?? 0} right={f.added ?? 0} max={max} width={168} leftTone="gone" rightTone="active" />
+                    <Bars
+                      left={f.removed ?? 0}
+                      right={f.added ?? 0}
+                      max={max}
+                      width={168}
+                      leftTone="gone"
+                      rightTone="active"
+                    />
                   </span>
                   <span className="flex w-[84px] justify-end">
                     <Signed added={f.added} removed={f.removed} short />
@@ -288,12 +501,20 @@ function Changes({ groups, owners, companion, author, total, flat }: { groups: G
               );
             })}
             {g.missing.map((m) => (
-              <div key={m.partner} className="flex min-h-[34px] items-center gap-4 rounded-md px-2" style={{ background: "var(--presence-quiet-bg)" }}>
-                <span className="flex w-[200px] min-w-0 items-center gap-2" style={{ color: ink("quiet") }}>
+              <div
+                key={m.partner}
+                className="flex min-h-[34px] items-center gap-4 rounded-md px-2"
+                style={{ background: "var(--presence-quiet-bg)" }}
+              >
+                <span
+                  className="flex w-[200px] min-w-0 items-center gap-2"
+                  style={{ color: ink("quiet") }}
+                >
                   <FileCell path={m.partner} meta="" />
                 </span>
                 <span className="t-small" style={{ color: ink("quiet") }}>
-                  Not in this pull request. It changes with {nameOf(m.changed)} {Math.round(m.probability * 100)}% of the time.
+                  Not in this pull request. It changes with {nameOf(m.changed)}{" "}
+                  {Math.round(m.probability * 100)}% of the time.
                 </span>
               </div>
             ))}
@@ -301,7 +522,11 @@ function Changes({ groups, owners, companion, author, total, flat }: { groups: G
         ))}
         {(hidden > 0 || total > groups.reduce((s, g) => s + g.files.length, 0)) && (
           <div className="flex h-9 items-center justify-between border-t border-rule px-2">
-            <span className="t-small text-ink-3">{hidden > 0 ? `${many(hidden, "more file", "more files")}` : `${grouped(total - groups.reduce((s, g) => s + g.files.length, 0))} more past the first 300`}</span>
+            <span className="t-small text-ink-3">
+              {hidden > 0
+                ? `${many(hidden, "more file", "more files")}`
+                : `${grouped(total - groups.reduce((s, g) => s + g.files.length, 0))} more past the first 300`}
+            </span>
             {hidden > 0 && <MoreLink onClick={() => setAll(true)}>Show them</MoreLink>}
           </div>
         )}
@@ -310,14 +535,37 @@ function Changes({ groups, owners, companion, author, total, flat }: { groups: G
   );
 }
 
-function Commits({ h, kept, total, landed, anchor }: { h: PullHeader; kept: { sha: string; subject: string; at: number }[] | null; total: number; landed: PullInsight["landed"]; anchor: number }) {
+function Commits({
+  h,
+  kept,
+  total,
+  landed,
+  anchor,
+}: {
+  h: PullHeader;
+  kept: { sha: string; subject: string; at: number }[] | null;
+  total: number;
+  landed: PullInsight["landed"];
+  anchor: number;
+}) {
   const list = kept ?? landed.map((l) => ({ sha: l.sha, subject: l.subject, at: l.at }));
   const sorted = [...list].sort((a, b) => a.at - b.at);
   return (
     <div className="flex flex-col gap-3">
-      <SecHead title="Commits" sub={kept ? `${many(total, "commit", "commits")}${h.head ? ` on ${h.head}` : ""}, oldest first.` : "The commits on main that name it, oldest first."} />
+      <SecHead
+        title="Commits"
+        sub={
+          kept
+            ? `${many(total, "commit", "commits")}${h.head ? ` on ${h.head}` : ""}, oldest first.`
+            : "The commits on main that name it, oldest first."
+        }
+      />
       {sorted.length === 0 ? (
-        <SectionState title="No commits kept" text="Its commits were not kept at the last Build." minHeight={120} />
+        <SectionState
+          title="No commits kept"
+          text="Its commits were not kept at the last Build."
+          minHeight={120}
+        />
       ) : (
         <Rows>
           {sorted.map((c) => (
@@ -333,16 +581,33 @@ function Commits({ h, kept, total, landed, anchor }: { h: PullHeader; kept: { sh
   );
 }
 
-function Holders({ holders, owners, author, loading }: { holders: PullHolder[]; owners: PullFileOwner[]; author: string | null; loading: boolean }) {
+function Holders({
+  holders,
+  owners,
+  author,
+  loading,
+}: {
+  holders: PullHolder[];
+  owners: PullFileOwner[];
+  author: string | null;
+  loading: boolean;
+}) {
   const held = (p: PersonRef) => owners.filter((o) => o.person.id === p.id);
-  const authored = author ? owners.filter((o) => o.person.login?.toLowerCase() === author.toLowerCase()) : [];
+  const authored = author
+    ? owners.filter((o) => o.person.login?.toLowerCase() === author.toLowerCase())
+    : [];
   return (
     <div className="flex flex-col gap-3">
       <SecHead title="Who holds these files" sub="Main owners of the changed files at HEAD." />
       {loading ? (
         <SkelRows n={4} />
       ) : holders.length === 0 ? (
-        <SectionState icon={undefined} title={authored.length > 0 ? `All its files are ${author}’s` : "Nobody else holds them"} text="No one besides the author changed these files before." minHeight={120} />
+        <SectionState
+          icon={undefined}
+          title={authored.length > 0 ? `All its files are ${author}’s` : "Nobody else holds them"}
+          text="No one besides the author changed these files before."
+          minHeight={120}
+        />
       ) : (
         <div className="flex flex-col">
           <div className="flex h-7 items-center gap-3 px-2 t-th text-ink-3">
@@ -361,13 +626,27 @@ function Holders({ holders, owners, author, loading }: { holders: PullHolder[]; 
                     <span className="flex min-w-0 flex-col">
                       <span className="flex items-center gap-1.5">
                         <span className="truncate t-body-m text-ink">{x.person.name}</span>
-                        {x.state && x.state !== "active" && <Badge tone={x.state}>{x.state === "gone" ? "Gone" : "Quiet"}</Badge>}
+                        {x.state && x.state !== "active" && (
+                          <Badge tone={x.state}>{x.state === "gone" ? "Gone" : "Quiet"}</Badge>
+                        )}
                       </span>
-                      <span className="truncate t-small text-ink-3">{mine.length === 1 ? `holds ${nameOf(mine[0]?.path ?? "")}` : mine.length > 1 ? `holds ${many(mine.length, "file", "files")}` : x.maintainer ? "a Maintainer" : "has changed them"}</span>
+                      <span className="truncate t-small text-ink-3">
+                        {mine.length === 1
+                          ? `holds ${nameOf(mine[0]?.path ?? "")}`
+                          : mine.length > 1
+                            ? `holds ${many(mine.length, "file", "files")}`
+                            : x.maintainer
+                              ? "a Maintainer"
+                              : "has changed them"}
+                      </span>
                     </span>
                   </span>
-                  <span className="w-10 text-end t-body text-ink tabular-nums">{grouped(x.files)}</span>
-                  <span className="w-14 text-end t-body text-ink tabular-nums">{grouped(x.commits)}</span>
+                  <span className="w-10 text-end t-body text-ink tabular-nums">
+                    {grouped(x.files)}
+                  </span>
+                  <span className="w-14 text-end t-body text-ink tabular-nums">
+                    {grouped(x.commits)}
+                  </span>
                   <span className="w-[84px] text-end t-small text-ink-3">{date(x.last)}</span>
                 </div>
               );
@@ -385,7 +664,12 @@ function Leans({ c }: { c: Companion }) {
     <div className="flex flex-col gap-3">
       <SecHead title="Knowledge it leans on" sub="Code one person holds, or whose owner is Gone." />
       {none ? (
-        <SectionState kind="clear" title="Nothing it leans on" text="No Knowledge Island and no file whose owner is Gone." minHeight={120} />
+        <SectionState
+          kind="clear"
+          title="Nothing it leans on"
+          text="No Knowledge Island and no file whose owner is Gone."
+          minHeight={120}
+        />
       ) : (
         <Rows>
           {c.islands.map((x) => (
@@ -393,7 +677,9 @@ function Leans({ c }: { c: Companion }) {
               <Badge tone="active">Island</Badge>
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="t-body-m text-ink">{x.folder.replace(/\/$/, "")}</span>
-                <span className="t-small text-ink-3">{x.holder.name} holds it, with {many(x.commits, "commit", "commits")}.</span>
+                <span className="t-small text-ink-3">
+                  {x.holder.name} holds it, with {many(x.commits, "commit", "commits")}.
+                </span>
               </span>
               <span className="t-small text-ink-3">{many(x.files, "file", "files")}</span>
             </div>
@@ -414,7 +700,9 @@ function Leans({ c }: { c: Companion }) {
       <p className="m-0 flex items-center gap-2 t-small text-ink-2">
         <FlaskConical size={14} className="text-ink-3" aria-hidden />
         {c.tests.changed_tests ? "Tests changed with the code" : "No test changed with the code"}
-        {c.tests.commits > 0 ? `, ${c.tests.usual ? "as" : "unlike"} in ${Math.round(c.tests.share * 100)}% of the author’s commits.` : "."}
+        {c.tests.commits > 0
+          ? `, ${c.tests.usual ? "as" : "unlike"} in ${Math.round(c.tests.share * 100)}% of the author’s commits.`
+          : "."}
       </p>
     </div>
   );
@@ -441,12 +729,18 @@ function Hotspots({ c, files }: { c: Companion; files: PullInsight["files"] }) {
                 <span className="flex min-w-0 flex-1">
                   <FileCell path={x.path} />
                 </span>
-                <span className="w-14 text-end t-body-m text-ink tabular-nums">{grouped(x.churn)}</span>
+                <span className="w-14 text-end t-body-m text-ink tabular-nums">
+                  {grouped(x.churn)}
+                </span>
                 <span className="w-24 text-end t-body text-ink tabular-nums">
                   {grouped(x.fixes)}
-                  <span className="ms-1 t-small text-ink-3">{x.churn > 0 ? `${Math.round((x.fixes * 100) / x.churn)}%` : ""}</span>
+                  <span className="ms-1 t-small text-ink-3">
+                    {x.churn > 0 ? `${Math.round((x.fixes * 100) / x.churn)}%` : ""}
+                  </span>
                 </span>
-                <span className="flex w-28 justify-end">{f ? <Signed added={f.added} removed={f.removed} short /> : null}</span>
+                <span className="flex w-28 justify-end">
+                  {f ? <Signed added={f.added} removed={f.removed} short /> : null}
+                </span>
                 <span className="flex w-44 min-w-0 items-center gap-2">
                   {x.owner && (
                     <>
@@ -456,7 +750,9 @@ function Hotspots({ c, files }: { c: Companion; files: PullInsight["files"] }) {
                     </>
                   )}
                 </span>
-                <span className="w-24">{x.owner && <Presence of={x.owner.state} compactWord />}</span>
+                <span className="w-24">
+                  {x.owner && <Presence of={x.owner.state} compactWord />}
+                </span>
               </div>
             );
           })}
@@ -489,4 +785,3 @@ export function PullSkeleton() {
     </div>
   );
 }
-
