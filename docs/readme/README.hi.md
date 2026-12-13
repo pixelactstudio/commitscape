@@ -3,7 +3,7 @@
 <div align="center">
   <img src="../../.github/logo.svg" alt="commitscape" width="64" height="64" />
   <h1>commitscape</h1>
-  <p>आपने क्या बनाया है, साथ काम करने वालों के बीच आप कहाँ खड़े हैं, और इसे साझा करने के लिए कार्ड।</p>
+  <p>git इतिहास से रिपॉज़िटरी एनालिटिक्स: क्या हुआ, किसने बनाया, और कोड कहाँ कमज़ोर है।</p>
 </div>
 
 <p align="center">
@@ -11,23 +11,24 @@
     <img src="https://github.com/pixelactstudio/commitscape/actions/workflows/ci.yml/badge.svg" alt="CI" />
   </a>
   <a href="https://github.com/pixelactstudio/commitscape/actions/workflows/docker.yml">
-    <img src="https://github.com/pixelactstudio/commitscape/actions/workflows/docker.yml/badge.svg" alt="Docker images" />
+    <img src="https://github.com/pixelactstudio/commitscape/actions/workflows/docker.yml/badge.svg" alt="Docker" />
   </a>
-  <a href="#license">
-    <img src="https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-blue" alt="MIT or Apache-2.0 license" />
+  <a href="#लाइसेंस">
+    <img src="https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-blue" alt="MIT / Apache-2.0" />
   </a>
 </p>
 
-commitscape किसी डेवलपर को दिखाता है कि उसने क्या बनाया है: मर्ज हुए pull request, दिए गए रिव्यू, और उसकी लिखी वे लाइनें जो आज भी चल रही हैं। यह सब हर रिपॉज़िटरी के अपने इतिहास से blame के ज़रिए गिना जाता है। यह दिखाता है कि वह अपने साथ काम करने वालों के बीच कहाँ खड़ा है, एक-एक पहलू करके, कभी एक अंक में जोड़कर नहीं, और इसे README, आत्म-मूल्यांकन या किसी पोस्ट के लिए कार्ड (Card) में बदल देता है। यह किसी बड़ी रिपॉज़िटरी का पूरा इतिहास git के अपने डेटा से कुछ ही सेकंड में पढ़ लेता है।
+commitscape किसी रिपॉज़िटरी का पूरा इतिहास पढ़ता है और उसे एक Report में बदलता है: समय के साथ गतिविधि, काम करने वाले लोग और क्या वे अब भी सक्रिय हैं, हर फ़ोल्डर का मालिक कौन है, Hotspots जहाँ बदलाव और आकार मिलते हैं, हमेशा साथ बदलने वाली फ़ाइलें, Knowledge Islands, रिलीज़ और डिपेंडेंसी। हर संख्या बताती है कि वह क्या गिनती है, और कोई भी अनुमान नहीं है। यह git के अपने डेटा से पढ़ता है, इसलिए बड़ी रिपॉज़िटरी का इतिहास भी कुछ ही सेकंड में पढ़ लेता है।
 
-![commitscape की अपनी कहानी, commitscape द्वारा बनाई गई](../../.github/commitscape-card.svg)
+![commitscape की अपनी Report, commitscape द्वारा बनाई गई](../../.github/commitscape-card.svg)
 
-इसे इस्तेमाल करने के दो तरीके हैं:
+इसे इस्तेमाल करने के तीन तरीके हैं:
 
-1. **अपने टर्मिनल से।** किसी भी git रिपॉज़िटरी में `npx commitscape` चलाइए। यह बताता है कि क्या अपलोड करेगा और पहले पूछता है (Enter का मतलब हाँ), आपकी मशीन पर इतिहास पढ़ता है, रिपोर्ट (Report) को ऐसी चाबी से लॉक करके अपलोड करता है जो सिर्फ़ लिंक में है, और लिंक आपके ब्राउज़र में खोल देता है। लिंक 4 घंटे चलता है, और साइट (Site) जो सँभालती है उसे पढ़ नहीं सकती।
-2. **साइट पर।** GitHub से साइन इन कीजिए, फिर किसी भी GitHub यूज़रनेम को लिखकर उसकी प्रोफ़ाइल (Profile) देखिए: कुल आँकड़े, बची हुई लाइनें (Surviving Lines), आर्किटाइप (Archetype) और उपलब्धियाँ (Achievements), उसका काम कहाँ है, एम्बेड करने लायक कार्ड, किसी अवधि का काम का सबूत (Proof of Work), Versus और Wrapped। किसी रिपॉज़िटरी का लिंक चिपकाकर उसकी रिपोर्ट और रैंकिंग (Standings) देखिए, या अपनी रिपॉज़िटरी चुनिए, प्राइवेट भी। कोई भी तुलनाओं से बाहर रह सकता है।
+1. **टर्मिनल में।** किसी भी git रिपॉज़िटरी में `npx commitscape` चलाएँ और उसकी Report का निजी लिंक पाएँ, या सिर्फ़ एक सवाल पूछें: `commitscape risk`, `commitscape releases`, `commitscape deps`, `commitscape health`।
+2. **साइट पर।** GitHub से साइन इन करें और कोई भी सार्वजनिक रिपॉज़िटरी खोलें, या commitscape के केवल-पढ़ने वाले GitHub App से अपनी रिपॉज़िटरी चुनें, निजी भी।
+3. **GitHub Actions में।** इस रिपॉज़िटरी की [actions](../../actions) से हर pull request पर रिव्यू नोट्स, हर रिलीज़ पर रिलीज़ नोट्स, जोखिम वाली डिपेंडेंसी के लिए एक issue, और README के लिए Cards।
 
-प्रोजेक्ट अभी शुरुआती विकास में है। CLI और साइट शुरू से आख़िर तक काम करते हैं।
+प्रोजेक्ट अभी शुरुआती दौर में है। CLI और साइट शुरू से अंत तक काम करते हैं।
 
 ## शुरुआत
 
@@ -35,123 +36,85 @@ commitscape किसी डेवलपर को दिखाता है क
 npx commitscape
 ```
 
-```text
-This uploads my-project's Report to https://app.commitscape.com.
-  It holds file paths, people's names and GitHub logins, and commit subjects. No email addresses.
-  It is locked with a key only the link holds, so the Site cannot read it.
-  The link works for 4 hours.
-Upload it? [Y/n]
-https://app.commitscape.com/s/k3f9q2x7#0dbf…
-```
-
-`--no-open` ब्राउज़र खोले बिना लिंक छापता है, `--yes` बिना पूछे अपलोड करता है (स्क्रिप्ट के लिए; यह कभी ब्राउज़र नहीं खोलता), और `--expires 12` लिंक को 12 घंटे तक चालू रखता है। `commitscape share --list` इस मशीन के बनाए लिंक दिखाता है और `--delete <link>` किसी एक को हटा देता है।
+इतिहास आपकी मशीन पर पढ़ा जाता है। Report तभी अपलोड होती है जब आप हाँ कहें (Enter का मतलब हाँ), एक ऐसी कुंजी से लॉक होकर जो सिर्फ़ लिंक में है, और लिंक आपके ब्राउज़र में खुलता है। लिंक डिफ़ॉल्ट रूप से 4 घंटे चलता है; `--expires 12` उसे 12 घंटे रखता है, `--no-open` सिर्फ़ लिंक दिखाता है, और `--yes` बिना पूछे अपलोड करता है। `commitscape share --list` इस मशीन के बनाए लिंक दिखाता है और `--delete <link>` किसी एक को हटाता है।
 
 ## इंस्टॉल
 
 | कैसे | कमांड |
 |---|---|
-| npm | `npx commitscape`, `pnpm dlx commitscape`, या `npm install -g commitscape` |
+| npm | `npx commitscape`, `pnpm dlx commitscape`, `npm install -g commitscape` |
 | Homebrew | `brew install pixelactstudio/commitscape/commitscape` |
 | winget | `winget install DevTalan.Commitscape` |
-| Scoop | `scoop bucket add pixelactstudio https://github.com/pixelactstudio/scoop-bucket`, फिर `scoop install commitscape` |
+| Scoop | `scoop bucket add pixelactstudio https://github.com/pixelactstudio/scoop-bucket`, `scoop install commitscape` |
 | Arch (AUR) | `yay -S commitscape-bin` |
-| Debian, Ubuntu | [नवीनतम रिलीज़](https://github.com/pixelactstudio/commitscape/releases/latest) से `.deb`: `sudo apt install ./commitscape_*_amd64.deb` |
-| Fedora, RHEL | नवीनतम रिलीज़ से `.rpm`: `sudo dnf install ./commitscape-*.x86_64.rpm` |
+| Debian, Ubuntu | `sudo apt install ./commitscape_*_amd64.deb` |
+| Fedora, RHEL | `sudo dnf install ./commitscape-*.x86_64.rpm` |
 | Cargo | `cargo install commitscape` |
 | Nix | `nix run github:pixelactstudio/commitscape` |
-| बाइनरी | नवीनतम रिलीज़ से आपके प्लेटफ़ॉर्म का आर्काइव |
+| बाइनरी | [नवीनतम रिलीज़](https://github.com/pixelactstudio/commitscape/releases/latest) से अपने प्लेटफ़ॉर्म का आर्काइव |
 
-पहले से बनी बाइनरी x64 और ARM पर Linux (glibc या musl), Intel और Apple silicon पर macOS, और x64 पर Windows के लिए उपलब्ध हैं। npm पैकेज सिर्फ़ आपके प्लेटफ़ॉर्म की बाइनरी इंस्टॉल करता है, इंस्टॉल के समय कुछ नहीं चलाता, और चलने के लिए उसे Node की ज़रूरत नहीं।
+पहले से बनी बाइनरी x64 और ARM पर Linux (glibc या musl), Intel और Apple silicon पर macOS, और x64 पर Windows के लिए हैं। npm पैकेज सिर्फ़ आपके प्लेटफ़ॉर्म की बाइनरी इंस्टॉल करता है, इंस्टॉल के समय कुछ नहीं चलाता, और चलने के लिए Node की ज़रूरत नहीं।
 
 ## कमांड
 
 | कमांड | क्या करता है |
 |---|---|
-| `commitscape [path]` | `commitscape share` जैसा ही: पूछता है, लॉक की हुई रिपोर्ट अपलोड करता है और उसका लिंक खोलता है |
-| `commitscape share [path]` | इस रिपॉज़िटरी की रिपोर्ट का लॉक किया हुआ लिंक, किसी भी ब्राउज़र के लिए; `--list` और `--delete <link>` उन्हें सँभालते हैं |
-| `commitscape surviving [path] --person <id>` | किसी व्यक्ति की बची हुई लाइनें: head पर मौजूद वे लाइनें जो blame उसे देता है, सिर्फ़ फ़ॉर्मेटिंग वाले कमिट को पार करते हुए |
-| `commitscape health <owner/name>` | कोई GitHub प्रोजेक्ट ज़िंदा है या नहीं, और क्या वह किसी एक व्यक्ति पर टिका है |
+| `commitscape [path]` | `commitscape share` जैसा ही |
+| `commitscape share [path]` | इस रिपॉज़िटरी की Report का लॉक किया हुआ लिंक; `--list` और `--delete <link>` से संभालें |
+| `commitscape risk [path] --window 1y` | कोड कहाँ कमज़ोर है और कौन उसे संभाल सकता है: सारांश, Hotspots, साथ बदलने वाली फ़ाइलें, ऐसा कोड जिसके मालिक जा चुके हैं, Knowledge Islands |
+| `commitscape releases [path]` | किसी टैग परिवार और चैनल की हर रिलीज़, उसकी सीमा, आकार, लोग और रिलीज़ की लय के साथ |
+| `commitscape release-notes [path] --tag v2.1.0` | किसी वर्शन टैग के रिलीज़ नोट्स, या टैग से पहले `--tag HEAD`: प्रकार के अनुसार कमिट और लोगों को धन्यवाद, पहली बार योगदान देने वालों का स्वागत |
+| `commitscape review --base main --head <branch>` | pull request के लिए नोट्स: सुझाए गए रिव्यूअर, जिन Hotspots को वह छूता है, और वे फ़ाइलें जो आम तौर पर साथ बदलती हैं पर छूट गईं |
+| `commitscape deps [path] --flagged` | HEAD पर मैनिफ़ेस्ट की हर सीधी डिपेंडेंसी, उसकी नवीनतम रिलीज़, उसकी रिपॉज़िटरी के आख़िरी कमिट, Maintainers, Bus Factor और एक स्थिति के साथ: retired, abandoned, one person, quiet, healthy या unknown |
+| `commitscape health [path]` | कोई प्रोजेक्ट ज़िंदा है या नहीं और क्या वह एक ही व्यक्ति पर टिका है, किसी पाथ, GitHub URL या `owner/name` से |
+| `commitscape compare <repo> <repo> [<repo> <repo>]` | 2 से 4 रिपॉज़िटरी साथ-साथ: स्थिति, Maintainers, Bus Factor, रिलीज़, जवाब देने का समय, कोड की उम्र, कौन काम करता है और 24 महीनों की गतिविधि |
+| `commitscape org <folder>` | किसी फ़ोल्डर, सूची (`--repos owner/a,owner/b`) या GitHub संगठन या यूज़र (`--owner <login>`) की हर रिपॉज़िटरी की एक पंक्ति |
+| `commitscape codeowners [path] --out .github/CODEOWNERS` | हर फ़ोल्डर में कमिट किसने किए, उससे एक CODEOWNERS फ़ाइल; फ़ाइल पुरानी हो तो `--check` 1 के साथ बाहर निकलता है |
+| `commitscape surviving [path] --person <id>` | किसी व्यक्ति की Surviving Lines: HEAD पर वे पंक्तियाँ जो blame उसे देता है, री-फ़ॉर्मैट छोड़कर |
+| `commitscape get <answer> [path]` | साइट का कोई भी जवाब, उसी JSON में, किसी लोकल रिपॉज़िटरी से: `get /api/risk?rank=complexity`, `get releases`; `get list` सब बताता है |
 
-किसी भी कमांड के साथ `--help` सारे विकल्प दिखाता है।
+हर कमांड `--format table`, `json` या `markdown` में प्रिंट करती है; `--json` का मतलब `--format json` है। `compare` और `org` `--share` से लिंक भी देते हैं। किसी भी कमांड पर `--help` सारे विकल्प दिखाता है।
 
-## README में कार्ड
+## GitHub Actions
 
-[card action](../../actions/card) साइट के कार्ड आपकी रिपॉज़िटरी में रखता है और तय समय पर उन्हें ताज़ा रखता है:
+| Action | क्या करता है |
+|---|---|
+| [review](../../actions/review) | हर pull request पर रिव्यू नोट्स कमेंट करता है: रिव्यूअर, Hotspots, छूटी फ़ाइलें |
+| [release](../../actions/release) | हर प्रकाशित रिलीज़ में रिलीज़ नोट्स जोड़ता है |
+| [deps](../../actions/deps) | उन डिपेंडेंसी का एक issue रखता है जो retired, abandoned या एक ही व्यक्ति के हाथ में हैं |
+| [card](../../actions/card) | साइट के Cards को आपकी रिपॉज़िटरी में रखता है और शेड्यूल पर ताज़ा करता है |
 
 ```yaml
-- uses: pixelactstudio/commitscape/actions/card@v1
-  with:
-    cards: |
-      u/octocat/totals?theme=dark .github/cards/totals.svg
+- uses: pixelactstudio/commitscape/actions/review@v1
 ```
-
-या साइट से किसी कार्ड का पता सीधे एम्बेड कीजिए; `/u/<login>/cards` पर उसका कार्ड स्टूडियो हर कार्ड का पता देता है। कार्ड बिना साइन इन के खुलते हैं, इसलिए README उन्हें दिखा सकते हैं।
 
 ## साइट पर
 
-- **कोई भी सार्वजनिक GitHub रिपॉज़िटरी।** `/gh/<owner>/<name>` पर जाइए। GitHub की जानकारी तुरंत दिखती है, और इतिहास पढ़ लिए जाने पर रिपोर्ट आ जाती है: ज़्यादातर रिपॉज़िटरी के लिए कुछ सेकंड। बदली गई लाइनें (Lines Changed) उसके बाद आती हैं, पहले डिफ़ॉल्ट ब्रांच की।
-- **आपकी अपनी रिपॉज़िटरी।** commitscape के GitHub App से रिपॉज़िटरी चुनिए, जो सिर्फ़ पढ़ सकता है। किसी प्राइवेट रिपॉज़िटरी की रिपोर्ट सिर्फ़ उन्हीं को दिखती है जिन्हें GitHub के अनुसार वह रिपॉज़िटरी दिख सकती है।
-- **सबके लिए खुला।** कार्ड, साझा रिपोर्ट (Shared Report) और साझा किए गए काम के सबूत। बाकी हर पेज के लिए GitHub से साइन इन करना होता है, ताकि आप जो खोलें वह आपके अपने GitHub कोटे से पढ़ा जाए।
-- **MCP क्लाइंट के लिए।** जब साइट एक टोकन सेट करती है, तब `/mcp` किसी रिपॉज़िटरी को खोजता है और उसकी रिपोर्ट, प्रोफ़ाइल और रैंकिंग पढ़ता है।
+- **कोई भी सार्वजनिक GitHub रिपॉज़िटरी।** `/gh/<owner>/<name>` पर जाएँ। GitHub की जानकारी तुरंत दिखती है, और इतिहास पढ़ने के बाद Report आती है: ज़्यादातर रिपॉज़िटरी के लिए कुछ सेकंड।
+- **आपकी अपनी रिपॉज़िटरी।** commitscape के केवल-पढ़ने वाले GitHub App से रिपॉज़िटरी चुनें। निजी रिपॉज़िटरी की Report सिर्फ़ उन्हें दिखती है जिन्हें GitHub देखने की अनुमति देता है।
+- **API और MCP।** हर स्क्रीन का जवाब `/api` के तहत JSON में है, और `/mcp` से कोई MCP क्लाइंट रिपॉज़िटरी खोजकर उसकी Report पढ़ सकता है।
+- **सबके लिए खुला।** Cards और साझा की गई Reports। बाकी हर पेज के लिए GitHub से साइन इन करना होता है।
 
-साइट पर `/privacy` बताता है कि वह क्या रखती है, कहाँ, कितने समय तक, और उसे कौन पढ़ सकता है।
+## गोपनीयता
 
-## निजता
-
-आपकी मशीन पर, जब तक आप हाँ न कहें, commitscape कोई रिपॉज़िटरी कहीं नहीं भेजता:
-
-- `share` (और अकेला `commitscape`) रिपोर्ट को AES-256-GCM से एन्क्रिप्ट करके अपलोड करता है। चाबी सिर्फ़ लिंक में `#` के बाद होती है, जिसे ब्राउज़र कभी नहीं भेजते, इसलिए साइट वह सँभालती है जिसे वह पढ़ नहीं सकती। इसमें कभी कोई ईमेल पता शामिल नहीं होता।
-- `surviving` आपकी मशीन पर मौजूद रिपॉज़िटरी पढ़ता है (GitHub का पता देने पर वह उसे क्लोन करता है)। `health` [GitHub CLI](https://cli.github.com) के ज़रिए GitHub से उस प्रोजेक्ट के बारे में पूछता है जो उसे दिया गया है।
-- `share`, `health`, `surviving` या `report` का हर रन साइट को इस्तेमाल की एक गुमनाम गिनती भेजता है: कौन-सा कमांड चला, कितना समय लगा, कैसे ख़त्म हुआ, वर्ज़न और आपका प्लेटफ़ॉर्म, एक रैंडम आईडी के साथ। कभी कोई पाथ या रिपॉज़िटरी की कोई चीज़ नहीं। `COMMITSCAPE_TELEMETRY=0` या `DO_NOT_TRACK=1` से इसे बंद करें।
-- कोई अपडेट जाँच नहीं, और इंस्टॉल के समय कुछ नहीं चलता।
-
-साइट पर कोई भी ईमेल पता Builder से बाहर नहीं जाता: इंजन सर्विस जिन pack से जवाब देती है उनमें एक भी नहीं होता।
+- आपकी मशीन पर, जब तक आप हाँ न कहें, commitscape किसी रिपॉज़िटरी को कहीं नहीं भेजता।
+- `share` (और अकेला `commitscape`) Report को AES-256-GCM से एन्क्रिप्ट करके अपलोड करता है। कुंजी सिर्फ़ लिंक में `#` के बाद है, जिसे ब्राउज़र कभी नहीं भेजते, इसलिए साइट वह रखती है जिसे वह पढ़ नहीं सकती। कोई ईमेल पता कभी शामिल नहीं होता।
+- `share`, `health` या `surviving` का हर रन एक गुमनाम उपयोग गिनती भेजता है: कमांड, कितना समय लगा, कैसे ख़त्म हुआ, वर्शन और आपका प्लेटफ़ॉर्म, एक रैंडम id के साथ। `COMMITSCAPE_TELEMETRY=0` या `DO_NOT_TRACK=1` इसे बंद करता है।
+- कोई अपडेट जाँच नहीं, और इंस्टॉल के समय कुछ नहीं चलता। साइट पर कोई ईमेल पता Builder से बाहर नहीं जाता।
 
 ## यह कैसे बना है
 
-git इतिहास एक ही Rust इंजन पढ़ता है: आपकी मशीन पर CLI के अंदर, और साइट के लिए Builder के अंदर। साइट ख़ुद कभी git नहीं चलाती।
+एक Rust इंजन git इतिहास पढ़ता है, आपकी मशीन पर CLI में और साइट के लिए Builder में। साइट (Node पर TanStack Start) हर पेज सर्वर पर बनाती है और कभी git नहीं चलाती। इंजन सर्विस (Rust) हर Build के लिखे pack से साइट के सवालों का जवाब देती है। Builder रिपॉज़िटरी को क्लोन करके `commitscape build` चलाता है। डेटा Postgres और एक S3-संगत बकेट में रहता है।
 
-![कौन किससे बात करता है: साइट, इंजन सर्विस, Builder, Postgres, R2 और GitHub](../diagrams/system.svg)
+![कौन किससे बात करता है: साइट, इंजन सर्विस, Builder, Postgres, बकेट और GitHub](../diagrams/system.svg)
 
-- **साइट** (Node पर TanStack Start) साइन इन किए लोगों के लिए हर पेज सर्वर पर बनाती है। वह डेटा की पंक्तियाँ और बिल्ड (Build) की कतार Postgres में, और फ़ाइलें R2 में रखती है, और जिस भी सवाल के लिए किसी रिपॉज़िटरी का इतिहास खंगालना पड़े, वह इंजन सर्विस से पूछती है।
-- **इंजन सर्विस (engine service)** (Rust, `apps/engine`) pack से जवाब देती है: हर pack किसी रिपॉज़िटरी का एक head पर इंडेक्स (Index) है, जिसे एक बिल्ड लिखता है और फिर कभी नहीं बदलता। वह R2 से pack एक ही बार लाती है और उसे डिस्क और मेमोरी में रखती है, इसलिए किसी भी रिपॉज़िटरी की कोई भी अवधि (Window) कुछ मिलीसेकंड लेती है।
-- **Builder** कतार से बिल्ड लेता है, रिपॉज़िटरी क्लोन करता है और `commitscape build` चलाता है।
-- **लैंडिंग पेज** स्थिर है, साइट से अलग, Cloudflare Workers पर।
+अंग्रेज़ी README में यह कैसे बना है और इस पर कैसे काम करें, यह विस्तार से है।
 
-![एक बिल्ड: पहले रिपोर्ट, फिर बदली गई लाइनें, मेनलाइन पहले](../diagrams/build.svg)
+- [डोमेन शब्दावली](../../CONTEXT.md)
+- [आर्किटेक्चर निर्णय](../adr)
+- [ख़ुद होस्ट करना](../../DEPLOY.md)
 
-एक कोल्ड बिल्ड दो चरण एक साथ चलाता है। पुरानी फ़ाइल सामग्री के बिना वाला क्लोन कुछ सेकंड में पहली रिपोर्ट दे देता है; पूरा क्लोन, जो उसी इंजन कैश को साझा करता है, बदली गई लाइनें गिनता है: पहले मेनलाइन (Mainline), सबसे नए कमिट से शुरू करके, एक समय-सीमा के भीतर, और जो बचे उसे बाद में चुपचाप चलने वाले बिल्ड गिनते हैं। हर चरण अपनी पंक्तियाँ Postgres के स्टोर किए गए इंडेक्स (Stored Index) में कॉपी करता है और एक नया pack अपलोड करता है, और इंजन सर्विस उस pack के बारे में पहला सवाल आने पर उसे ले आती है।
-
-![एक पेज देखना: जवाब कहाँ से आते हैं, और क्या रखा जाता है](../diagrams/read.svg)
-
-किसी पेज का loader Postgres से pack की चाबी पढ़ता है, उसी के साथ इंजन सर्विस से पूछता है, और पंक्तियाँ (कमिट के पेज, ब्रांच, pull request) Postgres से तथा रखी गई फ़ाइलें (फ़ाइलों का टेक्स्ट, Universe का Atlas, कार्ड) R2 से पढ़ता है। जवाब इंजन सर्विस में, और कंप्रेस करके साइट में भी, रखे जाते हैं; किसी सार्वजनिक रिपॉज़िटरी के किसी बिल्ड पर टिके पते एक साल तक कैश रहते हैं।
-
-| फ़ोल्डर | क्या है |
-|---|---|
-| `crates/` | Rust: git पढ़ने वाला इंजन, मेट्रिक्स, रिपोर्ट और CLI |
-| `apps/site/` | साइट: Node पर TanStack Start, सर्वर पर रेंडर, Better Auth के साथ |
-| `apps/engine/` | इंजन सर्विस: pack से साइट के सवालों का जवाब देती है (axum, tokio) |
-| `apps/builder/` | Builder: Postgres की कतार से बिल्ड लेता है, रिपॉज़िटरी क्लोन करता है, `commitscape build` चलाता है, स्टोर किया गया इंडेक्स Postgres में लोड करता है और pack को R2 पर अपलोड करता है |
-| `apps/landing/` | लैंडिंग पेज: बिल्ड के समय बना स्थिर HTML, Cloudflare Workers के लिए |
-| `packages/server/` | डेटाबेस का स्कीमा और माइग्रेशन, R2 स्टोरेज, कतार और स्टोर किए गए इंडेक्स का लोडर |
-| `packages/ui/` | साइट की हर स्क्रीन और चार्ट |
-| `packages/data/` | Rust से बने रिपोर्ट के टाइप, और डेटा स्रोत |
-
-ये दस्तावेज़ अंग्रेज़ी में हैं:
-
-- [डोमेन की भाषा](../../CONTEXT.md)
-- [आर्किटेक्चर के फ़ैसले](../adr), सबसे नया [ADR-0028](../adr/0028-the-engine-service-answers-from-immutable-packs.md)
-- [हिस्से एक साथ कैसे काम करते हैं](../working.md)
-- [Postgres में स्टोर किया गया इंडेक्स](../index-in-postgres.md)
-- [GitHub API की सीमाएँ](../github-api.md)
-- [डिप्लॉय करना](../../DEPLOY.md)
-- [रिलीज़ करना](../../RELEASING.md)
-
-## ख़ुद होस्ट करना
-
-साइट, इंजन सर्विस और Builder हर मर्ज और हर रिलीज़ पर Docker इमेज के रूप में प्रकाशित होते हैं। [DEPLOY.md](../../DEPLOY.md) बताता है कि उन्हें Dokploy में एक या दो सर्वरों पर, Postgres, एक Cloudflare R2 बकेट और Cloudflare Workers पर लैंडिंग पेज के साथ कैसे चलाएँ।
-
-## विकास
+## डेवलपमेंट
 
 ज़रूरतें: Rust (stable), Node.js 24, pnpm 12 और Docker।
 
@@ -170,41 +133,10 @@ pnpm dev:builder
 pnpm dev:site
 ```
 
-`pnpm services` Docker में Postgres और S3 का एक विकल्प चालू करता है। `apps/site/.env` में `BETTER_AUTH_SECRET` सेट कीजिए (`openssl rand -hex 32`)। साइट [http://localhost:3100](http://localhost:3100) पर चलती है, इंजन सर्विस पोर्ट 4100 पर, और `pnpm dev:landing` लैंडिंग पेज को [http://localhost:3200](http://localhost:3200) पर बनाता है। जब तक उनकी चाबियाँ ख़ाली हैं, GitHub साइन इन, Sentry और PostHog बंद रहते हैं।
-
-| कमांड | काम |
-|---|---|
-| `cargo test --workspace` | सारे Rust टेस्ट, इंजन सर्विस के संदर्भ जवाबों समेत |
-| `cargo clippy --workspace --all-targets -- -D warnings` | Rust लिंट |
-| `cargo xtask check-layering` | जाँचता है कि crate एक-दूसरे पर सिर्फ़ तय तरीक़े से निर्भर हैं |
-| `pnpm check` | हर TypeScript पैकेज का टाइप-चेक, लिंट, टेस्ट और बिल्ड |
-| `pnpm e2e` | Chromium में साइट, इंजन सर्विस और Builder शुरू से आख़िर तक, एक्सेसिबिलिटी जाँच के साथ |
-| `pnpm db:generate` | स्कीमा बदलाव के लिए माइग्रेशन लिखता है |
-| `cargo xtask bench` | बड़ी रिपॉज़िटरी पर लगने वाला समय |
-
-## तकनीक
-
-- Rust, gix और imara-diff; इंजन सर्विस के लिए axum और tokio
-- TanStack Start, React 19, TypeScript और Vite
-- Astryx और Tailwind CSS
-- PostgreSQL, Drizzle ORM, pg-boss और Cloudflare R2
-- Better Auth, PostHog और Sentry
-- Turborepo, oxlint, Vitest और Playwright
-
-## कमिट का तरीका
-
-कमिट और pull request के शीर्षक [Conventional Commits](https://www.conventionalcommits.org/) का पालन करते हैं। रिलीज़, वर्ज़न नंबर और चेंजलॉग इन्हीं से बनते हैं ([RELEASING.md](../../RELEASING.md)):
-
-```text
-feat: count lines changed per person
-fix: keep the Window when opening a file
-chore: update dependencies
-```
-
-<a name="license"></a>
+साइट [http://localhost:3100](http://localhost:3100) पर चलती है, और इंजन सर्विस पोर्ट 4100 पर। Turborepo हर टास्क चलाता है, और हर ऐप Vite+ से बिल्ड और टेस्ट होता है। CI हर pull request पर सारी जाँचें चलाता है, और Renovate डिपेंडेंसी को ताज़ा रखता है। कमिट और pull request के शीर्षक [Conventional Commits](https://www.conventionalcommits.org/) का पालन करते हैं; release-please उन्हीं से वर्शन, चेंजलॉग और रिलीज़ बनाता है।
 
 ## लाइसेंस
 
-commitscape ओपन-सोर्स सॉफ़्टवेयर है, जो आपकी पसंद से [MIT License](../../LICENSE-MIT) या [Apache License 2.0](../../LICENSE-APACHE) के तहत उपलब्ध है। Copyright 2026 Dev Talan।
+commitscape ओपन-सोर्स सॉफ़्टवेयर है, आपकी पसंद से [MIT लाइसेंस](../../LICENSE-MIT) या [Apache लाइसेंस 2.0](../../LICENSE-APACHE) के तहत। Copyright 2026 Dev Talan।
 
 [Pixelact Studio](https://pixelactstudio.com) का एक ओपन-सोर्स प्रोजेक्ट।
