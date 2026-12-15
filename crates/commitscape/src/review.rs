@@ -14,7 +14,7 @@ use commitscape_report::sections::active;
 use commitscape_report::sections::companion::Companion;
 use serde::Serialize;
 
-use crate::format::Format;
+use crate::format::{render, Format};
 use crate::{parse_span, with_accounts, Common, ProgressLine};
 
 pub const CONTEXT_LINES: u32 = 3;
@@ -44,8 +44,9 @@ pub struct ReviewArgs {
     #[arg(long, default_value_t = 3)]
     reviewers: usize,
 
-    /// Print Markdown for a pull request comment (table prints the same),
-    /// or JSON. --json names a file to write the JSON to as well.
+    /// Print Markdown for a pull request comment, the review's numbers and
+    /// lists as a table, or JSON. --json names a file to write the JSON to
+    /// as well.
     #[arg(long, value_enum, default_value = "markdown")]
     format: Format,
 
@@ -572,7 +573,15 @@ pub fn run(args: ReviewArgs) -> anyhow::Result<()> {
         std::fs::write(path, format!("{json}\n"))?;
     }
     match args.format {
-        Format::Markdown | Format::Table => print!("{}", markdown(&review)),
+        Format::Markdown => print!("{}", markdown(&review)),
+        Format::Table => print!(
+            "{}",
+            render(
+                &serde_json::to_value(&review)?,
+                Format::Table,
+                &format!("review of {}..{}", short(&review.base), short(&review.head))
+            )
+        ),
         Format::Json => println!("{json}"),
     }
     Ok(())

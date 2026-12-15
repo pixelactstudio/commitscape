@@ -211,10 +211,13 @@ pub fn run(args: CodeownersArgs) -> anyhow::Result<()> {
             &args.common,
             file.as_ref(),
         );
-        if format == Some(Format::Json) {
-            println!("{}", serde_json::to_string_pretty(&c)?);
-        } else {
-            print!("{}", compared_text(&c));
+        match format {
+            Some(Format::Json) => println!("{}", serde_json::to_string_pretty(&c)?),
+            Some(Format::Markdown) => print!(
+                "{}",
+                crate::format::fenced(&compared_text(&c), "CODEOWNERS compared with the history")
+            ),
+            _ => print!("{}", compared_text(&c)),
         }
         return Ok(());
     }

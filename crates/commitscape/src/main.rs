@@ -60,8 +60,10 @@ use crate::format::grouped;
                   follow ancestry, so a patch tag off the default branch has its own range; tags \
                   are sorted into families by the text before their version and into stable and \
                   pre-release channels, and release events join the tags of one day.\n\n\
-                  Every command prints with --format table, json or markdown; --json is short \
-                  for --format json. commitscape get prints any answer the Site gives.",
+                  Every command but share prints with --format table, json or markdown, and \
+                  --json is short for --format json, except in review, whose --json names a file \
+                  to write the JSON to as well. commitscape get prints any answer the Site \
+                  gives, and its lists as CSV with --format csv.",
     args_conflicts_with_subcommands = true
 )]
 struct Cli {

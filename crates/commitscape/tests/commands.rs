@@ -439,6 +439,10 @@ fn review_suggests_who_wrote_the_lines_and_names_hotspots_and_left_out_partners(
         short("head")
     );
     assert_eq!(markdown, expected);
+    let table = review(&repo, &["--author", "cat", "--format", "table"]);
+    assert!(table.starts_with("review of "), "{table}");
+    assert!(table.contains("reviewers (2)"), "{table}");
+    assert!(!table.contains("**Suggested reviewers**"), "{table}");
 
     assert_eq!(json["window"], "1y");
     assert_eq!(

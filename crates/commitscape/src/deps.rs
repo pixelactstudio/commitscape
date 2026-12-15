@@ -38,6 +38,10 @@ pub struct DepsArgs {
     #[arg(long, value_enum, default_value = "table")]
     format: Format,
 
+    /// The same as --format json.
+    #[arg(long, conflicts_with = "format")]
+    json: bool,
+
     /// List only the flagged dependencies: those to act on or plan for.
     #[arg(long)]
     flagged: bool,
@@ -409,10 +413,11 @@ pub fn run(args: DepsArgs) -> anyhow::Result<()> {
         };
         (at_or_above(&deps, worst), worst.word())
     });
-    if args.flagged && matches!(args.format, Format::Json) {
+    let format = if args.json { Format::Json } else { args.format };
+    if args.flagged && matches!(format, Format::Json) {
         deps.packages.retain(|d| d.priority.flagged());
     }
-    let text = match args.format {
+    let text = match format {
         Format::Json => {
             let mut s = serde_json::to_string_pretty(&deps)?;
             s.push('\n');
