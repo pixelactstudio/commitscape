@@ -78,10 +78,6 @@ enum Command {
     /// link holds, and open it in the browser. The Site cannot read it, and
     /// the link works for a few hours. What commitscape does on its own.
     Share(share::ShareArgs),
-    /// Write the repository's Report, every screen for every Window, as
-    /// gzipped JSON: what a Shared Report uploads.
-    #[command(hide = true)]
-    Report(ReportArgs),
     /// Whether a project is alive and whether it depends on one person: its
     /// maintainers, Bus Factor, release events, issue answers and trend. A
     /// path, or a GitHub project, kept as a partial clone in the cache.
@@ -140,11 +136,6 @@ enum Command {
     /// its name, its commits and its newest commit, as JSON.
     #[command(hide = true)]
     Signatures(signatures::SignaturesArgs),
-    /// Write the Index as Postgres COPY files for the Site: every commit
-    /// with its Changeset and Mainline, its people, folders and HEAD, or only
-    /// what is new since the commits a previous export held.
-    #[command(hide = true)]
-    Export(build::ExportArgs),
     /// Everything a Build stores, from one reading of the history: the
     /// export, the pack the engine service answers from, and the Report's
     /// meta, stats and people.
@@ -164,54 +155,6 @@ enum Command {
     /// as one JSON object. Uses GITHUB_TOKEN, GH_TOKEN or gh's sign-in.
     #[command(hide = true)]
     Gather(gather::GatherArgs),
-}
-
-#[derive(Args)]
-struct ReportArgs {
-    /// Path to the repository, or a GitHub URL or owner/name, which is
-    /// cloned into the cache. Defaults to the current directory.
-    #[arg(default_value = ".")]
-    repo: String,
-
-    /// Where to write it. Defaults to <repository>-report.json.gz in the
-    /// current directory.
-    #[arg(long, value_name = "FILE")]
-    out: Option<PathBuf>,
-
-    /// Write the commit list here, as gzipped JSON, and leave it out of the
-    /// Report.
-    #[arg(long, value_name = "FILE")]
-    commits_out: Option<PathBuf>,
-
-    /// A JSON object of email addresses to GitHub logins. Addresses with the
-    /// same login are one person, shown with that login.
-    #[arg(long, value_name = "FILE")]
-    accounts: Option<PathBuf>,
-
-    /// The Window it opens on: 30d, 90d, 1y or all.
-    #[arg(long, default_value = "90d", value_parser = parse_span)]
-    window: Span,
-
-    /// Leave out the lines each change added and removed: the Report says
-    /// they were not counted. Quicker, and needed for a partial clone.
-    #[arg(long)]
-    no_lines: bool,
-
-    /// Given a GitHub project: clone its history without old file
-    /// contents, for a large project. Implies --no-lines.
-    #[arg(long)]
-    partial: bool,
-
-    /// Leave every email address out, as a Report for the Site does
-    /// (ADR-0019): people appear by name and GitHub login only.
-    #[arg(long)]
-    no_emails: bool,
-
-    #[command(flatten)]
-    run: RunArgs,
-
-    #[command(flatten)]
-    common: Common,
 }
 
 /// How long the line pass may take, and where timings go.
@@ -330,7 +273,6 @@ fn counted_as(command: Option<&Command>) -> Option<&'static str> {
         None | Some(Command::Share(_)) => Some("share"),
         Some(Command::Health(_)) => Some("health"),
         Some(Command::Surviving(_)) => Some("surviving"),
-        Some(Command::Report(_)) => Some("report"),
         Some(
             Command::Signatures(_)
             | Command::Codeowners(_)
@@ -340,7 +282,6 @@ fn counted_as(command: Option<&Command>) -> Option<&'static str> {
             | Command::Deps(_)
             | Command::Risk(_)
             | Command::Get(_)
-            | Command::Export(_)
             | Command::Build(_)
             | Command::Screens(_)
             | Command::Atlas(_)
@@ -382,7 +323,6 @@ fn main() -> ExitCode {
 fn run(cli: Cli) -> anyhow::Result<()> {
     match cli.command {
         Some(Command::Share(args)) => share::run(args),
-        Some(Command::Report(args)) => report(args),
         Some(Command::Health(args)) => health::run(args),
         Some(Command::Compare(args)) => compare::run(args),
         Some(Command::Org(args)) => org::run(args),
@@ -395,56 +335,12 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Some(Command::Deps(args)) => deps::run(args),
         Some(Command::Risk(args)) => risk::run(args),
         Some(Command::Get(args)) => get::run(args),
-        Some(Command::Export(args)) => build::export(args),
         Some(Command::Build(args)) => build::build(args),
         Some(Command::Screens(args)) => screens::run(args),
         Some(Command::Atlas(args)) => atlas::run(args),
         Some(Command::Gather(args)) => gather::run(args),
         None => share::run(cli.share),
     }
-}
-
-fn report(args: ReportArgs) -> anyhow::Result<()> {
-    events::record_to(args.run.events.as_deref())?;
-    let options = args.common.cache();
-    let accounts = args.accounts.as_deref().map(read_accounts).transpose()?;
-    let path = repo_source(&args.repo, args.partial, &options, args.common.offline)?;
-    let count_lines = !(args.no_lines || args.partial);
-    let (name, report) = make_report(
-        &path,
-        &args.common,
-        args.window,
-        count_lines,
-        args.run.budget(),
-        !args.no_emails,
-        accounts.as_ref(),
-    )?;
-    let out = args
-        .out
-        .unwrap_or_else(|| PathBuf::from(format!("{name}-report.json.gz")));
-    let span = tracing::info_span!("report", bytes = tracing::field::Empty);
-    let entered = span.enter();
-    let written = commitscape_report::report::write(report, args.commits_out.is_some());
-    let gzipped = gzip(written.report.as_bytes())?;
-    std::fs::write(&out, &gzipped)?;
-    let mut bytes = gzipped.len();
-    let commits = match (&args.commits_out, &written.commits) {
-        (Some(path), Some(commits)) => {
-            let gzipped = gzip(commits.as_bytes())?;
-            std::fs::write(path, &gzipped)?;
-            bytes += gzipped.len();
-            Some(path)
-        }
-        _ => None,
-    };
-    span.record("bytes", bytes);
-    drop(entered);
-    drop(span);
-    println!("wrote {}", out.display());
-    if let Some(path) = commits {
-        println!("wrote {}", path.display());
-    }
-    Ok(())
 }
 
 pub(crate) fn read_accounts(path: &Path) -> anyhow::Result<HashMap<String, String>> {

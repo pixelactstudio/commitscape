@@ -422,41 +422,37 @@ def check_file(r, a, h, lines):
 
 
 def check_commits(r, a, h):
-    out = os.path.join(a.out, f"{a.name}-report.json.gz")
-    commits_out = os.path.join(a.out, f"{a.name}-commits.json.gz")
-    command = [a.binary, "report", a.repo, "--offline", "--no-lines", "--no-emails", "--anchor", str(a.anchor), "--cache-dir", a.cache, "--out", out, "--commits-out", commits_out]
+    out = os.path.join(a.out, f"{a.name}-build")
+    command = [a.binary, "build", a.repo, "--offline", "--no-lines", "--anchor", str(a.anchor), "--cache-dir", a.cache, "--out", out]
     done = subprocess.run(command, capture_output=True, text=True)
     if done.returncode != 0:
-        r.check("report: written", "exit 0", f"exit {done.returncode}: {done.stderr.strip()[-300:]}", False)
+        r.check("build: written", "exit 0", f"exit {done.returncode}: {done.stderr.strip()[-300:]}", False)
         return
-    size = os.path.getsize(out) + os.path.getsize(commits_out)
-    r.check("report: a Shared Report (report and commit list, gzipped) is under 25 MB", "< 25 MB", f"{size / 1e6:.1f} MB", size < 25e6)
-    import gzip
-
-    with gzip.open(commits_out, "rt", encoding="utf-8") as f:
-        cl = json.load(f)
-    on = {sha for sha, m in zip(cl["ids"], cl["mainline"]) if m}
+    with open(os.path.join(out, "commits.tsv"), encoding="utf-8", errors="replace") as f:
+        rows = [line.split("\t") for line in f.read().splitlines()]
+    ids = [row[0].lstrip("\\").lstrip("x") for row in rows]
+    flags = [int(row[6]) for row in rows]
+    on = {sha for sha, f in zip(ids, flags) if f & 8}
     head = set(git(a.repo, "rev-list", "HEAD").splitlines())
     r.check("commits: the default branch's commits = git rev-list HEAD", len(head), len(on), on == head)
     every = set(git(a.repo, "rev-list", "--all").splitlines())
-    r.check("commits: every commit listed is one git holds", True, set(cl["ids"]) <= every)
+    r.check("commits: every commit listed is one git holds", True, set(ids) <= every)
     times = {}
     for line in git(a.repo, "log", "--format=%H %ct %at %P", "HEAD").splitlines():
         sha, ct, at, *parents = line.split(" ")
         times[sha] = (int(ct), int(at), len(parents) > 1)
     wrong_landed = wrong_time = wrong_merge = 0
-    for i, sha in enumerate(cl["ids"]):
+    for sha, row, f in zip(ids, rows, flags):
         if sha not in times:
             continue
         ct, at, merge = times[sha]
-        wrong_landed += cl["landed"][i] != ct
-        wrong_time += cl["times"][i] != at
-        wrong_merge += cl["merge"][i] != merge
+        wrong_landed += int(row[1]) != ct
+        wrong_time += int(row[1]) + int(row[3]) != at
+        wrong_merge += bool(f & 1) != merge
     r.check("commits: landed = committer time (%ct)", 0, wrong_landed)
     r.check("commits: times = author time (%at)", 0, wrong_time)
     r.check("commits: merge = more than one parent", 0, wrong_merge)
-    r.check("commits: newest landed first", True, all(x >= y for x, y in zip(cl["landed"], cl["landed"][1:])))
-    r.note("commits: commits whose landing differs from their author day", "-", sum(1 for x, y in zip(cl["landed"], cl["times"]) if x // DAY != y // DAY))
+    r.note("commits: commits whose landing differs from their author day", "-", sum(1 for row in rows if int(row[1]) // DAY != (int(row[1]) + int(row[3])) // DAY))
 
 
 def check_releases(r, a):

@@ -232,31 +232,27 @@ fn build_writes_the_export_the_pack_and_the_meta_from_one_reading() {
         .sum();
     assert_eq!(added, exported);
 
-    let report = dir.path().join("report.json.gz");
-    commitscape(
-        &[
-            "report",
-            "--no-emails",
-            "--offline",
-            "--window",
-            "all",
-            "--cache-dir",
-        ],
-        &[&cache, Path::new("--out"), &report, &repo],
-    );
-    let mut text = String::new();
-    flate2::read::GzDecoder::new(std::fs::File::open(&report).expect("a Report"))
-        .read_to_string(&mut text)
-        .expect("gzip");
-    let written: Value = serde_json::from_str(&text).expect("JSON");
     let meta = json(&out.join("meta.json"));
-    let mut want = written["meta"].clone();
-    want["anchor"] = meta["meta"]["anchor"].clone();
-    assert_eq!(meta["meta"], want);
-    assert_eq!(meta["stats"], written["stats"]);
+    let anchor = meta["meta"]["anchor"].to_string();
+    let get = |answer: &str| -> Value {
+        let text = commitscape(
+            &[
+                "get",
+                answer,
+                "--offline",
+                "--anchor",
+                &anchor,
+                "--cache-dir",
+            ],
+            &[&cache, &repo],
+        );
+        serde_json::from_str(&text).expect("JSON")
+    };
+    assert_eq!(meta["stats"], get("/api/stats"));
     assert_eq!(meta["head"], manifest["head"]);
     assert_eq!(meta["lines_counted"], true);
-    let people: Vec<Value> = written["data"]["/api/people?window=all"]["people"]
+    let listed = get("/api/people?window=all&top=100");
+    let people: Vec<Value> = listed["people"]
         .as_array()
         .expect("people")
         .iter()

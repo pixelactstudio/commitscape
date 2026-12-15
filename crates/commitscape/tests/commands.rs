@@ -106,14 +106,14 @@ fn named<'a>(events: &'a [serde_json::Value], span: &str) -> &'a serde_json::Val
 }
 
 #[test]
-fn export_writes_one_timed_line_per_step_and_a_spent_budget_leaves_lines_for_later() {
+fn build_writes_one_timed_line_per_step_and_a_spent_budget_leaves_lines_for_later() {
     let dir = tempfile::tempdir().expect("a temporary directory");
     let cache = dir.path().join("cache");
     let export = |budget: &str, file: &str| {
         let written = dir.path().join(file);
         let run = commitscape()
             .args([
-                "export",
+                "build",
                 "--offline",
                 "--lines-budget",
                 budget,

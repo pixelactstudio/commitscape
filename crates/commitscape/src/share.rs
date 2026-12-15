@@ -205,7 +205,7 @@ pub fn upload(name: &str, json: &str, hours: u32, common: &Common) -> anyhow::Re
     let locked = lock(&key, &nonce, &plain)?;
     anyhow::ensure!(
         locked.len() <= MAX_BYTES,
-        "this Report is {} MB locked, over the Site's 25 MB: run commitscape report for a file to send instead",
+        "this Report is {} MB locked, over the Site's 25 MB: commitscape get prints any one of its answers instead",
         locked.len() / (1024 * 1024)
     );
     let site = site();

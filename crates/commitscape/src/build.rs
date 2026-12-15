@@ -274,21 +274,6 @@ fn said(manifest: &Manifest) -> &'static str {
     }
 }
 
-/// `commitscape export`: writes the Index as Postgres `COPY` files.
-pub fn export(args: ExportArgs) -> anyhow::Result<()> {
-    events::record_to(args.run.events.as_deref())?;
-    let r = read(&args)?;
-    let manifest = write_export(&r, &args)?;
-    println!(
-        "exported {} of {} commits ({}) to {}",
-        manifest.commits,
-        manifest.total,
-        said(&manifest),
-        args.out.display()
-    );
-    Ok(())
-}
-
 /// `commitscape build`: from one reading of the history, writes the export, the Report's meta, stats and people as `meta.json`, the Head Sections as `sections.json`, and the pack as `pack.bin`.
 pub fn build(args: ExportArgs) -> anyhow::Result<()> {
     events::record_to(args.run.events.as_deref())?;
