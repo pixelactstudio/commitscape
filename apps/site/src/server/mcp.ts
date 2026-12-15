@@ -11,6 +11,7 @@ import {
 } from "@commitscape/data";
 import { z } from "zod";
 import { catalog, entryOf } from "./catalog";
+import { commitDetail } from "./commit";
 import { commitAskOf, reportCommitPage } from "./commits";
 import { compareOf } from "./compare";
 import { branchesOf } from "./git";
@@ -381,6 +382,24 @@ export function mcpServer(
         const found = await reportCommitPage(deps, viewer, owner, repo, commitAskOf(query));
         return found.page;
       }),
+  );
+
+  server.registerTool(
+    "read_commit",
+    {
+      title: "Read one commit",
+      description:
+        "One commit of a Report by its hash or the start of one (7 characters or more): who made it, its kind, its lines, the files it changed with how each changed, the pull request it came from and the release it first shipped in.",
+      inputSchema: {
+        ...REPO,
+        sha: z
+          .string()
+          .regex(/^[0-9a-fA-F]{7,64}$/)
+          .describe("The commit's hash, or its first 7 characters or more."),
+      },
+    },
+    ({ owner, repo, sha }) =>
+      answer(() => commitDetail(deps, viewer, owner, repo, sha.toLowerCase())),
   );
 
   server.registerTool(

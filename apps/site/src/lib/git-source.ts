@@ -15,6 +15,7 @@ import { gitKeyOf, readText, toSearch, type GitSource } from "@commitscape/ui";
 import {
   getBranchConflicts,
   getBranchInsight,
+  getCommit,
   getFolderLast,
   getPathHistory,
 } from "#/functions/git";
@@ -70,6 +71,7 @@ export function siteGit(
     lastIn: (path) => getFolderLast({ data: { owner, repo, path } }),
     story: (path) => getCodeStory({ data: { owner, repo, path } }),
     log: (path, page) => getCodeLog({ data: { owner, repo, path, page } }),
+    commit: (sha) => getCommit({ data: { owner, repo, sha: sha.toLowerCase() } }),
     blame: (path) => getCodeBlame({ data: { owner, repo, path } }),
     branches: () => json<GitBranches>("branches.json"),
     branch: (index) => json<GitBranchDetail>(`branch-${index}.json`),

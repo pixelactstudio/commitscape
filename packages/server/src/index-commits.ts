@@ -1,4 +1,4 @@
-import { and, count, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 import {
   afterCommit,
   afterOf,
@@ -6,13 +6,21 @@ import {
   seqOf,
   UNKNOWN_PERSON,
   wordsOf,
+  type CommitChange,
+  type CommitFile,
   type CommitPage,
   type CommitQuery,
   type CommitRow,
   type PersonRef,
 } from "@commitscape/data";
 import type { Db } from "./db/client";
-import { indexCommitLines, indexCommits, indexPeople, storedIndexes } from "./db/schema";
+import {
+  indexCommitLines,
+  indexCommits,
+  indexFiles,
+  indexPeople,
+  storedIndexes,
+} from "./db/schema";
 
 export const COMMIT_KINDS = [
   "features",
@@ -205,5 +213,127 @@ export async function indexCommitPage(db: Db, ask: IndexCommitAsk): Promise<Comm
     rows: out,
     next: rows.length > limit ? nextAfter(shown) : null,
     total,
+  };
+}
+
+const ROLE_NUMBERS = ["code", "dependencies", "test", "docs", "ci"];
+
+const CHANGES: CommitChange[] = ["added", "modified", "deleted", "renamed"];
+
+export const COMMIT_FILES_SHOWN = 300;
+
+export type IndexCommit = {
+  sha: string;
+  at: number;
+  offset: number;
+  person: PersonRef | null;
+  subject: string;
+  kind: string;
+  scope: string | null;
+  merge: boolean;
+  mainline: boolean;
+  added: number | null;
+  removed: number | null;
+  files: CommitFile[];
+  filesTotal: number;
+};
+
+/** The range of stored shas a hex prefix covers, as the bounds to compare them with. */
+export function shaRange(prefix: string): [string, string] {
+  const p = prefix.toLowerCase();
+  return [p.padEnd(Math.max(40, p.length + (p.length % 2)), "0"), p.padEnd(64, "f")];
+}
+
+/** One commit of a Stored Index by its sha or the start of one (7 to 64 hex characters): who made it, its files with their Role and how each changed (the first 300), its lines. "ambiguous" when the start names more than one, null when none. */
+export async function indexCommit(
+  db: Db,
+  si: number,
+  prefix: string,
+): Promise<IndexCommit | "ambiguous" | null> {
+  if (!/^[0-9a-f]{7,64}$/i.test(prefix)) return null;
+  const [low, high] = shaRange(prefix);
+  const time = sql`(${indexCommits.at} + ${indexCommits.authorDelta})`;
+  const rows = await db
+    .select({
+      sha: sql<string>`encode(${indexCommits.sha}, 'hex')`,
+      at: sql<number>`${time}::bigint`.mapWith(Number),
+      offset: indexCommits.offset,
+      signature: indexCommits.signature,
+      subject: indexCommits.subject,
+      kind: indexCommits.kind,
+      scope: indexCommits.scope,
+      flags: indexCommits.flags,
+      mainline: sql<boolean>`${onMainline(si)}`,
+      files: indexCommits.files,
+      changes: indexCommits.changes,
+      added: indexCommitLines.added,
+      removed: indexCommitLines.removed,
+      lines: storedIndexes.lines,
+    })
+    .from(indexCommits)
+    .innerJoin(storedIndexes, eq(storedIndexes.id, indexCommits.si))
+    .leftJoin(
+      indexCommitLines,
+      and(eq(indexCommitLines.si, indexCommits.si), eq(indexCommitLines.sha, indexCommits.sha)),
+    )
+    .where(
+      and(
+        eq(indexCommits.si, si),
+        sql`${indexCommits.sha} between decode(${low}, 'hex') and decode(${high}, 'hex')`,
+      ),
+    )
+    .limit(2);
+  const found = rows.filter((r) => r.sha.startsWith(prefix.toLowerCase()));
+  if (found.length > 1) return "ambiguous";
+  const c = found[0];
+  if (!c) return null;
+  const ids = c.files.slice(0, COMMIT_FILES_SHOWN);
+  const [people, files] = await Promise.all([
+    db
+      .select({
+        person: indexPeople.person,
+        name: indexPeople.personName,
+        colour: indexPeople.colour,
+        login: indexPeople.login,
+      })
+      .from(indexPeople)
+      .where(and(eq(indexPeople.si, si), eq(indexPeople.signature, c.signature))),
+    ids.length === 0
+      ? Promise.resolve([])
+      : db
+          .select({ file: indexFiles.file, path: indexFiles.path, role: indexFiles.role })
+          .from(indexFiles)
+          .where(and(eq(indexFiles.si, si), inArray(indexFiles.file, ids))),
+  ]);
+  const who = people[0];
+  const byId = new Map(files.map((f) => [f.file, f]));
+  return {
+    sha: c.sha,
+    at: c.at,
+    offset: c.offset,
+    person:
+      who && who.person !== null
+        ? { id: who.person, name: who.name ?? "", colour: who.colour, login: who.login }
+        : null,
+    subject: c.subject,
+    kind: COMMIT_KINDS[c.kind] ?? "other",
+    scope: c.scope,
+    merge: (c.flags & 1) !== 0,
+    mainline: c.mainline,
+    added: c.lines ? c.added : null,
+    removed: c.lines ? c.removed : null,
+    files: ids.flatMap((id, i) => {
+      const f = byId.get(id);
+      return f
+        ? [
+            {
+              path: f.path,
+              role: ROLE_NUMBERS[f.role] ?? "code",
+              change: CHANGES[c.changes[i] ?? 1] ?? "modified",
+            },
+          ]
+        : [];
+    }),
+    filesTotal: c.files.length,
   };
 }

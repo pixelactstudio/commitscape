@@ -85,6 +85,7 @@ describe("the MCP server", () => {
       "list_answers",
       "read_answer",
       "search_commits",
+      "read_commit",
       "list_pull_requests",
       "pull_request_stats",
       "pull_request_insight",
@@ -161,6 +162,23 @@ describe("the MCP server", () => {
       arguments: { owner: "acme", repo: "vault" },
     })) as Called;
     expect(read(vault)).toMatchObject({ reason: "no_report" });
+  });
+
+  test("read_commit reads one commit by the start of its hash", async () => {
+    const deps = await withReport(() => undefined);
+    const mcp = await connected(deps, viewer());
+    const found = read(
+      await mcp.callTool({
+        name: "read_commit",
+        arguments: { owner: "acme", repo: "rocket", sha: "A1A1A1A" },
+      }),
+    );
+    expect(found).toMatchObject({
+      sha: "a1".repeat(20),
+      subject: "one",
+      person: { id: 3, name: "Alice" },
+      files: [{ path: "a.ts", change: "modified" }],
+    });
   });
 
   test("list_answers gives the catalog", async () => {
