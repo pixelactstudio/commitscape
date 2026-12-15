@@ -54,6 +54,12 @@ export const commit = (sha: string): Target => ({ sha });
 /** One pull request. */
 export const pull = (n: number): Target => ({ screen: "pulls", pr: n });
 
+/** One issue on the Issues screen. */
+export const issue = (n: number): Target => ({ screen: "issues", issue: n });
+
+/** The issues a GitHub login opened. */
+export const issuesBy = (login: string): Target => ({ screen: "issues", author: login });
+
 /** One release. */
 export const release = (tag: string): Target => ({ screen: "releases", tag });
 

@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode } from "react";
 import {
+  CircleDot,
   FileCode,
   HeartPulse,
   Package,
@@ -20,6 +21,7 @@ import { BranchesScreen, BranchesSkeleton } from "./Branches";
 import { CodeScreen, CodeSkeleton } from "./Code";
 import { Commits, CommitsLoading } from "./Commits";
 import { DepsScreen, DepsSkeleton } from "./Deps";
+import { IssuesScreen, IssuesSkeleton } from "./Issues";
 import { Overview, OverviewSkeleton } from "./Overview";
 import { People, PeopleSkeleton } from "./People";
 import type { ScreenProps } from "./props";
@@ -49,6 +51,7 @@ export const SCREEN_VIEWS: Record<Screen, ScreenView> = {
   code: { icon: FileCode, Skeleton: CodeSkeleton, View: CodeScreen },
   branches: { icon: GitBranch, Skeleton: BranchesSkeleton, View: BranchesScreen },
   pulls: { icon: GitPullRequest, Skeleton: PullsSkeleton, View: PullsScreen },
+  issues: { icon: CircleDot, Skeleton: IssuesSkeleton, View: IssuesScreen },
 };
 
 export const SCREEN_SKELETONS = Object.fromEntries(

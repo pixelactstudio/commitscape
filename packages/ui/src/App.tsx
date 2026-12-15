@@ -1,6 +1,7 @@
 import { Suspense, useDeferredValue, useMemo, useState, type ReactNode } from "react";
 import {
   Activity,
+  CircleDot,
   CodeXml,
   Flame,
   GitBranch,
@@ -313,6 +314,7 @@ const SCREEN_ICONS: Record<Screen, LucideIcon> = {
   universe: Hexagon,
   commits: GitCommitHorizontal,
   pulls: GitPullRequest,
+  issues: CircleDot,
   branches: GitBranch,
   releases: Tag,
   code: CodeXml,

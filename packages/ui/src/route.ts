@@ -9,6 +9,7 @@ export const SCREEN_LIST = [
   { screen: "universe", title: "Universe", group: "The story", unwindowed: true },
   { screen: "commits", title: "Commits", group: "The work" },
   { screen: "pulls", title: "Pull requests", group: "The work", git: true },
+  { screen: "issues", title: "Issues", group: "The work", git: true },
   { screen: "branches", title: "Branches", group: "The work", git: true, unwindowed: true },
   { screen: "releases", title: "Releases", group: "The work", unwindowed: true },
   { screen: "code", title: "Code", group: "The code", git: true, unwindowed: true },
@@ -99,6 +100,7 @@ export type Route = {
   cam?: string;
   line?: number;
   pr?: number;
+  issue?: number;
   page?: number;
   branch?: string;
   under?: string;
@@ -156,6 +158,7 @@ export const NO_GIT: Pick<
   Route,
   | "line"
   | "pr"
+  | "issue"
   | "page"
   | "branch"
   | "state"
@@ -173,6 +176,7 @@ export const NO_GIT: Pick<
 > = {
   line: undefined,
   pr: undefined,
+  issue: undefined,
   page: undefined,
   branch: undefined,
   state: undefined,
@@ -202,6 +206,7 @@ const NUMBERS = [
   "at",
   "line",
   "pr",
+  "issue",
   "page",
   "fpage",
 ] as const;
