@@ -295,14 +295,12 @@ pub struct Person {
     pub mailmap: String,
     pub first_day: i64,
     pub days: Vec<u32>,
-    pub week: Vec<Vec<u32>>,
     pub longest_streak: Option<u32>,
     pub work: Vec<PathCount>,
     pub areas: Vec<Area>,
     pub lists: Lists,
     pub kinds: Vec<KindCount>,
     pub roles: Vec<crate::story::RoleCount>,
-    pub offset: Option<i32>,
     pub habits: Vec<crate::story::Habit>,
 }
 
@@ -1098,7 +1096,6 @@ impl Person {
             },
             first_day: pulse.first_day,
             days: pulse.days,
-            week: pulse.week.iter().map(|d| d.to_vec()).collect(),
             longest_streak: pulse.longest_streak.map(|s| s.days),
             work: a
                 .work_of(id)
@@ -1112,7 +1109,6 @@ impl Person {
             lists: Lists::new(),
             kinds: crate::story::kinds_of(&pulse.work, true),
             roles: crate::story::roles_of(a, id),
-            offset: crate::story::offset_of(a, id),
             habits: crate::story::habits(a, id),
             areas: shared
                 .ownership

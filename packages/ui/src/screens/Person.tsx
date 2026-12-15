@@ -3,12 +3,9 @@ import { useSuspenseQueries } from "@tanstack/react-query";
 import {
   ArrowLeft,
   BookOpen,
-  CalendarOff,
   Check,
   FlaskConical,
   Flame,
-  Moon,
-  Sunrise,
   Swords,
   User,
   Wrench,
@@ -51,26 +48,23 @@ import { OneLine, Readings, ShareList, type ShareItem } from "../story/parts";
 import {
   ago,
   median,
-  offsetWords,
   points,
   shortDay,
   span,
-  WEEKDAY_NAMES,
   longestRun,
 } from "../story/time";
-import { WeekGrid } from "../story/Week";
 import * as to from "../to";
 import { PersonLinks, TheirFiles, WorksWith } from "./PersonLinks";
 import { type ScreenProps } from "./props";
 import { useReload } from "./reload";
 
-type Plus = Maybe<Data, "kinds" | "roles" | "offset" | "habits">;
+type Plus = Maybe<Data, "kinds" | "roles" | "habits">;
 
 const DAY = 86_400;
 
 const YEAR_DAYS = 371;
 
-/** One person in full: who they are and five facts, their year a square a day, their week, what sets their work apart, the Areas they work in and what they hold, what it would mean if they left, what they commit and the identities joined into them. */
+/** One person in full: who they are and five facts, their year a square a day, what sets their work apart, the Areas they work in and what they hold, what it would mean if they left, what they commit and the identities joined into them. */
 export function Person({ params, go, meta, id }: ScreenProps & { id: number }) {
   const source = useSource();
   const stale = useContext(StaleContext);
@@ -143,10 +137,6 @@ export function Person({ params, go, meta, id }: ScreenProps & { id: number }) {
       <RuleH />
       <Year p={p} overview={overview.data} few={few} />
       <Section>
-        <Col w={520}>
-          <Week p={p} />
-        </Col>
-        <RuleV />
         <Col>
           <Traits p={p} few={few} />
         </Col>
@@ -209,7 +199,6 @@ function Head({
   const login = p.person.login;
   const viewer = repo?.viewer ?? null;
   const last = p.last_commit;
-  const local = last !== null ? new Date((last + (p.offset ?? 0) * 60) * 1000) : null;
   const identities = p.addresses.length > 0 ? p.addresses.length : (r?.identities ?? 1);
   const how = p.traits.includes("same_account")
     ? "merged by GitHub account"
@@ -283,9 +272,6 @@ function Head({
             key: "last",
             label: "Last commit",
             value: last !== null ? ago(last, anchor).replace(/^./, (c) => c.toUpperCase()) : "–",
-            sub: local
-              ? `${WEEKDAY_NAMES[(local.getUTCDay() + 6) % 7]} at ${String(local.getUTCHours()).padStart(2, "0")}:${String(local.getUTCMinutes()).padStart(2, "0")}${p.offset !== undefined && p.offset !== null ? ", their time" : " UTC"}`
-              : undefined,
           },
           {
             key: "ids",
@@ -413,40 +399,8 @@ function Year({
   );
 }
 
-function Week({ p }: { p: Plus }) {
-  const total = p.week.flat().reduce((a, b) => a + b, 0);
-  return (
-    <div className="flex flex-col gap-5">
-      <SecHead
-        title="Their week"
-        sub={`Their commits at the hour they made them, on their own clock${p.offset !== undefined && p.offset !== null ? `, ${offsetWords(p.offset)}` : ""}.`}
-      />
-      {total === 0 ? (
-        <SectionState title="No commits in this Window" minHeight={200} />
-      ) : (
-        <WeekGrid week={p.week} label="Their commits by weekday and hour" cell={18} inline />
-      )}
-    </div>
-  );
-}
-
 const HABITS: Record<string, { title: (high: boolean) => string; rule: string; icon: LucideIcon }> =
   {
-    early: {
-      title: () => "Starts early",
-      rule: "Days whose first commit is before 09:00 on their clock",
-      icon: Sunrise,
-    },
-    late: {
-      title: () => "Night owl",
-      rule: "Commits between 22:00 and 05:00 on their clock",
-      icon: Moon,
-    },
-    weekends: {
-      title: (high) => (high ? "Works weekends" : "Weekends off"),
-      rule: "Commits on Saturday or Sunday",
-      icon: CalendarOff,
-    },
     tests: {
       title: () => "Tests with the code",
       rule: "Code commits that also change a test",
