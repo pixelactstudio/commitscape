@@ -129,6 +129,12 @@ export const repositories = pgTable(
     pullsMark: text("pulls_mark"),
     pullsVersion: integer("pulls_version").notNull().default(0),
     releasesReadAt: seconds("releases_read_at"),
+    issuesAt: text("issues_at"),
+    issuesReadAt: seconds("issues_read_at"),
+    issuesCursor: text("issues_cursor"),
+    issuesMark: text("issues_mark"),
+    reviewCommentsAt: text("review_comments_at"),
+    reviewCommentsReadAt: seconds("review_comments_read_at"),
     indexId: integer("index_id"),
     reportMeta: jsonb("report_meta").$type<Meta>(),
     reportStats: jsonb("report_stats").$type<BuildStats>(),
@@ -312,10 +318,72 @@ export const pullRequests = pgTable(
     reviewDecision: text("review_decision"),
     mergeCommit: text("merge_commit"),
     comments: integer("comments"),
+    headSha: text("head_sha"),
+    checks: text("checks"),
+    firstCommitAt: seconds("first_commit_at"),
   },
   (t) => [
     primaryKey({ columns: [t.repoId, t.number] }),
     index("pull_requests_head").on(t.repoId, t.headRef),
+  ],
+);
+
+export const pullCloses = pgTable(
+  "pull_closes",
+  {
+    repoId: text("repo_id")
+      .notNull()
+      .references(() => repositories.id, { onDelete: "cascade" }),
+    number: integer("number").notNull(),
+    issue: integer("issue").notNull(),
+    title: text("title").notNull(),
+    state: text("state").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.repoId, t.number, t.issue] }),
+    index("pull_closes_issue").on(t.repoId, t.issue),
+  ],
+);
+
+export const issues = pgTable(
+  "issues",
+  {
+    repoId: text("repo_id")
+      .notNull()
+      .references(() => repositories.id, { onDelete: "cascade" }),
+    number: integer("number").notNull(),
+    author: text("author"),
+    state: text("state").notNull(),
+    reason: text("reason"),
+    title: text("title").notNull(),
+    labels: jsonb("labels").$type<PullLabel[]>(),
+    createdAt: seconds("created_at").notNull(),
+    closedAt: seconds("closed_at"),
+    updatedAt: seconds("updated_at").notNull(),
+    comments: integer("comments"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.repoId, t.number] }),
+    index("issues_author").on(t.repoId, t.author),
+  ],
+);
+
+export const reviewComments = pgTable(
+  "review_comments",
+  {
+    repoId: text("repo_id")
+      .notNull()
+      .references(() => repositories.id, { onDelete: "cascade" }),
+    id: bigint("id", { mode: "number" }).notNull(),
+    number: integer("number"),
+    path: text("path").notNull(),
+    author: text("author"),
+    createdAt: seconds("created_at").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.repoId, t.id] }),
+    index("review_comments_path").on(t.repoId, t.path),
+    index("review_comments_author").on(t.repoId, t.author),
   ],
 );
 
