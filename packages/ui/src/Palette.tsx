@@ -1,20 +1,35 @@
 import { useEffect, useMemo, useState } from "react";
-import { FileCode2, Folder, GitCommitHorizontal, type LucideIcon } from "lucide-react";
-import type {
-  CommitPage,
-  DataSource,
-  MapBlock,
-  MapLevel,
-  People,
-  Presence,
+import {
+  FileCode2,
+  Folder,
+  GitBranch,
+  GitCommitHorizontal,
+  GitPullRequest,
+  Package,
+  Tag,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  isShaPrefix,
+  TOP_MAX,
+  type CommitPage,
+  type DataSource,
+  type Dependencies,
+  type MapBlock,
+  type MapLevel,
+  type People,
+  type Presence,
+  type PullRow,
+  type Releases,
 } from "@commitscape/data";
 import { Face } from "./components/Face";
 import { date, grouped } from "./format";
 import { useSource } from "./data";
 import { jumpSource, type Jump, type JumpSource } from "./jump";
 import { codeLink } from "./code/address";
-import { useGitOptional } from "./git/source";
+import { useGitOptional, type GitSource } from "./git/source";
 import { SCREENS, TITLES, type Route, type Screen } from "./route";
+import * as to from "./to";
 import { SCREEN_VIEWS } from "./screens/registry";
 import { CommandMenu, CommandMenuGroup, CommandMenuRow } from "./sheet/command";
 
@@ -35,15 +50,41 @@ const ABOUT: Record<Screen, string> = {
 
 const PRESENCE_WORD: Record<Presence, string> = { active: "Active", quiet: "Quiet", gone: "Gone" };
 
-const SHOWN: Record<string, number> = { Files: 5, Folders: 4, People: 5, Screens: 12 };
+const SHOWN: Record<string, number> = {
+  Files: 5,
+  Folders: 4,
+  People: 5,
+  "Pull requests": 4,
+  Releases: 3,
+  Branches: 3,
+  Dependencies: 3,
+  Screens: 12,
+};
 
-const ORDER = ["Files", "Folders", "People", "Commits", "Screens"] as const;
+const ORDER = [
+  "Files",
+  "Folders",
+  "People",
+  "Pull requests",
+  "Commits",
+  "Releases",
+  "Branches",
+  "Dependencies",
+  "Screens",
+] as const;
+
+const ICONS: Record<string, LucideIcon> = {
+  "Pull requests": GitPullRequest,
+  Releases: Tag,
+  Branches: GitBranch,
+  Dependencies: Package,
+};
 
 const LABEL: Record<string, string> = { Screens: "Go to" };
 
 type CommitHit = { sha: string; subject: string; who: string | null; at: number };
 
-/** The Report's command menu: its files, folders, people, commits and screens, one keystroke away. */
+/** The Report's command menu: its files, folders, people, pull requests, commits (by words or the start of a hash), releases, branches, dependencies and screens, one keystroke away. */
 export function Palette({
   isOpen,
   onOpenChange,
@@ -62,11 +103,12 @@ export function Palette({
   scope?: string;
 }) {
   const source = useSource();
-  const code = useGitOptional() !== null;
+  const git = useGitOptional();
+  const code = git !== null;
   const list = screens ?? SCREENS;
   const items = useMemo(
-    () => (isOpen ? jumps(source, window, list, code) : Promise.resolve([])),
-    [isOpen, source, window, list, code],
+    () => (isOpen ? jumps(source, window, list, git) : Promise.resolve([])),
+    [isOpen, source, window, list, git],
   );
   const finder = useMemo(() => jumpSource(items), [items]);
   const [query, setQuery] = useState("");
@@ -79,10 +121,12 @@ export function Palette({
     asked: "",
     rows: [],
   });
+  const [pulls, setPulls] = useState<{ asked: string; rows: Jump[] }>({ asked: "", rows: [] });
   const asked = query.trim();
   const found = result.list;
   const loading = result.finder !== finder || result.asked !== asked;
   const hits = useMemo(() => (commits.asked === asked ? commits.rows : []), [commits, asked]);
+  const pullHits = useMemo(() => (pulls.asked === asked ? pulls.rows : []), [pulls, asked]);
 
   const change = (open: boolean) => {
     if (!open) setQuery("");
@@ -104,27 +148,58 @@ export function Palette({
     if (!isOpen || asked.length < 2) return;
     let live = true;
     const wait = setTimeout(() => {
-      source
-        .commits({ q: asked, mainline: 1, limit: 3 })
-        .then((page) => live && setCommits({ asked, rows: commitHits(page) }))
+      const byHash =
+        git && isShaPrefix(asked)
+          ? git.commit(asked.toLowerCase()).then(
+              (c): CommitHit[] => [
+                { sha: c.sha, subject: c.subject, who: c.person?.name ?? null, at: c.at },
+              ],
+              () => [],
+            )
+          : Promise.resolve([]);
+      Promise.all([byHash, source.commits({ q: asked, mainline: 1, limit: 3 }).then(commitHits)])
+        .then(
+          ([exact, worded]) =>
+            live &&
+            setCommits({
+              asked,
+              rows: [...exact, ...worded.filter((w) => !exact.some((e) => e.sha === w.sha))],
+            }),
+        )
         .catch(() => undefined);
+      if (git)
+        git
+          .pulls({ q: asked.replace(/^#/, ""), state: "all", window: "all" })
+          .then((page) => live && setPulls({ asked, rows: page.rows.map(pullJump) }))
+          .catch(() => undefined);
     }, 160);
     return () => {
       live = false;
       clearTimeout(wait);
     };
-  }, [source, asked, isOpen]);
+  }, [source, git, asked, isOpen]);
 
   const groups = useMemo(() => {
     const by = new Map<string, Jump[]>();
-    for (const j of found) {
+    const number = /^#?(\d{1,7})$/.exec(asked)?.[1];
+    const typed: Jump[] =
+      git && number && !pullHits.some((p) => p.id === `pull:${number}`)
+        ? [
+            {
+              id: `pull:${number}`,
+              label: `Pull request #${number}`,
+              auxiliaryData: { group: "Pull requests", to: to.pull(Number(number)) },
+            },
+          ]
+        : [];
+    for (const j of [...typed, ...pullHits, ...found]) {
       const g = j.auxiliaryData?.group ?? "Screens";
       by.set(g, [...(by.get(g) ?? []), j]);
     }
     return ORDER.map((g) => ({ group: g, rows: (by.get(g) ?? []).slice(0, SHOWN[g] ?? 6) })).filter(
       (g) => g.rows.length > 0 || (g.group === "Commits" && hits.length > 0),
     );
-  }, [found, hits]);
+  }, [found, hits, pullHits, git, asked]);
 
   const pick = (id: string, mod: boolean) => {
     change(false);
@@ -136,11 +211,16 @@ export function Palette({
         file: undefined,
       });
     const hit = id.startsWith("commit:") ? hits.find((h) => `commit:${h.sha}` === id) : undefined;
-    if (hit) return go({ screen: "commits", q: hit.subject, id: undefined, file: undefined });
-    const jump = found.find((j) => j.id === id)?.auxiliaryData;
+    if (hit)
+      return go(
+        code
+          ? to.routeTo(route, to.commit(hit.sha))
+          : { screen: "commits", q: hit.sha.slice(0, 12), id: undefined, file: undefined },
+      );
+    const jump = groups.flatMap((g) => g.rows).find((j) => j.id === id)?.auxiliaryData;
     if (!jump) return;
     if (jump.file && mod) go(codeLink(route, jump.file));
-    else go(jump.to);
+    else go(to.routeTo(route, jump.to));
   };
 
   return (
@@ -148,7 +228,7 @@ export function Palette({
       open={isOpen}
       onOpenChange={change}
       title="Search this Report"
-      placeholder="Files, folders, people, commits and screens"
+      placeholder="Files, people, pull requests, commits, releases, branches, dependencies"
       scope={scope ? `in ${scope}` : undefined}
       query={query}
       onQueryChange={setQuery}
@@ -207,6 +287,11 @@ function JumpRow({ jump, screens }: { jump: Jump; screens: readonly Screen[] }) 
       />
     );
   }
+  const icon = group ? ICONS[group] : undefined;
+  if (icon)
+    return (
+      <CommandMenuRow value={jump.id} icon={icon} name={jump.label} meta={a?.meta} right={a?.hint} />
+    );
   if (group === "Commits")
     return (
       <CommandMenuRow
@@ -217,12 +302,12 @@ function JumpRow({ jump, screens }: { jump: Jump; screens: readonly Screen[] }) 
       />
     );
   const screen = a?.to.screen;
-  const icon: LucideIcon | undefined = screen ? SCREEN_VIEWS[screen].icon : undefined;
+  const screenIcon: LucideIcon | undefined = screen ? SCREEN_VIEWS[screen].icon : undefined;
   const place = screen ? screens.indexOf(screen) : -1;
   return (
     <CommandMenuRow
       value={jump.id}
-      icon={icon}
+      icon={screenIcon}
       name={jump.label}
       meta={a?.meta}
       right={place >= 0 && place < 9 ? String(place + 1) : undefined}
@@ -252,16 +337,37 @@ function fileMeta(b: MapBlock, parent: string | undefined): string {
   return [...parts, facts.join(", ")].filter(Boolean).join(" · ");
 }
 
+function pullJump(p: PullRow): Jump {
+  return {
+    id: `pull:${p.number}`,
+    label: p.title,
+    auxiliaryData: {
+      group: "Pull requests",
+      to: to.pull(p.number),
+      meta: `#${p.number}${p.author ? ` by ${p.author}` : ""}`,
+      hint: p.state === "merged" ? "Merged" : p.state === "closed" ? "Closed" : "Open",
+      words: `#${p.number} ${p.number} ${p.author ?? ""}`,
+    },
+  };
+}
+
+const plural = (n: number, one: string, many: string) => `${grouped(n)} ${n === 1 ? one : many}`;
+
 async function jumps(
   source: DataSource,
   window: string,
   screens: readonly Screen[],
-  code: boolean,
+  git: GitSource | null,
 ): Promise<Jump[]> {
   const soft = <T,>(p: Promise<T>) => p.catch(() => null);
-  const [people, map] = await Promise.all([
+  const [people, everyone, map, tree, releases, branches, deps] = await Promise.all([
     soft(source.get<People>("/api/people", { window })),
+    window === "all" ? null : soft(source.get<People>("/api/people", { window: "all" })),
     soft(source.get<MapLevel>("/api/map", { window })),
+    git ? soft(git.tree()) : null,
+    soft(source.get<Releases>("/api/releases", { top: TOP_MAX })),
+    git ? soft(git.branches()) : null,
+    soft(source.get<Dependencies>("/api/deps", { top: TOP_MAX })),
   ]);
   const out: Jump[] = screens.map((s) => ({
     id: `screen:${s}`,
@@ -272,16 +378,23 @@ async function jumps(
       meta: s === "people" && people ? `${grouped(people.people.length)} in the Window` : ABOUT[s],
     },
   }));
-  for (const p of people?.people ?? []) {
+  const inWindow = new Set((people?.people ?? []).map((p) => p.person.id));
+  for (const [p, here] of [
+    ...(people?.people ?? []).map((p) => [p, true] as const),
+    ...(everyone?.people ?? []).filter((p) => !inWindow.has(p.person.id)).map((p) => [p, false] as const),
+  ]) {
     out.push({
       id: `person:${p.person.id}`,
       label: p.person.name,
       auxiliaryData: {
         group: "People",
-        to: { screen: "people", id: p.person.id },
+        to: to.person(p.person.id),
         login: p.person.login,
-        meta: p.state ? PRESENCE_WORD[p.state] : undefined,
-        hint: `${grouped(p.commits)} ${p.commits === 1 ? "commit" : "commits"}`,
+        meta: [p.state ? PRESENCE_WORD[p.state] : undefined, here ? undefined : "before the Window"]
+          .filter(Boolean)
+          .join(", ") || undefined,
+        hint: plural(p.commits, "commit", "commits"),
+        words: p.person.login ?? undefined,
       },
     });
   }
@@ -290,32 +403,83 @@ async function jumps(
     for (const c of [b, ...b.inside]) {
       const parent = c.path.replace(/\/$/, "").split("/").slice(-2, -1)[0];
       if (c.file) files.set(c.path, c);
-      else
+      else if (!tree)
         out.push({
           id: `folder:${c.path}`,
           label: c.path,
           auxiliaryData: {
             group: "Folders",
-            to: { screen: "code", code: c.path },
+            to: to.folder(c.path),
             meta: parent ? `${parent} /` : undefined,
-            hint: `${grouped(c.files)} ${c.files === 1 ? "file" : "files"}`,
+            hint: plural(c.files, "file", "files"),
           },
         });
     }
   }
-  for (const [f, b] of files) {
+  for (const d of tree?.dirs ?? []) {
+    if (d.path === "" || d.path === "/") continue;
+    const path = d.path.endsWith("/") ? d.path : `${d.path}/`;
+    const parent = path.replace(/\/$/, "").split("/").slice(-2, -1)[0];
+    out.push({
+      id: `folder:${path}`,
+      label: path,
+      auxiliaryData: {
+        group: "Folders",
+        to: to.folder(path),
+        meta: parent ? `${parent} /` : undefined,
+        hint: plural(d.files, "file", "files"),
+      },
+    });
+  }
+  const paths = tree ? tree.paths : [...files.keys()];
+  for (const f of paths) {
     const parent = f.split("/").slice(-2, -1)[0];
+    const b = files.get(f);
     out.push({
       id: `file:${f}`,
       label: f,
       auxiliaryData: {
         group: "Files",
-        to: { screen: "code", code: f },
-        meta: fileMeta(b, parent),
-        hint: `${grouped(b.lines)} lines`,
-        ...(code ? { file: f } : {}),
+        to: to.file(f),
+        meta: b ? fileMeta(b, parent) : parent ? `${parent} /` : undefined,
+        hint: b ? `${grouped(b.lines)} lines` : undefined,
+        ...(git ? { file: f } : {}),
       },
     });
   }
+  for (const r of releases?.tags ?? [])
+    out.push({
+      id: `release:${r.name}`,
+      label: r.name,
+      auxiliaryData: {
+        group: "Releases",
+        to: to.release(r.name),
+        meta: date(r.time),
+        hint: plural(r.commits, "commit", "commits"),
+      },
+    });
+  for (const b of branches?.branches ?? [])
+    out.push({
+      id: `branch:${b.name}`,
+      label: b.name,
+      auxiliaryData: {
+        group: "Branches",
+        to: to.branch(b.pull?.number),
+        meta: b.pull ? `#${b.pull.number} ${b.pull.title}` : b.author,
+        hint: date(b.at),
+        words: b.login ?? undefined,
+      },
+    });
+  for (const d of deps?.packages ?? [])
+    out.push({
+      id: `dep:${d.ecosystem}:${d.name}`,
+      label: d.name,
+      auxiliaryData: {
+        group: "Dependencies",
+        to: to.dep(d.ecosystem, d.name),
+        meta: d.ecosystem,
+        hint: d.resolved ?? d.wanted,
+      },
+    });
   return out;
 }
