@@ -39,6 +39,7 @@ import { Dates } from "./Dates";
 import { Palette } from "./Palette";
 import { GitContext, type GitSource } from "./git/source";
 import {
+  focusOf,
   GIT_SCREENS,
   GROUPS,
   paramsOf,
@@ -54,6 +55,7 @@ import {
 import { ReportHrefContext, type UseReportHref } from "./deps/links";
 import { LinkContext } from "./kit/link";
 import { CommitSheet } from "./commits/CommitSheet";
+import { FocusBar } from "./components/FocusBar";
 import { SCREEN_VIEWS } from "./screens/registry";
 import { RepoContext } from "./story/context";
 
@@ -167,11 +169,11 @@ function Shell({
   const ranges = useSource().ranges === true;
   const [help, setHelp] = useState(false);
   const [palette, setPalette] = useState(false);
-  const { from, to, person, folder } = route;
+  const { from, to } = route;
   const span = windowOf(route, meta);
   const params = useMemo(
-    () => paramsOf({ screen: "overview", from, to, person, folder, window: span }, meta),
-    [from, to, person, folder, span, meta],
+    () => paramsOf({ screen: "overview", from, to, window: span }, meta),
+    [from, to, span, meta],
   );
   const deferredParams = useDeferredValue(params);
   const ranged = route.from !== undefined || route.to !== undefined;
@@ -252,11 +254,12 @@ function Shell({
               }
             >
               {notice}
+              <FocusBar route={route} go={go} />
               {help && (
                 <Help
                   ranged={ranged}
                   span={span}
-                  filtered={route.person !== undefined || !!route.folder}
+                  filtered={!!focusOf(route).folder}
                   screens={screens.length}
                   windowed={windowed}
                 />
@@ -431,7 +434,7 @@ function Help({
           <>
             Every number is over{" "}
             <strong>{ranged ? "the dates chosen" : (WINDOW_WORDS[span] ?? span)}</strong>
-            {filtered ? ", and the filters chosen" : ""}.
+            {filtered ? ", and Commits, Risk and the Universe over the Focus" : ""}.
           </>
         ) : (
           <>

@@ -143,7 +143,8 @@ test("the repository page's search finds a commit by the start of its hash and o
     await expect(palette).toBeVisible({ timeout: 1000 });
   }).toPass();
   await page.keyboard.type(commit?.sha.slice(0, 8) ?? "");
-  const option = page.getByRole("option", { name: new RegExp(commit?.subject.slice(0, 20) ?? "") });
+  const words = (commit?.subject ?? "").slice(0, 20).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const option = page.getByRole("option", { name: new RegExp(words) });
   await expect(option.first()).toBeVisible({ timeout: 10_000 });
   await option.first().click();
   await expect(page).toHaveURL(new RegExp(`sha=${commit?.sha}`));

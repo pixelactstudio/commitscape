@@ -1,7 +1,7 @@
 import { NOT_IN_REPORT, type Risk } from "@commitscape/data";
-import { useData } from "../data";
+import { useData, useLazyData } from "../data";
 import { useGitOptional } from "../git/source";
-import { riskAsked } from "../route";
+import { focusOf, riskAsked } from "../route";
 import { Coupling } from "../risk/Coupling";
 import { RiskHero } from "../risk/Hero";
 import { Holders } from "../risk/Holders";
@@ -22,6 +22,9 @@ export function RiskScreen({ route, params, go }: ScreenProps) {
   const git = useGitOptional();
   const open = openers(go, route);
   const solo = useSolo(asked);
+  const focus = focusOf(route).folder;
+  const hotAsked = focus ? { ...asked, list: "hotspots", prefix: focus } : asked;
+  const focused = useLazyData<Risk>(focus ? "/api/risk" : null, hotAsked);
   const opens: Open = {
     person: open.person,
     path: git ? (p) => open.code(p) : undefined,
@@ -69,8 +72,8 @@ export function RiskScreen({ route, params, go }: ScreenProps) {
     >
       <RiskHero risk={data} asked={asked} opens={opens} busFactor={busFactor} />
       <Hotspots
-        risk={data}
-        asked={asked}
+        risk={(focus && focused.data) || data}
+        asked={hotAsked}
         opens={opens}
         rank={rank}
         onRank={(r) => set({ rank: r === "complexity" ? r : undefined })}

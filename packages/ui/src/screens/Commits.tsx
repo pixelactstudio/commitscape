@@ -30,7 +30,7 @@ import {
 import { useLazyData, useSource } from "../data";
 import { useGitOptional } from "../git/source";
 import { grouped, many, WINDOW_WORDS, within } from "../format";
-import { NO_DRILL, type Route } from "../route";
+import { focusOf, NO_DRILL, type Route } from "../route";
 import { Avatar, Badge, cx, Signed, Swatch } from "../sheet/atoms";
 import { Button, MoreLink, Segmented } from "../sheet/controls";
 import { FilterField, FilterSelect } from "../sheet/filters";
@@ -87,7 +87,7 @@ export function Commits({ meta, route, params, go }: ScreenProps) {
     hour: route.hour,
     merges: route.merges === "out" ? 0 : undefined,
     mainline: route.branches === "all" ? undefined : 1,
-    under: route.under,
+    under: route.under ?? focusOf(route).folder,
     limit: PAGE,
   };
   const pages = useInfiniteQuery({

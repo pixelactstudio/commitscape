@@ -2,6 +2,7 @@ import { expect, test } from "vite-plus/test";
 import {
   GIT_SCREENS,
   GROUPS,
+  focusOf,
   paramsOf,
   SCREENS,
   screensOf,
@@ -54,4 +55,20 @@ test("Risk opens on a year unless a Window is chosen or the Report lacks one", (
       { ...meta, name: "x", anchor: 0, history: "full", lines: "counted", avatars: false },
     ).window,
   ).toBe("1y");
+});
+
+test("the Focus is read from the address and never sent with an answer", () => {
+  const meta = {
+    window: "all",
+    windows: ["all"],
+    name: "x",
+    anchor: 0,
+    history: "full",
+    lines: "counted",
+    avatars: false,
+  };
+  expect(paramsOf({ screen: "risk", folder: "src", person: 3 }, meta)).toEqual({ window: "all" });
+  expect(focusOf({ folder: "src" })).toEqual({ folder: "src/" });
+  expect(focusOf({ folder: "src/", person: 3 })).toEqual({ folder: "src/", person: 3 });
+  expect(focusOf({ folder: "/" })).toEqual({});
 });

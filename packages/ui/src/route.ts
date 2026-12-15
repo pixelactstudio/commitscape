@@ -325,16 +325,34 @@ export function queryOf(route: Partial<Route>): string {
 
 const DAY = 86_400;
 
+/** The params every answer of a screen is asked with: its Window, or its range of days. The Focus is not one of them; each screen reads it with `focusOf`. */
 export function paramsOf(route: Route, meta: Meta): Params {
   if (route.from !== undefined || route.to !== undefined) {
     return {
       from: route.from === undefined ? undefined : route.from * DAY,
       to: route.to === undefined ? undefined : (route.to + 1) * DAY - 1,
-      person: route.person,
-      folder: route.folder,
     };
   }
-  return { window: windowOf(route, meta), person: route.person, folder: route.folder };
+  return { window: windowOf(route, meta) };
+}
+
+export const FOCUSED_SCREENS: ReadonlySet<Screen> = new Set(["commits", "risk", "universe"]);
+
+/** What the address narrows every screen to besides time: a person and a folder (ending in "/"). */
+export function focusOf(route: Pick<Route, "person" | "folder">): {
+  person?: number;
+  folder?: string;
+} {
+  const folder =
+    route.folder && route.folder !== "/"
+      ? route.folder.endsWith("/")
+        ? route.folder
+        : `${route.folder}/`
+      : undefined;
+  return {
+    ...(route.person === undefined ? {} : { person: route.person }),
+    ...(folder ? { folder } : {}),
+  };
 }
 
 /** What the Risk screen asks `/api/risk` for: its Window, without a person or folder filter, and the Hotspot ranking the address names. */
