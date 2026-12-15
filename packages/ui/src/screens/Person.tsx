@@ -59,6 +59,8 @@ import {
   longestRun,
 } from "../story/time";
 import { WeekGrid } from "../story/Week";
+import * as to from "../to";
+import { PersonLinks, TheirFiles } from "./PersonLinks";
 import { type ScreenProps } from "./props";
 import { useReload } from "./reload";
 
@@ -159,6 +161,11 @@ export function Person({ params, go, meta, id }: ScreenProps & { id: number }) {
           {!few && <IfLeft risk={risk.data} />}
         </Col>
       </Section>
+      <Section>
+        <Col>
+          <TheirFiles work={p.work} />
+        </Col>
+      </Section>
       <Section last>
         <Col>
           <Kinds p={p} />
@@ -235,6 +242,7 @@ function Head({
           </div>
         </div>
         <span className="flex items-center gap-2">
+          <PersonLinks id={p.person.id} login={login} />
           {login && viewer && !you && (
             <Button variant="ghost" icon={Swords} href={`/vs/${viewer}/${login}`}>
               Versus you
@@ -572,7 +580,7 @@ function Areas({ p, risk, loading }: { p: Plus; risk: RiskPerson | null; loading
             {shown.map((f) => (
               <Tr key={f.folder} small>
                 <Cell w={150}>
-                  <AreaCell path={f.folder} />
+                  <AreaCell path={f.folder} to={to.folder(f.folder)} />
                 </Cell>
                 <Cell grow>
                   <span
@@ -643,7 +651,7 @@ function Holds({ risk, onRisk }: { risk: RiskPerson | null; onRisk: () => void }
               it.kind === "hot" ? (
                 <Tr key={it.key} small>
                   <Cell grow>
-                    <FileCell path={it.h.path} />
+                    <FileCell path={it.h.path} to={to.file(it.h.path)} />
                   </Cell>
                   <span className="flex items-center gap-1.5 t-small text-ink-2">
                     <Flame size={13} aria-hidden className="text-ink-3" />
@@ -656,7 +664,7 @@ function Holds({ risk, onRisk }: { risk: RiskPerson | null; onRisk: () => void }
               ) : (
                 <Tr key={it.key} small>
                   <Cell grow>
-                    <AreaCell path={it.f.folder} />
+                    <AreaCell path={it.f.folder} to={to.folder(it.f.folder)} />
                   </Cell>
                   <Badge tone="active">Island</Badge>
                   <Cell w={40} num className="t-body font-medium text-ink">
