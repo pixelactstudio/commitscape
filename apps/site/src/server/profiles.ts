@@ -13,6 +13,7 @@ import type {
 import { isLogin } from "@commitscape/data";
 import { now, schema, type Db } from "@commitscape/server";
 import { graphql, type GraphQL } from "./graphql";
+import { TOKEN_LOST } from "#/lib/token-lost";
 import { SiteError } from "./http";
 import { withPrivateWork } from "./private-work";
 
@@ -594,9 +595,6 @@ async function scopeOf(viewer: ProfileViewer, login: string): Promise<Profile["s
   const mine = await viewer.login().catch(() => null);
   return mine && mine.toLowerCase() === login.toLowerCase() ? "self" : "public";
 }
-
-export const TOKEN_LOST =
-  "GitHub no longer accepts your sign-in for reading. Sign out and in again.";
 
 function gh(deps: ProfileDeps, token: string | null, count: { requests: number }): GraphQL {
   if (!token) throw new SiteError(401, TOKEN_LOST, { reason: "token_lost" });

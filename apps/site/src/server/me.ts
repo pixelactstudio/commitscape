@@ -2,6 +2,7 @@ import "@tanstack/react-start/server-only";
 import { and, eq } from "drizzle-orm";
 import { cachedGet, removeReports, schema, type Db, type Storage } from "@commitscape/server";
 import { apiOf, GITHUB_TTL, type GitHubDeps } from "./github";
+import { TOKEN_LOST } from "#/lib/token-lost";
 import { SiteError } from "./http";
 
 export type Mine = {
@@ -36,7 +37,7 @@ export async function mine(
     "/user/installations?per_page=100",
   );
   if (installed.status === 401)
-    throw new SiteError(401, "GitHub no longer accepts this sign-in. Sign in again.");
+    throw new SiteError(401, TOKEN_LOST, { reason: "token_lost" });
   const installations = installed.body?.installations ?? [];
   const lists = await Promise.all(
     installations.slice(0, 20).map(async (i) => {

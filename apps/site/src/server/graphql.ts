@@ -1,6 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { githubGraphql, type Db } from "@commitscape/server";
 import { GITHUB_TTL } from "./github";
+import { TOKEN_LOST } from "#/lib/token-lost";
 import { SiteError } from "./http";
 
 export type GraphQL = {
@@ -40,7 +41,7 @@ export async function graphql<T>(
   });
   if (gh.count && !answer.cached) gh.count.requests++;
   if (answer.status === 401)
-    throw new SiteError(401, "GitHub did not accept the token. Sign in again.");
+    throw new SiteError(401, TOKEN_LOST, { reason: "token_lost" });
   if (answer.status === 403 || answer.status === 429) throw new SiteError(503, LIMITED);
   if (answer.status !== 200) throw new SiteError(502, `GitHub answered ${answer.status}.`);
   const body = answer.body;

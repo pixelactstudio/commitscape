@@ -127,7 +127,7 @@ describe("graphql", () => {
     ).rejects.toMatchObject({ status: 503 });
     await expect(
       graphql(client(github([{ status: 401 }]).fetcher, { cache: undefined }), QUERY),
-    ).rejects.toMatchObject({ status: 401 });
+    ).rejects.toMatchObject({ status: 401, detail: { reason: "token_lost" } });
     await expect(
       graphql(client(github([{ status: 500 }]).fetcher, { cache: undefined }), QUERY),
     ).rejects.toMatchObject({ status: 502 });
