@@ -390,7 +390,7 @@ export function mcpServer(
     {
       title: "Read one commit",
       description:
-        "One commit of a Report by its hash or the start of one (7 characters or more): who made it, its kind, its lines, the files it changed with how each changed, the pull request it came from and the release it first shipped in.",
+        "One commit of a Report by its hash or the start of one (7 characters or more): who made it, its kind, its lines, the files it changed with how each changed, the pull request it came from, the release it first shipped in, and the checks GitHub ran on its pull request's last commit.",
       inputSchema: {
         ...REPO,
         sha: z

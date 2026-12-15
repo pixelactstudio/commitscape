@@ -90,6 +90,24 @@ describe("one commit", () => {
     });
   });
 
+  test("carries the checks of the pull request whose last commit it is, else of the one it came from", async () => {
+    const deps = await stored();
+    expect((await commitDetail(deps, viewer(), "acme", "rocket", "abababa")).checks).toBeNull();
+    await deps.db
+      .update(schema.pullRequests)
+      .set({ checks: "failure", headSha: twin });
+    expect((await commitDetail(deps, viewer(), "acme", "rocket", "abababa")).checks).toEqual({
+      state: "failure",
+      pull: 7,
+      head: false,
+    });
+    expect((await commitDetail(deps, viewer(), "acme", "rocket", twin)).checks).toEqual({
+      state: "failure",
+      pull: 7,
+      head: true,
+    });
+  });
+
   test("says when the start of a hash names more than one commit, or none", async () => {
     const deps = await stored();
     const status = async (d: typeof deps, sha: string) =>

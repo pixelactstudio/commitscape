@@ -5,6 +5,7 @@ import {
   pullOf,
   type CodePull,
   type CommitDetail,
+  type PullChecks,
   type PullState,
   type Released,
 } from "@commitscape/data";
@@ -32,23 +33,35 @@ export async function commitDetail(
     throw new SiteError(400, `More than one commit starts with ${sha}. Give more of its hash.`);
   if (found === null) throw new SiteError(404, `No commit ${sha} in this repository's history.`);
   const named = pullOf(found.subject);
-  const [pulls, released] = await Promise.all([
+  const [rows, released] = await Promise.all([
     deps.db
-      .select({ number: pullRequests.number, title: pullRequests.title, state: pullRequests.state })
+      .select({
+        number: pullRequests.number,
+        title: pullRequests.title,
+        state: pullRequests.state,
+        mergeCommit: pullRequests.mergeCommit,
+        headSha: pullRequests.headSha,
+        checks: pullRequests.checks,
+      })
       .from(pullRequests)
       .where(
         and(
           eq(pullRequests.repoId, row.id),
-          named === null
-            ? eq(pullRequests.mergeCommit, found.sha)
-            : or(eq(pullRequests.mergeCommit, found.sha), eq(pullRequests.number, named)),
+          or(
+            eq(pullRequests.mergeCommit, found.sha),
+            eq(pullRequests.headSha, found.sha),
+            named === null ? undefined : eq(pullRequests.number, named),
+          ),
         ),
       ),
     reportEntry(deps, viewer, owner, name, key("/api/released", { sha: found.sha }), false).catch(
       () => null,
     ),
   ]);
+  const pulls = rows.filter((p) => p.mergeCommit === found.sha || p.number === named);
+  const headed = rows.find((p) => p.headSha === found.sha);
   const merged = pulls.find((p) => p.number !== named) ?? pulls[0];
+  const checked = headed?.checks ? headed : merged?.checks ? merged : null;
   const pull: CodePull | null = merged
     ? { number: merged.number, title: merged.title, state: STATES[merged.state] ?? null }
     : named === null
@@ -60,5 +73,12 @@ export async function commitDetail(
     pull,
     released: shipped?.stable?.name ?? shipped?.any?.name ?? null,
     link: `https://github.com/${row.owner}/${row.name}/commit/${found.sha}`,
+    checks: checked
+      ? {
+          state: checked.checks as PullChecks,
+          pull: checked.number,
+          head: checked.headSha === found.sha,
+        }
+      : null,
   };
 }

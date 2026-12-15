@@ -10,6 +10,7 @@ import type { Go } from "../route";
 import { Badge, FileCell, Signed } from "../sheet/atoms";
 import { Button } from "../sheet/controls";
 import { GitHubMark } from "../sheet/icons";
+import { ChecksBadge } from "../pulls/Closes";
 import * as to from "../to";
 
 const CHANGE_WORDS: Record<CommitDetail["files"][number]["change"], string> = {
@@ -97,6 +98,16 @@ function Detail({ c }: { c: CommitDetail }) {
               {c.pull.title ? ` ${c.pull.title}` : ""}
             </span>
           </EntityLink>
+        )}
+        {c.checks && (
+          <ChecksBadge
+            state={c.checks.state}
+            title={
+              c.checks.head
+                ? `The checks on this commit, the last of #${c.checks.pull}`
+                : `The checks on the last commit of #${c.checks.pull}`
+            }
+          />
         )}
         {c.released && (
           <EntityLink
