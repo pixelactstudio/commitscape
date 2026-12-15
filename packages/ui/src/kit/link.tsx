@@ -1,6 +1,7 @@
 import { createContext, useContext, type MouseEvent, type ReactNode } from "react";
+import { GitContext } from "../git/source";
 import { LoginsContext } from "../help";
-import type { Go, Route } from "../route";
+import { GIT_SCREENS, type Go, type Route } from "../route";
 import { person, routeTo, type Target } from "../to";
 
 export type Links = { route: Route; go: Go; link: (route: Route) => string };
@@ -23,7 +24,7 @@ export function useTo(): {
 const plain = (e: MouseEvent) =>
   e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
-/** A link to an entity of the Report: an address for a new tab, and a plain click that goes there in place. */
+/** A link to an entity of the Report: an address for a new tab, and a plain click that goes there in place; plain text where the Report has no such screen. */
 export function EntityLink({
   to,
   className = "no-underline hover:underline",
@@ -36,7 +37,8 @@ export function EntityLink({
   children: ReactNode;
 }) {
   const links = useContext(LinkContext);
-  if (!links)
+  const git = useContext(GitContext);
+  if (!links || (!git && GIT_SCREENS.includes(to.screen)))
     return (
       <span className={className} title={title}>
         {children}

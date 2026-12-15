@@ -13,6 +13,8 @@ import {
 import { copyText } from "../clipboard";
 import { useData, useSource } from "../data";
 import { compact, date, grouped, many } from "../format";
+import { EntityLink } from "../kit/link";
+import * as to from "../to";
 import { Avatar, AreaCell, Badge, Delta, Fact, Legend, Signed, Swatch, cx } from "../sheet/atoms";
 import { Button } from "../sheet/controls";
 import { GitHubMark } from "../sheet/icons";
@@ -431,7 +433,12 @@ function Notes({ release }: { release: ReleaseReport }) {
                 <div key={i} className="flex min-h-8 items-center gap-2.5">
                   <span className="min-w-0 flex-1 t-body text-ink">{n.text}</span>
                   {n.pull !== null && (
-                    <span className="t-small text-ink-3 tabular-nums">#{n.pull}</span>
+                    <EntityLink
+                      to={to.pull(n.pull)}
+                      className="t-small text-ink-3 tabular-nums no-underline hover:underline"
+                    >
+                      #{n.pull}
+                    </EntityLink>
                   )}
                 </div>
               ))}
@@ -532,7 +539,7 @@ function Areas({ release, total }: { release: ReleaseReport; total: number }) {
                 {a.folder === "" ? (
                   <span className="t-body text-ink">the root</span>
                 ) : (
-                  <AreaCell path={a.folder} />
+                  <AreaCell path={a.folder} to={to.folder(a.folder)} />
                 )}
               </span>
               <span className="w-16 text-end t-small text-ink-3 tabular-nums">
