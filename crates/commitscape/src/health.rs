@@ -92,8 +92,12 @@ pub fn run(args: HealthArgs) -> anyhow::Result<()> {
 
     let mut out = std::io::stdout().lock();
     let format = chosen(args.format, args.json);
+    let archived = github.as_ref().is_ok_and(|g| g.archived);
     if format == Format::Json {
-        let value = crate::with_names(serde_json::to_value(&health)?, &loaded.index.authors);
+        let mut value = crate::with_names(serde_json::to_value(&health)?, &loaded.index.authors);
+        if let Some(map) = value.as_object_mut() {
+            map.insert("archived".to_string(), archived.into());
+        }
         serde_json::to_writer_pretty(&mut out, &value)?;
         writeln!(out)?;
         return Ok(());
@@ -106,7 +110,6 @@ pub fn run(args: HealthArgs) -> anyhow::Result<()> {
             .map(|a| a.name.to_string())
             .unwrap_or_default()
     };
-    let archived = github.as_ref().is_ok_and(|g| g.archived);
     let why = github.as_ref().err().map(String::as_str);
     let title = remote.as_ref().map_or_else(
         || crate::repo_name(&loaded.index),

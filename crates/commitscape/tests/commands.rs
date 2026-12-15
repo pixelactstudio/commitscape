@@ -1008,6 +1008,7 @@ fn health_reads_a_local_repository_and_json_is_short_for_format_json() {
     );
     let health: serde_json::Value = serde_json::from_slice(&run.stdout).expect("JSON");
     assert!(health.get("bus_factor").is_some(), "{health}");
+    assert_eq!(health["archived"], false, "{health}");
     let markdown = commitscape()
         .args(["health", "--offline", "--no-cache", "--format", "markdown"])
         .arg(fixture("tags"))
