@@ -191,9 +191,11 @@ fn the_explanation_says_what_is_uploaded_and_what_github_is_asked() {
     let text = explain(
         &["acme/rockets".into(), "acme/fuel".into()],
         "https://example.com",
+        9,
         Some(&asked),
     );
     assert!(text.contains("No email addresses"), "{text}");
+    assert!(text.contains("works for 9 hours"), "{text}");
     assert!(text.ends_with(&asked), "{text}");
     assert!(asks_github(&[&a], false, false)
         .expect("said")

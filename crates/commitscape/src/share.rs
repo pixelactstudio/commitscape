@@ -433,12 +433,17 @@ fn without_responses(asked: &GitHubAsked) -> Option<String> {
     }
 }
 
-fn explain(name: &str, site: &str, hours: u32, github: Option<&str>) -> String {
-    let hours = if hours == 1 {
+/// How long a link works, as words: `1 hour`, `4 hours`.
+pub fn hours_text(hours: u32) -> String {
+    if hours == 1 {
         "1 hour".to_string()
     } else {
         format!("{hours} hours")
-    };
+    }
+}
+
+fn explain(name: &str, site: &str, hours: u32, github: Option<&str>) -> String {
+    let hours = hours_text(hours);
     let mut lines = vec![
         format!("This uploads {name}'s Report to {site}."),
         "  It holds file paths, people's names and GitHub logins, and commit subjects. No email addresses.".to_string(),
