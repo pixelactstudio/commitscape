@@ -417,9 +417,9 @@ fn review_suggests_who_wrote_the_lines_and_names_hotspots_and_left_out_partners(
     let dir = tempfile::tempdir().expect("a temporary directory");
     let repo = pull_request(dir.path());
     let markdown = review(&repo, &["--author", "cat"]);
-    let json: serde_json::Value =
-        serde_json::from_str(&review(&repo, &["--author", "@Cat", "--format", "json"]))
-            .expect("JSON");
+    let raw = review(&repo, &["--author", "@Cat", "--format", "json"]);
+    assert_eq!(raw.matches("\"window\":").count(), 1, "{raw}");
+    let json: serde_json::Value = serde_json::from_str(&raw).expect("JSON");
     let short = |key: &str| json[key].as_str().expect("a commit")[..7].to_string();
     let expected = format!(
         "### commitscape review\n\n\

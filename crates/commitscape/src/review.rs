@@ -65,7 +65,6 @@ pub struct ReviewArgs {
 pub struct Review {
     pub base: String,
     pub head: String,
-    pub window: String,
     pub files: u32,
     pub lines: u32,
     pub reviewers: Vec<Reviewer>,
@@ -348,7 +347,7 @@ pub fn markdown(r: &Review) -> String {
             why.push(format!(
                 "made {}% of the commits {place}{}",
                 (v.folder_share * 100.0).round(),
-                over(&r.window)
+                over(&r.companion.window)
             ));
         }
         let _ = writeln!(out, "- {}: {}", named(&v.person), why.join(", and "));
@@ -356,7 +355,7 @@ pub fn markdown(r: &Review) -> String {
     let _ = write!(
         out,
         "\n**Hotspots touched**\n\nChanged files that are large and changed often{}.\n\n",
-        over(&r.window)
+        over(&r.companion.window)
     );
     if r.companion.hotspots.is_empty() {
         out.push_str("None.\n");
@@ -563,7 +562,6 @@ pub fn run(args: ReviewArgs) -> anyhow::Result<()> {
     let review = Review {
         base: base.to_hex(),
         head: head.to_hex(),
-        window: label.to_string(),
         files: changes.len() as u32,
         lines: total_lines,
         reviewers: suggested,
