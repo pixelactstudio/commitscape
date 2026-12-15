@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use clap::{Args, ValueEnum};
 use commitscape_forge::registry::Registries;
@@ -45,6 +45,11 @@ pub struct DepsArgs {
     /// List only the flagged dependencies: those to act on or plan for.
     #[arg(long)]
     flagged: bool,
+
+    /// Also write the whole answer as JSON to this file (with --flagged,
+    /// only the flagged dependencies), whatever --format prints.
+    #[arg(long, value_name = "FILE")]
+    json_file: Option<PathBuf>,
 
     /// Exit 1 when any dependency is at this priority or above: `act` (a
     /// known vulnerability, or deprecated or archived at run time) or `plan`.
@@ -413,6 +418,13 @@ pub fn run(args: DepsArgs) -> anyhow::Result<()> {
         };
         (at_or_above(&deps, worst), worst.word())
     });
+    if let Some(file) = &args.json_file {
+        let mut written = deps.clone();
+        if args.flagged {
+            written.packages.retain(|d| d.priority.flagged());
+        }
+        std::fs::write(file, serde_json::to_string_pretty(&written)? + "\n")?;
+    }
     let format = if args.json { Format::Json } else { args.format };
     if args.flagged && matches!(format, Format::Json) {
         deps.packages.retain(|d| d.priority.flagged());

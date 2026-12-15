@@ -701,7 +701,9 @@ fn deps_offline_lists_every_manifests_dependencies_and_asks_nobody() {
             "json",
             "--anchor",
             "1765000000",
+            "--json-file",
         ])
+        .arg(dir.path().join("deps.json"))
         .arg(&repo)
         .output()
         .expect("running commitscape");
@@ -709,6 +711,10 @@ fn deps_offline_lists_every_manifests_dependencies_and_asks_nobody() {
     assert!(run.status.success(), "{said}");
     assert!(said.contains("--offline"), "{said}");
     let deps: serde_json::Value = serde_json::from_slice(&run.stdout).expect("JSON");
+    let written: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.path().join("deps.json")).expect("written"))
+            .expect("JSON");
+    assert_eq!(written, deps);
     assert_eq!(deps["github"], "not_asked");
     assert_eq!(deps["osv"], "not_asked");
     assert_eq!(deps["read_at"], 1_765_000_000);
