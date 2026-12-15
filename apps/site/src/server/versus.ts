@@ -42,7 +42,7 @@ export async function sideOf(deps: ProfileDeps, login: string): Promise<VersusSi
   return side(p, engine?.surviving ?? null);
 }
 
-/** What the full comparison shows of one person: their last year a day at a time, their years, languages, commit hours, Archetypes and Achievements. */
+/** What the full comparison shows of one person: their last year a day at a time, their years, languages, Archetypes and Achievements. */
 export function personOf(
   p: Profile,
   engine: Awaited<ReturnType<typeof survivingTotal>>,
@@ -62,7 +62,6 @@ export function personOf(
     totals: p.totals,
     years: p.years,
     prs: p.prs,
-    clock: p.clock ?? null,
     calendar: p.calendar,
     complete: p.read.complete,
     engine: engine ? { surviving: engine.surviving, oldest: engine.oldest } : null,
@@ -82,7 +81,6 @@ export function personOf(
       issues: y.issues,
     })),
     languages: [...languages.values()].sort((x, y) => y.commits - x.commits),
-    clock: p.clock && p.clock.sampled > 0 ? p.clock : null,
     archetypes: archetypesOf(input),
     achievements: achievementsOf(input),
     repositories: p.repositories.filter((r) => !r.private).length,
@@ -95,7 +93,7 @@ export function personOf(
   };
 }
 
-/** Two people side by side in full: each view's winner, then their years, languages, hours, traits and the repositories they share; read from GitHub by `reader` when not stored. */
+/** Two people side by side in full: each view's winner, then their years, languages, traits and the repositories they share; read from GitHub by `reader` when not stored. */
 export async function versusFullOf(
   deps: ProfileDeps,
   a: string,

@@ -15,11 +15,6 @@ import {
 } from "@commitscape/ui";
 import { dayCommitsQuery } from "#/lib/queries";
 
-const hhmm = (at: number, offset: number) => {
-  const local = (((at + offset * 60) % 86_400) + 86_400) % 86_400;
-  return `${String(Math.floor(local / 3600)).padStart(2, "0")}:${String(Math.floor((local % 3600) / 60)).padStart(2, "0")}`;
-};
-
 /** A person's commits on one day of their calendar, from the repositories the Site has read, in a dialog the address can open. */
 export function DayCommits({
   login,
@@ -102,9 +97,8 @@ export function DayCommits({
                     {r.commits.map((c) => (
                       <li
                         key={c.sha}
-                        className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-separator px-3 py-2 type-ui last:border-b-0"
+                        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-separator px-3 py-2 type-ui last:border-b-0"
                       >
-                        <span className="type-caption tnum">{hhmm(c.at, c.offset)}</span>
                         <span className="flex min-w-0 items-center gap-1.5">
                           {c.merge && (
                             <GitMerge

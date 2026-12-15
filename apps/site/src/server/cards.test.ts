@@ -46,7 +46,6 @@ const profile: Profile = {
   partners: [],
   prs: [],
   read: { prs: 0, prsTotal: 0, requests: 0, complete: true },
-  clock: null,
 };
 
 async function cardDeps(): Promise<

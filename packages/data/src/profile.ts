@@ -99,8 +99,7 @@ export type Profile = {
   repositories: ProfileRepo[];
   partners: Partner[];
   prs: ProfilePr[];
-  read: { prs: number; prsTotal: number; requests: number; complete: boolean; clockAt?: number };
-  clock: { hours: number[]; sampled: number; week?: number[][] } | null;
+  read: { prs: number; prsTotal: number; requests: number; complete: boolean };
   privateWork?: PrivateWork;
 };
 
