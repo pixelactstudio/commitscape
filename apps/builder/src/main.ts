@@ -40,6 +40,7 @@ import { cacheDir, inUse, prune, sweep } from "./disk";
 import { runJob } from "./job";
 import { admitting } from "./admission";
 import { jobLimitOf, run } from "./run";
+import { readIssues } from "./issues";
 import { pullsToken, readPulls } from "./pulls";
 import { readReleases } from "./releases";
 import { repackClones } from "./repack";
@@ -318,13 +319,14 @@ async function work() {
       return null;
     });
     if (releases !== null) log(`releases ${repo.id}: ${releases} GitHub releases`);
+    const deadline = Date.now() + env.PULLS_TIME_LIMIT_SECONDS * 1000;
     const read = await readPulls(
       db,
       { ...github, token },
       repo.id,
       repo.owner,
       repo.name,
-      Date.now() + env.PULLS_TIME_LIMIT_SECONDS * 1000,
+      deadline,
     ).catch(async (e: unknown) => {
       log(`pulls ${repo.id}: ${(e as Error).message}`);
       const [after] = await db
@@ -345,7 +347,25 @@ async function work() {
       log(
         `pulls ${repo.id}: ${read.pulls} pull requests in ${read.pages} pages, ${read.seconds.toFixed(1)} s${read.whole ? ", all of them" : ""}${read.done ? "" : ", stopped at the time limit"}`,
       );
-    if (read && !read.done && read.pages > 0)
+    const issues = await readIssues(
+      db,
+      { ...github, token },
+      repo.id,
+      repo.owner,
+      repo.name,
+      deadline,
+    ).catch((e: unknown) => {
+      log(`issues ${repo.id}: ${(e as Error).message}`);
+      return null;
+    });
+    if (issues)
+      log(
+        `issues ${repo.id}: ${issues.issues} issues in ${issues.pages} pages, ${issues.seconds.toFixed(1)} s${issues.spent ? ", stopped to spare the token's allowance" : issues.done ? "" : ", stopped at the time limit"}`,
+      );
+    const more =
+      (read && !read.done && read.pages > 0) ||
+      (issues && !issues.done && !issues.spent && read?.done === true);
+    if (more)
       await boss
         .send(
           PULLS_QUEUE,
