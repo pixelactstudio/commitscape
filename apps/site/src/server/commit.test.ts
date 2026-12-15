@@ -73,7 +73,7 @@ const failure = (p: Promise<unknown>) =>
 describe("one commit", () => {
   test("is found by the start of its hash, with its person, files, pull request and release", async () => {
     const deps = await stored();
-    const found = await commitDetail(deps, viewer(), "acme", "rocket", "ababab1");
+    const found = await commitDetail(deps, viewer(), "acme", "rocket", "abababa");
     expect(found).toMatchObject({
       sha: one,
       subject: "Fix the build (#7)",
@@ -92,14 +92,11 @@ describe("one commit", () => {
 
   test("says when the start of a hash names more than one commit, or none", async () => {
     const deps = await stored();
-    expect(await failure(commitDetail(deps, viewer(), "acme", "rocket", "abcdef"))).toMatchObject([
-      404,
-    ]);
-    expect(await failure(commitDetail(deps, viewer(), "acme", "rocket", "abcdef0"))).toMatchObject([
-      404,
-    ]);
-    const both = await failure(commitDetail(deps, viewer(), "acme", "rocket", "abcdef1"));
-    expect(both).toBeNull();
+    const status = async (d: typeof deps, sha: string) =>
+      (await failure(commitDetail(d, viewer(), "acme", "rocket", sha)))?.[0] ?? null;
+    expect(await status(deps, "abcdef")).toBe(404);
+    expect(await status(deps, "abcdef0")).toBe(404);
+    expect(await status(deps, "abcdef1")).toBeNull();
     const many = await stored();
     await many.db.insert(schema.indexCommits).values({
       si: (await many.db.select().from(schema.storedIndexes))[0]!.id,
@@ -114,9 +111,7 @@ describe("one commit", () => {
       files: [],
       changes: [],
     });
-    expect(await failure(commitDetail(many, viewer(), "acme", "rocket", "abcdef1"))).toMatchObject([
-      400,
-    ]);
+    expect(await status(many, "abcdef1")).toBe(400);
   });
 
   test("a hash prefix covers every stored sha it starts", () => {
