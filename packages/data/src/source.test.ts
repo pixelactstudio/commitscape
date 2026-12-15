@@ -38,6 +38,13 @@ describe("a Report", () => {
     await expect(source.commits({})).rejects.toThrow(NOT_IN_REPORT);
   });
 
+  test("finds an answer when the address carries a person or a folder", async () => {
+    const source = reportSource(report, "demo");
+    expect(
+      await source.get("/api/overview", { window: "90d", folder: "src/", person: 2 }),
+    ).toEqual({ commits: 3 });
+  });
+
   test("is read gzipped or not", async () => {
     const text = JSON.stringify(report);
     expect(await readReport(new TextEncoder().encode(text))).toEqual(report);
