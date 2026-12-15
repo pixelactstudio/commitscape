@@ -73,6 +73,8 @@ pub struct Affiliation {
     pub other_commits: u32,
     pub personal_commits: u32,
     pub lead: Option<String>,
+    pub elephant: Option<u32>,
+    pub elephant_left_out: f64,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -160,6 +162,7 @@ impl Affiliation {
                 None => other_commits += made,
             }
         }
+        let (elephant, elephant_left_out) = elephant_of(&by_domain, commits);
         let mut domains: Vec<DomainShare> = Vec::new();
         for (domain, (n, c)) in by_domain {
             if n >= MIN_PEOPLE && share(c, commits) >= MIN_SHARE {
@@ -189,8 +192,30 @@ impl Affiliation {
             other_commits,
             personal_commits,
             lead,
+            elephant,
+            elephant_left_out,
         }
     }
+}
+
+/// The Elephant Factor: the fewest companies (employer email domains) whose people make half the commits that have one, and the share of all commits left out because their address is personal or has no domain. None when no commit has a company address.
+pub fn elephant_of(by_domain: &BTreeMap<String, (u32, u32)>, commits: u32) -> (Option<u32>, f64) {
+    let mut made: Vec<u32> = by_domain.values().map(|&(_, c)| c).collect();
+    made.sort_unstable_by(|a, b| b.cmp(a));
+    let counted: u32 = made.iter().sum();
+    let left_out = share(commits - counted, commits);
+    if counted == 0 {
+        return (None, left_out);
+    }
+    let (mut sum, mut fewest) = (0u32, 0u32);
+    for c in made {
+        if 2 * sum >= counted {
+            break;
+        }
+        sum += c;
+        fewest += 1;
+    }
+    (Some(fewest), left_out)
 }
 
 #[cfg(test)]
@@ -341,6 +366,27 @@ mod tests {
         assert_eq!(a.domains.len(), 1);
         assert_eq!(a.domains[0].share, 0.462);
         assert_eq!(a.lead, None);
+    }
+
+    #[test]
+    fn the_elephant_factor_is_the_fewest_companies_making_half_the_company_commits() {
+        let mut commits = times(6, 10, ("Ada", "ada@acme.com"));
+        commits.extend(times(4, 10, ("Bob", "bob@other.org")));
+        let a = Affiliation::of(&index_of(&commits), &[], ANCHOR);
+        assert_eq!((a.elephant, a.elephant_left_out), (Some(1), 0.0));
+
+        let mut commits = times(2, 10, ("Ada", "ada@one.com"));
+        commits.extend(times(2, 10, ("Bob", "bob@two.com")));
+        commits.extend(times(2, 10, ("Cy", "cy@three.com")));
+        commits.extend(times(4, 10, ("Dee", "dee@gmail.com")));
+        let a = Affiliation::of(&index_of(&commits), &[], ANCHOR);
+        assert_eq!(a.commits, 10);
+        assert_eq!((a.elephant, a.elephant_left_out), (Some(2), 0.4));
+
+        let by_domain = BTreeMap::from([("a.com".to_string(), (2, 6)), ("b.com".to_string(), (1, 4))]);
+        assert_eq!(elephant_of(&by_domain, 10), (Some(1), 0.0));
+        assert_eq!(elephant_of(&BTreeMap::new(), 5), (None, 1.0));
+        assert_eq!(elephant_of(&BTreeMap::new(), 0), (None, 0.0));
     }
 
     #[test]

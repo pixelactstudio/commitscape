@@ -148,6 +148,10 @@ describe("a Shared compare bundle", () => {
       "Company-led, acme.example 67%",
       "Community",
     ]);
+    expect(rows.elephant?.cells).toEqual([
+      { kind: "value", text: "1", aux: "28% of commits left out", n: 1 },
+      { kind: "value", text: "–", aux: "no company addresses", n: null },
+    ]);
     expect(rows.issues?.cells[0]).toMatchObject({ kind: "value", text: "90%", aux: "in 5 h" });
     expect(rows.issues?.cells[1]).toEqual({ kind: "note", words: NOT_ASKED });
     expect(rows.gap?.cells.map((c) => c.kind === "value" && c.text)).toEqual([

@@ -1008,6 +1008,8 @@ fn health_reads_a_local_repository_and_json_is_short_for_format_json() {
     );
     let health: serde_json::Value = serde_json::from_slice(&run.stdout).expect("JSON");
     assert!(health.get("bus_factor").is_some(), "{health}");
+    assert!(health.get("elephant").is_some(), "{health}");
+    assert!(health["elephant_left_out"].is_number(), "{health}");
     let markdown = commitscape()
         .args(["health", "--offline", "--no-cache", "--format", "markdown"])
         .arg(fixture("tags"))
@@ -1016,4 +1018,5 @@ fn health_reads_a_local_repository_and_json_is_short_for_format_json() {
     let text = String::from_utf8_lossy(&markdown.stdout);
     assert!(text.starts_with("## tags: "), "{text}");
     assert!(text.contains("- **Maintainers:**"), "{text}");
+    assert!(text.contains("- **Elephant:**"), "{text}");
 }

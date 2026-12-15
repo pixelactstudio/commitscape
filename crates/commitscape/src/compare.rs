@@ -623,6 +623,22 @@ fn work(data: Data<'_>) -> Cell {
     value("community", Some(sub), None)
 }
 
+fn elephant(data: Data<'_>) -> Cell {
+    let Some(a) = held(data, affiliation::KEY).filter(|a| a.get("elephant").is_some()) else {
+        return Cell::Note(NOT_HELD.into());
+    };
+    let left_out = num(a, &["elephant_left_out"]).unwrap_or(0.0);
+    let sub = format!("{} of commits left out: personal or no address", percent(left_out));
+    match num(a, &["elephant"]) {
+        Some(n) => value(
+            many(n as u64, "company", "companies"),
+            Some(format!("make half the company commits · {sub}")),
+            Some(n),
+        ),
+        None => value("—", Some("no company addresses".into()), None),
+    }
+}
+
 fn months(data: Data<'_>) -> Vec<u64> {
     held(data, &format!("{}?", vitals::PATH))
         .and_then(|v| v.get("months"))
@@ -667,7 +683,7 @@ fn activity(data: Data<'_>) -> Cell {
 
 fn rows(columns: &[(&str, Data<'_>)]) -> Vec<Row> {
     type Spec = (&'static str, Option<Better>, fn(Data<'_>) -> Cell);
-    let specs: [Spec; 13] = [
+    let specs: [Spec; 14] = [
         ("Status", Some(Better::Higher), status),
         ("Stars", None, stars),
         ("Maintainers", Some(Better::Higher), maintainers),
@@ -713,6 +729,7 @@ fn rows(columns: &[(&str, Data<'_>)]) -> Vec<Row> {
         ("Where the changes go", None, concentration),
         ("Code whose owners are gone", Some(Better::Lower), gone),
         ("Who does the work", None, work),
+        ("Elephant Factor", Some(Better::Higher), elephant),
         ("Activity", Some(Better::Higher), activity),
     ];
     specs

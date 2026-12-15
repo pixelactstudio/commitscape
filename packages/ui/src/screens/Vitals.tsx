@@ -760,6 +760,13 @@ function WhoPays({ affiliation, solo }: { affiliation: Aside<Affiliation>; solo:
               : `no domain holds half of ${many(a.commits, "commit", "commits")}`}
         </span>
       </div>
+      {a.elephant != null && (
+        <p className="t-small text-ink-2">
+          Elephant Factor {a.elephant}: the fewest companies whose people made half the commits
+          from company addresses. {Math.round(a.elephant_left_out * 100)}% of commits are left
+          out, from personal addresses or none.
+        </p>
+      )}
       <Rows>
         {rows.map((r) => (
           <div
