@@ -112,10 +112,9 @@ enum Command {
     /// its commits by kind and a thank-you to its people, first-time
     /// contributors welcomed. Prints Markdown or JSON.
     ReleaseNotes(release_notes::ReleaseNotesArgs),
-    /// Every release of a tag family and channel, newest first: its base,
-    /// commits, merges, people, files, Lines Changed, days since its base,
-    /// how long its commits waited, breaking changes and biggest areas,
-    /// with the release rhythm beside them. Prints a table, JSON or Markdown.
+    /// Every release of a tag family and channel, newest first, with the
+    /// release rhythm beside them. Kept for one release: commitscape get
+    /// /api/releases prints the same.
     Releases(releases::ReleasesArgs),
     /// Every direct dependency in the manifests at HEAD, with its latest
     /// version, its repository's last commit, Maintainers and Bus Factor,

@@ -271,7 +271,7 @@ pub fn run(args: GetArgs) -> anyhow::Result<()> {
         &asked,
         shown,
         &args.common,
-        !args.no_lines,
+        (!args.no_lines, false),
         &args.answer,
     )
 }
@@ -282,6 +282,7 @@ enum Shown {
 }
 
 /// Works out one answer of a repository and prints it in a format, under a title naming the repository and what was asked.
+#[allow(clippy::too_many_arguments)]
 pub fn printed(
     repo: &str,
     path: &str,
@@ -289,9 +290,11 @@ pub fn printed(
     format: Format,
     common: &Common,
     count_lines: bool,
+    partial: bool,
     title: &str,
 ) -> anyhow::Result<()> {
-    printed_as(repo, path, asked, Shown::As(format), common, count_lines, title)
+    let shown = Shown::As(format);
+    printed_as(repo, path, asked, shown, common, (count_lines, partial), title)
 }
 
 fn printed_as(
@@ -300,11 +303,11 @@ fn printed_as(
     asked: &Asked,
     shown: Shown,
     common: &Common,
-    count_lines: bool,
+    (count_lines, partial): (bool, bool),
     title: &str,
 ) -> anyhow::Result<()> {
     let options = common.cache();
-    let local = repo_source(repo, false, &options, common.offline)?;
+    let local = repo_source(repo, partial, &options, common.offline)?;
     let (name, mut report) =
         make_report(&local, common, Span::All, count_lines, None, false, None)?;
     let mut asked = asked.clone();

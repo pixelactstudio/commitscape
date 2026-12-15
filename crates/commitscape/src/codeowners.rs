@@ -190,6 +190,7 @@ pub fn run(args: CodeownersArgs) -> anyhow::Result<()> {
             format,
             &args.common,
             false,
+            false,
             "CODEOWNERS",
         );
     }
