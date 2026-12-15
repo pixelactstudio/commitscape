@@ -51,6 +51,7 @@ import {
   type StreamItem,
   type Tag,
 } from "../commits/stream";
+import { ReleasedIn } from "../pulls/ReleasedIn";
 import { UNRELEASED } from "../releases/picker";
 import type { ScreenProps } from "./props";
 
@@ -765,6 +766,7 @@ function Commit({
   const landed = landedDay(row);
   const short = row.sha.slice(0, 7);
   const bot = !!who?.login?.endsWith("[bot]");
+  const [seen, setSeen] = useState(false);
   const name =
     who && who.id !== UNKNOWN_PERSON
       ? bot
@@ -778,7 +780,12 @@ function Commit({
     </span>
   );
   return (
-    <div data-commit className="row-hover flex min-h-14 items-stretch gap-3 rounded-lg px-2">
+    <div
+      data-commit
+      className="row-hover flex min-h-14 items-stretch gap-3 rounded-lg px-2"
+      onPointerEnter={() => setSeen(true)}
+      onFocus={() => setSeen(true)}
+    >
       <span className="hidden w-9 shrink-0 pt-[11px] t-small text-ink-3 tabular-nums sm:block">
         {clock(row.landed, row.offset)}
       </span>
@@ -831,6 +838,11 @@ function Commit({
             <span className="t-small-m text-ink-2">{k.label}</span>
           )}
           {row.scope && !row.merge && <span className="t-mono text-ink-3">{row.scope}</span>}
+          {row.mainline && !row.merge && (
+            <span className="t-small">
+              <ReleasedIn sha={row.sha} merged={seen} />
+            </span>
+          )}
           {written !== landed && (
             <span
               className="inline-flex items-center gap-1 t-small text-ink-3"

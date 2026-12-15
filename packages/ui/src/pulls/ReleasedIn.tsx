@@ -3,9 +3,20 @@ import { useLazyData } from "../data";
 import { EntityLink } from "../kit/link";
 import * as to from "../to";
 
-/** The release a merged pull request first shipped in, as a link to it; nothing until it shipped. */
-export function ReleasedIn({ number, merged }: { number: number; merged: boolean }) {
-  const released = useLazyData<Released>(merged ? "/api/released" : null, { pull: number });
+/** The release a merged pull request or a commit first shipped in, as a link to it; nothing until it shipped, and nothing asked until `merged` says it can have. */
+export function ReleasedIn({
+  number,
+  sha,
+  merged,
+}: {
+  number?: number;
+  sha?: string;
+  merged: boolean;
+}) {
+  const released = useLazyData<Released>(
+    merged ? "/api/released" : null,
+    sha ? { sha } : { pull: number },
+  );
   const tag = released.data?.stable ?? released.data?.any ?? null;
   if (!tag) return null;
   return (
