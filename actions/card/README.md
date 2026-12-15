@@ -76,7 +76,6 @@ shows every Card of a person, lets you dress one, and gives the address.
 |---|---|---|
 | A person | `u/<login>/<kind>` | `totals`, `survival`, `repositories`, `calendar`, `languages`, `preview`, `archetype`, `achievement-<id>` |
 | A person in a repository | `u/<login>/<owner>/<repo>/standing` | `standing` |
-| A person's year | `u/<login>/wrapped/<year>/<kind>` | `wrapped`, `wrapped-calendar` |
 | A repository | `gh/<owner>/<repo>/<kind>` | `hall-of-fame`, `repo-compact`, `repo-stats`, `repo-faces` |
 | Two people | `vs/<a>/<b>/versus` | `versus` |
 
