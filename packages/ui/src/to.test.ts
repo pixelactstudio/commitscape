@@ -34,10 +34,11 @@ test("a person's commits, pull requests and reviews", () => {
   expect(to.reviewedBy("ada")).toMatchObject({ screen: "pulls", reviewer: "ada" });
 });
 
-test("a commit has an address the page reads back", () => {
+test("a commit opens over the screen on view, and its address reads back", () => {
   const route = to.routeTo(risk, to.commit("abc1234"));
+  expect(route).toMatchObject({ screen: "risk", rank: "complexity", sha: "abc1234" });
   expect(toRoute(Object.fromEntries(new URLSearchParams(queryOf(route))))).toMatchObject({
-    screen: "commits",
+    screen: "risk",
     sha: "abc1234",
     window: "1y",
   });

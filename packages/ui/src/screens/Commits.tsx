@@ -1,3 +1,5 @@
+import { EntityLink } from "../kit/link";
+import * as to from "../to";
 import { useCallback, useMemo, useState } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
@@ -860,7 +862,9 @@ function Commit({
         </span>
       )}
       <span className="hidden w-12 shrink-0 items-center justify-end t-small text-ink-3 tabular-nums lg:flex">
-        {many(row.files, "file", "files")}
+        <EntityLink to={to.commit(row.sha)} title="Open this commit">
+          {many(row.files, "file", "files")}
+        </EntityLink>
       </span>
       <span className="hidden w-[88px] shrink-0 items-center justify-end sm:flex">
         {row.added !== null ? <Signed added={row.added} removed={row.removed} short /> : null}

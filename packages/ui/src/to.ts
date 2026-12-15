@@ -1,6 +1,6 @@
-import { NO_DRILL, screenRoute, type Route, type Screen } from "./route";
+import { NO_DRILL, screenRoute, type Route } from "./route";
 
-export type Target = Partial<Route> & { screen: Screen };
+export type Target = Partial<Route>;
 
 const folderPath = (path: string) =>
   path === "" || path === "/" ? "/" : path.endsWith("/") ? path : `${path}/`;
@@ -34,7 +34,11 @@ export const reviewedBy = (login: string): Target => ({
 export const file = (path: string, line?: number): Target => ({ screen: "code", code: path, line });
 
 /** A folder on the Code screen. */
-export const folder = (path: string): Target => ({ screen: "code", code: folderPath(path) });
+export const folder = (path: string): Target => ({
+  screen: "code",
+  code: folderPath(path),
+  line: undefined,
+});
 
 /** The commits under a path. */
 export const under = (path: string): Target => ({
@@ -44,8 +48,8 @@ export const under = (path: string): Target => ({
   under: path,
 });
 
-/** One commit, in the Commits screen's side sheet. */
-export const commit = (sha: string): Target => ({ screen: "commits", sha });
+/** One commit, in a sheet over the screen on view. */
+export const commit = (sha: string): Target => ({ sha });
 
 /** One pull request. */
 export const pull = (n: number): Target => ({ screen: "pulls", pr: n });
@@ -71,7 +75,9 @@ export const dep = (ecosystem: string, name: string): Target => ({
   find: name,
 });
 
-/** The whole route a target opens from the one on view: the Window and Focus kept, the old screen's own params dropped. */
+/** The whole route a target opens from the one on view: the Window and Focus kept, the old screen's own params dropped; a target without a screen opens over the one on view. */
 export function routeTo(route: Route, target: Target): Route {
-  return { ...screenRoute(route, target.screen), ...target };
+  return target.screen === undefined
+    ? { ...route, ...target }
+    : { ...screenRoute(route, target.screen), ...target, screen: target.screen };
 }

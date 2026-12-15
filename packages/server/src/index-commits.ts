@@ -2,6 +2,7 @@ import { and, count, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle
 import {
   afterCommit,
   afterOf,
+  isShaPrefix,
   pageLimit,
   seqOf,
   UNKNOWN_PERSON,
@@ -41,6 +42,11 @@ export type IndexCommitAsk = Omit<CommitQuery, "under"> & {
   link: string | null;
   cursor?: string | null;
   shas?: string[];
+};
+
+const shaStarts = (prefix: string): SQL => {
+  const [low, high] = shaRange(prefix);
+  return sql`${indexCommits.sha} between decode(${low}, 'hex') and decode(${high}, 'hex')`;
 };
 
 const escaped = (word: string) => word.replace(/[\\%_]/g, (c) => `\\${c}`);
@@ -106,7 +112,8 @@ function conditions(ask: Omit<IndexCommitAsk, "link">, who: Who[]): SQL[] {
     where.push(sql`mod(floor(${local} / 86400)::bigint + 3, 7) = ${ask.weekday}`);
   if (ask.hour !== undefined) where.push(sql`floor(mod(${local}, 86400) / 3600) = ${ask.hour}`);
   for (const word of wordsOf(ask.q).slice(0, 12)) {
-    const subject = ilike(indexCommits.subject, `%${escaped(word)}%`);
+    const text = ilike(indexCommits.subject, `%${escaped(word)}%`);
+    const subject = isShaPrefix(word) ? (or(text, shaStarts(word)) as SQL) : text;
     const matched = signaturesOf((w) =>
       `${w.ref.name} ${w.ref.login ?? ""}`.toLowerCase().includes(word),
     );
@@ -250,8 +257,7 @@ export async function indexCommit(
   si: number,
   prefix: string,
 ): Promise<IndexCommit | "ambiguous" | null> {
-  if (!/^[0-9a-f]{7,64}$/i.test(prefix)) return null;
-  const [low, high] = shaRange(prefix);
+  if (!isShaPrefix(prefix)) return null;
   const time = sql`(${indexCommits.at} + ${indexCommits.authorDelta})`;
   const rows = await db
     .select({
@@ -279,7 +285,7 @@ export async function indexCommit(
     .where(
       and(
         eq(indexCommits.si, si),
-        sql`${indexCommits.sha} between decode(${low}, 'hex') and decode(${high}, 'hex')`,
+        shaStarts(prefix),
       ),
     )
     .limit(2);

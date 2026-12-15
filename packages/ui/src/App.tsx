@@ -53,6 +53,7 @@ import {
 } from "./route";
 import { ReportHrefContext, type UseReportHref } from "./deps/links";
 import { LinkContext } from "./kit/link";
+import { CommitSheet } from "./commits/CommitSheet";
 import { SCREEN_VIEWS } from "./screens/registry";
 import { RepoContext } from "./story/context";
 
@@ -277,6 +278,7 @@ function Shell({
             </StaleContext>
           </Workspace>
         </RepoContext>
+        <CommitSheet sha={route.sha} go={go} />
         <Palette
           isOpen={palette}
           onOpenChange={setPalette}

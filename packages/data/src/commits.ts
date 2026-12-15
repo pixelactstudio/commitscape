@@ -87,6 +87,7 @@ export type Prepared = {
   kind: number[];
   scope: (number | null)[];
   scopes: string[];
+  ids: string[];
 };
 
 export type Finder = { run(q: Query): Promise<Int32Array> };
@@ -127,7 +128,7 @@ export function prepare(
     CommitList,
     "subjects" | "people" | "person" | "times" | "offsets" | "merge" | "kind"
   > &
-    Partial<Pick<CommitList, "mainline" | "scope" | "scopes">>,
+    Partial<Pick<CommitList, "mainline" | "scope" | "scopes" | "ids">>,
 ): Prepared {
   const who = list.people.map((p) =>
     [p.person.name, p.person.login ?? "", ...p.emails].join(" ").toLowerCase(),
@@ -143,12 +144,14 @@ export function prepare(
     kind: list.kind,
     scope: list.scope ?? [],
     scopes: list.scopes ?? [],
+    ids: list.ids ?? [],
   };
 }
 
-/** The positions of the commits that match: every word in the subject or in who made it, and every filter (the scope in any case). */
+/** The positions of the commits that match: every word in the subject, in who made it or starting the commit's hash, and every filter (the scope in any case). */
 export function search(p: Prepared, q: Query): Int32Array {
   const words = wordsOf(q.text);
+  const hashes = words.map((w) => /^[0-9a-f]{7,64}$/.test(w));
   const scope = q.scope === undefined ? undefined : p.scopes.indexOf(q.scope.toLowerCase());
   const out = new Int32Array(p.subjects.length);
   let n = 0;
@@ -176,9 +179,10 @@ export function search(p: Prepared, q: Query): Int32Array {
     if (words.length > 0) {
       const subject = p.subjects[i] ?? "";
       const who = p.who[p.person[i] ?? -1] ?? "";
+      const id = p.ids[i] ?? "";
       let all = true;
-      for (const w of words) {
-        if (!subject.includes(w) && !who.includes(w)) {
+      for (const [k, w] of words.entries()) {
+        if (!subject.includes(w) && !who.includes(w) && !(hashes[k] && id.startsWith(w))) {
           all = false;
           break;
         }

@@ -38,7 +38,7 @@ export function EntityLink({
 }) {
   const links = useContext(LinkContext);
   const git = useContext(GitContext);
-  if (!links || (!git && GIT_SCREENS.includes(to.screen)))
+  if (!links || (!git && to.screen !== undefined && GIT_SCREENS.includes(to.screen)))
     return (
       <span className={className} title={title}>
         {children}

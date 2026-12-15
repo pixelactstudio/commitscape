@@ -18,6 +18,7 @@ const list = {
   offsets: [0, 0, 0, 60],
   merge: [false, true, false, false],
   kind: [10, 0, 2, 1],
+  ids: ["a".repeat(40), "abc1234".padEnd(40, "0"), "b".repeat(40), "abc1299".padEnd(40, "0")],
 };
 const rows = (q: Parameters<typeof search>[1]) => [...search(prepare(list), q)];
 
@@ -28,6 +29,13 @@ test("every word must match the subject or the person, in any case and order", (
   expect(rows({ text: "bob" })).toEqual([1, 3]);
   expect(rows({ text: "alice@example walk" })).toEqual([0]);
   expect(rows({ text: "nothing like it" })).toEqual([]);
+});
+
+test("a word of seven hex characters or more also finds the commit its hash starts with", () => {
+  expect(rows({ text: "ABC1234" })).toEqual([1]);
+  expect(rows({ text: "abc12" })).toEqual([]);
+  expect(rows({ text: "abc12 bob" })).toEqual([]);
+  expect(rows({ text: "abc1299 bob" })).toEqual([3]);
 });
 
 test("filters narrow by person, time and kind", () => {
