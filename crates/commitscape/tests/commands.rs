@@ -842,6 +842,7 @@ fn risk_prints_the_summary_top_hotspots_pairs_across_folders_owners_left_and_isl
     assert_eq!(answer["window"], "all");
     assert_eq!(answer["summary"]["hotspots"], 5);
     assert_eq!(answer["lists"]["hotspots"]["total"], 5);
+    assert_eq!(answer["hotspots"].as_array().map(Vec::len), Some(3));
     assert_eq!(answer["hotspots"][0]["path"], "src/app.ts");
     assert_eq!(answer["coupling"][0]["first"], "lib/util.ts");
     assert_eq!(answer["coupling"][0]["cross_folder"], true);
