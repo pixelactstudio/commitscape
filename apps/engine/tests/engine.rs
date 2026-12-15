@@ -720,12 +720,13 @@ async fn commits_are_searched_by_their_words_in_the_engine_as_the_commit_list_se
     );
     assert_eq!(search(json!({ "q": "ada" })).await["total"], 2);
     let newest = newest_first[0].as_str().unwrap_or_default().to_string();
+    assert_eq!(search(json!({ "q": &newest[..7] })).await["total"], 3);
     assert_eq!(
-        search(json!({ "q": &newest[..7] })).await["shas"],
+        search(json!({ "q": &newest[..9] })).await["shas"],
         json!([newest_first[0]])
     );
     assert_eq!(
-        search(json!({ "q": newest.to_uppercase()[..9].to_string() })).await["shas"],
+        search(json!({ "q": format!("{} ada", &newest[..12]) })).await["shas"],
         json!([newest_first[0]])
     );
     assert_eq!(
