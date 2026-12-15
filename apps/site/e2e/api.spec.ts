@@ -78,8 +78,27 @@ test("a personal API token made on the account page reads Reports, CSV and MCP a
     "list_branches",
     "list_answers",
     "read_answer",
+    "read_repository_person",
+    "read_person",
+    "compare_people",
+    "read_proof_of_work",
+    "read_file_story",
+    "read_file_history",
   ])
     expect(names).toContain(name);
+  const mcpCsv = (await (
+    await call(5, "tools/call", {
+      name: "read_answer",
+      arguments: {
+        owner: "acme",
+        repo: "ownership",
+        path: "/api/people",
+        params: { window: "all" },
+        format: "csv",
+      },
+    })
+  ).json()) as { result: { content: { text: string }[] } };
+  expect(mcpCsv.result.content[0]?.text.split("\r\n")[0]).toContain("person.name");
   const vitals = (await (
     await call(2, "tools/call", {
       name: "read_vitals",
