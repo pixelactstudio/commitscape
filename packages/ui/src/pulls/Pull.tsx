@@ -33,6 +33,7 @@ import { ink, PULL } from "../sheet/tones";
 import { EntityLink, PersonLink } from "../kit/link";
 import * as to from "../to";
 import { agoOf } from "./model";
+import { ChecksBadge, ClosesLine } from "./Closes";
 import { ReleasedIn } from "./ReleasedIn";
 import { folderOf, groupsOf, nameOf, type Group } from "./groups";
 import { headerQuery, insightQuery, keptQuery } from "./queries";
@@ -284,6 +285,9 @@ function Head({
               <look.Icon size={12} aria-hidden />
               {look.word}
             </Badge>
+            {h.checks && (
+              <ChecksBadge state={h.checks} title="The checks on its last commit, as GitHub said" />
+            )}
           </div>
           <p className="m-0 flex flex-wrap items-center gap-x-1.5 gap-y-1 t-body text-ink-2">
             {h.author && <Avatar login={h.author} name={h.author} size={20} />}
@@ -304,6 +308,7 @@ function Head({
             )}
             <span className="text-ink-3">· opened {agoOf(anchor, h.createdAt)}</span>
             <ReleasedIn number={h.number} merged={h.state === "merged"} />
+            <ClosesLine closes={h.closes} />
           </p>
         </div>
         <span className="flex items-center gap-2">

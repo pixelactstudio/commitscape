@@ -20,7 +20,7 @@ import { orgOf } from "./org";
 import { readProfile, type ProfileViewer } from "./profiles";
 import { pullInsight } from "./pull-insight";
 import { pullStats } from "./pull-stats";
-import { listPulls } from "./pulls";
+import { listPulls, pullHeader } from "./pulls";
 import { lookup, reportEntry, reportHead, type Deps, type Viewer } from "./repos";
 import { standingsOf } from "./standings";
 
@@ -457,6 +457,17 @@ export function mcpServer(
       inputSchema: { ...REPO, number: z.number().int().min(1) },
     },
     ({ owner, repo, number }) => answer(() => pullInsight(deps, viewer, owner, repo, number)),
+  );
+
+  server.registerTool(
+    "read_pull_request",
+    {
+      title: "Read one pull request",
+      description:
+        "One pull request as the Site keeps it: its state, author, branches, lines, labels, each reviewer's reviews, the issues it says it closes and the checks on its last commit.",
+      inputSchema: { ...REPO, number: z.number().int().min(1) },
+    },
+    ({ owner, repo, number }) => answer(() => pullHeader(deps, viewer, owner, repo, number)),
   );
 
   server.registerTool(
