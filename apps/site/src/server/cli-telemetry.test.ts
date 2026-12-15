@@ -20,6 +20,11 @@ describe("the command's usage counts", () => {
     expect(cliRunOf({ ...RUN, version: "0.5.0-rc.1" })?.version).toBe("0.5.0-rc.1");
   });
 
+  test("take every command people run", () => {
+    for (const command of ["compare", "org", "codeowners", "review", "release-notes", "releases", "deps", "risk", "get"])
+      expect(cliRunOf({ ...RUN, command })?.command).toBe(command);
+  });
+
   test("refuse anything else: another command, an id that could be something else, extra or missing fields", () => {
     expect(cliRunOf({ ...RUN, command: "build" })).toBeNull();
     expect(cliRunOf({ ...RUN, id: "alice@example.com" })).toBeNull();

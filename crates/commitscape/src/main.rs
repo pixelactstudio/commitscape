@@ -272,22 +272,22 @@ fn counted_as(command: Option<&Command>) -> Option<&'static str> {
     match command {
         None | Some(Command::Share(_)) => Some("share"),
         Some(Command::Health(_)) => Some("health"),
+        Some(Command::Compare(_)) => Some("compare"),
+        Some(Command::Org(_)) => Some("org"),
         Some(Command::Surviving(_)) => Some("surviving"),
+        Some(Command::Codeowners(_)) => Some("codeowners"),
+        Some(Command::Review(_)) => Some("review"),
+        Some(Command::ReleaseNotes(_)) => Some("release-notes"),
+        Some(Command::Releases(_)) => Some("releases"),
+        Some(Command::Deps(_)) => Some("deps"),
+        Some(Command::Risk(_)) => Some("risk"),
+        Some(Command::Get(_)) => Some("get"),
         Some(
             Command::Signatures(_)
-            | Command::Codeowners(_)
-            | Command::Review(_)
-            | Command::ReleaseNotes(_)
-            | Command::Releases(_)
-            | Command::Deps(_)
-            | Command::Risk(_)
-            | Command::Get(_)
             | Command::Build(_)
             | Command::Screens(_)
             | Command::Atlas(_)
-            | Command::Gather(_)
-            | Command::Compare(_)
-            | Command::Org(_),
+            | Command::Gather(_),
         ) => None,
     }
 }
