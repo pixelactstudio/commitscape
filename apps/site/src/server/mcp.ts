@@ -407,11 +407,16 @@ export function mcpServer(
     {
       title: "List a repository's pull requests",
       description:
-        "A page of a repository's pull requests as the Site keeps them: filtered by state, author, words, label, base branch, size, review and staleness, sorted, with counts per state.",
+        "A page of a repository's pull requests as the Site keeps them: filtered by state, author, reviewer, words, label, base branch, size, review and staleness, sorted, with counts per state.",
       inputSchema: {
         ...REPO,
         state: z.enum(["open", "merged", "closed", "all"]).optional(),
         author: z.string().max(60).optional().describe("The author's GitHub login."),
+        reviewer: z
+          .string()
+          .max(60)
+          .optional()
+          .describe("Only pull requests this GitHub login reviewed."),
         q: z.string().max(200).optional().describe("Words in the title."),
         page: z.number().int().min(1).max(10_000).optional(),
         label: z.string().min(1).max(100).optional(),

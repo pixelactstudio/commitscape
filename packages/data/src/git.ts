@@ -576,6 +576,7 @@ export type PullWindow = "30d" | "90d" | "1y" | "all";
 export type PullAsk = {
   state?: PullState | "all";
   author?: string;
+  reviewer?: string;
   q?: string;
   page?: number;
   label?: string;

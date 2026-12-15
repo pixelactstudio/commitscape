@@ -160,6 +160,10 @@ export async function listPulls(
   const numbered = words.some((w) => /^#\d{1,9}$/.test(w));
   const where: SQL[] = [eq(pullRequests.repoId, row.id)];
   if (ask.author) where.push(eq(pullRequests.author, ask.author.toLowerCase()));
+  if (ask.reviewer)
+    where.push(
+      sql`exists (select 1 from ${pullReviews} r where r.repo_id = ${pullRequests.repoId} and r.number = ${pullRequests.number} and lower(r.reviewer) = ${ask.reviewer.toLowerCase()})`,
+    );
   if (ask.label)
     where.push(sql`${pullRequests.labels} @> ${JSON.stringify([{ name: ask.label }])}::jsonb`);
   if (ask.base) where.push(eq(pullRequests.baseRef, ask.base));

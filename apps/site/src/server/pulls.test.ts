@@ -107,6 +107,14 @@ describe("the pull requests list", () => {
       (await listPulls(deps, viewer(), "acme", "rocket", { q: "100%" })).rows.map((r) => r.number),
     ).toEqual([4]);
     expect((await listPulls(deps, viewer(), "acme", "rocket", { q: "%" })).total).toBe(1);
+    expect(
+      (await listPulls(deps, viewer(), "acme", "rocket", { reviewer: "CY", state: "all" })).rows.map(
+        (r) => r.number,
+      ),
+    ).toEqual([2]);
+    expect(
+      (await listPulls(deps, viewer(), "acme", "rocket", { reviewer: "bob", state: "all" })).total,
+    ).toBe(0);
   });
 
   test("sorts merged ones by when they were merged, closed ones by when they closed, and narrows by label, base, draft and number", async () => {

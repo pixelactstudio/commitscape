@@ -1,4 +1,4 @@
-import { FileCode2, GitCommitHorizontal, GitPullRequest } from "lucide-react";
+import { Eye, FileCode2, GitCommitHorizontal, GitPullRequest } from "lucide-react";
 import type { PathCount } from "@commitscape/data";
 import { grouped } from "../format";
 import { useGitOptional } from "../git/source";
@@ -10,7 +10,7 @@ import * as to from "../to";
 
 const FILES_SHOWN = 8;
 
-/** Where a person's work is listed in full: their commits, and on the Site the pull requests they opened. */
+/** Where a person's work is listed in full: their commits, and on the Site the pull requests they opened and reviewed. */
 export function PersonLinks({ id, login }: { id: number; login: string | null }) {
   const git = useGitOptional();
   return (
@@ -19,9 +19,14 @@ export function PersonLinks({ id, login }: { id: number; login: string | null })
         Commits
       </Button>
       {git && login && (
-        <Button variant="ghost" icon={GitPullRequest} to={to.pullsBy(login)}>
-          Pull requests
-        </Button>
+        <>
+          <Button variant="ghost" icon={GitPullRequest} to={to.pullsBy(login)}>
+            Pull requests
+          </Button>
+          <Button variant="ghost" icon={Eye} to={to.reviewedBy(login)}>
+            Reviews
+          </Button>
+        </>
       )}
     </>
   );

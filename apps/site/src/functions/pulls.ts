@@ -27,6 +27,7 @@ export const getPulls = createServerFn({ method: "GET" })
     repo.extend({
       state: z.enum(["open", "merged", "closed", "all"]).optional(),
       author: z.string().max(60).optional(),
+      reviewer: z.string().max(60).optional(),
       q: z.string().max(200).optional(),
       page: z.number().int().min(1).max(10_000).optional(),
       label: z.string().min(1).max(100).optional(),

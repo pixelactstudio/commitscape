@@ -36,6 +36,7 @@ type Ask = Pick<
   | "q"
   | "page"
   | "author"
+  | "reviewer"
   | "label"
   | "size"
   | "review"
@@ -81,6 +82,7 @@ export function pullAskOf(route: Ask, reported?: string): PullAsk {
   return {
     state: pullFilterOf(route.state),
     ...(route.author ? { author: route.author } : {}),
+    ...(route.reviewer ? { reviewer: route.reviewer } : {}),
     ...(route.q ? { q: route.q } : {}),
     ...(route.page && route.page > 1 ? { page: route.page } : {}),
     ...(route.label ? { label: route.label } : {}),
