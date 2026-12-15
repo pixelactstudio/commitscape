@@ -931,8 +931,8 @@ fn releases_is_get_api_releases_under_its_old_name_and_says_so() {
     assert!(table.contains("v1.1.0"), "{table}");
     let (markdown, _) = releases(&["--format", "markdown", "--top", "1"]);
     assert!(markdown.starts_with("## tags: releases\n"), "{markdown}");
-    assert!(markdown.contains("| v1.1.0 |"), "{markdown}");
-    assert!(!markdown.contains("| v1.0.0 |"), "{markdown}");
+    assert!(markdown.contains("\n| v1.1.0 |"), "{markdown}");
+    assert!(!markdown.contains("\n| v1.0.0 |"), "{markdown}");
 }
 
 fn get(extra: &[&str]) -> std::process::Output {
