@@ -30,7 +30,10 @@ import { Col, Columns, Ledger, RuleH, RuleV, Rows, SecHead, Section } from "../s
 import { Diverging as Bars } from "../sheet/marks";
 import { SectionState, Skel, SkelLedger, SkelRows } from "../sheet/states";
 import { ink, PULL } from "../sheet/tones";
+import { EntityLink, PersonLink } from "../kit/link";
+import * as to from "../to";
 import { agoOf } from "./model";
+import { ReleasedIn } from "./ReleasedIn";
 import { folderOf, groupsOf, nameOf, type Group } from "./groups";
 import { headerQuery, insightQuery, keptQuery } from "./queries";
 
@@ -284,7 +287,9 @@ function Head({
           </div>
           <p className="m-0 flex flex-wrap items-center gap-x-1.5 gap-y-1 t-body text-ink-2">
             {h.author && <Avatar login={h.author} name={h.author} size={20} />}
-            <span className="font-medium text-ink">{h.author ?? "Someone"}</span>
+            <PersonLink login={h.author} className="font-medium text-ink">
+              {h.author ?? "Someone"}
+            </PersonLink>
             <span>
               {verb} {h.commits !== null ? many(h.commits, "commit", "commits") : "commits"} into
             </span>
@@ -298,6 +303,7 @@ function Head({
               </>
             )}
             <span className="text-ink-3">· opened {agoOf(anchor, h.createdAt)}</span>
+            <ReleasedIn number={h.number} merged={h.state === "merged"} />
           </p>
         </div>
         <span className="flex items-center gap-2">
@@ -397,7 +403,9 @@ function Owner({ o, author }: { o: PullFileOwner | undefined; author: string | n
   return (
     <span className="flex min-w-0 items-center gap-2">
       <Avatar login={o.person.login} name={o.person.name} size={20} />
-      <span className="truncate t-body text-ink">{o.person.name}</span>
+      <PersonLink id={o.person.id} className="truncate t-body text-ink">
+        {o.person.name}
+      </PersonLink>
       <span className="t-small text-ink-3 tabular-nums">{Math.round(o.share * 100)}%</span>
       {o.person.login && author && o.person.login.toLowerCase() === author.toLowerCase() && (
         <span className="t-small text-ink-3">author</span>
@@ -469,7 +477,11 @@ function Changes({
               return (
                 <div key={f.path} className="flex min-h-[34px] items-center gap-4 px-2">
                   <span className="flex w-[200px] min-w-0 items-center gap-2">
-                    <FileCell path={f.path} meta={!f.head ? "" : undefined} />
+                    <FileCell
+                      path={f.path}
+                      meta={!f.head ? "" : undefined}
+                      to={f.head ? to.file(f.path) : undefined}
+                    />
                     {!owners.has(f.path) && <Badge>New</Badge>}
                   </span>
                   <span className="w-[168px]">
@@ -510,7 +522,7 @@ function Changes({
                   className="flex w-[200px] min-w-0 items-center gap-2"
                   style={{ color: ink("quiet") }}
                 >
-                  <FileCell path={m.partner} meta="" />
+                  <FileCell path={m.partner} meta="" to={to.file(m.partner)} />
                 </span>
                 <span className="t-small" style={{ color: ink("quiet") }}>
                   Not in this pull request. It changes with {nameOf(m.changed)}{" "}
@@ -570,7 +582,12 @@ function Commits({
         <Rows>
           {sorted.map((c) => (
             <div key={c.sha} className="flex min-h-[35px] items-center gap-3">
-              <span className="w-[60px] shrink-0 t-mono text-ink-3">{c.sha.slice(0, 7)}</span>
+              <EntityLink
+                to={to.commit(c.sha)}
+                className="w-[60px] shrink-0 t-mono text-ink-3 no-underline hover:underline"
+              >
+                {c.sha.slice(0, 7)}
+              </EntityLink>
               <span className="min-w-0 flex-1 truncate t-body text-ink">{c.subject}</span>
               <span className="shrink-0 t-small text-ink-3">{agoOf(anchor, c.at)}</span>
             </div>
@@ -625,7 +642,9 @@ function Holders({
                     <Avatar login={x.person.login} name={x.person.name} size={24} />
                     <span className="flex min-w-0 flex-col">
                       <span className="flex items-center gap-1.5">
-                        <span className="truncate t-body-m text-ink">{x.person.name}</span>
+                        <PersonLink id={x.person.id} className="truncate t-body-m text-ink">
+                          {x.person.name}
+                        </PersonLink>
                         {x.state && x.state !== "active" && (
                           <Badge tone={x.state}>{x.state === "gone" ? "Gone" : "Quiet"}</Badge>
                         )}
@@ -688,7 +707,7 @@ function Leans({ c }: { c: Companion }) {
             <div key={x.path} className="flex items-start gap-3 py-2.5">
               <Badge tone={x.state}>{x.state === "gone" ? "Gone" : "Quiet"}</Badge>
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <FileCell path={x.path} />
+                <FileCell path={x.path} to={to.file(x.path)} />
                 <span className="t-small text-ink-3">
                   {x.owner.name} wrote most of it. <Presence of={x.state} compactWord />
                 </span>
@@ -727,7 +746,7 @@ function Hotspots({ c, files }: { c: Companion; files: PullInsight["files"] }) {
             return (
               <div key={x.path} className="flex min-h-11 items-center gap-4 px-2">
                 <span className="flex min-w-0 flex-1">
-                  <FileCell path={x.path} />
+                  <FileCell path={x.path} to={to.file(x.path)} />
                 </span>
                 <span className="w-14 text-end t-body-m text-ink tabular-nums">
                   {grouped(x.churn)}
@@ -745,7 +764,9 @@ function Hotspots({ c, files }: { c: Companion; files: PullInsight["files"] }) {
                   {x.owner && (
                     <>
                       <Avatar login={x.owner.person.login} name={x.owner.person.name} size={20} />
-                      <span className="truncate t-body text-ink">{x.owner.person.name}</span>
+                      <PersonLink id={x.owner.person.id} className="truncate t-body text-ink">
+                        {x.owner.person.name}
+                      </PersonLink>
                       <span className="t-small text-ink-3">{Math.round(x.owner.share * 100)}%</span>
                     </>
                   )}
