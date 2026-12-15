@@ -2,7 +2,17 @@ import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, GitMerge } from "lucide-react";
-import { compact, day as dayName, Face, grouped, ICON, many, PullChip } from "@commitscape/ui";
+import {
+  compact,
+  day as dayName,
+  Face,
+  grouped,
+  ICON,
+  many,
+  PullChip,
+  queryOf,
+  to,
+} from "@commitscape/ui";
 import { dayCommitsQuery } from "#/lib/queries";
 
 const hhmm = (at: number, offset: number) => {
@@ -78,7 +88,7 @@ export function DayCommits({
                   <div className="flex items-center gap-2.5 border-b border-separator bg-sunken px-3 py-2">
                     <Face login={r.owner} name={r.owner} size={20} shape="rounded" />
                     <a
-                      href={`/gh/${r.owner}/${r.name}?screen=commits&who=${r.personId}&since=${day}&until=${day}`}
+                      href={`/gh/${r.owner}/${r.name}${queryOf({ ...to.personCommits(r.personId), merges: undefined, since: day, until: day })}`}
                       className="min-w-0 flex-1 truncate type-ui font-medium text-primary no-underline hover:underline hover:underline-offset-4"
                     >
                       <span className="text-secondary">{r.owner}/</span>

@@ -12,6 +12,8 @@ export {
   type Section,
 } from "./data";
 export { searcher } from "./searcher";
+export * as to from "./to";
+export { EntityLink, LinkContext, useTo } from "./kit/link";
 export {
   GROUPS,
   paramsOf,

@@ -131,6 +131,8 @@ export type Route = {
   channel?: string;
   rline?: string;
   held?: string;
+  sha?: string;
+  reviewer?: string;
 };
 
 export type Drill = Pick<
@@ -167,6 +169,7 @@ export const NO_GIT: Pick<
   | "review"
   | "stale"
   | "draft"
+  | "reviewer"
 > = {
   line: undefined,
   pr: undefined,
@@ -183,6 +186,7 @@ export const NO_GIT: Pick<
   review: undefined,
   stale: undefined,
   draft: undefined,
+  reviewer: undefined,
 };
 
 const NUMBERS = [
@@ -245,6 +249,8 @@ const TEXTS = [
   "channel",
   "rline",
   "held",
+  "sha",
+  "reviewer",
 ] as const;
 
 export function toRoute(search: Record<string, unknown>): Route {
@@ -293,6 +299,7 @@ export function screenRoute(route: Route, screen: Screen): Route {
     channel: undefined,
     rline: undefined,
     held: undefined,
+    sha: undefined,
     status: undefined,
     eco: undefined,
     ...fromRisk,

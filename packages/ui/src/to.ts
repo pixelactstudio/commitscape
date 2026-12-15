@@ -1,0 +1,77 @@
+import { NO_DRILL, screenRoute, type Route, type Screen } from "./route";
+
+export type Target = Partial<Route> & { screen: Screen };
+
+const folderPath = (path: string) =>
+  path === "" || path === "/" ? "/" : path.endsWith("/") ? path : `${path}/`;
+
+/** Where a person in this Report is: the People screen open on them. */
+export const person = (id: number): Target => ({ screen: "people", id });
+
+/** A person's commits on the Commits screen, merges hidden. */
+export const personCommits = (id: number): Target => ({
+  screen: "commits",
+  ...NO_DRILL,
+  merges: "out",
+  who: id,
+});
+
+/** The merged pull requests a GitHub login opened. */
+export const pullsBy = (login: string): Target => ({
+  screen: "pulls",
+  state: "merged",
+  author: login,
+});
+
+/** The merged pull requests a GitHub login reviewed. */
+export const reviewedBy = (login: string): Target => ({
+  screen: "pulls",
+  state: "merged",
+  reviewer: login,
+});
+
+/** A file on the Code screen, at a line when one is given. */
+export const file = (path: string, line?: number): Target => ({ screen: "code", code: path, line });
+
+/** A folder on the Code screen. */
+export const folder = (path: string): Target => ({ screen: "code", code: folderPath(path) });
+
+/** The commits under a path. */
+export const under = (path: string): Target => ({
+  screen: "commits",
+  ...NO_DRILL,
+  merges: "out",
+  under: path,
+});
+
+/** One commit, in the Commits screen's side sheet. */
+export const commit = (sha: string): Target => ({ screen: "commits", sha });
+
+/** One pull request. */
+export const pull = (n: number): Target => ({ screen: "pulls", pr: n });
+
+/** One release. */
+export const release = (tag: string): Target => ({ screen: "releases", tag });
+
+/** The commits a release shipped. */
+export const releaseCommits = (tag: string): Target => ({
+  screen: "commits",
+  ...NO_DRILL,
+  tag,
+});
+
+/** The branches; a branch with a pull request opens that. */
+export const branch = (pr?: number | null): Target =>
+  pr ? pull(pr) : { screen: "branches" };
+
+/** One dependency on the Dependencies screen. */
+export const dep = (ecosystem: string, name: string): Target => ({
+  screen: "deps",
+  eco: ecosystem,
+  find: name,
+});
+
+/** The whole route a target opens from the one on view: the Window and Focus kept, the old screen's own params dropped. */
+export function routeTo(route: Route, target: Target): Route {
+  return { ...screenRoute(route, target.screen), ...target };
+}
