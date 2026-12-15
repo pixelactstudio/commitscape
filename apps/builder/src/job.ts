@@ -11,6 +11,8 @@ import {
   now,
   PRIORITY,
   randomId,
+  recordBuildEvents,
+  reportEvents,
   reportPrefix,
   schema,
   packKey,
@@ -466,7 +468,7 @@ async function linesOff(db: Db, buildId: string): Promise<void> {
 
 type Published = { id: string; prefix: string; people: SummaryPerson[]; fresh: boolean };
 
-/** Uploads a Build's pack, then makes its Stored Index the repository's Report: the pack's key on the Stored Index, the Report's meta and stats on the repository, its people, and the version the rest compares against, deleting the pack and Report objects it replaces. A quick one never replaces one with lines, and one of the same head and Stored Index keeps its version, so counts made for it stay. */
+/** Uploads a Build's pack, then makes its Stored Index the repository's Report: the pack's key on the Stored Index, the Report's meta and stats on the repository, its people, and the version the rest compares against, deleting the pack and Report objects it replaces. What it shows new against the Report before it goes to the repository's feed. A quick one never replaces one with lines, and one of the same head and Stored Index keeps its version, so counts made for it stay. */
 async function publishBuild(
   ctx: JobContext,
   phases: Phases,
@@ -553,7 +555,12 @@ async function publishBuild(
   };
   const target = await db.transaction(async (tx) => {
     const [current] = await tx
-      .select({ id: repositories.id, reportKey: repositories.reportKey })
+      .select({
+        id: repositories.id,
+        reportKey: repositories.reportKey,
+        reportHead: repositories.reportHead,
+        reportStats: repositories.reportStats,
+      })
       .from(builds)
       .innerJoin(repositories, eq(repositories.id, builds.repoId))
       .where(eq(builds.id, buildId));
@@ -596,11 +603,25 @@ async function publishBuild(
       last: p.last,
       reportKey: prefix,
     }));
+    const was = await tx
+      .select({ name: repoPeople.name, login: repoPeople.login, first: repoPeople.first })
+      .from(repoPeople)
+      .where(eq(repoPeople.repoId, current.id));
+    const events = reportEvents(
+      current.reportKey
+        ? {
+            head: current.reportHead,
+            commits: current.reportStats?.commits ?? null,
+            people: was.map((p) => ({ ...p, first: p.first ?? 0 })),
+          }
+        : null,
+      { head: made.manifest.head ?? null, commits: stats.commits, people },
+    );
     await tx.delete(repoPeople).where(eq(repoPeople.repoId, current.id));
     for (let i = 0; i < rows.length; i += 1000)
       await tx.insert(repoPeople).values(rows.slice(i, i + 1000));
     await tx.execute(sql`SELECT pg_notify(${LOADED}, ${String(si)})`);
-    return { current, replaced: index?.pack ?? null, dropped };
+    return { current, replaced: index?.pack ?? null, dropped, events };
   });
   if (!target) {
     await storage.delete([pack]).catch(() => undefined);
@@ -609,6 +630,9 @@ async function publishBuild(
     if (prefix !== named.reportKey) await storage.deletePrefix(`${prefix}/`).catch(() => undefined);
     return null;
   }
+  await recordBuildEvents(db, target.current.id, target.events).catch((e: unknown) =>
+    ctx.log(`events of ${target.current.id}: ${(e as Error).message}`),
+  );
   if (target.replaced && target.replaced !== pack) {
     await storage.delete([target.replaced]).catch(() => undefined);
     for (const beside of besidePack(si, target.replaced))
