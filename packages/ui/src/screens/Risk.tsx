@@ -7,6 +7,7 @@ import { RiskHero } from "../risk/Hero";
 import { Holders } from "../risk/Holders";
 import { Hotspots } from "../risk/Hotspots";
 import { Islands } from "../risk/Islands";
+import { OwnersFile } from "../risk/OwnersFile";
 import { useSolo } from "../risk/solo";
 import type { Open } from "../risk/parts";
 import { Trend } from "../risk/Trend";
@@ -79,10 +80,13 @@ export function RiskScreen({ route, params, go }: ScreenProps) {
         onRank={(r) => set({ rank: r === "complexity" ? r : undefined })}
       />
       {solo ? [coupling, holders] : [holders, coupling]}
-      <Section label="Knowledge Islands and the trend" last>
+      <Section label="Knowledge Islands and the trend">
         <Islands risk={data} asked={asked} opens={opens} solo={solo} />
         <RuleV />
         <Trend asked={asked} />
+      </Section>
+      <Section label="CODEOWNERS" last>
+        <OwnersFile asked={asked} opens={opens} />
       </Section>
     </div>
   );
