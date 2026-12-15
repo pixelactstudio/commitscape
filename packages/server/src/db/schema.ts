@@ -468,6 +468,22 @@ export const privateWork = pgTable(
   (t) => [primaryKey({ columns: [t.login, t.repo] })],
 );
 
+export const userRepositories = pgTable(
+  "user_repositories",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    repoId: text("repo_id")
+      .notNull()
+      .references(() => repositories.id, { onDelete: "cascade" }),
+    viewedAt: seconds("viewed_at"),
+    pinned: boolean("pinned").notNull().default(false),
+    pinnedAt: seconds("pinned_at"),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.repoId] })],
+);
+
 export const repoGit = pgTable("repo_git", {
   repoId: text("repo_id")
     .primaryKey()
