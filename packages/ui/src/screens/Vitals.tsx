@@ -30,6 +30,7 @@ import { Meter, ShareBar } from "../sheet/marks";
 import { monthLabel, niceMax, useChartWidth } from "../sheet/chart";
 import { Skel, SkelBars, SkelLedger, SkelRows, SectionState } from "../sheet/states";
 import { fill } from "../sheet/tones";
+import { SignalsSection } from "../signals/SignalsSection";
 import { useReload } from "./reload";
 import type { ScreenProps } from "./props";
 
@@ -259,7 +260,7 @@ export function VitalsScreen({ meta, go, route }: ScreenProps) {
           <ResponsesBlock responses={responses} />
         </Col>
       </Section>
-      <Section last label="What holds it up">
+      <Section label="What holds it up">
         <Col w={320}>
           <Holders vitals={v} onRisk={toRisk} />
         </Col>
@@ -272,6 +273,7 @@ export function VitalsScreen({ meta, go, route }: ScreenProps) {
           <AgeAndSpread vitals={v} responses={r} solo={solo} everyone={everyone} />
         </Col>
       </Section>
+      <SignalsSection last />
     </>
   );
 }
