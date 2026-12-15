@@ -20,6 +20,7 @@ import {
   getPathHistory,
 } from "#/functions/git";
 import { getCodeBlame, getCodeLog, getCodeStory } from "#/functions/code";
+import { getIssue, getIssues, getIssueStats } from "#/functions/issues";
 import {
   getPull,
   getPullAuthors,
@@ -86,6 +87,9 @@ export function siteGit(
     pullInsight: (number) => getPullInsight({ data: { owner, repo, number } }),
     pullWaiting: () => getPullWaiting({ data: { owner, repo } }),
     pullGit: (number) => json<GitPull>(`pull-${number}.json`),
+    issues: (ask) => getIssues({ data: { owner, repo, ...ask } }),
+    issueStats: (ask) => getIssueStats({ data: { owner, repo, ...ask } }),
+    issue: (number) => getIssue({ data: { owner, repo, number } }),
     conversation,
     rawUrl: (sha) => `${root}/blob/${sha}`,
     href: (change) => {

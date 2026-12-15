@@ -24,6 +24,10 @@ import type {
   PullStatsAsk,
   PullWaiting,
   GitConflictsAcross,
+  IssueAsk,
+  IssueDetail,
+  IssueList,
+  IssueStats,
 } from "@commitscape/data";
 
 export interface GitSource {
@@ -51,6 +55,9 @@ export interface GitSource {
   pullInsight(number: number): Promise<PullInsight>;
   pullWaiting?(): Promise<PullWaiting>;
   pullGit(number: number): Promise<GitPull>;
+  issues?(ask: IssueAsk): Promise<IssueList>;
+  issueStats?(ask: IssueAsk): Promise<IssueStats>;
+  issue?(number: number): Promise<IssueDetail>;
   conversation(number: number): ReactNode;
   rawUrl(sha: string): string;
   href(change: Partial<Route>): string;
