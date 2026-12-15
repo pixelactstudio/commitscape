@@ -126,3 +126,26 @@ test("a commit opens in a sheet from the start of its hash in the address", asyn
   await page.keyboard.press("Escape");
   await expect(page).not.toHaveURL(/sha=/);
 });
+
+test("the repository page's search finds a commit by the start of its hash and opens it", async ({
+  page,
+  request,
+}) => {
+  const list = (await (await request.get("/api/reports/acme/ownership/commits?limit=1")).json()) as {
+    rows: { sha: string; subject: string }[];
+  };
+  const commit = list.rows[0];
+  expect(commit).toBeDefined();
+  await page.goto("/gh/acme/ownership");
+  const palette = page.getByRole("dialog", { name: "Search this Report" });
+  await expect(async () => {
+    await page.keyboard.press("Control+k");
+    await expect(palette).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await page.keyboard.type(commit?.sha.slice(0, 8) ?? "");
+  const option = page.getByRole("option", { name: new RegExp(commit?.subject.slice(0, 20) ?? "") });
+  await expect(option.first()).toBeVisible({ timeout: 10_000 });
+  await option.first().click();
+  await expect(page).toHaveURL(new RegExp(`sha=${commit?.sha}`));
+  await expect(page.locator("[data-commit-sheet]")).toContainText(/\d+ files?/);
+});
