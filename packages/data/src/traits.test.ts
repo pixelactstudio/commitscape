@@ -29,7 +29,6 @@ function input(
     },
     years: [],
     prs: [],
-    clock: null,
     calendar: { firstDay: 0, days: [] },
     complete: true,
     engine: null,
@@ -99,25 +98,6 @@ describe("Archetypes, each rule at its edges", () => {
       expect(isFix(t)).toBe(false);
   });
 
-  test("Night Owl: 40% of the newest commits between 22:00 and 04:59 on their own clock, 30 or more read", () => {
-    const clock = (night: number, day: number) => {
-      const hours = Array(24).fill(0) as number[];
-      hours[23] = night;
-      hours[12] = day;
-      return { hours, sampled: night + day };
-    };
-    expect(ids(input({ clock: clock(12, 17) }))).toEqual([]);
-    expect(ids(input({ clock: clock(12, 18) }))).toEqual(["night-owl"]);
-    expect(ids(input({ clock: clock(11, 19) }))).toEqual([]);
-    const edges = Array(24).fill(0) as number[];
-    edges[4] = 20;
-    edges[5] = 30;
-    expect(ids(input({ clock: { hours: edges, sampled: 50 } }))).toEqual(["night-owl"]);
-    edges[4] = 19;
-    edges[5] = 31;
-    expect(ids(input({ clock: { hours: edges, sampled: 50 } }))).toEqual([]);
-  });
-
   test("Polyglot: five languages, each 5% or more of commits", () => {
     const year = (counts: number[]) => [
       {
@@ -132,30 +112,6 @@ describe("Archetypes, each rule at its edges", () => {
     ];
     expect(ids(input({ years: year([5, 5, 5, 5, 80]) }))).toEqual(["polyglot"]);
     expect(ids(input({ years: year([4, 5, 5, 5, 81]) }))).toEqual([]);
-  });
-
-  test("Weekend Warrior: 40% of the last year's active days on a weekend, 30 or more active days", () => {
-    const firstDay = Date.UTC(2026, 0, 3) / 86_400_000;
-    const days = (weekend: number, weekday: number) => {
-      const out: number[] = [];
-      let w = 0;
-      let d = 0;
-      for (let i = 0; out.length < 365; i++) {
-        const dow = (firstDay + i + 4) % 7;
-        const isWeekend = dow === 6 || dow === 0;
-        if (isWeekend && w < weekend) {
-          out.push(1);
-          w++;
-        } else if (!isWeekend && d < weekday) {
-          out.push(1);
-          d++;
-        } else out.push(0);
-      }
-      return out;
-    };
-    expect(ids(input({ calendar: { firstDay, days: days(12, 18) } }))).toEqual(["weekend"]);
-    expect(ids(input({ calendar: { firstDay, days: days(11, 19) } }))).toEqual([]);
-    expect(ids(input({ calendar: { firstDay, days: days(11, 18) } }))).toEqual([]);
   });
 
   test("Marathoner: a streak of 30 days", () => {
@@ -257,9 +213,7 @@ test("every rule's check says whether it is met and the numbers it was tried on"
     "reviewer",
     "janitor",
     "firefighter",
-    "night-owl",
     "polyglot",
-    "weekend",
     "marathoner",
     "builder",
   ]);
@@ -267,7 +221,7 @@ test("every rule's check says whether it is met and the numbers it was tried on"
     ids(input({}, { reviews: 31, prsOpened: 12, longestStreak: 40 })),
   );
   expect(checks[0]?.numbers).toBe("31 reviews given, 12 pull requests opened");
-  expect(checks[3]?.numbers).toBe("Commit times not read");
+  expect(checks[3]?.numbers).toBe("No language read yet");
   expect(archetypeChecks(input({}, { reviews: 500, contributions: 49 })).some((c) => c.met)).toBe(
     false,
   );
