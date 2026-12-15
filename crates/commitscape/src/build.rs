@@ -11,7 +11,9 @@ use commitscape_index::{
 };
 use commitscape_metrics::Span;
 use commitscape_report::export::{self, Manifest, Since};
-use commitscape_report::pack::{write_pack, write_pack_2, write_pack_3, Pack, Reading};
+use commitscape_report::pack::{
+    write_pack, write_pack_2, write_pack_3, write_pack_4, Pack, Reading,
+};
 use commitscape_report::report::{summary, Report};
 use tracing::field::Empty;
 
@@ -61,9 +63,9 @@ pub struct ExportArgs {
     #[arg(long, value_name = "MARK", requires = "after")]
     since: Option<String>,
 
-    /// The pack format to write: 4, or 3 or 2 for an engine service of an
+    /// The pack format to write: 5, or 4, 3 or 2 for an engine service of an
     /// earlier release, which reads no newer one.
-    #[arg(long, default_value_t = 4, value_parser = clap::value_parser!(u32).range(2..=4), hide = true)]
+    #[arg(long, default_value_t = 5, value_parser = clap::value_parser!(u32).range(2..=5), hide = true)]
     pack_format: u32,
 
     #[command(flatten)]
@@ -357,6 +359,7 @@ pub fn build(args: ExportArgs) -> anyhow::Result<()> {
     match args.pack_format {
         2 => write_pack_2(&mut pack, &mut out)?,
         3 => write_pack_3(&mut pack, &mut out)?,
+        4 => write_pack_4(&mut pack, &mut out)?,
         _ => write_pack(&mut pack, &mut out)?,
     }
     out.flush()?;

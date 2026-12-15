@@ -3,7 +3,7 @@ use std::io::{Read, Seek, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 
 use commitscape_core::{
-    AuthorTable, CommitMeta, FileChange, FileHistory, HeadFile, HistorySpan, Index, Month, Oid,
+    AuthorTable, CoAuthor, CommitMeta, FileChange, FileHistory, HeadFile, HistorySpan, Index, Month, Oid,
     PathTable, RepoIdentity, SCHEMA_VERSION,
 };
 use serde::{Deserialize, Serialize};
@@ -54,6 +54,7 @@ pub(super) struct Head {
     pub span: HistorySpan,
     pub paths: PathTable,
     pub authors: AuthorTable,
+    pub co_authors: Vec<CoAuthor>,
     pub head: Vec<HeadFile>,
     pub file_history: Vec<FileHistory>,
     pub head_commit: Option<Oid>,
@@ -102,7 +103,7 @@ fn encode_head(head: &Head) -> std::io::Result<Vec<u8>> {
     let sections = [
         encode(&meta)?,
         encode(&head.paths)?,
-        encode(&head.authors)?,
+        encode(&(&head.authors, &head.co_authors))?,
         encode(&(&head.head, &head.file_history))?,
     ];
     let mut out = Vec::with_capacity(sections.iter().map(|s| s.len() + 8).sum());
@@ -158,17 +159,18 @@ fn decode_head(payload: &[u8]) -> Result<Head, Unusable> {
     let (paths, authors, files) = if crate::threads::threads(3) > 1 {
         std::thread::scope(|s| {
             let paths = s.spawn(|| decode::<PathTable>(paths));
-            let authors = s.spawn(|| decode::<AuthorTable>(authors));
+            let authors = s.spawn(|| decode::<(AuthorTable, Vec<CoAuthor>)>(authors));
             let files = decode::<(Vec<HeadFile>, Vec<FileHistory>)>(files);
             (joined(paths.join()), joined(authors.join()), files)
         })
     } else {
         (
             decode::<PathTable>(paths),
-            decode::<AuthorTable>(authors),
+            decode::<(AuthorTable, Vec<CoAuthor>)>(authors),
             decode::<(Vec<HeadFile>, Vec<FileHistory>)>(files),
         )
     };
+    let (authors, co_authors) = authors?;
     Ok(Head {
         schema_version: meta.schema_version,
         generation: meta.generation,
@@ -180,7 +182,8 @@ fn decode_head(payload: &[u8]) -> Result<Head, Unusable> {
         history_truncated: meta.history_truncated,
         span: meta.span,
         paths: paths?,
-        authors: authors?,
+        authors,
+        co_authors,
         head: files.as_ref().map(|f| f.0.clone()).map_err(|e| *e)?,
         file_history: files.map(|f| f.1)?,
         head_commit: meta.head_commit,
@@ -642,6 +645,7 @@ pub(super) fn head_of(
         span: index.span,
         paths: index.paths.clone(),
         authors: index.authors.clone(),
+        co_authors: index.co_authors.clone(),
         head: index.head.clone(),
         file_history: index.file_history.clone(),
         head_commit: index.head_commit,

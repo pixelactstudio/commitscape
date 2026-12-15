@@ -270,6 +270,7 @@ pub struct WindowBasis {
 pub struct PersonRow {
     pub person: PersonRef,
     pub commits: u32,
+    pub co_authored: u32,
     pub active_days: u32,
     pub first: i64,
     pub last: i64,
@@ -290,6 +291,7 @@ pub struct Person {
     pub state: Presence,
     pub last_commit: Option<i64>,
     pub row: Option<PersonRow>,
+    pub co_authored: u32,
     pub addresses: Vec<Address>,
     pub traits: Vec<String>,
     pub mailmap: String,
@@ -976,9 +978,9 @@ impl People {
     }
 }
 
-/// Each person's last default-branch commit up to the end of `a`'s Window, which is the anchor for the Report's Windows.
+/// Each person's last default-branch commit, authored or co-authored, up to the end of `a`'s Window, which is the anchor for the Report's Windows.
 pub fn lasts_of(a: &Analysis<'_>) -> Lasts {
-    Lasts::of(a.index(), a.mainline().bits(), a.window().to)
+    Lasts::with_co_authors(a.index(), a.mainline().bits(), a.window().to)
 }
 
 /// The `.mailmap` lines that would join suspected duplicates into the one of them with most commits.
@@ -1033,6 +1035,7 @@ fn row(
     PersonRow {
         person: cx.person(index, c.author),
         commits: c.commits,
+        co_authored: c.co_authored,
         active_days: c.active_days,
         first: c.first,
         last: c.last,
@@ -1079,6 +1082,7 @@ impl Person {
             },
             state: lasts.presence(id),
             last_commit: lasts.last(id),
+            co_authored: row.as_ref().map_or(0, |r| r.co_authored),
             row,
             addresses: if cx.emails {
                 index

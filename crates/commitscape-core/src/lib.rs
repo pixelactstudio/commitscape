@@ -14,7 +14,7 @@ pub use bots::{is_bot_name, AUTOMATION};
 pub use column::{Column, Slab};
 pub use ids::{AuthorId, FileId, PathId, SignatureId};
 pub use index::{
-    Author, AuthorRef, AuthorTable, ChangeKind, CommitFlags, CommitKind, CommitMeta, FileChange,
+    Author, AuthorRef, AuthorTable, ChangeKind, CoAuthor, CommitFlags, CommitKind, CommitMeta, FileChange,
     FileClass, FileHistory, HeadFile, HistorySpan, Index, LineDelta, LinePass, PathEvent,
     PathTable, PersonTraits, RepoIdentity, Signature, SignatureRef, SCHEMA_VERSION, SUBJECT_CAP,
 };

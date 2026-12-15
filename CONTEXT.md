@@ -211,6 +211,10 @@ _Avoid_: dedupe, alias, link.
 An automation account, recognised by a `[bot]` suffix or a short list of known accounts such as `github-actions`. Its commits count as activity, but a Bot is never ranked among people, never holds a folder and gets no colour.
 _Avoid_: agent, automation, service account.
 
+**Co-author**:
+A person a commit's `Co-authored-by: Name <address>` trailer names, as GitHub writes for pair work and for a squash merge of several people's commits. The trailer is a Signature like any other, resolved to an Author Identity through the mailmap and the Merges; a Bot, or the commit's own author, is no Co-author. A co-authored commit counts toward each Co-author's commits and active days, and is also shown as their co-authored count. Lines Changed, Ownership, Knowledge and the Bus Factor stay with the author alone: blame cannot split lines between people.
+_Avoid_: pair, collaborator, contributor.
+
 **Signature**:
 One name-and-email pair exactly as it appears on commits. The Index records Signatures; which Author Identity each belongs to is resolved on top, so editing a mailmap never requires re-reading history.
 _Avoid_: alias, raw identity, email.

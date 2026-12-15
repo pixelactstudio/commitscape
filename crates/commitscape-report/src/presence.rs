@@ -47,6 +47,15 @@ pub struct Lasts {
 impl Lasts {
     /// Each person's last non-Merge Commit up to the anchor, on the Mainline when `mainline` knows one.
     pub fn of(index: &Index, mainline: &[u8], anchor: i64) -> Lasts {
+        Lasts::read(index, mainline, anchor, false)
+    }
+
+    /// As `of`, with the commits each person co-authored counted as theirs too: what the People answers say of a person.
+    pub fn with_co_authors(index: &Index, mainline: &[u8], anchor: i64) -> Lasts {
+        Lasts::read(index, mainline, anchor, true)
+    }
+
+    fn read(index: &Index, mainline: &[u8], anchor: i64, co: bool) -> Lasts {
         let on = Mainline::of(mainline);
         let end = index.commits.partition_point(|c| c.time <= anchor);
         let mut last: HashMap<AuthorId, i64> = HashMap::new();
@@ -54,7 +63,8 @@ impl Lasts {
             if c.is_merge() || !on.holds(n) {
                 continue;
             }
-            if let Some(id) = index.author_of(c) {
+            let co_authors = if co { index.co_authors_of(c) } else { Vec::new() };
+            for id in index.author_of(c).into_iter().chain(co_authors) {
                 let e = last.entry(id).or_insert(c.time);
                 if c.time > *e {
                     *e = c.time;

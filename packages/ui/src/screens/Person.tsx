@@ -352,6 +352,15 @@ function Year({
                   ? `${shortDay(run.from * DAY)}–${shortDay((run.from + run.days - 1) * DAY)}`
                   : undefined,
             },
+            ...(r?.co_authored
+              ? [
+                  {
+                    label: "Co-authored",
+                    value: grouped(r.co_authored),
+                    aux: "counted in their commits; the lines stay with each author",
+                  },
+                ]
+              : []),
             ...(r && r.lines_added !== null
               ? [
                   { label: "Lines added", value: compact(r.lines_added) },

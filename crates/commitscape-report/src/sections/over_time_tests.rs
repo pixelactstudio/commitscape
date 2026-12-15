@@ -142,3 +142,42 @@ fn overview_counts_quarters_over_the_whole_history_and_periods_over_the_window()
         Step::Month.start(ANCHOR)
     );
 }
+
+#[test]
+fn co_authors_of_squash_merges_count_in_commits_and_active_days_but_not_the_bus_factor() {
+    let squash = "feat: land the branch (#7)\n\n* one\n* two\n\nCo-authored-by: Bob <bob@example.com>\nCo-authored-by: Dee <dee@example.com>\nCo-authored-by: Cat Stone <cat@other.example>\nCo-authored-by: dependabot[bot] <bot@example.com>\nCo-authored-by: Ann <ann@example.com>\n";
+    let index = Script::new()
+        .commits_saying(2, 10, ANN, &["src/a.rs"], squash)
+        .commit(5, BOB, &["src/b.rs"])
+        .commit(3, ("Cat Stone", "cat@example.com"), &["src/c.rs"])
+        .index();
+    let input = scripted::input(&index, &[]);
+    let a = Analysis::new(&index, Window::all(ANCHOR), Options::default());
+    let shared = api::Shared::of(&a);
+    let people = api::People::of(&a, &input.context("all"), &shared);
+    let row = |name: &str| {
+        people
+            .people
+            .iter()
+            .find(|p| p.person.name == name)
+            .map(|p| (p.commits, p.co_authored, p.active_days))
+    };
+    assert_eq!(row("Ann"), Some((2, 0, 2)));
+    assert_eq!(row("Bob"), Some((3, 2, 3)));
+    assert_eq!(row("Dee"), Some((2, 2, 2)));
+    assert_eq!(row("Cat Stone"), Some((3, 2, 3)));
+    assert_eq!(people.people.len(), 4);
+    assert!(people.bots.is_empty());
+    assert_eq!(people.bus_factor.commits, 4);
+    assert_eq!(people.bus_factor.held, 4);
+    assert_eq!(people.bus_factor.people.len(), 3);
+    let dee = people
+        .people
+        .iter()
+        .find(|p| p.person.name == "Dee")
+        .map(|p| commitscape_core::AuthorId(p.person.id))
+        .unwrap();
+    let person = api::Person::of(&a, &input.context("all"), &shared, dee).unwrap();
+    assert_eq!(person.co_authored, 2);
+    assert!(person.work.is_empty());
+}

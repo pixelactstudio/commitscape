@@ -5,7 +5,7 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use commitscape_core::{
-    ChangeKind, Column, CommitFlags, CommitKind, CommitMeta, FileChange, FileHistory, HistorySpan,
+    ChangeKind, CoAuthor, Column, CommitFlags, CommitKind, CommitMeta, FileChange, FileHistory, HistorySpan,
     Index, Oid, PathEvent, PathId, PathTable, Record, RepoIdentity, Signature, SignatureId,
 };
 use commitscape_map::Records;
@@ -176,6 +176,7 @@ pub struct IndexBuilder {
     subjects: Spill<u8>,
     spill: Option<PathBuf>,
     base: Option<Index>,
+    co_authors: Vec<CoAuthor>,
 }
 
 impl IndexBuilder {
@@ -192,6 +193,7 @@ impl IndexBuilder {
             subjects: Spill::Memory(Vec::new()),
             spill: None,
             base: None,
+            co_authors: Vec::new(),
         }
     }
 
@@ -231,6 +233,7 @@ impl IndexBuilder {
             subjects: Spill::Memory(Vec::new()),
             spill: None,
             base: Some(index),
+            co_authors: Vec::new(),
         }
     }
 
@@ -317,6 +320,7 @@ impl IndexBuilder {
         merge: &mut Merge<'_>,
     ) -> std::io::Result<Index> {
         self.commits.sort_by_key(|c| (c.time, c.id.0));
+        let mut co_authors = std::mem::take(&mut self.co_authors);
         let dir = self.spill.clone();
         let dir = dir.as_deref();
         let pending = std::mem::replace(&mut self.pending, Spill::Memory(Vec::new())).done()?;
@@ -423,6 +427,9 @@ impl IndexBuilder {
         index.schema_version = commitscape_core::SCHEMA_VERSION;
         index.paths = self.paths;
         index.authors = resolve_authors(self.signatures, self.used, &self.rules);
+        index.co_authors.append(&mut co_authors);
+        index.co_authors.sort_unstable();
+        index.co_authors.dedup();
         Ok(index)
     }
 }
@@ -506,6 +513,15 @@ fn merge_history(
 impl CommitSink for IndexBuilder {
     fn on_commit(&mut self, commit: &RawCommit<'_>, changes: &[RawChange<'_>]) -> ControlFlow<()> {
         let signature = self.signature_id(commit.author_name, commit.author_email);
+        for &(name, email) in commit.co_authors {
+            let co = self.signature_id(name, email);
+            if co != signature {
+                self.co_authors.push(CoAuthor {
+                    commit: commit.id,
+                    signature: co,
+                });
+            }
+        }
         let start = self.pending.len() as u32;
 
         for resolved in pair_exact_renames(changes) {
