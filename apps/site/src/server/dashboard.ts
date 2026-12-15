@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 import { and, desc, eq, gt, inArray, or, sql } from "drizzle-orm";
-import { schema, type Db } from "@commitscape/server";
+import { now, schema, type Db } from "@commitscape/server";
 import { apiOf, type GitHubDeps } from "./github";
 import type { Mine } from "./me";
 import { privateReposOf, type PrivateRepo } from "./private-work";
@@ -70,8 +70,6 @@ const VIEW_EVERY = 3600;
 const BUILDS_FOR = 30 * 86_400;
 const VIEW_KEPT = 10_000;
 const seen = new Map<string, number>();
-
-const now = () => Math.floor(Date.now() / 1000);
 
 /** Notes that a signed-in person opened a repository's Report, at most once an hour per repository. */
 export async function sawRepository(db: Db, userId: string, repoId: string): Promise<void> {
