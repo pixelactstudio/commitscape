@@ -7,6 +7,7 @@ import {
   type GitPullIndex,
   type PullAsk,
   type PullAuthor,
+  type PullChecks,
   type PullConversation,
   type PullDecision,
   type PullHeader,
@@ -26,7 +27,7 @@ import { apiOf, GITHUB_TTL } from "./github";
 import { SiteError } from "./http";
 import { readable, type Deps, type Viewer } from "./repos";
 
-const { pullRequests, pullReviews, repoGit } = schema;
+const { pullCloses, pullRequests, pullReviews, repoGit } = schema;
 
 export const PULLS_PAGE = 30;
 export const DAY = 86_400;
@@ -313,7 +314,7 @@ export async function pullHeader(
   if (!Number.isInteger(number) || number < 1)
     throw new SiteError(400, "That is not a pull request's number.");
   const row = await readable(deps, viewer, owner, name);
-  const [[pull], reviews, [git]] = await Promise.all([
+  const [[pull], reviews, [git], closes] = await Promise.all([
     deps.db
       .select()
       .from(pullRequests)
@@ -324,6 +325,11 @@ export async function pullHeader(
       .where(and(eq(pullReviews.repoId, row.id), eq(pullReviews.number, number)))
       .orderBy(desc(pullReviews.reviews), pullReviews.reviewer),
     deps.db.select({ prefix: repoGit.prefix }).from(repoGit).where(eq(repoGit.repoId, row.id)),
+    deps.db
+      .select({ issue: pullCloses.issue, title: pullCloses.title, state: pullCloses.state })
+      .from(pullCloses)
+      .where(and(eq(pullCloses.repoId, row.id), eq(pullCloses.number, number)))
+      .orderBy(pullCloses.issue),
   ]);
   if (!pull) throw new SiteError(404, "No such pull request.");
   const index = git
@@ -335,6 +341,13 @@ export async function pullHeader(
     ...rowOf(pull, reviews),
     reviews: reviews.map(reviewOf),
     git: !!index?.pulls[String(number)]?.stored,
+    closes: closes.map((c) => ({
+      issue: c.issue,
+      title: c.title,
+      state: c.state === "open" ? "open" : "closed",
+    })),
+    checks: (pull.checks as PullChecks | null) ?? null,
+    headSha: pull.headSha ?? null,
   };
 }
 

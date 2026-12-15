@@ -8,6 +8,7 @@ export * from "./lists";
 export * from "./git";
 export * from "./github";
 export * from "./hosted-releases";
+export * from "./issues";
 export type * from "./lookup";
 export type * from "./profile";
 export * from "./product";

@@ -1,3 +1,4 @@
+import type { PullChecks, PullCloses } from "./issues";
 import type { Companion, PersonRef, Presence } from "./types";
 
 export const GIT_FORMAT = 1;
@@ -739,7 +740,13 @@ export type PullReview = {
   approvedAt: number | null;
 };
 
-export type PullHeader = PullRow & { reviews: PullReview[]; git: boolean };
+export type PullHeader = PullRow & {
+  reviews: PullReview[];
+  git: boolean;
+  closes?: PullCloses[];
+  checks?: PullChecks | null;
+  headSha?: string | null;
+};
 
 export type PullComment = {
   id: number;
@@ -871,6 +878,7 @@ export type CommitDetail = {
   pull: CodePull | null;
   released: string | null;
   link: string;
+  checks?: { state: PullChecks; pull: number; head: boolean } | null;
 };
 
 /** Whether a text is a commit hash or the start of one: 7 to 64 hex characters. */
