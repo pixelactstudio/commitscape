@@ -1,7 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { Lookup } from "@commitscape/data";
 import { getMe, getMySettings, getMyTokens } from "#/functions/account";
-import { getDashboard, getNeeds } from "#/functions/dashboard";
+import { getDashboard, getMyRepositories, getNeeds } from "#/functions/dashboard";
 import { getGitStatus } from "#/functions/git";
 import { getPullConversation } from "#/functions/pulls";
 import { getBuildProgress, getLookup, getReportHead } from "#/functions/repos";
@@ -174,6 +174,13 @@ export const dayCommitsQuery = (login: string, day: number) =>
 
 export const dashboardQuery = () =>
   queryOptions({ queryKey: ["dashboard"], queryFn: () => getDashboard(), staleTime: 30_000 });
+
+export const myRepositoriesQuery = () =>
+  queryOptions({
+    queryKey: ["my-repositories"],
+    queryFn: () => getMyRepositories(),
+    staleTime: 30_000,
+  });
 
 export const compareQuery = (repos: string[]) =>
   queryOptions({
