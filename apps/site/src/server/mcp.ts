@@ -16,6 +16,7 @@ import { commitAskOf, reportCommitPage } from "./commits";
 import { compareOf } from "./compare";
 import { branchesOf } from "./git";
 import { reasonOf, SiteError } from "./http";
+import { issueDetail, issueStats, listIssues } from "./issues";
 import { orgOf } from "./org";
 import { readProfile, type ProfileViewer } from "./profiles";
 import { pullInsight } from "./pull-insight";
@@ -468,6 +469,47 @@ export function mcpServer(
       inputSchema: { ...REPO, number: z.number().int().min(1) },
     },
     ({ owner, repo, number }) => answer(() => pullHeader(deps, viewer, owner, repo, number)),
+  );
+
+  server.registerTool(
+    "list_issues",
+    {
+      title: "List a repository's issues",
+      description:
+        "A page of a repository's issues as the Site keeps them, newest first: open ones whenever opened, closed ones closed in the Window, filtered by state, author, label and words or a number, each with the pull requests that say they close it.",
+      inputSchema: {
+        ...REPO,
+        state: z.enum(["open", "closed", "all"]).optional(),
+        author: z.string().max(60).optional().describe("The author's GitHub login."),
+        label: z.string().min(1).max(100).optional(),
+        q: z.string().max(200).optional().describe("Words in the title, or #number."),
+        page: z.number().int().min(1).max(10_000).optional(),
+        ...span,
+      },
+    },
+    ({ owner, repo, ...ask }) => answer(() => listIssues(deps, viewer, owner, repo, ask)),
+  );
+
+  server.registerTool(
+    "issue_stats",
+    {
+      title: "A repository's issue numbers",
+      description:
+        "What a repository's issues add up to over the Window: opened and closed, open now, each week's or month's opened and closed with the backlog open at its end, and the people who opened the most, with how many issues their merged pull requests closed.",
+      inputSchema: { ...REPO, ...span },
+    },
+    ({ owner, repo, ...ask }) => answer(() => issueStats(deps, viewer, owner, repo, ask)),
+  );
+
+  server.registerTool(
+    "read_issue",
+    {
+      title: "Read one issue",
+      description:
+        "One issue: its state, author, labels and dates, the pull requests that say they close it, and the merge commit of the first merged one with the files it changed and the release it first shipped in.",
+      inputSchema: { ...REPO, number: z.number().int().min(1) },
+    },
+    ({ owner, repo, number }) => answer(() => issueDetail(deps, viewer, owner, repo, number)),
   );
 
   server.registerTool(

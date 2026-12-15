@@ -89,6 +89,10 @@ describe("the MCP server", () => {
       "list_pull_requests",
       "pull_request_stats",
       "pull_request_insight",
+      "read_pull_request",
+      "list_issues",
+      "issue_stats",
+      "read_issue",
       "list_branches",
       "compare_repositories",
       "read_org",
@@ -179,6 +183,57 @@ describe("the MCP server", () => {
       person: { id: 3, name: "Alice" },
       files: [{ path: "a.ts", change: "modified" }],
     });
+  });
+
+  test("read_issue reads an issue with the pull request that closes it, and read_pull_request what it closes", async () => {
+    const deps = await withReport(() => undefined);
+    await deps.db.insert(schema.issues).values({
+      repoId: "acme/rocket",
+      number: 2,
+      author: "alice",
+      state: "closed",
+      title: "It shakes",
+      createdAt: 100,
+      closedAt: 200,
+      updatedAt: 200,
+    });
+    await deps.db.insert(schema.pullRequests).values({
+      repoId: "acme/rocket",
+      number: 5,
+      author: "bob",
+      state: "MERGED",
+      title: "fix: hold it still",
+      createdAt: 150,
+      mergedAt: 190,
+      updatedAt: 190,
+      additions: 1,
+      deletions: 1,
+      checks: "success",
+    });
+    await deps.db.insert(schema.pullCloses).values({
+      repoId: "acme/rocket",
+      number: 5,
+      issue: 2,
+      title: "It shakes",
+      state: "closed",
+    });
+    const mcp = await connected(deps, viewer());
+    expect(
+      read(
+        await mcp.callTool({
+          name: "read_issue",
+          arguments: { owner: "acme", repo: "rocket", number: 2 },
+        }),
+      ),
+    ).toMatchObject({ number: 2, closedBy: [5], pulls: [{ number: 5, state: "merged" }] });
+    expect(
+      read(
+        await mcp.callTool({
+          name: "read_pull_request",
+          arguments: { owner: "acme", repo: "rocket", number: 5 },
+        }),
+      ),
+    ).toMatchObject({ closes: [{ issue: 2, state: "closed" }], checks: "success" });
   });
 
   test("list_answers gives the catalog", async () => {
