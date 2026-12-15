@@ -1,5 +1,5 @@
 import { useQueries } from "@tanstack/react-query";
-import { Eye, FileCode2, GitCommitHorizontal, GitPullRequest, Users } from "lucide-react";
+import { Eye, FileCode2, GitCommitHorizontal, GitPullRequest, Trophy, Users } from "lucide-react";
 import type {
   File as FileData,
   FileOwner,
@@ -8,6 +8,7 @@ import type {
   PersonRef,
   Presence,
 } from "@commitscape/data";
+import { useStanding } from "../components/Name";
 import { dataQuery, useSource } from "../data";
 import { grouped, many } from "../format";
 import { PersonLink } from "../kit/link";
@@ -20,9 +21,10 @@ import * as to from "../to";
 
 const FILES_SHOWN = 8;
 
-/** Where a person's work is listed in full: their commits, and on the Site the pull requests they opened and reviewed. */
+/** Where a person's work is listed in full: their commits, and on the Site the pull requests they opened and reviewed and their Standing in the repository. */
 export function PersonLinks({ id, login }: { id: number; login: string | null }) {
   const git = useGitOptional();
+  const standing = useStanding(login);
   return (
     <>
       <Button variant="ghost" icon={GitCommitHorizontal} to={to.personCommits(id)}>
@@ -37,6 +39,11 @@ export function PersonLinks({ id, login }: { id: number; login: string | null })
             Reviews
           </Button>
         </>
+      )}
+      {standing && (
+        <Button variant="ghost" icon={Trophy} href={standing}>
+          Standing
+        </Button>
       )}
     </>
   );

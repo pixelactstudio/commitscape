@@ -313,6 +313,7 @@ function slotsOf(lookup: Lookup, build: BuildState | null): WorkspaceSlots {
   return {
     label: `${lookup.owner}/${lookup.name}`,
     owner: lookup.owner,
+    ownerHref: `/org/${lookup.owner}`,
     name: lookup.name,
     visibility:
       lookup.access === "public"

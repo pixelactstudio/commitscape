@@ -807,6 +807,7 @@ function Maintainers({ org, viewer }: { org: Org; viewer: string | null }) {
                       name={k.name}
                       size={24}
                       you={you}
+                      href={k.login ? `/u/${encodeURIComponent(k.login)}` : undefined}
                       meta={k.repos.slice(0, 3).join(", ") + (k.repos.length > 3 ? ", …" : "")}
                     />
                   </Cell>
