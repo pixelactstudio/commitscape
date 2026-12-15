@@ -108,9 +108,9 @@ describe("the pull requests list", () => {
     ).toEqual([4]);
     expect((await listPulls(deps, viewer(), "acme", "rocket", { q: "%" })).total).toBe(1);
     expect(
-      (await listPulls(deps, viewer(), "acme", "rocket", { reviewer: "CY", state: "all" })).rows.map(
-        (r) => r.number,
-      ),
+      (
+        await listPulls(deps, viewer(), "acme", "rocket", { reviewer: "CY", state: "all" })
+      ).rows.map((r) => r.number),
     ).toEqual([2]);
     expect(
       (await listPulls(deps, viewer(), "acme", "rocket", { reviewer: "bob", state: "all" })).total,

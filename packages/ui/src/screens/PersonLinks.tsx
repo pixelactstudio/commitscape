@@ -88,10 +88,13 @@ export function worksWith(self: number, owners: readonly (readonly FileOwner[])[
       if (had) {
         had.files += 1;
         had.commits += o.commits;
-      } else by.set(o.person.id, { person: o.person, files: 1, commits: o.commits, state: o.state });
+      } else {
+        by.set(o.person.id, { person: o.person, files: 1, commits: o.commits, state: o.state });
+      }
     }
   return [...by.values()].sort(
-    (a, b) => b.files - a.files || b.commits - a.commits || a.person.name.localeCompare(b.person.name),
+    (a, b) =>
+      b.files - a.files || b.commits - a.commits || a.person.name.localeCompare(b.person.name),
   );
 }
 
@@ -113,10 +116,8 @@ export function WorksWith({
     ),
   });
   const loading = answers.some((a) => a.isPending);
-  const people = worksWith(
-    self,
-    answers.map((a) => a.data?.data?.owners ?? []),
-  ).slice(0, WITH_SHOWN);
+  const owners = answers.map((a) => a.data?.data?.owners ?? []);
+  const people = worksWith(self, owners).slice(0, WITH_SHOWN);
   return (
     <div className="flex flex-col gap-4">
       <SecHead
