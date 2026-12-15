@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  CircleDot,
   FileCode2,
   Folder,
   GitBranch,
@@ -15,6 +16,7 @@ import {
   type CommitPage,
   type DataSource,
   type Dependencies,
+  type IssueRow,
   type MapBlock,
   type MapLevel,
   type People,
@@ -40,6 +42,7 @@ const ABOUT: Record<Screen, string> = {
   universe: "The whole history as a map",
   commits: "Every commit, newest first",
   pulls: "Open, merged and closed",
+  issues: "Opened, closed and the backlog",
   branches: "In flight, waiting, abandoned",
   releases: "Every release and Unreleased work",
   code: "The source at HEAD",
@@ -55,6 +58,7 @@ const SHOWN: Record<string, number> = {
   Folders: 4,
   People: 5,
   "Pull requests": 4,
+  Issues: 4,
   Releases: 3,
   Branches: 3,
   Dependencies: 3,
@@ -66,6 +70,7 @@ const ORDER = [
   "Folders",
   "People",
   "Pull requests",
+  "Issues",
   "Commits",
   "Releases",
   "Branches",
@@ -75,6 +80,7 @@ const ORDER = [
 
 const ICONS: Record<string, LucideIcon> = {
   "Pull requests": GitPullRequest,
+  Issues: CircleDot,
   Releases: Tag,
   Branches: GitBranch,
   Dependencies: Package,
@@ -122,11 +128,13 @@ export function Palette({
     rows: [],
   });
   const [pulls, setPulls] = useState<{ asked: string; rows: Jump[] }>({ asked: "", rows: [] });
+  const [issues, setIssues] = useState<{ asked: string; rows: Jump[] }>({ asked: "", rows: [] });
   const asked = query.trim();
   const found = result.list;
   const loading = result.finder !== finder || result.asked !== asked;
   const hits = useMemo(() => (commits.asked === asked ? commits.rows : []), [commits, asked]);
   const pullHits = useMemo(() => (pulls.asked === asked ? pulls.rows : []), [pulls, asked]);
+  const issueHits = useMemo(() => (issues.asked === asked ? issues.rows : []), [issues, asked]);
 
   const change = (open: boolean) => {
     if (!open) setQuery("");
@@ -172,6 +180,11 @@ export function Palette({
           .pulls({ q: asked.replace(/^#/, ""), state: "all", window: "all" })
           .then((page) => live && setPulls({ asked, rows: page.rows.map(pullJump) }))
           .catch(() => undefined);
+      if (git?.issues)
+        git
+          .issues({ q: asked.replace(/^#/, ""), window: "all" })
+          .then((page) => live && setIssues({ asked, rows: page.rows.map(issueJump) }))
+          .catch(() => undefined);
     }, 160);
     return () => {
       live = false;
@@ -192,14 +205,24 @@ export function Palette({
             },
           ]
         : [];
-    for (const j of [...typed, ...pullHits, ...found]) {
+    const typedIssue: Jump[] =
+      git?.issues && number && !issueHits.some((p) => p.id === `issue:${number}`)
+        ? [
+            {
+              id: `issue:${number}`,
+              label: `Issue #${number}`,
+              auxiliaryData: { group: "Issues", to: to.issue(Number(number)) },
+            },
+          ]
+        : [];
+    for (const j of [...typed, ...pullHits, ...typedIssue, ...issueHits, ...found]) {
       const g = j.auxiliaryData?.group ?? "Screens";
       by.set(g, [...(by.get(g) ?? []), j]);
     }
     return ORDER.map((g) => ({ group: g, rows: (by.get(g) ?? []).slice(0, SHOWN[g] ?? 6) })).filter(
       (g) => g.rows.length > 0 || (g.group === "Commits" && hits.length > 0),
     );
-  }, [found, hits, pullHits, git, asked]);
+  }, [found, hits, pullHits, issueHits, git, asked]);
 
   const pick = (id: string, mod: boolean) => {
     change(false);
@@ -228,7 +251,7 @@ export function Palette({
       open={isOpen}
       onOpenChange={change}
       title="Search this Report"
-      placeholder="Files, people, pull requests, commits, releases, branches, dependencies"
+      placeholder="Files, people, pull requests, issues, commits, releases, branches, dependencies"
       scope={scope ? `in ${scope}` : undefined}
       query={query}
       onQueryChange={setQuery}
@@ -353,6 +376,20 @@ function pullJump(p: PullRow): Jump {
       meta: `#${p.number}${p.author ? ` by ${p.author}` : ""}`,
       hint: p.state === "merged" ? "Merged" : p.state === "closed" ? "Closed" : "Open",
       words: `#${p.number} ${p.number} ${p.author ?? ""}`,
+    },
+  };
+}
+
+function issueJump(i: IssueRow): Jump {
+  return {
+    id: `issue:${i.number}`,
+    label: i.title,
+    auxiliaryData: {
+      group: "Issues",
+      to: to.issue(i.number),
+      meta: `#${i.number}${i.author ? ` by ${i.author}` : ""}`,
+      hint: i.state === "open" ? "Open" : "Closed",
+      words: `#${i.number} ${i.number} ${i.author ?? ""}`,
     },
   };
 }
