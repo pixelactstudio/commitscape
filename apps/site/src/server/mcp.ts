@@ -10,7 +10,8 @@ import {
   type Params,
 } from "@commitscape/data";
 import { z } from "zod";
-import { catalog, entryOf } from "./catalog";
+import { catalog, csvOf, entryOf } from "./catalog";
+import { codeLog, codeStory } from "./code";
 import { commitDetail } from "./commit";
 import { commitAskOf, reportCommitPage } from "./commits";
 import { compareOf } from "./compare";
@@ -23,6 +24,8 @@ import { pullStats } from "./pull-stats";
 import { listPulls } from "./pulls";
 import { lookup, reportEntry, reportHead, type Deps, type Viewer } from "./repos";
 import { standingsOf } from "./standings";
+import { versusFullOf } from "./versus";
+import { workOf } from "./work";
 
 const SCREENS = {
   overview: "/api/overview",
@@ -72,6 +75,30 @@ async function answer(run: () => Promise<unknown>) {
     return failed(e);
   }
 }
+
+const FORMAT = z
+  .enum(["json", "csv"])
+  .optional()
+  .describe("csv sends the list named by list (else the first) as CSV, one row per item.");
+
+async function answerAs(
+  format: string | undefined,
+  path: string,
+  list: unknown,
+  run: () => Promise<unknown>,
+) {
+  if (format !== "csv") return answer(run);
+  try {
+    const value = await run();
+    const name = typeof list === "string" && list !== "" ? list : null;
+    return { content: [{ type: "text" as const, text: csvOf(path, value, name) }] };
+  } catch (e) {
+    return failed(e);
+  }
+}
+
+const NEEDS_PERSON =
+  "This tool reads with your own GitHub token: send a personal API token, made on your account page.";
 
 const COVERED = new Set([
   "/api/overview",
@@ -131,13 +158,15 @@ function shapeOf(entry: CatalogEntry): Shape {
         : z.union([z.string(), z.number()]);
     shape[p.name] = (p.required ? base : base.optional()).describe(p.about);
   }
-  if (entry.lists.length > 0)
+  if (entry.lists.length > 0) {
     for (const name of LIST_PARAMS)
       if (!shape[name])
         shape[name] = z
           .union([z.string(), z.number()])
           .optional()
           .describe(LIST_ABOUT[name] ?? name);
+    shape.format = FORMAT;
+  }
   return shape;
 }
 
@@ -194,7 +223,11 @@ export function mcpServer(
   viewer: Viewer,
   reader: ProfileViewer = { ...viewer, login: async () => null },
 ): McpServer {
-  const server = new McpServer({ name: PRODUCT, version: "1.1.0" });
+  const server = new McpServer({ name: PRODUCT, version: "1.2.0" });
+  const person = async () => {
+    if (!(await viewer.session()))
+      throw new SiteError(401, NEEDS_PERSON, { reason: "personal_token" });
+  };
 
   server.registerTool(
     "lookup_repository",
@@ -231,10 +264,11 @@ export function mcpServer(
           .record(z.string(), z.union([z.string(), z.number(), z.boolean()]))
           .optional()
           .describe("The answer's params, like { window: '1y', top: 100 }."),
+        format: FORMAT,
       },
     },
-    ({ owner, repo, path, params }) =>
-      answer(async () => {
+    ({ owner, repo, path, params, format }) =>
+      answerAs(format, path, params?.list, async () => {
         if (!entryOf(path))
           throw new SiteError(400, `No Report has an answer at ${path}. list_answers names them.`, {
             reason: "unknown_answer",
@@ -272,15 +306,20 @@ export function mcpServer(
       }),
   );
 
-  server.registerTool(
-    "read_person",
-    {
-      title: "Read a person's profile",
-      description:
-        "One of the people who made most commits: when and what they work on. Their id comes from read_report's people screen.",
-      inputSchema: { ...REPO, id: z.number().int().nonnegative(), window: WINDOW },
-    },
-    ({ owner, repo, id, window }) =>
+  const repositoryPerson = {
+    inputSchema: { ...REPO, id: z.number().int().nonnegative(), window: WINDOW },
+  };
+  const readRepositoryPerson = ({
+    owner,
+    repo,
+    id,
+    window,
+  }: {
+    owner: string;
+    repo: string;
+    id: number;
+    window: (typeof WINDOWS)[number];
+  }) =>
       answer(async () => {
         const found = await reportEntry(
           deps,
@@ -296,7 +335,27 @@ export function mcpServer(
             { reason: "not_in_report" },
           );
         return found;
-      }),
+      });
+
+  server.registerTool(
+    "read_repository_person",
+    {
+      title: "Read a person in a repository",
+      description:
+        "One of the people who made most commits in a repository: when and what they work on there. Their id comes from read_report's people screen. read_profile reads a GitHub user across repositories.",
+      ...repositoryPerson,
+    },
+    readRepositoryPerson,
+  );
+
+  server.registerTool(
+    "read_person",
+    {
+      title: "Read a person in a repository (old name)",
+      description: "The same as read_repository_person, under its old name for one more release.",
+      ...repositoryPerson,
+    },
+    readRepositoryPerson,
   );
 
   server.registerTool(
@@ -319,7 +378,7 @@ export function mcpServer(
       toolName(entry.path),
       { title: entry.title, description: describe(entry), inputSchema: shapeOf(entry) },
       (args: Record<string, unknown>) =>
-        answer(async () => {
+        answerAs(args.format as string | undefined, entry.path, args.list, async () => {
           const found = await reportEntry(
             deps,
             viewer,
@@ -550,6 +609,92 @@ export function mcpServer(
     },
     ({ owner, repo }) =>
       answer(() => standingsOf(deps, { ...viewer, login: async () => null }, owner, repo)),
+  );
+
+  server.registerTool(
+    "compare_people",
+    {
+      title: "Compare two people",
+      description:
+        "Two GitHub users side by side, view by view, each view with its winner and never an overall one: Surviving Lines, pull requests merged, reviews, commits, lines added, active days, longest streak and time to merge; with the public repositories both work in. Someone who chose to stay out of comparisons is refused. Needs a personal API token.",
+      inputSchema: {
+        a: z.string().min(1).max(39).describe("The first GitHub login, like gaearon."),
+        b: z.string().min(1).max(39).describe("The second GitHub login, like sophiebits."),
+      },
+    },
+    ({ a, b }) =>
+      answer(async () => {
+        await person();
+        const v = await versusFullOf(deps, a, b, { ...reader, login: async () => null });
+        return { a: v.a, b: v.b, rows: v.rows, shared: v.shared, between: v.between };
+      }),
+  );
+
+  server.registerTool(
+    "read_proof_of_work",
+    {
+      title: "Read a person's Proof of Work",
+      description:
+        "Everything a GitHub user shipped in a period: their merged pull requests and commits, by repository, with totals. Your own private work shows only to you. Read with your own GitHub token. Needs a personal API token.",
+      inputSchema: {
+        login: z.string().min(1).max(39).describe("The GitHub login, like gaearon."),
+        from: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .describe("The period's first day, like 2026-01-01."),
+        to: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .describe("The period's last day, like 2026-03-31."),
+        filter: z
+          .string()
+          .max(140)
+          .optional()
+          .describe("Only work in an organisation, like acme, or one repository, like acme/rocket."),
+      },
+    },
+    ({ login, from, to, filter }) =>
+      answer(async () => {
+        await person();
+        return workOf(deps, reader, login, { from, to, filter: filter ?? null });
+      }),
+  );
+
+  server.registerTool(
+    "read_file_story",
+    {
+      title: "Read a file's story",
+      description:
+        "A file's or folder's story at the Report's head: its lines, who owns it, how often and how lately it changed, the files that change with it and the other paths it had. Needs a personal API token.",
+      inputSchema: {
+        ...REPO,
+        path: z.string().max(1000).describe("The file or folder, like src/index.ts, or / for all."),
+      },
+    },
+    ({ owner, repo, path }) =>
+      answer(async () => {
+        await person();
+        return codeStory(deps, viewer, owner, repo, path);
+      }),
+  );
+
+  server.registerTool(
+    "read_file_history",
+    {
+      title: "Read a file's history",
+      description:
+        "One page of the commits that touched a file or folder at the Report's head, newest first, merges left out: each with its lines there, its kind and the pull request it names. Needs a personal API token.",
+      inputSchema: {
+        ...REPO,
+        path: z.string().max(1000).describe("The file or folder, like src/index.ts."),
+        page: z.number().int().min(1).max(100_000).default(1).describe("The page, from 1."),
+      },
+    },
+    ({ owner, repo, path, page }) =>
+      answer(async () => {
+        await person();
+        return codeLog(deps, viewer, owner, repo, path, page);
+      }),
   );
 
   return server;
