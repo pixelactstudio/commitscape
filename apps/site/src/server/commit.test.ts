@@ -95,9 +95,9 @@ describe("one commit", () => {
     expect(await failure(commitDetail(deps, viewer(), "acme", "rocket", "abcdef"))).toMatchObject([
       404,
     ]);
-    expect(await failure(commitDetail(deps, viewer(), "acme", "rocket", "abcdef0"))).toMatchObject(
-      [404],
-    );
+    expect(await failure(commitDetail(deps, viewer(), "acme", "rocket", "abcdef0"))).toMatchObject([
+      404,
+    ]);
     const both = await failure(commitDetail(deps, viewer(), "acme", "rocket", "abcdef1"));
     expect(both).toBeNull();
     const many = await stored();

@@ -250,7 +250,9 @@ function Shell({
             {route.screen === "overview" && slots.hero}
             <div
               className={
-                wide ? "px-4 pt-3 empty:hidden sm:px-sheet-pad" : "px-4 empty:hidden sm:px-sheet-pad"
+                wide
+                  ? "px-4 pt-3 empty:hidden sm:px-sheet-pad"
+                  : "px-4 empty:hidden sm:px-sheet-pad"
               }
             >
               {notice}
@@ -269,7 +271,10 @@ function Shell({
               <ScreenMotion screen={route.screen}>
                 <Suspense fallback={<Skeleton />}>
                   {drawn && (
-                    <View {...props} extra={route.screen === "people" ? extras?.people : undefined} />
+                    <View
+                      {...props}
+                      extra={route.screen === "people" ? extras?.people : undefined}
+                    />
                   )}
                 </Suspense>
                 {route.screen !== "people" && extras?.[route.screen] && (

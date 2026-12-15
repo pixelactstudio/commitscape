@@ -114,7 +114,9 @@ test("a commit opens in a sheet from the start of its hash in the address", asyn
   page,
   request,
 }) => {
-  const list = (await (await request.get("/api/reports/acme/ownership/commits?limit=1")).json()) as {
+  const list = (await (
+    await request.get("/api/reports/acme/ownership/commits?limit=1")
+  ).json()) as {
     rows: { sha: string; subject: string }[];
   };
   const commit = list.rows[0];
@@ -131,7 +133,9 @@ test("the repository page's search finds a commit by the start of its hash and o
   page,
   request,
 }) => {
-  const list = (await (await request.get("/api/reports/acme/ownership/commits?limit=1")).json()) as {
+  const list = (await (
+    await request.get("/api/reports/acme/ownership/commits?limit=1")
+  ).json()) as {
     rows: { sha: string; subject: string }[];
   };
   const commit = list.rows[0];

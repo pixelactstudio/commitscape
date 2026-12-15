@@ -117,11 +117,7 @@ impl Words {
             .map(String::from_utf8_lossy)
             .unwrap_or_default();
         let author = index.author_of(c);
-        let hex = self
-            .hashes
-            .iter()
-            .any(|&h| h)
-            .then(|| c.id.to_hex());
+        let hex = self.hashes.iter().any(|&h| h).then(|| c.id.to_hex());
         self.words.iter().enumerate().all(|(i, w)| {
             contains(&subject, w)
                 || (self.hashes.get(i).copied().unwrap_or(false)

@@ -290,7 +290,13 @@ function JumpRow({ jump, screens }: { jump: Jump; screens: readonly Screen[] }) 
   const icon = group ? ICONS[group] : undefined;
   if (icon)
     return (
-      <CommandMenuRow value={jump.id} icon={icon} name={jump.label} meta={a?.meta} right={a?.hint} />
+      <CommandMenuRow
+        value={jump.id}
+        icon={icon}
+        name={jump.label}
+        meta={a?.meta}
+        right={a?.hint}
+      />
     );
   if (group === "Commits")
     return (
@@ -381,7 +387,9 @@ async function jumps(
   const inWindow = new Set((people?.people ?? []).map((p) => p.person.id));
   for (const [p, here] of [
     ...(people?.people ?? []).map((p) => [p, true] as const),
-    ...(everyone?.people ?? []).filter((p) => !inWindow.has(p.person.id)).map((p) => [p, false] as const),
+    ...(everyone?.people ?? [])
+      .filter((p) => !inWindow.has(p.person.id))
+      .map((p) => [p, false] as const),
   ]) {
     out.push({
       id: `person:${p.person.id}`,
@@ -390,9 +398,10 @@ async function jumps(
         group: "People",
         to: to.person(p.person.id),
         login: p.person.login,
-        meta: [p.state ? PRESENCE_WORD[p.state] : undefined, here ? undefined : "before the Window"]
-          .filter(Boolean)
-          .join(", ") || undefined,
+        meta:
+          [p.state ? PRESENCE_WORD[p.state] : undefined, here ? undefined : "before the Window"]
+            .filter(Boolean)
+            .join(", ") || undefined,
         hint: plural(p.commits, "commit", "commits"),
         words: p.person.login ?? undefined,
       },

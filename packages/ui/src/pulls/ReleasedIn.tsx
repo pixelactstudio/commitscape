@@ -11,7 +11,10 @@ export function ReleasedIn({ number, merged }: { number: number; merged: boolean
   return (
     <span className="text-ink-3">
       · released in{" "}
-      <EntityLink to={to.release(tag.name)} className="font-medium text-ink no-underline hover:underline">
+      <EntityLink
+        to={to.release(tag.name)}
+        className="font-medium text-ink no-underline hover:underline"
+      >
         {tag.name}
       </EntityLink>
     </span>

@@ -875,4 +875,3 @@ export type CommitDetail = {
 
 /** Whether a text is a commit hash or the start of one: 7 to 64 hex characters. */
 export const isShaPrefix = (text: string): boolean => /^[0-9a-f]{7,64}$/i.test(text.trim());
-

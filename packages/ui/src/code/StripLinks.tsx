@@ -48,7 +48,12 @@ export function FilePulls({ path }: { path: string }) {
           title={p.title ?? undefined}
           className="row-hover -mx-1 flex h-7 items-center gap-1.5 rounded-md px-1 no-underline"
         >
-          <GitPullRequest size={14} strokeWidth={1.75} aria-hidden className="flex-none text-ink-3" />
+          <GitPullRequest
+            size={14}
+            strokeWidth={1.75}
+            aria-hidden
+            className="flex-none text-ink-3"
+          />
           <span className="t-small-m text-ink-2 tabular-nums">#{p.number}</span>
           <span className="min-w-0 flex-1 truncate t-small text-ink">{p.title ?? ""}</span>
         </EntityLink>

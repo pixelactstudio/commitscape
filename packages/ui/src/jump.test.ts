@@ -43,11 +43,17 @@ test("matches that begin with the first word come before the others", async () =
 });
 
 test("a jump is found by the other words it is known by, and no kind crowds out the others", async () => {
-  const many = Array.from({ length: 40 }, (_, i) => jump(`file:src/a${i}.ts`, `src/a${i}.ts`, "Files"));
+  const many = Array.from({ length: 40 }, (_, i) =>
+    jump(`file:src/a${i}.ts`, `src/a${i}.ts`, "Files"),
+  );
   const source = jumpSource(
     Promise.resolve([
       ...many,
-      { id: "pull:12", label: "Fix the walk", auxiliaryData: { group: "Pull requests", to: {}, words: "#12 alice" } },
+      {
+        id: "pull:12",
+        label: "Fix the walk",
+        auxiliaryData: { group: "Pull requests", to: {}, words: "#12 alice" },
+      },
       jump("release:v1.0.0", "v1.0.0", "Releases"),
     ]),
   );

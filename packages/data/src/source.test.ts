@@ -40,9 +40,9 @@ describe("a Report", () => {
 
   test("finds an answer when the address carries a person or a folder", async () => {
     const source = reportSource(report, "demo");
-    expect(
-      await source.get("/api/overview", { window: "90d", folder: "src/", person: 2 }),
-    ).toEqual({ commits: 3 });
+    expect(await source.get("/api/overview", { window: "90d", folder: "src/", person: 2 })).toEqual(
+      { commits: 3 },
+    );
   });
 
   test("is read gzipped or not", async () => {

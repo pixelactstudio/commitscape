@@ -282,12 +282,7 @@ export async function indexCommit(
       indexCommitLines,
       and(eq(indexCommitLines.si, indexCommits.si), eq(indexCommitLines.sha, indexCommits.sha)),
     )
-    .where(
-      and(
-        eq(indexCommits.si, si),
-        shaStarts(prefix),
-      ),
-    )
+    .where(and(eq(indexCommits.si, si), shaStarts(prefix)))
     .limit(2);
   const found = rows.filter((r) => r.sha.startsWith(prefix.toLowerCase()));
   if (found.length > 1) return "ambiguous";
