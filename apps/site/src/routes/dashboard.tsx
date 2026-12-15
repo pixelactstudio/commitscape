@@ -541,8 +541,10 @@ const EVENT: Record<string, { icon: Icon; verb: string; object?: (e: Event) => s
   push: {
     icon: Upload,
     verb: "pushed",
-    object: (e) => `${grouped(e.count ?? 1)} ${e.count === 1 ? "commit" : "commits"}`,
+    object: (e) =>
+      e.count ? `${grouped(e.count)} ${e.count === 1 ? "commit" : "commits"}` : "a new head",
   },
+  first_commit: { icon: UserRound, verb: "made their first commit" },
   pr_opened: { icon: GitPullRequest, verb: "opened", object: (e) => e.title },
   pr_reopened: { icon: GitPullRequest, verb: "reopened", object: (e) => e.title },
   pr_merged: { icon: GitMerge, verb: "merged", object: (e) => e.title },
