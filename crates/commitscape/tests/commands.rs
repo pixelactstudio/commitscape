@@ -996,7 +996,31 @@ fn get_prints_any_answer_as_the_site_gives_it() {
     assert!(!nothing.status.success());
     assert!(String::from_utf8_lossy(&nothing.stderr).contains("/api/releases"));
     let listed = get(&["list"]);
-    assert!(String::from_utf8_lossy(&listed.stdout).contains("/api/risk/trend"));
+    let listed = String::from_utf8_lossy(&listed.stdout);
+    for a in commitscape_report::catalog::ANSWERS {
+        assert!(listed.contains(a.path), "{} in {listed}", a.path);
+    }
+    assert!(listed.lines().any(|l| l.contains("/api/deps ") && l.contains("Site only")));
+    assert!(listed.lines().any(|l| l.contains("/api/codeowners/compare") && l.contains("local")));
+
+    let deps = get(&["/api/deps", tags]);
+    assert!(!deps.status.success());
+    assert!(String::from_utf8_lossy(&deps.stderr).contains("commitscape deps"));
+    let compared = got(&["/api/codeowners/compare", "--window", "all", tags]);
+    assert_eq!(compared["window"], "all");
+    let file = got(&["/api/codeowners/file", tags]);
+    assert!(file.is_null(), "{file}");
+
+    let csv = get(&["/api/files?top=5", "--format", "csv", tags]);
+    assert!(csv.status.success());
+    let csv = String::from_utf8_lossy(&csv.stdout);
+    let rows: Vec<&str> = csv.split("\r\n").collect();
+    assert!(rows[0].starts_with("path,"), "{csv}");
+    assert!(rows.len() > 2 && rows.len() <= 7, "{csv}");
+    assert_eq!(rows.last(), Some(&""), "{csv}");
+    let wrong = get(&["/api/stats", "--format", "csv", tags]);
+    assert!(!wrong.status.success());
+    assert!(String::from_utf8_lossy(&wrong.stderr).contains("no list"));
 }
 
 #[test]

@@ -294,3 +294,136 @@ pub fn render(value: &serde_json::Value, format: Format, title: &str) -> String 
 pub fn fenced(text: &str, title: &str) -> String {
     format!("## {title}\n\n```text\n{}\n```\n", text.trim_end())
 }
+
+fn csv_text(value: &serde_json::Value) -> String {
+    use serde_json::Value;
+    match value {
+        Value::Null => String::new(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => match n.as_f64() {
+            Some(f) if n.is_f64() && f.fract() == 0.0 && f.abs() < 1e21 => format!("{f:.0}"),
+            _ => n.to_string(),
+        },
+        Value::String(s) => s.clone(),
+        Value::Array(_) | Value::Object(_) => serde_json::to_string(value).unwrap_or_default(),
+    }
+}
+
+fn csv_cell(value: &serde_json::Value) -> String {
+    use serde_json::Value;
+    let text = match value {
+        Value::Null => return String::new(),
+        Value::Array(items) if items.iter().all(|i| !i.is_object() && !i.is_array()) => items
+            .iter()
+            .map(csv_text)
+            .collect::<Vec<_>>()
+            .join(";"),
+        Value::String(s) if s.starts_with(['=', '+', '@', '\t', '\r']) => format!("'{s}"),
+        other => csv_text(other),
+    };
+    if text.contains(['"', ',', '\r', '\n']) {
+        format!("\"{}\"", text.replace('"', "\"\""))
+    } else {
+        text
+    }
+}
+
+fn flat(value: &serde_json::Value, at: &str, out: &mut Vec<(String, serde_json::Value)>) {
+    match value.as_object() {
+        Some(map) if map.is_empty() => out.push((at.to_string(), "".into())),
+        Some(map) => {
+            for (k, v) in map {
+                let key = if at.is_empty() {
+                    k.clone()
+                } else {
+                    format!("{at}.{k}")
+                };
+                flat(v, &key, out);
+            }
+        }
+        None => out.push((at.to_string(), value.clone())),
+    }
+}
+
+/// One list of an answer as CSV, as the Site sends it with format=csv: a header of every field (nested ones dotted) and a row per item. Names the answer's lists when it has no such list.
+pub fn csv_of(
+    path: &str,
+    value: &serde_json::Value,
+    list: Option<&str>,
+) -> anyhow::Result<String> {
+    let names: Vec<&str> = commitscape_report::lists::lists_of(path)
+        .iter()
+        .map(|l| l.name)
+        .collect();
+    let name = list.or_else(|| names.first().copied());
+    let rows = name.and_then(|n| value.get(n)).and_then(|v| v.as_array());
+    let Some(rows) = rows else {
+        let which = if names.is_empty() {
+            "It has no list to put in rows; ask for it as JSON.".to_string()
+        } else {
+            format!("Ask for one of its lists: {}.", names.join(", "))
+        };
+        let called = name.map(|n| format!(" called {n}")).unwrap_or_default();
+        anyhow::bail!("This answer has no list{called} to send as CSV. {which}");
+    };
+    let flats: Vec<Vec<(String, serde_json::Value)>> = rows
+        .iter()
+        .map(|r| {
+            let mut out = Vec::new();
+            flat(r, "", &mut out);
+            out
+        })
+        .collect();
+    let mut columns: Vec<&str> = Vec::new();
+    for f in &flats {
+        for (k, _) in f {
+            if !columns.contains(&k.as_str()) {
+                columns.push(k);
+            }
+        }
+    }
+    let header: Vec<String> = columns
+        .iter()
+        .map(|c| csv_cell(&serde_json::Value::from(if c.is_empty() { "value" } else { *c })))
+        .collect();
+    let mut lines = vec![header.join(",")];
+    for f in &flats {
+        let cells: Vec<String> = columns
+            .iter()
+            .map(|c| {
+                f.iter()
+                    .find(|(k, _)| k == c)
+                    .map(|(_, v)| csv_cell(v))
+                    .unwrap_or_default()
+            })
+            .collect();
+        lines.push(cells.join(","));
+    }
+    Ok(format!("{}\r\n", lines.join("\r\n")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn csv_is_written_as_the_site_writes_it() {
+        let value = serde_json::json!({
+            "hotspots": [
+                { "path": "a,b.rs", "churn": 3, "owner": { "name": "Ann", "id": 1 }, "tags": ["x", null, 2], "share": 1.0 },
+                { "path": "=sum", "churn": 1, "owner": null, "extra": {} },
+            ],
+        });
+        assert_eq!(
+            csv_of("/api/risk", &value, None).expect("a list"),
+            "path,churn,owner.name,owner.id,tags,share,owner,extra\r\n\
+             \"a,b.rs\",3,Ann,1,x;;2,1,,\r\n\
+             '=sum,1,,,,,,\r\n"
+        );
+        let refused = csv_of("/api/risk", &value, Some("nothing")).expect_err("no such list");
+        assert!(
+            refused.to_string().contains("Ask for one of its lists: hotspots"),
+            "{refused}"
+        );
+    }
+}
