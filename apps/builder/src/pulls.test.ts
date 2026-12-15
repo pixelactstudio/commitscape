@@ -5,7 +5,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { expect, test } from "vite-plus/test";
 import { PULLS_VERSION, schema, type Db } from "@commitscape/server";
-import { loginOf, readPulls, reviewRows, type Node } from "./pulls";
+import { closeRows, loginOf, pullRow, readPulls, reviewRows, type Node } from "./pulls";
 
 const { pullRequests, pullReviews, repositories } = schema;
 const migrations = fileURLToPath(new URL("../../../packages/server/drizzle", import.meta.url));
@@ -308,4 +308,31 @@ test("a bot's login is marked as one", () => {
   expect(loginOf(who("github-actions[bot]", "Bot"))).toBe("github-actions[bot]");
   expect(loginOf(who("Alice"))).toBe("alice");
   expect(loginOf(null)).toBeNull();
+});
+
+test("a pull request keeps its head's checks, its first commit and the issues of its own repository it closes", () => {
+  const n: Node = {
+    ...node(7, "2026-03-05T00:00:00Z", who("ada"), [], "2026-03-05T00:00:00Z"),
+    closingIssuesReferences: {
+      nodes: [
+        { number: 12, title: "It breaks", state: "CLOSED", repository: { nameWithOwner: "Acme/Rocket" } },
+        { number: 3, title: "Elsewhere", state: "OPEN", repository: { nameWithOwner: "acme/other" } },
+      ],
+    },
+    head: { nodes: [{ commit: { oid: "a".repeat(40), statusCheckRollup: { state: "FAILURE" } } }] },
+    start: { nodes: [{ commit: { authoredDate: "2025-12-31T00:00:00Z" } }] },
+  };
+  expect(pullRow("acme/rocket", n)).toMatchObject({
+    headSha: "a".repeat(40),
+    checks: "failure",
+    firstCommitAt: Date.parse("2025-12-31T00:00:00Z") / 1000,
+  });
+  expect(closeRows("acme/rocket", [n], "acme", "rocket")).toEqual([
+    { repoId: "acme/rocket", number: 7, issue: 12, title: "It breaks", state: "closed" },
+  ]);
+  expect(pullRow("acme/rocket", node(8, "2026-03-05T00:00:00Z", who("ada")))).toMatchObject({
+    headSha: null,
+    checks: null,
+    firstCommitAt: null,
+  });
 });
