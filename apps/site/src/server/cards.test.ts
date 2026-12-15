@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { Resvg } from "@resvg/resvg-js";
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import type { Profile } from "@commitscape/data";
-import { now, schema } from "@commitscape/server";
+import { now, reportPrefix, schema, storeReport } from "@commitscape/server";
 import { CARDS, DEFAULT_STYLE } from "@commitscape/ui";
 import { renderCard } from "@commitscape/ui/cards/render";
 import {
@@ -204,6 +205,90 @@ describe("a Card as an image", () => {
     await expect(cardImage(deps, "totals", { login: "alice" }, "light", "png")).rejects.toThrow(
       "no Cards",
     );
+  });
+});
+
+async function builtRepo(deps: Awaited<ReturnType<typeof cardDeps>>, id: string, answers: object) {
+  const [owner = "", name = ""] = id.split("/");
+  const reportKey = reportPrefix(id, "b1");
+  await deps.db.insert(schema.repositories).values({
+    id,
+    owner,
+    name,
+    status: "ok",
+    githubId: 7,
+    reportKey,
+    reportAt: now() - 60,
+    factsAt: now(),
+  });
+  await storeReport(
+    deps.storage,
+    reportKey,
+    gzipSync(
+      JSON.stringify({
+        meta: { name: id, windows: ["1y"], window: "1y", anchor: 0, history: "full" },
+        data: answers,
+      }),
+    ),
+  );
+}
+
+const VITALS = {
+  anchor: now(),
+  status: "quiet",
+  last_commit: now() - 86_400 * 100,
+  maintainers: [],
+  bus_factor: 3,
+  releases: { in_year: 1, typical_gap_days: null, since_last_days: 40 },
+};
+
+describe("a repository's badges", () => {
+  test("say what the Report's Vitals say, and are stored like any Card", async () => {
+    const deps = await cardDeps();
+    await builtRepo(deps, "acme/rocket", { "/api/vitals?": VITALS });
+    const read = async (kind: "badge-status" | "badge-bus-factor" | "badge-last-release") =>
+      new TextDecoder().decode(
+        (await cardImage(deps, kind, { owner: "acme", repo: "rocket" }, "light", "svg")).body,
+      );
+    expect(await read("badge-status")).toContain("status: quiet");
+    expect(await read("badge-bus-factor")).toContain("bus factor: 3");
+    expect(await read("badge-last-release")).toContain("last release: 40 days ago");
+    const stored = await cardImage(
+      deps,
+      "badge-status",
+      { owner: "acme", repo: "rocket" },
+      "light",
+      "svg",
+    );
+    expect(stored.maxAge).toBe(CARD_FOR);
+    expect(stored.ms).toBeNull();
+    expect([...deps.storage.objects.keys()].some((k) => k.endsWith(".png"))).toBe(false);
+  });
+
+  test("an unbuilt repository gets a grey badge for a minute, a private one none, and none comes as a PNG", async () => {
+    const deps = await cardDeps();
+    const unbuilt = await cardImage(
+      deps,
+      "badge-maintainers",
+      { owner: "acme", repo: "nothing" },
+      "dark",
+      "svg",
+    );
+    expect(unbuilt.maxAge).toBe(60);
+    expect(new TextDecoder().decode(unbuilt.body)).toContain("maintainers: not built");
+    await deps.db.insert(schema.repositories).values({
+      id: "acme/secret",
+      owner: "acme",
+      name: "secret",
+      status: "ok",
+      isPrivate: true,
+    });
+    await expect(
+      cardImage(deps, "badge-status", { owner: "acme", repo: "secret" }, "light", "svg"),
+    ).rejects.toThrow("no Cards");
+    await expect(
+      cardImage(deps, "badge-status", { owner: "acme", repo: "nothing" }, "light", "png"),
+    ).rejects.toThrow("SVG only");
   });
 });
 

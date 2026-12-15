@@ -78,6 +78,7 @@ shows every Card of a person, lets you dress one, and gives the address.
 | A person in a repository | `u/<login>/<owner>/<repo>/standing` | `standing` |
 | A person's year | `u/<login>/wrapped/<year>/<kind>` | `wrapped`, `wrapped-calendar` |
 | A repository | `gh/<owner>/<repo>/<kind>` | `hall-of-fame`, `repo-compact`, `repo-stats`, `repo-faces` |
+| A repository's badges (SVG only) | `gh/<owner>/<repo>/<kind>` | `badge-status`, `badge-bus-factor`, `badge-maintainers`, `badge-last-release` |
 | Two people | `vs/<a>/<b>/versus` | `versus` |
 
 These are every Card the Site makes. Races and Crews were removed, and their
@@ -92,6 +93,29 @@ Dress a Card with a query:
 | `accent` | a six digit hex colour without the `#`, such as `7c5cff` |
 | `bg` | `plain`, `glow`, `gradient`, `aurora`, `mesh`, `holo`, `grain`, `topo`, `rings`, `horizon`, `grid`, `dots` |
 | `corner` | `square`, `soft` or `round` |
+
+## Badges
+
+Four small badges, 20 px high, for the top of a README: `badge-status`
+(Active, Quiet, Abandoned or Archived), `badge-bus-factor`,
+`badge-maintainers` and `badge-last-release` (days since the last release
+tag). Their numbers are the repository's Vitals at its last Build. A
+repository commitscape has not built gets a grey "not built" badge. Badges
+are SVG only and take `theme=dark`; the other queries do not change them.
+
+```yaml
+      - uses: pixelactstudio/commitscape/actions/card@v1
+        with:
+          cards: |
+            gh/octocat/hello-world/badge-status .github/badges/status.svg
+            gh/octocat/hello-world/badge-bus-factor .github/badges/bus-factor.svg
+```
+
+Link each one to the Report:
+
+```markdown
+[![status](https://app.commitscape.com/api/cards/gh/octocat/hello-world/badge-status.svg)](https://app.commitscape.com/gh/octocat/hello-world)
+```
 
 ## Without an Action
 

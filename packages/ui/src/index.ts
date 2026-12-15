@@ -57,6 +57,17 @@ export {
   STANDING_CARD_SIZE,
   type CardSpec,
 } from "./cards/kinds";
+export {
+  BADGE_HEIGHT,
+  BADGE_TITLES,
+  badgeOf,
+  badgeSvg,
+  badgeWidth,
+  isBadge,
+  notBuilt,
+  REPO_BADGES,
+  type BadgeKind,
+} from "./cards/badge";
 export { STILL, type Paint } from "./cards/paint";
 export {
   FACES_SHOWN,

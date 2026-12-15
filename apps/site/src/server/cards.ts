@@ -10,22 +10,29 @@ import {
   type HallOfFameData,
   type Profile,
   type ProfileCardData,
+  key,
   type StandingCardData,
   type VersusCardData,
+  type Vitals,
 } from "@commitscape/data";
 import { now, repoId, schema } from "@commitscape/server";
 import {
+  badgeOf,
+  badgeSvg,
   CARD_DESIGN,
   CARDS,
   FACES_SHOWN,
   HALL_SHOWN,
   DEFAULT_STYLE,
+  isBadge,
   isOffered,
+  notBuilt,
   placesFor,
   styleKey,
   topLine,
   type CardSpec,
   type CardStyle,
+  type BadgeKind,
   type CardTheme,
 } from "@commitscape/ui";
 import { renderCard, renderPending } from "@commitscape/ui/cards/render";
@@ -34,7 +41,7 @@ import { survivingTotal } from "./engine";
 import { isHidden } from "./people";
 import { Sized } from "./sized";
 import { NotRead, STORED_ONLY } from "./profiles";
-import type { Deps } from "./repos";
+import { reportEntry, type Deps } from "./repos";
 import { standingsOf } from "./standings";
 import { traitsOf } from "./traits";
 import { versusOf } from "./versus";
@@ -232,6 +239,19 @@ export async function hallOfFameData(
   };
 }
 
+const VITALS = key("/api/vitals", {});
+
+/** A repository's badge from its Vitals, as the Report answers them; null while it has no Report anyone signed out may read. */
+export async function badgeData(deps: CardDeps, kind: BadgeKind, owner: string, repo: string) {
+  const vitals = (await reportEntry(deps, anonymous, owner, repo, VITALS, false).catch(
+    (e: unknown) => {
+      if (e instanceof SiteError && e.status === 404) return null;
+      throw e;
+    },
+  )) as Vitals | { gathering: true } | null;
+  return vitals && "status" in vitals ? badgeOf(kind, vitals, now()) : null;
+}
+
 function factsOf(text: string | null): Facts | null {
   if (!text) return null;
   try {
@@ -273,6 +293,13 @@ async function draw(
   theme: CardTheme,
   style: CardStyle,
 ): Promise<Drawn | null> {
+  if (isBadge(kind)) {
+    const started = performance.now();
+    const badge = await badgeData(deps, kind, subject.owner ?? "", subject.repo ?? "");
+    return badge
+      ? { svg: badgeSvg(badge, theme), png: new Uint8Array(), ms: performance.now() - started }
+      : null;
+  }
   let data:
     | ProfileCardData
     | StandingCardData
@@ -389,7 +416,13 @@ async function store(
     deps.storage.put(keyOf(kind, subject, theme, "svg", style), drawn.svg, {
       type: "image/svg+xml",
     }),
-    deps.storage.put(keyOf(kind, subject, theme, "png", style), drawn.png, { type: "image/png" }),
+    ...(drawn.png.byteLength > 0
+      ? [
+          deps.storage.put(keyOf(kind, subject, theme, "png", style), drawn.png, {
+            type: "image/png",
+          }),
+        ]
+      : []),
     deps.storage.put(`${keyOf(kind, subject, theme, "svg", style)}.at`, at, { type: "text/plain" }),
   ]);
   return drawn;
@@ -407,6 +440,7 @@ export async function cardImage(
   for (const who of [subject.login, subject.versus])
     if (who && (await isHidden(deps, who)))
       throw new SiteError(404, "This person has chosen to stay out, so they have no Cards.");
+  if (isBadge(kind) && format !== "svg") throw new SiteError(404, "Badges are SVG only.");
   const type = format === "svg" ? "image/svg+xml" : "image/png";
   const key = keyOf(kind, subject, theme, format, style);
   if (subject.owner && subject.repo && (await isPrivateRepo(deps, subject.owner, subject.repo)))
@@ -441,6 +475,13 @@ export async function cardImage(
     return { body: kept.body, type, maxAge: CARD_FOR, ms: null };
   }
   const drawn = await store(deps, kind, subject, theme, style);
+  if (!drawn && isBadge(kind))
+    return {
+      body: new TextEncoder().encode(badgeSvg(notBuilt(kind), theme)),
+      type,
+      maxAge: PENDING_FOR,
+      ms: null,
+    };
   if (!drawn) {
     const svg = await renderPending(
       subject.login ?? "",

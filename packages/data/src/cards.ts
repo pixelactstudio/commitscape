@@ -17,7 +17,11 @@ export type CardKind =
   | "preview"
   | "versus"
   | "archetype"
-  | "achievement";
+  | "achievement"
+  | "badge-status"
+  | "badge-bus-factor"
+  | "badge-maintainers"
+  | "badge-last-release";
 
 export type ProfileCardData = {
   identity: Pick<Identity, "login" | "name">;
