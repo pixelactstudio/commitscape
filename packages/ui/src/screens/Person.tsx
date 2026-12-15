@@ -60,7 +60,7 @@ import {
 } from "../story/time";
 import { WeekGrid } from "../story/Week";
 import * as to from "../to";
-import { PersonLinks, TheirFiles } from "./PersonLinks";
+import { PersonLinks, TheirFiles, WorksWith } from "./PersonLinks";
 import { type ScreenProps } from "./props";
 import { useReload } from "./reload";
 
@@ -164,6 +164,10 @@ export function Person({ params, go, meta, id }: ScreenProps & { id: number }) {
       <Section>
         <Col>
           <TheirFiles work={p.work} />
+        </Col>
+        <RuleV />
+        <Col>
+          <WorksWith self={p.person.id} work={p.work} params={params} />
         </Col>
       </Section>
       <Section last>

@@ -57,13 +57,6 @@ export const pull = (n: number): Target => ({ screen: "pulls", pr: n });
 /** One release. */
 export const release = (tag: string): Target => ({ screen: "releases", tag });
 
-/** The commits a release shipped. */
-export const releaseCommits = (tag: string): Target => ({
-  screen: "commits",
-  ...NO_DRILL,
-  tag,
-});
-
 /** The branches; a branch with a pull request opens that. */
 export const branch = (pr?: number | null): Target => (pr ? pull(pr) : { screen: "branches" });
 
