@@ -252,7 +252,7 @@ pub fn run(args: GetArgs) -> anyhow::Result<()> {
         print!("{}", listing());
         return Ok(());
     }
-    if path == "/api/deps" || path == "/api/responses" {
+    if path == "/api/deps" || path == "/api/responses" || path == "/api/signals" {
         anyhow::bail!(
             "{path} asks the network: run commitscape deps for the dependencies, or see the Site for issue answers"
         );

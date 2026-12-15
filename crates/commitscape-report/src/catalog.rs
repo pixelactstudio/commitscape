@@ -297,6 +297,15 @@ pub const ANSWERS: &[Answer] = &[
         params: &[],
     },
     Answer {
+        path: "/api/signals",
+        title: "Signals",
+        about: "What others say of the repository: its OpenSSF Scorecard result, GitHub's community standards, how many packages depend on the packages it publishes (deps.dev), and its stars and forks over time.",
+        answer_type: "Signals",
+        kind: Kind::Gathered,
+        window: false,
+        params: &[],
+    },
+    Answer {
         path: "/api/codeowners/file",
         title: "CODEOWNERS file",
         about: "The repository's own CODEOWNERS file at HEAD, from .github/, the root or docs/; null when it has none.",
