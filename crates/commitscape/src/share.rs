@@ -145,7 +145,7 @@ struct Made {
 }
 
 fn list_file(common: &Common) -> Option<PathBuf> {
-    common.cache().root.map(|root| root.join("shares.json"))
+    common.cache_root().map(|root| root.join("shares.json"))
 }
 
 fn read_list(common: &Common) -> Vec<Made> {

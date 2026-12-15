@@ -5,6 +5,7 @@ use std::io::Read;
 use std::path::PathBuf;
 
 use super::*;
+use crate::Local;
 
 const ANCHOR: i64 = 1_764_547_200;
 
@@ -21,11 +22,13 @@ fn offline() -> Common {
     Common {
         max_changeset_size: None,
         coupling_support: None,
-        cache_dir: None,
-        cache_key: None,
-        no_cache: true,
-        offline: true,
-        anchor: Some(ANCHOR),
+        local: Local {
+            cache_dir: None,
+            cache_key: None,
+            no_cache: true,
+            offline: true,
+            anchor: Some(ANCHOR),
+        },
     }
 }
 

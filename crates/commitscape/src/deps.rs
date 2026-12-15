@@ -10,7 +10,7 @@ use commitscape_report::sections::deps::{
 
 use crate::format::{ago, days};
 use crate::gather::{dependencies, manifest_files, own_names, GitHubAsked};
-use crate::{repo_source, Common};
+use crate::{repo_source, Local};
 
 #[derive(Clone, Copy, ValueEnum)]
 enum Format {
@@ -48,7 +48,7 @@ pub struct DepsArgs {
     fail_on: Option<FailOn>,
 
     #[command(flatten)]
-    common: Common,
+    common: Local,
 }
 
 const DAY: i64 = 86_400;

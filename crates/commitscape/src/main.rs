@@ -247,6 +247,13 @@ pub(crate) struct Common {
     #[arg(long, value_name = "COMMITS")]
     coupling_support: Option<u32>,
 
+    #[command(flatten)]
+    local: Local,
+}
+
+/// Where the cache is, whether GitHub may be asked, and when the Windows end: what a command that counts no Window's metrics takes.
+#[derive(Args, Clone)]
+pub(crate) struct Local {
     /// Where to keep the index cache. Defaults to COMMITSCAPE_CACHE_DIR, then
     /// the platform's cache directory.
     #[arg(long, value_name = "DIR")]
@@ -271,22 +278,37 @@ pub(crate) struct Common {
     anchor: Option<i64>,
 }
 
-impl Common {
+impl std::ops::Deref for Common {
+    type Target = Local;
+
+    fn deref(&self) -> &Local {
+        &self.local
+    }
+}
+
+impl Local {
     pub(crate) fn cache(&self) -> CacheOptions {
         CacheOptions {
             root: if self.no_cache {
                 None
             } else {
-                self.cache_dir.clone().or_else(default_cache_root)
+                self.cache_root()
             },
             key: self.cache_key.clone(),
         }
     }
 
+    /// The cache directory, even with --no-cache: where files that outlive one run, such as the list of Shared Reports, are kept.
+    pub(crate) fn cache_root(&self) -> Option<PathBuf> {
+        self.cache_dir.clone().or_else(default_cache_root)
+    }
+
     pub(crate) fn anchor(&self) -> i64 {
         self.anchor.unwrap_or_else(now)
     }
+}
 
+impl Common {
     pub(crate) fn metrics(&self) -> Options {
         let defaults = Options::default();
         Options {

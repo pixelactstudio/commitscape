@@ -5,6 +5,7 @@ use std::io::Read;
 use std::process::Command;
 
 use super::*;
+use crate::Local;
 
 const ANCHOR: i64 = 1_706_745_600;
 
@@ -16,11 +17,13 @@ fn offline() -> Common {
     Common {
         max_changeset_size: None,
         coupling_support: None,
-        cache_dir: None,
-        cache_key: None,
-        no_cache: true,
-        offline: true,
-        anchor: Some(ANCHOR),
+        local: Local {
+            cache_dir: None,
+            cache_key: None,
+            no_cache: true,
+            offline: true,
+            anchor: Some(ANCHOR),
+        },
     }
 }
 
