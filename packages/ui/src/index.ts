@@ -70,9 +70,11 @@ export {
 } from "./cards/badge";
 export { STILL, type Paint } from "./cards/paint";
 export {
+  ACTIVITY_FACES,
   FACES_SHOWN,
   HALL_SHOWN,
   hallOfFameCardSize,
+  REPO_ACTIVITY_SIZE,
   REPO_COMPACT_SIZE,
   REPO_STATS_SIZE,
   repoFacesCardSize,

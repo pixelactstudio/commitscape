@@ -53,6 +53,7 @@ skipped.
             u/octocat/calendar .github/cards/calendar.svg
             u/octocat/preview .github/cards/preview.png
             gh/octocat/hello-world/hall-of-fame .github/cards/hall-of-fame.svg
+            gh/octocat/hello-world/repo-activity .github/cards/activity.svg
             u/octocat/octocat/hello-world/standing .github/cards/standing.svg
 ```
 
@@ -77,7 +78,7 @@ shows every Card of a person, lets you dress one, and gives the address.
 | A person | `u/<login>/<kind>` | `totals`, `survival`, `repositories`, `calendar`, `languages`, `preview`, `archetype`, `achievement-<id>` |
 | A person in a repository | `u/<login>/<owner>/<repo>/standing` | `standing` |
 | A person's year | `u/<login>/wrapped/<year>/<kind>` | `wrapped`, `wrapped-calendar` |
-| A repository | `gh/<owner>/<repo>/<kind>` | `hall-of-fame`, `repo-compact`, `repo-stats`, `repo-faces` |
+| A repository | `gh/<owner>/<repo>/<kind>` | `hall-of-fame`, `repo-compact`, `repo-stats`, `repo-faces`, `repo-activity` |
 | A repository's badges (SVG only) | `gh/<owner>/<repo>/<kind>` | `badge-status`, `badge-bus-factor`, `badge-maintainers`, `badge-last-release` |
 | Two people | `vs/<a>/<b>/versus` | `versus` |
 

@@ -31,6 +31,7 @@ import {
   BADGE_TITLES,
   badgeWidth,
   notBuilt,
+  REPO_ACTIVITY_SIZE,
   REPO_BADGES,
   REPO_CARDS,
   REPO_COMPACT_SIZE,
@@ -571,6 +572,7 @@ function repoChoices(owner: string, repo: string, people: number): CardChoice[] 
     "repo-compact": REPO_COMPACT_SIZE,
     "repo-stats": REPO_STATS_SIZE,
     "repo-faces": repoFacesCardSize(people),
+    "repo-activity": REPO_ACTIVITY_SIZE,
   };
   const cards: CardChoice[] = TEMPLATES.map((t) => ({
     id: t.kind,

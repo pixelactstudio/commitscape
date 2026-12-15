@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { Resvg } from "@resvg/resvg-js";
+import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import type { Profile } from "@commitscape/data";
 import { now, reportPrefix, schema, storeReport } from "@commitscape/server";
@@ -10,6 +11,7 @@ import { CARDS, DEFAULT_STYLE } from "@commitscape/ui";
 import { renderCard } from "@commitscape/ui/cards/render";
 import {
   ACHIEVEMENT,
+  ACTIVITY,
   ARCHETYPE,
   HALL,
   PROFILE,
@@ -17,7 +19,7 @@ import {
   VERSUS,
 } from "../../../../packages/ui/src/cards/fixture";
 import { testDeps } from "#/test/deps";
-import { CARD_FOR, cardImage, profileCardData, type CardDeps } from "./cards";
+import { CARD_FOR, cardImage, profileCardData, repoActivityData, type CardDeps } from "./cards";
 import { saveChoices } from "./people";
 
 const { profiles } = schema;
@@ -292,6 +294,75 @@ describe("a repository's badges", () => {
   });
 });
 
+describe("a repository's activity Card", () => {
+  const DAY = 86_400;
+  const first = Date.UTC(2025, 0, 30) / 1000 / DAY;
+  const days = Array.from({ length: 365 }, (_, i) => [i % 3, i % 5 === 0 ? 2 : 0]);
+  const person = (id: number, login: string | null, commits: number) => ({
+    person: { id, name: `P${id}`, colour: 0, login },
+    commits,
+  });
+  const answers = {
+    "/api/activity?window=1y": { window: "1y", first_day: first, people: [], days },
+    "/api/people?window=1y": {
+      window: "1y",
+      people: [person(1, "ada", 4), person(2, "bo", 90), person(3, null, 30)],
+      bus_factor: { line: 0.8, commits: 124, held: 120, people: [person(2, "bo", 90), person(3, null, 30)] },
+    },
+  };
+
+  test("adds up to the Activity answer's commits, month by month, and says when pull requests were not read", async () => {
+    const deps = await cardDeps();
+    await builtRepo(deps, "acme/rocket", answers);
+    const d = await repoActivityData(deps, "acme", "rocket");
+    const total = days.reduce((s, day) => s + day.reduce((a, n) => a + n, 0), 0);
+    expect(d?.commits).toBe(total);
+    expect(d?.months.reduce((s, m) => s + m.commits, 0)).toBe(total);
+    expect(d?.months[0]?.start).toBe(Date.UTC(2025, 0, 1) / 1000);
+    expect(d?.months).toHaveLength(13);
+    expect(d?.merged).toBeNull();
+    expect(d?.months.every((m) => m.merged === null)).toBe(true);
+    expect(d?.issues).toBeNull();
+    expect(d?.people.map((p) => p.login)).toEqual(["bo", null, "ada"]);
+    expect(d?.busFactor).toBe(2);
+    expect(await repoActivityData(deps, "acme", "nothing")).toBeNull();
+  });
+
+  test("counts merged pull requests by the month they were merged in, once they were read", async () => {
+    const deps = await cardDeps();
+    await builtRepo(deps, "acme/rocket", answers);
+    await deps.db
+      .update(schema.repositories)
+      .set({ pullsReadAt: now() })
+      .where(eq(schema.repositories.id, "acme/rocket"));
+    const pr = (number: number, mergedAt: number | null) => ({
+      repoId: "acme/rocket",
+      number,
+      author: "bo",
+      state: mergedAt === null ? "OPEN" : "MERGED",
+      title: `PR ${number}`,
+      createdAt: 1,
+      mergedAt,
+      updatedAt: 1,
+      additions: 1,
+      deletions: 1,
+    });
+    await deps.db
+      .insert(schema.pullRequests)
+      .values([
+        pr(1, Date.UTC(2025, 2, 3) / 1000),
+        pr(2, Date.UTC(2025, 2, 30) / 1000),
+        pr(3, Date.UTC(2025, 5, 1) / 1000),
+        pr(4, Date.UTC(2024, 5, 1) / 1000),
+        pr(5, null),
+      ]);
+    const d = await repoActivityData(deps, "acme", "rocket");
+    expect(d?.merged).toBe(3);
+    expect(d?.months.find((m) => m.start === Date.UTC(2025, 2, 1) / 1000)?.merged).toBe(2);
+    expect(d?.months.find((m) => m.start === Date.UTC(2025, 1, 1) / 1000)?.merged).toBe(0);
+  });
+});
+
 const BUDGET_MS = Number(process.env.CARD_BUDGET_MS ?? 200);
 
 describe("every Card as a PNG", () => {
@@ -309,6 +380,7 @@ describe("every Card as a PNG", () => {
     "repo-compact": HALL,
     "repo-stats": HALL,
     "repo-faces": HALL,
+    "repo-activity": ACTIVITY,
     versus: VERSUS,
     archetype: ARCHETYPE,
     achievement: ACHIEVEMENT,
