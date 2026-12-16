@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Copy, Users } from "lucide-react";
 import {
   NOT_IN_REPORT,
@@ -13,6 +13,8 @@ import {
 import { copyText } from "../clipboard";
 import { useData, useSource } from "../data";
 import { compact, date, grouped, many } from "../format";
+import { EntityLink } from "../kit/link";
+import * as to from "../to";
 import { Avatar, AreaCell, Badge, Delta, Fact, Legend, Signed, Swatch, cx } from "../sheet/atoms";
 import { Button } from "../sheet/controls";
 import { GitHubMark } from "../sheet/icons";
@@ -214,7 +216,11 @@ function Loaded({
         <div className="flex flex-col gap-4 sm:flex-row sm:gap-0">
           <Reading
             label="Commits"
-            value={grouped(r.commits)}
+            value={
+              <EntityLink to={to.releaseCommits(r.tag, r.base)} title="These commits, listed">
+                {grouped(r.commits)}
+              </EntityLink>
+            }
             sub={`from ${many(people, "person", "people")}`}
           />
           <RuleV className="mx-6 sm:block" />
@@ -378,7 +384,7 @@ const shortDate = (t: number) => {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 };
 
-function Reading({ label, value, sub }: { label: string; value: string; sub: string }) {
+function Reading({ label, value, sub }: { label: string; value: ReactNode; sub: string }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1">
       <span className="t-small text-ink-3">{label}</span>
@@ -451,7 +457,12 @@ function Notes({ release }: { release: ReleaseReport }) {
                 <div key={i} className="flex min-h-8 items-center gap-2.5">
                   <span className="min-w-0 flex-1 t-body text-ink">{n.text}</span>
                   {n.pull !== null && (
-                    <span className="t-small text-ink-3 tabular-nums">#{n.pull}</span>
+                    <EntityLink
+                      to={to.pull(n.pull)}
+                      className="t-small text-ink-3 tabular-nums no-underline hover:underline"
+                    >
+                      #{n.pull}
+                    </EntityLink>
                   )}
                 </div>
               ))}
@@ -578,7 +589,7 @@ function Areas({ release, total }: { release: ReleaseReport; total: number }) {
                 {a.folder === "" ? (
                   <span className="t-body text-ink">the root</span>
                 ) : (
-                  <AreaCell path={a.folder} />
+                  <AreaCell path={a.folder} to={to.folder(a.folder)} />
                 )}
               </span>
               <span className="w-16 text-end t-small text-ink-3 tabular-nums">

@@ -148,6 +148,10 @@ describe("a Shared compare bundle", () => {
       "Company-led, acme.example 67%",
       "Community",
     ]);
+    expect(rows.elephant?.cells).toEqual([
+      { kind: "value", text: "1", aux: "28% of commits left out", n: 1 },
+      { kind: "value", text: "–", aux: "no company addresses", n: null },
+    ]);
     expect(rows.issues?.cells[0]).toMatchObject({ kind: "value", text: "90%", aux: "in 5 h" });
     expect(rows.issues?.cells[1]).toEqual({ kind: "note", words: NOT_ASKED });
     expect(rows.gap?.cells.map((c) => c.kind === "value" && c.text)).toEqual([
@@ -203,5 +207,43 @@ describe("the measures of concentration and owners gone", () => {
     expect(rows.gone?.cells[0]).toMatchObject({ kind: "value", text: "30%", n: 0.3 });
     expect(rows.concentration?.cells[1]).toEqual({ kind: "note", words: NOT_HELD });
     expect(rows.gone?.cells[1]).toEqual({ kind: "note", words: NOT_HELD });
+  });
+});
+
+describe("how each repository merges", () => {
+  test("is shown only where the Site keeps pull requests, each stage with how many it is from, or unknown", () => {
+    const base: Column = {
+      absent: null,
+      vitals: { state: "missing" },
+      affiliation: { state: "missing" },
+      responses: { state: "missing" },
+    };
+    expect(measures([base])["cycle-pickup"]).toBeUndefined();
+    const cycle: Column = {
+      ...base,
+      cycle: {
+        state: "ok",
+        data: {
+          span: { since: null, until: 0 },
+          merged: 4,
+          stages: [
+            { stage: "coding", n: 0, median: null },
+            { stage: "pickup", n: 3, median: 7200 },
+            { stage: "review", n: 2, median: 3600 },
+            { stage: "merge", n: 2, median: 1800 },
+          ],
+          months: null,
+        },
+      },
+    };
+    const m = measures([cycle, { ...base, cycle: { state: "loading" } }]);
+    expect(m["cycle-pickup"]?.cells[0]).toEqual({
+      kind: "value",
+      text: "2 h",
+      aux: "3 of 4",
+      n: 2,
+    });
+    expect(m["cycle-coding"]?.cells[0]).toMatchObject({ text: "–", aux: "unknown" });
+    expect(m["cycle-merge"]?.cells[1]).toEqual({ kind: "loading" });
   });
 });

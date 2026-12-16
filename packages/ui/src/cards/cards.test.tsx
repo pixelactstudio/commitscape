@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 import { CARDS } from "./kinds";
-import { ACHIEVEMENT, ARCHETYPE, HALL, PROFILE, STANDING, VERSUS } from "./fixture";
+import { ACHIEVEMENT, ACTIVITY, ARCHETYPE, HALL, PROFILE, STANDING, VERSUS } from "./fixture";
 import { renderCard } from "./render";
 
 const DATA = {
@@ -15,6 +15,7 @@ const DATA = {
   "repo-compact": HALL,
   "repo-stats": HALL,
   "repo-faces": HALL,
+  "repo-activity": ACTIVITY,
   versus: VERSUS,
   archetype: ARCHETYPE,
   achievement: ACHIEVEMENT,

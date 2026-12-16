@@ -395,6 +395,7 @@ const WIDTH = {
   commits: 70,
   maint: 112,
   bus: 70,
+  elephant: 80,
   gap: 80,
   gone: 96,
   last: 72,
@@ -526,6 +527,15 @@ function Repositories({
               w={WIDTH.bus}
               num
               className="hidden md:flex"
+            />
+            <SortHead
+              label="Elephant"
+              sort="elephant"
+              order={order}
+              onOrder={onOrder}
+              w={WIDTH.elephant}
+              num
+              className="hidden xl:flex"
             />
             <Cell w={WIDTH.gap} num className="hidden xl:flex">
               Release gap
@@ -728,6 +738,9 @@ function RepoRow({
       <Cell w={WIDTH.bus} num className="hidden t-body text-ink md:flex">
         {v.bus_factor === null ? <span className="text-ink-4">—</span> : grouped(v.bus_factor)}
       </Cell>
+      <Cell w={WIDTH.elephant} num className="hidden t-body text-ink xl:flex">
+        {row.elephant === undefined ? <span className="text-ink-4">—</span> : grouped(row.elephant)}
+      </Cell>
       <Cell w={WIDTH.gap} num className="hidden t-body text-ink-2 xl:flex">
         {gap === null ? <span className="text-ink-4">—</span> : duration(gap)}
       </Cell>
@@ -829,6 +842,7 @@ function Maintainers({ org, viewer }: { org: Org; viewer: string | null }) {
                       name={k.name}
                       size={24}
                       you={you}
+                      href={k.login ? `/u/${encodeURIComponent(k.login)}` : undefined}
                       meta={k.repos.slice(0, 3).join(", ") + (k.repos.length > 3 ? ", …" : "")}
                     />
                   </Cell>

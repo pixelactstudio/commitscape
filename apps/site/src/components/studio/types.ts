@@ -12,6 +12,7 @@ export type CardChoice = {
   share: string;
   alt: string;
   group?: string;
+  svgOnly?: boolean;
 };
 
 export type StudioState = { card: string; style: CardStyle; mode: "light" | "dark" };

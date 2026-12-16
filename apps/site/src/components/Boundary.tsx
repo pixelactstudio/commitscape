@@ -1,6 +1,7 @@
 import { Component, Suspense, type ReactNode } from "react";
 import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { SectionState } from "@commitscape/ui/sheet";
+import { isTokenLost } from "#/lib/token-lost";
 class Catch extends Component<
   {
     children: ReactNode;
@@ -19,7 +20,7 @@ class Catch extends Component<
   }
   render() {
     const error = this.state.error;
-    if (error && this.props.quiet) return null;
+    if (error && (this.props.quiet || isTokenLost(error))) return null;
     const retry = () => {
       this.props.onRetry?.();
       this.setState({ error: null });
@@ -57,7 +58,7 @@ class Catch extends Component<
   }
 }
 
-/** One slow part of a page: its skeleton until its data streams in, and if it fails a banner with Try again, nothing at all (`quiet`), in a small slot a short note (`note` is its classes), or what `error` draws. */
+/** One slow part of a page: its skeleton until its data streams in, and if it fails a banner with Try again, nothing at all (`quiet`, and always when GitHub no longer accepts the sign-in: the page says so once), in a small slot a short note (`note` is its classes), or what `error` draws. */
 export function Section({
   fallback,
   quiet = false,

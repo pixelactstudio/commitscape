@@ -46,6 +46,8 @@ what is new.
 | `window` | `1y` | The Window whose commits choose reviewers, Hotspots and the files that change together: `30d`, `90d`, `1y` or `all` |
 | `reviewers` | `3` | How many reviewers to suggest at most |
 | `comment` | `true` | Comment on the pull request. With `false` the notes go to the job summary |
+| `request` | `false` | Ask the suggested reviewers who are collaborators to review, never the author; needs `pull-requests: write` |
+| `gate` | `false` | Fail the check when the pull request changes a Hotspot and none of the Active people who hold it (its owners in the Window, the author aside) is asked to review or has reviewed |
 | `token` | `${{ github.token }}` | Reads authors' GitHub logins and writes the comment |
 | `binary` | | A `commitscape` binary to run instead of the npm package, kept outside the workspace (in `runner.temp`, say), which the action's checkout cleans |
 
@@ -55,6 +57,7 @@ what is new.
 |---|---|
 | `reviewers` | The suggested reviewers' GitHub logins, comma-separated |
 | `hotspots` | How many Hotspots the pull request touches |
+| `requested` | The GitHub logins asked to review, comma-separated |
 
 Request the suggested reviewers in a later step:
 

@@ -5,6 +5,7 @@ import {
   bossQueue,
   buildNotice,
   DIGEST_QUEUE,
+  REPO_DIGEST_QUEUE,
   loggingSender,
   now,
   sendDigests,
@@ -40,7 +41,9 @@ import { cacheDir, inUse, prune, sweep } from "./disk";
 import { runJob } from "./job";
 import { admitting } from "./admission";
 import { jobLimitOf, run } from "./run";
+import { readIssues } from "./issues";
 import { pullsToken, readPulls } from "./pulls";
+import { readReviewComments } from "./review-comments";
 import { readReleases } from "./releases";
 import { repackClones } from "./repack";
 import { budgetOf, runSurvival } from "./survival";
@@ -296,6 +299,7 @@ async function work() {
   });
   await boss.schedule(DIGEST_QUEUE, "0 7 * * *", { cadence: "daily" }, { key: "daily" });
   await boss.schedule(DIGEST_QUEUE, "0 7 * * 1", { cadence: "weekly" }, { key: "weekly" });
+  await boss.schedule(REPO_DIGEST_QUEUE, "0 8 * * 1", {}, { key: "weekly" });
   await boss.work<PullsJob>(PULLS_QUEUE, { localConcurrency: 1, batchSize: 1 }, async ([job]) => {
     if (!job) return;
     await site.ready();
@@ -318,13 +322,14 @@ async function work() {
       return null;
     });
     if (releases !== null) log(`releases ${repo.id}: ${releases} GitHub releases`);
+    const deadline = Date.now() + env.PULLS_TIME_LIMIT_SECONDS * 1000;
     const read = await readPulls(
       db,
       { ...github, token },
       repo.id,
       repo.owner,
       repo.name,
-      Date.now() + env.PULLS_TIME_LIMIT_SECONDS * 1000,
+      deadline,
     ).catch(async (e: unknown) => {
       log(`pulls ${repo.id}: ${(e as Error).message}`);
       const [after] = await db
@@ -345,7 +350,41 @@ async function work() {
       log(
         `pulls ${repo.id}: ${read.pulls} pull requests in ${read.pages} pages, ${read.seconds.toFixed(1)} s${read.whole ? ", all of them" : ""}${read.done ? "" : ", stopped at the time limit"}`,
       );
-    if (read && !read.done && read.pages > 0)
+    const issues = await readIssues(
+      db,
+      { ...github, token },
+      repo.id,
+      repo.owner,
+      repo.name,
+      deadline,
+    ).catch((e: unknown) => {
+      log(`issues ${repo.id}: ${(e as Error).message}`);
+      return null;
+    });
+    if (issues)
+      log(
+        `issues ${repo.id}: ${issues.issues} issues in ${issues.pages} pages, ${issues.seconds.toFixed(1)} s${issues.spent ? ", stopped to spare the token's allowance" : issues.done ? "" : ", stopped at the time limit"}`,
+      );
+    const comments = await readReviewComments(
+      db,
+      { ...github, token },
+      repo.id,
+      repo.owner,
+      repo.name,
+      deadline,
+    ).catch((e: unknown) => {
+      log(`review comments ${repo.id}: ${(e as Error).message}`);
+      return null;
+    });
+    if (comments)
+      log(
+        `review comments ${repo.id}: ${comments.comments} in ${comments.pages} pages${comments.spent ? ", stopped to spare the token's allowance" : comments.done ? "" : ", more to read"}`,
+      );
+    const more =
+      (read && !read.done && read.pages > 0) ||
+      (issues && !issues.done && !issues.spent && read?.done === true) ||
+      (comments && !comments.done && !comments.spent && comments.pages > 0);
+    if (more)
       await boss
         .send(
           PULLS_QUEUE,

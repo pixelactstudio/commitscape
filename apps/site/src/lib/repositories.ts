@@ -12,7 +12,7 @@ export type RepoGroup = {
 const HOUR = 3600;
 const DAY = 86_400;
 
-/** The repositories the App can read, grouped by account with the viewer's own first, kept to one account and to names or descriptions with `query` in them; each group lists the read ones newest first, then the rest by their last push. */
+/** The repositories a person can open, grouped by the account the App reads them through with the viewer's own first, then those they only opened, committed to or pinned; kept to one account and to names or descriptions with `query` in them; each group lists the read ones newest first, then the rest by their last push. */
 export function groupRepositories(
   repos: readonly RepoRow[],
   accounts: readonly { account: string; manage: string }[],
@@ -25,28 +25,41 @@ export function groupRepositories(
   const order = [...accounts].sort(
     (a, b) => Number(b.account.toLowerCase() === own) - Number(a.account.toLowerCase() === own),
   );
-  return order
-    .filter((a) => account === "all" || a.account.toLowerCase() === account)
-    .map((a) => ({
-      account: a.account,
-      title: a.account.toLowerCase() === own ? `${a.account}, your account` : a.account,
-      manage: a.manage,
-      repos: repos
-        .filter((r) => r.account === a.account)
-        .filter(
-          (r) =>
-            !words ||
-            r.name.toLowerCase().includes(words) ||
-            (r.description ?? "").toLowerCase().includes(words),
-        )
-        .sort(
-          (x, y) =>
-            Number(y.builtAt !== null) - Number(x.builtAt !== null) ||
-            (y.builtAt ?? 0) - (x.builtAt ?? 0) ||
-            (y.pushedAt ?? 0) - (x.pushedAt ?? 0),
-        ),
-    }))
-    .filter((g) => g.repos.length > 0);
+  const sorted = (rs: RepoRow[]) =>
+    rs
+      .filter(
+        (r) =>
+          !words ||
+          r.name.toLowerCase().includes(words) ||
+          (r.description ?? "").toLowerCase().includes(words),
+      )
+      .sort(
+        (x, y) =>
+          Number(y.builtAt !== null) - Number(x.builtAt !== null) ||
+          (y.builtAt ?? 0) - (x.builtAt ?? 0) ||
+          (y.pushedAt ?? 0) - (x.pushedAt ?? 0),
+      );
+  const installed = (r: RepoRow) => r.sources.includes("installed");
+  return [
+    ...order
+      .filter((a) => account === "all" || a.account.toLowerCase() === account)
+      .map((a) => ({
+        account: a.account,
+        title: a.account.toLowerCase() === own ? `${a.account}, your account` : a.account,
+        manage: a.manage as string | null,
+        repos: sorted(repos.filter((r) => installed(r) && r.account === a.account)),
+      })),
+    ...(account === "all"
+      ? [
+          {
+            account: "",
+            title: "Opened, committed to or pinned",
+            manage: null,
+            repos: sorted(repos.filter((r) => !installed(r))),
+          },
+        ]
+      : []),
+  ].filter((g) => g.repos.length > 0);
 }
 
 /** How long ago a push was, in GitHub's short words: 2h, 1d, 2w, 7mo or 1y ago. */

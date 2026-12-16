@@ -95,12 +95,11 @@ function Repositories() {
     mutationFn: (r: RepoRow) => startBuild({ data: { owner: r.owner, repo: r.name } }),
     onSettled: () => client.invalidateQueries({ queryKey: dashboardQuery().queryKey }),
   });
-  const pins = new Set(data.pins);
   const groups = groupRepositories(data.repositories, data.accounts, data.login, account, query);
   const total = data.repositories.length;
   const shown = groups.reduce((s, g) => s + g.repos.length, 0);
-  const full = pins.size >= PIN_LIMIT;
-  if (data.signIn === "lost")
+  const full = data.repositories.filter((r) => r.pinned).length >= PIN_LIMIT;
+  if (data.reason === "token_lost")
     return (
       <Frame install={data.install}>
         <Section last>
@@ -113,7 +112,7 @@ function Repositories() {
         </Section>
       </Frame>
     );
-  if (data.github === "failed")
+  if (data.reason === "github")
     return (
       <Frame install={data.install}>
         <Section last>
@@ -130,7 +129,7 @@ function Repositories() {
         </Section>
       </Frame>
     );
-  if (data.accounts.length === 0)
+  if (total === 0)
     return (
       <Frame install={data.install}>
         <Section last>
@@ -152,10 +151,10 @@ function Repositories() {
         <SecHead
           title={
             <span className="inline-flex items-center gap-2">
-              Every repository the App can read <Count n={total} />
+              Your repositories <Count n={total} />
             </span>
           }
-          sub={`From the ${data.accounts.length} ${data.accounts.length === 1 ? "account" : "accounts"} you installed the GitHub App on. Pin up to six to keep them in the panel.`}
+          sub={`From the ${data.accounts.length} ${data.accounts.length === 1 ? "account" : "accounts"} you installed the GitHub App on, and those you opened or committed to. Pin up to six to keep them in the panel.`}
         />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Segmented
@@ -167,7 +166,9 @@ function Repositories() {
               ...data.accounts.map((a) => ({
                 value: a.account.toLowerCase(),
                 label: a.account,
-                count: data.repositories.filter((r) => r.account === a.account).length,
+                count: data.repositories.filter(
+                  (r) => r.account === a.account && r.sources.includes("installed"),
+                ).length,
               })),
             ]}
           />
@@ -210,7 +211,7 @@ function Repositories() {
                 </Cell>
               </Th>
               {groups.map((g) => (
-                <div key={g.account} className="flex flex-col">
+                <div key={g.title} className="flex flex-col">
                   <div className="mt-2 flex h-9 items-center gap-2 rounded-md bg-sunken px-2">
                     <span className="t-small-m text-ink">{g.title}</span>
                     <Count n={g.repos.length} />
@@ -229,7 +230,7 @@ function Repositories() {
                   <Rows label={g.title}>
                     {g.repos.map((r) => {
                       const words = reportWords(r);
-                      const pinned = pins.has(r.id);
+                      const pinned = r.pinned;
                       return (
                         <Tr key={r.id} className="min-h-[53px]">
                           <Cell grow className="flex-col items-start gap-0">
@@ -237,7 +238,7 @@ function Repositories() {
                               href={`/gh/${r.owner}/${r.name}`}
                               className="inline-flex items-center gap-1.5 t-body-m text-ink no-underline hover:underline"
                             >
-                              {r.name}
+                              {g.manage === null ? `${r.owner}/${r.name}` : r.name}
                               {r.private && (
                                 <Lock size={12} aria-label="Private" className="text-ink-3" />
                               )}
@@ -292,8 +293,14 @@ function Repositories() {
                               pinned={pinned}
                               label={`${r.owner}/${r.name}`}
                               disabled={!pinned && full}
-                              busy={pin.isPending && pin.variables?.repo === r.id}
-                              onToggle={() => pin.mutate({ repo: r.id, pinned: !pinned })}
+                              busy={
+                                pin.isPending &&
+                                `${pin.variables?.owner}/${pin.variables?.name}`.toLowerCase() ===
+                                  r.id
+                              }
+                              onToggle={() =>
+                                pin.mutate({ owner: r.owner, name: r.name, pinned: !pinned })
+                              }
                             />
                           </Cell>
                         </Tr>

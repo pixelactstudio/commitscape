@@ -32,6 +32,7 @@ import type { Route } from "../route";
 import { Avatar, Badge, Fact, Legend, Swatch, cx, type LegendEntry } from "../sheet/atoms";
 import { MoreLink, Segmented } from "../sheet/controls";
 import { Col, Hero, Ledger, RuleV, Rows, Section, SecHead, Th, Tr } from "../sheet/layout";
+import { UsedBySection } from "../signals/SignalsSection";
 import { ShareBar } from "../sheet/marks";
 import { niceMax, useChartWidth } from "../sheet/chart";
 import { Skel, SkelLedger, SkelRows, SectionState } from "../sheet/states";
@@ -199,7 +200,7 @@ function DepsView({
     <>
       <DepsHero deps={deps} used={used} runtime={runtime} go={go} />
       <ByPriority deps={deps} used={used} anchor={anchor} route={route} go={go} />
-      <Section last label="Manifest history and licences">
+      <Section label="Manifest history and licences">
         <Col w={600}>
           <ManifestHistory history={deps.history} anchor={anchor} span={span} />
         </Col>
@@ -209,6 +210,7 @@ function DepsView({
           <Licences deps={deps} />
         </Col>
       </Section>
+      <UsedBySection last />
     </>
   );
 }

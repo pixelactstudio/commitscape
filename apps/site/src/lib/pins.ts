@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { pinRepository } from "#/functions/dashboard";
+import { setPinned } from "#/functions/dashboard";
 import { dashboardQuery } from "#/lib/queries";
 import { useToast } from "#/lib/toast";
 
@@ -11,18 +11,17 @@ export function usePin() {
   const toast = useToast();
   const key = dashboardQuery().queryKey;
   return useMutation({
-    mutationFn: (v: { repo: string; pinned: boolean }) => pinRepository({ data: v }),
-    onMutate: async ({ repo, pinned }) => {
+    mutationFn: (v: { owner: string; name: string; pinned: boolean }) =>
+      setPinned({ data: { owner: v.owner, repo: v.name, pinned: v.pinned } }),
+    onMutate: async ({ owner, name, pinned }) => {
       await client.cancelQueries({ queryKey: key });
       const before = client.getQueryData(key);
-      const id = repo.toLowerCase();
+      const id = `${owner}/${name}`.toLowerCase();
       client.setQueryData(key, (d) =>
         d
           ? {
               ...d,
-              pins: pinned
-                ? [...d.pins.filter((p) => p !== id), id]
-                : d.pins.filter((p) => p !== id),
+              repositories: d.repositories.map((r) => (r.id === id ? { ...r, pinned } : r)),
             }
           : d,
       );
@@ -32,6 +31,6 @@ export function usePin() {
       if (ctx?.before) client.setQueryData(key, ctx.before);
       toast(e instanceof Error ? e.message : "The pin could not be saved.", "error");
     },
-    onSuccess: (pins) => client.setQueryData(key, (d) => (d ? { ...d, pins } : d)),
+    onSettled: () => client.invalidateQueries({ queryKey: key }),
   });
 }

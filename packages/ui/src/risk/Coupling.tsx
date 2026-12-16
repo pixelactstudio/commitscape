@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { ArrowLeftRight, FileCode2, FlaskConical, MousePointerClick } from "lucide-react";
-import type { CoupledRow, Risk } from "@commitscape/data";
+import type { CoupledRow, Risk, RiskTrend } from "@commitscape/data";
 import { grouped, many } from "../format";
 import {
   Col,
@@ -19,14 +19,18 @@ import {
   useChartWidth,
 } from "../sheet";
 import { arcsOf, commitsOf, networkOf, pairKind, type Coupled } from "./model";
+import { FolderCoupling } from "./FolderCoupling";
+import { PairTrends } from "./PairTrends";
 import type { Open } from "./parts";
 import { Tooltip } from "../charts/Tip";
 import { useTip } from "../charts/tip";
+import { useLazyData } from "../data";
 
 const ROW = 22;
 const PAD = 14;
 const SHOWN = 16;
 const LISTED = 7;
+const QUARTERS = 12;
 
 const WORDS: Record<Coupled, string> = {
   folder: "In one folder",
@@ -470,6 +474,24 @@ function Partners({
   );
 }
 
+function Beyond({ risk }: { risk: Risk }) {
+  const trend = useLazyData<RiskTrend>("/api/risk/trend", {});
+  const pairs = trend.data?.pairs ?? [];
+  return (
+    <Section label="Folders that change together and coupled pairs over time">
+      <FolderCoupling risk={risk} />
+      {pairs.length > 0 && (
+        <>
+          <RuleV />
+          <Col className="flex-1">
+            <PairTrends pairs={pairs} quarters={QUARTERS} />
+          </Col>
+        </>
+      )}
+    </Section>
+  );
+}
+
 /** Change Coupling: the files that change together most as a network across the full column, folders split between two sides with each pair's strength on its line, beside the strongest pairs or, once a file is picked, the files that change with it. */
 export function Coupling({
   risk,
@@ -485,46 +507,52 @@ export function Coupling({
   const pairs = allPairs(risk);
   if (pairs.length === 0)
     return (
-      <Section label="What changes together">
-        <Col className="flex-1">
-          <SecHead
-            title="What changes together"
-            sub="Change Coupling between the files that change most."
-          />
-          <SectionState
-            title="No files change together"
-            text={`No two code files changed in ${risk.basis.coupling.support} or more of the same commits in this Window.`}
-          />
-        </Col>
-      </Section>
+      <>
+        <Section label="What changes together">
+          <Col className="flex-1">
+            <SecHead
+              title="What changes together"
+              sub="Change Coupling between the files that change most."
+            />
+            <SectionState
+              title="No files change together"
+              text={`No two code files changed in ${risk.basis.coupling.support} or more of the same commits in this Window.`}
+            />
+          </Col>
+        </Section>
+        <Beyond risk={risk} />
+      </>
     );
   const known = file !== undefined && pairs.some((c) => c.first === file || c.second === file);
   return (
-    <Section label="What changes together">
-      <Col className="lg:flex-[640_1_0%]">
-        <SecHead
-          title="What changes together"
-          sub="Change Coupling between the files that change most: the thicker the line, the more often they change in one commit."
-          right={
-            <Legend
-              items={[
-                { label: WORDS.folder, tone: COUPLING.folder, shape: "line" },
-                { label: WORDS.across, tone: COUPLING.across, shape: "line" },
-                { label: WORDS.test, tone: COUPLING.test, shape: "line" },
-              ]}
-            />
-          }
-        />
-        <Network pairs={pairs} file={known ? file : undefined} onFile={onFile} />
-      </Col>
-      <RuleV />
-      <Col className="lg:flex-[399_1_0%]">
-        {known && file ? (
-          <Partners file={file} pairs={pairs} opens={opens} onFile={onFile} />
-        ) : (
-          <Strongest risk={risk} pairs={pairs} onFile={onFile} />
-        )}
-      </Col>
-    </Section>
+    <>
+      <Section label="What changes together">
+        <Col className="lg:flex-[640_1_0%]">
+          <SecHead
+            title="What changes together"
+            sub="Change Coupling between the files that change most: the thicker the line, the more often they change in one commit."
+            right={
+              <Legend
+                items={[
+                  { label: WORDS.folder, tone: COUPLING.folder, shape: "line" },
+                  { label: WORDS.across, tone: COUPLING.across, shape: "line" },
+                  { label: WORDS.test, tone: COUPLING.test, shape: "line" },
+                ]}
+              />
+            }
+          />
+          <Network pairs={pairs} file={known ? file : undefined} onFile={onFile} />
+        </Col>
+        <RuleV />
+        <Col className="lg:flex-[399_1_0%]">
+          {known && file ? (
+            <Partners file={file} pairs={pairs} opens={opens} onFile={onFile} />
+          ) : (
+            <Strongest risk={risk} pairs={pairs} onFile={onFile} />
+          )}
+        </Col>
+      </Section>
+      <Beyond risk={risk} />
+    </>
   );
 }

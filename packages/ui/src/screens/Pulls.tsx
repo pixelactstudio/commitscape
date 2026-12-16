@@ -11,6 +11,7 @@ import {
   Ruler,
   Tag as TagIcon,
   Users,
+  X,
 } from "lucide-react";
 import {
   PULL_SIZES,
@@ -23,7 +24,7 @@ import { pullAskOf, pullFilterOf, pullSortOf, pullStatsAskOf } from "../git/ask"
 import { gitKey, useGit } from "../git/source";
 import { grouped, many, WINDOW_WORDS } from "../format";
 import { Avatar, Badge, Count, Delta, Legend, cx } from "../sheet/atoms";
-import { MoreLink, Segmented } from "../sheet/controls";
+import { Button, MoreLink, Segmented } from "../sheet/controls";
 import { FilterField, FilterSelect } from "../sheet/filters";
 import { Col, Columns, Hero, Ledger, RuleH, Rows, SecHead, Section } from "../sheet/layout";
 import { Meter } from "../sheet/marks";
@@ -47,6 +48,7 @@ import { Donut } from "../charts/Donut";
 import { Tooltip } from "../charts/Tip";
 import { compact } from "../format";
 import { useRepo } from "../story/context";
+import { CycleTime } from "../pulls/Cycle";
 import { labelsQuery, listQuery, statsQuery } from "../pulls/queries";
 import { PullPage } from "../pulls/Pull";
 import { short } from "../pulls/words";
@@ -95,6 +97,11 @@ function PullList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "go"
           <Col>
             <PullTable meta={meta} route={route} go={go} span={span} s={s} />
           </Col>
+        </Section>
+      )}
+      {!none && (
+        <Section label="Cycle time">
+          <CycleTime ask={pullStatsAskOf(route, meta.window)} span={span} />
         </Section>
       )}
       {!none && (
@@ -540,6 +547,7 @@ function PullTable({
   const sort = pullSortOf(route.by) ?? "default";
   const filtered = !!(
     route.author ||
+    route.reviewer ||
     route.label ||
     route.q ||
     route.size ||
@@ -612,6 +620,15 @@ function PullTable({
             onChange={(v) => go({ author: v ?? undefined, page: undefined }, true)}
           />
         )}
+        {route.reviewer && (
+          <Button
+            size="sm"
+            trailing={X}
+            onClick={() => go({ reviewer: undefined, page: undefined }, true)}
+          >
+            Reviewed by {route.reviewer}
+          </Button>
+        )}
         {(labels.data?.length ?? 0) > 0 && (
           <FilterSelect
             label="Label"
@@ -655,6 +672,7 @@ function PullTable({
                 go(
                   {
                     author: undefined,
+                    reviewer: undefined,
                     label: undefined,
                     q: undefined,
                     size: undefined,

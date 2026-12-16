@@ -6,6 +6,7 @@ import {
   type Affiliation,
   type People,
   type PersonRef,
+  type Places,
   type Releases,
   type Responses,
   type Vitals,
@@ -30,6 +31,8 @@ import { Meter } from "../sheet/marks";
 import { monthLabel, niceMax, useChartWidth } from "../sheet/chart";
 import { Skel, SkelBars, SkelLedger, SkelRows, SectionState } from "../sheet/states";
 import { fill } from "../sheet/tones";
+import { PlacesBlock } from "../signals/PlacesBlock";
+import { SignalsSection } from "../signals/SignalsSection";
 import { useReload } from "./reload";
 import type { ScreenProps } from "./props";
 import { TipMark, Tooltip } from "../charts/Tip";
@@ -287,7 +290,7 @@ export function VitalsScreen({ meta, go, route }: ScreenProps) {
           <ResponsesBlock responses={responses} />
         </Col>
       </Section>
-      <Section last label="What holds it up">
+      <Section label="What holds it up">
         <Col w={320}>
           <Holders vitals={v} onRisk={toRisk} />
         </Col>
@@ -300,6 +303,7 @@ export function VitalsScreen({ meta, go, route }: ScreenProps) {
           <AgeAndSpread vitals={v} responses={r} solo={solo} everyone={everyone} />
         </Col>
       </Section>
+      <SignalsSection last />
     </>
   );
 }
@@ -807,6 +811,13 @@ function WhoPays({ affiliation, solo }: { affiliation: Aside<Affiliation>; solo:
               : `no domain holds half of ${many(a.commits, "commit", "commits")}`}
         </span>
       </div>
+      {a.elephant != null && (
+        <p className="t-small text-ink-2">
+          Elephant Factor {a.elephant}: the fewest companies whose people made half the commits from
+          company addresses. {Math.round(a.elephant_left_out * 100)}% of commits are left out, from
+          personal addresses or none.
+        </p>
+      )}
       <Rows>
         {rows.map((r) => (
           <div
@@ -824,6 +835,7 @@ function WhoPays({ affiliation, solo }: { affiliation: Aside<Affiliation>; solo:
           </div>
         ))}
       </Rows>
+      <PlacesBlock places={(a as Affiliation & { places?: Places }).places} />
     </>
   );
 }

@@ -55,7 +55,6 @@ function profile(
     partners: [],
     prs: [],
     read: { prs: 0, prsTotal: 0, requests: 0, complete: true },
-    clock: null,
     ...over,
   };
 }
@@ -137,7 +136,6 @@ async function seeded() {
         },
       ],
       partners: [{ login: "ada", avatar: "", reviewedTheirs: 2, reviewedYours: 0 }],
-      clock: { hours: Array.from({ length: 24 }, () => 0), sampled: 0 },
     }),
   ]) {
     await db.insert(schema.profiles).values({
@@ -188,7 +186,6 @@ describe("Versus", () => {
       ["Rust", 80],
       ["Go", 40],
     ]);
-    expect(di.clock).toBeNull();
     expect(di.achievements.length).toBeGreaterThan(0);
     expect(v.shared).toEqual([]);
     expect(v.between).toEqual({ aReviewedB: 2, bReviewedA: 0 });

@@ -33,10 +33,18 @@ inputs:
       The token that reads the dependencies' repositories on GitHub and
       writes the issue. It needs issues write.
     default: ${{ github.token }}
+  issue:
+    description: >-
+      Whether to write the issue. With false, the watch goes to the job
+      summary only.
+    default: "true"
 outputs:
   flagged:
     description: Whether any dependency is to act on or plan for, true or false.
     value: ${{ steps.deps.outputs.flagged }}
+  count:
+    description: How many dependencies are to act on or plan for.
+    value: ${{ steps.deps.outputs.count }}
   issue:
     description: The number of the issue written, empty when none was.
     value: ${{ steps.issue.outputs.issue }}
@@ -46,6 +54,7 @@ runs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         ref: ${{ github.event.repository.default_branch }}
+        fetch-depth: 0
     - name: Read the dependencies
       id: deps
       shell: bash
@@ -65,21 +74,24 @@ runs:
         else
           run=(npx --yes "commitscape@$VERSION")
         fi
-        args=(deps --format markdown --flagged)
+        args=(deps --format markdown --flagged --json-file "$out/deps.json")
         if [ -n "$FAIL_ON" ]; then
           args+=(--fail-on "$FAIL_ON")
         fi
+        rm -f "$out/deps.json"
         status=0
         "${run[@]}" "${args[@]}" > "$out/deps.md" || status=$?
+        if ! jq -e '.packages | type == "array"' "$out/deps.json" > /dev/null 2>&1; then
+          exit "$(( status == 0 ? 1 : status ))"
+        fi
         if [ "$status" -ne 0 ]; then
-          if ! grep -q '^\*\*Dependency watch\.\*\*' "$out/deps.md"; then
-            exit "$status"
-          fi
           echo "failing=true" >> "$GITHUB_OUTPUT"
         else
           echo "failing=false" >> "$GITHUB_OUTPUT"
         fi
-        if grep -q '^| Dependency |' "$out/deps.md"; then
+        count="$(jq '.packages | length' "$out/deps.json")"
+        echo "count=$count" >> "$GITHUB_OUTPUT"
+        if [ "$count" -gt 0 ]; then
           echo "flagged=true" >> "$GITHUB_OUTPUT"
         else
           echo "flagged=false" >> "$GITHUB_OUTPUT"
@@ -87,6 +99,7 @@ runs:
         cat "$out/deps.md" >> "$GITHUB_STEP_SUMMARY"
     - name: Write the issue
       id: issue
+      if: inputs.issue == 'true'
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.token }}

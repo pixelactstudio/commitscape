@@ -382,6 +382,7 @@ export function RepoIdentity({
   language,
   stars,
   href,
+  ownerHref,
   onSwitch,
 }: {
   owner: string;
@@ -390,15 +391,27 @@ export function RepoIdentity({
   language?: string | null;
   stars?: number | null;
   href?: string;
+  ownerHref?: string;
   onSwitch?: () => void;
 }) {
   return (
     <div className="flex flex-col gap-2 px-1.5">
       <div className="flex items-center justify-between gap-2">
-        <a href={href} className="flex min-w-0 flex-col no-underline">
-          <span className="truncate t-small text-ink-3">{owner}</span>
-          <span className="truncate t-figure-m text-ink">{name}</span>
-        </a>
+        <span className="flex min-w-0 flex-col">
+          {ownerHref ? (
+            <a
+              href={ownerHref}
+              className="truncate t-small text-ink-3 no-underline hover:text-ink hover:underline"
+            >
+              {owner}
+            </a>
+          ) : (
+            <span className="truncate t-small text-ink-3">{owner}</span>
+          )}
+          <a href={href} className="truncate t-figure-m text-ink no-underline">
+            {name}
+          </a>
+        </span>
         {onSwitch && (
           <button
             type="button"

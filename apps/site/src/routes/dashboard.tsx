@@ -118,7 +118,7 @@ function Home() {
   const span = useYouSpan();
   const hydrated = useHydrated();
   const dash = useQuery({ ...dashboardQuery(), enabled: hydrated }).data;
-  const lost = hydrated && dash?.signIn === "lost";
+  const lost = hydrated && dash?.reason === "token_lost";
   return (
     <YouSpace
       title="Home"
@@ -520,8 +520,10 @@ const EVENT: Record<string, { icon: Icon; verb: string; object?: (e: Event) => s
   push: {
     icon: Upload,
     verb: "pushed",
-    object: (e) => `${grouped(e.count ?? 1)} ${e.count === 1 ? "commit" : "commits"}`,
+    object: (e) =>
+      e.count ? `${grouped(e.count)} ${e.count === 1 ? "commit" : "commits"}` : "a new head",
   },
+  first_commit: { icon: UserRound, verb: "made their first commit" },
   pr_opened: { icon: GitPullRequest, verb: "opened", object: (e) => e.title },
   pr_reopened: { icon: GitPullRequest, verb: "reopened", object: (e) => e.title },
   pr_merged: { icon: GitMerge, verb: "merged", object: (e) => e.title },
@@ -606,7 +608,19 @@ function WhatChanged({ login }: { login: string | null }) {
         }
       />
       {events.length === 0 ? (
-        data.accounts.length === 0 ? (
+        data.reason ? (
+          <SectionState
+            kind="error"
+            title="Your repositories could not be listed"
+            text={
+              data.reason === "token_lost"
+                ? "GitHub no longer accepts your sign-in. Sign in again to list them."
+                : "GitHub did not answer. Try again in a few minutes."
+            }
+            minHeight={244}
+            fill
+          />
+        ) : data.accounts.length === 0 ? (
           <SectionState
             icon={GitHubMark}
             title="The GitHub App is not installed yet"
@@ -687,7 +701,16 @@ const PARTNERS = 5;
 
 function Partners({ login }: { login: string }) {
   const { data: profile } = useSuspenseQuery(profileQuery(login));
-  return <PartnerRows partners={profile.partners} you />;
+  const sampled = profile.read.reviewed;
+  return (
+    <div className="flex flex-col gap-3">
+      <PartnerRows partners={profile.partners} you />
+      <p className="m-0 t-small text-ink-3">
+        A sample: up to 50 of your reviews in each repository each year
+        {sampled ? `, and the reviews on your last ${grouped(sampled)} pull requests` : ""}.
+      </p>
+    </div>
+  );
 }
 
 /** Review partners: whose pull requests a person reviewed, and who reviewed theirs, each on a Meter. */

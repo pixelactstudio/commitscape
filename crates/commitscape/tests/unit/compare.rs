@@ -5,6 +5,7 @@ use std::io::Read;
 use std::path::PathBuf;
 
 use super::*;
+use crate::Local;
 
 const ANCHOR: i64 = 1_764_547_200;
 
@@ -21,11 +22,13 @@ fn offline() -> Common {
     Common {
         max_changeset_size: None,
         coupling_support: None,
-        cache_dir: None,
-        cache_key: None,
-        no_cache: true,
-        offline: true,
-        anchor: Some(ANCHOR),
+        local: Local {
+            cache_dir: None,
+            cache_key: None,
+            no_cache: true,
+            offline: true,
+            anchor: Some(ANCHOR),
+        },
     }
 }
 
@@ -50,9 +53,12 @@ fn shape(v: &Value) -> Value {
 }
 
 fn keys(v: &Value) -> Vec<String> {
-    v.as_object()
+    let mut keys: Vec<String> = v
+        .as_object()
         .map(|m| m.keys().cloned().collect())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    keys.sort_unstable();
+    keys
 }
 
 #[test]
@@ -191,9 +197,11 @@ fn the_explanation_says_what_is_uploaded_and_what_github_is_asked() {
     let text = explain(
         &["acme/rockets".into(), "acme/fuel".into()],
         "https://example.com",
+        9,
         Some(&asked),
     );
     assert!(text.contains("No email addresses"), "{text}");
+    assert!(text.contains("works for 9 hours"), "{text}");
     assert!(text.ends_with(&asked), "{text}");
     assert!(asks_github(&[&a], false, false)
         .expect("said")

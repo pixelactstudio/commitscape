@@ -11,7 +11,7 @@ import { deletePerson } from "#/server/posthog-people";
 import { auth, githubTokenOf } from "#/server/auth";
 import { db, reports, siteAnalytics } from "#/server/context";
 import { env } from "#/server/env";
-import { sameOrigin, SiteError } from "#/server/http";
+import { reasonOf, sameOrigin, SiteError } from "#/server/http";
 import { loginOf } from "#/server/logins";
 import { loginFor, profileDeps } from "#/server/viewer";
 
@@ -25,7 +25,7 @@ export const getMe = createServerFn({ method: "GET" }).handler(async () => {
   const who = { login, name: s.user.name, image: s.user.image ?? null };
   const listed = token
     ? await mine(profileDeps(), s.user.id, who, token, env.GITHUB_APP_SLUG).catch((e: unknown) => {
-        if (e instanceof SiteError && e.status === 401) return null;
+        if (e instanceof SiteError && reasonOf(e) === "token_lost") return null;
         throw e;
       })
     : null;

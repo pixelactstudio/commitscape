@@ -9,6 +9,7 @@ export type OrgSort =
   | "status"
   | "maintainers"
   | "bus"
+  | "elephant"
   | "concentration"
   | "gone"
   | "commits"
@@ -23,6 +24,7 @@ export const ORG_SORTS: readonly OrgSort[] = [
   "status",
   "maintainers",
   "bus",
+  "elephant",
   "concentration",
   "gone",
   "commits",
@@ -91,6 +93,8 @@ function keyOf(row: OrgRow, sort: OrgSort): number | string | null {
       return row.vitals ? row.vitals.maintainers.length : null;
     case "bus":
       return row.vitals?.bus_factor ?? null;
+    case "elephant":
+      return row.elephant ?? null;
     case "concentration":
       return concentrationOf(row);
     case "gone":

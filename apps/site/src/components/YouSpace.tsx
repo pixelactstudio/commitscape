@@ -1,10 +1,8 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Button } from "@astryxdesign/core/Button";
 import { useRouteContext, useRouterState } from "@tanstack/react-router";
 import {
   Building2,
-  KeyRound,
   FileCheck2,
   GalleryHorizontalEnd,
   House,
@@ -29,9 +27,10 @@ import {
 } from "@commitscape/ui/shell";
 import { usePin } from "#/lib/pins";
 import { allowanceQuery, dashboardQuery, myOrgsQuery } from "#/lib/queries";
-import { signIn, signOut } from "#/lib/auth-client";
+import { signOut } from "#/lib/auth-client";
 import { useOpenSearch } from "#/components/Frame";
 import { useHydrated } from "#/lib/hydrated";
+import { SignInAgain, useTokenLost } from "#/components/SignInAgain";
 
 function clock(seconds: number): string {
   const d = new Date(seconds * 1000);
@@ -60,42 +59,51 @@ export function YouSpace({
   const { data } = useQuery({ ...dashboardQuery(), enabled: signedIn });
   const { data: orgs } = useQuery({ ...myOrgsQuery(), enabled: signedIn });
   const { data: live } = useQuery({ ...allowanceQuery(), enabled: signedIn });
-  const lost = hydrated && data?.signIn === "lost";
   const login = user?.login ?? null;
-  const me = login ? `/u/${login}` : "/dashboard";
+  const lostHere = useTokenLost();
+  const lost = signedIn && hydrated && (lostHere || data?.reason === "token_lost");
+  const me = login ? `/u/${login}` : null;
   const on = (href: string, exact = true) =>
     exact ? path === href : path === href || path.startsWith(`${href}/`);
   const groups: NavGroupSpec[] = [
     {
       items: [
         { id: "home", icon: House, label: "Home", href: "/dashboard", on: on("/dashboard") },
-        { id: "profile", icon: UserRound, label: "Profile", href: me, on: on(me) },
-        {
-          id: "work",
-          icon: FileCheck2,
-          label: "Proof of Work",
-          href: `${me}/work`,
-          on: on(`${me}/work`, false),
-        },
+        ...(me
+          ? [
+              { id: "profile", icon: UserRound, label: "Profile", href: me, on: on(me) },
+              {
+                id: "work",
+                icon: FileCheck2,
+                label: "Proof of Work",
+                href: `${me}/work`,
+                on: on(`${me}/work`, false),
+              },
+            ]
+          : []),
       ],
     },
     {
       label: "To share",
       items: [
-        {
-          id: "cards",
-          icon: GalleryHorizontalEnd,
-          label: "Cards",
-          href: `${me}/cards`,
-          on: on(`${me}/cards`),
-        },
+        ...(me
+          ? [
+              {
+                id: "cards",
+                icon: GalleryHorizontalEnd,
+                label: "Cards",
+                href: `${me}/cards`,
+                on: on(`${me}/cards`),
+              },
+            ]
+          : []),
         { id: "versus", icon: Swords, label: "Versus", href: "/vs", on: on("/vs", false) },
       ],
     },
   ];
   const pin = usePin();
   const all = hydrated ? (data?.repositories ?? []) : [];
-  const repos = (data?.pins ?? []).flatMap((id) => all.filter((r) => r.id === id));
+  const repos = all.filter((r) => r.pinned);
   const orgList = hydrated && orgs && "orgs" in orgs ? orgs.orgs : [];
   const allowance = hydrated ? (live ?? data?.allowance)?.core : undefined;
   const installed = (data?.accounts.length ?? 0) > 0;
@@ -129,7 +137,7 @@ export function YouSpace({
                   on={on(`/gh/${r.owner}/${r.name}`, false)}
                   progress={r.report === "building" ? (r.progress ?? 0) : null}
                   locked={r.private}
-                  onUnpin={() => pin.mutate({ repo: r.id, pinned: false })}
+                  onUnpin={() => pin.mutate({ owner: r.owner, name: r.name, pinned: false })}
                 />
               ))}
               {installed || !data.install ? (
@@ -181,7 +189,7 @@ export function YouSpace({
               login={login}
               name={user?.name ?? login ?? "You"}
               items={[
-                { id: "profile", label: "Profile", icon: UserRound, href: me },
+                { id: "profile", label: "Profile", icon: UserRound, href: me ?? undefined },
                 { id: "settings", label: "Settings", icon: Settings, href: "/me" },
                 {
                   id: "sign-out",
@@ -210,34 +218,3 @@ export function YouSpace({
   );
 }
 
-function SignInAgain() {
-  const href = useRouterState({ select: (s) => s.location.href });
-  const [busy, setBusy] = useState(false);
-  const again = async () => {
-    setBusy(true);
-    await signOut();
-    if (await signIn(href))
-      globalThis.location.assign(
-        `/sign-in?${new URLSearchParams({ next: href, error: "expired" })}`,
-      );
-  };
-  return (
-    <div
-      role="alert"
-      className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-2 bg-presence-quiet-bg px-4 py-2 text-presence-quiet-ink sm:px-sheet-pad"
-    >
-      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5">
-        <KeyRound size={16} aria-hidden className="shrink-0" />
-        <span className="t-body-m">GitHub no longer accepts your sign-in.</span>
-        <span className="t-body">Sign in again to read your year and what needs you.</span>
-      </span>
-      <Button
-        label={busy ? "Opening GitHub…" : "Sign in again"}
-        variant="primary"
-        size="sm"
-        isDisabled={busy}
-        onClick={() => void again()}
-      />
-    </div>
-  );
-}

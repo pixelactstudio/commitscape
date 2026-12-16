@@ -5,7 +5,8 @@ import { now, randomId, schema, type Db } from "@commitscape/server";
 import { graphql, type GraphQL } from "./graphql";
 import { SiteError } from "./http";
 import { isHidden } from "./people";
-import { TOKEN_LOST, type ProfileDeps, type ProfileViewer } from "./profiles";
+import { TOKEN_LOST } from "#/lib/token-lost";
+import type { ProfileDeps, ProfileViewer } from "./profiles";
 
 const { proofs, profiles } = schema;
 

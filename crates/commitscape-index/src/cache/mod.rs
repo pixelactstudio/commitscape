@@ -352,6 +352,7 @@ fn index_from(head: Head, decoded: format::Decoded) -> Index {
         head_commit: head.head_commit,
         history_truncated: head.history_truncated,
         span: head.span,
+        co_authors: head.co_authors,
     }
 }
 

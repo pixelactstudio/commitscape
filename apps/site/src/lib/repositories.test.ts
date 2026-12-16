@@ -17,6 +17,10 @@ function repo(over: Partial<RepoRow> & { name: string; account: string }): RepoR
     building: false,
     report: "none",
     progress: null,
+    build: null,
+    sources: ["installed"],
+    pinned: false,
+    viewedAt: null,
     ...over,
   };
 }
@@ -49,6 +53,20 @@ describe("groupRepositories", () => {
     ).toEqual(["northwind"]);
     const found = groupRepositories(repos, accounts, "maya", "all", "QUIET");
     expect(found.flatMap((g) => g.repos.map((r) => r.name))).toEqual(["never"]);
+  });
+
+  test("lists repositories the person only opened, committed to or pinned after the accounts", () => {
+    const opened = repo({ name: "react", account: "facebook", sources: ["viewed", "pinned"] });
+    const groups = groupRepositories([...repos, opened], accounts, "maya", "all", "");
+    expect(groups.map((g) => g.title)).toEqual([
+      "maya, your account",
+      "northwind",
+      "Opened, committed to or pinned",
+    ]);
+    expect(groups[2]?.repos.map((r) => r.id)).toEqual(["facebook/react"]);
+    expect(
+      groupRepositories([...repos, opened], accounts, "maya", "maya", "").map((g) => g.account),
+    ).toEqual(["maya"]);
   });
 
   test("leaves out accounts with nothing that matches", () => {

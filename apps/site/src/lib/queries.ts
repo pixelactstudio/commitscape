@@ -8,7 +8,7 @@ import { getBuildProgress, getLookup, getReportHead } from "#/functions/repos";
 import { getMyChoices, getStandings } from "#/functions/standings";
 import { getCardGallery } from "#/functions/cards";
 import { getSharedWork, getWork } from "#/functions/work";
-import { getVersus } from "#/functions/versus";
+import { getVersus, getVersusFull } from "#/functions/versus";
 import { getCompare } from "#/functions/compare";
 import { getMyOrgs, getOrg } from "#/functions/org";
 import { getReported } from "#/functions/reported";
@@ -158,6 +158,13 @@ export const versusQuery = (a: string, b: string) =>
       getVersus({ data: { a, b }, signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]) }),
     staleTime: 5 * 60_000,
     retry: false,
+  });
+
+export const versusFullQuery = (a: string, b: string) =>
+  queryOptions({
+    queryKey: ["versus", a.toLowerCase(), b.toLowerCase(), "full"],
+    queryFn: () => getVersusFull({ data: { a, b } }),
+    staleTime: 5 * 60_000,
   });
 
 export const traitsQuery = (login: string) =>

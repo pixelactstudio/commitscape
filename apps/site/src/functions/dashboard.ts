@@ -3,15 +3,14 @@ import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { auth, githubTokenOf } from "#/server/auth";
 import { db } from "#/server/context";
-import { allowanceOf, dashboardOf } from "#/server/dashboard";
+import { allowanceOf, dashboardOf, pinRepository } from "#/server/dashboard";
 import { engineOf } from "#/server/engine";
 import { needsOf } from "#/server/needs";
-import { reportEntry } from "#/server/repos";
+import { lookup, reportEntry } from "#/server/repos";
 import { env } from "#/server/env";
-import { sameOrigin, SiteError } from "#/server/http";
+import { reasonOf, sameOrigin, SiteError } from "#/server/http";
 import { loginOf } from "#/server/logins";
 import { mine } from "#/server/me";
-import { pinsOf, setPin } from "#/server/pins";
 import { choosePrivate, privateReposOf } from "#/server/private-work";
 import { deps, profileDeps, viewerOf } from "#/server/viewer";
 
@@ -29,40 +28,44 @@ async function signedIn() {
   };
 }
 
-/** The signed-in person's dashboard. */
-export const getDashboard = createServerFn({ method: "GET" }).handler(async () => {
-  const who = await signedIn();
+async function installedOf(who: Awaited<ReturnType<typeof signedIn>>) {
   const empty = {
     user: { login: who.login, name: who.user.name, avatar: who.user.image },
     installations: [],
     install: null,
   };
-  let lost = !who.token;
-  let failed = false;
+  const found: { reason: "token_lost" | "github" | null } = {
+    reason: who.token ? null : "token_lost",
+  };
   const listed = who.token
     ? await mine(profileDeps(), who.userId, who.user, who.token, env.GITHUB_APP_SLUG).catch(
         (e: unknown) => {
-          if (e instanceof SiteError && e.status === 401) lost = true;
-          else failed = true;
+          found.reason =
+            e instanceof SiteError && reasonOf(e) === "token_lost" ? "token_lost" : "github";
           return empty;
         },
       )
     : empty;
+  return { listed, reason: found.reason };
+}
+
+/** The signed-in person's dashboard; `reason` says why their repositories could not be listed: GitHub no longer takes their sign-in (`token_lost`) or GitHub failed (`github`). */
+export const getDashboard = createServerFn({ method: "GET" }).handler(async () => {
+  const who = await signedIn();
+  const { listed, reason } = await installedOf(who);
   return {
+    reason,
     login: who.login,
-    signIn: lost ? ("lost" as const) : ("ok" as const),
-    github: failed ? ("failed" as const) : ("ok" as const),
     accounts: listed.installations.map((i) => ({
       account: i.account,
       manage: i.org
         ? `https://github.com/organizations/${i.account}/settings/installations/${i.id}`
         : `https://github.com/settings/installations/${i.id}`,
     })),
-    pins: await pinsOf(db(), who.userId),
     install: env.GITHUB_APP_SLUG
       ? `https://github.com/apps/${env.GITHUB_APP_SLUG}/installations/new`
       : null,
-    ...(await dashboardOf(profileDeps(), listed, who.token)),
+    ...(await dashboardOf(profileDeps(), listed, who.token, who.userId)),
   };
 });
 
@@ -75,18 +78,24 @@ export const getAllowance = createServerFn({ method: "GET" }).handler(async () =
   return token ? allowanceOf(profileDeps(), token) : null;
 });
 
-/** Pins one of the signed-in person's repositories to their panel, or unpins it; six at most. */
-export const pinRepository = createServerFn({ method: "POST" })
-  .validator(z.object({ repo: z.string().min(3).max(140), pinned: z.boolean() }))
+/** Pins or unpins a repository the signed-in person can open; six at most. */
+export const setPinned = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      owner: z.string().min(1).max(100),
+      repo: z.string().min(1).max(100),
+      pinned: z.boolean(),
+    }),
+  )
   .handler(async ({ data }) => {
     if (!sameOrigin(getRequest(), env.BETTER_AUTH_URL))
       throw new SiteError(403, "Not from this Site.");
     const who = await signedIn();
-    if (!data.pinned) return setPin(db(), who.userId, data.repo, false, []);
-    if (!who.token) throw new SiteError(401, "Sign in again to pin repositories.");
-    const listed = await mine(profileDeps(), who.userId, who.user, who.token, env.GITHUB_APP_SLUG);
-    const theirs = listed.installations.flatMap((i) => i.repositories.map((r) => r.name));
-    return setPin(db(), who.userId, data.repo, true, theirs);
+    const found = await lookup(deps(), viewerOf(getRequest()), data.owner, data.repo);
+    if (found.status === "not_found" || found.status === "private")
+      throw new SiteError(404, "There is no repository by that name you can open.");
+    await pinRepository(db(), who.userId, found.id, data.pinned);
+    return { id: found.id, pinned: data.pinned };
   });
 
 /** Chooses what one of the signed-in person's private repositories shows on their public Profile. */

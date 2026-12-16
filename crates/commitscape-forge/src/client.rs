@@ -5,6 +5,29 @@ use crate::{ForgeError, Remote};
 
 const ENDPOINT: &str = "https://api.github.com/graphql";
 
+const REST: &str = "https://api.github.com";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Page {
+    pub status: u16,
+    pub body: Vec<u8>,
+    pub last: Option<u64>,
+}
+
+/// The number of the last page a `Link` header names (`rel="last"`), if it names one.
+pub fn last_page(link: &str) -> Option<u64> {
+    link.split(',').find_map(|part| {
+        if !part.contains("rel=\"last\"") {
+            return None;
+        }
+        let url = part.split_once('<')?.1.split_once('>')?.0;
+        url.split_once('?')?.1.split('&').find_map(|pair| {
+            let (key, value) = pair.split_once('=')?;
+            (key == "page").then(|| value.parse().ok()).flatten()
+        })
+    })
+}
+
 pub struct GitHubClient {
     token: String,
     agent: ureq::Agent,
@@ -119,6 +142,39 @@ impl GitHubClient {
             .read_to_vec()
             .map_err(|e| ForgeError::Failed(e.to_string()))?;
         read_answer(status, remaining.as_deref(), reset.as_deref(), &bytes)
+    }
+}
+
+impl GitHubClient {
+    /// One GET of GitHub's REST API at `path` (from `/repos/…`) with `accept` as the media type: its status, body and the last page its `Link` header names. A refused token or a spent rate limit is an error; any other status is the caller's to read.
+    pub fn rest(&self, path: &str, accept: &str) -> Result<Page, ForgeError> {
+        let mut response = self
+            .agent
+            .get(&format!("{REST}{path}"))
+            .header("authorization", &format!("bearer {}", self.token))
+            .header("accept", accept)
+            .header("x-github-api-version", "2022-11-28")
+            .call()
+            .map_err(|e| ForgeError::Failed(e.to_string()))?;
+        let header = |name: &str| {
+            response
+                .headers()
+                .get(name)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string)
+        };
+        let remaining = header("x-ratelimit-remaining");
+        let reset = header("x-ratelimit-reset");
+        let last = header("link").as_deref().and_then(last_page);
+        let status = response.status().as_u16();
+        let body = response
+            .body_mut()
+            .read_to_vec()
+            .map_err(|e| ForgeError::Failed(e.to_string()))?;
+        match read_answer(status, remaining.as_deref(), reset.as_deref(), &body) {
+            Err(e @ (ForgeError::BadToken | ForgeError::RateLimited { .. })) => Err(e),
+            _ => Ok(Page { status, body, last }),
+        }
     }
 }
 

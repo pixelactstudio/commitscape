@@ -8,7 +8,15 @@ import {
   type RefObject,
 } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Copy, FileCode2, FolderTree, Folder as FolderIcon, GitBranch } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Crosshair,
+  FileCode2,
+  FolderTree,
+  Folder as FolderIcon,
+  GitBranch,
+} from "lucide-react";
 import { rawPath, type CodeStory, type File as FileData, type Risk } from "@commitscape/data";
 import { cx } from "../sheet/atoms";
 import { Button, Toggle } from "../sheet/controls";
@@ -198,7 +206,7 @@ function FileBar({
   onFiles: () => void;
   filesOpen: boolean;
 }) {
-  const { git, head, tree } = useCode();
+  const { git, head, tree, go } = useCode();
   const file = story?.kind === "file" ? story.file : null;
   const text = !!file;
   const inside = useMemo(() => {
@@ -238,6 +246,15 @@ function FileBar({
         </span>
       )}
       {text && <span aria-hidden className="h-4 w-px bg-rule" />}
+      {folder && path !== "" && (
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={Crosshair}
+          label="Focus Commits, Risk and the Universe on this folder"
+          onClick={() => go({ folder: path.replace(/\/$/, "") }, true)}
+        />
+      )}
       <CopyPath path={path} />
       <Button
         variant="ghost"

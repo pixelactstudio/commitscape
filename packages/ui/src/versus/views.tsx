@@ -67,6 +67,7 @@ type View = {
   winner: Side | "tie" | null;
   format: (n: number) => string;
   form: Form;
+  reading: boolean;
 };
 
 function median(list: number[]): number | null {
@@ -170,7 +171,12 @@ function allForm(view: string, v: VersusFull): Form {
   return { kind: "totals" };
 }
 
-function viewsOf(v: VersusFull, mode: "window" | "all", span: VersusSpan): View[] {
+function viewsOf(
+  v: VersusFull,
+  mode: "window" | "all",
+  span: VersusSpan,
+  reading: boolean,
+): View[] {
   const wa = span !== "all" ? v.people.a.windows?.[span] : undefined;
   const wb = span !== "all" ? v.people.b.windows?.[span] : undefined;
   const windowed = mode === "window" && span !== "all" && wa && wb;
@@ -184,6 +190,7 @@ function viewsOf(v: VersusFull, mode: "window" | "all", span: VersusSpan): View[
     winner: winnerOf({ a: r.a, b: r.b, lowerWins: r.view === "hoursToMerge", winner: r.winner }),
     format: formatOf(r.view, r.a, r.b),
     form: windowed ? windowForm(r.view, v, span) : allForm(r.view, v),
+    reading,
   }));
 }
 
@@ -618,14 +625,22 @@ function Figure({ view, side }: { view: View; side: Side }) {
   return (
     <span
       className={cx("flex items-center gap-1.5", side === "b" && "flex-row-reverse")}
-      title={n === null ? "not known" : undefined}
+      title={n === null && !view.reading ? "not known" : undefined}
     >
       <Swatch colour={SIDE[side].fill} />
       <span
         className="t-figure-m tabular-nums whitespace-nowrap"
         style={{ color: lead ? SIDE[side].ink : "var(--color-text-secondary)" }}
       >
-        {n === null ? "–" : view.format(n)}
+        {n === null ? (
+          view.reading ? (
+            <span className="t-small text-ink-3">Reading</span>
+          ) : (
+            "–"
+          )
+        ) : (
+          view.format(n)
+        )}
       </span>
     </span>
   );
@@ -657,12 +672,20 @@ function Tile({ view, names }: { view: View; names: Record<Side, string> }) {
   );
 }
 
-/** Each view with its own form and its own winner, never a total: the Window's views, or everything GitHub and the read repositories show of them. */
-export function ViewByView({ v, span }: { v: VersusFull; span: VersusSpan }) {
+/** Each view with its own form and its own winner, never a total: the Window's views, or everything GitHub and the read repositories show of them; `reading` says a missing number is still on its way. */
+export function ViewByView({
+  v,
+  span,
+  reading = false,
+}: {
+  v: VersusFull;
+  span: VersusSpan;
+  reading?: boolean;
+}) {
   const windowed = span !== "all" && !!v.people.a.windows && !!v.people.b.windows;
   const [chosen, setChosen] = useState<"window" | "all">("window");
   const mode = windowed ? chosen : "all";
-  const views = viewsOf(v, mode, span);
+  const views = viewsOf(v, mode, span, reading);
   const names = { a: first(v.people.a), b: first(v.people.b) };
   return (
     <Section label="View by view">

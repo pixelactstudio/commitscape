@@ -48,8 +48,8 @@ pub struct ReleaseNotesArgs {
     #[arg(long, value_enum, default_value = "stable")]
     channel: Channel,
 
-    /// Markdown release notes (table prints the same notes), or the whole
-    /// release as JSON.
+    /// Markdown release notes, the release's numbers and lists as a table,
+    /// or the whole release as JSON.
     #[arg(long, value_enum, default_value = "markdown")]
     format: Format,
 
@@ -154,7 +154,18 @@ pub fn run(args: ReleaseNotesArgs) -> anyhow::Result<()> {
             serde_json::to_string_pretty(&serde_json::json!({ "thanks": release.thanks }))?
         ),
         (Format::Markdown | Format::Table, true) => println!("{}", release.thanks),
-        (Format::Markdown | Format::Table, false) => {
+        (Format::Table, false) => {
+            let mut value = serde_json::to_value(&release)?;
+            if let Some(map) = value.as_object_mut() {
+                map.remove("notes");
+                map.remove("thanks");
+            }
+            print!(
+                "{}",
+                crate::format::render(&value, Format::Table, &release.tag)
+            );
+        }
+        (Format::Markdown, false) => {
             if release.commits == 0 {
                 eprintln!(
                     "{} holds no commits since {}",

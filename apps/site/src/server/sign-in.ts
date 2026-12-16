@@ -74,20 +74,53 @@ export function createAuth(config: AuthConfig) {
 
 export type Auth = ReturnType<typeof createAuth>;
 
-/** A person's GitHub user token, refreshed when expired; without request headers it is read by id, as just after sign-in. */
+export type TokenCheck = { api: string; fetcher?: typeof fetch };
+
+const CHECKED_FOR = 5 * 60_000;
+const checked = new Map<string, { token: string; at: number; ok: boolean }>();
+
+async function accepted(check: TokenCheck, userId: string, token: string): Promise<boolean> {
+  const hit = checked.get(userId);
+  if (hit && hit.token === token && Date.now() - hit.at < CHECKED_FOR) return hit.ok;
+  const ok = await (check.fetcher ?? fetch)(`${check.api.replace(/\/$/, "")}/user`, {
+    headers: {
+      authorization: `Bearer ${token}`,
+      accept: "application/vnd.github+json",
+      "user-agent": "commitscape",
+    },
+    signal: AbortSignal.timeout(10_000),
+  }).then(
+    (r) => r.status !== 401,
+    () => true,
+  );
+  checked.delete(userId);
+  checked.set(userId, { token, at: Date.now(), ok });
+  if (checked.size > 10_000) checked.delete(checked.keys().next().value as string);
+  return ok;
+}
+
+/** A person's GitHub user token, refreshed when expired; without request headers it is read by id, as just after sign-in. With `check`, GitHub is asked whether it still takes the token (kept a few minutes); a refused one is refreshed through its refresh token, and null means GitHub takes neither. */
 export async function userTokenOf(
   auth: Auth,
   db: Db,
   userId: string,
   headers?: Headers,
+  check?: TokenCheck,
 ): Promise<string | null> {
   const [linked] = await db
-    .select({ id: schema.account.id })
+    .select({ id: schema.account.id, refresh: schema.account.refreshToken })
     .from(schema.account)
     .where(and(eq(schema.account.userId, userId), eq(schema.account.providerId, "github")));
   if (!linked) return null;
   const answer = await auth.api
     .getAccessToken({ body: { accountId: linked.id, userId }, headers })
     .catch(() => null);
-  return answer?.accessToken ?? null;
+  const token = answer?.accessToken ?? null;
+  if (!token || !check || (await accepted(check, userId, token))) return token;
+  if (!linked.refresh) return null;
+  const renewed = await auth.api
+    .refreshToken({ body: { accountId: linked.id, userId }, headers })
+    .catch(() => null);
+  const fresh = renewed?.accessToken ?? null;
+  return fresh && (await accepted(check, userId, fresh)) ? fresh : null;
 }

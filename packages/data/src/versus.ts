@@ -66,7 +66,6 @@ export type VersusPerson = {
     issues: number;
   }[];
   languages: { name: string; colour: string | null; commits: number }[];
-  clock: { hours: number[]; sampled: number } | null;
   archetypes: Archetype[];
   achievements: Achievement[];
   repositories: number;

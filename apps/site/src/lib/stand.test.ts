@@ -57,7 +57,11 @@ const installed = (
     building: report === "building" || report === "queued",
     report,
     progress,
+    build: null,
     account: owner,
+    sources: ["installed"],
+    pinned: false,
+    viewedAt: null,
   };
 };
 

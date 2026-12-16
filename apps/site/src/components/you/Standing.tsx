@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Play, UserRound } from "lucide-react";
-import { VIEWS, type Place, type View } from "@commitscape/data";
+import { STATUS_WORDS, VIEWS, type Place, type View } from "@commitscape/data";
 import { compact, grouped } from "@commitscape/ui";
 import {
   Button,
@@ -229,10 +229,14 @@ function Row({ repo: stand, login, you }: { repo: StandRow; login: string; you: 
                 <span
                   className={cx(
                     "t-small",
-                    v.id === "surviving" && counting ? "text-ink-3" : "text-ink-4",
+                    row?.statuses?.[v.id] === "reading" ? "text-ink-3" : "text-ink-4",
                   )}
                 >
-                  {v.id === "surviving" && counting ? "Counting" : "Not counted"}
+                  {v.id === "surviving" && counting
+                    ? "Counting"
+                    : row?.statuses
+                      ? STATUS_WORDS[row.statuses[v.id]]
+                      : "Not read yet"}
                 </span>
               )}
             </Cell>

@@ -405,18 +405,6 @@ pub fn roles_of(a: &Analysis<'_>, id: AuthorId) -> Vec<RoleCount> {
     out
 }
 
-/// The offset from UTC a person's commits in the Window used most.
-pub fn offset_of(a: &Analysis<'_>, id: AuthorId) -> Option<i32> {
-    let index = a.index();
-    let mut by: HashMap<i16, u32> = HashMap::new();
-    for c in non_merge(a).filter(|c| index.author_of(c) == Some(id)) {
-        *by.entry(c.offset_minutes).or_default() += 1;
-    }
-    by.into_iter()
-        .max_by(|x, y| x.1.cmp(&y.1).then(y.0.cmp(&x.0)))
-        .map(|(m, _)| i32::from(m))
-}
-
 #[derive(Default, Clone, Copy)]
 struct Tally {
     count: u32,
@@ -445,27 +433,18 @@ impl Tally {
     }
 }
 
-const HABITS: [&str; 6] = ["early", "late", "weekends", "tests", "fixes", "docs"];
+const HABITS: [&str; 3] = ["tests", "fixes", "docs"];
 
-/// What sets a person's work in the Window apart, each with its rule's count and the same share over everyone's commits (Bots left out): days begun before 09:00, commits between 22:00 and 05:00 and on weekends on their own clock, code commits that also change a test, fixes, and commits that change docs.
+/// What sets a person's work in the Window apart, each with its rule's count and the same share over everyone's commits (Bots left out): code commits that also change a test, fixes, and commits that change docs.
 pub fn habits(a: &Analysis<'_>, id: AuthorId) -> Vec<Habit> {
     let index = a.index();
     let mut roles = Roles::new(index);
-    let mut theirs = [Tally::default(); 6];
-    let mut all = [Tally::default(); 6];
-    let mut first_hour: HashMap<(AuthorId, i64), i64> = HashMap::new();
+    let mut theirs = [Tally::default(); 3];
+    let mut all = [Tally::default(); 3];
     for c in non_merge(a) {
         let Some(p) = a.person_of(c) else {
             continue;
         };
-        let clock = c.author_clock();
-        let seconds = clock.rem_euclid(DAY);
-        let hour = seconds / 3600;
-        let weekday = (clock.div_euclid(DAY) + 3).rem_euclid(7);
-        let e = first_hour
-            .entry((p, clock.div_euclid(DAY)))
-            .or_insert(seconds);
-        *e = (*e).min(seconds);
         let mut code = false;
         let mut test = false;
         let mut docs = false;
@@ -479,9 +458,6 @@ pub fn habits(a: &Analysis<'_>, id: AuthorId) -> Vec<Habit> {
         }
         let fix = Work::of(here.into_iter(), c.kind) == Work::Fix;
         let t = [
-            Tally::default(),
-            Tally::one(!(5..22).contains(&hour)),
-            Tally::one(weekday >= 5),
             if code {
                 Tally::one(test)
             } else {
@@ -495,15 +471,6 @@ pub fn habits(a: &Analysis<'_>, id: AuthorId) -> Vec<Habit> {
             if p == id {
                 mine.join(x);
             }
-        }
-    }
-    for ((p, _), seconds) in first_hour {
-        let early = Tally::one(seconds < 9 * 3600);
-        if let Some(e) = all.first_mut() {
-            e.join(early);
-        }
-        if let Some(mine) = theirs.first_mut().filter(|_| p == id) {
-            mine.join(early);
         }
     }
     HABITS

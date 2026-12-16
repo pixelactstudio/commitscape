@@ -4,6 +4,7 @@ import type {
   CodeBlame,
   CodeLog,
   CodeStory,
+  CommitDetail,
   FolderLast,
   GitBranchDetail,
   GitBranchInsight,
@@ -23,6 +24,13 @@ import type {
   PullStatsAsk,
   PullWaiting,
   GitConflictsAcross,
+  IssueAsk,
+  IssueDetail,
+  IssueList,
+  IssueStats,
+  FileReviewers,
+  ReviewedFiles,
+  PullCycle,
 } from "@commitscape/data";
 
 export interface GitSource {
@@ -36,6 +44,7 @@ export interface GitSource {
   lastIn(path: string): Promise<FolderLast>;
   story(path: string): Promise<CodeStory>;
   log(path: string, page: number): Promise<CodeLog>;
+  commit(sha: string): Promise<CommitDetail>;
   blame(path: string): Promise<CodeBlame>;
   branches(): Promise<GitBranches>;
   branch(index: number): Promise<GitBranchDetail>;
@@ -49,6 +58,12 @@ export interface GitSource {
   pullInsight(number: number): Promise<PullInsight>;
   pullWaiting?(): Promise<PullWaiting>;
   pullGit(number: number): Promise<GitPull>;
+  issues?(ask: IssueAsk): Promise<IssueList>;
+  issueStats?(ask: IssueAsk): Promise<IssueStats>;
+  issue?(number: number): Promise<IssueDetail>;
+  fileReviewers?(path: string): Promise<FileReviewers>;
+  reviewedFiles?(login: string): Promise<ReviewedFiles>;
+  pullCycle?(ask: PullStatsAsk): Promise<PullCycle>;
   conversation(number: number): ReactNode;
   rawUrl(sha: string): string;
   href(change: Partial<Route>): string;

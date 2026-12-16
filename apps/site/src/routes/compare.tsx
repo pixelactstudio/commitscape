@@ -25,6 +25,7 @@ import { Section } from "#/components/Boundary";
 import { YouSpace } from "#/components/YouSpace";
 import { YouWindow } from "#/components/YouWindow";
 import { useYouSpan, youSearch, type YouSpan } from "#/lib/you-span";
+import { getPullCycle } from "#/functions/pulls";
 import { startBuild } from "#/functions/repos";
 import { comparedNames, reposOf, reposText } from "#/lib/compare";
 import { useLookupSource, type Item } from "#/lib/lookup";
@@ -217,6 +218,9 @@ function Compared({ names, span }: { names: string[]; span: YouSpan }) {
       name: `${l.owner}/${l.name}`,
       lookup: l,
       source: head ? siteSource(l.owner, l.name, head.at, head.meta, head.ranges) : null,
+      cycle: l.report
+        ? () => getPullCycle({ data: { owner: l.owner, repo: l.name, window: "1y" } })
+        : undefined,
     };
   });
   return <CompareView entries={entries} span={span} />;

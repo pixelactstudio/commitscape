@@ -3,12 +3,9 @@ import { useSuspenseQueries } from "@tanstack/react-query";
 import {
   ArrowLeft,
   BookOpen,
-  CalendarOff,
   Check,
   FlaskConical,
   Flame,
-  Moon,
-  Sunrise,
   Swords,
   User,
   Wrench,
@@ -48,27 +45,19 @@ import { roleTone } from "../sheet/tones";
 import { Calendar } from "../story/Calendar";
 import { useIsYou, useRepo } from "../story/context";
 import { OneLine, Readings, ShareList, type ShareItem } from "../story/parts";
-import {
-  ago,
-  median,
-  offsetWords,
-  points,
-  shortDay,
-  span,
-  WEEKDAY_NAMES,
-  longestRun,
-} from "../story/time";
-import { WeekGrid } from "../story/Week";
+import { ago, median, points, shortDay, span, longestRun } from "../story/time";
+import * as to from "../to";
+import { FilesTheyReview, PersonLinks, TheirFiles, WorksWith } from "./PersonLinks";
 import { type ScreenProps } from "./props";
 import { useReload } from "./reload";
 
-type Plus = Maybe<Data, "kinds" | "roles" | "offset" | "habits">;
+type Plus = Maybe<Data, "kinds" | "roles" | "habits">;
 
 const DAY = 86_400;
 
 const YEAR_DAYS = 371;
 
-/** One person in full: who they are and five facts, their year a square a day, their week, what sets their work apart, the Areas they work in and what they hold, what it would mean if they left, what they commit and the identities joined into them. */
+/** One person in full: who they are and five facts, their year a square a day, what sets their work apart, the Areas they work in and what they hold, what it would mean if they left, what they commit and the identities joined into them. */
 export function Person({ params, go, meta, id }: ScreenProps & { id: number }) {
   const source = useSource();
   const stale = useContext(StaleContext);
@@ -141,10 +130,6 @@ export function Person({ params, go, meta, id }: ScreenProps & { id: number }) {
       <RuleH />
       <Year p={p} overview={overview.data} few={few} />
       <Section>
-        <Col w={520}>
-          <Week p={p} />
-        </Col>
-        <RuleV />
         <Col>
           <Traits p={p} few={few} />
         </Col>
@@ -157,6 +142,16 @@ export function Person({ params, go, meta, id }: ScreenProps & { id: number }) {
         <Col className="gap-8">
           <Holds risk={risk.data} onRisk={() => go({ screen: "risk", id: undefined })} />
           {!few && <IfLeft risk={risk.data} />}
+        </Col>
+      </Section>
+      <Section>
+        <Col>
+          <TheirFiles work={p.work} />
+          <FilesTheyReview login={p.person.login} />
+        </Col>
+        <RuleV />
+        <Col>
+          <WorksWith people={p.works_with ?? []} />
         </Col>
       </Section>
       <Section last>
@@ -198,7 +193,6 @@ function Head({
   const login = p.person.login;
   const viewer = repo?.viewer ?? null;
   const last = p.last_commit;
-  const local = last !== null ? new Date((last + (p.offset ?? 0) * 60) * 1000) : null;
   const identities = p.addresses.length > 0 ? p.addresses.length : (r?.identities ?? 1);
   const how = p.traits.includes("same_account")
     ? "merged by GitHub account"
@@ -235,6 +229,7 @@ function Head({
           </div>
         </div>
         <span className="flex items-center gap-2">
+          <PersonLinks id={p.person.id} login={login} />
           {login && viewer && !you && (
             <Button variant="ghost" icon={Swords} href={`/vs/${viewer}/${login}`}>
               Versus you
@@ -271,9 +266,6 @@ function Head({
             key: "last",
             label: "Last commit",
             value: last !== null ? ago(last, anchor).replace(/^./, (c) => c.toUpperCase()) : "–",
-            sub: local
-              ? `${WEEKDAY_NAMES[(local.getUTCDay() + 6) % 7]} at ${String(local.getUTCHours()).padStart(2, "0")}:${String(local.getUTCMinutes()).padStart(2, "0")}${p.offset !== undefined && p.offset !== null ? ", their time" : " UTC"}`
-              : undefined,
           },
           {
             key: "ids",
@@ -340,6 +332,15 @@ function Year({
                   ? `${shortDay(run.from * DAY)}–${shortDay((run.from + run.days - 1) * DAY)}`
                   : undefined,
             },
+            ...(r?.co_authored
+              ? [
+                  {
+                    label: "Co-authored",
+                    value: grouped(r.co_authored),
+                    aux: "counted in their commits; the lines stay with each author",
+                  },
+                ]
+              : []),
             ...(r && r.lines_added !== null
               ? [
                   { label: "Lines added", value: compact(r.lines_added) },
@@ -401,40 +402,8 @@ function Year({
   );
 }
 
-function Week({ p }: { p: Plus }) {
-  const total = p.week.flat().reduce((a, b) => a + b, 0);
-  return (
-    <div className="flex flex-col gap-5">
-      <SecHead
-        title="Their week"
-        sub={`Their commits at the hour they made them, on their own clock${p.offset !== undefined && p.offset !== null ? `, ${offsetWords(p.offset)}` : ""}.`}
-      />
-      {total === 0 ? (
-        <SectionState title="No commits in this Window" minHeight={200} />
-      ) : (
-        <WeekGrid week={p.week} label="Their commits by weekday and hour" cell={18} inline />
-      )}
-    </div>
-  );
-}
-
 const HABITS: Record<string, { title: (high: boolean) => string; rule: string; icon: LucideIcon }> =
   {
-    early: {
-      title: () => "Starts early",
-      rule: "Days whose first commit is before 09:00 on their clock",
-      icon: Sunrise,
-    },
-    late: {
-      title: () => "Night owl",
-      rule: "Commits between 22:00 and 05:00 on their clock",
-      icon: Moon,
-    },
-    weekends: {
-      title: (high) => (high ? "Works weekends" : "Weekends off"),
-      rule: "Commits on Saturday or Sunday",
-      icon: CalendarOff,
-    },
     tests: {
       title: () => "Tests with the code",
       rule: "Code commits that also change a test",
@@ -572,7 +541,7 @@ function Areas({ p, risk, loading }: { p: Plus; risk: RiskPerson | null; loading
             {shown.map((f) => (
               <Tr key={f.folder} small>
                 <Cell w={150}>
-                  <AreaCell path={f.folder} />
+                  <AreaCell path={f.folder} to={to.folder(f.folder)} />
                 </Cell>
                 <Cell grow>
                   <span
@@ -643,7 +612,7 @@ function Holds({ risk, onRisk }: { risk: RiskPerson | null; onRisk: () => void }
               it.kind === "hot" ? (
                 <Tr key={it.key} small>
                   <Cell grow>
-                    <FileCell path={it.h.path} />
+                    <FileCell path={it.h.path} to={to.file(it.h.path)} />
                   </Cell>
                   <span className="flex items-center gap-1.5 t-small text-ink-2">
                     <Flame size={13} aria-hidden className="text-ink-3" />
@@ -656,7 +625,7 @@ function Holds({ risk, onRisk }: { risk: RiskPerson | null; onRisk: () => void }
               ) : (
                 <Tr key={it.key} small>
                   <Cell grow>
-                    <AreaCell path={it.f.folder} />
+                    <AreaCell path={it.f.folder} to={to.folder(it.f.folder)} />
                   </Cell>
                   <Badge tone="active">Island</Badge>
                   <Cell w={40} num className="t-body font-medium text-ink">

@@ -63,7 +63,6 @@ function profile(scope: Profile["scope"], repositories: ProfileRepo[]): Profile 
     partners: [],
     prs: [],
     read: { prs: 0, prsTotal: 0, requests: 0, complete: true },
-    clock: null,
   };
 }
 

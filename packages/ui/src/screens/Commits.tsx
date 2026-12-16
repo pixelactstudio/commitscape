@@ -1,3 +1,5 @@
+import { EntityLink } from "../kit/link";
+import * as to from "../to";
 import { useCallback, useMemo, useState } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
@@ -15,6 +17,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
 import {
   pullOf,
+  releasePage,
   TOP_MAX,
   UNKNOWN_PERSON,
   type Activity,
@@ -28,7 +31,7 @@ import {
 import { useLazyData, useSource } from "../data";
 import { useGitOptional } from "../git/source";
 import { compact, grouped, many, WINDOW_WORDS, within } from "../format";
-import { NO_DRILL, type Route } from "../route";
+import { focusOf, NO_DRILL, type Route } from "../route";
 import { Avatar, Badge, cx, Swatch } from "../sheet/atoms";
 import { Button, MoreLink, Segmented } from "../sheet/controls";
 import { FilterField, FilterSelect } from "../sheet/filters";
@@ -49,6 +52,7 @@ import {
   type StreamItem,
   type Tag,
 } from "../commits/stream";
+import { ReleasedIn } from "../pulls/ReleasedIn";
 import { UNRELEASED } from "../releases/picker";
 import type { ScreenProps } from "./props";
 
@@ -85,12 +89,14 @@ export function Commits({ meta, route, params, go }: ScreenProps) {
     hour: route.hour,
     merges: route.merges === "out" ? 0 : undefined,
     mainline: route.branches === "all" ? undefined : 1,
-    under: route.under,
+    under: route.under ?? focusOf(route).folder,
     limit: PAGE,
   };
+  const release = route.tag ? { tag: route.tag, base: route.base } : null;
   const pages = useInfiniteQuery({
-    queryKey: ["commits", source.id, query],
-    queryFn: ({ pageParam }: { pageParam: string | undefined }) => source.commits(query, pageParam),
+    queryKey: ["commits", source.id, release ?? query],
+    queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
+      release ? releasePage(source, release, pageParam) : source.commits(query, pageParam),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last: CommitPage) => last.next ?? undefined,
     placeholderData: keepPreviousData,
@@ -157,8 +163,10 @@ export function Commits({ meta, route, params, go }: ScreenProps) {
     route.until !== undefined ||
     route.weekday !== undefined ||
     route.hour !== undefined ||
-    !!route.under;
-  const clear = () => go({ ...NO_DRILL, person: undefined, q: undefined }, true);
+    !!route.under ||
+    !!route.tag;
+  const clear = () =>
+    go({ ...NO_DRILL, person: undefined, q: undefined, tag: undefined, base: undefined }, true);
   const total = first?.total ?? rows.length;
   const today = Math.floor(meta.anchor / DAY);
   const unreleased = releases.data?.unreleased;
@@ -184,6 +192,22 @@ export function Commits({ meta, route, params, go }: ScreenProps) {
         aria-label="Commit List"
         className="flex w-full flex-col gap-3 px-4 pt-5 pb-8 sm:px-sheet-pad"
       >
+        {route.tag && (
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              trailing={X}
+              onClick={() => go({ tag: undefined, base: undefined }, true)}
+            >
+              {`Released in ${route.tag}${route.base ? ` since ${route.base}` : ""}`}
+            </Button>
+            {first && (
+              <span className="t-small text-ink-3">
+                {many(first.total ?? 0, "commit", "commits")}, Merge Commits left out
+              </span>
+            )}
+          </div>
+        )}
         <Toolbar
           route={route}
           go={go}
@@ -775,6 +799,7 @@ function Commit({
   const landed = landedDay(row);
   const short = row.sha.slice(0, 7);
   const bot = !!who?.login?.endsWith("[bot]");
+  const [seen, setSeen] = useState(false);
   const name =
     who && who.id !== UNKNOWN_PERSON
       ? bot
@@ -788,7 +813,12 @@ function Commit({
     </span>
   );
   return (
-    <div data-commit className="row-hover flex min-h-14 items-stretch gap-3 rounded-lg px-2">
+    <div
+      data-commit
+      className="row-hover flex min-h-14 items-stretch gap-3 rounded-lg px-2"
+      onPointerEnter={() => setSeen(true)}
+      onFocus={() => setSeen(true)}
+    >
       <span className="hidden w-9 shrink-0 pt-[11px] t-small text-ink-3 tabular-nums sm:block">
         {clock(row.landed, row.offset)}
       </span>
@@ -841,6 +871,11 @@ function Commit({
             <span className="t-small-m text-ink-2">{k.label}</span>
           )}
           {row.scope && !row.merge && <span className="t-mono text-ink-3">{row.scope}</span>}
+          {row.mainline && !row.merge && (
+            <span className="t-small">
+              <ReleasedIn sha={row.sha} merged={seen} />
+            </span>
+          )}
           {written !== landed && (
             <span
               className="inline-flex items-center gap-1 t-small text-ink-3"
@@ -872,7 +907,9 @@ function Commit({
         </span>
       )}
       <span className="hidden w-12 shrink-0 items-center justify-end t-small text-ink-3 tabular-nums lg:flex">
-        {many(row.files, "file", "files")}
+        <EntityLink to={to.commit(row.sha)} title="Open this commit">
+          {many(row.files, "file", "files")}
+        </EntityLink>
       </span>
       <Lines added={row.added} removed={row.removed} />
       <span className="hidden w-[58px] shrink-0 items-center justify-end sm:flex">

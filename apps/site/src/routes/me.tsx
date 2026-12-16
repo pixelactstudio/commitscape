@@ -581,7 +581,7 @@ function Repositories({
   const { data: dashboard } = useQuery(dashboardQuery());
   const repos = installations.reduce((n, i) => n + i.repositories.length, 0);
   const accounts = installations.length;
-  const pinned = dashboard?.pins?.length ?? 0;
+  const pinned = dashboard?.repositories.filter((r) => r.pinned).length ?? 0;
   return (
     <Group
       id="repositories"

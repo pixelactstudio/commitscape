@@ -788,6 +788,11 @@ impl Registries {
         }
     }
 
+    /// One JSON document from a public service that needs no token, such as OpenSSF Scorecard or deps.dev; `name` says what was asked, for a 404.
+    pub fn json(&self, name: &str, url: &str) -> Result<Vec<u8>, RegistryError> {
+        self.get(name, url, Some("application/json"))
+    }
+
     fn get(&self, name: &str, url: &str, accept: Option<&str>) -> Result<Vec<u8>, RegistryError> {
         let (body, gzipped) = self.fetch(name, url, accept)?;
         if !gzipped {

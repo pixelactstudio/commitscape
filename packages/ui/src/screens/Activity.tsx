@@ -1,15 +1,15 @@
 import { useContext, useState } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Tag } from "lucide-react";
-import type { Activity as Data, CommitSizes, Person } from "@commitscape/data";
+import type { Activity as Data, CommitSizes } from "@commitscape/data";
 import { BrushNote } from "../charts/Brush";
 import { useZoom } from "../charts/zoom";
 import { Donut } from "../charts/Donut";
 import { Tooltip } from "../charts/Tip";
 import { useTip } from "../charts/tip";
-import { dataQuery, StaleContext, useLazyData, useSource } from "../data";
+import { dataQuery, StaleContext, useSource } from "../data";
 import { compact, grouped } from "../format";
-import { LoginsContext } from "../help";
+import { activityAsked } from "../route";
 import { Delta, Legend, ScopeTag, Swatch, cx } from "../sheet/atoms";
 import { Segmented } from "../sheet/controls";
 import {
@@ -31,7 +31,6 @@ import { Meter, Spark } from "../sheet/marks";
 import { SectionState, Skel, SkelBars, SkelLedger, SkelRows } from "../sheet/states";
 import { fill, STEP } from "../sheet/tones";
 import { Columns, type Column, type Diamond } from "../story/Columns";
-import { useRepo } from "../story/context";
 import { kindColour, kindKey, kindWord, type Maybe } from "../story/kinds";
 import { OneLine } from "../story/parts";
 import {
@@ -55,7 +54,9 @@ export function Activity({ params, route, go }: ScreenProps) {
   const source = useSource();
   const stale = useContext(StaleContext);
   const reload = useReload();
-  const q = useSuspenseQuery(dataQuery<Data>(source, "/api/activity", params));
+  const q = useSuspenseQuery(
+    dataQuery<Data>(source, "/api/activity", activityAsked(route, params)),
+  );
   const a = q.data.data as Plus | null;
   if (!a)
     return (
@@ -78,16 +79,18 @@ export function Activity({ params, route, go }: ScreenProps) {
         total={total}
         onWeek={(since, until) => open.commits({ since, until })}
       />
-      <Section>
-        <Col w={760}>
-          <Rhythm a={a} params={params} />
-        </Col>
-        <RuleV />
-        <Col>
-          <WeekSays a={a} />
-          <Clocks a={a} />
-        </Col>
-      </Section>
+      {a.week.length > 0 && (
+        <Section>
+          <Col w={760}>
+            <Rhythm a={a} />
+          </Col>
+          <RuleV />
+          <Col>
+            <WeekSays a={a} />
+            <Clocks a={a} />
+          </Col>
+        </Section>
+      )}
       <Section>
         <Kinds a={a} onKind={(kind) => open.commits({ kind })} />
       </Section>
@@ -443,45 +446,18 @@ function Weeks({
   );
 }
 
-function Rhythm({ a, params }: { a: Plus; params: ScreenProps["params"] }) {
-  const repo = useRepo();
-  const logins = useContext(LoginsContext);
-  const [who, setWho] = useState<"all" | "you">("all");
-  const viewer = repo?.viewer?.toLowerCase() ?? null;
-  const youId = viewer
-    ? ([...logins].find(([, l]) => l.toLowerCase() === viewer)?.[0] ?? null)
-    : null;
-  const mine = useLazyData<Person>(who === "you" && youId !== null ? "/api/person" : null, {
-    ...params,
-    id: youId ?? undefined,
-  });
-  const week = who === "you" ? mine.data?.week : a.week;
+function Rhythm({ a }: { a: Plus }) {
   const total = a.week.flat().reduce((s, n) => s + n, 0);
   return (
     <div className="flex flex-col gap-5">
       <SecHead
         title="Week rhythm"
         sub="Every commit at the hour its author made it, on the author's own clock."
-        right={
-          youId !== null ? (
-            <Segmented
-              label="Whose week"
-              value={who}
-              onChange={setWho}
-              options={[
-                { value: "all", label: "Everyone" },
-                { value: "you", label: "You" },
-              ]}
-            />
-          ) : undefined
-        }
       />
       {total === 0 ? (
         <SectionState title="No commits in this Window" minHeight={260} />
-      ) : week ? (
-        <WeekGrid week={week} label="Commits by weekday and hour" cell={28} />
       ) : (
-        <Skel h={300} />
+        <WeekGrid week={a.week} label="Commits by weekday and hour" cell={28} />
       )}
     </div>
   );
