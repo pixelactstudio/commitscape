@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
+from types import SimpleNamespace
 
 STABLE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 MAIN_STABLE = re.compile(r"^v?\d+\.\d+\.\d+$")
@@ -500,7 +501,7 @@ def check_person_activity(r, a, h):
     mine = [c for c in h.within(window_from(a, "1y"), a.anchor) if c.email.lower() in emails]
     total = sum(sum(day) for day in act["days"])
     r.check(f"activity 1y, Focus on {name}: commits = git log --no-merges --use-mailmap --author for every name, email and GitHub noreply login they used ({len(emails)} emails)", len(mine), total)
-    r.check("activity 1y, Focus on one person: commits = their People row", top["commits"], total)
+    r.check("activity 1y, Focus on one person: commits = the commits their People row says they authored", top["commits"] - top.get("co_authored", 0), total)
 
 
 def check_file(r, a, h, lines):
@@ -705,16 +706,21 @@ def check_risk(r, a, h, label):
 
 
 def check_vitals(r, a, h, vitals, people_all):
-    people = People(h.commits)
+    trailers = co_authors_by_commit(a.repo)
+    named = [(c, SimpleNamespace(name=n, email=e, bot=False)) for c in h.within(None, a.anchor) for n, e in trailers.get(c.sha, []) if not is_bot(n, e)]
+    people = People(h.commits + [co for _, co in named])
     humans = [c for c in h.within(None, a.anchor) if not c.bot]
     last = {}
     for c in humans:
         p = people.of(c)
         last[p] = max(last.get(p, 0), c.ct)
+    for c, co in named:
+        p = people.of(co)
+        last[p] = max(last.get(p, 0), c.ct)
     active = sum(1 for t in last.values() if a.anchor - t <= ACTIVE_DAYS * DAY)
     if people_all is not None:
         months = people_all["flow"]["months"]
-        r.check("vitals: Active people = people (joined as commitscape joins them) with a non-merge commit in the last 180 days", active, months[-1]["active"] if months else 0)
+        r.check("vitals: Active people = people (joined as commitscape joins them) with a non-merge commit they authored or co-authored in the last 180 days", active, months[-1]["active"] if months else 0)
     if vitals is None:
         return
     quarter = {}
