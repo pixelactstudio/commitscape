@@ -218,8 +218,8 @@ fn several_people_leaving_leave_the_areas_and_files_only_they_hold_actively() {
     use super::risk;
     use super::scripted::DAN;
     let index = Script::new()
-        .commits(3, 30, ANN, &["src/a.rs"])
-        .commits(3, 20, BOB, &["src/b.rs"])
+        .commits(6, 30, ANN, &["src/a.rs"])
+        .commits(5, 20, BOB, &["src/b.rs"])
         .commit(15, BOB, &["src/a.rs"])
         .commits(2, 10, CAT, &["lib/c.rs"])
         .commits(2, 400, DAN, &["old/d.rs"])

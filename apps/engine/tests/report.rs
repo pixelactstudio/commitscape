@@ -38,14 +38,9 @@ async fn compare(fixture: &str) {
     let key = format!("packs/report/{fixture}.pack");
     let served = common::serve(&[(&key, &read.pack())]).await;
     let data = written["data"].as_object().unwrap();
-    for path in UNWINDOWED
-        .iter()
-        .filter(|p| {
-            **p != releases::PATH
-                && **p != releases::RELEASED_PATH
-                && **p != releases::COMMITS_PATH
-        })
-    {
+    for path in UNWINDOWED.iter().filter(|p| {
+        **p != releases::PATH && **p != releases::RELEASED_PATH && **p != releases::COMMITS_PATH
+    }) {
         assert!(
             data.contains_key(&format!("{path}?")),
             "{fixture}: the Report has no {path}?"
