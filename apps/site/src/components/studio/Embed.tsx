@@ -59,9 +59,11 @@ export function Embed({
         <Button variant="primary" icon={Copy} onClick={copy} className="flex-1">
           Copy {WORDS[format]}
         </Button>
-        <Button icon={Download} href={cardSrc(choice.url, "png", mode, query)} external>
-          PNG
-        </Button>
+        {!choice.svgOnly && (
+          <Button icon={Download} href={cardSrc(choice.url, "png", mode, query)} external>
+            PNG
+          </Button>
+        )}
       </div>
       <span className="t-small text-ink-3 text-pretty">
         {format === "html" ? "GitHub shows the dark Card to readers in dark mode. " : ""}Embeds are

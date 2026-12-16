@@ -19,7 +19,7 @@ pub const ANSWERS: &[(&str, &str)] = &[
     ),
     (
         "/api/activity",
-        "when the work happens, Commit Kinds and scopes",
+        "when the work happens, Commit Kinds and scopes (person=N for one person)",
     ),
     ("/api/people", "everyone with commits in the Window"),
     ("/api/person", "one person (id=N)"),
@@ -209,8 +209,21 @@ pub fn whole(r: &Report, path: &str, asked: &Asked) -> Option<Value> {
         return sections::answer(&input, &Fresh, path, asked);
     }
     let (label, window) = sections::window_of(r.anchor, asked)?;
-    let a = Analysis::on(&r.index, &r.mainline, window, r.options);
     let cx = input.context(&label);
+    if path == "/api/activity" {
+        if let Some(person) = asked.get("person") {
+            let id = person.trim().parse::<u32>().ok()?;
+            return value(api::Activity::of_person(
+                &r.index,
+                &r.mainline,
+                window,
+                r.options,
+                &cx,
+                commitscape_core::AuthorId(id),
+            ));
+        }
+    }
+    let a = Analysis::on(&r.index, &r.mainline, window, r.options);
     let shared = api::Shared::of(&a);
     match path {
         "/api/overview" => value(api::Overview::of(&a, &cx, &shared)),

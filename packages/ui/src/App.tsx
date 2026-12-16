@@ -75,6 +75,7 @@ export type Extras = Partial<Record<Screen, ReactNode>>;
 export type WorkspaceSlots = {
   label: string;
   owner: string;
+  ownerHref?: string;
   name: string;
   visibility?: string | null;
   language?: string | null;
@@ -379,6 +380,7 @@ export function Workspace({
       identity={
         <RepoIdentity
           owner={slots.owner}
+          ownerHref={slots.ownerHref}
           name={slots.name}
           visibility={slots.visibility}
           language={slots.language}

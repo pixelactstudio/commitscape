@@ -41,6 +41,7 @@ const ASKED: [&str; 22] = [
     "sha",
     "owners",
     "owners_path",
+    "person",
 ];
 
 pub const TOP_MAX: f64 = lists::TOP_MAX as f64;

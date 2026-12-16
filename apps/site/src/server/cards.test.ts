@@ -1,14 +1,17 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { Resvg } from "@resvg/resvg-js";
+import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import type { Profile } from "@commitscape/data";
-import { now, schema } from "@commitscape/server";
+import { now, reportPrefix, schema, storeReport } from "@commitscape/server";
 import { CARDS, DEFAULT_STYLE } from "@commitscape/ui";
 import { renderCard } from "@commitscape/ui/cards/render";
 import {
   ACHIEVEMENT,
+  ACTIVITY,
   ARCHETYPE,
   HALL,
   PROFILE,
@@ -16,7 +19,7 @@ import {
   VERSUS,
 } from "../../../../packages/ui/src/cards/fixture";
 import { testDeps } from "#/test/deps";
-import { CARD_FOR, cardImage, profileCardData, type CardDeps } from "./cards";
+import { CARD_FOR, cardImage, profileCardData, repoActivityData, type CardDeps } from "./cards";
 import { saveChoices } from "./people";
 
 const { profiles } = schema;
@@ -207,6 +210,164 @@ describe("a Card as an image", () => {
   });
 });
 
+async function builtRepo(deps: Awaited<ReturnType<typeof cardDeps>>, id: string, answers: object) {
+  const [owner = "", name = ""] = id.split("/");
+  const reportKey = reportPrefix(id, "b1");
+  await deps.db.insert(schema.repositories).values({
+    id,
+    owner,
+    name,
+    status: "ok",
+    githubId: 7,
+    reportKey,
+    reportAt: now() - 60,
+    factsAt: now(),
+  });
+  await storeReport(
+    deps.storage,
+    reportKey,
+    gzipSync(
+      JSON.stringify({
+        meta: { name: id, windows: ["1y"], window: "1y", anchor: 0, history: "full" },
+        data: answers,
+      }),
+    ),
+  );
+}
+
+const VITALS = {
+  anchor: now(),
+  status: "quiet",
+  last_commit: now() - 86_400 * 100,
+  maintainers: [],
+  bus_factor: 3,
+  releases: { in_year: 1, typical_gap_days: null, since_last_days: 40 },
+};
+
+describe("a repository's badges", () => {
+  test("say what the Report's Vitals say, and are stored like any Card", async () => {
+    const deps = await cardDeps();
+    await builtRepo(deps, "acme/rocket", { "/api/vitals?": VITALS });
+    const read = async (kind: "badge-status" | "badge-bus-factor" | "badge-last-release") =>
+      new TextDecoder().decode(
+        (await cardImage(deps, kind, { owner: "acme", repo: "rocket" }, "light", "svg")).body,
+      );
+    expect(await read("badge-status")).toContain("status: quiet");
+    expect(await read("badge-bus-factor")).toContain("bus factor: 3");
+    expect(await read("badge-last-release")).toContain("last release: 40 days ago");
+    const stored = await cardImage(
+      deps,
+      "badge-status",
+      { owner: "acme", repo: "rocket" },
+      "light",
+      "svg",
+    );
+    expect(stored.maxAge).toBe(CARD_FOR);
+    expect(stored.ms).toBeNull();
+    expect([...deps.storage.objects.keys()].some((k) => k.endsWith(".png"))).toBe(false);
+  });
+
+  test("an unbuilt repository gets a grey badge for a minute, a private one none, and none comes as a PNG", async () => {
+    const deps = await cardDeps();
+    const unbuilt = await cardImage(
+      deps,
+      "badge-maintainers",
+      { owner: "acme", repo: "nothing" },
+      "dark",
+      "svg",
+    );
+    expect(unbuilt.maxAge).toBe(60);
+    expect(new TextDecoder().decode(unbuilt.body)).toContain("maintainers: not built");
+    await deps.db.insert(schema.repositories).values({
+      id: "acme/secret",
+      owner: "acme",
+      name: "secret",
+      status: "ok",
+      isPrivate: true,
+    });
+    await expect(
+      cardImage(deps, "badge-status", { owner: "acme", repo: "secret" }, "light", "svg"),
+    ).rejects.toThrow("no Cards");
+    await expect(
+      cardImage(deps, "badge-status", { owner: "acme", repo: "nothing" }, "light", "png"),
+    ).rejects.toThrow("SVG only");
+  });
+});
+
+describe("a repository's activity Card", () => {
+  const DAY = 86_400;
+  const first = Date.UTC(2025, 0, 30) / 1000 / DAY;
+  const days = Array.from({ length: 365 }, (_, i) => [i % 3, i % 5 === 0 ? 2 : 0]);
+  const person = (id: number, login: string | null, commits: number) => ({
+    person: { id, name: `P${id}`, colour: 0, login },
+    commits,
+  });
+  const answers = {
+    "/api/activity?window=1y": { window: "1y", first_day: first, people: [], days },
+    "/api/people?window=1y": {
+      window: "1y",
+      people: [person(1, "ada", 4), person(2, "bo", 90), person(3, null, 30)],
+      bus_factor: {
+        line: 0.8,
+        commits: 124,
+        held: 120,
+        people: [person(2, "bo", 90), person(3, null, 30)],
+      },
+    },
+  };
+
+  test("adds up to the Activity answer's commits, month by month, and says when pull requests were not read", async () => {
+    const deps = await cardDeps();
+    await builtRepo(deps, "acme/rocket", answers);
+    const d = await repoActivityData(deps, "acme", "rocket");
+    const total = days.reduce((s, day) => s + day.reduce((a, n) => a + n, 0), 0);
+    expect(d?.commits).toBe(total);
+    expect(d?.months.reduce((s, m) => s + m.commits, 0)).toBe(total);
+    expect(d?.months[0]?.start).toBe(Date.UTC(2025, 0, 1) / 1000);
+    expect(d?.months).toHaveLength(13);
+    expect(d?.merged).toBeNull();
+    expect(d?.months.every((m) => m.merged === null)).toBe(true);
+    expect(d?.issues).toBeNull();
+    expect(d?.people.map((p) => p.login)).toEqual(["bo", null, "ada"]);
+    expect(d?.busFactor).toBe(2);
+    expect(await repoActivityData(deps, "acme", "nothing")).toBeNull();
+  });
+
+  test("counts merged pull requests by the month they were merged in, once they were read", async () => {
+    const deps = await cardDeps();
+    await builtRepo(deps, "acme/rocket", answers);
+    await deps.db
+      .update(schema.repositories)
+      .set({ pullsReadAt: now() })
+      .where(eq(schema.repositories.id, "acme/rocket"));
+    const pr = (number: number, mergedAt: number | null) => ({
+      repoId: "acme/rocket",
+      number,
+      author: "bo",
+      state: mergedAt === null ? "OPEN" : "MERGED",
+      title: `PR ${number}`,
+      createdAt: 1,
+      mergedAt,
+      updatedAt: 1,
+      additions: 1,
+      deletions: 1,
+    });
+    await deps.db
+      .insert(schema.pullRequests)
+      .values([
+        pr(1, Date.UTC(2025, 2, 3) / 1000),
+        pr(2, Date.UTC(2025, 2, 30) / 1000),
+        pr(3, Date.UTC(2025, 5, 1) / 1000),
+        pr(4, Date.UTC(2024, 5, 1) / 1000),
+        pr(5, null),
+      ]);
+    const d = await repoActivityData(deps, "acme", "rocket");
+    expect(d?.merged).toBe(3);
+    expect(d?.months.find((m) => m.start === Date.UTC(2025, 2, 1) / 1000)?.merged).toBe(2);
+    expect(d?.months.find((m) => m.start === Date.UTC(2025, 1, 1) / 1000)?.merged).toBe(0);
+  });
+});
+
 const BUDGET_MS = Number(process.env.CARD_BUDGET_MS ?? 200);
 
 describe("every Card as a PNG", () => {
@@ -224,6 +385,7 @@ describe("every Card as a PNG", () => {
     "repo-compact": HALL,
     "repo-stats": HALL,
     "repo-faces": HALL,
+    "repo-activity": ACTIVITY,
     versus: VERSUS,
     archetype: ARCHETYPE,
     achievement: ACHIEVEMENT,

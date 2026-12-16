@@ -1,9 +1,9 @@
 #![allow(clippy::indexing_slicing)]
 
-use commitscape_core::{Index, Oid};
+use commitscape_core::{AuthorId, Index, Oid};
 use commitscape_index::source::RawChangeKind::{Added, Modified};
 use commitscape_index::{index_from_scratch, ScriptedRepo};
-use commitscape_metrics::{Analysis, Options, Window};
+use commitscape_metrics::{Analysis, Options, Window, ON_MAINLINE};
 
 use super::scripted::{self, Script, Who, ANCHOR, ANN, BOB, CAT, DAY};
 use crate::api;
@@ -174,6 +174,46 @@ fn the_activity_reads_weeks_clocks_landing_and_what_it_leaves_out() {
     );
     assert_eq!(sizes.commits, 4);
     assert!(activity.weeks.iter().all(|w| w.added.is_some()));
+}
+
+#[test]
+fn a_persons_activity_counts_only_their_commits_on_the_mainline() {
+    let index = repo(vec![
+        step(400, 12, 0, ANN, &["src/a.rs"], "fix: an old one"),
+        step(10, 12, 0, ANN, &["src/a.rs"], "feat: one"),
+        step(9, 12, 0, ANN, &["src/a.rs"], "feat: two"),
+        step(8, 12, 0, BOB, &["src/b.rs"], "feat: three"),
+    ]);
+    let input = scripted::input(&index, &[]);
+    let cx = input.context("1y");
+    let year = Window::last(365, ANCHOR);
+    let ann = index.author_of(&index.commits[0]).unwrap();
+    let bob = index.author_of(&index.commits[3]).unwrap();
+    let count = |a: &api::Activity| a.days.iter().flatten().sum::<u32>();
+
+    let theirs = api::Activity::of_person(&index, &[], year, Options::default(), &cx, ann);
+    assert_eq!(count(&theirs), 2);
+    assert_eq!(theirs.people.len(), 1);
+    assert_eq!(theirs.weeks.iter().map(|w| w.year_before).sum::<u32>(), 1);
+    let bobs = api::Activity::of_person(&index, &[], year, Options::default(), &cx, bob);
+    assert_eq!(count(&bobs), 1);
+    let nobody = api::Activity::of_person(&index, &[], year, Options::default(), &cx, AuthorId(99));
+    assert_eq!(count(&nobody), 0);
+
+    let mut bits = vec![ON_MAINLINE; index.commits.len()];
+    bits[2] = 0;
+    let on_main = api::Activity::of_person(&index, &bits, year, Options::default(), &cx, ann);
+    assert_eq!(count(&on_main), 1);
+    assert_eq!(
+        (
+            on_main.apart.off_mainline,
+            on_main.apart.off_mainline_people
+        ),
+        (1, 0)
+    );
+    let narrowed = api::person_bits(&index, &bits, bob);
+    assert_eq!(narrowed.len(), index.commits.len() + 1);
+    assert_eq!(narrowed.iter().filter(|b| *b & ON_MAINLINE != 0).count(), 2);
 }
 
 #[test]

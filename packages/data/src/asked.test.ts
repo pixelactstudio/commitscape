@@ -278,6 +278,11 @@ describe("a request's params", () => {
       window: "all",
       top: 8,
     });
+    expect(askedOf({ window: "1y", person: 3, folder: "src/" }, "/api/activity")).toEqual({
+      window: "1y",
+      person: 3,
+    });
+    expect(askedOf({ window: "1y", person: 3 }, "/api/overview")).toEqual({ window: "1y" });
     expect(askedOf({ base: "v1.0.0", tag: "v1.1.0", from: "" })).toEqual({
       base: "v1.0.0",
       tag: "v1.1.0",

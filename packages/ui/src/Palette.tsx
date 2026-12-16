@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import {
   CircleDot,
   FileCode2,
@@ -26,10 +27,11 @@ import {
 } from "@commitscape/data";
 import { Face } from "./components/Face";
 import { date, grouped } from "./format";
-import { useSource } from "./data";
+import { dataQuery, useSource } from "./data";
 import { jumpSource, type Jump, type JumpSource } from "./jump";
 import { codeLink } from "./code/address";
-import { useGitOptional, type GitSource } from "./git/source";
+import { treeQuery } from "./code/data";
+import { gitKey, useGitOptional, type GitSource } from "./git/source";
 import { SCREENS, TITLES, type Route, type Screen } from "./route";
 import * as to from "./to";
 import { SCREEN_VIEWS } from "./screens/registry";
@@ -111,11 +113,12 @@ export function Palette({
 }) {
   const source = useSource();
   const git = useGitOptional();
+  const client = useQueryClient();
   const code = git !== null;
   const list = screens ?? SCREENS;
   const items = useMemo(
-    () => (isOpen ? jumps(source, window, list, git) : Promise.resolve([])),
-    [isOpen, source, window, list, git],
+    () => (isOpen ? jumps(source, window, list, git, client) : Promise.resolve([])),
+    [isOpen, source, window, list, git, client],
   );
   const finder = useMemo(() => jumpSource(items), [items]);
   const [query, setQuery] = useState("");
@@ -402,16 +405,27 @@ async function jumps(
   window: string,
   screens: readonly Screen[],
   git: GitSource | null,
+  client: QueryClient,
 ): Promise<Jump[]> {
   const soft = <T,>(p: Promise<T>) => p.catch(() => null);
+  const kept = <T,>(path: string, params: Record<string, string | number>) =>
+    client.fetchQuery(dataQuery<T>(source, path, params)).then((a) => a.data);
   const [people, everyone, map, tree, releases, branches, deps] = await Promise.all([
-    soft(source.get<People>("/api/people", { window })),
-    window === "all" ? null : soft(source.get<People>("/api/people", { window: "all" })),
-    soft(source.get<MapLevel>("/api/map", { window })),
-    git ? soft(git.tree()) : null,
-    soft(source.get<Releases>("/api/releases", { top: TOP_MAX })),
-    git ? soft(git.branches()) : null,
-    soft(source.get<Dependencies>("/api/deps", { top: TOP_MAX })),
+    kept<People>("/api/people", { window }),
+    window === "all" ? null : kept<People>("/api/people", { window: "all" }),
+    kept<MapLevel>("/api/map", { window }),
+    git ? soft(client.fetchQuery(treeQuery(git))) : null,
+    kept<Releases>("/api/releases", { top: TOP_MAX }),
+    git
+      ? soft(
+          client.fetchQuery({
+            queryKey: gitKey(git, "branches"),
+            queryFn: () => git.branches(),
+            staleTime: Infinity,
+          }),
+        )
+      : null,
+    kept<Dependencies>("/api/deps", { top: TOP_MAX }),
   ]);
   const out: Jump[] = screens.map((s) => ({
     id: `screen:${s}`,

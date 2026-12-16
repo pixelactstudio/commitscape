@@ -1,5 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import {
+  activityAsked,
+  datesOf,
   GIT_SCREENS,
   GROUPS,
   focusOf,
@@ -81,4 +83,19 @@ test("the Focus is read from the address and never sent with an answer", () => {
   expect(focusOf({ folder: "src" })).toEqual({ folder: "src/" });
   expect(focusOf({ folder: "src/", person: 3 })).toEqual({ folder: "src/", person: 3 });
   expect(focusOf({ folder: "/" })).toEqual({});
+});
+
+test("Activity asks for the person the Focus names, and only Activity", () => {
+  expect(activityAsked({ person: 3 }, { window: "1y" })).toEqual({ window: "1y", person: 3 });
+  expect(activityAsked({}, { window: "1y" })).toEqual({ window: "1y" });
+});
+
+test("a chart's selection becomes whole days in the address, in either order", () => {
+  const day = 86_400;
+  expect(datesOf({ from: 20 * day + 5000, to: 10 * day + 7 })).toEqual({
+    from: 10,
+    to: 20,
+    window: undefined,
+  });
+  expect(datesOf(null)).toEqual({ from: undefined, to: undefined });
 });

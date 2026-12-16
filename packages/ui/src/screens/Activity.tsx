@@ -5,6 +5,7 @@ import type { Activity as Data, CommitSizes, Person } from "@commitscape/data";
 import { dataQuery, StaleContext, useLazyData, useSource } from "../data";
 import { compact, grouped } from "../format";
 import { LoginsContext } from "../help";
+import { activityAsked } from "../route";
 import { Delta, Fact, Legend, ScopeTag, Swatch, cx } from "../sheet/atoms";
 import { Segmented } from "../sheet/controls";
 import {
@@ -52,7 +53,9 @@ export function Activity({ params, route, go }: ScreenProps) {
   const source = useSource();
   const stale = useContext(StaleContext);
   const reload = useReload();
-  const q = useSuspenseQuery(dataQuery<Data>(source, "/api/activity", params));
+  const q = useSuspenseQuery(
+    dataQuery<Data>(source, "/api/activity", activityAsked(route, params)),
+  );
   const a = q.data.data as Plus | null;
   if (!a)
     return (

@@ -51,9 +51,19 @@ export function CommitSheet({ sha, go }: { sha: string | undefined; go: Go }) {
       </div>
       <div className="flex flex-col gap-5 px-5 pt-4 pb-5" data-commit-sheet>
         {found.isError ? (
-          <p className="m-0 t-body text-ink-2">
-            {found.error instanceof Error ? found.error.message : "The commit could not be read."}
-          </p>
+          <>
+            <p className="m-0 t-body text-ink-2">
+              {found.error instanceof Error ? found.error.message : "The commit could not be read."}
+            </p>
+            <Button
+              icon={GitHubMark}
+              href={`${git.github}/commit/${encodeURIComponent(sha)}`}
+              external
+              className="self-start"
+            >
+              Open it on GitHub
+            </Button>
+          </>
         ) : !c ? (
           <div className="flex flex-col gap-3" aria-busy="true" aria-label="Loading">
             <Skeleton height={16} width={260} radius={1} />

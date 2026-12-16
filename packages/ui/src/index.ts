@@ -57,11 +57,24 @@ export {
   STANDING_CARD_SIZE,
   type CardSpec,
 } from "./cards/kinds";
+export {
+  BADGE_HEIGHT,
+  BADGE_TITLES,
+  badgeOf,
+  badgeSvg,
+  badgeWidth,
+  isBadge,
+  notBuilt,
+  REPO_BADGES,
+  type BadgeKind,
+} from "./cards/badge";
 export { STILL, type Paint } from "./cards/paint";
 export {
+  ACTIVITY_FACES,
   FACES_SHOWN,
   HALL_SHOWN,
   hallOfFameCardSize,
+  REPO_ACTIVITY_SIZE,
   REPO_COMPACT_SIZE,
   REPO_STATS_SIZE,
   repoFacesCardSize,

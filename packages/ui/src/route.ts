@@ -344,6 +344,23 @@ export function paramsOf(route: Route, meta: Meta): Params {
 
 export const FOCUSED_SCREENS: ReadonlySet<Screen> = new Set(["commits", "risk", "universe"]);
 
+export const PERSON_SCREENS: ReadonlySet<Screen> = new Set(["activity", "commits", "risk"]);
+
+/** What the Activity screen asks `/api/activity` for: its Window, and the person the Focus names. */
+export function activityAsked(route: Pick<Route, "person">, params: Params): Params {
+  return route.person === undefined ? params : { ...params, person: route.person };
+}
+
+/** The change of address that sets the dates to the whole days from one time to another, in Unix seconds and either order, as a chart's selection gives them; null takes the dates off. */
+export function datesOf(range: { from: number; to: number } | null): Partial<Route> {
+  if (!range) return { from: undefined, to: undefined };
+  return {
+    from: Math.floor(Math.min(range.from, range.to) / DAY),
+    to: Math.floor(Math.max(range.from, range.to) / DAY),
+    window: undefined,
+  };
+}
+
 /** What the address narrows every screen to besides time: a person and a folder (ending in "/"). */
 export function focusOf(route: Pick<Route, "person" | "folder">): {
   person?: number;
@@ -377,7 +394,7 @@ export function primaryRequest(route: Route, params: Params): [string, Params] |
     case "overview":
       return ["/api/overview", { ...params, top: OVERVIEW_TOP }];
     case "activity":
-      return ["/api/activity", params];
+      return ["/api/activity", activityAsked(route, params)];
     case "people":
       return route.id !== undefined
         ? ["/api/person", { ...params, id: route.id }]

@@ -472,6 +472,32 @@ def check_activity(r, a, h):
         r.check(f"activity {label}: the biggest commit = git's most changes in one commit (exact renames paired)", max((c.changes for c in inside), default=0), sizes["max"])
 
 
+def check_person_activity(r, a, h):
+    people = r.get("people-1y-top", "/api/people?window=1y&top=1&sort=-commits")
+    if not people or not people["people"]:
+        return
+    top = people["people"][0]
+    pid = top["person"]["id"]
+    name = top["person"]["name"]
+    act = r.get("activity-1y-person", f"/api/activity?window=1y&person={pid}")
+    if not act:
+        return
+    names, emails, grown = {name.lower()}, set(), True
+    noreply = re.compile(r"^(?:\d+\+)?([^@]+)@users\.noreply\.github\.com$")
+    while grown:
+        grown = False
+        for c in h.commits:
+            login = noreply.match(c.email.lower())
+            if not c.bot and (c.name.lower() in names or c.email.lower() in emails or (login and login.group(1) in names)):
+                grown |= c.name.lower() not in names or c.email.lower() not in emails
+                names.add(c.name.lower())
+                emails.add(c.email.lower())
+    mine = [c for c in h.within(window_from(a, "1y"), a.anchor) if c.email.lower() in emails]
+    total = sum(sum(day) for day in act["days"])
+    r.check(f"activity 1y, Focus on {name}: commits = git log --no-merges --use-mailmap --author for every name, email and GitHub noreply login they used ({len(emails)} emails)", len(mine), total)
+    r.check("activity 1y, Focus on one person: commits = their People row", top["commits"], total)
+
+
 def check_file(r, a, h, lines):
     files = r.get("files-all", "/api/files?window=all&top=40")
     if not files:
@@ -912,6 +938,7 @@ def main():
         r.note("people 90d: people listed / git non-merge commits in 90 days", quarter, people["lists"]["people"]["total"])
 
     check_activity(r, a, h)
+    check_person_activity(r, a, h)
     check_file(r, a, h, lines=a.lines)
     check_commits(r, a, h)
     check_codeowners(r, a, h)

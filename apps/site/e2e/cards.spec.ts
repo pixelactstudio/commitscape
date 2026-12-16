@@ -56,6 +56,20 @@ test("a person's Cards are served as animated SVG and still PNG, light and dark,
   );
 });
 
+test("a repository's badges are small SVGs saying its Vitals once built, and grey before", async ({
+  request,
+}) => {
+  const built = await request.get("/api/cards/gh/acme/ownership/badge-status.svg");
+  expect(built.status()).toBe(200);
+  expect(built.headers()["content-type"]).toBe("image/svg+xml");
+  expect(await built.text()).toMatch(/aria-label="status: (active|quiet|abandoned|archived)"/);
+  const unbuilt = await request.get("/api/cards/gh/acme/nothing-here/badge-bus-factor.svg");
+  expect(await unbuilt.text()).toContain("bus factor: not built");
+  expect(unbuilt.headers()["cache-control"]).toBe("public, max-age=60");
+  expect((await request.get("/api/cards/gh/acme/ownership/badge-status.png")).status()).toBe(404);
+  expect((await request.get("/api/cards/gh/acme/ownership/repo-activity.svg")).status()).toBe(200);
+});
+
 test("the Card studio picks a Card, dresses it, and gives its README Markdown with the style in every address", async ({
   page,
   request,

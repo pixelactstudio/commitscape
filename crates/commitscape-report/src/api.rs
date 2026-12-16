@@ -2,7 +2,8 @@ use std::collections::HashMap;
 
 use commitscape_core::{AuthorId, FileClass, FileId, Index, PersonTraits};
 use commitscape_metrics::{
-    Analysis, CodeMap, Contribution, Contributor, Coupling, Moment, Ownership, Span, Window, Work,
+    Analysis, CodeMap, Contribution, Contributor, Coupling, Mainline, Moment, Options, Ownership,
+    Span, Window, Work, ON_MAINLINE,
 };
 use serde::Serialize;
 
@@ -911,7 +912,60 @@ impl Overview {
     }
 }
 
+/// The Mainline bits narrowed to one person's commits on it, so an answer of a Window counts only theirs. One more bit past the last commit keeps the Mainline known when they have none.
+pub fn person_bits(index: &Index, bits: &[u8], person: AuthorId) -> Vec<u8> {
+    let mainline = Mainline::of(bits);
+    let mut out: Vec<u8> = index
+        .commits
+        .iter()
+        .enumerate()
+        .map(|(at, c)| {
+            let b = bits.get(at).copied().unwrap_or(0);
+            if mainline.holds(at) && index.author_of(c) == Some(person) {
+                b | ON_MAINLINE
+            } else {
+                b & !ON_MAINLINE
+            }
+        })
+        .collect();
+    out.push(ON_MAINLINE);
+    out
+}
+
 impl Activity {
+    /// One person's Activity in a Window: every count over their Mainline commits only, and what is counted apart for leaving the default branch over their commits only.
+    pub fn of_person(
+        index: &Index,
+        bits: &[u8],
+        window: Window,
+        options: Options,
+        cx: &Context<'_>,
+        person: AuthorId,
+    ) -> Activity {
+        let narrowed = person_bits(index, bits, person);
+        let a = Analysis::on(index, &narrowed, window, options);
+        let mut out = Activity::of(&a, cx, &Shared::of(&a));
+        let full = Mainline::of(bits);
+        let start = window
+            .from
+            .map_or(0, |f| index.commits.partition_point(|c| c.time < f));
+        let end = index.commits.partition_point(|c| c.time <= window.to);
+        let off = index
+            .commits
+            .get(start..end.max(start))
+            .unwrap_or(&[])
+            .iter()
+            .enumerate()
+            .filter(|&(n, c)| {
+                !c.is_merge() && index.author_of(c) == Some(person) && !full.holds(start + n)
+            })
+            .count() as u32;
+        let on = out.days.iter().any(|d| d.iter().any(|&n| n > 0));
+        out.apart.off_mainline = off;
+        out.apart.off_mainline_people = u32::from(off > 0 && !on);
+        out
+    }
+
     pub fn of(a: &Analysis<'_>, cx: &Context<'_>, shared: &Shared) -> Activity {
         let index = a.index();
         let pulse = a.pulse(None);

@@ -22,7 +22,11 @@ fn value(answer: impl Serialize) -> Option<Value> {
 }
 
 fn person_id(asked: &Asked) -> Option<AuthorId> {
-    let n = asked.get("id").map_or(f64::NAN, params::Param::number);
+    author_in(asked, "id")
+}
+
+fn author_in(asked: &Asked, name: &str) -> Option<AuthorId> {
+    let n = asked.get(name).map_or(f64::NAN, params::Param::number);
     let whole = n.is_finite() && n.fract() == 0.0;
     (whole && (0.0..=f64::from(u32::MAX)).contains(&n)).then_some(AuthorId(n as u32))
 }
@@ -43,8 +47,19 @@ pub fn whole(held: &LoadedPack, path: &str, asked: &Asked) -> Option<Value> {
         return sections::answer(&held.section_input(), held, path, &params::texts(asked));
     }
     let asking = params::window_of(pack.anchor, asked)?;
-    let a = Analysis::on(&pack.index, &pack.mainline, asking.window, pack.options);
     let cx = held.context(&asking.label);
+    if path == "/api/activity" && asked.contains_key("person") {
+        let person = author_in(asked, "person")?;
+        return value(api::Activity::of_person(
+            &pack.index,
+            &pack.mainline,
+            asking.window,
+            pack.options,
+            &cx,
+            person,
+        ));
+    }
+    let a = Analysis::on(&pack.index, &pack.mainline, asking.window, pack.options);
     match path {
         "/api/overview" => value(api::Overview::of(&a, &cx, &held.shared(&a))),
         "/api/activity" => value(api::Activity::of(&a, &cx, &held.shared(&a))),

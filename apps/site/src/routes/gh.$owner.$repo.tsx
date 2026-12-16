@@ -27,6 +27,12 @@ import {
   pullStatsAskOf,
   queryOf,
   screensOf,
+  BADGE_HEIGHT,
+  BADGE_TITLES,
+  badgeWidth,
+  notBuilt,
+  REPO_ACTIVITY_SIZE,
+  REPO_BADGES,
   REPO_CARDS,
   REPO_COMPACT_SIZE,
   REPO_STATS_SIZE,
@@ -308,6 +314,7 @@ function slotsOf(lookup: Lookup, build: BuildState | null): WorkspaceSlots {
   return {
     label: `${lookup.owner}/${lookup.name}`,
     owner: lookup.owner,
+    ownerHref: `/org/${lookup.owner}`,
     name: lookup.name,
     visibility:
       lookup.access === "public"
@@ -568,8 +575,9 @@ function repoChoices(owner: string, repo: string, people: number): CardChoice[] 
     "repo-compact": REPO_COMPACT_SIZE,
     "repo-stats": REPO_STATS_SIZE,
     "repo-faces": repoFacesCardSize(people),
+    "repo-activity": REPO_ACTIVITY_SIZE,
   };
-  return TEMPLATES.map((t) => ({
+  const cards: CardChoice[] = TEMPLATES.map((t) => ({
     id: t.kind,
     title: t.title,
     about: t.about,
@@ -579,6 +587,19 @@ function repoChoices(owner: string, repo: string, people: number): CardChoice[] 
     share: `The people who built ${owner}/${repo}.`,
     alt: `${owner}/${repo}: ${t.title.toLowerCase()} Card`,
   }));
+  const badges: CardChoice[] = REPO_BADGES.map((kind) => ({
+    id: kind,
+    ...BADGE_TITLES[kind],
+    url: `/api/cards/gh/${owner}/${repo}/${kind}`,
+    width: badgeWidth({ ...notBuilt(kind), value: "00 days ago" }),
+    height: BADGE_HEIGHT,
+    link: `/gh/${owner}/${repo}`,
+    share: `${owner}/${repo} on commitscape.`,
+    alt: `${owner}/${repo}: ${notBuilt(kind).label}`,
+    group: "Badges",
+    svgOnly: true,
+  }));
+  return [...cards, ...badges];
 }
 
 function HallShare({
