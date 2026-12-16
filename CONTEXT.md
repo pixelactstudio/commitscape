@@ -317,6 +317,14 @@ _Avoid_: T-shirt size, diff size.
 An open pull request with no update on GitHub for 90 days or more.
 _Avoid_: stale pull request, abandoned.
 
+**Closing pull request**:
+A pull request that says it closes an issue of the same repository, by a closing keyword or a link GitHub keeps (`closingIssuesReferences`, the first five). An issue leads through it to the commit it was merged as, that commit's files and the release that first held it.
+_Avoid_: fix, linked pull request.
+
+**Cycle stage**:
+A part of a merged pull request's life, from what the Site stores: first commit to open (the first commit's author date), open to first review (by someone other than the author), first review to first approval, and approval to merge. Each stage counts only the pull requests with both of its ends; one without them is unknown, never zero.
+_Avoid_: lead time, DORA.
+
 ### Where it runs
 
 **Site**:
