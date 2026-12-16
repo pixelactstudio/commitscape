@@ -502,10 +502,7 @@ async function fetchYears(gh: GraphQL, owner: Owner): Promise<Raw> {
   return { owner, years: merged };
 }
 
-async function fetchPrs(
-  gh: GraphQL,
-  raw: Raw,
-): Promise<{ prs: PrRaw[]; reviewers: Who[][] }> {
+async function fetchPrs(gh: GraphQL, raw: Raw): Promise<{ prs: PrRaw[]; reviewers: Who[][] }> {
   const years = Object.keys(raw.years).map((k) => Number(k.slice(1)));
   const [prs, reviewers] = await Promise.all([
     searchPrs(gh, raw.owner.login, years),

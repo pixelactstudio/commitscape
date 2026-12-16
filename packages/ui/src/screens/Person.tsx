@@ -45,14 +45,7 @@ import { roleTone } from "../sheet/tones";
 import { Calendar } from "../story/Calendar";
 import { useIsYou, useRepo } from "../story/context";
 import { OneLine, Readings, ShareList, type ShareItem } from "../story/parts";
-import {
-  ago,
-  median,
-  points,
-  shortDay,
-  span,
-  longestRun,
-} from "../story/time";
+import { ago, median, points, shortDay, span, longestRun } from "../story/time";
 import * as to from "../to";
 import { PersonLinks, TheirFiles, WorksWith } from "./PersonLinks";
 import { type ScreenProps } from "./props";
