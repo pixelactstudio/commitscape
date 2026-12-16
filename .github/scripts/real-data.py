@@ -378,14 +378,13 @@ def check_person_activity(r, a, h):
         return
     top = people["people"][0]
     pid = top["person"]["id"]
-    person = r.get("person-addresses", f"/api/person?id={pid}&window=all")
+    name = top["person"]["name"]
     act = r.get("activity-1y-person", f"/api/activity?window=1y&person={pid}")
-    if not person or not act:
+    if not act:
         return
-    emails = {x["email"].lower() for x in person["addresses"]}
-    mine = [c for c in h.within(window_from(a, "1y"), a.anchor) if c.email.lower() in emails]
+    mine = [c for c in h.within(window_from(a, "1y"), a.anchor) if c.name.lower() == name.lower()]
     total = sum(sum(day) for day in act["days"])
-    r.check(f"activity 1y, Focus on one person: commits = git log --no-merges --author for their addresses ({len(emails)})", len(mine), total)
+    r.check(f"activity 1y, Focus on {name}: commits = git log --no-merges --use-mailmap --author by their name", len(mine), total)
     r.check("activity 1y, Focus on one person: commits = their People row", top["commits"], total)
 
 
