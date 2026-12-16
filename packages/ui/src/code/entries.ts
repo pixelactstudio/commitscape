@@ -1,7 +1,11 @@
 import type { GitTree, OwnerShare, Risk } from "@commitscape/data";
 import { nodesOf, type TreeNode } from "../git/tree";
 
-export const bare = (path: string) => path.replace(/\/+$/, "");
+export const bare = (path: string) => {
+  let end = path.length;
+  while (end > 0 && path[end - 1] === "/") end--;
+  return path.slice(0, end);
+};
 
 export type Entry = {
   path: string;
