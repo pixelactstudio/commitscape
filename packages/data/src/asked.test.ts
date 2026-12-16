@@ -276,9 +276,13 @@ describe("a request's params", () => {
   test("a question keeps only the params its answer depends on", () => {
     expect(askedOf({ window: "all", person: 3, folder: "src/", top: 8, path: "" })).toEqual({
       window: "all",
-      person: 3,
       top: 8,
     });
+    expect(askedOf({ window: "1y", person: 3, folder: "src/" }, "/api/activity")).toEqual({
+      window: "1y",
+      person: 3,
+    });
+    expect(askedOf({ window: "1y", person: 3 }, "/api/overview")).toEqual({ window: "1y" });
     expect(askedOf({ base: "v1.0.0", tag: "v1.1.0", from: "" })).toEqual({
       base: "v1.0.0",
       tag: "v1.1.0",
