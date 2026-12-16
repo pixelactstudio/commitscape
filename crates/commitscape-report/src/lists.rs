@@ -254,7 +254,7 @@ const RELEASES: &[List] = &[List {
     ],
 }];
 const RELEASE: &[List] = &[list("people", Some(100)), by_path("areas", 15, &["folder"])];
-const RELEASE_COMMITS: &[List] = &[list("commits", Some(TOP_MAX))];
+const RELEASE_COMMITS: &[List] = &[list("commits", Some(100))];
 const DEPS: &[List] = &[by_path("packages", 1000, &["name"])];
 
 pub const PATHS: &[(&str, &[List])] = &[
