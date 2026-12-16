@@ -149,7 +149,7 @@ pub fn health_from(body: &[u8], security: Option<String>) -> Option<Health> {
                 .and_then(Value::as_str)
                 .map(str::to_string);
             HealthFile {
-                name: *name,
+                name,
                 url,
                 found: file.is_some(),
             }
