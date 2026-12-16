@@ -55,6 +55,7 @@ export const Route = createFileRoute("/vs/$a/$b")({
       const versus = versusQuery(params.a, params.b);
       if (kept) await context.queryClient.ensureQueryData(versus).catch(() => undefined);
       else void context.queryClient.prefetchQuery(versus);
+      void context.queryClient.prefetchQuery(versusFullQuery(params.a, params.b));
     }
     return { a, b, origin: context.origin ?? "" };
   },
