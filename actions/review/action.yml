@@ -23,10 +23,21 @@ inputs:
       Whether to comment on the pull request. With false, or on a pull
       request from a fork, the notes go to the job summary instead.
     default: "true"
+  request:
+    description: >-
+      Whether to ask the suggested reviewers who are collaborators to review,
+      never the author. Needs pull-requests write.
+    default: "false"
+  gate:
+    description: >-
+      Whether to fail the check when the pull request changes a Hotspot and
+      none of the Active people who hold it is asked to review or has
+      reviewed.
+    default: "false"
   token:
     description: >-
       The token that reads authors' GitHub logins and writes the comment. It
-      needs pull-requests write to comment.
+      needs pull-requests write to comment or ask for reviewers.
     default: ${{ github.token }}
   binary:
     description: >-
@@ -42,6 +53,9 @@ outputs:
   hotspots:
     description: How many Hotspots the pull request touches.
     value: ${{ steps.review.outputs.hotspots }}
+  requested:
+    description: The GitHub logins asked to review, comma-separated.
+    value: ${{ steps.request.outputs.requested }}
 runs:
   using: composite
   steps:
@@ -98,6 +112,16 @@ runs:
           echo "reviewers=$(jq -r '[.reviewers[].person.login | select(. != null)] | join(",")' "$out/review.json")"
           echo "hotspots=$(jq '.hotspots | length' "$out/review.json")"
         } >> "$GITHUB_OUTPUT"
+    - name: Ask the suggested reviewers to review
+      id: request
+      if: inputs.request == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        REVIEW: ${{ runner.temp }}/commitscape-review/review.json
+        AUTHOR: ${{ github.event.pull_request.user.login }}
+        NUMBER: ${{ github.event.pull_request.number }}
+      run: bash "$GITHUB_ACTION_PATH/request.sh"
     - name: Comment on the pull request, or write the job summary
       shell: bash
       env:
@@ -129,3 +153,26 @@ runs:
         fi
         echo "::warning::The token cannot comment on this pull request, so the review notes are in the job summary."
         cat "$notes" >> "$GITHUB_STEP_SUMMARY"
+    - name: Name who was asked to review
+      if: steps.request.outputs.requested != ''
+      shell: bash
+      env:
+        REQUESTED: ${{ steps.request.outputs.requested }}
+      run: |
+        {
+          echo
+          echo "Asked to review: $(echo "$REQUESTED" | sed 's/\([^,]*\)/@\1/g; s/,/, /g')."
+        } >> "$GITHUB_STEP_SUMMARY"
+    - name: Quality gate
+      if: inputs.gate == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        REVIEW: ${{ runner.temp }}/commitscape-review/review.json
+        NUMBER: ${{ github.event.pull_request.number }}
+        REQUESTED: ${{ steps.request.outputs.requested }}
+      run: |
+        set -euo pipefail
+        asked=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq '[.requested_reviewers[].login] | join(",")')
+        reviewed=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/reviews" --jq '.[].user.login' | paste -sd, -)
+        REVIEWERS="$asked,$reviewed,$REQUESTED" bash "$GITHUB_ACTION_PATH/gate.sh"

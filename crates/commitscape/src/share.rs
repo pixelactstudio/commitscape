@@ -145,7 +145,7 @@ struct Made {
 }
 
 fn list_file(common: &Common) -> Option<PathBuf> {
-    common.cache().root.map(|root| root.join("shares.json"))
+    common.cache_root().map(|root| root.join("shares.json"))
 }
 
 fn read_list(common: &Common) -> Vec<Made> {
@@ -205,7 +205,7 @@ pub fn upload(name: &str, json: &str, hours: u32, common: &Common) -> anyhow::Re
     let locked = lock(&key, &nonce, &plain)?;
     anyhow::ensure!(
         locked.len() <= MAX_BYTES,
-        "this Report is {} MB locked, over the Site's 25 MB: run commitscape report for a file to send instead",
+        "this Report is {} MB locked, over the Site's 25 MB: commitscape get prints any one of its answers instead",
         locked.len() / (1024 * 1024)
     );
     let site = site();
@@ -433,12 +433,17 @@ fn without_responses(asked: &GitHubAsked) -> Option<String> {
     }
 }
 
-fn explain(name: &str, site: &str, hours: u32, github: Option<&str>) -> String {
-    let hours = if hours == 1 {
+/// How long a link works, as words: `1 hour`, `4 hours`.
+pub fn hours_text(hours: u32) -> String {
+    if hours == 1 {
         "1 hour".to_string()
     } else {
         format!("{hours} hours")
-    };
+    }
+}
+
+fn explain(name: &str, site: &str, hours: u32, github: Option<&str>) -> String {
+    let hours = hours_text(hours);
     let mut lines = vec![
         format!("This uploads {name}'s Report to {site}."),
         "  It holds file paths, people's names and GitHub logins, and commit subjects. No email addresses.".to_string(),

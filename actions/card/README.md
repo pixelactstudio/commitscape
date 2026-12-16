@@ -32,9 +32,14 @@ With no inputs it keeps the repository owner's `totals` Card in
 
 | Input | Default | What it is |
 |---|---|---|
-| `cards` | `u/<repository owner>/totals .github/commitscape-card.svg` | The Cards to keep, one per line: `<card> <path in repository>` |
+| `cards` | `u/<owner>/totals .github/commitscape-card.svg` for a user, `gh/<owner>/<repo>/repo-stats .github/commitscape-card.svg` for an organisation | The Cards to keep, one per line: `<card> <path in repository>` |
 | `site` | `https://app.commitscape.com` | The Site to fetch from, for a Site you run yourself |
 | `message` | `chore: update commitscape cards` | The commit message when a Card changed |
+| `dry-run` | `false` | With `true`, fetch and check the Cards but commit nothing |
+| `token` | `${{ github.token }}` | Asks GitHub whether the owner is a user or an organisation |
+
+When another push lands first, the action rebases its commit onto the branch
+and pushes again, up to three times.
 
 `<card>` is the Card's address after `/api/cards/`, without its extension,
 and with its query if it has one. The extension of the path picks the

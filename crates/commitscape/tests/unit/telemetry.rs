@@ -43,12 +43,13 @@ fn a_run_sends_the_command_the_platform_and_how_it_went_and_nothing_else() {
         first: true,
     };
     let sent = payload(&run, false, 12.345, true, false);
-    let keys: Vec<&str> = sent
+    let mut keys: Vec<&str> = sent
         .as_object()
         .expect("an object")
         .keys()
         .map(String::as_str)
         .collect();
+    keys.sort_unstable();
     assert_eq!(
         keys,
         [

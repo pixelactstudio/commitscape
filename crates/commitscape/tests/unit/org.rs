@@ -5,6 +5,7 @@ use std::io::Read;
 use std::process::Command;
 
 use super::*;
+use crate::Local;
 
 const ANCHOR: i64 = 1_706_745_600;
 
@@ -16,11 +17,13 @@ fn offline() -> Common {
     Common {
         max_changeset_size: None,
         coupling_support: None,
-        cache_dir: None,
-        cache_key: None,
-        no_cache: true,
-        offline: true,
-        anchor: Some(ANCHOR),
+        local: Local {
+            cache_dir: None,
+            cache_key: None,
+            no_cache: true,
+            offline: true,
+            anchor: Some(ANCHOR),
+        },
     }
 }
 
@@ -109,7 +112,8 @@ fn a_shared_org_opens_with_its_key_as_the_site_reads_it() {
     assert_eq!(back["org"]["read_at"], ANCHOR);
     let rows = back["org"]["rows"].as_array().expect("rows");
     assert_eq!(rows.len(), 2);
-    let keys: Vec<&String> = rows[0].as_object().expect("a row").keys().collect();
+    let mut keys: Vec<&String> = rows[0].as_object().expect("a row").keys().collect();
+    keys.sort_unstable();
     assert_eq!(
         keys,
         [

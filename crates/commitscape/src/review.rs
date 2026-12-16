@@ -14,7 +14,7 @@ use commitscape_report::sections::active;
 use commitscape_report::sections::companion::Companion;
 use serde::Serialize;
 
-use crate::format::Format;
+use crate::format::{render, Format};
 use crate::{parse_span, with_accounts, Common, ProgressLine};
 
 pub const CONTEXT_LINES: u32 = 3;
@@ -44,8 +44,9 @@ pub struct ReviewArgs {
     #[arg(long, default_value_t = 3)]
     reviewers: usize,
 
-    /// Print Markdown for a pull request comment (table prints the same),
-    /// or JSON. --json names a file to write the JSON to as well.
+    /// Print Markdown for a pull request comment, the review's numbers and
+    /// lists as a table, or JSON. --json names a file to write the JSON to
+    /// as well.
     #[arg(long, value_enum, default_value = "markdown")]
     format: Format,
 
@@ -65,12 +66,19 @@ pub struct ReviewArgs {
 pub struct Review {
     pub base: String,
     pub head: String,
-    pub window: String,
     pub files: u32,
     pub lines: u32,
     pub reviewers: Vec<Reviewer>,
+    pub holders: Vec<Holders>,
     #[serde(flatten)]
     pub companion: Companion,
+}
+
+/// The Active people other than the author who hold a Hotspot the pull request touches: its owners in the Window.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Holders {
+    pub path: String,
+    pub people: Vec<PersonRef>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -348,7 +356,7 @@ pub fn markdown(r: &Review) -> String {
             why.push(format!(
                 "made {}% of the commits {place}{}",
                 (v.folder_share * 100.0).round(),
-                over(&r.window)
+                over(&r.companion.window)
             ));
         }
         let _ = writeln!(out, "- {}: {}", named(&v.person), why.join(", and "));
@@ -356,7 +364,7 @@ pub fn markdown(r: &Review) -> String {
     let _ = write!(
         out,
         "\n**Hotspots touched**\n\nChanged files that are large and changed often{}.\n\n",
-        over(&r.window)
+        over(&r.companion.window)
     );
     if r.companion.hotspots.is_empty() {
         out.push_str("None.\n");
@@ -533,13 +541,14 @@ pub fn run(args: ReviewArgs) -> anyhow::Result<()> {
     let colours = api::colours(index);
     let (lines, total_lines) = blamed_lines(&repo, index, base, &changes)?;
     let commits = folder_commits(&a, &changes);
+    let active_people = active(index, &mainline, anchor);
     let suggested = reviewers(
         &repo,
         index,
         &lines,
         total_lines,
         &commits,
-        &active(index, &mainline, anchor),
+        &active_people,
         &mut logins,
         args.author.as_deref(),
         args.reviewers,
@@ -560,13 +569,51 @@ pub fn run(args: ReviewArgs) -> anyhow::Result<()> {
     };
     let alive = |path: &[u8]| repo.has_file(head, path).unwrap_or(false);
     let companion = Companion::of(&a, &cx, &changed, &alive);
+    let held: Vec<Vec<AuthorId>> = companion
+        .hotspots
+        .iter()
+        .map(|h| {
+            h.owners
+                .iter()
+                .map(|o| AuthorId(o.person.id))
+                .filter(|p| active_people.contains(p) && !index.authors.is_bot(*p))
+                .collect()
+        })
+        .collect();
+    if !args.common.offline {
+        let wanted: Vec<AuthorId> = held.iter().flatten().copied().collect();
+        look_up_logins(&repo, index, &wanted, &mut logins);
+    }
+    let author = args.author.as_deref();
+    let holders = companion
+        .hotspots
+        .iter()
+        .zip(held)
+        .map(|(h, people)| Holders {
+            path: h.path.clone(),
+            people: people
+                .into_iter()
+                .filter(|p| author.is_none_or(|w| !is_author(index, *p, logins.get(p), w)))
+                .map(|p| PersonRef {
+                    id: p.0,
+                    name: index
+                        .authors
+                        .get(p)
+                        .map(|a| a.name.to_string())
+                        .unwrap_or_default(),
+                    colour: colours.get(&p).copied(),
+                    login: logins.get(&p).cloned(),
+                })
+                .collect(),
+        })
+        .collect();
     let review = Review {
         base: base.to_hex(),
         head: head.to_hex(),
-        window: label.to_string(),
         files: changes.len() as u32,
         lines: total_lines,
         reviewers: suggested,
+        holders,
         companion,
     };
     let json = serde_json::to_string_pretty(&review)?;
@@ -574,7 +621,15 @@ pub fn run(args: ReviewArgs) -> anyhow::Result<()> {
         std::fs::write(path, format!("{json}\n"))?;
     }
     match args.format {
-        Format::Markdown | Format::Table => print!("{}", markdown(&review)),
+        Format::Markdown => print!("{}", markdown(&review)),
+        Format::Table => print!(
+            "{}",
+            render(
+                &serde_json::to_value(&review)?,
+                Format::Table,
+                &format!("review of {}..{}", short(&review.base), short(&review.head))
+            )
+        ),
         Format::Json => println!("{json}"),
     }
     Ok(())

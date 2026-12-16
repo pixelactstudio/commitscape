@@ -1,81 +1,52 @@
 use clap::Args;
+use commitscape_index::GixRepo;
 use commitscape_metrics::{Analysis, Span};
 use commitscape_report::api;
+use commitscape_report::catalog::{self, Kind};
 use commitscape_report::lists::{self, Ask};
 use commitscape_report::report::Report;
-use commitscape_report::sections::{self, Asked, Fresh, Held, Input};
+use commitscape_report::sections::{self, owners_file, Asked, Fresh, Held, Input};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::format::{chosen, render, Format};
+use crate::format::{csv_of, render, Format};
+use crate::gather::owners_at_head;
 use crate::{make_report, parse_span, repo_source, Common};
 
-/// Every answer `get` gives, with what it holds and the params it takes beside the list params.
-pub const ANSWERS: &[(&str, &str)] = &[
-    ("/api/stats", "the repository in numbers"),
-    (
-        "/api/overview",
-        "commits, people, languages and the timeline of a Window",
-    ),
-    (
-        "/api/activity",
-        "when the work happens, Commit Kinds and scopes (person=N for one person)",
-    ),
-    ("/api/people", "everyone with commits in the Window"),
-    ("/api/person", "one person (id=N)"),
-    ("/api/map", "the map of folders and files (path=folder/)"),
-    ("/api/file", "one file (path=src/main.rs)"),
-    ("/api/files", "the file table"),
-    ("/api/risk", "the Risk map (rank=lines|complexity)"),
-    ("/api/risk/person", "the Risk map if one person left (id=N)"),
-    (
-        "/api/risk/people",
-        "what is left with no Active holder if several people left (ids=3,7)",
-    ),
-    ("/api/risk/trend", "Risk over time, quarter by quarter"),
-    (
-        "/api/codeowners",
-        "the CODEOWNERS file the history suggests",
-    ),
-    (
-        "/api/vitals",
-        "Maintainers, Bus Factor, release rhythm and trend",
-    ),
-    (
-        "/api/releases",
-        "every tag with its Release range (family, channel, line)",
-    ),
-    ("/api/release", "one Release (tag=v1.2.0, base, channel)"),
-    (
-        "/api/release/commits",
-        "the commits of one Release (tag=v1.2.0, base, channel)",
-    ),
-    (
-        "/api/released",
-        "which release first holds a commit (sha=...)",
-    ),
-    ("/api/affiliation", "where the people of the history work"),
-];
+const OWNERS_FILE: &str = "/api/codeowners/file";
 
-const WINDOWED: &[&str] = &[
-    "/api/overview",
-    "/api/activity",
-    "/api/people",
-    "/api/person",
-    "/api/map",
-    "/api/file",
-    "/api/files",
-    "/api/risk",
-    "/api/risk/person",
-    "/api/risk/people",
-    "/api/codeowners",
-];
+/// Whether `get` works an answer out from the repository here: every one but those the Site gathers from GitHub or the package registries. The CODEOWNERS file is read from HEAD.
+pub fn local(a: &catalog::Answer) -> bool {
+    a.kind != Kind::Gathered || a.path == OWNERS_FILE
+}
+
+fn site_only(path: &str) -> String {
+    match path {
+        "/api/deps" => format!(
+            "{path} asks the package registries and GitHub: run commitscape deps for the dependencies"
+        ),
+        "/api/responses" => format!(
+            "{path} asks GitHub how quickly issues and pull requests are answered: the Site gathers it when it builds a Report"
+        ),
+        _ => format!("{path} is gathered by the Site when it builds a Report"),
+    }
+}
+
+/// How `get` prints an answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum GetFormat {
+    Json,
+    Table,
+    Markdown,
+    Csv,
+}
 
 #[derive(Args)]
 pub struct GetArgs {
     /// The answer, as the Site's API names it, with its params:
     /// `/api/risk?rank=complexity`, `risk/trend` or
-    /// `release?tag=v1.2.0`. `list` prints every answer there is.
+    /// `release?tag=v1.2.0`. `list` prints every answer there is, each
+    /// marked local or Site only.
     answer: String,
 
     /// Path to the repository, or a GitHub URL or owner/name, which is
@@ -88,10 +59,11 @@ pub struct GetArgs {
     #[arg(long, value_parser = parse_span)]
     window: Option<Span>,
 
-    /// JSON as the Site gives it (the default), or its values and lists as
-    /// a table or Markdown.
+    /// JSON as the Site gives it (the default), its values and lists as a
+    /// table or Markdown, or one list as CSV, as the Site sends it with
+    /// format=csv: the list `list` names, else the answer's first.
     #[arg(long, value_enum, default_value = "json")]
-    format: Format,
+    format: GetFormat,
 
     /// The same as --format json.
     #[arg(long, conflicts_with = "format")]
@@ -258,33 +230,51 @@ pub fn answer(r: &Report, path: &str, asked: &Asked) -> Option<Value> {
 }
 
 fn listing() -> String {
-    let wide = ANSWERS.iter().map(|(p, _)| p.len()).max().unwrap_or(0);
+    let wide = catalog::ANSWERS
+        .iter()
+        .map(|a| a.path.len())
+        .max()
+        .unwrap_or(0);
     let mut out = String::from("Answers (each list also takes list, top, offset, sort, prefix, roles, strength, family, channel and line):\n");
-    for (path, what) in ANSWERS {
-        out.push_str(&format!("  {path:<wide$}  {what}\n"));
+    for a in catalog::ANSWERS {
+        let place = if local(a) { "local" } else { "Site only" };
+        let params: Vec<&str> = a.params.iter().map(|p| p.name).collect();
+        let takes = if params.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", params.join(", "))
+        };
+        out.push_str(&format!(
+            "  {:<wide$}  {place:<9}  {}{takes}\n",
+            a.path, a.title
+        ));
     }
     out
 }
 
 /// `commitscape get`: prints one answer of a local repository, as the Site gives it.
 pub fn run(args: GetArgs) -> anyhow::Result<()> {
-    let format = chosen(args.format, args.json);
+    let format = if args.json {
+        GetFormat::Json
+    } else {
+        args.format
+    };
     let (path, mut asked) = asked_of(&args.answer);
     if path == "/api/list" || path == "/api/" {
         print!("{}", listing());
         return Ok(());
     }
-    if path == "/api/deps" || path == "/api/responses" || path == "/api/signals" {
-        anyhow::bail!(
-            "{path} asks the network: run commitscape deps for the dependencies, or see the Site for issue answers"
-        );
+    let entry = catalog::answer_of(&path)
+        .ok_or_else(|| anyhow::anyhow!("there is no answer {path}.\n{}", listing()))?;
+    anyhow::ensure!(local(entry), "{}", site_only(&path));
+    if let Some(missing) = entry
+        .params
+        .iter()
+        .find(|p| p.required && asked.get(p.name).is_none_or(|v| v.trim().is_empty()))
+    {
+        anyhow::bail!("{} needs {}: {}", entry.title, missing.name, missing.about);
     }
-    anyhow::ensure!(
-        ANSWERS.iter().any(|(p, _)| *p == path),
-        "there is no answer {path}.\n{}",
-        listing()
-    );
-    if WINDOWED.contains(&path.as_str())
+    if entry.window
         && !["window", "from", "to"]
             .iter()
             .any(|k| asked.contains_key(*k))
@@ -293,18 +283,30 @@ pub fn run(args: GetArgs) -> anyhow::Result<()> {
             asked.insert("window".to_string(), span.label().to_string());
         }
     }
-    printed(
+    let shown = match format {
+        GetFormat::Json => Shown::As(Format::Json),
+        GetFormat::Table => Shown::As(Format::Table),
+        GetFormat::Markdown => Shown::As(Format::Markdown),
+        GetFormat::Csv => Shown::Csv,
+    };
+    printed_as(
         &args.repo,
         &path,
         &asked,
-        format,
+        shown,
         &args.common,
-        !args.no_lines,
+        (!args.no_lines, false),
         &args.answer,
     )
 }
 
+enum Shown {
+    As(Format),
+    Csv,
+}
+
 /// Works out one answer of a repository and prints it in a format, under a title naming the repository and what was asked.
+#[allow(clippy::too_many_arguments)]
 pub fn printed(
     repo: &str,
     path: &str,
@@ -312,17 +314,61 @@ pub fn printed(
     format: Format,
     common: &Common,
     count_lines: bool,
+    partial: bool,
+    title: &str,
+) -> anyhow::Result<()> {
+    let shown = Shown::As(format);
+    printed_as(
+        repo,
+        path,
+        asked,
+        shown,
+        common,
+        (count_lines, partial),
+        title,
+    )
+}
+
+fn printed_as(
+    repo: &str,
+    path: &str,
+    asked: &Asked,
+    shown: Shown,
+    common: &Common,
+    (count_lines, partial): (bool, bool),
     title: &str,
 ) -> anyhow::Result<()> {
     let options = common.cache();
-    let local = repo_source(repo, false, &options, common.offline)?;
-    let (name, report) = make_report(&local, common, Span::All, count_lines, None, false, None)?;
-    let found = answer(&report, path, asked).ok_or_else(|| {
+    let local = repo_source(repo, partial, &options, common.offline)?;
+    let (name, mut report) =
+        make_report(&local, common, Span::All, count_lines, None, false, None)?;
+    let mut asked = asked.clone();
+    if path == OWNERS_FILE || path == owners_file::COMPARE_PATH {
+        let file = owners_at_head(&GixRepo::open(&local)?);
+        if path == OWNERS_FILE {
+            report
+                .extra
+                .insert(owners_file::KEY.to_string(), serde_json::to_value(&file)?);
+        } else if let Some(file) = file.filter(|_| !asked.contains_key("owners")) {
+            asked.insert("owners".to_string(), file.text);
+            asked.insert("owners_path".to_string(), file.path);
+        }
+    }
+    let found = answer(&report, path, &asked).ok_or_else(|| {
         anyhow::anyhow!(
             "{path} has no answer for {asked:?} in {name}: a param names nothing the history holds"
         )
     })?;
-    print!("{}", render(&found, format, &format!("{name}: {title}")));
+    match shown {
+        Shown::As(format) => print!("{}", render(&found, format, &format!("{name}: {title}"))),
+        Shown::Csv => {
+            let list = asked
+                .get("list")
+                .map(String::as_str)
+                .filter(|l| !l.is_empty());
+            print!("{}", csv_of(path, &found, list)?);
+        }
+    }
     Ok(())
 }
 

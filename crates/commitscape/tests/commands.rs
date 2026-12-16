@@ -106,14 +106,14 @@ fn named<'a>(events: &'a [serde_json::Value], span: &str) -> &'a serde_json::Val
 }
 
 #[test]
-fn export_writes_one_timed_line_per_step_and_a_spent_budget_leaves_lines_for_later() {
+fn build_writes_one_timed_line_per_step_and_a_spent_budget_leaves_lines_for_later() {
     let dir = tempfile::tempdir().expect("a temporary directory");
     let cache = dir.path().join("cache");
     let export = |budget: &str, file: &str| {
         let written = dir.path().join(file);
         let run = commitscape()
             .args([
-                "export",
+                "build",
                 "--offline",
                 "--lines-budget",
                 budget,
@@ -429,9 +429,9 @@ fn review_suggests_who_wrote_the_lines_and_names_hotspots_and_left_out_partners(
     let dir = tempfile::tempdir().expect("a temporary directory");
     let repo = pull_request(dir.path());
     let markdown = review(&repo, &["--author", "cat"]);
-    let json: serde_json::Value =
-        serde_json::from_str(&review(&repo, &["--author", "@Cat", "--format", "json"]))
-            .expect("JSON");
+    let raw = review(&repo, &["--author", "@Cat", "--format", "json"]);
+    assert_eq!(raw.matches("\"window\":").count(), 1, "{raw}");
+    let json: serde_json::Value = serde_json::from_str(&raw).expect("JSON");
     let short = |key: &str| json[key].as_str().expect("a commit")[..7].to_string();
     let expected = format!(
         "### commitscape review\n\n\
@@ -451,6 +451,10 @@ fn review_suggests_who_wrote_the_lines_and_names_hotspots_and_left_out_partners(
         short("head")
     );
     assert_eq!(markdown, expected);
+    let table = review(&repo, &["--author", "cat", "--format", "table"]);
+    assert!(table.starts_with("review of "), "{table}");
+    assert!(table.contains("reviewers (2)"), "{table}");
+    assert!(!table.contains("**Suggested reviewers**"), "{table}");
 
     assert_eq!(json["window"], "1y");
     assert_eq!(
@@ -482,6 +486,14 @@ fn review_suggests_who_wrote_the_lines_and_names_hotspots_and_left_out_partners(
         .collect();
     assert_eq!(hotspots, ["src/core/engine.rs"]);
     assert_eq!(json["hotspots"][0]["churn"], 8);
+    assert_eq!(json["holders"][0]["path"], "src/core/engine.rs");
+    let holders: Vec<&str> = json["holders"][0]["people"]
+        .as_array()
+        .expect("holders")
+        .iter()
+        .map(|p| p["name"].as_str().unwrap_or(""))
+        .collect();
+    assert_eq!(holders, ["Ann"]);
     assert_eq!(
         json["missing"],
         serde_json::json!([{
@@ -709,7 +721,9 @@ fn deps_offline_lists_every_manifests_dependencies_and_asks_nobody() {
             "json",
             "--anchor",
             "1765000000",
+            "--json-file",
         ])
+        .arg(dir.path().join("deps.json"))
         .arg(&repo)
         .output()
         .expect("running commitscape");
@@ -717,6 +731,10 @@ fn deps_offline_lists_every_manifests_dependencies_and_asks_nobody() {
     assert!(run.status.success(), "{said}");
     assert!(said.contains("--offline"), "{said}");
     let deps: serde_json::Value = serde_json::from_slice(&run.stdout).expect("JSON");
+    let written: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.path().join("deps.json")).expect("written"))
+            .expect("JSON");
+    assert_eq!(written, deps);
     assert_eq!(deps["github"], "not_asked");
     assert_eq!(deps["osv"], "not_asked");
     assert_eq!(deps["read_at"], 1_765_000_000);
@@ -854,6 +872,7 @@ fn risk_prints_the_summary_top_hotspots_pairs_across_folders_owners_left_and_isl
     assert_eq!(answer["window"], "all");
     assert_eq!(answer["summary"]["hotspots"], 5);
     assert_eq!(answer["lists"]["hotspots"]["total"], 5);
+    assert_eq!(answer["hotspots"].as_array().map(Vec::len), Some(3));
     assert_eq!(answer["hotspots"][0]["path"], "src/app.ts");
     assert_eq!(answer["coupling"][0]["first"], "lib/util.ts");
     assert_eq!(answer["coupling"][0]["cross_folder"], true);
@@ -900,7 +919,7 @@ fn risk_prints_the_summary_top_hotspots_pairs_across_folders_owners_left_and_isl
     );
 }
 
-fn releases(extra: &[&str]) -> String {
+fn releases(extra: &[&str]) -> (String, String) {
     let run = commitscape()
         .args(["releases", "--no-cache"])
         .args(extra)
@@ -912,13 +931,17 @@ fn releases(extra: &[&str]) -> String {
         "{}",
         String::from_utf8_lossy(&run.stderr)
     );
-    String::from_utf8(run.stdout).expect("UTF-8")
+    (
+        String::from_utf8(run.stdout).expect("UTF-8"),
+        String::from_utf8_lossy(&run.stderr).into_owned(),
+    )
 }
 
 #[test]
-fn releases_list_each_release_with_its_size_and_the_rhythm_beside_them() {
-    let answer: serde_json::Value =
-        serde_json::from_str(&releases(&["--format", "json"])).expect("JSON");
+fn releases_is_get_api_releases_under_its_old_name_and_says_so() {
+    let (json, said) = releases(&["--format", "json"]);
+    assert!(said.contains("commitscape get /api/releases"), "{said}");
+    let answer: serde_json::Value = serde_json::from_str(&json).expect("JSON");
     let names: Vec<&str> = answer["tags"]
         .as_array()
         .expect("tags")
@@ -930,20 +953,12 @@ fn releases_list_each_release_with_its_size_and_the_rhythm_beside_them() {
     assert_eq!(answer["tags"][0]["commits"], 3);
     assert_eq!(answer["lists"]["tags"]["facets"]["channel"], "stable");
     assert_eq!(answer["summary"]["events"], 2);
-    let table = releases(&[]);
-    assert!(
-        table.contains("Release events (stable tags of the main family"),
-        "{table}"
-    );
+    let (table, _) = releases(&[]);
     assert!(table.contains("v1.1.0"), "{table}");
-    let markdown = releases(&["--format", "markdown", "--top", "1"]);
-    assert!(markdown.starts_with("## Releases of tags\n"), "{markdown}");
-    assert!(markdown.contains("| v1.1.0 |"), "{markdown}");
-    assert!(!markdown.contains("| v1.0.0 | 20"), "{markdown}");
-    assert!(
-        markdown.contains("### Stable tags of the main family (1 of 2, newest first)"),
-        "{markdown}"
-    );
+    let (markdown, _) = releases(&["--format", "markdown", "--top", "1"]);
+    assert!(markdown.starts_with("## tags: releases\n"), "{markdown}");
+    assert!(markdown.contains("\n| v1.1.0 |"), "{markdown}");
+    assert!(!markdown.contains("\n| v1.0.0 |"), "{markdown}");
 }
 
 fn get(extra: &[&str]) -> std::process::Output {
@@ -1021,7 +1036,35 @@ fn get_prints_any_answer_as_the_site_gives_it() {
     assert!(!nothing.status.success());
     assert!(String::from_utf8_lossy(&nothing.stderr).contains("/api/releases"));
     let listed = get(&["list"]);
-    assert!(String::from_utf8_lossy(&listed.stdout).contains("/api/risk/trend"));
+    let listed = String::from_utf8_lossy(&listed.stdout);
+    for a in commitscape_report::catalog::ANSWERS {
+        assert!(listed.contains(a.path), "{} in {listed}", a.path);
+    }
+    assert!(listed
+        .lines()
+        .any(|l| l.contains("/api/deps ") && l.contains("Site only")));
+    assert!(listed
+        .lines()
+        .any(|l| l.contains("/api/codeowners/compare") && l.contains("local")));
+
+    let deps = get(&["/api/deps", tags]);
+    assert!(!deps.status.success());
+    assert!(String::from_utf8_lossy(&deps.stderr).contains("commitscape deps"));
+    let compared = got(&["/api/codeowners/compare", "--window", "all", tags]);
+    assert_eq!(compared["window"], "all");
+    let file = got(&["/api/codeowners/file", tags]);
+    assert!(file.is_null(), "{file}");
+
+    let csv = get(&["/api/files?top=5", "--format", "csv", tags]);
+    assert!(csv.status.success());
+    let csv = String::from_utf8_lossy(&csv.stdout);
+    let rows: Vec<&str> = csv.split("\r\n").collect();
+    assert!(rows[0].starts_with("path,"), "{csv}");
+    assert!(rows.len() > 2 && rows.len() <= 7, "{csv}");
+    assert_eq!(rows.last(), Some(&""), "{csv}");
+    let wrong = get(&["/api/stats", "--format", "csv", tags]);
+    assert!(!wrong.status.success());
+    assert!(String::from_utf8_lossy(&wrong.stderr).contains("no list"));
 }
 
 #[test]
@@ -1040,6 +1083,7 @@ fn health_reads_a_local_repository_and_json_is_short_for_format_json() {
     assert!(health.get("bus_factor").is_some(), "{health}");
     assert!(health.get("elephant").is_some(), "{health}");
     assert!(health["elephant_left_out"].is_number(), "{health}");
+    assert_eq!(health["archived"], false, "{health}");
     let markdown = commitscape()
         .args(["health", "--offline", "--no-cache", "--format", "markdown"])
         .arg(fixture("tags"))

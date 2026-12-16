@@ -103,6 +103,7 @@ class Commit:
         self.raw = []
         self.numstat = []
         self.renamed = set()
+        self.moves = []
         self.changes = 0
 
     @property
@@ -125,7 +126,9 @@ class Commit:
         pairs = 0
         for status, _, new, path in self.raw:
             if status == "A" and set(new) != {"0"} and deleted.get(new):
-                self.renamed.update([deleted[new].pop(), path])
+                old_path = deleted[new].pop()
+                self.renamed.update([old_path, path])
+                self.moves.append((old_path, path))
                 pairs += 1
         self.changes = len(self.raw) - pairs
 
@@ -280,7 +283,9 @@ def check_overview(r, a, h, lines):
     r.check("overview lines: lines added + removed within 1% of git numstat --no-renames, exact renames paired (diffs may differ)", f"{added_git}", f"{added_ours} ({off:+.2%})", off <= 0.01)
     moved = [h.lines_of(c, renames=True) for c, _ in counted]
     moved = sum(l[0] + l[1] for l in moved if l)
-    r.note("overview lines: lines added + removed / git numstat with renames found by similarity (-M)", moved, added_ours)
+    gap_git, gap_ours = added_git - moved, added_ours - moved
+    r.check("overview lines: the gap to git numstat -M = the lines of files renamed with edits, counted as removed and added (exact renames only, ADR-0004), within 1%",
+            f"{gap_git}", f"{gap_ours}", abs(gap_ours - gap_git) <= 0.01 * max(added_git, 1))
     last = periods[-1]["lines"] if periods else lot["before"]
     r.check("overview lines: the last running total = before + every net change", lot["before"] + sum(p["added"] - p["removed"] for p in periods), last)
     q = overview["quarters"]
@@ -548,41 +553,220 @@ def check_file(r, a, h, lines):
 
 
 def check_commits(r, a, h):
-    out = os.path.join(a.out, f"{a.name}-report.json.gz")
-    commits_out = os.path.join(a.out, f"{a.name}-commits.json.gz")
-    command = [a.binary, "report", a.repo, "--offline", "--no-lines", "--no-emails", "--anchor", str(a.anchor), "--cache-dir", a.cache, "--out", out, "--commits-out", commits_out]
+    out = os.path.join(a.out, f"{a.name}-build")
+    command = [a.binary, "build", a.repo, "--offline", "--no-lines", "--anchor", str(a.anchor), "--cache-dir", a.cache, "--out", out]
     done = subprocess.run(command, capture_output=True, text=True)
     if done.returncode != 0:
-        r.check("report: written", "exit 0", f"exit {done.returncode}: {done.stderr.strip()[-300:]}", False)
+        r.check("build: written", "exit 0", f"exit {done.returncode}: {done.stderr.strip()[-300:]}", False)
         return
-    size = os.path.getsize(out) + os.path.getsize(commits_out)
-    r.check("report: a Shared Report (report and commit list, gzipped) is under 25 MB", "< 25 MB", f"{size / 1e6:.1f} MB", size < 25e6)
-    import gzip
-
-    with gzip.open(commits_out, "rt", encoding="utf-8") as f:
-        cl = json.load(f)
-    on = {sha for sha, m in zip(cl["ids"], cl["mainline"]) if m}
+    with open(os.path.join(out, "commits.tsv"), encoding="utf-8", errors="replace") as f:
+        rows = [line.split("\t") for line in f.read().splitlines()]
+    ids = [row[0].lstrip("\\").lstrip("x") for row in rows]
+    flags = [int(row[6]) for row in rows]
+    on = {sha for sha, f in zip(ids, flags) if f & 8}
     head = set(git(a.repo, "rev-list", "HEAD").splitlines())
     r.check("commits: the default branch's commits = git rev-list HEAD", len(head), len(on), on == head)
     every = set(git(a.repo, "rev-list", "--all").splitlines())
-    r.check("commits: every commit listed is one git holds", True, set(cl["ids"]) <= every)
+    r.check("commits: every commit listed is one git holds", True, set(ids) <= every)
     times = {}
     for line in git(a.repo, "log", "--format=%H %ct %at %P", "HEAD").splitlines():
         sha, ct, at, *parents = line.split(" ")
         times[sha] = (int(ct), int(at), len(parents) > 1)
     wrong_landed = wrong_time = wrong_merge = 0
-    for i, sha in enumerate(cl["ids"]):
+    for sha, row, f in zip(ids, rows, flags):
         if sha not in times:
             continue
         ct, at, merge = times[sha]
-        wrong_landed += cl["landed"][i] != ct
-        wrong_time += cl["times"][i] != at
-        wrong_merge += cl["merge"][i] != merge
+        wrong_landed += int(row[1]) != ct
+        wrong_time += int(row[1]) + int(row[3]) != at
+        wrong_merge += bool(f & 1) != merge
     r.check("commits: landed = committer time (%ct)", 0, wrong_landed)
     r.check("commits: times = author time (%at)", 0, wrong_time)
     r.check("commits: merge = more than one parent", 0, wrong_merge)
-    r.check("commits: newest landed first", True, all(x >= y for x, y in zip(cl["landed"], cl["landed"][1:])))
-    r.note("commits: commits whose landing differs from their author day", "-", sum(1 for x, y in zip(cl["landed"], cl["times"]) if x // DAY != y // DAY))
+    r.note("commits: commits whose landing differs from their author day", "-", sum(1 for row in rows if int(row[1]) // DAY != (int(row[1]) + int(row[3])) // DAY))
+
+
+GENERIC_NAMES = {"root", "ubuntu", "admin", "builder", "your name", "unknown", "user", "dev", "test", "github", "localhost"}
+
+
+def folded(name):
+    import unicodedata
+    plain = "".join(ch for ch in unicodedata.normalize("NFKD", name) if not unicodedata.combining(ch))
+    return " ".join(plain.lower().split())
+
+
+def noreply_login(email):
+    if email.endswith("@users.noreply.github.com"):
+        return email[: -len("@users.noreply.github.com")].rsplit("+", 1)[-1]
+    return None
+
+
+class People:
+    """People as commitscape joins Signatures offline (ADR-0011): one mailmapped email, one noreply login, one full name of two words or more, or a name or address naming exactly one login."""
+
+    def __init__(self, commits):
+        self.parent = {}
+        sigs = {(c.name, c.email.lower()) for c in commits if not c.bot}
+        for name, email in sigs:
+            self.join(("e", email), ("e", email))
+            login = noreply_login(email)
+            if login:
+                self.join(("e", email), ("l", login))
+            full = folded(name)
+            if len(full.split()) >= 2 and full not in GENERIC_NAMES:
+                self.join(("e", email), ("n", full))
+        logins = {}
+        for key in list(self.parent):
+            if key[0] == "l":
+                logins.setdefault(key[1], set()).add(self.find(key))
+        for name, email in sigs:
+            if noreply_login(email):
+                continue
+            for word in {folded(name), email.split("@", 1)[0]}:
+                if word in GENERIC_NAMES:
+                    continue
+                found = logins.get(word)
+                if found and len(found) == 1:
+                    self.join(("e", email), next(iter(found)))
+
+    def find(self, key):
+        self.parent.setdefault(key, key)
+        while self.parent[key] != key:
+            self.parent[key] = self.parent[self.parent[key]]
+            key = self.parent[key]
+        return key
+
+    def join(self, a, b):
+        ra, rb = self.find(a), self.find(b)
+        if ra != rb:
+            self.parent[rb] = ra
+
+    def of(self, c):
+        return self.find(("e", c.email.lower()))
+
+    def emails(self, person):
+        return {k[1] for k in self.parent if k[0] == "e" and self.find(k) == person}
+
+
+def identity(h, path, frm, to):
+    """The commits in a range that touch one file, followed back as commitscape follows a file, in its order (commit time, then id): through exact renames; a file deleted and added again at its path stays the same file, while one created at a path another file moved away from is a different file."""
+    names, created, out = {path}, set(), []
+    for c in reversed(h.within(frm, to)):
+        moved_from = {old for old, _ in c.moves}
+        moved_to = {new for _, new in c.moves}
+        away = moved_from & created & names
+        if (set(c.files) & names) - away:
+            out.append(c)
+        names -= away
+        created -= away
+        for status, _, _, p in c.raw:
+            if status == "A" and p in names and p not in moved_to:
+                created.add(p)
+            elif status == "D" and p not in moved_from:
+                created.discard(p)
+        for old, new in c.moves:
+            if new in names:
+                names.discard(new)
+                created.discard(new)
+                names.add(old)
+    return out
+
+
+def check_risk(r, a, h, label):
+    year = window_from(a, label)
+    risk = r.get(f"risk-{label}-top", f"/api/risk?window={label}&top=10")
+    if not risk:
+        return
+    hot = risk["hotspots"]
+    churn, lines, wrong = [], [], []
+    for i, row in enumerate(hot):
+        touching = [c for c in identity(h, row["path"], year, a.anchor) if not c.bulk]
+        churn.append((row["path"], len(touching), row["churn"]))
+        if len(touching) != row["churn"]:
+            listed = r.get(f"risk-{label}-file-{i}", f"/api/file?path={row['path']}&window={label}&top=1000")
+            if listed:
+                ours, theirs = {c["id"] for c in listed["commits"]}, {c.sha for c in touching}
+                r.note(f"risk {label} {row['path']}: commits only git / only commitscape lists", " ".join(sorted(theirs - ours)[:5]), " ".join(sorted(ours - theirs)[:5]))
+        text = git_bytes(a.repo, "show", f"HEAD:{row['path']}")
+        lines.append((row["path"], text.count(b"\n") + (0 if text.endswith(b"\n") or not text else 1), row["lines"]))
+        if row["churn"] < 3:
+            wrong.append(row["path"])
+    r.equal_lists(f"risk {label} top Hotspots: Churn = git log non-merge, non-Bulk commits in the Window touching the file (exact renames followed)", churn)
+    r.equal_lists(f"risk {label} top Hotspots: lines = the file's lines at HEAD", lines)
+    scores = [row["churn"] * row["lines"] for row in hot]
+    r.check(f"risk {label} top Hotspots: ranked by Churn times lines, each with Churn of 3 or more", True, scores == sorted(scores, reverse=True) and not wrong)
+    pair = next((p for p in risk.get("coupling", [])), None)
+    if pair is None:
+        r.note(f"risk {label} coupling: a coupled pair to check", "one", "none")
+        return
+    first = {c.sha for c in identity(h, pair["first"], year, a.anchor) if not c.bulk}
+    second = {c.sha for c in identity(h, pair["second"], year, a.anchor) if not c.bulk}
+    r.check(f"risk {label} coupling {pair['first']} + {pair['second']}: changed together = git log commits touching both", len(first & second), pair["together"])
+
+
+def check_vitals(r, a, h, vitals, people_all):
+    people = People(h.commits)
+    humans = [c for c in h.within(None, a.anchor) if not c.bot]
+    last = {}
+    for c in humans:
+        p = people.of(c)
+        last[p] = max(last.get(p, 0), c.ct)
+    active = sum(1 for t in last.values() if a.anchor - t <= ACTIVE_DAYS * DAY)
+    if people_all is not None:
+        months = people_all["flow"]["months"]
+        r.check("vitals: Active people = people (joined as commitscape joins them) with a non-merge commit in the last 180 days", active, months[-1]["active"] if months else 0)
+    if vitals is None:
+        return
+    quarter = {}
+    for c in h.within(window_from(a, "90d"), a.anchor):
+        if not c.bot:
+            quarter[people.of(c)] = quarter.get(people.of(c), 0) + 1
+    r.check("vitals: Maintainers = people with 3 or more non-merge commits in the last 90 days", sum(1 for n in quarter.values() if n >= 3), len(vitals["maintainers"]))
+    year = {}
+    for c in h.within(window_from(a, "1y"), a.anchor):
+        if not c.bot:
+            year[people.of(c)] = year.get(people.of(c), 0) + 1
+    counts = sorted(year.values(), reverse=True)
+    total, held, size = sum(counts), 0, 0
+    for n in counts:
+        if held > 0.8 * total:
+            break
+        held += n
+        size += 1
+    r.check("vitals: Bus Factor = the fewest people past 80% of the year's non-merge commits, from git shortlog -sne --no-merges --since", size or None, vitals.get("bus_factor"))
+
+
+def check_surviving(r, a, h, people_all):
+    if not people_all:
+        return
+    top = max(people_all, key=lambda row: row["commits"])
+    files = r.get("files-classes", "/api/files?window=all&top=1000&roles=all")
+    if not files:
+        return
+    if files["lists"]["files"]["total"] > len(files["files"]):
+        r.note("surviving: files at HEAD to blame", "all listed", "cut")
+        return
+    out = r.run("surviving", [a.binary, "surviving", a.repo, "--person", str(top["person"]["id"]), "--offline", "--cache-dir", a.cache, "--budget-seconds", "600"])
+    if not out:
+        return
+    got = out["people"][0]
+    people = People(h.commits)
+    person = next((people.of(c) for c in h.commits if not c.bot and folded(c.name) == folded(top["person"]["name"])), None)
+    emails = people.emails(person) if person else set()
+    ignore = os.path.join(a.out, f"{a.name}-ignore-revs")
+    with open(ignore, "w", encoding="utf-8") as f:
+        for c in h.commits:
+            if c.bulk or c.sha in h.ignored:
+                f.write(c.sha + "\n")
+    lines = 0
+    for row in files["files"]:
+        if row["class"] != "source":
+            continue
+        blamed = git(a.repo, "blame", "--line-porcelain", "--ignore-revs-file", ignore, "HEAD", "--", row["path"])
+        lines += sum(1 for line in blamed.splitlines() if line.startswith("author-mail ") and line[12:].strip("<>").lower() in emails)
+    off = abs((got.get("surviving") or 0) - lines) / max(lines, 1)
+    r.check(f"surviving {top['person']['name']}: Surviving Lines within 1% of git blame --line-porcelain on the source files at HEAD, Bulk Commits and ignored revisions passed through",
+            lines, f"{got.get('surviving')} ({off:+.2%})", got.get("status") == "counted" and off <= 0.01)
 
 
 def check_releases(r, a):
@@ -880,6 +1064,7 @@ def main():
     p.add_argument("--off-branch-base", default=None)
     p.add_argument("--lines", action="store_true")
     p.add_argument("--deps", action="store_true")
+    p.add_argument("--surviving", action="store_true")
     p.add_argument("--rows", required=True)
     a = p.parse_args()
     r = Run(a)
@@ -898,6 +1083,8 @@ def main():
     if a.lines:
         check_overview(r, a, h, lines=True)
 
+    for label in ["1y", "all"]:
+        check_risk(r, a, h, label)
     risk = r.get("risk-1y", "/api/risk?window=1y")
     if risk:
         year = sum(1 for t in times if a.anchor - 365 * DAY <= t <= a.anchor)
@@ -932,6 +1119,11 @@ def main():
         r.check("vitals: answered", True, True)
     check_people(r, a, h, vitals)
     check_affiliation(r, a, h)
+    flow = r.get("people-flow", "/api/people?window=all&top=1")
+    check_vitals(r, a, h, vitals, flow)
+    if a.surviving:
+        every, _ = all_rows(r, "people-every", "/api/people?window=all")
+        check_surviving(r, a, h, every)
     people = r.get("people-90d", "/api/people?window=90d")
     if people is not None:
         quarter = sum(1 for t in times if a.anchor - 90 * DAY <= t <= a.anchor)
