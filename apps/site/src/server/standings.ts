@@ -274,9 +274,7 @@ export async function standingsOf(
         r.survivingStatus = "counting";
   for (const r of list)
     if (r.personId !== null && r.survivingStatus === null) r.survivingStatus = "not_asked";
-  const missing = signedIn
-    ? await askMissing(deps, viewer, repo)
-    : { pulls: false, lines: false };
+  const missing = signedIn ? await askMissing(deps, viewer, repo) : { pulls: false, lines: false };
   const pullsStatus: ViewStatus =
     repo.pullsReadAt !== null ? "read" : missing.pulls ? "reading" : "not_read";
   const linesStatus: ViewStatus =

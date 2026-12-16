@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { refusedToken, signInAs } from "./accounts";
 
-const LOST = "GitHub no longer accepts your sign-in. Sign in again to read GitHub with your account.";
+const LOST =
+  "GitHub no longer accepts your sign-in. Sign in again to read GitHub with your account.";
 
 test("a GitHub sign-in GitHub no longer takes says Sign in again, with the way to, on Home, the Profile, Proof of Work and Versus", async ({
   page,

@@ -1,4 +1,5 @@
-export const TOKEN_LOST = "GitHub no longer accepts your sign-in. Sign in again to read GitHub with your account.";
+export const TOKEN_LOST =
+  "GitHub no longer accepts your sign-in. Sign in again to read GitHub with your account.";
 
 export const TOKEN_LOST_KEY = ["token-lost"] as const;
 

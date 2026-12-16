@@ -36,8 +36,7 @@ export async function mine(
   const installed = await get<{ installations?: { id: number; account: { login: string } }[] }>(
     "/user/installations?per_page=100",
   );
-  if (installed.status === 401)
-    throw new SiteError(401, TOKEN_LOST, { reason: "token_lost" });
+  if (installed.status === 401) throw new SiteError(401, TOKEN_LOST, { reason: "token_lost" });
   const installations = installed.body?.installations ?? [];
   const lists = await Promise.all(
     installations.slice(0, 20).map(async (i) => {

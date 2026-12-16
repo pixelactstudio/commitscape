@@ -804,7 +804,15 @@ async function readOne(
             return read;
           });
     if (!full)
-      return assemble(raw.owner, raw.years, null, raw.reviewers ?? [], scope, now(), count.requests);
+      return assemble(
+        raw.owner,
+        raw.years,
+        null,
+        raw.reviewers ?? [],
+        scope,
+        now(),
+        count.requests,
+      );
     return await once(`${key}:prs:${since ?? "all"}`, async () => {
       const { prs, reviewers } = await fetchPrs(await client(), raw, since);
       const profile = assemble(

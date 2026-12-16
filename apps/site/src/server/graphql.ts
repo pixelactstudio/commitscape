@@ -42,8 +42,7 @@ export async function graphql<T>(
     throw e;
   });
   if (gh.count && !answer.cached) gh.count.requests++;
-  if (answer.status === 401)
-    throw new SiteError(401, TOKEN_LOST, { reason: "token_lost" });
+  if (answer.status === 401) throw new SiteError(401, TOKEN_LOST, { reason: "token_lost" });
   if (answer.status === 403 || answer.status === 429) throw new SiteError(503, LIMITED);
   if (answer.status !== 200) throw new SiteError(502, `GitHub answered ${answer.status}.`);
   const body = answer.body;

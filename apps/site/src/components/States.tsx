@@ -39,9 +39,7 @@ export function PageError({ error, reset }: ErrorComponentProps) {
           <Button
             label="Sign in with GitHub"
             variant="primary"
-            onClick={() =>
-              void signIn(`${window.location.pathname}${window.location.search}`)
-            }
+            onClick={() => void signIn(`${window.location.pathname}${window.location.search}`)}
           />
         }
       />

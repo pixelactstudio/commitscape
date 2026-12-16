@@ -76,7 +76,11 @@ test("all time reads the Profile's totals; a shorter span asks GitHub for exactl
 test("a refused token and a failing GitHub each say so, never as zero", async () => {
   const answering = (status: number) =>
     (async () => new Response("{}", { status })) as unknown as typeof fetch;
-  const gh = (status: number) => ({ api: "http://github.test", token: "t", fetcher: answering(status) });
+  const gh = (status: number) => ({
+    api: "http://github.test",
+    token: "t",
+    fetcher: answering(status),
+  });
   expect(await youWindowOf(profile, "30d", gh(401))).toMatchObject({
     commits: null,
     failed: "token_lost",
