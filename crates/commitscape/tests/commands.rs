@@ -474,6 +474,14 @@ fn review_suggests_who_wrote_the_lines_and_names_hotspots_and_left_out_partners(
         .collect();
     assert_eq!(hotspots, ["src/core/engine.rs"]);
     assert_eq!(json["hotspots"][0]["churn"], 8);
+    assert_eq!(json["holders"][0]["path"], "src/core/engine.rs");
+    let holders: Vec<&str> = json["holders"][0]["people"]
+        .as_array()
+        .expect("holders")
+        .iter()
+        .map(|p| p["name"].as_str().unwrap_or(""))
+        .collect();
+    assert_eq!(holders, ["Ann"]);
     assert_eq!(
         json["missing"],
         serde_json::json!([{

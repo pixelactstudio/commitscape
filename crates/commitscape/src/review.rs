@@ -69,8 +69,16 @@ pub struct Review {
     pub files: u32,
     pub lines: u32,
     pub reviewers: Vec<Reviewer>,
+    pub holders: Vec<Holders>,
     #[serde(flatten)]
     pub companion: Companion,
+}
+
+/// The Active people other than the author who hold a Hotspot the pull request touches: its owners in the Window.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Holders {
+    pub path: String,
+    pub people: Vec<PersonRef>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -533,13 +541,14 @@ pub fn run(args: ReviewArgs) -> anyhow::Result<()> {
     let colours = api::colours(index);
     let (lines, total_lines) = blamed_lines(&repo, index, base, &changes)?;
     let commits = folder_commits(&a, &changes);
+    let active_people = active(index, &mainline, anchor);
     let suggested = reviewers(
         &repo,
         index,
         &lines,
         total_lines,
         &commits,
-        &active(index, &mainline, anchor),
+        &active_people,
         &mut logins,
         args.author.as_deref(),
         args.reviewers,
@@ -560,12 +569,51 @@ pub fn run(args: ReviewArgs) -> anyhow::Result<()> {
     };
     let alive = |path: &[u8]| repo.has_file(head, path).unwrap_or(false);
     let companion = Companion::of(&a, &cx, &changed, &alive);
+    let held: Vec<Vec<AuthorId>> = companion
+        .hotspots
+        .iter()
+        .map(|h| {
+            h.owners
+                .iter()
+                .map(|o| AuthorId(o.person.id))
+                .filter(|p| active_people.contains(p) && !index.authors.is_bot(*p))
+                .collect()
+        })
+        .collect();
+    if !args.common.offline {
+        let wanted: Vec<AuthorId> = held.iter().flatten().copied().collect();
+        look_up_logins(&repo, index, &wanted, &mut logins);
+    }
+    let author = args.author.as_deref();
+    let holders = companion
+        .hotspots
+        .iter()
+        .zip(held)
+        .map(|(h, people)| Holders {
+            path: h.path.clone(),
+            people: people
+                .into_iter()
+                .filter(|p| author.is_none_or(|w| !is_author(index, *p, logins.get(p), w)))
+                .map(|p| PersonRef {
+                    id: p.0,
+                    name: index
+                        .authors
+                        .get(p)
+                        .map(|a| a.name.to_string())
+                        .unwrap_or_default(),
+                    colour: colours.get(&p).copied(),
+                    login: logins.get(&p).cloned(),
+                })
+                .collect(),
+        })
+        .collect();
     let review = Review {
         base: base.to_hex(),
         head: head.to_hex(),
         files: changes.len() as u32,
         lines: total_lines,
         reviewers: suggested,
+        holders,
         companion,
     };
     let json = serde_json::to_string_pretty(&review)?;
