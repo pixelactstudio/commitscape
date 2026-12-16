@@ -10,7 +10,7 @@ export const lint = {
   },
   overrides: [
     {
-      files: ["apps/site/src/routes/**"],
+      files: ["apps/site/src/routes/**", "apps/docs/src/routes/**"],
       rules: { "react/only-export-components": "off" },
     },
   ],
