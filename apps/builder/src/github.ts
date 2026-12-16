@@ -29,3 +29,21 @@ export async function graphql<T>(
   if (!body.data) throw new GitHubError(422, body.errors?.[0]?.message ?? "GitHub sent no data");
   return body.data;
 }
+
+/** One GET of GitHub's REST API with what is left of the token's hourly allowance; throws on an HTTP failure. */
+export async function rest<T>(
+  gh: GitHubApi,
+  path: string,
+): Promise<{ body: T; remaining: number | null }> {
+  if (!gh.token) throw new GitHubError(401, "GitHub's API needs a token here");
+  const answer = await (gh.fetcher ?? fetch)(`${gh.api.replace(/\/$/, "")}${path}`, {
+    headers: {
+      authorization: `Bearer ${gh.token}`,
+      accept: "application/vnd.github+json",
+      "user-agent": "commitscape",
+    },
+  });
+  if (!answer.ok) throw new GitHubError(answer.status, `GitHub answered ${answer.status}`);
+  const left = answer.headers.get("x-ratelimit-remaining");
+  return { body: (await answer.json()) as T, remaining: left === null ? null : Number(left) };
+}

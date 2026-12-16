@@ -42,6 +42,7 @@ import { admitting } from "./admission";
 import { jobLimitOf, run } from "./run";
 import { readIssues } from "./issues";
 import { pullsToken, readPulls } from "./pulls";
+import { readReviewComments } from "./review-comments";
 import { readReleases } from "./releases";
 import { repackClones } from "./repack";
 import { budgetOf, runSurvival } from "./survival";
@@ -362,9 +363,25 @@ async function work() {
       log(
         `issues ${repo.id}: ${issues.issues} issues in ${issues.pages} pages, ${issues.seconds.toFixed(1)} s${issues.spent ? ", stopped to spare the token's allowance" : issues.done ? "" : ", stopped at the time limit"}`,
       );
+    const comments = await readReviewComments(
+      db,
+      { ...github, token },
+      repo.id,
+      repo.owner,
+      repo.name,
+      deadline,
+    ).catch((e: unknown) => {
+      log(`review comments ${repo.id}: ${(e as Error).message}`);
+      return null;
+    });
+    if (comments)
+      log(
+        `review comments ${repo.id}: ${comments.comments} in ${comments.pages} pages${comments.spent ? ", stopped to spare the token's allowance" : comments.done ? "" : ", more to read"}`,
+      );
     const more =
       (read && !read.done && read.pages > 0) ||
-      (issues && !issues.done && !issues.spent && read?.done === true);
+      (issues && !issues.done && !issues.spent && read?.done === true) ||
+      (comments && !comments.done && !comments.spent && comments.pages > 0);
     if (more)
       await boss
         .send(

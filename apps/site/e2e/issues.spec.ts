@@ -24,3 +24,16 @@ test("the Issues screen lists the issues read from GitHub and an issue leads to 
   await expect(page.getByRole("link", { name: "#2" })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("Checks passed")).toBeVisible();
 });
+
+test("the review comments of the last year are read with the pull requests", async () => {
+  test.setTimeout(180_000);
+  const read = async () =>
+    Number(
+      (
+        await sql(
+          "SELECT count(*)::int AS n FROM review_comments WHERE repo_id = 'acme/ownership' AND path = 'alpha/f.txt'",
+        )
+      )[0]?.n ?? 0,
+    );
+  await expect.poll(read, { timeout: 150_000, intervals: [2_000] }).toBe(3);
+});
