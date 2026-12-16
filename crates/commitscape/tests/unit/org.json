@@ -226,7 +226,8 @@
             },
             "commits": 5
           }
-        ]
+        ],
+        "elephant": 1
       },
       {
         "name": "tags",
@@ -418,7 +419,8 @@
             },
             "commits": 2
           }
-        ]
+        ],
+        "elephant": 1
       }
     ]
   }
