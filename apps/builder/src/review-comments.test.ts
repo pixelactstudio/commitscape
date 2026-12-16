@@ -19,7 +19,7 @@ const comment = (id: number, path: string | null, login: string, at: number): Co
   created_at: iso(at),
   updated_at: iso(at),
   pull_request_url: `https://api.github.com/repos/acme/rocket/pulls/${id * 10}`,
-  user: { login, type: login.endsWith("bot") ? "Bot" : "User" },
+  user: { login, type: "User" },
 });
 
 function github(pages: CommentNode[][], remaining = 5000) {
@@ -50,7 +50,12 @@ test("a review comment keeps its file, its author, when and its pull request; on
     author: "ada",
     createdAt: AT,
   });
-  expect(commentRow("acme/rocket", comment(4, "a", "renovate", AT))?.author).toBe("renovate[bot]");
+  expect(
+    commentRow("acme/rocket", {
+      ...comment(4, "a", "renovate", AT),
+      user: { login: "renovate", type: "Bot" },
+    })?.author,
+  ).toBe("renovate[bot]");
   expect(commentRow("acme/rocket", comment(5, null, "ada", AT))).toBeNull();
 });
 
