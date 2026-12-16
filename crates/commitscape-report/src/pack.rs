@@ -465,7 +465,9 @@ fn column<T: Record>(records: std::io::Result<Records<T>>) -> Result<Column<T>, 
 
 fn co_authors(bytes: &[u8]) -> Vec<CoAuthor> {
     bytes
-        .chunks_exact(CO_AUTHOR)
+        .as_chunks::<CO_AUTHOR>()
+        .0
+        .iter()
         .filter_map(|b| {
             let (commit, signature) = b.split_first_chunk::<20>()?;
             Some(CoAuthor {
