@@ -3,8 +3,8 @@ use std::io::{Read, Seek, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 
 use commitscape_core::{
-    AuthorTable, CoAuthor, CommitMeta, FileChange, FileHistory, HeadFile, HistorySpan, Index, Month, Oid,
-    PathTable, RepoIdentity, SCHEMA_VERSION,
+    AuthorTable, CoAuthor, CommitMeta, FileChange, FileHistory, HeadFile, HistorySpan, Index,
+    Month, Oid, PathTable, RepoIdentity, SCHEMA_VERSION,
 };
 use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::xxh3_64;

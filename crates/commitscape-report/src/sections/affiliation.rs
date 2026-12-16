@@ -383,7 +383,8 @@ mod tests {
         assert_eq!(a.commits, 10);
         assert_eq!((a.elephant, a.elephant_left_out), (Some(2), 0.4));
 
-        let by_domain = BTreeMap::from([("a.com".to_string(), (2, 6)), ("b.com".to_string(), (1, 4))]);
+        let by_domain =
+            BTreeMap::from([("a.com".to_string(), (2, 6)), ("b.com".to_string(), (1, 4))]);
         assert_eq!(elephant_of(&by_domain, 10), (Some(1), 0.0));
         assert_eq!(elephant_of(&BTreeMap::new(), 5), (None, 1.0));
         assert_eq!(elephant_of(&BTreeMap::new(), 0), (None, 0.0));

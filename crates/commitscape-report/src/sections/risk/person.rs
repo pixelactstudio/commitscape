@@ -327,8 +327,12 @@ impl RiskPeople {
             .directories
             .iter()
             .filter_map(|d| {
-                let holders: Vec<AuthorId> =
-                    d.owners.iter().map(|o| o.author).filter(|&o| active(o)).collect();
+                let holders: Vec<AuthorId> = d
+                    .owners
+                    .iter()
+                    .map(|o| o.author)
+                    .filter(|&o| active(o))
+                    .collect();
                 (!holders.is_empty() && holders.iter().all(|h| set.contains(h))).then(|| {
                     LeftFolder {
                         folder: folder_name(&d.dir),

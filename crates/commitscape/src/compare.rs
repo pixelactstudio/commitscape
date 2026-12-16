@@ -628,7 +628,10 @@ fn elephant(data: Data<'_>) -> Cell {
         return Cell::Note(NOT_HELD.into());
     };
     let left_out = num(a, &["elephant_left_out"]).unwrap_or(0.0);
-    let sub = format!("{} of commits left out: personal or no address", percent(left_out));
+    let sub = format!(
+        "{} of commits left out: personal or no address",
+        percent(left_out)
+    );
     match num(a, &["elephant"]) {
         Some(n) => value(
             many(n as u64, "company", "companies"),

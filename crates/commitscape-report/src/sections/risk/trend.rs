@@ -88,7 +88,10 @@ fn pair_trends(input: &Input<'_>, from: i64, to: i64) -> Vec<PairTrend> {
         if c.is_merge() || options.is_bulk(c) || whole.person_of(c).is_none() {
             continue;
         }
-        let Some(q) = usize::try_from(quarter_of(c.time) - from).ok().filter(|&q| q < quarters) else {
+        let Some(q) = usize::try_from(quarter_of(c.time) - from)
+            .ok()
+            .filter(|&q| q < quarters)
+        else {
             continue;
         };
         hit.iter_mut().for_each(|h| *h = false);
@@ -110,7 +113,8 @@ fn pair_trends(input: &Input<'_>, from: i64, to: i64) -> Vec<PairTrend> {
         }
     }
     let support = options.coupling_support.max(1);
-    let path = |f: FileId| String::from_utf8_lossy(index.paths.path(f).unwrap_or_default()).into_owned();
+    let path =
+        |f: FileId| String::from_utf8_lossy(index.paths.path(f).unwrap_or_default()).into_owned();
     tracked
         .iter()
         .enumerate()
@@ -342,7 +346,10 @@ mod tests {
         let trend = RiskTrend::of(&scripted::input(&index, &[]));
         assert_eq!(trend.pairs.len(), 1);
         let p = &trend.pairs[0];
-        assert_eq!((p.first.as_str(), p.second.as_str()), ("src/a.rs", "src/b.rs"));
+        assert_eq!(
+            (p.first.as_str(), p.second.as_str()),
+            ("src/a.rs", "src/b.rs")
+        );
         assert_eq!(p.degrees.len(), trend.points.len());
         assert_eq!(p.now, Some(1.0));
         assert_eq!(p.year_before, Some(0.333));

@@ -7,6 +7,7 @@
       {
         "archived": null,
         "built": true,
+        "elephant": 1,
         "name": "ownership",
         "people": [
           {
@@ -231,6 +232,7 @@
       {
         "archived": null,
         "built": true,
+        "elephant": 1,
         "name": "tags",
         "people": [
           {

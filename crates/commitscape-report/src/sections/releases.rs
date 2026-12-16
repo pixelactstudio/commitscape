@@ -2203,8 +2203,11 @@ impl ReleaseCommits {
         let cx = input.context("all");
         let on = commitscape_metrics::Mainline::of(input.mainline);
         let range = r.commits(&ranged.commits);
-        let mut kept: Vec<(usize, &CommitMeta)> =
-            range.iter().filter(|(_, c)| !c.is_merge()).copied().collect();
+        let mut kept: Vec<(usize, &CommitMeta)> = range
+            .iter()
+            .filter(|(_, c)| !c.is_merge())
+            .copied()
+            .collect();
         kept.sort_by(|(_, x), (_, y)| y.time.cmp(&x.time).then(y.id.cmp(&x.id)));
         let mut people: Vec<PersonRef> = Vec::new();
         let commits = kept
@@ -2230,7 +2233,10 @@ impl ReleaseCommits {
                     offset: c.offset_minutes,
                     person: id,
                     subject: index.subject_of(c).to_string(),
-                    kind: CommitKind::EVERY.iter().position(|k| *k == c.kind).unwrap_or(0) as u8,
+                    kind: CommitKind::EVERY
+                        .iter()
+                        .position(|k| *k == c.kind)
+                        .unwrap_or(0) as u8,
                     scope: commitscape_core::scope_of(index.subject_of(c)),
                     mainline: on.holds(at),
                     files: changes.len() as u32,
@@ -2246,7 +2252,10 @@ impl ReleaseCommits {
             merges: (range.len() - kept.len()) as u32,
             link: input.commit_link.map(str::to_string),
             lines: input.lines_counted,
-            kinds: CommitKind::EVERY.iter().map(|k| k.label().to_string()).collect(),
+            kinds: CommitKind::EVERY
+                .iter()
+                .map(|k| k.label().to_string())
+                .collect(),
             people,
             commits,
             lists: Lists::new(),
@@ -2260,7 +2269,12 @@ pub fn commits_answer(input: &Input<'_>, asked: &Asked) -> Option<ReleaseCommits
         .get("channel")
         .and_then(|w| BaseChannel::of_word(w))
         .unwrap_or_default();
-    ReleaseCommits::of(input, asked.get("base").map(String::as_str), asked.get("tag")?, channel)
+    ReleaseCommits::of(
+        input,
+        asked.get("base").map(String::as_str),
+        asked.get("tag")?,
+        channel,
+    )
 }
 
 /// The Release params a Shared Report holds, each with its default base: HEAD's Unreleased work, the newest 20 tags the Releases list shows by default (stable tags of the main family), and the newest 10 others.

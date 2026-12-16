@@ -63,7 +63,11 @@ impl Lasts {
             if c.is_merge() || !on.holds(n) {
                 continue;
             }
-            let co_authors = if co { index.co_authors_of(c) } else { Vec::new() };
+            let co_authors = if co {
+                index.co_authors_of(c)
+            } else {
+                Vec::new()
+            };
             for id in index.author_of(c).into_iter().chain(co_authors) {
                 let e = last.entry(id).or_insert(c.time);
                 if c.time > *e {

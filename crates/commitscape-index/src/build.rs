@@ -5,8 +5,9 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use commitscape_core::{
-    ChangeKind, CoAuthor, Column, CommitFlags, CommitKind, CommitMeta, FileChange, FileHistory, HistorySpan,
-    Index, Oid, PathEvent, PathId, PathTable, Record, RepoIdentity, Signature, SignatureId,
+    ChangeKind, CoAuthor, Column, CommitFlags, CommitKind, CommitMeta, FileChange, FileHistory,
+    HistorySpan, Index, Oid, PathEvent, PathId, PathTable, Record, RepoIdentity, Signature,
+    SignatureId,
 };
 use commitscape_map::Records;
 

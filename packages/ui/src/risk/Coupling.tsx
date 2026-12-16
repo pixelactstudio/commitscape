@@ -231,19 +231,19 @@ export function Coupling({ risk, opens }: { risk: Risk; opens: Open }) {
   if (risk.coupling.length + risk.coupling_same_folder.length === 0)
     return (
       <>
-      <Section label="What changes together">
-        <Col className="flex-1">
-          <SecHead
-            title="What changes together"
-            sub="Change Coupling between the files that change most."
-          />
-          <SectionState
-            title="No files change together"
-            text={`No two code files changed in ${risk.basis.coupling.support} or more of the same commits in this Window.`}
-          />
-        </Col>
-      </Section>
-      <FolderCoupling risk={risk} />
+        <Section label="What changes together">
+          <Col className="flex-1">
+            <SecHead
+              title="What changes together"
+              sub="Change Coupling between the files that change most."
+            />
+            <SectionState
+              title="No files change together"
+              text={`No two code files changed in ${risk.basis.coupling.support} or more of the same commits in this Window.`}
+            />
+          </Col>
+        </Section>
+        <FolderCoupling risk={risk} />
       </>
     );
   return (

@@ -275,7 +275,10 @@ const GROUPS: { title: string; specs: Spec[] }[] = [
             const e = (a as Partial<Affiliation>).elephant;
             if (e === undefined) return { kind: "note", words: NOT_HELD };
             if (e === null) return none("no company addresses");
-            return count(e, `${percent(a.elephant_left_out)} ${first ? "of commits left out" : "left out"}`);
+            return count(
+              e,
+              `${percent(a.elephant_left_out)} ${first ? "of commits left out" : "left out"}`,
+            );
           }),
       },
     ],

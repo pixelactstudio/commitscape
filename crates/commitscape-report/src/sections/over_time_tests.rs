@@ -240,7 +240,11 @@ fn several_people_leaving_leave_the_areas_and_files_only_they_hold_actively() {
     };
     let base = risk::person::Base::of(&a, ANCHOR);
     let left = risk::RiskPeople::of(&a, &cx, &shared, &base, &[id("Ann"), id("Bob")]).unwrap();
-    let files: Vec<(&str, u32)> = left.files.iter().map(|f| (f.path.as_str(), f.lines)).collect();
+    let files: Vec<(&str, u32)> = left
+        .files
+        .iter()
+        .map(|f| (f.path.as_str(), f.lines))
+        .collect();
     assert_eq!(files, [("src/b.rs", 20), ("src/a.rs", 10)]);
     assert_eq!(left.knowledge.code_lines, 42);
     assert_eq!(left.knowledge.without_active_now, 7);
@@ -254,6 +258,9 @@ fn several_people_leaving_leave_the_areas_and_files_only_they_hold_actively() {
     assert_eq!(holders, want);
     let one = risk::RiskPeople::of(&a, &cx, &shared, &base, &[id("Ann")]).unwrap();
     assert!(one.folders.is_empty());
-    assert_eq!(risk::person::ids_of("3, 3,x,7"), [commitscape_core::AuthorId(3), commitscape_core::AuthorId(7)]);
+    assert_eq!(
+        risk::person::ids_of("3, 3,x,7"),
+        [commitscape_core::AuthorId(3), commitscape_core::AuthorId(7)]
+    );
     assert!(risk::RiskPeople::of(&a, &cx, &shared, &base, &[]).is_none());
 }
