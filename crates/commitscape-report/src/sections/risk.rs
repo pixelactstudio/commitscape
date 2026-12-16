@@ -10,6 +10,7 @@ use crate::lists::{ListPage, Lists};
 use crate::presence::{Lasts, Presence, ACTIVE_DAYS, QUIET_DAYS};
 
 pub mod areas;
+pub mod components;
 pub mod coupling;
 pub mod person;
 pub mod summary;
@@ -57,6 +58,7 @@ pub struct Risk {
     pub coupling_same_folder: Vec<CoupledRow>,
     pub groups: Vec<CoupledGroup>,
     pub coupled_files: Vec<CoupledFile>,
+    pub folder_coupling: Vec<components::FolderCoupledRow>,
     pub departed: Vec<DepartedFolder>,
     pub quiet: Vec<DepartedFolder>,
     pub islands: Vec<Island>,
@@ -1118,6 +1120,7 @@ impl Risk {
             coupling: cross,
             coupling_same_folder: near,
             coupled_files: coupling::coupled_files(index, &coupling, &groups),
+            folder_coupling: components::folder_coupling(a),
             groups: group_rows,
             departed: departed(index, &cx, &all.ownership.directories, &lasts, &lines),
             quiet: quiet(index, &cx, &all.ownership.directories, &lasts, &lines),

@@ -186,6 +186,7 @@ const RISK: &[List] = &[
     by_path("quiet", 30, &["folder"]),
     by_path("islands", 30, &["folder"]),
     by_path("folders", 1000, &["folder"]),
+    by_path("folder_coupling", 50, &["first", "second"]),
 ];
 const RISK_PERSON: &[List] = &[
     by_path("folders", 50, &["folder"]),

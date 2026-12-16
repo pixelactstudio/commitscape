@@ -2,6 +2,7 @@ import type { Params, RiskTrend, TrendPoint } from "@commitscape/data";
 import { useLazyData } from "../data";
 import { grouped } from "../format";
 import { Col, fill, SecHead, SectionState, SkelBars, useChartWidth } from "../sheet";
+import { PairTrends } from "./PairTrends";
 
 const QUARTERS = 12;
 const ROW = 68;
@@ -179,6 +180,7 @@ export function Trend({ asked }: { asked: Params }) {
           <Chart points={points} from={from} width={width} />
         )}
       </div>
+      {trend.data && <PairTrends pairs={trend.data.pairs ?? []} quarters={QUARTERS} />}
     </Col>
   );
 }

@@ -1,10 +1,10 @@
 use std::collections::{HashMap, HashSet};
 
-use commitscape_core::{AuthorId, Month};
+use commitscape_core::{AuthorId, FileId, Month};
 use commitscape_metrics::{Analysis, Mainline, Window};
 use serde::Serialize;
 
-use super::ISLAND_COMMITS;
+use super::{rounded, COUPLED_MODERATE, ISLAND_COMMITS};
 use crate::presence::{Presence, ACTIVE_DAYS};
 use crate::sections::Input;
 
@@ -12,11 +12,143 @@ pub const TREND_PATH: &str = "/api/risk/trend";
 
 pub const YEAR_DAYS: i64 = 365;
 
+pub const PAIRS_TRACKED: usize = 10;
+
+pub const PAIR_CHANGE: f64 = 0.1;
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct RiskTrend {
     pub points: Vec<TrendPoint>,
     pub basis: TrendBasis,
+    pub pairs: Vec<PairTrend>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum PairDirection {
+    Growing,
+    Shrinking,
+    Steady,
+    New,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PairTrend {
+    pub first: String,
+    pub second: String,
+    pub degrees: Vec<Option<f64>>,
+    pub now: Option<f64>,
+    pub year_before: Option<f64>,
+    pub direction: PairDirection,
+}
+
+fn quarter_of(t: i64) -> i64 {
+    Month::of(t).0.div_euclid(3)
+}
+
+/// How the most coupled pairs of files of the last year coupled over time: each pair's degree at every quarter over the four quarters up to it (the commits that changed both over those that changed either, from the commits people made, Merge and Bulk Commits aside), None while either file had fewer than `coupling_support` of those commits, as file coupling asks; and whether it grew, shrank or held against the year before.
+fn pair_trends(input: &Input<'_>, from: i64, to: i64) -> Vec<PairTrend> {
+    let index = input.index;
+    let year = Analysis::on(
+        index,
+        input.mainline,
+        Window::last(YEAR_DAYS as u32, input.anchor),
+        input.options,
+    );
+    let coupling = year.coupling_by_people();
+    let tracked: Vec<(FileId, FileId)> = coupling
+        .pairs
+        .iter()
+        .filter(|p| p.jaccard >= COUPLED_MODERATE)
+        .take(PAIRS_TRACKED)
+        .map(|p| (p.first, p.second))
+        .collect();
+    if tracked.is_empty() || to < from {
+        return Vec::new();
+    }
+    let mut files: Vec<FileId> = tracked.iter().flat_map(|&(x, y)| [x, y]).collect();
+    files.sort_unstable();
+    files.dedup();
+    let slot = |f: FileId| files.binary_search(&f).ok();
+    let quarters = (to - from + 1) as usize;
+    let mut churn = vec![vec![0u32; files.len()]; quarters];
+    let mut both = vec![vec![0u32; tracked.len()]; quarters];
+    let whole = Analysis::on(
+        index,
+        input.mainline,
+        Window::all(input.anchor),
+        input.options,
+    );
+    let options = input.options;
+    let mut hit = vec![false; files.len()];
+    for c in whole.history_commits() {
+        if c.is_merge() || options.is_bulk(c) || whole.person_of(c).is_none() {
+            continue;
+        }
+        let Some(q) = usize::try_from(quarter_of(c.time) - from).ok().filter(|&q| q < quarters) else {
+            continue;
+        };
+        hit.iter_mut().for_each(|h| *h = false);
+        for ch in index.changes_of(c) {
+            if let Some(h) = slot(ch.file).and_then(|i| hit.get_mut(i)) {
+                *h = true;
+            }
+        }
+        for (i, &h) in hit.iter().enumerate() {
+            if let (true, Some(n)) = (h, churn.get_mut(q).and_then(|r| r.get_mut(i))) {
+                *n += 1;
+            }
+        }
+        for (i, &(x, y)) in tracked.iter().enumerate() {
+            let on = |f: FileId| slot(f).and_then(|s| hit.get(s)).copied().unwrap_or(false);
+            if let (true, Some(n)) = (on(x) && on(y), both.get_mut(q).and_then(|r| r.get_mut(i))) {
+                *n += 1;
+            }
+        }
+    }
+    let support = options.coupling_support.max(1);
+    let path = |f: FileId| String::from_utf8_lossy(index.paths.path(f).unwrap_or_default()).into_owned();
+    tracked
+        .iter()
+        .enumerate()
+        .map(|(i, &(x, y))| {
+            let (sx, sy) = (slot(x).unwrap_or(0), slot(y).unwrap_or(0));
+            let degrees: Vec<Option<f64>> = (0..quarters)
+                .map(|q| {
+                    let span = q.saturating_sub(3)..=q;
+                    let sum = |f: &dyn Fn(usize) -> u32| span.clone().map(f).sum::<u32>();
+                    let cx = sum(&|j| churn.get(j).and_then(|r| r.get(sx)).copied().unwrap_or(0));
+                    let cy = sum(&|j| churn.get(j).and_then(|r| r.get(sy)).copied().unwrap_or(0));
+                    let b = sum(&|j| both.get(j).and_then(|r| r.get(i)).copied().unwrap_or(0));
+                    (cx >= support && cy >= support)
+                        .then(|| rounded(f64::from(b) / f64::from((cx + cy - b).max(1))))
+                })
+                .collect();
+            let now = degrees.last().copied().flatten();
+            let year_before = quarters
+                .checked_sub(5)
+                .and_then(|at| degrees.get(at))
+                .copied()
+                .flatten();
+            let direction = match (now, year_before) {
+                (Some(n), Some(b)) if n - b >= PAIR_CHANGE => PairDirection::Growing,
+                (Some(n), Some(b)) if b - n >= PAIR_CHANGE => PairDirection::Shrinking,
+                (Some(_), None) => PairDirection::New,
+                _ => PairDirection::Steady,
+            };
+            PairTrend {
+                first: path(x),
+                second: path(y),
+                degrees,
+                now,
+                year_before,
+                direction,
+            }
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -82,9 +214,9 @@ impl RiskTrend {
             return RiskTrend {
                 points: Vec::new(),
                 basis,
+                pairs: Vec::new(),
             };
         };
-        let quarter_of = |t: i64| Month::of(t).0.div_euclid(3);
         let (from, to) = (
             quarter_of(first.time),
             quarter_of(input.anchor.max(first.time)),
@@ -150,7 +282,11 @@ impl RiskTrend {
                 islands: islands_at(&year, &last, end),
             });
         }
-        RiskTrend { points, basis }
+        RiskTrend {
+            points,
+            basis,
+            pairs: pair_trends(input, from, to),
+        }
     }
 }
 
@@ -193,6 +329,25 @@ mod tests {
         for w in points.windows(2) {
             assert_eq!(w[1].start, w[0].end + 1);
         }
+    }
+
+    #[test]
+    fn a_coupled_pair_says_how_its_degree_moved_quarter_by_quarter() {
+        let index = Script::new()
+            .commits(6, 500, ANN, &["src/a.rs", "src/b.rs"])
+            .commits(6, 480, ANN, &["src/a.rs"])
+            .commits(6, 470, BOB, &["src/b.rs"])
+            .commits(8, 60, ANN, &["src/a.rs", "src/b.rs"])
+            .index();
+        let trend = RiskTrend::of(&scripted::input(&index, &[]));
+        assert_eq!(trend.pairs.len(), 1);
+        let p = &trend.pairs[0];
+        assert_eq!((p.first.as_str(), p.second.as_str()), ("src/a.rs", "src/b.rs"));
+        assert_eq!(p.degrees.len(), trend.points.len());
+        assert_eq!(p.now, Some(1.0));
+        assert_eq!(p.year_before, Some(0.333));
+        assert_eq!(p.direction, PairDirection::Growing);
+        assert!(p.degrees.iter().any(Option::is_none));
     }
 
     #[test]
