@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Rows, SecHead, Section } from "@commitscape/ui/sheet";
-import { dropDigestHook, getDigestHook, setDigestHook } from "#/functions/digest";
+import { dropDigestHook, getDigestHook, makeFeedAddress, setDigestHook } from "#/functions/digest";
 
 const FIELD =
   "h-[26px] min-w-0 flex-1 rounded-md border border-rule-strong bg-canvas px-2.5 t-small text-ink outline-none placeholder:text-ink-4 focus:border-ink-3";
 
-/** Where else a repository's weekly digest goes: the RSS feed with the person's own API token, and one Slack or Discord webhook of theirs, never shown back in full. */
+/** Where else a repository's weekly digest goes: an RSS feed whose address opens only this repository, and one Slack or Discord webhook of theirs, never shown back in full. */
 export function DigestHooks({ owner, repo }: { owner: string; repo: string }) {
   const client = useQueryClient();
   const queryKey = ["digest-hook", owner, repo];
@@ -27,6 +27,9 @@ export function DigestHooks({ owner, repo }: { owner: string; repo: string }) {
     mutationFn: () => dropDigestHook({ data: { owner, repo } }),
     onSuccess: done,
   });
+  const feed = useMutation({
+    mutationFn: () => makeFeedAddress({ data: { owner, repo } }),
+  });
   const hook = data?.hook ?? null;
   const failed = (save.error ?? drop.error)?.message;
   return (
@@ -40,13 +43,24 @@ export function DigestHooks({ owner, repo }: { owner: string; repo: string }) {
           <div className="flex flex-col gap-1 py-2">
             <span className="t-body text-ink">RSS feed</span>
             <span className="t-small text-ink-3">
-              Add one of your API tokens from your account page. The feed answers only while the
-              token is not revoked and only for repositories you can read; anyone with the address
-              can read it.
+              The address opens only this repository's digest, for anyone who has it. Revoke the
+              "RSS feeds" token on your account page to stop every feed of yours.
             </span>
-            {data?.feed && (
-              <code className="t-mono break-all text-ink-2">{`${data.feed}?token=<your API token>`}</code>
+            {feed.data ? (
+              <code className="t-mono break-all text-ink-2">{feed.data}</code>
+            ) : (
+              <div>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => feed.mutate()}
+                  disabled={feed.isPending}
+                >
+                  Show the feed address
+                </Button>
+              </div>
             )}
+            {feed.error && <span className="t-small text-ink-3">{feed.error.message}</span>}
           </div>
           <div className="flex flex-col gap-2 py-2">
             <span className="t-body text-ink">Slack or Discord</span>

@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { DIGEST_PATH, key, lastWeek, WEEK, type Digest } from "@commitscape/data";
 import { now } from "@commitscape/server";
-import { BAD_TOKEN, holderOf, tokenViewer, type Holder } from "./api-tokens";
+import { BAD_TOKEN, feedHolderOf, tokenViewer, type Holder } from "./api-tokens";
 import { FEED_WEEKS, rssOf } from "./digest";
 import { SiteError } from "./http";
 import { reportEntry, type Deps } from "./repos";
@@ -13,14 +13,15 @@ export type FeedDeps = {
   githubToken: (userId: string) => Promise<string | null>;
 };
 
-/** A repository's weekly digests as an RSS feed for the person whose personal API token the feed's address carries: only for a repository that token's person can read, and a 401 once the token is revoked. */
+/** A repository's weekly digests as an RSS feed for the person whose feed key the address carries: the key opens only this repository, only one its person can read, and answers 401 once the token it was made from is revoked. */
 export async function feedOf(
   f: FeedDeps,
-  token: string,
+  shown: string,
+  key: string,
   owner: string,
   name: string,
 ): Promise<Response> {
-  const holder: Holder | null = await holderOf(f.deps.db, token);
+  const holder: Holder | null = await feedHolderOf(f.deps.db, shown, key, owner, name);
   if (!holder) throw new SiteError(401, BAD_TOKEN, { reason: "bad_token" });
   const viewer = tokenViewer(holder, f.address, f.githubToken);
   const latest = lastWeek(now());

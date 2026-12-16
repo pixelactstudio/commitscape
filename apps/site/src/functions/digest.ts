@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
+import { feedQueryOf } from "#/server/api-tokens";
 import { dropHook, hookOf, saveHook } from "#/server/digest-hooks";
 import { env } from "#/server/env";
 import { sameOrigin, SiteError } from "#/server/http";
@@ -20,15 +21,12 @@ async function mine(owner: string, name: string, writing: boolean) {
   return { userId: s.userId, repoId: row.id };
 }
 
-/** The signed-in person's Slack or Discord webhook for a repository's weekly digest, without its address, and the Site's address for the digest feed. */
+/** The signed-in person's Slack or Discord webhook for a repository's weekly digest, without its address. */
 export const getDigestHook = createServerFn({ method: "GET" })
   .validator(repo)
   .handler(async ({ data }) => {
     const { userId, repoId } = await mine(data.owner, data.repo, false);
-    return {
-      hook: await hookOf(deps(), userId, repoId),
-      feed: `${env.BETTER_AUTH_URL.replace(/\/$/, "")}/api/feeds/${data.owner}/${data.repo}`,
-    };
+    return { hook: await hookOf(deps(), userId, repoId) };
   });
 
 /** Keeps the signed-in person's webhook for a repository's weekly digest. */
@@ -45,4 +43,13 @@ export const dropDigestHook = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { userId, repoId } = await mine(data.owner, data.repo, true);
     return dropHook(deps(), userId, repoId);
+  });
+
+/** The address of a repository's weekly digest feed for the signed-in person: its key opens only this repository's feed, and revoking their "RSS feeds" token stops it. */
+export const makeFeedAddress = createServerFn({ method: "POST" })
+  .validator(repo)
+  .handler(async ({ data }) => {
+    const { userId } = await mine(data.owner, data.repo, true);
+    const query = await feedQueryOf(deps().db, userId, data.owner, data.repo);
+    return `${env.BETTER_AUTH_URL.replace(/\/$/, "")}/api/feeds/${data.owner}/${data.repo}?${query}`;
   });

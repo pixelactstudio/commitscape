@@ -1,3 +1,4 @@
+import { createHash, createHmac } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
 test("a personal API token made on the account page reads Reports, CSV and MCP as its person, until it is revoked", async ({
@@ -147,17 +148,26 @@ test("a personal API token made on the account page reads Reports, CSV and MCP a
   const reader = await playwright.request.newContext({
     storageState: { cookies: [], origins: [] },
   });
-  const feed = await reader.get(`/api/feeds/acme/ownership?token=${token}`);
+  const hash = createHash("sha256").update(token).digest("hex");
+  const keyOf = (repo: string) =>
+    createHmac("sha256", hash).update(`feed:acme/${repo}`).digest("base64url");
+  const shownPart = encodeURIComponent(token.slice(0, "csp_".length + 8));
+  const address = `/api/feeds/acme/ownership?t=${shownPart}&key=${keyOf("ownership")}`;
+  const feed = await reader.get(address);
   expect(feed.status()).toBe(200);
   expect(feed.headers()["content-type"]).toBe("application/rss+xml; charset=utf-8");
   expect((await feed.text()).match(/<item>/g)?.length).toBe(8);
   expect((await reader.get("/api/feeds/acme/ownership")).status()).toBe(401);
+  expect((await reader.get(`/api/feeds/acme/ownership?token=${token}`)).status()).toBe(401);
+  expect(
+    (await reader.get(`/api/feeds/acme/linear?t=${shownPart}&key=${keyOf("ownership")}`)).status(),
+  ).toBe(401);
 
   await tokens.getByRole("button", { name: "Revoke" }).first().click();
   await expect(tokens.getByText("e2e script", { exact: true })).toHaveCount(0);
   const refused = await api.get("/api/reports/acme/ownership/answer?path=/api/people&window=all");
   expect(refused.status()).toBe(401);
-  expect((await reader.get(`/api/feeds/acme/ownership?token=${token}`)).status()).toBe(401);
+  expect((await reader.get(address)).status()).toBe(401);
   await reader.dispose();
   expect((await call(4, "tools/list", {})).status()).toBe(401);
   await api.dispose();
