@@ -99,7 +99,14 @@ export type Profile = {
   repositories: ProfileRepo[];
   partners: Partner[];
   prs: ProfilePr[];
-  read: { prs: number; prsTotal: number; requests: number; complete: boolean };
+  read: {
+    prs: number;
+    prsTotal: number;
+    requests: number;
+    complete: boolean;
+    reviewed?: number;
+    since?: number;
+  };
   privateWork?: PrivateWork;
 };
 

@@ -1,4 +1,4 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { Swords, UserX } from "lucide-react";
 import { PRODUCT, type Identity, type ProfileLookup, type VersusFull } from "@commitscape/data";
@@ -18,7 +18,8 @@ import { ShareButton } from "#/components/ShareDialog";
 import { YouSpace } from "#/components/YouSpace";
 import { YouWindow } from "#/components/YouWindow";
 import { useYouSpan, youSearch, type YouSpan } from "#/lib/you-span";
-import { profileLookupQuery, versusQuery } from "#/lib/queries";
+import { profileLookupQuery, versusFullQuery, versusQuery } from "#/lib/queries";
+import { isTokenLost } from "#/lib/token-lost";
 
 const DAY = 24 * 3600;
 
@@ -157,13 +158,20 @@ function VersusPage() {
   );
 }
 
-function useVersus(): VersusFull {
+function useVersus(): { v: VersusFull; reading: boolean; failed: boolean } {
   const { a, b } = Route.useParams();
-  return useSuspenseQuery(versusQuery(a, b)).data;
+  const light = useSuspenseQuery(versusQuery(a, b)).data;
+  const whole = light.people.a.read.complete && light.people.b.read.complete;
+  const full = useQuery({ ...versusFullQuery(a, b), enabled: !whole });
+  return {
+    v: full.data ?? light,
+    reading: !whole && full.isPending,
+    failed: !whole && full.isError && !isTokenLost(full.error),
+  };
 }
 
 function Body() {
-  const v = useVersus();
+  const { v, reading, failed } = useVersus();
   const span = useYouSpan();
   const { user } = useRouteContext({ from: "__root__" });
   const you = user?.login ?? null;
@@ -171,7 +179,13 @@ function Body() {
     <>
       <VersusPeople v={v} you={you} />
       <YearSideBySide v={v} span={span} you={you} />
-      <ViewByView key={span} v={v} span={span} />
+      {failed && (
+        <p role="status" className="m-0 px-4 pt-4 t-small text-ink-3 sm:px-sheet-pad">
+          GitHub did not answer for their pull requests, so the views that need them are not known.
+          Try again in a few minutes.
+        </p>
+      )}
+      <ViewByView key={span} v={v} span={span} reading={reading} />
       <MonthByMonth v={v} span={span} you={you} />
       <BothWork v={v} you={you} />
     </>
@@ -180,7 +194,7 @@ function Body() {
 
 function Share({ a, b }: { a: string; b: string }) {
   const { origin } = Route.useLoaderData();
-  const v = useVersus();
+  const { v } = useVersus();
   const known = v.rows.filter((r) => r.a !== null || r.b !== null);
   return (
     <ShareButton

@@ -231,6 +231,7 @@ export function assemble(
   scope: Profile["scope"],
   at: number,
   requests: number,
+  since?: number,
 ): Profile {
   const identity = identityOf(owner);
   const me = identity.login.toLowerCase();
@@ -468,6 +469,8 @@ export function assemble(
         (owner.closed?.totalCount ?? 0),
       requests,
       complete: prs !== null,
+      reviewed: reviewers.length,
+      ...(prs !== null && since !== undefined ? { since } : {}),
     },
   };
 }
@@ -481,7 +484,7 @@ async function fetchOwner(gh: GraphQL, login: string): Promise<Owner | null> {
   return data.repositoryOwner;
 }
 
-type Raw = { owner: Owner; years: Record<string, YearRaw> };
+type Raw = { owner: Owner; years: Record<string, YearRaw>; reviewers?: Who[][] };
 
 async function fetchYears(gh: GraphQL, owner: Owner): Promise<Raw> {
   const years = [...(owner.contributionsCollection?.contributionYears ?? [])].sort((a, b) => b - a);
@@ -502,11 +505,18 @@ async function fetchYears(gh: GraphQL, owner: Owner): Promise<Raw> {
   return { owner, years: merged };
 }
 
-async function fetchPrs(gh: GraphQL, raw: Raw): Promise<{ prs: PrRaw[]; reviewers: Who[][] }> {
-  const years = Object.keys(raw.years).map((k) => Number(k.slice(1)));
+async function fetchPrs(
+  gh: GraphQL,
+  raw: Raw,
+  since?: number,
+): Promise<{ prs: PrRaw[]; reviewers: Who[][] }> {
+  const from = since === undefined ? null : new Date(since * 1000).getUTCFullYear();
+  const years = Object.keys(raw.years)
+    .map((k) => Number(k.slice(1)))
+    .filter((y) => from === null || y >= from);
   const [prs, reviewers] = await Promise.all([
-    searchPrs(gh, raw.owner.login, years),
-    fetchReviewers(gh, raw.owner.login),
+    searchPrs(gh, raw.owner.login, years, since),
+    raw.reviewers ?? fetchReviewers(gh, raw.owner.login),
   ]);
   return { prs: prs.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)), reviewers };
 }
@@ -528,8 +538,13 @@ type Search = {
 
 const isoDay = (d: number) => new Date(d * DAY * 1000).toISOString().slice(0, 10);
 
-/** A person's pull requests by searching date ranges, newest year first: a range holding more than 100 is split in two and both halves asked at once, up to PRS_READ. */
-export async function searchPrs(gh: GraphQL, login: string, years: number[]): Promise<PrRaw[]> {
+/** A person's pull requests by searching date ranges, newest year first, from `since` (seconds) when given: a range holding more than 100 is split in two and both halves asked at once, up to PRS_READ. */
+export async function searchPrs(
+  gh: GraphQL,
+  login: string,
+  years: number[],
+  since?: number,
+): Promise<PrRaw[]> {
   const found: PrRaw[] = [];
   const limit = gate(AT_ONCE);
   const ask = (from: number, to: number, after: string | null) =>
@@ -555,7 +570,10 @@ export async function searchPrs(gh: GraphQL, login: string, years: number[]): Pr
     }
   };
   const days = (y: number) =>
-    [Date.UTC(y, 0, 1) / 1000 / DAY, Date.UTC(y, 11, 31) / 1000 / DAY] as const;
+    [
+      Math.max(Date.UTC(y, 0, 1) / 1000 / DAY, Math.floor((since ?? 0) / DAY)),
+      Date.UTC(y, 11, 31) / 1000 / DAY,
+    ] as const;
   await Promise.all([...years].sort((a, b) => b - a).map((y) => range(...days(y))));
   return found;
 }
@@ -708,24 +726,31 @@ async function save(db: Db, scope: Profile["scope"], profile: Profile, raw: Raw)
     .onConflictDoUpdate({ target: [profiles.login, profiles.scope], set: fields });
 }
 
-/** A person's Profile, their own private work only when they are the viewer and what private work they chose to show otherwise, from a copy at most a day old, else read from GitHub with the viewer's own token; `full` waits for their pull requests too. Nobody signed in gets only the stored copy. */
+/** A person's Profile, their own private work only when they are the viewer and what private work they chose to show otherwise, from a copy at most a day old, else read from GitHub with the viewer's own token; `full` waits for their pull requests too, only those opened from `since` (seconds) when given. Nobody signed in gets only the stored copy. */
 export async function readProfile(
   deps: ProfileDeps,
   viewer: ProfileViewer,
   login: string,
   wanted = false,
+  since?: number,
 ): Promise<Profile> {
-  const p = await readOne(deps, viewer, login, wanted);
+  const p = await readOne(deps, viewer, login, wanted, since);
   return p.scope === "public" && !ownCopies.has(p) ? withPrivateWork(deps.db, p) : p;
 }
 
 const ownCopies = new WeakSet<Profile>();
+
+/** Whether a Profile holds the pull requests a read asks for: all of them, or those from `since` on. */
+export function holds(p: Profile, since?: number): boolean {
+  return p.read.complete && (p.read.since === undefined || (since ?? 0) >= p.read.since);
+}
 
 async function readOne(
   deps: ProfileDeps,
   viewer: ProfileViewer,
   login: string,
   wanted: boolean,
+  since?: number,
 ): Promise<Profile> {
   nameOf(login);
   const member = await isMember(viewer);
@@ -739,7 +764,7 @@ async function readOne(
   if (chosen.namePrivate && scope === "public") {
     const own = await stored(deps.db, login, "self");
     const kept = own?.data ? upgraded(JSON.parse(own.data) as Profile) : null;
-    if (kept && (!wanted || kept.read.complete)) {
+    if (kept && (!wanted || holds(kept, since))) {
       const shown: Profile = { ...kept, scope: "public", read: { ...kept.read, requests: 0 } };
       ownCopies.add(shown);
       return shown;
@@ -754,7 +779,7 @@ async function readOne(
   const key = `${login.toLowerCase()}:${scope}`;
   const count = { requests: 0 };
   const client = async () => gh(deps, await viewer.token().catch(() => null), count);
-  if (fresh && keptProfile && (!full || keptProfile.read.complete))
+  if (fresh && keptProfile && (!full || holds(keptProfile, since)))
     return { ...keptProfile, read: { ...keptProfile.read, requests: 0 } };
   try {
     const raw =
@@ -765,24 +790,38 @@ async function readOne(
             const owner = await fetchOwner(c, login);
             if (!owner || owner.__typename !== "User")
               throw new SiteError(404, "GitHub has no person by that name.");
-            const r = await fetchYears(c, owner);
+            const [r, reviewers] = await Promise.all([
+              fetchYears(c, owner),
+              fetchReviewers(c, owner.login).catch(() => undefined),
+            ]);
+            const read: Raw = { ...r, reviewers };
             await save(
               deps.db,
               scope,
-              assemble(r.owner, r.years, null, [], scope, now(), count.requests),
-              r,
+              assemble(r.owner, r.years, null, reviewers ?? [], scope, now(), count.requests),
+              read,
             );
-            return r;
+            return read;
           });
-    if (!full) return assemble(raw.owner, raw.years, null, [], scope, now(), count.requests);
-    return await once(`${key}:prs`, async () => {
-      const { prs, reviewers } = await fetchPrs(await client(), raw);
-      const profile = assemble(raw.owner, raw.years, prs, reviewers, scope, now(), count.requests);
-      await save(deps.db, scope, profile, raw);
+    if (!full)
+      return assemble(raw.owner, raw.years, null, raw.reviewers ?? [], scope, now(), count.requests);
+    return await once(`${key}:prs:${since ?? "all"}`, async () => {
+      const { prs, reviewers } = await fetchPrs(await client(), raw, since);
+      const profile = assemble(
+        raw.owner,
+        raw.years,
+        prs,
+        reviewers,
+        scope,
+        now(),
+        count.requests,
+        since,
+      );
+      await save(deps.db, scope, profile, { ...raw, reviewers });
       return profile;
     });
   } catch (e) {
-    if (keptProfile && (!full || keptProfile.read.complete)) return keptProfile;
+    if (keptProfile && (!full || holds(keptProfile, since))) return keptProfile;
     throw e;
   }
 }

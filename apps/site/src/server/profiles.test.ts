@@ -193,9 +193,10 @@ function fakeGitHub(answers: { owner?: unknown } = {}) {
       });
     }
     if (body.query.includes("search(query")) {
-      const year = /created:(\d{4})/.exec(body.variables.q ?? "")?.[1] ?? "";
-      expect(body.variables.q).toBe(`author:Alice is:pr created:${year}-01-01..${year}-12-31`);
-      const all = prs.filter((p) => p.createdAt.startsWith(year));
+      const [, start = "", year = ""] =
+        /created:((\d{4})-\d{2}-\d{2})\.\./.exec(body.variables.q ?? "") ?? [];
+      expect(body.variables.q).toBe(`author:Alice is:pr created:${start}..${year}-12-31`);
+      const all = prs.filter((p) => p.createdAt.startsWith(year) && p.createdAt >= start);
       const page = body.variables.after ? all.slice(2) : all.slice(0, 2);
       asked.push(`prs:${year}:${body.variables.after ?? "first"}`);
       return Response.json({
@@ -248,7 +249,9 @@ describe("a Profile from GitHub", () => {
       prsOpened: 4,
       prsMerged: 0,
     });
-    expect(gh.asked).toEqual(["owner", "years:y2026,y2025"]);
+    expect([...gh.asked].sort()).toEqual(["owner", "reviewers", "years:y2026,y2025"]);
+    expect(quick.partners.find((x) => x.login === "bob")?.reviewedYours).toBe(2);
+    expect(quick.read.reviewed).toBe(5);
     const p = await readProfile(deps, member, "alice", true);
     expect(p.read.complete).toBe(true);
     expect(p.scope).toBe("public");
@@ -314,7 +317,7 @@ describe("a Profile from GitHub", () => {
       "reviewers",
       "years:y2026,y2025",
     ]);
-    expect(p.read).toMatchObject({ prs: 5, prsTotal: 5, requests: 4, complete: true });
+    expect(p.read).toMatchObject({ prs: 5, prsTotal: 5, requests: 3, complete: true });
     expect(gh.tokens.every((t) => t === "Bearer ghu_member")).toBe(true);
   });
 
@@ -351,7 +354,7 @@ describe("a Profile from GitHub", () => {
       .set({ fetchedAt: now() - PROFILE_FOR - 1, identityAt: now() - PROFILE_FOR - 1 });
     await db.update(schema.githubCache).set({ until: now() - 1 });
     await readProfile(deps, member, "alice", true);
-    expect(gh.asked.length).toBe(before + 7);
+    expect(gh.asked.length).toBe(before + 6);
   });
 
   test("nobody signed in never reaches GitHub: the stored copy however old and never pull requests, and someone new is not read", async () => {
@@ -458,6 +461,21 @@ test("no commit clock is read, and one an older copy kept is never served", asyn
   const again = await readProfile(deps, member, "alice", true);
   expect(again).not.toHaveProperty("clock");
   expect(again.read).not.toHaveProperty("clockAt");
+});
+
+test("a read from a date asks only for the pull requests opened from it and keeps that it stopped there; a full read then reads them all", async () => {
+  const gh = fakeGitHub();
+  const db = await testDb();
+  const deps = { db, github: { api: "http://github.test", token: "site", fetcher: gh.fetcher } };
+  const since = Date.UTC(2026, 7, 15) / 1000;
+  const capped = await readProfile(deps, member, "alice", true, since);
+  expect(capped.prs.map((x) => x.number)).toEqual([4, 3]);
+  expect(capped.read).toMatchObject({ complete: true, since });
+  expect(gh.asked.filter((a) => a.startsWith("prs:2025"))).toEqual([]);
+  expect((await readProfile(deps, member, "alice", true, since)).read.requests).toBe(0);
+  const all = await readProfile(deps, member, "alice", true);
+  expect(all.prs).toHaveLength(5);
+  expect(all.read.since).toBeUndefined();
 });
 
 test("the pull requests opened each month, by how they ended, and a Profile saved before they were counted is brought up to date", () => {
