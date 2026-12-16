@@ -251,6 +251,20 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
       },
     };
   }
+  if (query.includes("{ company location }")) {
+    const places: Record<string, { company: string; location: string }> = {
+      alice: { company: "Acme", location: "Leeds" },
+      bob: { company: "@acme", location: "Leeds" },
+    };
+    return {
+      data: Object.fromEntries(
+        Object.entries(variables).map(([k, v]) => [
+          `u${k.slice(1)}`,
+          places[String(v).toLowerCase()] ?? null,
+        ]),
+      ),
+    };
+  }
   if (query.includes("u0: user(")) {
     const counts: Record<string, [number, number, number, number]> = {
       alice: [3, 5, 21, 40],
