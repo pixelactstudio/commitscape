@@ -23,6 +23,7 @@ import {
 import { dashboardQuery, myOrgsQuery } from "#/lib/queries";
 import { useOpenSearch } from "#/components/Frame";
 import { useHydrated } from "#/lib/hydrated";
+import { SignInAgain, useTokenLost } from "#/components/SignInAgain";
 
 const REPOS_SHOWN = 6;
 
@@ -53,33 +54,43 @@ export function YouSpace({
   const { data } = useQuery({ ...dashboardQuery(), enabled: signedIn });
   const { data: orgs } = useQuery({ ...myOrgsQuery(), enabled: signedIn });
   const login = user?.login ?? null;
-  const me = login ? `/u/${login}` : "/dashboard";
+  const lostHere = useTokenLost();
+  const lost = signedIn && hydrated && (lostHere || data?.reason === "token_lost");
+  const me = login ? `/u/${login}` : null;
   const on = (href: string, exact = true) =>
     exact ? path === href : path === href || path.startsWith(`${href}/`);
   const groups: NavGroupSpec[] = [
     {
       items: [
         { id: "home", icon: House, label: "Home", href: "/dashboard", on: on("/dashboard") },
-        { id: "profile", icon: UserRound, label: "Profile", href: me, on: on(me) },
-        {
-          id: "work",
-          icon: FileCheck2,
-          label: "Proof of Work",
-          href: `${me}/work`,
-          on: on(`${me}/work`, false),
-        },
+        ...(me
+          ? [
+              { id: "profile", icon: UserRound, label: "Profile", href: me, on: on(me) },
+              {
+                id: "work",
+                icon: FileCheck2,
+                label: "Proof of Work",
+                href: `${me}/work`,
+                on: on(`${me}/work`, false),
+              },
+            ]
+          : []),
       ],
     },
     {
       label: "To share",
       items: [
-        {
-          id: "cards",
-          icon: GalleryHorizontalEnd,
-          label: "Cards",
-          href: `${me}/cards`,
-          on: on(`${me}/cards`),
-        },
+        ...(me
+          ? [
+              {
+                id: "cards",
+                icon: GalleryHorizontalEnd,
+                label: "Cards",
+                href: `${me}/cards`,
+                on: on(`${me}/cards`),
+              },
+            ]
+          : []),
         { id: "versus", icon: Swords, label: "Versus", href: "/vs", on: on("/vs", false) },
       ],
     },
@@ -162,6 +173,11 @@ export function YouSpace({
       )}
       wide={wide}
     >
+      {lost && (
+        <div className="px-4 pt-4 sm:px-sheet-pad">
+          <SignInAgain />
+        </div>
+      )}
       {children}
     </Space>
   );

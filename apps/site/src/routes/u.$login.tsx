@@ -375,8 +375,15 @@ function MonthByMonth({ login, span, w }: { login: string; span: YouSpan; w: Wor
     }
     return { at, value: m.contributions, past };
   });
+  const unread = figuresQuery.isError || !!figures?.failed;
   const value = (n: number | null | undefined) =>
-    n === null || n === undefined ? "–" : grouped(n);
+    n !== null && n !== undefined ? (
+      grouped(n)
+    ) : unread ? (
+      <span className="t-small text-ink-3">Not read</span>
+    ) : (
+      <Skel w={36} h={14} />
+    );
   const pw = profile.privateWork;
   return (
     <Section className="lg:items-stretch">
@@ -395,7 +402,14 @@ function MonthByMonth({ login, span, w }: { login: string; span: YouSpan; w: Wor
           },
           {
             label: "Surviving Lines",
-            value: engine?.surviving != null ? compact(engine.surviving) : "–",
+            value:
+              engine?.surviving != null ? (
+                compact(engine.surviving)
+              ) : engine === undefined && !engineAnswer.isError ? (
+                <Skel w={36} h={14} />
+              ) : (
+                <span className="t-small text-ink-3">Not counted</span>
+              ),
             explain: `Lines of ${w.their} at the heads of the repositories commitscape has read, that blame still gives to ${w.them}.`,
           },
         ]}

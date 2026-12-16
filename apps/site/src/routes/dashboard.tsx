@@ -532,14 +532,24 @@ function WhatChanged({ login }: { login: string | null }) {
       />
       {events.length === 0 ? (
         <SectionState
-          title={data.repositories.length === 0 ? "No repositories connected yet" : "Nothing yet"}
+          title={
+            data.reason
+              ? "Your repositories could not be listed"
+              : data.repositories.length === 0
+                ? "No repositories connected yet"
+                : "Nothing yet"
+          }
           text={
-            data.repositories.length === 0
-              ? "Connect repositories through commitscape's GitHub App and what happens in them shows here."
-              : "Pushes, pull requests, reviews and releases show here as GitHub tells us."
+            data.reason === "token_lost"
+              ? "GitHub no longer accepts your sign-in. Sign in again to list them."
+              : data.reason === "github"
+                ? "GitHub did not answer. Try again in a few minutes."
+                : data.repositories.length === 0
+                  ? "Connect repositories through commitscape's GitHub App and what happens in them shows here."
+                  : "Pushes, pull requests, reviews and releases show here as GitHub tells us."
           }
           action={
-            data.repositories.length === 0 && data.install
+            !data.reason && data.repositories.length === 0 && data.install
               ? { label: "Connect repositories", href: data.install }
               : undefined
           }

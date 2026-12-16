@@ -8,7 +8,7 @@ import { engineOf } from "#/server/engine";
 import { needsOf } from "#/server/needs";
 import { reportEntry } from "#/server/repos";
 import { env } from "#/server/env";
-import { SiteError } from "#/server/http";
+import { reasonOf, SiteError } from "#/server/http";
 import { loginOf } from "#/server/logins";
 import { mine } from "#/server/me";
 import { choosePrivate, privateReposOf } from "#/server/private-work";
@@ -28,7 +28,7 @@ async function signedIn() {
   };
 }
 
-/** The signed-in person's dashboard. */
+/** The signed-in person's dashboard; `reason` says why their repositories could not be listed: GitHub no longer takes their sign-in (`token_lost`) or GitHub failed (`github`). */
 export const getDashboard = createServerFn({ method: "GET" }).handler(async () => {
   const who = await signedIn();
   const empty = {
@@ -36,12 +36,17 @@ export const getDashboard = createServerFn({ method: "GET" }).handler(async () =
     installations: [],
     install: null,
   };
+  let reason: "token_lost" | "github" | null = who.token ? null : "token_lost";
   const listed = who.token
     ? await mine(profileDeps(), who.userId, who.user, who.token, env.GITHUB_APP_SLUG).catch(
-        () => empty,
+        (e: unknown) => {
+          reason = e instanceof SiteError && reasonOf(e) === "token_lost" ? "token_lost" : "github";
+          return empty;
+        },
       )
     : empty;
   return {
+    reason,
     login: who.login,
     install: env.GITHUB_APP_SLUG
       ? `https://github.com/apps/${env.GITHUB_APP_SLUG}/installations/new`
