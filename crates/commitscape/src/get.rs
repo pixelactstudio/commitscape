@@ -28,6 +28,9 @@ fn site_only(path: &str) -> String {
         "/api/responses" => format!(
             "{path} asks GitHub how quickly issues and pull requests are answered: the Site gathers it when it builds a Report"
         ),
+        "/api/digest" => format!(
+            "{path} joins the pull requests the Site reads from GitHub: ask the Site for it"
+        ),
         _ => format!("{path} is gathered by the Site when it builds a Report"),
     }
 }

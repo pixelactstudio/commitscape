@@ -342,6 +342,18 @@ pub const ANSWERS: &[Answer] = &[
         params: &[],
     },
     Answer {
+        path: "/api/digest",
+        title: "Digest",
+        about: "One week of the repository: the commits and people, who committed for the first time, the pull requests merged, the releases, and what changed in its Vitals since the week before.",
+        answer_type: "Digest",
+        kind: Kind::Gathered,
+        window: false,
+        params: &[param(
+            "from",
+            "The week's start, a Monday at 00:00 UTC in Unix seconds; the last whole week when left out.",
+        )],
+    },
+    Answer {
         path: "/api/codeowners/file",
         title: "CODEOWNERS file",
         about: "The repository's own CODEOWNERS file at HEAD, from .github/, the root or docs/; null when it has none.",
