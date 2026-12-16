@@ -12,6 +12,7 @@ import {
   Tag,
   Users,
   Activity as Pulse,
+  CalendarDays,
   type LucideIcon,
 } from "lucide-react";
 import type { Screen } from "../route";
@@ -20,6 +21,7 @@ import { BranchesScreen, BranchesSkeleton } from "./Branches";
 import { CodeScreen, CodeSkeleton } from "./Code";
 import { Commits, CommitsLoading } from "./Commits";
 import { DepsScreen, DepsSkeleton } from "./Deps";
+import { DigestScreen, DigestSkeleton } from "./Digest";
 import { Overview, OverviewSkeleton } from "./Overview";
 import { People, PeopleSkeleton } from "./People";
 import type { ScreenProps } from "./props";
@@ -43,6 +45,7 @@ export const SCREEN_VIEWS: Record<Screen, ScreenView> = {
   commits: { icon: GitCommitHorizontal, Skeleton: CommitsLoading, View: Commits },
   risk: { icon: ShieldAlert, Skeleton: RiskSkeleton, View: RiskScreen },
   releases: { icon: Tag, Skeleton: ReleasesSkeleton, View: ReleasesScreen },
+  digest: { icon: CalendarDays, Skeleton: DigestSkeleton, View: DigestScreen },
   deps: { icon: Package, Skeleton: DepsSkeleton, View: DepsScreen },
   vitals: { icon: HeartPulse, Skeleton: VitalsSkeleton, View: VitalsScreen },
   universe: { icon: Orbit, Skeleton: UniverseSkeleton, View: UniverseScreen },

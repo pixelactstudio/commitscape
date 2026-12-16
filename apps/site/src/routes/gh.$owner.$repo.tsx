@@ -54,6 +54,7 @@ import {
 import { useReportedHref } from "#/lib/reported";
 import { getPull, getPulls, getPullStats } from "#/functions/pulls";
 import { gitId, prefetchTree, siteGit, warmCode } from "#/lib/git-source";
+import { DigestHooks } from "#/components/DigestHooks";
 import { PullConversation } from "#/components/PullConversation";
 import { siteSource } from "#/lib/source";
 import { signIn } from "#/lib/auth-client";
@@ -539,6 +540,7 @@ function Report({
           notice={notice}
           counting={counting}
           reportHref={useReportedHref}
+          extras={{ digest: <DigestHooks owner={owner} repo={repo} /> }}
           {...(git ? { git } : {})}
         />
       </div>

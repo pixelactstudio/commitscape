@@ -21,13 +21,14 @@ test("the screens come from their one list, in the sidebar's order", () => {
     "pulls",
     "branches",
     "releases",
+    "digest",
     "code",
     "risk",
     "deps",
     "vitals",
   ]);
   expect(GROUPS.map((g) => g.title)).toEqual(["The story", "The work", "The code"]);
-  expect(GIT_SCREENS).toEqual(["pulls", "branches", "code"]);
+  expect(GIT_SCREENS).toEqual(["pulls", "branches", "digest", "code"]);
   expect(screensOf(false)).toEqual([
     "overview",
     "activity",
@@ -39,7 +40,15 @@ test("the screens come from their one list, in the sidebar's order", () => {
     "deps",
     "vitals",
   ]);
-  expect([...UNWINDOWED]).toEqual(["universe", "branches", "releases", "code", "deps", "vitals"]);
+  expect([...UNWINDOWED]).toEqual([
+    "universe",
+    "branches",
+    "releases",
+    "digest",
+    "code",
+    "deps",
+    "vitals",
+  ]);
   expect(TITLES.pulls).toBe("Pull requests");
 });
 

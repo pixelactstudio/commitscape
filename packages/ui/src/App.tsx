@@ -1,6 +1,7 @@
 import { Suspense, useDeferredValue, useMemo, useState, type ReactNode } from "react";
 import {
   Activity,
+  CalendarDays,
   CodeXml,
   Flame,
   GitBranch,
@@ -315,6 +316,7 @@ const SCREEN_ICONS: Record<Screen, LucideIcon> = {
   pulls: GitPullRequest,
   branches: GitBranch,
   releases: Tag,
+  digest: CalendarDays,
   code: CodeXml,
   risk: Flame,
   deps: Package,

@@ -11,6 +11,7 @@ export const SCREEN_LIST = [
   { screen: "pulls", title: "Pull requests", group: "The work", git: true },
   { screen: "branches", title: "Branches", group: "The work", git: true, unwindowed: true },
   { screen: "releases", title: "Releases", group: "The work", unwindowed: true },
+  { screen: "digest", title: "This week", group: "The work", git: true, unwindowed: true },
   { screen: "code", title: "Code", group: "The code", git: true, unwindowed: true },
   { screen: "risk", title: "Risk", group: "The code", opens: "1y" },
   { screen: "deps", title: "Dependencies", group: "The code", unwindowed: true },

@@ -51,6 +51,7 @@ import {
   wholeDays,
 } from "./answers";
 import { GATHERING, gatheredEntry } from "./gathered";
+import { DIGEST_PATH, digestOf } from "./digest";
 import { PLACES_PATH, withPlaces } from "./places";
 import { answerTimed } from "./telemetry";
 import type { EngineService } from "./engine-service";
@@ -625,6 +626,10 @@ async function joinedEntry(
   asked: ReturnType<typeof askedKey>,
   started: number,
 ): Promise<unknown> {
+  if (asked.path === DIGEST_PATH)
+    return digestOf(deps.db, row, asked.params, (key) =>
+      entryOf(deps, viewer, row, questionOf(key), started),
+    );
   const resolved = await pullResolved(deps, row, asked);
   if (!resolved) return null;
   const value = await entryOf(deps, viewer, row, resolved, started);
@@ -635,7 +640,8 @@ async function joinedEntry(
   return withGitHub(deps.db, row, asked.path, asked.params, value);
 }
 
-const joined = (path: string) => JOINED_PATHS.includes(path) || path === PLACES_PATH;
+const joined = (path: string) =>
+  JOINED_PATHS.includes(path) || path === PLACES_PATH || path === DIGEST_PATH;
 
 /** One answer of a Report the viewer may read: from the engine service, which answers from its Stored Index's pack, else read from the stored Report of a repository not built since; a range of dates only as whole days and within the address's limit. Release answers have GitHub's releases and pull requests joined in. With `refresh` false, GitHub's facts are not asked again. */
 export async function reportEntry(
