@@ -192,6 +192,7 @@ impl Analysis<'_> {
         self.committers(false)
     }
 
+    /// The Window's non-Merge commits by people (Bots aside), and how many people made or co-authored them.
     pub fn activity(&self) -> (u32, u32) {
         let index = self.index();
         let mut people = std::collections::HashSet::new();
@@ -201,6 +202,7 @@ impl Analysis<'_> {
                 commits += 1;
                 people.insert(a);
             }
+            people.extend(index.co_authors_of(c));
         }
         (commits, people.len() as u32)
     }
