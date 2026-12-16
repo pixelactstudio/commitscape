@@ -534,9 +534,9 @@ def identity(h, path, frm, to):
     return out
 
 
-def check_risk(r, a, h):
-    year = window_from(a, "1y")
-    risk = r.get("risk-1y-top", "/api/risk?window=1y&top=10")
+def check_risk(r, a, h, label):
+    year = window_from(a, label)
+    risk = r.get(f"risk-{label}-top", f"/api/risk?window={label}&top=10")
     if not risk:
         return
     hot = risk["hotspots"]
@@ -548,17 +548,17 @@ def check_risk(r, a, h):
         lines.append((row["path"], text.count(b"\n") + (0 if text.endswith(b"\n") or not text else 1), row["lines"]))
         if row["churn"] < 3:
             wrong.append(row["path"])
-    r.equal_lists("risk 1y top Hotspots: Churn = git log non-merge, non-Bulk commits in the year touching the file (exact renames followed)", churn)
-    r.equal_lists("risk 1y top Hotspots: lines = the file's lines at HEAD", lines)
+    r.equal_lists(f"risk {label} top Hotspots: Churn = git log non-merge, non-Bulk commits in the Window touching the file (exact renames followed)", churn)
+    r.equal_lists(f"risk {label} top Hotspots: lines = the file's lines at HEAD", lines)
     scores = [row["churn"] * row["lines"] for row in hot]
-    r.check("risk 1y top Hotspots: ranked by Churn times lines, each with Churn of 3 or more", True, scores == sorted(scores, reverse=True) and not wrong)
+    r.check(f"risk {label} top Hotspots: ranked by Churn times lines, each with Churn of 3 or more", True, scores == sorted(scores, reverse=True) and not wrong)
     pair = next((p for p in risk.get("coupling", [])), None)
     if pair is None:
-        r.note("risk 1y coupling: a coupled pair to check", "one", "none")
+        r.note(f"risk {label} coupling: a coupled pair to check", "one", "none")
         return
     first = {c.sha for c in identity(h, pair["first"], year, a.anchor) if not c.bulk}
     second = {c.sha for c in identity(h, pair["second"], year, a.anchor) if not c.bulk}
-    r.check(f"risk 1y coupling {pair['first']} + {pair['second']}: changed together = git log commits touching both", len(first & second), pair["together"])
+    r.check(f"risk {label} coupling {pair['first']} + {pair['second']}: changed together = git log commits touching both", len(first & second), pair["together"])
 
 
 def check_vitals(r, a, h, vitals, people_all):
@@ -940,7 +940,8 @@ def main():
     if a.lines:
         check_overview(r, a, h, lines=True)
 
-    check_risk(r, a, h)
+    for label in ["1y", "all"]:
+        check_risk(r, a, h, label)
     risk = r.get("risk-1y", "/api/risk?window=1y")
     if risk:
         year = sum(1 for t in times if a.anchor - 365 * DAY <= t <= a.anchor)
