@@ -306,6 +306,61 @@ pub struct Person {
     pub roles: Vec<crate::story::RoleCount>,
     pub offset: Option<i32>,
     pub habits: Vec<crate::story::Habit>,
+    pub works_with: Vec<WorkedWith>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct WorkedWith {
+    pub person: PersonRef,
+    pub files: u32,
+    pub commits: u32,
+    pub state: Option<Presence>,
+}
+
+pub const WORKS_WITH_FILES: usize = 5;
+
+pub const WORKS_WITH_OWNERS: usize = 10;
+
+pub const WORKS_WITH_LISTED: usize = 20;
+
+/// Who works on the same files as a person: the top owners (by commits in the Window) of the person's busiest files, the person left out, by how many of those files each shares and then by their commits in them.
+pub fn works_with(
+    a: &Analysis<'_>,
+    cx: &Context<'_>,
+    lasts: &Lasts,
+    id: AuthorId,
+    work: &[commitscape_metrics::Churn],
+) -> Vec<WorkedWith> {
+    let mut by: HashMap<AuthorId, (u32, u32)> = HashMap::new();
+    for w in work.iter().take(WORKS_WITH_FILES) {
+        for o in a.owners_of(w.file).into_iter().take(WORKS_WITH_OWNERS) {
+            if o.author != id {
+                let e = by.entry(o.author).or_default();
+                e.0 += 1;
+                e.1 += o.commits;
+            }
+        }
+    }
+    let index = a.index();
+    let mut out: Vec<WorkedWith> = by
+        .into_iter()
+        .map(|(p, (files, commits))| WorkedWith {
+            person: cx.person(index, p),
+            files,
+            commits,
+            state: Some(lasts.presence(p)),
+        })
+        .collect();
+    out.sort_by(|x, y| {
+        y.files
+            .cmp(&x.files)
+            .then(y.commits.cmp(&x.commits))
+            .then_with(|| x.person.name.cmp(&y.person.name))
+            .then(x.person.id.cmp(&y.person.id))
+    });
+    out.truncate(WORKS_WITH_LISTED);
+    out
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -1056,6 +1111,7 @@ impl Person {
         let pulse = a.pulse(Some(id));
         let lasts = lasts_of(a);
         let bulk = crate::over_time::bulk_by_person(a);
+        let work = a.work_of(id);
         let row = shared
             .contributors
             .iter()
@@ -1104,8 +1160,8 @@ impl Person {
             days: pulse.days,
             week: pulse.week.iter().map(|d| d.to_vec()).collect(),
             longest_streak: pulse.longest_streak.map(|s| s.days),
-            work: a
-                .work_of(id)
+            works_with: works_with(a, cx, &lasts, id, &work),
+            work: work
                 .iter()
                 .map(|w| PathCount {
                     path: index.paths.path_lossy(w.file),
@@ -1680,6 +1736,7 @@ mod types {
             crate::sections::releases::NotePull::decl(&cfg),
             crate::sections::releases::Released::decl(&cfg),
             crate::sections::releases::ReleaseCommits::decl(&cfg),
+            WorkedWith::decl(&cfg),
             crate::sections::releases::ReleaseCommit::decl(&cfg),
             crate::sections::releases::HeldIn::decl(&cfg),
             crate::sections::companion::Companion::decl(&cfg),

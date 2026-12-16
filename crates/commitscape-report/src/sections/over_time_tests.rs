@@ -181,3 +181,34 @@ fn co_authors_of_squash_merges_count_in_commits_and_active_days_but_not_the_bus_
     assert_eq!(person.co_authored, 2);
     assert!(person.work.is_empty());
 }
+
+#[test]
+fn a_person_works_with_the_other_owners_of_their_busiest_files() {
+    use super::scripted::DAN;
+    let index = Script::new()
+        .commits(3, 50, ANN, &["src/a.rs"])
+        .commits(2, 40, ANN, &["src/b.rs"])
+        .commits(2, 30, BOB, &["src/a.rs"])
+        .commit(20, CAT, &["src/a.rs"])
+        .commits(4, 10, CAT, &["src/b.rs"])
+        .commits(5, 5, DAN, &["src/c.rs"])
+        .index();
+    let input = scripted::input(&index, &[]);
+    let a = Analysis::new(&index, Window::all(ANCHOR), Options::default());
+    let shared = api::Shared::of(&a);
+    let cx = input.context("all");
+    let ann = api::People::of(&a, &cx, &shared)
+        .people
+        .iter()
+        .find(|p| p.person.name == "Ann")
+        .map(|p| commitscape_core::AuthorId(p.person.id))
+        .unwrap();
+    let person = api::Person::of(&a, &cx, &shared, ann).unwrap();
+    let with: Vec<(&str, u32, u32)> = person
+        .works_with
+        .iter()
+        .map(|w| (w.person.name.as_str(), w.files, w.commits))
+        .collect();
+    assert_eq!(with, [("Cat", 2, 5), ("Bob", 1, 2)]);
+    assert!(person.works_with.iter().all(|w| w.state.is_some()));
+}

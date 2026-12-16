@@ -167,7 +167,7 @@ export function Person({ params, go, meta, id }: ScreenProps & { id: number }) {
         </Col>
         <RuleV />
         <Col>
-          <WorksWith self={p.person.id} work={p.work} params={params} />
+          <WorksWith people={p.works_with ?? []} />
         </Col>
       </Section>
       <Section last>
