@@ -1,11 +1,14 @@
 import { Crosshair, X } from "lucide-react";
+import { useGitOptional } from "../git/source";
 import { FOCUSED_SCREENS, focusOf, TITLES, type Go, type Route } from "../route";
 
 /** The Focus the address narrows the screens to, each part with a way to clear it, and whether the screen on view honours it. */
 export function FocusBar({ route, go }: { route: Route; go: Go }) {
   const { folder } = focusOf(route);
+  const git = useGitOptional();
   if (!folder) return null;
-  const honoured = FOCUSED_SCREENS.has(route.screen);
+  const shared = !git && route.screen === "commits";
+  const honoured = FOCUSED_SCREENS.has(route.screen) && !shared;
   return (
     <div
       role="status"
@@ -25,11 +28,18 @@ export function FocusBar({ route, go }: { route: Route; go: Go }) {
           <X size={12} aria-hidden />
         </button>
       </span>
-      {!honoured && (
+      {shared ? (
         <span className="text-ink-3">
-          {TITLES[route.screen]} shows the whole repository; Commits, Risk and the Universe narrow
-          to it.
+          This Report keeps no file list per commit, so Commits shows the whole repository; Risk
+          and the Universe narrow to it.
         </span>
+      ) : (
+        !honoured && (
+          <span className="text-ink-3">
+            {TITLES[route.screen]} shows the whole repository; Commits, Risk and the Universe narrow
+            to it.
+          </span>
+        )
       )}
     </div>
   );
