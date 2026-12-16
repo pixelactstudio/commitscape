@@ -382,9 +382,17 @@ def check_person_activity(r, a, h):
     act = r.get("activity-1y-person", f"/api/activity?window=1y&person={pid}")
     if not act:
         return
-    mine = [c for c in h.within(window_from(a, "1y"), a.anchor) if c.name.lower() == name.lower()]
+    names, emails, grown = {name.lower()}, set(), True
+    while grown:
+        grown = False
+        for c in h.commits:
+            if not c.bot and (c.name.lower() in names or c.email.lower() in emails):
+                grown |= c.name.lower() not in names or c.email.lower() not in emails
+                names.add(c.name.lower())
+                emails.add(c.email.lower())
+    mine = [c for c in h.within(window_from(a, "1y"), a.anchor) if c.email.lower() in emails]
     total = sum(sum(day) for day in act["days"])
-    r.check(f"activity 1y, Focus on {name}: commits = git log --no-merges --use-mailmap --author by their name", len(mine), total)
+    r.check(f"activity 1y, Focus on {name}: commits = git log --no-merges --use-mailmap --author for every name and email they used ({len(emails)} emails)", len(mine), total)
     r.check("activity 1y, Focus on one person: commits = their People row", top["commits"], total)
 
 
