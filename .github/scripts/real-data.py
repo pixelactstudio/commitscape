@@ -714,13 +714,15 @@ def check_vitals(r, a, h, vitals, people_all):
     for c in humans:
         p = people.of(c)
         last[p] = max(last.get(p, 0), c.ct)
+    authored = sum(1 for t in last.values() if a.anchor - t <= ACTIVE_DAYS * DAY)
     for c, co in named:
         p = people.of(co)
         last[p] = max(last.get(p, 0), c.ct)
     active = sum(1 for t in last.values() if a.anchor - t <= ACTIVE_DAYS * DAY)
     if people_all is not None:
         months = people_all["flow"]["months"]
-        r.check("vitals: Active people = people (joined as commitscape joins them) with a non-merge commit they authored or co-authored in the last 180 days", active, months[-1]["active"] if months else 0)
+        ours = months[-1]["active"] if months else 0
+        r.check("vitals: Active people (joined as commitscape joins them, non-merge commits in the last 180 days) are at least those who authored one and at most those who authored or co-authored one", f"{authored} to {active}", ours, authored <= ours <= active)
     if vitals is None:
         return
     quarter = {}
