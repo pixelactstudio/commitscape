@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { UserRound } from "lucide-react";
-import { VIEWS, type EngineRepo, type Place, type View } from "@commitscape/data";
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { Play, UserRound } from "lucide-react";
+import { VIEWS, type Place, type View } from "@commitscape/data";
 import { compact, grouped } from "@commitscape/ui";
 import {
+  Button,
   Cell,
   cx,
+  Meter,
   MoreLink,
   RepoCell,
   Rows,
@@ -14,7 +16,9 @@ import {
   Th,
   Tr,
 } from "@commitscape/ui/sheet";
-import { engineQuery, profileQuery, standingsQuery } from "#/lib/queries";
+import { startBuild } from "#/functions/repos";
+import { dashboardQuery, engineQuery, profileQuery, standingsQuery } from "#/lib/queries";
+import { standRows, type StandRow } from "#/lib/stand";
 
 const SHOWN = 6;
 const STANDING_W = 112;
@@ -34,29 +38,30 @@ const UNIT: Record<View, [string, string]> = {
   commits: ["commit", "commits"],
 };
 
-/** Where a person stands in each repository commitscape has read: their place in each view, with the number behind it, never combined. */
+/** Where a person stands in every repository they work in: their place in each view with the number behind it where a Report exists, never combined; a Build under way; or, with no Report yet, a way to build one. */
 export function WhereYouStand({ login, you = false }: { login: string; you?: boolean }) {
   const { data: engine } = useSuspenseQuery(engineQuery(login));
   const profile = useQuery(profileQuery(login)).data;
+  const dash = useQuery({ ...dashboardQuery(), enabled: you }).data;
   const [all, setAll] = useState(false);
-  const repos = engine.repos;
+  const repos = standRows(
+    engine.repos,
+    profile?.repositories ?? [],
+    you ? (dash?.repositories ?? []) : [],
+  );
   if (repos.length === 0)
     return (
       <SectionState
-        title="No repositories read yet"
+        title="No repositories with your commits yet"
         text={
           you
-            ? "Open a repository you work in and commitscape reads it; your place in it shows here."
-            : "commitscape has read no repository they work in yet."
+            ? "Once GitHub counts a commit of yours in a repository, it shows here with your place in it."
+            : "GitHub counts no commit of theirs in any repository yet."
         }
         minHeight={160}
       />
     );
   const shown = all ? repos : repos.slice(0, SHOWN);
-  const language = (r: EngineRepo) =>
-    profile?.repositories.find(
-      (p) => `${p.owner}/${p.name}`.toLowerCase() === `${r.owner}/${r.name}`.toLowerCase(),
-    )?.language ?? null;
   return (
     <div className="flex w-full flex-col overflow-x-auto">
       <div className="min-w-[860px]">
@@ -71,15 +76,13 @@ export function WhereYouStand({ login, you = false }: { login: string; you?: boo
           ))}
         </Th>
         <Rows className="border-t border-rule">
-          {shown.map((r) => (
-            <Row
-              key={`${r.owner}/${r.name}`}
-              repo={r}
-              login={login}
-              language={language(r)}
-              you={you}
-            />
-          ))}
+          {shown.map((r) =>
+            r.state === "report" ? (
+              <Row key={`${r.owner}/${r.name}`} repo={r} login={login} you={you} />
+            ) : (
+              <Pending key={`${r.owner}/${r.name}`} repo={r} you={you} />
+            ),
+          )}
         </Rows>
         {repos.length > SHOWN && (
           <div className="flex h-9 items-center border-t border-rule px-2">
@@ -93,24 +96,68 @@ export function WhereYouStand({ login, you = false }: { login: string; you?: boo
   );
 }
 
-function Row({
-  repo,
-  login,
-  language,
-  you,
-}: {
-  repo: EngineRepo;
-  login: string;
-  language: string | null;
-  you: boolean;
-}) {
+const SPAN = STANDING_W * 5 + 16 * 4;
+
+function Pending({ repo, you }: { repo: StandRow; you: boolean }) {
+  const client = useQueryClient();
+  const build = useMutation({
+    mutationFn: () => startBuild({ data: { owner: repo.owner, repo: repo.name } }),
+    onSettled: () => client.invalidateQueries({ queryKey: dashboardQuery().queryKey }),
+  });
+  return (
+    <Tr className="min-h-[60px]">
+      <Cell w={228}>
+        <RepoCell
+          owner={repo.owner}
+          name={repo.name}
+          href={`/gh/${repo.owner}/${repo.name}`}
+          meta={repo.language ?? undefined}
+        />
+      </Cell>
+      <Cell w={96}>
+        <span className="t-body-m text-ink tabular-nums">{grouped(repo.commits)}</span>
+      </Cell>
+      <Cell grow />
+      {repo.state === "building" || build.isSuccess ? (
+        <Cell w={SPAN} className="flex-col items-stretch gap-1.5">
+          <span className="flex items-center justify-between gap-3 t-small">
+            <span className="text-ink-2">
+              Building the Report; your places show when it is done.
+            </span>
+            {repo.progress !== null && (
+              <span className="t-small-m text-brand-600 tabular-nums">
+                {Math.round(repo.progress)}%
+              </span>
+            )}
+          </span>
+          <Meter value={repo.progress ?? 0} max={100} label="Build progress" />
+        </Cell>
+      ) : (
+        <Cell w={SPAN} className="gap-3">
+          <span className="flex-1 t-body text-ink-3">
+            No Report yet. Build it to see {you ? "your" : "their"} place among its people.
+          </span>
+          {you && (
+            <Button size="sm" icon={Play} onClick={() => build.mutate()} disabled={build.isPending}>
+              Build
+            </Button>
+          )}
+        </Cell>
+      )}
+    </Tr>
+  );
+}
+
+function Row({ repo: stand, login, you }: { repo: StandRow; login: string; you: boolean }) {
+  const repo = stand.engine as NonNullable<StandRow["engine"]>;
+  const language = stand.language;
   const { data, isPending, isError } = useQuery(standingsQuery(repo.owner, repo.name, login, 1));
   const row = data?.people.find((p) => p.login?.toLowerCase() === login.toLowerCase());
   const places: Place[] = row ? (data?.places?.[row.key] ?? []) : [];
   const people = data ? (data.total ?? data.counted) : null;
   const alone = people !== null && people <= 1;
   const counting = row?.survivingStatus === "counting";
-  const span = STANDING_W * 5 + 16 * 4;
+  const span = SPAN;
   const meta = [
     language,
     people !== null ? (alone ? (you ? "only you" : "alone") : `${grouped(people)} people`) : null,
@@ -118,7 +165,10 @@ function Row({
     .filter(Boolean)
     .join(", ");
   return (
-    <Tr className="min-h-[60px]" href={`/u/${login}/${repo.owner}/${repo.name}`}>
+    <Tr
+      className="min-h-[60px]"
+      href={`/gh/${repo.owner}/${repo.name}?screen=people${row ? `&id=${row.key}` : ""}`}
+    >
       <Cell w={228}>
         <RepoCell owner={repo.owner} name={repo.name} meta={meta || undefined} />
       </Cell>
@@ -182,7 +232,7 @@ function Row({
                     v.id === "surviving" && counting ? "text-ink-3" : "text-ink-4",
                   )}
                 >
-                  {v.id === "surviving" && counting ? "Counting" : "–"}
+                  {v.id === "surviving" && counting ? "Counting" : "Not counted"}
                 </span>
               )}
             </Cell>

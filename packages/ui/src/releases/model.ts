@@ -89,29 +89,6 @@ export function ago(seconds: number, now: number): string {
   return `${y} ${y === 1 ? "year" : "years"} ago`;
 }
 
-export type BuildPoint = { day: number; total: number; parts: { kind: string; value: number }[] };
-
-/** A release building up a day at a time: for each day from its base to its tag, the commits that had reached main by then, by Kind. */
-export function buildUp(
-  days: readonly { day: number; kinds: readonly KindCount[] }[],
-  kinds: readonly string[],
-  from: number,
-  to: number,
-): BuildPoint[] {
-  const start = Math.floor(from / DAY) * DAY;
-  const end = Math.floor(to / DAY) * DAY;
-  const by = new Map(days.map((d) => [d.day, d.kinds]));
-  const running = new Map<string, number>(kinds.map((k) => [k, 0]));
-  const out: BuildPoint[] = [];
-  const first = Math.min(start, days[0]?.day ?? start);
-  for (let d = first; d <= Math.max(end, days.at(-1)?.day ?? end) && out.length < 4000; d += DAY) {
-    for (const k of by.get(d) ?? []) running.set(k.kind, (running.get(k.kind) ?? 0) + k.commits);
-    const parts = kinds.map((k) => ({ kind: k, value: running.get(k) ?? 0 }));
-    out.push({ day: d, total: parts.reduce((s, p) => s + p.value, 0), parts });
-  }
-  return out;
-}
-
 export type Note = { text: string; pull: number | null };
 
 /** The notes Markdown as groups of plain items: each `### Title` with its `- item` lines, links reduced to their words, the commit link dropped and the pull request kept as a number. */

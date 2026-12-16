@@ -33,7 +33,17 @@ test("a dashboard lists every connected repository, read or not, without a token
         {
           id: 1,
           account: "acme",
-          repositories: [{ name: "acme/Rocket", private: true, description: null }],
+          org: true,
+          repositories: [
+            {
+              name: "acme/Rocket",
+              private: true,
+              description: null,
+              language: null,
+              stars: 0,
+              pushedAt: null,
+            },
+          ],
         },
       ],
       install: null,

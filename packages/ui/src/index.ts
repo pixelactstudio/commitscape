@@ -43,7 +43,11 @@ export {
 export { Face, type FaceProps, type FaceSize } from "./components/Face";
 export { avatarUrl } from "./components/avatar";
 export { SCREEN_SKELETONS, SCREEN_VIEWS, type ScreenView } from "./screens/registry";
-export { TipCard, TipLayer, type TipRow } from "./charts/Tip";
+export { TipCard, TipLayer, Tooltip, type TipRow, type TooltipRow } from "./charts/Tip";
+export { useChartTip, useTip } from "./charts/tip";
+export { Donut, type DonutPart } from "./charts/Donut";
+export { BrushNote } from "./charts/Brush";
+export { useZoom } from "./charts/zoom";
 export { compact, date, day, duration, grouped, many, share } from "./format";
 export { placesFor, topLine } from "./standings/places";
 export {
@@ -132,13 +136,14 @@ export { SIDE, winnerOf, type Side } from "./versus/tone";
 export {
   BothWork,
   Facing,
-  MonthByMonth,
+  VersusHead,
   VersusPeople,
   VersusSkeleton,
-  ViewByView,
   YearSideBySide,
   type VersusSpan,
+  type VersusWho,
 } from "./versus/sheet";
+export { MonthByMonth, ViewByView } from "./versus/views";
 export { GitContext, gitKeyOf, type GitSource } from "./git/source";
 export { pullAskOf, pullStatsAskOf } from "./git/ask";
 export { GIT_SCREENS } from "./route";

@@ -19,7 +19,18 @@ function github(status = 200) {
     const body =
       url.pathname === "/user/installations"
         ? { installations: [{ id: 3, account: { login: "acme" } }] }
-        : { repositories: [{ full_name: "acme/secret", private: true, description: "Hidden" }] };
+        : {
+            repositories: [
+              {
+                full_name: "acme/secret",
+                private: true,
+                description: "Hidden",
+                language: "Rust",
+                stargazers_count: 12,
+                pushed_at: "2026-12-01T00:00:00Z",
+              },
+            ],
+          };
     return Response.json(body, { headers: { etag: '"e"' } });
   }) as unknown as typeof fetch;
   return { asked, fetcher };
@@ -38,7 +49,17 @@ describe("mine", () => {
         {
           id: 3,
           account: "acme",
-          repositories: [{ name: "acme/secret", private: true, description: "Hidden" }],
+          org: false,
+          repositories: [
+            {
+              name: "acme/secret",
+              private: true,
+              description: "Hidden",
+              language: "Rust",
+              stars: 12,
+              pushedAt: Date.UTC(2026, 11, 1) / 1000,
+            },
+          ],
         },
       ],
       install: "https://github.com/apps/commitscape/installations/new",

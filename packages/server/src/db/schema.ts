@@ -208,6 +208,18 @@ export const access = pgTable(
   (t) => [primaryKey({ columns: [t.sessionId, t.repoId] })],
 );
 
+export const pins = pgTable(
+  "pins",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    repoId: text("repo_id").notNull(),
+    pinnedAt: seconds("pinned_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.repoId] })],
+);
+
 export const repoPeople = pgTable(
   "repo_people",
   {

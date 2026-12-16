@@ -22,8 +22,19 @@ export function PageSkeleton() {
 }
 
 /** A page that failed: what went wrong, and a way to try again. */
+const STALE_BUILD = /dynamically imported module|Importing a module script failed/i;
+
 export function PageError({ error, reset }: ErrorComponentProps) {
   useEffect(() => {
+    if (
+      error instanceof Error &&
+      STALE_BUILD.test(error.message) &&
+      !sessionStorage.getItem("reloaded")
+    ) {
+      sessionStorage.setItem("reloaded", "1");
+      window.location.reload();
+      return;
+    }
     Sentry.captureException(error);
   }, [error]);
   const words = (error instanceof Error && error.message) || "The Site could not answer.";

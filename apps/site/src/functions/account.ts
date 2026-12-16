@@ -23,7 +23,13 @@ export const getMe = createServerFn({ method: "GET" }).handler(async () => {
   const token = await githubTokenOf(s.user.id, request.headers);
   const login = await loginOf(profileDeps(), s.user.id, async () => token);
   const who = { login, name: s.user.name, image: s.user.image ?? null };
-  if (!token)
+  const listed = token
+    ? await mine(profileDeps(), s.user.id, who, token, env.GITHUB_APP_SLUG).catch((e: unknown) => {
+        if (e instanceof SiteError && e.status === 401) return null;
+        throw e;
+      })
+    : null;
+  if (!listed)
     return {
       user: { login, name: who.name, avatar: who.image },
       installations: [],
@@ -32,10 +38,7 @@ export const getMe = createServerFn({ method: "GET" }).handler(async () => {
         : null,
       tokenLost: true,
     };
-  return {
-    ...(await mine(profileDeps(), s.user.id, who, token, env.GITHUB_APP_SLUG)),
-    tokenLost: false,
-  };
+  return { ...listed, tokenLost: false };
 });
 
 /** Deletes the signed-in person's data. */

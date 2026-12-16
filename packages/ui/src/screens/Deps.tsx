@@ -39,6 +39,7 @@ import { fill, type Mark, type Tone } from "../sheet/tones";
 import { useRepo } from "../story/context";
 import { useReload } from "./reload";
 import type { ScreenProps } from "./props";
+import { TipMark, Tooltip } from "../charts/Tip";
 
 const DAY = 86_400;
 
@@ -235,7 +236,7 @@ function DepsHero({
     tone: PRIORITY_WORDS[p].tone,
     shape: "dot" as const,
   }));
-  legend.push({ label: "Vulnerable", tone: "gone", shape: "dot" });
+  legend.push({ label: "Vulnerable", tone: "gone", shape: "ring" });
   return (
     <Hero
       ledger={
@@ -425,18 +426,24 @@ const PRIORITY_RANK: Record<DepPriority, number> = {
 };
 
 function Dot({ dep }: { dep: Dependency }) {
-  const tone: Mark = dep.vulns.length > 0 ? "gone" : PRIORITY_WORDS[dep.priority].tone;
+  const tone: Mark = PRIORITY_WORDS[dep.priority].tone;
+  const ring =
+    dep.vulns.length > 0 ? `0 0 0 1px var(--color-sunken), 0 0 0 2.5px ${fill("gone")}` : undefined;
   const title = `${dep.name}: ${PRIORITY_WORDS[dep.priority].title}${dep.vulns.length > 0 ? ", vulnerable" : ""}`;
   if (dep.priority === "unknown")
     return (
       <span
         title={title}
-        className="block size-2 rounded-full"
-        style={{ border: `1.5px solid ${fill("past")}` }}
+        className={cx("block size-2 rounded-full", ring && "mx-[2.5px]")}
+        style={{ border: `1.5px solid ${fill("past")}`, boxShadow: ring }}
       />
     );
   return (
-    <span title={title} className="block size-2 rounded-full" style={{ background: fill(tone) }} />
+    <span
+      title={title}
+      className={cx("block size-2 rounded-full", ring && "mx-[2.5px]")}
+      style={{ background: fill(tone), boxShadow: ring }}
+    />
   );
 }
 
@@ -866,8 +873,25 @@ function QuarterChart({
           const [year, part] = q.quarter.split(" ");
           const label = i === 0 || part === "Q1" ? `${part} ${year?.slice(2)}` : part;
           return (
-            <g key={q.quarter}>
-              <title>{`${q.quarter}: ${many(people, "bump", "bumps")} by people, ${grouped(q.bot_bumps)} by bots; ${grouped(q.added)} added, ${grouped(q.removed)} removed`}</title>
+            <TipMark
+              key={q.quarter}
+              label={`${q.quarter}: ${many(people, "bump", "bumps")} by people, ${grouped(q.bot_bumps)} by bots; ${grouped(q.added)} added, ${grouped(q.removed)} removed`}
+              tip={
+                <Tooltip
+                  title={q.quarter}
+                  rows={[
+                    { label: "Bumps by people", value: grouped(people), tone: "brand" },
+                    {
+                      label: "Bumps by bots",
+                      value: grouped(q.bot_bumps),
+                      colour: "var(--data-past)",
+                    },
+                    { label: "Added", value: grouped(q.added), colour: "var(--added-solid)" },
+                    { label: "Removed", value: grouped(q.removed), colour: "var(--removed-solid)" },
+                  ]}
+                />
+              }
+            >
               {q.bot_bumps > 0 && (
                 <rect
                   x={x}
@@ -910,7 +934,7 @@ function QuarterChart({
                   </text>
                 </>
               )}
-            </g>
+            </TipMark>
           );
         })}
       </svg>
@@ -1098,7 +1122,7 @@ function NoManifests({ deps }: { deps: Dependencies }) {
             kind="empty"
             icon={PackageOpen}
             title="No manifests"
-            text={`${name} has no package.json, Cargo.toml, go.mod or other manifest at HEAD, so it has no dependencies to read.`}
+            text={`${name} has no package.json, Cargo.toml, go.mod or other manifest at HEAD, so it has no dependencies to read, bump or license.`}
             minHeight={168}
           />
         }
@@ -1114,40 +1138,6 @@ function NoManifests({ deps }: { deps: Dependencies }) {
           )
         }
       />
-      <Section label="By priority">
-        <div className="flex w-full min-w-0 flex-col gap-3">
-          <SecHead title="By priority" sub="Each with the reason it is where it is." />
-          <SectionState
-            kind="clear"
-            title="Nothing to act on"
-            text="No dependency can fall behind or turn vulnerable here."
-            minHeight={180}
-          />
-        </div>
-      </Section>
-      <Section last label="Manifest history and licences">
-        <Col w={600}>
-          <SecHead title="Manifest history" sub="Bumps a quarter, by people and by bots." />
-          <SectionState
-            kind="empty"
-            icon={HistoryIcon}
-            title="No manifest history"
-            text="A manifest’s changes show here from the quarter it is added."
-            minHeight={180}
-          />
-        </Col>
-        <RuleV />
-        <Col>
-          <SecHead title="Licences" sub="Of the direct dependencies." />
-          <SectionState
-            kind="empty"
-            icon={Scale}
-            title="No licences to count"
-            text="Licences are read from each dependency’s registry."
-            minHeight={180}
-          />
-        </Col>
-      </Section>
     </>
   );
 }

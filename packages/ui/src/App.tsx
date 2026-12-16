@@ -133,18 +133,6 @@ export default function App({
   );
 }
 
-function windowReason(screen: Screen): { short: string; long: string } {
-  return screen === "universe"
-    ? {
-        short: "It has its own timeline",
-        long: "Not used here: the Universe has its own timeline.",
-      }
-    : {
-        short: "Reads the whole history",
-        long: "Not used here: this screen is read at the last Build, over the whole history.",
-      };
-}
-
 function Shell({
   meta,
   route,
@@ -195,6 +183,7 @@ function Shell({
   };
   if (help) shortcuts.Escape = () => setHelp(false);
   else if (route.file) shortcuts.Escape = () => go({ file: undefined }, true);
+  else if (route.held) shortcuts.Escape = () => go({ held: undefined }, true);
   screens.forEach((s, i) => {
     shortcuts[String(i + 1)] = () => choose(s);
   });
@@ -204,7 +193,6 @@ function Shell({
   const drawn = View && (git || !GIT_SCREENS.includes(route.screen));
   const windowed = !UNWINDOWED.has(route.screen);
   const spans = meta.windows.map((w) => ({ value: w, label: WINDOW_BUTTONS[w] ?? w }));
-  const reason = windowReason(route.screen);
   const wide = route.screen === "universe" || route.screen === "code";
   const window = (
     <WindowControl
@@ -212,7 +200,7 @@ function Shell({
       value={ranged ? null : span}
       onChange={setWindow}
       disabled={!windowed}
-      reason={reason.short}
+      reason="Reads the whole history"
       history={slots.history?.bars}
       from={slots.history?.from}
       range={ranges ? <Dates route={route} go={go} /> : undefined}
@@ -236,7 +224,7 @@ function Shell({
           slots={slots}
           route={route}
           screens={screens}
-          window={window}
+          window={route.screen === "universe" ? undefined : window}
           onSearch={() => setPalette(true)}
           help={help}
           wide={wide}

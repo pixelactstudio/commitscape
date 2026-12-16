@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { compact } from "../format";
+import { useChartTip } from "../charts/tip";
 import { fill, type Mark } from "./tones";
 
 /** An element's width, measured before first paint and kept as it resizes; `fallback` is used on the server. */
@@ -78,6 +79,8 @@ export function TimeColumns({
   unit,
   label,
   gutter = 34,
+  tip,
+  cap,
 }: {
   bars: readonly Bar[];
   height?: number;
@@ -87,19 +90,22 @@ export function TimeColumns({
   unit?: string;
   label: string;
   gutter?: number;
+  tip?: (bar: Bar, i: number) => ReactNode;
+  cap?: number;
 }) {
   const [ref, width] = useChartWidth<HTMLDivElement>();
+  const hover = useChartTip(bars.length, (i) => tip?.(bars[i] as Bar, i));
   const lane = annotations.length > 0 ? 22 : 0;
   const axis = 22;
   const plotH = height - axis - lane;
   const plotW = Math.max(40, width - gutter);
-  const max = Math.max(1, ...bars.map((b) => Math.max(b.value, b.compare ?? 0)));
+  const max = cap ?? Math.max(1, ...bars.map((b) => Math.max(b.value, b.compare ?? 0)));
   const { top, ticks } = niceMax(max);
   const span = Math.max(1, to - from);
   const x = (t: number) => gutter + ((t - from) / span) * plotW;
   const slot = bars.length > 0 ? plotW / bars.length : plotW;
   const barW = Math.max(1.5, Math.min(28, slot * 0.72));
-  const y = (v: number) => lane + plotH - (v / top) * plotH;
+  const y = (v: number) => lane + plotH - (Math.min(v, top) / top) * plotH;
   const months: number[] = [];
   const start = new Date(from * 1000);
   for (
@@ -114,10 +120,21 @@ export function TimeColumns({
       <svg
         width={width}
         height={height}
-        role="img"
-        aria-label={label}
-        className="block overflow-visible"
+        role={tip ? "group" : "img"}
+        aria-label={tip ? `${label}. Use the arrow keys to read each bar.` : label}
+        className={tip ? "focus-ring block overflow-visible rounded-sm" : "block overflow-visible"}
+        {...(tip ? hover.chart : {})}
       >
+        {tip && hover.at !== null && (
+          <rect
+            x={x((bars[hover.at] as Bar).at)}
+            y={lane}
+            width={slot}
+            height={plotH}
+            rx={3}
+            fill="var(--color-bg-hover)"
+          />
+        )}
         {ticks.map((t) => (
           <g key={t}>
             <line
@@ -186,7 +203,35 @@ export function TimeColumns({
               />,
             );
           }
-          return <g key={i}>{nodes}</g>;
+          if (b.value > top && b.parts === undefined)
+            nodes.push(
+              <text
+                key="cut"
+                x={cx}
+                y={lane + 9}
+                textAnchor="middle"
+                className="t-tick"
+                fontWeight={500}
+                fill="var(--color-text-secondary)"
+              >
+                {compact(b.value)}
+              </text>,
+            );
+          return (
+            <g key={i}>
+              {nodes}
+              {tip && (
+                <rect
+                  x={x(b.at)}
+                  y={lane}
+                  width={slot}
+                  height={plotH}
+                  fill="transparent"
+                  {...hover.mark(i)}
+                />
+              )}
+            </g>
+          );
         })}
         {months.map((m, i) =>
           i % every === 0 ? (
@@ -251,6 +296,12 @@ export function TimeColumns({
       </svg>
     </div>
   );
+}
+
+/** The count a heat map's brightest swatch starts at: the 95th percentile of the cells with work, so one outlier does not dim every other cell. */
+export function heatCap(values: readonly number[]): number {
+  const on = values.filter((v) => v > 0).sort((a, b) => a - b);
+  return on[Math.min(on.length - 1, Math.floor(on.length * 0.95))] ?? 1;
 }
 
 /** A heat cell's fill for a value on a 0–5 scale against the busiest. */

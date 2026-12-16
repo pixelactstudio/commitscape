@@ -299,3 +299,35 @@ export function sortsOf(tab: PullState): { value: string; label: string }[] {
     { value: "comments", label: "Most comments" },
   ];
 }
+
+export type Queue = "you" | "changes" | "approved" | "review" | "idle" | "draft";
+
+export const QUEUES: readonly { key: Queue; word: string }[] = [
+  { key: "you", word: "Waiting on you" },
+  { key: "changes", word: "Changes requested" },
+  { key: "approved", word: "Approved, not merged" },
+  { key: "review", word: "Waiting for a review" },
+  { key: "idle", word: "Idle 30 days or more" },
+  { key: "draft", word: "Drafts" },
+];
+
+/** What an open pull request waits for: a draft, idle for 30 days, a review the viewer was asked for, changes, a merge after approval, or a first review. */
+export function queueOf(
+  r: Pick<PullRow, "draft" | "updatedAt" | "author" | "reviewers" | "decision">,
+  viewer: string | null,
+  anchor: number,
+): Queue {
+  if (r.draft) return "draft";
+  if (anchor - r.updatedAt > 30 * DAY) return "idle";
+  const me = viewer?.toLowerCase() ?? null;
+  if (
+    me &&
+    r.author?.toLowerCase() !== me &&
+    r.decision !== "approved" &&
+    r.reviewers.some((x) => x.toLowerCase() === me)
+  )
+    return "you";
+  if (r.decision === "changes_requested") return "changes";
+  if (r.decision === "approved") return "approved";
+  return "review";
+}

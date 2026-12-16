@@ -3,7 +3,7 @@ import type { Profile } from "@commitscape/data";
 import { now, schema } from "@commitscape/server";
 import { testDb } from "#/test/deps";
 import { saveChoices } from "./people";
-import { versusFullOf, versusOf } from "./versus";
+import { personOf, versusFullOf, versusOf } from "./versus";
 
 const totals = (over: Partial<Profile["totals"]>): Profile["totals"] => ({
   prsOpened: 0,
@@ -204,4 +204,28 @@ describe("Versus", () => {
     await expect(versusOf(deps, "bo", "ada")).rejects.toThrow("stay out");
     await expect(versusOf(deps, "ada", "ADA")).rejects.toThrow("two different people");
   });
+});
+
+test("the pull requests each person merged in their last year, with lines added and hours to merge, or none when not read", () => {
+  const iso = (day: number, hour = 0) => new Date((day * 24 + hour) * 3_600_000).toISOString();
+  const pr = (created: number, merged: number | null, additions: number) => ({
+    repo: "o/r",
+    number: created,
+    title: "t",
+    state: merged === null ? ("OPEN" as const) : ("MERGED" as const),
+    createdAt: iso(created),
+    mergedAt: merged === null ? null : iso(merged, 6),
+    additions,
+    deletions: 0,
+    private: false,
+    stars: 0,
+  });
+  const p = profile("cy", {}, [], {
+    calendar: { firstDay: 20_000, days: Array.from({ length: 500 }, () => 1) },
+    prs: [pr(20_400, 20_401, 12), pr(20_010, 20_011, 5), pr(20_450, null, 3)],
+  });
+  const at = 20_500 * 86_400;
+  expect(personOf(p, null, at).merged).toEqual([{ day: 20_401, added: 12, hours: 30 }]);
+  const unread = { ...p, prs: [], read: { prs: 0, prsTotal: 4, requests: 0, complete: false } };
+  expect(personOf(unread, null, at).merged).toBeNull();
 });

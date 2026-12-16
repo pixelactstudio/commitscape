@@ -19,7 +19,6 @@
     "@commitscape/ui": "workspace:*",
     "@fontsource-variable/jetbrains-mono": "5.3.0",
     "@stylexjs/stylex": "catalog:",
-    "gsap": "3.15.1",
     "lucide-react": "1.88.0",
     "posthog-js": "1.457.11",
     "react": "catalog:",

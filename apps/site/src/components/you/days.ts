@@ -1,3 +1,4 @@
+import { heatCap } from "@commitscape/ui/sheet";
 import type { Achievement, EngineView, Profile } from "@commitscape/data";
 import type { YouSpan } from "#/lib/you-span";
 
@@ -169,4 +170,10 @@ export function nextAchievements(
     .map(of)
     .filter((p): p is Progress => p !== null && p.goal > 0)
     .sort((a, b) => b.value / b.goal - a.value / a.goal);
+}
+
+/** The days a calendar rings as over its scale: more than twice the count its brightest swatch starts at. */
+export function outliers(days: Days): { day: number; n: number }[] {
+  const cap = heatCap(days.days);
+  return days.days.flatMap((n, i) => (n > 2 * cap ? [{ day: days.firstDay + i, n }] : []));
 }

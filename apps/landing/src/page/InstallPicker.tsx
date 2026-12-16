@@ -20,10 +20,10 @@ const INSTALL: Record<string, { label: string; command: string; note: string }> 
     command: "nix run github:pixelactstudio/commitscape",
     note: "No install; Nix builds and runs it.",
   },
-  report: {
-    label: "File",
-    command: "npx commitscape report",
-    note: "Writes the Report to a file instead, and uploads nothing.",
+  cargo: {
+    label: "Cargo",
+    command: "cargo install commitscape",
+    note: "Builds it from source. Then run commitscape in any repository.",
   },
 };
 

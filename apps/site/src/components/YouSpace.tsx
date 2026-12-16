@@ -1,30 +1,37 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Button } from "@astryxdesign/core/Button";
 import { useRouteContext, useRouterState } from "@tanstack/react-router";
 import {
   Building2,
+  KeyRound,
   FileCheck2,
   GalleryHorizontalEnd,
   House,
+  LibraryBig,
+  LogOut,
+  Plus,
+  Settings,
   Swords,
   UserRound,
 } from "lucide-react";
 import {
+  AccountRow,
   Allowance,
   Nav,
+  NavItem,
   NavRepo,
   Panel,
-  PersonIdentity,
   SearchField,
   Space,
   TopBar,
   type NavGroupSpec,
 } from "@commitscape/ui/shell";
-import { dashboardQuery, myOrgsQuery } from "#/lib/queries";
+import { usePin } from "#/lib/pins";
+import { allowanceQuery, dashboardQuery, myOrgsQuery } from "#/lib/queries";
+import { signIn, signOut } from "#/lib/auth-client";
 import { useOpenSearch } from "#/components/Frame";
 import { useHydrated } from "#/lib/hydrated";
-
-const REPOS_SHOWN = 6;
 
 function clock(seconds: number): string {
   const d = new Date(seconds * 1000);
@@ -52,6 +59,8 @@ export function YouSpace({
   const hydrated = useHydrated();
   const { data } = useQuery({ ...dashboardQuery(), enabled: signedIn });
   const { data: orgs } = useQuery({ ...myOrgsQuery(), enabled: signedIn });
+  const { data: live } = useQuery({ ...allowanceQuery(), enabled: signedIn });
+  const lost = hydrated && data?.signIn === "lost";
   const login = user?.login ?? null;
   const me = login ? `/u/${login}` : "/dashboard";
   const on = (href: string, exact = true) =>
@@ -84,9 +93,12 @@ export function YouSpace({
       ],
     },
   ];
-  const repos = hydrated ? (data?.repositories ?? []).slice(0, REPOS_SHOWN) : [];
+  const pin = usePin();
+  const all = hydrated ? (data?.repositories ?? []) : [];
+  const repos = (data?.pins ?? []).flatMap((id) => all.filter((r) => r.id === id));
   const orgList = hydrated && orgs && "orgs" in orgs ? orgs.orgs : [];
-  const allowance = hydrated ? data?.allowance?.core : undefined;
+  const allowance = hydrated ? (live ?? data?.allowance)?.core : undefined;
+  const installed = (data?.accounts.length ?? 0) > 0;
   const panel = (close?: () => void) => (
     <Panel
       label="Your places"
@@ -100,13 +112,10 @@ export function YouSpace({
           />
         ) : undefined
       }
-      identity={
-        signedIn ? <PersonIdentity login={login} name={user?.name ?? login ?? "You"} /> : undefined
-      }
       nav={
         <div className="flex flex-col gap-3.5">
           <Nav label="You" groups={groups} onPick={close} />
-          {repos.length > 0 && (
+          {signedIn && hydrated && data && (
             <div className="flex flex-col gap-px">
               <span className="px-2 pb-[5px] text-[11.5px] leading-4 font-medium text-ink-3">
                 Repositories
@@ -117,10 +126,25 @@ export function YouSpace({
                   owner={r.owner}
                   name={r.name}
                   href={`/gh/${r.owner}/${r.name}`}
-                  progress={r.building ? 50 : null}
+                  on={on(`/gh/${r.owner}/${r.name}`, false)}
+                  progress={r.report === "building" ? (r.progress ?? 0) : null}
                   locked={r.private}
+                  onUnpin={() => pin.mutate({ repo: r.id, pinned: false })}
                 />
               ))}
+              {installed || !data.install ? (
+                <NavItem
+                  id="repositories"
+                  icon={LibraryBig}
+                  label="All repositories"
+                  href="/repositories"
+                  on={on("/repositories")}
+                  count={all.length}
+                  onClick={close}
+                />
+              ) : (
+                <NavItem id="add" icon={Plus} label="Add repositories" href={data.install} />
+              )}
             </div>
           )}
           {orgList.length > 0 && (
@@ -144,12 +168,30 @@ export function YouSpace({
         </div>
       }
       foot={
-        allowance && allowance.limit > 0 ? (
-          <Allowance
-            used={allowance.limit - allowance.remaining}
-            limit={allowance.limit}
-            resets={clock(allowance.reset)}
-          />
+        signedIn ? (
+          <>
+            <Allowance
+              remaining={allowance?.remaining}
+              limit={allowance?.limit}
+              resets={allowance ? clock(allowance.reset) : undefined}
+              lost={lost}
+            />
+            <span aria-hidden className="h-px bg-rule" />
+            <AccountRow
+              login={login}
+              name={user?.name ?? login ?? "You"}
+              items={[
+                { id: "profile", label: "Profile", icon: UserRound, href: me },
+                { id: "settings", label: "Settings", icon: Settings, href: "/me" },
+                {
+                  id: "sign-out",
+                  label: "Sign out",
+                  icon: LogOut,
+                  onSelect: () => void signOut().then(() => globalThis.location.assign("/sign-in")),
+                },
+              ]}
+            />
+          </>
         ) : undefined
       }
     />
@@ -162,7 +204,40 @@ export function YouSpace({
       )}
       wide={wide}
     >
+      {lost && <SignInAgain />}
       {children}
     </Space>
+  );
+}
+
+function SignInAgain() {
+  const href = useRouterState({ select: (s) => s.location.href });
+  const [busy, setBusy] = useState(false);
+  const again = async () => {
+    setBusy(true);
+    await signOut();
+    if (await signIn(href))
+      globalThis.location.assign(
+        `/sign-in?${new URLSearchParams({ next: href, error: "expired" })}`,
+      );
+  };
+  return (
+    <div
+      role="alert"
+      className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-2 bg-presence-quiet-bg px-4 py-2 text-presence-quiet-ink sm:px-sheet-pad"
+    >
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5">
+        <KeyRound size={16} aria-hidden className="shrink-0" />
+        <span className="t-body-m">GitHub no longer accepts your sign-in.</span>
+        <span className="t-body">Sign in again to read your year and what needs you.</span>
+      </span>
+      <Button
+        label={busy ? "Opening GitHub…" : "Sign in again"}
+        variant="primary"
+        size="sm"
+        isDisabled={busy}
+        onClick={() => void again()}
+      />
+    </div>
   );
 }

@@ -6,7 +6,7 @@ import { useLazyData } from "../data";
 import { useShortcuts } from "../keys";
 import { useGitOptional, type GitSource } from "../git/source";
 import { SectionState, Skel } from "../sheet/states";
-import { codeLink, codePath, folderFile, isFolderPath, openingFile } from "../code/address";
+import { codeLink, codePath, isFolderPath, openingFile } from "../code/address";
 import { CodeApp } from "../code/CodeApp";
 import { CodeContext, type CodeCtx } from "../code/context";
 import { storyQuery, treeQuery } from "../code/data";
@@ -22,7 +22,7 @@ function sinceOf(route: Route, meta: Meta): number {
   return days === undefined ? Number.NEGATIVE_INFINITY : meta.anchor - days * 86_400;
 }
 
-/** The Code screen: it opens straight to the source. The file tree with its Hotspots, the file at HEAD with Blame for the lines in view, and a strip with its facts, owners, the files it changes with and its size over time; its History a click away. A folder opens on its read-me or first file. Where it is lives in the address (`code`, `line`). */
+/** The Code screen: it opens straight to the source. The file tree with its Hotspots, the file at HEAD with Blame for the lines in view, and a strip with its facts, owners, the files it changes with and its size over time; its History a click away. A folder shows what is inside it, who holds each part and its latest commits; the top of the repository opens on its read-me. Where it is lives in the address (`code`, `line`). */
 export function CodeScreen({ meta, route, go }: ScreenProps) {
   const git = useGitOptional();
   if (!git)
@@ -53,13 +53,7 @@ function Space({ git, meta, route, go }: { git: GitSource; meta: Meta; route: Ro
     () => new Map((risk.data?.hotspots ?? []).map((h, i) => [h.path, i + 1])),
     [risk.data],
   );
-  const first = !tree.data
-    ? null
-    : path === ""
-      ? openingFile(tree.data.paths, [...hot.keys()])
-      : folder
-        ? folderFile(tree.data.paths, path)
-        : null;
+  const first = tree.data && path === "" ? openingFile(tree.data.paths, [...hot.keys()]) : null;
   useEffect(() => {
     if (first) go(codeLink(route, first), true);
   }, [first, go, route]);
@@ -109,6 +103,7 @@ function Space({ git, meta, route, go }: { git: GitSource; meta: Meta; route: Ro
         line={route.line}
         onLine={(line) => go({ line }, true)}
         hot={hot}
+        risk={risk.data ?? undefined}
         file={file.data}
         fileFailed={file.error !== null}
         since={sinceOf(route, meta)}

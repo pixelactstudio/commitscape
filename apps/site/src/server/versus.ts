@@ -10,6 +10,7 @@ import {
   windowTotals,
   type Profile,
   type VersusFull,
+  type VersusMerged,
   type VersusPerson,
   type VersusRow,
   type VersusSide,
@@ -40,6 +41,17 @@ function side(p: Profile, surviving: number | null): VersusSide {
 export async function sideOf(deps: ProfileDeps, login: string): Promise<VersusSide> {
   const { p, engine } = await read(deps, login, STORED_ONLY);
   return side(p, engine?.surviving ?? null);
+}
+
+function mergedOf(p: Profile, since: number): VersusMerged[] | null {
+  if (!p.read.complete && p.prs.length === 0) return null;
+  return p.prs.flatMap((r) => {
+    if (r.state !== "MERGED" || !r.mergedAt) return [];
+    const merged = Date.parse(r.mergedAt);
+    const day = Math.floor(merged / 86_400_000);
+    if (day < since) return [];
+    return [{ day, added: r.additions, hours: (merged - Date.parse(r.createdAt)) / 3_600_000 }];
+  });
 }
 
 /** What the full comparison shows of one person: their last year a day at a time, their years, languages, commit hours, Archetypes and Achievements. */
@@ -87,6 +99,7 @@ export function personOf(
     achievements: achievementsOf(input),
     repositories: p.repositories.filter((r) => !r.private).length,
     read: { prs: p.read.prs, prsTotal: p.read.prsTotal, complete: p.read.complete },
+    merged: mergedOf(p, firstDay + from),
     windows: {
       "30d": windowTotals(p, VERSUS_SPANS["30d"], at),
       "90d": windowTotals(p, VERSUS_SPANS["90d"], at),

@@ -22,7 +22,7 @@ import {
   type Person as Data,
   type RiskPerson,
 } from "@commitscape/data";
-import { kindColour, kindWord, type Maybe } from "../story/kinds";
+import { sevenKinds, type Maybe } from "../story/kinds";
 import { copyText } from "../clipboard";
 import { dataQuery, StaleContext, useLazyData, useSource } from "../data";
 import { compact, date, grouped } from "../format";
@@ -733,16 +733,13 @@ function IfLeft({ risk }: { risk: RiskPerson | null }) {
 const KINDS_SHOWN = 4;
 
 function Kinds({ p }: { p: Plus }) {
-  const kinds = p.kinds ?? [];
-  const named = kinds.slice(0, KINDS_SHOWN);
-  const rest = kinds.slice(KINDS_SHOWN);
+  const seven = sevenKinds(p.kinds ?? [])
+    .filter((k) => k.commits > 0)
+    .sort((a, b) => b.commits - a.commits);
+  const named = seven.slice(0, KINDS_SHOWN);
+  const rest = seven.slice(KINDS_SHOWN);
   const items: ShareItem[] = [
-    ...named.map((k) => ({
-      key: k.kind,
-      label: kindWord(k.kind),
-      value: k.commits,
-      tone: kindColour(k.kind),
-    })),
+    ...named.map((k) => ({ key: k.key, label: k.word, value: k.commits, tone: k.tone })),
     ...(rest.length > 0
       ? [
           {
@@ -762,7 +759,7 @@ function Kinds({ p }: { p: Plus }) {
       ) : items.length === 0 ? (
         <SectionState title="No commits in this Window" minHeight={140} />
       ) : (
-        <ShareList items={items} label="Their Commit Kinds" />
+        <ShareList items={items} label="Their Commit Kinds" unit="commits" />
       )}
     </div>
   );
@@ -797,7 +794,7 @@ function Roles({ p }: { p: Plus }) {
       {items.length === 0 ? (
         <SectionState title="No files in this Window" minHeight={140} />
       ) : (
-        <ShareList items={items} label="Files they changed by Role" />
+        <ShareList items={items} label="Files they changed by Role" unit="files" />
       )}
     </div>
   );

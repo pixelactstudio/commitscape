@@ -1,3 +1,4 @@
+import { useContext, useState } from "react";
 import type { FileRow, FileTable, Params, Risk } from "@commitscape/data";
 import { useLazyData } from "../data";
 import { compact, grouped } from "../format";
@@ -11,9 +12,12 @@ import {
   SkelBars,
   useChartWidth,
 } from "../sheet";
-import { churnTicks, lineTicks, pct, placeLabels } from "./model";
+import { churnTicks, churnTop, lineTicks, pct, placeLeaders } from "./model";
 import type { Open } from "./parts";
 import { useIsYou } from "../story/context";
+import { Tooltip } from "../charts/Tip";
+import { TipContext } from "../charts/tip";
+import { MousePointerClick } from "lucide-react";
 
 const H = 292;
 const GUTTER = 34;
@@ -28,6 +32,26 @@ const dotR = (fixes: number) => 3 + Math.sqrt(fixes) * 1.35;
 const nameOf = (path: string) => path.split("/").at(-1) ?? path;
 const folderOf = (path: string) => path.split("/").at(-2) ?? "";
 
+function Chip({ x, y, text, anchor }: { x: number; y: number; text: string; anchor: "x" | "y" }) {
+  const w = text.length * 6.4 + 10;
+  const left = anchor === "y" ? x - w : x - w / 2;
+  return (
+    <g pointerEvents="none">
+      <rect x={left} y={y - 8} width={w} height={16} rx={4} fill="var(--color-text-primary)" />
+      <text
+        x={left + w / 2}
+        y={y + 3.5}
+        textAnchor="middle"
+        className="t-tick"
+        fontWeight={600}
+        fill="var(--color-bg-page)"
+      >
+        {text}
+      </text>
+    </g>
+  );
+}
+
 function ChangeMap({
   files,
   risk,
@@ -40,6 +64,7 @@ function ChangeMap({
   width: number;
 }) {
   const isYou = useIsYou();
+  const [at, setAt] = useState<string | null>(null);
   const rows = files.filter((f) => f.churn > 0 && f.lines > 0);
   const right = width;
   const lo = Math.max(1, Math.min(...rows.map((f) => f.lines)));
@@ -50,7 +75,7 @@ function ChangeMap({
     6 +
     ((Math.log(Math.max(low, l)) - Math.log(low)) / (Math.log(hi) - Math.log(low))) *
       (right - GUTTER - 12);
-  const top = Math.max(4, ...rows.map((f) => f.churn)) * 1.12;
+  const top = churnTop(Math.max(4, ...rows.map((f) => f.churn)));
   const cy = (c: number) => BASE - (Math.sqrt(c) / Math.sqrt(top)) * (BASE - TOP);
   const yTicks = churnTicks(top, BASE - TOP);
   const xTicks = lineTicks(low, hi);
@@ -65,7 +90,7 @@ function ChangeMap({
     .sort((a, b) => (order.get(a.path) ?? 999) - (order.get(b.path) ?? 999));
   const rest = rows.filter((f) => !f.hot);
   const named = hot.slice(0, LABELLED);
-  const sides = placeLabels(
+  const places = placeLeaders(
     named.map((f) => ({
       x: lx(f.lines),
       y: cy(f.churn),
@@ -74,14 +99,74 @@ function ChangeMap({
     })),
     { x: GUTTER, y: TOP - 14, w: right - GUTTER, h: BASE - TOP + 14 },
   );
+  const tip = useContext(TipContext);
   const pick = (f: FileRow) => (opens.path ? () => opens.path?.(f.path) : undefined);
   const titleOf = (f: FileRow) =>
-    `${f.path}\n${grouped(f.churn)} commits, ${grouped(f.lines)} lines, ${grouped(f.fixes)} fixes${f.owner ? `\nMain owner ${f.owner.person.name}, ${f.owner.state}` : ""}`;
+    `${f.path}: ${grouped(f.churn)} commits, ${grouped(f.lines)} lines, ${grouped(f.fixes)} fixes${f.owner ? `, main owner ${f.owner.person.name}, ${f.owner.state}` : ""}`;
+  const tipOf = (f: FileRow) => (
+    <Tooltip
+      title={
+        <span className="mono break-all">
+          {nameOf(f.path)}
+          {folderOf(f.path) && <span className="text-ink-3"> · {folderOf(f.path)}</span>}
+        </span>
+      }
+      rows={[
+        { label: "Churn", value: `${grouped(f.churn)} commits`, shape: "none" },
+        { label: "Lines", value: grouped(f.lines), shape: "none" },
+        {
+          label: "Fix commits",
+          value: `${grouped(f.fixes)}${f.churn > 0 ? `, ${pct(f.fixes / f.churn)}` : ""}`,
+          shape: "none",
+        },
+        ...(f.owner
+          ? [
+              {
+                label: "Main owner",
+                value: `${isYou(f.owner.person) ? "You" : f.owner.person.name} ${pct(f.owner.share)}`,
+                tone: f.owner.state,
+                shape: "dot" as const,
+              },
+            ]
+          : []),
+        { label: "Authors", value: grouped(f.authors), shape: "none" },
+      ]}
+      hint={opens.path ? `Click to open ${nameOf(f.path)} in Code` : undefined}
+    />
+  );
+  const marks = (f: FileRow) => ({
+    onMouseMove: (e: React.MouseEvent) => {
+      if (at !== f.path) setAt(f.path);
+      tip.show(e, tipOf(f));
+    },
+    onMouseLeave: () => {
+      setAt(null);
+      tip.hide();
+    },
+    onFocus: (e: React.FocusEvent<SVGGElement>) => {
+      setAt(f.path);
+      const r = e.currentTarget.getBoundingClientRect();
+      tip.show({ clientX: r.right, clientY: r.top + r.height / 2 }, tipOf(f));
+    },
+    onBlur: () => {
+      setAt(null);
+      tip.hide();
+    },
+    onClick: pick(f),
+    onKeyDown: (e: React.KeyboardEvent) => {
+      const go = pick(f);
+      if (go && (e.key === "Enter" || e.key === " ")) {
+        e.preventDefault();
+        go();
+      }
+    },
+  });
+  const over = rows.find((f) => f.path === at) ?? null;
   return (
     <svg
       width={width}
       height={H}
-      role="img"
+      role="group"
       aria-label={`${grouped(rows.length)} code files that changed, ${grouped(hot.length)} of them Hotspots`}
       className="block overflow-visible"
     >
@@ -166,21 +251,48 @@ function ChangeMap({
       >
         Lines in the file
       </text>
-      {rest.map((f) => (
-        <circle
-          key={f.path}
-          cx={lx(f.lines)}
-          cy={cy(f.churn)}
-          r={2.5}
-          fill="var(--data-past)"
-          onClick={pick(f)}
-          className={opens.path ? "cursor-pointer" : undefined}
-        >
-          <title>{titleOf(f)}</title>
-        </circle>
-      ))}
+      {over && (
+        <g pointerEvents="none">
+          <line
+            x1={GUTTER}
+            x2={lx(over.lines)}
+            y1={cy(over.churn)}
+            y2={cy(over.churn)}
+            stroke="var(--color-text-secondary)"
+            strokeDasharray="3 3"
+          />
+          <line
+            x1={lx(over.lines)}
+            x2={lx(over.lines)}
+            y1={cy(over.churn)}
+            y2={BASE}
+            stroke="var(--color-text-secondary)"
+            strokeDasharray="3 3"
+          />
+        </g>
+      )}
+      <g>
+        {rest.map((f) => (
+          <g key={f.path} {...marks(f)} className={opens.path ? "cursor-pointer" : undefined}>
+            <circle
+              cx={lx(f.lines)}
+              cy={cy(f.churn)}
+              r={at === f.path ? 4 : 2.5}
+              fill={at === f.path ? "var(--color-text-secondary)" : "var(--data-past)"}
+            />
+          </g>
+        ))}
+      </g>
       {[...hot].reverse().map((f) => (
-        <g key={f.path} onClick={pick(f)} className={opens.path ? "cursor-pointer" : undefined}>
+        <g
+          key={f.path}
+          tabIndex={0}
+          role={opens.path ? "button" : "img"}
+          aria-label={titleOf(f)}
+          className={`outline-none focus-visible:opacity-80 ${opens.path ? "cursor-pointer" : ""}`}
+          opacity={over && over.path !== f.path ? 0.45 : 1}
+          {...marks(f)}
+        >
           {isYou(f.owner?.person) && (
             <circle
               cx={lx(f.lines)}
@@ -194,48 +306,59 @@ function ChangeMap({
           <circle
             cx={lx(f.lines)}
             cy={cy(f.churn)}
-            r={dotR(f.fixes)}
+            r={dotR(f.fixes) + (at === f.path ? 1.5 : 0)}
             fill={f.owner ? fill(f.owner.state) : "var(--presence-nobody)"}
-            stroke="var(--color-bg-page)"
+            stroke={at === f.path ? "var(--color-text-primary)" : "var(--color-bg-page)"}
             strokeWidth={1.5}
-          >
-            <title>{titleOf(f)}</title>
-          </circle>
+          />
         </g>
       ))}
       {named.map((f, i) => {
-        const side = sides[i];
-        if (!side) return null;
+        const place = places[i];
+        if (!place) return null;
         const r = dotR(f.fixes);
         const x = lx(f.lines);
-        const y = cy(f.churn) + 4;
-        return side === "right" ? (
-          <text key={f.path} x={x + r + 5} y={y} fontSize={12} pointerEvents="none">
-            <tspan fontWeight={600} fill="var(--color-text-primary)">
-              {nameOf(f.path)}
-            </tspan>
-            <tspan dx={5} fontSize={11} fill="var(--color-text-tertiary)">
-              {folderOf(f.path)}
-            </tspan>
-          </text>
-        ) : (
-          <text
-            key={f.path}
-            x={x - r - 5}
-            y={y}
-            fontSize={12}
-            textAnchor="end"
-            pointerEvents="none"
-          >
-            <tspan fontSize={11} fill="var(--color-text-tertiary)">
-              {folderOf(f.path)}
-            </tspan>
-            <tspan dx={5} fontWeight={600} fill="var(--color-text-primary)">
-              {nameOf(f.path)}
-            </tspan>
-          </text>
+        const y0 = cy(f.churn);
+        const y = y0 + place.dy + 4;
+        const gap = place.dy === 0 ? 5 : 14;
+        const faded = over && over.path !== f.path ? 0.45 : 1;
+        return (
+          <g key={f.path} pointerEvents="none" opacity={faded}>
+            {place.dy !== 0 && (
+              <polyline
+                points={`${x + (place.side === "right" ? r : -r)},${y0} ${x + (place.side === "right" ? gap - 2 + r : -(gap - 2 + r))},${y - 4}`}
+                fill="none"
+                stroke="var(--color-text-disabled)"
+              />
+            )}
+            {place.side === "right" ? (
+              <text x={x + r + gap} y={y} fontSize={12}>
+                <tspan fontWeight={600} fill="var(--color-text-primary)">
+                  {nameOf(f.path)}
+                </tspan>
+                <tspan dx={5} fontSize={11} fill="var(--color-text-tertiary)">
+                  {folderOf(f.path)}
+                </tspan>
+              </text>
+            ) : (
+              <text x={x - r - gap} y={y} fontSize={12} textAnchor="end">
+                <tspan fontSize={11} fill="var(--color-text-tertiary)">
+                  {folderOf(f.path)}
+                </tspan>
+                <tspan dx={5} fontWeight={600} fill="var(--color-text-primary)">
+                  {nameOf(f.path)}
+                </tspan>
+              </text>
+            )}
+          </g>
         );
       })}
+      {over && (
+        <>
+          <Chip x={GUTTER - 2} y={cy(over.churn)} text={grouped(over.churn)} anchor="y" />
+          <Chip x={lx(over.lines)} y={BASE + 12} text={grouped(over.lines)} anchor="x" />
+        </>
+      )}
     </svg>
   );
 }
@@ -282,11 +405,13 @@ export function RiskHero({
   asked,
   opens,
   busFactor,
+  solo,
 }: {
   risk: Risk;
   asked: Params;
   opens: Open;
   busFactor: number | null;
+  solo: boolean;
 }) {
   const s = risk.summary;
   const k = s.knowledge;
@@ -348,22 +473,38 @@ export function RiskHero({
       head={
         <SecHead
           title="Where it changes most"
-          sub="Every code file that changed in the Window, the Hotspots coloured by their main owner's Presence."
+          sub={
+            solo
+              ? "Every code file that changed in the Window. Yours, all of them."
+              : "Every code file that changed in the Window, coloured by its main owner's Presence."
+          }
         />
       }
       chart={<MapColumn asked={asked} risk={risk} opens={opens} />}
       foot={
         <Legend
-          items={[
-            { label: "Owner Active", tone: "active", shape: "dot" },
-            { label: "Quiet", tone: "quiet", shape: "dot" },
-            { label: "Gone", tone: "gone", shape: "dot" },
-            ...(yours ? [{ label: "Yours", tone: "brand" as const, shape: "ring" as const }] : []),
-          ]}
+          items={
+            solo
+              ? [
+                  { label: "Yours", tone: "brand", shape: "ring" },
+                  { label: "Not a Hotspot", tone: "past", shape: "dot" },
+                ]
+              : [
+                  { label: "Owner Active", tone: "active", shape: "dot" },
+                  { label: "Quiet", tone: "quiet", shape: "dot" },
+                  { label: "Gone", tone: "gone", shape: "dot" },
+                  ...(yours
+                    ? [{ label: "Yours", tone: "brand" as const, shape: "ring" as const }]
+                    : []),
+                ]
+          }
         />
       }
       footRight={
-        <span className="t-small text-ink-3">The larger the dot, the more fix commits</span>
+        <span className="inline-flex items-center gap-1.5 t-small text-ink-3">
+          <MousePointerClick size={14} aria-hidden />
+          Hover a dot for its file; the larger, the more fix commits
+        </span>
       }
     />
   );

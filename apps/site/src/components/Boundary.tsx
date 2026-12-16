@@ -2,7 +2,15 @@ import { Component, Suspense, type ReactNode } from "react";
 import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { SectionState } from "@commitscape/ui/sheet";
 class Catch extends Component<
-  { children: ReactNode; quiet?: boolean; note?: string; onRetry?: () => void; minHeight?: number },
+  {
+    children: ReactNode;
+    quiet?: boolean;
+    note?: string;
+    onRetry?: () => void;
+    minHeight?: number;
+    title?: string;
+    render?: (error: Error, retry: () => void) => ReactNode;
+  },
   { error: Error | null }
 > {
   state = { error: null as Error | null };
@@ -16,6 +24,7 @@ class Catch extends Component<
       this.props.onRetry?.();
       this.setState({ error: null });
     };
+    if (error && this.props.render) return this.props.render(error, retry);
     if (error && this.props.note !== undefined)
       return (
         <div
@@ -34,8 +43,12 @@ class Catch extends Component<
       return (
         <SectionState
           kind="error"
-          title="This part could not be drawn"
-          text={error.message || undefined}
+          title={this.props.title ?? "This part could not be drawn"}
+          text={
+            error.name === "TimeoutError"
+              ? "GitHub took too long to answer. Try again in a moment."
+              : error.message || undefined
+          }
           action={{ label: "Try again", onClick: retry }}
           minHeight={this.props.minHeight ?? 160}
         />
@@ -44,23 +57,34 @@ class Catch extends Component<
   }
 }
 
-/** One slow part of a page: its skeleton until its data streams in, and if it fails a banner with Try again, nothing at all (`quiet`) or, in a small slot, a short note (`note` is its classes). */
+/** One slow part of a page: its skeleton until its data streams in, and if it fails a banner with Try again, nothing at all (`quiet`), in a small slot a short note (`note` is its classes), or what `error` draws. */
 export function Section({
   fallback,
   quiet = false,
   note,
   minHeight,
+  title,
+  error,
   children,
 }: {
   fallback: ReactNode;
   quiet?: boolean;
   note?: string;
   minHeight?: number;
+  title?: string;
+  error?: (error: Error, retry: () => void) => ReactNode;
   children: ReactNode;
 }) {
   const { reset } = useQueryErrorResetBoundary();
   return (
-    <Catch quiet={quiet} note={note} onRetry={reset} minHeight={minHeight}>
+    <Catch
+      quiet={quiet}
+      note={note}
+      onRetry={reset}
+      minHeight={minHeight}
+      title={title}
+      render={error}
+    >
       <Suspense fallback={fallback}>{children}</Suspense>
     </Catch>
   );

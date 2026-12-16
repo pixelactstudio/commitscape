@@ -1,11 +1,14 @@
 import "@tanstack/react-start/server-only";
-import { desc, inArray } from "drizzle-orm";
+import { and, desc, inArray } from "drizzle-orm";
 import { schema } from "@commitscape/server";
+import { expectedSeconds, progressOf } from "./build-progress";
 import { apiOf, type GitHubDeps } from "./github";
 import type { Mine } from "./me";
 import { privateReposOf, type PrivateRepo } from "./private-work";
 
 const { builds, repoEvents, repositories } = schema;
+
+export type ReportState = "built" | "building" | "queued" | "none";
 
 export type DashboardRepo = {
   id: string;
@@ -13,8 +16,13 @@ export type DashboardRepo = {
   name: string;
   private: boolean;
   stars: number | null;
+  description: string | null;
+  language: string | null;
+  pushedAt: number | null;
   builtAt: number | null;
   building: boolean;
+  report: ReportState;
+  progress: number | null;
   account: string;
 };
 export type DashboardEvent = {
@@ -70,6 +78,10 @@ export async function dashboardOf(
       id: r.name.toLowerCase(),
       private: r.private,
       account: i.account,
+      description: r.description,
+      language: r.language ?? null,
+      stars: r.stars ?? null,
+      pushedAt: r.pushedAt ?? null,
     })),
   );
   const ids = listed.map((r) => r.id);
@@ -77,9 +89,9 @@ export async function dashboardOf(
     ids.length > 0 ? deps.db.select().from(repositories).where(inArray(repositories.id, ids)) : [],
     ids.length > 0
       ? deps.db
-          .select({ repoId: builds.repoId, state: builds.state })
+          .select()
           .from(builds)
-          .where(inArray(builds.repoId, ids))
+          .where(and(inArray(builds.repoId, ids), inArray(builds.state, ["queued", "running"])))
       : [],
     ids.length > 0
       ? deps.db
@@ -93,22 +105,45 @@ export async function dashboardOf(
     token ? allowanceOf(deps, token) : null,
   ]);
   const byId = new Map(rows.map((r) => [r.id, r]));
-  const building = new Set(
-    open.filter((b) => b.state === "queued" || b.state === "running").map((b) => b.repoId),
+  const going = new Map(open.map((b) => [b.repoId, b]));
+  const progress = new Map(
+    await Promise.all(
+      [...going.values()]
+        .filter((b) => b.state === "running")
+        .map(async (b) => {
+          const row = byId.get(b.repoId);
+          if (!row) return [b.repoId, null] as const;
+          const p = progressOf(row, b, 0, await expectedSeconds(deps.db, row.sizeKb));
+          return [b.repoId, p.percent] as const;
+        }),
+    ),
   );
   return {
     repositories: listed
       .map((l) => {
         const row = byId.get(l.id);
         const [owner = "", name = ""] = l.id.split("/");
+        const build = going.get(l.id);
+        const builtAt = row?.reportAt ?? null;
         return {
           id: l.id,
           owner: row?.owner ?? owner,
           name: row?.name ?? name,
           private: l.private,
-          stars: row?.stars ?? null,
-          builtAt: row?.reportAt ?? null,
-          building: building.has(l.id),
+          stars: l.stars ?? row?.stars ?? null,
+          description: l.description,
+          language: l.language,
+          pushedAt: l.pushedAt,
+          builtAt,
+          building: !!build,
+          report: (build?.state === "running"
+            ? "building"
+            : build
+              ? "queued"
+              : builtAt !== null
+                ? "built"
+                : "none") as ReportState,
+          progress: progress.get(l.id) ?? null,
           account: l.account,
         };
       })

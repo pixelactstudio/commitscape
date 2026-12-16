@@ -72,7 +72,10 @@ export type VersusPerson = {
   repositories: number;
   read: { prs: number; prsTotal: number; complete: boolean };
   windows?: Record<VersusSpan, WindowTotals>;
+  merged?: VersusMerged[] | null;
 };
+
+export type VersusMerged = { day: number; added: number; hours: number };
 
 export type VersusSpan = "30d" | "90d" | "1y";
 

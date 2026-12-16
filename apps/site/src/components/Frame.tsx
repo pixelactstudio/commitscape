@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useState, type ReactNode } from
 import { useQuery } from "@tanstack/react-query";
 import { useMatches, useRouteContext, useRouterState } from "@tanstack/react-router";
 import { CircleHelp, Settings, SquareTerminal } from "lucide-react";
+import { TipLayer } from "@commitscape/ui";
 import { Rail, type RailTileSpec } from "@commitscape/ui/shell";
 import { dashboardQuery } from "#/lib/queries";
 import { useHydrated } from "#/lib/hydrated";
@@ -40,26 +41,28 @@ export function Frame({ children }: { children: ReactNode }) {
   const signedIn = !!user;
   return (
     <SearchContext value={openSearch}>
-      <div data-frame={kind} className="contents">
-        <a href="#main" className="skip-link">
-          Skip to content
-        </a>
-        <Progress />
-        {kind === "page" || kind === "bare" ? (
-          <>
-            <main id="main" tabIndex={-1} className="min-h-dvh outline-none">
+      <TipLayer>
+        <div data-frame={kind} className="contents">
+          <a href="#main" className="skip-link">
+            Skip to content
+          </a>
+          <Progress />
+          {kind === "page" || kind === "bare" ? (
+            <>
+              <main id="main" tabIndex={-1} className="min-h-dvh outline-none">
+                {children}
+              </main>
+              {kind === "page" && <Footer />}
+            </>
+          ) : (
+            <div className="flex min-h-dvh bg-canvas">
+              <SiteRail />
               {children}
-            </main>
-            {kind === "page" && <Footer />}
-          </>
-        ) : (
-          <div className="flex min-h-dvh bg-canvas">
-            <SiteRail />
-            {children}
-          </div>
-        )}
-        {signedIn && <SearchPalette isOpen={searching} onOpenChange={open} />}
-      </div>
+            </div>
+          )}
+          {signedIn && <SearchPalette isOpen={searching} onOpenChange={open} />}
+        </div>
+      </TipLayer>
     </SearchContext>
   );
 }

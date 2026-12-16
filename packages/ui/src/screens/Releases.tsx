@@ -1,5 +1,12 @@
-import { useState } from "react";
-import { CalendarRange, GitCompareArrows, Hourglass, Tag as TagIcon } from "lucide-react";
+import { Fragment, useState } from "react";
+import {
+  CalendarRange,
+  ChevronDown,
+  ChevronRight,
+  GitCompareArrows,
+  Hourglass,
+  Tag as TagIcon,
+} from "lucide-react";
 import {
   NOT_IN_REPORT,
   OVERVIEW_TOP,
@@ -11,8 +18,8 @@ import {
 } from "@commitscape/data";
 import { useData, useLazyData } from "../data";
 import { date, grouped, many } from "../format";
-import { Badge, Delta, Fact, Legend, Signed, Swatch, cx } from "../sheet/atoms";
-import { MoreLink, Segmented } from "../sheet/controls";
+import { Badge, Delta, Fact, Legend, Swatch, cx } from "../sheet/atoms";
+import { Segmented } from "../sheet/controls";
 import { Columns, Col, Hero, Ledger, RuleH, SecHead, Section, Kv, Rows } from "../sheet/layout";
 import { ShareBar } from "../sheet/marks";
 import { SectionState, Skel, SkelBars, SkelLedger, SkelRows } from "../sheet/states";
@@ -22,7 +29,6 @@ import {
   inSpan,
   listed,
   median,
-  splitOf,
   stepOf,
   STEP_WORDS,
   stepTone,
@@ -31,12 +37,17 @@ import {
   type StepKey,
 } from "../releases/model";
 import { Rhythm, type Measure } from "../releases/Rhythm";
+import { BrushNote } from "../charts/Brush";
+import { Donut } from "../charts/Donut";
+import { compact } from "../format";
+import { fill } from "../sheet/tones";
+import { SEVEN, SEVEN_WORDS, sevenKinds } from "../story/kinds";
+import { kindTone } from "../sheet/tones";
 import { Years } from "../releases/Years";
 import { ReleasePage } from "../releases/ReleasePage";
 import { UNRELEASED } from "../releases/picker";
 import type { ScreenProps } from "./props";
 
-const SHOWN = 10;
 const RELEASES: Record<string, string | number> = { top: TOP_MAX, channel: "all" };
 
 /** A step's mark: a diamond in the step's colour, filled for majors and minors, hollow for patches and pre-releases; dashed for the work no release holds yet. */
@@ -60,7 +71,7 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
     top: OVERVIEW_TOP,
   });
   const [measure, setMeasure] = useState<Measure>("commits");
-  const [all, setAll] = useState(false);
+  const [span, setSpan] = useState<[number, number] | null>(null);
   const pick = (tag: string) => go({ tag, base: undefined });
   if (error || !data) {
     return (
@@ -93,7 +104,6 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
   const quick = year.filter(
     (t) => stepOf(t) === "patch" && t.days_since_base !== null && t.days_since_base <= s.quick_days,
   ).length;
-  const largest = [...year].sort((a, b) => b.commits - a.commits)[0];
   const withPre = route.channel === "all";
   const rows = listed(data.tags, withPre);
   const totals = overview.data?.totals;
@@ -147,8 +157,8 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
         }
         head={
           <SecHead
-            title="Release rhythm"
-            sub="Every release of the last 12 months on the day it shipped; its height is what it brought."
+            title="What each release brought"
+            sub="Every release on the day it shipped, as tall as its commits and split by Commit Kind."
             right={
               <Segmented
                 label="Height"
@@ -175,30 +185,45 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
               minHeight={220}
             />
           ) : (
-            <Rhythm
-              tags={year}
-              from={from}
-              to={anchor}
-              measure={measure}
-              waiting={u?.commits ?? 0}
-              onPick={pick}
-            />
+            <div className="flex flex-col gap-3">
+              {measure === "commits" && (
+                <Legend items={SEVEN.map((k) => ({ label: SEVEN_WORDS[k], tone: kindTone(k) }))} />
+              )}
+              <Rhythm
+                tags={year}
+                from={span?.[0] ?? from}
+                to={span?.[1] ?? anchor}
+                measure={measure}
+                waiting={span ? 0 : (u?.commits ?? 0)}
+                onPick={pick}
+                onZoom={(a, b) => setSpan([a, b])}
+              />
+            </div>
           )
         }
         foot={
           <Legend
             items={[
               ...(year.some((t) => stepOf(t) === "major")
-                ? [{ label: "Major", tone: stepTone("major"), shape: "dot" as const }]
+                ? [{ label: "Major", tone: stepTone("major"), shape: "diamond" as const }]
                 : []),
-              { label: "Minor", tone: stepTone("minor"), shape: "dot" as const },
-              { label: "Patch", tone: stepTone("patch"), shape: "dot" as const },
+              { label: "Minor", tone: stepTone("minor"), shape: "diamond" as const },
+              { label: "Patch", tone: stepTone("patch"), shape: "ring" as const },
               ...(u && u.commits > 0
                 ? [
                     {
-                      label: "Unreleased work",
+                      label: `Unreleased ${grouped(u.commits)}`,
                       colour: "var(--color-text-secondary)",
                       shape: "dashed" as const,
+                    },
+                  ]
+                : []),
+              ...(typical !== null && year.length > 1 && measure === "commits"
+                ? [
+                    {
+                      label: `Typical ${grouped(typical)}`,
+                      colour: "var(--color-text-disabled)",
+                      shape: "line" as const,
                     },
                   ]
                 : []),
@@ -206,11 +231,20 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
           />
         }
         footRight={
-          largest ? (
-            <Fact
-              label="Largest"
-              value={`${grouped(largest.commits)} commits`}
-              aux={largest.name}
+          year.length > 0 ? (
+            <BrushNote
+              zoomed={span !== null}
+              range={span ? `${date(span[0])} – ${date(span[1])}` : undefined}
+              detail={
+                span
+                  ? many(
+                      year.filter((t) => t.time >= span[0] && t.time <= span[1]).length,
+                      "release",
+                      "releases",
+                    )
+                  : undefined
+              }
+              onReset={() => setSpan(null)}
             />
           ) : undefined
         }
@@ -219,7 +253,7 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
         <Col>
           <SecHead
             title="Releases"
-            sub={`Tags of the ${data.main_family ? `${data.main_family} ` : "main "}family, newest first.`}
+            sub="By release line, newest first: a minor opens its line and its patches follow."
             right={
               <Segmented
                 label="Which tags"
@@ -233,7 +267,7 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
             }
           />
           <ReleaseTable
-            rows={all ? rows : rows.slice(0, SHOWN)}
+            rows={rows}
             latest={latest?.name ?? null}
             unreleased={u}
             anchor={anchor}
@@ -241,23 +275,9 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
           />
           <div className="flex min-h-9 flex-wrap items-center justify-between gap-3 px-2">
             <span className="t-small text-ink-3">
-              {rows.length > SHOWN && !all
-                ? `${grouped(rows.length - SHOWN)} more ${withPre ? "tags" : "releases"}`
-                : `${many(rows.length, withPre ? "tag" : "release", withPre ? "tags" : "releases")}`}
-            </span>
-            <span className="flex items-center gap-6">
-              <Legend
-                items={[
-                  { label: "Feature", tone: "violet" },
-                  { label: "Fix", tone: "orange" },
-                  { label: "Other", tone: "mist" },
-                ]}
-              />
-              {rows.length > SHOWN && (
-                <MoreLink onClick={() => setAll((a) => !a)}>
-                  {all ? "Fewer" : `All ${grouped(rows.length)}`}
-                </MoreLink>
-              )}
+              {many(stable.length, "stable release", "stable releases")}
+              {stable.at(-1) ? ` since ${date(stable.at(-1)?.time ?? 0)}` : ""}, in{" "}
+              {many(new Set(stable.map(lineOf)).size, "line", "lines")}
             </span>
           </div>
         </Col>
@@ -269,14 +289,16 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
               title="Every year"
               sub={
                 s.years[0]
-                  ? `Release events a year, since the first release in ${s.years[0].year}.`
-                  : "Release events a year."
+                  ? `Releases a year since the first in ${s.years[0].year}, by step. The thin grey column is the year's pre-releases.`
+                  : "Releases a year, by step."
               }
               right={
                 <Legend
                   items={[
-                    { label: "Stable", tone: "brand" },
-                    { label: "Pre-release", colour: "var(--brand-200)" },
+                    { label: "Major", tone: stepTone("major") },
+                    { label: "Minor", tone: stepTone("minor") },
+                    { label: "Patch", tone: stepTone("patch") },
+                    { label: "Pre-release", colour: "var(--data-past)" },
                   ]}
                 />
               }
@@ -289,7 +311,7 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
                 minHeight={236}
               />
             ) : (
-              <Years years={s.years} now={anchor} />
+              <Years years={s.years} tags={data.tags} now={anchor} />
             )}
           </Col>
           <Col className="gap-8">
@@ -299,6 +321,26 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
         </Columns>
       </Section>
     </div>
+  );
+}
+
+const lineOf = (r: ReleaseRow) =>
+  r.line ?? (r.major !== null && r.minor !== null ? `${r.major}.${r.minor}` : r.name);
+
+const OPEN_LINES = 2;
+
+function KindBar({ r }: { r: ReleaseRow }) {
+  const seven = sevenKinds(r.kinds).filter((k) => k.commits > 0);
+  if (seven.length === 0) return null;
+  return (
+    <ShareBar
+      className="w-24"
+      parts={seven.map((k) => ({
+        value: k.commits,
+        tone: k.tone,
+        label: `${k.commits} ${k.word}`,
+      }))}
+    />
   );
 }
 
@@ -315,141 +357,213 @@ function ReleaseTable({
   anchor: number;
   onPick: (tag: string) => void;
 }) {
+  const lines: { line: string; rows: ReleaseRow[] }[] = [];
+  for (const r of rows) {
+    const l = lineOf(r);
+    const last = lines.at(-1);
+    if (last && last.line === l) last.rows.push(r);
+    else lines.push({ line: l, rows: [r] });
+  }
+  const [open, setOpen] = useState<ReadonlySet<string>>(
+    () => new Set(lines.slice(0, OPEN_LINES).map((l) => l.line)),
+  );
+  const flip = (l: string) =>
+    setOpen((o) => {
+      const n = new Set(o);
+      if (n.has(l)) n.delete(l);
+      else n.add(l);
+      return n;
+    });
+  const cells = (r: {
+    commits: number;
+    people: number;
+    first_time: number;
+    added: number | null;
+    removed: number | null;
+    gap: number | null;
+    bar: React.ReactNode;
+  }) => (
+    <>
+      <span className="w-[60px] text-end t-body-m text-ink tabular-nums">{grouped(r.commits)}</span>
+      <span className="w-14 text-end t-body text-ink tabular-nums">{grouped(r.people)}</span>
+      <span className="w-20 text-end t-body text-ink tabular-nums">
+        {r.first_time > 0 ? grouped(r.first_time) : <span className="text-ink-4">–</span>}
+      </span>
+      <span className="flex w-24 justify-end">{r.bar}</span>
+      <span className="w-16 text-end t-body text-add tabular-nums">
+        {r.added !== null ? `+${compact(r.added)}` : <span className="text-ink-4">–</span>}
+      </span>
+      <span className="w-16 text-end t-body text-remove tabular-nums">
+        {r.removed !== null ? `−${compact(r.removed)}` : <span className="text-ink-4">–</span>}
+      </span>
+      <span className="w-12 text-end">
+        {r.gap !== null ? (
+          <>
+            <span className="t-body text-ink tabular-nums">{grouped(r.gap)}</span>
+            <span className="t-small text-ink-3"> d</span>
+          </>
+        ) : (
+          <span className="t-body text-ink-4">–</span>
+        )}
+      </span>
+    </>
+  );
   return (
     <div className="flex w-full flex-col overflow-x-auto">
-      <div className="min-w-[760px]">
+      <div className="flex min-w-[860px] flex-col gap-1">
         <div className="flex h-7 items-center gap-4 px-2 t-th text-ink-3">
           <span className="w-[200px] shrink-0">Release</span>
-          <span className="flex-1">Step</span>
+          <span className="flex-1" />
           <span className="w-[60px] text-end">Commits</span>
           <span className="w-14 text-end">People</span>
           <span className="w-20 text-end whitespace-nowrap">First-timers</span>
-          <span className="w-24 text-end">Kinds</span>
-          <span className="w-24 text-end">Lines</span>
-          <span className="w-14 text-end">Gap</span>
+          <span className="w-24">Kinds</span>
+          <span className="w-16 text-end">Added</span>
+          <span className="w-16 text-end">Removed</span>
+          <span className="w-12 text-end">Gap</span>
         </div>
-        <Rows className="border-t border-rule">
-          {unreleased && unreleased.commits > 0 && (
-            <button
-              type="button"
-              onClick={() => onPick(UNRELEASED)}
-              className="plain-button row-hover flex min-h-[52px] w-full items-center gap-4 bg-sunken px-2 text-start"
-            >
-              <span className="flex w-[200px] shrink-0 items-center gap-2.5">
-                <StepMark step="unreleased" />
-                <span className="flex flex-col">
-                  <span className="t-body-m text-ink">Unreleased work</span>
-                  <span className="t-small text-ink-3">
-                    {unreleased.base
-                      ? `since ${unreleased.base}${unreleased.base_time ? `, ${ago(unreleased.base_time, anchor)}` : ""}`
-                      : "since the first commit"}
-                  </span>
+        {unreleased && unreleased.commits > 0 && (
+          <button
+            type="button"
+            onClick={() => onPick(UNRELEASED)}
+            className="plain-button row-hover flex min-h-[52px] w-full items-center gap-4 rounded-md bg-sunken px-2 text-start"
+          >
+            <span className="flex w-[200px] shrink-0 items-center gap-2.5">
+              <StepMark step="unreleased" />
+              <span className="flex flex-col">
+                <span className="t-body-m text-ink">Unreleased work</span>
+                <span className="t-small text-ink-3">
+                  {unreleased.base
+                    ? `since ${unreleased.base}${unreleased.base_time ? `, ${ago(unreleased.base_time, anchor)}` : ""}`
+                    : "since the first commit"}
                 </span>
               </span>
-              <span className="flex-1 t-small text-ink-2">
-                {unreleased.days_waiting !== null
-                  ? `The oldest commit has waited ${many(unreleased.days_waiting, "day", "days")}.`
-                  : "Waiting for the next release."}
-              </span>
-              <span className="w-[60px] text-end t-body-m text-ink tabular-nums">
-                {grouped(unreleased.commits)}
-              </span>
-              <span className="w-14 text-end t-body text-ink tabular-nums">
-                {grouped(unreleased.people)}
-              </span>
-              <span className="w-20 text-end t-body text-ink tabular-nums">
-                {unreleased.first_time > 0 ? (
-                  grouped(unreleased.first_time)
-                ) : (
-                  <span className="text-ink-4">–</span>
-                )}
-              </span>
-              <span className="w-24" />
-              <span className="w-24" />
-              <span className="w-14 text-end t-body text-ink-4">–</span>
-            </button>
-          )}
-          {rows.map((r) => {
-            const step = stepOf(r);
-            const split = splitOf(r.kinds);
-            const total = split.feature + split.fix + split.other;
-            return (
+            </span>
+            <span className="flex-1 truncate t-small text-ink-2">
+              {unreleased.days_waiting !== null
+                ? `The oldest has waited ${many(unreleased.days_waiting, "day", "days")} since it reached main`
+                : "Waiting for the next release."}
+            </span>
+            {cells({
+              commits: unreleased.commits,
+              people: unreleased.people,
+              first_time: unreleased.first_time,
+              added: null,
+              removed: null,
+              gap: null,
+              bar: null,
+            })}
+          </button>
+        )}
+        {lines.map((l) => {
+          const shut = !open.has(l.line);
+          const stableRows = l.rows.filter((r) => stepOf(r) !== "pre");
+          const pres = l.rows.length - stableRows.length;
+          const first = l.rows.at(-1);
+          const last = l.rows[0];
+          const when =
+            first && last
+              ? last.name === latest || l === lines[0]
+                ? `since ${shortDay(first.time)}`
+                : `${shortDay(first.time)} – ${shortDay(last.time)}`
+              : "";
+          return (
+            <Fragment key={l.line}>
               <button
-                key={r.name}
                 type="button"
-                onClick={() => onPick(r.name)}
-                className="plain-button row-hover flex min-h-[52px] w-full items-center gap-4 rounded-md px-2 text-start"
+                onClick={() => flip(l.line)}
+                aria-expanded={!shut}
+                className="plain-button flex h-9 w-full items-center gap-2 rounded-md bg-sunken px-2 text-start"
               >
-                <span className="flex w-[200px] shrink-0 items-center gap-2.5">
-                  <StepMark step={step} />
-                  <span className="flex min-w-0 flex-col">
-                    <span
-                      className={cx(
-                        "truncate t-body-m",
-                        step === "pre" ? "text-ink-2" : "text-ink",
-                      )}
-                    >
-                      {r.name}
-                    </span>
-                    <span className="t-small text-ink-3">{date(r.time)}</span>
+                {shut ? (
+                  <ChevronRight size={14} aria-hidden className="text-ink-3" />
+                ) : (
+                  <ChevronDown size={14} aria-hidden className="text-ink-3" />
+                )}
+                <span className="t-small-m text-ink">{l.line}</span>
+                <span className="t-small text-ink-2">
+                  {many(stableRows.length, "release", "releases")}
+                  {pres > 0 ? `, ${many(pres, "pre-release", "pre-releases")}` : ""}
+                </span>
+                <span className="t-small text-ink-3">{when}</span>
+                {shut && (
+                  <span className="ms-auto t-small text-ink-3 tabular-nums">
+                    {grouped(l.rows.reduce((n, r) => n + r.commits, 0))} commits
                   </span>
-                </span>
-                <span className="flex flex-1 items-center gap-1.5">
-                  <Badge tone={stepTone(step)}>{STEP_WORDS[step]}</Badge>
-                  {r.name === latest && <Badge outline>Latest</Badge>}
-                </span>
-                <span className="w-[60px] text-end t-body-m text-ink tabular-nums">
-                  {grouped(r.commits)}
-                </span>
-                <span className="w-14 text-end t-body text-ink tabular-nums">
-                  {grouped(r.people)}
-                </span>
-                <span className="w-20 text-end t-body text-ink tabular-nums">
-                  {r.first_time > 0 ? grouped(r.first_time) : <span className="text-ink-4">–</span>}
-                </span>
-                <span className="flex w-24 justify-end">
-                  {total > 0 ? (
-                    <ShareBar
-                      className="w-24"
-                      parts={[
-                        {
-                          value: split.feature,
-                          tone: "violet",
-                          label: `${split.feature} features`,
-                        },
-                        { value: split.fix, tone: "orange", label: `${split.fix} fixes` },
-                        { value: split.other, tone: "mist", label: `${split.other} other` },
-                      ]}
-                    />
-                  ) : null}
-                </span>
-                <span className="flex w-24 justify-end">
-                  {r.lines_added !== null ? (
-                    <Signed added={r.lines_added} removed={r.lines_removed} short />
-                  ) : (
-                    <span className="t-body text-ink-4">–</span>
-                  )}
-                </span>
-                <span className="w-14 text-end">
-                  {r.days_since_base !== null ? (
-                    <>
-                      <span className="t-body text-ink tabular-nums">
-                        {grouped(r.days_since_base)}
-                      </span>
-                      <span className="t-small text-ink-3"> d</span>
-                    </>
-                  ) : (
-                    <span className="t-body text-ink-4">–</span>
-                  )}
-                </span>
+                )}
               </button>
-            );
-          })}
-        </Rows>
+              {!shut && (
+                <Rows>
+                  {l.rows.map((r) => {
+                    const step = stepOf(r);
+                    return (
+                      <button
+                        key={r.name}
+                        type="button"
+                        onClick={() => onPick(r.name)}
+                        className="plain-button row-hover flex min-h-[48px] w-full items-center gap-4 rounded-md px-2 text-start"
+                      >
+                        <span className="flex w-[200px] shrink-0 items-center gap-2.5">
+                          <StepMark step={step} />
+                          <span className="flex min-w-0 flex-col">
+                            <span
+                              className={cx(
+                                "truncate t-body-m",
+                                step === "pre" ? "text-ink-2" : "text-ink",
+                              )}
+                            >
+                              {r.name}
+                            </span>
+                            <span className="t-small text-ink-3">{date(r.time)}</span>
+                          </span>
+                        </span>
+                        <span className="flex flex-1 items-center gap-1.5">
+                          <Badge tone={step === "pre" ? undefined : stepTone(step)}>
+                            {STEP_WORDS[step]}
+                          </Badge>
+                          {r.name === latest && <Badge outline>Latest</Badge>}
+                        </span>
+                        {cells({
+                          commits: r.commits,
+                          people: r.people,
+                          first_time: r.first_time,
+                          added: r.lines_added,
+                          removed: r.lines_removed,
+                          gap: r.days_since_base,
+                          bar: <KindBar r={r} />,
+                        })}
+                      </button>
+                    );
+                  })}
+                </Rows>
+              )}
+            </Fragment>
+          );
+        })}
       </div>
     </div>
   );
 }
+
+const MONTH_SHORT = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+const shortDay = (t: number) => {
+  const d = new Date(t * 1000);
+  return `${d.getUTCDate()} ${MONTH_SHORT[d.getUTCMonth()]}`;
+};
 
 function Steps({ year, stable }: { year: readonly ReleaseRow[]; stable: readonly ReleaseRow[] }) {
   const count = (k: StepKey) => year.filter((t) => stepOf(t) === k).length;
@@ -475,59 +589,29 @@ function Steps({ year, stable }: { year: readonly ReleaseRow[]; stable: readonly
     );
   return (
     <div className="flex flex-col gap-3">
-      {head}
-      <ShareBar
-        height={10}
+      <SecHead title="Steps" sub="In the last 12 months." />
+      <Donut
+        label="Releases of the last 12 months by step"
+        size={120}
+        thick={16}
+        figure={grouped(majors + minors + patches)}
+        unit="releases"
         parts={[
-          { value: majors, tone: stepTone("major"), label: "Majors" },
-          { value: minors, tone: stepTone("minor"), label: "Minors" },
-          { value: patches, tone: stepTone("patch"), label: "Patches" },
+          { label: "Major", value: majors, colour: fill(stepTone("major")) },
+          { label: "Minor", value: minors, colour: fill(stepTone("minor")) },
+          { label: "Patch", value: patches, colour: fill(stepTone("patch")) },
         ]}
       />
-      <Rows>
-        <StepRow
-          step="major"
-          n={majors}
-          aux={lastMajor ? `the last was ${lastMajor.name}, ${date(lastMajor.time)}` : "none yet"}
-        />
-        <StepRow
-          step="minor"
-          n={minors}
-          aux={
-            minors > 1
-              ? `every ${Math.max(1, Math.round(12 / minors))} ${Math.round(12 / minors) === 1 ? "month" : "months"}`
-              : minors === 1
-                ? "one this year"
-                : "none this year"
-          }
-        />
-        <StepRow
-          step="patch"
-          n={patches}
-          aux={
-            patches === 0
-              ? "none this year"
-              : quick === 0
-                ? "none within 7 days of its release"
-                : `${grouped(quick)} within 7 days of its release`
-          }
-        />
-      </Rows>
-    </div>
-  );
-}
-
-function StepRow({ step, n, aux }: { step: StepKey; n: number; aux: string }) {
-  return (
-    <div className="flex h-9 items-center justify-between gap-3">
-      <span className="flex items-center gap-2 t-body text-ink">
-        <Swatch tone={stepTone(step)} />
-        {STEP_WORDS[step]}
-      </span>
-      <span className="flex items-baseline gap-1.5">
-        <span className="t-body font-medium text-ink tabular-nums">{grouped(n)}</span>
-        <span className="t-small text-ink-3">{aux}</span>
-      </span>
+      <p className="m-0 t-small text-ink-3 text-pretty">
+        {lastMajor
+          ? `The last major was ${lastMajor.name}, ${date(lastMajor.time)}. `
+          : "No major yet. "}
+        {patches === 0
+          ? "No patch this year."
+          : quick === 0
+            ? "No patch came within 7 days of its release."
+            : `${many(quick, "patch", "patches")} came within 7 days of its release.`}
+      </p>
     </div>
   );
 }

@@ -1,7 +1,10 @@
 import { useState, type ComponentType, type ReactNode } from "react";
 import {
   ChevronsUpDown,
+  Lock,
   Menu,
+  Pin,
+  PinOff,
   Plus,
   RefreshCw,
   Search,
@@ -10,6 +13,13 @@ import {
   type LucideProps,
 } from "lucide-react";
 import { Drawer, DrawerBackdrop, DrawerContent, DrawerTitle } from "@ui-sdk/react/drawer";
+import {
+  Menu as AccountMenuRoot,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "@ui-sdk/react/menu";
 import { Logo } from "../components/Logo";
 import { Face } from "../components/Face";
 import { Badge, Count, Kbd, Language, Swatch, cx } from "../sheet/atoms";
@@ -235,7 +245,7 @@ export function Nav({
   );
 }
 
-/** A repository in the panel's list: its colour, the owner in grey and the name, and how far its Build has got. */
+/** A repository in the panel's list: its colour, the owner in grey and the name, and how far its Build has got; on hover a pin replaces the progress and the lock, to unpin it. */
 export function NavRepo({
   owner,
   name,
@@ -243,6 +253,7 @@ export function NavRepo({
   on,
   progress,
   locked,
+  onUnpin,
 }: {
   owner: string;
   name: string;
@@ -250,29 +261,95 @@ export function NavRepo({
   on?: boolean;
   progress?: number | null;
   locked?: boolean;
+  onUnpin?: () => void;
+}) {
+  const end =
+    typeof progress === "number" ? (
+      <span className="t-micro text-brand-600 tabular-nums">{Math.round(progress)}%</span>
+    ) : locked ? (
+      <Lock size={12} aria-label="Private" className="text-ink-4" />
+    ) : undefined;
+  return (
+    <div className="group/repo relative">
+      <NavItem
+        id={`${owner}/${name}`}
+        href={href}
+        on={on}
+        label={
+          <span className="flex min-w-0 items-center gap-2">
+            <Swatch tone={repoTone(`${owner}/${name}`)} />
+            <span className="truncate">
+              <span className="font-normal text-ink-3">{owner} / </span>
+              {name}
+            </span>
+          </span>
+        }
+        end={
+          end && (
+            <span
+              className={cx(
+                "flex",
+                onUnpin && "group-hover/repo:invisible group-focus-within/repo:invisible",
+              )}
+            >
+              {end}
+            </span>
+          )
+        }
+      />
+      {onUnpin && (
+        <button
+          type="button"
+          onClick={onUnpin}
+          aria-label={`Unpin ${owner}/${name}`}
+          title="Unpin"
+          className="plain-button focus-ring absolute top-1/2 right-1 grid size-6 -translate-y-1/2 place-items-center rounded-md text-ink-3 opacity-0 group-hover/repo:opacity-100 hover:bg-hover hover:text-ink focus-visible:opacity-100"
+        >
+          <PinOff size={14} aria-hidden />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** The pin beside a repository: on (pinned, in purple), off (a quiet glyph); six at most, so it is disabled when six are pinned and this one is not. */
+export function PinToggle({
+  pinned,
+  label,
+  onToggle,
+  disabled,
+  busy,
+}: {
+  pinned: boolean;
+  label: string;
+  onToggle: () => void;
+  disabled?: boolean;
+  busy?: boolean;
 }) {
   return (
-    <NavItem
-      id={`${owner}/${name}`}
-      href={href}
-      on={on}
-      label={
-        <span className="flex min-w-0 items-center gap-2">
-          <Swatch tone={repoTone(`${owner}/${name}`)} />
-          <span className="truncate">
-            <span className="font-normal text-ink-3">{owner} / </span>
-            {name}
-          </span>
-        </span>
+    <button
+      type="button"
+      aria-pressed={pinned}
+      aria-label={pinned ? `Unpin ${label}` : `Pin ${label} to the panel`}
+      title={
+        disabled
+          ? "Six repositories are pinned. Unpin one first."
+          : pinned
+            ? "Unpin"
+            : "Pin to the panel"
       }
-      end={
-        typeof progress === "number" ? (
-          <span className="t-micro text-brand-600 tabular-nums">{Math.round(progress)}%</span>
-        ) : locked ? (
-          <Badge outline>Private</Badge>
-        ) : undefined
-      }
-    />
+      onClick={onToggle}
+      disabled={disabled || busy}
+      className={cx(
+        "plain-button focus-ring grid size-[26px] shrink-0 place-items-center rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+        pinned
+          ? "bg-brand-50 text-brand-600 hover:bg-brand-100"
+          : "text-ink-4 hover:bg-hover hover:text-ink-2",
+        busy && "animate-pulse",
+      )}
+    >
+      <Pin size={14} aria-hidden fill={pinned ? "currentColor" : "none"} />
+    </button>
   );
 }
 
@@ -431,32 +508,122 @@ export function BuildStatus({ state, title, detail, progress, onRebuild, rebuild
   );
 }
 
-/** How much of the viewer's GitHub allowance is used this hour. */
+/** The viewer's GitHub allowance, kept live: what is left of it this hour and when it resets, amber when little is left, and "Needs sign-in" when GitHub no longer accepts their sign-in. */
 export function Allowance({
-  used,
+  remaining,
   limit,
   resets,
+  lost = false,
 }: {
-  used: number;
-  limit: number;
-  resets: string;
+  remaining?: number;
+  limit?: number;
+  resets?: string;
+  lost?: boolean;
 }) {
+  const known = !lost && limit !== undefined && limit > 0 && remaining !== undefined;
+  const low = known && remaining / limit < 0.1;
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-2">
         <span className="t-small text-ink-2">GitHub allowance</span>
-        <span className="t-micro text-ink-3 tabular-nums">
-          {used.toLocaleString("en-US")} / {limit.toLocaleString("en-US")}
-        </span>
+        {lost ? (
+          <span className="inline-flex items-center gap-1 t-micro text-ink-3">
+            <Lock size={11} aria-hidden />
+            Needs sign-in
+          </span>
+        ) : (
+          <span
+            className={cx(
+              "inline-flex items-center gap-1 t-micro",
+              low ? "text-presence-quiet-ink" : "text-presence-active-ink",
+            )}
+          >
+            <Swatch tone={low ? "quiet" : "active"} shape="dot" size={6} />
+            {low ? "Low" : "Live"}
+          </span>
+        )}
       </div>
       <Meter
-        value={used}
-        max={limit}
-        tone={used / Math.max(1, limit) > 0.9 ? "quiet" : "brand"}
-        label="GitHub allowance used"
+        value={known ? remaining : 0}
+        max={known ? limit : 1}
+        tone={low ? "quiet" : "brand"}
+        label="GitHub allowance left"
       />
-      <span className="t-small text-ink-3">Resets at {resets}</span>
+      {known ? (
+        <span className="flex items-center justify-between gap-2 t-small text-ink-3">
+          <span>
+            <span className="t-small-m text-ink tabular-nums">
+              {remaining.toLocaleString("en-US")}
+            </span>{" "}
+            of {limit.toLocaleString("en-US")} left
+          </span>
+          {resets && <span className="tabular-nums">resets {resets}</span>}
+        </span>
+      ) : (
+        <span className="t-small text-ink-3">
+          {lost ? "Sign in again to read it." : "Reading it from GitHub…"}
+        </span>
+      )}
     </div>
+  );
+}
+
+export type AccountItem = {
+  id: string;
+  label: string;
+  icon: Icon;
+  href?: string;
+  onSelect?: () => void;
+};
+
+/** The account row at the foot of the panel: the viewer's photo and login, opening the Account menu above it with their name, then Profile, Settings and Sign out. */
+export function AccountRow({
+  login,
+  name,
+  items,
+}: {
+  login: string | null;
+  name: string;
+  items: readonly AccountItem[];
+}) {
+  const last = items.at(-1);
+  return (
+    <AccountMenuRoot>
+      <MenuTrigger className="plain-button focus-ring flex h-10 w-full items-center gap-2.5 rounded-lg px-2 text-start transition-colors hover:bg-hover data-open:bg-canvas data-open:shadow-raise">
+        <Face login={login} name={name} size={24} decorative />
+        <span className="min-w-0 flex-1 truncate t-body-m text-ink">{login ?? name}</span>
+        <ChevronsUpDown size={14} aria-hidden className="text-ink-3" />
+      </MenuTrigger>
+      <MenuContent
+        side="top"
+        align="start"
+        sideOffset={6}
+        className="z-(--z-overlay) flex w-(--anchor-width) flex-col rounded-[10px] border border-rule bg-canvas p-1.5 shadow-overlay outline-none data-closed:hidden"
+      >
+        <div className="flex items-center gap-2.5 px-2 pt-1.5 pb-2.5">
+          <Face login={login} name={name} size={32} decorative />
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate t-body-m text-ink">{name}</span>
+            {login && <span className="truncate t-small text-ink-3">@{login}</span>}
+          </span>
+        </div>
+        <MenuSeparator className="mb-1 h-px bg-rule" />
+        {items.map((it) => (
+          <div key={it.id} className="contents">
+            {it === last && items.length > 1 && <MenuSeparator className="my-1 h-px bg-rule" />}
+            <MenuItem
+              value={it.id}
+              onSelect={it.onSelect}
+              render={it.href ? <a href={it.href} /> : undefined}
+              className="flex h-8 cursor-default items-center gap-2.5 rounded-md px-2 t-body text-ink-2 no-underline outline-none data-highlighted:bg-hover data-highlighted:text-ink"
+            >
+              <it.icon size={16} strokeWidth={1.75} aria-hidden />
+              {it.label}
+            </MenuItem>
+          </div>
+        ))}
+      </MenuContent>
+    </AccountMenuRoot>
   );
 }
 

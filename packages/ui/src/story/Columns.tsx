@@ -1,6 +1,8 @@
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { niceMax, useChartWidth } from "../sheet/chart";
 import { compact } from "../format";
+import { useChartTip } from "../charts/tip";
+import { Tooltip } from "../charts/Tip";
 import { MONTH_NAMES } from "./time";
 
 export type Column = {
@@ -21,6 +23,19 @@ export type Lane = {
 const LANE = 26;
 
 export type Diamond = { at: number; label?: string; hollow?: boolean; colour: string };
+
+export type LinesPane = {
+  values: readonly { added: number; removed: number }[];
+  height?: number;
+  cut?: (value: number, side: "added" | "removed") => string;
+};
+
+const PANE_GAP = 12;
+
+function p95(values: readonly number[]): number {
+  const on = values.filter((v) => v > 0).sort((a, b) => a - b);
+  return on[Math.min(on.length - 1, Math.floor(on.length * 0.95))] ?? 1;
+}
 
 export type ColumnPin = { at: number; label: ReactNode };
 
@@ -65,7 +80,7 @@ function labelsOf(cols: readonly Column[], plotW: number): { i: number; text: st
   });
 }
 
-/** Columns a period each on the sheet's grid: the Window's in purple on a tinted band, those before it in grey, an optional wider bar behind each for comparison, and numbered pins above for Moments. */
+/** Columns a period each on the sheet's grid: the Window's in purple on a tinted band, those before it in grey, an optional wider bar behind each for comparison, numbered pins above for Moments, and releases on a lane above. With `tip` each column shows its Tooltip and a band across every pane; with `lines` a second pane draws lines added above its axis in green and removed below in red, cut at the scale; with `onBrush` dragging across the chart picks a range to zoom to. */
 export function Columns({
   cols,
   height = 200,
@@ -78,6 +93,11 @@ export function Columns({
   marker,
   lanes = [],
   marks = [],
+  tip,
+  onPick,
+  onBrush,
+  lines,
+  values = false,
 }: {
   cols: readonly Column[];
   height?: number;
@@ -90,10 +110,47 @@ export function Columns({
   marker?: { index: number; label: string; note: string };
   lanes?: readonly Lane[];
   marks?: readonly Diamond[];
+  tip?: (col: Column, i: number) => ReactNode;
+  onPick?: (col: Column, i: number) => void;
+  onBrush?: (from: number, to: number) => void;
+  lines?: LinesPane;
+  values?: boolean;
 }) {
   const [ref, width] = useChartWidth<HTMLDivElement>(fallback);
+  const titled = !tip && cols.some((c) => c.title);
+  const tipOf =
+    tip ??
+    (titled
+      ? (c: Column) => {
+          const [head, ...rest] = (c.title ?? "").split(": ");
+          return (
+            <Tooltip
+              title={rest.length > 0 ? head : c.title}
+              rows={
+                rest.length > 0
+                  ? [
+                      {
+                        label: rest.join(": "),
+                        value: "",
+                        colour: c.colour ?? (c.inWindow ? "var(--data)" : "var(--data-past)"),
+                      },
+                    ]
+                  : []
+              }
+            />
+          );
+        }
+      : undefined);
+  const hover = useChartTip(cols.length, (i) => tipOf?.(cols[i] as Column, i), {
+    onPick: onPick ? (i) => onPick(cols[i] as Column, i) : undefined,
+  });
+  const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
+  const moved = useRef(false);
+  const paneH = lines ? (lines.height ?? 70) : 0;
+  const extra = lines ? paneH + PANE_GAP : 0;
   const top = pins.length > 0 || marks.length > 0 ? 34 : marker ? 22 : 12;
   const bottom = height - 22 - lanes.length * LANE;
+  const axisY = bottom + extra;
   const plotW = Math.max(40, width - GUTTER);
   const step = cols.length > 0 ? plotW / cols.length : plotW;
   const gap = step > 6 ? Math.min(3, step * 0.28) : step * 0.15;
@@ -122,15 +179,76 @@ export function Columns({
     if (i === -1) i = t < (cols[0]?.start ?? 0) ? 0 : cols.length - 1;
     return i;
   };
+  const period = cols.length > 1 ? (cols[1] as Column).start - (cols[0] as Column).start : 604_800;
+  const outside = (t: number) =>
+    cols.length > 0 &&
+    (t < (cols[0] as Column).start || t >= (cols.at(-1) as Column).start + period);
+  const live = !!tipOf || !!onBrush;
+  const indexAt = (clientX: number, svg: SVGSVGElement) => {
+    const x = clientX - svg.getBoundingClientRect().left;
+    return Math.max(0, Math.min(cols.length - 1, Math.floor((x - GUTTER) / step)));
+  };
+  const lineScale = lines
+    ? niceMax(p95(lines.values.flatMap((v) => [v.added, v.removed])), 1).top
+    : 1;
+  const mid = bottom + PANE_GAP + paneH / 2;
+  const ly = (v: number) => (Math.min(v, lineScale) / lineScale) * (paneH / 2 - 2);
+  const shown = drag ?? (hover.at !== null ? { from: hover.at, to: hover.at } : null);
   return (
     <div ref={ref} className="w-full">
       <svg
         width={width}
-        height={height}
-        role="img"
-        aria-label={label}
-        className="block overflow-visible"
+        height={height + extra}
+        role={live ? "group" : "img"}
+        aria-label={live ? `${label}. Use the arrow keys to read each column.` : label}
+        className={
+          live
+            ? "focus-ring block touch-pan-y overflow-visible rounded-sm"
+            : "block overflow-visible"
+        }
+        {...(live
+          ? {
+              ...hover.chart,
+              onPointerDown: onBrush
+                ? (e: React.PointerEvent<SVGSVGElement>) => {
+                    if (e.button !== 0) return;
+                    moved.current = false;
+                    const i = indexAt(e.clientX, e.currentTarget);
+                    setDrag({ from: i, to: i });
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  }
+                : undefined,
+              onPointerMove: onBrush
+                ? (e: React.PointerEvent<SVGSVGElement>) => {
+                    if (!drag) return;
+                    const i = indexAt(e.clientX, e.currentTarget);
+                    if (i !== drag.to) {
+                      moved.current = true;
+                      hover.chart.onMouseLeave();
+                      setDrag({ from: drag.from, to: i });
+                    }
+                  }
+                : undefined,
+              onPointerUp: onBrush
+                ? () => {
+                    if (drag && moved.current && drag.from !== drag.to) onBrush(drag.from, drag.to);
+                    setDrag(null);
+                  }
+                : undefined,
+            }
+          : {})}
       >
+        {live && shown && (
+          <rect
+            x={GUTTER + Math.min(shown.from, shown.to) * step}
+            y={top - 8}
+            width={(Math.abs(shown.to - shown.from) + 1) * step}
+            height={axisY - top + 8}
+            rx={3}
+            fill={drag ? "var(--brand-50)" : "var(--color-bg-hover)"}
+            stroke={drag ? "var(--brand-200)" : "none"}
+          />
+        )}
         {band && (
           <g>
             <rect
@@ -177,7 +295,7 @@ export function Columns({
           const x = GUTTER + i * step + gap / 2;
           return (
             <g key={c.start}>
-              {c.title && <title>{c.title}</title>}
+              {c.title && !live && <title>{c.title}</title>}
               {c.compare !== undefined && c.compare > 0 && (
                 <rect
                   x={x - 1}
@@ -223,19 +341,126 @@ export function Columns({
             </g>
           );
         })}
+        {lines && (
+          <g>
+            {[lineScale, 0, -lineScale].map((t) => (
+              <g key={t}>
+                <line
+                  x1={GUTTER}
+                  x2={width}
+                  y1={mid - (t / lineScale) * (paneH / 2 - 2)}
+                  y2={mid - (t / lineScale) * (paneH / 2 - 2)}
+                  stroke={t === 0 ? "var(--chart-axis)" : "var(--chart-grid)"}
+                />
+                <text
+                  x={GUTTER - 8}
+                  y={mid - (t / lineScale) * (paneH / 2 - 2) + 3.5}
+                  textAnchor="end"
+                  className="t-tick"
+                  fill={t > 0 ? "var(--added)" : t < 0 ? "var(--removed)" : "var(--chart-tick)"}
+                >
+                  {t === 0 ? "0" : `${t > 0 ? "+" : "−"}${compact(Math.abs(t))}`}
+                </text>
+              </g>
+            ))}
+            {lines.values.map((v, i) => {
+              const x = GUTTER + i * step + gap / 2;
+              const up = ly(v.added);
+              const dn = ly(v.removed);
+              const cutUp = v.added > lineScale;
+              const cutDn = v.removed > lineScale;
+              return (
+                <g key={i}>
+                  {up > 0 && (
+                    <rect
+                      x={x}
+                      width={bw}
+                      y={mid - up - 0.5}
+                      height={up}
+                      rx={Math.min(1.5, bw / 3)}
+                      fill="var(--added-solid)"
+                    />
+                  )}
+                  {dn > 0 && (
+                    <rect
+                      x={x}
+                      width={bw}
+                      y={mid + 0.5}
+                      height={dn}
+                      rx={Math.min(1.5, bw / 3)}
+                      fill="var(--removed-solid)"
+                    />
+                  )}
+                  {(cutUp || cutDn) && (
+                    <g>
+                      <line
+                        x1={x - 1}
+                        x2={x + bw + 1}
+                        y1={cutUp ? mid - up + 4 : mid + dn - 6}
+                        y2={cutUp ? mid - up + 2 : mid + dn - 8}
+                        stroke="var(--color-bg-page)"
+                        strokeWidth={2}
+                      />
+                      <text
+                        x={x + bw + 4}
+                        y={cutUp ? mid - up + 8 : mid + dn - 1}
+                        className="t-tick"
+                        fontWeight={500}
+                        fill={cutUp ? "var(--added)" : "var(--removed)"}
+                      >
+                        {lines.cut?.(cutUp ? v.added : v.removed, cutUp ? "added" : "removed") ??
+                          `${cutUp ? "+" : "−"}${compact(cutUp ? v.added : v.removed)}`}
+                      </text>
+                    </g>
+                  )}
+                </g>
+              );
+            })}
+          </g>
+        )}
+        {values &&
+          step >= 22 &&
+          cols.map((c, i) =>
+            c.value > 0 ? (
+              <text
+                key={`v${i}`}
+                x={GUTTER + i * step + step / 2}
+                y={y(c.value) - 5}
+                textAnchor="middle"
+                className="t-tick"
+                fontWeight={500}
+                fill="var(--color-text-secondary)"
+              >
+                {compact(c.value)}
+              </text>
+            ) : null,
+          )}
+        {live &&
+          cols.map((_, i) => (
+            <rect
+              key={`h${i}`}
+              x={GUTTER + i * step}
+              y={top - 8}
+              width={step}
+              height={axisY - top + 8}
+              fill="transparent"
+              className={onPick ? "cursor-pointer" : undefined}
+              {...hover.mark(i)}
+            />
+          ))}
         {labels.map(({ i, text }) => {
           const x = GUTTER + i * step;
           return (
             <g key={i}>
-              <line x1={x} x2={x} y1={bottom} y2={bottom + 4} stroke="var(--chart-axis)" />
-              <text x={x + 3} y={bottom + 15} className="t-tick" fill="var(--chart-tick)">
+              <line x1={x} x2={x} y1={axisY} y2={axisY + 4} stroke="var(--chart-axis)" />
+              <text x={x + 3} y={axisY + 15} className="t-tick" fill="var(--chart-tick)">
                 {text}
               </text>
             </g>
           );
         })}
         {lanes.map((lane, l) => {
-          const ly = bottom + 30 + l * LANE;
+          const ly = axisY + 30 + l * LANE;
           return (
             <g key={lane.label}>
               <text x={0} y={ly + 3.5} className="t-tick" fill="var(--chart-tick)">
@@ -307,30 +532,29 @@ export function Columns({
             !!prev &&
             cx - (GUTTER + at(prev.at) * step + step / 2) < (prev.label?.length ?? 0) * 6.5 + 16;
           m = crowded ? { ...m, label: undefined } : m;
-          const v = cols[i]?.value ?? 0;
+          if (outside(m.at)) return null;
           return (
             <g key={`m${n}`}>
-              {m.label && (
-                <line
-                  x1={cx}
-                  x2={cx}
-                  y1={24}
-                  y2={Math.max(25, y(v) - 3)}
-                  stroke="var(--color-text-tertiary)"
-                  strokeDasharray="2 3"
+              {m.hollow ? (
+                <circle
+                  cx={cx}
+                  cy={17}
+                  r={3.5}
+                  fill="var(--color-bg-page)"
+                  stroke={m.colour}
+                  strokeWidth={1.4}
+                />
+              ) : (
+                <rect
+                  x={cx - 3.5}
+                  y={13.5}
+                  width={7}
+                  height={7}
+                  rx={1.2}
+                  transform={`rotate(45 ${cx} 17)`}
+                  fill={m.colour}
                 />
               )}
-              <rect
-                x={cx - 3.5}
-                y={13.5}
-                width={7}
-                height={7}
-                rx={1.2}
-                transform={`rotate(45 ${cx} 17)`}
-                fill={m.hollow ? "var(--color-bg-page)" : m.colour}
-                stroke={m.colour}
-                strokeWidth={m.hollow ? 1.4 : 0}
-              />
               {m.label && (
                 <text
                   x={cx + 8}

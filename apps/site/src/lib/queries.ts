@@ -1,7 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { Lookup } from "@commitscape/data";
 import { getMe, getMySettings, getMyTokens } from "#/functions/account";
-import { getDashboard, getNeeds } from "#/functions/dashboard";
+import { getAllowance, getDashboard, getNeeds } from "#/functions/dashboard";
 import { getGitStatus } from "#/functions/git";
 import { getPullConversation } from "#/functions/pulls";
 import { getBuildProgress, getLookup, getReportHead } from "#/functions/repos";
@@ -154,8 +154,10 @@ export const sharedWorkQuery = (id: string) =>
 export const versusQuery = (a: string, b: string) =>
   queryOptions({
     queryKey: ["versus", a.toLowerCase(), b.toLowerCase()],
-    queryFn: () => getVersus({ data: { a, b } }),
+    queryFn: ({ signal }) =>
+      getVersus({ data: { a, b }, signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]) }),
     staleTime: 5 * 60_000,
+    retry: false,
   });
 
 export const traitsQuery = (login: string) =>
@@ -173,7 +175,20 @@ export const dayCommitsQuery = (login: string, day: number) =>
   });
 
 export const dashboardQuery = () =>
-  queryOptions({ queryKey: ["dashboard"], queryFn: () => getDashboard(), staleTime: 30_000 });
+  queryOptions({
+    queryKey: ["dashboard"],
+    queryFn: () => getDashboard(),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+
+export const allowanceQuery = () =>
+  queryOptions({
+    queryKey: ["allowance"],
+    queryFn: () => getAllowance(),
+    staleTime: 10_000,
+    refetchInterval: 20_000,
+  });
 
 export const compareQuery = (repos: string[]) =>
   queryOptions({

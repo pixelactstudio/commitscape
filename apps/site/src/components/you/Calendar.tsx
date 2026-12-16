@@ -1,5 +1,6 @@
-import { heatFill, useChartWidth } from "@commitscape/ui/sheet";
-import { busiest, DAY, monthWord, weekday, type Days } from "./days";
+import { Tooltip, useChartTip } from "@commitscape/ui";
+import { heatCap, heatFill, useChartWidth } from "@commitscape/ui/sheet";
+import { busiest, DAY, monthWord, outliers, weekday, type Days } from "./days";
 
 const ROWS = ["Mon", "", "Wed", "", "Fri", "", "Sun"];
 
@@ -24,8 +25,45 @@ export function Calendar({
   const cell = Math.max(3, step - Math.max(1.5, step * 0.18));
   const gridH = 7 * step - (step - cell);
   const height = top + gridH + (totals ? 36 : 6);
-  const max = Math.max(1, ...days.days);
-  const peak = busiest(days);
+  const max = heatCap(days.days);
+  const over = outliers(days);
+  const fillOf = (n: number) => (heat === "teal" ? tealFill(n, max) : heatFill(n, max));
+  const peak = over.length > 0 ? null : busiest(days);
+  const hover = useChartTip(
+    days.days.length,
+    (i) => {
+      const n = days.days[i] ?? 0;
+      return (
+        <Tooltip
+          title={new Date((days.firstDay + i) * DAY * 1000).toLocaleDateString("en-GB", {
+            weekday: "long",
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+            timeZone: "UTC",
+          })}
+          rows={[
+            {
+              label: n === 1 ? "Contribution" : "Contributions",
+              value: n.toLocaleString("en-US"),
+              colour: fillOf(Math.max(1, n)),
+            },
+            ...(n > 2 * max
+              ? [
+                  {
+                    label: "Over the scale",
+                    value: `${max}+`,
+                    colour: "var(--cat-pink)",
+                    shape: "ring" as const,
+                  },
+                ]
+              : []),
+          ]}
+        />
+      );
+    },
+    { across: 7, down: 1 },
+  );
   const at = (i: number) => {
     const k = lead + i;
     return { x: gutter + Math.floor(k / 7) * step, y: top + (k % 7) * step };
@@ -46,11 +84,17 @@ export function Calendar({
   });
   const by = top + gridH + 10;
   const minLabel = 34;
-  const fillOf = (n: number) => (heat === "teal" ? tealFill(n, max) : heatFill(n, max));
   return (
     <div className="w-full overflow-x-auto">
       <div ref={ref} className="w-full min-w-[620px]">
-        <svg width={width} height={height} role="img" aria-label={label} className="block">
+        <svg
+          width={width}
+          height={height}
+          role="group"
+          aria-label={`${label}. Use the arrow keys to read each day.`}
+          className="focus-ring block rounded-sm"
+          {...hover.chart}
+        >
           {ROWS.map((r, i) =>
             r ? (
               <text
@@ -75,11 +119,26 @@ export function Calendar({
                 height={cell}
                 rx={Math.min(3, cell / 4)}
                 fill={fillOf(n)}
-              >
-                <title>{`${new Date((days.firstDay + i) * DAY * 1000).toUTCString().slice(0, 16)}: ${n} ${n === 1 ? "contribution" : "contributions"}`}</title>
-              </rect>
+                stroke={hover.at === i ? "var(--color-text-primary)" : undefined}
+                strokeWidth={1.5}
+                {...hover.mark(i)}
+              />
             );
           })}
+          {over.map((o) => (
+            <rect
+              key={o.day}
+              x={at(o.day - days.firstDay).x - 2}
+              y={at(o.day - days.firstDay).y - 2}
+              width={cell + 4}
+              height={cell + 4}
+              rx={Math.min(5, cell / 2.4)}
+              fill="none"
+              stroke="var(--cat-pink)"
+              strokeWidth={1.75}
+              pointerEvents="none"
+            />
+          ))}
           {peak && (
             <rect
               x={at(peak.day - days.firstDay).x - 2}
@@ -90,6 +149,7 @@ export function Calendar({
               fill="none"
               stroke="var(--color-text-primary)"
               strokeWidth={1.5}
+              pointerEvents="none"
             />
           )}
           {months.map((m, k) => {

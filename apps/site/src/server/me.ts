@@ -9,12 +9,27 @@ export type Mine = {
   installations: {
     id: number;
     account: string;
-    repositories: { name: string; private: boolean; description: string | null }[];
+    org: boolean;
+    repositories: {
+      name: string;
+      private: boolean;
+      description: string | null;
+      language: string | null;
+      stars: number;
+      pushedAt: number | null;
+    }[];
   }[];
   install: string | null;
 };
 
-type Repo = { full_name: string; private: boolean; description: string | null };
+type Repo = {
+  full_name: string;
+  private: boolean;
+  description: string | null;
+  language?: string | null;
+  stargazers_count?: number;
+  pushed_at?: string | null;
+};
 
 /** The signed-in person and every repository the GitHub App may read for them, asked with their own token and kept a minute under their scope. */
 export async function mine(
@@ -32,9 +47,9 @@ export async function mine(
       ttl: GITHUB_TTL.installations,
       fetcher: deps.github.fetcher,
     });
-  const installed = await get<{ installations?: { id: number; account: { login: string } }[] }>(
-    "/user/installations?per_page=100",
-  );
+  const installed = await get<{
+    installations?: { id: number; account: { login: string; type?: string } }[];
+  }>("/user/installations?per_page=100");
   if (installed.status === 401)
     throw new SiteError(401, "GitHub no longer accepts this sign-in. Sign in again.");
   const installations = installed.body?.installations ?? [];
@@ -47,10 +62,14 @@ export async function mine(
       return {
         id: i.id,
         account: i.account.login,
+        org: i.account.type === "Organization",
         repositories: repos.map((r) => ({
           name: r.full_name,
           private: r.private,
           description: r.description,
+          language: r.language ?? null,
+          stars: r.stargazers_count ?? 0,
+          pushedAt: r.pushed_at ? Math.floor(Date.parse(r.pushed_at) / 1000) : null,
         })),
       };
     }),

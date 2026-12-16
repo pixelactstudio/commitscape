@@ -26,11 +26,15 @@ import {
   Badge,
   Cell,
   Col,
+  Count,
   Delta,
   Fact,
+  GitHubMark,
   HeatScale,
+  heatCap,
   Hero,
   Ledger,
+  LineState,
   Meter,
   MoreLink,
   PersonCell,
@@ -57,6 +61,7 @@ import {
   busiest,
   daysIn,
   nextAchievements,
+  outliers,
   shortDay,
   streaks,
 } from "#/components/you/days";
@@ -111,13 +116,24 @@ function Home() {
   const { user } = Route.useRouteContext();
   const login = user?.login ?? null;
   const span = useYouSpan();
+  const hydrated = useHydrated();
+  const dash = useQuery({ ...dashboardQuery(), enabled: hydrated }).data;
+  const lost = hydrated && dash?.signIn === "lost";
   return (
     <YouSpace
       title="Home"
       window={<YouWindow />}
       actions={<span className="hidden t-body text-ink-3 xl:inline">{today()}</span>}
     >
-      {login ? (
+      {lost ? (
+        <Section className="lg:flex-col! lg:gap-4!">
+          <SecHead
+            title={SPAN_TITLE[span]}
+            sub="Commits, pull requests, reviews and issues, as GitHub counts them."
+          />
+          <LineState minHeight={214} />
+        </Section>
+      ) : login ? (
         <Part fallback={<HeroSkeleton />}>
           <YourYear login={login} span={span} />
         </Part>
@@ -132,26 +148,38 @@ function Home() {
       <Section>
         <Col w={560}>
           <SecHead title="Needs you" sub="Across your repositories, most pressing first." />
-          <Part fallback={<SkelRows n={4} />}>
-            <NeedsYou />
-          </Part>
+          {lost ? (
+            <LineState minHeight={244} />
+          ) : (
+            <Part fallback={<SkelRows n={4} />}>
+              <NeedsYou />
+            </Part>
+          )}
         </Col>
         <Col>
-          <Part fallback={<SkelRows n={5} avatar={false} />}>
-            <WhatChanged login={login} />
-          </Part>
+          {lost ? (
+            <>
+              <SecHead title="What changed" sub="In your repositories, newest first." />
+              <LineState minHeight={244} />
+            </>
+          ) : (
+            <Part fallback={<SkelRows n={5} avatar={false} />}>
+              <WhatChanged login={login} />
+            </Part>
+          )}
         </Col>
       </Section>
       {login && (
         <Section className="lg:flex-col! lg:gap-4!">
           <SecHead
             title="Where you stand"
-            sub="Your place in each view of each repository, with the number behind it. Never combined into one score."
-            right={<MoreLink href={`/u/${login}#standings`}>All Standings</MoreLink>}
+            sub="Your place in each view of each repository you work in. Purple marks your best place in each."
+            right={<MoreLink href="/repositories">Open Repositories</MoreLink>}
           />
           <Part fallback={<SkelRows n={4} avatar={false} />}>
             <WhereYouStand login={login} you />
           </Part>
+          {lost && <LineState minHeight={44} text="Private repositories need sign-in" />}
         </Section>
       )}
       {login && (
@@ -161,19 +189,28 @@ function Home() {
               title="Review partners"
               sub="Whose pull requests you reviewed, and who reviewed yours."
             />
-            <Part fallback={<SkelRows n={4} />}>
-              <Partners login={login} />
-            </Part>
+            {lost ? (
+              <LineState minHeight={290} />
+            ) : (
+              <Part fallback={<SkelRows n={4} />}>
+                <Partners login={login} />
+              </Part>
+            )}
           </Col>
           <Col>
-            <SecHead
-              title="Next Achievements"
-              sub="The closest ones, with how far along you are."
-              right={<MoreLink href={`/u/${login}#achievements`}>All</MoreLink>}
-            />
-            <Part fallback={<SkelRows n={3} avatar={false} />}>
-              <NextAchievements login={login} />
-            </Part>
+            {lost ? (
+              <>
+                <SecHead
+                  title="Achievements"
+                  sub="The newest you reached, and the three closest ahead."
+                />
+                <LineState minHeight={290} />
+              </>
+            ) : (
+              <Part fallback={<SkelRows n={4} avatar={false} />}>
+                <NextAchievements login={login} />
+              </Part>
+            )}
           </Col>
         </Section>
       )}
@@ -209,8 +246,16 @@ function YourYear({ login, span }: { login: string; span: YouSpan }) {
   const peak = busiest(inWindow);
   const before = beforeIn(profile.calendar, span);
   const delta = before && before > 0 ? ((contributions - before) * 100) / before : null;
-  const value = (n: number | null | undefined) =>
-    n === null || n === undefined ? "–" : grouped(n);
+  const value = (n: number | null | undefined, failed = false) =>
+    n === null || n === undefined ? (
+      failed ? (
+        <span className="t-small text-presence-gone-ink">Not read</span>
+      ) : (
+        <Skel w={40} h={12} />
+      )
+    ) : (
+      grouped(n)
+    );
   const repos = profile.repositories.length;
   return (
     <Hero
@@ -224,9 +269,12 @@ function YourYear({ login, span }: { login: string; span: YouSpan }) {
             ) : undefined
           }
           rows={[
-            { label: "Pull requests merged", value: value(figures?.prsMerged) },
-            { label: "Reviews given", value: value(figures?.reviews) },
-            { label: "Commits", value: value(figures?.commits) },
+            {
+              label: "Pull requests merged",
+              value: value(figures?.prsMerged, figuresQuery.isError),
+            },
+            { label: "Reviews given", value: value(figures?.reviews, figuresQuery.isError) },
+            { label: "Commits", value: value(figures?.commits, figuresQuery.isError) },
             {
               label: "Active days",
               value: grouped(active),
@@ -234,7 +282,14 @@ function YourYear({ login, span }: { login: string; span: YouSpan }) {
             },
             {
               label: "Surviving Lines",
-              value: engine?.surviving != null ? compact(engine.surviving) : "–",
+              value:
+                engine?.surviving != null ? (
+                  compact(engine.surviving)
+                ) : engineAnswer.isError || (engine && engine.surviving == null) ? (
+                  <span className="t-small text-ink-3">Not counted</span>
+                ) : (
+                  <Skel w={40} h={12} />
+                ),
               explain:
                 "Lines of yours at the heads of the repositories commitscape has read, that blame still gives to you.",
             },
@@ -281,12 +336,32 @@ function YourYear({ login, span }: { login: string; span: YouSpan }) {
           {peak && <Fact label="Busiest day" value={grouped(peak.n)} aux={shortDay(peak.day)} />}
         </>
       }
-      footRight={<HeatScale low="1" high={`${grouped(Math.max(1, ...days.days))} a day`} />}
+      footRight={<CalendarKey days={days} />}
     />
   );
 }
 
 type Icon = ComponentType<LucideProps>;
+
+function CalendarKey({ days }: { days: ReturnType<typeof daysIn> }) {
+  const cap = heatCap(days.days);
+  const top = Math.max(0, ...days.days);
+  const over = outliers(days).sort((a, b) => b.n - a.n)[0];
+  return (
+    <span className="flex flex-wrap items-center gap-x-5 gap-y-1">
+      <HeatScale low="1" high={`${grouped(cap)}${top > cap ? "+" : ""} a day`} />
+      {over && (
+        <span className="inline-flex items-center gap-1.5 t-small text-ink-2">
+          <span
+            aria-hidden
+            className="size-2.5 rounded-[2px] border-[1.5px] border-(--cat-pink) bg-(--heat-5)"
+          />
+          {grouped(over.n)} on {shortDay(over.day)}, over the scale
+        </span>
+      )}
+    </span>
+  );
+}
 
 type Need = Awaited<ReturnType<ReturnType<typeof needsQuery>["queryFn"] & {}>>["items"][number];
 
@@ -531,20 +606,26 @@ function WhatChanged({ login }: { login: string | null }) {
         }
       />
       {events.length === 0 ? (
-        <SectionState
-          title={data.repositories.length === 0 ? "No repositories connected yet" : "Nothing yet"}
-          text={
-            data.repositories.length === 0
-              ? "Connect repositories through commitscape's GitHub App and what happens in them shows here."
-              : "Pushes, pull requests, reviews and releases show here as GitHub tells us."
-          }
-          action={
-            data.repositories.length === 0 && data.install
-              ? { label: "Connect repositories", href: data.install }
-              : undefined
-          }
-          minHeight={200}
-        />
+        data.accounts.length === 0 ? (
+          <SectionState
+            icon={GitHubMark}
+            title="The GitHub App is not installed yet"
+            text="Install it on your account or an organisation, and what happens in those repositories shows here."
+            action={
+              data.install ? { label: "Install the GitHub App", href: data.install } : undefined
+            }
+            minHeight={244}
+            fill
+          />
+        ) : (
+          <SectionState
+            kind="clear"
+            title="Nothing new"
+            text={`No pushes, pull requests, reviews or releases ${feed === "all" ? "" : feed === "yours" ? "of yours " : "as releases "}in your ${data.repositories.length} ${data.repositories.length === 1 ? "repository" : "repositories"} lately.`}
+            minHeight={244}
+            fill
+          />
+        )
       ) : (
         <div className="flex flex-col gap-1">
           {groups.map((g) => (
@@ -685,41 +766,76 @@ function NextAchievements({ login }: { login: string }) {
   const hydrated = useHydrated();
   const engineAnswer = useQuery({ ...engineQuery(login), enabled: hydrated }).data;
   const engine = hydrated ? (engineAnswer ?? null) : null;
-  const next = nextAchievements(
-    traits.achievements,
-    profile.totals,
-    engine,
-    null,
-    profile.fetchedAt,
-  ).slice(0, 3);
-  if (next.length === 0)
-    return (
-      <SectionState
-        kind="clear"
-        icon={Award}
-        title="Every Achievement reached"
-        text="There is nothing left to reach. Your Profile lists each one with its day."
-        minHeight={180}
-      />
-    );
+  const all = traits.achievements;
+  const earned = all.filter((a) => a.earned);
+  const newest = [...earned].sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""))[0];
+  const next = nextAchievements(all, profile.totals, engine, null, profile.fetchedAt).slice(0, 3);
   return (
-    <div className="flex flex-col gap-5 pt-2">
-      {next.map((a) => {
-        const I = ACHIEVEMENT_ICON[a.id] ?? Award;
-        return (
-          <div key={a.id} className="flex flex-col gap-2">
-            <span className="flex items-center gap-2 t-body-m text-ink">
-              <I size={16} strokeWidth={1.75} aria-hidden className="text-ink-3" />
-              {a.title}
-            </span>
-            <Meter value={a.value} max={a.goal} label={a.title} />
-            <span className="flex items-center justify-between gap-3 t-small">
-              <span className="text-ink-3">{a.note}</span>
-              <span className="text-ink-2 tabular-nums">{a.text}</span>
-            </span>
-          </div>
-        );
-      })}
+    <div className="flex flex-col gap-3">
+      <SecHead
+        title={
+          <span className="inline-flex items-center gap-2">
+            Achievements <Count n={`${earned.length} of ${all.length}`} />
+          </span>
+        }
+        sub="The newest you reached, and the three closest ahead."
+        right={<MoreLink href={`/u/${login}#achievements`}>All {all.length}</MoreLink>}
+      />
+      {!newest && next.length === 0 ? (
+        <SectionState
+          icon={Award}
+          title="No Achievements to show yet"
+          text="Merge, review and keep a streak; each one you reach shows here with its day."
+          minHeight={200}
+          fill
+        />
+      ) : (
+        <Rows label="Achievements">
+          {newest && (
+            <div className="flex min-h-[60px] items-center gap-3 px-2 py-2">
+              <Medal id={newest.id} reached />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate t-body-m text-ink">{newest.title}</span>
+                {newest.detail && (
+                  <span className="truncate t-small text-ink-3">{newest.detail}</span>
+                )}
+              </span>
+              {newest.at && (
+                <span className="shrink-0 t-small text-ink-3 tabular-nums">
+                  {new Date(newest.at).toLocaleDateString("en-GB", {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  })}
+                </span>
+              )}
+            </div>
+          )}
+          {next.map((a) => (
+            <div key={a.id} className="flex min-h-[56px] items-center gap-3 px-2 py-2">
+              <Medal id={a.id} />
+              <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <span className="flex items-center justify-between gap-3">
+                  <span className="truncate t-body-m text-ink">{a.title}</span>
+                  <span className="shrink-0 t-small text-ink-2 tabular-nums">{a.text}</span>
+                </span>
+                <Meter value={a.value} max={a.goal} label={a.title} />
+              </span>
+            </div>
+          ))}
+        </Rows>
+      )}
     </div>
+  );
+}
+
+function Medal({ id, reached = false }: { id: string; reached?: boolean }) {
+  const I = ACHIEVEMENT_ICON[id] ?? Award;
+  return (
+    <span
+      className={`grid size-9 shrink-0 place-items-center rounded-full ${reached ? "bg-brand-100 text-brand-600" : "bg-sunken text-ink-3"}`}
+    >
+      <I size={16} strokeWidth={1.75} aria-hidden />
+    </span>
   );
 }

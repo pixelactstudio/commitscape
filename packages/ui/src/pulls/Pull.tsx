@@ -26,13 +26,14 @@ import type { Go, Route } from "../route";
 import { Avatar, Badge, FileCell, Presence, Signed, cx } from "../sheet/atoms";
 import { Button, MoreLink, Segmented } from "../sheet/controls";
 import { GitHubMark } from "../sheet/icons";
-import { Col, Columns, Ledger, RuleH, RuleV, Rows, SecHead, Section } from "../sheet/layout";
+import { Col, Columns, Kv, RuleH, RuleV, Rows, SecHead, Section } from "../sheet/layout";
 import { Diverging as Bars } from "../sheet/marks";
 import { SectionState, Skel, SkelLedger, SkelRows } from "../sheet/states";
 import { ink, PULL } from "../sheet/tones";
 import { agoOf } from "./model";
 import { folderOf, groupsOf, nameOf, type Group } from "./groups";
 import { headerQuery, insightQuery, keptQuery } from "./queries";
+import { useRepo } from "../story/context";
 
 const FILES_SHOWN = 12;
 
@@ -104,87 +105,58 @@ export function PullPage({ number, go }: { number: number; route: Route; go: Go 
     <div className="flex w-full flex-col">
       <Head h={h} anchor={anchor} github={git.github} insight={i ?? null} areas={areas} />
       <RuleH />
-      <section
-        aria-label="What it changes"
-        className="flex w-full flex-col gap-10 px-4 py-8 sm:px-sheet-pad lg:flex-row"
-      >
-        {i ? (
-          <Ledger
-            label="Files changed"
-            figure={
-              <>
-                {grouped(i.filesTotal || h.changedFiles || 0)}
-                <span className="ms-2 t-body tracking-normal text-ink-3">
-                  in {many(areas, "folder", "folders")}
-                </span>
-              </>
-            }
-            below={
-              <span className="t-small text-ink-2">
-                What these files carry, from the Report built {date(git.status.builtAt)}.
-              </span>
-            }
-            rows={[
-              { label: "Hotspots", value: grouped(c?.hotspots.length ?? 0) },
-              { label: "Missing partners", value: grouped(c?.missing.length ?? 0) },
-              { label: "Knowledge Islands", value: grouped(c?.islands.length ?? 0) },
-              { label: "Owner Gone", value: many(c?.gone_files ?? 0, "file", "files") },
-              { label: "Holders", value: grouped(i.holders.length), aux: "people" },
-            ]}
-          />
-        ) : (
-          <SkelLedger />
-        )}
-        <div className="flex min-w-0 flex-1 flex-col gap-4">
-          <SecHead
-            title="What it changes"
-            sub={`Each file with its lines and the person who holds it, ${by === "area" ? "by Area" : "the biggest first"}.`}
-            right={
-              <Segmented
-                label="Group the files"
-                value={by}
-                options={[
-                  { value: "area", label: "By Area" },
-                  { value: "size", label: "By size" },
-                ]}
-                onChange={setBy}
-              />
-            }
-          />
-          {insight.isError ? (
-            <SectionState
-              kind="error"
-              title="What it changes could not be read"
-              action={{ label: "Try again", onClick: () => void insight.refetch() }}
-            />
-          ) : !i ? (
-            <SkelRows n={8} avatar={false} />
-          ) : i.files.length === 0 ? (
-            <SectionState
-              title="No files to show"
-              text={
-                i.source === "none"
-                  ? "Its files were not kept and no commit on main names it yet."
-                  : "It changes no file."
-              }
-              minHeight={200}
-            />
-          ) : (
-            <Changes
-              groups={groups}
-              owners={owners}
-              companion={c}
-              author={h.author}
-              total={i.filesTotal}
-              flat={by === "size"}
-            />
-          )}
-        </div>
-      </section>
-      <RuleH />
-      <Section label="Conversation and holders">
+      <Section label="The pull request" last>
         <Columns>
-          <Col w={640} className="gap-10">
+          <Col w={680} className="gap-10">
+            <div className="flex flex-col gap-4">
+              <SecHead
+                title="What it changes"
+                sub={
+                  i
+                    ? `${many(i.filesTotal || h.changedFiles || 0, "file", "files")} in ${many(areas, "Area", "Areas")}: each with its lines, the person who holds it and what it carries.`
+                    : "Each file with its lines and the person who holds it."
+                }
+                right={
+                  <Segmented
+                    label="Group the files"
+                    value={by}
+                    options={[
+                      { value: "area", label: "By Area" },
+                      { value: "size", label: "By size" },
+                    ]}
+                    onChange={setBy}
+                  />
+                }
+              />
+              {insight.isError ? (
+                <SectionState
+                  kind="error"
+                  title="What it changes could not be read"
+                  action={{ label: "Try again", onClick: () => void insight.refetch() }}
+                />
+              ) : !i ? (
+                <SkelRows n={8} avatar={false} />
+              ) : i.files.length === 0 ? (
+                <SectionState
+                  title="No files to show"
+                  text={
+                    i.source === "none"
+                      ? "Its files were not kept and no commit on main names it yet."
+                      : "It changes no file."
+                  }
+                  minHeight={200}
+                />
+              ) : (
+                <Changes
+                  groups={groups}
+                  owners={owners}
+                  companion={c}
+                  author={h.author}
+                  total={i.filesTotal}
+                  flat={by === "size"}
+                />
+              )}
+            </div>
             <div className="flex flex-col gap-4">
               <SecHead
                 title="Conversation"
@@ -202,43 +174,112 @@ export function PullPage({ number, go }: { number: number; route: Route; go: Go 
             />
           </Col>
           <Col className="gap-10">
+            <Review h={h} />
+            {c && <Leans c={c} />}
             <Holders
               holders={i?.holders ?? []}
               owners={i?.owners ?? []}
               author={h.author}
               loading={!i}
             />
-            {c && <Leans c={c} />}
+            <div className="flex flex-col gap-3">
+              <SecHead
+                title="Hotspots it touches"
+                right={
+                  <MoreLink onClick={() => go({ screen: "risk", pr: undefined })}>Risk</MoreLink>
+                }
+              />
+              {!i ? (
+                <SkelRows n={2} avatar={false} />
+              ) : !c ? (
+                <SectionState
+                  title="Nothing to set against Risk"
+                  text="Its files are not known to the last Build."
+                  minHeight={100}
+                />
+              ) : c.hotspots.length === 0 ? (
+                <SectionState
+                  kind="clear"
+                  title="No Hotspot touched"
+                  text="None of its files is among the busiest of the year."
+                  minHeight={100}
+                />
+              ) : (
+                <Hotspots c={c} files={i?.files ?? []} />
+              )}
+            </div>
+            <div className="flex flex-col [&>*+*]:border-t [&>*+*]:border-rule">
+              {h.base && <Kv label="Base" value={h.base} />}
+              {h.labels.length > 0 && (
+                <Kv label="Labels" value={h.labels.map((l) => l.name).join(", ")} />
+              )}
+              <Kv
+                label="Size"
+                value={
+                  PULL_SIZES.find((p) => p.id === pullSizeOf(h.additions + h.deletions))?.label ??
+                  "–"
+                }
+                aux={
+                  <span>
+                    <span className="text-add">+{grouped(h.additions)}</span>{" "}
+                    <span className="text-remove">−{grouped(h.deletions)}</span>
+                    {h.changedFiles !== null ? ` in ${many(h.changedFiles, "file", "files")}` : ""}
+                  </span>
+                }
+              />
+            </div>
           </Col>
         </Columns>
       </Section>
-      <Section label="Hotspots it touches" last>
-        <Col>
-          <SecHead
-            title="Hotspots it touches"
-            sub="The busiest files in this pull request, as Risk sees them over the last year."
-            right={<MoreLink onClick={() => go({ screen: "risk", pr: undefined })}>Risk</MoreLink>}
-          />
-          {!i ? (
-            <SkelRows n={2} avatar={false} />
-          ) : !c ? (
-            <SectionState
-              title="Nothing to set against Risk"
-              text="Its files are not known to the last Build."
-              minHeight={120}
-            />
-          ) : c.hotspots.length === 0 ? (
-            <SectionState
-              kind="clear"
-              title="No Hotspot touched"
-              text="None of its files is among the busiest of the year."
-              minHeight={120}
-            />
-          ) : (
-            <Hotspots c={c} files={i?.files ?? []} />
-          )}
-        </Col>
-      </Section>
+    </div>
+  );
+}
+
+const REVIEW_WORDS: Record<string, string> = {
+  approved: "Approved",
+  changes_requested: "Changes requested",
+  commented: "Commented",
+  dismissed: "Dismissed",
+};
+
+function Review({ h }: { h: PullHeader }) {
+  const viewer = useRepo()?.viewer?.toLowerCase() ?? null;
+  const asked = h.reviewers.filter(
+    (r) => !h.reviews.some((v) => v.login.toLowerCase() === r.toLowerCase()),
+  );
+  const rows = [
+    ...asked.map((login) => ({ login, state: null as string | null })),
+    ...h.reviews.map((r) => ({ login: r.login, state: r.state as string | null })),
+  ];
+  const approved = h.reviews.some((r) => r.state === "approved");
+  return (
+    <div className="flex flex-col gap-3">
+      <SecHead title="Review" />
+      {rows.length === 0 ? (
+        <p className="m-0 t-small text-ink-3">Nobody was asked to review it, and nobody has.</p>
+      ) : (
+        <div className="flex flex-col">
+          {rows.map((r) => {
+            const you = viewer !== null && r.login.toLowerCase() === viewer;
+            return (
+              <div key={r.login} className="flex h-9 items-center gap-2">
+                <Avatar login={r.login} name={r.login} size={20} />
+                <span className="min-w-0 flex-1 truncate t-body text-ink">
+                  {you ? "You" : r.login}
+                </span>
+                {r.state ? (
+                  <span className="t-small text-ink-2">{REVIEW_WORDS[r.state] ?? r.state}</span>
+                ) : (
+                  <Badge tone={you ? "brand" : undefined}>{you ? "Waiting on you" : "Asked"}</Badge>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {h.state === "open" && !approved && (
+        <p className="m-0 t-small text-ink-3">No approval yet.</p>
+      )}
     </div>
   );
 }

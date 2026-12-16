@@ -1,4 +1,4 @@
-import { expect, test } from "vite-plus/test";
+import { describe, expect, it, test } from "vite-plus/test";
 import type { PullHeader } from "@commitscape/data";
 import {
   agoOf,
@@ -9,6 +9,7 @@ import {
   periodsOf,
   periodTick,
   periodWords,
+  queueOf,
   sortsOf,
   spanDates,
   spanParts,
@@ -188,4 +189,27 @@ test("each tab names its own order first and offers the others after it", () => 
       .slice(0, 2)
       .map((s) => s.label),
   ).toEqual(["Latest merged", "Newest opened"]);
+});
+
+describe("the open queue", () => {
+  const row = (extra: Partial<Parameters<typeof queueOf>[0]>) => ({
+    draft: false,
+    updatedAt: 100 * DAY,
+    author: "sam",
+    reviewers: [] as string[],
+    decision: null,
+    ...extra,
+  });
+  it("puts each open pull request in what it waits for", () => {
+    const now = 101 * DAY;
+    expect(queueOf(row({ draft: true }), "maya", now)).toBe("draft");
+    expect(queueOf(row({ updatedAt: 60 * DAY }), "maya", now)).toBe("idle");
+    expect(queueOf(row({ reviewers: ["Maya"] }), "maya", now)).toBe("you");
+    expect(queueOf(row({ reviewers: ["maya"], author: "maya" }), "maya", now)).toBe("review");
+    expect(queueOf(row({ decision: "changes_requested" }), "maya", now)).toBe("changes");
+    expect(queueOf(row({ decision: "approved", reviewers: ["maya"] }), "maya", now)).toBe(
+      "approved",
+    );
+    expect(queueOf(row({}), null, now)).toBe("review");
+  });
 });

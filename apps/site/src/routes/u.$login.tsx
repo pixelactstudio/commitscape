@@ -2,8 +2,14 @@ import { Suspense, useState } from "react";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Building2, Check, Info, Link2, Lock, MapPin, Minus, Share, Swords } from "lucide-react";
-import { isLogin, PRODUCT, type Identity, type Profile } from "@commitscape/data";
-import { compact, grouped } from "@commitscape/ui";
+import {
+  isLogin,
+  PRODUCT,
+  type BuildFailure,
+  type Identity,
+  type Profile,
+} from "@commitscape/data";
+import { compact, Donut, grouped, Tooltip } from "@commitscape/ui";
 import {
   Avatar,
   Badge,
@@ -13,6 +19,7 @@ import {
   Delta,
   Fact,
   GitHubMark,
+  LineState,
   GroupHead,
   Ledger,
   Meter,
@@ -376,18 +383,62 @@ function MonthByMonth({ login, span, w }: { login: string; span: YouSpan; w: Wor
         parts: o
           ? [
               { value: o.merged, tone: "violet" as const },
-              { value: o.open, tone: "active" as const },
-              { value: o.closed, tone: "gone" as const },
+              { value: o.open, tone: "sky" as const },
+              { value: o.closed, tone: "slate" as const },
             ]
           : [{ value: m.prsMerged, tone: "violet" as const }],
         past,
       };
     }
-    return { at, value: m.contributions, past };
+    return { at, value: m.contributions, past, tone: "violet" as const };
   });
   const value = (n: number | null | undefined) =>
-    n === null || n === undefined ? "–" : grouped(n);
+    n === null || n === undefined ? (
+      figuresQuery.isError ? (
+        <span className="t-small text-presence-gone-ink">Not read</span>
+      ) : (
+        <Skel w={40} h={12} />
+      )
+    ) : (
+      grouped(n)
+    );
   const pw = profile.privateWork;
+  const sorted = bars.map((b) => b.value).sort((a, b) => b - a);
+  const cap =
+    (sorted[0] ?? 0) > 2 * (sorted[1] ?? 0) && (sorted[1] ?? 0) > 0
+      ? (sorted[1] ?? 0) * 1.15
+      : undefined;
+  const tipOf = (b: Bar, i: number) => {
+    const m = shown[i];
+    const title = new Date(b.at * 1000).toLocaleDateString("en-GB", {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+    if (lens === "prs" && m?.prs)
+      return (
+        <Tooltip
+          title={`${title}: ${grouped(b.value)}`}
+          rows={[
+            { label: "Merged", value: grouped(m.prs.merged), tone: "violet" },
+            { label: "Open", value: grouped(m.prs.open), tone: "sky" },
+            { label: "Closed", value: grouped(m.prs.closed), tone: "slate" },
+          ]}
+        />
+      );
+    return (
+      <Tooltip
+        title={title}
+        rows={[
+          {
+            label: lens === "prs" ? "Pull requests merged" : "Contributions",
+            value: grouped(b.value),
+            colour: b.past ? "var(--data-past)" : "var(--cat-violet)",
+          },
+        ]}
+      />
+    );
+  };
   return (
     <Section className="lg:items-stretch">
       <Ledger
@@ -405,7 +456,14 @@ function MonthByMonth({ login, span, w }: { login: string; span: YouSpan; w: Wor
           },
           {
             label: "Surviving Lines",
-            value: engine?.surviving != null ? compact(engine.surviving) : "–",
+            value:
+              engine?.surviving != null ? (
+                compact(engine.surviving)
+              ) : engineAnswer.isError || (engine && engine.surviving == null) ? (
+                <span className="t-small text-ink-3">Not counted</span>
+              ) : (
+                <Skel w={40} h={12} />
+              ),
             explain: `Lines of ${w.their} at the heads of the repositories commitscape has read, that blame still gives to ${w.them}.`,
           },
         ]}
@@ -444,6 +502,8 @@ function MonthByMonth({ login, span, w }: { login: string; span: YouSpan; w: Wor
               to={to}
               height={226}
               label={lens === "prs" ? "Pull requests a month" : "Contributions a month"}
+              tip={tipOf}
+              cap={cap}
             />
           )}
         </div>
@@ -454,15 +514,25 @@ function MonthByMonth({ login, span, w }: { login: string; span: YouSpan; w: Wor
               {lens === "prs" ? (
                 <>
                   <LegendDot tone="violet" label="Merged" />
-                  <LegendDot tone="active" label="Open" />
-                  <LegendDot tone="gone" label="Closed" />
+                  <LegendDot tone="sky" label="Open" />
+                  <LegendDot tone="slate" label="Closed" />
                 </>
               ) : (
                 <>
-                  <Fact label="Commits" value={value(figures?.commits)} />
-                  <Fact label="Pull requests merged" value={value(figures?.prsMerged)} />
-                  <Fact label="Reviews" value={value(figures?.reviews)} />
-                  <Fact label="Issues" value={value(figures?.issues)} />
+                  {figuresQuery.isError ? (
+                    <LineState
+                      kind="error"
+                      text="GitHub sent no figures for this Window."
+                      onRetry={() => void figuresQuery.refetch()}
+                    />
+                  ) : (
+                    <>
+                      <Fact label="Commits" value={value(figures?.commits)} />
+                      <Fact label="Pull requests merged" value={value(figures?.prsMerged)} />
+                      <Fact label="Reviews" value={value(figures?.reviews)} />
+                      <Fact label="Issues" value={value(figures?.issues)} />
+                    </>
+                  )}
                 </>
               )}
             </span>
@@ -480,7 +550,7 @@ function MonthByMonth({ login, span, w }: { login: string; span: YouSpan; w: Wor
   );
 }
 
-function LegendDot({ tone, label }: { tone: "violet" | "active" | "gone"; label: string }) {
+function LegendDot({ tone, label }: { tone: "violet" | "sky" | "slate"; label: string }) {
   return (
     <span className="inline-flex items-center gap-1.5 t-small text-ink-2">
       <Swatch tone={tone} />
@@ -651,6 +721,15 @@ function Achievements({ login }: { login: string }) {
 
 const REPOS_SHOWN = 8;
 
+const FAILED: Record<BuildFailure, string> = {
+  not_found: "GitHub has no such repository.",
+  private: "It is private to the Site.",
+  too_big: "Too big to read.",
+  timed_out: "Reading took too long.",
+  error: "The Builder failed.",
+  paused: "Reading is paused.",
+};
+
 function WhereTheyWork({ login, w }: { login: string; w: Words }) {
   const { data: profile } = useSuspenseQuery(fullProfileQuery(login));
   const { data: engineFirst } = useSuspenseQuery(engineQuery(login));
@@ -750,7 +829,36 @@ function WhereTheyWork({ login, w }: { login: string; w: Words }) {
                   {built ? (
                     <StandingCell owner={r.owner} name={r.name} login={login} />
                   ) : unread?.state === "reading" ? (
-                    <span className="t-small text-ink-3">Being read</span>
+                    <span className="flex w-full flex-col gap-1">
+                      <span className="inline-flex items-center gap-1.5 t-small-m text-brand-600">
+                        <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-data" />
+                        Reading
+                      </span>
+                      <span
+                        aria-hidden
+                        className="h-1 w-full overflow-hidden rounded-full bg-sunken"
+                      >
+                        <span className="block h-full w-1/3 animate-pulse rounded-full bg-data" />
+                      </span>
+                    </span>
+                  ) : unread?.state === "failed" ? (
+                    <span className="flex min-w-0 flex-col items-start">
+                      <span className="t-small-m text-presence-gone-ink">Could not read</span>
+                      <span className="flex items-center gap-1.5 t-micro text-ink-3">
+                        {FAILED[unread.reason ?? "error"]}
+                        {unread.canRead && (
+                          <button
+                            type="button"
+                            onClick={() => void read(r.owner, r.name)}
+                            className="plain-button focus-ring t-micro font-medium text-ink underline-offset-2 hover:underline"
+                          >
+                            Try again
+                          </button>
+                        )}
+                      </span>
+                    </span>
+                  ) : unread?.state === "not_in_it" ? (
+                    <span className="t-small text-ink-3">Not in its history</span>
                   ) : unread?.canRead ? (
                     <Button size="sm" onClick={() => void read(r.owner, r.name)}>
                       Read it
@@ -847,46 +955,25 @@ function Languages({ login, span }: { login: string; span: YouSpan }) {
       />
     );
   const all = langs.reduce((s, l) => s + l.commits, 0);
-  const max = Math.max(1, ...langs.map((l) => l.commits));
   const big = langs.filter((l) => l.commits * 20 >= all).length;
+  const head = langs.slice(0, LANGS_SHOWN);
   const rest = langs.slice(LANGS_SHOWN);
+  const restCommits = rest.reduce((s, l) => s + l.commits, 0);
   return (
-    <div className="flex flex-col gap-3">
-      <Rows>
-        {langs.slice(0, LANGS_SHOWN).map((l) => (
-          <Tr key={l.name}>
-            <Cell w={140} className="gap-2 t-body-m text-ink">
-              <Swatch colour={langColour(l.name)} />
-              <span className="truncate">{l.name}</span>
-            </Cell>
-            <Cell grow>
-              <span className="block h-1.5 w-full overflow-hidden rounded-full bg-track">
-                <span
-                  className="block h-full rounded-full"
-                  style={{
-                    width: `${(l.commits / max) * 100}%`,
-                    minWidth: 3,
-                    background: langColour(l.name),
-                  }}
-                />
-              </span>
-            </Cell>
-            <Cell w={56} num className="t-body-m text-ink">
-              {grouped(l.commits)}
-            </Cell>
-            <Cell w={40} num className="t-small text-ink-3">
-              {Math.round((l.commits * 100) / all)}%
-            </Cell>
-          </Tr>
-        ))}
-        {rest.length > 0 && (
-          <Tr small>
-            <span className="t-small text-ink-3">
-              {rest.length} more, {grouped(rest.reduce((s, l) => s + l.commits, 0))} commits
-            </span>
-          </Tr>
-        )}
-      </Rows>
+    <div className="flex flex-col gap-4">
+      <Donut
+        label="Commits by language"
+        figure={String(langs.length)}
+        unit={langs.length === 1 ? "language" : "languages"}
+        size={148}
+        thick={20}
+        parts={[
+          ...head.map((l) => ({ label: l.name, value: l.commits, colour: langColour(l.name) })),
+          ...(restCommits > 0
+            ? [{ label: `${rest.length} more`, value: restCommits, colour: "var(--data-past)" }]
+            : []),
+        ]}
+      />
       <p className="m-0 flex items-center gap-1.5 px-2 t-small text-ink-3">
         <Info size={13} aria-hidden className="shrink-0" />
         {big >= 5

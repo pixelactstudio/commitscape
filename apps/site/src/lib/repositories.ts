@@ -1,0 +1,97 @@
+import type { DashboardRepo } from "#/server/dashboard";
+
+export type RepoRow = DashboardRepo;
+
+export type RepoGroup = {
+  account: string;
+  title: string;
+  manage: string | null;
+  repos: RepoRow[];
+};
+
+const HOUR = 3600;
+const DAY = 86_400;
+
+/** The repositories the App can read, grouped by account with the viewer's own first, kept to one account and to names or descriptions with `query` in them; each group lists the read ones newest first, then the rest by their last push. */
+export function groupRepositories(
+  repos: readonly RepoRow[],
+  accounts: readonly { account: string; manage: string }[],
+  login: string | null,
+  account: string,
+  query: string,
+): RepoGroup[] {
+  const words = query.trim().toLowerCase();
+  const own = login?.toLowerCase() ?? null;
+  const order = [...accounts].sort(
+    (a, b) => Number(b.account.toLowerCase() === own) - Number(a.account.toLowerCase() === own),
+  );
+  return order
+    .filter((a) => account === "all" || a.account.toLowerCase() === account)
+    .map((a) => ({
+      account: a.account,
+      title: a.account.toLowerCase() === own ? `${a.account}, your account` : a.account,
+      manage: a.manage,
+      repos: repos
+        .filter((r) => r.account === a.account)
+        .filter(
+          (r) =>
+            !words ||
+            r.name.toLowerCase().includes(words) ||
+            (r.description ?? "").toLowerCase().includes(words),
+        )
+        .sort(
+          (x, y) =>
+            Number(y.builtAt !== null) - Number(x.builtAt !== null) ||
+            (y.builtAt ?? 0) - (x.builtAt ?? 0) ||
+            (y.pushedAt ?? 0) - (x.pushedAt ?? 0),
+        ),
+    }))
+    .filter((g) => g.repos.length > 0);
+}
+
+/** How long ago a push was, in GitHub's short words: 2h, 1d, 2w, 7mo or 1y ago. */
+export function pushAgo(at: number, now = Math.floor(Date.now() / 1000)): string {
+  const s = Math.max(0, now - at);
+  if (s < HOUR) return `${Math.max(1, Math.round(s / 60))}m ago`;
+  if (s < DAY) return `${Math.round(s / HOUR)}h ago`;
+  if (s < 7 * DAY) return `${Math.round(s / DAY)}d ago`;
+  if (s < 30 * DAY) return `${Math.round(s / (7 * DAY))}w ago`;
+  if (s < 365 * DAY) return `${Math.max(1, Math.round(s / (30 * DAY)))}mo ago`;
+  return `${Math.round(s / (365 * DAY))}y ago`;
+}
+
+function builtWords(at: number, now: number): string {
+  const s = Math.max(0, now - at);
+  if (s < HOUR) return "Built just now";
+  if (s < DAY) return `Built ${Math.round(s / HOUR)}h ago`;
+  const days = Math.floor(s / DAY);
+  if (days === 1) return "Built yesterday";
+  if (days < 14) return `Built ${days} days ago`;
+  if (days < 60) return `Built ${Math.round(days / 7)} weeks ago`;
+  if (days < 365) return `Built ${Math.round(days / 30)} months ago`;
+  const years = Math.round(days / 365);
+  return `Built ${years} ${years === 1 ? "year" : "years"} ago`;
+}
+
+/** What a repository's Report badge says, with a note beside it: "pushed since" when its last push is newer than its Report. */
+export function reportWords(
+  r: Pick<RepoRow, "report" | "builtAt" | "pushedAt" | "progress">,
+  now = Math.floor(Date.now() / 1000),
+): { badge: string; note: string | null; stale: boolean } {
+  switch (r.report) {
+    case "building":
+      return { badge: `Building ${Math.round(r.progress ?? 0)}%`, note: null, stale: false };
+    case "queued":
+      return { badge: "Queued", note: "Waiting for a Builder", stale: false };
+    case "none":
+      return { badge: "Not built", note: null, stale: false };
+    case "built": {
+      const stale = r.pushedAt !== null && r.builtAt !== null && r.pushedAt > r.builtAt;
+      return {
+        badge: builtWords(r.builtAt ?? now, now),
+        note: stale ? "pushed since" : null,
+        stale,
+      };
+    }
+  }
+}

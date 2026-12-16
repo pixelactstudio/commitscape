@@ -27,9 +27,9 @@ import {
 } from "@commitscape/data";
 import { useLazyData, useSource } from "../data";
 import { useGitOptional } from "../git/source";
-import { grouped, many, WINDOW_WORDS, within } from "../format";
+import { compact, grouped, many, WINDOW_WORDS, within } from "../format";
 import { NO_DRILL, type Route } from "../route";
-import { Avatar, Badge, cx, Signed, Swatch } from "../sheet/atoms";
+import { Avatar, Badge, cx, Swatch } from "../sheet/atoms";
 import { Button, MoreLink, Segmented } from "../sheet/controls";
 import { FilterField, FilterSelect } from "../sheet/filters";
 import { RuleH } from "../sheet/layout";
@@ -627,15 +627,14 @@ function Day({
   const what = `${group.cut ? `${grouped(group.rows.length)}+` : grouped(group.rows.length)} ${group.rows.length === 1 && !group.cut ? "commit" : "commits"}${solo ? "" : ` from ${many(group.people, "person", "people")}`}`;
   return (
     <div role="group" aria-label={`${words.title}, ${words.sub}`} className="flex flex-col gap-1">
-      <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 px-2">
-        <span className="flex items-baseline gap-2">
+      <div className="flex min-h-9 items-center gap-3 px-2">
+        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
           <h3 className="m-0 t-h2 text-ink">{words.title}</h3>
           <span className="t-body text-ink-3">{words.sub}</span>
         </span>
-        <span className="flex items-baseline gap-3">
-          <span className="t-small text-ink-3 tabular-nums">{what}</span>
-          {!group.cut && <Signed added={group.added} removed={group.removed} />}
-        </span>
+        <span className="shrink-0 t-small text-ink-3 tabular-nums">{what}</span>
+        <Lines added={group.cut ? null : group.added} removed={group.cut ? null : group.removed} />
+        <span aria-hidden className="hidden w-[58px] shrink-0 sm:block" />
       </div>
       <div className="flex flex-col">
         {items.map((it) =>
@@ -736,6 +735,19 @@ function ReleaseMarker({
         <MoreLink onClick={onOpen}>{more}</MoreLink>
       </span>
     </div>
+  );
+}
+
+function Lines({ added, removed }: { added: number | null; removed: number | null }) {
+  return (
+    <>
+      <span className="hidden w-12 shrink-0 items-center justify-end t-small text-add tabular-nums sm:flex">
+        {added !== null ? `+${compact(added)}` : null}
+      </span>
+      <span className="hidden w-12 shrink-0 items-center justify-end t-small text-remove tabular-nums sm:flex">
+        {removed !== null ? `−${compact(removed)}` : null}
+      </span>
+    </>
   );
 }
 
@@ -862,9 +874,7 @@ function Commit({
       <span className="hidden w-12 shrink-0 items-center justify-end t-small text-ink-3 tabular-nums lg:flex">
         {many(row.files, "file", "files")}
       </span>
-      <span className="hidden w-[88px] shrink-0 items-center justify-end sm:flex">
-        {row.added !== null ? <Signed added={row.added} removed={row.removed} short /> : null}
-      </span>
+      <Lines added={row.added} removed={row.removed} />
       <span className="hidden w-[58px] shrink-0 items-center justify-end sm:flex">
         {link ? (
           <a

@@ -3,14 +3,15 @@ import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { auth, githubTokenOf } from "#/server/auth";
 import { db } from "#/server/context";
-import { dashboardOf } from "#/server/dashboard";
+import { allowanceOf, dashboardOf } from "#/server/dashboard";
 import { engineOf } from "#/server/engine";
 import { needsOf } from "#/server/needs";
 import { reportEntry } from "#/server/repos";
 import { env } from "#/server/env";
-import { SiteError } from "#/server/http";
+import { sameOrigin, SiteError } from "#/server/http";
 import { loginOf } from "#/server/logins";
 import { mine } from "#/server/me";
+import { pinsOf, setPin } from "#/server/pins";
 import { choosePrivate, privateReposOf } from "#/server/private-work";
 import { deps, profileDeps, viewerOf } from "#/server/viewer";
 
@@ -36,19 +37,57 @@ export const getDashboard = createServerFn({ method: "GET" }).handler(async () =
     installations: [],
     install: null,
   };
+  let lost = !who.token;
+  let failed = false;
   const listed = who.token
     ? await mine(profileDeps(), who.userId, who.user, who.token, env.GITHUB_APP_SLUG).catch(
-        () => empty,
+        (e: unknown) => {
+          if (e instanceof SiteError && e.status === 401) lost = true;
+          else failed = true;
+          return empty;
+        },
       )
     : empty;
   return {
     login: who.login,
+    signIn: lost ? ("lost" as const) : ("ok" as const),
+    github: failed ? ("failed" as const) : ("ok" as const),
+    accounts: listed.installations.map((i) => ({
+      account: i.account,
+      manage: i.org
+        ? `https://github.com/organizations/${i.account}/settings/installations/${i.id}`
+        : `https://github.com/settings/installations/${i.id}`,
+    })),
+    pins: await pinsOf(db(), who.userId),
     install: env.GITHUB_APP_SLUG
       ? `https://github.com/apps/${env.GITHUB_APP_SLUG}/installations/new`
       : null,
     ...(await dashboardOf(profileDeps(), listed, who.token)),
   };
 });
+
+/** The signed-in person's GitHub allowance, read from GitHub each time; asking costs nothing. Null when GitHub no longer accepts their sign-in. */
+export const getAllowance = createServerFn({ method: "GET" }).handler(async () => {
+  const request = getRequest();
+  const s = await auth.api.getSession({ headers: request.headers });
+  if (!s) throw new SiteError(401, "Sign in to see your GitHub allowance.");
+  const token = await githubTokenOf(s.user.id, request.headers);
+  return token ? allowanceOf(profileDeps(), token) : null;
+});
+
+/** Pins one of the signed-in person's repositories to their panel, or unpins it; six at most. */
+export const pinRepository = createServerFn({ method: "POST" })
+  .validator(z.object({ repo: z.string().min(3).max(140), pinned: z.boolean() }))
+  .handler(async ({ data }) => {
+    if (!sameOrigin(getRequest(), env.BETTER_AUTH_URL))
+      throw new SiteError(403, "Not from this Site.");
+    const who = await signedIn();
+    if (!data.pinned) return setPin(db(), who.userId, data.repo, false, []);
+    if (!who.token) throw new SiteError(401, "Sign in again to pin repositories.");
+    const listed = await mine(profileDeps(), who.userId, who.user, who.token, env.GITHUB_APP_SLUG);
+    const theirs = listed.installations.flatMap((i) => i.repositories.map((r) => r.name));
+    return setPin(db(), who.userId, data.repo, true, theirs);
+  });
 
 /** Chooses what one of the signed-in person's private repositories shows on their public Profile. */
 export const setPrivateWork = createServerFn({ method: "POST" })

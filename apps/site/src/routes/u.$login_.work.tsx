@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { Download, FileText, Link2, LogIn } from "lucide-react";
 import {
   groupWork,
@@ -19,14 +19,12 @@ import {
   Segmented,
   Skel,
   SkelRows,
-  Swatch,
   Tick,
-  repoTone,
 } from "@commitscape/ui/sheet";
 import { Section as Part } from "#/components/Boundary";
 import { YouSpace } from "#/components/YouSpace";
 import { monthAnchor } from "#/components/you/days";
-import { WorkDoc } from "#/components/you/WorkDoc";
+import { WorkDoc, WorkHead } from "#/components/you/WorkDoc";
 import { shareMyWork } from "#/functions/work";
 import { signIn } from "#/lib/auth-client";
 import { profileLookupQuery, workQuery } from "#/lib/queries";
@@ -135,22 +133,52 @@ function Proof({
   search: Search;
 }) {
   const gate = useGate(login, search);
+  const { user } = useRouteContext({ from: "__root__" });
+  const visitor = !user;
+  const base = useQuery(workQuery(login, search.from, search.to, null)).data;
+  const ready = base !== undefined && !(gate && visitor);
   return (
     <YouSpace
       title="Proof of Work"
-      actions={<Actions login={login} search={search} self={self} gated={!!gate} />}
+      actions={
+        ready ? <Actions login={login} search={search} self={self} gated={!!gate} /> : undefined
+      }
     >
-      <Section last className="lg:items-start">
-        <div className="flex min-w-0 flex-1 flex-col">
-          <Part fallback={<DocSkeleton />}>
-            <Results login={login} name={name} search={search} />
-          </Part>
+      <Section last className="lg:items-start lg:justify-between">
+        <div className="flex min-w-0 flex-1 flex-col gap-5 lg:max-w-[720px]">
+          <WorkHead
+            name={name}
+            from={search.from}
+            to={search.to}
+            filter={search.filter ?? null}
+            self={!!base && !isWorkGate(base) && base.scope === "self"}
+          />
+          <div className="border-t border-rule pt-5">
+            <Part
+              fallback={<DocSkeleton />}
+              error={(e, retry) => (
+                <SectionState
+                  kind="error"
+                  title="This Proof of Work could not be read"
+                  text={
+                    e.name === "TimeoutError" || !e.message
+                      ? "GitHub stopped answering. Nothing is lost: try again, or pick a shorter period."
+                      : e.message
+                  }
+                  action={{ label: "Try again", onClick: retry }}
+                  minHeight={320}
+                />
+              )}
+            >
+              <Results login={login} name={name} search={search} />
+            </Part>
+          </div>
         </div>
         <aside
           aria-label="What to show"
           className="flex w-full shrink-0 flex-col lg:sticky lg:top-[76px] lg:w-[280px]"
         >
-          <Rail login={login} search={search} self={self} />
+          <Rail login={login} search={search} self={self} visitor={visitor} />
         </aside>
       </Section>
     </YouSpace>
@@ -159,12 +187,29 @@ function Proof({
 
 function DocSkeleton() {
   return (
-    <div aria-busy className="flex flex-col gap-5">
-      <Skel w={90} h={12} />
-      <Skel w="60%" h={30} />
-      <Skel w="45%" h={14} />
-      <Skel h={56} />
-      <SkelRows n={6} avatar={false} />
+    <div aria-busy className="flex flex-col gap-6">
+      <div className="flex flex-wrap gap-x-10 gap-y-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="flex flex-col gap-2">
+            <Skel w={56} h={22} />
+            <Skel w={110} h={8} />
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-col gap-2.5 border-t border-rule pt-4">
+        <Skel h={8} />
+        <Skel w="45%" h={8} />
+      </div>
+      {[0, 1].map((m) => (
+        <div key={m} className="flex flex-col gap-3">
+          <div className="flex items-center justify-between border-b border-rule pb-2">
+            <Skel w={150} h={18} />
+            <Skel w={110} h={10} />
+          </div>
+          <Skel w={230} h={10} />
+          <SkelRows n={3} avatar={false} />
+        </div>
+      ))}
     </div>
   );
 }
@@ -282,7 +327,17 @@ function RailGroup({
   );
 }
 
-function Rail({ login, search, self }: { login: string; search: Search; self: boolean }) {
+function Rail({
+  login,
+  search,
+  self,
+  visitor,
+}: {
+  login: string;
+  search: Search;
+  self: boolean;
+  visitor: boolean;
+}) {
   const navigate = useNavigate({ from: Route.fullPath });
   const [custom, setCustom] = useState(false);
   const preset = custom ? "custom" : presetOf(search);
@@ -336,9 +391,30 @@ function Rail({ login, search, self }: { login: string; search: Search; self: bo
           </RailGroup>
         }
       >
-        <RailRepos login={login} search={search} set={set} self={self} />
+        <RailRepos login={login} search={search} set={set} self={self} visitor={visitor} />
       </Part>
     </div>
+  );
+}
+
+function Plain({ repos }: { repos: { repo: string; note: string }[] }) {
+  return (
+    <RailGroup title="Repositories">
+      <div className="flex flex-col">
+        {repos.map((r) => {
+          const [owner = "", name = r.repo] = r.repo.split("/");
+          return (
+            <div key={r.repo} className="flex h-8 items-center justify-between gap-2">
+              <span className="min-w-0 truncate t-body">
+                <span className="text-ink-3">{owner} / </span>
+                <span className="text-ink">{name}</span>
+              </span>
+              <span className="shrink-0 t-small text-ink-3 tabular-nums">{r.note}</span>
+            </div>
+          );
+        })}
+      </div>
+    </RailGroup>
   );
 }
 
@@ -347,13 +423,24 @@ function RailRepos({
   search,
   set,
   self,
+  visitor,
 }: {
   login: string;
   search: Search;
   set: (change: Partial<Search>) => void;
   self: boolean;
+  visitor: boolean;
 }) {
   const { data: base } = useSuspenseQuery(workQuery(login, search.from, search.to, null));
+  if (isWorkGate(base) && visitor)
+    return (
+      <Plain
+        repos={base.repositories.slice(0, 12).map((r) => ({
+          repo: r.repo,
+          note: many(r.commits, "commit", "commits"),
+        }))}
+      />
+    );
   if (isWorkGate(base))
     return (
       <RailGroup title="Repositories" note="Pick one repository to read just its work.">
@@ -367,7 +454,6 @@ function RailRepos({
               aria-pressed={search.filter === r.repo}
             >
               <span className="flex min-w-0 items-center gap-2 t-body">
-                <Swatch tone={repoTone(r.repo)} />
                 <span
                   className={
                     search.filter === r.repo
@@ -405,6 +491,15 @@ function RailRepos({
     base.items.filter((i) => !off.has(i.repo) && (search.prs !== "only" || i.kind === "pr")),
   );
   const privates = repos.filter((r) => r.private);
+  if (visitor)
+    return repos.length > 0 ? (
+      <Plain
+        repos={repos.map((r) => ({
+          repo: r.repo,
+          note: r.prs > 0 ? `${grouped(r.prs)} merged` : "commits only",
+        }))}
+      />
+    ) : null;
   return (
     <>
       {repos.length > 0 && (
@@ -511,6 +606,17 @@ function Narrowed({ login, name, search }: { login: string; name: string; search
 }
 
 function Gated({ gate }: { gate: WorkGate }) {
+  const about = gate.atLeast ? "at least" : "about";
+  if (!gate.signedIn)
+    return (
+      <SectionState
+        icon={LogIn}
+        title="This period needs your own GitHub allowance"
+        text={`Its ${many(gate.prs, "pull request", "pull requests")} and ${many(gate.commits, "commit", "commits")}${gate.filter ? ` in ${gate.filter}` : ""} take ${about} ${many(gate.requests, "GitHub request", "GitHub requests")}; a visitor gets ${grouped(gate.budget)}. Sign in to use your own, or pick a shorter period.`}
+        action={{ label: "Sign in with GitHub", onClick: () => void signIn(here()) }}
+        minHeight={320}
+      />
+    );
   return (
     <SectionState
       icon={LogIn}
@@ -532,6 +638,7 @@ function Shown({ work, name, search }: { work: Work; name: string; search: Searc
     <WorkDoc
       work={shown}
       name={name}
+      head={false}
       empty={
         <SectionState
           title="Nothing in this period"

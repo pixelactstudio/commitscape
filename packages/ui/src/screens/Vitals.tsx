@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useSuspenseQueries } from "@tanstack/react-query";
 import {
   isGathering,
@@ -23,15 +23,19 @@ import {
 } from "../data";
 import { compact, date, grouped, many, share } from "../format";
 import { screenRoute } from "../route";
-import { Avatar, Badge, Fact, Legend, Swatch, cx } from "../sheet/atoms";
+import { Avatar, Badge, Legend, Swatch, cx } from "../sheet/atoms";
 import { MoreLink, Segmented } from "../sheet/controls";
 import { Col, Hero, Kv, Ledger, RuleV, Rows, Section, SecHead } from "../sheet/layout";
-import { Meter, ShareBar } from "../sheet/marks";
+import { Meter } from "../sheet/marks";
 import { monthLabel, niceMax, useChartWidth } from "../sheet/chart";
 import { Skel, SkelBars, SkelLedger, SkelRows, SectionState } from "../sheet/states";
 import { fill } from "../sheet/tones";
 import { useReload } from "./reload";
 import type { ScreenProps } from "./props";
+import { TipMark, Tooltip } from "../charts/Tip";
+import { BrushNote } from "../charts/Brush";
+import { Donut } from "../charts/Donut";
+import { useZoom } from "../charts/zoom";
 
 const DAY = 86_400;
 
@@ -113,6 +117,19 @@ export function VitalsScreen({ meta, go, route }: ScreenProps) {
   }).data;
   const reload = useReload();
   const { data: v, error } = answer;
+  const series = useMemo(
+    () =>
+      step === "weeks"
+        ? weekly
+          ? lastWeeks(weekly.weeks, meta.anchor)
+          : null
+        : (answer.data?.months ?? []),
+    [step, weekly, meta.anchor, answer.data],
+  );
+  const zoom = useZoom(series ?? []);
+  const recent = step === "weeks" ? 52 : 12;
+  const since =
+    series && series.length > recent ? series[series.length - recent]?.start : undefined;
   if (error || !v)
     return (
       <Section last label="Vitals">
@@ -201,7 +218,10 @@ export function VitalsScreen({ meta, go, route }: ScreenProps) {
               <Segmented
                 label="A bar for each"
                 value={step}
-                onChange={setStep}
+                onChange={(next) => {
+                  zoom.reset();
+                  setStep(next);
+                }}
                 options={[
                   { value: "months", label: "Months" },
                   { value: "weeks", label: "Weeks" },
@@ -212,14 +232,10 @@ export function VitalsScreen({ meta, go, route }: ScreenProps) {
         }
         chart={
           months.some((m) => m.commits > 0) ? (
-            step === "weeks" ? (
-              weekly ? (
-                <TwoLanes months={lastWeeks(weekly.weeks, meta.anchor)} recent={52} />
-              ) : (
-                <SkelBars n={52} h={276} />
-              )
+            series ? (
+              <TwoLanes months={zoom.shown} since={since} onBrush={zoom.zoom} />
             ) : (
-              <TwoLanes months={months} />
+              <SkelBars n={52} h={276} />
             )
           ) : (
             <SectionState
@@ -234,14 +250,26 @@ export function VitalsScreen({ meta, go, route }: ScreenProps) {
             />
           )
         }
-        foot={<MonthFacts months={months} />}
-        footRight={
+        foot={
           months.length > 12 && months.some((m) => m.commits > 0) ? (
             <Legend
               items={[
                 { label: "The last 12 months", colour: "var(--data)" },
-                { label: "The year before", colour: "var(--data-past)" },
+                { label: "Before it", colour: "var(--data-past)" },
               ]}
+            />
+          ) : undefined
+        }
+        footRight={
+          months.some((m) => m.commits > 0) ? (
+            <BrushNote
+              zoomed={zoom.range !== null}
+              range={
+                zoom.range && zoom.shown[0]
+                  ? `${monthLabel(zoom.shown[0].start, true)} – ${monthLabel(zoom.shown.at(-1)?.start ?? zoom.shown[0].start, true)}`
+                  : undefined
+              }
+              onReset={zoom.reset}
             />
           ) : undefined
         }
@@ -282,27 +310,6 @@ function change(now: number, before: number): string {
   return `${Math.abs(d)}% ${d > 0 ? "more" : "fewer"}`;
 }
 
-function MonthFacts({ months }: { months: Vitals["months"] }) {
-  const last = months.at(-2) ?? months.at(-1);
-  const before = months.at(-14);
-  if (!last) return null;
-  const name = new Date(last.start * 1000).toLocaleDateString("en", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-  return (
-    <>
-      <Fact
-        label={name}
-        value={grouped(last.commits)}
-        aux={`commits, ${many(last.people, "person", "people")}`}
-      />
-      {before && <Fact label="A year before" value={grouped(before.commits)} />}
-    </>
-  );
-}
-
 const WEEK = 7 * 86_400;
 
 function lastWeeks(weeks: readonly WeekPoint[], anchor: number): Vitals["months"] {
@@ -312,8 +319,17 @@ function lastWeeks(weeks: readonly WeekPoint[], anchor: number): Vitals["months"
     .map((w) => ({ start: w.start, commits: w.commits, people: w.people }));
 }
 
-function TwoLanes({ months, recent = 12 }: { months: Vitals["months"]; recent?: number }) {
+function TwoLanes({
+  months,
+  since,
+  onBrush,
+}: {
+  months: readonly Vitals["months"][number][];
+  since: number | undefined;
+  onBrush: (from: number, to: number) => void;
+}) {
   const [ref, width] = useChartWidth<HTMLDivElement>();
+  const [drag, setDrag] = useState<{ from: number; to: number; moved: boolean } | null>(null);
   const gx = 34;
   const H = 276;
   const n = Math.max(1, months.length);
@@ -325,8 +341,14 @@ function TwoLanes({ months, recent = 12 }: { months: Vitals["months"]; recent?: 
     { name: "Commits", key: "commits" as const, scale: commits, y0: 26, y1: 158 },
     { name: "People", key: "people" as const, scale: people, y0: 192, y1: 248 },
   ];
-  const from = Math.max(0, n - recent);
+  const found = since === undefined ? -1 : months.findIndex((m) => m.start >= since);
+  const from = since === undefined ? 0 : found < 0 ? n : found;
   const wx = gx + from * step;
+  const indexAt = (clientX: number, svg: SVGSVGElement) =>
+    Math.max(
+      0,
+      Math.min(n - 1, Math.floor((clientX - svg.getBoundingClientRect().left - gx) / step)),
+    );
   const yearOf = (k: number) => new Date((months[k]?.start ?? 0) * 1000).getUTCFullYear();
   const starts = months.map((_, i) => i).filter((i) => i === 0 || yearOf(i) !== yearOf(i - 1));
   const ticks = starts.filter((i, k) => i !== 0 || (starts[k + 1] ?? n) * step >= 64);
@@ -337,9 +359,35 @@ function TwoLanes({ months, recent = 12 }: { months: Vitals["months"]; recent?: 
         height={H}
         role="img"
         aria-label="Commits and people with a commit, each of the last 24 months"
-        className="block overflow-visible"
+        className="block touch-pan-y overflow-visible"
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          const i = indexAt(e.clientX, e.currentTarget);
+          setDrag({ from: i, to: i, moved: false });
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          if (!drag) return;
+          const i = indexAt(e.clientX, e.currentTarget);
+          if (i !== drag.to) setDrag({ from: drag.from, to: i, moved: true });
+        }}
+        onPointerUp={() => {
+          if (drag?.moved && drag.from !== drag.to) onBrush(drag.from, drag.to);
+          setDrag(null);
+        }}
       >
-        {from > 0 && (
+        {drag?.moved && (
+          <rect
+            x={gx + Math.min(drag.from, drag.to) * step}
+            y={8}
+            width={(Math.abs(drag.to - drag.from) + 1) * step}
+            height={242}
+            rx={3}
+            fill="var(--brand-50)"
+            stroke="var(--brand-200)"
+          />
+        )}
+        {from > 0 && from < n && (
           <>
             <rect x={wx} y={8} width={width - wx} height={242} rx={4} fill="var(--brand-50)" />
             <text
@@ -385,17 +433,36 @@ function TwoLanes({ months, recent = 12 }: { months: Vitals["months"]; recent?: 
                 const v = m[L.key];
                 if (v <= 0) return null;
                 return (
-                  <rect
+                  <TipMark
                     key={m.start}
-                    x={gx + i * step + (step - bw) / 2}
-                    y={y(v)}
-                    width={bw}
-                    height={Math.max(1, L.y1 - y(v))}
-                    rx={2}
-                    fill={i >= from ? "var(--data)" : "var(--data-past)"}
+                    label={`${monthLabel(m.start, true)}: ${many(m.commits, "commit", "commits")}, ${many(m.people, "person", "people")}`}
+                    tip={
+                      <Tooltip
+                        title={monthLabel(m.start, true)}
+                        rows={[
+                          {
+                            label: "Commits",
+                            value: grouped(m.commits),
+                            colour: i >= from ? "var(--data)" : "var(--data-past)",
+                          },
+                          {
+                            label: "People",
+                            value: grouped(m.people),
+                            colour: i >= from ? "var(--data)" : "var(--data-past)",
+                          },
+                        ]}
+                      />
+                    }
                   >
-                    <title>{`${monthLabel(m.start, true)}: ${many(m.commits, "commit", "commits")}, ${many(m.people, "person", "people")}`}</title>
-                  </rect>
+                    <rect
+                      x={gx + i * step + (step - bw) / 2}
+                      y={y(v)}
+                      width={bw}
+                      height={Math.max(1, L.y1 - y(v))}
+                      rx={2}
+                      fill={i >= from ? "var(--data)" : "var(--data-past)"}
+                    />
+                  </TipMark>
                 );
               })}
             </g>
@@ -649,35 +716,15 @@ function Holders({ vitals, onRisk }: { vitals: Vitals; onRisk: () => void }) {
       {k.lines === 0 ? (
         <p className="m-0 t-body text-ink-3">No code lines at HEAD.</p>
       ) : (
-        <>
-          <ShareBar
-            parts={HOLD.map((h) => ({
-              value: k[h.key],
-              tone: h.tone,
-              label: `${h.label}: ${grouped(k[h.key])} lines`,
-            }))}
-          />
-          <Rows>
-            {HOLD.map((h) => (
-              <div key={h.key} className="flex h-[31px] items-center gap-3">
-                <span className="flex flex-1 items-center gap-2 t-body text-ink">
-                  <span
-                    aria-hidden
-                    className="size-2 rounded-[2px]"
-                    style={{ background: fill(h.tone) }}
-                  />
-                  {h.label}
-                </span>
-                <span className="w-14 text-end t-body font-medium text-ink tabular-nums">
-                  {compact(k[h.key])}
-                </span>
-                <span className="w-10 text-end t-small text-ink-3 tabular-nums">
-                  {pct(k[h.key], k.lines)}
-                </span>
-              </div>
-            ))}
-          </Rows>
-        </>
+        <Donut
+          label="Code lines by their main owner's Presence"
+          size={112}
+          thick={14}
+          format={compact}
+          figure={pct(k.active, k.lines)}
+          unit="Active"
+          parts={HOLD.map((h) => ({ label: h.label, value: k[h.key], colour: fill(h.tone) }))}
+        />
       )}
     </>
   );

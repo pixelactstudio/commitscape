@@ -1,10 +1,10 @@
 import { Fragment, type ComponentType, type ReactNode } from "react";
 import type { LucideProps } from "lucide-react";
-import { ShareBar, type Part } from "../sheet/marks";
-import { Swatch, cx } from "../sheet/atoms";
+import { cx } from "../sheet/atoms";
+import { Donut } from "../charts/Donut";
 import { Skel } from "../sheet/states";
 import { fill, type Mark } from "../sheet/tones";
-import { compact, grouped, share } from "../format";
+import { compact, grouped } from "../format";
 
 export type ShareItem = {
   key: string;
@@ -14,43 +14,40 @@ export type ShareItem = {
   colour?: string;
 };
 
-/** A composition: one bar in the categories' colours, then a row each with its number and share. */
+/** A composition as a donut beside its legend, a row each with its number and share; what the rows leave of `total` is one more part, Other. */
 export function ShareList({
   items,
   total,
   short = false,
   label,
+  figure,
+  unit,
 }: {
   items: readonly ShareItem[];
   total?: number;
   short?: boolean;
   label: string;
+  figure?: ReactNode;
+  unit?: ReactNode;
 }) {
-  const whole = total ?? items.reduce((s, i) => s + i.value, 0);
-  const parts: Part[] = items.map((i) => ({
+  const sum = items.reduce((s, i) => s + i.value, 0);
+  const whole = total ?? sum;
+  const parts = items.map((i) => ({
+    label: i.label,
     value: i.value,
-    tone: i.tone,
-    colour: i.colour,
-    label: typeof i.label === "string" ? i.label : undefined,
+    colour: i.colour ?? (i.tone ? fill(i.tone) : "var(--color-text-disabled)"),
   }));
+  if (whole > sum) parts.push({ label: "Other", value: whole - sum, colour: fill("mist") });
   return (
-    <div className="flex w-full flex-col gap-4">
-      <ShareBar parts={parts} height={10} />
-      <div role="list" aria-label={label} className="flex flex-col">
-        {items.map((i) => (
-          <div role="listitem" key={i.key} className="flex h-[30px] items-center gap-2">
-            <Swatch tone={i.tone} colour={i.colour ?? (i.tone ? fill(i.tone) : undefined)} />
-            <span className="min-w-0 flex-1 truncate t-body text-ink">{i.label}</span>
-            <span className="w-14 text-end t-body font-medium text-ink tabular-nums">
-              {short ? compact(i.value) : grouped(i.value)}
-            </span>
-            <span className="w-12 text-end t-body text-ink-3 tabular-nums">
-              {share(i.value, whole)}
-            </span>
-          </div>
-        ))}
-      </div>
-    </div>
+    <Donut
+      label={label}
+      parts={parts}
+      size={128}
+      thick={18}
+      figure={figure ?? (short ? compact(whole) : grouped(whole))}
+      unit={unit}
+      format={short ? compact : grouped}
+    />
   );
 }
 
@@ -125,14 +122,12 @@ export function OneLine({
   );
 }
 
-/** A numbered Moment under a chart: its pin, when, what, and a line about it. */
+/** A Moment under a chart: its diamond, when, what, and a line about it. */
 export function MomentItem({
-  n,
   when,
   title,
   about,
 }: {
-  n: number;
   when: string;
   title: ReactNode;
   about?: ReactNode;
@@ -140,9 +135,10 @@ export function MomentItem({
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1">
       <span className="flex items-center gap-2">
-        <span className="inline-grid size-[18px] shrink-0 place-items-center rounded-full border-[1.25px] border-ink text-[10.5px] leading-none font-semibold text-ink">
-          {n}
-        </span>
+        <span
+          aria-hidden
+          className="size-2 shrink-0 rotate-45 rounded-[1.5px] bg-(--color-text-secondary)"
+        />
         <span className="truncate t-small text-ink-3">{when}</span>
       </span>
       <span className="truncate t-body-m text-ink">{title}</span>

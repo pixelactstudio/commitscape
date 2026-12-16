@@ -6,12 +6,13 @@ import {
   BothWork,
   Facing,
   MonthByMonth,
+  VersusHead,
   VersusPeople,
   VersusSkeleton,
   ViewByView,
   YearSideBySide,
 } from "@commitscape/ui";
-import { Button, Section as Sheet, SectionState } from "@commitscape/ui/sheet";
+import { Button, MoreLink, Section as Sheet, SectionState } from "@commitscape/ui/sheet";
 import { Section } from "#/components/Boundary";
 import { PersonPicker, PersonSearch } from "#/components/PersonPicker";
 import { ShareButton } from "#/components/ShareDialog";
@@ -54,8 +55,9 @@ export const Route = createFileRoute("/vs/$a/$b")({
       const versus = versusQuery(params.a, params.b);
       if (kept) await context.queryClient.ensureQueryData(versus).catch(() => undefined);
       else void context.queryClient.prefetchQuery(versus);
+      return { a, b, origin: context.origin ?? "", kept };
     }
-    return { a, b, origin: context.origin ?? "" };
+    return { a, b, origin: context.origin ?? "", kept: false };
   },
   head: ({ params, loaderData }) => ({
     meta: [
@@ -84,7 +86,8 @@ const refusal = (l: Exclude<ProfileLookup, { status: "ok" }>) =>
 
 function VersusPage() {
   const { a, b } = Route.useParams();
-  const { a: left, b: right } = Route.useLoaderData();
+  const { a: left, b: right, kept } = Route.useLoaderData();
+  const { user } = useRouteContext({ from: "__root__" });
   const navigate = useNavigate();
   const put = (side: "a" | "b", login: string) =>
     void navigate({
@@ -150,12 +153,63 @@ function VersusPage() {
       <h1 className="sr-only">
         {left.identity.login} versus {right.identity.login}
       </h1>
-      <Section fallback={<VersusSkeleton />}>
+      <Section
+        fallback={
+          <>
+            <VersusHead
+              a={whoOf(left.identity, user?.login)}
+              b={whoOf(right.identity, user?.login)}
+            />
+            <VersusSkeleton
+              note={
+                kept ? undefined : (
+                  <span className="flex flex-wrap items-baseline gap-x-3">
+                    <span className="t-body-m text-ink">Reading both from GitHub</span>
+                    <span className="t-small text-ink-3">
+                      Up to half a minute the first time; then it is kept.
+                    </span>
+                  </span>
+                )
+              }
+            />
+          </>
+        }
+        error={(e, retry) => (
+          <>
+            <VersusHead
+              a={whoOf(left.identity, user?.login)}
+              b={whoOf(right.identity, user?.login)}
+            />
+            <Sheet last>
+              <div className="flex w-full flex-col items-center gap-2 pb-10">
+                <SectionState
+                  kind="error"
+                  title="This Versus could not be read"
+                  text={
+                    e.name === "TimeoutError" || !e.message
+                      ? "GitHub stopped answering, so there is nothing fair to compare yet."
+                      : e.message
+                  }
+                  action={{ label: "Try again", onClick: retry }}
+                  minHeight={320}
+                />
+                <MoreLink href="/vs">Pick someone else</MoreLink>
+              </div>
+            </Sheet>
+          </>
+        )}
+      >
         <Body />
       </Section>
     </YouSpace>
   );
 }
+
+const whoOf = (identity: Identity, you: string | null | undefined) => ({
+  login: identity.login,
+  name: identity.name ?? identity.login,
+  you: !!you && identity.login.toLowerCase() === you.toLowerCase(),
+});
 
 function useVersus(): VersusFull {
   const { a, b } = Route.useParams();
@@ -170,10 +224,10 @@ function Body() {
   return (
     <>
       <VersusPeople v={v} you={you} />
-      <YearSideBySide v={v} span={span} you={you} />
+      <MonthByMonth v={v} span={span} />
       <ViewByView key={span} v={v} span={span} />
-      <MonthByMonth v={v} span={span} you={you} />
-      <BothWork v={v} you={you} />
+      <YearSideBySide v={v} span={span} you={you} />
+      <BothWork v={v} />
     </>
   );
 }

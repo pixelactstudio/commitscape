@@ -1,4 +1,4 @@
-import type { CoupledRow, MapBlock, Risk } from "@commitscape/data";
+import type { CoupledRow, Risk } from "@commitscape/data";
 import { many, within } from "../format";
 
 export const pct = (n: number): string => {
@@ -8,43 +8,60 @@ export const pct = (n: number): string => {
 
 const nameOf = (path: string) => path.replace(/\/$/, "").split("/").at(-1) ?? path;
 
-/** The Areas the holders' map draws: the top-level folders, the largest opened into the folders inside it while it holds most of the code, largest first. */
-export function areasOf(children: readonly MapBlock[], max = 12): MapBlock[] {
-  let list = children.filter((b) => !b.file && b.lines > 0);
-  const total = list.reduce((n, b) => n + b.lines, 0);
-  for (let step = 0; step < 4; step++) {
-    const big = [...list].sort((a, b) => b.lines - a.lines)[0];
-    if (!big || big.lines < total * 0.4) break;
-    const inner = big.inside.filter((b) => !b.file && b.lines > 0);
-    if (inner.length < 2) break;
-    list = [...list.filter((b) => b !== big), ...inner];
+export type Rect = { x: number; y: number; w: number; h: number };
+
+/** A squarified treemap: each item gets the share of `rect` its value is of the whole, largest first, each rectangle as near a square as the rest allow. */
+export function squarify<T>(
+  items: readonly T[],
+  value: (item: T) => number,
+  rect: Rect,
+): (Rect & { item: T })[] {
+  const list = items.filter((t) => value(t) > 0).sort((a, b) => value(b) - value(a));
+  const total = list.reduce((n, t) => n + value(t), 0);
+  const out: (Rect & { item: T })[] = [];
+  if (total <= 0 || rect.w <= 0 || rect.h <= 0) return out;
+  const scale = (rect.w * rect.h) / total;
+  let r = { ...rect };
+  const area = (t: T) => value(t) * scale;
+  const worst = (row: readonly T[], side: number) => {
+    const sum = row.reduce((n, t) => n + area(t), 0);
+    const max = Math.max(...row.map(area));
+    const min = Math.min(...row.map(area));
+    return Math.max((side * side * max) / (sum * sum), (sum * sum) / (side * side * min));
+  };
+  const lay = (row: readonly T[]) => {
+    const sum = row.reduce((n, t) => n + area(t), 0);
+    if (r.w >= r.h) {
+      const w = sum / r.h;
+      let y = r.y;
+      for (const t of row) {
+        const h = area(t) / w;
+        out.push({ item: t, x: r.x, y, w, h });
+        y += h;
+      }
+      r = { x: r.x + w, y: r.y, w: r.w - w, h: r.h };
+    } else {
+      const h = sum / r.w;
+      let x = r.x;
+      for (const t of row) {
+        const w = area(t) / h;
+        out.push({ item: t, x, y: r.y, w, h });
+        x += w;
+      }
+      r = { x: r.x, y: r.y + h, w: r.w, h: r.h - h };
+    }
+  };
+  let row: T[] = [];
+  for (const t of list) {
+    const side = Math.min(r.w, r.h);
+    if (row.length === 0 || worst([...row, t], side) <= worst(row, side)) row.push(t);
+    else {
+      lay(row);
+      row = [t];
+    }
   }
-  return [...list].sort((a, b) => b.lines - a.lines || a.path.localeCompare(b.path)).slice(0, max);
-}
-
-/** How many Areas go on each of the map's rows: three, then five, then the rest. */
-export function rowsOf(n: number): number[] {
-  if (n <= 0) return [];
-  if (n <= 3) return [n];
-  if (n <= 8) return [3, n - 3];
-  return [3, 5, n - 8];
-}
-
-/** Each row's height: its share of the lines, never under the least a row needs to be read. */
-export function rowHeights(
-  lines: readonly number[],
-  height: number,
-  least = 72,
-  gap = 4,
-): number[] {
-  const room = height - gap * Math.max(0, lines.length - 1);
-  const total = lines.reduce((n, v) => n + v, 0) || 1;
-  const raw = lines.map((v) => Math.max(least, (room * v) / total));
-  const over = raw.reduce((n, v) => n + v, 0) - room;
-  if (over <= 0) return raw;
-  const give = raw.map((v) => Math.max(0, v - least));
-  const spare = give.reduce((n, v) => n + v, 0) || 1;
-  return raw.map((v, i) => v - (over * (give[i] ?? 0)) / spare);
+  if (row.length > 0) lay(row);
+  return out;
 }
 
 export type ArcGroup = { key: string; label: string; files: string[] };
@@ -92,36 +109,53 @@ export function arcsOf(
   return { groups, arcs };
 }
 
-export const CHAR = 7;
+export type Coupled = "folder" | "across" | "test";
 
-const STEP = 30;
-const GAP = 44;
-
-/** Where the arc chart puts each file and each folder's bracket: a folder takes the room its files or its name need, whichever is wider, and the whole is scaled to the width, never more than 1.6 times. */
-export function arcLayout(
-  groups: readonly ArcGroup[],
-  width: number,
-): {
-  files: { path: string; x: number }[];
-  spans: { g: ArcGroup; x0: number; x1: number; room: number }[];
-  scale: number;
-} {
-  const files: { path: string; x: number }[] = [];
-  const spans: { g: ArcGroup; x0: number; x1: number; room: number }[] = [];
-  let x = 0;
-  for (const g of groups) {
-    const need = Math.max((g.files.length - 1) * STEP, g.label.length * CHAR - 18);
-    const inner = (g.files.length - 1) * STEP;
-    const start = x + (need - inner) / 2;
-    g.files.forEach((f, i) => files.push({ path: f, x: start + i * STEP }));
-    spans.push({ g, x0: start, x1: start + inner, room: need + 18 });
-    x += need + GAP;
-  }
-  const end = Math.max(1, x - GAP);
-  return { files, spans, scale: Math.min(1.6, width / end) };
+/** What ties a pair: a test and its source, two files in one folder, or two folders nothing in the code ties together. */
+export function pairKind(c: CoupledRow): Coupled {
+  return c.kind === "test_with_source" ? "test" : c.cross_folder ? "across" : "folder";
 }
 
-const CHURN_STEPS = [1, 2, 5, 10, 20, 40, 60, 100, 150, 200, 300, 500, 1000, 2000, 5000];
+/** How many commits of the Window touched a file, read back from a pair it is in. */
+export function commitsOf(path: string, pairs: readonly CoupledRow[]): number | null {
+  for (const c of pairs) {
+    if (c.first === path && c.second_given_first > 0)
+      return Math.round(c.together / c.second_given_first);
+    if (c.second === path && c.first_given_second > 0)
+      return Math.round(c.together / c.first_given_second);
+  }
+  return null;
+}
+
+export type NetRow = { key: string; label: string; side: 0 | 1; y: number; file: boolean };
+
+/** The coupling network's two columns: each folder goes to the side with fewer rows so far, its name over its files, a row each. */
+export function networkOf(
+  groups: readonly ArcGroup[],
+  row = 22,
+  gap = 10,
+): { rows: NetRow[]; height: number } {
+  const used: [number, number] = [0, 0];
+  const rows: NetRow[] = [];
+  for (const g of groups) {
+    const side: 0 | 1 = used[1] < used[0] ? 1 : 0;
+    let y = used[side] + (used[side] > 0 ? gap : 0);
+    rows.push({ key: g.key, label: g.label, side, y, file: false });
+    for (const f of g.files) {
+      y += row;
+      rows.push({ key: f, label: f.split("/").at(-1) ?? f, side, y, file: true });
+    }
+    used[side] = y + row;
+  }
+  return { rows, height: Math.max(...used) };
+}
+
+const CHURN_STEPS = [1, 2, 5, 10, 20, 40, 80, 100, 150, 200, 300, 500, 1000, 2000, 5000];
+
+/** The top of the churn scale: the first round step above the busiest file. */
+export function churnTop(max: number): number {
+  return CHURN_STEPS.find((s) => s >= max * 1.05) ?? Math.ceil(max * 1.12);
+}
 
 /** The churn scale's ticks under its top, on a square-root axis, kept apart by at least `gap` pixels. */
 export function churnTicks(top: number, height: number, gap = 16): number[] {
@@ -150,22 +184,33 @@ export type Box = { x: number; y: number; w: number; h: number };
 const overlaps = (a: Box, b: Box) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-/** Where each dot's label goes: right of it, else left, else nowhere, never over another label or out of the plot. */
-export function placeLabels(
+export type Placed = { side: "right" | "left"; dy: number } | null;
+
+const LIFTS = [0, -18, 18, -34, 34];
+
+/** Where each dot's label goes: beside it on the right, else on the left, else lifted up or down with a leader back to the dot; never over another label or dot, nor out of the plot. */
+export function placeLeaders(
   dots: readonly { x: number; y: number; r: number; w: number }[],
   bounds: Box,
-  taken: Box[] = [],
-): ("right" | "left" | null)[] {
-  const placed: Box[] = [...taken];
+): Placed[] {
+  const placed: Box[] = dots.map((d) => ({ x: d.x - d.r, y: d.y - d.r, w: d.r * 2, h: d.r * 2 }));
   return dots.map((d) => {
-    for (const side of ["right", "left"] as const) {
-      const x = side === "right" ? d.x + d.r + 5 : d.x - d.r - 5 - d.w;
-      const box = { x, y: d.y - 8, w: d.w, h: 16 };
-      if (box.x < bounds.x || box.x + box.w > bounds.x + bounds.w || box.y < bounds.y) continue;
-      if (placed.some((p) => overlaps(p, box))) continue;
-      placed.push(box);
-      return side;
-    }
+    for (const dy of LIFTS)
+      for (const side of ["right", "left"] as const) {
+        const gap = dy === 0 ? 5 : 14;
+        const x = side === "right" ? d.x + d.r + gap : d.x - d.r - gap - d.w;
+        const box = { x, y: d.y + dy - 8, w: d.w, h: 16 };
+        if (
+          box.x < bounds.x ||
+          box.x + box.w > bounds.x + bounds.w ||
+          box.y < bounds.y ||
+          box.y + box.h > bounds.y + bounds.h
+        )
+          continue;
+        if (placed.some((p) => overlaps(p, box))) continue;
+        placed.push(box);
+        return { side, dy };
+      }
     return null;
   });
 }

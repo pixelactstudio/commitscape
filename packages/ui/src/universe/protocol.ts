@@ -83,7 +83,7 @@ export type Ask =
   | { type: "lookup"; id: number; kind: "file" | "folder"; path: string }
   | { type: "home"; id: number; rank: number };
 
-export type FileAnswer = FileFacts & { path: string; name: string };
+export type FileAnswer = FileFacts & { path: string; name: string; seen: number | null };
 
 export type Place = {
   folder: number;
@@ -99,6 +99,7 @@ export type FolderAnswer = FolderFacts & Place;
 export type Told =
   | { type: "ready"; summary: Summary; ms: number }
   | { type: "failed"; message: string }
+  | { type: "read" }
   | { type: "names" }
   | { type: "answer"; id: number; value: unknown };
 

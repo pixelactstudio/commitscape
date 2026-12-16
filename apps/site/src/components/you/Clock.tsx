@@ -1,5 +1,6 @@
 import type { Profile } from "@commitscape/data";
-import { Fact, heatFill, SectionState, useChartWidth } from "@commitscape/ui/sheet";
+import { Tooltip, useChartTip } from "@commitscape/ui";
+import { Fact, heatCap, heatFill, SectionState, useChartWidth } from "@commitscape/ui/sheet";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -11,6 +12,25 @@ const share = (part: number, whole: number) =>
 export function CommitClock({ clock, failed }: { clock: Profile["clock"]; failed: boolean }) {
   const [ref, width] = useChartWidth<HTMLDivElement>(560);
   const week = clock?.week && clock.week.length === 7 ? clock.week : null;
+  const hover = useChartTip(
+    7 * 24,
+    (i) => {
+      const n = week?.[Math.floor(i / 24)]?.[i % 24] ?? 0;
+      return (
+        <Tooltip
+          title={`${WEEKDAYS[Math.floor(i / 24)]}, ${pad(i % 24)}`}
+          rows={[
+            {
+              label: "Commits",
+              value: String(n),
+              colour: heatFill(Math.max(1, n), heatCap(week?.flat() ?? [])),
+            },
+          ]}
+        />
+      );
+    },
+    { across: 1, down: 24 },
+  );
   if (!clock || clock.sampled === 0 || !week)
     return failed ? (
       <SectionState
@@ -32,7 +52,7 @@ export function CommitClock({ clock, failed }: { clock: Profile["clock"]; failed
   const rowH = Math.min(20, cell);
   const top = 18;
   const height = top + 7 * rowH + 6 * 3;
-  const max = Math.max(1, ...week.flat());
+  const max = heatCap(week.flat());
   let peak = { d: 0, h: 0, n: -1 };
   week.forEach((row, d) => row.forEach((n, h) => n > peak.n && (peak = { d, h, n })));
   const all = week.flat().reduce((a, b) => a + b, 0);
@@ -44,9 +64,10 @@ export function CommitClock({ clock, failed }: { clock: Profile["clock"]; failed
         <svg
           width={width}
           height={height}
-          role="img"
-          aria-label={`Most commits on ${WEEKDAYS[peak.d]}s at ${pad(peak.h)}`}
-          className="block"
+          role="group"
+          aria-label={`Most commits on ${WEEKDAYS[peak.d]}s at ${pad(peak.h)}. Use the arrow keys to read each hour.`}
+          className="focus-ring block rounded-sm"
+          {...hover.chart}
         >
           {[0, 6, 12, 18].map((h) => (
             <text key={h} x={gutter + h * step} y={10} className="t-tick" fill="var(--chart-tick)">
@@ -72,9 +93,10 @@ export function CommitClock({ clock, failed }: { clock: Profile["clock"]; failed
                   height={rowH}
                   rx={2.5}
                   fill={heatFill(n, max)}
-                >
-                  <title>{`${WEEKDAYS[d]}, ${pad(h)}: ${n} ${n === 1 ? "commit" : "commits"}`}</title>
-                </rect>
+                  stroke={hover.at === d * 24 + h ? "var(--color-text-primary)" : undefined}
+                  strokeWidth={1.5}
+                  {...hover.mark(d * 24 + h)}
+                />
               ))}
             </g>
           ))}
@@ -87,6 +109,7 @@ export function CommitClock({ clock, failed }: { clock: Profile["clock"]; failed
             fill="none"
             stroke="var(--color-text-primary)"
             strokeWidth={1.5}
+            pointerEvents="none"
           />
         </svg>
       </div>

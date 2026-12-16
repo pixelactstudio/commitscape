@@ -33,6 +33,9 @@ import { Meter, Spark } from "../sheet/marks";
 import { SectionState, Skel, SkelBars, SkelLedger, SkelRows } from "../sheet/states";
 import { langColour, roleTone, type Mark } from "../sheet/tones";
 import { Columns, type Column } from "../story/Columns";
+import { useZoom } from "../charts/zoom";
+import { BrushNote } from "../charts/Brush";
+import { Tooltip } from "../charts/Tip";
 import { useIsYou, useRepo } from "../story/context";
 import { pickMoments } from "../story/moments";
 import {
@@ -326,13 +329,25 @@ function History({
       : measure;
   const value = (m: Month) =>
     shown === "commits" ? m.commits : shown === "people" ? m.people : (m.lines ?? 0);
-  const cols: Column[] = months.map((m) => ({
-    start: m.start,
-    value: value(m),
-    inWindow: windowFrom === null || nextMonth(m.start) > windowFrom,
-    title: `${monthWords(m.start)}: ${grouped(value(m))} ${shown === "commits" ? "commits" : shown === "people" ? "people" : "code lines"}`,
-  }));
+  const zoom = useZoom(months);
+  const cols: Column[] = zoom.shown.map((m) => {
+    const inWindow = windowFrom === null || nextMonth(m.start) > windowFrom;
+    return {
+      start: m.start,
+      value: value(m),
+      inWindow,
+      colour: inWindow ? undefined : "var(--brand-200)",
+    };
+  });
+  const unitWord = shown === "commits" ? "Commits" : shown === "people" ? "People" : "Code lines";
   const moments = pickMoments(history?.timeline ?? o.timeline);
+  const named = new Set(
+    [...moments]
+      .sort((a, b) => b.size - a.size || a.time - b.time)
+      .slice(0, 3)
+      .map((m) => `${m.time}:${m.title}`),
+  );
+
   const lines = linesIn(o);
   const releasesIn = o.timeline.filter((m) => m.kind === "release").length;
   const before = o.before;
@@ -424,8 +439,41 @@ function History({
             <Columns
               cols={cols}
               label={`History: ${shown} a month since the first commit`}
-              pins={moments.map((m, i) => ({ at: m.time, label: i + 1 }))}
+              marks={moments.map((m) => ({
+                at: m.time,
+                label: named.has(`${m.time}:${m.title}`) ? m.title : undefined,
+                colour: "var(--color-text-secondary)",
+              }))}
               windowBand={windowed}
+              onBrush={zoom.zoom}
+              tip={(c, i) => {
+                const m = zoom.shown[i];
+                if (!m) return null;
+                const here = moments.filter(
+                  (x) => x.time >= m.start && x.time < nextMonth(m.start),
+                );
+                return (
+                  <Tooltip
+                    title={monthWords(m.start)}
+                    rows={[
+                      {
+                        label: unitWord,
+                        value: grouped(value(m)),
+                        colour: c.colour ?? "var(--data)",
+                      },
+                      ...(shown !== "people" && m.people > 0
+                        ? [{ label: "People", value: grouped(m.people), shape: "none" as const }]
+                        : []),
+                      ...here.slice(0, 2).map((x) => ({
+                        label: x.title,
+                        value: "",
+                        colour: "var(--color-text-secondary)",
+                        shape: "diamond" as const,
+                      })),
+                    ]}
+                  />
+                );
+              }}
             />
           ) : (
             <SectionState
@@ -456,14 +504,25 @@ function History({
           </>
         }
         footRight={
-          windowed ? (
-            <Legend
-              items={[
-                { label: "The Window", tone: "brand" },
-                { label: "Before it", colour: "var(--data-past)" },
-              ]}
+          <>
+            {windowed && zoom.range === null && (
+              <Legend
+                items={[
+                  { label: "The Window", tone: "brand" },
+                  { label: "Before it", colour: "var(--brand-200)" },
+                ]}
+              />
+            )}
+            <BrushNote
+              zoomed={zoom.range !== null}
+              range={
+                zoom.range && zoom.shown[0]
+                  ? `${monthWords(zoom.shown[0].start)} – ${monthWords(zoom.shown.at(-1)?.start ?? zoom.shown[0].start)}`
+                  : undefined
+              }
+              onReset={zoom.reset}
             />
-          ) : undefined
+          </>
         }
       />
       {moments.length > 0 && (
@@ -472,10 +531,9 @@ function History({
             aria-label="Moments"
             className="grid grid-cols-2 gap-5 px-4 pb-8 sm:grid-cols-3 sm:px-sheet-pad lg:flex lg:gap-5"
           >
-            {moments.map((m, i) => (
+            {moments.map((m) => (
               <MomentItem
                 key={`${m.time}-${m.title}`}
-                n={i + 1}
                 when={m.when}
                 title={m.title}
                 about={m.about}
@@ -845,7 +903,13 @@ function Languages({ o }: { o: Plus }) {
           minHeight={120}
         />
       ) : (
-        <ShareList items={items} total={total} short label="Languages by code lines" />
+        <ShareList
+          items={items}
+          total={total}
+          short
+          label="Languages by code lines"
+          unit="code lines"
+        />
       )}
     </div>
   );
@@ -899,7 +963,7 @@ function Roles({
         <SectionState title="No files at HEAD" minHeight={120} />
       ) : (
         <>
-          <ShareList items={items} total={total} label="Files by Role" />
+          <ShareList items={items} total={total} label="Files by Role" unit="files" />
           {generated > 0 && (
             <span className="t-small text-ink-3">
               {grouped(generated)} generated, vendored or binary files are counted apart.

@@ -1,4 +1,6 @@
-import { heatFill, HeatScale } from "../sheet/chart";
+import { heatCap, heatFill, HeatScale } from "../sheet/chart";
+import { useChartTip } from "../charts/tip";
+import { Tooltip } from "../charts/Tip";
 import { useChartWidth } from "../sheet/chart";
 import { grouped, share } from "../format";
 import { WEEKDAYS } from "./time";
@@ -45,6 +47,20 @@ export function WeekGrid({
     }),
   );
   const low = Math.min(...week.flatMap((h) => h.filter((n) => n > 0)), max);
+  const cap = heatCap(week.flat());
+  const hover = useChartTip(
+    7 * 24,
+    (i) => {
+      const n = week[Math.floor(i / 24)]?.[i % 24] ?? 0;
+      return (
+        <Tooltip
+          title={`${WEEKDAYS[Math.floor(i / 24)]} ${String(i % 24).padStart(2, "0")}:00`}
+          rows={[{ label: "Commits", value: grouped(n), colour: heatFill(Math.max(1, n), cap) }]}
+        />
+      );
+    },
+    { across: 1, down: 24 },
+  );
   const sum = (from: number, to: number) =>
     week.reduce((s, hours) => s + hours.slice(from, to).reduce((a, b) => a + b, 0), 0);
   const gridW = 24 * size + 23 * gap;
@@ -52,7 +68,14 @@ export function WeekGrid({
   return (
     <div className="flex w-full flex-col gap-3">
       <div ref={ref} className="w-full">
-        <svg width={gutter + gridW} height={h} role="img" aria-label={label} className="block">
+        <svg
+          width={gutter + gridW}
+          height={h}
+          role="group"
+          aria-label={`${label}. Use the arrow keys to read each hour.`}
+          className="focus-ring block rounded-sm"
+          {...hover.chart}
+        >
           {[0, 3, 6, 9, 12, 15, 18, 21].map((hr) => (
             <text
               key={hr}
@@ -83,10 +106,11 @@ export function WeekGrid({
                   width={size}
                   height={rowH}
                   rx={Math.min(4, size / 5)}
-                  fill={heatFill(n, max)}
-                >
-                  <title>{`${WEEKDAYS[d]} ${String(hr).padStart(2, "0")}:00 · ${grouped(n)} ${n === 1 ? "commit" : "commits"}`}</title>
-                </rect>
+                  fill={heatFill(n, cap)}
+                  stroke={hover.at === d * 24 + hr ? "var(--color-text-primary)" : undefined}
+                  strokeWidth={1.5}
+                  {...hover.mark(d * 24 + hr)}
+                />
               ))}
             </g>
           ))}
@@ -131,7 +155,7 @@ export function WeekGrid({
         <span className="flex items-center gap-4">
           <HeatScale
             low={grouped(low)}
-            high={`${grouped(max)} ${max === 1 ? "commit" : "commits"} in an hour`}
+            high={`${grouped(cap)}${cap < max ? "+" : ""} ${cap === 1 && cap === max ? "commit" : "commits"} in an hour`}
           />
           <span className="inline-flex items-center gap-1.5 t-small text-ink-3">
             <span
