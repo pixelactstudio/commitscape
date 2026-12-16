@@ -18,5 +18,3 @@ export const app = (path: string): string => `${APP_URL}${path}`;
 export const SIGN_IN = app("/sign-in");
 
 export const SOURCE = "https://github.com/pixelactstudio/commitscape";
-
-export const THEME_KEY = "commitscape-theme";

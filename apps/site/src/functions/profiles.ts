@@ -73,11 +73,9 @@ export const getYouWindow = createServerFn({ method: "GET" })
     const profile = await readProfile(profileDeps(), viewer, data.login);
     const token = await viewer.token().catch(() => null);
     const github = profileDeps().github;
-    const fallback = github.token ?? null;
-    const used = token ?? fallback;
     return youWindowOf(
       profile,
       data.span,
-      used ? { api: github.api, token: used, fetcher: github.fetcher } : null,
+      token ? { api: github.api, token, fetcher: github.fetcher } : null,
     );
   });

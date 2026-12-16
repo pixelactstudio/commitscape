@@ -170,3 +170,10 @@ export function nextAchievements(
     .filter((p): p is Progress => p !== null && p.goal > 0)
     .sort((a, b) => b.value / b.goal - a.value / a.goal);
 }
+
+/** A heat level from 1 to 5 for each count, cut at the 20th, 40th, 60th and 80th percentiles of the person's own days with work, so most active days show clearly and one huge day dims none; 0 for no work. */
+export function heatLevels(values: readonly number[]): (n: number) => number {
+  const on = values.filter((v) => v > 0).sort((a, b) => a - b);
+  const cuts = [0.2, 0.4, 0.6, 0.8].map((q) => on[Math.floor((on.length - 1) * q)] ?? 0);
+  return (n) => (n <= 0 ? 0 : 1 + cuts.filter((c) => n > c).length);
+}

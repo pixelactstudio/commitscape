@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from "react";
-import { Check, CircleAlert, Inbox, type LucideProps } from "lucide-react";
+import { Check, CircleAlert, Inbox, Lock, TriangleAlert, type LucideProps } from "lucide-react";
 import { Button } from "./controls";
 import { cx } from "./atoms";
 
@@ -13,6 +13,7 @@ export function SectionState({
   text,
   action,
   minHeight = 160,
+  fill = false,
 }: {
   kind?: StateKind;
   icon?: ComponentType<LucideProps>;
@@ -20,6 +21,7 @@ export function SectionState({
   text?: ReactNode;
   action?: { label: string; onClick?: () => void; href?: string };
   minHeight?: number;
+  fill?: boolean;
 }) {
   const Icon = icon ?? (kind === "clear" ? Check : kind === "error" ? CircleAlert : Inbox);
   const tile =
@@ -31,7 +33,10 @@ export function SectionState({
   return (
     <div
       role={kind === "error" ? "alert" : "status"}
-      className="flex w-full flex-col items-center justify-center gap-3 py-6"
+      className={cx(
+        "flex w-full flex-col items-center justify-center gap-3 py-6",
+        fill && "flex-1 self-stretch",
+      )}
       style={{ minHeight }}
     >
       <span className={cx("grid size-10 place-items-center rounded-[10px]", tile)}>
@@ -51,6 +56,47 @@ export function SectionState({
           {action?.label ?? "Try again"}
         </Button>
       )}
+    </div>
+  );
+}
+
+/** A section that cannot be read just now, at the section's own height. Sign-in: one quiet "Needs sign-in" line, while the page's banner holds the one Sign in again. Error: what failed, with Try again. */
+export function LineState({
+  kind = "sign-in",
+  text,
+  onRetry,
+  minHeight = 160,
+}: {
+  kind?: "sign-in" | "error";
+  text?: ReactNode;
+  onRetry?: () => void;
+  minHeight?: number;
+}) {
+  if (kind === "sign-in")
+    return (
+      <div
+        role="status"
+        className="flex w-full flex-1 items-center justify-center gap-2 rounded-lg bg-sunken t-body text-ink-3"
+        style={{ minHeight }}
+      >
+        <Lock size={14} aria-hidden />
+        {text ?? "Needs sign-in"}
+      </div>
+    );
+  return (
+    <div
+      role="alert"
+      className="flex w-full items-center gap-2 rounded-lg bg-presence-gone-bg px-3 py-2.5 t-body text-ink-2"
+    >
+      <TriangleAlert size={14} aria-hidden className="shrink-0 text-presence-gone-ink" />
+      <span className="min-w-0 flex-1">{text}</span>
+      <button
+        type="button"
+        onClick={onRetry ?? (() => window.location.reload())}
+        className="plain-button focus-ring t-body-m text-ink underline-offset-2 hover:underline"
+      >
+        Try again
+      </button>
     </div>
   );
 }

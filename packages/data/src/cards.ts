@@ -17,7 +17,12 @@ export type CardKind =
   | "preview"
   | "versus"
   | "archetype"
-  | "achievement";
+  | "achievement"
+  | "repo-activity"
+  | "badge-status"
+  | "badge-bus-factor"
+  | "badge-maintainers"
+  | "badge-last-release";
 
 export type ProfileCardData = {
   identity: Pick<Identity, "login" | "name">;
@@ -75,6 +80,16 @@ export type RepoCardStats = {
   maintainers: number | null;
   busFactor: number | null;
   commits30d: number | null;
+};
+
+export type RepoActivityData = {
+  repo: HallOfFameData["repo"];
+  months: { start: number; commits: number; merged: number | null }[];
+  commits: number;
+  merged: number | null;
+  issues: { answered: number; asked: number } | null;
+  people: { login: string | null; name: string; commits: number }[];
+  busFactor: number | null;
 };
 
 export type CardImages = Record<string, string>;

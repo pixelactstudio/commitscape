@@ -9,11 +9,14 @@ import {
 import { MousePointerClick } from "lucide-react";
 import { Face } from "../components/Face";
 import { ICON } from "../design/tokens";
-import { TipContext, type Show } from "./tip";
+import { Swatch } from "../sheet/atoms";
+import type { Mark } from "../sheet/tones";
+import { TipContext, useTip, type Show } from "./tip";
 
 type Tip = { x: number; y: number; content: ReactNode } | null;
 
-const GAP = 14;
+export const TIP_GAP = 14;
+const GAP = TIP_GAP;
 const EDGE = 8;
 
 /** Holds the one tooltip every chart on the page shares: it follows the pointer and flips to stay inside the window. */
@@ -49,7 +52,9 @@ export function TipLayer({ children }: { children: ReactNode }) {
       top: Math.max(EDGE, below ? tip.y + GAP : tip.y - GAP - height),
     });
   }, [tip]);
-  const card = isValidElement(tip?.content) && tip?.content.type === TipCard;
+  const card =
+    isValidElement(tip?.content) &&
+    (tip?.content.type === TipCard || tip?.content.type === Tooltip);
   return (
     <TipContext.Provider value={{ show, hide }}>
       {children}
@@ -57,7 +62,7 @@ export function TipLayer({ children }: { children: ReactNode }) {
         <div
           ref={box}
           role="tooltip"
-          className={`pointer-events-none fixed z-(--z-toast) w-max max-w-72 rounded-lg border border-line bg-raised text-sm break-words text-primary shadow-lg [&_.note]:text-secondary ${card ? "" : "px-3 py-2.5 [&>strong]:mb-0.5 [&>strong]:block [&>strong]:font-semibold"}`}
+          className={`pointer-events-none fixed z-(--z-toast) w-max max-w-80 rounded-[10px] border border-rule-strong bg-raised text-sm break-words text-primary shadow-lg [&_.note]:text-secondary ${card ? "" : "px-3 py-2.5 [&>strong]:mb-0.5 [&>strong]:block [&>strong]:font-semibold"}`}
           style={{
             left: at?.left ?? tip.x + GAP,
             top: at?.top ?? tip.y + GAP,
@@ -168,5 +173,92 @@ export function TipCard({
         <div className="h-2.5" />
       )}
     </div>
+  );
+}
+
+export type TooltipRow = {
+  label: ReactNode;
+  value: ReactNode;
+  tone?: Mark;
+  colour?: string;
+  shape?: "square" | "dot" | "ring" | "diamond" | "hollow" | "line" | "dashed" | "none";
+  context?: ReactNode;
+};
+
+/** The one Tooltip every chart shows: the hovered period or item, one to five rows each with its series' swatch, and what a click does. */
+export function Tooltip({
+  title,
+  rows = [],
+  hint,
+}: {
+  title: ReactNode;
+  rows?: readonly TooltipRow[];
+  hint?: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-[200px] flex-col gap-2 px-3 pt-2.5 pb-[11px]">
+      <span className="t-small-m text-ink">{title}</span>
+      {rows.length > 0 && (
+        <div className="flex flex-col gap-1">
+          {rows.map((r, i) => (
+            <div key={i} className="flex h-5 items-center gap-2">
+              {r.shape === "none" ? (
+                <span aria-hidden className="w-2 flex-none" />
+              ) : (
+                <Swatch tone={r.tone} colour={r.colour} shape={r.shape ?? "square"} />
+              )}
+              <span className="min-w-0 flex-1 truncate t-small text-ink-2">{r.label}</span>
+              <span className="t-small-m text-ink tabular-nums">{r.value}</span>
+              {r.context && <span className="t-small text-ink-3 tabular-nums">{r.context}</span>}
+            </div>
+          ))}
+        </div>
+      )}
+      {hint && (
+        <div className="flex items-center gap-1.5 border-t border-rule pt-2 t-micro text-ink-3">
+          <MousePointerClick size={12} aria-hidden />
+          {hint}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One mark of a chart that shows its Tooltip on hover and when it has keyboard focus; `label` is what a screen reader hears. */
+export function TipMark({
+  tip,
+  label,
+  onClick,
+  className,
+  children,
+}: {
+  tip: ReactNode;
+  label: string;
+  onClick?: () => void;
+  className?: string;
+  children: ReactNode;
+}) {
+  const t = useTip()(tip);
+  return (
+    <g
+      tabIndex={0}
+      role={onClick ? "button" : "img"}
+      aria-label={label}
+      onClick={onClick}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
+      className={`outline-none focus-visible:opacity-80 ${className ?? ""}`}
+      {...t}
+    >
+      {children}
+    </g>
   );
 }

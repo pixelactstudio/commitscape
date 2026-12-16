@@ -49,8 +49,9 @@ jobs:
       - uses: pixelactstudio/commitscape/actions/deps@v1
 ```
 
-The action checks out the default branch itself, so it needs no checkout
-step before it. The same list is in the job summary of every run.
+The action checks out the default branch itself, with its whole history so
+the manifests' history counts, and needs no checkout step before it. The
+same list is in the job summary of every run.
 
 ## Inputs
 
@@ -62,12 +63,14 @@ step before it. The same list is in the job summary of every run.
 | `fail-on` | | Fails the job, after the issue is written, when any dependency is at this priority or above: `act` or `plan` |
 | `token` | `${{ github.token }}` | Reads the dependencies' repositories and writes the issue; it needs `issues: write` |
 | `binary` | | A `commitscape` binary to run instead of the npm package, kept outside the workspace (in `runner.temp`, say), which the action's checkout cleans |
+| `issue` | `true` | Whether to write the issue; with `false` the watch goes to the job summary only |
 
 ## Outputs
 
 | Output | What it is |
 |---|---|
 | `flagged` | `true` when any dependency is to act on or plan for |
+| `count` | How many dependencies are to act on or plan for |
 | `issue` | The number of the issue written, empty when none was |
 
 ## Try it first

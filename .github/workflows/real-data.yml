@@ -2,8 +2,11 @@ name: Real data
 
 on:
   push:
-    branches: ["analytics/**", "feat/**"]
+    branches: [main, "analytics/**", "feat/**"]
   pull_request:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
 
 concurrency:
   group: real-data-${{ github.ref }}
@@ -47,7 +50,7 @@ jobs:
           --name hexyl --repo "$RUNNER_TEMP/hexyl"
           --binary target/release/commitscape --out "$RUNNER_TEMP/answers"
           --cache "$RUNNER_TEMP/cache" --anchor "$ANCHOR" --rows "$RUNNER_TEMP/rows.jsonl"
-          --lines --deps
+          --lines --deps --surviving
 
       - name: Check react against git
         if: always()

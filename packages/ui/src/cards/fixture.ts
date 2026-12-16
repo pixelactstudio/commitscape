@@ -3,6 +3,7 @@ import type {
   ArchetypeCardData,
   HallOfFameData,
   ProfileCardData,
+  RepoActivityData,
   StandingCardData,
   VersusCardData,
 } from "@commitscape/data";
@@ -199,4 +200,24 @@ export const ACHIEVEMENT: AchievementCardData = {
     at: "2024-03-02",
     detail: "facebook/react#28411",
   },
+};
+
+const MONTH_STARTS = Array.from({ length: 12 }, (_, i) => Date.UTC(2025, i, 1) / 1000);
+
+export const ACTIVITY: RepoActivityData = {
+  repo: HALL.repo,
+  months: MONTH_STARTS.map((start, i) => ({
+    start,
+    commits: 20 + ((i * 37) % 60),
+    merged: 5 + ((i * 11) % 14),
+  })),
+  commits: MONTH_STARTS.reduce((n, _, i) => n + 20 + ((i * 37) % 60), 0),
+  merged: MONTH_STARTS.reduce((n, _, i) => n + 5 + ((i * 11) % 14), 0),
+  issues: { answered: 87, asked: 100 },
+  people: HALL.people.slice(0, 6).map((p) => ({
+    login: p.login,
+    name: p.name,
+    commits: p.commits ?? 0,
+  })),
+  busFactor: 2,
 };

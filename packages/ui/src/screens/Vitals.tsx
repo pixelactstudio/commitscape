@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useSuspenseQueries } from "@tanstack/react-query";
 import {
   isGathering,
@@ -6,11 +6,13 @@ import {
   type Affiliation,
   type People,
   type PersonRef,
+  type Places,
   type Releases,
   type Responses,
   type Vitals,
   type WeekPoint,
 } from "@commitscape/data";
+import { ChevronDown } from "lucide-react";
 import { useLogin } from "../components/login";
 import {
   dataQuery,
@@ -23,15 +25,21 @@ import {
 } from "../data";
 import { compact, date, grouped, many, share } from "../format";
 import { screenRoute } from "../route";
-import { Avatar, Badge, Fact, Legend, Swatch, cx } from "../sheet/atoms";
+import { Avatar, Badge, Legend, Swatch, cx } from "../sheet/atoms";
 import { MoreLink, Segmented } from "../sheet/controls";
 import { Col, Hero, Kv, Ledger, RuleV, Rows, Section, SecHead } from "../sheet/layout";
-import { Meter, ShareBar } from "../sheet/marks";
+import { Meter } from "../sheet/marks";
 import { monthLabel, niceMax, useChartWidth } from "../sheet/chart";
 import { Skel, SkelBars, SkelLedger, SkelRows, SectionState } from "../sheet/states";
 import { fill } from "../sheet/tones";
+import { PlacesBlock } from "../signals/PlacesBlock";
+import { SignalsSection } from "../signals/SignalsSection";
 import { useReload } from "./reload";
-import type { ScreenProps } from "./props";
+import { openers, type ScreenProps } from "./props";
+import { TipMark, Tooltip } from "../charts/Tip";
+import { Brush, BrushNote } from "../charts/Brush";
+import { Donut } from "../charts/Donut";
+import { useZoom } from "../charts/zoom";
 
 const DAY = 86_400;
 
@@ -113,6 +121,19 @@ export function VitalsScreen({ meta, go, route }: ScreenProps) {
   }).data;
   const reload = useReload();
   const { data: v, error } = answer;
+  const series = useMemo(
+    () =>
+      step === "weeks"
+        ? weekly
+          ? lastWeeks(weekly.weeks, meta.anchor)
+          : null
+        : (answer.data?.months ?? []),
+    [step, weekly, meta.anchor, answer.data],
+  );
+  const zoom = useZoom(series ?? []);
+  const recent = step === "weeks" ? 52 : 12;
+  const since =
+    series && series.length > recent ? series[series.length - recent]?.start : undefined;
   if (error || !v)
     return (
       <Section last label="Vitals">
@@ -201,7 +222,10 @@ export function VitalsScreen({ meta, go, route }: ScreenProps) {
               <Segmented
                 label="A bar for each"
                 value={step}
-                onChange={setStep}
+                onChange={(next) => {
+                  zoom.reset();
+                  setStep(next);
+                }}
                 options={[
                   { value: "months", label: "Months" },
                   { value: "weeks", label: "Weeks" },
@@ -212,14 +236,27 @@ export function VitalsScreen({ meta, go, route }: ScreenProps) {
         }
         chart={
           months.some((m) => m.commits > 0) ? (
-            step === "weeks" ? (
-              weekly ? (
-                <TwoLanes months={lastWeeks(weekly.weeks, meta.anchor)} recent={52} />
-              ) : (
-                <SkelBars n={52} h={276} />
-              )
+            series ? (
+              <div className="flex flex-col gap-2" onDoubleClick={zoom.reset}>
+                <TwoLanes
+                  months={zoom.shown}
+                  since={since}
+                  onBrush={zoom.zoom}
+                  onPick={(from, until) => openers(go, route).commits({ since: from, until })}
+                />
+                {series.length > 8 && (
+                  <Brush
+                    values={series.map((m) => m.commits)}
+                    range={zoom.range}
+                    onChange={zoom.set}
+                    onReset={zoom.reset}
+                    label={step === "weeks" ? "Weeks shown" : "Months shown"}
+                    words={(i) => monthLabel(series[i]?.start ?? 0, true)}
+                  />
+                )}
+              </div>
             ) : (
-              <TwoLanes months={months} />
+              <SkelBars n={52} h={276} />
             )
           ) : (
             <SectionState
@@ -234,21 +271,38 @@ export function VitalsScreen({ meta, go, route }: ScreenProps) {
             />
           )
         }
-        foot={<MonthFacts months={months} />}
-        footRight={
+        foot={
           months.length > 12 && months.some((m) => m.commits > 0) ? (
             <Legend
               items={[
                 { label: "The last 12 months", colour: "var(--data)" },
-                { label: "The year before", colour: "var(--data-past)" },
+                { label: "Before it", colour: "var(--data-past)" },
               ]}
+            />
+          ) : undefined
+        }
+        footRight={
+          months.some((m) => m.commits > 0) ? (
+            <BrushNote
+              zoomed={zoom.range !== null}
+              range={
+                zoom.range && zoom.shown[0]
+                  ? `${monthLabel(zoom.shown[0].start, true)} – ${monthLabel(zoom.shown.at(-1)?.start ?? zoom.shown[0].start, true)}`
+                  : undefined
+              }
             />
           ) : undefined
         }
       />
       <Section label="Who keeps it going">
         <Col>
-          <Maintainers vitals={v} solo={solo} everyone={everyone} anchor={meta.anchor} />
+          <Maintainers
+            vitals={v}
+            solo={solo}
+            everyone={everyone}
+            anchor={meta.anchor}
+            onPerson={(id) => openers(go, route).person(id)}
+          />
         </Col>
         <RuleV />
         <Col>
@@ -259,8 +313,8 @@ export function VitalsScreen({ meta, go, route }: ScreenProps) {
           <ResponsesBlock responses={responses} />
         </Col>
       </Section>
-      <Section last label="What holds it up">
-        <Col w={320}>
+      <Section label="What holds it up">
+        <Col w={380}>
           <Holders vitals={v} onRisk={toRisk} />
         </Col>
         <RuleV />
@@ -272,6 +326,7 @@ export function VitalsScreen({ meta, go, route }: ScreenProps) {
           <AgeAndSpread vitals={v} responses={r} solo={solo} everyone={everyone} />
         </Col>
       </Section>
+      <SignalsSection last />
     </>
   );
 }
@@ -280,27 +335,6 @@ function change(now: number, before: number): string {
   const d = Math.round(((now - before) / before) * 100);
   if (d === 0) return "as many";
   return `${Math.abs(d)}% ${d > 0 ? "more" : "fewer"}`;
-}
-
-function MonthFacts({ months }: { months: Vitals["months"] }) {
-  const last = months.at(-2) ?? months.at(-1);
-  const before = months.at(-14);
-  if (!last) return null;
-  const name = new Date(last.start * 1000).toLocaleDateString("en", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-  return (
-    <>
-      <Fact
-        label={name}
-        value={grouped(last.commits)}
-        aux={`commits, ${many(last.people, "person", "people")}`}
-      />
-      {before && <Fact label="A year before" value={grouped(before.commits)} />}
-    </>
-  );
 }
 
 const WEEK = 7 * 86_400;
@@ -312,8 +346,22 @@ function lastWeeks(weeks: readonly WeekPoint[], anchor: number): Vitals["months"
     .map((w) => ({ start: w.start, commits: w.commits, people: w.people }));
 }
 
-function TwoLanes({ months, recent = 12 }: { months: Vitals["months"]; recent?: number }) {
+function TwoLanes({
+  months,
+  since,
+  onBrush,
+  onPick,
+}: {
+  months: readonly Vitals["months"][number][];
+  since: number | undefined;
+  onBrush: (from: number, to: number) => void;
+  onPick?: (since: number, until: number) => void;
+}) {
   const [ref, width] = useChartWidth<HTMLDivElement>();
+  const [drag, setDrag] = useState<{ from: number; to: number; moved: boolean } | null>(null);
+  const [hover, setHover] = useState<number | null>(null);
+  const dragged = useRef(false);
+  const span = months.length > 1 ? (months[1]?.start ?? 0) - (months[0]?.start ?? 0) : 30 * DAY;
   const gx = 34;
   const H = 276;
   const n = Math.max(1, months.length);
@@ -325,8 +373,14 @@ function TwoLanes({ months, recent = 12 }: { months: Vitals["months"]; recent?: 
     { name: "Commits", key: "commits" as const, scale: commits, y0: 26, y1: 158 },
     { name: "People", key: "people" as const, scale: people, y0: 192, y1: 248 },
   ];
-  const from = Math.max(0, n - recent);
+  const found = since === undefined ? -1 : months.findIndex((m) => m.start >= since);
+  const from = since === undefined ? 0 : found < 0 ? n : found;
   const wx = gx + from * step;
+  const indexAt = (clientX: number, svg: SVGSVGElement) =>
+    Math.max(
+      0,
+      Math.min(n - 1, Math.floor((clientX - svg.getBoundingClientRect().left - gx) / step)),
+    );
   const yearOf = (k: number) => new Date((months[k]?.start ?? 0) * 1000).getUTCFullYear();
   const starts = months.map((_, i) => i).filter((i) => i === 0 || yearOf(i) !== yearOf(i - 1));
   const ticks = starts.filter((i, k) => i !== 0 || (starts[k + 1] ?? n) * step >= 64);
@@ -337,9 +391,40 @@ function TwoLanes({ months, recent = 12 }: { months: Vitals["months"]; recent?: 
         height={H}
         role="img"
         aria-label="Commits and people with a commit, each of the last 24 months"
-        className="block overflow-visible"
+        className="block touch-pan-y overflow-visible"
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          const i = indexAt(e.clientX, e.currentTarget);
+          dragged.current = false;
+          setDrag({ from: i, to: i, moved: false });
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          if (!drag) return;
+          const i = indexAt(e.clientX, e.currentTarget);
+          if (i !== drag.to) setDrag({ from: drag.from, to: i, moved: true });
+        }}
+        onPointerUp={() => {
+          if (drag?.moved && drag.from !== drag.to) {
+            dragged.current = true;
+            onBrush(drag.from, drag.to);
+          }
+          setDrag(null);
+        }}
+        onPointerLeave={() => setHover(null)}
       >
-        {from > 0 && (
+        {drag?.moved && (
+          <rect
+            x={gx + Math.min(drag.from, drag.to) * step}
+            y={8}
+            width={(Math.abs(drag.to - drag.from) + 1) * step}
+            height={242}
+            rx={3}
+            fill="var(--brand-50)"
+            stroke="var(--brand-200)"
+          />
+        )}
+        {from > 0 && from < n && (
           <>
             <rect x={wx} y={8} width={width - wx} height={242} rx={4} fill="var(--brand-50)" />
             <text
@@ -353,6 +438,17 @@ function TwoLanes({ months, recent = 12 }: { months: Vitals["months"]; recent?: 
               The last 12 months
             </text>
           </>
+        )}
+        {hover !== null && !drag?.moved && (
+          <rect
+            x={gx + hover * step}
+            y={8}
+            width={step}
+            height={242}
+            rx={3}
+            fill="var(--color-bg-hover)"
+            className="pointer-events-none"
+          />
         )}
         {lanes.map((L) => {
           const y = (v: number) => L.y1 - (v / L.scale.top) * (L.y1 - L.y0);
@@ -393,12 +489,51 @@ function TwoLanes({ months, recent = 12 }: { months: Vitals["months"]; recent?: 
                     height={Math.max(1, L.y1 - y(v))}
                     rx={2}
                     fill={i >= from ? "var(--data)" : "var(--data-past)"}
-                  >
-                    <title>{`${monthLabel(m.start, true)}: ${many(m.commits, "commit", "commits")}, ${many(m.people, "person", "people")}`}</title>
-                  </rect>
+                    fillOpacity={hover === null || hover === i ? 1 : 0.55}
+                    className="pointer-events-none transition-[fill-opacity] duration-(--duration-instant)"
+                  />
                 );
               })}
             </g>
+          );
+        })}
+        {months.map((m, i) => {
+          const tone = i >= from ? "var(--data)" : "var(--data-past)";
+          const until = (months[i + 1]?.start ?? m.start + span) - 1;
+          return (
+            <TipMark
+              key={m.start}
+              label={`${monthLabel(m.start, true)}: ${many(m.commits, "commit", "commits")}, ${many(m.people, "person", "people")}`}
+              onClick={
+                onPick && m.commits > 0
+                  ? () => {
+                      if (!dragged.current) onPick(m.start, until);
+                    }
+                  : undefined
+              }
+              className={onPick && m.commits > 0 ? "cursor-pointer" : undefined}
+              tip={
+                <Tooltip
+                  title={monthLabel(m.start, true)}
+                  rows={[
+                    { label: "Commits", value: grouped(m.commits), colour: tone },
+                    { label: "People", value: grouped(m.people), colour: tone },
+                  ]}
+                  hint={onPick && m.commits > 0 ? "Click to see these commits" : undefined}
+                />
+              }
+            >
+              <rect
+                x={gx + i * step}
+                y={8}
+                width={step}
+                height={242}
+                rx={3}
+                fill="transparent"
+                onPointerEnter={() => setHover(i)}
+                onPointerLeave={() => setHover((h) => (h === i ? null : h))}
+              />
+            </TipMark>
           );
         })}
         {months.map((m, i) => {
@@ -418,12 +553,32 @@ function TwoLanes({ months, recent = 12 }: { months: Vitals["months"]; recent?: 
   );
 }
 
-function Face({ p, size = 32 }: { p: PersonRef; size?: 20 | 24 | 32 }) {
+function Face({
+  p,
+  size = 32,
+  onPick,
+}: {
+  p: PersonRef;
+  size?: 20 | 24 | 32;
+  onPick?: (id: number) => void;
+}) {
   const login = useLogin(p);
+  if (!onPick)
+    return (
+      <span title={p.name} className="inline-flex">
+        <Avatar login={login} name={p.name} size={size} />
+      </span>
+    );
   return (
-    <span title={p.name} className="inline-flex">
+    <button
+      type="button"
+      title={p.name}
+      aria-label={p.name}
+      onClick={() => onPick(p.id)}
+      className="plain-button focus-ring inline-flex rounded-full transition-transform duration-(--duration-instant) hover:-translate-y-0.5 hover:ring-2 hover:ring-brand-200"
+    >
       <Avatar login={login} name={p.name} size={size} />
-    </span>
+    </button>
   );
 }
 
@@ -450,11 +605,13 @@ function Maintainers({
   solo,
   everyone,
   anchor,
+  onPerson,
 }: {
   vitals: Vitals;
   solo: boolean;
   everyone: People | null;
   anchor: number;
+  onPerson: (id: number) => void;
 }) {
   const list = vitals.maintainers;
   const top = list[0];
@@ -468,7 +625,7 @@ function Maintainers({
         <>
           <div className="flex flex-wrap items-center gap-1.5">
             {list.slice(0, 7).map((m) => (
-              <Face key={m.person.id} p={m.person} />
+              <Face key={m.person.id} p={m.person} onPick={onPerson} />
             ))}
             {list.length > 7 && (
               <span className="inline-grid size-8 place-items-center rounded-full bg-hover t-small-m text-ink-2">
@@ -649,35 +806,15 @@ function Holders({ vitals, onRisk }: { vitals: Vitals; onRisk: () => void }) {
       {k.lines === 0 ? (
         <p className="m-0 t-body text-ink-3">No code lines at HEAD.</p>
       ) : (
-        <>
-          <ShareBar
-            parts={HOLD.map((h) => ({
-              value: k[h.key],
-              tone: h.tone,
-              label: `${h.label}: ${grouped(k[h.key])} lines`,
-            }))}
-          />
-          <Rows>
-            {HOLD.map((h) => (
-              <div key={h.key} className="flex h-[31px] items-center gap-3">
-                <span className="flex flex-1 items-center gap-2 t-body text-ink">
-                  <span
-                    aria-hidden
-                    className="size-2 rounded-[2px]"
-                    style={{ background: fill(h.tone) }}
-                  />
-                  {h.label}
-                </span>
-                <span className="w-14 text-end t-body font-medium text-ink tabular-nums">
-                  {compact(k[h.key])}
-                </span>
-                <span className="w-10 text-end t-small text-ink-3 tabular-nums">
-                  {pct(k[h.key], k.lines)}
-                </span>
-              </div>
-            ))}
-          </Rows>
-        </>
+        <Donut
+          label="Code lines by their main owner's Presence"
+          size={112}
+          thick={14}
+          format={compact}
+          figure={pct(k.active, k.lines)}
+          unit="Active"
+          parts={HOLD.map((h) => ({ label: h.label, value: k[h.key], colour: fill(h.tone) }))}
+        />
       )}
     </>
   );
@@ -685,6 +822,7 @@ function Holders({ vitals, onRisk }: { vitals: Vitals; onRisk: () => void }) {
 
 function WhoPays({ affiliation, solo }: { affiliation: Aside<Affiliation>; solo: boolean }) {
   const a = affiliation.data;
+  const [profiles, setProfiles] = useState(false);
   const head = (
     <SecHead title="Who pays for it" sub="Commits by the author's email domain, last year." />
   );
@@ -724,6 +862,7 @@ function WhoPays({ affiliation, solo }: { affiliation: Aside<Affiliation>; solo:
       </>
     );
   const lead = a.lead;
+  const places = (a as Affiliation & { places?: Places }).places;
   const personal = !lead && a.personal_commits * 2 > a.commits;
   const rows: { name: string; meta?: string; commits: number }[] = [
     ...a.domains.slice(0, 5).map((d) => ({
@@ -777,6 +916,33 @@ function WhoPays({ affiliation, solo }: { affiliation: Aside<Affiliation>; solo:
           </div>
         ))}
       </Rows>
+      {a.elephant != null && (
+        <div
+          title={`The fewest companies whose people made half the commits from company addresses. ${Math.round(a.elephant_left_out * 100)}% of commits are left out, from personal addresses or none.`}
+        >
+          <Kv
+            label="Elephant Factor"
+            value={grouped(a.elephant)}
+            aux={`${Math.round(a.elephant_left_out * 100)}% left out`}
+          />
+        </div>
+      )}
+      {places && places.people > 0 && (
+        <button
+          type="button"
+          aria-expanded={profiles}
+          onClick={() => setProfiles(!profiles)}
+          className="plain-button inline-flex items-center gap-1 self-start t-small-m text-ink-2 hover:text-ink"
+        >
+          {profiles ? "Hide" : "Show"} where they work and live
+          <ChevronDown
+            size={14}
+            aria-hidden
+            className={cx("text-ink-3 transition-transform", profiles && "rotate-180")}
+          />
+        </button>
+      )}
+      {profiles && <PlacesBlock places={places} />}
     </>
   );
 }

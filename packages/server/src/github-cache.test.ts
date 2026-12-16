@@ -29,19 +29,28 @@ async function testDb(): Promise<Db> {
   return shared;
 }
 
-type Step = { status?: number; body?: unknown; headers?: Record<string, string>; fail?: boolean };
+type Step = {
+  status?: number;
+  body?: unknown;
+  headers?: Record<string, string>;
+  fail?: boolean;
+  timeout?: boolean;
+};
 
 function github(steps: Step[]) {
-  const sent: { url: string; headers: Record<string, string>; body?: string }[] = [];
+  const sent: { url: string; headers: Record<string, string>; body?: string; signal?: unknown }[] =
+    [];
   let at = 0;
   const fetcher = (async (url: string, init: RequestInit) => {
     sent.push({
       url,
       headers: { ...(init.headers as Record<string, string>) },
       body: init.body as string | undefined,
+      signal: init.signal,
     });
     const step = steps[Math.min(at++, steps.length - 1)] ?? {};
     if (step.fail) throw new Error("unreachable");
+    if (step.timeout) throw new DOMException("The operation timed out.", "TimeoutError");
     const status = step.status ?? 200;
     const body =
       step.body === undefined
@@ -189,6 +198,7 @@ describe("cachedGet", () => {
     ["a 429", { status: 429 }],
     ["a failing GitHub", { status: 503 }],
     ["an unreachable GitHub", { fail: true }],
+    ["a GitHub that did not answer in time", { timeout: true }],
   ] satisfies [string, Step][])(
     "when GitHub answers with %s, the stale answer is served instead",
     async (_, step) => {
@@ -571,6 +581,21 @@ describe("githubGraphql", () => {
       expect([403, 429, 502]).toContain(none.status);
     },
   );
+
+  test("a request GitHub does not answer in time serves the stale answer, and with none kept is an error; every request carries a time limit", async () => {
+    const db = await testDb();
+    const gh = github([{ body: { data: { user: { login: "a" } } } }, { timeout: true }]);
+    const one = { ...ask, variables: { login: "a" }, token: "t", fetcher: gh.fetcher };
+    await githubGraphql(db, one);
+    await expire(db);
+    expect(await githubGraphql(db, one)).toMatchObject({ cached: true, stale: true });
+    await expect(githubGraphql(db, { ...one, variables: { login: "b" } })).rejects.toThrow(
+      "timed out",
+    );
+    const rest = github([{ body: { id: 1 } }]);
+    await cachedGet(db, { url: URL_, ttl: 600, fetcher: rest.fetcher });
+    expect([...gh.sent, ...rest.sent].every((s) => s.signal instanceof AbortSignal)).toBe(true);
+  });
 
   test("without a database the answer is not kept", async () => {
     const gh = github([{ body: { data: { viewer: { login: "me" } } } }]);

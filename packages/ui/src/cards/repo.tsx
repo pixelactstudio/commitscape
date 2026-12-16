@@ -1,14 +1,17 @@
 import type { ReactNode } from "react";
-import type { CardImages, HallOfFameData } from "@commitscape/data";
+import type { CardImages, HallOfFameData, RepoActivityData } from "@commitscape/data";
 import { compact, grouped, many } from "../format";
+import { MONTH_NAMES } from "../story/time";
 import { Eyebrow, Pill, Shell, type CardProps } from "./Cards";
 import { clip, glass, inner, LANGUAGE_COLOURS, STAR } from "./parts";
 import type { Paint } from "./paint";
 import {
+  ACTIVITY_FACES,
   FACES_ROW,
   FACES_SHOWN,
   HALL_SHOWN,
   hallOfFameSize,
+  REPO_ACTIVITY_SIZE,
   REPO_COMPACT_SIZE,
   REPO_STATS_SIZE,
   repoFacesSize,
@@ -99,7 +102,7 @@ function Header({
 }: {
   look: Look;
   paint: Paint;
-  data: HallOfFameData;
+  data: Pick<HallOfFameData, "repo">;
   images: CardImages;
   size?: number;
   title?: number;
@@ -693,6 +696,182 @@ export function RepoFacesCard({
             {cells(row, r)}
           </div>
         ))}
+      </div>
+    </Shell>
+  );
+}
+
+function Bars({
+  look,
+  paint,
+  values,
+  height,
+  colour,
+  delay,
+  top = 0,
+}: {
+  look: Look;
+  paint: Paint;
+  values: number[];
+  height: number;
+  colour: string;
+  delay: number;
+  top?: number;
+}) {
+  const most = Math.max(1, ...values);
+  return (
+    <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height, marginTop: top }}>
+      {values.map((v, i) => (
+        <div
+          key={i}
+          style={{
+            display: "flex",
+            flexGrow: 1,
+            flexBasis: 0,
+            height: Math.max(2, Math.round((v / most) * height)),
+            borderRadius: 2,
+            background: paint.mark("rise", v > 0 ? colour : look.t.border, delay + i * 30),
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** A repository's last year of work: commits on the Mainline and merged pull requests month by month, issues answered when they were gathered, the busiest faces and the Bus Factor; it says so when no pull requests were read. */
+export function RepoActivityCard({
+  data,
+  theme,
+  paint,
+  images,
+  site,
+  style,
+}: CardProps<RepoActivityData>) {
+  const look = lookOf(theme, style);
+  const t = look.t;
+  const numbers: { value: string; label: string; note?: string }[] = [
+    { value: short(data.commits), label: "commits" },
+    data.merged === null
+      ? { value: "–", label: "PRs merged", note: "not read" }
+      : { value: short(data.merged), label: data.merged === 1 ? "PR merged" : "PRs merged" },
+    ...(data.issues
+      ? [{ value: `${data.issues.answered}/${data.issues.asked}`, label: "issues answered" }]
+      : []),
+  ];
+  const months = data.months;
+  const label = (i: number) => MONTH_NAMES[new Date((months[i]?.start ?? 0) * 1000).getUTCMonth()];
+  return (
+    <Shell
+      look={look}
+      paint={paint}
+      {...REPO_ACTIVITY_SIZE}
+      site={site}
+      link={`${site}/gh/${data.repo.owner}/${data.repo.name}`}
+    >
+      <div style={{ display: "flex", alignItems: "center", height: 44 }}>
+        <Header look={look} paint={paint} data={data} images={images} size={40} title={20} />
+        <Eyebrow t={t} p={paint} delay={60}>
+          The last 12 months
+        </Eyebrow>
+      </div>
+      <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
+        {numbers.map((n, i) => (
+          <div
+            key={n.label}
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              flexGrow: 1,
+              flexBasis: 0,
+              padding: "8px 12px",
+              borderRadius: inner(look),
+              ...glass(look, i === 0),
+            }}
+          >
+            <span
+              style={{
+                fontSize: 22,
+                fontWeight: 700,
+                letterSpacing: -0.8,
+                color: paint.mark("rise", i === 0 ? t.accent : t.text, 120 + i * 80),
+              }}
+            >
+              {n.value}
+            </span>
+            <span style={{ fontSize: 11, color: t.muted }}>
+              {n.note ? `${n.label}, ${n.note}` : n.label}
+            </span>
+          </div>
+        ))}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", marginTop: 12 }}>
+        <Bars
+          look={look}
+          paint={paint}
+          values={months.map((m) => m.commits)}
+          height={data.merged === null ? 64 : 44}
+          colour={t.accent}
+          delay={200}
+        />
+        {data.merged !== null && (
+          <Bars
+            look={look}
+            paint={paint}
+            values={months.map((m) => m.merged ?? 0)}
+            height={20}
+            colour={t.series[2] ?? t.accent}
+            delay={260}
+            top={4}
+          />
+        )}
+        <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
+          {months.map((m, i) => (
+            <span
+              key={m.start}
+              style={{ display: "flex", flexGrow: 1, flexBasis: 0, fontSize: 9, color: t.faint }}
+            >
+              {label(i) ?? ""}
+            </span>
+          ))}
+        </div>
+        <span style={{ display: "flex", marginTop: 4, fontSize: 11, color: t.muted }}>
+          {data.merged === null
+            ? "Commits on the default branch a month. Its pull requests were not read."
+            : "Commits on the default branch a month; beneath, pull requests merged."}
+        </span>
+      </div>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          marginTop: "auto",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center" }}>
+          {data.people.slice(0, ACTIVITY_FACES).map((p, i) => (
+            <div
+              key={`${p.login ?? p.name}${i}`}
+              style={{
+                display: "flex",
+                marginLeft: i === 0 ? 0 : -6,
+                padding: 2,
+                borderRadius: 28,
+                background: t.bg,
+              }}
+            >
+              <Face
+                look={look}
+                src={p.login ? images[p.login.toLowerCase()] : undefined}
+                size={24}
+              />
+            </div>
+          ))}
+          <span style={{ marginLeft: 8, fontSize: 11, color: t.muted }}>most commits</span>
+        </div>
+        <span style={{ fontSize: 12, color: paint.mark("rise", t.text, 400) }}>
+          {data.busFactor === null ? "" : `Bus Factor ${data.busFactor}`}
+        </span>
       </div>
     </Shell>
   );

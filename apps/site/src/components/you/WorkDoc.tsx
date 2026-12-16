@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { GitCommitHorizontal, GitMerge, Lock } from "lucide-react";
 import {
   cappedWords,
@@ -14,7 +14,7 @@ import {
 } from "@commitscape/data";
 import { compact, grouped } from "@commitscape/ui";
 import { monthAnchor } from "./days";
-import { Legend, ShareBar, Signed, Swatch, kindTone, repoTone } from "@commitscape/ui/sheet";
+import { Legend, MoreLink, ShareBar, Signed, Swatch, kindTone } from "@commitscape/ui/sheet";
 
 const SHORT: Record<WorkKind, string> = Object.fromEntries(
   WORK_KINDS.map((k) => [
@@ -40,17 +40,48 @@ const SHORT: Record<WorkKind, string> = Object.fromEntries(
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
-/** A Proof of Work as a document: what was shipped, its figures, its kinds of work, then month by month, repository by repository, each merged pull request and commit with its link. */
+/** The head of a Proof of Work: whose work it is and the period it covers, with an optional eyebrow above. */
+export function WorkHead({
+  name,
+  from,
+  to,
+  filter,
+  self = false,
+  eyebrow,
+}: {
+  name: string;
+  from: string;
+  to: string;
+  filter: string | null;
+  self?: boolean;
+  eyebrow?: ReactNode;
+}) {
+  return (
+    <header className="flex flex-col gap-1.5">
+      {eyebrow && <span className="t-small-m text-brand-600">{eyebrow}</span>}
+      <h2 className="m-0 t-display text-ink">What {name} shipped</h2>
+      <p className="m-0 t-body text-ink-2">
+        {periodWords(from, to)}
+        {filter ? `, in ${filter}` : ""}, from GitHub
+        {self ? ", your private work included" : ""}.
+      </p>
+    </header>
+  );
+}
+
+/** A Proof of Work as a document: what was shipped, its figures, its kinds of work, then month by month, repository by repository, each merged pull request and commit with its link; `head={false}` leaves the head to the page. */
 export function WorkDoc({
   work,
   name,
-  eyebrow = "Proof of Work",
+  eyebrow,
+  head = true,
   note,
   empty,
 }: {
   work: Work;
   name: string;
   eyebrow?: ReactNode;
+  head?: boolean;
   note?: ReactNode;
   empty?: ReactNode;
 }) {
@@ -60,16 +91,19 @@ export function WorkDoc({
   const capped = cappedWords(work.capped);
   return (
     <article className="flex min-w-0 flex-col gap-6">
-      <header className="flex flex-col gap-1.5">
-        <span className="t-small-m text-brand-600">{eyebrow}</span>
-        <h2 className="m-0 t-display text-ink">What {name} shipped</h2>
-        <p className="m-0 t-body text-ink-2">
-          {periodWords(work.from, work.to)}
-          {work.filter ? `, in ${work.filter}` : ""}, from GitHub
-          {work.scope === "self" ? ", your private work included" : ""}.
-        </p>
-      </header>
-      <div className="flex flex-col gap-4 border-t border-rule pt-5">
+      {head && (
+        <WorkHead
+          name={name}
+          from={work.from}
+          to={work.to}
+          filter={work.filter}
+          self={work.scope === "self"}
+          eyebrow={eyebrow}
+        />
+      )}
+      <div
+        className={head ? "flex flex-col gap-4 border-t border-rule pt-5" : "flex flex-col gap-4"}
+      >
         <div className="flex flex-wrap gap-x-10 gap-y-4">
           <Figure
             value={grouped(t.prs)}
@@ -145,7 +179,6 @@ export function WorkDoc({
                   return (
                     <div key={r.repo} className="flex flex-col">
                       <div className="flex h-9 items-center gap-2 t-body">
-                        <Swatch tone={repoTone(r.repo)} />
                         <span>
                           <span className="text-ink-3">{owner} / </span>
                           <span className="font-medium text-ink">{repo}</span>
@@ -157,11 +190,7 @@ export function WorkDoc({
                           {counts(rp, r.items.length - rp)}
                         </span>
                       </div>
-                      <ul className="m-0 flex list-none flex-col p-0 [&>li+li]:border-t [&>li+li]:border-rule">
-                        {r.items.map((i) => (
-                          <Item key={`${i.kind}:${i.number ?? i.sha}:${i.url}`} item={i} />
-                        ))}
-                      </ul>
+                      <Items items={r.items} />
                     </div>
                   );
                 })}
@@ -177,6 +206,30 @@ export function WorkDoc({
         </p>
       )}
     </article>
+  );
+}
+
+const FIRST = 4;
+
+function Items({ items }: { items: readonly WorkItem[] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? items : items.slice(0, FIRST);
+  const more = items.length - FIRST;
+  return (
+    <>
+      <ul className="m-0 flex list-none flex-col p-0 [&>li+li]:border-t [&>li+li]:border-rule">
+        {shown.map((i) => (
+          <Item key={`${i.kind}:${i.number ?? i.sha}:${i.url}`} item={i} />
+        ))}
+      </ul>
+      {more > 0 && (
+        <div className="flex h-9 items-center border-t border-rule">
+          <MoreLink onClick={() => setAll((a) => !a)}>
+            {all ? "Show fewer" : `Show ${grouped(more)} more`}
+          </MoreLink>
+        </div>
+      )}
+    </>
   );
 }
 

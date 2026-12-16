@@ -9,6 +9,7 @@ use commitscape_forge::{GitHubClient, Remote};
 use commitscape_index::{default_cache_root, load, GixRepo};
 use commitscape_metrics::Span;
 use commitscape_report::report::Report;
+use commitscape_report::sections::affiliation::Affiliation;
 use commitscape_report::sections::org::{self, Org, OrgRow};
 use commitscape_report::sections::vitals::{Vitals, VitalsStatus};
 use commitscape_report::sections::{Fresh, Input};
@@ -63,6 +64,10 @@ pub struct OrgArgs {
     /// With --share: upload without asking first.
     #[arg(long, requires = "share")]
     yes: bool,
+
+    /// With --share: how long the link works, in hours: 1 to 12.
+    #[arg(long, value_name = "HOURS", default_value_t = 4, requires = "share", value_parser = clap::value_parser!(u32).range(1..=12))]
+    expires: u32,
 
     #[command(flatten)]
     common: Common,
@@ -174,11 +179,14 @@ fn folder_of(t: &Target, common: &Common) -> anyhow::Result<PathBuf> {
     }
 }
 
-/// One repository's Vitals and its people of the last 90 days, worked out from its history.
-fn read(
-    path: &Path,
-    common: &Common,
-) -> anyhow::Result<(Vitals, Vec<commitscape_report::api::PersonCommits>)> {
+type Read = (
+    Vitals,
+    Vec<commitscape_report::api::PersonCommits>,
+    Option<u32>,
+);
+
+/// One repository's Vitals, its people of the last 90 days and its Elephant Factor, worked out from its history.
+fn read(path: &Path, common: &Common) -> anyhow::Result<Read> {
     let options = common.cache();
     let repo = GixRepo::open(path)?;
     let mut meter = ProgressLine::new();
@@ -208,8 +216,9 @@ fn read(
         parents: Default::default(),
         extra: BTreeMap::new(),
     };
+    let elephant = Affiliation::of(&report.index, &report.mainline, report.anchor).elephant;
     let input = Input::of_report(&report);
-    Ok((Vitals::of(&input), org::people(&input, &Fresh)))
+    Ok((Vitals::of(&input), org::people(&input, &Fresh), elephant))
 }
 
 fn row(t: &Target, common: &Common) -> OrgRow {
@@ -222,12 +231,14 @@ fn row(t: &Target, common: &Common) -> OrgRow {
         built: false,
         vitals: None,
         people: Vec::new(),
+        elephant: None,
     };
     match folder_of(t, common).and_then(|path| read(&path, common)) {
-        Ok((vitals, people)) => {
+        Ok((vitals, people, elephant)) => {
             row.built = true;
             row.vitals = Some(vitals);
             row.people = people;
+            row.elephant = elephant;
         }
         Err(e) => eprintln!("{}: not read ({e:#})", t.name),
     }
@@ -298,7 +309,13 @@ pub fn run(args: OrgArgs) -> anyhow::Result<()> {
         let github = asks_github(&targets, client.is_some(), offline);
         eprintln!(
             "{}",
-            explain(&owner, targets.len(), &share::site(), github.as_deref())
+            explain(
+                &owner,
+                targets.len(),
+                &share::site(),
+                args.expires,
+                github.as_deref()
+            )
         );
         anyhow::ensure!(
             std::io::stdin().is_terminal(),
@@ -332,10 +349,16 @@ pub fn run(args: OrgArgs) -> anyhow::Result<()> {
         return Ok(());
     }
     if args.share {
-        let shared = share::upload(&org.owner, &bundle(&org).to_string(), 4, &args.common)?;
+        let shared = share::upload(
+            &org.owner,
+            &bundle(&org).to_string(),
+            args.expires,
+            &args.common,
+        )?;
         writeln!(out, "{}", shared.link)?;
         eprintln!(
-            "It works in any browser for 4 hours. Its page has a Delete button, or: commitscape share --delete <link>"
+            "It works in any browser for {}. Its page has a Delete button, or: commitscape share --delete <link>",
+            share::hours_text(args.expires)
         );
         return Ok(());
     }
@@ -362,7 +385,7 @@ fn asks_github(targets: &[Target], token: bool, offline: bool) -> Option<String>
     })
 }
 
-fn explain(owner: &str, count: usize, site: &str, github: Option<&str>) -> String {
+fn explain(owner: &str, count: usize, site: &str, hours: u32, github: Option<&str>) -> String {
     let mut lines = vec![
         format!(
             "This uploads an overview of {owner}'s {} to {site}.",
@@ -374,7 +397,7 @@ fn explain(owner: &str, count: usize, site: &str, github: Option<&str>) -> Strin
         ),
         "  For each it holds its name, whether it is private or archived, its Status, Maintainers, Bus Factor, releases, 24 months of commits, code age, and the names, GitHub logins and commit counts of its people in the last 90 days. No email addresses, file paths or commit subjects.".to_string(),
         "  It is locked with a key only the link holds, so the Site cannot read it.".to_string(),
-        "  The link works for 4 hours.".to_string(),
+        format!("  The link works for {}.", share::hours_text(hours)),
     ];
     lines.extend(github.map(str::to_string));
     lines.join("\n")

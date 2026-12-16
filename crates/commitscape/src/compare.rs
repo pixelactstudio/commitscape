@@ -51,6 +51,10 @@ pub struct CompareArgs {
     #[arg(long, requires = "share")]
     yes: bool,
 
+    /// With --share: how long the link works, in hours: 1 to 12.
+    #[arg(long, value_name = "HOURS", default_value_t = 4, requires = "share", value_parser = clap::value_parser!(u32).range(1..=12))]
+    expires: u32,
+
     #[command(flatten)]
     common: Common,
 }
@@ -233,7 +237,10 @@ pub fn run(args: CompareArgs) -> anyhow::Result<()> {
         let names: Vec<String> = targets.iter().map(shown).collect();
         let remotes: Vec<&Remote> = targets.iter().filter_map(|t| t.remote.as_ref()).collect();
         let github = asks_github(&remotes, client.is_some(), args.common.offline);
-        eprintln!("{}", explain(&names, &share::site(), github.as_deref()));
+        eprintln!(
+            "{}",
+            explain(&names, &share::site(), args.expires, github.as_deref())
+        );
         anyhow::ensure!(
             asking,
             "nothing uploaded: with no terminal to answer, pass --yes to upload"
@@ -281,10 +288,11 @@ pub fn run(args: CompareArgs) -> anyhow::Result<()> {
             .map(|c| c.meta.name.as_str())
             .collect::<Vec<_>>()
             .join(" vs ");
-        let shared = share::upload(&name, &value.to_string(), 4, &args.common)?;
+        let shared = share::upload(&name, &value.to_string(), args.expires, &args.common)?;
         writeln!(out, "{}", shared.link)?;
         eprintln!(
-            "It works in any browser for 4 hours. Its page has a Delete button, or: commitscape share --delete <link>"
+            "It works in any browser for {}. Its page has a Delete button, or: commitscape share --delete <link>",
+            share::hours_text(args.expires)
         );
         return Ok(());
     }
@@ -323,12 +331,12 @@ fn asks_github(remotes: &[&Remote], token: bool, offline: bool) -> Option<String
     })
 }
 
-fn explain(names: &[String], site: &str, github: Option<&str>) -> String {
+fn explain(names: &[String], site: &str, hours: u32, github: Option<&str>) -> String {
     let mut lines = vec![
         format!("This uploads a comparison of {} to {site}.", names.join(", ")),
         "  For each it holds the stats, Status, Maintainers' names and GitHub logins, Bus Factor, releases, 24 months of commits, code age, the email domains that do the work, response times and stars. No email addresses, file paths or commit subjects.".to_string(),
         "  It is locked with a key only the link holds, so the Site cannot read it.".to_string(),
-        "  The link works for 4 hours.".to_string(),
+        format!("  The link works for {}.", share::hours_text(hours)),
     ];
     lines.extend(github.map(str::to_string));
     lines.join("\n")
@@ -623,6 +631,21 @@ fn work(data: Data<'_>) -> Cell {
     value("community", Some(sub), None)
 }
 
+fn elephant(data: Data<'_>) -> Cell {
+    let Some(a) = held(data, affiliation::KEY).filter(|a| a.get("elephant").is_some()) else {
+        return Cell::Note(NOT_HELD.into());
+    };
+    let left_out = num(a, &["elephant_left_out"]).unwrap_or(0.0);
+    match num(a, &["elephant"]) {
+        Some(n) => value(
+            many(n as u64, "company", "companies"),
+            Some(format!("{} left out: personal or none", percent(left_out))),
+            Some(n),
+        ),
+        None => value("—", Some("no company addresses".into()), None),
+    }
+}
+
 fn months(data: Data<'_>) -> Vec<u64> {
     held(data, &format!("{}?", vitals::PATH))
         .and_then(|v| v.get("months"))
@@ -667,7 +690,7 @@ fn activity(data: Data<'_>) -> Cell {
 
 fn rows(columns: &[(&str, Data<'_>)]) -> Vec<Row> {
     type Spec = (&'static str, Option<Better>, fn(Data<'_>) -> Cell);
-    let specs: [Spec; 13] = [
+    let specs: [Spec; 14] = [
         ("Status", Some(Better::Higher), status),
         ("Stars", None, stars),
         ("Maintainers", Some(Better::Higher), maintainers),
@@ -713,6 +736,7 @@ fn rows(columns: &[(&str, Data<'_>)]) -> Vec<Row> {
         ("Where the changes go", None, concentration),
         ("Code whose owners are gone", Some(Better::Lower), gone),
         ("Who does the work", None, work),
+        ("Elephant Factor", Some(Better::Higher), elephant),
         ("Activity", Some(Better::Higher), activity),
     ];
     specs

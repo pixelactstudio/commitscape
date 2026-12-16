@@ -1,10 +1,10 @@
 import { Fragment, type ComponentType, type ReactNode } from "react";
 import type { LucideProps } from "lucide-react";
-import { ShareBar, type Part } from "../sheet/marks";
-import { Swatch, cx } from "../sheet/atoms";
+import { cx } from "../sheet/atoms";
+import { Donut } from "../charts/Donut";
 import { Skel } from "../sheet/states";
 import { fill, type Mark } from "../sheet/tones";
-import { compact, grouped, share } from "../format";
+import { compact, grouped } from "../format";
 
 export type ShareItem = {
   key: string;
@@ -14,43 +14,41 @@ export type ShareItem = {
   colour?: string;
 };
 
-/** A composition: one bar in the categories' colours, then a row each with its number and share. */
+/** A composition as a donut beside its legend, a row each with its number and share; what the rows leave of `total` is one more part, Other. */
 export function ShareList({
   items,
   total,
   short = false,
   label,
+  figure,
+  unit,
 }: {
   items: readonly ShareItem[];
   total?: number;
   short?: boolean;
   label: string;
+  figure?: ReactNode;
+  unit?: ReactNode;
 }) {
-  const whole = total ?? items.reduce((s, i) => s + i.value, 0);
-  const parts: Part[] = items.map((i) => ({
+  const sum = items.reduce((s, i) => s + i.value, 0);
+  const whole = total ?? sum;
+  const parts = items.map((i) => ({
+    label: i.label,
     value: i.value,
-    tone: i.tone,
-    colour: i.colour,
-    label: typeof i.label === "string" ? i.label : undefined,
+    colour: i.colour ?? (i.tone ? fill(i.tone) : "var(--color-text-disabled)"),
   }));
+  if (whole > sum) parts.push({ label: "Other", value: whole - sum, colour: fill("mist") });
   return (
-    <div className="flex w-full flex-col gap-4">
-      <ShareBar parts={parts} height={10} />
-      <div role="list" aria-label={label} className="flex flex-col">
-        {items.map((i) => (
-          <div role="listitem" key={i.key} className="flex h-[30px] items-center gap-2">
-            <Swatch tone={i.tone} colour={i.colour ?? (i.tone ? fill(i.tone) : undefined)} />
-            <span className="min-w-0 flex-1 truncate t-body text-ink">{i.label}</span>
-            <span className="w-14 text-end t-body font-medium text-ink tabular-nums">
-              {short ? compact(i.value) : grouped(i.value)}
-            </span>
-            <span className="w-12 text-end t-body text-ink-3 tabular-nums">
-              {share(i.value, whole)}
-            </span>
-          </div>
-        ))}
-      </div>
-    </div>
+    <Donut
+      label={label}
+      parts={parts}
+      size={128}
+      thick={18}
+      figure={figure ?? (short ? compact(whole) : grouped(whole))}
+      unit={unit}
+      format={short ? compact : grouped}
+      figureSize={18}
+    />
   );
 }
 
@@ -60,7 +58,44 @@ export type ReadingItem = {
   value: ReactNode;
   sub?: ReactNode;
   lead?: ReactNode;
+  icon?: ComponentType<LucideProps>;
 };
+
+/** Readings as a row of cards, the first fact of a screen: an icon and label, the figure, and a line under it. */
+export function ReadingCards({ items, label }: { items: readonly ReadingItem[]; label: string }) {
+  return (
+    <dl
+      aria-label={label}
+      className="m-0 grid w-full grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5"
+    >
+      {items.map((r) => (
+        <div
+          key={r.key}
+          className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-rule bg-(--color-bg-surface) px-4 pt-3.5 pb-4"
+        >
+          <dt className="flex min-w-0 items-center gap-2 t-small-m text-ink-2">
+            {r.icon && (
+              <span
+                aria-hidden
+                className="flex size-6 shrink-0 items-center justify-center rounded-md bg-brand-50 text-brand-600"
+              >
+                <r.icon size={14} strokeWidth={1.75} />
+              </span>
+            )}
+            <span className="truncate">{r.label}</span>
+          </dt>
+          <dd className="m-0 flex min-w-0 items-center gap-2">
+            {r.lead}
+            <span className="truncate text-[20px] leading-7 font-medium tracking-[-0.02em] text-ink tabular-nums">
+              {r.value}
+            </span>
+          </dd>
+          {r.sub && <dd className="m-0 -mt-2 line-clamp-2 t-small text-ink-3">{r.sub}</dd>}
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 /** A row of readings that open a screen, a rule between each: a label, the figure and a line under it. */
 export function Readings({ items, label }: { items: readonly ReadingItem[]; label: string }) {
@@ -82,6 +117,24 @@ export function Readings({ items, label }: { items: readonly ReadingItem[]; labe
         </Fragment>
       ))}
     </dl>
+  );
+}
+
+/** Reading cards while they load. */
+export function ReadingCardsSkeleton({ n = 5 }: { n?: number }) {
+  return (
+    <div aria-hidden className="grid w-full grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+      {Array.from({ length: n }, (_, i) => (
+        <div
+          key={i}
+          className="flex flex-col gap-3 rounded-xl border border-rule bg-(--color-bg-surface) px-4 pt-3.5 pb-4"
+        >
+          <Skel w={90} h={24} />
+          <Skel w={120} h={22} />
+          <Skel w={140} h={12} />
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -125,14 +178,12 @@ export function OneLine({
   );
 }
 
-/** A numbered Moment under a chart: its pin, when, what, and a line about it. */
+/** A Moment under a chart: its diamond, when, what, and a line about it. */
 export function MomentItem({
-  n,
   when,
   title,
   about,
 }: {
-  n: number;
   when: string;
   title: ReactNode;
   about?: ReactNode;
@@ -140,9 +191,10 @@ export function MomentItem({
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1">
       <span className="flex items-center gap-2">
-        <span className="inline-grid size-[18px] shrink-0 place-items-center rounded-full border-[1.25px] border-ink text-[10.5px] leading-none font-semibold text-ink">
-          {n}
-        </span>
+        <span
+          aria-hidden
+          className="size-2 shrink-0 rotate-45 rounded-[1.5px] bg-(--color-text-secondary)"
+        />
         <span className="truncate t-small text-ink-3">{when}</span>
       </span>
       <span className="truncate t-body-m text-ink">{title}</span>

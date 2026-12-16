@@ -2,7 +2,20 @@ import type { TimelineMoment } from "@commitscape/data";
 import { compact, date, grouped } from "../format";
 import { monthWords, shortDay } from "./time";
 
-export type Picked = { time: number; when: string; title: string; about: string };
+export type Picked = { time: number; when: string; title: string; about: string; size: number };
+
+const SIZE: Record<string, number> = {
+  first_commit: 1,
+  joined: 2,
+  quiet: 2,
+  left: 3,
+  language_shift: 4,
+  release: 5,
+  stable: 6,
+  major: 6,
+  cleanup: 7,
+  busiest_day: 8,
+};
 
 const DAY = 86_400;
 
@@ -11,7 +24,7 @@ function version(name: string): [number, number, number] | null {
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
 }
 
-/** The Moments that shaped a history, at most `max`, in time order: its first commit, its first and its major releases, a change of main language, its busiest day, its biggest clean-up, someone with a real share leaving or joining, its longest quiet stretch. */
+/** The Moments that shaped a history, at most `max`, in time order, each with its size (how much it changed the history, for naming the largest on a chart): its first commit, its first and its major releases, a change of main language, its busiest day, its biggest clean-up, someone with a real share leaving or joining, its longest quiet stretch. */
 export function pickMoments(timeline: readonly TimelineMoment[], max = 7): Picked[] {
   const out: (Picked & { rank: number })[] = [];
   const add = (
@@ -20,7 +33,8 @@ export function pickMoments(timeline: readonly TimelineMoment[], max = 7): Picke
     title: string,
     about: string,
     when = date(m.time),
-  ) => out.push({ time: m.time, when, title, about, rank });
+    size = SIZE[m.kind] ?? 0,
+  ) => out.push({ time: m.time, when, title, about, rank, size });
   const releases = timeline.filter((m) => m.kind === "release" && m.name);
   const firstRelease = releases[0];
   const firstStable = releases.find((m) => {
@@ -83,6 +97,7 @@ export function pickMoments(timeline: readonly TimelineMoment[], max = 7): Picke
       firstRelease.name ?? "A release",
       "the first release",
       monthWords(firstRelease.time),
+      firstRelease === firstStable ? SIZE.stable : SIZE.release,
     );
   if (firstStable && firstStable !== firstRelease)
     add(
@@ -91,13 +106,14 @@ export function pickMoments(timeline: readonly TimelineMoment[], max = 7): Picke
       firstStable.name ?? "A release",
       "the first stable release",
       monthWords(firstStable.time),
+      SIZE.stable,
     );
   const majors = releases.filter((m) => {
     const v = version(m.name ?? "");
     return v !== null && v[0] >= 2 && v[1] === 0 && v[2] === 0;
   });
   for (const m of majors.slice(-2))
-    add(m, 6, m.name ?? "A release", "a major release", monthWords(m.time));
+    add(m, 6, m.name ?? "A release", "a major release", monthWords(m.time), SIZE.major);
   const quiet = timeline
     .filter((m) => m.kind === "quiet" && m.until !== null)
     .sort((a, b) => (b.until ?? 0) - b.time - ((a.until ?? 0) - a.time))[0];
@@ -119,5 +135,5 @@ export function pickMoments(timeline: readonly TimelineMoment[], max = 7): Picke
     })
     .slice(0, max)
     .sort((a, b) => a.time - b.time)
-    .map((m) => ({ time: m.time, when: m.when, title: m.title, about: m.about }));
+    .map((m) => ({ time: m.time, when: m.when, title: m.title, about: m.about, size: m.size }));
 }

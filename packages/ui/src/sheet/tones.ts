@@ -79,15 +79,15 @@ export const KIND: Record<string, Tone> = {
   feature: "violet",
   feat: "violet",
   fix: "orange",
-  docs: "blue",
+  docs: "pink",
   refactor: "teal",
   test: "sky",
-  perf: "pink",
-  style: "orchid",
-  build: "slate",
+  perf: "mist",
+  style: "mist",
+  build: "mist",
   chore: "slate",
   ci: "slate",
-  revert: "pink",
+  revert: "mist",
   other: "mist",
 };
 
@@ -162,9 +162,9 @@ export const PRESENCE: Record<"active" | "quiet" | "gone", Mark> = {
 };
 
 export const STEP: Record<string, Tone> = {
-  major: "pink",
+  major: "orchid",
   minor: "violet",
-  patch: "sky",
+  patch: "blue",
   pre: "slate",
   prerelease: "slate",
 };
@@ -186,7 +186,7 @@ export const PULL: Record<string, Mark> = {
 export const PRIORITY: Record<string, Tone> = {
   act: "orange",
   plan: "blue",
-  watch: "sky",
+  watch: "slate",
   fine: "mist",
 };
 

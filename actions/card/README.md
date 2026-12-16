@@ -32,9 +32,14 @@ With no inputs it keeps the repository owner's `totals` Card in
 
 | Input | Default | What it is |
 |---|---|---|
-| `cards` | `u/<repository owner>/totals .github/commitscape-card.svg` | The Cards to keep, one per line: `<card> <path in repository>` |
+| `cards` | `u/<owner>/totals .github/commitscape-card.svg` for a user, `gh/<owner>/<repo>/repo-stats .github/commitscape-card.svg` for an organisation | The Cards to keep, one per line: `<card> <path in repository>` |
 | `site` | `https://app.commitscape.com` | The Site to fetch from, for a Site you run yourself |
 | `message` | `chore: update commitscape cards` | The commit message when a Card changed |
+| `dry-run` | `false` | With `true`, fetch and check the Cards but commit nothing |
+| `token` | `${{ github.token }}` | Asks GitHub whether the owner is a user or an organisation |
+
+When another push lands first, the action rebases its commit onto the branch
+and pushes again, up to three times.
 
 `<card>` is the Card's address after `/api/cards/`, without its extension,
 and with its query if it has one. The extension of the path picks the
@@ -53,6 +58,7 @@ skipped.
             u/octocat/calendar .github/cards/calendar.svg
             u/octocat/preview .github/cards/preview.png
             gh/octocat/hello-world/hall-of-fame .github/cards/hall-of-fame.svg
+            gh/octocat/hello-world/repo-activity .github/cards/activity.svg
             u/octocat/octocat/hello-world/standing .github/cards/standing.svg
 ```
 
@@ -76,8 +82,8 @@ shows every Card of a person, lets you dress one, and gives the address.
 |---|---|---|
 | A person | `u/<login>/<kind>` | `totals`, `survival`, `repositories`, `calendar`, `languages`, `preview`, `archetype`, `achievement-<id>` |
 | A person in a repository | `u/<login>/<owner>/<repo>/standing` | `standing` |
-| A person's year | `u/<login>/wrapped/<year>/<kind>` | `wrapped`, `wrapped-calendar` |
-| A repository | `gh/<owner>/<repo>/<kind>` | `hall-of-fame`, `repo-compact`, `repo-stats`, `repo-faces` |
+| A repository | `gh/<owner>/<repo>/<kind>` | `hall-of-fame`, `repo-compact`, `repo-stats`, `repo-faces`, `repo-activity` |
+| A repository's badges (SVG only) | `gh/<owner>/<repo>/<kind>` | `badge-status`, `badge-bus-factor`, `badge-maintainers`, `badge-last-release` |
 | Two people | `vs/<a>/<b>/versus` | `versus` |
 
 These are every Card the Site makes. Races and Crews were removed, and their
@@ -92,6 +98,29 @@ Dress a Card with a query:
 | `accent` | a six digit hex colour without the `#`, such as `7c5cff` |
 | `bg` | `plain`, `glow`, `gradient`, `aurora`, `mesh`, `holo`, `grain`, `topo`, `rings`, `horizon`, `grid`, `dots` |
 | `corner` | `square`, `soft` or `round` |
+
+## Badges
+
+Four small badges, 20 px high, for the top of a README: `badge-status`
+(Active, Quiet, Abandoned or Archived), `badge-bus-factor`,
+`badge-maintainers` and `badge-last-release` (days since the last release
+tag). Their numbers are the repository's Vitals at its last Build. A
+repository commitscape has not built gets a grey "not built" badge. Badges
+are SVG only and take `theme=dark`; the other queries do not change them.
+
+```yaml
+      - uses: pixelactstudio/commitscape/actions/card@v1
+        with:
+          cards: |
+            gh/octocat/hello-world/badge-status .github/badges/status.svg
+            gh/octocat/hello-world/badge-bus-factor .github/badges/bus-factor.svg
+```
+
+Link each one to the Report:
+
+```markdown
+[![status](https://app.commitscape.com/api/cards/gh/octocat/hello-world/badge-status.svg)](https://app.commitscape.com/gh/octocat/hello-world)
+```
 
 ## Without an Action
 

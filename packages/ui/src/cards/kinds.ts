@@ -5,6 +5,7 @@ import type {
   CardKind,
   HallOfFameData,
   ProfileCardData,
+  RepoActivityData,
   StandingCardData,
   VersusCardData,
 } from "@commitscape/data";
@@ -23,10 +24,17 @@ import {
   VersusCard,
   type CardProps,
 } from "./Cards";
-import { HallOfFameCard, RepoCompactCard, RepoFacesCard, RepoStatsCard } from "./repo";
+import {
+  HallOfFameCard,
+  RepoActivityCard,
+  RepoCompactCard,
+  RepoFacesCard,
+  RepoStatsCard,
+} from "./repo";
 import {
   calendarSize,
   hallOfFameSize,
+  REPO_ACTIVITY_SIZE,
   REPO_COMPACT_SIZE,
   REPO_STATS_SIZE,
   repoFacesSize,
@@ -174,6 +182,15 @@ export const CARDS = {
     size: repoFacesSize,
     Card: RepoFacesCard,
   }),
+  "repo-activity": person<RepoActivityData>({
+    kind: "repo-activity",
+    title: "Activity",
+    about:
+      "The last 12 months: commits and merged pull requests by month, issues answered, the busiest faces and the Bus Factor.",
+    subject: "repository",
+    size: () => REPO_ACTIVITY_SIZE,
+    Card: RepoActivityCard,
+  }),
 };
 
 export const PERSON_CARDS = [
@@ -190,4 +207,5 @@ export const REPO_CARDS = [
   "repo-compact",
   "repo-stats",
   "repo-faces",
+  "repo-activity",
 ] as const satisfies readonly CardKind[];

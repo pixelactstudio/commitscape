@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { FileCode2 } from "lucide-react";
+import { Crosshair, FileCode2 } from "lucide-react";
 import type { PersonRef } from "@commitscape/data";
 import { useLogin } from "../components/login";
 import { Avatar, Badge, cx } from "../sheet";
@@ -9,6 +9,7 @@ export type Open = {
   person: (id: number) => void;
   path?: (path: string) => void;
   folder: (path: string) => void;
+  focus?: (folder: string) => void;
 };
 
 /** A person in a row: their photo and name, opening them on the People screen; their share or meta after the name in grey. The viewer reads "You" in a dense row and carries a You badge in a large one. */
@@ -93,8 +94,16 @@ export function FileName({
   );
 }
 
-/** An Area: its parent in grey, then its name; the top of the repository in words. */
-export function AreaName({ folder, onOpen }: { folder: string; onOpen?: (path: string) => void }) {
+/** An Area: its parent in grey, then its name; the top of the repository in words. With `onFocus`, a button after it sets the Focus to it. */
+export function AreaName({
+  folder,
+  onOpen,
+  onFocus,
+}: {
+  folder: string;
+  onOpen?: (path: string) => void;
+  onFocus?: (folder: string) => void;
+}) {
   const parts = folder.replace(/\/$/, "").split("/");
   const inner = (
     <span className="min-w-0 truncate t-body" title={folder || "The whole repository"}>
@@ -108,7 +117,7 @@ export function AreaName({ folder, onOpen }: { folder: string; onOpen?: (path: s
       )}
     </span>
   );
-  return onOpen ? (
+  const name = onOpen ? (
     <button
       type="button"
       onClick={() => onOpen(folder === "" ? "/" : folder)}
@@ -118,5 +127,20 @@ export function AreaName({ folder, onOpen }: { folder: string; onOpen?: (path: s
     </button>
   ) : (
     inner
+  );
+  if (!onFocus || folder === "") return name;
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      {name}
+      <button
+        type="button"
+        onClick={() => onFocus(folder)}
+        aria-label={`Focus on ${folder}`}
+        title="Focus every screen on this folder"
+        className="plain-button grid size-5 shrink-0 place-items-center rounded text-ink-3 hover:bg-hover hover:text-ink"
+      >
+        <Crosshair size={13} strokeWidth={1.75} aria-hidden />
+      </button>
+    </span>
   );
 }

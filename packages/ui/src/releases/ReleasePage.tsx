@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Copy, Users } from "lucide-react";
 import {
   NOT_IN_REPORT,
@@ -13,7 +13,9 @@ import {
 import { copyText } from "../clipboard";
 import { useData, useSource } from "../data";
 import { compact, date, grouped, many } from "../format";
-import { Avatar, AreaCell, Badge, Delta, Fact, Legend, Signed, Swatch, cx } from "../sheet/atoms";
+import { EntityLink } from "../kit/link";
+import * as to from "../to";
+import { Avatar, Badge, Delta, Fact, Legend, Signed, Swatch, cx } from "../sheet/atoms";
 import { Button } from "../sheet/controls";
 import { GitHubMark } from "../sheet/icons";
 import { Col, Columns, Hero, Ledger, RuleH, RuleV, SecHead, Section, Rows } from "../sheet/layout";
@@ -21,17 +23,13 @@ import { Meter } from "../sheet/marks";
 import { SectionState, Skel, SkelBars, SkelLedger, SkelRows } from "../sheet/states";
 import { clock, kindOf } from "../commits/stream";
 import { useRepo } from "../story/context";
-import { BuildUp } from "./BuildUp";
-import {
-  buildUp,
-  filled,
-  notesOf,
-  stepOf,
-  STEP_WORDS,
-  stepTone,
-  waitWords,
-  type StepKey,
-} from "./model";
+import { Units } from "./Units";
+import { Donut } from "../charts/Donut";
+import { fill } from "../sheet/tones";
+import { SEVEN, SEVEN_WORDS, sevenKinds } from "../story/kinds";
+import { kindTone } from "../sheet/tones";
+import { useIsYou } from "../story/context";
+import { filled, notesOf, stepOf, STEP_WORDS, stepTone, waitWords, type StepKey } from "./model";
 import { releaseAsk, UNRELEASED, unreleasedRow } from "./picker";
 import type { ScreenProps } from "../screens/props";
 
@@ -99,6 +97,7 @@ function Loaded({
 }) {
   const { data, error } = useData<HostedRelease>("/api/release", params);
   const repo = useRepo();
+  const isYou = useIsYou();
   if (error || !data) {
     return (
       <Section last>
@@ -133,9 +132,7 @@ function Loaded({
   const people = totalOf(r, "people", r.people);
   const areas = totalOf(r, "areas", r.areas);
   const github = data.github ?? row?.github ?? null;
-  const kinds = r.kinds.filter((k) => k.commits > 0).map((k) => k.kind);
   const days = r.build_up ?? [];
-  const points = buildUp(days, kinds, r.base_time ?? days[0]?.day ?? r.tag_time, r.tag_time);
   const marks = (releases?.tags ?? [])
     .filter(
       (t) =>
@@ -145,16 +142,20 @@ function Loaded({
         t.time > r.base_time &&
         t.time < r.tag_time,
     )
-    .map((t) => {
-      const day = Math.floor(t.time / 86_400) * 86_400;
-      const at = points.findLast((p) => p.day <= day);
-      return {
-        at: t.time,
-        label: `${t.pre ?? t.name}, ${shortDate(t.time)}`,
-        total: at?.total ?? 0,
-      };
-    })
+    .map((t) => ({ at: t.time, label: `${t.pre ?? t.name}, ${shortDate(t.time)}` }))
     .slice(-2);
+  const pres = (releases?.tags ?? []).filter(
+    (t) =>
+      t.version &&
+      t.channel === "pre-release" &&
+      r.base_time !== null &&
+      t.time > r.base_time &&
+      t.time < r.tag_time,
+  );
+  const busy = days.filter((d) => d.kinds.some((k) => k.commits > 0)).length;
+  const span =
+    r.base_time !== null ? Math.max(1, Math.round((r.tag_time - r.base_time) / 86_400)) : null;
+  const yours = r.people.find((p) => isYou(p.person));
   const title = un ? "Unreleased work" : r.tag;
   return (
     <div className="flex w-full flex-col">
@@ -215,7 +216,11 @@ function Loaded({
         <div className="flex flex-col gap-4 sm:flex-row sm:gap-0">
           <Reading
             label="Commits"
-            value={grouped(r.commits)}
+            value={
+              <EntityLink to={to.releaseCommits(r.tag, r.base)} title="These commits, listed">
+                {grouped(r.commits)}
+              </EntityLink>
+            }
             sub={`from ${many(people, "person", "people")}`}
           />
           <RuleV className="mx-6 sm:block" />
@@ -272,9 +277,37 @@ function Loaded({
                 value: grouped(people),
                 aux: firsts > 0 ? `${grouped(firsts)} first time` : undefined,
               },
+              ...(yours
+                ? [
+                    {
+                      label: "Yours",
+                      value: grouped(yours.commits),
+                      aux:
+                        r.commits > 0
+                          ? `${Math.round((yours.commits * 100) / r.commits)}%`
+                          : undefined,
+                    },
+                  ]
+                : []),
               { label: "Areas", value: grouped(areas) },
-              { label: "Files", value: grouped(r.files) },
-              { label: "Pull requests", value: grouped(r.pulls.length) },
+              { label: "Commit Scopes", value: grouped(r.scopes.length) },
+              {
+                label: "Days with commits",
+                value: grouped(busy),
+                aux: span !== null ? `of ${grouped(span)}` : undefined,
+              },
+              ...(pres.length > 0
+                ? [
+                    {
+                      label: "Pre-releases",
+                      value: grouped(pres.length),
+                      aux: pres
+                        .slice(-2)
+                        .map((t) => t.pre ?? t.name)
+                        .join(" and "),
+                    },
+                  ]
+                : []),
               {
                 label: "Bots",
                 value: grouped(r.bots.length),
@@ -286,44 +319,36 @@ function Loaded({
         head={
           <SecHead
             title="What went in"
-            sub={`The release building up ${r.base ? `from ${r.base}` : "from the first commit"} to ${un ? "now" : "the tag"}: commits as they reached main, by Commit Kind.`}
+            sub="A block a commit, on the day it reached main, in its Commit Kind's colour. Weekends are shaded."
           />
         }
         chart={
-          points.length > 1 ? (
-            <BuildUp
-              points={points}
-              kinds={kinds}
+          days.length > 0 ? (
+            <Units
+              days={days}
+              from={r.base_time ?? days[0]?.day ?? r.tag_time}
+              to={r.tag_time}
               start={
-                r.base ? `from ${r.base}, ${shortDate(r.base_time ?? 0)}` : "from the first commit"
+                r.base ? `after ${r.base}, ${shortDate(r.base_time ?? 0)}` : "from the first commit"
               }
               end={un ? "now" : `${r.tag}, ${shortDate(r.tag_time)}`}
               marks={marks}
             />
           ) : r.build_up === undefined ? (
             <SectionState
-              title="The build-up shows after the next Build"
+              title="The days show after the next Build"
               text="This Report was read before releases kept their days."
               minHeight={220}
             />
           ) : (
             <SectionState
-              title="It all landed on one day"
-              text={`${many(r.commits, "commit", "commits")}, nothing to build up.`}
+              title="Nothing went in"
+              text="No commit reached main between the two tags."
               minHeight={220}
             />
           )
         }
-        foot={
-          <Legend
-            items={r.kinds
-              .filter((k) => k.commits > 0)
-              .map((k) => ({
-                label: `${kindOf(k.kind).label} ${grouped(k.commits)}`,
-                tone: kindOf(k.kind).tone,
-              }))}
-          />
-        }
+        foot={<Legend items={SEVEN.map((k) => ({ label: SEVEN_WORDS[k], tone: kindTone(k) }))} />}
         footRight={
           r.wait_median_days !== null ? (
             <Fact
@@ -336,16 +361,17 @@ function Loaded({
       />
       <Section label="Notes, people and Areas" last>
         <Columns>
-          <Col w={640}>
+          <Col>
             <Notes release={r} />
           </Col>
-          <Col className="gap-10">
+          <div className="flex min-w-0 flex-col gap-10 lg:w-[360px] lg:flex-none">
+            <Kinds release={r} />
             <People
               release={r}
               onPerson={(id) => go({ screen: "people", id, tab: undefined, tag: undefined })}
             />
             <Areas release={r} total={areas} />
-          </Col>
+          </div>
         </Columns>
       </Section>
     </div>
@@ -358,7 +384,7 @@ const shortDate = (t: number) => {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 };
 
-function Reading({ label, value, sub }: { label: string; value: string; sub: string }) {
+function Reading({ label, value, sub }: { label: string; value: ReactNode; sub: string }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1">
       <span className="t-small text-ink-3">{label}</span>
@@ -431,7 +457,12 @@ function Notes({ release }: { release: ReleaseReport }) {
                 <div key={i} className="flex min-h-8 items-center gap-2.5">
                   <span className="min-w-0 flex-1 t-body text-ink">{n.text}</span>
                   {n.pull !== null && (
-                    <span className="t-small text-ink-3 tabular-nums">#{n.pull}</span>
+                    <EntityLink
+                      to={to.pull(n.pull)}
+                      className="t-small text-ink-3 tabular-nums no-underline hover:underline"
+                    >
+                      #{n.pull}
+                    </EntityLink>
                   )}
                 </div>
               ))}
@@ -455,6 +486,32 @@ function Notes({ release }: { release: ReleaseReport }) {
         <p className="m-0 t-small text-ink-3">
           {grouped(release.notes_left)} more commits are left out past the notes’ cap.
         </p>
+      )}
+    </div>
+  );
+}
+
+function Kinds({ release }: { release: ReleaseReport }) {
+  const seven = sevenKinds(release.kinds).filter((k) => k.commits > 0);
+  const total = seven.reduce((n, k) => n + k.commits, 0);
+  const top = seven.reduce<(typeof seven)[number] | null>(
+    (a, k) => (!a || k.commits > a.commits ? k : a),
+    null,
+  );
+  return (
+    <div className="flex flex-col gap-3">
+      <SecHead title="Kinds" sub="Told from each commit's own words." />
+      {total === 0 ? (
+        <SectionState title="No Kinds told" minHeight={120} />
+      ) : (
+        <Donut
+          label="The release's commits by Commit Kind"
+          size={120}
+          thick={16}
+          figure={top ? `${Math.round((top.commits * 100) / total)}%` : undefined}
+          unit={top?.word}
+          parts={seven.map((k) => ({ label: k.word, value: k.commits, colour: fill(k.tone) }))}
+        />
       )}
     </div>
   );
@@ -485,13 +542,15 @@ function People({ release, onPerson }: { release: ReleaseReport; onPerson: (id: 
             >
               <span className="flex min-w-0 flex-1 items-center gap-2">
                 <Avatar login={p.person.login} name={p.person.name} size={20} />
-                <span className="truncate t-body text-ink">{p.person.name}</span>
+                <span className="truncate t-body text-ink" title={p.person.name}>
+                  {p.person.name}
+                </span>
               </span>
-              <Meter value={p.commits} max={max} width={72} className="hidden sm:block" />
-              <span className="w-8 text-end t-body-m text-ink tabular-nums">
+              <Meter value={p.commits} max={max} width={64} className="hidden sm:block" />
+              <span className="w-8 shrink-0 text-end t-body-m text-ink tabular-nums">
                 {grouped(p.commits)}
               </span>
-              <span className="hidden w-[84px] justify-end sm:flex">
+              <span className="hidden shrink-0 justify-end whitespace-nowrap sm:flex">
                 {p.lines_added !== null ? (
                   <Signed added={p.lines_added} removed={p.lines_removed} short />
                 ) : null}
@@ -528,18 +587,18 @@ function Areas({ release, total }: { release: ReleaseReport; total: number }) {
         <Rows>
           {release.areas.slice(0, 8).map((a) => (
             <div key={a.folder} className="flex h-[37px] items-center gap-3 px-2">
-              <span className="min-w-0 flex-1">
+              <span className="flex min-w-0 flex-1">
                 {a.folder === "" ? (
                   <span className="t-body text-ink">the root</span>
                 ) : (
-                  <AreaCell path={a.folder} />
+                  <AreaName path={a.folder} />
                 )}
               </span>
-              <span className="w-16 text-end t-small text-ink-3 tabular-nums">
+              <span className="shrink-0 text-end t-small whitespace-nowrap text-ink-3 tabular-nums">
                 {many(a.files, "file", "files")}
               </span>
-              <Meter value={a.commits} max={max} width={72} />
-              <span className="w-8 text-end t-body-m text-ink tabular-nums">
+              <Meter value={a.commits} max={max} width={64} />
+              <span className="w-8 shrink-0 text-end t-body-m text-ink tabular-nums">
                 {grouped(a.commits)}
               </span>
             </div>
@@ -552,6 +611,24 @@ function Areas({ release, total }: { release: ReleaseReport; total: number }) {
         </p>
       )}
     </div>
+  );
+}
+
+function AreaName({ path }: { path: string }) {
+  const parts = path.replace(/\/$/, "").split("/");
+  const name = parts.at(-1) ?? path;
+  const parent = parts.at(-2);
+  const both = parent !== undefined && parent.length + name.length < 28;
+  return (
+    <span className="flex min-w-0 items-baseline t-body" title={path}>
+      {both && <span className="shrink-0 whitespace-pre text-ink-3">{`${parent} / `}</span>}
+      <EntityLink
+        to={to.folder(path)}
+        className="min-w-0 truncate font-medium text-ink no-underline hover:underline"
+      >
+        {name}
+      </EntityLink>
+    </span>
   );
 }
 

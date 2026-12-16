@@ -1,6 +1,7 @@
 import "@tanstack/react-start/server-only";
 import type { Profile } from "@commitscape/data";
 import { graphql, type GraphQL } from "./graphql";
+import { reasonOf, SiteError } from "./http";
 
 export type YouSpan = "30d" | "90d" | "1y" | "all";
 
@@ -17,6 +18,7 @@ export type YouWindowFigures = {
   reviews: number | null;
   issues: number | null;
   read: "github" | "profile";
+  failed: "token_lost" | "github" | null;
 };
 
 const DAY = 86_400;
@@ -56,7 +58,7 @@ export function calendarSlice(
   };
 }
 
-/** A person's figures in a span: contributions and active days from their calendar, and, for a span shorter than all time, commits, merged pull requests and reviews asked of GitHub for exactly those days. */
+/** A person's figures in a span: contributions and active days from their calendar, and, for a span shorter than all time, commits, merged pull requests and reviews asked of GitHub for exactly those days; without a token, or when GitHub fails, those are null and `failed` says why. */
 export async function youWindowOf(
   profile: Profile,
   span: YouSpan,
@@ -83,17 +85,22 @@ export async function youWindowOf(
       reviews: t.reviews,
       issues: t.issues,
       read: "profile",
+      failed: null,
     };
   const from = to - SPAN_DAYS[span] * DAY;
   const fromIso = new Date(from * 1000).toISOString();
   const toIso = new Date(to * 1000).toISOString();
+  let failed: YouWindowFigures["failed"] = gh ? null : "token_lost";
   const answer = gh
     ? await graphql<WindowAnswer>(gh, WINDOW_QUERY, {
         login: profile.identity.login,
         from: fromIso,
         to: toIso,
         q: `is:pr is:merged author:${profile.identity.login} merged:${fromIso.slice(0, 10)}..${toIso.slice(0, 10)}`,
-      }).catch(() => null)
+      }).catch((e: unknown) => {
+        failed = e instanceof SiteError && reasonOf(e) === "token_lost" ? "token_lost" : "github";
+        return null;
+      })
     : null;
   const w = answer?.user?.w;
   return {
@@ -104,5 +111,6 @@ export async function youWindowOf(
     reviews: w ? (w.totalPullRequestReviewContributions ?? 0) : null,
     issues: w ? (w.totalIssueContributions ?? 0) : null,
     read: "github",
+    failed,
   };
 }

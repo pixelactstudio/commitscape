@@ -1,14 +1,15 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { siteAnalytics } from "#/server/context";
+import { db, siteAnalytics } from "#/server/context";
+import { sawRepository } from "#/server/dashboard";
 import { buildProgress } from "#/server/build-progress";
 import { lookup, reportEntry, reportHead, requestBuild } from "#/server/repos";
 import { deps, viewerOf } from "#/server/viewer";
 
 const repo = z.object({ owner: z.string().min(1).max(100), repo: z.string().min(1).max(100) });
 
-/** What the Site knows of a repository; each repository page served is counted once in ten minutes per person, with or without a Report. */
+/** What the Site knows of a repository; each repository page served is counted once in ten minutes per person, with or without a Report, and a signed-in person's opening of a Report lists the repository among theirs. */
 export const getLookup = createServerFn({ method: "GET" })
   .validator(repo)
   .handler(async ({ data }) => {
@@ -17,6 +18,8 @@ export const getLookup = createServerFn({ method: "GET" })
     const found = await lookup(deps(), viewer, data.owner, data.repo);
     if (found.status !== "not_found") {
       const s = await viewer.session();
+      if (s && found.report && found.status === "ok")
+        await sawRepository(db(), s.userId, found.id).catch(() => undefined);
       siteAnalytics().capture(
         "repository page served",
         { userId: s?.userId ?? null, headers: request.headers },

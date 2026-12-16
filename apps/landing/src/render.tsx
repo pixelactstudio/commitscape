@@ -4,10 +4,10 @@ import { themeCss } from "@commitscape/ui/theme";
 import { LANDING_URL } from "./env";
 import { Page } from "./page/Page";
 
-export const TITLE = `${PRODUCT}: what you have built, in numbers worth sharing`;
+export const TITLE = `${PRODUCT}: know any repository by its history`;
 
 export const DESCRIPTION =
-  "Your pull requests, reviews and the lines of yours that still run. Where you stand in every repository you work on. And Cards for your README, LinkedIn and X.";
+  "Paste a GitHub repository to get its Report: when the work happens, who built it, who is still around, and which code is fragile. Read from git history, with your own work and a command line on top.";
 
 const escape = (text: string) =>
   text
@@ -29,7 +29,11 @@ export function render(): { head: string; theme: string; body: string } {
     ["property", "og:image", og],
     ["property", "og:image:width", "1200"],
     ["property", "og:image:height", "630"],
-    ["property", "og:image:alt", "commitscape: what you’ve built, in numbers worth sharing."],
+    [
+      "property",
+      "og:image:alt",
+      `${PRODUCT}: know any repository by its history. Activity, people, risk, code and releases, read from git history.`,
+    ],
     ["name", "twitter:card", "summary_large_image"],
     ["name", "twitter:title", TITLE],
     ["name", "twitter:description", DESCRIPTION],

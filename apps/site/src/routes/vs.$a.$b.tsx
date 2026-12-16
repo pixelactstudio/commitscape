@@ -1,4 +1,4 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { Swords, UserX } from "lucide-react";
 import { PRODUCT, type Identity, type ProfileLookup, type VersusFull } from "@commitscape/data";
@@ -6,19 +6,21 @@ import {
   BothWork,
   Facing,
   MonthByMonth,
+  VersusHead,
   VersusPeople,
   VersusSkeleton,
   ViewByView,
   YearSideBySide,
 } from "@commitscape/ui";
-import { Button, Section as Sheet, SectionState } from "@commitscape/ui/sheet";
+import { Button, MoreLink, Section as Sheet, SectionState } from "@commitscape/ui/sheet";
 import { Section } from "#/components/Boundary";
 import { PersonPicker, PersonSearch } from "#/components/PersonPicker";
 import { ShareButton } from "#/components/ShareDialog";
 import { YouSpace } from "#/components/YouSpace";
 import { YouWindow } from "#/components/YouWindow";
 import { useYouSpan, youSearch, type YouSpan } from "#/lib/you-span";
-import { profileLookupQuery, versusQuery } from "#/lib/queries";
+import { profileLookupQuery, versusFullQuery, versusQuery } from "#/lib/queries";
+import { isTokenLost } from "#/lib/token-lost";
 
 const DAY = 24 * 3600;
 
@@ -54,8 +56,10 @@ export const Route = createFileRoute("/vs/$a/$b")({
       const versus = versusQuery(params.a, params.b);
       if (kept) await context.queryClient.ensureQueryData(versus).catch(() => undefined);
       else void context.queryClient.prefetchQuery(versus);
+      void context.queryClient.prefetchQuery(versusFullQuery(params.a, params.b));
+      return { a, b, origin: context.origin ?? "", kept };
     }
-    return { a, b, origin: context.origin ?? "" };
+    return { a, b, origin: context.origin ?? "", kept: false };
   },
   head: ({ params, loaderData }) => ({
     meta: [
@@ -84,7 +88,8 @@ const refusal = (l: Exclude<ProfileLookup, { status: "ok" }>) =>
 
 function VersusPage() {
   const { a, b } = Route.useParams();
-  const { a: left, b: right } = Route.useLoaderData();
+  const { a: left, b: right, kept } = Route.useLoaderData();
+  const { user } = useRouteContext({ from: "__root__" });
   const navigate = useNavigate();
   const put = (side: "a" | "b", login: string) =>
     void navigate({
@@ -150,29 +155,93 @@ function VersusPage() {
       <h1 className="sr-only">
         {left.identity.login} versus {right.identity.login}
       </h1>
-      <Section fallback={<VersusSkeleton />}>
+      <Section
+        fallback={
+          <>
+            <VersusHead
+              a={whoOf(left.identity, user?.login)}
+              b={whoOf(right.identity, user?.login)}
+            />
+            <VersusSkeleton
+              note={
+                kept ? undefined : (
+                  <span className="flex flex-wrap items-baseline gap-x-3">
+                    <span className="t-body-m text-ink">Reading both from GitHub</span>
+                    <span className="t-small text-ink-3">
+                      Up to half a minute the first time; then it is kept.
+                    </span>
+                  </span>
+                )
+              }
+            />
+          </>
+        }
+        error={(e, retry) => (
+          <>
+            <VersusHead
+              a={whoOf(left.identity, user?.login)}
+              b={whoOf(right.identity, user?.login)}
+            />
+            <Sheet last>
+              <div className="flex w-full flex-col items-center gap-2 pb-10">
+                <SectionState
+                  kind="error"
+                  title="This Versus could not be read"
+                  text={
+                    e.name === "TimeoutError" || !e.message
+                      ? "GitHub stopped answering, so there is nothing fair to compare yet."
+                      : e.message
+                  }
+                  action={{ label: "Try again", onClick: retry }}
+                  minHeight={320}
+                />
+                <MoreLink href="/vs">Pick someone else</MoreLink>
+              </div>
+            </Sheet>
+          </>
+        )}
+      >
         <Body />
       </Section>
     </YouSpace>
   );
 }
 
-function useVersus(): VersusFull {
+const whoOf = (identity: Identity, you: string | null | undefined) => ({
+  login: identity.login,
+  name: identity.name ?? identity.login,
+  you: !!you && identity.login.toLowerCase() === you.toLowerCase(),
+});
+
+function useVersus(): { v: VersusFull; reading: boolean; failed: boolean } {
   const { a, b } = Route.useParams();
-  return useSuspenseQuery(versusQuery(a, b)).data;
+  const light = useSuspenseQuery(versusQuery(a, b)).data;
+  const whole = light.people.a.read.complete && light.people.b.read.complete;
+  const full = useQuery({ ...versusFullQuery(a, b), enabled: !whole });
+  return {
+    v: full.data ?? light,
+    reading: !whole && full.isPending,
+    failed: !whole && full.isError && !isTokenLost(full.error),
+  };
 }
 
 function Body() {
-  const v = useVersus();
+  const { v, reading, failed } = useVersus();
   const span = useYouSpan();
   const { user } = useRouteContext({ from: "__root__" });
   const you = user?.login ?? null;
   return (
     <>
       <VersusPeople v={v} you={you} />
-      <YearSideBySide v={v} span={span} you={you} />
-      <ViewByView key={span} v={v} span={span} />
       <MonthByMonth v={v} span={span} you={you} />
+      {failed && (
+        <p role="status" className="m-0 px-4 pt-4 t-small text-ink-3 sm:px-sheet-pad">
+          GitHub did not answer for their pull requests, so the views that need them are not known.
+          Try again in a few minutes.
+        </p>
+      )}
+      <ViewByView key={span} v={v} span={span} reading={reading} />
+      <YearSideBySide v={v} span={span} you={you} />
       <BothWork v={v} you={you} />
     </>
   );
@@ -180,7 +249,7 @@ function Body() {
 
 function Share({ a, b }: { a: string; b: string }) {
   const { origin } = Route.useLoaderData();
-  const v = useVersus();
+  const { v } = useVersus();
   const known = v.rows.filter((r) => r.a !== null || r.b !== null);
   return (
     <ShareButton

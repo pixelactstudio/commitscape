@@ -353,10 +353,10 @@ export function Cell({
 export function Kv({ label, value, aux }: { label: ReactNode; value: ReactNode; aux?: ReactNode }) {
   return (
     <div className="flex h-9 w-full items-center justify-between gap-3">
-      <span className="t-body text-ink-2">{label}</span>
-      <span className="flex items-baseline gap-1.5 whitespace-nowrap">
-        <span className="t-body font-medium text-ink tabular-nums">{value}</span>
-        {aux && <span className="t-small text-ink-3">{aux}</span>}
+      <span className="shrink-0 t-body text-ink-2">{label}</span>
+      <span className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap">
+        <span className="min-w-0 truncate t-body font-medium text-ink tabular-nums">{value}</span>
+        {aux && <span className="shrink-0 t-small text-ink-3">{aux}</span>}
       </span>
     </div>
   );

@@ -163,14 +163,52 @@ jobs:
         run: |
           echo "reviewers: $REVIEWERS"
           echo "hotspots: $HOTSPOTS"
-          [ -n "$HOTSPOTS" ]
-      - name: Dependency watch in the job summary
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          COMMITSCAPE_TELEMETRY: "0"
-        run: '"$RUNNER_TEMP/commitscape" deps --format markdown --flagged >> "$GITHUB_STEP_SUMMARY"'
+          [[ "$HOTSPOTS" =~ ^[0-9]+$ ]]
+
+  actions:
+    name: actions (commitscape built from this commit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build commitscape from this commit
+        run: |
+          cargo build --release -p commitscape
+          cp target/release/commitscape "$RUNNER_TEMP/commitscape"
+      - name: The review action on a fixture pull request
+        run: bash actions/review/test.sh "$RUNNER_TEMP/commitscape"
       - name: The dependency watch's issue, against a fake gh
         run: bash actions/deps/test.sh
+      - name: The card action, as a dry run
+        uses: ./actions/card
+        with:
+          dry-run: "true"
+      - name: It kept this organisation's repository card
+        run: |
+          head -c 2048 .github/commitscape-card.svg | grep -q '<svg'
+          [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ]
+      - name: The dependency watch on this repository
+        id: deps
+        uses: ./actions/deps
+        with:
+          binary: ${{ runner.temp }}/commitscape
+          issue: "false"
+      - name: Its outputs are the JSON's
+        env:
+          FLAGGED: ${{ steps.deps.outputs.flagged }}
+          COUNT: ${{ steps.deps.outputs.count }}
+          GITHUB_TOKEN: ${{ github.token }}
+          COMMITSCAPE_TELEMETRY: "0"
+          COMMITSCAPE_CACHE_DIR: ${{ runner.temp }}/commitscape-cache
+        run: |
+          jq -e '.history.read' "$RUNNER_TEMP/commitscape-deps/deps.json"
+          want=$("$RUNNER_TEMP/commitscape" deps --format json --flagged | jq '.packages | length')
+          echo "flagged: $FLAGGED, count: $COUNT, deps --flagged: $want"
+          [ "$COUNT" = "$want" ]
+          if [ "$want" -gt 0 ]; then [ "$FLAGGED" = true ]; else [ "$FLAGGED" = false ]; fi
 
   msrv:
     name: minimum Rust version

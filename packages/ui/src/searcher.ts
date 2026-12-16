@@ -23,6 +23,7 @@ export function searcher(list: CommitList): Searcher {
           merge: list.merge,
           mainline: list.mainline,
           kind: list.kind,
+          ids: list.ids,
         },
       });
       let next = 0;

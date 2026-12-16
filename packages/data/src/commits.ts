@@ -1,5 +1,6 @@
 import { base64url, unbase64url } from "./share";
-import type { CommitList, PersonRef } from "./types";
+import type { DataSource } from "./source";
+import type { CommitList, PersonRef, ReleaseCommits } from "./types";
 
 export const UNKNOWN_PERSON = 0xffffffff;
 export const COMMIT_PAGE = 50;
@@ -87,6 +88,7 @@ export type Prepared = {
   kind: number[];
   scope: (number | null)[];
   scopes: string[];
+  ids: string[];
 };
 
 export type Finder = { run(q: Query): Promise<Int32Array> };
@@ -127,7 +129,7 @@ export function prepare(
     CommitList,
     "subjects" | "people" | "person" | "times" | "offsets" | "merge" | "kind"
   > &
-    Partial<Pick<CommitList, "mainline" | "scope" | "scopes">>,
+    Partial<Pick<CommitList, "mainline" | "scope" | "scopes" | "ids">>,
 ): Prepared {
   const who = list.people.map((p) =>
     [p.person.name, p.person.login ?? "", ...p.emails].join(" ").toLowerCase(),
@@ -143,12 +145,14 @@ export function prepare(
     kind: list.kind,
     scope: list.scope ?? [],
     scopes: list.scopes ?? [],
+    ids: list.ids ?? [],
   };
 }
 
-/** The positions of the commits that match: every word in the subject or in who made it, and every filter (the scope in any case). */
+/** The positions of the commits that match: every word in the subject, in who made it or starting the commit's hash, and every filter (the scope in any case). */
 export function search(p: Prepared, q: Query): Int32Array {
   const words = wordsOf(q.text);
+  const hashes = words.map((w) => /^[0-9a-f]{7,64}$/.test(w));
   const scope = q.scope === undefined ? undefined : p.scopes.indexOf(q.scope.toLowerCase());
   const out = new Int32Array(p.subjects.length);
   let n = 0;
@@ -176,9 +180,10 @@ export function search(p: Prepared, q: Query): Int32Array {
     if (words.length > 0) {
       const subject = p.subjects[i] ?? "";
       const who = p.who[p.person[i] ?? -1] ?? "";
+      const id = p.ids[i] ?? "";
       let all = true;
-      for (const w of words) {
-        if (!subject.includes(w) && !who.includes(w)) {
+      for (const [k, w] of words.entries()) {
+        if (!subject.includes(w) && !who.includes(w) && !(hashes[k] && id.startsWith(w))) {
           all = false;
           break;
         }
@@ -274,5 +279,50 @@ export function listPager(
       next: last !== undefined && start + limit < matched.length ? cursorOf(last) : null,
       total: seq === null ? matched.length : null,
     };
+  };
+}
+
+export const RELEASE_COMMITS = "/api/release/commits";
+
+/** A page of the commits one release brought, read from `/api/release/commits` (its tag and base) and shaped as the Commit List's pages are; the cursor is the offset of the next page. */
+export async function releasePage(
+  source: Pick<DataSource, "get">,
+  release: { tag: string; base?: string },
+  cursor?: string,
+  limit = COMMIT_PAGE_MAX,
+): Promise<CommitPage> {
+  const offset = Number(cursor ?? 0) || 0;
+  const r = await source.get<ReleaseCommits>(RELEASE_COMMITS, {
+    tag: release.tag,
+    base: release.base,
+    list: "commits",
+    top: limit,
+    offset,
+  });
+  const total = r.lists.commits?.total ?? r.commits.length;
+  const next = offset + r.commits.length;
+  return {
+    link: r.link,
+    lines: r.lines,
+    kinds: r.kinds,
+    all: total,
+    people: Object.fromEntries(r.people.map((p) => [String(p.id), p])),
+    rows: r.commits.map((c) => ({
+      sha: c.sha,
+      at: c.at,
+      landed: c.landed,
+      offset: c.offset,
+      personId: c.person,
+      subject: c.subject,
+      kind: c.kind,
+      merge: false,
+      mainline: c.mainline,
+      files: c.files,
+      added: c.added,
+      removed: c.removed,
+      scope: c.scope,
+    })),
+    next: r.commits.length > 0 && next < total ? String(next) : null,
+    total,
   };
 }

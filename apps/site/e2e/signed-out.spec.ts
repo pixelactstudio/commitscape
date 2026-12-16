@@ -17,7 +17,7 @@ test("a page sends someone signed out to sign in, keeping where they were going,
   await page.goto("/u/alice?day=2026-08-01");
   await expect(page).toHaveURL(`${site}/sign-in?next=%2Fu%2Falice%3Fday%3D2026-08-01`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sign in to commitscape");
-  await expect(page.getByText("Sign in with GitHub to open the page you asked for.")).toBeVisible();
+  await expect(page.getByText("@alice needs you signed in with GitHub.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in with GitHub" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Search people or repos" })).toHaveCount(0);
   for (const path of ["/dashboard", "/gh/acme/ownership", "/vs/alice/bob", "/me"]) {

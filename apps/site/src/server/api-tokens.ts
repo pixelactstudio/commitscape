@@ -1,5 +1,5 @@
 import "@tanstack/react-start/server-only";
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, count, desc, eq } from "drizzle-orm";
 import { now, schema, sha256, type Db } from "@commitscape/server";
 import { SiteError } from "./http";
@@ -138,4 +138,57 @@ export async function apiViewer(
   const holder = await holderOf(db, bearer);
   if (!holder) throw new SiteError(401, BAD_TOKEN, { reason: "bad_token" });
   return tokenViewer(holder, address, githubToken);
+}
+
+const FEED_TOKEN = "RSS feeds";
+
+/** The key a feed address carries for one repository: made from a token's stored hash, it opens that one feed and stops when the token is revoked. */
+export function feedKeyOf(hash: string, owner: string, name: string): string {
+  return createHmac("sha256", hash)
+    .update(`feed:${owner.toLowerCase()}/${name.toLowerCase()}`)
+    .digest("base64url");
+}
+
+/** Who a feed address acts for: the token whose first characters it names and whose key matches this repository, or null. */
+export async function feedHolderOf(
+  db: Db,
+  shown: string,
+  key: string,
+  owner: string,
+  name: string,
+): Promise<Holder | null> {
+  if (shown.length !== SHOWN || !shown.startsWith(TOKEN_START) || key.length === 0) return null;
+  const rows = await db
+    .select({ id: apiTokens.id, userId: apiTokens.userId, hash: apiTokens.hash })
+    .from(apiTokens)
+    .where(eq(apiTokens.prefix, shown));
+  const given = Buffer.from(key);
+  for (const row of rows) {
+    const made = Buffer.from(feedKeyOf(row.hash, owner, name));
+    if (made.length === given.length && timingSafeEqual(made, given))
+      return { tokenId: row.id, userId: row.userId };
+  }
+  return null;
+}
+
+/** The query that opens one repository's feed for a person, from their "RSS feeds" token, made the first time it is asked for. */
+export async function feedQueryOf(
+  db: Db,
+  userId: string,
+  owner: string,
+  name: string,
+): Promise<string> {
+  const held = () =>
+    db
+      .select({ prefix: apiTokens.prefix, hash: apiTokens.hash })
+      .from(apiTokens)
+      .where(and(eq(apiTokens.userId, userId), eq(apiTokens.name, FEED_TOKEN)))
+      .limit(1);
+  let [row] = await held();
+  if (!row) {
+    await makeToken(db, userId, FEED_TOKEN);
+    [row] = await held();
+  }
+  if (!row) throw new SiteError(500, "The feed address could not be made.");
+  return `t=${encodeURIComponent(row.prefix)}&key=${feedKeyOf(row.hash, owner, name)}`;
 }

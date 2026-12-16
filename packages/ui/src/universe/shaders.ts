@@ -79,18 +79,14 @@ uniform float uHeightScale;
 uniform float uFlat;
 uniform float uCellScale;
 uniform float uLens;
-uniform vec3 uSlots[11];
-uniform vec3 uRoles[5];
-uniform vec3 uLangs[10];
-uniform vec3 uStale[4];
-uniform vec3 uSnow;
+uniform vec3 uRows[5];
+uniform float uOnly;
+uniform float uLangRows;
 uniform vec3 uRuin;
 uniform vec3 uDim;
-uniform float uFrost;
 uniform vec2 uFocus;
 uniform vec2 uRegion;
 uniform float uRegionMix;
-uniform float uRoleMask;
 uniform float uSolo;
 uniform float uHover;
 uniform float uSelected;
@@ -116,12 +112,25 @@ out float vShown;
 out vec4 vShadow;
 flat out float vId;
 
-vec3 slotColour(float i) {
-  return uSlots[int(clamp(i, 0.0, 10.0) + 0.5)];
-}
-
 float bucketOf(float age) {
   return age < 13.0 ? 0.0 : age < 52.0 ? 1.0 : age < 104.0 ? 2.0 : 3.0;
+}
+
+float rowOf(float colour, float age) {
+  if (uLens < 0.5) {
+    if (uSolo > 0.5) return abs(colour - 10.0) < 0.5 ? 0.0 : 1.0;
+    return colour < 3.5 ? floor(colour + 0.5) : 4.0;
+  }
+  if (uLens < 1.5) {
+    int r = int(iInfo.y + 0.5);
+    return r == 0 ? 0.0 : r == 2 ? 1.0 : r == 3 ? 2.0 : r == 1 || r == 4 ? 3.0 : 4.0;
+  }
+  if (uLens < 2.5) return bucketOf(age);
+  return min(floor(iInfo.z + 0.5), uLangRows);
+}
+
+vec3 rowColour(float row) {
+  return uRows[int(clamp(row, 0.0, 4.0) + 0.5)];
 }
 
 float hash1(float n) {
@@ -137,11 +146,13 @@ void main() {
   float hidden = born > uNow ? 1.0 : 0.0;
   float commits = mix(iWas.x, iNow.x, uBlend);
   float land = uHeightScale * (0.35 + 0.42 * log2(1.0 + commits));
+  float age = uNow - iNow.z;
+  float row = rowOf(iNow.y, age);
   float focused = (uFocus.x < 0.0 || (rank >= uFocus.x && rank < uFocus.y)) ? 1.0 : 0.0;
-  float roleOn = mod(floor(uRoleMask / pow(2.0, iInfo.y)), 2.0);
+  float onlyOn = uOnly < 0.0 || abs(row - uOnly) < 0.5 ? 1.0 : 0.0;
   float soloOn = uSolo > 0.5 ? (abs(iNow.y - 10.0) < 0.5 ? 1.0 : 0.0) : 1.0;
-  float shown = focused * roleOn * soloOn;
-  land = mix(0.2, land, mix(0.3, 1.0, shown));
+  float shown = focused * onlyOn * soloOn;
+  land = mix(0.2, land, mix(0.12, 1.0, shown));
   land = mix(land, 0.28, uFlat);
   float region = (rank >= uRegion.x && rank < uRegion.y) ? uRegionMix : 0.0;
   land += region * (0.1 + land * 0.06);
@@ -171,22 +182,8 @@ void main() {
   vEdge = iEdge;
   vShown = shown;
 
-  float age = uNow - iNow.z;
-  vec3 base;
-  if (uLens < 0.5) {
-    vec3 was = slotColour(iWas.y);
-    vec3 now = slotColour(iNow.y);
-    base = mix(was, now, uBlend);
-    float b = bucketOf(age);
-    float frost = b < 0.5 ? 0.0 : b < 1.5 ? 0.25 : b < 2.5 ? 0.55 : 0.9;
-    base = mix(base, uSnow, frost * uFrost);
-  } else if (uLens < 1.5) {
-    base = uRoles[int(iInfo.y + 0.5)];
-  } else if (uLens < 2.5) {
-    base = uStale[int(bucketOf(age) + 0.5)];
-  } else {
-    base = uLangs[int(iInfo.z + 0.5)];
-  }
+  vec3 base = rowColour(row);
+  if (uLens < 0.5) base = mix(rowColour(rowOf(iWas.y, age)), base, uBlend);
   base = mix(uDim, base, shown);
   base = mix(base, uRuin, sink);
   vColour = base;
