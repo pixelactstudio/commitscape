@@ -67,7 +67,10 @@ pub fn run(args: ReleasesArgs) -> anyhow::Result<()> {
     );
     let mut asked = Asked::new();
     asked.insert("top".to_string(), args.top.to_string());
-    asked.insert("channel".to_string(), channel_word(args.channel).to_string());
+    asked.insert(
+        "channel".to_string(),
+        channel_word(args.channel).to_string(),
+    );
     if let Some(f) = args.family {
         asked.insert("family".to_string(), f);
     }

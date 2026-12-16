@@ -21,7 +21,17 @@ describe("the command's usage counts", () => {
   });
 
   test("take every command people run", () => {
-    for (const command of ["compare", "org", "codeowners", "review", "release-notes", "releases", "deps", "risk", "get"])
+    for (const command of [
+      "compare",
+      "org",
+      "codeowners",
+      "review",
+      "release-notes",
+      "releases",
+      "deps",
+      "risk",
+      "get",
+    ])
       expect(cliRunOf({ ...RUN, command })?.command).toBe(command);
   });
 

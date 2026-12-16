@@ -1010,8 +1010,12 @@ fn get_prints_any_answer_as_the_site_gives_it() {
     for a in commitscape_report::catalog::ANSWERS {
         assert!(listed.contains(a.path), "{} in {listed}", a.path);
     }
-    assert!(listed.lines().any(|l| l.contains("/api/deps ") && l.contains("Site only")));
-    assert!(listed.lines().any(|l| l.contains("/api/codeowners/compare") && l.contains("local")));
+    assert!(listed
+        .lines()
+        .any(|l| l.contains("/api/deps ") && l.contains("Site only")));
+    assert!(listed
+        .lines()
+        .any(|l| l.contains("/api/codeowners/compare") && l.contains("local")));
 
     let deps = get(&["/api/deps", tags]);
     assert!(!deps.status.success());

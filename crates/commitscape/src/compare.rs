@@ -237,7 +237,10 @@ pub fn run(args: CompareArgs) -> anyhow::Result<()> {
         let names: Vec<String> = targets.iter().map(shown).collect();
         let remotes: Vec<&Remote> = targets.iter().filter_map(|t| t.remote.as_ref()).collect();
         let github = asks_github(&remotes, client.is_some(), args.common.offline);
-        eprintln!("{}", explain(&names, &share::site(), args.expires, github.as_deref()));
+        eprintln!(
+            "{}",
+            explain(&names, &share::site(), args.expires, github.as_deref())
+        );
         anyhow::ensure!(
             asking,
             "nothing uploaded: with no terminal to answer, pass --yes to upload"

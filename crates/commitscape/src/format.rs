@@ -313,11 +313,9 @@ fn csv_cell(value: &serde_json::Value) -> String {
     use serde_json::Value;
     let text = match value {
         Value::Null => return String::new(),
-        Value::Array(items) if items.iter().all(|i| !i.is_object() && !i.is_array()) => items
-            .iter()
-            .map(csv_text)
-            .collect::<Vec<_>>()
-            .join(";"),
+        Value::Array(items) if items.iter().all(|i| !i.is_object() && !i.is_array()) => {
+            items.iter().map(csv_text).collect::<Vec<_>>().join(";")
+        }
         Value::String(s) if s.starts_with(['=', '+', '@', '\t', '\r']) => format!("'{s}"),
         other => csv_text(other),
     };
@@ -346,11 +344,7 @@ fn flat(value: &serde_json::Value, at: &str, out: &mut Vec<(String, serde_json::
 }
 
 /// One list of an answer as CSV, as the Site sends it with format=csv: a header of every field (nested ones dotted) and a row per item. Names the answer's lists when it has no such list.
-pub fn csv_of(
-    path: &str,
-    value: &serde_json::Value,
-    list: Option<&str>,
-) -> anyhow::Result<String> {
+pub fn csv_of(path: &str, value: &serde_json::Value, list: Option<&str>) -> anyhow::Result<String> {
     let names: Vec<&str> = commitscape_report::lists::lists_of(path)
         .iter()
         .map(|l| l.name)
@@ -384,7 +378,13 @@ pub fn csv_of(
     }
     let header: Vec<String> = columns
         .iter()
-        .map(|c| csv_cell(&serde_json::Value::from(if c.is_empty() { "value" } else { *c })))
+        .map(|c| {
+            csv_cell(&serde_json::Value::from(if c.is_empty() {
+                "value"
+            } else {
+                *c
+            }))
+        })
         .collect();
     let mut lines = vec![header.join(",")];
     for f in &flats {
@@ -422,7 +422,9 @@ mod tests {
         );
         let refused = csv_of("/api/risk", &value, Some("nothing")).expect_err("no such list");
         assert!(
-            refused.to_string().contains("Ask for one of its lists: hotspots"),
+            refused
+                .to_string()
+                .contains("Ask for one of its lists: hotspots"),
             "{refused}"
         );
     }

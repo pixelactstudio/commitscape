@@ -217,7 +217,11 @@ pub fn answer(r: &Report, path: &str, asked: &Asked) -> Option<Value> {
 }
 
 fn listing() -> String {
-    let wide = catalog::ANSWERS.iter().map(|a| a.path.len()).max().unwrap_or(0);
+    let wide = catalog::ANSWERS
+        .iter()
+        .map(|a| a.path.len())
+        .max()
+        .unwrap_or(0);
     let mut out = String::from("Answers (each list also takes list, top, offset, sort, prefix, roles, strength, family, channel and line):\n");
     for a in catalog::ANSWERS {
         let place = if local(a) { "local" } else { "Site only" };
@@ -227,14 +231,21 @@ fn listing() -> String {
         } else {
             format!(" ({})", params.join(", "))
         };
-        out.push_str(&format!("  {:<wide$}  {place:<9}  {}{takes}\n", a.path, a.title));
+        out.push_str(&format!(
+            "  {:<wide$}  {place:<9}  {}{takes}\n",
+            a.path, a.title
+        ));
     }
     out
 }
 
 /// `commitscape get`: prints one answer of a local repository, as the Site gives it.
 pub fn run(args: GetArgs) -> anyhow::Result<()> {
-    let format = if args.json { GetFormat::Json } else { args.format };
+    let format = if args.json {
+        GetFormat::Json
+    } else {
+        args.format
+    };
     let (path, mut asked) = asked_of(&args.answer);
     if path == "/api/list" || path == "/api/" {
         print!("{}", listing());
@@ -294,7 +305,15 @@ pub fn printed(
     title: &str,
 ) -> anyhow::Result<()> {
     let shown = Shown::As(format);
-    printed_as(repo, path, asked, shown, common, (count_lines, partial), title)
+    printed_as(
+        repo,
+        path,
+        asked,
+        shown,
+        common,
+        (count_lines, partial),
+        title,
+    )
 }
 
 fn printed_as(
