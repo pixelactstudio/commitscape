@@ -32,6 +32,7 @@ import { Col, Columns, Hero, Ledger, RuleH, Rows, SecHead, Section } from "../sh
 import { Meter } from "../sheet/marks";
 import { SectionState, Skel, SkelBars, SkelLedger, SkelRows } from "../sheet/states";
 import { ink } from "../sheet/tones";
+import { CycleTime } from "../pulls/Cycle";
 import { Flow } from "../pulls/Flow";
 import { agoOf, sortsOf, spanParts, TAB_WORDS } from "../pulls/model";
 import { labelsQuery, listQuery, statsQuery } from "../pulls/queries";
@@ -92,6 +93,9 @@ function PullList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "go"
             <Sizes s={s} none={none} />
           </Col>
         </Columns>
+      </Section>
+      <Section label="Cycle time">
+        <CycleTime ask={pullStatsAskOf(route, meta.window)} span={span} />
       </Section>
       <Section label="Pull requests" last>
         <Col>
