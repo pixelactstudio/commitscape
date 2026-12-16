@@ -132,9 +132,15 @@ mod tests {
         let mut s = Signals::of(10);
         s.lacks(SignalPart::Scorecard, "not scored");
         let v = serde_json::to_value(&s).unwrap_or_default();
-        assert_eq!(v["unavailable"][0]["part"], "scorecard");
-        assert_eq!(v["unavailable"][0]["reason"], "not scored");
-        assert!(v["scorecard"].is_null());
+        assert_eq!(
+            v.pointer("/unavailable/0/part").and_then(|p| p.as_str()),
+            Some("scorecard")
+        );
+        assert_eq!(
+            v.pointer("/unavailable/0/reason").and_then(|p| p.as_str()),
+            Some("not scored")
+        );
+        assert!(v.get("scorecard").is_some_and(|c| c.is_null()));
         assert_eq!(
             scorecard_url("acme", "rocket"),
             "https://scorecard.dev/viewer/?uri=github.com/acme/rocket"
