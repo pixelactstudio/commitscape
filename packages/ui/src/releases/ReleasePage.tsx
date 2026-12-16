@@ -15,7 +15,7 @@ import { useData, useSource } from "../data";
 import { compact, date, grouped, many } from "../format";
 import { EntityLink } from "../kit/link";
 import * as to from "../to";
-import { Avatar, AreaCell, Badge, Delta, Fact, Legend, Signed, Swatch, cx } from "../sheet/atoms";
+import { Avatar, Badge, Delta, Fact, Legend, Signed, Swatch, cx } from "../sheet/atoms";
 import { Button } from "../sheet/controls";
 import { GitHubMark } from "../sheet/icons";
 import { Col, Columns, Hero, Ledger, RuleH, RuleV, SecHead, Section, Rows } from "../sheet/layout";
@@ -361,17 +361,17 @@ function Loaded({
       />
       <Section label="Notes, people and Areas" last>
         <Columns>
-          <Col w={640}>
+          <Col>
             <Notes release={r} />
           </Col>
-          <Col className="gap-10">
+          <div className="flex min-w-0 flex-col gap-10 lg:w-[360px] lg:flex-none">
             <Kinds release={r} />
             <People
               release={r}
               onPerson={(id) => go({ screen: "people", id, tab: undefined, tag: undefined })}
             />
             <Areas release={r} total={areas} />
-          </Col>
+          </div>
         </Columns>
       </Section>
     </div>
@@ -542,13 +542,15 @@ function People({ release, onPerson }: { release: ReleaseReport; onPerson: (id: 
             >
               <span className="flex min-w-0 flex-1 items-center gap-2">
                 <Avatar login={p.person.login} name={p.person.name} size={20} />
-                <span className="truncate t-body text-ink">{p.person.name}</span>
+                <span className="truncate t-body text-ink" title={p.person.name}>
+                  {p.person.name}
+                </span>
               </span>
-              <Meter value={p.commits} max={max} width={72} className="hidden sm:block" />
-              <span className="w-8 text-end t-body-m text-ink tabular-nums">
+              <Meter value={p.commits} max={max} width={64} className="hidden sm:block" />
+              <span className="w-8 shrink-0 text-end t-body-m text-ink tabular-nums">
                 {grouped(p.commits)}
               </span>
-              <span className="hidden w-[84px] justify-end sm:flex">
+              <span className="hidden shrink-0 justify-end whitespace-nowrap sm:flex">
                 {p.lines_added !== null ? (
                   <Signed added={p.lines_added} removed={p.lines_removed} short />
                 ) : null}
@@ -585,18 +587,18 @@ function Areas({ release, total }: { release: ReleaseReport; total: number }) {
         <Rows>
           {release.areas.slice(0, 8).map((a) => (
             <div key={a.folder} className="flex h-[37px] items-center gap-3 px-2">
-              <span className="min-w-0 flex-1">
+              <span className="flex min-w-0 flex-1">
                 {a.folder === "" ? (
                   <span className="t-body text-ink">the root</span>
                 ) : (
-                  <AreaCell path={a.folder} to={to.folder(a.folder)} />
+                  <AreaName path={a.folder} />
                 )}
               </span>
-              <span className="w-16 text-end t-small text-ink-3 tabular-nums">
+              <span className="shrink-0 text-end t-small whitespace-nowrap text-ink-3 tabular-nums">
                 {many(a.files, "file", "files")}
               </span>
-              <Meter value={a.commits} max={max} width={72} />
-              <span className="w-8 text-end t-body-m text-ink tabular-nums">
+              <Meter value={a.commits} max={max} width={64} />
+              <span className="w-8 shrink-0 text-end t-body-m text-ink tabular-nums">
                 {grouped(a.commits)}
               </span>
             </div>
@@ -609,6 +611,24 @@ function Areas({ release, total }: { release: ReleaseReport; total: number }) {
         </p>
       )}
     </div>
+  );
+}
+
+function AreaName({ path }: { path: string }) {
+  const parts = path.replace(/\/$/, "").split("/");
+  const name = parts.at(-1) ?? path;
+  const parent = parts.at(-2);
+  const both = parent !== undefined && parent.length + name.length < 28;
+  return (
+    <span className="flex min-w-0 items-baseline t-body" title={path}>
+      {both && <span className="shrink-0 whitespace-pre text-ink-3">{`${parent} / `}</span>}
+      <EntityLink
+        to={to.folder(path)}
+        className="min-w-0 truncate font-medium text-ink no-underline hover:underline"
+      >
+        {name}
+      </EntityLink>
+    </span>
   );
 }
 

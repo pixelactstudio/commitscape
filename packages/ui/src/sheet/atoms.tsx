@@ -430,7 +430,7 @@ export function AreaCell({ path, to }: { path: string; to?: Target }) {
   const parent = parts.slice(-2, -1)[0];
   const text = <span className="font-medium text-ink">{name}</span>;
   return (
-    <span className="min-w-0 truncate t-body" title={path}>
+    <span className="block min-w-0 truncate t-body" title={path}>
       {parent && <span className="text-ink-3">{parent} / </span>}
       {to ? (
         <EntityLink to={to} className="no-underline hover:underline">

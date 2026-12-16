@@ -1,7 +1,26 @@
-import { Suspense, useState } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Building2, Check, Info, Link2, Lock, MapPin, Minus, Share, Swords } from "lucide-react";
+import {
+  Award,
+  Building2,
+  Check,
+  Eraser,
+  Eye,
+  GitPullRequest,
+  Glasses,
+  Hourglass,
+  Info,
+  Link2,
+  Lock,
+  MapPin,
+  Minus,
+  Share,
+  Star,
+  Swords,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 import {
   isLogin,
   PRODUCT,
@@ -16,10 +35,10 @@ import {
   Button,
   Cell,
   Col,
+  Columns,
+  Count,
   Delta,
-  Fact,
   GitHubMark,
-  LineState,
   GroupHead,
   Ledger,
   Meter,
@@ -180,21 +199,23 @@ function Person({ identity, self }: { identity: Identity; self: boolean }) {
         <MonthByMonth login={login} span={span} w={w} />
       </Part>
       <Section>
-        <Col w={620}>
-          <SecHead
-            title={`How ${w.they} work`}
-            sub={`Each Archetype is a written rule over ${w.their} numbers. The first that fits is ${self ? "yours" : "theirs"}.`}
-          />
-          <Part fallback={<SkelRows n={6} avatar={false} />}>
-            <Archetypes login={login} w={w} />
-          </Part>
-        </Col>
-        <Col>
-          <span id="achievements" className="sr-only" />
-          <Part fallback={<SkelRows n={6} avatar={false} />}>
-            <Achievements login={login} />
-          </Part>
-        </Col>
+        <Columns>
+          <Col w={620}>
+            <SecHead
+              title={`How ${w.they} work`}
+              sub={`Each Archetype is a written rule over ${w.their} numbers. The first that fits is ${self ? "yours" : "theirs"}.`}
+            />
+            <Part fallback={<SkelRows n={6} avatar={false} />}>
+              <Archetypes login={login} w={w} />
+            </Part>
+          </Col>
+          <Col>
+            <span id="achievements" className="sr-only" />
+            <Part fallback={<SkelRows n={6} avatar={false} />}>
+              <Achievements login={login} />
+            </Part>
+          </Col>
+        </Columns>
       </Section>
       <Section className="lg:flex-col! lg:gap-4!" id="standings">
         <SecHead
@@ -206,7 +227,7 @@ function Person({ identity, self }: { identity: Identity; self: boolean }) {
         </Part>
       </Section>
       <Section last>
-        <Col>
+        <Col className="lg:max-w-[560px]">
           <SecHead
             title="Languages"
             sub={`${self ? "Your" : "Their"} commits, by each repository's main language.`}
@@ -366,22 +387,29 @@ function MonthByMonth({ login, span, w }: { login: string; span: YouSpan; w: Wor
     const at = monthStart(m.month);
     const past = span !== "all" && at + 28 * DAY < windowStart;
     if (lens === "prs") {
-      const o = m.prs;
-      return {
-        at,
-        value: o ? o.merged + o.open + o.closed : m.prsMerged,
-        parts: o
-          ? [
-              { value: o.merged, tone: "violet" as const },
-              { value: o.open, tone: "sky" as const },
-              { value: o.closed, tone: "slate" as const },
-            ]
-          : [{ value: m.prsMerged, tone: "violet" as const }],
-        past,
-      };
+      const o = m.prs ?? { merged: m.prsMerged, open: 0, closed: 0 };
+      const value = o.merged + o.open + o.closed;
+      if (past) return { at, value, past };
+      return { at, value, parts: STATES.map((s) => ({ value: o[s.key], colour: s.colour })) };
     }
-    return { at, value: m.contributions, past, tone: "violet" as const };
+    const k = m.kinds;
+    if (past || !k) return { at, value: m.contributions, past, tone: "brand" as const };
+    const counted = KINDS.reduce((n, kind) => n + k[kind.key], 0);
+    const other = Math.max(0, m.contributions - counted);
+    return {
+      at,
+      value: counted + other,
+      parts: [
+        ...KINDS.map((kind) => ({ value: k[kind.key], colour: kind.colour })),
+        { value: other, colour: OTHER },
+      ],
+    };
   });
+  const inside = shown.filter((_, i) => !bars[i]?.past);
+  const kindTotal = (key: Kind) =>
+    inside.some((m) => m.kinds) ? inside.reduce((n, m) => n + (m.kinds?.[key] ?? 0), 0) : null;
+  const stateTotal = (key: State) =>
+    inside.reduce((n, m) => n + (m.prs?.[key] ?? (key === "merged" ? m.prsMerged : 0)), 0);
   const unread = figuresQuery.isError || !!figures?.failed;
   const value = (n: number | null | undefined) =>
     n !== null && n !== undefined ? (
@@ -392,11 +420,6 @@ function MonthByMonth({ login, span, w }: { login: string; span: YouSpan; w: Wor
       <Skel w={40} h={12} />
     );
   const pw = profile.privateWork;
-  const sorted = bars.map((b) => b.value).sort((a, b) => b - a);
-  const cap =
-    (sorted[0] ?? 0) > 2 * (sorted[1] ?? 0) && (sorted[1] ?? 0) > 0
-      ? (sorted[1] ?? 0) * 1.15
-      : undefined;
   const tipOf = (b: Bar, i: number) => {
     const m = shown[i];
     const title = new Date(b.at * 1000).toLocaleDateString("en-GB", {
@@ -404,25 +427,44 @@ function MonthByMonth({ login, span, w }: { login: string; span: YouSpan; w: Wor
       year: "numeric",
       timeZone: "UTC",
     });
-    if (lens === "prs" && m?.prs)
+    if (lens === "prs" && m?.prs) {
+      const o = m.prs;
+      return (
+        <Tooltip
+          title={`${title}: ${grouped(b.value)} opened`}
+          rows={STATES.map((s) => ({
+            label: s.label,
+            value: grouped(o[s.key]),
+            colour: s.colour,
+          }))}
+        />
+      );
+    }
+    const k = m?.kinds;
+    if (lens === "contributions" && k && m && !b.past) {
+      const other = m.contributions - KINDS.reduce((n, kind) => n + k[kind.key], 0);
       return (
         <Tooltip
           title={`${title}: ${grouped(b.value)}`}
           rows={[
-            { label: "Merged", value: grouped(m.prs.merged), tone: "violet" },
-            { label: "Open", value: grouped(m.prs.open), tone: "sky" },
-            { label: "Closed", value: grouped(m.prs.closed), tone: "slate" },
+            ...KINDS.filter((kind) => kind.key !== "hidden" || k.hidden > 0).map((kind) => ({
+              label: kind.label,
+              value: grouped(k[kind.key]),
+              colour: kind.colour,
+            })),
+            ...(other > 0 ? [{ label: "Other", value: grouped(other), colour: OTHER }] : []),
           ]}
         />
       );
+    }
     return (
       <Tooltip
         title={title}
         rows={[
           {
-            label: lens === "prs" ? "Pull requests merged" : "Contributions",
+            label: lens === "prs" ? "Pull requests opened" : "Contributions",
             value: grouped(b.value),
-            colour: b.past ? "var(--data-past)" : "var(--cat-violet)",
+            colour: b.past ? "var(--data-past)" : "var(--data)",
           },
         ]}
       />
@@ -463,7 +505,7 @@ function MonthByMonth({ login, span, w }: { login: string; span: YouSpan; w: Wor
             title="Month by month"
             sub={
               lens === "prs"
-                ? `${w.self ? "Your" : "Their"} pull requests a month, by how they ended.`
+                ? `${w.self ? "Your" : "Their"} pull requests by the month each was opened, and how it ended: merged, closed without merging, or still open.`
                 : `What ${w.they} did each month, in public repositories${w.self ? " and your private ones" : ""}.`
             }
             right={
@@ -492,7 +534,7 @@ function MonthByMonth({ login, span, w }: { login: string; span: YouSpan; w: Wor
               height={226}
               label={lens === "prs" ? "Pull requests a month" : "Contributions a month"}
               tip={tipOf}
-              cap={cap}
+              minPart={5}
             />
           )}
         </div>
@@ -500,30 +542,27 @@ function MonthByMonth({ login, span, w }: { login: string; span: YouSpan; w: Wor
           <span aria-hidden className="h-px bg-rule" />
           <div className="flex min-h-[38px] flex-wrap items-center justify-between gap-x-6 gap-y-1">
             <span className="flex flex-wrap items-center gap-x-5 gap-y-1">
-              {lens === "prs" ? (
-                <>
-                  <LegendDot tone="violet" label="Merged" />
-                  <LegendDot tone="sky" label="Open" />
-                  <LegendDot tone="slate" label="Closed" />
-                </>
-              ) : (
-                <>
-                  {figuresQuery.isError ? (
-                    <LineState
-                      kind="error"
-                      text="GitHub sent no figures for this Window."
-                      onRetry={() => void figuresQuery.refetch()}
+              {lens === "prs"
+                ? STATES.map((s) => (
+                    <LegendDot
+                      key={s.key}
+                      colour={s.colour}
+                      label={s.label}
+                      value={grouped(stateTotal(s.key))}
                     />
-                  ) : (
-                    <>
-                      <Fact label="Commits" value={value(figures?.commits)} />
-                      <Fact label="Pull requests merged" value={value(figures?.prsMerged)} />
-                      <Fact label="Reviews" value={value(figures?.reviews)} />
-                      <Fact label="Issues" value={value(figures?.issues)} />
-                    </>
-                  )}
-                </>
-              )}
+                  ))
+                : KINDS.map((kind) => {
+                    const n = kindTotal(kind.key) ?? (kind.figure ? figures?.[kind.figure] : null);
+                    if (kind.key === "hidden" && !n) return null;
+                    return (
+                      <LegendDot
+                        key={kind.key}
+                        colour={kind.colour}
+                        label={kind.label}
+                        value={n != null ? grouped(n) : unread ? undefined : <Skel w={28} h={10} />}
+                      />
+                    );
+                  })}
             </span>
             {pw && pw.repositories > 0 && (pw.commits > 0 || pw.prsMerged > 0) && (
               <span className="inline-flex items-center gap-1.5 t-small text-ink-3">
@@ -539,11 +578,35 @@ function MonthByMonth({ login, span, w }: { login: string; span: YouSpan; w: Wor
   );
 }
 
-function LegendDot({ tone, label }: { tone: "violet" | "sky" | "slate"; label: string }) {
+type Kind = "commits" | "prs" | "reviews" | "issues" | "hidden";
+type State = "merged" | "closed" | "open";
+
+const KINDS: {
+  key: Kind;
+  label: string;
+  colour: string;
+  figure: "commits" | "reviews" | "issues" | null;
+}[] = [
+  { key: "commits", label: "Commits", colour: "var(--data)", figure: "commits" },
+  { key: "prs", label: "Pull requests", colour: "var(--cat-orchid)", figure: null },
+  { key: "reviews", label: "Reviews", colour: "var(--cat-sky)", figure: "reviews" },
+  { key: "issues", label: "Issues", colour: "var(--cat-slate)", figure: "issues" },
+  { key: "hidden", label: "Private", colour: "var(--data-past)", figure: null },
+];
+const OTHER = "var(--data-past-soft)";
+
+const STATES: { key: State; label: string; colour: string }[] = [
+  { key: "merged", label: "Merged", colour: "var(--cat-violet)" },
+  { key: "closed", label: "Closed, not merged", colour: "var(--cat-pink)" },
+  { key: "open", label: "Still open", colour: "var(--cat-teal)" },
+];
+
+function LegendDot({ colour, label, value }: { colour: string; label: string; value?: ReactNode }) {
   return (
     <span className="inline-flex items-center gap-1.5 t-small text-ink-2">
-      <Swatch tone={tone} />
+      <Swatch colour={colour} />
       {label}
+      {value !== undefined && <span className="text-ink-3 tabular-nums">{value}</span>}
     </span>
   );
 }
@@ -615,7 +678,35 @@ function Archetypes({ login, w }: { login: string; w: Words }) {
   );
 }
 
-const REACHED = 5;
+const REACHED = 6;
+
+const MEDALS: Record<string, LucideIcon> = {
+  "star-10k": Star,
+  "prs-100": GitPullRequest,
+  "prs-1000": GitPullRequest,
+  "reviews-100": Glasses,
+  "reviews-1000": Eye,
+  demolition: Eraser,
+  "streak-30": Zap,
+  "streak-100": Zap,
+  "surviving-10k": Award,
+  "survivor-5y": Hourglass,
+};
+
+function Medal({ id, ahead = false }: { id: string; ahead?: boolean }) {
+  const Icon = MEDALS[id] ?? Check;
+  return (
+    <span
+      className={
+        ahead
+          ? "grid size-8 shrink-0 place-items-center rounded-full bg-sunken text-ink-3"
+          : "grid size-8 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-600"
+      }
+    >
+      <Icon size={15} aria-hidden />
+    </span>
+  );
+}
 
 function Achievements({ login }: { login: string }) {
   const { data } = useSuspenseQuery(traitsQuery(login));
@@ -648,19 +739,23 @@ function Achievements({ login }: { login: string }) {
     <>
       <SecHead
         title="Achievements"
-        sub={`${reached.length} of ${data.achievements.length} reached, each with the day it happened where it is known.`}
+        count={`${reached.length} of ${data.achievements.length}`}
+        sub={
+          ahead.length > 0
+            ? `Each with the day it happened, and the ${ahead.length === 1 ? "one" : ahead.length} still ahead.`
+            : "Each with the day it happened."
+        }
+        right={
+          reached.length > REACHED ? (
+            <MoreLink onClick={() => setAll((a) => !a)}>
+              {all ? "Fewer" : `All ${reached.length}`}
+            </MoreLink>
+          ) : undefined
+        }
       />
       <div className="flex flex-col gap-3">
-        <GroupHead
-          right={
-            reached.length > REACHED ? (
-              <MoreLink onClick={() => setAll((a) => !a)}>
-                {all ? "Fewer" : `All ${reached.length}`}
-              </MoreLink>
-            ) : undefined
-          }
-        >
-          Reached <span className="t-small text-ink-3">{reached.length}</span>
+        <GroupHead>
+          Reached <Count n={reached.length} />
         </GroupHead>
         {reached.length === 0 ? (
           <p className="m-0 px-2 t-small text-ink-3">None yet.</p>
@@ -668,12 +763,12 @@ function Achievements({ login }: { login: string }) {
           <Rows>
             {shownReached.map((a) => (
               <Tr key={a.id} className="min-h-14 py-2">
-                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-600">
-                  <Check size={15} aria-hidden />
-                </span>
-                <Cell grow className="flex-col items-start">
-                  <span className="t-body-m text-ink">{a.title}</span>
-                  <span className="truncate t-small text-ink-3">{a.detail ?? a.rule}</span>
+                <Medal id={a.id} />
+                <Cell grow className="min-w-0 flex-col items-start">
+                  <span className="max-w-full truncate t-body-m text-ink">{a.title}</span>
+                  <span className="max-w-full truncate t-small text-ink-3">
+                    {a.detail ?? a.rule}
+                  </span>
                 </Cell>
                 {a.at && (
                   <span className="shrink-0 t-small text-ink-2 tabular-nums">{date(a.at)}</span>
@@ -684,13 +779,13 @@ function Achievements({ login }: { login: string }) {
         )}
         {ahead.length > 0 && (
           <>
-            <GroupHead>Closest ahead</GroupHead>
+            <GroupHead>
+              Closest ahead <Count n={Math.min(4, ahead.length)} />
+            </GroupHead>
             <Rows>
-              {ahead.slice(0, 3).map((a) => (
+              {ahead.slice(0, 4).map((a) => (
                 <Tr key={a.id} className="min-h-14 py-2">
-                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-sunken text-ink-3">
-                    <Minus size={15} aria-hidden />
-                  </span>
+                  <Medal id={a.id} ahead />
                   <Cell grow className="flex-col items-stretch gap-1.5">
                     <span className="flex items-center justify-between gap-3">
                       <span className="t-body-m text-ink">{a.title}</span>
@@ -720,7 +815,8 @@ const FAILED: Record<BuildFailure, string> = {
 };
 
 function WhereTheyWork({ login, w }: { login: string; w: Words }) {
-  const { data: profile } = useSuspenseQuery(fullProfileQuery(login));
+  const full = useSuspenseQuery(fullProfileQuery(login));
+  const profile = full.data;
   const { data: engineFirst } = useSuspenseQuery(engineQuery(login));
   const mounted = useHydrated();
   const live = useQuery({
@@ -773,7 +869,9 @@ function WhereTheyWork({ login, w }: { login: string; w: Words }) {
           </Cell>
           <Cell w={20} />
           <Cell w={150}>Standing</Cell>
-          <Cell w={104}>First</Cell>
+          <Cell w={88} className="justify-end">
+            First
+          </Cell>
         </Th>
         <Rows className="border-t border-rule">
           {shown.map((r) => {
@@ -856,15 +954,32 @@ function WhereTheyWork({ login, w }: { login: string; w: Words }) {
                     <span className="t-small text-ink-3">Not read</span>
                   )}
                 </Cell>
-                <Cell w={104} className="t-small text-ink-3">
+                <Cell w={88} className="justify-end t-small text-ink-3 tabular-nums">
                   {r.first
-                    ? `since ${new Date(r.first).toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" })}`
+                    ? new Date(r.first).toLocaleDateString("en-GB", {
+                        month: "short",
+                        year: "numeric",
+                        timeZone: "UTC",
+                      })
                     : "–"}
                 </Cell>
               </Tr>
             );
           })}
         </Rows>
+        {!profile.read.complete && (
+          <p className="m-0 flex items-center gap-1.5 border-t border-rule px-2 pt-2 t-small text-ink-3">
+            <Info size={13} aria-hidden className="shrink-0" />
+            GitHub did not send the pull requests just now, so merged counts and lines are missing.
+            <button
+              type="button"
+              onClick={() => void full.refetch()}
+              className="plain-button focus-ring t-small font-medium text-ink underline-offset-2 hover:underline"
+            >
+              Try again
+            </button>
+          </p>
+        )}
         {repos.length > REPOS_SHOWN && (
           <div className="flex h-9 items-center border-t border-rule px-2">
             <MoreLink onClick={() => setAll((a) => !a)}>
@@ -947,10 +1062,8 @@ function Languages({ login, span }: { login: string; span: YouSpan }) {
     <div className="flex flex-col gap-4">
       <Donut
         label="Commits by language"
-        figure={String(langs.length)}
-        unit={langs.length === 1 ? "language" : "languages"}
-        size={148}
-        thick={20}
+        figure={compact(all)}
+        unit="commits"
         parts={[
           ...head.map((l) => ({ label: l.name, value: l.commits, colour: langColour(l.name) })),
           ...(restCommits > 0

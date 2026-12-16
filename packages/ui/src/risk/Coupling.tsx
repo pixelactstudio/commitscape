@@ -26,7 +26,9 @@ import { Tooltip } from "../charts/Tip";
 import { useTip } from "../charts/tip";
 import { useLazyData } from "../data";
 
-const ROW = 22;
+const ROW = 28;
+const GAP = 24;
+const CHAR = 6.6;
 const PAD = 14;
 const SHOWN = 16;
 const LISTED = 7;
@@ -42,6 +44,12 @@ const nameOf = (path: string) => path.split("/").at(-1) ?? path;
 const folderOf = (path: string) => path.split("/").at(-2) ?? "";
 const keyOf = (c: CoupledRow) => `${c.first}|${c.second}`;
 const pctOf = (n: number) => `${Math.round(n * 100)}%`;
+const fit = (text: string, room: number) => {
+  const max = Math.max(6, Math.floor(room / CHAR));
+  if (text.length <= max) return text;
+  const head = Math.ceil((max - 1) / 2);
+  return `${text.slice(0, head)}…${text.slice(text.length - (max - 1 - head))}`;
+};
 
 function allPairs(risk: Risk): CoupledRow[] {
   const seen = new Set<string>();
@@ -97,8 +105,8 @@ function Edge({ d, c, lit, dim }: { d: string; c: CoupledRow; lit: boolean; dim:
       fill="none"
       strokeLinecap="round"
       stroke={fill(COUPLING[kind] ?? "violet")}
-      strokeOpacity={dim ? 0.14 : lit ? 1 : 0.62}
-      strokeWidth={1 + c.degree * (lit ? 8 : 6)}
+      strokeOpacity={dim ? 0.12 : lit ? 1 : 0.55}
+      strokeWidth={lit ? 1.5 + c.degree * 2.5 : 1 + c.degree * 2}
       onMouseMove={tip.onMouseMove}
       onMouseLeave={tip.onMouseLeave}
     />
@@ -121,7 +129,7 @@ function Network({
     ...picked.filter((c) => !pairs.slice(0, SHOWN).includes(c)),
   ];
   const { groups } = arcsOf(chosen, chosen.length);
-  const { rows, height } = networkOf(groups, ROW, 12);
+  const { rows, height } = networkOf(groups, ROW, GAP);
   const left = Math.max(150, Math.round(width * 0.36));
   const right = Math.min(width - 150, Math.round(width * 0.62));
   const at = new Map(
@@ -187,14 +195,14 @@ function Network({
             return (
               <text
                 key={`h${r.key}`}
-                x={r.side === 0 ? x - 30 : x + 30}
-                y={y + 4}
-                textAnchor="middle"
+                x={r.side === 0 ? x - 6 : x + 6}
+                y={y + 6}
+                textAnchor={r.side === 0 ? "end" : "start"}
                 className="mono"
                 fontSize={11}
                 fill="var(--color-text-tertiary)"
               >
-                {r.label}
+                {fit(r.label, (r.side === 0 ? x : width - x) - 24)}
               </text>
             );
           return (
@@ -205,6 +213,7 @@ function Network({
               y={y}
               side={r.side}
               partners={partners.get(r.key) ?? 0}
+              room={(r.side === 0 ? x : width - x) - 16}
               state={!on ? "rest" : r.key === file ? "picked" : near.has(r.key) ? "near" : "far"}
               onPick={() => onFile(r.key === file ? undefined : r.key)}
             />
@@ -221,6 +230,7 @@ function FileMark({
   y,
   side,
   partners,
+  room,
   state,
   onPick,
 }: {
@@ -229,6 +239,7 @@ function FileMark({
   y: number;
   side: 0 | 1;
   partners: number;
+  room: number;
   state: "rest" | "picked" | "near" | "far";
   onPick: () => void;
 }) {
@@ -261,10 +272,10 @@ function FileMark({
       {...tip}
     >
       <rect
-        x={side === 0 ? x - 170 : x - 8}
-        y={y - 10}
-        width={178}
-        height={20}
+        x={side === 0 ? x - room : x - 8}
+        y={y - 12}
+        width={room + 8}
+        height={24}
         fill="transparent"
       />
       {state === "picked" && (
@@ -293,7 +304,7 @@ function FileMark({
         fontWeight={strong ? 600 : 400}
         fill={strong ? "var(--color-text-primary)" : "var(--color-text-secondary)"}
       >
-        {nameOf(path)}
+        {fit(nameOf(path), room - r)}
       </text>
     </g>
   );
@@ -483,7 +494,7 @@ function Beyond({ risk }: { risk: Risk }) {
       {pairs.length > 0 && (
         <>
           <RuleV />
-          <Col className="flex-1">
+          <Col className="lg:flex-[399_1_0%]">
             <PairTrends pairs={pairs} quarters={QUARTERS} />
           </Col>
         </>

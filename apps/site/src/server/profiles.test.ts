@@ -165,7 +165,8 @@ const prs = [
   pr(5, "CLOSED", "acme/rocket", "2026-06-01T00:00:00Z", null, 9, 9),
 ];
 
-function fakeGitHub(answers: { owner?: unknown } = {}) {
+function fakeGitHub(answers: { owner?: unknown; searchFails?: number } = {}) {
+  let searchFails = answers.searchFails ?? 0;
   const asked: string[] = [];
   const tokens: (string | null)[] = [];
   const fetcher = (async (url: string, init: RequestInit) => {
@@ -191,6 +192,11 @@ function fakeGitHub(answers: { owner?: unknown } = {}) {
         },
       });
     }
+    if (body.query.includes("search(query") && searchFails > 0) {
+      searchFails--;
+      asked.push("prs:502");
+      return new Response("Bad gateway", { status: 502 });
+    }
     if (body.query.includes("search(query")) {
       const [, start = "", year = ""] =
         /created:((\d{4})-\d{2}-\d{2})\.\./.exec(body.variables.q ?? "") ?? [];
@@ -207,6 +213,18 @@ function fakeGitHub(answers: { owner?: unknown } = {}) {
           },
         },
       });
+    }
+    const month = /m(\d{4})_01: contributionsCollection/.exec(body.query);
+    if (month) {
+      asked.push(`months:${month[1]}`);
+      const kinds = {
+        totalCommitContributions: 3,
+        totalPullRequestContributions: 2,
+        totalPullRequestReviewContributions: 1,
+        totalIssueContributions: 0,
+        restrictedContributionsCount: 0,
+      };
+      return Response.json({ data: { user: month[1] === "2026" ? { m2026_03: kinds } : {} } });
     }
     const wanted = Object.fromEntries(
       Object.entries(years).filter(([k]) => body.query.includes(`${k}: contributionsCollection`)),
@@ -248,7 +266,20 @@ describe("a Profile from GitHub", () => {
       prsOpened: 4,
       prsMerged: 0,
     });
-    expect([...gh.asked].sort()).toEqual(["owner", "reviewers", "years:y2026,y2025"]);
+    expect([...gh.asked].sort()).toEqual([
+      "months:2025",
+      "months:2026",
+      "owner",
+      "reviewers",
+      "years:y2026,y2025",
+    ]);
+    expect(quick.months.find((m) => m.month === "2026-03")?.kinds).toEqual({
+      commits: 3,
+      prs: 2,
+      reviews: 1,
+      issues: 0,
+      hidden: 0,
+    });
     expect(quick.partners.find((x) => x.login === "bob")?.reviewedYours).toBe(2);
     expect(quick.read.reviewed).toBe(5);
     const p = await readProfile(deps, member, "alice", true);
@@ -309,6 +340,8 @@ describe("a Profile from GitHub", () => {
       prs: { merged: 1, open: 0, closed: 0 },
     });
     expect([...gh.asked].sort()).toEqual([
+      "months:2025",
+      "months:2026",
       "owner",
       "prs:2025:first",
       "prs:2026:c1",
@@ -353,7 +386,7 @@ describe("a Profile from GitHub", () => {
       .set({ fetchedAt: now() - PROFILE_FOR - 1, identityAt: now() - PROFILE_FOR - 1 });
     await db.update(schema.githubCache).set({ until: now() - 1 });
     await readProfile(deps, member, "alice", true);
-    expect(gh.asked.length).toBe(before + 6);
+    expect(gh.asked.length).toBe(before + 8);
   });
 
   test("nobody signed in never reaches GitHub: the stored copy however old and never pull requests, and someone new is not read", async () => {
@@ -460,6 +493,28 @@ test("no commit clock is read, and one an older copy kept is never served", asyn
   const again = await readProfile(deps, member, "alice", true);
   expect(again).not.toHaveProperty("clock");
   expect(again.read).not.toHaveProperty("clockAt");
+});
+
+test("a 502 from GitHub's search is asked once more, and when it lasts the Profile comes without its pull requests instead of failing", async () => {
+  const read = async (gh: ReturnType<typeof fakeGitHub>) =>
+    readProfile(
+      {
+        db: await testDb(),
+        github: { api: "http://github.test", token: "site", fetcher: gh.fetcher },
+      },
+      member,
+      "alice",
+      true,
+    );
+  const once = fakeGitHub({ searchFails: 1 });
+  const retried = await read(once);
+  expect(retried.read.complete).toBe(true);
+  expect(retried.prs).toHaveLength(5);
+  expect(once.asked.filter((a) => a === "prs:502")).toHaveLength(1);
+  const down = fakeGitHub({ searchFails: 1000 });
+  const degraded = await read(down);
+  expect(degraded.read.complete).toBe(false);
+  expect(degraded.totals.commits).toBe(12);
 });
 
 test("a read from a date asks only for the pull requests opened from it and keeps that it stopped there; a full read then reads them all", async () => {

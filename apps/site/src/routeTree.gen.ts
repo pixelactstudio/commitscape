@@ -37,10 +37,10 @@ import { Route as ULoginCardsRouteImport } from './routes/u.$login_.cards'
 import { Route as ULoginWorkRouteImport } from './routes/u.$login_.work'
 import { Route as VsABRouteImport } from './routes/vs.$a.$b'
 import { Route as ApiCardsSiteFileRouteImport } from './routes/api/cards/site/$file'
+import { Route as ApiFeedsOwnerRepoRouteImport } from './routes/api/feeds/$owner/$repo'
 import { Route as ULoginOwnerRepoRouteImport } from './routes/u.$login_.$owner.$repo'
 import { Route as ULoginWorkIdRouteImport } from './routes/u.$login_.work_.$id'
 import { Route as ApiCardsULoginFileRouteImport } from './routes/api/cards/u/$login/$file'
-import { Route as ApiFeedsOwnerRepoRouteImport } from './routes/api/feeds/$owner/$repo'
 import { Route as ApiReportsOwnerRepoAnswerRouteImport } from './routes/api/reports/$owner/$repo/answer'
 import { Route as ApiReportsOwnerRepoAtlasRouteImport } from './routes/api/reports/$owner/$repo/atlas'
 import { Route as ApiReportsOwnerRepoCommitsRouteImport } from './routes/api/reports/$owner/$repo/commits'
@@ -192,6 +192,11 @@ const ApiCardsSiteFileRoute = ApiCardsSiteFileRouteImport.update({
   path: '/api/cards/site/$file',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFeedsOwnerRepoRoute = ApiFeedsOwnerRepoRouteImport.update({
+  id: '/api/feeds/$owner/$repo',
+  path: '/api/feeds/$owner/$repo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ULoginOwnerRepoRoute = ULoginOwnerRepoRouteImport.update({
   id: '/u/$login_/$owner/$repo',
   path: '/u/$login/$owner/$repo',
@@ -205,11 +210,6 @@ const ULoginWorkIdRoute = ULoginWorkIdRouteImport.update({
 const ApiCardsULoginFileRoute = ApiCardsULoginFileRouteImport.update({
   id: '/api/cards/u/$login/$file',
   path: '/api/cards/u/$login/$file',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiFeedsOwnerRepoRoute = ApiFeedsOwnerRepoRouteImport.update({
-  id: '/api/feeds/$owner/$repo',
-  path: '/api/feeds/$owner/$repo',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiReportsOwnerRepoAnswerRoute =
@@ -298,10 +298,10 @@ export interface FileRoutesByFullPath {
   '/vs/$a/$b': typeof VsABRoute
   '/api/shares/': typeof ApiSharesIndexRoute
   '/api/cards/site/$file': typeof ApiCardsSiteFileRoute
+  '/api/feeds/$owner/$repo': typeof ApiFeedsOwnerRepoRoute
   '/u/$login/$owner/$repo': typeof ULoginOwnerRepoRoute
   '/u/$login/work/$id': typeof ULoginWorkIdRoute
   '/api/cards/u/$login/$file': typeof ApiCardsULoginFileRoute
-  '/api/feeds/$owner/$repo': typeof ApiFeedsOwnerRepoRoute
   '/api/reports/$owner/$repo/answer': typeof ApiReportsOwnerRepoAnswerRoute
   '/api/reports/$owner/$repo/atlas': typeof ApiReportsOwnerRepoAtlasRoute
   '/api/reports/$owner/$repo/commits': typeof ApiReportsOwnerRepoCommitsRoute
@@ -342,10 +342,10 @@ export interface FileRoutesByTo {
   '/vs/$a/$b': typeof VsABRoute
   '/api/shares': typeof ApiSharesIndexRoute
   '/api/cards/site/$file': typeof ApiCardsSiteFileRoute
+  '/api/feeds/$owner/$repo': typeof ApiFeedsOwnerRepoRoute
   '/u/$login/$owner/$repo': typeof ULoginOwnerRepoRoute
   '/u/$login/work/$id': typeof ULoginWorkIdRoute
   '/api/cards/u/$login/$file': typeof ApiCardsULoginFileRoute
-  '/api/feeds/$owner/$repo': typeof ApiFeedsOwnerRepoRoute
   '/api/reports/$owner/$repo/answer': typeof ApiReportsOwnerRepoAnswerRoute
   '/api/reports/$owner/$repo/atlas': typeof ApiReportsOwnerRepoAtlasRoute
   '/api/reports/$owner/$repo/commits': typeof ApiReportsOwnerRepoCommitsRoute
@@ -387,10 +387,10 @@ export interface FileRoutesById {
   '/vs/$a/$b': typeof VsABRoute
   '/api/shares/': typeof ApiSharesIndexRoute
   '/api/cards/site/$file': typeof ApiCardsSiteFileRoute
+  '/api/feeds/$owner/$repo': typeof ApiFeedsOwnerRepoRoute
   '/u/$login_/$owner/$repo': typeof ULoginOwnerRepoRoute
   '/u/$login_/work_/$id': typeof ULoginWorkIdRoute
   '/api/cards/u/$login/$file': typeof ApiCardsULoginFileRoute
-  '/api/feeds/$owner/$repo': typeof ApiFeedsOwnerRepoRoute
   '/api/reports/$owner/$repo/answer': typeof ApiReportsOwnerRepoAnswerRoute
   '/api/reports/$owner/$repo/atlas': typeof ApiReportsOwnerRepoAtlasRoute
   '/api/reports/$owner/$repo/commits': typeof ApiReportsOwnerRepoCommitsRoute
@@ -433,10 +433,10 @@ export interface FileRouteTypes {
     | '/vs/$a/$b'
     | '/api/shares/'
     | '/api/cards/site/$file'
+    | '/api/feeds/$owner/$repo'
     | '/u/$login/$owner/$repo'
     | '/u/$login/work/$id'
     | '/api/cards/u/$login/$file'
-    | '/api/feeds/$owner/$repo'
     | '/api/reports/$owner/$repo/answer'
     | '/api/reports/$owner/$repo/atlas'
     | '/api/reports/$owner/$repo/commits'
@@ -477,10 +477,10 @@ export interface FileRouteTypes {
     | '/vs/$a/$b'
     | '/api/shares'
     | '/api/cards/site/$file'
+    | '/api/feeds/$owner/$repo'
     | '/u/$login/$owner/$repo'
     | '/u/$login/work/$id'
     | '/api/cards/u/$login/$file'
-    | '/api/feeds/$owner/$repo'
     | '/api/reports/$owner/$repo/answer'
     | '/api/reports/$owner/$repo/atlas'
     | '/api/reports/$owner/$repo/commits'
@@ -521,10 +521,10 @@ export interface FileRouteTypes {
     | '/vs/$a/$b'
     | '/api/shares/'
     | '/api/cards/site/$file'
+    | '/api/feeds/$owner/$repo'
     | '/u/$login_/$owner/$repo'
     | '/u/$login_/work_/$id'
     | '/api/cards/u/$login/$file'
-    | '/api/feeds/$owner/$repo'
     | '/api/reports/$owner/$repo/answer'
     | '/api/reports/$owner/$repo/atlas'
     | '/api/reports/$owner/$repo/commits'
@@ -566,10 +566,10 @@ export interface RootRouteChildren {
   VsABRoute: typeof VsABRoute
   ApiSharesIndexRoute: typeof ApiSharesIndexRoute
   ApiCardsSiteFileRoute: typeof ApiCardsSiteFileRoute
+  ApiFeedsOwnerRepoRoute: typeof ApiFeedsOwnerRepoRoute
   ULoginOwnerRepoRoute: typeof ULoginOwnerRepoRoute
   ULoginWorkIdRoute: typeof ULoginWorkIdRoute
   ApiCardsULoginFileRoute: typeof ApiCardsULoginFileRoute
-  ApiFeedsOwnerRepoRoute: typeof ApiFeedsOwnerRepoRoute
   ApiReportsOwnerRepoAnswerRoute: typeof ApiReportsOwnerRepoAnswerRoute
   ApiReportsOwnerRepoAtlasRoute: typeof ApiReportsOwnerRepoAtlasRoute
   ApiReportsOwnerRepoCommitsRoute: typeof ApiReportsOwnerRepoCommitsRoute
@@ -780,6 +780,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCardsSiteFileRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/feeds/$owner/$repo': {
+      id: '/api/feeds/$owner/$repo'
+      path: '/api/feeds/$owner/$repo'
+      fullPath: '/api/feeds/$owner/$repo'
+      preLoaderRoute: typeof ApiFeedsOwnerRepoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/u/$login_/$owner/$repo': {
       id: '/u/$login_/$owner/$repo'
       path: '/u/$login/$owner/$repo'
@@ -799,13 +806,6 @@ declare module '@tanstack/react-router' {
       path: '/api/cards/u/$login/$file'
       fullPath: '/api/cards/u/$login/$file'
       preLoaderRoute: typeof ApiCardsULoginFileRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/feeds/$owner/$repo': {
-      id: '/api/feeds/$owner/$repo'
-      path: '/api/feeds/$owner/$repo'
-      fullPath: '/api/feeds/$owner/$repo'
-      preLoaderRoute: typeof ApiFeedsOwnerRepoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/reports/$owner/$repo/answer': {
@@ -910,10 +910,10 @@ const rootRouteChildren: RootRouteChildren = {
   VsABRoute: VsABRoute,
   ApiSharesIndexRoute: ApiSharesIndexRoute,
   ApiCardsSiteFileRoute: ApiCardsSiteFileRoute,
+  ApiFeedsOwnerRepoRoute: ApiFeedsOwnerRepoRoute,
   ULoginOwnerRepoRoute: ULoginOwnerRepoRoute,
   ULoginWorkIdRoute: ULoginWorkIdRoute,
   ApiCardsULoginFileRoute: ApiCardsULoginFileRoute,
-  ApiFeedsOwnerRepoRoute: ApiFeedsOwnerRepoRoute,
   ApiReportsOwnerRepoAnswerRoute: ApiReportsOwnerRepoAnswerRoute,
   ApiReportsOwnerRepoAtlasRoute: ApiReportsOwnerRepoAtlasRoute,
   ApiReportsOwnerRepoCommitsRoute: ApiReportsOwnerRepoCommitsRoute,

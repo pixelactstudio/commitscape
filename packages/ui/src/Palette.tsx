@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import {
   CircleDot,
@@ -8,6 +8,8 @@ import {
   GitCommitHorizontal,
   GitPullRequest,
   Package,
+  Search,
+  Swords,
   Tag,
   type LucideIcon,
 } from "lucide-react";
@@ -36,6 +38,7 @@ import { SCREENS, TITLES, type Route, type Screen } from "./route";
 import * as to from "./to";
 import { SCREEN_VIEWS } from "./screens/registry";
 import { CommandMenu, CommandMenuGroup, CommandMenuRow } from "./sheet/command";
+import { SiteSearchContext, type SiteHit } from "./shell/search";
 
 const ABOUT: Record<Screen, string> = {
   overview: "The Report at a glance",
@@ -91,9 +94,11 @@ const ICONS: Record<string, LucideIcon> = {
 
 const LABEL: Record<string, string> = { Screens: "Go to" };
 
+const SITE_SHOWN = 5;
+
 type CommitHit = { sha: string; subject: string; who: string | null; at: number };
 
-/** The Report's command menu: its files, folders, people, pull requests, commits (by words or the start of a hash), releases, branches, dependencies and screens, one keystroke away. */
+/** The Report's command menu, with the Site's repositories and people beside it: its files, folders, people, pull requests, commits (by words or the start of a hash), releases, branches, dependencies and screens, one keystroke away. */
 export function Palette({
   isOpen,
   onOpenChange,
@@ -133,6 +138,11 @@ export function Palette({
   });
   const [pulls, setPulls] = useState<{ asked: string; rows: Jump[] }>({ asked: "", rows: [] });
   const [issues, setIssues] = useState<{ asked: string; rows: Jump[] }>({ asked: "", rows: [] });
+  const site = useContext(SiteSearchContext);
+  const [elsewhere, setElsewhere] = useState<{ asked: string; rows: SiteHit[] }>({
+    asked: "",
+    rows: [],
+  });
   const asked = query.trim();
   const found = result.list;
   const loading = result.finder !== finder || result.asked !== asked;
@@ -155,6 +165,24 @@ export function Palette({
       live = false;
     };
   }, [finder, asked, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !site) return;
+    let live = true;
+    void Promise.resolve(asked ? site.search(asked) : site.bootstrap())
+      .catch(() => [] as SiteHit[])
+      .then((rows) => live && setElsewhere({ asked, rows }));
+    return () => {
+      live = false;
+    };
+  }, [site, asked, isOpen]);
+
+  const siteGroups = useMemo(() => {
+    const by = new Map<string, SiteHit[]>();
+    for (const h of elsewhere.asked === asked ? elsewhere.rows : [])
+      by.set(h.group, [...(by.get(h.group) ?? []), h]);
+    return [...by.entries()].map(([group, rows]) => ({ group, rows: rows.slice(0, SITE_SHOWN) }));
+  }, [elsewhere, asked]);
 
   useEffect(() => {
     if (!isOpen || asked.length < 2) return;
@@ -230,6 +258,11 @@ export function Palette({
 
   const pick = (id: string, mod: boolean) => {
     change(false);
+    if (id.startsWith("site:")) {
+      const hit = siteGroups.flatMap((g) => g.rows).find((h) => `site:${h.id}` === id);
+      if (hit && site) site.open(hit.href);
+      return;
+    }
     if (id.startsWith("commits:"))
       return go({
         screen: "commits",
@@ -254,8 +287,12 @@ export function Palette({
     <CommandMenu
       open={isOpen}
       onOpenChange={change}
-      title="Search this Report"
-      placeholder="Files, people, pull requests, issues, commits, releases, branches, dependencies"
+      title={site ? "Search this Report, other repositories and people" : "Search this Report"}
+      placeholder={
+        site
+          ? "Files, people, pull requests, commits, or another repository"
+          : "Files, people, pull requests, issues, commits, releases, branches, dependencies"
+      }
       scope={scope ? `in ${scope}` : undefined}
       query={query}
       onQueryChange={setQuery}
@@ -265,7 +302,11 @@ export function Palette({
       }}
       hints={code ? [{ keys: ["⌘ ↵"], label: "open in the Code window", wide: true }] : []}
       loading={loading && found.length === 0}
-      empty="Nothing by that name in this Window."
+      empty={
+        site
+          ? "Nothing by that name in this Window or on GitHub."
+          : "Nothing by that name in this Window."
+      }
     >
       {groups.map(({ group, rows }) => (
         <CommandMenuGroup key={group} label={LABEL[group] ?? group}>
@@ -285,7 +326,47 @@ export function Palette({
           ))}
         </CommandMenuGroup>
       ))}
+      {siteGroups.map(({ group, rows }) => (
+        <CommandMenuGroup key={`site:${group}`} label={group}>
+          {rows.map((h) => (
+            <SiteRow key={h.id} hit={h} />
+          ))}
+        </CommandMenuGroup>
+      ))}
     </CommandMenu>
+  );
+}
+
+function SiteRow({ hit }: { hit: SiteHit }) {
+  const repo = hit.kind === "repo";
+  const [owner, name] = hit.label.split("/");
+  return (
+    <CommandMenuRow
+      value={`site:${hit.id}`}
+      lead={
+        hit.face && hit.kind !== "versus" ? (
+          <Face
+            login={hit.face}
+            name={hit.face}
+            size={20}
+            shape={repo ? "rounded" : "circle"}
+            decorative
+          />
+        ) : undefined
+      }
+      icon={hit.kind === "versus" ? Swords : Search}
+      name={
+        repo && name ? (
+          <>
+            <span className="font-normal text-ink-3">{owner} / </span>
+            {name}
+          </>
+        ) : (
+          hit.label
+        )
+      }
+      meta={hit.hint}
+    />
   );
 }
 

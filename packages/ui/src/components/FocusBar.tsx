@@ -45,7 +45,7 @@ export function FocusBar({ route, go }: { route: Route; go: Go }) {
     lines.push("A Shared Report keeps no Activity per person, so Activity shows everyone.");
   else if (person !== undefined && !PERSON_SCREENS.has(route.screen))
     lines.push(
-      `${TITLES[route.screen]} shows everyone; Activity, Commits and Risk narrow to ${name}.`,
+      `${TITLES[route.screen]} shows everyone; Activity, Commits, Risk and the Universe narrow to ${name}.`,
     );
   if (folder && shared)
     lines.push(

@@ -31,6 +31,7 @@ export const getPulls = createServerFn({ method: "GET" })
       reviewer: z.string().max(60).optional(),
       q: z.string().max(200).optional(),
       page: z.number().int().min(1).max(10_000).optional(),
+      per: z.number().int().min(10).max(100).optional(),
       label: z.string().min(1).max(100).optional(),
       base: z.string().min(1).max(250).optional(),
       draft: z.boolean().optional(),

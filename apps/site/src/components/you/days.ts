@@ -1,4 +1,3 @@
-import { heatCap } from "@commitscape/ui/sheet";
 import type { Achievement, EngineView, Profile } from "@commitscape/data";
 import type { YouSpan } from "#/lib/you-span";
 
@@ -172,8 +171,9 @@ export function nextAchievements(
     .sort((a, b) => b.value / b.goal - a.value / a.goal);
 }
 
-/** The days a calendar rings as over its scale: more than twice the count its brightest swatch starts at. */
-export function outliers(days: Days): { day: number; n: number }[] {
-  const cap = heatCap(days.days);
-  return days.days.flatMap((n, i) => (n > 2 * cap ? [{ day: days.firstDay + i, n }] : []));
+/** A heat level from 1 to 5 for each count, cut at the 20th, 40th, 60th and 80th percentiles of the person's own days with work, so most active days show clearly and one huge day dims none; 0 for no work. */
+export function heatLevels(values: readonly number[]): (n: number) => number {
+  const on = values.filter((v) => v > 0).sort((a, b) => a - b);
+  const cuts = [0.2, 0.4, 0.6, 0.8].map((q) => on[Math.floor((on.length - 1) * q)] ?? 0);
+  return (n) => (n <= 0 ? 0 : 1 + cuts.filter((c) => n > c).length);
 }

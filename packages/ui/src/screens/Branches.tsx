@@ -5,37 +5,33 @@ import {
   GitBranchPlus,
   GitPullRequest,
   TriangleAlert,
+  Users,
 } from "lucide-react";
 import {
   branchStateOf,
-  TOP_MAX,
   type BranchState,
   type GitBranch,
   type GitBranches,
   type GitConflictsAcross,
-  type People,
-  type Presence as PresenceKind,
 } from "@commitscape/data";
-import { useLazyData } from "../data";
 import { AgeColumns, DriftMap } from "../branches/Charts";
 import { AGES, ageColumn, median } from "../branches/ages";
-import { Donut } from "../charts/Donut";
 import { useRepo } from "../story/context";
 import { gitKey, useGit } from "../git/source";
 import { date, grouped, many } from "../format";
 import type { Go } from "../route";
 import { EntityLink, PersonLink } from "../kit/link";
-import { Avatar, Badge, cx, Fact, FileCell } from "../sheet/atoms";
+import { Avatar, Badge, Fact } from "../sheet/atoms";
 import * as to from "../to";
 import { MoreLink, Segmented } from "../sheet/controls";
-import { Col, Columns, Hero, Ledger, RuleH, Rows, SecHead, Section } from "../sheet/layout";
+import { DataTable, type DataColumn, type DataSort } from "../sheet/DataTable";
+import { FilterChip, FilterSelect } from "../sheet/filters";
+import { Col, Hero, Ledger, RuleH, SecHead, Section } from "../sheet/layout";
 import { SectionState, Skel, SkelBars, SkelLedger, SkelRows } from "../sheet/states";
-import { BRANCH, fill, ink } from "../sheet/tones";
+import { BRANCH, ink } from "../sheet/tones";
 import type { ScreenProps } from "./props";
 
 const DAY = 86_400;
-const LISTED = 8;
-const CONFLICTS = 5;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WORD: Record<BranchState, string> = {
   flight: "In flight",
@@ -245,7 +241,7 @@ function Loaded({ data, go }: { data: GitBranches; go: Go }) {
       />
       {!none && (
         <>
-          <Section label="Open branches" id="open-branches">
+          <Section label="Open branches" id="open-branches" last>
             <Col>
               <BranchTable
                 rows={open}
@@ -259,21 +255,6 @@ function Loaded({ data, go }: { data: GitBranches; go: Go }) {
                 isYours={isYours}
               />
             </Col>
-          </Section>
-          <Section label="Conflicts and abandoned" last>
-            <Columns>
-              <Col w={640}>
-                <Conflicts
-                  across={across}
-                  loading={conflicts.isLoading}
-                  failed={conflicts.isError}
-                  none={none}
-                />
-              </Col>
-              <Col>
-                <Abandoned rows={open.filter((r) => r.state === "abandoned")} anchor={anchor} />
-              </Col>
-            </Columns>
           </Section>
         </>
       )}
@@ -342,20 +323,157 @@ function BranchTable({
 }) {
   const git = useGit();
   const [state, setState] = useState<"all" | BranchState>("all");
-  const [all, setAll] = useState(false);
+  const [author, setAuthor] = useState<string | null>(null);
+  const [pulled, setPulled] = useState<string | null>(null);
+  const [sort, setSort] = useState<DataSort | null>({ key: "conflicts", dir: "desc" });
+  const [page, setPage] = useState(1);
   const count = (s: BranchState) => rows.filter((r) => r.state === s).length;
-  const chosen = rows.filter(
-    (r) =>
-      (state === "all" || r.state === state) &&
-      (column === null || ageColumn((anchor - r.b.at) / DAY) === column),
-  );
-  const sorted = [...chosen].sort(
-    (a, b) =>
-      (per.get(b.position)?.conflicts ?? 0) - (per.get(a.position)?.conflicts ?? 0) ||
-      a.b.behind - b.b.behind ||
-      b.b.at - a.b.at,
-  );
-  const shown = all ? sorted : sorted.slice(0, LISTED);
+  const clash = (r: Row) => per.get(r.position)?.conflicts ?? 0;
+  const files = (r: Row) => per.get(r.position)?.files ?? 0;
+  const hasPull = (r: Row) => r.b.pull?.state === "OPEN";
+  const authors = useMemo(() => {
+    const by = new Map<string, { name: string; login: string | null; n: number }>();
+    for (const r of rows) {
+      const k = r.b.login ?? r.b.author;
+      const had = by.get(k);
+      by.set(k, { name: r.b.author, login: r.b.login, n: (had?.n ?? 0) + 1 });
+    }
+    return [...by.entries()].sort((a, b) => b[1].n - a[1].n);
+  }, [rows]);
+  const chosen = rows
+    .filter(
+      (r) =>
+        (state === "all" || r.state === state) &&
+        (column === null || ageColumn((anchor - r.b.at) / DAY) === column) &&
+        (author === null || (r.b.login ?? r.b.author) === author) &&
+        (pulled === null || (pulled === "yes") === hasPull(r)),
+    )
+    .sort((a, b) => clash(b) - clash(a) || a.b.behind - b.b.behind || b.b.at - a.b.at);
+  const reset =
+    <V,>(set: (v: V) => void) =>
+    (v: V) => {
+      set(v);
+      setPage(1);
+    };
+  const columns: DataColumn<Row>[] = [
+    {
+      key: "name",
+      header: "Branch",
+      sort: (a, b) => a.b.name.localeCompare(b.b.name),
+      first: "asc",
+      cell: (r) => (
+        <span className="flex min-w-0 items-center gap-2.5">
+          <Avatar login={r.b.login} name={r.b.author} size={24} />
+          <span className="flex min-w-0 flex-col">
+            <a
+              href={`${git.github}/tree/${encodeURIComponent(r.b.name)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="truncate t-body-m text-ink no-underline hover:underline"
+            >
+              {r.b.name}
+            </a>
+            <span className="truncate t-small text-ink-3">
+              <PersonLink login={r.b.login}>{r.b.author}</PersonLink>,{" "}
+              {r.b.baseAt > 0 ? `forked ${shortDay(r.b.baseAt)}, ` : ""}
+              <EntityLink to={to.commit(r.b.sha)} title={r.b.subject}>
+                last commit {shortDay(r.b.at)}
+              </EntityLink>
+            </span>
+          </span>
+        </span>
+      ),
+    },
+    {
+      key: "state",
+      header: "State",
+      width: 100,
+      sort: (a, b) => b.b.at - a.b.at,
+      first: "asc",
+      cell: (r) => <Badge tone={BRANCH[r.state]}>{WORD[r.state]}</Badge>,
+    },
+    {
+      key: "behind",
+      header: "Behind main, ahead",
+      width: 216,
+      align: "end",
+      sort: (a, b) => a.b.behind - b.b.behind,
+      cell: (r) => <AheadBehind ahead={r.b.ahead} behind={r.b.behind} />,
+    },
+    {
+      key: "pull",
+      header: "Pull request",
+      width: 128,
+      cell: (r) => {
+        const pr = hasPull(r) ? r.b.pull : null;
+        return pr ? (
+          <button
+            type="button"
+            onClick={() => go({ screen: "pulls", pr: pr.number })}
+            className="plain-button inline-flex items-center gap-1.5 t-body text-ink hover:underline"
+          >
+            <GitPullRequest size={14} className="text-ink-3" aria-hidden />#{pr.number}
+            {pr.draft && <span className="t-small text-ink-3">draft</span>}
+          </button>
+        ) : (
+          <span className="t-small text-ink-3">No pull request</span>
+        );
+      },
+    },
+    {
+      key: "files",
+      header: "Files",
+      width: 64,
+      align: "end",
+      sort: (a, b) => files(a) - files(b),
+      cell: (r) => {
+        const p = per.get(r.position);
+        return (
+          <span className="t-body text-ink tabular-nums">
+            {p ? grouped(p.files) : <span className="text-ink-4">–</span>}
+          </span>
+        );
+      },
+    },
+    {
+      key: "holders",
+      header: "Holders",
+      width: 88,
+      cell: (r) => (
+        <span className="flex -space-x-1">
+          {(per.get(r.position)?.holders ?? []).map((h) => (
+            <span
+              key={h.login ?? h.name}
+              title={h.name}
+              className="rounded-full ring-2 ring-(--color-bg-page)"
+            >
+              <Avatar login={h.login} name={h.name} size={20} />
+            </span>
+          ))}
+        </span>
+      ),
+    },
+    {
+      key: "conflicts",
+      header: "Conflicts",
+      width: 104,
+      align: "end",
+      sort: (a, b) => clash(a) - clash(b),
+      cell: (r) =>
+        clash(r) > 0 ? (
+          <span
+            className="inline-flex items-center gap-1 t-body-m whitespace-nowrap"
+            style={{ color: ink("quiet") }}
+          >
+            <TriangleAlert size={13} aria-hidden />
+            {many(clash(r), "file", "files")}
+          </span>
+        ) : (
+          <span className="t-body text-ink-4">–</span>
+        ),
+    },
+  ];
+  const filtered = state !== "all" || author !== null || pulled !== null || column !== null;
   return (
     <>
       <SecHead
@@ -370,8 +488,36 @@ function BranchTable({
             "Sorted by the files they would collide on."
           )
         }
-        right={
-          none ? undefined : (
+      />
+      {none ? (
+        <SectionState
+          icon={GitBranchPlus}
+          title="No branches besides the default one"
+          text="Push a branch and it shows here with how far it is behind and what it would collide on."
+          minHeight={200}
+        />
+      ) : (
+        <DataTable
+          label="Open branches"
+          noun={["branch", "branches"]}
+          columns={columns}
+          rows={chosen}
+          rowKey={(r) => r.b.name}
+          rowClass={(r) => isYours(r) && "bg-brand-50"}
+          minWidth={920}
+          sort={sort}
+          onSort={setSort}
+          page={page}
+          onPage={setPage}
+          search={{
+            label: "Find branches by name or author",
+            placeholder: "Branch or author",
+            match: (r, words) =>
+              r.b.name.toLowerCase().includes(words) ||
+              r.b.author.toLowerCase().includes(words) ||
+              (r.b.login ?? "").toLowerCase().includes(words),
+          }}
+          lead={
             <Segmented
               label="State"
               value={state}
@@ -381,304 +527,78 @@ function BranchTable({
                 { value: "waiting", label: "Waiting", count: grouped(count("waiting")) },
                 { value: "abandoned", label: "Abandoned", count: grouped(count("abandoned")) },
               ]}
-              onChange={(v) => setState(v)}
+              onChange={reset(setState)}
             />
-          )
-        }
-      />
-      {none ? (
-        <SectionState
-          icon={GitBranchPlus}
-          title="No branches besides the default one"
-          text="Push a branch and it shows here with how far it is behind and what it would collide on."
-          minHeight={200}
-        />
-      ) : shown.length === 0 ? (
-        <SectionState
-          kind="clear"
-          title={`No branch is ${WORD[state as BranchState]?.toLowerCase() ?? "open"}`}
-          minHeight={160}
-        />
-      ) : (
-        <div className="flex w-full flex-col overflow-x-auto">
-          <div className="min-w-[860px]">
-            <div className="flex h-7 items-center gap-4 px-2 t-th text-ink-3">
-              <span className="flex-1">Branch</span>
-              <span className="w-[84px]">State</span>
-              <span className="w-[200px] text-end">Behind main, ahead</span>
-              <span className="w-24">Pull request</span>
-              <span className="w-10 text-end">Files</span>
-              <span className="w-[72px]">Holders</span>
-              <span className="w-[84px] text-end">Conflicts</span>
-            </div>
-            <Rows className="border-t border-rule">
-              {shown.map((r) => {
-                const p = per.get(r.position);
-                const pr = r.b.pull && r.b.pull.state === "OPEN" ? r.b.pull : null;
-                return (
-                  <div
-                    key={r.b.name}
-                    className={cx(
-                      "flex min-h-[52px] items-center gap-4 px-2",
-                      isYours(r) && "bg-brand-50",
-                    )}
-                  >
-                    <span className="flex min-w-0 flex-1 items-center gap-2.5">
-                      <Avatar login={r.b.login} name={r.b.author} size={24} />
-                      <span className="flex min-w-0 flex-col">
-                        <a
-                          href={`${git.github}/tree/${encodeURIComponent(r.b.name)}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="truncate t-body-m text-ink no-underline hover:underline"
-                        >
-                          {r.b.name}
-                        </a>
-                        <span className="truncate t-small text-ink-3">
-                          <PersonLink login={r.b.login}>{r.b.author}</PersonLink>,{" "}
-                          {r.b.baseAt > 0 ? `forked ${shortDay(r.b.baseAt)}, ` : ""}
-                          <EntityLink to={to.commit(r.b.sha)} title={r.b.subject}>
-                            last commit {shortDay(r.b.at)}
-                          </EntityLink>
-                        </span>
-                      </span>
-                    </span>
-                    <span className="w-[84px]">
-                      <Badge tone={BRANCH[r.state]}>{WORD[r.state]}</Badge>
-                    </span>
-                    <AheadBehind ahead={r.b.ahead} behind={r.b.behind} />
-                    <span className="w-24">
-                      {pr ? (
-                        <button
-                          type="button"
-                          onClick={() => go({ screen: "pulls", pr: pr.number })}
-                          className="plain-button inline-flex items-center gap-1.5 t-body text-ink hover:underline"
-                        >
-                          <GitPullRequest size={14} className="text-ink-3" aria-hidden />#
-                          {pr.number}
-                          {pr.draft && <span className="t-small text-ink-3">draft</span>}
-                        </button>
-                      ) : (
-                        <span className="t-small text-ink-3">No pull request</span>
-                      )}
-                    </span>
-                    <span className="w-10 text-end t-body text-ink tabular-nums">
-                      {p ? grouped(p.files) : <span className="text-ink-4">–</span>}
-                    </span>
-                    <span className="flex w-[72px] -space-x-1">
-                      {(p?.holders ?? []).map((h) => (
-                        <span
-                          key={h.login ?? h.name}
-                          title={h.name}
-                          className="rounded-full ring-2 ring-(--color-bg-page)"
-                        >
-                          <Avatar login={h.login} name={h.name} size={20} />
-                        </span>
-                      ))}
-                    </span>
-                    <span className="flex w-[84px] justify-end">
-                      {p && p.conflicts > 0 ? (
-                        <span
-                          className="inline-flex items-center gap-1 t-body-m"
-                          style={{ color: ink("quiet") }}
-                        >
-                          <TriangleAlert size={13} aria-hidden />
-                          {many(p.conflicts, "file", "files")}
-                        </span>
-                      ) : (
-                        <span className="t-body text-ink-4">–</span>
-                      )}
-                    </span>
-                  </div>
-                );
-              })}
-            </Rows>
-            <div className="flex min-h-9 items-center justify-between gap-3 border-t border-rule px-2">
-              <span className="t-small text-ink-3">
-                {sorted.length > LISTED && !all
-                  ? `${many(sorted.length - LISTED, "more branch", "more branches")}`
-                  : many(sorted.length, "branch", "branches")}
-                {bots > 0 ? `, and ${many(bots, "bot branch", "bot branches")} counted apart` : ""}
-              </span>
-              {sorted.length > LISTED && (
-                <MoreLink onClick={() => setAll((a) => !a)}>
-                  {all ? "Fewer" : `All ${grouped(sorted.length)}`}
-                </MoreLink>
+          }
+          filters={
+            <>
+              {column !== null && (
+                <FilterChip label="Every age" onClear={() => onColumn(null)}>
+                  {AGES[column]?.label}
+                </FilterChip>
               )}
-            </div>
-          </div>
-        </div>
+              <FilterSelect
+                label="Author"
+                icon={Users}
+                all="Anyone"
+                value={author}
+                search="Find a person"
+                options={authors.map(([k, a]) => ({
+                  value: k,
+                  label: a.name,
+                  hint: grouped(a.n),
+                  lead: <Avatar login={a.login} name={a.name} size={16} />,
+                }))}
+                onChange={reset(setAuthor)}
+              />
+              <FilterSelect
+                label="Pull request"
+                icon={GitPullRequest}
+                all="Any"
+                value={pulled}
+                options={[
+                  { value: "yes", label: "With a pull request" },
+                  { value: "no", label: "No pull request" },
+                ]}
+                onChange={reset(setPulled)}
+              />
+            </>
+          }
+          empty={
+            <SectionState
+              kind={filtered ? "empty" : "clear"}
+              title={filtered ? "No branch matches" : "No open branch"}
+              text={filtered ? "Try another state, author or age." : undefined}
+              action={
+                filtered
+                  ? {
+                      label: "Clear the filters",
+                      onClick: () => {
+                        setState("all");
+                        setAuthor(null);
+                        setPulled(null);
+                        onColumn(null);
+                        setPage(1);
+                      },
+                    }
+                  : undefined
+              }
+              minHeight={180}
+            />
+          }
+          foot={
+            bots > 0 ? (
+              <span className="t-small text-ink-3">
+                {many(bots, "bot branch", "bot branches")} counted apart
+              </span>
+            ) : undefined
+          }
+        />
       )}
       <span className="sr-only">Read at {date(anchor)}</span>
     </>
   );
 }
-
-function Conflicts({
-  across,
-  loading,
-  failed,
-  none,
-}: {
-  across: GitConflictsAcross | null;
-  loading: boolean;
-  failed: boolean;
-  none: boolean;
-}) {
-  const [all, setAll] = useState(false);
-  const files = across?.files ?? [];
-  const shown = all ? files : files.slice(0, CONFLICTS);
-  return (
-    <div className="flex flex-col gap-4">
-      <SecHead
-        title="Likely conflicts with main"
-        sub="Files changed on a branch and on main since its fork."
-        right={
-          files.length > CONFLICTS ? (
-            <MoreLink onClick={() => setAll((a) => !a)}>
-              {all ? "Fewer" : `All ${grouped(across?.filesTotal ?? files.length)} files`}
-            </MoreLink>
-          ) : undefined
-        }
-      />
-      {none ? (
-        <SectionState
-          kind="clear"
-          title="Nothing can collide"
-          text="With no branches, no file is changed on both sides."
-          minHeight={180}
-        />
-      ) : failed ? (
-        <SectionState kind="error" title="Likely conflicts could not be read" />
-      ) : loading || !across ? (
-        <SkelRows n={4} avatar={false} />
-      ) : files.length === 0 ? (
-        <SectionState
-          kind="clear"
-          title="Nothing is likely to collide"
-          text="No branch changes a file the default branch changed after it left."
-          minHeight={180}
-        />
-      ) : (
-        <div className="flex flex-col">
-          <div className="flex h-7 items-center gap-3 px-2 t-th text-ink-3">
-            <span className="flex-1">File, branches</span>
-            <span className="w-14 text-end">Branches</span>
-            <span className="w-[72px] text-end">On main</span>
-            <span className="w-[148px]">Holder</span>
-          </div>
-          <Rows className="border-t border-rule">
-            {shown.map((f) => (
-              <div key={f.path} className="flex min-h-[57px] items-center gap-3 px-2 py-2">
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <FileCell path={f.path} to={to.file(f.path)} />
-                  <span className="ps-6 t-small text-ink-3 [overflow-wrap:anywhere]">
-                    {f.branches.join(", ")}
-                  </span>
-                </span>
-                <span className="w-14 text-end t-body text-ink tabular-nums">
-                  {grouped(f.branches.length)}
-                </span>
-                <span className="w-[72px] text-end t-body text-ink tabular-nums">
-                  {grouped(f.main)}{" "}
-                  <span className="t-small text-ink-3">{f.main === 1 ? "commit" : "commits"}</span>
-                </span>
-                <span className="flex w-[148px] min-w-0 items-center gap-2">
-                  {f.holder && (
-                    <>
-                      <Avatar login={f.holder.login} name={f.holder.name} size={20} />
-                      <PersonLink login={f.holder.login} className="truncate t-body text-ink">
-                        {f.holder.name}
-                      </PersonLink>
-                    </>
-                  )}
-                </span>
-              </div>
-            ))}
-          </Rows>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Abandoned({ rows, anchor }: { rows: readonly Row[]; anchor: number }) {
-  const people = useLazyData<People>(rows.length > 0 ? "/api/people" : null, {
-    window: "all",
-    top: TOP_MAX,
-  });
-  const state = new Map<string, PresenceKind>();
-  for (const p of people.data?.people ?? []) {
-    if (p.state && p.person.login) state.set(p.person.login.toLowerCase(), p.state);
-    if (p.state) state.set(p.person.name.toLowerCase(), p.state);
-  }
-  const of = (r: Row): PresenceKind | null =>
-    state.get((r.b.login ?? "").toLowerCase()) ?? state.get(r.b.author.toLowerCase()) ?? null;
-  const groups = (["active", "quiet", "gone"] as const).map((k) => {
-    const mine = rows.filter((r) => of(r) === k);
-    const by = new Map<string, number>();
-    for (const r of mine) by.set(r.b.author, (by.get(r.b.author) ?? 0) + 1);
-    const names = [...by.entries()].sort((a, b) => b[1] - a[1]);
-    return { k, n: mine.length, names };
-  });
-  const oldest = [...rows].sort((a, b) => a.b.at - b.b.at)[0];
-  return (
-    <div className="flex flex-col gap-4">
-      <SecHead
-        title="Abandoned"
-        sub={
-          rows.length > 0
-            ? `${grouped(rows.length)} quiet for 90 days, by their author’s Presence.`
-            : "Quiet for 90 days, by their author’s Presence."
-        }
-      />
-      {rows.length === 0 ? (
-        <SectionState
-          kind="clear"
-          title="No branch has waited 90 days"
-          text="Nothing is left behind."
-          minHeight={180}
-        />
-      ) : !people.data && !people.error ? (
-        <SkelRows n={3} avatar={false} />
-      ) : (
-        <>
-          <Donut
-            label="Abandoned branches by their author's Presence"
-            size={128}
-            thick={16}
-            figure={grouped(rows.length)}
-            unit="branches"
-            parts={groups.map((g) => ({
-              label: g.k === "active" ? "Author Active" : WORDS[g.k],
-              value: g.n,
-              colour: fill(g.k),
-              note:
-                g.k === "active"
-                  ? "Can still be finished or deleted"
-                  : g.names.length === 0
-                    ? undefined
-                    : `${g.names
-                        .slice(0, 2)
-                        .map(([n, c]) => `${n} ${c}`)
-                        .join(
-                          ", ",
-                        )}${g.names.length > 2 ? `, ${many(g.names.length - 2, "more person", "more people")}` : ""}`,
-            }))}
-          />
-          {oldest && (
-            <p className="m-0 t-small text-ink-3">
-              The oldest waited since {monthYear(oldest.b.at)},{" "}
-              {grouped(Math.floor((anchor - oldest.b.at) / DAY))} days.
-            </p>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
-
-const WORDS: Record<PresenceKind, string> = { active: "Active", quiet: "Quiet", gone: "Gone" };
 
 /** The Branches screen while its branches are read: the hero, the table and the two queues in their shape. */
 export function BranchesSkeleton() {

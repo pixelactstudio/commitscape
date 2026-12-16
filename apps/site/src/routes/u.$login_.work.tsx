@@ -58,10 +58,15 @@ export const Route = createFileRoute("/u/$login_/work")({
       ...(s.show === "counts" || s.show === "named" ? { show: s.show } : {}),
     };
   },
-  loader: async ({ params, context }) => ({
-    lookup: await context.queryClient.ensureQueryData(profileLookupQuery(params.login)),
-    origin: context.origin ?? "",
-  }),
+  loaderDeps: ({ search }) => ({ from: search.from, to: search.to }),
+  loader: async ({ params, context, deps }) => {
+    if (typeof window !== "undefined")
+      void context.queryClient.prefetchQuery(workQuery(params.login, deps.from, deps.to, null));
+    return {
+      lookup: await context.queryClient.ensureQueryData(profileLookupQuery(params.login)),
+      origin: context.origin ?? "",
+    };
+  },
   head: ({ params }) => ({
     meta: [
       { title: `@${params.login}’s Proof of Work on ${PRODUCT}` },

@@ -5,7 +5,7 @@ import { Avatar } from "../sheet/atoms";
 import { date, grouped } from "../format";
 import { TIP_GAP, Tooltip } from "../charts/Tip";
 import { TipContext } from "../charts/tip";
-import { highlight, type Marked } from "../git/highlight";
+import { highlight, syntaxSheet, type Marked } from "../git/highlight";
 import { ageOf } from "./data";
 
 export const LINE_HEIGHT = 20;
@@ -14,25 +14,9 @@ const GUTTER_W = 188;
 const AGE_W = 3;
 const BLAME_W = GUTTER_W + AGE_W;
 
-const SHEET = [
-  [".syn-keyword", "font-weight:600;color:var(--color-text-primary)"],
-  [".syn-type", "color:var(--color-text-secondary)"],
-  [".syn-tag", "color:var(--color-text-secondary)"],
-  [".syn-function", "font-weight:500;color:var(--color-text-primary)"],
-  [".syn-heading", "font-weight:600;color:var(--color-text-primary)"],
-  [".syn-string", "color:var(--color-text-secondary)"],
-  [".syn-number", "color:var(--color-text-secondary)"],
-  [".syn-constant", "color:var(--color-text-secondary)"],
-  [".syn-attribute", "color:var(--color-text-secondary)"],
-  [".syn-link", "color:var(--color-text-secondary);text-decoration:underline"],
-  [".syn-comment", "color:var(--color-text-tertiary)"],
-  [".syn-punctuation", "color:var(--color-text-tertiary)"],
-  [".syn-operator", "color:var(--color-text-tertiary)"],
-  [".syn-added-marker", "color:var(--add)"],
-  [".syn-removed-marker", "color:var(--remove)"],
-]
-  .map(([k, v]) => `.code-source ${k}{${v}}`)
-  .join("");
+const SHEET =
+  syntaxSheet(".code-source") +
+  ".code-source .syn-added-marker{color:var(--add)}.code-source .syn-removed-marker{color:var(--remove)}";
 
 const SLOT_CLASS = [
   "",

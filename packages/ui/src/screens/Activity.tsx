@@ -2,7 +2,7 @@ import { useContext, useState } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Tag } from "lucide-react";
 import type { Activity as Data, CommitSizes } from "@commitscape/data";
-import { BrushNote } from "../charts/Brush";
+import { Brush, BrushNote } from "../charts/Brush";
 import { useZoom } from "../charts/zoom";
 import { Donut } from "../charts/Donut";
 import { Tooltip } from "../charts/Tip";
@@ -30,6 +30,7 @@ import {
 import { Meter, Spark } from "../sheet/marks";
 import { SectionState, Skel, SkelBars, SkelLedger, SkelRows } from "../sheet/states";
 import { fill, STEP } from "../sheet/tones";
+import { bucketed } from "../story/buckets";
 import { Columns, type Column, type Diamond } from "../story/Columns";
 import { kindColour, kindKey, kindWord, type Maybe } from "../story/kinds";
 import { OneLine } from "../story/parts";
@@ -95,7 +96,7 @@ export function Activity({ params, route, go }: ScreenProps) {
         <Kinds a={a} onKind={(kind) => open.commits({ kind })} />
       </Section>
       <Section>
-        <Col w={640}>
+        <Col w={600}>
           <Scopes a={a} onScope={(scope) => open.commits({ scope })} />
         </Col>
         <RuleV />
@@ -126,18 +127,29 @@ function stepOf(name: string): "major" | "minor" | "patch" {
   return v === null ? "minor" : v[1] === 0 && v[2] === 0 ? "major" : v[2] === 0 ? "minor" : "patch";
 }
 
-function releaseMarks(a: Plus, named: boolean): { marks: Diamond[]; steps: Set<string> } {
+function releaseMarks(
+  a: Plus,
+  named: boolean,
+  thin: boolean,
+): { marks: Diamond[]; steps: Set<string> } {
   const steps = new Set<string>();
-  const marks = a.releases.map((r) => {
-    const step = stepOf(r.name);
-    steps.add(step);
-    return {
-      at: r.time,
-      label: step === "patch" && !named ? undefined : r.name,
-      hollow: step === "patch",
-      colour: fill(STEP[step] ?? "violet"),
-    };
-  });
+  const all = a.releases.map((r) => ({ r, step: stepOf(r.name) }));
+  const keep = !thin
+    ? null
+    : all.some((x) => x.step === "major")
+      ? new Set(["major"])
+      : new Set(["major", "minor"]);
+  const marks = all
+    .filter((x) => keep === null || keep.has(x.step))
+    .map(({ r, step }) => {
+      steps.add(step);
+      return {
+        at: r.time,
+        label: step === "patch" && !named ? undefined : r.name,
+        hollow: step === "patch",
+        colour: fill(STEP[step] ?? "violet"),
+      };
+    });
   return { marks, steps };
 }
 
@@ -181,16 +193,20 @@ function monthly(t: Plus["over_time"]): Period[] {
 
 const WEEK = 7 * 86_400;
 
-function spanWords(from: number, to: number): string {
-  const day = (t: number, year: boolean) =>
-    new Date(t * 1000).toLocaleDateString("en-GB", {
-      day: "numeric",
-      month: "short",
-      ...(year ? { year: "numeric" } : {}),
-      timeZone: "UTC",
-    });
-  return `${day(from, false)} – ${day(to, true)}`;
-}
+const MONTHLY_AFTER = 104;
+
+type Group = {
+  start: number;
+  since: number;
+  until: number;
+  from: number;
+  to: number;
+  commits: number;
+  people: number;
+  year_before: number;
+  added: number | null;
+  removed: number | null;
+};
 
 function Weeks({
   a,
@@ -208,16 +224,36 @@ function Weeks({
   const zoom = useZoom(all);
   const weeks = zoom.shown;
   const zoomed = zoom.range !== null;
+  const monthly = weeks.length > MONTHLY_AFTER;
+  const groups: Group[] = (
+    monthly
+      ? bucketed(weeks, "month")
+      : weeks.map((w, i) => ({ start: w.start, from: i, to: i, items: [w] }))
+  ).map((g) => {
+    const lined = g.items.some((w) => w.added !== null);
+    const sum = (f: (w: (typeof weeks)[number]) => number) => g.items.reduce((s, w) => s + f(w), 0);
+    return {
+      start: g.start,
+      since: g.items[0]?.start ?? g.start,
+      until: (g.items.at(-1)?.start ?? g.start) + WEEK,
+      from: g.from,
+      to: g.to,
+      commits: sum((w) => w.commits),
+      people: Math.round(sum((w) => w.people) / Math.max(1, g.items.length)),
+      year_before: sum((w) => w.year_before),
+      added: lined ? sum((w) => w.added ?? 0) : null,
+      removed: lined ? sum((w) => w.removed ?? 0) : null,
+    };
+  });
   const hasLines = weeks.some((w) => w.added !== null);
-  const value = (w: (typeof weeks)[number]) => (measure === "commits" ? w.commits : w.people);
-  const { marks, steps } = releaseMarks(a, zoomed);
-  const releaseIn = (start: number) =>
-    a.releases.filter((r) => r.time >= start && r.time < start + WEEK);
-  const cols: Column[] = weeks.map((w) => ({
-    start: w.start,
-    value: value(w),
+  const value = (g: Group) => (measure === "commits" ? g.commits : g.people);
+  const { marks, steps } = releaseMarks(a, zoomed && !monthly, monthly);
+  const releaseIn = (g: Group) => a.releases.filter((r) => r.time >= g.since && r.time < g.until);
+  const cols: Column[] = groups.map((g) => ({
+    start: g.start,
+    value: value(g),
     inWindow: true,
-    compare: measure === "commits" ? w.year_before : undefined,
+    compare: measure === "commits" ? g.year_before : undefined,
   }));
   const from = weeks[0]?.start ?? a.first_day * 86_400;
   const to = (weeks.at(-1)?.start ?? from) + WEEK;
@@ -258,56 +294,77 @@ function Weeks({
       : (MONTH_NAMES[d.getUTCMonth()] ?? "");
   };
   const tip = (c: Column, i: number) => {
-    const w = weeks[i] as (typeof weeks)[number];
-    const rel = releaseIn(w.start);
+    const g = groups[i] as Group;
+    const rel = releaseIn(g);
+    const named = rel.find((r) => stepOf(r.name) === "major") ?? rel.at(-1);
     return (
       <Tooltip
-        title={`Week of ${new Date(w.start * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}`}
+        title={
+          monthly
+            ? monthWords(g.start)
+            : `Week of ${new Date(g.start * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}`
+        }
         rows={[
           measure === "commits"
-            ? { label: "Commits", value: grouped(w.commits), tone: "brand" }
-            : { label: "People", value: grouped(w.people), tone: "brand" },
+            ? { label: "Commits", value: grouped(g.commits), tone: "brand" }
+            : {
+                label: monthly ? "People a week" : "People",
+                value: grouped(g.people),
+                tone: "brand",
+              },
           ...(measure === "commits"
             ? [
                 {
                   label: "A year before",
-                  value: grouped(w.year_before),
+                  value: grouped(g.year_before),
                   colour: "var(--data-past-soft)",
                 },
               ]
             : []),
-          ...(w.added !== null
+          ...(g.added !== null
             ? [
                 {
                   label: "Lines added",
-                  value: `+${grouped(w.added)}`,
+                  value: `+${grouped(g.added)}`,
                   colour: "var(--added-solid)",
                 },
                 {
                   label: "Lines removed",
-                  value: `−${grouped(w.removed ?? 0)}`,
+                  value: `−${grouped(g.removed ?? 0)}`,
                   colour: "var(--removed-solid)",
                 },
               ]
             : []),
-          ...rel.slice(0, 1).map((r) => {
-            const st = stepOf(r.name);
-            return {
-              label:
-                st === "patch"
-                  ? "Patch release"
-                  : st === "major"
-                    ? "Major release"
-                    : "Minor release",
-              value: r.name,
-              colour: fill(STEP[st] ?? "violet"),
-              shape: st === "patch" ? ("ring" as const) : ("diamond" as const),
-            };
-          }),
+          ...(named
+            ? [
+                (() => {
+                  const st = stepOf(named.name);
+                  return {
+                    label:
+                      rel.length > 1
+                        ? `${grouped(rel.length)} releases`
+                        : st === "patch"
+                          ? "Patch release"
+                          : st === "major"
+                            ? "Major release"
+                            : "Minor release",
+                    value: rel.length > 1 ? `${named.name} …` : named.name,
+                    colour: fill(STEP[st] ?? "violet"),
+                    shape: st === "patch" ? ("ring" as const) : ("diamond" as const),
+                  };
+                })(),
+              ]
+            : []),
         ]}
-        hint={c.value > 0 ? "Click to open the week's commits" : undefined}
+        hint={c.value > 0 ? `Click to open the ${monthly ? "month" : "week"}'s commits` : undefined}
       />
     );
+  };
+  const weekWords = (i: number) => {
+    const t = all[i]?.start ?? 0;
+    return all.length > MONTHLY_AFTER
+      ? monthWords(t)
+      : `${shortDay(t)} ${new Date(t * 1000).getUTCFullYear()}`;
   };
   return (
     <Hero
@@ -317,7 +374,7 @@ function Weeks({
           figure={grouped(counted)}
           below={
             change !== null ? (
-              <Delta value={change} unit="%" against="on the same weeks a year before" />
+              <Delta value={change} unit="%" against="on the year before" />
             ) : undefined
           }
           rows={[
@@ -350,11 +407,15 @@ function Weeks({
       }
       head={
         <SecHead
-          title="Commits by week"
+          title={`${measure === "commits" ? "Commits" : "People"} by ${monthly ? "month" : "week"}`}
           sub={
-            measure === "commits"
-              ? "Weeks start on Monday. Behind each bar, the same week a year before."
-              : "People with a commit each week."
+            monthly
+              ? measure === "commits"
+                ? "A column a month over a long range. Behind each bar, the same weeks a year before."
+                : "People with a commit in a typical week of each month."
+              : measure === "commits"
+                ? "Weeks start on Monday. Behind each bar, the same week a year before."
+                : "People with a commit each week."
           }
           right={
             a.people.length > 1 && (
@@ -385,26 +446,47 @@ function Weeks({
             minHeight={200}
           />
         ) : (
-          <Columns
-            cols={cols}
-            height={hasLines ? 190 : 210}
-            label={`${measure} by week`}
-            windowBand={false}
-            marks={marks}
-            tick={tick}
-            tip={tip}
-            values={zoomed}
-            onPick={(c) => c.value > 0 && onWeek(c.start, c.start + WEEK - 1)}
-            onBrush={(i, j) => zoom.zoom(i, j)}
-            lines={
-              hasLines
-                ? {
-                    height: 76,
-                    values: weeks.map((w) => ({ added: w.added ?? 0, removed: w.removed ?? 0 })),
-                  }
-                : undefined
-            }
-          />
+          <div className="flex flex-col gap-3">
+            <Columns
+              cols={cols}
+              height={hasLines ? 190 : 210}
+              label={`${measure} by ${monthly ? "month" : "week"}`}
+              windowBand={false}
+              marks={marks}
+              tick={monthly ? undefined : tick}
+              tip={tip}
+              values={zoomed && !monthly}
+              onPick={(c, i) => {
+                const g = groups[i];
+                if (g && c.value > 0) onWeek(g.since, g.until - 1);
+              }}
+              onBrush={(i, j) => {
+                const lo = groups[Math.min(i, j)];
+                const hi = groups[Math.max(i, j)];
+                if (lo && hi) zoom.zoom(lo.from, hi.to);
+              }}
+              onReset={zoom.reset}
+              lines={
+                hasLines
+                  ? {
+                      height: 76,
+                      values: groups.map((g) => ({ added: g.added ?? 0, removed: g.removed ?? 0 })),
+                      cut: monthly || groups.length > 60 ? () => null : undefined,
+                    }
+                  : undefined
+              }
+            />
+            {all.length > 8 && (
+              <Brush
+                values={all.map((w) => w.commits)}
+                range={zoom.range}
+                onChange={zoom.set}
+                onReset={zoom.reset}
+                label="Weeks shown"
+                words={weekWords}
+              />
+            )}
+          </div>
         )
       }
       foot={
@@ -421,7 +503,13 @@ function Weeks({
                 ]
               : []),
             ...(steps.has("major")
-              ? [{ label: "Major release", tone: STEP.major, shape: "diamond" as const }]
+              ? [
+                  {
+                    label: monthly ? "Major release, the rest on hover" : "Major release",
+                    tone: STEP.major,
+                    shape: "diamond" as const,
+                  },
+                ]
               : []),
             ...(steps.has("minor")
               ? [{ label: "Minor release", tone: STEP.minor, shape: "diamond" as const }]
@@ -432,16 +520,7 @@ function Weeks({
           ]}
         />
       }
-      footRight={
-        all.length > 4 ? (
-          <BrushNote
-            zoomed={zoomed}
-            range={spanWords(from, to - 86_400)}
-            detail={`${weeks.length} weeks`}
-            onReset={zoom.reset}
-          />
-        ) : undefined
-      }
+      footRight={all.length > 4 ? <BrushNote zoomed={zoomed} /> : undefined}
     />
   );
 }
@@ -449,7 +528,7 @@ function Weeks({
 function Rhythm({ a }: { a: Plus }) {
   const total = a.week.flat().reduce((s, n) => s + n, 0);
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-1 flex-col gap-5">
       <SecHead
         title="Week rhythm"
         sub="Every commit at the hour its author made it, on the author's own clock."
@@ -457,7 +536,7 @@ function Rhythm({ a }: { a: Plus }) {
       {total === 0 ? (
         <SectionState title="No commits in this Window" minHeight={260} />
       ) : (
-        <WeekGrid week={a.week} label="Commits by weekday and hour" cell={28} />
+        <WeekGrid week={a.week} label="Commits by weekday and hour" cell={28} fill />
       )}
     </div>
   );
@@ -548,7 +627,20 @@ function Kinds({ a, onKind }: { a: Plus; onKind: (kind: string) => void }) {
   const before = new Map((a.kinds_before ?? []).map((k) => [k.kind, k.commits]));
   const beforeTotal = (a.kinds_before ?? []).reduce((s, k) => s + k.commits, 0);
   const periods = monthly(t);
-  const cols: Column[] = periods.map((p) => {
+  const zoom = useZoom(periods);
+  const quarterly = t.step === "quarter" || zoom.shown.length > QUARTERLY_AFTER;
+  const groups = (
+    quarterly && t.step !== "quarter"
+      ? bucketed(zoom.shown, "quarter")
+      : zoom.shown.map((p, i) => ({ start: p.start, from: i, to: i, items: [p] }))
+  ).map((g) => ({
+    start: g.start,
+    from: g.from,
+    to: g.to,
+    commits: g.items.reduce((s, p) => s + p.commits, 0),
+    kinds: t.kinds.map((_, i) => g.items.reduce((s, p) => s + (p.kinds[i] ?? 0), 0)),
+  }));
+  const cols: Column[] = groups.map((p) => {
     const sum = p.kinds.reduce((s, n) => s + n, 0) || 1;
     const parts = t.kinds.map((k, i) => ({
       value: as === "share" ? ((p.kinds[i] ?? 0) * 100) / sum : (p.kinds[i] ?? 0),
@@ -559,7 +651,6 @@ function Kinds({ a, onKind }: { a: Plus; onKind: (kind: string) => void }) {
       value: parts.reduce((s, x) => s + x.value, 0),
       inWindow: true,
       parts,
-      title: `${t.step === "quarter" ? `Quarter of ${monthWords(p.start)}` : monthWords(p.start)}: ${grouped(p.commits)} commits`,
     };
   });
   const tick = (c: Column, i: number) => {
@@ -569,6 +660,35 @@ function Kinds({ a, onKind }: { a: Plus; onKind: (kind: string) => void }) {
     return d.getUTCMonth() === 0 || i === 0
       ? `${MONTH_NAMES[d.getUTCMonth()]} ${d.getUTCFullYear()}`
       : (MONTH_NAMES[d.getUTCMonth()] ?? "");
+  };
+  const periodWords = (start: number) =>
+    quarterly
+      ? `Q${Math.floor(new Date(start * 1000).getUTCMonth() / 3) + 1} ${new Date(start * 1000).getUTCFullYear()}`
+      : monthWords(start);
+  const tip = (_: Column, i: number) => {
+    const p = groups[i];
+    if (!p) return null;
+    const sum = Math.max(
+      1,
+      p.kinds.reduce((s, n) => s + n, 0),
+    );
+    const ranked = t.kinds
+      .map((k, j) => ({ k, n: p.kinds[j] ?? 0 }))
+      .filter((x) => x.n > 0)
+      .sort((x, y) => y.n - x.n);
+    return (
+      <Tooltip
+        title={periodWords(p.start)}
+        rows={[
+          { label: "Commits", value: grouped(p.commits), shape: "none" as const },
+          ...ranked.slice(0, 6).map((x) => ({
+            label: kindWord(x.k),
+            value: as === "share" ? `${Math.round((x.n * 100) / sum)}%` : grouped(x.n),
+            colour: fill(kindColour(x.k)),
+          })),
+        ]}
+      />
+    );
   };
   const c = a.classified;
   const told =
@@ -581,7 +701,7 @@ function Kinds({ a, onKind }: { a: Plus; onKind: (kind: string) => void }) {
       <Col w={560}>
         <SecHead
           title="Kinds of work"
-          sub={`What each commit is, told from its own words. A column a ${t.step === "quarter" ? "quarter" : "month"}.`}
+          sub={`What each commit is, told from its own words. A column a ${quarterly ? "quarter" : "month"}.`}
           right={
             kinds.length > 0 ? (
               <Segmented
@@ -603,15 +723,35 @@ function Kinds({ a, onKind }: { a: Plus; onKind: (kind: string) => void }) {
             minHeight={240}
           />
         ) : (
-          <Columns
-            cols={cols}
-            height={250}
-            label="Commits by Kind over time"
-            windowBand={false}
-            tick={tick}
-            unit={as === "share" ? "%" : ""}
-            fallback={560}
-          />
+          <div className="flex flex-col gap-3">
+            <Columns
+              cols={cols}
+              height={250}
+              label="Commits by Kind over time"
+              windowBand={false}
+              tick={quarterly ? undefined : tick}
+              tip={tip}
+              unit={as === "share" ? "%" : ""}
+              max={as === "share" ? 100 : undefined}
+              fallback={560}
+              onBrush={(i, j) => {
+                const lo = groups[Math.min(i, j)];
+                const hi = groups[Math.max(i, j)];
+                if (lo && hi) zoom.zoom(lo.from, hi.to);
+              }}
+              onReset={zoom.reset}
+            />
+            {periods.length > 6 && (
+              <Brush
+                values={periods.map((p) => p.commits)}
+                range={zoom.range}
+                onChange={zoom.set}
+                onReset={zoom.reset}
+                label="Periods shown"
+                words={(i) => monthWords(periods[i]?.start ?? 0)}
+              />
+            )}
+          </div>
         )}
       </Col>
       <RuleV />
@@ -671,6 +811,8 @@ function Kinds({ a, onKind }: { a: Plus; onKind: (kind: string) => void }) {
     </>
   );
 }
+
+const QUARTERLY_AFTER = 48;
 
 const SCOPES_SHOWN = 7;
 
@@ -822,7 +964,7 @@ function Sizes({ lines, files }: { lines: CommitSizes | null; files: CommitSizes
             label={`Commits by size: median ${grouped(sizes.median)} ${unit}`}
             figure={compact(sizes.median)}
             unit={`${unit}, median`}
-            size={148}
+            size={136}
             thick={20}
             parts={buckets.map((b, i) => ({
               label: sizeWords(b),

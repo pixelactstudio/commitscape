@@ -9,10 +9,11 @@ import {
   Legend,
   SectionState,
   SecHead,
+  Segmented,
   SkelBars,
   useChartWidth,
 } from "../sheet";
-import { churnTicks, churnTop, lineTicks, pct, placeLeaders } from "./model";
+import { churnTicks, churnTop, lineTicks, pct } from "./model";
 import type { Open } from "./parts";
 import { useIsYou } from "../story/context";
 import { Tooltip } from "../charts/Tip";
@@ -23,7 +24,6 @@ const H = 292;
 const GUTTER = 34;
 const TOP = 30;
 const BASE = H - 36;
-const LABELLED = 8;
 
 const tick = (n: number) => (n >= 1000 ? `${n / 1000}k` : String(n));
 
@@ -52,23 +52,67 @@ function Chip({ x, y, text, anchor }: { x: number; y: number; text: string; anch
   );
 }
 
+type Rank = "lines" | "complexity";
+
+function Label({
+  f,
+  x,
+  y,
+  r,
+  right,
+}: {
+  f: FileRow;
+  x: number;
+  y: number;
+  r: number;
+  right: number;
+}) {
+  const w = nameOf(f.path).length * 6.6 + 6 + folderOf(f.path).length * 5.8;
+  const flip = x + r + 6 + w > right;
+  return (
+    <text
+      x={flip ? x - r - 6 : x + r + 6}
+      y={y + 4}
+      fontSize={12}
+      textAnchor={flip ? "end" : "start"}
+      pointerEvents="none"
+      stroke="var(--color-bg-page)"
+      strokeWidth={4}
+      strokeLinejoin="round"
+      paintOrder="stroke"
+    >
+      <tspan fontWeight={600} fill="var(--color-text-primary)">
+        {nameOf(f.path)}
+      </tspan>
+      {folderOf(f.path) && (
+        <tspan dx={5} fontSize={11} fill="var(--color-text-tertiary)">
+          {folderOf(f.path)}
+        </tspan>
+      )}
+    </text>
+  );
+}
+
 function ChangeMap({
   files,
   risk,
   opens,
   width,
+  rank,
 }: {
   files: FileRow[];
   risk: Risk;
   opens: Open;
   width: number;
+  rank: Rank;
 }) {
   const isYou = useIsYou();
   const [at, setAt] = useState<string | null>(null);
-  const rows = files.filter((f) => f.churn > 0 && f.lines > 0);
+  const size = (f: FileRow) => (rank === "complexity" ? (f.complexity ?? 0) : f.lines);
+  const rows = files.filter((f) => f.churn > 0 && size(f) > 0);
   const right = width;
-  const lo = Math.max(1, Math.min(...rows.map((f) => f.lines)));
-  const hi = Math.max(10, ...rows.map((f) => f.lines)) * 1.25;
+  const lo = Math.max(1, Math.min(...rows.map(size)));
+  const hi = Math.max(10, ...rows.map(size)) * 1.25;
   const low = 10 ** Math.floor(Math.log10(lo));
   const lx = (l: number) =>
     GUTTER +
@@ -82,23 +126,16 @@ function ChangeMap({
   const h = risk.basis.hotspots;
   const zone =
     h.least_lines !== null && h.least_churn !== null
-      ? { x: lx(h.least_lines), y: cy(Math.max(h.min_churn, h.least_churn)) }
+      ? {
+          x: rank === "lines" ? lx(h.least_lines) : null,
+          y: cy(Math.max(h.min_churn, h.least_churn)),
+        }
       : null;
   const order = new Map(risk.hotspots.map((s, i) => [s.path, i]));
   const hot = rows
     .filter((f) => f.hot)
     .sort((a, b) => (order.get(a.path) ?? 999) - (order.get(b.path) ?? 999));
   const rest = rows.filter((f) => !f.hot);
-  const named = hot.slice(0, LABELLED);
-  const places = placeLeaders(
-    named.map((f) => ({
-      x: lx(f.lines),
-      y: cy(f.churn),
-      r: dotR(f.fixes),
-      w: nameOf(f.path).length * 6.6 + 6 + folderOf(f.path).length * 5.8,
-    })),
-    { x: GUTTER, y: TOP - 14, w: right - GUTTER, h: BASE - TOP + 14 },
-  );
   const tip = useContext(TipContext);
   const pick = (f: FileRow) => (opens.path ? () => opens.path?.(f.path) : undefined);
   const titleOf = (f: FileRow) =>
@@ -114,6 +151,9 @@ function ChangeMap({
       rows={[
         { label: "Churn", value: `${grouped(f.churn)} commits`, shape: "none" },
         { label: "Lines", value: grouped(f.lines), shape: "none" },
+        ...(f.complexity !== null
+          ? [{ label: "Complexity", value: grouped(f.complexity), shape: "none" as const }]
+          : []),
         {
           label: "Fix commits",
           value: `${grouped(f.fixes)}${f.churn > 0 ? `, ${pct(f.fixes / f.churn)}` : ""}`,
@@ -173,7 +213,17 @@ function ChangeMap({
       <text x={0} y={12} className="t-tick" fill="var(--color-text-secondary)" fontSize={11}>
         Churn: commits that touched the file
       </text>
-      {zone && (
+      {zone && zone.x === null && (
+        <line
+          x1={GUTTER}
+          x2={right}
+          y1={zone.y}
+          y2={zone.y}
+          stroke="var(--color-text-disabled)"
+          strokeDasharray="2 3"
+        />
+      )}
+      {zone && zone.x !== null && (
         <>
           <rect
             x={zone.x}
@@ -249,21 +299,21 @@ function ChangeMap({
         fontSize={11}
         fill="var(--color-text-secondary)"
       >
-        Lines in the file
+        {rank === "complexity" ? "Complexity of the file" : "Lines in the file"}
       </text>
       {over && (
         <g pointerEvents="none">
           <line
             x1={GUTTER}
-            x2={lx(over.lines)}
+            x2={lx(size(over))}
             y1={cy(over.churn)}
             y2={cy(over.churn)}
             stroke="var(--color-text-secondary)"
             strokeDasharray="3 3"
           />
           <line
-            x1={lx(over.lines)}
-            x2={lx(over.lines)}
+            x1={lx(size(over))}
+            x2={lx(size(over))}
             y1={cy(over.churn)}
             y2={BASE}
             stroke="var(--color-text-secondary)"
@@ -275,7 +325,7 @@ function ChangeMap({
         {rest.map((f) => (
           <g key={f.path} {...marks(f)} className={opens.path ? "cursor-pointer" : undefined}>
             <circle
-              cx={lx(f.lines)}
+              cx={lx(size(f))}
               cy={cy(f.churn)}
               r={at === f.path ? 4 : 2.5}
               fill={at === f.path ? "var(--color-text-secondary)" : "var(--data-past)"}
@@ -295,7 +345,7 @@ function ChangeMap({
         >
           {isYou(f.owner?.person) && (
             <circle
-              cx={lx(f.lines)}
+              cx={lx(size(f))}
               cy={cy(f.churn)}
               r={dotR(f.fixes) + 3.5}
               fill="none"
@@ -304,7 +354,7 @@ function ChangeMap({
             />
           )}
           <circle
-            cx={lx(f.lines)}
+            cx={lx(size(f))}
             cy={cy(f.churn)}
             r={dotR(f.fixes) + (at === f.path ? 1.5 : 0)}
             fill={f.owner ? fill(f.owner.state) : "var(--presence-nobody)"}
@@ -313,57 +363,36 @@ function ChangeMap({
           />
         </g>
       ))}
-      {named.map((f, i) => {
-        const place = places[i];
-        if (!place) return null;
-        const r = dotR(f.fixes);
-        const x = lx(f.lines);
-        const y0 = cy(f.churn);
-        const y = y0 + place.dy + 4;
-        const gap = place.dy === 0 ? 5 : 14;
-        const faded = over && over.path !== f.path ? 0.45 : 1;
-        return (
-          <g key={f.path} pointerEvents="none" opacity={faded}>
-            {place.dy !== 0 && (
-              <polyline
-                points={`${x + (place.side === "right" ? r : -r)},${y0} ${x + (place.side === "right" ? gap - 2 + r : -(gap - 2 + r))},${y - 4}`}
-                fill="none"
-                stroke="var(--color-text-disabled)"
-              />
-            )}
-            {place.side === "right" ? (
-              <text x={x + r + gap} y={y} fontSize={12}>
-                <tspan fontWeight={600} fill="var(--color-text-primary)">
-                  {nameOf(f.path)}
-                </tspan>
-                <tspan dx={5} fontSize={11} fill="var(--color-text-tertiary)">
-                  {folderOf(f.path)}
-                </tspan>
-              </text>
-            ) : (
-              <text x={x - r - gap} y={y} fontSize={12} textAnchor="end">
-                <tspan fontSize={11} fill="var(--color-text-tertiary)">
-                  {folderOf(f.path)}
-                </tspan>
-                <tspan dx={5} fontWeight={600} fill="var(--color-text-primary)">
-                  {nameOf(f.path)}
-                </tspan>
-              </text>
-            )}
-          </g>
-        );
-      })}
+      {over && (
+        <Label
+          f={over}
+          x={lx(size(over))}
+          y={cy(over.churn)}
+          r={over.hot ? dotR(over.fixes) : 4}
+          right={right}
+        />
+      )}
       {over && (
         <>
           <Chip x={GUTTER - 2} y={cy(over.churn)} text={grouped(over.churn)} anchor="y" />
-          <Chip x={lx(over.lines)} y={BASE + 12} text={grouped(over.lines)} anchor="x" />
+          <Chip x={lx(size(over))} y={BASE + 12} text={grouped(size(over))} anchor="x" />
         </>
       )}
     </svg>
   );
 }
 
-function MapColumn({ asked, risk, opens }: { asked: Params; risk: Risk; opens: Open }) {
+function MapColumn({
+  asked,
+  risk,
+  opens,
+  rank,
+}: {
+  asked: Params;
+  risk: Risk;
+  opens: Open;
+  rank: Rank;
+}) {
   const files = useLazyData<FileTable>("/api/files", {
     window: asked.window,
     from: asked.from,
@@ -393,7 +422,7 @@ function MapColumn({ asked, risk, opens }: { asked: Params; risk: Risk; opens: O
           minHeight={H}
         />
       ) : (
-        <ChangeMap files={rows} risk={risk} opens={opens} width={width} />
+        <ChangeMap files={rows} risk={risk} opens={opens} width={width} rank={rank} />
       )}
     </div>
   );
@@ -406,12 +435,16 @@ export function RiskHero({
   opens,
   busFactor,
   solo,
+  rank,
+  onRank,
 }: {
   risk: Risk;
   asked: Params;
   opens: Open;
   busFactor: number | null;
   solo: boolean;
+  rank: Rank;
+  onRank: (r: Rank) => void;
 }) {
   const s = risk.summary;
   const k = s.knowledge;
@@ -478,9 +511,20 @@ export function RiskHero({
               ? "Every code file that changed in the Window. Yours, all of them."
               : "Every code file that changed in the Window, coloured by its main owner's Presence."
           }
+          right={
+            <Segmented
+              label="Place and rank the files by"
+              value={rank}
+              onChange={onRank}
+              options={[
+                { value: "lines", label: "Churn × lines" },
+                { value: "complexity", label: "Churn × complexity" },
+              ]}
+            />
+          }
         />
       }
-      chart={<MapColumn asked={asked} risk={risk} opens={opens} />}
+      chart={<MapColumn asked={asked} risk={risk} opens={opens} rank={rank} />}
       foot={
         <Legend
           items={

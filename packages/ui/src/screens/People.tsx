@@ -26,7 +26,7 @@ import { Meter, Spark } from "../sheet/marks";
 import { SectionState, Skel, SkelBars, SkelLedger, SkelRows } from "../sheet/states";
 import { Columns, type Column } from "../story/Columns";
 import { useZoom } from "../charts/zoom";
-import { BrushNote } from "../charts/Brush";
+import { Brush, BrushNote } from "../charts/Brush";
 import { Tooltip } from "../charts/Tip";
 import { Donut } from "../charts/Donut";
 import { useIsYou } from "../story/context";
@@ -267,48 +267,61 @@ function Flow({
       }
       chart={
         cols.length > 0 ? (
-          <Columns
-            cols={cols}
-            height={one ? 252 : 290}
-            label="People Active at each month's end"
-            windowBand={windowed}
-            onBrush={zoom.zoom}
-            tip={(_, i) => {
-              const m = zoom.shown[i];
-              if (!m) return null;
-              return (
-                <Tooltip
-                  title={monthWords(m.start)}
-                  rows={[
-                    {
-                      label: shown === "active" ? "Active at its end" : "With a commit",
-                      value: grouped(value(m)),
-                      colour: cols[i]?.colour ?? "var(--data)",
-                    },
-                    ...(one
-                      ? []
-                      : [
-                          {
-                            label: "Joined",
-                            value: grouped(m.joined.length),
-                            shape: "none" as const,
-                          },
-                          {
-                            label: "Came back",
-                            value: grouped(m.returned.length),
-                            shape: "none" as const,
-                          },
-                          {
-                            label: "Went quiet",
-                            value: grouped(m.went_quiet.length),
-                            shape: "none" as const,
-                          },
-                        ]),
-                  ]}
-                />
-              );
-            }}
-          />
+          <>
+            <Columns
+              cols={cols}
+              height={one ? 252 : 290}
+              label="People Active at each month's end"
+              windowBand={windowed}
+              onBrush={zoom.zoom}
+              onReset={zoom.reset}
+              tip={(_, i) => {
+                const m = zoom.shown[i];
+                if (!m) return null;
+                return (
+                  <Tooltip
+                    title={monthWords(m.start)}
+                    rows={[
+                      {
+                        label: shown === "active" ? "Active at its end" : "With a commit",
+                        value: grouped(value(m)),
+                        colour: cols[i]?.colour ?? "var(--data)",
+                      },
+                      ...(one
+                        ? []
+                        : [
+                            {
+                              label: "Joined",
+                              value: grouped(m.joined.length),
+                              shape: "none" as const,
+                            },
+                            {
+                              label: "Came back",
+                              value: grouped(m.returned.length),
+                              shape: "none" as const,
+                            },
+                            {
+                              label: "Went quiet",
+                              value: grouped(m.went_quiet.length),
+                              shape: "none" as const,
+                            },
+                          ]),
+                    ]}
+                  />
+                );
+              }}
+            />
+            {months.length > 8 && (
+              <Brush
+                values={months.map((m) => value(m))}
+                range={zoom.range}
+                onChange={zoom.set}
+                onReset={zoom.reset}
+                label="Months shown"
+                words={(i) => monthWords(months[i]?.start ?? 0)}
+              />
+            )}
+          </>
         ) : (
           <SectionState title="Nobody yet" minHeight={240} />
         )
@@ -352,7 +365,6 @@ function Flow({
                 ? `${monthWords(zoom.shown[0].start)} – ${monthWords(zoom.shown.at(-1)?.start ?? zoom.shown[0].start)}`
                 : undefined
             }
-            onReset={zoom.reset}
           />
         </>
       }
@@ -620,14 +632,24 @@ function Tenure({ d, few, anchor }: { d: Plus; few: boolean; anchor: number }) {
         <>
           <Donut
             label="People of the Window by Presence"
-            size={120}
-            thick={16}
+            size={140}
+            thick={14}
             figure={shortSpan(d.tenure.median_days)}
             unit="median tenure"
             parts={[
-              { label: "Active", value: by.active, colour: fill("active") },
+              {
+                label: "Active",
+                value: by.active,
+                colour: fill("active"),
+                note: "a commit in the last 180 days",
+              },
               { label: "Quiet", value: by.quiet, colour: fill("quiet"), note: "180 to 365 days" },
-              { label: "Gone", value: by.gone, colour: fill("gone"), note: "a year or more" },
+              {
+                label: "Gone",
+                value: by.gone,
+                colour: fill("mist"),
+                note: "no commit for a year or more",
+              },
             ]}
           />
           <div className="flex flex-col">

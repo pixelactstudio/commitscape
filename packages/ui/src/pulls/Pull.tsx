@@ -2,9 +2,13 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Check,
+  FileCode2,
+  FileWarning,
   Flame,
   FlaskConical,
   Link as LinkIcon,
+  UserCheck,
+  UserX,
   GitMerge,
   GitPullRequest,
   GitPullRequestClosed,
@@ -23,13 +27,12 @@ import {
 import { date, grouped, many } from "../format";
 import { useGit } from "../git/source";
 import type { Go, Route } from "../route";
-import { Avatar, Badge, FileCell, Presence, Signed, cx } from "../sheet/atoms";
+import { Avatar, Badge, FileCell, Signed } from "../sheet/atoms";
 import { Button, MoreLink, Segmented } from "../sheet/controls";
 import { GitHubMark } from "../sheet/icons";
-import { Col, Columns, Kv, RuleH, RuleV, Rows, SecHead, Section } from "../sheet/layout";
-import { Diverging as Bars } from "../sheet/marks";
+import { Kv, RuleH, Rows, SecHead, Section } from "../sheet/layout";
 import { SectionState, Skel, SkelLedger, SkelRows } from "../sheet/states";
-import { ink, PULL } from "../sheet/tones";
+import { ink, PULL, tint, type Mark } from "../sheet/tones";
 import { EntityLink, PersonLink } from "../kit/link";
 import * as to from "../to";
 import { agoOf } from "./model";
@@ -107,16 +110,16 @@ export function PullPage({ number, go }: { number: number; route: Route; go: Go 
   const areas = new Set((i?.files ?? []).map((f) => folderOf(f.path))).size;
   return (
     <div className="flex w-full flex-col">
-      <Head h={h} anchor={anchor} github={git.github} insight={i ?? null} areas={areas} />
+      <Head h={h} anchor={anchor} github={git.github} />
       <RuleH />
       <Section label="The pull request" last>
-        <Columns>
-          <Col w={680} className="gap-10">
+        <div className="flex w-full flex-col gap-10 lg:flex-row">
+          <div className="flex min-w-0 flex-1 flex-col gap-12">
             <div className="flex flex-col gap-4">
               <SecHead
                 title="What it changes"
                 sub={
-                  i
+                  i && i.files.length > 0
                     ? `${many(i.filesTotal || h.changedFiles || 0, "file", "files")} in ${many(areas, "Area", "Areas")}: each with its lines, the person who holds it and what it carries.`
                     : "Each file with its lines and the person who holds it."
                 }
@@ -144,8 +147,8 @@ export function PullPage({ number, go }: { number: number; route: Route; go: Go 
                 <SectionState
                   title="No files to show"
                   text={
-                    i.source === "none"
-                      ? "Its files were not kept and no commit on main names it yet."
+                    i.source === "none" || (h.changedFiles ?? 0) > 0
+                      ? `${h.changedFiles ? `GitHub counts ${many(h.changedFiles, "file", "files")}, but they` : "Its files"} are not in the last Build yet.`
                       : "It changes no file."
                   }
                   minHeight={200}
@@ -176,42 +179,30 @@ export function PullPage({ number, go }: { number: number; route: Route; go: Go 
               landed={i?.landed ?? []}
               anchor={anchor}
             />
-          </Col>
-          <Col className="gap-10">
+          </div>
+          <aside
+            aria-label="About this pull request"
+            className="flex w-full shrink-0 flex-col gap-8 lg:w-[318px] lg:border-s lg:border-rule lg:ps-10 [&>*+*]:border-t [&>*+*]:border-rule [&>*+*]:pt-8"
+          >
             <Review h={h} />
-            {c && <Leans c={c} />}
+            {i && c && <Look c={c} />}
             <Holders
               holders={i?.holders ?? []}
               owners={i?.owners ?? []}
               author={h.author}
               loading={!i}
             />
-            <div className="flex flex-col gap-3">
-              <SecHead
-                title="Hotspots it touches"
-                right={
-                  <MoreLink onClick={() => go({ screen: "risk", pr: undefined })}>Risk</MoreLink>
-                }
-              />
-              {!i ? (
-                <SkelRows n={2} avatar={false} />
-              ) : !c ? (
-                <SectionState
-                  title="Nothing to set against Risk"
-                  text="Its files are not known to the last Build."
-                  minHeight={100}
+            {(!i || (c && c.hotspots.length > 0)) && (
+              <div className="flex flex-col gap-3">
+                <SecHead
+                  title="Hotspots it touches"
+                  right={
+                    <MoreLink onClick={() => go({ screen: "risk", pr: undefined })}>Risk</MoreLink>
+                  }
                 />
-              ) : c.hotspots.length === 0 ? (
-                <SectionState
-                  kind="clear"
-                  title="No Hotspot touched"
-                  text="None of its files is among the busiest of the year."
-                  minHeight={100}
-                />
-              ) : (
-                <Hotspots c={c} files={i?.files ?? []} />
-              )}
-            </div>
+                {!i || !c ? <SkelRows n={2} avatar={false} /> : <Hotspots c={c} />}
+              </div>
+            )}
             <div className="flex flex-col [&>*+*]:border-t [&>*+*]:border-rule">
               {h.base && <Kv label="Base" value={h.base} />}
               {h.labels.length > 0 && (
@@ -232,8 +223,8 @@ export function PullPage({ number, go }: { number: number; route: Route; go: Go 
                 }
               />
             </div>
-          </Col>
-        </Columns>
+          </aside>
+        </div>
       </Section>
     </div>
   );
@@ -288,36 +279,24 @@ function Review({ h }: { h: PullHeader }) {
   );
 }
 
-function Head({
-  h,
-  anchor,
-  github,
-  insight,
-  areas,
-}: {
-  h: PullHeader;
-  anchor: number;
-  github: string;
-  insight: PullInsight | null;
-  areas: number;
-}) {
+function Head({ h, anchor, github }: { h: PullHeader; anchor: number; github: string }) {
   const state = h.state === "open" && h.draft ? "draft" : h.state;
   const look = STATE[state];
-  const size = PULL_SIZES.find((p) => p.id === pullSizeOf(h.additions + h.deletions))?.label;
+  const viewer = useRepo()?.viewer?.toLowerCase() ?? null;
+  const onYou =
+    h.state === "open" &&
+    viewer !== null &&
+    h.reviewers.some((r) => r.toLowerCase() === viewer) &&
+    !h.reviews.some((r) => r.login.toLowerCase() === viewer);
   const verb =
     h.state === "merged" ? "merged" : h.state === "closed" ? "wanted to merge" : "wants to merge";
-  const tests = insight?.companion?.tests;
-  const folders = [
-    ...new Set((insight?.files ?? []).map((f) => nameOf(folderOf(f.path)) || "the root")),
-  ].slice(0, 3);
-  const comments = h.comments ?? 0;
   return (
     <section
       aria-label={`Pull request ${h.number}`}
-      className="flex w-full flex-col gap-6 px-4 pt-6 pb-6 sm:px-sheet-pad"
+      className="flex w-full flex-col px-4 pt-7 pb-7 sm:px-sheet-pad"
     >
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex flex-col items-start gap-4 lg:flex-row lg:justify-between">
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <h2 className="m-0 t-display text-ink">
               <span className="text-ink-3">#{h.number}</span> {h.title}
@@ -326,6 +305,7 @@ function Head({
               <look.Icon size={12} aria-hidden />
               {look.word}
             </Badge>
+            {onYou && <Badge tone="brand">Waiting on you</Badge>}
             {h.checks && (
               <ChecksBadge state={h.checks} title="The checks on its last commit, as GitHub said" />
             )}
@@ -352,7 +332,7 @@ function Head({
             <ClosesLine closes={h.closes} />
           </p>
         </div>
-        <span className="flex items-center gap-2">
+        <span className="flex shrink-0 items-center gap-2">
           <CopyLink />
           <Button
             variant={h.state === "open" ? "primary" : "secondary"}
@@ -363,55 +343,6 @@ function Head({
             {h.state === "open" ? "Review on GitHub" : "On GitHub"}
           </Button>
         </span>
-      </div>
-      <div className="flex flex-col gap-4 sm:flex-row sm:gap-0">
-        <Reading
-          label="Changes"
-          value={h.changedFiles !== null ? many(h.changedFiles, "file", "files") : "–"}
-          sub={`+${grouped(h.additions)} −${grouped(h.deletions)}, size ${size}`}
-        />
-        <RuleV className="mx-6" />
-        <Reading
-          label="Areas"
-          value={insight ? `${grouped(areas)}` : "–"}
-          sub={folders.join(", ") || "–"}
-        />
-        <RuleV className="mx-6" />
-        <Reading
-          label="Reviewers"
-          value={
-            h.reviews.length === 0
-              ? "None yet"
-              : h.reviews
-                  .map((r) => r.login)
-                  .slice(0, 2)
-                  .join(" and ") + (h.reviews.length > 2 ? ` and ${h.reviews.length - 2} more` : "")
-          }
-          sub={`${many(comments, "comment", "comments")}, ${h.decision === "approved" ? "approved" : h.decision === "changes_requested" ? "changes requested" : h.reviews.length === 0 ? "no review yet" : "reviewed"}`}
-        />
-        <RuleV className="mx-6" />
-        <Reading
-          label="Tests"
-          value={tests ? (tests.changed_tests ? "Changed" : "Not changed") : "–"}
-          sub={
-            tests && tests.commits > 0
-              ? `${tests.usual ? "as" : "unlike"} in ${Math.round(tests.share * 100)}% of the author’s code commits`
-              : "no code commits to compare"
-          }
-        />
-        <RuleV className="mx-6" />
-        <Reading
-          label="Labels"
-          value={
-            h.labels.length > 0
-              ? h.labels
-                  .map((l) => l.name)
-                  .slice(0, 2)
-                  .join(", ")
-              : "None"
-          }
-          sub={`base ${h.base ?? "main"}`}
-        />
       </div>
     </section>
   );
@@ -431,16 +362,6 @@ function CopyLink() {
         });
       }}
     />
-  );
-}
-
-function Reading({ label, value, sub }: { label: string; value: string; sub: string }) {
-  return (
-    <div className="flex min-w-0 flex-1 flex-col gap-1">
-      <span className="t-small text-ink-3">{label}</span>
-      <span className="truncate t-figure-m text-ink">{value}</span>
-      <span className="t-small text-ink-2">{sub}</span>
-    </div>
   );
 }
 
@@ -483,7 +404,7 @@ function Changes({
   const islands = (companion?.islands ?? []).map((x) => x.folder.replace(/\/$/, ""));
   const max = Math.max(
     1,
-    ...groups.flatMap((g) => g.files.map((f) => Math.max(f.added ?? 0, f.removed ?? 0))),
+    ...groups.flatMap((g) => g.files.map((f) => (f.added ?? 0) + (f.removed ?? 0))),
   );
   const before = groups.map((_, i) => groups.slice(0, i).reduce((n, g) => n + g.files.length, 0));
   const shown = groups
@@ -492,68 +413,73 @@ function Changes({
       files: all ? g.files : g.files.slice(0, Math.max(0, FILES_SHOWN - (before[i] ?? 0))),
     }))
     .filter((g) => g.files.length > 0);
-  const hidden =
-    groups.reduce((s, g) => s + g.files.length, 0) - shown.reduce((s, g) => s + g.files.length, 0);
+  const listed = groups.reduce((s, g) => s + g.files.length, 0);
+  const hidden = listed - shown.reduce((s, g) => s + g.files.length, 0);
+  const BAR = 112;
   return (
     <div className="flex w-full flex-col overflow-x-auto">
-      <div className="min-w-[720px]">
-        <div className="flex h-7 items-center gap-4 px-2 t-th text-ink-3">
-          <span className="w-[200px]">File</span>
-          <span className="w-[168px] text-center">Removed, added</span>
-          <span className="w-[84px] text-end">Lines</span>
-          <span className="flex-1">Holder, share</span>
-          <span className="w-24 text-end">Carries</span>
+      <div className="min-w-[640px]">
+        <div className="flex h-8 items-center gap-4 px-2 t-th text-ink-3">
+          <span className="w-[180px] shrink-0">File</span>
+          <span className="w-[112px] shrink-0">Added, removed</span>
+          <span className="w-[76px] shrink-0 text-end">Lines</span>
+          <span className="min-w-0 flex-1">Holder, share</span>
+          <span className="w-[76px] shrink-0 text-end">Carries</span>
         </div>
         {shown.map((g) => (
-          <div key={g.folder} className="flex flex-col border-t border-rule">
-            <div className={cx("flex h-7 items-center gap-1.5 px-2", flat && "hidden")}>
-              {g.folder === "" ? (
-                <span className="t-small-m text-ink-2">the root</span>
-              ) : (
-                <>
-                  {folderOf(g.folder) && (
-                    <span className="t-small text-ink-3">{nameOf(folderOf(g.folder))} /</span>
-                  )}
-                  <span className="t-small-m text-ink-2">{nameOf(g.folder)}</span>
-                </>
-              )}
-            </div>
+          <div key={g.folder} className="flex flex-col border-t border-rule py-1.5">
+            {!flat && (
+              <div className="flex h-8 items-end gap-1.5 px-2 pb-1">
+                {g.folder === "" ? (
+                  <span className="t-small-m text-ink-2">the root</span>
+                ) : (
+                  <>
+                    {folderOf(g.folder) && (
+                      <span className="t-small text-ink-3">{nameOf(folderOf(g.folder))} /</span>
+                    )}
+                    <span className="t-small-m text-ink-2">{nameOf(g.folder)}</span>
+                  </>
+                )}
+              </div>
+            )}
             {g.files.map((f) => {
               const island = islands.some((x) => f.path.startsWith(`${x}/`));
+              const add = ((f.added ?? 0) / max) * BAR;
+              const del = ((f.removed ?? 0) / max) * BAR;
               return (
                 <div key={f.path} className="flex min-h-[34px] items-center gap-4 px-2">
-                  <span className="flex w-[200px] min-w-0 items-center gap-2">
-                    <FileCell
-                      path={f.path}
-                      meta={!f.head ? "" : undefined}
-                      to={f.head ? to.file(f.path) : undefined}
-                    />
+                  <span className="flex w-[180px] min-w-0 shrink-0 items-center gap-2">
+                    <FileCell path={f.path} meta="" to={f.head ? to.file(f.path) : undefined} />
                     {!owners.has(f.path) && <Badge>New</Badge>}
                   </span>
-                  <span className="w-[168px]">
-                    <Bars
-                      left={f.removed ?? 0}
-                      right={f.added ?? 0}
-                      max={max}
-                      width={168}
-                      leftTone="gone"
-                      rightTone="active"
-                    />
+                  <span aria-hidden className="flex h-2 w-[112px] shrink-0 items-center gap-0.5">
+                    {add > 0 && (
+                      <span
+                        className="h-full rounded-[2px] bg-added-solid"
+                        style={{ width: Math.max(2, add) }}
+                      />
+                    )}
+                    {del > 0 && (
+                      <span
+                        className="h-full rounded-[2px] bg-removed-solid"
+                        style={{ width: Math.max(2, del) }}
+                      />
+                    )}
                   </span>
-                  <span className="flex w-[84px] justify-end">
+                  <span className="flex w-[76px] shrink-0 justify-end">
                     <Signed added={f.added} removed={f.removed} short />
                   </span>
                   <span className="flex min-w-0 flex-1">
                     <Owner o={owners.get(f.path)} author={author} />
                   </span>
-                  <span className="flex w-24 items-center justify-end gap-1.5">
+                  <span className="flex w-[76px] shrink-0 items-center justify-end gap-1.5">
                     {hot.has(f.path) && (
                       <span className="inline-flex items-center gap-1 t-small text-ink-2">
-                        <Flame size={13} aria-hidden />
+                        <Flame size={13} aria-hidden className="text-ink-3" />
                         Hotspot
                       </span>
                     )}
-                    {island && <Badge tone="active">Island</Badge>}
+                    {island && !hot.has(f.path) && <Badge tone="active">Island</Badge>}
                   </span>
                 </div>
               );
@@ -562,15 +488,19 @@ function Changes({
               <div
                 key={m.partner}
                 className="flex min-h-[34px] items-center gap-4 rounded-md px-2"
-                style={{ background: "var(--presence-quiet-bg)" }}
+                style={{ background: "var(--presence-quiet-bg)", color: ink("quiet") }}
               >
-                <span
-                  className="flex w-[200px] min-w-0 items-center gap-2"
-                  style={{ color: ink("quiet") }}
-                >
-                  <FileCell path={m.partner} meta="" to={to.file(m.partner)} />
+                <span className="flex w-[180px] min-w-0 shrink-0 items-center gap-2">
+                  <FileCode2 size={16} strokeWidth={1.75} aria-hidden className="shrink-0" />
+                  <EntityLink
+                    to={to.file(m.partner)}
+                    className="truncate t-body-m no-underline hover:underline"
+                    title={m.partner}
+                  >
+                    {nameOf(m.partner)}
+                  </EntityLink>
                 </span>
-                <span className="t-small" style={{ color: ink("quiet") }}>
+                <span className="min-w-0 flex-1 t-small">
                   Not in this pull request. It changes with {nameOf(m.changed)}{" "}
                   {Math.round(m.probability * 100)}% of the time.
                 </span>
@@ -578,12 +508,12 @@ function Changes({
             ))}
           </div>
         ))}
-        {(hidden > 0 || total > groups.reduce((s, g) => s + g.files.length, 0)) && (
+        {(hidden > 0 || total > listed) && (
           <div className="flex h-9 items-center justify-between border-t border-rule px-2">
             <span className="t-small text-ink-3">
               {hidden > 0
                 ? `${many(hidden, "more file", "more files")}`
-                : `${grouped(total - groups.reduce((s, g) => s + g.files.length, 0))} more past the first 300`}
+                : `${grouped(total - listed)} more past the first 300`}
             </span>
             {hidden > 0 && <MoreLink onClick={() => setAll(true)}>Show them</MoreLink>}
           </div>
@@ -659,173 +589,147 @@ function Holders({
   const authored = author
     ? owners.filter((o) => o.person.login?.toLowerCase() === author.toLowerCase())
     : [];
+  const isAuthor = (p: PersonRef) =>
+    !!author && !!p.login && p.login.toLowerCase() === author.toLowerCase();
   return (
     <div className="flex flex-col gap-3">
-      <SecHead title="Who holds these files" sub="Main owners of the changed files at HEAD." />
+      <SecHead title="Who holds these files" />
       {loading ? (
         <SkelRows n={4} />
       ) : holders.length === 0 ? (
-        <SectionState
-          icon={undefined}
-          title={authored.length > 0 ? `All its files are ${author}’s` : "Nobody else holds them"}
-          text="No one besides the author changed these files before."
-          minHeight={120}
-        />
+        <p className="m-0 t-small text-ink-3">
+          {authored.length > 0
+            ? `All its files are ${author}’s; nobody else changed them before.`
+            : "Nobody else changed these files before."}
+        </p>
       ) : (
-        <div className="flex flex-col">
-          <div className="flex h-7 items-center gap-3 px-2 t-th text-ink-3">
-            <span className="flex-1">Person</span>
-            <span className="w-10 text-end">Files</span>
-            <span className="w-14 text-end">Commits</span>
-            <span className="w-[84px] text-end">Last commit</span>
-          </div>
-          <Rows className="border-t border-rule">
-            {holders.map((x) => {
-              const mine = held(x.person);
-              return (
-                <div key={x.person.id} className="flex min-h-[52px] items-center gap-3 px-2">
-                  <span className="flex min-w-0 flex-1 items-center gap-2.5">
-                    <Avatar login={x.person.login} name={x.person.name} size={24} />
-                    <span className="flex min-w-0 flex-col">
-                      <span className="flex items-center gap-1.5">
-                        <PersonLink id={x.person.id} className="truncate t-body-m text-ink">
-                          {x.person.name}
-                        </PersonLink>
-                        {x.state && x.state !== "active" && (
-                          <Badge tone={x.state}>{x.state === "gone" ? "Gone" : "Quiet"}</Badge>
-                        )}
-                      </span>
-                      <span className="truncate t-small text-ink-3">
-                        {mine.length === 1
-                          ? `holds ${nameOf(mine[0]?.path ?? "")}`
-                          : mine.length > 1
-                            ? `holds ${many(mine.length, "file", "files")}`
-                            : x.maintainer
-                              ? "a Maintainer"
-                              : "has changed them"}
-                      </span>
+        <div className="flex flex-col gap-1">
+          {holders.map((x) => {
+            const mine = held(x.person);
+            return (
+              <div key={x.person.id} className="flex min-h-11 items-center gap-3">
+                <Avatar login={x.person.login} name={x.person.name} size={24} />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <PersonLink id={x.person.id} className="truncate t-body-m text-ink">
+                      {x.person.name}
+                    </PersonLink>
+                    {x.state && x.state !== "active" && (
+                      <Badge tone={x.state}>{x.state === "gone" ? "Gone" : "Quiet"}</Badge>
+                    )}
+                  </span>
+                  <span
+                    className="truncate t-small text-ink-3"
+                    title={`Last commit ${date(x.last)}`}
+                  >
+                    {isAuthor(x.person)
+                      ? "the author"
+                      : mine.length === 1
+                        ? `${x.state === "gone" ? "held" : "holds"} ${nameOf(mine[0]?.path ?? "")}`
+                        : mine.length > 1
+                          ? `holds ${many(mine.length, "file", "files")}`
+                          : x.maintainer
+                            ? "a Maintainer"
+                            : `${many(x.commits, "commit", "commits")} to them`}
+                  </span>
+                </span>
+                {x.files > 0 && (
+                  <span className="shrink-0 t-body-m text-ink tabular-nums">
+                    {grouped(x.files)}
+                    <span className="ms-1 t-small font-normal text-ink-3">
+                      {x.files === 1 ? "file" : "files"}
                     </span>
                   </span>
-                  <span className="w-10 text-end t-body text-ink tabular-nums">
-                    {grouped(x.files)}
-                  </span>
-                  <span className="w-14 text-end t-body text-ink tabular-nums">
-                    {grouped(x.commits)}
-                  </span>
-                  <span className="w-[84px] text-end t-small text-ink-3">{date(x.last)}</span>
-                </div>
-              );
-            })}
-          </Rows>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Leans({ c }: { c: Companion }) {
-  const none = c.islands.length === 0 && c.gone.length === 0;
-  return (
-    <div className="flex flex-col gap-3">
-      <SecHead title="Knowledge it leans on" sub="Code one person holds, or whose owner is Gone." />
-      {none ? (
-        <SectionState
-          kind="clear"
-          title="Nothing it leans on"
-          text="No Knowledge Island and no file whose owner is Gone."
-          minHeight={120}
-        />
-      ) : (
-        <Rows>
-          {c.islands.map((x) => (
-            <div key={x.folder} className="flex items-start gap-3 py-2.5">
-              <Badge tone="active">Island</Badge>
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="t-body-m text-ink">{x.folder.replace(/\/$/, "")}</span>
-                <span className="t-small text-ink-3">
-                  {x.holder.name} holds it, with {many(x.commits, "commit", "commits")}.
-                </span>
-              </span>
-              <span className="t-small text-ink-3">{many(x.files, "file", "files")}</span>
-            </div>
-          ))}
-          {c.gone.map((x) => (
-            <div key={x.path} className="flex items-start gap-3 py-2.5">
-              <Badge tone={x.state}>{x.state === "gone" ? "Gone" : "Quiet"}</Badge>
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <FileCell path={x.path} to={to.file(x.path)} />
-                <span className="t-small text-ink-3">
-                  {x.owner.name} wrote most of it. <Presence of={x.state} compactWord />
-                </span>
-              </span>
-            </div>
-          ))}
-        </Rows>
-      )}
-      <p className="m-0 flex items-center gap-2 t-small text-ink-2">
-        <FlaskConical size={14} className="text-ink-3" aria-hidden />
-        {c.tests.changed_tests ? "Tests changed with the code" : "No test changed with the code"}
-        {c.tests.commits > 0
-          ? `, ${c.tests.usual ? "as" : "unlike"} in ${Math.round(c.tests.share * 100)}% of the author’s commits.`
-          : "."}
-      </p>
-    </div>
-  );
-}
-
-function Hotspots({ c, files }: { c: Companion; files: PullInsight["files"] }) {
-  const changed = new Map(files.map((f) => [f.path, f]));
-  return (
-    <div className="flex w-full flex-col overflow-x-auto">
-      <div className="min-w-[720px]">
-        <div className="flex h-7 items-center gap-4 px-2 t-th text-ink-3">
-          <span className="flex-1">File</span>
-          <span className="w-14 text-end">Churn</span>
-          <span className="w-24 text-end">Fix commits</span>
-          <span className="w-28 text-end">Changed here</span>
-          <span className="w-44">Main owner</span>
-          <span className="w-24">Presence</span>
-        </div>
-        <Rows className="border-t border-rule">
-          {c.hotspots.map((x) => {
-            const f = changed.get(x.path);
-            return (
-              <div key={x.path} className="flex min-h-11 items-center gap-4 px-2">
-                <span className="flex min-w-0 flex-1">
-                  <FileCell path={x.path} to={to.file(x.path)} />
-                </span>
-                <span className="w-14 text-end t-body-m text-ink tabular-nums">
-                  {grouped(x.churn)}
-                </span>
-                <span className="w-24 text-end t-body text-ink tabular-nums">
-                  {grouped(x.fixes)}
-                  <span className="ms-1 t-small text-ink-3">
-                    {x.churn > 0 ? `${Math.round((x.fixes * 100) / x.churn)}%` : ""}
-                  </span>
-                </span>
-                <span className="flex w-28 justify-end">
-                  {f ? <Signed added={f.added} removed={f.removed} short /> : null}
-                </span>
-                <span className="flex w-44 min-w-0 items-center gap-2">
-                  {x.owner && (
-                    <>
-                      <Avatar login={x.owner.person.login} name={x.owner.person.name} size={20} />
-                      <PersonLink id={x.owner.person.id} className="truncate t-body text-ink">
-                        {x.owner.person.name}
-                      </PersonLink>
-                      <span className="t-small text-ink-3">{Math.round(x.owner.share * 100)}%</span>
-                    </>
-                  )}
-                </span>
-                <span className="w-24">
-                  {x.owner && <Presence of={x.owner.state} compactWord />}
-                </span>
+                )}
               </div>
             );
           })}
-        </Rows>
+        </div>
+      )}
+    </div>
+  );
+}
+
+type Note = { key: string; Icon: typeof Flame; tone: Mark; title: string; text: string };
+
+function Look({ c }: { c: Companion }) {
+  const notes: Note[] = [];
+  if (c.missing.length > 0)
+    notes.push({
+      key: "missing",
+      Icon: FileWarning,
+      tone: "quiet",
+      title: many(c.missing.length, "missing partner", "missing partners"),
+      text: `${c.missing
+        .slice(0, 2)
+        .map(
+          (m) =>
+            `${nameOf(m.partner)} changes with ${nameOf(m.changed)} ${Math.round(m.probability * 100)}% of the time`,
+        )
+        .join(", ")}. ${c.missing.length === 1 ? "It is" : "Neither is"} here.`,
+    });
+  for (const g of c.gone.slice(0, 2))
+    notes.push({
+      key: `gone-${g.path}`,
+      Icon: UserX,
+      tone: g.state,
+      title: `${nameOf(g.path)}: its owner is ${g.state === "gone" ? "Gone" : "Quiet"}`,
+      text: `${g.owner.name} wrote most of it${g.last_commit ? `, last in ${date(g.last_commit)}` : ""}.`,
+    });
+  for (const x of c.islands.slice(0, 2))
+    notes.push({
+      key: `island-${x.folder}`,
+      Icon: UserCheck,
+      tone: "active",
+      title: `${x.folder.replace(/\/$/, "").split("/").slice(-2).join(" / ")} is an Island`,
+      text: `${x.holder.name} holds it, with ${many(x.commits, "commit", "commits")} to ${many(x.files, "file", "files")}.`,
+    });
+  notes.push({
+    key: "tests",
+    Icon: FlaskConical,
+    tone: c.tests.changed_tests ? "teal" : "slate",
+    title: c.tests.changed_tests ? "Tests changed with the code" : "No test changed with the code",
+    text:
+      c.tests.commits > 0
+        ? `${c.tests.usual ? "As" : "Unlike"} in ${Math.round(c.tests.share * 100)}% of the author’s code commits.`
+        : "No earlier code commits by the author to compare with.",
+  });
+  return (
+    <div className="flex flex-col gap-4">
+      <SecHead title="What to look at" />
+      <div className="flex flex-col gap-4">
+        {notes.map((n) => (
+          <div key={n.key} className="flex items-start gap-3">
+            <span
+              className="grid size-7 shrink-0 place-items-center rounded-md"
+              style={{ background: tint(n.tone), color: ink(n.tone) }}
+            >
+              <n.Icon size={15} strokeWidth={1.75} aria-hidden />
+            </span>
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="t-body-m text-ink">{n.title}</span>
+              <span className="t-small text-ink-3 text-pretty">{n.text}</span>
+            </span>
+          </div>
+        ))}
       </div>
     </div>
+  );
+}
+
+function Hotspots({ c }: { c: Companion }) {
+  return (
+    <Rows>
+      {c.hotspots.map((x) => (
+        <div key={x.path} className="flex min-h-12 flex-col justify-center gap-0.5 py-2">
+          <FileCell path={x.path} meta="" to={to.file(x.path)} />
+          <span className="ps-6 t-small text-ink-3 tabular-nums">
+            {many(x.churn, "commit", "commits")}, {many(x.fixes, "fix", "fixes")}
+            {folderOf(x.path) ? ` · ${folderOf(x.path)}` : ""}
+          </span>
+        </div>
+      ))}
+    </Rows>
   );
 }
 

@@ -6,8 +6,6 @@ export const pct = (n: number): string => {
   return p === 0 && n > 0 ? "<1%" : `${p}%`;
 };
 
-const nameOf = (path: string) => path.replace(/\/$/, "").split("/").at(-1) ?? path;
-
 export type Rect = { x: number; y: number; w: number; h: number };
 
 /** A squarified treemap: each item gets the share of `rect` its value is of the whole, largest first, each rectangle as near a square as the rest allow. */
@@ -86,19 +84,20 @@ export function arcsOf(
       files.set(f, list);
     }
   const keys = [...files.keys()];
-  const short = keys.map((k) => (k === "" ? "root" : nameOf(k)));
+  const segs = keys.map((k) => k.replace(/\/$/, "").split("/"));
+  const tail = (p: readonly string[], d: number) => p.slice(-d).join("/");
+  const labelOf = (i: number) => {
+    const p = segs[i] ?? [];
+    let d = 1;
+    while (d < p.length && segs.some((q, j) => j !== i && tail(q, d) === tail(p, d))) d++;
+    return p.slice(-d).join(" / ");
+  };
   const groups = keys
-    .map((key, i) => {
-      const twin = short.filter((s) => s === short[i]).length > 1;
-      const parts = key.replace(/\/$/, "").split("/");
-      const label =
-        key === ""
-          ? "root"
-          : twin && parts.length > 1
-            ? `${parts.at(-2)} / ${parts.at(-1)}`
-            : (short[i] ?? key);
-      return { key, label, files: files.get(key) ?? [] };
-    })
+    .map((key, i) => ({
+      key,
+      label: key === "" ? "root" : labelOf(i),
+      files: files.get(key) ?? [],
+    }))
     .sort((a, b) => b.files.length - a.files.length || a.key.localeCompare(b.key));
   const arcs = chosen.map((c) => ({
     a: c.first,
@@ -177,50 +176,6 @@ export function lineTicks(lo: number, hi: number): number[] {
   for (let mag = 1; mag <= hi * 10; mag *= 10)
     for (const s of LINE_STEPS) if (s * mag >= lo && s * mag <= hi) out.push(s * mag);
   return out;
-}
-
-export type Box = { x: number; y: number; w: number; h: number };
-
-const overlaps = (a: Box, b: Box) =>
-  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-
-export type Placed = { side: "right" | "left"; dy: number } | null;
-
-const LIFTS = [0, -18, 18, -34, 34];
-
-/** Where each dot's label goes: beside it on the right, else on the left, else lifted up or down with a leader back to the dot; never over another label or dot, nor out of the plot. */
-export function placeLeaders(
-  dots: readonly { x: number; y: number; r: number; w: number }[],
-  bounds: Box,
-): Placed[] {
-  const placed: Box[] = dots.map((d) => ({ x: d.x - d.r, y: d.y - d.r, w: d.r * 2, h: d.r * 2 }));
-  return dots.map((d) => {
-    for (const dy of LIFTS)
-      for (const side of ["right", "left"] as const) {
-        const gap = dy === 0 ? 5 : 14;
-        const x = side === "right" ? d.x + d.r + gap : d.x - d.r - gap - d.w;
-        const box = { x, y: d.y + dy - 8, w: d.w, h: 16 };
-        if (
-          box.x < bounds.x ||
-          box.x + box.w > bounds.x + bounds.w ||
-          box.y < bounds.y ||
-          box.y + box.h > bounds.y + bounds.h
-        )
-          continue;
-        if (placed.some((p) => overlaps(p, box))) continue;
-        placed.push(box);
-        return { side, dy };
-      }
-    return null;
-  });
-}
-
-/** The ends of the "if this person left" scale: 5% steps around today's share and the largest after, at least 10 points apart. */
-export function leaveScale(now: number, afters: readonly number[]): [number, number] {
-  const lo = Math.max(0, Math.floor(now * 20) / 20);
-  let hi = Math.min(1, Math.ceil(Math.max(now, ...afters) * 20) / 20);
-  if (hi - lo < 0.1) hi = Math.min(1, lo + 0.1);
-  return [lo, hi];
 }
 
 /** Why the Hotspots list is empty: what the Window changed, what a Hotspot needs, and a longer Window that has some. */

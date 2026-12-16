@@ -661,10 +661,11 @@ function Day({
         <span aria-hidden className="hidden w-[58px] shrink-0 sm:block" />
       </div>
       <div className="flex flex-col">
-        {items.map((it) =>
+        {items.map((it, i) =>
           it.type === "row" ? (
             <Commit
               key={it.row.sha}
+              edge={edgeOf(i, items.length)}
               row={it.row}
               who={people[it.row.personId]}
               kind={kinds[it.row.kind]}
@@ -676,6 +677,7 @@ function Day({
           ) : (
             <ReleaseMarker
               key={`tag-${it.tag.name}`}
+              edge={edgeOf(i, items.length)}
               name={it.tag.name}
               time={clock(it.tag.time, group.rows[0]?.offset ?? 0)}
               step={it.tag.step ?? (it.tag.channel === "pre-release" ? "pre" : null)}
@@ -702,6 +704,25 @@ function Day({
   );
 }
 
+type Edge = "only" | "first" | "last" | "middle";
+
+const edgeOf = (i: number, n: number): Edge =>
+  n === 1 ? "only" : i === 0 ? "first" : i === n - 1 ? "last" : "middle";
+
+const RAIL: Record<Edge, string> = {
+  only: "hidden",
+  first: "top-[22px] bottom-0",
+  last: "top-0 h-[22px]",
+  middle: "inset-y-0",
+};
+
+const MARK_RAIL: Record<Edge, string> = {
+  only: "hidden",
+  first: "top-1/2 bottom-0",
+  last: "top-0 bottom-1/2",
+  middle: "inset-y-0",
+};
+
 const STEP_WORD: Record<string, string> = {
   major: "Major",
   minor: "Minor",
@@ -716,7 +737,9 @@ function ReleaseMarker({
   what,
   more = "Open the release",
   onOpen,
+  edge = "middle",
 }: {
+  edge?: Edge;
   name: string;
   time?: string;
   step?: string | null;
@@ -733,7 +756,10 @@ function ReleaseMarker({
         {!un && (
           <span
             aria-hidden
-            className="absolute inset-y-0 start-1/2 w-px -translate-x-1/2 bg-rule"
+            className={cx(
+              "absolute start-1/2 w-px -translate-x-1/2 bg-rule-strong",
+              MARK_RAIL[edge],
+            )}
           />
         )}
         <span className="relative grid place-items-center self-center">
@@ -776,6 +802,7 @@ function Lines({ added, removed }: { added: number | null; removed: number | nul
 }
 
 function Commit({
+  edge,
   row,
   who,
   kind,
@@ -784,6 +811,7 @@ function Commit({
   onPerson,
   onPull,
 }: {
+  edge: Edge;
   row: CommitRow;
   who: PersonRef | undefined;
   kind: string | undefined;
@@ -823,7 +851,10 @@ function Commit({
         {clock(row.landed, row.offset)}
       </span>
       <span className="relative flex w-3.5 shrink-0 justify-center">
-        <span aria-hidden className="absolute inset-y-0 start-1/2 w-px -translate-x-1/2 bg-rule" />
+        <span
+          aria-hidden
+          className={cx("absolute start-1/2 w-px -translate-x-1/2 bg-rule-strong", RAIL[edge])}
+        />
         <span
           className="relative mt-[15px] grid size-3.5 place-items-center bg-canvas"
           title={

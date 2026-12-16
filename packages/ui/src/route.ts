@@ -103,6 +103,7 @@ export type Route = {
   pr?: number;
   issue?: number;
   page?: number;
+  per?: number;
   branch?: string;
   under?: string;
   state?: string;
@@ -161,6 +162,7 @@ export const NO_GIT: Pick<
   | "pr"
   | "issue"
   | "page"
+  | "per"
   | "branch"
   | "state"
   | "by"
@@ -179,6 +181,7 @@ export const NO_GIT: Pick<
   pr: undefined,
   issue: undefined,
   page: undefined,
+  per: undefined,
   branch: undefined,
   state: undefined,
   by: undefined,
@@ -209,6 +212,7 @@ const NUMBERS = [
   "pr",
   "issue",
   "page",
+  "per",
   "fpage",
 ] as const;
 const TEXTS = [
@@ -344,7 +348,12 @@ export function paramsOf(route: Route, meta: Meta): Params {
 
 export const FOCUSED_SCREENS: ReadonlySet<Screen> = new Set(["commits", "risk", "universe"]);
 
-export const PERSON_SCREENS: ReadonlySet<Screen> = new Set(["activity", "commits", "risk"]);
+export const PERSON_SCREENS: ReadonlySet<Screen> = new Set([
+  "activity",
+  "commits",
+  "risk",
+  "universe",
+]);
 
 /** What the Activity screen asks `/api/activity` for: its Window, and the person the Focus names. */
 export function activityAsked(route: Pick<Route, "person">, params: Params): Params {
@@ -400,7 +409,7 @@ export function primaryRequest(route: Route, params: Params): [string, Params] |
         ? ["/api/person", { ...params, id: route.id }]
         : ["/api/people", params];
     case "risk":
-      return ["/api/risk", riskAsked(route, params)];
+      return ["/api/risk", riskAsked({}, params)];
     default:
       return null;
   }

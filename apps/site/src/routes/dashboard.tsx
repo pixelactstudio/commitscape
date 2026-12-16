@@ -28,10 +28,7 @@ import {
   Col,
   Count,
   Delta,
-  Fact,
   GitHubMark,
-  HeatScale,
-  heatCap,
   Hero,
   Ledger,
   LineState,
@@ -56,15 +53,8 @@ import { YouSpace } from "#/components/YouSpace";
 import { YouWindow } from "#/components/YouWindow";
 import { useYouSpan, youSearch, type YouSpan } from "#/lib/you-span";
 import { Calendar } from "#/components/you/Calendar";
-import {
-  beforeIn,
-  busiest,
-  daysIn,
-  nextAchievements,
-  outliers,
-  shortDay,
-  streaks,
-} from "#/components/you/days";
+import { Highlights } from "#/components/you/Highlights";
+import { beforeIn, daysIn, nextAchievements } from "#/components/you/days";
 import { WhereYouStand } from "#/components/you/Standing";
 import {
   dashboardQuery,
@@ -89,6 +79,8 @@ export const Route = createFileRoute("/dashboard")({
     if (login) {
       void context.queryClient.prefetchQuery(profileQuery(login));
       void context.queryClient.prefetchQuery(youWindowQuery(login, deps.w ?? "1y"));
+      void context.queryClient.prefetchQuery(engineQuery(login));
+      void context.queryClient.prefetchQuery(traitsQuery(login));
     }
   },
   head: () => ({ meta: [{ title: `Home · ${PRODUCT}` }] }),
@@ -224,7 +216,16 @@ function HeroSkeleton() {
       <SkelLedger />
       <div className="flex flex-1 flex-col gap-4">
         <Skel w={220} h={16} />
-        <SkelBars n={53} h={180} />
+        <SkelBars n={53} h={150} />
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="flex h-[98px] flex-col gap-2 rounded-lg border border-rule p-3">
+              <Skel w={90} h={10} />
+              <Skel w={64} h={16} />
+              <Skel w={110} h={10} />
+            </div>
+          ))}
+        </div>
       </div>
     </Section>
   );
@@ -232,30 +233,20 @@ function HeroSkeleton() {
 
 function YourYear({ login, span }: { login: string; span: YouSpan }) {
   const { data: profile } = useSuspenseQuery(profileQuery(login));
-  const hydrated = useHydrated();
-  const figuresQuery = useQuery({ ...youWindowQuery(login, span), enabled: hydrated });
-  const engineAnswer = useQuery({ ...engineQuery(login), enabled: hydrated });
-  const figures = hydrated ? figuresQuery.data : undefined;
-  const engine = hydrated ? engineAnswer.data : undefined;
   const days = daysIn(profile.calendar, span === "all" ? "1y" : span);
   const all = span === "all";
   const inWindow = daysIn(profile.calendar, span);
   const contributions = inWindow.days.reduce((a, b) => a + b, 0);
-  const active = inWindow.days.filter((n) => n > 0).length;
-  const runs = streaks(inWindow);
-  const peak = busiest(inWindow);
   const before = beforeIn(profile.calendar, span);
   const delta = before && before > 0 ? ((contributions - before) * 100) / before : null;
-  const value = (n: number | null | undefined, failed = false) =>
-    n === null || n === undefined ? (
-      failed ? (
-        <span className="t-small text-presence-gone-ink">Not read</span>
-      ) : (
-        <Skel w={40} h={12} />
-      )
-    ) : (
-      grouped(n)
-    );
+  const figure = (pick: Figure) => (
+    <Part
+      fallback={<Skel w={40} h={12} />}
+      error={() => <span className="t-small text-presence-gone-ink">Not read</span>}
+    >
+      <WindowFigure login={login} span={span} pick={pick} />
+    </Part>
+  );
   const repos = profile.repositories.length;
   return (
     <Hero
@@ -269,27 +260,16 @@ function YourYear({ login, span }: { login: string; span: YouSpan }) {
             ) : undefined
           }
           rows={[
-            {
-              label: "Pull requests merged",
-              value: value(figures?.prsMerged, figuresQuery.isError),
-            },
-            { label: "Reviews given", value: value(figures?.reviews, figuresQuery.isError) },
-            { label: "Commits", value: value(figures?.commits, figuresQuery.isError) },
-            {
-              label: "Active days",
-              value: grouped(active),
-              aux: `of ${grouped(inWindow.days.length)}`,
-            },
+            { label: "Pull requests merged", value: figure("prsMerged") },
+            { label: "Reviews given", value: figure("reviews") },
+            { label: "Commits", value: figure("commits") },
             {
               label: "Surviving Lines",
-              value:
-                engine?.surviving != null ? (
-                  compact(engine.surviving)
-                ) : engineAnswer.isError || (engine && engine.surviving == null) ? (
-                  <span className="t-small text-ink-3">Not counted</span>
-                ) : (
-                  <Skel w={40} h={12} />
-                ),
+              value: (
+                <Part fallback={<Skel w={40} h={12} />} error={() => NOT_COUNTED}>
+                  <Surviving login={login} />
+                </Part>
+              ),
               explain:
                 "Lines of yours at the heads of the repositories commitscape has read, that blame still gives to you.",
             },
@@ -310,58 +290,36 @@ function YourYear({ login, span }: { login: string; span: YouSpan }) {
             minHeight={150}
           />
         ) : (
-          <Calendar days={days} label={`Contributions a day, ${grouped(contributions)} in all`} />
+          <div className="flex flex-col gap-5">
+            <Calendar days={days} label={`Contributions a day, ${grouped(contributions)} in all`} />
+            <Highlights span={inWindow} />
+          </div>
         )
       }
-      foot={
-        <>
-          {runs.longest && (
-            <Fact
-              label="Longest streak"
-              value={`${runs.longest.length} ${runs.longest.length === 1 ? "day" : "days"}`}
-              aux={
-                runs.longest.length > 1
-                  ? `${shortDay(runs.longest.from)} – ${shortDay(runs.longest.to)}`
-                  : shortDay(runs.longest.from)
-              }
-            />
-          )}
-          {runs.current && (
-            <Fact
-              label="Current streak"
-              value={`${runs.current.length} ${runs.current.length === 1 ? "day" : "days"}`}
-              aux={`since ${shortDay(runs.current.from)}`}
-            />
-          )}
-          {peak && <Fact label="Busiest day" value={grouped(peak.n)} aux={shortDay(peak.day)} />}
-        </>
-      }
-      footRight={<CalendarKey days={days} />}
     />
   );
 }
 
-type Icon = ComponentType<LucideProps>;
+type Figure = "prsMerged" | "reviews" | "commits";
 
-function CalendarKey({ days }: { days: ReturnType<typeof daysIn> }) {
-  const cap = heatCap(days.days);
-  const top = Math.max(0, ...days.days);
-  const over = outliers(days).sort((a, b) => b.n - a.n)[0];
-  return (
-    <span className="flex flex-wrap items-center gap-x-5 gap-y-1">
-      <HeatScale low="1" high={`${grouped(cap)}${top > cap ? "+" : ""} a day`} />
-      {over && (
-        <span className="inline-flex items-center gap-1.5 t-small text-ink-2">
-          <span
-            aria-hidden
-            className="size-2.5 rounded-[2px] border-[1.5px] border-(--cat-pink) bg-(--heat-5)"
-          />
-          {grouped(over.n)} on {shortDay(over.day)}, over the scale
-        </span>
-      )}
-    </span>
+function WindowFigure({ login, span, pick }: { login: string; span: YouSpan; pick: Figure }) {
+  const { data } = useSuspenseQuery(youWindowQuery(login, span));
+  const n = data?.[pick];
+  return n === null || n === undefined ? (
+    <span className="t-small text-presence-gone-ink">Not read</span>
+  ) : (
+    grouped(n)
   );
 }
+
+const NOT_COUNTED = <span className="t-small text-ink-3">Not counted</span>;
+
+function Surviving({ login }: { login: string }) {
+  const { data } = useSuspenseQuery(engineQuery(login));
+  return data?.surviving != null ? compact(data.surviving) : NOT_COUNTED;
+}
+
+type Icon = ComponentType<LucideProps>;
 
 type Need = Awaited<ReturnType<ReturnType<typeof needsQuery>["queryFn"] & {}>>["items"][number];
 

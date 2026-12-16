@@ -38,6 +38,8 @@ type Viewer = Awaited<ReturnType<typeof getViewer>>;
 
 const THEME_CSS = themeCss();
 
+const PLACES_WAIT = 1200;
+
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient } & Partial<Viewer>>()({
   beforeLoad: async ({ location }) => {
     const v = await viewer();
@@ -45,10 +47,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient } & P
       throw redirect({ to: "/sign-in", search: { next: returnTo(location.href) } });
     return v;
   },
-  loader: ({ context }) => {
+  loader: async ({ context }) => {
     if (context.user) {
-      void context.queryClient.prefetchQuery(dashboardQuery());
-      void context.queryClient.prefetchQuery(myOrgsQuery());
+      const places = Promise.all([
+        context.queryClient.ensureQueryData(dashboardQuery()),
+        context.queryClient.ensureQueryData(myOrgsQuery()),
+      ]).catch(() => null);
+      await Promise.race([places, new Promise((r) => setTimeout(r, PLACES_WAIT))]);
     }
     return { public: context.public ?? {}, origin: context.origin ?? "" };
   },

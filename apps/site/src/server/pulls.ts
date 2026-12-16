@@ -197,14 +197,15 @@ export async function listPulls(
   };
   const which = ask.state ?? "all";
   const filter = and(...where, stated[which]);
+  const per = Math.min(100, Math.max(1, Math.floor(ask.per ?? PULLS_PAGE)));
   const page = (n: number) =>
     deps.db
       .select()
       .from(pullRequests)
       .where(filter)
       .orderBy(...ORDER[sortOf(ask)])
-      .limit(PULLS_PAGE)
-      .offset((n - 1) * PULLS_PAGE);
+      .limit(per)
+      .offset((n - 1) * per);
   const asked = Math.max(1, Math.floor(ask.page ?? 1));
   const [[tally], [shown], first] = await Promise.all([
     deps.db
@@ -226,7 +227,7 @@ export async function listPulls(
     closed: tally?.closed ?? 0,
   };
   const total = which === "all" ? (shown?.n ?? 0) : counts[which];
-  const pages = Math.max(1, Math.ceil(total / PULLS_PAGE));
+  const pages = Math.max(1, Math.ceil(total / per));
   const place = Math.min(asked, pages);
   const found = place === asked ? first : await page(place);
   const reviews =

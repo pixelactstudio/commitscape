@@ -49,7 +49,7 @@ async function installedOf(who: Awaited<ReturnType<typeof signedIn>>) {
   return { listed, reason: found.reason };
 }
 
-/** The signed-in person's dashboard; `reason` says why their repositories could not be listed: GitHub no longer takes their sign-in (`token_lost`) or GitHub failed (`github`). */
+/** The signed-in person's dashboard, read from Postgres and GitHub's cache only (the allowance is `getAllowance`); `reason` says why their repositories could not be listed: GitHub no longer takes their sign-in (`token_lost`) or GitHub failed (`github`). */
 export const getDashboard = createServerFn({ method: "GET" }).handler(async () => {
   const who = await signedIn();
   const { listed, reason } = await installedOf(who);
@@ -65,7 +65,7 @@ export const getDashboard = createServerFn({ method: "GET" }).handler(async () =
     install: env.GITHUB_APP_SLUG
       ? `https://github.com/apps/${env.GITHUB_APP_SLUG}/installations/new`
       : null,
-    ...(await dashboardOf(profileDeps(), listed, who.token, who.userId)),
+    ...(await dashboardOf(profileDeps(), listed, null, who.userId)),
   };
 });
 

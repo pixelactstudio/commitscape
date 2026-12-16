@@ -27,7 +27,7 @@ export type Diamond = { at: number; label?: string; hollow?: boolean; colour: st
 export type LinesPane = {
   values: readonly { added: number; removed: number }[];
   height?: number;
-  cut?: (value: number, side: "added" | "removed") => string;
+  cut?: (value: number, side: "added" | "removed") => string | null;
 };
 
 const PANE_GAP = 12;
@@ -80,7 +80,7 @@ function labelsOf(cols: readonly Column[], plotW: number): { i: number; text: st
   });
 }
 
-/** Columns a period each on the sheet's grid: the Window's in purple on a tinted band, those before it in grey, an optional wider bar behind each for comparison, numbered pins above for Moments, and releases on a lane above. With `tip` each column shows its Tooltip and a band across every pane; with `lines` a second pane draws lines added above its axis in green and removed below in red, cut at the scale; with `onBrush` dragging across the chart picks a range to zoom to. */
+/** Columns a period each on the sheet's grid: the Window's in purple on a tinted band, those before it in grey, an optional wider bar behind each for comparison, numbered pins above for Moments, and releases on a lane above. With `tip` each column shows its Tooltip and a band across every pane; with `lines` a second pane draws lines added above its axis in green and removed below in red, cut at the scale; with `onBrush` dragging across the chart picks a range to zoom to, and `onReset` takes a double-click to zoom back out; `max` fixes the scale's top, as 100 for shares. */
 export function Columns({
   cols,
   height = 200,
@@ -98,6 +98,8 @@ export function Columns({
   onBrush,
   lines,
   values = false,
+  max: fixed,
+  onReset,
 }: {
   cols: readonly Column[];
   height?: number;
@@ -115,6 +117,8 @@ export function Columns({
   onBrush?: (from: number, to: number) => void;
   lines?: LinesPane;
   values?: boolean;
+  max?: number;
+  onReset?: () => void;
 }) {
   const [ref, width] = useChartWidth<HTMLDivElement>(fallback);
   const titled = !tip && cols.some((c) => c.title);
@@ -155,10 +159,13 @@ export function Columns({
   const step = cols.length > 0 ? plotW / cols.length : plotW;
   const gap = step > 6 ? Math.min(3, step * 0.28) : step * 0.15;
   const bw = Math.max(1, step - gap);
-  const { top: max, ticks } = niceMax(
-    Math.max(1, ...cols.map((c) => Math.max(c.value, c.compare ?? 0))),
-    cols.length > 0 && Math.max(...cols.map((c) => c.value)) < 4 ? 2 : 3,
-  );
+  const { top: max, ticks } =
+    fixed !== undefined
+      ? { top: fixed, ticks: [0, fixed / 2, fixed] }
+      : niceMax(
+          Math.max(1, ...cols.map((c) => Math.max(c.value, c.compare ?? 0))),
+          cols.length > 0 && Math.max(...cols.map((c) => c.value)) < 4 ? 2 : 3,
+        );
   const y = (v: number) => bottom - (v / max) * (bottom - top);
   const first = cols.findIndex((c) => c.inWindow);
   const band = windowBand && first > 0;
@@ -209,6 +216,7 @@ export function Columns({
         {...(live
           ? {
               ...hover.chart,
+              onDoubleClick: onReset,
               onPointerDown: onBrush
                 ? (e: React.PointerEvent<SVGSVGElement>) => {
                     if (e.button !== 0) return;
@@ -369,6 +377,12 @@ export function Columns({
               const dn = ly(v.removed);
               const cutUp = v.added > lineScale;
               const cutDn = v.removed > lineScale;
+              const cutText =
+                cutUp || cutDn
+                  ? lines.cut
+                    ? lines.cut(cutUp ? v.added : v.removed, cutUp ? "added" : "removed")
+                    : `${cutUp ? "+" : "−"}${compact(cutUp ? v.added : v.removed)}`
+                  : null;
               return (
                 <g key={i}>
                   {up > 0 && (
@@ -401,16 +415,17 @@ export function Columns({
                         stroke="var(--color-bg-page)"
                         strokeWidth={2}
                       />
-                      <text
-                        x={x + bw + 4}
-                        y={cutUp ? mid - up + 8 : mid + dn - 1}
-                        className="t-tick"
-                        fontWeight={500}
-                        fill={cutUp ? "var(--added)" : "var(--removed)"}
-                      >
-                        {lines.cut?.(cutUp ? v.added : v.removed, cutUp ? "added" : "removed") ??
-                          `${cutUp ? "+" : "−"}${compact(cutUp ? v.added : v.removed)}`}
-                      </text>
+                      {cutText !== null && (
+                        <text
+                          x={x + bw + 4}
+                          y={cutUp ? mid - up + 8 : mid + dn - 1}
+                          className="t-tick"
+                          fontWeight={500}
+                          fill={cutUp ? "var(--added)" : "var(--removed)"}
+                        >
+                          {cutText}
+                        </text>
+                      )}
                     </g>
                   )}
                 </g>
@@ -526,7 +541,7 @@ export function Columns({
           const cx = GUTTER + i * step + step / 2;
           const prev = marks
             .slice(0, n)
-            .filter((q) => q.label)
+            .filter((q) => q.label && !outside(q.at))
             .at(-1);
           const crowded =
             !!prev &&

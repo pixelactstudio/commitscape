@@ -69,7 +69,7 @@ export type Annotation = {
   tone?: Mark;
 };
 
-/** Columns over time with the sheet's grid: horizontal lines only, a solid baseline, the scale in a left gutter and the months written out under the axis. */
+/** Columns over time with the sheet's grid: horizontal lines only, a solid baseline, the scale in a left gutter and the months written out under the axis; `minPart` keeps every non-zero part of a stack at least that many pixels tall. */
 export function TimeColumns({
   bars,
   height = 198,
@@ -81,6 +81,7 @@ export function TimeColumns({
   gutter = 34,
   tip,
   cap,
+  minPart = 0,
 }: {
   bars: readonly Bar[];
   height?: number;
@@ -92,6 +93,7 @@ export function TimeColumns({
   gutter?: number;
   tip?: (bar: Bar, i: number) => ReactNode;
   cap?: number;
+  minPart?: number;
 }) {
   const [ref, width] = useChartWidth<HTMLDivElement>();
   const hover = useChartTip(bars.length, (i) => tip?.(bars[i] as Bar, i));
@@ -173,21 +175,22 @@ export function TimeColumns({
             );
           if (b.parts && b.parts.length > 0) {
             let base = 0;
+            let floor = y(0);
             b.parts.forEach((p, j) => {
               if (p.value <= 0) return;
-              const y1 = y(base + p.value);
-              const y0 = y(base);
+              const h = Math.max(minPart, y(base) - y(base + p.value));
               nodes.push(
                 <rect
                   key={j}
                   x={left}
                   width={barW}
-                  y={y1}
-                  height={Math.max(0.5, y0 - y1 - (base > 0 ? 1.5 : 0))}
+                  y={floor - h}
+                  height={Math.max(0.5, h - (base > 0 ? 1.5 : 0))}
                   rx={1.5}
                   fill={p.colour ?? fill(p.tone ?? "mist")}
                 />,
               );
+              floor -= h;
               base += p.value;
             });
           } else if (b.value > 0) {

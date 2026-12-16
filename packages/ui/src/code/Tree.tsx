@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import type { GitTree } from "@commitscape/data";
 import { cx } from "../sheet/atoms";
+import { langColour } from "../sheet/tones";
 import { find, rowsOf, type Row, type TreeNode } from "../git/tree";
 
 const ROW = 29;
@@ -55,9 +56,10 @@ function Glyph({
       <Folder className={cls} strokeWidth={1.75} aria-hidden />
     );
   if (PROSE.has(lang)) return <FileText className={cls} strokeWidth={1.75} aria-hidden />;
+  const style = { color: langColour(lang) };
   if (lang === "json" || name.endsWith(".json"))
-    return <FileJson className={cls} strokeWidth={1.75} aria-hidden />;
-  return <FileCode2 className={cls} strokeWidth={1.75} aria-hidden />;
+    return <FileJson className={cls} style={style} strokeWidth={1.75} aria-hidden />;
+  return <FileCode2 className={cls} style={style} strokeWidth={1.75} aria-hidden />;
 }
 
 function Hot({ rank }: { rank: number | undefined }) {
@@ -107,7 +109,7 @@ const Line = memo(function Line({
       title={node.path}
       className={cx(
         "flex h-7 w-full items-center gap-1.5 rounded-md pe-2",
-        selected ? "bg-canvas shadow-raise" : "hover:bg-hover",
+        selected ? "bg-brand-50 shadow-raise" : "hover:bg-hover",
         cursor &&
           "group-focus-visible/tree:outline-2 group-focus-visible/tree:-outline-offset-2 group-focus-visible/tree:outline-focus",
       )}
@@ -185,7 +187,7 @@ const Found = memo(function Found({
       title={path}
       className={cx(
         "flex h-7 w-full items-center rounded-md",
-        cursor ? "bg-hover" : selected ? "bg-canvas shadow-raise" : "hover:bg-hover",
+        cursor ? "bg-hover" : selected ? "bg-brand-50 shadow-raise" : "hover:bg-hover",
       )}
     >
       <a

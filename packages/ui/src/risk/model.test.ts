@@ -5,11 +5,9 @@ import {
   churnTicks,
   churnTop,
   commitsOf,
-  leaveScale,
   lineTicks,
   networkOf,
   pairKind,
-  placeLeaders,
   squarify,
 } from "./model";
 
@@ -95,19 +93,14 @@ test("ticks keep apart and stay under the top", () => {
   expect(lineTicks(10, 3000)).toEqual([10, 25, 50, 100, 250, 500, 1000, 2500]);
 });
 
-test("a label that would cover another moves left, then up or down with a leader, then is left out", () => {
-  const bounds = { x: 0, y: 0, w: 400, h: 200 };
-  const dot = (x: number, y: number) => ({ x, y, r: 4, w: 60 });
-  const placed = placeLeaders([dot(100, 100), dot(100, 100), dot(100, 100)], bounds);
-  expect(placed.slice(0, 2)).toEqual([
-    { side: "right", dy: 0 },
-    { side: "left", dy: 0 },
+test("a folder's label goes as deep as it takes to tell it from the others", () => {
+  const { groups } = arcsOf([
+    pair("p/one/src/server/a.js", "p/two/src/server/a.js", 0.6),
+    pair("p/one/src/server/a.js", "q/lib/b.js", 0.4),
   ]);
-  expect(placed[2]?.dy).not.toBe(0);
-  expect(placeLeaders([dot(2, 100)], { x: 0, y: 0, w: 60, h: 200 })).toEqual([null]);
-});
-
-test("the leaving scale covers today and the largest after, ten points at least", () => {
-  expect(leaveScale(0.29, [0.43, 0.3])).toEqual([0.25, 0.45]);
-  expect(leaveScale(0.5, [0.51])).toEqual([0.5, 0.6]);
+  expect(groups.map((g) => g.label).sort()).toEqual([
+    "lib",
+    "one / src / server",
+    "two / src / server",
+  ]);
 });

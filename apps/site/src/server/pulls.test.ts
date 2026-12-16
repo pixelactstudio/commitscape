@@ -80,6 +80,13 @@ describe("the pull requests list", () => {
     expect(all.read).toBe(true);
   });
 
+  test("reads a page of the size asked for", async () => {
+    const deps = await stored();
+    const second = await listPulls(deps, viewer(), "acme", "rocket", { per: 3, page: 2 });
+    expect(second.rows.map((r) => r.number)).toEqual([1]);
+    expect([second.page, second.pages, second.total]).toEqual([2, 2, 4]);
+  });
+
   test("narrows by state, author and the words of a title, each state's count honouring the other filters", async () => {
     const deps = await stored();
     expect(

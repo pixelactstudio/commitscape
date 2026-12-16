@@ -1,8 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ArrowDownWideNarrow,
-  GitCommitHorizontal,
   GitMerge,
   GitPullRequest,
   GitPullRequestClosed,
@@ -11,39 +9,42 @@ import {
   Ruler,
   Tag as TagIcon,
   Users,
-  X,
 } from "lucide-react";
 import {
   PULL_SIZES,
   pullSizeOf,
+  type PullReviewFilter,
   type PullRow,
+  type PullSort,
   type PullState,
   type PullStats,
 } from "@commitscape/data";
-import { pullAskOf, pullFilterOf, pullSortOf, pullStatsAskOf } from "../git/ask";
+import { pullOpenAskOf, pullSortOf, pullStatsAskOf, pullTableAskOf } from "../git/ask";
 import { gitKey, useGit } from "../git/source";
 import { grouped, many, WINDOW_WORDS } from "../format";
 import { Avatar, Badge, Count, Delta, Legend, cx } from "../sheet/atoms";
-import { Button, MoreLink, Segmented } from "../sheet/controls";
-import { FilterField, FilterSelect } from "../sheet/filters";
+import { MoreLink, Segmented } from "../sheet/controls";
+import { FilterChip, FilterSelect } from "../sheet/filters";
+import { DataTable, type DataColumn, type DataSort } from "../sheet/DataTable";
+import type { Mark } from "../sheet/tones";
 import { Col, Columns, Hero, Ledger, RuleH, Rows, SecHead, Section } from "../sheet/layout";
 import { Meter } from "../sheet/marks";
 import { SectionState, Skel, SkelBars, SkelLedger, SkelRows } from "../sheet/states";
 import { fill } from "../sheet/tones";
 import {
   agoOf,
+  lookOf,
   percent,
   QUEUES,
   queueOf,
   periodsOf,
   periodTick,
   periodWords,
-  sortsOf,
   TAB_WORDS,
 } from "../pulls/model";
 import { Columns as StoryColumns, type Column } from "../story/Columns";
 import { useZoom } from "../charts/zoom";
-import { BrushNote } from "../charts/Brush";
+import { Brush, BrushNote } from "../charts/Brush";
 import { Donut } from "../charts/Donut";
 import { Tooltip } from "../charts/Tip";
 import { compact } from "../format";
@@ -55,6 +56,7 @@ import { short } from "../pulls/words";
 import type { ScreenProps } from "./props";
 
 const REVIEWERS_SHOWN = 6;
+const PULL_PAGE = 30;
 
 /** The repository's pull requests: how review flows over the Window, who reviews and how size slows a merge, then the list; or one pull request, when the address names it. */
 export function PullsScreen({ meta, route, go }: ScreenProps) {
@@ -89,13 +91,24 @@ function PullList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "go"
   }
   if (!s) return <PullsSkeleton />;
   const none = s.opened === 0 && s.merged === 0 && s.open === 0;
+  const every = (state?: PullState) => {
+    go({ state, page: undefined, by: undefined }, true);
+    document.getElementById("every-pull")?.scrollIntoView({ behavior: "smooth" });
+  };
   return (
     <div className="flex w-full flex-col">
       {none ? <EmptyHero s={s} span={span} go={go} /> : <WeekHero s={s} span={span} />}
-      {(!none || s.open > 0) && (
-        <Section label="Pull requests" last={none}>
+      {s.open > 0 && (
+        <Section label="Open pull requests">
           <Col>
-            <PullTable meta={meta} route={route} go={go} span={span} s={s} />
+            <OpenQueues meta={meta} route={route} s={s} onAll={() => every("open")} />
+          </Col>
+        </Section>
+      )}
+      {(!none || s.total > 0) && (
+        <Section label="Every pull request" id="every-pull" last={none}>
+          <Col>
+            <PullBrowser meta={meta} route={route} go={go} span={span} />
           </Col>
         </Section>
       )}
@@ -201,31 +214,44 @@ function WeekHero({ s, span }: { s: PullStats; span: string }) {
             minHeight={220}
           />
         ) : (
-          <StoryColumns
-            cols={cols}
-            height={240}
-            windowBand={false}
-            label={`Pull requests merged, closed and opened each ${unit}`}
-            onBrush={zoom.zoom}
-            tick={(_, i) => {
-              const p = zoom.shown[i];
-              return p ? periodTick(p, unit, i, zoom.shown.length) || null : null;
-            }}
-            tip={(_, i) => {
-              const p = zoom.shown[i];
-              if (!p) return null;
-              return (
-                <Tooltip
-                  title={periodWords(p, unit)}
-                  rows={[
-                    { label: "Merged", value: grouped(p.merged), tone: "brand" },
-                    { label: "Closed", value: grouped(p.closed), tone: "gone" },
-                    { label: "Opened", value: grouped(p.opened), tone: "past" },
-                  ]}
-                />
-              );
-            }}
-          />
+          <>
+            <StoryColumns
+              cols={cols}
+              height={240}
+              windowBand={false}
+              label={`Pull requests merged, closed and opened each ${unit}`}
+              onBrush={zoom.zoom}
+              onReset={zoom.reset}
+              tick={(_, i) => {
+                const p = zoom.shown[i];
+                return p ? periodTick(p, unit, i, zoom.shown.length) || null : null;
+              }}
+              tip={(_, i) => {
+                const p = zoom.shown[i];
+                if (!p) return null;
+                return (
+                  <Tooltip
+                    title={periodWords(p, unit)}
+                    rows={[
+                      { label: "Merged", value: grouped(p.merged), tone: "brand" },
+                      { label: "Closed", value: grouped(p.closed), tone: "gone" },
+                      { label: "Opened", value: grouped(p.opened), tone: "past" },
+                    ]}
+                  />
+                );
+              }}
+            />
+            {series.length > 8 && (
+              <Brush
+                values={series.map((p) => p.opened)}
+                range={zoom.range}
+                onChange={zoom.set}
+                onReset={zoom.reset}
+                label={`${unit[0]?.toUpperCase()}${unit.slice(1)}s shown`}
+                words={(i) => (series[i] ? periodWords(series[i], unit) : "")}
+              />
+            )}
+          </>
         )
       }
       foot={
@@ -251,7 +277,6 @@ function WeekHero({ s, span }: { s: PullStats; span: string }) {
                 ? `${grouped(zoom.shown.reduce((n, p) => n + p.opened, 0))} opened`
                 : undefined
             }
-            onReset={zoom.reset}
           />
         ) : undefined
       }
@@ -528,36 +553,17 @@ function PullLine({
   );
 }
 
-function PullTable({
+function OpenQueues({
   meta,
   route,
-  go,
-  span,
   s,
-}: Pick<ScreenProps, "meta" | "route" | "go"> & { span: string; s: PullStats }) {
+  onAll,
+}: Pick<ScreenProps, "meta" | "route"> & { s: PullStats; onAll: () => void }) {
   const git = useGit();
-  const ask = pullAskOf(route, meta.window);
-  const list = useQuery(listQuery(git, ask));
-  const labels = useQuery(labelsQuery(git));
-  const tab = pullFilterOf(route.state);
+  const list = useQuery(listQuery(git, pullOpenAskOf(route, meta.window)));
   const data = list.data;
   const anchor = Math.max(git.status.builtAt, data?.span?.until ?? 0);
-  const authors = data?.authors ?? [];
-  const sorts = sortsOf(tab);
-  const sort = pullSortOf(route.by) ?? "default";
-  const filtered = !!(
-    route.author ||
-    route.reviewer ||
-    route.label ||
-    route.q ||
-    route.size ||
-    route.review ||
-    route.stale ||
-    route.draft
-  );
-  const total = data?.total ?? 0;
   const viewer = useRepo()?.viewer ?? null;
-  const grouped_ = tab === "open" && !filtered && sort === "default" && !route.page;
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const flip = (k: string) =>
     setOpened((o) => {
@@ -566,206 +572,433 @@ function PullTable({
       else n.add(k);
       return n;
     });
+  const rest = data ? data.total - data.rows.length : 0;
   return (
     <>
       <SecHead
-        title={tab === "open" ? "Open pull requests" : `${TAB_WORDS[tab]} pull requests`}
-        sub={
-          grouped_
-            ? `By what each one waits for${viewer ? "; what waits on you first" : ""}. ${grouped(s.open)} open, ${grouped(s.opened)} opened in ${span}.`
-            : s.opened > 0
-              ? `${grouped(s.opened)} opened in ${span}, newest first.`
-              : `None opened in ${span}.`
-        }
+        title="Open pull requests"
+        sub={`By what each one waits for${viewer ? "; what waits on you first" : ""}. ${grouped(s.open)} open now.`}
+        right={<MoreLink onClick={onAll}>Every pull request</MoreLink>}
       />
-      <div
-        role="toolbar"
-        aria-label="Find pull requests"
-        className={cx("flex flex-wrap items-center gap-2", s.total === 0 && "hidden")}
-      >
-        <Segmented
-          label="State"
-          value={tab}
-          options={(["open", "merged", "closed"] as PullState[]).map((t) => ({
-            value: t,
-            label: TAB_WORDS[t],
-            count: data ? grouped(data.counts[t]) : undefined,
-          }))}
-          onChange={(t) =>
-            go({ state: t === "open" ? undefined : t, by: undefined, page: undefined }, true)
-          }
-        />
-        <span className="hidden flex-1 lg:block" />
-        <FilterField
-          name="pulls"
-          label="Find pull requests by title or number"
-          placeholder="Title or #number"
-          width={200}
-          value={route.q ?? ""}
-          onChange={(q) => go({ q: q.trim() ? q : undefined, page: undefined }, true)}
-        />
-        {authors.length > 0 && (
-          <FilterSelect
-            label="Author"
-            icon={Users}
-            all="Anyone"
-            value={route.author ?? null}
-            search="Find a person"
-            options={authors.map((a) => ({
-              value: a.login,
-              label: a.login,
-              hint: grouped(a.pulls),
-              lead: <Avatar login={a.login} name={a.login} size={16} />,
-            }))}
-            onChange={(v) => go({ author: v ?? undefined, page: undefined }, true)}
-          />
-        )}
-        {route.reviewer && (
-          <Button
-            size="sm"
-            trailing={X}
-            onClick={() => go({ reviewer: undefined, page: undefined }, true)}
-          >
-            Reviewed by {route.reviewer}
-          </Button>
-        )}
-        {(labels.data?.length ?? 0) > 0 && (
-          <FilterSelect
-            label="Label"
-            icon={TagIcon}
-            all="Any"
-            value={route.label ?? null}
-            search="Find a label"
-            options={(labels.data ?? []).map((l) => ({
-              value: l.name,
-              label: l.name,
-              hint: grouped(l.pulls),
-            }))}
-            onChange={(v) => go({ label: v ?? undefined, page: undefined }, true)}
-          />
-        )}
-        <FilterSelect
-          label="Sort"
-          icon={ArrowDownWideNarrow}
-          all={sorts[0]?.label ?? "Newest"}
-          value={sort === "default" ? null : sort}
-          options={sorts.slice(1).map((o) => ({ value: o.value, label: o.label }))}
-          onChange={(v) => go({ by: v ?? undefined, page: undefined }, true)}
-        />
-      </div>
       {list.isError && !data ? (
         <SectionState
           kind="error"
-          title="The list could not be read"
+          title="The open pull requests could not be read"
           action={{ label: "Try again", onClick: () => void list.refetch() }}
         />
       ) : !data ? (
         <SkelRows n={6} />
       ) : data.rows.length === 0 ? (
-        filtered ? (
-          <SectionState
-            title="No pull requests match"
-            text="Try fewer words or another author or label."
-            action={{
-              label: "Clear the filters",
-              onClick: () =>
-                go(
-                  {
+        <SectionState
+          kind="clear"
+          title="No open pull requests"
+          text={`Nothing waits. ${many(s.total, "pull request was", "pull requests were")} read, all of them settled.`}
+          minHeight={200}
+        />
+      ) : (
+        <div className="flex w-full flex-col overflow-x-auto">
+          <div className="flex min-w-[840px] flex-col gap-3">
+            {QUEUES.map((q) => {
+              const mine = data.rows.filter((r) => queueOf(r, viewer, anchor) === q.key);
+              if (mine.length === 0) return null;
+              const all = opened.has(q.key);
+              return (
+                <div key={q.key} className="flex flex-col">
+                  <div className="flex h-9 items-center justify-between gap-2 rounded-md bg-sunken px-2">
+                    <span className="flex items-center gap-2 t-small-m text-ink">
+                      {q.word}
+                      <Count n={mine.length} />
+                    </span>
+                    {mine.length > QUEUE_SHOWN && (
+                      <MoreLink onClick={() => flip(q.key)}>
+                        {all ? "Fewer" : `${grouped(mine.length - QUEUE_SHOWN)} more`}
+                      </MoreLink>
+                    )}
+                  </div>
+                  <Rows>
+                    {(all ? mine : mine.slice(0, QUEUE_SHOWN)).map((r) => (
+                      <PullLine key={r.number} r={r} anchor={anchor} route={route} />
+                    ))}
+                  </Rows>
+                </div>
+              );
+            })}
+            {rest > 0 && (
+              <div className="flex min-h-9 flex-wrap items-center justify-between gap-3 border-t border-rule px-2">
+                <span className="t-small text-ink-3 tabular-nums">
+                  {`${grouped(rest)} older open ${rest === 1 ? "one" : "ones"}`}
+                  {s.idle > 0 ? `, ${grouped(s.idle)} idle for 90 days or more` : ""}
+                </span>
+                <MoreLink onClick={onAll}>All {grouped(data.total)} open</MoreLink>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+const TABLE_STATES = ["all", "open", "merged", "closed"] as const;
+type TableState = (typeof TABLE_STATES)[number];
+
+const SORT_OF: Partial<Record<PullSort, DataSort>> = {
+  created: { key: "opened", dir: "desc" },
+  oldest: { key: "opened", dir: "asc" },
+  updated: { key: "updated", dir: "desc" },
+  size: { key: "size", dir: "desc" },
+  comments: { key: "comments", dir: "desc" },
+};
+
+const byOf = (s: DataSort | null): PullSort | undefined =>
+  !s
+    ? undefined
+    : s.key === "opened"
+      ? s.dir === "desc"
+        ? "created"
+        : "oldest"
+      : s.dir === "desc" && (s.key === "updated" || s.key === "size" || s.key === "comments")
+        ? s.key
+        : undefined;
+
+const REVIEW_WORDS: Record<PullReviewFilter, string> = {
+  none: "Not reviewed",
+  reviewed: "Reviewed",
+  approved: "Approved",
+  changes: "Changes requested",
+};
+
+const STATE_BADGE: Record<PullState | "draft", Mark | undefined> = {
+  open: "active",
+  draft: undefined,
+  merged: "violet",
+  closed: "gone",
+};
+
+function PullBrowser({
+  meta,
+  route,
+  go,
+  span,
+}: Pick<ScreenProps, "meta" | "route" | "go"> & { span: string }) {
+  const git = useGit();
+  const state: TableState = (TABLE_STATES as readonly string[]).includes(route.state ?? "")
+    ? (route.state as TableState)
+    : "all";
+  const list = useQuery(listQuery(git, pullTableAskOf(route, meta.window)));
+  const labels = useQuery(labelsQuery(git));
+  const authors = useQuery({
+    queryKey: gitKey(git, "pull-authors", ""),
+    queryFn: () => git.pullAuthors(""),
+    staleTime: 10 * 60_000,
+    retry: 1,
+  });
+  const data = list.data;
+  const anchor = Math.max(git.status.builtAt, data?.span?.until ?? 0);
+  const sort = pullSortOf(route.by);
+  const filtered = !!(
+    route.author ||
+    route.reviewer ||
+    route.label ||
+    route.q ||
+    route.size ||
+    route.review
+  );
+  const set = (change: Partial<ScreenProps["route"]>) => go({ ...change, page: undefined }, true);
+  const authorOptions = [
+    ...(route.author && !(authors.data ?? []).some((a) => a.login === route.author)
+      ? [{ login: route.author, pulls: 0 }]
+      : []),
+    ...(authors.data ?? []),
+  ];
+  const columns: DataColumn<PullRow>[] = [
+    {
+      key: "title",
+      header: "Pull request",
+      cell: (r) => {
+        const look = lookOf(r);
+        return (
+          <a
+            href={git.href({ ...route, pr: r.number, tab: undefined })}
+            className="flex min-w-0 items-center gap-3 text-inherit no-underline [&:hover_.title]:underline"
+          >
+            <look.Icon size={16} className={cx("shrink-0", look.tone)} aria-label={look.word} />
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="title truncate t-body-m text-ink">{r.title}</span>
+                <span className="shrink-0 t-body text-ink-3 tabular-nums">#{r.number}</span>
+                {r.labels.slice(0, 2).map((l) => (
+                  <Badge key={l.name} outline className="max-w-[96px] shrink-0 truncate">
+                    {l.name}
+                  </Badge>
+                ))}
+              </span>
+              <span className="flex min-w-0 items-center gap-1.5">
+                {r.author && <Avatar login={r.author} name={r.author} size={16} />}
+                <span className="shrink-0 t-small text-ink-2">{r.author ?? "someone"}</span>
+                <span className="truncate t-small text-ink-3">
+                  {r.base ? `into ${r.base}` : ""}
+                  {r.changedFiles !== null
+                    ? `${r.base ? " · " : ""}${many(r.changedFiles, "file", "files")}`
+                    : ""}
+                </span>
+              </span>
+            </span>
+          </a>
+        );
+      },
+    },
+    {
+      key: "state",
+      header: "State",
+      width: 104,
+      cell: (r) => {
+        const look = lookOf(r);
+        const k = r.state === "open" && r.draft ? "draft" : r.state;
+        return (
+          <Badge tone={STATE_BADGE[k]} outline={k === "draft"}>
+            {look.word}
+          </Badge>
+        );
+      },
+    },
+    {
+      key: "size",
+      header: "Size",
+      width: 148,
+      align: "end",
+      sort: true,
+      cell: (r) => {
+        const size = PULL_SIZES.find((p) => p.id === pullSizeOf(r.additions + r.deletions))?.label;
+        return (
+          <span className="inline-flex items-center justify-end gap-2 whitespace-nowrap">
+            {size && (
+              <span className="inline-flex h-5 min-w-6 items-center justify-center rounded-[5px] border border-rule-strong px-1 text-[11px] font-medium text-ink-2">
+                {size}
+              </span>
+            )}
+            <span className="t-small text-add tabular-nums">+{compact(r.additions)}</span>
+            <span className="t-small text-remove tabular-nums">−{compact(r.deletions)}</span>
+          </span>
+        );
+      },
+    },
+    {
+      key: "reviewers",
+      header: "Reviewers",
+      width: 96,
+      cell: (r) =>
+        r.reviewers.length === 0 ? (
+          <span className="t-small text-ink-4">–</span>
+        ) : (
+          <span className="flex -space-x-1">
+            {r.reviewers.slice(0, 3).map((login) => (
+              <span
+                key={login}
+                title={login}
+                className="rounded-full ring-2 ring-(--color-bg-page)"
+              >
+                <Avatar login={login} name={login} size={20} />
+              </span>
+            ))}
+            {r.reviewers.length > 3 && (
+              <span className="ps-2 t-small text-ink-3">+{r.reviewers.length - 3}</span>
+            )}
+          </span>
+        ),
+    },
+    {
+      key: "comments",
+      header: "Comments",
+      width: 96,
+      align: "end",
+      sort: true,
+      cell: (r) =>
+        r.comments === null ? null : (
+          <span className="inline-flex items-center gap-1 t-body text-ink-2 tabular-nums">
+            <MessageSquare size={14} className="text-ink-3" aria-hidden />
+            {grouped(r.comments)}
+          </span>
+        ),
+    },
+    {
+      key: "opened",
+      header: "Opened",
+      width: 104,
+      align: "end",
+      sort: true,
+      cell: (r) => (
+        <span
+          className="t-small whitespace-nowrap text-ink-3"
+          title={new Date(r.createdAt * 1000).toUTCString()}
+        >
+          {agoOf(anchor, r.createdAt)}
+        </span>
+      ),
+    },
+    {
+      key: "updated",
+      header: "Updated",
+      width: 128,
+      align: "end",
+      sort: true,
+      cell: (r) => (
+        <span className="t-small whitespace-nowrap text-ink-3">
+          {r.state === "merged" && r.mergedAt
+            ? `merged ${agoOf(anchor, r.mergedAt).replace(" ago", "")}`
+            : r.state === "closed" && r.closedAt
+              ? `closed ${agoOf(anchor, r.closedAt).replace(" ago", "")}`
+              : agoOf(anchor, r.updatedAt)}
+        </span>
+      ),
+    },
+  ];
+  const counts = data?.counts;
+  return (
+    <>
+      <SecHead
+        title="Every pull request"
+        sub={
+          state === "open"
+            ? "Open now, however long ago they were opened."
+            : state === "merged"
+              ? `Merged in ${span}.`
+              : state === "closed"
+                ? `Closed without a merge in ${span}.`
+                : `Opened in ${span}, by whatever became of them.`
+        }
+      />
+      <DataTable
+        label="Pull requests"
+        noun={["pull request", "pull requests"]}
+        columns={columns}
+        rows={data?.rows ?? []}
+        rowKey={(r) => r.number}
+        total={data?.total ?? 0}
+        loading={!data && !list.isError}
+        stale={list.isPlaceholderData}
+        minWidth={960}
+        page={data?.page ?? route.page ?? 1}
+        onPage={(p) => go({ page: p > 1 ? p : undefined }, true)}
+        pageSize={route.per ?? PULL_PAGE}
+        sizes={[10, 30, 50, 100]}
+        onPageSize={(n) => go({ per: n === PULL_PAGE ? undefined : n, page: undefined }, true)}
+        sort={(sort && SORT_OF[sort]) ?? null}
+        onSort={(s) => set({ by: byOf(s) })}
+        search={{
+          label: "Find pull requests by title or number",
+          placeholder: "Title or #number",
+          value: route.q ?? "",
+          onChange: (q) => set({ q: q.trim() ? q : undefined }),
+        }}
+        lead={
+          <Segmented
+            label="State"
+            value={state}
+            options={TABLE_STATES.map((t) => ({
+              value: t,
+              label: t === "all" ? "All" : TAB_WORDS[t],
+              count: t !== "all" && counts ? grouped(counts[t]) : undefined,
+            }))}
+            onChange={(t) => set({ state: t === "all" ? undefined : t, by: undefined })}
+          />
+        }
+        filters={
+          <>
+            {route.reviewer && (
+              <FilterChip label="Any reviewer" onClear={() => set({ reviewer: undefined })}>
+                Reviewed by {route.reviewer}
+              </FilterChip>
+            )}
+            <FilterSelect
+              label="Author"
+              icon={Users}
+              all="Anyone"
+              value={route.author ?? null}
+              search="Find a person"
+              options={authorOptions.map((a) => ({
+                value: a.login,
+                label: a.login,
+                hint: a.pulls > 0 ? grouped(a.pulls) : undefined,
+                lead: <Avatar login={a.login} name={a.login} size={16} />,
+              }))}
+              onChange={(v) => set({ author: v ?? undefined })}
+            />
+            {(labels.data?.length ?? 0) > 0 && (
+              <FilterSelect
+                label="Label"
+                icon={TagIcon}
+                all="Any"
+                value={route.label ?? null}
+                search="Find a label"
+                options={(labels.data ?? []).map((l) => ({
+                  value: l.name,
+                  label: l.name,
+                  hint: grouped(l.pulls),
+                }))}
+                onChange={(v) => set({ label: v ?? undefined })}
+              />
+            )}
+            <FilterSelect
+              label="Size"
+              icon={Ruler}
+              all="Any"
+              value={route.size ?? null}
+              options={PULL_SIZES.map((p) => ({ value: p.id, label: p.label }))}
+              onChange={(v) => set({ size: v ?? undefined })}
+            />
+            <FilterSelect
+              label="Review"
+              icon={MessageSquare}
+              all="Any"
+              value={route.review ?? null}
+              options={(Object.keys(REVIEW_WORDS) as PullReviewFilter[]).map((k) => ({
+                value: k,
+                label: REVIEW_WORDS[k],
+              }))}
+              onChange={(v) => set({ review: v ?? undefined })}
+            />
+          </>
+        }
+        empty={
+          list.isError ? (
+            <SectionState
+              kind="error"
+              title="The list could not be read"
+              action={{ label: "Try again", onClick: () => void list.refetch() }}
+            />
+          ) : filtered ? (
+            <SectionState
+              title="No pull requests match"
+              text="Try fewer words, or another author, label, size or review."
+              action={{
+                label: "Clear the filters",
+                onClick: () =>
+                  set({
                     author: undefined,
                     reviewer: undefined,
                     label: undefined,
                     q: undefined,
                     size: undefined,
                     review: undefined,
-                    stale: undefined,
-                    draft: undefined,
-                    page: undefined,
-                  },
-                  true,
-                ),
-            }}
-            minHeight={220}
-          />
-        ) : s.total === 0 ? (
-          <SectionState
-            icon={GitPullRequest}
-            title={`No ${TAB_WORDS[tab].toLowerCase()} pull requests`}
-            text="None has been read for this repository. New ones show here with their reviews."
-            action={{ label: "Open on GitHub", href: `${git.github}/pulls` }}
-            minHeight={220}
-          />
-        ) : (
-          <SectionState
-            kind={tab === "open" ? "clear" : "empty"}
-            icon={tab === "open" ? undefined : GitCommitHorizontal}
-            title={`No ${TAB_WORDS[tab].toLowerCase()} pull requests`}
-            text={
-              tab === "open"
-                ? `Nothing waits. ${many(s.total, "pull request was", "pull requests were")} read, all of them settled.`
-                : `None ${tab === "merged" ? "merged" : "closed"} in ${span}.`
-            }
-            minHeight={220}
-          />
-        )
-      ) : (
-        <div
-          className={cx(
-            "flex w-full flex-col overflow-x-auto transition-opacity",
-            list.isPlaceholderData && "opacity-60",
-          )}
-        >
-          <div className="flex min-w-[840px] flex-col gap-1">
-            {grouped_ ? (
-              QUEUES.map((q) => {
-                const mine = data.rows.filter((r) => queueOf(r, viewer, anchor) === q.key);
-                if (mine.length === 0) return null;
-                const all = opened.has(q.key);
-                return (
-                  <div key={q.key} className="flex flex-col">
-                    <div className="flex h-9 items-center justify-between gap-2 rounded-md bg-sunken px-2">
-                      <span className="flex items-center gap-2 t-small-m text-ink">
-                        {q.word}
-                        <Count n={mine.length} />
-                      </span>
-                      {mine.length > QUEUE_SHOWN && (
-                        <MoreLink onClick={() => flip(q.key)}>
-                          {all ? "Fewer" : `${grouped(mine.length - QUEUE_SHOWN)} more`}
-                        </MoreLink>
-                      )}
-                    </div>
-                    <Rows>
-                      {(all ? mine : mine.slice(0, QUEUE_SHOWN)).map((r) => (
-                        <PullLine key={r.number} r={r} anchor={anchor} route={route} />
-                      ))}
-                    </Rows>
-                  </div>
-                );
-              })
-            ) : (
-              <Rows className="border-t border-rule">
-                {data.rows.map((r) => (
-                  <PullLine key={r.number} r={r} anchor={anchor} route={route} />
-                ))}
-              </Rows>
-            )}
-            {total > data.rows.length && (
-              <div className="flex min-h-9 flex-wrap items-center justify-between gap-3 border-t border-rule px-2">
-                <span className="t-small text-ink-3 tabular-nums">
-                  {grouped(total - data.rows.length)} more {TAB_WORDS[tab].toLowerCase()}
-                  {tab === "open" && s.idle > 0
-                    ? `, ${grouped(s.idle)} of them idle for 90 days or more`
-                    : ""}
-                </span>
-                <MoreLink
-                  href={`${git.github}/pulls?q=${encodeURIComponent(`is:pr is:${tab === "open" ? "open" : tab === "merged" ? "merged" : "closed is:unmerged"}`)}`}
-                >
-                  All {grouped(total)} {TAB_WORDS[tab].toLowerCase()}
-                </MoreLink>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+                  }),
+              }}
+              minHeight={220}
+            />
+          ) : (
+            <SectionState
+              icon={GitPullRequest}
+              title={
+                state === "all"
+                  ? `No pull requests in ${span}`
+                  : `No ${TAB_WORDS[state].toLowerCase()} pull requests`
+              }
+              text={state === "open" ? "Nothing waits." : "Try a longer Window."}
+              minHeight={220}
+            />
+          )
+        }
+      />
     </>
   );
 }

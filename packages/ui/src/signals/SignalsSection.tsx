@@ -226,10 +226,6 @@ function Body({ signals }: { signals: Aside<Signals> }) {
       <Col>
         <GrowthBlock s={s} />
       </Col>
-      <RuleV />
-      <Col>
-        <DependentsBlock s={s} />
-      </Col>
     </>
   );
 }
@@ -238,7 +234,7 @@ function Loaded() {
   return <Body signals={useSection<Signals>("/api/signals", {})} />;
 }
 
-/** The Signals of a repository as a section of Vitals: its OpenSSF Scorecard result, community standards, stars and forks over time and who uses its packages. */
+/** The Signals of a repository as a section of Vitals: its OpenSSF Scorecard result, community standards and stars and forks over time. */
 export function SignalsSection({ last = false }: { last?: boolean }) {
   return (
     <Section label="What others say" last={last}>

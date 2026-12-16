@@ -28,7 +28,11 @@ import { openers, type ScreenProps } from "./props";
 /** Where this codebase is fragile and who can deal with it: the Hotspots among every changed file, who holds the code and what one person's leaving would leave, what changes together, the Knowledge Islands and how the CODEOWNERS file matches who holds the code. */
 export function RiskScreen({ meta, route, params, go }: ScreenProps) {
   const asked = riskAsked(route, params);
-  const { data, error, stale } = useData<Risk>("/api/risk", asked);
+  const { data, error, stale } = useData<Risk>("/api/risk", riskAsked({}, params));
+  const ranked = useLazyData<Risk>(asked.rank ? "/api/risk" : null, {
+    ...asked,
+    list: "hotspots",
+  });
   const reload = useReload();
   const git = useGitOptional();
   const open = openers(go, route);
@@ -89,8 +93,18 @@ export function RiskScreen({ meta, route, params, go }: ScreenProps) {
       </Section>
     );
   }
-  const rank = data.rank === "complexity" ? "complexity" : "lines";
   const set = (change: Parameters<typeof go>[0]) => go(change, true);
+  const rank = asked.rank === "complexity" ? "complexity" : "lines";
+  const onRank = (r: "lines" | "complexity") => set({ rank: r === "complexity" ? r : undefined });
+  const hot =
+    (focus || person !== undefined) && focused.data
+      ? focused.data
+      : rank === "complexity"
+        ? (ranked.data ?? {
+            ...data,
+            hotspots: [...data.hotspots].sort((a, b) => b.complexity_score - a.complexity_score),
+          })
+        : data;
   const busFactor = data.folders.find((f) => f.folder === "")?.bus_factor ?? null;
   const name = meta.name.split("/").at(-1) ?? meta.name;
   const coupledRisk =
@@ -114,16 +128,20 @@ export function RiskScreen({ meta, route, params, go }: ScreenProps) {
         stale && "opacity-60",
       )}
     >
-      <RiskHero risk={data} asked={asked} opens={opens} busFactor={busFactor} solo={solo} />
+      <RiskHero
+        risk={data}
+        asked={asked}
+        opens={opens}
+        busFactor={busFactor}
+        solo={solo}
+        rank={rank}
+        onRank={onRank}
+      />
       <Hotspots
-        risk={theirHotspots(
-          (focus || person !== undefined) && focused.data ? focused.data : data,
-          person === undefined ? null : theirs.data,
-        )}
+        risk={theirHotspots(hot, person === undefined ? null : theirs.data)}
         asked={hotAsked}
         opens={opens}
         rank={rank}
-        onRank={(r) => set({ rank: r === "complexity" ? r : undefined })}
       />
       <Holders
         name={name}
@@ -152,7 +170,13 @@ export function RiskScreen({ meta, route, params, go }: ScreenProps) {
             solo={solo}
           />
           <RuleV />
-          <IfLeftColumn asked={asked} risk={data} open={route.id} onOpen={(id) => set({ id })} />
+          <IfLeftColumn
+            asked={asked}
+            risk={data}
+            opens={opens}
+            open={route.id}
+            onOpen={(id) => set({ id })}
+          />
         </Section>
       )}
       <Section label="CODEOWNERS" last>

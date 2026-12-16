@@ -510,7 +510,7 @@ export async function reportHead(
   if (!index) throw new SiteError(404, NO_REPORT, { reason: "no_report" });
   return {
     at: row.reportAt ?? 0,
-    index,
+    index: { ...index, meta: { ...index.meta, name: `${row.owner}/${row.name}` } },
     private: row.isPrivate,
     ranges: row.indexId !== null,
     logins: people.flatMap((p) => (p.login ? [[p.id, p.login] as [number, string]] : [])),

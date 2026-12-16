@@ -104,6 +104,13 @@ type YearRaw = {
     contributions: { totalCount: number };
   }[];
 };
+type MonthRaw = {
+  totalCommitContributions: number;
+  totalPullRequestContributions: number;
+  totalPullRequestReviewContributions: number;
+  totalIssueContributions: number;
+  restrictedContributionsCount: number;
+};
 type PrRaw = {
   number: number;
   title: string;
@@ -149,6 +156,20 @@ function yearFields(year: number): string {
     }
     pullRequestContributionsByRepository(maxRepositories: 100) { repository { ${REPO} } contributions { totalCount } }
   }`;
+}
+
+const KINDS =
+  "totalCommitContributions totalPullRequestContributions totalPullRequestReviewContributions totalIssueContributions restrictedContributionsCount";
+
+function monthFields(year: number, until: number): string {
+  return Array.from({ length: 12 }, (_, m) => m)
+    .filter((m) => Date.UTC(year, m, 1) / 1000 <= until)
+    .map((m) => {
+      const from = new Date(Date.UTC(year, m, 1)).toISOString();
+      const to = new Date(Date.UTC(year, m + 1, 1) - 1000).toISOString();
+      return `m${year}_${String(m + 1).padStart(2, "0")}: contributionsCollection(from: "${from}", to: "${to}") { ${KINDS} }`;
+    })
+    .join("\n");
 }
 
 const PRS = `query($q: String!, $after: String) {
@@ -232,6 +253,7 @@ export function assemble(
   at: number,
   requests: number,
   since?: number,
+  kinds?: Record<string, MonthRaw>,
 ): Profile {
   const identity = identityOf(owner);
   const me = identity.login.toLowerCase();
@@ -420,6 +442,17 @@ export function assemble(
   });
   for (const pr of prs ?? []) if (pr.mergedAt) month(pr.mergedAt.slice(0, 7)).prsMerged++;
   if (prs) withOutcomes(month, prs);
+  for (const [k, c] of Object.entries(kinds ?? {})) {
+    const counts = {
+      commits: c.totalCommitContributions,
+      prs: c.totalPullRequestContributions,
+      reviews: c.totalPullRequestReviewContributions,
+      issues: c.totalIssueContributions,
+      hidden: c.restrictedContributionsCount,
+    };
+    if (Object.values(counts).some((n) => n > 0))
+      month(`${k.slice(1, 5)}-${k.slice(6, 8)}`).kinds = counts;
+  }
 
   const sum = (f: (y: ProfileYear) => number) => yearList.reduce((n, y) => n + f(y), 0);
   return {
@@ -484,7 +517,12 @@ async function fetchOwner(gh: GraphQL, login: string): Promise<Owner | null> {
   return data.repositoryOwner;
 }
 
-type Raw = { owner: Owner; years: Record<string, YearRaw>; reviewers?: Who[][] };
+type Raw = {
+  owner: Owner;
+  years: Record<string, YearRaw>;
+  reviewers?: Who[][];
+  months?: Record<string, MonthRaw>;
+};
 
 async function fetchYears(gh: GraphQL, owner: Owner): Promise<Raw> {
   const years = [...(owner.contributionsCollection?.contributionYears ?? [])].sort((a, b) => b - a);
@@ -503,6 +541,25 @@ async function fetchYears(gh: GraphQL, owner: Owner): Promise<Raw> {
   const merged: Record<string, YearRaw> = {};
   for (const a of answers) Object.assign(merged, a.user ?? {});
   return { owner, years: merged };
+}
+
+async function fetchMonths(gh: GraphQL, owner: Owner): Promise<Record<string, MonthRaw>> {
+  const limit = gate(4);
+  const until = now();
+  const answers = await Promise.all(
+    (owner.contributionsCollection?.contributionYears ?? []).map((y) =>
+      limit(() =>
+        graphql<{ user: Record<string, MonthRaw> | null }>(
+          gh,
+          `query($login: String!) { user(login: $login) { ${monthFields(y, until)} } }`,
+          { login: owner.login },
+        ),
+      )
+        .then((a) => a.user ?? {})
+        .catch(() => ({})),
+    ),
+  );
+  return Object.assign({}, ...answers) as Record<string, MonthRaw>;
 }
 
 async function fetchPrs(
@@ -536,9 +593,12 @@ type Search = {
   };
 };
 
+const transient = (e: unknown) =>
+  e instanceof SiteError ? e.status === 502 || e.status === 504 : e instanceof Error;
+
 const isoDay = (d: number) => new Date(d * DAY * 1000).toISOString().slice(0, 10);
 
-/** A person's pull requests by searching date ranges, newest year first, from `since` (seconds) when given: a range holding more than 100 is split in two and both halves asked at once, up to PRS_READ. */
+/** A person's pull requests by searching date ranges, newest year first, from `since` (seconds) when given: a range holding more than 100 is split in two and both halves asked at once, up to PRS_READ. A request GitHub fails with a 502 or a timeout is asked once more. */
 export async function searchPrs(
   gh: GraphQL,
   login: string,
@@ -547,13 +607,20 @@ export async function searchPrs(
 ): Promise<PrRaw[]> {
   const found: PrRaw[] = [];
   const limit = gate(AT_ONCE);
-  const ask = (from: number, to: number, after: string | null) =>
-    limit(() =>
-      graphql<Search>(gh, PRS, {
-        q: `author:${login} is:pr created:${isoDay(from)}..${isoDay(to)}`,
-        after,
-      }),
-    );
+  const ask = (from: number, to: number, after: string | null) => {
+    const once = () =>
+      limit(() =>
+        graphql<Search>(gh, PRS, {
+          q: `author:${login} is:pr created:${isoDay(from)}..${isoDay(to)}`,
+          after,
+        }),
+      );
+    return once().catch(async (e: unknown) => {
+      if (!transient(e)) throw e;
+      await new Promise((go) => setTimeout(go, 500));
+      return once();
+    });
+  };
   const range = async (from: number, to: number): Promise<void> => {
     if (found.length >= PRS_READ) return;
     const first = await ask(from, to, null);
@@ -771,7 +838,9 @@ async function readOne(
     }
   }
   const kept = await stored(deps.db, login, scope);
-  const fresh = !!kept?.data && (kept.fetchedAt ?? 0) > now() - PROFILE_FOR;
+  const keptRaw = kept?.raw ? (JSON.parse(kept.raw) as Raw) : null;
+  const fresh =
+    !!kept?.data && (kept.fetchedAt ?? 0) > now() - PROFILE_FOR && keptRaw?.months !== undefined;
   const keptProfile = kept?.data ? upgraded(JSON.parse(kept.data) as Profile) : null;
   if (!member && keptProfile) return { ...keptProfile, read: { ...keptProfile.read, requests: 0 } };
   if (!member) throw new NotRead();
@@ -783,22 +852,33 @@ async function readOne(
     return { ...keptProfile, read: { ...keptProfile.read, requests: 0 } };
   try {
     const raw =
-      fresh && kept?.raw
-        ? (JSON.parse(kept.raw) as Raw)
+      fresh && keptRaw
+        ? keptRaw
         : await once(`${key}:years`, async () => {
             const c = await client();
             const owner = await fetchOwner(c, login);
             if (!owner || owner.__typename !== "User")
               throw new SiteError(404, "GitHub has no person by that name.");
-            const [r, reviewers] = await Promise.all([
+            const [r, reviewers, months] = await Promise.all([
               fetchYears(c, owner),
               fetchReviewers(c, owner.login).catch(() => undefined),
+              fetchMonths(c, owner),
             ]);
-            const read: Raw = { ...r, reviewers };
+            const read: Raw = { ...r, reviewers, months };
             await save(
               deps.db,
               scope,
-              assemble(r.owner, r.years, null, reviewers ?? [], scope, now(), count.requests),
+              assemble(
+                r.owner,
+                r.years,
+                null,
+                reviewers ?? [],
+                scope,
+                now(),
+                count.requests,
+                undefined,
+                months,
+              ),
               read,
             );
             return read;
@@ -812,9 +892,29 @@ async function readOne(
         scope,
         now(),
         count.requests,
+        undefined,
+        raw.months,
       );
     return await once(`${key}:prs:${since ?? "all"}`, async () => {
-      const { prs, reviewers } = await fetchPrs(await client(), raw, since);
+      const read = await fetchPrs(await client(), raw, since).catch((e: unknown) => {
+        if (e instanceof SiteError && e.status < 500) throw e;
+        return null;
+      });
+      if (!read) {
+        if (keptProfile && holds(keptProfile, since)) return keptProfile;
+        return assemble(
+          raw.owner,
+          raw.years,
+          null,
+          raw.reviewers ?? [],
+          scope,
+          now(),
+          count.requests,
+          undefined,
+          raw.months,
+        );
+      }
+      const { prs, reviewers } = read;
       const profile = assemble(
         raw.owner,
         raw.years,
@@ -824,6 +924,7 @@ async function readOne(
         now(),
         count.requests,
         since,
+        raw.months,
       );
       await save(deps.db, scope, profile, { ...raw, reviewers });
       return profile;

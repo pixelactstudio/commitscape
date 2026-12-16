@@ -170,5 +170,10 @@ test("a person pins six repositories at most, and pinning one again keeps one pi
   await pinRepository(db, "u1", "a/1", false);
   await pinRepository(db, "u1", "a/7", true);
   const pinned = await db.select().from(schema.userRepositories);
-  expect(pinned.filter((r) => r.pinned).map((r) => r.repoId).sort()).toEqual(ids.slice(1));
+  expect(
+    pinned
+      .filter((r) => r.pinned)
+      .map((r) => r.repoId)
+      .sort(),
+  ).toEqual(ids.slice(1));
 });

@@ -361,7 +361,7 @@ export function Workspace({
               close?.();
               onSearch();
             }}
-            placeholder="Search this Report"
+            placeholder="Search or jump to"
           />
         ) : undefined
       }
@@ -386,6 +386,7 @@ export function Workspace({
       window={window}
       onMenu={openMenu}
       actions={<>{slots.actions}</>}
+      wide={route.screen === "code"}
     />
   );
   return (

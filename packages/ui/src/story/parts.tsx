@@ -47,6 +47,7 @@ export function ShareList({
       figure={figure ?? (short ? compact(whole) : grouped(whole))}
       unit={unit}
       format={short ? compact : grouped}
+      figureSize={18}
     />
   );
 }
@@ -57,7 +58,46 @@ export type ReadingItem = {
   value: ReactNode;
   sub?: ReactNode;
   lead?: ReactNode;
+  icon?: ComponentType<LucideProps>;
 };
+
+/** Readings as a row of cards, the first fact of a screen: an icon and label, the figure, and a line under it. */
+export function ReadingCards({ items, label }: { items: readonly ReadingItem[]; label: string }) {
+  return (
+    <dl
+      aria-label={label}
+      className="m-0 grid w-full grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5"
+    >
+      {items.map((r) => (
+        <div
+          key={r.key}
+          className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-rule bg-(--color-bg-surface) px-4 pt-3.5 pb-4"
+        >
+          <dt className="flex min-w-0 items-center gap-2 t-small-m text-ink-2">
+            {r.icon && (
+              <span
+                aria-hidden
+                className="flex size-6 shrink-0 items-center justify-center rounded-md bg-brand-50 text-brand-600"
+              >
+                <r.icon size={14} strokeWidth={1.75} />
+              </span>
+            )}
+            <span className="truncate">{r.label}</span>
+          </dt>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <dd className="m-0 flex min-w-0 items-center gap-2">
+              {r.lead}
+              <span className="truncate text-[20px] leading-7 font-medium tracking-[-0.02em] text-ink tabular-nums">
+                {r.value}
+              </span>
+            </dd>
+            {r.sub && <dd className="m-0 line-clamp-2 t-small text-ink-3">{r.sub}</dd>}
+          </div>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 /** A row of readings that open a screen, a rule between each: a label, the figure and a line under it. */
 export function Readings({ items, label }: { items: readonly ReadingItem[]; label: string }) {
@@ -79,6 +119,24 @@ export function Readings({ items, label }: { items: readonly ReadingItem[]; labe
         </Fragment>
       ))}
     </dl>
+  );
+}
+
+/** Reading cards while they load. */
+export function ReadingCardsSkeleton({ n = 5 }: { n?: number }) {
+  return (
+    <div aria-hidden className="grid w-full grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+      {Array.from({ length: n }, (_, i) => (
+        <div
+          key={i}
+          className="flex flex-col gap-3 rounded-xl border border-rule bg-(--color-bg-surface) px-4 pt-3.5 pb-4"
+        >
+          <Skel w={90} h={24} />
+          <Skel w={120} h={22} />
+          <Skel w={140} h={12} />
+        </div>
+      ))}
+    </div>
   );
 }
 

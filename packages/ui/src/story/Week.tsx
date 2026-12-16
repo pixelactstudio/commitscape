@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { heatCap, heatFill, HeatScale } from "../sheet/chart";
 import { useChartTip } from "../charts/tip";
 import { Tooltip } from "../charts/Tip";
@@ -12,7 +13,7 @@ const PARTS = [
   { label: "Evening", from: 18, to: 24 },
 ] as const;
 
-/** Commits by weekday and hour on each author's own clock: a heat cell an hour, the busiest ringed, the parts of the day totalled under the columns. */
+/** Commits by weekday and hour on each author's own clock: a heat cell an hour, the busiest ringed, the parts of the day totalled under the columns. With `fill` it grows to the height its column gives it: taller rows, up to a third more, and the scale at the bottom. */
 export function WeekGrid({
   week,
   label,
@@ -21,6 +22,7 @@ export function WeekGrid({
   parts = true,
   inline = false,
   scale = true,
+  fill = false,
 }: {
   week: readonly (readonly number[])[];
   label: string;
@@ -29,11 +31,32 @@ export function WeekGrid({
   parts?: boolean;
   inline?: boolean;
   scale?: boolean;
+  fill?: boolean;
 }) {
   const [ref, width] = useChartWidth<HTMLDivElement>(720);
   const gutter = 40;
   const size = Math.max(8, Math.min(cell, (width - gutter - gap * 23) / 24));
-  const rowH = Math.min(size, cell);
+  const box = useRef<HTMLDivElement>(null);
+  const key = useRef<HTMLSpanElement>(null);
+  const [room, setRoom] = useState(0);
+  const base = Math.min(size, cell);
+  const rowH = fill ? Math.min(base * 1.3, base + room) : base;
+  const rowNow = useRef(rowH);
+  rowNow.current = rowH;
+  useLayoutEffect(() => {
+    const outer = box.current;
+    const grid = ref.current;
+    if (!fill || !outer || !grid) return;
+    const read = () => {
+      const used = grid.offsetHeight + (key.current?.offsetHeight ?? 0) + 12;
+      const free = outer.clientHeight - (used - 7 * rowNow.current);
+      setRoom(Math.max(0, Math.floor(free / 7) - base));
+    };
+    read();
+    const watch = new ResizeObserver(read);
+    watch.observe(outer);
+    return () => watch.disconnect();
+  }, [fill, base, ref]);
   let max = 0;
   let busy: [number, number] = [-1, -1];
   let total = 0;
@@ -66,7 +89,12 @@ export function WeekGrid({
   const gridW = 24 * size + 23 * gap;
   const h = 18 + 7 * rowH + 6 * gap;
   return (
-    <div className="flex w-full flex-col gap-3">
+    <div
+      ref={box}
+      className={
+        fill ? "flex w-full flex-1 flex-col justify-between gap-3" : "flex w-full flex-col gap-3"
+      }
+    >
       <div ref={ref} className="w-full">
         <svg
           width={gutter + gridW}
@@ -152,7 +180,7 @@ export function WeekGrid({
         )}
       </div>
       {scale && max > 0 && (
-        <span className="flex items-center gap-4">
+        <span ref={key} className="flex items-center gap-4">
           <HeatScale
             low={grouped(low)}
             high={`${grouped(cap)}${cap < max ? "+" : ""} ${cap === 1 && cap === max ? "commit" : "commits"} in an hour`}

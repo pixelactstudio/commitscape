@@ -1,5 +1,6 @@
 import { useMemo, useSyncExternalStore } from "react";
 import type { Paint } from "./Islands";
+import { lookOf, type Look } from "./look";
 
 const DARK = "(prefers-color-scheme: dark)";
 
@@ -54,4 +55,10 @@ export function usePaint(rows: readonly string[]): Paint | null {
     probe.remove();
     return paint;
   }, [theme, wanted]);
+}
+
+/** The 3D map's look for the page's theme, worked out again when the theme changes. */
+export function useLook(): Look | null {
+  const theme = useSyncExternalStore(watchTheme, themeKey, () => "");
+  return useMemo(() => (theme ? lookOf(document.body) : null), [theme]);
 }

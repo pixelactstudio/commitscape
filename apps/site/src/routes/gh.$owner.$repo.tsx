@@ -23,8 +23,9 @@ import {
   InlineLink,
   paramsOf,
   primaryRequest,
-  pullAskOf,
+  pullOpenAskOf,
   pullStatsAskOf,
+  pullTableAskOf,
   queryOf,
   screensOf,
   BADGE_HEIGHT,
@@ -82,6 +83,7 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
     by: search.by,
     q: search.q,
     page: search.page,
+    per: search.per,
     window: search.window,
     from: search.from,
     to: search.to,
@@ -217,12 +219,16 @@ async function warm(
             staleTime: 60_000,
           })
         : Promise.all([
-            queryClient.ensureQueryData({
-              queryKey: gitKeyOf(id, "pulls", JSON.stringify(pullAskOf(deps, head?.meta.window))),
-              queryFn: () =>
-                getPulls({ data: { owner, repo, ...pullAskOf(deps, head?.meta.window) } }),
-              staleTime: 60_000,
-            }),
+            ...[
+              pullOpenAskOf(deps, head?.meta.window),
+              pullTableAskOf(deps, head?.meta.window),
+            ].map((ask) =>
+              queryClient.ensureQueryData({
+                queryKey: gitKeyOf(id, "pulls", JSON.stringify(ask)),
+                queryFn: () => getPulls({ data: { owner, repo, ...ask } }),
+                staleTime: 60_000,
+              }),
+            ),
             queryClient.ensureQueryData({
               queryKey: gitKeyOf(
                 id,

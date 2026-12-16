@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { useRouteContext, useRouterState } from "@tanstack/react-router";
 import {
   Building2,
@@ -25,7 +25,9 @@ import {
   TopBar,
   type NavGroupSpec,
 } from "@commitscape/ui/shell";
+import { Skel } from "@commitscape/ui/sheet";
 import { usePin } from "#/lib/pins";
+import { Section as Part } from "#/components/Boundary";
 import { allowanceQuery, dashboardQuery, myOrgsQuery } from "#/lib/queries";
 import { signOut } from "#/lib/auth-client";
 import { useOpenSearch } from "#/components/Frame";
@@ -57,7 +59,6 @@ export function YouSpace({
   const signedIn = !!user;
   const hydrated = useHydrated();
   const { data } = useQuery({ ...dashboardQuery(), enabled: signedIn });
-  const { data: orgs } = useQuery({ ...myOrgsQuery(), enabled: signedIn });
   const { data: live } = useQuery({ ...allowanceQuery(), enabled: signedIn });
   const login = user?.login ?? null;
   const lostHere = useTokenLost();
@@ -101,12 +102,7 @@ export function YouSpace({
       ],
     },
   ];
-  const pin = usePin();
-  const all = hydrated ? (data?.repositories ?? []) : [];
-  const repos = all.filter((r) => r.pinned);
-  const orgList = hydrated && orgs && "orgs" in orgs ? orgs.orgs : [];
-  const allowance = hydrated ? (live ?? data?.allowance)?.core : undefined;
-  const installed = (data?.accounts.length ?? 0) > 0;
+  const allowance = hydrated ? live?.core : undefined;
   const panel = (close?: () => void) => (
     <Panel
       label="Your places"
@@ -123,55 +119,10 @@ export function YouSpace({
       nav={
         <div className="flex flex-col gap-3.5">
           <Nav label="You" groups={groups} onPick={close} />
-          {signedIn && hydrated && data && (
-            <div className="flex flex-col gap-px">
-              <span className="px-2 pb-[5px] text-[11.5px] leading-4 font-medium text-ink-3">
-                Repositories
-              </span>
-              {repos.map((r) => (
-                <NavRepo
-                  key={r.id}
-                  owner={r.owner}
-                  name={r.name}
-                  href={`/gh/${r.owner}/${r.name}`}
-                  on={on(`/gh/${r.owner}/${r.name}`, false)}
-                  progress={r.report === "building" ? (r.progress ?? 0) : null}
-                  locked={r.private}
-                  onUnpin={() => pin.mutate({ owner: r.owner, name: r.name, pinned: false })}
-                />
-              ))}
-              {installed || !data.install ? (
-                <NavItem
-                  id="repositories"
-                  icon={LibraryBig}
-                  label="All repositories"
-                  href="/repositories"
-                  on={on("/repositories")}
-                  count={all.length}
-                  onClick={close}
-                />
-              ) : (
-                <NavItem id="add" icon={Plus} label="Add repositories" href={data.install} />
-              )}
-            </div>
-          )}
-          {orgList.length > 0 && (
-            <Nav
-              label="Organisations"
-              onPick={close}
-              groups={[
-                {
-                  label: "Organisations",
-                  items: orgList.slice(0, 6).map((o) => ({
-                    id: o.login,
-                    icon: Building2,
-                    label: o.login,
-                    href: `/org/${o.login}`,
-                    on: on(`/org/${o.login}`),
-                  })),
-                },
-              ]}
-            />
+          {signedIn && (
+            <Part fallback={<PlacesSkeleton />} quiet>
+              <Places on={on} close={close} />
+            </Part>
           )}
         </div>
       }
@@ -218,3 +169,85 @@ export function YouSpace({
   );
 }
 
+function PlacesSkeleton() {
+  return (
+    <div aria-hidden className="flex flex-col gap-px">
+      <span className="px-2 pb-[5px]">
+        <Skel w={72} h={10} />
+      </span>
+      {[0, 1, 2].map((i) => (
+        <span key={i} className="flex h-[30px] items-center gap-2 px-2">
+          <Skel w={8} h={8} />
+          <Skel w={[120, 96, 132][i] ?? 110} h={10} />
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function Places({
+  on,
+  close,
+}: {
+  on: (href: string, exact?: boolean) => boolean;
+  close?: () => void;
+}) {
+  const { data } = useSuspenseQuery(dashboardQuery());
+  const { data: orgs } = useSuspenseQuery(myOrgsQuery());
+  const pin = usePin();
+  const repos = data.repositories.filter((r) => r.pinned);
+  const orgList = "orgs" in orgs ? orgs.orgs : [];
+  const installed = data.accounts.length > 0;
+  return (
+    <div className="flex flex-col gap-3.5">
+      <div className="flex flex-col gap-px">
+        <span className="px-2 pb-[5px] text-[11.5px] leading-4 font-medium text-ink-3">
+          Repositories
+        </span>
+        {repos.map((r) => (
+          <NavRepo
+            key={r.id}
+            owner={r.owner}
+            name={r.name}
+            href={`/gh/${r.owner}/${r.name}`}
+            on={on(`/gh/${r.owner}/${r.name}`, false)}
+            progress={r.report === "building" ? (r.progress ?? 0) : null}
+            locked={r.private}
+            onUnpin={() => pin.mutate({ owner: r.owner, name: r.name, pinned: false })}
+          />
+        ))}
+        {installed || !data.install ? (
+          <NavItem
+            id="repositories"
+            icon={LibraryBig}
+            label="All repositories"
+            href="/repositories"
+            on={on("/repositories")}
+            count={data.repositories.length}
+            onClick={close}
+          />
+        ) : (
+          <NavItem id="add" icon={Plus} label="Add repositories" href={data.install} />
+        )}
+      </div>
+      {orgList.length > 0 && (
+        <Nav
+          label="Organisations"
+          onPick={close}
+          groups={[
+            {
+              label: "Organisations",
+              items: orgList.slice(0, 6).map((o) => ({
+                id: o.login,
+                icon: Building2,
+                label: o.login,
+                href: `/org/${o.login}`,
+                on: on(`/org/${o.login}`),
+              })),
+            },
+          ]}
+        />
+      )}
+    </div>
+  );
+}

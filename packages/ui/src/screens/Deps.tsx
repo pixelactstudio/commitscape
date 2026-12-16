@@ -1,9 +1,10 @@
-import { useContext, useMemo, type ReactNode } from "react";
-import { Package, PackageOpen, History as HistoryIcon, Scale } from "lucide-react";
+import { useContext, useMemo } from "react";
+import { Package, PackageOpen, History as HistoryIcon, Scale, X } from "lucide-react";
 import {
   OVERVIEW_TOP,
   type DepCount,
   type DepPriority,
+  type DepStatus,
   type Dependencies,
   type Dependency,
   type DepsHistory,
@@ -25,15 +26,14 @@ import {
   STATUS_ROWS,
   STATUS_WORDS,
   worstOf,
-  type DepFilter,
 } from "../deps/model";
 import { compact, date, grouped, many } from "../format";
 import type { Route } from "../route";
 import { Avatar, Badge, Fact, Legend, Swatch, cx, type LegendEntry } from "../sheet/atoms";
-import { MoreLink, Segmented } from "../sheet/controls";
-import { Col, Hero, Ledger, RuleV, Rows, Section, SecHead, Th, Tr } from "../sheet/layout";
+import { Segmented } from "../sheet/controls";
+import { DataTable, type DataColumn } from "../sheet/DataTable";
+import { Col, Hero, Ledger, RuleV, Rows, Section, SecHead } from "../sheet/layout";
 import { UsedBySection } from "../signals/SignalsSection";
-import { ShareBar } from "../sheet/marks";
 import { niceMax, useChartWidth } from "../sheet/chart";
 import { Skel, SkelLedger, SkelRows, SectionState } from "../sheet/states";
 import { fill, type Mark, type Tone } from "../sheet/tones";
@@ -41,12 +41,9 @@ import { useRepo } from "../story/context";
 import { useReload } from "./reload";
 import type { ScreenProps } from "./props";
 import { TipMark, Tooltip } from "../charts/Tip";
+import { Donut } from "../charts/Donut";
 
 const DAY = 86_400;
-
-const FIRST = 7;
-
-const PAGE = 50;
 
 const SHOWN: readonly DepPriority[] = ["act", "plan", "watch"];
 
@@ -198,7 +195,7 @@ function DepsView({
   );
   return (
     <>
-      <DepsHero deps={deps} used={used} runtime={runtime} go={go} />
+      <DepsHero deps={deps} used={used} runtime={runtime} route={route} go={go} />
       <ByPriority deps={deps} used={used} anchor={anchor} route={route} go={go} />
       <Section label="Manifest history and licences">
         <Col w={600}>
@@ -219,11 +216,13 @@ function DepsHero({
   deps,
   used,
   runtime,
+  route,
   go,
 }: {
   deps: Dependencies;
   used: readonly Dependency[];
   runtime: boolean;
+  route: Route;
   go: ScreenProps["go"];
 }) {
   const s = deps.summary;
@@ -303,7 +302,26 @@ function DepsHero({
       }
       chart={
         registries ? (
-          <Matrix packages={used} />
+          <Matrix
+            packages={used}
+            status={route.status}
+            level={route.level}
+            onCell={(status, level) => {
+              const same = route.status === status && route.level === level;
+              go(
+                same
+                  ? { status: undefined, level: undefined, page: undefined }
+                  : { status, level, prio: undefined, page: undefined },
+                true,
+              );
+              if (!same)
+                requestAnimationFrame(() =>
+                  document
+                    .getElementById("deps-list")
+                    ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                );
+            }}
+          />
         ) : (
           <SectionState
             kind="empty"
@@ -330,7 +348,17 @@ function DepsHero({
 
 const DOTS = 36;
 
-function Matrix({ packages }: { packages: readonly Dependency[] }) {
+function Matrix({
+  packages,
+  status: chosenStatus,
+  level: chosenLevel,
+  onCell,
+}: {
+  packages: readonly Dependency[];
+  status: string | undefined;
+  level: string | undefined;
+  onCell: (status: string, level: string) => void;
+}) {
   const cells = useMemo(() => {
     const map = new Map<string, Dependency[]>();
     for (const d of packages) {
@@ -380,36 +408,55 @@ function Matrix({ packages }: { packages: readonly Dependency[] }) {
             const list = cells.get(`${status}:${c.key}`) ?? [];
             const acts = list.filter((d) => d.priority === "act");
             const risk = i + j;
+            const on = chosenStatus === status && chosenLevel === c.key;
             return (
-              <div
-                key={c.key}
-                role="cell"
-                className={cx(
-                  "flex min-h-[46px] min-w-0 flex-col justify-between gap-1 rounded-md p-2",
-                  risk >= 6 ? "bg-hover" : "bg-sunken",
-                )}
-              >
-                <span className="flex flex-wrap items-center gap-[2.5px]">
-                  {list.slice(0, DOTS).map((d) => (
-                    <Dot key={`${d.ecosystem}:${d.name}`} dep={d} />
-                  ))}
-                  {list.length > DOTS && (
-                    <span className="ms-0.5 t-tick text-ink-3 tabular-nums">
-                      +{grouped(list.length - DOTS)}
+              <div key={c.key} role="cell" className="flex min-w-0">
+                <button
+                  type="button"
+                  disabled={list.length === 0}
+                  aria-pressed={on}
+                  aria-label={`${STATUS_WORDS[status].title}, ${c.title}: ${many(list.length, "dependency", "dependencies")}`}
+                  title={
+                    list.length > 0
+                      ? `${many(list.length, "dependency", "dependencies")}: ${list
+                          .slice(0, 12)
+                          .map((d) => d.name)
+                          .join(", ")}${list.length > 12 ? "…" : ""}`
+                      : undefined
+                  }
+                  onClick={() => onCell(status, c.key)}
+                  className={cx(
+                    "plain-button focus-ring flex min-h-[46px] w-full min-w-0 flex-col justify-between gap-1 rounded-md p-2 text-start transition-shadow duration-(--duration-instant)",
+                    risk >= 6 ? "bg-hover" : "bg-sunken",
+                    list.length > 0 &&
+                      "cursor-pointer hover:shadow-[inset_0_0_0_1px_var(--brand-200)]",
+                    on && "shadow-[inset_0_0_0_1.5px_var(--brand-400)]",
+                  )}
+                >
+                  <span className="flex flex-wrap items-center gap-[2.5px]">
+                    {list.slice(0, DOTS).map((d) => (
+                      <Dot key={`${d.ecosystem}:${d.name}`} dep={d} />
+                    ))}
+                    {list.length > DOTS && (
+                      <span className="ms-0.5 t-tick text-ink-3 tabular-nums">
+                        +{grouped(list.length - DOTS)}
+                      </span>
+                    )}
+                  </span>
+                  {acts.length > 0 && (
+                    <span
+                      className={cx(
+                        "truncate t-small-m",
+                        acts.some((d) => d.vulns.length > 0)
+                          ? "text-presence-gone-ink"
+                          : "text-ink",
+                      )}
+                      title={acts.map((d) => d.name).join(", ")}
+                    >
+                      {acts.map((d) => d.name).join(", ")}
                     </span>
                   )}
-                </span>
-                {acts.length > 0 && (
-                  <span
-                    className={cx(
-                      "truncate t-small-m",
-                      acts.some((d) => d.vulns.length > 0) ? "text-presence-gone-ink" : "text-ink",
-                    )}
-                    title={acts.map((d) => d.name).join(", ")}
-                  >
-                    {acts.map((d) => d.name).join(", ")}
-                  </span>
-                )}
+                </button>
               </div>
             );
           })}
@@ -468,18 +515,18 @@ function ByPriority({
     [deps],
   );
   const href = useHref(repos);
-  const filter: DepFilter = {
-    prio: route.prio,
-    eco: route.eco,
-    level: route.level,
-    find: route.find,
-    status: route.status,
-  };
-  const rows = sortDeps(filterDeps(used, filter), route.by);
-  const shown = route.page ? PAGE * route.page : FIRST;
-  const page = rows.slice(0, shown);
-  const left = rows.slice(shown);
-  const fineLeft = left.filter((d) => d.priority === "fine").length;
+  const rows = useMemo(
+    () =>
+      sortDeps(
+        filterDeps(used, {
+          prio: route.prio,
+          eco: route.eco,
+          status: route.status,
+        }).filter((d) => !route.level || cellOf(d) === route.level),
+        undefined,
+      ),
+    [used, route.prio, route.eco, route.status, route.level],
+  );
   const tally = (p: DepPriority) => used.filter((d) => d.priority === p).length;
   const chosen =
     route.prio && (SHOWN as readonly string[]).includes(route.prio)
@@ -487,12 +534,113 @@ function ByPriority({
       : route.prio
         ? null
         : "all";
+  const ecosystems = useMemo(() => [...new Set(used.map((d) => d.ecosystem))].sort(), [used]);
+  const cell =
+    route.status || route.level
+      ? [
+          route.status ? STATUS_WORDS[route.status as DepStatus]?.title : null,
+          route.level ? BEHIND_COLUMNS.find((c) => c.key === route.level)?.title : null,
+        ]
+          .filter(Boolean)
+          .join(", ")
+      : null;
+  const columns: DataColumn<Dependency>[] = [
+    {
+      key: "name",
+      header: "Dependency, reason",
+      cell: (d) => <DepName dep={d} href={href} />,
+      sort: (a, b) => b.name.localeCompare(a.name),
+      first: "desc",
+    },
+    {
+      key: "version",
+      header: "Used → latest",
+      width: 150,
+      cell: (d) => <DepVersion dep={d} />,
+    },
+    {
+      key: "behind",
+      header: "Behind",
+      width: 104,
+      cell: (d) => <DepBehind dep={d} />,
+      sort: (a, b) => behindRank(a) - behindRank(b),
+    },
+    {
+      key: "status",
+      header: "Upstream",
+      width: 108,
+      className: "hidden lg:table-cell",
+      cell: (d) => (
+        <span
+          className={cx("t-body", d.status === "unknown" ? "text-ink-4" : "text-ink")}
+          title={STATUS_WORDS[d.status].words}
+        >
+          {d.status === "unknown" ? "–" : STATUS_WORDS[d.status].title}
+        </span>
+      ),
+    },
+    {
+      key: "advisory",
+      header: "Advisory",
+      width: 96,
+      className: "hidden lg:table-cell",
+      cell: (d) => {
+        const worst = worstOf(d);
+        return worst ? (
+          <Badge tone="gone" title={many(d.vulns.length, "advisory", "advisories")}>
+            {SEVERITY_WORDS[worst]}
+          </Badge>
+        ) : (
+          <span className="t-body text-ink-4">–</span>
+        );
+      },
+      sort: (a, b) => severityRank(a) - severityRank(b),
+    },
+    {
+      key: "licence",
+      header: "Licence",
+      width: 96,
+      className: "hidden xl:table-cell",
+      cell: (d) => (
+        <span
+          className={cx("block truncate t-body", d.licence ? "text-ink-2" : "text-ink-4")}
+          title={d.licence ?? undefined}
+        >
+          {d.licence ?? "–"}
+        </span>
+      ),
+    },
+    {
+      key: "bumped",
+      header: "Last bumped",
+      width: 168,
+      className: "hidden xl:table-cell",
+      cell: (d) => <DepBump dep={d} anchor={anchor} />,
+      sort: (a, b) => (a.git?.last_bump_at ?? 0) - (b.git?.last_bump_at ?? 0),
+    },
+    {
+      key: "priority",
+      header: "Priority",
+      width: 92,
+      align: "end",
+      cell: (d) => (
+        <span
+          className="inline-flex items-center gap-1.5 t-body text-ink"
+          title={PRIORITY_WORDS[d.priority].words}
+        >
+          <Swatch tone={PRIORITY_WORDS[d.priority].tone} />
+          {PRIORITY_WORDS[d.priority].title}
+        </span>
+      ),
+      sort: (a, b) => PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority],
+    },
+  ];
   return (
     <Section label="By priority">
-      <div className="flex w-full min-w-0 flex-col gap-3">
+      <div id="deps-list" className="flex w-full min-w-0 scroll-mt-16 flex-col gap-3">
         <SecHead
           title="By priority"
-          sub={`Each with the reason it is where it is, from ${many(deps.manifests.length, "manifest", "manifests")}.`}
+          sub={`Each with the reason it is where it is, from ${many(deps.manifests.length, "manifest", "manifests")}. Pick a cell of the chart above to see its dependencies here.`}
           right={
             <Segmented
               label="Priority"
@@ -509,11 +657,52 @@ function ByPriority({
             />
           }
         />
-        {rows.length === 0 ? (
-          route.prio || route.eco || route.level || route.find || route.status ? (
+        <DataTable
+          label="Direct dependencies"
+          noun={["dependency", "dependencies"]}
+          columns={columns}
+          rows={rows}
+          rowKey={(d) => `${d.ecosystem}:${d.name}`}
+          minWidth={640}
+          search={{
+            label: "Find a dependency",
+            placeholder: "Find a dependency",
+            value: route.find ?? "",
+            onChange: (q) => go({ find: q || undefined, page: undefined }, true),
+            match: (d, words) => d.name.toLowerCase().includes(words),
+          }}
+          lead={
+            <>
+              {ecosystems.length > 1 && (
+                <Segmented
+                  label="Ecosystem"
+                  value={route.eco ?? "all"}
+                  options={[
+                    { value: "all", label: "Every ecosystem" },
+                    ...ecosystems.map((e) => ({ value: e, label: e })),
+                  ]}
+                  onChange={(v) => go({ eco: v === "all" ? undefined : v, page: undefined }, true)}
+                />
+              )}
+              {cell && (
+                <button
+                  type="button"
+                  onClick={() => go({ status: undefined, level: undefined, page: undefined }, true)}
+                  className="plain-button focus-ring inline-flex h-7 items-center gap-1.5 rounded-full bg-brand-50 ps-3 pe-2 t-small-m text-brand-600 hover:bg-brand-100"
+                >
+                  {cell}
+                  <X size={13} aria-hidden />
+                  <span className="sr-only">Clear the chart's cell</span>
+                </button>
+              )}
+            </>
+          }
+          page={route.page ?? 1}
+          onPage={(n) => go({ page: n > 1 ? n : undefined }, true)}
+          empty={
             <SectionState
               kind="clear"
-              title={`Nothing ${route.prio ? `to ${PRIORITY_WORDS[route.prio as DepPriority]?.title.toLowerCase() ?? "show"}` : "matches"}`}
+              title="Nothing matches"
               text="No direct dependency is in this group."
               action={{
                 label: "Show them all",
@@ -532,224 +721,136 @@ function ByPriority({
               }}
               minHeight={180}
             />
-          ) : (
-            <SectionState
-              kind="empty"
-              icon={Package}
-              title="No dependencies here"
-              text="None of the direct dependencies is used at run time."
-              minHeight={180}
-            />
-          )
-        ) : (
-          <div className="flex w-full flex-col">
-            <Th className="hidden md:flex">
-              <span className="min-w-0 flex-1">Dependency, reason</span>
-              <C w={132}>Used → latest</C>
-              <C w={92}>Behind</C>
-              <C w={88} show="hidden lg:flex">
-                Upstream
-              </C>
-              <C w={84} show="hidden lg:flex">
-                Advisory
-              </C>
-              <C w={72} show="hidden xl:flex">
-                Licence
-              </C>
-              <C w={150} show="hidden xl:flex">
-                Last bumped
-              </C>
-              <C w={64} end>
-                Priority
-              </C>
-            </Th>
-            <Rows label="Direct dependencies" className="md:border-t md:border-rule">
-              {page.map((d) => (
-                <DepRow key={`${d.ecosystem}:${d.name}`} dep={d} anchor={anchor} href={href} />
-              ))}
-            </Rows>
-            {(left.length > 0 || (route.page ?? 0) > 0) && (
-              <div className="flex min-h-9 items-center justify-between gap-3 border-t border-rule px-2">
-                <span className="t-small text-ink-3">
-                  {left.length > 0
-                    ? `${grouped(left.length)} more${fineLeft > 0 ? `, ${grouped(fineLeft)} of them fine` : ""}`
-                    : `All ${grouped(rows.length)}`}
-                </span>
-                {left.length > 0 ? (
-                  <MoreLink onClick={() => go({ page: (route.page ?? 0) + 1 }, true)}>
-                    {route.page
-                      ? `${grouped(Math.min(PAGE, left.length))} more`
-                      : `All ${grouped(rows.length)}`}
-                  </MoreLink>
-                ) : (
-                  <MoreLink onClick={() => go({ page: undefined }, true)}>Fewer</MoreLink>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+          }
+        />
       </div>
     </Section>
   );
 }
 
-function C({
-  w,
-  show = "flex",
-  end = false,
-  children,
-}: {
-  w: number;
-  show?: string;
-  end?: boolean;
-  children?: ReactNode;
-}) {
-  return (
-    <span
-      className={cx("min-w-0 shrink-0 items-center", show, end && "justify-end text-end")}
-      style={{ width: w }}
-    >
-      {children}
-    </span>
-  );
+const SEVERITY_RANK: Record<string, number> = { critical: 4, high: 3, moderate: 2, low: 1 };
+
+const severityRank = (d: Dependency) => {
+  const w = worstOf(d);
+  return w ? (SEVERITY_RANK[w] ?? 0) : 0;
+};
+
+const behindRank = (d: Dependency) =>
+  d.behind.majors * 1_000_000 + d.behind.minors * 1_000 + d.behind.patches;
+
+function cellOf(d: Dependency): string | null {
+  return behindColumn(d);
 }
 
-function DepRow({ dep, anchor, href }: { dep: Dependency; anchor: number; href: ReportHref }) {
+function DepName({ dep, href }: { dep: Dependency; href: ReportHref }) {
   const report = dep.repo ? href(dep.repo) : undefined;
   const vuln = dep.vulns[0];
-  const worst = worstOf(dep);
-  const version = dep.resolved ?? (dep.wanted || "any");
   const reason = vuln
     ? `${vuln.summary ?? vuln.id}${vuln.fixed ? `, fixed in ${vuln.fixed}` : ""}`
     : dep.reasons[0]
       ? reasonWords(dep, dep.reasons[0])
       : null;
-  const where = `${dep.ecosystem}, ${dep.dev ? "dev" : "runtime"}`;
-  const bump = dep.git;
-  const newer =
-    dep.latest &&
+  return (
+    <span
+      className="flex min-w-0 items-start gap-2.5"
+      data-dep={`${dep.ecosystem}:${dep.name}`}
+      data-priority={dep.priority}
+    >
+      <Package size={15} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0 text-ink-3" />
+      <span className="flex min-w-0 flex-col">
+        <span className="flex min-w-0 items-baseline gap-2">
+          {dep.repo ? (
+            <a
+              href={report ?? `https://github.com/${dep.repo}`}
+              {...(report ? {} : { target: "_blank", rel: "noopener noreferrer" })}
+              className="truncate t-body-m text-ink no-underline hover:underline"
+              title={report ? "Its Report" : dep.repo}
+            >
+              {dep.name}
+            </a>
+          ) : (
+            <span className="truncate t-body-m text-ink">{dep.name}</span>
+          )}
+          <span className="shrink-0 t-small text-ink-3">{`${dep.ecosystem}, ${dep.dev ? "dev" : "runtime"}`}</span>
+        </span>
+        {reason && (
+          <span
+            className={cx("line-clamp-1 t-small", vuln ? "text-presence-gone-ink" : "text-ink-3")}
+            title={reason}
+          >
+            {reason}
+          </span>
+        )}
+      </span>
+    </span>
+  );
+}
+
+function newerOf(dep: Dependency): string | null {
+  const version = dep.resolved ?? (dep.wanted || "any");
+  return dep.latest &&
     dep.latest !== version &&
     dep.behind.level !== "current" &&
     dep.behind.level !== "ahead"
-      ? dep.latest
-      : null;
+    ? dep.latest
+    : null;
+}
+
+function DepVersion({ dep }: { dep: Dependency }) {
+  const version = dep.resolved ?? (dep.wanted || "any");
+  const newer = newerOf(dep);
   return (
-    <Tr className="py-2.5">
-      <span
-        className="flex min-w-0 flex-1 items-start gap-2.5"
-        data-dep={`${dep.ecosystem}:${dep.name}`}
-        data-priority={dep.priority}
-      >
-        <Package size={15} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0 text-ink-3" />
-        <span className="flex min-w-0 flex-col">
-          <span className="flex min-w-0 items-baseline gap-2">
-            {dep.repo ? (
-              <a
-                href={report ?? `https://github.com/${dep.repo}`}
-                {...(report ? {} : { target: "_blank", rel: "noopener noreferrer" })}
-                className="truncate t-body-m text-ink no-underline hover:underline"
-                title={report ? "Its Report" : dep.repo}
-              >
-                {dep.name}
-              </a>
-            ) : (
-              <span className="truncate t-body-m text-ink">{dep.name}</span>
-            )}
-            <span className="shrink-0 t-small text-ink-3">{where}</span>
-          </span>
-          {reason && (
-            <span
-              className={cx("truncate t-small", vuln ? "text-presence-gone-ink" : "text-ink-3")}
-            >
-              {reason}
-            </span>
-          )}
-          <span className="t-small text-ink-3 md:hidden">
-            {version}
-            {newer ? ` → ${newer}` : ""} · {behindWords(dep)}
-          </span>
-        </span>
+    <span className="inline-flex max-w-full items-baseline gap-1.5 whitespace-nowrap tabular-nums">
+      <span className="truncate t-body text-ink" title={version}>
+        {version}
       </span>
-      <C w={132} show="hidden md:flex">
-        <span className="inline-flex items-baseline gap-1.5 truncate tabular-nums">
-          <span className="t-body text-ink">{version}</span>
-          {newer && (
-            <>
-              <span className="t-small text-ink-4">→</span>
-              <span className="t-small text-ink-3">{newer}</span>
-            </>
-          )}
-        </span>
-      </C>
-      <C w={92} show="hidden md:flex">
-        <span className="flex flex-col">
-          <span
-            className="t-body text-ink"
-            title={
-              dep.behind.level === "current" && !dep.behind.exact
-                ? "The manifest's range allows the latest"
-                : undefined
-            }
-          >
-            {dep.behind.level === "current" && !dep.behind.exact ? "In range" : behindWords(dep)}
+      {newer && (
+        <>
+          <span className="t-small text-ink-4">→</span>
+          <span className="truncate t-small text-ink-3" title={newer}>
+            {newer}
           </span>
-          {dep.behind.days !== null && dep.behind.days > 0 && (
-            <span className="t-small text-ink-3">{age(dep.behind.days)}</span>
-          )}
-        </span>
-      </C>
-      <C w={88} show="hidden lg:flex">
-        <span
-          className={cx("t-body", dep.status === "unknown" ? "text-ink-4" : "text-ink")}
-          title={STATUS_WORDS[dep.status].words}
-        >
-          {dep.status === "unknown" ? "–" : STATUS_WORDS[dep.status].title}
-        </span>
-      </C>
-      <C w={84} show="hidden lg:flex">
-        {worst ? (
-          <Badge tone="gone" title={many(dep.vulns.length, "advisory", "advisories")}>
-            {SEVERITY_WORDS[worst]}
-          </Badge>
-        ) : (
-          <span className="t-body text-ink-4">–</span>
-        )}
-      </C>
-      <C w={72} show="hidden xl:flex">
-        <span
-          className={cx("truncate t-body", dep.licence ? "text-ink-2" : "text-ink-4")}
-          title={dep.licence ?? undefined}
-        >
-          {dep.licence ?? "–"}
-        </span>
-      </C>
-      <C w={150} show="hidden xl:flex">
-        {bump?.last_bump_by ? (
-          <span className="flex min-w-0 items-center gap-1.5">
-            <Avatar name={bump.last_bump_by} size={16} bot={bump.last_bump_bot} />
-            <span className="truncate t-body text-ink">
-              {bump.last_bump_bot
-                ? bump.last_bump_by.replace(/\[bot\]$/, "")
-                : bump.last_bump_by.split(" ")[0]}
-            </span>
-            {bump.last_bump_at !== null && (
-              <span className="shrink-0 t-small text-ink-3">{when(bump.last_bump_at, anchor)}</span>
-            )}
-          </span>
-        ) : (
-          <span className="t-body text-ink-4">–</span>
-        )}
-      </C>
-      <C w={64} end>
-        <span
-          className="inline-flex items-center gap-1.5 t-body text-ink"
-          title={PRIORITY_WORDS[dep.priority].words}
-        >
-          <Swatch tone={PRIORITY_WORDS[dep.priority].tone} />
-          {PRIORITY_WORDS[dep.priority].title}
-        </span>
-      </C>
-    </Tr>
+        </>
+      )}
+    </span>
+  );
+}
+
+function DepBehind({ dep }: { dep: Dependency }) {
+  return (
+    <span className="flex flex-col">
+      <span
+        className="t-body whitespace-nowrap text-ink"
+        title={
+          dep.behind.level === "current" && !dep.behind.exact
+            ? "The manifest's range allows the latest"
+            : undefined
+        }
+      >
+        {dep.behind.level === "current" && !dep.behind.exact ? "In range" : behindWords(dep)}
+      </span>
+      {dep.behind.days !== null && dep.behind.days > 0 && (
+        <span className="t-small text-ink-3">{age(dep.behind.days)}</span>
+      )}
+    </span>
+  );
+}
+
+function DepBump({ dep, anchor }: { dep: Dependency; anchor: number }) {
+  const bump = dep.git;
+  if (!bump?.last_bump_by) return <span className="t-body text-ink-4">–</span>;
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <Avatar name={bump.last_bump_by} size={16} bot={bump.last_bump_bot} />
+      <span className="truncate t-body text-ink">
+        {bump.last_bump_bot
+          ? bump.last_bump_by.replace(/\[bot\]$/, "")
+          : bump.last_bump_by.split(" ")[0]}
+      </span>
+      {bump.last_bump_at !== null && (
+        <span className="shrink-0 t-small text-ink-3">{when(bump.last_bump_at, anchor)}</span>
+      )}
+    </span>
   );
 }
 
@@ -1038,46 +1139,28 @@ function Licences({ deps }: { deps: Dependencies }) {
   const head = named.slice(0, 5);
   const tail = named.slice(5).reduce((n, l) => n + l.count, 0);
   const parts = [
-    ...head.map((l) => ({
-      value: l.count,
-      tone: licenceTone(l.key) as Mark,
-      label: `${l.key}: ${l.count}`,
-    })),
-    ...(tail > 0 ? [{ value: tail, tone: "slate" as Mark, label: `Others: ${tail}` }] : []),
-    ...(unknown > 0
-      ? [{ value: unknown, tone: "mist" as Mark, label: `Unknown: ${unknown}` }]
-      : []),
-  ];
-  const legend: LegendEntry[] = [
-    ...head.map((l) => ({
-      tone: licenceTone(l.key) as Mark,
-      label: <Labelled name={l.key} n={l.count} />,
-    })),
+    ...head.map((l) => ({ label: l.key, value: l.count, colour: fill(licenceTone(l.key)) })),
     ...(tail > 0
-      ? [{ tone: "slate" as Mark, label: <Labelled name={`${named.length - 5} more`} n={tail} /> }]
+      ? [{ label: `${named.length - 5} more`, value: tail, colour: fill("slate") }]
       : []),
-    ...(unknown > 0
-      ? [{ tone: "mist" as Mark, label: <Labelled name="Unknown" n={unknown} /> }]
-      : []),
+    ...(unknown > 0 ? [{ label: "Unknown", value: unknown, colour: fill("mist") }] : []),
   ];
+  const top = head[0];
   return (
     <div className="flex flex-col gap-3">
       <SecHead
         title="Licences"
         sub={`${many(total, "direct dependency", "direct dependencies")}.`}
       />
-      <ShareBar parts={parts} />
-      <Legend items={legend} className="gap-x-4" />
+      <Donut
+        label="Direct dependencies by licence"
+        size={112}
+        thick={14}
+        figure={top ? `${Math.round((top.count * 100) / total)}%` : undefined}
+        unit={top?.key}
+        parts={parts}
+      />
     </div>
-  );
-}
-
-function Labelled({ name, n }: { name: string; n: number }) {
-  return (
-    <>
-      <span className="text-ink">{name}</span>
-      <span className="text-ink-3 tabular-nums">{grouped(n)}</span>
-    </>
   );
 }
 

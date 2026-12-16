@@ -189,15 +189,17 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
               {measure === "commits" && (
                 <Legend items={SEVEN.map((k) => ({ label: SEVEN_WORDS[k], tone: kindTone(k) }))} />
               )}
-              <Rhythm
-                tags={year}
-                from={span?.[0] ?? from}
-                to={span?.[1] ?? anchor}
-                measure={measure}
-                waiting={span ? 0 : (u?.commits ?? 0)}
-                onPick={pick}
-                onZoom={(a, b) => setSpan([a, b])}
-              />
+              <div onDoubleClick={() => setSpan(null)}>
+                <Rhythm
+                  tags={year}
+                  from={span?.[0] ?? from}
+                  to={span?.[1] ?? anchor}
+                  measure={measure}
+                  waiting={span ? 0 : (u?.commits ?? 0)}
+                  onPick={pick}
+                  onZoom={(a, b) => setSpan([a, b])}
+                />
+              </div>
             </div>
           )
         }
@@ -244,7 +246,6 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
                     )
                   : undefined
               }
-              onReset={() => setSpan(null)}
             />
           ) : undefined
         }

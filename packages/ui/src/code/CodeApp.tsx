@@ -348,7 +348,7 @@ export function CodeApp({
       <aside
         aria-label="Files"
         className={cx(
-          "flex-col gap-2.5 border-b border-rule bg-panel px-2.5 py-3 lg:flex lg:w-[224px] lg:flex-none lg:border-b-0",
+          "flex-col gap-2.5 border-b border-rule bg-panel px-2.5 py-3 lg:flex lg:w-[264px] lg:flex-none lg:border-b-0",
           filesOpen ? "flex h-[55dvh]" : "hidden",
         )}
       >

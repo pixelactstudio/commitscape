@@ -580,6 +580,7 @@ export type PullAsk = {
   reviewer?: string;
   q?: string;
   page?: number;
+  per?: number;
   label?: string;
   base?: string;
   draft?: boolean;

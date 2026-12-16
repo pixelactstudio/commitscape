@@ -521,7 +521,7 @@ export function BuildStatus({ state, title, detail, progress, onRebuild, rebuild
   );
 }
 
-/** The viewer's GitHub allowance, kept live: what is left of it this hour and when it resets, amber when little is left, and "Needs sign-in" when GitHub no longer accepts their sign-in. */
+/** The viewer's GitHub allowance, refreshed on its own: what is left of it this hour and when it resets, amber when little is left, and "Needs sign-in" when GitHub no longer accepts their sign-in. */
 export function Allowance({
   remaining,
   limit,
@@ -545,15 +545,12 @@ export function Allowance({
             Needs sign-in
           </span>
         ) : (
-          <span
-            className={cx(
-              "inline-flex items-center gap-1 t-micro",
-              low ? "text-presence-quiet-ink" : "text-presence-active-ink",
-            )}
-          >
-            <Swatch tone={low ? "quiet" : "active"} shape="dot" size={6} />
-            {low ? "Low" : "Live"}
-          </span>
+          low && (
+            <span className="inline-flex items-center gap-1 t-micro text-presence-quiet-ink">
+              <Swatch tone="quiet" shape="dot" size={6} />
+              Low
+            </span>
+          )
         )}
       </div>
       <Meter
@@ -681,15 +678,22 @@ export function TopBar({
   window,
   actions,
   onMenu,
+  wide = false,
 }: {
   title: ReactNode;
   window?: ReactNode;
   actions?: ReactNode;
   onMenu?: () => void;
+  wide?: boolean;
 }) {
   return (
     <header className="sticky top-0 z-(--z-sticky) border-b border-rule bg-canvas/95 backdrop-blur-sm supports-[backdrop-filter]:bg-canvas/85">
-      <div className="mx-auto flex min-h-[52px] w-full max-w-sheet flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 sm:px-sheet-pad lg:flex-nowrap lg:py-0">
+      <div
+        className={cx(
+          "mx-auto flex min-h-[52px] w-full flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 sm:px-sheet-pad lg:flex-nowrap lg:py-0",
+          !wide && "max-w-sheet",
+        )}
+      >
         {onMenu && (
           <button
             type="button"

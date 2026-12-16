@@ -21,6 +21,7 @@ export function Donut({
   title,
   legend = true,
   format = grouped,
+  figureSize = 22,
 }: {
   parts: readonly DonutPart[];
   figure?: ReactNode;
@@ -31,6 +32,7 @@ export function Donut({
   title?: (part: DonutPart) => ReactNode;
   legend?: boolean;
   format?: (value: number) => string;
+  figureSize?: number;
 }) {
   const shown = parts.filter((p) => p.value > 0);
   const total = shown.reduce((s, p) => s + p.value, 0) || 1;
@@ -101,7 +103,7 @@ export function Donut({
               x={c}
               y={c + 3}
               textAnchor="middle"
-              fontSize={22}
+              fontSize={figureSize}
               fontWeight={500}
               letterSpacing={-0.4}
               fill="var(--color-text-primary)"
@@ -111,7 +113,7 @@ export function Donut({
             {unit && (
               <text
                 x={c}
-                y={c + 21}
+                y={c + figureSize - 1}
                 textAnchor="middle"
                 className="t-tick"
                 fill="var(--chart-tick)"
@@ -135,7 +137,7 @@ export function Donut({
                   tip.at !== null && tip.at !== i && "opacity-50",
                 )}
               >
-                <span className={cx("flex min-w-0 items-center gap-2", !!p.note && "h-6")}>
+                <span className={cx("flex w-full min-w-0 items-center gap-2", !!p.note && "h-6")}>
                   <Swatch colour={p.colour} />
                   <span className="min-w-0 flex-1 truncate t-body text-ink">{p.label}</span>
                   <span className="w-12 text-end t-body-m text-ink tabular-nums">

@@ -1,13 +1,15 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { useMatches, useRouteContext, useRouterState } from "@tanstack/react-router";
 import { CircleHelp, Settings, SquareTerminal } from "lucide-react";
 import { TipLayer } from "@commitscape/ui";
-import { Rail, type RailTileSpec } from "@commitscape/ui/shell";
+import { Rail, SiteSearchContext, type RailTileSpec } from "@commitscape/ui/shell";
+import type { getDashboard } from "#/functions/dashboard";
 import { dashboardQuery } from "#/lib/queries";
-import { useHydrated } from "#/lib/hydrated";
+import { Section as Part } from "#/components/Boundary";
 import { Footer } from "#/components/Footer";
 import { SearchPalette } from "#/components/SearchPalette";
+import { useSiteSearch } from "#/lib/site-search";
 
 declare module "@tanstack/react-router" {
   interface StaticDataRouteOption {
@@ -37,32 +39,33 @@ export function Frame({ children }: { children: ReactNode }) {
   const open = useCallback((o: boolean) => setSearching(o), []);
   const openSearch = useCallback(() => setSearching(true), []);
   const kind = useFrameKind();
-  const { user } = useRouteContext({ from: "__root__" });
-  const signedIn = !!user;
+  const site = useSiteSearch();
   return (
     <SearchContext value={openSearch}>
-      <TipLayer>
-        <div data-frame={kind} className="contents">
-          <a href="#main" className="skip-link">
-            Skip to content
-          </a>
-          <Progress />
-          {kind === "page" || kind === "bare" ? (
-            <>
-              <main id="main" tabIndex={-1} className="min-h-dvh outline-none">
+      <SiteSearchContext value={site}>
+        <TipLayer>
+          <div data-frame={kind} className="contents">
+            <a href="#main" className="skip-link">
+              Skip to content
+            </a>
+            <Progress />
+            {kind === "page" || kind === "bare" ? (
+              <>
+                <main id="main" tabIndex={-1} className="min-h-dvh outline-none">
+                  {children}
+                </main>
+                {kind === "page" && <Footer />}
+              </>
+            ) : (
+              <div className="flex min-h-dvh bg-canvas">
+                <SiteRail />
                 {children}
-              </main>
-              {kind === "page" && <Footer />}
-            </>
-          ) : (
-            <div className="flex min-h-dvh bg-canvas">
-              <SiteRail />
-              {children}
-            </div>
-          )}
-          {signedIn && <SearchPalette isOpen={searching} onOpenChange={open} />}
-        </div>
-      </TipLayer>
+              </div>
+            )}
+            {site && <SearchPalette isOpen={searching} onOpenChange={open} source={site} />}
+          </div>
+        </TipLayer>
+      </SiteSearchContext>
     </SearchContext>
   );
 }
@@ -80,12 +83,28 @@ function monogram(name: string): string {
 
 function SiteRail() {
   const { user } = useRouteContext({ from: "__root__" });
+  const bare = <RailOf data={null} />;
+  if (!user) return bare;
+  return (
+    <Part fallback={bare} error={() => bare}>
+      <SignedRail />
+    </Part>
+  );
+}
+
+function SignedRail() {
+  const { data } = useSuspenseQuery(dashboardQuery());
+  return <RailOf data={data} />;
+}
+
+type Dash = Awaited<ReturnType<typeof getDashboard>>;
+
+function RailOf({ data }: { data: Dash | null }) {
+  const { user } = useRouteContext({ from: "__root__" });
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const hydrated = useHydrated();
-  const { data } = useQuery({ ...dashboardQuery(), enabled: !!user });
   const current = path.match(/^\/gh\/([^/]+)\/([^/]+)/);
   const here = current ? `${current[1]}/${current[2]}`.toLowerCase() : null;
-  const listed = (hydrated ? (data?.repositories ?? []) : [])
+  const listed = (data?.repositories ?? [])
     .filter((r) => r.builtAt !== null || r.building)
     .slice(0, 8);
   const tiles: RailTileSpec[] = listed.map((r) => ({
@@ -115,7 +134,7 @@ function SiteRail() {
       add={
         user
           ? {
-              href: (hydrated ? data?.install : null) ?? "/me#repositories",
+              href: data?.install ?? "/me#repositories",
               label: "Add a repository",
             }
           : undefined

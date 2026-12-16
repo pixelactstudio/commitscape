@@ -48,6 +48,7 @@ export type ProfileMonth = {
   contributions: number;
   prsMerged: number;
   prs?: { merged: number; open: number; closed: number };
+  kinds?: { commits: number; prs: number; reviews: number; issues: number; hidden: number };
 };
 
 export type Partner = {
