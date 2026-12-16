@@ -7,6 +7,7 @@ export const SURVIVAL_QUEUE = "surviving-by-people";
 export const PULLS_QUEUE = "pulls-by-repo";
 export const ATLAS_QUEUE = "atlases";
 export const GATHER_QUEUE = "gather-by-repo";
+export const REPO_DIGEST_QUEUE = "repo-digests";
 
 export type BuildTrace = { sentryTrace: string; baggage: string };
 
@@ -44,6 +45,7 @@ export type Queue = {
   count?(job: SurvivalJob): Promise<void>;
   atlas?(job: AtlasJob): Promise<void>;
   gather?(job: GatherJob): Promise<void>;
+  pulls?(job: PullsJob): Promise<void>;
 };
 
 export const buildKey = (job: BuildJob) => job.repoId ?? job.buildId;
@@ -59,7 +61,7 @@ export async function startQueue(
     connectionString: url,
     max: options.worker ? 4 : 2,
     supervise: options.worker,
-    schedule: false,
+    schedule: options.worker,
   });
   boss.on("error", (e) => console.error("queue:", e));
   await boss.start();
@@ -95,6 +97,12 @@ export async function startQueue(
     expireInSeconds: 3600,
     retentionSeconds: 24 * 3600,
   });
+  await boss.createQueue(REPO_DIGEST_QUEUE, {
+    policy: "singleton",
+    retryLimit: 0,
+    expireInSeconds: 3600,
+    retentionSeconds: 7 * 24 * 3600,
+  });
   await boss.createQueue(DIGEST_QUEUE, {
     policy: "singleton",
     retryLimit: 0,
@@ -126,6 +134,9 @@ export function bossQueue(boss: PgBoss): Queue {
     },
     async gather(job) {
       await boss.send(GATHER_QUEUE, job, { singletonKey: job.repoId });
+    },
+    async pulls(job) {
+      await boss.send(PULLS_QUEUE, job, { singletonKey: job.repoId });
     },
   };
 }

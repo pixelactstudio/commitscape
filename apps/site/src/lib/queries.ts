@@ -1,14 +1,14 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { Lookup } from "@commitscape/data";
 import { getMe, getMySettings, getMyTokens } from "#/functions/account";
-import { getDashboard, getNeeds } from "#/functions/dashboard";
+import { getDashboard, getMyRepositories, getNeeds } from "#/functions/dashboard";
 import { getGitStatus } from "#/functions/git";
 import { getPullConversation } from "#/functions/pulls";
 import { getBuildProgress, getLookup, getReportHead } from "#/functions/repos";
 import { getMyChoices, getStandings } from "#/functions/standings";
 import { getCardGallery } from "#/functions/cards";
 import { getSharedWork, getWork } from "#/functions/work";
-import { getVersus } from "#/functions/versus";
+import { getVersus, getVersusFull } from "#/functions/versus";
 import { getCompare } from "#/functions/compare";
 import { getMyOrgs, getOrg } from "#/functions/org";
 import { getReported } from "#/functions/reported";
@@ -158,6 +158,13 @@ export const versusQuery = (a: string, b: string) =>
     staleTime: 5 * 60_000,
   });
 
+export const versusFullQuery = (a: string, b: string) =>
+  queryOptions({
+    queryKey: ["versus", a.toLowerCase(), b.toLowerCase(), "full"],
+    queryFn: () => getVersusFull({ data: { a, b } }),
+    staleTime: 5 * 60_000,
+  });
+
 export const traitsQuery = (login: string) =>
   queryOptions({
     queryKey: ["traits", login.toLowerCase()],
@@ -174,6 +181,13 @@ export const dayCommitsQuery = (login: string, day: number) =>
 
 export const dashboardQuery = () =>
   queryOptions({ queryKey: ["dashboard"], queryFn: () => getDashboard(), staleTime: 30_000 });
+
+export const myRepositoriesQuery = () =>
+  queryOptions({
+    queryKey: ["my-repositories"],
+    queryFn: () => getMyRepositories(),
+    staleTime: 30_000,
+  });
 
 export const compareQuery = (repos: string[]) =>
   queryOptions({

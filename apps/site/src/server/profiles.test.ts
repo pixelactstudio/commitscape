@@ -1,12 +1,9 @@
-import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vite-plus/test";
 import { now, schema } from "@commitscape/server";
+import { TOKEN_LOST } from "#/lib/token-lost";
 import { testDb } from "#/test/deps";
-import type { Profile } from "@commitscape/data";
 import {
   assemble,
-  CLOCK_RETRY,
-  localSlot,
   upgraded,
   lookupProfile,
   NotRead,
@@ -14,7 +11,6 @@ import {
   readProfile,
   searchPrs,
   STORED_ONLY,
-  TOKEN_LOST,
   type ProfileViewer,
 } from "./profiles";
 
@@ -169,24 +165,11 @@ const prs = [
   pr(5, "CLOSED", "acme/rocket", "2026-06-01T00:00:00Z", null, 9, 9),
 ];
 
-const commitTimes = {
-  items: [
-    { commit: { author: { date: "2026-09-01T23:30:00+05:30" } } },
-    { commit: { author: { date: "2026-09-02T23:10:00-07:00" } } },
-    { commit: { author: { date: "2026-09-03T09:00:00Z" } } },
-    { commit: { author: null } },
-  ],
-};
-
-function fakeGitHub(answers: { owner?: unknown; clock?: () => Response | Promise<Response> } = {}) {
+function fakeGitHub(answers: { owner?: unknown } = {}) {
   const asked: string[] = [];
   const tokens: (string | null)[] = [];
   const fetcher = (async (url: string, init: RequestInit) => {
-    if (url.includes("/search/commits")) {
-      asked.push("clock");
-      tokens.push(new Headers(init.headers).get("authorization"));
-      return answers.clock ? answers.clock() : Response.json(commitTimes);
-    }
+    if (url.includes("/search/commits")) asked.push("clock");
     const body = JSON.parse(String(init.body)) as {
       query: string;
       variables: { after?: string | null; q?: string };
@@ -209,9 +192,10 @@ function fakeGitHub(answers: { owner?: unknown; clock?: () => Response | Promise
       });
     }
     if (body.query.includes("search(query")) {
-      const year = /created:(\d{4})/.exec(body.variables.q ?? "")?.[1] ?? "";
-      expect(body.variables.q).toBe(`author:Alice is:pr created:${year}-01-01..${year}-12-31`);
-      const all = prs.filter((p) => p.createdAt.startsWith(year));
+      const [, start = "", year = ""] =
+        /created:((\d{4})-\d{2}-\d{2})\.\./.exec(body.variables.q ?? "") ?? [];
+      expect(body.variables.q).toBe(`author:Alice is:pr created:${start}..${year}-12-31`);
+      const all = prs.filter((p) => p.createdAt.startsWith(year) && p.createdAt >= start);
       const page = body.variables.after ? all.slice(2) : all.slice(0, 2);
       asked.push(`prs:${year}:${body.variables.after ?? "first"}`);
       return Response.json({
@@ -264,7 +248,9 @@ describe("a Profile from GitHub", () => {
       prsOpened: 4,
       prsMerged: 0,
     });
-    expect(gh.asked).toEqual(["owner", "years:y2026,y2025"]);
+    expect([...gh.asked].sort()).toEqual(["owner", "reviewers", "years:y2026,y2025"]);
+    expect(quick.partners.find((x) => x.login === "bob")?.reviewedYours).toBe(2);
+    expect(quick.read.reviewed).toBe(5);
     const p = await readProfile(deps, member, "alice", true);
     expect(p.read.complete).toBe(true);
     expect(p.scope).toBe("public");
@@ -323,7 +309,6 @@ describe("a Profile from GitHub", () => {
       prs: { merged: 1, open: 0, closed: 0 },
     });
     expect([...gh.asked].sort()).toEqual([
-      "clock",
       "owner",
       "prs:2025:first",
       "prs:2026:c1",
@@ -331,14 +316,7 @@ describe("a Profile from GitHub", () => {
       "reviewers",
       "years:y2026,y2025",
     ]);
-    expect(p.read).toMatchObject({ prs: 5, prsTotal: 5, requests: 5, complete: true });
-    expect(p.clock?.sampled).toBe(3);
-    expect(p.clock?.hours[23]).toBe(2);
-    expect(p.clock?.hours[9]).toBe(1);
-    expect(p.clock?.week?.[1]?.[23]).toBe(1);
-    expect(p.clock?.week?.[2]?.[23]).toBe(1);
-    expect(p.clock?.week?.[3]?.[9]).toBe(1);
-    expect(p.clock?.week?.flat().reduce((a, b) => a + b, 0)).toBe(3);
+    expect(p.read).toMatchObject({ prs: 5, prsTotal: 5, requests: 3, complete: true });
     expect(gh.tokens.every((t) => t === "Bearer ghu_member")).toBe(true);
   });
 
@@ -375,7 +353,7 @@ describe("a Profile from GitHub", () => {
       .set({ fetchedAt: now() - PROFILE_FOR - 1, identityAt: now() - PROFILE_FOR - 1 });
     await db.update(schema.githubCache).set({ until: now() - 1 });
     await readProfile(deps, member, "alice", true);
-    expect(gh.asked.length).toBe(before + 7);
+    expect(gh.asked.length).toBe(before + 6);
   });
 
   test("nobody signed in never reaches GitHub: the stored copy however old and never pull requests, and someone new is not read", async () => {
@@ -470,81 +448,33 @@ describe("a Profile from GitHub", () => {
   });
 });
 
-describe("when they commit", () => {
-  const stored = async (db: Awaited<ReturnType<typeof testDb>>) => {
-    const [row] = await db.select().from(schema.profiles).where(eq(schema.profiles.login, "alice"));
-    return JSON.parse(row?.data ?? "null") as Profile;
-  };
-  const age = async (db: Awaited<ReturnType<typeof testDb>>, seconds: number) => {
-    const p = await stored(db);
-    await db.update(schema.profiles).set({
-      data: JSON.stringify({
-        ...p,
-        read: { ...p.read, clockAt: (p.read.clockAt ?? 0) - seconds },
-      }),
-    });
-    await db.update(schema.githubCache).set({ until: now() - 1 });
-  };
+test("no commit clock is read, and one an older copy kept is never served", async () => {
+  const gh = fakeGitHub();
+  const db = await testDb();
+  const deps = { db, github: { api: "http://github.test", token: "site", fetcher: gh.fetcher } };
+  const p = await readProfile(deps, member, "alice", true);
+  expect(gh.asked).not.toContain("clock");
+  expect(p).not.toHaveProperty("clock");
+  const old = { ...p, clock: { hours: [1], sampled: 1 }, read: { ...p.read, clockAt: 1 } };
+  await db.update(schema.profiles).set({ data: JSON.stringify(old) });
+  const again = await readProfile(deps, member, "alice", true);
+  expect(again).not.toHaveProperty("clock");
+  expect(again.read).not.toHaveProperty("clockAt");
+});
 
-  test("each commit's weekday and hour come from its own clock", () => {
-    expect(localSlot("2026-10-04T23:59:00-07:00")).toEqual({ weekday: 6, hour: 23 });
-    expect(localSlot("2026-10-05T00:10:00+05:30")).toEqual({ weekday: 0, hour: 0 });
-    expect(localSlot("not a date")).toBeNull();
-  });
-
-  for (const [why, clock] of [
-    ["a rate limit", () => new Response("{}", { status: 403 })],
-    ["a refused search", () => new Response("{}", { status: 422 })],
-    ["a network failure", () => Promise.reject(new Error("offline"))],
-    ["an answer that is not JSON", () => new Response("<html>", { status: 200 })],
-  ] as const)
-    test(`${why} is kept as unknown, not as no commits, and asked again on a later read`, async () => {
-      let failing = true;
-      const gh = fakeGitHub({ clock: () => (failing ? clock() : Response.json(commitTimes)) });
-      const db = await testDb();
-      const deps = {
-        db,
-        github: { api: "http://github.test", token: "site", fetcher: gh.fetcher },
-      };
-      const first = await readProfile(deps, member, "alice", true);
-      expect(first.clock).toBeNull();
-      expect((await stored(db)).clock).toBeNull();
-      failing = false;
-      const soon = await readProfile(deps, member, "alice", true);
-      expect(soon.clock).toBeNull();
-      expect(gh.asked.filter((a) => a === "clock")).toHaveLength(1);
-      await age(db, CLOCK_RETRY + 1);
-      const later = await readProfile(deps, member, "alice", true);
-      expect(later.clock?.sampled).toBe(3);
-      expect(later.read.requests).toBe(1);
-      expect(gh.asked.filter((a) => a === "clock")).toHaveLength(2);
-      expect((await stored(db)).clock?.sampled).toBe(3);
-      await age(db, CLOCK_RETRY + 1);
-      await readProfile(deps, member, "alice", true);
-      expect(gh.asked.filter((a) => a === "clock")).toHaveLength(2);
-    });
-
-  test("a person with no commits on GitHub is kept as none, and not asked about again", async () => {
-    const gh = fakeGitHub({ clock: () => Response.json({ items: [] }) });
-    const db = await testDb();
-    const deps = { db, github: { api: "http://github.test", token: "site", fetcher: gh.fetcher } };
-    const p = await readProfile(deps, member, "alice", true);
-    expect(p.clock).toMatchObject({ sampled: 0 });
-    await age(db, CLOCK_RETRY + 1);
-    await readProfile(deps, member, "alice", true);
-    expect(gh.asked.filter((a) => a === "clock")).toHaveLength(1);
-  });
-
-  test("a failure that happens again waits another while before the next try", async () => {
-    const gh = fakeGitHub({ clock: () => new Response("{}", { status: 403 }) });
-    const db = await testDb();
-    const deps = { db, github: { api: "http://github.test", token: "site", fetcher: gh.fetcher } };
-    await readProfile(deps, member, "alice", true);
-    await age(db, CLOCK_RETRY + 1);
-    expect((await readProfile(deps, member, "alice", true)).clock).toBeNull();
-    await readProfile(deps, member, "alice", true);
-    expect(gh.asked.filter((a) => a === "clock")).toHaveLength(2);
-  });
+test("a read from a date asks only for the pull requests opened from it and keeps that it stopped there; a full read then reads them all", async () => {
+  const gh = fakeGitHub();
+  const db = await testDb();
+  const deps = { db, github: { api: "http://github.test", token: "site", fetcher: gh.fetcher } };
+  const since = Date.UTC(2026, 7, 15) / 1000;
+  const capped = await readProfile(deps, member, "alice", true, since);
+  expect(capped.prs.map((x) => x.number)).toEqual([4, 3]);
+  expect(capped.read).toMatchObject({ complete: true, since });
+  expect(gh.asked.filter((a) => a.startsWith("prs:2025"))).toEqual([]);
+  expect((await readProfile(deps, member, "alice", true, since)).read.requests).toBe(0);
+  const all = await readProfile(deps, member, "alice", true);
+  expect(all.prs).toHaveLength(5);
+  expect(all.read.since).toBeUndefined();
 });
 
 test("the pull requests opened each month, by how they ended, and a Profile saved before they were counted is brought up to date", () => {
@@ -568,7 +498,7 @@ test("the pull requests opened each month, by how they ended, and a Profile save
   };
   expect(upgraded(old).months).toEqual(p.months);
   const quick = assemble(owner as never, years as never, null, [], "public", at, 0);
-  expect(upgraded(quick)).toBe(quick);
+  expect(upgraded(quick)).toEqual(quick);
 });
 
 test("a streak still running counts today, or up to yesterday when today has nothing yet", () => {

@@ -15,7 +15,7 @@ import {
 } from "@commitscape/server";
 import { GitHubError, graphql, type GitHubApi } from "./github";
 
-const { pullRequests, pullReviews, repositories } = schema;
+const { pullCloses, pullRequests, pullReviews, repositories } = schema;
 
 const PAGE = 25;
 const PAGE_MIN = 5;
@@ -48,6 +48,18 @@ export type Node = {
   comments?: { totalCount: number } | null;
   commits?: { totalCount: number } | null;
   reviews: { nodes: { author: Who; submittedAt: string | null; state?: string | null }[] };
+  closingIssuesReferences?: {
+    nodes: {
+      number: number;
+      title: string;
+      state: string;
+      repository?: { nameWithOwner: string } | null;
+    }[];
+  } | null;
+  head?: {
+    nodes: { commit: { oid: string; statusCheckRollup?: { state: string } | null } }[];
+  } | null;
+  start?: { nodes: { commit: { authoredDate: string | null } }[] } | null;
 };
 type Page = {
   repository: {
@@ -69,6 +81,9 @@ const QUERY = `query($owner: String!, $name: String!, $after: String, $first: In
         comments { totalCount }
         commits { totalCount }
         reviews(first: 40) { nodes { author { __typename login } submittedAt state } }
+        closingIssuesReferences(first: 5) { nodes { number title state repository { nameWithOwner } } }
+        head: commits(last: 1) { nodes { commit { oid statusCheckRollup { state } } } }
+        start: commits(first: 1) { nodes { commit { authoredDate } } }
       }
     }
   }
@@ -85,6 +100,8 @@ export function loginOf(who: Who | undefined): string | null {
 
 /** A pull request as its row keeps it, from one GraphQL node. */
 export function pullRow(repoId: string, n: Node): typeof pullRequests.$inferInsert {
+  const head = n.head?.nodes[0]?.commit;
+  const started = n.start?.nodes[0]?.commit.authoredDate;
   return {
     repoId,
     number: n.number,
@@ -108,7 +125,31 @@ export function pullRow(repoId: string, n: Node): typeof pullRequests.$inferInse
     labels: labelsOf(n.labels?.nodes),
     mergedBy: loginOf(n.mergedBy),
     mergeCommit: n.mergeCommit?.oid ?? null,
+    headSha: head?.oid ?? null,
+    checks: head?.statusCheckRollup?.state.toLowerCase() ?? null,
+    firstCommitAt: started ? seconds(started) : null,
   };
+}
+
+/** The issues of the same repository each pull request says it closes, as their rows keep them. */
+export function closeRows(
+  repoId: string,
+  nodes: Node[],
+  owner: string,
+  name: string,
+): (typeof pullCloses.$inferInsert)[] {
+  const self = `${owner}/${name}`.toLowerCase();
+  return nodes.flatMap((n) =>
+    (n.closingIssuesReferences?.nodes ?? [])
+      .filter((i) => !i.repository || i.repository.nameWithOwner.toLowerCase() === self)
+      .map((i) => ({
+        repoId,
+        number: n.number,
+        issue: i.number,
+        title: i.title.slice(0, 300),
+        state: i.state.toLowerCase(),
+      })),
+  );
 }
 
 /** Each reviewer's reviews of the pull requests given, the author's own left out. */
@@ -150,6 +191,9 @@ const UPDATED = Object.fromEntries(
       ["labels", "labels"],
       ["mergedBy", "merged_by"],
       ["mergeCommit", "merge_commit"],
+      ["headSha", "head_sha"],
+      ["checks", "checks"],
+      ["firstCommitAt", "first_commit_at"],
     ] as const
   ).map(([key, column]) => [key, sql.raw(`excluded.${column}`)]),
 );
@@ -159,9 +203,15 @@ async function keep(
   repoId: string,
   nodes: Node[],
   after: Partial<typeof repositories.$inferInsert> | null,
+  closes: (typeof pullCloses.$inferInsert)[] = [],
 ): Promise<void> {
   await db.transaction(async (tx) => {
     if (nodes.length > 0) {
+      const numbers = nodes.map((n) => n.number);
+      await tx
+        .delete(pullCloses)
+        .where(and(eq(pullCloses.repoId, repoId), inArray(pullCloses.number, numbers)));
+      if (closes.length > 0) await tx.insert(pullCloses).values(closes).onConflictDoNothing();
       await tx
         .insert(pullRequests)
         .values(nodes.map((n) => pullRow(repoId, n)))
@@ -298,7 +348,13 @@ export async function readPulls(
     if (whole) mark ??= newest;
     const more = fresh.length === list.nodes.length && list.pageInfo.hasNextPage;
     const next = more ? list.pageInfo.endCursor : null;
-    await keep(db, repoId, fresh, whole && more ? { pullsCursor: next, pullsMark: mark } : null);
+    await keep(
+      db,
+      repoId,
+      fresh,
+      whole && more ? { pullsCursor: next, pullsMark: mark } : null,
+      closeRows(repoId, fresh, owner, name),
+    );
     await keepDecisions(
       db,
       gh,

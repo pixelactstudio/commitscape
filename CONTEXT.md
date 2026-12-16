@@ -105,6 +105,10 @@ _Avoid_: risk history, risk score.
 Who does a repository's work, by the domains of the addresses people commit with: over the non-Merge, non-Bot commits of the last 365 days, each person counts once, under the domain of the address they used most. Personal domains (`gmail.com`, `users.noreply.github.com` and the like) count as personal. A domain is listed when it has at least 2 people and at least 5% of the commits; a repository is company-led when its top domain holds at least 50% of the commits, else community. No address is ever shown.
 _Avoid_: company, employer, sponsor.
 
+**Elephant Factor**:
+The fewest companies whose people made half of an Affiliation's commits from company addresses: domains taken from largest to smallest, every company domain counted, small ones too. Commits from personal addresses or with no domain are left out, and the share of commits they make is stated beside it. Unknown when no commit has a company address.
+_Avoid_: organisation dependency, company risk.
+
 **Direct dependency**:
 A package declared in one of a repository's manifests at HEAD, counted once per ecosystem and name, with every manifest that declares it. Dependencies of dependencies are not listed.
 _Avoid_: package, requirement, transitive dependency.
@@ -207,6 +211,10 @@ _Avoid_: dedupe, alias, link.
 An automation account, recognised by a `[bot]` suffix or a short list of known accounts such as `github-actions`. Its commits count as activity, but a Bot is never ranked among people, never holds a folder and gets no colour.
 _Avoid_: agent, automation, service account.
 
+**Co-author**:
+A person a commit's `Co-authored-by: Name <address>` trailer names, as GitHub writes for pair work and for a squash merge of several people's commits. The trailer is a Signature like any other, resolved to an Author Identity through the mailmap and the Merges; a Bot, or the commit's own author, is no Co-author. A co-authored commit counts toward each Co-author's commits and active days, and is also shown as their co-authored count. Lines Changed, Ownership, Knowledge and the Bus Factor stay with the author alone: blame cannot split lines between people.
+_Avoid_: pair, collaborator, contributor.
+
 **Signature**:
 One name-and-email pair exactly as it appears on commits. The Index records Signatures; which Author Identity each belongs to is resolved on top, so editing a mailmap never requires re-reading history.
 _Avoid_: alias, raw identity, email.
@@ -273,6 +281,14 @@ _Avoid_: precomputed section, build section.
 A Section read from outside the history (GitHub, package registries) and from the manifests and the CODEOWNERS file at HEAD, which can change while the head does not. It is read again when it is a day old; a Shared Report holds it as it was read when it was written, or without it when nothing outside was asked.
 _Avoid_: live data, external data, fetched section.
 
+**Digest**:
+One week of a repository, Monday 00:00 to Sunday 23:59:59 in UTC, made on the Site: its commits and people on the Mainline (Merge Commits aside), the people whose first commit came that week, the pull requests merged and the releases (tags of the week and GitHub releases published in it), and how its Vitals' status, Maintainers and Bus Factor changed from the week before. The Vitals are read once a week, when the last whole week is first asked, so a week before the first reading has nothing to compare. Issues are not counted week by week. A person can read it on its screen, in an RSS feed whose address carries one of their API tokens, or have it posted each Monday to a Slack or Discord incoming webhook of theirs.
+_Avoid_: newsletter, report (a Report is the whole), pulse.
+
+**Signals**:
+What others say of a repository, as a Gathered Section: its OpenSSF Scorecard result (the date it was scored, its score and each check's), GitHub's community standards (README, licence, code of conduct, contributing, issue and pull request templates, security policy), how many packages depend on each package it publishes (from deps.dev, for npm, Cargo, Maven and PyPI packages whose source deps.dev says is this repository, at most ten, at the version deps.dev installs by default), and its stars and forks over time (GitHub's lists, oldest first: every page when there are at most 30 pages of 100, else 30 pages spread evenly; GitHub lists only the first 400 pages, and lists stargazers only to a repository's admins and collaborators). A part that could not be read says why.
+_Avoid_: health score, popularity, reputation.
+
 **Vitals**:
 Whether a repository is still kept, at a glance: its status, its Maintainers and Bus Factor, how often it releases (Release events in the last year and the median gap between them), how much of its code is older than a year, its commits and people over 24 months, the share of the last year's changes to code files that the busiest 20% of them took, and its code lines by whether their main owner is Active, Quiet or Gone. Its status is Active with at least one Maintainer, Quiet with a commit in the last 365 days but no Maintainer, Abandoned with no commit in 365 days (shown as "No commits in a year", since a finished library may still be looked after), and Archived, over all three, when GitHub says it is archived.
 _Avoid_: health score, repository health, grade.
@@ -316,6 +332,14 @@ _Avoid_: T-shirt size, diff size.
 **Idle**:
 An open pull request with no update on GitHub for 90 days or more.
 _Avoid_: stale pull request, abandoned.
+
+**Closing pull request**:
+A pull request that says it closes an issue of the same repository, by a closing keyword or a link GitHub keeps (`closingIssuesReferences`, the first five). An issue leads through it to the commit it was merged as, that commit's files and the release that first held it.
+_Avoid_: fix, linked pull request.
+
+**Cycle stage**:
+A part of a merged pull request's life, from what the Site stores: first commit to open (the first commit's author date), open to first review (by someone other than the author), first review to first approval, and approval to merge. Each stage counts only the pull requests with both of its ends; one without them is unknown, never zero.
+_Avoid_: lead time, DORA.
 
 ### Where it runs
 
@@ -386,9 +410,7 @@ A label for how a person works, from a written rule over their numbers, shown wi
 - **Reviewer**: gave more reviews than they opened pull requests, and at least 20 reviews.
 - **Janitor**: removed more lines than they added in their merged pull requests, and at least 1,000 lines.
 - **Firefighter**: at least half of their merged pull requests, and 10 or more, are fixes: titled fix, hotfix or bugfix, or a conventional fix:.
-- **Night Owl**: at least 40% of their newest 100 commits, 30 or more read, were made between 22:00 and 04:59 on the commit's own clock.
 - **Polyglot**: committed in five or more languages, each at least 5% of their commits, by the main language of each repository.
-- **Weekend Warrior**: at least 40% of their active days in the last year fell on a Saturday or Sunday, with 30 or more active days.
 - **Marathoner**: a streak of 30 days or more in a row with a contribution.
 - **Builder**: merged 25 or more pull requests, adding at least twice the lines they removed.
 _Avoid_: personality, type, persona.

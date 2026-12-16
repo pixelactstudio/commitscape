@@ -12,6 +12,8 @@ import { date, grouped, many } from "../format";
 import { screenRoute } from "../route";
 import { nameOf, parentOf } from "./address";
 import { useCode } from "./context";
+import { PersonLink } from "../kit/link";
+import { FilePulls, FileReleases, FileReviewersList } from "./StripLinks";
 
 const OWNERS_SHOWN = 4;
 const COUPLED_SHOWN = 5;
@@ -63,7 +65,9 @@ function OwnerRow({
   return (
     <div className="flex h-7 items-center gap-2">
       <Avatar login={login} name={person.name} size={16} />
-      <span className="min-w-0 flex-1 truncate t-small text-ink">{person.name}</span>
+      <PersonLink id={person.id} className="min-w-0 flex-1 truncate t-small text-ink">
+        {person.name}
+      </PersonLink>
       {badge}
       <Meter value={share} width={40} tone={tone} label={`${person.name}'s share of its commits`} />
       <span className="w-8 text-end t-small-m text-ink tabular-nums">
@@ -94,7 +98,8 @@ function Owners({ file }: { file: FileData }) {
   if (owners.length === 1 && only)
     return (
       <p className="m-0 t-small text-ink-2">
-        All {only.person.name}'s{file.first_seen ? ` since ${date(file.first_seen)}` : ""}.
+        All <PersonLink id={only.person.id}>{only.person.name}</PersonLink>'s
+        {file.first_seen ? ` since ${date(file.first_seen)}` : ""}.
       </p>
     );
   const shown = all ? owners : owners.slice(0, OWNERS_SHOWN);
@@ -321,6 +326,18 @@ export function FileStrip({
       <RuleH />
       <Block title="Owners">
         <Owners file={file} />
+      </Block>
+      <RuleH />
+      <Block title="Pull requests">
+        <FilePulls path={file.path} />
+      </Block>
+      <RuleH />
+      <Block title="Reviewers" aux="review comments, last year">
+        <FileReviewersList path={file.path} />
+      </Block>
+      <RuleH />
+      <Block title="Released in">
+        <FileReleases file={file} />
       </Block>
       <RuleH />
       <Block title="Changes with">

@@ -9,6 +9,7 @@ const OPEN_API = [
   /^\/api\/health$/,
   /^\/api\/github\/webhooks$/,
   /^\/api\/telemetry$/,
+  /^\/api\/feeds\/[^/]+\/[^/]+$/,
 ];
 
 const OPEN_FILES = [
@@ -37,7 +38,7 @@ export type Access =
 
 const OPEN: Access = { kind: "open" };
 
-/** What a request may do: Cards, Shared Reports, shared Proof of Work, signing in, health, webhooks, the command's usage counts, files and the counting PostHog does through the Site are open; Report answers also open to a personal API token; anything else needs a session, so a page sends someone signed out to sign in and back, and the API and server functions answer 401. */
+/** What a request may do: Cards, Shared Reports, shared Proof of Work, signing in, health, webhooks, digest feeds (which check the personal API token in their address), the command's usage counts, files and the counting PostHog does through the Site are open; Report answers also open to a personal API token; anything else needs a session, so a page sends someone signed out to sign in and back, and the API and server functions answer 401. */
 export async function accessOf(url: URL, method: string, options: GateOptions): Promise<Access> {
   const path = url.pathname;
   const reading = method === "GET" || method === "HEAD";

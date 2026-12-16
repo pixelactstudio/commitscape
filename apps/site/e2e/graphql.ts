@@ -251,6 +251,20 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
       },
     };
   }
+  if (query.includes("{ company location }")) {
+    const places: Record<string, { company: string; location: string }> = {
+      alice: { company: "Acme", location: "Leeds" },
+      bob: { company: "@acme", location: "Leeds" },
+    };
+    return {
+      data: Object.fromEntries(
+        Object.entries(variables).map(([k, v]) => [
+          `u${k.slice(1)}`,
+          places[String(v).toLowerCase()] ?? null,
+        ]),
+      ),
+    };
+  }
   if (query.includes("u0: user(")) {
     const counts: Record<string, [number, number, number, number]> = {
       alice: [3, 5, 21, 40],
@@ -275,6 +289,42 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
     }
     return { data };
   }
+  if (query.includes("issues(first: $first") && String(variables.name ?? "") === "ownership") {
+    const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+    const issue = (
+      number: number,
+      title: string,
+      author: string,
+      ago: number,
+      closed?: number,
+    ) => ({
+      number,
+      title,
+      state: closed === undefined ? "OPEN" : "CLOSED",
+      stateReason: closed === undefined ? null : "COMPLETED",
+      createdAt: day(ago),
+      closedAt: closed === undefined ? null : day(closed),
+      updatedAt: day(closed ?? ago),
+      author: { __typename: "User", login: author },
+      labels: { nodes: number === 1 ? [{ name: "bug", color: "d73a4a" }] : [] },
+      comments: { totalCount: number },
+    });
+    return {
+      data: {
+        rateLimit: { remaining: 5000 },
+        repository: {
+          issues: {
+            pageInfo: { hasNextPage: false, endCursor: null },
+            nodes: [
+              issue(3, "Count the rockets", "carol", 2),
+              issue(2, "The fins rattle", "alice", 9, 1),
+              issue(1, "The launch is late", "bob", 20),
+            ],
+          },
+        },
+      },
+    };
+  }
   if (
     (query.includes("pullRequests(first: 50") || query.includes("pullRequests(first: $first")) &&
     String(variables.name ?? "") === "ownership"
@@ -292,6 +342,30 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
       deletions: 2,
       author: who(author),
       reviews: { nodes: reviewers.map((r) => ({ author: who(r), submittedAt: day(ago) })) },
+      closingIssuesReferences: {
+        nodes:
+          number === 4
+            ? [
+                {
+                  number: 2,
+                  title: "The fins rattle",
+                  state: "CLOSED",
+                  repository: { nameWithOwner: "acme/ownership" },
+                },
+              ]
+            : [],
+      },
+      head: {
+        nodes: [
+          {
+            commit: {
+              oid: String(number).repeat(40).slice(0, 40),
+              statusCheckRollup: { state: number === 3 ? "FAILURE" : "SUCCESS" },
+            },
+          },
+        ],
+      },
+      start: { nodes: [{ commit: { authoredDate: day(ago + 2) } }] },
     });
     return {
       data: {

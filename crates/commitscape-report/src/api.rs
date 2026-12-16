@@ -2,7 +2,8 @@ use std::collections::HashMap;
 
 use commitscape_core::{AuthorId, FileClass, FileId, Index, PersonTraits};
 use commitscape_metrics::{
-    Analysis, CodeMap, Contribution, Contributor, Coupling, Moment, Ownership, Span, Window, Work,
+    Analysis, CodeMap, Contribution, Contributor, Coupling, Mainline, Moment, Options, Ownership,
+    Span, Window, Work, ON_MAINLINE,
 };
 use serde::Serialize;
 
@@ -270,6 +271,7 @@ pub struct WindowBasis {
 pub struct PersonRow {
     pub person: PersonRef,
     pub commits: u32,
+    pub co_authored: u32,
     pub active_days: u32,
     pub first: i64,
     pub last: i64,
@@ -290,20 +292,74 @@ pub struct Person {
     pub state: Presence,
     pub last_commit: Option<i64>,
     pub row: Option<PersonRow>,
+    pub co_authored: u32,
     pub addresses: Vec<Address>,
     pub traits: Vec<String>,
     pub mailmap: String,
     pub first_day: i64,
     pub days: Vec<u32>,
-    pub week: Vec<Vec<u32>>,
     pub longest_streak: Option<u32>,
     pub work: Vec<PathCount>,
     pub areas: Vec<Area>,
     pub lists: Lists,
     pub kinds: Vec<KindCount>,
     pub roles: Vec<crate::story::RoleCount>,
-    pub offset: Option<i32>,
     pub habits: Vec<crate::story::Habit>,
+    pub works_with: Vec<WorkedWith>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct WorkedWith {
+    pub person: PersonRef,
+    pub files: u32,
+    pub commits: u32,
+    pub state: Option<Presence>,
+}
+
+pub const WORKS_WITH_FILES: usize = 5;
+
+pub const WORKS_WITH_OWNERS: usize = 10;
+
+pub const WORKS_WITH_LISTED: usize = 20;
+
+/// Who works on the same files as a person: the top owners (by commits in the Window) of the person's busiest files, the person left out, by how many of those files each shares and then by their commits in them.
+pub fn works_with(
+    a: &Analysis<'_>,
+    cx: &Context<'_>,
+    lasts: &Lasts,
+    id: AuthorId,
+    work: &[commitscape_metrics::Churn],
+) -> Vec<WorkedWith> {
+    let mut by: HashMap<AuthorId, (u32, u32)> = HashMap::new();
+    for w in work.iter().take(WORKS_WITH_FILES) {
+        for o in a.owners_of(w.file).into_iter().take(WORKS_WITH_OWNERS) {
+            if o.author != id {
+                let e = by.entry(o.author).or_default();
+                e.0 += 1;
+                e.1 += o.commits;
+            }
+        }
+    }
+    let index = a.index();
+    let mut out: Vec<WorkedWith> = by
+        .into_iter()
+        .map(|(p, (files, commits))| WorkedWith {
+            person: cx.person(index, p),
+            files,
+            commits,
+            state: Some(lasts.presence(p)),
+        })
+        .collect();
+    out.sort_by(|x, y| {
+        y.files
+            .cmp(&x.files)
+            .then(y.commits.cmp(&x.commits))
+            .then_with(|| x.person.name.cmp(&y.person.name))
+            .then(x.person.id.cmp(&y.person.id))
+    });
+    out.truncate(WORKS_WITH_LISTED);
+    out
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -854,7 +910,62 @@ impl Overview {
     }
 }
 
+/// The Mainline bits narrowed to one person's commits on it, so an answer of a Window counts only theirs. One more bit past the last commit keeps the Mainline known when they have none.
+pub fn person_bits(index: &Index, bits: &[u8], person: AuthorId) -> Vec<u8> {
+    let mainline = Mainline::of(bits);
+    let mut out: Vec<u8> = index
+        .commits
+        .iter()
+        .enumerate()
+        .map(|(at, c)| {
+            let b = bits.get(at).copied().unwrap_or(0);
+            if mainline.holds(at) && index.author_of(c) == Some(person) {
+                b | ON_MAINLINE
+            } else {
+                b & !ON_MAINLINE
+            }
+        })
+        .collect();
+    out.push(ON_MAINLINE);
+    out
+}
+
 impl Activity {
+    /// One person's Activity in a Window: every count over their Mainline commits only, and what is counted apart for leaving the default branch over their commits only. Never when they work: no week rhythm and no clocks.
+    pub fn of_person(
+        index: &Index,
+        bits: &[u8],
+        window: Window,
+        options: Options,
+        cx: &Context<'_>,
+        person: AuthorId,
+    ) -> Activity {
+        let narrowed = person_bits(index, bits, person);
+        let a = Analysis::on(index, &narrowed, window, options);
+        let mut out = Activity::of(&a, cx, &Shared::of(&a));
+        let full = Mainline::of(bits);
+        let start = window
+            .from
+            .map_or(0, |f| index.commits.partition_point(|c| c.time < f));
+        let end = index.commits.partition_point(|c| c.time <= window.to);
+        let off = index
+            .commits
+            .get(start..end.max(start))
+            .unwrap_or(&[])
+            .iter()
+            .enumerate()
+            .filter(|&(n, c)| {
+                !c.is_merge() && index.author_of(c) == Some(person) && !full.holds(start + n)
+            })
+            .count() as u32;
+        let on = out.days.iter().any(|d| d.iter().any(|&n| n > 0));
+        out.apart.off_mainline = off;
+        out.apart.off_mainline_people = u32::from(off > 0 && !on);
+        out.week = Vec::new();
+        out.offsets = Vec::new();
+        out
+    }
+
     pub fn of(a: &Analysis<'_>, cx: &Context<'_>, shared: &Shared) -> Activity {
         let index = a.index();
         let pulse = a.pulse(None);
@@ -976,9 +1087,9 @@ impl People {
     }
 }
 
-/// Each person's last default-branch commit up to the end of `a`'s Window, which is the anchor for the Report's Windows.
+/// Each person's last default-branch commit, authored or co-authored, up to the end of `a`'s Window, which is the anchor for the Report's Windows.
 pub fn lasts_of(a: &Analysis<'_>) -> Lasts {
-    Lasts::of(a.index(), a.mainline().bits(), a.window().to)
+    Lasts::with_co_authors(a.index(), a.mainline().bits(), a.window().to)
 }
 
 /// The `.mailmap` lines that would join suspected duplicates into the one of them with most commits.
@@ -1033,6 +1144,7 @@ fn row(
     PersonRow {
         person: cx.person(index, c.author),
         commits: c.commits,
+        co_authored: c.co_authored,
         active_days: c.active_days,
         first: c.first,
         last: c.last,
@@ -1053,6 +1165,7 @@ impl Person {
         let pulse = a.pulse(Some(id));
         let lasts = lasts_of(a);
         let bulk = crate::over_time::bulk_by_person(a);
+        let work = a.work_of(id);
         let row = shared
             .contributors
             .iter()
@@ -1079,6 +1192,7 @@ impl Person {
             },
             state: lasts.presence(id),
             last_commit: lasts.last(id),
+            co_authored: row.as_ref().map_or(0, |r| r.co_authored),
             row,
             addresses: if cx.emails {
                 index
@@ -1098,10 +1212,9 @@ impl Person {
             },
             first_day: pulse.first_day,
             days: pulse.days,
-            week: pulse.week.iter().map(|d| d.to_vec()).collect(),
             longest_streak: pulse.longest_streak.map(|s| s.days),
-            work: a
-                .work_of(id)
+            works_with: works_with(a, cx, &lasts, id, &work),
+            work: work
                 .iter()
                 .map(|w| PathCount {
                     path: index.paths.path_lossy(w.file),
@@ -1112,7 +1225,6 @@ impl Person {
             lists: Lists::new(),
             kinds: crate::story::kinds_of(&pulse.work, true),
             roles: crate::story::roles_of(a, id),
-            offset: crate::story::offset_of(a, id),
             habits: crate::story::habits(a, id),
             areas: shared
                 .ownership
@@ -1603,6 +1715,16 @@ mod types {
             crate::sections::responses::Responses::decl(&cfg),
             crate::sections::responses::IssueResponses::decl(&cfg),
             crate::sections::responses::PullResponses::decl(&cfg),
+            crate::sections::signals::Signals::decl(&cfg),
+            crate::sections::signals::SignalPart::decl(&cfg),
+            crate::sections::signals::SignalMissing::decl(&cfg),
+            crate::sections::signals::Scorecard::decl(&cfg),
+            crate::sections::signals::ScoreCheck::decl(&cfg),
+            crate::sections::signals::CommunityStandards::decl(&cfg),
+            crate::sections::signals::StandardFile::decl(&cfg),
+            crate::sections::signals::PackageDependents::decl(&cfg),
+            crate::sections::signals::GrowthLine::decl(&cfg),
+            crate::sections::signals::CountPoint::decl(&cfg),
             crate::sections::deps::Dependencies::decl(&cfg),
             crate::sections::deps::Dependency::decl(&cfg),
             crate::sections::deps::DepsGitHub::decl(&cfg),
@@ -1644,6 +1766,12 @@ mod types {
             crate::sections::risk::Concentration::decl(&cfg),
             crate::sections::risk::Knowledge::decl(&cfg),
             crate::sections::risk::RiskPerson::decl(&cfg),
+            crate::sections::risk::RiskPeople::decl(&cfg),
+            crate::sections::risk::components::FolderCoupledRow::decl(&cfg),
+            crate::sections::risk::trend::PairTrend::decl(&cfg),
+            crate::sections::risk::trend::PairDirection::decl(&cfg),
+            crate::sections::risk::person::LeftFolder::decl(&cfg),
+            crate::sections::risk::person::LeftFile::decl(&cfg),
             crate::sections::risk::person::PersonFolder::decl(&cfg),
             crate::sections::risk::person::PersonHotspot::decl(&cfg),
             crate::sections::risk::person::OnlyFile::decl(&cfg),
@@ -1675,6 +1803,9 @@ mod types {
             crate::sections::releases::RowArea::decl(&cfg),
             crate::sections::releases::NotePull::decl(&cfg),
             crate::sections::releases::Released::decl(&cfg),
+            crate::sections::releases::ReleaseCommits::decl(&cfg),
+            WorkedWith::decl(&cfg),
+            crate::sections::releases::ReleaseCommit::decl(&cfg),
             crate::sections::releases::HeldIn::decl(&cfg),
             crate::sections::companion::Companion::decl(&cfg),
             crate::sections::companion::Missing::decl(&cfg),

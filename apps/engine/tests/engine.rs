@@ -202,7 +202,7 @@ fn the_engine_service_writes_beside_the_packs_which_formats_it_reads() {
         &std::fs::read(dir.path().join("engine/formats.json")).expect("written"),
     )
     .expect("JSON");
-    assert_eq!(marker["pack_formats"], serde_json::json!([2, 3, 4]));
+    assert_eq!(marker["pack_formats"], serde_json::json!([2, 3, 4, 5]));
     assert_eq!(marker["version"], env!("CARGO_PKG_VERSION"));
     assert!(marker["at"].as_u64().unwrap_or(0) > 1_700_000_000);
 }
@@ -213,7 +213,7 @@ async fn health_is_open_and_everything_else_needs_the_token() {
     let (status, health) = call(&s.app, "/healthz", None, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(health["ok"], true);
-    assert_eq!(health["pack_formats"], json!([2, 3, 4]));
+    assert_eq!(health["pack_formats"], json!([2, 3, 4, 5]));
     let body = json!({ "pack": ROCKET, "path": "/api/overview" });
     let (status, error) = call(&s.app, "/v1/answer", None, Some(body.clone())).await;
     assert_eq!(
@@ -719,6 +719,16 @@ async fn commits_are_searched_by_their_words_in_the_engine_as_the_commit_list_se
         json!([newest_first[1]])
     );
     assert_eq!(search(json!({ "q": "ada" })).await["total"], 2);
+    let newest = newest_first[0].as_str().unwrap_or_default().to_string();
+    assert_eq!(search(json!({ "q": &newest[..7] })).await["total"], 3);
+    assert_eq!(
+        search(json!({ "q": &newest[..9] })).await["shas"],
+        json!([newest_first[0]])
+    );
+    assert_eq!(
+        search(json!({ "q": format!("{} ada", &newest[..12]) })).await["shas"],
+        json!([newest_first[0]])
+    );
     assert_eq!(
         search(json!({ "q": "ada", "merges": 0, "since": (DAY0 + DAY) / DAY })).await["shas"],
         json!([newest_first[0]])

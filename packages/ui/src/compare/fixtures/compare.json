@@ -218,7 +218,9 @@
      ],
      "other_commits": 10,
      "personal_commits": 50,
-     "lead": "acme.example"
+     "lead": "acme.example",
+     "elephant": 1,
+     "elephant_left_out": 0.278
     },
     "/api/responses?": {
      "read_at": 1764547200,
@@ -430,7 +432,9 @@
      "domains": [],
      "other_commits": 2,
      "personal_commits": 10,
-     "lead": null
+     "lead": null,
+     "elephant": null,
+     "elephant_left_out": 1
     },
     "/api/responses?": null
    }

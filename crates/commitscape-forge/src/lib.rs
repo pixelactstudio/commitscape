@@ -9,6 +9,7 @@ pub mod manifests;
 pub mod osv;
 pub mod owners;
 pub mod registry;
+pub mod signals;
 
 pub use client::GitHubClient;
 

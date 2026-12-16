@@ -4,6 +4,7 @@ import {
   isGathering,
   key,
   worthALook,
+  type Affiliation,
   type Dependencies,
   type Finding,
   type Holder,
@@ -33,6 +34,7 @@ const VITALS_KEY = key("/api/vitals", {});
 const PEOPLE_KEY = key("/api/people", { window: "90d" });
 const YEAR_PEOPLE_KEY = key("/api/people", { window: "1y" });
 const DEPS_KEY = key("/api/deps", {});
+const AFFILIATION_KEY = key("/api/affiliation", {});
 
 export const SIGN_IN_AGAIN = "Sign in again so commitscape can ask GitHub with your account.";
 
@@ -206,12 +208,19 @@ async function rowOf(deps: Deps, viewer: Viewer, repo: Listed, built: boolean): 
   };
   if (!built) return { row, worth: null };
   try {
-    const [vitals, people] = await Promise.all([
+    const [vitals, people, affiliation] = await Promise.all([
       reportEntry(deps, viewer, owner, name, VITALS_KEY, false),
       reportEntry(deps, viewer, owner, name, PEOPLE_KEY, false),
+      reportEntry(deps, viewer, owner, name, AFFILIATION_KEY, false).catch(() => null),
     ]);
     const v = (vitals as Vitals | null) ?? null;
-    const read = { ...row, vitals: v, people: peopleOf(people) };
+    const elephant = (affiliation as Partial<Affiliation> | null)?.elephant;
+    const read = {
+      ...row,
+      vitals: v,
+      people: peopleOf(people),
+      ...(typeof elephant === "number" ? { elephant } : {}),
+    };
     if (!v) return { row: read, worth: null };
     const [year, packages] = await Promise.all([
       v.bus_factor === 1

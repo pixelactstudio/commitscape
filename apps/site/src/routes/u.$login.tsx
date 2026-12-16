@@ -39,7 +39,6 @@ import { Section as Part } from "#/components/Boundary";
 import { YouSpace } from "#/components/YouSpace";
 import { YouWindow } from "#/components/YouWindow";
 import { useYouSpan, youSearch, type YouSpan } from "#/lib/you-span";
-import { CommitClock } from "#/components/you/Clock";
 import { beforeIn, daysIn, nextAchievements } from "#/components/you/days";
 import { startBuild } from "#/functions/repos";
 import {
@@ -200,15 +199,6 @@ function Person({ identity, self }: { identity: Identity; self: boolean }) {
         </Part>
       </Section>
       <Section last>
-        <Col w={560}>
-          <SecHead
-            title={`When ${w.they} commit`}
-            sub={`${self ? "Your" : "Their"} newest commits, on each commit's own clock.`}
-          />
-          <Part fallback={<SkelBars n={24} h={170} />}>
-            <Clock login={login} />
-          </Part>
-        </Col>
         <Col>
           <SecHead
             title="Languages"
@@ -385,8 +375,15 @@ function MonthByMonth({ login, span, w }: { login: string; span: YouSpan; w: Wor
     }
     return { at, value: m.contributions, past };
   });
+  const unread = figuresQuery.isError || !!figures?.failed;
   const value = (n: number | null | undefined) =>
-    n === null || n === undefined ? "–" : grouped(n);
+    n !== null && n !== undefined ? (
+      grouped(n)
+    ) : unread ? (
+      <span className="t-small text-ink-3">Not read</span>
+    ) : (
+      <Skel w={36} h={14} />
+    );
   const pw = profile.privateWork;
   return (
     <Section className="lg:items-stretch">
@@ -405,7 +402,14 @@ function MonthByMonth({ login, span, w }: { login: string; span: YouSpan; w: Wor
           },
           {
             label: "Surviving Lines",
-            value: engine?.surviving != null ? compact(engine.surviving) : "–",
+            value:
+              engine?.surviving != null ? (
+                compact(engine.surviving)
+              ) : engine === undefined && !engineAnswer.isError ? (
+                <Skel w={36} h={14} />
+              ) : (
+                <span className="t-small text-ink-3">Not counted</span>
+              ),
             explain: `Lines of ${w.their} at the heads of the repositories commitscape has read, that blame still gives to ${w.them}.`,
           },
         ]}
@@ -807,11 +811,6 @@ function StandingWords({ owner, name, login }: { owner: string; name: string; lo
       <span className={top ? "text-brand-600" : "text-ink-3"}> of {grouped(p.of)}</span>
     </span>
   );
-}
-
-function Clock({ login }: { login: string }) {
-  const { data: profile } = useSuspenseQuery(fullProfileQuery(login));
-  return <CommitClock clock={profile.clock} failed={profile.read.complete && !profile.clock} />;
 }
 
 const LANGS_SHOWN = 6;

@@ -20,7 +20,9 @@ import { useLazyData } from "../data";
 import { gitKey, useGit } from "../git/source";
 import { date, grouped, many } from "../format";
 import type { Go } from "../route";
+import { EntityLink, PersonLink } from "../kit/link";
 import { Avatar, Badge, Fact, FileCell, Legend, Presence } from "../sheet/atoms";
+import * as to from "../to";
 import { MoreLink, Segmented } from "../sheet/controls";
 import { Col, Columns, Hero, Ledger, RuleH, Rows, SecHead, Section } from "../sheet/layout";
 import { SectionState, Skel, SkelBars, SkelLedger, SkelRows } from "../sheet/states";
@@ -521,10 +523,11 @@ function BranchTable({
                           {r.b.name}
                         </a>
                         <span className="truncate t-small text-ink-3">
-                          {r.b.author},{" "}
-                          {r.b.baseAt > 0
-                            ? `forked ${shortDay(r.b.baseAt)}`
-                            : `last commit ${shortDay(r.b.at)}`}
+                          <PersonLink login={r.b.login}>{r.b.author}</PersonLink>,{" "}
+                          {r.b.baseAt > 0 ? `forked ${shortDay(r.b.baseAt)}, ` : ""}
+                          <EntityLink to={to.commit(r.b.sha)} title={r.b.subject}>
+                            last commit {shortDay(r.b.at)}
+                          </EntityLink>
                         </span>
                       </span>
                     </span>
@@ -656,7 +659,7 @@ function Conflicts({
             {shown.map((f) => (
               <div key={f.path} className="flex min-h-[57px] items-center gap-3 px-2 py-2">
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <FileCell path={f.path} />
+                  <FileCell path={f.path} to={to.file(f.path)} />
                   <span className="ps-6 t-small text-ink-3 [overflow-wrap:anywhere]">
                     {f.branches.join(", ")}
                   </span>
@@ -672,7 +675,9 @@ function Conflicts({
                   {f.holder && (
                     <>
                       <Avatar login={f.holder.login} name={f.holder.name} size={20} />
-                      <span className="truncate t-body text-ink">{f.holder.name}</span>
+                      <PersonLink login={f.holder.login} className="truncate t-body text-ink">
+                        {f.holder.name}
+                      </PersonLink>
                     </>
                   )}
                 </span>

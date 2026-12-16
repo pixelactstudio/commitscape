@@ -1,5 +1,5 @@
 import { useState, type ComponentType, type ReactNode } from "react";
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import {
   Award,
@@ -11,6 +11,8 @@ import {
   GitPullRequestArrow,
   Hash,
   MessageSquareWarning,
+  Pin,
+  PinOff,
   ShieldAlert,
   Star,
   Tag,
@@ -24,6 +26,7 @@ import { PRODUCT, type Profile } from "@commitscape/data";
 import { compact, grouped } from "@commitscape/ui";
 import {
   Badge,
+  Button,
   Cell,
   Col,
   Delta,
@@ -47,6 +50,7 @@ import {
   Tr,
 } from "@commitscape/ui/sheet";
 import { Section as Part } from "#/components/Boundary";
+import { setPinned } from "#/functions/dashboard";
 import { useHydrated } from "#/lib/hydrated";
 import { YouSpace } from "#/components/YouSpace";
 import { YouWindow } from "#/components/YouWindow";
@@ -141,6 +145,15 @@ function Home() {
             <WhatChanged login={login} />
           </Part>
         </Col>
+      </Section>
+      <Section className="lg:flex-col! lg:gap-4!">
+        <SecHead
+          title="Your repositories"
+          sub="Pinned, connected through the GitHub App, opened, or committed to."
+        />
+        <Part fallback={<SkelRows n={4} avatar={false} />}>
+          <YourRepositories />
+        </Part>
       </Section>
       {login && (
         <Section className="lg:flex-col! lg:gap-4!">
@@ -437,6 +450,89 @@ function NeedsYou() {
   );
 }
 
+const SOURCE = {
+  installed: "connected",
+  viewed: "opened",
+  committed: "committed to",
+  pinned: "pinned",
+} as const;
+
+const BUILD: Record<string, string> = {
+  queued: "Build waiting",
+  running: "Building",
+  failed: "Last Build failed",
+};
+
+const REPOS_SHOWN = 8;
+
+function YourRepositories() {
+  const { data } = useSuspenseQuery(dashboardQuery());
+  const queryClient = useQueryClient();
+  const [all, setAll] = useState(false);
+  const pin = useMutation({
+    mutationFn: (r: { owner: string; name: string; pinned: boolean }) =>
+      setPinned({ data: { owner: r.owner, repo: r.name, pinned: r.pinned } }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: dashboardQuery().queryKey });
+      void queryClient.invalidateQueries({ queryKey: ["my-repositories"] });
+    },
+  });
+  const repos = data.repositories;
+  if (repos.length === 0)
+    return (
+      <SectionState
+        title="No repositories yet"
+        text="Open a repository's Report, or connect repositories through the GitHub App, and it lists here."
+        minHeight={120}
+      />
+    );
+  const shown = all ? repos : repos.slice(0, REPOS_SHOWN);
+  return (
+    <div className="flex flex-col">
+      <Rows label="Your repositories">
+        {shown.map((r) => (
+          <Tr key={r.id} small>
+            <Cell grow className="min-w-0 gap-2">
+              <a href={`/gh/${r.owner}/${r.name}`} className="truncate t-body-m text-ink">
+                {r.owner}/{r.name}
+              </a>
+              <span className="truncate t-small text-ink-3">
+                {r.sources.map((x) => SOURCE[x]).join(", ")}
+              </span>
+            </Cell>
+            <Cell w={140} className="t-small text-ink-3">
+              {r.building
+                ? BUILD.running
+                : r.build && BUILD[r.build]
+                  ? BUILD[r.build]
+                  : r.builtAt
+                    ? `Read ${new Date(r.builtAt * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`
+                    : "Not read yet"}
+            </Cell>
+            <Cell w={26}>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={r.pinned ? PinOff : Pin}
+                label={r.pinned ? `Unpin ${r.owner}/${r.name}` : `Pin ${r.owner}/${r.name}`}
+                disabled={pin.isPending}
+                onClick={() => pin.mutate({ owner: r.owner, name: r.name, pinned: !r.pinned })}
+              />
+            </Cell>
+          </Tr>
+        ))}
+      </Rows>
+      {repos.length > REPOS_SHOWN && (
+        <div className="flex h-9 items-center border-t border-rule px-2">
+          <MoreLink onClick={() => setAll((a) => !a)}>
+            {all ? "Show fewer" : `${repos.length - REPOS_SHOWN} more`}
+          </MoreLink>
+        </div>
+      )}
+    </div>
+  );
+}
+
 type Event = Awaited<
   ReturnType<ReturnType<typeof dashboardQuery>["queryFn"] & {}>
 >["events"][number];
@@ -445,8 +541,10 @@ const EVENT: Record<string, { icon: Icon; verb: string; object?: (e: Event) => s
   push: {
     icon: Upload,
     verb: "pushed",
-    object: (e) => `${grouped(e.count ?? 1)} ${e.count === 1 ? "commit" : "commits"}`,
+    object: (e) =>
+      e.count ? `${grouped(e.count)} ${e.count === 1 ? "commit" : "commits"}` : "a new head",
   },
+  first_commit: { icon: UserRound, verb: "made their first commit" },
   pr_opened: { icon: GitPullRequest, verb: "opened", object: (e) => e.title },
   pr_reopened: { icon: GitPullRequest, verb: "reopened", object: (e) => e.title },
   pr_merged: { icon: GitMerge, verb: "merged", object: (e) => e.title },
@@ -532,14 +630,24 @@ function WhatChanged({ login }: { login: string | null }) {
       />
       {events.length === 0 ? (
         <SectionState
-          title={data.repositories.length === 0 ? "No repositories connected yet" : "Nothing yet"}
+          title={
+            data.reason
+              ? "Your repositories could not be listed"
+              : data.repositories.length === 0
+                ? "No repositories connected yet"
+                : "Nothing yet"
+          }
           text={
-            data.repositories.length === 0
-              ? "Connect repositories through commitscape's GitHub App and what happens in them shows here."
-              : "Pushes, pull requests, reviews and releases show here as GitHub tells us."
+            data.reason === "token_lost"
+              ? "GitHub no longer accepts your sign-in. Sign in again to list them."
+              : data.reason === "github"
+                ? "GitHub did not answer. Try again in a few minutes."
+                : data.repositories.length === 0
+                  ? "Connect repositories through commitscape's GitHub App and what happens in them shows here."
+                  : "Pushes, pull requests, reviews and releases show here as GitHub tells us."
           }
           action={
-            data.repositories.length === 0 && data.install
+            !data.reason && data.repositories.length === 0 && data.install
               ? { label: "Connect repositories", href: data.install }
               : undefined
           }
@@ -606,7 +714,16 @@ const PARTNERS = 5;
 
 function Partners({ login }: { login: string }) {
   const { data: profile } = useSuspenseQuery(profileQuery(login));
-  return <PartnerRows partners={profile.partners} you />;
+  const sampled = profile.read.reviewed;
+  return (
+    <div className="flex flex-col gap-3">
+      <PartnerRows partners={profile.partners} you />
+      <p className="m-0 t-small text-ink-3">
+        A sample: up to 50 of your reviews in each repository each year
+        {sampled ? `, and the reviews on your last ${grouped(sampled)} pull requests` : ""}.
+      </p>
+    </div>
+  );
 }
 
 /** Review partners: whose pull requests a person reviewed, and who reviewed theirs, each on a Meter. */

@@ -30,6 +30,7 @@ pub struct RawCommit<'a> {
     pub kind: CommitKind,
     pub subject: &'a str,
     pub parent_count: usize,
+    pub co_authors: &'a [(&'a [u8], &'a [u8])],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -15,7 +15,7 @@ import {
 } from "./pulls";
 import { fakeGitHub, signedIn, testDeps, viewer } from "#/test/deps";
 
-const { pullRequests, pullReviews, repoGit, repositories, session, user } = schema;
+const { pullCloses, pullRequests, pullReviews, repoGit, repositories, session, user } = schema;
 
 async function stored() {
   const deps = await testDeps();
@@ -107,6 +107,14 @@ describe("the pull requests list", () => {
       (await listPulls(deps, viewer(), "acme", "rocket", { q: "100%" })).rows.map((r) => r.number),
     ).toEqual([4]);
     expect((await listPulls(deps, viewer(), "acme", "rocket", { q: "%" })).total).toBe(1);
+    expect(
+      (
+        await listPulls(deps, viewer(), "acme", "rocket", { reviewer: "CY", state: "all" })
+      ).rows.map((r) => r.number),
+    ).toEqual([2]);
+    expect(
+      (await listPulls(deps, viewer(), "acme", "rocket", { reviewer: "bob", state: "all" })).total,
+    ).toBe(0);
   });
 
   test("sorts merged ones by when they were merged, closed ones by when they closed, and narrows by label, base, draft and number", async () => {
@@ -400,6 +408,32 @@ describe("one pull request", () => {
       "That is not a pull request's number.",
       {},
     ]);
+  });
+});
+
+describe("what a pull request closes and its checks", () => {
+  test("lists the issues it closes and its head commit's checks", async () => {
+    const deps = await stored();
+    await deps.db
+      .update(pullRequests)
+      .set({ checks: "success", headSha: "c".repeat(40) })
+      .where(eq(pullRequests.number, 1));
+    await deps.db.insert(pullCloses).values([
+      { repoId: "acme/rocket", number: 1, issue: 9, title: "Launch fails", state: "closed" },
+      { repoId: "acme/rocket", number: 1, issue: 7, title: "Fuel", state: "open" },
+    ]);
+    expect(await pullHeader(deps, viewer(), "acme", "rocket", 1)).toMatchObject({
+      closes: [
+        { issue: 7, title: "Fuel", state: "open" },
+        { issue: 9, title: "Launch fails", state: "closed" },
+      ],
+      checks: "success",
+      headSha: "c".repeat(40),
+    });
+    expect(await pullHeader(deps, viewer(), "acme", "rocket", 2)).toMatchObject({
+      closes: [],
+      checks: null,
+    });
   });
 });
 

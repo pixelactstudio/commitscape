@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
+import { pullCycle } from "#/server/pull-cycle";
 import { pullInsight } from "#/server/pull-insight";
 import { pullStats } from "#/server/pull-stats";
 import {
@@ -27,6 +28,7 @@ export const getPulls = createServerFn({ method: "GET" })
     repo.extend({
       state: z.enum(["open", "merged", "closed", "all"]).optional(),
       author: z.string().max(60).optional(),
+      reviewer: z.string().max(60).optional(),
       q: z.string().max(200).optional(),
       page: z.number().int().min(1).max(10_000).optional(),
       label: z.string().min(1).max(100).optional(),
@@ -85,3 +87,8 @@ export const getPullConversation = createServerFn({ method: "GET" })
 export const getPullWaiting = createServerFn({ method: "GET" })
   .validator(repo)
   .handler(({ data }) => pullWaiting(deps(), viewerOf(getRequest()), data.owner, data.repo));
+
+/** How long merged pull requests spent in each stage, from first commit to merge, over the Window and per month. */
+export const getPullCycle = createServerFn({ method: "GET" })
+  .validator(repo.extend(span))
+  .handler(({ data }) => pullCycle(deps(), viewerOf(getRequest()), data.owner, data.repo, data));

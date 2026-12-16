@@ -123,7 +123,7 @@ export function useLookupSource(me: string | null): SearchSource<Item> {
             label: p.login,
             auxiliaryData: {
               group: "People on GitHub",
-              to: `/u/${p.login}`,
+              to: p.organization ? `/org/${p.login}` : `/u/${p.login}`,
               hint: p.organization ? "Organization" : "Profile",
               face: p.login,
               icon: "person",

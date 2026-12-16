@@ -316,6 +316,7 @@ type Row = {
   lowerWins: boolean;
   winner: Side | "tie" | null;
   format: (n: number) => string;
+  reading: boolean;
 };
 
 const formatOf = (view: string, a: number | null, b: number | null): ((n: number) => string) => {
@@ -324,7 +325,7 @@ const formatOf = (view: string, a: number | null, b: number | null): ((n: number
   return Math.max(a ?? 0, b ?? 0) >= 10_000 ? compact : grouped;
 };
 
-function rowsOf(v: VersusFull, mode: "window" | "all", span: VersusSpan): Row[] {
+function rowsOf(v: VersusFull, mode: "window" | "all", span: VersusSpan, reading: boolean): Row[] {
   const wa = span !== "all" ? v.people.a.windows?.[span] : undefined;
   const wb = span !== "all" ? v.people.b.windows?.[span] : undefined;
   const list = mode === "window" && wa && wb ? windowRows(wa, wb) : v.rows;
@@ -336,6 +337,7 @@ function rowsOf(v: VersusFull, mode: "window" | "all", span: VersusSpan): Row[] 
     lowerWins: r.view === "hoursToMerge",
     winner: winnerOf({ a: r.a, b: r.b, lowerWins: r.view === "hoursToMerge", winner: r.winner }),
     format: formatOf(r.view, r.a, r.b),
+    reading,
   }));
 }
 
@@ -367,7 +369,15 @@ function Figure({ r, side }: { r: Row; side: Side }) {
         lead ? "t-figure-m text-ink" : "t-body text-ink-2",
       )}
     >
-      {n === null ? <span title="not known">–</span> : r.format(n)}
+      {n === null ? (
+        r.reading ? (
+          <span className="t-small text-ink-3">Reading</span>
+        ) : (
+          <span title="not known">–</span>
+        )
+      ) : (
+        r.format(n)
+      )}
     </span>
   );
 }
@@ -397,12 +407,20 @@ function ViewRow({ r }: { r: Row }) {
   );
 }
 
-/** Each view with its winner and never a total: the Window's own views, or everything GitHub and the read repositories show of them. */
-export function ViewByView({ v, span }: { v: VersusFull; span: VersusSpan }) {
+/** Each view with its winner and never a total: the Window's own views, or everything GitHub and the read repositories show of them; `reading` says a missing number is still on its way. */
+export function ViewByView({
+  v,
+  span,
+  reading = false,
+}: {
+  v: VersusFull;
+  span: VersusSpan;
+  reading?: boolean;
+}) {
   const windowed = span !== "all" && !!v.people.a.windows && !!v.people.b.windows;
   const [chosen, setChosen] = useState<"window" | "all">("window");
   const mode = windowed ? chosen : "all";
-  const rows = rowsOf(v, mode, span);
+  const rows = rowsOf(v, mode, span, reading);
   const { a, b } = v.people;
   const sub =
     mode === "window"

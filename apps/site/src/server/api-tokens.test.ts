@@ -4,6 +4,9 @@ import { testDb, testDeps, viewer } from "#/test/deps";
 import {
   apiViewer,
   bearerOf,
+  feedHolderOf,
+  feedKeyOf,
+  feedQueryOf,
   holderOf,
   isTokenSession,
   listTokens,
@@ -110,5 +113,30 @@ describe("personal API tokens", () => {
     expect(await canSee(deps, s?.id ?? "", "ghu_alice", "acme", "vault", 7)).toBe(true);
     expect(seen).toEqual(["Bearer ghu_alice"]);
     expect(await deps.db.select().from(schema.access)).toEqual([]);
+  });
+});
+
+describe("feed addresses", () => {
+  test("open one repository's feed only, are made once per person, and stop with their token", async () => {
+    const db = await testDb();
+    await person(db);
+    const query = await feedQueryOf(db, "u1", "Acme", "Rocket");
+    expect(await feedQueryOf(db, "u1", "Acme", "Rocket")).toBe(query);
+    expect(await listTokens(db, "u1")).toHaveLength(1);
+    const params = new URLSearchParams(query);
+    const shown = params.get("t") ?? "";
+    const key = params.get("key") ?? "";
+    const [row] = await db.select().from(schema.apiTokens);
+    expect(key).toBe(feedKeyOf(row?.hash ?? "", "acme", "rocket"));
+    expect(query).not.toContain(row?.hash ?? "-");
+    expect(await feedHolderOf(db, shown, key, "acme", "rocket")).toEqual({
+      tokenId: row?.id,
+      userId: "u1",
+    });
+    expect(await feedHolderOf(db, shown, key, "acme", "other")).toBeNull();
+    expect(await feedHolderOf(db, shown, `${key}x`, "acme", "rocket")).toBeNull();
+    expect(await feedHolderOf(db, "csp_short", key, "acme", "rocket")).toBeNull();
+    await revokeToken(db, "u1", row?.id ?? "");
+    expect(await feedHolderOf(db, shown, key, "acme", "rocket")).toBeNull();
   });
 });

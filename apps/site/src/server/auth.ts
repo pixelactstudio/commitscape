@@ -21,7 +21,7 @@ export const auth = createAuth({
   },
 });
 
-/** A person's GitHub user token, refreshed when it has expired. */
+/** A person's GitHub user token, refreshed when it has expired or GitHub no longer takes it; null when GitHub takes none of theirs. */
 export function githubTokenOf(userId: string, headers?: Headers): Promise<string | null> {
-  return userTokenOf(auth, db(), userId, headers);
+  return userTokenOf(auth, db(), userId, headers, siteGitHub());
 }

@@ -60,6 +60,7 @@ test("all time reads the Profile's totals; a shorter span asks GitHub for exactl
     prsMerged: 2,
     days: 30,
     read: "github",
+    failed: null,
   });
   expect(String(asked.q)).toContain("is:merged author:alice merged:");
   const silent = await youWindowOf(profile, "30d", null);
@@ -68,5 +69,25 @@ test("all time reads the Profile's totals; a shorter span asks GitHub for exactl
     reviews: null,
     prsMerged: null,
     contributions: 15,
+    failed: "token_lost",
   });
+});
+
+test("a refused token and a failing GitHub each say so, never as zero", async () => {
+  const answering = (status: number) =>
+    (async () => new Response("{}", { status })) as unknown as typeof fetch;
+  const gh = (status: number) => ({
+    api: "http://github.test",
+    token: "t",
+    fetcher: answering(status),
+  });
+  expect(await youWindowOf(profile, "30d", gh(401))).toMatchObject({
+    commits: null,
+    failed: "token_lost",
+  });
+  expect(await youWindowOf(profile, "30d", gh(502))).toMatchObject({
+    commits: null,
+    failed: "github",
+  });
+  expect((await youWindowOf(profile, "all", null)).failed).toBeNull();
 });

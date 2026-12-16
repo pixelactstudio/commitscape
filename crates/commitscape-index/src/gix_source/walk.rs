@@ -34,6 +34,7 @@ struct Walked {
     subject: Box<str>,
     tree: ObjectId,
     parents: Vec<ObjectId>,
+    co_authors: Vec<usize>,
 }
 
 type BatchResult = Result<Vec<Vec<Changed>>, GixError>;
@@ -122,6 +123,10 @@ fn walk_in(
                     subject: message::subject_of(commit.message).into_boxed_str(),
                     tree: commit.tree(),
                     parents: commit.parents().collect(),
+                    co_authors: message::co_authors_of(commit.message)
+                        .iter()
+                        .map(|(n, e)| signatures.of(n, e))
+                        .collect(),
                 });
             }
             Ok(())
@@ -247,6 +252,12 @@ fn deliver(
                         .get(w.signature)
                         .map(|(n, e)| (n.as_slice(), e.as_slice()))
                         .unwrap_or((&[], &[]));
+                    let co_authors: Vec<(&[u8], &[u8])> = w
+                        .co_authors
+                        .iter()
+                        .filter_map(|&i| signatures.get(i))
+                        .map(|(n, e)| (n.as_slice(), e.as_slice()))
+                        .collect();
                     let id = match GixRepo::to_oid(w.id.as_ref()) {
                         Ok(id) => id,
                         Err(e) => {
@@ -264,6 +275,7 @@ fn deliver(
                         kind: w.kind,
                         subject: &w.subject,
                         parent_count: w.parents.len(),
+                        co_authors: &co_authors,
                     };
                     stats.commits_visited += 1;
                     *done += 1;

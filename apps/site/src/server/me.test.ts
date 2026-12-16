@@ -73,7 +73,10 @@ describe("mine", () => {
       db: await testDb(),
       github: { api: "http://github.test", fetcher: github(401).fetcher },
     };
-    await expect(mine(deps, "u1", person, "ghu_old")).rejects.toMatchObject({ status: 401 });
+    await expect(mine(deps, "u1", person, "ghu_old")).rejects.toMatchObject({
+      status: 401,
+      detail: { reason: "token_lost" },
+    });
   });
 
   test("a person whose username is not known yet is still listed", async () => {

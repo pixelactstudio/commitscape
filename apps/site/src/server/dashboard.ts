@@ -1,11 +1,13 @@
 import "@tanstack/react-start/server-only";
-import { desc, inArray } from "drizzle-orm";
-import { schema } from "@commitscape/server";
+import { and, desc, eq, gt, inArray, or, sql } from "drizzle-orm";
+import { now, schema, type Db } from "@commitscape/server";
 import { apiOf, type GitHubDeps } from "./github";
 import type { Mine } from "./me";
 import { privateReposOf, type PrivateRepo } from "./private-work";
 
-const { builds, repoEvents, repositories } = schema;
+const { builds, repoEvents, repoPeople, repositories, userRepositories } = schema;
+
+export type RepoSource = "installed" | "viewed" | "committed" | "pinned";
 
 export type DashboardRepo = {
   id: string;
@@ -15,7 +17,11 @@ export type DashboardRepo = {
   stars: number | null;
   builtAt: number | null;
   building: boolean;
+  build: string | null;
   account: string;
+  sources: RepoSource[];
+  pinned: boolean;
+  viewedAt: number | null;
 };
 export type DashboardEvent = {
   id: string;
@@ -59,28 +65,164 @@ export async function allowanceOf(deps: GitHubDeps, token: string): Promise<Allo
   return resources ? { core: of(resources.core), graphql: of(resources.graphql) } : null;
 }
 
-/** A signed-in person's dashboard: the repositories they connected and how each is read, what happened in them lately, their private work and what it shows, and their GitHub allowance. */
+const LISTED_MAX = 200;
+const VIEW_EVERY = 3600;
+const BUILDS_FOR = 30 * 86_400;
+const VIEW_KEPT = 10_000;
+const seen = new Map<string, number>();
+
+/** Notes that a signed-in person opened a repository's Report, at most once an hour per repository. */
+export async function sawRepository(db: Db, userId: string, repoId: string): Promise<void> {
+  const at = now();
+  const key = `${userId}:${repoId}`;
+  if ((seen.get(key) ?? 0) >= at - VIEW_EVERY) return;
+  if (seen.size >= VIEW_KEPT) seen.clear();
+  seen.set(key, at);
+  await db
+    .insert(userRepositories)
+    .values({ userId, repoId, viewedAt: at })
+    .onConflictDoUpdate({
+      target: [userRepositories.userId, userRepositories.repoId],
+      set: { viewedAt: at },
+    });
+}
+
+/** Pins or unpins a repository for a signed-in person; a pin stays with their account across sign-ins. */
+export async function pinRepository(
+  db: Db,
+  userId: string,
+  repoId: string,
+  pinned: boolean,
+): Promise<void> {
+  const at = pinned ? now() : null;
+  await db
+    .insert(userRepositories)
+    .values({ userId, repoId, pinned, pinnedAt: at })
+    .onConflictDoUpdate({
+      target: [userRepositories.userId, userRepositories.repoId],
+      set: { pinned, pinnedAt: at },
+    });
+}
+
+/** Every repository a signed-in person can open: those connected through the GitHub App, those whose Report they opened, public ones with a Report they committed to, and those they pinned; each with where it comes from and its Build state, pinned first, then the most recently read. */
+export async function repositoriesOf(
+  db: Db,
+  mine: Mine,
+  userId: string | null,
+): Promise<DashboardRepo[]> {
+  const login = mine.user.login?.toLowerCase() ?? null;
+  const sources = new Map<
+    string,
+    { sources: Set<RepoSource>; account: string; private?: boolean }
+  >();
+  const add = (id: string, source: RepoSource, account: string, priv?: boolean) => {
+    const at = sources.get(id) ?? { sources: new Set(), account };
+    at.sources.add(source);
+    if (priv !== undefined) at.private = priv;
+    sources.set(id, at);
+  };
+  for (const i of mine.installations)
+    for (const r of i.repositories) add(r.name.toLowerCase(), "installed", i.account, r.private);
+  const [kept, committed] = await Promise.all([
+    userId
+      ? db
+          .select()
+          .from(userRepositories)
+          .where(eq(userRepositories.userId, userId))
+          .orderBy(desc(userRepositories.pinned), desc(userRepositories.viewedAt))
+          .limit(LISTED_MAX)
+      : [],
+    login
+      ? db
+          .select({ id: repositories.id, owner: repositories.owner })
+          .from(repoPeople)
+          .innerJoin(
+            repositories,
+            and(
+              eq(repositories.id, repoPeople.repoId),
+              eq(repositories.reportKey, repoPeople.reportKey),
+            ),
+          )
+          .where(and(sql`lower(${repoPeople.login}) = ${login}`, eq(repositories.isPrivate, false)))
+          .limit(LISTED_MAX)
+      : [],
+  ]);
+  const owner = (id: string) => id.split("/")[0] ?? "";
+  for (const k of kept) {
+    if (k.viewedAt !== null) add(k.repoId, "viewed", owner(k.repoId));
+    if (k.pinned) add(k.repoId, "pinned", owner(k.repoId));
+  }
+  for (const c of committed) add(c.id, "committed", c.owner);
+  const ids = [...sources.keys()];
+  if (ids.length === 0) return [];
+  const [rows, runs] = await Promise.all([
+    db.select().from(repositories).where(inArray(repositories.id, ids)),
+    db
+      .select({ repoId: builds.repoId, state: builds.state, requestedAt: builds.requestedAt })
+      .from(builds)
+      .where(
+        and(
+          inArray(builds.repoId, ids),
+          or(
+            inArray(builds.state, ["queued", "running"]),
+            gt(builds.requestedAt, now() - BUILDS_FOR),
+          ),
+        ),
+      ),
+  ]);
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const last = new Map<string, { state: string; requestedAt: number }>();
+  for (const b of runs) {
+    const was = last.get(b.repoId);
+    if (!was || b.requestedAt > was.requestedAt) last.set(b.repoId, b);
+  }
+  const building = new Set(
+    runs.filter((b) => b.state === "queued" || b.state === "running").map((b) => b.repoId),
+  );
+  const viewed = new Map(kept.map((k) => [k.repoId, k.viewedAt]));
+  return ids
+    .flatMap((id) => {
+      const s = sources.get(id)!;
+      const row = byId.get(id);
+      if (!row && !s.sources.has("installed")) return [];
+      const [o = "", n = ""] = id.split("/");
+      return [
+        {
+          id,
+          owner: row?.owner ?? o,
+          name: row?.name ?? n,
+          private: s.private ?? row?.isPrivate ?? false,
+          stars: row?.stars ?? null,
+          builtAt: row?.reportAt ?? null,
+          building: building.has(id),
+          build: last.get(id)?.state ?? null,
+          account: s.account,
+          sources: (["installed", "viewed", "committed", "pinned"] as const).filter((x) =>
+            s.sources.has(x),
+          ),
+          pinned: s.sources.has("pinned"),
+          viewedAt: viewed.get(id) ?? null,
+        },
+      ];
+    })
+    .sort(
+      (a, b) =>
+        Number(b.pinned) - Number(a.pinned) ||
+        (b.builtAt ?? 0) - (a.builtAt ?? 0) ||
+        a.id.localeCompare(b.id),
+    );
+}
+
+/** A signed-in person's dashboard: every repository they can open and how each is read, what happened in them lately, their private work and what it shows, and their GitHub allowance. */
 export async function dashboardOf(
   deps: GitHubDeps,
   mine: Mine,
   token: string | null,
+  userId: string | null = null,
 ): Promise<Dashboard> {
-  const listed = mine.installations.flatMap((i) =>
-    i.repositories.map((r) => ({
-      id: r.name.toLowerCase(),
-      private: r.private,
-      account: i.account,
-    })),
-  );
-  const ids = listed.map((r) => r.id);
-  const [rows, open, events, privateWork, allowance] = await Promise.all([
-    ids.length > 0 ? deps.db.select().from(repositories).where(inArray(repositories.id, ids)) : [],
-    ids.length > 0
-      ? deps.db
-          .select({ repoId: builds.repoId, state: builds.state })
-          .from(builds)
-          .where(inArray(builds.repoId, ids))
-      : [],
+  const repos = await repositoriesOf(deps.db, mine, userId);
+  const ids = repos.map((r) => r.id);
+  const [events, privateWork, allowance] = await Promise.all([
     ids.length > 0
       ? deps.db
           .select()
@@ -92,27 +234,8 @@ export async function dashboardOf(
     mine.user.login ? privateReposOf(deps.db, mine.user.login) : [],
     token ? allowanceOf(deps, token) : null,
   ]);
-  const byId = new Map(rows.map((r) => [r.id, r]));
-  const building = new Set(
-    open.filter((b) => b.state === "queued" || b.state === "running").map((b) => b.repoId),
-  );
   return {
-    repositories: listed
-      .map((l) => {
-        const row = byId.get(l.id);
-        const [owner = "", name = ""] = l.id.split("/");
-        return {
-          id: l.id,
-          owner: row?.owner ?? owner,
-          name: row?.name ?? name,
-          private: l.private,
-          stars: row?.stars ?? null,
-          builtAt: row?.reportAt ?? null,
-          building: building.has(l.id),
-          account: l.account,
-        };
-      })
-      .sort((a, b) => (b.builtAt ?? 0) - (a.builtAt ?? 0)),
+    repositories: repos,
     events: events.map((e) => ({
       id: e.id,
       repo: e.repoId,

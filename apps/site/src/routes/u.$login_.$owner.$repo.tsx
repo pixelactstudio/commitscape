@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, BookMarked, Play, Trophy, UserRound } from "lucide-
 import {
   FAILURE_WORDS,
   PRODUCT,
+  STATUS_WORDS,
   VIEWS,
   type Lookup,
   type StandingRow,
@@ -314,7 +315,9 @@ function Places({ standings, row }: { standings: Standings; row: StandingRow }) 
                 <span className="t-small text-ink-3"> of {grouped(p.of)}</span>
               </span>
             ) : (
-              <span className="t-figure-l text-ink-4">–</span>
+              <span className="t-body text-ink-4">
+                {STATUS_WORDS[row.statuses?.[v.id] ?? "read"]}
+              </span>
             )}
             <Meter
               value={p ? p.of - p.place + 1 : 0}
@@ -326,7 +329,7 @@ function Places({ standings, row }: { standings: Standings; row: StandingRow }) 
                 ? `${v.id === "surviving" || v.id === "linesAdded" ? compact(value) : grouped(value)} ${value === 1 ? v.unit[0] : v.unit[1]}`
                 : v.id === "surviving" && row.survivingStatus === "counting"
                   ? "Counting"
-                  : "None"}
+                  : STATUS_WORDS[row.statuses?.[v.id] ?? "read"]}
             </span>
           </div>
         );

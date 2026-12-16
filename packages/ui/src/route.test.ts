@@ -1,7 +1,10 @@
 import { expect, test } from "vite-plus/test";
 import {
+  activityAsked,
+  datesOf,
   GIT_SCREENS,
   GROUPS,
+  focusOf,
   paramsOf,
   SCREENS,
   screensOf,
@@ -18,15 +21,17 @@ test("the screens come from their one list, in the sidebar's order", () => {
     "universe",
     "commits",
     "pulls",
+    "issues",
     "branches",
     "releases",
+    "digest",
     "code",
     "risk",
     "deps",
     "vitals",
   ]);
   expect(GROUPS.map((g) => g.title)).toEqual(["The story", "The work", "The code"]);
-  expect(GIT_SCREENS).toEqual(["pulls", "branches", "code"]);
+  expect(GIT_SCREENS).toEqual(["pulls", "issues", "branches", "digest", "code"]);
   expect(screensOf(false)).toEqual([
     "overview",
     "activity",
@@ -38,7 +43,15 @@ test("the screens come from their one list, in the sidebar's order", () => {
     "deps",
     "vitals",
   ]);
-  expect([...UNWINDOWED]).toEqual(["universe", "branches", "releases", "code", "deps", "vitals"]);
+  expect([...UNWINDOWED]).toEqual([
+    "universe",
+    "branches",
+    "releases",
+    "digest",
+    "code",
+    "deps",
+    "vitals",
+  ]);
   expect(TITLES.pulls).toBe("Pull requests");
 });
 
@@ -54,4 +67,35 @@ test("Risk opens on a year unless a Window is chosen or the Report lacks one", (
       { ...meta, name: "x", anchor: 0, history: "full", lines: "counted", avatars: false },
     ).window,
   ).toBe("1y");
+});
+
+test("the Focus is read from the address and never sent with an answer", () => {
+  const meta = {
+    window: "all",
+    windows: ["all"],
+    name: "x",
+    anchor: 0,
+    history: "full",
+    lines: "counted",
+    avatars: false,
+  };
+  expect(paramsOf({ screen: "risk", folder: "src", person: 3 }, meta)).toEqual({ window: "all" });
+  expect(focusOf({ folder: "src" })).toEqual({ folder: "src/" });
+  expect(focusOf({ folder: "src/", person: 3 })).toEqual({ folder: "src/", person: 3 });
+  expect(focusOf({ folder: "/" })).toEqual({});
+});
+
+test("Activity asks for the person the Focus names, and only Activity", () => {
+  expect(activityAsked({ person: 3 }, { window: "1y" })).toEqual({ window: "1y", person: 3 });
+  expect(activityAsked({}, { window: "1y" })).toEqual({ window: "1y" });
+});
+
+test("a chart's selection becomes whole days in the address, in either order", () => {
+  const day = 86_400;
+  expect(datesOf({ from: 20 * day + 5000, to: 10 * day + 7 })).toEqual({
+    from: 10,
+    to: 20,
+    window: undefined,
+  });
+  expect(datesOf(null)).toEqual({ from: undefined, to: undefined });
 });

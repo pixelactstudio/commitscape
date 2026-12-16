@@ -5,6 +5,7 @@ import {
   isGathering,
   type Affiliation,
   type Responses,
+  type Signals,
   type Vitals,
   type VitalsStatus,
 } from "@commitscape/data";
@@ -27,6 +28,7 @@ import {
   isReading,
   measuresOf,
   RESPONSES,
+  SIGNALS,
   statusOf,
   VITALS,
   type Cell,
@@ -316,20 +318,38 @@ export function CompareView({
     queries: asked.map(({ source, path }) => ({
       ...dataQuery<unknown>(source, path, {}),
       refetchInterval:
-        path === RESPONSES
+        path === RESPONSES || path === SIGNALS
           ? (q: { state: { data?: Answer<unknown> } }) =>
               isGathering(q.state.data?.data) ? GATHERING_POLL_MS : false
           : false,
     })),
   });
+  const cycles = useQueries({
+    queries: entries.map((e) => ({
+      queryKey: ["compare-cycle", e.name],
+      queryFn: () => (e.cycle ? e.cycle() : Promise.reject(new Error("Not kept."))),
+      enabled: !!e.cycle,
+      staleTime: 5 * 60_000,
+      retry: 1,
+    })),
+  });
   let at = 0;
-  const columns = entries.map((e): Column => {
+  const columns = entries.map((e, i): Column => {
+    const cycle = cycles[i];
+    const pulled: Column["cycle"] = !e.cycle
+      ? undefined
+      : cycle?.data
+        ? { state: "ok", data: cycle.data }
+        : cycle?.error
+          ? { state: "error", error: cycle.error.message }
+          : { state: "loading" };
     if (!e.source)
       return {
         absent: absentOf(e.lookup),
         vitals: { state: "loading" },
         affiliation: { state: "loading" },
         responses: { state: "loading" },
+        cycle: pulled,
       };
     const found: Record<string, Answer<unknown> | undefined> = {};
     for (const path of COMPARED) found[path] = results[at++]?.data;
@@ -339,6 +359,8 @@ export function CompareView({
       vitals: gotOf(found[VITALS] as Answer<Vitals> | undefined),
       affiliation: gotOf(found[AFFILIATION] as Answer<Affiliation> | undefined),
       responses: gotOf(found[RESPONSES] as Answer<Responses> | undefined),
+      cycle: pulled,
+      signals: gotOf(found[SIGNALS] as Answer<Signals> | undefined),
     };
   });
   const tones = useMemo(() => tonesOf(entries.map((e) => e.name)), [entries]);
