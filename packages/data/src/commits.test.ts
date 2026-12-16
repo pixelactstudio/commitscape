@@ -1,6 +1,16 @@
 import { expect, test } from "vite-plus/test";
-import { cursorOf, listPager, pageLimit, prepare, search, seqOf, UNKNOWN_PERSON } from "./commits";
-import type { CommitList } from "./types";
+import {
+  cursorOf,
+  listPager,
+  pageLimit,
+  prepare,
+  releasePage,
+  search,
+  seqOf,
+  UNKNOWN_PERSON,
+} from "./commits";
+import type { Params } from "./source";
+import type { CommitList, ReleaseCommits } from "./types";
 
 const person = (id: number, name: string, login: string | null, emails: string[]) => ({
   person: { id, name, colour: null, login },
@@ -132,4 +142,53 @@ test("a list in memory is searched as the Site searches its rows", async () => {
   expect((await page({ mainline: 0 })).rows.map((r) => [r.sha, r.mainline])).toEqual([
     ["c3", false],
   ]);
+});
+
+test("a release's commits are read a page at a time from its answer and shaped as the Commit List's rows", async () => {
+  const asked: Params[] = [];
+  const commit = (n: number) => ({
+    sha: `${n}`.padStart(40, "a"),
+    at: 100 - n,
+    landed: 100 - n,
+    offset: 0,
+    person: n % 2,
+    subject: `feat: ${n}`,
+    kind: 0,
+    scope: null,
+    mainline: true,
+    files: 1,
+    added: null,
+    removed: null,
+  });
+  const source = {
+    get: async <T>(_path: string, params: Params = {}): Promise<T> => {
+      asked.push(params);
+      const offset = Number(params.offset);
+      const all = [0, 1, 2].map(commit);
+      return {
+        tag: "v1.1.0",
+        base: "v1.0.0",
+        range: "mainline",
+        merges: 1,
+        link: null,
+        lines: false,
+        kinds: ["features"],
+        people: [
+          { id: 0, name: "Ann", colour: null, login: null },
+          { id: 1, name: "Bob", colour: null, login: null },
+        ],
+        commits: all.slice(offset, offset + Number(params.top)),
+        lists: { commits: { total: 3, offset, shown: 2, complete: true } },
+      } as unknown as ReleaseCommits as T;
+    },
+  };
+  const first = await releasePage(source, { tag: "v1.1.0", base: "v1.0.0" }, undefined, 2);
+  expect(first.rows.map((r) => [r.subject, r.personId, r.merge])).toEqual([
+    ["feat: 0", 0, false],
+    ["feat: 1", 1, false],
+  ]);
+  expect([first.total, first.next, first.people["1"]?.name]).toEqual([3, "2", "Bob"]);
+  const last = await releasePage(source, { tag: "v1.1.0", base: "v1.0.0" }, first.next ?? "", 2);
+  expect([last.rows.length, last.next]).toEqual([1, null]);
+  expect(asked[1]).toMatchObject({ tag: "v1.1.0", base: "v1.0.0", list: "commits", offset: 2 });
 });

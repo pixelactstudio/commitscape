@@ -89,11 +89,21 @@ pub fn run(args: HealthArgs) -> anyhow::Result<()> {
         &commitscape_report::sections::releases::rhythm_tags(&repo.version_tags()),
         issues.as_deref(),
     );
+    let affiliation = commitscape_report::sections::affiliation::Affiliation::of(
+        &loaded.index,
+        &mainline.bits,
+        anchor,
+    );
+    let elephant = (affiliation.elephant, affiliation.elephant_left_out);
 
     let mut out = std::io::stdout().lock();
     let format = chosen(args.format, args.json);
     if format == Format::Json {
-        let value = crate::with_names(serde_json::to_value(&health)?, &loaded.index.authors);
+        let mut value = crate::with_names(serde_json::to_value(&health)?, &loaded.index.authors);
+        if let Some(o) = value.as_object_mut() {
+            o.insert("elephant".into(), serde_json::json!(elephant.0));
+            o.insert("elephant_left_out".into(), serde_json::json!(elephant.1));
+        }
         serde_json::to_writer_pretty(&mut out, &value)?;
         writeln!(out)?;
         return Ok(());
@@ -112,7 +122,7 @@ pub fn run(args: HealthArgs) -> anyhow::Result<()> {
         || crate::repo_name(&loaded.index),
         |r| format!("{}/{}", r.owner, r.name),
     );
-    let text = words(&title, &health, archived, why, &name);
+    let text = words(&title, &health, elephant, archived, why, &name);
     if format == Format::Markdown {
         write!(out, "{}", markdown(&text))?;
     } else {
@@ -132,6 +142,7 @@ fn many(n: u32, one: &str, more: &str) -> String {
 fn words(
     title: &str,
     h: &Health,
+    elephant: (Option<u32>, f64),
     archived: bool,
     github_why: Option<&str>,
     name: &dyn Fn(commitscape_core::AuthorId) -> String,
@@ -178,6 +189,14 @@ fn words(
             "  Bus factor:  {b}, the fewest people who made over 80% of the last year's commits\n"
         ),
         None => "  Bus factor:  not known, with no commits in the last year\n".to_string(),
+    });
+    s.push_str(&match elephant {
+        (Some(n), left_out) => format!(
+            "  Elephant:    {}, the fewest that made half the last year's commits from company addresses; {}% of commits left out, from personal addresses or none\n",
+            many(n, "company", "companies"),
+            (left_out * 100.0).round()
+        ),
+        (None, _) => "  Elephant:    not known, with no commits from company addresses in the last year\n".to_string(),
     });
     let r = &h.releases;
     let releases = match (r.in_year, r.typical_gap_days, r.since_last_days) {

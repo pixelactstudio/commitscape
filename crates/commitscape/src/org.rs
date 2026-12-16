@@ -9,6 +9,7 @@ use commitscape_forge::{GitHubClient, Remote};
 use commitscape_index::{default_cache_root, load, GixRepo};
 use commitscape_metrics::Span;
 use commitscape_report::report::Report;
+use commitscape_report::sections::affiliation::Affiliation;
 use commitscape_report::sections::org::{self, Org, OrgRow};
 use commitscape_report::sections::vitals::{Vitals, VitalsStatus};
 use commitscape_report::sections::{Fresh, Input};
@@ -174,11 +175,14 @@ fn folder_of(t: &Target, common: &Common) -> anyhow::Result<PathBuf> {
     }
 }
 
-/// One repository's Vitals and its people of the last 90 days, worked out from its history.
-fn read(
-    path: &Path,
-    common: &Common,
-) -> anyhow::Result<(Vitals, Vec<commitscape_report::api::PersonCommits>)> {
+type Read = (
+    Vitals,
+    Vec<commitscape_report::api::PersonCommits>,
+    Option<u32>,
+);
+
+/// One repository's Vitals, its people of the last 90 days and its Elephant Factor, worked out from its history.
+fn read(path: &Path, common: &Common) -> anyhow::Result<Read> {
     let options = common.cache();
     let repo = GixRepo::open(path)?;
     let mut meter = ProgressLine::new();
@@ -208,8 +212,9 @@ fn read(
         parents: Default::default(),
         extra: BTreeMap::new(),
     };
+    let elephant = Affiliation::of(&report.index, &report.mainline, report.anchor).elephant;
     let input = Input::of_report(&report);
-    Ok((Vitals::of(&input), org::people(&input, &Fresh)))
+    Ok((Vitals::of(&input), org::people(&input, &Fresh), elephant))
 }
 
 fn row(t: &Target, common: &Common) -> OrgRow {
@@ -222,12 +227,14 @@ fn row(t: &Target, common: &Common) -> OrgRow {
         built: false,
         vitals: None,
         people: Vec::new(),
+        elephant: None,
     };
     match folder_of(t, common).and_then(|path| read(&path, common)) {
-        Ok((vitals, people)) => {
+        Ok((vitals, people, elephant)) => {
             row.built = true;
             row.vitals = Some(vitals);
             row.people = people;
+            row.elephant = elephant;
         }
         Err(e) => eprintln!("{}: not read ({e:#})", t.name),
     }

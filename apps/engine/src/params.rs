@@ -18,11 +18,12 @@ pub type Params = BTreeMap<String, Option<Param>>;
 
 pub type Asked = BTreeMap<String, Param>;
 
-const ASKED: [&str; 21] = [
+const ASKED: [&str; 22] = [
     "window",
     "from",
     "to",
     "id",
+    "ids",
     "path",
     "base",
     "tag",

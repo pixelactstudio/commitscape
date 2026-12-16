@@ -17,6 +17,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
 import {
   pullOf,
+  releasePage,
   TOP_MAX,
   UNKNOWN_PERSON,
   type Activity,
@@ -90,9 +91,11 @@ export function Commits({ meta, route, params, go }: ScreenProps) {
     under: route.under ?? focusOf(route).folder,
     limit: PAGE,
   };
+  const release = route.tag ? { tag: route.tag, base: route.base } : null;
   const pages = useInfiniteQuery({
-    queryKey: ["commits", source.id, query],
-    queryFn: ({ pageParam }: { pageParam: string | undefined }) => source.commits(query, pageParam),
+    queryKey: ["commits", source.id, release ?? query],
+    queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
+      release ? releasePage(source, release, pageParam) : source.commits(query, pageParam),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last: CommitPage) => last.next ?? undefined,
     placeholderData: keepPreviousData,
@@ -159,8 +162,10 @@ export function Commits({ meta, route, params, go }: ScreenProps) {
     route.until !== undefined ||
     route.weekday !== undefined ||
     route.hour !== undefined ||
-    !!route.under;
-  const clear = () => go({ ...NO_DRILL, person: undefined, q: undefined }, true);
+    !!route.under ||
+    !!route.tag;
+  const clear = () =>
+    go({ ...NO_DRILL, person: undefined, q: undefined, tag: undefined, base: undefined }, true);
   const total = first?.total ?? rows.length;
   const today = Math.floor(meta.anchor / DAY);
   const unreleased = releases.data?.unreleased;
@@ -186,6 +191,22 @@ export function Commits({ meta, route, params, go }: ScreenProps) {
         aria-label="Commit List"
         className="flex w-full flex-col gap-3 px-4 pt-5 pb-8 sm:px-sheet-pad"
       >
+        {route.tag && (
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              trailing={X}
+              onClick={() => go({ tag: undefined, base: undefined }, true)}
+            >
+              {`Released in ${route.tag}${route.base ? ` since ${route.base}` : ""}`}
+            </Button>
+            {first && (
+              <span className="t-small text-ink-3">
+                {many(first.total ?? 0, "commit", "commits")}, Merge Commits left out
+              </span>
+            )}
+          </div>
+        )}
         <Toolbar
           route={route}
           go={go}

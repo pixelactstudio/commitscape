@@ -105,6 +105,10 @@ _Avoid_: risk history, risk score.
 Who does a repository's work, by the domains of the addresses people commit with: over the non-Merge, non-Bot commits of the last 365 days, each person counts once, under the domain of the address they used most. Personal domains (`gmail.com`, `users.noreply.github.com` and the like) count as personal. A domain is listed when it has at least 2 people and at least 5% of the commits; a repository is company-led when its top domain holds at least 50% of the commits, else community. No address is ever shown.
 _Avoid_: company, employer, sponsor.
 
+**Elephant Factor**:
+The fewest companies whose people made half of an Affiliation's commits from company addresses: domains taken from largest to smallest, every company domain counted, small ones too. Commits from personal addresses or with no domain are left out, and the share of commits they make is stated beside it. Unknown when no commit has a company address.
+_Avoid_: organisation dependency, company risk.
+
 **Direct dependency**:
 A package declared in one of a repository's manifests at HEAD, counted once per ecosystem and name, with every manifest that declares it. Dependencies of dependencies are not listed.
 _Avoid_: package, requirement, transitive dependency.
@@ -206,6 +210,10 @@ _Avoid_: dedupe, alias, link.
 **Bot**:
 An automation account, recognised by a `[bot]` suffix or a short list of known accounts such as `github-actions`. Its commits count as activity, but a Bot is never ranked among people, never holds a folder and gets no colour.
 _Avoid_: agent, automation, service account.
+
+**Co-author**:
+A person a commit's `Co-authored-by: Name <address>` trailer names, as GitHub writes for pair work and for a squash merge of several people's commits. The trailer is a Signature like any other, resolved to an Author Identity through the mailmap and the Merges; a Bot, or the commit's own author, is no Co-author. A co-authored commit counts toward each Co-author's commits and active days, and is also shown as their co-authored count. Lines Changed, Ownership, Knowledge and the Bus Factor stay with the author alone: blame cannot split lines between people.
+_Avoid_: pair, collaborator, contributor.
 
 **Signature**:
 One name-and-email pair exactly as it appears on commits. The Index records Signatures; which Author Identity each belongs to is resolved on top, so editing a mailmap never requires re-reading history.

@@ -116,6 +116,7 @@ describe("the MCP server", () => {
       "read_codeowners",
       "read_releases",
       "read_release",
+      "read_release_commits",
       "released_in",
       "read_dependencies",
     ])

@@ -301,6 +301,105 @@ def all_rows(r, name, path):
             return rows, page
 
 
+CO_AUTHORED = re.compile(rb"^\s*co-authored-by:(.*)<([^>]*)>\s*$", re.IGNORECASE)
+
+
+def co_authors_by_commit(repo):
+    """Each non-merge commit's Co-authored-by trailer lines as git's raw messages hold them, mapped through the repository's mailmap with git check-mailmap: sha -> [(name, email)]."""
+    out, pairs = {}, set()
+    for record in git_bytes(repo, "log", "--no-merges", "--format=%x1e%H%x00%B", "HEAD").split(b"\x1e")[1:]:
+        sha, _, body = record.partition(b"\x00")
+        found = []
+        for line in body.split(b"\n"):
+            m = CO_AUTHORED.match(line)
+            if m and b"@" in m.group(2):
+                pair = (m.group(1).strip().decode("utf-8", "replace"), m.group(2).strip().decode("utf-8", "replace"))
+                if pair not in found:
+                    found.append(pair)
+        if found:
+            out[sha.decode()] = found
+            pairs.update(found)
+    pairs = sorted(pairs)
+    mapped = {}
+    for i in range(0, len(pairs), 100):
+        chunk = pairs[i : i + 100]
+        lines = git(repo, "check-mailmap", *[f"{n} <{e}>" for n, e in chunk]).splitlines()
+        for (n, e), line in zip(chunk, lines):
+            m = re.match(r"^(.*?)\s*<([^>]*)>$", line)
+            mapped[(n, e)] = (m.group(1), m.group(2)) if m else (n, e)
+    return {sha: [mapped[p] for p in found] for sha, found in out.items()}
+
+
+def check_co_authors(r, a, h, people, humans, year):
+    if people["lists"]["people"]["total"] > len(people["people"]):
+        r.note("people 1y co-authors: rows the answer holds (the rest are cut, so the co-author checks are skipped)", people["lists"]["people"]["total"], len(people["people"]))
+        return
+    authored = sum(p["commits"] - p.get("co_authored", 0) for p in people["people"])
+    r.check("people 1y: commits each person authored add up to git non-merge commits in the year by people (Bots aside)", len(humans), authored)
+    trailers = co_authors_by_commit(a.repo)
+    credits = 0
+    for c in h.within(year, a.anchor):
+        named = {e.lower() for n, e in trailers.get(c.sha, []) if not is_bot(n, e) and e.lower() != c.email.lower()}
+        credits += len(named)
+    ours = sum(p.get("co_authored", 0) for p in people["people"])
+    r.note("people 1y co-authors: Co-authored-by addresses other than the author's (git, mailmapped) / co-authored credits", credits, ours)
+    r.check("people 1y co-authors: co-authored credits are at most git's Co-authored-by addresses other than the author's (one person's addresses merge)", f"<= {credits}", ours, ours <= credits)
+
+
+PERSONAL = {
+    "126.com", "163.com", "aol.com", "fastmail.com", "foxmail.com", "gmail.com", "gmx.com", "gmx.de", "gmx.net", "googlemail.com",
+    "hey.com", "hotmail.com", "icloud.com", "live.com", "mac.com", "mail.ru", "me.com", "msn.com", "naver.com", "outlook.com", "pm.me",
+    "proton.me", "protonmail.com", "qq.com", "tutanota.com", "users.noreply.github.com", "web.de", "yahoo.com", "yandex.com",
+    "yandex.ru", "ymail.com", "zoho.com",
+}
+PERSONAL_PROVIDERS = {"gmail", "googlemail", "hotmail", "live", "outlook", "yahoo", "ymail", "gmx", "yandex"}
+
+
+def domain_of(email):
+    if "@" not in email:
+        return None
+    d = email.strip().rstrip(">").rsplit("@", 1)[1].strip().rstrip(".").lower()
+    return d if "." in d and re.fullmatch(r"[a-z0-9.-]+", d) else None
+
+
+def personal(domain):
+    if domain in PERSONAL:
+        return True
+    provider, _, country = domain.partition(".")
+    parts = country.split(".")
+    return provider in PERSONAL_PROVIDERS and len(parts) <= 2 and all(2 <= len(x) <= 3 for x in parts)
+
+
+def check_affiliation(r, a, h):
+    ours = r.get("affiliation", "/api/affiliation")
+    if not ours:
+        return
+    since = a.anchor - 365 * DAY
+    inside = [c for c in h.within(None, a.anchor) if c.ct > since and not c.bot]
+    by_domain, left_out = {}, 0
+    for c in inside:
+        d = domain_of(c.email)
+        if d is None or personal(d):
+            left_out += 1
+        else:
+            by_domain[d] = by_domain.get(d, 0) + 1
+    counted = sum(by_domain.values())
+    elephant, held = None, 0
+    if counted:
+        elephant = 0
+        for n in sorted(by_domain.values(), reverse=True):
+            if 2 * held >= counted:
+                break
+            held += n
+            elephant += 1
+    share = round(left_out / len(inside), 3) if inside else 0.0
+    r.check("affiliation: commits = git non-merge commits in the year by people (Bots aside)", len(inside), ours["commits"])
+    r.note("affiliation: Elephant Factor, git counting each commit under its mailmapped address's domain / commitscape counting each person under the address they used most", elephant, ours.get("elephant"))
+    near = elephant is not None and ours.get("elephant") is not None and abs(elephant - ours["elephant"]) <= 1
+    r.check("affiliation: Elephant Factor within 1 of git's per-commit count", elephant, ours.get("elephant"), near or elephant == ours.get("elephant"))
+    r.check("affiliation: commits left out (personal or no domain) within 5 points of git's per-commit share", share, ours.get("elephant_left_out"), abs(share - (ours.get("elephant_left_out") or 0)) <= 0.05)
+
+
 def check_people(r, a, h, vitals):
     year = window_from(a, "1y")
     people = r.get("people-1y", "/api/people?window=1y&top=1000")
@@ -312,8 +411,9 @@ def check_people(r, a, h, vitals):
         r.check("people 1y bus factor: held = the set's commits", sum(held), bus["held"])
         minimal = sum(held) > 0.8 * bus["commits"] and sum(held[:-1]) <= 0.8 * bus["commits"] if held else bus["commits"] == 0
         r.check("people 1y bus factor: the fewest people past 80%", True, minimal)
-        top = sorted((p["commits"] for p in people["people"]), reverse=True)[: len(held)]
-        r.check("people 1y bus factor: the set is the people with most commits", top, held)
+        top = sorted((p["commits"] - p.get("co_authored", 0) for p in people["people"]), reverse=True)[: len(held)]
+        r.check("people 1y bus factor: the set is the people with most commits they authored", top, held)
+        check_co_authors(r, a, h, people, humans, year)
         if vitals is not None:
             r.check("people 1y bus factor: its size = Vitals' Bus Factor", vitals.get("bus_factor"), len(bus["people"]))
 
@@ -805,6 +905,7 @@ def main():
     if vitals is not None:
         r.check("vitals: answered", True, True)
     check_people(r, a, h, vitals)
+    check_affiliation(r, a, h)
     people = r.get("people-90d", "/api/people?window=90d")
     if people is not None:
         quarter = sum(1 for t in times if a.anchor - 90 * DAY <= t <= a.anchor)

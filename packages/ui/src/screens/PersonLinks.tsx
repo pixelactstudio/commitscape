@@ -1,21 +1,13 @@
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Eye, FileCode2, GitCommitHorizontal, GitPullRequest, Users } from "lucide-react";
-import type {
-  File as FileData,
-  FileOwner,
-  Params,
-  PathCount,
-  PersonRef,
-  Presence,
-} from "@commitscape/data";
-import { dataQuery, useSource } from "../data";
+import type { PathCount, WorkedWith } from "@commitscape/data";
 import { grouped, many } from "../format";
 import { PersonLink } from "../kit/link";
 import { gitKey, useGitOptional } from "../git/source";
 import { Avatar, Badge, FileCell } from "../sheet/atoms";
 import { Button } from "../sheet/controls";
 import { Cell, Rows, SecHead, Tr } from "../sheet/layout";
-import { SectionState, SkelRows } from "../sheet/states";
+import { SectionState } from "../sheet/states";
 import * as to from "../to";
 
 const FILES_SHOWN = 8;
@@ -68,69 +60,19 @@ export function TheirFiles({ work }: { work: readonly PathCount[] }) {
   );
 }
 
-const FILES_ASKED = 5;
 const WITH_SHOWN = 6;
 
-export type WorkedWith = {
-  person: PersonRef;
-  files: number;
-  commits: number;
-  state: Presence | null;
-};
-
-/** The people who also own a person's files, by how many of those files they share and then by their commits in them; the person themself left out. */
-export function worksWith(self: number, owners: readonly (readonly FileOwner[])[]): WorkedWith[] {
-  const by = new Map<number, WorkedWith>();
-  for (const list of owners)
-    for (const o of list) {
-      if (o.person.id === self) continue;
-      const had = by.get(o.person.id);
-      if (had) {
-        had.files += 1;
-        had.commits += o.commits;
-      } else {
-        by.set(o.person.id, { person: o.person, files: 1, commits: o.commits, state: o.state });
-      }
-    }
-  return [...by.values()].sort(
-    (a, b) =>
-      b.files - a.files || b.commits - a.commits || a.person.name.localeCompare(b.person.name),
-  );
-}
-
-/** Who works on the same files as a person: the owners of their five busiest files in the Window, added up. */
-export function WorksWith({
-  self,
-  work,
-  params,
-}: {
-  self: number;
-  work: readonly PathCount[];
-  params: Params;
-}) {
-  const source = useSource();
-  const paths = work.slice(0, FILES_ASKED).map((f) => f.path);
-  const answers = useQueries({
-    queries: paths.map((path) =>
-      dataQuery<FileData>(source, "/api/file", { ...params, path, list: "owners", top: 10 }),
-    ),
-  });
-  const loading = answers.some((a) => a.isPending);
-  const owners = answers.map((a) => a.data?.data?.owners ?? []);
-  const people = worksWith(self, owners).slice(0, WITH_SHOWN);
+/** Who works on the same files as a person: the owners of their five busiest files in the Window, added up, as the Person answer gives them. */
+export function WorksWith({ people }: { people: readonly WorkedWith[] }) {
+  const shown = people.slice(0, WITH_SHOWN);
   return (
     <div className="flex flex-col gap-4">
-      <SecHead
-        title="Works with"
-        sub={`Who else owns their ${many(paths.length, "busiest file", "busiest files")}.`}
-      />
-      {loading ? (
-        <SkelRows n={4} />
-      ) : people.length === 0 ? (
+      <SecHead title="Works with" sub="Who else owns their busiest files." />
+      {shown.length === 0 ? (
         <SectionState icon={Users} title="Nobody else owns their files" minHeight={140} />
       ) : (
         <Rows label="Works with">
-          {people.map((w) => (
+          {shown.map((w) => (
             <Tr key={w.person.id} small>
               <Cell grow className="gap-2">
                 <Avatar login={w.person.login} name={w.person.name} size={20} />

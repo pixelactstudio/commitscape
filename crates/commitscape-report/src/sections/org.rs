@@ -28,6 +28,9 @@ pub struct OrgRow {
     pub built: bool,
     pub vitals: Option<Vitals>,
     pub people: Vec<api::PersonCommits>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub elephant: Option<u32>,
 }
 
 /// The people of `/api/people?window=90d`, as Org rows hold them: each with their commits, the first fifty.

@@ -198,6 +198,18 @@ pub const ANSWERS: &[Answer] = &[
         params: &[PERSON_ID],
     },
     Answer {
+        path: "/api/risk/people",
+        title: "If these people left",
+        about: "What the code would lose if several people left at once: the areas whose Active owners are all among them, the code files they hold as main owner that would have no Active main owner, and how much code would have none.",
+        answer_type: "RiskPeople",
+        kind: Kind::Section,
+        window: true,
+        params: &[needed(
+            "ids",
+            "The people's ids, from the people answer (`person.id`), split by commas: `3,7,12`.",
+        )],
+    },
+    Answer {
         path: "/api/risk/trend",
         title: "Risk trend",
         about: "Risk quarter by quarter over the whole history: commits, people, Bus Factor, Active people, who joined and went quiet, Knowledge Islands.",
@@ -236,8 +248,29 @@ pub const ANSWERS: &[Answer] = &[
     Answer {
         path: "/api/release",
         title: "Release",
-        about: "One release: its range from its base, the people and areas in it, and its notes.",
+        about: "One release: its range from its base and how many commits it holds (`/api/release/commits` lists them), the people and areas in it, and its notes.",
         answer_type: "ReleaseReport",
+        kind: Kind::Section,
+        window: false,
+        params: &[
+            needed("tag", "The tag's name, like `v19.1.0`."),
+            param(
+                "base",
+                "The tag to count from; the release's default base when left out.",
+            ),
+            Param {
+                name: "channel",
+                about: "Which tags may be the default base: stable ones (the default), pre-releases too, or every tag.",
+                required: false,
+                values: CHANNELS,
+            },
+        ],
+    },
+    Answer {
+        path: "/api/release/commits",
+        title: "Release commits",
+        about: "The commits one release brought: its Release range from its base, Merge Commits left out, newest first, each with its author, Commit Kind and lines.",
+        answer_type: "ReleaseCommits",
         kind: Kind::Section,
         window: false,
         params: &[

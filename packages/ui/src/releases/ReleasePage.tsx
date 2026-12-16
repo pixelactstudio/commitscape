@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Copy, Users } from "lucide-react";
 import {
   NOT_IN_REPORT,
@@ -217,7 +217,11 @@ function Loaded({
         <div className="flex flex-col gap-4 sm:flex-row sm:gap-0">
           <Reading
             label="Commits"
-            value={grouped(r.commits)}
+            value={
+              <EntityLink to={to.releaseCommits(r.tag, r.base)} title="These commits, listed">
+                {grouped(r.commits)}
+              </EntityLink>
+            }
             sub={`from ${many(people, "person", "people")}`}
           />
           <RuleV className="mx-6 sm:block" />
@@ -360,7 +364,7 @@ const shortDate = (t: number) => {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 };
 
-function Reading({ label, value, sub }: { label: string; value: string; sub: string }) {
+function Reading({ label, value, sub }: { label: string; value: ReactNode; sub: string }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1">
       <span className="t-small text-ink-3">{label}</span>

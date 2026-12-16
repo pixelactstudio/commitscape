@@ -115,6 +115,7 @@ fn a_shared_org_opens_with_its_key_as_the_site_reads_it() {
         [
             "archived",
             "built",
+            "elephant",
             "name",
             "people",
             "private",

@@ -28,6 +28,10 @@ pub const ANSWERS: &[(&str, &str)] = &[
     ("/api/files", "the file table"),
     ("/api/risk", "the Risk map (rank=lines|complexity)"),
     ("/api/risk/person", "the Risk map if one person left (id=N)"),
+    (
+        "/api/risk/people",
+        "what is left with no Active holder if several people left (ids=3,7)",
+    ),
     ("/api/risk/trend", "Risk over time, quarter by quarter"),
     (
         "/api/codeowners",
@@ -42,6 +46,10 @@ pub const ANSWERS: &[(&str, &str)] = &[
         "every tag with its Release range (family, channel, line)",
     ),
     ("/api/release", "one Release (tag=v1.2.0, base, channel)"),
+    (
+        "/api/release/commits",
+        "the commits of one Release (tag=v1.2.0, base, channel)",
+    ),
     (
         "/api/released",
         "which release first holds a commit (sha=...)",
@@ -59,6 +67,7 @@ const WINDOWED: &[&str] = &[
     "/api/files",
     "/api/risk",
     "/api/risk/person",
+    "/api/risk/people",
     "/api/codeowners",
 ];
 

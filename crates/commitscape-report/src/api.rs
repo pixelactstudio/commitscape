@@ -270,6 +270,7 @@ pub struct WindowBasis {
 pub struct PersonRow {
     pub person: PersonRef,
     pub commits: u32,
+    pub co_authored: u32,
     pub active_days: u32,
     pub first: i64,
     pub last: i64,
@@ -290,6 +291,7 @@ pub struct Person {
     pub state: Presence,
     pub last_commit: Option<i64>,
     pub row: Option<PersonRow>,
+    pub co_authored: u32,
     pub addresses: Vec<Address>,
     pub traits: Vec<String>,
     pub mailmap: String,
@@ -304,6 +306,61 @@ pub struct Person {
     pub roles: Vec<crate::story::RoleCount>,
     pub offset: Option<i32>,
     pub habits: Vec<crate::story::Habit>,
+    pub works_with: Vec<WorkedWith>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct WorkedWith {
+    pub person: PersonRef,
+    pub files: u32,
+    pub commits: u32,
+    pub state: Option<Presence>,
+}
+
+pub const WORKS_WITH_FILES: usize = 5;
+
+pub const WORKS_WITH_OWNERS: usize = 10;
+
+pub const WORKS_WITH_LISTED: usize = 20;
+
+/// Who works on the same files as a person: the top owners (by commits in the Window) of the person's busiest files, the person left out, by how many of those files each shares and then by their commits in them.
+pub fn works_with(
+    a: &Analysis<'_>,
+    cx: &Context<'_>,
+    lasts: &Lasts,
+    id: AuthorId,
+    work: &[commitscape_metrics::Churn],
+) -> Vec<WorkedWith> {
+    let mut by: HashMap<AuthorId, (u32, u32)> = HashMap::new();
+    for w in work.iter().take(WORKS_WITH_FILES) {
+        for o in a.owners_of(w.file).into_iter().take(WORKS_WITH_OWNERS) {
+            if o.author != id {
+                let e = by.entry(o.author).or_default();
+                e.0 += 1;
+                e.1 += o.commits;
+            }
+        }
+    }
+    let index = a.index();
+    let mut out: Vec<WorkedWith> = by
+        .into_iter()
+        .map(|(p, (files, commits))| WorkedWith {
+            person: cx.person(index, p),
+            files,
+            commits,
+            state: Some(lasts.presence(p)),
+        })
+        .collect();
+    out.sort_by(|x, y| {
+        y.files
+            .cmp(&x.files)
+            .then(y.commits.cmp(&x.commits))
+            .then_with(|| x.person.name.cmp(&y.person.name))
+            .then(x.person.id.cmp(&y.person.id))
+    });
+    out.truncate(WORKS_WITH_LISTED);
+    out
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -976,9 +1033,9 @@ impl People {
     }
 }
 
-/// Each person's last default-branch commit up to the end of `a`'s Window, which is the anchor for the Report's Windows.
+/// Each person's last default-branch commit, authored or co-authored, up to the end of `a`'s Window, which is the anchor for the Report's Windows.
 pub fn lasts_of(a: &Analysis<'_>) -> Lasts {
-    Lasts::of(a.index(), a.mainline().bits(), a.window().to)
+    Lasts::with_co_authors(a.index(), a.mainline().bits(), a.window().to)
 }
 
 /// The `.mailmap` lines that would join suspected duplicates into the one of them with most commits.
@@ -1033,6 +1090,7 @@ fn row(
     PersonRow {
         person: cx.person(index, c.author),
         commits: c.commits,
+        co_authored: c.co_authored,
         active_days: c.active_days,
         first: c.first,
         last: c.last,
@@ -1053,6 +1111,7 @@ impl Person {
         let pulse = a.pulse(Some(id));
         let lasts = lasts_of(a);
         let bulk = crate::over_time::bulk_by_person(a);
+        let work = a.work_of(id);
         let row = shared
             .contributors
             .iter()
@@ -1079,6 +1138,7 @@ impl Person {
             },
             state: lasts.presence(id),
             last_commit: lasts.last(id),
+            co_authored: row.as_ref().map_or(0, |r| r.co_authored),
             row,
             addresses: if cx.emails {
                 index
@@ -1100,8 +1160,8 @@ impl Person {
             days: pulse.days,
             week: pulse.week.iter().map(|d| d.to_vec()).collect(),
             longest_streak: pulse.longest_streak.map(|s| s.days),
-            work: a
-                .work_of(id)
+            works_with: works_with(a, cx, &lasts, id, &work),
+            work: work
                 .iter()
                 .map(|w| PathCount {
                     path: index.paths.path_lossy(w.file),
@@ -1654,6 +1714,12 @@ mod types {
             crate::sections::risk::Concentration::decl(&cfg),
             crate::sections::risk::Knowledge::decl(&cfg),
             crate::sections::risk::RiskPerson::decl(&cfg),
+            crate::sections::risk::RiskPeople::decl(&cfg),
+            crate::sections::risk::components::FolderCoupledRow::decl(&cfg),
+            crate::sections::risk::trend::PairTrend::decl(&cfg),
+            crate::sections::risk::trend::PairDirection::decl(&cfg),
+            crate::sections::risk::person::LeftFolder::decl(&cfg),
+            crate::sections::risk::person::LeftFile::decl(&cfg),
             crate::sections::risk::person::PersonFolder::decl(&cfg),
             crate::sections::risk::person::PersonHotspot::decl(&cfg),
             crate::sections::risk::person::OnlyFile::decl(&cfg),
@@ -1685,6 +1751,9 @@ mod types {
             crate::sections::releases::RowArea::decl(&cfg),
             crate::sections::releases::NotePull::decl(&cfg),
             crate::sections::releases::Released::decl(&cfg),
+            crate::sections::releases::ReleaseCommits::decl(&cfg),
+            WorkedWith::decl(&cfg),
+            crate::sections::releases::ReleaseCommit::decl(&cfg),
             crate::sections::releases::HeldIn::decl(&cfg),
             crate::sections::companion::Companion::decl(&cfg),
             crate::sections::companion::Missing::decl(&cfg),

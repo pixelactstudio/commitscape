@@ -984,6 +984,24 @@ fn get_prints_any_answer_as_the_site_gives_it() {
     assert_eq!(releases["lists"]["tags"]["facets"]["channel"], "stable");
     let release = got(&["release?tag=v1.1.0", tags]);
     assert_eq!(release["base"], "v1.0.0");
+    let range = got(&["release/commits?tag=v1.1.0", tags]);
+    let between = Command::new("git")
+        .args(["rev-list", "--count", "--no-merges", "v1.0.0..v1.1.0"])
+        .current_dir(fixture("tags"))
+        .output()
+        .expect("git");
+    let between: u64 = String::from_utf8_lossy(&between.stdout)
+        .trim()
+        .parse()
+        .expect("a count");
+    assert!(between > 0);
+    assert_eq!(range["base"], "v1.0.0");
+    assert_eq!(range["lists"]["commits"]["total"].as_u64(), Some(between));
+    assert_eq!(
+        range["commits"].as_array().map(|c| c.len() as u64),
+        Some(between)
+    );
+    assert_eq!(release["commits"].as_u64(), Some(between));
     let risk = got(&["/api/risk?top=1&roles=all", "--window", "all", tags]);
     assert_eq!(risk["window"], "all");
     assert!(risk["hotspots"].as_array().expect("hotspots").len() <= 1);
@@ -1020,6 +1038,8 @@ fn health_reads_a_local_repository_and_json_is_short_for_format_json() {
     );
     let health: serde_json::Value = serde_json::from_slice(&run.stdout).expect("JSON");
     assert!(health.get("bus_factor").is_some(), "{health}");
+    assert!(health.get("elephant").is_some(), "{health}");
+    assert!(health["elephant_left_out"].is_number(), "{health}");
     let markdown = commitscape()
         .args(["health", "--offline", "--no-cache", "--format", "markdown"])
         .arg(fixture("tags"))
@@ -1028,4 +1048,5 @@ fn health_reads_a_local_repository_and_json_is_short_for_format_json() {
     let text = String::from_utf8_lossy(&markdown.stdout);
     assert!(text.starts_with("## tags: "), "{text}");
     assert!(text.contains("- **Maintainers:**"), "{text}");
+    assert!(text.contains("- **Elephant:**"), "{text}");
 }

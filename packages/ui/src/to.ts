@@ -63,6 +63,14 @@ export const issuesBy = (login: string): Target => ({ screen: "issues", author: 
 /** One release. */
 export const release = (tag: string): Target => ({ screen: "releases", tag });
 
+/** The commits a release brought, from its base, on the Commits screen. */
+export const releaseCommits = (tag: string, base?: string | null): Target => ({
+  screen: "commits",
+  ...NO_DRILL,
+  tag,
+  base: base ?? undefined,
+});
+
 /** The branches; a branch with a pull request opens that. */
 export const branch = (pr?: number | null): Target => (pr ? pull(pr) : { screen: "branches" });
 

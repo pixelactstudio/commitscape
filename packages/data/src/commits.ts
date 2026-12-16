@@ -1,5 +1,6 @@
 import { base64url, unbase64url } from "./share";
-import type { CommitList, PersonRef } from "./types";
+import type { DataSource } from "./source";
+import type { CommitList, PersonRef, ReleaseCommits } from "./types";
 
 export const UNKNOWN_PERSON = 0xffffffff;
 export const COMMIT_PAGE = 50;
@@ -278,5 +279,50 @@ export function listPager(
       next: last !== undefined && start + limit < matched.length ? cursorOf(last) : null,
       total: seq === null ? matched.length : null,
     };
+  };
+}
+
+export const RELEASE_COMMITS = "/api/release/commits";
+
+/** A page of the commits one release brought, read from `/api/release/commits` (its tag and base) and shaped as the Commit List's pages are; the cursor is the offset of the next page. */
+export async function releasePage(
+  source: Pick<DataSource, "get">,
+  release: { tag: string; base?: string },
+  cursor?: string,
+  limit = COMMIT_PAGE_MAX,
+): Promise<CommitPage> {
+  const offset = Number(cursor ?? 0) || 0;
+  const r = await source.get<ReleaseCommits>(RELEASE_COMMITS, {
+    tag: release.tag,
+    base: release.base,
+    list: "commits",
+    top: limit,
+    offset,
+  });
+  const total = r.lists.commits?.total ?? r.commits.length;
+  const next = offset + r.commits.length;
+  return {
+    link: r.link,
+    lines: r.lines,
+    kinds: r.kinds,
+    all: total,
+    people: Object.fromEntries(r.people.map((p) => [String(p.id), p])),
+    rows: r.commits.map((c) => ({
+      sha: c.sha,
+      at: c.at,
+      landed: c.landed,
+      offset: c.offset,
+      personId: c.person,
+      subject: c.subject,
+      kind: c.kind,
+      merge: false,
+      mainline: c.mainline,
+      files: c.files,
+      added: c.added,
+      removed: c.removed,
+      scope: c.scope,
+    })),
+    next: r.commits.length > 0 && next < total ? String(next) : null,
+    total,
   };
 }

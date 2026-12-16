@@ -168,7 +168,7 @@ export function Person({ params, go, meta, id }: ScreenProps & { id: number }) {
         </Col>
         <RuleV />
         <Col>
-          <WorksWith self={p.person.id} work={p.work} params={params} />
+          <WorksWith people={p.works_with ?? []} />
         </Col>
       </Section>
       <Section last>
@@ -353,6 +353,15 @@ function Year({
                   ? `${shortDay(run.from * DAY)}–${shortDay((run.from + run.days - 1) * DAY)}`
                   : undefined,
             },
+            ...(r?.co_authored
+              ? [
+                  {
+                    label: "Co-authored",
+                    value: grouped(r.co_authored),
+                    aux: "counted in their commits; the lines stay with each author",
+                  },
+                ]
+              : []),
             ...(r && r.lines_added !== null
               ? [
                   { label: "Lines added", value: compact(r.lines_added) },

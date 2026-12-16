@@ -299,6 +299,23 @@ const GROUPS: { title: string; specs: Spec[]; when?: (columns: Column[]) => bool
             };
           }),
       },
+      {
+        key: "elephant",
+        label: "Elephant Factor",
+        about:
+          "The fewest companies (email domains) whose people made half of the last year's commits from company addresses. Personal addresses and commits with no address are left out.",
+        scale: "max",
+        cell: (c, first) =>
+          fromAffiliation(c, (a) => {
+            const e = (a as Partial<Affiliation>).elephant;
+            if (e === undefined) return { kind: "note", words: NOT_HELD };
+            if (e === null) return none("no company addresses");
+            return count(
+              e,
+              `${percent(a.elephant_left_out)} ${first ? "of commits left out" : "left out"}`,
+            );
+          }),
+      },
     ],
   },
   {

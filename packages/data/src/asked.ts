@@ -14,6 +14,7 @@ const ASKED = [
   "from",
   "to",
   "id",
+  "ids",
   "path",
   "base",
   "tag",

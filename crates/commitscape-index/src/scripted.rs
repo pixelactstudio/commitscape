@@ -308,6 +308,11 @@ impl RepoSource for ScriptedRepo {
                     blob: ch.blob,
                 })
                 .collect();
+            let named = crate::message::co_authors_of(&c.message);
+            let co_authors: Vec<(&[u8], &[u8])> = named
+                .iter()
+                .map(|(n, e)| (n.as_slice(), e.as_slice()))
+                .collect();
             let raw = RawCommit {
                 id: c.id,
                 time: c.time,
@@ -318,6 +323,7 @@ impl RepoSource for ScriptedRepo {
                 kind: crate::message::kind_of(&c.message),
                 subject: &crate::message::subject_of(&c.message),
                 parent_count: c.parents.len(),
+                co_authors: &co_authors,
             };
             stats.commits_visited += 1;
             if sink.on_commit(&raw, &changes).is_break() {

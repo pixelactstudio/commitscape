@@ -34,7 +34,7 @@ export function loadEnv(runtimeEnv: Record<string, string | undefined> = process
       BULK_COMMIT_FILES: positive(50),
       ATLAS_QUALITY: z.coerce.number().int().min(1).max(11).default(5),
       ENGINE_URL: z.url().optional(),
-      PACK_FORMAT: z.enum(["2", "3", "4"]).optional(),
+      PACK_FORMAT: z.enum(["2", "3", "4", "5"]).optional(),
       STATE_KEY: z.string().min(32).optional(),
       STATE_DISK_DAYS: positive(7),
       STATE_KEEP_DAYS: positive(180),
@@ -96,7 +96,7 @@ export type GitSettings = {
 export type Config = {
   bin: string;
   engineUrl?: string | undefined;
-  packFormat?: 2 | 3 | 4 | undefined;
+  packFormat?: 2 | 3 | 4 | 5 | undefined;
   threads: number | undefined;
   linesBudget: number;
   nice: number;
@@ -151,7 +151,9 @@ export function configOf(env: Env): Config {
           ? 2
           : env.PACK_FORMAT === "3"
             ? 3
-            : 4,
+            : env.PACK_FORMAT === "4"
+              ? 4
+              : 5,
     state: env.STATE_KEY
       ? { secret: env.STATE_KEY, diskDays: env.STATE_DISK_DAYS, keepDays: env.STATE_KEEP_DAYS }
       : undefined,
