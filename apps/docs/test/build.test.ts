@@ -23,6 +23,7 @@ beforeAll(() => {
   execFileSync(process.execPath, [vp, "build", "--logLevel", "error"], {
     cwd: root,
     stdio: "inherit",
+    env: { ...process.env, NODE_ENV: "production" },
   });
 });
 
