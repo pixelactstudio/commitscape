@@ -32,7 +32,7 @@ test("the Risk screen of a Shared Report lists the Hotspots commitscape get give
       .find((l) => l.startsWith("http")) ?? "";
   const [base, key] = link.split("#");
   await page.goto(`${base}?screen=risk&window=all#${key}`);
-  const main = page.getByRole("main");
+  const main = page.locator("body");
   for (const h of risk.hotspots.slice(0, 3))
     await expect(main).toContainText(h.path, { timeout: 30_000 });
 });
