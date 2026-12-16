@@ -53,9 +53,12 @@ fn shape(v: &Value) -> Value {
 }
 
 fn keys(v: &Value) -> Vec<String> {
-    v.as_object()
+    let mut keys: Vec<String> = v
+        .as_object()
         .map(|m| m.keys().cloned().collect())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    keys.sort_unstable();
+    keys
 }
 
 #[test]
