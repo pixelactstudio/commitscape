@@ -523,17 +523,27 @@ class People:
 
 
 def identity(h, path, frm, to):
-    """The commits in a range that touch one file under any path an exact rename gave it, as commitscape follows a file: a change made on a branch to a path the file had before is its change too."""
-    inside = h.within(frm, to)
-    names, grew = {path}, True
-    while grew:
-        grew = False
-        for c in inside:
-            for old, new in c.moves:
-                if new in names and old not in names:
-                    names.add(old)
-                    grew = True
-    return [c for c in inside if any(f in names for f in c.files)]
+    """The commits in a range that touch one file, followed back as commitscape follows a file: through exact renames; a file deleted and added again at its path stays the same file, while one created at a path another file moved away from is a different file."""
+    names, limbo, out = {path}, set(), []
+    for c in reversed(h.within(frm, to)):
+        moved_from = {old for old, _ in c.moves}
+        moved_to = {new for _, new in c.moves}
+        deleted = {p for status, _, _, p in c.raw if status == "D" and p not in moved_from}
+        added = {p for status, _, _, p in c.raw if status == "A" and p not in moved_to}
+        back = deleted & limbo
+        if back or any(f in names for f in c.files):
+            out.append(c)
+        names |= back
+        limbo -= back
+        for p in added & names:
+            names.discard(p)
+            limbo.add(p)
+        limbo -= moved_from
+        for old, new in c.moves:
+            if new in names:
+                names.discard(new)
+                names.add(old)
+    return out
 
 
 def check_risk(r, a, h, label):
