@@ -4,8 +4,7 @@ import { now } from "@commitscape/server";
 import { BAD_TOKEN, holderOf, tokenViewer, type Holder } from "./api-tokens";
 import { FEED_WEEKS, rssOf } from "./digest";
 import { SiteError } from "./http";
-import type { Deps } from "./repos";
-import { reportEntry } from "./repos";
+import { reportEntry, type Deps } from "./repos";
 
 export type FeedDeps = {
   deps: Deps;

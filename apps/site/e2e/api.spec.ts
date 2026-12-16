@@ -95,10 +95,22 @@ test("a personal API token made on the account page reads Reports, CSV and MCP a
   ).json()) as { result: { content: { text: string }[] } };
   expect(JSON.parse(commits.result.content[0]?.text ?? "null")).toMatchObject({ total: 21 });
 
+  const digest = await api.get("/api/reports/acme/ownership/answer?path=/api/digest");
+  expect(digest.status()).toBe(200);
+  expect(await digest.json()).toMatchObject({ repo: "acme/ownership", issues_note: expect.any(String) });
+  const reader = await playwright.request.newContext({ storageState: { cookies: [], origins: [] } });
+  const feed = await reader.get(`/api/feeds/acme/ownership?token=${token}`);
+  expect(feed.status()).toBe(200);
+  expect(feed.headers()["content-type"]).toBe("application/rss+xml; charset=utf-8");
+  expect((await feed.text()).match(/<item>/g)?.length).toBe(8);
+  expect((await reader.get("/api/feeds/acme/ownership")).status()).toBe(401);
+
   await tokens.getByRole("button", { name: "Revoke" }).first().click();
   await expect(tokens.getByText("e2e script", { exact: true })).toHaveCount(0);
   const refused = await api.get("/api/reports/acme/ownership/answer?path=/api/people&window=all");
   expect(refused.status()).toBe(401);
+  expect((await reader.get(`/api/feeds/acme/ownership?token=${token}`)).status()).toBe(401);
+  await reader.dispose();
   expect((await call(4, "tools/list", {})).status()).toBe(401);
   await api.dispose();
 });
