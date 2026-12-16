@@ -37,6 +37,8 @@ export async function graphql<T>(
     fetcher: gh.fetcher,
   }).catch((e: unknown) => {
     if (gh.count) gh.count.requests++;
+    if (e instanceof Error && e.name === "TimeoutError")
+      throw new SiteError(504, "GitHub did not answer in time. Try again in a few minutes.");
     throw e;
   });
   if (gh.count && !answer.cached) gh.count.requests++;

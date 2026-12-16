@@ -131,6 +131,12 @@ describe("graphql", () => {
     await expect(
       graphql(client(github([{ status: 500 }]).fetcher, { cache: undefined }), QUERY),
     ).rejects.toMatchObject({ status: 502 });
+    const stalled = (async () => {
+      throw new DOMException("The operation timed out.", "TimeoutError");
+    }) as unknown as typeof fetch;
+    await expect(graphql(client(stalled, { cache: undefined }), QUERY)).rejects.toMatchObject({
+      status: 504,
+    });
     await expect(
       graphql(
         client(github([{ body: { errors: [{ message: "Something broke" }] } }]).fetcher, {
