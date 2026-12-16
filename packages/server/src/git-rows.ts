@@ -11,6 +11,7 @@ import {
   type GitHolder,
 } from "@commitscape/data";
 import type { Db } from "./db/client";
+import { recordBuildEvents, tagEvents } from "./events";
 import {
   indexPeople,
   indexPersons,
@@ -31,15 +32,19 @@ async function chunked<T>(rows: T[], insert: (part: T[]) => Promise<unknown>): P
   for (let i = 0; i < rows.length; i += CHUNK) await insert(rows.slice(i, i + CHUNK));
 }
 
-/** Replaces a repository's branches, tags and the details of its unmerged branches with what its Build just read. */
+/** Replaces a repository's branches, tags and the details of its unmerged branches with what its Build just read, and writes each new version tag to the repository's feed. */
 export async function writeBranches(
   db: Db,
   repoId: string,
   found: GitBranches,
   details: Map<number, GitBranchDetail>,
 ): Promise<void> {
-  await db.transaction(async (tx) => {
+  const events = await db.transaction(async (tx) => {
     const t = tx as unknown as Db;
+    const before = await t
+      .select({ name: repoTags.name })
+      .from(repoTags)
+      .where(eq(repoTags.repoId, repoId));
     await t.delete(repoBranches).where(eq(repoBranches.repoId, repoId));
     await t.delete(repoBranchDetails).where(eq(repoBranchDetails.repoId, repoId));
     await t.delete(repoTags).where(eq(repoTags.repoId, repoId));
@@ -65,7 +70,12 @@ export async function writeBranches(
       found.tags.map((tag, position) => ({ repoId, position, ...tag })),
       (part) => t.insert(repoTags).values(part),
     );
+    return tagEvents(
+      before.map((b) => b.name),
+      found.tags,
+    );
   });
+  await recordBuildEvents(db, repoId, events);
 }
 
 export type BranchPerson = { login: string | null; bot: boolean };

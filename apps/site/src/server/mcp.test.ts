@@ -3,7 +3,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, test } from "vite-plus/test";
 import { CATALOG } from "@commitscape/data";
 import { now, schema, seedIndex } from "@commitscape/server";
-import { fakeEngine, packed, testDeps, viewer, type Asked } from "#/test/deps";
+import { fakeEngine, packed, signedIn, testDeps, viewer, type Asked } from "#/test/deps";
 import type { Deps, Viewer } from "./repos";
 import { mcpAllowed, mcpServer, toolName } from "./mcp";
 
@@ -78,6 +78,11 @@ describe("the MCP server", () => {
     for (const name of [
       "lookup_repository",
       "read_person",
+      "read_repository_person",
+      "compare_people",
+      "read_proof_of_work",
+      "read_file_story",
+      "read_file_history",
       "read_profile",
       "read_report",
       "read_standings",
@@ -245,5 +250,170 @@ describe("the MCP server", () => {
       answers: { path: string }[];
     };
     expect(listed.answers.map((a) => a.path)).toEqual(CATALOG.map((e) => e.path));
+  });
+
+  test("a catalog tool sends a list as CSV when asked, and says which lists it has when there is none by that name", async () => {
+    const deps = await withReport(({ endpoint, body }) =>
+      endpoint === "/v1/answer" && body.path === "/api/risk"
+        ? { window: "all", hotspots: [{ path: "a,b.ts", score: 2 }], coupling: [] }
+        : undefined,
+    );
+    const mcp = await connected(deps, viewer());
+    const csv = (await mcp.callTool({
+      name: "read_risk",
+      arguments: { owner: "acme", repo: "rocket", format: "csv" },
+    })) as Called;
+    expect(csv.content[0]?.text).toBe('path,score\r\n"a,b.ts",2\r\n');
+    const any = (await mcp.callTool({
+      name: "read_answer",
+      arguments: { owner: "acme", repo: "rocket", path: "/api/risk", format: "csv" },
+    })) as Called;
+    expect(any.content[0]?.text).toBe(csv.content[0]?.text);
+    const none = (await mcp.callTool({
+      name: "read_risk",
+      arguments: { owner: "acme", repo: "rocket", format: "csv", list: "nothing" },
+    })) as Called;
+    expect(none.isError).toBe(true);
+    expect(read(none)).toMatchObject({ reason: "not_a_table" });
+  });
+
+  test("read_repository_person and its old name read_person ask the same answer", async () => {
+    const deps = await withReport(({ endpoint, body }) =>
+      endpoint === "/v1/answer" && body.path === "/api/person"
+        ? { id: 3, name: "Alice" }
+        : undefined,
+    );
+    const mcp = await connected(deps, viewer());
+    for (const name of ["read_repository_person", "read_person"])
+      expect(
+        read(await mcp.callTool({ name, arguments: { owner: "acme", repo: "rocket", id: 3 } })),
+      ).toEqual({ id: 3, name: "Alice" });
+  });
+
+  test("the person and code tools need a personal API token", async () => {
+    const mcp = await connected(await withReport(() => undefined), viewer());
+    for (const [name, args] of [
+      ["compare_people", { a: "gaearon", b: "sophiebits" }],
+      ["read_proof_of_work", { login: "gaearon", from: "2026-01-01", to: "2026-03-31" }],
+      ["read_file_story", { owner: "acme", repo: "rocket", path: "a.ts" }],
+      ["read_file_history", { owner: "acme", repo: "rocket", path: "a.ts" }],
+    ] as const) {
+      const refused = (await mcp.callTool({ name, arguments: args })) as Called;
+      expect(refused.isError).toBe(true);
+      expect(read(refused)).toMatchObject({ reason: "personal_token" });
+    }
+  });
+
+  test("read_file_story and read_file_history are the engine's story and log of a path", async () => {
+    const deps = await withReport(({ endpoint, body }) =>
+      endpoint === "/v1/code/story"
+        ? { path: body.path, kind: "file", commits: 1 }
+        : endpoint === "/v1/code/log"
+          ? { path: body.path, total: 1, page: body.page, pages: 1, commits: [] }
+          : undefined,
+    );
+    await deps.db.insert(schema.repoGit).values({
+      repoId: "acme/rocket",
+      prefix: "git/gh/acme/rocket",
+      buildId: "b1",
+      builtAt: 900,
+      head: "b".repeat(40),
+      branch: "main",
+    });
+    const mcp = await connected(deps, signedIn());
+    expect(
+      read(
+        await mcp.callTool({
+          name: "read_file_story",
+          arguments: { owner: "acme", repo: "rocket", path: "a.ts" },
+        }),
+      ),
+    ).toMatchObject({ path: "a.ts", kind: "file", commits: 1 });
+    expect(
+      read(
+        await mcp.callTool({
+          name: "read_file_history",
+          arguments: { owner: "acme", repo: "rocket", path: "a.ts", page: 2 },
+        }),
+      ),
+    ).toMatchObject({ path: "a.ts", total: 1, page: 2, commits: [] });
+  });
+
+  test("compare_people gives each view's winner from stored Profiles, without hours", async () => {
+    const deps = await testDeps();
+    const totals = (commits: number, prsMerged: number) => ({
+      prsOpened: 0,
+      prsMerged,
+      prsClosed: 0,
+      prsOpen: 0,
+      reviews: 0,
+      commits,
+      issues: 0,
+      hidden: 0,
+      linesAdded: 0,
+      linesRemoved: 0,
+      hoursToMerge: null,
+      activeDays: 0,
+      longestStreak: 0,
+      currentStreak: 0,
+      contributions: 0,
+    });
+    for (const [login, commits, prs] of [
+      ["ada", 900, 4],
+      ["bo", 400, 7],
+    ] as const) {
+      const identity = {
+        login,
+        githubId: login.length,
+        name: login.toUpperCase(),
+        avatar: "",
+        bio: null,
+        company: null,
+        location: null,
+        website: null,
+        twitter: null,
+        followers: 0,
+        createdAt: "2020-01-01T00:00:00Z",
+        kind: "user",
+      };
+      await deps.db.insert(schema.profiles).values({
+        login,
+        scope: "public",
+        identity: JSON.stringify(identity),
+        identityAt: now(),
+        fetchedAt: now(),
+        data: JSON.stringify({
+          identity,
+          fetchedAt: now(),
+          scope: "public",
+          totals: totals(commits, prs),
+          years: [],
+          months: [],
+          calendar: { firstDay: 0, days: [] },
+          repositories: [],
+          partners: [],
+          prs: [],
+          read: { prs: 0, prsTotal: 0, requests: 0, complete: true },
+          clock: null,
+        }),
+      });
+    }
+    const mcp = await connected(deps, signedIn());
+    const v = read(
+      await mcp.callTool({ name: "compare_people", arguments: { a: "ada", b: "bo" } }),
+    ) as { rows: { view: string; winner: string | null }[] };
+    expect(Object.keys(v)).toEqual(["a", "b", "rows", "shared", "between"]);
+    expect(v.rows.find((r) => r.view === "commits")?.winner).toBe("a");
+    expect(v.rows.find((r) => r.view === "prsMerged")?.winner).toBe("b");
+  });
+
+  test("read_proof_of_work checks the period it is asked for", async () => {
+    const mcp = await connected(await testDeps(), signedIn());
+    const long = (await mcp.callTool({
+      name: "read_proof_of_work",
+      arguments: { login: "ada", from: "2024-01-01", to: "2026-01-01" },
+    })) as Called;
+    expect(long.isError).toBe(true);
+    expect(read(long)).toMatchObject({ error: "A Proof of Work covers a year at most." });
   });
 });

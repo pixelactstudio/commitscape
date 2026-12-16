@@ -3,10 +3,10 @@ import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { auth, githubTokenOf } from "#/server/auth";
 import { db } from "#/server/context";
-import { dashboardOf } from "#/server/dashboard";
+import { dashboardOf, pinRepository, repositoriesOf } from "#/server/dashboard";
 import { engineOf } from "#/server/engine";
 import { needsOf } from "#/server/needs";
-import { reportEntry } from "#/server/repos";
+import { lookup, reportEntry } from "#/server/repos";
 import { env } from "#/server/env";
 import { SiteError } from "#/server/http";
 import { loginOf } from "#/server/logins";
@@ -28,27 +28,53 @@ async function signedIn() {
   };
 }
 
-/** The signed-in person's dashboard. */
-export const getDashboard = createServerFn({ method: "GET" }).handler(async () => {
-  const who = await signedIn();
+function installedOf(who: Awaited<ReturnType<typeof signedIn>>) {
   const empty = {
     user: { login: who.login, name: who.user.name, avatar: who.user.image },
     installations: [],
     install: null,
   };
-  const listed = who.token
-    ? await mine(profileDeps(), who.userId, who.user, who.token, env.GITHUB_APP_SLUG).catch(
-        () => empty,
-      )
-    : empty;
+  return who.token
+    ? mine(profileDeps(), who.userId, who.user, who.token, env.GITHUB_APP_SLUG).catch(() => empty)
+    : Promise.resolve(empty);
+}
+
+/** The signed-in person's dashboard. */
+export const getDashboard = createServerFn({ method: "GET" }).handler(async () => {
+  const who = await signedIn();
+  const listed = await installedOf(who);
   return {
     login: who.login,
     install: env.GITHUB_APP_SLUG
       ? `https://github.com/apps/${env.GITHUB_APP_SLUG}/installations/new`
       : null,
-    ...(await dashboardOf(profileDeps(), listed, who.token)),
+    ...(await dashboardOf(profileDeps(), listed, who.token, who.userId)),
   };
 });
+
+/** Every repository the signed-in person can open, each tagged installed, viewed, committed or pinned, with its Build state. */
+export const getMyRepositories = createServerFn({ method: "GET" }).handler(async () => {
+  const who = await signedIn();
+  return repositoriesOf(db(), await installedOf(who), who.userId);
+});
+
+/** Pins or unpins a repository the signed-in person can open. */
+export const setPinned = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      owner: z.string().min(1).max(100),
+      repo: z.string().min(1).max(100),
+      pinned: z.boolean(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const who = await signedIn();
+    const found = await lookup(deps(), viewerOf(getRequest()), data.owner, data.repo);
+    if (found.status === "not_found" || found.status === "private")
+      throw new SiteError(404, "There is no repository by that name you can open.");
+    await pinRepository(db(), who.userId, found.id, data.pinned);
+    return { id: found.id, pinned: data.pinned };
+  });
 
 /** Chooses what one of the signed-in person's private repositories shows on their public Profile. */
 export const setPrivateWork = createServerFn({ method: "POST" })
