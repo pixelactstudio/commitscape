@@ -40,10 +40,8 @@ test("a Profile draws GitHub's facts, streams its numbers in, and never names pr
   await signInAs(context, "bob");
   await page.goto("/u/alice");
   await expect(page.getByRole("heading", { level: 2, name: "Alice Example" })).toBeVisible();
-  await expect(page.locator("#standings").getByRole("link", { name: "acme / ownership" })).toHaveAttribute(
-    "href",
-    "/u/alice/acme/ownership",
-  );
+  const standing = page.locator("#standings").getByRole("link", { name: "acme / ownership" });
+  await expect(standing).toHaveAttribute("href", "/u/alice/acme/ownership");
   await expect(page.getByRole("link", { name: "alice / dots" })).toBeVisible();
   await expect(page.locator("body")).not.toContainText("private-thing");
   await page.waitForLoadState("networkidle");
@@ -109,7 +107,8 @@ test("the engine's numbers stream into the Profile once the repository is read, 
   await signInAs(context, "alice");
   await built(page, "acme/ownership");
   await page.goto("/u/alice");
-  await expect(page.locator("#standings").getByRole("link", { name: "acme / ownership" })).toBeVisible();
+  const standing = page.locator("#standings").getByRole("link", { name: "acme / ownership" });
+  await expect(standing).toBeVisible();
   await expect(page.locator('dt:has-text("Surviving Lines") + dd')).toHaveText(/^\d/, {
     timeout: 30_000,
   });
