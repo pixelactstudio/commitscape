@@ -2,7 +2,6 @@ import { describe, expect, test } from "vite-plus/test";
 import { now, schema } from "@commitscape/server";
 import { TOKEN_LOST } from "#/lib/token-lost";
 import { testDb } from "#/test/deps";
-import type { Profile } from "@commitscape/data";
 import {
   assemble,
   upgraded,
