@@ -196,6 +196,7 @@ Postgres and stored files (file text, Cards) from R2.
 | `apps/engine/` | The engine service: answers the Site's questions from packs (axum, tokio) |
 | `apps/builder/` | The Builder: takes Builds from a Postgres queue, clones the repository, runs `commitscape build`, loads the Stored Index into Postgres and uploads the pack to R2 |
 | `apps/landing/` | The landing page: static HTML drawn at build time, for Cloudflare Workers |
+| `apps/docs/` | The docs: Fumadocs on TanStack Start, prerendered to static files |
 | `packages/server/` | The database schema and migrations, R2 storage, the queue and the Stored Index loader |
 | `packages/ui/` | Every screen and chart the Site shows |
 | `packages/data/` | The Report's types, generated from Rust, and the Data Sources |
@@ -236,8 +237,9 @@ pnpm dev:site
 `pnpm services` starts Postgres and an S3 stand-in in Docker. Set
 `BETTER_AUTH_SECRET` in `apps/site/.env` (`openssl rand -hex 32`). The Site
 runs at [http://localhost:3100](http://localhost:3100), the engine service
-on port 4100, and `pnpm dev:landing` draws the landing page at
-[http://localhost:3200](http://localhost:3200). GitHub sign-in, Sentry and
+on port 4100, `pnpm dev:landing` draws the landing page at
+[http://localhost:3200](http://localhost:3200), and `pnpm dev:docs` serves
+the docs at [http://localhost:3300](http://localhost:3300). GitHub sign-in, Sentry and
 PostHog stay off while their keys are empty.
 
 Turborepo runs every task. Each app and package builds and tests with
