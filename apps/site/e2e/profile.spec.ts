@@ -40,7 +40,7 @@ test("a Profile draws GitHub's facts, streams its numbers in, and never names pr
   await signInAs(context, "bob");
   await page.goto("/u/alice");
   await expect(page.getByRole("heading", { level: 2, name: "Alice Example" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "acme / ownership" })).toHaveAttribute(
+  await expect(page.locator("#standings").getByRole("link", { name: "acme / ownership" })).toHaveAttribute(
     "href",
     "/u/alice/acme/ownership",
   );
@@ -109,7 +109,7 @@ test("the engine's numbers stream into the Profile once the repository is read, 
   await signInAs(context, "alice");
   await built(page, "acme/ownership");
   await page.goto("/u/alice");
-  await expect(page.getByRole("link", { name: "acme / ownership" })).toBeVisible();
+  await expect(page.locator("#standings").getByRole("link", { name: "acme / ownership" })).toBeVisible();
   await expect(page.locator('dt:has-text("Surviving Lines") + dd')).toHaveText(/^\d/, {
     timeout: 30_000,
   });
