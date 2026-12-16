@@ -523,25 +523,25 @@ class People:
 
 
 def identity(h, path, frm, to):
-    """The commits in a range that touch one file, followed back as commitscape follows a file: through exact renames; a file deleted and added again at its path stays the same file, while one created at a path another file moved away from is a different file."""
-    names, limbo, out = {path}, set(), []
+    """The commits in a range that touch one file, followed back as commitscape follows a file, in its order (commit time, then id): through exact renames; a file deleted and added again at its path stays the same file, while one created at a path another file moved away from is a different file."""
+    names, created, out = {path}, set(), []
     for c in reversed(h.within(frm, to)):
         moved_from = {old for old, _ in c.moves}
         moved_to = {new for _, new in c.moves}
-        deleted = {p for status, _, _, p in c.raw if status == "D" and p not in moved_from}
-        added = {p for status, _, _, p in c.raw if status == "A" and p not in moved_to}
-        back = deleted & limbo
-        if back or any(f in names for f in c.files):
+        away = moved_from & created & names
+        if (set(c.files) & names) - away:
             out.append(c)
-        names |= back
-        limbo -= back
-        for p in added & names:
-            names.discard(p)
-            limbo.add(p)
-        limbo -= moved_from
+        names -= away
+        created -= away
+        for status, _, _, p in c.raw:
+            if status == "A" and p in names and p not in moved_to:
+                created.add(p)
+            elif status == "D" and p not in moved_from:
+                created.discard(p)
         for old, new in c.moves:
             if new in names:
                 names.discard(new)
+                created.discard(new)
                 names.add(old)
     return out
 
