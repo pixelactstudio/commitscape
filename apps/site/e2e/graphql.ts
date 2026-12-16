@@ -277,7 +277,13 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
   }
   if (query.includes("issues(first: $first") && String(variables.name ?? "") === "ownership") {
     const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
-    const issue = (number: number, title: string, author: string, ago: number, closed?: number) => ({
+    const issue = (
+      number: number,
+      title: string,
+      author: string,
+      ago: number,
+      closed?: number,
+    ) => ({
       number,
       title,
       state: closed === undefined ? "OPEN" : "CLOSED",

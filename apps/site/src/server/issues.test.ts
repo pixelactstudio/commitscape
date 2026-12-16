@@ -51,15 +51,13 @@ async function stored() {
     additions: 3,
     deletions: 1,
   });
-  await deps.db
-    .insert(pullCloses)
-    .values({
-      repoId: "acme/rocket",
-      number: 7,
-      issue: 1,
-      title: "The rocket shakes",
-      state: "closed",
-    });
+  await deps.db.insert(pullCloses).values({
+    repoId: "acme/rocket",
+    number: 7,
+    issue: 1,
+    title: "The rocket shakes",
+    state: "closed",
+  });
   return deps;
 }
 

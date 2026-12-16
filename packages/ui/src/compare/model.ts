@@ -371,10 +371,26 @@ const GROUPS: { title: string; specs: Spec[]; when?: (columns: Column[]) => bool
     when: (columns) => columns.some((c) => c.cycle !== undefined),
     specs: (
       [
-      ["coding", "First commit to open", "The median time from a pull request's first commit to opening it, over the pull requests merged in the last year."],
-      ["pickup", "Open to first review", "The median time from opening to the first review by someone else, over the pull requests merged in the last year."],
-      ["review", "First review to approval", "The median time from the first review to the first approval, over the pull requests merged in the last year."],
-      ["merge", "Approval to merge", "The median time from the first approval to the merge, over the pull requests merged in the last year."],
+        [
+          "coding",
+          "First commit to open",
+          "The median time from a pull request's first commit to opening it, over the pull requests merged in the last year.",
+        ],
+        [
+          "pickup",
+          "Open to first review",
+          "The median time from opening to the first review by someone else, over the pull requests merged in the last year.",
+        ],
+        [
+          "review",
+          "First review to approval",
+          "The median time from the first review to the first approval, over the pull requests merged in the last year.",
+        ],
+        [
+          "merge",
+          "Approval to merge",
+          "The median time from the first approval to the merge, over the pull requests merged in the last year.",
+        ],
       ] as const
     ).map(([key, label, about]): Spec => ({
       key: `cycle-${key}`,

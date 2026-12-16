@@ -80,7 +80,8 @@ export async function listIssues(
   const numbered = words.some((w) => /^#?\d{1,9}$/.test(w));
   const where: SQL[] = [eq(issues.repoId, row.id)];
   if (ask.author) where.push(eq(issues.author, ask.author.toLowerCase()));
-  if (ask.label) where.push(sql`${issues.labels} @> ${JSON.stringify([{ name: ask.label }])}::jsonb`);
+  if (ask.label)
+    where.push(sql`${issues.labels} @> ${JSON.stringify([{ name: ask.label }])}::jsonb`);
   for (const word of words) {
     const number = /^#?(\d{1,9})$/.exec(word)?.[1];
     const title = ilike(issues.title, `%${escaped(word)}%`);
@@ -293,10 +294,7 @@ export async function issueDetail(
       .from(pullCloses)
       .innerJoin(
         pullRequests,
-        and(
-          eq(pullRequests.repoId, pullCloses.repoId),
-          eq(pullRequests.number, pullCloses.number),
-        ),
+        and(eq(pullRequests.repoId, pullCloses.repoId), eq(pullRequests.number, pullCloses.number)),
       )
       .where(and(eq(pullCloses.repoId, row.id), eq(pullCloses.issue, number)))
       .orderBy(pullRequests.number),

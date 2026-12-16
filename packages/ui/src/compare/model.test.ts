@@ -233,7 +233,12 @@ describe("how each repository merges", () => {
       },
     };
     const m = measures([cycle, { ...base, cycle: { state: "loading" } }]);
-    expect(m["cycle-pickup"]?.cells[0]).toEqual({ kind: "value", text: "2 h", aux: "3 of 4", n: 2 });
+    expect(m["cycle-pickup"]?.cells[0]).toEqual({
+      kind: "value",
+      text: "2 h",
+      aux: "3 of 4",
+      n: 2,
+    });
     expect(m["cycle-coding"]?.cells[0]).toMatchObject({ text: "–", aux: "unknown" });
     expect(m["cycle-merge"]?.cells[1]).toEqual({ kind: "loading" });
   });

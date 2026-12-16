@@ -5,12 +5,7 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { expect, test } from "vite-plus/test";
 import { schema, type Db } from "@commitscape/server";
 import { RESERVE } from "./issues";
-import {
-  commentRow,
-  KEPT_SECONDS,
-  readReviewComments,
-  type CommentNode,
-} from "./review-comments";
+import { commentRow, KEPT_SECONDS, readReviewComments, type CommentNode } from "./review-comments";
 
 const { repositories, reviewComments } = schema;
 const migrations = fileURLToPath(new URL("../../../packages/server/drizzle", import.meta.url));
@@ -55,9 +50,7 @@ test("a review comment keeps its file, its author, when and its pull request; on
     author: "ada",
     createdAt: AT,
   });
-  expect(commentRow("acme/rocket", comment(4, "a", "renovate", AT))?.author).toBe(
-    "renovate[bot]",
-  );
+  expect(commentRow("acme/rocket", comment(4, "a", "renovate", AT))?.author).toBe("renovate[bot]");
   expect(commentRow("acme/rocket", comment(5, null, "ada", AT))).toBeNull();
 });
 

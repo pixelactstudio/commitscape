@@ -18,7 +18,12 @@ const theirs = (repoId: string, since: number, extra: SQL) => sql`
   where c.repo_id = ${repoId} and c.created_at >= ${since} and c.author is not null
     and right(c.author, 5) <> '[bot]' and (p.author is null or p.author <> c.author) and ${extra}`;
 
-type Counted = { key: string; comments: number | string; pulls: number | string; last_at: number | string };
+type Counted = {
+  key: string;
+  comments: number | string;
+  pulls: number | string;
+  last_at: number | string;
+};
 
 const counted = (r: Counted) => ({
   comments: Number(r.comments),

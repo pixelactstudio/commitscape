@@ -315,8 +315,18 @@ test("a pull request keeps its head's checks, its first commit and the issues of
     ...node(7, "2026-03-05T00:00:00Z", who("ada"), [], "2026-03-05T00:00:00Z"),
     closingIssuesReferences: {
       nodes: [
-        { number: 12, title: "It breaks", state: "CLOSED", repository: { nameWithOwner: "Acme/Rocket" } },
-        { number: 3, title: "Elsewhere", state: "OPEN", repository: { nameWithOwner: "acme/other" } },
+        {
+          number: 12,
+          title: "It breaks",
+          state: "CLOSED",
+          repository: { nameWithOwner: "Acme/Rocket" },
+        },
+        {
+          number: 3,
+          title: "Elsewhere",
+          state: "OPEN",
+          repository: { nameWithOwner: "acme/other" },
+        },
       ],
     },
     head: { nodes: [{ commit: { oid: "a".repeat(40), statusCheckRollup: { state: "FAILURE" } } }] },

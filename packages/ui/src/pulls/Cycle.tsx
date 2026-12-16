@@ -1,5 +1,10 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { CYCLE_STAGES, type CycleStage, type PullCycle, type PullStatsAsk } from "@commitscape/data";
+import {
+  CYCLE_STAGES,
+  type CycleStage,
+  type PullCycle,
+  type PullStatsAsk,
+} from "@commitscape/data";
 import { grouped } from "../format";
 import { gitKey, useGit } from "../git/source";
 import { Legend } from "../sheet/atoms";

@@ -178,7 +178,9 @@ export function FilesTheyReview({ login }: { login: string | null }) {
       ) : found.files.length === 0 ? (
         <SectionState
           icon={FileCode2}
-          title={found.read ? "No review comments in the last year" : "Review comments not read yet"}
+          title={
+            found.read ? "No review comments in the last year" : "Review comments not read yet"
+          }
           minHeight={120}
         />
       ) : (

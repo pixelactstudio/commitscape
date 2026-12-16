@@ -100,7 +100,9 @@ export function FileReviewersList({ path }: { path: string }) {
   if (found.reviewers.length === 0)
     return (
       <p className="m-0 t-small text-ink-3">
-        {found.read ? "No review comments on it in the last year." : "Review comments not read yet."}
+        {found.read
+          ? "No review comments on it in the last year."
+          : "Review comments not read yet."}
       </p>
     );
   return (

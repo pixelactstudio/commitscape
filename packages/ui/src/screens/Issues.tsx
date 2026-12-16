@@ -166,11 +166,7 @@ function Trend({ s, span }: { s: IssueStats; span: string }) {
           { label: `Closed a ${t.unit}`, tone: "active" },
         ]}
       />
-      <SecHead
-        level={3}
-        title="Open backlog"
-        sub={`Issues open at the end of each ${t.unit}.`}
-      />
+      <SecHead level={3} title="Open backlog" sub={`Issues open at the end of each ${t.unit}.`} />
       <TimeColumns
         bars={ats.map((at, i) => ({ at, value: Math.max(0, t.open[i] ?? 0), tone: "slate" }))}
         from={t.from}
