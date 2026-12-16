@@ -383,16 +383,18 @@ def check_person_activity(r, a, h):
     if not act:
         return
     names, emails, grown = {name.lower()}, set(), True
+    noreply = re.compile(r"^(?:\d+\+)?([^@]+)@users\.noreply\.github\.com$")
     while grown:
         grown = False
         for c in h.commits:
-            if not c.bot and (c.name.lower() in names or c.email.lower() in emails):
+            login = noreply.match(c.email.lower())
+            if not c.bot and (c.name.lower() in names or c.email.lower() in emails or (login and login.group(1) in names)):
                 grown |= c.name.lower() not in names or c.email.lower() not in emails
                 names.add(c.name.lower())
                 emails.add(c.email.lower())
     mine = [c for c in h.within(window_from(a, "1y"), a.anchor) if c.email.lower() in emails]
     total = sum(sum(day) for day in act["days"])
-    r.check(f"activity 1y, Focus on {name}: commits = git log --no-merges --use-mailmap --author for every name and email they used ({len(emails)} emails)", len(mine), total)
+    r.check(f"activity 1y, Focus on {name}: commits = git log --no-merges --use-mailmap --author for every name, email and GitHub noreply login they used ({len(emails)} emails)", len(mine), total)
     r.check("activity 1y, Focus on one person: commits = their People row", top["commits"], total)
 
 
