@@ -143,9 +143,8 @@ function Privacy() {
               repositories you may see), your choices in Settings, and which repositories you chose
               in {PRODUCT}’s GitHub App, which can only read. Which Reports you opened, when last,
               and which repositories you pinned, to list them for you alone. For a repository you
-              chose, its
-              Report, as above. The short-lived tokens a Build reads a repository with are never
-              stored.
+              chose, its Report, as above. The short-lived tokens a Build reads a repository with
+              are never stored.
             </Item>
             <Item label="Where">
               Our database and R2. A private repository’s history is cloned onto our server for its
