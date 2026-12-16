@@ -149,7 +149,7 @@ export function OwnersFile({ asked, opens }: { asked: Params; opens: Open }) {
                 {c.disagree.map((d) => (
                   <Tr key={d.folder}>
                     <Cell grow>
-                      <AreaName folder={d.folder} onOpen={opens.folder} />
+                      <AreaName folder={d.folder} onOpen={opens.folder} onFocus={opens.focus} />
                     </Cell>
                     <Cell w={160}>
                       <span className="truncate t-small text-ink-3">

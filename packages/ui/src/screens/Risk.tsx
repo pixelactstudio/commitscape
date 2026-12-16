@@ -26,10 +26,19 @@ export function RiskScreen({ route, params, go }: ScreenProps) {
   const focus = focusOf(route).folder;
   const hotAsked = focus ? { ...asked, list: "hotspots", prefix: focus } : asked;
   const focused = useLazyData<Risk>(focus ? "/api/risk" : null, hotAsked);
+  const islandsAsked = focus ? { ...asked, list: "islands", prefix: focus } : asked;
+  const coupledAsked = focus ? { ...asked, list: "coupling", prefix: focus } : asked;
+  const islands = useLazyData<Risk>(focus ? "/api/risk" : null, islandsAsked);
+  const coupled = useLazyData<Risk>(focus ? "/api/risk" : null, coupledAsked);
+  const coupledNear = useLazyData<Risk>(focus ? "/api/risk" : null, {
+    ...coupledAsked,
+    list: "coupling_same_folder",
+  });
   const opens: Open = {
     person: open.person,
     path: git ? (p) => open.code(p) : undefined,
     folder: open.folder,
+    focus: (f) => go({ folder: f.replace(/\/$/, "") }, true),
   };
   if (error || !data) {
     const missing = error === NOT_IN_REPORT;
@@ -62,7 +71,26 @@ export function RiskScreen({ route, params, go }: ScreenProps) {
       onOpen={(id) => set({ id })}
     />
   );
-  const coupling = <Coupling key="coupling" risk={data} opens={opens} />;
+  const coupling = (
+    <Coupling
+      key="coupling"
+      risk={
+        focus && coupled.data && coupledNear.data
+          ? {
+              ...data,
+              coupling: coupled.data.coupling,
+              coupling_same_folder: coupledNear.data.coupling_same_folder,
+              lists: {
+                ...data.lists,
+                coupling: coupled.data.lists.coupling,
+                coupling_same_folder: coupledNear.data.lists.coupling_same_folder,
+              },
+            }
+          : data
+      }
+      opens={opens}
+    />
+  );
   return (
     <div
       aria-busy={stale || undefined}
@@ -81,7 +109,12 @@ export function RiskScreen({ route, params, go }: ScreenProps) {
       />
       {solo ? [coupling, holders] : [holders, coupling]}
       <Section label="Knowledge Islands and the trend">
-        <Islands risk={data} asked={asked} opens={opens} solo={solo} />
+        <Islands
+          risk={(focus && islands.data) || data}
+          asked={islandsAsked}
+          opens={opens}
+          solo={solo}
+        />
         <RuleV />
         <Trend asked={asked} />
       </Section>
