@@ -46,7 +46,8 @@ export function reportSource(
     id,
     meta: report.meta,
     async get<T>(path: string, params: Params = {}) {
-      const found = report.data[key(path, withoutList(askedOf(params)))];
+      const { person: _, ...asked } = withoutList(askedOf(params));
+      const found = report.data[key(path, asked)];
       if (found === undefined) throw new Error(NOT_IN_REPORT);
       return limited(path, askOf(params), found) as T;
     },

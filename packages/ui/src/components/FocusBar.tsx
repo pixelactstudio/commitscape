@@ -41,7 +41,9 @@ export function FocusBar({ route, go }: { route: Route; go: Go }) {
   const name = who.data?.person.name ?? `person ${person}`;
   const shared = !git && route.screen === "commits";
   const lines: string[] = [];
-  if (person !== undefined && !PERSON_SCREENS.has(route.screen))
+  if (person !== undefined && !git && route.screen === "activity")
+    lines.push("A Shared Report keeps no Activity per person, so Activity shows everyone.");
+  else if (person !== undefined && !PERSON_SCREENS.has(route.screen))
     lines.push(
       `${TITLES[route.screen]} shows everyone; Activity, Commits and Risk narrow to ${name}.`,
     );
