@@ -273,6 +273,14 @@ _Avoid_: precomputed section, build section.
 A Section read from outside the history (GitHub, package registries) and from the manifests and the CODEOWNERS file at HEAD, which can change while the head does not. It is read again when it is a day old; a Shared Report holds it as it was read when it was written, or without it when nothing outside was asked.
 _Avoid_: live data, external data, fetched section.
 
+**Digest**:
+One week of a repository, Monday 00:00 to Sunday 23:59:59 in UTC, made on the Site: its commits and people on the Mainline (Merge Commits aside), the people whose first commit came that week, the pull requests merged and the releases (tags of the week and GitHub releases published in it), and how its Vitals' status, Maintainers and Bus Factor changed from the week before. The Vitals are read once a week, when the last whole week is first asked, so a week before the first reading has nothing to compare. Issues are not counted week by week. A person can read it on its screen, in an RSS feed whose address carries one of their API tokens, or have it posted each Monday to a Slack or Discord incoming webhook of theirs.
+_Avoid_: newsletter, report (a Report is the whole), pulse.
+
+**Signals**:
+What others say of a repository, as a Gathered Section: its OpenSSF Scorecard result (the date it was scored, its score and each check's), GitHub's community standards (README, licence, code of conduct, contributing, issue and pull request templates, security policy), how many packages depend on each package it publishes (from deps.dev, for npm, Cargo, Maven and PyPI packages whose source deps.dev says is this repository, at most ten, at the version deps.dev installs by default), and its stars and forks over time (GitHub's lists, oldest first: every page when there are at most 30 pages of 100, else 30 pages spread evenly; GitHub lists only the first 400 pages, and lists stargazers only to a repository's admins and collaborators). A part that could not be read says why.
+_Avoid_: health score, popularity, reputation.
+
 **Vitals**:
 Whether a repository is still kept, at a glance: its status, its Maintainers and Bus Factor, how often it releases (Release events in the last year and the median gap between them), how much of its code is older than a year, its commits and people over 24 months, the share of the last year's changes to code files that the busiest 20% of them took, and its code lines by whether their main owner is Active, Quiet or Gone. Its status is Active with at least one Maintainer, Quiet with a commit in the last 365 days but no Maintainer, Abandoned with no commit in 365 days (shown as "No commits in a year", since a finished library may still be looked after), and Archived, over all three, when GitHub says it is archived.
 _Avoid_: health score, repository health, grade.

@@ -1,0 +1,49 @@
+import "@tanstack/react-start/server-only";
+import { DIGEST_PATH, key, lastWeek, WEEK, type Digest } from "@commitscape/data";
+import { now } from "@commitscape/server";
+import { BAD_TOKEN, holderOf, tokenViewer, type Holder } from "./api-tokens";
+import { FEED_WEEKS, rssOf } from "./digest";
+import { SiteError } from "./http";
+import { reportEntry, type Deps } from "./repos";
+
+export type FeedDeps = {
+  deps: Deps;
+  site: string;
+  address: string;
+  githubToken: (userId: string) => Promise<string | null>;
+};
+
+/** A repository's weekly digests as an RSS feed for the person whose personal API token the feed's address carries: only for a repository that token's person can read, and a 401 once the token is revoked. */
+export async function feedOf(
+  f: FeedDeps,
+  token: string,
+  owner: string,
+  name: string,
+): Promise<Response> {
+  const holder: Holder | null = await holderOf(f.deps.db, token);
+  if (!holder) throw new SiteError(401, BAD_TOKEN, { reason: "bad_token" });
+  const viewer = tokenViewer(holder, f.address, f.githubToken);
+  const latest = lastWeek(now());
+  const digests: Digest[] = [];
+  for (let i = 0; i < FEED_WEEKS; i++) {
+    const from = latest - i * WEEK;
+    const d = await reportEntry(f.deps, viewer, owner, name, key(DIGEST_PATH, { from }), i === 0);
+    if (d) digests.push(d as Digest);
+  }
+  const home = `${f.site}/gh/${owner}/${name}`;
+  return new Response(
+    rssOf(
+      `${owner}/${name}`,
+      digests,
+      `${home}?screen=digest`,
+      (from) => `${home}?screen=digest&id=${from}`,
+    ),
+    {
+      headers: {
+        "content-type": "application/rss+xml; charset=utf-8",
+        "cache-control": "private, no-store",
+        "referrer-policy": "no-referrer",
+      },
+    },
+  );
+}

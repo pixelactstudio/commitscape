@@ -28,6 +28,7 @@ pub mod responses;
 pub mod risk;
 #[cfg(test)]
 mod scripted;
+pub mod signals;
 #[cfg(test)]
 mod story_tests;
 pub mod vitals;
@@ -48,7 +49,7 @@ pub const UNWINDOWED: &[&str] = &[
 
 pub const HEAD_KEYS: &[&str] = &[affiliation::KEY];
 
-pub const GATHERED_KEYS: &[&str] = &[responses::KEY, deps::KEY, owners_file::KEY];
+pub const GATHERED_KEYS: &[&str] = &[responses::KEY, deps::KEY, owners_file::KEY, signals::KEY];
 
 pub struct Input<'a> {
     pub index: &'a Index,

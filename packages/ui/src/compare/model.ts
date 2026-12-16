@@ -7,11 +7,13 @@ import {
   type PullCycle,
   type Report,
   type Responses,
+  type Signals,
   type Vitals,
   type VitalsStatus,
 } from "@commitscape/data";
 import { sectionOf, type Answer } from "../data";
 import { compact, duration, grouped } from "../format";
+import { countAt, missing } from "../signals/model";
 
 export type CompareEntry = {
   name: string;
@@ -24,7 +26,8 @@ export type CompareEntry = {
 export const VITALS = "/api/vitals";
 export const AFFILIATION = "/api/affiliation";
 export const RESPONSES = "/api/responses";
-export const COMPARED = [VITALS, AFFILIATION, RESPONSES] as const;
+export const SIGNALS = "/api/signals";
+export const COMPARED = [VITALS, AFFILIATION, RESPONSES, SIGNALS] as const;
 
 export const READING = "Reading it…";
 export const ASKING = "Asking GitHub…";
@@ -45,6 +48,7 @@ export type Column = {
   affiliation: Got<Affiliation>;
   responses: Got<Responses>;
   cycle?: Got<PullCycle>;
+  signals?: Got<Signals>;
 };
 
 export type Cell =
@@ -140,11 +144,31 @@ const stage = (p: PullCycle, id: string): Cell => {
 const fromResponses = (c: Column, f: (r: Responses) => Cell): Cell =>
   c.responses.state === "ok" ? f(c.responses.data) : waiting(c.responses, NOT_ASKED);
 
-function waiting(got: Got<unknown>, missing: string): Cell {
+function waiting(got: Got<unknown>, absent: string): Cell {
   if (got.state === "loading") return { kind: "loading" };
   if (got.state === "gathering") return { kind: "note", words: ASKING };
   if (got.state === "error") return { kind: "note", words: got.error };
-  return { kind: "note", words: missing };
+  return { kind: "note", words: absent };
+}
+
+const fromSignals = (c: Column, f: (s: Signals) => Cell): Cell =>
+  c.signals?.state === "ok"
+    ? f(c.signals.data)
+    : waiting(c.signals ?? { state: "missing" }, NOT_ASKED);
+
+const YEAR = 365 * 86_400;
+
+/** Stars or forks now, with how many came in the last year when GitHub listed them. */
+export function grewBy(s: Signals, which: "stars" | "forks"): Cell {
+  const line = s[which];
+  if (!line) return { kind: "note", words: missing(s, which) ?? NOT_ASKED };
+  const before = countAt(line.points, s.read_at - YEAR);
+  return {
+    kind: "value",
+    text: grouped(line.total),
+    aux: `${grouped(Math.max(0, line.total - before))} in a year`,
+    n: line.total,
+  };
 }
 
 const none = (aux?: string): Cell => ({ kind: "value", text: "–", aux, n: null });
@@ -401,6 +425,57 @@ const GROUPS: { title: string; specs: Spec[]; when?: (columns: Column[]) => bool
     })),
   },
 ];
+
+GROUPS.push({
+  title: "What others say",
+  specs: [
+    {
+      key: "stars",
+      label: "Stars",
+      about: "Stars on GitHub now, and how many came in the last year by GitHub's list of them.",
+      scale: "max",
+      cell: (c) => fromSignals(c, (s) => grewBy(s, "stars")),
+    },
+    {
+      key: "forks",
+      label: "Forks",
+      about: "Forks on GitHub now, and how many were made in the last year.",
+      scale: "max",
+      cell: (c) => fromSignals(c, (s) => grewBy(s, "forks")),
+    },
+    {
+      key: "scorecard",
+      label: "OpenSSF Scorecard",
+      about: "The repository's OpenSSF Scorecard score out of 10, and when it was scored.",
+      scale: "max",
+      cell: (c) =>
+        fromSignals(c, (s) =>
+          s.scorecard
+            ? {
+                kind: "value",
+                text: s.scorecard.score.toFixed(1),
+                aux: s.scorecard.date,
+                n: s.scorecard.score,
+              }
+            : { kind: "note", words: "Not scored" },
+        ),
+    },
+    {
+      key: "used",
+      label: "Used by",
+      about: "Packages that depend on the packages it publishes, by deps.dev.",
+      scale: "max",
+      cell: (c) =>
+        fromSignals(c, (s) =>
+          s.dependents === null
+            ? { kind: "note", words: missing(s, "dependents") ?? NOT_ASKED }
+            : s.dependents.length === 0
+              ? none("no published package")
+              : count(s.dependents.reduce((n, p) => n + p.total, 0)),
+        ),
+    },
+  ],
+});
 
 /** Every measure of a comparison in its group, one cell per column; a column without numbers says why in each. */
 export function measuresOf(columns: Column[]): MeasureGroup[] {

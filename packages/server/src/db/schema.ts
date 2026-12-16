@@ -835,3 +835,41 @@ export const indexHeadFiles = pgTable(
   },
   (t) => [primaryKey({ columns: [t.si, t.file] })],
 );
+
+export const vitalsWeeks = pgTable(
+  "vitals_weeks",
+  {
+    repoId: text("repo_id")
+      .notNull()
+      .references(() => repositories.id, { onDelete: "cascade" }),
+    week: seconds("week").notNull(),
+    status: text("status").notNull(),
+    maintainers: integer("maintainers").notNull(),
+    busFactor: integer("bus_factor"),
+    readAt: seconds("read_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.repoId, t.week] })],
+);
+
+export type DigestHookKind = "slack" | "discord";
+
+export const digestHooks = pgTable(
+  "digest_hooks",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    repoId: text("repo_id")
+      .notNull()
+      .references(() => repositories.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<DigestHookKind>().notNull(),
+    url: text("url").notNull(),
+    hint: text("hint").notNull(),
+    createdAt: seconds("created_at").notNull(),
+    sentWeek: seconds("sent_week"),
+    sentAt: seconds("sent_at"),
+    failure: text("failure"),
+  },
+  (t) => [uniqueIndex("digest_hooks_user_repo").on(t.userId, t.repoId)],
+);

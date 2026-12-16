@@ -5,6 +5,7 @@ import {
   bossQueue,
   buildNotice,
   DIGEST_QUEUE,
+  REPO_DIGEST_QUEUE,
   loggingSender,
   now,
   sendDigests,
@@ -298,6 +299,7 @@ async function work() {
   });
   await boss.schedule(DIGEST_QUEUE, "0 7 * * *", { cadence: "daily" }, { key: "daily" });
   await boss.schedule(DIGEST_QUEUE, "0 7 * * 1", { cadence: "weekly" }, { key: "weekly" });
+  await boss.schedule(REPO_DIGEST_QUEUE, "0 8 * * 1", {}, { key: "weekly" });
   await boss.work<PullsJob>(PULLS_QUEUE, { localConcurrency: 1, batchSize: 1 }, async ([job]) => {
     if (!job) return;
     await site.ready();

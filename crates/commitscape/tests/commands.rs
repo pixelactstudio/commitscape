@@ -235,7 +235,19 @@ fn gather_with_no_token_writes_null_responses_and_asks_nobody() {
     assert_eq!(deps["github"], "not_asked");
     assert_eq!(deps["packages"], serde_json::json!([]));
     assert_eq!(written["/api/codeowners/file?"], serde_json::Value::Null);
-    assert_eq!(written.as_object().map(|o| o.len()), Some(3), "{written}");
+    let signals = &written["/api/signals?"];
+    assert!(signals["scorecard"].is_null(), "{signals}");
+    assert!(signals["community"].is_null(), "{signals}");
+    assert!(signals["stars"].is_null(), "{signals}");
+    assert_eq!(signals["dependents"], serde_json::json!([]));
+    let parts: Vec<&str> = signals["unavailable"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|u| u["part"].as_str()).collect())
+        .unwrap_or_default();
+    for part in ["scorecard", "community", "stars", "forks"] {
+        assert!(parts.contains(&part), "{signals}");
+    }
+    assert_eq!(written.as_object().map(|o| o.len()), Some(4), "{written}");
 }
 
 #[test]

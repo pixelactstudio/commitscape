@@ -45,6 +45,7 @@ const ABOUT: Record<Screen, string> = {
   issues: "Opened, closed and the backlog",
   branches: "In flight, waiting, abandoned",
   releases: "Every release and Unreleased work",
+  digest: "One week: commits, newcomers, merges, releases",
   code: "The source at HEAD",
   risk: "Hotspots, owners, coupling",
   deps: "Direct dependencies and what to act on",

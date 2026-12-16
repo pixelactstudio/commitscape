@@ -7,6 +7,7 @@ export const SURVIVAL_QUEUE = "surviving-by-people";
 export const PULLS_QUEUE = "pulls-by-repo";
 export const ATLAS_QUEUE = "atlases";
 export const GATHER_QUEUE = "gather-by-repo";
+export const REPO_DIGEST_QUEUE = "repo-digests";
 
 export type BuildTrace = { sentryTrace: string; baggage: string };
 
@@ -59,7 +60,7 @@ export async function startQueue(
     connectionString: url,
     max: options.worker ? 4 : 2,
     supervise: options.worker,
-    schedule: false,
+    schedule: options.worker,
   });
   boss.on("error", (e) => console.error("queue:", e));
   await boss.start();
@@ -94,6 +95,12 @@ export async function startQueue(
     retryLimit: 1,
     expireInSeconds: 3600,
     retentionSeconds: 24 * 3600,
+  });
+  await boss.createQueue(REPO_DIGEST_QUEUE, {
+    policy: "singleton",
+    retryLimit: 0,
+    expireInSeconds: 3600,
+    retentionSeconds: 7 * 24 * 3600,
   });
   await boss.createQueue(DIGEST_QUEUE, {
     policy: "singleton",

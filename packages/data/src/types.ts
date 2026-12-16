@@ -108,6 +108,26 @@ export type IssueResponses = { asked: number, answered: number, typical_hours: n
 
 export type PullResponses = { opened: number, reviewed: number, typical_review_hours: number | null, merged: number, typical_merge_hours: number | null, };
 
+export type Signals = { read_at: number, scorecard: Scorecard | null, community: CommunityStandards | null, dependents: Array<PackageDependents> | null, stars: GrowthLine | null, forks: GrowthLine | null, unavailable: Array<SignalMissing>, };
+
+export type SignalPart = "scorecard" | "community" | "dependents" | "stars" | "forks";
+
+export type SignalMissing = { part: SignalPart, reason: string, };
+
+export type Scorecard = { date: string, score: number, commit: string | null, url: string, checks: Array<ScoreCheck>, };
+
+export type ScoreCheck = { name: string, score: number | null, reason: string, url: string | null, };
+
+export type CommunityStandards = { health: number | null, files: Array<StandardFile>, };
+
+export type StandardFile = { name: string, found: boolean, url: string | null, };
+
+export type PackageDependents = { ecosystem: string, name: string, version: string, direct: number, indirect: number, total: number, };
+
+export type GrowthLine = { total: number, listed: number, sampled: boolean, points: Array<CountPoint>, };
+
+export type CountPoint = { at: number, count: number, };
+
 export type Dependencies = { read_at: number, github: DepsGitHub, osv: DepsGitHub, manifests: Array<string>, summary: DepsSummary, history: DepsHistory, packages: Array<Dependency>, lists: { [key in string]: ListPage }, };
 
 export type Dependency = { ecosystem: string, name: string, wanted: string, resolved: string | null, used_at: number | null, dev: boolean, manifests: Array<string>, latest: string | null, latest_at: number | null, behind: Behind, licence: string | null, downloads: number | null, downloads_days: number | null, deprecated: boolean, deprecation: string | null, pinned: boolean | null, vulns: Array<Vuln>, repo: string | null, archived: boolean | null, last_commit: number | null, maintainers: number | null, bus_factor: number | null, sampled: boolean, status: DepStatus, priority: DepPriority, reasons: Array<DepReason>, git: DepGit | null, };

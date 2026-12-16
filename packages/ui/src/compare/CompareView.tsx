@@ -5,6 +5,7 @@ import {
   isGathering,
   type Affiliation,
   type Responses,
+  type Signals,
   type Vitals,
   type VitalsStatus,
 } from "@commitscape/data";
@@ -27,6 +28,7 @@ import {
   isReading,
   measuresOf,
   RESPONSES,
+  SIGNALS,
   statusOf,
   VITALS,
   type Cell,
@@ -316,7 +318,7 @@ export function CompareView({
     queries: asked.map(({ source, path }) => ({
       ...dataQuery<unknown>(source, path, {}),
       refetchInterval:
-        path === RESPONSES
+        path === RESPONSES || path === SIGNALS
           ? (q: { state: { data?: Answer<unknown> } }) =>
               isGathering(q.state.data?.data) ? GATHERING_POLL_MS : false
           : false,
@@ -358,6 +360,7 @@ export function CompareView({
       affiliation: gotOf(found[AFFILIATION] as Answer<Affiliation> | undefined),
       responses: gotOf(found[RESPONSES] as Answer<Responses> | undefined),
       cycle: pulled,
+      signals: gotOf(found[SIGNALS] as Answer<Signals> | undefined),
     };
   });
   const tones = useMemo(() => tonesOf(entries.map((e) => e.name)), [entries]);

@@ -2,6 +2,7 @@ import { Suspense, useDeferredValue, useMemo, useState, type ReactNode } from "r
 import {
   Activity,
   CircleDot,
+  CalendarDays,
   CodeXml,
   Flame,
   GitBranch,
@@ -317,6 +318,7 @@ const SCREEN_ICONS: Record<Screen, LucideIcon> = {
   issues: CircleDot,
   branches: GitBranch,
   releases: Tag,
+  digest: CalendarDays,
   code: CodeXml,
   risk: Flame,
   deps: Package,
