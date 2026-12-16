@@ -52,7 +52,7 @@ export type Presence = "active" | "quiet" | "gone";
 
 export type PersonRow = { person: PersonRef, commits: number, co_authored: number, active_days: number, first: number, last: number, lines_added: number | null, lines_removed: number | null, areas: number, identities: number, state: Presence | null, last_commit: number | null, bulk: number, };
 
-export type Person = { person: PersonRef, email: string, state: Presence, last_commit: number | null, row: PersonRow | null, co_authored: number, addresses: Array<Address>, traits: Array<string>, mailmap: string, first_day: number, days: Array<number>, week: Array<Array<number>>, longest_streak: number | null, work: Array<PathCount>, areas: Array<Area>, lists: { [key in string]: ListPage }, kinds: Array<KindCount>, roles: Array<RoleCount>, offset: number | null, habits: Array<Habit>, works_with: Array<WorkedWith>, };
+export type Person = { person: PersonRef, email: string, state: Presence, last_commit: number | null, row: PersonRow | null, co_authored: number, addresses: Array<Address>, traits: Array<string>, mailmap: string, first_day: number, days: Array<number>, longest_streak: number | null, work: Array<PathCount>, areas: Array<Area>, lists: { [key in string]: ListPage }, kinds: Array<KindCount>, roles: Array<RoleCount>, habits: Array<Habit>, works_with: Array<WorkedWith>, };
 
 export type Address = { email: string, commits: number, };
 
