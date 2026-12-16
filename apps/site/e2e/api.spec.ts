@@ -97,14 +97,20 @@ test("a personal API token made on the account page reads Reports, CSV and MCP a
 
   const affiliation = await api.get("/api/reports/acme/ownership/answer?path=/api/affiliation");
   expect(affiliation.status()).toBe(200);
-  const places = ((await affiliation.json()) as { places?: { people: number; unread: string | null } })
-    .places;
+  const places = (
+    (await affiliation.json()) as { places?: { people: number; unread: string | null } }
+  ).places;
   expect(places?.unread ?? null).toBeNull();
   expect(typeof places?.people).toBe("number");
   const digest = await api.get("/api/reports/acme/ownership/answer?path=/api/digest");
   expect(digest.status()).toBe(200);
-  expect(await digest.json()).toMatchObject({ repo: "acme/ownership", issues_note: expect.any(String) });
-  const reader = await playwright.request.newContext({ storageState: { cookies: [], origins: [] } });
+  expect(await digest.json()).toMatchObject({
+    repo: "acme/ownership",
+    issues_note: expect.any(String),
+  });
+  const reader = await playwright.request.newContext({
+    storageState: { cookies: [], origins: [] },
+  });
   const feed = await reader.get(`/api/feeds/acme/ownership?token=${token}`);
   expect(feed.status()).toBe(200);
   expect(feed.headers()["content-type"]).toBe("application/rss+xml; charset=utf-8");
