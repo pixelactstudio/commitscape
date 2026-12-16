@@ -1,12 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
-import {
-  isGathering,
-  type CodeOwners,
-  type OwnersCompared,
-  type Params,
-} from "@commitscape/data";
+import { isGathering, type CodeOwners, type OwnersCompared, type Params } from "@commitscape/data";
 import { dataQuery, GATHERING_POLL_MS, sectionOf, useLazyData, useSource } from "../data";
 import { grouped, many } from "../format";
 import {

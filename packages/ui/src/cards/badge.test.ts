@@ -40,7 +40,10 @@ describe("a repository's badges", () => {
   test("count the days since the last release on from the Build", () => {
     expect(badgeOf("badge-last-release", vitals, ANCHOR + 3 * DAY + 5).value).toBe("15 days ago");
     const none = { ...vitals, releases: { ...vitals.releases, since_last_days: null } };
-    expect(badgeOf("badge-last-release", none, ANCHOR)).toMatchObject({ value: "none", tone: "none" });
+    expect(badgeOf("badge-last-release", none, ANCHOR)).toMatchObject({
+      value: "none",
+      tone: "none",
+    });
     const quiet = { ...vitals, status: "quiet", maintainers: [], bus_factor: null } as Vitals;
     expect(badgeOf("badge-status", quiet, ANCHOR).tone).toBe("fair");
     expect(badgeOf("badge-maintainers", quiet, ANCHOR).tone).toBe("poor");

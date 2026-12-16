@@ -307,7 +307,12 @@ describe("a repository's activity Card", () => {
     "/api/people?window=1y": {
       window: "1y",
       people: [person(1, "ada", 4), person(2, "bo", 90), person(3, null, 30)],
-      bus_factor: { line: 0.8, commits: 124, held: 120, people: [person(2, "bo", 90), person(3, null, 30)] },
+      bus_factor: {
+        line: 0.8,
+        commits: 124,
+        held: 120,
+        people: [person(2, "bo", 90), person(3, null, 30)],
+      },
     },
   };
 
