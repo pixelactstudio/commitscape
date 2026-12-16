@@ -708,6 +708,7 @@ function Bars({
   height,
   colour,
   delay,
+  top = 0,
 }: {
   look: Look;
   paint: Paint;
@@ -715,10 +716,11 @@ function Bars({
   height: number;
   colour: string;
   delay: number;
+  top?: number;
 }) {
   const most = Math.max(1, ...values);
   return (
-    <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height }}>
+    <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height, marginTop: top }}>
       {values.map((v, i) => (
         <div
           key={i}
@@ -748,18 +750,12 @@ export function RepoActivityCard({
   const look = lookOf(theme, style);
   const t = look.t;
   const numbers: { value: string; label: string; note?: string }[] = [
-    { value: short(data.commits), label: "commits", note: "on the default branch" },
+    { value: short(data.commits), label: "commits" },
     data.merged === null
-      ? { value: "–", label: "PRs merged", note: "pull requests not read" }
+      ? { value: "–", label: "PRs merged", note: "not read" }
       : { value: short(data.merged), label: data.merged === 1 ? "PR merged" : "PRs merged" },
     ...(data.issues
-      ? [
-          {
-            value: `${data.issues.answered}/${data.issues.asked}`,
-            label: "issues answered",
-            note: `of the last ${data.issues.asked}`,
-          },
-        ]
+      ? [{ value: `${data.issues.answered}/${data.issues.asked}`, label: "issues answered" }]
       : []),
   ];
   const months = data.months;
@@ -818,16 +814,15 @@ export function RepoActivityCard({
           delay={200}
         />
         {data.merged !== null && (
-          <div style={{ display: "flex", marginTop: 4 }}>
-            <Bars
-              look={look}
-              paint={paint}
-              values={months.map((m) => m.merged ?? 0)}
-              height={20}
-              colour={t.series[2] ?? t.accent}
-              delay={260}
-            />
-          </div>
+          <Bars
+            look={look}
+            paint={paint}
+            values={months.map((m) => m.merged ?? 0)}
+            height={20}
+            colour={t.series[2] ?? t.accent}
+            delay={260}
+            top={4}
+          />
         )}
         <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
           {months.map((m, i) => (
@@ -839,6 +834,11 @@ export function RepoActivityCard({
             </span>
           ))}
         </div>
+        <span style={{ display: "flex", marginTop: 4, fontSize: 11, color: t.muted }}>
+          {data.merged === null
+            ? "Commits on the default branch a month. Its pull requests were not read."
+            : "Commits on the default branch a month; beneath, pull requests merged."}
+        </span>
       </div>
       <div
         style={{
