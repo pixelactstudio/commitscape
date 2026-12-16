@@ -30,10 +30,7 @@ export function RiskScreen({ route, params, go }: ScreenProps) {
     ...(focus ? { list: "hotspots", prefix: focus } : {}),
     ...(person === undefined ? {} : { list: "hotspots", top: TOP_MAX }),
   };
-  const focused = useLazyData<Risk>(
-    focus || person !== undefined ? "/api/risk" : null,
-    hotAsked,
-  );
+  const focused = useLazyData<Risk>(focus || person !== undefined ? "/api/risk" : null, hotAsked);
   const theirs = useLazyData<RiskPerson>(person === undefined ? null : "/api/risk/person", {
     ...asked,
     id: person,

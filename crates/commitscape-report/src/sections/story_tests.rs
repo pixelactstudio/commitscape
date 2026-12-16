@@ -205,15 +205,15 @@ fn a_persons_activity_counts_only_their_commits_on_the_mainline() {
     let on_main = api::Activity::of_person(&index, &bits, year, Options::default(), &cx, ann);
     assert_eq!(count(&on_main), 1);
     assert_eq!(
-        (on_main.apart.off_mainline, on_main.apart.off_mainline_people),
+        (
+            on_main.apart.off_mainline,
+            on_main.apart.off_mainline_people
+        ),
         (1, 0)
     );
     let narrowed = api::person_bits(&index, &bits, bob);
     assert_eq!(narrowed.len(), index.commits.len() + 1);
-    assert_eq!(
-        narrowed.iter().filter(|b| *b & ON_MAINLINE != 0).count(),
-        2
-    );
+    assert_eq!(narrowed.iter().filter(|b| *b & ON_MAINLINE != 0).count(), 2);
 }
 
 #[test]

@@ -3,14 +3,7 @@ import { Crosshair, X } from "lucide-react";
 import type { Person } from "@commitscape/data";
 import { useLazyData } from "../data";
 import { useGitOptional } from "../git/source";
-import {
-  FOCUSED_SCREENS,
-  focusOf,
-  PERSON_SCREENS,
-  TITLES,
-  type Go,
-  type Route,
-} from "../route";
+import { FOCUSED_SCREENS, focusOf, PERSON_SCREENS, TITLES, type Go, type Route } from "../route";
 
 function Chip({
   children,
@@ -49,7 +42,9 @@ export function FocusBar({ route, go }: { route: Route; go: Go }) {
   const shared = !git && route.screen === "commits";
   const lines: string[] = [];
   if (person !== undefined && !PERSON_SCREENS.has(route.screen))
-    lines.push(`${TITLES[route.screen]} shows everyone; Activity, Commits and Risk narrow to ${name}.`);
+    lines.push(
+      `${TITLES[route.screen]} shows everyone; Activity, Commits and Risk narrow to ${name}.`,
+    );
   if (folder && shared)
     lines.push(
       "This Report keeps no file list per commit, so Commits shows the whole repository; Risk and the Universe narrow to the folder.",
@@ -67,15 +62,15 @@ export function FocusBar({ route, go }: { route: Route; go: Go }) {
       <Crosshair size={14} aria-hidden className="text-ink-3" />
       <span>Focus</span>
       {person !== undefined && (
-        <Chip
-          label={`Clear the Focus on ${name}`}
-          onClear={() => go({ person: undefined }, true)}
-        >
+        <Chip label={`Clear the Focus on ${name}`} onClear={() => go({ person: undefined }, true)}>
           {name}
         </Chip>
       )}
       {folder && (
-        <Chip label={`Clear the Focus on ${folder}`} onClear={() => go({ folder: undefined }, true)}>
+        <Chip
+          label={`Clear the Focus on ${folder}`}
+          onClear={() => go({ folder: undefined }, true)}
+        >
           <span className="mono">{folder}</span>
         </Chip>
       )}
