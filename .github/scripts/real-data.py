@@ -543,9 +543,14 @@ def check_risk(r, a, h, label):
         return
     hot = risk["hotspots"]
     churn, lines, wrong = [], [], []
-    for row in hot:
+    for i, row in enumerate(hot):
         touching = [c for c in identity(h, row["path"], year, a.anchor) if not c.bulk]
         churn.append((row["path"], len(touching), row["churn"]))
+        if len(touching) != row["churn"]:
+            listed = r.get(f"risk-{label}-file-{i}", f"/api/file?path={row['path']}&window={label}&top=1000")
+            if listed:
+                ours, theirs = {c["id"] for c in listed["commits"]}, {c.sha for c in touching}
+                r.note(f"risk {label} {row['path']}: commits only git / only commitscape lists", " ".join(sorted(theirs - ours)[:5]), " ".join(sorted(ours - theirs)[:5]))
         text = git_bytes(a.repo, "show", f"HEAD:{row['path']}")
         lines.append((row["path"], text.count(b"\n") + (0 if text.endswith(b"\n") or not text else 1), row["lines"]))
         if row["churn"] < 3:
