@@ -320,22 +320,22 @@ export function mcpServer(
     id: number;
     window: (typeof WINDOWS)[number];
   }) =>
-      answer(async () => {
-        const found = await reportEntry(
-          deps,
-          viewer,
-          owner,
-          repo,
-          key("/api/person", { window, id }),
+    answer(async () => {
+      const found = await reportEntry(
+        deps,
+        viewer,
+        owner,
+        repo,
+        key("/api/person", { window, id }),
+      );
+      if (found === null)
+        throw new SiteError(
+          404,
+          "The Report holds profiles for the people who made most commits only.",
+          { reason: "not_in_report" },
         );
-        if (found === null)
-          throw new SiteError(
-            404,
-            "The Report holds profiles for the people who made most commits only.",
-            { reason: "not_in_report" },
-          );
-        return found;
-      });
+      return found;
+    });
 
   server.registerTool(
     "read_repository_person",
@@ -650,7 +650,9 @@ export function mcpServer(
           .string()
           .max(140)
           .optional()
-          .describe("Only work in an organisation, like acme, or one repository, like acme/rocket."),
+          .describe(
+            "Only work in an organisation, like acme, or one repository, like acme/rocket.",
+          ),
       },
     },
     ({ login, from, to, filter }) =>

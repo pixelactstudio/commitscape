@@ -1,7 +1,13 @@
 import { expect, test } from "vite-plus/test";
 import { schema } from "@commitscape/server";
 import { testDb } from "#/test/deps";
-import { allowanceOf, dashboardOf, pinRepository, repositoriesOf, sawRepository } from "./dashboard";
+import {
+  allowanceOf,
+  dashboardOf,
+  pinRepository,
+  repositoriesOf,
+  sawRepository,
+} from "./dashboard";
 
 test("a person's allowance is read from GitHub's rate limit, and nothing is shown when GitHub does not answer", async () => {
   const db = await testDb();
@@ -122,7 +128,10 @@ test("a person's repositories join App installs, Reports they opened, public one
     ["acme/rocket", ["installed"]],
     ["acme/tools", ["committed"]],
   ]);
-  expect((await dashboardOf({ db, github: { api: "http://github.test" } }, mine, null, "u1")).repositories).toEqual(again);
+  expect(
+    (await dashboardOf({ db, github: { api: "http://github.test" } }, mine, null, "u1"))
+      .repositories,
+  ).toEqual(again);
   expect(await repositoriesOf(db, { ...mine, installations: [] }, "u2")).toEqual([
     expect.objectContaining({ id: "acme/tools", sources: ["committed"] }),
   ]);

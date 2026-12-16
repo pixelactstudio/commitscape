@@ -221,14 +221,14 @@ describe("the MCP server", () => {
 
   test("read_repository_person and its old name read_person ask the same answer", async () => {
     const deps = await withReport(({ endpoint, body }) =>
-      endpoint === "/v1/answer" && body.path === "/api/person" ? { id: 3, name: "Alice" } : undefined,
+      endpoint === "/v1/answer" && body.path === "/api/person"
+        ? { id: 3, name: "Alice" }
+        : undefined,
     );
     const mcp = await connected(deps, viewer());
     for (const name of ["read_repository_person", "read_person"])
       expect(
-        read(
-          await mcp.callTool({ name, arguments: { owner: "acme", repo: "rocket", id: 3 } }),
-        ),
+        read(await mcp.callTool({ name, arguments: { owner: "acme", repo: "rocket", id: 3 } })),
       ).toEqual({ id: 3, name: "Alice" });
   });
 

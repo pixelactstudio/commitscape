@@ -111,7 +111,10 @@ export async function repositoriesOf(
   userId: string | null,
 ): Promise<DashboardRepo[]> {
   const login = mine.user.login?.toLowerCase() ?? null;
-  const sources = new Map<string, { sources: Set<RepoSource>; account: string; private?: boolean }>();
+  const sources = new Map<
+    string,
+    { sources: Set<RepoSource>; account: string; private?: boolean }
+  >();
   const add = (id: string, source: RepoSource, account: string, priv?: boolean) => {
     const at = sources.get(id) ?? { sources: new Set(), account };
     at.sources.add(source);
@@ -140,9 +143,7 @@ export async function repositoriesOf(
               eq(repositories.reportKey, repoPeople.reportKey),
             ),
           )
-          .where(
-            and(sql`lower(${repoPeople.login}) = ${login}`, eq(repositories.isPrivate, false)),
-          )
+          .where(and(sql`lower(${repoPeople.login}) = ${login}`, eq(repositories.isPrivate, false)))
           .limit(LISTED_MAX)
       : [],
   ]);

@@ -22,8 +22,7 @@ const EVENTS_MAX = 20;
 export const buildEventId = (repoId: string, kind: string, ref: string): string =>
   `build:${repoId}:${kind}:${ref}`;
 
-const personKey = (p: { name: string; login: string | null }) =>
-  (p.login ?? p.name).toLowerCase();
+const personKey = (p: { name: string; login: string | null }) => (p.login ?? p.name).toLowerCase();
 
 /** What a published Report shows new against the Report before it: a new head with how many commits it added, and the people whose first commit it holds. Nothing when there was no Report before. */
 export function reportEvents(
@@ -57,10 +56,7 @@ export function reportEvents(
 }
 
 /** The version tags a Build read that the Build before it did not; nothing when there were none before. */
-export function tagEvents(
-  before: string[],
-  after: { name: string; at: number }[],
-): BuildEvent[] {
+export function tagEvents(before: string[], after: { name: string; at: number }[]): BuildEvent[] {
   if (before.length === 0) return [];
   const known = new Set(before);
   return after
