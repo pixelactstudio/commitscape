@@ -208,6 +208,18 @@ const RISK_PERSON: &[List] = &[
         facets: &[],
     },
 ];
+const RISK_PEOPLE: &[List] = &[
+    by_path("folders", 50, &["folder"]),
+    List {
+        name: "files",
+        top: Some(100),
+        paths: &["path"],
+        roles: &["role"],
+        default_roles: &[],
+        strength: None,
+        facets: &[],
+    },
+];
 const FILES: &[List] = &[List {
     name: "files",
     top: Some(100),
@@ -252,6 +264,7 @@ pub const PATHS: &[(&str, &[List])] = &[
     ("/api/file", FILE),
     ("/api/risk", RISK),
     ("/api/risk/person", RISK_PERSON),
+    ("/api/risk/people", RISK_PEOPLE),
     ("/api/files", FILES),
     ("/api/codeowners", CODEOWNERS),
     ("/api/releases", RELEASES),

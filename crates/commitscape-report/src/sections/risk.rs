@@ -17,7 +17,7 @@ pub mod trend;
 
 pub use areas::HeldArea;
 pub use coupling::{CoupledFile, CoupledGroup, CouplingKind};
-pub use person::{RiskPerson, PERSON_PATH};
+pub use person::{RiskPeople, RiskPerson, PEOPLE_PATH, PERSON_PATH};
 pub use summary::{Concentration, Knowledge, RiskSummary};
 pub use trend::{RiskTrend, TREND_PATH};
 

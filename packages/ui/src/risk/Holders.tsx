@@ -30,6 +30,7 @@ import {
   useChartWidth,
 } from "../sheet";
 import { areasOf, leaveScale, pct, rowHeights, rowsOf } from "./model";
+import { LeaveTogether } from "./LeaveTogether";
 import { AreaName, Who, type Open } from "./parts";
 
 const WORDS: Record<PresenceWord, string> = { active: "Active", quiet: "Quiet", gone: "Gone" };
@@ -508,7 +509,10 @@ function IfLeftColumn({
           A repository of one person has no one else to hand the code to: everything here is theirs.
         </p>
       ) : (
-        <IfLeft asked={asked} people={now} open={open} onOpen={onOpen} />
+        <>
+          <IfLeft asked={asked} people={now} open={open} onOpen={onOpen} />
+          <LeaveTogether asked={asked} people={now.people} />
+        </>
       )}
     </Col>
   );

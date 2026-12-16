@@ -35,6 +35,21 @@ test("a personal API token made on the account page reads Reports, CSV and MCP a
   const people = await api.get("/api/reports/acme/ownership/answer?path=/api/people&window=all");
   expect(people.status()).toBe(200);
   expect(((await people.json()) as { people: unknown[] }).people.length).toBeGreaterThan(0);
+  const ids = ((await people.json()) as { people: { person: { id: number } }[] }).people
+    .slice(0, 2)
+    .map((p) => p.person.id);
+  const leaving = await api.get(
+    `/api/reports/acme/ownership/answer?path=/api/risk/people&window=all&ids=${ids.join(",")}`,
+  );
+  expect(leaving.status()).toBe(200);
+  const left = (await leaving.json()) as {
+    people: { id: number }[];
+    knowledge: { without_active_after: number; without_active_now: number };
+  };
+  expect(left.people.map((p) => p.id).sort()).toEqual([...ids].sort());
+  expect(left.knowledge.without_active_after).toBeGreaterThanOrEqual(
+    left.knowledge.without_active_now,
+  );
   const csv = await api.get(
     "/api/reports/acme/ownership/answer?path=/api/people&window=all&format=csv",
   );
@@ -62,11 +77,13 @@ test("a personal API token made on the account page reads Reports, CSV and MCP a
     "read_risk",
     "read_risk_trend",
     "read_if_person_left",
+    "read_if_people_left",
     "read_file",
     "read_files",
     "search_commits",
     "read_releases",
     "read_release",
+    "read_release_commits",
     "released_in",
     "read_dependencies",
     "read_codeowners",

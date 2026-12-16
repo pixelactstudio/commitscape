@@ -264,6 +264,20 @@ pub fn answer(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) ->
                 AuthorId(id),
             )?)
         }
+        risk::PEOPLE_PATH => {
+            let (label, window) = window_of(input.anchor, asked)?;
+            let ids = risk::person::ids_of(asked.get("ids")?);
+            let a = Analysis::on(input.index, input.mainline, window, input.options);
+            let base = risk::person::Base::of(&a, input.anchor);
+            let cx = input.context(&label);
+            value(risk::RiskPeople::of(
+                &a,
+                &cx,
+                &held.shared(&a),
+                &base,
+                &ids,
+            )?)
+        }
         _ if WINDOWED.contains(&path) => {
             let (label, window) = window_of(input.anchor, asked)?;
             let a = Analysis::on(input.index, input.mainline, window, input.options);

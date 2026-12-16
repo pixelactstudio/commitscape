@@ -87,6 +87,7 @@ const NAMES: Record<string, string> = {
   "/api/risk": "read_risk",
   "/api/risk/trend": "read_risk_trend",
   "/api/risk/person": "read_if_person_left",
+  "/api/risk/people": "read_if_people_left",
   "/api/files": "read_files",
   "/api/file": "read_file",
   "/api/codeowners": "read_codeowners",

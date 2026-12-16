@@ -198,6 +198,18 @@ pub const ANSWERS: &[Answer] = &[
         params: &[PERSON_ID],
     },
     Answer {
+        path: "/api/risk/people",
+        title: "If these people left",
+        about: "What the code would lose if several people left at once: the areas whose Active owners are all among them, the code files they hold as main owner that would have no Active main owner, and how much code would have none.",
+        answer_type: "RiskPeople",
+        kind: Kind::Section,
+        window: true,
+        params: &[needed(
+            "ids",
+            "The people's ids, from the people answer (`person.id`), split by commas: `3,7,12`.",
+        )],
+    },
+    Answer {
         path: "/api/risk/trend",
         title: "Risk trend",
         about: "Risk quarter by quarter over the whole history: commits, people, Bus Factor, Active people, who joined and went quiet, Knowledge Islands.",

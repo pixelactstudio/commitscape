@@ -28,6 +28,10 @@ pub const ANSWERS: &[(&str, &str)] = &[
     ("/api/files", "the file table"),
     ("/api/risk", "the Risk map (rank=lines|complexity)"),
     ("/api/risk/person", "the Risk map if one person left (id=N)"),
+    (
+        "/api/risk/people",
+        "what is left with no Active holder if several people left (ids=3,7)",
+    ),
     ("/api/risk/trend", "Risk over time, quarter by quarter"),
     (
         "/api/codeowners",
@@ -63,6 +67,7 @@ const WINDOWED: &[&str] = &[
     "/api/files",
     "/api/risk",
     "/api/risk/person",
+    "/api/risk/people",
     "/api/codeowners",
 ];
 
