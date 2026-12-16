@@ -37,8 +37,8 @@ export function SignInAgain() {
     >
       <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5">
         <KeyRound size={16} aria-hidden className="shrink-0" />
-        <span className="t-body-m">GitHub no longer accepts your sign-in.</span>
-        <span className="t-body">Sign in again to read your year and what needs you.</span>
+        <span className="t-body-m">GitHub no longer accepts your sign-in.</span>{" "}
+        <span className="t-body">Sign in again to read GitHub with your account.</span>
       </span>
       <Button
         label={busy ? "Opening GitHub…" : "Sign in again"}

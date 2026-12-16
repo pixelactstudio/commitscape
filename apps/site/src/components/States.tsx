@@ -48,7 +48,7 @@ export function PageError({ error, reset }: ErrorComponentProps) {
         words={TOKEN_LOST}
         actions={
           <Button
-            label="Sign in with GitHub"
+            label="Sign in again"
             variant="primary"
             onClick={() => void signIn(`${window.location.pathname}${window.location.search}`)}
           />

@@ -84,15 +84,13 @@ export function ReadingCards({ items, label }: { items: readonly ReadingItem[]; 
             )}
             <span className="truncate">{r.label}</span>
           </dt>
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <dd className="m-0 flex min-w-0 items-center gap-2">
-              {r.lead}
-              <span className="truncate text-[20px] leading-7 font-medium tracking-[-0.02em] text-ink tabular-nums">
-                {r.value}
-              </span>
-            </dd>
-            {r.sub && <dd className="m-0 line-clamp-2 t-small text-ink-3">{r.sub}</dd>}
-          </div>
+          <dd className="m-0 flex min-w-0 items-center gap-2">
+            {r.lead}
+            <span className="truncate text-[20px] leading-7 font-medium tracking-[-0.02em] text-ink tabular-nums">
+              {r.value}
+            </span>
+          </dd>
+          {r.sub && <dd className="m-0 -mt-2 line-clamp-2 t-small text-ink-3">{r.sub}</dd>}
         </div>
       ))}
     </dl>

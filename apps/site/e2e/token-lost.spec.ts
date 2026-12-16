@@ -13,7 +13,7 @@ test("a GitHub sign-in GitHub no longer takes says Sign in again, with the way t
   for (const path of ["/dashboard", "/u/nadia", "/u/nadia/work", "/vs/alice/bob"]) {
     await page.goto(path);
     await expect(page.getByText(LOST).first()).toBeVisible();
-    await expect(page.getByRole("button", { name: "Sign in with GitHub" }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign in again" }).first()).toBeVisible();
     await expect(page.getByText("No repositories connected yet")).toHaveCount(0);
   }
 });
