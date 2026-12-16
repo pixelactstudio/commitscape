@@ -89,6 +89,7 @@ describe("the MCP server", () => {
       "list_pull_requests",
       "pull_request_stats",
       "pull_request_insight",
+      "pull_request_cycle",
       "read_pull_request",
       "list_issues",
       "issue_stats",

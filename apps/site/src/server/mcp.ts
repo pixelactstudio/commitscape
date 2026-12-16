@@ -20,6 +20,7 @@ import { issueDetail, issueStats, listIssues } from "./issues";
 import { orgOf } from "./org";
 import { fileReviewers, reviewedFiles } from "./review-comments";
 import { readProfile, type ProfileViewer } from "./profiles";
+import { pullCycle } from "./pull-cycle";
 import { pullInsight } from "./pull-insight";
 import { pullStats } from "./pull-stats";
 import { listPulls, pullHeader } from "./pulls";
@@ -448,6 +449,17 @@ export function mcpServer(
       inputSchema: { ...REPO, ...span },
     },
     ({ owner, repo, ...ask }) => answer(() => pullStats(deps, viewer, owner, repo, ask)),
+  );
+
+  server.registerTool(
+    "pull_request_cycle",
+    {
+      title: "How long pull requests spend in each stage",
+      description:
+        "For the pull requests merged in the Window: the median time from the first commit's author date to opening, from opening to the first review, from the first review to the first approval, and from approval to merge, overall and per month merged. Each stage counts only the pull requests with both of its ends (n); a stage with n 0 is unknown.",
+      inputSchema: { ...REPO, ...span },
+    },
+    ({ owner, repo, ...ask }) => answer(() => pullCycle(deps, viewer, owner, repo, ask)),
   );
 
   server.registerTool(

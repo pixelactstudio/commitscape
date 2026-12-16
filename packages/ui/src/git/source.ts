@@ -30,6 +30,7 @@ import type {
   IssueStats,
   FileReviewers,
   ReviewedFiles,
+  PullCycle,
 } from "@commitscape/data";
 
 export interface GitSource {
@@ -62,6 +63,7 @@ export interface GitSource {
   issue?(number: number): Promise<IssueDetail>;
   fileReviewers?(path: string): Promise<FileReviewers>;
   reviewedFiles?(login: string): Promise<ReviewedFiles>;
+  pullCycle?(ask: PullStatsAsk): Promise<PullCycle>;
   conversation(number: number): ReactNode;
   rawUrl(sha: string): string;
   href(change: Partial<Route>): string;

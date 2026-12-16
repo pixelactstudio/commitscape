@@ -25,6 +25,7 @@ import { getFileReviewers, getReviewedFiles } from "#/functions/reviews";
 import {
   getPull,
   getPullAuthors,
+  getPullCycle,
   getPullInsight,
   getPullLabels,
   getPulls,
@@ -93,6 +94,7 @@ export function siteGit(
     issue: (number) => getIssue({ data: { owner, repo, number } }),
     fileReviewers: (path) => getFileReviewers({ data: { owner, repo, path } }),
     reviewedFiles: (login) => getReviewedFiles({ data: { owner, repo, login } }),
+    pullCycle: (ask) => getPullCycle({ data: { owner, repo, ...ask } }),
     conversation,
     rawUrl: (sha) => `${root}/blob/${sha}`,
     href: (change) => {
