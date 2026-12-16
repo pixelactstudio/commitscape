@@ -36,17 +36,20 @@ export const getDashboard = createServerFn({ method: "GET" }).handler(async () =
     installations: [],
     install: null,
   };
-  let reason: "token_lost" | "github" | null = who.token ? null : "token_lost";
+  const found: { reason: "token_lost" | "github" | null } = {
+    reason: who.token ? null : "token_lost",
+  };
   const listed = who.token
     ? await mine(profileDeps(), who.userId, who.user, who.token, env.GITHUB_APP_SLUG).catch(
         (e: unknown) => {
-          reason = e instanceof SiteError && reasonOf(e) === "token_lost" ? "token_lost" : "github";
+          found.reason =
+            e instanceof SiteError && reasonOf(e) === "token_lost" ? "token_lost" : "github";
           return empty;
         },
       )
     : empty;
   return {
-    reason,
+    reason: found.reason,
     login: who.login,
     install: env.GITHUB_APP_SLUG
       ? `https://github.com/apps/${env.GITHUB_APP_SLUG}/installations/new`
