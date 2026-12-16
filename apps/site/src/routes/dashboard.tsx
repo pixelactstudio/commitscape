@@ -616,7 +616,16 @@ const PARTNERS = 5;
 
 function Partners({ login }: { login: string }) {
   const { data: profile } = useSuspenseQuery(profileQuery(login));
-  return <PartnerRows partners={profile.partners} you />;
+  const sampled = profile.read.reviewed;
+  return (
+    <div className="flex flex-col gap-3">
+      <PartnerRows partners={profile.partners} you />
+      <p className="m-0 t-small text-ink-3">
+        A sample: up to 50 of your reviews in each repository each year
+        {sampled ? `, and the reviews on your last ${grouped(sampled)} pull requests` : ""}.
+      </p>
+    </div>
+  );
 }
 
 /** Review partners: whose pull requests a person reviewed, and who reviewed theirs, each on a Meter. */
