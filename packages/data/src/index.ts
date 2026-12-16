@@ -9,6 +9,7 @@ export * from "./git";
 export * from "./github";
 export * from "./hosted-releases";
 export type * from "./lookup";
+export type * from "./places";
 export type * from "./profile";
 export * from "./product";
 export * from "./share";

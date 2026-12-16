@@ -6,6 +6,7 @@ import {
   type Affiliation,
   type People,
   type PersonRef,
+  type Places,
   type Releases,
   type Responses,
   type Vitals,
@@ -30,6 +31,7 @@ import { Meter, ShareBar } from "../sheet/marks";
 import { monthLabel, niceMax, useChartWidth } from "../sheet/chart";
 import { Skel, SkelBars, SkelLedger, SkelRows, SectionState } from "../sheet/states";
 import { fill } from "../sheet/tones";
+import { PlacesBlock } from "../signals/PlacesBlock";
 import { SignalsSection } from "../signals/SignalsSection";
 import { useReload } from "./reload";
 import type { ScreenProps } from "./props";
@@ -779,6 +781,7 @@ function WhoPays({ affiliation, solo }: { affiliation: Aside<Affiliation>; solo:
           </div>
         ))}
       </Rows>
+      <PlacesBlock places={(a as Affiliation & { places?: Places }).places} />
     </>
   );
 }
