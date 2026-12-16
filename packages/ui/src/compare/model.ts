@@ -4,6 +4,7 @@ import {
   type DataSource,
   type Lookup,
   type MonthCount,
+  type PullCycle,
   type Report,
   type Responses,
   type Vitals,
@@ -17,6 +18,7 @@ export type CompareEntry = {
   source: DataSource | null;
   lookup?: Lookup;
   href?: string | null;
+  cycle?: () => Promise<PullCycle>;
 };
 
 export const VITALS = "/api/vitals";
@@ -42,6 +44,7 @@ export type Column = {
   vitals: Got<Vitals>;
   affiliation: Got<Affiliation>;
   responses: Got<Responses>;
+  cycle?: Got<PullCycle>;
 };
 
 export type Cell =
@@ -126,6 +129,14 @@ const fromAffiliation = (c: Column, f: (a: Affiliation) => Cell): Cell =>
   c.affiliation.state === "ok"
     ? f(c.affiliation.data)
     : waiting(c.affiliation, c.reading ? READING : NOT_HELD);
+const fromCycle = (c: Column, f: (p: PullCycle) => Cell): Cell =>
+  c.cycle?.state === "ok" ? f(c.cycle.data) : waiting(c.cycle ?? { state: "missing" }, NOT_HELD);
+const stage = (p: PullCycle, id: string): Cell => {
+  const s = p.stages.find((x) => x.stage === id);
+  if (p.merged === 0) return none("none merged");
+  if (!s || s.n === 0 || s.median === null) return none("unknown");
+  return timed(s.median / 3600, `${grouped(s.n)} of ${grouped(p.merged)}`);
+};
 const fromResponses = (c: Column, f: (r: Responses) => Cell): Cell =>
   c.responses.state === "ok" ? f(c.responses.data) : waiting(c.responses, NOT_ASKED);
 
@@ -155,7 +166,7 @@ type Spec = {
   cell: (c: Column, first: boolean) => Cell;
 };
 
-const GROUPS: { title: string; specs: Spec[] }[] = [
+const GROUPS: { title: string; specs: Spec[]; when?: (columns: Column[]) => boolean }[] = [
   {
     title: "Is it kept?",
     specs: [
@@ -355,11 +366,29 @@ const GROUPS: { title: string; specs: Spec[] }[] = [
       },
     ],
   },
+  {
+    title: "How it merges",
+    when: (columns) => columns.some((c) => c.cycle !== undefined),
+    specs: (
+      [
+      ["coding", "First commit to open", "The median time from a pull request's first commit to opening it, over the pull requests merged in the last year."],
+      ["pickup", "Open to first review", "The median time from opening to the first review by someone else, over the pull requests merged in the last year."],
+      ["review", "First review to approval", "The median time from the first review to the first approval, over the pull requests merged in the last year."],
+      ["merge", "Approval to merge", "The median time from the first approval to the merge, over the pull requests merged in the last year."],
+      ] as const
+    ).map(([key, label, about]): Spec => ({
+      key: `cycle-${key}`,
+      label,
+      about,
+      scale: "max",
+      cell: (c) => fromCycle(c, (p) => stage(p, key)),
+    })),
+  },
 ];
 
 /** Every measure of a comparison in its group, one cell per column; a column without numbers says why in each. */
 export function measuresOf(columns: Column[]): MeasureGroup[] {
-  return GROUPS.map((g) => ({
+  return GROUPS.filter((g) => !g.when || g.when(columns)).map((g) => ({
     title: g.title,
     measures: g.specs.map((s) => ({
       key: s.key,
