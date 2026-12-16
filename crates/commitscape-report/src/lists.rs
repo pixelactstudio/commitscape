@@ -804,20 +804,20 @@ mod tests {
                     .iter()
                     .map(|l| {
                         json!({
-                            "name": l.name,
-                            "top": l.top,
-                            "paths": l.paths,
-                            "roles": l.roles,
                             "default_roles": words(l.default_roles),
-                            "strength": l.strength,
                             "facets": l.facets.iter().map(|f| {
                                 let (default, field) = match f.default {
                                     FacetDefault::Every => (None, None),
                                     FacetDefault::Word(w) => (Some(w), None),
                                     FacetDefault::Field(k) => (None, Some(k)),
                                 };
-                                json!({ "name": f.name, "default": default, "field": field })
+                                json!({ "default": default, "field": field, "name": f.name })
                             }).collect::<Vec<_>>(),
+                            "name": l.name,
+                            "paths": l.paths,
+                            "roles": l.roles,
+                            "strength": l.strength,
+                            "top": l.top,
                         })
                     })
                     .collect();
