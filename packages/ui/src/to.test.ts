@@ -55,3 +55,10 @@ test("a branch opens its pull request when it has one", () => {
   expect(to.branch(null)).toEqual({ screen: "branches" });
   expect(to.dep("npm", "react")).toEqual({ screen: "deps", eco: "npm", find: "react" });
 });
+
+test("a release's commits open the Commits screen on its tag and base, other filters dropped", () => {
+  const route = to.routeTo(risk, to.releaseCommits("v1.1.0", "v1.0.0"));
+  expect(route).toMatchObject({ screen: "commits", tag: "v1.1.0", base: "v1.0.0", window: "1y" });
+  expect(route.who).toBeUndefined();
+  expect(to.routeTo(risk, to.releaseCommits("v2.0.0", null)).base).toBeUndefined();
+});

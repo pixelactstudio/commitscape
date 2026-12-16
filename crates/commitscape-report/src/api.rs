@@ -1679,6 +1679,8 @@ mod types {
             crate::sections::releases::RowArea::decl(&cfg),
             crate::sections::releases::NotePull::decl(&cfg),
             crate::sections::releases::Released::decl(&cfg),
+            crate::sections::releases::ReleaseCommits::decl(&cfg),
+            crate::sections::releases::ReleaseCommit::decl(&cfg),
             crate::sections::releases::HeldIn::decl(&cfg),
             crate::sections::companion::Companion::decl(&cfg),
             crate::sections::companion::Missing::decl(&cfg),

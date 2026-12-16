@@ -43,6 +43,10 @@ pub const ANSWERS: &[(&str, &str)] = &[
     ),
     ("/api/release", "one Release (tag=v1.2.0, base, channel)"),
     (
+        "/api/release/commits",
+        "the commits of one Release (tag=v1.2.0, base, channel)",
+    ),
+    (
         "/api/released",
         "which release first holds a commit (sha=...)",
     ),

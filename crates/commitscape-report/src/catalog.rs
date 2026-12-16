@@ -236,8 +236,29 @@ pub const ANSWERS: &[Answer] = &[
     Answer {
         path: "/api/release",
         title: "Release",
-        about: "One release: its range from its base, the people and areas in it, and its notes.",
+        about: "One release: its range from its base and how many commits it holds (`/api/release/commits` lists them), the people and areas in it, and its notes.",
         answer_type: "ReleaseReport",
+        kind: Kind::Section,
+        window: false,
+        params: &[
+            needed("tag", "The tag's name, like `v19.1.0`."),
+            param(
+                "base",
+                "The tag to count from; the release's default base when left out.",
+            ),
+            Param {
+                name: "channel",
+                about: "Which tags may be the default base: stable ones (the default), pre-releases too, or every tag.",
+                required: false,
+                values: CHANNELS,
+            },
+        ],
+    },
+    Answer {
+        path: "/api/release/commits",
+        title: "Release commits",
+        about: "The commits one release brought: its Release range from its base, Merge Commits left out, newest first, each with its author, Commit Kind and lines.",
+        answer_type: "ReleaseCommits",
         kind: Kind::Section,
         window: false,
         params: &[
