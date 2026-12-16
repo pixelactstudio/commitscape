@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
-import { now, schema, type SurvivalJob } from "@commitscape/server";
+import { now, PRIORITY, schema, type SurvivalJob } from "@commitscape/server";
 import { fakeEngine, fakeGitHub, testDeps, viewer } from "#/test/deps";
 import { engineOf } from "./engine";
 import { mcpServer } from "./mcp";
@@ -197,11 +197,49 @@ describe("Standings", () => {
       .set({ status: "over_budget", lines: null, askedAt: now() - 60 });
     const fresh = await standingsOf(deps, erin, "acme", "rocket");
     expect(fresh.people.find((r) => r.key === "alice")?.survivingStatus).toBe("over_budget");
+    expect(fresh.people.find((r) => r.key === "alice")?.statuses?.surviving).toBe("over_budget");
     expect(counted.flatMap((j) => j.personIds)).toEqual([2]);
     await deps.db.update(surviving).set({ askedAt: now() - 3600 });
     const again = await standingsOf(deps, erin, "acme", "rocket");
     expect(again.people.find((r) => r.key === "alice")?.survivingStatus).toBe("counting");
     expect(counted.at(-1)?.personIds.sort()).toEqual([0, 1, 2]);
+  });
+
+  test("someone signed in starts reading what is missing, once, and each view says read, reading or not read", async () => {
+    const deps = await seeded();
+    await deps.db
+      .update(repositories)
+      .set({ pullsReadAt: null, reportLines: false })
+      .where(eq(repositories.id, "acme/rocket"));
+    const unread = await standingsOf(deps, anyone, "acme", "rocket");
+    expect(unread.people.find((r) => r.key === "alice")?.statuses).toEqual({
+      commits: "read",
+      linesAdded: "not_read",
+      prsMerged: "not_read",
+      reviews: "not_read",
+      surviving: "read",
+    });
+    const pulled: string[] = [];
+    const sent: number[] = [];
+    deps.queue = async () => ({
+      send: async (_, priority) => void sent.push(priority),
+      count: async () => {},
+      pulls: async (job) => void pulled.push(job.repoId),
+    });
+    const s = await standingsOf(deps, erin, "acme", "rocket");
+    expect(s.people.find((r) => r.key === "alice")?.statuses).toEqual({
+      commits: "read",
+      linesAdded: "reading",
+      prsMerged: "reading",
+      reviews: "reading",
+      surviving: "read",
+    });
+    expect(pulled).toEqual(["acme/rocket"]);
+    expect(sent).toEqual([PRIORITY.lines]);
+    const again = await standingsOf(deps, erin, "acme", "rocket");
+    expect(again.people.find((r) => r.key === "alice")?.statuses?.linesAdded).toBe("reading");
+    expect(pulled).toHaveLength(1);
+    expect(sent).toHaveLength(1);
   });
 
   test("a person under two identities is counted only once both are, and both are asked for", async () => {

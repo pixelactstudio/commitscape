@@ -54,6 +54,8 @@ type Ask = {
   failed: Raw;
 };
 
+export const GITHUB_TIMEOUT = 15_000;
+
 const NEGATIVE_FOR: Record<number, number> = { 403: 300, 404: 600, 410: 3600, 451: 3600 };
 const LOW_SHARE = 0.05;
 const LOW_FLOOR = 5;
@@ -193,7 +195,12 @@ async function settle(db: Db | null, ask: Ask): Promise<Raw> {
       .where(eq(schema.githubCache.key, ask.key));
     return fromKept(false);
   }
-  const text = await answer.text().catch(() => "");
+  const read = await answer.text().catch((e: unknown) => e as Error);
+  if (read instanceof Error) {
+    if (kept) return fromKept(true);
+    throw read;
+  }
+  const text = read;
   const verdict = ask.judge(answer, text);
   if (verdict === "limited" || answer.status >= 500)
     return kept
@@ -256,6 +263,7 @@ export async function cachedGet<T = unknown>(db: Db | null, get: GitHubGet): Pro
             ...(get.token ? { authorization: `Bearer ${get.token}` } : {}),
             ...(etag ? { "if-none-match": etag } : {}),
           },
+          signal: AbortSignal.timeout(GITHUB_TIMEOUT),
         }),
       judge: (answer, text) => {
         const limited =
@@ -308,6 +316,7 @@ export async function githubGraphql<T = unknown>(
             "user-agent": "commitscape",
           },
           body: JSON.stringify({ query: withRateLimit(q.query), variables: q.variables ?? {} }),
+          signal: AbortSignal.timeout(GITHUB_TIMEOUT),
         }),
       judge: (answer, text) => {
         if (answer.status === 429 || answer.status === 403) return "limited";

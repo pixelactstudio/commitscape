@@ -45,6 +45,7 @@ export type Queue = {
   count?(job: SurvivalJob): Promise<void>;
   atlas?(job: AtlasJob): Promise<void>;
   gather?(job: GatherJob): Promise<void>;
+  pulls?(job: PullsJob): Promise<void>;
 };
 
 export const buildKey = (job: BuildJob) => job.repoId ?? job.buildId;
@@ -133,6 +134,9 @@ export function bossQueue(boss: PgBoss): Queue {
     },
     async gather(job) {
       await boss.send(GATHER_QUEUE, job, { singletonKey: job.repoId });
+    },
+    async pulls(job) {
+      await boss.send(PULLS_QUEUE, job, { singletonKey: job.repoId });
     },
   };
 }

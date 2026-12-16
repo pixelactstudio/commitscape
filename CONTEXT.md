@@ -410,9 +410,7 @@ A label for how a person works, from a written rule over their numbers, shown wi
 - **Reviewer**: gave more reviews than they opened pull requests, and at least 20 reviews.
 - **Janitor**: removed more lines than they added in their merged pull requests, and at least 1,000 lines.
 - **Firefighter**: at least half of their merged pull requests, and 10 or more, are fixes: titled fix, hotfix or bugfix, or a conventional fix:.
-- **Night Owl**: at least 40% of their newest 100 commits, 30 or more read, were made between 22:00 and 04:59 on the commit's own clock.
 - **Polyglot**: committed in five or more languages, each at least 5% of their commits, by the main language of each repository.
-- **Weekend Warrior**: at least 40% of their active days in the last year fell on a Saturday or Sunday, with 30 or more active days.
 - **Marathoner**: a streak of 30 days or more in a row with a contribution.
 - **Builder**: merged 25 or more pull requests, adding at least twice the lines they removed.
 _Avoid_: personality, type, persona.

@@ -29,7 +29,6 @@ export async function traitsOf(
     totals: p.totals,
     years: p.years,
     prs: p.prs,
-    clock: p.clock ?? null,
     calendar: p.calendar,
     complete: p.read.complete,
     engine: engine ? { surviving: engine.surviving, oldest: engine.oldest } : null,

@@ -8,7 +8,7 @@ import { engineOf } from "#/server/engine";
 import { needsOf } from "#/server/needs";
 import { lookup, reportEntry } from "#/server/repos";
 import { env } from "#/server/env";
-import { SiteError } from "#/server/http";
+import { reasonOf, SiteError } from "#/server/http";
 import { loginOf } from "#/server/logins";
 import { mine } from "#/server/me";
 import { choosePrivate, privateReposOf } from "#/server/private-work";
@@ -28,22 +28,33 @@ async function signedIn() {
   };
 }
 
-function installedOf(who: Awaited<ReturnType<typeof signedIn>>) {
+async function installedOf(who: Awaited<ReturnType<typeof signedIn>>) {
   const empty = {
     user: { login: who.login, name: who.user.name, avatar: who.user.image },
     installations: [],
     install: null,
   };
-  return who.token
-    ? mine(profileDeps(), who.userId, who.user, who.token, env.GITHUB_APP_SLUG).catch(() => empty)
-    : Promise.resolve(empty);
+  const found: { reason: "token_lost" | "github" | null } = {
+    reason: who.token ? null : "token_lost",
+  };
+  const listed = who.token
+    ? await mine(profileDeps(), who.userId, who.user, who.token, env.GITHUB_APP_SLUG).catch(
+        (e: unknown) => {
+          found.reason =
+            e instanceof SiteError && reasonOf(e) === "token_lost" ? "token_lost" : "github";
+          return empty;
+        },
+      )
+    : empty;
+  return { listed, reason: found.reason };
 }
 
-/** The signed-in person's dashboard. */
+/** The signed-in person's dashboard; `reason` says why their repositories could not be listed: GitHub no longer takes their sign-in (`token_lost`) or GitHub failed (`github`). */
 export const getDashboard = createServerFn({ method: "GET" }).handler(async () => {
   const who = await signedIn();
-  const listed = await installedOf(who);
+  const { listed, reason } = await installedOf(who);
   return {
+    reason,
     login: who.login,
     install: env.GITHUB_APP_SLUG
       ? `https://github.com/apps/${env.GITHUB_APP_SLUG}/installations/new`
@@ -55,7 +66,7 @@ export const getDashboard = createServerFn({ method: "GET" }).handler(async () =
 /** Every repository the signed-in person can open, each tagged installed, viewed, committed or pinned, with its Build state. */
 export const getMyRepositories = createServerFn({ method: "GET" }).handler(async () => {
   const who = await signedIn();
-  return repositoriesOf(db(), await installedOf(who), who.userId);
+  return repositoriesOf(db(), (await installedOf(who)).listed, who.userId);
 });
 
 /** Pins or unpins a repository the signed-in person can open. */

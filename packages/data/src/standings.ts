@@ -33,6 +33,15 @@ export const VIEWS: { id: View; label: string; unit: [string, string]; why: stri
   },
 ];
 
+export type ViewStatus = "read" | "reading" | "not_read" | "over_budget";
+
+export const STATUS_WORDS: Record<ViewStatus, string> = {
+  read: "None",
+  reading: "Reading",
+  not_read: "Not read yet",
+  over_budget: "Too big to count",
+};
+
 export type StandingRow = {
   key: string;
   login: string | null;
@@ -58,6 +67,7 @@ export type StandingRow = {
   first: number | null;
   last: number | null;
   worksOn?: string | null;
+  statuses?: Record<View, ViewStatus>;
 };
 
 export type Place = { view: View; place: number; of: number; value: number };

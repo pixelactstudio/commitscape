@@ -24,6 +24,7 @@ import {
 } from "@commitscape/data";
 import { cachedGet, gitFileKey, now, readGitJson, schema } from "@commitscape/server";
 import { apiOf, GITHUB_TTL } from "./github";
+import { TOKEN_LOST } from "#/lib/token-lost";
 import { SiteError } from "./http";
 import { readable, type Deps, type Viewer } from "./repos";
 
@@ -368,11 +369,7 @@ export async function pullConversation(
   const s = await viewer.session();
   const token = s ? await viewer.token() : null;
   if (!s) throw new SiteError(401, "Sign in with GitHub to read the conversation.");
-  if (!token)
-    throw new SiteError(
-      401,
-      "GitHub no longer accepts your sign-in for reading. Sign out and sign in again to read the conversation.",
-    );
+  if (!token) throw new SiteError(401, TOKEN_LOST, { reason: "token_lost" });
   const base = `${apiOf(deps.github)}/repos/${row.owner}/${row.name}`;
   const get = <T>(path: string) =>
     cachedGet<T>(deps.db, {

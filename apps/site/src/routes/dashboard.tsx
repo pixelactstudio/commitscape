@@ -630,14 +630,24 @@ function WhatChanged({ login }: { login: string | null }) {
       />
       {events.length === 0 ? (
         <SectionState
-          title={data.repositories.length === 0 ? "No repositories connected yet" : "Nothing yet"}
+          title={
+            data.reason
+              ? "Your repositories could not be listed"
+              : data.repositories.length === 0
+                ? "No repositories connected yet"
+                : "Nothing yet"
+          }
           text={
-            data.repositories.length === 0
-              ? "Connect repositories through commitscape's GitHub App and what happens in them shows here."
-              : "Pushes, pull requests, reviews and releases show here as GitHub tells us."
+            data.reason === "token_lost"
+              ? "GitHub no longer accepts your sign-in. Sign in again to list them."
+              : data.reason === "github"
+                ? "GitHub did not answer. Try again in a few minutes."
+                : data.repositories.length === 0
+                  ? "Connect repositories through commitscape's GitHub App and what happens in them shows here."
+                  : "Pushes, pull requests, reviews and releases show here as GitHub tells us."
           }
           action={
-            data.repositories.length === 0 && data.install
+            !data.reason && data.repositories.length === 0 && data.install
               ? { label: "Connect repositories", href: data.install }
               : undefined
           }
@@ -704,7 +714,16 @@ const PARTNERS = 5;
 
 function Partners({ login }: { login: string }) {
   const { data: profile } = useSuspenseQuery(profileQuery(login));
-  return <PartnerRows partners={profile.partners} you />;
+  const sampled = profile.read.reviewed;
+  return (
+    <div className="flex flex-col gap-3">
+      <PartnerRows partners={profile.partners} you />
+      <p className="m-0 t-small text-ink-3">
+        A sample: up to 50 of your reviews in each repository each year
+        {sampled ? `, and the reviews on your last ${grouped(sampled)} pull requests` : ""}.
+      </p>
+    </div>
+  );
 }
 
 /** Review partners: whose pull requests a person reviewed, and who reviewed theirs, each on a Meter. */

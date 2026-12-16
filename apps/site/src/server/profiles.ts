@@ -11,9 +11,9 @@ import type {
   ProfileYear,
 } from "@commitscape/data";
 import { isLogin } from "@commitscape/data";
-import { cachedGet, now, schema, type Db } from "@commitscape/server";
-import { GITHUB_TTL } from "./github";
+import { now, schema, type Db } from "@commitscape/server";
 import { graphql, type GraphQL } from "./graphql";
+import { TOKEN_LOST } from "#/lib/token-lost";
 import { SiteError } from "./http";
 import { withPrivateWork } from "./private-work";
 
@@ -21,7 +21,6 @@ const { people, profiles } = schema;
 
 export const PROFILE_FOR = 24 * 3600;
 export const PRS_READ = 3000;
-export const CLOCK_RETRY = 10 * 60;
 const PAGES_A_RANGE = 10;
 const AT_ONCE = 10;
 const YEARS_A_REQUEST = 2;
@@ -204,8 +203,11 @@ function withOutcomes(
   }
 }
 
-/** A stored Profile brought up to what the Site now draws: the pull requests opened each month, by how they ended, worked out from its pull requests when it was saved before those were counted. */
-export function upgraded(p: Profile): Profile {
+/** A stored Profile brought up to what the Site now draws: without the commit clock older copies kept, and with the pull requests opened each month, by how they ended, worked out from its pull requests when it was saved before those were counted. */
+export function upgraded(stored: Profile): Profile {
+  const p: Profile = { ...stored, read: { ...stored.read } };
+  Reflect.deleteProperty(p, "clock");
+  Reflect.deleteProperty(p.read, "clockAt");
   if (!p.read.complete || p.prs.length === 0 || p.months.some((m) => m.prs)) return p;
   const months = new Map(p.months.map((m) => [m.month, { ...m }]));
   const month = (key: string) => {
@@ -229,7 +231,7 @@ export function assemble(
   scope: Profile["scope"],
   at: number,
   requests: number,
-  clock: Profile["clock"] = null,
+  since?: number,
 ): Profile {
   const identity = identityOf(owner);
   const me = identity.login.toLowerCase();
@@ -467,9 +469,9 @@ export function assemble(
         (owner.closed?.totalCount ?? 0),
       requests,
       complete: prs !== null,
-      ...(prs !== null ? { clockAt: at } : {}),
+      reviewed: reviewers.length,
+      ...(prs !== null && since !== undefined ? { since } : {}),
     },
-    clock,
   };
 }
 
@@ -482,7 +484,7 @@ async function fetchOwner(gh: GraphQL, login: string): Promise<Owner | null> {
   return data.repositoryOwner;
 }
 
-type Raw = { owner: Owner; years: Record<string, YearRaw> };
+type Raw = { owner: Owner; years: Record<string, YearRaw>; reviewers?: Who[][] };
 
 async function fetchYears(gh: GraphQL, owner: Owner): Promise<Raw> {
   const years = [...(owner.contributionsCollection?.contributionYears ?? [])].sort((a, b) => b - a);
@@ -503,64 +505,27 @@ async function fetchYears(gh: GraphQL, owner: Owner): Promise<Raw> {
   return { owner, years: merged };
 }
 
-/** The hour of day on each commit's own clock, from an ISO date with its offset. */
-export function localHour(iso: string): number | null {
-  const m = /T(\d{2}):\d{2}/.exec(iso);
-  return m ? Number(m[1]) : null;
-}
-
-/** The weekday (Monday 0) and hour on each commit's own clock, from an ISO date with its offset. */
-export function localSlot(iso: string): { weekday: number; hour: number } | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):\d{2}/.exec(iso);
-  if (!m) return null;
-  const weekday =
-    (new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).getUTCDay() + 6) % 7;
-  return { weekday, hour: Number(m[4]) };
-}
-
-/** When a person's newest 100 commits were made, by hour and by weekday and hour; null when GitHub did not answer, never mistaken for "no commits". */
-export async function fetchClock(gh: GraphQL, login: string): Promise<Profile["clock"]> {
-  const url = `${gh.api.replace(/\/$/, "")}/search/commits?q=${encodeURIComponent(`author:${login}`)}&sort=author-date&order=desc&per_page=100`;
-  const answer = await cachedGet<{ items?: { commit: { author: { date: string } | null } }[] }>(
-    gh.cache?.db ?? null,
-    { url, token: gh.token, scope: gh.cache?.scope, ttl: GITHUB_TTL.commits, fetcher: gh.fetcher },
-  ).catch(() => null);
-  if (gh.count && !answer?.cached) gh.count.requests++;
-  const body = answer?.status === 200 ? answer.body : null;
-  if (!body || !Array.isArray(body.items)) return null;
-  const hours = Array(24).fill(0) as number[];
-  const week = Array.from({ length: 7 }, () => Array(24).fill(0) as number[]);
-  let sampled = 0;
-  for (const c of body.items) {
-    const slot = c.commit.author ? localSlot(c.commit.author.date) : null;
-    if (!slot) continue;
-    hours[slot.hour] = (hours[slot.hour] ?? 0) + 1;
-    const row = week[slot.weekday];
-    if (row) row[slot.hour] = (row[slot.hour] ?? 0) + 1;
-    sampled++;
-  }
-  return { hours, sampled, week };
-}
-
 async function fetchPrs(
   gh: GraphQL,
   raw: Raw,
-): Promise<{ prs: PrRaw[]; reviewers: Who[][]; clock: Profile["clock"] }> {
-  const years = Object.keys(raw.years).map((k) => Number(k.slice(1)));
-  const [prs, recent, clock] = await Promise.all([
-    searchPrs(gh, raw.owner.login, years),
-    graphql<{
-      user: { pullRequests: { nodes: { reviews: { nodes: { author: Who }[] } }[] } } | null;
-    }>(gh, REVIEWERS, { login: raw.owner.login }),
-    fetchClock(gh, raw.owner.login),
+  since?: number,
+): Promise<{ prs: PrRaw[]; reviewers: Who[][] }> {
+  const from = since === undefined ? null : new Date(since * 1000).getUTCFullYear();
+  const years = Object.keys(raw.years)
+    .map((k) => Number(k.slice(1)))
+    .filter((y) => from === null || y >= from);
+  const [prs, reviewers] = await Promise.all([
+    searchPrs(gh, raw.owner.login, years, since),
+    raw.reviewers ?? fetchReviewers(gh, raw.owner.login),
   ]);
-  return {
-    prs: prs.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)),
-    reviewers: (recent.user?.pullRequests.nodes ?? []).map((n) =>
-      n.reviews.nodes.map((r) => r.author),
-    ),
-    clock,
-  };
+  return { prs: prs.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)), reviewers };
+}
+
+async function fetchReviewers(gh: GraphQL, login: string): Promise<Who[][]> {
+  const recent = await graphql<{
+    user: { pullRequests: { nodes: { reviews: { nodes: { author: Who }[] } }[] } } | null;
+  }>(gh, REVIEWERS, { login });
+  return (recent.user?.pullRequests.nodes ?? []).map((n) => n.reviews.nodes.map((r) => r.author));
 }
 
 type Search = {
@@ -573,8 +538,13 @@ type Search = {
 
 const isoDay = (d: number) => new Date(d * DAY * 1000).toISOString().slice(0, 10);
 
-/** A person's pull requests by searching date ranges, newest year first: a range holding more than 100 is split in two and both halves asked at once, up to PRS_READ. */
-export async function searchPrs(gh: GraphQL, login: string, years: number[]): Promise<PrRaw[]> {
+/** A person's pull requests by searching date ranges, newest year first, from `since` (seconds) when given: a range holding more than 100 is split in two and both halves asked at once, up to PRS_READ. */
+export async function searchPrs(
+  gh: GraphQL,
+  login: string,
+  years: number[],
+  since?: number,
+): Promise<PrRaw[]> {
   const found: PrRaw[] = [];
   const limit = gate(AT_ONCE);
   const ask = (from: number, to: number, after: string | null) =>
@@ -600,7 +570,10 @@ export async function searchPrs(gh: GraphQL, login: string, years: number[]): Pr
     }
   };
   const days = (y: number) =>
-    [Date.UTC(y, 0, 1) / 1000 / DAY, Date.UTC(y, 11, 31) / 1000 / DAY] as const;
+    [
+      Math.max(Date.UTC(y, 0, 1) / 1000 / DAY, Math.floor((since ?? 0) / DAY)),
+      Date.UTC(y, 11, 31) / 1000 / DAY,
+    ] as const;
   await Promise.all([...years].sort((a, b) => b - a).map((y) => range(...days(y))));
   return found;
 }
@@ -637,9 +610,6 @@ async function scopeOf(viewer: ProfileViewer, login: string): Promise<Profile["s
   const mine = await viewer.login().catch(() => null);
   return mine && mine.toLowerCase() === login.toLowerCase() ? "self" : "public";
 }
-
-export const TOKEN_LOST =
-  "GitHub no longer accepts your sign-in for reading. Sign out and in again.";
 
 function gh(deps: ProfileDeps, token: string | null, count: { requests: number }): GraphQL {
   if (!token) throw new SiteError(401, TOKEN_LOST, { reason: "token_lost" });
@@ -756,24 +726,31 @@ async function save(db: Db, scope: Profile["scope"], profile: Profile, raw: Raw)
     .onConflictDoUpdate({ target: [profiles.login, profiles.scope], set: fields });
 }
 
-/** A person's Profile, their own private work only when they are the viewer and what private work they chose to show otherwise, from a copy at most a day old, else read from GitHub with the viewer's own token; `full` waits for their pull requests too. Nobody signed in gets only the stored copy. */
+/** A person's Profile, their own private work only when they are the viewer and what private work they chose to show otherwise, from a copy at most a day old, else read from GitHub with the viewer's own token; `full` waits for their pull requests too, only those opened from `since` (seconds) when given. Nobody signed in gets only the stored copy. */
 export async function readProfile(
   deps: ProfileDeps,
   viewer: ProfileViewer,
   login: string,
   wanted = false,
+  since?: number,
 ): Promise<Profile> {
-  const p = await readOne(deps, viewer, login, wanted);
+  const p = await readOne(deps, viewer, login, wanted, since);
   return p.scope === "public" && !ownCopies.has(p) ? withPrivateWork(deps.db, p) : p;
 }
 
 const ownCopies = new WeakSet<Profile>();
+
+/** Whether a Profile holds the pull requests a read asks for: all of them, or those from `since` on. */
+export function holds(p: Profile, since?: number): boolean {
+  return p.read.complete && (p.read.since === undefined || (since ?? 0) >= p.read.since);
+}
 
 async function readOne(
   deps: ProfileDeps,
   viewer: ProfileViewer,
   login: string,
   wanted: boolean,
+  since?: number,
 ): Promise<Profile> {
   nameOf(login);
   const member = await isMember(viewer);
@@ -787,7 +764,7 @@ async function readOne(
   if (chosen.namePrivate && scope === "public") {
     const own = await stored(deps.db, login, "self");
     const kept = own?.data ? upgraded(JSON.parse(own.data) as Profile) : null;
-    if (kept && (!wanted || kept.read.complete)) {
+    if (kept && (!wanted || holds(kept, since))) {
       const shown: Profile = { ...kept, scope: "public", read: { ...kept.read, requests: 0 } };
       ownCopies.add(shown);
       return shown;
@@ -802,27 +779,8 @@ async function readOne(
   const key = `${login.toLowerCase()}:${scope}`;
   const count = { requests: 0 };
   const client = async () => gh(deps, await viewer.token().catch(() => null), count);
-  if (fresh && keptProfile && (!full || keptProfile.read.complete)) {
-    if (
-      full &&
-      kept?.raw &&
-      !keptProfile.clock?.week &&
-      (keptProfile.read.clockAt ?? 0) <= now() - CLOCK_RETRY
-    ) {
-      const raw = kept.raw;
-      return once(`${key}:clock`, async () => {
-        const clock = await fetchClock(await client(), keptProfile.identity.login);
-        const patched: Profile = {
-          ...keptProfile,
-          clock,
-          read: { ...keptProfile.read, clockAt: now() },
-        };
-        await save(deps.db, scope, patched, JSON.parse(raw) as Raw);
-        return { ...patched, read: { ...patched.read, requests: count.requests } };
-      }).catch(() => ({ ...keptProfile, read: { ...keptProfile.read, requests: 0 } }));
-    }
+  if (fresh && keptProfile && (!full || holds(keptProfile, since)))
     return { ...keptProfile, read: { ...keptProfile.read, requests: 0 } };
-  }
   try {
     const raw =
       fresh && kept?.raw
@@ -832,18 +790,31 @@ async function readOne(
             const owner = await fetchOwner(c, login);
             if (!owner || owner.__typename !== "User")
               throw new SiteError(404, "GitHub has no person by that name.");
-            const r = await fetchYears(c, owner);
+            const [r, reviewers] = await Promise.all([
+              fetchYears(c, owner),
+              fetchReviewers(c, owner.login).catch(() => undefined),
+            ]);
+            const read: Raw = { ...r, reviewers };
             await save(
               deps.db,
               scope,
-              assemble(r.owner, r.years, null, [], scope, now(), count.requests),
-              r,
+              assemble(r.owner, r.years, null, reviewers ?? [], scope, now(), count.requests),
+              read,
             );
-            return r;
+            return read;
           });
-    if (!full) return assemble(raw.owner, raw.years, null, [], scope, now(), count.requests);
-    return await once(`${key}:prs`, async () => {
-      const { prs, reviewers, clock } = await fetchPrs(await client(), raw);
+    if (!full)
+      return assemble(
+        raw.owner,
+        raw.years,
+        null,
+        raw.reviewers ?? [],
+        scope,
+        now(),
+        count.requests,
+      );
+    return await once(`${key}:prs:${since ?? "all"}`, async () => {
+      const { prs, reviewers } = await fetchPrs(await client(), raw, since);
       const profile = assemble(
         raw.owner,
         raw.years,
@@ -852,13 +823,13 @@ async function readOne(
         scope,
         now(),
         count.requests,
-        clock,
+        since,
       );
-      await save(deps.db, scope, profile, raw);
+      await save(deps.db, scope, profile, { ...raw, reviewers });
       return profile;
     });
   } catch (e) {
-    if (keptProfile && (!full || keptProfile.read.complete)) return keptProfile;
+    if (keptProfile && (!full || holds(keptProfile, since))) return keptProfile;
     throw e;
   }
 }

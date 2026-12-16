@@ -217,7 +217,7 @@ fn a_persons_activity_counts_only_their_commits_on_the_mainline() {
 }
 
 #[test]
-fn a_person_carries_kinds_roles_their_clock_and_habits_against_everyone() {
+fn a_person_carries_kinds_roles_and_habits_against_everyone() {
     let index = repo(vec![
         step(5, 7, 330, ANN, &["src/a.rs", "tests/a_test.rs"], "fix: x"),
         step(4, 23, 330, ANN, &["src/a.rs"], "feat: y"),
@@ -228,7 +228,6 @@ fn a_person_carries_kinds_roles_their_clock_and_habits_against_everyone() {
     let a = Analysis::new(&index, Window::last(30, ANCHOR), Options::default());
     let ann = scripted::id_of(&index, ANN);
     let p = api::Person::of(&a, &input.context("30d"), &api::Shared::of(&a), ann).unwrap();
-    assert_eq!(p.offset, Some(330));
     let mut kinds: Vec<&str> = p.kinds.iter().map(|k| k.kind.as_str()).collect();
     kinds.sort_unstable();
     assert_eq!(kinds, ["docs", "features", "fixes"]);
@@ -244,12 +243,10 @@ fn a_person_carries_kinds_roles_their_clock_and_habits_against_everyone() {
             .find(|h| h.id == id)
             .map(|h| (h.count, h.of, (h.everyone * 100.0).round()))
     };
-    assert_eq!(habit("early"), Some((1, 3, 25.0)));
-    assert_eq!(habit("late"), Some((1, 3, 25.0)));
-    assert_eq!(habit("weekends"), Some((1, 3, 25.0)));
     assert_eq!(habit("tests"), Some((1, 2, 33.0)));
     assert_eq!(habit("fixes"), Some((1, 3, 25.0)));
     assert_eq!(habit("docs"), Some((1, 3, 25.0)));
+    assert_eq!(p.habits.len(), 3);
 }
 
 #[test]

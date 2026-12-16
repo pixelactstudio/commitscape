@@ -12,8 +12,6 @@ export const DAY_COMMITS_SHOWN = 200;
 export type DayCommit = {
   sha: string;
   subject: string;
-  at: number;
-  offset: number;
   merge: boolean;
   added: number | null;
   removed: number | null;
@@ -56,8 +54,6 @@ export async function commitsOnDay(
     at.commits.push({
       sha: r.sha,
       subject: r.subject,
-      at: r.at,
-      offset: r.offset,
       merge: r.merge,
       added: r.added,
       removed: r.removed,
