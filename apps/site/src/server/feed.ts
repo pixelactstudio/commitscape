@@ -1,5 +1,5 @@
 import "@tanstack/react-start/server-only";
-import { DIGEST_PATH, key, lastWeek, WEEK, type Digest } from "@commitscape/data";
+import { DIGEST_PATH, key as keyOf, lastWeek, WEEK, type Digest } from "@commitscape/data";
 import { now } from "@commitscape/server";
 import { BAD_TOKEN, feedHolderOf, tokenViewer, type Holder } from "./api-tokens";
 import { FEED_WEEKS, rssOf } from "./digest";
@@ -28,7 +28,7 @@ export async function feedOf(
   const digests: Digest[] = [];
   for (let i = 0; i < FEED_WEEKS; i++) {
     const from = latest - i * WEEK;
-    const d = await reportEntry(f.deps, viewer, owner, name, key(DIGEST_PATH, { from }), i === 0);
+    const d = await reportEntry(f.deps, viewer, owner, name, keyOf(DIGEST_PATH, { from }), i === 0);
     if (d) digests.push(d as Digest);
   }
   const home = `${f.site}/gh/${owner}/${name}`;
