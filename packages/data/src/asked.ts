@@ -20,6 +20,7 @@ const ASKED = [
   "rank",
   "sha",
   "pull",
+  "person",
   ...LIST_PARAMS,
 ];
 

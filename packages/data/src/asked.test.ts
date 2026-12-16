@@ -276,6 +276,7 @@ describe("a request's params", () => {
   test("a question keeps only the params its answer depends on", () => {
     expect(askedOf({ window: "all", person: 3, folder: "src/", top: 8, path: "" })).toEqual({
       window: "all",
+      person: 3,
       top: 8,
     });
     expect(askedOf({ base: "v1.0.0", tag: "v1.1.0", from: "" })).toEqual({

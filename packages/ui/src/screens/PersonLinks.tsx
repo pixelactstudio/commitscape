@@ -1,5 +1,13 @@
 import { useQueries } from "@tanstack/react-query";
-import { Eye, FileCode2, GitCommitHorizontal, GitPullRequest, Trophy, Users } from "lucide-react";
+import {
+  Crosshair,
+  Eye,
+  FileCode2,
+  GitCommitHorizontal,
+  GitPullRequest,
+  Trophy,
+  Users,
+} from "lucide-react";
 import type {
   File as FileData,
   FileOwner,
@@ -21,7 +29,7 @@ import * as to from "../to";
 
 const FILES_SHOWN = 8;
 
-/** Where a person's work is listed in full: their commits, and on the Site the pull requests they opened and reviewed and their Standing in the repository. */
+/** Where a person's work is listed in full: their commits, and on the Site the pull requests they opened and reviewed and their Standing in the repository; and a Focus on them that narrows Activity, Commits and Risk. */
 export function PersonLinks({ id, login }: { id: number; login: string | null }) {
   const git = useGitOptional();
   const standing = useStanding(login);
@@ -45,6 +53,9 @@ export function PersonLinks({ id, login }: { id: number; login: string | null })
           Standing
         </Button>
       )}
+      <Button variant="ghost" icon={Crosshair} to={{ person: id }}>
+        Focus
+      </Button>
     </>
   );
 }

@@ -1,4 +1,5 @@
-import { NOT_IN_REPORT, type Risk } from "@commitscape/data";
+import { NOT_IN_REPORT, TOP_MAX, type Risk, type RiskPerson } from "@commitscape/data";
+import { theirHotspots, theirIslands } from "../risk/focus";
 import { useData, useLazyData } from "../data";
 import { useGitOptional } from "../git/source";
 import { focusOf, riskAsked } from "../route";
@@ -23,12 +24,36 @@ export function RiskScreen({ route, params, go }: ScreenProps) {
   const git = useGitOptional();
   const open = openers(go, route);
   const solo = useSolo(asked);
-  const focus = focusOf(route).folder;
-  const hotAsked = focus ? { ...asked, list: "hotspots", prefix: focus } : asked;
-  const focused = useLazyData<Risk>(focus ? "/api/risk" : null, hotAsked);
-  const islandsAsked = focus ? { ...asked, list: "islands", prefix: focus } : asked;
+  const { folder: focus, person } = focusOf(route);
+  const hotAsked = {
+    ...asked,
+    ...(focus ? { list: "hotspots", prefix: focus } : {}),
+    ...(person === undefined ? {} : { list: "hotspots", top: TOP_MAX }),
+  };
+  const focused = useLazyData<Risk>(
+    focus || person !== undefined ? "/api/risk" : null,
+    hotAsked,
+  );
+  const theirs = useLazyData<RiskPerson>(person === undefined ? null : "/api/risk/person", {
+    ...asked,
+    id: person,
+    list: "hotspots",
+    top: TOP_MAX,
+  });
+  const islandsAsked =
+    focus || person !== undefined
+      ? {
+          ...asked,
+          list: "islands",
+          ...(focus ? { prefix: focus } : {}),
+          ...(person === undefined ? {} : { top: TOP_MAX }),
+        }
+      : asked;
   const coupledAsked = focus ? { ...asked, list: "coupling", prefix: focus } : asked;
-  const islands = useLazyData<Risk>(focus ? "/api/risk" : null, islandsAsked);
+  const islands = useLazyData<Risk>(
+    focus || person !== undefined ? "/api/risk" : null,
+    islandsAsked,
+  );
   const coupled = useLazyData<Risk>(focus ? "/api/risk" : null, coupledAsked);
   const coupledNear = useLazyData<Risk>(focus ? "/api/risk" : null, {
     ...coupledAsked,
@@ -101,7 +126,10 @@ export function RiskScreen({ route, params, go }: ScreenProps) {
     >
       <RiskHero risk={data} asked={asked} opens={opens} busFactor={busFactor} />
       <Hotspots
-        risk={(focus && focused.data) || data}
+        risk={theirHotspots(
+          (focus || person !== undefined) && focused.data ? focused.data : data,
+          person === undefined ? null : theirs.data,
+        )}
         asked={hotAsked}
         opens={opens}
         rank={rank}
@@ -110,7 +138,10 @@ export function RiskScreen({ route, params, go }: ScreenProps) {
       {solo ? [coupling, holders] : [holders, coupling]}
       <Section label="Knowledge Islands and the trend">
         <Islands
-          risk={(focus && islands.data) || data}
+          risk={theirIslands(
+            (focus || person !== undefined) && islands.data ? islands.data : data,
+            person,
+          )}
           asked={islandsAsked}
           opens={opens}
           solo={solo}

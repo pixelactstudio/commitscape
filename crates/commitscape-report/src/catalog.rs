@@ -115,7 +115,10 @@ pub const ANSWERS: &[Answer] = &[
         answer_type: "Activity",
         kind: Kind::Screen,
         window: true,
-        params: &[],
+        params: &[param(
+            "person",
+            "Only one person's commits: their id, from the people answer (`person.id`).",
+        )],
     },
     Answer {
         path: "/api/people",

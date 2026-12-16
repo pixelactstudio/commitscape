@@ -372,6 +372,23 @@ def check_activity(r, a, h):
         r.check(f"activity {label}: the biggest commit = git's most changes in one commit (exact renames paired)", max((c.changes for c in inside), default=0), sizes["max"])
 
 
+def check_person_activity(r, a, h):
+    people = r.get("people-1y-top", "/api/people?window=1y&top=1&sort=-commits")
+    if not people or not people["people"]:
+        return
+    top = people["people"][0]
+    pid = top["person"]["id"]
+    person = r.get("person-addresses", f"/api/person?id={pid}&window=all")
+    act = r.get("activity-1y-person", f"/api/activity?window=1y&person={pid}")
+    if not person or not act:
+        return
+    emails = {x["email"].lower() for x in person["addresses"]}
+    mine = [c for c in h.within(window_from(a, "1y"), a.anchor) if c.email.lower() in emails]
+    total = sum(sum(day) for day in act["days"])
+    r.check(f"activity 1y, Focus on one person: commits = git log --no-merges --author for their addresses ({len(emails)})", len(mine), total)
+    r.check("activity 1y, Focus on one person: commits = their People row", top["commits"], total)
+
+
 def check_file(r, a, h, lines):
     files = r.get("files-all", "/api/files?window=all&top=40")
     if not files:
@@ -811,6 +828,7 @@ def main():
         r.note("people 90d: people listed / git non-merge commits in 90 days", quarter, people["lists"]["people"]["total"])
 
     check_activity(r, a, h)
+    check_person_activity(r, a, h)
     check_file(r, a, h, lines=a.lines)
     check_commits(r, a, h)
     check_codeowners(r, a, h)
