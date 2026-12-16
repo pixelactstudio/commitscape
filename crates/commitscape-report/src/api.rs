@@ -931,7 +931,7 @@ pub fn person_bits(index: &Index, bits: &[u8], person: AuthorId) -> Vec<u8> {
 }
 
 impl Activity {
-    /// One person's Activity in a Window: every count over their Mainline commits only, and what is counted apart for leaving the default branch over their commits only.
+    /// One person's Activity in a Window: every count over their Mainline commits only, and what is counted apart for leaving the default branch over their commits only. Never when they work: no week rhythm and no clocks.
     pub fn of_person(
         index: &Index,
         bits: &[u8],
@@ -961,6 +961,8 @@ impl Activity {
         let on = out.days.iter().any(|d| d.iter().any(|&n| n > 0));
         out.apart.off_mainline = off;
         out.apart.off_mainline_people = u32::from(off > 0 && !on);
+        out.week = Vec::new();
+        out.offsets = Vec::new();
         out
     }
 

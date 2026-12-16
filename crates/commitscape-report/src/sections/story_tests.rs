@@ -195,6 +195,7 @@ fn a_persons_activity_counts_only_their_commits_on_the_mainline() {
     assert_eq!(count(&theirs), 2);
     assert_eq!(theirs.people.len(), 1);
     assert_eq!(theirs.weeks.iter().map(|w| w.year_before).sum::<u32>(), 1);
+    assert!(theirs.week.is_empty() && theirs.offsets.is_empty());
     let bobs = api::Activity::of_person(&index, &[], year, Options::default(), &cx, bob);
     assert_eq!(count(&bobs), 1);
     let nobody = api::Activity::of_person(&index, &[], year, Options::default(), &cx, AuthorId(99));

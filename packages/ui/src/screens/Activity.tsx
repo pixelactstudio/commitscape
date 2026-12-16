@@ -71,16 +71,18 @@ export function Activity({ params, route, go }: ScreenProps) {
   return (
     <Sheet className={cx("transition-opacity", stale && "opacity-60")}>
       <Weeks a={a} daily={daily} total={total} />
-      <Section>
-        <Col w={760}>
-          <Rhythm a={a} />
-        </Col>
-        <RuleV />
-        <Col>
-          <WeekSays a={a} />
-          <Clocks a={a} />
-        </Col>
-      </Section>
+      {a.week.length > 0 && (
+        <Section>
+          <Col w={760}>
+            <Rhythm a={a} />
+          </Col>
+          <RuleV />
+          <Col>
+            <WeekSays a={a} />
+            <Clocks a={a} />
+          </Col>
+        </Section>
+      )}
       <Section>
         <Kinds a={a} onKind={(kind) => open.commits({ kind })} />
       </Section>
