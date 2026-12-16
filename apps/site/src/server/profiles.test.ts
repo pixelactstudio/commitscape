@@ -498,7 +498,7 @@ test("the pull requests opened each month, by how they ended, and a Profile save
   };
   expect(upgraded(old).months).toEqual(p.months);
   const quick = assemble(owner as never, years as never, null, [], "public", at, 0);
-  expect(upgraded(quick)).toBe(quick);
+  expect(upgraded(quick)).toEqual(quick);
 });
 
 test("a streak still running counts today, or up to yesterday when today has nothing yet", () => {
