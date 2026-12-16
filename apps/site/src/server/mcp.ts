@@ -18,6 +18,7 @@ import { branchesOf } from "./git";
 import { reasonOf, SiteError } from "./http";
 import { issueDetail, issueStats, listIssues } from "./issues";
 import { orgOf } from "./org";
+import { fileReviewers, reviewedFiles } from "./review-comments";
 import { readProfile, type ProfileViewer } from "./profiles";
 import { pullInsight } from "./pull-insight";
 import { pullStats } from "./pull-stats";
@@ -510,6 +511,31 @@ export function mcpServer(
       inputSchema: { ...REPO, number: z.number().int().min(1) },
     },
     ({ owner, repo, number }) => answer(() => issueDetail(deps, viewer, owner, repo, number)),
+  );
+
+  server.registerTool(
+    "file_reviewers",
+    {
+      title: "Who reviews a file",
+      description:
+        "The people who left review comments on a file, or on any file under a folder ending in /, over the last year: how many comments, on how many pull requests, and when last. A pull request's author on their own is left out, and bots too.",
+      inputSchema: {
+        ...REPO,
+        path: z.string().min(1).max(1000).describe("A file's path, or a folder's ending in /."),
+      },
+    },
+    ({ owner, repo, path }) => answer(() => fileReviewers(deps, viewer, owner, repo, path)),
+  );
+
+  server.registerTool(
+    "reviewed_files",
+    {
+      title: "The files a person reviews",
+      description:
+        "The files a GitHub login left review comments on over the last year, on other people's pull requests, the most first.",
+      inputSchema: { ...REPO, login: z.string().min(1).max(60).describe("A GitHub login.") },
+    },
+    ({ owner, repo, login }) => answer(() => reviewedFiles(deps, viewer, owner, repo, login)),
   );
 
   server.registerTool(

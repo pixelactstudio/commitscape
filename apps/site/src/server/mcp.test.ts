@@ -93,6 +93,8 @@ describe("the MCP server", () => {
       "list_issues",
       "issue_stats",
       "read_issue",
+      "file_reviewers",
+      "reviewed_files",
       "list_branches",
       "compare_repositories",
       "read_org",

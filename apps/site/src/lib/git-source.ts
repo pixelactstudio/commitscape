@@ -21,6 +21,7 @@ import {
 } from "#/functions/git";
 import { getCodeBlame, getCodeLog, getCodeStory } from "#/functions/code";
 import { getIssue, getIssues, getIssueStats } from "#/functions/issues";
+import { getFileReviewers, getReviewedFiles } from "#/functions/reviews";
 import {
   getPull,
   getPullAuthors,
@@ -90,6 +91,8 @@ export function siteGit(
     issues: (ask) => getIssues({ data: { owner, repo, ...ask } }),
     issueStats: (ask) => getIssueStats({ data: { owner, repo, ...ask } }),
     issue: (number) => getIssue({ data: { owner, repo, number } }),
+    fileReviewers: (path) => getFileReviewers({ data: { owner, repo, path } }),
+    reviewedFiles: (login) => getReviewedFiles({ data: { owner, repo, login } }),
     conversation,
     rawUrl: (sha) => `${root}/blob/${sha}`,
     href: (change) => {

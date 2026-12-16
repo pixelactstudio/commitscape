@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { GitPullRequest, Tag } from "lucide-react";
 import type { CodePull, File as FileData } from "@commitscape/data";
 import { gitKey } from "../git/source";
-import { EntityLink } from "../kit/link";
+import { EntityLink, PersonLink } from "../kit/link";
+import { many } from "../format";
 import * as to from "../to";
 import { useCode } from "./context";
 
@@ -78,6 +79,44 @@ export function FileReleases({ file }: { file: FileData }) {
           <Tag size={12} aria-hidden className="text-ink-3" />
           {tag}
         </EntityLink>
+      ))}
+    </div>
+  );
+}
+
+/** The people who left review comments on a file, or under a folder, over the last year, each a link to them. */
+export function FileReviewersList({ path }: { path: string }) {
+  const { git } = useCode();
+  const asked = useQuery({
+    queryKey: gitKey(git, "file-reviewers", path),
+    queryFn: () =>
+      git.fileReviewers ? git.fileReviewers(path) : Promise.reject(new Error("Not kept.")),
+    enabled: !!git.fileReviewers,
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
+  const found = asked.data;
+  if (!git.fileReviewers || !found) return null;
+  if (found.reviewers.length === 0)
+    return (
+      <p className="m-0 t-small text-ink-3">
+        {found.read ? "No review comments on it in the last year." : "Review comments not read yet."}
+      </p>
+    );
+  return (
+    <div className="flex flex-col">
+      {found.reviewers.slice(0, PULLS_SHOWN).map((r) => (
+        <span key={r.login} className="flex h-7 items-center gap-1.5">
+          <PersonLink login={r.login} className="min-w-0 flex-1 truncate t-small-m text-ink">
+            {r.login}
+          </PersonLink>
+          <EntityLink
+            to={to.reviewedBy(r.login)}
+            className="t-small text-ink-3 tabular-nums hover:underline"
+          >
+            {many(r.comments, "comment", "comments")}, {many(r.pulls, "pull", "pulls")}
+          </EntityLink>
+        </span>
       ))}
     </div>
   );

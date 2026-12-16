@@ -13,7 +13,7 @@ import { screenRoute } from "../route";
 import { nameOf, parentOf } from "./address";
 import { useCode } from "./context";
 import { PersonLink } from "../kit/link";
-import { FilePulls, FileReleases } from "./StripLinks";
+import { FilePulls, FileReleases, FileReviewersList } from "./StripLinks";
 
 const OWNERS_SHOWN = 4;
 const COUPLED_SHOWN = 5;
@@ -330,6 +330,10 @@ export function FileStrip({
       <RuleH />
       <Block title="Pull requests">
         <FilePulls path={file.path} />
+      </Block>
+      <RuleH />
+      <Block title="Reviewers" aux="review comments, last year">
+        <FileReviewersList path={file.path} />
       </Block>
       <RuleH />
       <Block title="Released in">

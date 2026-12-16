@@ -1,4 +1,4 @@
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { Eye, FileCode2, GitCommitHorizontal, GitPullRequest, Users } from "lucide-react";
 import type {
   File as FileData,
@@ -11,7 +11,7 @@ import type {
 import { dataQuery, useSource } from "../data";
 import { grouped, many } from "../format";
 import { PersonLink } from "../kit/link";
-import { useGitOptional } from "../git/source";
+import { gitKey, useGitOptional } from "../git/source";
 import { Avatar, Badge, FileCell } from "../sheet/atoms";
 import { Button } from "../sheet/controls";
 import { Cell, Rows, SecHead, Tr } from "../sheet/layout";
@@ -143,6 +143,53 @@ export function WorksWith({
               </Cell>
               <Cell w={72} num className="t-body text-ink-2">
                 {many(w.files, "file", "files")}
+              </Cell>
+            </Tr>
+          ))}
+        </Rows>
+      )}
+    </div>
+  );
+}
+
+/** The files a person left review comments on over the last year, on other people's pull requests; on the Site only. */
+export function FilesTheyReview({ login }: { login: string | null }) {
+  const git = useGitOptional();
+  const asked = useQuery({
+    queryKey: git ? gitKey(git, "reviewed-files", login ?? "") : ["reviewed-files", login],
+    queryFn: () =>
+      git?.reviewedFiles && login
+        ? git.reviewedFiles(login)
+        : Promise.reject(new Error("Not kept.")),
+    enabled: !!git?.reviewedFiles && !!login,
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
+  if (!git?.reviewedFiles || !login) return null;
+  const found = asked.data;
+  return (
+    <div className="flex flex-col gap-4">
+      <SecHead
+        title="Files they review"
+        sub="Files they left review comments on in the last year, on other people's pull requests."
+      />
+      {!found ? (
+        <SkelRows n={4} avatar={false} />
+      ) : found.files.length === 0 ? (
+        <SectionState
+          icon={FileCode2}
+          title={found.read ? "No review comments in the last year" : "Review comments not read yet"}
+          minHeight={120}
+        />
+      ) : (
+        <Rows label="Files they review">
+          {found.files.slice(0, FILES_SHOWN).map((f) => (
+            <Tr key={f.path} small>
+              <Cell grow>
+                <FileCell path={f.path} to={to.file(f.path)} />
+              </Cell>
+              <Cell w={96} num className="t-body text-ink-2">
+                {many(f.comments, "comment", "comments")}
               </Cell>
             </Tr>
           ))}
