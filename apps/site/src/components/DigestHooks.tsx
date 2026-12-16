@@ -32,14 +32,17 @@ export function DigestHooks({ owner, repo }: { owner: string; repo: string }) {
   return (
     <Section last label="Elsewhere">
       <div className="flex w-full flex-col gap-4">
-        <SecHead title="Elsewhere" sub="Read each week's digest in a feed reader, Slack or Discord." />
+        <SecHead
+          title="Elsewhere"
+          sub="Read each week's digest in a feed reader, Slack or Discord."
+        />
         <Rows>
           <div className="flex flex-col gap-1 py-2">
             <span className="t-body text-ink">RSS feed</span>
             <span className="t-small text-ink-3">
               Add one of your API tokens from your account page. The feed answers only while the
-              token is not revoked and only for repositories you can read; anyone with the
-              address can read it.
+              token is not revoked and only for repositories you can read; anyone with the address
+              can read it.
             </span>
             {data?.feed && (
               <code className="t-mono break-all text-ink-2">{`${data.feed}?token=<your API token>`}</code>
@@ -50,8 +53,15 @@ export function DigestHooks({ owner, repo }: { owner: string; repo: string }) {
             {hook ? (
               <div className="flex flex-wrap items-center gap-3">
                 <span className="t-small text-ink-2">{`${hook.kind === "slack" ? "Slack" : "Discord"}: ${hook.hint}`}</span>
-                {hook.failure && <span className="t-small text-ink-3">{`Last try failed: ${hook.failure}`}</span>}
-                <Button size="sm" variant="ghost" onClick={() => drop.mutate()} disabled={drop.isPending}>
+                {hook.failure && (
+                  <span className="t-small text-ink-3">{`Last try failed: ${hook.failure}`}</span>
+                )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => drop.mutate()}
+                  disabled={drop.isPending}
+                >
                   Stop
                 </Button>
               </div>
@@ -77,7 +87,12 @@ export function DigestHooks({ owner, repo }: { owner: string; repo: string }) {
                 maxLength={500}
                 className={FIELD}
               />
-              <Button size="sm" variant="primary" type="submit" disabled={!url.trim() || save.isPending}>
+              <Button
+                size="sm"
+                variant="primary"
+                type="submit"
+                disabled={!url.trim() || save.isPending}
+              >
                 {hook ? "Replace" : "Send it weekly"}
               </Button>
             </form>

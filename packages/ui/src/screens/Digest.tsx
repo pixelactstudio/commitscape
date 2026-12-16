@@ -152,7 +152,9 @@ export function DigestScreen({ route, go }: ScreenProps) {
         <SectionState
           kind={digest.error ? "error" : "empty"}
           title="No digest"
-          text={digest.error ?? "A week's digest is made on the Site from its stored pull requests."}
+          text={
+            digest.error ?? "A week's digest is made on the Site from its stored pull requests."
+          }
         />
       </Section>
     );

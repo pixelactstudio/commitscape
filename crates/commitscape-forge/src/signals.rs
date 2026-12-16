@@ -138,15 +138,12 @@ pub fn health_from(body: &[u8], security: Option<String>) -> Option<Health> {
     let mut found: Vec<HealthFile> = HEALTH_FILES
         .iter()
         .map(|(name, key)| {
-            let file = files
-                .get(*key)
-                .filter(|f| !f.is_null())
-                .or_else(|| {
-                    (*key == "code_of_conduct")
-                        .then(|| files.get("code_of_conduct_file"))
-                        .flatten()
-                        .filter(|f| !f.is_null())
-                });
+            let file = files.get(*key).filter(|f| !f.is_null()).or_else(|| {
+                (*key == "code_of_conduct")
+                    .then(|| files.get("code_of_conduct_file"))
+                    .flatten()
+                    .filter(|f| !f.is_null())
+            });
             let url = file
                 .and_then(|f| f.get("html_url").or_else(|| f.get("url")))
                 .and_then(Value::as_str)
@@ -255,7 +252,11 @@ pub fn page_points(page: u64, dates: &[i64], whole: bool, last: bool) -> Vec<(i6
             .map(|(i, at)| counted(i, *at))
             .collect();
     }
-    let mut out: Vec<(i64, u64)> = dates.first().map(|at| counted(0, *at)).into_iter().collect();
+    let mut out: Vec<(i64, u64)> = dates
+        .first()
+        .map(|at| counted(0, *at))
+        .into_iter()
+        .collect();
     if last && dates.len() > 1 {
         out.extend(dates.last().map(|at| counted(dates.len() - 1, *at)));
     }
@@ -276,7 +277,11 @@ pub fn growth(
             "application/vnd.github.star+json",
             "starred_at",
         ),
-        Listed::Forks => ("forks?sort=oldest&", "application/vnd.github+json", "created_at"),
+        Listed::Forks => (
+            "forks?sort=oldest&",
+            "application/vnd.github+json",
+            "created_at",
+        ),
     };
     let ask = |page: u64| {
         client.rest(
@@ -313,7 +318,10 @@ pub fn growth(
     }
     points.sort_unstable();
     let mut points = thinned(points, POINTS_KEPT);
-    if points.last().is_none_or(|(at, count)| *count < total && *at <= now) {
+    if points
+        .last()
+        .is_none_or(|(at, count)| *count < total && *at <= now)
+    {
         points.push((now, total.max(reached)));
     }
     Ok(Growth {
@@ -431,7 +439,10 @@ pub fn dependents(
         let Some(system) = deps_dev_system(*ecosystem) else {
             continue;
         };
-        let package = format!("{DEPS_DEV_API}/v3/systems/{system}/packages/{}", escaped(name));
+        let package = format!(
+            "{DEPS_DEV_API}/v3/systems/{system}/packages/{}",
+            escaped(name)
+        );
         let version = match registries.json(name, &package) {
             Ok(body) => {
                 read = true;
@@ -490,7 +501,10 @@ mod tests {
     fn the_last_page_is_read_from_the_link_header() {
         let link = "<https://api.github.com/repositories/1/stargazers?per_page=100&page=2>; rel=\"next\", <https://api.github.com/repositories/1/stargazers?per_page=100&page=37>; rel=\"last\"";
         assert_eq!(crate::client::last_page(link), Some(37));
-        assert_eq!(crate::client::last_page("<https://x/y?page=2>; rel=\"next\""), None);
+        assert_eq!(
+            crate::client::last_page("<https://x/y?page=2>; rel=\"next\""),
+            None
+        );
     }
 
     #[test]

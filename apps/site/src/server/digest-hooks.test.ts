@@ -39,5 +39,7 @@ test("Slack is sent text and Discord content", () => {
   expect(slack.text.split("\n")[0]).toBe("*acme/rocket: the week of 1970-01-01 to 1970-01-07*");
   expect(slack.text).toContain("https://site/page");
   const discord = JSON.parse(hookBody("discord", d, "https://site/page")) as { content: string };
-  expect(discord.content.split("\n")[0]).toBe("**acme/rocket: the week of 1970-01-01 to 1970-01-07**");
+  expect(discord.content.split("\n")[0]).toBe(
+    "**acme/rocket: the week of 1970-01-01 to 1970-01-07**",
+  );
 });

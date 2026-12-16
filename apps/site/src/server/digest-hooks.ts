@@ -46,7 +46,8 @@ export function hookKind(text: string): DigestHookKind | null {
 }
 
 /** A webhook address as the Site shows it again: its host and its last four characters, never the secret part. */
-export const hintOf = (text: string): string => `${new URL(text.trim()).host}/…${text.trim().slice(-4)}`;
+export const hintOf = (text: string): string =>
+  `${new URL(text.trim()).host}/…${text.trim().slice(-4)}`;
 
 const sealed = (deps: Pick<Deps, "tokenSecret">): string => {
   if (!deps.tokenSecret)
@@ -117,7 +118,9 @@ export async function dropHook(
 export function hookBody(kind: DigestHookKind, d: Digest, url: string): string {
   const text = [`*${digestTitle(d)}*`, ...digestLines(d, url)].join("\n");
   return JSON.stringify(
-    kind === "slack" ? { text } : { content: text.replace(/^\*(.*)\*$/m, "**$1**").slice(0, DISCORD_MAX) },
+    kind === "slack"
+      ? { text }
+      : { content: text.replace(/^\*(.*)\*$/m, "**$1**").slice(0, DISCORD_MAX) },
   );
 }
 
@@ -148,7 +151,10 @@ export async function sendHooks(deps: HookDeps): Promise<number> {
   let sent = 0;
   for (const hook of due) {
     const failed = async (why: string) =>
-      deps.db.update(digestHooks).set({ failure: why.slice(0, 300) }).where(eq(digestHooks.id, hook.id));
+      deps.db
+        .update(digestHooks)
+        .set({ failure: why.slice(0, 300) })
+        .where(eq(digestHooks.id, hook.id));
     const target = openToken(secret, hook.url);
     if (!target || !hookKind(target)) {
       await failed("The webhook could not be read again; set it once more.");

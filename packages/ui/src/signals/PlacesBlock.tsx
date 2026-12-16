@@ -18,7 +18,12 @@ function Counts({
   const rows = [
     ...list.slice(0, 5),
     ...(list.length > 5
-      ? [{ name: `${list.length - 5} more`, people: list.slice(5).reduce((n, p) => n + p.people, 0) }]
+      ? [
+          {
+            name: `${list.length - 5} more`,
+            people: list.slice(5).reduce((n, p) => n + p.people, 0),
+          },
+        ]
       : []),
     ...(other > 0 ? [{ name: "Named by one person each", people: other }] : []),
     ...(none > 0 ? [{ name: noneWord, people: none }] : []),

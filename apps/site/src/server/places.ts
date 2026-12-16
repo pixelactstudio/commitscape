@@ -20,9 +20,7 @@ const clean = (text: string | null, company: boolean): string | null => {
   return named === "" ? null : named.slice(0, 80);
 };
 
-function counted(
-  values: (string | null)[],
-): { listed: PlaceCount[]; other: number; none: number } {
+function counted(values: (string | null)[]): { listed: PlaceCount[]; other: number; none: number } {
   const by = new Map<string, PlaceCount>();
   let none = 0;
   for (const v of values) {
@@ -109,9 +107,15 @@ export async function withPlaces(
   const logins = activeLogins(await ask(PEOPLE_ASKED).catch(() => null));
   const token = await viewer.token().catch(() => null);
   if (!token)
-    return { ...value, places: placesOf(logins.length, [], "Sign in with GitHub to read profiles.") };
+    return {
+      ...value,
+      places: placesOf(logins.length, [], "Sign in with GitHub to read profiles."),
+    };
   try {
-    return { ...value, places: placesOf(logins.length, await profilesOf(deps, token, logins), null) };
+    return {
+      ...value,
+      places: placesOf(logins.length, await profilesOf(deps, token, logins), null),
+    };
   } catch (e) {
     return {
       ...value,

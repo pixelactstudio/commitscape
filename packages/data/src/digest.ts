@@ -7,15 +7,19 @@ export const WEEK = 7 * 86_400;
 const MONDAY = 4 * 86_400;
 
 /** The start of the week (Monday 00:00 UTC) a moment falls in. */
-export const weekStart = (at: number): number =>
-  Math.floor((at - MONDAY) / WEEK) * WEEK + MONDAY;
+export const weekStart = (at: number): number => Math.floor((at - MONDAY) / WEEK) * WEEK + MONDAY;
 
 /** The start of the last whole week before a moment's own. */
 export const lastWeek = (at: number): number => weekStart(at) - WEEK;
 
 export type DigestPerson = { person: PersonRef; first: number; commits: number };
 
-export type DigestPull = { number: number; title: string; author: string | null; merged_at: number };
+export type DigestPull = {
+  number: number;
+  title: string;
+  author: string | null;
+  merged_at: number;
+};
 
 export type DigestRelease = { tag: string; at: number; url: string | null };
 

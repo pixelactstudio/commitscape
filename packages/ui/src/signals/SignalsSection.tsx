@@ -129,7 +129,11 @@ function GrowthBlock({ s }: { s: Signals }) {
         <>
           <AreaTrend
             points={pointsOf(line, s.read_at, which)}
-            series={{ key: which, label: which === "stars" ? "Stars" : "Forks", colour: "var(--data)" }}
+            series={{
+              key: which,
+              label: which === "stars" ? "Stars" : "Forks",
+              colour: "var(--data)",
+            }}
             unit={word}
             height={180}
           />
@@ -161,7 +165,10 @@ export function DependentsBlock({ s }: { s: Signals }) {
   const list = s.dependents;
   return (
     <>
-      <SecHead title="Used by" sub="Packages that depend on the ones it publishes, from deps.dev." />
+      <SecHead
+        title="Used by"
+        sub="Packages that depend on the ones it publishes, from deps.dev."
+      />
       {!list ? (
         <NotRead why={missing(s, "dependents")} />
       ) : list.length === 0 ? (
@@ -171,7 +178,10 @@ export function DependentsBlock({ s }: { s: Signals }) {
       ) : (
         <Rows>
           {list.map((p) => (
-            <div key={`${p.ecosystem}:${p.name}`} className="flex min-h-[41px] items-center gap-3 py-1">
+            <div
+              key={`${p.ecosystem}:${p.name}`}
+              className="flex min-h-[41px] items-center gap-3 py-1"
+            >
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate t-body text-ink">{p.name}</span>
                 <span className="truncate t-small text-ink-3">

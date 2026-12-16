@@ -32,7 +32,12 @@ export async function feedOf(
   }
   const home = `${f.site}/gh/${owner}/${name}`;
   return new Response(
-    rssOf(`${owner}/${name}`, digests, `${home}?screen=digest`, (from) => `${home}?screen=digest&id=${from}`),
+    rssOf(
+      `${owner}/${name}`,
+      digests,
+      `${home}?screen=digest`,
+      (from) => `${home}?screen=digest&id=${from}`,
+    ),
     {
       headers: {
         "content-type": "application/rss+xml; charset=utf-8",

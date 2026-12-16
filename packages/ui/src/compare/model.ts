@@ -141,7 +141,9 @@ function waiting(got: Got<unknown>, absent: string): Cell {
 }
 
 const fromSignals = (c: Column, f: (s: Signals) => Cell): Cell =>
-  c.signals?.state === "ok" ? f(c.signals.data) : waiting(c.signals ?? { state: "missing" }, NOT_ASKED);
+  c.signals?.state === "ok"
+    ? f(c.signals.data)
+    : waiting(c.signals ?? { state: "missing" }, NOT_ASKED);
 
 const YEAR = 365 * 86_400;
 

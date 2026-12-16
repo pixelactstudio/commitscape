@@ -37,7 +37,9 @@ const digest: Digest = {
   latest: at("2026-12-07T00:00:00Z"),
   commits: 12,
   people: 1,
-  new_people: [{ person: { id: 3, name: "Ada", colour: null, login: "ada" }, first: 0, commits: 2 }],
+  new_people: [
+    { person: { id: 3, name: "Ada", colour: null, login: "ada" }, first: 0, commits: 2 },
+  ],
   pulls: { merged: 2, list: [] },
   pulls_note: null,
   releases: [{ tag: "v1.0", at: 0, url: null }],
@@ -57,7 +59,12 @@ test("a digest reads as lines ending with its page", () => {
 });
 
 test("the feed escapes what it is given", () => {
-  const xml = rssOf("acme/<rocket>", [digest], "https://site/gh/a/b?screen=digest", (from) => `https://site/gh/a/b?screen=digest&id=${from}`);
+  const xml = rssOf(
+    "acme/<rocket>",
+    [digest],
+    "https://site/gh/a/b?screen=digest",
+    (from) => `https://site/gh/a/b?screen=digest&id=${from}`,
+  );
   expect(xml).toContain("<title>acme/&lt;rocket&gt;: the week of 2026-12-07 to 2026-12-13</title>");
   expect(xml).toContain("&amp;id=");
   expect(xml).not.toContain("<rocket>");
