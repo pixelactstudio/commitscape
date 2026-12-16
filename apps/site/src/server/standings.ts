@@ -8,13 +8,23 @@ import {
   type StandingRow,
   type Standings,
   type View,
+  type ViewStatus,
 } from "@commitscape/data";
-import { readEntry, repoId as idOfRepo, schema } from "@commitscape/server";
+import {
+  busy,
+  now,
+  PRIORITY,
+  queueBuild,
+  readEntry,
+  repoId as idOfRepo,
+  schema,
+} from "@commitscape/server";
 import { packOf } from "./answers";
 import { askCounts, wantsCount } from "./engine";
 import { hiddenAmong } from "./people";
 import { SiteError } from "./http";
-import { canSee, rowOf, type Deps, type Viewer } from "./repos";
+import { allow } from "./limits";
+import { BUILD_LIMIT, canSee, lastBuild, rowOf, type Deps, type Row, type Viewer } from "./repos";
 
 const { pullRequests, pullReviews, repoPeople, surviving } = schema;
 
@@ -264,6 +274,21 @@ export async function standingsOf(
         r.survivingStatus = "counting";
   for (const r of list)
     if (r.personId !== null && r.survivingStatus === null) r.survivingStatus = "not_asked";
+  const missing = signedIn
+    ? await askMissing(deps, viewer, repo)
+    : { pulls: false, lines: false };
+  const pullsStatus: ViewStatus =
+    repo.pullsReadAt !== null ? "read" : missing.pulls ? "reading" : "not_read";
+  const linesStatus: ViewStatus =
+    repo.reportLines !== false ? "read" : missing.lines ? "reading" : "not_read";
+  for (const r of list)
+    r.statuses = {
+      commits: "read",
+      linesAdded: r.personId === null ? "read" : linesStatus,
+      prsMerged: pullsStatus,
+      reviews: pullsStatus,
+      surviving: r.personId === null ? "read" : survivingOf(r.survivingStatus),
+    };
   const people = list.sort(
     (a, b) =>
       (b.surviving ?? -1) - (a.surviving ?? -1) ||
@@ -297,4 +322,48 @@ function worksOn(p: Person | null): string | null {
     counted.set(folder, (counted.get(folder) ?? 0) + w.commits);
   }
   return [...counted.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+
+const PULLS_ASKED_FOR = 600;
+const pullsAsked = new Map<string, number>();
+
+function survivingOf(status: StandingRow["survivingStatus"]): ViewStatus {
+  if (status === "counted") return "read";
+  if (status === "counting" || status === "stale") return "reading";
+  if (status === "over_budget") return "over_budget";
+  return "not_read";
+}
+
+/** Asks for what a repository's Standings miss, each at most once a while: its pull requests when never read, and a Build with every line when the last was read without them. Says which are on their way. */
+async function askMissing(
+  deps: Deps,
+  viewer: StandingsViewer,
+  repo: Row,
+): Promise<{ pulls: boolean; lines: boolean }> {
+  const queue = await deps.queue().catch(() => null);
+  let pulls = false;
+  if (repo.pullsReadAt === null && queue?.pulls) {
+    pulls = (pullsAsked.get(repo.id) ?? 0) > now() - PULLS_ASKED_FOR;
+    if (!pulls)
+      pulls = await queue.pulls({ repoId: repo.id }).then(
+        () => {
+          pullsAsked.set(repo.id, now());
+          if (pullsAsked.size > 10_000) pullsAsked.delete(pullsAsked.keys().next().value as string);
+          return true;
+        },
+        () => false,
+      );
+  }
+  let lines = false;
+  if (repo.reportLines === false) {
+    const build = await lastBuild(deps.db, repo.id);
+    if (build && (build.state === "queued" || build.state === "running") && busy(build))
+      lines = true;
+    else if (queue && !busy(build) && (await allow(deps.db, BUILD_LIMIT, viewer.address))) {
+      const s = await viewer.session();
+      await queueBuild(deps.db, queue, repo.id, PRIORITY.lines, s ? { userId: s.userId } : {});
+      lines = true;
+    }
+  }
+  return { pulls, lines };
 }

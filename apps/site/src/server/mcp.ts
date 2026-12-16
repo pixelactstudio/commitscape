@@ -545,7 +545,7 @@ export function mcpServer(
     {
       title: "Read a repository's Standings",
       description:
-        "Where each person stands in a repository commitscape has read, view by view and never combined: lines of theirs still at its head (Surviving Lines), pull requests merged, pull requests reviewed, lines added, commits. People who chose to stay out are left out.",
+        "Where each person stands in a repository commitscape has read, view by view and never combined: lines of theirs still at its head (Surviving Lines), pull requests merged, pull requests reviewed, lines added, commits. People who chose to stay out are left out. Each person's `statuses` says for each view whether it was read, is being read, was not read yet or is too big to count, so a missing number is never taken for zero.",
       inputSchema: REPO,
     },
     ({ owner, repo }) =>
