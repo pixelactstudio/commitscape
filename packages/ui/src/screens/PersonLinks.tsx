@@ -16,7 +16,7 @@ import { gitKey, useGitOptional } from "../git/source";
 import { Avatar, Badge, FileCell } from "../sheet/atoms";
 import { Button } from "../sheet/controls";
 import { Cell, Rows, SecHead, Tr } from "../sheet/layout";
-import { SectionState } from "../sheet/states";
+import { SectionState, SkelRows } from "../sheet/states";
 import * as to from "../to";
 
 const FILES_SHOWN = 8;
