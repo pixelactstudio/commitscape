@@ -15,6 +15,7 @@ uses (Report, Build, Window, Pack); use them.
 | `apps/engine/` | The engine service (Rust, axum): answers the Site's questions from packs in R2 |
 | `apps/builder/` | The Builder: takes Builds from the pg-boss queue and runs `commitscape build` |
 | `apps/landing/` | The landing page: static HTML drawn at build time, for Cloudflare Workers |
+| `apps/docs/` | The docs: Fumadocs on TanStack Start, prerendered to static files. Pages are MDX in `apps/docs/content/docs/`; see `apps/docs/AGENTS.md` |
 | `packages/server/` | Drizzle schema and migrations, R2, the queue, the Stored Index loader. Used by the Site and the Builder |
 | `packages/ui/` | Every screen and chart the Site shows a Report with |
 | `packages/data/` | The Report's types (`types.ts` is generated from Rust) and the Data Sources |
@@ -28,6 +29,7 @@ pnpm dev:site                  # the Site on :3100, from apps/site/.env
 pnpm dev:engine                # the engine service on :4100, from apps/engine/.env
 pnpm dev:builder               # the Builder, from apps/builder/.env
 pnpm dev:landing               # the landing page on :3200
+pnpm dev:docs                  # the docs on :3300
 pnpm check                     # typecheck, lint, format check, test and build every package
 pnpm lint                      # Oxlint over the whole repository (vp lint)
 pnpm format:fix                # Oxfmt over the whole repository (vp fmt)

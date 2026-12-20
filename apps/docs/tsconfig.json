@@ -1,0 +1,7 @@
+{
+  "extends": "@commitscape/typescript-config/app.json",
+  "compilerOptions": {
+    "paths": { "#/*": ["./src/*"] }
+  },
+  "include": ["src", "test", "vite.config.ts"]
+}

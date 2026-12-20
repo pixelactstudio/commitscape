@@ -1,0 +1,31 @@
+---
+title: Quick start
+description: Read a repository's history and share its Report.
+---
+
+Run commitscape in any git repository:
+
+```sh
+npx commitscape
+```
+
+The history is read on your machine. The Report is uploaded only after you say yes (Enter
+means yes), locked with a key only the link holds, and the link opens in your browser.
+
+| Flag           | What it does                               |
+| -------------- | ------------------------------------------ |
+| `--no-open`    | Prints the link without opening a browser. |
+| `--yes`        | Uploads without asking.                    |
+| `--expires 12` | Keeps the link up for 12 hours.            |
+
+`commitscape share --list` lists the links this machine made, and `--delete <link>` takes one
+down.
+
+## Ask one question
+
+```sh
+commitscape risk
+commitscape releases
+commitscape deps
+commitscape health
+```

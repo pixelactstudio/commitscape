@@ -15,6 +15,7 @@ type NitroOptions = NonNullable<Parameters<typeof nitro>[0]>;
 
 /** The plugins a TanStack Start app makes itself, so each comes from the app's own installed version. */
 export interface TanstackStartPlugins {
+  content?: PluginOption;
   devtools: PluginOption;
   tanstackStart: PluginOption;
   monitoring?: PluginOption;
@@ -40,6 +41,7 @@ export function tanstackStartConfig(options: TanstackStartOptions) {
         plugins: lazyPlugins(() => {
           const own = options.plugins();
           return [
+            own.content,
             own.devtools,
             tailwindcss(),
             own.tanstackStart,
