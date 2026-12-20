@@ -40,6 +40,10 @@ export const REPO_COMPACT_SIZE = { width: 600, height: 176 };
 
 export const REPO_STATS_SIZE = { width: 600, height: 300 };
 
+export const REPO_ACTIVITY_SIZE = { width: 600, height: 340 };
+
+export const ACTIVITY_FACES = 6;
+
 /** How big a repository's faces Card is for a number of people: eight faces to a row. */
 export function repoFacesCardSize(people: number) {
   return {

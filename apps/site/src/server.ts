@@ -7,6 +7,7 @@ import { auth } from "./server/auth";
 import { db, engine, reports, siteTokenOf } from "./server/context";
 import { env } from "./server/env";
 import { gate } from "./server/gate";
+import { workDigestHooks } from "./server/hook-worker";
 import { nameRequest } from "./server/telemetry";
 import { warmSite } from "./server/warm";
 
@@ -30,6 +31,7 @@ export default createServerEntry(
       nameRequest(request, fnBase);
       await siteTokenOf().ready();
       warmSite(env.DATABASE_URL, () => ({ db: db(), storage: reports(), engine: engine() }));
+      workDigestHooks(env.DATABASE_URL);
       const stopped = await gate(request, {
         fnBase,
         openFns,

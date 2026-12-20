@@ -43,16 +43,17 @@ export type StageProps = {
   look: Look;
   lens: number;
   focus: [number, number] | null;
-  roleMask: number;
+  folder: number | null;
+  only: number | null;
   selected: number | null;
   solo: boolean;
-  soloSlot: number | null;
   detail: DetailChoice;
   top: boolean;
   reduced: boolean;
   initialCam: Cam | null;
   insets: Insets;
   avatars: Hooks["avatars"];
+  name: Hooks["name"];
   onHover: Hooks["onHover"];
   onPick: Hooks["onPick"];
   onFolder: Hooks["onFolder"];
@@ -136,8 +137,7 @@ export default function Stage(props: StageProps) {
         className="pointer-events-none absolute top-0 left-0 hidden will-change-transform"
         aria-hidden
       >
-        <span className="absolute -top-7 -left-px h-7 w-0.5 rounded-full bg-primary" />
-        <span className="absolute -top-2 -left-2 size-4 rounded-full border-2 border-primary bg-brand" />
+        <span className="absolute -top-2 -left-2 size-4 rounded-full border-2 border-canvas bg-brand shadow-sm" />
       </div>
       <div
         className="pointer-events-none absolute inset-x-0 flex flex-col items-center gap-2"
@@ -147,10 +147,10 @@ export default function Stage(props: StageProps) {
         {captions.map((c) => (
           <div
             key={c.key}
-            className="flex items-baseline gap-2 rounded-full bg-surface/90 px-3 py-1 shadow-(--shadow-sm) backdrop-blur-sm"
+            className="flex items-baseline gap-2 rounded-full bg-canvas/90 px-3 py-1 shadow-sm backdrop-blur-sm"
           >
-            <span className="mono type-label text-primary">{c.text}</span>
-            {c.detail && <span className="type-caption text-secondary">{c.detail}</span>}
+            <span className="font-mono t-small-m text-ink">{c.text}</span>
+            {c.detail && <span className="t-small text-ink-3">{c.detail}</span>}
           </div>
         ))}
       </div>
@@ -185,16 +185,17 @@ function World(
       onCaption: (c) => latest.current.onCaption(c),
       onSlow: (d) => latest.current.onSlow(d),
       avatars: (p) => latest.current.avatars(p),
+      name: (kind, ref) => latest.current.name(kind, ref),
     }),
     [],
   );
   const {
     lens,
     focus,
-    roleMask,
+    folder,
+    only,
     selected,
     solo,
-    soloSlot,
     top,
     reduced,
     insets,
@@ -205,8 +206,8 @@ function World(
     auto,
   } = props;
   const view = useMemo(
-    () => ({ lens, focus, roleMask, selected, solo, soloSlot, top, reduced, insets }),
-    [lens, focus, roleMask, selected, solo, soloSlot, top, reduced, insets],
+    () => ({ lens, focus, folder, only, selected, solo, top, reduced, insets }),
+    [lens, focus, folder, only, selected, solo, top, reduced, insets],
   );
   const firstView = useRef(view);
   const firstSize = useRef(size);

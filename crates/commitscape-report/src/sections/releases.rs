@@ -30,6 +30,8 @@ pub const QUICK_PATCH_DAYS: i64 = 7;
 
 pub const RELEASED_PATH: &str = "/api/released";
 
+pub const COMMITS_PATH: &str = "/api/release/commits";
+
 pub const RELEASED_WRITTEN: usize = 100;
 
 pub const SHORT_SHA: usize = 7;
@@ -2147,6 +2149,132 @@ pub fn answer(input: &Input<'_>, asked: &Asked) -> Option<ReleaseReport> {
         .and_then(|w| BaseChannel::of_word(w))
         .unwrap_or_default();
     ReleaseReport::of_channel(input, asked.get("base").map(String::as_str), tag, channel)
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReleaseCommits {
+    pub tag: String,
+    pub base: Option<String>,
+    pub range: RangeBy,
+    pub merges: u32,
+    pub link: Option<String>,
+    pub lines: bool,
+    pub kinds: Vec<String>,
+    pub people: Vec<PersonRef>,
+    pub commits: Vec<ReleaseCommit>,
+    pub lists: Lists,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReleaseCommit {
+    pub sha: String,
+    pub at: i64,
+    pub landed: i64,
+    pub offset: i16,
+    pub person: u32,
+    pub subject: String,
+    pub kind: u8,
+    pub scope: Option<String>,
+    pub mainline: bool,
+    pub files: u32,
+    pub added: Option<u32>,
+    pub removed: Option<u32>,
+}
+
+impl ReleaseCommits {
+    /// The commits of a release's Release range (`base` or its default base, picked from `channel`'s tags), Merge Commits left out and counted apart, newest first by when they landed, each with its author as an id into `people` (`u32::MAX` for none) and its Commit Kind as an index into `kinds`.
+    pub fn of(
+        input: &Input<'_>,
+        base: Option<&str>,
+        tag: &str,
+        channel: BaseChannel,
+    ) -> Option<ReleaseCommits> {
+        let mut r = Releasing::of(input);
+        r.channel = channel;
+        let tag = r.named(tag)?;
+        let asked = match base {
+            Some(name) => Some(r.tags.iter().find(|t| t.name == name)?),
+            None => None,
+        };
+        let ranged = r.ranged(tag, asked).ok()?;
+        let index = input.index;
+        let cx = input.context("all");
+        let on = commitscape_metrics::Mainline::of(input.mainline);
+        let range = r.commits(&ranged.commits);
+        let mut kept: Vec<(usize, &CommitMeta)> = range
+            .iter()
+            .filter(|(_, c)| !c.is_merge())
+            .copied()
+            .collect();
+        kept.sort_by(|(_, x), (_, y)| y.time.cmp(&x.time).then(y.id.cmp(&x.id)));
+        let mut people: Vec<PersonRef> = Vec::new();
+        let commits = kept
+            .iter()
+            .map(|&(at, c)| {
+                let person = index.author_of(c).map(|id| cx.person(index, id));
+                let id = person.as_ref().map_or(u32::MAX, |p| p.id);
+                if let Some(p) = person.filter(|p| !people.iter().any(|x| x.id == p.id)) {
+                    people.push(p);
+                }
+                let changes = index.changes_of(c);
+                let counted = changes.is_empty() || changes.iter().any(|ch| ch.lines().is_some());
+                let (added, removed) = changes
+                    .iter()
+                    .filter_map(|ch| ch.lines())
+                    .fold((0u32, 0u32), |(a, d), l| {
+                        (a.saturating_add(l.added), d.saturating_add(l.removed))
+                    });
+                ReleaseCommit {
+                    sha: c.id.to_string(),
+                    at: c.time + i64::from(c.author_delta),
+                    landed: c.time,
+                    offset: c.offset_minutes,
+                    person: id,
+                    subject: index.subject_of(c).to_string(),
+                    kind: CommitKind::EVERY
+                        .iter()
+                        .position(|k| *k == c.kind)
+                        .unwrap_or(0) as u8,
+                    scope: commitscape_core::scope_of(index.subject_of(c)),
+                    mainline: on.holds(at),
+                    files: changes.len() as u32,
+                    added: (input.lines_counted && counted).then_some(added),
+                    removed: (input.lines_counted && counted).then_some(removed),
+                }
+            })
+            .collect();
+        Some(ReleaseCommits {
+            tag: tag.name.to_string(),
+            base: ranged.base.map(|b| b.name.to_string()),
+            range: ranged.by,
+            merges: (range.len() - kept.len()) as u32,
+            link: input.commit_link.map(str::to_string),
+            lines: input.lines_counted,
+            kinds: CommitKind::EVERY
+                .iter()
+                .map(|k| k.label().to_string())
+                .collect(),
+            people,
+            commits,
+            lists: Lists::new(),
+        })
+    }
+}
+
+/// The commits of the release `asked` names (`tag`, and `base` and `channel` as for `/api/release`).
+pub fn commits_answer(input: &Input<'_>, asked: &Asked) -> Option<ReleaseCommits> {
+    let channel = asked
+        .get("channel")
+        .and_then(|w| BaseChannel::of_word(w))
+        .unwrap_or_default();
+    ReleaseCommits::of(
+        input,
+        asked.get("base").map(String::as_str),
+        asked.get("tag")?,
+        channel,
+    )
 }
 
 /// The Release params a Shared Report holds, each with its default base: HEAD's Unreleased work, the newest 20 tags the Releases list shows by default (stable tags of the main family), and the newest 10 others.

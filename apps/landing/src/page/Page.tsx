@@ -1,14 +1,13 @@
 import { Closing } from "./Closing";
 import { Consent } from "./Consent";
-import { Features } from "./Features";
 import { Footer } from "./Footer";
 import { Header } from "./Header";
 import { Hero } from "./Hero";
 import { Install } from "./Install";
-import { Reports } from "./Reports";
-import { Rails } from "./layout";
+import { Report } from "./Report";
+import { YourWork } from "./YourWork";
 
-/** The landing page, as the Site drew its home before it moved out: the bar, the bands in their frame, and the footer. */
+/** The landing page: the bar, the hero, a Report, your work, the command line, the lookup again and the footer. */
 export function Page() {
   return (
     <div data-frame="page" className="contents">
@@ -17,13 +16,11 @@ export function Page() {
       </a>
       <Header />
       <main id="main" tabIndex={-1} className="outline-none">
-        <Rails>
-          <Hero />
-          <Features />
-          <Reports />
-          <Install />
-          <Closing />
-        </Rails>
+        <Hero />
+        <Report />
+        <YourWork />
+        <Install />
+        <Closing />
       </main>
       <Footer />
       <Consent />

@@ -1,24 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useRouteContext, useRouterState } from "@tanstack/react-router";
+import { useRouterState } from "@tanstack/react-router";
 import { Search, Swords } from "lucide-react";
 import { Face } from "@commitscape/ui/components/Face";
 import { CommandMenu, CommandMenuGroup, CommandMenuRow } from "@commitscape/ui/sheet";
-import { useLookupSource, type Item } from "#/lib/lookup";
+import type { SiteHit, SiteSearch } from "@commitscape/ui/shell";
 
-/** The Site-wide search: people and repositories, recent visits, and a Versus with whoever is typed. */
+/** The Site-wide search outside a Report: the signed-in person's repositories, people and repositories on GitHub, recent visits, and a Versus with whoever is typed. */
 export function SearchPalette({
   isOpen,
   onOpenChange,
+  source,
 }: {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
+  source: SiteSearch;
 }) {
-  const navigate = useNavigate();
-  const { user } = useRouteContext({ from: "__root__" });
-  const source = useLookupSource(user?.login ?? null);
   const local = useRouterState({ select: (s) => /^\/(gh|s)\//.test(s.location.pathname) });
   const [query, setQuery] = useState("");
-  const [result, setResult] = useState<{ asked: string | null; items: Item[] }>({
+  const [result, setResult] = useState<{ asked: string | null; items: SiteHit[] }>({
     asked: null,
     items: [],
   });
@@ -51,16 +50,13 @@ export function SearchPalette({
     if (!isOpen) return;
     const mine = ++ticket.current;
     void Promise.resolve(asked ? source.search(asked) : source.bootstrap())
-      .catch(() => [] as Item[])
+      .catch(() => [] as SiteHit[])
       .then((list) => mine === ticket.current && setResult({ asked, items: list }));
   }, [source, asked, isOpen]);
 
   const groups = useMemo(() => {
-    const by = new Map<string, Item[]>();
-    for (const i of items) {
-      const g = i.auxiliaryData?.group ?? "Results";
-      by.set(g, [...(by.get(g) ?? []), i]);
-    }
+    const by = new Map<string, SiteHit[]>();
+    for (const i of items) by.set(i.group, [...(by.get(i.group) ?? []), i]);
     return [...by.entries()].map(([group, rows]) => ({ group, rows: rows.slice(0, 6) }));
   }, [items]);
 
@@ -68,27 +64,27 @@ export function SearchPalette({
     <CommandMenu
       open={isOpen}
       onOpenChange={change}
-      title="Search people and repositories"
-      placeholder="A person, or owner/repo"
+      title="Search repositories and people"
+      placeholder="A repository, a person, or owner/repo"
       scope="on GitHub"
       query={query}
       onQueryChange={setQuery}
       onAction={(id) => {
-        const to = items.find((i) => i.id === id)?.auxiliaryData?.to;
+        const to = items.find((i) => i.id === id)?.href;
         change(false);
-        if (to) void navigate({ to: to as "/" });
+        if (to) source.open(to);
       }}
       loading={loading && items.length === 0}
       empty={
         asked
-          ? "Nobody by that name. Try a GitHub username, or owner/repo."
-          : "Type a GitHub username, or owner/repo."
+          ? "Nothing by that name. Try a GitHub username, or owner/repo."
+          : "Type a repository, a GitHub username, or owner/repo."
       }
     >
       {groups.map(({ group, rows }) => (
         <CommandMenuGroup key={group} label={group}>
           {rows.map((i) => (
-            <LookupItem key={i.id} item={i} />
+            <HitRow key={i.id} hit={i} />
           ))}
         </CommandMenuGroup>
       ))}
@@ -96,28 +92,35 @@ export function SearchPalette({
   );
 }
 
-function LookupItem({ item }: { item: Item }) {
-  const a = item.auxiliaryData;
-  const repo = a?.icon === "repo";
+function HitRow({ hit }: { hit: SiteHit }) {
+  const repo = hit.kind === "repo";
+  const [owner, name] = hit.label.split("/");
   const lead =
-    a?.icon === "versus" ? undefined : a?.face ? (
-      <Face login={a.face} name={a.face} size={20} shape={repo ? "rounded" : "circle"} decorative />
-    ) : undefined;
-  const label = repo ? (
-    <>
-      <span className="font-normal text-ink-3">{item.label.split("/")[0]} / </span>
-      {item.label.split("/")[1]}
-    </>
-  ) : (
-    item.label
-  );
+    hit.kind === "versus" || !hit.face ? undefined : (
+      <Face
+        login={hit.face}
+        name={hit.face}
+        size={20}
+        shape={repo ? "rounded" : "circle"}
+        decorative
+      />
+    );
   return (
     <CommandMenuRow
-      value={item.id}
+      value={hit.id}
       lead={lead}
-      icon={a?.icon === "versus" ? Swords : Search}
-      name={label}
-      meta={a?.hint}
+      icon={hit.kind === "versus" ? Swords : Search}
+      name={
+        repo && name ? (
+          <>
+            <span className="font-normal text-ink-3">{owner} / </span>
+            {name}
+          </>
+        ) : (
+          hit.label
+        )
+      }
+      meta={hit.hint}
     />
   );
 }

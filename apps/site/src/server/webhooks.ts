@@ -4,6 +4,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Facts } from "@commitscape/data";
 import {
   busy,
+  forgetBuildEvent,
   labelsOf,
   now,
   PRIORITY,
@@ -69,6 +70,7 @@ export type Event = {
   repositories_removed?: Named[];
   ref?: string;
   ref_type?: string;
+  after?: string;
   commits?: unknown[];
   head_commit?: { message?: string; url?: string } | null;
   pull_request?: Pull;
@@ -399,6 +401,7 @@ export async function onWebhook(
         url: event.head_commit?.url ?? null,
         count: commits,
       });
+      if (event.after) await forgetBuildEvent(db, id, "push", event.after);
       return { ...handled, built: await rebuildAfterPush(deps, row), kept: true };
     }
     case "pull_request": {
@@ -447,6 +450,8 @@ export async function onWebhook(
         title: event.release?.name || event.release?.tag_name || null,
         url: event.release?.html_url ?? null,
       });
+      if (event.release?.tag_name)
+        await forgetBuildEvent(db, id, "tag_created", event.release.tag_name);
       return { ...handled, kept: true };
     }
     case "star": {
@@ -475,6 +480,8 @@ export async function onWebhook(
         actor,
         title: event.ref ?? null,
       });
+      if (event.ref_type === "tag" && event.ref)
+        await forgetBuildEvent(db, id, "tag_created", event.ref);
       return { ...handled, kept: true };
     }
     default:

@@ -22,13 +22,14 @@ import {
   type Cam,
   type Insets,
 } from "./camera";
+import { levelOf, levelsIn } from "./drill";
 import { groundGrid, hexPrism, SUPER_SCALE, SUPER_TURN } from "./geometry";
 import type { Look, Rgb } from "./look";
 import { LOWER, Pipeline, type Detail, type ShadowUniforms, type Variant } from "./pipeline";
-import type { FrameAnswer, Region, Summary } from "./protocol";
+import type { FrameAnswer, Summary } from "./protocol";
 import { HEX_FRAGMENT, HEX_VERTEX, SEABED_FRAGMENT, SEABED_VERTEX } from "./shaders";
 
-export type StageClock = { at: number; playing: boolean; speed: number; intro: boolean };
+export type StageClock = { at: number; playing: boolean; speed: number };
 
 export type StageApi = {
   fly: (x: number, z: number, radius: number) => void;
@@ -45,10 +46,10 @@ export type StageApi = {
 export type View = {
   lens: number;
   focus: [number, number] | null;
-  roleMask: number;
+  folder: number | null;
+  only: number | null;
   selected: number | null;
   solo: boolean;
-  soloSlot: number | null;
   top: boolean;
   reduced: boolean;
   insets: Insets;
@@ -67,6 +68,7 @@ export type Hooks = {
   onCaption: (c: Caption) => void;
   onSlow: (next: Detail) => void;
   avatars: (person: number) => { name: string; login: string | null };
+  name: (kind: "file" | "folder", ref: number) => string | null;
 };
 
 export type Layers = { labels: HTMLDivElement; beacons: HTMLDivElement; pin: HTMLDivElement };
@@ -75,6 +77,8 @@ const CHUNK = 4096;
 const SUPER_VISIBLE = 60_000;
 const BEACON_HEIGHT = 9;
 const BEACONS = 8;
+const PILLARS = 8;
+const TALL = 48;
 const SUN = new THREE.Vector3(-0.78, 0.6, 0.18).normalize();
 const DEEP = 8;
 const SWEEP_SECONDS = 1.7;
@@ -186,7 +190,20 @@ export class AtlasRenderer {
   private lastFrame: FrameAnswer | null = null;
   private readonly beacons = new Map<number, BeaconState>();
   private readonly beaconEls = new Map<number, HTMLButtonElement>();
-  private labels: { region: Region; el: HTMLButtonElement }[] = [];
+  private labels: {
+    folder: number;
+    x: number;
+    z: number;
+    radius: number;
+    from: number;
+    to: number;
+    el: HTMLButtonElement;
+  }[] = [];
+  private labelsFor: number | null | undefined = undefined;
+  private tall: number[] = [];
+  private tallDirty = true;
+  private readonly pillars: HTMLSpanElement[] = [];
+  private readonly marks: HTMLSpanElement[] = [];
   private covers: { at: number; rects: [number, number, number, number][] } = { at: -1, rects: [] };
   private readonly pointer = { x: 0, y: 0, dirty: false, inside: false };
   private hovered: Target | null = null;
@@ -316,18 +333,14 @@ export class AtlasRenderer {
       uCellScale: { value: 0.955 },
       uRotate: { value: 0 },
       uLens: { value: 0 },
-      uSlots: { value: Array.from({ length: 11 }, () => new THREE.Color()) },
-      uRoles: { value: Array.from({ length: 5 }, () => new THREE.Color()) },
-      uLangs: { value: Array.from({ length: 10 }, () => new THREE.Color()) },
-      uStale: { value: Array.from({ length: 4 }, () => new THREE.Color()) },
-      uSnow: { value: new THREE.Color() },
+      uRows: { value: Array.from({ length: 5 }, () => new THREE.Color()) },
+      uOnly: { value: -1 },
+      uLangRows: { value: Math.min(4, s.languages.length) },
       uRuin: { value: new THREE.Color() },
       uDim: { value: new THREE.Color() },
-      uFrost: { value: 1 },
       uFocus: { value: new THREE.Vector2(-1, -1) },
       uRegion: { value: new THREE.Vector2(-1, -1) },
       uRegionMix: { value: 0 },
-      uRoleMask: { value: 31 },
       uSolo: { value: 0 },
       uHover: { value: -10 },
       uSelected: { value: -10 },
@@ -516,7 +529,8 @@ export class AtlasRenderer {
           ? Math.max(this.restDist * 1.6, fitDistance(b, this.aspect, EL_REST) * 1.2)
           : undefined,
     );
-    this.buildLabels();
+    for (let i = 0; i < PILLARS; i++) this.pillars.push(this.fileLabel(false));
+    for (let i = 0; i < 2; i++) this.marks.push(this.fileLabel(true));
     this.unlisten = this.listen();
     place(this.camera, this.control.cam);
     void this.compile().then(() => {
@@ -530,7 +544,7 @@ export class AtlasRenderer {
         this.resting = false;
         const fit = fitDistance(b, this.aspect, EL_REST);
         const dist = Math.max(
-          Math.min(45, fit * 0.6),
+          Math.min(80, fit * 0.6),
           Math.min(fit, (radius * 2.4) / Math.tan(((FOV / 2) * Math.PI) / 180) / 1.8),
         );
         this.control.fly({ x, z: z + 1, dist }, this.view.reduced ? 0 : 0.85);
@@ -656,13 +670,13 @@ export class AtlasRenderer {
     this.view = v;
     const u = this.uniforms;
     u.uLens!.value = v.lens;
-    u.uFrost!.value = v.lens === 0 ? 1 : 0;
     (u.uFocus!.value as THREE.Vector2).set(v.focus ? v.focus[0] : -1, v.focus ? v.focus[1] : -1);
-    u.uRoleMask!.value = v.roleMask;
+    u.uOnly!.value = v.only ?? -1;
     u.uSolo!.value = v.solo ? 1 : 0;
     u.uSelected!.value = v.selected ?? -10;
     u.uFlat!.value = v.top ? 0.7 : 0;
-    if (this.look && was.soloSlot !== v.soloSlot) this.setLook(this.look);
+    if (this.labelsFor !== v.folder) this.buildLabels();
+    this.tallDirty = true;
     const moved =
       was.insets.top !== v.insets.top ||
       was.insets.bottom !== v.insets.bottom ||
@@ -680,20 +694,11 @@ export class AtlasRenderer {
     this.look = look;
     const u = this.uniforms;
     const night = look.night;
-    const slots = [
-      ...look.slots,
-      look.other,
-      look.sand,
-      look.slots[this.view.soloSlot ?? 0] ?? look.other,
-    ];
-    const set = (name: string, list: Rgb[]) =>
-      list.forEach((c, i) => (u[name]!.value as THREE.Color[])[i]?.copy(colourOf(c)));
     const colour = (target: { value: unknown }, c: Rgb, k = 1) =>
       (target.value as THREE.Color).copy(colourOf(c)).multiplyScalar(k);
-    set("uSlots", slots);
-    set("uRoles", look.roles);
-    set("uLangs", look.languages);
-    set("uStale", look.stale);
+    (u.uRows!.value as THREE.Color[]).forEach((c, i) =>
+      c.copy(colourOf(look.rows[i] ?? look.other)),
+    );
     const sh = this.shared;
     colour(sh.uSkyTop!, look.sky);
     colour(sh.uSkyHorizon!, look.fog);
@@ -702,7 +707,6 @@ export class AtlasRenderer {
     colour(sh.uGround!, look.ground, night ? 0.22 : 0.2);
     (sh.uAbsorb!.value as THREE.Vector3).set(...look.absorb);
     sh.uNight!.value = night ? 1 : 0;
-    colour(u.uSnow!, look.snow);
     colour(u.uRuin!, look.ruin);
     colour(u.uDim!, look.dim);
     const border = colourOf(look.border);
@@ -728,30 +732,69 @@ export class AtlasRenderer {
 
   private buildLabels(): void {
     const layer = this.layers.labels;
-    layer.replaceChildren();
-    const regions = [...this.summary.regions].sort(
-      (a, b) => Number(b.island) - Number(a.island) || b.files - a.files,
-    );
-    this.labels = regions.map((region) => {
-      const el = document.createElement("button");
-      el.type = "button";
-      el.className = `pointer-events-auto absolute top-0 left-0 max-w-48 cursor-pointer truncate rounded-full border-0 whitespace-nowrap will-change-transform ${region.island ? "bg-surface/85 px-2.5 py-0.5 type-label text-primary shadow-(--shadow-sm) backdrop-blur-sm" : "bg-surface/60 px-2 py-px type-caption text-primary backdrop-blur-sm"}`;
-      el.textContent = region.name;
-      el.title = `${region.path}/ · ${region.files.toLocaleString("en-US")} files ever`;
-      el.setAttribute(
-        "aria-label",
-        `${region.path || region.name}: ${region.files.toLocaleString("en-US")} files ever. Fly there.`,
-      );
-      el.style.visibility = "hidden";
-      el.tabIndex = region.island ? 0 : -1;
-      el.addEventListener("click", () => this.hooks.onFolder(region.folder));
-      el.addEventListener("focus", () => {
-        show(el, true);
-        this.wake();
+    for (const l of this.labels) l.el.remove();
+    this.labelsFor = this.view.folder;
+    const s = this.summary;
+    const f = s.folders;
+    const regions = new Map(s.regions.map((r) => [r.folder, r]));
+    this.labels = levelsIn(s, this.view.folder)
+      .slice(0, 160)
+      .map((folder) => {
+        const from = f.from[folder] as number;
+        const to = f.to[folder] as number;
+        const r = regions.get(folder);
+        let x = r?.x ?? 0;
+        let z = r?.z ?? 0;
+        if (!r) {
+          for (let i = from; i < to; i++) {
+            x += s.x[i] as number;
+            z += s.z[i] as number;
+          }
+          x /= Math.max(1, to - from);
+          z /= Math.max(1, to - from);
+        }
+        const el = document.createElement("button");
+        el.type = "button";
+        el.className =
+          "pointer-events-auto absolute top-0 left-0 h-6 max-w-56 cursor-pointer truncate rounded-full border border-rule-strong bg-canvas/95 px-2.5 font-mono text-[12px] leading-[22px] font-semibold text-ink shadow-sm will-change-transform hover:border-ink-3";
+        el.style.visibility = "hidden";
+        el.addEventListener("click", () => this.hooks.onFolder(folder));
+        el.addEventListener("focus", () => {
+          show(el, true);
+          this.wake();
+        });
+        layer.appendChild(el);
+        return { folder, x, z, radius: f.radius[folder] as number, from, to, el };
       });
-      layer.appendChild(el);
-      return { region, el };
-    });
+    this.labelStates();
+  }
+
+  private labelStates(): void {
+    const f = this.lastFrame;
+    if (!f) return;
+    const s = this.summary;
+    const nowW = (f.at - s.origin) / WEEK_SECONDS;
+    for (const l of this.labels) {
+      let born = false;
+      let alive = false;
+      for (let r = l.from; r < l.to && !alive; r++) {
+        if ((s.born[r] as number) <= nowW) {
+          born = true;
+          if (nowW < (s.died[r] as number)) alive = true;
+        }
+      }
+      l.el.dataset.state = alive ? "" : born ? "sunk" : "unborn";
+      l.el.style.opacity = alive ? "" : "0.72";
+    }
+    this.tallDirty = true;
+  }
+
+  private fileLabel(strong: boolean): HTMLSpanElement {
+    const el = document.createElement("span");
+    el.className = `pointer-events-none absolute top-0 left-0 h-5 max-w-52 truncate rounded-[5px] px-1.5 font-mono text-[11px] leading-5 font-medium whitespace-nowrap will-change-transform ${strong ? "bg-inverse text-(--color-text-inverse) shadow-sm" : "bg-canvas/90 text-ink shadow-xs"}`;
+    el.style.visibility = "hidden";
+    this.layers.labels.appendChild(el);
+    return el;
   }
 
   private listen(): () => void {
@@ -885,18 +928,7 @@ export class AtlasRenderer {
     if (this.supers && s.supers) this.applySupers(f, !prev);
     this.blendStart = performance.now() / 1000;
     const nowW = (f.at - s.origin) / WEEK_SECONDS;
-    for (const { region, el } of this.labels) {
-      let born = false;
-      let alive = false;
-      for (let r = region.from; r < region.to && !alive; r++) {
-        if ((s.born[r] as number) <= nowW) {
-          born = true;
-          if (nowW < (s.died[r] as number)) alive = true;
-        }
-      }
-      el.dataset.state = alive ? "" : born ? "sunk" : "unborn";
-      el.style.opacity = alive ? "" : "0.72";
-    }
+    this.labelStates();
     if (this.region) this.outline(this.region, this.region, nowW);
     const clock = this.clock.current;
     const wall = performance.now() / 1000;
@@ -996,7 +1028,7 @@ export class AtlasRenderer {
         el = document.createElement("button");
         el.type = "button";
         el.className =
-          "pointer-events-auto absolute top-0 left-0 flex size-8 cursor-pointer items-center justify-center overflow-hidden rounded-full border-2 bg-surface p-0 type-caption font-semibold text-primary shadow-(--shadow-md) will-change-transform";
+          "pointer-events-auto absolute top-0 left-0 flex size-8 cursor-pointer items-center justify-center overflow-hidden rounded-full border-2 bg-canvas p-0 t-micro font-semibold text-ink shadow-md will-change-transform";
         const who = this.hooks.avatars(p);
         el.setAttribute("aria-label", `${who.name}: show only the files they hold`);
         el.title = who.name;
@@ -1092,30 +1124,10 @@ export class AtlasRenderer {
     this.dirty = true;
   }
 
-  /** What the pointer means over this file at this zoom: from afar the folder it belongs to at a size worth taking in at once, close up the file itself. */
+  /** What the pointer means over this file: the folder one level down inside the open one on its way there, or the file itself. */
   private targetOf(rank: number): Target {
-    const s = this.summary;
-    const unit = this.height / (2 * this.control.cam.dist * Math.tan(((FOV / 2) * Math.PI) / 180));
-    if (Math.sqrt(3) * unit >= 22) return { kind: "file", rank };
-    const f = s.folders;
-    const chain: number[] = [];
-    for (let d = s.fileFolder[rank] as number; d > 0; d = f.parent[d] as number) chain.push(d);
-    const limit = 0.3 * Math.min(this.width, this.height);
-    const focus = this.view.focus;
-    for (let i = chain.length - 1; i >= 0; i--) {
-      const d = chain[i] as number;
-      const from = f.from[d] as number;
-      const to = f.to[d] as number;
-      if (from < 0 || to - from < 2) continue;
-      if (focus && from <= focus[0] && to >= focus[1]) continue;
-      if ((f.radius[d] as number) * unit <= limit) return { kind: "folder", folder: d };
-    }
-    const deepest = chain.find(
-      (d) =>
-        (f.to[d] as number) - (f.from[d] as number) >= 2 &&
-        !(focus && (f.from[d] as number) <= focus[0] && (f.to[d] as number) >= focus[1]),
-    );
-    return deepest === undefined ? { kind: "file", rank } : { kind: "folder", folder: deepest };
+    const folder = levelOf(this.summary, rank, this.view.folder);
+    return folder < 0 ? { kind: "file", rank } : { kind: "folder", folder };
   }
 
   private measureCovers(wall: number): void {
@@ -1223,45 +1235,89 @@ export class AtlasRenderer {
     el.style.transform = `translate(${p.x}px, ${p.y}px)`;
   }
 
-  private placeLabels(): void {
+  private pillarTop(rank: number): number {
+    return this.scale * (0.35 + 0.42 * Math.log2(1 + (this.nowArray[rank * 3] as number)));
+  }
+
+  private findTall(nowWeeks: number): void {
+    if (!this.tallDirty) return;
+    this.tallDirty = false;
+    const s = this.summary;
+    const now = this.nowArray;
+    const [from, to] = this.view.focus ?? [0, s.count];
+    const top: number[] = [];
+    const h = (r: number) => now[r * 3] as number;
+    for (let r = from; r < to; r++) {
+      if (h(r) <= 0 || (s.born[r] as number) > nowWeeks || (s.died[r] as number) <= nowWeeks)
+        continue;
+      if (top.length === TALL && h(r) <= h(top[TALL - 1] as number)) continue;
+      let k = top.length;
+      while (k > 0 && h(top[k - 1] as number) < h(r)) k--;
+      top.splice(k, 0, r);
+      if (top.length > TALL) top.pop();
+    }
+    this.tall = top;
+  }
+
+  private placeLabels(nowWeeks: number): void {
     const placed: [number, number, number, number][] = [...this.covers.rects, ...this.beaconBoxes];
     const pxPerUnit =
       this.height / (2 * this.control.cam.dist * Math.tan(((FOV / 2) * Math.PI) / 180));
+    const free = (box: [number, number, number, number]) =>
+      box[0] >= 4 &&
+      box[2] <= this.width - 4 &&
+      box[1] >= 4 &&
+      box[3] <= this.height - 4 &&
+      !placed.some(
+        (o) => box[0] < o[2] + 4 && box[2] > o[0] - 4 && box[1] < o[3] + 2 && box[3] > o[1] - 2,
+      );
+    const s = this.summary;
+    const alive = (r: number) =>
+      (s.born[r] as number) <= nowWeeks && nowWeeks < (s.died[r] as number);
+    const marked = [
+      this.view.selected,
+      this.hovered?.kind === "file" ? this.hovered.rank : null,
+    ].filter((r, i, all): r is number => r !== null && r >= 0 && all.indexOf(r) === i);
+    const fileBox = (rank: number, text: string): [number, number, number, number] | null => {
+      const p = this.screen(s.x[rank] as number, this.pillarTop(rank), s.z[rank] as number);
+      if (p.behind) return null;
+      const w = Math.min(208, text.length * 6.7 + 14);
+      return [p.x - w / 2, p.y - 26, p.x + w / 2, p.y - 6];
+    };
+    this.marks.forEach((el, i) => {
+      const rank = marked[i];
+      const text = rank === undefined || !alive(rank) ? null : this.hooks.name("file", rank);
+      const box = rank === undefined || !text ? null : fileBox(rank, text);
+      if (!box || !text) {
+        show(el, false);
+        return;
+      }
+      if (el.textContent !== text) el.textContent = text;
+      placed.push(box);
+      show(el, true, `translate(${Math.round(box[0])}px, ${Math.round(box[1])}px)`);
+    });
     let shown = 0;
-    for (const { region, el } of this.labels) {
+    for (const l of this.labels) {
+      const el = l.el;
       const focused = document.activeElement === el;
-      const radiusPx = region.radius * pxPerUnit;
-      const wanted =
-        el.dataset.state !== "unborn" &&
-        (region.island
-          ? radiusPx > 18
-          : radiusPx > 70 && region.depth <= 4 && el.dataset.state !== "sunk");
-      if (!focused && (!wanted || shown > 60)) {
+      const wanted = el.dataset.state !== "unborn" && l.radius * pxPerUnit > 16;
+      const text = this.hooks.name("folder", l.folder);
+      if (text && el.textContent !== text) {
+        el.textContent = text;
+        el.setAttribute("aria-label", `Open ${text}`);
+      }
+      if (!text || (!focused && (!wanted || shown > 60))) {
         show(el, false);
         continue;
       }
-      const p = this.screen(region.x, 0.7 * this.scale, region.z);
+      const p = this.screen(l.x, 0.7 * this.scale, l.z);
       if (p.behind) {
         show(el, false);
         continue;
       }
-      const w = Math.min(192, (region.island ? 9 : 7) * (el.textContent?.length ?? 4) + 16);
-      const h = region.island ? 22 : 18;
-      const box: [number, number, number, number] = [
-        p.x - w / 2,
-        p.y - h / 2,
-        p.x + w / 2,
-        p.y + h / 2,
-      ];
-      const clash =
-        box[0] < 4 ||
-        box[2] > this.width - 4 ||
-        box[1] < 4 ||
-        box[3] > this.height - 4 ||
-        placed.some(
-          (o) => box[0] < o[2] + 4 && box[2] > o[0] - 4 && box[1] < o[3] + 2 && box[3] > o[1] - 2,
-        );
-      if (clash && !focused) {
+      const w = Math.min(224, 7.6 * text.length + 22);
+      const box: [number, number, number, number] = [p.x - w / 2, p.y - 12, p.x + w / 2, p.y + 12];
+      if (!free(box) && !focused) {
         show(el, false);
         continue;
       }
@@ -1269,6 +1325,21 @@ export class AtlasRenderer {
       shown++;
       show(el, true, `translate(${Math.round(box[0])}px, ${Math.round(box[1])}px)`);
     }
+    const close = Math.sqrt(3) * pxPerUnit >= 9 && !this.clock.current.playing;
+    if (close) this.findTall(nowWeeks);
+    let k = 0;
+    for (const rank of close ? this.tall : []) {
+      if (k >= this.pillars.length) break;
+      if (marked.includes(rank)) continue;
+      const text = this.hooks.name("file", rank);
+      const box = text ? fileBox(rank, text) : null;
+      if (!box || !text || !free(box)) continue;
+      const el = this.pillars[k++] as HTMLSpanElement;
+      if (el.textContent !== text) el.textContent = text;
+      placed.push(box);
+      show(el, true, `translate(${Math.round(box[0])}px, ${Math.round(box[1])}px)`);
+    }
+    for (; k < this.pillars.length; k++) show(this.pillars[k] as HTMLSpanElement, false);
   }
 
   private pick(wall: number, flying: boolean): void {
@@ -1388,7 +1459,7 @@ export class AtlasRenderer {
     if (this.superMesh) this.superMesh.visible = useSupers;
     const moving = this.placeBeacons(dt);
     this.placePin(nowWeeks);
-    this.placeLabels();
+    this.placeLabels(nowWeeks);
     this.pick(wall, flying);
     const camMoved =
       !this.lastView.equals(this.camera.matrixWorld) ||

@@ -3,6 +3,7 @@ import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { branchInsight, folderLast, gitStatus, pathHistory } from "#/server/git";
 import { branchConflicts } from "#/server/branch-conflicts";
+import { commitDetail } from "#/server/commit";
 import { deps, viewerOf } from "#/server/viewer";
 
 const repo = z.object({ owner: z.string().min(1).max(100), repo: z.string().min(1).max(100) });
@@ -37,3 +38,10 @@ export const getBranchInsight = createServerFn({ method: "GET" })
 export const getBranchConflicts = createServerFn({ method: "GET" })
   .validator(repo)
   .handler(({ data }) => branchConflicts(deps(), viewerOf(getRequest()), data.owner, data.repo));
+
+/** One commit by its hash or the start of one: who made it, its files, its pull request and its release. */
+export const getCommit = createServerFn({ method: "GET" })
+  .validator(repo.extend({ sha: z.string().regex(/^[0-9a-f]{7,64}$/) }))
+  .handler(({ data }) =>
+    commitDetail(deps(), viewerOf(getRequest()), data.owner, data.repo, data.sha),
+  );

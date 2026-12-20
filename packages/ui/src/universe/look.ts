@@ -16,50 +16,21 @@ const RUIN: Pair = ["oklch(0.6 0.02 225)", "oklch(0.56 0.025 240)"];
 const SUN: Pair = ["oklch(0.985 0.018 85)", "oklch(0.9 0.03 250)"];
 const SKY_LIGHT: Pair = ["oklch(0.8 0.05 235)", "oklch(0.62 0.06 258)"];
 const OUTLINE: Pair = ["oklch(0.99 0.02 95)", "oklch(0.97 0.04 95)"];
-const SNOW: Pair = ["oklch(0.985 0.005 240)", "oklch(0.88 0.012 240)"];
 const OTHER: Pair = ["oklch(0.79 0.012 269)", "oklch(0.56 0.014 267)"];
 const DIM: Pair = ["oklch(0.86 0.012 240)", "oklch(0.44 0.02 255)"];
 const BORDER: Pair = ["oklch(0.35 0.02 260)", "oklch(0.92 0.01 260)"];
 const GLOW: Pair = ["oklch(1 0 0)", "oklch(0.86 0.14 80)"];
 const GROUND: Pair = ["oklch(0.72 0.03 85)", "oklch(0.3 0.02 260)"];
 const RELEASE: Pair = ["oklch(0.51 0.136 150)", "oklch(0.76 0.178 152)"];
-const ROLES: readonly Pair[] = [
-  ["oklch(0.66 0.1 150)", "oklch(0.58 0.11 150)"],
-  ["oklch(0.6 0.03 60)", "oklch(0.5 0.03 60)"],
-  ["oklch(0.78 0.1 85)", "oklch(0.68 0.11 85)"],
-  ["oklch(0.9 0.03 90)", "oklch(0.78 0.03 90)"],
-  ["oklch(0.62 0.08 285)", "oklch(0.56 0.1 285)"],
-];
-const STALE: readonly Pair[] = [
-  ["oklch(0.66 0.15 150)", "oklch(0.72 0.17 152)"],
-  ["oklch(0.82 0.09 120)", "oklch(0.6 0.08 140)"],
-  ["oklch(0.9 0.035 225)", "oklch(0.7 0.035 232)"],
-  ["oklch(0.985 0.005 240)", "oklch(0.9 0.012 240)"],
-];
-
-export const ROLE_NAMES = ["Code", "Dependencies", "Tests", "Docs", "CI"] as const;
-
-export const STALE_NAMES = [
-  "Touched in the last 90 days",
-  "90 days to a year",
-  "1 to 2 years",
-  "Over 2 years: frozen",
-] as const;
-
 export type Look = {
   night: boolean;
   css: {
     skyTop: string;
     skyBottom: string;
     sand: string;
-    snow: string;
     other: string;
     seabed: string;
-    roles: string[];
-    stale: string[];
-    languages: string[];
     slots: string[];
-    presence: string[];
   };
   sky: Rgb;
   fog: Rgb;
@@ -75,7 +46,6 @@ export type Look = {
   foam: Rgb;
   seabed: Rgb;
   sand: Rgb;
-  snow: Rgb;
   other: Rgb;
   dim: Rgb;
   border: Rgb;
@@ -83,10 +53,7 @@ export type Look = {
   ground: Rgb;
   release: Rgb;
   slots: Rgb[];
-  roles: Rgb[];
-  stale: Rgb[];
-  languages: Rgb[];
-  presence: Rgb[];
+  rows: Rgb[];
 };
 
 let paint: CanvasRenderingContext2D | null = null;
@@ -102,7 +69,7 @@ function rgbOf(css: string): Rgb {
   return [r / 255, g / 255, b / 255];
 }
 
-/** Works out the Atlas's look for the colour mode the page shows, reading the person and Presence colours from the design tokens as they resolve under `host`. */
+/** Works out the Atlas's look for the colour mode the page shows, reading the person colours from the design tokens as they resolve under `host`. */
 export function lookOf(host: HTMLElement): Look {
   const probe = document.createElement("span");
   probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none";
@@ -114,28 +81,16 @@ export function lookOf(host: HTMLElement): Look {
   };
   const surface = rgbOf(resolve("var(--surface)"));
   const slotsCss = SERIES.map(resolve);
-  const presenceCss = [
-    "var(--data)",
-    "var(--presence-active)",
-    "var(--presence-quiet)",
-    "var(--presence-gone)",
-  ].map(resolve);
   probe.remove();
   const night = surface[0] * 0.3 + surface[1] * 0.59 + surface[2] * 0.11 < 0.5;
   const pick = (p: Pair) => (night ? p[1] : p[0]);
-  const languagesCss = [...slotsCss, pick(OTHER), pick(SAND)];
   const css = {
     skyTop: pick(SKY_TOP),
     skyBottom: pick(SKY_BOTTOM),
     sand: pick(SAND),
-    snow: pick(SNOW),
     other: pick(OTHER),
     seabed: pick(SEABED),
-    roles: ROLES.map(pick),
-    stale: STALE.map(pick),
-    languages: languagesCss,
     slots: slotsCss,
-    presence: presenceCss,
   };
   return {
     night,
@@ -154,7 +109,6 @@ export function lookOf(host: HTMLElement): Look {
     foam: rgbOf(pick(FOAM)),
     seabed: rgbOf(pick(SEABED)),
     sand: rgbOf(pick(SAND)),
-    snow: rgbOf(pick(SNOW)),
     other: rgbOf(pick(OTHER)),
     dim: rgbOf(pick(DIM)),
     border: rgbOf(pick(BORDER)),
@@ -162,21 +116,11 @@ export function lookOf(host: HTMLElement): Look {
     ground: rgbOf(pick(GROUND)),
     release: rgbOf(pick(RELEASE)),
     slots: slotsCss.map(rgbOf),
-    roles: css.roles.map(rgbOf),
-    stale: css.stale.map(rgbOf),
-    languages: languagesCss.map(rgbOf),
-    presence: presenceCss.map(rgbOf),
+    rows: [],
   };
 }
 
-/** The look with the holder colours swapped for Presence: yours, Active, Quiet and Gone in the first four slots. */
-export function byPresence(look: Look): Look {
-  return {
-    ...look,
-    slots: [...look.presence, ...look.slots.slice(look.presence.length)],
-    css: {
-      ...look.css,
-      slots: [...look.css.presence, ...look.css.slots.slice(look.css.presence.length)],
-    },
-  };
+/** The look with the key's colours, as the page resolved them, for the land. */
+export function withRows(look: Look, rows: readonly string[]): Look {
+  return { ...look, rows: rows.map(rgbOf) };
 }

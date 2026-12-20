@@ -1,14 +1,14 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { Lookup } from "@commitscape/data";
 import { getMe, getMySettings, getMyTokens } from "#/functions/account";
-import { getDashboard, getNeeds } from "#/functions/dashboard";
+import { getAllowance, getDashboard, getNeeds } from "#/functions/dashboard";
 import { getGitStatus } from "#/functions/git";
 import { getPullConversation } from "#/functions/pulls";
 import { getBuildProgress, getLookup, getReportHead } from "#/functions/repos";
 import { getMyChoices, getStandings } from "#/functions/standings";
 import { getCardGallery } from "#/functions/cards";
 import { getSharedWork, getWork } from "#/functions/work";
-import { getVersus } from "#/functions/versus";
+import { getVersus, getVersusFull } from "#/functions/versus";
 import { getCompare } from "#/functions/compare";
 import { getMyOrgs, getOrg } from "#/functions/org";
 import { getReported } from "#/functions/reported";
@@ -21,6 +21,8 @@ import {
   getTraits,
   getYouWindow,
 } from "#/functions/profiles";
+
+const KEPT = 30 * 60_000;
 
 const running = (l: Lookup | undefined) =>
   !!l?.build && (l.build.state === "queued" || l.build.state === "running");
@@ -75,6 +77,7 @@ export const profileLookupQuery = (login: string) =>
     queryKey: ["profile-lookup", login.toLowerCase()],
     queryFn: () => getProfileLookup({ data: { login } }),
     staleTime: 5 * 60_000,
+    gcTime: KEPT,
   });
 
 export const profileQuery = (login: string) =>
@@ -82,6 +85,7 @@ export const profileQuery = (login: string) =>
     queryKey: ["profile", login.toLowerCase()],
     queryFn: () => getProfile({ data: { login } }),
     staleTime: 5 * 60_000,
+    gcTime: KEPT,
   });
 
 export const fullProfileQuery = (login: string) =>
@@ -89,6 +93,7 @@ export const fullProfileQuery = (login: string) =>
     queryKey: ["profile-full", login.toLowerCase()],
     queryFn: () => getFullProfile({ data: { login } }),
     staleTime: 5 * 60_000,
+    gcTime: KEPT,
   });
 
 export const engineQuery = (login: string) =>
@@ -96,6 +101,7 @@ export const engineQuery = (login: string) =>
     queryKey: ["engine", login.toLowerCase()],
     queryFn: () => getEngine({ data: { login } }),
     staleTime: 60_000,
+    gcTime: KEPT,
   });
 
 export const liveEngineQuery = (login: string) =>
@@ -121,6 +127,7 @@ export const standingsQuery = (owner: string, repo: string, focus?: string, limi
     ],
     queryFn: () => getStandings({ data: { owner, repo, focus, limit } }),
     staleTime: 60_000,
+    gcTime: KEPT,
     refetchOnWindowFocus: false,
   });
 
@@ -142,6 +149,7 @@ export const workQuery = (login: string, from: string, to: string, filter: strin
     queryKey: ["work", login.toLowerCase(), from, to, filter ?? ""],
     queryFn: () => getWork({ data: { login, from, to, filter } }),
     staleTime: 5 * 60_000,
+    gcTime: KEPT,
   });
 
 export const sharedWorkQuery = (id: string) =>
@@ -154,8 +162,19 @@ export const sharedWorkQuery = (id: string) =>
 export const versusQuery = (a: string, b: string) =>
   queryOptions({
     queryKey: ["versus", a.toLowerCase(), b.toLowerCase()],
-    queryFn: () => getVersus({ data: { a, b } }),
+    queryFn: ({ signal }) =>
+      getVersus({ data: { a, b }, signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]) }),
     staleTime: 5 * 60_000,
+    gcTime: KEPT,
+    retry: false,
+  });
+
+export const versusFullQuery = (a: string, b: string) =>
+  queryOptions({
+    queryKey: ["versus", a.toLowerCase(), b.toLowerCase(), "full"],
+    queryFn: () => getVersusFull({ data: { a, b } }),
+    staleTime: 5 * 60_000,
+    gcTime: KEPT,
   });
 
 export const traitsQuery = (login: string) =>
@@ -163,6 +182,7 @@ export const traitsQuery = (login: string) =>
     queryKey: ["traits", login.toLowerCase()],
     queryFn: () => getTraits({ data: { login } }),
     staleTime: 5 * 60_000,
+    gcTime: KEPT,
   });
 
 export const dayCommitsQuery = (login: string, day: number) =>
@@ -173,7 +193,20 @@ export const dayCommitsQuery = (login: string, day: number) =>
   });
 
 export const dashboardQuery = () =>
-  queryOptions({ queryKey: ["dashboard"], queryFn: () => getDashboard(), staleTime: 30_000 });
+  queryOptions({
+    queryKey: ["dashboard"],
+    queryFn: () => getDashboard(),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+
+export const allowanceQuery = () =>
+  queryOptions({
+    queryKey: ["allowance"],
+    queryFn: () => getAllowance(),
+    staleTime: 10_000,
+    refetchInterval: 20_000,
+  });
 
 export const compareQuery = (repos: string[]) =>
   queryOptions({
@@ -217,4 +250,5 @@ export const youWindowQuery = (login: string, span: "30d" | "90d" | "1y" | "all"
     queryKey: ["you-window", login.toLowerCase(), span],
     queryFn: () => getYouWindow({ data: { login, span } }),
     staleTime: 5 * 60_000,
+    gcTime: KEPT,
   });

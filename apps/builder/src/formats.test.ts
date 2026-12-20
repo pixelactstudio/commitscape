@@ -32,7 +32,8 @@ test("the format comes from PACK_FORMAT, else the engine service's health answer
   expect(await packFormatOf({ storage: marked([2]) })()).toBe(2);
   expect(await packFormatOf({ storage: marked([2, 3]) })()).toBe(3);
   expect(await packFormatOf({ storage: marked([2, 3, 4]) })()).toBe(4);
-  expect(await packFormatOf({ storage: marked([5]) })()).toBe(4);
+  expect(await packFormatOf({ storage: marked([2, 3, 4, 5]) })()).toBe(5);
+  expect(await packFormatOf({ storage: marked([6]) })()).toBe(4);
   expect(await packFormatOf({ setting: 3, storage: marked([2]) })()).toBe(3);
   expect(await packFormatOf({ setting: 2, storage: marked([2, 3]) })()).toBe(2);
   expect(

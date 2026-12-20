@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use clap::{Args, ValueEnum};
 use commitscape_forge::registry::Registries;
@@ -10,7 +10,7 @@ use commitscape_report::sections::deps::{
 
 use crate::format::{ago, days};
 use crate::gather::{dependencies, manifest_files, own_names, GitHubAsked};
-use crate::{repo_source, Common};
+use crate::{repo_source, Local};
 
 #[derive(Clone, Copy, ValueEnum)]
 enum Format {
@@ -38,9 +38,18 @@ pub struct DepsArgs {
     #[arg(long, value_enum, default_value = "table")]
     format: Format,
 
+    /// The same as --format json.
+    #[arg(long, conflicts_with = "format")]
+    json: bool,
+
     /// List only the flagged dependencies: those to act on or plan for.
     #[arg(long)]
     flagged: bool,
+
+    /// Also write the whole answer as JSON to this file (with --flagged,
+    /// only the flagged dependencies), whatever --format prints.
+    #[arg(long, value_name = "FILE")]
+    json_file: Option<PathBuf>,
 
     /// Exit 1 when any dependency is at this priority or above: `act` (a
     /// known vulnerability, or deprecated or archived at run time) or `plan`.
@@ -48,7 +57,7 @@ pub struct DepsArgs {
     fail_on: Option<FailOn>,
 
     #[command(flatten)]
-    common: Common,
+    common: Local,
 }
 
 const DAY: i64 = 86_400;
@@ -409,10 +418,18 @@ pub fn run(args: DepsArgs) -> anyhow::Result<()> {
         };
         (at_or_above(&deps, worst), worst.word())
     });
-    if args.flagged && matches!(args.format, Format::Json) {
+    if let Some(file) = &args.json_file {
+        let mut written = deps.clone();
+        if args.flagged {
+            written.packages.retain(|d| d.priority.flagged());
+        }
+        std::fs::write(file, serde_json::to_string_pretty(&written)? + "\n")?;
+    }
+    let format = if args.json { Format::Json } else { args.format };
+    if args.flagged && matches!(format, Format::Json) {
         deps.packages.retain(|d| d.priority.flagged());
     }
-    let text = match args.format {
+    let text = match format {
         Format::Json => {
             let mut s = serde_json::to_string_pretty(&deps)?;
             s.push('\n');

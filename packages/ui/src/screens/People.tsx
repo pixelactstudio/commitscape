@@ -5,7 +5,8 @@ import type { FlowMonth, People as Data, PersonRef, PersonRow, Suspects } from "
 import { copyText } from "../clipboard";
 import { dataQuery, StaleContext, useSource } from "../data";
 import { date, grouped } from "../format";
-import { Avatar, Badge, Count, Delta, Fact, Legend, Swatch, cx } from "../sheet/atoms";
+import { Avatar, Badge, Count, Delta, Fact, Legend, cx } from "../sheet/atoms";
+import { fill } from "../sheet/tones";
 import { Button, MoreLink, Segmented } from "../sheet/controls";
 import {
   Cell,
@@ -24,6 +25,10 @@ import {
 import { Meter, Spark } from "../sheet/marks";
 import { SectionState, Skel, SkelBars, SkelLedger, SkelRows } from "../sheet/states";
 import { Columns, type Column } from "../story/Columns";
+import { useZoom } from "../charts/zoom";
+import { Brush, BrushNote } from "../charts/Brush";
+import { Tooltip } from "../charts/Tip";
+import { Donut } from "../charts/Donut";
 import { useIsYou } from "../story/context";
 import { OneLine } from "../story/parts";
 import type { Maybe } from "../story/kinds";
@@ -157,12 +162,16 @@ function Flow({
   };
   const shown = measure === "month" && hasInMonth ? "month" : "active";
   const value = shown === "active" ? activeAt : peopleIn;
-  const cols: Column[] = months.map((m) => ({
-    start: m.start,
-    value: value(m),
-    inWindow: windowFrom === null || m.end > windowFrom,
-    title: `${monthWords(m.start)}: ${grouped(value(m))} ${shown === "active" ? "Active at its end" : "with a commit"}`,
-  }));
+  const zoom = useZoom(months);
+  const cols: Column[] = zoom.shown.map((m) => {
+    const inWindow = windowFrom === null || m.end > windowFrom;
+    return {
+      start: m.start,
+      value: value(m),
+      inWindow,
+      colour: inWindow ? undefined : "var(--brand-200)",
+    };
+  });
   const nowActive = d.flow.months.at(-1)?.active ?? 0;
   const yearAgo = months.length > 12 ? (months.at(-13)?.active ?? null) : null;
   const peak = months.reduce<FlowMonth | null>(
@@ -175,21 +184,6 @@ function Flow({
   const bots = d.bots.length;
   const solo = one ? d.people[0] : undefined;
   const first = solo ? solo.first : null;
-  const lanes = one
-    ? []
-    : [
-        {
-          label: "In",
-          dots: months.map((m) => [
-            ...m.joined.map(() => ({ colour: "var(--presence-active)" })),
-            ...m.returned.map(() => ({ colour: "var(--presence-active)", hollow: true })),
-          ]),
-        },
-        {
-          label: "Out",
-          dots: months.map((m) => m.went_quiet.map(() => ({ colour: "var(--presence-quiet)" }))),
-        },
-      ];
   return (
     <Hero
       ledger={
@@ -253,8 +247,8 @@ function Flow({
           title="People over time"
           sub={
             shown === "active"
-              ? "Active at each month's end, and who came and went."
-              : "People with a commit in each month, and who came and went."
+              ? "Active at each month's end; hover a month for who came and went."
+              : "People with a commit in each month; hover a month for who came and went."
           }
           right={
             hasInMonth ? (
@@ -273,13 +267,61 @@ function Flow({
       }
       chart={
         cols.length > 0 ? (
-          <Columns
-            cols={cols}
-            height={one ? 252 : 290}
-            label="People Active at each month's end"
-            windowBand={windowed}
-            lanes={lanes}
-          />
+          <>
+            <Columns
+              cols={cols}
+              height={one ? 252 : 290}
+              label="People Active at each month's end"
+              windowBand={windowed}
+              onBrush={zoom.zoom}
+              onReset={zoom.reset}
+              tip={(_, i) => {
+                const m = zoom.shown[i];
+                if (!m) return null;
+                return (
+                  <Tooltip
+                    title={monthWords(m.start)}
+                    rows={[
+                      {
+                        label: shown === "active" ? "Active at its end" : "With a commit",
+                        value: grouped(value(m)),
+                        colour: cols[i]?.colour ?? "var(--data)",
+                      },
+                      ...(one
+                        ? []
+                        : [
+                            {
+                              label: "Joined",
+                              value: grouped(m.joined.length),
+                              shape: "none" as const,
+                            },
+                            {
+                              label: "Came back",
+                              value: grouped(m.returned.length),
+                              shape: "none" as const,
+                            },
+                            {
+                              label: "Went quiet",
+                              value: grouped(m.went_quiet.length),
+                              shape: "none" as const,
+                            },
+                          ]),
+                    ]}
+                  />
+                );
+              }}
+            />
+            {months.length > 8 && (
+              <Brush
+                values={months.map((m) => value(m))}
+                range={zoom.range}
+                onChange={zoom.set}
+                onReset={zoom.reset}
+                label="Months shown"
+                words={(i) => monthWords(months[i]?.start ?? 0)}
+              />
+            )}
+          </>
         ) : (
           <SectionState title="Nobody yet" minHeight={240} />
         )
@@ -302,21 +344,29 @@ function Flow({
                 label: shown === "active" ? "Active at the month's end" : "With a commit",
                 tone: "brand",
               },
-              { label: "Joined", tone: "active", shape: "dot" },
-              { label: "Came back", tone: "active", shape: "ring" },
-              { label: "Went quiet", tone: "quiet", shape: "dot" },
+              ...(windowed ? [{ label: "Before the Window", colour: "var(--brand-200)" }] : []),
             ]}
           />
         )
       }
       footRight={
-        !one && peak && peak.active > 0 ? (
-          <Fact
-            label="Peak"
-            value={`${grouped(peak.active)} Active`}
-            aux={monthWords(peak.start)}
+        <>
+          {!one && peak && peak.active > 0 && zoom.range === null && (
+            <Fact
+              label="Peak"
+              value={`${grouped(peak.active)} Active`}
+              aux={monthWords(peak.start)}
+            />
+          )}
+          <BrushNote
+            zoomed={zoom.range !== null}
+            range={
+              zoom.range && zoom.shown[0]
+                ? `${monthWords(zoom.shown[0].start)} – ${monthWords(zoom.shown.at(-1)?.start ?? zoom.shown[0].start)}`
+                : undefined
+            }
           />
-        ) : undefined
+        </>
       }
     />
   );
@@ -562,11 +612,11 @@ function Tenure({ d, few, anchor }: { d: Plus; few: boolean; anchor: number }) {
   return (
     <div className="flex flex-col gap-5">
       <SecHead
-        title="How long people stay"
+        title="Presence and tenure"
         sub={
           few
             ? "Tenure, from a person's first commit to their last."
-            : `Tenure, from a person's first commit to their last, for the ${grouped(d.tenure.people)} people in the Window.`
+            : `Who is Active now, and how long the ${grouped(d.tenure.people)} people of the Window stayed, from their first commit to their last.`
         }
       />
       {few ? (
@@ -580,35 +630,28 @@ function Tenure({ d, few, anchor }: { d: Plus; few: boolean; anchor: number }) {
         <SectionState title="Nobody in this Window" minHeight={160} />
       ) : (
         <>
-          <dl className="m-0 grid grid-cols-2 gap-4 sm:grid-cols-4">
-            {(
-              [
-                ["active", "Active", by.active, `of ${grouped(d.people.length)}`],
-                ["quiet", "Quiet", by.quiet, "180 to 365 days"],
-                ["gone", "Gone", by.gone, "a year or more"],
-              ] as const
-            ).map(([tone, word, n, aux]) => (
-              <div key={tone} className="flex flex-col gap-1">
-                <dt className="flex items-center gap-1.5 t-small text-ink-2">
-                  <Swatch tone={tone} shape="dot" size={7} />
-                  {word}
-                </dt>
-                <dd className="m-0 flex items-baseline gap-1.5">
-                  <span
-                    className="t-figure-m"
-                    style={{ color: tone === "active" ? undefined : `var(--presence-${tone}-ink)` }}
-                  >
-                    {grouped(n)}
-                  </span>
-                  <span className="t-small text-ink-3">{aux}</span>
-                </dd>
-              </div>
-            ))}
-            <div className="flex flex-col gap-1">
-              <dt className="t-small text-ink-2">Median tenure</dt>
-              <dd className="m-0 t-figure-m text-ink">{shortSpan(d.tenure.median_days)}</dd>
-            </div>
-          </dl>
+          <Donut
+            label="People of the Window by Presence"
+            size={140}
+            thick={14}
+            figure={shortSpan(d.tenure.median_days)}
+            unit="median tenure"
+            parts={[
+              {
+                label: "Active",
+                value: by.active,
+                colour: fill("active"),
+                note: "a commit in the last 180 days",
+              },
+              { label: "Quiet", value: by.quiet, colour: fill("quiet"), note: "180 to 365 days" },
+              {
+                label: "Gone",
+                value: by.gone,
+                colour: fill("mist"),
+                note: "no commit for a year or more",
+              },
+            ]}
+          />
           <div className="flex flex-col">
             <Th>
               <Cell w={140}>Tenure</Cell>

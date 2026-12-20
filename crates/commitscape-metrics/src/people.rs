@@ -65,6 +65,7 @@ impl Ownership {
 pub struct Contributor {
     pub author: AuthorId,
     pub commits: u32,
+    pub co_authored: u32,
     pub active_days: u32,
     pub first: i64,
     pub last: i64,
@@ -191,6 +192,7 @@ impl Analysis<'_> {
         self.committers(false)
     }
 
+    /// The Window's non-Merge commits by people (Bots aside), and how many people made or co-authored them.
     pub fn activity(&self) -> (u32, u32) {
         let index = self.index();
         let mut people = std::collections::HashSet::new();
@@ -200,6 +202,7 @@ impl Analysis<'_> {
                 commits += 1;
                 people.insert(a);
             }
+            people.extend(index.co_authors_of(c));
         }
         (commits, people.len() as u32)
     }
@@ -210,21 +213,28 @@ impl Analysis<'_> {
 
     fn committers(&self, bots: bool) -> Vec<Contributor> {
         let index = self.index();
-        let made = || {
-            self.window_commits()
-                .filter(|c| !c.is_merge())
-                .filter_map(|c| index.author_of(c).map(|a| (a, c.landed_clock())))
-                .filter(|&(a, _)| index.authors.is_bot(a) == bots)
-        };
+        let mut made: Vec<(AuthorId, i64, bool)> = Vec::new();
+        for c in self.window_commits().filter(|c| !c.is_merge()) {
+            let Some(author) = index.author_of(c) else {
+                continue;
+            };
+            let clock = c.landed_clock();
+            if index.authors.is_bot(author) == bots {
+                made.push((author, clock, false));
+            }
+            if !bots {
+                made.extend(index.co_authors_of(c).into_iter().map(|p| (p, clock, true)));
+            }
+        }
         let mut at: std::collections::HashMap<AuthorId, usize> = std::collections::HashMap::new();
         let mut out: Vec<Contributor> = Vec::new();
-        let mut count = 0;
-        for (author, clock) in made() {
-            count += 1;
+        let mut days: Vec<u64> = Vec::with_capacity(made.len());
+        for &(author, clock, co) in &made {
             let i = *at.entry(author).or_insert_with(|| {
                 out.push(Contributor {
                     author,
                     commits: 0,
+                    co_authored: 0,
                     active_days: 0,
                     first: clock,
                     last: clock,
@@ -233,16 +243,12 @@ impl Analysis<'_> {
             });
             if let Some(c) = out.get_mut(i) {
                 c.commits += 1;
+                c.co_authored += u32::from(co);
                 c.first = c.first.min(clock);
                 c.last = c.last.max(clock);
             }
-        }
-        let mut days: Vec<u64> = Vec::with_capacity(count);
-        for (author, clock) in made() {
-            if let Some(&i) = at.get(&author) {
-                let day = clock.div_euclid(DAY) as i32 as u32;
-                days.push(((i as u64) << 32) | u64::from(day));
-            }
+            let day = clock.div_euclid(DAY) as i32 as u32;
+            days.push(((i as u64) << 32) | u64::from(day));
         }
         days.sort_unstable();
         days.dedup();

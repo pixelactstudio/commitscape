@@ -1,4 +1,6 @@
-import { heatFill, useChartWidth } from "../sheet/chart";
+import { heatCap, heatFill, useChartWidth } from "../sheet/chart";
+import { useChartTip } from "../charts/tip";
+import { Tooltip } from "../charts/Tip";
 import { grouped } from "../format";
 import { MONTH_NAMES } from "./time";
 
@@ -24,6 +26,23 @@ export function Calendar({
   const h = top + 7 * size + 6 * gap + (streak ? 22 : 4);
   const max = Math.max(0, ...days);
   const busiest = days.indexOf(max);
+  const cap = heatCap(days);
+  const hover = useChartTip(
+    days.length,
+    (i) => (
+      <Tooltip
+        title={new Date((firstDay + i) * 86_400_000).toUTCString().slice(0, 16)}
+        rows={[
+          {
+            label: "Commits",
+            value: grouped(days[i] ?? 0),
+            colour: heatFill(Math.max(1, days[i] ?? 0), cap),
+          },
+        ]}
+      />
+    ),
+    { across: 7, down: 1 },
+  );
   const pos = (i: number) => {
     const k = lead + i;
     return { x: gutter + Math.floor(k / 7) * (size + gap), y: top + (k % 7) * (size + gap) };
@@ -50,9 +69,10 @@ export function Calendar({
       <svg
         width={Math.min(width, gutter + weeks * (size + gap))}
         height={h}
-        role="img"
-        aria-label={label}
-        className="block"
+        role="group"
+        aria-label={`${label}. Use the arrow keys to read each day.`}
+        className="focus-ring block rounded-sm"
+        {...hover.chart}
       >
         {months.map((m) => (
           <text key={m.x} x={m.x} y={10} className="t-tick" fill="var(--chart-tick)">
@@ -80,10 +100,11 @@ export function Calendar({
               width={size}
               height={size}
               rx={Math.min(3, size / 4)}
-              fill={heatFill(n, max)}
-            >
-              <title>{`${new Date((firstDay + i) * 86_400_000).toUTCString().slice(0, 16)}: ${grouped(n)} ${n === 1 ? "commit" : "commits"}`}</title>
-            </rect>
+              fill={heatFill(n, cap)}
+              stroke={hover.at === i ? "var(--color-text-primary)" : undefined}
+              strokeWidth={1.5}
+              {...hover.mark(i)}
+            />
           );
         })}
         {busiest >= 0 && max > 0 && (

@@ -16,6 +16,7 @@ import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as MeRouteImport } from './routes/me'
 import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as RepositoriesRouteImport } from './routes/repositories'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as YouRouteImport } from './routes/you'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
@@ -36,6 +37,7 @@ import { Route as ULoginCardsRouteImport } from './routes/u.$login_.cards'
 import { Route as ULoginWorkRouteImport } from './routes/u.$login_.work'
 import { Route as VsABRouteImport } from './routes/vs.$a.$b'
 import { Route as ApiCardsSiteFileRouteImport } from './routes/api/cards/site/$file'
+import { Route as ApiFeedsOwnerRepoRouteImport } from './routes/api/feeds/$owner/$repo'
 import { Route as ULoginOwnerRepoRouteImport } from './routes/u.$login_.$owner.$repo'
 import { Route as ULoginWorkIdRouteImport } from './routes/u.$login_.work_.$id'
 import { Route as ApiCardsULoginFileRouteImport } from './routes/api/cards/u/$login/$file'
@@ -83,6 +85,11 @@ const MeRoute = MeRouteImport.update({
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RepositoriesRoute = RepositoriesRouteImport.update({
+  id: '/repositories',
+  path: '/repositories',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignInRoute = SignInRouteImport.update({
@@ -185,6 +192,11 @@ const ApiCardsSiteFileRoute = ApiCardsSiteFileRouteImport.update({
   path: '/api/cards/site/$file',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFeedsOwnerRepoRoute = ApiFeedsOwnerRepoRouteImport.update({
+  id: '/api/feeds/$owner/$repo',
+  path: '/api/feeds/$owner/$repo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ULoginOwnerRepoRoute = ULoginOwnerRepoRouteImport.update({
   id: '/u/$login_/$owner/$repo',
   path: '/u/$login/$owner/$repo',
@@ -265,6 +277,7 @@ export interface FileRoutesByFullPath {
   '/mcp': typeof McpRoute
   '/me': typeof MeRoute
   '/privacy': typeof PrivacyRoute
+  '/repositories': typeof RepositoriesRoute
   '/sign-in': typeof SignInRoute
   '/you': typeof YouRoute
   '/api/$': typeof ApiSplatRoute
@@ -285,6 +298,7 @@ export interface FileRoutesByFullPath {
   '/vs/$a/$b': typeof VsABRoute
   '/api/shares/': typeof ApiSharesIndexRoute
   '/api/cards/site/$file': typeof ApiCardsSiteFileRoute
+  '/api/feeds/$owner/$repo': typeof ApiFeedsOwnerRepoRoute
   '/u/$login/$owner/$repo': typeof ULoginOwnerRepoRoute
   '/u/$login/work/$id': typeof ULoginWorkIdRoute
   '/api/cards/u/$login/$file': typeof ApiCardsULoginFileRoute
@@ -307,6 +321,7 @@ export interface FileRoutesByTo {
   '/mcp': typeof McpRoute
   '/me': typeof MeRoute
   '/privacy': typeof PrivacyRoute
+  '/repositories': typeof RepositoriesRoute
   '/sign-in': typeof SignInRoute
   '/you': typeof YouRoute
   '/api/$': typeof ApiSplatRoute
@@ -327,6 +342,7 @@ export interface FileRoutesByTo {
   '/vs/$a/$b': typeof VsABRoute
   '/api/shares': typeof ApiSharesIndexRoute
   '/api/cards/site/$file': typeof ApiCardsSiteFileRoute
+  '/api/feeds/$owner/$repo': typeof ApiFeedsOwnerRepoRoute
   '/u/$login/$owner/$repo': typeof ULoginOwnerRepoRoute
   '/u/$login/work/$id': typeof ULoginWorkIdRoute
   '/api/cards/u/$login/$file': typeof ApiCardsULoginFileRoute
@@ -350,6 +366,7 @@ export interface FileRoutesById {
   '/mcp': typeof McpRoute
   '/me': typeof MeRoute
   '/privacy': typeof PrivacyRoute
+  '/repositories': typeof RepositoriesRoute
   '/sign-in': typeof SignInRoute
   '/you': typeof YouRoute
   '/api/$': typeof ApiSplatRoute
@@ -370,6 +387,7 @@ export interface FileRoutesById {
   '/vs/$a/$b': typeof VsABRoute
   '/api/shares/': typeof ApiSharesIndexRoute
   '/api/cards/site/$file': typeof ApiCardsSiteFileRoute
+  '/api/feeds/$owner/$repo': typeof ApiFeedsOwnerRepoRoute
   '/u/$login_/$owner/$repo': typeof ULoginOwnerRepoRoute
   '/u/$login_/work_/$id': typeof ULoginWorkIdRoute
   '/api/cards/u/$login/$file': typeof ApiCardsULoginFileRoute
@@ -394,6 +412,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/me'
     | '/privacy'
+    | '/repositories'
     | '/sign-in'
     | '/you'
     | '/api/$'
@@ -414,6 +433,7 @@ export interface FileRouteTypes {
     | '/vs/$a/$b'
     | '/api/shares/'
     | '/api/cards/site/$file'
+    | '/api/feeds/$owner/$repo'
     | '/u/$login/$owner/$repo'
     | '/u/$login/work/$id'
     | '/api/cards/u/$login/$file'
@@ -436,6 +456,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/me'
     | '/privacy'
+    | '/repositories'
     | '/sign-in'
     | '/you'
     | '/api/$'
@@ -456,6 +477,7 @@ export interface FileRouteTypes {
     | '/vs/$a/$b'
     | '/api/shares'
     | '/api/cards/site/$file'
+    | '/api/feeds/$owner/$repo'
     | '/u/$login/$owner/$repo'
     | '/u/$login/work/$id'
     | '/api/cards/u/$login/$file'
@@ -478,6 +500,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/me'
     | '/privacy'
+    | '/repositories'
     | '/sign-in'
     | '/you'
     | '/api/$'
@@ -498,6 +521,7 @@ export interface FileRouteTypes {
     | '/vs/$a/$b'
     | '/api/shares/'
     | '/api/cards/site/$file'
+    | '/api/feeds/$owner/$repo'
     | '/u/$login_/$owner/$repo'
     | '/u/$login_/work_/$id'
     | '/api/cards/u/$login/$file'
@@ -521,6 +545,7 @@ export interface RootRouteChildren {
   McpRoute: typeof McpRoute
   MeRoute: typeof MeRoute
   PrivacyRoute: typeof PrivacyRoute
+  RepositoriesRoute: typeof RepositoriesRoute
   SignInRoute: typeof SignInRoute
   YouRoute: typeof YouRoute
   ApiSplatRoute: typeof ApiSplatRoute
@@ -541,6 +566,7 @@ export interface RootRouteChildren {
   VsABRoute: typeof VsABRoute
   ApiSharesIndexRoute: typeof ApiSharesIndexRoute
   ApiCardsSiteFileRoute: typeof ApiCardsSiteFileRoute
+  ApiFeedsOwnerRepoRoute: typeof ApiFeedsOwnerRepoRoute
   ULoginOwnerRepoRoute: typeof ULoginOwnerRepoRoute
   ULoginWorkIdRoute: typeof ULoginWorkIdRoute
   ApiCardsULoginFileRoute: typeof ApiCardsULoginFileRoute
@@ -605,6 +631,13 @@ declare module '@tanstack/react-router' {
       path: '/privacy'
       fullPath: '/privacy'
       preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/repositories': {
+      id: '/repositories'
+      path: '/repositories'
+      fullPath: '/repositories'
+      preLoaderRoute: typeof RepositoriesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sign-in': {
@@ -747,6 +780,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCardsSiteFileRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/feeds/$owner/$repo': {
+      id: '/api/feeds/$owner/$repo'
+      path: '/api/feeds/$owner/$repo'
+      fullPath: '/api/feeds/$owner/$repo'
+      preLoaderRoute: typeof ApiFeedsOwnerRepoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/u/$login_/$owner/$repo': {
       id: '/u/$login_/$owner/$repo'
       path: '/u/$login/$owner/$repo'
@@ -849,6 +889,7 @@ const rootRouteChildren: RootRouteChildren = {
   McpRoute: McpRoute,
   MeRoute: MeRoute,
   PrivacyRoute: PrivacyRoute,
+  RepositoriesRoute: RepositoriesRoute,
   SignInRoute: SignInRoute,
   YouRoute: YouRoute,
   ApiSplatRoute: ApiSplatRoute,
@@ -869,6 +910,7 @@ const rootRouteChildren: RootRouteChildren = {
   VsABRoute: VsABRoute,
   ApiSharesIndexRoute: ApiSharesIndexRoute,
   ApiCardsSiteFileRoute: ApiCardsSiteFileRoute,
+  ApiFeedsOwnerRepoRoute: ApiFeedsOwnerRepoRoute,
   ULoginOwnerRepoRoute: ULoginOwnerRepoRoute,
   ULoginWorkIdRoute: ULoginWorkIdRoute,
   ApiCardsULoginFileRoute: ApiCardsULoginFileRoute,

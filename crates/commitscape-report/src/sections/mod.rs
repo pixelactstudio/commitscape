@@ -28,6 +28,7 @@ pub mod responses;
 pub mod risk;
 #[cfg(test)]
 mod scripted;
+pub mod signals;
 #[cfg(test)]
 mod story_tests;
 pub mod vitals;
@@ -43,12 +44,13 @@ pub const UNWINDOWED: &[&str] = &[
     releases::LIST_PATH,
     releases::PATH,
     releases::RELEASED_PATH,
+    releases::COMMITS_PATH,
     risk::TREND_PATH,
 ];
 
 pub const HEAD_KEYS: &[&str] = &[affiliation::KEY];
 
-pub const GATHERED_KEYS: &[&str] = &[responses::KEY, deps::KEY, owners_file::KEY];
+pub const GATHERED_KEYS: &[&str] = &[responses::KEY, deps::KEY, owners_file::KEY, signals::KEY];
 
 pub struct Input<'a> {
     pub index: &'a Index,
@@ -226,6 +228,7 @@ pub fn answer(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) ->
         releases::LIST_PATH => value(releases::Releases::of(input)),
         releases::PATH => value(releases::answer(input, asked)),
         releases::RELEASED_PATH => value(releases::released_answer(input, asked)),
+        releases::COMMITS_PATH => value(releases::commits_answer(input, asked)),
         risk::TREND_PATH => value(risk::RiskTrend::of(input)),
         owners_file::COMPARE_PATH => {
             let (label, window) = window_of(input.anchor, asked)?;
@@ -262,6 +265,20 @@ pub fn answer(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) ->
                 AuthorId(id),
             )?)
         }
+        risk::PEOPLE_PATH => {
+            let (label, window) = window_of(input.anchor, asked)?;
+            let ids = risk::person::ids_of(asked.get("ids")?);
+            let a = Analysis::on(input.index, input.mainline, window, input.options);
+            let base = risk::person::Base::of(&a, input.anchor);
+            let cx = input.context(&label);
+            value(risk::RiskPeople::of(
+                &a,
+                &cx,
+                &held.shared(&a),
+                &base,
+                &ids,
+            )?)
+        }
         _ if WINDOWED.contains(&path) => {
             let (label, window) = window_of(input.anchor, asked)?;
             let a = Analysis::on(input.index, input.mainline, window, input.options);
@@ -272,7 +289,7 @@ pub fn answer(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) ->
 }
 
 fn asked_written(input: &Input<'_>, path: &str) -> Vec<Asked> {
-    if path == releases::PATH {
+    if path == releases::PATH || path == releases::COMMITS_PATH {
         releases::written(input)
     } else if path == releases::RELEASED_PATH {
         Vec::new()

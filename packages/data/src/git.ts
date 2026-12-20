@@ -1,3 +1,4 @@
+import type { PullChecks, PullCloses } from "./issues";
 import type { Companion, PersonRef, Presence } from "./types";
 
 export const GIT_FORMAT = 1;
@@ -576,8 +577,10 @@ export type PullWindow = "30d" | "90d" | "1y" | "all";
 export type PullAsk = {
   state?: PullState | "all";
   author?: string;
+  reviewer?: string;
   q?: string;
   page?: number;
+  per?: number;
   label?: string;
   base?: string;
   draft?: boolean;
@@ -738,7 +741,13 @@ export type PullReview = {
   approvedAt: number | null;
 };
 
-export type PullHeader = PullRow & { reviews: PullReview[]; git: boolean };
+export type PullHeader = PullRow & {
+  reviews: PullReview[];
+  git: boolean;
+  closes?: PullCloses[];
+  checks?: PullChecks | null;
+  headSha?: string | null;
+};
 
 export type PullComment = {
   id: number;
@@ -848,3 +857,30 @@ export type CodeLog = {
 };
 
 export const CODE_LOG_PAGE = 50;
+
+export type CommitChange = "added" | "modified" | "deleted" | "renamed";
+
+export type CommitFile = { path: string; role: string; change: CommitChange };
+
+export type CommitDetail = {
+  sha: string;
+  at: number;
+  offset: number;
+  person: PersonRef | null;
+  subject: string;
+  kind: string;
+  scope: string | null;
+  merge: boolean;
+  mainline: boolean;
+  added: number | null;
+  removed: number | null;
+  files: CommitFile[];
+  filesTotal: number;
+  pull: CodePull | null;
+  released: string | null;
+  link: string;
+  checks?: { state: PullChecks; pull: number; head: boolean } | null;
+};
+
+/** Whether a text is a commit hash or the start of one: 7 to 64 hex characters. */
+export const isShaPrefix = (text: string): boolean => /^[0-9a-f]{7,64}$/i.test(text.trim());

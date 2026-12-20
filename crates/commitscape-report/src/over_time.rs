@@ -298,20 +298,19 @@ pub struct Spells {
 }
 
 impl Spells {
-    /// Each person's stretches of being Active, from the non-Merge commits on the Mainline up to the Window's end, Bots left out: a stretch ends when 180 days pass with no commit.
+    /// Each person's stretches of being Active, from the non-Merge commits on the Mainline up to the Window's end that they authored or co-authored, Bots left out: a stretch ends when 180 days pass with no commit.
     pub fn of(a: &Analysis<'_>) -> Spells {
         let mut of: HashMap<AuthorId, Vec<Spell>> = HashMap::new();
         for c in a.history_commits().filter(|c| !c.is_merge()) {
-            let Some(p) = a.person_of(c) else {
-                continue;
-            };
-            let spells = of.entry(p).or_default();
-            match spells.last_mut() {
-                Some(s) if c.time < s.quiet_at() => s.last = s.last.max(c.time),
-                _ => spells.push(Spell {
-                    from: c.time,
-                    last: c.time,
-                }),
+            for p in a.person_of(c).into_iter().chain(a.index().co_authors_of(c)) {
+                let spells = of.entry(p).or_default();
+                match spells.last_mut() {
+                    Some(s) if c.time < s.quiet_at() => s.last = s.last.max(c.time),
+                    _ => spells.push(Spell {
+                        from: c.time,
+                        last: c.time,
+                    }),
+                }
             }
         }
         Spells { of }
@@ -460,23 +459,29 @@ pub struct BusFactorSet {
     pub people: Vec<PersonCommits>,
 }
 
-/// The fewest people who together made more than 80% of the Window's commits (Merge Commits and Bots aside), most commits first.
+/// The fewest people who together made more than 80% of the Window's commits (Merge Commits and Bots aside), most commits first, each counting only the commits they authored.
 pub fn bus_factor_set(
     a: &Analysis<'_>,
     cx: &Context<'_>,
     contributors: &[Contributor],
 ) -> BusFactorSet {
     let commits = a.activity().0;
+    let mut authored: Vec<(u32, AuthorId)> = contributors
+        .iter()
+        .map(|c| (c.commits - c.co_authored, c.author))
+        .filter(|&(n, _)| n > 0)
+        .collect();
+    authored.sort_by(|x, y| y.0.cmp(&x.0).then(x.1.cmp(&y.1)));
     let mut held = 0u32;
     let mut people = Vec::new();
-    for c in contributors {
+    for (n, author) in authored {
         if f64::from(held) > BUS_FACTOR_LINE * f64::from(commits) {
             break;
         }
-        held += c.commits;
+        held += n;
         people.push(PersonCommits {
-            person: cx.person(a.index(), c.author),
-            commits: c.commits,
+            person: cx.person(a.index(), author),
+            commits: n,
         });
     }
     BusFactorSet {

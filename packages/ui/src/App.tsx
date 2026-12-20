@@ -1,6 +1,8 @@
 import { Suspense, useDeferredValue, useMemo, useState, type ReactNode } from "react";
 import {
   Activity,
+  CircleDot,
+  CalendarDays,
   CodeXml,
   Flame,
   GitBranch,
@@ -39,6 +41,7 @@ import { Dates } from "./Dates";
 import { Palette } from "./Palette";
 import { GitContext, type GitSource } from "./git/source";
 import {
+  focusOf,
   GIT_SCREENS,
   GROUPS,
   paramsOf,
@@ -52,6 +55,9 @@ import {
   type Screen,
 } from "./route";
 import { ReportHrefContext, type UseReportHref } from "./deps/links";
+import { LinkContext } from "./kit/link";
+import { CommitSheet } from "./commits/CommitSheet";
+import { FocusBar } from "./components/FocusBar";
 import { SCREEN_VIEWS } from "./screens/registry";
 import { RepoContext } from "./story/context";
 
@@ -69,6 +75,7 @@ export type Extras = Partial<Record<Screen, ReactNode>>;
 export type WorkspaceSlots = {
   label: string;
   owner: string;
+  ownerHref?: string;
   name: string;
   visibility?: string | null;
   language?: string | null;
@@ -133,18 +140,6 @@ export default function App({
   );
 }
 
-function windowReason(screen: Screen): { short: string; long: string } {
-  return screen === "universe"
-    ? {
-        short: "It has its own timeline",
-        long: "Not used here: the Universe has its own timeline.",
-      }
-    : {
-        short: "Reads the whole history",
-        long: "Not used here: this screen is read at the last Build, over the whole history.",
-      };
-}
-
 function Shell({
   meta,
   route,
@@ -165,11 +160,11 @@ function Shell({
   const ranges = useSource().ranges === true;
   const [help, setHelp] = useState(false);
   const [palette, setPalette] = useState(false);
-  const { from, to, person, folder } = route;
+  const { from, to } = route;
   const span = windowOf(route, meta);
   const params = useMemo(
-    () => paramsOf({ screen: "overview", from, to, person, folder, window: span }, meta),
-    [from, to, person, folder, span, meta],
+    () => paramsOf({ screen: "overview", from, to, window: span }, meta),
+    [from, to, span, meta],
   );
   const deferredParams = useDeferredValue(params);
   const ranged = route.from !== undefined || route.to !== undefined;
@@ -195,6 +190,7 @@ function Shell({
   };
   if (help) shortcuts.Escape = () => setHelp(false);
   else if (route.file) shortcuts.Escape = () => go({ file: undefined }, true);
+  else if (route.held) shortcuts.Escape = () => go({ held: undefined }, true);
   screens.forEach((s, i) => {
     shortcuts[String(i + 1)] = () => choose(s);
   });
@@ -204,7 +200,6 @@ function Shell({
   const drawn = View && (git || !GIT_SCREENS.includes(route.screen));
   const windowed = !UNWINDOWED.has(route.screen);
   const spans = meta.windows.map((w) => ({ value: w, label: WINDOW_BUTTONS[w] ?? w }));
-  const reason = windowReason(route.screen);
   const wide = route.screen === "universe" || route.screen === "code";
   const window = (
     <WindowControl
@@ -212,13 +207,14 @@ function Shell({
       value={ranged ? null : span}
       onChange={setWindow}
       disabled={!windowed}
-      reason={reason.short}
+      reason="Reads the whole history"
       history={slots.history?.bars}
       from={slots.history?.from}
       range={ranges ? <Dates route={route} go={go} /> : undefined}
     />
   );
 
+  const links = useMemo(() => ({ route, go, link: slots.link }), [route, go, slots.link]);
   const repo = useMemo(
     () => ({
       owner: slots.owner,
@@ -230,60 +226,69 @@ function Shell({
     [slots.owner, slots.name, slots.visibility, slots.about, slots.viewer],
   );
   return (
-    <HelpContext value={help}>
-      <RepoContext value={repo}>
-        <Workspace
-          slots={slots}
+    <LinkContext value={links}>
+      <HelpContext value={help}>
+        <RepoContext value={repo}>
+          <Workspace
+            slots={slots}
+            route={route}
+            screens={screens}
+            window={route.screen === "universe" ? undefined : window}
+            onSearch={() => setPalette(true)}
+            help={help}
+            wide={wide}
+          >
+            {route.screen === "overview" && slots.hero}
+            <div
+              className={
+                wide
+                  ? "px-4 pt-3 empty:hidden sm:px-sheet-pad"
+                  : "px-4 empty:hidden sm:px-sheet-pad"
+              }
+            >
+              {notice}
+              <FocusBar route={route} go={go} />
+              {help && (
+                <Help
+                  ranged={ranged}
+                  span={span}
+                  filtered={!!focusOf(route).folder}
+                  screens={screens.length}
+                  windowed={windowed}
+                />
+              )}
+            </div>
+            <StaleContext value={deferredParams !== params}>
+              <ScreenMotion screen={route.screen}>
+                <Suspense fallback={<Skeleton />}>
+                  {drawn && (
+                    <View
+                      {...props}
+                      extra={route.screen === "people" ? extras?.people : undefined}
+                    />
+                  )}
+                </Suspense>
+                {route.screen !== "people" && extras?.[route.screen] && (
+                  <div className="mx-auto flex w-full max-w-sheet flex-col pb-8">
+                    {extras[route.screen]}
+                  </div>
+                )}
+              </ScreenMotion>
+            </StaleContext>
+          </Workspace>
+        </RepoContext>
+        <CommitSheet sha={route.sha} go={go} />
+        <Palette
+          isOpen={palette}
+          onOpenChange={setPalette}
+          window={span}
+          go={go}
           route={route}
           screens={screens}
-          window={window}
-          onSearch={() => setPalette(true)}
-          help={help}
-          wide={wide}
-        >
-          {route.screen === "overview" && slots.hero}
-          <div
-            className={
-              wide ? "px-4 pt-3 empty:hidden sm:px-sheet-pad" : "px-4 empty:hidden sm:px-sheet-pad"
-            }
-          >
-            {notice}
-            {help && (
-              <Help
-                ranged={ranged}
-                span={span}
-                filtered={route.person !== undefined || !!route.folder}
-                screens={screens.length}
-                windowed={windowed}
-              />
-            )}
-          </div>
-          <StaleContext value={deferredParams !== params}>
-            <ScreenMotion screen={route.screen}>
-              <Suspense fallback={<Skeleton />}>
-                {drawn && (
-                  <View {...props} extra={route.screen === "people" ? extras?.people : undefined} />
-                )}
-              </Suspense>
-              {route.screen !== "people" && extras?.[route.screen] && (
-                <div className="mx-auto flex w-full max-w-sheet flex-col pb-8">
-                  {extras[route.screen]}
-                </div>
-              )}
-            </ScreenMotion>
-          </StaleContext>
-        </Workspace>
-      </RepoContext>
-      <Palette
-        isOpen={palette}
-        onOpenChange={setPalette}
-        window={span}
-        go={go}
-        route={route}
-        screens={screens}
-        scope={slots.label}
-      />
-    </HelpContext>
+          scope={slots.label}
+        />
+      </HelpContext>
+    </LinkContext>
   );
 }
 
@@ -299,8 +304,10 @@ const SCREEN_ICONS: Record<Screen, LucideIcon> = {
   universe: Hexagon,
   commits: GitCommitHorizontal,
   pulls: GitPullRequest,
+  issues: CircleDot,
   branches: GitBranch,
   releases: Tag,
+  digest: CalendarDays,
   code: CodeXml,
   risk: Flame,
   deps: Package,
@@ -354,13 +361,14 @@ export function Workspace({
               close?.();
               onSearch();
             }}
-            placeholder="Search this Report"
+            placeholder="Search or jump to"
           />
         ) : undefined
       }
       identity={
         <RepoIdentity
           owner={slots.owner}
+          ownerHref={slots.ownerHref}
           name={slots.name}
           visibility={slots.visibility}
           language={slots.language}
@@ -378,6 +386,7 @@ export function Workspace({
       window={window}
       onMenu={openMenu}
       actions={<>{slots.actions}</>}
+      wide={route.screen === "code"}
     />
   );
   return (
@@ -425,7 +434,7 @@ function Help({
           <>
             Every number is over{" "}
             <strong>{ranged ? "the dates chosen" : (WINDOW_WORDS[span] ?? span)}</strong>
-            {filtered ? ", and the filters chosen" : ""}.
+            {filtered ? ", and Commits, Risk and the Universe over the Focus" : ""}.
           </>
         ) : (
           <>

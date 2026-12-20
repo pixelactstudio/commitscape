@@ -63,3 +63,17 @@ export async function signInAs(context: BrowserContext, login: string): Promise<
     },
   ]);
 }
+
+/** Gives a signed-in person a GitHub token GitHub refuses and no refresh token, as when they took back the App's access. */
+export async function refusedToken(login: string): Promise<void> {
+  await sql(
+    `INSERT INTO account (id, account_id, provider_id, user_id, access_token, access_token_expires_at, created_at, updated_at)
+     VALUES ($1, $2, 'github', $3, $4, now() + interval '8 hours', now(), now()) ON CONFLICT (id) DO NOTHING`,
+    [
+      `a-${login}`,
+      `lost-${login}`,
+      `u-${login}`,
+      await symmetricEncrypt({ key: SECRET, data: `ghu_${login}` }),
+    ],
+  );
+}

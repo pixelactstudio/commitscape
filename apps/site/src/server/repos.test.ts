@@ -324,11 +324,11 @@ describe("a Report's head", () => {
       { type: "application/json" },
     );
     expect(await reportHead(deps, viewer(), "acme", "rocket")).toMatchObject({
-      index: { meta, stats, keys: [] },
+      index: { meta: { ...meta, name: "acme/rocket" }, stats, keys: [] },
       ranges: true,
     });
     expect((await reportHead(deps, viewer(), "acme", "old")).index).toEqual({
-      meta: { ...meta, name: "old", lines: "counted" },
+      meta: { ...meta, name: "acme/old", lines: "counted" },
       stats: null,
       keys: ["/api/stats"],
     });

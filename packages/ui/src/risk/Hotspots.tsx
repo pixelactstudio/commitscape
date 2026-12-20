@@ -11,7 +11,6 @@ import {
   Section,
   SecHead,
   SectionState,
-  Segmented,
   Spark,
   Th,
   Tr,
@@ -30,13 +29,11 @@ export function Hotspots({
   asked,
   opens,
   rank,
-  onRank,
 }: {
   risk: Risk;
   asked: Params;
   opens: Open;
   rank: Rank;
-  onRank: (r: Rank) => void;
 }) {
   const [all, setAll] = useState(false);
   const isYou = useIsYou();
@@ -61,16 +58,13 @@ export function Hotspots({
       <div className="flex w-full min-w-0 flex-col gap-3">
         <SecHead
           title="The Hotspots"
+          sub={`Ranked by churn times ${rank === "complexity" ? "Complexity" : "lines"}. The same files as the dots above.`}
           right={
-            <Segmented
-              label="Rank the Hotspots by"
-              value={rank}
-              onChange={onRank}
-              options={[
-                { value: "lines", label: "Churn × lines" },
-                { value: "complexity", label: "Churn × Complexity" },
-              ]}
-            />
+            total > FIRST_PAGE ? (
+              <MoreLink onClick={() => setAll((a) => !a)}>
+                {all ? `The first ${FIRST_PAGE}` : `All ${grouped(total)}`}
+              </MoreLink>
+            ) : undefined
           }
         />
         {rows.length === 0 ? (
@@ -149,7 +143,7 @@ export function Hotspots({
           </div>
         )}
         {(left > 0 || all) && rows.length > 0 && (
-          <div className="flex h-9 w-full items-center justify-between border-t border-rule px-2">
+          <div className="flex h-9 w-full items-center border-t border-rule px-2">
             <span className="t-small text-ink-3">
               {all
                 ? more.data === null && total > risk.hotspots.length
@@ -157,9 +151,6 @@ export function Hotspots({
                   : `All ${many(total, "Hotspot", "Hotspots")}`
                 : `${many(left, "more Hotspot", "more Hotspots")}${range}`}
             </span>
-            <MoreLink onClick={() => setAll((a) => !a)}>
-              {all ? `The first ${FIRST_PAGE}` : `All ${grouped(total)}`}
-            </MoreLink>
           </div>
         )}
       </div>

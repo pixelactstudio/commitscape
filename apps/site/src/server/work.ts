@@ -5,12 +5,14 @@ import { now, randomId, schema, type Db } from "@commitscape/server";
 import { graphql, type GraphQL } from "./graphql";
 import { SiteError } from "./http";
 import { isHidden } from "./people";
-import { TOKEN_LOST, type ProfileDeps, type ProfileViewer } from "./profiles";
+import { TOKEN_LOST } from "#/lib/token-lost";
+import type { ProfileDeps, ProfileViewer } from "./profiles";
 
 const { proofs, profiles } = schema;
 
 const DAY = 86_400_000;
 const KEPT_FOR = 10 * 60_000;
+const PAST_KEPT_FOR = 6 * 3_600_000;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const FILTER = /^[A-Za-z0-9-]{1,39}(\/[A-Za-z0-9_.-]{1,100})?$/;
 const SEARCH_CAP = 1000;
@@ -434,7 +436,8 @@ export async function workOf(
   const member = (await viewer.member?.().catch(() => false)) ?? false;
   if (member && !own) throw new SiteError(401, TOKEN_LOST, { reason: "token_lost" });
   const key = `${login.toLowerCase()}:${scope}:${ask.from}:${ask.to}:${ask.filter ?? ""}`;
-  const fresh = Date.now() - KEPT_FOR;
+  const past = ask.to < shift(new Date().toISOString().slice(0, 10), -2);
+  const fresh = Date.now() - (past ? PAST_KEPT_FOR : KEPT_FOR);
   const hit = kept.get(key);
   if (hit && hit.at > fresh) return hit.work;
   const whole = ask.filter

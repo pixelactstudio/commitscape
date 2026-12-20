@@ -4,7 +4,6 @@ export type TraitInput = {
   totals: Profile["totals"];
   years: Profile["years"];
   prs: Profile["prs"];
-  clock: Profile["clock"];
   calendar: Profile["calendar"];
   complete: boolean;
   engine: { surviving: number; oldest: number | null } | null;
@@ -15,9 +14,7 @@ export type ArchetypeId =
   | "reviewer"
   | "janitor"
   | "firefighter"
-  | "night-owl"
   | "polyglot"
-  | "weekend"
   | "marathoner"
   | "builder";
 
@@ -32,21 +29,8 @@ export function isFix(title: string): boolean {
   return FIX.test(title.trim());
 }
 
-function lastYear(input: TraitInput): { day: number; n: number }[] {
-  const { firstDay, days } = input.calendar;
-  return days.slice(-365).map((n, i, all) => ({ day: firstDay + days.length - all.length + i, n }));
-}
-
 const n = (v: number) => v.toLocaleString("en-US");
 const pct = (part: number, whole: number) => `${whole > 0 ? Math.round((part * 100) / whole) : 0}%`;
-
-function weekendDays(i: TraitInput) {
-  const active = lastYear(i).filter((d) => d.n > 0);
-  return {
-    active: active.length,
-    weekend: active.filter((d) => (d.day + 4) % 7 === 6 || (d.day + 4) % 7 === 0).length,
-  };
-}
 
 function languageShares(i: TraitInput) {
   const by = new Map<string, number>();
@@ -57,11 +41,6 @@ function languageShares(i: TraitInput) {
     all,
     big: [...by.entries()].filter(([, v]) => v * 20 >= all && all > 0).map(([k]) => k),
   };
-}
-
-function nightShare(i: TraitInput) {
-  const night = [22, 23, 0, 1, 2, 3, 4].reduce((s, h) => s + (i.clock?.hours[h] ?? 0), 0);
-  return { night, sampled: i.clock?.sampled ?? 0 };
 }
 
 function fixShare(i: TraitInput) {
@@ -163,29 +142,6 @@ const RULES: (Archetype & {
     },
   },
   {
-    id: "night-owl",
-    title: "Night Owl",
-    rule: "At least 40% of their newest 100 commits, 30 or more read, were made between 22:00 and 04:59 on the commit's own clock.",
-    test: (i) => {
-      if (!i.clock || i.clock.sampled < 30) return false;
-      const night = [22, 23, 0, 1, 2, 3, 4].reduce((n, h) => n + (i.clock?.hours[h] ?? 0), 0);
-      return night * 100 >= i.clock.sampled * 40;
-    },
-    measure: (i) => {
-      const s = nightShare(i);
-      return i.clock
-        ? `${n(s.night)} of ${n(s.sampled)} commits at night (${pct(s.night, s.sampled)})`
-        : "Commit times not read";
-    },
-    evidence: (i) => {
-      const s = nightShare(i);
-      return [
-        atLeast("Commit times read", s.sampled, 30),
-        shareOf("Made 22:00 to 04:59", s.night, s.sampled, 0.4),
-      ];
-    },
-  },
-  {
     id: "polyglot",
     title: "Polyglot",
     rule: "Committed in five or more languages, each at least 5% of their commits, by the main language of each repository.",
@@ -203,27 +159,6 @@ const RULES: (Archetype & {
         : "No language read yet";
     },
     evidence: (i) => [atLeast("Languages at 5% or more", languageShares(i).big.length, 5)],
-  },
-  {
-    id: "weekend",
-    title: "Weekend Warrior",
-    rule: "At least 40% of their active days in the last year fell on a Saturday or Sunday, with 30 or more active days.",
-    test: (i) => {
-      const active = lastYear(i).filter((d) => d.n > 0);
-      const weekend = active.filter((d) => (d.day + 4) % 7 === 6 || (d.day + 4) % 7 === 0).length;
-      return active.length >= 30 && weekend * 100 >= active.length * 40;
-    },
-    measure: (i) => {
-      const w = weekendDays(i);
-      return `${n(w.weekend)} of ${n(w.active)} active days on a weekend (${pct(w.weekend, w.active)})`;
-    },
-    evidence: (i) => {
-      const w = weekendDays(i);
-      return [
-        atLeast("Active days, last year", w.active, 30),
-        shareOf("On a weekend", w.weekend, w.active, 0.4),
-      ];
-    },
   },
   {
     id: "marathoner",

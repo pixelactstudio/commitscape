@@ -8,19 +8,28 @@ import {
   type RefObject,
 } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Copy, FileCode2, FolderTree, Folder as FolderIcon, GitBranch } from "lucide-react";
-import { rawPath, type CodeStory, type File as FileData } from "@commitscape/data";
+import {
+  Check,
+  Copy,
+  Crosshair,
+  FileCode2,
+  FolderTree,
+  Folder as FolderIcon,
+  GitBranch,
+} from "lucide-react";
+import { rawPath, type CodeStory, type File as FileData, type Risk } from "@commitscape/data";
 import { cx } from "../sheet/atoms";
 import { Button, Toggle } from "../sheet/controls";
 import { GitHubMark } from "../sheet/icons";
 import { Skel } from "../sheet/states";
-import { grouped } from "../format";
+import { grouped, many } from "../format";
 import { gitKey } from "../git/source";
 import { ancestorsOf, nodesOf } from "../git/tree";
 import { screenRoute } from "../route";
 import { crumbsOf, isFolderPath, nameOf } from "./address";
 import { useCode } from "./context";
 import { FileBody } from "./FileBody";
+import { FolderStrip, FolderView } from "./Folder";
 import { FileStrip } from "./Strip";
 import { Tree } from "./Tree";
 
@@ -197,9 +206,22 @@ function FileBar({
   onFiles: () => void;
   filesOpen: boolean;
 }) {
-  const { git, head } = useCode();
+  const { git, head, tree, go } = useCode();
   const file = story?.kind === "file" ? story.file : null;
   const text = !!file;
+  const inside = useMemo(() => {
+    if (!folder || !tree) return null;
+    const base = isFolderPath(path) ? path : `${path}/`;
+    const dirs = new Set<string>();
+    let files = 0;
+    for (const p of tree.paths) {
+      if (!p.startsWith(base)) continue;
+      const cut = p.indexOf("/", base.length);
+      if (cut < 0) files++;
+      else dirs.add(p.slice(base.length, cut));
+    }
+    return `${many(dirs.size, "folder", "folders")}, ${many(files, "file", "files")}`;
+  }, [folder, tree, path]);
   return (
     <div className="flex min-h-12 flex-none flex-wrap items-center gap-x-2.5 gap-y-1 px-4 py-1.5">
       <Button
@@ -211,6 +233,7 @@ function FileBar({
         className="lg:hidden"
       />
       <Where path={path} folder={folder} />
+      {inside && <span className="hidden t-small text-ink-3 md:inline">{inside}</span>}
       {text && shown && shown.of > 0 && (
         <span className="hidden t-small text-ink-3 tabular-nums md:inline">
           lines {grouped(shown.from)}–{grouped(shown.to)} of {grouped(shown.of)}
@@ -223,6 +246,15 @@ function FileBar({
         </span>
       )}
       {text && <span aria-hidden className="h-4 w-px bg-rule" />}
+      {folder && path !== "" && (
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={Crosshair}
+          label="Focus Commits, Risk and the Universe on this folder"
+          onClick={() => go({ folder: path.replace(/\/$/, "") }, true)}
+        />
+      )}
       <CopyPath path={path} />
       <Button
         variant="ghost"
@@ -245,6 +277,7 @@ export type CodeAppProps = {
   line: number | undefined;
   onLine: (n: number | undefined) => void;
   hot: ReadonlyMap<string, number>;
+  risk: Risk | undefined;
   file: FileData | null;
   fileFailed: boolean;
   since: number;
@@ -263,6 +296,7 @@ export function CodeApp({
   line,
   onLine,
   hot,
+  risk,
   file,
   fileFailed,
   since,
@@ -314,7 +348,7 @@ export function CodeApp({
       <aside
         aria-label="Files"
         className={cx(
-          "flex-col gap-2.5 border-b border-rule bg-panel px-2.5 py-3 lg:flex lg:w-[224px] lg:flex-none lg:border-b-0",
+          "flex-col gap-2.5 border-b border-rule bg-panel px-2.5 py-3 lg:flex lg:w-[264px] lg:flex-none lg:border-b-0",
           filesOpen ? "flex h-[55dvh]" : "hidden",
         )}
       >
@@ -354,9 +388,11 @@ export function CodeApp({
                 Try again
               </Button>
             </div>
+          ) : folder ? (
+            <FolderView path={path} hot={hot} risk={risk} now={story?.anchor ?? 0} />
           ) : (
             <FileBody
-              story={folder ? undefined : story}
+              story={story}
               path={path}
               line={line}
               onLine={onLine}
@@ -369,16 +405,20 @@ export function CodeApp({
       <div aria-hidden className="hidden w-px flex-none bg-rule lg:block" />
       {story?.kind !== "missing" && (
         <aside
-          aria-label="About this file"
+          aria-label={folder ? "About this folder" : "About this file"}
           className="flex flex-col gap-[18px] border-t border-rule px-4 py-4 sm:px-[18px] lg:w-[256px] lg:flex-none lg:overflow-y-auto lg:border-t-0"
         >
-          <FileStrip
-            file={folder ? null : fileHere}
-            story={folder ? undefined : story}
-            rank={rank}
-            failed={!folder && fileFailed}
-            since={since}
-          />
+          {folder ? (
+            <FolderStrip path={path} story={story} hot={hot} risk={risk} />
+          ) : (
+            <FileStrip
+              file={fileHere}
+              story={story}
+              rank={rank}
+              failed={fileFailed}
+              since={since}
+            />
+          )}
         </aside>
       )}
     </div>

@@ -1,6 +1,6 @@
 import { useContext, useState } from "react";
 import { useSuspenseQueries } from "@tanstack/react-query";
-import { Bot, User } from "lucide-react";
+import { Bot, CalendarDays, FileCode2, GitCommitHorizontal, Tag, User, Users } from "lucide-react";
 import {
   OVERVIEW_TOP,
   type ListPage,
@@ -33,13 +33,16 @@ import { Meter, Spark } from "../sheet/marks";
 import { SectionState, Skel, SkelBars, SkelLedger, SkelRows } from "../sheet/states";
 import { langColour, roleTone, type Mark } from "../sheet/tones";
 import { Columns, type Column } from "../story/Columns";
+import { useZoom } from "../charts/zoom";
+import { Brush, BrushNote } from "../charts/Brush";
+import { Tooltip } from "../charts/Tip";
 import { useIsYou, useRepo } from "../story/context";
 import { pickMoments } from "../story/moments";
 import {
   MomentItem,
   OneLine,
-  Readings,
-  ReadingsSkeleton,
+  ReadingCards,
+  ReadingCardsSkeleton,
   ShareList,
   type ShareItem,
 } from "../story/parts";
@@ -202,17 +205,19 @@ function Head({
           <p className="m-0 max-w-[720px] t-body text-ink-2 text-pretty">{repo.about}</p>
         )}
       </div>
-      <Readings
+      <ReadingCards
         label="The repository in five facts"
         items={[
           {
             key: "first",
+            icon: CalendarDays,
             label: "First commit",
             value: t.first_commit === null ? "None yet" : date(t.first_commit),
             sub: t.first_commit === null ? undefined : `${span(t.first_commit, anchor)} ago`,
           },
           {
             key: "mainline",
+            icon: GitCommitHorizontal,
             label: "On the Mainline",
             value: `${grouped(t.commits - t.merges)} commits`,
             sub: one
@@ -221,12 +226,14 @@ function Head({
           },
           {
             key: "head",
+            icon: FileCode2,
             label: "At HEAD",
             value: `${compact(t.code_lines)} code lines`,
             sub: `${grouped(t.files)} files, ${compact(t.prose_lines)} lines of prose`,
           },
           {
             key: "release",
+            icon: Tag,
             label: "Latest release",
             value: latest ? latest.name : releases ? "None yet" : <Skel w={60} h={16} />,
             sub: latest
@@ -238,6 +245,7 @@ function Head({
           one
             ? {
                 key: "who",
+                icon: User,
                 label: "Who",
                 value:
                   solo && isYou(solo.person) ? "Only you" : (solo?.person.name ?? "One person"),
@@ -248,6 +256,7 @@ function Head({
               }
             : {
                 key: "bus",
+                icon: Users,
                 label: "Bus Factor",
                 value: bus.length > 0 ? grouped(bus.length) : "–",
                 sub:
@@ -326,13 +335,25 @@ function History({
       : measure;
   const value = (m: Month) =>
     shown === "commits" ? m.commits : shown === "people" ? m.people : (m.lines ?? 0);
-  const cols: Column[] = months.map((m) => ({
-    start: m.start,
-    value: value(m),
-    inWindow: windowFrom === null || nextMonth(m.start) > windowFrom,
-    title: `${monthWords(m.start)}: ${grouped(value(m))} ${shown === "commits" ? "commits" : shown === "people" ? "people" : "code lines"}`,
-  }));
+  const zoom = useZoom(months);
+  const cols: Column[] = zoom.shown.map((m) => {
+    const inWindow = windowFrom === null || nextMonth(m.start) > windowFrom;
+    return {
+      start: m.start,
+      value: value(m),
+      inWindow,
+      colour: inWindow ? undefined : "var(--brand-200)",
+    };
+  });
+  const unitWord = shown === "commits" ? "Commits" : shown === "people" ? "People" : "Code lines";
   const moments = pickMoments(history?.timeline ?? o.timeline);
+  const named = new Set(
+    [...moments]
+      .sort((a, b) => b.size - a.size || a.time - b.time)
+      .slice(0, 3)
+      .map((m) => `${m.time}:${m.title}`),
+  );
+
   const lines = linesIn(o);
   const releasesIn = o.timeline.filter((m) => m.kind === "release").length;
   const before = o.before;
@@ -421,12 +442,58 @@ function History({
         }
         chart={
           cols.length > 0 ? (
-            <Columns
-              cols={cols}
-              label={`History: ${shown} a month since the first commit`}
-              pins={moments.map((m, i) => ({ at: m.time, label: i + 1 }))}
-              windowBand={windowed}
-            />
+            <div className="flex flex-col gap-3">
+              <Columns
+                cols={cols}
+                label={`History: ${shown} a month since the first commit`}
+                marks={moments.map((m) => ({
+                  at: m.time,
+                  label: named.has(`${m.time}:${m.title}`) ? m.title : undefined,
+                  colour: "var(--color-text-secondary)",
+                }))}
+                windowBand={windowed}
+                onBrush={zoom.zoom}
+                onReset={zoom.reset}
+                tip={(c, i) => {
+                  const m = zoom.shown[i];
+                  if (!m) return null;
+                  const here = moments.filter(
+                    (x) => x.time >= m.start && x.time < nextMonth(m.start),
+                  );
+                  return (
+                    <Tooltip
+                      title={monthWords(m.start)}
+                      rows={[
+                        {
+                          label: unitWord,
+                          value: grouped(value(m)),
+                          colour: c.colour ?? "var(--data)",
+                        },
+                        ...(shown !== "people" && m.people > 0
+                          ? [{ label: "People", value: grouped(m.people), shape: "none" as const }]
+                          : []),
+                        ...here.slice(0, 2).map((x) => ({
+                          label: x.title,
+                          value: "",
+                          colour: "var(--color-text-secondary)",
+                          shape: "diamond" as const,
+                        })),
+                      ]}
+                    />
+                  );
+                }}
+              />
+              {months.length > 8 && (
+                <Brush
+                  values={months.map((m) => m.commits)}
+                  range={zoom.range}
+                  onChange={zoom.set}
+                  onReset={zoom.reset}
+                  label="Months shown"
+                  words={(i) => monthWords(months[i]?.start ?? 0)}
+                />
+              )}
+            </div>
           ) : (
             <SectionState
               title="No commits yet"
@@ -456,14 +523,17 @@ function History({
           </>
         }
         footRight={
-          windowed ? (
-            <Legend
-              items={[
-                { label: "The Window", tone: "brand" },
-                { label: "Before it", colour: "var(--data-past)" },
-              ]}
-            />
-          ) : undefined
+          <>
+            {windowed && zoom.range === null && (
+              <Legend
+                items={[
+                  { label: "The Window", tone: "brand" },
+                  { label: "Before it", colour: "var(--brand-200)" },
+                ]}
+              />
+            )}
+            <BrushNote zoomed={zoom.range !== null} />
+          </>
         }
       />
       {moments.length > 0 && (
@@ -472,10 +542,9 @@ function History({
             aria-label="Moments"
             className="grid grid-cols-2 gap-5 px-4 pb-8 sm:grid-cols-3 sm:px-sheet-pad lg:flex lg:gap-5"
           >
-            {moments.map((m, i) => (
+            {moments.map((m) => (
               <MomentItem
                 key={`${m.time}-${m.title}`}
-                n={i + 1}
                 when={m.when}
                 title={m.title}
                 about={m.about}
@@ -845,7 +914,13 @@ function Languages({ o }: { o: Plus }) {
           minHeight={120}
         />
       ) : (
-        <ShareList items={items} total={total} short label="Languages by code lines" />
+        <ShareList
+          items={items}
+          total={total}
+          short
+          label="Languages by code lines"
+          unit="code lines"
+        />
       )}
     </div>
   );
@@ -899,7 +974,7 @@ function Roles({
         <SectionState title="No files at HEAD" minHeight={120} />
       ) : (
         <>
-          <ShareList items={items} total={total} label="Files by Role" />
+          <ShareList items={items} total={total} label="Files by Role" unit="files" />
           {generated > 0 && (
             <span className="t-small text-ink-3">
               {grouped(generated)} generated, vendored or binary files are counted apart.
@@ -1111,7 +1186,7 @@ export function OverviewSkeleton() {
           <Skel w={260} h={28} />
           <Skel w={420} h={13} />
         </div>
-        <ReadingsSkeleton />
+        <ReadingCardsSkeleton />
       </section>
       <RuleH />
       <Section>

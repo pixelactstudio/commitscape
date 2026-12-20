@@ -42,6 +42,7 @@ export class AtlasClient {
   private async load(url: string): Promise<void> {
     try {
       const map = await bytesOf(`${url}&part=map`);
+      for (const l of this.listeners) l({ type: "read" });
       this.worker.postMessage({ type: "open", map } satisfies Ask, [map]);
     } catch (e) {
       for (const l of this.listeners)
@@ -76,7 +77,7 @@ export class AtlasClient {
 }
 
 export type AtlasState =
-  | { phase: "loading" }
+  | { phase: "loading"; read: boolean }
   | { phase: "failed"; message: string }
   | { phase: "ready"; summary: Summary; client: AtlasClient; names: boolean; ms: number };
 
@@ -106,6 +107,7 @@ export function useAtlas(url: string | undefined): AtlasState {
           url,
           state: { phase: "ready", summary: m.summary, client, names: false, ms: m.ms },
         });
+      else if (m.type === "read") setState({ url, state: { phase: "loading", read: true } });
       else if (m.type === "failed")
         setState({ url, state: { phase: "failed", message: m.message } });
       else if (m.type === "names")
@@ -120,5 +122,5 @@ export function useAtlas(url: string | undefined): AtlasState {
       client.close();
     };
   }, [url]);
-  return state && state.url === url ? state.state : { phase: "loading" };
+  return state && state.url === url ? state.state : { phase: "loading", read: false };
 }

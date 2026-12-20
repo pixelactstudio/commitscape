@@ -66,13 +66,15 @@ export type VersusPerson = {
     issues: number;
   }[];
   languages: { name: string; colour: string | null; commits: number }[];
-  clock: { hours: number[]; sampled: number } | null;
   archetypes: Archetype[];
   achievements: Achievement[];
   repositories: number;
   read: { prs: number; prsTotal: number; complete: boolean };
   windows?: Record<VersusSpan, WindowTotals>;
+  merged?: VersusMerged[] | null;
 };
+
+export type VersusMerged = { day: number; added: number; hours: number };
 
 export type VersusSpan = "30d" | "90d" | "1y";
 

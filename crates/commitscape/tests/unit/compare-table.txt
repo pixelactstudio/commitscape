@@ -35,6 +35,9 @@ Code whose owners are gone  10% *                               40%
 Who does the work           company-led (acme.example)          community
                             67% of 180 commits                  83% from personal addresses
 
+Elephant Factor             1 company                           —
+                            28% left out: personal or none      no company addresses
+
 Activity                    145 commits *                       37 commits
                             in the last 12 months               in the last 12 months
                             ▆▇▇██▆▇▇██▆▇▇██▆▇▇██▆▇▇█            ▂▂▃▃▄▂▂▃▃▄▂▂▃▃▄▂▂▃▃▄▂▂▃▃
