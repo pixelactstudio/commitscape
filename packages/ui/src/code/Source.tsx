@@ -1,34 +1,22 @@
-import { memo, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { memo, useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { BlameRange } from "@commitscape/data";
 import { Avatar } from "../sheet/atoms";
-import { date } from "../format";
-import { highlight, type Marked } from "../git/highlight";
+import { date, grouped } from "../format";
+import { TIP_GAP, Tooltip } from "../charts/Tip";
+import { TipContext } from "../charts/tip";
+import { highlight, syntaxSheet, type Marked } from "../git/highlight";
 import { ageOf } from "./data";
 
 export const LINE_HEIGHT = 20;
 const WIDEST = 400;
-const BLAME_W = 232;
+const GUTTER_W = 188;
+const AGE_W = 3;
+const BLAME_W = GUTTER_W + AGE_W;
 
-const SHEET = [
-  [".syn-keyword", "font-weight:600;color:var(--color-text-primary)"],
-  [".syn-type", "color:var(--color-text-secondary)"],
-  [".syn-tag", "color:var(--color-text-secondary)"],
-  [".syn-function", "font-weight:500;color:var(--color-text-primary)"],
-  [".syn-heading", "font-weight:600;color:var(--color-text-primary)"],
-  [".syn-string", "color:var(--color-text-secondary)"],
-  [".syn-number", "color:var(--color-text-secondary)"],
-  [".syn-constant", "color:var(--color-text-secondary)"],
-  [".syn-attribute", "color:var(--color-text-secondary)"],
-  [".syn-link", "color:var(--color-text-secondary);text-decoration:underline"],
-  [".syn-comment", "color:var(--color-text-tertiary)"],
-  [".syn-punctuation", "color:var(--color-text-tertiary)"],
-  [".syn-operator", "color:var(--color-text-tertiary)"],
-  [".syn-added-marker", "color:var(--add)"],
-  [".syn-removed-marker", "color:var(--remove)"],
-]
-  .map(([k, v]) => `.code-source ${k}{${v}}`)
-  .join("");
+const SHEET =
+  syntaxSheet(".code-source") +
+  ".code-source .syn-added-marker{color:var(--add)}.code-source .syn-removed-marker{color:var(--remove)}";
 
 const SLOT_CLASS = [
   "",
@@ -110,48 +98,82 @@ const Line = memo(function Line({
 });
 
 function BlameCell({
+  n,
   range,
   first,
   blame,
+  total,
   chosen,
   onChoose,
 }: {
+  n: number;
   range: BlameRange | undefined;
   first: boolean;
   blame: Blame;
+  total: number;
   chosen: boolean;
   onChoose: (sha: string | null) => void;
 }) {
-  if (!range) return <span className="w-[232px] flex-none" />;
+  const { show, hide } = useContext(TipContext);
+  if (!range) return <span className="flex-none" style={{ width: BLAME_W }} />;
   const recent = range.at >= blame.since;
+  const age = recent ? "var(--data)" : "var(--data-past)";
+  const tip = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    show(
+      {
+        clientX: r.left + 10 - TIP_GAP,
+        clientY: r.top + (range.to - n + 1) * LINE_HEIGHT + 4 - TIP_GAP,
+      },
+      <Tooltip
+        title={range.subject}
+        rows={[
+          {
+            label: "Written",
+            value: `${date(range.at)}, by ${range.person.name}`,
+            colour: age,
+          },
+          { label: "Commit", value: range.sha.slice(0, 7), shape: "none" },
+          {
+            label: "Lines here",
+            value: `${grouped(range.to - range.from + 1)} of ${grouped(total)}`,
+            shape: "none",
+          },
+        ]}
+        hint={chosen ? "Click to clear the mark" : "Click to mark its lines"}
+      />,
+    );
+  };
   return (
-    <button
-      type="button"
-      tabIndex={first ? 0 : -1}
-      onClick={() => onChoose(chosen ? null : range.sha)}
-      title={`${range.subject}\n${range.person.name} · ${date(range.at)} · ${range.sha.slice(0, 7)}`}
-      className={`plain-button flex h-5 flex-none items-center gap-2 border-e border-rule ps-2 pe-3 text-start ${chosen ? "bg-brand-50" : "hover:bg-hover"}`}
-      style={{ width: BLAME_W }}
-    >
-      <span
-        aria-hidden
-        className="h-full w-0.5 flex-none"
-        style={{ background: recent ? "var(--data)" : "var(--data-past)" }}
-      />
-      {first ? (
-        <>
-          {!blame.solo && <Avatar login={range.person.login} name={range.person.name} size={16} />}
-          <span className="min-w-0 flex-1 truncate t-small text-ink-2">
-            {blame.solo ? range.subject : range.person.name}
-          </span>
-          <span className="flex-none t-micro text-ink-3 tabular-nums">
-            {ageOf(range.at, blame.now)}
-          </span>
-        </>
-      ) : (
-        <span className="sr-only">{range.person.name}</span>
-      )}
-    </button>
+    <>
+      <button
+        type="button"
+        tabIndex={first ? 0 : -1}
+        onClick={() => onChoose(chosen ? null : range.sha)}
+        onMouseEnter={(e) => tip(e.currentTarget)}
+        onMouseLeave={hide}
+        onFocus={(e) => tip(e.currentTarget)}
+        onBlur={hide}
+        aria-label={`${range.subject}, ${range.person.name}, ${date(range.at)}, ${range.sha.slice(0, 7)}`}
+        className={`plain-button flex h-5 flex-none items-center gap-1.5 ps-3 pe-2.5 text-start ${range.from === n && n > 1 ? "border-t border-rule" : ""} ${chosen ? "bg-brand-50" : "hover:bg-hover"}`}
+        style={{ width: GUTTER_W }}
+      >
+        {first && (
+          <>
+            {!blame.solo && (
+              <Avatar login={range.person.login} name={range.person.name} size={16} />
+            )}
+            <span className="min-w-0 flex-1 truncate t-small text-ink-2">
+              {blame.solo ? range.subject : range.person.name}
+            </span>
+            <span className="flex-none t-micro text-ink-3 tabular-nums">
+              {ageOf(range.at, blame.now)}
+            </span>
+          </>
+        )}
+      </button>
+      <span aria-hidden className="h-5 flex-none" style={{ width: AGE_W, background: age }} />
+    </>
   );
 }
 
@@ -161,7 +183,7 @@ function linesOf(text: string): string[] {
   return all;
 }
 
-/** A file's text in the sheet's ink, a line at a time and only the lines on screen: plain at once, then weighted by its syntax; a line number is a link to that line. With Blame on, a column beside it says who last changed each run of lines and how long ago, in purple when inside the Window; choosing one marks its lines. */
+/** A file's text in the sheet's ink, a line at a time and only the lines on screen: plain at once, then weighted by its syntax; a line number is a link to that line. With Blame on, a gutter beside it says who last changed each run of lines and how long ago, with an age bar in purple when inside the Window; hovering a run explains it below the run, and choosing one marks its lines. */
 export function Source({
   text,
   lang,
@@ -282,6 +304,8 @@ export function Source({
               {blame && (
                 <span className="sticky start-0 z-(--z-raised) flex flex-none bg-canvas font-sans">
                   <BlameCell
+                    n={n}
+                    total={lines.length}
                     range={range}
                     first={first}
                     blame={blame}

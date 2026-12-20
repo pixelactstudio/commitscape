@@ -142,3 +142,125 @@ fn overview_counts_quarters_over_the_whole_history_and_periods_over_the_window()
         Step::Month.start(ANCHOR)
     );
 }
+
+#[test]
+fn co_authors_of_squash_merges_count_in_commits_and_active_days_but_not_the_bus_factor() {
+    let squash = "feat: land the branch (#7)\n\n* one\n* two\n\nCo-authored-by: Bob <bob@example.com>\nCo-authored-by: Dee <dee@example.com>\nCo-authored-by: Cat Stone <cat@other.example>\nCo-authored-by: dependabot[bot] <bot@example.com>\nCo-authored-by: Ann <ann@example.com>\n";
+    let index = Script::new()
+        .commits_saying(2, 10, ANN, &["src/a.rs"], squash)
+        .commit(5, BOB, &["src/b.rs"])
+        .commit(3, ("Cat Stone", "cat@example.com"), &["src/c.rs"])
+        .index();
+    let input = scripted::input(&index, &[]);
+    let a = Analysis::new(&index, Window::all(ANCHOR), Options::default());
+    let shared = api::Shared::of(&a);
+    let people = api::People::of(&a, &input.context("all"), &shared);
+    let row = |name: &str| {
+        people
+            .people
+            .iter()
+            .find(|p| p.person.name == name)
+            .map(|p| (p.commits, p.co_authored, p.active_days))
+    };
+    assert_eq!(row("Ann"), Some((2, 0, 2)));
+    assert_eq!(row("Bob"), Some((3, 2, 3)));
+    assert_eq!(row("Dee"), Some((2, 2, 2)));
+    assert_eq!(row("Cat Stone"), Some((3, 2, 3)));
+    assert_eq!(people.people.len(), 4);
+    assert!(people.bots.is_empty());
+    assert_eq!(people.bus_factor.commits, 4);
+    assert_eq!(people.bus_factor.held, 4);
+    assert_eq!(people.bus_factor.people.len(), 3);
+    let dee = people
+        .people
+        .iter()
+        .find(|p| p.person.name == "Dee")
+        .map(|p| commitscape_core::AuthorId(p.person.id))
+        .unwrap();
+    let person = api::Person::of(&a, &input.context("all"), &shared, dee).unwrap();
+    assert_eq!(person.co_authored, 2);
+    assert!(person.work.is_empty());
+}
+
+#[test]
+fn a_person_works_with_the_other_owners_of_their_busiest_files() {
+    use super::scripted::DAN;
+    let index = Script::new()
+        .commits(3, 50, ANN, &["src/a.rs"])
+        .commits(2, 40, ANN, &["src/b.rs"])
+        .commits(2, 30, BOB, &["src/a.rs"])
+        .commit(20, CAT, &["src/a.rs"])
+        .commits(4, 10, CAT, &["src/b.rs"])
+        .commits(5, 5, DAN, &["src/c.rs"])
+        .index();
+    let input = scripted::input(&index, &[]);
+    let a = Analysis::new(&index, Window::all(ANCHOR), Options::default());
+    let shared = api::Shared::of(&a);
+    let cx = input.context("all");
+    let ann = api::People::of(&a, &cx, &shared)
+        .people
+        .iter()
+        .find(|p| p.person.name == "Ann")
+        .map(|p| commitscape_core::AuthorId(p.person.id))
+        .unwrap();
+    let person = api::Person::of(&a, &cx, &shared, ann).unwrap();
+    let with: Vec<(&str, u32, u32)> = person
+        .works_with
+        .iter()
+        .map(|w| (w.person.name.as_str(), w.files, w.commits))
+        .collect();
+    assert_eq!(with, [("Cat", 2, 5), ("Bob", 1, 2)]);
+    assert!(person.works_with.iter().all(|w| w.state.is_some()));
+}
+
+#[test]
+fn several_people_leaving_leave_the_areas_and_files_only_they_hold_actively() {
+    use super::risk;
+    use super::scripted::DAN;
+    let index = Script::new()
+        .commits(6, 30, ANN, &["src/a.rs"])
+        .commits(5, 20, BOB, &["src/b.rs"])
+        .commit(15, BOB, &["src/a.rs"])
+        .commits(2, 10, CAT, &["lib/c.rs"])
+        .commits(2, 400, DAN, &["old/d.rs"])
+        .lines("src/a.rs", 10)
+        .lines("src/b.rs", 20)
+        .lines("lib/c.rs", 5)
+        .lines("old/d.rs", 7)
+        .index();
+    let input = scripted::input(&index, &[]);
+    let a = Analysis::new(&index, Window::all(ANCHOR), Options::default());
+    let shared = api::Shared::of(&a);
+    let cx = input.context("all");
+    let id = |name: &str| {
+        (0..index.authors.len() as u32)
+            .map(commitscape_core::AuthorId)
+            .find(|&p| index.authors.get(p).is_some_and(|x| x.name == name))
+            .unwrap()
+    };
+    let base = risk::person::Base::of(&a, ANCHOR);
+    let left = risk::RiskPeople::of(&a, &cx, &shared, &base, &[id("Ann"), id("Bob")]).unwrap();
+    let files: Vec<(&str, u32)> = left
+        .files
+        .iter()
+        .map(|f| (f.path.as_str(), f.lines))
+        .collect();
+    assert_eq!(files, [("src/b.rs", 20), ("src/a.rs", 10)]);
+    assert_eq!(left.knowledge.code_lines, 42);
+    assert_eq!(left.knowledge.without_active_now, 7);
+    assert_eq!(left.knowledge.without_active_after, 37);
+    assert_eq!(left.folders.len(), 1);
+    assert!(left.folders[0].folder.starts_with("src"));
+    let mut holders = left.folders[0].holders.clone();
+    holders.sort_unstable();
+    let mut want = vec![id("Ann").0, id("Bob").0];
+    want.sort_unstable();
+    assert_eq!(holders, want);
+    let one = risk::RiskPeople::of(&a, &cx, &shared, &base, &[id("Ann")]).unwrap();
+    assert!(one.folders.is_empty());
+    assert_eq!(
+        risk::person::ids_of("3, 3,x,7"),
+        [commitscape_core::AuthorId(3), commitscape_core::AuthorId(7)]
+    );
+    assert!(risk::RiskPeople::of(&a, &cx, &shared, &base, &[]).is_none());
+}

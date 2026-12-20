@@ -11,15 +11,24 @@ inputs:
       The Cards to keep, one per line: the Card's address after /api/cards/
       without its extension (and its query, if any), a space, and where to
       keep it in the repository. The path's extension, .svg or .png, picks
-      the format.
-    default: |
-      u/${{ github.repository_owner }}/totals .github/commitscape-card.svg
+      the format. Left empty, it keeps one Card at
+      .github/commitscape-card.svg: the owner's totals for a user, or the
+      repository's stats for an organisation.
+    default: ""
   site:
     description: The Site to fetch Cards from.
     default: https://app.commitscape.com
   message:
     description: The commit message when a Card changed.
     default: "chore: update commitscape cards"
+  dry-run:
+    description: >-
+      With true, fetch and check the Cards and write them into the
+      workspace, but commit and push nothing.
+    default: "false"
+  token:
+    description: The token that asks GitHub whether the owner is a user or an organisation.
+    default: ${{ github.token }}
 runs:
   using: composite
   steps:
@@ -30,6 +39,9 @@ runs:
         CARDS: ${{ inputs.cards }}
         SITE: ${{ inputs.site }}
         MESSAGE: ${{ inputs.message }}
+        DRY_RUN: ${{ inputs.dry-run }}
+        GH_TOKEN: ${{ inputs.token }}
+        OWNER: ${{ github.repository_owner }}
       run: |
         set -euo pipefail
         summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
@@ -67,6 +79,16 @@ runs:
             png) [ "$(head -c 8 "$1" | od -An -tx1 | tr -d ' \n')" = "89504e470d0a1a0a" ] ;;
           esac
         }
+
+        if [ -z "${CARDS//[[:space:]]/}" ]; then
+          type=$(gh api "users/$OWNER" --jq .type 2> "$work/gh.err") || fail "Could not ask GitHub whether $OWNER is a user or an organisation: $(cat "$work/gh.err")"
+          if [ "$type" = "Organization" ]; then
+            CARDS="gh/$GITHUB_REPOSITORY/repo-stats .github/commitscape-card.svg"
+          else
+            CARDS="u/$OWNER/totals .github/commitscape-card.svg"
+          fi
+          echo "No cards given: keeping $CARDS"
+        fi
 
         paths=()
         count=0
@@ -110,6 +132,13 @@ runs:
           echo "| \`$path\` | $(wc -c < "$path") bytes |" >> "$summary"
         done
 
+        if [ "$DRY_RUN" = "true" ]; then
+          echo >> "$summary"
+          echo "A dry run: nothing was committed." >> "$summary"
+          echo "A dry run: the Cards are in the workspace, nothing was committed."
+          exit 0
+        fi
+
         git add -- "${paths[@]}"
         if git diff --cached --quiet -- "${paths[@]}"; then
           echo "The Cards have not changed."
@@ -121,7 +150,19 @@ runs:
         git config user.name "github-actions[bot]"
         git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
         git commit --quiet -m "$MESSAGE" -- "${paths[@]}"
-        git push --quiet
+        pushed=false
+        for attempt in 1 2 3; do
+          if git push --quiet; then
+            pushed=true
+            break
+          fi
+          if [ "$attempt" -lt 3 ]; then
+            echo "The push was refused, attempt $attempt: rebasing onto the branch and trying again."
+            git pull --rebase --quiet || fail "The Cards could not be rebased onto the branch."
+            sleep $((attempt * 3))
+          fi
+        done
+        [ "$pushed" = true ] || fail "The push was refused three times."
         {
           echo
           echo "Committed:"

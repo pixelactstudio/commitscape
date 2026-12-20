@@ -1,7 +1,7 @@
 import type { Params } from "@commitscape/data";
 import type { Meta } from "@commitscape/data";
-import { codeLink } from "../code/address";
 import { NO_DRILL, type Drill, type Go, type Route } from "../route";
+import * as to from "../to";
 
 export type ScreenProps = {
   meta: Meta;
@@ -17,12 +17,12 @@ export function folderOf(path: string): string {
 
 /** Where a click on a person, a file, a folder or a number of commits goes: the same Report, another screen or the Code window over this one. */
 export function openers(go: ScreenProps["go"], route: Route) {
+  const open = (target: to.Target) => go(to.routeTo(route, target));
   return {
-    person: (id: number) => go({ screen: "people", id, tab: undefined }),
-    file: (path: string) => go(codeLink(route, path)),
-    code: (path: string, line?: number) => go(codeLink(route, path, line)),
-    folder: (path: string) =>
-      go(codeLink(route, path.endsWith("/") || path === "" ? path || "/" : `${path}/`)),
+    person: (id: number) => open(to.person(id)),
+    file: (path: string) => open(to.file(path)),
+    code: (path: string, line?: number) => open(to.file(path, line)),
+    folder: (path: string) => open(to.folder(path)),
     commits: (drill: Drill) =>
       go({
         screen: "commits",

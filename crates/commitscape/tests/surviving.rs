@@ -1,7 +1,6 @@
 #![allow(clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use std::collections::HashMap;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -130,11 +129,8 @@ fn report_people(cache: &Path, out: &Path) -> Vec<(u64, String)> {
 fn report_people_with(cache: &Path, out: &Path, extra: &[&str]) -> Vec<(u64, String)> {
     let repo = fixture();
     let mut args = vec![
-        "report",
+        "build",
         "--offline",
-        "--no-emails",
-        "--window",
-        "all",
         "--cache-dir",
         cache.to_str().expect("UTF-8"),
         "--out",
@@ -143,19 +139,17 @@ fn report_people_with(cache: &Path, out: &Path, extra: &[&str]) -> Vec<(u64, Str
     args.extend_from_slice(extra);
     args.extend(["--", repo.to_str().expect("UTF-8")]);
     run(&args);
-    let mut json = String::new();
-    flate2::read::GzDecoder::new(std::fs::File::open(out).expect("the report"))
-        .read_to_string(&mut json)
-        .expect("gzip");
-    let report: Value = serde_json::from_str(&json).expect("JSON");
-    let mut people: Vec<(u64, String)> = report["data"]["/api/people?window=all"]["people"]
+    let meta: Value =
+        serde_json::from_slice(&std::fs::read(out.join("meta.json")).expect("the meta"))
+            .expect("JSON");
+    let mut people: Vec<(u64, String)> = meta["people"]
         .as_array()
         .expect("people")
         .iter()
         .map(|row| {
             (
-                row["person"]["id"].as_u64().expect("id"),
-                row["person"]["name"].as_str().expect("name").to_string(),
+                row["person_id"].as_u64().expect("id"),
+                row["name"].as_str().expect("name").to_string(),
             )
         })
         .collect();
@@ -188,7 +182,7 @@ fn survive(cache: &Path, budget: &str, ids: &[u64]) -> Value {
 fn the_command_takes_the_reports_person_ids_and_reuses_what_it_blamed() {
     let dir = tempfile::tempdir().expect("temp dir");
     let cache = dir.path().join("cache");
-    let people = report_people(&cache, &dir.path().join("report.json.gz"));
+    let people = report_people(&cache, &dir.path().join("report"));
     assert_eq!(people.len(), 3);
     let ids: Vec<u64> = people.iter().map(|(id, _)| *id).collect();
 
@@ -263,10 +257,10 @@ fn surviving_given_the_reports_accounts_file_uses_the_reports_ids() {
     )
     .expect("written");
     let accounts = accounts.to_str().expect("UTF-8");
-    let apart = report_people(&cache, &dir.path().join("apart.json.gz"));
+    let apart = report_people(&cache, &dir.path().join("apart"));
     let people = report_people_with(
         &cache,
-        &dir.path().join("joined.json.gz"),
+        &dir.path().join("joined"),
         &["--accounts", accounts],
     );
     assert_eq!(apart.len(), 3);

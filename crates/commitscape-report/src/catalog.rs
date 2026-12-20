@@ -115,7 +115,10 @@ pub const ANSWERS: &[Answer] = &[
         answer_type: "Activity",
         kind: Kind::Screen,
         window: true,
-        params: &[],
+        params: &[param(
+            "person",
+            "Only one person's commits: their id, from the people answer (`person.id`).",
+        )],
     },
     Answer {
         path: "/api/people",
@@ -198,6 +201,18 @@ pub const ANSWERS: &[Answer] = &[
         params: &[PERSON_ID],
     },
     Answer {
+        path: "/api/risk/people",
+        title: "If these people left",
+        about: "What the code would lose if several people left at once: the areas whose Active owners are all among them, the code files they hold as main owner that would have no Active main owner, and how much code would have none.",
+        answer_type: "RiskPeople",
+        kind: Kind::Section,
+        window: true,
+        params: &[needed(
+            "ids",
+            "The people's ids, from the people answer (`person.id`), split by commas: `3,7,12`.",
+        )],
+    },
+    Answer {
         path: "/api/risk/trend",
         title: "Risk trend",
         about: "Risk quarter by quarter over the whole history: commits, people, Bus Factor, Active people, who joined and went quiet, Knowledge Islands.",
@@ -236,8 +251,29 @@ pub const ANSWERS: &[Answer] = &[
     Answer {
         path: "/api/release",
         title: "Release",
-        about: "One release: its range from its base, the people and areas in it, and its notes.",
+        about: "One release: its range from its base and how many commits it holds (`/api/release/commits` lists them), the people and areas in it, and its notes.",
         answer_type: "ReleaseReport",
+        kind: Kind::Section,
+        window: false,
+        params: &[
+            needed("tag", "The tag's name, like `v19.1.0`."),
+            param(
+                "base",
+                "The tag to count from; the release's default base when left out.",
+            ),
+            Param {
+                name: "channel",
+                about: "Which tags may be the default base: stable ones (the default), pre-releases too, or every tag.",
+                required: false,
+                values: CHANNELS,
+            },
+        ],
+    },
+    Answer {
+        path: "/api/release/commits",
+        title: "Release commits",
+        about: "The commits one release brought: its Release range from its base, Merge Commits left out, newest first, each with its author, Commit Kind and lines.",
+        answer_type: "ReleaseCommits",
         kind: Kind::Section,
         window: false,
         params: &[
@@ -295,6 +331,27 @@ pub const ANSWERS: &[Answer] = &[
         kind: Kind::Gathered,
         window: false,
         params: &[],
+    },
+    Answer {
+        path: "/api/signals",
+        title: "Signals",
+        about: "What others say of the repository: its OpenSSF Scorecard result, GitHub's community standards, how many packages depend on the packages it publishes (deps.dev), and its stars and forks over time.",
+        answer_type: "Signals",
+        kind: Kind::Gathered,
+        window: false,
+        params: &[],
+    },
+    Answer {
+        path: "/api/digest",
+        title: "Digest",
+        about: "One week of the repository: the commits and people, who committed for the first time, the pull requests merged, the releases, and what changed in its Vitals since the week before.",
+        answer_type: "Digest",
+        kind: Kind::Gathered,
+        window: false,
+        params: &[param(
+            "from",
+            "The week's start, a Monday at 00:00 UTC in Unix seconds; the last whole week when left out.",
+        )],
     },
     Answer {
         path: "/api/codeowners/file",

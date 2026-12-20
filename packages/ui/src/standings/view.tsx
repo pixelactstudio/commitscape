@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import {
   placesOf,
+  STATUS_WORDS,
   VIEWS,
   type Place,
   type StandingRow,
@@ -89,7 +90,8 @@ function Value({
   if (counting && (view === "surviving" || view === "linesAdded"))
     return <Counting width={big ? 64 : 40} height={big ? 20 : 12} />;
   if (view === "surviving") return <Pending status={r.survivingStatus} />;
-  return <span className="text-tertiary">—</span>;
+  const status = r.statuses?.[view];
+  return <span className="text-tertiary">{status ? STATUS_WORDS[status] : "—"}</span>;
 }
 
 /** Everyone's place in a repository for the view chosen, as a ruled table: the place, the person, a meter against the first and their number; the focused person tinted and kept in sight; never one score. */

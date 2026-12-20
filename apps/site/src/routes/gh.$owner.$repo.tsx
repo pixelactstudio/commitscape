@@ -23,10 +23,17 @@ import {
   InlineLink,
   paramsOf,
   primaryRequest,
-  pullAskOf,
+  pullOpenAskOf,
   pullStatsAskOf,
+  pullTableAskOf,
   queryOf,
   screensOf,
+  BADGE_HEIGHT,
+  BADGE_TITLES,
+  badgeWidth,
+  notBuilt,
+  REPO_ACTIVITY_SIZE,
+  REPO_BADGES,
   REPO_CARDS,
   REPO_COMPACT_SIZE,
   REPO_STATS_SIZE,
@@ -54,6 +61,7 @@ import {
 import { useReportedHref } from "#/lib/reported";
 import { getPull, getPulls, getPullStats } from "#/functions/pulls";
 import { gitId, prefetchTree, siteGit, warmCode } from "#/lib/git-source";
+import { DigestHooks } from "#/components/DigestHooks";
 import { PullConversation } from "#/components/PullConversation";
 import { siteSource } from "#/lib/source";
 import { signIn } from "#/lib/auth-client";
@@ -75,6 +83,7 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
     by: search.by,
     q: search.q,
     page: search.page,
+    per: search.per,
     window: search.window,
     from: search.from,
     to: search.to,
@@ -210,12 +219,16 @@ async function warm(
             staleTime: 60_000,
           })
         : Promise.all([
-            queryClient.ensureQueryData({
-              queryKey: gitKeyOf(id, "pulls", JSON.stringify(pullAskOf(deps, head?.meta.window))),
-              queryFn: () =>
-                getPulls({ data: { owner, repo, ...pullAskOf(deps, head?.meta.window) } }),
-              staleTime: 60_000,
-            }),
+            ...[
+              pullOpenAskOf(deps, head?.meta.window),
+              pullTableAskOf(deps, head?.meta.window),
+            ].map((ask) =>
+              queryClient.ensureQueryData({
+                queryKey: gitKeyOf(id, "pulls", JSON.stringify(ask)),
+                queryFn: () => getPulls({ data: { owner, repo, ...ask } }),
+                staleTime: 60_000,
+              }),
+            ),
             queryClient.ensureQueryData({
               queryKey: gitKeyOf(
                 id,
@@ -307,6 +320,7 @@ function slotsOf(lookup: Lookup, build: BuildState | null): WorkspaceSlots {
   return {
     label: `${lookup.owner}/${lookup.name}`,
     owner: lookup.owner,
+    ownerHref: `/org/${lookup.owner}`,
     name: lookup.name,
     visibility:
       lookup.access === "public"
@@ -539,6 +553,7 @@ function Report({
           notice={notice}
           counting={counting}
           reportHref={useReportedHref}
+          extras={{ digest: <DigestHooks owner={owner} repo={repo} /> }}
           {...(git ? { git } : {})}
         />
       </div>
@@ -566,8 +581,9 @@ function repoChoices(owner: string, repo: string, people: number): CardChoice[] 
     "repo-compact": REPO_COMPACT_SIZE,
     "repo-stats": REPO_STATS_SIZE,
     "repo-faces": repoFacesCardSize(people),
+    "repo-activity": REPO_ACTIVITY_SIZE,
   };
-  return TEMPLATES.map((t) => ({
+  const cards: CardChoice[] = TEMPLATES.map((t) => ({
     id: t.kind,
     title: t.title,
     about: t.about,
@@ -577,6 +593,19 @@ function repoChoices(owner: string, repo: string, people: number): CardChoice[] 
     share: `The people who built ${owner}/${repo}.`,
     alt: `${owner}/${repo}: ${t.title.toLowerCase()} Card`,
   }));
+  const badges: CardChoice[] = REPO_BADGES.map((kind) => ({
+    id: kind,
+    ...BADGE_TITLES[kind],
+    url: `/api/cards/gh/${owner}/${repo}/${kind}`,
+    width: badgeWidth({ ...notBuilt(kind), value: "00 days ago" }),
+    height: BADGE_HEIGHT,
+    link: `/gh/${owner}/${repo}`,
+    share: `${owner}/${repo} on commitscape.`,
+    alt: `${owner}/${repo}: ${notBuilt(kind).label}`,
+    group: "Badges",
+    svgOnly: true,
+  }));
+  return [...cards, ...badges];
 }
 
 function HallShare({

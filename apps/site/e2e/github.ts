@@ -234,6 +234,27 @@ export function fakeGitHub(port: number, appPublicKey: string): Promise<Server> 
           : [],
       });
     }
+    if (url.pathname === "/repos/acme/ownership/pulls/comments") {
+      const at = new Date(Date.now() - 2 * 86_400_000).toISOString();
+      const note = (id: number, path: string, login: string, pull: number) => ({
+        id,
+        path,
+        created_at: at,
+        updated_at: at,
+        pull_request_url: `http://127.0.0.1:${port}/repos/acme/ownership/pulls/${pull}`,
+        user: { login, type: "User" },
+      });
+      return send(
+        200,
+        url.searchParams.get("page") === "1"
+          ? [
+              note(1, "alpha/f.txt", "alice", 4),
+              note(2, "alpha/f.txt", "alice", 4),
+              note(3, "alpha/f.txt", "carol", 2),
+            ]
+          : [],
+      );
+    }
     const listed = /^\/repos\/([^/]+)\/([^/]+)\/pulls$/.exec(url.pathname);
     if (listed) {
       const id = `${listed[1]}/${listed[2]}`.toLowerCase();

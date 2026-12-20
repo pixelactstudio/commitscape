@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::column::Column;
 use crate::{AuthorId, FileId, Oid, PathId, SignatureId};
 
-pub const SCHEMA_VERSION: u32 = 13;
+pub const SCHEMA_VERSION: u32 = 14;
 
 pub const SUBJECT_CAP: usize = 200;
 
@@ -700,6 +700,12 @@ impl LinePass {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct CoAuthor {
+    pub commit: Oid,
+    pub signature: SignatureId,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Index {
     pub schema_version: u32,
@@ -715,6 +721,8 @@ pub struct Index {
     pub file_history: Vec<FileHistory>,
     pub history_truncated: bool,
     pub span: HistorySpan,
+    #[serde(skip)]
+    pub co_authors: Vec<CoAuthor>,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -765,7 +773,27 @@ impl Index {
             file_history: Vec::new(),
             history_truncated: false,
             span: HistorySpan::default(),
+            co_authors: Vec::new(),
         }
+    }
+
+    /// The people a commit's `Co-authored-by:` trailers name, each once, leaving out its author and Bots.
+    pub fn co_authors_of(&self, c: &CommitMeta) -> Vec<AuthorId> {
+        let from = self.co_authors.partition_point(|a| a.commit < c.id);
+        let author = self.author_of(c);
+        let mut out: Vec<AuthorId> = Vec::new();
+        for a in self.co_authors.get(from..).unwrap_or(&[]) {
+            if a.commit != c.id {
+                break;
+            }
+            let Some(person) = self.authors.person_of(a.signature) else {
+                continue;
+            };
+            if Some(person) != author && !self.authors.is_bot(person) && !out.contains(&person) {
+                out.push(person);
+            }
+        }
+        out
     }
 
     pub fn subject_of(&self, c: &CommitMeta) -> &str {
@@ -798,6 +826,7 @@ impl Index {
             + self.authors.heap_bytes()
             + bytes_of(&self.head)
             + bytes_of(&self.file_history)
+            + bytes_of(&self.co_authors)
     }
 
     pub fn is_time_ordered(&self) -> bool {

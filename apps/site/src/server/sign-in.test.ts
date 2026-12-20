@@ -153,3 +153,47 @@ describe("signing in with GitHub", () => {
     expect(await db.select().from(schema.session)).toHaveLength(1);
   });
 });
+
+describe("a person's GitHub token, checked", () => {
+  test("one GitHub refuses is refreshed once, kept a few minutes, and none is given when GitHub refuses the new one too", async () => {
+    const db = await testDb();
+    const { auth, gh } = setup(db, () => ({ id: 11, login: "eleven", name: "Eleven" }));
+    await signIn(auth);
+    const refused = new Set(["ghu_token"]);
+    let checks = 0;
+    const check = {
+      api: "http://github.test",
+      fetcher: (async (_: string | URL | Request, init?: RequestInit) => {
+        checks++;
+        const token = new Headers(init?.headers).get("authorization")?.replace("Bearer ", "");
+        return refused.has(token ?? "")
+          ? new Response("{}", { status: 401 })
+          : Response.json({ login: "eleven" });
+      }) as typeof fetch,
+    };
+    vi.stubGlobal("fetch", (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input instanceof Request ? input.url : input));
+      const body = input instanceof Request ? await input.clone().text() : String(init?.body ?? "");
+      if (url.pathname === "/login/oauth/access_token" && body.includes("refresh_token"))
+        return Response.json({
+          access_token: "ghu_fresh",
+          token_type: "bearer",
+          expires_in: 28_800,
+          refresh_token: "ghr_fresh",
+          refresh_token_expires_in: 15_811_200,
+        });
+      return gh.fetcher(input, init);
+    }) as typeof fetch);
+    const [person] = await db.select().from(schema.user);
+    const id = person?.id ?? "";
+    expect(await userTokenOf(auth, db, id, undefined, check)).toBe("ghu_fresh");
+    expect(checks).toBe(2);
+    expect(await userTokenOf(auth, db, id, undefined, check)).toBe("ghu_fresh");
+    expect(checks).toBe(2);
+    refused.add("ghu_fresh");
+    const later = Date.now() + 6 * 60_000;
+    vi.spyOn(Date, "now").mockReturnValue(later);
+    expect(await userTokenOf(auth, db, id, undefined, check)).toBeNull();
+    vi.restoreAllMocks();
+  });
+});

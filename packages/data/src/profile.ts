@@ -48,6 +48,7 @@ export type ProfileMonth = {
   contributions: number;
   prsMerged: number;
   prs?: { merged: number; open: number; closed: number };
+  kinds?: { commits: number; prs: number; reviews: number; issues: number; hidden: number };
 };
 
 export type Partner = {
@@ -99,8 +100,14 @@ export type Profile = {
   repositories: ProfileRepo[];
   partners: Partner[];
   prs: ProfilePr[];
-  read: { prs: number; prsTotal: number; requests: number; complete: boolean; clockAt?: number };
-  clock: { hours: number[]; sampled: number; week?: number[][] } | null;
+  read: {
+    prs: number;
+    prsTotal: number;
+    requests: number;
+    complete: boolean;
+    reviewed?: number;
+    since?: number;
+  };
   privateWork?: PrivateWork;
 };
 

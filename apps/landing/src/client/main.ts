@@ -1,7 +1,6 @@
 import { parseTarget } from "@commitscape/data/github";
-import { app, THEME_KEY } from "../env";
+import { app } from "../env";
 import { startAnalytics, track } from "./analytics";
-import type { Scene } from "./scene";
 
 const root = document.documentElement;
 const darkScheme = window.matchMedia("(prefers-color-scheme: dark)");
@@ -21,62 +20,6 @@ function dressCards(): void {
     const want = (dark ? img.dataset.dark : img.dataset.light) ?? img.src;
     if (img.getAttribute("src") !== want) img.src = want;
   });
-}
-
-function quiet(): void {
-  root.classList.add("no-transitions");
-  void root.offsetHeight;
-  requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove("no-transitions")));
-}
-
-function remember(mode: string): boolean {
-  try {
-    localStorage.setItem(THEME_KEY, mode);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function themeToggle(): void {
-  const button = document.querySelector<HTMLButtonElement>("[data-theme-toggle] button");
-  if (!button) return;
-  const label = () => {
-    const words = isDark() ? "Switch to the light theme" : "Switch to the dark theme";
-    button.setAttribute("aria-label", words);
-    button.title = words;
-  };
-  label();
-  button.addEventListener("click", () => {
-    quiet();
-    const next = isDark() ? "light" : "dark";
-    root.dataset.theme = next;
-    remember(next);
-    track("theme changed", { theme: next });
-    label();
-    dressCards();
-  });
-  darkScheme.addEventListener("change", () => {
-    quiet();
-    label();
-  });
-}
-
-function reveals(): void {
-  const items = document.querySelectorAll<HTMLElement>("[data-reveal]");
-  const shown = (el: Element) => el.setAttribute("data-shown", "");
-  if (!("IntersectionObserver" in window)) return items.forEach(shown);
-  const watch = new IntersectionObserver(
-    (entries) => {
-      for (const e of entries) {
-        if (!e.isIntersecting) continue;
-        shown(e.target);
-        watch.unobserve(e.target);
-      }
-    },
-    { threshold: 0.3, rootMargin: "0px 0px -10% 0px" },
-  );
-  items.forEach((el) => watch.observe(el));
 }
 
 function lookups(): void {
@@ -116,30 +59,16 @@ function lookups(): void {
   });
 }
 
-const builders = import.meta.glob<{ scene: Scene }>("./builders/*.ts");
-
-function scenes(): void {
-  const start = async (el: HTMLElement) => {
-    const load = builders[`./builders/${el.dataset.scene}.ts`];
-    if (!load) return;
-    const [{ gsap }, { runScene }, { scene }] = await Promise.all([
-      import("gsap"),
-      import("./scene"),
-      load(),
-    ]);
-    runScene(gsap, el, scene);
-  };
-  const near = new IntersectionObserver(
-    (entries) => {
-      for (const e of entries) {
-        if (!e.isIntersecting) continue;
-        near.unobserve(e.target);
-        void start(e.target as HTMLElement);
-      }
-    },
-    { rootMargin: "300px 0px" },
-  );
-  document.querySelectorAll<HTMLElement>("[data-scene]").forEach((el) => near.observe(el));
+function copies(): void {
+  document.querySelectorAll<HTMLButtonElement>("button[data-copy-text]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const text = button.dataset.copyText ?? "";
+      void navigator.clipboard?.writeText(text).then(() => {
+        track("install command copied", { how: "inline" });
+        button.setAttribute("aria-label", `Copied ${text}`);
+      });
+    });
+  });
 }
 
 function installPicker(): void {
@@ -193,10 +122,8 @@ function installPicker(): void {
 }
 
 dressCards();
-themeToggle();
-reveals();
 lookups();
-scenes();
+copies();
 installPicker();
 if ("requestIdleCallback" in window)
   window.requestIdleCallback(() => void startAnalytics(), { timeout: 2000 });

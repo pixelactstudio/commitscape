@@ -1,6 +1,6 @@
 import type { PullDecision, PullLabel, PullReviewState } from "@commitscape/data";
 
-export const PULLS_VERSION = 1;
+export const PULLS_VERSION = 2;
 
 const DECISIVE = new Set<PullReviewState>(["approved", "changes_requested", "dismissed"]);
 

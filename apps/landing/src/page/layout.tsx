@@ -1,69 +1,29 @@
 import type { ReactNode } from "react";
-import type { LucideIcon } from "lucide-react";
-import { ICON } from "@commitscape/ui/design";
-import { STAGGER } from "@commitscape/ui/motion/constants";
-import { Chip } from "@commitscape/ui/kit/primitives";
-import { Reveal } from "./Reveal";
 
-/** The page's frame: a centred column ruled on both sides that every band sits in. */
-export function Rails({ children }: { children: ReactNode }) {
-  return <div className="mx-auto max-w-(--page) border-line sm:border-x">{children}</div>;
-}
-
-/** One band of the page, ruled above, with a cross where the rule meets each side. */
-export function Band({
-  children,
-  className = "",
-  label,
-}: {
-  children: ReactNode;
-  className?: string;
-  label?: string;
-}) {
-  return (
-    <section aria-label={label} className={`band relative border-t border-line ${className}`}>
-      <span aria-hidden className="cross -start-[6px]" />
-      <span aria-hidden className="cross -end-[6px]" />
-      {children}
-    </section>
-  );
-}
-
-/** The small labelled chip above a section's title. */
-export function Kicker({ icon: Glyph, children }: { icon: LucideIcon; children: ReactNode }) {
-  return (
-    <Chip
-      icon={<Glyph size={ICON.xs} className="text-brand" aria-hidden />}
-      className="text-secondary!"
-    >
-      {children}
-    </Chip>
-  );
-}
-
-/** A section's centred heading that blurs into view: a small labelled chip, the title and a line of explanation. */
-export function Heading({
-  icon,
-  eyebrow,
+/** A section's head: a kicker in brand, the heading and one lead line. */
+export function SectionHead({
+  id,
+  kicker,
   title,
-  words,
+  lead,
 }: {
-  icon: LucideIcon;
-  eyebrow: string;
+  id?: string;
+  kicker: string;
   title: ReactNode;
-  words: string;
+  lead: ReactNode;
 }) {
   return (
-    <div className="mx-auto flex max-w-2xl flex-col items-center gap-4 px-5 text-center">
-      <Reveal blur={false} y={0}>
-        <Kicker icon={icon}>{eyebrow}</Kicker>
-      </Reveal>
-      <Reveal as="h2" delay={STAGGER.base} className="m-0 type-display">
+    <div className="flex max-w-180 flex-col gap-3">
+      <span className="t-small-m text-data">{kicker}</span>
+      <h2
+        id={id}
+        className="m-0 text-[30px] leading-[35px] font-semibold tracking-[-0.03em] text-ink sm:text-[40px] sm:leading-[46px]"
+      >
         {title}
-      </Reveal>
-      <Reveal as="p" delay={STAGGER.loose} className="m-0 max-w-xl type-lead">
-        {words}
-      </Reveal>
+      </h2>
+      <p className="m-0 text-[16px] leading-[25px] text-ink-2 sm:text-[17px] sm:leading-[27px]">
+        {lead}
+      </p>
     </div>
   );
 }

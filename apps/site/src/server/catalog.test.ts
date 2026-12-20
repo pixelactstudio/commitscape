@@ -91,6 +91,7 @@ describe("an answer as CSV", () => {
           "quiet",
           "islands",
           "folders",
+          "folder_coupling",
         ],
       },
     });

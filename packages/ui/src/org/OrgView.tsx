@@ -18,7 +18,8 @@ import { Button, MoreLink, Segmented } from "../sheet/controls";
 import { Cell, Columns, Col, Hero, Ledger, Rows, SecHead, Section, Th, Tr } from "../sheet/layout";
 import { Meter, Spark } from "../sheet/marks";
 import { SectionState, Skel, SkelBars, SkelLedger, SkelRows } from "../sheet/states";
-import { TimeColumns, type Bar } from "../sheet/chart";
+import { monthLabel, TimeColumns, type Bar } from "../sheet/chart";
+import { Tooltip } from "../charts/Tip";
 import { repoTone, type Mark } from "../sheet/tones";
 import { whoWorksWhere } from "./matrix";
 import {
@@ -259,6 +260,19 @@ function OrgHero({ org, span }: { org: Org; span: OrgSpan }) {
             to={last + 31 * DAY}
             height={198}
             label={`${measure === "commits" ? "Commits" : "People"} a month across ${label}`}
+            tip={(b) => (
+              <Tooltip
+                title={monthLabel(b.at, true)}
+                rows={split
+                  .map((x, i) => ({
+                    label: x.label,
+                    value: grouped(b.parts?.[i]?.value ?? 0),
+                    tone: x.tone,
+                  }))
+                  .filter((_, i) => (b.parts?.[i]?.value ?? 0) > 0)
+                  .slice(0, 5)}
+              />
+            )}
           />
         ) : (
           <SectionState
@@ -381,6 +395,7 @@ const WIDTH = {
   commits: 70,
   maint: 112,
   bus: 70,
+  elephant: 80,
   gap: 80,
   gone: 96,
   last: 72,
@@ -512,6 +527,15 @@ function Repositories({
               w={WIDTH.bus}
               num
               className="hidden md:flex"
+            />
+            <SortHead
+              label="Elephant"
+              sort="elephant"
+              order={order}
+              onOrder={onOrder}
+              w={WIDTH.elephant}
+              num
+              className="hidden xl:flex"
             />
             <Cell w={WIDTH.gap} num className="hidden xl:flex">
               Release gap
@@ -649,7 +673,11 @@ function RepoRow({
           <NameCell row={row} language={language} />
         </Cell>
         <Cell w={WIDTH.status} className="hidden sm:flex">
-          <Badge {...badge}>{statusWord}</Badge>
+          {status === "quiet" || status === "abandoned" ? (
+            <Badge {...badge}>{statusWord}</Badge>
+          ) : (
+            <span className="t-body text-ink-2">{statusWord}</span>
+          )}
         </Cell>
         <span className="hidden min-w-0 flex-1 truncate t-small text-ink-3 sm:block">
           {queued
@@ -677,7 +705,11 @@ function RepoRow({
         <NameCell row={row} language={language} />
       </Cell>
       <Cell w={WIDTH.status} className="hidden sm:flex">
-        <Badge {...badge}>{statusWord}</Badge>
+        {status === "quiet" || status === "abandoned" ? (
+          <Badge {...badge}>{statusWord}</Badge>
+        ) : (
+          <span className="t-body text-ink-2">{statusWord}</span>
+        )}
       </Cell>
       <Cell w={WIDTH.spark} className="hidden lg:flex">
         {months.length > 0 ? (
@@ -705,6 +737,9 @@ function RepoRow({
       </Cell>
       <Cell w={WIDTH.bus} num className="hidden t-body text-ink md:flex">
         {v.bus_factor === null ? <span className="text-ink-4">—</span> : grouped(v.bus_factor)}
+      </Cell>
+      <Cell w={WIDTH.elephant} num className="hidden t-body text-ink xl:flex">
+        {row.elephant === undefined ? <span className="text-ink-4">—</span> : grouped(row.elephant)}
       </Cell>
       <Cell w={WIDTH.gap} num className="hidden t-body text-ink-2 xl:flex">
         {gap === null ? <span className="text-ink-4">—</span> : duration(gap)}
@@ -807,6 +842,7 @@ function Maintainers({ org, viewer }: { org: Org; viewer: string | null }) {
                       name={k.name}
                       size={24}
                       you={you}
+                      href={k.login ? `/u/${encodeURIComponent(k.login)}` : undefined}
                       meta={k.repos.slice(0, 3).join(", ") + (k.repos.length > 3 ? ", …" : "")}
                     />
                   </Cell>
@@ -846,6 +882,15 @@ const FINDING_ICON: Record<FindingKind, ComponentType<LucideProps>> = {
   vulnerable: ShieldAlert,
   waiting_pulls: GitPullRequest,
   nobody_active: UserX,
+};
+
+const FINDING_TILE: Record<FindingKind, string> = {
+  holder_gone: "bg-presence-gone-bg text-presence-gone-ink",
+  holder_quiet: "bg-presence-quiet-bg text-presence-quiet-ink",
+  one_person: "bg-presence-quiet-bg text-presence-quiet-ink",
+  vulnerable: "bg-presence-gone-bg text-presence-gone-ink",
+  waiting_pulls: "bg-presence-quiet-bg text-presence-quiet-ink",
+  nobody_active: "bg-presence-gone-bg text-presence-gone-ink",
 };
 
 function WorthALook({
@@ -899,7 +944,12 @@ function WorthALook({
                 href={`/gh/${f.repo}?screen=${f.screen}`}
                 className="group flex w-full items-start gap-3 rounded-md py-3 text-inherit no-underline"
               >
-                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-sunken text-ink-3">
+                <span
+                  className={cx(
+                    "grid size-8 shrink-0 place-items-center rounded-lg",
+                    FINDING_TILE[f.kind],
+                  )}
+                >
                   <Icon size={16} strokeWidth={1.75} aria-hidden />
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col">

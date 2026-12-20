@@ -1,3 +1,5 @@
+import { EntityLink } from "../kit/link";
+import * as to from "../to";
 import { useCallback, useMemo, useState } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
@@ -15,6 +17,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
 import {
   pullOf,
+  releasePage,
   TOP_MAX,
   UNKNOWN_PERSON,
   type Activity,
@@ -27,9 +30,9 @@ import {
 } from "@commitscape/data";
 import { useLazyData, useSource } from "../data";
 import { useGitOptional } from "../git/source";
-import { grouped, many, WINDOW_WORDS, within } from "../format";
-import { NO_DRILL, type Route } from "../route";
-import { Avatar, Badge, cx, Signed, Swatch } from "../sheet/atoms";
+import { compact, grouped, many, WINDOW_WORDS, within } from "../format";
+import { focusOf, NO_DRILL, type Route } from "../route";
+import { Avatar, Badge, cx, Swatch } from "../sheet/atoms";
 import { Button, MoreLink, Segmented } from "../sheet/controls";
 import { FilterField, FilterSelect } from "../sheet/filters";
 import { RuleH } from "../sheet/layout";
@@ -49,6 +52,7 @@ import {
   type StreamItem,
   type Tag,
 } from "../commits/stream";
+import { ReleasedIn } from "../pulls/ReleasedIn";
 import { UNRELEASED } from "../releases/picker";
 import type { ScreenProps } from "./props";
 
@@ -85,12 +89,14 @@ export function Commits({ meta, route, params, go }: ScreenProps) {
     hour: route.hour,
     merges: route.merges === "out" ? 0 : undefined,
     mainline: route.branches === "all" ? undefined : 1,
-    under: route.under,
+    under: route.under ?? focusOf(route).folder,
     limit: PAGE,
   };
+  const release = route.tag ? { tag: route.tag, base: route.base } : null;
   const pages = useInfiniteQuery({
-    queryKey: ["commits", source.id, query],
-    queryFn: ({ pageParam }: { pageParam: string | undefined }) => source.commits(query, pageParam),
+    queryKey: ["commits", source.id, release ?? query],
+    queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
+      release ? releasePage(source, release, pageParam) : source.commits(query, pageParam),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last: CommitPage) => last.next ?? undefined,
     placeholderData: keepPreviousData,
@@ -157,8 +163,10 @@ export function Commits({ meta, route, params, go }: ScreenProps) {
     route.until !== undefined ||
     route.weekday !== undefined ||
     route.hour !== undefined ||
-    !!route.under;
-  const clear = () => go({ ...NO_DRILL, person: undefined, q: undefined }, true);
+    !!route.under ||
+    !!route.tag;
+  const clear = () =>
+    go({ ...NO_DRILL, person: undefined, q: undefined, tag: undefined, base: undefined }, true);
   const total = first?.total ?? rows.length;
   const today = Math.floor(meta.anchor / DAY);
   const unreleased = releases.data?.unreleased;
@@ -184,6 +192,22 @@ export function Commits({ meta, route, params, go }: ScreenProps) {
         aria-label="Commit List"
         className="flex w-full flex-col gap-3 px-4 pt-5 pb-8 sm:px-sheet-pad"
       >
+        {route.tag && (
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              trailing={X}
+              onClick={() => go({ tag: undefined, base: undefined }, true)}
+            >
+              {`Released in ${route.tag}${route.base ? ` since ${route.base}` : ""}`}
+            </Button>
+            {first && (
+              <span className="t-small text-ink-3">
+                {many(first.total ?? 0, "commit", "commits")}, Merge Commits left out
+              </span>
+            )}
+          </div>
+        )}
         <Toolbar
           route={route}
           go={go}
@@ -627,21 +651,21 @@ function Day({
   const what = `${group.cut ? `${grouped(group.rows.length)}+` : grouped(group.rows.length)} ${group.rows.length === 1 && !group.cut ? "commit" : "commits"}${solo ? "" : ` from ${many(group.people, "person", "people")}`}`;
   return (
     <div role="group" aria-label={`${words.title}, ${words.sub}`} className="flex flex-col gap-1">
-      <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 px-2">
-        <span className="flex items-baseline gap-2">
+      <div className="flex min-h-9 items-center gap-3 px-2">
+        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
           <h3 className="m-0 t-h2 text-ink">{words.title}</h3>
           <span className="t-body text-ink-3">{words.sub}</span>
         </span>
-        <span className="flex items-baseline gap-3">
-          <span className="t-small text-ink-3 tabular-nums">{what}</span>
-          {!group.cut && <Signed added={group.added} removed={group.removed} />}
-        </span>
+        <span className="shrink-0 t-small text-ink-3 tabular-nums">{what}</span>
+        <Lines added={group.cut ? null : group.added} removed={group.cut ? null : group.removed} />
+        <span aria-hidden className="hidden w-[58px] shrink-0 sm:block" />
       </div>
       <div className="flex flex-col">
-        {items.map((it) =>
+        {items.map((it, i) =>
           it.type === "row" ? (
             <Commit
               key={it.row.sha}
+              edge={edgeOf(i, items.length)}
               row={it.row}
               who={people[it.row.personId]}
               kind={kinds[it.row.kind]}
@@ -653,6 +677,7 @@ function Day({
           ) : (
             <ReleaseMarker
               key={`tag-${it.tag.name}`}
+              edge={edgeOf(i, items.length)}
               name={it.tag.name}
               time={clock(it.tag.time, group.rows[0]?.offset ?? 0)}
               step={it.tag.step ?? (it.tag.channel === "pre-release" ? "pre" : null)}
@@ -679,6 +704,25 @@ function Day({
   );
 }
 
+type Edge = "only" | "first" | "last" | "middle";
+
+const edgeOf = (i: number, n: number): Edge =>
+  n === 1 ? "only" : i === 0 ? "first" : i === n - 1 ? "last" : "middle";
+
+const RAIL: Record<Edge, string> = {
+  only: "hidden",
+  first: "top-[22px] bottom-0",
+  last: "top-0 h-[22px]",
+  middle: "inset-y-0",
+};
+
+const MARK_RAIL: Record<Edge, string> = {
+  only: "hidden",
+  first: "top-1/2 bottom-0",
+  last: "top-0 bottom-1/2",
+  middle: "inset-y-0",
+};
+
 const STEP_WORD: Record<string, string> = {
   major: "Major",
   minor: "Minor",
@@ -693,7 +737,9 @@ function ReleaseMarker({
   what,
   more = "Open the release",
   onOpen,
+  edge = "middle",
 }: {
+  edge?: Edge;
   name: string;
   time?: string;
   step?: string | null;
@@ -710,7 +756,10 @@ function ReleaseMarker({
         {!un && (
           <span
             aria-hidden
-            className="absolute inset-y-0 start-1/2 w-px -translate-x-1/2 bg-rule"
+            className={cx(
+              "absolute start-1/2 w-px -translate-x-1/2 bg-rule-strong",
+              MARK_RAIL[edge],
+            )}
           />
         )}
         <span className="relative grid place-items-center self-center">
@@ -739,7 +788,21 @@ function ReleaseMarker({
   );
 }
 
+function Lines({ added, removed }: { added: number | null; removed: number | null }) {
+  return (
+    <>
+      <span className="hidden w-12 shrink-0 items-center justify-end t-small text-add tabular-nums sm:flex">
+        {added !== null ? `+${compact(added)}` : null}
+      </span>
+      <span className="hidden w-12 shrink-0 items-center justify-end t-small text-remove tabular-nums sm:flex">
+        {removed !== null ? `−${compact(removed)}` : null}
+      </span>
+    </>
+  );
+}
+
 function Commit({
+  edge,
   row,
   who,
   kind,
@@ -748,6 +811,7 @@ function Commit({
   onPerson,
   onPull,
 }: {
+  edge: Edge;
   row: CommitRow;
   who: PersonRef | undefined;
   kind: string | undefined;
@@ -763,6 +827,7 @@ function Commit({
   const landed = landedDay(row);
   const short = row.sha.slice(0, 7);
   const bot = !!who?.login?.endsWith("[bot]");
+  const [seen, setSeen] = useState(false);
   const name =
     who && who.id !== UNKNOWN_PERSON
       ? bot
@@ -776,12 +841,20 @@ function Commit({
     </span>
   );
   return (
-    <div data-commit className="row-hover flex min-h-14 items-stretch gap-3 rounded-lg px-2">
+    <div
+      data-commit
+      className="row-hover flex min-h-14 items-stretch gap-3 rounded-lg px-2"
+      onPointerEnter={() => setSeen(true)}
+      onFocus={() => setSeen(true)}
+    >
       <span className="hidden w-9 shrink-0 pt-[11px] t-small text-ink-3 tabular-nums sm:block">
         {clock(row.landed, row.offset)}
       </span>
       <span className="relative flex w-3.5 shrink-0 justify-center">
-        <span aria-hidden className="absolute inset-y-0 start-1/2 w-px -translate-x-1/2 bg-rule" />
+        <span
+          aria-hidden
+          className={cx("absolute start-1/2 w-px -translate-x-1/2 bg-rule-strong", RAIL[edge])}
+        />
         <span
           className="relative mt-[15px] grid size-3.5 place-items-center bg-canvas"
           title={
@@ -829,6 +902,11 @@ function Commit({
             <span className="t-small-m text-ink-2">{k.label}</span>
           )}
           {row.scope && !row.merge && <span className="t-mono text-ink-3">{row.scope}</span>}
+          {row.mainline && !row.merge && (
+            <span className="t-small">
+              <ReleasedIn sha={row.sha} merged={seen} />
+            </span>
+          )}
           {written !== landed && (
             <span
               className="inline-flex items-center gap-1 t-small text-ink-3"
@@ -860,11 +938,11 @@ function Commit({
         </span>
       )}
       <span className="hidden w-12 shrink-0 items-center justify-end t-small text-ink-3 tabular-nums lg:flex">
-        {many(row.files, "file", "files")}
+        <EntityLink to={to.commit(row.sha)} title="Open this commit">
+          {many(row.files, "file", "files")}
+        </EntityLink>
       </span>
-      <span className="hidden w-[88px] shrink-0 items-center justify-end sm:flex">
-        {row.added !== null ? <Signed added={row.added} removed={row.removed} short /> : null}
-      </span>
+      <Lines added={row.added} removed={row.removed} />
       <span className="hidden w-[58px] shrink-0 items-center justify-end sm:flex">
         {link ? (
           <a

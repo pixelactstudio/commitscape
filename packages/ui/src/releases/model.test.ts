@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { ReleaseRow } from "@commitscape/data";
-import { buildUp, DAY, inSpan, listed, median, splitOf, stepOf, waitWords } from "./model";
+import { DAY, inSpan, listed, median, splitOf, stepOf, waitWords } from "./model";
 
 const tag = (name: string, time: number, extra: Partial<ReleaseRow> = {}): ReleaseRow => ({
   name,
@@ -65,22 +65,5 @@ describe("releases", () => {
     expect(median([])).toBeNull();
     expect(waitWords(1800)).toBe("1 hour");
     expect(waitWords(3 * DAY)).toBe("3 days");
-  });
-
-  it("builds a release up a day at a time from its base to its tag", () => {
-    const points = buildUp(
-      [
-        { day: 2 * DAY, kinds: [{ kind: "fixes", commits: 2 }] },
-        { day: 4 * DAY, kinds: [{ kind: "features", commits: 1 }] },
-      ],
-      ["features", "fixes"],
-      DAY + 100,
-      4 * DAY + 50,
-    );
-    expect(points.map((p) => p.total)).toEqual([0, 2, 2, 3]);
-    expect(points.at(-1)?.parts).toEqual([
-      { kind: "features", value: 1 },
-      { kind: "fixes", value: 2 },
-    ]);
   });
 });

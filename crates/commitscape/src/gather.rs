@@ -5,6 +5,7 @@ use clap::Args;
 use commitscape_core::Oid;
 use commitscape_forge::manifests::{self, Ecosystem};
 use commitscape_forge::registry::Registries;
+use commitscape_forge::signals::Listed;
 use commitscape_forge::{depfacts, osv};
 use commitscape_forge::{GitHub, GitHubClient, Remote};
 use commitscape_index::{GixRepo, RepoSource};
@@ -13,6 +14,10 @@ use commitscape_report::sections::deps::{
 };
 use commitscape_report::sections::owners_file::{self, OwnersFile};
 use commitscape_report::sections::responses::{self, IssueTimes, PullTimes, Responses};
+use commitscape_report::sections::signals::{
+    self, CommunityStandards, CountPoint, GrowthLine, PackageDependents, ScoreCheck, Scorecard,
+    SignalPart, Signals, StandardFile,
+};
 use serde_json::Value;
 
 #[derive(Args)]
@@ -381,6 +386,124 @@ pub fn dependencies(
     (Dependencies::of(&declared, &facts, now), asked_github)
 }
 
+fn line_of(g: commitscape_forge::signals::Growth) -> GrowthLine {
+    GrowthLine {
+        total: g.total,
+        listed: g.listed,
+        sampled: g.sampled,
+        points: g
+            .points
+            .into_iter()
+            .map(|(at, count)| CountPoint { at, count })
+            .collect(),
+    }
+}
+
+/// The Section `/api/signals?` of a repository on GitHub, null when it has none: its OpenSSF Scorecard result and how many packages depend on the packages it publishes (deps.dev), and with a GitHub token its community standards and its stars and forks over time. Each part not read says why.
+pub fn signals(
+    remote: Option<&Remote>,
+    github: Option<&GitHubClient>,
+    own: &BTreeSet<(String, String)>,
+    registries: &Registries,
+    now: i64,
+) -> Value {
+    use commitscape_forge::signals as outside;
+    let Some(remote) = remote else {
+        return Value::Null;
+    };
+    let mut s = Signals::of(now);
+    match outside::scorecard(registries, remote) {
+        Ok(Some(score)) => {
+            s.scorecard = Some(Scorecard {
+                date: score.date,
+                score: score.score,
+                commit: score.commit,
+                url: signals::scorecard_url(&remote.owner, &remote.name),
+                checks: score
+                    .checks
+                    .into_iter()
+                    .map(|c| ScoreCheck {
+                        name: c.name,
+                        score: c.score,
+                        reason: c.reason,
+                        url: c.url,
+                    })
+                    .collect(),
+            });
+        }
+        Ok(None) => s.lacks(
+            SignalPart::Scorecard,
+            "Not scored: OpenSSF Scorecard holds no result for this repository",
+        ),
+        Err(e) => s.lacks(
+            SignalPart::Scorecard,
+            format!("OpenSSF Scorecard could not be read: {e}"),
+        ),
+    }
+    let published: Vec<(Ecosystem, String)> = own
+        .iter()
+        .filter_map(|(eco, name)| Some((Ecosystem::of_word(eco)?, name.clone())))
+        .collect();
+    match outside::dependents(registries, remote, &published) {
+        Ok(found) => {
+            s.dependents = Some(
+                found
+                    .into_iter()
+                    .map(|u| PackageDependents {
+                        ecosystem: u.ecosystem.word().to_string(),
+                        name: u.name,
+                        version: u.version,
+                        direct: u.direct,
+                        indirect: u.indirect,
+                        total: u.total,
+                    })
+                    .collect(),
+            );
+        }
+        Err(why) => s.lacks(SignalPart::Dependents, why),
+    }
+    let Some(client) = github else {
+        for part in [SignalPart::Community, SignalPart::Stars, SignalPart::Forks] {
+            s.lacks(part, NO_TOKEN);
+        }
+        return serde_json::to_value(s).unwrap_or(Value::Null);
+    };
+    match outside::community(client, remote) {
+        Ok(health) => {
+            s.community = Some(CommunityStandards {
+                health: health.percentage,
+                files: health
+                    .files
+                    .into_iter()
+                    .map(|f| StandardFile {
+                        name: f.name.to_string(),
+                        found: f.found,
+                        url: f.url,
+                    })
+                    .collect(),
+            });
+        }
+        Err(why) => s.lacks(SignalPart::Community, why),
+    }
+    match outside::counts(client, remote) {
+        Ok((stars, forks)) => {
+            match outside::growth(client, remote, Listed::Stars, stars, now) {
+                Ok(g) => s.stars = Some(line_of(g)),
+                Err(why) => s.lacks(SignalPart::Stars, why),
+            }
+            match outside::growth(client, remote, Listed::Forks, forks, now) {
+                Ok(g) => s.forks = Some(line_of(g)),
+                Err(why) => s.lacks(SignalPart::Forks, why),
+            }
+        }
+        Err(why) => {
+            s.lacks(SignalPart::Stars, why.clone());
+            s.lacks(SignalPart::Forks, why);
+        }
+    }
+    serde_json::to_value(s).unwrap_or(Value::Null)
+}
+
 /// Every Gathered Section of a repository, with whether GitHub answered: `remote` names it on GitHub (else its default remote does), and `github` asks with a token. A Section nobody could ask is null.
 pub fn gathered(
     repo: &GixRepo,
@@ -389,11 +512,13 @@ pub fn gathered(
 ) -> Gathered {
     let (answer, asked) = responses(repo, remote, github);
     let files = manifest_files(repo);
-    let changes = crate::manifest_history::changes(repo, &own_names(&files), false);
+    let own = own_names(&files);
+    let changes = crate::manifest_history::changes(repo, &own, false);
+    let registries = Registries::new();
     let (deps, deps_asked) = dependencies(
         &files,
         changes,
-        Some(&Registries::new()),
+        Some(&registries),
         github.ok_or_else(|| NO_TOKEN.to_string()),
         crate::now(),
     );
@@ -411,6 +536,16 @@ pub fn gathered(
             (
                 owners_file::KEY.to_string(),
                 serde_json::to_value(owners_at_head(repo)).unwrap_or(Value::Null),
+            ),
+            (
+                signals::KEY.to_string(),
+                signals(
+                    remote.cloned().or_else(|| remote_of(repo)).as_ref(),
+                    github,
+                    &own,
+                    &registries,
+                    crate::now(),
+                ),
             ),
         ]),
         github: asked,

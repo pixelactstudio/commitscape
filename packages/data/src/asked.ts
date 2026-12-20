@@ -14,6 +14,7 @@ const ASKED = [
   "from",
   "to",
   "id",
+  "ids",
   "path",
   "base",
   "tag",
@@ -123,10 +124,15 @@ export function withoutList(params: Params): Params {
   return out;
 }
 
-/** A request's params with only those an answer depends on, so one question has one key. */
-export function askedOf(params: Params): Params {
+/** The answers a person Focus narrows: the only ones that read `person`. */
+export const PERSON_PATHS: readonly string[] = ["/api/activity"];
+
+/** A request's params with only those an answer depends on, so one question has one key; `person` only for an answer at a path that reads it. */
+export function askedOf(params: Params, path?: string): Params {
   const out: Params = {};
   for (const k of ASKED) if (given(params[k])) out[k] = params[k];
+  if (path !== undefined && PERSON_PATHS.includes(path) && given(params.person))
+    out.person = params.person;
   return out;
 }
 

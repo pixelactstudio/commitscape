@@ -44,7 +44,8 @@ pub struct RiskArgs {
     #[arg(long, value_enum, default_value = "lines")]
     rank: Ranking,
 
-    /// How many rows of each list to print in a table or Markdown.
+    /// How many rows of each list to print in a table or Markdown, and how
+    /// many Hotspots JSON holds.
     #[arg(long, default_value_t = 10)]
     top: usize,
 
@@ -436,7 +437,11 @@ pub fn run(args: RiskArgs) -> anyhow::Result<()> {
     let text = match chosen(args.format, args.json) {
         Format::Json => {
             let mut value = serde_json::to_value(&found)?;
-            lists::cut(risk::PATH, &mut value, &Ask::default(), false);
+            let ask = Ask {
+                top: Some(args.top.min(lists::TOP_MAX)),
+                ..Ask::default()
+            };
+            lists::cut(risk::PATH, &mut value, &ask, false);
             let mut s = serde_json::to_string_pretty(&value)?;
             s.push('\n');
             s

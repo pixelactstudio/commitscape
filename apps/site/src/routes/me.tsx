@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createFileRoute, useRouteContext, useRouter } from "@tanstack/react-router";
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -9,14 +9,14 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from "@ui-sdk/react/alert-dialog";
-import { CircleAlert, Copy, Globe, Lock, LogOut, Plus, Trash2 } from "lucide-react";
+import { CircleAlert, Copy, LibraryBig, LogOut, Plug, Plus, Trash2 } from "lucide-react";
 import { PRODUCT, type PrivateShow } from "@commitscape/data";
 import {
   Avatar,
-  Badge,
   Button,
   GitHubMark,
   Rows,
+  SectionState,
   Segmented,
   Skel,
   Toggle,
@@ -35,17 +35,18 @@ import { useToast } from "#/lib/toast";
 
 export const Route = createFileRoute("/me")({
   staticData: { frame: "you" },
-  loader: ({ context }) => {
+  loader: async ({ context }) => {
     void context.queryClient.prefetchQuery(dashboardQuery());
-    return Promise.all([
+    await Promise.all([
       context.queryClient
         .ensureQueryData(meQuery())
         .then((me) => (me ? context.queryClient.ensureQueryData(tokensQuery()) : null)),
       context.queryClient.ensureQueryData(choicesQuery()),
       context.queryClient.ensureQueryData(mySettingsQuery()),
-    ]);
+    ]).catch(() => undefined);
   },
   head: () => ({ meta: [{ title: `Settings · ${PRODUCT}` }] }),
+  pendingComponent: Me,
   component: Me,
 });
 
@@ -113,7 +114,7 @@ function Setting({
   children: ReactNode;
 }) {
   return (
-    <div className="flex w-full flex-col gap-2 py-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+    <div className="flex w-full flex-col gap-2 py-2.5 first:pt-0 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
       <div className="flex min-w-0 flex-col gap-0.5">
         <span className="t-body-m text-ink">{label}</span>
         {sub && <span className="t-small text-ink-3 text-pretty sm:max-w-[260px]">{sub}</span>}
@@ -137,7 +138,7 @@ function ListRow({
   right?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-[52px] w-full items-center gap-3 py-1.5">
+    <div className="flex w-full items-center gap-3 py-2.5 first:pt-0">
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
         {icon && <span className="flex shrink-0 text-ink-3">{icon}</span>}
         <div className="flex min-w-0 flex-col">
@@ -163,7 +164,10 @@ function Alert({ children }: { children: ReactNode }) {
 }
 
 function Me() {
-  const { data: mine } = useSuspenseQuery(meQuery());
+  const { user } = useRouteContext({ from: "__root__" });
+  const me = useQuery(meQuery());
+  const settings = useQuery(mySettingsQuery());
+  const choices = useQuery(choicesQuery());
   const router = useRouter();
   const queryClient = useQueryClient();
   const [done, setDone] = useState<string | null>(null);
@@ -177,6 +181,18 @@ function Me() {
     mutationFn: () => endSession(),
     onSuccess: () => after("Signed out."),
   });
+  const mine = me.data;
+  const failed = me.isError || settings.isError || choices.isError;
+  const ready = mine !== undefined && settings.data !== undefined && choices.data !== undefined;
+  const account =
+    mine?.user ??
+    (user && !done ? { login: user.login ?? null, name: user.name ?? null, avatar: null } : null);
+  const retry = () =>
+    void Promise.all([
+      me.isError && me.refetch(),
+      settings.isError && settings.refetch(),
+      choices.isError && choices.refetch(),
+    ]);
   return (
     <YouSpace title="Settings">
       <div className="flex w-full flex-col px-4 pt-3 pb-10 sm:px-sheet-pad">
@@ -189,31 +205,46 @@ function Me() {
               {done}
             </p>
           )}
-          {mine && (
-            <>
-              <Account
-                user={mine.user}
-                onSignOut={() => signOut.mutate()}
-                signingOut={signOut.isPending}
-              />
-              <Reading />
-              <Email />
-              <Privacy />
-              <Repositories
-                installations={mine.installations}
-                install={mine.install}
-                tokenLost={mine.tokenLost}
-              />
-              <Tokens />
-              <AnalyticsGroup />
-              <Danger
-                onDone={() =>
-                  void after(
-                    "Your data is deleted. Everything listed is gone, and you are signed out.",
-                  )
-                }
-              />
-            </>
+          {account && (
+            <Account
+              user={account}
+              joined={settings.data?.joined ?? null}
+              onSignOut={() => signOut.mutate()}
+              signingOut={signOut.isPending}
+            />
+          )}
+          {failed ? (
+            <SectionState
+              kind="error"
+              title="Your settings could not be loaded"
+              text="The Site could not reach its database just now. Your account and Sign out still work."
+              action={{ label: "Try again", onClick: retry }}
+              minHeight={360}
+            />
+          ) : !ready ? (
+            !done && <SettingsSkeleton />
+          ) : (
+            mine && (
+              <>
+                <Reading />
+                <Email />
+                <Privacy />
+                <Repositories
+                  installations={mine.installations}
+                  install={mine.install}
+                  tokenLost={mine.tokenLost}
+                />
+                <Tokens />
+                <AnalyticsGroup />
+                <Danger
+                  onDone={() =>
+                    void after(
+                      "Your data is deleted. Everything listed is gone, and you are signed out.",
+                    )
+                  }
+                />
+              </>
+            )
           )}
         </div>
       </div>
@@ -221,16 +252,63 @@ function Me() {
   );
 }
 
+const WAITING: [string, string, number][] = [
+  ["Reading", "How Reports open for you. Each Report still lets you change them.", 2],
+  ["Email", `What ${PRODUCT} may send you. Nothing else is sent.`, 2],
+  [
+    "Privacy",
+    "What other people can see of you, and whether you appear in their Versus and Standings.",
+    2,
+  ],
+  [
+    "Repositories",
+    "The GitHub App reads them for you. Pin up to six to keep them in the panel.",
+    2,
+  ],
+  ["Tokens", "For the command line and MCP clients. A token acts as you, read-only.", 2],
+  ["Analytics", `What ${PRODUCT} may record about how you use it.`, 1],
+];
+
+function SettingsSkeleton() {
+  return (
+    <div aria-busy className="flex flex-col">
+      {WAITING.map(([title, sub, n]) => (
+        <Group key={title} title={title} sub={sub}>
+          <Rows>
+            {Array.from({ length: n }, (_, i) => (
+              <div key={i} className="flex items-start justify-between gap-4 py-2.5 first:pt-0">
+                <div className="flex flex-col gap-2">
+                  <Skel w={150} h={12} />
+                  <Skel w={i === 0 ? 240 : 200} h={8} />
+                </div>
+                <Skel w={i === 0 ? 180 : 32} h={26} />
+              </div>
+            ))}
+          </Rows>
+        </Group>
+      ))}
+      <Group
+        title="Delete your account"
+        sub="Removes your account and what it keeps. Public Reports stay; they belong to their repositories."
+        last
+      >
+        <Skel w={150} h={26} />
+      </Group>
+    </div>
+  );
+}
+
 function Account({
   user,
+  joined,
   onSignOut,
   signingOut,
 }: {
   user: { login: string | null; name: string | null; avatar: string | null };
+  joined: number | null;
   onSignOut: () => void;
   signingOut: boolean;
 }) {
-  const { data: settings } = useSuspenseQuery(mySettingsQuery());
   const name = user.name ?? user.login ?? "Signed in";
   return (
     <Group
@@ -244,7 +322,7 @@ function Account({
           <span className="truncate t-body-m text-ink">{name}</span>
           <span className="truncate t-small text-ink-3">
             {user.login ? `@${user.login}` : "GitHub has not told us your username yet"}
-            {settings?.joined ? ` · signed in since ${day(settings.joined)}` : ""}
+            {joined ? ` · signed in since ${day(joined)}` : ""}
           </span>
         </div>
         <Button size="sm" icon={LogOut} onClick={onSignOut} disabled={signingOut}>
@@ -501,16 +579,14 @@ function Repositories({
   tokenLost: boolean;
 }) {
   const { data: dashboard } = useQuery(dashboardQuery());
-  const state = new Map((dashboard?.repositories ?? []).map((r) => [r.id, r]));
-  const repos = installations.flatMap((i) => i.repositories);
-  const SHOWN = 8;
-  const [all, setAll] = useState(false);
-  const shown = all ? repos : repos.slice(0, SHOWN);
+  const repos = installations.reduce((n, i) => n + i.repositories.length, 0);
+  const accounts = installations.length;
+  const pinned = dashboard?.repositories.filter((r) => r.pinned).length ?? 0;
   return (
     <Group
       id="repositories"
-      title="Connected Repositories"
-      sub={`Repositories you let ${PRODUCT} read, through its GitHub App. A private one’s Report is shown only to people who can see it on GitHub.`}
+      title="Repositories"
+      sub="The GitHub App reads them for you. Pin up to six to keep them in the panel."
     >
       {tokenLost && (
         <Alert>
@@ -518,63 +594,44 @@ function Repositories({
           to see them.
         </Alert>
       )}
-      {repos.length === 0 && !tokenLost && (
-        <p className="m-0 t-body text-ink-3">
-          None yet. Choose repositories in the GitHub App to see their Reports here.
-        </p>
-      )}
-      {repos.length > 0 && (
-        <Rows>
-          {shown.map((r) => {
-            const s = state.get(r.name.toLowerCase());
-            const [owner = "", name = r.name] = r.name.split("/");
-            const meta = s?.building
-              ? "Building now"
-              : s?.builtAt
-                ? `Built ${ago(s.builtAt)} · rebuilt on every push`
-                : r.description || "Not read yet: open it to start";
-            const badge = s?.building ? (
-              <Badge tone="brand">Building</Badge>
-            ) : s?.builtAt ? (
-              <Badge tone="active">Ready</Badge>
-            ) : (
-              <Badge outline>Not read yet</Badge>
-            );
-            return (
-              <a
-                key={r.name}
-                href={`/gh/${owner}/${name}`}
-                className="block rounded-md no-underline hover:bg-hover"
-              >
-                <ListRow
-                  icon={
-                    r.private ? <Lock size={14} aria-hidden /> : <Globe size={14} aria-hidden />
-                  }
-                  title={r.name}
-                  meta={meta}
-                  right={dashboard ? badge : <Skel w={48} h={20} />}
-                />
-              </a>
-            );
-          })}
-        </Rows>
-      )}
-      <div className="flex flex-wrap items-center gap-3 pt-1">
-        {install && (
-          <Button size="sm" icon={GitHubMark} href={install} external>
-            Choose repositories on GitHub
-          </Button>
-        )}
-        {repos.length > SHOWN && (
-          <button
-            type="button"
-            onClick={() => setAll((a) => !a)}
-            className="plain-button t-small-m text-ink-2 hover:text-ink"
-          >
-            {all ? "Show fewer" : `${repos.length - SHOWN} more`}
-          </button>
-        )}
-      </div>
+      <Rows>
+        <ListRow
+          icon={<LibraryBig size={14} aria-hidden />}
+          title={
+            accounts === 0
+              ? "No repositories yet"
+              : `${repos} ${repos === 1 ? "repository" : "repositories"} in ${accounts} ${accounts === 1 ? "account" : "accounts"}`
+          }
+          meta={
+            accounts === 0
+              ? "Choose repositories in the GitHub App to see their Reports."
+              : `${installations.map((i) => i.account).join(", ")}${pinned > 0 ? ` · ${pinned} pinned` : ""}`
+          }
+          right={
+            accounts > 0 && (
+              <Button size="sm" href="/repositories">
+                Open Repositories
+              </Button>
+            )
+          }
+        />
+        <ListRow
+          icon={<Plug size={14} aria-hidden />}
+          title={`The ${PRODUCT} GitHub App`}
+          meta={
+            accounts === 0
+              ? "Not installed yet · it reads, and never writes"
+              : `On ${accounts} ${accounts === 1 ? "account" : "accounts"} · it reads, and never writes`
+          }
+          right={
+            install && (
+              <Button size="sm" icon={GitHubMark} href={install} external>
+                {accounts === 0 ? "Install on GitHub" : "Manage on GitHub"}
+              </Button>
+            )
+          }
+        />
+      </Rows>
     </Group>
   );
 }

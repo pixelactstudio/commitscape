@@ -5,17 +5,20 @@ import {
   isGathering,
   type Affiliation,
   type Responses,
+  type Signals,
   type Vitals,
   type VitalsStatus,
 } from "@commitscape/data";
 import { dataQuery, GATHERING_POLL_MS, type Answer } from "../data";
 import { compact, grouped } from "../format";
-import { Language, Swatch, cx } from "../sheet/atoms";
+import { Language, Legend, Swatch, cx } from "../sheet/atoms";
 import { Segmented } from "../sheet/controls";
-import { GroupHead, Rows, SecHead, Section } from "../sheet/layout";
+import { Rows, SecHead, Section } from "../sheet/layout";
 import { Meter } from "../sheet/marks";
 import { SectionState, Skel } from "../sheet/states";
-import { niceMax, useChartWidth } from "../sheet/chart";
+import { useChartWidth } from "../sheet/chart";
+import { useChartTip } from "../charts/tip";
+import { Tooltip } from "../charts/Tip";
 import { fill, ink, type Mark, type Tone } from "../sheet/tones";
 import {
   absentOf,
@@ -27,12 +30,14 @@ import {
   isReading,
   measuresOf,
   RESPONSES,
+  SIGNALS,
   statusOf,
   VITALS,
   type Cell,
   type Column,
   type CompareEntry,
   type Measure,
+  type MeasureGroup,
 } from "./model";
 
 export type CompareSpan = "30d" | "90d" | "1y" | "all";
@@ -55,8 +60,6 @@ function tonesOf(names: string[]): Tone[] {
   return names.map((_, i) => COLUMN_TONES[i % COLUMN_TONES.length] ?? "violet");
 }
 
-const faded = (tone: Tone) => `color-mix(in srgb, var(--cat-${tone}) 32%, transparent)`;
-
 function grid(n: number): CSSProperties {
   return {
     gridTemplateColumns: `minmax(150px, 200px) repeat(${n}, minmax(190px, 1fr))`,
@@ -64,76 +67,224 @@ function grid(n: number): CSSProperties {
   };
 }
 
-function Months({
-  vitals,
-  tone,
-  solid,
+function bounds(values: readonly number[]): { lo: number; hi: number; ticks: number[] } {
+  const shown = values.filter((v) => v > 0);
+  const lo = shown.length ? 10 ** Math.floor(Math.log10(Math.min(...shown))) : 1;
+  const hi = Math.max(lo * 10, 10 ** Math.ceil(Math.log10(Math.max(1, ...shown))));
+  const ticks: number[] = [];
+  for (let d = lo; d < hi; d *= 10) ticks.push(d, d * 3);
+  ticks.push(hi);
+  return { lo, hi, ticks: ticks.filter((t) => t <= hi) };
+}
+
+/** Commits or people a month for every repository on one log scale, a line each in its colour that ends at the last whole month; the month so far is a hollow point, and each line is named at its end. */
+function MonthLines({
+  entries,
+  columns,
+  tones,
   measure,
-  name,
+  solid,
 }: {
-  vitals: Vitals;
-  tone: Tone;
-  solid: number;
+  entries: CompareEntry[];
+  columns: Column[];
+  tones: Tone[];
   measure: "commits" | "people";
-  name: string;
+  solid: number;
 }) {
-  const [ref, width] = useChartWidth<HTMLDivElement>(269);
-  const months = vitals.months.slice(-24);
-  const H = 92;
-  const top = 14;
-  const bottom = H - 18;
-  const max = Math.max(1, ...months.map((m) => m[measure]));
-  const scale = niceMax(max, 1).top;
-  const step = width / Math.max(1, months.length);
-  const bw = Math.max(1.5, step - 2.5);
+  const [ref, width] = useChartWidth<HTMLDivElement>(900);
+  const series = columns.map((c) =>
+    c.vitals.state === "ok" ? c.vitals.data.months.slice(-24) : null,
+  );
+  const n = Math.max(0, ...series.map((s) => s?.length ?? 0));
+  const base = series.find((s) => s && s.length === n) ?? [];
+  const { lo, hi, ticks } = bounds(series.flatMap((s) => (s ?? []).map((m) => m[measure])));
+  const H = 232;
+  const top = 12;
+  const bottom = H - 26;
+  const gx = 40;
+  const right = 132;
+  const step = (width - gx - right) / Math.max(1, n - 1);
+  const xOf = (i: number) => gx + i * step;
+  const y = (v: number) =>
+    bottom -
+    ((Math.log10(Math.max(v, lo)) - Math.log10(lo)) / (Math.log10(hi) - Math.log10(lo))) *
+      (bottom - top);
+  const at = (s: readonly Vitals["months"][number][], i: number) => s[i - (n - s.length)];
+  const label = (start: number, year = false) => {
+    const d = new Date(start * 1000);
+    return `${MONTHS[d.getUTCMonth()]}${year ? ` ${d.getUTCFullYear()}` : ""}`;
+  };
+  const tip = useChartTip(n, (i) => {
+    const m = base[i];
+    if (!m) return null;
+    return (
+      <Tooltip
+        title={`${label(m.start, true)}${i === n - 1 ? ", so far" : ""}`}
+        rows={series.flatMap((s, k) => {
+          const v = s ? at(s, i) : undefined;
+          return v
+            ? [
+                {
+                  label: entries[k]?.name ?? "",
+                  value: grouped(v[measure]),
+                  colour: fill(tones[k] ?? "violet"),
+                  shape: i === n - 1 ? ("hollow" as const) : ("line" as const),
+                },
+              ]
+            : [];
+        })}
+      />
+    );
+  });
+  const ends = series
+    .map((s, k) => {
+      const last = s?.at(-2);
+      return s && last ? { k, v: last[measure], y: y(last[measure]), start: last.start } : null;
+    })
+    .filter((e) => e !== null)
+    .sort((p, q) => p.y - q.y);
+  for (let i = 1; i < ends.length; i++) {
+    const prev = ends[i - 1];
+    const cur = ends[i];
+    if (prev && cur && cur.y - prev.y < 16) cur.y = prev.y + 16;
+  }
+  const from = Math.max(0, n - solid);
+  if (n < 2) return <Skel h={H} />;
   return (
     <div ref={ref} className="w-full">
       <svg
         width={width}
         height={H}
-        role="img"
-        aria-label={`${measure === "commits" ? "Commits" : "People"} a month, ${name}`}
-        className="block overflow-visible"
+        role="group"
+        aria-label={`${measure === "commits" ? "Commits" : "People"} a month for each repository, on a log scale. Use the arrow keys to read each month.`}
+        className="focus-ring block overflow-visible rounded-sm"
+        {...tip.chart}
       >
-        <line x1={0} x2={width} y1={top} y2={top} stroke="var(--chart-grid)" />
-        <line x1={0} x2={width} y1={bottom} y2={bottom} stroke="var(--chart-axis)" />
-        <text x={width} y={top - 4} textAnchor="end" className="t-tick" fill="var(--chart-tick)">
-          {compact(scale)} a month
-        </text>
-        {months.map((m, i) => {
-          const h = (Math.min(m[measure], scale) / scale) * (bottom - top);
-          const on = i >= months.length - solid;
-          return h > 0 ? (
+        {solid < n && (
+          <>
             <rect
-              key={m.start}
-              x={i * step + 1.25}
-              y={bottom - h}
-              width={bw}
-              height={h}
-              rx={Math.min(2, bw / 3)}
-              fill={on ? fill(tone) : faded(tone)}
+              x={xOf(from) - step / 2}
+              y={top - 6}
+              width={xOf(n - 1) - xOf(from) + step}
+              height={bottom - top + 6}
+              rx={4}
+              fill="var(--brand-50)"
             />
-          ) : null;
-        })}
-        {months.map((m, i) => {
+            <text
+              x={xOf(n - 1) + step / 2 - 6}
+              y={top + 6}
+              textAnchor="end"
+              className="t-tick"
+              fontWeight={500}
+              fill="var(--brand-600)"
+            >
+              The Window
+            </text>
+          </>
+        )}
+        {ticks.map((t) => (
+          <g key={t}>
+            <line
+              x1={gx}
+              x2={xOf(n - 1)}
+              y1={y(t)}
+              y2={y(t)}
+              stroke={t === lo ? "var(--chart-axis)" : "var(--chart-grid)"}
+            />
+            <text
+              x={gx - 8}
+              y={y(t) + 3.5}
+              textAnchor="end"
+              className="t-tick"
+              fill="var(--chart-tick)"
+            >
+              {compact(t)}
+            </text>
+          </g>
+        ))}
+        {tip.at !== null && (
+          <rect
+            x={xOf(tip.at) - step / 2}
+            y={top - 6}
+            width={step}
+            height={bottom - top + 6}
+            rx={2}
+            fill="var(--color-bg-hover)"
+          />
+        )}
+        {base.map((m, i) => {
           const d = new Date(m.start * 1000);
-          if (d.getUTCMonth() !== 0 && i !== 0) return null;
-          if (i === 0 && d.getUTCMonth() !== 0 && months.length > 6) return null;
+          if (d.getUTCMonth() % 3 !== 0) return null;
           return (
-            <g key={`t${m.start}`}>
-              <line
-                x1={i * step}
-                x2={i * step}
-                y1={bottom}
-                y2={bottom + 4}
-                stroke="var(--chart-axis)"
+            <text
+              key={m.start}
+              x={xOf(i)}
+              y={bottom + 16}
+              textAnchor="middle"
+              className="t-tick"
+              fill="var(--chart-tick)"
+            >
+              {label(m.start, d.getUTCMonth() === 0)}
+            </text>
+          );
+        })}
+        {series.map((s, k) => {
+          if (!s || s.length < 2) return null;
+          const colour = fill(tones[k] ?? "violet");
+          const whole = s.slice(0, -1);
+          const off = n - s.length;
+          const last = s.at(-1);
+          return (
+            <g key={entries[k]?.name ?? k}>
+              <polyline
+                points={whole.map((m, i) => `${xOf(off + i)},${y(m[measure])}`).join(" ")}
+                fill="none"
+                stroke={colour}
+                strokeWidth={1.75}
+                strokeLinejoin="round"
               />
-              <text x={i * step + 3} y={bottom + 14} className="t-tick" fill="var(--chart-tick)">
-                {`${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`}
-              </text>
+              {whole.length > 0 && (
+                <circle
+                  cx={xOf(n - 2)}
+                  cy={y(whole.at(-1)?.[measure] ?? 0)}
+                  r={2.5}
+                  fill={colour}
+                />
+              )}
+              {last && (
+                <circle
+                  cx={xOf(n - 1)}
+                  cy={y(last[measure])}
+                  r={3}
+                  fill="var(--color-canvas)"
+                  stroke={colour}
+                  strokeWidth={1.5}
+                />
+              )}
             </g>
           );
         })}
+        {ends.map((e) => (
+          <text key={e.k} x={xOf(n - 1) + 14} y={e.y + 4} className="t-small">
+            <tspan fontWeight={600} fill="var(--color-text-primary)">
+              {(entries[e.k]?.name ?? "").split("/").pop()}
+            </tspan>
+            <tspan dx={6} fill="var(--chart-tick)">
+              {`${compact(e.v)} in ${label(e.start)}`}
+            </tspan>
+          </text>
+        ))}
+        {base.map((m, i) => (
+          <rect
+            key={`h${m.start}`}
+            x={xOf(i) - step / 2}
+            y={top - 6}
+            width={step}
+            height={bottom - top + 6}
+            fill="transparent"
+            {...tip.mark(i)}
+          />
+        ))}
       </svg>
     </div>
   );
@@ -221,29 +372,22 @@ function Head({
           )}
         </div>
       </div>
-      {column.absent ? (
-        <div className="flex h-[92px] items-center rounded-md bg-sunken px-3 t-small text-ink-3">
-          {column.absent}
-        </div>
-      ) : vitals ? (
-        <Months vitals={vitals} tone={tone} solid={solid} measure={measure} name={entry.name} />
-      ) : column.vitals.state === "loading" ? (
-        <Skel h={92} />
-      ) : (
-        <div className="flex h-[92px] items-center rounded-md bg-sunken px-3 t-small text-ink-3">
-          {column.reading ? "Reading it…" : "Not in this Report"}
-        </div>
-      )}
       <div className="flex items-baseline gap-1.5">
-        {figure !== null ? (
+        {column.absent ? (
+          <span className="t-small text-ink-3">{column.absent}</span>
+        ) : figure !== null ? (
           <>
             <span className="t-figure-l tabular-nums" style={{ color: fill(tone) }}>
               {grouped(figure)}
             </span>
             <span className="t-small text-ink-3">{words}</span>
           </>
-        ) : (
+        ) : column.vitals.state === "loading" ? (
           <Skel w={120} h={24} />
+        ) : (
+          <span className="t-small text-ink-3">
+            {column.reading ? "Reading it…" : "Not in this Report"}
+          </span>
         )}
       </div>
     </div>
@@ -264,28 +408,24 @@ function CellView({
   if (cell.kind === "loading") return <Skel w={96} h={14} />;
   if (cell.kind === "note") return <span className="t-small text-ink-3">{cell.words}</span>;
   const share = fillOf(measure, i);
+  const values = measure.cells.filter((c) => c.kind === "value" && c.n !== null);
   const most =
     measure.flag === "gone" &&
     cell.n !== null &&
-    cell.n ===
-      Math.max(...measure.cells.map((c) => (c.kind === "value" && c.n !== null ? c.n : -1))) &&
-    measure.cells.filter((c) => c.kind === "value" && c.n !== null).length > 1;
+    values.length > 1 &&
+    cell.n === Math.max(...values.map((c) => (c.kind === "value" && c.n !== null ? c.n : -1)));
   return (
-    <span className="flex min-w-0 items-center gap-3">
-      <span
-        className={cx(
-          "flex min-w-0 items-baseline gap-1.5",
-          share !== null ? "w-[118px] shrink-0" : "",
-        )}
-      >
+    <span className="flex min-w-0 items-center gap-2.5">
+      {share !== null && (
+        <Meter value={share} tone={most ? "gone" : tone} width={120} className="shrink-0" />
+      )}
+      <span className="flex min-w-0 items-baseline gap-1.5">
         <span
           className={cx(
             "truncate tabular-nums",
             cell.n === null && share === null && cell.text === "–"
               ? "t-body text-ink-4"
-              : share !== null
-                ? "t-body-m text-ink"
-                : "t-body text-ink",
+              : "t-body text-ink",
             most && "text-presence-gone-ink",
           )}
         >
@@ -293,10 +433,155 @@ function CellView({
         </span>
         {cell.aux && <span className="truncate t-small text-ink-3">{cell.aux}</span>}
       </span>
-      {share !== null && (
-        <Meter value={share} tone={most ? "gone" : tone} className="min-w-10 flex-1" />
-      )}
     </span>
+  );
+}
+
+function RepoName({ name, tone }: { name: string; tone: Tone }) {
+  const cut = name.indexOf("/");
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <Swatch tone={tone} />
+      <span className="min-w-0 truncate t-body">
+        {cut >= 0 && <span className="text-ink-3">{name.slice(0, cut)} / </span>}
+        <span className="text-ink">{cut >= 0 ? name.slice(cut + 1) : name}</span>
+      </span>
+    </span>
+  );
+}
+
+function tableGrid(n: number): CSSProperties {
+  return {
+    gridTemplateColumns: `minmax(150px, 190px) repeat(${n}, minmax(170px, 1fr))`,
+    columnGap: 24,
+  };
+}
+
+/** One group of measures as a small table: a row for each repository, a column for each measure, each value beside a bar against the row's largest or 100%. */
+function GroupTable({
+  group,
+  entries,
+  tones,
+}: {
+  group: MeasureGroup;
+  entries: CompareEntry[];
+  tones: Tone[];
+}) {
+  const style = tableGrid(group.measures.length);
+  return (
+    <div role="table" aria-label={group.title} className="flex flex-col">
+      <div role="row" className="grid h-7 items-center px-2 t-th text-ink-3" style={style}>
+        <span role="columnheader">Repository</span>
+        {group.measures.map((m) => (
+          <span key={m.key} role="columnheader" title={m.about} className="truncate">
+            {m.label}
+          </span>
+        ))}
+      </div>
+      <Rows className="border-t border-rule">
+        {entries.map((e, i) => (
+          <div
+            key={e.name}
+            role="row"
+            className="grid min-h-[37px] items-center px-2 py-1"
+            style={style}
+          >
+            <span role="rowheader" className="min-w-0">
+              <RepoName name={e.name} tone={tones[i] ?? "violet"} />
+            </span>
+            {group.measures.map((m) => (
+              <span key={m.key} role="cell" className="min-w-0">
+                <CellView
+                  cell={m.cells[i] ?? { kind: "loading" }}
+                  measure={m}
+                  i={i}
+                  tone={tones[i] ?? "violet"}
+                />
+              </span>
+            ))}
+          </div>
+        ))}
+      </Rows>
+    </div>
+  );
+}
+
+const HELD = [
+  { key: "active", label: "Active", tone: "active", pale: true },
+  { key: "quiet", label: "Quiet", tone: "quiet", pale: false },
+  { key: "gone", label: "Gone", tone: "gone", pale: false },
+  { key: "nobody", label: "Nobody", tone: "nobody", pale: false },
+] as const;
+
+/** Each repository's code lines by their main owner's Presence, one bar each: Active a pale tint with dark text, Quiet and Gone saturated, Nobody left empty. */
+function WhoHoldsIt({
+  entries,
+  columns,
+  tones,
+}: {
+  entries: CompareEntry[];
+  columns: Column[];
+  tones: Tone[];
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="m-0 t-body-m text-ink">Who holds it</h3>
+        <Legend
+          items={HELD.map((h) => ({
+            label: h.label,
+            colour: h.pale ? "var(--color-presence-active-bg)" : undefined,
+            tone: h.pale ? undefined : h.tone,
+          }))}
+        />
+      </div>
+      {entries.map((e, i) => {
+        const c = columns[i];
+        const k = c?.vitals.state === "ok" ? c.vitals.data.knowledge : null;
+        return (
+          <div key={e.name} className="grid items-center gap-x-6" style={tableGrid(1)}>
+            <span className="flex min-w-0 items-center gap-2">
+              <span
+                aria-hidden
+                className="h-4 w-[3px] shrink-0 rounded-full"
+                style={{ background: fill(tones[i] ?? "violet") }}
+              />
+              <span className="truncate t-body text-ink">{e.name}</span>
+            </span>
+            {!k ? (
+              <Skel h={22} />
+            ) : k.lines === 0 ? (
+              <span className="t-small text-ink-3">No code lines at HEAD</span>
+            ) : (
+              <span
+                role="img"
+                aria-label={`${e.name}: ${HELD.map((h) => `${h.label} ${Math.round((k[h.key] * 100) / k.lines)}%`).join(", ")}`}
+                className="flex h-[22px] w-full gap-0.5 overflow-hidden rounded-[4px] bg-sunken"
+              >
+                {HELD.map((h) => {
+                  const part = k[h.key] / k.lines;
+                  if (h.key === "nobody" || part <= 0) return null;
+                  const pct = Math.round(part * 100);
+                  return (
+                    <span
+                      key={h.key}
+                      className="flex h-full items-center px-2 t-micro font-medium tabular-nums"
+                      style={{
+                        width: `${part * 100}%`,
+                        background: h.pale ? "var(--color-presence-active-bg)" : fill(h.tone),
+                        color: h.pale ? "var(--color-presence-active-ink)" : "white",
+                      }}
+                    >
+                      {pct >= 6 ? `${pct}%` : ""}
+                    </span>
+                  );
+                })}
+              </span>
+            )}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -316,20 +601,38 @@ export function CompareView({
     queries: asked.map(({ source, path }) => ({
       ...dataQuery<unknown>(source, path, {}),
       refetchInterval:
-        path === RESPONSES
+        path === RESPONSES || path === SIGNALS
           ? (q: { state: { data?: Answer<unknown> } }) =>
               isGathering(q.state.data?.data) ? GATHERING_POLL_MS : false
           : false,
     })),
   });
+  const cycles = useQueries({
+    queries: entries.map((e) => ({
+      queryKey: ["compare-cycle", e.name],
+      queryFn: () => (e.cycle ? e.cycle() : Promise.reject(new Error("Not kept."))),
+      enabled: !!e.cycle,
+      staleTime: 5 * 60_000,
+      retry: 1,
+    })),
+  });
   let at = 0;
-  const columns = entries.map((e): Column => {
+  const columns = entries.map((e, i): Column => {
+    const cycle = cycles[i];
+    const pulled: Column["cycle"] = !e.cycle
+      ? undefined
+      : cycle?.data
+        ? { state: "ok", data: cycle.data }
+        : cycle?.error
+          ? { state: "error", error: cycle.error.message }
+          : { state: "loading" };
     if (!e.source)
       return {
         absent: absentOf(e.lookup),
         vitals: { state: "loading" },
         affiliation: { state: "loading" },
         responses: { state: "loading" },
+        cycle: pulled,
       };
     const found: Record<string, Answer<unknown> | undefined> = {};
     for (const path of COMPARED) found[path] = results[at++]?.data;
@@ -339,6 +642,8 @@ export function CompareView({
       vitals: gotOf(found[VITALS] as Answer<Vitals> | undefined),
       affiliation: gotOf(found[AFFILIATION] as Answer<Affiliation> | undefined),
       responses: gotOf(found[RESPONSES] as Answer<Responses> | undefined),
+      cycle: pulled,
+      signals: gotOf(found[SIGNALS] as Answer<Signals> | undefined),
     };
   });
   const tones = useMemo(() => tonesOf(entries.map((e) => e.name)), [entries]);
@@ -348,24 +653,21 @@ export function CompareView({
   const min = 200 + n * 214;
   if (n === 0)
     return <SectionState title="Nothing to compare" text="Add two to four repositories." />;
+  const sub = (title: string) =>
+    title === "Is it kept?"
+      ? "Who works on each one, and how many it leans on."
+      : title === "Who holds the code"
+        ? "How much there is, how old it is, and who holds it."
+        : title === "How it ships"
+          ? "Releases in a year, how far apart, and how long since the last."
+          : "Issues and pull requests, from GitHub.";
+  const last = groups.length - 1;
+  const current = columns
+    .map((c) => (c.vitals.state === "ok" ? c.vitals.data.months.at(-1)?.start : undefined))
+    .find((t) => t !== undefined);
   return (
     <>
       <Section className="lg:flex-col! lg:gap-5!" label="Side by side">
-        <SecHead
-          title="Side by side"
-          sub="The same measures for each repository, counted the same way. None is combined into a score."
-          right={
-            <Segmented
-              label="Measure"
-              value={measure}
-              onChange={setMeasure}
-              options={[
-                { value: "commits", label: "Commits" },
-                { value: "people", label: "People" },
-              ]}
-            />
-          }
-        />
         <div
           className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0"
           role="region"
@@ -373,7 +675,10 @@ export function CompareView({
           tabIndex={0}
         >
           <div className="grid px-2" style={{ ...grid(n), minWidth: min }}>
-            <p className="m-0 pt-1.5 pe-2 t-small text-ink-3 text-pretty">{`${measure === "commits" ? "Commits" : "People"} a month over 24 months, each on its own scale. The Window is the solid part.`}</p>
+            <SecHead
+              title="Side by side"
+              sub="The same measures, counted the same way. Each repository keeps its colour."
+            />
             {entries.map((e, i) => (
               <Head
                 key={e.name}
@@ -388,49 +693,67 @@ export function CompareView({
           </div>
         </div>
       </Section>
-      <Section last className="lg:flex-col! lg:gap-5!" label="Measure by measure">
-        <div
-          className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0"
-          role="region"
-          aria-label="Measure by measure"
-          tabIndex={0}
-        >
-          <div className="flex flex-col gap-5" style={{ minWidth: min }}>
-            {groups.map((g) => (
-              <div key={g.title} className="flex flex-col">
-                <GroupHead>{g.title}</GroupHead>
-                <Rows>
-                  {g.measures.map((m) => (
-                    <div
-                      key={m.key}
-                      className="grid min-h-10 items-center px-2 py-1.5"
-                      style={grid(n)}
-                    >
-                      <span className="t-body text-ink-2" title={m.about}>
-                        {m.label}
-                      </span>
-                      {m.cells.map((c, i) => (
-                        <CellView
-                          key={entries[i]?.name ?? i}
-                          cell={c}
-                          measure={m}
-                          i={i}
-                          tone={tones[i] ?? "violet"}
-                        />
-                      ))}
-                    </div>
-                  ))}
-                </Rows>
-              </div>
-            ))}
+      <Section className="lg:flex-col! lg:gap-5!" label="Commits a month">
+        <SecHead
+          title={measure === "commits" ? "Commits a month" : "People a month"}
+          sub={`The last 24 months on one scale that grows tenfold at each step, so a small repository's rhythm shows beside a large one.${current ? ` ${MONTHS[new Date(current * 1000).getUTCMonth()]} so far is a hollow point.` : ""}`}
+          right={
+            <Segmented
+              label="Measure"
+              value={measure}
+              onChange={setMeasure}
+              options={[
+                { value: "commits", label: "Commits" },
+                { value: "people", label: "People" },
+              ]}
+            />
+          }
+        />
+        <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+          <div style={{ minWidth: 640 }}>
+            <MonthLines
+              entries={entries}
+              columns={columns}
+              tones={tones}
+              measure={measure}
+              solid={solid}
+            />
           </div>
         </div>
-        <p className="m-0 flex items-center gap-2 px-2 t-small text-ink-3">
-          <Info size={14} aria-hidden className="shrink-0" />
-          Bars compare a row across the repositories: against the largest of the row, or against
-          100% for shares.
-        </p>
       </Section>
+      {groups.map((g, gi) => (
+        <Section
+          key={g.title}
+          last={gi === last}
+          className="lg:flex-col! lg:gap-5!"
+          label={g.title}
+        >
+          <SecHead title={g.title} sub={sub(g.title)} />
+          <div
+            className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0"
+            role="region"
+            aria-label={g.title}
+            tabIndex={0}
+          >
+            <div
+              className="flex flex-col gap-6"
+              style={{ minWidth: 200 + g.measures.length * 194 }}
+            >
+              <GroupTable group={g} entries={entries} tones={tones} />
+              {g.title === "Who holds the code" && (
+                <WhoHoldsIt entries={entries} columns={columns} tones={tones} />
+              )}
+            </div>
+          </div>
+          {gi === last && (
+            <p className="m-0 flex items-center gap-2 px-2 t-small text-ink-3">
+              <Info size={14} aria-hidden className="shrink-0" />
+              Bars compare a column across the repositories: against the largest of the column, or
+              against 100% for shares.
+            </p>
+          )}
+        </Section>
+      ))}
     </>
   );
 }

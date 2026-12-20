@@ -50,9 +50,9 @@ export type WindowBasis = { commits: number, people: number, wider: string | nul
 
 export type Presence = "active" | "quiet" | "gone";
 
-export type PersonRow = { person: PersonRef, commits: number, active_days: number, first: number, last: number, lines_added: number | null, lines_removed: number | null, areas: number, identities: number, state: Presence | null, last_commit: number | null, bulk: number, };
+export type PersonRow = { person: PersonRef, commits: number, co_authored: number, active_days: number, first: number, last: number, lines_added: number | null, lines_removed: number | null, areas: number, identities: number, state: Presence | null, last_commit: number | null, bulk: number, };
 
-export type Person = { person: PersonRef, email: string, state: Presence, last_commit: number | null, row: PersonRow | null, addresses: Array<Address>, traits: Array<string>, mailmap: string, first_day: number, days: Array<number>, week: Array<Array<number>>, longest_streak: number | null, work: Array<PathCount>, areas: Array<Area>, lists: { [key in string]: ListPage }, kinds: Array<KindCount>, roles: Array<RoleCount>, offset: number | null, habits: Array<Habit>, };
+export type Person = { person: PersonRef, email: string, state: Presence, last_commit: number | null, row: PersonRow | null, co_authored: number, addresses: Array<Address>, traits: Array<string>, mailmap: string, first_day: number, days: Array<number>, longest_streak: number | null, work: Array<PathCount>, areas: Array<Area>, lists: { [key in string]: ListPage }, kinds: Array<KindCount>, roles: Array<RoleCount>, habits: Array<Habit>, works_with: Array<WorkedWith>, };
 
 export type Address = { email: string, commits: number, };
 
@@ -98,7 +98,7 @@ export type ActivityTrend = { commits: number, commits_before: number, people: n
 
 export type MonthCount = { start: number, commits: number, people: number, };
 
-export type Affiliation = { since: number, commits: number, domains: Array<DomainShare>, other_commits: number, personal_commits: number, lead: string | null, };
+export type Affiliation = { since: number, commits: number, domains: Array<DomainShare>, other_commits: number, personal_commits: number, lead: string | null, elephant: number | null, elephant_left_out: number, };
 
 export type DomainShare = { domain: string, people: number, commits: number, share: number, };
 
@@ -107,6 +107,26 @@ export type Responses = { read_at: number, archived: boolean, stars: number, iss
 export type IssueResponses = { asked: number, answered: number, typical_hours: number | null, };
 
 export type PullResponses = { opened: number, reviewed: number, typical_review_hours: number | null, merged: number, typical_merge_hours: number | null, };
+
+export type Signals = { read_at: number, scorecard: Scorecard | null, community: CommunityStandards | null, dependents: Array<PackageDependents> | null, stars: GrowthLine | null, forks: GrowthLine | null, unavailable: Array<SignalMissing>, };
+
+export type SignalPart = "scorecard" | "community" | "dependents" | "stars" | "forks";
+
+export type SignalMissing = { part: SignalPart, reason: string, };
+
+export type Scorecard = { date: string, score: number, commit: string | null, url: string, checks: Array<ScoreCheck>, };
+
+export type ScoreCheck = { name: string, score: number | null, reason: string, url: string | null, };
+
+export type CommunityStandards = { health: number | null, files: Array<StandardFile>, };
+
+export type StandardFile = { name: string, found: boolean, url: string | null, };
+
+export type PackageDependents = { ecosystem: string, name: string, version: string, direct: number, indirect: number, total: number, };
+
+export type GrowthLine = { total: number, listed: number, sampled: boolean, points: Array<CountPoint>, };
+
+export type CountPoint = { at: number, count: number, };
 
 export type Dependencies = { read_at: number, github: DepsGitHub, osv: DepsGitHub, manifests: Array<string>, summary: DepsSummary, history: DepsHistory, packages: Array<Dependency>, lists: { [key in string]: ListPage }, };
 
@@ -146,7 +166,7 @@ export type DepQuarter = { quarter: string, start: number, added: number, remove
 
 export type DepMonth = { month: string, start: number, bumps: number, bot_bumps: number, };
 
-export type Risk = { window: string, rank: Rank, summary: RiskSummary, periods: Periods, hotspots: Array<Hotspot>, coupling: Array<CoupledRow>, coupling_same_folder: Array<CoupledRow>, groups: Array<CoupledGroup>, coupled_files: Array<CoupledFile>, departed: Array<DepartedFolder>, quiet: Array<DepartedFolder>, islands: Array<Island>, folders: Array<FolderOwners>, areas: Array<HeldArea>, basis: RiskBasis, lists: { [key in string]: ListPage }, };
+export type Risk = { window: string, rank: Rank, summary: RiskSummary, periods: Periods, hotspots: Array<Hotspot>, coupling: Array<CoupledRow>, coupling_same_folder: Array<CoupledRow>, groups: Array<CoupledGroup>, coupled_files: Array<CoupledFile>, folder_coupling: Array<FolderCoupledRow>, departed: Array<DepartedFolder>, quiet: Array<DepartedFolder>, islands: Array<Island>, folders: Array<FolderOwners>, areas: Array<HeldArea>, basis: RiskBasis, lists: { [key in string]: ListPage }, };
 
 export type Hotspot = { path: string, role: string, lines: number, churn: number, score: number, complexity: number, complexity_mean: number, complexity_score: number, authors: number, fixes: number, churn_by: Array<number>, lines_added: number | null, lines_removed: number | null, net_lines: number | null, last_touched: number, owner: OwnerShare | null, owners: Array<PersonCommits>, };
 
@@ -190,6 +210,18 @@ export type Knowledge = { lines: number, active: number, quiet: number, gone: nu
 
 export type RiskPerson = { window: string, person: PersonRef, state: Presence, last_commit: number | null, commits: number, folders: Array<PersonFolder>, hotspots: Array<PersonHotspot>, files: Array<OnlyFile>, knowledge: PersonKnowledge, lists: { [key in string]: ListPage }, };
 
+export type RiskPeople = { window: string, people: Array<PersonRef>, folders: Array<LeftFolder>, files: Array<LeftFile>, knowledge: PersonKnowledge, lists: { [key in string]: ListPage }, };
+
+export type FolderCoupledRow = { first: string, second: string, together: number, first_commits: number, second_commits: number, degree: number, strength: Strength, };
+
+export type PairTrend = { first: string, second: string, degrees: Array<number | null>, now: number | null, year_before: number | null, direction: PairDirection, };
+
+export type PairDirection = "growing" | "shrinking" | "steady" | "new";
+
+export type LeftFolder = { folder: string, lines: number, commits: number, holders: Array<number>, };
+
+export type LeftFile = { path: string, role: string, lines: number, holder: number, };
+
 export type PersonFolder = { folder: string, lines: number, commits: number, theirs: number, share: number, bus_factor: number, alone: boolean, };
 
 export type PersonHotspot = { path: string, role: string, lines: number, churn: number, complexity: number, theirs: number, share: number, };
@@ -198,7 +230,7 @@ export type OnlyFile = { path: string, role: string, lines: number, commits: num
 
 export type PersonKnowledge = { code_lines: number, owned_files: number, owned_lines: number, owned_share: number, without_active_now: number, without_active_now_share: number, without_active_after: number, without_active_after_share: number, };
 
-export type RiskTrend = { points: Array<TrendPoint>, basis: TrendBasis, };
+export type RiskTrend = { points: Array<TrendPoint>, basis: TrendBasis, pairs: Array<PairTrend>, };
 
 export type TrendBasis = { step: string, year_days: number, active_days: number, island_commits: number, mainline: boolean, };
 
@@ -252,6 +284,12 @@ export type NotePull = { number: number, commit: string, };
 
 export type Released = { commit: string, subject: string, time: number, mainline: boolean, stable: HeldIn | null, any: HeldIn | null, tags: number, why: string | null, };
 
+export type ReleaseCommits = { tag: string, base: string | null, range: RangeBy, merges: number, link: string | null, lines: boolean, kinds: Array<string>, people: Array<PersonRef>, commits: Array<ReleaseCommit>, lists: { [key in string]: ListPage }, };
+
+export type WorkedWith = { person: PersonRef, files: number, commits: number, state: Presence | null, };
+
+export type ReleaseCommit = { sha: string, at: number, landed: number, offset: number, person: number, subject: string, kind: number, scope: string | null, mainline: boolean, files: number, added: number | null, removed: number | null, };
+
 export type HeldIn = { name: string, time: number, family: string | null, channel: Channel | null, days: number | null, };
 
 export type Companion = { window: string, hotspots: Array<Hotspot>, missing: Array<Missing>, islands: Array<IslandTouched>, gone: Array<GoneTouched>, gone_files: number, tests: TestHabit, notes: Array<string>, };
@@ -274,7 +312,7 @@ export type FolderDisagrees = { folder: string, file_owners: Array<string>, hist
 
 export type Org = { owner: string, read_at: number, rows: Array<OrgRow>, };
 
-export type OrgRow = { name: string, remote: string | null, private: boolean | null, archived: boolean | null, pushed_at: number | null, built: boolean, vitals: Vitals | null, people: Array<PersonCommits>, };
+export type OrgRow = { name: string, remote: string | null, private: boolean | null, archived: boolean | null, pushed_at: number | null, built: boolean, vitals: Vitals | null, people: Array<PersonCommits>, elephant?: number, };
 
 export type LinesOverTime = { step: string, counted: boolean, before: number, periods: Array<LinesPeriod>, };
 

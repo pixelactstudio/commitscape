@@ -10,18 +10,25 @@ import {
   type Params,
 } from "@commitscape/data";
 import { z } from "zod";
-import { catalog, entryOf } from "./catalog";
+import { catalog, csvOf, entryOf } from "./catalog";
+import { codeLog, codeStory } from "./code";
+import { commitDetail } from "./commit";
 import { commitAskOf, reportCommitPage } from "./commits";
 import { compareOf } from "./compare";
 import { branchesOf } from "./git";
 import { reasonOf, SiteError } from "./http";
+import { issueDetail, issueStats, listIssues } from "./issues";
 import { orgOf } from "./org";
+import { fileReviewers, reviewedFiles } from "./review-comments";
 import { readProfile, type ProfileViewer } from "./profiles";
+import { pullCycle } from "./pull-cycle";
 import { pullInsight } from "./pull-insight";
 import { pullStats } from "./pull-stats";
-import { listPulls } from "./pulls";
+import { listPulls, pullHeader } from "./pulls";
 import { lookup, reportEntry, reportHead, type Deps, type Viewer } from "./repos";
 import { standingsOf } from "./standings";
+import { versusFullOf } from "./versus";
+import { workOf } from "./work";
 
 const SCREENS = {
   overview: "/api/overview",
@@ -72,6 +79,30 @@ async function answer(run: () => Promise<unknown>) {
   }
 }
 
+const FORMAT = z
+  .enum(["json", "csv"])
+  .optional()
+  .describe("csv sends the list named by list (else the first) as CSV, one row per item.");
+
+async function answerAs(
+  format: string | undefined,
+  path: string,
+  list: unknown,
+  run: () => Promise<unknown>,
+) {
+  if (format !== "csv") return answer(run);
+  try {
+    const value = await run();
+    const name = typeof list === "string" && list !== "" ? list : null;
+    return { content: [{ type: "text" as const, text: csvOf(path, value, name) }] };
+  } catch (e) {
+    return failed(e);
+  }
+}
+
+const NEEDS_PERSON =
+  "This tool reads with your own GitHub token: send a personal API token, made on your account page.";
+
 const COVERED = new Set([
   "/api/overview",
   "/api/activity",
@@ -86,6 +117,7 @@ const NAMES: Record<string, string> = {
   "/api/risk": "read_risk",
   "/api/risk/trend": "read_risk_trend",
   "/api/risk/person": "read_if_person_left",
+  "/api/risk/people": "read_if_people_left",
   "/api/files": "read_files",
   "/api/file": "read_file",
   "/api/codeowners": "read_codeowners",
@@ -130,13 +162,15 @@ function shapeOf(entry: CatalogEntry): Shape {
         : z.union([z.string(), z.number()]);
     shape[p.name] = (p.required ? base : base.optional()).describe(p.about);
   }
-  if (entry.lists.length > 0)
+  if (entry.lists.length > 0) {
     for (const name of LIST_PARAMS)
       if (!shape[name])
         shape[name] = z
           .union([z.string(), z.number()])
           .optional()
           .describe(LIST_ABOUT[name] ?? name);
+    shape.format = FORMAT;
+  }
   return shape;
 }
 
@@ -193,7 +227,11 @@ export function mcpServer(
   viewer: Viewer,
   reader: ProfileViewer = { ...viewer, login: async () => null },
 ): McpServer {
-  const server = new McpServer({ name: PRODUCT, version: "1.1.0" });
+  const server = new McpServer({ name: PRODUCT, version: "1.2.0" });
+  const person = async () => {
+    if (!(await viewer.session()))
+      throw new SiteError(401, NEEDS_PERSON, { reason: "personal_token" });
+  };
 
   server.registerTool(
     "lookup_repository",
@@ -230,10 +268,11 @@ export function mcpServer(
           .record(z.string(), z.union([z.string(), z.number(), z.boolean()]))
           .optional()
           .describe("The answer's params, like { window: '1y', top: 100 }."),
+        format: FORMAT,
       },
     },
-    ({ owner, repo, path, params }) =>
-      answer(async () => {
+    ({ owner, repo, path, params, format }) =>
+      answerAs(format, path, params?.list, async () => {
         if (!entryOf(path))
           throw new SiteError(400, `No Report has an answer at ${path}. list_answers names them.`, {
             reason: "unknown_answer",
@@ -271,31 +310,56 @@ export function mcpServer(
       }),
   );
 
+  const repositoryPerson = {
+    inputSchema: { ...REPO, id: z.number().int().nonnegative(), window: WINDOW },
+  };
+  const readRepositoryPerson = ({
+    owner,
+    repo,
+    id,
+    window,
+  }: {
+    owner: string;
+    repo: string;
+    id: number;
+    window: (typeof WINDOWS)[number];
+  }) =>
+    answer(async () => {
+      const found = await reportEntry(
+        deps,
+        viewer,
+        owner,
+        repo,
+        key("/api/person", { window, id }),
+      );
+      if (found === null)
+        throw new SiteError(
+          404,
+          "The Report holds profiles for the people who made most commits only.",
+          { reason: "not_in_report" },
+        );
+      return found;
+    });
+
+  server.registerTool(
+    "read_repository_person",
+    {
+      title: "Read a person in a repository",
+      description:
+        "One of the people who made most commits in a repository: when and what they work on there. Their id comes from read_report's people screen. read_profile reads a GitHub user across repositories.",
+      ...repositoryPerson,
+    },
+    readRepositoryPerson,
+  );
+
   server.registerTool(
     "read_person",
     {
-      title: "Read a person's profile",
-      description:
-        "One of the people who made most commits: when and what they work on. Their id comes from read_report's people screen.",
-      inputSchema: { ...REPO, id: z.number().int().nonnegative(), window: WINDOW },
+      title: "Read a person in a repository (old name)",
+      description: "The same as read_repository_person, under its old name for one more release.",
+      ...repositoryPerson,
     },
-    ({ owner, repo, id, window }) =>
-      answer(async () => {
-        const found = await reportEntry(
-          deps,
-          viewer,
-          owner,
-          repo,
-          key("/api/person", { window, id }),
-        );
-        if (found === null)
-          throw new SiteError(
-            404,
-            "The Report holds profiles for the people who made most commits only.",
-            { reason: "not_in_report" },
-          );
-        return found;
-      }),
+    readRepositoryPerson,
   );
 
   server.registerTool(
@@ -318,7 +382,7 @@ export function mcpServer(
       toolName(entry.path),
       { title: entry.title, description: describe(entry), inputSchema: shapeOf(entry) },
       (args: Record<string, unknown>) =>
-        answer(async () => {
+        answerAs(args.format as string | undefined, entry.path, args.list, async () => {
           const found = await reportEntry(
             deps,
             viewer,
@@ -384,15 +448,38 @@ export function mcpServer(
   );
 
   server.registerTool(
+    "read_commit",
+    {
+      title: "Read one commit",
+      description:
+        "One commit of a Report by its hash or the start of one (7 characters or more): who made it, its kind, its lines, the files it changed with how each changed, the pull request it came from, the release it first shipped in, and the checks GitHub ran on its pull request's last commit.",
+      inputSchema: {
+        ...REPO,
+        sha: z
+          .string()
+          .regex(/^[0-9a-fA-F]{7,64}$/)
+          .describe("The commit's hash, or its first 7 characters or more."),
+      },
+    },
+    ({ owner, repo, sha }) =>
+      answer(() => commitDetail(deps, viewer, owner, repo, sha.toLowerCase())),
+  );
+
+  server.registerTool(
     "list_pull_requests",
     {
       title: "List a repository's pull requests",
       description:
-        "A page of a repository's pull requests as the Site keeps them: filtered by state, author, words, label, base branch, size, review and staleness, sorted, with counts per state.",
+        "A page of a repository's pull requests as the Site keeps them: filtered by state, author, reviewer, words, label, base branch, size, review and staleness, sorted, with counts per state.",
       inputSchema: {
         ...REPO,
         state: z.enum(["open", "merged", "closed", "all"]).optional(),
         author: z.string().max(60).optional().describe("The author's GitHub login."),
+        reviewer: z
+          .string()
+          .max(60)
+          .optional()
+          .describe("Only pull requests this GitHub login reviewed."),
         q: z.string().max(200).optional().describe("Words in the title."),
         page: z.number().int().min(1).max(10_000).optional(),
         label: z.string().min(1).max(100).optional(),
@@ -425,6 +512,17 @@ export function mcpServer(
   );
 
   server.registerTool(
+    "pull_request_cycle",
+    {
+      title: "How long pull requests spend in each stage",
+      description:
+        "For the pull requests merged in the Window: the median time from the first commit's author date to opening, from opening to the first review, from the first review to the first approval, and from approval to merge, overall and per month merged. Each stage counts only the pull requests with both of its ends (n); a stage with n 0 is unknown.",
+      inputSchema: { ...REPO, ...span },
+    },
+    ({ owner, repo, ...ask }) => answer(() => pullCycle(deps, viewer, owner, repo, ask)),
+  );
+
+  server.registerTool(
     "pull_request_insight",
     {
       title: "Who holds a pull request's files",
@@ -433,6 +531,83 @@ export function mcpServer(
       inputSchema: { ...REPO, number: z.number().int().min(1) },
     },
     ({ owner, repo, number }) => answer(() => pullInsight(deps, viewer, owner, repo, number)),
+  );
+
+  server.registerTool(
+    "read_pull_request",
+    {
+      title: "Read one pull request",
+      description:
+        "One pull request as the Site keeps it: its state, author, branches, lines, labels, each reviewer's reviews, the issues it says it closes and the checks on its last commit.",
+      inputSchema: { ...REPO, number: z.number().int().min(1) },
+    },
+    ({ owner, repo, number }) => answer(() => pullHeader(deps, viewer, owner, repo, number)),
+  );
+
+  server.registerTool(
+    "list_issues",
+    {
+      title: "List a repository's issues",
+      description:
+        "A page of a repository's issues as the Site keeps them, newest first: open ones whenever opened, closed ones closed in the Window, filtered by state, author, label and words or a number, each with the pull requests that say they close it.",
+      inputSchema: {
+        ...REPO,
+        state: z.enum(["open", "closed", "all"]).optional(),
+        author: z.string().max(60).optional().describe("The author's GitHub login."),
+        label: z.string().min(1).max(100).optional(),
+        q: z.string().max(200).optional().describe("Words in the title, or #number."),
+        page: z.number().int().min(1).max(10_000).optional(),
+        ...span,
+      },
+    },
+    ({ owner, repo, ...ask }) => answer(() => listIssues(deps, viewer, owner, repo, ask)),
+  );
+
+  server.registerTool(
+    "issue_stats",
+    {
+      title: "A repository's issue numbers",
+      description:
+        "What a repository's issues add up to over the Window: opened and closed, open now, each week's or month's opened and closed with the backlog open at its end, and the people who opened the most, with how many issues their merged pull requests closed.",
+      inputSchema: { ...REPO, ...span },
+    },
+    ({ owner, repo, ...ask }) => answer(() => issueStats(deps, viewer, owner, repo, ask)),
+  );
+
+  server.registerTool(
+    "read_issue",
+    {
+      title: "Read one issue",
+      description:
+        "One issue: its state, author, labels and dates, the pull requests that say they close it, and the merge commit of the first merged one with the files it changed and the release it first shipped in.",
+      inputSchema: { ...REPO, number: z.number().int().min(1) },
+    },
+    ({ owner, repo, number }) => answer(() => issueDetail(deps, viewer, owner, repo, number)),
+  );
+
+  server.registerTool(
+    "file_reviewers",
+    {
+      title: "Who reviews a file",
+      description:
+        "The people who left review comments on a file, or on any file under a folder ending in /, over the last year: how many comments, on how many pull requests, and when last. A pull request's author on their own is left out, and bots too.",
+      inputSchema: {
+        ...REPO,
+        path: z.string().min(1).max(1000).describe("A file's path, or a folder's ending in /."),
+      },
+    },
+    ({ owner, repo, path }) => answer(() => fileReviewers(deps, viewer, owner, repo, path)),
+  );
+
+  server.registerTool(
+    "reviewed_files",
+    {
+      title: "The files a person reviews",
+      description:
+        "The files a GitHub login left review comments on over the last year, on other people's pull requests, the most first.",
+      inputSchema: { ...REPO, login: z.string().min(1).max(60).describe("A GitHub login.") },
+    },
+    ({ owner, repo, login }) => answer(() => reviewedFiles(deps, viewer, owner, repo, login)),
   );
 
   server.registerTool(
@@ -521,11 +696,99 @@ export function mcpServer(
     {
       title: "Read a repository's Standings",
       description:
-        "Where each person stands in a repository commitscape has read, view by view and never combined: lines of theirs still at its head (Surviving Lines), pull requests merged, pull requests reviewed, lines added, commits. People who chose to stay out are left out.",
+        "Where each person stands in a repository commitscape has read, view by view and never combined: lines of theirs still at its head (Surviving Lines), pull requests merged, pull requests reviewed, lines added, commits. People who chose to stay out are left out. Each person's `statuses` says for each view whether it was read, is being read, was not read yet or is too big to count, so a missing number is never taken for zero.",
       inputSchema: REPO,
     },
     ({ owner, repo }) =>
       answer(() => standingsOf(deps, { ...viewer, login: async () => null }, owner, repo)),
+  );
+
+  server.registerTool(
+    "compare_people",
+    {
+      title: "Compare two people",
+      description:
+        "Two GitHub users side by side, view by view, each view with its winner and never an overall one: Surviving Lines, pull requests merged, reviews, commits, lines added, active days, longest streak and time to merge; with the public repositories both work in. Someone who chose to stay out of comparisons is refused. Needs a personal API token.",
+      inputSchema: {
+        a: z.string().min(1).max(39).describe("The first GitHub login, like gaearon."),
+        b: z.string().min(1).max(39).describe("The second GitHub login, like sophiebits."),
+      },
+    },
+    ({ a, b }) =>
+      answer(async () => {
+        await person();
+        const v = await versusFullOf(deps, a, b, { ...reader, login: async () => null });
+        return { a: v.a, b: v.b, rows: v.rows, shared: v.shared, between: v.between };
+      }),
+  );
+
+  server.registerTool(
+    "read_proof_of_work",
+    {
+      title: "Read a person's Proof of Work",
+      description:
+        "Everything a GitHub user shipped in a period: their merged pull requests and commits, by repository, with totals. Your own private work shows only to you. Read with your own GitHub token. Needs a personal API token.",
+      inputSchema: {
+        login: z.string().min(1).max(39).describe("The GitHub login, like gaearon."),
+        from: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .describe("The period's first day, like 2026-01-01."),
+        to: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .describe("The period's last day, like 2026-03-31."),
+        filter: z
+          .string()
+          .max(140)
+          .optional()
+          .describe(
+            "Only work in an organisation, like acme, or one repository, like acme/rocket.",
+          ),
+      },
+    },
+    ({ login, from, to, filter }) =>
+      answer(async () => {
+        await person();
+        return workOf(deps, reader, login, { from, to, filter: filter ?? null });
+      }),
+  );
+
+  server.registerTool(
+    "read_file_story",
+    {
+      title: "Read a file's story",
+      description:
+        "A file's or folder's story at the Report's head: its lines, who owns it, how often and how lately it changed, the files that change with it and the other paths it had. Needs a personal API token.",
+      inputSchema: {
+        ...REPO,
+        path: z.string().max(1000).describe("The file or folder, like src/index.ts, or / for all."),
+      },
+    },
+    ({ owner, repo, path }) =>
+      answer(async () => {
+        await person();
+        return codeStory(deps, viewer, owner, repo, path);
+      }),
+  );
+
+  server.registerTool(
+    "read_file_history",
+    {
+      title: "Read a file's history",
+      description:
+        "One page of the commits that touched a file or folder at the Report's head, newest first, merges left out: each with its lines there, its kind and the pull request it names. Needs a personal API token.",
+      inputSchema: {
+        ...REPO,
+        path: z.string().max(1000).describe("The file or folder, like src/index.ts."),
+        page: z.number().int().min(1).max(100_000).default(1).describe("The page, from 1."),
+      },
+    },
+    ({ owner, repo, path, page }) =>
+      answer(async () => {
+        await person();
+        return codeLog(deps, viewer, owner, repo, path, page);
+      }),
   );
 
   return server;

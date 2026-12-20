@@ -97,7 +97,7 @@ const STAGING: [file: string, table: string, columns: string, appended: boolean]
   ],
 ];
 
-/** Reads the manifest `commitscape export` wrote beside its files. */
+/** Reads the manifest `commitscape build` wrote beside its files. */
 export async function readManifest(dir: string): Promise<ExportManifest> {
   const manifest = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")) as ExportManifest;
   if (manifest.format !== EXPORT_FORMAT)
@@ -137,7 +137,7 @@ export function appendable(live: LiveIndex | null): live is LiveIndex {
   return live !== null && live.kept && live.frontier.length > 0;
 }
 
-/** Loads what `commitscape export` wrote into Postgres in one transaction, as a new Stored Index that is not live until `makeLive` publishes it, or appended to the live one with its Mainline brought up to date and the Lines Changed counted since filled in, those sent again (when the files left out of lines changed) replacing what was there. Its lines show once the Mainline's are all counted; how many commits still wait is kept beside. */
+/** Loads what `commitscape build` wrote into Postgres in one transaction, as a new Stored Index that is not live until `makeLive` publishes it, or appended to the live one with its Mainline brought up to date and the Lines Changed counted since filled in, those sent again (when the files left out of lines changed) replacing what was there. Its lines show once the Mainline's are all counted; how many commits still wait is kept beside. */
 export async function loadExport(pool: pg.Pool, repoId: string, dir: string): Promise<Loaded> {
   const started = Date.now();
   const manifest = await readManifest(dir);

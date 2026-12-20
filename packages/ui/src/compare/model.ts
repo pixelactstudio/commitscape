@@ -4,25 +4,30 @@ import {
   type DataSource,
   type Lookup,
   type MonthCount,
+  type PullCycle,
   type Report,
   type Responses,
+  type Signals,
   type Vitals,
   type VitalsStatus,
 } from "@commitscape/data";
 import { sectionOf, type Answer } from "../data";
 import { compact, duration, grouped } from "../format";
+import { countAt, missing } from "../signals/model";
 
 export type CompareEntry = {
   name: string;
   source: DataSource | null;
   lookup?: Lookup;
   href?: string | null;
+  cycle?: () => Promise<PullCycle>;
 };
 
 export const VITALS = "/api/vitals";
 export const AFFILIATION = "/api/affiliation";
 export const RESPONSES = "/api/responses";
-export const COMPARED = [VITALS, AFFILIATION, RESPONSES] as const;
+export const SIGNALS = "/api/signals";
+export const COMPARED = [VITALS, AFFILIATION, RESPONSES, SIGNALS] as const;
 
 export const READING = "Reading it…";
 export const ASKING = "Asking GitHub…";
@@ -42,6 +47,8 @@ export type Column = {
   vitals: Got<Vitals>;
   affiliation: Got<Affiliation>;
   responses: Got<Responses>;
+  cycle?: Got<PullCycle>;
+  signals?: Got<Signals>;
 };
 
 export type Cell =
@@ -126,14 +133,42 @@ const fromAffiliation = (c: Column, f: (a: Affiliation) => Cell): Cell =>
   c.affiliation.state === "ok"
     ? f(c.affiliation.data)
     : waiting(c.affiliation, c.reading ? READING : NOT_HELD);
+const fromCycle = (c: Column, f: (p: PullCycle) => Cell): Cell =>
+  c.cycle?.state === "ok" ? f(c.cycle.data) : waiting(c.cycle ?? { state: "missing" }, NOT_HELD);
+const stage = (p: PullCycle, id: string): Cell => {
+  const s = p.stages.find((x) => x.stage === id);
+  if (p.merged === 0) return none("none merged");
+  if (!s || s.n === 0 || s.median === null) return none("unknown");
+  return timed(s.median / 3600, `${grouped(s.n)} of ${grouped(p.merged)}`);
+};
 const fromResponses = (c: Column, f: (r: Responses) => Cell): Cell =>
   c.responses.state === "ok" ? f(c.responses.data) : waiting(c.responses, NOT_ASKED);
 
-function waiting(got: Got<unknown>, missing: string): Cell {
+function waiting(got: Got<unknown>, absent: string): Cell {
   if (got.state === "loading") return { kind: "loading" };
   if (got.state === "gathering") return { kind: "note", words: ASKING };
   if (got.state === "error") return { kind: "note", words: got.error };
-  return { kind: "note", words: missing };
+  return { kind: "note", words: absent };
+}
+
+const fromSignals = (c: Column, f: (s: Signals) => Cell): Cell =>
+  c.signals?.state === "ok"
+    ? f(c.signals.data)
+    : waiting(c.signals ?? { state: "missing" }, NOT_ASKED);
+
+const YEAR = 365 * 86_400;
+
+/** Stars or forks now, with how many came in the last year when GitHub listed them. */
+export function grewBy(s: Signals, which: "stars" | "forks"): Cell {
+  const line = s[which];
+  if (!line) return { kind: "note", words: missing(s, which) ?? NOT_ASKED };
+  const before = countAt(line.points, s.read_at - YEAR);
+  return {
+    kind: "value",
+    text: grouped(line.total),
+    aux: `${grouped(Math.max(0, line.total - before))} in a year`,
+    n: line.total,
+  };
 }
 
 const none = (aux?: string): Cell => ({ kind: "value", text: "–", aux, n: null });
@@ -155,7 +190,7 @@ type Spec = {
   cell: (c: Column, first: boolean) => Cell;
 };
 
-const GROUPS: { title: string; specs: Spec[] }[] = [
+const GROUPS: { title: string; specs: Spec[]; when?: (columns: Column[]) => boolean }[] = [
   {
     title: "Is it kept?",
     specs: [
@@ -264,6 +299,23 @@ const GROUPS: { title: string; specs: Spec[] }[] = [
             };
           }),
       },
+      {
+        key: "elephant",
+        label: "Elephant Factor",
+        about:
+          "The fewest companies (email domains) whose people made half of the last year's commits from company addresses. Personal addresses and commits with no address are left out.",
+        scale: "max",
+        cell: (c, first) =>
+          fromAffiliation(c, (a) => {
+            const e = (a as Partial<Affiliation>).elephant;
+            if (e === undefined) return { kind: "note", words: NOT_HELD };
+            if (e === null) return none("no company addresses");
+            return count(
+              e,
+              `${percent(a.elephant_left_out)} ${first ? "of commits left out" : "left out"}`,
+            );
+          }),
+      },
     ],
   },
   {
@@ -355,11 +407,96 @@ const GROUPS: { title: string; specs: Spec[] }[] = [
       },
     ],
   },
+  {
+    title: "How it merges",
+    when: (columns) => columns.some((c) => c.cycle !== undefined),
+    specs: (
+      [
+        [
+          "coding",
+          "First commit to open",
+          "The median time from a pull request's first commit to opening it, over the pull requests merged in the last year.",
+        ],
+        [
+          "pickup",
+          "Open to first review",
+          "The median time from opening to the first review by someone else, over the pull requests merged in the last year.",
+        ],
+        [
+          "review",
+          "First review to approval",
+          "The median time from the first review to the first approval, over the pull requests merged in the last year.",
+        ],
+        [
+          "merge",
+          "Approval to merge",
+          "The median time from the first approval to the merge, over the pull requests merged in the last year.",
+        ],
+      ] as const
+    ).map(([key, label, about]): Spec => ({
+      key: `cycle-${key}`,
+      label,
+      about,
+      scale: "max",
+      cell: (c) => fromCycle(c, (p) => stage(p, key)),
+    })),
+  },
 ];
+
+GROUPS.push({
+  title: "What others say",
+  specs: [
+    {
+      key: "stars",
+      label: "Stars",
+      about: "Stars on GitHub now, and how many came in the last year by GitHub's list of them.",
+      scale: "max",
+      cell: (c) => fromSignals(c, (s) => grewBy(s, "stars")),
+    },
+    {
+      key: "forks",
+      label: "Forks",
+      about: "Forks on GitHub now, and how many were made in the last year.",
+      scale: "max",
+      cell: (c) => fromSignals(c, (s) => grewBy(s, "forks")),
+    },
+    {
+      key: "scorecard",
+      label: "OpenSSF Scorecard",
+      about: "The repository's OpenSSF Scorecard score out of 10, and when it was scored.",
+      scale: "max",
+      cell: (c) =>
+        fromSignals(c, (s) =>
+          s.scorecard
+            ? {
+                kind: "value",
+                text: s.scorecard.score.toFixed(1),
+                aux: s.scorecard.date,
+                n: s.scorecard.score,
+              }
+            : { kind: "note", words: "Not scored" },
+        ),
+    },
+    {
+      key: "used",
+      label: "Used by",
+      about: "Packages that depend on the packages it publishes, by deps.dev.",
+      scale: "max",
+      cell: (c) =>
+        fromSignals(c, (s) =>
+          s.dependents === null
+            ? { kind: "note", words: missing(s, "dependents") ?? NOT_ASKED }
+            : s.dependents.length === 0
+              ? none("no published package")
+              : count(s.dependents.reduce((n, p) => n + p.total, 0)),
+        ),
+    },
+  ],
+});
 
 /** Every measure of a comparison in its group, one cell per column; a column without numbers says why in each. */
 export function measuresOf(columns: Column[]): MeasureGroup[] {
-  return GROUPS.map((g) => ({
+  return GROUPS.filter((g) => !g.when || g.when(columns)).map((g) => ({
     title: g.title,
     measures: g.specs.map((s) => ({
       key: s.key,

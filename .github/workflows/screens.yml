@@ -3,6 +3,8 @@ name: Screens
 on:
   push:
     branches: ["analytics/screens"]
+  schedule:
+    - cron: "41 5 * * 1"
   workflow_dispatch:
 
 concurrency:

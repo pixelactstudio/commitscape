@@ -1,8 +1,7 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
-use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn fixture(name: &str) -> PathBuf {
@@ -16,29 +15,11 @@ fn fixture(name: &str) -> PathBuf {
     repo
 }
 
-fn gunzip(path: &std::path::Path) -> serde_json::Value {
-    let bytes = std::fs::read(path).expect("the file was written");
-    let mut json = String::new();
-    flate2::read::GzDecoder::new(bytes.as_slice())
-        .read_to_string(&mut json)
-        .expect("gzipped");
-    serde_json::from_str(&json).expect("JSON")
-}
-
-fn report_data(args: &[&str]) -> serde_json::Value {
-    report_of("ownership", args)
-}
-
-fn report_of(name: &str, args: &[&str]) -> serde_json::Value {
-    let dir = tempfile::tempdir().expect("a temporary directory");
-    let out = dir.path().join("report.json.gz");
+fn commitscape(args: &[&str], repo: &Path) -> String {
     let run = Command::new(env!("CARGO_BIN_EXE_commitscape"))
         .env("COMMITSCAPE_TELEMETRY", "0")
-        .args(["report", "--no-cache", "--offline", "--window", "all"])
         .args(args)
-        .arg("--out")
-        .arg(&out)
-        .arg(fixture(name))
+        .arg(repo)
         .output()
         .expect("running commitscape");
     assert!(
@@ -46,15 +27,66 @@ fn report_of(name: &str, args: &[&str]) -> serde_json::Value {
         "{}",
         String::from_utf8_lossy(&run.stderr)
     );
-    gunzip(&out)
+    String::from_utf8_lossy(&run.stdout).into_owned()
+}
+
+struct Built {
+    _dir: tempfile::TempDir,
+    out: PathBuf,
+}
+
+impl Built {
+    fn text(&self, file: &str) -> String {
+        std::fs::read_to_string(self.out.join(file)).expect("written")
+    }
+
+    fn meta(&self) -> serde_json::Value {
+        serde_json::from_str(&self.text("meta.json")).expect("JSON")
+    }
+
+    fn commits(&self) -> Vec<Vec<String>> {
+        self.text("commits.tsv")
+            .lines()
+            .map(|l| l.split('\t').map(str::to_string).collect())
+            .collect()
+    }
+}
+
+fn built(name: &str, args: &[&str]) -> Built {
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let out = dir.path().join("out");
+    let at = out.to_str().expect("UTF-8").to_string();
+    let mut all = vec!["build", "--no-cache", "--offline", "--out", at.as_str()];
+    all.extend_from_slice(args);
+    commitscape(&all, &fixture(name));
+    Built { _dir: dir, out }
+}
+
+fn got(name: &str, answer: &str, args: &[&str]) -> serde_json::Value {
+    let mut all = vec!["get", answer, "--no-cache", "--offline"];
+    all.extend_from_slice(args);
+    serde_json::from_str(&commitscape(&all, &fixture(name))).expect("JSON")
+}
+
+fn people(meta: &serde_json::Value) -> Vec<(String, Option<String>, u64)> {
+    meta["people"]
+        .as_array()
+        .expect("people")
+        .iter()
+        .map(|p| {
+            (
+                p["name"].as_str().unwrap_or("").to_string(),
+                p["login"].as_str().map(str::to_string),
+                p["commits"].as_u64().unwrap_or(0),
+            )
+        })
+        .collect()
 }
 
 #[test]
-fn a_report_for_the_site_names_people_but_holds_no_address() {
-    let local = report_data(&[]);
-    assert!(local.to_string().contains("alice@example.com"));
-    let hosted = report_data(&["--no-emails"]);
-    let text = hosted.to_string();
+fn a_build_names_people_but_holds_no_address() {
+    let b = built("ownership", &[]);
+    let text = format!("{}{}", b.text("meta.json"), b.text("sections.json"));
     assert!(text.contains("Alice Example"), "people are named");
     for address in [
         "@example.com",
@@ -64,24 +96,19 @@ fn a_report_for_the_site_names_people_but_holds_no_address() {
     ] {
         assert!(!text.contains(address), "{address} leaked");
     }
-    assert!(hosted["data"]["/api/commits?"]["people"][0]["emails"]
-        .as_array()
-        .is_some_and(Vec::is_empty));
 }
 
 #[test]
-fn a_report_holds_its_vitals() {
-    let report = report_data(&["--no-emails"]);
-    let vitals = &report["data"]["/api/vitals?"];
+fn the_vitals_answer_holds_two_years_of_months() {
+    let vitals = got("ownership", "/api/vitals", &["--anchor", "1706745600"]);
     assert!(vitals["status"].is_string(), "{vitals}");
     assert_eq!(vitals["months"].as_array().map(Vec::len), Some(24));
-    assert_eq!(vitals["anchor"], report["meta"]["anchor"]);
+    assert_eq!(vitals["anchor"], 1_706_745_600);
 }
 
 #[test]
-fn a_report_says_who_does_the_work_without_an_address() {
-    let report = report_data(&["--no-emails", "--anchor", "1706745600"]);
-    let affiliation = &report["data"]["/api/affiliation?"];
+fn affiliation_says_who_does_the_work_without_an_address() {
+    let affiliation = got("ownership", "/api/affiliation", &["--anchor", "1706745600"]);
     assert!(
         affiliation["commits"].as_u64().is_some_and(|n| n > 0),
         "{affiliation}"
@@ -96,31 +123,14 @@ fn a_report_says_who_does_the_work_without_an_address() {
 }
 
 #[test]
-fn without_lines_the_report_says_they_were_not_counted() {
-    let counted = report_data(&[]);
-    assert_eq!(counted["meta"]["lines"], "counted");
-    let left_out = report_data(&["--no-lines"]);
-    assert_eq!(left_out["meta"]["lines"], "off");
-    assert_eq!(
-        left_out["data"]["/api/commits?"]["added"][0],
-        serde_json::Value::Null
-    );
-}
-
-#[test]
-fn the_commit_list_can_go_to_its_own_file() {
-    let dir = tempfile::tempdir().expect("a temporary directory");
-    let commits = dir.path().join("commits.json.gz");
-    let apart = report_data(&[
-        "--no-emails",
-        "--commits-out",
-        commits.to_str().expect("UTF-8"),
-    ]);
-    assert!(apart["data"].get("/api/commits?").is_none());
-    let list = gunzip(&commits);
-    let inside = report_data(&["--no-emails"]);
-    assert_eq!(list, inside["data"]["/api/commits?"]);
-    assert!(inside.get("cards").is_none());
+fn without_lines_the_build_says_they_were_not_counted() {
+    assert_eq!(built("ownership", &[]).meta()["meta"]["lines"], "counted");
+    let left_out = built("ownership", &["--no-lines"]);
+    assert_eq!(left_out.meta()["meta"]["lines"], "off");
+    assert!(left_out
+        .commits()
+        .iter()
+        .all(|c| c[11] == "\\N" && c[12] == "\\N"));
 }
 
 #[test]
@@ -128,31 +138,16 @@ fn addresses_given_one_login_are_one_person_shown_with_it() {
     let dir = tempfile::tempdir().expect("a temporary directory");
     let accounts = dir.path().join("accounts.json");
     std::fs::write(&accounts, r#"{"Bob@Example.com": "carol"}"#).expect("written");
-    let before = report_data(&["--no-emails"]);
-    let after = report_data(&[
-        "--no-emails",
-        "--accounts",
-        accounts.to_str().expect("UTF-8"),
-    ]);
-    let people = |r: &serde_json::Value| -> Vec<(String, Option<String>, u64)> {
-        r["data"]["/api/people?window=all"]["people"]
-            .as_array()
-            .expect("people")
-            .iter()
-            .map(|p| {
-                (
-                    p["person"]["name"].as_str().unwrap_or("").to_string(),
-                    p["person"]["login"].as_str().map(str::to_string),
-                    p["commits"].as_u64().unwrap_or(0),
-                )
-            })
-            .collect()
-    };
-    assert_eq!(people(&before).len(), 3);
-    let joined = people(&after);
+    let before = built("ownership", &[]);
+    let after = built(
+        "ownership",
+        &["--accounts", accounts.to_str().expect("UTF-8")],
+    );
+    assert_eq!(people(&before.meta()).len(), 3);
+    let joined = people(&after.meta());
     assert_eq!(joined.len(), 2);
     assert!(joined.contains(&("Bob Example".to_string(), Some("carol".to_string()), 11)));
-    assert!(!after.to_string().contains("@example.com"));
+    assert!(!after.text("meta.json").contains("@example.com"));
 }
 
 #[test]
@@ -160,78 +155,59 @@ fn an_address_whose_local_part_is_a_login_from_the_accounts_file_joins_that_pers
     let dir = tempfile::tempdir().expect("a temporary directory");
     let accounts = dir.path().join("accounts.json");
     std::fs::write(&accounts, r#"{"alice@example.com": "bob"}"#).expect("written");
-    let after = report_data(&["--accounts", accounts.to_str().expect("UTF-8")]);
-    let people = after["data"]["/api/people?window=all"]["people"]
-        .as_array()
-        .expect("people")
-        .clone();
-    assert_eq!(people.len(), 2);
-    let joined = people
+    let after = built(
+        "ownership",
+        &["--accounts", accounts.to_str().expect("UTF-8")],
+    );
+    let joined = people(&after.meta());
+    assert_eq!(joined.len(), 2);
+    let bob = joined
         .iter()
-        .find(|p| p["person"]["login"] == "bob")
+        .find(|p| p.1.as_deref() == Some("bob"))
         .expect("the person with the login");
-    assert_eq!(joined["commits"], 16);
-    let id = joined["person"]["id"].as_u64().expect("an id");
-    let person = &after["data"][format!("/api/person?id={id}&window=all").as_str()];
-    let traits = person["traits"].as_array().expect("traits");
-    assert!(traits.iter().any(|t| t == "same_login"), "{traits:?}");
+    assert_eq!(bob.2, 16);
+}
+
+fn summed(cell: &str) -> Option<u64> {
+    let found: Vec<u64> = cell
+        .trim_matches(|ch| ch == '{' || ch == '}')
+        .split(',')
+        .filter_map(|n| n.parse::<u64>().ok())
+        .collect();
+    (!found.is_empty()).then(|| found.iter().sum())
 }
 
 #[test]
-fn the_commit_list_says_a_commit_with_no_counted_change_was_not_counted() {
-    let dir = tempfile::tempdir().expect("a temporary directory");
-    let out = dir.path().join("lines.json.gz");
-    let run = Command::new(env!("CARGO_BIN_EXE_commitscape"))
-        .env("COMMITSCAPE_TELEMETRY", "0")
-        .args([
-            "report",
-            "--no-cache",
-            "--offline",
-            "--window",
-            "all",
-            "--out",
-        ])
-        .arg(&out)
-        .arg(fixture("lines"))
-        .output()
-        .expect("running commitscape");
-    assert!(
-        run.status.success(),
-        "{}",
-        String::from_utf8_lossy(&run.stderr)
-    );
-    let report = gunzip(&out);
-    let list = &report["data"]["/api/commits?"];
+fn a_commit_with_no_counted_change_has_no_lines() {
+    let b = built("lines", &[]);
+    let commits = b.commits();
     let row = |subject: &str| {
-        let at = list["subjects"]
-            .as_array()
-            .expect("subjects")
+        let c = commits
             .iter()
-            .position(|s| s == subject)
+            .find(|c| c[8] == subject)
             .expect("the commit is listed");
-        (list["added"][at].clone(), list["removed"][at].clone())
+        (summed(&c[11]), summed(&c[12]))
     };
-    assert_eq!(row("add the app"), (10.into(), 0.into()));
-    assert_eq!(row("trim and bump"), (0.into(), 2.into()));
-    assert_eq!(
-        row("add sixty files"),
-        (serde_json::Value::Null, serde_json::Value::Null)
-    );
+    assert_eq!(row("add the app"), (Some(10), Some(0)));
+    assert_eq!(row("trim and bump"), (Some(0), Some(2)));
+    assert_eq!(row("add sixty files"), (None, None));
 }
 
 #[test]
-fn a_report_counts_the_branch_checked_out_and_says_what_it_left_out() {
-    let report = report_of("stray", &["--no-emails", "--anchor", "1704499200"]);
-    assert_eq!(report["stats"]["commits"], 4);
-    assert_eq!(report["stats"]["people"], 2);
-    let overview = &report["data"]["/api/overview?window=all"];
+fn answers_count_the_branch_checked_out_and_say_what_they_left_out() {
+    let anchor = ["--anchor", "1704499200"];
+    let stats = got("stray", "/api/stats", &anchor);
+    assert_eq!(stats["commits"], 4);
+    assert_eq!(stats["people"], 2);
+    let overview = got("stray", "/api/overview?window=all", &anchor);
     let totals = &overview["totals"];
     assert_eq!(totals["commits"], 4);
     assert_eq!(totals["merges"], 0);
     assert_eq!(totals["people"], 2);
     assert_eq!(totals["off_mainline_commits"], 2);
     assert_eq!(totals["off_mainline_people"], 1);
-    let people: Vec<(&str, u64)> = report["data"]["/api/people?window=all"]["people"]
+    let listed = got("stray", "/api/people?window=all", &anchor);
+    let people: Vec<(&str, u64)> = listed["people"]
         .as_array()
         .expect("people")
         .iter()
@@ -243,23 +219,22 @@ fn a_report_counts_the_branch_checked_out_and_says_what_it_left_out() {
         })
         .collect();
     assert_eq!(people, vec![("Alice Example", 3), ("Bob Example", 1)]);
-    let list = &report["data"]["/api/commits?"];
-    let on: Vec<(&str, bool)> = list["subjects"]
-        .as_array()
-        .expect("subjects")
+    let b = built("stray", &[]);
+    let mut on: Vec<(String, bool)> = b
+        .commits()
         .iter()
-        .zip(list["mainline"].as_array().expect("mainline"))
-        .map(|(s, m)| (s.as_str().unwrap_or(""), m.as_bool().unwrap_or(false)))
+        .map(|c| (c[8].clone(), c[6].parse::<u8>().unwrap_or(0) & 8 != 0))
         .collect();
+    on.sort();
     assert_eq!(
         on,
         vec![
-            ("notes 3", true),
-            ("main 4", true),
-            ("notes 3", false),
-            ("wip 2", false),
-            ("main 1", true),
-            ("main 0", true),
+            ("main 0".to_string(), true),
+            ("main 1".to_string(), true),
+            ("main 4".to_string(), true),
+            ("notes 3".to_string(), false),
+            ("notes 3".to_string(), true),
+            ("wip 2".to_string(), false),
         ]
     );
 }

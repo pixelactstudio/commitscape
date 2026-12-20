@@ -3,6 +3,8 @@ import { toRoute, screenRoute, toSearch } from "../route";
 import { codeLink, codePath, crumbsOf, folderFile, openingFile, repoPathOf } from "./address";
 import { ageOf, bytes, lfsOf, stalenessOf } from "./data";
 import { plainMarkdown } from "./markdown";
+import { entriesOf } from "./entries";
+import type { GitTree } from "@commitscape/data";
 
 describe("the Code screen's address", () => {
   test("opens a path on the Code screen, keeping the Window and leaving one screen's state behind", () => {
@@ -132,5 +134,40 @@ describe("what a file says of itself", () => {
         '<p align="center"><img src="logo.png" alt="Logo" width="80"></p>\n<!-- hidden -->\n# Title',
       ),
     ).toBe("![Logo](logo.png)\n\n# Title");
+  });
+});
+
+describe("a folder on the Code screen", () => {
+  const tree = {
+    paths: ["src/a/x.ts", "src/a/y.ts", "src/b.ts", "top.md"],
+    people: [
+      { name: "Ada", login: "ada" },
+      { name: "Bo", login: null },
+    ],
+    lines: [10, 20, 5, null],
+    churn: [3, 4, 2, 1],
+    last: [100, 200, 50, 10],
+    owners: [[0], [0], [1], [1]],
+    dirs: [{ path: "src/a/", files: 2, size: 0, commits: 6, last: 200, owners: [0] }],
+  } as unknown as GitTree;
+
+  test("lists what is right inside it, with lines, commits, the main owner and its Hotspots", () => {
+    const hot = new Map([["src/a/y.ts", 1]]);
+    expect(entriesOf(tree, "src/", hot, undefined)).toEqual([
+      expect.objectContaining({
+        name: "a",
+        dir: true,
+        lines: 30,
+        commits: 6,
+        last: 200,
+        hot: true,
+      }),
+      expect.objectContaining({ name: "b.ts", dir: false, lines: 5, commits: 2, hot: false }),
+    ]);
+    expect(entriesOf(tree, "src/", hot, undefined)[0]?.owner).toEqual({
+      person: { name: "Ada", login: "ada" },
+      share: null,
+    });
+    expect(entriesOf(tree, "none/", hot, undefined)).toEqual([]);
   });
 });

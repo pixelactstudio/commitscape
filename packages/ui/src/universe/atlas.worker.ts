@@ -2,6 +2,7 @@ import {
   AtlasEngine,
   decodeAtlas,
   decodeNames,
+  FILE_INFO,
   folderPath,
   layoutOf,
   type Atlas,
@@ -126,7 +127,8 @@ function summaryOf(e: AtlasEngine): { summary: Summary; transfer: Transferable[]
     born[rank] = e.toWeeks(L.born[f] as number);
     died[rank] = Number.isFinite(L.died[f] as number) ? e.toWeeks(L.died[f] as number) : 1e7;
     borders[rank] = L.borders[f] as number;
-    role[rank] = (a.files.info[f] as number) & 7;
+    role[rank] =
+      (a.files.info[f] as number) & FILE_INFO.generated ? 5 : (a.files.info[f] as number) & 7;
     const l = a.files.language[f] as number;
     const k = top.indexOf(l);
     language[rank] = l === 0 ? 9 : k >= 0 ? k : 8;
@@ -254,6 +256,13 @@ function takeNames(bytes: ArrayBuffer | null): void {
   }
 }
 
+function seenBy(e: AtlasEngine, person: number, at: number): number | null {
+  const c = e.atlas.commits;
+  for (let i = c.time.length - 1; i >= 0; i--)
+    if (c.person[i] === person && (c.time[i] as number) <= at) return c.time[i] as number;
+  return null;
+}
+
 function placeOf(e: AtlasEngine, folder: number) {
   const L = e.layout;
   return {
@@ -319,6 +328,7 @@ function answer(ask: Exclude<Ask, { type: "open" } | { type: "names" }>): void |
         ...facts,
         path: e.pathOf("file", file),
         name: e.names?.[file] ?? "",
+        seen: facts.ever[0] ? seenBy(e, facts.ever[0].person, ask.at) : null,
       };
       return tell({ type: "answer", id: ask.id, value });
     }

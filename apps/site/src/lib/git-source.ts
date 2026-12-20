@@ -15,13 +15,17 @@ import { gitKeyOf, readText, toSearch, type GitSource } from "@commitscape/ui";
 import {
   getBranchConflicts,
   getBranchInsight,
+  getCommit,
   getFolderLast,
   getPathHistory,
 } from "#/functions/git";
 import { getCodeBlame, getCodeLog, getCodeStory } from "#/functions/code";
+import { getIssue, getIssues, getIssueStats } from "#/functions/issues";
+import { getFileReviewers, getReviewedFiles } from "#/functions/reviews";
 import {
   getPull,
   getPullAuthors,
+  getPullCycle,
   getPullInsight,
   getPullLabels,
   getPulls,
@@ -70,6 +74,7 @@ export function siteGit(
     lastIn: (path) => getFolderLast({ data: { owner, repo, path } }),
     story: (path) => getCodeStory({ data: { owner, repo, path } }),
     log: (path, page) => getCodeLog({ data: { owner, repo, path, page } }),
+    commit: (sha) => getCommit({ data: { owner, repo, sha: sha.toLowerCase() } }),
     blame: (path) => getCodeBlame({ data: { owner, repo, path } }),
     branches: () => json<GitBranches>("branches.json"),
     branch: (index) => json<GitBranchDetail>(`branch-${index}.json`),
@@ -84,6 +89,12 @@ export function siteGit(
     pullInsight: (number) => getPullInsight({ data: { owner, repo, number } }),
     pullWaiting: () => getPullWaiting({ data: { owner, repo } }),
     pullGit: (number) => json<GitPull>(`pull-${number}.json`),
+    issues: (ask) => getIssues({ data: { owner, repo, ...ask } }),
+    issueStats: (ask) => getIssueStats({ data: { owner, repo, ...ask } }),
+    issue: (number) => getIssue({ data: { owner, repo, number } }),
+    fileReviewers: (path) => getFileReviewers({ data: { owner, repo, path } }),
+    reviewedFiles: (login) => getReviewedFiles({ data: { owner, repo, login } }),
+    pullCycle: (ask) => getPullCycle({ data: { owner, repo, ...ask } }),
     conversation,
     rawUrl: (sha) => `${root}/blob/${sha}`,
     href: (change) => {

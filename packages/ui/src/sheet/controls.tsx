@@ -8,6 +8,8 @@ import {
 import { Tabs, TabsIndicator, TabsList, TabsTab } from "@ui-sdk/react/tabs";
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox";
+import { EntityLink } from "../kit/link";
+import type { Target } from "../to";
 import { cx } from "./atoms";
 
 type Icon = ComponentType<LucideProps>;
@@ -32,6 +34,7 @@ type ButtonProps = {
   variant?: ButtonVariant;
   size?: "sm" | "md";
   href?: string;
+  to?: Target;
   external?: boolean;
   onClick?: () => void;
   disabled?: boolean;
@@ -49,6 +52,7 @@ export function Button({
   variant = "secondary",
   size = "md",
   href,
+  to,
   external,
   onClick,
   disabled,
@@ -73,6 +77,12 @@ export function Button({
       {Trailing && <Trailing size={iconSize} strokeWidth={1.75} aria-hidden />}
     </>
   );
+  if (to && !disabled)
+    return (
+      <EntityLink to={to} className={cls} title={only ? label : undefined}>
+        {inner}
+      </EntityLink>
+    );
   if (href)
     return (
       <a

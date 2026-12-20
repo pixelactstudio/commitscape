@@ -35,7 +35,9 @@ type Ask = Pick<
   | "by"
   | "q"
   | "page"
+  | "per"
   | "author"
+  | "reviewer"
   | "label"
   | "size"
   | "review"
@@ -81,8 +83,10 @@ export function pullAskOf(route: Ask, reported?: string): PullAsk {
   return {
     state: pullFilterOf(route.state),
     ...(route.author ? { author: route.author } : {}),
+    ...(route.reviewer ? { reviewer: route.reviewer } : {}),
     ...(route.q ? { q: route.q } : {}),
     ...(route.page && route.page > 1 ? { page: route.page } : {}),
+    ...(route.per ? { per: route.per } : {}),
     ...(route.label ? { label: route.label } : {}),
     ...(size ? { size } : {}),
     ...(review ? { review } : {}),
@@ -92,6 +96,18 @@ export function pullAskOf(route: Ask, reported?: string): PullAsk {
     ...pullWindowOf(route, reported),
   };
 }
+
+/** What the table of every pull request asks for: like the list, but every state unless the address names one. */
+export const pullTableAskOf = (route: Ask, reported?: string): PullAsk => ({
+  ...pullAskOf(route, reported),
+  state: (PULL_STATES as readonly string[]).includes(route.state ?? "")
+    ? (route.state as PullFilter)
+    : "all",
+});
+
+/** What the open pull requests, grouped by what they wait for, ask for: the open ones over the Window, unfiltered. */
+export const pullOpenAskOf = (route: Pick<Route, "window" | "from" | "to">, reported?: string) =>
+  pullAskOf({ window: route.window, from: route.from, to: route.to }, reported);
 
 /** What the numbers of the pull request screen are computed over. */
 export const pullStatsAskOf = (

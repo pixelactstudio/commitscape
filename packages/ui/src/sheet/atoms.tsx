@@ -2,6 +2,8 @@ import type { CSSProperties, ReactNode } from "react";
 import { Bot, FileCode2, Minus, TrendingDown, TrendingUp } from "lucide-react";
 import { Face, type FaceSize } from "../components/Face";
 import { compact, grouped } from "../format";
+import { EntityLink } from "../kit/link";
+import type { Target } from "../to";
 import { fill, ink, langColour, repoTone, tint, type Mark } from "./tones";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
@@ -388,14 +390,28 @@ export function ScopeTag({ scope }: { scope: string }) {
 }
 
 /** A file, shown only where the file is the subject: the icon, its name, and where it lives in grey. Never a path. */
-export function FileCell({ path, meta, href }: { path: string; meta?: ReactNode; href?: string }) {
+export function FileCell({
+  path,
+  meta,
+  href,
+  to,
+}: {
+  path: string;
+  meta?: ReactNode;
+  href?: string;
+  to?: Target;
+}) {
   const name = path.split("/").at(-1) ?? path;
   const folder = path.split("/").slice(-2, -1)[0];
   const text = <span className="truncate t-body-m text-ink">{name}</span>;
   return (
     <span className="flex min-w-0 items-center gap-2" title={path}>
       <FileCode2 size={16} aria-hidden className="shrink-0 text-ink-3" strokeWidth={1.75} />
-      {href ? (
+      {to ? (
+        <EntityLink to={to} className="min-w-0 truncate no-underline hover:underline">
+          {text}
+        </EntityLink>
+      ) : href ? (
         <a href={href} className="min-w-0 truncate no-underline hover:underline">
           {text}
         </a>
@@ -408,14 +424,21 @@ export function FileCell({ path, meta, href }: { path: string; meta?: ReactNode;
 }
 
 /** An Area: the parent folder in grey, then the name. */
-export function AreaCell({ path }: { path: string }) {
+export function AreaCell({ path, to }: { path: string; to?: Target }) {
   const parts = path.replace(/\/$/, "").split("/");
   const name = parts.at(-1) || "/";
   const parent = parts.slice(-2, -1)[0];
+  const text = <span className="font-medium text-ink">{name}</span>;
   return (
-    <span className="min-w-0 truncate t-body" title={path}>
+    <span className="block min-w-0 truncate t-body" title={path}>
       {parent && <span className="text-ink-3">{parent} / </span>}
-      <span className="font-medium text-ink">{name}</span>
+      {to ? (
+        <EntityLink to={to} className="no-underline hover:underline">
+          {text}
+        </EntityLink>
+      ) : (
+        text
+      )}
     </span>
   );
 }

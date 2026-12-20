@@ -1,45 +1,59 @@
 import "@tanstack/react-start/server-only";
 import { Resvg } from "@resvg/resvg-js";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import {
   type AchievementCardData,
+  type Activity,
   type ArchetypeCardData,
   type CardImages,
   type CardKind,
   type Facts,
   type HallOfFameData,
+  type People,
   type Profile,
   type ProfileCardData,
+  type RepoActivityData,
+  type Responses,
+  key,
   type StandingCardData,
   type VersusCardData,
+  type Vitals,
 } from "@commitscape/data";
 import { now, repoId, schema } from "@commitscape/server";
 import {
+  ACTIVITY_FACES,
+  badgeOf,
+  badgeSvg,
   CARD_DESIGN,
   CARDS,
   FACES_SHOWN,
   HALL_SHOWN,
   DEFAULT_STYLE,
+  isBadge,
   isOffered,
+  notBuilt,
   placesFor,
   styleKey,
   topLine,
   type CardSpec,
   type CardStyle,
+  type BadgeKind,
   type CardTheme,
 } from "@commitscape/ui";
 import { renderCard, renderPending } from "@commitscape/ui/cards/render";
+import { gatheredAnswer, gatheredRow } from "./gathered";
 import { SiteError } from "./http";
 import { survivingTotal } from "./engine";
-import { isHidden } from "./people";
+import { hiddenAmong, isHidden } from "./people";
+import { rowsOf } from "./pulls";
 import { Sized } from "./sized";
 import { NotRead, STORED_ONLY } from "./profiles";
-import type { Deps } from "./repos";
+import { reportEntry, rowOf, type Deps } from "./repos";
 import { standingsOf } from "./standings";
 import { traitsOf } from "./traits";
 import { versusOf } from "./versus";
 
-const { profiles, repositories, storedIndexes } = schema;
+const { profiles, pullRequests, repositories, storedIndexes } = schema;
 
 export const CARD_FOR = 6 * 3600;
 const PENDING_FOR = 60;
@@ -232,6 +246,95 @@ export async function hallOfFameData(
   };
 }
 
+const VITALS = key("/api/vitals", {});
+const YEAR_ACTIVITY = key("/api/activity", { window: "1y" });
+const YEAR_PEOPLE = key("/api/people", { window: "1y" });
+const RESPONSES = "/api/responses?";
+const DAY = 86_400;
+
+function publicEntry(deps: CardDeps, owner: string, repo: string, k: string): Promise<unknown> {
+  return reportEntry(deps, anonymous, owner, repo, k, false).catch((e: unknown) => {
+    if (e instanceof SiteError && e.status === 404) return null;
+    throw e;
+  });
+}
+
+/** A repository's badge from its Vitals, as the Report answers them; null while it has no Report anyone signed out may read. */
+export async function badgeData(deps: CardDeps, kind: BadgeKind, owner: string, repo: string) {
+  const vitals = (await publicEntry(deps, owner, repo, VITALS)) as
+    | Vitals
+    | { gathering: true }
+    | null;
+  return vitals && "status" in vitals ? badgeOf(kind, vitals, now()) : null;
+}
+
+const monthOf = (at: number) => {
+  const d = new Date(at * 1000);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000;
+};
+
+/** A public repository's last year for its activity Card: the year's Activity answer cut into calendar months, so they add up to its commits; merged pull requests a month once they were read; issues answered once they were gathered; its busiest people and the year's Bus Factor. Null while it has no Report anyone signed out may read. */
+export async function repoActivityData(
+  deps: CardDeps,
+  owner: string,
+  repo: string,
+): Promise<RepoActivityData | null> {
+  const [activity, people] = (await Promise.all([
+    publicEntry(deps, owner, repo, YEAR_ACTIVITY),
+    publicEntry(deps, owner, repo, YEAR_PEOPLE),
+  ])) as [Activity | null, People | null];
+  const id = repoId(owner, repo);
+  const row = id ? await rowOf(deps.db, id) : undefined;
+  if (!activity || !Array.isArray(activity.days) || !row) return null;
+  const months = new Map<number, RepoActivityData["months"][number]>();
+  activity.days.forEach((day, i) => {
+    const start = monthOf((activity.first_day + i) * DAY);
+    const month = months.get(start) ?? { start, commits: 0, merged: null };
+    month.commits += day.reduce((s, n) => s + n, 0);
+    months.set(start, month);
+  });
+  if (row.pullsReadAt !== null) {
+    const from = activity.first_day * DAY;
+    const to = (activity.first_day + activity.days.length) * DAY - 1;
+    const merged = rowsOf<{ m: number | string; n: number | string }>(
+      await deps.db.execute(
+        sql`select extract(epoch from date_trunc('month', to_timestamp(${pullRequests.mergedAt}) at time zone 'UTC'))::bigint as m, count(*)::int as n from ${pullRequests} where ${pullRequests.repoId} = ${row.id} and ${pullRequests.mergedAt} between ${from} and ${to} group by 1`,
+      ),
+    );
+    for (const m of months.values()) m.merged = 0;
+    for (const r of merged) {
+      const m = months.get(Number(r.m));
+      if (m) m.merged = Number(r.n);
+    }
+  }
+  const gathered = await gatheredRow(deps, row.id);
+  const responses = gathered
+    ? ((await gatheredAnswer(deps, gathered, RESPONSES)) as Responses | undefined)
+    : undefined;
+  const busy = [...(people?.people ?? [])].sort((a, b) => b.commits - a.commits);
+  const hidden = await hiddenAmong(
+    deps,
+    busy.flatMap((p) => (p.person.login ? [p.person.login] : [])),
+  );
+  const list = [...months.values()];
+  const set = people?.bus_factor;
+  return {
+    repo: { owner: row.owner, name: row.name, stars: row.stars ?? 0 },
+    months: list,
+    commits: list.reduce((s, m) => s + m.commits, 0),
+    merged: row.pullsReadAt === null ? null : list.reduce((s, m) => s + (m.merged ?? 0), 0),
+    issues:
+      responses?.issues && responses.issues.asked > 0
+        ? { answered: responses.issues.answered, asked: responses.issues.asked }
+        : null,
+    people: busy
+      .filter((p) => !p.person.login || !hidden.has(p.person.login.toLowerCase()))
+      .slice(0, ACTIVITY_FACES)
+      .map((p) => ({ login: p.person.login, name: p.person.name, commits: p.commits })),
+    busFactor: set && set.commits > 0 ? set.people.length : null,
+  };
+}
+
 function factsOf(text: string | null): Facts | null {
   if (!text) return null;
   try {
@@ -273,6 +376,13 @@ async function draw(
   theme: CardTheme,
   style: CardStyle,
 ): Promise<Drawn | null> {
+  if (isBadge(kind)) {
+    const started = performance.now();
+    const badge = await badgeData(deps, kind, subject.owner ?? "", subject.repo ?? "");
+    return badge
+      ? { svg: badgeSvg(badge, theme), png: new Uint8Array(), ms: performance.now() - started }
+      : null;
+  }
   let data:
     | ProfileCardData
     | StandingCardData
@@ -280,6 +390,7 @@ async function draw(
     | VersusCardData
     | ArchetypeCardData
     | AchievementCardData
+    | RepoActivityData
     | null;
   let logins: (string | null)[];
   if (kind === "archetype" || kind === "achievement") {
@@ -324,6 +435,11 @@ async function draw(
         ? []
         : d.people.slice(0, kind === "repo-faces" ? FACES_SHOWN : HALL_SHOWN).map((p) => p.login)),
     ];
+  } else if (kind === "repo-activity") {
+    const d = await repoActivityData(deps, subject.owner ?? "", subject.repo ?? "");
+    if (!d) return null;
+    data = d;
+    logins = [d.repo.owner, ...d.people.map((p) => p.login)];
   } else if (kind === "standing") {
     data = await standingCardData(
       deps,
@@ -389,7 +505,13 @@ async function store(
     deps.storage.put(keyOf(kind, subject, theme, "svg", style), drawn.svg, {
       type: "image/svg+xml",
     }),
-    deps.storage.put(keyOf(kind, subject, theme, "png", style), drawn.png, { type: "image/png" }),
+    ...(drawn.png.byteLength > 0
+      ? [
+          deps.storage.put(keyOf(kind, subject, theme, "png", style), drawn.png, {
+            type: "image/png",
+          }),
+        ]
+      : []),
     deps.storage.put(`${keyOf(kind, subject, theme, "svg", style)}.at`, at, { type: "text/plain" }),
   ]);
   return drawn;
@@ -407,6 +529,7 @@ export async function cardImage(
   for (const who of [subject.login, subject.versus])
     if (who && (await isHidden(deps, who)))
       throw new SiteError(404, "This person has chosen to stay out, so they have no Cards.");
+  if (isBadge(kind) && format !== "svg") throw new SiteError(404, "Badges are SVG only.");
   const type = format === "svg" ? "image/svg+xml" : "image/png";
   const key = keyOf(kind, subject, theme, format, style);
   if (subject.owner && subject.repo && (await isPrivateRepo(deps, subject.owner, subject.repo)))
@@ -441,6 +564,13 @@ export async function cardImage(
     return { body: kept.body, type, maxAge: CARD_FOR, ms: null };
   }
   const drawn = await store(deps, kind, subject, theme, style);
+  if (!drawn && isBadge(kind))
+    return {
+      body: new TextEncoder().encode(badgeSvg(notBuilt(kind), theme)),
+      type,
+      maxAge: PENDING_FOR,
+      ms: null,
+    };
   if (!drawn) {
     const svg = await renderPending(
       subject.login ?? "",

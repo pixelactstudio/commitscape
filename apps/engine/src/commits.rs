@@ -67,6 +67,12 @@ struct Words {
     words: Vec<String>,
     people: Vec<HashSet<AuthorId>>,
     unknown: Vec<bool>,
+    hashes: Vec<bool>,
+}
+
+/// Whether a word of a search can be the start of a commit's hash: 7 to 64 hex characters.
+pub fn is_hash_start(word: &str) -> bool {
+    (7..=64).contains(&word.len()) && word.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 impl Words {
@@ -96,6 +102,7 @@ impl Words {
                 .iter()
                 .map(|w| "someone unknown ".contains(w.as_str()))
                 .collect(),
+            hashes: words.iter().map(|w| is_hash_start(w)).collect(),
             words,
         }
     }
@@ -110,8 +117,11 @@ impl Words {
             .map(String::from_utf8_lossy)
             .unwrap_or_default();
         let author = index.author_of(c);
+        let hex = self.hashes.iter().any(|&h| h).then(|| c.id.to_hex());
         self.words.iter().enumerate().all(|(i, w)| {
             contains(&subject, w)
+                || (self.hashes.get(i).copied().unwrap_or(false)
+                    && hex.as_deref().is_some_and(|h| h.starts_with(w.as_str())))
                 || match author {
                     Some(a) => self.people.get(i).is_some_and(|p| p.contains(&a)),
                     None => self.unknown.get(i).copied().unwrap_or(false),
@@ -354,6 +364,15 @@ mod tests {
         assert_eq!(seq_of(Some("eA")), None);
         assert_eq!(seq_of(Some("")), None);
         assert_eq!(seq_of(None), None);
+    }
+
+    #[test]
+    fn a_hash_start_is_seven_to_sixty_four_hex_characters() {
+        assert!(is_hash_start("abc1234"));
+        assert!(is_hash_start(&"f".repeat(64)));
+        assert!(!is_hash_start("abc123"));
+        assert!(!is_hash_start("abc123g"));
+        assert!(!is_hash_start(&"a".repeat(65)));
     }
 
     #[test]

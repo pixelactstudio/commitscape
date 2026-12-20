@@ -100,7 +100,10 @@ export async function withPack<T>(
 export function askedKey(key: string): { path: string; params: Params; key: string } {
   const at = key.indexOf("?");
   const path = at < 0 ? key : key.slice(0, at);
-  const params = askedOf(Object.fromEntries(new URLSearchParams(at < 0 ? "" : key.slice(at + 1))));
+  const params = askedOf(
+    Object.fromEntries(new URLSearchParams(at < 0 ? "" : key.slice(at + 1))),
+    path,
+  );
   return { path, params, key: keyOf(path, params) };
 }
 

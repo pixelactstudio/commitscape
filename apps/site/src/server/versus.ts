@@ -10,6 +10,7 @@ import {
   windowTotals,
   type Profile,
   type VersusFull,
+  type VersusMerged,
   type VersusPerson,
   type VersusRow,
   type VersusSide,
@@ -19,11 +20,14 @@ import { SiteError } from "./http";
 import { isHidden } from "./people";
 import { readProfile, STORED_ONLY, type ProfileDeps, type ProfileViewer } from "./profiles";
 
-async function read(deps: ProfileDeps, login: string, reader: ProfileViewer) {
+const VERSUS_PRS_FOR = 3 * 365 * 86_400;
+
+async function read(deps: ProfileDeps, login: string, reader: ProfileViewer, full = true) {
   if (!isLogin(login)) throw new SiteError(404, "That is not a GitHub username.");
   if (await isHidden(deps, login))
     throw new SiteError(404, `@${login} has chosen to stay out of comparisons.`);
-  const p = await readProfile(deps, reader, login, true);
+  const since = Math.floor(Date.now() / 86_400_000) * 86_400 - VERSUS_PRS_FOR;
+  const p = await readProfile(deps, reader, login, full, full ? since : undefined);
   const engine = await survivingTotal(deps.db, login);
   return { p, engine };
 }
@@ -42,7 +46,18 @@ export async function sideOf(deps: ProfileDeps, login: string): Promise<VersusSi
   return side(p, engine?.surviving ?? null);
 }
 
-/** What the full comparison shows of one person: their last year a day at a time, their years, languages, commit hours, Archetypes and Achievements. */
+function mergedOf(p: Profile, since: number): VersusMerged[] | null {
+  if (!p.read.complete && p.prs.length === 0) return null;
+  return p.prs.flatMap((r) => {
+    if (r.state !== "MERGED" || !r.mergedAt) return [];
+    const merged = Date.parse(r.mergedAt);
+    const day = Math.floor(merged / 86_400_000);
+    if (day < since) return [];
+    return [{ day, added: r.additions, hours: (merged - Date.parse(r.createdAt)) / 3_600_000 }];
+  });
+}
+
+/** What the full comparison shows of one person: their last year a day at a time, their years, languages, merged pull requests, Archetypes and Achievements. */
 export function personOf(
   p: Profile,
   engine: Awaited<ReturnType<typeof survivingTotal>>,
@@ -62,7 +77,6 @@ export function personOf(
     totals: p.totals,
     years: p.years,
     prs: p.prs,
-    clock: p.clock ?? null,
     calendar: p.calendar,
     complete: p.read.complete,
     engine: engine ? { surviving: engine.surviving, oldest: engine.oldest } : null,
@@ -82,11 +96,11 @@ export function personOf(
       issues: y.issues,
     })),
     languages: [...languages.values()].sort((x, y) => y.commits - x.commits),
-    clock: p.clock && p.clock.sampled > 0 ? p.clock : null,
     archetypes: archetypesOf(input),
     achievements: achievementsOf(input),
     repositories: p.repositories.filter((r) => !r.private).length,
     read: { prs: p.read.prs, prsTotal: p.read.prsTotal, complete: p.read.complete },
+    merged: mergedOf(p, firstDay + from),
     windows: {
       "30d": windowTotals(p, VERSUS_SPANS["30d"], at),
       "90d": windowTotals(p, VERSUS_SPANS["90d"], at),
@@ -95,16 +109,17 @@ export function personOf(
   };
 }
 
-/** Two people side by side in full: each view's winner, then their years, languages, hours, traits and the repositories they share; read from GitHub by `reader` when not stored. */
+/** Two people side by side in full: each view's winner, then their years, languages, traits and the repositories they share; read from GitHub by `reader` when not stored, with their pull requests of the last three years unless `full` is false, when what needs those waits for a second read. */
 export async function versusFullOf(
   deps: ProfileDeps,
   a: string,
   b: string,
   reader: ProfileViewer = STORED_ONLY,
+  full = true,
 ): Promise<VersusFull> {
   if (a.toLowerCase() === b.toLowerCase())
     throw new SiteError(400, "A Versus needs two different people.");
-  const [x, y] = await Promise.all([read(deps, a, reader), read(deps, b, reader)]);
+  const [x, y] = await Promise.all([read(deps, a, reader, full), read(deps, b, reader, full)]);
   const [sa, sb] = [side(x.p, x.engine?.surviving ?? null), side(y.p, y.engine?.surviving ?? null)];
   return {
     a: sa,

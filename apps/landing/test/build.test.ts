@@ -36,20 +36,20 @@ const local = (doc: string) =>
 
 describe("the built landing page", () => {
   test("is the whole page as HTML, with its title, its description and no placeholder left", () => {
-    expect(html).toContain(
-      "<title>commitscape: what you have built, in numbers worth sharing</title>",
-    );
+    expect(html).toContain("<title>commitscape: know any repository by its history</title>");
     expect(html).toMatch(/<meta name="description" content="[^"]{40,}">/);
-    expect(html).toContain("What you’ve built,");
-    expect(html).toContain("Everything you’ve built, on one page");
+    expect(html).toContain("Know any repository");
+    expect(html).toContain("Its whole story, in one Report");
+    expect(html).toContain("Your work, across every repository");
     expect(html).toContain("Any repository on your machine, one command");
+    expect(html).toContain("Open any repository’s Report");
     expect(html).not.toMatch(/<!--(head|body)-->/);
     expect(html).toContain('<html lang="en" data-astryx-theme="commitscape">');
   });
 
-  test("sends people to sign in and to the app at its address", () => {
+  test("sends people to sign in, to Reports to try and to the app at its address", () => {
     expect(html).toContain(`href="${APP}/sign-in"`);
-    expect(html).toContain(`href="${APP}/dashboard"`);
+    expect(html).toContain(`href="${APP}/gh/facebook/react"`);
     expect(html).toContain(`href="${APP}/privacy"`);
     expect(html).toContain(`action="${APP}/sign-in"`);
     expect(html).toContain(`src="${APP}/api/cards/u/gaearon/totals.svg"`);

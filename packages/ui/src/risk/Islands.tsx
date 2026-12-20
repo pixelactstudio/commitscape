@@ -73,7 +73,7 @@ export function Islands({
               {rows.map((i) => (
                 <Tr key={i.folder} you={isYou(i.owner.person)}>
                   <Cell grow>
-                    <AreaName folder={i.folder} onOpen={opens.folder} />
+                    <AreaName folder={i.folder} onOpen={opens.folder} onFocus={opens.focus} />
                   </Cell>
                   <Cell w={150}>
                     <Who p={i.owner.person} onOpen={opens.person} aux={pct(i.owner.share)} />

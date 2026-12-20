@@ -186,6 +186,7 @@ const RISK: &[List] = &[
     by_path("quiet", 30, &["folder"]),
     by_path("islands", 30, &["folder"]),
     by_path("folders", 1000, &["folder"]),
+    by_path("folder_coupling", 50, &["first", "second"]),
 ];
 const RISK_PERSON: &[List] = &[
     by_path("folders", 50, &["folder"]),
@@ -198,6 +199,18 @@ const RISK_PERSON: &[List] = &[
         strength: None,
         facets: &[],
     },
+    List {
+        name: "files",
+        top: Some(100),
+        paths: &["path"],
+        roles: &["role"],
+        default_roles: &[],
+        strength: None,
+        facets: &[],
+    },
+];
+const RISK_PEOPLE: &[List] = &[
+    by_path("folders", 50, &["folder"]),
     List {
         name: "files",
         top: Some(100),
@@ -241,6 +254,7 @@ const RELEASES: &[List] = &[List {
     ],
 }];
 const RELEASE: &[List] = &[list("people", Some(100)), by_path("areas", 15, &["folder"])];
+const RELEASE_COMMITS: &[List] = &[list("commits", Some(100))];
 const DEPS: &[List] = &[by_path("packages", 1000, &["name"])];
 
 pub const PATHS: &[(&str, &[List])] = &[
@@ -251,10 +265,12 @@ pub const PATHS: &[(&str, &[List])] = &[
     ("/api/file", FILE),
     ("/api/risk", RISK),
     ("/api/risk/person", RISK_PERSON),
+    ("/api/risk/people", RISK_PEOPLE),
     ("/api/files", FILES),
     ("/api/codeowners", CODEOWNERS),
     ("/api/releases", RELEASES),
     ("/api/release", RELEASE),
+    ("/api/release/commits", RELEASE_COMMITS),
     ("/api/deps", DEPS),
 ];
 
@@ -804,20 +820,20 @@ mod tests {
                     .iter()
                     .map(|l| {
                         json!({
-                            "name": l.name,
-                            "top": l.top,
-                            "paths": l.paths,
-                            "roles": l.roles,
                             "default_roles": words(l.default_roles),
-                            "strength": l.strength,
                             "facets": l.facets.iter().map(|f| {
                                 let (default, field) = match f.default {
                                     FacetDefault::Every => (None, None),
                                     FacetDefault::Word(w) => (Some(w), None),
                                     FacetDefault::Field(k) => (None, Some(k)),
                                 };
-                                json!({ "name": f.name, "default": default, "field": field })
+                                json!({ "default": default, "field": field, "name": f.name })
                             }).collect::<Vec<_>>(),
+                            "name": l.name,
+                            "paths": l.paths,
+                            "roles": l.roles,
+                            "strength": l.strength,
+                            "top": l.top,
                         })
                     })
                     .collect();

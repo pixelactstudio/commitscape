@@ -6,6 +6,8 @@ import { useRouterState, type ErrorComponentProps } from "@tanstack/react-router
 import { Page } from "@commitscape/ui";
 import { Lookup } from "#/components/Lookup";
 import { Notice } from "#/components/Notice";
+import { signIn } from "#/lib/auth-client";
+import { isTokenLost, TOKEN_LOST } from "#/lib/token-lost";
 
 /** What a page shows while its data is on its way: the shape of a page header and its first panels. */
 export function PageSkeleton() {
@@ -22,11 +24,37 @@ export function PageSkeleton() {
 }
 
 /** A page that failed: what went wrong, and a way to try again. */
+const STALE_BUILD = /dynamically imported module|Importing a module script failed/i;
+
 export function PageError({ error, reset }: ErrorComponentProps) {
   useEffect(() => {
+    if (
+      error instanceof Error &&
+      STALE_BUILD.test(error.message) &&
+      !sessionStorage.getItem("reloaded")
+    ) {
+      sessionStorage.setItem("reloaded", "1");
+      window.location.reload();
+      return;
+    }
     Sentry.captureException(error);
   }, [error]);
   const words = (error instanceof Error && error.message) || "The Site could not answer.";
+  if (isTokenLost(error))
+    return (
+      <Notice
+        eyebrow="Sign in again"
+        title="GitHub no longer accepts your sign-in"
+        words={TOKEN_LOST}
+        actions={
+          <Button
+            label="Sign in again"
+            variant="primary"
+            onClick={() => void signIn(`${window.location.pathname}${window.location.search}`)}
+          />
+        }
+      />
+    );
   return (
     <Notice
       eyebrow="Error"
