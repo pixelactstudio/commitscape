@@ -11,6 +11,8 @@
     "./motion": "./src/motion/index.ts",
     "./motion/constants": "./src/motion/constants.ts",
     "./design": "./src/design/tokens.ts",
+    "./drawings": "./src/drawings/index.ts",
+    "./drawings/land": "./src/drawings/land.ts",
     "./cards/render": "./src/cards/render.tsx",
     "./cards/fonts": "./src/cards/fonts.ts",
     "./theme": "./src/theme.ts",
