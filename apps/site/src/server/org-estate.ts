@@ -7,7 +7,7 @@ import { allow, ORG_LIMIT } from "./limits";
 import type { Deps } from "./repos";
 
 export const ESTATE_TTL = 6 * 3600;
-const KEPT_AS = "2";
+const KEPT_AS = "3";
 export const ESTATE_PAGES = 10;
 export const ESTATE_PAGE = 100;
 export const ESTATE_BATCH = 15;
