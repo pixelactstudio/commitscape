@@ -1,10 +1,11 @@
-import { memo, useId, useMemo } from "react";
+import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { count, dateMarks, dayName, dayOf, fitPath, MONTHS, num, textWidth } from "./format";
 import {
   dayAt,
   layoutHills,
   rankRows,
   ridge,
+  stretchFactor,
   rowAt,
   type HillRow,
   type HillsScale,
@@ -29,6 +30,8 @@ export type HillsProps = {
   /** The height of the busiest week. */
   amp?: number;
   rowMin?: number;
+  /** Grows to the height the page leaves it, by standing its rows further apart. */
+  fill?: boolean;
   /** Every row on one scale, each on its own, or each on its own when one scale leaves a good part flat. */
   by?: HillsScale;
   maxRows?: number;
@@ -92,6 +95,16 @@ const Row = memo(function Row({
         stroke={row.you ? paint("data-you") : `url(#${edge})`}
         strokeWidth={1.5}
       />
+      {row.quiet ? (
+        <path
+          d={row.quiet}
+          fill="none"
+          stroke={paint("line-strong")}
+          strokeWidth={1.5}
+          strokeLinecap="round"
+          strokeDasharray="0.1 4"
+        />
+      ) : null}
       <path d={row.marks} stroke={paint("data-amount-4")} />
       <path d={row.myMarks} stroke={paint("data-you")} />
     </g>
@@ -110,6 +123,7 @@ export function Hills({
   label,
   amp = 148,
   rowMin = 30,
+  fill = false,
   by = "all",
   maxRows,
   labelWidth = 84,
@@ -129,6 +143,17 @@ export function Hills({
   const from = clamp(fromProp ?? 0, 0, Math.max(0, days - 1));
   const to = clamp(toProp ?? days, from, days);
   const ranked = useMemo(() => rankRows(rows, from, to, maxRows), [rows, from, to, maxRows]);
+  const extra = releases ? 46 : 24;
+  const room = useRef<HTMLDivElement>(null);
+  const [given, setGiven] = useState(0);
+  useLayoutEffect(() => {
+    const el = room.current;
+    if (!fill || !el || typeof ResizeObserver === "undefined") return;
+    setGiven(Math.round(el.clientHeight));
+    const watch = new ResizeObserver(() => setGiven(Math.round(el.clientHeight)));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [fill]);
   const target = useMemo(
     () =>
       layoutHills(ranked, {
@@ -154,21 +179,24 @@ export function Hills({
   const tBases = moving.slice(2 + n);
   const settled =
     tFrom === from && tTo === to && tScales.every((v, i) => v === target.scales[i]);
-  const layout = settled
-    ? target
-    : layoutHills(ranked, {
-        width,
-        from: Math.round(tFrom),
-        to: Math.round(tTo),
-        amp,
-        rowMin,
-        by: target.own ? "row" : "all",
-        labelWidth,
-        valueWidth,
-        scales: tScales,
-        bases: tBases,
-        marks: !monthly,
-      });
+  const flowing = settled ? target.rows.map((r) => r.base) : tBases;
+  const k = fill && given > extra ? stretchFactor(flowing, given - extra) : 1;
+  const layout =
+    settled && k === 1
+      ? target
+      : layoutHills(ranked, {
+          width,
+          from: settled ? from : Math.round(tFrom),
+          to: settled ? to : Math.round(tTo),
+          amp,
+          rowMin,
+          by: target.own ? "row" : "all",
+          labelWidth,
+          valueWidth,
+          scales: settled ? target.scales : tScales,
+          bases: flowing.map((b) => Math.round(b * k)),
+          marks: !monthly,
+        });
   const shownFrom = settled ? from : Math.round(tFrom);
 
   useArrival(box, still);
@@ -219,7 +247,7 @@ export function Hills({
   const hot = current ? layout.rows.findIndex((r) => r.id === current.row) : -1;
   const hotRow = layout.rows[hot];
   const H = layout.height;
-  const total = H + (releases ? 46 : 24);
+  const total = H + extra;
   const { plot, x } = layout;
   const marks = dateMarks(start, shownFrom, shownFrom + layout.span, plot, 30);
 
@@ -273,7 +301,7 @@ export function Hills({
     shown.push({ x: at, name: release.name });
   }
 
-  return (
+  const drawing = (
     <Surface
       box={box}
       label={label}
@@ -397,5 +425,11 @@ export function Hills({
         </g>
       ) : null}
     </Surface>
+  );
+  if (!fill) return drawing;
+  return (
+    <div ref={room} className="relative flex-1" style={{ minHeight: (target.rows.at(-1)?.base ?? 0) + 10 + extra }}>
+      <div className="absolute inset-0">{drawing}</div>
+    </div>
   );
 }

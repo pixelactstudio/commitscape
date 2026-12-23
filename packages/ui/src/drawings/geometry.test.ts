@@ -14,7 +14,7 @@ import { tableRows } from "./arrivalsLayout";
 import { fewEnoughForColumns, weeksOf } from "./columnsLayout";
 import { coreTone, layoutCore } from "./coreLayout";
 import { dateMarks, fit, hours, short, spaced, written } from "./format";
-import { findCut, HILL_FLOOR, layoutHills, rankRows } from "./hillsLayout";
+import { findCut, HILL_FLOOR, layoutHills, rankRows, stretchFactor } from "./hillsLayout";
 import { grabbed, move } from "./historyLayout";
 import { placeNames } from "./hotspotsLayout";
 import { topLanguages } from "./languagesLayout";
@@ -150,6 +150,27 @@ describe("hills", () => {
     expect(auto.own).toBe(true);
     expect(auto.scales[0]!).toBeGreaterThan(shared.scales[0]! * 2);
     expect(Math.min(...auto.reach)).toBeGreaterThanOrEqual(40);
+  });
+
+  test("rows stand further apart to fill the room, never less than before and never past 1.7 times", () => {
+    const bases = [20, 70, 120];
+    expect(stretchFactor(bases, undefined)).toBe(1);
+    expect(stretchFactor(bases, 100)).toBe(1);
+    expect(stretchFactor(bases, 130)).toBe(1);
+    expect(stretchFactor(bases, 190)).toBeCloseTo(180 / 120);
+    expect(stretchFactor(bases, 1000)).toBe(1.7);
+    expect(stretchFactor([], 300)).toBe(1);
+  });
+
+  test("a row that rests joins its stretches of work with a dotted line on its base", () => {
+    const gap = days(364, {});
+    for (let i = 0; i < 40; i++) gap[i] = 3;
+    for (let i = 200; i < 240; i++) gap[i] = 3;
+    const [laid] = layoutHills(rankRows([row("a", gap)], 0, 364), hillsOptions).rows;
+    expect(laid!.quiet).toMatch(/^M[\d.]+ [\d.]+H[\d.]+$/);
+    expect(laid!.quiet).toContain(` ${laid!.base}H`);
+    const [solid] = layoutHills(rankRows([row("a", days(364, { 1: 1 }).fill(2))], 0, 364), hillsOptions).rows;
+    expect(solid!.quiet).toBe("");
   });
 
   test("little looks little: the scale never drops under 12 a week", () => {

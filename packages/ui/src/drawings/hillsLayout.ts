@@ -1,5 +1,5 @@
 import { num } from "./format";
-import { clamp, crest, f1, hill, land, lift, peak, samples, sum, type Point } from "./math";
+import { clamp, crest, f1, hill, land, lift, peak, rests, samples, sum, type Point } from "./math";
 
 export type HillRow = {
   id: string;
@@ -94,6 +94,15 @@ export type HillsOptions = {
   marks?: boolean | undefined;
 };
 
+const STRETCH_MOST = 1.7;
+
+/** How many times further apart the rows stand so the plot is `room` high when they would take less: up to 1.7 times, never less than 1. */
+export function stretchFactor(bases: readonly number[], room: number | undefined): number {
+  const natural = (bases.at(-1) ?? 0) + 10;
+  if (!room || natural <= 10 || room <= natural) return 1;
+  return Math.min(STRETCH_MOST, (room - 10) / (natural - 10));
+}
+
 export type LaidHill = {
   id: string;
   name: string;
@@ -104,6 +113,7 @@ export type LaidHill = {
   values: number[];
   area: string;
   line: string;
+  quiet: string;
   mineArea: string;
   mineLine: string;
   marks: string;
@@ -208,6 +218,7 @@ export function layoutHills(rows: RankedRow[], o: HillsOptions) {
       values: v,
       area: land(points, base),
       line: crest(v, points),
+      quiet: rests(v, points, base),
       mineArea: mineValues ? land(minePoints, base) : "",
       mineLine: mineValues ? crest(mineValues, minePoints, 0.1) : "",
       marks,

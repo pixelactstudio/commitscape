@@ -188,7 +188,7 @@ export function CommitsDrawing({
     ...(still === undefined ? {} : { still }),
   };
   return (
-    <div className="flex flex-col gap-5 p-6 max-sm:gap-4 max-sm:px-4">
+    <div className="flex flex-1 flex-col gap-5 p-6 max-sm:gap-4 max-sm:px-4">
       <div className="flex items-start gap-4">
         <PaneHeader
           lead
@@ -214,9 +214,10 @@ export function CommitsDrawing({
           </div>
         )}
       </div>
-      <div className="max-sm:hidden">
+      <div className="flex flex-1 flex-col max-sm:hidden">
         <Hills
           {...drawn}
+          fill
           rows={rows}
           releases={releases.length ? releases : undefined}
           label={`${title}. Commits a ${unit} in each folder.`}
