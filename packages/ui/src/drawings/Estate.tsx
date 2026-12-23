@@ -31,7 +31,7 @@ export function Estate(props: EstateProps) {
       width={props.width}
       height={height}
       label={label}
-      layout={{ turn: 0.6, gap: 3, tallest }}
+      layout={{ turn: 0.6, gap: props.onlyNobody ? 8 : 4, tallest }}
       top={30}
       bottom={24}
       rise={40}
@@ -48,6 +48,7 @@ export function Estate(props: EstateProps) {
         return {
           name: project.name,
           quiet: n > 1,
+          first: n === 0,
           detail: n > 1 ? undefined : n ? `only ${project.owners[0]!.split(" ")[0]}` : "nobody",
           detailTone: n ? "text-secondary" : "text-act",
         };
