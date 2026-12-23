@@ -137,9 +137,7 @@ function Waits({
     ? needs.repos.length === 0
       ? "Nothing is followed yet. Add a repository, and what waits for you shows here."
       : `From your ${plural(needs.repos.length, "repository", "repositories")}${
-          needs.checkedAt !== null && now !== null
-            ? `, checked ${ago(needs.checkedAt, now)}`
-            : ""
+          needs.checkedAt !== null && now !== null ? `, checked ${ago(needs.checkedAt, now)}` : ""
         }.`
     : failed
       ? "It could not be read."

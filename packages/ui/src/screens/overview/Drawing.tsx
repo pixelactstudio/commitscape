@@ -163,8 +163,8 @@ export function CommitsDrawing({
   const note = !hills.commits
     ? `Commits a ${unit} in each folder.`
     : hills.more
-    ? `Commits a ${unit} in the nine busiest of ${grouped(hills.folders)} folders, the other ${grouped(hills.more.folders)} in one row. One scale, up to ${most}.`
-    : `Commits a ${unit} in each folder, on one scale up to ${most}. A commit that changes two folders counts in both.`;
+      ? `Commits a ${unit} in the nine busiest of ${grouped(hills.folders)} folders, the other ${grouped(hills.more.folders)} in one row. One scale, up to ${most}.`
+      : `Commits a ${unit} in each folder, on one scale up to ${most}. A commit that changes two folders counts in both.`;
   const yoursToo = yourPart ? ", yours in blue" : "";
   const select = (target: { row: string }) => {
     if (target.row !== "more") go(to.folder(target.row));

@@ -8,15 +8,7 @@ import { useTo } from "../../kit/link";
 import * as to from "../../to";
 import { useKept } from "./Drawing";
 import { dayNumber, isoDay } from "./series";
-import {
-  grouped,
-  inSpan,
-  MANY_PEOPLE,
-  percent,
-  riverWords,
-  namer,
-  type Span,
-} from "./words";
+import { grouped, inSpan, MANY_PEOPLE, percent, riverWords, namer, type Span } from "./words";
 
 const band = (from: number, until: number | null, people: number) =>
   `${grouped(people)} with ${until === null ? `over ${from - 1}` : from === until ? "one" : `${from} to ${until}`}`;
