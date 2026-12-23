@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use commitscape_core::civil_from_unix;
 use serde_json::Value;
@@ -130,8 +130,11 @@ fn facts_of(repo: &Value) -> Option<RepoFacts> {
     })
 }
 
-/// Each asked repository's facts from an answer to `query`, in the order asked; None for one GitHub does not have or did not answer.
-pub fn parse(body: &[u8], asked: usize) -> Result<Vec<Option<RepoFacts>>, ForgeError> {
+/// Each asked repository's facts from an answer to `query`, in the order asked, None for one GitHub does not have or gave no whole answer for; and which of them got no whole answer.
+pub fn parse(
+    body: &[u8],
+    asked: usize,
+) -> Result<(Vec<Option<RepoFacts>>, BTreeSet<usize>), ForgeError> {
     let answer: Value =
         serde_json::from_slice(body).map_err(|e| ForgeError::Unreadable(e.to_string()))?;
     let errors = answer
@@ -151,31 +154,53 @@ pub fn parse(body: &[u8], asked: usize) -> Result<Vec<Option<RepoFacts>>, ForgeE
             said.unwrap_or_else(|| "no data in the answer".to_string()),
         ));
     };
-    Ok((0..asked)
-        .map(|i| data.get(format!("r{i}")).and_then(facts_of))
-        .collect())
+    let said_of = |alias: &str, missing: bool| {
+        errors.iter().any(|e| {
+            str_at(e, "/path/0").as_deref() == Some(alias)
+                && (e.get("type").and_then(Value::as_str) == Some("NOT_FOUND")) == missing
+        })
+    };
+    let mut silent = BTreeSet::new();
+    let facts = (0..asked)
+        .map(|i| {
+            let alias = format!("r{i}");
+            let found = data
+                .get(&alias)
+                .and_then(facts_of)
+                .filter(|_| !said_of(&alias, false));
+            if found.is_none() && !said_of(&alias, true) {
+                silent.insert(i);
+            }
+            found
+        })
+        .collect();
+    Ok((facts, silent))
 }
 
-/// Asks GitHub about each repository's last year, twenty in a query, and keeps the facts by `slug`; repositories GitHub does not have are left out.
+/// Asks GitHub about each repository's last year, twenty in a query, and keeps the facts by `slug`; repositories GitHub does not have are left out, and those it gave no whole answer for are named beside them.
 pub fn fetch(
     client: &GitHubClient,
     repos: &[Remote],
     now: i64,
-) -> Result<BTreeMap<String, RepoFacts>, ForgeError> {
+) -> Result<(BTreeMap<String, RepoFacts>, BTreeSet<String>), ForgeError> {
     let mut unique: BTreeMap<String, Remote> = BTreeMap::new();
     for remote in repos {
         unique.entry(slug(remote)).or_insert_with(|| remote.clone());
     }
     let unique: Vec<(String, Remote)> = unique.into_iter().collect();
     let mut found = BTreeMap::new();
+    let mut unanswered = BTreeSet::new();
     for chunk in unique.chunks(BATCH) {
         let remotes: Vec<Remote> = chunk.iter().map(|(_, r)| r.clone()).collect();
         let body = client.graphql(&query(remotes.len()), variables(&remotes, now - YEAR))?;
-        for ((key, _), facts) in chunk.iter().zip(parse(&body, remotes.len())?) {
+        let (answers, silent) = parse(&body, remotes.len())?;
+        for (i, ((key, _), facts)) in chunk.iter().zip(answers).enumerate() {
             if let Some(facts) = facts {
                 found.insert(key.clone(), facts);
+            } else if silent.contains(&i) {
+                unanswered.insert(key.clone());
             }
         }
     }
-    Ok(found)
+    Ok((found, unanswered))
 }

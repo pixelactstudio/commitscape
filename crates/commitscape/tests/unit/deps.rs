@@ -135,7 +135,7 @@ fn reference() -> Dependencies {
         read_at: NOW,
         github: DepsGitHub::Read,
         osv: DepsGitHub::Read,
-        summary: summary_of(&packages, &manifests),
+        summary: summary_of(&packages, &manifests, 0),
         history: history_of(&Ok(Vec::new()), NOW),
         manifests,
         packages,
@@ -177,6 +177,24 @@ fn the_summary_counts_each_priority_and_the_vulnerable() {
     assert_eq!(
         summary(&reference()),
         "3 of 7 direct dependencies are flagged: 2 act, 1 plan, 2 watch, 1 fine, 1 unknown. 1 dependency has a known vulnerability."
+    );
+}
+
+#[test]
+fn no_answer_is_said_and_never_reads_as_nothing_to_do() {
+    let mut deps = reference();
+    deps.packages.retain(|d| !d.priority.flagged());
+    deps.summary.unanswered = 1;
+    assert_eq!(
+        summary(&deps),
+        "No dependency is known to need action among 4 direct dependencies: 2 watch, 1 fine, 1 unknown. 1 dependency got no answer from its registry or GitHub, so what those would say is missing here."
+    );
+    deps.summary.unanswered = 0;
+    deps.osv = DepsGitHub::Failed;
+    assert!(
+        summary(&deps).starts_with("No dependency is known to need action"),
+        "{}",
+        summary(&deps)
     );
 }
 

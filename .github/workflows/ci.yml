@@ -203,15 +203,52 @@ jobs:
         env:
           FLAGGED: ${{ steps.deps.outputs.flagged }}
           COUNT: ${{ steps.deps.outputs.count }}
+          COMPLETE: ${{ steps.deps.outputs.complete }}
+        run: |
+          json="$RUNNER_TEMP/commitscape-deps/deps.json"
+          jq -e '.history.read' "$json"
+          want=$(jq '[.summary.by_priority[] | select(.key == "act" or .key == "plan") | .count] | add' "$json")
+          rows=$(grep -cE '^\| \[?`' "$RUNNER_TEMP/commitscape-deps/deps.md" || true)
+          whole=$(jq '.osv == "read" and .github == "read" and .summary.unanswered == 0' "$json")
+          echo "flagged: $FLAGGED, count: $COUNT, in the summary: $want, rows: $rows, complete: $COMPLETE"
+          [ "$COUNT" = "$want" ]
+          [ "$COUNT" = "$rows" ]
+          [ "$COMPLETE" = "$whole" ]
+          jq -e --argjson count "$COUNT" '(.packages | length) == $count and all(.packages[]; .priority == "act" or .priority == "plan")' "$json"
+          if [ "$want" -gt 0 ]; then [ "$FLAGGED" = true ]; else [ "$FLAGGED" = false ]; fi
+      - name: What deps prints as JSON is what it writes
+        env:
           GITHUB_TOKEN: ${{ github.token }}
           COMMITSCAPE_TELEMETRY: "0"
           COMMITSCAPE_CACHE_DIR: ${{ runner.temp }}/commitscape-cache
         run: |
-          jq -e '.history.read' "$RUNNER_TEMP/commitscape-deps/deps.json"
-          want=$("$RUNNER_TEMP/commitscape" deps --format json --flagged | jq '.packages | length')
-          echo "flagged: $FLAGGED, count: $COUNT, deps --flagged: $want"
-          [ "$COUNT" = "$want" ]
-          if [ "$want" -gt 0 ]; then [ "$FLAGGED" = true ]; else [ "$FLAGGED" = false ]; fi
+          "$RUNNER_TEMP/commitscape" deps --format json --flagged --json-file "$RUNNER_TEMP/written.json" > "$RUNNER_TEMP/printed.json"
+          cmp "$RUNNER_TEMP/written.json" "$RUNNER_TEMP/printed.json"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: A commitscape whose registries did not answer
+        run: |
+          cat > "$RUNNER_TEMP/unanswered" <<'SH'
+          #!/usr/bin/env bash
+          while [ $# -gt 0 ]; do
+            if [ "$1" = --json-file ]; then
+              echo '{"osv":"read","github":"read","summary":{"unanswered":3},"packages":[]}' > "$2"
+            fi
+            shift
+          done
+          echo "**Dependency watch.** 3 dependencies got no answer."
+          SH
+          chmod +x "$RUNNER_TEMP/unanswered"
+      - name: The dependency watch without every answer
+        id: unanswered
+        uses: ./actions/deps
+        with:
+          binary: ${{ runner.temp }}/unanswered
+          issue: "false"
+      - name: It says it is not complete
+        env:
+          COMPLETE: ${{ steps.unanswered.outputs.complete }}
+        run: |
+          [ "$COMPLETE" = false ]
 
   msrv:
     name: minimum Rust version

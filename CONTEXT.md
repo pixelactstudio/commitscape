@@ -150,7 +150,7 @@ How far a Direct dependency's version in use (the lockfile's, else an exact one 
 _Avoid_: outdated, stale, drift.
 
 **Priority**:
-What to do about a Direct dependency, with its reasons: act (a known vulnerability in the version in use, or deprecated or archived at run time), plan (deprecated or archived in development, abandoned at run time, or two or more majors behind at run time), watch (one person, quiet, abandoned in development, or a major behind), fine, or unknown when neither its upstream nor its versions are known.
+What to do about a Direct dependency, with its reasons: act (a known vulnerability in the version in use, or deprecated or archived at run time), plan (deprecated or archived in development, abandoned at run time, or two or more majors behind at run time), watch (one person, quiet, abandoned in development, or a major behind), fine, or unknown when neither its upstream nor its versions are known, or its registry or GitHub gave no answer and nothing else asks for a look.
 _Avoid_: severity, risk score, health.
 
 **Manifest history**:

@@ -286,7 +286,7 @@ function DepsHero({
       head={
         <SecHead
           title="How far behind, and who keeps them"
-          sub={`Every direct dependency by how far behind upstream it is and how upstream is doing.${unplaced > 0 ? ` ${many(unplaced, "has", "have")} no known versions and ${unplaced === 1 ? "is" : "are"} left out.` : ""}`}
+          sub={`Every direct dependency by how far behind upstream it is and how upstream is doing.${unplaced > 0 ? ` ${many(unplaced, "has", "have")} no known versions and ${unplaced === 1 ? "is" : "are"} left out.` : ""}${s.unanswered > 0 ? ` ${many(s.unanswered, "got", "got")} no answer from ${s.unanswered === 1 ? "its" : "their"} registry or GitHub, so more may need action.` : ""}`}
           right={
             <Segmented
               label="Which dependencies"

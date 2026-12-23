@@ -45,6 +45,11 @@ outputs:
   count:
     description: How many dependencies are to act on or plan for.
     value: ${{ steps.deps.outputs.count }}
+  complete:
+    description: >-
+      Whether every registry, OSV and GitHub answered, true or false. With
+      false a dependency to act on may be missing from the count.
+    value: ${{ steps.deps.outputs.complete }}
   issue:
     description: The number of the issue written, empty when none was.
     value: ${{ steps.issue.outputs.issue }}
@@ -95,6 +100,11 @@ runs:
           echo "flagged=true" >> "$GITHUB_OUTPUT"
         else
           echo "flagged=false" >> "$GITHUB_OUTPUT"
+        fi
+        complete="$(jq '.osv == "read" and .github == "read" and (.summary.unanswered // 0) == 0' "$out/deps.json")"
+        echo "complete=$complete" >> "$GITHUB_OUTPUT"
+        if [ "$complete" != "true" ]; then
+          echo "::warning::A registry, OSV or GitHub did not answer about every dependency, so one to act on may be missing. The job summary says what is not known."
         fi
         cat "$out/deps.md" >> "$GITHUB_STEP_SUMMARY"
     - name: Write the issue

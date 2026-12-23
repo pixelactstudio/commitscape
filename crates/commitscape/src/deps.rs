@@ -185,11 +185,15 @@ fn label(priority: DepPriority) -> &'static str {
     priority.word()
 }
 
-/// The one-line summary: how many direct dependencies there are, how many are flagged, the count at each priority, the known vulnerabilities, and what was not asked.
+/// The one-line summary: how many direct dependencies there are, how many are flagged, the count at each priority, the known vulnerabilities, and what was not asked or did not answer.
 pub fn summary(deps: &Dependencies) -> String {
     let total = deps.packages.len();
     let at = |p: DepPriority| deps.packages.iter().filter(|d| d.priority == p).count();
     let flagged = at(DepPriority::Act) + at(DepPriority::Plan);
+    let unanswered = deps.summary.unanswered as usize;
+    let whole = unanswered == 0
+        && deps.osv != DepsGitHub::Failed
+        && deps.github != DepsGitHub::Failed;
     let mut line = if total == 0 {
         "No direct dependencies were found at HEAD.".to_string()
     } else {
@@ -200,7 +204,8 @@ pub fn summary(deps: &Dependencies) -> String {
             .collect();
         let head = if flagged == 0 {
             format!(
-                "No dependency needs action among {}",
+                "No dependency {} action among {}",
+                if whole { "needs" } else { "is known to need" },
                 plural(total, "direct dependency", "direct dependencies")
             )
         } else {
@@ -234,6 +239,13 @@ pub fn summary(deps: &Dependencies) -> String {
         DepsGitHub::Failed => {
             line.push_str(" GitHub did not answer, so no repository's commits were read.")
         }
+    }
+    if unanswered > 0 {
+        line.push_str(&format!(
+            " {} got no answer from {} registry or GitHub, so what those would say is missing here.",
+            plural(unanswered, "dependency", "dependencies"),
+            if unanswered == 1 { "its" } else { "their" }
+        ));
     }
     line
 }
