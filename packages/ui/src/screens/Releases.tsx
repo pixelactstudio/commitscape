@@ -28,6 +28,7 @@ import {
   changedFolders,
   headline,
   inYear,
+  isPre,
   kindTotals,
   linesOf,
   majorsOf,
