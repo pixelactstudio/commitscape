@@ -218,6 +218,7 @@ export function CommitsDrawing({
         <Hills
           {...drawn}
           fill
+          rowAmp={Math.max(44, Math.min(96, Math.round(960 / Math.max(1, rows.length))))}
           rows={rows}
           releases={releases.length ? releases : undefined}
           label={`${title}. Commits a ${unit} in each folder.`}
