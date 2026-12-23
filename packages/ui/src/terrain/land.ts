@@ -463,7 +463,7 @@ export class Land {
   visit(points: ArrayLike<number>, seconds = 0.6): void {
     const az = this.travel.aim.az;
     const c = fitted(points, 2.5, this.width, this.tall, this.inset, az, Math.min(REST, 0.6));
-    const floor = Math.max(c.dist, 26);
+    const floor = Math.max(c.dist, 64);
     this.travel.fly({ ...c, dist: floor }, seconds);
     this.touch();
   }

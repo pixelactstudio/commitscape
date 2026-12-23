@@ -43,7 +43,7 @@ import { bandsOf, COLOURINGS, NO_ROW, painted, RISE, STYLE, type Colouring } fro
 import { changedWords, FilePanel, PlacePanel } from "./Panel";
 import type { TerrainSource } from "./source";
 import type { Mark, StageApi, Thread } from "./Stage";
-import { findingOf, legendOf, spanWords, splitPath } from "./words";
+import { findingOf, legendOf, shortMonth, spanWords, splitPath } from "./words";
 
 const Stage = lazy(() => import("./Stage"));
 
@@ -803,7 +803,9 @@ export function TerrainPage(props: TerrainPageProps) {
     </div>
   );
 
-  const finding = findingOf(view.by, paint?.key ?? null, busiest, span);
+  const finding = replay
+    ? `The land in ${shortMonth(replay.to)}`
+    : findingOf(view.by, paint?.key ?? null, busiest, span);
   const said =
     pointed && pointed.keys
       ? pointedWords(names.current.get(pointed.rank) ?? null, scene, pointed.rank, span)
