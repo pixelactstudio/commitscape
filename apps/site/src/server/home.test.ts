@@ -202,7 +202,7 @@ describe("a person's repositories", () => {
       .where(like(repositories.id, "acme/many%"));
     const mine = await myRepositories(
       db,
-      installed(...names.map((name): [string, boolean] => [name, false])),
+      installed(...names.map((name): [string, boolean] => [`acme/${name}`, false])),
       "u1",
       AT,
     );

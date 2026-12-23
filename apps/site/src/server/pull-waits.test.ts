@@ -139,7 +139,7 @@ describe("how long pull requests take", () => {
     await deps.db.insert(pullRequests).values(
       waited.map(({ folder }, i) =>
         pull(100 + i, AT - DAY, {
-          folders: [`packages/kit/${folder}/deep`, `packages/kit/${folder}/deeper`],
+          folders: [`packages/kit/${folder}/deep`, `packages/kit/${folder}/deep/er`],
         }),
       ),
     );

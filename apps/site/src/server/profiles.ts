@@ -627,11 +627,9 @@ async function fetchUnshown(
     });
   };
   await Promise.all(
-    Object.entries(years).map(([key, y]) =>
-      holdsPrivate(y)
-        ? range(dayOf(`${key.slice(1)}-01-01`), dayOf(`${key.slice(1)}-12-31`))
-        : undefined,
-    ),
+    Object.entries(years)
+      .filter(([, y]) => holdsPrivate(y))
+      .map(([key]) => range(dayOf(`${key.slice(1)}-01-01`), dayOf(`${key.slice(1)}-12-31`))),
   );
   return out;
 }

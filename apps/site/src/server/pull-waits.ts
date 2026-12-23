@@ -61,21 +61,6 @@ const human = (column: string) =>
 
 const texts = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(", "));
 
-type FolderRow = { depth: number; folder: string; pulls: number; median: number };
-
-/** First-review waits by folder, at the least depth that tells six folders apart, else the one that tells the most, the slowest first. */
-function byFolder(rows: FolderRow[]): PullWaits["folders"] {
-  let best: FolderRow[] = [];
-  for (let depth = 1; depth <= FOLDERS_DEEP; depth++) {
-    const found = rows.filter((r) => r.depth === depth);
-    if (found.length > best.length) best = found;
-    if (best.length >= FOLDERS_WANTED) break;
-  }
-  return best
-    .map(({ folder, pulls, median }) => ({ folder, pulls, median }))
-    .sort((a, b) => b.median - a.median || a.folder.localeCompare(b.folder));
-}
-
 type Waits = { n: number; median: number | null; waits: number[] };
 
 const NO_WAITS: Waits = { n: 0, median: null, waits: [] };
@@ -126,7 +111,7 @@ async function mergedIn(db: Db, repoId: string, span: PullSpan) {
   };
 }
 
-/** The first review of the pull requests opened in a span: the usual wait, by month opened and by folder. */
+/** The first review of the pull requests opened in a span: the usual wait, by month opened, and by folder at the least depth that tells six folders apart, else the one that tells the most, the slowest first. */
 async function openedIn(db: Db, repoId: string, span: PullSpan) {
   const opened = sql`
     with f as (select number, min(first_at) as first_at from ${pullReviews} where repo_id = ${repoId} group by number),
@@ -142,19 +127,24 @@ async function openedIn(db: Db, repoId: string, span: PullSpan) {
         count(*)::int as pulls, ${median} as median
       from o group by rollup (1) order by 1`),
   );
-  const folders = rowsOf<FolderRow>(
-    await db.execute(sql`${opened}
-      select d.depth, x.folder, count(*)::int as pulls, ${median} as median
-      from o cross join generate_series(1, ${FOLDERS_DEEP}::int) d(depth)
-      cross join lateral (select distinct array_to_string((string_to_array(n.name, '/'))[1:d.depth], '/') as folder from unnest(o.folders) n(name)) x
-      where o.wait is not null group by 1, 2 having count(*) >= ${FOLDER_PULLS}::int`),
-  );
+  let folders: PullWaits["folders"] = [];
+  for (let depth = 1; depth <= FOLDERS_DEEP && folders.length < FOLDERS_WANTED; depth++) {
+    const found = rowsOf<PullWaits["folders"][number]>(
+      await db.execute(sql`${opened}
+        select x.folder, count(*)::int as pulls, ${median} as median
+        from o cross join lateral (
+          select distinct array_to_string((string_to_array(n.name, '/'))[1:${depth}::int], '/') as folder from unnest(o.folders) n(name)
+        ) x
+        where o.wait is not null group by 1 having count(*) >= ${FOLDER_PULLS}::int`),
+    );
+    if (found.length > folders.length) folders = found;
+  }
   return {
     usual: maybe(months.find((m) => m.start === null)?.median),
     months: months.flatMap((m) =>
       m.start === null ? [] : [{ start: Number(m.start), pulls: m.pulls, median: maybe(m.median) }],
     ),
-    folders: byFolder(folders),
+    folders: folders.sort((a, b) => b.median - a.median || a.folder.localeCompare(b.folder)),
   };
 }
 

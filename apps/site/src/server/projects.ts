@@ -38,7 +38,7 @@ type PersonRow = {
   last: number | string;
 };
 
-/** The people of each repository as its Build counted them over its whole history, with their commits of the last ninety days; only those the page can name or count: who committed in the last year or still commits somewhere in the account, and whoever changed each one last. */
+/** The people of each repository as its Build counted them over its whole history, with their commits of the last ninety days when those are enough to look after it; only those the page can name or count: who committed in the last year or still commits somewhere in the account, and whoever changed each one last. */
 async function peopleIn(
   db: Db,
   ids: string[],
@@ -47,31 +47,36 @@ async function peopleIn(
 ): Promise<Map<string, PersonRow[]>> {
   if (ids.length === 0) return new Map();
   const wanted = sql`${sql.param(ids)}::text[]`;
-  const rows = rowsOf<PersonRow>(
-    await db.execute(sql`
+  const [people, keeping] = await Promise.all([
+    db.execute(sql`
       with known as (
-        select r.id, r.index_id, rp.person_id, rp.name, rp.login, rp.commits, rp.last,
+        select r.id, rp.person_id as person, rp.name, rp.login, rp.commits, rp.last,
           lower(coalesce(rp.login, rp.name)) as who, max(rp.last) over (partition by r.id) as latest
         from ${repositories} r
         join ${repoPeople} rp on rp.repo_id = r.id and rp.report_key = r.report_key
         where r.id = any(${wanted}) and rp.last is not null
-      ), lately as (
-        select c.si, p.person, count(*)::int as recent
-        from ${repositories} r
-        join ${indexCommits} c on c.si = r.index_id and c.at >= ${at - KEEPER_DAYS * DAY} and (c.flags & 1) = 0
-          and ((c.flags & 8) = 8 or not exists (select 1 from ${indexCommits} m where m.si = c.si and (m.flags & 8) = 8))
-        join ${indexPeople} p on p.si = c.si and p.signature = c.signature and p.person is not null and not p.bot
-        where r.id = any(${wanted}) group by c.si, p.person
       )
-      select k.id, k.name, k.login, k.commits, k.last, coalesce(l.recent, 0) as recent
-      from known k left join lately l on l.si = k.index_id and l.person = k.person_id
-      where k.last >= ${since} or k.last = k.latest
-        or k.who in (select who from known where last >= ${at - ACTIVE_DAYS * DAY})`),
+      select id, person, name, login, commits, last from known
+      where last >= ${since} or last = latest
+        or who in (select who from known where last >= ${at - ACTIVE_DAYS * DAY})`),
+    db.execute(sql`
+      select r.id, p.person, count(*)::int as recent
+      from ${repositories} r
+      join ${indexCommits} c on c.si = r.index_id and c.at >= ${at - KEEPER_DAYS * DAY} and (c.flags & 1) = 0
+        and ((c.flags & 8) = 8 or not exists (select 1 from ${indexCommits} m where m.si = c.si and (m.flags & 8) = 8))
+      join ${indexPeople} p on p.si = c.si and p.signature = c.signature and p.person is not null and not p.bot
+      where r.id = any(${wanted}) group by r.id, p.person having count(*) >= ${KEEPER_COMMITS}`),
+  ]);
+  const recent = new Map(
+    rowsOf<{ id: string; person: number; recent: number }>(keeping).map((k) => [
+      `${k.id}#${k.person}`,
+      k.recent,
+    ]),
   );
   const by = new Map<string, PersonRow[]>();
-  for (const r of rows) {
+  for (const { person, ...r } of rowsOf<Omit<PersonRow, "recent"> & { person: number }>(people)) {
     const known = by.get(r.id) ?? [];
-    known.push({ ...r, last: Number(r.last) });
+    known.push({ ...r, recent: recent.get(`${r.id}#${person}`) ?? 0, last: Number(r.last) });
     by.set(r.id, known);
   }
   return by;
