@@ -42,7 +42,7 @@ describe("grouped", () => {
   });
 
   it("keeps one kind, in the groups its hits name", () => {
-    const pulls = grouped([{ ...hit("p", "pull", "#2"), group: "Open" }, ...hits], "", "pull");
+    const pulls = grouped([{ ...hit("o", "pull", "#2"), group: "Open" }, ...hits], "", "pull");
     expect(pulls.map((g) => g.label)).toEqual(["Open", "Pull requests"]);
   });
 
