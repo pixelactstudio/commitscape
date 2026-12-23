@@ -381,7 +381,12 @@ export function MergedDrawing({
       : `${plural(merged, "pull request")} merged ${inSpan[span]}`;
   return (
     <div className="flex flex-col gap-5 p-6 max-sm:gap-4 max-sm:px-4">
-      <PaneHeader lead id="hills-title" title={title} note={`A column a ${unit}.`} />
+      <PaneHeader
+        lead
+        id="hills-title"
+        title={title}
+        note={`A column a ${unit}.${stats?.reading ? ` Counted from the ${grouped(stats.reading.have)} pull requests read so far.` : ""}`}
+      />
       {!months ? (
         <div role="status" className="h-60 type-body-14 text-tertiary">
           {loading ? "Loading" : "The pull requests of this repository are not read yet."}
