@@ -149,7 +149,7 @@ export function windowTotals(
     activeDays,
     longestStreak,
     prsMerged: merged.length,
-    linesAdded: merged.reduce((s, r) => s + r.additions, 0),
+    linesAdded: merged.reduce((s, r) => s + (r.promotion ? 0 : r.additions), 0),
     hoursToMerge: mid,
   };
 }

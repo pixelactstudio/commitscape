@@ -705,6 +705,8 @@ test("a pull request that only carries a branch already merged into another leav
   expect([...promotionsAmong(list as never)].map((p) => p.number)).toEqual([3]);
   const totals = assemble(owner as never, years as never, list as never, [], "public", at, 0).totals;
   expect(totals).toMatchObject({ prsMerged: 3, linesAdded: 300, linesRemoved: 2 });
+  const kept = assemble(owner as never, years as never, list as never, [], "public", at, 0).prs;
+  expect(kept.filter((p) => p.promotion).map((p) => p.number)).toEqual([3]);
   const forks = [pull(4, "main", "main", 100), pull(5, "main", "main", 50, "b/rocket")];
   expect(promotionsAmong(forks as never).size).toBe(0);
   expect(promotionsAmong([pull(6, "main", "dev", 10, "b/rocket")] as never).size).toBe(0);

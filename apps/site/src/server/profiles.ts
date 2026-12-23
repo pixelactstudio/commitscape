@@ -472,6 +472,7 @@ export function assemble(
       mergedAt: pr.mergedAt,
       additions: pr.additions,
       deletions: pr.deletions,
+      ...(counted ? {} : { promotion: true }),
       private: pr.repository.isPrivate,
       stars: pr.repository.stargazerCount,
     });

@@ -69,6 +69,7 @@ export type ProfilePr = {
   deletions: number;
   private: boolean;
   stars: number;
+  promotion?: boolean;
 };
 
 export type ProfileTotals = {
