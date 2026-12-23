@@ -24,7 +24,7 @@ import { PhoneSheetHead } from "../ds/PhoneSheetHead";
 import { ViewTab } from "../ds/ViewTab";
 import { grouped } from "../format";
 import { PageBarParts } from "../pageBar";
-import type { FileFacts, Found, Scene, Stretch } from "./engine";
+import type { FileFacts, Found, Left, Scene, Stretch } from "./engine";
 import { Find } from "./Find";
 import { useMedia, useSize, useThemeStamp, useWebgl } from "./hooks";
 import { Islet } from "./Islet";
@@ -177,7 +177,12 @@ export function TerrainPage(props: TerrainPageProps) {
     };
   }, [source, chosen, view.from, view.to, you]);
 
-  const [stretch, setStretch] = useState<{ stretch: Stretch; busiest: string | null } | null>(null);
+  const [stretch, setStretch] = useState<{
+    stretch: Stretch;
+    busiest: string | null;
+    parentLines: number;
+    left: Left | null;
+  } | null>(null);
   useEffect(() => {
     if (!place) {
       setStretch(null);
@@ -185,14 +190,23 @@ export function TerrainPage(props: TerrainPageProps) {
     }
     let live = true;
     const v = { from: view.from, to: view.to };
-    void source.ask("stretch", { from: place.from, to: place.to, view: v }).then(async (s) => {
-      const busiest = s.busiest ? await source.ask("path", { rank: s.busiest.rank, to: v.to }) : null;
-      if (live) setStretch({ stretch: s, busiest });
-    });
+    const up = place.kind === "region" ? ground.islands[ground.regions[place.index]?.island ?? -1] : null;
+    void (async () => {
+      const s = await source.ask("stretch", { from: place.from, to: place.to, view: v });
+      const [busiest, outer] = await Promise.all([
+        s.busiest ? source.ask("path", { rank: s.busiest.rank, to: v.to }) : null,
+        source.ask("stretch", { from: up?.from ?? 0, to: up?.to ?? ground.count, view: v }),
+      ]);
+      const gone = goneOf(s, view.by);
+      const left = gone
+        ? await source.ask("left", { from: place.from, to: place.to, person: gone.person, view: v, you })
+        : null;
+      if (live) setStretch({ stretch: s, busiest, parentLines: outer.lines, left });
+    })();
     return () => {
       live = false;
     };
-  }, [source, place, view.from, view.to]);
+  }, [source, ground, place, view.from, view.to, view.by, you]);
 
   const [busiest, setBusiest] = useState<string[]>([]);
   useEffect(() => {
@@ -583,12 +597,17 @@ export function TerrainPage(props: TerrainPageProps) {
         path={place.path}
         parent={place.parent}
         stretch={stretch.stretch}
-        parentLines={null}
+        parentLines={stretch.parentLines}
+        parentName={place.parent ? (splitPath(place.parent)[1] || place.parent) : props.name}
         busiestPath={stretch.busiest}
         gone={goneOf(stretch.stretch, view.by)}
+        left={stretch.left}
+        now={ground.newest}
         people={ground.people}
         you={you}
         span={span}
+        asked={props.asked}
+        readerId={props.readerId}
         onClose={() => props.onView({ folder: place.parent })}
         onOpenFolder={props.onOpenFolder}
         onHistory={props.onHistory}

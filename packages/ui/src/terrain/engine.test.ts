@@ -125,6 +125,24 @@ describe("what the Terrain asks", () => {
     expect(f.coupled).toEqual([]);
   });
 
+  it("tells what somebody who has gone leaves in a folder, and who changed it since", () => {
+    const e = engine();
+    const router = e.ground.islands.find((i) => i.name === "router")!;
+    const maya = e.ground.people.names.indexOf("Maya");
+    const tomas = e.ground.people.names.indexOf("Tomás");
+    const left = e.left(router.from, router.to, tomas, year, maya);
+    expect(left.last).toEqual({ time: T + D, person: tomas });
+    expect(left.commits).toBe(3);
+    expect(left.periods.step).toBe("month");
+    expect(left.counts.reduce((a, b) => a + b, 0)).toBe(3);
+    expect(left.mine).toBe(3);
+    expect(left.next).toEqual([{ person: maya, commits: 3 }]);
+    expect(left.others).toEqual({ people: 0, commits: 0 });
+    expect(left.longest).toEqual([
+      { rank: e.rankOfPath("src/router/match/matcher.ts"), path: "src/router/match/matcher.ts", lines: 100 },
+    ]);
+  });
+
   it("finds files and folders by a part of their path", () => {
     const e = engine();
     expect(e.find("matcher")[0]).toMatchObject({ kind: "file", path: "src/router/match/matcher.ts" });

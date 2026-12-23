@@ -109,6 +109,20 @@ export type FileFacts = {
   coupled: { rank: number; path: string; together: number; share: number }[];
 };
 
+/** What a person who has gone leaves in a run of columns: their last commit there, the commits since, who made them, and their longest files. */
+export type Left = {
+  person: number;
+  last: Moment | null;
+  commits: number;
+  periods: Periods;
+  counts: number[];
+  yours: number[] | null;
+  mine: number;
+  next: { person: number; commits: number }[];
+  others: { people: number; commits: number };
+  longest: { rank: number; path: string; lines: number }[];
+};
+
 export type Found = { kind: "file" | "folder"; path: string; rank: number; score: number };
 
 const upper = (a: Float64Array, t: number): number => {
@@ -630,6 +644,69 @@ export class TerrainEngine {
       first,
       last,
       coupled,
+    };
+  }
+
+  private touches(commit: number, from: number, to: number): boolean {
+    const a = this.atlas;
+    const end = a.commits.start[commit + 1] as number;
+    for (let j = a.commits.start[commit] as number; j < end; j++) {
+      const rank = this.rankOf[a.changes.file[j] as number] as number;
+      if (rank >= from && rank < to) return true;
+    }
+    return false;
+  }
+
+  /** What `person` leaves in a run of columns at the end of a Window: their last commit there, who changed it since and their longest files. `you` is the person who reads, or -1. */
+  left(from: number, to: number, person: number, v: View, you: number): Left {
+    const a = this.atlas;
+    const [lo, hi] = this.within({ from: a.origin - 1, to: v.to });
+    let last: Moment | null = null;
+    for (let i = hi - 1; i >= lo && !last; i--)
+      if (a.commits.person[i] === person && this.touches(i, from, to))
+        last = { time: a.commits.time[i] as number, person };
+    const since = { from: last ? last.time : v.from, to: v.to };
+    const periods = this.periodsOf(since);
+    const counts = periods.starts.map(() => 0);
+    const yours = you >= 0 ? periods.starts.map(() => 0) : null;
+    const by = new Map<number, number>();
+    let commits = 0;
+    const [s0, s1] = this.within(since);
+    for (let i = s0; i < s1; i++) {
+      if (!this.counts(i) || !this.touches(i, from, to)) continue;
+      commits++;
+      const p = a.commits.person[i] as number;
+      const k = this.bar(periods, a.commits.time[i] as number);
+      counts[k]!++;
+      if (yours && p === you) yours[k]!++;
+      if (p >= 0 && p !== person && a.people.bot[p] !== 1) by.set(p, (by.get(p) ?? 0) + 1);
+    }
+    const knowers = [...by]
+      .map(([p, n]) => ({ person: p, commits: n }))
+      .sort((p, q) => q.commits - p.commits || p.person - q.person);
+    const rest = knowers.slice(3);
+    const theirs: number[] = [];
+    for (let k = this.start[from] as number; k < (this.start[to] as number); k++) {
+      const f = this.filesOf[k] as number;
+      if ((this.born[f] as number) > v.to || (this.died[f] as number) <= v.to) continue;
+      if (a.files.owner[f] === person) theirs.push(f);
+    }
+    theirs.sort((f, g) => (a.files.lines[g] as number) - (a.files.lines[f] as number) || f - g);
+    return {
+      person,
+      last,
+      commits,
+      periods,
+      counts,
+      yours,
+      mine: you >= 0 ? (by.get(you) ?? 0) : 0,
+      next: knowers.slice(0, 3),
+      others: { people: rest.length, commits: rest.reduce((t, o) => t + o.commits, 0) },
+      longest: theirs.slice(0, 4).map((f) => ({
+        rank: this.rankOf[f] as number,
+        path: this.pathOfFile(f),
+        lines: Math.max(0, a.files.lines[f] as number),
+      })),
     };
   }
 

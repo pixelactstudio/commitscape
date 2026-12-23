@@ -16,10 +16,11 @@ const ANSWERS: { [K in keyof Questions]: (e: TerrainEngine, q: Questions[K]) => 
   rank: (e, q) => e.rankOfPath(q.path),
   find: (e, q) => e.find(q.words),
   file: (e, q) => e.file(q.rank, q.view, q.you),
+  left: (e, q) => e.left(q.from, q.to, q.person, q.view, q.you),
 };
 
 /** The questions that need the names of the files. */
-export const NAMED: ReadonlySet<keyof Questions> = new Set(["path", "rank", "find", "file"]);
+export const NAMED: ReadonlySet<keyof Questions> = new Set(["path", "rank", "find", "file", "left"]);
 
 /** Answers one question of the Terrain from the engine. */
 export function answer<K extends keyof Questions>(
