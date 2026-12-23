@@ -86,6 +86,50 @@ describe.skipIf(!url)("a repository and an account with many rows, in Postgres",
     return found;
   };
 
+  test("probe", async () => {
+    const ids = `array(select id from repositories where id like 'acme/r%')`;
+    const since = AT - 365 * DAY;
+    const flags = `(c.flags & 1) = 0 and ((c.flags & 8) = 8 or not exists (select 1 from index_commits m where m.si = c.si and (m.flags & 8) = 8))`;
+    const day = `floor((c.at + c."offset" * 60) / 86400::numeric)::int`;
+    const variants: Record<string, string> = {
+      now: `select r.id, ${day} as day, count(*)::int as n, (count(*) filter (where coalesce(lower(rp.login) = 'ada', false)))::int as mine
+        from repositories r join index_commits c on c.si = r.index_id
+        left join index_people p on p.si = c.si and p.signature = c.signature
+        left join repo_people rp on rp.repo_id = r.id and rp.report_key = r.report_key and rp.person_id = p.person
+        where r.id = any(${ids}) and c.at >= ${since} and ${flags} and p.bot is not true group by 1, 2`,
+      people: `select r.id, ${day} as day, count(*)::int as n
+        from repositories r join index_commits c on c.si = r.index_id
+        left join index_people p on p.si = c.si and p.signature = c.signature
+        where r.id = any(${ids}) and c.at >= ${since} and ${flags} and p.bot is not true group by 1, 2`,
+      first: `with d as materialized (select c.si, ${day} as day, c.signature, count(*)::int as n from index_commits c
+          where c.si = any(array(select index_id from repositories where id = any(${ids}))) and c.at >= ${since} and ${flags} group by 1, 2, 3)
+        select r.id, d.day, sum(d.n)::int as n, (sum(d.n) filter (where coalesce(lower(rp.login) = 'ada', false)))::int as mine
+        from d join repositories r on r.index_id = d.si and r.id = any(${ids})
+        left join index_people p on p.si = d.si and p.signature = d.signature
+        left join repo_people rp on rp.repo_id = r.id and rp.report_key = r.report_key and rp.person_id = p.person
+        where p.bot is not true group by 1, 2`,
+      own: `select r.id, ${day} as day, count(*)::int as n,
+          (count(*) filter (where (r.id, p.person) in (select repo_id, person_id from repo_people where lower(login) = 'ada')))::int as mine
+        from repositories r join index_commits c on c.si = r.index_id
+        left join index_people p on p.si = c.si and p.signature = c.signature
+        where r.id = any(${ids}) and c.at >= ${since} and ${flags} and p.bot is not true group by 1, 2`,
+    };
+    for (const [name, text] of Object.entries(variants)) {
+      const client = await pool.connect();
+      try {
+        await client.query("set statement_timeout = 8000");
+        const plan = async (how: string) =>
+          (await client.query(`explain ${how} ${text}`)).rows
+            .map((r: Record<string, string>) => Object.values(r)[0])
+            .join("\n");
+        console.log(`PLAN ${name}\n${await plan("(analyze, buffers off)").catch(() => plan(""))}`);
+      } finally {
+        await client.query("set statement_timeout = 0");
+        client.release();
+      }
+    }
+  }, 60_000);
+
   test(`how long ${PULLS} pull requests took is counted in seconds and sent small, and is there at once the next time`, async () => {
     const deps = { ...(await testDeps()), db };
     const ask = () => pullWaits(deps, viewer(), "acme", "r1", { window: "all" }, AT);
