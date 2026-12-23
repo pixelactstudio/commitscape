@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight } from "@untitledui/icons";
 import { openBranchesOf, TOP_MAX, type People } from "@commitscape/data";
@@ -98,9 +98,11 @@ export function BranchesActions({ route, go }: ScreenProps) {
   const git = useGit();
   const { data } = useQuery(asked(git));
   const [find, setFind] = useState(route.q ?? "");
-  useEffect(() => {
+  const [asking, setAsking] = useState(route.q);
+  if (route.q !== asking) {
+    setAsking(route.q);
     if (!route.q) setFind("");
-  }, [route.q]);
+  }
   const count = data ? openBranchesOf(data) : 0;
   return (
     <>

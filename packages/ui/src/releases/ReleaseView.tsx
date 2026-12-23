@@ -9,8 +9,8 @@ import { Person } from "../ds/Person";
 import { grouped, many } from "../format";
 import { EntityLink, PersonLink } from "../kit/link";
 import * as to from "../to";
-import { BuildUp, BUILD_TONES } from "./BuildUp";
-import { BUILD_KINDS, type NoteGroup } from "./model";
+import { BuildUp } from "./BuildUp";
+import { BUILD_KINDS, BUILD_TONES, type NoteGroup } from "./model";
 
 export type ReleasePerson = {
   id: number;

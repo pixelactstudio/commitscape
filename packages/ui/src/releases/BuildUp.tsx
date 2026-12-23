@@ -2,14 +2,6 @@ import { mono, type Point } from "../drawings/math";
 import { date } from "../format";
 import { BUILD_KINDS } from "./model";
 
-export const BUILD_TONES = [
-  "bg-data-amount-6",
-  "bg-data-amount-5",
-  "bg-data-amount-4",
-  "bg-data-amount-3",
-  "bg-data-amount-2",
-];
-
 const WIDTH = 268;
 
 const smooth = (values: readonly number[], reach: number) =>
@@ -39,13 +31,14 @@ export function BuildUp({
   const scale = (height - 4) / Math.max(1e-9, ...totals);
   const x = (i: number) => (days === 1 ? (WIDTH * i) / 1 : (WIDTH * i) / (days - 1));
   let base = new Array<number>(days).fill(0);
-  const bands = [...soft.keys()].reverse().map((k) => {
+  const bands: { kind: number; area: string; upper: string }[] = [];
+  for (const k of [...soft.keys()].reverse()) {
     const top = base.map((v, i) => v + (soft[k]![i] ?? 0));
     const upper = mono(top.map((v, i): Point => [x(i), height - v * scale]));
     const lower = mono(base.map((v, i): Point => [x(i), height - v * scale]).reverse());
     base = top;
-    return { kind: k, area: `${upper}L${lower.slice(1)}Z`, upper };
-  });
+    bands.push({ kind: k, area: `${upper}L${lower.slice(1)}Z`, upper });
+  }
   return (
     <figure className="m-0 flex flex-col gap-1">
       <svg

@@ -227,6 +227,13 @@ export function waitingCommits(list: ReleaseCommits): WaitingCommit[] {
 }
 
 export const BUILD_KINDS = ["Features", "Fixes", "Refactors", "Docs", "Everything else"] as const;
+export const BUILD_TONES = [
+  "bg-data-amount-6",
+  "bg-data-amount-5",
+  "bg-data-amount-4",
+  "bg-data-amount-3",
+  "bg-data-amount-2",
+];
 
 const BUILD_OF: Record<string, number> = { features: 0, fixes: 1, refactors: 2, docs: 3 };
 
