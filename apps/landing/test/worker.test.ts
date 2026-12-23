@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vite-plus/test";
 import worker, { settingsFor, withSettings, type Env } from "../worker/index";
 
-const PAGE = "<!doctype html><html><head><title>x</title></head><body></body></html>";
+const PAGE =
+  '<!doctype html><html><head><title>x</title></head><body><main data-app="https://app.example"></main></body></html>';
 
 function env(key: string | undefined, seen: Request[] = []): Env {
   const ASSETS = {
@@ -56,6 +57,20 @@ describe("the landing page's Worker", () => {
         )
       ).status,
     ).toBe(404);
+  });
+
+  test("sends what the field was given on to the app, when no script did", async () => {
+    const answer = await call(
+      new Request("https://commitscape.com/?repository=https%3A%2F%2Fgithub.com%2Fa%2Fb.git"),
+      env(undefined),
+    );
+    expect(answer.status).toBe(303);
+    expect(answer.headers.get("location")).toBe("https://app.example/gh/a/b");
+    const unknown = await call(
+      new Request("https://commitscape.com/?repository=not%20one"),
+      env(undefined),
+    );
+    expect(unknown.status).toBe(200);
   });
 
   test("keeps a script tag in the settings from closing early", () => {

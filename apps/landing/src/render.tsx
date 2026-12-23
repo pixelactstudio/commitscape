@@ -29,11 +29,7 @@ export function render(): { head: string; theme: string; body: string } {
     ["property", "og:image", og],
     ["property", "og:image:width", "1200"],
     ["property", "og:image:height", "630"],
-    [
-      "property",
-      "og:image:alt",
-      `${PRODUCT}: know any repository by its history. Activity, people, risk, code and releases, read from git history.`,
-    ],
+    ["property", "og:image:alt", `${PRODUCT}: see what happened in any repository.`],
     ["name", "twitter:card", "summary_large_image"],
     ["name", "twitter:title", TITLE],
     ["name", "twitter:description", DESCRIPTION],

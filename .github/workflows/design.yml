@@ -46,3 +46,13 @@ jobs:
           name: design-shots
           path: packages/ui/gallery/shots
           retention-days: 7
+
+      - name: Shoot the landing page in light and dark
+        run: pnpm exec turbo run shoot --filter=@commitscape/landing
+
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: landing-shots
+          path: apps/landing/shots
+          retention-days: 7

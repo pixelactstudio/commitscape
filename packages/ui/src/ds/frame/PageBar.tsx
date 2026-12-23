@@ -13,6 +13,7 @@ export function PageBar({
   phoneActions = true,
   backOnly = false,
   className,
+  as: Heading = "h1",
 }: {
   title: ReactNode;
   crumb?: { page: string; href: string };
@@ -25,6 +26,7 @@ export function PageBar({
   /** On a phone, only the way back: the page says its own name. */
   backOnly?: boolean;
   className?: string;
+  as?: "h1" | "div";
 }) {
   return (
     <header
@@ -50,7 +52,7 @@ export function PageBar({
             </span>
           </>
         )}
-        <h1
+        <Heading
           ref={headingRef}
           tabIndex={-1}
           className={cx(
@@ -59,7 +61,7 @@ export function PageBar({
           )}
         >
           {title}
-        </h1>
+        </Heading>
         {beside && <span className={cx("flex", backOnly && "max-sm:hidden")}>{beside}</span>}
       </div>
       {tabs && (

@@ -11,6 +11,8 @@ export type WaitsProps = {
   height?: number;
   /** The longest wait on the axis, in hours. */
   max?: number;
+  /** The room each dot has, in pixels. */
+  dot?: number;
   /** Words for when nothing waits. */
   empty?: string;
   emptyNote?: string;
@@ -29,6 +31,7 @@ export function Waits({
   label,
   height = 48,
   max,
+  dot,
   empty = "No pull request is open",
   emptyNote,
   noun = "pull request",
@@ -41,8 +44,8 @@ export function Waits({
   const [box, width] = useWidth(fallback);
   useArrival(box, still);
   const layout = useMemo(
-    () => layoutWaits(items, { width, height, max }),
-    [items, width, height, max],
+    () => layoutWaits(items, { width, height, max, dot }),
+    [items, width, height, max, dot],
   );
   const pointer = usePointer<string>({
     active,
