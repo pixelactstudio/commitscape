@@ -1,15 +1,13 @@
 import { describe, expect, test } from "vite-plus/test";
 import { schema } from "@commitscape/server";
-import { testDb } from "#/test/deps";
+import { testDb, testDeps, viewer } from "#/test/deps";
+import { deleteCopy, makeCopy, readCopy, sharedWork } from "./copies";
 import {
   checkAsk,
   commitRequests,
   prRequests,
   repeats,
-  sharedWork,
-  shareWork,
   SITE_BUDGET,
-  unshareWork,
   windowsOf,
   WorkGateError,
   workOf,
@@ -498,37 +496,39 @@ describe("Proof of Work", () => {
     ).toBe(6);
   });
 
-  test("a shared link holds the public work and only the private repositories chosen, and its person can delete it", async () => {
+  test("a shared link holds the public work, how much private work there was only when asked for, and its person alone makes and deletes it", async () => {
     const gh = small();
-    const db = await testDb();
-    await db
-      .insert(schema.user)
-      .values({ id: "u-alice", name: "Alice", email: "a@example.com", login: "alice" });
-    const d = { db, github: { api: "http://github.test", token: "site", fetcher: gh.fetcher } };
-    const own = await workOf(d, alice, "alice", { from: "2026-09-01", to: "2026-09-29" });
-    const plain = await sharedWork(db, await shareWork(db, "u-alice", own, []));
-    expect(plain.items.some((i) => i.private)).toBe(false);
-    expect(plain.scope).toBe("public");
-    const chosen = await sharedWork(db, await shareWork(db, "u-alice", own, ["ACME/secret"]));
-    expect(chosen.items.filter((i) => i.private)).toHaveLength(2);
-    const counted = await sharedWork(db, await shareWork(db, "u-alice", own, [], true));
-    expect(counted.items.filter((i) => i.private)).toHaveLength(2);
-    expect(
-      counted.items
-        .filter((i) => i.private)
-        .every((i) => i.repo === "" && i.title === "" && i.url === ""),
-    ).toBe(true);
-    const publicView = await workOf(d, anyone, "alice", { from: "2026-09-01", to: "2026-09-28" });
-    await expect(shareWork(db, "u-alice", publicView, ["acme/secret"])).rejects.toThrow(
-      "Only the person themselves",
-    );
-    await expect(unshareWork(db, "u-bob", chosen.shared ?? "")).rejects.toThrow(
-      "no shared Proof of Work of yours",
-    );
-    await unshareWork(db, "u-alice", chosen.shared ?? "");
-    await expect(sharedWork(db, chosen.shared ?? "")).rejects.toThrow(
-      "no shared Proof of Work here",
-    );
+    const d = await testDeps({
+      github: { api: "http://github.test", token: "site", fetcher: gh.fetcher },
+    });
+    await d.db.insert(schema.user).values([
+      { id: "u-alice", name: "Alice", email: "a@example.com", login: "alice" },
+      { id: "u-bob", name: "Bob", email: "b@example.com", login: "bob" },
+    ]);
+    const as = (userId: string, login: string) => ({
+      ...viewer({
+        session: async () => ({ id: `s-${userId}`, userId }),
+        token: async () => `ghu_${login}`,
+      }),
+      login: async () => login,
+    });
+    const ask = { kind: "work" as const, login: "alice", from: "2026-09-01", to: "2026-09-29" };
+    const plain = await makeCopy(d, as("u-alice", "alice"), ask);
+    expect(plain.path).toBe(`/u/alice/work/${plain.id}`);
+    const shown = await sharedWork(d, plain.id);
+    expect(shown.items.length).toBeGreaterThan(0);
+    expect(shown.items.some((i) => i.private)).toBe(false);
+    expect(shown.scope).toBe("public");
+    const counted = await makeCopy(d, as("u-alice", "alice"), { ...ask, counts: true });
+    const kept = await sharedWork(d, counted.id);
+    expect(kept.items.filter((i) => i.private)).toHaveLength(2);
+    for (const link of [plain.id, counted.id])
+      expect(JSON.stringify(await readCopy(d, link))).not.toMatch(/secret/i);
+    await expect(makeCopy(d, as("u-bob", "bob"), ask)).rejects.toMatchObject({ status: 403 });
+    await expect(deleteCopy(d, "u-bob", plain.id)).rejects.toMatchObject({ status: 404 });
+    expect((await sharedWork(d, plain.id)).shared).toBe(plain.id);
+    await deleteCopy(d, "u-alice", plain.id);
+    await expect(sharedWork(d, plain.id)).rejects.toMatchObject({ status: 404 });
   });
 
   test("someone signed in whose GitHub token is lost is asked to sign in again: the Site's token is not spent for them", async () => {

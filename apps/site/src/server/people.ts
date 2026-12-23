@@ -71,6 +71,17 @@ export async function choicesOf(deps: Pick<Deps, "db">, login: string): Promise<
   return chosen(row);
 }
 
+/** What each of some people chose others to see of them, for those who chose anything, by lower case login. */
+export async function choicesAmong(
+  deps: Pick<Deps, "db">,
+  logins: string[],
+): Promise<Map<string, Choices>> {
+  const lower = [...new Set(logins.map((l) => l.toLowerCase()))];
+  if (lower.length === 0) return new Map();
+  const rows = await deps.db.select().from(people).where(inArray(people.login, lower));
+  return new Map(rows.map((r) => [r.login, chosen(r)]));
+}
+
 /** The logins among some that chose to stay out of lists of people. */
 export async function unlistedAmong(
   deps: Pick<Deps, "db">,

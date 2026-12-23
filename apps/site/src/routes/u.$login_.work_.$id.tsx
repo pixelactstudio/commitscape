@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, notFound } from "@tanstack/react-router";
+import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
 import { Download, FileText, Link2 } from "lucide-react";
-import { PRODUCT } from "@commitscape/data";
+import { NO_COPY, PRODUCT } from "@commitscape/data";
 import { Button, Section, SectionState } from "@commitscape/ui/sheet";
 import { YouSpace } from "#/components/YouSpace";
 import { WorkDoc } from "#/components/you/WorkDoc";
@@ -12,13 +12,16 @@ export const Route = createFileRoute("/u/$login_/work_/$id")({
   staticData: { frame: "you" },
   loader: async ({ params, context }) => {
     try {
-      return {
-        work: await context.queryClient.ensureQueryData(sharedWorkQuery(params.id)),
-        origin: context.origin ?? "",
-      };
+      const work = await context.queryClient.fetchQuery(sharedWorkQuery(params.id));
+      if (work.login.toLowerCase() !== params.login.toLowerCase())
+        throw redirect({
+          to: "/u/$login/work/$id",
+          params: { login: work.login, id: params.id },
+          replace: true,
+        });
+      return { work, origin: context.origin ?? "" };
     } catch (e) {
-      if (e instanceof Error && e.message.startsWith("There is no shared Proof of Work"))
-        throw notFound();
+      if (e instanceof Error && e.message === NO_COPY) throw notFound();
       throw e;
     }
   },
@@ -37,14 +40,12 @@ export const Route = createFileRoute("/u/$login_/work_/$id")({
 });
 
 function Gone() {
-  const { login } = Route.useParams();
   return (
     <YouSpace title="Proof of Work">
       <Section last>
         <SectionState
           title="This link opens nothing"
-          text="Its Proof of Work was deleted by the person who shared it, or never made."
-          action={{ label: `@${login}’s Profile`, href: `/u/${login}` }}
+          text="It was deleted, or what it showed is no longer public."
           minHeight={360}
         />
       </Section>

@@ -6,6 +6,7 @@ import {
   type Level,
   type Region,
 } from "@commitscape/data/analytics";
+import { isLinkPage } from "#/lib/access";
 import { publicEnv } from "#/lib/env";
 import { INGEST, uiHostOf } from "@commitscape/data/posthog";
 
@@ -21,7 +22,6 @@ type Live = { region: Region; level: Level; signedIn: boolean };
 let live: Live | null = null;
 let identified: string | null = null;
 
-export const UNRECORDED = /^\/s\//;
 const SECRET_HEADER =
   /^(authorization|cookie|set-cookie|x-upload-token|x-delete-token|x-posthog-.*)$/i;
 
@@ -83,7 +83,7 @@ export function startAnalytics(region: Region, level: Level, signedIn: boolean):
       network_timing: can.has("replayNetwork"),
     },
     capture_exceptions: false,
-    disable_session_recording: !can.has("replay") || UNRECORDED.test(window.location.pathname),
+    disable_session_recording: !can.has("replay") || isLinkPage(window.location.pathname),
     enable_recording_console_log: can.has("replayConsole"),
     session_recording: {
       maskAllInputs: true,

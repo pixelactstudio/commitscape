@@ -173,7 +173,7 @@ export const sharedWorkQuery = (id: string) =>
   queryOptions({
     queryKey: ["shared-work", id],
     queryFn: () => getSharedWork({ data: { id } }),
-    staleTime: Infinity,
+    staleTime: 0,
   });
 
 export const versusQuery = (a: string, b: string) =>
