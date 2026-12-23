@@ -23,9 +23,12 @@ export async function togetherOf(
   const [x, y] = [a.toLowerCase(), b.toLowerCase()];
   if (x === y) throw new SiteError(400, "Two different people are needed.");
   const me = (await viewer.login().catch(() => null))?.toLowerCase();
-  for (const login of [x, y])
-    if (login !== me && (await choicesOf(deps, login)).hidden)
+  for (const login of [x, y]) {
+    if (login === me) continue;
+    const chosen = await choicesOf(deps, login);
+    if (chosen.hidden || (!chosen.versus && me !== x && me !== y))
       throw new SiteError(404, `@${login} has chosen to stay out of comparisons.`);
+  }
   const since = at - YEAR;
   const [shared, reviewed] = await Promise.all([
     deps.db.execute(sql`

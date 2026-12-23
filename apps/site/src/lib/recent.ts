@@ -62,6 +62,16 @@ export function recentPages(): PageVisit[] {
   }
 }
 
+/** Forgets every visit this browser remembers, for whoever signs in next. */
+export function forgetRecent(): void {
+  try {
+    localStorage.removeItem(KEY);
+    localStorage.removeItem(PAGES);
+  } catch {
+    return;
+  }
+}
+
 /** Remembers a page inside a repository for the search box. */
 export function useRememberPage(visit: PageVisit | null) {
   const { kind, href, title, repo } = visit ?? {};

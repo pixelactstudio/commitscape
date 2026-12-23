@@ -19,8 +19,13 @@ it("knows every repository a value is about", () => {
       prs: [{ repo: "acme/site" }, { repo: "" }],
       rows: [{ name: "fuel", remote: "acme/fuel" }],
       between: { a: { repo: "bad name/x" } },
+      achievements: [
+        { detail: "acme/star#12, −10,400" },
+        { detail: "a private repository" },
+        { detail: null },
+      ],
     }).sort(),
-  ).toEqual(["acme/fuel", "acme/rocket", "acme/site"]);
+  ).toEqual(["acme/fuel", "acme/rocket", "acme/site", "acme/star"]);
 });
 
 describe("a Copy without a repository that closed", () => {
