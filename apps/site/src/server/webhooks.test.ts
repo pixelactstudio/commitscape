@@ -402,5 +402,37 @@ describe("GitHub's webhooks", () => {
     });
     const [then] = await deps.db.select().from(pullRequests);
     expect(then?.asked).toEqual([{ login: "bob", at: first?.asked?.[0]?.at }]);
+    await onWebhook(deps, "pull_request_review", {
+      action: "submitted",
+      repository,
+      pull_request: open,
+      review: { user: { login: "Bob" }, submitted_at: "2026-10-01T09:00:00Z", state: "commented" },
+    });
+    const [answered] = await deps.db.select().from(pullRequests);
+    expect(answered?.asked).toEqual([]);
+  });
+
+  test("the checks of the commit before are not shown as those of one just pushed", async () => {
+    const deps = await setup();
+    const open = { ...pull, state: "open", merged_at: null };
+    await onWebhook(deps, "pull_request", { action: "opened", repository, pull_request: open });
+    await deps.db
+      .update(pullRequests)
+      .set({ headSha: "a", checks: "failure", checksPassed: 1, checksFailed: 2, checksTotal: 3 });
+    const after = "b".repeat(40);
+    await onWebhook(deps, "pull_request", {
+      action: "synchronize",
+      repository,
+      after,
+      pull_request: open,
+    });
+    const [row] = await deps.db.select().from(pullRequests);
+    expect(row).toMatchObject({
+      headSha: after,
+      checks: "pending",
+      checksPassed: null,
+      checksFailed: null,
+      checksTotal: null,
+    });
   });
 });

@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test";
-import type { CommitRow, PersonRef } from "@commitscape/data";
+import type { CommitRow, Outline, PersonRef, PullWaits } from "@commitscape/data";
 import { daySeries, historyWeeks, weekSpan } from "./series";
-import { ageTitle, change, seamOf, short, waitWords } from "./words";
+import { ageTitle, change, findings, seamOf, short, waitWords } from "./words";
 import { isYoung, youngWords } from "./Young";
 
 const DAY = 86_400;
@@ -27,6 +27,30 @@ test("waits are told in minutes, hours and days", () => {
   expect(waitWords(20)).toBe("1m");
   expect(waitWords(4 * 3600 + 120)).toBe("4h 2m");
   expect(waitWords(50 * 3600)).toBe("2d 2h");
+});
+
+test("the first review is set against the days it was measured against", () => {
+  const told = (span: "30d" | "1y" | "range" | "all", days: number | null) =>
+    findings({
+      outline: { left_behind: null, bus_factor: null } as unknown as Outline,
+      you: null,
+      anchor: monday,
+      span,
+      waits: {
+        read: true,
+        merged: 9,
+        span: { since: days === null ? null : monday - days * DAY, until: monday },
+        steps: [
+          { stage: "pickup", n: 4, median: 3600, before: days === null ? null : { median: 7200 } },
+        ],
+      } as unknown as PullWaits,
+    }).map((f) => f.reason);
+  expect(told("30d", 30)).toEqual(["It was 2h on the same days a year before."]);
+  expect(told("1y", 365)).toEqual(["It was 2h in the 12 months before."]);
+  expect(told("range", 500)).toEqual(["It was 2h in the same time before."]);
+  expect(told("all", null)).toEqual([
+    "By the median, of 4 merged pull requests somebody reviewed.",
+  ]);
 });
 
 test("the age of the code is told from a year before the newest", () => {

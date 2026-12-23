@@ -1,31 +1,22 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 /**
- * A picture drawn at a fixed size and scaled to the width it has, by CSS alone. It is a picture:
- * nothing inside it takes focus, and the label says what it shows. `--crop-w`, set through
- * `className`, shows only that much of its width, from the left.
+ * A picture laid out at a fixed size and scaled to the width it has, by CSS alone. It is a picture:
+ * nothing inside it takes focus, and the label says what it shows. `className` sets that size as
+ * the unitless `--w` and `--h`, which can differ from one width of the window to another.
  */
 export function Fit({
-  width,
-  height,
   label,
   className,
   children,
 }: {
-  width: number;
-  height: number;
   label: string;
-  className?: string;
+  className: string;
   children: ReactNode;
 }) {
   return (
-    <div
-      role="img"
-      aria-label={label}
-      className={className ? `fit ${className}` : "fit"}
-      style={{ "--w": width, "--h": height } as CSSProperties}
-    >
-      <div inert aria-hidden style={{ height }}>
+    <div role="img" aria-label={label} className={`fit ${className}`}>
+      <div inert aria-hidden>
         {children}
       </div>
     </div>

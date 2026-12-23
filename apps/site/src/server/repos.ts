@@ -646,6 +646,14 @@ async function pullResolved(
     : { path: asked.path, params, key: keyOf(asked.path, params) };
 }
 
+const VITALS_PATH = "/api/vitals";
+
+/** Vitals with GitHub's word on whether the repository is archived, which its history cannot tell. */
+function withArchived(row: Row, vitals: unknown): unknown {
+  const facts = row.facts ? (JSON.parse(row.facts) as Lookup["facts"]) : null;
+  return vitals && facts?.archived ? { ...vitals, status: "archived" } : vitals;
+}
+
 async function joinedEntry(
   deps: Deps,
   viewer: Viewer,
@@ -661,6 +669,8 @@ async function joinedEntry(
     const counted = await linesByYear(deps.db, row.id);
     if (counted) return counted;
   }
+  if (asked.path === VITALS_PATH)
+    return withArchived(row, await entryOf(deps, viewer, row, asked, started));
   const resolved = await pullResolved(deps, row, asked);
   if (!resolved) return null;
   const value = await entryOf(deps, viewer, row, resolved, started);
@@ -672,7 +682,7 @@ async function joinedEntry(
 }
 
 const joined = (path: string) =>
-  JOINED_PATHS.includes(path) || path === PLACES_PATH || path === DIGEST_PATH || path === AGES_PATH;
+  [PLACES_PATH, DIGEST_PATH, AGES_PATH, VITALS_PATH, ...JOINED_PATHS].includes(path);
 
 /** One answer of a Report the viewer may read: from the engine service, which answers from its Stored Index's pack, else read from the stored Report of a repository not built since; a range of dates only as whole days and within the address's limit. Release answers have GitHub's releases and pull requests joined in. With `refresh` false, GitHub's facts are not asked again. */
 export async function reportEntry(
