@@ -2,7 +2,7 @@ import { brotliCompressSync } from "node:zlib";
 import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vite-plus/test";
 import { NO_COPY, type CopyAsk, type Profile } from "@commitscape/data";
-import { atlasKey, now, randomId, schema, seedIndex } from "@commitscape/server";
+import { atlasKey, noteClosed, now, randomId, schema, seedIndex } from "@commitscape/server";
 import { fakeEngine, packed, repoFacts, signedIn, testDeps, viewer, type Asked } from "#/test/deps";
 import {
   copiesOf,
@@ -729,6 +729,30 @@ describe("when a repository is no longer public", () => {
     expect(await readCopy(w.deps, profile.id)).toMatchObject({
       profile: { repositories: [{ name: "fuel" }], totals: { commits: 9 } },
     });
+  });
+
+  test("a Versus stops naming that repository in an Achievement too, though nothing else names it", async () => {
+    const w = await setUp();
+    const merged = {
+      repo: "big/star",
+      number: 12,
+      title: "One",
+      state: "MERGED" as const,
+      createdAt: "2026-01-01T00:00:00Z",
+      mergedAt: "2026-01-02T00:00:00Z",
+      additions: 1,
+      deletions: 0,
+      private: false,
+      stars: 20_000,
+    };
+    await keepProfile(w, profileOf("ann", { prs: [merged] }));
+    await keepProfile(w, profileOf("bob"));
+    const { id } = await makeCopy(w.deps, as("ann"), { kind: "versus", a: "ann", b: "bob" });
+    expect(JSON.stringify(await readCopy(w.deps, id))).toContain("big/star#12");
+    await noteClosed(w.deps.db, [{ name: "big/star" }]);
+    const copy = await readCopy(w.deps, id);
+    expect(copy.takenOut).toBe(1);
+    expect(JSON.stringify(copy)).not.toContain("big/star");
   });
 
   test("a hidden person's Copies open nothing until they choose to be seen again", async () => {
