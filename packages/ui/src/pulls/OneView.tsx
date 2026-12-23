@@ -50,6 +50,11 @@ const RUNS_SHOWN = 8;
 
 const lower = (s: string) => s.toLowerCase();
 
+const NOT_BUILT = "Its files are not in the last Build yet.";
+
+const filesUnknown = (h: PullHeader, insight: PullInsight | null | undefined) =>
+  insight?.files.length === 0 && ((h.changedFiles ?? 0) > 0 || h.additions + h.deletions > 0);
+
 export type KeptCommit = GitPullCommit;
 
 export type OneViewProps = {
@@ -193,10 +198,14 @@ export function OneView({
           ) : notes.length > 0 ? (
             <Notes notes={notes} roomy />
           ) : (
-            <p className="type-body-14 text-secondary">Nothing in its files asks for care.</p>
+            <p className="type-body-14 text-secondary">
+              {filesUnknown(h, insight) ? NOT_BUILT : "Nothing in its files asks for care."}
+            </p>
           )}
         </section>
-        <Lands insight={insight} tree={tree} you={you} links={links} />
+        {insight?.files.length !== 0 && (
+          <Lands insight={insight} tree={tree} you={you} links={links} />
+        )}
       </div>
 
       <section className="flex flex-col gap-5 p-6 pb-7 max-sm:px-4" aria-labelledby="pull-course">
@@ -309,7 +318,7 @@ function Lands({
           <NotReadYet shape="land" className="h-96" />
         </div>
       ) : (
-        <p className="p-6 type-body-14 text-secondary">Its files are not in the last Build yet.</p>
+        <p className="p-6 type-body-14 text-secondary">{NOT_BUILT}</p>
       )}
     </section>
   );
@@ -427,9 +436,7 @@ function Files({
         </div>
       ) : insight.files.length === 0 ? (
         <p className="px-6 pb-6 type-body-14 text-secondary max-sm:px-4">
-          {(h.changedFiles ?? 0) > 0
-            ? "Its files are not in the last Build yet."
-            : "It changes no file."}
+          {filesUnknown(h, insight) ? NOT_BUILT : "It changes no file."}
         </p>
       ) : (
         <>

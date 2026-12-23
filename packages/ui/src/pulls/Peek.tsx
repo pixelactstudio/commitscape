@@ -111,12 +111,13 @@ export function Peek({
   const author = nameOf(pull.author) ?? pull.author ?? "Someone";
   const checks = checksOf(pull);
   const lines = pull.additions + pull.deletions;
-  const verb =
+  const ended =
     pull.state === "merged" && pull.mergedAt
-      ? `merged ${ago(now, pull.mergedAt)}`
+      ? `, merged ${ago(now, pull.mergedAt)}`
       : pull.state === "closed" && pull.closedAt
-        ? `closed ${ago(now, pull.closedAt)}`
-        : `opened it ${ago(now, pull.createdAt)}`;
+        ? `, closed ${ago(now, pull.closedAt)}`
+        : "";
+  const verb = `opened it ${ago(now, pull.createdAt)}${ended}`;
   const reviewers = reviewersRows(pull, now);
   const notes = insight
     ? reviewNotes({ insight, you }).filter((n) => !(n.key === "tests" && n.level === "note"))
