@@ -46,6 +46,56 @@ export const MERGED_CHANGE = change(PULL_REQUESTS);
 
 export const LINES_ADDED = sum(LINES_BY_DAY.added);
 
+/** The last 12 months of atlas as the Overview reads them. */
+export const LANDSCAPE = {
+  periods: PERIODS,
+  first_day: FIRST_DAY,
+  to: ANCHOR,
+  hills: {
+    folders: FOLDERS.length,
+    commits: COMMITS_IN_YEAR,
+    most: 0,
+    rows: FOLDERS.map((f) => ({
+      path: `${f.name}/`,
+      files: f.files,
+      lines: f.kiloLines * 1000,
+      commits: sum(DAYS_BY_FOLDER[f.name]),
+      days: DAYS_BY_FOLDER[f.name],
+      counts: weekly(DAYS_BY_FOLDER[f.name]),
+    })),
+    more: null,
+    passed: { folder: "Render", other: "router", month: Date.UTC(2026, 7, 15) / 1000, months: 3 },
+    busiest: null,
+  },
+  releases: RELEASES.filter((r) => r.at >= END - 363 * DAY).map((r) => ({
+    name: r.version,
+    time: r.at / 1000,
+  })),
+} as unknown as Landscape;
+
+export const YOURS = {
+  first_day: FIRST_DAY,
+  periods: PERIODS,
+  folders: FOLDERS.map((f) => ({
+    path: `${f.name}/`,
+    commits: sum(MY_DAYS_BY_FOLDER[f.name]),
+    counts: weekly(MY_DAYS_BY_FOLDER[f.name]),
+    days: MY_DAYS_BY_FOLDER[f.name],
+  })),
+  more: null,
+} as unknown as Yours;
+
+export const WHOLE_HISTORY = { firstDay: ANCHOR_DAY - DAYS_ALL.length + 1, days: DAYS_ALL };
+
+const who = (id: number, key: "maya" | "jordan" | "priya") => ({
+  id,
+  name: PEOPLE[key],
+  colour: null,
+  login: null,
+});
+
+export const YOU = 1;
+
 /** Atlas's 47 open pull requests, by how many hours each has waited. */
 export const OPEN_PULLS = (() => {
   const r = rnd(1187);
