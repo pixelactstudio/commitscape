@@ -19,6 +19,7 @@ import {
   Frame as PageFrame,
   RepositoryTile,
   SitePartsContext,
+  useSiteParts,
   type AccountModel,
   type FrameNav,
   type NavGroup,
@@ -91,16 +92,27 @@ export function Frame({ children }: { children: ReactNode }) {
   );
 }
 
-function Plain({ parts, children }: { parts: SiteParts; children: ReactNode }) {
+function usePlainNav(parts: SiteParts): FrameNav {
   const { user } = useRouteContext({ from: "__root__" });
-  const nav: FrameNav = {
+  return {
     ...parts,
     groups: parts.others,
     others: [],
-    visitor: parts.visitor,
     place: user?.name ?? "commitscape",
     page: "Everything else",
   };
+}
+
+/** Stands a route's loading or failed page in the frame, where the route would have drawn its own. */
+export function InFrame({ children }: { children: ReactNode }) {
+  const kind = useFrameKind();
+  const nav = usePlainNav(useSiteParts());
+  if (kind !== "workspace" && kind !== "you") return children;
+  return <PageFrame nav={nav}>{children}</PageFrame>;
+}
+
+function Plain({ parts, children }: { parts: SiteParts; children: ReactNode }) {
+  const nav = usePlainNav(parts);
   return (
     <PageFrame nav={nav}>
       <div className="flex-1">{children}</div>

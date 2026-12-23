@@ -294,6 +294,8 @@ describe("the MCP server", () => {
   test("the person and code tools need a personal API token", async () => {
     const mcp = await connected(await withReport(() => undefined), viewer());
     for (const [name, args] of [
+      ["lookup_repository", { owner: "acme", repo: "rocket" }],
+      ["lookup_repository", { owner: "acme", repo: "never-seen" }],
       ["compare_people", { a: "gaearon", b: "sophiebits" }],
       ["read_proof_of_work", { login: "gaearon", from: "2026-01-01", to: "2026-03-31" }],
       ["read_file_story", { owner: "acme", repo: "rocket", path: "a.ts" }],

@@ -15,5 +15,6 @@ export type StoryInfo = Omit<Story, "node"> & { id: string; title: string; file:
 declare global {
   interface Window {
     __STORIES__?: StoryInfo[];
+    __STATS__?: Record<string, number>;
   }
 }
