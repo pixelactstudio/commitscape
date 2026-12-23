@@ -43,7 +43,7 @@ export const counted = (n: number, one: string, many = `${one}s`) =>
 
 const dayOf = (at: number) => Math.floor(at / DAY);
 
-const dateWords = (at: number, now: number) => {
+export const dateWords = (at: number, now: number) => {
   const d = new Date(at * 1000);
   return d.getUTCFullYear() === new Date(now * 1000).getUTCFullYear()
     ? `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`

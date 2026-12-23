@@ -10,3 +10,7 @@ export {
 } from "./RepositoriesView";
 export { openedWords, whenWords } from "./words";
 export { usePhone } from "../search/usePhone";
+export { betweenWords } from "./seen";
+export { AsOthersSee, SettingsSkeleton, type PrivacyChoice } from "./SettingsView";
+export { SettingsScreen, type SettingsScreenProps } from "./SettingsScreen";
+export { DeleteAccountDialog, MakeTokenDialog, NewTokenDialog } from "./SettingsDialogs";
