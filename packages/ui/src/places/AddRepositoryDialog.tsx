@@ -64,7 +64,7 @@ export function AddRepositoryDialog({
           <PhoneField
             label="Address"
             placeholder="github.com/owner/name"
-            autoFocus
+            data-autofocus=""
             value={address}
             onChange={onAddress}
           />
@@ -73,7 +73,7 @@ export function AddRepositoryDialog({
             label="Address"
             help="An address, or owner and name."
             placeholder="github.com/owner/name"
-            autoFocus
+            data-autofocus=""
             autoComplete="off"
             spellCheck={false}
             value={address}

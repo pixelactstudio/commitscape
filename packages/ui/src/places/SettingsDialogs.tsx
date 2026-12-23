@@ -47,7 +47,8 @@ export function MakeTokenDialog({
           error={error ?? undefined}
           value={name}
           maxLength={200}
-          autoFocus
+          data-autofocus=""
+          className="max-w-none"
           onChange={(event) => setName(event.target.value)}
         />
       </form>
@@ -155,6 +156,8 @@ export function DeleteAccountDialog({
           label={`Type ${word} to go on`}
           error={error ?? undefined}
           value={typed}
+          data-autofocus=""
+          className="max-w-none"
           autoComplete="off"
           autoCapitalize="off"
           spellCheck={false}

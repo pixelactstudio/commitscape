@@ -14,7 +14,7 @@ const BOX = cx(
   "max-sm:data-ending-style:translate-y-6 max-sm:data-starting-style:translate-y-6 motion-reduce:transition-opacity motion-reduce:max-sm:data-starting-style:translate-y-0",
 );
 
-/** A dialog that asks one thing: a box in the middle, a sheet from the foot on a phone. It takes the focus and gives it back; with `closable` off it has no cross, a press beside it does nothing and Escape only moves to its button. */
+/** A dialog that asks one thing: a box in the middle, a sheet from the foot on a phone. It gives the focus to what is marked `data-autofocus` and gives it back after; with `closable` off it has no cross, a press beside it does nothing and Escape only moves to its button. */
 export function Modal({
   open,
   onOpenChange,
@@ -60,6 +60,9 @@ export function Modal({
       <DialogBackdrop className={VEIL} />
       <DialogContent
         ref={box}
+        initialFocus={() =>
+          box.current?.querySelector<HTMLElement>("[data-autofocus]") ?? box.current
+        }
         aria-labelledby={titleId}
         aria-describedby={reason === undefined ? undefined : reasonId}
         className={BOX}

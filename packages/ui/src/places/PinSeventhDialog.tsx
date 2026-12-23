@@ -54,7 +54,7 @@ export function PinSeventhDialog({
               <li key={p.id}>
                 <button
                   type="button"
-                  autoFocus={on}
+                  data-autofocus={on ? "" : undefined}
                   aria-pressed={on}
                   onClick={() => setChosen(p.id)}
                   onFocus={() => setChosen(p.id)}
