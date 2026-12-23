@@ -323,11 +323,19 @@ const Frame = ({ children }: { children: ReactNode }) => (
 );
 
 function Shown(change: Partial<OverviewViewProps>) {
+  return (
+    <Frame>
+      <OverviewSample {...change} />
+    </Frame>
+  );
+}
+
+/** The Overview of the sample repository without a frame of its own. */
+export function OverviewSample(change: Partial<OverviewViewProps>) {
   const [tab, setTab] = useState<Tab>("commits");
   const [expanded, setExpanded] = useState(false);
   return (
-    <Frame>
-      <OverviewView
+    <OverviewView
         repo={repo}
         anchor={anchor}
         span="1y"
@@ -348,7 +356,6 @@ function Shown(change: Partial<OverviewViewProps>) {
         windowControl={<WindowButton label="12 months" />}
         {...change}
       />
-    </Frame>
   );
 }
 
