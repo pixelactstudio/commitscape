@@ -30,7 +30,7 @@ export type VitalSignsProps = {
   start: string;
   label: string;
   /** Which point is a year back; twelve before the last one when not given. */
-  then?: number | null;
+  yearAgo?: number | null;
   active?: number | null;
   onHover?: (month: number | null) => void;
   onSelect?: (month: number) => void;
@@ -60,7 +60,7 @@ export function VitalSigns({
   onHover,
   onSelect,
   still,
-  then: yearBack,
+  yearAgo,
   width: fallback = 1150,
 }: VitalSignsProps) {
   const uid = useId();
@@ -146,7 +146,7 @@ export function VitalSigns({
         const row = k * height;
         const top = narrow ? row + NARROW_ROW - 14 - NARROW_STRIP : row;
         const now = s.values.length - 1;
-        const then = yearBack ?? now - YEAR;
+        const then = yearAgo ?? now - YEAR;
         const at = (i: number) => (i >= 0 ? (s.values[i] ?? null) : null);
         return (
           <g key={s.id}>

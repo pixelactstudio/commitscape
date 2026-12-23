@@ -540,7 +540,7 @@ function Pairs({
       className={cx("flex flex-col gap-3 px-6 pt-6 pb-4 max-sm:px-4", !tab && !file && "max-sm:hidden")}
     >
       <PaneHeader id="risk-pairs" title={title} note={note}>
-        {(file || (!tab && pairCount > PAIRS_SHOWN)) && (
+        {(file || (!tab && (pairCount > PAIRS_SHOWN || sameCount > 0 || groups.length > 0))) && (
           <More href={href(file ? { file: undefined, tab: "pairs" } : { tab: "pairs" })} words="All pairs" />
         )}
       </PaneHeader>

@@ -464,7 +464,7 @@ function List({
           <ul
             className={cx(
               "m-0 list-none flex-col border-t border-line-default p-0",
-              all || filtered(filter) ? "hidden max-sm:flex" : "hidden",
+              all || only || filtered(filter) ? "hidden max-sm:flex" : "hidden",
             )}
           >
             {shown.map((d) => (
