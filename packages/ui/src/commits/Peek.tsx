@@ -141,10 +141,10 @@ export function Peek({
             {many(files.length, "file", "files")}
             {lines !== null && `, ${many(lines, "line", "lines")}`}
           </h4>
-          <ul className="flex flex-col">
+          <ul className="@container flex flex-col">
             {files.slice(0, FILES_SHOWN).map((f) => (
               <li key={f.path} className="flex h-8.5 items-center gap-2" title={f.path}>
-                <span className="min-w-0 max-w-[50%] truncate type-body-14 text-primary">
+                <span className="min-w-0 max-w-[60%] truncate type-body-14 text-primary">
                   {fileName(f.path)}
                 </span>
                 <span className="min-w-0 flex-1 truncate type-small-13 text-tertiary">
@@ -153,7 +153,9 @@ export function Peek({
                 {f.hotspot && <span className="shrink-0 type-small-13 text-watch">Hotspot</span>}
                 {f.added !== null && f.removed !== null && (
                   <>
-                    <ChangeMark added={f.added} removed={f.removed} />
+                    <span className="shrink-0 @max-sm:hidden">
+                      <ChangeMark added={f.added} removed={f.removed} />
+                    </span>
                     <span className="w-9 shrink-0 text-right type-small-13 text-primary">
                       +{short(f.added)}
                     </span>
