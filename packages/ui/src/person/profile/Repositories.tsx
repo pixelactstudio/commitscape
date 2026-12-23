@@ -6,7 +6,13 @@ import { SmallHill } from "../../drawings/SmallHill";
 import { smallScale } from "../../drawings/smallHillLayout";
 import { Failed, Head, More, Waiting } from "../parts";
 import { ready, times, type Loaded } from "../words";
-import { firstRepositories, placeWords, repositoriesFinding, weeksOfDays, type Repository } from "./model";
+import {
+  firstRepositories,
+  placeWords,
+  repositoriesFinding,
+  weeksOfDays,
+  type Repository,
+} from "./model";
 
 const ROWS = 6;
 const ROWS_ON_A_PHONE = 4;
@@ -51,7 +57,13 @@ function Row({
         rowRing,
       )}
     >
-      <div className={cx("flex min-w-0 shrink-0 items-center gap-3", wide ? "w-55" : "w-45", "max-sm:w-auto max-sm:flex-1")}>
+      <div
+        className={cx(
+          "flex min-w-0 shrink-0 items-center gap-3",
+          wide ? "w-55" : "w-45",
+          "max-sm:w-auto max-sm:flex-1",
+        )}
+      >
         <RepositoryTile weeks={weeksOfDays(repo.days)} />
         <div className="flex min-w-0 flex-col">
           <Stretch
@@ -64,7 +76,10 @@ function Row({
           <span className="truncate type-small-13 text-tertiary max-sm:hidden">{repo.owner}</span>
         </div>
       </div>
-      <div aria-hidden className={cx("shrink-0 max-lg:hidden", wide ? "w-95" : "w-60", "max-sm:block max-sm:w-28")}>
+      <div
+        aria-hidden
+        className={cx("shrink-0 max-lg:hidden", wide ? "w-95" : "w-60", "max-sm:block max-sm:w-28")}
+      >
         <SmallHill
           days={repo.days}
           you={self}
@@ -78,7 +93,9 @@ function Row({
       <span className="w-16 shrink-0 text-right type-body-14 text-primary tabular-nums max-sm:w-12 max-sm:type-body-16">
         {num(repo.total)}
       </span>
-      <span className="min-w-0 flex-1 truncate type-body-14 text-secondary max-sm:hidden">{place}</span>
+      <span className="min-w-0 flex-1 truncate type-body-14 text-secondary max-sm:hidden">
+        {place}
+      </span>
       {repo.private && (
         <span className="flex shrink-0 items-center gap-1.5 type-small-13 text-tertiary">
           <Lock01 size={14} aria-hidden />
@@ -90,7 +107,16 @@ function Row({
 }
 
 /** Where a year went, a row a repository with its days on one scale and the place among everyone there. */
-export function Repositories({ days, self, first, login, built, onRetry, wide = true, id }: RepositoriesProps) {
+export function Repositories({
+  days,
+  self,
+  first,
+  login,
+  built,
+  onRetry,
+  wide = true,
+  id,
+}: RepositoriesProps) {
   if (!ready(days))
     return (
       <div className="flex flex-col gap-3">
@@ -98,7 +124,11 @@ export function Repositories({ days, self, first, login, built, onRetry, wide = 
         {days === "loading" ? (
           <Waiting height={ROWS * 52} label="Reading the repositories" />
         ) : (
-          <Failed words="The repositories could not be read." onRetry={onRetry} height={ROWS * 52} />
+          <Failed
+            words="The repositories could not be read."
+            onRetry={onRetry}
+            height={ROWS * 52}
+          />
         )}
       </div>
     );
@@ -143,7 +173,9 @@ export function Repositories({ days, self, first, login, built, onRetry, wide = 
               <span className={cx("shrink-0 type-body-14 text-secondary", "w-55 xl:w-154")}>
                 {`${times(more, "more repository", "more repositories")}`}
               </span>
-              <span className="w-16 text-right type-body-14 text-primary tabular-nums">{num(moreTotal)}</span>
+              <span className="w-16 text-right type-body-14 text-primary tabular-nums">
+                {num(moreTotal)}
+              </span>
             </li>
           )}
         </ul>

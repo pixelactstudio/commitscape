@@ -122,7 +122,9 @@ export function WhatStillRuns({
                 kind="label-medium"
                 tone="text-primary"
               >
-                {c.outline ? percent(c.share) : short(years.find((y) => y.year === c.year)?.left ?? 0)}
+                {c.outline
+                  ? percent(c.share)
+                  : short(years.find((y) => y.year === c.year)?.left ?? 0)}
               </Label>
               <Label x={c.x + c.width / 2} y={height + 6} anchor="middle" tone="text-tertiary">
                 {c.year}

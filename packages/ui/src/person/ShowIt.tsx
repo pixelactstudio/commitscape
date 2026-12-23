@@ -64,7 +64,10 @@ export function ShowIt({ identity, years, contributions, link, error, onDone }: 
           {link ? (
             <QrCode text={link} size={236} />
           ) : (
-            <p role={error ? "alert" : "status"} className="px-4 text-center type-body-14 text-secondary">
+            <p
+              role={error ? "alert" : "status"}
+              className="px-4 text-center type-body-14 text-secondary"
+            >
               {error ?? "Making a link anybody can open"}
             </p>
           )}

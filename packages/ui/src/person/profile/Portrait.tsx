@@ -66,7 +66,9 @@ export function Elsewhere({ identity }: { identity: Identity }) {
   );
 }
 
-export const Line = () => <hr className="m-0 border-0 border-t border-line-default max-sm:hidden" />;
+export const Line = () => (
+  <hr className="m-0 border-0 border-t border-line-default max-sm:hidden" />
+);
 
 /** Their years as rings with what they add up to under them. */
 export function RingsSummary({
@@ -96,7 +98,11 @@ export function RingsSummary({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex justify-center lg:justify-start">
-        <Rings years={ringYears(years)} size={phone ? 296 : 206} label="Their contributions, a ring a year" />
+        <Rings
+          years={ringYears(years)}
+          size={phone ? 296 : 206}
+          label="Their contributions, a ring a year"
+        />
       </div>
       <div className="flex flex-col gap-0.5 max-sm:gap-1">
         <p className="type-body-14-medium text-primary max-sm:type-heading-20">

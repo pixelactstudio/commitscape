@@ -103,13 +103,19 @@ export function Years({
               </th>
               <th scope="col" className="w-60 font-normal">
                 <span className="sr-only">Months</span>
-                <span aria-hidden className="grid grid-cols-12 text-center type-label-12 text-tertiary">
+                <span
+                  aria-hidden
+                  className="grid grid-cols-12 text-center type-label-12 text-tertiary"
+                >
                   {MONTHS.map((m) => (
                     <span key={m}>{m.charAt(0)}</span>
                   ))}
                 </span>
               </th>
-              <th scope="col" className="w-17 pl-4 text-right type-label-12 font-normal text-tertiary">
+              <th
+                scope="col"
+                className="w-17 pl-4 text-right type-label-12 font-normal text-tertiary"
+              >
                 all
               </th>
               <th scope="col" className="pl-4">
@@ -132,7 +138,9 @@ export function Years({
                   scope="row"
                   className={cx(
                     "rounded-l-md pl-2.5 text-left",
-                    i === 0 ? "type-body-14-medium text-primary" : "type-body-14 font-normal text-secondary",
+                    i === 0
+                      ? "type-body-14-medium text-primary"
+                      : "type-body-14 font-normal text-secondary",
                   )}
                 >
                   {y.year}

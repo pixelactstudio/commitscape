@@ -104,11 +104,14 @@ export const JORDAN_TWELVE: Twelve = {
   merged: 361,
 };
 
-const check = (
-  id: ArchetypeCheck["id"],
-  title: string,
-  numbers: string,
-): ArchetypeCheck => ({ id, title, rule: "", met: true, numbers, evidence: [] });
+const check = (id: ArchetypeCheck["id"], title: string, numbers: string): ArchetypeCheck => ({
+  id,
+  title,
+  rule: "",
+  met: true,
+  numbers,
+  evidence: [],
+});
 
 export const MAYA_CHECKS: ArchetypeCheck[] = [
   check("reviewer", "Reviewer", "1,204 reviews given, 902 pull requests opened"),
@@ -204,12 +207,7 @@ export const TOGETHER: Together = {
   read: 4,
 };
 
-const merged = (
-  title: string,
-  repo: string,
-  number: number,
-  daysAgo: number,
-): WorkItem => ({
+const merged = (title: string, repo: string, number: number, daysAgo: number): WorkItem => ({
   kind: "pr",
   repo,
   private: false,

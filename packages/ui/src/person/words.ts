@@ -69,7 +69,15 @@ export const ordinal = (n: number): string => {
   const tens = n % 100;
   const last = n % 10;
   const tail =
-    tens >= 11 && tens <= 13 ? "th" : last === 1 ? "st" : last === 2 ? "nd" : last === 3 ? "rd" : "th";
+    tens >= 11 && tens <= 13
+      ? "th"
+      : last === 1
+        ? "st"
+        : last === 2
+          ? "nd"
+          : last === 3
+            ? "rd"
+            : "th";
   return `${num(n)}${tail}`;
 };
 

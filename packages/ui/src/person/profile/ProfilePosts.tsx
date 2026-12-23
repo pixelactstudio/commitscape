@@ -43,10 +43,11 @@ function findings(items: readonly WorkItem[], identity: Identity, self: boolean)
   const merged = items.filter((i) => i.kind === "pr" && owner(i.repo) !== me);
   const by = new Map<string, number>();
   for (const i of merged) by.set(repositoryName(i.repo), (by.get(repositoryName(i.repo)) ?? 0) + 1);
-  const own = [...new Set(items.filter((i) => owner(i.repo) === me).map((i) => repositoryName(i.repo)))];
+  const own = [
+    ...new Set(items.filter((i) => owner(i.repo) === me).map((i) => repositoryName(i.repo))),
+  ];
   const whose = self ? "yours" : `${firstName(identity.name ?? identity.login)}’s`;
-  const rest =
-    own.length === 0 ? "" : ` The rest is in ${list(own)}, ${whose} own.`;
+  const rest = own.length === 0 ? "" : ` The rest is in ${list(own)}, ${whose} own.`;
   return {
     title:
       merged.length === 0
@@ -130,11 +131,16 @@ function List({ items, now, phone }: { items: readonly WorkItem[]; now: number; 
             >
               {i.title}
             </a>
-            <span title={i.repo} className="w-37 shrink-0 truncate type-small-13 text-secondary max-lg:hidden">
+            <span
+              title={i.repo}
+              className="w-37 shrink-0 truncate type-small-13 text-secondary max-lg:hidden"
+            >
               {i.repo}
             </span>
             <span className="w-27 shrink-0 type-small-13 text-secondary">{number}</span>
-            <span className="w-14 shrink-0 text-right type-body-14 text-primary tabular-nums">{lines}</span>
+            <span className="w-14 shrink-0 text-right type-body-14 text-primary tabular-nums">
+              {lines}
+            </span>
           </li>
         );
       })}
@@ -147,11 +153,14 @@ export function ProfilePosts(props: ProfilePostsProps) {
   const { identity, calendar, now, items, self, viewer } = props;
   const rings = yearsOf(calendar);
   const total = rings.reduce((n, y) => n + y.total, 0);
-  const loaded = typeof items === "string" ? [] : [...items].sort((a, b) => seconds(b) - seconds(a));
+  const loaded =
+    typeof items === "string" ? [] : [...items].sort((a, b) => seconds(b) - seconds(a));
   const merged = loaded.filter((i) => i.kind === "pr");
   const repositories = new Set(loaded.map((i) => i.repo.toLowerCase())).size;
   const first = loaded.at(-1);
-  const firstMerge = [...merged].reverse().find((i) => owner(i.repo) !== identity.login.toLowerCase());
+  const firstMerge = [...merged]
+    .reverse()
+    .find((i) => owner(i.repo) !== identity.login.toLowerCase());
   const finding = findings(loaded, identity, self);
   const who = self ? "you" : firstName(identity.name ?? identity.login);
   const title =
@@ -161,7 +170,9 @@ export function ProfilePosts(props: ProfilePostsProps) {
         ? "Nothing public in the last 12 months"
         : `${times(loaded.length, "piece of work", "pieces of work")} so far, the first on ${dayWords(seconds(first!), now)}`;
   const note = `Every piece of work is a post on its day, taller with more lines.${
-    loaded.length === 0 ? "" : ` The line begins in ${monthWords(Date.parse(identity.createdAt) / 1000)} when ${who} joined GitHub, or a year ago.`
+    loaded.length === 0
+      ? ""
+      : ` The line begins in ${monthWords(Date.parse(identity.createdAt) / 1000)} when ${who} joined GitHub, or a year ago.`
   }`;
   return (
     <div className="flex flex-col lg:flex-row">
@@ -170,7 +181,12 @@ export function ProfilePosts(props: ProfilePostsProps) {
         actions={
           <>
             {viewer && !self && (
-              <Button size="sm" icon={Scales01} href={`/vs/${viewer}/${identity.login}`} className="max-sm:hidden">
+              <Button
+                size="sm"
+                icon={Scales01}
+                href={`/vs/${viewer}/${identity.login}`}
+                className="max-sm:hidden"
+              >
                 Compare with you
               </Button>
             )}

@@ -105,10 +105,7 @@ export function yearWords(
     if (a.earned && a.at) add(at(`${a.at}T00:00:00Z`), a.title);
   add(at(joined), `Joined GitHub in ${monthWords(Date.parse(joined) / 1000)}`);
   return new Map(
-    [...by].map(([year, list]) => [
-      year,
-      list.map((t, i) => (i === 0 ? t : lower(t))).join(", "),
-    ]),
+    [...by].map(([year, list]) => [year, list.map((t, i) => (i === 0 ? t : lower(t))).join(", ")]),
   );
 }
 
@@ -176,8 +173,7 @@ export const WORKS_LIKE: Record<ArchetypeId, string> = {
 export const firstMet = (checks: readonly ArchetypeCheck[]): ArchetypeCheck | null =>
   checks.find((c) => c.met) ?? null;
 
-export const article = (title: string): string =>
-  `${/^[AEIOU]/.test(title) ? "An" : "A"} ${title}`;
+export const article = (title: string): string => `${/^[AEIOU]/.test(title) ? "An" : "A"} ${title}`;
 
 export function howFinding(
   twelve: Twelve,
@@ -210,7 +206,8 @@ export function alsoFits(
 ): { name: string; value: string } | null {
   const [, second] = checks.filter((c) => c.met);
   if (!second) return null;
-  if (second.id !== "marathoner") return { name: `Also ${article(second.title).replace(/^A/, "a")}`, value: second.numbers };
+  if (second.id !== "marathoner")
+    return { name: `Also ${article(second.title).replace(/^A/, "a")}`, value: second.numbers };
   const best = longestStreakOf(calendar);
   return best
     ? {
@@ -318,7 +315,12 @@ export function privateWork(days: PersonDays): { total: number; names: string[] 
 /** A week is a day's sum over seven days, for the small hill of a repository. */
 export const weeksOfDays = (days: readonly number[]): number[] =>
   Array.from({ length: Math.floor(days.length / 7) }, (_, w) =>
-    sum(days.slice(days.length - (Math.floor(days.length / 7) - w) * 7, days.length - (Math.floor(days.length / 7) - w - 1) * 7)),
+    sum(
+      days.slice(
+        days.length - (Math.floor(days.length / 7) - w) * 7,
+        days.length - (Math.floor(days.length / 7) - w - 1) * 7,
+      ),
+    ),
   );
 
 /** Under 40 contributions in twelve months is drawn as posts, one a piece of work. */

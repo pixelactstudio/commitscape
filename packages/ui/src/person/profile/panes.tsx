@@ -20,7 +20,10 @@ function Bar({ label, value, of }: { label: string; value: number | null; of: nu
     <div className="flex h-9 items-center gap-4">
       <dt className="w-38 shrink-0 type-body-14 text-secondary">{label}</dt>
       <dd className="flex min-w-0 flex-1 items-center gap-4">
-        <span aria-hidden className="relative h-2 w-full max-w-62.5 overflow-hidden rounded-xs bg-data-track">
+        <span
+          aria-hidden
+          className="relative h-2 w-full max-w-62.5 overflow-hidden rounded-xs bg-data-track"
+        >
           {value !== null && of > 0 && (
             <span
               style={{ width: `${(value / of) * 100}%` }}
@@ -158,7 +161,10 @@ export function LanguagesPane({ years }: { years: Profile["years"] }) {
   const by = languagesByYear(years);
   return (
     <div className="flex flex-col gap-5">
-      <Head title={languagesFinding(years)} note="Commits a year, by the main language of the repository." />
+      <Head
+        title={languagesFinding(years)}
+        note="Commits a year, by the main language of the repository."
+      />
       {by.languages.length > 0 && (
         <Languages
           languages={by.languages}

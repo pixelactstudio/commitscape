@@ -80,21 +80,19 @@ function Head({
         <Button size="lg" variant="primary" icon={QrCode02} onClick={onShow} className="flex-1">
           Show it to somebody
         </Button>
-        <IconButton icon={Share07} label="Share" size="touch" variant="secondary" onClick={onShare} />
+        <IconButton
+          icon={Share07}
+          label="Share"
+          size="touch"
+          variant="secondary"
+          onClick={onShare}
+        />
       </div>
     </div>
   );
 }
 
-function PhoneRowFact({
-  name,
-  value,
-  detail,
-}: {
-  name: string;
-  value: string;
-  detail?: string;
-}) {
+function PhoneRowFact({ name, value, detail }: { name: string; value: string; detail?: string }) {
   return (
     <div className="flex gap-4 border-t border-line-subtle py-3">
       <dt className="w-31 shrink-0 type-body-16 text-secondary">{name}</dt>

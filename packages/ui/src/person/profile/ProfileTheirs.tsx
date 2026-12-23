@@ -1,4 +1,11 @@
-import type { ArchetypeCheck, Identity, PersonDays, Profile, Together, WorkItem } from "@commitscape/data";
+import type {
+  ArchetypeCheck,
+  Identity,
+  PersonDays,
+  Profile,
+  Together,
+  WorkItem,
+} from "@commitscape/data";
 import { Scales01, Share07 } from "@untitledui/icons";
 import { Button, IconButton } from "../../ds";
 import { num } from "../../drawings/format";
@@ -54,7 +61,8 @@ function Islands({
     );
   const repos = repositoriesOf(days);
   const top = repos[0];
-  const note = "An island is a repository. A column is a day there, as tall as what was done that day.";
+  const note =
+    "An island is a repository. A column is a day there, as tall as what was done that day.";
   const title = !top
     ? "Nothing public in the last 12 months"
     : phone
@@ -62,7 +70,11 @@ function Islands({
       : `${first} worked in ${top.name} on ${num(top.days.filter((v) => v > 0).length)} of ${num(ISLAND_ROWS)} days`;
   return (
     <div className="flex flex-col gap-1">
-      <Head level={phone ? "lead" : "page"} title={title} note={phone ? "An island is a repository, a column is a day there." : note} />
+      <Head
+        level={phone ? "lead" : "page"}
+        title={title}
+        note={phone ? "An island is a repository, a column is a day there." : note}
+      />
       {repos.length > 0 && (
         <YearIslands
           repos={repos.map((r) => ({ name: r.name, days: r.days.slice(-ISLAND_ROWS) }))}
@@ -82,7 +94,10 @@ function Pair({ a, b, max }: { a: number; b: number; max: number }) {
         <span style={{ width: `${(a / max) * 100}%` }} className="h-2 rounded-xs bg-data-you" />
       </span>
       <span className="flex h-2 flex-1">
-        <span style={{ width: `${(b / max) * 100}%` }} className="h-2 rounded-xs bg-data-amount-4" />
+        <span
+          style={{ width: `${(b / max) * 100}%` }}
+          className="h-2 rounded-xs bg-data-amount-4"
+        />
       </span>
     </span>
   );
@@ -92,7 +107,13 @@ type BetweenRow = { label: string; a: number; b: number };
 
 const betweenRows = (together: Together): BetweenRow[] => [
   ...(together.reviews.a.pulls + together.reviews.b.pulls > 0
-    ? [{ label: "Reviews for each other", a: together.reviews.a.pulls, b: together.reviews.b.pulls }]
+    ? [
+        {
+          label: "Reviews for each other",
+          a: together.reviews.a.pulls,
+          b: together.reviews.b.pulls,
+        },
+      ]
     : []),
   ...together.repositories.slice(0, 4).map((r) => ({
     label: `Commits in ${r.owner}/${r.name}`,
@@ -146,11 +167,7 @@ function Between({
       <Head
         title={title}
         note={`Yours in blue, ${first}’s beside it, in 12 months.`}
-        aside={
-          phone ? undefined : (
-            <More href={versus}>Open Versus</More>
-          )
-        }
+        aside={phone ? undefined : <More href={versus}>Open Versus</More>}
       />
       <ul className="m-0 flex list-none flex-col p-0">
         {rows.map((r) =>
@@ -163,21 +180,32 @@ function Between({
               </span>
               <span aria-hidden className="flex gap-1">
                 <span className="flex h-2 flex-1 justify-end">
-                  <span style={{ width: `${(r.a / max) * 100}%` }} className="h-2 rounded-xs bg-data-you" />
+                  <span
+                    style={{ width: `${(r.a / max) * 100}%` }}
+                    className="h-2 rounded-xs bg-data-you"
+                  />
                 </span>
                 <span className="flex h-2 flex-1">
-                  <span style={{ width: `${(r.b / max) * 100}%` }} className="h-2 rounded-xs bg-data-amount-4" />
+                  <span
+                    style={{ width: `${(r.b / max) * 100}%` }}
+                    className="h-2 rounded-xs bg-data-amount-4"
+                  />
                 </span>
               </span>
             </li>
           ) : (
-            <li key={r.label} className="flex h-10 items-center gap-3.5 border-t border-line-subtle">
+            <li
+              key={r.label}
+              className="flex h-10 items-center gap-3.5 border-t border-line-subtle"
+            >
               <span className="min-w-0 flex-1 truncate type-body-14 text-primary">{r.label}</span>
               <span className="w-9 shrink-0 text-right type-body-14 text-data-you tabular-nums">
                 {num(r.a)}
               </span>
               <Pair a={r.a} b={r.b} max={max} />
-              <span className="w-9 shrink-0 type-body-14 text-primary tabular-nums">{num(r.b)}</span>
+              <span className="w-9 shrink-0 type-body-14 text-primary tabular-nums">
+                {num(r.b)}
+              </span>
             </li>
           ),
         )}
@@ -231,7 +259,8 @@ function MergedLast({
 
 /** Somebody else: who they are, where the last year went as islands, and what is between the two of you. */
 export function ProfileTheirs(props: ProfileTheirsProps) {
-  const { identity, calendar, years, now, twelve, checks, days, viewer, together, mergedLast } = props;
+  const { identity, calendar, years, now, twelve, checks, days, viewer, together, mergedLast } =
+    props;
   const name = identity.name ?? identity.login;
   const first = firstName(name);
   const rings = yearsOf(calendar);
@@ -246,10 +275,20 @@ export function ProfileTheirs(props: ProfileTheirsProps) {
             <>
               {viewer && (
                 <>
-                  <Button size="sm" icon={Scales01} href={`/vs/${viewer}/${identity.login}`} className="max-sm:hidden">
+                  <Button
+                    size="sm"
+                    icon={Scales01}
+                    href={`/vs/${viewer}/${identity.login}`}
+                    className="max-sm:hidden"
+                  >
                     Compare with you
                   </Button>
-                  <Button size="lg" icon={Scales01} href={`/vs/${viewer}/${identity.login}`} className="flex-1 sm:hidden">
+                  <Button
+                    size="lg"
+                    icon={Scales01}
+                    href={`/vs/${viewer}/${identity.login}`}
+                    className="flex-1 sm:hidden"
+                  >
                     Compare with you
                   </Button>
                 </>
@@ -295,10 +334,24 @@ export function ProfileTheirs(props: ProfileTheirsProps) {
             {between && viewer ? (
               <>
                 <div className="max-sm:hidden">
-                  <Between together={between} first={first} login={identity.login} viewer={viewer} phone={false} onRetry={props.onRetry} />
+                  <Between
+                    together={between}
+                    first={first}
+                    login={identity.login}
+                    viewer={viewer}
+                    phone={false}
+                    onRetry={props.onRetry}
+                  />
                 </div>
                 <div className="sm:hidden">
-                  <Between together={between} first={first} login={identity.login} viewer={viewer} phone onRetry={props.onRetry} />
+                  <Between
+                    together={between}
+                    first={first}
+                    login={identity.login}
+                    viewer={viewer}
+                    phone
+                    onRetry={props.onRetry}
+                  />
                 </div>
               </>
             ) : (

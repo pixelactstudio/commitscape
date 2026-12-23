@@ -121,7 +121,13 @@ const gallery: Gallery = {
       width: 1440,
       height: 2098,
       node: yours(
-        <ProfileYours {...mine} checks="loading" achievements="loading" runs="loading" days="loading" />,
+        <ProfileYours
+          {...mine}
+          checks="loading"
+          achievements="loading"
+          runs="loading"
+          days="loading"
+        />,
       ),
     },
     {
