@@ -53,6 +53,7 @@ import { headsOf, queueSeeds, seedConfig, seedList } from "./seeds";
 import { atlasJob } from "./universe";
 import { gatherJob } from "./gather";
 import { packFormatOf } from "./formats";
+import { checkCopies } from "./visibility";
 
 const command = process.argv[2] ?? "work";
 
@@ -413,7 +414,11 @@ async function once(what: string) {
   const { db, pool } = createDb(env.DATABASE_URL, 2);
   try {
     if (what === "cleanup") {
-      console.log("cleanup:", JSON.stringify(await cleanup(db, storage)));
+      const checked = await checkCopies(db, {
+        api: env.GITHUB_API,
+        token: (await site.ready()) ?? null,
+      }).catch((e: unknown) => ({ failed: (e as Error).message }));
+      console.log("cleanup:", JSON.stringify({ ...(await cleanup(db, storage)), visibility: checked }));
     } else if (what === "seed") {
       const s = { ...seedConfig(env), token: await site.ready() };
       const list = await seedList(s);

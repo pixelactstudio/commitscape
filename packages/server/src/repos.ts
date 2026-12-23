@@ -17,12 +17,13 @@ import {
 } from "./db/schema";
 import { removeGit } from "./git-data";
 import { repoId } from "./names";
+import { dropIndexes, noteClosed } from "./copies";
 import type { Storage } from "./storage";
 import { now } from "./time";
 
 export type RepoRow = typeof repositories.$inferSelect;
 
-/** Deletes repositories' stored Reports, packs, cards, git data and Atlas payloads, and their rows; their commit rows go with them. */
+/** Deletes repositories' stored Reports, packs, cards, git data and Atlas payloads, and their rows; their commit rows go with them. Packs a Copy keeps stay until the Copy is gone. */
 export async function removeReports(db: Db, storage: Storage, rows: RepoRow[]): Promise<void> {
   await removeGit(
     db,
@@ -38,13 +39,12 @@ export async function removeReports(db: Db, storage: Storage, rows: RepoRow[]): 
             .from(storedIndexes)
             .where(inArray(storedIndexes.repoId, ids))
         : [];
-    for (const si of new Set([
-      ...indexes.map((x) => x.id),
-      ...rows.slice(i, i + 500).flatMap((r) => (r.indexId === null ? [] : [r.indexId])),
-    ]))
-      await storage.deletePrefix(`atlas/${si}/`);
-    const packs = indexes.flatMap((x) => (x.pack ? [x.pack] : []));
-    if (packs.length > 0) await storage.delete(packs);
+    await dropIndexes(db, storage, [
+      ...indexes,
+      ...rows
+        .slice(i, i + 500)
+        .flatMap((r) => (r.indexId === null ? [] : [{ id: r.indexId, pack: null }])),
+    ]);
   }
   for (const r of rows) {
     if (r.reportKey) await storage.deletePrefix(`${r.reportKey}/`);
@@ -103,6 +103,10 @@ export async function settleRepository(
       .from(repositories)
       .where(or(eq(repositories.githubId, s.githubId), inArray(repositories.id, [id, asked])));
     const others = found.filter((r) => r.githubId !== null && r.githubId !== s.githubId);
+    await noteClosed(
+      tx,
+      others.map((r) => ({ githubId: r.githubId })),
+    );
     const members = found.filter((r) => !others.includes(r));
     for (const r of others) {
       if (r.reportKey) gone.push(`${r.reportKey}/`);

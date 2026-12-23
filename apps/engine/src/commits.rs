@@ -1,13 +1,15 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
-use commitscape_core::{AuthorId, CommitMeta, Index, Oid};
+use commitscape_core::{role_of, AuthorId, ChangeKind, CommitKind, CommitMeta, Index, Oid, Role};
 use commitscape_metrics::Mainline;
+use commitscape_report::api::PersonRef;
 use serde::{Deserialize, Serialize};
 
 use crate::loaded::LoadedPack;
 use crate::view::{kind_code, DAY};
 
 const UNKNOWN_PERSON: f64 = 4_294_967_295.0;
+const FILES_SHOWN: usize = 300;
 const COMMIT_PAGE: usize = 50;
 const COMMIT_PAGE_MAX: f64 = 200.0;
 const HOUR: i64 = 3600;
@@ -272,14 +274,14 @@ fn oid_of(sha: &str) -> Option<Oid> {
     }
 }
 
-/// One page of the commits under a path, as the Site's `pageUnder` picked them before it read their rows: the commits that match the query and, when given, are among the commits whose words matched (`said`), newest first, from the cursor on, with how many matched and the cursor of the next page.
-pub fn under(
-    held: &LoadedPack,
+type Found<'a> = (usize, &'a CommitMeta);
+
+fn found_under<'a>(
+    held: &'a LoadedPack,
     path: &str,
     query: &CommitQuery,
-    cursor: Option<&str>,
     said: Option<&[String]>,
-) -> Under {
+) -> Vec<Found<'a>> {
     let index = &held.pack.index;
     let said: Option<HashSet<Oid>> = said.map(|s| s.iter().filter_map(|x| oid_of(x)).collect());
     let words = Words::of(
@@ -291,52 +293,269 @@ pub fn under(
         },
     );
     let mainline = Mainline::of(&held.pack.mainline);
-    let matched: Vec<&CommitMeta> = held
-        .under(path)
+    held.under(path)
         .iter()
-        .filter_map(|&c| Some((mainline.holds(c as usize), index.commits.get(c as usize)?)))
-        .filter(|&(on, c)| keeps(index, query, c, on) && words.keep(index, c))
-        .map(|(_, c)| c)
-        .filter(|c| said.as_ref().is_none_or(|s| s.contains(&c.id)))
-        .collect();
-    paged(matched, query, cursor)
+        .filter_map(|&at| Some((at as usize, index.commits.get(at as usize)?)))
+        .filter(|&(at, c)| keeps(index, query, c, mainline.holds(at)) && words.keep(index, c))
+        .filter(|(_, c)| said.as_ref().is_none_or(|s| s.contains(&c.id)))
+        .collect()
 }
 
-/// One page of every commit that matches the query, words and all, on the default branch or off it when `mainline` asks (every commit counts as on it when no Mainline is known), newest first, from the cursor on, with how many matched and the cursor of the next page, as the Site's Commit List finds them in Postgres.
-pub fn search(held: &LoadedPack, query: &CommitQuery, cursor: Option<&str>) -> Under {
+fn found_all<'a>(held: &'a LoadedPack, query: &CommitQuery) -> Vec<Found<'a>> {
     let index = &held.pack.index;
     let words = Words::of(held, query.q.as_deref());
     let mainline = Mainline::of(&held.pack.mainline);
-    let matched: Vec<&CommitMeta> = index
+    index
         .commits
         .iter()
         .enumerate()
         .rev()
         .filter(|&(at, c)| keeps(index, query, c, mainline.holds(at)) && words.keep(index, c))
-        .map(|(_, c)| c)
-        .collect();
-    paged(matched, query, cursor)
+        .collect()
 }
 
-fn paged(matched: Vec<&CommitMeta>, query: &CommitQuery, cursor: Option<&str>) -> Under {
+/// One page of the commits under a path, as the Site's `pageUnder` picked them before it read their rows: the commits that match the query and, when given, are among the commits whose words matched (`said`), newest first, from the cursor on, with how many matched and the cursor of the next page.
+pub fn under(
+    held: &LoadedPack,
+    path: &str,
+    query: &CommitQuery,
+    cursor: Option<&str>,
+    said: Option<&[String]>,
+) -> Under {
+    named(&found_under(held, path, query, said), query, cursor)
+}
+
+/// One page of every commit that matches the query, words and all, on the default branch or off it when `mainline` asks (every commit counts as on it when no Mainline is known), newest first, from the cursor on, with how many matched and the cursor of the next page, as the Site's Commit List finds them in Postgres.
+pub fn search(held: &LoadedPack, query: &CommitQuery, cursor: Option<&str>) -> Under {
+    named(&found_all(held, query), query, cursor)
+}
+
+fn named(matched: &[Found<'_>], query: &CommitQuery, cursor: Option<&str>) -> Under {
+    let (shown, next) = paged(matched, query, cursor);
+    Under {
+        shas: shown.iter().map(|(_, c)| c.id.to_hex()).collect(),
+        total: matched.len(),
+        next,
+    }
+}
+
+fn paged<'m, 'a>(
+    matched: &'m [Found<'a>],
+    query: &CommitQuery,
+    cursor: Option<&str>,
+) -> (&'m [Found<'a>], Option<String>) {
     let limit = page_limit(query.limit);
     let start = match cursor.and_then(after_of) {
-        Some((at, sha)) => matched.partition_point(|c| {
+        Some((at, sha)) => matched.partition_point(|(_, c)| {
             !(c.time < at || (c.time == at && c.id.to_hex().as_str() < sha.as_str()))
         }),
         None => seq_of(cursor).unwrap_or(0),
-    };
-    let shown: Vec<&CommitMeta> = matched.iter().skip(start).take(limit).copied().collect();
+    }
+    .min(matched.len());
+    let end = start.saturating_add(limit).min(matched.len());
+    let shown = matched.get(start..end).unwrap_or_default();
     let next = match shown.last() {
-        Some(last) if start.saturating_add(limit) < matched.len() => {
-            Some(after_commit(last.time, &last.id.to_hex()))
-        }
+        Some((_, last)) if end < matched.len() => Some(after_commit(last.time, &last.id.to_hex())),
         _ => None,
     };
-    Under {
-        shas: shown.iter().map(|c| c.id.to_hex()).collect(),
-        total: matched.len(),
+    (shown, next)
+}
+
+fn person_ref(held: &LoadedPack, c: &CommitMeta) -> Option<PersonRef> {
+    held.pack.index.author_of(c).map(|a| held.person(a))
+}
+
+fn lines(held: &LoadedPack, c: &CommitMeta) -> Option<(u32, u32)> {
+    if !held.pack.lines_mainline {
+        return None;
+    }
+    let changes = held.pack.index.changes_of(c);
+    let mut counted = changes.is_empty();
+    let mut sum = (0u32, 0u32);
+    for l in changes.iter().filter_map(|ch| ch.lines()) {
+        sum = (sum.0.saturating_add(l.added), sum.1.saturating_add(l.removed));
+        counted = true;
+    }
+    counted.then_some(sum)
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitRow {
+    pub sha: String,
+    pub at: i64,
+    pub landed: i64,
+    pub offset: i16,
+    pub person_id: u32,
+    pub subject: String,
+    pub kind: u8,
+    pub merge: bool,
+    pub mainline: bool,
+    pub files: usize,
+    pub added: Option<u32>,
+    pub removed: Option<u32>,
+    pub scope: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CommitPage {
+    pub lines: bool,
+    pub kinds: Vec<&'static str>,
+    pub all: usize,
+    pub people: BTreeMap<u32, PersonRef>,
+    pub rows: Vec<CommitRow>,
+    pub next: Option<String>,
+    pub total: usize,
+}
+
+/// One page of the Commit List worked out from the pack alone, under a path when one is given: the rows `search` and `under` only name, with who made them, for a Copy, whose commits are no longer rows in Postgres.
+pub fn page(
+    held: &LoadedPack,
+    path: Option<&str>,
+    query: &CommitQuery,
+    cursor: Option<&str>,
+) -> CommitPage {
+    let index = &held.pack.index;
+    let mainline = Mainline::of(&held.pack.mainline);
+    let matched = match path {
+        Some(p) => found_under(held, p, query, None),
+        None => found_all(held, query),
+    };
+    let (shown, next) = paged(&matched, query, cursor);
+    let mut people = BTreeMap::new();
+    let rows = shown
+        .iter()
+        .map(|&(at, c)| {
+            let who = person_ref(held, c).unwrap_or(PersonRef {
+                id: u32::MAX,
+                name: "someone unknown".to_string(),
+                colour: None,
+                login: None,
+            });
+            let person_id = who.id;
+            people.entry(person_id).or_insert(who);
+            let counted = lines(held, c);
+            CommitRow {
+                sha: c.id.to_hex(),
+                at: c.time + i64::from(c.author_delta),
+                landed: c.time,
+                offset: c.offset_minutes,
+                person_id,
+                subject: index.subject_of(c).to_string(),
+                kind: kind_code(c),
+                merge: c.is_merge(),
+                mainline: mainline.holds(at),
+                files: index.changes_of(c).len(),
+                added: counted.map(|l| l.0),
+                removed: counted.map(|l| l.1),
+                scope: commitscape_core::scope_of(index.subject_of(c)),
+            }
+        })
+        .collect();
+    CommitPage {
+        lines: held.pack.lines_mainline,
+        kinds: CommitKind::EVERY.iter().map(|k| k.label()).collect(),
+        all: index.commits.len(),
+        people,
+        rows,
         next,
+        total: matched.len(),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CommitFile {
+    pub path: String,
+    pub role: &'static str,
+    pub change: &'static str,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Commit {
+    pub sha: String,
+    pub at: i64,
+    pub offset: i16,
+    pub person: Option<PersonRef>,
+    pub subject: String,
+    pub kind: &'static str,
+    pub scope: Option<String>,
+    pub merge: bool,
+    pub mainline: bool,
+    pub added: Option<u32>,
+    pub removed: Option<u32>,
+    pub files: Vec<CommitFile>,
+    pub files_total: usize,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct One {
+    pub commit: Option<Commit>,
+    pub ambiguous: bool,
+}
+
+/// The commit whose sha starts with 7 to 64 hex characters: who made it, its lines and its first 300 files with their Role and how each changed; none and `ambiguous` when the start names more than one.
+pub fn one(held: &LoadedPack, start: &str) -> One {
+    let start = start.to_ascii_lowercase();
+    if !is_hash_start(&start) {
+        return One::default();
+    }
+    let index = &held.pack.index;
+    let mut found = index
+        .commits
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.id.to_hex().starts_with(&start));
+    let Some((at, c)) = found.next() else {
+        return One::default();
+    };
+    if found.next().is_some() {
+        return One {
+            commit: None,
+            ambiguous: true,
+        };
+    }
+    let counted = lines(held, c);
+    let changes = index.changes_of(c);
+    One {
+        ambiguous: false,
+        commit: Some(Commit {
+            sha: c.id.to_hex(),
+            at: c.time + i64::from(c.author_delta),
+            offset: c.offset_minutes,
+            person: person_ref(held, c),
+            subject: index.subject_of(c).to_string(),
+            kind: c.kind.label(),
+            scope: commitscape_core::scope_of(index.subject_of(c)),
+            merge: c.is_merge(),
+            mainline: Mainline::of(&held.pack.mainline).holds(at),
+            added: counted.map(|l| l.0),
+            removed: counted.map(|l| l.1),
+            files: changes
+                .iter()
+                .take(FILES_SHOWN)
+                .map(|ch| {
+                    let path = held.view().path(ch.file).to_string();
+                    CommitFile {
+                        role: match role_of(path.as_bytes()) {
+                            Role::Code => "code",
+                            Role::Dependencies => "dependencies",
+                            Role::Test => "test",
+                            Role::Docs => "docs",
+                            Role::Ci => "ci",
+                        },
+                        path,
+                        change: match ch.kind {
+                            ChangeKind::Added => "added",
+                            ChangeKind::Modified => "modified",
+                            ChangeKind::Deleted => "deleted",
+                            ChangeKind::Renamed => "renamed",
+                        },
+                    }
+                })
+                .collect(),
+            files_total: changes.len(),
+        }),
     }
 }
 

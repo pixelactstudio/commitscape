@@ -3,6 +3,7 @@ export * from "./builds";
 export * from "./catalog";
 export * from "./commits";
 export * from "./compare";
+export * from "./copies";
 export * from "./digest";
 export * from "./gathered";
 export * from "./lists";
