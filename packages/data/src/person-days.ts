@@ -30,10 +30,9 @@ export type PersonDays = {
 export type PersonDaysRead = {
   firstDay: number;
   before: PersonDays["before"];
-  repositories: (Pick<
-    PersonRepositoryDays,
-    "owner" | "name" | "private" | "made" | "reviewed"
-  > & { opened?: number[] })[];
+  repositories: (Pick<PersonRepositoryDays, "owner" | "name" | "private" | "made" | "reviewed"> & {
+    opened?: number[];
+  })[];
 };
 
 export type Ring = {

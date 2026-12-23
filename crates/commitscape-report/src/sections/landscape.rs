@@ -697,7 +697,10 @@ mod tests {
             .index();
         let r = landscape(&index, 30).river;
         assert_eq!((r.people, r.rows.len(), r.bus_factor), (8, 6, 5));
-        assert_eq!((r.rows[5].person.name.as_str(), r.rows[5].commits), ("Fay", 4));
+        assert_eq!(
+            (r.rows[5].person.name.as_str(), r.rows[5].commits),
+            ("Fay", 4)
+        );
         let others = r.others.unwrap();
         assert_eq!((others.people, others.commits), (2, 5));
     }

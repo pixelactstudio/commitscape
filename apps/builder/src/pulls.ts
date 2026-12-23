@@ -279,7 +279,8 @@ export async function keepOpen(
   let times = CHECK_TIMES;
   for (let i = 0; i < open.length && Date.now() < deadline; i += OPEN_AT_ONCE) {
     const part = open.slice(i, i + OPEN_AT_ONCE).map((p) => p.number);
-    const query = () => `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${part.map((n) => `p${n}: pullRequest(number: ${n}) { ...open }`).join(" ")} } }
+    const query =
+      () => `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${part.map((n) => `p${n}: pullRequest(number: ${n}) { ...open }`).join(" ")} } }
 fragment open on PullRequest { number reviewDecision ${ASKED_FIELDS} head: commits(last: 1) { nodes { commit { statusCheckRollup { state ${CHECK_CONTEXTS} ${times} } } } } }`;
     const ask = () => graphql<OpenPulls>(gh, query(), { owner, name });
     const data = await ask()

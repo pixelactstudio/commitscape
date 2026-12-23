@@ -18,11 +18,7 @@ function wordsOf(found: Lookup): string {
   return [
     found.access === "public" ? "Public" : "Private",
     facts?.languages[0]?.name,
-    commits !== null
-      ? plural(commits, "commit")
-      : facts
-        ? plural(facts.stars, "star")
-        : null,
+    commits !== null ? plural(commits, "commit") : facts ? plural(facts.stars, "star") : null,
     facts ? `on GitHub since ${facts.createdAt.slice(0, 4)}` : null,
   ]
     .filter(Boolean)

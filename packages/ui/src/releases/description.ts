@@ -93,9 +93,7 @@ export function underNote(title: string, said: string | undefined): string | nul
   const begins =
     words.toLowerCase().startsWith(title.toLowerCase()) &&
     !/^[\p{L}\p{N}]/u.test(words.slice(title.length));
-  const rest = begins
-    ? words.slice(title.length).replace(/^[\s,:;.!–—-]+/, "")
-    : words;
+  const rest = begins ? words.slice(title.length).replace(/^[\s,:;.!–—-]+/, "") : words;
   const known = new Set(wordsIn(title));
   if (wordsIn(rest).every((w) => known.has(w))) return null;
   const shown = rest.charAt(0).toUpperCase() + rest.slice(1);

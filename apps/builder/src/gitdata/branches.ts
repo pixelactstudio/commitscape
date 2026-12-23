@@ -249,7 +249,10 @@ export async function rebasedOnto(
   const own = await git(
     g,
     ["log", "--topo-order", "--reverse", `--format=%H%x1f%P%x1f${IDENTITY}`, "--stdin"],
-    { input: `${[...new Set(tips)].join("\n")}\n^${head}\n`, maxBytes: Math.min(max, OWN_COMMITS) * 400 },
+    {
+      input: `${[...new Set(tips)].join("\n")}\n^${head}\n`,
+      maxBytes: Math.min(max, OWN_COMMITS) * 400,
+    },
   );
   if (own.code !== 0 || own.timedOut || own.capped) return none;
   const commits = own.out

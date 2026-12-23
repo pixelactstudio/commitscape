@@ -1,4 +1,4 @@
-import type { Dependencies, Dependency } from "@commitscape/data";
+import { fixedIn, type Dependencies, type Dependency } from "@commitscape/data";
 import {
   AlertTriangle,
   Calendar,
@@ -35,7 +35,6 @@ import {
   filterDeps,
   filtered,
   fixCommand,
-  fixedIn,
   idOf,
   lead,
   moreWords,
