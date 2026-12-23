@@ -18,17 +18,26 @@ const LEFT = 46;
 const BOTTOM = 24;
 const TOP = 8;
 
-const COMMIT_TICKS = [8, 16, 32, 64, 128, 256, 512, 1024];
-const WIDE_TICKS = [10, 40, 160, 640, 2560];
-const LINE_TICKS = [500, 1000, 2000, 4000, 8000, 16000, 32000];
+const COMMIT_TICKS = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024];
+const WIDE_TICKS = [1, 3, 10, 40, 160, 640, 2560];
+const LINE_TICKS = [1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2000, 4000, 8000, 16000, 32000];
+
+/** Where an axis begins: just under the smallest value drawn, so no value is pressed onto it. */
+const below = (values: readonly number[]) => {
+  const least = Math.max(
+    1,
+    values.reduce((a, b) => Math.min(a, b), values[0] ?? 1),
+  );
+  return Math.min(least * 0.9, least - 0.3);
+};
 
 export function layoutHotspots(files: readonly HotFile[], o: { width: number; height: number }) {
   const mostCommits = peak(files.map((f) => f.commits));
   const mostLines = peak(files.map((f) => f.lines));
   const cmax = Math.max(72, mostCommits * 1.12);
   const lmax = Math.max(2500, mostLines * 1.08);
-  const cmin = 7.2;
-  const lmin = 420;
+  const cmin = below(files.map((f) => f.commits));
+  const lmin = below(files.map((f) => f.lines));
   const plotW = Math.max(1, o.width - LEFT - 8);
   const plotH = Math.max(1, o.height - BOTTOM - TOP);
   const span = (lo: number, hi: number) => Math.log(hi) - Math.log(lo);
@@ -64,7 +73,7 @@ export function layoutHotspots(files: readonly HotFile[], o: { width: number; he
 
   const ticksX = (cmax > 100 ? WIDE_TICKS : COMMIT_TICKS).filter((v) => v <= cmax && v >= cmin);
   const ticksY = LINE_TICKS.filter((v) => v <= lmax && v >= lmin);
-  const step = ticksY.length > 4 ? 2 : 1;
+  const step = Math.ceil(ticksY.length / 4);
 
   const labels = placeNames(dots.slice(0, dense ? 4 : 8), dots, {
     left: LEFT,
