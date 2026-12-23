@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { GitMerge, GitPullRequest, XCircle } from "@untitledui/icons";
 import type { PullList, PullRow as Row } from "@commitscape/data";
-import { Button, cx, NoMatch, PhonePullRow, PullRow, Refreshing, Spinner } from "../ds";
+import { Button, NoMatch, PhonePullRow, PullRow, Refreshing, Spinner } from "../ds";
 import { grouped, within } from "../format";
 import { useShortcuts } from "../keys";
 import { checksOf, isFiltered, type BoardFilter } from "./board";
