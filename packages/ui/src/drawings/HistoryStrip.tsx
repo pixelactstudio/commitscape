@@ -14,7 +14,7 @@ import {
   move,
   YOUNGEST,
   type End,
-} from "./history";
+} from "./historyLayout";
 import { useArrival, useTween, useWidth } from "./hooks";
 import { f1, paint } from "./math";
 import { Label, Ramp, Tip, Words } from "./surface";

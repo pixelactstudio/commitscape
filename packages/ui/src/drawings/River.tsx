@@ -2,7 +2,7 @@ import { memo, useMemo } from "react";
 import { dateMarks, dayName, dayOf, fit, MONTHS, num } from "./format";
 import { useArrival, usePointer, useTween, useWidth } from "./hooks";
 import { clamp, f1, paint, sum } from "./math";
-import { bands, layoutRiver, type RiverPerson } from "./river";
+import { bands, layoutRiver, type RiverPerson } from "./riverLayout";
 import { DataTable, Label, Surface, Words, type TipSpec } from "./surface";
 
 export type RiverTarget = { person: string; day?: number };

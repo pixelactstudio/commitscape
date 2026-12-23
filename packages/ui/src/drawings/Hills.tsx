@@ -16,7 +16,7 @@ import {
   rowAt,
   type HillRow,
   type LaidHill,
-} from "./hills";
+} from "./hillsLayout";
 import { useArrival, usePointer, useTween, useWidth } from "./hooks";
 import { clamp, f1, paint, sum } from "./math";
 import {
