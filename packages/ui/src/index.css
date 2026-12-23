@@ -119,3 +119,6 @@ progress {
 .no-transitions *::after {
   transition: none !important;
 }
+[data-drawing-box]:not([data-measured]) svg text {
+  visibility: hidden;
+}

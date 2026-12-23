@@ -135,7 +135,7 @@ export function HistoryStrip({
   );
 
   return (
-    <div ref={box} className="relative w-full min-w-0">
+    <div ref={box} data-drawing-box="" className="relative w-full min-w-0">
       <div
         ref={surface}
         role="slider"

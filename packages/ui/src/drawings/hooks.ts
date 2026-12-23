@@ -23,7 +23,7 @@ const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayout
 const reduced = (): boolean =>
   typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** The width a drawing has on the page. The server draws it at `fallback`, and its height never depends on the measure. */
+/** The width a drawing has on the page. The server draws it at `fallback`, stretched to its place, so its words show only once it is measured; its height never depends on the measure. */
 export function useWidth(fallback: number) {
   const ref = useRef<HTMLDivElement>(null);
   const watched = useRef<{ el: Element; stop: () => void } | null>(null);
@@ -36,7 +36,9 @@ export function useWidth(fallback: number) {
     if (!el) return;
     const measure = () => {
       const next = Math.round(el.clientWidth);
-      if (next > 0) setWidth(next);
+      if (next === 0) return;
+      setWidth(next);
+      el.setAttribute("data-measured", "");
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;

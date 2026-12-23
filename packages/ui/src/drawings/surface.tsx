@@ -193,7 +193,7 @@ export function Surface({
 }) {
   const { ref, ...handlers } = pointer?.handlers ?? { ref: undefined };
   return (
-    <div ref={box} className="relative w-full min-w-0">
+    <div ref={box} data-drawing-box="" className="relative w-full min-w-0">
       <div
         {...handlers}
         ref={ref}
