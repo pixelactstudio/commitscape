@@ -24,6 +24,19 @@ export type Work = {
   at: number;
 };
 
+export type WorkMore = {
+  released: Record<string, string>;
+  releases: { repo: string; tag: string; at: number; items: number }[];
+  reviewers: Record<string, string[]>;
+  reviews: { pulls: number; repositories: { repo: string; pulls: number }[] };
+  read: number;
+  of: number;
+};
+
+/** The name a Proof of Work item goes by in `WorkMore`: the repository with the pull request's number or the commit's sha. */
+export const workKeyOf = (i: Pick<WorkItem, "repo" | "number" | "sha">): string =>
+  `${i.repo.toLowerCase()}${i.number === null ? `@${i.sha ?? ""}` : `#${i.number}`}`;
+
 export type WorkCapped = { prDays: string[]; repositoryDays: string[] };
 
 export type WorkGate = {

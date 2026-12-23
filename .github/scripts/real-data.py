@@ -858,6 +858,35 @@ def check_stored(r, a):
     shutil.rmtree(out, ignore_errors=True)
 
 
+def share_size(binary, repo, cache):
+    """Shares a Report with a site of its own that takes nothing, and gives the bytes it was asked to take, or what `share` said."""
+    import http.server
+    import threading
+    asked = []
+
+    class Site(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            asked.append(json.loads(self.rfile.read(int(self.headers["content-length"])))["bytes"])
+            self.send_response(503)
+            self.send_header("content-length", "0")
+            self.end_headers()
+
+        def log_message(self, *_):
+            pass
+
+    site = http.server.HTTPServer(("127.0.0.1", 0), Site)
+    threading.Thread(target=site.serve_forever, daemon=True).start()
+    env = {**os.environ, "COMMITSCAPE_SITE": f"http://127.0.0.1:{site.server_port}"}
+    done = subprocess.run([binary, "share", "--yes", "--no-open", "--offline", "--cache-dir", cache, repo], capture_output=True, text=True, env=env)
+    site.shutdown()
+    return asked[0] if asked else done.stderr.strip()[-300:]
+
+
+def check_share(r, a):
+    size = share_size(a.binary, a.repo, a.cache)
+    r.check("share: a Shared Report fits the Site's 25 MB", "at most 26214400 bytes", size, isinstance(size, int) and size <= 25 << 20)
+
+
 def check_ages(r, a):
     out = r.run("surviving-everyone", [a.binary, "surviving", "--everyone", "--offline", "--cache-dir", a.cache, "--budget-seconds", "900", "--", a.repo])
     overview = r.get("overview-lines-now", "/api/overview?window=1y&top=1")
@@ -1263,6 +1292,7 @@ def main():
 
     check_pages(r, a, h, vitals)
     check_stored(r, a)
+    check_share(r, a)
     if a.surviving:
         check_ages(r, a)
     check_activity(r, a, h)

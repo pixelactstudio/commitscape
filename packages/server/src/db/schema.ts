@@ -15,7 +15,15 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import type { Ages, BuildStats, Meta } from "@commitscape/data";
+import type {
+  Ages,
+  BuildStats,
+  Meta,
+  NeedItem,
+  PersonDaysRead,
+  PrivateShow,
+  PullAsked,
+} from "@commitscape/data";
 
 const seconds = (name: string) => bigint(name, { mode: "number" });
 
@@ -330,11 +338,18 @@ export const pullRequests = pgTable(
     comments: integer("comments"),
     headSha: text("head_sha"),
     checks: text("checks"),
+    checksPassed: integer("checks_passed"),
+    checksFailed: integer("checks_failed"),
+    checksTotal: integer("checks_total"),
+    asked: jsonb("asked").$type<PullAsked[]>(),
+    folders: text("folders").array(),
     firstCommitAt: seconds("first_commit_at"),
   },
   (t) => [
     primaryKey({ columns: [t.repoId, t.number] }),
     index("pull_requests_head").on(t.repoId, t.headRef),
+    index("pull_requests_state").on(t.repoId, t.state),
+    index("pull_requests_author").on(t.author, t.createdAt),
   ],
 );
 
@@ -426,7 +441,10 @@ export const pullReviews = pgTable(
     state: text("state"),
     approvedAt: seconds("approved_at"),
   },
-  (t) => [primaryKey({ columns: [t.repoId, t.number, t.reviewer] })],
+  (t) => [
+    primaryKey({ columns: [t.repoId, t.number, t.reviewer] }),
+    index("pull_reviews_reviewer").on(t.reviewer, t.firstAt),
+  ],
 );
 
 export const people = pgTable(
@@ -436,6 +454,10 @@ export const people = pgTable(
     userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
     hidden: boolean("hidden").notNull().default(false),
     namePrivate: boolean("name_private").notNull().default(false),
+    privateShow: text("private_show").$type<PrivateShow>().notNull().default("hidden"),
+    versus: boolean("versus").notNull().default(true),
+    listed: boolean("listed").notNull().default(true),
+    showLocation: boolean("show_location").notNull().default(true),
     updatedAt: seconds("updated_at").notNull(),
   },
   (t) => [index("people_user").on(t.userId)],
@@ -444,6 +466,7 @@ export const people = pgTable(
 export type WindowChoice = "30d" | "90d" | "1y" | "all";
 export type ClockChoice = "commits" | "browser" | "utc" | "zone";
 export type DigestChoice = "off" | "daily" | "weekly";
+export type StartChoice = "home" | "last";
 
 export const personSettings = pgTable(
   "person_settings",
@@ -457,6 +480,7 @@ export const personSettings = pgTable(
     digest: text("digest").$type<DigestChoice>().notNull().default("off"),
     digestSentAt: seconds("digest_sent_at"),
     buildDone: boolean("build_done").notNull().default(false),
+    start: text("start").$type<StartChoice>().notNull().default("home"),
     updatedAt: seconds("updated_at").notNull(),
   },
   (t) => [index("person_settings_digest").on(t.digest)],
@@ -558,8 +582,43 @@ export const userRepositories = pgTable(
     viewedAt: seconds("viewed_at"),
     pinned: boolean("pinned").notNull().default(false),
     pinnedAt: seconds("pinned_at"),
+    followed: boolean("followed"),
+    leftOut: boolean("left_out").notNull().default(false),
   },
   (t) => [primaryKey({ columns: [t.userId, t.repoId] })],
+);
+
+export const personHomes = pgTable("person_homes", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  seenAt: seconds("seen_at"),
+  since: seconds("since"),
+  needs: jsonb("needs").$type<NeedItem[]>(),
+  needsAt: seconds("needs_at"),
+});
+
+export const doneNeeds = pgTable(
+  "done_needs",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    at: seconds("at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.key] })],
+);
+
+export const personDays = pgTable(
+  "person_days",
+  {
+    login: text("login").notNull(),
+    scope: text("scope").$type<"public" | "self">().notNull(),
+    data: jsonb("data").$type<PersonDaysRead>().notNull(),
+    fetchedAt: seconds("fetched_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.login, t.scope] })],
 );
 
 export const repoGit = pgTable("repo_git", {

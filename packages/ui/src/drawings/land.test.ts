@@ -1,0 +1,147 @@
+import { expect, test } from "vite-plus/test";
+import { filesPerColumn, layoutLand, type Land, type LandFile } from "./land";
+
+const repo = (folders: Record<string, number>, regions = 3): LandFile[] => {
+  let born = 0;
+  return Object.entries(folders).flatMap(([folder, n]) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `${folder}/${i}`,
+      folder,
+      region: `r${(i * 7) % regions}`,
+      lines: 40 + ((i * 37) % 600),
+      born: born++,
+    })),
+  );
+};
+
+const placeOf = (land: Land, files: readonly LandFile[]) =>
+  new Map(
+    land.columns.flatMap((c) => c.files.map((i) => [files[i]!.id, `${c.row}:${c.col}`] as const)),
+  );
+
+const oneCellEach = (land: Land) =>
+  expect(new Set(land.columns.map((c) => `${c.row}:${c.col}`)).size).toBe(land.columns.length);
+
+test("nothing is an empty sea", () => {
+  const land = layoutLand([]);
+  expect(land.columns).toEqual([]);
+  expect(land.islands).toEqual([]);
+  expect(land.bounds).toEqual({ minX: 0, maxX: 0, minZ: 0, maxZ: 0 });
+});
+
+test("one file is one column on one island", () => {
+  const land = layoutLand([{ id: "a", folder: "root", lines: 12 }]);
+  expect(land.columns).toHaveLength(1);
+  expect(land.islands).toMatchObject([{ name: "root", files: 1, columns: [0] }]);
+  expect(land.columns[0]!.tall).toBeCloseTo(12 / 40);
+});
+
+test("a giant file is cut at the top of the scale and the rest stay low", () => {
+  const files = repo({ a: 20 });
+  files.push({ id: "a/huge", folder: "a", lines: 90_000, born: 1000 });
+  const land = layoutLand(files);
+  expect(land.scale).toBe(2_100);
+  expect(Math.max(...land.columns.map((c) => c.tall))).toBe(1);
+  expect(land.columns.filter((c) => c.tall < 0.4)).toHaveLength(20);
+});
+
+test("files all alike stand equally high and no two share a cell", () => {
+  const files = Array.from({ length: 300 }, (_, i) => ({
+    id: `x/${i}`,
+    folder: `f${i % 6}`,
+    lines: 100,
+  }));
+  const land = layoutLand(files);
+  expect(new Set(land.columns.map((c) => c.tall))).toEqual(new Set([1]));
+  oneCellEach(land);
+});
+
+test("the same files give the same land, whatever order they arrive in", () => {
+  const files = repo({ a: 80, b: 50, c: 20 });
+  const reversed = [...files].reverse();
+  const one = placeOf(layoutLand(files), files);
+  const two = placeOf(layoutLand(reversed), reversed);
+  expect(two).toEqual(one);
+});
+
+test("a new file moves no file that was there", () => {
+  const before = repo({ a: 80, b: 50, c: 30 });
+  const after = [...before, { id: "c/new", folder: "c", region: "r1", lines: 60, born: 10_000 }];
+  const was = placeOf(layoutLand(before), before);
+  const is = placeOf(layoutLand(after), after);
+  for (const [id, cell] of was) expect([id, is.get(id)]).toEqual([id, cell]);
+  expect(is.size).toBe(was.size + 1);
+});
+
+test("a deleted file keeps its cell and loses its height", () => {
+  const files = repo({ a: 60, b: 40 });
+  const gone = files.map((f, i) => (i === 5 ? { ...f, deleted: true } : f));
+  const live = layoutLand(files);
+  const after = layoutLand(gone);
+  expect(placeOf(after, gone)).toEqual(placeOf(live, files));
+  const column = after.columns.find((c) => c.files.includes(5))!;
+  expect([column.deleted, column.tall]).toEqual([true, 0]);
+  expect(after.islands[0]!.files).toBe(59);
+});
+
+test("a subfolder keeps together", () => {
+  const land = layoutLand(repo({ a: 240 }, 4));
+  for (const region of land.regions) {
+    const cells = region.columns.map((i) => land.columns[i]!);
+    const near = (a: (typeof cells)[number], b: (typeof cells)[number]) =>
+      Math.hypot(a.x - b.x, a.z - b.z) < 1.9;
+    const seen = new Set<number>();
+    let largest = 0;
+    cells.forEach((_, start) => {
+      if (seen.has(start)) return;
+      const queue = [start];
+      seen.add(start);
+      for (let q = 0; q < queue.length; q++) {
+        cells.forEach((c, j) => {
+          if (!seen.has(j) && near(cells[queue[q]!]!, c)) {
+            seen.add(j);
+            queue.push(j);
+          }
+        });
+      }
+      largest = Math.max(largest, queue.length);
+    });
+    expect(largest / cells.length).toBeGreaterThan(0.8);
+  }
+});
+
+test("islands do not run into each other", () => {
+  const land = layoutLand(repo({ a: 300, b: 250, c: 200, d: 90, e: 40, f: 10 }));
+  oneCellEach(land);
+  for (const a of land.columns) {
+    for (const b of land.columns) {
+      if (a.island < b.island) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(1.8);
+    }
+  }
+});
+
+test("a column is one file up to 5,000 and then a fixed number of them", () => {
+  expect(filesPerColumn(1_906)).toBe(1);
+  expect(filesPerColumn(5_000)).toBe(1);
+  expect(filesPerColumn(5_001)).toBe(5);
+  expect(filesPerColumn(20_000)).toBe(10);
+  expect(filesPerColumn(80_000)).toBe(50);
+});
+
+test("twenty thousand files make about two thousand columns and lose none", () => {
+  const files = repo({ a: 9_000, b: 6_000, c: 3_000, d: 2_000 });
+  const land = layoutLand(files);
+  expect(land.per).toBe(10);
+  expect(land.columns.length).toBeLessThan(2_100);
+  expect(land.columns.reduce((a, c) => a + c.files.length, 0)).toBe(20_000);
+  expect(land.islands.reduce((a, i) => a + i.files, 0)).toBe(20_000);
+  oneCellEach(land);
+});
+
+test("hundreds of folders are all placed", () => {
+  const folders = Object.fromEntries(Array.from({ length: 220 }, (_, i) => [`p${i}`, 3]));
+  const land = layoutLand(repo(folders, 1));
+  expect(land.islands).toHaveLength(220);
+  expect(land.columns).toHaveLength(660);
+  oneCellEach(land);
+});

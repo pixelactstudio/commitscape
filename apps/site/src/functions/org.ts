@@ -3,6 +3,7 @@ import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { env } from "#/server/env";
 import { orgOf, readAll, viewerOrgs } from "#/server/org";
+import { projectsOf, projectUse } from "#/server/projects";
 import { deps, viewerOf } from "#/server/viewer";
 
 const ownerInput = z.object({ owner: z.string().regex(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/) });
@@ -30,3 +31,16 @@ export const readAllOrg = createServerFn({ method: "POST" })
 export const getMyOrgs = createServerFn({ method: "GET" }).handler(() =>
   viewerOrgs(deps(), viewerOf(getRequest())),
 );
+
+/** Every project of an account: who looks after it, whom to ask when nobody does, its weeks and its open pull requests. */
+export const getProjects = createServerFn({ method: "GET" })
+  .validator(ownerInput)
+  .handler(async ({ data }) => ({
+    ...(await projectsOf(deps(), viewerOf(getRequest()), data.owner)),
+    install: installLink(),
+  }));
+
+/** Which of an account's projects use another of them, and how many vulnerable dependencies each has. */
+export const getProjectUse = createServerFn({ method: "GET" })
+  .validator(ownerInput)
+  .handler(({ data }) => projectUse(deps(), viewerOf(getRequest()), data.owner));

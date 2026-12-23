@@ -341,4 +341,27 @@ describe("GitHub's webhooks", () => {
     });
     expect((await deps.db.select().from(repositories))[0]?.installationId).toBe(42);
   });
+
+  test("a review asked for keeps who was asked and when, and one taken back is forgotten", async () => {
+    const deps = await setup();
+    const open = { ...pull, state: "open", merged_at: null };
+    await onWebhook(deps, "pull_request", {
+      action: "review_requested",
+      repository,
+      requested_reviewer: { login: "Bob" },
+      pull_request: { ...open, requested_reviewers: [{ login: "Bob" }, { login: "Cy" }] },
+    });
+    const [first] = await deps.db.select().from(pullRequests);
+    expect(first?.asked).toEqual([
+      { login: "bob", at: expect.any(Number) },
+      { login: "cy", at: null },
+    ]);
+    await onWebhook(deps, "pull_request", {
+      action: "review_request_removed",
+      repository,
+      pull_request: { ...open, requested_reviewers: [{ login: "Bob" }] },
+    });
+    const [then] = await deps.db.select().from(pullRequests);
+    expect(then?.asked).toEqual([{ login: "bob", at: first?.asked?.[0]?.at }]);
+  });
 });

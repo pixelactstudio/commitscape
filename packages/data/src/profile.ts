@@ -125,6 +125,9 @@ export type ProfileLookup =
   | { status: "ok"; identity: Identity; hidden: boolean; self: boolean; fetchedAt: number | null }
   | { status: "not_found" | "hidden" | "organization"; login: string; identity?: Identity };
 
+/** Lines that still stand by the year they were written, oldest year first; years with none are left out. */
+export type LinesByYear = [year: number, lines: number][];
+
 export type EngineRepo = {
   owner: string;
   name: string;
@@ -139,6 +142,7 @@ export type EngineRepo = {
     status: "counting" | "counted" | "over_budget" | "not_counted" | "failed" | "stale";
     lines: number | null;
     added: number | null;
+    years?: LinesByYear | null;
   };
 };
 
@@ -156,6 +160,7 @@ export type EngineView = {
   repos: EngineRepo[];
   surviving: number | null;
   added: number | null;
+  years: LinesByYear | null;
   counting: number;
   unread?: UnreadRepo[];
 };

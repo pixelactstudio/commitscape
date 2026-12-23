@@ -63,20 +63,22 @@ export type MyOrgs =
   | { state: "sign_in"; words: string }
   | { state: "ok"; orgs: { login: string; avatar: string | null }[] };
 
-type Listed = {
+export type Listed = {
   name: string;
   full_name: string;
   private: boolean;
   archived: boolean;
   pushed_at: string | null;
   language?: string | null;
+  description?: string | null;
+  stargazers_count?: number;
 };
 
 type Asking = { userId: string; token: string };
 
-const signIn = { state: "sign_in", words: SIGN_IN_AGAIN } as const;
+export const signIn = { state: "sign_in", words: SIGN_IN_AGAIN } as const;
 
-async function askingOf(viewer: Viewer): Promise<Asking | null> {
+export async function askingOf(viewer: Viewer): Promise<Asking | null> {
   const s = await viewer.session();
   if (!s) return null;
   const token = await viewer.token().catch(() => null);
@@ -104,12 +106,12 @@ function refused(status: number): void {
     throw new SiteError(503, "GitHub could not be asked just now. Try again in a moment.");
 }
 
-const unix = (iso: string | null | undefined) => {
+export const unix = (iso: string | null | undefined) => {
   const at = iso ? Date.parse(iso) : Number.NaN;
   return Number.isFinite(at) ? Math.floor(at / 1000) : null;
 };
 
-async function inTurn<T, R>(items: T[], each: (item: T) => Promise<R>): Promise<R[]> {
+export async function inTurn<T, R>(items: T[], each: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
   let next = 0;
   const worker = async () => {
@@ -128,7 +130,7 @@ type Listing =
   | { state: "ok"; kind: AccountKind; mine: boolean; repos: Listed[]; more: boolean };
 
 /** The repositories GitHub lists for an account with the viewer's token: an organisation's, the viewer's own, or another user's, most recently pushed first, at most ten pages. */
-async function listing(deps: Deps, as: Asking, owner: string): Promise<Listing> {
+export async function listing(deps: Deps, as: Asking, owner: string): Promise<Listing> {
   const get = getter(deps, as);
   const [account, me] = await Promise.all([
     get<{ type?: string; login?: string }>(`/users/${encodeURIComponent(owner)}`),
@@ -260,7 +262,7 @@ async function waitingOf(deps: Deps, ids: string[]): Promise<Map<string, Waiting
   return new Map(rows.map((r) => [r.repoId, { open: Number(r.open), oldest: Number(r.oldest) }]));
 }
 
-async function buildingOf(deps: Deps, ids: string[]): Promise<string[]> {
+export async function buildingOf(deps: Deps, ids: string[]): Promise<string[]> {
   if (ids.length === 0) return [];
   const { builds } = schema;
   const rows = await deps.db
