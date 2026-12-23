@@ -37,7 +37,7 @@ import { engineOf, survivingTotal } from "./engine";
 import { SiteError } from "./http";
 import { isHidden, unlistedAmong } from "./people";
 import { personDaysOf } from "./person-days";
-import { NotRead, STORED_ONLY, stillOpen } from "./profiles";
+import { NotRead, publicOnly, STORED_ONLY, stillOpen } from "./profiles";
 import { reportEntry, type Deps } from "./repos";
 import { standingsOf } from "./standings";
 import { versusOf } from "./versus";
@@ -59,10 +59,10 @@ async function refuseHidden(deps: Deps, login: string): Promise<void> {
 
 export async function storedProfile(deps: Deps, login: string): Promise<Profile | null> {
   const [row] = await deps.db
-    .select({ data: profiles.data })
+    .select({ data: profiles.data, raw: profiles.raw })
     .from(profiles)
     .where(and(eq(profiles.login, login.toLowerCase()), eq(profiles.scope, "public")));
-  return row?.data ? stillOpen(deps.db, JSON.parse(row.data) as Profile) : null;
+  return row?.data && publicOnly(row) ? stillOpen(deps.db, JSON.parse(row.data) as Profile) : null;
 }
 
 const sum = (list: readonly number[]) => list.reduce((a, b) => a + b, 0);

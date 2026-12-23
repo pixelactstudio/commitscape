@@ -108,6 +108,125 @@ const profileOf = (login: string, over: Partial<Profile> = {}): Profile => ({
   ...over,
 });
 
+const dayAt = (ago: number) =>
+  new Date((Math.floor(now() / 86_400) - ago) * 86_400_000).toISOString();
+
+/** GitHub's answers about somebody with five public commits, a public review and a merged public pull request, and as much again in a private repository only the token "ghu_ann" can see. */
+function privateFor(init: RequestInit): Response {
+  const { query, variables } = JSON.parse(String(init.body)) as {
+    query: string;
+    variables: Record<string, string>;
+  };
+  const sees = new Headers(init.headers).get("authorization") === "Bearer ghu_ann";
+  const repos = [false, ...(sees ? [true] : [])].map((isPrivate) => ({
+    nameWithOwner: isPrivate ? "acme/hush" : "acme/rocket",
+    isPrivate,
+    stargazerCount: 1,
+    primaryLanguage: { name: isPrivate ? "Zig" : "Rust", color: null },
+  }));
+  const author = { __typename: "User", login: "cy", avatarUrl: "" };
+  const between = (from: string, to: string) => {
+    const inside = (ago: number) =>
+      Date.parse(dayAt(ago)) >= Date.parse(from) && Date.parse(dayAt(ago)) <= Date.parse(to);
+    const total = (ago: number, n: number) => (inside(ago) ? n * repos.length : 0);
+    const of = (ago: number, n: number) =>
+      repos.map((repository) => ({
+        repository,
+        contributions: {
+          totalCount: inside(ago) ? n : 0,
+          pageInfo: { hasNextPage: false },
+          nodes: inside(ago)
+            ? [{ occurredAt: dayAt(ago), commitCount: n, pullRequest: { author } }]
+            : [],
+        },
+        latest: { nodes: [] },
+        earliest: { nodes: [] },
+      }));
+    return {
+      totalCommitContributions: total(3, 5),
+      totalPullRequestContributions: total(4, 1),
+      totalPullRequestReviewContributions: total(5, 1),
+      totalIssueContributions: 0,
+      restrictedContributionsCount: 0,
+      contributionCalendar: {
+        weeks: [
+          {
+            contributionDays: [5, 4, 3, 2, 1, 0].filter(inside).map((ago) => ({
+              date: dayAt(ago).slice(0, 10),
+              contributionCount: ago < 3 ? 0 : total(ago, ago === 3 ? 5 : 1),
+            })),
+          },
+        ],
+      },
+      commitContributionsByRepository: of(3, 5),
+      pullRequestContributionsByRepository: of(4, 1),
+      pullRequestReviewContributionsByRepository: of(5, 1),
+      issueContributionsByRepository: [],
+    };
+  };
+  const answer = (data: object) => Response.json({ data });
+  const shown = (q = "") => repos.filter((r) => !(q.includes("is:public") && r.isPrivate));
+  if (query.includes("repositoryOwner")) {
+    const login = variables.login ?? "";
+    const years = [...new Set([0, 5].map((ago) => Number(dayAt(ago).slice(0, 4))))];
+    return answer({
+      repositoryOwner: {
+        __typename: "User",
+        login,
+        databaseId: login.length,
+        name: login,
+        avatarUrl: "",
+        createdAt: "2020-01-01T00:00:00Z",
+        contributionsCollection: { contributionYears: years },
+        merged: { totalCount: repos.length },
+        open: { totalCount: 0 },
+        closed: { totalCount: 0 },
+      },
+    });
+  }
+  if (query.includes("closed: search("))
+    return answer({
+      merged: { issueCount: shown(variables.merged).length },
+      open: { issueCount: 0 },
+      closed: { issueCount: 0 },
+    });
+  if (query.includes("search(query") && !query.includes("contributionsCollection")) {
+    const [, from = "", to = ""] = /created:(\S+)\.\.(\S+)/.exec(variables.q ?? "") ?? [];
+    const day = dayAt(4).slice(0, 10);
+    const nodes = (day >= from && day <= to ? shown(variables.q) : []).map((repository, i) => ({
+      number: i + 1,
+      title: "One",
+      state: "MERGED",
+      createdAt: dayAt(4),
+      mergedAt: dayAt(3),
+      additions: 10,
+      deletions: 1,
+      repository,
+    }));
+    return answer({
+      search: { issueCount: nodes.length, pageInfo: { hasNextPage: false }, nodes },
+    });
+  }
+  if (query.includes("pullRequests(first: 100"))
+    return answer({
+      user: {
+        pullRequests: {
+          nodes: repos.map((repository) => ({ repository, reviews: { nodes: [{ author }] } })),
+        },
+      },
+    });
+  const at = (said: string) => (said.startsWith("$") ? variables[said.slice(1)] : said) ?? "";
+  const asked = query.matchAll(
+    /(\w+): contributionsCollection\(from: "?([^",]+)"?, to: "?([^")]+)"?\)/g,
+  );
+  return answer({
+    user: Object.fromEntries(
+      [...asked].map(([, alias, from = "", to = ""]) => [alias, between(at(from), at(to))]),
+    ),
+    merged: { issueCount: shown(variables.q).length },
+  });
+}
+
 async function setUp() {
   const asked: string[] = [];
   const github: Record<string, unknown> = {
@@ -376,6 +495,35 @@ describe("making a Copy", () => {
       "1y",
       "all",
     ]);
+  });
+
+  test("a Profile's and a Versus' count public work only, though GitHub counts private work for their maker", async () => {
+    const w = await setUp();
+    const reads = w.deps.github.fetcher;
+    w.deps.github.fetcher = (async (input: string, init?: RequestInit) =>
+      String(input).endsWith("/graphql")
+        ? privateFor(init ?? {})
+        : reads?.(input, init)) as unknown as typeof fetch;
+    const said = async (maker: Maker, ask: CopyAsk) => {
+      const { id } = await makeCopy(w.deps, maker, ask);
+      const copy = await readCopy(w.deps, id);
+      await w.deps.db.delete(schema.profiles);
+      await w.deps.db.delete(schema.personDays);
+      return JSON.stringify(copy, (key, value: unknown) =>
+        ["id", "path", "at", "to", "from", "fetchedAt", "readAt", "since", "read"].includes(key)
+          ? undefined
+          : value,
+      );
+    };
+    const stranger = as("bob", { token: async () => "ghu_stranger" });
+    for (const ask of [
+      { kind: "profile", login: "ann" },
+      { kind: "versus", a: "ann", b: "bob" },
+    ] as CopyAsk[]) {
+      const own = await said(as("ann"), ask);
+      expect(own).toContain('"commits":5');
+      expect(own).toBe(await said(stranger, ask));
+    }
   });
 
   test("a Proof of Work is shared by its own person only", async () => {

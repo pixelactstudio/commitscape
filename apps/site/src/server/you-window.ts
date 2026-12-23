@@ -2,6 +2,7 @@ import "@tanstack/react-start/server-only";
 import type { Profile } from "@commitscape/data";
 import { graphql, type GraphQL } from "./graphql";
 import { reasonOf, SiteError } from "./http";
+import { COUNTED, inPublic, type Counted } from "./person-days";
 
 export type YouSpan = "30d" | "90d" | "1y" | "all";
 
@@ -29,6 +30,9 @@ type Collection = {
   totalPullRequestReviewContributions?: number;
   totalIssueContributions?: number;
   restrictedContributionsCount?: number;
+  commitContributionsByRepository?: Counted;
+  pullRequestReviewContributionsByRepository?: Counted;
+  issueContributionsByRepository?: Counted;
 };
 
 export type WindowAnswer = {
@@ -37,7 +41,8 @@ export type WindowAnswer = {
 };
 
 export const WINDOW_QUERY = `query($login: String!, $from: DateTime!, $to: DateTime!, $q: String!) {
-  user(login: $login) { w: contributionsCollection(from: $from, to: $to) { totalCommitContributions totalPullRequestReviewContributions totalIssueContributions restrictedContributionsCount } }
+  user(login: $login) { w: contributionsCollection(from: $from, to: $to) { totalCommitContributions totalPullRequestReviewContributions totalIssueContributions restrictedContributionsCount
+    commitContributionsByRepository${COUNTED} pullRequestReviewContributionsByRepository${COUNTED} issueContributionsByRepository${COUNTED} } }
   merged: search(query: $q, type: ISSUE, first: 1) { issueCount }
 }`;
 
@@ -58,7 +63,7 @@ export function calendarSlice(
   };
 }
 
-/** A person's figures in a span: contributions and active days from their calendar, and, for a span shorter than all time, commits, merged pull requests and reviews asked of GitHub for exactly those days; without a token, or when GitHub fails, those are null and `failed` says why. */
+/** A person's figures in a span: contributions and active days from their calendar, and, for a span shorter than all time, commits, merged pull requests and reviews asked of GitHub for exactly those days; without a token, or when GitHub fails, those are null and `failed` says why. A public Profile has its public work counted only, whoever's token asks. */
 export async function youWindowOf(
   profile: Profile,
   span: YouSpan,
@@ -90,13 +95,15 @@ export async function youWindowOf(
   const from = to - SPAN_DAYS[span] * DAY;
   const fromIso = new Date(from * 1000).toISOString();
   const toIso = new Date(to * 1000).toISOString();
+  const open = profile.scope === "public";
+  const counted = (total = 0, by: Counted | undefined) => (open ? inPublic(total, by) : total);
   let failed: YouWindowFigures["failed"] = gh ? null : "token_lost";
   const answer = gh
     ? await graphql<WindowAnswer>(gh, WINDOW_QUERY, {
         login: profile.identity.login,
         from: fromIso,
         to: toIso,
-        q: `is:pr is:merged author:${profile.identity.login} merged:${fromIso.slice(0, 10)}..${toIso.slice(0, 10)}`,
+        q: `is:pr is:merged ${open ? "is:public " : ""}author:${profile.identity.login} merged:${fromIso.slice(0, 10)}..${toIso.slice(0, 10)}`,
       }).catch((e: unknown) => {
         failed = e instanceof SiteError && reasonOf(e) === "token_lost" ? "token_lost" : "github";
         return null;
@@ -106,10 +113,12 @@ export async function youWindowOf(
   return {
     ...base,
     from,
-    commits: w ? (w.totalCommitContributions ?? 0) : null,
+    commits: w ? counted(w.totalCommitContributions, w.commitContributionsByRepository) : null,
     prsMerged: answer?.merged?.issueCount ?? null,
-    reviews: w ? (w.totalPullRequestReviewContributions ?? 0) : null,
-    issues: w ? (w.totalIssueContributions ?? 0) : null,
+    reviews: w
+      ? counted(w.totalPullRequestReviewContributions, w.pullRequestReviewContributionsByRepository)
+      : null,
+    issues: w ? counted(w.totalIssueContributions, w.issueContributionsByRepository) : null,
     read: "github",
     failed,
   };

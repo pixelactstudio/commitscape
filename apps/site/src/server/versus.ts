@@ -20,24 +20,30 @@ import { survivingTotal } from "./engine";
 import { graphql } from "./graphql";
 import { SiteError } from "./http";
 import { choicesOf } from "./people";
+import { COUNTED, inPublic, type Counted } from "./person-days";
 import { readProfile, STORED_ONLY, type ProfileDeps, type ProfileViewer } from "./profiles";
 
 const VERSUS_PRS_FOR = 3 * 365 * 86_400;
 
+const COLLECTED = `totalCommitContributions totalPullRequestReviewContributions
+      commitContributionsByRepository${COUNTED} pullRequestReviewContributionsByRepository${COUNTED}`;
+
 const COUNTS = `query($login: String!, $to: DateTime!, $month: DateTime!, $quarter: DateTime!, $year: DateTime!) {
   user(login: $login) {
-    month: contributionsCollection(from: $month, to: $to) { totalCommitContributions totalPullRequestReviewContributions }
-    quarter: contributionsCollection(from: $quarter, to: $to) { totalCommitContributions totalPullRequestReviewContributions }
-    year: contributionsCollection(from: $year, to: $to) { totalCommitContributions totalPullRequestReviewContributions }
+    month: contributionsCollection(from: $month, to: $to) { ${COLLECTED} }
+    quarter: contributionsCollection(from: $quarter, to: $to) { ${COLLECTED} }
+    year: contributionsCollection(from: $year, to: $to) { ${COLLECTED} }
   }
 }`;
 
 type Collection = {
   totalCommitContributions: number;
   totalPullRequestReviewContributions: number;
+  commitContributionsByRepository?: Counted;
+  pullRequestReviewContributionsByRepository?: Counted;
 };
 
-/** A person's commits and reviews in each Window, asked of GitHub for exactly those days; null without a token or when GitHub does not answer. */
+/** A person's commits and reviews in public repositories in each Window, asked of GitHub for exactly those days; null without a token or when GitHub does not answer. */
 async function countsOf(
   deps: ProfileDeps,
   token: string | null,
@@ -58,8 +64,11 @@ async function countsOf(
   }).catch(() => null);
   const count = (c: Collection | undefined) =>
     c && {
-      commits: c.totalCommitContributions,
-      reviews: c.totalPullRequestReviewContributions,
+      commits: inPublic(c.totalCommitContributions, c.commitContributionsByRepository),
+      reviews: inPublic(
+        c.totalPullRequestReviewContributions,
+        c.pullRequestReviewContributionsByRepository,
+      ),
     };
   const month = count(answer?.user?.month);
   const quarter = count(answer?.user?.quarter);

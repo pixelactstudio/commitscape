@@ -20,7 +20,7 @@ Ranking people carries risks: shaming, gaming, and naming private work. GitHub's
 - **Comparisons, not scores.** Standings, Versus, Races, Crews and the people Leaderboards show several views side by side: merged pull requests, reviews, Surviving Lines, Lines Changed, commits. They lead with the views that are hard to inflate. There is never one number for a person.
 - **Privacy rules:**
   - A private repository's Standings are shown only to people who can see the repository on GitHub, checked as ADR-0017 checks access.
-  - A Profile counts private work only in totals and never names a private repository, unless its person opts in.
+  - A Profile counts private work only for its own person (ADR-0023) and never names a private repository to anyone else.
   - A signed-in person can hide their Profile. A hidden person appears in no Versus, Leaderboard or other person's Standings, and their Profile says only that it is hidden.
   - Races and Crews include a person only after they accept.
 - **The Builder keeps each built repository's pull requests and reviews,** fetched once and then only what changed, so Standings have more than commits.
