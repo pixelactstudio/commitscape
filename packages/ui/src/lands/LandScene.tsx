@@ -39,7 +39,12 @@ export type SceneWords = {
   does?: string;
 };
 
-export type SceneLand = { islands: readonly SceneIsland[]; columns: readonly SceneColumn[] };
+export type SceneLand = {
+  islands: readonly SceneIsland[];
+  columns: readonly SceneColumn[];
+  /** How far the tallest column may rise over the lowest, where the islands are too small for as much as on Terrain. */
+  rise?: number;
+};
 
 export type LandSceneProps = {
   /** What this land is called among all lands, so that it rises from the water once and stands from then on. */
@@ -236,7 +241,7 @@ export function LandScene(props: LandSceneProps) {
   const near = useNear(box);
   const room = roomOf(size.width);
   const plan = useMemo(
-    () => (land ? planOf(land.islands, land.columns, { width: room, height }) : null),
+    () => (land ? planOf(land.islands, land.columns, { width: room, height }, land.rise) : null),
     [land, room, height],
   );
 
@@ -407,8 +412,9 @@ export function LandScene(props: LandSceneProps) {
     onPointerCancel: () => {
       if (letGo()?.held) point(NOTHING, 0, 0);
     },
-    onPointerLeave: () => {
-      if (!press.current && pointed && !pointed.keys) point(NOTHING, 0, 0);
+    onPointerLeave: (e: PointerEvent<HTMLElement>) => {
+      if (e.pointerType !== "touch" && !press.current && pointed && !pointed.keys)
+        point(NOTHING, 0, 0);
     },
   };
 

@@ -133,6 +133,7 @@ export function sharedWords(land: Land): string | null {
 const COLUMNS = 620;
 const WIDER_AT_MOST = 5;
 const LOWEST_HILL = 0.05;
+const LEAST_RISE = 2.6;
 
 const keepersOf = ({ keepers }: LandProject): string =>
   keepers.length === 0
@@ -168,11 +169,15 @@ export function OrgLand({
     return {
       of: columns.map((c) => c.island),
       land: {
-        islands: projects.map((p) => ({ id: p.name, letters: p.name.length + 9 })),
+        islands: projects.map((p) => ({
+          id: p.name,
+          letters: !named || named.has(p.name) ? p.name.length + 9 : 0,
+        })),
         columns,
+        rise: Math.max(LEAST_RISE, Math.sqrt(columns.length / projects.length)),
       },
     };
-  }, [projects]);
+  }, [projects, named]);
   const look = useCallback(
     (i: number): ColumnLook => {
       const n = projects[of[i]!]!.keepers.length;

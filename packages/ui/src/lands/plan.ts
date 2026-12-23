@@ -48,6 +48,7 @@ export function planOf(
   islands: readonly SceneIsland[],
   columns: readonly SceneColumn[],
   view: View,
+  highest = Infinity,
 ): Plan {
   const own: number[][] = islands.map(() => []);
   columns.forEach((c, i) => own[c.island]?.push(i));
@@ -90,7 +91,7 @@ export function planOf(
     cell += s.ground.x.length;
   });
   const scale = scaleOf(columns.map((c) => c.lines));
-  const rise = riseOf(count + beach);
+  const rise = Math.min(highest, riseOf(count + beach));
   return {
     place,
     column: Int32Array.from(order),
