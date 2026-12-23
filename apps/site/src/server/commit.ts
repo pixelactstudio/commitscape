@@ -5,12 +5,15 @@ import {
   pullOf,
   type CodePull,
   type CommitDetail,
+  type CommitPatch,
   type PullChecks,
   type PullState,
   type Released,
 } from "@commitscape/data";
-import { indexCommit, schema } from "@commitscape/server";
+import { cachedGet, indexCommit, schema } from "@commitscape/server";
+import { TOKEN_LOST } from "#/lib/token-lost";
 import { COMMITS_UNAVAILABLE } from "./commits";
+import { apiOf } from "./github";
 import { SiteError } from "./http";
 import { readable, reportEntry, type Deps, type Viewer } from "./repos";
 
@@ -80,5 +83,53 @@ export async function commitDetail(
           head: checked.headSha === found.sha,
         }
       : null,
+  };
+}
+
+const COMMIT_TTL = 30 * 86_400;
+
+type Gh = Record<string, unknown>;
+
+const text = (v: unknown) => (typeof v === "string" ? v : "");
+const num = (v: unknown) => (typeof v === "number" ? v : 0);
+
+/** A commit's whole message and each file's changed lines, which only GitHub has, asked with the signed-in person's own token and kept for them. Addresses written in the message are left out. */
+export async function commitPatch(
+  deps: Deps,
+  viewer: Viewer,
+  owner: string,
+  name: string,
+  sha: string,
+): Promise<CommitPatch> {
+  const row = await readable(deps, viewer, owner, name);
+  const s = await viewer.session();
+  const token = s ? await viewer.token() : null;
+  if (!s) throw new SiteError(401, "Sign in with GitHub to read the change.");
+  if (!token) throw new SiteError(401, TOKEN_LOST, { reason: "token_lost" });
+  const answer = await cachedGet<Gh>(deps.db, {
+    url: `${apiOf(deps.github)}/repos/${row.owner}/${row.name}/commits/${sha}`,
+    token,
+    scope: `user:${s.userId}`,
+    ttl: COMMIT_TTL,
+    fetcher: deps.github.fetcher,
+  });
+  if ([401, 403, 404, 422].includes(answer.status))
+    throw new SiteError(502, "GitHub did not let your token read this commit.");
+  if (answer.status < 200 || answer.status >= 300 || !answer.body)
+    throw new SiteError(502, "GitHub could not be asked just now. Try again in a moment.");
+  const body = answer.body;
+  const stats = (body.stats ?? {}) as Gh;
+  const files = Array.isArray(body.files) ? (body.files as Gh[]) : [];
+  return {
+    message: text((body.commit as Gh | undefined)?.message).replace(/\s*<[^<>\s]+@[^<>\s]+>/g, ""),
+    files: files.map((f) => ({
+      path: text(f.filename),
+      old: text(f.previous_filename) || null,
+      added: num(f.additions),
+      removed: num(f.deletions),
+      patch: text(f.patch) || null,
+    })),
+    added: num(stats.additions),
+    removed: num(stats.deletions),
   };
 }

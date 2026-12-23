@@ -5,6 +5,7 @@ import type {
   CodeLog,
   CodeStory,
   CommitDetail,
+  CommitPatch,
   FolderLast,
   GitBranchDetail,
   GitBranchInsight,
@@ -45,6 +46,7 @@ export interface GitSource {
   story(path: string): Promise<CodeStory>;
   log(path: string, page: number): Promise<CodeLog>;
   commit(sha: string): Promise<CommitDetail>;
+  patch?(sha: string): Promise<CommitPatch>;
   blame(path: string): Promise<CodeBlame>;
   branches(): Promise<GitBranches>;
   branch(index: number): Promise<GitBranchDetail>;

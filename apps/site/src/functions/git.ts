@@ -3,7 +3,7 @@ import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { branchInsight, folderLast, gitStatus, pathHistory } from "#/server/git";
 import { branchConflicts } from "#/server/branch-conflicts";
-import { commitDetail } from "#/server/commit";
+import { commitDetail, commitPatch } from "#/server/commit";
 import { deps, viewerOf } from "#/server/viewer";
 
 const repo = z.object({ owner: z.string().min(1).max(100), repo: z.string().min(1).max(100) });
@@ -44,4 +44,11 @@ export const getCommit = createServerFn({ method: "GET" })
   .validator(repo.extend({ sha: z.string().regex(/^[0-9a-f]{7,64}$/) }))
   .handler(({ data }) =>
     commitDetail(deps(), viewerOf(getRequest()), data.owner, data.repo, data.sha),
+  );
+
+/** A commit's whole message and its changed lines, read from GitHub with the signed-in person's own token. */
+export const getCommitPatch = createServerFn({ method: "GET" })
+  .validator(repo.extend({ sha: z.string().regex(/^[0-9a-f]{40,64}$/) }))
+  .handler(({ data }) =>
+    commitPatch(deps(), viewerOf(getRequest()), data.owner, data.repo, data.sha),
   );
