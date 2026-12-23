@@ -311,7 +311,7 @@ export function placeNames(
         if (q[0] >= box[2] + 44 || q[2] <= box[0] - 44) continue;
         if (q[1] >= box[3] + 6 || q[3] <= box[1] - 6) continue;
         close++;
-        if (q[0] < box[2] + 6 && q[2] > box[0] - 6 && q[1] < box[3] + 4 && q[3] > box[1] - 4) {
+        if (q[0] < box[2] + 6 && q[2] > box[0] - 6 && q[1] < box[3] + 8 && q[3] > box[1] - 8) {
           met++;
         }
       }
