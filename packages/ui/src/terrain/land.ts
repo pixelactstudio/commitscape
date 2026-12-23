@@ -212,9 +212,11 @@ class Field {
       const cell = grid.cellOf[i] as number;
       const beach = i >= place.count;
       const at = this.island[i] as number;
-      let h = beach ? (to.there[at] ? BEACH : EMPTY) : (to.height[i] as number);
+      const stands = !beach && (to.height[i] as number) > EMPTY;
+      const bare = to.there[at] ? BEACH : EMPTY;
+      let h = stands ? (to.height[i] as number) : bare;
       if (between) {
-        const old = beach ? (was.there[at] ? BEACH : EMPTY) : (was.height[i] as number);
+        const old = was.height[i] as number;
         if (old !== h) {
           const a = old <= EMPTY ? SUNK : old;
           h = a + ((h <= EMPTY ? SUNK : h) - a) * k;
@@ -223,14 +225,10 @@ class Field {
       this.now[i] = h;
       heights[cell * 2] = h;
       heights[cell * 2 + 1] = at;
-      if (beach) {
-        for (let p = 0; p < 3; p++) colours[cell * 4 + p] = (sand[p] as number) * 255;
-        colours[cell * 4 + 3] = SAND;
-        continue;
-      }
       for (let p = 0; p < 4; p++) {
-        const b = to.colour[i * 4 + p] as number;
-        const a = between && p < 3 ? (was.colour[i * 4 + p] as number) : b;
+        const bareColour = p < 3 ? (sand[p] as number) * 255 : SAND;
+        const b = stands ? (to.colour[i * 4 + p] as number) : bareColour;
+        const a = between && !beach && p < 3 ? (was.colour[i * 4 + p] as number) : b;
         colours[cell * 4 + p] = a + (b - a) * k;
       }
     }
@@ -248,7 +246,7 @@ class Field {
       const cell = (this.grid.cellOf[i] as number) * 4;
       for (let p = 0; p < 4; p++) colour[i * 4 + p] = cells[cell + p] as number;
     }
-    return { height: this.now.slice(0, n), colour, there: this.to.there };
+    return { height: this.now.slice(), colour, there: this.to.there };
   }
 
   /** The coast of the islands that are there; the same one while they are the same. */
@@ -499,11 +497,13 @@ export class Land {
     next.to = shown;
     next.tallest = Math.max(1, shown.height.reduce((a, b) => Math.max(a, b), 0));
     next.write(1, this.sand);
+    (next.uniforms.uMove as IUniform<number>).value = 0;
     if (old) {
       const left = old.from.array as Float32Array;
       for (let i = 0; i < old.x.length; i++) left[i * 4 + 3] = gone.has(i) ? -2 : -1;
       old.from.needsUpdate = true;
       (old.uniforms.uMove as IUniform<number>).value = 1;
+      (old.uniforms.uAway as IUniform<number>).value = 1e-3;
       (old.uniforms.uShift as IUniform<Vector2>).value.set(ox, oz);
       this.leaving = old;
     }
@@ -658,7 +658,8 @@ export class Land {
     const { from, dir } = rayAt(this.travel.cam, px, py, this.width, this.tall);
     const i = hitOf(f.grid, f.now, f.tallest, from, dir);
     if (i < 0) return { rank: -1, island: -1 };
-    return { rank: i < f.place.count ? i : -1, island: f.island[i] as number };
+    const stands = i < f.place.count && (f.to?.height[i] ?? EMPTY) > EMPTY;
+    return { rank: stands ? i : -1, island: f.island[i] as number };
   }
 
   /** Marks the column and the island under the pointer. */
