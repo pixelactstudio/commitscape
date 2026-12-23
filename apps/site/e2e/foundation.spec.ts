@@ -25,7 +25,6 @@ const PAGES: [string, string][] = [
 ];
 
 async function layoutShift(page: Page): Promise<number> {
-  page.on("console", (m) => m.text().startsWith("SHIFT") && process.stdout.write(`${m.text()}\n`));
   return page.evaluate(
     () =>
       new Promise<number>((done) => {
@@ -35,32 +34,7 @@ async function layoutShift(page: Page): Promise<number> {
             value: number;
             hadRecentInput: boolean;
           })[])
-            if (!e.hadRecentInput) {
-              total += e.value;
-              for (const s of (
-                e as unknown as {
-                  sources: {
-                    node: Node | null;
-                    previousRect: DOMRectReadOnly;
-                    currentRect: DOMRectReadOnly;
-                  }[];
-                }
-              ).sources)
-                console.log(
-                  "SHIFT",
-                  e.value.toFixed(4),
-                  Math.round(e.startTime),
-                  [s.previousRect.x, s.previousRect.y, s.previousRect.width, s.previousRect.height]
-                    .map(Math.round)
-                    .join(","),
-                  [s.currentRect.x, s.currentRect.y, s.currentRect.width, s.currentRect.height]
-                    .map(Math.round)
-                    .join(","),
-                  (
-                    (s.node instanceof Element ? s.node : s.node?.parentElement)?.outerHTML ?? ""
-                  ).slice(0, 220),
-                );
-            }
+            if (!e.hadRecentInput) total += e.value;
         }).observe({ type: "layout-shift", buffered: true });
         setTimeout(() => done(total), 500);
       }),
