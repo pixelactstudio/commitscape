@@ -28,6 +28,7 @@ export function SearchField({
       <SearchLg size={16} className="shrink-0 text-tertiary" aria-hidden />
       <input
         type="search"
+        data-filter=""
         aria-label={label}
         placeholder={placeholder}
         {...rest}

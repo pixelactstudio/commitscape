@@ -198,15 +198,21 @@
 .skip-link {
   position: fixed;
   inset-block-start: 0.5rem;
-  inset-inline-start: 0.5rem;
+  inset-inline-start: 0.75rem;
   z-index: var(--z-progress);
-  padding: 0.5rem 0.75rem;
-  border-radius: var(--radius-md);
-  background: var(--color-bg-inverse);
-  color: var(--color-text-inverse);
-  font-size: var(--text-sm);
+  display: inline-flex;
+  align-items: center;
+  height: 2.75rem;
+  padding: 0 1.125rem;
+  border: 2px solid var(--text-primary);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-lg);
+  font-size: 0.875rem;
   font-weight: 500;
   text-decoration: none;
+  outline: none;
 }
 .skip-link:not(:focus-visible) {
   width: 1px;

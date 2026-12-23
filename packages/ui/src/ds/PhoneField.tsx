@@ -35,6 +35,7 @@ export function PhoneField({
       />
       <input
         type="search"
+        data-filter=""
         aria-label={label}
         placeholder={placeholder}
         {...rest}

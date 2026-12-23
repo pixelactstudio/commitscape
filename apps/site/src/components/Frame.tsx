@@ -17,6 +17,7 @@ import {
 import { TipLayer } from "@commitscape/ui";
 import {
   Frame as PageFrame,
+  openKeys,
   RepositoryTile,
   SitePartsContext,
   type AccountModel,
@@ -70,7 +71,7 @@ export function Frame({ children }: { children: ReactNode }) {
           <TipLayer>
             <div data-frame={kind} className="contents">
               <a href="#main" className="skip-link">
-                Skip to content
+                Skip to the page
               </a>
               <Progress />
               {kind === "bare" ? (
@@ -213,12 +214,7 @@ function useParts(onSearch: (() => void) | undefined): SiteParts {
           ...(me ? [{ id: "profile", label: "Profile", icon: User01, href: me }] : []),
           { id: "settings", label: "Settings", icon: Settings01, href: "/me" },
           { id: "cli", label: "The command line", icon: Terminal, href: "/me#command-line" },
-          {
-            id: "help",
-            label: "Keys and what the numbers mean",
-            icon: HelpCircle,
-            onSelect: () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "?" })),
-          },
+          { id: "keys", label: "Keys", icon: HelpCircle, onSelect: openKeys },
           {
             id: "sign-out",
             label: "Sign out",

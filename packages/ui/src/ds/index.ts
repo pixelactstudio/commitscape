@@ -68,3 +68,7 @@ export * from "./WindowButton";
 export * from "./WindowMenu";
 export * from "./frame";
 export * from "./PinToggle";
+export * from "./keyboard";
+export * from "./KeysDialog";
+export * from "./Menu";
+export * from "./Modal";

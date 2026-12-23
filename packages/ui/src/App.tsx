@@ -26,17 +26,15 @@ import { WindowControl } from "./ds/frame/WindowControl";
 import type { Meta } from "@commitscape/data";
 import { TipLayer } from "./charts/Tip";
 import { useFocusHeading } from "./components/focus";
-import { Key } from "./components/Key";
 import { AnimatePresence, DURATION, EASE, motion } from "./motion";
 import { StandingContext } from "./components/Name";
 import { CountingContext, dataQuery, StaleContext, useSource } from "./data";
-import { day, WINDOW_WORDS } from "./format";
-import { HelpContext, LoginsContext } from "./help";
-import { SHORTCUT_WORDS, useShortcuts } from "./keys";
+import { day } from "./format";
+import { LoginsContext } from "./help";
+import { useShortcuts } from "./keys";
 import { Palette } from "./Palette";
 import { GitContext, type GitSource } from "./git/source";
 import {
-  focusOf,
   GIT_SCREENS,
   GROUPS,
   paramsOf,
@@ -49,7 +47,6 @@ import {
   type Route,
   type Screen,
 } from "./route";
-import { TERRAIN } from "./words";
 import { ReportHrefContext, type UseReportHref } from "./deps/links";
 import { LinkContext } from "./kit/link";
 import { CommitSheet } from "./commits/CommitSheet";
@@ -168,7 +165,6 @@ function Shell({
 }) {
   const source = useSource();
   const ranges = source.ranges === true;
-  const [help, setHelp] = useState(false);
   const [palette, setPalette] = useState(false);
   const { from, to } = route;
   const span = windowOf(route, meta);
@@ -188,18 +184,10 @@ function Shell({
   const screens = screensOf(git !== null);
   const choose = (s: Screen) => go(screenRoute(route, s));
   const shortcuts: Record<string, () => void> = {
-    "?": () => setHelp((h) => !h),
-    "/": () => {
-      const box = document.querySelector<HTMLInputElement>("[data-commit-search] input");
-      if (route.screen === "commits" && box) box.focus();
-      else setPalette(true);
-    },
-    "mod+k": () => setPalette((p) => !p),
     w: () => !UNWINDOWED.has(route.screen) && step(1),
     W: () => !UNWINDOWED.has(route.screen) && step(-1),
   };
-  if (help) shortcuts.Escape = () => setHelp(false);
-  else if (route.file) shortcuts.Escape = () => go({ file: undefined }, true);
+  if (route.file) shortcuts.Escape = () => go({ file: undefined }, true);
   else if (route.held) shortcuts.Escape = () => go({ held: undefined }, true);
   const numbered = GROUPS.flatMap((g) => g.screens)
     .filter((s) => screens.includes(s))
@@ -249,7 +237,6 @@ function Shell({
   );
   return (
     <LinkContext value={links}>
-      <HelpContext value={help}>
         <RepoContext value={repo}>
           <Workspace
             slots={slots}
@@ -258,7 +245,6 @@ function Shell({
             windowControl={windowControl}
             weeks={history ? weeksOf(history, meta.anchor) : undefined}
             onSearch={() => setPalette(true)}
-            help={help}
             wide={wide}
           >
             {route.screen === "overview" && slots.hero}
@@ -271,15 +257,6 @@ function Shell({
             >
               {notice}
               <FocusBar route={route} go={go} />
-              {help && (
-                <Help
-                  ranged={ranged}
-                  span={span}
-                  filtered={!!focusOf(route).folder}
-                  screens={numbered.length}
-                  windowed={windowed}
-                />
-              )}
             </div>
             <StaleContext value={deferredParams !== params}>
               <ScreenMotion screen={route.screen}>
@@ -310,7 +287,6 @@ function Shell({
           screens={screens}
           scope={slots.label}
         />
-      </HelpContext>
     </LinkContext>
   );
 }
@@ -417,7 +393,6 @@ export function Workspace({
   windowControl,
   weeks,
   onSearch,
-  help = false,
   wide = false,
   children,
 }: {
@@ -427,12 +402,10 @@ export function Workspace({
   windowControl?: ReactNode;
   weeks?: readonly number[];
   onSearch?: () => void;
-  help?: boolean;
   wide?: boolean;
   children: ReactNode;
 }) {
   const site = useSiteParts();
-  const keys = GROUPS.flatMap((g) => g.screens).filter((s) => screens.includes(s));
   const groups = GROUPS.map((g) => ({
     label: g.title === "Story" ? undefined : g.title,
     items: g.screens
@@ -444,7 +417,6 @@ export function Workspace({
         href: slots.link(screenRoute({ ...route } as Route, s)),
         current: route.screen === s,
         count: slots.counts?.[s]?.n || null,
-        shortcut: help && keys.indexOf(s) < 9 ? String(keys.indexOf(s) + 1) : undefined,
       })),
   })).filter((g) => g.items.length > 0);
   const full = `${slots.owner}/${slots.name}`;
@@ -508,58 +480,5 @@ function ScreenMotion({ screen, children }: { screen: Screen; children: ReactNod
         {children}
       </motion.div>
     </AnimatePresence>
-  );
-}
-
-function Help({
-  ranged,
-  span,
-  filtered,
-  screens,
-  windowed,
-}: {
-  ranged: boolean;
-  span: string;
-  filtered: boolean;
-  screens: number;
-  windowed: boolean;
-}) {
-  return (
-    <section
-      aria-label="Help"
-      className="fade mt-5 flex flex-col gap-3 rounded-lg border border-brand-line bg-surface p-panel text-sm"
-    >
-      <p className="m-0 text-pretty">
-        {windowed ? (
-          <>
-            Every number is over{" "}
-            <strong>{ranged ? "the dates chosen" : (WINDOW_WORDS[span] ?? span)}</strong>
-            {filtered ? `, and Commits, Risk and ${TERRAIN} over the Focus` : ""}.
-          </>
-        ) : (
-          <>
-            Code, branches and pull requests are read from git at the last Build, over the whole
-            history, not over a Window.
-          </>
-        )}{" "}
-        What each one means is now shown beneath it, and every key is ringed on screen.
-      </p>
-      <dl className="m-0 grid gap-x-8 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
-        {SHORTCUT_WORDS.map(([keys, words]) => (
-          <div key={keys} className="grid grid-cols-[6.5rem_1fr] items-center gap-2">
-            <dt className="flex items-center gap-1 text-secondary">
-              {keys === "1–9" ? (
-                <>
-                  <Key keys="1" /> to <Key keys={String(screens)} />
-                </>
-              ) : (
-                <Key keys={keys} />
-              )}
-            </dt>
-            <dd className="m-0">{words}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
   );
 }
