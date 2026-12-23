@@ -89,6 +89,21 @@ async function brightness(page: Page): Promise<number> {
 const camOf = async (page: Page) => (await page.locator(CAM).getAttribute("data-cam")) ?? "";
 const distOf = (cam: string) => Number(cam.split(" ")[2] ?? 0);
 
+const stageOf = (page: Page) => page.getByRole("application");
+const wayOf = (page: Page) => page.getByRole("navigation", { name: "Where you are" });
+const folderIn = (page: Page) => new URL(page.url()).searchParams.get("folder");
+
+async function goIn(page: Page): Promise<string> {
+  const stage = stageOf(page);
+  const before = folderIn(page);
+  await stage.focus();
+  await stage.press("ArrowRight");
+  await stage.press("Enter");
+  await expect.poll(() => folderIn(page), { timeout: 20_000 }).not.toBe(before);
+  await expect(wayOf(page).getByRole("button")).not.toHaveCount(1);
+  return folderIn(page) ?? "";
+}
+
 async function findFile(page: Page, file: string): Promise<void> {
   const find = page.getByRole("combobox", { name: "Find a file or folder" });
   await find.fill(file.split("/").pop() ?? file);
@@ -188,24 +203,42 @@ for (const repo of REPOS) {
     await shoot(page, `${repo.name}-file-dark`);
     await page.emulateMedia({ colorScheme: "light" });
 
-    const stage = page.getByRole("application");
+    const stage = stageOf(page);
+    const inside = folderIn(page);
     await stage.focus();
     await stage.press("Escape");
+    await expect(page).not.toHaveURL(/[?&]path=/);
+    expect(folderIn(page)).toBe(inside);
     await shoot(page, `${repo.name}-inside`);
-    await stage.press("ArrowRight");
-    await stage.press("ArrowRight");
-    await shoot(page, `${repo.name}-inside-keys`);
-    await stage.press("Escape");
-    await stage.press("Escape");
-    await stage.press("Escape");
+    await wayOf(page).getByRole("button").first().click();
+    await expect(page).not.toHaveURL(/[?&]folder=/);
 
+    const went = await goIn(page);
+    await shoot(page, `${repo.name}-went-in`);
+    await page.goBack();
+    await expect(page).not.toHaveURL(/[?&]folder=/);
+    await page.goForward();
+    await expect.poll(() => folderIn(page)).toBe(went);
+    await stage.focus();
+    await stage.press("Escape");
+    await expect(page).not.toHaveURL(/[?&]folder=/);
+    await page.goto(`/gh/${repo.id}?screen=universe&folder=${encodeURIComponent(went)}`);
+    await settled(page);
+    await expect(wayOf(page).getByRole("button", { name: went.split("/")[0] })).toBeVisible();
+    await wayOf(page).getByRole("button").first().click();
+
+    const canvas = await page.locator("[data-terrain] canvas").elementHandle({ timeout: 5_000 }).catch(() => null);
     await page.getByRole("button", { name: "Replay" }).click();
     await page.waitForTimeout(2_600);
     await page.screenshot({ path: join(shots, `${repo.name}-replay.png`), timeout: 60_000 });
+    if (canvas) expect(await canvas.evaluate((el) => el.isConnected)).toBe(true);
     const pause = page.getByRole("button", { name: "Pause" });
     if (await pause.isVisible()) await pause.click({ timeout: 10_000 }).catch(() => undefined);
 
     if (drawn === "3d") {
+      await expect(page.locator("[data-terrain] [data-resting]")).toHaveCount(1, {
+        timeout: 60_000,
+      });
       await page.evaluate(() => {
         const canvas = document.querySelector("[data-terrain] canvas");
         if (!(canvas instanceof HTMLCanvasElement)) return;
@@ -350,10 +383,7 @@ for (const repo of REPOS) {
       await page.goto(`/gh/${repo.id}?screen=universe`);
       await settled(page);
     }
-    const island = page
-      .locator("[data-terrain] button[tabindex='-1']:visible")
-      .filter({ hasNotText: new RegExp(`^${repo.name}(?![a-z_.-])`, "i") })
-      .first();
+    const island = page.locator("[data-terrain] button[data-island][data-shown]").first();
     if (await island.count()) {
       await island.click({ timeout: 30_000 });
       await expect(page).toHaveURL(/[?&]folder=/, { timeout: 20_000 });
@@ -392,7 +422,7 @@ test("Terrain waits while the first Build reads the whole history, then draws it
   await page.evaluate(() => {
     (window as Window & { stayed?: boolean }).stayed = true;
   });
-  await expect(page.locator("[data-terrain]")).toBeVisible({ timeout: 5 * 60_000 });
+  await expect(wayOf(page)).toBeVisible({ timeout: 5 * 60_000 });
   expect(await page.evaluate(() => (window as Window & { stayed?: boolean }).stayed)).toBe(true);
   expect(await packOf("acme/slow")).toMatch(/-lines\.pack$/);
   await settled(page);

@@ -693,8 +693,8 @@ export class Land {
   }
 
   private pace(dt: number): void {
-    if (dt > 0.25) return;
-    if (dt > 1 / 42) this.slow++;
+    if (dt > 0.2) this.slow += 5;
+    else if (dt > 1 / 42) this.slow++;
     else this.slow = Math.max(0, this.slow - 2);
     if (this.slow > 24 && this.quality > 0) {
       this.slow = 0;
@@ -738,7 +738,7 @@ export class Land {
   /** Draws one frame if anything moved since the last, and says whether another should follow. */
   frame(dt: number): boolean {
     const time = performance.now() / 1000;
-    const step = Math.min(dt, 0.1);
+    const step = Math.min(dt, 0.2);
     const moved = this.travel.step(step);
     const opened = this.opening(step);
     let grew = false;

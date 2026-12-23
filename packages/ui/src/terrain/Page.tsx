@@ -394,6 +394,7 @@ export function TerrainPage(props: TerrainPageProps) {
         return;
       }
       if (q.kind === "files" && q.per === 1 && u.rank >= 0) {
+        setPointed(null);
         void shown.source
           .ask("column", { id: shown.laid.id, rank: u.rank })
           .then((c) => c.path && onView({ path: c.path, folder: folder || null }));
@@ -447,7 +448,11 @@ export function TerrainPage(props: TerrainPageProps) {
 
   const targets = useMemo<(Under & { x: number; z: number })[]>(() => {
     if (!level || !scene) return [];
-    return level.islands.flatMap((q, island) =>
+    const all = level.islands.map((q, island) => ({ q, island }));
+    return [
+      ...all.filter(({ q }) => q.kind === "folder"),
+      ...all.filter(({ q }) => q.kind === "files"),
+    ].flatMap(({ q, island }) =>
       q.kind === "files" && q.per === 1
         ? Array.from({ length: q.to - q.from }, (_, k) => q.from + k)
             .filter((r) => scene.there[r])
@@ -811,8 +816,8 @@ export function TerrainPage(props: TerrainPageProps) {
       <div
         data-terrain
         ref={attach}
-        className="flex flex-col"
-        style={{ height: height ?? "calc(100dvh - 8.25rem)", minHeight: 520 }}
+        className="flex h-[calc(100dvh-8.25rem)] min-h-[520px] flex-col"
+        style={{ height }}
       >
         {map(null)}
         <div className="flex h-14 shrink-0 items-center border-t border-line-subtle px-4">{key}</div>
@@ -856,8 +861,8 @@ export function TerrainPage(props: TerrainPageProps) {
     <div
       data-terrain
       ref={attach}
-      className="flex min-h-[560px] w-full flex-col"
-      style={{ height: height ?? "calc(100dvh - 4.375rem)" }}
+      className="flex h-[calc(100dvh-4.375rem)] min-h-[560px] w-full flex-col max-sm:h-[calc(100dvh-8.25rem)] max-sm:min-h-[520px]"
+      style={{ height }}
     >
       {bar}
       {map(
@@ -893,7 +898,7 @@ export function TerrainPage(props: TerrainPageProps) {
           {panelled && panel && (
             <aside
               aria-label="Chosen"
-              className="absolute inset-y-0 right-0 z-20 overflow-y-auto border-l border-line-default bg-surface-sheet"
+              className="absolute inset-y-0 right-0 z-20 overflow-y-auto border-l border-line-default bg-surface-sheet transition-[translate] duration-300 ease-arrive motion-safe:starting:translate-x-full"
               style={{ width: PANEL }}
             >
               {panel}
@@ -903,15 +908,19 @@ export function TerrainPage(props: TerrainPageProps) {
       )}
       <section
         aria-label="How to read it"
-        className="flex h-[74px] shrink-0 items-center gap-8 border-t border-line-default px-6"
+        className="flex h-[74px] shrink-0 items-center gap-8 border-t border-line-default px-6 max-sm:h-14 max-sm:px-4"
       >
         {laid && (
           <Reading scale={laid.scale} several={laid.level.islands.some((q) => !q.aside && q.per > 1)} />
         )}
         {key}
       </section>
-      <div className="h-[98px] shrink-0 border-t border-line-default px-6 pt-[17px]">
-        {ground && <History ground={ground} window={window_} calm={calm} onWindow={props.onWindow} />}
+      <div className="h-[98px] shrink-0 border-t border-line-default px-6 pt-[17px] max-sm:hidden">
+        {ground ? (
+          <History ground={ground} window={window_} calm={calm} onWindow={props.onWindow} />
+        ) : (
+          <span aria-hidden className="ml-[100px] block h-[46px] rounded-sm bg-surface-sunken" />
+        )}
       </div>
       {live}
     </div>

@@ -43,6 +43,13 @@ type Parts = { land: Land; names: Lettering };
 
 const WATER: Under = { rank: -1, island: -1 };
 
+const drawnBySoftware = (gl: WebGLRenderer): boolean => {
+  const context = gl.getContext();
+  const info = context.getExtension("WEBGL_debug_renderer_info");
+  const name = context.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : context.RENDERER);
+  return /swiftshader|llvmpipe|software/i.test(String(name));
+};
+
 function useHands(parts: RefObject<Parts | null>, props: RefObject<StageProps>) {
   const holds = useRef(new Map<number, Hold>());
   const press = useRef({ x: 0, y: 0, moved: false, turning: false });
@@ -189,7 +196,7 @@ export default function Stage(props: StageProps) {
     let before = 0;
     const run = (time: number) => {
       next = 0;
-      const dt = before ? Math.min(0.25, (time - before) / 1000) : 1 / 60;
+      const dt = before ? Math.min(1, (time - before) / 1000) : 1 / 60;
       before = time;
       if (land.frame(dt)) wake();
       else before = 0;
@@ -210,6 +217,7 @@ export default function Stage(props: StageProps) {
     const land = new Land({
       gl,
       calm: latest.current.calm,
+      quality: drawnBySoftware(gl) ? 0 : 2,
       hooks: {
         wake,
         drawn: (d) => {
