@@ -6,6 +6,7 @@ export type ChoiceProps<T extends string> = {
   value: T;
   options: readonly { value: T; label: string; preview?: string }[];
   onChange: (value: T) => void;
+  bare?: boolean;
   className?: string;
 };
 
@@ -15,6 +16,7 @@ export function Choice<T extends string>({
   value,
   options,
   onChange,
+  bare = false,
   className,
 }: ChoiceProps<T>) {
   return (
@@ -22,7 +24,11 @@ export function Choice<T extends string>({
       aria-label={label}
       value={value}
       onValueChange={(next) => next !== null && onChange(next as T)}
-      className={cx("inline-flex gap-0.5 rounded-md bg-surface-sunken p-0.5", className)}
+      className={cx(
+        "inline-flex rounded-md",
+        bare ? "flex-wrap gap-2" : "gap-0.5 bg-surface-sunken p-0.5",
+        className,
+      )}
     >
       {options.map((option) => (
         <SegmentedControlItem

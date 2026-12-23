@@ -19,6 +19,7 @@ export type DriftProps = {
   seed?: number;
   words?: boolean;
   zones?: boolean;
+  trunk?: string;
   active?: string | null;
   onActive?: (name: string | null) => void;
   onSelect?: (name: string) => void;
@@ -109,6 +110,7 @@ function Labels({ layout, branches }: { layout: DriftLayout; branches: readonly 
  */
 export function Drift(props: DriftProps) {
   const { branches, label, height, seed, words = true, zones, describe = plain, onSelect } = props;
+  const { trunk = "main" } = props;
   const [ref, width] = useMeasured(props.width ?? 1200);
   const down = props.down ?? width < NARROW;
   const layout = useMemo(
@@ -211,7 +213,7 @@ export function Drift(props: DriftProps) {
           className="type-body-14-medium"
           fill={token("text-inverse")}
         >
-          main
+          {trunk}
         </text>
         {layout.heads.map((h) => (
           <g key={h.state}>
