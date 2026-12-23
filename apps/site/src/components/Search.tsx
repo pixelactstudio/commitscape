@@ -112,7 +112,7 @@ export function Search({ onClose, source }: { onClose: () => void; source: Searc
     placeholderData: keepPreviousData,
     staleTime: 60_000,
   });
-  const target = parseTarget(settled);
+  const target = parseTarget(q);
   const github = useQuery({
     queryKey: ["search-github", settled.toLowerCase()],
     queryFn: () => search({ data: { q: settled.slice(0, 80) } }),
@@ -209,7 +209,7 @@ export function Search({ onClose, source }: { onClose: () => void; source: Searc
     },
   ];
 
-  const found: SearchHit[] =
+  const answered: SearchHit[] =
     settled === ""
       ? []
       : [
@@ -218,14 +218,18 @@ export function Search({ onClose, source }: { onClose: () => void; source: Searc
             (answer) =>
               answer.data?.groups.flatMap((g) => g.rows.map((row) => serverHit(row, known))) ?? [],
           ),
-          ...[...(source?.pages ?? []), ...pages, ...commands].filter((hit) =>
-            holds(hit.title, settled),
-          ),
+        ];
+  const found: SearchHit[] =
+    q === ""
+      ? []
+      : [
+          ...answered,
+          ...[...(source?.pages ?? []), ...pages, ...commands].filter((hit) => holds(hit.title, q)),
         ];
 
   const local = found.filter((hit) => hit.kind !== "page" && hit.kind !== "action");
   const outside: SearchHit[] = [];
-  if (signedIn && settled !== "") {
+  if (signedIn && q !== "") {
     const marked = query.trim().startsWith("@");
     const few = local.length < 3;
     if (target?.kind === "repository") {
@@ -350,12 +354,12 @@ export function Search({ onClose, source }: { onClose: () => void; source: Searc
         },
       ];
 
-  const nearby = settled === "" ? [] : grouped(found, settled, wanted);
-  const beyond = grouped(outside, settled, null).map((g) => ({
+  const nearby = q === "" ? [] : grouped(found, q, wanted);
+  const beyond = grouped(outside, q, null).map((g) => ({
     ...g,
     hits: g.hits.filter((hit) => !found.some((f) => f.id === hit.id)),
   }));
-  const none = settled !== "" && !busy && local.length === 0 && target?.kind !== "repository";
+  const none = q !== "" && !busy && local.length === 0 && target?.kind !== "repository";
   const close = names.data?.close ?? namesHere.data?.close ?? null;
   const ways: SearchHit[] = none
     ? [
@@ -388,7 +392,7 @@ export function Search({ onClose, source }: { onClose: () => void; source: Searc
       ]
     : [];
   const groups: SearchGroup[] = (
-    settled === ""
+    q === ""
       ? first
       : [...nearby, ...(ways.length > 0 ? [{ id: "ways", label: "", hits: ways }] : []), ...beyond]
   ).filter((g) => g.hits.length > 0);
@@ -443,7 +447,7 @@ export function Search({ onClose, source }: { onClose: () => void; source: Searc
       onKind={setKind}
       kinds={kinds}
       groups={groups}
-      phoneGroups={source && settled !== "" ? nearAndFar(groups, source.repo.name) : undefined}
+      phoneGroups={source && q !== "" ? nearAndFar(groups, source.repo.name) : undefined}
       busy={busy}
       nothing={
         none
@@ -453,9 +457,9 @@ export function Search({ onClose, source }: { onClose: () => void; source: Searc
             }
           : null
       }
-      preview={settled !== "" && groups.some((g) => g.hits.some((h) => h.preview))}
+      preview={q !== "" && groups.some((g) => g.hits.some((h) => h.preview))}
       note={
-        repo && settled !== "" ? (
+        repo && q !== "" ? (
           <a
             href={`https://github.com/${repo}/search?q=${encodeURIComponent(settled)}&type=code`}
             target="_blank"
