@@ -521,7 +521,7 @@ function Row({ repo }: { repo: YourRepository }) {
       <td className={cx(number, "max-lg:hidden")}>{count(repo.pulls)}</td>
       <td className={cx(number, "max-md:hidden")}>{count(repo.reviews)}</td>
       <td className="py-0 pl-4 text-right type-body-14-medium text-primary">{count(repo.year)}</td>
-      <td className={cx(number, "max-md:hidden")}>
+      <td className={cx(number, "max-lg:hidden")}>
         {repo.week === null ? "–" : grouped(repo.week)}
       </td>
       <td className={cx(number, "whitespace-nowrap")}>
@@ -588,7 +588,10 @@ function Repositories({
         }
         note={note}
         link={{
-          label: all > 0 ? `All ${plural(all, "repository", "repositories")}` : "Repositories",
+          label:
+            all > 0 && all >= rows.length
+              ? `All ${plural(all, "repository", "repositories")}`
+              : "Repositories",
           href: "/repositories",
         }}
         className="max-sm:flex-col"
@@ -621,7 +624,7 @@ function Repositories({
               <th scope="col" className={cx(head, "w-24 max-sm:w-20")}>
                 12 months
               </th>
-              <th scope="col" className={cx(head, "w-24 max-md:hidden")}>
+              <th scope="col" className={cx(head, "w-24 max-lg:hidden")}>
                 This week
               </th>
               <th scope="col" className={cx(head, "w-36 max-sm:w-20")}>

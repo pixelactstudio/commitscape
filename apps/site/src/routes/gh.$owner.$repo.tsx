@@ -13,7 +13,7 @@ import {
   type FrameNav,
 } from "@commitscape/ui/ds";
 import { SearchMd } from "@untitledui/icons";
-import { BuildBar, NoRepository } from "@commitscape/ui/arriving";
+import { BuildBar, NoRepository, reasonOf } from "@commitscape/ui/arriving";
 import {
   FAILURE_WORDS,
   OVERVIEW_TOP,
@@ -566,7 +566,7 @@ function Repository() {
             lookup,
             owner,
             repo,
-            build.error?.message ?? null,
+            build.error ? reasonOf(build.error) : null,
             lookup.canBuild ? () => build.mutate() : undefined,
           )}
         />

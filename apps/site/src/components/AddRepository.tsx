@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { parseGitHub, type Lookup } from "@commitscape/data";
+import { reasonOf } from "@commitscape/ui/arriving";
 import { useNotify } from "@commitscape/ui/ds";
 import { AddRepositoryDialog, usePhone, type Found } from "@commitscape/ui/places";
 import { startBuild } from "#/functions/repos";
@@ -92,7 +93,7 @@ export function AddRepository({
       }}
       found={found}
       busy={read.isPending}
-      error={read.error?.message}
+      error={read.error ? reasonOf(read.error) : undefined}
       install={install}
       phone={phone}
       onRead={() => {

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { PRODUCT, type MyRepository } from "@commitscape/data";
+import { reasonOf } from "@commitscape/ui/arriving";
 import { Button, Notice, PageFailed, useNotify } from "@commitscape/ui/ds";
 import {
   RepositoriesActions,
@@ -104,7 +105,7 @@ function Repositories() {
       if (context?.before) client.setQueryData(list, context.before);
       notify({
         kind: "failed",
-        text: e.message,
+        text: reasonOf(e),
         action: { label: "Try again", onClick: () => leave.mutate(v) },
       });
     },
@@ -124,7 +125,7 @@ function Repositories() {
       });
       void client.invalidateQueries({ queryKey: list });
     },
-    onError: (e) => notify({ kind: "failed", text: e.message }),
+    onError: (e) => notify({ kind: "failed", text: reasonOf(e) }),
   });
   const copy = (repo: MyRepository) =>
     void navigator.clipboard

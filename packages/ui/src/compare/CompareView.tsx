@@ -533,7 +533,7 @@ function NumberTable({
             </th>
           ))}
           {!phone && (
-            <th scope="col" className="w-22 truncate pl-3 text-right type-small-13 text-tertiary">
+            <th scope="col" className="w-28 truncate pl-3 text-right type-small-13 text-tertiary">
               {sides[1]!.name} is
             </th>
           )}

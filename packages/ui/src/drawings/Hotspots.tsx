@@ -161,8 +161,18 @@ export function Hotspots({
       <Label x={38} y={0} anchor="end" tone="text-tertiary">
         Lines
       </Label>
+      {layout.labels.map((l) =>
+        l.lead ? (
+          <path
+            key={`${l.x} ${l.y}`}
+            d={`M${f1(l.lead[0])} ${f1(l.lead[1])}L${f1(l.lead[2])} ${f1(l.lead[3])}`}
+            stroke={paint("line-strong")}
+            pointerEvents="none"
+          />
+        ) : null,
+      )}
       {layout.labels.map((l) => (
-        <g key={l.name}>
+        <g key={`${l.x} ${l.y}`}>
           <rect
             x={Math.round(l.x)}
             y={Math.round(l.y)}

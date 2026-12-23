@@ -68,7 +68,9 @@ function usePulls({ route, meta }: Pick<ScreenProps, "route" | "meta">) {
     void stats.refetch();
     if (git?.pullWaits) void waits.refetch();
   };
-  return { merged, waits: waited, loading, failed, retry };
+  const at = Math.max(stats.dataUpdatedAt, waits.dataUpdatedAt);
+  const lastRead = at > 0 ? new Date(at).toTimeString().slice(0, 5) : undefined;
+  return { merged, waits: waited, loading, failed, lastRead, retry };
 }
 
 export function Overview({ meta, route, go, params, windowControl }: ScreenProps) {
@@ -139,6 +141,7 @@ export function Overview({ meta, route, go, params, windowControl }: ScreenProps
       : [],
     loading: (deps.loading && !deps.gathering) || pulls.loading,
     failed: pulls.failed,
+    lastRead: pulls.lastRead,
     onRetry: pulls.retry,
   };
 

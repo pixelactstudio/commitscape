@@ -112,6 +112,8 @@ export function OneView({
         base: h.base,
       })
     : [];
+  const nothingToSay =
+    !insightFailed && !!insight && notes.length === 0 && filesUnknown(h, insight);
   const opened =
     h.state === "merged"
       ? `opened it ${ago(now, h.createdAt)}, merged ${h.mergedAt ? ago(now, h.mergedAt) : ""}`
@@ -178,35 +180,35 @@ export function OneView({
         </div>
       </section>
 
-      <div className="flex flex-col divide-y divide-line-default lg:flex-row lg:divide-x lg:divide-y-0">
-        <section
-          aria-label="Before you review"
-          className="flex shrink-0 flex-col gap-5 p-6 max-sm:gap-4.5 max-sm:px-4 lg:w-98"
-        >
-          <h2 className="type-heading-20 text-primary">Before you review</h2>
-          {insightFailed ? (
-            <div className="flex flex-col items-start gap-3">
-              <p className="type-body-14 text-secondary">What it changes could not be read.</p>
-              <Button onClick={onRetry}>Try again</Button>
-            </div>
-          ) : !insight ? (
-            <div aria-busy="true" aria-label="Loading">
-              <SkeletonRow shape="two" />
-              <SkeletonRow shape="two" />
-              <SkeletonRow shape="two" />
-            </div>
-          ) : notes.length > 0 ? (
-            <Notes notes={notes} roomy />
-          ) : (
-            <p className="type-body-14 text-secondary">
-              {filesUnknown(h, insight) ? NOT_BUILT : "Nothing in its files asks for care."}
-            </p>
+      {!nothingToSay && (
+        <div className="flex flex-col divide-y divide-line-default lg:flex-row lg:divide-x lg:divide-y-0">
+          <section
+            aria-label="Before you review"
+            className="flex shrink-0 flex-col gap-5 p-6 max-sm:gap-4.5 max-sm:px-4 lg:w-98"
+          >
+            <h2 className="type-heading-20 text-primary">Before you review</h2>
+            {insightFailed ? (
+              <div className="flex flex-col items-start gap-3">
+                <p className="type-body-14 text-secondary">What it changes could not be read.</p>
+                <Button onClick={onRetry}>Try again</Button>
+              </div>
+            ) : !insight ? (
+              <div aria-busy="true" aria-label="Loading">
+                <SkeletonRow shape="two" />
+                <SkeletonRow shape="two" />
+                <SkeletonRow shape="two" />
+              </div>
+            ) : notes.length > 0 ? (
+              <Notes notes={notes} roomy />
+            ) : (
+              <p className="type-body-14 text-secondary">Nothing in its files asks for care.</p>
+            )}
+          </section>
+          {insight?.files.length !== 0 && (
+            <Lands insight={insight} tree={tree} you={you} links={links} />
           )}
-        </section>
-        {insight?.files.length !== 0 && (
-          <Lands insight={insight} tree={tree} you={you} links={links} />
-        )}
-      </div>
+        </div>
+      )}
 
       <section className="flex flex-col gap-5 p-6 pb-7 max-sm:px-4" aria-labelledby="pull-course">
         <div className="flex flex-col gap-1">

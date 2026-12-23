@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import { keepPreviousData, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { isGathering, key, NOT_IN_REPORT, type DataSource, type Params } from "@commitscape/data";
+import { reasonOf } from "./arriving/failureWords";
 
 export const SourceContext = createContext<DataSource | null>(null);
 
@@ -27,7 +28,7 @@ export function dataQuery<T>(source: DataSource, path: string, params: Params) {
     queryFn: (): Promise<Answer<T>> =>
       source.get<T>(path, params).then(
         (data) => ({ data, error: null }),
-        (e: unknown) => ({ data: null, error: e instanceof Error ? e.message : String(e) }),
+        (e: unknown) => ({ data: null, error: reasonOf(e) }),
       ),
     staleTime: Infinity,
     refetchOnWindowFocus: false,
