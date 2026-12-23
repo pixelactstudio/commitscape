@@ -18,6 +18,8 @@ export type ShorelineProps = {
   /** The most pixels one contribution a week may take, when the year is small. */
   maxScale?: number;
   head?: number;
+  /** Whether the busiest week is named above its point. */
+  peak?: boolean;
   emptyNote?: string;
   active?: ShorelineTarget | null;
   onHover?: (target: ShorelineTarget | null) => void;
@@ -35,6 +37,7 @@ export function Shoreline({
   amp = 106,
   maxScale = 6,
   head = 30,
+  peak = true,
   emptyNote,
   active,
   onHover,
@@ -180,7 +183,7 @@ export function Shoreline({
         />
       </g>
       <path d={`M0 ${line + 1}H${width}`} stroke={paint("text-primary")} strokeOpacity={0.6} />
-      {pin.total ? (
+      {peak && pin.total ? (
         <>
           <circle
             cx={pin.x}

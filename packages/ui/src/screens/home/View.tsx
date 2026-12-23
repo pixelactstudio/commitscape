@@ -354,7 +354,14 @@ function Since({
                             text
                           )
                         }
-                        when={when(event, now)}
+                        when={
+                          <>
+                            {group.label !== "Today" && (
+                              <span className="sm:hidden">{group.label}, </span>
+                            )}
+                            {when(event, now)}
+                          </>
+                        }
                       />
                     </li>
                   );
@@ -416,7 +423,16 @@ function Year({
       <PaneHeader
         lead
         id="year-title"
-        title={totals?.title ?? "Your year"}
+        title={
+          totals ? (
+            <>
+              <span className="max-sm:hidden">{totals.title}</span>
+              <span className="sm:hidden">{totals.count}</span>
+            </>
+          ) : (
+            "Your year"
+          )
+        }
         note={
           <>
             <span className="max-sm:hidden">{note}</span>
@@ -440,8 +456,8 @@ function Year({
         <div className="flex min-h-85 items-center gap-6 max-sm:min-h-50">
           <div className="min-w-0 flex-1">
             {[
-              { className: "max-sm:hidden", amp: 230, width: 810 },
-              { className: "sm:hidden", amp: 120, width: 358 },
+              { className: "max-sm:hidden", amp: 230, width: 810, head: 30, peak: true },
+              { className: "sm:hidden", amp: 146, width: 358, head: 8, peak: false },
             ].map((size) => (
               <div key={size.width} className={size.className}>
                 <Shoreline
@@ -450,6 +466,8 @@ function Year({
                   ramp="you"
                   amp={size.amp}
                   width={size.width}
+                  head={size.head}
+                  peak={size.peak}
                   label={`${totals.title}. ${note}`}
                   emptyNote="Commits, pull requests and reviews show here."
                 />

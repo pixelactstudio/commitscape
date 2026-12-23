@@ -126,7 +126,7 @@ export function RiverPane({
         <River {...drawn} height={268} labelWidth={huge ? 164 : 110} />
       </div>
       <div className="sm:hidden">
-        <River {...drawn} height={220} labelWidth={huge ? 130 : 90} width={358} />
+        <River {...drawn} height={212} labelWidth={huge ? 130 : 90} width={358} />
       </div>
       {river.people > 0 && <AllPeople people={river.people} className="flex sm:hidden" />}
     </section>
