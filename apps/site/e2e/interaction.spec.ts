@@ -487,7 +487,7 @@ test("every main page passes axe in light and dark: names, roles, headings, land
 test("how old the code is says its finding, answers the arrow keys and gives a phone its rows", async ({
   page,
 }) => {
-  await ready(page, "/gh/acme/ownership");
+  await ready(page, "/gh/acme/crafted");
   const pane = page.locator("section[aria-labelledby='age-title']");
   await pane.scrollIntoViewIfNeeded();
   await expect(pane.getByRole("heading", { level: 2 })).toHaveText(/\S/);

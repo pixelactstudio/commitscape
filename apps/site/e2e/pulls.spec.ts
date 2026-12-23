@@ -24,7 +24,7 @@ test("a pull request that was never read is asked from GitHub, and a number that
 }) => {
   await page.goto("/gh/acme/ownership?screen=pulls&pr=77");
   await expect(page.getByRole("heading", { name: "Change 77" })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole("link", { name: /alpha\/f\.txt/ }).first()).toHaveAttribute(
+  await expect(page.getByRole("link", { name: /alpha\/\s*f\.txt/ }).first()).toHaveAttribute(
     "href",
     /tab=changes.*#change-0$/,
     { timeout: 20_000 },
@@ -45,6 +45,7 @@ test("a pull request opens after the People page was read, which reads reviewers
   await page.getByRole("link", { name: "Pull requests" }).first().click();
   await page.getByRole("link", { name: "See the merged ones" }).click();
   await page.locator('main a[href*="pr="]').first().click();
+  await page.getByRole("link", { name: "Open the page" }).click();
   await expect(page.getByRole("link", { name: /^Changes/ })).toBeVisible({ timeout: 20_000 });
   expect(errors).toEqual([]);
 });

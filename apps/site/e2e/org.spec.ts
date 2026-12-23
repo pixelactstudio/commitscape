@@ -64,13 +64,13 @@ test("an organisation's page says who looks after what from GitHub alone, and it
   await search.fill("fuel");
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await search.fill("alice");
-  await expect(list.getByText("rockets", { exact: true })).toBeVisible();
+  await expect(list.getByText("vault", { exact: true })).toBeVisible();
   await expect(list.getByText("fuel", { exact: true })).toHaveCount(0);
   await search.fill("");
 
   await list.getByText(/^Nobody \d+$/).click();
   await expect(list.getByText("boosters", { exact: true })).toBeVisible();
-  await expect(list.getByText("rockets", { exact: true })).toHaveCount(0);
+  await expect(list.getByText("vault", { exact: true })).toHaveCount(0);
 
   await list.getByText(/^Private \d+$/).click();
   await expect(list.getByRole("listitem")).toHaveCount(1);

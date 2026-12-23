@@ -162,7 +162,11 @@ test("the commit list is one window of rows that ends with a quiet line, with th
   await page.goto("/gh/acme/ownership?screen=commits");
   await page.waitForLoadState("networkidle");
   await expect(page.locator("[data-commit]").first()).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText("That is the first commit.")).toBeVisible();
+  await page.locator("[data-commit]").first().hover();
+  await expect(async () => {
+    await page.mouse.wheel(0, 2_000);
+    await expect(page.getByText("That is the first commit.")).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 20_000 });
   await expect(page.getByRole("img", { name: /Commits a day over a year/ })).toBeVisible();
   expect(await page.locator("[data-commit-list]").count()).toBe(1);
 });

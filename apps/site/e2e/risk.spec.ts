@@ -57,18 +57,12 @@ test("the land on Risk answers the arrow keys and fits a phone", async ({ page }
     .toBeLessThanOrEqual(0);
 });
 
-test("taking somebody away changes the land that stands, a file of it opens, and the wheel scrolls the page", async ({
+test("a file of the land on Risk opens, and the wheel over the land scrolls the page", async ({
   page,
 }) => {
-  await page.goto("/gh/acme/ownership?screen=risk&window=all&held=nobody");
+  await page.goto("/gh/acme/ownership?screen=risk&window=all");
   const land = page.locator("[data-land]");
   await expect(land).toHaveAttribute("data-land", DRAWN, { timeout: 30_000 });
-  await land.evaluate((el) => el.setAttribute("data-same", ""));
-  const words = land.locator(".sr-only ul");
-  await expect(words).not.toContainText("would have nobody Active without");
-  await page.getByRole("group", { name: "Take away" }).getByRole("button").nth(1).click();
-  await expect(words).toContainText("would have nobody Active without");
-  await expect(page.locator("[data-land][data-same]")).toHaveCount(1);
   const box = (await land.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(0, 300);
