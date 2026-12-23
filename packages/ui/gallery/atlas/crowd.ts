@@ -256,7 +256,7 @@ const LAND = (folder: string, files: number, hot: boolean, seed: number) => {
   const r = rnd(seed);
   return times(Math.min(48, files), (i) => ({
     path: `${folder}/file-${String(i + 1).padStart(2, "0")}.ts`,
-    lines: Math.round(30 + r() ** 3 * 900),
+    lines: Math.round(Math.min(2_100, Math.max(4, 160 * Math.exp((r() + r() + r() - 1.5) * 2.1)))),
     commits: r() < 0.45 ? 0 : Math.round(r() ** 3 * (hot ? 40 : 12)),
     person: CROWD_JORDAN.person.id,
     state: "active" as const,
