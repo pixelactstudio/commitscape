@@ -55,8 +55,10 @@ function Privacy() {
             </Item>
             <Item label="Your own private work">
               When you are signed in and look at your own Profile, it is read with your own GitHub
-              sign-in, so it can name your private repositories, to you alone, marked as such. It
-              names them for everyone only if you choose so in <Inline to="/me">Settings</Inline>.
+              sign-in, so it can name your private repositories, to you alone, marked as such. To
+              others it says nothing of them, unless you choose in{" "}
+              <Inline to="/me">Settings</Inline> to have them counted, or named to the people who
+              could open them anyway.
             </Item>
             <Item label="From the repositories we have read">
               Your commits, the lines you changed, and the lines of yours still at a repository’s
@@ -64,8 +66,9 @@ function Privacy() {
               inside the reading and never shown.
             </Item>
             <Item label="Where and how long">
-              A copy of each Profile in our database, read again from GitHub when it is a day old
-              and someone signed in looks.
+              A copy of each Profile in our database, with how much of each day of the last year
+              went into which repository, read again from GitHub when it is a day old and someone
+              signed in looks.
             </Item>
             <Item label="Who can read it">
               Anyone signed in with GitHub. Without signing in, only its Cards open.
@@ -142,9 +145,10 @@ function Privacy() {
               token GitHub gave the sign-in (encrypted, to read GitHub for you and ask which
               repositories you may see), your choices in Settings, and which repositories you chose
               in {PRODUCT}’s GitHub App, which can only read. Which Reports you opened, when last,
-              and which repositories you pinned, to list them for you alone. For a repository you
-              chose, its Report, as above. The short-lived tokens a Build reads a repository with
-              are never stored.
+              and which repositories you pinned, follow or left out, to list them for you alone. When
+              you were last here, what you marked done, and the last list of what waits for you, to
+              draw your Home. For a repository you chose, its Report, as above. The short-lived
+              tokens a Build reads a repository with are never stored.
             </Item>
             <Item label="Where">
               Our database and R2. A private repository’s history is cloned onto our server for its
