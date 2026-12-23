@@ -348,7 +348,11 @@ describe("the last list of what waits", () => {
 
   test("loses a public repository that closed since it was read, known to the Site or not", async () => {
     const db = await seeded();
-    const list = [waits("acme/rocket", false), waits("else/where", false), waits("other/one", false)];
+    const list = [
+      waits("acme/rocket", false),
+      waits("else/where", false),
+      waits("other/one", false),
+    ];
     await keepNeeds(db, "u1", list, now() - 10);
     await db
       .update(repositories)

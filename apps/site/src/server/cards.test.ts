@@ -10,12 +10,7 @@ import { CARD_DESIGN, CARDS, DEFAULT_OPTIONS, type DrawnKind } from "@commitscap
 import { renderCard } from "@commitscape/ui/cards/render";
 import { CARD_FIXTURE } from "../../../../packages/ui/src/cards/fixture";
 import { testDeps } from "#/test/deps";
-import {
-  organisationCardData,
-  peopleCardData,
-  personCardData,
-  storedProfile,
-} from "./card-data";
+import { organisationCardData, peopleCardData, personCardData, storedProfile } from "./card-data";
 import { CARD_FOR, cardImage, type CardDeps } from "./cards";
 import { saveChoices } from "./people";
 
@@ -147,8 +142,7 @@ describe("a Card as an image", () => {
     });
     const card = () => cardImage(deps, "where", alice, "light", "svg");
     await card();
-    const later = (key: string) =>
-      deps.db.insert(schema.closings).values({ key, at: now() + 5 });
+    const later = (key: string) => deps.db.insert(schema.closings).values({ key, at: now() + 5 });
     await later("name:else/where");
     expect((await card()).ms).toBeNull();
     await later("name:acme/rocket");

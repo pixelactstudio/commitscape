@@ -32,7 +32,10 @@ export async function serveWork(
     });
   if (file === "proof.pdf") {
     if (!(await allow(db, PDF_LIMIT, address)))
-      throw new SiteError(429, "Too many PDFs from this address in the last hour. Try again later.");
+      throw new SiteError(
+        429,
+        "Too many PDFs from this address in the last hour. Try again later.",
+      );
     return new Response((await workPdf(work, site)) as BodyInit, {
       headers: {
         ...headers,

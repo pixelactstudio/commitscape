@@ -52,23 +52,20 @@ describe.skipIf(!url)("search over many full repositories, in Postgres", async (
   if (!url) return;
   const { db, pool } = await filled(url);
   afterAll(() => pool.end());
-  const repos = Array.from(
-    { length: REPOSITORIES },
-    (_, i): SearchRepo => ({
-      id: `acme/r${i + 1}`,
-      owner: "acme",
-      name: `r${i + 1}`,
-      private: false,
-      description: null,
-      language: null,
-      stars: null,
-      builtAt: 1,
-      viewedAt: null,
-      pinned: false,
-      left: false,
-      gone: false,
-    }),
-  );
+  const repos = Array.from({ length: REPOSITORIES }, (_, i): SearchRepo => ({
+    id: `acme/r${i + 1}`,
+    owner: "acme",
+    name: `r${i + 1}`,
+    private: false,
+    description: null,
+    language: null,
+    stars: null,
+    builtAt: 1,
+    viewedAt: null,
+    pinned: false,
+    left: false,
+    gone: false,
+  }));
   const search = (q: string, time = {}) =>
     searchYours(db, repos, { q }, ["commit"], async () => null, time);
   const read = async (word: string) => {

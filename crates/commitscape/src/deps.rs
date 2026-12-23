@@ -191,9 +191,8 @@ pub fn summary(deps: &Dependencies) -> String {
     let at = |p: DepPriority| deps.packages.iter().filter(|d| d.priority == p).count();
     let flagged = at(DepPriority::Act) + at(DepPriority::Plan);
     let unanswered = deps.summary.unanswered as usize;
-    let whole = unanswered == 0
-        && deps.osv != DepsGitHub::Failed
-        && deps.github != DepsGitHub::Failed;
+    let whole =
+        unanswered == 0 && deps.osv != DepsGitHub::Failed && deps.github != DepsGitHub::Failed;
     let mut line = if total == 0 {
         "No direct dependencies were found at HEAD.".to_string()
     } else {

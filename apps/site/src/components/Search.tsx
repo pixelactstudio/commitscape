@@ -457,11 +457,11 @@ export function Search({ onClose, source }: { onClose: () => void; source: Searc
               text: `The search stopped before it had gone through ${where}, so it may still be there. Type more of the name.`,
             }
           : none
-          ? {
-              title: `Nothing in ${where} is called “${settled}”`,
-              text: "Names of files, people, pull requests, commits, releases, branches and packages were searched, not the text inside files.",
-            }
-          : null
+            ? {
+                title: `Nothing in ${where} is called “${settled}”`,
+                text: "Names of files, people, pull requests, commits, releases, branches and packages were searched, not the text inside files.",
+              }
+            : null
       }
       preview={q !== "" && groups.some((g) => g.hits.some((h) => h.preview))}
       note={

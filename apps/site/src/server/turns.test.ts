@@ -50,9 +50,9 @@ test("work whose asker left before its turn never starts, and work that fails gi
   first.release();
   await running;
   await expect(turn("ada", left.signal, async () => 1)).rejects.toThrow("Nobody waits");
-  await expect(
-    turn("ada", forever, async () => Promise.reject(new Error("no"))),
-  ).rejects.toThrow("no");
+  await expect(turn("ada", forever, async () => Promise.reject(new Error("no")))).rejects.toThrow(
+    "no",
+  );
   expect(await turn("ada", forever, async () => 2)).toBe(2);
   expect(ran).toBe(false);
 });

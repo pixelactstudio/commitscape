@@ -95,7 +95,9 @@ type Event = { event?: string; properties?: Record<string, unknown> };
 
 const eventsIn = (sent: Sent[]): Event[] =>
   sent.flatMap(({ body }) => {
-    const list = Array.isArray(body) ? body : ((body as { batch?: unknown[] } | null)?.batch ?? [body]);
+    const list = Array.isArray(body)
+      ? body
+      : ((body as { batch?: unknown[] } | null)?.batch ?? [body]);
     return list.filter((e): e is Event => !!e && typeof e === "object" && "event" in e);
   });
 
@@ -130,7 +132,9 @@ test("PostHog is told which kind of page is open and recorded, never the name of
   for (const s of sent) {
     expect(s.url).not.toMatch(NAMES);
     const text = JSON.stringify(s.body) ?? "";
-    expect(NAMES.exec(text) && text.slice(Math.max(0, text.search(NAMES) - 200)).slice(0, 400)).toBeNull();
+    expect(
+      NAMES.exec(text) && text.slice(Math.max(0, text.search(NAMES) - 200)).slice(0, 400),
+    ).toBeNull();
   }
   await context.close();
 });

@@ -469,9 +469,7 @@ export async function searchYours(
     });
   const groups = wanted.flatMap((kind): SearchGroup[] => {
     const rows = found.get(kind) ?? [];
-    return rows.length > 0
-      ? [{ kind, rows: rows.slice(0, shown), more: rows.length > shown }]
-      : [];
+    return rows.length > 0 ? [{ kind, rows: rows.slice(0, shown), more: rows.length > shown }] : [];
   });
   return { ...none, groups, late, close };
 }

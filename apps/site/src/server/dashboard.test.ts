@@ -184,8 +184,22 @@ test("a connected repository is the one with its GitHub id: a renamed one keeps 
   const db = await testDb();
   await db.insert(schema.user).values({ id: "u1", name: "Alice", email: "a@example.com" });
   await db.insert(schema.repositories).values([
-    { id: "acme/rocket", owner: "acme", name: "rocket", githubId: 1, reportAt: 300, isPrivate: true },
-    { id: "acme/reused", owner: "acme", name: "reused", githubId: 2, reportAt: 200, isPrivate: true },
+    {
+      id: "acme/rocket",
+      owner: "acme",
+      name: "rocket",
+      githubId: 1,
+      reportAt: 300,
+      isPrivate: true,
+    },
+    {
+      id: "acme/reused",
+      owner: "acme",
+      name: "reused",
+      githubId: 2,
+      reportAt: 200,
+      isPrivate: true,
+    },
     { id: "acme/plain", owner: "acme", name: "plain", reportAt: 100, isPrivate: true },
   ]);
   await db.insert(schema.repoEvents).values({

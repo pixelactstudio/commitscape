@@ -95,9 +95,7 @@ export async function mine(
   await noteSeenClosed(
     deps.db,
     lists.flatMap((l) =>
-      l.repositories
-        .filter((r) => r.private)
-        .map((r) => ({ name: r.name, githubId: r.githubId })),
+      l.repositories.filter((r) => r.private).map((r) => ({ name: r.name, githubId: r.githubId })),
     ),
   );
   return {

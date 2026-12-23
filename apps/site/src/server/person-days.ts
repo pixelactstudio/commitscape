@@ -369,7 +369,8 @@ export async function personDaysOf(
   const sees = async (r: { owner: string; name: string }) =>
     (await viewer.sees?.(r.owner, r.name).catch(() => false)) ?? false;
   const unnamed = { repositories: 0, made: 0, reviewed: 0 };
-  let listed = scope === "self" ? read.repositories : await stillPublic(db, read.repositories, readAt);
+  let listed =
+    scope === "self" ? read.repositories : await stillPublic(db, read.repositories, readAt);
   if (scope === "self") {
     const known = new Set(listed.map((r) => `${r.owner}/${r.name}`.toLowerCase()));
     const others = (await workedIn(db, login, true)).filter((r) => !known.has(r.id));

@@ -112,11 +112,8 @@ describe("an event for PostHog", () => {
 
   test("says which screen of a Report it was, the first when none is asked for and never a word somebody wrote", () => {
     const screen = (path: string) =>
-      plainEvent(
-        event("$pageview", { $current_url: `https://app.site.test${path}` }),
-        SITE,
-        closed,
-      )?.properties.screen;
+      plainEvent(event("$pageview", { $current_url: `https://app.site.test${path}` }), SITE, closed)
+        ?.properties.screen;
     expect(screen("/gh/acme/rocket")).toBe("overview");
     expect(screen("/gh/acme/rocket?screen=code")).toBe("code");
     expect(screen("/gh/acme/rocket?screen=payroll")).toBe("overview");

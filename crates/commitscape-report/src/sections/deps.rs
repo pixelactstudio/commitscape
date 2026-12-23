@@ -844,11 +844,7 @@ fn tallies(groups: BTreeMap<String, Vec<&Dependency>>) -> Vec<DepTally> {
 }
 
 /// The dependencies in numbers: by priority, status, how far behind, ecosystem and manifest; the licences in use; the advisories by severity and how many have a fix; the days the versions in use are behind in all and by age; and how many GitHub Actions are pinned to a commit. `unanswered` is how many of them their registry or GitHub was asked about and gave no answer for.
-pub fn summary_of(
-    packages: &[Dependency],
-    manifests: &[String],
-    unanswered: usize,
-) -> DepsSummary {
+pub fn summary_of(packages: &[Dependency], manifests: &[String], unanswered: usize) -> DepsSummary {
     let mut by_ecosystem: BTreeMap<String, Vec<&Dependency>> = BTreeMap::new();
     let mut by_manifest: BTreeMap<String, Vec<&Dependency>> =
         manifests.iter().map(|m| (m.clone(), Vec::new())).collect();
