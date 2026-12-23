@@ -16,6 +16,11 @@ export type ColumnsProps = {
   active?: number | null;
   onHover?: (week: number | null) => void;
   onSelect?: (week: number) => void;
+  /** What one unit is, and what several are. */
+  noun?: string;
+  many?: string;
+  /** What a column is called under the pointer. */
+  titleOf?: (index: number) => string;
   still?: boolean;
   width?: number;
 };
@@ -30,6 +35,9 @@ export function Columns({
   active,
   onHover,
   onSelect,
+  noun = "commit",
+  many,
+  titleOf,
   still,
   width: fallback = 300,
 }: ColumnsProps) {
@@ -63,15 +71,16 @@ export function Columns({
       : {
           x: layout.middle(week),
           y: layout.top(week),
-          title: `Week of ${dayName(dayOf(start, week * 7))}`,
+          title: titleOf?.(week) ?? `Week of ${dayName(dayOf(start, week * 7))}`,
           rows: [
             {
-              name: count(weeks[week] ?? 0, "commit"),
+              name: count(weeks[week] ?? 0, noun, many),
               ...(mine?.[week] ? { value: `${mine[week]} yours` } : {}),
             },
           ],
         };
-  if (!weeks.some(Boolean)) return <Words title="No commits in this Window" />;
+  if (!weeks.some(Boolean))
+    return <Words title={`No ${many ?? `${noun}s`} in this Window`} height={height} />;
   return (
     <Surface box={box} label={label} width={width} height={height} pointer={pointer} tip={tip}>
       <g data-rise={height}>

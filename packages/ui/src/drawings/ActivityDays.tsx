@@ -19,8 +19,9 @@ export type ActivityDaysProps = {
   /** Words beside a day that removed far more than any other, whose bar is cut. */
   note?: { title: string; detail?: string };
   label: string;
-  /** What one unit is. */
+  /** What one unit is, and what several are. */
   noun?: string;
+  many?: string;
   /** The height of the largest day added. */
   up?: number;
   active?: number | null;
@@ -44,6 +45,7 @@ export function ActivityDays({
   note,
   label,
   noun = "line",
+  many,
   up = 170,
   active,
   onHover,
@@ -94,14 +96,14 @@ export function ActivityDays({
         {
           swatch: "data-amount-5",
           name: removed ? "Added" : "",
-          value: count(added[day] ?? 0, noun),
+          value: count(added[day] ?? 0, noun, many),
         },
         ...(removed
           ? [
               {
                 swatch: "data-rest",
                 name: "Removed",
-                value: count(removed[day] ?? 0, noun),
+                value: count(removed[day] ?? 0, noun, many),
               },
             ]
           : []),

@@ -46,6 +46,8 @@ export type { ApartRow } from "./apartLayout";
 export { BackToBack, type BackToBackProps, type Side } from "./BackToBack";
 export { Columns, type ColumnsProps } from "./Columns";
 export { COLUMNS_UNDER, fewEnoughForColumns, weeksOf } from "./columnsLayout";
+export { CommitPeaks, type CommitPeaksProps } from "./CommitPeaks";
+export { peakRange, type PeakCommit } from "./commitPeaksLayout";
 export { Core, type CoreProps } from "./Core";
 export type { Part, Run } from "./coreLayout";
 export type { Written } from "./erosionLayout";

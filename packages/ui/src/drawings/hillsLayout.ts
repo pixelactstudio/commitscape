@@ -77,6 +77,7 @@ export type HillsOptions = {
   /** Where the rows stand and how tall a commit is, while another Window is on the way. */
   bases?: number[] | undefined;
   scale?: number | undefined;
+  marks?: boolean | undefined;
 };
 
 export type LaidHill = {
@@ -143,7 +144,7 @@ export function layoutHills(rows: RankedRow[], o: HillsOptions) {
       : [];
     let marks = "";
     let myMarks = "";
-    for (let day = Math.floor(o.from); day < o.to; day++) {
+    for (let day = Math.floor(o.from); o.marks !== false && day < o.to; day++) {
       if (!r.days[day]) continue;
       const tick = `M${f1(x(day))} ${base + 3}v4`;
       if (r.you || r.mine?.[day]) myMarks += tick;
@@ -169,8 +170,9 @@ export function layoutHills(rows: RankedRow[], o: HillsOptions) {
   if (cut) {
     const days = rows[cut.row]!.days;
     let week = 0;
+    const reach = o.marks === false ? 15 : 3;
     for (let d = cut.day - 7; d <= cut.day + 7; d++)
-      week = Math.max(week, sum(days.slice(Math.max(0, d - 3), d + 4)));
+      week = Math.max(week, sum(days.slice(Math.max(0, d - reach), d + reach + 1)));
     giant = { x: x(cut.day), y: bases[cut.row]! - ceiling * scale, week };
   }
 
