@@ -113,7 +113,7 @@ export function land(data: LandCardData, ctx: DrawContext): Draft {
   );
   who(s, { repo: data.repo }, full(data.repo), "Every file from the air", 160);
   const value = short(data.lines);
-  const unit = `lines in ${num(data.folders)} ${plural(data.folders, "folder")}`;
+  const unit = `${plural(data.lines, "line")} in ${num(data.folders)} ${plural(data.folders, "folder")}`;
   if (data.files.length) figure(s, value, unit, "left");
   else nothing(s, "There is no code to draw yet.");
   mark(s, repoPath(data.repo), 206, 225);
@@ -254,7 +254,7 @@ export function organisation(data: OrganisationCardData, ctx: DrawContext): Draf
   );
   const count = data.projects.length;
   const value = num(count);
-  const unit = `${plural(count, "project")}, ${short(data.lines)} lines`;
+  const unit = `${plural(count, "project")}, ${short(data.lines)} ${plural(data.lines, "line")}`;
   if (count) figure(s, value, unit, "left");
   else nothing(s, "No public project of theirs is read here yet.");
   const at = `/org/${data.owner}`;
