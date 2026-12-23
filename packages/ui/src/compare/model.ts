@@ -14,7 +14,7 @@ import type {
 } from "@commitscape/data";
 import { hours, MONTHS } from "../drawings/format";
 import { compact, grouped } from "../format";
-import { agoOf } from "../pulls/model";
+import { ago } from "../pulls/time";
 
 export const NOT_READ = "Not read";
 export const NOT_ASKED = "GitHub was not asked";
@@ -679,7 +679,7 @@ export function wordRows(sides: Side[], at: number): WordRow[] {
     {
       label: "Last commit",
       short: "Last commit",
-      cells: sides.map((s) => cell(s, s.lastCommit === null ? null : agoOf(at, s.lastCommit))),
+      cells: sides.map((s) => cell(s, s.lastCommit === null ? null : ago(at, s.lastCommit))),
     },
     {
       label: "Mostly written in",
