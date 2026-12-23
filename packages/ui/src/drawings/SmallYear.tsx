@@ -21,6 +21,8 @@ export type SmallYearProps = {
   onSelect?: (id: string) => void;
   still?: boolean;
   width?: number;
+  /** Days something went out, each a dotted line with its name. */
+  releases?: readonly { day: number; label: string }[];
 };
 
 /** A year with little in it: every commit is a post on its day, taller with more lines. */
@@ -37,6 +39,7 @@ export function SmallYear({
   onSelect,
   still,
   width: fallback = 400,
+  releases = [],
 }: SmallYearProps) {
   const [box, width] = useWidth(fallback);
   useArrival(box, still);
@@ -59,11 +62,19 @@ export function SmallYear({
       return ids[clamp(i + by, 0, ids.length - 1)]!;
     },
   });
+  const head = releases.length > 0 ? 22 : 0;
   const hot = layout.posts.find((p) => p.id === pointer.current);
+  const out = [...releases]
+    .sort((a, b) => b.day - a.day)
+    .reduce<{ x: number; label: string }[]>((kept, r) => {
+      const x = layout.x(r.day);
+      const last = kept.at(-1);
+      return last && last.x - x < 84 ? kept : [...kept, { x, label: r.label }];
+    }, []);
   const tip: TipSpec | null = hot
     ? {
         x: hot.x,
-        y: height - hot.height,
+        y: height + head - hot.height,
         title: dayName(dayOf(start, hot.day), true),
         rows: [{ name: hot.repository, value: count(hot.lines, "line") }],
       }
@@ -76,7 +87,7 @@ export function SmallYear({
       box={box}
       label={label}
       width={width}
-      height={height + 26}
+      height={height + head + 26}
       pointer={pointer}
       tip={tip}
       table={
@@ -91,6 +102,19 @@ export function SmallYear({
         />
       }
     >
+      {out.map((r) => (
+        <g key={`${r.label}:${r.x}`}>
+          <path
+            d={`M${f1(r.x)} ${head}V${height + head}`}
+            stroke={paint("line-strong")}
+            strokeDasharray="1.5 3"
+          />
+          <Label x={clamp(r.x, 28, width - 28)} y={2} anchor="middle">
+            {r.label}
+          </Label>
+        </g>
+      ))}
+      <g transform={`translate(0 ${head})`}>
       {marks.map((m) => (
         <path key={m.at} d={`M${f1(layout.x(m.at))} ${height}v5`} stroke={paint("line-strong")} />
       ))}
@@ -125,6 +149,7 @@ export function SmallYear({
             {m.text}
           </Label>
         ))}
+      </g>
     </Surface>
   );
 }

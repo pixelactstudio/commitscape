@@ -20,6 +20,8 @@ export type Work = {
   items: WorkItem[];
   scope: "public" | "self";
   shared: string | null;
+  /** Set on a shared one whose maker left the reviews they gave off it. */
+  noReviews?: boolean;
   capped: WorkCapped;
   at: number;
 };
@@ -122,7 +124,7 @@ export function workTotals(items: WorkItem[]) {
     commits: items.filter((i) => i.kind === "commit").length,
     additions: prs.reduce((n, i) => n + (i.additions ?? 0), 0),
     deletions: prs.reduce((n, i) => n + (i.deletions ?? 0), 0),
-    repositories: new Set(items.map((i) => i.repo)).size,
+    repositories: new Set(items.flatMap((i) => (i.repo === "" ? [] : [i.repo]))).size,
   };
 }
 
@@ -302,6 +304,28 @@ export function inFilter(item: { repo: string }, filter: string | null): boolean
   return f.includes("/") ? repo === f : repo.startsWith(`${f}/`);
 }
 
+/** What was chosen to be on a Proof of Work: repositories left out, commits left out, and whether private work is left out or only counted. */
+export type WorkChoice = {
+  off?: readonly string[];
+  prsOnly?: boolean;
+  show?: "hidden" | "counts";
+};
+
+/** A Proof of Work with only what was chosen; counted private work keeps its day and size, never a name or a title. */
+export function chosenWork(work: Work, choice: WorkChoice): Work {
+  const off = new Set((choice.off ?? []).map((r) => r.toLowerCase()));
+  return {
+    ...work,
+    items: work.items.flatMap((i) => {
+      if (off.has(i.repo.toLowerCase()) || (choice.prsOnly && i.kind !== "pr")) return [];
+      if (!i.private || choice.show === undefined) return [i];
+      return choice.show === "counts"
+        ? [{ ...i, repo: "", title: "", url: "", number: null, sha: null }]
+        : [];
+    }),
+  };
+}
+
 /** A period as words: "1 September to 30 September 2026". */
 export function periodWords(from: string, to: string): string {
   const a = new Date(`${from}T00:00:00Z`);
@@ -344,8 +368,14 @@ const NOTABLE = 8;
 
 /** A Proof of Work as Markdown, for a client or a self-review: a summary first, then the notable work by kind, then every item by month. */
 export function workMarkdown(work: Work, site: string): string {
-  const s = workSummary(work.items);
-  const t = s.totals;
+  const named = work.items.filter((i) => i.repo !== "");
+  const counted = work.items.length - named.length;
+  const s = workSummary(named);
+  const t = workTotals(work.items);
+  const uncounted =
+    counted > 0
+      ? `${n(counted, "piece of work", "pieces of work")} in private repositories ${counted === 1 ? "is" : "are"} counted and not named.`
+      : "";
   const lead = leadingKinds(s);
   const where = work.filter ? `Only in ${work.filter}` : "Everywhere on GitHub";
   const lines = [
@@ -370,6 +400,7 @@ export function workMarkdown(work: Work, site: string): string {
     "|---:|---:|---:|---:|---:|",
     `| ${t.prs.toLocaleString("en-US")} | ${t.commits.toLocaleString("en-US")} | ${signed(t.additions, t.deletions)} | ${t.repositories} | ${s.activeDays} |`,
     "",
+    ...(uncounted ? [uncounted, ""] : []),
     "## Kind of work",
     "",
     "| Kind | Items | Share |",
@@ -401,7 +432,7 @@ export function workMarkdown(work: Work, site: string): string {
   }
   lines.push("## By kind of work", "");
   for (const k of s.kinds) {
-    const { shown, total } = notable(work.items, k.kind, LOW.has(k.kind) ? 3 : NOTABLE);
+    const { shown, total } = notable(named, k.kind, LOW.has(k.kind) ? 3 : NOTABLE);
     lines.push(
       `### ${k.label} (${total.toLocaleString("en-US")})`,
       "",
@@ -412,7 +443,7 @@ export function workMarkdown(work: Work, site: string): string {
     lines.push("");
   }
   lines.push("## Appendix: everything, by month", "");
-  for (const m of groupWork(work.items)) {
+  for (const m of groupWork(named)) {
     lines.push(`### ${monthName(m.month)}`, "");
     for (const r of m.repositories) {
       lines.push(

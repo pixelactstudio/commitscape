@@ -97,6 +97,7 @@ const base: VersusViewProps = { v, you: "a", span: "1y", now: NOW, together: TOG
 
 const framed = (node: ReactNode) => (
   <PersonFrame
+    phoneActions
     title="Versus"
     actions={
       <>

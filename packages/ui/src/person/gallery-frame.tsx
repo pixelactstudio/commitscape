@@ -29,6 +29,7 @@ export function PersonFrame({
   actions,
   looking,
   visitor = false,
+  phoneActions = false,
   children,
 }: {
   title: string;
@@ -36,6 +37,7 @@ export function PersonFrame({
   actions?: ReactNode;
   looking?: string;
   visitor?: boolean;
+  phoneActions?: boolean;
   children: ReactNode;
 }) {
   const current = (label: string) => label === page;
@@ -106,7 +108,7 @@ export function PersonFrame({
   };
   return (
     <Frame nav={nav}>
-      <PageBar title={title} actions={actions} />
+      <PageBar title={title} actions={actions} phoneActions={phoneActions} />
       <div className="mx-auto flex w-full max-w-sheet flex-1 flex-col">{children}</div>
     </Frame>
   );

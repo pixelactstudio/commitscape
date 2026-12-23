@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
+import { chosenWork } from "@commitscape/data";
 import { auth } from "#/server/auth";
 import { db } from "#/server/context";
 import { SiteError } from "#/server/http";
@@ -50,12 +51,15 @@ async function me() {
   return { userId: s.user.id, login: await loginFor(getRequest(), s.user.id) };
 }
 
-/** Keeps the signed-in person's Proof of Work as a link, with only the private repositories they chose. */
+/** Keeps the signed-in person's Proof of Work as a link, holding only what they chose to have on it. */
 export const shareMyWork = createServerFn({ method: "POST" })
   .validator(
     ask.extend({
       privateRepos: z.array(z.string().max(140)).max(200),
       counts: z.boolean().optional(),
+      off: z.array(z.string().max(140)).max(200).optional(),
+      prsOnly: z.boolean().optional(),
+      reviews: z.boolean().optional(),
     }),
   )
   .handler(async ({ data }) => {
@@ -63,13 +67,33 @@ export const shareMyWork = createServerFn({ method: "POST" })
     if (who.login?.toLowerCase() !== data.login.toLowerCase())
       throw new SiteError(403, "Only the person themselves can share their Proof of Work.");
     const work = await workOf(profileDeps(), profileViewer(getRequest()), data.login, data);
-    return { id: await shareWork(db(), who.userId, work, data.privateRepos, data.counts ?? false) };
+    const chosen = chosenWork(work, { off: data.off, prsOnly: data.prsOnly });
+    return {
+      id: await shareWork(
+        db(),
+        who.userId,
+        data.reviews === false ? { ...chosen, noReviews: true } : chosen,
+        data.privateRepos,
+        data.counts ?? false,
+      ),
+    };
   });
 
 /** A shared Proof of Work. */
 export const getSharedWork = createServerFn({ method: "GET" })
   .validator(z.object({ id: z.string().min(1).max(40) }))
   .handler(({ data }) => sharedWork(db(), data.id));
+
+/** What the repositories read here add to a shared Proof of Work, as the reader may see it. */
+export const getSharedWorkMore = createServerFn({ method: "GET" })
+  .validator(z.object({ id: z.string().min(1).max(40) }))
+  .handler(async ({ data }) => {
+    const work = await sharedWork(db(), data.id);
+    return workMoreOf(profileDeps(), profileViewer(getRequest()), {
+      ...work,
+      items: work.items.filter((i) => i.repo !== ""),
+    });
+  });
 
 /** Deletes a shared Proof of Work. */
 export const deleteSharedWork = createServerFn({ method: "POST" })

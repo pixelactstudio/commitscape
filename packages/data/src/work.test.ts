@@ -5,6 +5,7 @@ import {
   kindOf,
   periodDates,
   periodWords,
+  chosenWork,
   workMarkdown,
   workSummary,
   workTotals,
@@ -147,4 +148,37 @@ test("as Markdown: a summary, the notable work by kind, then everything by month
     "- [#7 Add \\*thrust\\*](https://x/acme/rocket/2026-09-02), merged 2026-09-02, +10 −2",
   );
   expect(md).toContain("https://commitscape.example/u/alice/work");
+});
+
+test("what is chosen is all that is on it, and counted private work keeps no name or title", () => {
+  const work: Work = {
+    login: "alice",
+    name: "Alice",
+    from: "2026-09-01",
+    to: "2026-09-30",
+    filter: null,
+    items: [
+      item("pr", "acme/rocket", "2026-09-02", { title: "Add thrust" }),
+      item("commit", "acme/rocket", "2026-09-03", { title: "Tidy" }),
+      item("pr", "acme/secret", "2026-09-04", { title: "Hidden thing", private: true }),
+      item("pr", "acme/left", "2026-09-05", { title: "Left out" }),
+    ],
+    scope: "self",
+    shared: null,
+    capped: { prDays: [], repositoryDays: [] },
+    at: 0,
+  };
+  const chosen = chosenWork(work, { off: ["Acme/Left"], prsOnly: true, show: "counts" });
+  expect(chosen.items.map((i) => [i.repo, i.title])).toEqual([
+    ["acme/rocket", "Add thrust"],
+    ["", ""],
+  ]);
+  expect(chosenWork(work, { show: "hidden" }).items.map((i) => i.repo)).not.toContain(
+    "acme/secret",
+  );
+  expect(workTotals(chosen.items).repositories).toBe(1);
+  const md = workMarkdown(chosen, "https://commitscape.example");
+  expect(md).toContain("1 piece of work in private repositories is counted and not named.");
+  expect(md).not.toContain("secret");
+  expect(md).not.toContain("Hidden thing");
 });

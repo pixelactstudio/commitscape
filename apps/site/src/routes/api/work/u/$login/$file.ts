@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { chosenWork } from "@commitscape/data";
 import { answer } from "#/server/http";
 import { serveWork } from "#/server/serve-work";
 import { profileDeps, profileViewer } from "#/server/viewer";
@@ -15,7 +16,15 @@ export const Route = createFileRoute("/api/work/u/$login/$file")({
             to: q.get("to") ?? "",
             filter: q.get("filter"),
           });
-          return serveWork(work, params.file);
+          const show = q.get("show");
+          return serveWork(
+            chosenWork(work, {
+              off: q.get("off")?.split(","),
+              prsOnly: q.get("prs") === "only",
+              show: show === "counts" || show === "hidden" ? show : undefined,
+            }),
+            params.file,
+          );
         }),
     },
   },

@@ -1,21 +1,17 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { Download, FileText, Link2 } from "lucide-react";
-import { PRODUCT } from "@commitscape/data";
-import { Button, Section, SectionState } from "@commitscape/ui/sheet";
-import { YouSpace } from "#/components/YouSpace";
-import { WorkDoc } from "#/components/you/WorkDoc";
-import { sharedWorkQuery } from "#/lib/queries";
-import { useToast } from "#/lib/toast";
+import { cappedWords, PRODUCT } from "@commitscape/data";
+import { SharedProofPage } from "@commitscape/ui/person";
+import { Button } from "@commitscape/ui/ds";
+import { sharedWorkMoreQuery, sharedWorkQuery } from "#/lib/queries";
 
 export const Route = createFileRoute("/u/$login_/work_/$id")({
-  staticData: { frame: "you" },
+  staticData: { frame: "bare" },
   loader: async ({ params, context }) => {
     try {
-      return {
-        work: await context.queryClient.ensureQueryData(sharedWorkQuery(params.id)),
-        origin: context.origin ?? "",
-      };
+      const work = await context.queryClient.ensureQueryData(sharedWorkQuery(params.id));
+      void context.queryClient.prefetchQuery(sharedWorkMoreQuery(params.id));
+      return { work };
     } catch (e) {
       if (e instanceof Error && e.message.startsWith("There is no shared Proof of Work"))
         throw notFound();
@@ -39,66 +35,35 @@ export const Route = createFileRoute("/u/$login_/work_/$id")({
 function Gone() {
   const { login } = Route.useParams();
   return (
-    <YouSpace title="Proof of Work">
-      <Section last>
-        <SectionState
-          title="This link opens nothing"
-          text="Its Proof of Work was deleted by the person who shared it, or never made."
-          action={{ label: `@${login}’s Profile`, href: `/u/${login}` }}
-          minHeight={360}
-        />
-      </Section>
-    </YouSpace>
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-surface-canvas px-4 text-center">
+      <div className="flex max-w-105 flex-col gap-1">
+        <h1 className="type-title-28 text-balance text-primary">This link opens nothing</h1>
+        <p className="type-body-14 text-pretty text-secondary">
+          Its Proof of Work was deleted by the person who shared it, or never made.
+        </p>
+      </div>
+      <Button href={`/u/${login}`}>{`@${login}’s Profile`}</Button>
+    </div>
   );
 }
 
-const LONG = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-  timeZone: "UTC",
-});
-
 function SharedProof() {
   const { id } = Route.useParams();
-  const { origin } = Route.useLoaderData();
   const { data: work } = useSuspenseQuery(sharedWorkQuery(id));
-  const toast = useToast();
-  const name = work.name ?? work.login;
+  const { data: more } = useSuspenseQuery(sharedWorkMoreQuery(id));
   return (
-    <YouSpace
-      title="Proof of Work"
-      actions={
-        <>
-          <Button icon={Download} href={`/api/work/s/${id}/proof.md`}>
-            Markdown
-          </Button>
-          <Button icon={FileText} href={`/api/work/s/${id}/proof.pdf`}>
-            PDF
-          </Button>
-          <Button
-            variant="primary"
-            icon={Link2}
-            onClick={() =>
-              void navigator.clipboard
-                ?.writeText(`${origin}/u/${work.login}/work/${id}`)
-                .then(() => toast("Link copied"))
-            }
-          >
-            Copy link
-          </Button>
-        </>
-      }
-    >
-      <Section last>
-        <div className="flex min-w-0 flex-1 flex-col lg:max-w-[720px]">
-          <WorkDoc
-            work={work}
-            name={name}
-            eyebrow={`Proof of Work, kept on ${LONG.format(new Date(work.at * 1000))}`}
-          />
-        </div>
-      </Section>
-    </YouSpace>
+    <SharedProofPage
+      login={work.login}
+      name={work.name ?? work.login}
+      from={work.from}
+      to={work.to}
+      at={work.at}
+      items={work.items}
+      more={more}
+      reviews={work.noReviews !== true}
+      capped={cappedWords(work.capped)}
+      pdf={`/api/work/s/${id}/proof.pdf`}
+      markdown={`/api/work/s/${id}/proof.md`}
+    />
   );
 }
