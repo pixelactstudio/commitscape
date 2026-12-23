@@ -274,7 +274,6 @@ function Shell({
             weeks={history ? weeksOf(history, meta.anchor) : undefined}
             onSearch={() => setPalette(true)}
             help={help}
-            wide={wide}
             {...(file
               ? { bar: <FileBar path={file} route={route} go={go} />, page: nameOf(file) }
               : {})}
@@ -310,7 +309,7 @@ function Shell({
                   )}
                 </Suspense>
                 {route.screen !== "people" && extras?.[route.screen] && (
-                  <div className="mx-auto flex w-full max-w-sheet flex-col pb-8">
+                  <div className="flex w-full flex-col pb-8">
                     {extras[route.screen]}
                   </div>
                 )}
@@ -436,7 +435,6 @@ export function Workspace({
   weeks,
   onSearch,
   help = false,
-  wide = false,
   bar,
   page,
   children,
@@ -448,7 +446,6 @@ export function Workspace({
   weeks?: readonly number[] | null;
   onSearch?: () => void;
   help?: boolean;
-  wide?: boolean;
   /** A page bar of the screen's own, in place of the screen's name and actions. */
   bar?: ReactNode;
   /** What the phone's bar names the page. */
@@ -521,11 +518,7 @@ export function Workspace({
           }
         />
       )}
-      <div
-        className={
-          wide ? "flex w-full flex-1 flex-col" : "mx-auto flex w-full max-w-sheet flex-1 flex-col"
-        }
-      >
+      <div className="flex w-full flex-1 flex-col">
         <PageBarContext value={slotsOfBar}>{children}</PageBarContext>
       </div>
     </Frame>
