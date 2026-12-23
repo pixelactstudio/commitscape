@@ -5,7 +5,7 @@ import { TERRAIN } from "./words";
 /** Every Report screen, one entry each, in the sidebar's order: its title, its group there, whether it needs the Site's git data or reads no Window, whether the sidebar leaves it out, and the Window it opens on when none is chosen. Its view, icon and skeleton go in `screens/registry.tsx`. */
 export const SCREEN_LIST = [
   { screen: "overview", title: "Overview", group: "Story" },
-  { screen: "universe", title: TERRAIN, group: "Story", unwindowed: true },
+  { screen: "universe", title: TERRAIN, group: "Story", opens: "1y" },
   { screen: "people", title: "People", group: "Story" },
   { screen: "activity", title: "Activity", group: "Story" },
   { screen: "pulls", title: "Pull requests", group: "Work", git: true },
