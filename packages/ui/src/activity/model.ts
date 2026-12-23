@@ -230,10 +230,12 @@ export type KindRow = {
   share: number;
   commits: number;
   months: number[];
+  /** The most in one period: the height of the row's tallest bar. */
+  peak: number;
   listKind: number | null;
 };
 
-export type Kinds = { title: string; note: string; rows: KindRow[]; most: number };
+export type Kinds = { title: string; note: string; rows: KindRow[] };
 
 const NAMED = 4;
 
@@ -267,6 +269,7 @@ export function kindsOf(series: Series): Kinds {
       name,
       listKind,
       months,
+      peak: Math.max(1, ...months),
       commits,
       share: total ? Math.round((commits * 100) / total) : 0,
     };
@@ -301,9 +304,8 @@ export function kindsOf(series: Series): Kinds {
         : `${nameAt(a)} outnumber ${lower(nameAt(b))}`;
   return {
     title,
-    note: `${range}, told from the message first and then from the files.`,
+    note: `${range}, told from the message first and then from the files. Each kind has a scale of its own.`,
     rows,
-    most: Math.max(1, ...rows.flatMap((r) => r.months)),
   };
 }
 

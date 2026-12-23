@@ -65,14 +65,13 @@ test("kinds are ranked, the unnamed ones kept together", () => {
   const kinds = kindsOf(series());
   expect(kinds.title).toBe("Fixes outnumber features");
   expect(kinds.note).toBe(
-    "Commits a month, July to August, told from the message first and then from the files.",
+    "Commits a month, July to August, told from the message first and then from the files. Each kind has a scale of its own.",
   );
   expect(kinds.rows).toEqual([
-    { name: "Fixes", listKind: 1, months: [3, 3], commits: 6, share: 60 },
-    { name: "Features", listKind: 0, months: [1, 2], commits: 3, share: 30 },
-    { name: "Everything else", listKind: null, months: [0, 1], commits: 1, share: 10 },
+    { name: "Fixes", listKind: 1, months: [3, 3], peak: 3, commits: 6, share: 60 },
+    { name: "Features", listKind: 0, months: [1, 2], peak: 2, commits: 3, share: 30 },
+    { name: "Everything else", listKind: null, months: [0, 1], peak: 1, commits: 1, share: 10 },
   ]);
-  expect(kinds.most).toBe(3);
 });
 
 test("the week says how much falls in office hours", () => {

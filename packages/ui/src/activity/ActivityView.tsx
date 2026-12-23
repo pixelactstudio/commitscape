@@ -1,7 +1,7 @@
-import { useId } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ActivityDays, type ActivityDaysProps } from "../drawings/ActivityDays";
 import { Week, type WeekTarget } from "../drawings/Week";
-import { Choice, cx, PaneHeader, PhoneChoice, Pressable, ringInside } from "../ds";
+import { Choice, cx, PaneHeader, PhoneChoice, Pressable, Refreshing, ringInside } from "../ds";
 import { short } from "../format";
 import type { KindRow, Kinds, Lead, Show } from "./model";
 
@@ -26,6 +26,37 @@ export type ActivityViewProps = {
 
 const WORDS: Record<Show, string> = { lines: "Lines", commits: "Commits", people: "People" };
 
+const ROOM = 374;
+const ROOM_NARROW = 244;
+const GAP = 40;
+const GAP_MOST = 64;
+
+function useGap() {
+  const week = useRef<HTMLDivElement>(null);
+  const kinds = useRef<HTMLDivElement>(null);
+  const [gap, setGap] = useState(GAP);
+  useEffect(() => {
+    const own = week.current;
+    const other = kinds.current;
+    if (!own || !other || typeof ResizeObserver === "undefined") return;
+    const level = () => {
+      const side = window.matchMedia("(min-width: 1024px)").matches;
+      const extra = side
+        ? other.getBoundingClientRect().height -
+          (own.getBoundingClientRect().height - 6 * (gap - GAP))
+        : 0;
+      const next = GAP + Math.min(GAP_MOST - GAP, Math.max(0, Math.floor(extra / 6)));
+      setGap((was) => (was === next ? was : next));
+    };
+    level();
+    const watch = new ResizeObserver(level);
+    watch.observe(own);
+    watch.observe(other);
+    return () => watch.disconnect();
+  }, [gap]);
+  return { week, kinds, gap };
+}
+
 /** The Activity page: every day of the Window, the week's hours and the kinds of work. */
 export function ActivityView({
   lead,
@@ -48,6 +79,7 @@ export function ActivityView({
   const weekId = useId();
   const kindsId = useId();
   const options = shows.map((s) => ({ value: s, label: WORDS[s] }));
+  const { week: weekBox, kinds: kindsBox, gap } = useGap();
   const drawing = {
     added: lead.values,
     removed: lead.removed,
@@ -62,7 +94,7 @@ export function ActivityView({
     label: `${lead.title}. Press a day to see its commits.`,
   };
   return (
-    <div className={cx("flex flex-col", stale && "opacity-60")} aria-busy={stale || undefined}>
+    <Refreshing busy={stale} className="flex flex-col">
       <section
         aria-labelledby={leadId}
         className="flex flex-col gap-5 border-b border-line-default px-6 pt-7 pb-6 max-sm:gap-3.5 max-sm:px-4 max-sm:pt-4"
@@ -91,10 +123,10 @@ export function ActivityView({
           />
         </div>
         <div className="max-sm:hidden">
-          <ActivityDays {...drawing} narrow={false} />
+          <ActivityDays {...drawing} narrow={false} room={ROOM} />
         </div>
         <div className="sm:hidden">
-          <ActivityDays {...drawing} narrow width={358} />
+          <ActivityDays {...drawing} narrow width={358} room={ROOM_NARROW} />
         </div>
         {lead.removed && (
           <p aria-hidden className="flex gap-4 type-small-13 text-secondary">
@@ -110,10 +142,8 @@ export function ActivityView({
         )}
       </section>
       <div className="flex min-w-0 flex-col border-line-default max-lg:divide-y max-lg:divide-line-default lg:flex-row lg:divide-x lg:divide-line-default">
-        <section
-          aria-labelledby={weekId}
-          className="flex min-w-0 flex-1 flex-col gap-5 p-6 max-sm:p-4"
-        >
+        <section aria-labelledby={weekId} className="min-w-0 flex-1 p-6 max-sm:p-4">
+          <div ref={weekBox} className="flex flex-col gap-5">
           {weekTitle && week ? (
             <>
               <div className="max-sm:hidden">
@@ -135,6 +165,7 @@ export function ActivityView({
                     <Week
                       hours={week}
                       narrow={false}
+                      gap={gap}
                       onSelect={onWeek}
                       label="Commits by weekday and hour. Press an hour to see its commits."
                     />
@@ -156,31 +187,27 @@ export function ActivityView({
               The hours of the week could not be read.
             </p>
           )}
+          </div>
         </section>
-        <section
-          aria-labelledby={kindsId}
-          className="flex shrink-0 flex-col gap-4 p-6 max-sm:p-4 lg:w-[29rem]"
-        >
-          <PaneHeader id={kindsId} title={kinds.title} note={kinds.note} />
-          <ul className="flex flex-col max-sm:divide-y max-sm:divide-line-subtle">
-            {kinds.rows.map((r) => (
-              <li key={r.name}>
-                <KindLine
-                  row={r}
-                  most={kinds.most}
-                  href={r.listKind === null ? undefined : kindHref(r.listKind)}
-                />
-              </li>
-            ))}
-          </ul>
-          {sizes && <p className="type-small-13 text-secondary">{sizes}</p>}
+        <section aria-labelledby={kindsId} className="shrink-0 p-6 max-sm:p-4 lg:w-[29rem]">
+          <div ref={kindsBox} className="flex flex-col gap-4">
+            <PaneHeader id={kindsId} title={kinds.title} note={kinds.note} />
+            <ul className="flex flex-col max-sm:divide-y max-sm:divide-line-subtle">
+              {kinds.rows.map((r) => (
+                <li key={r.name}>
+                  <KindLine row={r} href={r.listKind === null ? undefined : kindHref(r.listKind)} />
+                </li>
+              ))}
+            </ul>
+            {sizes && <p className="type-small-13 text-secondary">{sizes}</p>}
+          </div>
         </section>
       </div>
-    </div>
+    </Refreshing>
   );
 }
 
-function KindLine({ row, most, href }: { row: KindRow; most: number; href: string | undefined }) {
+function KindLine({ row, href }: { row: KindRow; href: string | undefined }) {
   const body = (
     <>
       <span className="flex min-w-0 flex-1 flex-col">
@@ -197,7 +224,7 @@ function KindLine({ row, most, href }: { row: KindRow; most: number; href: strin
           <span
             key={i}
             className="max-w-4 min-w-px flex-1 bg-data-amount-4"
-            style={{ height: n ? `${Math.max(2, (n / most) * 44)}px` : 0 }}
+            style={{ height: n ? `${Math.max(2, (n / row.peak) * 44)}px` : 0 }}
           />
         ))}
       </span>

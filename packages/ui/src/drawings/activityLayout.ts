@@ -90,7 +90,15 @@ export function onLines<T extends { x: number; width: number }>(
 export function layoutActivity(
   added: readonly number[],
   removed: readonly number[] | undefined,
-  o: { width: number; up: number; from: number; to: number; axis?: number; depth?: number },
+  o: {
+    width: number;
+    up: number;
+    from: number;
+    to: number;
+    axis?: number;
+    depth?: number;
+    room?: number;
+  },
 ) {
   const span = Math.max(1, o.to - o.from);
   const axis = o.axis ?? AXIS;
@@ -103,19 +111,20 @@ export function layoutActivity(
   const step = gridStep(highest);
   const ceiling = axis === 0 ? Math.ceil(highest / step) * step : highest;
   const cutAt = highest * (o.depth ?? CUT);
-  const scale = o.up / ceiling;
-  const down = removed ? Math.min(cutAt, peak(fall)) * scale : 0;
-  const zero = o.up;
+  const below = removed ? Math.min(cutAt, peak(fall)) : 0;
+  const scale = o.room ? o.room / (ceiling + below) : o.up / ceiling;
+  const down = below * scale;
+  const zero = o.room ? ceiling * scale : o.up;
   const thin = Math.max(0.6, bar - (bar > 4 ? 1.4 : 0.7));
   let up = "";
   rise.forEach((v, i) => {
     if (v)
       up += `M${f1(x(o.from + i))} ${zero}V${f1(zero - Math.max(1, v * scale))}h${f1(thin)}V${zero}Z`;
   });
-  let below = "";
+  let under = "";
   fall.forEach((v, i) => {
     if (v)
-      below += `M${f1(x(o.from + i))} ${zero + 1}V${f1(zero + 1 + Math.min(down, Math.max(1, v * scale)))}h${f1(thin)}V${zero + 1}Z`;
+      under += `M${f1(x(o.from + i))} ${zero + 1}V${f1(zero + 1 + Math.min(down, Math.max(1, v * scale)))}h${f1(thin)}V${zero + 1}Z`;
   });
   const longest = fall.indexOf(peak(fall));
   const cut =
@@ -126,7 +135,7 @@ export function layoutActivity(
   for (let v = step; v <= ceiling * 1.05; v += step) grid.push(v);
   return {
     up,
-    below,
+    below: under,
     zero,
     down,
     scale,

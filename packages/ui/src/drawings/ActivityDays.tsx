@@ -26,6 +26,8 @@ export type ActivityDaysProps = {
   combine?: "sum" | "max";
   /** The height of the largest day added. */
   up?: number;
+  /** The whole height of the plot, above the line and below it, the same whatever is shown. */
+  room?: number;
   /** The phone's drawing: fewer, wider bars and no rows of releases and people. Under 560 wide by itself. */
   narrow?: boolean;
   active?: number | null;
@@ -56,6 +58,7 @@ export function ActivityDays({
   plural,
   combine = "sum",
   up,
+  room,
   narrow: narrowProp,
   active,
   onHover,
@@ -93,8 +96,9 @@ export function ActivityDays({
         to: bins.added.length,
         axis,
         depth: narrow ? 0.85 : undefined,
+        ...(room === undefined ? {} : { room }),
       }),
-    [bins, width, rise, axis, narrow],
+    [bins, width, rise, axis, narrow, room],
   );
   const { zero, down, scale, plot, cut, bar } = layout;
   const xDay = (day: number) => layout.x((day - shownFrom) / step);
