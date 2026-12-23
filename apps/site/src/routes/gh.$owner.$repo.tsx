@@ -49,7 +49,6 @@ import {
   warmCommits,
   Workspace,
   type Route as Where,
-  type Search,
   type BuildState,
   type WorkspaceSlots,
 } from "@commitscape/ui";
@@ -88,7 +87,9 @@ import { closeRepositories } from "#/lib/repositories";
 import { ShareCopy } from "#/components/ShareCopy";
 
 /** A Report's search, with the old name the reader came by when the repository has another one now; the next step in the Report leaves it behind. */
-function withOldName(search: Record<string, unknown>): Search & { was?: string } {
+function withOldName(
+  search: Record<string, unknown>,
+): ReturnType<typeof toSearch> & { was?: string } {
   const was = typeof search.was === "string" && parseGitHub(search.was) ? search.was : null;
   return { ...toSearch(search), ...(was ? { was } : {}) };
 }
