@@ -184,7 +184,9 @@ function PhoneWho({
       ) : (
         <span className="truncate">{lines ? "Nobody in this time" : ""}</span>
       )}
-      {hot && <span className="min-w-0 shrink-[999] truncate type-small-13 text-watch">Hotspot</span>}
+      {hot && (
+        <span className="min-w-0 shrink-[999] truncate type-small-13 text-watch">Hotspot</span>
+      )}
     </span>
   );
 }
