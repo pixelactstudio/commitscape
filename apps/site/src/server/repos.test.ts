@@ -426,7 +426,7 @@ describe("what asking GitHub costs", () => {
       github: { api: "http://github.test", token: "site", fetcher: gh.fetcher },
     });
     const row = await known(deps, "acme", "secret", "1.1.1.1", reading("ghu_member"));
-    expect(row).toMatchObject({ status: "not_found", isPrivate: false, facts: null });
+    expect(row).toMatchObject({ status: "not_found", isPrivate: true, facts: null });
     expect(await deps.db.select().from(schema.githubCache)).toEqual([]);
   });
 
