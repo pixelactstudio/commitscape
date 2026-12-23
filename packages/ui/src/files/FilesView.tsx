@@ -145,7 +145,8 @@ const TAIL = 10;
 
 /** A name that keeps its end when it is cut, which is what tells two long names apart. */
 function LongName({ name }: { name: string }) {
-  const at = name.length > TAIL * 2 ? name.length - TAIL : name.length;
+  const dot = name.lastIndexOf(".");
+  const at = name.length > TAIL * 2 ? name.length - TAIL : dot > 0 ? dot : name.length;
   return (
     <>
       <span className="truncate">{name.slice(0, at)}</span>
