@@ -380,7 +380,9 @@ test("Terrain waits while the first Build reads the whole history, then draws it
     .toMatch(/-quick\.pack$/);
   await page.goto("/gh/acme/slow?screen=universe");
   await expect(
-    page.getByRole("status").filter({ hasText: "Terrain is drawn once the whole history is read." }),
+    page
+      .getByRole("status")
+      .filter({ hasText: "Terrain is drawn once the whole history is read." }),
   ).toBeVisible({ timeout: 30_000 });
   expect(await packOf("acme/slow")).toMatch(/-quick\.pack$/);
   await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
