@@ -201,16 +201,25 @@ function Hill({
   max,
   per,
   name,
+  big,
 }: {
   counts: number[] | null;
   yours: number[] | null;
   max: number;
   per: HillPer;
   name: string;
+  big: boolean;
 }) {
   return (
     <span role="gridcell" className="w-40 @max-4xl:w-26 @max-2xl:w-22">
-      {counts && counts.some((c) => c > 0) ? (
+      {big && !counts?.some((c) => c > 0) ? (
+        <span
+          title={`Only ${BIG_COMMITS} touched it`}
+          className="block truncate type-small-13 text-tertiary"
+        >
+          Only big commits
+        </span>
+      ) : counts && counts.some((c) => c > 0) ? (
         <SmallHill
           days={counts}
           mine={yours ?? undefined}
@@ -311,7 +320,14 @@ function FindRow({
       >
         {row.commits === null ? "–" : num(row.commits)}
       </span>
-      <Hill counts={row.counts} yours={null} max={p.max} per={p.per} name={name} />
+      <Hill
+        counts={row.counts}
+        yours={null}
+        max={p.max}
+        per={p.per}
+        name={name}
+        big={onlyBigCommits(row.commits, row.last, p.since)}
+      />
       <span
         role="gridcell"
         className="w-32 type-small-13 whitespace-nowrap text-secondary @max-5xl:hidden"
@@ -663,6 +679,7 @@ export function FilesView(p: FilesViewProps) {
                       max={max}
                       per={p.per}
                       name={row.name}
+                      big={onlyBigCommits(row.commits, row.last, p.since)}
                     />
                     <span
                       role="gridcell"
