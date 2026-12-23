@@ -1,11 +1,18 @@
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import { chromium, type Page } from "@playwright/test";
 
 const ORIGIN = "http://landing.test";
 const dist = fileURLToPath(new URL("../dist/", import.meta.url));
 const out = fileURLToPath(new URL("../shots/", import.meta.url));
+
+for (const name of (await readdir(dist, { recursive: true })).sort()) {
+  if (!/\.(html|css|js|svg)$/.test(name) || !(await stat(join(dist, name))).isFile()) continue;
+  const bytes = await readFile(join(dist, name));
+  console.log(`size ${name}: ${bytes.length} bytes, ${gzipSync(bytes).length} gzipped`);
+}
 
 const browser = await chromium.launch();
 const errors: string[] = [];
