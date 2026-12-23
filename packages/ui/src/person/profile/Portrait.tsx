@@ -188,13 +188,17 @@ export function TwelveFacts({
 }
 
 /** What every other person's page says, whatever they have. */
-export function PublicOnly() {
+export function PublicOnly({
+  words = "Public work only. It says the same on every profile.",
+}: {
+  words?: string;
+}) {
   return (
     <p className="flex items-start gap-2 type-small-13 text-tertiary">
       <span className="flex h-4.5 items-center max-sm:h-5">
         <Globe01 size={14} className="shrink-0" aria-hidden />
       </span>
-      Public work only. It says the same on every profile.
+      {words}
     </p>
   );
 }

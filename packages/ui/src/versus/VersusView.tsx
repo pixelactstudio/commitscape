@@ -36,6 +36,8 @@ export type VersusViewProps = {
   reading?: boolean;
   failed?: boolean;
   onRetry?: () => void;
+  /** Said under the drawing on every width, in place of whose work this is: a Copy names its day. */
+  footnote?: string;
 };
 
 function SubLine({ person, you }: { person: VersusPerson; you: boolean }) {
@@ -419,6 +421,7 @@ export function VersusView({
   reading,
   failed,
   onRetry,
+  footnote,
 }: VersusViewProps) {
   const { a, b } = v.people;
   const today = Math.floor(now / SECONDS_A_DAY);
@@ -457,9 +460,15 @@ export function VersusView({
         <div className="sm:hidden">
           <BackToBack {...sides} start={start} label={label} height={420} gap={44} width={358} />
         </div>
-        <p className="flex items-center justify-center gap-2 type-small-13 text-tertiary max-sm:hidden">
-          <Globe01 size={14} aria-hidden />
-          {`Public work of both, as anybody else would see it.${span === "all" ? " The drawing is the last 12 months." : ""}`}
+        <p
+          className={cx(
+            "flex items-center justify-center gap-2 type-small-13 text-tertiary",
+            !footnote && "max-sm:hidden",
+          )}
+        >
+          <Globe01 size={14} className="shrink-0" aria-hidden />
+          {footnote ??
+            `Public work of both, as anybody else would see it.${span === "all" ? " The drawing is the last 12 months." : ""}`}
         </p>
       </div>
       <div className="p-6 pb-2 max-sm:p-4">
