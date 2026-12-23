@@ -5,7 +5,9 @@ import { sql } from "./accounts";
 
 const shots = resolve(import.meta.dirname, "../screens/terrain");
 
-const REPOS = (process.env.SCREENS_REPOS ?? "acme/ownership|alpha/f.txt")
+const REPOS = [process.env.SCREENS_REPOS ?? "acme/ownership|alpha/f.txt", process.env.TERRAIN_REPOS]
+  .filter(Boolean)
+  .join(",")
   .split(",")
   .map((entry) => {
     const [id = "", file = "README.md"] = entry.split("|");
@@ -13,6 +15,7 @@ const REPOS = (process.env.SCREENS_REPOS ?? "acme/ownership|alpha/f.txt")
   });
 
 const BUSY = '[class*="-skeleton"], [aria-busy="true"]';
+const CAM = "[data-terrain] [data-cam]";
 
 test.skip(process.env.SCREENS !== "1", "the Terrain is shot only with SCREENS=1");
 test.use({
@@ -44,11 +47,44 @@ async function settled(page: Page): Promise<void> {
 
 async function shoot(page: Page, name: string): Promise<void> {
   await page.waitForTimeout(1_800);
-  await page.screenshot({ path: join(shots, `${name}.png`) });
+  await page.screenshot({ path: join(shots, `${name}.png`), timeout: 60_000 });
 }
 
 async function land(page: Page): Promise<"3d" | "still"> {
   return (await page.locator("[data-terrain] canvas").count()) > 0 ? "3d" : "still";
+}
+
+async function brightness(page: Page): Promise<number> {
+  const box = await page.locator("[data-terrain] canvas").boundingBox();
+  if (!box) return -1;
+  const png = await page.screenshot({ clip: box, timeout: 60_000 });
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const g = canvas.getContext("2d");
+    if (!g) return -1;
+    g.drawImage(image, 0, 0);
+    const px = g.getImageData(0, 0, canvas.width, canvas.height).data;
+    let sum = 0;
+    for (let i = 0; i < px.length; i += 4)
+      sum += (px[i] ?? 0) * 0.3 + (px[i + 1] ?? 0) * 0.59 + (px[i + 2] ?? 0) * 0.11;
+    return sum / (px.length / 4) / 255;
+  }, png.toString("base64"));
+}
+
+const camOf = async (page: Page) => (await page.locator(CAM).getAttribute("data-cam")) ?? "";
+const distOf = (cam: string) => Number(cam.split(" ")[2] ?? 0);
+
+async function findFile(page: Page, file: string): Promise<void> {
+  const find = page.getByRole("combobox", { name: "Find a file or folder" });
+  await find.fill(file.split("/").pop() ?? file);
+  await expect(page.getByRole("option").first()).toBeVisible();
+  await find.press("Enter");
+  await expect(page).toHaveURL(/[?&]path=/, { timeout: 20_000 });
 }
 
 for (const repo of REPOS) {
@@ -57,18 +93,37 @@ for (const repo of REPOS) {
     mkdirSync(shots, { recursive: true });
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
+    await sql("DELETE FROM rate_limits WHERE key LIKE 'build:%' OR key LIKE 'org:%'");
     await page.goto(`/gh/${repo.id}`);
     await built(repo.id);
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
     await page.goto(`/gh/${repo.id}?screen=universe`);
     await settled(page);
     await expect(page.locator("[data-terrain]")).toBeVisible();
-    console.log(`${repo.name}: the land is drawn in ${await land(page)}`);
+    const drawn = await land(page);
+    console.log(`${repo.name}: the land is drawn in ${drawn}`);
     await shoot(page, `${repo.name}-far-light`);
 
-    await page.emulateMedia({ colorScheme: "dark" });
-    await shoot(page, `${repo.name}-far-dark`);
-    await page.emulateMedia({ colorScheme: "light" });
+    if (drawn === "3d") {
+      const light = await brightness(page);
+      await page.emulateMedia({ colorScheme: "dark" });
+      await expect
+        .poll(() => brightness(page), { timeout: 60_000, intervals: [1_000] })
+        .toBeLessThan(light * 0.6);
+      await shoot(page, `${repo.name}-far-dark`);
+      await page.emulateMedia({ colorScheme: "light" });
+      await expect
+        .poll(async () => Math.abs((await brightness(page)) - light), {
+          timeout: 60_000,
+          intervals: [1_000],
+        })
+        .toBeLessThan(0.04);
+      console.log(`${repo.name}: light ${light.toFixed(3)}, back to light after dark`);
+    } else {
+      await page.emulateMedia({ colorScheme: "dark" });
+      await shoot(page, `${repo.name}-far-dark`);
+      await page.emulateMedia({ colorScheme: "light" });
+    }
 
     for (const [tab, slug] of [
       ["Main owner", "owner"],
@@ -80,11 +135,7 @@ for (const repo of REPOS) {
     }
     await page.getByRole("button", { name: "Changes", exact: true }).click();
 
-    const name = repo.file.split("/").pop() ?? repo.file;
-    const find = page.getByRole("combobox", { name: "Find a file or folder" });
-    await find.fill(name);
-    await expect(page.getByRole("option").first()).toBeVisible();
-    await find.press("Enter");
+    await findFile(page, repo.file);
     await expect(page.getByRole("complementary", { name: "Chosen" })).toBeVisible({
       timeout: 20_000,
     });
@@ -106,10 +157,54 @@ for (const repo of REPOS) {
 
     await page.getByRole("button", { name: "Replay" }).click();
     await page.waitForTimeout(2_600);
-    await page.screenshot({ path: join(shots, `${repo.name}-replay.png`) });
+    await page.screenshot({ path: join(shots, `${repo.name}-replay.png`), timeout: 60_000 });
     const pause = page.getByRole("button", { name: "Pause" });
-    if (await pause.isVisible()) await pause.click();
+    if (await pause.isVisible()) await pause.click({ timeout: 10_000 }).catch(() => undefined);
 
+    if (drawn === "3d") {
+      await page.evaluate(() => {
+        const canvas = document.querySelector("[data-terrain] canvas");
+        if (!(canvas instanceof HTMLCanvasElement)) return;
+        const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+        gl?.getExtension("WEBGL_lose_context")?.loseContext();
+      });
+      await expect(page.locator("[data-terrain] canvas")).toHaveCount(0, { timeout: 20_000 });
+      await expect(page.getByRole("img", { name: /as land/ })).toBeVisible({ timeout: 20_000 });
+      await expect(page.locator("[data-terrain] canvas")).toHaveCount(1, { timeout: 30_000 });
+      await settled(page);
+      await shoot(page, `${repo.name}-after-lost-context`);
+    }
+
+    await findFile(page, repo.file);
+    await expect(page.getByRole("complementary", { name: "Chosen" })).toBeVisible({
+      timeout: 20_000,
+    });
+    await stage.focus();
+    await stage.press("Enter");
+    await expect(page).toHaveURL(/[?&]screen=code/, { timeout: 20_000 });
+    expect(new URL(page.url()).searchParams.get("code")).toBe(repo.file);
+
+    expect(errors).toEqual([]);
+  });
+
+  test(`${repo.name} terrain with reduced motion`, async ({ page }) => {
+    test.setTimeout(15 * 60_000);
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+    await page.goto(`/gh/${repo.id}`);
+    await built(repo.id);
+    await page.goto(`/gh/${repo.id}?screen=universe`);
+    await settled(page);
+    if ((await land(page)) === "3d") {
+      const before = await camOf(page);
+      await findFile(page, repo.file);
+      await expect.poll(() => camOf(page), { timeout: 60_000, intervals: [250] }).not.toBe(before);
+      const first = await camOf(page);
+      await page.waitForTimeout(3_000);
+      expect(await camOf(page)).toBe(first);
+      await shoot(page, `${repo.name}-file-calm`);
+    }
     expect(errors).toEqual([]);
   });
 
@@ -124,9 +219,51 @@ for (const repo of REPOS) {
     await page.emulateMedia({ colorScheme: "dark" });
     await shoot(page, `${repo.name}-phone-dark`);
     await page.emulateMedia({ colorScheme: "light" });
-    const island = page.locator("[data-terrain] button[tabindex='-1']").first();
+    if ((await land(page)) === "3d") {
+      const box = await page.locator("[data-terrain] canvas").boundingBox();
+      if (!box) throw new Error("the land has no box");
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      const touch = await page.context().newCDPSession(page);
+      await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
+      const fingers = (spread: number) => [
+        { x: x - spread, y, id: 1 },
+        { x: x + spread, y, id: 2 },
+      ];
+      const far = distOf(await camOf(page));
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: fingers(30),
+      });
+      for (const spread of [45, 60, 75, 90, 105])
+        await touch.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: fingers(spread),
+        });
+      await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await expect
+        .poll(async () => distOf(await camOf(page)), { timeout: 60_000, intervals: [500] })
+        .toBeLessThan(far * 0.8);
+      const pinched = await camOf(page);
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x, y, id: 3 }],
+      });
+      for (const step of [20, 40, 60, 80])
+        await touch.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: [{ x: x + step, y: y + step / 2, id: 3 }],
+        });
+      await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await expect.poll(() => camOf(page), { timeout: 60_000, intervals: [500] }).not.toBe(pinched);
+      await shoot(page, `${repo.name}-phone-touched`);
+      await page.goto(`/gh/${repo.id}?screen=universe`);
+      await settled(page);
+    }
+    const island = page.locator("[data-terrain] button[tabindex='-1']:visible").first();
     if (await island.count()) {
-      await island.click();
+      await island.click({ timeout: 30_000 });
+      await expect(page).toHaveURL(/[?&]folder=/, { timeout: 20_000 });
       await shoot(page, `${repo.name}-phone-island`);
     }
   });
