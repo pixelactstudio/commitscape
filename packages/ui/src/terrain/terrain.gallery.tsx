@@ -107,6 +107,11 @@ export default {
       node: <Sample start={{ folder: "src/router", path: "src/router/loaders/loaders.ts" }} />,
     },
     {
+      name: "A folder its owner left",
+      ...DESK,
+      node: <Sample start={{ by: "owner", folder: "src/server/auth" }} />,
+    },
+    {
       name: "Inside an island, by main owner",
       ...DESK,
       node: <Sample start={{ by: "owner", folder: "src/server" }} />,
@@ -122,6 +127,7 @@ export default {
         />
       ),
     },
+    { name: "Replaying the history", ...DESK, press: ["Replay"], node: <Sample /> },
     { name: "Twenty thousand files", ...DESK, node: <Sample copies={8} /> },
   ],
 } satisfies Gallery;
