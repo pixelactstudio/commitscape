@@ -37,7 +37,7 @@ function Sheet({
   children: ReactNode;
 }) {
   return (
-    <div className="h-full w-182 rounded-t-xl bg-surface-canvas pt-2 max-sm:w-full max-sm:pt-0 xl:w-300">
+    <div className="h-full w-182 rounded-t-xl bg-surface-canvas pt-2 max-sm:w-full max-sm:rounded-xl max-sm:pt-0 xl:w-300">
       <div className="h-full overflow-hidden rounded-t-xl border border-line-default bg-surface-sheet max-sm:rounded-xl max-sm:border-line-strong">
         <div className="max-sm:hidden">
           <PageBar as="div" title={title} actions={actions} />
@@ -94,7 +94,7 @@ export const PICTURES: Record<string, ReactNode> = {
   ),
   people: <Sheet title="People">{story(people, "First twelve")}</Sheet>,
   activity: <Sheet title="Activity">{story(activity, "Lines")}</Sheet>,
-  commits: <Framed>{story(commits, "List")}</Framed>,
+  commits: <Sheet title="Commits">{story(commits, "List")}</Sheet>,
   branches: (
     <Sheet
       title="Branches"
