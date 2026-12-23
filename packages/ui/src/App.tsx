@@ -92,6 +92,7 @@ export type WorkspaceSlots = {
   build?: BuildState | null;
   head?: string | null;
   actions?: ReactNode;
+  share?: ReactNode;
   hero?: ReactNode;
   about?: string | null;
   viewer?: string | null;
@@ -209,8 +210,9 @@ function Shell({
   });
   useShortcuts(shortcuts);
   useFocusHeading(route.screen);
-  const { Skeleton, View } = SCREEN_VIEWS[route.screen];
+  const { Skeleton, View, Actions, subject: subjectOf } = SCREEN_VIEWS[route.screen];
   const drawn = View && (git || !GIT_SCREENS.includes(route.screen));
+  const subject = drawn ? subjectOf?.(route) : undefined;
   const windowed = !UNWINDOWED.has(route.screen);
   const overview = useQuery(
     dataQuery<Overview>(source, "/api/overview", { window: "all", top: OVERVIEW_TOP }),
@@ -256,6 +258,14 @@ function Shell({
             route={route}
             screens={screens}
             windowControl={windowControl}
+            subject={subject}
+            actions={
+              drawn && Actions ? (
+                <Suspense fallback={null}>
+                  <Actions {...props} share={slots.share} />
+                </Suspense>
+              ) : undefined
+            }
             weeks={history ? weeksOf(history, meta.anchor) : undefined}
             onSearch={() => setPalette(true)}
             help={help}
@@ -419,12 +429,16 @@ export function Workspace({
   onSearch,
   help = false,
   wide = false,
+  subject,
+  actions,
   children,
 }: {
   slots: WorkspaceSlots;
   route: Pick<Route, "screen"> & Partial<Route>;
   screens: readonly Screen[];
   windowControl?: ReactNode;
+  subject?: string;
+  actions?: ReactNode;
   weeks?: readonly number[];
   onSearch?: () => void;
   help?: boolean;
@@ -468,19 +482,27 @@ export function Workspace({
     read: readOf(slots.build, slots.head),
     extra: site.extra,
     place: full,
-    page: TITLES[route.screen],
+    page: subject ?? TITLES[route.screen],
     homeEntry: site.homeEntry,
     others: site.others,
   };
   return (
     <Frame nav={nav}>
       <PageBar
-        title={TITLES[route.screen]}
+        title={subject ?? TITLES[route.screen]}
+        crumb={
+          subject === undefined
+            ? undefined
+            : {
+                page: TITLES[route.screen],
+                href: slots.link(screenRoute({ ...route } as Route, route.screen)),
+              }
+        }
         actions={
-          (windowControl || slots.actions) && (
+          (windowControl || actions || slots.actions) && (
             <>
               {windowControl}
-              {slots.actions}
+              {actions ?? slots.actions}
             </>
           )
         }

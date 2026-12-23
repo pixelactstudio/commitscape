@@ -16,9 +16,9 @@ import {
   CalendarDays,
   type LucideIcon,
 } from "lucide-react";
-import type { Screen } from "../route";
+import type { Route, Screen } from "../route";
 import { Activity, ActivitySkeleton } from "./Activity";
-import { BranchesScreen, BranchesSkeleton } from "./Branches";
+import { BranchesActions, BranchesScreen, BranchesSkeleton } from "./Branches";
 import { CodeScreen, CodeSkeleton } from "./Code";
 import { Commits, CommitsLoading } from "./Commits";
 import { DepsScreen, DepsSkeleton } from "./Deps";
@@ -37,9 +37,11 @@ export type ScreenView = {
   icon: LucideIcon;
   Skeleton: ComponentType;
   View: ComponentType<ScreenProps & { extra?: ReactNode }> | null;
+  Actions?: ComponentType<ScreenProps & { share?: ReactNode }>;
+  subject?: (route: Route) => string | undefined;
 };
 
-/** How each screen in `SCREEN_LIST` is drawn: its sidebar icon, its loading skeleton and and its view. */
+/** How each screen in `SCREEN_LIST` is drawn: its sidebar icon, its loading skeleton, its view, what its page bar holds, and the name of the one thing it shows. */
 export const SCREEN_VIEWS: Record<Screen, ScreenView> = {
   overview: { icon: LayoutGrid, Skeleton: OverviewSkeleton, View: Overview },
   people: { icon: Users, Skeleton: PeopleSkeleton, View: People },
@@ -52,7 +54,12 @@ export const SCREEN_VIEWS: Record<Screen, ScreenView> = {
   vitals: { icon: HeartPulse, Skeleton: VitalsSkeleton, View: VitalsScreen },
   universe: { icon: Orbit, Skeleton: UniverseSkeleton, View: UniverseScreen },
   code: { icon: FileCode, Skeleton: CodeSkeleton, View: CodeScreen },
-  branches: { icon: GitBranch, Skeleton: BranchesSkeleton, View: BranchesScreen },
+  branches: {
+    icon: GitBranch,
+    Skeleton: BranchesSkeleton,
+    View: BranchesScreen,
+    Actions: BranchesActions,
+  },
   pulls: { icon: GitPullRequest, Skeleton: PullsSkeleton, View: PullsScreen },
   issues: { icon: CircleDot, Skeleton: IssuesSkeleton, View: IssuesScreen },
 };
