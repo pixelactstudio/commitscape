@@ -8,6 +8,7 @@ const ORIGIN = "http://gallery.test";
 const dist = fileURLToPath(new URL("./dist/", import.meta.url));
 const out = fileURLToPath(new URL("./shots/", import.meta.url));
 const filter = (process.env.GALLERY_FILTER ?? "").toLowerCase();
+const [part = 1, parts = 1] = (process.env.GALLERY_PART ?? "1/1").split("/").map(Number);
 
 const browser = await chromium.launch({
   args: [
@@ -39,9 +40,9 @@ const twice = all.map((s) => s.id).filter((id, i, ids) => ids.indexOf(id) !== i)
 if (twice.length) throw new Error(`Two stories share a name: ${twice.join(", ")}`);
 
 const wanted = all.filter((s) => `${s.id} ${s.file}`.toLowerCase().includes(filter));
-const queue = wanted.flatMap((story) =>
-  (["light", "dark"] as const).map((theme) => ({ story, theme })),
-);
+const queue = wanted
+  .filter((_, i) => i % parts === part - 1)
+  .flatMap((story) => (["light", "dark"] as const).map((theme) => ({ story, theme })));
 
 await rm(out, { recursive: true, force: true });
 
@@ -76,7 +77,7 @@ async function work(page: Page) {
 await Promise.all([index, await open(), await open(), await open()].map(work));
 await browser.close();
 
-console.log(`${wanted.length} of ${all.length} stories shot in both themes.`);
+console.log(`Part ${part} of ${parts}: ${wanted.length} of ${all.length} stories wanted.`);
 if (errors.length) {
   console.error(errors.join("\n"));
   process.exit(1);
