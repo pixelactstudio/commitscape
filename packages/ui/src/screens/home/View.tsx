@@ -529,7 +529,9 @@ function Repositories({
   const all = repositories.repositories.filter((r) => !r.left).length;
   const note =
     rows.length === 0
-      ? "Add one, or install the GitHub App, and it shows here."
+      ? all > 0
+        ? "A repository you commit to or review in shows here."
+        : "Add one, or install the GitHub App, and it shows here."
       : `The ${rows.length === 1 ? "repository" : `${word(rows.length)} repositories`} you worked in most, in 12 months.${
           rest > 0 && restContributions !== null
             ? ` The other ${grouped(rest)} had ${plural(restContributions, "contribution")}.`
@@ -540,7 +542,13 @@ function Repositories({
     <section aria-labelledby="repositories-title" className="flex flex-col gap-3 p-6 max-sm:hidden">
       <PaneHeader
         id="repositories-title"
-        title={rows.length === 0 ? "No repositories yet" : mostWords(rows, total)}
+        title={
+          rows.length > 0
+            ? mostWords(rows, total)
+            : all > 0
+              ? "None of yours to show yet"
+              : "No repositories yet"
+        }
         note={note}
         link={{
           label: all > 0 ? `All ${plural(all, "repository", "repositories")}` : "Repositories",

@@ -147,12 +147,12 @@ export function About({
                   ? `${firstNames(
                       outline.year_people.slice(0, bus).map((p) => p.person),
                       you,
-                    )}${
+                    )}, over the last year${
                       outline.bus_factor_before !== null && outline.bus_factor_before !== bus
                         ? `. It was ${grouped(outline.bus_factor_before)}.`
                         : ""
                     }`
-                  : "People behind 80% of the commits"
+                  : "People behind 80% of the last year's commits"
             }
           />
           <Fact

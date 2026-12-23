@@ -103,14 +103,14 @@ export function change(now: number, before: number | null | undefined): string |
 export function hillsTitle(hills: Hills, span: Span, anchor: number): string {
   const { passed, busiest } = hills;
   if (passed)
-    return `${capital(passed.folder)} passed ${passed.other} in ${monthName(passed.month, anchor)}`;
+    return `${passed.folder} passed ${passed.other} in ${monthName(passed.month, anchor)}`;
   if (busiest && busiest.commits > 0) {
     const [first = "", second] = busiest.folders;
     if (second)
-      return `${capital(first)} and ${second} took ${percent(busiest.share)} of the commits`;
+      return `${first} and ${second} took ${percent(busiest.share)} of the commits`;
     return busiest.share >= 0.995
       ? `Every commit changed ${first}`
-      : `${capital(first)} took ${percent(busiest.share)} of the commits`;
+      : `${first} took ${percent(busiest.share)} of the commits`;
   }
   return span === "all"
     ? "No commit changed a folder"
