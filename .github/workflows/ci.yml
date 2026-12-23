@@ -2,12 +2,12 @@ name: CI
 
 on:
   push:
-    branches: [main, "analytics/**"]
+    branches: [main, "analytics/**", "screens/**"]
   pull_request:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/analytics/') }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/analytics/') || startsWith(github.ref, 'refs/heads/screens/') }}
 
 permissions:
   contents: read
@@ -19,6 +19,7 @@ env:
 jobs:
   test:
     name: test (${{ matrix.os }})
+    if: ${{ !startsWith(github.ref, 'refs/heads/screens/') }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -115,6 +116,7 @@ jobs:
 
   lint:
     name: lint
+    if: ${{ !startsWith(github.ref, 'refs/heads/screens/') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -167,6 +169,7 @@ jobs:
 
   actions:
     name: actions (commitscape built from this commit)
+    if: ${{ !startsWith(github.ref, 'refs/heads/screens/') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -212,7 +215,7 @@ jobs:
 
   msrv:
     name: minimum Rust version
-    if: ${{ !startsWith(github.ref, 'refs/heads/analytics/') }}
+    if: ${{ !startsWith(github.ref, 'refs/heads/analytics/') && !startsWith(github.ref, 'refs/heads/screens/') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -290,7 +293,7 @@ jobs:
 
   coverage:
     name: coverage
-    if: ${{ !startsWith(github.ref, 'refs/heads/analytics/') }}
+    if: ${{ !startsWith(github.ref, 'refs/heads/analytics/') && !startsWith(github.ref, 'refs/heads/screens/') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -338,7 +341,7 @@ jobs:
 
   packages:
     name: packages install
-    if: ${{ !startsWith(github.ref, 'refs/heads/analytics/') }}
+    if: ${{ !startsWith(github.ref, 'refs/heads/analytics/') && !startsWith(github.ref, 'refs/heads/screens/') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
