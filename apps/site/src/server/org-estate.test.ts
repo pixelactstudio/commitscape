@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "vite-plus/test";
-import { forgetGitHubLimits } from "@commitscape/server";
+import { like } from "drizzle-orm";
+import { forgetGitHubLimits, schema } from "@commitscape/server";
 import { testDeps } from "#/test/deps";
 import { allow, ORG_LIMIT } from "./limits";
 import {
@@ -309,6 +310,45 @@ describe("reading an account from GitHub alone", () => {
       ["dead", 0, 0],
     ]);
     expect(found.repos.map((r) => r.people.length)).toEqual([1, 0, 0]);
+  });
+
+  test("the list of an account is asked again every ten minutes: a repository that left it is gone and one that turned private says so, while the details stay kept", async () => {
+    const fakes: Fake[] = [
+      { name: "live", commits: ["Ada", "Ada", "Ada"] },
+      { name: "vault", private: true, commits: ["Ada"] },
+      { name: "site", commits: [] },
+    ];
+    const { deps, gh } = await setUp(fakes);
+    const count = (name: string) => gh.asked.filter((a) => a.name === name).length;
+    const expire = () =>
+      deps.db
+        .update(schema.githubCache)
+        .set({ until: 1 })
+        .where(like(schema.githubCache.body, '%"repositoryOwner"%'));
+    const first = await readEstate(deps, ada, "acme", 10_000, AT);
+    if (first.state !== "ok") throw new Error("not ok");
+    expect(first.repos.map((r) => r.name)).toEqual(["live", "vault", "site"]);
+    const lists = count("EstateList");
+    const details = count("EstateDetail");
+    await readEstate(deps, ada, "acme", 10_000, AT);
+    expect([count("EstateList"), count("EstateDetail")]).toEqual([lists, details]);
+    await expire();
+    fakes[0]!.private = true;
+    const turned = await readEstate(deps, ada, "acme", 10_000, AT);
+    if (turned.state !== "ok") throw new Error("not ok");
+    expect(count("EstateList")).toBe(lists + 1);
+    expect(count("EstateDetail")).toBe(details);
+    expect(turned.repos.map((r) => [r.name, r.private])).toEqual([
+      ["live", true],
+      ["vault", true],
+      ["site", false],
+    ]);
+    await expire();
+    fakes.splice(1, 1);
+    const left = await readEstate(deps, ada, "acme", 10_000, AT);
+    if (left.state !== "ok") throw new Error("not ok");
+    expect(left.repos.map((r) => r.name)).toEqual(["live", "site"]);
+    expect(left.total).toBe(2);
   });
 
   test("with no time left it says how far it got, and the next call goes on from what was kept", async () => {
