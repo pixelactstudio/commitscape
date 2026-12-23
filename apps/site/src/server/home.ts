@@ -242,12 +242,18 @@ export async function myRepositories(
   const login = mine.user.login;
   const firstDay = Math.floor(at / DAY) - LIST_DAYS + 1;
   const built = repos.filter((r) => r.builtAt !== null && !r.gone).map((r) => r.id);
-  const read = built.slice(0, READ_AT_ONCE);
-  const [days, weeks, open] = await Promise.all([
-    repositoryDays(db, read, login, firstDay, LIST_DAYS),
-    repositoryWeeks(db, read, at - 7 * DAY, at),
-    openPulls(db, built, login),
-  ]);
+  const days: Awaited<ReturnType<typeof repositoryDays>> = new Map();
+  const weeks: Awaited<ReturnType<typeof repositoryWeeks>> = new Map();
+  const open = await openPulls(db, built, login);
+  for (let i = 0; i < built.length; i += READ_AT_ONCE) {
+    const some = built.slice(i, i + READ_AT_ONCE);
+    const [theirDays, theirWeeks] = await Promise.all([
+      repositoryDays(db, some, login, firstDay, LIST_DAYS),
+      repositoryWeeks(db, some, at - 7 * DAY, at),
+    ]);
+    for (const [id, d] of theirDays) days.set(id, d);
+    for (const [id, w] of theirWeeks) weeks.set(id, w);
+  }
   const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
   return {
     firstDay,

@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, like } from "drizzle-orm";
 import { describe, expect, test } from "vite-plus/test";
 import type { NeedItem } from "@commitscape/data";
 import { noteClosed, now, schema, seedIndex, type Db } from "@commitscape/server";
@@ -171,6 +171,44 @@ describe("a person's repositories", () => {
       commits: 0,
       lastCommit: AT - 2 * DAY,
     });
+  });
+
+  test("are all read, however many there are", async () => {
+    const db = await seeded();
+    const names = Array.from({ length: 120 }, (_, i) => `many${i}`);
+    await db.insert(repositories).values(
+      names.map((name) => ({
+        id: `acme/${name}`,
+        owner: "acme",
+        name,
+        status: "ok",
+        reportKey: `r/${name}`,
+        reportAt: 300,
+      })),
+    );
+    await seedIndex(db, "acme/many0", {
+      anchor: AT,
+      persons: [{ id: 1, name: "Ada", login: "Ada" }],
+      files: [{ file: 1, path: "a.ts" }],
+      commits: [{ sha: sha(1), at: AT - DAY, person: 1, files: [1], mainline: true }],
+    });
+    const [index] = await db
+      .select({ si: repositories.indexId })
+      .from(repositories)
+      .where(eq(repositories.id, "acme/many0"));
+    await db
+      .update(repositories)
+      .set({ indexId: index?.si })
+      .where(like(repositories.id, "acme/many%"));
+    const mine = await myRepositories(
+      db,
+      installed(...names.map((name): [string, boolean] => [name, false])),
+      "u1",
+      AT,
+    );
+    const read = mine.repositories.filter((r) => names.includes(r.name));
+    expect(read).toHaveLength(names.length);
+    expect(read.every((r) => r.lastCommit === AT - DAY && r.week?.commits === 1)).toBe(true);
   });
 
   test("place a commit on the day it landed, however long before that it was written", async () => {
