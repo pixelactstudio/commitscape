@@ -107,6 +107,29 @@ export function checkCountsOf(contexts: CheckContexts | undefined): CheckCounts 
   return { passed, failed, running: total - passed - failed, total };
 }
 
+export type CheckTimes = {
+  pageInfo?: { hasNextPage: boolean } | null;
+  nodes?: ({ startedAt?: string | null; completedAt?: string | null } | null)[] | null;
+} | null;
+
+export const CHECK_TIMES =
+  "times: contexts(first: 100) { pageInfo { hasNextPage } nodes { ... on CheckRun { startedAt completedAt } } }";
+
+/** The seconds from a commit's first check starting to its last one finishing; null while one runs, or when GitHub did not list them all. */
+export function checkSecondsOf(
+  times: CheckTimes | undefined,
+  counts: CheckCounts | null,
+): number | null {
+  if (!times || times.pageInfo?.hasNextPage || (counts?.running ?? 0) > 0) return null;
+  const runs = (times.nodes ?? []).flatMap((n) =>
+    n?.startedAt && n.completedAt ? [[Date.parse(n.startedAt), Date.parse(n.completedAt)]] : [],
+  );
+  if (runs.length === 0) return null;
+  const from = Math.min(...runs.map(([start = 0]) => start));
+  const to = Math.max(...runs.map(([, end = 0]) => end));
+  return Math.max(0, Math.round((to - from) / 1000));
+}
+
 type Reviewer = { login?: string | null } | null;
 
 export type AskedOf = {

@@ -81,7 +81,7 @@ function Who({ name, knows }: { name: string; knows: string }) {
 function Said({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex gap-4 border-t border-line-subtle px-6 py-3 max-sm:flex-col max-sm:gap-1 max-sm:px-4">
-      <dt className="w-35 shrink-0 type-body-14 text-secondary">{title}</dt>
+      <dt className="w-35 shrink-0 type-body-14 text-secondary max-sm:type-small-13">{title}</dt>
       <dd className="flex min-w-0 flex-1 flex-col gap-1.5 type-body-14 text-primary">{children}</dd>
     </div>
   );

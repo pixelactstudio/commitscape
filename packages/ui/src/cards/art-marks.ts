@@ -1,7 +1,7 @@
 import { LOGO_SQUARE, LOGO_SWIRL } from "../ds/Logo";
 import { layoutErosion } from "../drawings/erosionLayout";
 import { layoutLanguages } from "../drawings/languagesLayout";
-import { band, mono, peak, random, spread, sum, type Point } from "../drawings/math";
+import { band, mono, peak, random, sum, type Point } from "../drawings/math";
 import { areaPath } from "../ds/monotone";
 import type { Palette, Token } from "./palette";
 import { f, fill, group, path, rect, stroke } from "./svg";
@@ -247,8 +247,8 @@ const KINDS: readonly { name: string; match: RegExp; tone: Token }[] = [
   { name: "Others", match: /^$/, tone: "data-amount-2" },
   { name: "Docs", match: /doc/, tone: "data-amount-3" },
   { name: "Refactors", match: /refactor/, tone: "data-amount-4" },
-  { name: "Fixes", match: /fix/, tone: "data-amount-5" },
   { name: "Features", match: /feat/, tone: "data-amount-6" },
+  { name: "Fixes", match: /fix/, tone: "data-amount-5" },
   { name: "Performance", match: /perf/, tone: "data-amount-7" },
 ];
 
@@ -275,6 +275,11 @@ export function releaseArt(
   const total = sum(series.map((values) => values[days - 1]!));
   const unit = (o.height - 8) / Math.max(1, total);
   const x = (i: number) => (o.width * i) / (days - 1);
+  const edge = (values: readonly number[], at: number) => {
+    const day = (at * (days - 1)) / o.width;
+    const i = Math.min(days - 2, Math.floor(day));
+    return o.height - (values[i]! + (values[i + 1]! - values[i]!) * (day - i)) * unit;
+  };
   let lo = Array<number>(days).fill(0);
   let art = "";
   const tags: Tag[] = [];
@@ -285,24 +290,18 @@ export function releaseArt(
     art +=
       path(band(line(hi), line(lo)), fill(p, KINDS[k]!.tone)) +
       path(mono(line(hi)), stroke(p, "surface-sheet", 1.5));
-    const i = Math.round((days - 1) * 0.86);
-    if (k > 0 && (hi[i]! - lo[i]!) * unit >= 16)
-      tags.push({
-        text: KINDS[k]!.name,
-        x: x(i),
-        y: o.y + o.height - ((hi[i]! + lo[i]!) / 2) * unit,
-        on: onTone(KINDS[k]!.tone),
-      });
+    if (k > 0) {
+      const { name, tone } = KINDS[k]!;
+      const half = name.length * 2.75;
+      let best = { room: 10, x: 0, y: 0 };
+      for (let at = o.width - half - 8; at >= o.width * 0.6; at -= 4) {
+        const top = edge(hi, at - half);
+        const room = edge(lo, at + half) - top;
+        if (room > best.room) best = { room, x: at, y: o.y + top + room / 2 };
+      }
+      if (best.x) tags.push({ text: name, x: best.x, y: best.y, on: onTone(tone) });
+    }
     lo = hi;
   });
-  return { art: group(0, o.y, art), tags: spaced(tags) };
+  return { art: group(0, o.y, art), tags };
 }
-
-const spaced = (tags: Tag[]): Tag[] => {
-  const sorted = [...tags].sort((a, b) => a.y - b.y);
-  const places = spread(
-    sorted.map((t) => t.y),
-    17,
-  );
-  return sorted.slice(0, 3).map((t, i) => ({ ...t, y: places[i]! }));
-};

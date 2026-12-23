@@ -20,6 +20,14 @@ const checksRan = (live: PullLive | null | undefined): number | null => {
   );
 };
 
+function checksWhen(ran: number | null, usual: number | null, running: boolean): string {
+  if (running && usual !== null) return `Usually ${lasted(usual)}`;
+  if (ran === null) return "On its last commit";
+  if (usual === null) return lasted(ran);
+  const [n, unit] = lasted(usual).split(" ");
+  return `${lasted(ran)}, usually ${lasted(ran).endsWith(` ${unit}`) ? n : lasted(usual)}`;
+}
+
 /** Where one pull request is between opened and merged, each step with how long it took, or how long it usually takes here. */
 export function journeyOf({
   h,
@@ -52,12 +60,11 @@ export function journeyOf({
     { key: "opened", done: true, title: "Opened", when: ago(now, h.createdAt) },
   ];
   if (h.checks) {
-    const ran = checksRan(live);
     steps.push({
       key: "checks",
       done: !failing && !running,
       title: failing ? "Checks failed" : running ? "Checks running" : "Checks passed",
-      when: ran === null ? "On its last commit" : lasted(ran),
+      when: checksWhen(checksRan(live), waits?.checks ?? null, running),
     });
   }
   const pickup = usual("pickup");

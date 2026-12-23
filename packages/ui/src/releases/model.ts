@@ -270,7 +270,12 @@ export function buildUp(days: readonly BuildDay[], from: number | null, to: numb
   return rows;
 }
 
-export type NoteItem = { title: string; pull: number | null; by: string | null };
+export type NoteItem = {
+  title: string;
+  pull: number | null;
+  by: string | null;
+  words?: string | null;
+};
 
 export type NoteGroup = { title: string; count: string; items: NoteItem[] };
 
