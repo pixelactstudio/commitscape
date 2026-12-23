@@ -23,6 +23,8 @@ const IN_KIDS: f64 = 0.6;
 
 const STEPS: usize = 4;
 
+const COVER: f64 = 0.7;
+
 const NONE: u32 = u32::MAX;
 
 fn at<T: Copy + Default>(of: &[T], i: u32) -> T {
@@ -71,7 +73,7 @@ impl<'i> Dirs<'i> {
     fn of(index: &'i Index) -> Dirs<'i> {
         let skipped = skipped_files(index);
         let mut dirs = Dirs {
-            names: vec![&[][..]],
+            names: vec![<&[u8]>::default()],
             parent: vec![NONE],
             kids: vec![Vec::new()],
             held: vec![true],
@@ -223,6 +225,25 @@ impl Choosing<'_, '_> {
         Some(kids)
     }
 
+    fn fit(&self, kids: Vec<u32>, room: usize) -> Option<Vec<u32>> {
+        let total = f64::from(self.work.total.max(1));
+        let carrying: Vec<u32> = kids
+            .iter()
+            .copied()
+            .filter(|&k| f64::from(self.weight(k)) / total >= CARRIES)
+            .collect();
+        if carrying.len() <= room {
+            return Some(kids);
+        }
+        if room < 2 {
+            return None;
+        }
+        let kept: Vec<u32> = carrying.into_iter().take(room).collect();
+        let whole: u32 = kids.iter().map(|&k| self.weight(k)).sum();
+        let held: u32 = kept.iter().map(|&k| self.weight(k)).sum();
+        (f64::from(held) >= COVER * f64::from(whole)).then_some(kept)
+    }
+
     fn choose(&self) -> Vec<u32> {
         let total = f64::from(self.work.total.max(1));
         let share = |d: u32| f64::from(self.weight(d)) / total;
@@ -243,7 +264,8 @@ impl Choosing<'_, '_> {
                 if !wants {
                     break;
                 }
-                match self.split(d, 0) {
+                let room = (PLACES_MAX + 1).saturating_sub(carrying);
+                match self.split(d, 0).and_then(|kids| self.fit(kids, room)) {
                     Some(kids) => {
                         chosen.retain(|&c| c != d);
                         chosen.extend(kids);
@@ -459,5 +481,22 @@ mod tests {
         assert_eq!(tally.groups[1].commits, 7);
         assert_eq!(tally.groups[2].commits, 2);
         assert_eq!(tally.commits, 108);
+    }
+
+    #[test]
+    fn a_split_that_would_make_too_many_places_keeps_the_busiest_folders_inside_and_the_rest_in_the_last_group(
+    ) {
+        let mut script = Script::new();
+        for n in 0..14 {
+            let path = format!("apps/p{n:02}/a.rs");
+            for k in 0..8 {
+                script = script.commit(100 - n - k, ANN, &[path.as_str()]);
+            }
+        }
+        let index = script.commits(2, 5, BOB, &["docs/a.rs"]).index();
+        let p = places(&index);
+        assert_eq!(p.count, PLACES_MAX);
+        assert_eq!(p.rest, 5);
+        assert!(names(&p).iter().all(|n| n.starts_with("apps/p")));
     }
 }
