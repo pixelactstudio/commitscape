@@ -61,7 +61,7 @@ function Row({
         className={cx(
           "flex min-w-0 shrink-0 items-center gap-3",
           wide ? "w-55" : "w-45",
-          "max-sm:w-auto max-sm:flex-1",
+          "max-lg:w-40 max-sm:w-auto max-sm:flex-1",
         )}
       >
         <RepositoryTile weeks={weeksOfDays(repo.days)} />
@@ -78,7 +78,7 @@ function Row({
       </div>
       <div
         aria-hidden
-        className={cx("shrink-0 max-lg:hidden", wide ? "w-95" : "w-60", "max-sm:block max-sm:w-28")}
+        className={cx("shrink-0", wide ? "w-95" : "w-60", "max-lg:w-40 max-sm:w-28")}
       >
         <SmallHill
           days={repo.days}
