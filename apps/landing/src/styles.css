@@ -24,6 +24,7 @@
 @layer base {
   :root {
     color-scheme: light dark;
+    --spacing-1: 0.25rem;
   }
   html {
     -webkit-font-smoothing: antialiased;

@@ -86,6 +86,11 @@ describe("the built landing page", () => {
     ).toHaveLength(4);
   });
 
+  test("defines the step that every padding and gap is a multiple of", () => {
+    const sheet = local(html).find((p) => p.endsWith(".css"));
+    expect(readFileSync(`${dist}${sheet?.slice(1)}`, "utf8")).toMatch(/--spacing-1:\s*\.25rem/);
+  });
+
   test("tells crawlers and link previews where it lives", () => {
     expect(html).toContain(`<link rel="canonical" href="${LANDING}/">`);
     expect(html).toContain(`<meta property="og:image" content="${LANDING}/og.png">`);

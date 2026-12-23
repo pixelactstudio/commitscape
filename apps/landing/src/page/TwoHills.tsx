@@ -20,6 +20,15 @@ const CREST: [number, string][] = [
 
 const WIDE = 1000;
 
+const apart = (room: number) => {
+  let last = -1;
+  return (mark: { at: number }) => {
+    if (mark.at - last < room) return false;
+    last = mark.at;
+    return true;
+  };
+};
+
 /**
  * The two busiest folders of atlas, one hill over the other, and where the second passes the first.
  * It takes any width: the shapes stretch and the words stay as large as they are.
@@ -158,7 +167,7 @@ export function TwoHills({ small = false }: { small?: boolean }) {
             {name}
           </span>
         ))}
-        {releases.map((r) => (
+        {releases.filter(apart(small ? 0.11 : 0.05)).map((r) => (
           <span
             key={r.name}
             aria-hidden
