@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
+import { layoutSpine } from "./spineLayout";
 import { barStep, besideLines, binned, cutBar, gridStep, layoutActivity, onLines } from "./activityLayout";
 import { sortRows } from "./apartLayout";
 import { tableRows } from "./arrivalsLayout";
@@ -367,6 +368,15 @@ test("a long Window is drawn a week or a month a bar, and a phone sooner", () =>
   expect(binned([1, 2, 3, 4, 5], 1, 5, 2)).toEqual([5, 9]);
   expect(cutBar([10, 20], [5, 31_000])).toBe(1);
   expect(cutBar([10, 20], [5, 8])).toBeNull();
+});
+
+test("an upright year has today at the top and is pressed by the day", () => {
+  const out = layoutSpine(Array<number>(364).fill(3), 928);
+  expect(out.y(363)).toBe(16);
+  expect(out.y(0)).toBe(912);
+  expect(out.day(out.y(200))).toBe(200);
+  expect(out.area.endsWith("Z")).toBe(true);
+  expect(layoutSpine([], 400).area).toBe("");
 });
 
 test("names on a drawing of days never touch", () => {

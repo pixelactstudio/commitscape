@@ -82,3 +82,4 @@ export type { Waiting } from "./waitsLayout";
 export { Week, type WeekProps, type WeekTarget } from "./Week";
 export { WhatStillRuns, type WhatStillRunsProps } from "./WhatStillRuns";
 export { AgeRows, YearsOfCode, type StrataTarget, type YearsOfCodeProps } from "./YearsOfCode";
+export { YearSpine, type YearSpineProps } from "./YearSpine";
