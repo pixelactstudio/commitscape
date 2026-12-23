@@ -22,7 +22,6 @@ const value = (name: string, side: "mine" | "theirs") =>
 
 const side = (
   who: "mine" | "theirs",
-  login: string,
   calendar: { firstDay: number; days: number[] },
   checks: typeof MAYA_CHECKS,
 ): VersusPerson => {
@@ -75,8 +74,8 @@ const side = (
   };
 };
 
-const a = side("mine", "mayachen", MAYA_CALENDAR, MAYA_CHECKS);
-const b = side("theirs", "jordanellis", JORDAN_CALENDAR, JORDAN_CHECKS);
+const a = side("mine", MAYA_CALENDAR, MAYA_CHECKS);
+const b = side("theirs", JORDAN_CALENDAR, JORDAN_CHECKS);
 
 const v: VersusFull = {
   a: { identity: a.identity, totals: a.totals, surviving: a.surviving },
