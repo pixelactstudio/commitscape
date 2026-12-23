@@ -32,7 +32,7 @@ async function built(id: string): Promise<void> {
     .poll(
       async () =>
         (await sql("SELECT report_at FROM repositories WHERE id = $1", [id]))[0]?.report_at ?? null,
-      { timeout: 80 * 60_000, intervals: [10_000] },
+      { timeout: 10 * 60_000, intervals: [5_000], message: `${id} is not built after 10 minutes` },
     )
     .not.toBeNull();
 }
@@ -89,7 +89,7 @@ async function findFile(page: Page, file: string): Promise<void> {
 
 for (const repo of REPOS) {
   test(`${repo.name} terrain on a desk`, async ({ page }) => {
-    test.setTimeout(90 * 60_000);
+    test.setTimeout(15 * 60_000);
     mkdirSync(shots, { recursive: true });
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
