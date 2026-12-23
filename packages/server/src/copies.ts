@@ -495,7 +495,7 @@ export async function sweepCopies(db: Db, storage: Storage): Promise<number> {
   return ended.length;
 }
 
-/** The repositories in Copies whose visibility was checked longest ago, before `before`. */
+/** The repositories in Copies whose visibility was last known before `before`, those asked about longest ago first, so one GitHub gives no clear answer for waits its turn behind the others. */
 export async function copiesToCheck(
   db: Db,
   before: number,
@@ -511,8 +511,20 @@ export async function copiesToCheck(
     .from(copyRepositories)
     .where(or(isNull(copyRepositories.checkedAt), lt(copyRepositories.checkedAt, before)))
     .groupBy(copyRepositories.name)
-    .orderBy(asc(sql`coalesce(min(${copyRepositories.checkedAt}), 0)`))
+    .orderBy(
+      asc(sql`coalesce(min(${copyRepositories.askedAt}), min(${copyRepositories.checkedAt}), 0)`),
+      asc(copyRepositories.name),
+    )
     .limit(limit);
+}
+
+/** Notes that GitHub is being asked about repositories in Copies, whatever it answers. */
+export async function copiesAsked(db: Db, names: string[], at: number = now()): Promise<void> {
+  for (const some of chunks(names))
+    await db
+      .update(copyRepositories)
+      .set({ askedAt: at })
+      .where(inArray(copyRepositories.name, some));
 }
 
 /** Notes when repositories in Copies were last seen public. */

@@ -1,4 +1,5 @@
 import {
+  copiesAsked,
   copiesChecked,
   copiesToCheck,
   noteClosed,
@@ -83,12 +84,19 @@ export async function checkVisibility(
   return { checked: open.length + closed.length, closed: closed.length };
 }
 
-/** Checks the repositories in Copies that were checked longest ago, those due only. */
+/** Checks the repositories in Copies that are due, those asked about longest ago first; each goes to the back of the line before GitHub is asked, so neither one without a clear answer nor a request that fails keeps the others waiting. */
 export async function checkCopies(
   db: Db,
   gh: GitHubApi,
   at = now(),
+  most = CHECKED_AT_ONCE,
 ): Promise<{ checked: number; closed: number }> {
   if (!gh.token) return { checked: 0, closed: 0 };
-  return checkVisibility(db, gh, await copiesToCheck(db, at - CHECK_EVERY, CHECKED_AT_ONCE));
+  const due = await copiesToCheck(db, at - CHECK_EVERY, most);
+  await copiesAsked(
+    db,
+    due.map((r) => r.name),
+    at,
+  );
+  return checkVisibility(db, gh, due);
 }

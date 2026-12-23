@@ -112,8 +112,11 @@ test("each screen is drawn on the server from its address, with no email address
 test("the People list takes the pointer, the arrow keys and a phone", async ({ page }) => {
   await page.goto("/gh/acme/ownership?screen=people");
   const drawing = page.getByRole("img", { name: "The people with the most commits" });
-  await drawing.hover({ position: { x: 20, y: 26 } });
-  await expect(page.getByText(/, week of /).first()).toBeVisible();
+  await expect(async () => {
+    await page.mouse.move(0, 0);
+    await drawing.hover({ position: { x: 20, y: 26 } });
+    await expect(page.getByText(/, week of /).first()).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
   await drawing.focus();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");

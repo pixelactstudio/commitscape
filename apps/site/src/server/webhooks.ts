@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 import { createHmac } from "node:crypto";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Facts } from "@commitscape/data";
 import {
   busy,
@@ -25,9 +25,8 @@ const { account, builds, lentTokens, pullRequests, pullReviews, repoEvents, repo
   schema;
 
 type Who = { login?: string; type?: string } | null | undefined;
-type Named = { full_name?: string };
+type Named = { full_name?: string; id?: number };
 type Repo = Named & {
-  id?: number;
   name?: string;
   owner?: Who;
   private?: boolean;
@@ -302,10 +301,25 @@ const closing = (r: { id: string; githubId: number | null }) => ({
   githubId: r.githubId,
 });
 
-const closingOf = (r: (Named & { id?: number }) | undefined) => ({
+const closingOf = (r: Named | undefined) => ({
   name: idOf(r) || undefined,
   githubId: typeof r?.id === "number" ? r.id : null,
 });
+
+function rowsOf(list: readonly Named[]) {
+  const names = list.map(idOf).filter(Boolean);
+  const unnumbered = list.filter((r) => typeof r.id !== "number").map(idOf);
+  return or(
+    inArray(
+      repositories.githubId,
+      list.flatMap((r) => (typeof r.id === "number" ? [r.id] : [])),
+    ),
+    and(
+      inArray(repositories.id, names),
+      or(isNull(repositories.githubId), inArray(repositories.id, unnumbered)),
+    ),
+  );
+}
 
 async function onInstallation(
   db: Db,
@@ -324,13 +338,13 @@ async function onInstallation(
     return gone.length;
   }
   if (kind === "installation_repositories" && event.action === "removed") {
-    const names = (event.repositories_removed ?? []).map(idOf).filter(Boolean);
-    if (names.length === 0) return 0;
-    await noteClosed(db, (event.repositories_removed ?? []).map(closingOf));
+    const removed = event.repositories_removed ?? [];
+    if (removed.length === 0) return 0;
+    await noteClosed(db, removed.map(closingOf));
     const gone = await db
       .select()
       .from(repositories)
-      .where(and(eq(repositories.installationId, installation), inArray(repositories.id, names)));
+      .where(and(eq(repositories.installationId, installation), rowsOf(removed)));
     await removeReports(db, storage, gone);
     return gone.length;
   }
@@ -340,12 +354,8 @@ async function onInstallation(
       : kind === "installation_repositories" && event.action === "added"
         ? event.repositories_added
         : undefined;
-  const names = (added ?? []).map(idOf).filter(Boolean);
-  if (names.length > 0)
-    await db
-      .update(repositories)
-      .set({ installationId: installation })
-      .where(inArray(repositories.id, names));
+  if (added?.length)
+    await db.update(repositories).set({ installationId: installation }).where(rowsOf(added));
   return 0;
 }
 
