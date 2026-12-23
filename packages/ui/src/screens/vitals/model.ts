@@ -183,7 +183,7 @@ export function signsTitle(signs: Signs, reviews: (number | null)[] | null): str
   const moved: string[] = [];
   const review = reviews?.at(-1);
   const reviewWas = signs.before === null ? null : reviews?.[signs.before];
-  if (review != null && reviewWas != null) {
+  if (review != null && reviewWas != null && review !== reviewWas) {
     if (review <= reviewWas * 0.8) moved.push("faster");
     else if (review >= reviewWas * 1.25) moved.push("slower");
   }

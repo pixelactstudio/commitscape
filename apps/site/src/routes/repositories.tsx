@@ -137,6 +137,7 @@ function Repositories() {
   return (
     <YouSpace
       title="Repositories"
+      phoneActions={false}
       actions={
         <RepositoriesActions
           sort={sort}

@@ -62,8 +62,9 @@ export function ReviewsPane({
                 <th
                   key={login}
                   scope="col"
+                  title={name(login)}
                   className={cx(
-                    "w-18 min-w-18 truncate text-center type-label-12-medium",
+                    "w-18 max-w-18 min-w-18 truncate text-center type-label-12-medium",
                     tone(login, "text-secondary"),
                   )}
                 >

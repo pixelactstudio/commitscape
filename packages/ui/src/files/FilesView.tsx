@@ -596,7 +596,7 @@ export function FilesView(p: FilesViewProps) {
                             else p.onFile(row.id);
                           }}
                           className={cx(
-                            "flex min-w-0 cursor-pointer text-left text-primary no-underline after:absolute after:inset-0 @max-2xl:max-w-[calc(100%-1.5rem)] @max-2xl:shrink-0",
+                            "flex min-w-0 cursor-pointer text-left text-primary no-underline after:absolute after:inset-0 @max-2xl:max-w-[calc(100%-1.5rem)]",
                             row.depth === 0 ? "type-body-14-medium" : "type-body-14",
                           )}
                         >
@@ -607,7 +607,7 @@ export function FilesView(p: FilesViewProps) {
                             Hotspot
                           </span>
                         )}
-                        <span className="min-w-0 truncate type-body-14 text-tertiary @2xl:hidden">
+                        <span className="shrink-0 type-body-14 whitespace-nowrap text-tertiary @2xl:hidden">
                           {shownLines(row.lines)} lines
                         </span>
                       </span>

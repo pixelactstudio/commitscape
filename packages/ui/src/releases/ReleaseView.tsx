@@ -315,6 +315,11 @@ export function ReleaseView(p: ReleaseViewProps) {
                   </li>
                 ))}
               </ul>
+              {p.firsts.length > 4 && (
+                <p className="type-small-13 text-tertiary">
+                  and {grouped(p.firsts.length - 4)} more
+                </p>
+              )}
             </>
           )}
           {p.folders.length > 0 && (

@@ -271,7 +271,7 @@ function MergedLast({ merged, anchor, login, links }: PersonViewProps) {
             )}
           >
             {merged.mine.total === 1
-              ? "Their pull requests"
+              ? `${subject.you ? "Your" : "Their"} pull requests`
               : `All ${grouped(merged.mine.total)} pull requests`}
             <ChevronRight size={16} className="text-tertiary" aria-hidden />
           </Pressable>
@@ -280,6 +280,8 @@ function MergedLast({ merged, anchor, login, links }: PersonViewProps) {
     </section>
   );
 }
+
+const FEW_FILES = 40;
 
 function PartsLand({
   parts,
@@ -311,7 +313,7 @@ function PartsLand({
   const cut = parts.parts.some((p) => p.land_total > p.land.length);
   const owns =
     parts.files > 0
-      ? `${subject.you ? "You are" : "They are"} the main owner of ${grouped(parts.files)} of ${grouped(parts.files_all)} files, ${fraction(parts.lines_all > 0 ? parts.lines / parts.lines_all : 0)} of the code.${files.length > 0 ? " A column is a file: taller has more lines." : ""}`
+      ? `${subject.you ? "You are" : "They are"} the main owner of ${grouped(parts.files)} of ${grouped(parts.files_all)} ${parts.files_all === 1 ? "file" : "files"}, ${fraction(parts.lines_all > 0 ? parts.lines / parts.lines_all : 0)} of the code.${files.length > 0 ? " A column is a file: taller has more lines." : ""}`
       : "A part is a folder in which one person is the main owner of most of the code.";
   const draw = (height: number, small: boolean) => (
     <FilesLand
@@ -360,8 +362,8 @@ function PartsLand({
       </div>
       {files.length > 0 && (
         <>
-          <div className="max-sm:hidden">{draw(500, false)}</div>
-          <div className="sm:hidden">{draw(440, true)}</div>
+          <div className="max-sm:hidden">{draw(files.length < FEW_FILES ? 280 : 500, false)}</div>
+          <div className="sm:hidden">{draw(files.length < FEW_FILES ? 240 : 440, true)}</div>
           <div className="flex min-h-10 flex-wrap items-center gap-x-4.5 gap-y-1 border-t border-line-subtle px-6 py-2 max-sm:px-4">
             <span className="type-label-12-medium text-primary">Commits {span}</span>
             {bands.map((b) => (

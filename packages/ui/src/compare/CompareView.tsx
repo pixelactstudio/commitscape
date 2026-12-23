@@ -317,7 +317,15 @@ function Bands({ sides, at, oldBefore }: { sides: Side[]; at: number; oldBefore:
                   label={`${s.name}: ${s.peopleTotal} people, a circle each as large as their commits`}
                 />
               ) : (
-                <Absent side={s} shape="land" words="Its people were not read" />
+                <Absent
+                  side={s}
+                  shape="land"
+                  words={
+                    s.numbers.people === 0
+                      ? "Nobody committed in 12 months"
+                      : "Its people were not read"
+                  }
+                />
               );
             return (
               <Cell
@@ -341,7 +349,9 @@ function Bands({ sides, at, oldBefore }: { sides: Side[]; at: number; oldBefore:
           {sides.map((s, i) => {
             const lines = s.numbers.lines;
             const gone = s.numbers.withoutActiveOwner;
-            const of = lines ? `of ${amount(lines)} lines` : "of its lines";
+            const of = lines
+              ? `of ${amount(lines)} ${lines === 1 ? "line" : "lines"}`
+              : "of its lines";
             const draw = (height: number, width: number, trim: boolean, lean: number) =>
               lines ? (
                 <CodeIsle
@@ -479,7 +489,7 @@ function Bands({ sides, at, oldBefore }: { sides: Side[]; at: number; oldBefore:
                 key={s.id}
                 side={s}
                 value={shown(s, "releases", oldBefore)}
-                unit="releases in 12 months"
+                unit={`${s.numbers.releases === 1 ? "release" : "releases"} in 12 months`}
                 short="in 12 months"
               >
                 <ByRoom wide={draw(120, 412)} phone={draw(84, 358)} />
@@ -516,7 +526,7 @@ function NumberTable({
               title={s.id}
               className={cx(
                 "truncate pl-3 text-right type-body-14-medium text-primary",
-                phone ? "w-21" : "w-19",
+                phone ? "w-21" : "w-24",
               )}
             >
               {s.name}

@@ -333,13 +333,17 @@ function Release({
 
 function CopyNotes({ label, text }: { label: string; text: string | null }) {
   const [done, setDone] = useState(false);
+  const [ready, setReady] = useState(false);
   const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(() => {
+    setReady(true);
+    return () => window.clearTimeout(timer.current);
+  }, []);
   return (
     <>
       <Button
         icon={done ? Check : Copy01}
-        disabled={text === null}
+        disabled={!ready || text === null}
         onClick={() => {
           void copyText(text ?? "").then(() => {
             setDone(true);
@@ -423,6 +427,7 @@ export function releasesBar(props: NamedProps): ScreenBar {
           crumb: { page: "Releases", href: hrefOf({ screen: "releases", tag: undefined }) },
         }),
     instead: <ReleasesActions {...props} />,
+    phoneActions: false,
   };
 }
 

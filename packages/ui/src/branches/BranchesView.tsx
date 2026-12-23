@@ -216,7 +216,7 @@ export function BranchesView({
                 ringInside,
               )}
             >
-              All {inWords(data.open.length)}
+              {data.open.length === 1 ? "The one branch" : `All ${inWords(data.open.length)}`}
               <ChevronRight size={18} className="text-tertiary" aria-hidden />
             </button>
           )}

@@ -177,7 +177,7 @@ export function YearsOfCode({
             {fit(c.name, Math.max(c.width, 30) + 2)}
           </Label>
           <Label x={labelWidth + Math.round(c.x)} y={height + 22} tone="text-tertiary">
-            {lines(c.total)}
+            {short(c.total)}
           </Label>
         </g>
       ))}
@@ -211,7 +211,9 @@ export function AgeRows({
               <span className="type-body-16-medium text-primary">
                 {Math.round((older / (total || 1)) * 100)}%
               </span>
-              <span className="w-16 text-right type-body-14 text-tertiary">of {lines(total)}</span>
+              <span className="w-16 text-right type-body-14 whitespace-nowrap text-tertiary">
+                of {short(total)}
+              </span>
             </span>
             <span
               className="mt-1.5 flex h-3 gap-[3px]"

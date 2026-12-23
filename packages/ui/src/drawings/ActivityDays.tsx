@@ -1,6 +1,6 @@
 import { useId, useMemo } from "react";
 import { barStep, besideLines, binned, layoutActivity, onLines } from "./activityLayout";
-import { count, dateMarks, dayName, dayOf, textWidth } from "./format";
+import { count, dateMarks, dayName, dayOf, short, textWidth } from "./format";
 import { useArrival, usePointer, useTween, useWidth } from "./hooks";
 import { clamp, f1, paint } from "./math";
 import { DataTable, Label, Ramp, Surface, type TipSpec } from "./surface";
@@ -177,7 +177,8 @@ export function ActivityDays({
         MOMENTS_AT_MOST,
       )
     : [];
-  const noteWidth = textWidth(note?.title ?? "", 7);
+  const said = note ?? (cut ? { title: `${short(cut.value)} removed`, detail: undefined } : null);
+  const noteWidth = textWidth(said?.title ?? "", 7);
   const cutLeft = cut ? cut.x + 22 + noteWidth > width : false;
 
   return (
@@ -203,7 +204,7 @@ export function ActivityDays({
         <path key={r.name} d={`M${f1(r.x)} 18V${top + zero}`} stroke={paint("line-default")} />
       ))}
       {people.map((m) => (
-        <g key={m.text}>
+        <g key={`${m.day}:${m.text}`}>
           <path
             d={`M${f1(m.x)} 48V${top + zero}`}
             stroke={paint("text-tertiary")}
@@ -262,7 +263,7 @@ export function ActivityDays({
       ))}
       {people.map((m) => (
         <Label
-          key={m.text}
+          key={`${m.day}:${m.text}`}
           x={m.anchor === "start" ? m.x + 8 : m.x - 8}
           y={38}
           anchor={m.anchor}
@@ -300,7 +301,7 @@ export function ActivityDays({
             {m.text}
           </Label>
         ))}
-      {cut && note ? (
+      {cut && said ? (
         <g>
           <Label
             x={cutLeft ? cut.x - 10 : cut.x + 28}
@@ -309,16 +310,16 @@ export function ActivityDays({
             kind="body-medium"
             tone="text-primary"
           >
-            {note.title}
+            {said.title}
           </Label>
-          {note.detail ? (
+          {said.detail ? (
             <Label
               x={cutLeft ? cut.x - 10 : cut.x + 28}
               y={top + bottom - (narrow ? 28 : 36)}
               anchor={cutLeft ? "end" : "start"}
               kind="small"
             >
-              {note.detail}
+              {said.detail}
             </Label>
           ) : null}
         </g>

@@ -27,15 +27,15 @@ jobs:
       matrix:
         include:
           - name: small
-            repos: "acme/ownership|alpha/f.txt|alpha"
+            repos: "acme/ownership|alpha/f.txt|alpha/"
             clone: ""
             accounts: "1"
           - name: hexyl
-            repos: "sharkdp/hexyl|src/main.rs|src"
+            repos: "sharkdp/hexyl|src/main.rs|src/"
             clone: sharkdp/hexyl
             accounts: "0"
           - name: react
-            repos: "facebook/react|packages/react/src/ReactHooks.js|packages"
+            repos: "facebook/react|packages/react/src/ReactHooks.js|packages/"
             clone: facebook/react
             accounts: "0"
     steps:

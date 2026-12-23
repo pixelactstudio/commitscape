@@ -22,6 +22,9 @@ export type Opens = {
 const ROW = 52;
 
 export function LivesHead({ first, sheet }: { first: string; sheet: Sheet }) {
+  const years = sheet.columns.all ? januaries(sheet.weeksStart, sheet.weeks) : [];
+  const wide = Math.max(1, Math.ceil(years.length / 12));
+  const narrow = wide * Math.max(1, Math.ceil(years.length / wide / 4));
   return (
     <div
       aria-hidden
@@ -29,16 +32,22 @@ export function LivesHead({ first, sheet }: { first: string; sheet: Sheet }) {
     >
       <span className="w-50 shrink-0">{first}</span>
       {sheet.columns.all ? (
-        <span className="relative h-4.5 min-w-0 flex-1">
-          {januaries(sheet.weeksStart, sheet.weeks).map((j) => (
-            <span
-              key={j.year}
-              className="absolute top-px pl-1 type-label-12"
-              style={{ left: `${(j.week / Math.max(1, sheet.weeks - 1)) * 100}%` }}
-            >
-              {j.year}
-            </span>
-          ))}
+        <span className="@container relative h-4.5 min-w-0 flex-1">
+          {years.map(
+            (j, i) =>
+              i % wide === 0 && (
+                <span
+                  key={j.year}
+                  className={cx(
+                    "absolute top-px pl-1 type-label-12",
+                    i % narrow !== 0 && "@max-sm:hidden",
+                  )}
+                  style={{ left: `${(j.week / Math.max(1, sheet.weeks - 1)) * 100}%` }}
+                >
+                  {j.year}
+                </span>
+              ),
+          )}
         </span>
       ) : (
         <span className="min-w-0 flex-1">

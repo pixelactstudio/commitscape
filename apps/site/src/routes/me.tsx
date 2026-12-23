@@ -90,6 +90,7 @@ function Page({ children }: { children: ReactNode }) {
   return (
     <YouSpace
       title="Settings"
+      phoneActions={false}
       actions={
         <span className="type-small-13 text-tertiary max-sm:hidden">
           Every change is saved at once

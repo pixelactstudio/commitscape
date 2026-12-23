@@ -125,6 +125,7 @@ function BranchesActions({ route, go }: ScreenProps) {
 /** What the Branches page puts in its bar. */
 export const branchesBar = (props: NamedProps): ScreenBar => ({
   instead: <BranchesActions {...props} />,
+  phoneActions: false,
 });
 
 /** The Branches screen while its branches are read, in its final shape. */

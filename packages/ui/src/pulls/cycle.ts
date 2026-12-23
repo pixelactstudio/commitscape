@@ -58,10 +58,12 @@ export function cycleLead(
   };
 }
 
-const wait = (seconds: number) =>
-  seconds >= DAY && seconds < 13 * DAY
-    ? `${spelled(Math.round(seconds / DAY))} ${Math.round(seconds / DAY) === 1 ? "day" : "days"}`
-    : lasted(seconds);
+const wait = (seconds: number) => {
+  if (seconds < 60) return "under a minute";
+  if (seconds < DAY || seconds >= 13 * DAY) return lasted(seconds);
+  const days = Math.round(seconds / DAY);
+  return `${spelled(days)} ${days === 1 ? "day" : "days"}`;
+};
 
 export function sizeFinding(waits: PullWaits): {
   title: string;
@@ -87,7 +89,8 @@ export function sizeFinding(waits: PullWaits): {
 
 export function folderFinding(waits: PullWaits): { title: string; short: string } {
   const slowest = waits.folders[0];
-  if (!slowest) return { title: "Which folders wait", short: "Which folders wait" };
+  const even = waits.folders.length > 1 && waits.folders.every((f) => f.median === slowest?.median);
+  if (!slowest || even) return { title: "Which folders wait", short: "Which folders wait" };
   const name = slowest.folder || "The root";
   const head = slowest.median > DAY ? `${name} waits over a day` : `${name} waits longest`;
   return { title: `${head} for its first review`, short: head };

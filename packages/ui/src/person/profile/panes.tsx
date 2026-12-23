@@ -134,12 +134,12 @@ export function StillRunsPane({
         : "No lines counted yet"
       : added !== null && added > 0
         ? `${Math.round((surviving / added) * 100)}% of what ${yours} wrote still runs`
-        : `${times(surviving, "line")} of ${self ? "yours" : "theirs"} still run`;
+        : `${times(surviving, "line")} of ${self ? "yours" : "theirs"} still ${surviving === 1 ? "runs" : "run"}`;
   const where = repositories === 1 ? "one repository" : `${word(repositories)} repositories`;
   const note =
     surviving === null
       ? "Counted in the repositories commitscape has read."
-      : `${times(surviving, "line")} of ${self ? "yours" : "theirs"} still run, in ${where}.${years ? " A column is the year a line was written." : " The years are not kept yet."}${counting > 0 ? " Some are still being counted." : ""}`;
+      : `${times(surviving, "line")} of ${self ? "yours" : "theirs"} still ${surviving === 1 ? "runs" : "run"}, in ${where}.${years ? " A column is the year a line was written." : " The years are not kept yet."}${counting > 0 ? " Some are still being counted." : ""}`;
   return (
     <div className="flex flex-col gap-5">
       <Head title={title} note={note} />

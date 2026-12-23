@@ -191,10 +191,17 @@ test("notesOf keeps the pull request and drops links and authors", () => {
   const notes = [
     "### Features",
     "- Split route manifests ([#12](https://x/pull/12)) by @ana ([abc1234](https://x/c/abc1234))",
+    "- Add shell completion (#251 by @bo) (#251) by @bo",
     "### Thanks",
     "- ana",
   ].join("\n");
   expect(notesOf(notes)).toEqual([
-    { title: "Features", items: [{ text: "Split route manifests", pull: 12 }] },
+    {
+      title: "Features",
+      items: [
+        { text: "Split route manifests", pull: 12 },
+        { text: "Add shell completion", pull: 251 },
+      ],
+    },
   ]);
 });

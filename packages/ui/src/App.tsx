@@ -529,6 +529,7 @@ export function Workspace({
         <PageBar
           title={named?.title ?? TITLES[route.screen]}
           crumb={named?.crumb}
+          phoneActions={named?.phoneActions}
           tabs={
             SCREEN_VIEWS[route.screen].tabs ? (
               <div ref={setTabsSlot} className="contents" />

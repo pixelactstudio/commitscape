@@ -118,7 +118,7 @@ export function Core({
           />
           {layout.names.map((n) => (
             <Label
-              key={n.name}
+              key={n.index}
               x={LEFT + BAR + 14}
               y={n.y}
               kind={n.index === current ? "label-medium" : "label"}

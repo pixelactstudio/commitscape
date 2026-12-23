@@ -335,7 +335,10 @@ export function notesOf(
       const text = raw
         .replace(/\s*\(\[[0-9a-f]{7,40}\]\([^)]*\)\)\s*$/, "")
         .replace(/\s*\([0-9a-f]{7,40}\)\s*$/, "")
-        .replace(/\s*\((?:\[#\d+\]\([^)]*\)|#\d+)\)( by @[\w-]+(\[bot\])?)?/g, "")
+        .replace(
+          /\s*\((?:\[#\d+\]\([^)]*\)|#\d+)(?: by @[\w-]+(?:\[bot\])?)?\)(?: by @[\w-]+(?:\[bot\])?)?/g,
+          "",
+        )
         .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
         .replace(/\\([\\*_<[\]~])/g, "$1");
       out.at(-1)?.items.push({ text, pull: pr ? Number(pr[1] ?? pr[2]) : null });

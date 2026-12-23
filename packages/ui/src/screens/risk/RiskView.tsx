@@ -328,13 +328,15 @@ function HotspotPanes(props: RiskViewProps) {
         className="flex min-w-0 flex-col gap-5 p-6 max-lg:hidden lg:flex-[748_1_0]"
       >
         <PaneHeader id="risk-hotspots" title={hotTitle(hotspotCount)} note={note} />
-        <Hotspots
-          label={hotTitle(hotspotCount)}
-          files={dots}
-          height={420}
-          width={700}
-          onSelect={(path) => onOpen?.(to.file(path))}
-        />
+        {rows.length > 0 && (
+          <Hotspots
+            label={hotTitle(hotspotCount)}
+            files={dots}
+            height={420}
+            width={700}
+            onSelect={(path) => onOpen?.(to.file(path))}
+          />
+        )}
         {rows.length > 0 && (
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
             {rows.some(mine) && <Dot tone="data-you" words="Yours" />}
@@ -564,7 +566,9 @@ function Pairs({
       ? "Files of one folder that are committed together."
       : !file && current === "files"
         ? "How many files each one keeps changing with."
-        : "A bar is every commit that changed either file. The strong part in the middle changed both.";
+        : rows.length === 0
+          ? "A pair is two files that are often changed by the same commit."
+          : "A bar is every commit that changed either file. The strong part in the middle changed both.";
   const scale = pairScale(rows);
   return (
     <section

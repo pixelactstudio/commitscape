@@ -9,7 +9,7 @@ const shots = resolve(import.meta.dirname, "../screens");
 
 type Repo = { id: string; name: string; file: string; folder: string };
 
-const REPOS: Repo[] = (process.env.SCREENS_REPOS ?? "acme/ownership|alpha/f.txt|alpha")
+const REPOS: Repo[] = (process.env.SCREENS_REPOS ?? "acme/ownership|alpha/f.txt|alpha/")
   .split(",")
   .map((entry) => {
     const [id = "", file = "README.md", folder = ""] = entry.split("|");

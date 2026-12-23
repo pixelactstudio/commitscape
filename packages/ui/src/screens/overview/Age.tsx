@@ -21,7 +21,7 @@ export function AgePane({
   const git = useGitOptional() !== null;
   const data = ages.data;
   const years = data ? [...data.years].reverse() : [];
-  const folders: CodeFolder[] = data
+  const all: CodeFolder[] = data
     ? [
         ...data.folders.map((f) => ({
           id: f.path,
@@ -39,7 +39,8 @@ export function AgePane({
           : []),
       ]
     : [];
-  const dated = !!data && data.total > 0;
+  const folders = all.filter((f) => f.lines.some((n) => n > 0));
+  const dated = !!data && folders.length > 0;
   const seam = seamOf(years);
   const title = dated ? ageTitle(years, [...data.lines].reverse(), seam) : "How old the code is";
   const note = `Lines still in each folder by the year they were written, oldest at the bottom. A wider folder has more lines.${data?.by === "files" ? " Counted by file, from the year each first appeared." : ""}`;
@@ -89,7 +90,11 @@ export function AgePane({
           <p className="type-body-14 text-secondary">{ages.error ?? "Not read yet."}</p>
         )
       ) : !dated ? (
-        <p className="type-body-14 text-secondary">No code is left to date.</p>
+        <p className="type-body-14 text-secondary">
+          {data.total > 0
+            ? "All of the code is in files outside every folder."
+            : "No code is left to date."}
+        </p>
       ) : (
         <>
           <div className="max-sm:hidden">

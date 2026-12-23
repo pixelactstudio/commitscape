@@ -86,14 +86,15 @@ export function dateMarks(
   const span = to - from;
   if (span <= 0 || width <= 0) return [];
   const perMonth = (width / span) * 30.44;
+  const years = span > 400;
+  const room = years ? Math.max(gap, 34) : gap;
   const every =
-    [1, 3, 6, 12, 24, 36, 60, 96, 120].find((k) => k >= least && k * perMonth >= gap) ?? 120;
+    [1, 3, 6, 12, 24, 36, 60, 96, 120].find((k) => k >= least && k * perMonth >= room) ?? 120;
   const first = dayOf(start, from);
   let year = first.getUTCFullYear();
   let month = first.getUTCMonth() + (first.getUTCDate() > 1 ? 1 : 0);
   const origin = Date.parse(start);
   const out: Mark[] = [];
-  const years = span > 400;
   for (;;) {
     const time = Date.UTC(year, month, 1);
     const at = Math.round((time - origin) / DAY);

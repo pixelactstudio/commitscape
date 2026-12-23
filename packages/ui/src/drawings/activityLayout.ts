@@ -100,8 +100,10 @@ export function layoutActivity(
   const rise = added.slice(o.from, o.to);
   const fall = removed?.slice(o.from, o.to) ?? [];
   const highest = peak(rise, 1);
+  const step = gridStep(highest);
+  const ceiling = axis === 0 ? Math.ceil(highest / step) * step : highest;
   const cutAt = highest * (o.depth ?? CUT);
-  const scale = o.up / highest;
+  const scale = o.up / ceiling;
   const down = removed ? Math.min(cutAt, peak(fall)) * scale : 0;
   const zero = o.up;
   const thin = Math.max(0.6, bar - (bar > 4 ? 1.4 : 0.7));
@@ -120,9 +122,8 @@ export function layoutActivity(
     removed && (fall[longest] ?? 0) > cutAt
       ? { day: o.from + longest, value: fall[longest]!, x: x(o.from + longest) }
       : null;
-  const step = gridStep(highest);
   const grid: number[] = [];
-  for (let v = step; v <= highest * 1.05; v += step) grid.push(v);
+  for (let v = step; v <= ceiling * 1.05; v += step) grid.push(v);
   return {
     up,
     below,

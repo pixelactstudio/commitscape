@@ -113,18 +113,25 @@ export function reviewTitle(
 ): string {
   const by = new Map(pairs.map((p) => [`${p.reviewer} ${p.author}`, p.pulls]));
   let mutual: { a: string; b: string; pulls: number } | null = null;
+  let tied = false;
   for (const p of pairs) {
     const back = by.get(`${p.author} ${p.reviewer}`);
-    if (back !== undefined && (!mutual || p.pulls + back > mutual.pulls))
+    if (back === undefined || (mutual && mutual.a === p.author && mutual.b === p.reviewer))
+      continue;
+    if (mutual && p.pulls + back === mutual.pulls) tied = true;
+    if (!mutual || p.pulls + back > mutual.pulls) {
       mutual = { a: p.reviewer, b: p.author, pulls: p.pulls + back };
+      tied = false;
+    }
   }
-  if (mutual) {
+  if (mutual && !tied) {
     const [a, b] = [nameOf(mutual.a), nameOf(mutual.b)];
     const you = b === "You" ? [b, a] : [a, b];
     return `${you[0]} and ${you[1]} review each other most`;
   }
-  const top = pairs[0];
+  const [top, next] = pairs;
   if (!top) return "Nobody has reviewed anything here";
+  if (tied || next?.pulls === top.pulls) return "Who reviews whom";
   const who = nameOf(top.reviewer);
   const whose = nameOf(top.author);
   return `${who} ${who === "You" ? "review" : "reviews"} ${whose === "You" ? "you" : whose} most`;
