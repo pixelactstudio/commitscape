@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { count, hours } from "./format";
+import { count, hours, spaced, textWidth } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { clamp, f1, paint } from "./math";
 import { DataTable, Label, Surface, Words, type TipSpec } from "./surface";
@@ -82,6 +82,14 @@ export function Waits({
   }
 
   const ticks = TICKS.filter(([, h]) => h <= layout.max);
+  const names = ticks.map(([text, h]) => {
+    const at = layout.x(h) + 4;
+    const room = textWidth(text, 6.8);
+    const end = at + room > width;
+    const x = end ? at - 8 : at;
+    return { text, x, end, box: [end ? x - room : x, end ? x : x + room] as const };
+  });
+  const shown = spaced(names.map((n) => n.box));
 
   return (
     <Surface
@@ -117,21 +125,19 @@ export function Waits({
           strokeWidth={1.5}
         />
       ) : null}
-      {ticks.map(([text, h]) => {
-        const at = layout.x(h) + 4;
-        const room = text.length * 6;
-        return (
+      {names.map((n, i) =>
+        shown[i] ? (
           <Label
-            key={text}
-            x={at + room > width ? at - 8 : at}
+            key={n.text}
+            x={n.x}
             y={height + 6}
-            anchor={at + room > width ? "end" : "start"}
+            anchor={n.end ? "end" : "start"}
             tone="text-tertiary"
           >
-            {text}
+            {n.text}
           </Label>
-        );
-      })}
+        ) : null,
+      )}
     </Surface>
   );
 }

@@ -124,3 +124,15 @@ export function fit(name: string, width: number, perChar = CHAR): string {
 }
 
 export const textWidth = (text: string, perChar = CHAR): number => text.length * perChar;
+
+/** Which labels can be written without touching: both ends of the scale first, then from the left. */
+export function spaced(boxes: readonly (readonly [number, number])[], gap = 6): boolean[] {
+  const kept = boxes.map(() => false);
+  const order = [...boxes.keys()];
+  if (order.length > 1) order.splice(1, 0, order.pop()!);
+  for (const i of order) {
+    const [left, right] = boxes[i]!;
+    kept[i] = boxes.every(([a, b], j) => !kept[j] || right + gap <= a || left >= b + gap);
+  }
+  return kept;
+}

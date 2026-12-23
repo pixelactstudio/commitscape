@@ -4,7 +4,7 @@ import { sortRows } from "./apartLayout";
 import { tableRows } from "./arrivalsLayout";
 import { fewEnoughForColumns, weeksOf } from "./columnsLayout";
 import { coreTone, layoutCore } from "./coreLayout";
-import { dateMarks, fit, hours, short, written } from "./format";
+import { dateMarks, fit, hours, short, spaced, written } from "./format";
 import { findCut, HILL_FLOOR, layoutHills, rankRows } from "./hillsLayout";
 import { grabbed, move } from "./historyLayout";
 import { placeNames } from "./hotspotsLayout";
@@ -398,4 +398,16 @@ test("long histories are dated in years, counts keep their tenths", () => {
   expect(marks.every((m) => /^\d{4}$/.test(m.text))).toBe(true);
   expect(written(7.4)).toBe("7.4");
   expect(written(5210)).toBe("5,210");
+});
+
+test("tick labels that would touch give way, the ends of the scale first", () => {
+  expect(
+    spaced([
+      [0, 60],
+      [50, 90],
+      [150, 200],
+      [190, 240],
+    ]),
+  ).toEqual([true, false, false, true]);
+  expect(spaced([])).toEqual([]);
 });

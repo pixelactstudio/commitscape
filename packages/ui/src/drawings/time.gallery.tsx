@@ -435,7 +435,7 @@ const gallery: Gallery = {
               label="Commits a week by person"
               start={yearStart}
               people={everybody}
-              labelWidth={76}
+              labelWidth={84}
               width={326}
               still
             />
