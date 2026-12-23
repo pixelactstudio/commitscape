@@ -82,7 +82,14 @@ function Owners({ owners, span }: { owners: NonNullable<StoryProps["owners"]>; s
   const rows = owners.rows.slice(0, SHOWN);
   const top = Math.max(1, rows[0]?.commits ?? 0);
   return (
-    <Section title={ownerTitle(owners.main)} note={`Commits ${span}.`}>
+    <Section
+      title={ownerTitle(owners.main)}
+      note={
+        owners.main && rows[0]?.person.id !== owners.main.person.id
+          ? `Commits ${span}. The main owner is told over the whole history.`
+          : `Commits ${span}.`
+      }
+    >
       {rows.length === 0 ? (
         <p className="type-small-13 text-tertiary max-sm:type-body-14">
           Nobody committed to it {span}.
@@ -161,11 +168,13 @@ function Changes({ coupled }: { coupled: NonNullable<StoryProps["coupled"]> }) {
                     )}
                   >
                     {folder && (
-                      <span className="min-w-0 shrink-[999] truncate text-tertiary max-sm:hidden">
+                      <span className="min-w-0 truncate text-tertiary max-sm:hidden">
                         {folder}/
                       </span>
                     )}
-                    <span className="min-w-0 truncate text-primary">{c.path.slice(cut)}</span>
+                    <span className="max-w-full shrink-0 truncate text-primary">
+                      {c.path.slice(cut)}
+                    </span>
                   </Pressable>
                   <span className="shrink-0 text-secondary">{share(c.degree)}</span>
                 </span>
@@ -202,8 +211,9 @@ function Pulls({ pulls }: { pulls: NonNullable<StoryProps["pulls"]> }) {
                 {p.title ?? `Pull request #${p.number}`}
               </Pressable>
               <span className="type-small-13 text-tertiary max-sm:type-body-14">
-                #{p.number}
-                {p.state ? `, ${p.state}` : ""}
+                {[p.title && p.title !== `Pull request #${p.number}` && `#${p.number}`, p.state]
+                  .filter(Boolean)
+                  .join(", ")}
               </span>
             </span>
           </li>

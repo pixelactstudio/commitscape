@@ -90,7 +90,7 @@ function Columns({ columns, flat }: { columns: string; flat: boolean }) {
       {head("Lines", "w-19 @5xl:w-49 @max-4xl:w-14")}
       {head("Commits", "w-18 text-right @max-4xl:w-14")}
       {head(flat ? "" : columns, "w-40 @max-4xl:w-26 @max-2xl:w-22")}
-      {head("Last change", "w-24 @max-5xl:hidden")}
+      {head("Last change", "w-28 @max-5xl:hidden")}
       {head("Who commits most", "w-40 @5xl:w-53 @max-4xl:w-44")}
     </div>
   );
@@ -176,7 +176,7 @@ function PhoneWho({
             size={20}
             hideName
           />
-          <span className={cx("truncate", you && "text-you")}>
+          <span className={cx("max-w-40 shrink-0 truncate", you && "text-you")}>
             {you ? "You" : main.person.name.split(" ")[0]}, {Math.round(main.share * 100)}%
           </span>
           {main.state !== "active" && <Presence state={main.state} word={false} />}
@@ -184,9 +184,7 @@ function PhoneWho({
       ) : (
         <span className="truncate">{lines ? "Nobody in this time" : ""}</span>
       )}
-      {hot && (
-        <span className="min-w-0 shrink-[999] truncate type-small-13 text-watch">Hotspot</span>
-      )}
+      {hot && <span className="min-w-0 truncate type-small-13 text-watch">Hotspot</span>}
     </span>
   );
 }
@@ -277,10 +275,10 @@ function FindRow({
             }}
             className="flex min-w-0 type-body-14 no-underline after:absolute after:inset-0"
           >
-            <span className="min-w-0 shrink-[999] truncate text-tertiary @max-2xl:hidden">
+            <span className="min-w-0 truncate text-tertiary @max-2xl:hidden">
               {row.path.slice(0, -name.length)}
             </span>
-            <span className="flex min-w-0 text-primary">
+            <span className="flex max-w-full min-w-0 shrink-0 text-primary">
               <LongName name={name} />
             </span>
           </Pressable>
@@ -306,7 +304,7 @@ function FindRow({
         {row.commits === null ? "–" : num(row.commits)}
       </span>
       <Hill counts={row.counts} yours={null} max={p.max} per={p.per} name={name} />
-      <span role="gridcell" className="w-24 type-small-13 text-secondary @max-5xl:hidden">
+      <span role="gridcell" className="w-28 type-small-13 text-secondary @max-5xl:hidden">
         {lastWords(row.last, p.now)}
       </span>
       <Who main={main} isYou={p.isYou} href={p.personHref} />
@@ -594,7 +592,7 @@ export function FilesView(p: FilesViewProps) {
                             else p.onFile(row.id);
                           }}
                           className={cx(
-                            "flex min-w-0 cursor-pointer text-left text-primary no-underline after:absolute after:inset-0",
+                            "flex min-w-0 cursor-pointer text-left text-primary no-underline after:absolute after:inset-0 @max-2xl:max-w-[calc(100%-1.5rem)] @max-2xl:shrink-0",
                             row.depth === 0 ? "type-body-14-medium" : "type-body-14",
                           )}
                         >
@@ -605,7 +603,7 @@ export function FilesView(p: FilesViewProps) {
                             Hotspot
                           </span>
                         )}
-                        <span className="min-w-0 shrink-[999] truncate type-body-14 text-tertiary @2xl:hidden">
+                        <span className="min-w-0 truncate type-body-14 text-tertiary @2xl:hidden">
                           {shownLines(row.lines)} lines
                         </span>
                       </span>
@@ -651,7 +649,7 @@ export function FilesView(p: FilesViewProps) {
                     />
                     <span
                       role="gridcell"
-                      className="w-24 type-small-13 text-secondary @max-5xl:hidden"
+                      className="w-28 type-small-13 text-secondary @max-5xl:hidden"
                     >
                       {lastWords(row.last, p.now)}
                     </span>

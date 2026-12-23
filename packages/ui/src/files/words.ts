@@ -109,7 +109,7 @@ export function fileSentence(of: {
   if (of.commits === null) return size;
   if (of.commits === 0) return `${size} It did not change ${span}.`;
   const rank =
-    of.rank === null || of.rank > 5
+    of.rank === null || of.rank > 5 || of.commits < 2
       ? ""
       : of.rank === 1
         ? ", more than any other file"
