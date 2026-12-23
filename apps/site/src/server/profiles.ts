@@ -493,8 +493,7 @@ export function assemble(
       issues: Math.max(0, c.totalIssueContributions - not.issues),
       hidden: c.restrictedContributionsCount,
     };
-    if (Object.values(counts).some((n) => n > 0))
-      month(key).kinds = counts;
+    if (Object.values(counts).some((n) => n > 0)) month(key).kinds = counts;
   }
 
   const sum = (f: (y: ProfileYear) => number) => yearList.reduce((n, y) => n + f(y), 0);
@@ -990,9 +989,7 @@ async function readOne(
       ? upgraded(JSON.parse(kept.data) as Profile)
       : null;
   const fresh =
-    !!keptProfile &&
-    (kept?.fetchedAt ?? 0) > now() - PROFILE_FOR &&
-    keptRaw?.months !== undefined;
+    !!keptProfile && (kept?.fetchedAt ?? 0) > now() - PROFILE_FOR && keptRaw?.months !== undefined;
   if (!member && keptProfile) return { ...keptProfile, read: { ...keptProfile.read, requests: 0 } };
   if (!member) throw new NotRead();
   const full = wanted && member;

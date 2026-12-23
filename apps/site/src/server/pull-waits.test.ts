@@ -159,11 +159,13 @@ describe("how long pull requests take", () => {
   test("more waits than are kept are spread evenly over all of them, and counted all the same", async () => {
     const deps = await stored();
     await deps.db.delete(pullRequests);
-    await deps.db.insert(pullRequests).values(
-      Array.from({ length: 2001 }, (_, i) =>
-        pull(i + 1, AT - 5000, { state: "MERGED", mergedAt: AT, firstCommitAt: AT - 5000 - i }),
-      ),
-    );
+    await deps.db
+      .insert(pullRequests)
+      .values(
+        Array.from({ length: 2001 }, (_, i) =>
+          pull(i + 1, AT - 5000, { state: "MERGED", mergedAt: AT, firstCommitAt: AT - 5000 - i }),
+        ),
+      );
     const waits = await pullWaits(deps, viewer(), "acme", "rocket", { window: "90d" }, AT);
     const all = Array.from({ length: 2001 }, (_, i) => i);
     expect(waits).toMatchObject({ merged: 2001, sampled: true });

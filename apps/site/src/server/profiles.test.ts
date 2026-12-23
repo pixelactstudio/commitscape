@@ -253,9 +253,7 @@ function fakeGitHub(answers: { owner?: unknown; searchFails?: number } = {}) {
       );
       const all = prs.filter(
         (p) =>
-          p.createdAt.startsWith(year) &&
-          p.createdAt >= start &&
-          !(open && p.repository.isPrivate),
+          p.createdAt.startsWith(year) && p.createdAt >= start && !(open && p.repository.isPrivate),
       );
       const page = body.variables.after ? all.slice(2) : all.slice(0, 2);
       asked.push(`prs:${year}:${body.variables.after ?? "first"}`);
@@ -377,9 +375,7 @@ describe("a Profile from GitHub", () => {
     expect(p.partners.map((x) => [x.login, x.reviewedYours, x.reviewedTheirs])).toEqual([
       ["bob", 2, 2],
     ]);
-    expect(p.years.find((y) => y.year === 2026)?.languages.map((l) => l.name)).toEqual([
-      "Rust",
-    ]);
+    expect(p.years.find((y) => y.year === 2026)?.languages.map((l) => l.name)).toEqual(["Rust"]);
     expect(p.months.find((m) => m.month === "2026-09")).toEqual({
       month: "2026-09",
       contributions: 0,

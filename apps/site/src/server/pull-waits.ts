@@ -152,9 +152,7 @@ async function openedIn(db: Db, repoId: string, span: PullSpan) {
   return {
     usual: maybe(months.find((m) => m.start === null)?.median),
     months: months.flatMap((m) =>
-      m.start === null
-        ? []
-        : [{ start: Number(m.start), pulls: m.pulls, median: maybe(m.median) }],
+      m.start === null ? [] : [{ start: Number(m.start), pulls: m.pulls, median: maybe(m.median) }],
     ),
     folders: byFolder(folders),
   };
