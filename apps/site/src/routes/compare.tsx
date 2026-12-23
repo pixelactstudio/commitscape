@@ -10,7 +10,7 @@ import {
   CommandList,
 } from "@ui-sdk/react/command";
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
-import { MAX_COMPARED, MIN_COMPARED, PRODUCT, type Lookup } from "@commitscape/data";
+import { MAX_COMPARED, PRODUCT, type Lookup } from "@commitscape/data";
 import { avatarUrl, COMPARED, CompareView, dataQuery, type CompareEntry } from "@commitscape/ui";
 import {
   Button,
