@@ -445,7 +445,7 @@ export async function releaseCardData(
     people: report.lists["people"]?.total ?? report.people.length,
     days: report.days_since_base,
     build: report.build_up.map((d) => ({
-      day: d.day,
+      day: Math.floor(d.day / 86_400),
       kinds: d.kinds.map((k) => ({ kind: k.kind, count: k.commits })),
     })),
   };

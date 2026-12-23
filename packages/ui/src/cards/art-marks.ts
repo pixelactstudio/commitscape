@@ -252,23 +252,29 @@ const KINDS: readonly { name: string; match: RegExp; tone: Token }[] = [
   { name: "Performance", match: /perf/, tone: "data-amount-7" },
 ];
 
+const MOST_COLUMNS = 720;
+
 /** How a release's commits came together, day by day, stacked by kind. */
 export function releaseArt(
   p: Palette,
   build: readonly { day: number; kinds: readonly { kind: string; count: number }[] }[],
   o: { width: number; height: number; y: number },
 ): { art: string; tags: Tag[] } {
-  if (!build.length) return { art: "", tags: [] };
-  const first = build[0]!.day;
-  const days = Math.max(2, build.at(-1)!.day - first + 1);
+  const given = build.filter((d) => Number.isFinite(d.day));
+  if (!given.length) return { art: "", tags: [] };
+  const first = Math.min(...given.map((d) => d.day));
+  const span = Math.max(...given.map((d) => d.day)) - first + 1;
+  const step = Math.max(1, Math.ceil(span / MOST_COLUMNS));
+  const days = Math.max(2, Math.ceil(span / step));
   const series = KINDS.map(() => Array<number>(days).fill(0));
-  for (const d of build)
+  for (const d of given)
     for (const { kind, count } of d.kinds) {
       const k = Math.max(
         0,
         KINDS.findIndex((q, i) => i > 0 && q.match.test(kind.toLowerCase())),
       );
-      series[k]![d.day - first] = (series[k]![d.day - first] ?? 0) + count;
+      const at = Math.min(days - 1, Math.floor((d.day - first) / step));
+      series[k]![at] = (series[k]![at] ?? 0) + count;
     }
   for (const values of series)
     for (let i = 1; i < days; i++) values[i] = (values[i] ?? 0) + (values[i - 1] ?? 0);

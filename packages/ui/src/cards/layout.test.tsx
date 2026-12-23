@@ -4,6 +4,7 @@ import { layoutProblems } from "./layout";
 import { CARDS, type DrawnKind } from "./kinds";
 import { DEFAULT_OPTIONS } from "./options";
 import { projectsArt } from "./art-land";
+import { releaseArt } from "./art-marks";
 import { loaded, type DrawContext } from "./render";
 import { paletteOf } from "./palette";
 import { WORST } from "./worst";
@@ -52,4 +53,20 @@ describe("a drawing of a very large organisation", () => {
     expect(art.length).toBeGreaterThan(100);
     expect(art.length).toBeLessThan(6_000_000);
   }, 20_000);
+});
+
+describe("the build-up of a release", () => {
+  const day = (i: number, at: number) => ({ day: at + i, kinds: [{ kind: "fix", count: 3 }] });
+  const p = paletteOf("light");
+  const box = { width: 480, height: 116, y: 80 };
+  test("keeps to a few hundred columns when it ran for years", () => {
+    const art = releaseArt(p, [day(0, 18_000), day(4_000, 18_000)], box);
+    expect(art.art.length).toBeGreaterThan(100);
+    expect(art.art.length).toBeLessThan(200_000);
+  });
+  test("is drawn when the days come in no order, and none when there are none", () => {
+    expect(releaseArt(p, [day(9, 20_000), day(0, 20_000), day(4, 20_000)], box).art).not.toBe("");
+    expect(releaseArt(p, [], box).art).toBe("");
+    expect(releaseArt(p, [{ day: Number.NaN, kinds: [] }], box).art).toBe("");
+  });
 });
