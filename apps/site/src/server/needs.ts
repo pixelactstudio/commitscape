@@ -30,7 +30,7 @@ type Pull = AskedOf & {
   updatedAt?: string;
   isDraft?: boolean;
   reviewDecision?: string | null;
-  repository?: { nameWithOwner?: string };
+  repository?: { nameWithOwner?: string; isPrivate?: boolean };
   author?: { login?: string } | null;
   additions?: number;
   deletions?: number;
@@ -58,7 +58,7 @@ export type NeedsAnswer = {
 };
 
 const PULL_FIELDS = `number title url createdAt updatedAt isDraft additions deletions changedFiles
-  repository { nameWithOwner } author { login }
+  repository { nameWithOwner isPrivate } author { login }
   head: commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state ${CHECK_CONTEXTS} } } } }
   latestReviews(first: 10) { nodes { state submittedAt author { login } } }`;
 
@@ -96,6 +96,7 @@ export function needsFromGitHub(answer: NeedsAnswer, login: string): NeedItem[] 
       kind,
       key: `${kind}:${repo.toLowerCase()}#${p.number}`,
       repo,
+      private: p.repository.isPrivate,
       number: p.number,
       title: p.title ?? "",
       url: p.url ?? "",

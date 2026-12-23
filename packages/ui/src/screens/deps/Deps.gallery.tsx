@@ -98,6 +98,7 @@ function report(packages: Dependency[], manifests: string[]): Dependencies {
       total: packages.length,
       runtime: packages.filter((d) => !d.dev).length,
       dev: packages.filter((d) => d.dev).length,
+      unanswered: 0,
       by_priority: [],
       by_status: [],
       by_behind: [],

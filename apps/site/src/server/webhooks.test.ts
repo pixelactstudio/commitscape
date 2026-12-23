@@ -342,6 +342,45 @@ describe("GitHub's webhooks", () => {
     expect((await deps.db.select().from(repositories))[0]?.installationId).toBe(42);
   });
 
+  test("an installation's repositories are the rows with their GitHub ids, not another one that had the name", async () => {
+    const deps = await setup();
+    await deps.db.update(repositories).set({ githubId: 1 });
+    await deps.db.insert(repositories).values([
+      { id: "acme/reused", owner: "acme", name: "reused", githubId: 2 },
+      { id: "acme/plain", owner: "acme", name: "plain" },
+    ]);
+    const linked = async () =>
+      (
+        await deps.db
+          .select({ id: repositories.id, installation: repositories.installationId })
+          .from(repositories)
+          .orderBy(repositories.id)
+      ).map((r) => [r.id, r.installation]);
+    const listed = [
+      { id: 1, full_name: "acme/missile" },
+      { id: 7, full_name: "acme/reused" },
+      { id: 3, full_name: "acme/plain" },
+    ];
+    await onWebhook(deps, "installation_repositories", {
+      action: "added",
+      installation: { id: 42 },
+      repositories_added: listed,
+    });
+    expect(await linked()).toEqual([
+      ["acme/plain", 42],
+      ["acme/reused", null],
+      ["acme/rocket", 42],
+    ]);
+    await deps.db.update(repositories).set({ installationId: 42 });
+    const { removed } = await onWebhook(deps, "installation_repositories", {
+      action: "removed",
+      installation: { id: 42 },
+      repositories_removed: listed,
+    });
+    expect(removed).toBe(2);
+    expect(await linked()).toContainEqual(["acme/reused", 42]);
+  });
+
   test("a review asked for keeps who was asked and when, and one taken back is forgotten", async () => {
     const deps = await setup();
     const open = { ...pull, state: "open", merged_at: null };

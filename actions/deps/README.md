@@ -30,7 +30,8 @@ on the runner.
 The issue is found by a `<!-- commitscape-deps -->` marker in its text, so
 each run edits the same issue. When nothing is flagged, the issue says so
 and stays open. When nothing is flagged and there is no issue yet, none is
-made.
+made. When a registry, OSV or GitHub gives no answer, the first line says for
+how many dependencies, and none of them counts as fine or abandoned.
 
 ```yaml
 # .github/workflows/commitscape-deps.yml
@@ -71,6 +72,7 @@ same list is in the job summary of every run.
 |---|---|
 | `flagged` | `true` when any dependency is to act on or plan for |
 | `count` | How many dependencies are to act on or plan for |
+| `complete` | `false` when a registry, OSV or GitHub did not answer about every dependency, so one to act on may be missing from the count |
 | `issue` | The number of the issue written, empty when none was |
 
 ## Try it first
