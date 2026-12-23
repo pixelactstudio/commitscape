@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { agePeriods, MONTHS_MOST } from "./ages";
 
 const month = (year: number, i: number) => Date.UTC(year, i, 1) / 1000;

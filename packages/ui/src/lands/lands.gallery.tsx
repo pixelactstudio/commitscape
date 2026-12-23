@@ -24,6 +24,7 @@ const PROJECTS: LandProject[] = ESTATE.map((p) => ({
   columns: Math.max(2, Math.min(24, Math.round(p.lines / 4_000))),
   changes: p.changes,
   keepers: p.owners,
+  bot: null,
 }));
 
 const year = (id: string, repos: YearRepository[], height: number) => (

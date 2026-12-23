@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import type { Ages } from "@commitscape/data";
 import { ageIsOnePeriod, ageModel, ageNote, ageTitle } from "./age";
 

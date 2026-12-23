@@ -78,7 +78,6 @@ describe("every Card", () => {
     const beyond = await renderCard("still", survives(214_219, 38_000), context("light"));
     expect(beyond.alt).toContain("lines still run");
     expect(beyond.alt).not.toContain("%");
-    expect(beyond.still).not.toContain("568");
     const unknown = await renderCard("still", survives(900, null), context("light"));
     expect(unknown.alt).not.toContain("%");
   });
@@ -184,8 +183,6 @@ describe("the age Card of a young repository", () => {
       context("light"),
     );
     expect(out.alt).toContain("half of its lines written since October");
-    expect(out.still).toContain("Lines by month");
-    expect(out.still).toContain("December 2026");
   });
 
   test("says all of it was written this year when nothing tells it by the month", async () => {

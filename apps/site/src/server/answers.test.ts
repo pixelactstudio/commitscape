@@ -151,7 +151,10 @@ describe("a Report's answers as plain JSON", () => {
       years: [1970],
       total,
       before_year: 0,
+      median_days: null,
       lines: [total],
+      months: [],
+      month_lines: [],
       folders: [],
       more: null,
     });
