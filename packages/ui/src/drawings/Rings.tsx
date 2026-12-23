@@ -9,7 +9,7 @@ import {
   type RingLayout,
   type RingTone,
   type RingYear,
-} from "./rings";
+} from "./rings-geometry";
 
 export type RingsProps = {
   years: readonly RingYear[];

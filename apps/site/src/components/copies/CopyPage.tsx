@@ -215,7 +215,7 @@ function CopiedReportPage({ copy, report }: { copy: Copy; report: CopiedReport }
     stars: report.facts?.stars ?? null,
     about: report.facts?.description ?? null,
     viewer: user?.login ?? null,
-    head: report.head?.slice(0, 7) ?? null,
+    head: report.head,
     build: { state: "built", title: made },
     actions: (
       <>
