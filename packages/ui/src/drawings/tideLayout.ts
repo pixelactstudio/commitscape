@@ -117,7 +117,7 @@ export function layoutTide(
     named: namedReleases(marks),
     waiting,
     bar: {
-      x: x(days.length - 1) + 4,
+      x: x(Math.max(0, days.length - 1)) + 4,
       y: o.height - waiting * scale - 3,
       height: waiting * scale + 3,
     },
