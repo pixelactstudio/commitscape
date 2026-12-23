@@ -40,13 +40,7 @@ import {
   searchNamesQuery,
 } from "#/lib/queries";
 import { recent, recentPages, rememberPage } from "#/lib/recent";
-import {
-  isSearchKind,
-  serverHit,
-  visitHit,
-  waitsWords,
-  type Known,
-} from "#/lib/search-hits";
+import { isSearchKind, serverHit, visitHit, waitsWords, type Known } from "#/lib/search-hits";
 
 const WAIT = 120;
 

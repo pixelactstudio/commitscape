@@ -355,7 +355,12 @@ export function SettingsScreen({
           title="Delete your account"
           note="Your account, your links and your tokens go. Public Reports of repositories stay, and nothing on GitHub changes."
         >
-          <SettingsAction label="Delete" name="Delete your account" quiet onClick={account.onDelete} />
+          <SettingsAction
+            label="Delete"
+            name="Delete your account"
+            quiet
+            onClick={account.onDelete}
+          />
         </SettingsLine>
       </SettingsSection>
     </SettingsLayout>
