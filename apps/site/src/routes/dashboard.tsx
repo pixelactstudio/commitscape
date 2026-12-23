@@ -17,6 +17,10 @@ import {
 } from "#/lib/queries";
 import { youSearch } from "#/lib/you-span";
 
+type Part = "needs" | "lately" | "repositories" | "days";
+
+const SETTLE = 600;
+
 export const Route = createFileRoute("/dashboard")({
   staticData: { frame: "you" },
   validateSearch: youSearch,
@@ -24,15 +28,36 @@ export const Route = createFileRoute("/dashboard")({
     if (!context.user) throw redirect({ to: "/sign-in", search: { next: "/dashboard" } });
   },
   loader: async ({ context }) => {
-    void context.queryClient.prefetchQuery(dashboardQuery());
-    void context.queryClient.prefetchQuery(needsQuery());
-    if (context.user?.login)
-      void context.queryClient.prefetchQuery(personDaysQuery(context.user.login));
-    const atOnce = Promise.all([
-      context.queryClient.prefetchQuery(latelyQuery()),
-      context.queryClient.prefetchQuery(myRepositoriesQuery()),
-    ]);
-    if (typeof window === "undefined") await atOnce;
+    const client = context.queryClient;
+    const now = Math.floor(Date.now() / 1000);
+    const login = context.user?.login;
+    void client.prefetchQuery(dashboardQuery());
+    const asked: [Part, Promise<unknown>, readonly unknown[]][] = [
+      ["needs", client.prefetchQuery(needsQuery()), needsQuery().queryKey],
+      ["lately", client.prefetchQuery(latelyQuery()), latelyQuery().queryKey],
+      [
+        "repositories",
+        client.prefetchQuery(myRepositoriesQuery()),
+        myRepositoriesQuery().queryKey,
+      ],
+      ...(login
+        ? [
+            [
+              "days",
+              client.prefetchQuery(personDaysQuery(login)),
+              personDaysQuery(login).queryKey,
+            ] as [Part, Promise<unknown>, readonly unknown[]],
+          ]
+        : []),
+    ];
+    const done = new Set<Part>();
+    const settled = asked.map(([part, answer, key]) =>
+      answer.then(() => {
+        if (client.getQueryData(key) !== undefined) done.add(part);
+      }),
+    );
+    await Promise.race([Promise.all(settled), new Promise<void>((go) => setTimeout(go, SETTLE))]);
+    return { now, drawn: [...done] };
   },
   head: () => ({ meta: [{ title: `Home · ${PRODUCT}` }] }),
   component: Home,
@@ -56,6 +81,7 @@ const useOnline = () =>
 
 function Home() {
   const { user } = Route.useRouteContext();
+  const { now, drawn } = Route.useLoaderData();
   const login = user?.login ?? null;
   const hydrated = useHydrated();
   const online = useOnline();
@@ -69,7 +95,7 @@ function Home() {
     mutationFn: (mark: { key: string; done: boolean }) => setNeedDone({ data: mark }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: needsQuery().queryKey }),
   });
-  const now = hydrated ? Math.floor(Date.now() / 1000) : null;
+  const seen = (part: Part) => hydrated || drawn.includes(part);
   return (
     <YouSpace
       title="Home"
@@ -95,13 +121,13 @@ function Home() {
       <HomeView
         login={login}
         now={now}
-        needs={hydrated ? (needs.data ?? null) : null}
+        needs={seen("needs") ? (needs.data ?? null) : null}
         needsFailed={needs.isError}
-        lately={lately.data ?? null}
+        lately={seen("lately") ? (lately.data ?? null) : null}
         latelyFailed={lately.isError}
-        repositories={repositories.data ?? null}
+        repositories={seen("repositories") ? (repositories.data ?? null) : null}
         repositoriesFailed={repositories.isError}
-        days={hydrated ? (days.data ?? null) : null}
+        days={seen("days") ? (days.data ?? null) : null}
         daysFailed={days.isError}
         offline={hydrated && !online}
         onDone={(key, mark) => done.mutateAsync({ key, done: mark })}

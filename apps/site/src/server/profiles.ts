@@ -912,6 +912,7 @@ export async function lookupProfile(
     };
   }
   if (!owner || owner === "kept") return { status: "not_found", login, requests: count.requests };
+  stashOwner(login, self ? "self" : "public", owner);
   const identity = identityOf(owner);
   const fields = {
     githubId: identity.githubId,
@@ -932,6 +933,21 @@ export async function lookupProfile(
     fetchedAt: kept?.fetchedAt ?? null,
     requests: count.requests,
   };
+}
+
+const owners = new Map<string, { at: number; owner: Owner }>();
+
+const ownerKey = (login: string, scope: Profile["scope"]) => `${login.toLowerCase()}:${scope}`;
+
+function stashOwner(login: string, scope: Profile["scope"], owner: Owner) {
+  owners.set(ownerKey(login, scope), { at: Date.now(), owner });
+  if (owners.size > 200) owners.delete(owners.keys().next().value as string);
+}
+
+function takeOwner(login: string, scope: Profile["scope"]): Owner | undefined {
+  const kept = owners.get(ownerKey(login, scope));
+  owners.delete(ownerKey(login, scope));
+  return kept && Date.now() - kept.at < 120_000 ? kept.owner : undefined;
 }
 
 const inflight = new Map<string, Promise<unknown>>();
@@ -1039,23 +1055,23 @@ async function readOne(
         ? keptRaw
         : await once(`${key}:years`, async () => {
             const c = await client();
-            const found = await fetchOwner(c, login);
+            const found = takeOwner(login, scope) ?? (await fetchOwner(c, login));
             if (!found || found.__typename !== "User")
               throw new SiteError(404, "GitHub has no person by that name.");
-            const owner = scope === "public" ? await withPublicPulls(c, found) : found;
-            const [r, reviewers, months] = await Promise.all([
-              fetchYears(c, owner),
-              fetchReviewers(c, owner.login, scope).catch(() => undefined),
-              fetchMonths(c, owner),
+            const [owner, r, reviewers, months] = await Promise.all([
+              scope === "public" ? withPublicPulls(c, found) : found,
+              fetchYears(c, found),
+              fetchReviewers(c, found.login, scope).catch(() => undefined),
+              fetchMonths(c, found),
             ]);
             const unshown =
               scope === "public" ? await fetchUnshown(c, owner.login, r.years) : undefined;
-            const read: Raw = { ...r, reviewers, months, unshown };
+            const read: Raw = { ...r, owner, reviewers, months, unshown };
             await save(
               deps.db,
               scope,
               assemble(
-                r.owner,
+                owner,
                 r.years,
                 null,
                 reviewers ?? [],
