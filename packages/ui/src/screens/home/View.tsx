@@ -25,11 +25,14 @@ import {
 } from "../../ds";
 import { NotThere, Shoreline, type YearRepository } from "../../drawings";
 import { useShortcuts } from "../../keys";
+import { Bar } from "../overview/Skeleton";
 import { useRows } from "../overview/View";
 import { isoDay } from "../overview/series";
-import { grouped, plural } from "../overview/words";
+import { grouped, plural, word } from "../overview/words";
 import {
   age,
+  ago,
+  clock,
   dayLabel,
   feedHref,
   feedText,
@@ -135,7 +138,7 @@ function Waits({
       ? "Nothing is followed yet. Add a repository, and what waits for you shows here."
       : `From your ${plural(needs.repos.length, "repository", "repositories")}${
           needs.checkedAt !== null && now !== null
-            ? `, checked ${age(needs.checkedAt, now)} ago`
+            ? `, checked ${ago(needs.checkedAt, now)}`
             : ""
         }.`
     : failed
@@ -267,7 +270,7 @@ function Since({
   return (
     <section
       aria-labelledby="since-title"
-      className="flex min-w-0 flex-col gap-3 border-line-default px-6 pt-7 pb-5 max-xl:border-t max-sm:px-4 max-sm:pt-6 xl:w-85 xl:border-l"
+      className="flex min-w-0 flex-col gap-3 border-line-default px-6 pt-7 pb-5 max-xl:border-t max-sm:order-1 max-sm:px-4 max-sm:pt-6 xl:w-85 xl:border-l"
     >
       <h2 id="since-title" className="type-heading-16 text-primary max-sm:type-heading-20">
         {lately && now !== null
@@ -277,9 +280,15 @@ function Since({
       {failed && !lately ? (
         <p className="type-body-14 text-secondary">What happened since could not be read.</p>
       ) : !lately || now === null ? (
-        <div role="status" aria-busy="true" aria-label="Loading">
+        <div role="status" aria-busy="true" aria-label="Loading" className="flex flex-col gap-4">
           {[0, 1, 2, 3].map((i) => (
-            <SkeletonRow key={i} shape="two" className="px-0!" />
+            <div key={i} className="flex gap-3">
+              <Bar className="size-6 rounded-full!" />
+              <span className="flex min-w-0 flex-1 flex-col gap-2 pt-1">
+                <Bar className="h-3 w-full" />
+                <Bar className="h-2.5 w-30" />
+              </span>
+            </div>
           ))}
         </div>
       ) : shown.length === 0 ? (
@@ -368,7 +377,7 @@ function Year({
   return (
     <section
       aria-labelledby="year-title"
-      className="flex flex-col gap-4 border-b border-line-default p-6 max-sm:p-4"
+      className="flex flex-col gap-4 border-b border-line-default p-6 max-sm:border-t max-sm:border-b-0 max-sm:p-4"
     >
       <PaneHeader
         id="year-title"
@@ -388,13 +397,22 @@ function Year({
       ) : (
         <div className="flex items-center gap-6">
           <div className="min-w-0 flex-1">
-            <Shoreline
-              repositories={repositories}
-              start={isoDay(days.firstDay)}
-              ramp="you"
-              label={`${totals.title}. ${note}`}
-              emptyNote="No contributions in 12 months."
-            />
+            {[
+              { className: "max-sm:hidden", amp: 230, width: 810 },
+              { className: "sm:hidden", amp: 120, width: 358 },
+            ].map((size) => (
+              <div key={size.width} className={size.className}>
+                <Shoreline
+                  repositories={repositories}
+                  start={isoDay(days.firstDay)}
+                  ramp="you"
+                  amp={size.amp}
+                  width={size.width}
+                  label={`${totals.title}. ${note}`}
+                  emptyNote="Commits, pull requests and reviews show here."
+                />
+              </div>
+            ))}
           </div>
           <dl className="flex w-26 shrink-0 flex-col gap-4 max-sm:hidden">
             {[
@@ -437,7 +455,7 @@ function Row({ repo }: { repo: YourRepository }) {
       </td>
       <td className={cx(number, "max-sm:hidden")}>{count(repo.commits)}</td>
       <td className={cx(number, "max-md:hidden")}>{count(repo.reviews)}</td>
-      <td className={cx(number, "type-body-14-medium text-primary")}>{count(repo.year)}</td>
+      <td className="py-0 pl-4 text-right type-body-14-medium text-primary">{count(repo.year)}</td>
       <td className={cx(number, "max-md:hidden")}>
         {repo.week === null ? "–" : grouped(repo.week)}
       </td>
@@ -464,7 +482,7 @@ function Repositories({
 }) {
   if (!repositories)
     return (
-      <section aria-label="Your repositories" className="p-6 max-sm:p-4">
+      <section aria-label="Your repositories" className="p-6 max-sm:hidden">
         {failed ? (
           <Notice kind="failed" action={{ label: "Try again", onClick: onRetry }}>
             Your repositories could not be listed.
@@ -484,14 +502,14 @@ function Repositories({
   const note =
     rows.length === 0
       ? "Add one, or install the GitHub App, and it shows here."
-      : `The ${rows.length === 1 ? "repository" : "repositories"} you worked in most, in 12 months.${
+      : `The ${rows.length === 1 ? "repository" : `${word(rows.length)} repositories`} you worked in most, in 12 months.${
           rest > 0 && restContributions !== null
             ? ` The other ${grouped(rest)} had ${plural(restContributions, "contribution")}.`
             : ""
         }`;
   const head = "pb-2 pl-4 text-right font-normal type-small-13 text-tertiary";
   return (
-    <section aria-labelledby="repositories-title" className="flex flex-col gap-3 p-6 max-sm:p-4">
+    <section aria-labelledby="repositories-title" className="flex flex-col gap-3 p-6 max-sm:hidden">
       <PaneHeader
         id="repositories-title"
         title={rows.length === 0 ? "No repositories yet" : mostWords(rows, total)}
@@ -559,11 +577,11 @@ export function HomeView({
 }: HomeViewProps) {
   const root = useRows();
   return (
-    <div ref={root}>
+    <div ref={root} className="flex flex-col">
       {offline && <Notice kind="offline">You are offline. This is Home as it was last read.</Notice>}
       {!offline && needs?.github === "kept" && needs.checkedAt !== null && now !== null && (
         <Notice kind="old" action={{ label: "Try again", onClick: onRetry }}>
-          GitHub has not answered for {age(needs.checkedAt, now)}. This is the list as it was then.
+          GitHub has not answered since {clock(needs.checkedAt)}. This is the list as it was then.
         </Notice>
       )}
       {!offline && needs?.github === "failed" && (
@@ -576,7 +594,7 @@ export function HomeView({
           Sign in again to see the reviews that wait for you.
         </Notice>
       )}
-      <div className="flex flex-col border-b border-line-default xl:flex-row">
+      <div className="flex flex-col border-line-default max-sm:contents sm:border-b xl:flex-row">
         <Waits
           needs={needs}
           failed={needsFailed}

@@ -118,8 +118,16 @@ const daysApart = (at: number, now: number) =>
 
 const weekday = (at: number) => new Date(at * 1000).toLocaleDateString("en-GB", { weekday: "long" });
 
-const clock = (at: number) =>
+export const clock = (at: number) =>
   new Date(at * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+/** How long ago, in words. */
+export function ago(at: number, now: number): string {
+  const s = Math.max(0, now - at);
+  if (s < 3600) return `${plural(Math.max(1, Math.round(s / 60)), "minute")} ago`;
+  if (s < DAY) return `${plural(Math.round(s / 3600), "hour")} ago`;
+  return `${plural(Math.round(s / DAY), "day")} ago`;
+}
 
 /** The day a heading of the feed names, on the reader's own clock. */
 export function dayLabel(at: number, now: number): string {
@@ -140,13 +148,7 @@ export function sinceTitle(since: number, first: boolean, now: number): string {
 }
 
 export function when(event: Pick<LatelyEvent, "at" | "repo">, now: number): string {
-  const s = Math.max(0, now - event.at);
-  const time =
-    daysApart(event.at, now) > 0
-      ? clock(event.at)
-      : s < 3600
-        ? `${plural(Math.max(1, Math.round(s / 60)), "minute")} ago`
-        : `${plural(Math.round(s / 3600), "hour")} ago`;
+  const time = daysApart(event.at, now) > 0 ? clock(event.at) : ago(event.at, now);
   return `${time} in ${repoName(event.repo)}`;
 }
 

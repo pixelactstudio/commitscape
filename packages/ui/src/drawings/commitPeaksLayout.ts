@@ -74,6 +74,7 @@ export function layoutCommitPeaks(
         { id: c.id, x: p.x - 26, y: beside, end: true, title },
         { id: c.id, x: p.x - 26, y: p.top - 44, end: true, title },
         { id: c.id, x: p.x + 26, y: p.top - 44, end: false, title },
+        { id: c.id, x: width - w, y: p.top - 44, end: false, title },
       ];
       for (const name of tries) {
         const left = name.end ? name.x - w : name.x;

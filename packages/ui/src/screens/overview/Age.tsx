@@ -6,7 +6,7 @@ import { useGitOptional } from "../../git/source";
 import { useTo } from "../../kit/link";
 import * as to from "../../to";
 import { NOT_COUNTED, type Later } from "./Drawing";
-import { ageTitle, grouped, seamOf } from "./words";
+import { ageTitle, grouped, seamOf, word } from "./words";
 
 export function AgePane({
   ages,
@@ -120,7 +120,7 @@ export function AgePane({
                   ringInside,
                 )}
               >
-                {expanded ? "The six largest" : `All ${data.folders.length + (data.more?.folders ?? 0)} folders`}
+                {expanded ? "The six largest" : `All ${word(data.folders.length + (data.more?.folders ?? 0))} folders`}
                 <ChevronRight size={16} className="text-tertiary" aria-hidden />
               </button>
             )}

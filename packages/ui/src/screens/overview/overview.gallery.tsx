@@ -88,6 +88,7 @@ const landscapeOf = (scale: number, huge = false): Landscape => {
       ],
     };
   });
+  streams.sort((a, b) => b.commits - a.commits);
   const commits = Math.round(2184 * scale);
   for (const s of streams) s.share = s.commits / commits;
   const others = Math.max(0, commits - sum(streams.map((s) => s.commits)));

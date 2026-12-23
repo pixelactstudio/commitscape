@@ -25,7 +25,7 @@ export const MONTHS = [
   "December",
 ] as const;
 
-const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 
 export const grouped = (n: number): string => Math.round(n).toLocaleString("en-US");
 
@@ -334,10 +334,6 @@ export function findings({
   }
   return out;
 }
-
-/** The name a part of a list begins with when the person asking is one of them. */
-export const fullName = (person: PersonRef, you: number | null): string =>
-  person.id === you ? "You" : person.name;
 
 export const firstNames = (people: readonly PersonRef[], you: number | null): string => {
   const who = namer(you);

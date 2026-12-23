@@ -9,7 +9,6 @@ import * as to from "../../to";
 import { useKept } from "./Drawing";
 import { dayNumber, isoDay } from "./series";
 import {
-  fullName,
   grouped,
   inSpan,
   MANY_PEOPLE,
@@ -97,7 +96,9 @@ export function RiverPane({
   const huge = river.people > MANY_PEOPLE;
   const note = huge
     ? `Commits a ${unit}, by how many each person made ${inSpan[span]}.`
-    : `Commits a ${unit} by person. The river is widest where the ${unit} was busiest, ${grouped(river.most)} ${river.most === 1 ? "commit" : "commits"}.`;
+    : river.people === 0
+      ? `Commits a ${unit} by person.`
+      : `Commits a ${unit} by person. The river is widest where the ${unit} was busiest, ${grouped(river.most)} ${river.most === 1 ? "commit" : "commits"}.`;
   const streams = streamsOf(river, landscape, you, kept);
   const open = (target: { person: string }) => {
     const id = Number(target.person);
@@ -132,7 +133,7 @@ export function RiverPane({
         )}
       </div>
       <div className="max-sm:hidden">
-        <River {...drawn} height={268} labelWidth={huge ? 150 : 110} />
+        <River {...drawn} height={268} labelWidth={huge ? 164 : 110} />
       </div>
       <div className="sm:hidden">
         <River {...drawn} height={220} labelWidth={huge ? 130 : 90} width={358} />
@@ -179,7 +180,7 @@ export function WhoList({
                 className="flex min-w-0 flex-1 items-center self-stretch py-1"
               >
                 <Person
-                  name={fullName(row.person, you)}
+                  name={row.person.name}
                   login={row.person.login ?? logins.get(id)}
                   who={id === you ? "you" : "somebody"}
                   size={32}

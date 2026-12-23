@@ -1,4 +1,5 @@
 import { useMemo, useRef, type ReactNode } from "react";
+import { ChevronRight } from "@untitledui/icons";
 import type { Days, Hill, Landscape, PullStats, Yours } from "@commitscape/data";
 import { Button, Key, PaneHeader } from "../../ds";
 import { ActivityDays, Columns, Hills, HistoryStrip, type HillRow } from "../../drawings";
@@ -23,6 +24,7 @@ import {
   MONTHS,
   plural,
   short,
+  word,
   type Span,
 } from "./words";
 
@@ -162,7 +164,9 @@ export function CommitsDrawing({
   const yourPart = rows.some((r) => r.mine);
   const unit = monthly ? "month" : "week";
   const most = grouped(monthly ? hills.most : ceiling);
-  const note = hills.more
+  const note = !hills.commits
+    ? `Commits a ${unit} in each folder.`
+    : hills.more
     ? `Commits a ${unit} in the nine busiest of ${grouped(hills.folders)} folders, the other ${grouped(hills.more.folders)} in one row. One scale, up to ${most}.`
     : `Commits a ${unit} in each folder, on one scale up to ${most}. A commit that changes two folders counts in both.`;
   const yoursToo = yourPart ? ", yours in blue" : "";
@@ -237,8 +241,13 @@ export function CommitsDrawing({
       <div className="flex items-center justify-between gap-3 sm:hidden">
         <span className="[&_button]:min-h-11">{windowControl}</span>
         {rows.length > 6 && (
-          <Button variant="tertiary" size="lg" onClick={() => onExpand(!expanded)}>
-            {expanded ? "Six busiest" : `All ${rows.length}`}
+          <Button
+            variant="tertiary"
+            size="lg"
+            trailing={ChevronRight}
+            onClick={() => onExpand(!expanded)}
+          >
+            {expanded ? "Six busiest" : `All ${word(rows.length)}`}
           </Button>
         )}
       </div>
