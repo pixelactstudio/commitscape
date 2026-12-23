@@ -207,11 +207,3 @@ export const ModeContext = createContext<[Mode, (m: Mode) => void]>(["system", (
 export function useMode(): [Mode, (m: Mode) => void] {
   return useContext(ModeContext);
 }
-
-export function personColour(colour: number | null | undefined): string {
-  return colour === null || colour === undefined ? "var(--other)" : `var(--s${colour + 1})`;
-}
-
-export function ramp(hue: "blue" | "orange" | "green", step: number): string {
-  return `var(--${hue}-${Math.max(1, Math.min(4, step))})`;
-}

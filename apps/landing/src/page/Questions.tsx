@@ -2,7 +2,7 @@ import { MAYA_WEEKS } from "@commitscape/ui/atlas/drawings";
 import { HillEdge } from "@commitscape/ui/drawings";
 import { TERRAIN } from "@commitscape/ui/words";
 import { Fit } from "./Fit";
-import { FINDINGS, NARROW, WIDE } from "./Pictures";
+import { PICTURES } from "./Pictures";
 
 export type Question = { id: string; page: string; asks: string; onPhone: boolean };
 
@@ -80,29 +80,18 @@ export function Questions() {
           Each page answers one question
         </h2>
         <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-6">
-          <div className="grid max-sm:hidden sm:max-lg:-mr-8 xl:w-[calc(100%+9.25rem)] min-[95rem]:[mask-image:linear-gradient(to_right,black_82%,transparent)]">
+          <div className="grid max-sm:mx-auto max-sm:max-w-120 sm:max-lg:-mr-8 xl:w-[calc(100%+9.25rem)] min-[95rem]:[mask-image:linear-gradient(to_right,black_82%,transparent)]">
             {QUESTIONS.map((q) => (
-              <div key={q.id} data-view={q.id} className="min-w-0 [grid-area:1/1]">
+              <div
+                key={q.id}
+                data-view={q.id}
+                className={`min-w-0 [grid-area:1/1] ${q.onPhone ? "" : "max-sm:hidden"}`}
+              >
                 <Fit
-                  width={900}
-                  height={716}
-                  label={`The ${q.page} page of northwind/atlas: ${FINDINGS[q.id as keyof typeof FINDINGS] ?? q.asks}`}
-                  className="max-w-225"
+                  label={`The ${q.page} page of northwind/atlas`}
+                  className="max-w-225 [--h:716] [--w:728] max-sm:[--h:546] max-sm:[--w:358] xl:[--w:900]"
                 >
-                  {WIDE[q.id]}
-                </Fit>
-              </div>
-            ))}
-          </div>
-          <div className="mx-auto grid max-w-120 sm:hidden">
-            {QUESTIONS.filter((q) => q.onPhone).map((q) => (
-              <div key={q.id} data-view={q.id} className="min-w-0 [grid-area:1/1]">
-                <Fit
-                  width={358}
-                  height={546}
-                  label={`The ${q.page} page of northwind/atlas: ${FINDINGS[q.id as keyof typeof FINDINGS] ?? q.asks}`}
-                >
-                  {NARROW[q.id]}
+                  {PICTURES[q.id]}
                 </Fit>
               </div>
             ))}

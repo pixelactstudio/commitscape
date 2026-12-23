@@ -25,13 +25,3 @@ export function useFocusHeading(screen: string): void {
     focusHeading();
   }, [screen]);
 }
-
-/** Moves focus to what `target` returns each time `key` changes after the first render, for a view that replaces another on the same screen. */
-export function useFocusOnChange(key: unknown, target: () => HTMLElement | null): void {
-  const seen = useRef(key);
-  useEffect(() => {
-    if (Object.is(seen.current, key)) return;
-    seen.current = key;
-    target()?.focus();
-  }, [key, target]);
-}

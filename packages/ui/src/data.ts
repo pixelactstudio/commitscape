@@ -92,10 +92,3 @@ export function useLazySection<T>(path: string | null, params: Params) {
   const section = sectionOf(q.data);
   return { ...section, loading: path !== null && (q.isPending || section.gathering) };
 }
-
-/** Whether the Report on screen is waiting for a newer one that counts every line, so line numbers are on their way rather than missing. */
-export const CountingContext = createContext(false);
-
-export function useCounting(): boolean {
-  return useContext(CountingContext);
-}

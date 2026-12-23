@@ -1,13 +1,13 @@
 import { ArrowUpRight } from "@untitledui/icons";
 import { PRODUCT } from "@commitscape/data";
-import { Logo } from "@commitscape/ui/components/Logo";
+import { Logo } from "@commitscape/ui/ds/Logo";
 import { AddressField, Button } from "@commitscape/ui/ds";
 import { HillEdge } from "@commitscape/ui/drawings";
 import { TOTAL } from "@commitscape/ui/atlas";
 import { PATTERN, WRONG } from "../address";
 import { DOCS, SIGN_IN, SOURCE } from "../env";
 import { Fit } from "./Fit";
-import { OverviewCard, OverviewPage } from "./Overview";
+import { OverviewPage } from "./Overview";
 
 const nothing = () => {};
 
@@ -23,7 +23,7 @@ export function Field({ className }: { className?: string }) {
       value=""
       onChange={nothing}
       onOpen={nothing}
-      className={`max-sm:[&_input]:ml-0 max-sm:[&_label]:sr-only max-sm:[&>span]:h-15 ${className ?? ""}`}
+      className={`max-sm:[&_input]:ml-0 max-sm:[&_label]:sr-only max-sm:[&>span]:h-15 [&_button]:type-body-16-medium ${className ?? ""}`}
     />
   );
 }
@@ -84,24 +84,15 @@ export function Top() {
         </p>
         <p className="text-tertiary">An example repository: its people and numbers are invented.</p>
       </div>
-      <Fit
-        width={1440}
-        height={966}
-        label="The first page of the example repository northwind/atlas: commits a week in each folder, and four things to look at first"
-        className="mx-auto mt-5.5 max-w-328 max-lg:mx-8 max-lg:[--crop-w:860] max-sm:hidden"
-      >
-        <OverviewPage />
-      </Fit>
       <p className="mx-auto mt-6 max-w-120 px-4 type-small-13 text-tertiary sm:hidden">
         northwind/atlas is an example: its people and numbers are invented.
       </p>
-      <div className="mx-auto mt-3 max-h-138 max-w-120 overflow-hidden px-4 sm:hidden">
+      <div className="max-sm:mt-3 max-sm:max-h-138 max-sm:overflow-hidden">
         <Fit
-          width={358}
-          height={620}
-          label="The first page of the example repository northwind/atlas on a phone"
+          label="The first page of the example repository northwind/atlas: commits a week in each folder, and four things to look at first"
+          className="mx-auto max-w-328 [--h:966] [--w:1440] sm:mt-5.5 max-lg:mx-8 max-lg:[--w:860] max-sm:mx-4 max-sm:[--h:620] max-sm:[--w:358]"
         >
-          <OverviewCard />
+          <OverviewPage />
         </Fit>
       </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 max-sm:hidden">

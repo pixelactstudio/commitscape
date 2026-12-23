@@ -21,7 +21,7 @@ export function WindowButton({
 }: WindowButtonProps) {
   const body = (
     <>
-      <Calendar size={16} className="shrink-0 text-tertiary" aria-hidden />
+      <Calendar size={16} className="shrink-0 text-tertiary max-sm:hidden" aria-hidden />
       <span className="sr-only">Window: </span>
       <span className={cx("type-body-14-medium", fixed ? "text-secondary" : "text-primary")}>
         {label}
@@ -30,7 +30,7 @@ export function WindowButton({
     </>
   );
   const box =
-    "inline-flex h-8 shrink-0 items-center gap-2 rounded-md border px-2.5 whitespace-nowrap";
+    "inline-flex h-8 shrink-0 items-center gap-2 rounded-md border px-2.5 whitespace-nowrap max-sm:h-11 max-sm:rounded-xl max-sm:px-3.5";
   if (fixed)
     return (
       <span className={cx(box, "border-line-default bg-surface-sheet", className)}>{body}</span>
@@ -48,7 +48,7 @@ export function WindowButton({
       )}
     >
       {body}
-      <ChevronDown size={16} className="shrink-0 text-tertiary" aria-hidden />
+      <ChevronDown size={16} className="shrink-0 text-tertiary max-sm:size-4.5" aria-hidden />
     </button>
   );
 }

@@ -17,6 +17,15 @@ export function compact(n: number): string {
   return grouped(n);
 }
 
+/** A moment less than a day back, in words: "12 minutes ago", "3 hours ago". */
+export function withinDayAgo(seconds: number): string {
+  const [n, unit] =
+    seconds < 3600
+      ? [Math.max(1, Math.round(seconds / 60)), "minute"]
+      : [Math.round(seconds / 3600), "hour"];
+  return `${n} ${unit}${n === 1 ? "" : "s"} ago`;
+}
+
 export function share(part: number, whole: number): string {
   if (whole === 0) return "—";
   const p = Math.round((part * 100) / whole);

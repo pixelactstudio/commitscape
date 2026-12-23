@@ -3,7 +3,7 @@ import type { Ages } from "@commitscape/data";
 import { PaneHeader, Pressable, cx, ringInside } from "../../ds";
 import { AgeRows, NotThere, YearsOfCode, type CodeFolder } from "../../drawings";
 import { useGitOptional } from "../../git/source";
-import { useTo } from "../../kit/link";
+import { useTo } from "../../entityLink";
 import * as to from "../../to";
 import { NOT_COUNTED, type Later } from "./Drawing";
 import { ageTitle, grouped, seamOf, word } from "./words";
@@ -54,7 +54,7 @@ export function AgePane({
   return (
     <section
       aria-labelledby="age-title"
-      className="flex min-w-0 flex-col gap-5 p-6 pb-7 max-sm:p-4"
+      className="flex min-w-0 flex-col gap-5 p-6 pb-7 max-sm:gap-4 max-sm:px-4 max-sm:pb-6"
     >
       <PaneHeader
         id="age-title"
@@ -102,7 +102,7 @@ export function AgePane({
               width={1150}
             />
           </div>
-          <div className="flex flex-col gap-3 sm:hidden">
+          <div className="flex flex-col gap-4 sm:hidden">
             <AgeRows
               folders={expanded ? folders.filter((f) => f.id !== "more") : six}
               years={years}
@@ -114,14 +114,14 @@ export function AgePane({
                 type="button"
                 onClick={() => onExpand(!expanded)}
                 className={cx(
-                  "flex min-h-11 items-center gap-1 self-start rounded-sm type-body-14 text-primary max-sm:type-body-16-medium",
+                  "flex min-h-12 items-center gap-1.5 self-start rounded-sm type-body-14 text-primary max-sm:type-body-16-medium",
                   ringInside,
                 )}
               >
                 {expanded
                   ? "The six largest"
                   : `All ${word(data.folders.length + (data.more?.folders ?? 0))} folders`}
-                <ChevronRight size={16} className="text-tertiary" aria-hidden />
+                <ChevronRight size={18} className="text-tertiary" aria-hidden />
               </button>
             )}
           </div>

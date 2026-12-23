@@ -3,6 +3,7 @@ import { QueryCache, QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
 import { NotFound, PageError, PageSkeleton } from "./components/States";
+import { parseSearch } from "./lib/search-params";
 import { isTokenLost, TOKEN_LOST_KEY } from "./lib/token-lost";
 import { routeTree } from "./routeTree.gen";
 
@@ -19,6 +20,7 @@ export function getRouter() {
   });
   const router = createRouter({
     routeTree,
+    parseSearch,
     context: { queryClient },
     scrollRestoration: true,
     defaultPreload: "intent",

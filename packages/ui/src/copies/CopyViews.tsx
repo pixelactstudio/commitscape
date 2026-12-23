@@ -35,7 +35,10 @@ export function CopyShell({
         }
       />
       <div
-        className={cx("mx-auto flex w-full flex-1 flex-col", narrow ? "max-w-300" : "max-w-sheet")}
+        className={cx(
+          "mx-auto flex w-full flex-1 flex-col",
+          narrow ? "max-w-300" : "max-w-[1198px]",
+        )}
       >
         {children}
         {foot && (

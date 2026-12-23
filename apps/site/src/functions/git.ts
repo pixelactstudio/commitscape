@@ -1,8 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { branchesOf, branchInsight, folderLast, gitStatus, pathHistory } from "#/server/git";
-import { branchConflicts } from "#/server/branch-conflicts";
+import { branchesOf, branchInsight, gitStatus, pathHistory } from "#/server/git";
 import { commitDetail, commitPatch } from "#/server/commit";
 import { deps, viewerOf } from "#/server/viewer";
 
@@ -25,24 +24,12 @@ export const getPathHistory = createServerFn({ method: "GET" })
     pathHistory(deps(), viewerOf(getRequest()), data.owner, data.repo, data.path),
   );
 
-/** For each file and folder right inside a folder, the newest commit that touched it. */
-export const getFolderLast = createServerFn({ method: "GET" })
-  .validator(repo.extend({ path: z.string().max(1000) }))
-  .handler(({ data }) =>
-    folderLast(deps(), viewerOf(getRequest()), data.owner, data.repo, data.path),
-  );
-
 /** Who holds the files a branch changes, and which of them the default branch changed after the branch left it. */
 export const getBranchInsight = createServerFn({ method: "GET" })
   .validator(repo.extend({ position: z.number().int().min(0).max(100_000) }))
   .handler(({ data }) =>
     branchInsight(deps(), viewerOf(getRequest()), data.owner, data.repo, data.position),
   );
-
-/** Likely conflicts across every open branch at once, each file once with the branches that change it. */
-export const getBranchConflicts = createServerFn({ method: "GET" })
-  .validator(repo)
-  .handler(({ data }) => branchConflicts(deps(), viewerOf(getRequest()), data.owner, data.repo));
 
 /** One commit by its hash or the start of one: who made it, its files, its pull request and its release. */
 export const getCommit = createServerFn({ method: "GET" })

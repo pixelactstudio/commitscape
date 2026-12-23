@@ -61,8 +61,6 @@ export const CARDS: Record<DrawnKind, Spec> = {
   organisation: spec("organisation", "An island is a project, as large as its code."),
 };
 
-export const isDrawn = (kind: string): kind is DrawnKind => Object.hasOwn(CARDS, kind);
-
 export function sizeOf(kind: DrawnKind, narrow = false): { width: number; height: number } {
   if (kind === "strip" || kind === "repo-strip") return STRIP_SIZE;
   if (kind === "preview") return PREVIEW_SIZE;

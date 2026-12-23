@@ -181,8 +181,8 @@ export function riverWords(
     const top = river.rows[0]?.share ?? 0;
     return {
       title: band
-        ? `${grouped(band.people)} of ${grouped(river.people)} people made ${partOf(band.commits / Math.max(1, river.commits))} of it`
-        : `${grouped(river.people)} people made it`,
+        ? `${grouped(band.people)} of ${grouped(river.people)} authors made ${partOf(band.commits / Math.max(1, river.commits))} of it`
+        : `${grouped(river.people)} authors made it`,
       list: top < 0.05 ? `Nobody made more than ${Math.max(1, Math.ceil(top * 100))}%` : held,
       note: `The ${word(Math.min(6, river.rows.length))} with the most, of ${grouped(river.commits)}.`,
     };
@@ -192,7 +192,7 @@ export function riverWords(
     const name = who(only.person);
     return {
       title: `${name} made every commit`,
-      list: `One person ${during}`,
+      list: `One author ${during}`,
       note: "Commits, and their share.",
     };
   }
@@ -204,7 +204,7 @@ export function riverWords(
       river.bus_factor === 2 && names.length === 2
         ? `${names[0]} and ${names[1]} made ${share}`
         : held,
-    list: `${capital(word(river.people))} people ${during}`,
+    list: `${capital(word(river.people))} authors ${during}`,
     note: "Commits, and their share.",
   };
 }
@@ -254,6 +254,13 @@ const names = (list: readonly string[]): string =>
     : list.length <= 3
       ? `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`
       : `${list.slice(0, 2).join(", ")} and ${grouped(list.length - 2)} more`;
+
+const beforeWords = (span: Span, waited: PullWaits["span"]): string =>
+  span === "1y"
+    ? "in the 12 months before"
+    : waited.until - (waited.since ?? 0) > YEAR
+      ? "in the same time before"
+      : "on the same days a year before";
 
 /** What in a repository is worth opening first, from written rules, the most pressing first. */
 export function findings({
@@ -332,8 +339,8 @@ export function findings({
       title: `First reviews come in ${waitWords(pickup.median)}`,
       reason:
         before !== null && span !== "all"
-          ? `It was ${waitWords(before)} ${span === "range" ? "in the days before" : `in the ${inSpan[span].slice(3)} before`}.`
-          : `By the median, of ${plural(waits!.merged, "merged pull request")}.`,
+          ? `It was ${waitWords(before)} ${beforeWords(span, waits!.span)}.`
+          : `By the median, of ${plural(pickup.n, "merged pull request")} somebody reviewed.`,
       action: "See how long each step takes",
       to: { screen: "pulls", tab: "insights" },
     });

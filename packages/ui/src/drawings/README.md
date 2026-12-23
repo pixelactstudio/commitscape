@@ -20,7 +20,7 @@ says the same under the pointer and a held finger, and has its contents as words
 | A repository's small picture | `RepoPicture` | `weeks` (or `null` before a first read), `size?`, `label?` |
 | A repository as one strip (Files) | `FolderStrip` | `folders` (`id`, `name`, `lines`, `parts`: `id`, `name`, `lines`, `density`), `selected?`, `label`, `onSelect?`, `still?`, `width?` |
 
-`layoutLand` (`@commitscape/ui/drawings/land`) is the pure layout Terrain uses; its input and
+`layoutLand` (`land.ts`) is the pure layout Terrain uses; its input and
 output are in `land.ts`.
 
 ## Drawings of time

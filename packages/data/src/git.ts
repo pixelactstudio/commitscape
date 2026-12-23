@@ -622,6 +622,7 @@ export type PullStats = {
   unread: number;
   opened: number;
   merged: number;
+  mergedBefore?: number | null;
   closed: number;
   open: number;
   idle: number;
@@ -671,13 +672,6 @@ export const PULL_WAIT_BUCKETS: readonly { under: number | null; label: string }
   { under: 28 * 86_400, label: "2–4w" },
   { under: null, label: "4w+" },
 ];
-
-export type PullWaiting = {
-  read: boolean;
-  open: number;
-  reviewers: { login: string; pulls: number }[];
-  teams: number;
-};
 
 export type PullFileOwner = {
   path: string;

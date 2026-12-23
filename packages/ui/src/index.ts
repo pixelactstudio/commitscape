@@ -5,81 +5,40 @@ export {
   type BuildState,
   type WorkspaceSlots,
 } from "./App";
-export { LinesSkeleton } from "./components/Loading";
-export { Logo } from "./components/Logo";
-export {
-  dataQuery,
-  sectionOf,
-  SourceContext,
-  useData,
-  useSection,
-  useSource,
-  type Section,
-} from "./data";
+export { Logo } from "./ds/Logo";
+export { dataQuery, SourceContext } from "./data";
 export { searcher } from "./searcher";
-export { HomeView, type HomeViewProps } from "./screens/home/View";
+export { HomeView } from "./screens/home/View";
 export * as to from "./to";
 export { warmCommits } from "./commits/queries";
-export { EntityLink, LinkContext, useTo } from "./kit/link";
 export {
-  GROUPS,
   paramsOf,
   primaryRequest,
   queryOf,
-  SCREEN_LIST,
-  SCREENS,
-  screenRoute,
   screensOf,
   TITLES,
   toRoute,
   toSearch,
-  UNWINDOWED,
   type Go,
   type Route,
-  type Screen,
-  type Search,
 } from "./route";
-export {
-  commitscapeTheme,
-  MODE_COOKIE,
-  MODES,
-  ModeContext,
-  modeOf,
-  themeCss,
-  useMode,
-  type Mode,
-} from "./theme";
-export { Face, type FaceProps, type FaceSize } from "./components/Face";
-export { avatarUrl } from "./components/avatar";
-export { SCREEN_SKELETONS, SCREEN_VIEWS, type ScreenView } from "./screens/registry";
-export { TipCard, TipLayer, Tooltip, type TipRow, type TooltipRow } from "./charts/Tip";
-export { useChartTip, useTip } from "./charts/tip";
-export { Donut, type DonutPart } from "./charts/Donut";
-export { BrushNote } from "./charts/Brush";
-export { useZoom } from "./charts/zoom";
-export { compact, date, day, duration, grouped, many, share } from "./format";
-export { placesFor, topLine } from "./standings/places";
+export { commitscapeTheme, MODE_COOKIE, ModeContext, themeCss, type Mode } from "./theme";
+export { SCREEN_SKELETONS } from "./screens/registry";
+export { date, grouped, many } from "./format";
 export {
   addressOf,
   CARD_DESIGN,
-  CARD_SIZE,
   cardAt,
   CARDS,
-  isDrawn,
-  NARROW_SIZE,
-  PREVIEW_SIZE,
   sizeOf,
-  STRIP_SIZE,
   type CardShape,
   type CardSubject,
   type DrawnKind,
 } from "./cards/kinds";
 export {
-  BADGE_HEIGHT,
   BADGE_TITLES,
   badgeOf,
   badgeSvg,
-  badgeWidth,
   isBadge,
   notBuilt,
   REPO_BADGES,
@@ -92,7 +51,7 @@ export {
   parseOptions,
   type CardOptions,
 } from "./cards/options";
-export { CARD_COLOURS, paletteOf, type CardColour, type CardTheme } from "./cards/palette";
+export { CARD_COLOURS, type CardColour, type CardTheme } from "./cards/palette";
 export {
   CardsLoading,
   CardsMessage,
@@ -101,66 +60,14 @@ export {
   type CardEntry,
   type CardForm,
 } from "./cards/CardsView";
-export {
-  AddedRemoved,
-  Eyebrow,
-  LangDot,
-  Meter,
-  Page,
-  PageHead,
-  Panel,
-  PanelSkeleton,
-  Stat,
-} from "./kit/layout";
-export {
-  Chip,
-  InlineLink,
-  Pill,
-  PlainButton,
-  Quiet,
-  RowButton,
-  ScreenHeader,
-  Surface,
-  type PillTone,
-} from "./kit/primitives";
-export {
-  CHART,
-  COLOR,
-  FLAME,
-  FRAME,
-  HEAT,
-  heat,
-  ICON,
-  MEDAL,
-  MOTION,
-  RADIUS,
-  SERIES,
-  SPACE,
-  STAGE_HEAT,
-  TYPE,
-  Z,
-} from "./design/tokens";
-export { A } from "./kit/A";
-export { FaceStack, Person } from "./kit/people";
-export { ScrollRow } from "./kit/scroll";
-export { YearGrid } from "./charts/Year";
-export { AreaTrend, SeriesLegend, StackedColumns, type Point, type Series } from "./charts/Trend";
-export { GitContext, gitKeyOf, type GitSource } from "./git/source";
-export { pullAskOf, PULLS_A_PAGE, pullStatsAskOf, pullTableAskOf } from "./git/ask";
+export { gitKeyOf, type GitSource } from "./git/source";
+export { PULLS_A_PAGE, pullStatsAskOf, pullTableAskOf } from "./git/ask";
 export { GIT_SCREENS } from "./route";
-export { PullChip } from "./git/PullChip";
-export { codeLink, codePath } from "./code/address";
 export { readText } from "./code/data";
 export { plainMarkdown } from "./code/markdown";
-export { highlight, slotClass, syntaxSheet, type Marked } from "./git/highlight";
-export {
-  CompareLoading,
-  CompareStart,
-  CompareView,
-  type CompareViewProps,
-} from "./compare/CompareView";
+export { CompareLoading, CompareStart, CompareView } from "./compare/CompareView";
 export { sideOfReport, sidesOf } from "./compare/model";
-export { ReportHrefContext, type ReportHref, type UseReportHref } from "./deps/links";
-export { OrgLoading, OrgView, type OrgViewProps } from "./org/OrgView";
-export { orgOfBundle, orgOfProjects, type OrgData, type OrgProject } from "./org/model";
+export type { ReportHref } from "./reportHref";
+export { OrgLoading, OrgView } from "./org/OrgView";
+export { orgOfBundle, orgOfProjects, type OrgProject } from "./org/model";
 export { copyText } from "./clipboard";

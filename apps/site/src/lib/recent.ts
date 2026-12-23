@@ -93,11 +93,3 @@ export function forgetRecent(): void {
     return;
   }
 }
-
-/** Remembers a page inside a repository for the search box. */
-export function useRememberPage(visit: PageVisit | null) {
-  const { kind, href, title, repo } = visit ?? {};
-  useEffect(() => {
-    if (kind && href && title && repo) rememberPage({ kind, href, title, repo });
-  }, [kind, href, title, repo]);
-}

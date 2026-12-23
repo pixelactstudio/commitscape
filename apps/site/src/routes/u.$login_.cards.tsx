@@ -15,13 +15,13 @@ import {
   type CardForm,
 } from "@commitscape/ui";
 import { useMode } from "@commitscape/ui/theme";
+import { useNotify } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
 import { PersonPicker } from "#/components/PersonPicker";
 import { YouSpace } from "#/components/YouSpace";
 import { track } from "#/lib/analytics";
 import { imageMarkdownOf, markdownOf } from "#/lib/markdown";
 import { cardPageQuery, profileLookupQuery } from "#/lib/queries";
-import { useToast } from "#/lib/toast";
 
 type Search = {
   card?: string;
@@ -32,6 +32,7 @@ type Search = {
   small?: "off";
   repo?: string;
   org?: string;
+  vs?: string;
 };
 
 const EARLIER = [
@@ -55,6 +56,7 @@ export const Route = createFileRoute("/u/$login_/cards")({
     const card = text("card", 120);
     const repo = text("repo", 140);
     const org = text("org", 39);
+    const vs = text("vs", 39);
     return {
       ...(card ? { card: cardOf(card) } : {}),
       ...(s.shape === "strip" || s.shape === "preview" ? { shape: s.shape } : {}),
@@ -64,9 +66,10 @@ export const Route = createFileRoute("/u/$login_/cards")({
       ...(s.small === "off" ? { small: "off" as const } : {}),
       ...(repo ? { repo } : {}),
       ...(org ? { org } : {}),
+      ...(vs ? { vs } : {}),
     };
   },
-  loaderDeps: ({ search }) => ({ repo: search.repo, org: search.org }),
+  loaderDeps: ({ search }) => ({ repo: search.repo, org: search.org, vs: search.vs }),
   loader: async ({ params, context, deps }) => {
     const lookup = await context.queryClient.ensureQueryData(profileLookupQuery(params.login));
     if (lookup.status === "ok")
@@ -104,7 +107,7 @@ function Cards() {
           }
         />
       ) : (
-        <Section fallback={<CardsLoading />} minHeight={420}>
+        <Section fallback={<CardsLoading />}>
           <Chosen login={lookup.identity.login} />
         </Section>
       )}
@@ -117,8 +120,8 @@ function Chosen({ login }: { login: string }) {
   const { origin } = Route.useLoaderData();
   const navigate = useNavigate({ from: Route.fullPath });
   const [mode] = useMode();
-  const toast = useToast();
-  const query = cardPageQuery(login, { repo: search.repo, org: search.org });
+  const notify = useNotify();
+  const query = cardPageQuery(login, { repo: search.repo, org: search.org, vs: search.vs });
   const first = useSuspenseQuery(query).data;
   const waiting = first.status === "reading";
   const live = useQuery({ ...query, refetchInterval: waiting ? 4000 : false, enabled: waiting });
@@ -192,9 +195,9 @@ function Chosen({ login }: { login: string }) {
         void copyText(snippet).then(
           () => {
             track("card copied", { card: entry.id, what: "readme" });
-            toast("Copied for your README");
+            notify({ text: "Copied for your README" });
           },
-          () => toast("Your browser did not allow copying", "error"),
+          () => notify({ kind: "failed", text: "Your browser did not allow copying" }),
         )
       }
     />

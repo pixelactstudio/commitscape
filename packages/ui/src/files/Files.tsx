@@ -3,12 +3,11 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import type { FileTable, FolderFacts, Folders, Risk, Yours } from "@commitscape/data";
 import { dataQuery, sectionOf, useLazyData, useSection, useSource } from "../data";
 import type { GitSource } from "../git/source";
-import { LoginsContext } from "../help";
-import { useLoginPerson, useTo } from "../kit/link";
+import { LoginsContext, useIsReader, useReader } from "../reader";
+import { useTo } from "../entityLink";
 import { codeLink, codePath, isFolderPath } from "../code/address";
 import { treeQuery } from "../code/data";
 import type { ScreenProps } from "../screens/props";
-import { useIsYou, useRepo } from "../story/context";
 import { person } from "../to";
 import { count } from "../drawings/format";
 import { FilesView, RowsLoading, type FilesViewProps } from "./FilesView";
@@ -60,8 +59,8 @@ function Instead({ words, retry }: { words: string; retry?: () => void }) {
 export function Files({ git, meta, route, go, params }: ScreenProps & { git: GitSource }) {
   const source = useSource();
   const logins = useContext(LoginsContext);
-  const isYou = useIsYou();
-  const reader = useLoginPerson(useRepo()?.viewer);
+  const isYou = useIsReader();
+  const { id: reader } = useReader();
   const to = useTo();
   const path = codePath(route);
   const told = useSection<Folders>("/api/folders", params);

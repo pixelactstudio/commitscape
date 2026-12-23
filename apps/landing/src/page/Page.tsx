@@ -1,3 +1,4 @@
+import type { ShelfCard } from "../cards";
 import { APP_URL } from "../env";
 import { Answers } from "./Answers";
 import { Again, Footer, Promises } from "./Close";
@@ -8,7 +9,7 @@ import { Take } from "./Take";
 import { Header, Top } from "./Top";
 
 /** The landing page: one real screen, what it answers, who is in it, and where it goes. */
-export function Page() {
+export function Page({ shelf }: { shelf: ShelfCard[] }) {
   return (
     <>
       <a href="#main" className="skip-link">
@@ -23,7 +24,7 @@ export function Page() {
         <People />
         <Questions />
         <Edge />
-        <Take />
+        <Take shelf={shelf} />
         <Promises />
         <Again />
       </main>

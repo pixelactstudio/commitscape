@@ -7,7 +7,6 @@ import { lookupProfile, readProfile } from "#/server/profiles";
 import { engineOf } from "#/server/engine";
 import { personDaysOf } from "#/server/person-days";
 import { togetherOf } from "#/server/together";
-import { commitsOnDay } from "#/server/day-commits";
 import { survivalOf } from "#/server/survival";
 import { traitsOf } from "#/server/traits";
 import { youWindowOf } from "#/server/you-window";
@@ -64,11 +63,6 @@ export const getEngine = createServerFn({ method: "GET" })
 export const getTraits = createServerFn({ method: "GET" })
   .validator(seen)
   .handler(({ data }) => traitsOf(profileDeps(), viewerFor(data.public), data.login));
-
-/** A person's commits on one day, in the public repositories the Site has read. */
-export const getDayCommits = createServerFn({ method: "GET" })
-  .validator(person.extend({ day: z.number().int().min(0).max(200_000) }))
-  .handler(({ data }) => commitsOnDay(deps(), data.login, data.day));
 
 /** A person's figures in a Window of 30 days, 90 days, 12 months or all time. */
 export const getYouWindow = createServerFn({ method: "GET" })

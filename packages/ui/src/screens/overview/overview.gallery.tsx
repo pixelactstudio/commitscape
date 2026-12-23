@@ -298,9 +298,10 @@ const found = findings({
   } as unknown as Dependencies,
   stats: { idle: 4 } as unknown as PullStats,
   waits: {
+    span: { since: anchor - 365 * DAY, until: anchor },
     read: true,
     merged: 412,
-    steps: [{ stage: "pickup", median: 4 * 3600, before: { median: 9 * 3600 } }],
+    steps: [{ stage: "pickup", n: 398, median: 4 * 3600, before: { median: 9 * 3600 } }],
   } as unknown as PullWaits,
 });
 

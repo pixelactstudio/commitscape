@@ -4,8 +4,8 @@ import { useContext } from "react";
 import { useSection } from "../data";
 import { Notice, NotReadYet, SkeletonRow } from "../ds";
 import { gitKeyOf, useGitOptional } from "../git/source";
-import { LoginsContext } from "../help";
-import { useTo } from "../kit/link";
+import { LoginsContext } from "../reader";
+import { useTo } from "../entityLink";
 import { GIT_SCREENS, type Route } from "../route";
 import type { ScreenProps } from "./props";
 import { useReload } from "./reload";
@@ -41,7 +41,7 @@ export function VitalsScreen({ meta, route, licence, about }: ScreenProps) {
   return (
     <VitalsView
       name={meta.name.split("/").at(-1) ?? meta.name}
-      vitals={vitals.data}
+      vitals={responses.data?.archived ? { ...vitals.data, status: "archived" } : vitals.data}
       signs={signs}
       signals={signals}
       responses={responses}

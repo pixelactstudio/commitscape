@@ -175,7 +175,7 @@ export function River({
         />
       }
     >
-      {marks.map((m) => (
+      {dateMarks(start, Math.round(tFrom), Math.round(tFrom) + layout.span, plot, 12).map((m) => (
         <path key={m.at} d={`M${f1(x(m.at))} 0V${height + 4}`} stroke={paint("line-subtle")} />
       ))}
       <g data-rise={height / 2}>

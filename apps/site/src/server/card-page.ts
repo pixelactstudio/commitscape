@@ -114,14 +114,15 @@ async function repositoryEntries(deps: Deps, owner: string, repo: string): Promi
   return found.filter((e) => e !== null);
 }
 
-async function withSomebody(deps: Deps, login: string): Promise<CardEntry[]> {
-  const profile = await read.storedProfile(deps, login);
-  const often = [...(profile?.partners ?? [])].sort(
-    (a, b) => b.reviewedTheirs + b.reviewedYours - a.reviewedTheirs - a.reviewedYours,
-  );
-  for (const partner of often.slice(0, 5)) {
-    if (!(await read.storedProfile(deps, partner.login))) continue;
-    const data = await unlessMissing(read.versusCardData(deps, login, partner.login));
+async function withSomebody(deps: Deps, login: string, chosen?: string): Promise<CardEntry[]> {
+  const profile = chosen ? null : await read.storedProfile(deps, login);
+  const often = [...(profile?.partners ?? [])]
+    .sort((a, b) => b.reviewedTheirs + b.reviewedYours - a.reviewedTheirs - a.reviewedYours)
+    .slice(0, 5)
+    .map((p) => p.login);
+  for (const other of chosen ? [chosen] : often) {
+    if (!(await read.storedProfile(deps, other))) continue;
+    const data = await unlessMissing(read.versusCardData(deps, login, other));
     if (!data) continue;
     const base = `/api/cards/vs/${data.a.login}/${data.b.login}/versus`;
     const found = entry("versus", data, "With somebody", "versus", true, [form("versus", base)]);
@@ -134,7 +135,7 @@ async function withSomebody(deps: Deps, login: string): Promise<CardEntry[]> {
 export async function cardPage(
   deps: Deps,
   login: string,
-  asked: { repo?: string; org?: string } = {},
+  asked: { repo?: string; org?: string; vs?: string } = {},
 ): Promise<CardPage> {
   const person = await read.personCardData(deps, login);
   if (!person) return { status: "reading" };
@@ -147,7 +148,7 @@ export async function cardPage(
 
   const [place, versus, repository, projects] = await Promise.all([
     owner && repo ? unlessMissing(read.placeCardData(deps, login, owner, repo)) : null,
-    withSomebody(deps, login),
+    withSomebody(deps, login, asked.vs),
     owner && repo ? repositoryEntries(deps, owner, repo) : [],
     organisation ? read.organisationCardData(deps, organisation) : null,
   ]);
