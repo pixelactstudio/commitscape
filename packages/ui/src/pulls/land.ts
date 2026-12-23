@@ -1,5 +1,5 @@
 import type { GitTree, PullInsight } from "@commitscape/data";
-import type { PullLandFile } from "../drawings";
+import type { PullLandFile } from "../lands/PullLand";
 import { folderOf, nameOf } from "./insight";
 
 export const PLACES_DRAWN = 3;

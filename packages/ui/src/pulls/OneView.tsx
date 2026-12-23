@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   ArrowUpRight,
   CheckCircle,
@@ -18,7 +18,6 @@ import type {
   PullWaits,
   ReviewPairs,
 } from "@commitscape/data";
-import { PullLand } from "../drawings";
 import {
   Button,
   ChangeMark,
@@ -36,6 +35,7 @@ import {
   ViewTab,
 } from "../ds";
 import { date, grouped, many, tight } from "../format";
+import { PullLand } from "../lands/PullLand";
 import { checksOf } from "./board";
 import { changeAnchor, filesUnknown } from "./changes";
 import { foldersOf, nameOf, namesOf, reviewNotes, type ChangedFolder } from "./insight";
@@ -317,7 +317,10 @@ function Lands({
   you,
   links,
 }: Pick<OneViewProps, "insight" | "tree" | "you" | "links">) {
-  const landing = insight && tree ? landingOf(tree, insight, you) : null;
+  const landing = useMemo(
+    () => (insight && tree ? landingOf(tree, insight, you) : null),
+    [insight, tree, you],
+  );
   const places = landing?.places ?? 0;
   return (
     <section aria-labelledby="pull-lands" className="flex min-w-0 flex-1 flex-col max-sm:hidden">
@@ -346,9 +349,8 @@ function Lands({
           label={`Where this pull request lands: ${many(places, "folder", "folders")}`}
           files={landing.files}
           height={432}
-          width={804}
           onSelect={(chosen) => {
-            const file = landing.files[chosen[0] ?? -1];
+            const file = landing.files[chosen];
             const href = file ? links.file(file.id) : undefined;
             if (href) window.location.assign(href);
           }}

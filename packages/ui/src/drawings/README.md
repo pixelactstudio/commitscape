@@ -9,7 +9,6 @@ says the same under the pointer and a held finger, and has its contents as words
 | Drawing | Component | Props |
 |---|---|---|
 | Files as land (Terrain still, Cards, one island on a phone) | `FilesLand` | `files` (`LandFile[]`: `id`, `folder`, `region?`, `lines`, `born?`, `deleted?`), `height`, `width?`, `label`, `tone(column, land)`, `flat?`, `describe(column, land)`, `names?(island, land)`, `nameSize?`, `layout?` (`aspect`, `gap`, `turn`, `tallest`), `land?` (from a worker), `pins?`, `keep?`, `top?`, `bottom?`, `rise?`, `maxCell?`, `active?` (a file), `activeFolder?`, `onActive?`, `onSelect?`, `still?`, `text?` |
-| One pull request's land | `PullLand` | `files` (`LandFile` + `name`, `changed?`, `mine?`, `pin?`), `height`, `width?`, `label`, `onSelect?` |
 | Drift (Branches) | `Drift` | `branches` (`name`, `ahead`, `days`, `state`, `mine?`), `height`, `width?`, `down?` (under 560 wide by itself), `label`, `words?`, `zones?`, `seed?`, `active?`, `onActive?`, `onSelect?`, `describe?` |
 | Terraces (Dependencies) | `Terraces` | `packages` (`name`, `level`, `priority`, `production`, `days`), `width?`, `label`, `active?`, `onActive?`, `onSelect?`, `describe?` |
 | Rings (a person's years) | `Rings` | `years` (`year`, `total`, `days`), `size`, `tone?` (`amount`, `you`, `ink`), `months?`, `label`, `active?`, `onActive?`, `onSelect?`, `still?` |
@@ -19,7 +18,7 @@ says the same under the pointer and a held finger, and has its contents as words
 
 `layoutLand` (`land.ts`) is the pure layout Cards use; its input and
 output are in `land.ts`. The lands on pages (Risk, a person, Profile, an
-organisation) are in `../lands`: `LandScene` draws them with the engine of
+organisation, a pull request) are in `../lands`: `LandScene` draws them with the engine of
 Terrain, and with `FilesLand` where a browser has no third dimension.
 
 ## Drawings of time

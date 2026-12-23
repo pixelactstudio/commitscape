@@ -67,7 +67,6 @@ export { CodeAge, type CodeAgeProps } from "./CodeAge";
 export { CodeAgeList, type CodeAgeListProps } from "./CodeAgeList";
 export { ageWords, periodTones, type AgePlace, type AgeTarget } from "./codeAgeLayout";
 export { YearSpine, type YearSpineProps } from "./YearSpine";
-export { PullLand, type PullLandFile, type PullLandProps } from "./PullLand";
 export { RepoPicture, type RepoPictureProps } from "./RepoPicture";
 export { Rings, type RingsProps } from "./Rings";
 export { ringLayout, type RingLayout, type RingTone, type RingYear } from "./rings-geometry";
