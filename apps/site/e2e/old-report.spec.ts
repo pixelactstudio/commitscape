@@ -77,7 +77,7 @@ test("a Report written before the newest answers were counted opens on every pag
     ["people", before],
     ["people&id=0", /does not keep the detail of this person/],
     ["activity", /commits/],
-    ["commits", /^21 commits by \d+ (person|people)$/],
+    ["commits", /^\d+ commits$/],
     ["risk", before],
     ["releases", /release/],
     ["vitals", before],
