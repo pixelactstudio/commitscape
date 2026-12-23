@@ -62,8 +62,7 @@ export function longDate(seconds: number): string {
 export function monthName(seconds: number, anchor: number): string {
   const d = new Date(seconds * 1000);
   const a = new Date(anchor * 1000);
-  const behind =
-    (a.getUTCFullYear() - d.getUTCFullYear()) * 12 + a.getUTCMonth() - d.getUTCMonth();
+  const behind = (a.getUTCFullYear() - d.getUTCFullYear()) * 12 + a.getUTCMonth() - d.getUTCMonth();
   const name = MONTHS[d.getUTCMonth()]!;
   return behind >= 12 ? `${name} ${d.getUTCFullYear()}` : name;
 }
@@ -107,7 +106,8 @@ export function hillsTitle(hills: Hills, span: Span, anchor: number): string {
     return `${capital(passed.folder)} passed ${passed.other} in ${monthName(passed.month, anchor)}`;
   if (busiest && busiest.commits > 0) {
     const [first = "", second] = busiest.folders;
-    if (second) return `${capital(first)} and ${second} took ${percent(busiest.share)} of the commits`;
+    if (second)
+      return `${capital(first)} and ${second} took ${percent(busiest.share)} of the commits`;
     return busiest.share >= 0.995
       ? `Every commit changed ${first}`
       : `${capital(first)} took ${percent(busiest.share)} of the commits`;
@@ -160,7 +160,12 @@ function led(river: River, who: Named, anchor: number): string | null {
 export type RiverWords = { title: string; list: string; note: string };
 
 /** What the river and the list beside it say: who led when, or who made how much of it. */
-export function riverWords(river: River, you: number | null, span: Span, anchor: number): RiverWords {
+export function riverWords(
+  river: River,
+  you: number | null,
+  span: Span,
+  anchor: number,
+): RiverWords {
   const who = namer(you);
   const during = span === "all" ? "over all time" : inSpan[span];
   const share = percent(sharesTold(river));
@@ -197,7 +202,9 @@ export function riverWords(river: River, you: number | null, span: Span, anchor:
   const names = set.map((r) => who(r.person));
   return {
     title:
-      river.bus_factor === 2 && names.length === 2 ? `${names[0]} and ${names[1]} made ${share}` : held,
+      river.bus_factor === 2 && names.length === 2
+        ? `${names[0]} and ${names[1]} made ${share}`
+        : held,
     list: `${capital(word(river.people))} people ${during}`,
     note: "Commits, and their share.",
   };
@@ -319,7 +326,8 @@ export function findings({
   const pickup = waits?.read ? waits.steps.find((s) => s.stage === "pickup") : undefined;
   if (pickup && pickup.median !== null) {
     const before = pickup.before?.median ?? null;
-    const slower = pickup.median > SLOW_REVIEW || (before !== null && pickup.median > before * 1.25);
+    const slower =
+      pickup.median > SLOW_REVIEW || (before !== null && pickup.median > before * 1.25);
     out.push({
       key: "review",
       level: slower ? "watch" : "good",
@@ -337,7 +345,5 @@ export function findings({
 
 export const firstNames = (people: readonly PersonRef[], you: number | null): string => {
   const who = namer(you);
-  return people
-    .map((p, i) => (p.id === you && i > 0 ? "you" : who(p)))
-    .join(", ");
+  return people.map((p, i) => (p.id === you && i > 0 ? "you" : who(p))).join(", ");
 };

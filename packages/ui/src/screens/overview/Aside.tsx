@@ -37,7 +37,10 @@ export function LookAtFirst({
     return href(target);
   };
   return (
-    <section aria-labelledby="look-title" className="flex min-w-0 flex-1 flex-col pb-2 xl:flex-none">
+    <section
+      aria-labelledby="look-title"
+      className="flex min-w-0 flex-1 flex-col pb-2 xl:flex-none"
+    >
       <h2
         id="look-title"
         className="px-6 pt-6 pb-2 text-primary type-heading-16 max-sm:px-4 max-sm:type-heading-20"

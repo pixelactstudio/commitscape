@@ -52,16 +52,11 @@ export function youngWords(
   const newest = oldestFirst.at(-1)!;
   const author = people[first.personId];
   const who =
-    outline.people === 1 && author
-      ? namer(you)(author)
-      : `${capital(word(outline.people))} people`;
+    outline.people === 1 && author ? namer(you)(author) : `${capital(word(outline.people))} people`;
   const today = localDay(anchor, newest.offset);
   const since = today - localDay(first.at, first.offset);
-  const morning = oldestFirst.every(
-    (c) => (((c.at + c.offset * 60) % DAY) + DAY) % DAY < DAY / 2,
-  );
-  const when =
-    since <= 0 ? (morning ? "this morning" : "today") : `in ${word(since + 1)} days`;
+  const morning = oldestFirst.every((c) => (((c.at + c.offset * 60) % DAY) + DAY) % DAY < DAY / 2);
+  const when = since <= 0 ? (morning ? "this morning" : "today") : `in ${word(since + 1)} days`;
   if (outline.commits === 1)
     return { title: `${who} made the first commit ${agoInWords(anchor - first.at)}`, when };
   return { title: `${who} made ${word(outline.commits)} commits ${when}`, when };

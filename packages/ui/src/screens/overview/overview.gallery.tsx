@@ -49,8 +49,7 @@ const crew = [
 ] as const;
 
 const periods = { step: "week", starts: times(52, (i) => (first + i * 7) * DAY) };
-const weekly = (days: readonly number[]) =>
-  times(52, (w) => sum(days.slice(w * 7, w * 7 + 7)));
+const weekly = (days: readonly number[]) => times(52, (w) => sum(days.slice(w * 7, w * 7 + 7)));
 
 const folders = FOLDERS.map((f) => ({
   path: `${f.name}/`,
@@ -92,9 +91,7 @@ const landscapeOf = (scale: number, huge = false): Landscape => {
   const commits = Math.round(2184 * scale);
   for (const s of streams) s.share = s.commits / commits;
   const others = Math.max(0, commits - sum(streams.map((s) => s.commits)));
-  const allWeeks = periods.starts.map((_, w) =>
-    sum(streams.map((s) => s.counts[w]!)),
-  );
+  const allWeeks = periods.starts.map((_, w) => sum(streams.map((s) => s.counts[w]!)));
   const people = huge ? 14_212 : 24;
   return {
     window: "1y",
@@ -475,24 +472,24 @@ export default {
     },
     { name: "first morning", width: 1440, node: <Young rows={morning} files={NINE_FILES} /> },
     { name: "first morning, phone", width: 390, node: <Young rows={morning} files={NINE_FILES} /> },
-    { name: "one commit", width: 1440, node: <Young rows={oneCommit} files={[["README.md", 14]]} /> },
+    {
+      name: "one commit",
+      width: 1440,
+      node: <Young rows={oneCommit} files={[["README.md", 14]]} />,
+    },
     { name: "a million commits", width: 1440, node: <Shown landscape={landscapeOf(588, true)} /> },
     {
       name: "a very long name",
       width: 1440,
       node: (
-        <Shown
-          repo={{ ...repo, name: "kestrel-server-adapters-for-every-runtime-there-is" }}
-        />
+        <Shown repo={{ ...repo, name: "kestrel-server-adapters-for-every-runtime-there-is" }} />
       ),
     },
     {
       name: "a very long name, phone",
       width: 390,
       node: (
-        <Shown
-          repo={{ ...repo, name: "kestrel-server-adapters-for-every-runtime-there-is" }}
-        />
+        <Shown repo={{ ...repo, name: "kestrel-server-adapters-for-every-runtime-there-is" }} />
       ),
     },
     {

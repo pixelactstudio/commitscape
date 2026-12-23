@@ -223,7 +223,11 @@ export default {
     { name: "ordinary", width: 1440, node: <Shown /> },
     { name: "820 wide", width: 820, node: <Shown /> },
     { name: "phone", width: 390, node: <Shown /> },
-    { name: "nothing waits", width: 1440, node: <Shown needs={{ ...needs, items: [], done: 2 }} /> },
+    {
+      name: "nothing waits",
+      width: 1440,
+      node: <Shown needs={{ ...needs, items: [], done: 2 }} />,
+    },
     { name: "nothing waits, phone", width: 390, node: <Shown needs={{ ...needs, items: [] }} /> },
     { name: "offline", width: 1440, node: <Shown offline /> },
     {

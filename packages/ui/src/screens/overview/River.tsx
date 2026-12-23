@@ -128,9 +128,7 @@ export function RiverPane({
           }
           className="min-w-0 flex-1 max-sm:[&_h2]:type-heading-20 max-sm:[&_p]:type-body-14"
         />
-        {river.people > 0 && (
-          <AllPeople people={river.people} className="hidden sm:max-xl:flex" />
-        )}
+        {river.people > 0 && <AllPeople people={river.people} className="hidden sm:max-xl:flex" />}
       </div>
       <div className="max-sm:hidden">
         <River {...drawn} height={268} labelWidth={huge ? 164 : 110} />
@@ -173,7 +171,10 @@ export function WhoList({
           return (
             <li
               key={id}
-              className={cx("relative flex min-h-11.5 items-center gap-2 hov:bg-surface-hover", rowRing)}
+              className={cx(
+                "relative flex min-h-11.5 items-center gap-2 hov:bg-surface-hover",
+                rowRing,
+              )}
             >
               <Stretch
                 href={href(to.person(id))}

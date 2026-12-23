@@ -61,7 +61,9 @@ const days = {
 } as unknown as PersonDays;
 
 test("the year beside the one before, and where it went", () => {
-  expect(yearTotals(days).title).toBe("20 contributions in 12 months, 100% more than the year before");
+  expect(yearTotals(days).title).toBe(
+    "20 contributions in 12 months, 100% more than the year before",
+  );
   const found = yourRepositories([], days, 1);
   expect(found.rows.map((r) => r.id)).toEqual(["a/big"]);
   expect(found.rest).toBe(4);

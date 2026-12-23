@@ -81,9 +81,7 @@ export function layoutCommitPeaks(
         const top = Math.max(0, name.y);
         const box: [number, number, number, number] = [left, top, left + w, top + 36];
         if (left < 0 || left + w > width) continue;
-        if (
-          taken.some(([a, b, d, e]) => box[0] < d && box[2] > a && box[1] < e && box[3] > b)
-        )
+        if (taken.some(([a, b, d, e]) => box[0] < d && box[2] > a && box[1] < e && box[3] > b))
           continue;
         taken.push(box);
         names.push({ ...name, y: top });

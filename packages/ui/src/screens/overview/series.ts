@@ -2,7 +2,8 @@ const DAY = 86_400;
 
 export const dayNumber = (seconds: number): number => Math.floor(seconds / DAY);
 
-export const isoDay = (day: number): string => new Date(day * DAY * 1000).toISOString().slice(0, 10);
+export const isoDay = (day: number): string =>
+  new Date(day * DAY * 1000).toISOString().slice(0, 10);
 
 export const isMonthly = (step: string): boolean => step === "month";
 
@@ -38,8 +39,7 @@ export function daySeries(o: {
     const { starts, counts, step } = o.periods;
     starts.forEach((start, p) => {
       const first = Math.max(lo, dayNumber(start) - o.base);
-      const next =
-        starts[p + 1] ?? (step === "month" ? nextMonth(start) : start + 7 * DAY);
+      const next = starts[p + 1] ?? (step === "month" ? nextMonth(start) : start + 7 * DAY);
       const end = Math.min(hi, dayNumber(next) - o.base);
       const each = (counts[p] ?? 0) / Math.max(1, end - first);
       for (let i = first; i < end; i++) out[i] = each;

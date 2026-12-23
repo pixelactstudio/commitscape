@@ -32,16 +32,37 @@ test("waits are told in minutes, hours and days", () => {
 test("the age of the code is told from a year before the newest", () => {
   const years = [2026, 2025, 2024, 2023, 2022];
   expect(seamOf(years)).toBe(2024);
-  expect(ageTitle(years, [10, 10, 30, 25, 25], 2024)).toBe("50% of the code was written before 2024");
+  expect(ageTitle(years, [10, 10, 30, 25, 25], 2024)).toBe(
+    "50% of the code was written before 2024",
+  );
   expect(ageTitle([2026], [10], seamOf([2026]))).toBe("All of the code was written in 2026");
 });
 
 test("a series keeps what a wider Window said and leaves holes outside this one", () => {
-  const year = daySeries({ base: 100, length: 6, from: 100, to: 105, days: { first: 100, counts: [1, 2, 3, 4, 5, 6] } });
+  const year = daySeries({
+    base: 100,
+    length: 6,
+    from: 100,
+    to: 105,
+    days: { first: 100, counts: [1, 2, 3, 4, 5, 6] },
+  });
   expect(year).toEqual([1, 2, 3, 4, 5, 6]);
-  const narrow = daySeries({ base: 100, length: 6, from: 103, to: 105, days: { first: 103, counts: [7, 0, 9] }, before: year });
+  const narrow = daySeries({
+    base: 100,
+    length: 6,
+    from: 103,
+    to: 105,
+    days: { first: 103, counts: [7, 0, 9] },
+    before: year,
+  });
   expect(narrow).toEqual([1, 2, 3, 7, 0, 9]);
-  const alone = daySeries({ base: 100, length: 3, from: 101, to: 102, days: { first: 101, counts: [4, 5] } });
+  const alone = daySeries({
+    base: 100,
+    length: 3,
+    from: 101,
+    to: 102,
+    days: { first: 101, counts: [4, 5] },
+  });
   expect(0 in alone).toBe(false);
   expect(alone.slice(1)).toEqual([4, 5]);
 });
@@ -78,9 +99,9 @@ test("a young repository says who made how many commits, and when", () => {
   expect(youngWords(rows, people, outline, null, monday + 2 * DAY).title).toBe(
     "Maya made three commits in three days",
   );
-  expect(
-    youngWords([row(monday)], people, { commits: 1, people: 1 }, 1, monday + 540).title,
-  ).toBe("You made the first commit nine minutes ago");
+  expect(youngWords([row(monday)], people, { commits: 1, people: 1 }, 1, monday + 540).title).toBe(
+    "You made the first commit nine minutes ago",
+  );
 });
 
 test("young means under two weeks and few enough commits to draw", () => {

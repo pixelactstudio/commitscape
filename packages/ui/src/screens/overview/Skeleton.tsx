@@ -77,7 +77,11 @@ export function HillsSkeleton() {
             base - 4 - Math.max(0, bump(i, j, amp)),
           ]);
           return (
-            <path key={y} d={`${mono(points)}L680 ${base}L0 ${base}Z`} className="fill-data-track" />
+            <path
+              key={y}
+              d={`${mono(points)}L680 ${base}L0 ${base}Z`}
+              className="fill-data-track"
+            />
           );
         })}
       </svg>
@@ -97,7 +101,10 @@ export function HillsSkeleton() {
 const Metrics = () => (
   <div className="grid grid-cols-2 border-b border-line-default sm:flex">
     {["Commits", "People", "Lines added", "Pull requests merged"].map((label) => (
-      <div key={label} className="flex h-22 flex-1 flex-col gap-1 pt-4 pl-6 max-sm:h-21 max-sm:pl-4">
+      <div
+        key={label}
+        className="flex h-22 flex-1 flex-col gap-1 pt-4 pl-6 max-sm:h-21 max-sm:pl-4"
+      >
         <span className="type-body-14 text-secondary">{label}</span>
         <span className="flex h-8 items-center">
           <Bar className="h-4.5 w-21" />

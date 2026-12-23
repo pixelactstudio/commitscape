@@ -238,7 +238,10 @@ function Waits({
       {said && (
         <div className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-4 max-sm:bottom-20">
           {said.kind === "done" ? (
-            <Toast text="Marked done" action={{ label: "Undo", onClick: () => mark(said.key, false) }} />
+            <Toast
+              text="Marked done"
+              action={{ label: "Undo", onClick: () => mark(said.key, false) }}
+            />
           ) : (
             <Toast kind="failed" text="That could not be saved" />
           )}
@@ -303,7 +306,9 @@ function Since({
                   const href = feedHref(event);
                   const text = feedText(event);
                   return (
-                    <li key={`${event.kind}:${event.repo}:${event.at}:${event.number ?? event.title}`}>
+                    <li
+                      key={`${event.kind}:${event.repo}:${event.at}:${event.number ?? event.title}`}
+                    >
                       <FeedRow
                         person={
                           event.who && event.kind !== "release"
@@ -314,7 +319,10 @@ function Since({
                           href ? (
                             <Pressable
                               href={href}
-                              className={cx("rounded-sm text-primary no-underline hov:underline", ringInside)}
+                              className={cx(
+                                "rounded-sm text-primary no-underline hov:underline",
+                                ringInside,
+                              )}
                             >
                               {text}
                             </Pressable>
@@ -524,10 +532,16 @@ function Repositories({
         <table className="w-full table-fixed border-collapse">
           <thead>
             <tr>
-              <th scope="col" className="w-54 pb-2 text-left font-normal type-small-13 text-tertiary max-sm:w-auto">
+              <th
+                scope="col"
+                className="w-54 pb-2 text-left font-normal type-small-13 text-tertiary max-sm:w-auto"
+              >
                 Repository
               </th>
-              <th scope="col" className="pb-2 pl-4 text-left font-normal type-small-13 text-tertiary max-lg:hidden">
+              <th
+                scope="col"
+                className="pb-2 pl-4 text-left font-normal type-small-13 text-tertiary max-lg:hidden"
+              >
                 Last week in it
               </th>
               <th scope="col" className={cx(head, "w-22 max-sm:hidden")}>
@@ -578,7 +592,9 @@ export function HomeView({
   const root = useRows();
   return (
     <div ref={root} className="flex flex-col">
-      {offline && <Notice kind="offline">You are offline. This is Home as it was last read.</Notice>}
+      {offline && (
+        <Notice kind="offline">You are offline. This is Home as it was last read.</Notice>
+      )}
       {!offline && needs?.github === "kept" && needs.checkedAt !== null && now !== null && (
         <Notice kind="old" action={{ label: "Try again", onClick: onRetry }}>
           GitHub has not answered since {clock(needs.checkedAt)}. This is the list as it was then.
@@ -590,7 +606,10 @@ export function HomeView({
         </Notice>
       )}
       {!offline && needs?.github === "not_asked" && (
-        <Notice kind="private" action={{ label: "Sign in again", href: "/sign-in?next=%2Fdashboard" }}>
+        <Notice
+          kind="private"
+          action={{ label: "Sign in again", href: "/sign-in?next=%2Fdashboard" }}
+        >
           Sign in again to see the reviews that wait for you.
         </Notice>
       )}

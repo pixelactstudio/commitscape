@@ -116,7 +116,8 @@ const startOfDay = (at: number) => {
 const daysApart = (at: number, now: number) =>
   Math.round((startOfDay(now) - startOfDay(at)) / (DAY * 1000));
 
-const weekday = (at: number) => new Date(at * 1000).toLocaleDateString("en-GB", { weekday: "long" });
+const weekday = (at: number) =>
+  new Date(at * 1000).toLocaleDateString("en-GB", { weekday: "long" });
 
 export const clock = (at: number) =>
   new Date(at * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -280,6 +281,8 @@ export function mostWords(rows: readonly YourRepository[], total: number): strin
   const top = rows[0];
   if (!top) return "Your repositories";
   if (top.year !== null && total > 0)
-    return top.year * 2 > total ? `Most of it went into ${top.name}` : `${top.name} had the most of it`;
+    return top.year * 2 > total
+      ? `Most of it went into ${top.name}`
+      : `${top.name} had the most of it`;
   return `${top.name} is where you made the most commits`;
 }

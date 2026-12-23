@@ -53,8 +53,7 @@ function usePulls({ route, meta }: Pick<ScreenProps, "route" | "meta">) {
     staleTime: 60_000,
     retry: false,
   });
-  const loading =
-    (git !== null && stats.isPending) || (!!git?.pullWaits && waits.isPending);
+  const loading = (git !== null && stats.isPending) || (!!git?.pullWaits && waits.isPending);
   const failed = stats.isError || waits.isError;
   const unread = waits.data?.read === false;
   const waited = waits.data?.read ? waits.data : null;

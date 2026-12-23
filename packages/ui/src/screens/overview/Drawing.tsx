@@ -17,22 +17,18 @@ import {
   weekSpan,
   type History,
 } from "./series";
-import {
-  grouped,
-  hillsTitle,
-  inSpan,
-  MONTHS,
-  plural,
-  short,
-  word,
-  type Span,
-} from "./words";
+import { grouped, hillsTitle, inSpan, MONTHS, plural, short, word, type Span } from "./words";
 
 const DAY = 86_400;
 
 export type Tab = "commits" | "people" | "lines" | "merged";
 
-export type Later<T> = { data: T | null; loading: boolean; missing?: boolean; error?: string | null };
+export type Later<T> = {
+  data: T | null;
+  loading: boolean;
+  missing?: boolean;
+  error?: string | null;
+};
 
 export const NOT_COUNTED = "This Report was written before commitscape counted this.";
 
@@ -235,9 +231,7 @@ export function CommitsDrawing({
           width={358}
         />
       </div>
-      {history && onRange && (
-        <Strip history={history} landscape={landscape} onRange={onRange} />
-      )}
+      {history && onRange && <Strip history={history} landscape={landscape} onRange={onRange} />}
       <div className="flex items-center justify-between gap-3 sm:hidden">
         <span className="[&_button]:min-h-11">{windowControl}</span>
         {rows.length > 6 && (
