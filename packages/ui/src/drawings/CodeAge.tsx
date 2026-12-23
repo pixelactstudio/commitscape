@@ -128,7 +128,9 @@ export function CodeAge({
       title: row.name,
       rows: [
         { name: "Lines", value: num(geometry.total) },
-        { name: "Over a year old", value: percent(row.before, geometry.total) },
+        ...(layout.hasOlder
+          ? [{ name: "Over a year old", value: percent(row.before, geometry.total) }]
+          : []),
         ...(geometry.middle ? [{ name: "Middle line", value: geometry.middle }] : []),
       ],
     };
@@ -215,9 +217,11 @@ export function CodeAge({
       <Label x={block.linesX} y={headTop} anchor="end" tone="text-tertiary">
         Lines
       </Label>
-      <Label x={block.olderX} y={headTop} anchor="end" tone="text-tertiary">
-        Over a year
-      </Label>
+      {layout.hasOlder && (
+        <Label x={block.olderX} y={headTop} anchor="end" tone="text-tertiary">
+          Over a year
+        </Label>
+      )}
       {layout.hasMiddle && (
         <Label x={block.middleX} y={headTop} anchor="end" tone="text-tertiary">
           Middle line
@@ -257,9 +261,11 @@ export function CodeAge({
             <Label x={block.linesX} y={r.y + (ROW - 14) / 2} anchor="end" kind="label-medium" tone="text-primary">
               {short(r.total)}
             </Label>
-            <Label x={block.olderX} y={r.y + (ROW - 14) / 2} anchor="end" kind="label-medium" tone="text-primary">
-              {`${Math.round(r.older * 100)}%`}
-            </Label>
+            {layout.hasOlder && (
+              <Label x={block.olderX} y={r.y + (ROW - 14) / 2} anchor="end" kind="label-medium" tone="text-primary">
+                {`${Math.round(r.older * 100)}%`}
+              </Label>
+            )}
             {layout.hasMiddle && (
               <Label
                 x={block.middleX}

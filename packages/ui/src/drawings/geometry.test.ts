@@ -276,6 +276,15 @@ describe("how old the code is", () => {
     expect(a!.older).toBeCloseTo(0.1);
   });
 
+  test("a repository with nothing over a year old leaves that column out and gives its room to the rows", () => {
+    const old = layoutAge(options(1200));
+    const o = options(1200);
+    const young = layoutAge({ ...o, places: o.places.map((p) => ({ ...p, before: 0 })) });
+    expect([old.hasOlder, young.hasOlder]).toEqual([true, false]);
+    expect(young.block.barW).toBeGreaterThan(old.block.barW);
+    expect(young.block.middleX).toBe(old.block.middleX);
+  });
+
   test("with little room the drawings stand one over the other", () => {
     const layout = layoutAge(options(700));
     expect(layout.stacked).toBe(true);

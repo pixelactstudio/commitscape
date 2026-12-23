@@ -94,11 +94,13 @@ export function layoutAge(o: AgeOptions) {
   const blockX = stacked ? 0 : chartW + 64;
   const blockW = o.width - blockX;
   const hasMiddle = o.places.some((p) => p.middle !== null);
-  const columns = LINES_W + OLDER_W + GAP * 2 + (hasMiddle ? MIDDLE_W + GAP : 0);
+  const hasOlder = o.places.some((p) => p.before > 0);
+  const columns =
+    LINES_W + GAP + (hasOlder ? OLDER_W + GAP : 0) + (hasMiddle ? MIDDLE_W + GAP : 0);
   const barX = blockX + nameW + GAP;
   const barW = Math.max(60, blockW - nameW - columns - GAP);
   const linesX = barX + barW + GAP + LINES_W;
-  const olderX = linesX + GAP + OLDER_W;
+  const olderX = linesX + (hasOlder ? GAP + OLDER_W : 0);
   const middleX = olderX + GAP + MIDDLE_W;
   const chartTop = HEAD;
   const chartH = stacked ? SLICE : Math.max(rowsHeight, 200);
@@ -154,6 +156,7 @@ export function layoutAge(o: AgeOptions) {
   return {
     stacked,
     hasMiddle,
+    hasOlder,
     height,
     chart: { x: 0, width: chartW, top: chartTop, height: chartH, bars, marks, most, slot },
     block: { x: blockX, width: blockW, top: rowsTop, nameW, barX, barW, linesX, olderX, middleX },
