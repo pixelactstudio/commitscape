@@ -98,9 +98,7 @@ export async function gatheredEntry(
   const asking = requestGather(deps, viewer, repo, !!row?.key && value === undefined).catch(
     () => false,
   );
-  if (row && value !== undefined) {
-    await asking;
+  if (row && value !== undefined)
     return { kind: "answer", value, version: `${row.key}@${row.gatheredAt ?? 0}` };
-  }
   return (await asking) ? { kind: "gathering" } : { kind: "none" };
 }

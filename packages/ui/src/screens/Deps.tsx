@@ -1,7 +1,7 @@
 import { type Dependencies } from "@commitscape/data";
 import { useContext } from "react";
 import { useSection } from "../data";
-import { Notice, NotReadYet, SkeletonRow } from "../ds";
+import { Notice, NotReadYet, WaitingPane } from "../ds";
 import { ReportHrefContext, useNoReportHref } from "../reportHref";
 import { useTo } from "../entityLink";
 import { DepsView } from "./deps/DepsView";
@@ -112,12 +112,7 @@ function Loading({ note }: { note?: string }) {
           </div>
         ))}
       </div>
-      <div className="h-108 px-6 py-6">
-        <NotReadYet shape="strata" className="h-full" />
-      </div>
-      {Array.from({ length: 9 }, (_, i) => (
-        <SkeletonRow key={i} />
-      ))}
+      <WaitingPane height={846} rows={15} chart words="Reading the dependencies" />
     </div>
   );
 }
