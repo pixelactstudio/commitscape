@@ -4,7 +4,7 @@ import { now, reportPrefix, schema, storeReport } from "@commitscape/server";
 import { signedIn, testDeps, viewer as anyone } from "#/test/deps";
 import { siteGitHub } from "./context";
 import { allow, ORG_LIMIT } from "./limits";
-import { ORG_PAGE, orgOf, readAll, viewerOrgs } from "./org";
+import { ORG_PAGE, orgOf, viewerOrgs } from "./org";
 
 vi.mock("./context", () => ({
   siteGitHub: vi.fn(() => ({ api: "http://github.test", token: "site token" })),
@@ -382,66 +382,5 @@ describe("an organisation's overview on the Site", () => {
     for (let i = 0; i < ORG_LIMIT.max; i++) await allow(deps.db, ORG_LIMIT, "user:u1");
     await expect(orgOf(deps, viewer(), "acme")).rejects.toMatchObject({ status: 429 });
     expect(github.asked).toEqual([]);
-  });
-
-  test("Read all asks a Build of each unread repository and names the private ones the GitHub App cannot read", async () => {
-    const { deps } = await setUp({
-      "/users/acme": { login: "acme", type: "Organization" },
-      "/user": { login: "ada" },
-      "/orgs/acme/repos?type=all&sort=pushed&per_page=100&page=1": [
-        listed("acme", "rocket"),
-        listed("acme", "old", { archived: true }),
-        listed("acme", "vault", { private: true }),
-        listed("acme", "fresh"),
-      ],
-      "/repos/acme/vault": {
-        id: 9,
-        full_name: "acme/vault",
-        private: true,
-        size: 10,
-        default_branch: "main",
-        created_at: "2020-01-01T00:00:00Z",
-      },
-    });
-    await built(deps, "acme/rocket");
-    await deps.db.insert(repositories).values([
-      {
-        id: "acme/vault",
-        owner: "acme",
-        name: "vault",
-        status: "private",
-        isPrivate: true,
-        githubId: 9,
-        factsAt: now(),
-      },
-      {
-        id: "acme/fresh",
-        owner: "acme",
-        name: "fresh",
-        status: "ok",
-        githubId: 2,
-        factsAt: now(),
-        facts: JSON.stringify({
-          fullName: "acme/fresh",
-          description: null,
-          stars: 1,
-          forks: 0,
-          sizeKb: 10,
-          languages: [],
-          contributors: [],
-          releases: [],
-          topics: [],
-        }),
-      },
-    ]);
-    const done = await readAll(deps, viewer(), "acme");
-    expect(done).toEqual({
-      state: "ok",
-      queued: ["acme/fresh"],
-      connect: ["acme/vault"],
-      failed: [],
-      limited: false,
-    });
-    expect(deps.sent).toHaveLength(1);
   });
 });

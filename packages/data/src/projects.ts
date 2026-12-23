@@ -6,6 +6,8 @@ export type Keeper = { name: string; login: string | null; commits: number };
 
 export type ToAsk = Keeper & { last: number; why: "wrote_most" | "changed_last" };
 
+export type Readable = "yes" | "app";
+
 export type Project = {
   owner: string;
   name: string;
@@ -25,6 +27,30 @@ export type Project = {
   open: number | null;
   keepers: Keeper[] | null;
   ask: ToAsk | null;
+  sizeKb?: number | null;
+  issues?: number | null;
+  license?: string | null;
+  commits90?: number | null;
+  months?: number[] | null;
+  languages?: { name: string; bytes: number }[] | null;
+  from?: "report" | "github";
+  readable?: Readable;
+  step?: string | null;
+};
+
+export type EstateReading = {
+  done: number;
+  of: number;
+  stopped: { resetAt: number } | null;
+};
+
+export type AppState = {
+  configured: boolean;
+  install: string | null;
+  manage: string | null;
+  installed: boolean;
+  covers: "all" | "selected" | null;
+  owners: string | null;
 };
 
 export type Projects = {
@@ -36,6 +62,8 @@ export type Projects = {
   at: number;
   firstWeek: number;
   projects: Project[];
+  reading?: EstateReading | null;
+  app?: AppState | null;
   counts: {
     projects: number;
     read: number;
@@ -45,6 +73,8 @@ export type Projects = {
     several: number;
   };
 };
+
+export type ProjectsReading = { state: "reading"; owner: string; done: number; of: number };
 
 export type ProjectUse = {
   usedBy: Record<string, string[]>;

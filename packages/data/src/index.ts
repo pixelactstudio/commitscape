@@ -30,5 +30,6 @@ export * from "./pull-board";
 export * from "./person-days";
 export type * from "./comparison";
 export * from "./searched";
+export * from "./private-words";
 export * from "./projects";
 export type * from "./monday";

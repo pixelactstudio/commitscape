@@ -8,7 +8,6 @@ import {
   type Dependencies,
   type Finding,
   type Holder,
-  type Lookup,
   type Org,
   type OrgRow,
   type People,
@@ -21,13 +20,12 @@ import { cachedGet, noteSeenClosed, now, repoId, schema } from "@commitscape/ser
 import { apiOf } from "./github";
 import { SiteError } from "./http";
 import { allow, ORG_LIMIT } from "./limits";
-import { reportEntry, requestBuild, type Deps, type Viewer } from "./repos";
+import { reportEntry, type Deps, type Viewer } from "./repos";
 
 export const ORG_TTL = 600;
 export const ORG_PAGES = 10;
 export const ORG_PAGE = 100;
 export const ORG_PEOPLE = 50;
-export const READ_ALL_MAX = 20;
 const AT_ONCE = 8;
 
 const VITALS_KEY = key("/api/vitals", {});
@@ -53,11 +51,6 @@ export type OrgAnswer =
       building: string[];
       worth: Finding[] | null;
     };
-
-export type ReadAll =
-  | { state: "sign_in"; words: string }
-  | { state: "not_found"; owner: string }
-  | { state: "ok"; queued: string[]; connect: string[]; failed: string[]; limited: boolean };
 
 export type MyOrgs =
   | { state: "sign_in"; words: string }
@@ -324,33 +317,6 @@ export async function orgOf(deps: Deps, viewer: Viewer, owner: string): Promise<
     building,
     worth,
   };
-}
-
-/** Queues Builds of up to twenty of an account's unread, unarchived repositories through the usual Build requests and their limits; a private one commitscape's GitHub App is not installed on is named in `connect`. */
-export async function readAll(deps: Deps, viewer: Viewer, owner: string): Promise<ReadAll> {
-  const found = await orgOf(deps, viewer, owner);
-  if (found.state !== "ok") return found;
-  const unread = found.org.rows
-    .filter((r) => !r.built && !r.archived && r.remote)
-    .slice(0, READ_ALL_MAX);
-  const done: ReadAll = { state: "ok", queued: [], connect: [], failed: [], limited: false };
-  for (const row of unread) {
-    const [o = "", n = ""] = (row.remote ?? "").split("/");
-    try {
-      const state: Lookup = await requestBuild(deps, viewer, o, n);
-      if (state.build?.state === "queued" || state.build?.state === "running")
-        done.queued.push(row.remote ?? row.name);
-      else done.failed.push(row.remote ?? row.name);
-    } catch (e) {
-      const status = e instanceof SiteError ? e.status : 500;
-      if (status === 403 && row.private) done.connect.push(row.remote ?? row.name);
-      else if (status === 429 || status === 503) {
-        done.limited = true;
-        break;
-      } else done.failed.push(row.remote ?? row.name);
-    }
-  }
-  return done;
 }
 
 /** The organisations the signed-in viewer belongs to, as GitHub lists them for their own token. */

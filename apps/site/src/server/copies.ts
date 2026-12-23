@@ -88,6 +88,7 @@ export const SAME_WITHIN = 3600;
 
 const DAY = 86_400;
 const LISTED_WITHIN = 2 * DAY;
+const COPY_READING_MS = 25_000;
 const PROFILE_WITHIN = 3 * DAY;
 const PULLS_KEPT = 20_000;
 const BODIES_KEPT = 100;
@@ -473,10 +474,8 @@ async function orgCopy(deps: Deps, viewer: Viewer, owner: string): Promise<Made>
   const found = await orgOf(deps, viewer, owner);
   if (found.state === "sign_in") throw new SiteError(401, found.words, { reason: "token_lost" });
   if (found.state === "not_found") throw new SiteError(404, "GitHub knows no such account.");
-  const [projects, use] = await Promise.all([
-    projectsOf(deps, viewer, owner, now(), true),
-    projectUse(deps, viewer, owner, true),
-  ]);
+  const projects = await projectsOf(deps, viewer, owner, now(), true, COPY_READING_MS);
+  const use = await projectUse(deps, viewer, owner, true);
   const rows = found.org.rows.filter((r) => r.private === false);
   const open = new Set(rows.map((r) => (r.remote ?? "").toLowerCase()));
   const since = now() - LISTED_WITHIN;
@@ -487,7 +486,8 @@ async function orgCopy(deps: Deps, viewer: Viewer, owner: string): Promise<Made>
     ),
     more: found.more,
     worth: found.worth?.filter((f) => open.has(f.repo.toLowerCase())) ?? null,
-    projects: projects.state === "ok" ? { ...projects, mine: false } : null,
+    projects:
+      projects.state === "ok" ? { ...projects, mine: false, app: null, reading: null } : null,
     use: "state" in use ? null : use,
   };
   return {

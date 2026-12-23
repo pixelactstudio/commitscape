@@ -2,13 +2,14 @@ import { eq } from "drizzle-orm";
 import { expect, test, vi } from "vite-plus/test";
 import { schema, seedIndex, type Db } from "@commitscape/server";
 import { signedIn, testDeps, viewer } from "#/test/deps";
+import { graphqlOf, hub, type Hub } from "#/test/estate";
 import { projectsOf, projectUse, toAsk } from "./projects";
 
 vi.mock("./context", () => ({
   siteGitHub: vi.fn(() => ({ api: "http://github.test", token: "site token" })),
 }));
 
-const { pullRequests, repoPeople, repositories, session, user } = schema;
+const { repoPeople, repositories, session, user } = schema;
 
 const DAY = 86_400;
 const AT = Date.UTC(2026, 11, 20, 12) / 1000;
@@ -67,31 +68,18 @@ async function repository(
   });
 }
 
-async function setUp() {
-  const listed = (name: string, over = {}) => ({
-    id: name.length,
-    name,
-    full_name: `acme/${name}`,
-    private: false,
-    archived: false,
-    pushed_at: "2026-12-01T00:00:00Z",
-    description: `The ${name}`,
-    stargazers_count: 4,
-    ...over,
+const REPOS: Hub[] = [
+  hub("rocket"),
+  hub("old"),
+  hub("quiet"),
+  hub("new", { commits: ["Ada", "Ada", "Ada"], months: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2] }),
+  hub("vault", { private: true }),
+];
+
+async function setUp(repos: Hub[] = REPOS) {
+  const deps = await testDeps({
+    github: { api: "http://github.test", fetcher: graphqlOf(repos) },
   });
-  const answers: Record<string, unknown> = {
-    "/users/acme": { login: "acme", type: "Organization" },
-    "/user": { login: "ada" },
-    "/orgs/acme/repos": [listed("rocket"), listed("old"), listed("quiet"), listed("new")],
-  };
-  const fetcher = (async (input: string | URL | Request) => {
-    const url = new URL(String(input instanceof Request ? input.url : input));
-    const found = answers[url.pathname];
-    return found === undefined
-      ? Response.json({}, { status: 404 })
-      : Response.json(found, { status: 200 });
-  }) as typeof fetch;
-  const deps = await testDeps({ github: { api: "http://github.test", fetcher } });
   await deps.db.insert(user).values({ id: "u1", name: "Ada", email: "ada@example.com" });
   await deps.db
     .insert(session)
@@ -110,23 +98,12 @@ async function setUp() {
   ]);
   await repository(deps.db, "quiet", [[1, 100]]);
   await repository(deps.db, "elsewhere", [[1, 1]], { isPrivate: true, status: "private" });
-  await deps.db.insert(pullRequests).values({
-    repoId: "acme/rocket",
-    number: 1,
-    author: "bo",
-    state: "OPEN",
-    title: "One",
-    createdAt: 1,
-    updatedAt: 1,
-    additions: 1,
-    deletions: 0,
-  });
   return deps;
 }
 
 const me = () => signedIn({ token: async () => "ghu_ada" });
 
-test("every project says who looks after it, whom to ask when nobody does, and its weeks", async () => {
+test("every project says who looks after it, whom to ask when nobody does, and its months, from a Report where there is one and from GitHub where there is not", async () => {
   const deps = await setUp();
   const found = await projectsOf(deps, me(), "acme", AT);
   if (found.state !== "ok") throw new Error(found.state);
@@ -135,23 +112,84 @@ test("every project says who looks after it, whom to ask when nobody does, and i
     description: "The rocket",
     lines: 1000,
     commits: 5,
+    commits90: 5,
     people: 2,
-    open: 1,
+    open: 2,
+    sizeKb: 1_200,
+    from: "report",
     lastCommit: AT - DAY,
     keepers: [{ login: "ada", commits: 3 }],
     ask: null,
   });
   expect(by.get("rocket")?.weeks).toHaveLength(52);
   expect(by.get("rocket")?.weeks?.at(-1)).toBe(3);
+  expect(by.get("rocket")?.months).toHaveLength(12);
+  expect(by.get("rocket")?.months?.reduce((a, b) => a + b, 0)).toBe(5);
   expect(by.get("old")).toMatchObject({
     commits: 0,
     people: 0,
     keepers: [],
     ask: { login: "bo", commits: 2, last: AT - 500 * DAY, why: "wrote_most" },
   });
-  expect(by.get("new")).toMatchObject({ readAt: null, weeks: null, keepers: null, ask: null });
-  expect(found.counts).toEqual({ projects: 4, read: 3, open: 1, nobody: 2, one: 1, several: 0 });
+  expect(by.get("new")).toMatchObject({
+    readAt: null,
+    weeks: null,
+    from: "github",
+    commits: 3,
+    commits90: 3,
+    languages: [{ name: "Rust", bytes: 900 }],
+    keepers: [{ login: "ada", commits: 3 }],
+    ask: null,
+  });
+  expect(by.get("vault")).toMatchObject({
+    private: true,
+    keepers: [],
+    readable: "app",
+    ask: { login: "ada", why: "changed_last" },
+  });
+  expect(found.counts).toEqual({ projects: 5, read: 3, open: 10, nobody: 3, one: 2, several: 0 });
   expect(JSON.stringify(found)).not.toContain("elsewhere");
+  expect(await projectsOf(deps, viewer(), "acme", AT)).toMatchObject({ state: "sign_in" });
+});
+
+test("a private project the App is installed on can be read, one it is not installed on says so", async () => {
+  const deps = await setUp();
+  const before = await projectsOf(deps, me(), "acme", AT);
+  if (before.state !== "ok") throw new Error(before.state);
+  expect(before.app).toEqual({
+    configured: false,
+    install: null,
+    manage: null,
+    installed: false,
+    covers: null,
+    owners: "https://github.com/orgs/acme/people",
+  });
+  await deps.db.insert(repositories).values({
+    id: "acme/vault",
+    owner: "acme",
+    name: "vault",
+    githubId: 5,
+    status: "private",
+    isPrivate: true,
+    installationId: 77,
+  });
+  const after = await projectsOf(deps, me(), "acme", AT);
+  if (after.state !== "ok") throw new Error(after.state);
+  expect(after.projects.find((p) => p.name === "vault")?.readable).toBe("yes");
+});
+
+test("a public view leaves out every private project", async () => {
+  const deps = await setUp();
+  const found = await projectsOf(deps, me(), "acme", AT, true);
+  if (found.state !== "ok") throw new Error(found.state);
+  expect(found.projects.map((p) => p.name)).not.toContain("vault");
+  expect(found.app).toBeNull();
+});
+
+test("while GitHub is still being read it says how far, and a signed-out visitor is asked to sign in", async () => {
+  const deps = await setUp();
+  const waiting = await projectsOf(deps, me(), "acme", AT, false, 0);
+  expect(waiting).toEqual({ state: "reading", owner: "acme", done: 0, of: 5 });
   expect(await projectsOf(deps, viewer(), "acme", AT)).toMatchObject({ state: "sign_in" });
 });
 
@@ -166,10 +204,9 @@ test("a project that has the name of another repository the Site read shows noth
   expect(found.projects.find((p) => p.name === "rocket")).toMatchObject({
     readAt: null,
     lines: null,
-    commits: null,
     weeks: null,
-    open: null,
-    keepers: null,
+    from: "github",
+    keepers: [],
   });
 });
 
@@ -188,8 +225,14 @@ test("who wrote the most is asked only while they still commit somewhere, else w
   expect(toAsk([], new Set())).toBeNull();
 });
 
-test("which projects use another is known only among those that could be read", async () => {
+test("which projects use another is known only among those that could be read, and once the account is read", async () => {
   const deps = await setUp();
-  const use = await projectUse(deps, me(), "acme");
-  expect(use).toMatchObject({ usedBy: {}, of: 3 });
+  expect(await projectUse(deps, me(), "acme", false, AT)).toEqual({
+    usedBy: {},
+    advisories: {},
+    read: 0,
+    of: 0,
+  });
+  await projectsOf(deps, me(), "acme", AT);
+  expect(await projectUse(deps, me(), "acme", false, AT)).toMatchObject({ usedBy: {}, of: 3 });
 });

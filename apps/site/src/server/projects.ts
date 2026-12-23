@@ -9,15 +9,17 @@ import {
   type Keeper,
   type Project,
   type Projects,
+  type ProjectsReading,
   type ProjectUse,
   type ToAsk,
 } from "@commitscape/data";
 import { now, repoId, schema, type Db } from "@commitscape/server";
 import { SiteError } from "./http";
-import { allow, ORG_LIMIT } from "./limits";
-import { askingOf, buildingOf, inTurn, listing, signIn, unix, type Listed } from "./org";
+import { askingOf, inTurn, signIn } from "./org";
+import { accessOf, readingOf } from "./org-access";
+import { monthStarts, readEstate, type EstateRepo } from "./org-estate";
 import { rowsOf } from "./pulls";
-import { madeIn, openPulls, repositoryDays } from "./repository-days";
+import { madeIn, repositoryDays } from "./repository-days";
 import { reportEntry, type Deps, type Viewer } from "./repos";
 
 const { indexPeople, repoPeople, repositories } = schema;
@@ -101,29 +103,46 @@ export function toAsk(people: PersonRow[], active: ReadonlySet<string>): ToAsk |
     : null;
 }
 
-const shownOf = (repos: Listed[], publicOnly: boolean) =>
-  publicOnly ? repos.filter((r) => r.private === false) : repos;
+const monthOf = (days: readonly number[], firstDay: number, starts: readonly number[]): number[] =>
+  starts.map((from, i) => {
+    const a = Math.floor(from / DAY) - firstDay;
+    const b = i + 1 < starts.length ? Math.floor(starts[i + 1]! / DAY) - firstDay : days.length;
+    return days.slice(Math.max(0, a), Math.max(0, b)).reduce((n, d) => n + d, 0);
+  });
 
-/** Every project of an account the viewer's own GitHub token lists, with who looks after each (three commits or more in ninety days), whom to ask when nobody does, its last fifty-two weeks and its open pull requests; from what is stored, asking GitHub only for the list. With `publicOnly`, as if it had no private ones. */
+const sum = (list: readonly number[]) => list.reduce((a, b) => a + b, 0);
+
+function askOf(e: EstateRepo): ToAsk | null {
+  return e.last
+    ? { name: e.last.name, login: e.last.login, commits: 1, last: e.last.at, why: "changed_last" }
+    : null;
+}
+
+/** Every project of an account the viewer's own GitHub token lists, filled in from GitHub alone: its size, languages, stars, open pull requests, last change and who changed it three times or more in ninety days (who looks after it), with its commits by month; a repository with a Report uses the Report's numbers instead. The reading takes a little while for a large account, a few seconds at a time, and says how far it is. With `publicOnly`, as if it had no private ones. */
 export async function projectsOf(
   deps: Deps,
   viewer: Viewer,
   owner: string,
   at: number = now(),
   publicOnly = false,
-): Promise<Projects | Refused> {
+  budgetMs?: number,
+  slug?: string,
+): Promise<Projects | ProjectsReading | Refused> {
   if (!repoId(owner, "x")) throw new SiteError(400, "That is not a GitHub account's name.");
   const as = await askingOf(viewer);
   if (!as) return signIn;
-  if (!(await allow(deps.db, ORG_LIMIT, `user:${as.userId}`)))
-    throw new SiteError(429, "You have asked for many organisations this hour. Try again later.");
-  const listed = await listing(deps, as, owner);
-  if (listed.state === "sign_in") return signIn;
-  if (listed.state === "not_found") return { state: "not_found", owner };
-  const repos = shownOf(listed.repos, publicOnly);
-  const ids = repos.map((r) => r.full_name.toLowerCase());
-  const firstDay = Math.floor(at / DAY) - WEEKS * 7 + 1;
-  const listedAs = new Map(repos.map((r) => [r.full_name.toLowerCase(), r.id]));
+  const estate = await readEstate(deps, as, owner, budgetMs, at);
+  if (estate.state === "sign_in") return signIn;
+  if (estate.state === "not_found") return { state: "not_found", owner };
+  if (estate.done < estate.total && !estate.stopped)
+    return { state: "reading", owner, done: estate.done, of: estate.total };
+  const repos = publicOnly ? estate.repos.filter((r) => !r.private) : estate.repos;
+  const ids = repos.map((r) => r.full.toLowerCase());
+  const starts = monthStarts(at);
+  const today = Math.floor(at / DAY);
+  const firstDay = Math.min(Math.floor(starts[0]! / DAY), today - WEEKS * 7 + 1);
+  const span = today - firstDay + 1;
+  const listedAs = new Map(repos.map((r) => [r.full.toLowerCase(), r.githubId]));
   const found = ids.length
     ? await deps.db
         .select({
@@ -140,15 +159,20 @@ export async function projectsOf(
     (r) => r.githubId === null || (listedAs.get(r.id) ?? r.githubId) === r.githubId,
   );
   const read = rows.filter((r) => r.reportAt !== null && r.index !== null).map((r) => r.id);
-  const [days, people, open, reading] = await Promise.all([
-    repositoryDays(deps.db, read, null, firstDay, WEEKS * 7),
-    peopleIn(deps.db, read, firstDay * DAY, at),
-    openPulls(
-      deps.db,
-      rows.map((r) => r.id),
-      null,
+  const privateNames = repos.filter((r) => r.private).map((r) => r.full);
+  const [days, people, reading, access] = await Promise.all([
+    repositoryDays(deps.db, read, null, firstDay, span),
+    peopleIn(deps.db, read, (today - WEEKS * 7 + 1) * DAY, at),
+    readingOf(deps, ids),
+    accessOf(
+      deps,
+      as,
+      owner,
+      estate.kind,
+      privateNames,
+      slug,
+      `/org/${owner}`,
     ),
-    buildingOf(deps, ids),
   ]);
   const active = new Set(
     [...people.values()]
@@ -158,39 +182,55 @@ export async function projectsOf(
   );
   const byId = new Map(rows.map((r) => [r.id, r]));
   const projects = repos.map((r): Project => {
-    const id = r.full_name.toLowerCase();
+    const id = r.full.toLowerCase();
     const row = byId.get(id);
     const d = days.get(id);
     const known = people.get(id);
-    const keepers = d
+    const ofGithub = r.shown && r.months !== null;
+    const keepers: Keeper[] | null = d
       ? (known ?? [])
           .filter((p) => p.recent >= KEEPER_COMMITS)
           .sort((a, b) => b.recent - a.recent || a.name.localeCompare(b.name))
           .map((p) => keeper(p, p.recent))
-      : null;
+      : r.shown
+        ? r.people
+            .filter((p) => p.commits >= KEEPER_COMMITS)
+            .map((p) => ({ name: p.name, login: p.login, commits: p.commits }))
+        : null;
+    const months = d ? monthOf(d.days, firstDay, starts) : ofGithub ? r.months : null;
+    const state = reading.get(id);
     return {
-      owner: r.full_name.split("/")[0] ?? owner,
+      owner: r.full.split("/")[0] ?? owner,
       name: r.name,
       private: r.private,
       archived: r.archived,
-      description: r.description ?? null,
-      language: r.language ?? null,
-      stars: r.stargazers_count ?? null,
-      pushedAt: unix(r.pushed_at),
+      description: r.description,
+      language: r.language,
+      stars: r.stars,
+      pushedAt: r.pushedAt,
       readAt: row?.reportAt ?? null,
-      reading: reading.includes(id),
+      reading: !!state,
       lines: row?.codeLines ?? null,
-      commits: d ? d.days.reduce((a, b) => a + b, 0) : null,
-      people: d ? (known ?? []).filter((p) => Number(p.last) >= firstDay * DAY).length : null,
-      lastCommit: known ? Math.max(...known.map((p) => Number(p.last))) : null,
+      commits: months ? sum(months) : null,
+      people: d ? (known ?? []).filter((p) => Number(p.last) >= (today - WEEKS * 7 + 1) * DAY).length : null,
+      lastCommit: known ? Math.max(...known.map((p) => Number(p.last))) : (r.last?.at ?? null),
       weeks: d
         ? Array.from({ length: WEEKS }, (_, w) =>
-            d.days.slice(w * 7, w * 7 + 7).reduce((a, b) => a + b, 0),
+            sum(d.days.slice(span - WEEKS * 7 + w * 7, span - WEEKS * 7 + w * 7 + 7)),
           )
         : null,
-      open: open.get(id)?.open ?? null,
+      open: r.pulls,
       keepers,
-      ask: keepers?.length === 0 ? toAsk(known ?? [], active) : null,
+      ask: keepers?.length === 0 ? (d ? toAsk(known ?? [], active) : askOf(r)) : null,
+      sizeKb: r.sizeKb,
+      issues: r.issues,
+      license: r.license,
+      commits90: d ? sum(d.days.slice(-KEEPER_DAYS)) : r.commits90,
+      months,
+      languages: r.languages,
+      from: d ? "report" : "github",
+      readable: !r.private || access.connected.has(id) ? "yes" : "app",
+      step: state?.step ?? null,
     };
   });
   const held = projects.filter((p) => p.keepers !== null && !p.archived);
@@ -199,12 +239,16 @@ export async function projectsOf(
   return {
     state: "ok",
     owner,
-    kind: listed.kind,
-    mine: listed.mine,
-    more: listed.more,
-    at,
-    firstWeek: firstDay * DAY,
+    kind: estate.kind,
+    mine: estate.mine,
+    more: estate.more,
+    at: estate.at,
+    firstWeek: (today - WEEKS * 7 + 1) * DAY,
     projects,
+    reading: estate.stopped
+      ? { done: estate.done, of: estate.total, stopped: estate.stopped }
+      : null,
+    app: access.app,
     counts: {
       projects: projects.length,
       read: projects.filter((p) => p.readAt !== null).length,
@@ -222,14 +266,18 @@ export async function projectUse(
   viewer: Viewer,
   owner: string,
   publicOnly = false,
+  at: number = now(),
 ): Promise<ProjectUse | Refused> {
   if (!repoId(owner, "x")) throw new SiteError(400, "That is not a GitHub account's name.");
   const as = await askingOf(viewer);
   if (!as) return signIn;
-  const listed = await listing(deps, as, owner);
-  if (listed.state === "sign_in") return signIn;
-  if (listed.state === "not_found") return { state: "not_found", owner };
-  const ids = shownOf(listed.repos, publicOnly).map((r) => r.full_name.toLowerCase());
+  const estate = await readEstate(deps, as, owner, 0, at);
+  if (estate.state === "sign_in") return signIn;
+  if (estate.state === "not_found") return { state: "not_found", owner };
+  if (estate.done < estate.total) return { usedBy: {}, advisories: {}, read: 0, of: 0 };
+  const ids = estate.repos
+    .filter((r) => !publicOnly || !r.private)
+    .map((r) => r.full.toLowerCase());
   const built = ids.length
     ? await deps.db
         .select({ id: repositories.id, reportKey: repositories.reportKey })

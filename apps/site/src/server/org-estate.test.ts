@@ -1,0 +1,292 @@
+import { beforeEach, describe, expect, test } from "vite-plus/test";
+import { forgetGitHubLimits } from "@commitscape/server";
+import { testDeps } from "#/test/deps";
+import { allow, ORG_LIMIT } from "./limits";
+import {
+  ESTATE_BATCH,
+  forgetAllowance,
+  lowAllowance,
+  monthStarts,
+  peopleOf,
+  readEstate,
+  repoOf,
+  type Asking,
+} from "./org-estate";
+
+const AT = Math.floor(Date.now() / 1000);
+const FIXED = Date.UTC(2026, 11, 24, 12) / 1000;
+const ada: Asking = { userId: "u1", token: "ghu_ada" };
+const bo: Asking = { userId: "u2", token: "ghu_bo" };
+
+type Fake = {
+  name: string;
+  private?: boolean;
+  archived?: boolean;
+  commits?: string[];
+  months?: number[];
+  history?: boolean;
+};
+
+const asNode = (n: unknown) => n as Parameters<typeof repoOf>[0];
+
+const author = (name: string, login: string | null = name.toLowerCase()) => ({
+  author: { name, user: login ? { login } : null },
+});
+
+function node(r: Fake, i: number) {
+  const target = r.history === false ? null : r.commits ? r.commits : [];
+  const months = r.months ?? new Array<number>(12).fill(0);
+  return {
+    id: `R_${r.name}`,
+    databaseId: 100 + i,
+    nameWithOwner: `acme/${r.name}`,
+    isPrivate: r.private ?? false,
+    isArchived: r.archived ?? false,
+    description: `The ${r.name}`,
+    pushedAt: "2026-12-20T00:00:00Z",
+    diskUsage: 1_200,
+    stargazerCount: 3,
+    primaryLanguage: { name: "TypeScript" },
+    licenseInfo: { spdxId: "MIT" },
+    languages: { edges: [{ size: 500, node: { name: "TypeScript" } }] },
+    pullRequests: { totalCount: 2 },
+    issues: { totalCount: 5 },
+    defaultBranchRef: {
+      target: target
+        ? {
+            last: { nodes: [{ committedDate: "2026-12-20T00:00:00Z", ...author("Ada") }] },
+            recent: {
+              totalCount: target.length,
+              nodes: target.map((n) => author(n, n === "Bo" ? null : n.toLowerCase())),
+            },
+            ...Object.fromEntries(months.map((n, k) => [`m${k}`, { totalCount: n }])),
+          }
+        : null,
+    },
+  };
+}
+
+function github(
+  repos: Fake[],
+  over: { remaining?: number; fail?: (ids: string[]) => number | null; type?: string } = {},
+) {
+  const asked: { name: string; ids?: string[]; after?: string | null; auth: string | null }[] = [];
+  const rate = () => ({
+    cost: 1,
+    remaining: over.remaining ?? 4_900,
+    limit: 5_000,
+    resetAt: new Date((AT + 3_000) * 1000).toISOString(),
+  });
+  const fetcher = (async (input: string | URL | Request, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body)) as { query: string; variables: any };
+    const name = /query (\w+)/.exec(body.query)?.[1] ?? "";
+    const auth = new Headers(init?.headers).get("authorization");
+    if (name === "EstateList") {
+      asked.push({ name, after: body.variables.after, auth });
+      if (body.variables.login === "nobody") return Response.json({ data: { repositoryOwner: null, viewer: { login: "ada" } } });
+      const from = body.variables.after ? Number(body.variables.after) : 0;
+      const page = repos.slice(from, from + 100);
+      const end = from + page.length;
+      return Response.json({
+        data: {
+          repositoryOwner: {
+            __typename: over.type ?? "Organization",
+            repositories: {
+              totalCount: repos.length,
+              pageInfo: { hasNextPage: end < repos.length, endCursor: String(end) },
+              nodes: page.map((r, i) => ({
+                id: `R_${r.name}`,
+                databaseId: 100 + from + i,
+                nameWithOwner: `acme/${r.name}`,
+                isPrivate: r.private ?? false,
+                isArchived: r.archived ?? false,
+              })),
+            },
+          },
+          viewer: { login: "ada" },
+          rateLimit: rate(),
+        },
+      });
+    }
+    const ids = body.variables.ids as string[];
+    asked.push({ name, ids, auth });
+    const failed = over.fail?.(ids);
+    if (failed) return new Response("{}", { status: failed });
+    return Response.json({
+      data: {
+        nodes: ids.map((id) => {
+          const i = repos.findIndex((r) => `R_${r.name}` === id);
+          return i < 0 ? null : node(repos[i]!, i);
+        }),
+        rateLimit: rate(),
+      },
+    });
+  }) as typeof fetch;
+  return { asked, fetcher };
+}
+
+const many = (n: number): Fake[] =>
+  Array.from({ length: n }, (_, i) => ({
+    name: `p${String(i).padStart(2, "0")}`,
+    commits: i % 2 ? ["Ada", "Ada", "Ada", "Bo"] : [],
+    months: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3],
+  }));
+
+const setUp = async (repos: Fake[], over?: Parameters<typeof github>[1]) => {
+  const gh = github(repos, over);
+  const deps = await testDeps({
+    github: { api: "http://github.test", token: "site token", fetcher: gh.fetcher },
+  });
+  return { deps, gh };
+};
+
+beforeEach(() => {
+  forgetAllowance();
+  forgetGitHubLimits();
+});
+
+describe("what GitHub says of a repository", () => {
+  test("its people are counted by login or name, bots left out, most commits first", () => {
+    const rows = peopleOf([
+      author("Ada"),
+      author("Bo", null),
+      author("Ada"),
+      author("dependabot[bot]", null),
+      { author: { name: null, user: { login: "cy" } } },
+      { author: null },
+    ]);
+    expect(rows.map((r) => [r.name, r.login, r.commits])).toEqual([
+      ["Ada", "ada", 2],
+      ["Bo", null, 1],
+      ["cy", "cy", 1],
+    ]);
+  });
+
+  test("a repository without a default branch is read as having no commits, one whose history is hidden as unknown", () => {
+    const empty = repoOf(asNode({ ...node({ name: "a" }, 0), defaultBranchRef: null }));
+    expect([empty.shown, empty.commits90, empty.months?.length]).toEqual([true, 0, 12]);
+    const hidden = repoOf(asNode(node({ name: "b", history: false }, 1)));
+    expect([hidden.shown, hidden.commits90, hidden.months, hidden.people]).toEqual([
+      false,
+      null,
+      null,
+      [],
+    ]);
+  });
+
+  test("twelve calendar months end with the one in progress", () => {
+    const starts = monthStarts(FIXED);
+    expect(starts).toHaveLength(12);
+    expect(new Date(starts[0]! * 1000).toISOString().slice(0, 10)).toBe("2026-01-01");
+    expect(new Date(starts[11]! * 1000).toISOString().slice(0, 10)).toBe("2026-12-01");
+  });
+});
+
+describe("reading an account from GitHub alone", () => {
+  test("lists every repository, asks for their details in batches and keeps the whole for the same reader", async () => {
+    const { deps, gh } = await setUp(many(40));
+    const found = await readEstate(deps, ada, "acme", 10_000, AT);
+    if (found.state !== "ok") throw new Error("not ok");
+    expect([found.kind, found.mine, found.total, found.done, found.more]).toEqual([
+      "organization",
+      false,
+      40,
+      40,
+      false,
+    ]);
+    expect(found.repos.map((r) => r.name).slice(0, 3)).toEqual(["p00", "p01", "p02"]);
+    expect(found.repos[1]).toMatchObject({
+      sizeKb: 1_200,
+      pulls: 2,
+      issues: 5,
+      license: "MIT",
+      commits90: 4,
+      people: [
+        { name: "Ada", commits: 3 },
+        { name: "Bo", commits: 1 },
+      ],
+    });
+    const details = gh.asked.filter((a) => a.name === "EstateDetail");
+    expect(details).toHaveLength(Math.ceil(40 / ESTATE_BATCH));
+    expect(details.every((d) => d.ids!.length <= ESTATE_BATCH && d.auth === "Bearer ghu_ada")).toBe(true);
+    const before = gh.asked.length;
+    const again = await readEstate(deps, ada, "acme", 10_000, AT);
+    expect(again).toEqual(found);
+    expect(gh.asked).toHaveLength(before);
+  });
+
+  test("a second reader asks again with their own token: nothing kept for one is told to another", async () => {
+    const { deps, gh } = await setUp(many(3));
+    await readEstate(deps, ada, "acme", 10_000, AT);
+    const before = gh.asked.length;
+    await readEstate(deps, bo, "acme", 10_000, AT);
+    const mine = gh.asked.slice(before);
+    expect(mine.length).toBeGreaterThan(0);
+    expect(mine.every((a) => a.auth === "Bearer ghu_bo")).toBe(true);
+  });
+
+  test("with no time left it says how far it got, and the next call goes on from what was kept", async () => {
+    const { deps, gh } = await setUp(many(40));
+    const first = await readEstate(deps, ada, "acme", 0, AT);
+    if (first.state !== "ok") throw new Error("not ok");
+    expect([first.total, first.done, first.repos.length]).toEqual([40, 0, 0]);
+    const lists = gh.asked.filter((a) => a.name === "EstateList").length;
+    const second = await readEstate(deps, ada, "acme", 10_000, AT);
+    if (second.state !== "ok") throw new Error("not ok");
+    expect(second.done).toBe(40);
+    expect(gh.asked.filter((a) => a.name === "EstateList")).toHaveLength(lists);
+  });
+
+  test("it stops kindly when GitHub says the reader's allowance is below what is kept back", async () => {
+    const { deps } = await setUp(many(60), { remaining: 50 });
+    const found = await readEstate(deps, ada, "acme", 10_000, AT);
+    if (found.state !== "ok") throw new Error("not ok");
+    expect(found.done).toBeLessThan(found.total);
+    expect(found.stopped?.resetAt).toBe(AT + 3_000);
+    expect(lowAllowance("u1")).toEqual({ resetAt: AT + 3_000 });
+    expect(lowAllowance("u2")).toBeNull();
+  });
+
+  test("a batch GitHub cannot answer is halved, and a repository that still fails is kept as a name", async () => {
+    const { deps, gh } = await setUp(many(4), {
+      fail: (ids) => (ids.includes("R_p01") ? 502 : null),
+    });
+    const found = await readEstate(deps, ada, "acme", 10_000, AT);
+    if (found.state !== "ok") throw new Error("not ok");
+    expect(found.done).toBe(4);
+    expect(found.repos.map((r) => [r.name, r.shown])).toEqual([
+      ["p00", true],
+      ["p01", false],
+      ["p02", true],
+      ["p03", true],
+    ]);
+    expect(gh.asked.filter((a) => a.name === "EstateDetail").length).toBeGreaterThan(2);
+  });
+
+  test("an account GitHub does not know, and a token GitHub no longer takes", async () => {
+    const { deps } = await setUp(many(1));
+    expect(await readEstate(deps, ada, "nobody", 1_000, AT)).toEqual({ state: "not_found" });
+    const lost = await testDeps({
+      github: {
+        api: "http://github.test",
+        fetcher: (async () => new Response("{}", { status: 401 })) as typeof fetch,
+      },
+    });
+    expect(await readEstate(lost, ada, "acme", 1_000, AT)).toEqual({ state: "sign_in" });
+  });
+
+  test("a person's own account is theirs, and the hourly limit counts a reading, not each look", async () => {
+    const { deps } = await setUp(many(2), { type: "User" });
+    const mine = await readEstate(deps, ada, "ada", 10_000, AT);
+    if (mine.state !== "ok") throw new Error("not ok");
+    expect([mine.kind, mine.mine]).toEqual(["user", true]);
+    for (let i = 0; i < ORG_LIMIT.max + 5; i++) await readEstate(deps, ada, "ada", 10_000, AT);
+  });
+
+  test("a reader who has started many readings this hour is asked to wait before GitHub is asked", async () => {
+    const { deps, gh } = await setUp(many(2));
+    for (let i = 0; i < ORG_LIMIT.max; i++) await allow(deps.db, ORG_LIMIT, "user:u1");
+    await expect(readEstate(deps, ada, "acme", 10_000, AT)).rejects.toMatchObject({ status: 429 });
+    expect(gh.asked).toEqual([]);
+  });
+});
