@@ -261,8 +261,8 @@ function Workspace({
   const git = useMemo(
     () =>
       status
-        ? siteGit(owner, repo, status, (number) => (
-            <PullConversation owner={owner} repo={repo} number={number} />
+        ? siteGit(owner, repo, status, (number, part) => (
+            <PullConversation owner={owner} repo={repo} number={number} part={part} />
           ))
         : null,
     [owner, repo, status],
