@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { sql } from "./accounts";
@@ -187,6 +187,63 @@ for (const repo of REPOS) {
     expect(new URL(page.url()).searchParams.get("code")).toBe(repo.file);
 
     expect(errors).toEqual([]);
+  });
+
+  test(`${repo.name} risk land lies flat where it falls`, async ({ page }) => {
+    test.setTimeout(10 * 60_000);
+    mkdirSync(shots, { recursive: true });
+    const said: string[] = [];
+    page.on("console", (m) => {
+      if (m.type() === "error" || m.type() === "warning") said.push(`${m.type()}: ${m.text()}`);
+    });
+    await page.goto(`/gh/${repo.id}`);
+    await built(repo.id);
+    const url = `/gh/${repo.id}?screen=risk`;
+    const html = await (await page.request.get(url)).text();
+    const at = html.indexOf("var(--data-shoal)");
+    const served = at < 0 ? "" : html.slice(html.lastIndexOf("<svg", at), html.indexOf("</svg>", at) + 6);
+    await page.goto(url);
+    await settled(page);
+    const drawn = page.locator("svg:has(path[fill='var(--data-shoal)'])").first();
+    await expect(drawn).toBeVisible({ timeout: 60_000 });
+    const probe = await drawn.evaluate((svg) => {
+      const differ: string[] = [];
+      const extents: number[] = [];
+      const paths = [...svg.querySelectorAll("path")];
+      paths.forEach((p, i) => {
+        const key = Object.keys(p).find((k) => k.startsWith("__reactProps$"));
+        const props = key ? (p as unknown as Record<string, Record<string, unknown>>)[key] : null;
+        for (const name of ["d", "fill"]) {
+          const want = props?.[name];
+          const have = p.getAttribute(name);
+          if (typeof want === "string" && want !== have)
+            differ.push(`${i} ${name}: page ${String(have).slice(0, 48)} react ${want.slice(0, 48)}`);
+        }
+        if (p.getAttribute("fill") !== "var(--status-act)") return;
+        for (const part of (p.getAttribute("d") ?? "").split("M").slice(1)) {
+          const n = (part.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+          const ys = [n[1], n[3], n[4], n[6], n[8], n[9]].filter((y) => y !== undefined);
+          extents.push(Math.max(...ys) - Math.min(...ys));
+        }
+      });
+      const flat = Math.min(...extents);
+      return {
+        paths: paths.length,
+        differ,
+        rust: extents.length,
+        standing: extents.filter((e) => e > flat + 1).length,
+        markup: svg.outerHTML,
+      };
+    });
+    writeFileSync(join(shots, `${repo.name}-risk-served.svg`), served);
+    writeFileSync(join(shots, `${repo.name}-risk-drawn.svg`), probe.markup);
+    writeFileSync(
+      join(shots, `${repo.name}-risk-probe.json`),
+      JSON.stringify({ ...probe, markup: undefined, said }, null, 1),
+    );
+    await shoot(page, `${repo.name}-risk-land`);
+    expect(probe.differ).toEqual([]);
+    expect(probe.standing).toBe(0);
   });
 
   test(`${repo.name} terrain with reduced motion`, async ({ page }) => {
