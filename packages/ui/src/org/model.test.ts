@@ -5,6 +5,7 @@ import type { AppState } from "@commitscape/data";
 import {
   activity,
   activityTitle,
+  botWords,
   countsOf,
   decideWords,
   grouping,
@@ -17,6 +18,7 @@ import {
   matching,
   monthStarts,
   needs,
+  onlyBot,
   orgOfBundle,
   question,
   readAllLabel,
@@ -57,6 +59,7 @@ const project = (name: string, keepers: string[] | null, rest: Partial<OrgProjec
     months: null,
     readable: "yes",
     step: null,
+    bot: null,
     ...rest,
   }) satisfies OrgProject;
 
@@ -279,6 +282,20 @@ test("private projects say what they need where the App is not installed, is par
   );
   expect(part?.manage).toBe("https://github.com/x");
   expect(part?.install).toBeUndefined();
+});
+
+test("one line says how many of those nobody looks after a bot changes, once there are several, and a row says which bot", () => {
+  const some = (n: number) =>
+    grouping([
+      ...Array.from({ length: n }, (_, i) => project(`bot${i}`, [], { bot: "buildbot-x" })),
+      project("plain", []),
+      project("staffed", ["Ada"]),
+    ]);
+  expect(botWords(some(2))).toBeNull();
+  expect(botWords(some(3))).toBe("3 of the 4 with nobody are changed by a bot.");
+  expect(botWords(grouping([project("a", ["Ada"], { bot: "buildbot-x" })]))).toBeNull();
+  expect(onlyBot("buildbot-x")).toBe("Only a bot: buildbot-x");
+  expect(matching(project("a", [], { bot: "buildbot-x" }), "buildbot")).toBe(true);
 });
 
 test("sizes are said in KB, MB and GB", () => {

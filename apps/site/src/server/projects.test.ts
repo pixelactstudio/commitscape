@@ -178,6 +178,21 @@ test("a private project the App is installed on can be read, one it is not insta
   expect(after.projects.find((p) => p.name === "vault")?.readable).toBe("yes");
 });
 
+test("a project nobody looks after says which bot changes it, when a bot changed it three times or more", async () => {
+  const bot = "buildbot-x[bot]";
+  const deps = await setUp([
+    hub("robotic", { commits: [bot, bot, bot, "Ada"] }),
+    hub("twice", { commits: [bot, bot] }),
+    hub("staffed", { commits: ["Ada", "Ada", "Ada", bot, bot, bot] }),
+  ]);
+  const found = await projectsOf(deps, me(), "acme", AT);
+  if (found.state !== "ok") throw new Error(found.state);
+  const by = new Map(found.projects.map((p) => [p.name, p]));
+  expect(by.get("robotic")).toMatchObject({ keepers: [], bot: { name: "buildbot-x", commits: 3 } });
+  expect(by.get("twice")).toMatchObject({ keepers: [], bot: null });
+  expect(by.get("staffed")).toMatchObject({ keepers: [{ login: "ada" }], bot: null });
+});
+
 test("a public view leaves out every private project", async () => {
   const deps = await setUp();
   const found = await projectsOf(deps, me(), "acme", AT, true);

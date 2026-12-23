@@ -43,6 +43,8 @@ export type OrgProject = {
   months: number[] | null;
   readable: "yes" | "app";
   step: string | null;
+  /** The bot that changed it three times or more lately, when nobody looks after it; null otherwise. */
+  bot: string | null;
 };
 
 export type OrgData = {
@@ -92,6 +94,7 @@ export function orgOfProjects(found: Projects): OrgData {
       months: p.months ?? null,
       readable: p.readable ?? "yes",
       step: p.step ?? null,
+      bot: p.bot?.name ?? null,
     })),
   };
 }
@@ -142,6 +145,7 @@ export function orgOfBundle(org: Org): OrgData {
         months: vitals ? months.map((m) => m.commits) : null,
         readable: "yes" as const,
         step: null,
+        bot: null,
       };
     }),
   };
@@ -169,6 +173,18 @@ export function grouping(projects: readonly OrgProject[]): Grouped {
   for (const list of [out.one, out.several]) list.sort((a, b) => (b.commits ?? 0) - (a.commits ?? 0));
   return out;
 }
+
+const BOT_LINE_AT = 3;
+
+/** One line for the projects nobody looks after that a bot changes, said when there are several. */
+export function botWords(groups: Grouped): string | null {
+  const n = groups.nobody.filter((p) => p.bot !== null).length;
+  if (n < BOT_LINE_AT) return null;
+  return `${grouped(n)} of the ${grouped(groups.nobody.length)} with nobody are changed by a bot.`;
+}
+
+/** What a row says of who looks after a project nobody does. */
+export const onlyBot = (name: string): string => `Only a bot: ${name}`;
 
 const weight = (p: OrgProject) => p.lines ?? (p.sizeKb !== null ? p.sizeKb * 20 : 0);
 
@@ -409,9 +425,13 @@ export function inShow(p: OrgProject, show: Show): boolean {
 export function matching(p: OrgProject, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
-  return [p.name, p.says, p.language, ...(p.keepers ?? []).flatMap((k) => [k.name, k.login])].some(
-    (text) => text?.toLowerCase().includes(q),
-  );
+  return [
+    p.name,
+    p.says,
+    p.language,
+    p.bot,
+    ...(p.keepers ?? []).flatMap((k) => [k.name, k.login]),
+  ].some((text) => text?.toLowerCase().includes(q));
 }
 
 export function countsOf(projects: readonly OrgProject[]): Record<Show, number> {

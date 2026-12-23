@@ -7,6 +7,7 @@ import {
   forgetAllowance,
   lowAllowance,
   monthStarts,
+  botOf,
   peopleOf,
   readEstate,
   repoOf,
@@ -169,6 +170,23 @@ describe("what GitHub says of a repository", () => {
       ["Bo", null, 1],
       ["cy", "cy", 1],
     ]);
+  });
+
+  test("a bot that changed a repository three times or more is told by its name, the one that did most", () => {
+    const bots = (names: string[]) => names.map((n) => author(n, n));
+    expect(botOf(bots(["buildbot-x[bot]", "buildbot-x[bot]", "other-bot[bot]", "buildbot-x[bot]"]))).toEqual({
+      name: "buildbot-x",
+      commits: 3,
+    });
+    expect(botOf(bots(["buildbot-x[bot]", "buildbot-x[bot]", "Ada"]))).toBeNull();
+    expect(botOf(bots(["Ada", "Ada", "Ada"]))).toBeNull();
+  });
+
+  test("a bot is counted only where history was read", () => {
+    const said = repoOf(asNode(node({ name: "a", commits: ["buildbot-x[bot]", "buildbot-x[bot]", "buildbot-x[bot]"] }, 0)));
+    expect(said.bot).toEqual({ name: "buildbot-x", commits: 3 });
+    expect(said.people).toEqual([]);
+    expect(repoOf(asNode(node({ name: "b", history: false }, 1))).bot).toBeNull();
   });
 
   test("a repository only a bot changes has nobody to ask, and still a day it last changed", () => {

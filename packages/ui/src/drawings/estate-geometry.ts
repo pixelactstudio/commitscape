@@ -7,6 +7,8 @@ export type Project = {
   owners: readonly string[];
   /** Said of its size in place of its lines. */
   size?: string;
+  /** The bot that changes it, when nobody looks after it. */
+  bot?: string;
 };
 
 const LINES_A_COLUMN = 1_000;

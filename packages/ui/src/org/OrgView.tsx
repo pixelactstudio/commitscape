@@ -10,6 +10,7 @@ import { OrgTable } from "./OrgTable";
 import {
   activity,
   askShort,
+  botWords,
   askWords,
   decideTitle,
   decideWords,
@@ -82,6 +83,7 @@ function Amounts({ groups }: { groups: Grouped }) {
     },
   ].filter((p) => p.n > 0);
   if (!parts.length) return null;
+  const bots = botWords(groups);
   return (
     <>
       <ul
@@ -108,6 +110,7 @@ function Amounts({ groups }: { groups: Grouped }) {
           </li>
         ))}
       </ul>
+      {bots && <p className="type-small-13 text-secondary max-sm:type-body-14">{bots}</p>}
     </>
   );
 }

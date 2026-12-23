@@ -7,7 +7,7 @@ import { allow, ORG_LIMIT } from "./limits";
 import type { Deps } from "./repos";
 
 export const ESTATE_TTL = 6 * 3600;
-const KEPT_AS = "3";
+const KEPT_AS = "4";
 export const ESTATE_PAGES = 10;
 export const ESTATE_PAGE = 100;
 export const ESTATE_BATCH = 15;
@@ -47,6 +47,7 @@ export type EstateRepo = {
   people: (Actor & { commits: number })[];
   last: (Actor & { at: number }) | null;
   lastAt: number | null;
+  bot: { name: string; commits: number } | null;
 };
 
 export type Estate =
@@ -249,6 +250,25 @@ export function peopleOf(nodes: readonly Authored[]): (Actor & { commits: number
   return [...by.values()].sort((a, b) => b.commits - a.commits || a.name.localeCompare(b.name));
 }
 
+const BOT_COMMITS = 3;
+
+const botName = (a: Actor) => (a.login ?? a.name).replace(/\[bot\]$/i, "");
+
+/** The bot that changed a repository most in its newest commits, when it did so three times or more. */
+export function botOf(nodes: readonly Authored[]): { name: string; commits: number } | null {
+  const by = new Map<string, { name: string; commits: number }>();
+  for (const n of nodes) {
+    const who = actorOf(n.author);
+    if (!who || !who.name || !isBot(who)) continue;
+    const name = botName(who);
+    const known = by.get(name.toLowerCase());
+    if (known) known.commits++;
+    else by.set(name.toLowerCase(), { name, commits: 1 });
+  }
+  const top = [...by.values()].sort((a, b) => b.commits - a.commits || a.name.localeCompare(b.name))[0];
+  return top && top.commits >= BOT_COMMITS ? top : null;
+}
+
 const licenseOf = (info: RepoNode["licenseInfo"]) =>
   info?.spdxId && info.spdxId !== "NOASSERTION" ? info.spdxId : null;
 
@@ -285,6 +305,7 @@ export function repoOf(node: RepoNode, tier: Tier = "full"): EstateRepo {
     people: shown ? peopleOf(target?.recent?.nodes ?? []) : [],
     last: lastBy && lastAt !== null && !isBot(lastBy) ? { ...lastBy, at: lastAt } : null,
     lastAt,
+    bot: shown ? botOf(target?.recent?.nodes ?? []) : null,
   };
 }
 
@@ -321,6 +342,7 @@ function stub(n: Named): EstateRepo {
     people: [],
     last: null,
     lastAt: null,
+    bot: null,
   };
 }
 

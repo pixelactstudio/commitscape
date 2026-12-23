@@ -16,6 +16,7 @@ export type LandProject = {
   columns: number;
   changes: number;
   keepers: readonly string[];
+  bot: string | null;
 };
 
 export type OrgLandProps = {
@@ -74,6 +75,7 @@ export function landOf(projects: readonly OrgProject[]): Land {
     columns: columns[i]!,
     changes: p.commits ?? 0,
     keepers: (p.keepers ?? []).map((k) => k.name),
+    bot: p.bot,
   }));
   const nobody = shown.filter((p) => p.keepers.length === 0).length;
   const named =
@@ -97,7 +99,7 @@ export function landOf(projects: readonly OrgProject[]): Land {
 function landKey(projects: readonly OrgProject[]): string {
   return projects
     .map((p) =>
-      [p.name, p.archived, p.sizeKb, p.lines, p.commits, p.keepers?.map((k) => k.name).join("|")].join(
+      [p.name, p.archived, p.sizeKb, p.lines, p.commits, p.keepers?.map((k) => k.name).join("|"), p.bot].join(
         ":",
       ),
     )
@@ -146,6 +148,7 @@ export function OrgLand({
         lines: p.columns * 1_000,
         changes: (high * p.columns) / 2,
         owners: p.keepers,
+        bot: p.bot ?? undefined,
         size: p.sizeKb === null ? undefined : `${sizeWords(p.sizeKb)} on GitHub`,
       };
     });

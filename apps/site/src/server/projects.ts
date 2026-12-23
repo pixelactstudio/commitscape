@@ -221,6 +221,7 @@ export async function projectsOf(
         : null,
       open: r.pulls,
       keepers,
+      bot: keepers?.length === 0 ? r.bot : null,
       ask: keepers?.length === 0 ? (d ? toAsk(known ?? [], active) : askOf(r)) : null,
       sizeKb: r.sizeKb,
       issues: r.issues,

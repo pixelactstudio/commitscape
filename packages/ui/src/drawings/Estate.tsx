@@ -72,7 +72,7 @@ export function Estate(props: EstateProps) {
         const owners = project.owners.length ? project.owners.join(", ") : "Nobody looks after it";
         return {
           title: project.name,
-          detail: `${owners}. ${project.size ?? `${grouped(project.lines)} lines`}`,
+          detail: `${owners}.${project.bot ? ` Only a bot: ${project.bot}.` : ""} ${project.size ?? `${grouped(project.lines)} lines`}`,
         };
       }}
       onSelect={onSelect && ((column) => onSelect(files[column[0]!]!.folder))}

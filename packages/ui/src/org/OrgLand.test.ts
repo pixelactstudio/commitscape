@@ -33,6 +33,7 @@ const project = (name: string, rest: Partial<OrgProject> = {}): OrgProject => ({
   months: null,
   readable: "yes",
   step: null,
+  bot: null,
   ...rest,
 });
 
@@ -80,6 +81,7 @@ test("when most islands share one state it is said once, and few islands are all
   expect(land.shared).toBe("nobody");
   expect(sharedWords(land)).toBe("26 of the 30 islands drawn have nobody looking after them: flat and red.");
   const few = landOf(many.slice(0, 5));
+  expect(landOf([project("b", { bot: "buildbot-x" })]).shown[0]?.bot).toBe("buildbot-x");
   expect(few.shared).toBeNull();
   expect(few.named).toHaveLength(5);
   expect(sharedWords(few)).toBeNull();

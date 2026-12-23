@@ -36,6 +36,7 @@ export type Project = {
   from?: "report" | "github";
   readable?: Readable;
   step?: string | null;
+  bot?: { name: string; commits: number } | null;
 };
 
 export type EstateReading = {

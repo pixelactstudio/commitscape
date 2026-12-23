@@ -7,6 +7,7 @@ import {
   FIRST_ORDER,
   inShow,
   matching,
+  onlyBot,
   PAGE,
   since,
   sizeWords,
@@ -72,7 +73,7 @@ function Keepers({ p }: { p: OrgProject }) {
     return (
       <span className="inline-flex items-center gap-2 type-body-14 text-primary">
         <span aria-hidden className="size-2 shrink-0 rounded-full bg-status-act" />
-        Nobody
+        {p.bot ? onlyBot(p.bot) : "Nobody"}
       </span>
     );
   const shown = keepers.slice(0, 3);

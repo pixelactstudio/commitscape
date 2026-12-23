@@ -64,6 +64,7 @@ const blank = (name: string, rest: Partial<OrgProject> = {}): OrgProject => ({
   months: null,
   readable: "yes",
   step: null,
+  bot: null,
   ...rest,
 });
 
