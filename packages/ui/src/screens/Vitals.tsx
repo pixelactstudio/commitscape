@@ -2,7 +2,7 @@ import type { Responses, Signals, Signs, Vitals } from "@commitscape/data";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useContext } from "react";
 import { useSection } from "../data";
-import { Notice, NotReadYet, SkeletonRow } from "../ds";
+import { Notice, SkeletonRow, WaitingPane } from "../ds";
 import { gitKeyOf, useGitOptional } from "../git/source";
 import { LoginsContext } from "../reader";
 import { useTo } from "../entityLink";
@@ -76,9 +76,13 @@ export function VitalsSkeleton() {
           ))}
         </div>
       </div>
-      <div className="h-150 border-b border-line-default px-6 py-6">
-        <NotReadYet shape="river" className="h-full" />
-      </div>
+      <WaitingPane
+        height={600}
+        chart
+        rows={10}
+        words="Reading the vitals"
+        className="border-b border-line-default"
+      />
       <div aria-hidden className="grid lg:grid-cols-3">
         {[0, 1, 2].map((i) => (
           <div key={i} className="p-6">
