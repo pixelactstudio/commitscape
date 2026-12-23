@@ -1,21 +1,25 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useSuspenseQueries } from "@tanstack/react-query";
 import {
   type Crowd,
+  type Falls,
+  type Land,
   type Params,
   type PersonParts,
   type Person as PersonAnswer,
   type PullAsk,
   type PullList,
 } from "@commitscape/data";
-import { useSection } from "../data";
+import { useLazyData, useSection, useSource } from "../data";
 import { Notice, Person } from "../ds";
 import { gitKey, useGitOptional } from "../git/source";
 import { grouped } from "../format";
 import { useTo } from "../entityLink";
 import * as to from "../to";
+import { TERRAIN } from "../words";
 import { askOf, spanOf, useReviews } from "./people/data";
 import { PeopleTrouble } from "./people/Trouble";
+import type { Whole } from "./person/PersonLand";
 import { PersonView, type Merged } from "./person/PersonView";
 import { useLoginOf, useReader } from "../reader";
 import { useReload } from "./reload";
@@ -77,6 +81,17 @@ function WorksWith({ params, id }: { params: Params; id: number }) {
   );
 }
 
+/** The whole code with what one person is the main owner of in it, asked without holding up the page. */
+function useWhole(params: Params, id: number): Whole | "loading" | null {
+  const land = useLazyData<Land>("/api/land", params);
+  const falls = useLazyData<Falls>("/api/falls", { id });
+  const fall = falls.data?.people.find((p) => p.person.id === id) ?? null;
+  return useMemo(() => {
+    if (land.data && falls.data && fall) return { land: land.data, falls: falls.data, fall };
+    return land.error || falls.error || (falls.data && !falls.stale) ? null : "loading";
+  }, [land.data, land.error, falls.data, falls.error, falls.stale, fall]);
+}
+
 /** The person's name for the page bar, read from the same answer as their page. */
 export function PersonName({ params, id }: { params: Params; id: number }) {
   const reader = useReader();
@@ -96,6 +111,8 @@ export function PersonScreen({ params, meta, route, go, id }: ScreenProps & { id
   const login = parts ? loginOf(parts.person) : null;
   const reviews = useReviews(params);
   const merged = useMerged(login, params);
+  const whole = useWhole(params, id);
+  const terrain = !!useSource().atlas;
   const crowd = useSection<Crowd>("/api/crowd", params);
   const [showAll, setShowAll] = useState(false);
   const others = new Map<string, { name: string; id: number }>();
@@ -113,6 +130,7 @@ export function PersonScreen({ params, meta, route, go, id }: ScreenProps & { id
   return (
     <PersonView
       parts={parts}
+      whole={whole}
       repo={repo}
       window={window}
       anchor={meta.anchor}
@@ -137,6 +155,8 @@ export function PersonScreen({ params, meta, route, go, id }: ScreenProps & { id
         pull: (n) => href(to.pull(n)),
         folder: (path) => href(to.folder(path)),
         onFile: (path) => open(to.file(path)),
+        onPlace: (path) => open(terrain ? { screen: "universe", folder: path } : to.folder(path)),
+        place: terrain ? TERRAIN : "Files",
       }}
       worksWith={reviews === null ? <WorksWith params={params} id={parts.person.id} /> : undefined}
     />

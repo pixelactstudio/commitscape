@@ -50,6 +50,8 @@ export type FilesLandProps = {
   onSelect?: (files: readonly number[]) => void;
   pins?: readonly { file: number; label: string }[];
   still?: boolean;
+  /** The wheel and two fingers scroll the page: the land does not come closer. */
+  fixed?: boolean;
   children?: ReactNode;
 };
 
@@ -411,7 +413,7 @@ export function FilesLand(props: FilesLandProps) {
           return true;
         }}
         onDrag={(dx, dy) => setZoom((z) => limit(z.k, z.x + dx, z.y + dy))}
-        onZoom={onZoom}
+        onZoom={props.fixed ? undefined : onZoom}
       >
         {picture}
       </Drawing>

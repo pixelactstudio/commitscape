@@ -1,4 +1,3 @@
-export { Estate, type EstateProps } from "./Estate";
 export type { Project } from "./estate-geometry";
 export { FilesLand, type FilesLandProps, type LandName } from "./FilesLand";
 export { HillEdge, type HillEdgeProps } from "./HillEdge";
@@ -72,7 +71,6 @@ export { PullLand, type PullLandFile, type PullLandProps } from "./PullLand";
 export { RepoPicture, type RepoPictureProps } from "./RepoPicture";
 export { Rings, type RingsProps } from "./Rings";
 export { ringLayout, type RingLayout, type RingTone, type RingYear } from "./rings-geometry";
-export { TakenAway, type Standing, type TakenAwayProps } from "./TakenAway";
 export { Terraces, TerraceSwatch, type TerracesProps } from "./Terraces";
 export { PartedBar, type Slice } from "./PartedBar";
 export { Growth } from "./Growth";
@@ -83,7 +81,6 @@ export {
   type PackagePriority,
   type TerracePackage,
 } from "./terraces-geometry";
-export { YearIslands, type YearIslandsProps } from "./YearIslands";
 export type { YearRepo } from "./year-islands";
 export {
   AgeLayers,

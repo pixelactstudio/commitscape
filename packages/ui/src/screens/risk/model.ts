@@ -4,18 +4,37 @@ import { capital, firstName } from "../say";
 
 export type Standing = "stays" | "goes" | "none";
 
-export type Sunk = {
-  id: string;
-  folder: string;
-  region: string;
-  lines: number;
+/** A folder of the land: what it holds, and how its smaller files stand together as columns. */
+export type GroundFolder = {
+  path: string;
   name: string;
-  rest: boolean;
+  lines: number;
+  nobody: number;
+  pieces: number;
+  smaller: number;
 };
 
-const OUTSIDE = "other";
+/** One column of the land: a long file by its path, or a share of the smaller files of its folder. */
+export type GroundColumn = {
+  folder: number;
+  path: string | null;
+  part: string;
+  lines: number;
+  person: number | null;
+  active: boolean;
+};
 
-const REST_PIECES = 3000;
+export type Ground = { folders: GroundFolder[]; columns: GroundColumn[] };
+
+const OUTSIDE = "files outside folders";
+
+const COLUMNS = 1150;
+
+const FEWEST_PIECES = 4;
+
+const HILL = 48;
+
+const HILLS_AT_MOST = 9;
 
 /** Whether taking this person away would leave more code without an Active main owner than now. */
 export function takes(falls: Falls, chosen: Fall | null): boolean {
@@ -122,87 +141,143 @@ const folderAt = (folders: readonly { path: string }[], path: string): number =>
   return best;
 };
 
-type Tally = Record<Standing, number>;
+const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
 
-const nothing = (): Tally => ({ stays: 0, goes: 0, none: 0 });
+/** The hills some pieces stand in, each a little smaller than the one before. */
+function hillsFor(pieces: number): number[] {
+  const hills = Math.max(1, Math.min(HILLS_AT_MOST, Math.round(pieces / HILL)));
+  return dealt(
+    pieces,
+    Array.from({ length: hills }, (_, i) => 1 / Math.sqrt(i + 1.5)),
+  );
+}
 
 /**
- * The land of the files people wrote: each of the longest files with where it would stand, and the
- * rest of each folder as smaller columns, so that what stays, goes and has nobody adds up to what
- * the folder holds. A subfolder is one patch of its folder's island, and so is each kind of the
- * rest.
+ * The land of the files people wrote: each of the longest files as a column of its own, and the rest of every folder as
+ * columns of its smaller files, all as tall as those are long on average. It is the same whoever is taken away.
  */
-export function landOf(
-  land: Land,
-  falls: Falls | null,
-  chosen: Fall | null,
-): { files: Sunk[]; standing: Standing[] } {
-  const folders = falls?.folders ?? [];
-  const goes = falls ? takes(falls, chosen) : false;
-  const files: Sunk[] = [];
-  const standing: Standing[] = [];
-  const listed = new Map<number, Tally>();
-  for (const f of land.land) {
-    const at = folderAt(folders, f.path);
-    const stands: Standing =
-      goes && f.person === chosen!.person.id ? "goes" : f.state === "active" ? "stays" : "none";
-    const tally = listed.get(at) ?? nothing();
-    tally[stands] += f.lines;
-    listed.set(at, tally);
-    const first = f.path.includes("/") ? f.path.slice(0, f.path.indexOf("/")) : OUTSIDE;
-    files.push({
-      id: f.path,
-      name: f.path,
+export function groundOf(land: Land, falls: Falls): Ground {
+  const outside = falls.folders.length;
+  const folders: GroundFolder[] = [
+    ...falls.folders.map((f) => ({ ...f, name: trimmed(f.path), pieces: 0, smaller: 0 })),
+    {
+      path: "",
+      name: OUTSIDE,
+      lines: falls.lines - sum(falls.folders.map((f) => f.lines)),
+      nobody: falls.nobody - sum(falls.folders.map((f) => f.nobody)),
+      pieces: 0,
+      smaller: 0,
+    },
+  ];
+  const columns: GroundColumn[] = land.land.map((f) => {
+    const at = folderAt(falls.folders, f.path);
+    return {
+      folder: at < 0 ? outside : at,
+      path: f.path,
+      part: partOf(f.path, at < 0 ? "" : folders[at]!.path),
       lines: f.lines,
-      folder: at >= 0 ? trimmed(folders[at]!.path) : falls ? OUTSIDE : first,
-      region: partOf(f.path, at >= 0 ? folders[at]!.path : falls || first === OUTSIDE ? "" : first),
-      rest: false,
-    });
-    standing.push(stands);
-  }
-  if (!falls) return { files, standing };
-
-  const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
-  const restFiles = sum(land.rest.map((r) => r.files));
-  const factor = Math.min(1, REST_PIECES / Math.max(1, restFiles));
+      person: f.person,
+      active: f.state === "active",
+    };
+  });
+  const files = sum(land.rest.map((r) => r.files));
+  const each = Math.min(1, COLUMNS / Math.max(1, files));
   for (const rest of land.rest) {
-    const at = rest.folder ? folders.findIndex((f) => f.path === rest.folder) : -1;
-    if (rest.folder && at < 0) continue;
-    const lines = at >= 0 ? folders[at]!.lines : falls.lines - sum(folders.map((f) => f.lines));
-    const nobody = at >= 0 ? folders[at]!.nobody : falls.nobody - sum(folders.map((f) => f.nobody));
-    const theirs = !chosen
-      ? 0
-      : at >= 0
-        ? (chosen.by_folder[at] ?? 0)
-        : chosen.lines - sum(chosen.by_folder);
-    const known = listed.get(at) ?? nothing();
-    const gone = goes ? Math.max(0, theirs - known.goes) : 0;
-    const empty = Math.max(0, nobody - known.none);
-    const kept = Math.max(0, lines - known.stays - known.goes - known.none - gone - empty);
-    const total = gone + empty + kept;
-    if (total === 0) continue;
-    const folder = at >= 0 ? trimmed(folders[at]!.path) : OUTSIDE;
-    for (const [stands, part] of [
-      ["stays", kept],
-      ["goes", gone],
-      ["none", empty],
-    ] as const) {
-      if (part <= 0) continue;
-      const pieces = Math.max(1, Math.round((rest.files * factor * part) / total));
-      for (let i = 0; i < pieces; i++) {
-        files.push({
-          id: `rest:${folder}:${stands}:${i}`,
-          name: `Smaller files of ${folder}`,
-          folder,
-          region: `rest:${stands}`,
-          lines: part / pieces,
-          rest: true,
+    const at = rest.folder ? falls.folders.findIndex((f) => f.path === rest.folder) : outside;
+    if (at < 0 || rest.files === 0) continue;
+    const pieces = Math.min(rest.files, Math.max(FEWEST_PIECES, Math.round(rest.files * each)));
+    folders[at]!.pieces = pieces;
+    folders[at]!.smaller = rest.files;
+    hillsFor(pieces).forEach((size, hill) => {
+      for (let i = 0; i < size; i++)
+        columns.push({
+          folder: at,
+          path: null,
+          part: `/${hill}`,
+          lines: rest.lines / rest.files,
+          person: null,
+          active: false,
         });
-        standing.push(stands);
-      }
-    }
+    });
   }
-  return { files, standing };
+  return { folders, columns };
+}
+
+/** The land of a Report written before what falls was counted: its longest files, each with whether its main owner is Active. */
+export function bareGround(land: Land): Ground {
+  return groundOf(
+    { ...land, rest: [] },
+    {
+      lines: land.lines,
+      nobody: 0,
+      folders: land.rest
+        .filter((r) => r.folder)
+        .map((r) => ({ path: r.folder, lines: r.lines, nobody: 0 })),
+      people: [],
+      people_total: 0,
+    },
+  );
+}
+
+/** Splits some pieces by weights: every weight over nothing gets a piece while there are enough. */
+export function dealt(pieces: number, weights: readonly number[]): number[] {
+  const total = sum(weights);
+  if (total <= 0) return weights.map((_, i) => (i === 0 ? pieces : 0));
+  const out = weights.map((w) => (w > 0 ? Math.max(1, Math.round((pieces * w) / total)) : 0));
+  for (let over = sum(out) - pieces; over !== 0; over += over > 0 ? -1 : 1) {
+    const most = out.indexOf(Math.max(...out));
+    out[most]! += over > 0 ? -1 : 1;
+  }
+  return out;
+}
+
+/** How many of a person's lines lie in each folder of the land, those outside every folder last. */
+export const heldIn = (person: Fall): number[] => [
+  ...person.by_folder,
+  Math.max(0, person.lines - sum(person.by_folder)),
+];
+
+export type Whose = "theirs" | "other" | "none";
+
+/**
+ * What each column says of one person: `theirs` for the files they are the main owner of, `none` for those without an
+ * Active one, `other` for the rest. The smaller files of a folder are shared out so that they say what the folder holds.
+ */
+export function whoseOf(
+  ground: Ground,
+  person: Fall | null,
+  active = true,
+): Whose[] {
+  const id = person?.person.id ?? null;
+  const known = ground.folders.map(() => ({ theirs: 0, none: 0, other: 0 }));
+  const whose = ground.columns.map((c): Whose => {
+    const is = id !== null && c.person === id ? "theirs" : c.active ? "other" : "none";
+    if (c.path !== null) known[c.folder]![is] += c.lines;
+    return is;
+  });
+  const held = person ? heldIn(person) : [];
+  const shares = ground.folders.map((f, i) => {
+    const has = known[i]!;
+    const theirs = Math.max(0, (held[i] ?? 0) - has.theirs);
+    const none = Math.max(0, f.nobody - (active ? 0 : (held[i] ?? 0)) - has.none);
+    const listed = has.other + has.theirs + has.none;
+    return dealt(f.pieces, [Math.max(0, f.lines - listed - theirs - none), theirs, none]);
+  });
+  const seen = ground.folders.map(() => 0);
+  ground.columns.forEach((c, i) => {
+    if (c.path !== null) return;
+    const [other, theirs] = shares[c.folder] as [number, number, number];
+    const k = seen[c.folder]!++;
+    whose[i] = k < other ? "other" : k < other + theirs ? "theirs" : "none";
+  });
+  return whose;
+}
+
+const STANDS: Record<Whose, Standing> = { theirs: "goes", other: "stays", none: "none" };
+
+/** Where every column of the land stands once somebody is taken away. */
+export function standingOf(ground: Ground, falls: Falls | null, chosen: Fall | null): Standing[] {
+  return whoseOf(ground, falls && takes(falls, chosen) ? chosen : null).map((w) => STANDS[w]);
 }
 
 export type HotRow = {

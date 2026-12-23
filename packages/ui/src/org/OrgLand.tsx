@@ -1,6 +1,7 @@
-import { useMemo, useRef } from "react";
-import { Estate } from "../drawings";
-import { grouped } from "../format";
+import { useCallback, useMemo, useRef } from "react";
+import { grouped, many } from "../format";
+import { LandScene, type SceneName } from "../lands/LandScene";
+import type { ColumnLook } from "../lands/paint";
 import { sizeWords, type OrgProject } from "./model";
 
 export const LAND_AT_MOST = 40;
@@ -20,14 +21,15 @@ export type LandProject = {
 };
 
 export type OrgLandProps = {
+  id: string;
   projects: readonly LandProject[];
   label: string;
   height: number;
-  width?: number;
   onlyNobody?: boolean;
   named?: ReadonlySet<string>;
   bare?: boolean;
   onSelect?: (name: string) => void;
+  className?: string;
 };
 
 /** How many columns each island has, from the sizes of the projects drawn together: the smallest has two and the largest twenty-four, the rest between them by the size's logarithm, so a few giants do not flatten the rest and a field of equals still differs a little. A size not known counts as the smallest. */
@@ -128,42 +130,103 @@ export function sharedWords(land: Land): string | null {
   return `${grouped(n)} of the ${grouped(land.shown.length)} islands drawn have nobody looking after them: flat and red.`;
 }
 
-/** Every project of an account as an island, from plain data: as large as its size relative to the others drawn with it, with a floor and a ceiling, and as high as the changes of the last twelve months, on a scale that does not let one busy project flatten the others. Nobody looking after it lies flat. */
+const COLUMNS = 620;
+const WIDER_AT_MOST = 5;
+const LOWEST_HILL = 0.05;
+
+const keepersOf = ({ keepers }: LandProject): string =>
+  keepers.length === 0
+    ? "Nobody looks after it"
+    : keepers.length === 1
+      ? `Only ${keepers[0]!} looks after it`
+      : `${keepers[0]!} and ${many(keepers.length - 1, "other", "others")} look after it`;
+
+/** Every project of an account as an island, from plain data: as large as its size relative to the others drawn with it, with a floor and a ceiling, and as high as the changes of the last twelve months, on a scale that does not let one busy project flatten the others, highest in the middle. Nobody looking after it lies flat. */
 export function OrgLand({
+  id,
   projects,
   label,
   height,
-  width,
   onlyNobody,
   named,
   bare,
   onSelect,
+  className,
 }: OrgLandProps) {
-  const drawn = useMemo(() => {
-    const busiest = Math.log1p(Math.max(1, ...projects.map((p) => p.changes)));
-    return projects.map((p) => {
-      const high = 0.4 + (3.6 * Math.log1p(p.changes)) / busiest;
-      return {
-        name: p.name,
-        lines: p.columns * 1_000,
-        changes: (high * p.columns) / 2,
-        owners: p.keepers,
-        bot: p.bot ?? undefined,
-        size: p.sizeKb === null ? undefined : `${sizeWords(p.sizeKb)} on GitHub`,
-      };
+  const { land, of } = useMemo(() => {
+    const busiest = Math.max(1, ...projects.map((p) => p.changes));
+    const asked = projects.reduce((n, p) => n + p.columns, 0);
+    const wider = Math.max(1, Math.min(WIDER_AT_MOST, COLUMNS / Math.max(1, asked)));
+    const columns = projects.flatMap((p, island) => {
+      const high = LOWEST_HILL + (1 - LOWEST_HILL) * Math.sqrt(p.changes / busiest);
+      const n = Math.round(p.columns * wider);
+      return Array.from({ length: n }, (_, i) => ({
+        island,
+        lines: 1000 * high * (1 - Math.sqrt(i / n)) ** 2,
+      }));
     });
+    return {
+      of: columns.map((c) => c.island),
+      land: {
+        islands: projects.map((p) => ({ id: p.name, letters: p.name.length + 9 })),
+        columns,
+      },
+    };
   }, [projects]);
+  const look = useCallback(
+    (i: number): ColumnLook => {
+      const n = projects[of[i]!]!.keepers.length;
+      return n === 0
+        ? { tone: "status-act", flat: true }
+        : { tone: n === 1 ? "data-quiet" : "data-amount-5" };
+    },
+    [projects, of],
+  );
+  const name = useCallback(
+    (i: number): SceneName | null => {
+      const { name: title, keepers } = projects[i]!;
+      const n = keepers.length;
+      if ((onlyNobody && n > 0) || (named && !named.has(title))) return null;
+      return {
+        name: title,
+        detail:
+          bare || n > 1 ? undefined : n ? `only ${keepers[0]!.split(" ")[0]}` : "nobody",
+        tone: n ? undefined : "text-act",
+        quiet: n > 1,
+      };
+    },
+    [projects, onlyNobody, named, bare],
+  );
   return (
-    <Estate
-      projects={drawn}
-      height={height}
-      width={width}
+    <LandScene
+      id={id}
       label={label}
-      onlyNobody={onlyNobody}
-      named={named}
-      bare={bare}
-      maxCell={projects.length <= 12 ? 18 : projects.length <= 24 ? 14 : 10}
-      onSelect={onSelect}
+      height={height}
+      land={land}
+      look={look}
+      name={name}
+      whole
+      say={(_, i) => {
+        const p = projects[i]!;
+        return {
+          title: p.name,
+          lines: [
+            `${many(p.changes, "change", "changes")} in 12 months`,
+            ...(p.sizeKb === null ? [] : [`${sizeWords(p.sizeKb)} on GitHub`]),
+            keepersOf(p),
+          ],
+          does: onSelect ? "Click to open it" : undefined,
+        };
+      }}
+      onPick={onSelect && ((_, i) => onSelect(projects[i]!.name))}
+      className={className}
+      text={
+        <ul>
+          {projects.map((p) => (
+            <li key={p.name}>{`${p.name}: ${keepersOf(p)}`}</li>
+          ))}
+        </ul>
+      }
     />
   );
 }

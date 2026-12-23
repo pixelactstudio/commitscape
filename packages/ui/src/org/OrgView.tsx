@@ -138,9 +138,10 @@ function Island({
     <>
       <div className="max-sm:hidden">
         <OrgLand
+          id={`org ${data.owner}`}
           projects={shown}
-          height={Math.min(520, 260 + shown.length * 8)}
-          width={1150}
+          height={Math.min(560, 380 + shown.length * 5)}
+          className="-mx-6"
           label={label}
           named={named}
           bare={land.shared !== null}
@@ -149,9 +150,10 @@ function Island({
       </div>
       <div className="sm:hidden">
         <OrgLand
+          id={`org ${data.owner}`}
           projects={shown}
-          height={Math.min(420, 200 + shown.length * 6)}
-          width={358}
+          height={Math.min(420, 260 + shown.length * 5)}
+          className="-mx-4"
           onlyNobody
           label={label}
           named={named}
@@ -160,9 +162,8 @@ function Island({
         />
       </div>
       <p className="type-small-13 text-tertiary max-sm:type-body-14">
-        An island is a project. It is as large as its size on GitHub, from two columns to twenty-four,
-        and as high as it changed in 12 months. Whatever somebody looks after stands up from the page,
-        what nobody looks after lies flat on it. {rest}
+        An island is a project: larger when it is larger on GitHub, higher when it changed more in 12
+        months. What somebody looks after stands, what nobody looks after lies flat. {rest}
       </p>
     </>
   );

@@ -1,6 +1,16 @@
 import { expect, test } from "vite-plus/test";
 import type { Fall, Falls, Land } from "@commitscape/data";
-import { choices, headline, landOf, shareWords, whoNext } from "./model";
+import {
+  bareGround,
+  choices,
+  dealt,
+  groundOf,
+  headline,
+  shareWords,
+  standingOf,
+  whoNext,
+  whoseOf,
+} from "./model";
 
 const fall = (id: number, lines: number, over: Partial<Fall> = {}): Fall => ({
   person: { id, name: id === 1 ? "Jordan Ellis" : `Person ${id}`, colour: null, login: `p${id}` },
@@ -57,38 +67,76 @@ test("the reader and the chosen person are always among the choices", () => {
   expect(ids(falls.people[4]!, "P6")).toEqual([1, 2, 5, 6]);
 });
 
-test("the land keeps what each folder holds, listed files and the rest together", () => {
-  const land: Land = {
-    window: "1y",
-    files: 12,
-    lines: 100,
-    commits: 1,
-    land: [
-      { path: "core/a.rs", lines: 20, commits: 1, person: 1, state: "active" },
-      { path: "web/b.rs", lines: 10, commits: 1, person: 7, state: "gone" },
-    ],
-    rest: [
-      { folder: "core/", files: 4, lines: 40, commits: 0 },
-      { folder: "web/", files: 6, lines: 30, commits: 0 },
-    ],
-    people: [],
-  };
-  const chosen = falls.people[0]!;
-  const { files, standing } = landOf(land, falls, chosen);
-  const by = (folder: string, stands: string) =>
-    Math.round(
-      files.reduce(
-        (a, f, i) => a + (f.folder === folder && standing[i] === stands ? f.lines : 0),
-        0,
-      ),
-    );
-  expect(by("core", "goes")).toBe(26);
-  expect(by("core", "none")).toBe(4);
-  expect(by("core", "stays")).toBe(30);
-  expect(by("web", "none")).toBe(20);
-  expect(by("web", "stays")).toBe(20);
-  expect(files.find((f) => f.id === "core/a.rs")?.region).toBe("");
-  expect(new Set(files.filter((f) => f.rest).map((f) => f.region))).toEqual(
-    new Set(["rest:goes", "rest:none", "rest:stays"]),
-  );
+const LAND: Land = {
+  window: "1y",
+  files: 12,
+  lines: 100,
+  commits: 1,
+  land: [
+    { path: "core/a.rs", lines: 20, commits: 1, person: 1, state: "active" },
+    { path: "web/ui/b.rs", lines: 10, commits: 1, person: 7, state: "gone" },
+  ],
+  rest: [
+    { folder: "core/", files: 40, lines: 40, commits: 0 },
+    { folder: "web/", files: 60, lines: 30, commits: 0 },
+  ],
+  people: [],
+};
+
+test("the land has the longest files by name and the smaller ones of each folder as columns of their average", () => {
+  const ground = groundOf(LAND, falls);
+  expect(ground.folders.map((f) => [f.name, f.pieces, f.smaller])).toEqual([
+    ["core", 40, 40],
+    ["web", 60, 60],
+    ["files outside folders", 0, 0],
+  ]);
+  expect(ground.columns.slice(0, 2).map((c) => [c.path, c.part, c.folder])).toEqual([
+    ["core/a.rs", "", 0],
+    ["web/ui/b.rs", "ui", 1],
+  ]);
+  const smaller = ground.columns.filter((c) => c.path === null && c.folder === 1);
+  expect(smaller).toHaveLength(60);
+  expect(new Set(smaller.map((c) => c.lines))).toEqual(new Set([0.5]));
+});
+
+test("a change of person moves no column, and says of each folder what it holds", () => {
+  const ground = groundOf(LAND, falls);
+  const count = (folder: number, stands: string, standing: readonly string[]) =>
+    ground.columns.filter((c, i) => c.path === null && c.folder === folder && standing[i] === stands)
+      .length;
+  const now = standingOf(ground, falls, null);
+  expect([count(0, "stays", now), count(0, "goes", now), count(0, "none", now)]).toEqual([
+    36, 0, 4,
+  ]);
+  const gone = standingOf(ground, falls, falls.people[0]!);
+  expect(gone[0]).toBe("goes");
+  expect(gone[1]).toBe("none");
+  expect([count(0, "stays", gone), count(0, "goes", gone), count(0, "none", gone)]).toEqual([
+    30, 6, 4,
+  ]);
+  expect([count(1, "stays", gone), count(1, "goes", gone), count(1, "none", gone)]).toEqual([
+    40, 0, 20,
+  ]);
+});
+
+test("the files of somebody who is not Active are theirs, not nobody's", () => {
+  const ground = groundOf(LAND, falls);
+  const whose = whoseOf(ground, fall(7, 20, { by_folder: [0, 20] }), false);
+  expect(whose[1]).toBe("theirs");
+  const web = whose.filter((_, i) => i > 1 && ground.columns[i]!.folder === 1);
+  expect(web.filter((w) => w === "none")).toHaveLength(0);
+  expect(web.filter((w) => w === "theirs")).toHaveLength(20);
+});
+
+test("a Report without what falls draws its longest files only", () => {
+  const ground = bareGround(LAND);
+  expect(ground.columns.map((c) => c.path)).toEqual(["core/a.rs", "web/ui/b.rs"]);
+  expect(standingOf(ground, null, null)).toEqual(["stays", "none"]);
+});
+
+test("pieces are dealt by weight, and none is forgotten while there are enough", () => {
+  expect(dealt(10, [1, 1])).toEqual([5, 5]);
+  expect(dealt(10, [1_000, 1, 0])).toEqual([9, 1, 0]);
+  expect(dealt(1, [3, 2, 1]).reduce((a, b) => a + b)).toBe(1);
+  expect(dealt(4, [0, 0])).toEqual([4, 0]);
 });

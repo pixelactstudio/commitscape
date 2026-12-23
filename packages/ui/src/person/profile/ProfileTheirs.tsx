@@ -6,9 +6,10 @@ import type {
   Together,
 } from "@commitscape/data";
 import { Scales01, Share07 } from "@untitledui/icons";
+import { useMemo } from "react";
 import { A, Button, IconButton } from "../../ds";
 import { num } from "../../drawings/format";
-import { YearIslands } from "../../drawings/YearIslands";
+import { YearIslands } from "../../lands/YearIslands";
 import { Failed, Head, More, Waiting } from "../parts";
 import { dayWords, firstName, ready, times, type Loaded } from "../words";
 import {
@@ -45,21 +46,37 @@ export type ProfileTheirsProps = {
 
 const ISLAND_ROWS = 364;
 
+const lastYear = (days: readonly number[]) => days.slice(-ISLAND_ROWS);
+
 function Islands({
   days,
+  login,
   first,
   phone,
   onRetry,
 }: {
   days: Loaded<PersonDays>;
+  login: string;
   first: string;
   phone: boolean;
   onRetry?: () => void;
 }) {
   const height = phone ? 330 : 556;
   const note = phone
-    ? "An island is a repository, a column is a day there."
-    : "An island is a repository. A column is a day there, as tall as what was done that day.";
+    ? "An island is a repository, a column is a day there. Touch one to go there."
+    : "An island is a repository, a hill is a month, a column is a day there, as tall as what was done that day. Click one to go there.";
+  const repositories = useMemo(
+    () =>
+      ready(days)
+        ? days.repositories.map((r) => ({
+            owner: r.owner,
+            name: r.name,
+            made: lastYear(r.made),
+            reviewed: lastYear(r.reviewed),
+          }))
+        : [],
+    [days],
+  );
   if (!ready(days))
     return (
       <div className="flex flex-col gap-1">
@@ -72,7 +89,6 @@ function Islands({
       </div>
     );
   const repos = repositoriesOf(days);
-  const sharing = new Set(repos.map((r) => r.name).filter((n, i, all) => all.indexOf(n) !== i));
   const top = repos[0];
   const title = !top
     ? "Nothing public in the last 12 months"
@@ -83,17 +99,14 @@ function Islands({
     <div className="flex flex-col gap-1">
       <Head level={phone ? "lead" : "page"} title={title} note={note} />
       {repos.length > 0 && (
-        <div style={{ minHeight: height }}>
-          <YearIslands
-            repos={repos.map((r) => ({
-              name: sharing.has(r.name) ? `${r.owner}/${r.name}` : r.name,
-              days: r.days.slice(-ISLAND_ROWS),
-            }))}
-            end={days.firstDay + days.made.length - 1}
-            label={`Where ${first} worked in 12 months`}
-            height={height}
-          />
-        </div>
+        <YearIslands
+          id={`year ${login}`}
+          repositories={repositories}
+          end={days.firstDay + days.made.length - 1}
+          label={`Where ${first} worked in 12 months`}
+          height={height}
+          className="-mx-6 mt-2 max-sm:-mx-4"
+        />
       )}
     </div>
   );
@@ -356,10 +369,22 @@ export function ProfileTheirs(props: ProfileTheirsProps) {
           {days !== null && (
             <div className="px-6 pt-7 max-sm:mt-4 max-sm:border-t max-sm:border-line-default max-sm:px-4 max-sm:pt-4">
               <div className="max-sm:hidden">
-                <Islands days={days} first={first} phone={false} onRetry={props.onRetry} />
+                <Islands
+                  days={days}
+                  login={identity.login}
+                  first={first}
+                  phone={false}
+                  onRetry={props.onRetry}
+                />
               </div>
               <div className="sm:hidden">
-                <Islands days={days} first={first} phone onRetry={props.onRetry} />
+                <Islands
+                  days={days}
+                  login={identity.login}
+                  first={first}
+                  phone
+                  onRetry={props.onRetry}
+                />
               </div>
             </div>
           )}

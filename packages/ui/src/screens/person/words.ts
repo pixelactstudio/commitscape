@@ -47,21 +47,3 @@ export function latelyTitle(who: Subject, lately: Lately): string {
   if (lately.commits === 0) return `${call(who)} made no commit in the last four weeks`;
   return `${call(who)} made ${Math.round(lately.share * 100)}% of the commits in the last four weeks`;
 }
-
-export type Band = { upTo: number; words: string; tone: string; swatch: string };
-
-/** The groups a file's commits fall in: none, a few, more and the most, with the words of each. */
-export function changeBands(most: number): Band[] {
-  const [a, b] = most <= 40 ? [7, 14] : [Math.round(most * 0.18), Math.round(most * 0.35)];
-  return [
-    { upTo: 0, words: "None", tone: "data-ground", swatch: "bg-data-ground" },
-    { upTo: a, words: `1 to ${a}`, tone: "data-amount-2", swatch: "bg-data-amount-2" },
-    { upTo: b, words: `${a + 1} to ${b}`, tone: "data-amount-4", swatch: "bg-data-amount-4" },
-    {
-      upTo: Infinity,
-      words: most > b ? `${b + 1} to ${most}` : `${b + 1} and more`,
-      tone: "data-amount-6",
-      swatch: "bg-data-amount-6",
-    },
-  ];
-}

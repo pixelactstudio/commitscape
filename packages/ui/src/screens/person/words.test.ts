@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { changeBands, latelyTitle, looksAfter, without } from "./words";
+import { latelyTitle, looksAfter, without } from "./words";
 
 const jordan = { name: "Jordan Ellis", you: false };
 
@@ -30,12 +30,11 @@ test("what would fall without them, Active and after they left", () => {
   expect(without(jordan, true, [], 2, null, false)).toBe("Nobody else Active knows Jordan’s parts");
 });
 
-test("the last four weeks, and the groups of a file's commits", () => {
+test("the last four weeks", () => {
   expect(latelyTitle(jordan, { days: 28, commits: 64, of: 100, share: 0.64 })).toBe(
     "Jordan made 64% of the commits in the last four weeks",
   );
   expect(latelyTitle(jordan, { days: 28, commits: 0, of: 0, share: 0 })).toBe(
     "Nobody committed in the last four weeks",
   );
-  expect(changeBands(40).map((b) => b.words)).toEqual(["None", "1 to 7", "8 to 14", "15 to 40"]);
 });

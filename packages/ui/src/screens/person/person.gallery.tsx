@@ -30,6 +30,8 @@ const LINKS: PersonViewProps["links"] = {
   pull: () => "#",
   folder: () => "#",
   onFile: () => {},
+  onPlace: () => {},
+  place: "Terrain",
 };
 
 function One(props: Partial<PersonViewProps>) {
@@ -37,6 +39,7 @@ function One(props: Partial<PersonViewProps>) {
   return (
     <PersonView
       parts={PERSON_JORDAN}
+      whole={null}
       repo="atlas"
       window="1y"
       anchor={END / 1000}

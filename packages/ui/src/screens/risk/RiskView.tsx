@@ -25,11 +25,10 @@ import {
   rowRing,
   Stretch,
 } from "../../ds";
-import { Hotspots, PartedBar, TakenAway, type HotFile } from "../../drawings";
+import { Hotspots, PartedBar, type HotFile } from "../../drawings";
 import { short } from "../../drawings/format";
 import { grouped, many, share } from "../../format";
 import type { Route } from "../../route";
-import { useMedia } from "../../terrain/hooks";
 import * as to from "../../to";
 import { inWords, capital, firstName } from "../say";
 import {
@@ -38,7 +37,6 @@ import {
   headline,
   hotRows,
   isViewer,
-  landOf,
   pairRows,
   pairScale,
   takes,
@@ -46,6 +44,7 @@ import {
   type HotRow,
   type PairRow,
 } from "./model";
+import { RiskLand } from "./RiskLand";
 
 export type Part<T> = { data: T | null; missing: boolean; error: string | null };
 
@@ -107,16 +106,7 @@ function Lead({
 }: RiskViewProps) {
   const data = falls.data;
   const you = chosen !== null && isViewer(chosen.person, viewer, logins);
-  const drawn = useMemo(
-    () => (land.data ? landOf(land.data, data, chosen) : null),
-    [land.data, data, chosen],
-  );
-  const lostNext = useMemo(
-    () => new Map(chosen?.lost.map((f) => [f.path, f.next?.person.name]) ?? []),
-    [chosen],
-  );
   const failed = falls.error ?? land.error;
-  const phone = useMedia("(max-width: 639px)");
   const title = data
     ? headline(data, chosen, you)
     : falls.missing
@@ -224,28 +214,14 @@ function Lead({
           />
         </div>
       )}
-      {drawn && drawn.files.length > 0 ? (
-        <TakenAway
+      {land.data && land.data.files > 0 ? (
+        <RiskLand
+          land={land.data}
+          falls={data}
+          chosen={chosen}
+          you={you}
           label={title}
-          files={drawn.files}
-          standing={(i) => drawn.standing[i]!}
-          height={phone ? 480 : 500}
-          top={36}
-          bottom={24}
-          maxCell={phone ? 22 : 28}
-          layout={{ turn: 0.6 }}
-          named={phone ? Infinity : Math.max(100, Math.round((data?.lines ?? 0) / 60))}
-          note={(column) => {
-            const lost =
-              column.length === 1 ? lostNext.get(drawn.files[column[0]!]!.id) : undefined;
-            return lost ? `${firstName(lost)} knows it next` : undefined;
-          }}
-          onSelect={(column) => {
-            const first = drawn.files[column[0]!]!;
-            if (!onOpen) return;
-            if (column.length === 1 && !first.rest) onOpen(to.file(first.id));
-            else if (first.folder !== "other") onOpen(to.folder(first.folder));
-          }}
+          onOpen={onOpen}
         />
       ) : (
         !failed && (
@@ -260,7 +236,7 @@ function Lead({
         )
       )}
       {data && data.lines > 0 && (
-        <ul className="m-0 hidden list-none flex-wrap gap-2 px-4 pb-1 max-sm:flex">
+        <ul className="m-0 hidden list-none flex-wrap gap-2 px-4 pt-4 pb-1 max-sm:flex">
           {(
             [
               ["data-amount-4", goes ? "Stands: somebody Active" : "Has an Active owner"],

@@ -16,16 +16,19 @@ import {
   rowRing,
   Stretch,
 } from "../../ds";
-import { AmongAll, FilesLand, type LandFile } from "../../drawings";
+import { AmongAll } from "../../drawings";
 import { date, grouped, short } from "../../format";
 import { ago, firstName, fraction, inWindow, percent, windowName } from "../people/words";
 import type { Reviewing } from "../people/ReviewsPane";
-import { changeBands, latelyTitle, looksAfter, without, type Subject } from "./words";
+import { PersonLand, type Whole } from "./PersonLand";
+import { latelyTitle, looksAfter, without, type Subject } from "./words";
 
 export type Merged = { mine: PullList; all: number } | "failed" | null;
 
 export type PersonViewProps = {
   parts: PersonParts;
+  /** The whole code with what is theirs in it; null where the Report cannot tell. */
+  whole: Whole | "loading" | null;
   repo: string;
   window: string;
   anchor: number;
@@ -47,6 +50,9 @@ export type PersonViewProps = {
     pull: (number: number) => string | undefined;
     folder: (path: string) => string | undefined;
     onFile: (path: string) => void;
+    onPlace: (folder: string) => void;
+    /** Where a folder of the land opens, in words. */
+    place: string;
   };
   worksWith?: ReactNode;
 };
@@ -284,111 +290,63 @@ function MergedLast({ merged, anchor, login, links, you }: PersonViewProps) {
 
 const FEW_FILES = 40;
 
-function PartsLand({
-  parts,
-  repo,
-  window,
-  links,
-  subject,
-}: PersonViewProps & { subject: Subject }) {
-  const files = useMemo(
-    () =>
-      parts.parts.flatMap(({ part, land }) =>
-        land.map((f): LandFile => ({ id: f.path, folder: part.folder, lines: f.lines })),
-      ),
-    [parts.parts],
-  );
-  const facts = useMemo(
-    () => new Map(parts.parts.flatMap((p) => p.land.map((f) => [f.path, f]))),
-    [parts.parts],
-  );
-  const lines = useMemo(
-    () => new Map(parts.parts.map((p) => [p.part.folder, p.part.lines])),
-    [parts.parts],
-  );
-  const bands = useMemo(
-    () => changeBands(Math.max(0, ...[...facts.values()].map((f) => f.commits))),
-    [facts],
-  );
-  const span = inWindow(window);
-  const cut = parts.parts.some((p) => p.land_total > p.land.length);
-  const which =
-    parts.parts.length < parts.parts_total
-      ? `${grouped(parts.parts.length)} of those parts`
-      : parts.parts_total === 1
-        ? "that part"
-        : "those parts";
-  const drawn =
-    files.length > 0
-      ? ` The drawing shows the ${cut ? "longest files" : "files"} of ${which}: a column is a file, taller has more lines.`
-      : "";
+function PartsLand({ parts, repo, whole, window, links, subject }: PersonViewProps & { subject: Subject }) {
+  const drawn = whole !== null || parts.parts.some((p) => p.land.length > 0);
+  const who = subject.you ? "You" : firstName(subject.name);
   const owner =
     parts.parts_total > 0 ? `${subject.you ? "You are" : "They are"} the main owner of ` : "";
   const owns =
     parts.files > 0
       ? `${owner}${grouped(parts.files)} of ${grouped(parts.files_all)} ${parts.files_all === 1 ? "file" : "files"}, ${fraction(parts.lines_all > 0 ? parts.lines / parts.lines_all : 0)} of the code.`
       : "A part is a folder in which one person is the main owner of most of the code.";
-  const draw = (height: number, small: boolean) => (
-    <FilesLand
-      label={`The files of ${subject.you ? "your" : "their"} parts`}
-      files={files}
-      height={height}
-      maxCell={small ? 24 : 32}
-      nameSize={small ? "small" : "body"}
-      tone={(column, land) => {
-        const commits = land.columns[column]!.files.reduce(
-          (n, i) => n + (facts.get(files[i]!.id)?.commits ?? 0),
-          0,
-        );
-        return bands.find((b) => commits <= b.upTo)!.tone;
-      }}
-      describe={(column, land) => {
-        const first = files[land.columns[column]!.files[0]!]!;
-        const known = facts.get(first.id)!;
-        return {
-          title: first.id,
-          detail: `${grouped(known.lines)} lines, ${grouped(known.commits)} ${known.commits === 1 ? "commit" : "commits"} ${span}`,
-        };
-      }}
-      names={(island, land) => {
-        const folder = land.islands[island]!.name;
-        return { name: folder, detail: short(lines.get(folder) ?? 0) };
-      }}
-      onSelect={(picked) => links.onFile(files[picked[0]!]!.id)}
-    />
-  );
+  const shows = !drawn
+    ? ""
+    : whole === null
+      ? " An island is one of those parts, a column is one of its longest files."
+      : ` An island is a folder of ${repo}, a column is a file, taller has more lines.`;
   return (
     <section
       aria-label="What they look after"
       className={cx(
         "flex flex-col max-lg:order-2 max-lg:border-t max-lg:border-line-default",
-        files.length === 0 && "pb-7",
+        !drawn && "pb-7",
       )}
     >
-      <div className="flex flex-col gap-1 px-6 pt-7 max-lg:px-4 max-lg:pt-6">
+      <div className="flex flex-col gap-1 px-6 pt-7 pb-2 max-lg:px-4 max-lg:pt-6">
         <h2 className="type-title-28 text-balance text-primary max-lg:type-heading-20">
           {looksAfter(subject, parts.parts_total, parts.files, repo)}
         </h2>
         <p className="type-body-14 text-secondary">
           {owns}
-          {drawn}
+          {shows}
         </p>
       </div>
-      {files.length > 0 && (
+      {drawn && (
         <>
-          <div className="max-sm:hidden">{draw(files.length < FEW_FILES ? 280 : 500, false)}</div>
-          <div className="sm:hidden">{draw(files.length < FEW_FILES ? 240 : 440, true)}</div>
+          <PersonLand
+            whole={whole}
+            parts={parts}
+            who={who}
+            you={subject.you}
+            window={window}
+            height={parts.files_all < FEW_FILES ? 320 : 500}
+            onFile={links.onFile}
+            onPlace={links.onPlace}
+            place={links.place}
+          />
           <div className="flex min-h-10 flex-wrap items-center gap-x-4.5 gap-y-1 border-t border-line-subtle px-6 py-2 max-sm:px-4">
-            <span className="type-label-12-medium text-primary">Commits {span}</span>
-            {bands.map((b) => (
-              <span
-                key={b.words}
-                className="flex items-center gap-1.5 type-label-12 text-secondary"
-              >
-                <span aria-hidden className={cx("size-2.5 rounded-[2px]", b.swatch)} />
-                {b.words}
-              </span>
-            ))}
+            <Swatch
+              tone={subject.you ? "bg-data-you" : "bg-data-amount-5"}
+              words={subject.you ? "You are the main owner" : `${who} is the main owner`}
+              lines={parts.lines}
+            />
+            {whole !== null && (
+              <Swatch
+                tone="bg-data-ground"
+                words="Somebody else, or nobody"
+                lines={Math.max(0, parts.lines_all - parts.lines)}
+              />
+            )}
             <span className="flex-1" />
             {links.terrain && (
               <Pressable
@@ -406,6 +364,16 @@ function PartsLand({
         </>
       )}
     </section>
+  );
+}
+
+function Swatch({ tone, words, lines }: { tone: string; words: string; lines: number }) {
+  return (
+    <span className="flex items-center gap-1.5 type-label-12 text-secondary">
+      <span aria-hidden className={cx("size-2.5 rounded-[2px]", tone)} />
+      {words}
+      <span className="type-label-12-medium text-primary tabular-nums">{`${short(lines)} lines`}</span>
+    </span>
   );
 }
 
