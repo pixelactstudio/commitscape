@@ -8,7 +8,7 @@ import {
   YEAR_SECONDS,
   type Atlas,
 } from "@commitscape/data/universe";
-import { layoutLand } from "../drawings/land";
+import { layoutLand, type Land } from "../drawings/land";
 
 export const FILE_STATE = { none: 0, there: 1, gone: 2 } as const;
 
@@ -38,6 +38,8 @@ export type Region = {
 
 /** The land of a repository: where every column stands and which island and region it belongs to. Columns are numbered so that an island, and a region on it, is one run of them. */
 export type Ground = {
+  land: Land;
+  column: Int32Array;
   count: number;
   files: number;
   per: number;
@@ -172,6 +174,7 @@ export class TerrainEngine {
         return x.island - y.island || x.region - y.region || (x.files[0] ?? 0) - (y.files[0] ?? 0);
       });
     const count = order.length;
+    const column = Int32Array.from(order);
     const x = new Float32Array(count);
     const z = new Float32Array(count);
     const region = new Int32Array(count);
@@ -266,6 +269,8 @@ export class TerrainEngine {
       seen: new Float64Array(atlas.people.id.length).fill(-Infinity),
     };
     this.ground = {
+      land,
+      column,
       count,
       files: n,
       per: land.per,

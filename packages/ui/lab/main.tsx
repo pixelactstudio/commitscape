@@ -3,7 +3,6 @@ import { createRoot } from "react-dom/client";
 import { FilesLand } from "../src/drawings/FilesLand";
 import { layoutLand, type LandFile } from "../src/drawings/land";
 import { fitLand } from "../src/drawings/land-view";
-import { lens, STILL_FOV } from "../src/terrain/camera";
 import { bytesOf, type Place, type Shown } from "../src/terrain/land";
 import { lookOf, reader } from "../src/terrain/look";
 import { outline } from "../src/terrain/names";
@@ -114,8 +113,11 @@ declare global {
 
 const INSETS = { top: 96, right: 40, bottom: 92, left: 28 };
 const toneOf = (i: number) => {
-  const c = colour.subarray(i * 4, i * 4 + 3);
-  return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+  const c = land.columns[i]!;
+  if (c.deleted) return "data-shoal";
+  const f = files[c.files[0] as number] as F;
+  const tone = cut.findIndex((v) => f.heat > v);
+  return by === "owner" ? OWNERS[f.who]![0] : TONES[tone < 0 ? 0 : 4 - tone]!;
 };
 
 function Lab() {
@@ -172,7 +174,7 @@ function Lab() {
             api.land.zoom(0.6);
           }
           if (view === "stand") api.stand(chosen);
-          if (view === "take") api.land.travel.put(lens(api.land.travel.cam, STILL_FOV));
+          if (view === "take") api.land.holdStill();
           window.__STATS__ = api.stats;
           setTimeout(() => (window.__READY__ = true), 400);
         }}

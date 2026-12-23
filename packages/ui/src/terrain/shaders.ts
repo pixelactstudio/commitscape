@@ -20,6 +20,7 @@ uniform vec3 uDeep;
 uniform vec3 uShade;
 uniform vec2 uHaze;
 uniform vec3 uEye;
+uniform float uSea;
 
 ivec2 cellOf(vec2 c) {
   int r = int(round(c.y / 1.5));
@@ -240,7 +241,7 @@ void main() {
     float under = 1.0 - exp(vWorld.y * 1.6);
     col = mix(col, uShallow, under * 0.9);
   }
-  outColour = vec4(mix(col, uSheet, hazeAt(vWorld)), 1.0);
+  outColour = vec4(mix(col, uSheet, hazeAt(vWorld) * 0.3), 1.0);
 }
 `;
 
@@ -341,8 +342,7 @@ void main() {
   slope += swell(mat2(0.8, -0.6, 0.6, 0.8) * p * 1.7 + vec2(uTime * 0.11, uTime * 0.07)).yz * 0.22 * fine;
   vec3 normal = normalize(vec3(-slope.x * 0.1, 1.0, -slope.y * 0.1));
 
-  vec3 col = mix(uShallow, uDeep, smoothstep(0.0, 0.3, k));
-  col = mix(col, uSheet, smoothstep(0.22, 0.95, k));
+  vec3 col = mix(uShallow, uDeep, smoothstep(0.02, 0.16, k));
   float alpha = mix(0.5, 1.0, smoothstep(0.0, 0.1, k));
 
   float lw = max(foot * 0.6, 0.025);
@@ -350,9 +350,9 @@ void main() {
   lines = max(lines, 1.0 - smoothstep(lw * 0.5, lw * 1.6, abs(off - 1.9)));
   lines = max(lines, 0.75 * (1.0 - smoothstep(lw * 0.5, lw * 1.6, abs(off - 4.1))));
   lines = max(lines, 0.5 * (1.0 - smoothstep(lw * 0.5, lw * 1.6, abs(off - 7.2))));
-  col = mix(col, uContour, lines * mix(0.55, 0.45, uNight) * (1.0 - smoothstep(0.35, 0.7, k)) * broad);
+  col = mix(col, uContour, lines * mix(0.7, 0.55, uNight) * (1.0 - smoothstep(0.45, 0.8, k)) * broad);
 
-  col += (normal.x * 0.5 - normal.z * 0.3) * mix(0.09, 0.05, uNight) * (1.0 - smoothstep(0.3, 0.9, k));
+  col += (normal.x * 0.5 - normal.z * 0.3) * mix(0.07, 0.04, uNight);
 
   float lit = near ? sunlight(vec3(p.x, 0.002, p.y)) : 1.0;
   float dark = (1.0 - lit) * mix(0.2, 0.42, uNight);
@@ -382,7 +382,7 @@ void main() {
   col = mix(col, uSpark, clamp(glint, 0.0, 0.8));
   alpha = max(alpha, clamp(glint, 0.0, 1.0));
 
-  float haze = hazeAt(vWorld);
+  float haze = max(hazeAt(vWorld), 1.0 - uSea);
   outColour = vec4(mix(col, uSheet, haze), max(alpha, haze));
 }
 `;
@@ -393,6 +393,6 @@ in vec3 vWorld;
 out vec4 outColour;
 
 void main() {
-  outColour = vec4(mix(uShallow * mix(0.92, 0.8, uNight), uSheet, hazeAt(vWorld)), 1.0);
+  outColour = vec4(mix(uShallow * mix(0.92, 0.8, uNight), uSheet, max(hazeAt(vWorld), 1.0 - uSea)), 1.0);
 }
 `;

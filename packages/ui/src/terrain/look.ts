@@ -57,9 +57,9 @@ export function lookOf(read: (name: string) => string): Look {
     sheet,
     ink: of("text-primary"),
     shoal: of("data-shoal"),
-    shallow: night ? mid : blend(near, WHITE, 0.25),
-    deep: night ? blend(sheet, near, 0.8) : blend(mid, far, 0.3),
-    contour: night ? blend(mid, far, 0.55) : blend(mid, far, 0.75),
+    shallow: night ? blend(near, mid, 0.85) : blend(near, WHITE, 0.55),
+    deep: night ? blend(sheet, near, 0.62) : blend(near, mid, 0.18),
+    contour: night ? blend(near, far, 0.42) : blend(mid, far, 0.25),
     shade: night ? NIGHT_SHADE : DAY_SHADE,
     spark: night ? of("data-amount-7") : WHITE,
   };

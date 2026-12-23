@@ -16,7 +16,7 @@ export type Insets = { top: number; right: number; bottom: number; left: number 
 
 const DEGREE = Math.PI / 180;
 
-export const FOV = 26;
+export const FOV = 20;
 export const STILL_FOV = 2;
 export const REST = Math.asin(0.6);
 const LOWEST = 9 * DEGREE;

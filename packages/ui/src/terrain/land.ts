@@ -132,6 +132,7 @@ export class Land {
   private tall = 1;
   private inset: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
   private rest: Cam;
+  private still: Cam | null = null;
   private lastTouched = -1e9;
   private lastDrawn = 0;
   private dirty = true;
@@ -215,6 +216,7 @@ export class Land {
       uSpark: { value: new Vector3(1, 1, 1) },
       uInk: { value: new Vector3() },
       uHaze: { value: new Vector2(1e5, 1e6) },
+      uSea: { value: 1 },
       uEye: { value: new Vector3() },
       uTime: { value: 0 },
       uBevel: { value: BEVEL },
@@ -414,16 +416,15 @@ export class Land {
     (this.uniforms.uTallest as IUniform<number>).value = this.tallest;
   }
 
-  /** Sizes the stage. With `still`, the view the still drawing has of the land on a stage this size, the land rests exactly where the drawing has it. */
+  /** Sizes the stage. With `still`, the view the still drawing has of the land on a stage this size, the land arrives from exactly where the drawing has it. */
   setSize(width: number, height: number, inset: Insets, still: StillView | null = null): void {
     const first = this.width === 1;
     const home = this.atHome();
     this.width = Math.max(1, width);
     this.tall = Math.max(1, height);
     this.inset = inset;
-    this.rest = still
-      ? lens(stillCam(still, this.width, this.tall), FOV)
-      : fitted(this.sample, 2.5, this.width, this.tall, inset, 0, REST);
+    this.still = still ? stillCam(still, this.width, this.tall) : null;
+    this.rest = fitted(this.sample, 4, this.width, this.tall, inset, 0, REST);
     if (first || home) this.travel.put(this.rest);
     this.wake();
   }
@@ -432,9 +433,15 @@ export class Land {
   arrive(seconds: number): void {
     this.travel.put(this.rest);
     if (this.travel.calm) return;
-    this.travel.cam = lens(this.rest, STILL_FOV);
+    this.travel.cam = this.still ?? lens(this.rest, STILL_FOV);
     this.travel.fly(this.rest, seconds);
     this.touch();
+  }
+
+  /** Shows the land as the still drawing does, and stays there. */
+  holdStill(): void {
+    if (this.still) this.travel.put(this.still);
+    this.wake();
   }
 
   atHome(): boolean {
@@ -613,12 +620,9 @@ export class Land {
     c.updateMatrixWorld();
     const u = this.uniforms;
     (u.uEye as IUniform<Vector3>).value.set(...at);
-    const open = lens(cam, FOV).dist / this.rest.dist;
-    const depth = this.rest.dist * (cam.fov < FOV ? cam.dist / lens(cam, FOV).dist : 1);
-    (u.uHaze as IUniform<Vector2>).value.set(
-      cam.dist + depth * (0.16 + 0.10 * open),
-      cam.dist + depth * (0.75 + 0.55 * open),
-    );
+    (u.uHaze as IUniform<Vector2>).value.set(cam.dist * 1.02, cam.dist * 1.62);
+    const opened = Math.max(0, Math.min(1, (cam.fov - STILL_FOV) / (FOV - STILL_FOV)));
+    (u.uSea as IUniform<number>).value = opened * opened * (3 - 2 * opened);
     (u.uReach as IUniform<Vector4>).value.set(cam.x, cam.z, cam.dist * 9 + 200, 0);
     const pixels = this.tall / (2 * cam.dist * Math.tan((cam.fov * Math.PI) / 360));
     (u.uRegions as IUniform<number>).value = Math.max(0, Math.min(1, (pixels - 9) / 9));
