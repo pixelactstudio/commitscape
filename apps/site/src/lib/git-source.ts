@@ -31,6 +31,7 @@ import {
   getPulls,
   getPullStats,
   getPullWaiting,
+  getPullBoard,
 } from "#/functions/pulls";
 
 export const gitId = (owner: string, repo: string, builtAt: number) =>
@@ -81,6 +82,7 @@ export function siteGit(
     branchInsight: (index): Promise<GitBranchInsight> =>
       getBranchInsight({ data: { owner, repo, position: index } }),
     branchConflicts: () => getBranchConflicts({ data: { owner, repo } }),
+    forkPulls: async () => (await getPullBoard({ data: { owner, repo } })).forks.pulls,
     pulls: (ask) => getPulls({ data: { owner, repo, ...ask } }),
     pull: (number) => getPull({ data: { owner, repo, number } }),
     pullStats: (ask) => getPullStats({ data: { owner, repo, ...ask } }),

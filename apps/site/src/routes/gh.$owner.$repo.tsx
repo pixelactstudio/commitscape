@@ -8,6 +8,7 @@ import {
   FAILURE_WORDS,
   OVERVIEW_TOP,
   PRODUCT,
+  TOP_MAX,
   type BuildProgress,
   type BuildStep,
   type GitStatus,
@@ -56,11 +57,13 @@ import {
   gitStatusQuery,
   lookupQuery,
   mySettingsQuery,
+  pullBoardQuery,
   reportHeadQuery,
   running,
 } from "#/lib/queries";
 import { useReportedHref } from "#/lib/reported";
 import { getPull, getPulls, getPullStats } from "#/functions/pulls";
+import { getBranches } from "#/functions/git";
 import { gitId, prefetchTree, siteGit, warmCode } from "#/lib/git-source";
 import { DigestHooks } from "#/components/DigestHooks";
 import { PullConversation } from "#/components/PullConversation";
@@ -249,6 +252,25 @@ async function warm(
             }),
           ]);
     await work.catch(() => null);
+  }
+  if (deps.screen === "branches" && head) {
+    const source = siteSource(owner, repo, head.at, head.meta, head.ranges);
+    await Promise.all([
+      queryClient.prefetchQuery({
+        queryKey: gitKeyOf(id, "branches"),
+        queryFn: () => getBranches({ data: { owner, repo } }),
+        staleTime: Infinity,
+      }),
+      queryClient.prefetchQuery(
+        dataQuery(source, "/api/people", { window: "all", top: TOP_MAX }),
+      ),
+      queryClient.prefetchQuery({
+        queryKey: gitKeyOf(id, "fork-pulls"),
+        queryFn: async () =>
+          (await queryClient.ensureQueryData(pullBoardQuery(owner, repo))).forks.pulls,
+        staleTime: 60_000,
+      }),
+    ]);
   }
   if (deps.code) {
     const code = warmCode(queryClient, owner, repo, status, deps.code).catch(() => null);
@@ -543,6 +565,15 @@ function Report({
   const slots: WorkspaceSlots = {
     ...base,
     actions,
+    share: shareable ? (
+      <HallShare
+        owner={lookup.owner}
+        repo={lookup.name}
+        people={people}
+        label="Share"
+        variant="secondary"
+      />
+    ) : undefined,
     counts: countsOf(status),
     about: lookup.facts?.description ?? null,
     viewer: user?.login ?? null,
