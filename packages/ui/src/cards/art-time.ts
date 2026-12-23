@@ -1,6 +1,6 @@
 import { layoutBackToBack } from "../drawings/backToBackLayout";
 import { hill, mono, peak, samples, smooth, sum, type Point } from "../drawings/math";
-import { ringLayout, type RingYear } from "../drawings/rings";
+import { ringLayout, type RingYear } from "../drawings/rings-geometry";
 import { blend, type Palette, type Token } from "./palette";
 import { f, fill, group, path, stroke, type Gradients } from "./svg";
 
