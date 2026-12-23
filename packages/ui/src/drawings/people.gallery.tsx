@@ -299,6 +299,47 @@ const gallery: Gallery = {
         </Frame>
       ),
     },
+    {
+      name: "People, phone",
+      width: 390,
+      node: (
+        <Frame>
+          <Cell name="Columns" width={326}>
+            <Columns
+              label="Commits a week"
+              start={yearStart}
+              weeks={total61.all}
+              mine={total61.own}
+              width={326}
+              still
+            />
+          </Cell>
+          <Cell name="Small hill" width={326}>
+            <SmallHill label="Commits over 12 months" days={you} you width={326} still />
+          </Cell>
+          <Cell name="Back to back" width={326}>
+            <BackToBack
+              label="Your days and Jordan's days"
+              start={yearStart}
+              left={{ name: "You", days: DAYS_BY_PERSON.maya, you: true }}
+              right={{ name: PEOPLE.jordan, days: DAYS_BY_PERSON.jordan }}
+              width={326}
+              still
+            />
+          </Cell>
+          <Cell name="A small year" width={326}>
+            <SmallYear
+              label="A year, a mark for each thing done"
+              start={yearStart}
+              days={364}
+              posts={posts(20, 0)}
+              width={326}
+              still
+            />
+          </Cell>
+        </Frame>
+      ),
+    },
   ],
 };
 

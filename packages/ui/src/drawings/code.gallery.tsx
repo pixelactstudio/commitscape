@@ -445,6 +445,59 @@ const gallery: Gallery = {
         </Frame>
       ),
     },
+    {
+      name: "Code, phone",
+      width: 390,
+      node: (
+        <Frame>
+          <Cell name="The core" width={326}>
+            <Core
+              label="Lines of the file by the year they were written"
+              runs={runs(1840, 3)}
+              parts={parts(1840, ["imports", "readLoaders", "helpers"])}
+              now={2026}
+              view={[140, 360]}
+              onView={() => {}}
+              width={164}
+              still
+            />
+          </Cell>
+          <Cell name="Hotspots" width={326}>
+            <Hotspots label="Files by commits and lines" files={hot} width={326} still />
+          </Cell>
+          <Cell name="The years they came" width={326}>
+            <Arrivals
+              label="People by the year of their first commit"
+              start="2011-01-01"
+              years={came(16, 2011, 70)}
+              table={false}
+              height={160}
+              width={326}
+              still
+            />
+          </Cell>
+          <Cell name="What still runs" width={326}>
+            <WhatStillRuns
+              label="Lines written and left by year"
+              years={written}
+              widest={40}
+              gap={4}
+              width={326}
+              still
+            />
+          </Cell>
+          <Cell name="Languages" width={326}>
+            <Languages
+              label="Commits by language over the years"
+              languages={languages}
+              years={LANGUAGES.years}
+              width={326}
+              still
+            />
+          </Cell>
+        </Frame>
+      ),
+    },
   ],
 };
 

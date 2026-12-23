@@ -425,6 +425,34 @@ const gallery: Gallery = {
         </Frame>
       ),
     },
+    {
+      name: "Time, phone",
+      width: 390,
+      node: (
+        <Frame>
+          <Cell name="Who over time" width={326}>
+            <River
+              label="Commits a week by person"
+              start={yearStart}
+              people={everybody}
+              labelWidth={76}
+              width={326}
+              still
+            />
+          </Cell>
+          <Cell name="The tide" width={326}>
+            <Tide
+              label="Commits waiting for a release"
+              start={yearStart}
+              days={DAYS_ALL.slice(-364)}
+              releases={everyRelease(9, 1)}
+              width={326}
+              still
+            />
+          </Cell>
+        </Frame>
+      ),
+    },
   ],
 };
 

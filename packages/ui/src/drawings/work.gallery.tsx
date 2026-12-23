@@ -169,6 +169,38 @@ const gallery: Gallery = {
         </Frame>
       ),
     },
+    {
+      name: "Work, phone",
+      width: 390,
+      node: (
+        <Frame>
+          <Cell name="How long things wait" width={326}>
+            <Waits
+              label="Open pull requests by how long they have waited"
+              items={few}
+              max={10_500}
+              width={326}
+              still
+            />
+          </Cell>
+          <Cell name="How long steps take" width={326}>
+            <Steps
+              label="How long each step of a pull request takes"
+              steps={steps(909)}
+              labelWidth={120}
+              width={326}
+              still
+            />
+          </Cell>
+          <Cell name="One mark each" width={326}>
+            <OneMarkEach count={1000} size={200} label="1,000 reviews" />
+          </Cell>
+          <Cell name="Not there yet" width={326}>
+            <NotThere shape="hills" width={326} />
+          </Cell>
+        </Frame>
+      ),
+    },
   ],
 };
 
