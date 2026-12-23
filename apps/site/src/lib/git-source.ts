@@ -89,6 +89,7 @@ export function siteGit(
     pullLabels: () => getPullLabels({ data: { owner, repo } }),
     pullInsight: (number) => getPullInsight({ data: { owner, repo, number } }),
     pullBoard: () => getPullBoard({ data: { owner, repo } }),
+    pullWaits: (ask) => getPullWaits({ data: { owner, repo, ...ask } }),
     pullLive: (number) => getPullLive({ data: { owner, repo, number } }),
     reviewPairs: (ask) => getReviewPairs({ data: { owner, repo, ...ask } }),
     pullGit: (number) => json<GitPull>(`pull-${number}.json`),
