@@ -271,7 +271,7 @@ function Shell({
               }
             >
               {notice}
-              <FocusBar route={route} go={go} />
+              {route.screen !== "universe" && <FocusBar route={route} go={go} />}
               {help && (
                 <Help
                   ranged={ranged}
