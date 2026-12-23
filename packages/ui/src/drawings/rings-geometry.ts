@@ -267,5 +267,5 @@ export function monthAt(layout: RingLayout, turn: number, margin: number): [numb
       reach = Math.max(reach, outer[(((at + j) % STEPS) + STEPS) % STEPS]!);
   const r = reach + margin;
   const t = turn * Math.PI * 2 - Math.PI / 2;
-  return [layout.centre[0] + Math.cos(t) * r, layout.centre[1] + Math.sin(t) * r];
+  return [round(layout.centre[0] + Math.cos(t) * r), round(layout.centre[1] + Math.sin(t) * r)];
 }
