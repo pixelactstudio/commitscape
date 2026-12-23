@@ -118,7 +118,7 @@ export const setPrivateWork = createServerFn({ method: "POST" })
     z.object({ repo: z.string().min(3).max(140), show: z.enum(["hidden", "counts", "named"]) }),
   )
   .handler(async ({ data }) => {
-    const who = await signedIn();
+    const who = await changing();
     if (!who.login) throw new SiteError(400, "GitHub has not told us your username yet.");
     const own = await privateReposOf(db(), who.login);
     if (!own.some((r) => r.repo.toLowerCase() === data.repo.toLowerCase()))
