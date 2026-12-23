@@ -306,7 +306,7 @@ The code at HEAD drawn as nested rectangles, each as large as its lines of code,
 _Avoid_: treemap, tree view, file browser.
 
 **Card**:
-One of a set of images made for sharing, about a person, a person in a repository, a Versus or a repository: one React component, shown on the Site, embedded in a README as animated SVG, and used as a PNG link preview (ADR-0021). The tool's growth mechanism, treated as a product feature.
+One of a set of images made for sharing, about a person, a person in a repository, a Versus or a repository: one React component, shown on the Site, embedded in a README as animated SVG, and used as a PNG link preview (ADR-0021). The tool's growth mechanism, treated as a product feature. Its words never touch its drawing: the drawing keeps to a box of its own, the words to the room left. The share of lines that still run is shown only by the rule of Surviving Lines' share, never above 100%.
 _Avoid_: summary image, badge, widget (and report, which is the Report).
 
 **Embed**:
@@ -463,7 +463,7 @@ Where a person stands among a repository's people in one view, counted from the 
 _Avoid_: score, rating, leaderboard position.
 
 **Proof of Work**:
-What a person shipped in a chosen period, grouped by repository and month, with links: merged pull requests and commits. Its person can share it as a Copy, which never names a private repository and says how much private work there was only if they choose so. Also downloaded as Markdown or PDF.
+What a person shipped in a chosen period, grouped by repository and month, with links: merged pull requests and commits. A merged pull request and the commit that merged it are one piece of work, counted once, as the pull request. What is on it is chosen by owner, one row for each owner with a box for all of its repositories, or by repository; the address leaves out all of an owner's with `owner/*`. Its person can share it as a Copy, which never names a private repository and says how much private work there was only if they choose so. Also downloaded as Markdown or PDF.
 _Avoid_: report (that is the Report), timesheet, invoice.
 
 **Versus**:
