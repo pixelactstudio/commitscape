@@ -1,32 +1,29 @@
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Building2, Columns3, LogIn, Play } from "lucide-react";
-import { MAX_COMPARED, PRODUCT, type OrgRow } from "@commitscape/data";
-import { orderOf, OrgSkeleton, OrgView, searchOf, type OrgOrder } from "@commitscape/ui";
-import { Button, Col, Section as SheetSection, SecHead, SectionState } from "@commitscape/ui/sheet";
+import { Link01, Printer } from "@untitledui/icons";
+import { PRODUCT } from "@commitscape/data";
+import { OrgLoading, OrgView, orgOfProjects, type OrgProject } from "@commitscape/ui";
+import { Button, PageFailed } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
 import { YouSpace } from "#/components/YouSpace";
-import { YouWindow } from "#/components/YouWindow";
-import { useYouSpan, youSearch, type YouSpan } from "#/lib/you-span";
 import { readAllOrg } from "#/functions/org";
 import { startBuild } from "#/functions/repos";
 import { signIn } from "#/lib/auth-client";
-import { orgQuery } from "#/lib/queries";
+import { projectsQuery, projectUseQuery } from "#/lib/queries";
 import { useToast } from "#/lib/toast";
+import { youSearch } from "#/lib/you-span";
 
-type Search = { show?: string; sort?: string; dir?: string; w?: YouSpan };
+const POLL = 120_000;
 
 const here = () =>
   typeof window === "undefined" ? "/" : `${window.location.pathname}${window.location.search}`;
 
 export const Route = createFileRoute("/org/$owner")({
   staticData: { frame: "you" },
-  validateSearch: (s: Record<string, unknown>): Search => ({
-    ...Object.fromEntries(Object.entries(searchOf(orderOf(s))).filter(([, v]) => v !== undefined)),
-    ...youSearch(s),
-  }),
-  loader: async ({ params, context }) => {
-    await context.queryClient.ensureQueryData(orgQuery(params.owner)).catch(() => null);
+  validateSearch: youSearch,
+  loader: ({ params, context }) => {
+    void context.queryClient.prefetchQuery(projectsQuery(params.owner));
+    void context.queryClient.prefetchQuery(projectUseQuery(params.owner));
   },
   head: ({ params }) => ({
     meta: [
@@ -34,7 +31,7 @@ export const Route = createFileRoute("/org/$owner")({
       {
         name: "description",
         content:
-          "Every repository of an organisation or account: its Status, Maintainers, Bus Factor, who keeps it going and what is worth a look.",
+          "Every project of an organisation or account, whether somebody looks after it, and whom to ask when nobody does.",
       },
     ],
   }),
@@ -43,35 +40,83 @@ export const Route = createFileRoute("/org/$owner")({
 
 function OrgPage() {
   const { owner } = Route.useParams();
+  const toast = useToast();
+  const copy = (text: string, done: string) =>
+    void navigator.clipboard?.writeText(text).then(
+      () => toast(done),
+      () => toast("Could not copy", "error"),
+    );
   return (
-    <Section
-      fallback={
-        <YouSpace title={owner} organisation={owner} window={<YouWindow />}>
-          <OrgSkeleton />
-        </YouSpace>
+    <YouSpace
+      title={owner}
+      organisation={owner}
+      actions={
+        <>
+          <span className="max-sm:hidden">
+            <Button icon={Link01} onClick={() => copy(window.location.href, "Link copied")}>
+              Copy link
+            </Button>
+          </span>
+          <span className="max-sm:hidden">
+            <Button icon={Printer} onClick={() => window.print()}>
+              Print
+            </Button>
+          </span>
+        </>
       }
     >
-      <Body owner={owner} />
-    </Section>
+      <Section
+        key={owner}
+        fallback={<OrgLoading />}
+        error={(error, retry) => (
+          <PageFailed
+            words={error.message || "The organisation could not be read."}
+            onRetry={retry}
+          />
+        )}
+      >
+        <Body owner={owner} onCopy={(text) => copy(text, "Question copied")} />
+      </Section>
+    </YouSpace>
   );
 }
 
-function Body({ owner }: { owner: string }) {
-  const { data } = useSuspenseQuery(orgQuery(owner));
-  const { user } = Route.useRouteContext();
-  const search = Route.useSearch();
-  const span = useYouSpan();
-  const navigate = useNavigate({ from: Route.fullPath });
+function Stated({
+  title,
+  words,
+  action,
+}: {
+  title: string;
+  words: string;
+  action: { label: string; onClick?: () => void; href?: string };
+}) {
+  return (
+    <div className="flex flex-col items-start gap-4 px-6 py-10 max-sm:px-4">
+      <div className="flex flex-col gap-1">
+        <h2 className="type-heading-16 text-primary">{title}</h2>
+        <p className="type-body-14 text-secondary">{words}</p>
+      </div>
+      <Button variant="primary" href={action.href} onClick={action.onClick}>
+        {action.label}
+      </Button>
+    </div>
+  );
+}
+
+function Body({ owner, onCopy }: { owner: string; onCopy: (text: string) => void }) {
+  const query = projectsQuery(owner);
+  const { data } = useSuspenseQuery({
+    ...query,
+    refetchInterval: (q) => {
+      const found = q.state.data;
+      return found?.state === "ok" && found.projects.some((p) => p.reading) ? POLL : false;
+    },
+  });
+  const { data: use } = useQuery(projectUseQuery(owner));
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const order = orderOf(search);
-  const onOrder = (next: OrgOrder) =>
-    void navigate({
-      search: (s) => ({ ...searchOf(next), w: s.w }),
-      replace: true,
-      resetScroll: false,
-    });
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: orgQuery(owner).queryKey });
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: query.queryKey });
   const readAll = useMutation({
     mutationFn: () => readAllOrg({ data: { owner } }),
     onSuccess: (answer) => {
@@ -82,99 +127,63 @@ function Body({ owner }: { owner: string }) {
         );
       const words = [
         answer.queued.length > 0
-          ? `Queued ${answer.queued.length === 1 ? "1 Build" : `${answer.queued.length} Builds`}.`
-          : "No Build was queued.",
-        answer.limited ? "The Builder or your allowance is full just now; the rest wait." : null,
+          ? `Reading ${answer.queued.length === 1 ? "1 project" : `${answer.queued.length} projects`}.`
+          : "Nothing more was asked for.",
+        answer.limited ? "Your allowance or the queue is full just now; the rest wait." : null,
         answer.connect.length > 0
-          ? `Connect ${answer.connect.join(", ")} in the GitHub App to build ${answer.connect.length === 1 ? "it" : "them"}.`
+          ? `Connect ${answer.connect.join(", ")} in the GitHub App to read ${answer.connect.length === 1 ? "it" : "them"}.`
           : null,
-        answer.failed.length > 0 ? `Could not queue ${answer.failed.join(", ")}.` : null,
+        answer.failed.length > 0 ? `Could not ask for ${answer.failed.join(", ")}.` : null,
       ];
       toast(words.filter(Boolean).join(" "), answer.failed.length > 0 ? "error" : "info");
       refresh();
     },
-    onError: (e: Error) => toast(e.message || "Could not ask for the Builds.", "error"),
+    onError: (e: Error) => toast(e.message || "Could not ask for them.", "error"),
   });
-  const build = useMutation({
-    mutationFn: (row: OrgRow) => {
-      const [o = owner, n = row.name] = (row.remote ?? "").split("/");
-      return startBuild({ data: { owner: o, repo: n } });
-    },
+  const read = useMutation({
+    mutationFn: (p: OrgProject) => startBuild({ data: { owner: p.owner, repo: p.name } }),
     onSuccess: refresh,
-    onError: (e: Error) => toast(e.message || "Could not queue that Build.", "error"),
+    onError: (e: Error) => toast(e.message || "Could not ask for that one.", "error"),
   });
-  if (data.state === "sign_in" || data.state === "not_found") {
+  if (data.state === "sign_in")
     return (
-      <YouSpace title={owner} organisation={owner}>
-        <SheetSection last>
-          <Col>
-            <SecHead title="Repositories" />
-            {data.state === "sign_in" ? (
-              <SectionState
-                icon={LogIn}
-                title="Sign in again"
-                text={data.words}
-                action={{ label: "Sign in with GitHub", onClick: () => void signIn(here()) }}
-              />
-            ) : (
-              <SectionState
-                icon={Building2}
-                title={`GitHub has no account named ${owner}`}
-                text="Check the name in the address: it is an organisation's or a person's login on GitHub."
-                action={{ label: "Your Home", href: "/dashboard" }}
-              />
-            )}
-          </Col>
-        </SheetSection>
-      </YouSpace>
-    );
-  }
-  const rows = data.org.rows;
-  const built = rows.filter((r) => r.vitals && r.remote);
-  const unread = rows.filter((r) => !r.built && !r.archived);
-  const queued = new Set(data.building.map((b) => b.toLowerCase()));
-  const waiting = unread.filter((r) => !queued.has((r.remote ?? "").toLowerCase()));
-  const top = [...built]
-    .sort((a, b) => (b.vitals?.trend.commits ?? 0) - (a.vitals?.trend.commits ?? 0))
-    .slice(0, MAX_COMPARED);
-  const compare = top.length >= 2 ? `/compare?repos=${top.map((r) => r.remote).join(",")}` : null;
-  const actions =
-    built.length < 2 && waiting.length > 0 ? (
-      <Button
-        variant="primary"
-        icon={Play}
-        onClick={() => readAll.mutate()}
-        disabled={readAll.isPending}
-      >
-        Build all
-      </Button>
-    ) : (
-      <Button icon={Columns3} href={compare ?? undefined} disabled={!compare}>
-        Compare repositories
-      </Button>
-    );
-  return (
-    <YouSpace title={owner} organisation={owner} window={<YouWindow />} actions={actions}>
-      <OrgView
-        org={data.org}
-        span={span}
-        order={order}
-        onOrder={onOrder}
-        href={(r) => (r.built && r.vitals && r.remote ? `/gh/${r.remote}` : null)}
-        onBuild={(r) => build.mutate(r)}
-        onBuildAll={() => readAll.mutate()}
-        buildingAll={readAll.isPending}
-        languages={data.languages}
-        building={data.building}
-        worth={data.worth}
-        viewer={user?.login ?? null}
+      <Stated
+        title="Sign in again"
+        words={data.words}
+        action={{ label: "Sign in with GitHub", onClick: () => void signIn(here()) }}
       />
-      {(data.more || data.install) && (
-        <p className="m-0 px-4 pb-8 t-small text-ink-3 sm:px-sheet-pad">
+    );
+  if (data.state === "not_found")
+    return (
+      <Stated
+        title={`GitHub has no account named ${owner}`}
+        words="Check the name in the address: it is an organisation's or a person's login on GitHub."
+        action={{ label: "Your Home", href: "/dashboard" }}
+      />
+    );
+  const found = orgOfProjects(data);
+  return (
+    <OrgView
+      data={found}
+      use={use && !("state" in use) ? use : null}
+      onCopy={onCopy}
+      onRead={(p) => read.mutate(p)}
+      onReadAll={() => readAll.mutate()}
+      readingAll={readAll.isPending}
+      onOpen={(p) => {
+        if (p.href)
+          void navigate({
+            to: "/gh/$owner/$repo",
+            params: { owner: p.owner, repo: p.name },
+          });
+      }}
+      foot={
+        <p>
           {data.more
             ? "GitHub lists more repositories than these: these are the 1,000 pushed to most recently. "
             : ""}
-          Private repositories show where commitscape's GitHub App is installed.
+          Private repositories show where commitscape’s GitHub App is installed and only to people
+          who may see them.
           {data.install && (
             <>
               {" "}
@@ -182,7 +191,7 @@ function Body({ owner }: { owner: string }) {
                 href={data.install}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-ink-2 underline"
+                className="text-secondary underline"
               >
                 Install it on more
               </a>
@@ -190,7 +199,7 @@ function Body({ owner }: { owner: string }) {
             </>
           )}
         </p>
-      )}
-    </YouSpace>
+      }
+    />
   );
 }

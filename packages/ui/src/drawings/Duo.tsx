@@ -148,26 +148,37 @@ export function PeopleCircles({
   people,
   peers,
   height = 168,
+  trim = false,
   label,
   width: fallback = 412,
 }: {
   people: readonly CirclePerson[];
   /** The commits of every side's people, so that all are drawn to one scale. */
   peers: readonly (readonly number[])[];
+  /** The box the scale is set by. */
   height?: number;
+  /** Makes the drawing only as high as its circles. */
+  trim?: boolean;
   label: string;
   width?: number;
 }) {
   const [box, width] = useWidth(fallback);
-  const circles = useMemo(() => {
+  const { circles, drawn } = useMemo(() => {
     const unit = Math.min(
       ...peers.filter((p) => p.length).map((p) => circleUnit(p, { width, height })),
     );
-    return packCircles(
+    const packed = packCircles(
       people.map((p) => p.commits),
       { width, height, unit: Number.isFinite(unit) ? unit : 1, all: true },
     );
-  }, [people, peers, width, height]);
+    if (!trim || !packed.length) return { circles: packed, drawn: height };
+    const top = Math.min(...packed.map((c) => c.y - c.r));
+    const bottom = Math.max(...packed.map((c) => c.y + c.r));
+    return {
+      circles: packed.map((c) => ({ ...c, y: c.y - top + 2 })),
+      drawn: Math.ceil(bottom - top) + 4,
+    };
+  }, [people, peers, width, height, trim]);
   const pointer = usePointer<number>({
     hit: (x, y) => circles.findIndex((c) => Math.hypot(c.x - x, c.y - y) <= c.r + 1),
     step: (current, key) => stepped(current, key, circles.length),
@@ -190,7 +201,7 @@ export function PeopleCircles({
       box={box}
       label={label}
       width={width}
-      height={height}
+      height={drawn}
       pointer={pointer}
       tip={tip}
       table={
@@ -233,6 +244,25 @@ export function PeopleCircles({
   );
 }
 
+type Isle = ReturnType<typeof layoutIsle>;
+
+function trimmed(whole: Isle): { shape: Isle; drawn: number } {
+  const ys = [...whole.flat, ...whole.side, ...whole.top].map(([, y]) => y);
+  const off = Math.min(...ys) - 6;
+  const move = (points: Isle["flat"]) => points.map(([x, y]) => [x, y - off] as const);
+  return {
+    shape: {
+      flat: move(whole.flat),
+      side: move(whole.side),
+      top: move(whole.top),
+      middle: move(whole.middle),
+      core: move(whole.core),
+      centre: [whole.centre[0], whole.centre[1] - off],
+    },
+    drawn: Math.ceil(Math.max(...ys) - off) + 6,
+  };
+}
+
 /** The code as a piece of land, as large as its lines; the part nobody Active looks after lies flat and grey. */
 export function CodeIsle({
   lines,
@@ -241,6 +271,7 @@ export function CodeIsle({
   peers,
   lean = 0.5,
   height = 184,
+  trim = false,
   label,
   width: fallback = 412,
 }: {
@@ -252,15 +283,19 @@ export function CodeIsle({
   peers: readonly { lines: number; seed: number }[];
   /** Where the middle stands, as a share of the width. */
   lean?: number;
+  /** The box the scale is set by. */
   height?: number;
+  /** Makes the drawing only as high as its land. */
+  trim?: boolean;
   label: string;
   width?: number;
 }) {
   const [box, width] = useWidth(fallback);
-  const shape = useMemo(() => {
+  const { shape, drawn } = useMemo(() => {
     const unit = Math.min(...peers.map((p) => isleUnit(p.lines, { width, height, seed: p.seed })));
-    return layoutIsle(lines, unowned, { width, height, unit, seed, cx: width * lean });
-  }, [lines, unowned, seed, peers, lean, width, height]);
+    const whole = layoutIsle(lines, unowned, { width, height, unit, seed, cx: width * lean });
+    return trim ? trimmed(whole) : { shape: whole, drawn: height };
+  }, [lines, unowned, seed, peers, lean, width, height, trim]);
   const parts = [
     ...(shape.top.length ? (["held"] as const) : []),
     ...(shape.flat.length ? (["flat"] as const) : []),
@@ -296,7 +331,7 @@ export function CodeIsle({
       box={box}
       label={label}
       width={width}
-      height={height}
+      height={drawn}
       pointer={pointer}
       tip={tip}
       table={

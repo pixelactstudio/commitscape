@@ -24,8 +24,8 @@ import { getMyChoices, getStandings } from "#/functions/standings";
 import { getCardGallery } from "#/functions/cards";
 import { getSharedWork, getWork, getWorkMore } from "#/functions/work";
 import { getVersus, getVersusFull } from "#/functions/versus";
-import { getCompare, getComparison } from "#/functions/compare";
-import { getMyOrgs, getOrg, getProjects, getProjectUse } from "#/functions/org";
+import { getComparison } from "#/functions/compare";
+import { getMyOrgs, getProjects, getProjectUse } from "#/functions/org";
 import { getReported } from "#/functions/reported";
 import {
   getDayCommits,
@@ -225,26 +225,10 @@ export const allowanceQuery = () =>
     refetchInterval: 20_000,
   });
 
-export const compareQuery = (repos: string[]) =>
-  queryOptions({
-    queryKey: ["compare", ...repos.map((r) => r.toLowerCase())],
-    queryFn: () => getCompare({ data: { repos } }),
-    staleTime: 30_000,
-    refetchInterval: (q) => (q.state.data?.some((l) => running(l)) ? 2000 : false),
-  });
-
 export const reportedQuery = (repos: readonly string[]) =>
   queryOptions({
     queryKey: ["reported", ...repos.map((r) => r.toLowerCase())],
     queryFn: () => getReported({ data: { repos: [...repos] } }),
-    staleTime: 5 * 60_000,
-    refetchOnWindowFocus: false,
-  });
-
-export const orgQuery = (owner: string) =>
-  queryOptions({
-    queryKey: ["org", owner.toLowerCase()],
-    queryFn: () => getOrg({ data: { owner } }),
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false,
   });

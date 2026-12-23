@@ -9,12 +9,10 @@ export const NEWER_SITE = "This link needs a newer commitscape Site";
 
 /** What an unlocked share upload shows, by its kind: a Report through `report`, the other kinds on their own, and a note for a kind this Site does not know. */
 export function SharedBundle({
-  id,
   shared,
   report,
   actions,
 }: {
-  id: string;
   shared: Shared;
   report: (report: Report) => ReactNode;
   actions?: ReactNode;
@@ -23,7 +21,7 @@ export function SharedBundle({
     case "report":
       return report(shared.report);
     case "compare":
-      return <SharedCompare id={id} reports={shared.reports} actions={actions} />;
+      return <SharedCompare reports={shared.reports} actions={actions} />;
     case "org":
       return <SharedOrg org={shared.org} actions={actions} />;
     default:

@@ -173,26 +173,13 @@ export { codeLink, codePath } from "./code/address";
 export { readText } from "./code/data";
 export { plainMarkdown } from "./code/markdown";
 export { highlight, slotClass, syntaxSheet, type Marked } from "./git/highlight";
-export { CompareView } from "./compare/CompareView";
 export {
-  ASKING,
-  COMPARED,
-  compareEntries,
-  NOT_ASKED,
-  NOT_HELD,
-  READING,
-  type CompareEntry,
-} from "./compare/model";
-export type { CompareSpan } from "./compare/CompareView";
+  CompareLoading,
+  CompareStart,
+  CompareView,
+  type CompareViewProps,
+} from "./compare/CompareView";
+export { sideOfReport, sidesOf, type Side } from "./compare/model";
 export { ReportHrefContext, type ReportHref, type UseReportHref } from "./deps/links";
-export { OrgSkeleton, OrgView, type OrgExtras, type OrgSpan } from "./org/OrgView";
-export {
-  DEFAULT_ORDER,
-  orderOf,
-  orgStatusOf,
-  searchOf,
-  type OrgOrder,
-  type OrgShow,
-  type OrgSort,
-} from "./org/model";
-export { whoWorksWhere, type Matrix } from "./org/matrix";
+export { OrgLoading, OrgView, type OrgViewProps } from "./org/OrgView";
+export { orgOfBundle, orgOfProjects, type OrgData, type OrgProject } from "./org/model";

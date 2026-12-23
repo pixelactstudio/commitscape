@@ -26,6 +26,7 @@ export function YouSpace({
   actions,
   children,
   organisation,
+  crumb,
   wide = false,
 }: {
   title: ReactNode;
@@ -33,6 +34,7 @@ export function YouSpace({
   actions?: ReactNode;
   children: ReactNode;
   organisation?: string;
+  crumb?: { page: string; href: string };
   wide?: boolean;
 }) {
   const { user } = useRouteContext({ from: "__root__" });
@@ -107,6 +109,7 @@ export function YouSpace({
     <Frame nav={nav}>
       <PageBar
         title={title}
+        crumb={crumb}
         actions={
           (window || actions) && (
             <>

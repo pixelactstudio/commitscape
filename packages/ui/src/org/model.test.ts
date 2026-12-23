@@ -1,62 +1,97 @@
 import { expect, test } from "vite-plus/test";
 import type { Org } from "@commitscape/data";
 import fixture from "./fixtures/org.json";
-import { orderOf, orgCounts, orgRows, orgStatusOf, searchOf, statusCounts } from "./model";
+import {
+  decideWords,
+  grouping,
+  headline,
+  oneNote,
+  orgOfBundle,
+  question,
+  since,
+  type OrgProject,
+} from "./model";
 
-const org = fixture.org as Org;
+const data = orgOfBundle(fixture.org as Org);
+const DAY = 86_400;
 
-const names = (order: Parameters<typeof orgRows>[1]) => orgRows(org, order).map((r) => r.name);
+const project = (name: string, keepers: string[] | null, rest: Partial<OrgProject> = {}) =>
+  ({
+    id: `acme/${name}`,
+    owner: "acme",
+    name,
+    href: null,
+    private: false,
+    archived: false,
+    says: null,
+    lines: 1_000,
+    commits: 0,
+    lastCommit: null,
+    weeks: [],
+    keepers: keepers && keepers.map((k) => ({ name: k, login: null })),
+    ask: null,
+    reading: false,
+    ...rest,
+  }) satisfies OrgProject;
 
-test("a row's Status is Archived over its history's, and Not read without Vitals", () => {
-  expect(org.rows.map(orgStatusOf)).toEqual(["active", "quiet", "archived", "active", "unread"]);
-  expect(orgCounts(org)).toEqual({ all: 5, active: 2, quiet: 1, other: 2 });
-  expect(statusCounts(org)).toEqual({ active: 2, quiet: 1, abandoned: 0, archived: 1, unread: 1 });
+test("each project of a bundle is in the group its people put it in", () => {
+  const groups = grouping(data.projects);
+  expect(Object.fromEntries(Object.entries(groups).map(([k, v]) => [k, v.map((p) => p.name)])))
+    .toEqual({
+      nobody: ["fuel"],
+      one: ["boosters"],
+      several: ["rockets"],
+      unread: ["vault"],
+      archived: ["engines"],
+    });
+  expect(headline("acme", groups)).toBe("Nobody looks after 1 of acme’s 3 projects");
 });
 
-test("rows sort by a column with unread ones last either way, and filter by Status", () => {
-  expect(names({ show: "all", sort: "commits", down: true })).toEqual([
-    "rockets",
-    "boosters",
-    "engines",
-    "fuel",
-    "vault",
-  ]);
-  expect(names({ show: "all", sort: "commits", down: false })).toEqual([
-    "engines",
-    "fuel",
-    "boosters",
-    "rockets",
-    "vault",
-  ]);
-  expect(names({ show: "all", sort: "name", down: false })).toEqual([
-    "boosters",
-    "engines",
-    "fuel",
-    "rockets",
-    "vault",
-  ]);
-  expect(names({ show: "all", sort: "last", down: true })).toEqual([
-    "rockets",
-    "vault",
-    "boosters",
-    "fuel",
-    "engines",
-  ]);
-  expect(names({ show: "active", sort: "status", down: true })).toEqual(["boosters", "rockets"]);
-  expect(names({ show: "other", sort: "name", down: false })).toEqual(["engines", "vault"]);
+test("the headline says when somebody looks after all", () => {
+  expect(headline("acme", grouping([project("a", ["Ada"]), project("b", ["Ada", "Bo"])]))).toBe(
+    "Somebody looks after all 2 of acme’s projects",
+  );
+  expect(headline("acme", grouping([project("a", null)]))).toBe(
+    "None of acme’s projects is read yet",
+  );
 });
 
-test("the address keeps only what differs from the default order", () => {
-  expect(searchOf(orderOf({}))).toEqual({ show: undefined, sort: undefined, dir: undefined });
-  expect(orderOf({ sort: "name" })).toEqual({ show: "all", sort: "name", down: false });
-  expect(orderOf(searchOf({ show: "other", sort: "bus", down: false }))).toEqual({
-    show: "other",
-    sort: "bus",
-    down: false,
+test("a person who holds several of the lone projects is named", () => {
+  expect(
+    oneNote([
+      project("a", ["Riley Brooks"]),
+      project("b", ["Riley Brooks"]),
+      project("c", ["Sam Okafor"]),
+    ]),
+  ).toBe("Nobody else has worked there in 90 days. Two of them are Riley’s.");
+});
+
+test("a project to decide on says its last change and who uses it", () => {
+  const at = Date.UTC(2026, 11, 10) / 1000;
+  const legacy = project("legacy", [], {
+    lastCommit: Date.UTC(2024, 10, 5) / 1000,
+    ask: { name: "Jordan Ellis", login: "jordan", why: "wrote_most" },
   });
-  expect(orderOf({ show: "nonsense", sort: "nope", dir: "sideways" })).toEqual({
-    show: "all",
-    sort: "commits",
-    down: true,
-  });
+  const use = { usedBy: { "acme/legacy": ["a", "b", "c"] }, advisories: {}, read: 4, of: 4 };
+  expect(decideWords(legacy, at, use)).toBe(
+    "No change since November 2024. Three of your other projects still use it, so it cannot simply go.",
+  );
+  expect(decideWords(legacy, at, { ...use, usedBy: {}, read: 3 })).toBe(
+    "No change since November 2024.",
+  );
+  expect(
+    decideWords({ ...legacy, commits: 3, lastCommit: Date.UTC(2026, 3, 2) / 1000 }, at, null),
+  ).toBe("Three changes in 12 months, the last in April.");
+  expect(question(legacy)).toContain("Hi Jordan, nobody has changed acme/legacy");
+});
+
+test("how long ago is said in days, weeks, months and years", () => {
+  expect([0, 1, 6, 21, 120, 800].map((d) => since(1_000 * DAY, (1_000 - d) * DAY))).toEqual([
+    "Today",
+    "Yesterday",
+    "6 days ago",
+    "3 weeks ago",
+    "4 months ago",
+    "2 years ago",
+  ]);
 });
