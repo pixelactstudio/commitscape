@@ -35,13 +35,23 @@ export function PageBar({
             </span>
           </>
         )}
-        <h1 ref={headingRef} tabIndex={-1} className="truncate type-body-14-medium text-primary outline-none">
+        <h1
+          ref={headingRef}
+          tabIndex={-1}
+          className="truncate type-body-14-medium text-primary outline-none"
+        >
           {title}
         </h1>
       </div>
-      {tabs && <nav aria-label="Views" className="flex min-w-0 items-center gap-4 overflow-x-auto">{tabs}</nav>}
+      {tabs && (
+        <nav aria-label="Views" className="flex min-w-0 items-center gap-4 overflow-x-auto">
+          {tabs}
+        </nav>
+      )}
       {actions && (
-        <div className="ml-auto flex min-h-13 flex-wrap items-center justify-end gap-2 py-1.5">{actions}</div>
+        <div className="ml-auto flex min-h-13 flex-wrap items-center justify-end gap-2 py-1.5">
+          {actions}
+        </div>
       )}
     </header>
   );

@@ -35,7 +35,11 @@ import { Pane, SideColumn } from "./Panes";
 const weeks = TOTAL.slice(-52);
 const noop = () => {};
 
-const entry = (label: string, icon: FrameNav["groups"][number]["items"][number]["icon"], count?: number) => ({
+const entry = (
+  label: string,
+  icon: FrameNav["groups"][number]["items"][number]["icon"],
+  count?: number,
+) => ({
   id: label,
   label,
   icon,
@@ -136,7 +140,15 @@ const base: FrameNav = {
 const organisation: FrameNav = {
   ...base,
   groups: current(
-    [{ items: [entry("Overview", Map01), entry("Repositories", Grid01, 18), entry("People", Users01)] }],
+    [
+      {
+        items: [
+          entry("Overview", Map01),
+          entry("Repositories", Grid01, 18),
+          entry("People", Users01),
+        ],
+      },
+    ],
     "Overview",
   ),
   switcher: { kind: "organisation", name: "Northwind", choices: [] },
@@ -181,7 +193,10 @@ const page = (
     <SideColumn
       aside={
         <Pane>
-          <PaneHeader title="Three people made 82% of the commits" note="Commits in 12 months, by person." />
+          <PaneHeader
+            title="Three people made 82% of the commits"
+            note="Commits in 12 months, by person."
+          />
           <div className="h-48 rounded-md bg-data-track" />
         </Pane>
       }

@@ -222,9 +222,7 @@ function Shell({
       {...windowOfPage({ history, anchor: meta.anchor, windows: meta.windows, span, route })}
       value={ranged ? null : span}
       onSpan={setWindow}
-      onRange={
-        ranges ? (from, to) => go({ from, to, window: undefined }) : undefined
-      }
+      onRange={ranges ? (from, to) => go({ from, to, window: undefined }) : undefined}
     />
   ) : undefined;
 
@@ -330,7 +328,9 @@ function historyOf(overview: Overview | undefined): History | null {
 }
 
 const between = ({ firstDay, days }: History, from: number, to: number) =>
-  days.slice(Math.max(0, from - firstDay), Math.max(0, to - firstDay + 1)).reduce((a, b) => a + b, 0);
+  days
+    .slice(Math.max(0, from - firstDay), Math.max(0, to - firstDay + 1))
+    .reduce((a, b) => a + b, 0);
 
 function weeksOf(history: History, anchor: number): number[] {
   const last = Math.floor(anchor / DAY);
@@ -365,8 +365,7 @@ function windowOfPage({
   const to = ranged ? (route.to ?? last) : last;
   return {
     label: ranged ? "Your dates" : (WINDOW_BUTTONS[span] ?? span),
-    since:
-      from === null ? undefined : ranged ? `${day(from)} to ${day(to)}` : `since ${day(from)}`,
+    since: from === null ? undefined : ranged ? `${day(from)} to ${day(to)}` : `since ${day(from)}`,
     range: from === null ? null : { from, to },
     history,
     spans: windows.map((w) => ({
@@ -394,7 +393,10 @@ const SCREEN_ICONS: Record<Screen, Icon> = {
   vitals: ActivityHeart,
 };
 
-function readOf(build: BuildState | null | undefined, head: string | null | undefined): ReadModel | null {
+function readOf(
+  build: BuildState | null | undefined,
+  head: string | null | undefined,
+): ReadModel | null {
   if (!build) return null;
   const again = build.onRebuild
     ? { label: "Read again", onClick: build.onRebuild, busy: build.rebuilding }
@@ -482,7 +484,11 @@ export function Workspace({
           )
         }
       />
-      <div className={wide ? "flex w-full flex-1 flex-col" : "mx-auto flex w-full max-w-sheet flex-1 flex-col"}>
+      <div
+        className={
+          wide ? "flex w-full flex-1 flex-col" : "mx-auto flex w-full max-w-sheet flex-1 flex-col"
+        }
+      >
         {children}
       </div>
     </Frame>

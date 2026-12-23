@@ -29,13 +29,18 @@ export function Sidebar({ nav, className }: { nav: FrameNav; className?: string 
       <div className="flex flex-col gap-0.5">
         <Pressable
           href={nav.home}
-          className={cx("flex h-10 items-center gap-2.5 rounded-md px-2 type-heading-16 text-primary no-underline", ringInside)}
+          className={cx(
+            "flex h-10 items-center gap-2.5 rounded-md px-2 type-heading-16 text-primary no-underline",
+            ringInside,
+          )}
         >
           <Logo size={22} />
           commitscape
         </Pressable>
         {nav.visitor && <WhatIsThis href={nav.visitor.whatIsThis} />}
-        {nav.onSearch && <SidebarItem icon={SearchMd} label="Search" shortcut="/" onClick={nav.onSearch} />}
+        {nav.onSearch && (
+          <SidebarItem icon={SearchMd} label="Search" shortcut="/" onClick={nav.onSearch} />
+        )}
         {nav.top?.map(item)}
       </div>
       {nav.switcher && <RepositorySwitcher model={nav.switcher} />}
@@ -43,7 +48,9 @@ export function Sidebar({ nav, className }: { nav: FrameNav; className?: string 
         {nav.groups.map((group, i) => (
           <div key={group.label ?? i} className="flex flex-col gap-0.5">
             {group.label && (
-              <span className="flex h-6.5 shrink-0 items-end px-2 type-small-13 text-tertiary">{group.label}</span>
+              <span className="flex h-6.5 shrink-0 items-end px-2 type-small-13 text-tertiary">
+                {group.label}
+              </span>
             )}
             {group.items.map(item)}
           </div>
@@ -54,7 +61,10 @@ export function Sidebar({ nav, className }: { nav: FrameNav; className?: string 
         {nav.read && <ReadState read={nav.read} />}
         {nav.account && <AccountRow account={nav.account} />}
         {nav.visitor && (
-          <ReasonToSignIn repository={nav.visitor.repository ?? "a repository"} onSignIn={nav.visitor.onSignIn} />
+          <ReasonToSignIn
+            repository={nav.visitor.repository ?? "a repository"}
+            onSignIn={nav.visitor.onSignIn}
+          />
         )}
       </div>
     </aside>
