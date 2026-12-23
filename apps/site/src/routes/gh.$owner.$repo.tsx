@@ -1,9 +1,9 @@
 import { Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate, useRouteContext } from "@tanstack/react-router";
-import { Share } from "lucide-react";
-import { Button as SheetButton, GitHubMark, RuleH } from "@commitscape/ui/sheet";
+import { Button as SheetButton, GitHubMark } from "@commitscape/ui/sheet";
 import { Button } from "@commitscape/ui/ds";
+import { BuildBar } from "@commitscape/ui/arriving";
 import {
   FAILURE_WORDS,
   OVERVIEW_TOP,
@@ -67,8 +67,8 @@ import { PullConversation } from "#/components/PullConversation";
 import { siteSource } from "#/lib/source";
 import { signIn } from "#/lib/auth-client";
 import { useRemember } from "#/lib/recent";
-import { Building, BuildSteps } from "#/components/Building";
-import { leftWords } from "#/lib/build";
+import { Building } from "#/components/Building";
+import { leftOf } from "#/lib/build";
 import { Missing } from "#/components/Missing";
 import { ShareCopy } from "#/components/ShareCopy";
 import { ShareButton } from "#/components/ShareDialog";
@@ -287,15 +287,14 @@ function buildOf(
   if (busy && lookup.build) {
     const queued = lookup.build.state === "queued";
     const doing = STEP_WORDS[queued ? "queued" : (lookup.build.step ?? "reading")];
-    const left =
-      progress && !queued && progress.left !== null
-        ? `${leftWords(progress.left)[0]?.toUpperCase()}${leftWords(progress.left).slice(1)} left`
-        : doing;
+    const left = leftOf(progress);
     return {
       state: queued ? "queued" : "running",
-      title: lookup.report ? "Building a newer Report" : "First Build",
+      title: lookup.report ? "Building a newer Report" : "Being read",
       progress: queued ? 0 : (progress?.percent ?? null),
-      detail: [left, lookup.facts?.defaultBranch].filter(Boolean).join(" · "),
+      detail: lookup.report
+        ? [left ? `${left} left` : doing, lookup.facts?.defaultBranch].filter(Boolean).join(" · ")
+        : undefined,
     };
   }
   if (lookup.build?.state === "failed" && !lookup.report)
@@ -400,13 +399,10 @@ function Repository() {
     );
   return (
     <Workspace
-      slots={
-        busy
-          ? { ...slots, actions: <BuildingActions owner={lookup.owner} repo={lookup.name} /> }
-          : slots
-      }
+      slots={{ ...slots, actions: undefined }}
       route={where}
       screens={screensOf(true)}
+      weeks={null}
     >
       <ScreenColumn>
         <Building
@@ -425,29 +421,9 @@ function Repository() {
   );
 }
 
-/** Above the Overview of a first Build's Report that is still counting its lines: the Build step by step, as the screen's first section. */
+/** Above the Overview of a first Build's Report that is still counting its lines: the Build step by step. */
 function FirstBuild({ progress }: { progress: BuildProgress | null | undefined }) {
-  return (
-    <div className="flex flex-col gap-7 pt-7">
-      <BuildSteps progress={progress ?? undefined} />
-      <div className="-mx-4 sm:-mx-sheet-pad">
-        <RuleH />
-      </div>
-    </div>
-  );
-}
-
-function BuildingActions({ owner, repo }: { owner: string; repo: string }) {
-  return (
-    <>
-      <GitHubButton owner={owner} repo={repo} />
-      <span title="Share, after the Build" className="inline-flex">
-        <SheetButton variant="secondary" icon={Share} disabled>
-          Share
-        </SheetButton>
-      </span>
-    </>
-  );
+  return <BuildBar progress={progress} left={leftOf(progress)} />;
 }
 
 function ReportSkeleton({
