@@ -20,9 +20,12 @@ export function appJwt(app: GitHubApp, now = Math.floor(Date.now() / 1000)): str
   return jwt;
 }
 
+const APP_TIMEOUT = 15_000;
+
 function asApp(app: GitHubApp, path: string, init: RequestInit = {}): Promise<Response> {
   return fetch(`${app.api.replace(/\/$/, "")}${path}`, {
     ...init,
+    signal: AbortSignal.timeout(APP_TIMEOUT),
     headers: {
       authorization: `Bearer ${appJwt(app)}`,
       accept: "application/vnd.github+json",
@@ -44,19 +47,28 @@ export async function installationOf(
   return ((await answer.json()) as { id?: number }).id ?? null;
 }
 
-/** The GitHub App installation on an organisation's or a person's account, if any, and whether it covers every repository or only chosen ones. */
+/** The GitHub App installation on an organisation's or a person's account, if any, and whether it covers every repository or only chosen ones. Null when GitHub says there is none; it throws when GitHub could not be asked, so an answer that is not known is not taken for none. */
 export async function installationOfAccount(
   app: GitHubApp | null,
   owner: string,
 ): Promise<{ id: number; covers: "all" | "selected" } | null> {
   if (!app?.appId || !app.privateKey) return null;
+  let unknown = false;
   for (const path of [`/orgs/${owner}/installation`, `/users/${owner}/installation`]) {
     const answer = await asApp(app, path).catch(() => null);
-    if (!answer?.ok) continue;
+    if (!answer) {
+      unknown = true;
+      continue;
+    }
+    if (!answer.ok) {
+      if (answer.status !== 404) unknown = true;
+      continue;
+    }
     const found = (await answer.json()) as { id?: number; repository_selection?: string };
     if (found.id)
       return { id: found.id, covers: found.repository_selection === "selected" ? "selected" : "all" };
   }
+  if (unknown) throw new Error("GitHub could not say where the App is installed.");
   return null;
 }
 

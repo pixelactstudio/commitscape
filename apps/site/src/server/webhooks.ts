@@ -20,6 +20,7 @@ import {
   type Queue,
   type Storage,
 } from "@commitscape/server";
+import { forgetInstallations } from "./org-access";
 
 const { account, builds, lentTokens, pullRequests, pullReviews, repoEvents, repositories, user } =
   schema;
@@ -410,11 +411,13 @@ export async function onWebhook(
     return { ...handled, kept: ids.length > 0 };
   }
   const installation = event.installation?.id;
-  if (installation && (kind === "installation" || kind === "installation_repositories"))
+  if (installation && (kind === "installation" || kind === "installation_repositories")) {
+    forgetInstallations();
     return {
       ...handled,
       removed: await onInstallation(db, deps.storage, kind, event, installation),
     };
+  }
   const named = idOf(event.repository);
   if (!named) return handled;
   let [row] = await db.select().from(repositories).where(eq(repositories.id, named));

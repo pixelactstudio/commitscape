@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { schema } from "@commitscape/server";
 import { testDeps } from "#/test/deps";
 import { accessOf, forgetInstallations, readingOf } from "./org-access";
+import { onWebhook } from "./webhooks";
 
 const { builds, repositories } = schema;
 
@@ -97,12 +98,16 @@ test("where the App is not installed it gives the way to install it, coming back
   expect(found.connected.size).toBe(0);
 });
 
-test("an App installed on every repository reads every private one, and an install is seen at once", async () => {
+test("an App installed on every repository reads every private one, once its installation is looked for again", async () => {
   const deps = await setUp();
   app({});
   const before = await accessOf(deps, as, "acme", "organization", ["acme/vault"], "x", "/org/acme");
   expect(before.app?.installed).toBe(false);
-  app({ "/orgs/acme/installation": { id: 9, repository_selection: "all" } });
+  const asked = app({ "/orgs/acme/installation": { id: 9, repository_selection: "all" } });
+  const still = await accessOf(deps, as, "acme", "organization", ["acme/vault"], "x", "/org/acme");
+  expect(still.app?.installed).toBe(false);
+  expect(asked).toEqual([]);
+  forgetInstallations();
   const after = await accessOf(deps, as, "acme", "organization", ["acme/vault"], "x", "/org/acme");
   expect(after.app).toMatchObject({
     installed: true,
@@ -110,6 +115,32 @@ test("an App installed on every repository reads every private one, and an insta
     manage: "https://github.com/organizations/acme/settings/installations/9",
   });
   expect([...after.connected]).toEqual(["acme/vault"]);
+});
+
+test("a webhook about an installation makes the next look find the installation as it is now", async () => {
+  const deps = await setUp();
+  app({});
+  await accessOf(deps, as, "acme", "organization", ["acme/vault"], "x", "/org/acme");
+  app({ "/orgs/acme/installation": { id: 9, repository_selection: "all" } });
+  await onWebhook(deps, "installation", { action: "created", installation: { id: 9 } });
+  const after = await accessOf(deps, as, "acme", "organization", ["acme/vault"], "x", "/org/acme");
+  expect(after.app?.installed).toBe(true);
+});
+
+test("an answer GitHub did not give is not kept as no installation, and the App is asked with a time limit", async () => {
+  const deps = await setUp();
+  const signals: (AbortSignal | null | undefined)[] = [];
+  vi.stubGlobal("fetch", async (_input: string | URL | Request, init?: RequestInit) => {
+    signals.push(init?.signal);
+    return Response.json({}, { status: 502 });
+  });
+  const down = await accessOf(deps, as, "acme", "organization", ["acme/vault"], "x", "/org/acme");
+  expect(down.app?.installed).toBe(false);
+  expect(signals.length).toBeGreaterThan(0);
+  expect(signals.every((s) => s instanceof AbortSignal)).toBe(true);
+  app({ "/orgs/acme/installation": { id: 9, repository_selection: "all" } });
+  const back = await accessOf(deps, as, "acme", "organization", ["acme/vault"], "x", "/org/acme");
+  expect(back.app?.installed).toBe(true);
 });
 
 test("an App installed on chosen repositories reads only those, by the list the reader's own token shows", async () => {

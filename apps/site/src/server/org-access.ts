@@ -10,7 +10,7 @@ const { builds, repositories } = schema;
 
 const PAGES = 10;
 const REPOSITORIES_TTL = 60;
-const INSTALLATION_FOR = 30;
+const INSTALLATION_FOR = 180;
 
 type Installation = Awaited<ReturnType<typeof installationOfAccount>>;
 
@@ -20,15 +20,18 @@ async function installationOnce(deps: Deps, owner: string): Promise<Installation
   const key = owner.toLowerCase();
   const known = kept.get(key);
   if (known && known.until > now()) return known.found;
-  const found = await installationOfAccount(deps.app, owner).catch(() => null);
-  if (found) {
-    if (kept.size > 500) kept.clear();
-    kept.set(key, { until: now() + INSTALLATION_FOR, found });
+  let found: Installation;
+  try {
+    found = await installationOfAccount(deps.app, owner);
+  } catch {
+    return null;
   }
+  if (kept.size > 500) kept.clear();
+  kept.set(key, { until: now() + INSTALLATION_FOR, found });
   return found;
 }
 
-/** Forgets which accounts the GitHub App was last found installed on; one it was not found on is asked again every time, so an install is seen at once. */
+/** Forgets where the GitHub App was last found installed or not installed, so a change is seen at once; otherwise each answer is kept for three minutes. */
 export function forgetInstallations(): void {
   kept.clear();
 }
