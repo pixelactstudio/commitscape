@@ -484,7 +484,10 @@ function List({
           </ul>
           {!all && !filtered(filter) && counts.watch > 0 && (
             <Watch
-              watching={ranked(deps.packages.filter((d) => needOf(d) === "watch")).slice(0, WATCH_ON_PHONE)}
+              watching={ranked(deps.packages.filter((d) => needOf(d) === "watch")).slice(
+                0,
+                WATCH_ON_PHONE,
+              )}
               reportHref={reportHref}
             />
           )}

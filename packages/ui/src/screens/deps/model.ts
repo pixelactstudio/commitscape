@@ -294,7 +294,11 @@ export function lead(
           title: "Your one package is on its latest version",
           note: `${from} A step down is one kind of version further behind.`,
         }
-      : { title: `All ${grouped(t.total)} packages are on their latest version`, note: from, brief };
+      : {
+          title: `All ${grouped(t.total)} packages are on their latest version`,
+          note: from,
+          brief,
+        };
   if (need === 0)
     return {
       title:

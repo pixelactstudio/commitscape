@@ -291,7 +291,13 @@ function SignsPane({ signs, trend }: VitalsViewProps) {
             <VitalSigns label={title} start={start} signs={drawn} yearAgo={data!.before} />
           </div>
           <div className="sm:hidden">
-            <VitalSigns label={title} start={start} signs={phone} yearAgo={data!.before} width={358} />
+            <VitalSigns
+              label={title}
+              start={start}
+              signs={phone}
+              yearAgo={data!.before}
+              width={358}
+            />
           </div>
         </>
       ) : (
