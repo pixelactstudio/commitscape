@@ -48,7 +48,16 @@ test("the button that opens more says how many are left", () => {
 
 test("each day is its heading, its first commits and a button for the rest", () => {
   const flat = flatten([day(10, 2), day(9, 264)], none);
-  expect(flat.map((f) => f.kind)).toEqual(["day", "row", "row", "day", "row", "row", "row", "more"]);
+  expect(flat.map((f) => f.kind)).toEqual([
+    "day",
+    "row",
+    "row",
+    "day",
+    "row",
+    "row",
+    "row",
+    "more",
+  ]);
   const more = flat.at(-1);
   expect(more).toMatchObject({ kind: "more", day: 9, left: 261, step: DAY_STEP });
 });

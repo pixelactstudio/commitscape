@@ -174,15 +174,11 @@ export function Hills({
     [ranked, width, from, to, amp, rowMin, rowAmp, by, labelWidth, valueWidth, monthly],
   );
   const n = target.rows.length;
-  const moving = useTween(
-    [from, to, ...target.scales, ...target.rows.map((r) => r.base)],
-    box,
-  );
+  const moving = useTween([from, to, ...target.scales, ...target.rows.map((r) => r.base)], box);
   const [tFrom = from, tTo = to] = moving;
   const tScales = moving.slice(2, 2 + n);
   const tBases = moving.slice(2 + n);
-  const settled =
-    tFrom === from && tTo === to && tScales.every((v, i) => v === target.scales[i]);
+  const settled = tFrom === from && tTo === to && tScales.every((v, i) => v === target.scales[i]);
   const flowing = settled ? target.rows.map((r) => r.base) : tBases;
   const k = fill && given > extra ? stretchFactor(flowing, given - extra) : 1;
   const layout =
@@ -433,7 +429,11 @@ export function Hills({
   );
   if (!fill) return drawing;
   return (
-    <div ref={room} className="relative flex-1" style={{ minHeight: (target.rows.at(-1)?.base ?? 0) + 10 + extra }}>
+    <div
+      ref={room}
+      className="relative flex-1"
+      style={{ minHeight: (target.rows.at(-1)?.base ?? 0) + 10 + extra }}
+    >
       <div className="absolute inset-0">{drawing}</div>
     </div>
   );

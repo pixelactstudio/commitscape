@@ -20,7 +20,14 @@ import type { Shown, Under } from "../terrain/land";
 import type { Mark } from "../terrain/lettering";
 import { lookOf, reader, SEA } from "../terrain/look";
 import { flatOf, shownOf, type ColumnLook } from "./paint";
-import { planOf, stepTo, type Plan, type SceneColumn, type SceneIsland, type Towards } from "./plan";
+import {
+  planOf,
+  stepTo,
+  type Plan,
+  type SceneColumn,
+  type SceneIsland,
+  type Towards,
+} from "./plan";
 import type { SmallLand } from "./studio";
 import { coastPath, stageOf } from "./view";
 
@@ -96,8 +103,7 @@ const savesData = (): boolean =>
   window.matchMedia("(prefers-reduced-data: reduce)").matches;
 
 /** The width a land is laid out for: one of a few, so that it is laid anew only on another kind of screen. */
-const roomOf = (width: number) =>
-  width > 0 ? ROOMS.find(([below]) => width < below)![1] : USUAL;
+const roomOf = (width: number) => (width > 0 ? ROOMS.find(([below]) => width < below)![1] : USUAL);
 
 const sameShown = (a: Shown, b: Shown) =>
   a.height.every((v, i) => v === b.height[i]) && a.colour.every((v, i) => v === b.colour[i]);
@@ -175,15 +181,7 @@ function Coasts({ plan, width, height }: { plan: Plan; width: number; height: nu
 }
 
 /** What is drawn in two dimensions: on paper, where data is spared, and where a browser has no third one. */
-function StillLand({
-  plan,
-  props,
-  width,
-}: {
-  plan: Plan;
-  props: LandSceneProps;
-  width: number;
-}) {
+function StillLand({ plan, props, width }: { plan: Plan; props: LandSceneProps; width: number }) {
   const land = useMemo(() => flatOf(plan), [plan]);
   const { look, name, say, onPick, whole, pins } = props;
   const ranks = useMemo(
@@ -346,8 +344,7 @@ export function LandScene(props: LandSceneProps) {
     if (was?.view !== view || was.plan !== plan) {
       view.lay(plan, shown, !risen.has(id));
       risen.add(id);
-    } else if (!sameShown(was.shown, shown))
-      view.show(shown, was.colours === colours ? TURNS : 0);
+    } else if (!sameShown(was.shown, shown)) view.show(shown, was.colours === colours ? TURNS : 0);
   }, [view, plan, shown, colours, id]);
 
   const point = (u: Under, x: number, y: number, keys = false) => {
@@ -471,10 +468,7 @@ export function LandScene(props: LandSceneProps) {
 
   const said =
     pointed && plan && plan.islands[pointed.island]
-      ? say(
-          pointed.rank < 0 ? null : plan.column[pointed.rank]!,
-          plan.islands[pointed.island]!.at,
-        )
+      ? say(pointed.rank < 0 ? null : plan.column[pointed.rank]!, plan.islands[pointed.island]!.at)
       : null;
   const touch = useMedia("(pointer: coarse)");
   const does =
@@ -567,7 +561,9 @@ function Tip({
         transform: `translate(${left ? "calc(-100% - 14px)" : "14px"}, ${at.y < 130 ? "14px" : "calc(-100% - 10px)"})`,
       }}
     >
-      <span className="type-body-14-medium [overflow-wrap:anywhere] text-primary">{said.title}</span>
+      <span className="type-body-14-medium [overflow-wrap:anywhere] text-primary">
+        {said.title}
+      </span>
       {said.lines.map((l) => (
         <span key={l} className="type-small-13 text-secondary">
           {l}

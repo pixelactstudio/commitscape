@@ -235,11 +235,7 @@ const where: Person = (data, ctx) => {
   draw(
     s,
     HALF,
-    islandsArt(
-      s.p,
-      repositories,
-      little ? { ...HALF, cell: 13, rise: 32 } : { ...HALF, rise: 40 },
-    ),
+    islandsArt(s.p, repositories, little ? { ...HALF, cell: 13, rise: 32 } : { ...HALF, rise: 40 }),
   );
   who(s, { person: data.person }, data.person.name, "12 months", 160);
   const count = data.repositoryCount;
@@ -269,11 +265,7 @@ const languages: Person = (data, ctx, narrow) => {
     height: narrow ? 106 : 120,
     y: narrow ? 84 : 76,
   });
-  draw(
-    s,
-    band(sizeOf("languages", narrow).width, narrow ? 82 : 74, narrow ? 190 : 198),
-    drawn.art,
-  );
+  draw(s, band(sizeOf("languages", narrow).width, narrow ? 82 : 74, narrow ? 190 : 198), drawn.art);
   who(
     s,
     { person: data.person },
@@ -399,11 +391,7 @@ const milestone: Person = (data, ctx, narrow) => {
   const each = count ? Math.max(1, Math.ceil(count / MOST_SEEDS)) : 1;
   const box = squareIn(narrow ? HALF_NARROW : HALF);
   if (count)
-    draw(
-      s,
-      box,
-      seedsArt(s.p, Math.round(count / each), { x: box.x, y: box.y, size: box.width }),
-    );
+    draw(s, box, seedsArt(s.p, Math.round(count / each), { x: box.x, y: box.y, size: box.width }));
   else if (reached) {
     const rings = ringYears(data.days, data.end);
     draw(s, box, ringArt(s.p, rings, box.width, box.x, box.y));

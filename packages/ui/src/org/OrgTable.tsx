@@ -109,8 +109,7 @@ function Action({
   configured: boolean;
   onRead?: (project: OrgProject) => void;
 }) {
-  if (p.href)
-    return <span className="type-small-13 text-tertiary max-sm:type-body-14">Read</span>;
+  if (p.href) return <span className="type-small-13 text-tertiary max-sm:type-body-14">Read</span>;
   if (p.reading)
     return (
       <span className="inline-flex items-center gap-2 type-small-13 text-secondary max-sm:type-body-14">
@@ -159,7 +158,9 @@ function Row({
     >
       <div className="flex min-w-0 flex-col max-lg:col-span-1">
         <span className="flex min-w-0 items-center gap-1.5">
-          {p.private && <Lock01 size={14} className="shrink-0 text-tertiary" aria-label="Private" />}
+          {p.private && (
+            <Lock01 size={14} className="shrink-0 text-tertiary" aria-label="Private" />
+          )}
           {link ? (
             <Stretch href={link} className="min-w-0 truncate type-body-14-medium text-primary">
               {p.name}

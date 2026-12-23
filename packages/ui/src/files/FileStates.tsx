@@ -102,8 +102,7 @@ export function FileHistory(p: FileHistoryProps) {
         <Button onClick={p.failed}>Try again</Button>
       </div>
     );
-  if (!p.commits)
-    return <WaitingPane height={460} rows={10} words="Reading the history" />;
+  if (!p.commits) return <WaitingPane height={460} rows={10} words="Reading the history" />;
   return (
     <section aria-label="History" className="flex min-w-0 flex-col">
       <p className="border-b border-line-default px-6 py-3 type-small-13 text-secondary max-sm:px-4">

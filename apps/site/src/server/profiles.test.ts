@@ -713,7 +713,13 @@ test("a range holding more than 100 pull requests is split in two and both halve
 
 test("a pull request that only carries a branch already merged into another leaves the lines it holds out of the totals", () => {
   const at = Date.parse("2026-10-04T12:00:00Z") / 1000;
-  const pull = (number: number, base: string, head: string, additions: number, from = "a/rocket") => ({
+  const pull = (
+    number: number,
+    base: string,
+    head: string,
+    additions: number,
+    from = "a/rocket",
+  ) => ({
     number,
     title: `Pull ${number}`,
     state: "MERGED",
@@ -732,7 +738,15 @@ test("a pull request that only carries a branch already merged into another leav
     pull(3, "main", "dev", 300),
   ];
   expect([...promotionsAmong(list as never)].map((p) => p.number)).toEqual([3]);
-  const totals = assemble(owner as never, years as never, list as never, [], "public", at, 0).totals;
+  const totals = assemble(
+    owner as never,
+    years as never,
+    list as never,
+    [],
+    "public",
+    at,
+    0,
+  ).totals;
   expect(totals).toMatchObject({ prsMerged: 3, linesAdded: 300, linesRemoved: 2 });
   const kept = assemble(owner as never, years as never, list as never, [], "public", at, 0).prs;
   expect(kept.filter((p) => p.promotion).map((p) => p.number)).toEqual([3]);

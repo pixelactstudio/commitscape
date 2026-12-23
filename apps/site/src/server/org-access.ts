@@ -41,7 +41,9 @@ export type Access = { app: AppState | null; connected: Set<string> };
 export type Reading = { state: "queued" | "running"; step: string | null };
 
 const installUrl = (slug: string | undefined, back: string) =>
-  slug ? `https://github.com/apps/${slug}/installations/new?state=${encodeURIComponent(back)}` : null;
+  slug
+    ? `https://github.com/apps/${slug}/installations/new?state=${encodeURIComponent(back)}`
+    : null;
 
 const manageUrl = (owner: string, kind: AccountKind, id: number) =>
   kind === "organization"

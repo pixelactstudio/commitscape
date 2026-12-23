@@ -184,9 +184,7 @@ export function FilePanel({
       <Head
         where={folder || "/"}
         name={name}
-        sentence={
-          facts.alive ? sentence : "This file was deleted, so it is not on the land."
-        }
+        sentence={facts.alive ? sentence : "This file was deleted, so it is not on the land."}
         onClose={onClose}
         actions={
           <>
@@ -255,7 +253,9 @@ export function FilePanel({
             {facts.coupled.map((c) => (
               <Share key={c.path} path={c.path} share={c.share} onOpen={() => onFile(c.path)} />
             ))}
-            <p className="type-small-13 text-tertiary">The share of its commits that changed the other too.</p>
+            <p className="type-small-13 text-tertiary">
+              The share of its commits that changed the other too.
+            </p>
           </div>
         </section>
       )}

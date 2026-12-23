@@ -148,7 +148,13 @@ const upper = (a: Float64Array, t: number): number => {
   return lo;
 };
 
-type Kept = { id: number; level: Level; start: Uint32Array; files: Int32Array; rankOf: Map<number, number> };
+type Kept = {
+  id: number;
+  level: Level;
+  start: Uint32Array;
+  files: Int32Array;
+  rankOf: Map<number, number>;
+};
 
 /** Answers what the Terrain asks of a repository's history: the land of any folder, what each of its columns has at any time, and what lies in a folder or a file. */
 export class TerrainEngine {
@@ -295,7 +301,8 @@ export class TerrainEngine {
   private ownersAt(to: number): { who: Int32Array; presence: Uint8Array } {
     const a = this.atlas;
     const { owner, ownerState, folder } = a.files;
-    if (to >= a.newest && ownerState.some((s) => s > 0)) return { who: owner, presence: ownerState };
+    if (to >= a.newest && ownerState.some((s) => s > 0))
+      return { who: owner, presence: ownerState };
     const w = this.walk;
     const end = upper(a.commits.time, to);
     if (end < w.to) {
@@ -367,11 +374,22 @@ export class TerrainEngine {
       const at = upper(this.touchTime.subarray(from, to), v.to);
       return at > 0 ? (this.touchTime[from + at - 1] as number) : (this.born[f] as number);
     };
-    const kept = (f: number) => !level.islands[level.island[rankOf.get(f) as number] as number]?.aside;
+    const kept = (f: number) =>
+      !level.islands[level.island[rankOf.get(f) as number] as number]?.aside;
     const standing = Array.from(files).filter((f) => this.stands(f, v.to));
     const counted = standing.filter(kept);
     const cut = bands ?? bandsOf(counted.map((f) => own[f] as number));
-    const key = this.keyOf(by, { you, bands: cut, counted, all: Array.from(files).filter(kept), who, here, own, touchedOf, to: v.to });
+    const key = this.keyOf(by, {
+      you,
+      bands: cut,
+      counted,
+      all: Array.from(files).filter(kept),
+      who,
+      here,
+      own,
+      touchedOf,
+      to: v.to,
+    });
     const tally = key.rows.map(() => 0);
     for (const f of counted) tally[key.rowOf(f)]!++;
 
@@ -597,7 +615,8 @@ export class TerrainEngine {
     const root = this.levels.folderAt(path.replace(/(^|\/)\.$/, ""), this.atlas.newest);
     const inside = new Uint8Array(parent.length);
     inside[root] = 1;
-    for (let d = root + 1; d < parent.length; d++) inside[d] = inside[parent[d] as number] as number;
+    for (let d = root + 1; d < parent.length; d++)
+      inside[d] = inside[parent[d] as number] as number;
     return Uint8Array.from(folder, (d) => inside[d] as number);
   }
 
@@ -723,8 +742,7 @@ export class TerrainEngine {
       repo.commits++;
       if (this.fix(c)) repo.fixes++;
       const end = a.commits.start[c + 1] as number;
-      for (let j = a.commits.start[c] as number; j < end; j++)
-        own[a.changes.file[j] as number]!++;
+      for (let j = a.commits.start[c] as number; j < end; j++) own[a.changes.file[j] as number]!++;
     }
     let longer = 0;
     let busier = 0;
@@ -897,7 +915,11 @@ export class TerrainEngine {
     const { info, folder } = this.atlas.files;
     for (let f = 0; f < folder.length; f++)
       if ((info[f] as number) & FILE_INFO.alive)
-        for (let d = folder[f] as number; d > 0 && !standing[d]; d = this.atlas.folders.parent[d] as number)
+        for (
+          let d = folder[f] as number;
+          d > 0 && !standing[d];
+          d = this.atlas.folders.parent[d] as number
+        )
           standing[d] = 1;
     for (let d = 1; d < standing.length; d++) if (standing[d]) add("folder", this.folderOf(d));
     if (this.names)
@@ -914,7 +936,13 @@ export class TerrainEngine {
 }
 
 const bandAt = (bands: readonly number[], commits: number): number =>
-  commits <= 0 ? 0 : 1 + Math.max(0, bands.findIndex((end) => commits <= end));
+  commits <= 0
+    ? 0
+    : 1 +
+      Math.max(
+        0,
+        bands.findIndex((end) => commits <= end),
+      );
 
 const bandWords = (from: number, to: number): string =>
   to === Infinity

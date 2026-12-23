@@ -147,11 +147,7 @@ export function TerrainPage(props: TerrainPageProps) {
   const [knows, learn] = useOnce("terrain-went-in");
 
   const window_ = replay ?? { from: view.from, to: view.to };
-  const at = ground
-    ? view.to >= ground.newest - DAY_SECONDS
-      ? ground.newest
-      : view.to
-    : view.to;
+  const at = ground ? (view.to >= ground.newest - DAY_SECONDS ? ground.newest : view.to) : view.to;
   const folder = view.folder ?? (view.path ? splitPath(view.path)[0].slice(0, -1) : "");
   const wants = `${folder}|${at}|${phone ? "phone" : "desk"}`;
   const panelled = !phone && aside && (!!view.path || !!folder);
@@ -426,7 +422,15 @@ export function TerrainPage(props: TerrainPageProps) {
   const point = useCallback(
     (u: Under, x: number, y: number, keys = false) => {
       setPointed((was) =>
-        u.island < 0 ? null : was && was.rank === u.rank && was.island === u.island && !keys && Math.hypot(was.x - x, was.y - y) < 3 ? was : { ...u, x, y, keys },
+        u.island < 0
+          ? null
+          : was &&
+              was.rank === u.rank &&
+              was.island === u.island &&
+              !keys &&
+              Math.hypot(was.x - x, was.y - y) < 3
+            ? was
+            : { ...u, x, y, keys },
       );
       if (keys) api?.point(u);
     },
@@ -449,10 +453,14 @@ export function TerrainPage(props: TerrainPageProps) {
   }, [level, scene]);
 
   const step = (key: string): Under | null => {
-    const from = pointed && targets.find((t) => t.rank === pointed.rank && t.island === pointed.island);
+    const from =
+      pointed && targets.find((t) => t.rank === pointed.rank && t.island === pointed.island);
     if (!from) return targets.find((t) => t.rank === chosen && chosen >= 0) ?? targets[0] ?? null;
     const [dx = 0, dz = 0] = (
-      { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, number[]>
+      { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<
+        string,
+        number[]
+      >
     )[key] ?? [0, 0];
     let best = from;
     let least = Infinity;
@@ -661,7 +669,10 @@ export function TerrainPage(props: TerrainPageProps) {
           )}
           <WaitMark waiting={asking && !replay && !!laid} label="Working out the land" />
         </div>
-        <h2 className="min-h-6.5 truncate type-heading-20 text-primary max-sm:line-clamp-2 max-sm:whitespace-normal" title={finding ?? undefined}>
+        <h2
+          className="min-h-6.5 truncate type-heading-20 text-primary max-sm:line-clamp-2 max-sm:whitespace-normal"
+          title={finding ?? undefined}
+        >
           {finding ?? <span className="block h-5 w-80 max-w-full rounded-sm bg-surface-sunken" />}
         </h2>
       </div>
@@ -814,14 +825,12 @@ export function TerrainPage(props: TerrainPageProps) {
 
   if (phone)
     return (
-      <div
-        data-terrain
-        ref={attach}
-        className={ROOM}
-      >
+      <div data-terrain ref={attach} className={ROOM}>
         {phoneBar}
         {map(null)}
-        <div className="flex h-14 shrink-0 items-center border-t border-line-subtle px-4">{key}</div>
+        <div className="flex h-14 shrink-0 items-center border-t border-line-subtle px-4">
+          {key}
+        </div>
         {panel && (
           <button
             type="button"
@@ -863,11 +872,7 @@ export function TerrainPage(props: TerrainPageProps) {
     );
 
   return (
-    <div
-      data-terrain
-      ref={attach}
-      className={ROOM}
-    >
+    <div data-terrain ref={attach} className={ROOM}>
       {bar}
       {phoneBar}
       {map(
@@ -916,7 +921,10 @@ export function TerrainPage(props: TerrainPageProps) {
         className="flex h-[74px] shrink-0 items-center gap-8 border-t border-line-default px-6 max-sm:h-14 max-sm:px-4"
       >
         {laid && (
-          <Reading scale={laid.scale} several={laid.level.islands.some((q) => !q.aside && q.per > 1)} />
+          <Reading
+            scale={laid.scale}
+            several={laid.level.islands.some((q) => !q.aside && q.per > 1)}
+          />
         )}
         {key}
       </section>

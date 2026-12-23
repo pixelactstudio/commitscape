@@ -145,49 +145,49 @@ export function ActivityView({
       <div className="flex min-w-0 flex-col border-line-default max-lg:divide-y max-lg:divide-line-default lg:flex-row lg:divide-x lg:divide-line-default">
         <section aria-labelledby={weekId} className="min-w-0 flex-1 p-6 max-sm:p-4">
           <div ref={weekBox} className="flex flex-col gap-5">
-          {weekTitle && week ? (
-            <>
-              <div className="max-sm:hidden">
-                <PaneHeader
-                  id={weekId}
-                  title={weekTitle.title}
-                  note="Commits by weekday and hour, on the clock of whoever wrote them. All seven share one scale."
-                />
-              </div>
-              <div className="sm:hidden">
-                <PaneHeader
-                  title={weekTitle.narrowTitle}
-                  note="Commits by hour, on the clock of whoever wrote them. All seven share one scale."
-                />
-              </div>
-              {week.some((d) => d.some(Boolean)) && (
-                <>
-                  <div className="max-sm:hidden">
-                    <Week
-                      hours={week}
-                      narrow={false}
-                      gap={gap}
-                      onSelect={onWeek}
-                      label="Commits by weekday and hour. Press an hour to see its commits."
-                    />
-                  </div>
-                  <div className="sm:hidden">
-                    <Week
-                      hours={week}
-                      narrow
-                      width={358}
-                      onSelect={onWeek}
-                      label="Commits by weekday and hour. Press an hour to see its commits."
-                    />
-                  </div>
-                </>
-              )}
-            </>
-          ) : (
-            <p id={weekId} className="type-body-14 text-secondary">
-              The hours of the week could not be read.
-            </p>
-          )}
+            {weekTitle && week ? (
+              <>
+                <div className="max-sm:hidden">
+                  <PaneHeader
+                    id={weekId}
+                    title={weekTitle.title}
+                    note="Commits by weekday and hour, on the clock of whoever wrote them. All seven share one scale."
+                  />
+                </div>
+                <div className="sm:hidden">
+                  <PaneHeader
+                    title={weekTitle.narrowTitle}
+                    note="Commits by hour, on the clock of whoever wrote them. All seven share one scale."
+                  />
+                </div>
+                {week.some((d) => d.some(Boolean)) && (
+                  <>
+                    <div className="max-sm:hidden">
+                      <Week
+                        hours={week}
+                        narrow={false}
+                        gap={gap}
+                        onSelect={onWeek}
+                        label="Commits by weekday and hour. Press an hour to see its commits."
+                      />
+                    </div>
+                    <div className="sm:hidden">
+                      <Week
+                        hours={week}
+                        narrow
+                        width={358}
+                        onSelect={onWeek}
+                        label="Commits by weekday and hour. Press an hour to see its commits."
+                      />
+                    </div>
+                  </>
+                )}
+              </>
+            ) : (
+              <p id={weekId} className="type-body-14 text-secondary">
+                The hours of the week could not be read.
+              </p>
+            )}
           </div>
         </section>
         <section aria-labelledby={kindsId} className="shrink-0 p-6 max-sm:p-4 lg:w-[29rem]">

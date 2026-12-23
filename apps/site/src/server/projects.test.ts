@@ -223,7 +223,16 @@ const seeing = (repos: Hub[], sees: boolean) => {
 test("a private project with a Report is listed, and counted in what projects use, only while GitHub still shows it to the reader", async () => {
   for (const sees of [true, false]) {
     const deps = await setUp(REPOS, seeing(REPOS, sees));
-    await repository(deps.db, "vault", [[1, 1], [1, 2], [1, 3]], { isPrivate: true });
+    await repository(
+      deps.db,
+      "vault",
+      [
+        [1, 1],
+        [1, 2],
+        [1, 3],
+      ],
+      { isPrivate: true },
+    );
     const found = await projectsOf(deps, me(), "acme", AT);
     if (found.state !== "ok") throw new Error(found.state);
     expect(found.projects.some((p) => p.name === "vault")).toBe(sees);

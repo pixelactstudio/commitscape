@@ -86,7 +86,11 @@ function Loaded({ url, route, go, meta, params }: ScreenProps & { url: string })
   const ground = source?.ground ?? null;
   const isYou = useIsReader();
   const you = useMemo(() => (ground ? youOf(ground, isYou) : -1), [ground, isYou]);
-  const range = rangeOf(params, ground ? Math.min(meta.anchor, ground.newest) : meta.anchor, ground?.origin ?? 0);
+  const range = rangeOf(
+    params,
+    ground ? Math.min(meta.anchor, ground.newest) : meta.anchor,
+    ground?.origin ?? 0,
+  );
   const lens = route.lens ?? "";
   const by: Colouring = (COLOURINGS as readonly string[]).includes(lens)
     ? (lens as Colouring)

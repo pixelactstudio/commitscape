@@ -89,9 +89,7 @@ test("a moment is told against the one the Report looks from", () => {
 });
 
 test("who is still here is said of those before the newest year, or of all of them when there is no year before", () => {
-  expect(
-    stillHereNote({ people: 1949, active: 101 }, { year: 2026, came: 80, here: 70 }),
-  ).toBe(
+  expect(stillHereNote({ people: 1949, active: 101 }, { year: 2026, came: 80, here: 70 })).toBe(
     "Of the 1,869 who came before 2026, 31 are still here. Choose a layer to see its people in the list.",
   );
   expect(

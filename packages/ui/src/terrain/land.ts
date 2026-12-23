@@ -436,7 +436,14 @@ export class Land {
     if (this.waiting) this.settle();
     const first = this.field === null;
     if (first || !moves || this.travel.calm) {
-      this.swap({ place, shown, moves: moves ?? { from: new Int32Array(place.count).fill(-1), offset: [0, 0] } }, first);
+      this.swap(
+        {
+          place,
+          shown,
+          moves: moves ?? { from: new Int32Array(place.count).fill(-1), offset: [0, 0] },
+        },
+        first,
+      );
       if (this.travel.calm) this.settle();
     } else this.waiting = { place, shown, moves };
     this.touch();
@@ -495,7 +502,10 @@ export class Land {
     }
     next.from.needsUpdate = true;
     next.to = shown;
-    next.tallest = Math.max(1, shown.height.reduce((a, b) => Math.max(a, b), 0));
+    next.tallest = Math.max(
+      1,
+      shown.height.reduce((a, b) => Math.max(a, b), 0),
+    );
     next.write(1, this.sand);
     (next.uniforms.uMove as IUniform<number>).value = 0;
     if (old) {
@@ -511,7 +521,12 @@ export class Land {
     this.scene.add(next.mesh);
     const wasBox = (this.sea.uCoast as IUniform<Vector4>).value;
     const wasMap = (this.sea.tCoast as IUniform<DataTexture>).value;
-    this.shore(next.coastline(shown.there), OPEN * 0.9, wasMap, new Vector4(wasBox.x + ox, wasBox.y + oz, wasBox.z, wasBox.w));
+    this.shore(
+      next.coastline(shown.there),
+      OPEN * 0.9,
+      wasMap,
+      new Vector4(wasBox.x + ox, wasBox.y + oz, wasBox.z, wasBox.w),
+    );
     const u = this.sea;
     (u.tHeight as IUniform).value = next.height;
     (u.tColour as IUniform).value = next.colour;
@@ -525,7 +540,8 @@ export class Land {
     this.move = 0;
     this.lit = 0;
     this.refit();
-    if (first) this.travel.put({ ...this.rest, dist: this.rest.dist * 1.1, el: this.rest.el + 0.1 });
+    if (first)
+      this.travel.put({ ...this.rest, dist: this.rest.dist * 1.1, el: this.rest.el + 0.1 });
     else this.travel.shift(ox, oz);
     this.travel.fly(this.rest, OPEN);
   }
@@ -551,7 +567,10 @@ export class Land {
     }
     if (!f) return;
     const now = f.current();
-    const tallest = Math.max(1, shown.height.reduce((a, b) => Math.max(a, b), 0));
+    const tallest = Math.max(
+      1,
+      shown.height.reduce((a, b) => Math.max(a, b), 0),
+    );
     const same = f.to?.there.join("") === shown.there.join("");
     f.to = shown;
     if (!now || seconds <= 0 || this.travel.calm) {

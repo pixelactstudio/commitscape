@@ -78,9 +78,14 @@ describe("what is left off", () => {
   });
 
   test("turning an owner on takes its entry away and leaves the rest as it was", () => {
-    expect(offAfter(new Set(["acme/*", "solo/tool"]), all, ["acme/rocket", "acme/anvil", "acme/idle"], true)).toEqual([
-      "solo/tool",
-    ]);
+    expect(
+      offAfter(
+        new Set(["acme/*", "solo/tool"]),
+        all,
+        ["acme/rocket", "acme/anvil", "acme/idle"],
+        true,
+      ),
+    ).toEqual(["solo/tool"]);
   });
 
   test("nothing off is an empty list", () => {

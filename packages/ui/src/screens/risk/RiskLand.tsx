@@ -40,10 +40,7 @@ export function RiskLand({
   label: string;
   onOpen?: (target: Partial<Route>) => void;
 }) {
-  const ground = useMemo(
-    () => (falls ? groundOf(land, falls) : bareGround(land)),
-    [land, falls],
-  );
+  const ground = useMemo(() => (falls ? groundOf(land, falls) : bareGround(land)), [land, falls]);
   const scene = useMemo(() => landOfGround(ground, 6), [ground]);
   const standing = useMemo(() => standingOf(ground, falls, chosen), [ground, falls, chosen]);
   const goes = falls !== null && takes(falls, chosen);
@@ -121,7 +118,9 @@ export function RiskLand({
           {ground.folders.map((f, i) => (
             <li key={f.path}>
               {`${f.name}: ${grouped(f.lines)} lines${
-                lost ? `, ${grouped(lost[i] ?? 0)} would have nobody Active without ${you ? "you" : firstName(chosen!.person.name)}` : ""
+                lost
+                  ? `, ${grouped(lost[i] ?? 0)} would have nobody Active without ${you ? "you" : firstName(chosen!.person.name)}`
+                  : ""
               }, ${grouped(f.nobody)} have nobody Active already`}
             </li>
           ))}

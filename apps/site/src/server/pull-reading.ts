@@ -46,7 +46,10 @@ async function totalOf(deps: Deps, viewer: Viewer, row: Row): Promise<number | n
         api: deps.github.api,
         token,
         fetcher: deps.github.fetcher,
-        cache: { db: deps.db, scope: row.isPrivate && session ? `user:${session.userId}` : "public" },
+        cache: {
+          db: deps.db,
+          scope: row.isPrivate && session ? `user:${session.userId}` : "public",
+        },
       },
       QUERY,
       { owner: row.owner, name: row.name },
@@ -59,7 +62,9 @@ async function totalOf(deps: Deps, viewer: Viewer, row: Row): Promise<number | n
     .catch(() => null)
     .finally(() => clearTimeout(timer));
   if (answer?.repository?.isPrivate === true && !row.isPrivate) {
-    await noteSeenClosed(deps.db, [{ name: row.id, githubId: row.githubId }]).catch(() => undefined);
+    await noteSeenClosed(deps.db, [{ name: row.id, githubId: row.githubId }]).catch(
+      () => undefined,
+    );
     return null;
   }
   const total = answer?.repository?.pullRequests.totalCount;

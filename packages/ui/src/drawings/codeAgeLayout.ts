@@ -63,7 +63,8 @@ const MONTH_NAMES = [
 export function halfWords(at: number, middle: number): string {
   if (middle < 30) return `in the last ${ageWords(middle)}`;
   const d = new Date((at - middle * 86_400) * 1000);
-  const year = d.getUTCFullYear() === new Date(at * 1000).getUTCFullYear() ? "" : ` ${d.getUTCFullYear()}`;
+  const year =
+    d.getUTCFullYear() === new Date(at * 1000).getUTCFullYear() ? "" : ` ${d.getUTCFullYear()}`;
   return `since ${MONTH_NAMES[d.getUTCMonth()]}${year}`;
 }
 
@@ -118,8 +119,7 @@ export function layoutAge(o: AgeOptions) {
   const blockW = o.width - blockX;
   const hasMiddle = o.places.some((p) => p.middle !== null);
   const hasOlder = o.places.some((p) => p.before > 0);
-  const columns =
-    LINES_W + GAP + (hasOlder ? OLDER_W + GAP : 0) + (hasMiddle ? MIDDLE_W + GAP : 0);
+  const columns = LINES_W + GAP + (hasOlder ? OLDER_W + GAP : 0) + (hasMiddle ? MIDDLE_W + GAP : 0);
   const barX = blockX + nameW + GAP;
   const barW = Math.max(60, blockW - nameW - columns - GAP);
   const linesX = barX + barW + GAP + LINES_W;
@@ -159,7 +159,12 @@ export function layoutAge(o: AgeOptions) {
     const segments = p.lines.flatMap((v, band) => {
       if (v <= 0 || total <= 0) return [];
       const width = (v / total) * barW;
-      const seg = { x: barX + x, width: Math.max(1, width - (width > 4 ? 1 : 0)), band, tone: tones[band]! };
+      const seg = {
+        x: barX + x,
+        width: Math.max(1, width - (width > 4 ? 1 : 0)),
+        band,
+        tone: tones[band]!,
+      };
       x += width;
       return [seg];
     });
@@ -175,7 +180,9 @@ export function layoutAge(o: AgeOptions) {
     };
   });
 
-  const height = stacked ? rowsTop + rowsHeight + FOOT : Math.max(chartTop + chartH, rowsTop + rowsHeight) + FOOT;
+  const height = stacked
+    ? rowsTop + rowsHeight + FOOT
+    : Math.max(chartTop + chartH, rowsTop + rowsHeight) + FOOT;
   return {
     stacked,
     hasMiddle,

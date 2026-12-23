@@ -156,9 +156,7 @@ test("a Card is not blank for a moment when its colour changes: the old one stay
       if (n < 120) requestAnimationFrame(watch);
     };
     requestAnimationFrame(watch);
-    [...document.querySelectorAll("button")]
-      .find((b) => b.textContent?.trim() === "Sea")
-      ?.click();
+    [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Sea")?.click();
     await new Promise((done) => setTimeout(done, 2500));
     return frames;
   });

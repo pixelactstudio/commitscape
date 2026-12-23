@@ -108,7 +108,13 @@ function mergedOf(p: Profile, since: number): VersusMerged[] | null {
     const merged = Date.parse(r.mergedAt);
     const day = Math.floor(merged / 86_400_000);
     if (day < since) return [];
-    return [{ day, added: r.promotion ? 0 : r.additions, hours: (merged - Date.parse(r.createdAt)) / 3_600_000 }];
+    return [
+      {
+        day,
+        added: r.promotion ? 0 : r.additions,
+        hours: (merged - Date.parse(r.createdAt)) / 3_600_000,
+      },
+    ];
   });
 }
 

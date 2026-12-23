@@ -14,7 +14,10 @@ const REFRESHED = new Set([
 ]);
 
 /** While pull requests are still read, asks again for what is on the page every so often, in place: the old answer stays until the new one comes. A list scrolled past its first page is left as it is. */
-export function useWhileReading(git: Pick<GitSource, "id">, reading: PullsReading | null | undefined) {
+export function useWhileReading(
+  git: Pick<GitSource, "id">,
+  reading: PullsReading | null | undefined,
+) {
   const client = useQueryClient();
   const going = !!reading?.going;
   const reads = !!reading;

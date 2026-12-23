@@ -66,7 +66,10 @@ export async function installationOfAccount(
     }
     const found = (await answer.json()) as { id?: number; repository_selection?: string };
     if (found.id)
-      return { id: found.id, covers: found.repository_selection === "selected" ? "selected" : "all" };
+      return {
+        id: found.id,
+        covers: found.repository_selection === "selected" ? "selected" : "all",
+      };
   }
   if (unknown) throw new Error("GitHub could not say where the App is installed.");
   return null;

@@ -78,14 +78,18 @@ const monthly: AgePlace[] = [
   place("3 more", [0, 0, 200, 600, 900, 1000, 1400, 1700, 2400, 2900], 70),
 ];
 
-const decades: AgePlace[] = ["packages/react-reconciler", "packages/react-dom", "compiler", "packages/shared"]
-  .map((name, k) =>
-    place(
-      name,
-      times(14, (i) => Math.round((0.4 + ((i * (k + 3)) % 7) * 0.5) * 10_000 * (k + 1))),
-      k % 2 ? 900 : 2300,
-    ),
-  );
+const decades: AgePlace[] = [
+  "packages/react-reconciler",
+  "packages/react-dom",
+  "compiler",
+  "packages/shared",
+].map((name, k) =>
+  place(
+    name,
+    times(14, (i) => Math.round((0.4 + ((i * (k + 3)) % 7) * 0.5) * 10_000 * (k + 1))),
+    k % 2 ? 900 : 2300,
+  ),
+);
 
 const age = (places: AgePlace[], labels: string[], step: "year" | "month", axis = labels) => (
   <CodeAge
@@ -236,13 +240,20 @@ const gallery: Gallery = {
       node: (
         <Frame>
           <Cell name="Ten months: a bar for each month">
-            {age(monthly, MONTHS_SHORT.map((m) => `${m} 2026`), "month", MONTHS_SHORT)}
+            {age(
+              monthly,
+              MONTHS_SHORT.map((m) => `${m} 2026`),
+              "month",
+              MONTHS_SHORT,
+            )}
           </Cell>
-          <Cell name="Seven years">
-            {age(yearly, YEARS.map(String), "year")}
-          </Cell>
+          <Cell name="Seven years">{age(yearly, YEARS.map(String), "year")}</Cell>
           <Cell name="Fourteen years">
-            {age(decades, times(14, (i) => String(2013 + i)), "year")}
+            {age(
+              decades,
+              times(14, (i) => String(2013 + i)),
+              "year",
+            )}
           </Cell>
           <Cell name="Nothing">{age([], [], "year")}</Cell>
         </Frame>
@@ -254,11 +265,7 @@ const gallery: Gallery = {
       node: (
         <Frame>
           <Cell name="By folder" width={326}>
-            <CodeAgeList
-              labels={YEARS.map(String)}
-              whole={wholeOf(yearly)}
-              places={yearly}
-            />
+            <CodeAgeList labels={YEARS.map(String)} whole={wholeOf(yearly)} places={yearly} />
           </Cell>
         </Frame>
       ),

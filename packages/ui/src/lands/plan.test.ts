@@ -32,7 +32,10 @@ test("every column stands once, on its own island, and an island without columns
   plan.column.forEach((c, rank) =>
     expect(plan.islands[plan.place.island[rank]!]!.at).toBe(COLUMNS[c]!.island),
   );
-  const spots = Array.from(plan.place.x, (x, i) => `${x.toFixed(2)} ${plan.place.z[i]!.toFixed(2)}`);
+  const spots = Array.from(
+    plan.place.x,
+    (x, i) => `${x.toFixed(2)} ${plan.place.z[i]!.toFixed(2)}`,
+  );
   expect(new Set(spots).size).toBe(COLUMNS.length);
 });
 
@@ -41,7 +44,9 @@ test("more lines are always taller, and the tallest never more than eight times 
   const order = [...column.keys()].sort(
     (a, b) => COLUMNS[column[a]!]!.lines - COLUMNS[column[b]!]!.lines,
   );
-  order.slice(1).forEach((rank, i) => expect(height[rank]!).toBeGreaterThanOrEqual(height[order[i]!]!));
+  order
+    .slice(1)
+    .forEach((rank, i) => expect(height[rank]!).toBeGreaterThanOrEqual(height[order[i]!]!));
   expect(Math.max(...height) / Math.min(...height)).toBeLessThanOrEqual(8.001);
 });
 

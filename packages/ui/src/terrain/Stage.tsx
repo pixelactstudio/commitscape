@@ -204,9 +204,7 @@ export default function Stage(props: StageProps) {
     const wake = () => {
       if (!next) next = requestAnimationFrame(run);
     };
-    const lettering = new Lettering(over, (island) =>
-      latest.current.onPick({ rank: -1, island }),
-    );
+    const lettering = new Lettering(over, (island) => latest.current.onPick({ rank: -1, island }));
     const size = () => {
       const { width, height } = el.getBoundingClientRect();
       if (width < 1 || height < 1) return;

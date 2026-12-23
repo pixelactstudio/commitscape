@@ -586,7 +586,11 @@ const THREE = {
   comments: 0,
   draft: false,
   labels: [{ name: "bug", color: "ff0000" }],
-  head: { ref: "three", sha: "d".repeat(40), repo: { full_name: "cy/rocket", owner: { login: "cy" } } },
+  head: {
+    ref: "three",
+    sha: "d".repeat(40),
+    repo: { full_name: "cy/rocket", owner: { login: "cy" } },
+  },
   base: { ref: "main" },
 };
 
@@ -594,13 +598,23 @@ describe("a pull request nobody has read yet", () => {
   async function readFrom(answers: Record<string, unknown>, token?: string) {
     const github = fakeGitHub(answers);
     const deps = await stored();
-    deps.github = { api: "http://github.test", fetcher: github.fetcher, ...(token ? { token } : {}) };
+    deps.github = {
+      api: "http://github.test",
+      fetcher: github.fetcher,
+      ...(token ? { token } : {}),
+    };
     return { deps, github };
   }
 
   test("is asked from GitHub with the signed-in person's own token and shown as a header", async () => {
     const { deps, github } = await readFrom({ "/repos/acme/rocket/pulls/9": THREE });
-    const head = await pullHeader(deps, signedIn({ token: async () => "mine" }), "acme", "rocket", 9);
+    const head = await pullHeader(
+      deps,
+      signedIn({ token: async () => "mine" }),
+      "acme",
+      "rocket",
+      9,
+    );
     expect(head).toMatchObject({
       number: 9,
       title: "Three is the number",
@@ -622,7 +636,9 @@ describe("a pull request nobody has read yet", () => {
 
   test("is asked with the Site's token for someone signed out on a public repository, and says there is none when GitHub has none", async () => {
     const { deps } = await readFrom({ "/repos/acme/rocket/pulls/9": THREE }, "site-token");
-    expect((await pullHeader(deps, viewer(), "acme", "rocket", 9)).title).toBe("Three is the number");
+    expect((await pullHeader(deps, viewer(), "acme", "rocket", 9)).title).toBe(
+      "Three is the number",
+    );
     expect(await failure(pullHeader(deps, viewer(), "acme", "rocket", 10))).toEqual([
       404,
       "No such pull request.",
@@ -688,11 +704,13 @@ describe("what a pull request changes", () => {
     const mine = signedIn({ token: async () => "mine" });
     const read = await pullChanges(deps, mine, "acme", "rocket", 2);
     expect(read).toMatchObject({ read: true, page: 1, more: false, total: null });
-    expect(read.files.map((f) => [f.path, f.status, f.added, f.removed, f.patch === null])).toEqual([
-      ["src/fuel.ts", "modified", 2, 1, false],
-      ["logo.png", "added", 0, 0, true],
-      ["src/pump.ts", "renamed", 0, 0, true],
-    ]);
+    expect(read.files.map((f) => [f.path, f.status, f.added, f.removed, f.patch === null])).toEqual(
+      [
+        ["src/fuel.ts", "modified", 2, 1, false],
+        ["logo.png", "added", 0, 0, true],
+        ["src/pump.ts", "renamed", 0, 0, true],
+      ],
+    );
     expect(read.files[2]?.old).toBe("src/valve.ts");
     expect(read.notes.map((n) => [n.id, n.replyTo, n.line, n.side, n.login])).toEqual([
       [7, null, 3, "new", "alice"],
@@ -740,7 +758,11 @@ describe("what a pull request changes", () => {
     const deps = await stored();
     deps.github = { api: "http://github.test", fetcher: fakeGitHub({}).fetcher };
     expect(
-      (await failure(pullChanges(deps, signedIn({ token: async () => "mine" }), "acme", "rocket", 3)))?.[0],
+      (
+        await failure(
+          pullChanges(deps, signedIn({ token: async () => "mine" }), "acme", "rocket", 3),
+        )
+      )?.[0],
     ).toBe(404);
   });
 

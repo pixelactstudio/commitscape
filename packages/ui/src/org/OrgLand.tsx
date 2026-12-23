@@ -90,9 +90,15 @@ export function landOf(projects: readonly OrgProject[]): Land {
 function landKey(projects: readonly OrgProject[]): string {
   return projects
     .map((p) =>
-      [p.name, p.archived, p.sizeKb, p.lines, p.commits, p.keepers?.map((k) => k.name).join("|"), p.bot].join(
-        ":",
-      ),
+      [
+        p.name,
+        p.archived,
+        p.sizeKb,
+        p.lines,
+        p.commits,
+        p.keepers?.map((k) => k.name).join("|"),
+        p.bot,
+      ].join(":"),
     )
     .join(",");
 }
@@ -198,8 +204,7 @@ export function OrgLand({
       const n = keepers.length;
       return {
         name: title,
-        detail:
-          bare || n > 1 ? undefined : n ? `only ${keepers[0]!.split(" ")[0]}` : "nobody",
+        detail: bare || n > 1 ? undefined : n ? `only ${keepers[0]!.split(" ")[0]}` : "nobody",
         tone: n ? undefined : "text-act",
         quiet: n > 1,
       };

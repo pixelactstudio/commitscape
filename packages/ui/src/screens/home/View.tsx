@@ -312,93 +312,93 @@ function Since({
         ref={room}
         className="flex min-w-0 flex-col gap-3 px-6 pt-7 pb-5 max-sm:gap-1 max-sm:px-4 max-sm:pt-6 max-sm:pb-6 xl:absolute xl:inset-0 xl:overflow-hidden"
       >
-      <h2
-        id="since-title"
-        className="type-heading-16 text-primary max-sm:min-h-8 max-sm:type-heading-20"
-      >
-        {lately && now !== null
-          ? sinceTitle(lately.since, lately.first, now)
-          : "Since you were here"}
-      </h2>
-      {failed && !lately ? (
-        <p className="type-body-14 text-secondary">What happened since could not be read.</p>
-      ) : !lately || now === null ? (
-        <div role="status" aria-busy="true" aria-label="Loading" className="flex flex-col gap-4">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="flex gap-3">
-              <Bar className="size-6 rounded-full!" />
-              <span className="flex min-w-0 flex-1 flex-col gap-2 pt-1">
-                <Bar className="h-3 w-full" />
-                <Bar className="h-2.5 w-30" />
-              </span>
-            </div>
-          ))}
-        </div>
-      ) : shown.length === 0 ? (
-        <p className="type-body-14 text-secondary">Nothing happened in your repositories.</p>
-      ) : (
-        <>
-          {groups.map((group) => (
-            <div
-              key={group.label}
-              className={cx("flex flex-col gap-3 max-sm:gap-0", at >= fit && "invisible")}
-            >
-              <h3 className="type-small-13 text-tertiary max-sm:hidden">{group.label}</h3>
-              <ul className="flex flex-col gap-3 max-sm:gap-1">
-                {group.events.map((event) => {
-                  const href = feedHref(event);
-                  const text = feedText(event);
-                  const index = at++;
-                  return (
-                    <li
-                      key={`${event.kind}:${event.repo}:${event.at}:${event.number ?? event.title}`}
-                      data-feed=""
-                      data-row={href ? "" : undefined}
-                      className={cx("max-sm:py-3.5", index >= fit && "invisible")}
-                    >
-                      <FeedRow
-                        person={
-                          event.who && event.kind !== "release"
-                            ? { name: event.who, login: event.who }
-                            : undefined
-                        }
-                        text={
-                          href ? (
-                            <Pressable
-                              href={href}
-                              className={cx(
-                                "rounded-sm text-primary no-underline hov:underline",
-                                ringInside,
+        <h2
+          id="since-title"
+          className="type-heading-16 text-primary max-sm:min-h-8 max-sm:type-heading-20"
+        >
+          {lately && now !== null
+            ? sinceTitle(lately.since, lately.first, now)
+            : "Since you were here"}
+        </h2>
+        {failed && !lately ? (
+          <p className="type-body-14 text-secondary">What happened since could not be read.</p>
+        ) : !lately || now === null ? (
+          <div role="status" aria-busy="true" aria-label="Loading" className="flex flex-col gap-4">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="flex gap-3">
+                <Bar className="size-6 rounded-full!" />
+                <span className="flex min-w-0 flex-1 flex-col gap-2 pt-1">
+                  <Bar className="h-3 w-full" />
+                  <Bar className="h-2.5 w-30" />
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : shown.length === 0 ? (
+          <p className="type-body-14 text-secondary">Nothing happened in your repositories.</p>
+        ) : (
+          <>
+            {groups.map((group) => (
+              <div
+                key={group.label}
+                className={cx("flex flex-col gap-3 max-sm:gap-0", at >= fit && "invisible")}
+              >
+                <h3 className="type-small-13 text-tertiary max-sm:hidden">{group.label}</h3>
+                <ul className="flex flex-col gap-3 max-sm:gap-1">
+                  {group.events.map((event) => {
+                    const href = feedHref(event);
+                    const text = feedText(event);
+                    const index = at++;
+                    return (
+                      <li
+                        key={`${event.kind}:${event.repo}:${event.at}:${event.number ?? event.title}`}
+                        data-feed=""
+                        data-row={href ? "" : undefined}
+                        className={cx("max-sm:py-3.5", index >= fit && "invisible")}
+                      >
+                        <FeedRow
+                          person={
+                            event.who && event.kind !== "release"
+                              ? { name: event.who, login: event.who }
+                              : undefined
+                          }
+                          text={
+                            href ? (
+                              <Pressable
+                                href={href}
+                                className={cx(
+                                  "rounded-sm text-primary no-underline hov:underline",
+                                  ringInside,
+                                )}
+                              >
+                                {text}
+                              </Pressable>
+                            ) : (
+                              text
+                            )
+                          }
+                          when={
+                            <>
+                              {group.label !== "Today" && (
+                                <span className="sm:hidden">{group.label}, </span>
                               )}
-                            >
-                              {text}
-                            </Pressable>
-                          ) : (
-                            text
-                          )
-                        }
-                        when={
-                          <>
-                            {group.label !== "Today" && (
-                              <span className="sm:hidden">{group.label}, </span>
-                            )}
-                            {when(event, now)}
-                          </>
-                        }
-                      />
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-          {more > 0 && (
-            <p className="type-small-13 text-tertiary xl:absolute xl:bottom-5">
-              {grouped(more)} more.
-            </p>
-          )}
-        </>
-      )}
+                              {when(event, now)}
+                            </>
+                          }
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+            {more > 0 && (
+              <p className="type-small-13 text-tertiary xl:absolute xl:bottom-5">
+                {grouped(more)} more.
+              </p>
+            )}
+          </>
+        )}
       </div>
     </section>
   );

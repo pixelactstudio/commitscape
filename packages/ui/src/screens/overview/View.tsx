@@ -164,34 +164,34 @@ export function OverviewView({
           >
             <Held tab={tab}>
               {tab === "commits" ? (
-              <CommitsDrawing
-                landscape={landscape}
-                yours={yours}
-                history={history}
-                anchor={anchor}
-                span={span}
-                onRange={onRange}
-                expanded={expanded}
-                onExpand={onExpand}
-                windowControl={windowControl}
-                still={live}
-              />
-            ) : tab === "merged" ? (
-              <MergedDrawing
-                stats={merged.stats}
-                merged={merged.merged}
-                loading={merged.loading}
-                span={span}
-                still={live}
-              />
-            ) : (
-              <DaysDrawing
-                landscape={landscape}
-                days={days}
-                lines={tab === "lines"}
-                still={live}
-              />
-            )}
+                <CommitsDrawing
+                  landscape={landscape}
+                  yours={yours}
+                  history={history}
+                  anchor={anchor}
+                  span={span}
+                  onRange={onRange}
+                  expanded={expanded}
+                  onExpand={onExpand}
+                  windowControl={windowControl}
+                  still={live}
+                />
+              ) : tab === "merged" ? (
+                <MergedDrawing
+                  stats={merged.stats}
+                  merged={merged.merged}
+                  loading={merged.loading}
+                  span={span}
+                  still={live}
+                />
+              ) : (
+                <DaysDrawing
+                  landscape={landscape}
+                  days={days}
+                  lines={tab === "lines"}
+                  still={live}
+                />
+              )}
             </Held>
           </div>
         </div>

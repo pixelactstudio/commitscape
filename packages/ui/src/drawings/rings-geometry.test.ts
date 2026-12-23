@@ -162,7 +162,10 @@ test("month names stand outside the shape, never on it", () => {
   const outer = layout.radii.at(-1)!;
   for (const m of RING_MONTHS) {
     const [x, y] = monthAt(layout, m.turn, 13);
-    const around = Array.from({ length: 17 }, (_, j) => outer[(Math.round(m.turn * STEPS) + j - 8 + STEPS) % STEPS]!);
+    const around = Array.from(
+      { length: 17 },
+      (_, j) => outer[(Math.round(m.turn * STEPS) + j - 8 + STEPS) % STEPS]!,
+    );
     expect(Math.hypot(x - 210, y - 210)).toBeGreaterThan(Math.max(...around) + 12);
   }
 });

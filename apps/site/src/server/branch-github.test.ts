@@ -116,8 +116,22 @@ const answer = {
     commit(3, "third", "2026-03-03T10:00:00Z"),
   ],
   files: [
-    { filename: "src/small.ts", status: "modified", additions: 1, deletions: 1, changes: 2, patch: "@@" },
-    { filename: "src/big.ts", status: "modified", additions: 40, deletions: 5, changes: 45, patch: "@@" },
+    {
+      filename: "src/small.ts",
+      status: "modified",
+      additions: 1,
+      deletions: 1,
+      changes: 2,
+      patch: "@@",
+    },
+    {
+      filename: "src/big.ts",
+      status: "modified",
+      additions: 40,
+      deletions: 5,
+      changes: 45,
+      patch: "@@",
+    },
     { filename: "logo.png", status: "added", additions: 0, deletions: 0, changes: 0 },
     { filename: "src/moved.ts", status: "renamed", additions: 0, deletions: 0, changes: 0 },
   ],
@@ -210,10 +224,9 @@ describe("what a branch changes, read from GitHub", () => {
     deps.github = { api: "http://github.test", fetcher: github.fetcher };
     const mine = signedIn({ token: async () => "mine" });
     for (let i = 0; i < LINES_LIMIT.max; i++) await allow(deps.db, LINES_LIMIT, "user:u1");
-    expect((await failure(branchLive(deps, mine, "acme", "rocket", "feature/x #1")))?.slice(0, 2)).toEqual([
-      429,
-      MANY_LINES,
-    ]);
+    expect(
+      (await failure(branchLive(deps, mine, "acme", "rocket", "feature/x #1")))?.slice(0, 2),
+    ).toEqual([429, MANY_LINES]);
     expect(github.asked).toEqual([]);
   });
 

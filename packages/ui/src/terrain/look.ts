@@ -67,6 +67,8 @@ export function lookOf(read: (name: string) => string): Look {
     contour: night ? blend(near, far, 0.42) : blend(mid, far, 0.25),
     shade: night ? NIGHT_SHADE : DAY_SHADE,
     spark: night ? of("data-amount-7") : WHITE,
-    beach: night ? blend(of("data-shoal"), of("data-ground"), 0.55) : blend(blend(of("data-amount-1"), of("data-shoal"), 0.5), WHITE, 0.2),
+    beach: night
+      ? blend(of("data-shoal"), of("data-ground"), 0.55)
+      : blend(blend(of("data-amount-1"), of("data-shoal"), 0.5), WHITE, 0.2),
   };
 }

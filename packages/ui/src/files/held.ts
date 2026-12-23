@@ -7,10 +7,7 @@ import type { GitSource } from "../git/source";
 export const HOLD_MOST = 3000;
 
 /** The path to show: the one the address names. When it is another file than the one on show, that one stays until the new one's text is read, for at most three seconds, so a page never goes blank and comes back. Folders are shown at once. */
-export function useHeldPath(
-  git: GitSource,
-  wanted: string,
-): { shown: string; waiting: boolean } {
+export function useHeldPath(git: GitSource, wanted: string): { shown: string; waiting: boolean } {
   const client = useQueryClient();
   const [shown, setShown] = useState(wanted);
   useEffect(() => {

@@ -268,7 +268,9 @@ function anchored(
   const taken = new Set<number>();
   const channel = near(CHANNEL);
   const out: { row: number; col: number }[] = islands.map(() => ({ row: 0, col: 0 }));
-  const order = islands.map((_, i) => i).sort((a, b) => islands[b]!.all.length - islands[a]!.all.length || a - b);
+  const order = islands
+    .map((_, i) => i)
+    .sort((a, b) => islands[b]!.all.length - islands[a]!.all.length || a - b);
   const total = islands.reduce((n, i) => n + i.all.length + 40, 0);
   const far = Math.sqrt(total * CELL_AREA) * 1.8 + 20;
   const spots: { row: number; col: number; cost: number }[] = [];

@@ -38,7 +38,9 @@ test("a branch whose commits were not kept still shows its facts and a way to re
   const html = renderToStaticMarkup(<BranchPage {...page} />);
   expect(html).toContain("4 commits that main does not have");
   expect(html).toContain("Oda Lindqvist");
-  expect(html).toContain("https://github.com/northwind/atlas/compare/main...spike/%2312%20and%20100%25");
+  expect(html).toContain(
+    "https://github.com/northwind/atlas/compare/main...spike/%2312%20and%20100%25",
+  );
   expect(html).toContain("https://github.com/northwind/atlas/tree/spike/%2312%20and%20100%25");
 });
 
@@ -58,7 +60,9 @@ const read: GitBranchDetail = {
   v: GIT_FORMAT,
   name: "spike/#12 and 100%",
   against: "main",
-  commits: [{ sha: "a".repeat(40), subject: "Try the idea", author: "Oda Lindqvist", at: NOW - 3600 }],
+  commits: [
+    { sha: "a".repeat(40), subject: "Try the idea", author: "Oda Lindqvist", at: NOW - 3600 },
+  ],
   commitsTotal: 300,
   files: [{ path: "src/idea.ts", added: 12, removed: 3 }],
   filesTotal: 1,
@@ -88,7 +92,10 @@ test("someone signed out is told to sign in, and a failed read says why, each wi
   const failed = renderToStaticMarkup(
     <BranchPage
       {...page}
-      detail={{ state: "failed", message: "GitHub no longer has this branch. It was deleted after the last read." }}
+      detail={{
+        state: "failed",
+        message: "GitHub no longer has this branch. It was deleted after the last read.",
+      }}
     />,
   );
   expect(failed).toContain("GitHub no longer has this branch.");

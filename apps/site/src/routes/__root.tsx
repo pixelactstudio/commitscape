@@ -26,12 +26,7 @@ import { Analytics } from "#/integrations/posthog";
 import type { Person } from "#/lib/analytics";
 import { ConsentBanner } from "#/components/Consent";
 import { PUBLIC_GLOBAL } from "#/lib/env";
-import {
-  allowanceQuery,
-  dashboardQuery,
-  myOrgsQuery,
-  myRepositoriesQuery,
-} from "#/lib/queries";
+import { allowanceQuery, dashboardQuery, myOrgsQuery, myRepositoriesQuery } from "#/lib/queries";
 import { AccountProvider } from "#/components/Account";
 import { Frame } from "#/components/Frame";
 import { RouterLink } from "#/components/RouterLink";
@@ -183,22 +178,22 @@ function Root() {
         <LinkProvider component={RouterLink}>
           <ToastHost>
             <ServerClockContext value={now}>
-            <Analytics
-              on={!!context.public?.PUBLIC_POSTHOG_KEY}
-              region={context.analytics?.region}
-              choice={context.analytics?.choice}
-              level={context.analytics?.level}
-              person={person}
-            >
-              <MotionProvider>
-                <AccountProvider>
-                  <Frame>
-                    <Outlet />
-                  </Frame>
-                </AccountProvider>
-                <ConsentBanner />
-              </MotionProvider>
-            </Analytics>
+              <Analytics
+                on={!!context.public?.PUBLIC_POSTHOG_KEY}
+                region={context.analytics?.region}
+                choice={context.analytics?.choice}
+                level={context.analytics?.level}
+                person={person}
+              >
+                <MotionProvider>
+                  <AccountProvider>
+                    <Frame>
+                      <Outlet />
+                    </Frame>
+                  </AccountProvider>
+                  <ConsentBanner />
+                </MotionProvider>
+              </Analytics>
             </ServerClockContext>
           </ToastHost>
         </LinkProvider>

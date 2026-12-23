@@ -55,7 +55,12 @@ test("the first review is set against the days it was measured against", () => {
 
 test("the finding over the hills names the places that took over", () => {
   const hills = {
-    passed: { folder: "apps/server/", other: "apps/web/", month: Date.UTC(2026, 9, 1) / 1000, months: 2 },
+    passed: {
+      folder: "apps/server/",
+      other: "apps/web/",
+      month: Date.UTC(2026, 9, 1) / 1000,
+      months: 2,
+    },
     busiest: null,
   } as unknown as Hills;
   const anchor = Date.UTC(2026, 11, 20) / 1000;

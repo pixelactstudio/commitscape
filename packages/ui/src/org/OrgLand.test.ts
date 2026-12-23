@@ -1,12 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import {
-  columnsFor,
-  firstNamed,
-  landOf,
-  LAND_AT_MOST,
-  leftWords,
-  sharedWords,
-} from "./OrgLand";
+import { columnsFor, firstNamed, landOf, LAND_AT_MOST, leftWords, sharedWords } from "./OrgLand";
 import type { OrgProject } from "./model";
 
 const project = (name: string, rest: Partial<OrgProject> = {}): OrgProject => ({
@@ -67,18 +60,26 @@ test("only the forty busiest projects are drawn, and the rest are told in words"
   expect(shown.map((p) => p.name)).not.toContain("attic");
   expect(shown.map((p) => p.name)).not.toContain("who");
   expect(left.nobody + left.some).toBe(20);
-  expect(leftWords(left)).toMatch(/^20 quieter projects are not drawn: \d+ with somebody looking after them, \d+ with nobody\.$/);
+  expect(leftWords(left)).toMatch(
+    /^20 quieter projects are not drawn: \d+ with somebody looking after them, \d+ with nobody\.$/,
+  );
   expect(leftWords({ nobody: 0, some: 0 })).toBeNull();
   expect(new Set(shown.map((p) => p.columns)).size).toBeGreaterThan(3);
 });
 
 test("when most islands share one state it is said once", () => {
   const many = Array.from({ length: 30 }, (_, i) =>
-    project(`p${i}`, { commits: i, sizeKb: 100 + i * 900, keepers: i < 4 ? [{ name: "Ada", login: null, commits: 3 }] : [] }),
+    project(`p${i}`, {
+      commits: i,
+      sizeKb: 100 + i * 900,
+      keepers: i < 4 ? [{ name: "Ada", login: null, commits: 3 }] : [],
+    }),
   );
   const land = landOf(many);
   expect(land.shared).toBe("nobody");
-  expect(sharedWords(land)).toBe("26 of the 30 islands drawn have nobody looking after them: flat and red.");
+  expect(sharedWords(land)).toBe(
+    "26 of the 30 islands drawn have nobody looking after them: flat and red.",
+  );
   const few = landOf(many.slice(0, 5));
   expect(landOf([project("b", { bot: "buildbot-x" })]).shown[0]?.bot).toBe("buildbot-x");
   expect(few.shared).toBeNull();

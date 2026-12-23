@@ -622,12 +622,12 @@ describe("Proof of Work", () => {
       deletions: null,
     });
     const prs = [item("pr", "m5", "Turn on traces, logs and source maps for the landing Worker")];
-    expect(repeats(prs, item("commit", "m5", "Turn on traces, logs and source maps for the…"))).toBe(
-      true,
-    );
-    expect(repeats(prs, item("commit", "m6", "Turn on traces, logs and source maps for the…"))).toBe(
-      false,
-    );
+    expect(
+      repeats(prs, item("commit", "m5", "Turn on traces, logs and source maps for the…")),
+    ).toBe(true);
+    expect(
+      repeats(prs, item("commit", "m6", "Turn on traces, logs and source maps for the…")),
+    ).toBe(false);
     expect(repeats(prs, item("commit", null, "Turn on traces"))).toBe(false);
   });
 
@@ -649,7 +649,11 @@ describe("Proof of Work", () => {
     const gh = github(
       [pr(48, "2026-09-03"), pr(49, "2026-09-04")],
       [
-        commit("m48", "chore: turn on traces, invocation logs and source maps for the landin…", "2026-09-03"),
+        commit(
+          "m48",
+          "chore: turn on traces, invocation logs and source maps for the landin…",
+          "2026-09-03",
+        ),
         commit("m49", "Merge pull request #49: sync dev into main", "2026-09-04"),
         commit("z1", "Straight to main", "2026-09-05"),
       ],

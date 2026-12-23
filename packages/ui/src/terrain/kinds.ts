@@ -58,7 +58,8 @@ export function kindsOf(
     kindOf(atlas.languages[(language[f] as number) - 1] ?? null, names?.[f] ?? "");
   const count = (of: (f: number) => string): [string, number][] => {
     const by = new Map<string, number>();
-    for (const f of files) by.set(of(f), (by.get(of(f)) ?? 0) + Math.max(0, lines[f] as number) + 1);
+    for (const f of files)
+      by.set(of(f), (by.get(of(f)) ?? 0) + Math.max(0, lines[f] as number) + 1);
     return [...by].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
   };
   const total = files.reduce((n, f) => n + Math.max(0, lines[f] as number) + 1, 0);

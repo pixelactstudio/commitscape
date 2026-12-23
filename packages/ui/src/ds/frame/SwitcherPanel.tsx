@@ -28,14 +28,19 @@ export function SwitcherPanel({
   const fits = (words: string) => words.toLowerCase().includes(wanted);
   const matching = model.choices.filter((c) => fits(`${c.owner}/${c.name}`));
   const pinned = matching.filter((c) => c.pinned);
-  const visited = matching.filter((c) => !c.pinned).slice(0, wanted === "" ? VISITED_SHOWN : undefined);
+  const visited = matching
+    .filter((c) => !c.pinned)
+    .slice(0, wanted === "" ? VISITED_SHOWN : undefined);
   const organisations = (model.organisations ?? []).filter((o) => fits(o.name));
   const nothing = pinned.length + visited.length + organisations.length === 0;
   const Field = phone ? PhoneField : SearchField;
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     const all = stops(panel.current);
-    const next = all[all.indexOf(document.activeElement as HTMLElement) + (event.key === "ArrowDown" ? 1 : -1)];
+    const next =
+      all[
+        all.indexOf(document.activeElement as HTMLElement) + (event.key === "ArrowDown" ? 1 : -1)
+      ];
     if (!next) return;
     event.preventDefault();
     next.focus();
@@ -51,7 +56,13 @@ export function SwitcherPanel({
         <span className="flex h-7 items-end px-2 type-small-13 text-tertiary">{label}</span>
         <ul className="flex flex-col">
           {rows.map((choice) => (
-            <ChoiceRow key={choice.id} choice={choice} model={model} phone={phone} onPick={onPick} />
+            <ChoiceRow
+              key={choice.id}
+              choice={choice}
+              model={model}
+              phone={phone}
+              onPick={onPick}
+            />
           ))}
         </ul>
       </li>

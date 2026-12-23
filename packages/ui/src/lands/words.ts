@@ -3,7 +3,10 @@ import type { SceneLand } from "./LandScene";
 const LONGEST = 32;
 
 /** What a file is told as beside the pointer: its name, the end of the folder it lies in, and more. */
-export function pathWords(path: string, more: readonly string[]): { title: string; lines: string[] } {
+export function pathWords(
+  path: string,
+  more: readonly string[],
+): { title: string; lines: string[] } {
   const cut = path.lastIndexOf("/");
   if (cut < 0) return { title: path, lines: [...more] };
   const parts = path.slice(0, cut).split("/");

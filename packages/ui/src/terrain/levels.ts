@@ -70,16 +70,21 @@ const DIGIT = 6.6;
 /** The next readable number of files a column can stand for. */
 export function perOf(files: number, columns: number): number {
   const want = files / Math.max(1, columns);
-  for (let ten = 1; ; ten *= 10)
-    for (const n of NICE) if (n * ten >= want - 1e-9) return n * ten;
+  for (let ten = 1; ; ten *= 10) for (const n of NICE) if (n * ten >= want - 1e-9) return n * ten;
 }
 
 /** How many columns each island gets out of `columns`: every file its own while there is room; else a bigger folder gets more, but less than in proportion, never more than two fifths of all, and never so few that it cannot be seen. */
-export function sharesOf(files: readonly number[], aside: readonly boolean[], columns: number): number[] {
+export function sharesOf(
+  files: readonly number[],
+  aside: readonly boolean[],
+  columns: number,
+): number[] {
   if (files.length === 1) return [Math.min(files[0] as number, columns)];
   const own = files.reduce((n, f, i) => (aside[i] ? n : n + f), 0);
   const kept = (i: number) =>
-    aside[i] ? Math.min(files[i] as number, Math.max(LEAST, Math.round(columns * ASIDE_COLUMNS))) : 0;
+    aside[i]
+      ? Math.min(files[i] as number, Math.max(LEAST, Math.round(columns * ASIDE_COLUMNS)))
+      : 0;
   if (own <= columns) {
     const most = own <= SMALL_LAND ? Infinity : Math.max(SMALL_LAND, own * WIDEST);
     return files.map((f, i) => (aside[i] ? kept(i) : Math.min(f, Math.round(most))));
@@ -291,7 +296,10 @@ export class Levels {
       drafts.map((d, i) => ({
         seed: this.pathOf(d.folder) + d.kind,
         parts: (chunks[i] as number[][][]).map((p) => ({ columns: p.length })),
-        name: i < (ask.width < NARROW ? NAMED_NARROW : NAMED) ? nameOf(d).length * LETTER + String(d.files).length * DIGIT + 22 : 0,
+        name:
+          i < (ask.width < NARROW ? NAMED_NARROW : NAMED)
+            ? nameOf(d).length * LETTER + String(d.files).length * DIGIT + 22
+            : 0,
       })),
       { width: ask.width, height: ask.height },
     );
@@ -340,7 +348,10 @@ export class Levels {
       return {
         kind: d.kind,
         name: nameOf(d),
-        path: d.kind === "files" ? `${this.pathOf(d.folder)}${path ? OWN : "."}` : this.pathOf(d.folder),
+        path:
+          d.kind === "files"
+            ? `${this.pathOf(d.folder)}${path ? OWN : "."}`
+            : this.pathOf(d.folder),
         files: d.files,
         per: pers[i] as number,
         aside: d.aside,

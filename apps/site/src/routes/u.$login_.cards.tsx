@@ -225,7 +225,11 @@ function Chosen({ login }: { login: string }) {
       about={page.about}
       choosers={choosers}
       pageOf={(what, name) =>
-        what === "repository" ? `/gh/${name}` : what === "organisation" ? `/org/${name}` : `/u/${name}`
+        what === "repository"
+          ? `/gh/${name}`
+          : what === "organisation"
+            ? `/org/${name}`
+            : `/u/${name}`
       }
       waiting={busy}
       mode={mode}

@@ -77,10 +77,7 @@ export function PersonLand({
     if (all) return whoseOf(ground, all.fall, parts.state === "active");
     return ground.columns.map((c) => (c.person === id ? "theirs" : "other"));
   }, [ground, all, parts.state, id]);
-  const names = useMemo(
-    () => new Map(all?.land.people.map((p) => [p.id, p.name]) ?? []),
-    [all],
-  );
+  const names = useMemo(() => new Map(all?.land.people.map((p) => [p.id, p.name]) ?? []), [all]);
   const commits = useMemo(
     () =>
       new Map(
@@ -127,11 +124,7 @@ export function PersonLand({
     }
     const c = ground!.columns[column]!;
     const theirs = whose[column] === "theirs";
-    const mainly = theirs
-      ? you
-        ? "You are the main owner"
-        : `${who} is the main owner`
-      : null;
+    const mainly = theirs ? (you ? "You are the main owner" : `${who} is the main owner`) : null;
     if (c.path === null)
       return {
         title: `Smaller files of ${folder.name}`,

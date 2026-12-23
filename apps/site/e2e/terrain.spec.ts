@@ -227,7 +227,10 @@ for (const repo of REPOS) {
     await expect(wayOf(page).getByRole("button", { name: went.split("/")[0] })).toBeVisible();
     await wayOf(page).getByRole("button").first().click();
 
-    const canvas = await page.locator("[data-terrain] canvas").elementHandle({ timeout: 5_000 }).catch(() => null);
+    const canvas = await page
+      .locator("[data-terrain] canvas")
+      .elementHandle({ timeout: 5_000 })
+      .catch(() => null);
     await page.getByRole("button", { name: "Replay" }).click();
     await page.waitForTimeout(2_600);
     await page.screenshot({ path: join(shots, `${repo.name}-replay.png`), timeout: 60_000 });

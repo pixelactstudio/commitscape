@@ -84,23 +84,13 @@ function Row({
       <span className="w-52 shrink-0 truncate type-body-14 text-secondary max-lg:hidden">
         {place}
       </span>
-      {repo.private && (
-        <Lock01 size={14} className="shrink-0 text-tertiary" aria-label="Private" />
-      )}
+      {repo.private && <Lock01 size={14} className="shrink-0 text-tertiary" aria-label="Private" />}
     </li>
   );
 }
 
 /** Where a year went, a row a repository with its days on one scale and the place among everyone there. */
-export function Repositories({
-  days,
-  self,
-  first,
-  login,
-  built,
-  onRetry,
-  id,
-}: RepositoriesProps) {
+export function Repositories({ days, self, first, login, built, onRetry, id }: RepositoriesProps) {
   if (!ready(days))
     return (
       <div className="flex flex-col gap-3">

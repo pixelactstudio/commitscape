@@ -1,4 +1,11 @@
-import { ELEVEN_REPOS, END_DAY, ESTATE, JORDAN_REPOS, MANY_REPOS, PULL_LAND } from "../../gallery/atlas/drawings";
+import {
+  ELEVEN_REPOS,
+  END_DAY,
+  ESTATE,
+  JORDAN_REPOS,
+  MANY_REPOS,
+  PULL_LAND,
+} from "../../gallery/atlas/drawings";
 import type { Gallery } from "../../gallery/story";
 import type { YearRepo } from "../drawings/year-islands";
 import { OrgLand, type LandProject } from "../org/OrgLand";

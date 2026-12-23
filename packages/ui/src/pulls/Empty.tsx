@@ -129,10 +129,7 @@ export function EmptyPulls({
           }
         />
         {reading && (
-          <p
-            role="status"
-            className="flex items-center gap-2.5 type-body-14 text-secondary"
-          >
+          <p role="status" className="flex items-center gap-2.5 type-body-14 text-secondary">
             {going && <Spinner size={16} />}
             {readingWords(reading)}
           </p>

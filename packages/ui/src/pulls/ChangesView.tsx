@@ -129,7 +129,9 @@ function Lines({ file, threads }: { file: PullFile; threads: Thread[] }) {
                     )
                   : r.text || " "}
               </CodeLine>
-              {found?.map((t) => <ThreadBox key={t.root.id} t={t} />)}
+              {found?.map((t) => (
+                <ThreadBox key={t.root.id} t={t} />
+              ))}
             </div>
           );
         })}
@@ -185,7 +187,10 @@ function Section({
             onClick={onToggle}
             aria-expanded={open}
             aria-label={open ? `Fold ${file.path}` : `Show ${file.path}`}
-            className={cx("grid size-6 shrink-0 cursor-pointer place-items-center rounded-sm", ringInside)}
+            className={cx(
+              "grid size-6 shrink-0 cursor-pointer place-items-center rounded-sm",
+              ringInside,
+            )}
           >
             <Arrow size={16} className="text-tertiary" aria-hidden />
           </Pressable>
@@ -343,9 +348,7 @@ export function ChangesView({
       </div>
     );
   if (loading && files.length === 0)
-    return (
-      <WaitingPane height={420} rows={6} words="Reading what it changes from GitHub" />
-    );
+    return <WaitingPane height={420} rows={6} words="Reading what it changes from GitHub" />;
   if (files.length === 0)
     return <p className="px-6 py-8 type-body-14 text-secondary max-sm:px-4">It changes no file.</p>;
   return (

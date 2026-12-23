@@ -196,11 +196,12 @@ export function OneView({
         </div>
       </section>
 
-      <nav
-        aria-label="This pull request"
-        className="flex gap-6 px-6 max-sm:gap-5 max-sm:px-4"
-      >
-        <ViewTab label="Conversation" current={view === "conversation"} href={links.pullTab(h.number, undefined)} />
+      <nav aria-label="This pull request" className="flex gap-6 px-6 max-sm:gap-5 max-sm:px-4">
+        <ViewTab
+          label="Conversation"
+          current={view === "conversation"}
+          href={links.pullTab(h.number, undefined)}
+        />
         <ViewTab
           label="Changes"
           current={view === "changes"}
@@ -249,59 +250,59 @@ export function OneView({
       )}
 
       {view === "conversation" && (
-      <section className="flex flex-col gap-5 p-6 pb-7 max-sm:px-4" aria-labelledby="pull-course">
-        <div className="flex flex-col gap-1">
-          <h2 id="pull-course" className="type-heading-16 text-primary max-sm:type-heading-20">
-            <span className="max-sm:hidden">{journey.title}</span>
-            <span className="sm:hidden">{journey.short.title}</span>
-          </h2>
-          <p className="type-small-13 text-secondary">
-            <span className="max-sm:hidden">{journey.note}</span>
-            <span className="sm:hidden">{journey.short.note}</span>
-          </p>
-        </div>
-        <ol className="flex gap-4 max-sm:hidden">
-          {journey.steps.map((s, i) => (
-            <Step
-              key={s.key}
-              state={s.state}
-              title={s.title}
-              when={s.when}
-              last={i === journey.steps.length - 1}
-            />
-          ))}
-        </ol>
-        <ol className="flex flex-col sm:hidden">
-          {journey.steps.map((s, i) => (
-            <Step
-              key={s.key}
-              down
-              state={s.state}
-              title={s.title}
-              when={s.when}
-              last={i === journey.steps.length - 1}
-            />
-          ))}
-        </ol>
-      </section>
+        <section className="flex flex-col gap-5 p-6 pb-7 max-sm:px-4" aria-labelledby="pull-course">
+          <div className="flex flex-col gap-1">
+            <h2 id="pull-course" className="type-heading-16 text-primary max-sm:type-heading-20">
+              <span className="max-sm:hidden">{journey.title}</span>
+              <span className="sm:hidden">{journey.short.title}</span>
+            </h2>
+            <p className="type-small-13 text-secondary">
+              <span className="max-sm:hidden">{journey.note}</span>
+              <span className="sm:hidden">{journey.short.note}</span>
+            </p>
+          </div>
+          <ol className="flex gap-4 max-sm:hidden">
+            {journey.steps.map((s, i) => (
+              <Step
+                key={s.key}
+                state={s.state}
+                title={s.title}
+                when={s.when}
+                last={i === journey.steps.length - 1}
+              />
+            ))}
+          </ol>
+          <ol className="flex flex-col sm:hidden">
+            {journey.steps.map((s, i) => (
+              <Step
+                key={s.key}
+                down
+                state={s.state}
+                title={s.title}
+                when={s.when}
+                last={i === journey.steps.length - 1}
+              />
+            ))}
+          </ol>
+        </section>
       )}
 
       {view === "conversation" && (
-      <div className="flex flex-col divide-y divide-line-default xl:flex-row xl:divide-x xl:divide-y-0">
-        <Files h={h} insight={insight} tree={tree} you={you} links={links} listed={listed} />
-        <Beside
-          h={h}
-          now={now}
-          you={you}
-          links={links}
-          live={live}
-          asked={asked}
-          pairs={pairs}
-          nameOfLogin={nameOfLogin}
-          commits={commits}
-          insight={insight}
-        />
-      </div>
+        <div className="flex flex-col divide-y divide-line-default xl:flex-row xl:divide-x xl:divide-y-0">
+          <Files h={h} insight={insight} tree={tree} you={you} links={links} listed={listed} />
+          <Beside
+            h={h}
+            now={now}
+            you={you}
+            links={links}
+            live={live}
+            asked={asked}
+            pairs={pairs}
+            nameOfLogin={nameOfLogin}
+            commits={commits}
+            insight={insight}
+          />
+        </div>
       )}
       {view === "conversation" && conversation && (
         <section className="flex flex-col gap-3 p-6 max-sm:px-4" aria-labelledby="pull-talk">
@@ -564,7 +565,8 @@ function Files({
                   </Button>
                 ) : (
                   <span className="type-small-13 text-tertiary">
-                    {grouped(insight.filesTotal - inFolders)} more past the first {grouped(inFolders)}
+                    {grouped(insight.filesTotal - inFolders)} more past the first{" "}
+                    {grouped(inFolders)}
                   </span>
                 )}
               </div>

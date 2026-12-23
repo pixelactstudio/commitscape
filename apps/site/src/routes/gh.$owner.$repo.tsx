@@ -320,7 +320,8 @@ async function warm(
     const reader =
       viewer === null
         ? null
-        : (head.logins.find(([, name]) => name.toLowerCase() === viewer.toLowerCase())?.[0] ?? null);
+        : (head.logins.find(([, name]) => name.toLowerCase() === viewer.toLowerCase())?.[0] ??
+          null);
     await Promise.all(
       folderRequests(route, paramsOf(route, head.meta), reader).map(([path, params]) =>
         queryClient.prefetchQuery(dataQuery(source, path, params)),
@@ -560,7 +561,9 @@ function Repository() {
   if (lookup.report)
     return (
       <Suspense
-        fallback={<ReportSkeleton owner={owner} repo={repo} at={readAt || lookup.report.at} slots={slots} />}
+        fallback={
+          <ReportSkeleton owner={owner} repo={repo} at={readAt || lookup.report.at} slots={slots} />
+        }
       >
         <Report
           lookup={lookup}

@@ -360,7 +360,8 @@ function listTitle(
   if (find)
     return `${grouped(count)} ${count === 1 ? "branch matches" : "branches match"} “${find}”`;
   const kind = filter === "all" ? "" : ` ${STATE_WORDS[filter].toLowerCase()}`;
-  if (author !== null) return `${grouped(count)}${kind} ${count === 1 ? "branch" : "branches"} by ${author}`;
+  if (author !== null)
+    return `${grouped(count)}${kind} ${count === 1 ? "branch" : "branches"} by ${author}`;
   return count > RANKED_FIRST
     ? `The ${inWords(RANKED_FIRST)}${kind} with the most commits`
     : `All ${grouped(count)}${kind}`;

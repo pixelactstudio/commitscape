@@ -49,13 +49,7 @@ function Framed({ children }: { children: ReactNode }) {
   );
 }
 
-function Sample({
-  copies = 1,
-  start = {},
-}: {
-  copies?: number;
-  start?: Partial<TerrainView>;
-}) {
+function Sample({ copies = 1, start = {} }: { copies?: number; start?: Partial<TerrainView> }) {
   const source = useMemo(() => sample(copies), [copies]);
   const newest = source.ground.newest;
   const [view, setView] = useState<TerrainView>({
@@ -116,11 +110,7 @@ export default {
     {
       name: "Phone, a file chosen",
       ...PHONE,
-      node: (
-        <Sample
-          start={{ folder: "src/router", path: "src/router/loaders/loaders.ts" }}
-        />
-      ),
+      node: <Sample start={{ folder: "src/router", path: "src/router/loaders/loaders.ts" }} />,
     },
     { name: "Replaying the history", ...DESK, press: ["Replay"], node: <Sample /> },
     { name: "Twenty thousand files", ...DESK, node: <Sample copies={8} /> },

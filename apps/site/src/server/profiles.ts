@@ -296,7 +296,8 @@ export function promotionsAmong(prs: readonly PrRaw[]): Set<PrRaw> {
         pr.state === "MERGED" &&
         pr.headRefName !== undefined &&
         pr.headRefName !== pr.baseRefName &&
-        pr.headRepository?.nameWithOwner.toLowerCase() === pr.repository.nameWithOwner.toLowerCase() &&
+        pr.headRepository?.nameWithOwner.toLowerCase() ===
+          pr.repository.nameWithOwner.toLowerCase() &&
         bases.has(`${pr.repository.nameWithOwner.toLowerCase()}\u0000${pr.headRefName}`),
     ),
   );

@@ -225,7 +225,9 @@ export async function cardPage(
     entries,
     about: {
       repository: owner && repo ? { name: `${owner}/${repo}`, given: !!asked.repo } : null,
-      organisation: organisation ? { name: projects?.owner ?? organisation, given: !!asked.org } : null,
+      organisation: organisation
+        ? { name: projects?.owner ?? organisation, given: !!asked.org }
+        : null,
       versus: versus.name ? { name: versus.name, given: !!asked.vs } : null,
     },
     suggestions: suggestionsOf(worked, own, versus.often),

@@ -63,8 +63,20 @@ const detail: GitBranchDetail = {
 };
 
 const conflicts: GitConflict[] = [
-  { path: "engine/planner/scan.rs", commits: 4, last: NOW - 2 * DAYS, name: "Ama Boateng", login: null },
-  { path: "engine/cache/page.rs", commits: 1, last: NOW - 6 * DAYS, name: "Rosa Iglesias", login: null },
+  {
+    path: "engine/planner/scan.rs",
+    commits: 4,
+    last: NOW - 2 * DAYS,
+    name: "Ama Boateng",
+    login: null,
+  },
+  {
+    path: "engine/cache/page.rs",
+    commits: 1,
+    last: NOW - 6 * DAYS,
+    name: "Rosa Iglesias",
+    login: null,
+  },
 ];
 
 const page: BranchPageProps = {
@@ -84,7 +96,12 @@ const merged: BranchFacts = {
   ahead: 0,
   behind: 0,
   at: NOW - 2 * 3600,
-  pull: { number: 2840, state: "MERGED", title: "Reproduce the stale read", mergedAt: NOW - 2 * 3600 },
+  pull: {
+    number: 2840,
+    state: "MERGED",
+    title: "Reproduce the stale read",
+    mergedAt: NOW - 2 * 3600,
+  },
 };
 
 const old: BranchFacts = {
@@ -121,7 +138,12 @@ const gallery: Gallery = {
         <BranchPage
           {...page}
           facts={old}
-          detail={{ state: "kept", detail: { ...detail, commitsTotal: 312 }, live: true, cut: true }}
+          detail={{
+            state: "kept",
+            detail: { ...detail, commitsTotal: 312 },
+            live: true,
+            cut: true,
+          }}
           conflicts={null}
         />
       ),

@@ -30,10 +30,10 @@ pub mod land;
 pub mod landscape;
 pub mod org;
 pub mod outline;
-pub mod places;
 #[cfg(test)]
 mod over_time_tests;
 pub mod owners_file;
+pub mod places;
 pub mod releases;
 pub mod responses;
 pub mod risk;

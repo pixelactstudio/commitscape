@@ -79,7 +79,6 @@ export function placed(item: Item, i: number, width: number, p: Palette) {
   );
 }
 
-
 /** The box each word and photo of a Card takes once it is set in type, in the order of its items: where the ink of a word is, not the room it was given. */
 export async function wordBoxes(
   draft: Pick<Draft, "items" | "width" | "height">,

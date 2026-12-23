@@ -115,13 +115,7 @@ function Amounts({ groups }: { groups: Grouped }) {
   );
 }
 
-function Island({
-  data,
-  onOpen,
-}: {
-  data: OrgData;
-  onOpen?: (project: OrgProject) => void;
-}) {
+function Island({ data, onOpen }: { data: OrgData; onOpen?: (project: OrgProject) => void }) {
   const land = useLand(data.projects);
   const { shown, left } = land;
   if (!shown.length) return null;
@@ -159,8 +153,8 @@ function Island({
         />
       </div>
       <p className="type-small-13 text-tertiary max-sm:type-body-14">
-        An island is a project: larger when it is larger on GitHub, higher when it changed more in 12
-        months. What somebody looks after stands, what nobody looks after lies flat. {rest}
+        An island is a project: larger when it is larger on GitHub, higher when it changed more in
+        12 months. What somebody looks after stands, what nobody looks after lies flat. {rest}
       </p>
     </>
   );
@@ -196,7 +190,11 @@ function Decide({
       <ul
         className={cx(
           "grid border-line-default sm:border-t [&>li]:border-line-default [&>li+li]:border-t lg:[&>li]:border-t-0 lg:[&>li]:border-r lg:[&>li:last-child]:border-r-0",
-          shown.length === 1 ? "lg:grid-cols-1" : shown.length === 2 ? "lg:grid-cols-2" : "lg:grid-cols-3",
+          shown.length === 1
+            ? "lg:grid-cols-1"
+            : shown.length === 2
+              ? "lg:grid-cols-2"
+              : "lg:grid-cols-3",
         )}
       >
         {shown.map((p) => (
@@ -243,7 +241,12 @@ function Decide({
       </ul>
       {projects.length > CARDS && (
         <div className="border-t border-line-default px-6 py-3 max-sm:px-4">
-          <Button variant="tertiary" trailing={ChevronRight} onClick={onAll} className="max-sm:h-11">
+          <Button
+            variant="tertiary"
+            trailing={ChevronRight}
+            onClick={onAll}
+            className="max-sm:h-11"
+          >
             See all {grouped(projects.length)} in the list
           </Button>
         </div>
@@ -323,7 +326,11 @@ export function OrgView({
         <div
           className={cx(
             "grid border-b border-line-default max-lg:divide-y lg:divide-x divide-line-default",
-            panes.length === 1 ? "lg:grid-cols-1" : panes.length === 2 ? "lg:grid-cols-2" : "lg:grid-cols-3",
+            panes.length === 1
+              ? "lg:grid-cols-1"
+              : panes.length === 2
+                ? "lg:grid-cols-2"
+                : "lg:grid-cols-3",
           )}
         >
           {panes}

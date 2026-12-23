@@ -299,12 +299,15 @@ impl Hills {
             commits: found.commits,
             most,
             rows: shown,
-            more: tallies.next().filter(|_| places.rest > 0).map(|t| MoreHills {
-                folders: places.rest,
-                commits: t.commits,
-                counts: t.counts,
-                days: t.days,
-            }),
+            more: tallies
+                .next()
+                .filter(|_| places.rest > 0)
+                .map(|t| MoreHills {
+                    folders: places.rest,
+                    commits: t.commits,
+                    counts: t.counts,
+                    days: t.days,
+                }),
             elsewhere: found.elsewhere,
             passed: passed(places, &by_month, &months),
             busiest: busiest(a, places, &months),
@@ -472,12 +475,7 @@ impl River {
             }
         }
         let lasts = Lasts::of(index, a.mainline().bits(), a.window().to);
-        let mut folders = places_of(
-            a,
-            places,
-            &top.keys().copied().collect(),
-            FOLDERS_OF_PERSON,
-        );
+        let mut folders = places_of(a, places, &top.keys().copied().collect(), FOLDERS_OF_PERSON);
         let rest = ranked.get(shown..).unwrap_or(&[]);
         River {
             commits: whole,

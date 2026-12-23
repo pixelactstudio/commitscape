@@ -195,14 +195,24 @@ export function strataOf(
   labels?: readonly string[],
 ): Stratum[] {
   const all = years
-    .map((year, i) => ({ year, label: labels?.[i] ?? String(year), count: counts[i] ?? 0, before: false }))
+    .map((year, i) => ({
+      year,
+      label: labels?.[i] ?? String(year),
+      count: counts[i] ?? 0,
+      before: false,
+    }))
     .filter((y) => y.count > 0)
     .sort((a, b) => b.year - a.year);
   if (all.length <= STRATA.length) return all;
   const rest = all.slice(STRATA.length - 1);
   return [
     ...all.slice(0, STRATA.length - 1),
-    { year: rest[0]!.year, label: rest[0]!.label, count: sum(rest.map((r) => r.count)), before: true },
+    {
+      year: rest[0]!.year,
+      label: rest[0]!.label,
+      count: sum(rest.map((r) => r.count)),
+      before: true,
+    },
   ];
 }
 

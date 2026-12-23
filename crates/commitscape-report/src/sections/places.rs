@@ -186,9 +186,12 @@ impl Choosing<'_, '_> {
     }
 
     fn by_weight(&self, x: u32, y: u32) -> std::cmp::Ordering {
-        self.weight(y)
-            .cmp(&self.weight(x))
-            .then_with(|| self.dirs.names.get(x as usize).cmp(&self.dirs.names.get(y as usize)))
+        self.weight(y).cmp(&self.weight(x)).then_with(|| {
+            self.dirs
+                .names
+                .get(x as usize)
+                .cmp(&self.dirs.names.get(y as usize))
+        })
     }
 
     fn kids(&self, d: u32) -> Vec<u32> {
@@ -475,7 +478,9 @@ mod tests {
         assert_eq!(names(&p), ["a/", "b/"]);
         assert_eq!(p.rest, 2);
         assert_eq!(p.folders(), 4);
-        let tally = p.groups.tally(&a, &crate::sections::ground::Axis::of(&a), None);
+        let tally = p
+            .groups
+            .tally(&a, &crate::sections::ground::Axis::of(&a), None);
         assert_eq!(tally.groups.len(), 3);
         assert_eq!(tally.groups[0].commits, 100);
         assert_eq!(tally.groups[1].commits, 7);

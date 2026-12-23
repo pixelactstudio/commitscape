@@ -41,7 +41,10 @@ export function waitOf(headers: Headers, at: number = Date.now()): number | null
 
 async function send(gh: GitHubApi, url: string, init: RequestInit): Promise<Response> {
   try {
-    return await (gh.fetcher ?? fetch)(url, { ...init, signal: AbortSignal.timeout(ASK_TIMEOUT_MS) });
+    return await (gh.fetcher ?? fetch)(url, {
+      ...init,
+      signal: AbortSignal.timeout(ASK_TIMEOUT_MS),
+    });
   } catch (e) {
     throw new GitHubError(503, `GitHub could not be reached: ${(e as Error).message}`);
   }
@@ -56,7 +59,12 @@ async function refusal(answer: Response): Promise<GitHubError> {
       answer.headers.get("x-ratelimit-remaining") === "0" ||
       SAYS_LIMIT.test(words);
   }
-  return new GitHubError(answer.status, `GitHub answered ${answer.status}`, waitOf(answer.headers), limit);
+  return new GitHubError(
+    answer.status,
+    `GitHub answered ${answer.status}`,
+    waitOf(answer.headers),
+    limit,
+  );
 }
 
 async function bodyOf<T>(answer: Response): Promise<T> {

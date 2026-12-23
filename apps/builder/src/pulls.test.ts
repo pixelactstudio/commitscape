@@ -159,9 +159,9 @@ test("the first read takes the open ones first, then the merged and closed ones 
     ],
     { per: 2 },
   );
-  expect(await readPulls(db, first.gh, "acme/rocket", "acme", "rocket", soon(), pace())).toMatchObject(
-    { pages: 4, done: true, whole: true, wait: null },
-  );
+  expect(
+    await readPulls(db, first.gh, "acme/rocket", "acme", "rocket", soon(), pace()),
+  ).toMatchObject({ pages: 4, done: true, whole: true, wait: null });
   expect(first.calls.map((c) => [c.states, c.after])).toEqual([
     [["OPEN"], null],
     [["MERGED", "CLOSED"], null],
@@ -197,13 +197,11 @@ test("the first read takes the open ones first, then the merged and closed ones 
     node(5, "2026-03-08T00:00:00Z", who("alice"), ["carol"], "2026-03-07T00:00:00Z"),
     node(4, "2026-03-05T00:00:00Z", who("alice"), ["bob"], "2026-03-04T00:00:00Z"),
   ]);
-  expect(await readPulls(db, later.gh, "acme/rocket", "acme", "rocket", soon(), pace())).toMatchObject(
-    { pages: 1, pulls: 2, done: true, whole: false },
-  );
-  expect(later.calls.map((c) => [c.states, c.after])).toEqual([[null, null]]);
   expect(
-    (await db.select().from(pullReviews)).map((r) => [r.number, r.reviewer]).sort(),
-  ).toEqual([
+    await readPulls(db, later.gh, "acme/rocket", "acme", "rocket", soon(), pace()),
+  ).toMatchObject({ pages: 1, pulls: 2, done: true, whole: false });
+  expect(later.calls.map((c) => [c.states, c.after])).toEqual([[null, null]]);
+  expect((await db.select().from(pullReviews)).map((r) => [r.number, r.reviewer]).sort()).toEqual([
     [1, "alice"],
     [4, "bob"],
     [5, "carol"],
@@ -245,9 +243,12 @@ test("a first read cut off keeps every page and goes on from where it stood, the
     pullsAt: null,
     pullsReadAt: null,
   });
-  const again = github([node(4, "2026-03-09T00:00:00Z", who("bob"), [], "2026-03-09T00:00:00Z"), ...nodes], {
-    per: 1,
-  });
+  const again = github(
+    [node(4, "2026-03-09T00:00:00Z", who("bob"), [], "2026-03-09T00:00:00Z"), ...nodes],
+    {
+      per: 1,
+    },
+  );
   expect(
     await readPulls(db, again.gh, "acme/rocket", "acme", "rocket", soon(), pace()),
   ).toMatchObject({ done: true, whole: true });
@@ -333,7 +334,8 @@ test("a limit with a time from GitHub is waited out, and one with none is waited
   const db = await database();
   const nodes = [node(1, "2026-03-01T00:00:00Z", who("ada"), [], "2026-03-01T00:00:00Z")];
   const told = github(nodes, {
-    answer: (n) => (n === 1 ? new Response("{}", { status: 403, headers: { "retry-after": "30" } }) : null),
+    answer: (n) =>
+      n === 1 ? new Response("{}", { status: 403, headers: { "retry-after": "30" } }) : null,
   });
   const first = pace();
   expect(
@@ -359,7 +361,8 @@ test("a limit with a time from GitHub is waited out, and one with none is waited
   expect(second.sleeps[0]).toBeLessThanOrEqual(21_000);
 
   const secondary = JSON.stringify({
-    message: "You have exceeded a secondary rate limit. Please wait a few minutes before you try again.",
+    message:
+      "You have exceeded a secondary rate limit. Please wait a few minutes before you try again.",
   });
   const silent = github(nodes, {
     answer: (n) => (n <= 2 ? new Response(secondary, { status: 403 }) : null),
@@ -484,7 +487,9 @@ test("merged and closed ones older than a year are read with fewer fields, and k
   await db.insert(pullRequests).values(
     pullRow("acme/rocket", {
       ...node(1, "2023-01-01T00:00:00Z", who("ada"), [], "2023-01-01T00:00:00Z"),
-      head: { nodes: [{ commit: { oid: "b".repeat(40), statusCheckRollup: { state: "SUCCESS" } } }] },
+      head: {
+        nodes: [{ commit: { oid: "b".repeat(40), statusCheckRollup: { state: "SUCCESS" } } }],
+      },
       files: { nodes: [{ path: "src/a.ts" }] },
     }),
   );
@@ -785,9 +790,7 @@ test("a wait of more than a minute is handed back and not slept through inside t
 
 test("the mark of a first read is the time it began, and stays when the merged and closed ones are read again from the start", async () => {
   const db = await database(0);
-  await db
-    .update(repositories)
-    .set({ pullsCursor: "-|7", pullsMark: "2026-03-01T00:00:00Z" });
+  await db.update(repositories).set({ pullsCursor: "-|7", pullsMark: "2026-03-01T00:00:00Z" });
   const read = github(
     [
       node(9, "2026-03-02T00:00:00Z", who("zed")),
@@ -831,9 +834,9 @@ test("a repository that is private on GitHub while its row says public stops the
   expect(turned.calls).toHaveLength(1);
   expect(await db.select().from(pullRequests)).toEqual([]);
   expect(await repo(db)).toMatchObject({ isPrivate: true, pullsReadAt: null });
-  expect(
-    (await db.select().from(schema.closings)).map((c) => c.key).sort(),
-  ).toEqual(["name:acme/rocket"]);
+  expect((await db.select().from(schema.closings)).map((c) => c.key).sort()).toEqual([
+    "name:acme/rocket",
+  ]);
 
   const kept = await database(0);
   await kept.update(repositories).set({ isPrivate: true });

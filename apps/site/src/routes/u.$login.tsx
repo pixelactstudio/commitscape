@@ -104,10 +104,7 @@ export const Route = createFileRoute("/u/$login")({
     if (kept) {
       const read = await client.ensureQueryData(profile).catch(() => undefined);
       if (read) rest(read);
-      await Promise.race([
-        Promise.all(settled),
-        new Promise<void>((go) => setTimeout(go, SETTLE)),
-      ]);
+      await Promise.race([Promise.all(settled), new Promise<void>((go) => setTimeout(go, SETTLE))]);
     } else {
       void client
         .fetchQuery(profile)

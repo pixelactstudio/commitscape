@@ -17,7 +17,9 @@ export type ProofOwnersProps = {
 };
 
 function Count({ value }: { value: number }) {
-  return <span className="ml-auto shrink-0 type-small-13 text-tertiary tabular-nums">{num(value)}</span>;
+  return (
+    <span className="ml-auto shrink-0 type-small-13 text-tertiary tabular-nums">{num(value)}</span>
+  );
 }
 
 function Repository({
@@ -88,9 +90,7 @@ function Owner({
             </span>
             {(group.private || group.repositories.length > 1) && (
               <span className="flex items-center gap-1 type-small-13 text-tertiary">
-                {group.private && (
-                  <Lock01 size={12} aria-label="Private" className="shrink-0" />
-                )}
+                {group.private && <Lock01 size={12} aria-label="Private" className="shrink-0" />}
                 <span className="truncate">
                   {group.repositories.length > 1
                     ? `${num(group.repositories.length)} repositories`
@@ -150,9 +150,7 @@ export function ProofOwners({ repositories, onRepositories }: ProofOwnersProps) 
               <Owner
                 key={g.owner}
                 group={g}
-                open={
-                  wanted !== "" || (toggled.get(g.owner) ?? g.repositories.length <= OPEN_FROM)
-                }
+                open={wanted !== "" || (toggled.get(g.owner) ?? g.repositories.length <= OPEN_FROM)}
                 onToggle={() =>
                   setToggled(
                     new Map(toggled).set(

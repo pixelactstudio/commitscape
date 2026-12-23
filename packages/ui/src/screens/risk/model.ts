@@ -243,11 +243,7 @@ export type Whose = "theirs" | "other" | "none";
  * What each column says of one person: `theirs` for the files they are the main owner of, `none` for those without an
  * Active one, `other` for the rest. The smaller files of a folder are shared out so that they say what the folder holds.
  */
-export function whoseOf(
-  ground: Ground,
-  person: Fall | null,
-  active = true,
-): Whose[] {
+export function whoseOf(ground: Ground, person: Fall | null, active = true): Whose[] {
   const id = person?.person.id ?? null;
   const known = ground.folders.map(() => ({ theirs: 0, none: 0, other: 0 }));
   const whose = ground.columns.map((c): Whose => {

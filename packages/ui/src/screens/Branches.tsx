@@ -115,15 +115,7 @@ export function BranchesScreen({ route, go }: ScreenProps) {
   );
 }
 
-function OneBranch({
-  data,
-  name,
-  go,
-}: {
-  data: GitBranches;
-  name: string;
-  go: ScreenProps["go"];
-}) {
+function OneBranch({ data, name, go }: { data: GitBranches; name: string; go: ScreenProps["go"] }) {
   const git = useGit();
   const repo = useRepo();
   const reader = useReader();
@@ -182,7 +174,11 @@ function OneBranch({
 function BranchActions({ branch }: { branch: string }) {
   const git = useGit();
   return (
-    <Button href={branchOnGitHub(git.github, branch)} trailing={ArrowUpRight} className="max-sm:hidden">
+    <Button
+      href={branchOnGitHub(git.github, branch)}
+      trailing={ArrowUpRight}
+      className="max-sm:hidden"
+    >
       Open on GitHub
     </Button>
   );
@@ -222,7 +218,8 @@ function BranchesActions({ route, go }: ScreenProps) {
 /** What the Branches page puts in its bar: the field that finds a branch, or one branch's name with the way back and the way to GitHub. */
 export const branchesBar = (props: NamedProps): ScreenBar => {
   const { route, hrefOf } = props;
-  if (route.branch === undefined) return { instead: <BranchesActions {...props} />, phoneActions: false };
+  if (route.branch === undefined)
+    return { instead: <BranchesActions {...props} />, phoneActions: false };
   return {
     title: route.branch,
     crumb: { page: "Branches", href: hrefOf({ screen: "branches", branch: undefined }) },

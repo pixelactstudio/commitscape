@@ -68,7 +68,8 @@ export function ageTitle(m: AgeModel): string {
   const made = m.byFile ? "is in files added" : "was written";
   if (m.before >= m.total) return "All of the code is more than a year old";
   if (m.before === 0 && m.middle === null) return "None of the code is more than a year old";
-  if (m.before * 2 >= m.total) return `${share(m.before, m.total)}% of the code is more than a year old`;
+  if (m.before * 2 >= m.total)
+    return `${share(m.before, m.total)}% of the code is more than a year old`;
   if (m.middle !== null) return `Half of the code ${made} ${halfWords(m.at, m.middle)}`;
   return `${share(m.before, m.total)}% of the code is more than a year old`;
 }

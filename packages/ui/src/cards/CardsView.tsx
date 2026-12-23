@@ -96,11 +96,26 @@ const SHAPES: Record<CardShape, string> = {
   preview: "Link preview",
 };
 
-const SECTIONS: { id: "you" | AboutKind; title: string; subjects: CardSubject[]; about?: AboutKind }[] = [
+const SECTIONS: {
+  id: "you" | AboutKind;
+  title: string;
+  subjects: CardSubject[];
+  about?: AboutKind;
+}[] = [
   { id: "you", title: "You", subjects: ["person"] },
-  { id: "repository", title: "In a repository", subjects: ["place", "repository"], about: "repository" },
+  {
+    id: "repository",
+    title: "In a repository",
+    subjects: ["place", "repository"],
+    about: "repository",
+  },
   { id: "versus", title: "With somebody", subjects: ["versus"], about: "versus" },
-  { id: "organisation", title: "An organisation", subjects: ["organisation"], about: "organisation" },
+  {
+    id: "organisation",
+    title: "An organisation",
+    subjects: ["organisation"],
+    about: "organisation",
+  },
 ];
 
 const count = (n: number) =>
@@ -209,7 +224,11 @@ function Sections({
     if (list.length === 0 && !section.about) return null;
     const named = section.about ? about[section.about] : null;
     return (
-      <section key={section.id} aria-labelledby={`cards-${section.id}`} className="flex flex-col gap-1">
+      <section
+        key={section.id}
+        aria-labelledby={`cards-${section.id}`}
+        className="flex flex-col gap-1"
+      >
         <h2 id={`cards-${section.id}`} className="px-2 pt-1 type-small-13-medium text-tertiary">
           {section.title}
         </h2>
@@ -436,7 +455,13 @@ export function CardsView({
               </div>
             )}
             {seen === "readme" && (
-              <Readme theme={theme} greeting={greeting} entry={entry} form={form} picture={picture} />
+              <Readme
+                theme={theme}
+                greeting={greeting}
+                entry={entry}
+                form={form}
+                picture={picture}
+              />
             )}
             <p
               role="status"
@@ -569,7 +594,14 @@ export function CardsView({
               choosers={choosers}
               pageOf={pageOf}
               render={(e) => (
-                <Row entry={e} picture={picture} mode={mode} current={false} onSelect={pick} phone />
+                <Row
+                  entry={e}
+                  picture={picture}
+                  mode={mode}
+                  current={false}
+                  onSelect={pick}
+                  phone
+                />
               )}
             />
           </div>

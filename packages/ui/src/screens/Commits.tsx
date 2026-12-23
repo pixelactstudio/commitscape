@@ -72,7 +72,7 @@ function itemOf(r: CommitRow, page: CommitPage): ListCommit {
     added: r.added,
     removed: r.removed,
     time: clock(r.landed, r.offset),
-    hour: (((r.at + r.offset * 60) % DAY) + DAY) % DAY / 3600,
+    hour: ((((r.at + r.offset * 60) % DAY) + DAY) % DAY) / 3600,
   };
   listed.set(r, item);
   return item;
@@ -444,14 +444,13 @@ function PickedPeek({
   }
   return (
     <Refreshing busy={view === null && held.current !== null} markPlace="top-4 right-28">
-      {view ??
-        held.current ?? (
-          <div aria-busy className="flex flex-col pt-13">
-            {Array.from({ length: 5 }, (_, i) => (
-              <SkeletonRow key={i} />
-            ))}
-          </div>
-        )}
+      {view ?? held.current ?? (
+        <div aria-busy className="flex flex-col pt-13">
+          {Array.from({ length: 5 }, (_, i) => (
+            <SkeletonRow key={i} />
+          ))}
+        </div>
+      )}
     </Refreshing>
   );
 }

@@ -192,7 +192,8 @@ export function CommitsView({
     return f && "day" in f ? f.day : null;
   };
   const topDay = dayAt(range?.startIndex);
-  const bottomDay = dayAt(range?.endIndex) ?? dayAt(Math.min(flat.length - 1, range?.endIndex ?? 0));
+  const bottomDay =
+    dayAt(range?.endIndex) ?? dayAt(Math.min(flat.length - 1, range?.endIndex ?? 0));
 
   const newest = useMemo(() => {
     if (!history || history.counts.length === 0) return null;
@@ -250,10 +251,7 @@ export function CommitsView({
   };
 
   const render = (f: Flat<ListCommit> | undefined, index: number) => {
-    if (!f)
-      return tail && index === flat.length ? (
-        <Tail more={more} finish={finish} />
-      ) : null;
+    if (!f) return tail && index === flat.length ? <Tail more={more} finish={finish} /> : null;
     if (f.kind === "day") {
       const d = byDay.get(f.day);
       if (!d) return null;
@@ -299,11 +297,7 @@ export function CommitsView({
     if (f.kind === "row") {
       const c = f.row;
       return (
-        <div
-          data-sha={c.sha}
-          data-commit
-          className="max-sm:border-b max-sm:border-line-subtle"
-        >
+        <div data-sha={c.sha} data-commit className="max-sm:border-b max-sm:border-line-subtle">
           <div className="max-sm:hidden">
             <CommitRow
               title={c.title}
@@ -464,7 +458,9 @@ export function CommitsView({
                     ref={virtualizer.measureElement}
                     className={sticky ? "sticky top-13 z-10 max-sm:top-0" : undefined}
                     style={
-                      sticky ? undefined : { ...hidden, transform: `translateY(${v.start - margin}px)` }
+                      sticky
+                        ? undefined
+                        : { ...hidden, transform: `translateY(${v.start - margin}px)` }
                     }
                   >
                     {render(flat[v.index], v.index)}

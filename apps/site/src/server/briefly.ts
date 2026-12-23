@@ -13,8 +13,7 @@ export function briefly<T>(db: Db, key: string, run: () => Promise<T>): Promise<
   const at = Date.now();
   const hit = mine.get(key);
   if (hit && hit.until > at) return hit.answer as Promise<T>;
-  if (mine.size >= MOST)
-    for (const [k, v] of mine) if (v.until <= at) mine.delete(k);
+  if (mine.size >= MOST) for (const [k, v] of mine) if (v.until <= at) mine.delete(k);
   const answer = run();
   mine.set(key, { until: at + FOR_MS, answer });
   answer.catch(() => {

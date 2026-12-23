@@ -134,7 +134,9 @@ test("you are called You, and a branch's author is its login when it has one", (
 });
 
 test("the start the names share is said when it is worth saying", () => {
-  expect(prefixOf(["t3/e2e-mac-52977-6-race", "t3/e2e-mac-52977-6-end"])).toBe("t3/e2e-mac-52977-6-");
+  expect(prefixOf(["t3/e2e-mac-52977-6-race", "t3/e2e-mac-52977-6-end"])).toBe(
+    "t3/e2e-mac-52977-6-",
+  );
   expect(prefixOf(["feat/a", "feat/b", "fix/c"])).toBe("feat/");
   expect(prefixOf(["alpha", "beta"])).toBeNull();
   expect(prefixOf(["fix-a", "fixes-b"])).toBeNull();

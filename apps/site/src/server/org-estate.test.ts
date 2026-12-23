@@ -101,7 +101,8 @@ function github(
     const auth = new Headers(init?.headers).get("authorization");
     if (name === "EstateList") {
       asked.push({ name, after: body.variables.after, auth, query: body.query });
-      if (body.variables.login === "nobody") return Response.json({ data: { repositoryOwner: null, viewer: { login: "ada" } } });
+      if (body.variables.login === "nobody")
+        return Response.json({ data: { repositoryOwner: null, viewer: { login: "ada" } } });
       const from = body.variables.after ? Number(body.variables.after) : 0;
       const page = repos.slice(from, from + 100);
       const end = from + page.length;
@@ -183,7 +184,9 @@ describe("what GitHub says of a repository", () => {
 
   test("a bot that changed a repository three times or more is told by its name, the one that did most", () => {
     const bots = (names: string[]) => names.map((n) => author(n, n));
-    expect(botOf(bots(["buildbot-x[bot]", "buildbot-x[bot]", "other-bot[bot]", "buildbot-x[bot]"]))).toEqual({
+    expect(
+      botOf(bots(["buildbot-x[bot]", "buildbot-x[bot]", "other-bot[bot]", "buildbot-x[bot]"])),
+    ).toEqual({
       name: "buildbot-x",
       commits: 3,
     });
@@ -192,7 +195,11 @@ describe("what GitHub says of a repository", () => {
   });
 
   test("a bot is counted only where history was read", () => {
-    const said = repoOf(asNode(node({ name: "a", commits: ["buildbot-x[bot]", "buildbot-x[bot]", "buildbot-x[bot]"] }, 0)));
+    const said = repoOf(
+      asNode(
+        node({ name: "a", commits: ["buildbot-x[bot]", "buildbot-x[bot]", "buildbot-x[bot]"] }, 0),
+      ),
+    );
     expect(said.bot).toEqual({ name: "buildbot-x", commits: 3 });
     expect(said.people).toEqual([]);
     expect(repoOf(asNode(node({ name: "b", history: false }, 1))).bot).toBeNull();
@@ -205,7 +212,9 @@ describe("what GitHub says of a repository", () => {
       defaultBranchRef: {
         target: {
           ...base.defaultBranchRef.target,
-          last: { nodes: [{ committedDate: "2026-12-20T00:00:00Z", ...author("dependabot[bot]", null) }] },
+          last: {
+            nodes: [{ committedDate: "2026-12-20T00:00:00Z", ...author("dependabot[bot]", null) }],
+          },
         },
       },
     };
@@ -215,7 +224,9 @@ describe("what GitHub says of a repository", () => {
   });
 
   test("a repository without a default branch is read as having no commits, one whose history is hidden as unknown", () => {
-    const empty = repoOf(asNode({ ...node({ name: "a" }, 0), isEmpty: true, defaultBranchRef: null }));
+    const empty = repoOf(
+      asNode({ ...node({ name: "a" }, 0), isEmpty: true, defaultBranchRef: null }),
+    );
     expect([empty.shown, empty.commits90, empty.months?.length]).toEqual([true, 0, 12]);
     const hidden = repoOf(asNode(node({ name: "b", history: false }, 1)));
     expect([hidden.shown, hidden.commits90, hidden.months, hidden.people]).toEqual([
@@ -269,7 +280,9 @@ describe("reading an account from GitHub alone", () => {
     });
     const details = gh.asked.filter((a) => a.name === "EstateDetail");
     expect(details).toHaveLength(Math.ceil(40 / ESTATE_BATCH));
-    expect(details.every((d) => d.ids!.length <= ESTATE_BATCH && d.auth === "Bearer ghu_ada")).toBe(true);
+    expect(details.every((d) => d.ids!.length <= ESTATE_BATCH && d.auth === "Bearer ghu_ada")).toBe(
+      true,
+    );
     const before = gh.asked.length;
     const again = await readEstate(deps, ada, "acme", 10_000, AT);
     expect(again).toEqual(found);
@@ -289,9 +302,23 @@ describe("reading an account from GitHub alone", () => {
   test("only a repository pushed to lately is asked for its history, one pushed to this year for its months, an older one for neither", async () => {
     const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
     const { deps, gh } = await setUp([
-      { name: "live", commits: ["Ada", "Ada", "Ada"], months: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1] },
-      { name: "mid", pushed: ago(200), commits: ["Ada"], months: [0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0] },
-      { name: "dead", pushed: ago(400), commits: ["Ada"], months: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] },
+      {
+        name: "live",
+        commits: ["Ada", "Ada", "Ada"],
+        months: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1],
+      },
+      {
+        name: "mid",
+        pushed: ago(200),
+        commits: ["Ada"],
+        months: [0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+      },
+      {
+        name: "dead",
+        pushed: ago(400),
+        commits: ["Ada"],
+        months: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      },
     ]);
     const found = await readEstate(deps, ada, "acme", 10_000, AT);
     if (found.state !== "ok") throw new Error("not ok");
@@ -304,7 +331,9 @@ describe("reading an account from GitHub alone", () => {
       [["R_live"], true, true],
       [["R_mid"], false, true],
     ]);
-    expect(found.repos.map((r) => [r.name, r.commits90, r.months?.reduce((a, b) => a + b, 0)])).toEqual([
+    expect(
+      found.repos.map((r) => [r.name, r.commits90, r.months?.reduce((a, b) => a + b, 0)]),
+    ).toEqual([
       ["live", 3, 3],
       ["mid", 0, 1],
       ["dead", 0, 0],

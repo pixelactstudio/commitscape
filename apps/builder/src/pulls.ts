@@ -100,7 +100,9 @@ const FULL_FIELDS = `
         start: commits(first: 1) { nodes { commit { authoredDate } } }
         files(first: 30) { nodes { path } }`;
 
-const queryOf = (lean: boolean) => `query($owner: String!, $name: String!, $after: String, $first: Int!, $states: [PullRequestState!]) {
+const queryOf = (
+  lean: boolean,
+) => `query($owner: String!, $name: String!, $after: String, $first: Int!, $states: [PullRequestState!]) {
   rateLimit { remaining resetAt }
   repository(owner: $owner, name: $name) {
     isPrivate
@@ -401,7 +403,9 @@ export async function readPulls(
   const whole = (row?.version ?? 0) < PULLS_VERSION;
   const since = whole ? null : (row?.pullsAt ?? null);
   const cursors: Cursors = whole ? cursorsOf(row?.cursor ?? null) : { open: DONE, rest: null };
-  const began = new Date(clock() - MARK_SKEW_SECONDS * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+  const began = new Date(clock() - MARK_SKEW_SECONDS * 1000)
+    .toISOString()
+    .replace(/\.\d{3}Z$/, "Z");
   let mark: string | null = whole ? (row?.cursor ? (row.mark ?? began) : began) : null;
   let newest: string | null = null;
   let missing = false;

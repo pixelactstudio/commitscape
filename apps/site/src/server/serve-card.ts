@@ -50,7 +50,9 @@ export function serveCard(
       },
     );
     const still = format === "svg" && query.has("still");
-    const body = still ? new TextEncoder().encode(stillOf(new TextDecoder().decode(card.body))) : card.body;
+    const body = still
+      ? new TextEncoder().encode(stillOf(new TextDecoder().decode(card.body)))
+      : card.body;
     return new Response(body as BodyInit, {
       headers: {
         "content-type": card.type,

@@ -1,11 +1,6 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  useMatches,
-  useRouteContext,
-  useRouterState,
-  useSearch,
-} from "@tanstack/react-router";
+import { useMatches, useRouteContext, useRouterState, useSearch } from "@tanstack/react-router";
 import {
   Building07,
   FileCheck02,
@@ -91,25 +86,25 @@ export function Frame({ children }: { children: ReactNode }) {
       <SearchSourceContext value={setSource}>
         <SitePartsContext value={parts}>
           <ReadingContext value={setReading}>
-          <ArrivingContext value={elsewhere}>
-          <div data-frame={kind} className="contents">
-            <a href="#main" className="skip-link">
-              Skip to the page
-            </a>
-            <Progress on={line} />
-            {kind === "bare" ? (
-              <main id="main" tabIndex={-1} className="min-h-dvh outline-none">
-                {children}
-              </main>
-            ) : kind === "page" ? (
-              <Plain parts={parts}>{children}</Plain>
-            ) : (
-              children
-            )}
-            {searching && searchable && <Search onClose={closeSearch} source={source} />}
-            <PinSeventh />
-          </div>
-          </ArrivingContext>
+            <ArrivingContext value={elsewhere}>
+              <div data-frame={kind} className="contents">
+                <a href="#main" className="skip-link">
+                  Skip to the page
+                </a>
+                <Progress on={line} />
+                {kind === "bare" ? (
+                  <main id="main" tabIndex={-1} className="min-h-dvh outline-none">
+                    {children}
+                  </main>
+                ) : kind === "page" ? (
+                  <Plain parts={parts}>{children}</Plain>
+                ) : (
+                  children
+                )}
+                {searching && searchable && <Search onClose={closeSearch} source={source} />}
+                <PinSeventh />
+              </div>
+            </ArrivingContext>
           </ReadingContext>
         </SitePartsContext>
       </SearchSourceContext>

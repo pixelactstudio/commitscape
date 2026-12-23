@@ -69,13 +69,20 @@ export function PullLand({ files, label, height, onSelect, className }: PullLand
       say={(column, island) => {
         if (column === null) {
           const { name: title, changed, files: all } = folders[island]!;
-          return { title, lines: [`It changes ${grouped(changed)} of ${many(all, "file", "files")}`] };
+          return {
+            title,
+            lines: [`It changes ${grouped(changed)} of ${many(all, "file", "files")}`],
+          };
         }
         const f = files[column]!;
         return {
           ...pathWords(f.id, [
             many(f.lines, "line", "lines"),
-            f.changed ? (f.mine ? "It changes this file of yours" : "It changes this file") : "It leaves this file alone",
+            f.changed
+              ? f.mine
+                ? "It changes this file of yours"
+                : "It changes this file"
+              : "It leaves this file alone",
           ]),
           does: onSelect ? "Click to open the file" : undefined,
         };

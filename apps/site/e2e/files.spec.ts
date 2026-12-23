@@ -115,8 +115,8 @@ test("the words of a code file are coloured, in light and dark", async ({ page }
   await expect
     .poll(
       async () =>
-        (await sql("SELECT report_at FROM repositories WHERE id = 'acme/crafted'"))[0]
-          ?.report_at ?? null,
+        (await sql("SELECT report_at FROM repositories WHERE id = 'acme/crafted'"))[0]?.report_at ??
+        null,
       { timeout: 90_000 },
     )
     .not.toBeNull();

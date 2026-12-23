@@ -76,7 +76,14 @@ test("a wait of under a minute is said so and never as 0m", () => {
         firstReviewAt: firstAt,
         decision: "approved",
         reviews: [
-          { login: "maya", reviews: 2, firstAt, lastAt: null, state: "approved", approvedAt: firstAt + gap },
+          {
+            login: "maya",
+            reviews: 2,
+            firstAt,
+            lastAt: null,
+            state: "approved",
+            approvedAt: firstAt + gap,
+          },
         ],
       },
       waits: waits(5),

@@ -30,7 +30,13 @@ const ACME: Fake[] = [
     daysAgo: 20,
   },
   { name: "boosters", authors: [], months: new Array<number>(12).fill(0), daysAgo: 900 },
-  { name: "attic", archived: true, authors: [], months: new Array<number>(12).fill(0), daysAgo: 2000 },
+  {
+    name: "attic",
+    archived: true,
+    authors: [],
+    months: new Array<number>(12).fill(0),
+    daysAgo: 2000,
+  },
   {
     name: "vault",
     private: true,
@@ -122,9 +128,7 @@ export function estateAnswer(
                 ],
               },
               recent: { totalCount: authors.length, nodes: authors.map(actor) },
-              ...Object.fromEntries(
-                (r.months ?? []).map((n, i) => [`m${i}`, { totalCount: n }]),
-              ),
+              ...Object.fromEntries((r.months ?? []).map((n, i) => [`m${i}`, { totalCount: n }])),
             },
           },
         };

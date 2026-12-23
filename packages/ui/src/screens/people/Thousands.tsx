@@ -165,11 +165,7 @@ export function Thousands(props: ThousandsProps) {
               ? `${grouped(crowd.people)} people have committed to ${repo}`
               : `${grouped(crowd.window_people)} of ${grouped(crowd.people)} people committed ${inWindow(window)}`}
           </h2>
-          {newest && (
-            <p className="type-body-14 text-secondary">
-              {stillHereNote(crowd, newest)}
-            </p>
-          )}
+          {newest && <p className="type-body-14 text-secondary">{stillHereNote(crowd, newest)}</p>}
         </div>
         <Standing crowd={crowd} />
       </div>
@@ -197,9 +193,7 @@ export function Thousands(props: ThousandsProps) {
           height={300}
           active={view.year === null ? null : { year: view.year }}
           onSelect={
-            one
-              ? undefined
-              : (t) => onView({ year: t.year === view.year ? null : t.year, more: 0 })
+            one ? undefined : (t) => onView({ year: t.year === view.year ? null : t.year, more: 0 })
           }
         />
       </section>

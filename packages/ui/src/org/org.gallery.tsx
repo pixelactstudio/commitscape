@@ -195,12 +195,24 @@ const gallery: Gallery = {
     { name: "Every project", width: 1440, node: view(NORTHWIND) },
     { name: "On a phone", width: 390, node: view(NORTHWIND) },
     { name: "At 820", width: 820, node: view(NORTHWIND) },
-    { name: "One project", width: 1440, node: view({ ...NORTHWIND, projects: [project(ORGANISATION[0]!, 0)] }, null) },
-    { name: "Three projects", width: 1440, node: view({ ...NORTHWIND, projects: ORGANISATION.slice(0, 3).map(project) }, null) },
+    {
+      name: "One project",
+      width: 1440,
+      node: view({ ...NORTHWIND, projects: [project(ORGANISATION[0]!, 0)] }, null),
+    },
+    {
+      name: "Three projects",
+      width: 1440,
+      node: view({ ...NORTHWIND, projects: ORGANISATION.slice(0, 3).map(project) }, null),
+    },
     { name: "600 projects read from GitHub alone", width: 1440, node: view(many(600), null) },
     { name: "600 projects at 2560", width: 2560, node: view(many(600), null) },
     { name: "600 projects on a phone", width: 390, node: view(many(600), null) },
-    { name: "Some not read, one reading, private ones the App cannot read", width: 1440, node: view(PART, null) },
+    {
+      name: "Some not read, one reading, private ones the App cannot read",
+      width: 1440,
+      node: view(PART, null),
+    },
     { name: "Some not read on a phone", width: 390, node: view(PART, null) },
     {
       name: "The App is not set up on this server",
@@ -213,7 +225,13 @@ const gallery: Gallery = {
       node: view(
         {
           ...PART,
-          app: { ...APP, installed: true, covers: "selected", install: null, manage: "https://github.com/organizations/northwind/settings/installations/1" },
+          app: {
+            ...APP,
+            installed: true,
+            covers: "selected",
+            install: null,
+            manage: "https://github.com/organizations/northwind/settings/installations/1",
+          },
         },
         null,
       ),
@@ -236,7 +254,11 @@ const gallery: Gallery = {
     { name: "No project", width: 1440, node: view({ ...NORTHWIND, projects: [] }, null) },
     { name: "Loading", width: 1440, node: <OrgLoading /> },
     { name: "Loading on a phone", width: 390, node: <OrgLoading /> },
-    { name: "Reading GitHub, 240 of 578", width: 1440, node: <OrgLoading owner="northwind" done={240} of={578} /> },
+    {
+      name: "Reading GitHub, 240 of 578",
+      width: 1440,
+      node: <OrgLoading owner="northwind" done={240} of={578} />,
+    },
   ],
 };
 

@@ -177,7 +177,10 @@ describe("hills", () => {
     const [laid] = layoutHills(rankRows([row("a", gap)], 0, 364), hillsOptions).rows;
     expect(laid!.quiet).toMatch(/^M[\d.]+ [\d.]+H[\d.]+$/);
     expect(laid!.quiet).toContain(` ${laid!.base}H`);
-    const [solid] = layoutHills(rankRows([row("a", days(364, { 1: 1 }).fill(2))], 0, 364), hillsOptions).rows;
+    const [solid] = layoutHills(
+      rankRows([row("a", days(364, { 1: 1 }).fill(2))], 0, 364),
+      hillsOptions,
+    ).rows;
     expect(solid!.quiet).toBe("");
   });
 
@@ -269,7 +272,9 @@ describe("how old the code is", () => {
     expect(layout.stacked).toBe(false);
     const [a, b] = layout.rows;
     const end = (r: typeof a) => r!.segments.at(-1)!.x + r!.segments.at(-1)!.width;
-    expect(Math.round(end(a))).toBeGreaterThanOrEqual(Math.round(layout.block.barX + layout.block.barW) - 1);
+    expect(Math.round(end(a))).toBeGreaterThanOrEqual(
+      Math.round(layout.block.barX + layout.block.barW) - 1,
+    );
     expect(Math.round(end(a))).toBe(Math.round(end(b)));
     expect(a!.segments.map((s) => s.band)).toEqual([0, 1, 2]);
     expect(a!.segments[0]!.width).toBeLessThan(a!.segments[2]!.width);

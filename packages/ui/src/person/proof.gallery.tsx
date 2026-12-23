@@ -137,7 +137,12 @@ const gallery: Gallery = {
       width: 1440,
       node: <Editor doc={{ ...page, items: [], more: null }} />,
     },
-    { name: "Choosing, many repositories", width: 1440, height: 1100, node: <Editor panel={crowded} /> },
+    {
+      name: "Choosing, many repositories",
+      width: 1440,
+      height: 1100,
+      node: <Editor panel={crowded} />,
+    },
     {
       name: "Choosing, many repositories, phone",
       width: 390,

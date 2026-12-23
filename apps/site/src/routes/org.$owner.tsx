@@ -224,7 +224,9 @@ function Body({ owner, onCopy }: { owner: string; onCopy: (text: string) => void
       }}
       foot={
         data.more ? (
-          <p>GitHub lists more repositories than these: these are the 1,000 pushed to most recently.</p>
+          <p>
+            GitHub lists more repositories than these: these are the 1,000 pushed to most recently.
+          </p>
         ) : undefined
       }
     />

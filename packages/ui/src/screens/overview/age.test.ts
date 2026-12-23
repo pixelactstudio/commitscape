@@ -24,9 +24,23 @@ const base: Ages = {
       lines: [30, 20, 10],
       month_lines: [],
     },
-    { path: "docs/", total: 0, before_year: 0, median_days: null, lines: [0, 0, 0], month_lines: [] },
+    {
+      path: "docs/",
+      total: 0,
+      before_year: 0,
+      median_days: null,
+      lines: [0, 0, 0],
+      month_lines: [],
+    },
   ],
-  more: { folders: 4, total: 40, before_year: 20, median_days: 400, lines: [10, 10, 20], month_lines: [] },
+  more: {
+    folders: 4,
+    total: 40,
+    before_year: 20,
+    median_days: 400,
+    lines: [10, 10, 20],
+    month_lines: [],
+  },
 };
 
 describe("the age of the code", () => {
@@ -87,7 +101,9 @@ describe("the age of the code", () => {
     const june = ageModel({ ...base, months: starts, month_lines: [100, 0], more: null });
     expect(june.labels).toHaveLength(2);
     expect(ageIsOnePeriod(june)).toBe(true);
-    expect(ageIsOnePeriod(ageModel({ ...base, months: starts, month_lines: [60, 40] }))).toBe(false);
+    expect(ageIsOnePeriod(ageModel({ ...base, months: starts, month_lines: [60, 40] }))).toBe(
+      false,
+    );
     expect(ageIsOnePeriod(ageModel(base))).toBe(false);
   });
 
@@ -132,7 +148,9 @@ describe("the age of the code", () => {
   });
 
   test("the note says the share older than a year when the title does not", () => {
-    expect(ageNote(ageModel({ ...base, before_year: 20 }))).toContain("20% is more than a year old");
+    expect(ageNote(ageModel({ ...base, before_year: 20 }))).toContain(
+      "20% is more than a year old",
+    );
     expect(ageNote(ageModel(base))).not.toContain("% is more");
   });
 });

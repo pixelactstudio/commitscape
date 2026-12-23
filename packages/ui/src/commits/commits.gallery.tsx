@@ -322,7 +322,14 @@ const gallery: Gallery = {
       name: "Loading",
       width: 1440,
       node: (
-        <CommitsView {...list} title={null} sub={null} days={null} history={null} peek={undefined} />
+        <CommitsView
+          {...list}
+          title={null}
+          sub={null}
+          days={null}
+          history={null}
+          peek={undefined}
+        />
       ),
     },
     {

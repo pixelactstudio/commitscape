@@ -13,7 +13,11 @@ import { grouped, share } from "../format";
 
 export type Keeper = { name: string; login: string | null; commits: number };
 
-export type Ask = { name: string; login: string | null; why: "wrote_most" | "changed_last" | "wrote" };
+export type Ask = {
+  name: string;
+  login: string | null;
+  why: "wrote_most" | "changed_last" | "wrote";
+};
 
 /** One project of an account as the page draws it, from the Site's answer or from a Shared bundle. */
 export type OrgProject = {
@@ -170,7 +174,8 @@ export function grouping(projects: readonly OrgProject[]): Grouped {
     else out.several.push(p);
   }
   out.nobody.sort((a, b) => weight(b) - weight(a));
-  for (const list of [out.one, out.several]) list.sort((a, b) => (b.commits ?? 0) - (a.commits ?? 0));
+  for (const list of [out.one, out.several])
+    list.sort((a, b) => (b.commits ?? 0) - (a.commits ?? 0));
   return out;
 }
 
@@ -388,7 +393,10 @@ export function languagesOf(projects: readonly OrgProject[]): Spoken[] {
 export function languagesTitle(rows: readonly Spoken[]): string {
   const top = rows[0];
   if (!top) return "No language is known";
-  return `${top.name} is ${share(top.bytes, rows.reduce((n, r) => n + r.bytes, 0))} of what is written`;
+  return `${top.name} is ${share(
+    top.bytes,
+    rows.reduce((n, r) => n + r.bytes, 0),
+  )} of what is written`;
 }
 
 export type Show = "all" | "nobody" | "one" | "active" | "quiet" | "archived" | "private";
@@ -528,9 +536,7 @@ export function needs(app: AppState | null, owner: string, blocked: number): Nee
   return {
     words,
     ...(app.install ? { install: app.install } : {}),
-    ...(app.owners
-      ? { owners: app.owners, ask: installRequest(owner, app.install) }
-      : {}),
+    ...(app.owners ? { owners: app.owners, ask: installRequest(owner, app.install) } : {}),
   };
 }
 

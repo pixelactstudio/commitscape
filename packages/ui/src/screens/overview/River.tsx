@@ -170,9 +170,7 @@ export function WhoList({
       aria-labelledby={id}
       className={cx(
         "flex flex-col gap-3 border-line-default p-6 max-sm:hidden",
-        column
-          ? "max-xl:hidden"
-          : "shrink-0 max-xl:pt-0 xl:w-85 xl:border-l",
+        column ? "max-xl:hidden" : "shrink-0 max-xl:pt-0 xl:w-85 xl:border-l",
         hideWide && "xl:hidden",
       )}
     >

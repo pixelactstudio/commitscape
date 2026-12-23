@@ -237,7 +237,8 @@ export class Traveller {
     const moved = (c: Cam): Cam => ({ ...c, x: c.x + dx, z: c.z + dz });
     this.cam = moved(this.cam);
     this.goal = moved(this.goal);
-    if (this.flight) this.flight = { ...this.flight, from: moved(this.flight.from), to: moved(this.flight.to) };
+    if (this.flight)
+      this.flight = { ...this.flight, from: moved(this.flight.from), to: moved(this.flight.to) };
   }
 
   ease(c: Cam): void {

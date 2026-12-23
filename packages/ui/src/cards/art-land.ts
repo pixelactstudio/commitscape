@@ -120,7 +120,14 @@ export function projectsArt(
     projects: readonly { name: string; lines: number; changes: number; keepers: number }[];
   },
 ): string {
-  const scale = Math.min(1, MOST_LINES / Math.max(1, o.projects.reduce((n, q) => n + q.lines, 0)));
+  const scale = Math.min(
+    1,
+    MOST_LINES /
+      Math.max(
+        1,
+        o.projects.reduce((n, q) => n + q.lines, 0),
+      ),
+  );
   const projects = o.projects.map((project) => ({
     name: project.name,
     lines: Math.max(1, project.lines * scale),

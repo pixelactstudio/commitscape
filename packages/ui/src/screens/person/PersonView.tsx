@@ -290,7 +290,14 @@ function MergedLast({ merged, anchor, login, links, you }: PersonViewProps) {
 
 const FEW_FILES = 40;
 
-function PartsLand({ parts, repo, whole, window, links, subject }: PersonViewProps & { subject: Subject }) {
+function PartsLand({
+  parts,
+  repo,
+  whole,
+  window,
+  links,
+  subject,
+}: PersonViewProps & { subject: Subject }) {
   const drawn = whole !== null || parts.parts.some((p) => p.land.length > 0);
   const who = subject.you ? "You" : firstName(subject.name);
   const owner =

@@ -30,7 +30,8 @@ export function pointedLines(
     const long = Math.round(scene.lines[p.rank] as number);
     const commits = scene.commits[p.rank] as number;
     if (n === 1 && column && !single) lines.push(column.path.slice(q.path ? q.path.length + 1 : 0));
-    if (n > 1) lines.push(`Here ${n} files${column?.path ? ` in ${splitPath(column.path)[1]}` : ""}`);
+    if (n > 1)
+      lines.push(`Here ${n} files${column?.path ? ` in ${splitPath(column.path)[1]}` : ""}`);
     lines.push(
       n === 1 ? some(long, "line") : `About ${some(long, "line")} each`,
       `${some(commits, "commit")} ${span}`,

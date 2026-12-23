@@ -35,7 +35,8 @@ export type CodeAgeProps = {
   width?: number;
 };
 
-const percent = (part: number, whole: number) => `${Math.round((part / Math.max(1, whole)) * 100)}%`;
+const percent = (part: number, whole: number) =>
+  `${Math.round((part / Math.max(1, whole)) * 100)}%`;
 
 /** How old the code is that still runs: a bar for each year (or month, for a young repository) with the lines left from it, and a row of equal length for each folder, from its oldest lines to its newest, in the same colours. */
 export function CodeAge({
@@ -241,7 +242,9 @@ export function CodeAge({
               x={block.x}
               y={r.y + (ROW - 14) / 2}
               kind="label-medium"
-              tone={current?.row === r.id ? "text-primary" : on ? "text-secondary" : "text-tertiary"}
+              tone={
+                current?.row === r.id ? "text-primary" : on ? "text-secondary" : "text-tertiary"
+              }
             >
               {r.shown}
             </Label>
@@ -259,11 +262,23 @@ export function CodeAge({
                 }}
               />
             ))}
-            <Label x={block.linesX} y={r.y + (ROW - 14) / 2} anchor="end" kind="label-medium" tone="text-primary">
+            <Label
+              x={block.linesX}
+              y={r.y + (ROW - 14) / 2}
+              anchor="end"
+              kind="label-medium"
+              tone="text-primary"
+            >
               {short(r.total)}
             </Label>
             {layout.hasOlder && (
-              <Label x={block.olderX} y={r.y + (ROW - 14) / 2} anchor="end" kind="label-medium" tone="text-primary">
+              <Label
+                x={block.olderX}
+                y={r.y + (ROW - 14) / 2}
+                anchor="end"
+                kind="label-medium"
+                tone="text-primary"
+              >
                 {`${Math.round(r.older * 100)}%`}
               </Label>
             )}
@@ -284,4 +299,3 @@ export function CodeAge({
     </Surface>
   );
 }
-

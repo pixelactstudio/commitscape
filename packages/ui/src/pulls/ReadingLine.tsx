@@ -14,7 +14,8 @@ export function readingWords(reading: PullsReading): string {
 /** The line at the top of a page of pull requests while they are still read: real numbers, a spinner while it goes on, and a thin bar of how far it has come. Nothing when all of them are read. */
 export function ReadingLine({ reading }: { reading: PullsReading | null | undefined }) {
   if (!reading) return null;
-  const share = reading.of !== null && reading.of > 0 ? Math.min(1, reading.have / reading.of) : null;
+  const share =
+    reading.of !== null && reading.of > 0 ? Math.min(1, reading.have / reading.of) : null;
   return (
     <div role="status" className="flex flex-col border-b border-line-default">
       <div className="flex min-h-9 items-center gap-2.5 px-6 py-1.5 type-small-13 text-secondary max-sm:px-4">

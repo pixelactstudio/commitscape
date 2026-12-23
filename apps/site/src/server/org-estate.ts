@@ -266,7 +266,9 @@ export function botOf(nodes: readonly Authored[]): { name: string; commits: numb
     if (known) known.commits++;
     else by.set(name.toLowerCase(), { name, commits: 1 });
   }
-  const top = [...by.values()].sort((a, b) => b.commits - a.commits || a.name.localeCompare(b.name))[0];
+  const top = [...by.values()].sort(
+    (a, b) => b.commits - a.commits || a.name.localeCompare(b.name),
+  )[0];
   return top && top.commits >= BOT_COMMITS ? top : null;
 }
 
@@ -462,10 +464,7 @@ export async function readEstate(
   const scope = `user:${as.userId}`;
   const day = String(Math.floor(at / DAY));
   const first = listKey(`${scope}\n${day}`, owner, null);
-  if (
-    (await keptAnswers(deps.db, [first])).size === 0 &&
-    !(await allow(deps.db, ORG_LIMIT, scope))
-  )
+  if ((await keptAnswers(deps.db, [first])).size === 0 && !(await allow(deps.db, ORG_LIMIT, scope)))
     throw new SiteError(429, "You have asked for many organisations this hour. Try again later.");
   const deadline = Date.now() + budgetMs;
   let listed: Listed | "not_found";
@@ -545,7 +544,6 @@ export async function readEstate(
     at,
     stopped: complete ? null : stopped,
   };
-  if (complete)
-    await keepAnswers(deps.db, [{ key: whole, body: result }], ESTATE_TTL);
+  if (complete) await keepAnswers(deps.db, [{ key: whole, body: result }], ESTATE_TTL);
   return result;
 }

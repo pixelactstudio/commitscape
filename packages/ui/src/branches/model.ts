@@ -408,7 +408,10 @@ export const thicknessOf = (ahead: number): number =>
   Math.round(Math.min(18, 8 + 3.2 * Math.log(1 + Math.max(0, ahead))));
 
 /** Whether a branch is one of those a piece stands for. */
-export function inPiece(b: Pick<BranchRow, "login" | "author" | "state">, piece: PieceFilter): boolean {
+export function inPiece(
+  b: Pick<BranchRow, "login" | "author" | "state">,
+  piece: PieceFilter,
+): boolean {
   return authorKey(b) === piece.author && b.state === piece.state;
 }
 
@@ -432,7 +435,11 @@ export type BranchFacts = {
 };
 
 /** What the list knows of one branch by its name: null when there is no such branch, or it is the default one. */
-export function factsOf(data: GitBranches, name: string, viewer: string | null): BranchFacts | null {
+export function factsOf(
+  data: GitBranches,
+  name: string,
+  viewer: string | null,
+): BranchFacts | null {
   const position = data.branches.findIndex((b) => b.name === name);
   const b = data.branches[position];
   if (!b || name === data.default) return null;

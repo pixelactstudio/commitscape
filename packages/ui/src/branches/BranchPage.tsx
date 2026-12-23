@@ -120,7 +120,9 @@ export function BranchPage({
         <Fact
           name="Last commit"
           value={since(f.at, f.anchor)}
-          detail={f.subject ? <span className="line-clamp-2 break-words">{f.subject}</span> : undefined}
+          detail={
+            f.subject ? <span className="line-clamp-2 break-words">{f.subject}</span> : undefined
+          }
         />
         <Fact
           name="Started"
@@ -141,11 +143,7 @@ export function BranchPage({
         <Fact
           name="Pull request"
           value={
-            f.pull ? (
-              <EntityLink to={to.pull(f.pull.number)}>#{f.pull.number}</EntityLink>
-            ) : (
-              "None"
-            )
+            f.pull ? <EntityLink to={to.pull(f.pull.number)}>#{f.pull.number}</EntityLink> : "None"
           }
           detail={
             f.pull
@@ -159,13 +157,7 @@ export function BranchPage({
       {merged ? (
         <MergedPane name={f.name} trunk={f.trunk} repo={repo} />
       ) : (
-        <Work
-          f={f}
-          github={github}
-          detail={detail}
-          conflicts={conflicts}
-          onBranches={onBranches}
-        />
+        <Work f={f} github={github} detail={detail} conflicts={conflicts} onBranches={onBranches} />
       )}
     </div>
   );
@@ -359,11 +351,7 @@ function Work({
           )}
         </section>
         {conflicts && conflicts.length > 0 && (
-          <MainChanged
-            conflicts={conflicts}
-            anchor={f.anchor}
-            trunk={f.trunk}
-          />
+          <MainChanged conflicts={conflicts} anchor={f.anchor} trunk={f.trunk} />
         )}
       </div>
       {detail.cut && (

@@ -15,7 +15,8 @@ export function waited(seconds: number): string {
 export const took = (seconds: number): string => hours(seconds / HOUR);
 
 /** A short length of time in a sentence: "under a minute", "3h 40m". */
-export const briefly = (seconds: number): string => (seconds < 60 ? "under a minute" : took(seconds));
+export const briefly = (seconds: number): string =>
+  seconds < 60 ? "under a minute" : took(seconds);
 
 /** The limit of a wait in a sentence: "a minute", "3h 40m". */
 export const atMost = (seconds: number): string => (seconds < 60 ? "a minute" : took(seconds));

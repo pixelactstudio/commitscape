@@ -190,7 +190,9 @@ test("narrowing the list keeps its rows on show until the new ones are there", a
   await search.fill("");
   await page.waitForLoadState("networkidle");
   await expect(page.locator("[data-commit]").first()).toBeVisible();
-  expect(await page.evaluate(() => (window as unknown as { __blank: boolean }).__blank)).toBe(false);
+  expect(await page.evaluate(() => (window as unknown as { __blank: boolean }).__blank)).toBe(
+    false,
+  );
 });
 
 test("a day of Activity opens its commits from the keyboard", async ({ page }) => {

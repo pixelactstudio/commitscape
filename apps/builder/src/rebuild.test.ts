@@ -91,7 +91,18 @@ test("a repository whose kept ages were counted before they held months gets a B
   await indexed(db, "acme/years", "packs/acme/years/1/a-b-lines.pack");
   await indexed(db, "acme/months", "packs/acme/months/1/a-b-lines.pack");
   const ages = (more: object) =>
-    ({ by: "lines", at: 1, place: "", years: [2026], total: 1, before_year: 0, lines: [1], folders: [], more: null, ...more }) as never;
+    ({
+      by: "lines",
+      at: 1,
+      place: "",
+      years: [2026],
+      total: 1,
+      before_year: 0,
+      lines: [1],
+      folders: [],
+      more: null,
+      ...more,
+    }) as never;
   await db.insert(repoAges).values([
     { repoId: "acme/years", head: "a", countedAt: 1, ages: ages({}) },
     { repoId: "acme/months", head: "a", countedAt: 1, ages: ages({ months: [], month_lines: [] }) },

@@ -141,7 +141,8 @@ async function unseen(
   const session = await viewer.session();
   await inTurn(check, async (r) => {
     const [o = "", n = ""] = r.full.split("/");
-    const seen = !!session && (await canSee(deps, session.id, token, o, n, r.githubId).catch(() => false));
+    const seen =
+      !!session && (await canSee(deps, session.id, token, o, n, r.githubId).catch(() => false));
     if (!seen) denied.add(r.full.toLowerCase());
   });
   return denied;
@@ -213,15 +214,7 @@ export async function projectsOf(
       },
     ),
     readingOf(deps, ids),
-    accessOf(
-      deps,
-      as,
-      owner,
-      estate.kind,
-      privateNames,
-      slug,
-      `/org/${owner}`,
-    ),
+    accessOf(deps, as, owner, estate.kind, privateNames, slug, `/org/${owner}`),
   ]);
   const active = new Set(
     [...people.values()]
@@ -261,7 +254,9 @@ export async function projectsOf(
       reading: !!state,
       lines: row?.codeLines ?? null,
       commits: months ? sum(months) : null,
-      people: d ? (known ?? []).filter((p) => Number(p.last) >= (today - WEEKS * 7 + 1) * DAY).length : null,
+      people: d
+        ? (known ?? []).filter((p) => Number(p.last) >= (today - WEEKS * 7 + 1) * DAY).length
+        : null,
       lastCommit: known ? Math.max(...known.map((p) => Number(p.last))) : r.lastAt,
       weeks: d
         ? Array.from({ length: WEEKS }, (_, w) =>
@@ -346,7 +341,13 @@ export async function projectUse(
   const readable = built.filter((r) => r.reportKey !== null && theirs.has(r.id));
   return briefly(
     deps.db,
-    ["use", as.userId, owner.toLowerCase(), sha256(ids.join(",")), sha256(readable.map((r) => r.id).join(","))].join("|"),
+    [
+      "use",
+      as.userId,
+      owner.toLowerCase(),
+      sha256(ids.join(",")),
+      sha256(readable.map((r) => r.id).join(",")),
+    ].join("|"),
     async () => {
       const usedBy: Record<string, string[]> = {};
       const advisories: Record<string, number> = {};

@@ -314,5 +314,7 @@ export function Story(p: StoryProps) {
 
 /** What stands beside a file while it is read: one pane of the column's usual height, so the sections come in at once. */
 export function StoryWaiting() {
-  return <WaitingPane height={760} rows={8} shape="two" words="Reading what stands beside the file" />;
+  return (
+    <WaitingPane height={760} rows={8} shape="two" words="Reading what stands beside the file" />
+  );
 }

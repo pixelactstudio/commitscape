@@ -10,7 +10,9 @@ const answering = (answer: () => Response) =>
 
 const refusal = async (make: () => Response, how: "rest" | "graphql" = "rest") => {
   const gh = answering(make);
-  return (how === "rest" ? rest(gh, "/repos/acme/rocket/pulls/comments") : graphql(gh, "query { x }"))
+  return (
+    how === "rest" ? rest(gh, "/repos/acme/rocket/pulls/comments") : graphql(gh, "query { x }")
+  )
     .then(() => null)
     .catch((e: unknown) => e);
 };
@@ -28,7 +30,9 @@ test("a 403 with no word of a limit is final: it is no limit and has nothing to 
 });
 
 test("a 403 is a limit when it has retry-after, when nothing is left of the allowance, or when its words say so", async () => {
-  const told = await refusal(() => new Response("{}", { status: 403, headers: { "retry-after": "45" } }));
+  const told = await refusal(
+    () => new Response("{}", { status: 403, headers: { "retry-after": "45" } }),
+  );
   expect(limited(told)).toBe(true);
   expect((told as GitHubError).wait).toBe(45);
 
@@ -55,14 +59,18 @@ test("a 403 is a limit when it has retry-after, when nothing is left of the allo
   expect(
     limited(
       await refusal(() =>
-        Response.json({ message: "You have triggered an abuse detection mechanism." }, { status: 403 }),
+        Response.json(
+          { message: "You have triggered an abuse detection mechanism." },
+          { status: 403 },
+        ),
       ),
     ),
   ).toBe(true);
   expect(
     limited(
       await refusal(
-        () => Response.json({ message: "API rate limit exceeded for installation." }, { status: 403 }),
+        () =>
+          Response.json({ message: "API rate limit exceeded for installation." }, { status: 403 }),
         "graphql",
       ),
     ),
@@ -71,7 +79,10 @@ test("a 403 is a limit when it has retry-after, when nothing is left of the allo
 
 test("a 429 is always a limit, with or without a time", async () => {
   expect(limited(await refusal(() => new Response("{}", { status: 429 })))).toBe(true);
-  const e = await refusal(() => new Response("{}", { status: 429, headers: { "retry-after": "7" } }), "graphql");
+  const e = await refusal(
+    () => new Response("{}", { status: 429, headers: { "retry-after": "7" } }),
+    "graphql",
+  );
   expect(limited(e)).toBe(true);
   expect((e as GitHubError).wait).toBe(7);
 });

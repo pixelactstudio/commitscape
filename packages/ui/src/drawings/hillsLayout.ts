@@ -171,9 +171,7 @@ export function layoutHills(rows: RankedRow[], o: HillsOptions) {
       scales[j]!,
     ),
   );
-  const reach = raw.map(
-    (v, j) => (alone(j) ? Math.max(peak(v), ROW_FLOOR) : ceiling) * scales[j]!,
-  );
+  const reach = raw.map((v, j) => (alone(j) ? Math.max(peak(v), ROW_FLOOR) : ceiling) * scales[j]!);
 
   let bases = o.bases;
   if (!bases) {

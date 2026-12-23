@@ -129,7 +129,9 @@ export function SubjectPicker({
           {kind === "person" ? (
             <PersonSearch
               autoFocus
-              suggestions={options.map((o) => (o.hint ? { login: o.value, note: o.hint } : { login: o.value }))}
+              suggestions={options.map((o) =>
+                o.hint ? { login: o.value, note: o.hint } : { login: o.value },
+              )}
               onPick={pick}
             />
           ) : (
@@ -200,7 +202,9 @@ export function SubjectPicker({
       </Popover>
       {name && !given && (
         <p className="type-small-13 text-tertiary">
-          {kind === "person" ? "Somebody you work with often" : `The ${NOUN[kind]} you work in most`}
+          {kind === "person"
+            ? "Somebody you work with often"
+            : `The ${NOUN[kind]} you work in most`}
         </p>
       )}
     </div>

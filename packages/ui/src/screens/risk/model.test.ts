@@ -102,8 +102,9 @@ test("the land has the longest files by name and the smaller ones of each folder
 test("a change of person moves no column, and says of each folder what it holds", () => {
   const ground = groundOf(LAND, falls);
   const count = (folder: number, stands: string, standing: readonly string[]) =>
-    ground.columns.filter((c, i) => c.path === null && c.folder === folder && standing[i] === stands)
-      .length;
+    ground.columns.filter(
+      (c, i) => c.path === null && c.folder === folder && standing[i] === stands,
+    ).length;
   const now = standingOf(ground, falls, null);
   expect([count(0, "stays", now), count(0, "goes", now), count(0, "none", now)]).toEqual([
     36, 0, 4,

@@ -23,8 +23,7 @@ export type Painted = Shown & {
 };
 
 /** How far the tallest column of a land rises over its lowest. */
-export const riseOfLand = ({ level }: Laid): number =>
-  riseOf(level.count + level.ground.x.length);
+export const riseOfLand = ({ level }: Laid): number => riseOf(level.count + level.ground.x.length);
 
 /** The land as it is to be drawn, and the key that says what its colours mean: a height and a colour for every column. With `only`, the columns of other rows step back. */
 export function painted(

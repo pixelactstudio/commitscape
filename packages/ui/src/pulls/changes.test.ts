@@ -2,7 +2,15 @@ import { expect, test } from "vite-plus/test";
 import type { PullFile, PullFileNote, PullFiles } from "@commitscape/data";
 import { HEADER_2852, INSIGHT_2852 } from "../../gallery/atlas/pulls";
 import { patchRows } from "../commits/patch";
-import { anchorsOf, changeAnchor, filesOfPages, filesUnknown, foldOf, textOf, threadsOf } from "./changes";
+import {
+  anchorsOf,
+  changeAnchor,
+  filesOfPages,
+  filesUnknown,
+  foldOf,
+  textOf,
+  threadsOf,
+} from "./changes";
 
 const file = (over: Partial<PullFile>): PullFile => ({
   path: "src/a.ts",
@@ -85,7 +93,9 @@ test("the files are unknown only when the Build holds none of a pull request tha
   expect(filesUnknown(HEADER_2852, none)).toBe(true);
   expect(filesUnknown(HEADER_2852, INSIGHT_2852)).toBe(false);
   expect(filesUnknown(HEADER_2852, undefined)).toBe(false);
-  expect(filesUnknown({ ...HEADER_2852, changedFiles: 0, additions: 0, deletions: 0 }, none)).toBe(false);
+  expect(filesUnknown({ ...HEADER_2852, changedFiles: 0, additions: 0, deletions: 0 }, none)).toBe(
+    false,
+  );
 });
 
 test("the files of the pages read are in GitHub's order, each once", () => {

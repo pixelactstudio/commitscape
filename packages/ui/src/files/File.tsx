@@ -531,20 +531,20 @@ export function OneFile({
         !beside ? (
           <StoryWaiting />
         ) : (
-        <Story
-          owners={owners}
-          span={spanWords(span)}
-          coupled={coupled}
-          pulls={pulls}
-          history={history}
-          facts={listed}
-          reviewers={(reviewers.data?.reviewers ?? []).slice(0, 5).map((r) => ({
-            login: r.login,
-            words: `${num(r.comments)} ${r.comments === 1 ? "comment" : "comments"}`,
-            href: loginHref(r.login),
-          }))}
-          note={note}
-        />
+          <Story
+            owners={owners}
+            span={spanWords(span)}
+            coupled={coupled}
+            pulls={pulls}
+            history={history}
+            facts={listed}
+            reviewers={(reviewers.data?.reviewers ?? []).slice(0, 5).map((r) => ({
+              login: r.login,
+              words: `${num(r.comments)} ${r.comments === 1 ? "comment" : "comments"}`,
+              href: loginHref(r.login),
+            }))}
+            note={note}
+          />
         )
       }
     />

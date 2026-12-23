@@ -17,7 +17,8 @@ export function OrgReading({ reads, total, batch, onReadAll, readingAll }: OrgRe
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-line-default px-6 py-3 max-sm:px-4">
       <div className="flex min-w-0 flex-col gap-0.5">
         <p className="type-body-14 text-primary" role="status">
-          {grouped(reads.read)} of {grouped(total)} {total === 1 ? "project has" : "projects have"} a Report
+          {grouped(reads.read)} of {grouped(total)} {total === 1 ? "project has" : "projects have"}{" "}
+          a Report
           {waiting
             ? batch
               ? `. ${grouped(batch.done)} of ${grouped(batch.of)} you asked for ${batch.done === 1 ? "is" : "are"} read.`

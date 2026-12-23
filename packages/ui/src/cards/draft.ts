@@ -48,11 +48,22 @@ export type Sheet = {
 };
 
 /** How wide a text is, over-estimated, so that what must give way to it gives way in time. */
-const estimate = (value: string, size: number, wide: number) => Math.ceil(value.length * size * wide);
+const estimate = (value: string, size: number, wide: number) =>
+  Math.ceil(value.length * size * wide);
 
 export function sheet(ctx: DrawContext, narrow: boolean): Sheet {
   const p = paletteOf(ctx.theme, ctx.options.colour);
-  return { p, g: gradients(p), narrow, art: [], items: [], drawn: [], reach: Infinity, head: [], ctx };
+  return {
+    p,
+    g: gradients(p),
+    narrow,
+    art: [],
+    items: [],
+    drawn: [],
+    reach: Infinity,
+    head: [],
+    ctx,
+  };
 }
 
 export function done(

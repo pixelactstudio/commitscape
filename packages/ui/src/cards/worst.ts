@@ -46,7 +46,14 @@ const BUSIEST: PersonCardData = {
       values: Array.from({ length: 26 }, (_, y) => Math.round(((i * 7 + y * 13) % 40) * (i + 1))),
     })),
   },
-  surviving: { lines: 123_456_789, added: 90_000_000, years: [[2025, 1_000_000], [2026, 122_456_789]] },
+  surviving: {
+    lines: 123_456_789,
+    added: 90_000_000,
+    years: [
+      [2025, 1_000_000],
+      [2026, 122_456_789],
+    ],
+  },
   work: {
     title: "A very patient reviewer",
     why: "more reviews than pull requests opened, by a long way",
@@ -75,7 +82,13 @@ const NEWCOMER: PersonCardData = {
   languages: { years: [2026], list: [{ name: "Rust", values: [312] }] },
   surviving: { lines: 900, added: null, years: null },
   work: { title: "Builder", why: "mostly new things", marks: [{ value: 3, label: "opened" }] },
-  milestone: { id: "contributions-100", title: "100 contributions", at: "2026-10-01", count: 100, unit: "contributions" },
+  milestone: {
+    id: "contributions-100",
+    title: "100 contributions",
+    at: "2026-10-01",
+    count: 100,
+    unit: "contributions",
+  },
 };
 
 const LONG_REPO: RepoCardData = {
@@ -136,7 +149,12 @@ export const WORST: WorstCase[] = [
   {
     kind: "place",
     label: "longest",
-    data: { person: BUSIEST.person, repo: { owner: LONG_REPO.owner, name: LONG_REPO.name }, commits: Array.from({ length: 5_000 }, (_, i) => Math.round(90_000 / (i + 1))), at: 4_321 },
+    data: {
+      person: BUSIEST.person,
+      repo: { owner: LONG_REPO.owner, name: LONG_REPO.name },
+      commits: Array.from({ length: 5_000 }, (_, i) => Math.round(90_000 / (i + 1))),
+      at: 4_321,
+    },
   },
   {
     kind: "place",
@@ -156,33 +174,181 @@ export const WORST: WorstCase[] = [
     label: "nothing",
     data: {
       a: { login: "a", name: "A", contributions: 0, days: Array(364).fill(0) },
-      b: { login: "b", name: "B", contributions: 1, days: Array(364).fill(0).map((_, i) => (i === 363 ? 1 : 0)) },
+      b: {
+        login: "b",
+        name: "B",
+        contributions: 1,
+        days: Array(364)
+          .fill(0)
+          .map((_, i) => (i === 363 ? 1 : 0)),
+      },
     },
   },
   { kind: "repository", label: "longest", data: BIG_REPO },
-  { kind: "repository", label: "one folder", data: { ...BIG_REPO, repo: SMALL_REPO, commits: 1, people: 1, folders: [{ name: "src", counts: weeks(52, 1) }] } },
-  { kind: "repository", label: "quiet", data: { ...BIG_REPO, repo: SMALL_REPO, commits: 0, people: 0, folders: [] } },
+  {
+    kind: "repository",
+    label: "one folder",
+    data: {
+      ...BIG_REPO,
+      repo: SMALL_REPO,
+      commits: 1,
+      people: 1,
+      folders: [{ name: "src", counts: weeks(52, 1) }],
+    },
+  },
+  {
+    kind: "repository",
+    label: "quiet",
+    data: { ...BIG_REPO, repo: SMALL_REPO, commits: 0, people: 0, folders: [] },
+  },
   {
     kind: "people",
     label: "longest",
     data: {
       repo: LONG_REPO,
       total: 98_765,
-      people: names.map((name, i) => ({ login: i === 2 ? null : `login${i}`, name, commits: Math.round(1_000_000 / (i + 1) ** 2) })),
+      people: names.map((name, i) => ({
+        login: i === 2 ? null : `login${i}`,
+        name,
+        commits: Math.round(1_000_000 / (i + 1) ** 2),
+      })),
     },
   },
-  { kind: "people", label: "one", data: { repo: SMALL_REPO, total: 1, people: [{ login: "a", name: "A", commits: 1 }] } },
-  { kind: "people", label: "equal", data: { repo: SMALL_REPO, total: 7, people: names.map((name) => ({ login: null, name, commits: 12 })) } },
-  { kind: "land", label: "longest", data: { ...CARD_FIXTURE.land, repo: LONG_REPO, lines: 3_123_456_789, folders: 987 } },
-  { kind: "land", label: "one file", data: { ...CARD_FIXTURE.land, repo: SMALL_REPO, files: [{ path: "main.rs", lines: 40, commits: 2 }], rest: [], lines: 40, folders: 1 } },
-  { kind: "age", label: "longest", data: { ...CARD_FIXTURE.age, repo: LONG_REPO, total: 3_123_456_789 } },
-  { kind: "age", label: "one year", data: { ...CARD_FIXTURE.age, repo: SMALL_REPO, years: [2026], counts: [400], total: 400, before: { year: 2026, count: 0 } } },
-  { kind: "release", label: "longest", data: { ...CARD_FIXTURE.release, repo: LONG_REPO, tag: "v2026.12.24-rc.12+build.5", commits: 1_234_567, people: 98_765, days: 4_321 } },
-  { kind: "release", label: "one commit", data: { ...CARD_FIXTURE.release, repo: SMALL_REPO, tag: "v1", commits: 1, people: 1, days: 1, build: [{ day: CARD_FIXTURE.release.build[0]!.day, kinds: [{ kind: "fix", count: 1 }] }] } },
-  { kind: "repo-numbers", label: "longest", data: { ...CARD_FIXTURE["repo-numbers"], repo: LONG_REPO, stars: 12_345_678, lines: 3_123_456_789, people: 98_765, releases: 4_321 } },
-  { kind: "repo-numbers", label: "no stars", data: { ...CARD_FIXTURE["repo-numbers"], repo: SMALL_REPO, stars: null, since: null, lines: 4, people: 1, releases: 0 } },
-  { kind: "repo-strip", label: "longest", data: { repo: LONG_REPO, language: "Common Workflow Language", licence: "GNU Affero General Public License v3.0 or later", stars: 12_345_678, faces: ["a", "b", "c", "d", "e"] } },
-  { kind: "repo-strip", label: "bare", data: { repo: SMALL_REPO, language: null, licence: null, stars: null, faces: [] } },
-  { kind: "organisation", label: "longest", data: { owner: "an-organisation-with-a-long-name-and-more", lines: 123_456_789, projects: Array.from({ length: 300 }, (_, i) => ({ name: `project-${i}`, lines: Math.round(60_000_000 / (i + 1)), changes: 1_000 - i, keepers: i % 5 })) } },
-  { kind: "organisation", label: "one project", data: { owner: "a", lines: 40, projects: [{ name: "only", lines: 40, changes: 2, keepers: 1 }] } },
+  {
+    kind: "people",
+    label: "one",
+    data: { repo: SMALL_REPO, total: 1, people: [{ login: "a", name: "A", commits: 1 }] },
+  },
+  {
+    kind: "people",
+    label: "equal",
+    data: {
+      repo: SMALL_REPO,
+      total: 7,
+      people: names.map((name) => ({ login: null, name, commits: 12 })),
+    },
+  },
+  {
+    kind: "land",
+    label: "longest",
+    data: { ...CARD_FIXTURE.land, repo: LONG_REPO, lines: 3_123_456_789, folders: 987 },
+  },
+  {
+    kind: "land",
+    label: "one file",
+    data: {
+      ...CARD_FIXTURE.land,
+      repo: SMALL_REPO,
+      files: [{ path: "main.rs", lines: 40, commits: 2 }],
+      rest: [],
+      lines: 40,
+      folders: 1,
+    },
+  },
+  {
+    kind: "age",
+    label: "longest",
+    data: { ...CARD_FIXTURE.age, repo: LONG_REPO, total: 3_123_456_789 },
+  },
+  {
+    kind: "age",
+    label: "one year",
+    data: {
+      ...CARD_FIXTURE.age,
+      repo: SMALL_REPO,
+      years: [2026],
+      counts: [400],
+      total: 400,
+      before: { year: 2026, count: 0 },
+    },
+  },
+  {
+    kind: "release",
+    label: "longest",
+    data: {
+      ...CARD_FIXTURE.release,
+      repo: LONG_REPO,
+      tag: "v2026.12.24-rc.12+build.5",
+      commits: 1_234_567,
+      people: 98_765,
+      days: 4_321,
+    },
+  },
+  {
+    kind: "release",
+    label: "one commit",
+    data: {
+      ...CARD_FIXTURE.release,
+      repo: SMALL_REPO,
+      tag: "v1",
+      commits: 1,
+      people: 1,
+      days: 1,
+      build: [{ day: CARD_FIXTURE.release.build[0]!.day, kinds: [{ kind: "fix", count: 1 }] }],
+    },
+  },
+  {
+    kind: "repo-numbers",
+    label: "longest",
+    data: {
+      ...CARD_FIXTURE["repo-numbers"],
+      repo: LONG_REPO,
+      stars: 12_345_678,
+      lines: 3_123_456_789,
+      people: 98_765,
+      releases: 4_321,
+    },
+  },
+  {
+    kind: "repo-numbers",
+    label: "no stars",
+    data: {
+      ...CARD_FIXTURE["repo-numbers"],
+      repo: SMALL_REPO,
+      stars: null,
+      since: null,
+      lines: 4,
+      people: 1,
+      releases: 0,
+    },
+  },
+  {
+    kind: "repo-strip",
+    label: "longest",
+    data: {
+      repo: LONG_REPO,
+      language: "Common Workflow Language",
+      licence: "GNU Affero General Public License v3.0 or later",
+      stars: 12_345_678,
+      faces: ["a", "b", "c", "d", "e"],
+    },
+  },
+  {
+    kind: "repo-strip",
+    label: "bare",
+    data: { repo: SMALL_REPO, language: null, licence: null, stars: null, faces: [] },
+  },
+  {
+    kind: "organisation",
+    label: "longest",
+    data: {
+      owner: "an-organisation-with-a-long-name-and-more",
+      lines: 123_456_789,
+      projects: Array.from({ length: 300 }, (_, i) => ({
+        name: `project-${i}`,
+        lines: Math.round(60_000_000 / (i + 1)),
+        changes: 1_000 - i,
+        keepers: i % 5,
+      })),
+    },
+  },
+  {
+    kind: "organisation",
+    label: "one project",
+    data: {
+      owner: "a",
+      lines: 40,
+      projects: [{ name: "only", lines: 40, changes: 2, keepers: 1 }],
+    },
+  },
 ];

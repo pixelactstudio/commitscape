@@ -1,8 +1,5 @@
 import "@tanstack/react-start/server-only";
-import {
-  cachedGet,
-  type Cached,
-} from "@commitscape/server";
+import { cachedGet, type Cached } from "@commitscape/server";
 import type { PullFile, PullFileNote, PullFiles, PullHeader, PullLabel } from "@commitscape/data";
 import { TOKEN_LOST } from "#/lib/token-lost";
 import { apiOf, GITHUB_TTL } from "./github";
@@ -110,7 +107,8 @@ export async function unreadPull(
   const merged = p.merged === true || typeof p.merged_at === "string";
   const owner = who(headRepo?.owner)?.toLowerCase() ?? null;
   const fork =
-    headRepo !== null && text(headRepo.full_name).toLowerCase() !== `${row.owner}/${row.name}`.toLowerCase();
+    headRepo !== null &&
+    text(headRepo.full_name).toLowerCase() !== `${row.owner}/${row.name}`.toLowerCase();
   return {
     number: p.number,
     title: text(p.title).slice(0, 300),

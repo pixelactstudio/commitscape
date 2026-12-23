@@ -79,14 +79,18 @@ function drawings(series: number[]): Record<string, ReactElement> {
         axis={["2025", "2026"]}
         whole={some ? [day(0), day(1)] : []}
         step="year"
-        places={some ? [{ id: "a", name: "a", lines: [day(0), day(1)], before: day(0), middle: 200 }] : []}
+        places={
+          some ? [{ id: "a", name: "a", lines: [day(0), day(1)], before: day(0), middle: 200 }] : []
+        }
       />
     ),
     ageRows: (
       <CodeAgeList
         labels={["2025", "2026"]}
         whole={some ? [day(0), day(1)] : []}
-        places={some ? [{ id: "a", name: "a", lines: [day(0), day(1)], before: day(0), middle: 200 }] : []}
+        places={
+          some ? [{ id: "a", name: "a", lines: [day(0), day(1)], before: day(0), middle: 200 }] : []
+        }
       />
     ),
     columns: <Columns label="Columns" start={start} weeks={series} width={PHONE} />,

@@ -244,51 +244,51 @@ function Open({ meta, route, go }: ScreenProps) {
     <>
       <ReadingLine reading={data.reading} />
       <BoardView
-      board={data}
-      filter={filter}
-      onFilter={(change) => go({ ...routeOfFilter(change), id: undefined }, true)}
-      options={optionsOfBoard(data)}
-      sort={sort}
-      onSort={(by) => go({ by: by === "acts" ? undefined : by, id: undefined }, true)}
-      selected={selected}
-      onSelect={onSelect}
-      onOpen={(pr) => go({ pr, id: undefined })}
-      links={links}
-      tabs={
-        <PullsPhoneTabs
-          view="open"
-          counts={data.counts}
-          hrefs={tabHrefs(git.href.bind(git), route)}
-        />
-      }
-      stale={
-        board.isError
-          ? {
-              since: new Date(board.dataUpdatedAt).toTimeString().slice(0, 5),
-              retry: () => void board.refetch(),
-            }
-          : null
-      }
-      elsewhere={
-        merged.data && merged.data.total > 0
-          ? {
-              label: `See the ${grouped(merged.data.total)} that were merged`,
-              href: git.href({ ...route, state: "merged", window: "all", id: undefined }),
-            }
-          : undefined
-      }
-      peek={
-        chosen ? (
-          <PeekOf
-            pull={chosen}
-            you={data.you}
-            now={data.at}
-            links={links}
-            order={order.map((r) => r.number)}
-            onSelect={onSelect}
+        board={data}
+        filter={filter}
+        onFilter={(change) => go({ ...routeOfFilter(change), id: undefined }, true)}
+        options={optionsOfBoard(data)}
+        sort={sort}
+        onSort={(by) => go({ by: by === "acts" ? undefined : by, id: undefined }, true)}
+        selected={selected}
+        onSelect={onSelect}
+        onOpen={(pr) => go({ pr, id: undefined })}
+        links={links}
+        tabs={
+          <PullsPhoneTabs
+            view="open"
+            counts={data.counts}
+            hrefs={tabHrefs(git.href.bind(git), route)}
           />
-        ) : undefined
-      }
+        }
+        stale={
+          board.isError
+            ? {
+                since: new Date(board.dataUpdatedAt).toTimeString().slice(0, 5),
+                retry: () => void board.refetch(),
+              }
+            : null
+        }
+        elsewhere={
+          merged.data && merged.data.total > 0
+            ? {
+                label: `See the ${grouped(merged.data.total)} that were merged`,
+                href: git.href({ ...route, state: "merged", window: "all", id: undefined }),
+              }
+            : undefined
+        }
+        peek={
+          chosen ? (
+            <PeekOf
+              pull={chosen}
+              you={data.you}
+              now={data.at}
+              links={links}
+              order={order.map((r) => r.number)}
+              onSelect={onSelect}
+            />
+          ) : undefined
+        }
       />
     </>
   );
@@ -479,25 +479,25 @@ function Time({ meta, route }: ScreenProps) {
     <>
       <ReadingLine reading={data.reading ?? board.data?.reading} />
       <CycleView
-      waits={data}
-      window={ask.window ?? "range"}
-      board={board.data}
-      links={links}
-      now={board.data?.at ?? git.status.builtAt}
-      allUnreviewed={git.href({
-        ...route,
-        tab: undefined,
-        state: undefined,
-        review: "none",
-        id: undefined,
-      })}
-      tabs={
-        <PullsPhoneTabs
-          view="time"
-          counts={board.data?.counts ?? null}
-          hrefs={tabHrefs(git.href.bind(git), route)}
-        />
-      }
+        waits={data}
+        window={ask.window ?? "range"}
+        board={board.data}
+        links={links}
+        now={board.data?.at ?? git.status.builtAt}
+        allUnreviewed={git.href({
+          ...route,
+          tab: undefined,
+          state: undefined,
+          review: "none",
+          id: undefined,
+        })}
+        tabs={
+          <PullsPhoneTabs
+            view="time"
+            counts={board.data?.counts ?? null}
+            hrefs={tabHrefs(git.href.bind(git), route)}
+          />
+        }
       />
     </>
   );

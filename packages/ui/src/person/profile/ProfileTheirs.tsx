@@ -1,10 +1,4 @@
-import type {
-  ArchetypeCheck,
-  Identity,
-  PersonDays,
-  Profile,
-  Together,
-} from "@commitscape/data";
+import type { ArchetypeCheck, Identity, PersonDays, Profile, Together } from "@commitscape/data";
 import { Scales01, Share07 } from "@untitledui/icons";
 import { useMemo } from "react";
 import { A, Button, IconButton } from "../../ds";

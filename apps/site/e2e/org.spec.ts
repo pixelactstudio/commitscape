@@ -58,7 +58,9 @@ test("an organisation's page says who looks after what from GitHub alone, and it
   const list = page.getByRole("region", { name: "Who looks after what" });
   for (const name of ["ownership", "rockets", "fuel", "engines", "boosters", "vault"])
     await expect(list.getByText(name, { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: /looks after \d+ projects?, more than anyone/ })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: /looks after \d+ projects?, more than anyone/ }),
+  ).toBeVisible();
 
   const search = list.getByRole("searchbox", { name: "Search projects" });
   await search.fill("fuel");
