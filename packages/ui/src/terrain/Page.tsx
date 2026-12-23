@@ -3,7 +3,6 @@ import {
   Suspense,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -95,9 +94,9 @@ const NO_FILES: LandFile[] = [];
 const NO_MARKS: Mark[] = [];
 const STEP_MS = 260;
 const STEP_SHOWN = 0.42;
-const DESK_BELOW = 9;
-const PHONE_BELOW = 76;
 const MONTH = 30.44 * 86_400;
+const ROOM =
+  "flex h-[calc(100dvh-4.4375rem)] min-h-[560px] w-full flex-1 flex-col max-sm:h-[calc(100dvh-8.5rem)] max-sm:min-h-[520px]";
 const SEA =
   "light-dark(color-mix(in srgb, var(--data-new-1) 82%, var(--data-new-2)), color-mix(in srgb, var(--surface-sheet) 38%, var(--data-new-1)))";
 const BAND =
@@ -123,18 +122,6 @@ export function TerrainPage(props: TerrainPageProps) {
     },
     [root],
   );
-  const [top, setTop] = useState(0);
-  useLayoutEffect(() => {
-    const read = () => {
-      const el = rootEl.current;
-      if (el) setTop(Math.round(el.getBoundingClientRect().top + window.scrollY));
-    };
-    read();
-    window.addEventListener("resize", read);
-    return () => window.removeEventListener("resize", read);
-  }, [phone]);
-  const height =
-    top > 0 ? `calc(100dvh - ${top + (phone ? PHONE_BELOW : DESK_BELOW)}px)` : undefined;
 
   const gl = useWebgl();
   const stamp = useThemeStamp();
@@ -829,8 +816,7 @@ export function TerrainPage(props: TerrainPageProps) {
       <div
         data-terrain
         ref={attach}
-        className="flex h-[calc(100dvh-8.25rem)] min-h-[520px] flex-col"
-        style={{ height }}
+        className={ROOM}
       >
         {phoneBar}
         {map(null)}
@@ -879,8 +865,7 @@ export function TerrainPage(props: TerrainPageProps) {
     <div
       data-terrain
       ref={attach}
-      className="flex h-[calc(100dvh-4.375rem)] min-h-[560px] w-full flex-col max-sm:h-[calc(100dvh-8.25rem)] max-sm:min-h-[520px]"
-      style={{ height }}
+      className={ROOM}
     >
       {bar}
       {phoneBar}

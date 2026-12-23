@@ -328,7 +328,7 @@ function Shell({
             {route.screen !== "universe" && <FocusBar route={route} go={go} />}
           </div>
           <StaleContext value={deferredParams !== params}>
-            <div>
+            <div className={route.screen === "universe" ? "flex flex-1 flex-col" : undefined}>
               {arriving !== null && leaving && comingSkeleton ? (
                 <Coming route={{ ...route, screen: arriving }} />
               ) : (
