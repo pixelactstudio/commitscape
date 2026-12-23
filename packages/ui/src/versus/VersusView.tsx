@@ -176,7 +176,7 @@ function Value({ row, side, phone }: { row: ViewRow; side: Side; phone?: boolean
         !phone && "w-27",
         side === "a" && "text-right",
         value === null
-          ? "type-small-13 text-tertiary max-sm:type-body-14"
+          ? "type-small-13 text-tertiary"
           : leads
             ? "type-figure-20 text-primary"
             : phone
@@ -303,7 +303,7 @@ function Shared({
             : `${who} both work in ${count === 1 ? "one repository" : `${word(count)} repositories`}`}
         </h2>
         {count > 0 && (
-          <p className="type-small-13 text-secondary max-sm:type-body-14">
+          <p className="type-small-13 text-secondary">
             Commits in 12 months, on one scale.
           </p>
         )}
@@ -392,7 +392,7 @@ function ReviewHalf({
         <p className="type-body-16-medium text-primary">
           {`${name} reviewed ${other} ${times(review.pulls, "time")}`}
         </p>
-        <p className="type-small-13 text-secondary max-sm:type-body-14">
+        <p className="type-small-13 text-secondary">
           {review.median === null
             ? "Nothing to time yet."
             : `${answer} answer came after ${hours(review.median / 3600)}, by the median.`}
@@ -466,7 +466,7 @@ export function VersusView({
         {reading && (
           <p
             role="status"
-            className="pb-3 text-center type-small-13 text-tertiary max-sm:type-body-14"
+            className="pb-3 text-center type-small-13 text-tertiary"
           >
             Reading their pull requests from GitHub, so some views are not known yet.
           </p>

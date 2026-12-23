@@ -410,7 +410,7 @@ function Year({
         title={totals?.title ?? "Your year"}
         note={note}
         link={login ? { label: "Your profile", href: `/u/${login}` } : undefined}
-        className="max-sm:flex-col max-sm:[&_h2]:type-heading-20"
+        className="max-sm:flex-col"
       />
       {!days || !totals ? (
         failed ? (

@@ -21,11 +21,11 @@ export function CodeLine({
   blame,
   className,
 }: CodeLineProps) {
-  const number = "shrink-0 text-right type-code-12 max-sm:type-code-14 text-tertiary select-none";
+  const number = "shrink-0 text-right type-code-12 text-tertiary select-none";
   return (
     <div
       className={cx(
-        "flex min-h-5 min-w-max items-center pr-4",
+        "flex min-h-5 min-w-max items-center pr-4 max-sm:min-h-7",
         kind === "added" && "bg-data-added-soft",
         kind === "removed" && "bg-surface-sunken",
         className,
@@ -47,7 +47,7 @@ export function CodeLine({
       )}
       <code
         className={cx(
-          "flex-1 type-code-12 max-sm:type-code-14 whitespace-pre",
+          "flex-1 type-code-12 whitespace-pre",
           kind === "removed" ? "text-secondary" : "text-primary",
         )}
       >

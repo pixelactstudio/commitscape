@@ -88,7 +88,7 @@ export function RingsSummary({
         <Rings years={ringYears(years)} size={88} label="Their first year, a ring" />
         <div className="flex min-w-0 flex-col gap-0.5">
           <p className="type-body-14-medium text-primary">The first ring</p>
-          <p className="type-small-13 text-secondary max-sm:type-body-14">
+          <p className="type-small-13 text-secondary">
             A ring is a year. This one is still open.
           </p>
         </div>
@@ -190,7 +190,7 @@ export function TwelveFacts({
 /** What every other person's page says, whatever they have. */
 export function PublicOnly() {
   return (
-    <p className="flex items-start gap-2 type-small-13 text-tertiary max-sm:type-body-14">
+    <p className="flex items-start gap-2 type-small-13 text-tertiary">
       <span className="flex h-4.5 items-center max-sm:h-5">
         <Globe01 size={14} className="shrink-0" aria-hidden />
       </span>

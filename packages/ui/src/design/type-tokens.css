@@ -18,6 +18,11 @@
   line-height: 2.625rem;
   font-weight: 500;
   letter-spacing: -0.018em;
+  @media (width < 40rem) {
+    font-size: 1.75rem;
+    line-height: 2.125rem;
+    letter-spacing: -0.014em;
+  }
 }
 @utility type-title-28 {
   font-family: var(--font-plex-sans);
@@ -67,6 +72,10 @@
   line-height: 1.25rem;
   font-weight: 400;
   letter-spacing: 0;
+  @media (width < 40rem) {
+    font-size: 1rem;
+    line-height: 1.5rem;
+  }
 }
 @utility type-body-14-medium {
   font-family: var(--font-plex-sans);
@@ -74,6 +83,10 @@
   line-height: 1.25rem;
   font-weight: 500;
   letter-spacing: 0;
+  @media (width < 40rem) {
+    font-size: 1rem;
+    line-height: 1.5rem;
+  }
 }
 @utility type-small-13 {
   font-family: var(--font-plex-sans);
@@ -81,6 +94,10 @@
   line-height: 1.125rem;
   font-weight: 400;
   letter-spacing: 0;
+  @media (width < 40rem) {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
 }
 @utility type-small-13-medium {
   font-family: var(--font-plex-sans);
@@ -88,6 +105,10 @@
   line-height: 1.125rem;
   font-weight: 500;
   letter-spacing: 0;
+  @media (width < 40rem) {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
 }
 @utility type-figure-28 {
   font-family: var(--font-plex-condensed);
@@ -123,6 +144,10 @@
   line-height: 1rem;
   font-weight: 400;
   letter-spacing: 0;
+  @media (width < 40rem) {
+    font-size: 0.875rem;
+    line-height: 1.125rem;
+  }
 }
 @utility type-label-12-medium {
   font-family: var(--font-plex-condensed);
@@ -130,6 +155,10 @@
   line-height: 1rem;
   font-weight: 500;
   letter-spacing: 0;
+  @media (width < 40rem) {
+    font-size: 0.875rem;
+    line-height: 1.125rem;
+  }
 }
 @utility type-code-14 {
   font-family: var(--font-plex-mono);
@@ -146,4 +175,8 @@
   font-weight: 400;
   letter-spacing: 0;
   font-variant-ligatures: none;
+  @media (width < 40rem) {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
 }

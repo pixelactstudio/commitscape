@@ -25,7 +25,7 @@ export function SharedProofPage({
         <a
           href={markdown}
           download
-          className={cx("w-fit type-small-13 text-secondary max-sm:type-body-14", home)}
+          className={cx("w-fit type-small-13 text-secondary", home)}
         >
           The same as Markdown
         </a>

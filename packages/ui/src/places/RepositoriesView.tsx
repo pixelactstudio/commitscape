@@ -212,7 +212,7 @@ export function RepositoriesView(props: RepositoriesViewProps) {
       <div className="flex flex-col gap-5 px-6 pt-7 pb-4 max-sm:gap-2.5 max-sm:px-4 max-sm:pt-4 max-sm:pb-3.5">
         <div className="flex flex-col gap-1">
           <h2 className="type-title-28 text-balance text-primary">{words.title}</h2>
-          <p className="type-body-14 text-secondary max-sm:type-body-16">{words.line}</p>
+          <p className="type-body-14 text-secondary">{words.line}</p>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-4 max-sm:hidden">
           {chips.length > 1 ? (
@@ -363,7 +363,7 @@ export function RepositoriesView(props: RepositoriesViewProps) {
             type="button"
             aria-expanded={showLeft}
             onClick={() => setShowLeft(!showLeft)}
-            className="w-max type-small-13 text-secondary hover:underline max-sm:min-h-11 max-sm:type-body-14"
+            className="w-max type-small-13 text-secondary hover:underline max-sm:min-h-11"
           >
             {counted(left.length, "repository", "repositories")} left out of this list
           </button>

@@ -312,8 +312,8 @@ function Shell({
               )
             }
             weeks={history ? weeksOf(history, meta.anchor) : undefined}
-            {...(bar
-              ? { bar }
+            {...(commit
+              ? { bar, page: `Commit ${commit.slice(0, 7)}` }
               : file
               ? { bar: <FileBar path={file} route={route} go={go} />, page: nameOf(file) }
               : Bar && drawn
@@ -521,7 +521,7 @@ export function Workspace({
     read: readOf(slots.build, slots.head),
     extra: site.extra,
     place: full,
-    page: page ?? (typeof named?.title === "string" ? named.title : TITLES[route.screen]),
+    page: page ?? named?.title ?? TITLES[route.screen],
     homeEntry: site.homeEntry,
     others: site.others,
   };

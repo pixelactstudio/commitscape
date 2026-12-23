@@ -118,7 +118,7 @@ export function RiverPane({
               <span className="xl:hidden">Commits a {unit} by person.</span>
             </>
           }
-          className="min-w-0 flex-1 max-sm:[&_h2]:type-heading-20 max-sm:[&_p]:type-body-14"
+          className="min-w-0 flex-1"
         />
         {river.people > 0 && <AllPeople people={river.people} className="hidden sm:max-xl:flex" />}
       </div>

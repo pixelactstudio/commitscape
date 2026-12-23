@@ -111,7 +111,7 @@ export function CycleView({
       <section className="flex flex-col gap-5 px-6 pt-7 pb-6 max-sm:px-4 max-sm:pt-4">
         <div className="flex flex-col gap-1">
           <h2 className="type-title-28 text-balance text-primary">{lead.title}</h2>
-          <p className="type-body-14 text-secondary max-sm:type-body-16">
+          <p className="type-body-14 text-secondary">
             {both(lead.note, lead.short)}
           </p>
         </div>
@@ -150,7 +150,7 @@ export function CycleView({
                     <span className="flex flex-1 max-sm:order-last max-sm:basis-full">
                       <Bar value={s.median as number} most={most} />
                     </span>
-                    <span className="w-20 shrink-0 text-right type-body-14 text-primary max-sm:w-auto max-sm:type-body-16">
+                    <span className="w-20 shrink-0 text-right type-body-14 text-primary max-sm:w-auto">
                       {took(s.median as number)}
                     </span>
                   </li>
@@ -186,7 +186,7 @@ export function CycleView({
                     <span className="flex flex-1 max-sm:order-last max-sm:basis-full">
                       <Bar value={f.median} most={slowest} />
                     </span>
-                    <span className="w-16 shrink-0 text-right type-body-14 text-primary max-sm:w-auto max-sm:type-body-16">
+                    <span className="w-16 shrink-0 text-right type-body-14 text-primary max-sm:w-auto">
                       {took(f.median)}
                     </span>
                   </li>

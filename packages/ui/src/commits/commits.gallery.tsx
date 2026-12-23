@@ -1,6 +1,7 @@
+import { GitCommit, HomeLine } from "@untitledui/icons";
 import type { Gallery } from "../../gallery/story";
-import { DAYS_ALL, DAY, END, times } from "../../gallery/atlas";
-import { Filter } from "../ds";
+import { DAYS_ALL, DAY, END, times, TOTAL } from "../../gallery/atlas";
+import { Filter, Frame, PageBar, type FrameNav } from "../ds";
 import { CommitsView, type CommitsViewProps, type ListCommit, type ListDay } from "./CommitsView";
 import { CommitView, type CommitViewProps } from "./CommitView";
 import { Peek, type PeekProps } from "./Peek";
@@ -268,6 +269,25 @@ const page: CommitViewProps = {
   ],
 };
 
+const nav: FrameNav = {
+  home: "#",
+  onSearch: noop,
+  top: [{ id: "home", label: "Home", icon: HomeLine, href: "#" }],
+  groups: [{ items: [{ id: "commits", label: "Commits", icon: GitCommit, href: "#", current: true }] }],
+  switcher: {
+    kind: "repository",
+    owner: "northwind",
+    name: "atlas",
+    weeks: TOTAL.slice(-52),
+    choices: [],
+  },
+  account: { name: "Maya Chen", login: null, items: [] },
+  place: "northwind/atlas",
+  page: "Commit 7c0de41",
+  homeEntry: { href: "#", waiting: 6 },
+  others: [],
+};
+
 const long: ListDay[] = [
   day(
     0,
@@ -349,7 +369,16 @@ const gallery: Gallery = {
       ),
     },
     { name: "One commit", width: 1198, node: <CommitView {...page} /> },
-    { name: "One commit on a phone", width: 390, node: <CommitView {...page} /> },
+    {
+      name: "One commit on a phone",
+      width: 390,
+      node: (
+        <Frame nav={nav}>
+          <PageBar title="7c0de41" crumb={{ page: "Commits", href: "#" }} backOnly />
+          <CommitView {...page} />
+        </Frame>
+      ),
+    },
     {
       name: "One commit, lines on their way",
       width: 1198,

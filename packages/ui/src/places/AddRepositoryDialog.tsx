@@ -86,10 +86,10 @@ export function AddRepositoryDialog({
             <div className="flex items-center gap-3 rounded-lg bg-surface-sunken px-3.5 py-3">
               <RepositoryTile weeks={null} size={phone ? 36 : 28} />
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate type-body-14-medium text-primary max-sm:type-body-16-medium">
+                <span className="truncate type-body-14-medium text-primary">
                   {found.full}
                 </span>
-                <span className="type-small-13 text-secondary max-sm:type-body-14">
+                <span className="type-small-13 text-secondary">
                   {found.words}
                 </span>
               </span>

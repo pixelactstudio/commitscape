@@ -96,7 +96,7 @@ function Kept({ name, vitals, trend, licence, logins, href }: VitalsViewProps) {
         <div className="flex flex-col gap-2">
           <h2
             id="vitals-state"
-            className="flex items-center gap-3.5 type-title-36 text-primary max-sm:gap-3 max-sm:type-title-28"
+            className="flex items-center gap-3.5 type-title-36 text-primary max-sm:gap-3"
           >
             {state ? (
               <Presence state={state} word={false} className="[&_svg]:size-4.5" />
@@ -113,7 +113,7 @@ function Kept({ name, vitals, trend, licence, logins, href }: VitalsViewProps) {
             )}
             <span className="min-w-0 break-words">{stateTitle(name, vitals.status)}</span>
           </h2>
-          <p className="max-w-140 type-body-14 text-primary max-sm:type-body-16 max-sm:text-secondary">
+          <p className="max-w-140 type-body-14 text-primary max-sm:text-secondary">
             {stateWords(vitals)}
           </p>
         </div>
@@ -219,15 +219,15 @@ function Meaning({ status, phone = false }: { status: Vitals["status"]; phone?: 
                   className={cx(
                     "w-35 shrink-0 text-primary max-sm:w-auto",
                     current
-                      ? "type-body-14-medium max-sm:type-body-16-medium"
-                      : "type-body-14 max-sm:type-body-16",
+                      ? "type-body-14-medium"
+                      : "type-body-14",
                   )}
                 >
                   {s.word}
                 </span>
                 <span
                   className={cx(
-                    "type-small-13 max-sm:type-body-14",
+                    "type-small-13",
                     current ? "text-primary" : "text-secondary",
                   )}
                 >

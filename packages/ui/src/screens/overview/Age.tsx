@@ -65,7 +65,7 @@ export function AgePane({
             <span className="sm:hidden">The left part of each folder is older than that.</span>
           </>
         }
-        className="max-sm:[&_h2]:type-heading-20 max-sm:[&_p]:type-body-14"
+        className="max-sm:[&_h2]:type-heading-20"
       >
         {open && (
           <Pressable

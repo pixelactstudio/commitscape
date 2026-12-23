@@ -36,7 +36,7 @@ export function PaletteRow({
           {title}
         </span>
         {detail !== undefined && (
-          <span className="min-w-0 truncate type-small-13 text-tertiary max-sm:type-body-14">
+          <span className="min-w-0 truncate type-small-13 text-tertiary">
             {detail}
           </span>
         )}
