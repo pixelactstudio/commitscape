@@ -57,5 +57,5 @@ A Report's page does not write `Frame` itself: `Workspace` (in `App.tsx`) builds
 - Colour and type come from the tokens (`bg-surface-sheet`, `text-secondary`, `type-body-14`); never a raw hex.
 - A row is opened by its `Stretch` link, so its other controls still work.
 - States are variants: `hov:`, `focused:` and `opened:` also take `data-preview`, which the stories use.
-- Keys are in one place, `keyboard.ts`, and `Frame` listens: `/` and Ctrl K search, J and K move between rows, E presses the focused row's `data-key="e"` and the next row takes the focus, F goes to the list's `SearchField`, `?` lists the keys. A row is a `data-row`, or any row that opens by its `Stretch` link. A page adds its own keys with `useShortcuts`.
+- Keys are in one place, `keyboard.ts`, and `Frame` listens: `/` and Ctrl K search, J and K move between rows, F goes to the list's `SearchField`, `?` lists the keys. A row is a `data-row`, or any row that opens by its `Stretch` link. A page adds its own keys (E on Home) with `useShortcuts`.
 - Numbers: in full in sentences and tables, `short()` where room is short.

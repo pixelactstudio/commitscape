@@ -56,24 +56,6 @@ function move(root: HTMLElement, by: 1 | -1) {
   focusRow(list[at < 0 ? 0 : Math.min(list.length - 1, Math.max(0, at + by))]);
 }
 
-function done(root: HTMLElement): boolean {
-  const here = rowAt(document.activeElement);
-  const row = here?.matches("[data-row]") ? here : here?.parentElement;
-  const press = row?.querySelector<HTMLElement>('[data-key="e"]');
-  if (!here || !press) return false;
-  const at = rows(root).indexOf(here);
-  press.click();
-  const follow = new MutationObserver(() => {
-    if (here.isConnected && here.contains(document.activeElement)) return;
-    follow.disconnect();
-    const list = rows(root);
-    focusRow(list[Math.min(at, list.length - 1)]);
-  });
-  follow.observe(root, { childList: true, subtree: true });
-  setTimeout(() => follow.disconnect(), 4000);
-  return true;
-}
-
 function filter(root: HTMLElement): boolean {
   let around: Element | null = document.activeElement;
   while (around && around !== root && !around.querySelector("[data-filter]"))
@@ -84,7 +66,7 @@ function filter(root: HTMLElement): boolean {
   return !!field;
 }
 
-/** The keys that are the same on every page: J and K move between the rows of the lists, E presses a row's `data-key="e"`, F goes to the filter of the list, `/` and Ctrl K open Search and `?` the list of keys. A row is `data-row`, or any row that opens by its `Stretch` link. */
+/** The keys that are the same on every page: J and K move between the rows of the lists, F goes to the filter of the list, `/` and Ctrl K open Search and `?` the list of keys. A row is `data-row`, or any row that opens by its `Stretch` link. A page's own keys (E on Home) are its `useShortcuts`. */
 export function useFrameKeys({ onSearch, onKeys }: { onSearch?: () => void; onKeys: () => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -104,8 +86,7 @@ export function useFrameKeys({ onSearch, onKeys }: { onSearch?: () => void; onKe
       } else if (root && (e.key === "j" || e.key === "k")) {
         move(root, e.key === "j" ? 1 : -1);
         taken = true;
-      } else if (root && e.key === "e") taken = done(root);
-      else if (root && e.key === "f") taken = filter(root);
+      } else if (root && e.key === "f") taken = filter(root);
       if (taken) e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
