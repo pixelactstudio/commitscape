@@ -156,6 +156,39 @@ test("J moves to the next commit beside its pane, Escape closes the pane and Ent
   await expect(page.locator("[data-commit-page]")).toBeVisible();
 });
 
+test("the commit list is one window of rows that ends with a quiet line, with the year beside it", async ({
+  page,
+}) => {
+  await page.goto("/gh/acme/ownership?screen=commits");
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("[data-commit]").first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("That is the first commit.")).toBeVisible();
+  await expect(page.getByRole("img", { name: /Commits a day over a year/ })).toBeVisible();
+  expect(await page.locator("[data-commit-list]").count()).toBe(1);
+});
+
+test("narrowing the list keeps its rows on show until the new ones are there", async ({ page }) => {
+  await page.goto("/gh/acme/ownership?screen=commits");
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("[data-commit]").first()).toBeVisible({ timeout: 20_000 });
+  await page.evaluate(() => {
+    const w = window as unknown as { __blank: boolean };
+    w.__blank = false;
+    new MutationObserver(() => {
+      if (!document.querySelector("[data-commit]")) w.__blank = true;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  const search = page.getByRole("searchbox", { name: /Find a commit/ });
+  await search.fill("beta");
+  await page.waitForLoadState("networkidle");
+  await search.fill("carol");
+  await page.waitForLoadState("networkidle");
+  await search.fill("");
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("[data-commit]").first()).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __blank: boolean }).__blank)).toBe(false);
+});
+
 test("a day of Activity opens its commits from the keyboard", async ({ page }) => {
   await page.goto("/gh/acme/ownership?screen=activity&window=all");
   await page.waitForLoadState("networkidle");
