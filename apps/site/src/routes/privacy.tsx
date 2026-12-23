@@ -162,8 +162,9 @@ function Privacy() {
               at once.
             </Item>
             <Item label="Who can read it">
-              Whoever has the link. We cannot: we never have the key. A Shared Report’s page is
-              never recorded, and its key is never sent to PostHog.
+              Whoever has the link. We cannot: we never have the key. No visit to a Shared Report’s
+              page is recorded, and neither its address nor its key is sent to PostHog; our server
+              counts that one was opened, not by whom.
             </Item>
           </Part>
 
@@ -234,8 +235,11 @@ function Privacy() {
               </div>
             </Item>
             <Item label="Never">
-              What you type into a field, the source code and diffs on screen, the contents of any
-              request, cookies, sign-in tokens or the key of a Shared Report.
+              The name of a repository, a file or a person on a page you open, or the words of a
+              search; what you type into a field; the text, source code and diffs on screen; the
+              contents of any request; cookies and sign-in tokens; the address of a shared link or
+              the key of a Shared Report. Of a page we keep only which kind it is, such as a
+              repository’s People screen.
             </Item>
             <Item label="Our server too">
               It counts moments it sees, at the same level: Builds and how long they took, Profiles
@@ -276,8 +280,9 @@ function Privacy() {
             </Item>
             <Item>Our server keeps logs of requests, as any host does.</Item>
             <Item>
-              Errors in the Site are reported to Sentry, without the request’s body, headers or
-              cookies.
+              Errors in the Site and on our servers are reported to Sentry, without the request’s
+              body, headers or cookies, and with the names of repositories and the parts of
+              addresses taken out.
             </Item>
           </Part>
 
