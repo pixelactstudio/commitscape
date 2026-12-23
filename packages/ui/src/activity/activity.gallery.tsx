@@ -61,7 +61,12 @@ const week = (() => {
   const r = rnd(12);
   const day = [376, 467, 419, 418, 365, 77, 62];
   const shape = times(24, (h) => (h < 7 ? 0.05 : h > 9 && h < 18 ? 1 : 0.35));
-  return day.map((total) => alloc(shape.map((v) => v * (0.6 + r())), total));
+  return day.map((total) =>
+    alloc(
+      shape.map((v) => v * (0.6 + r())),
+      total,
+    ),
+  );
 })();
 
 const sizes = {

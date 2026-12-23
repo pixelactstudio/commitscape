@@ -31,7 +31,10 @@ export function DigestHooks({ owner, repo }: { owner: string; repo: string }) {
   const failed = (save.error ?? drop.error)?.message;
   return (
     <Pane>
-      <PaneHeader title="Elsewhere" note="Read each week's digest in a feed reader, Slack or Discord." />
+      <PaneHeader
+        title="Elsewhere"
+        note="Read each week's digest in a feed reader, Slack or Discord."
+      />
       <div className="flex flex-col divide-y divide-line-subtle">
         <div className="flex flex-col gap-1.5 pb-4">
           <span className="type-body-14-medium text-primary">RSS feed</span>

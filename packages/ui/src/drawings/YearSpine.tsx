@@ -79,11 +79,7 @@ export function YearSpine({
       pointer={pointer}
       tip={tip}
       table={
-        <DataTable
-          caption={label}
-          columns={["Month", "Commits"]}
-          rows={monthly(start, days)}
-        />
+        <DataTable caption={label} columns={["Month", "Commits"]} rows={monthly(start, days)} />
       }
     >
       <defs>

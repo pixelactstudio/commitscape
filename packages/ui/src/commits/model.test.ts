@@ -90,7 +90,10 @@ test("a message loses its trailers and keeps the people who wrote it", () => {
   const read = messageOf(
     "Subject\n\nA line that\nruns on.\n\n- one\n- two\n\nCo-authored-by: Priya Nair\nSigned-off-by: Me",
   );
-  expect(read).toEqual({ body: ["A line that runs on.", "- one\n- two"], coauthors: ["Priya Nair"] });
+  expect(read).toEqual({
+    body: ["A line that runs on.", "- one\n- two"],
+    coauthors: ["Priya Nair"],
+  });
 });
 
 test("a commit's way ends at the release it is not in yet", () => {

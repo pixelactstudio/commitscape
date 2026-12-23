@@ -8,16 +8,7 @@ import {
   GitPullRequest,
   Zap,
 } from "@untitledui/icons";
-import {
-  Button,
-  ChangeMark,
-  CodeFold,
-  CodeLine,
-  cx,
-  Pressable,
-  ringInside,
-  Step,
-} from "../ds";
+import { Button, ChangeMark, CodeFold, CodeLine, cx, Pressable, ringInside, Step } from "../ds";
 import { many, short } from "../format";
 import { Byline, type PeekProps } from "./Peek";
 import { fileName, type ChangedFile, type JourneyStep, type Worth } from "./model";
@@ -222,7 +213,10 @@ function FileList({
   onOpen: (path: string) => void;
 }) {
   return (
-    <section aria-label="Files changed" className="order-2 flex flex-col gap-0.5 px-3 py-5 max-lg:px-0">
+    <section
+      aria-label="Files changed"
+      className="order-2 flex flex-col gap-0.5 px-3 py-5 max-lg:px-0"
+    >
       <h3 className={cx(sectionTitle, "px-3 pb-2 max-sm:px-4")}>
         {files === null
           ? "Files"
@@ -330,7 +324,10 @@ function FileSection({
           onClick={onToggle}
           aria-expanded={open}
           aria-label={open ? `Fold ${file.path}` : `Show ${file.path}`}
-          className={cx("grid size-6 shrink-0 cursor-pointer place-items-center rounded-sm max-sm:hidden", ringInside)}
+          className={cx(
+            "grid size-6 shrink-0 cursor-pointer place-items-center rounded-sm max-sm:hidden",
+            ringInside,
+          )}
         >
           <Arrow size={16} className="text-tertiary" aria-hidden />
         </Pressable>
@@ -338,7 +335,10 @@ function FileSection({
           href={href}
           onClick={href ? undefined : onToggle}
           title={file.path}
-          className={cx("flex min-w-0 flex-1 rounded-sm type-body-14 no-underline hov:underline", ringInside)}
+          className={cx(
+            "flex min-w-0 flex-1 rounded-sm type-body-14 no-underline hov:underline",
+            ringInside,
+          )}
         >
           <span className="min-w-0 shrink-[999] truncate text-tertiary max-sm:hidden">
             {file.path.slice(0, cut)}
@@ -350,7 +350,9 @@ function FileSection({
         {from !== null && (
           <span className="shrink-0 type-small-13 text-tertiary sm:hidden">from line {from}</span>
         )}
-        {file.hotspot && <span className="shrink-0 type-small-13 text-watch max-sm:hidden">Hotspot</span>}
+        {file.hotspot && (
+          <span className="shrink-0 type-small-13 text-watch max-sm:hidden">Hotspot</span>
+        )}
         {file.added !== null && file.removed !== null && (
           <span className="flex shrink-0 items-center gap-2.5 max-sm:hidden">
             <ChangeMark added={file.added} removed={file.removed} />

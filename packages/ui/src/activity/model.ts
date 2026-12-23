@@ -127,8 +127,7 @@ export function leadOf(series: Series, show: Show, inWindow: string): Lead {
     const month = `${MONTHS[dateOf(series.first + cutDay).getUTCMonth()]}${long ? ` ${dateOf(series.first + cutDay).getUTCFullYear()}` : ""}`;
     const note = (narrow: boolean) => {
       const step = barStep(span, narrow);
-      const cut =
-        cutBar(binned(added, 0, span, step), binned(removed, 0, span, step)) !== null;
+      const cut = cutBar(binned(added, 0, span, step), binned(removed, 0, span, step)) !== null;
       return `${short(sum(added))} lines were added ${inWindow} and ${short(sum(removed))} removed. A bar is a ${unit(narrow)}${
         cut ? `${narrow ? "," : ";"} the longest one is cut.` : "."
       }`;
@@ -264,9 +263,17 @@ export function kindsOf(series: Series): Kinds {
     .slice(0, NAMED);
   const row = (name: string, listKind: number | null, months: number[]): KindRow => {
     const commits = sum(months);
-    return { name, listKind, months, commits, share: total ? Math.round((commits * 100) / total) : 0 };
+    return {
+      name,
+      listKind,
+      months,
+      commits,
+      share: total ? Math.round((commits * 100) / total) : 0,
+    };
   };
-  const rows = named.map((k) => row(PLURALS[k.kind] ?? k.kind, LIST_KIND[k.kind] ?? null, k.months));
+  const rows = named.map((k) =>
+    row(PLURALS[k.kind] ?? k.kind, LIST_KIND[k.kind] ?? null, k.months),
+  );
   const rest = keys.map(
     (key, at) =>
       sum(series.periods.filter((p) => keyOf(p.start) === key).map((p) => p.commits)) -

@@ -15,9 +15,7 @@ export function layoutSpine(days: readonly number[], height: number) {
   const at = samples(0, n, 2);
   const values = hill(days, at, SWELL);
   const reach = (SPINE_WIDTH - BASE - 8) / peak(values, 0.01);
-  const points: Point[] = at
-    .map((day, i): Point => [y(day), BASE + values[i]! * reach])
-    .reverse();
+  const points: Point[] = at.map((day, i): Point => [y(day), BASE + values[i]! * reach]).reverse();
   const curve = mono(points).replace(
     /(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g,
     (_, a: string, b: string) => `${b} ${a}`,

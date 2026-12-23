@@ -143,7 +143,10 @@ export function CommitsView({
         <div className="flex items-end gap-6 max-lg:flex-col max-lg:items-stretch max-lg:gap-3">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             {title === null ? (
-              <span aria-hidden className="my-1 h-6.5 w-80 max-w-full rounded-[3px] bg-data-track" />
+              <span
+                aria-hidden
+                className="my-1 h-6.5 w-80 max-w-full rounded-[3px] bg-data-track"
+              />
             ) : (
               <h2 className="type-title-28 text-primary">{title}</h2>
             )}

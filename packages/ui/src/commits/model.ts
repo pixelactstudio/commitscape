@@ -237,8 +237,7 @@ export function spanWords(seconds: number): string {
 /** "Today, 09:48" or "8 December, 16:20" on the clock of the commit's author. */
 export function momentWords(at: number, offset: number, today: number): string {
   const day = Math.floor((at + offset * 60) / DAY);
-  const date =
-    day === today ? "Today" : day === today - 1 ? "Yesterday" : dayMonth(day, today);
+  const date = day === today ? "Today" : day === today - 1 ? "Yesterday" : dayMonth(day, today);
   return `${date}, ${clock(at, offset)}`;
 }
 
@@ -268,13 +267,16 @@ export function journeyOf({
   nameOf: (login: string) => string;
 }): JourneyStep[] {
   const moment = (t: number) => momentWords(t, offset, today);
-  const steps: JourneyStep[] = [{ key: "written", state: "done", title: "Written", when: moment(at) }];
+  const steps: JourneyStep[] = [
+    { key: "written", state: "done", title: "Written", when: moment(at) },
+  ];
   if (pull) {
     steps.push({
       key: "opened",
       state: "done",
       title: `Opened as #${pull.number}`,
-      when: pull.createdAt > at ? `${spanWords(pull.createdAt - at)} later` : moment(pull.createdAt),
+      when:
+        pull.createdAt > at ? `${spanWords(pull.createdAt - at)} later` : moment(pull.createdAt),
     });
     const approval = pull.reviews
       .flatMap((r) => (r.approvedAt === null ? [] : [{ login: r.login, at: r.approvedAt }]))
@@ -352,9 +354,7 @@ export function changedFiles(
     };
   });
   return patch
-    ? out.sort(
-        (a, b) => (b.added ?? 0) + (b.removed ?? 0) - ((a.added ?? 0) + (a.removed ?? 0)),
-      )
+    ? out.sort((a, b) => (b.added ?? 0) + (b.removed ?? 0) - ((a.added ?? 0) + (a.removed ?? 0)))
     : out;
 }
 

@@ -11,12 +11,7 @@ export function DayStrip({ hours }: { hours: readonly number[] }) {
         <path key={h} d={`M${h * 5} 13v3`} stroke={paint("line-strong")} />
       ))}
       {hours.map((h, i) => (
-        <path
-          key={i}
-          d={`M${f1(h * 5)} 4V13`}
-          stroke={paint("data-amount-4")}
-          strokeWidth={1.5}
-        />
+        <path key={i} d={`M${f1(h * 5)} 4V13`} stroke={paint("data-amount-4")} strokeWidth={1.5} />
       ))}
     </svg>
   );

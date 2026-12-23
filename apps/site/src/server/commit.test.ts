@@ -159,7 +159,9 @@ describe("one commit's change", () => {
     const read = await commitPatch(deps, mine, "acme", "rocket", one);
     expect(read).toEqual({
       message: "Fix the build\n\nIt broke.\n\nCo-authored-by: Bo",
-      files: [{ path: "src/a.ts", old: null, added: 3, removed: 1, patch: "@@ -1 +1,3 @@\n-a\n+b" }],
+      files: [
+        { path: "src/a.ts", old: null, added: 3, removed: 1, patch: "@@ -1 +1,3 @@\n-a\n+b" },
+      ],
       added: 3,
       removed: 1,
     });

@@ -1,6 +1,14 @@
 import { describe, expect, test } from "vite-plus/test";
 import { layoutSpine } from "./spineLayout";
-import { barStep, besideLines, binned, cutBar, gridStep, layoutActivity, onLines } from "./activityLayout";
+import {
+  barStep,
+  besideLines,
+  binned,
+  cutBar,
+  gridStep,
+  layoutActivity,
+  onLines,
+} from "./activityLayout";
 import { sortRows } from "./apartLayout";
 import { tableRows } from "./arrivalsLayout";
 import { fewEnoughForColumns, weeksOf } from "./columnsLayout";

@@ -183,7 +183,10 @@ function KindLine({ row, most, href }: { row: KindRow; most: number; href: strin
         <span className="truncate type-body-14-medium text-primary">{row.name}</span>
         <span className="type-small-13 text-tertiary">{row.share}% of the commits</span>
       </span>
-      <span aria-hidden className="flex h-11 w-57 shrink-0 items-end gap-[3px] max-sm:w-28 max-sm:gap-0.5">
+      <span
+        aria-hidden
+        className="flex h-11 w-57 shrink-0 items-end gap-[3px] max-sm:w-28 max-sm:gap-0.5"
+      >
         {row.months.map((n, i) => (
           <span
             key={i}
@@ -199,7 +202,10 @@ function KindLine({ row, most, href }: { row: KindRow; most: number; href: strin
   );
   const line = "flex h-17 items-center gap-4 max-sm:h-15";
   return href ? (
-    <Pressable href={href} className={cx(line, "rounded-md no-underline hov:bg-surface-hover", ringInside)}>
+    <Pressable
+      href={href}
+      className={cx(line, "rounded-md no-underline hov:bg-surface-hover", ringInside)}
+    >
       {body}
     </Pressable>
   ) : (

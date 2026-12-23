@@ -127,9 +127,7 @@ export function useCommit(sha: string, meta: Meta) {
     pull,
     released,
     waiting: releases?.unreleased?.commits ?? null,
-    journey: subject
-      ? journeyOf({ at, offset, today, pull, released, tags, nameOf })
-      : null,
+    journey: subject ? journeyOf({ at, offset, today, pull, released, tags, nameOf }) : null,
     worth: worthKnowing(
       facted,
       files,

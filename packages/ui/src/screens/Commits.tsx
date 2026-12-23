@@ -71,7 +71,10 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
 
   const first = list.data?.pages[0];
   const rows = list.data?.pages.flatMap((p) => p.rows) ?? [];
-  const names = Object.assign({}, ...(list.data?.pages.map((p) => p.people) ?? [])) as CommitPage["people"];
+  const names = Object.assign(
+    {},
+    ...(list.data?.pages.map((p) => p.people) ?? []),
+  ) as CommitPage["people"];
   const filtered = filteredOf(route);
   const tags = stableTags(releases);
   const all = days.data?.data ?? null;
@@ -113,7 +116,9 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
             ...release,
             href: release.tag ? link.href(to.release(release.tag)) : undefined,
           },
-          hours: cut ? null : g.rows.map((r) => ((((r.at + r.offset * 60) % DAY) + DAY) % DAY) / 3600),
+          hours: cut
+            ? null
+            : g.rows.map((r) => ((((r.at + r.offset * 60) % DAY) + DAY) % DAY) / 3600),
           rows: g.rows.map(item),
           cut,
         };
@@ -124,11 +129,15 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
     if (!all || all.commits.length === 0) return null;
     const last = all.first_day + all.commits.length - 1;
     const newest = Math.max(last, today);
-    const end = route.until !== undefined && route.until <= newest - SPINE_DAYS ? route.until : newest;
+    const end =
+      route.until !== undefined && route.until <= newest - SPINE_DAYS ? route.until : newest;
     const from = end - SPINE_DAYS + 1;
     return {
       first: from,
-      days: Array.from({ length: SPINE_DAYS }, (_, i) => all.commits[from + i - all.first_day] ?? 0),
+      days: Array.from(
+        { length: SPINE_DAYS },
+        (_, i) => all.commits[from + i - all.first_day] ?? 0,
+      ),
     };
   })();
 
@@ -222,9 +231,7 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
             .reverse()
             .slice(0, 200)
             .map((t) => ({ value: t.name, label: t.name, hint: day(Math.floor(t.time / DAY)) }))}
-          onChange={(v) =>
-            go({ tag: v ?? undefined, base: undefined, peek: undefined }, true)
-          }
+          onChange={(v) => go({ tag: v ?? undefined, base: undefined, peek: undefined }, true)}
         />
       )}
       <Narrowed route={route} go={go} />
@@ -232,63 +239,62 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
   );
 
   return (
-      <CommitsView
-        title={title}
-        sub={sub}
-        filters={filters}
-        query={route.q ?? ""}
-        onQuery={onQuery}
-        spine={spine}
-        onJump={(d) =>
-          go(
-            { until: d, since: undefined, from: undefined, to: undefined, peek: undefined },
-            true,
-          )
-        }
-        back={
-          route.until !== undefined && route.since === undefined
+    <CommitsView
+      title={title}
+      sub={sub}
+      filters={filters}
+      query={route.q ?? ""}
+      onQuery={onQuery}
+      spine={spine}
+      onJump={(d) =>
+        go({ until: d, since: undefined, from: undefined, to: undefined, peek: undefined }, true)
+      }
+      back={
+        route.until !== undefined && route.since === undefined
+          ? {
+              label: "Back to the newest",
+              onBack: () => go({ until: undefined, peek: undefined }, true),
+            }
+          : null
+      }
+      days={shown}
+      error={list.error?.message ?? null}
+      nothing={
+        first && rows.length === 0
+          ? filtered
             ? {
-                label: "Back to the newest",
-                onBack: () => go({ until: undefined, peek: undefined }, true),
+                title: "No commit matches",
+                reason: commitQueryOf(route).q
+                  ? `Nothing mentions “${commitQueryOf(route).q}” with these filters.`
+                  : "Nothing is left with these filters.",
+                onClear: clear,
               }
-            : null
-        }
-        days={shown}
-        error={list.error?.message ?? null}
-        nothing={
-          first && rows.length === 0
-            ? filtered
-              ? {
-                  title: "No commit matches",
-                  reason: commitQueryOf(route).q
-                    ? `Nothing mentions “${commitQueryOf(route).q}” with these filters.`
-                    : "Nothing is left with these filters.",
-                  onClear: clear,
-                }
-              : {
-                  title: "No commits yet",
-                  reason: "Nothing has reached the default branch.",
-                }
-            : null
-        }
-        selected={picked}
-        onPick={(sha) => pick(sha)}
-        onClose={picked ? () => go({ peek: "none" }, true) : undefined}
-        more={moreRows ? { onMore: () => void list.fetchNextPage(), busy: list.isFetchingNextPage } : null}
-        stale={list.isPlaceholderData}
-        peek={
-          picked ? (
-            <PickedPeek
-              key={picked}
-              sha={picked}
-              meta={meta}
-              onPrevious={at > 0 ? () => pick(loaded[at - 1]) : undefined}
-              onNext={at >= 0 && at < loaded.length - 1 ? () => pick(loaded[at + 1]) : undefined}
-              onClose={() => go({ peek: "none" }, true)}
-            />
-          ) : undefined
-        }
-      />
+            : {
+                title: "No commits yet",
+                reason: "Nothing has reached the default branch.",
+              }
+          : null
+      }
+      selected={picked}
+      onPick={(sha) => pick(sha)}
+      onClose={picked ? () => go({ peek: "none" }, true) : undefined}
+      more={
+        moreRows ? { onMore: () => void list.fetchNextPage(), busy: list.isFetchingNextPage } : null
+      }
+      stale={list.isPlaceholderData}
+      peek={
+        picked ? (
+          <PickedPeek
+            key={picked}
+            sha={picked}
+            meta={meta}
+            onPrevious={at > 0 ? () => pick(loaded[at - 1]) : undefined}
+            onNext={at >= 0 && at < loaded.length - 1 ? () => pick(loaded[at + 1]) : undefined}
+            onClose={() => go({ peek: "none" }, true)}
+          />
+        ) : undefined
+      }
+    />
   );
 }
 
@@ -386,8 +392,7 @@ function PickedPeek({
     });
   }
   const closes = c.pull?.closes?.[0];
-  if (closes)
-    facts.push({ name: "Closes", value: `#${closes.issue}`, detail: closes.title });
+  if (closes) facts.push({ name: "Closes", value: `#${closes.issue}`, detail: closes.title });
   if (c.released !== null || c.waiting !== null)
     facts.push({
       name: "Release",
@@ -409,7 +414,10 @@ function PickedPeek({
       href={link.href(to.commit(c.sha)) ?? "#"}
       github={c.github}
       title={c.title}
-      author={{ ...c.author, href: c.author.id === null ? undefined : link.href(to.person(c.author.id)) }}
+      author={{
+        ...c.author,
+        href: c.author.id === null ? undefined : link.href(to.person(c.author.id)),
+      }}
       coauthors={c.coauthors}
       when={`${moment === "Today" || moment === "Yesterday" ? moment.toLowerCase() : moment} ${clock(c.at, c.offset)}`}
       message={c.body}
@@ -423,17 +431,7 @@ function PickedPeek({
   );
 }
 
-function OneCommit({
-  sha,
-  meta,
-  route,
-  go,
-}: {
-  sha: string;
-  meta: Meta;
-  route: Route;
-  go: Go;
-}) {
+function OneCommit({ sha, meta, route, go }: { sha: string; meta: Meta; route: Route; go: Go }) {
   const link = useTo();
   const c = useCommit(sha, meta);
   const [shut, setShut] = useState(false);
@@ -466,7 +464,10 @@ function OneCommit({
   return (
     <CommitView
       title={c.title}
-      author={{ ...c.author, href: c.author.id === null ? undefined : link.href(to.person(c.author.id)) }}
+      author={{
+        ...c.author,
+        href: c.author.id === null ? undefined : link.href(to.person(c.author.id)),
+      }}
       coauthors={c.coauthors}
       when={wrote}
       pull={

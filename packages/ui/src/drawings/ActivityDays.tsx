@@ -39,8 +39,7 @@ export type ActivityDaysProps = {
 const TOP = 74;
 const MOMENTS_AT_MOST = 3;
 
-const axisWords = (v: number) =>
-  v >= 1e6 ? `${v / 1e6}M` : v >= 1e3 ? `${v / 1e3}k` : String(v);
+const axisWords = (v: number) => (v >= 1e6 ? `${v / 1e6}M` : v >= 1e3 ? `${v / 1e3}k` : String(v));
 
 /** Every day of the Window: what was added above the line and what was removed below it. A long Window is drawn a week or a month a bar. */
 export function ActivityDays({
@@ -144,7 +143,13 @@ export function ActivityDays({
           value: count(bins.added[at] ?? 0, noun, plural),
         },
         ...(bins.removed
-          ? [{ swatch: "data-rest", name: "Removed", value: count(bins.removed[at] ?? 0, noun, plural) }]
+          ? [
+              {
+                swatch: "data-rest",
+                name: "Removed",
+                value: count(bins.removed[at] ?? 0, noun, plural),
+              },
+            ]
           : []),
       ],
     };
@@ -217,11 +222,7 @@ export function ActivityDays({
         />
       ))}
       {marks.map((m) => (
-        <path
-          key={m.at}
-          d={`M${f1(xDay(m.at))} ${top + bottom}v6`}
-          stroke={paint("line-strong")}
-        />
+        <path key={m.at} d={`M${f1(xDay(m.at))} ${top + bottom}v6`} stroke={paint("line-strong")} />
       ))}
       <g data-rise={top + zero}>
         <path d={layout.up} transform={`translate(0 ${top})`} fill={`url(#${uid}c)`} />

@@ -5,9 +5,7 @@ export type PatchLine = {
   text: string;
 };
 
-export type PatchRow =
-  | ({ type: "line" } & PatchLine)
-  | { type: "gap"; key: string; lines: number };
+export type PatchRow = ({ type: "line" } & PatchLine) | { type: "gap"; key: string; lines: number };
 
 const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
@@ -35,8 +33,7 @@ export function patchRows(patch: string): PatchRow[] {
       out.push({ type: "line", kind: "added", old: null, new: next++, text: text.slice(1) });
     else if (sign === "-")
       out.push({ type: "line", kind: "removed", old: old++, new: null, text: text.slice(1) });
-    else
-      out.push({ type: "line", kind: "context", old: old++, new: next++, text: text.slice(1) });
+    else out.push({ type: "line", kind: "context", old: old++, new: next++, text: text.slice(1) });
   }
   return out;
 }
