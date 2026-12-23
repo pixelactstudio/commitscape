@@ -7,10 +7,15 @@ export type GitHubConfig = { api: string; token?: string; fetcher?: typeof fetch
 export type GitHubDeps = { db: Db; github: GitHubConfig };
 
 export type Asked =
-  | { status: "ok"; facts: Facts; githubId: number | null }
+  | { status: "ok"; facts: Facts; githubId: number | null; isPrivate: boolean }
   | { status: "not_found" | "private"; githubId?: undefined };
 
-export type Reader = { token?: string | null; scope?: string; only?: boolean };
+export type Reader = {
+  token?: string | null;
+  scope?: string;
+  only?: boolean;
+  fresh?: boolean;
+};
 
 export const GITHUB_TTL = {
   repository: 6 * 3600,
@@ -29,7 +34,7 @@ export const apiOf = (gh: GitHubConfig) => gh.api.replace(/\/$/, "");
 
 const ok = (status: number) => status >= 200 && status < 300;
 
-/** GitHub's facts about a repository, from the cache while fresh. A visitor's token (`as.token`) is spent first and the Site's follows if GitHub refuses it, unless `as.only` says the visitor's token is the only one to spend; without `as.scope` nothing private is kept or told, with a person's scope private facts are kept for that scope only. */
+/** GitHub's facts about a repository, from the cache while fresh. A visitor's token (`as.token`) is spent first and the Site's follows if GitHub refuses it, unless `as.only` says the visitor's token is the only one to spend; without `as.scope` nothing private is kept or told, with a person's scope private facts are kept for that scope only. With `as.fresh` whether it is public is asked of GitHub now, and it throws when GitHub cannot say. */
 export async function askGitHub(
   deps: GitHubDeps,
   owner: string,
@@ -50,6 +55,7 @@ export async function askGitHub(
       token,
       scope,
       ttl,
+      fresh: path === "" && as.fresh,
       fetcher: deps.github.fetcher,
       keep: path === "" && !own ? (body) => !isPrivate(body as Json | null) : undefined,
     });
@@ -60,6 +66,7 @@ export async function askGitHub(
     repo = await get<Json>(token, "", GITHUB_TTL.repository);
     used = token;
   }
+  if (as.fresh && repo.stale) throw new Error("GitHub could not be asked just now");
   if (repo.status === 404) return { status: "not_found" };
   if (!ok(repo.status) || !repo.body) throw new Error(`GitHub answered ${repo.status}`);
   const r = repo.body;
@@ -80,6 +87,7 @@ export async function askGitHub(
   const num = (v: unknown) => (typeof v === "number" ? v : 0);
   return {
     status: "ok",
+    isPrivate: isPrivate(r),
     githubId: typeof r.id === "number" ? r.id : null,
     facts: {
       fullName: text(r.full_name) ?? `${owner}/${name}`,

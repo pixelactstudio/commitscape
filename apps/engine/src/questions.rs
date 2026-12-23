@@ -161,6 +161,46 @@ impl Question for Search {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct CommitPage {
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub query: CommitQuery,
+    #[serde(default)]
+    pub cursor: Option<String>,
+}
+
+impl Question for CommitPage {
+    const PATH: &'static str = "/v1/commits/page";
+
+    fn answer(&self, held: &LoadedPack) -> serde_json::Result<Vec<u8>> {
+        serde_json::to_vec(&commits::page(
+            held,
+            self.path.as_deref(),
+            &self.query,
+            self.cursor.as_deref(),
+        ))
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Commit {
+    pub sha: String,
+}
+
+impl Question for Commit {
+    const PATH: &'static str = "/v1/commits/one";
+
+    fn refused(&self) -> Option<String> {
+        (!commits::is_hash_start(&self.sha)).then(|| "That is not a commit.".to_string())
+    }
+
+    fn answer(&self, held: &LoadedPack) -> serde_json::Result<Vec<u8>> {
+        serde_json::to_vec(&commits::one(held, &self.sha))
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Insight {
     pub number: u64,
     #[serde(default)]
