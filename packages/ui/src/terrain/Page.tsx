@@ -33,7 +33,14 @@ import { PhoneSheetHead } from "../ds/PhoneSheetHead";
 import { ViewTab } from "../ds/ViewTab";
 import { grouped } from "../format";
 import { PageBarParts } from "../pageBar";
-import type { FileFacts, Found, Left, Scene, Stretch } from "./engine";
+import {
+  FILE_STATE,
+  type FileFacts,
+  type Found,
+  type Left,
+  type Scene,
+  type Stretch,
+} from "./engine";
 import { Find } from "./Find";
 import { useMedia, useSize, useThemeStamp, useWebgl } from "./hooks";
 import { Islet } from "./Islet";
@@ -84,7 +91,11 @@ const PHONE = { top: 76, right: 12, bottom: 12, left: 12 };
 const NO_FILES: LandFile[] = [];
 const STEP_MS = 260;
 const DESK_BELOW = 9;
-const SIGNS_AT_MOST = 14;
+const SIGNS_AT_MOST = 48;
+const BAND_FADE = 16;
+const RELATION_LEAST = 110;
+const BAND =
+  "pointer-events-none absolute inset-x-0 top-0 bg-linear-to-b from-surface-sheet from-60% to-transparent pb-8";
 const NO_MARKS: Mark[] = [];
 const PHONE_BELOW = 76;
 const MONTH = 30.44 * 86_400;
@@ -182,7 +193,12 @@ export function TerrainPage(props: TerrainPageProps) {
   const [sheet, setSheet] = useState(false);
   const [box, size] = useSize<HTMLDivElement>();
   const stageEl = useRef<HTMLDivElement>(null);
-  const insets = phone ? PHONE : DESK;
+  const [head, headSize] = useSize<HTMLDivElement>();
+  const insets = useMemo(() => {
+    const base = phone ? PHONE : DESK;
+    const top = Math.round(headSize.height) - BAND_FADE;
+    return top > base.top ? { ...base, top } : base;
+  }, [phone, headSize.height]);
 
   const shown = replay ?? { from: view.from, to: view.to };
   const place = useMemo(() => placeOf(source, view.folder), [source, view.folder]);
@@ -337,22 +353,52 @@ export function TerrainPage(props: TerrainPageProps) {
     return out;
   }, [ground]);
 
-  const outlines = useMemo(
-    () => ({
-      islands: ground.islands.map((island) => {
-        const pts: [number, number][] = [];
-        for (let r = island.from; r < island.to; r++)
+  const state = scene?.state ?? null;
+  const outlines = useMemo(() => {
+    const of = (from: number, to: number) => {
+      const pts: [number, number][] = [];
+      for (let r = from; r < to; r++)
+        if (!state || state[r] === FILE_STATE.there)
           pts.push([ground.x[r] as number, ground.z[r] as number]);
-        return outline(pts);
+      return outline(pts);
+    };
+    return {
+      islands: ground.islands.map((x) => of(x.from, x.to)),
+      regions: ground.regions.map((g) => of(g.from, g.to)),
+      centres: ground.islands.map((x): [number, number] => {
+        let cx = 0;
+        let cz = 0;
+        for (let r = x.from; r < x.to; r++) {
+          cx += ground.x[r] as number;
+          cz += ground.z[r] as number;
+        }
+        const n = Math.max(1, x.to - x.from);
+        return [cx / n, cz / n];
       }),
-      regions: ground.regions.map((region) => {
-        const pts: [number, number][] = [];
-        for (let r = region.from; r < region.to; r++)
-          pts.push([ground.x[r] as number, ground.z[r] as number]);
-        return outline(pts);
-      }),
-    }),
-    [ground],
+    };
+  }, [ground, state]);
+
+  const living = useMemo(() => {
+    const alive = ground.land.columns.filter((c) => !c.deleted);
+    if (alive.length === 0) return ground.land;
+    const bounds = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+    for (const c of alive) {
+      bounds.minX = Math.min(bounds.minX, c.x);
+      bounds.maxX = Math.max(bounds.maxX, c.x);
+      bounds.minZ = Math.min(bounds.minZ, c.z);
+      bounds.maxZ = Math.max(bounds.maxZ, c.z);
+    }
+    return { ...ground.land, bounds };
+  }, [ground]);
+
+  const standingIn = useCallback(
+    (from: number, to: number): number => {
+      if (!paint) return 0;
+      let n = 0;
+      for (let r = from; r < to; r++) if (paint.row[r] !== NO_ROW) n++;
+      return n;
+    },
+    [paint],
   );
 
   const islandDetail = useCallback(
@@ -366,7 +412,8 @@ export function TerrainPage(props: TerrainPageProps) {
         standing++;
         if (view.by === "owner" && paint.tones[row]?.style === STYLE.hollow) gone++;
       }
-      if (view.by === "owner") return `${Math.round((gone * 100) / Math.max(1, standing))}% Gone`;
+      if (view.by === "owner")
+        return gone > 0 ? `${Math.max(1, Math.round((gone * 100) / standing))}% Gone` : null;
       return grouped(standing);
     },
     [paint, view.by],
@@ -378,17 +425,25 @@ export function TerrainPage(props: TerrainPageProps) {
       : (ground.regions[place.index]?.island ?? -1)
     : -1;
   const marks = useMemo<Mark[]>(() => {
-    const out: Mark[] = ground.islands.map((x, i) => ({
-      id: i,
-      name: x.name || props.name,
-      detail: islandDetail(x.from, x.to),
-      outline: outlines.islands[i] ?? [],
-      weight: x.to - x.from,
-      inside: false,
-    }));
+    const out: Mark[] = [];
+    ground.islands.forEach((x, i) => {
+      if (standingIn(x.from, x.to) > 0)
+        out.push({
+          id: i,
+          name: x.name || props.name,
+          detail: islandDetail(x.from, x.to),
+          outline: outlines.islands[i] ?? [],
+          weight: x.to - x.from,
+          region: -1,
+          around: outlines.centres[i] ?? [0, 0],
+        });
+    });
     const size = (r: number) => (ground.regions[r]?.to ?? 0) - (ground.regions[r]?.from ?? 0);
     const signs = (ground.islands[island]?.regions ?? [])
-      .filter((r) => ground.regions[r]?.name)
+      .filter((r) => {
+        const region = ground.regions[r];
+        return region?.name && standingIn(region.from, region.to) > 0;
+      })
       .sort((a, b) => size(b) - size(a))
       .slice(0, SIGNS_AT_MOST);
     for (const g of signs) {
@@ -400,11 +455,12 @@ export function TerrainPage(props: TerrainPageProps) {
           detail: islandDetail(region.from, region.to),
           outline: outlines.regions[g] ?? [],
           weight: 1e6 + region.to - region.from,
-          inside: true,
+          region: g,
+          around: outlines.centres[island] ?? [0, 0],
         });
     }
     return out;
-  }, [ground, island, islandDetail, outlines, props.name]);
+  }, [ground, island, islandDetail, standingIn, outlines, props.name]);
 
   const chosenThread = useMemo<Thread | null>(
     () =>
@@ -440,9 +496,15 @@ export function TerrainPage(props: TerrainPageProps) {
   const enterIsland = useCallback(
     (id: number) => {
       const path = id >= 10_000 ? ground.regions[id - 10_000]?.path : ground.islands[id]?.path;
-      if (path !== undefined) props.onView({ folder: path, path: null });
+      const root = id < 10_000 ? ground.islands[id] : undefined;
+      if (path === "" && root) {
+        const points: number[] = [];
+        for (let r = root.from; r < root.to; r++)
+          points.push(ground.x[r] as number, ground.z[r] as number);
+        api?.visit(points);
+      } else if (path !== undefined) props.onView({ folder: path, path: null });
     },
-    [ground, props],
+    [ground, props, api],
   );
 
   const back = useCallback((): boolean => {
@@ -454,13 +516,14 @@ export function TerrainPage(props: TerrainPageProps) {
     return true;
   }, [only, view.path, place, props]);
 
+  const shownLook = useRef(read);
   useEffect(() => {
     if (!api || !paint) return;
-    api.show(
-      { height: paint.height, colour: paint.colour },
-      calm ? 0 : replay ? STEP_MS / 1000 : 0.48,
-    );
-  }, [api, paint, calm, replay]);
+    const themed = shownLook.current !== read;
+    shownLook.current = read;
+    const seconds = calm || themed ? 0 : replay ? STEP_MS / 1000 : 0.48;
+    api.show({ height: paint.height, colour: paint.colour }, seconds, !replay);
+  }, [api, paint, calm, replay, read]);
 
   const placePoints = useMemo(() => {
     if (!place) return null;
@@ -469,14 +532,21 @@ export function TerrainPage(props: TerrainPageProps) {
       pts.push(ground.x[r] as number, ground.z[r] as number);
     return pts;
   }, [place, ground]);
+  const relation =
+    facts && facts.rank === chosen ? [chosen, ...facts.coupled.map((c) => c.rank)].join(" ") : null;
   const travelled = useRef(false);
   useEffect(() => {
     if (!api) return;
-    if (chosen >= 0) api.stand(chosen);
-    else if (placePoints) api.visit(placePoints);
+    if (view.path) {
+      if (relation)
+        api.visit(
+          relation.split(" ").flatMap((r) => [ground.x[+r] as number, ground.z[+r] as number]),
+          RELATION_LEAST,
+        );
+    } else if (placePoints) api.visit(placePoints);
     else if (travelled.current) api.home();
     travelled.current = true;
-  }, [api, chosen, placePoints]);
+  }, [api, view.path, relation, placePoints, ground]);
 
   useEffect(() => {
     if (!replay || !paint) return;
@@ -629,14 +699,14 @@ export function TerrainPage(props: TerrainPageProps) {
   const still = useMemo(
     () =>
       size.width > 0 && size.height > 0
-        ? fitLand(ground.land, {
+        ? fitLand(living, {
             width: size.width,
             height: size.height,
             top: insets.top,
             bottom: insets.bottom,
           })
         : null,
-    [ground, size.width, size.height, insets.top, insets.bottom],
+    [living, size.width, size.height, insets.top, insets.bottom],
   );
 
   const tone = (column: number) => {
@@ -651,7 +721,7 @@ export function TerrainPage(props: TerrainPageProps) {
     size.width > 0 && size.height > 0 ? (
       <FilesLand
         files={NO_FILES}
-        land={ground.land}
+        land={living}
         width={size.width}
         height={size.height}
         top={insets.top}
@@ -671,12 +741,19 @@ export function TerrainPage(props: TerrainPageProps) {
             detail: `${grouped(commits)} ${commits === 1 ? "commit" : "commits"} ${span}`,
           };
         }}
-        names={(i) => {
-          const x = ground.islands[i];
-          return x
-            ? { name: x.name || props.name, detail: islandDetail(x.from, x.to) ?? undefined }
-            : null;
-        }}
+        names={
+          interactive || !first
+            ? (i) => {
+                const x = ground.islands[i];
+                return x && standingIn(x.from, x.to) > 0
+                  ? {
+                      name: x.name || props.name,
+                      detail: islandDetail(x.from, x.to) ?? undefined,
+                    }
+                  : null;
+              }
+            : undefined
+        }
         onActive={(files) => {
           if (!files) return;
           const column = ground.land.columns.findIndex((c) => c.files[0] === files[0]);
@@ -786,7 +863,13 @@ export function TerrainPage(props: TerrainPageProps) {
                   setPointed({ rank, x, y, keys: false });
                 }
               }}
-              onPick={(rank) => (phone && !place && rank >= 0 ? enterIslandOf(rank) : choose(rank))}
+              onPick={(rank) =>
+                phone && !place && rank >= 0
+                  ? enterIslandOf(rank)
+                  : rank >= 0 && rank === chosen
+                    ? api?.stand(rank)
+                    : choose(rank)
+              }
               onMark={enterIsland}
               onReady={(a) => {
                 setApi(a);
@@ -898,7 +981,7 @@ export function TerrainPage(props: TerrainPageProps) {
       >
         <div ref={box} className="relative min-h-0 flex-1 overflow-hidden">
           {stage}
-          <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-1 px-4 pt-4">
+          <div ref={head} className={cx(BAND, "flex flex-col gap-1 px-4 pt-4")}>
             {place ? (
               <div className="pointer-events-auto flex h-11 items-center justify-between">
                 <button
@@ -1004,7 +1087,7 @@ export function TerrainPage(props: TerrainPageProps) {
       <section aria-label="The land" className="relative flex min-w-0 flex-1 flex-col">
         <div ref={box} className="relative min-h-0 flex-1 overflow-hidden">
           {stage}
-          <div className="pointer-events-none absolute inset-x-6 top-[22px] flex items-start gap-6">
+          <div ref={head} className={cx(BAND, "flex items-start gap-6 px-6 pt-[22px]")}>
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <h2 className="type-heading-20 text-balance text-primary">{finding}</h2>
               <p className="type-body-14 text-secondary">{legendOf(view.by, ground.per, false)}</p>

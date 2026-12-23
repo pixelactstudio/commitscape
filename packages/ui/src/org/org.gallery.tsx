@@ -125,6 +125,8 @@ const ONE: OrgData = { ...NORTHWIND, projects: [NORTHWIND.projects[0]!] };
 
 const noop = () => undefined;
 
+export const northwind = () => view(NORTHWIND);
+
 const view = (data: OrgData, use: ProjectUse | null = USE) => (
   <OrgView data={data} use={use} onCopy={noop} onRead={noop} onReadAll={noop} onOpen={noop} />
 );

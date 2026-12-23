@@ -75,7 +75,7 @@ function numbersOf(landscape: Landscape, merged: Merged): NumberTab[] {
     },
     {
       id: "people",
-      label: "People",
+      label: "Authors and co-authors",
       value: grouped(now.people),
       change: change(now.people, before?.people),
     },

@@ -20,6 +20,23 @@ function clock(seconds: number): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+/** Your GitHub allowance this hour, asked in the browser, and whether GitHub still takes your sign-in. */
+export function useAllowance() {
+  const { user } = useRouteContext({ from: "__root__" });
+  const signedIn = !!user;
+  const hydrated = useHydrated();
+  const { data } = useQuery({ ...dashboardQuery(), enabled: signedIn });
+  const { data: live } = useQuery({ ...allowanceQuery(), enabled: signedIn });
+  const lostHere = useTokenLost();
+  const core = hydrated ? live?.core : undefined;
+  return {
+    remaining: core?.remaining,
+    limit: core?.limit,
+    resets: core ? clock(core.reset) : undefined,
+    lost: signedIn && hydrated && (lostHere || data?.reason === "token_lost"),
+  };
+}
+
 /** A person's or an organisation's page in the frame: your pages or theirs in the sidebar, and the sheet with the page's name, the Window and the actions. */
 export function YouSpace({
   title,
@@ -47,12 +64,9 @@ export function YouSpace({
   const path = useRouterState({ select: (s) => s.location.pathname });
   const site = useSiteParts();
   const signedIn = !!user;
-  const hydrated = useHydrated();
-  const { data } = useQuery({ ...dashboardQuery(), enabled: signedIn });
   const { data: orgs } = useQuery({ ...myOrgsQuery(), enabled: signedIn });
-  const { data: live } = useQuery({ ...allowanceQuery(), enabled: signedIn });
-  const lostHere = useTokenLost();
-  const lost = signedIn && hydrated && (lostHere || data?.reason === "token_lost");
+  const allowance = useAllowance();
+  const { lost } = allowance;
   const login = user?.login ?? null;
   const name = user?.name ?? login ?? "You";
   const groups: readonly NavGroup[] = organisation
@@ -88,7 +102,6 @@ export function YouSpace({
         ]
       : site.others;
   const current = groups.flatMap((g) => g.items).find((entry) => entry.current);
-  const allowance = hydrated ? live?.core : undefined;
   const nav: FrameNav = {
     ...site,
     groups,
@@ -117,14 +130,7 @@ export function YouSpace({
             onUnpin: site.onUnpin,
           }
         : null,
-    extra: signedIn ? (
-      <Allowance
-        remaining={allowance?.remaining}
-        limit={allowance?.limit}
-        resets={allowance ? clock(allowance.reset) : undefined}
-        lost={lost}
-      />
-    ) : undefined,
+    extra: !lost && allowance.remaining === 0 ? <Allowance {...allowance} /> : undefined,
     place: organisation ?? looking?.name ?? name,
     page: looking
       ? "Profile"

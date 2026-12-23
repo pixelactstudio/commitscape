@@ -262,6 +262,8 @@ const view = (sides: Side[], beside?: number) => (
   />
 );
 
+export const twoRepositories = () => view([ATLAS, FENWICK]);
+
 export default {
   title: "Screens/Comparing",
   stories: [

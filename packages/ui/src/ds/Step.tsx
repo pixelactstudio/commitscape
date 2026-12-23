@@ -60,14 +60,14 @@ export function Step({
       <span className={cx("flex flex-col", down && !last && "pb-4.5")}>
         <span
           className={cx(
-            "type-body-14-medium max-sm:type-body-16-medium",
+            "type-body-14-medium",
             state === "next" ? "text-secondary" : "text-primary",
           )}
         >
           {title}
           <span className="sr-only">, {WORDS[state]}</span>
         </span>
-        <span className="type-small-13 text-tertiary max-sm:type-body-14">{when}</span>
+        <span className="type-small-13 text-tertiary">{when}</span>
       </span>
     </li>
   );

@@ -71,7 +71,7 @@ function Ticked({
       />
       {lock && <Lock01 size={14} aria-label="Private" className="shrink-0 text-tertiary" />}
       {count !== null && (
-        <span className="ml-auto shrink-0 type-small-13 text-tertiary tabular-nums max-sm:type-body-14">
+        <span className="ml-auto shrink-0 type-small-13 text-tertiary tabular-nums">
           {num(count)}
         </span>
       )}
@@ -83,13 +83,13 @@ function Ticked({
 export function ProofPanel(props: ProofPanelProps) {
   const name = useId();
   const date = (label: string, value: string, change: (v: string) => void) => (
-    <label className="flex min-w-0 flex-1 flex-col gap-1 type-small-13 text-secondary max-sm:type-body-14">
+    <label className="flex min-w-0 flex-1 flex-col gap-1 type-small-13 text-secondary">
       {label}
       <input
         type="date"
         value={value}
         onChange={(e) => /^\d{4}-\d{2}-\d{2}$/.test(e.target.value) && change(e.target.value)}
-        className="h-9 w-full min-w-0 rounded-md border border-line-control bg-surface-sunken px-2 type-body-14 text-primary max-sm:h-11 max-sm:type-body-16"
+        className="h-9 w-full min-w-0 rounded-md border border-line-control bg-surface-sunken px-2 type-body-14 text-primary max-sm:h-11"
       />
     </label>
   );
@@ -127,7 +127,7 @@ export function ProofPanel(props: ProofPanelProps) {
             type="button"
             onClick={() => props.onPeriod("dates")}
             className={cx(
-              "flex h-9 cursor-pointer items-center gap-2 rounded-md border border-line-control bg-surface-sunken px-3 text-left type-body-14 text-primary max-sm:h-12 max-sm:type-body-16",
+              "flex h-9 cursor-pointer items-center gap-2 rounded-md border border-line-control bg-surface-sunken px-3 text-left type-body-14 text-primary max-sm:h-12",
               ring,
             )}
           >

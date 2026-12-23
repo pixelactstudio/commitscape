@@ -50,7 +50,7 @@ function Head({
       <Avatar login={identity.login} name={name} size={72} className="max-sm:hidden" />
       <Avatar login={identity.login} name={name} size={64} className="sm:hidden" />
       <div className="flex min-w-0 flex-1 flex-col gap-1 max-sm:gap-0">
-        <h2 className="type-title-36 break-words text-primary max-sm:type-title-28">{name}</h2>
+        <h2 className="type-title-36 break-words text-primary">{name}</h2>
         <p className="type-body-14 break-words text-secondary sm:hidden">{loginLine(identity)}</p>
         <p className="flex flex-wrap items-center gap-x-4 gap-y-1 type-body-14 text-secondary max-sm:hidden">
           <span>@{identity.login}</span>

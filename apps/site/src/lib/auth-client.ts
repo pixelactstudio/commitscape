@@ -12,7 +12,7 @@ export async function signIn(next?: string): Promise<string | null> {
   const answer = await authClient.signIn
     .social({
       provider: "github",
-      callbackURL: back,
+      callbackURL: back === HOME ? "/" : back,
       ...(back === HOME ? { newUserCallbackURL: "/welcome" } : {}),
       errorCallbackURL: `${SIGN_IN}?${new URLSearchParams({ next: back })}`,
     })
