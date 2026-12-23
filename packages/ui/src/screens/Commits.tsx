@@ -23,7 +23,6 @@ import {
   inWords,
   kindLine,
   kindWord,
-  landedDay,
   listSub,
   listTitle,
   stableTags,
