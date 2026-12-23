@@ -4,7 +4,6 @@ import {
   behindLine,
   filterDeps,
   fixCommand,
-  fixedIn,
   levelOf,
   moreWords,
   reasonLine,
@@ -70,7 +69,6 @@ test("a package says how far behind it is and why it needs somebody", () => {
 
 test("the fix is the lowest version that closes every vulnerability", () => {
   const hit = dep({ vulns: [vuln("1.3.0"), vuln("1.10.1"), vuln(null)] });
-  expect(fixedIn(hit)).toBe("1.10.1");
   expect(fixCommand(hit)).toBe("npm install left-pad@1.10.1");
   expect(fixCommand(dep())).toBe("npm install left-pad@3.0.0");
   expect(fixCommand(dep({ ecosystem: "cargo", vulns: [vuln("1.3.0")] }))).toBe(

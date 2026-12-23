@@ -1,5 +1,6 @@
 import "@tanstack/react-start/server-only";
 import {
+  fixedIn,
   key,
   type Dependencies,
   type NeedItem,
@@ -141,7 +142,6 @@ export function needsFromReport(
         d.vulns
           .map((v) => v.severity)
           .sort((a, b) => SEVERITY.indexOf(a) - SEVERITY.indexOf(b))[0] ?? "unknown";
-      const fixed = d.vulns.map((v) => v.fixed).find((f) => !!f) ?? null;
       const known = d.vulns.flatMap((v) => (typeof v.published === "number" ? [v.published] : []));
       out.push({
         kind: "vulnerable",
@@ -151,7 +151,7 @@ export function needsFromReport(
         ecosystem: d.ecosystem,
         version: d.resolved ?? d.wanted,
         severity: worst,
-        fixed,
+        fixed: fixedIn(d),
         advisories: d.vulns.length,
         at: known.length > 0 ? Math.max(...known) : null,
       });

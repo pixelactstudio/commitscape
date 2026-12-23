@@ -90,6 +90,8 @@ export type LatelyEvent = {
   url: string | null;
   count: number | null;
   yours: boolean;
+  tag: string | null;
+  yourCommits: number | null;
 };
 
 export type LatelyTotals = Record<"opened" | "merged" | "reviews" | "releases", number>;

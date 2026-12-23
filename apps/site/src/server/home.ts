@@ -23,6 +23,8 @@ const DAY = 86_400;
 export const VISIT_GAP = 30 * 60;
 const FIRST_LOOK = 7 * DAY;
 const EVENTS_SHOWN = 60;
+const COUNTED = 20;
+const COUNTED_WITHIN = 1500;
 export const LIST_DAYS = 365;
 const READ_AT_ONCE = 100;
 export const MARKS_KEPT = 1000;
@@ -111,6 +113,7 @@ type EventRow = {
   title: string | null;
   url: string | null;
   count: number | null;
+  tag: string | null;
 };
 
 /** What happened in some repositories since a moment, newest first: pull requests opened, merged and closed, reviews, releases, pushes to the default branch and first commits; bots left out. */
@@ -130,23 +133,23 @@ export async function latelyIn(
   const human = (column: string) =>
     sql.raw(`${column} is not null and ${column} not like '%[bot]'`);
   const events = sql`(
-    select 'opened' as kind, repo_id as repo, created_at as at, author as who, number, title, null::text as url, null::int as count
+    select 'opened' as kind, repo_id as repo, created_at as at, author as who, number, title, null::text as url, null::int as count, null::text as tag
       from ${pullRequests} where repo_id = any(${repos}) and ${inside("created_at")} and ${human("author")}
     union all
-    select 'merged', repo_id, merged_at, author, number, title, null, null
+    select 'merged', repo_id, merged_at, author, number, title, null, null, null
       from ${pullRequests} where repo_id = any(${repos}) and state = 'MERGED' and ${inside("merged_at")} and ${human("author")}
     union all
-    select 'closed', repo_id, closed_at, author, number, title, null, null
+    select 'closed', repo_id, closed_at, author, number, title, null, null, null
       from ${pullRequests} where repo_id = any(${repos}) and state = 'CLOSED' and ${inside("closed_at")} and ${human("author")}
     union all
-    select coalesce(v.state, 'commented'), v.repo_id, coalesce(v.last_at, v.first_at), v.reviewer, v.number, p.title, null, null
+    select coalesce(v.state, 'commented'), v.repo_id, coalesce(v.last_at, v.first_at), v.reviewer, v.number, p.title, null, null, null
       from ${pullReviews} v join ${pullRequests} p on p.repo_id = v.repo_id and p.number = v.number
       where v.repo_id = any(${repos}) and ${inside("coalesce(v.last_at, v.first_at)")} and ${human("v.reviewer")}
     union all
-    select 'release', repo_id, published_at, null, null, coalesce(nullif(name, ''), tag), url, null
+    select 'release', repo_id, published_at, null, null, coalesce(nullif(name, ''), tag), url, null, tag
       from ${githubReleases} where repo_id = any(${repos}) and ${inside("published_at")}
     union all
-    select kind, repo_id, at, actor, null, title, url, count
+    select kind, repo_id, at, actor, null, title, url, count, null
       from ${repoEvents} where repo_id = any(${repos}) and kind in ('push', 'first_commit') and ${inside("at")} and ${human("actor")}
   )`;
   const [rows, counts] = await Promise.all([
@@ -174,8 +177,36 @@ export async function latelyIn(
     url: e.url ?? (e.number === null ? null : `https://github.com/${e.repo}/pull/${e.number}`),
     count: e.count,
     yours: me !== null && e.who?.toLowerCase() === me,
+    tag: e.tag,
+    yourCommits: null,
   }));
   return { ...none, totals, events: shown, more: all - shown.length };
+}
+
+type Held = { commits: number; people: { person: { login: string | null }; commits: number }[] };
+
+/** The feed with how many commits each of its newest releases holds, and how many of them are the reader's, from what the repositories' Reports already answer. A release a Report does not know, or does not answer for in time, is left without. */
+export async function withCommits(
+  feed: LatelyFeed,
+  login: string | null,
+  release: (repo: string, tag: string) => Promise<unknown>,
+  within = COUNTED_WITHIN,
+): Promise<LatelyFeed> {
+  const me = login?.toLowerCase();
+  const late = new Promise<null>((done) => setTimeout(done, within, null).unref());
+  const events = await Promise.all(
+    feed.events.map(async (e, i) => {
+      if (e.kind !== "release" || e.tag === null || i >= COUNTED) return e;
+      const held = (await Promise.race([release(e.repo, e.tag).catch(() => null), late])) as
+        | Held
+        | null
+        | undefined;
+      if (!held?.commits) return e;
+      const mine = held.people.find((p) => me && p.person.login?.toLowerCase() === me);
+      return { ...e, count: held.commits, yourCommits: mine?.commits ?? null };
+    }),
+  );
+  return { ...feed, events };
 }
 
 /** The repositories Home follows for a person: those they chose, or before they chose any, every one with a Report they work in or pinned; never one they left out of their lists. */

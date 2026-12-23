@@ -9,6 +9,7 @@ export type PersonRepositoryDays = {
   made: number[];
   reviewed: number[];
   total: number;
+  pulls?: number | null;
   place: { place: number; of: number } | null;
 };
 
@@ -29,7 +30,10 @@ export type PersonDays = {
 export type PersonDaysRead = {
   firstDay: number;
   before: PersonDays["before"];
-  repositories: Pick<PersonRepositoryDays, "owner" | "name" | "private" | "made" | "reviewed">[];
+  repositories: (Pick<
+    PersonRepositoryDays,
+    "owner" | "name" | "private" | "made" | "reviewed"
+  > & { opened?: number[] })[];
 };
 
 export type Ring = {
@@ -101,6 +105,7 @@ export type Together = {
   b: string;
   since: number;
   repositories: { owner: string; name: string; a: number; b: number }[];
+  files?: { owner: string; name: string; a: number; b: number; both: number } | null;
   reviews: {
     a: { pulls: number; median: number | null };
     b: { pulls: number; median: number | null };

@@ -1,9 +1,10 @@
-import type {
-  LatelyEvent,
-  MyRepository,
-  NeedItem,
-  PersonDays,
-  PersonRepositoryDays,
+import {
+  upgradeStep,
+  type LatelyEvent,
+  type MyRepository,
+  type NeedItem,
+  type PersonDays,
+  type PersonRepositoryDays,
 } from "@commitscape/data";
 import { capital, grouped, longDate, percent, plural, word } from "../overview/words";
 
@@ -44,7 +45,10 @@ export function needWords(item: NeedItem): NeedWords {
   if (item.kind === "vulnerable") {
     const severity =
       item.severity === "unknown" ? "Severity not rated." : `${capital(item.severity)} severity.`;
-    const fix = item.fixed ? `${item.fixed} fixes it.` : "No fixed version yet.";
+    const step = item.version && item.fixed ? upgradeStep(item.version, item.fixed) : null;
+    const fix = item.fixed
+      ? `${item.fixed} fixes it${step ? `, a ${step} upgrade` : ""}.`
+      : "No fixed version yet.";
     const more = item.advisories > 1 ? ` ${grouped(item.advisories)} advisories.` : "";
     return {
       title: `${item.name}${item.version ? ` ${item.version}` : ""} has a known vulnerability`,
@@ -165,8 +169,16 @@ const DID: Record<"opened" | "merged" | "closed" | "review" | "approved" | "chan
 /** One thing that happened, as one sentence, who first. */
 export function feedText(event: LatelyEvent): string {
   const who = event.yours ? "You" : (event.who ?? "Somebody");
-  if (event.kind === "release")
-    return `${repoName(event.repo)}${event.title ? ` ${event.title}` : ""} was released`;
+  if (event.kind === "release") {
+    const held = event.count ? ` with ${plural(event.count, "commit")}` : "";
+    const yours =
+      event.count && event.yourCommits
+        ? event.yourCommits === event.count
+          ? ", all yours"
+          : `, ${grouped(event.yourCommits)} of them yours`
+        : "";
+    return `${repoName(event.repo)}${event.title ? ` ${event.title}` : ""} was released${held}${yours}`;
+  }
   if (event.kind === "push")
     return `${who} pushed ${event.count ? plural(event.count, "commit") : "commits"}`;
   if (event.kind === "first_commit") return `${who} made their first commit`;
@@ -176,7 +188,7 @@ export function feedText(event: LatelyEvent): string {
 
 export function feedHref(event: LatelyEvent): string | null {
   if (event.kind === "release")
-    return `/gh/${event.repo}?screen=releases${event.title ? `&tag=${encodeURIComponent(event.title)}` : ""}`;
+    return `/gh/${event.repo}?screen=releases${event.tag ? `&tag=${encodeURIComponent(event.tag)}` : ""}`;
   return event.url;
 }
 
@@ -206,6 +218,7 @@ export type YourRepository = {
   weeks: number[] | null;
   lastWeek: string;
   commits: number | null;
+  pulls: number | null;
   reviews: number | null;
   year: number | null;
   week: number | null;
@@ -251,6 +264,7 @@ export function yourRepositories(
     weeks: weeksOf(repo?.days ?? null),
     lastWeek: repo ? weekWords(repo) : "Not read",
     commits: repo?.yourCommits ?? null,
+    pulls: theirs?.pulls ?? null,
     reviews: theirs ? sum(theirs.reviewed) : null,
     year: theirs?.total ?? null,
     week: theirs ? sum(theirs.made.slice(-7)) + sum(theirs.reviewed.slice(-7)) : null,

@@ -482,6 +482,7 @@ function Row({ repo }: { repo: YourRepository }) {
         {repo.lastWeek}
       </td>
       <td className={cx(number, "max-sm:hidden")}>{count(repo.commits)}</td>
+      <td className={cx(number, "max-lg:hidden")}>{count(repo.pulls)}</td>
       <td className={cx(number, "max-md:hidden")}>{count(repo.reviews)}</td>
       <td className="py-0 pl-4 text-right type-body-14-medium text-primary">{count(repo.year)}</td>
       <td className={cx(number, "max-md:hidden")}>
@@ -574,6 +575,9 @@ function Repositories({
               </th>
               <th scope="col" className={cx(head, "w-22 max-sm:hidden")}>
                 Commits
+              </th>
+              <th scope="col" className={cx(head, "w-26 whitespace-nowrap max-lg:hidden")}>
+                Pull requests
               </th>
               <th scope="col" className={cx(head, "w-22 max-md:hidden")}>
                 Reviews

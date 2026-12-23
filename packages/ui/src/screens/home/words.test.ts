@@ -1,6 +1,15 @@
 import { expect, test } from "vite-plus/test";
-import type { MyRepository, NeedItem, PersonDays } from "@commitscape/data";
-import { age, needWords, waitTitle, weekWords, yearTotals, yourRepositories } from "./words";
+import type { LatelyEvent, MyRepository, NeedItem, PersonDays } from "@commitscape/data";
+import {
+  age,
+  feedHref,
+  feedText,
+  needWords,
+  waitTitle,
+  weekWords,
+  yearTotals,
+  yourRepositories,
+} from "./words";
 
 const DAY = 86_400;
 
@@ -37,6 +46,41 @@ test("what waits says why it is yours and names nobody it does not know", () => 
   expect(waitTitle(0)).toBe("Nothing waits for you");
   expect(waitTitle(1)).toBe("One thing waits for you");
   expect(waitTitle(6)).toBe("Six things wait for you");
+});
+
+test("a fix says how large the upgrade is when the version in use is known", () => {
+  const vulnerable = {
+    kind: "vulnerable",
+    repo: "a/b",
+    name: "pad",
+    version: "1.2.0",
+    severity: "high",
+    fixed: "1.4.1",
+    advisories: 1,
+  } as unknown as NeedItem;
+  expect(needWords(vulnerable).reason).toBe("High severity. 1.4.1 fixes it, a minor upgrade.");
+  expect(needWords({ ...vulnerable, version: "^1.2.0" } as NeedItem).reason).toBe(
+    "High severity. 1.4.1 fixes it.",
+  );
+});
+
+test("a release says how many commits it holds and opens by its tag, whatever its name", () => {
+  const release = {
+    kind: "release",
+    repo: "northwind/atlas",
+    title: "Typed links",
+    tag: "v3.1.0",
+    count: 316,
+    yourCommits: 13,
+  } as unknown as LatelyEvent;
+  expect(feedText(release)).toBe(
+    "atlas Typed links was released with 316 commits, 13 of them yours",
+  );
+  expect(feedText({ ...release, count: 1, yourCommits: 1 })).toBe(
+    "atlas Typed links was released with 1 commit, all yours",
+  );
+  expect(feedText({ ...release, count: null })).toBe("atlas Typed links was released");
+  expect(feedHref(release)).toBe("/gh/northwind/atlas?screen=releases&tag=v3.1.0");
 });
 
 test("a week in a repository", () => {
