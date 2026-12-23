@@ -609,7 +609,7 @@ function PhoneWaiting({ repo, needs }: { repo: MyRepository; needs: readonly Nee
           {counted(count, "thing")} {count === 1 ? "waits" : "wait"}
         </span>
         {things && (
-          <span className={cx("type-body-14", act ? "text-act" : "text-secondary")}>
+          <span className={cx("type-small-13", act ? "text-act" : "text-secondary")}>
             {things.reason}
           </span>
         )}
@@ -656,7 +656,7 @@ function PhoneLine({
             <Lock01 size={14} className="shrink-0 text-tertiary" aria-label="Private" />
           )}
         </span>
-        <span className="truncate type-body-14 text-secondary">{sub}</span>
+        <span className="truncate type-small-13 text-secondary">{sub}</span>
       </span>
       {repo.state === "gone" ? (
         <a
