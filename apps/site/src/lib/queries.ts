@@ -41,6 +41,8 @@ import {
 
 const KEPT = 30 * 60_000;
 
+const seenAs = (asOthers: boolean) => (asOthers ? ["public"] : []);
+
 const running = (l: Lookup | undefined) =>
   !!l?.build && (l.build.state === "queued" || l.build.state === "running");
 
@@ -97,18 +99,18 @@ export const profileLookupQuery = (login: string) =>
     gcTime: KEPT,
   });
 
-export const profileQuery = (login: string) =>
+export const profileQuery = (login: string, asOthers = false) =>
   queryOptions({
-    queryKey: ["profile", login.toLowerCase()],
-    queryFn: () => getProfile({ data: { login } }),
+    queryKey: ["profile", login.toLowerCase(), ...seenAs(asOthers)],
+    queryFn: () => getProfile({ data: { login, public: asOthers } }),
     staleTime: 5 * 60_000,
     gcTime: KEPT,
   });
 
-export const fullProfileQuery = (login: string) =>
+export const fullProfileQuery = (login: string, asOthers = false) =>
   queryOptions({
-    queryKey: ["profile-full", login.toLowerCase()],
-    queryFn: () => getFullProfile({ data: { login } }),
+    queryKey: ["profile-full", login.toLowerCase(), ...seenAs(asOthers)],
+    queryFn: () => getFullProfile({ data: { login, public: asOthers } }),
     staleTime: 5 * 60_000,
     gcTime: KEPT,
   });
@@ -194,10 +196,10 @@ export const versusFullQuery = (a: string, b: string) =>
     gcTime: KEPT,
   });
 
-export const traitsQuery = (login: string) =>
+export const traitsQuery = (login: string, asOthers = false) =>
   queryOptions({
-    queryKey: ["traits", login.toLowerCase()],
-    queryFn: () => getTraits({ data: { login } }),
+    queryKey: ["traits", login.toLowerCase(), ...seenAs(asOthers)],
+    queryFn: () => getTraits({ data: { login, public: asOthers } }),
     staleTime: 5 * 60_000,
     gcTime: KEPT,
   });
@@ -262,10 +264,14 @@ export const mySettingsQuery = () =>
 export const needsQuery = () =>
   queryOptions({ queryKey: ["needs"], queryFn: () => getNeeds(), staleTime: 60_000 });
 
-export const youWindowQuery = (login: string, span: "30d" | "90d" | "1y" | "all") =>
+export const youWindowQuery = (
+  login: string,
+  span: "30d" | "90d" | "1y" | "all",
+  asOthers = false,
+) =>
   queryOptions({
-    queryKey: ["you-window", login.toLowerCase(), span],
-    queryFn: () => getYouWindow({ data: { login, span } }),
+    queryKey: ["you-window", login.toLowerCase(), span, ...seenAs(asOthers)],
+    queryFn: () => getYouWindow({ data: { login, span, public: asOthers } }),
     staleTime: 5 * 60_000,
     gcTime: KEPT,
   });

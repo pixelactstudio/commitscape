@@ -69,6 +69,8 @@ export type FrameNav = {
   visitor?: { whatIsThis: string; repository?: string; onSignIn: () => void } | null;
   place: string;
   page: string;
+  /** What stands for the place on a phone, when it is not the signed-in person or a repository. */
+  lead?: ReactNode;
   homeEntry?: { href: string; current?: boolean; waiting?: number | null } | null;
   others?: readonly NavGroup[];
 };

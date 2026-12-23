@@ -2,6 +2,7 @@ export * from "./profile/model";
 export * from "./profile/panes";
 export * from "./profile/ProfilePosts";
 export * from "./profile/ProfileTheirs";
+export * from "./profile/ProfileWaiting";
 export * from "./profile/ProfileYours";
 export * from "./qr";
 export * from "./ShowIt";
