@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import {
   Command,
   CommandEmpty,
@@ -10,9 +10,9 @@ import {
 } from "@ui-sdk/react/command";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { useRouteContext } from "@tanstack/react-router";
-import { ChevronDown, Search, UserRoundSearch } from "lucide-react";
+import { SearchMd, SwitchHorizontal01 } from "@untitledui/icons";
 import { isLogin } from "@commitscape/data";
-import { Avatar, Kbd } from "@commitscape/ui/sheet";
+import { Avatar, Button } from "@commitscape/ui/ds";
 import { useLookupSource } from "#/lib/lookup";
 
 export type Suggestion = { login: string; note?: string };
@@ -91,17 +91,16 @@ export function PersonSearch({
       onAction={(v) => onPick(v)}
       className="flex min-w-0 flex-col gap-1"
     >
-      <div className="flex h-9 items-center gap-2 rounded-lg border border-rule-strong bg-canvas px-2.5 shadow-xs focus-within:border-ink">
-        <Search size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-ink-3" />
+      <div className="flex h-9 items-center gap-2 rounded-md border border-line-control bg-surface-sunken px-2.5 focus-within:border-primary max-sm:h-11">
+        <SearchMd size={16} aria-hidden className="shrink-0 text-tertiary" />
         <CommandInput
           aria-label="Someone on GitHub"
           placeholder={placeholder}
           autoFocus={autoFocus}
-          className="h-full min-w-0 flex-1 bg-transparent t-body text-ink outline-none placeholder:text-ink-3"
+          className="h-full min-w-0 flex-1 bg-transparent type-body-14 text-primary outline-none placeholder:text-tertiary max-sm:type-body-16"
         />
-        <Kbd>↵</Kbd>
       </div>
-      <CommandEmpty className="px-2 py-3 t-small text-ink-3 not-data-empty:hidden">
+      <CommandEmpty className="px-2 py-3 type-small-13 text-tertiary not-data-empty:hidden">
         {query.trim()
           ? "Nobody by that name yet. Type their whole GitHub username."
           : "Type a GitHub username."}
@@ -109,18 +108,18 @@ export function PersonSearch({
       <CommandList className="flex max-h-72 flex-col overflow-y-auto">
         {groups.map((g) => (
           <CommandGroup key={g.group} className="flex flex-col py-1">
-            <CommandGroupLabel className="px-2 py-1 t-small-m text-ink-3">
+            <CommandGroupLabel className="px-2 py-1 type-small-13 text-tertiary">
               {g.group}
             </CommandGroupLabel>
             {g.people.map((p) => (
               <CommandItem
                 key={p.login}
                 value={p.login}
-                className="flex h-9 cursor-pointer items-center gap-2.5 rounded-md px-2 data-highlighted:bg-sunken"
+                className="flex h-9 cursor-pointer items-center gap-2.5 rounded-md px-2 data-highlighted:bg-surface-hover max-sm:h-11"
               >
                 <Avatar login={p.login} name={p.login} size={20} />
-                <span className="min-w-0 flex-1 truncate t-body-m text-ink">@{p.login}</span>
-                {p.note && <span className="shrink-0 t-small text-ink-3">{p.note}</span>}
+                <span className="min-w-0 flex-1 truncate type-body-14 text-primary">@{p.login}</span>
+                {p.note && <span className="shrink-0 type-small-13 text-tertiary">{p.note}</span>}
               </CommandItem>
             ))}
           </CommandGroup>
@@ -130,41 +129,44 @@ export function PersonSearch({
   );
 }
 
-/** The top bar's person picker: who is on the other side, and a search to put someone else there. */
+/** "Somebody else": a search that puts another person on the other side. `suggest` is asked for the suggestions once it is open. */
 export function PersonPicker({
-  label,
-  current,
   onPick,
-  suggestions,
-  not,
+  suggest,
+  not = [],
   title = "Put someone else here",
 }: {
-  label: ReactNode;
-  current?: string;
   onPick: (login: string) => void;
-  suggestions?: readonly Suggestion[];
+  suggest: () => Promise<readonly Suggestion[]>;
   not?: readonly string[];
   title?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [suggestions, setSuggestions] = useState<readonly Suggestion[]>([]);
+  const change = (next: boolean) => {
+    setOpen(next);
+    if (next) void suggest().then(setSuggestions, () => undefined);
+  };
   return (
-    <Popover open={open} onOpenChange={(o) => setOpen(o)}>
-      <PopoverTrigger className="plain-button press focus-ring inline-flex h-8 max-w-[220px] items-center gap-1.5 rounded-lg border border-rule-strong bg-canvas px-3 t-body-m text-ink shadow-xs hover:bg-hover">
-        <UserRoundSearch size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-ink-2" />
-        <span className="truncate">{label}</span>
-        <ChevronDown size={14} aria-hidden className="shrink-0 text-ink-3" />
-      </PopoverTrigger>
+    <Popover open={open} onOpenChange={change}>
+      <PopoverTrigger
+        render={
+          <Button icon={SwitchHorizontal01} className="max-sm:h-11">
+            Somebody else
+          </Button>
+        }
+      />
       <PopoverContent
         side="bottom"
-        align="end"
+        align="center"
         sideOffset={6}
-        className="z-(--z-overlay) flex w-[300px] max-w-[calc(100vw-24px)] flex-col gap-2 rounded-xl border border-rule bg-canvas p-2 shadow-overlay outline-none"
+        className="z-50 flex w-75 max-w-[calc(100vw-24px)] flex-col gap-2 rounded-lg border border-line-strong bg-surface-raised p-2 shadow-pop outline-none data-closed:hidden"
       >
-        <PopoverTitle className="px-1 pt-1 t-small-m text-ink-2">{title}</PopoverTitle>
+        <PopoverTitle className="px-1 pt-1 type-small-13 text-secondary">{title}</PopoverTitle>
         <PersonSearch
           autoFocus
           suggestions={suggestions}
-          not={[...(not ?? []), ...(current ? [current] : [])]}
+          not={not}
           onPick={(login) => {
             setOpen(false);
             onPick(login);
