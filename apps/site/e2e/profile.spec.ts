@@ -71,6 +71,18 @@ test("what somebody merged last opens each pull request on the Site's own page w
   await expect(page.getByRole("link", { name: "Change 2" })).toHaveCount(0);
 });
 
+test("your Profile fills the sheet on a wide screen instead of standing in a column", async ({
+  page,
+  context,
+}) => {
+  await signInAs(context, "alice");
+  await page.setViewportSize({ width: 1800, height: 1000 });
+  await page.goto("/u/alice");
+  const standings = page.locator("#standings");
+  await expect(standings).toBeVisible();
+  expect((await standings.boundingBox())!.width).toBeGreaterThan(1400);
+});
+
 test("a link preview gets the whole Profile in the page, with its title", async ({ request }) => {
   const html = await (
     await request.get("/u/alice", { headers: { "user-agent": "Twitterbot/1.0" } })
