@@ -283,7 +283,7 @@ function Since({
   return (
     <section
       aria-labelledby="since-title"
-      className="flex min-w-0 flex-col gap-3 border-line-default px-6 pt-7 pb-5 max-xl:border-t max-sm:order-1 max-sm:gap-1 max-sm:px-4 max-sm:pt-6 max-sm:pb-6 xl:w-85 xl:border-l min-[1800px]:w-110"
+      className="flex min-w-0 flex-col gap-3 border-line-default px-6 pt-7 pb-5 max-xl:border-t max-sm:order-1 max-sm:gap-1 max-sm:px-4 max-sm:pt-6 max-sm:pb-6 xl:w-[clamp(21rem,27vw,30rem)] xl:border-l"
     >
       <h2
         id="since-title"

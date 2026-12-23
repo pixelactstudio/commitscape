@@ -113,6 +113,7 @@ test("the year beside the one before, and where it went", () => {
   );
   const found = yourRepositories([], days, 1);
   expect(found.rows.map((r) => r.id)).toEqual(["a/big"]);
+  expect(found.rows[0]!.days).toEqual([11, 8]);
   expect(found.rest).toBe(4);
   expect(found.restContributions).toBe(5);
 });
