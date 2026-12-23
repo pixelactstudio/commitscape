@@ -34,6 +34,7 @@ export type SwitcherModel = {
   login?: string | null;
   choices: readonly SwitcherChoice[];
   add?: { label: string; href: string };
+  all?: { label: string; href: string };
   onUnpin?: (choice: SwitcherChoice) => void;
 };
 

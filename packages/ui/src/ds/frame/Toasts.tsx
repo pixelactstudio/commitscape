@@ -26,7 +26,11 @@ export function ToastHost({ children }: { children: ReactNode }) {
   return (
     <Notify value={notify}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 bottom-22 z-60 flex justify-center px-4 sm:bottom-6">
+      <section
+        aria-label="Notifications"
+        aria-live="polite"
+        className="pointer-events-none fixed inset-x-0 bottom-22 z-60 flex justify-center px-4 sm:bottom-6"
+      >
         <AnimatePresence>
           {shown && (
             <motion.div
@@ -57,7 +61,7 @@ export function ToastHost({ children }: { children: ReactNode }) {
             </motion.div>
           )}
         </AnimatePresence>
-      </div>
+      </section>
     </Notify>
   );
 }

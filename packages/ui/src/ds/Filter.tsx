@@ -2,7 +2,7 @@ import type { ButtonHTMLAttributes, Ref } from "react";
 import { ChevronDown, XClose } from "@untitledui/icons";
 import { cx, ringInside } from "./cx";
 
-export type FilterProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+export type FilterProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "value"> & {
   name: string;
   value?: string | null;
   onClear?: () => void;

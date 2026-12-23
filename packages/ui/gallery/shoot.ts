@@ -57,6 +57,7 @@ async function work(page: Page) {
           timeout: 120_000,
         },
       );
+      for (const name of story.press ?? []) await page.getByRole("button", { name }).click();
       if (story.height) await page.screenshot({ path: file, animations: "disabled" });
       else await element.screenshot({ path: file, animations: "disabled" });
       const stats = await page.evaluate(() => window.__STATS__);

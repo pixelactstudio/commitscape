@@ -53,25 +53,32 @@ export function ReadState({ read }: { read: ReadModel }) {
 }
 
 /** The signed-in person at the foot, with what belongs to their account. */
-export function AccountRow({ account }: { account: AccountModel }) {
+export function AccountRow({ account, phone = false }: { account: AccountModel; phone?: boolean }) {
   return (
     <Menu>
       <MenuTrigger
-        aria-label={`Account: ${account.name}`}
         className={cx(
-          "flex h-11 w-full cursor-pointer items-center gap-2.5 border-t border-line-default px-2 text-left hov:bg-surface-selected",
+          "flex w-full shrink-0 cursor-pointer items-center border-t border-line-default text-left hov:bg-surface-selected",
+          phone ? "h-16 gap-3 px-4" : "h-11 gap-2.5 px-2",
           ringInside,
         )}
       >
-        <Avatar login={account.login} name={account.name} size={24} />
-        <span className="min-w-0 flex-1 truncate type-body-14 text-primary">{account.name}</span>
-        <Settings01 size={16} className="shrink-0 text-tertiary" aria-hidden />
+        <Avatar login={account.login} name={account.name} size={phone ? 32 : 24} />
+        <span
+          className={cx(
+            "min-w-0 flex-1 truncate text-primary",
+            phone ? "type-body-16" : "type-body-14",
+          )}
+        >
+          {account.name}
+        </span>
+        <Settings01 size={phone ? 20 : 16} className="shrink-0 text-tertiary" aria-hidden />
       </MenuTrigger>
       <MenuContent
         side="top"
-        align="start"
+        align={phone ? "end" : "start"}
         sideOffset={6}
-        className="z-50 flex w-60 flex-col rounded-lg border border-line-strong bg-surface-raised p-1.5 shadow-pop outline-none data-closed:hidden"
+        className="z-60 flex w-60 flex-col rounded-lg border border-line-strong bg-surface-raised p-1.5 shadow-pop outline-none data-closed:hidden"
       >
         {account.items.map((item) => (
           <Item

@@ -1,16 +1,15 @@
 import { useState } from "react";
-import { Settings01 } from "@untitledui/icons";
+import { ChevronSelectorVertical } from "@untitledui/icons";
 import { Drawer, DrawerBackdrop, DrawerContent, DrawerTitle } from "@ui-sdk/react/drawer";
 import { Avatar } from "../Avatar";
 import { Button } from "../Button";
 import { cx } from "../cx";
-import { IconButton } from "../IconButton";
 import { PhoneBar } from "../PhoneBar";
 import { PhonePlace } from "../PhonePlace";
 import { PhoneSheetHead } from "../PhoneSheetHead";
 import { ReasonToSignIn } from "../ReasonToSignIn";
 import { RepositoryTile } from "../RepositoryTile";
-import { ReadState } from "./Account";
+import { AccountRow, ReadState } from "./Account";
 import type { FrameNav, NavGroup } from "./model";
 import { SwitcherPanel } from "./SwitcherPanel";
 
@@ -24,25 +23,37 @@ export function PhoneNav({ nav, className }: { nav: FrameNav; className?: string
   const [another, setAnother] = useState(false);
   const close = () => setOpen(false);
   const here = nav.switcher;
-  const places = (groups: readonly NavGroup[]) =>
-    groups.map((group, i) => (
-      <div key={group.label ?? i} className="flex flex-col gap-1">
-        {group.label && <span className="px-1.5 type-body-14 text-tertiary">{group.label}</span>}
-        <div className="grid grid-cols-2">
-          {group.items.map((entry) => (
-            <PhonePlace
-              key={entry.id}
-              label={entry.label}
-              icon={entry.icon}
-              href={entry.href}
-              current={entry.current}
-              count={entry.count}
-              onClick={close}
-            />
-          ))}
-        </div>
+  const places = (group: NavGroup) => (
+    <div key={group.label ?? "pages"} className="flex flex-col gap-1">
+      {group.label && (
+        <span className="px-1.5 type-body-14 text-tertiary">
+          {group.label === "Organisations" ? "Your organisations" : group.label}
+        </span>
+      )}
+      <div className="grid grid-cols-2">
+        {group.items.map((entry) => (
+          <PhonePlace
+            key={entry.id}
+            label={entry.label}
+            icon={entry.icon}
+            href={entry.href}
+            current={entry.current}
+            count={entry.count}
+            onClick={close}
+          />
+        ))}
       </div>
-    ));
+    </div>
+  );
+  const pages: readonly NavGroup[] =
+    here?.kind === "repository"
+      ? [{ items: nav.groups.flatMap((g) => g.items) }]
+      : here
+        ? nav.groups
+        : [{ items: (nav.top ?? []).filter((entry) => entry.id !== "home") }, ...nav.groups].filter(
+            (g) => g.items.length > 0,
+          );
+  const sections = [...pages, ...(nav.others ?? []).filter((g) => g.label !== "Pinned")];
   return (
     <div className={cx("z-40", className)}>
       <PhoneBar
@@ -61,14 +72,14 @@ export function PhoneNav({ nav, className }: { nav: FrameNav; className?: string
         }
       />
       <Drawer open={open} onOpenChange={setOpen}>
-        <DrawerBackdrop className={VEIL} />
-        <DrawerContent className={SHEET}>
+        <DrawerBackdrop className={cx(VEIL, "bottom-19")} />
+        <DrawerContent className={cx(SHEET, "bottom-19")}>
           <DrawerTitle className="sr-only">Everything else</DrawerTitle>
           <span
             aria-hidden
             className="mt-2 h-1 w-9 shrink-0 self-center rounded-[2px] bg-line-strong"
           />
-          <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4">
+          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-4">
             {here && (
               <div className="flex items-center gap-3">
                 {here.kind === "repository" && (
@@ -78,9 +89,10 @@ export function PhoneNav({ nav, className }: { nav: FrameNav; className?: string
                   <span className="truncate type-body-14 text-tertiary">{here.owner}</span>
                   <span className="truncate type-heading-20 text-primary">{here.name}</span>
                 </span>
-                {(here.choices.length > 0 || here.add) && (
+                {(here.choices.length > 0 || here.add || here.all) && (
                   <Button
                     size="lg"
+                    icon={ChevronSelectorVertical}
                     onClick={() => {
                       close();
                       setAnother(true);
@@ -91,9 +103,14 @@ export function PhoneNav({ nav, className }: { nav: FrameNav; className?: string
                 )}
               </div>
             )}
-            {places(nav.groups)}
-            {nav.others && places(nav.others)}
-            {nav.top && nav.top.length > 0 && places([{ items: nav.top }])}
+            {sections.map((group, i) => (
+              <div
+                key={group.label ?? i}
+                className={i > 0 ? "border-t border-line-default pt-3" : undefined}
+              >
+                {places(group)}
+              </div>
+            ))}
             {nav.extra}
             {nav.read && <ReadState read={nav.read} />}
             {nav.visitor && (
@@ -102,44 +119,8 @@ export function PhoneNav({ nav, className }: { nav: FrameNav; className?: string
                 onSignIn={nav.visitor.onSignIn}
               />
             )}
-            {nav.account && (
-              <div className="flex h-16 shrink-0 items-center gap-3 border-t border-line-default">
-                <Avatar login={nav.account.login} name={nav.account.name} size={32} />
-                <span className="min-w-0 flex-1 truncate type-body-16 text-primary">
-                  {nav.account.name}
-                </span>
-                {nav.account.items.map((item) =>
-                  item.id === "settings" ? (
-                    <IconButton
-                      key={item.id}
-                      size="touch"
-                      icon={Settings01}
-                      label={item.label}
-                      href={item.href}
-                    />
-                  ) : null,
-                )}
-              </div>
-            )}
-            {nav.account && (
-              <div className="grid grid-cols-2">
-                {nav.account.items
-                  .filter((item) => item.id !== "settings")
-                  .map((item) => (
-                    <PhonePlace
-                      key={item.id}
-                      label={item.label}
-                      icon={item.icon}
-                      href={item.href}
-                      onClick={() => {
-                        close();
-                        item.onSelect?.();
-                      }}
-                    />
-                  ))}
-              </div>
-            )}
           </div>
+          {nav.account && <AccountRow account={nav.account} phone />}
         </DrawerContent>
       </Drawer>
       {here && (

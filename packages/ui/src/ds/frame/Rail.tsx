@@ -53,9 +53,10 @@ export function Rail({ nav, className }: { nav: FrameNav; className?: string }) 
       {me && (
         <Pressable
           href={me.items[0]?.href}
-          aria-label={`You: ${me.name}`}
+          title={me.name}
           className={cx("shrink-0 rounded-full", ringInside)}
         >
+          <span className="sr-only">You: {me.name}</span>
           <Avatar login={me.login} name={me.name} size={32} />
         </Pressable>
       )}

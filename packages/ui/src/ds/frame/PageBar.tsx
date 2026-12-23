@@ -21,12 +21,13 @@ export function PageBar({
   return (
     <header
       className={cx(
-        "sticky top-0 z-30 flex min-h-13 flex-wrap items-center gap-x-6 gap-y-1 border-b border-line-default bg-surface-sheet pr-3 max-sm:pl-4",
+        "sticky top-0 z-30 flex min-h-13 flex-wrap items-center gap-x-6 gap-y-1 border-b border-line-default bg-surface-sheet pr-3",
+        "max-sm:static max-sm:min-h-0 max-sm:border-b-0 max-sm:px-4",
         crumb ? "pl-4" : "pl-6",
         className,
       )}
     >
-      <div className="flex min-h-13 min-w-0 items-center gap-1.5">
+      <div className={cx("flex min-h-13 min-w-0 items-center gap-1.5", !crumb && "max-sm:sr-only")}>
         {crumb && (
           <>
             <Crumb page={crumb.page} href={crumb.href} />
@@ -49,7 +50,7 @@ export function PageBar({
         </nav>
       )}
       {actions && (
-        <div className="ml-auto flex min-h-13 flex-wrap items-center justify-end gap-2 py-1.5">
+        <div className="ml-auto flex min-h-13 flex-wrap items-center justify-end gap-2 py-1.5 max-sm:ml-0 max-sm:w-full max-sm:justify-start max-sm:pt-3 max-sm:pb-0 max-sm:[&_a]:min-h-11 max-sm:[&_button]:min-h-11">
           {actions}
         </div>
       )}

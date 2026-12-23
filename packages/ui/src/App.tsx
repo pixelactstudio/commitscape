@@ -216,7 +216,7 @@ function Shell({
   const overview = useQuery(
     dataQuery<Overview>(source, "/api/overview", { window: "all", top: OVERVIEW_TOP }),
   );
-  const history = historyOf(overview.data?.data);
+  const history = historyOf(overview.data?.data ?? undefined);
   const wide = route.screen === "universe" || route.screen === "code";
   const windowControl = windowed ? (
     <WindowControl
@@ -467,6 +467,7 @@ export function Workspace({
       weeks: weeks ?? [],
       choices: site.choices.map((c) => ({ ...c, current: c.id === full.toLowerCase() })),
       add: site.add,
+      all: site.all,
       onUnpin: site.onUnpin,
     },
     account: site.account,

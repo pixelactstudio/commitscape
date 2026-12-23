@@ -1,6 +1,12 @@
 import type { ReactNode } from "react";
 
-export type Story = { name: string; width: number; height?: number; node: ReactNode };
+export type Story = {
+  name: string;
+  width: number;
+  height?: number;
+  node: ReactNode;
+  press?: string[];
+};
 
 export type Gallery = { title: string; stories: Story[] };
 
