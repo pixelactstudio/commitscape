@@ -28,15 +28,27 @@ export function tideSegments(days: readonly number[], releases: readonly Release
   return out;
 }
 
+/** Round numbers below the highest, about three of them, to measure by. */
+export function gridOf(most: number): number[] {
+  const raw = most / 4;
+  if (raw < 1) return [];
+  const unit = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map((m) => m * unit).find((v) => v >= raw)!;
+  return Array.from({ length: Math.floor((most - 1) / step) }, (_, i) => (i + 1) * step);
+}
+
 const TOP = 44;
 const BAR = 34;
 
-/** Where names would touch, the largest release nearby keeps its own. */
+/** Where names would touch, the newest release keeps its own, then the largest nearby. */
 export function namedReleases(marks: { x: number; commits: number; name: string }[]): Set<number> {
   const kept: [number, number][] = [];
   const out = new Set<number>();
   [...marks.entries()]
-    .sort(([, a], [, b]) => b.commits - a.commits)
+    .sort(
+      ([i, a], [j, b]) =>
+        Number(j === marks.length - 1) - Number(i === marks.length - 1) || b.commits - a.commits,
+    )
     .forEach(([i, m]) => {
       const w = Math.max(m.name.length, String(m.commits).length) * 6.4;
       const left = m.x - w - 8;
@@ -113,6 +125,7 @@ export function layoutTide(
       height: waiting * scale + 3,
     },
     top: o.height - top * scale,
+    grid: gridOf(top).map((v) => ({ value: v, y: o.height - v * scale })),
     x,
     plot,
     /** The release, or what waits, under a day. `marks.length` stands for what waits. */

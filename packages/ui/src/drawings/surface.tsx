@@ -67,6 +67,10 @@ const KINDS = {
     baseline: 12,
   },
   small: { className: "type-small-13 max-sm:type-body-14", baseline: 13 },
+  "small-medium": {
+    className: "type-small-13-medium max-sm:type-body-14-medium",
+    baseline: 13,
+  },
   body: { className: "type-body-14", baseline: 15 },
   "body-medium": { className: "type-body-14-medium", baseline: 15 },
   heading: { className: "type-heading-16", baseline: 16 },

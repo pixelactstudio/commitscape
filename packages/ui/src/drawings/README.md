@@ -67,4 +67,5 @@ Enter selects, Escape clears.
 | `DayStrip` | `hours` | One day on a 24 hour line, a mark a commit |
 | `YearSpine` | `days`, `start`, `shown`, `height`, `onSelect` | A year standing upright beside a list, to jump in time |
 | `VitalSigns` | `signs`, `start` | The signs of Vitals over the months |
+| `AmongAll` | `name`, `mine`, `all`, `starts`, `step`, `you`, `height` | One person's commits inside everybody's |
 | `NotThere` | `shape` (`hills`, `river`, `strata`, `land`), `height` | What stands while a drawing is loading |

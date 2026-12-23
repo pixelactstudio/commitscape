@@ -29,6 +29,7 @@ export function YouSpace({
   organisation,
   looking,
   phoneActions,
+  crumb,
   wide = false,
 }: {
   title: ReactNode;
@@ -39,6 +40,7 @@ export function YouSpace({
   /** The person whose page this is, when it is not yours: named in the sidebar. */
   looking?: { login: string; name: string };
   phoneActions?: boolean;
+  crumb?: { page: string; href: string };
   wide?: boolean;
 }) {
   const { user } = useRouteContext({ from: "__root__" });
@@ -136,6 +138,7 @@ export function YouSpace({
       <PageBar
         title={title}
         phoneActions={phoneActions}
+        crumb={crumb}
         actions={
           (window || actions) && (
             <>

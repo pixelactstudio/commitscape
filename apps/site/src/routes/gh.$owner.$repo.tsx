@@ -17,6 +17,7 @@ import {
   FAILURE_WORDS,
   OVERVIEW_TOP,
   PRODUCT,
+  TOP_MAX,
   type BuildProgress,
   type BuildStep,
   type GitStatus,
@@ -55,6 +56,7 @@ import {
   gitStatusQuery,
   lookupQuery,
   mySettingsQuery,
+  pullBoardQuery,
   reportHeadQuery,
   running,
 } from "#/lib/queries";
@@ -67,6 +69,7 @@ import {
   getPullStats,
   getPullWaits,
 } from "#/functions/pulls";
+import { getBranches } from "#/functions/git";
 import { gitId, prefetchTree, siteGit, warmCode } from "#/lib/git-source";
 import { DigestHooks } from "#/components/DigestHooks";
 import { PullConversation } from "#/components/PullConversation";
@@ -117,6 +120,7 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
     hour: search.hour,
     merges: search.merges,
     branches: search.branches,
+    family: search.family,
     under: search.under,
     tag: search.tag,
     base: search.base,
@@ -215,6 +219,7 @@ type Deps = Partial<
     | "scope"
     | "merges"
     | "branches"
+    | "family"
     | "under"
     | "tag"
     | "base",
@@ -262,6 +267,8 @@ async function warm(
     if (typeof window === "undefined") await Promise.all(first);
     const asked = primaryRequest(route, paramsOf(route, head.meta));
     if (asked) void queryClient.prefetchQuery(dataQuery(source, asked[0], asked[1]));
+    if (route.screen === "releases" && route.tag === undefined)
+      await queryClient.prefetchQuery(dataQuery(source, "/api/waiting", { window: "1y" }));
   }
   if (head && route.screen === "commits") {
     const commits = warmCommits(
@@ -293,6 +300,23 @@ async function warm(
   if (deps.screen === "pulls") {
     const work = warmPulls(queryClient, owner, repo, id, toRoute(deps), head?.meta.window);
     await work.catch(() => null);
+  }
+  if (deps.screen === "branches" && head) {
+    const source = siteSource(owner, repo, head.at, head.meta, head.ranges);
+    await Promise.all([
+      queryClient.prefetchQuery({
+        queryKey: gitKeyOf(id, "branches"),
+        queryFn: () => getBranches({ data: { owner, repo } }),
+        staleTime: Infinity,
+      }),
+      queryClient.prefetchQuery(dataQuery(source, "/api/people", { window: "all", top: TOP_MAX })),
+      queryClient.prefetchQuery({
+        queryKey: gitKeyOf(id, "fork-pulls"),
+        queryFn: async () =>
+          (await queryClient.ensureQueryData(pullBoardQuery(owner, repo))).forks.pulls,
+        staleTime: 60_000,
+      }),
+    ]);
   }
   if (deps.code && deps.code !== "/" && !deps.code.endsWith("/")) {
     const code = warmCode(queryClient, owner, repo, status, deps.code).catch(() => null);
@@ -633,7 +657,6 @@ function Report({
     [owner, repo, head.at, head.meta, head.ranges],
   );
   const logins = useMemo(() => new Map(head.logins), [head.logins]);
-  const standing = useMemo(() => (login: string) => `/u/${login}/${owner}/${repo}`, [owner, repo]);
   const go = (change: Partial<Where>, replace = false) =>
     void navigate({
       search: (prev) => toSearch({ ...prev, ...change }),
@@ -677,7 +700,6 @@ function Report({
           go={go}
           slots={slots}
           logins={logins}
-          standing={standing}
           notice={notice}
           counting={counting}
           reportHref={useReportedHref}

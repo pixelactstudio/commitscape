@@ -55,10 +55,10 @@ export interface GitSource {
   branch(index: number): Promise<GitBranchDetail>;
   branchInsight(index: number): Promise<GitBranchInsight>;
   branchConflicts?(): Promise<GitConflictsAcross>;
+  forkPulls?(): Promise<number>;
   pulls(ask: PullAsk): Promise<PullList>;
   pull(number: number): Promise<PullHeader>;
   pullStats(ask: PullStatsAsk): Promise<PullStats>;
-  pullWaits?(ask: PullStatsAsk): Promise<PullWaits>;
   pullAuthors(q: string): Promise<PullAuthor[]>;
   pullLabels(): Promise<(PullLabel & { pulls: number })[]>;
   pullInsight(number: number): Promise<PullInsight>;

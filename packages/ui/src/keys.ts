@@ -47,13 +47,3 @@ export function useShortcuts(shortcuts: Shortcuts) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 }
-
-export const SHORTCUT_WORDS: [string, string][] = [
-  ["1–9", "Choose a screen"],
-  ["mod+k", "Jump to a screen, a person, a folder or a file"],
-  ["/", "Search: the commits on Commits, otherwise people, folders and files"],
-  ["w", "The next Window: 30 days, 90 days, a year, all time"],
-  ["shift+w", "The Window before"],
-  ["?", "Show or hide this help, every number's explanation, and the keys"],
-  ["escape", "Close what is open"],
-];

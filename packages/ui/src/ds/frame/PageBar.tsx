@@ -43,10 +43,7 @@ export function PageBar({
             <Crumb page={crumb.page} href={crumb.href} />
             <span
               aria-hidden
-              className={cx(
-                "w-3.5 text-center type-body-14 text-tertiary",
-                backOnly && "max-sm:hidden",
-              )}
+              className="w-3.5 text-center type-body-14 text-tertiary max-sm:hidden"
             >
               /
             </span>
@@ -57,7 +54,7 @@ export function PageBar({
           tabIndex={-1}
           className={cx(
             "truncate type-body-14-medium text-primary outline-none",
-            backOnly && "max-sm:sr-only",
+            crumb && "max-sm:sr-only",
           )}
         >
           {title}

@@ -17,6 +17,7 @@ import {
 import { TipLayer } from "@commitscape/ui";
 import {
   Frame as PageFrame,
+  openKeys,
   RepositoryTile,
   SitePartsContext,
   useSiteParts,
@@ -26,13 +27,13 @@ import {
   type SiteParts,
   type SwitcherChoice,
 } from "@commitscape/ui/ds";
-import { SiteSearchContext } from "@commitscape/ui/shell";
+import { SearchSourceContext, type SearchSource } from "@commitscape/ui/search";
 import { Footer } from "#/components/Footer";
-import { SearchPalette } from "#/components/SearchPalette";
+import { PinSeventh } from "#/components/PinSeventh";
+import { Search } from "#/components/Search";
 import { signIn, signOut } from "#/lib/auth-client";
 import { usePin } from "#/lib/pins";
 import { dashboardQuery, myOrgsQuery } from "#/lib/queries";
-import { useSiteSearch } from "#/lib/site-search";
 
 declare module "@tanstack/react-router" {
   interface StaticDataRouteOption {
@@ -60,19 +61,21 @@ export function useOpenSearch(): () => void {
 /** What every page's frame shares, and the frame itself for the plain pages; a Report and the person pages draw their own with these parts. */
 export function Frame({ children }: { children: ReactNode }) {
   const [searching, setSearching] = useState(false);
-  const open = useCallback((o: boolean) => setSearching(o), []);
   const openSearch = useCallback(() => setSearching(true), []);
+  const closeSearch = useCallback(() => setSearching(false), []);
+  const [source, setSource] = useState<SearchSource | null>(null);
   const kind = useFrameKind();
-  const site = useSiteSearch();
-  const parts = useParts(site ? openSearch : undefined);
+  const { user } = useRouteContext({ from: "__root__" });
+  const searchable = !!user || source !== null;
+  const parts = useParts(searchable ? openSearch : undefined);
   return (
     <SearchContext value={openSearch}>
-      <SiteSearchContext value={site}>
+      <SearchSourceContext value={setSource}>
         <SitePartsContext value={parts}>
           <TipLayer>
             <div data-frame={kind} className="contents">
               <a href="#main" className="skip-link">
-                Skip to content
+                Skip to the page
               </a>
               <Progress />
               {kind === "bare" ? (
@@ -84,11 +87,12 @@ export function Frame({ children }: { children: ReactNode }) {
               ) : (
                 children
               )}
-              {site && <SearchPalette isOpen={searching} onOpenChange={open} source={site} />}
+              {searching && searchable && <Search onClose={closeSearch} source={source} />}
+              <PinSeventh />
             </div>
           </TipLayer>
         </SitePartsContext>
-      </SiteSearchContext>
+      </SearchSourceContext>
     </SearchContext>
   );
 }
@@ -154,9 +158,7 @@ function useParts(onSearch: (() => void) | undefined): SiteParts {
     href: `/gh/${r.owner}/${r.name}`,
     pinned: r.pinned,
   }));
-  const add = signedIn
-    ? { label: "Add a repository", href: data?.install ?? "/me#repositories" }
-    : undefined;
+  const add = signedIn ? { label: "Add a repository", href: "/repositories?add=true" } : undefined;
 
   const you: NavGroup = {
     label: "You",
@@ -226,12 +228,7 @@ function useParts(onSearch: (() => void) | undefined): SiteParts {
           ...(me ? [{ id: "profile", label: "Profile", icon: User01, href: me }] : []),
           { id: "settings", label: "Settings", icon: Settings01, href: "/me" },
           { id: "cli", label: "The command line", icon: Terminal, href: "/me#command-line" },
-          {
-            id: "help",
-            label: "Keys and what the numbers mean",
-            icon: HelpCircle,
-            onSelect: () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "?" })),
-          },
+          { id: "keys", label: "Keys", icon: HelpCircle, onSelect: openKeys },
           {
             id: "sign-out",
             label: "Sign out",

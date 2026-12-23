@@ -22,6 +22,8 @@ const REPOS: Repo[] = (process.env.SCREENS_REPOS ?? "acme/ownership|alpha/f.txt|
 const SCREENS: [string, string][] = [
   ["overview", ""],
   ["people", "screen=people"],
+  ["people-all", "screen=people&view=all"],
+  ["person", "screen=people&id=1"],
   ["activity", "screen=activity"],
   ["map", "screen=map"],
   ["commits", "screen=commits"],
