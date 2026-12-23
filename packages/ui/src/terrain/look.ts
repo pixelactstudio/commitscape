@@ -6,7 +6,9 @@ export type Look = {
   ink: Rgb;
   shoal: Rgb;
   shallow: Rgb;
-  open: Rgb;
+  deep: Rgb;
+  contour: Rgb;
+  shade: Rgb;
   spark: Rgb;
 };
 
@@ -17,13 +19,13 @@ export function rgbOf(css: string): Rgb {
 }
 
 /** Gives the colours of the design by name, as the page shows them in its theme. */
-export function reader(): (name: string) => string {
+export function reader(within: Element = document.body): (name: string) => string {
   const known = new Map<string, string>();
   const probe = document.createElement("span");
   return (name) => {
     const had = known.get(name);
     if (had) return had;
-    document.body.append(probe);
+    within.append(probe);
     probe.style.color = `var(--${name})`;
     const css = getComputedStyle(probe).color;
     probe.remove();
@@ -38,20 +40,27 @@ export const blend = (a: Rgb, b: Rgb, k: number): Rgb => [
   a[2] + (b[2] - a[2]) * k,
 ];
 
-/** The land's light and water in the theme a page shows, from the design's own colours: `read` gives a colour of the design by its name. */
+const WHITE: Rgb = [1, 1, 1];
+const DAY_SHADE: Rgb = [0.8, 0.845, 0.885];
+const NIGHT_SHADE: Rgb = [0.56, 0.62, 0.74];
+
+/** The light and the water of the land in the theme a page shows: a clear day in light, a night with lit crests in dark. `read` gives a colour of the design by its name. */
 export function lookOf(read: (name: string) => string): Look {
   const of = (name: string) => rgbOf(read(name));
   const sheet = of("surface-sheet");
   const night = sheet[0] + sheet[1] + sheet[2] < 1.5;
-  const near = of("data-new-2");
-  const wide = of("data-new-1");
+  const near = of("data-new-1");
+  const mid = of("data-new-2");
+  const far = of("data-new-3");
   return {
     night,
     sheet,
     ink: of("text-primary"),
     shoal: of("data-shoal"),
-    shallow: night ? near : blend(wide, near, 0.75),
-    open: night ? blend(sheet, wide, 0.7) : blend(sheet, wide, 0.85),
-    spark: night ? of("data-amount-7") : [1, 1, 1],
+    shallow: night ? mid : blend(near, WHITE, 0.25),
+    deep: night ? blend(sheet, near, 0.8) : blend(mid, far, 0.3),
+    contour: night ? blend(mid, far, 0.55) : blend(mid, far, 0.75),
+    shade: night ? NIGHT_SHADE : DAY_SHADE,
+    spark: night ? of("data-amount-7") : WHITE,
   };
 }

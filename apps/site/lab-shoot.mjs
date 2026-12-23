@@ -8,6 +8,8 @@ const browser = await chromium.launch({
   args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
 });
 const SHOTS = [
+  ["svg", "view=svg", 858, 828],
+  ["take", "view=take", 858, 828],
   ["far", "view=far", 858, 828],
   ["far-owner", "view=far&by=owner", 858, 828],
   ["file", "view=file", 858, 828],

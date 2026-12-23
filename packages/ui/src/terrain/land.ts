@@ -38,12 +38,14 @@ import {
   rayAt,
   REST,
   STILL_FOV,
+  stillCam,
   Traveller,
   zoomed,
   type Bounds,
   type Cam,
   type Insets,
   type Project,
+  type StillView,
 } from "./camera";
 import { coastOf } from "./coast";
 import { bordersOf, clearBetween, EMPTY, gridOf, hitOf, type Grid, type Vec3 } from "./grid";
@@ -88,7 +90,7 @@ export type LandHooks = {
 };
 
 const CHUNK = 3000;
-const SUN: Vec3 = [-0.74, 0.62, 0.26];
+const SUN: Vec3 = [-0.7, 0.66, 0.24];
 const DETAIL_PIXELS = 7;
 const TIERS: Record<Quality, { sun: number; mirror: number; ratio: number }> = {
   2: { sun: 11, mirror: 9, ratio: 2 },
@@ -207,7 +209,9 @@ export class Land {
       uNight: { value: 0 },
       uSheet: { value: new Vector3(1, 1, 1) },
       uShallow: { value: new Vector3(1, 1, 1) },
-      uOpen: { value: new Vector3(1, 1, 1) },
+      uDeep: { value: new Vector3(1, 1, 1) },
+      uShade: { value: new Vector3(0.8, 0.85, 0.9) },
+      uContour: { value: new Vector3(1, 1, 1) },
       uSpark: { value: new Vector3(1, 1, 1) },
       uInk: { value: new Vector3() },
       uHaze: { value: new Vector2(1e5, 1e6) },
@@ -216,6 +220,7 @@ export class Land {
       uBevel: { value: BEVEL },
       uRegions: { value: 0 },
       uPointed: { value: -1 },
+      uChosen: { value: -1 },
       uReach: { value: new Vector4(0, 0, 1000, 0) },
     };
     const land = new RawShaderMaterial({
@@ -342,7 +347,9 @@ export class Land {
       (u[name] as IUniform<Vector3>).value.set(c[0] ?? 0, c[1] ?? 0, c[2] ?? 0);
     put("uSheet", look.sheet);
     put("uShallow", look.shallow);
-    put("uOpen", look.open);
+    put("uDeep", look.deep);
+    put("uShade", look.shade);
+    put("uContour", look.contour);
     put("uSpark", look.spark);
     put("uInk", look.ink);
     (u.uNight as IUniform<number>).value = look.night ? 1 : 0;
@@ -407,13 +414,16 @@ export class Land {
     (this.uniforms.uTallest as IUniform<number>).value = this.tallest;
   }
 
-  setSize(width: number, height: number, inset: Insets): void {
+  /** Sizes the stage. With `still`, the view the still drawing has of the land on a stage this size, the land rests exactly where the drawing has it. */
+  setSize(width: number, height: number, inset: Insets, still: StillView | null = null): void {
     const first = this.width === 1;
     const home = this.atHome();
     this.width = Math.max(1, width);
     this.tall = Math.max(1, height);
     this.inset = inset;
-    this.rest = fitted(this.sample, 2.5, this.width, this.tall, inset, 0, REST);
+    this.rest = still
+      ? lens(stillCam(still, this.width, this.tall), FOV)
+      : fitted(this.sample, 2.5, this.width, this.tall, inset, 0, REST);
     if (first || home) this.travel.put(this.rest);
     this.wake();
   }
@@ -531,6 +541,13 @@ export class Land {
 
   point(rank: number): void {
     const u = this.uniforms.uPointed as IUniform<number>;
+    if (u.value === rank) return;
+    u.value = rank;
+    this.wake();
+  }
+
+  choose(rank: number): void {
+    const u = this.uniforms.uChosen as IUniform<number>;
     if (u.value === rank) return;
     u.value = rank;
     this.wake();

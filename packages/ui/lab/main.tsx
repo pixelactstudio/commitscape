@@ -1,6 +1,9 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { createRoot } from "react-dom/client";
+import { FilesLand } from "../src/drawings/FilesLand";
 import { layoutLand, type LandFile } from "../src/drawings/land";
+import { fitLand } from "../src/drawings/land-view";
+import { lens, STILL_FOV } from "../src/terrain/camera";
 import { bytesOf, type Place, type Shown } from "../src/terrain/land";
 import { lookOf, reader } from "../src/terrain/look";
 import { outline } from "../src/terrain/names";
@@ -72,9 +75,10 @@ const height = new Float32Array(n);
 const colour = new Uint8Array(n * 4);
 land.columns.forEach((c, i) => {
   const f = files[c.files[0] as number] as F;
-  height[i] = c.deleted ? -0.3 : 0.38 + c.tall * 6.7;
+  height[i] = c.deleted ? -0.3 : 0.5 + c.tall * 7.5;
   const tone = cut.findIndex((v) => f.heat > v);
-  const [name, style] = by === "owner" ? OWNERS[f.who]! : [TONES[tone < 0 ? 0 : 4 - tone]!, 0];
+  const band = tone < 0 ? 0 : 4 - tone;
+  const [name, style] = by === "owner" ? OWNERS[f.who]! : [TONES[band]!, band >= 3 ? 4 : 0];
   colour.set(c.deleted ? bytesOf(read("data-shoal")) : bytesOf(read(name), style), i * 4);
 });
 const shown: Shown = { height, colour };
@@ -108,18 +112,50 @@ declare global {
   }
 }
 
+const INSETS = { top: 96, right: 40, bottom: 92, left: 28 };
+const toneOf = (i: number) => {
+  const c = colour.subarray(i * 4, i * 4 + 3);
+  return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+};
+
 function Lab() {
   const look = useMemo(() => lookOf(read), []);
+  useEffect(() => {
+    if (view === "svg") setTimeout(() => (window.__READY__ = true), 300);
+  }, []);
   const wantsFile = view === "file" || view === "stand";
+  const width = window.innerWidth;
+  const tall = window.innerHeight;
+  const still = fitLand(land, { width, height: tall, top: INSETS.top, bottom: INSETS.bottom, side: INSETS.left });
+  if (view === "svg")
+    return (
+      <div style={{ position: "relative", width: "100vw", height: "100vh" }}>
+        <FilesLand
+          files={files}
+          land={land}
+          width={width}
+          height={tall}
+          top={INSETS.top}
+          bottom={INSETS.bottom}
+          label="The land"
+          tone={(i) => toneOf(i)}
+          describe={() => ({ title: "" })}
+          names={(i) => ({ name: land.islands[i]!.name, detail: String(land.islands[i]!.files) })}
+          still
+        />
+        <Title />
+      </div>
+    );
   return (
     <div style={{ position: "relative", width: "100vw", height: "100vh" }}>
       <Stage
+        still={still}
         place={place}
         look={look}
         marks={view === "inside" || view === "low" || view === "stand" ? inner : all}
         chosen={wantsFile ? { rank: chosen, name: "loaders.ts", detail: "" } : null}
         threads={wantsFile ? threads : []}
-        insets={{ top: 96, right: 40, bottom: 92, left: 28 }}
+        insets={INSETS}
         calm
         nameOf={(rank) => `file-${rank}.ts`}
         onPoint={() => undefined}
@@ -136,14 +172,21 @@ function Lab() {
             api.land.zoom(0.6);
           }
           if (view === "stand") api.stand(chosen);
+          if (view === "take") api.land.travel.put(lens(api.land.travel.cam, STILL_FOV));
           window.__STATS__ = api.stats;
           setTimeout(() => (window.__READY__ = true), 400);
         }}
       />
-      <div style={{ position: "absolute", left: 24, top: 22, font: "600 20px/26px IBM Plex Sans", color: "var(--text-primary)" }}>
-        Loaders and stream change the most
-        <div style={{ font: "400 14px/20px IBM Plex Sans", color: "var(--text-secondary)", marginTop: 4 }}>A column is a file: taller has more lines, a stronger colour has more commits.</div>
-      </div>
+      <Title />
+    </div>
+  );
+}
+
+function Title() {
+  return (
+    <div style={{ position: "absolute", left: 24, top: 22, font: "600 20px/26px IBM Plex Sans", color: "var(--text-primary)" }}>
+      Loaders and stream change the most
+      <div style={{ font: "400 14px/20px IBM Plex Sans", color: "var(--text-secondary)", marginTop: 4 }}>A column is a file: taller has more lines, a stronger colour has more commits.</div>
     </div>
   );
 }

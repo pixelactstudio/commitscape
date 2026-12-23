@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, type PointerEvent, type RefObject } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import type { PerspectiveCamera } from "three";
-import type { Insets } from "./camera";
+import type { Insets, StillView } from "./camera";
 import { Land, type Drawn, type Place, type Quality, type Shown } from "./land";
 import type { Look } from "./look";
 import { placed, type Box, type Wanted } from "./names";
 
-export type { Insets, Place, Shown };
+export type { Insets, Place, Shown, StillView };
 
 /** A name that lies on the water under a stretch of land: its outline on the ground, and how much it matters when there is not room for all. */
 export type Mark = {
@@ -29,6 +29,7 @@ export type StageApi = {
   visit: (points: ArrayLike<number>) => void;
   stand: (rank: number) => void;
   show: (next: Shown, seconds: number) => void;
+  choose: (rank: number) => void;
   stats: Land["stats"];
   land: Land;
 };
@@ -40,6 +41,7 @@ export type StageProps = {
   chosen: Thread | null;
   threads: readonly Thread[];
   insets: Insets;
+  still: StillView | null;
   calm: boolean;
   nameOf: (rank: number) => string | null;
   onPoint: (rank: number, x: number, y: number) => void;
@@ -557,7 +559,7 @@ function World({
       },
     });
     l.setLook(p.look);
-    l.setSize(first.current.width, first.current.height, p.insets);
+    l.setSize(first.current.width, first.current.height, p.insets, p.still);
     l.arrive(1.1);
     land.current = l;
     p.onReady({
@@ -569,6 +571,7 @@ function World({
       visit: (points) => l.visit(points),
       stand: (rank) => l.stand(rank),
       show: (next, seconds) => l.show(next, seconds),
+      choose: (rank) => l.choose(rank),
       stats: l.stats,
       land: l,
     });
@@ -579,7 +582,7 @@ function World({
   }, [gl, camera, place, invalidate, setDpr, land, over, props]);
   useEffect(() => {
     first.current = size;
-    land.current?.setSize(size.width, size.height, props.current.insets);
+    land.current?.setSize(size.width, size.height, props.current.insets, props.current.still);
   }, [size, land, props]);
   useFrame((_, dt) => {
     if (land.current?.frame(dt)) invalidate();
@@ -607,7 +610,7 @@ export default function Stage(props: StageProps) {
         latest,
       );
   }, []);
-  const { look, marks, chosen, threads, insets, calm } = props;
+  const { look, marks, chosen, threads, insets, still, calm } = props;
   useEffect(() => land.current?.setLook(look), [look]);
   useEffect(() => {
     lettering.current?.relabel();
@@ -616,8 +619,9 @@ export default function Stage(props: StageProps) {
   useEffect(() => {
     const l = land.current;
     const el = box.current;
-    if (l && el) l.setSize(el.clientWidth, el.clientHeight, insets);
-  }, [insets]);
+    if (l && el) l.setSize(el.clientWidth, el.clientHeight, insets, still);
+  }, [insets, still]);
+  useEffect(() => land.current?.choose(chosen?.rank ?? -1), [chosen]);
   useEffect(() => {
     if (land.current) land.current.travel.calm = calm;
   }, [calm]);
