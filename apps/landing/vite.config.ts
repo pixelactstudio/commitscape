@@ -6,8 +6,15 @@ export default staticSiteConfig({
     renderInDev({
       template: new URL("./index.html", import.meta.url),
       entry: "/src/render.tsx",
-      fill: (template, entry) =>
-        fillTemplate(template, (entry as typeof import("./src/render")).render()),
+      fill: async (template, entry) => {
+        const { render } = entry as typeof import("./src/render");
+        const { files, body, ...page } = await render();
+        const inlined = body.replace(
+          /\/cards\/[\w-]+\.svg/g,
+          (path) => `data:image/svg+xml,${encodeURIComponent(files[path]!)}`,
+        );
+        return fillTemplate(template, { ...page, body: inlined });
+      },
     }),
   ],
   test: { include: ["test/**/*.test.ts"], testTimeout: 180_000, hookTimeout: 180_000 },
