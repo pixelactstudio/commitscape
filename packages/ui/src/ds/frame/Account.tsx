@@ -57,7 +57,6 @@ export function AccountRow({ account, phone = false }: { account: AccountModel; 
   return (
     <Menu>
       <MenuTrigger
-        aria-label={`Account: ${account.name}`}
         className={cx(
           "flex w-full shrink-0 cursor-pointer items-center border-t border-line-default text-left hov:bg-surface-selected",
           phone ? "h-16 gap-3 px-4" : "h-11 gap-2.5 px-2",
