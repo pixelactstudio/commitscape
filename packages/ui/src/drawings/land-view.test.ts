@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { layoutLand, type LandFile } from "./land";
+import { layoutLand, SQUASH, type LandFile } from "./land";
 import {
   fitLand,
   hitLand,
@@ -55,16 +55,19 @@ test("thousands of columns paint as a few hundred paths", () => {
   expect(layers[0]!.fill).toBe("data-shoal");
 });
 
-test("the top of a column points back to it", () => {
+test("the top of a column points back to it, or to one standing in front", () => {
   const index = indexLand(land, solids);
-  let found = 0;
   solids.forEach((s, i) => {
     const hit = hitLand(index, solids, view, s.x, s.y - s.h);
-    if (hit === i) found++;
-    else expect(land.columns[hit]!.row).toBeGreaterThan(land.columns[i]!.row);
+    if (hit !== i) expect(land.columns[hit]!.row).toBeGreaterThan(land.columns[i]!.row);
   });
-  expect(found).toBeGreaterThan(solids.length * 0.5);
   expect(hitLand(index, solids, view, -50, -50)).toBe(-1);
+});
+
+test("on flat land every column is pointed at exactly", () => {
+  const flat = solidsOf(land, view, () => 0);
+  const index = indexLand(land, flat);
+  flat.forEach((s, i) => expect(hitLand(index, flat, view, s.x, s.y)).toBe(i));
 });
 
 test("arrow keys walk the land and stop at its edge", () => {
@@ -93,4 +96,32 @@ test("a name stands in the water and on no other name", () => {
       expect(onLand).toBe(false);
     });
   }
+});
+
+test("a name stands nearer its own island than any other", () => {
+  const names = land.islands.map((_, island) => ({ island, width: 80 }));
+  placeNames(land, solids, view, names).forEach((p, island) => {
+    if (!p.clear) return;
+    const far = (other: boolean) =>
+      Math.min(
+        ...solids
+          .filter((_, i) => (land.columns[i]!.island !== island) === other)
+          .map((s) => {
+            const half = view.cell * SQUASH;
+            const dx = Math.max(0, s.x - view.cell - (p.x + 40), p.x - 40 - (s.x + view.cell));
+            const dy = Math.max(0, s.y - s.h - half - (p.y + 15), p.y - (s.y + half));
+            return Math.hypot(dx, dy);
+          }),
+      );
+    expect(far(true)).toBeGreaterThanOrEqual(far(false));
+  });
+});
+
+test("the land fills its frame one way or the other", () => {
+  const xs = solids.map((s) => s.x);
+  const wide = Math.max(...xs) - Math.min(...xs) > 800 - view.cell * 4 - 12;
+  const tall =
+    Math.max(...solids.map((s) => s.y)) - Math.min(...solids.map((s) => s.y - s.h)) >
+    600 - view.cell * 4;
+  expect(wide || tall || view.cell === 16).toBe(true);
 });

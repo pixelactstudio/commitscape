@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { grouped } from "../format";
 import { Drawing, prefersStill, token, useActive, useMeasured } from "./drawing";
 import { layoutLand, type Land, type LandFile, type LandOptions } from "./land";
@@ -46,6 +46,7 @@ export type FilesLandProps = {
   activeFolder?: string | null;
   onActive?: (files: readonly number[] | null) => void;
   onSelect?: (files: readonly number[]) => void;
+  pins?: readonly { file: number; label: string }[];
   still?: boolean;
   children?: ReactNode;
 };
@@ -85,22 +86,51 @@ function useSinking(target: Solid[]): Solid[] {
     : target;
 }
 
-const Layers = ({ layers }: { layers: readonly LandLayer[] }) => (
-  <>
-    {layers.map((l, i) => (
-      <path
-        key={i}
-        d={l.d}
-        fill={token(l.fill)}
-        stroke={l.stroke ? token(l.stroke) : undefined}
-        strokeWidth={l.strokeWidth}
-        strokeOpacity={l.strokeOpacity}
-      />
-    ))}
-  </>
-);
+const Layers = memo(function Layers({ layers }: { layers: readonly LandLayer[] }) {
+  return (
+    <>
+      {layers.map((l, i) => (
+        <path
+          key={i}
+          d={l.d}
+          fill={token(l.fill)}
+          stroke={l.stroke ? token(l.stroke) : undefined}
+          strokeWidth={l.strokeWidth}
+          strokeOpacity={l.strokeOpacity}
+        />
+      ))}
+    </>
+  );
+});
 
-const NAME_PX = { small: [6, 5.6], body: [7.6, 5.8] } as const;
+const NAME_PX = { small: [6.4, 6.8], body: [7.8, 6.8] } as const;
+const PIN = { height: 22, above: 44, char: 6.2, pad: 14 };
+
+function pinPlaces(
+  pins: readonly { file: number; label: string }[],
+  columnOf: ReadonlyMap<number, number>,
+  solids: readonly Solid[],
+  width: number,
+) {
+  const boxes: Box[] = [];
+  return pins.flatMap(({ file, label }) => {
+    const column = columnOf.get(file);
+    if (column === undefined) return [];
+    const s = solids[column]!;
+    const at = { x: s.x, y: s.y - s.h };
+    const w = label.length * PIN.char + PIN.pad;
+    const x = Math.max(4, Math.min(width - w - 4, at.x - w / 2));
+    let y = Math.max(2, at.y - PIN.above);
+    while (
+      y > 2 &&
+      boxes.some((b) => b[0] < x + w + 4 && b[2] > x - 4 && b[1] < y + 26 && b[3] > y - 4)
+    )
+      y -= 26;
+    const box: Box = [x, y, x + w, y + PIN.height];
+    boxes.push(box);
+    return [{ label, at, box }];
+  });
+}
 
 const still = { k: 1, x: 0, y: 0 };
 
@@ -133,15 +163,24 @@ export function FilesLand(props: FilesLandProps) {
     () => props.land ?? layoutLand(files, { ...options, aspect }),
     [props.land, files, aspect, options?.gap, options?.turn, options?.tallest],
   );
-  const view = fitLand(land, { width, height, top, bottom, rise, maxCell });
-  const target = solidsOf(land, view, flat ? (i) => (flat(i, land) ? 0 : 1) : undefined);
+  const view = useMemo(
+    () => fitLand(land, { width, height, top, bottom, rise, maxCell }),
+    [land, width, height, top, bottom, rise, maxCell],
+  );
+  const target = useMemo(
+    () => solidsOf(land, view, flat ? (i) => (flat(i, land) ? 0 : 1) : undefined),
+    [land, view, flat],
+  );
   const solids = useSinking(target);
-  const toneOf = (i: number): Tone => {
-    const t = tone(i, land);
-    return typeof t === "string" ? { fill: t } : t;
-  };
-  const layers = paintLand(land, solids, view, toneOf);
-  const index = indexLand(land, solids);
+  const layers = useMemo(
+    () =>
+      paintLand(land, solids, view, (i) => {
+        const t = tone(i, land);
+        return typeof t === "string" ? { fill: t } : t;
+      }),
+    [land, solids, view, tone],
+  );
+  const index = useMemo(() => indexLand(land, solids), [land, solids]);
 
   const columnOf = useMemo(() => {
     const out = new Map<number, number>();
@@ -168,14 +207,28 @@ export function FilesLand(props: FilesLandProps) {
       return limit(k, px - ((px - z.x) * k) / z.k, py - ((py - z.y) * k) / z.k);
     });
 
-  const [per, size] = NAME_PX[nameSize];
-  const labelled = land.islands.flatMap((_, island) => {
-    const n = names?.(island, land);
-    return n
-      ? [{ island, n, width: n.name.length * per + (n.detail ? n.detail.length * size + 6 : 0) }]
-      : [];
-  });
-  const places = placeNames(land, target, view, labelled, keep);
+  const { labelled, places, pinned } = useMemo(() => {
+    const [per, size] = NAME_PX[nameSize];
+    const named = land.islands.flatMap((_, island) => {
+      const n = names?.(island, land);
+      if (!n) return [];
+      const bare = n.name.length * per;
+      return [
+        {
+          island,
+          n,
+          width: bare + (n.detail ? n.detail.length * size + 6 : 0),
+          brief: n.detail && !n.detailTone ? bare : undefined,
+        },
+      ];
+    });
+    const chips = pinPlaces(props.pins ?? [], columnOf, target, width);
+    return {
+      labelled: named,
+      pinned: chips,
+      places: placeNames(land, target, view, named, [...(keep ?? []), ...chips.map((p) => p.box)]),
+    };
+  }, [land, names, nameSize, props.pins, columnOf, target, width, view, keep]);
   const activeIsland =
     here === null
       ? land.islands.findIndex((i) => i.name === props.activeFolder)
@@ -204,6 +257,51 @@ export function FilesLand(props: FilesLandProps) {
           />
         ) : null}
       </g>
+      {pinned.map((p) => {
+        const [x, y, right] = p.box;
+        const tx = (v: number) => zoom.x + zoom.k * v;
+        const ty = (v: number) => zoom.y + zoom.k * v;
+        return (
+          <g key={p.label}>
+            <path
+              d={`M${tx(p.at.x)} ${ty(p.at.y)}V${ty(y + PIN.height)}`}
+              stroke={token("surface-sheet")}
+              strokeWidth={4}
+            />
+            <path
+              d={`M${tx(p.at.x)} ${ty(p.at.y)}V${ty(y + PIN.height)}`}
+              stroke={token("text-primary")}
+              strokeWidth={1.25}
+            />
+            <circle
+              cx={tx(p.at.x)}
+              cy={ty(p.at.y)}
+              r={3.5}
+              fill={token("text-primary")}
+              stroke={token("surface-sheet")}
+              strokeWidth={1.5}
+            />
+            <rect
+              x={tx(x)}
+              y={ty(y)}
+              width={right - x}
+              height={PIN.height}
+              rx={4}
+              fill={token("surface-raised")}
+              stroke={token("line-strong")}
+            />
+            <text
+              x={tx(x) + (right - x) / 2}
+              y={ty(y) + 15}
+              textAnchor="middle"
+              className="type-label-12-medium"
+              fill={token("text-primary")}
+            >
+              {p.label}
+            </text>
+          </g>
+        );
+      })}
       {labelled.map(({ island, n }, i) => {
         const p = places[i]!;
         if (!p.clear && zoom.k < 1.8 && island !== activeIsland) return null;
@@ -231,7 +329,7 @@ export function FilesLand(props: FilesLandProps) {
             >
               {n.name}
             </tspan>
-            {n.detail ? (
+            {n.detail && !p.brief ? (
               <tspan
                 dx={6}
                 className="type-label-12"

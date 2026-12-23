@@ -33,6 +33,7 @@ export type LandLayer = {
 export type Box = [number, number, number, number];
 
 const FOOT = 2.5;
+const RISE_UNITS = 6;
 const SQRT3_2 = Math.sqrt(3) / 2;
 
 /** How large a hex is, in pixels, so the whole land stands in the frame. */
@@ -42,26 +43,33 @@ export function fitLand(land: Land, options: FitOptions): LandView {
   const spanX = Math.max(1, maxX - minX);
   const spanZ = Math.max(1, maxZ - minZ);
   const free = Math.max(1, height - top - bottom);
-  const riseUnits = 6;
-  const cell = Math.max(
-    0.5,
-    Math.min(
-      maxCell,
-      (width - side * 2) / spanX,
-      options.rise === undefined
-        ? free / (spanZ * SQUASH + riseUnits)
-        : (free - options.rise) / (spanZ * SQUASH),
-    ),
-  );
-  const rise = options.rise ?? cell * riseUnits;
-  const content = spanZ * SQUASH * cell + rise;
+  const overhang = (cell: number) => {
+    const rise = options.rise ?? cell * RISE_UNITS;
+    return land.columns.reduce(
+      (over, c) =>
+        c.deleted ? over : Math.max(over, FOOT + c.tall * rise - (c.z - minZ) * SQUASH * cell),
+      0,
+    );
+  };
+  const content = (cell: number) => spanZ * SQUASH * cell + overhang(cell);
+  let cell = Math.max(0.5, Math.min(maxCell, (width - side * 2) / spanX));
+  if (content(cell) > free) {
+    let low = 0.5;
+    for (let step = 0; step < 20; step++) {
+      const mid = (low + cell) / 2;
+      if (content(mid) > free) cell = mid;
+      else low = mid;
+    }
+    cell = low;
+  }
+  const over = overhang(cell);
   return {
     width,
     height,
     cell,
-    rise,
+    rise: options.rise ?? cell * RISE_UNITS,
     ox: (width - spanX * cell) / 2 - minX * cell,
-    oy: top + (free - content) / 2 + rise - minZ * SQUASH * cell,
+    oy: top + (free - spanZ * SQUASH * cell - over) / 2 + over - minZ * SQUASH * cell,
   };
 }
 
@@ -212,17 +220,22 @@ export function hitLand(
   return -1;
 }
 
-export type NameItem = { island: number; width: number };
+export type NameItem = { island: number; width: number; brief?: number };
 
-export type NamePlace = { x: number; y: number; clear: boolean };
+export type NamePlace = { x: number; y: number; clear: boolean; brief: boolean };
 
 const NAME_HEIGHT = 16;
-const BUCKET = 48;
+const BUCKET = 32;
+const AROUND = 28;
+
+const apart = (a: Box, b: Box): number =>
+  Math.hypot(Math.max(0, a[0] - b[2], b[0] - a[2]), Math.max(0, a[1] - b[3], b[1] - a[3]));
 
 /**
  * Where the name of each island goes: in the water by its own coast, never on land, never on
- * another name. Larger islands choose first; an island whose name has no such place gets
- * `clear: false` and says its name only when pointed at.
+ * another name and never nearer another island than its own. Larger islands choose first; an
+ * island whose name has no such place tries again at its `brief` width (`brief: true`), and if that
+ * fails too gets `clear: false` and says its name only when pointed at.
  */
 export function placeNames(
   land: Land,
@@ -232,25 +245,30 @@ export function placeNames(
   keep: readonly Box[] = [],
 ): NamePlace[] {
   const s = view.cell;
-  const buckets = new Map<number, { box: Box; weight: number }[]>();
-  const columns = (a: number, b: number) => {
-    const out: number[] = [];
-    for (let k = Math.floor(a / BUCKET); k <= Math.floor(b / BUCKET); k++) out.push(k);
-    return out;
-  };
-  const add = (box: Box, weight: number) => {
-    for (const k of columns(box[0], box[2])) {
-      const list = buckets.get(k);
-      if (list) list.push({ box, weight });
-      else buckets.set(k, [{ box, weight }]);
+  type Coast = { box: Box; island: number; weight: number };
+  const buckets = new Map<number, Coast[]>();
+  const around = (box: Box, visit: (key: number) => void) => {
+    for (let i = Math.floor(box[0] / BUCKET); i <= Math.floor(box[2] / BUCKET); i++) {
+      for (let j = Math.floor(box[1] / BUCKET); j <= Math.floor(box[3] / BUCKET); j++) {
+        visit(i * 65536 + j);
+      }
     }
   };
   solids.forEach((c, i) => {
-    const deleted = land.columns[i]!.deleted;
-    add([c.x - s, c.y - c.h - s * SQUASH, c.x + s, c.y + s * SQUASH], deleted ? 0 : 1);
+    const column = land.columns[i]!;
+    const coast: Coast = {
+      box: [c.x - s, c.y - c.h - s * SQUASH, c.x + s, c.y + s * SQUASH],
+      island: column.island,
+      weight: column.deleted ? 0 : 1,
+    };
+    around(coast.box, (key) => {
+      const list = buckets.get(key);
+      if (list) list.push(coast);
+      else buckets.set(key, [coast]);
+    });
   });
   const taken: Box[] = [...keep];
-  const out: NamePlace[] = items.map(() => ({ x: 0, y: 0, clear: false }));
+  const out: NamePlace[] = items.map(() => ({ x: 0, y: 0, clear: false, brief: false }));
   const order = items
     .map((_, i) => i)
     .sort(
@@ -259,44 +277,86 @@ export function placeNames(
           land.islands[items[a]!.island]!.columns.length || a - b,
     );
   for (const at of order) {
-    const { island, width: w } = items[at]!;
+    const { island, width, brief } = items[at]!;
     const mine = land.islands[island]!.columns.map((i) => solids[i]!);
     if (!mine.length) continue;
     const xs = mine.map((c) => c.x);
-    const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-    let best: { v: number; box: Box; clear: boolean } | undefined;
-    for (let dx = -96; dx <= 96; dx += 6) {
-      const x = cx + dx;
-      const near = mine.filter((c) => Math.abs(c.x - x) < w / 2 + s);
-      if (!near.length) continue;
-      const top = Math.min(...near.map((c) => c.y - c.h - s * SQUASH));
-      const foot = Math.max(...near.map((c) => c.y + s * SQUASH));
-      for (const up of [false, true]) {
+    const ys = mine.map((c) => c.y);
+    const left = Math.min(...xs);
+    const right = Math.max(...xs);
+    const cx = (left + right) / 2;
+    const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    type Found = { v: number; box: Box; clear: boolean };
+    let best: Found | undefined;
+    const weigh = (w: number, x: number, y: number, cost: number) => {
+      const box: Box = [x - w / 2, y, x + w / 2, y + NAME_HEIGHT - 1];
+      if (box[0] < 0 || box[2] > view.width || box[1] < 0 || box[3] > view.height) return;
+      let hit = 0;
+      let own = Infinity;
+      let other = Infinity;
+      const seen = new Set<Coast>();
+      around([box[0] - AROUND, box[1] - AROUND, box[2] + AROUND, box[3] + AROUND], (key) => {
+        for (const coast of buckets.get(key) ?? []) {
+          if (seen.has(coast)) continue;
+          seen.add(coast);
+          const [a, b, c, d] = coast.box;
+          if (a < box[2] && c > box[0] && b < box[3] - 2 && d > box[1] + 3) hit += coast.weight;
+          if (coast.island === island) own = Math.min(own, apart(box, coast.box));
+          else other = Math.min(other, apart(box, coast.box));
+        }
+      });
+      let met = 0;
+      let close = 0;
+      for (const q of taken) {
+        if (q[0] >= box[2] + 44 || q[2] <= box[0] - 44) continue;
+        if (q[1] >= box[3] + 6 || q[3] <= box[1] - 6) continue;
+        close++;
+        if (q[0] < box[2] + 6 && q[2] > box[0] - 6 && q[1] < box[3] && q[3] > box[1]) met++;
+      }
+      const doubt = other === Infinity ? 0 : Math.max(0, Math.min(own, AROUND) + 8 - other);
+      const v = hit * 20 + met * 500 + close * 30 + doubt * 6 + cost;
+      const clear = hit === 0 && met === 0 && own <= AROUND && other >= own;
+      if (!best || (clear === best.clear ? v < best.v : clear)) best = { v, box, clear };
+    };
+    const search = (w: number): Found | undefined => {
+      best = undefined;
+      for (let dx = -96; dx <= 96; dx += 6) {
+        const x = Math.max(w / 2, Math.min(view.width - w / 2, cx + dx));
+        const near = mine.filter((c) => Math.abs(c.x - x) < w / 2 + s);
+        if (!near.length) continue;
+        const top = Math.min(...near.map((c) => c.y - c.h - s * SQUASH));
+        const foot = Math.max(...near.map((c) => c.y + s * SQUASH));
         for (const gap of [1, 6, 12, 22]) {
-          const y = up ? top - NAME_HEIGHT - gap : foot + gap;
-          const box: Box = [x - w / 2, y, x + w / 2, y + NAME_HEIGHT - 1];
-          if (box[0] < 0 || box[2] > view.width || box[1] < 0 || box[3] > view.height) continue;
-          let hit = 0;
-          const seen = new Set<Box>();
-          for (const k of columns(box[0], box[2])) {
-            for (const q of buckets.get(k) ?? []) {
-              if (seen.has(q.box)) continue;
-              seen.add(q.box);
-              const [a, b, c, d] = q.box;
-              if (a < box[2] && c > box[0] && b < box[3] - 2 && d > box[1] + 3) hit += q.weight;
-            }
-          }
-          const met = taken.filter(
-            (q) => q[0] < box[2] + 6 && q[2] > box[0] - 6 && q[1] < box[3] && q[3] > box[1],
-          ).length;
-          const v = hit * 20 + met * 500 + Math.abs(dx) * 0.4 + gap + (up ? 8 : 0);
-          if (!best || v < best.v) best = { v, box, clear: hit === 0 && met === 0 };
+          const cost = Math.abs(dx) * 0.4 + gap;
+          weigh(w, x, foot + gap, cost);
+          weigh(w, x, top - NAME_HEIGHT - gap, cost + 8);
         }
       }
+      for (const gap of [4, 10]) {
+        for (const dy of [-8, -22, 6]) {
+          weigh(w, left - s - gap - w / 2, cy + dy, 24 + gap);
+          weigh(w, right + s + gap + w / 2, cy + dy, 24 + gap);
+        }
+      }
+      return best;
+    };
+    let found = search(width);
+    let short = false;
+    if (brief !== undefined && !found?.clear) {
+      const second = search(brief);
+      if (second?.clear) {
+        found = second;
+        short = true;
+      }
     }
-    if (!best) continue;
-    out[at] = { x: (best.box[0] + best.box[2]) / 2, y: best.box[1], clear: best.clear };
-    if (best.clear) taken.push(best.box);
+    if (!found) continue;
+    out[at] = {
+      x: (found.box[0] + found.box[2]) / 2,
+      y: found.box[1],
+      clear: found.clear,
+      brief: short,
+    };
+    if (found.clear) taken.push(found.box);
   }
   return out;
 }

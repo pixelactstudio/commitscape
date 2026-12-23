@@ -37,6 +37,7 @@ export type TerraceLayout = {
   height: number;
   stack: boolean;
   unit: number;
+  ground: { d: string; tone: string }[];
   ops: { d: string; tone: string }[];
   edges: string;
   blocks: TerraceBlock[];
@@ -101,7 +102,7 @@ export function terraceLayout(
   const foot = 104;
   const rise = 88;
   const per = stack ? Math.max(1, Math.floor((W - 16 - 6 * V[0] - 8) / U - G * 2)) : 0;
-  const cols = steps.map((s, i) => (stack ? per : gapped[i]!));
+  const cols = steps.map((_, i) => (stack ? per : gapped[i]!));
   const deep = steps.map((s) => (stack ? Math.max(1, Math.ceil(s.list.length / per)) : D));
   const X0 = (stack ? 16 : 24) - G * U * 0.3;
   const TOP: number[] = [];
@@ -121,7 +122,10 @@ export function terraceLayout(
     X0 + a * U + b * V[0],
     TOP[i]! + b * V[1] - z,
   ];
+  const ground: { d: string; tone: string }[] = [];
   const ops: { d: string; tone: string }[] = [];
+  const earth = (points: readonly Point[], tone: string) =>
+    ground.push({ d: pathOf(points), tone });
   const face = (points: readonly Point[], tone: string) => ops.push({ d: pathOf(points), tone });
   let edges = "";
   const places: TerraceLayout["steps"] = [];
@@ -132,7 +136,7 @@ export function terraceLayout(
     const e0 = i === 0 || stack ? -(X0 + 240) / U : 0;
     const e1 = i === n - 1 || stack ? (W + 60) / U : 0;
     const far = deep[i]! + 0.3;
-    face(
+    earth(
       [
         at(a0 + e0, -0.3, 0, i),
         at(a1 + e1, -0.3, 0, i),
@@ -144,9 +148,9 @@ export function terraceLayout(
     const left = at(a0 + e0, -0.3, 0, i);
     const right = at(a1 + e1, -0.3, 0, i);
     const under = stack && i < n - 1 ? TOP[i + 1]! + (deep[i + 1]! + 0.3) * V[1] : H;
-    face([left, right, [right[0], under], [left[0], under]], "surface-sunken");
+    earth([left, right, [right[0], under], [left[0], under]], "surface-sunken");
     if (!stack && i < n - 1) {
-      face(
+      earth(
         [at(a1, -0.3, 0, i), at(a1, far, 0, i), at(a1, far, -dz, i), at(a1, -0.3, -dz, i)],
         "line-strong",
       );
@@ -339,6 +343,7 @@ export function terraceLayout(
     height: Math.round(H),
     stack,
     unit,
+    ground,
     ops,
     edges,
     blocks,

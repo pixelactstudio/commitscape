@@ -91,6 +91,7 @@ test("branches all alike get different places", () => {
   const same = Array.from({ length: 40 }, (_, i) => branch(`b${i}`, 5, 20, "flight"));
   const { pieces } = driftLayout(same, { width: 1200, height: 460 });
   expect(new Set(pieces.map((p) => `${Math.round(p.x)}:${Math.round(p.y)}`)).size).toBe(40);
+  expect(Math.max(...pieces.map((p) => p.x))).toBeLessThan(660);
 });
 
 test("thousands keep their pieces and name only the largest", () => {

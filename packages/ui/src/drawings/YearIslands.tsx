@@ -32,7 +32,7 @@ export function YearIslands(props: YearIslandsProps) {
       height={height}
       label={label}
       still={props.still}
-      layout={{ turn: 0.6, gap: 3.5, tallest }}
+      layout={{ turn: 0.6, gap: 4.2, tallest }}
       top={names ? 36 : 4}
       bottom={names ? 22 : 4}
       rise={few || islands.length > 8 ? 34 : 58}
