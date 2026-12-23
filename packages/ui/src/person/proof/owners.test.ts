@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import { groupByOwner, isOff, offAfter, type RepositoryRow } from "./owners";
+import { findIn, groupByOwner, isOff, offAfter, type RepositoryRow } from "./owners";
 
 const row = (repo: string, count: number, on = true, priv = false): RepositoryRow => ({
   repo,
@@ -85,5 +85,27 @@ describe("what is left off", () => {
 
   test("nothing off is an empty list", () => {
     expect(offAfter(new Set(["zed/one"]), all, ["zed/one"], true)).toEqual([]);
+  });
+});
+
+describe("finding a repository among the owners", () => {
+  const groups = groupByOwner([
+    row("acme/rocket", 40),
+    row("acme/anvil", 12, false),
+    row("zed/rocket-two", 3, true, true),
+    row("zed/one", 90, true, true),
+  ]);
+
+  test("keeps only the owners with a match, and counts, boxes and lock as of the matches alone", () => {
+    const found = findIn(groups, " Rocket ");
+    expect(found.map((g) => [g.owner, g.repositories.length, g.count, g.on, g.private])).toEqual([
+      ["acme", 1, 40, 1, false],
+      ["zed", 1, 3, 1, true],
+    ]);
+  });
+
+  test("keeps everything for nothing, and nothing for no match", () => {
+    expect(findIn(groups, "  ")).toHaveLength(2);
+    expect(findIn(groups, "nothing like it")).toEqual([]);
   });
 });

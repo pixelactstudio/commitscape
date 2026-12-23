@@ -2,7 +2,14 @@ import { useState } from "react";
 import { ChevronRight, Lock01 } from "@untitledui/icons";
 import { Checkbox, cx, SearchField } from "../../ds";
 import { num } from "../../drawings/format";
-import { FIND_FROM, groupByOwner, OPEN_FROM, type OwnerGroup, type RepositoryRow } from "./owners";
+import {
+  FIND_FROM,
+  findIn,
+  groupByOwner,
+  OPEN_FROM,
+  type OwnerGroup,
+  type RepositoryRow,
+} from "./owners";
 
 export type ProofOwnersProps = {
   repositories: readonly RepositoryRow[];
@@ -115,11 +122,7 @@ export function ProofOwners({ repositories, onRepositories }: ProofOwnersProps) 
   const [find, setFind] = useState("");
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
   const wanted = find.trim().toLowerCase();
-  const groups = groupByOwner(repositories).flatMap((g): OwnerGroup[] => {
-    if (!wanted) return [g];
-    const held = g.repositories.filter((r) => r.repo.toLowerCase().includes(wanted));
-    return held.length > 0 ? [{ ...g, repositories: held }] : [];
-  });
+  const groups = findIn(groupByOwner(repositories), wanted);
   const many = repositories.length > FIND_FROM;
   return (
     <div className="flex flex-col gap-2">

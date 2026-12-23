@@ -81,3 +81,22 @@ export function offAfter(
     out.length > 1 && out.length === total ? [`${owner}${WHOLE}`] : out,
   );
 }
+
+/** The groups with only the repositories whose name holds what is wanted, their count, boxes and lock as of those alone. */
+export function findIn(groups: readonly OwnerGroup[], wanted: string): OwnerGroup[] {
+  const text = wanted.trim().toLowerCase();
+  if (!text) return [...groups];
+  return groups.flatMap((g) => {
+    const held = g.repositories.filter((r) => r.repo.toLowerCase().includes(text));
+    if (held.length === 0) return [];
+    return [
+      {
+        ...g,
+        repositories: held,
+        count: held.reduce((n, r) => n + r.count, 0),
+        on: held.filter((r) => r.on).length,
+        private: held.every((r) => r.private),
+      },
+    ];
+  });
+}
