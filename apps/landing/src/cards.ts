@@ -15,6 +15,7 @@ import { LINES, WEEKS } from "./page/atlas";
 
 const TODAY = Math.floor(END / DAY);
 const YEARS = [2020, 2021, 2022, 2023, 2024, 2025, 2026];
+const COMMITS_BY_HEAT = [0, 2, 5, 15, 30];
 
 const person: PersonCardData = {
   person: { login: "mayachen", name: "Maya Chen" },
@@ -41,7 +42,7 @@ const land: CardData["land"] = {
   files: FILES.map((f, i) => ({
     path: `${f.folder}/${f.part}/${f.name ?? i}`,
     lines: f.lines,
-    commits: f.commits ?? f.weight,
+    commits: f.commits ?? COMMITS_BY_HEAT[f.heat]!,
   })),
   rest: [],
   lines: LINES,
