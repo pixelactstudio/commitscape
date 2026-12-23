@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
 import type { MyCopy, PrivateShow } from "@commitscape/data";
 import { Choice } from "../ds/Choice";
+import { cx, ringInside } from "../ds/cx";
 import { Switch } from "../ds/Switch";
 import { Allowance, type AllowanceProps } from "../ds/frame/Allowance";
+import { A } from "../kit/A";
 import type { Mode } from "../mode";
 import {
   SettingsAction,
@@ -250,7 +252,17 @@ export function SettingsScreen({
       >
         <SettingsLine
           title="What waits for you"
-          note="Review requests, vulnerable dependencies and files nobody looks after."
+          note={
+            <>
+              Review requests, vulnerable dependencies and files nobody looks after.{" "}
+              <A
+                href="/monday"
+                className={cx("rounded-sm text-primary underline underline-offset-4", ringInside)}
+              >
+                See this Monday
+              </A>
+            </>
+          }
           saved={saved === "digest"}
         >
           {mail.email ? (
