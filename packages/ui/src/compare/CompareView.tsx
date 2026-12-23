@@ -676,7 +676,7 @@ function InWords({ sides, at, other }: { sides: Side[]; at: number; other: numbe
                 key={s.id}
                 scope="col"
                 className={cx(
-                  "truncate text-left type-body-14-medium text-primary",
+                  "text-left type-body-14-medium wrap-anywhere text-primary",
                   two && i === 0 && "w-[calc((100%-262px)/2)]",
                 )}
               >
@@ -847,7 +847,7 @@ function Several(props: CompareViewProps) {
         </div>
       </div>
       <ApartHeads sides={sides} onRemove={onRemove} />
-      {data.rows.length > 0 && (
+      {(data.rows.length > 0 || data.alone.length > 0) && (
         <section
           aria-labelledby="compare-apart"
           className="flex flex-col gap-5 border-b border-line-default p-6 max-sm:gap-3 max-sm:p-4"
@@ -856,7 +856,7 @@ function Several(props: CompareViewProps) {
             <PaneHeader
               lead
               id="compare-apart"
-              title={apartFinding(sides, oldBefore)}
+              title={data.rows.length ? apartFinding(sides, oldBefore) : "Nothing to measure yet"}
               note={`${base.name} is the line. Left of it is less, right is more, and every row uses the same scale of times. The furthest rows come first.`}
             />
           </div>
@@ -867,36 +867,45 @@ function Several(props: CompareViewProps) {
               {sides.length === 3 ? "three" : "four"}.
             </p>
           </div>
-          <div className="max-sm:hidden">
-            <HowFarApart
-              rows={data.rows}
-              names={names}
-              labelWidth={206}
-              valueWidth={84}
-              pad={56}
-              tickGap={66}
-              width={1150}
-              label={`How far the others are from ${base.name}`}
-            />
-          </div>
-          <div className="flex flex-col gap-2 sm:hidden">
-            <p className="flex flex-wrap gap-x-4 gap-y-1">
-              {names.slice(1).map((n, i) => (
-                <span
-                  key={n}
-                  className="inline-flex items-center gap-1 type-body-14 text-secondary"
-                >
-                  <ApartMark mark={i + 1} />
-                  {n}
-                </span>
-              ))}
+          {data.rows.length > 0 && (
+            <>
+              <div className="max-sm:hidden">
+                <HowFarApart
+                  rows={data.rows}
+                  names={names}
+                  labelWidth={206}
+                  valueWidth={84}
+                  pad={56}
+                  tickGap={66}
+                  width={1150}
+                  label={`How far the others are from ${base.name}`}
+                />
+              </div>
+              <div className="flex flex-col gap-2 sm:hidden">
+                <p className="flex flex-wrap gap-x-4 gap-y-1">
+                  {names.slice(1).map((n, i) => (
+                    <span
+                      key={n}
+                      className="inline-flex items-center gap-1 type-body-14 text-secondary"
+                    >
+                      <ApartMark mark={i + 1} />
+                      {n}
+                    </span>
+                  ))}
+                </p>
+                <ApartTracks rows={data.rows} names={names} chosen={beside} />
+              </div>
+            </>
+          )}
+          {data.alone.length > 0 && (
+            <p className="type-small-13 text-tertiary max-sm:type-body-14">
+              Only {base.name}’s are read so far: {data.alone.join(", ")}.
             </p>
-            <ApartTracks rows={data.rows} names={names} chosen={beside} />
-          </div>
+          )}
           {data.outside.length > 0 && (
             <ul className="flex flex-col gap-1">
               {data.outside.map((o) => (
-                <li key={o.name} className="type-small-13 text-tertiary">
+                <li key={o.name} className="type-small-13 text-tertiary max-sm:type-body-14">
                   {o.name}, not measured from {base.name}: {o.words}
                 </li>
               ))}

@@ -328,16 +328,20 @@ export type ApartData = {
   rows: { id: string; name: string; what: string; values: (number | null)[]; words: string[] }[];
   /** Numbers that cannot be measured from the first repository, told in words. */
   outside: { name: string; words: string }[];
+  /** The first repository's numbers that no other has one to stand against yet. */
+  alone: string[];
 };
 
 /** The numbers measured from the first repository, which is the line down the page. */
 export function apartData(sides: Side[], oldBefore: number): ApartData {
-  const out: ApartData = { rows: [], outside: [] };
+  const out: ApartData = { rows: [], outside: [], alone: [] };
   for (const m of measures(oldBefore)) {
     if (!sides.some((s) => s.numbers[m.key] !== null)) continue;
     const values = sides.map((s) => s.numbers[m.key]);
     const words = sides.map((s) => valueWords(s, m).text);
-    if (values[0]) out.rows.push({ id: m.key, name: m.name, what: m.note, values, words });
+    if (values[0] !== null && values.slice(1).every((v) => v === null))
+      out.alone.push(`${m.name} ${words[0]}`);
+    else if (values[0]) out.rows.push({ id: m.key, name: m.name, what: m.note, values, words });
     else
       out.outside.push({
         name: m.name,
