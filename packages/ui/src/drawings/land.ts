@@ -50,6 +50,7 @@ export type LandOptions = {
   aspect?: number;
   gap?: number;
   turn?: number;
+  tallest?: number;
 };
 
 export const HEX_DX = Math.sqrt(3);
@@ -273,13 +274,15 @@ const mean = (values: readonly number[]): number =>
 export function layoutLand(files: readonly LandFile[], options: LandOptions = {}): Land {
   const { aspect = 1.45, gap = 3, turn = 4.95 } = options;
   const per = filesPerColumn(files.length);
-  const scale = Math.min(
-    TALLEST_LINES,
-    Math.max(
-      SHORTEST_SCALE,
-      files.reduce((a, f) => (f.deleted || f.lines <= a ? a : f.lines), 0),
-    ),
-  );
+  const scale = options.tallest
+    ? Math.max(1, options.tallest)
+    : Math.min(
+        TALLEST_LINES,
+        Math.max(
+          SHORTEST_SCALE,
+          files.reduce((a, f) => (f.deleted || f.lines <= a ? a : f.lines), 0),
+        ),
+      );
   const folders = foldersOf(files, per);
   const radii = folders.map(
     (f) => Math.sqrt((roomFor(f.chunks.length) * CELL_AREA) / Math.PI) * 1.08 + gap,

@@ -11,7 +11,7 @@ export type TakenAwayProps = Pick<
   files: readonly (LandFile & { name?: string })[];
   standing: (file: number) => Standing;
   named?: number;
-  onSelect?: (files: number[]) => void;
+  onSelect?: (files: readonly number[]) => void;
 };
 
 const TONES: Record<Standing, string> = {
@@ -88,7 +88,7 @@ export function TakenAway(props: TakenAwayProps) {
           detail: `${WORDS[columnStanding(l, i, standing)]}. ${grouped(c.lines * c.files.length)} lines`,
         };
       }}
-      onSelect={onSelect && ((i) => onSelect([i]))}
+      onSelect={onSelect}
       text={
         <p>{`${grouped(goes)} lines would have no Active main owner. Every folder says how many of its lines.`}</p>
       }

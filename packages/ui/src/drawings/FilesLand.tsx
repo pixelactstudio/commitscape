@@ -43,8 +43,9 @@ export type FilesLandProps = {
   maxCell?: number;
   text?: ReactNode;
   active?: number | null;
-  onActive?: (column: number | null) => void;
-  onSelect?: (column: number) => void;
+  activeFolder?: string | null;
+  onActive?: (files: readonly number[] | null) => void;
+  onSelect?: (files: readonly number[]) => void;
   still?: boolean;
   children?: ReactNode;
 };
@@ -130,7 +131,7 @@ export function FilesLand(props: FilesLandProps) {
   const aspect = options?.aspect ?? width / Math.max(1, height - top - bottom);
   const land = useMemo(
     () => props.land ?? layoutLand(files, { ...options, aspect }),
-    [props.land, files, aspect, options?.gap, options?.turn],
+    [props.land, files, aspect, options?.gap, options?.turn, options?.tallest],
   );
   const view = fitLand(land, { width, height, top, bottom, rise, maxCell });
   const target = solidsOf(land, view, flat ? (i) => (flat(i, land) ? 0 : 1) : undefined);
@@ -142,9 +143,19 @@ export function FilesLand(props: FilesLandProps) {
   const layers = paintLand(land, solids, view, toneOf);
   const index = indexLand(land, solids);
 
+  const columnOf = useMemo(() => {
+    const out = new Map<number, number>();
+    land.columns.forEach((c, i) => c.files.forEach((f) => out.set(f, i)));
+    return out;
+  }, [land]);
   const [zoom, setZoom] = useState(still);
-  const [active, setActive] = useActive(props.active, props.onActive);
-  const here = active !== null && active >= 0 && active < land.columns.length ? active : null;
+  const { onActive } = props;
+  const [active, setActive] = useActive(
+    props.active,
+    onActive && ((f) => onActive(f === null ? null : land.columns[columnOf.get(f)!]!.files)),
+  );
+  const here = active === null ? null : (columnOf.get(active) ?? null);
+  const point = (column: number) => setActive(column < 0 ? null : land.columns[column]!.files[0]!);
 
   const limit = (k: number, x: number, y: number) => ({
     k,
@@ -165,7 +176,10 @@ export function FilesLand(props: FilesLandProps) {
       : [];
   });
   const places = placeNames(land, target, view, labelled, keep);
-  const activeIsland = here === null ? -1 : land.columns[here]!.island;
+  const activeIsland =
+    here === null
+      ? land.islands.findIndex((i) => i.name === props.activeFolder)
+      : land.columns[here]!.island;
 
   const tip =
     here === null || props.still
@@ -264,13 +278,13 @@ export function FilesLand(props: FilesLandProps) {
             (px - zoom.x) / zoom.k,
             (py - zoom.y) / zoom.k,
           );
-          setActive(found < 0 ? null : found);
+          point(found);
         }}
         onLeave={() => setActive(null)}
-        onPick={() => here !== null && onSelect?.(here)}
+        onPick={() => here !== null && onSelect?.(land.columns[here]!.files)}
         onKey={(key) => {
           if (!land.columns.length) return false;
-          setActive(here === null ? land.columns.length - 1 : stepLand(solids, here, key));
+          point(here === null ? land.columns.length - 1 : stepLand(solids, here, key));
           return true;
         }}
         onDrag={(dx, dy) => setZoom((z) => limit(z.k, z.x + dx, z.y + dy))}
