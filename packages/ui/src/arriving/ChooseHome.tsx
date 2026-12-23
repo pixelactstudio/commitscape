@@ -23,7 +23,8 @@ const weeksOf = (days: number[]) =>
 function detailOf(r: Choosable, short: boolean): string {
   if (r.commits === null || r.yourCommits === null)
     return r.state === "ready" ? "No commits in 12 months" : "Not read yet";
-  if (r.commits > 0 && r.yourCommits === r.commits)
+  if (r.commits === 0) return "No commits in 12 months";
+  if (r.yourCommits === r.commits)
     return short ? `${grouped(r.commits)} commits, only you` : "Only you";
   const words = `${grouped(r.yourCommits)} of ${grouped(r.commits)} commits`;
   return short ? words : `${words} are yours`;
@@ -72,8 +73,8 @@ function Row({
         </span>
       </span>
       <span className="flex-1 max-lg:hidden" />
-      <span className="w-75 shrink-0 max-lg:hidden" aria-hidden={!r.days}>
-        {r.days ? (
+      <span className="w-75 shrink-0 max-lg:hidden" aria-hidden={!r.days || r.commits === 0}>
+        {r.commits === 0 ? null : r.days ? (
           <SmallHill
             days={r.days}
             mine={r.yours ?? undefined}

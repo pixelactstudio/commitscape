@@ -600,7 +600,7 @@ function NotFound({ lookup, owner, repo }: { lookup: Lookup; owner: string; repo
       <PageBar
         title={address}
         actions={
-          <Button icon={SearchMd} onClick={openSearch}>
+          <Button icon={SearchMd} onClick={openSearch} className="max-sm:hidden">
             Look for another
           </Button>
         }
