@@ -8,7 +8,7 @@ import { Person } from "../ds/Person";
 import { grouped } from "../format";
 import { Bars } from "./Bars";
 import type { FileFacts, Ground, Left, Stretch } from "./engine";
-import { fullDate, splitPath } from "./words";
+import { agoWords, fullDate, splitPath } from "./words";
 
 const SECTION = "flex flex-col gap-3 border-t border-line-default px-6 pt-[18px] pb-5";
 
@@ -155,7 +155,7 @@ export function FilePanel({
   onClose: () => void;
   onOpen: (path: string) => void;
   onHistory: (path: string) => void;
-  onFile: (rank: number) => void;
+  onFile: (path: string) => void;
 }) {
   const [folder, name] = splitPath(facts.path);
   const mine = facts.mine;
@@ -185,7 +185,7 @@ export function FilePanel({
         where={folder || "/"}
         name={name}
         sentence={
-          facts.alive ? sentence : "This file was deleted. It stands as a shoal where it was."
+          facts.alive ? sentence : "This file was deleted, so it is not on the land."
         }
         onClose={onClose}
         actions={
@@ -253,22 +253,14 @@ export function FilePanel({
           <h3 className="type-heading-16 text-primary">It changes with</h3>
           <div className="flex flex-col gap-3">
             {facts.coupled.map((c) => (
-              <Share key={c.path} path={c.path} share={c.share} onOpen={() => onFile(c.rank)} />
+              <Share key={c.path} path={c.path} share={c.share} onOpen={() => onFile(c.path)} />
             ))}
-            <p className="type-small-13 text-tertiary">Of its commits. The threads on the map.</p>
+            <p className="type-small-13 text-tertiary">The share of its commits that changed the other too.</p>
           </div>
         </section>
       )}
     </div>
   );
-}
-
-function agoWords(then: number, now: number): string {
-  const days = Math.max(0, Math.round((now - then) / 86_400));
-  if (days < 2) return "a day ago";
-  if (days < 45) return `${days} days ago`;
-  if (days < 730) return `${Math.round(days / 30.44)} months ago`;
-  return `${Math.round(days / 365.25)} years ago`;
 }
 
 function FileRow({
@@ -315,7 +307,6 @@ export function PlacePanel({
   stretch,
   parentLines,
   parentName,
-  busiestPath,
   gone,
   left,
   now,
@@ -332,7 +323,6 @@ export function PlacePanel({
   stretch: Stretch;
   parentLines: number | null;
   parentName: string;
-  busiestPath: string | null;
   gone: { person: number; files: number } | null;
   left: Left | null;
   now: number;
@@ -342,7 +332,7 @@ export function PlacePanel({
   onClose: () => void;
   onOpenFolder: (path: string) => void;
   onHistory: (path: string) => void;
-  onFile: (rank: number) => void;
+  onFile: (path: string) => void;
 }) {
   const [where, name] = splitPath(path);
   const top = stretch.holders[0];
@@ -464,16 +454,16 @@ export function PlacePanel({
           {lines}
           {!shownLeft && <Fact name="Files" value={grouped(stretch.files)} />}
           {fixes && <Fact name="Fixes" value={fixes.value} detail={fixes.detail} />}
-          {!shownLeft && stretch.busiest && busiestPath && (
+          {!shownLeft && stretch.busiest && (
             <div className="flex items-start gap-3">
               <dt className="w-24 shrink-0 type-body-14 text-secondary">Busiest file</dt>
               <dd className="flex min-w-0 flex-1 flex-col">
                 <button
                   type="button"
-                  onClick={() => onFile(stretch.busiest!.rank)}
+                  onClick={() => onFile(stretch.busiest!.path)}
                   className="cursor-pointer truncate text-left type-body-14 text-primary underline decoration-line-strong underline-offset-2 outline-none hov:decoration-primary focus-visible:outline-2 focus-visible:outline-primary"
                 >
-                  {splitPath(busiestPath)[1]}
+                  {splitPath(stretch.busiest.path)[1]}
                 </button>
                 <span className="type-small-13 text-tertiary">
                   {grouped(stretch.busiest.commits)}{" "}
@@ -495,7 +485,7 @@ export function PlacePanel({
                 under={where}
                 lines={f.lines}
                 most={shownLeft.longest[0]?.lines ?? 1}
-                onOpen={() => onFile(f.rank)}
+                onOpen={() => onFile(f.path)}
               />
             ))}
           </div>

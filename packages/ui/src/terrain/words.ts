@@ -1,6 +1,6 @@
 import { DAY_SECONDS } from "@commitscape/data/universe";
 import { grouped } from "../format";
-import type { Colouring, Key } from "./paint";
+import type { Laid, Scene } from "./engine";
 
 const MONTHS = [
   "January",
@@ -17,6 +17,9 @@ const MONTHS = [
   "December",
 ];
 
+const count = (n: number, one: string, more = `${one}s`): string =>
+  `${grouped(n)} ${n === 1 ? one : more}`;
+
 /** A day as "2 April 2019". */
 export function fullDate(seconds: number): string {
   const d = new Date(seconds * 1000);
@@ -27,6 +30,16 @@ export function fullDate(seconds: number): string {
 export function shortMonth(seconds: number): string {
   const d = new Date(seconds * 1000);
   return `${MONTHS[d.getUTCMonth()]!.slice(0, 3)} ${d.getUTCFullYear()}`;
+}
+
+/** How long before a moment something was: "today", "12 days ago", "3 months ago", "2 years ago". */
+export function agoWords(then: number, now: number): string {
+  const days = Math.max(0, Math.floor((now - then) / DAY_SECONDS));
+  if (days < 1) return "today";
+  if (days < 2) return "a day ago";
+  if (days < 45) return `${days} days ago`;
+  if (days < 730) return `${Math.round(days / 30.44)} months ago`;
+  return `${Math.round(days / 365.25)} years ago`;
 }
 
 /** The time a Window spans, as it follows a count: "in 12 months", "in all of its history". */
@@ -41,57 +54,54 @@ export function spanWords(from: number, to: number, origin: number): string {
   return `in ${Math.round(days / 365.25)} years`;
 }
 
-/** The finding over the land, worked out from what it shows, with a plain fallback. */
-export function findingOf(
-  by: Colouring,
-  key: Key | null,
-  busiest: readonly string[],
-  span: string,
-): string {
-  if (by === "changes") {
-    const [a, b] = busiest;
-    if (a && b) return `${a} and ${b} change the most`;
-    if (a) return `${a} changes the most`;
-    return `Nothing changed ${span}`;
-  }
-  const rows = key?.rows ?? [];
-  if (by === "owner") {
-    const gone = rows.find((r) => r.label === "Gone")?.count ?? 0;
-    if (gone > 0)
-      return `${grouped(gone)} ${gone === 1 ? "file belongs" : "files belong"} to somebody who has gone`;
-    const quiet = rows.find((r) => r.label === "Quiet")?.count ?? 0;
-    if (quiet > 0)
-      return `${grouped(quiet)} ${quiet === 1 ? "file belongs" : "files belong"} to somebody gone quiet`;
-    return "Every file belongs to somebody who is here";
-  }
-  const total = rows.reduce((t, r) => t + r.count, 0);
-  if (total === 0) return "No files stand here";
-  if (by === "age") {
-    const old = rows.filter((r) => r.index >= 2).reduce((t, r) => t + r.count, 0);
-    const p = Math.round((old * 100) / total);
-    return p >= 50
-      ? `${p}% has not changed for over a year`
-      : `${100 - p}% changed in the last year`;
-  }
-  const top = [...rows].sort((p, q) => q.count - p.count)[0];
-  if (!top || top.label === "Others") return "Many languages, none of them most";
-  return `${Math.round((top.count * 100) / total)}% of the files are ${top.label}`;
+/** What a land holds: "11,768 files in 24 folders". */
+export function holdsWords({ level }: Laid): string {
+  const own = level.islands.filter((q) => !q.aside);
+  const folders = own.filter((q) => q.kind === "folder").length;
+  const files = own.reduce((n, q) => n + q.files, 0);
+  return folders ? `${count(files, "file")} in ${count(folders, "folder")}` : count(files, "file");
 }
 
-/** The line under the finding: what a column is and what its colour says. */
-export function legendOf(by: Colouring, per: number, phone: boolean): string {
-  if (phone) return "An island is a folder. Touch one to open it.";
-  const column = per > 1 ? `A column is ${grouped(per)} files` : "A column is a file";
-  switch (by) {
-    case "changes":
-      return `${column}: taller has more lines, a stronger colour has more commits.`;
-    case "owner":
-      return `${column}. Hollow: its main owner is Gone. Open top: Quiet.`;
-    case "age":
-      return `${column}: taller has more lines, its colour says when it last changed.`;
-    case "language":
-      return `${column}: taller has more lines, its colour is its language.`;
+function changedMost({ level }: Laid, scene: Scene, span: string): string {
+  if (scene.total === 0) return `Nothing changed ${span}`;
+  const ranked = level.islands
+    .map((q, i) => ({ q, commits: scene.islands[i]?.commits ?? 0 }))
+    .filter(({ q, commits }) => q.kind === "folder" && !q.aside && commits > 0)
+    .sort((a, b) => b.commits - a.commits);
+  const [a, b] = ranked;
+  if (!a || (ranked.length === 1 && level.islands.length === 1))
+    return `${count(scene.total, "commit")} changed these files ${span}`;
+  if (b && b.commits * 2 > a.commits) return `${a.q.name} and ${b.q.name} change the most`;
+  const share = Math.round((a.commits * 100) / scene.total);
+  return `${a.q.name} changes the most: ${share}% of the commits touch it`;
+}
+
+/** The finding over the land, worked out from what it shows, with a plain fallback. */
+export function findingOf(laid: Laid, scene: Scene, you: number, span: string): string {
+  if (scene.by === "changes") return changedMost(laid, scene, span);
+  const total = scene.rows.reduce((t, r) => t + r.count, 0);
+  if (total === 0) return "No files stand here";
+  const share = (n: number) => Math.round((n * 100) / total);
+  if (scene.by === "owner") {
+    const gone = scene.rows.find((r) => r.label === "Owner has gone")?.count ?? 0;
+    if (gone * 5 >= total) return `The main owner of ${share(gone)}% of the files has gone`;
+    const [top] = scene.rows
+      .filter((r) => r.person !== undefined && r.count > 0)
+      .sort((a, b) => b.count - a.count);
+    if (!top) return "Nobody is the main owner here";
+    return top.person === you
+      ? `You are the main owner of ${share(top.count)}% of the files`
+      : `${top.label} is the main owner of ${share(top.count)}% of the files`;
   }
+  if (scene.by === "age") {
+    const old = scene.rows.filter((r) => r.index >= 2).reduce((t, r) => t + r.count, 0);
+    return share(old) >= 50
+      ? `${share(old)}% has not changed for over a year`
+      : `${100 - share(old)}% changed in the last year`;
+  }
+  const [top] = [...scene.rows].sort((p, q) => q.count - p.count);
+  if (!top || top.label === "Others") return "Many languages, none of them most";
+  return `${share(top.count)}% of the files are ${top.label}`;
 }
 
 /** The last part of a path, and what comes before it. */

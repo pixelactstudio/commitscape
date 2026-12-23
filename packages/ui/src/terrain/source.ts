@@ -9,24 +9,30 @@ export interface TerrainSource {
 }
 
 const ANSWERS: { [K in keyof Questions]: (e: TerrainEngine, q: Questions[K]) => Answers[K] } = {
-  scene: (e, q) => e.scene(q.view, q.holders),
-  stretch: (e, q) => e.stretch(q.from, q.to, q.view),
-  busiest: (e, q) => e.busiest(q.view),
-  path: (e, q) => e.path(q.rank, q.to),
-  rank: (e, q) => e.rankOfPath(q.path),
+  lay: (e, q) => e.lay(q),
+  scene: (e, q) => e.scene(q),
+  column: (e, q) => e.column(q.id, q.rank),
+  named: (e, q) => e.named(q.id, q.limit),
+  rank: (e, q) => e.rankOfPath(q.id, q.path),
+  stretch: (e, q) => e.stretch(q.path, q.view),
   find: (e, q) => e.find(q.words),
-  file: (e, q) => e.file(q.rank, q.view, q.you),
-  left: (e, q) => e.left(q.from, q.to, q.person, q.view, q.you),
+  file: (e, q) => e.file(q.path, q.view, q.you),
+  left: (e, q) => e.left(q.path, q.person, q.view, q.you),
 };
 
-/** The questions that need the names of the files. */
-export const NAMED: ReadonlySet<keyof Questions> = new Set([
-  "path",
+const NAMED: ReadonlySet<keyof Questions> = new Set([
+  "column",
+  "named",
   "rank",
+  "stretch",
   "find",
   "file",
   "left",
 ]);
+
+/** Whether a question can only be answered with the names of the files. */
+export const needsNames = (type: keyof Questions, ask: Questions[keyof Questions]): boolean =>
+  NAMED.has(type) || ("by" in ask && ask.by === "language");
 
 /** Answers one question of the Terrain from the engine. */
 export function answer<K extends keyof Questions>(
@@ -44,8 +50,8 @@ export class LocalTerrain implements TerrainSource {
   readonly ground: Ground;
   private readonly engine: TerrainEngine;
 
-  constructor(atlas: Atlas, names: string[] | null, aspect: number) {
-    this.engine = new TerrainEngine(atlas, aspect);
+  constructor(atlas: Atlas, names: string[] | null) {
+    this.engine = new TerrainEngine(atlas);
     this.engine.names = names;
     this.ground = this.engine.ground;
   }

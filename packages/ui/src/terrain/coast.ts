@@ -9,7 +9,7 @@ export type Coast = {
   far: Uint8Array;
 };
 
-const MOST = 640;
+const MOST = 420;
 
 function along(f: Float32Array, n: number, v: Int32Array, edge: Float32Array, out: Float32Array) {
   let k = 0;

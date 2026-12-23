@@ -21,6 +21,7 @@ uniform vec3 uShade;
 uniform vec2 uHaze;
 uniform vec3 uEye;
 uniform float uSea;
+uniform float uLit;
 
 ivec2 cellOf(vec2 c) {
   int r = int(round(c.y / 1.5));
@@ -35,6 +36,11 @@ bool within(ivec2 g) {
 float heightAt(vec2 c) {
   ivec2 g = cellOf(c);
   return within(g) ? texelFetch(tHeight, g, 0).r : NONE;
+}
+
+float islandAt(vec2 c) {
+  ivec2 g = cellOf(c);
+  return within(g) ? texelFetch(tHeight, g, 0).g : -1.0;
 }
 
 vec4 colourAt(vec2 c) {
@@ -119,73 +125,97 @@ uniform mat4 viewMatrix;
 uniform float uBevel;
 uniform float uPointed;
 uniform float uChosen;
+uniform float uMove;
+uniform float uAway;
+uniform vec2 uShift;
 
 in vec3 position;
 in vec4 aCorner;
 in float aSide;
 in vec4 iCell;
+in vec4 iFrom;
 
 out vec3 vWorld;
 out float vEdge;
 out float vNear;
 out float vDrop;
+out float vHaze;
 flat out vec3 vNormal;
 flat out float vPart;
 flat out float vTop;
 flat out vec4 vColour;
-flat out float vBorder;
 flat out float vPointed;
+
+vec3 unpacked(float c) {
+  return vec3(mod(floor(c / 65536.0), 256.0), mod(floor(c / 256.0), 256.0), mod(c, 256.0)) / 255.0;
+}
 
 void main() {
   vec2 centre = iCell.xy;
   float top = heightAt(centre);
   vec4 colour = colourAt(centre);
+  float roll = fract(sin(iCell.z * 12.9898 + 4.1) * 43758.5453);
+  if (uMove < 1.0) {
+    float k = clamp(uMove * 1.4 - roll * 0.4, 0.0, 1.0);
+    k = k < 0.5 ? 4.0 * k * k * k : 1.0 - pow(2.0 - 2.0 * k, 3.0) * 0.5;
+    centre = mix(iFrom.xy, centre, k);
+    top = mix(iFrom.z, top <= NONE + 0.5 ? -1.3 : top, k);
+    if (iFrom.w >= 0.0) colour.rgb = mix(unpacked(iFrom.w), colour.rgb, k);
+  }
+  bool hidden = top <= NONE + 0.5;
+  if (uAway > 0.0) {
+    float k = clamp(uAway * 1.5 - roll * 0.5, 0.0, 1.0);
+    hidden = hidden || iFrom.w < -1.5 || k >= 1.0;
+    top = mix(top, -1.3, k * k * (3.0 - 2.0 * k));
+  }
   vec2 side = sideOf(aSide);
-  float beside = heightAt(centre + side * S3);
+  float beside = heightAt(iCell.xy + side * S3);
   float part = aCorner.z;
+  bool sand = mod(floor(colour.a * 255.0 + 0.5), 4.0) > 2.5;
+  float bevel = sand && beside > top - 0.01 ? 0.0 : uBevel;
   float y = top;
   vNear = 0.0;
   if (part < 0.5) {
     if (aCorner.w > 0.5) {
       float other = aCorner.x > 0.5 ? aSide + 1.0 : aSide - 1.0;
-      float tall = max(beside, heightAt(centre + sideOf(other) * S3));
-      vNear = clamp((tall - top) * 0.5, 0.0, 1.0);
+      float tall = max(beside, heightAt(iCell.xy + sideOf(other) * S3));
+      vNear = clamp((tall - top) * 0.5, 0.0, 1.0) * uLit;
     }
   } else if (part < 1.5) {
-    y = top - (aCorner.w > 0.5 ? uBevel : 0.0);
+    y = top - (aCorner.w > 0.5 ? bevel : 0.0);
   } else {
-    float foot = max(beside - 0.02, top < 0.0 ? top - 0.4 : -0.9);
-    y = aCorner.w > 0.5 ? min(foot, top - uBevel) : top - uBevel;
+    bool still = uMove >= 1.0 && uAway <= 0.0 && uLit > 0.99;
+    float foot = still ? max(beside - 0.02, -0.9) : -0.9;
+    y = aCorner.w > 0.5 ? min(foot, top - bevel) : top - bevel;
   }
-  vec3 world = vec3(centre.x + position.x, y, centre.y + position.z);
-  vWorld = world;
+  vec3 local = vec3(centre.x + position.x, y, centre.y + position.z);
+  vec3 world = vec3(local.x + uShift.x, y, local.z + uShift.y);
+  vWorld = local;
+  vHaze = hazeAt(world);
   vEdge = part < 0.5 ? aCorner.w : 1.0;
-  vDrop = beside;
+  vDrop = beside * uLit;
   vPart = part;
   vTop = top;
   vColour = colour;
-  vBorder = mod(floor(iCell.w / pow(2.0, aSide) + 0.001), 2.0);
   vPointed = abs(iCell.z - uPointed) < 0.5 ? 1.0 : abs(iCell.z - uChosen) < 0.5 ? 2.0 : 0.0;
   vNormal = part < 0.5 ? vec3(0.0, 1.0, 0.0) : part < 1.5 ? normalize(vec3(side.x, 1.1, side.y)) : vec3(side.x, 0.0, side.y);
-  gl_Position = top <= NONE + 0.5 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(world, 1.0);
+  gl_Position = hidden ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(world, 1.0);
 }
 `;
 
 export const LAND_FRAGMENT = `
 ${SHARED}
 uniform vec3 uInk;
-uniform float uTime;
-uniform float uRegions;
 
 in vec3 vWorld;
 in float vEdge;
 in float vNear;
 in float vDrop;
+in float vHaze;
 flat in vec3 vNormal;
 flat in float vPart;
 flat in float vTop;
 flat in vec4 vColour;
-flat in float vBorder;
 flat in float vPointed;
 
 out vec4 outColour;
@@ -194,31 +224,28 @@ void main() {
   vec3 own = vColour.rgb;
   float style = mod(floor(vColour.a * 255.0 + 0.5), 4.0);
   float glow = glowOf(vColour);
-  bool sunk = vTop < 0.0;
+  bool beach = style > 2.5;
   float facing = dot(vNormal, uSun);
-  float lit = sunk || facing <= 0.0 ? (facing <= 0.0 ? 0.0 : 1.0) : sunlight(vWorld + vNormal * 0.02);
+  float lit = facing <= 0.0 ? 0.0 : mix(1.0, sunlight(vWorld + vNormal * 0.02), uLit);
   float w = max(fwidth(vEdge) * 1.2, 0.015);
   vec3 col;
-  if (vPart < 0.5) {
+  if (vPart < 0.5 || (beach && vPart < 1.5)) {
     col = own * mix(uShade, vec3(1.0), max(lit, glow));
     col *= 1.0 - mix(0.30, 0.42, uNight) * vNear * smoothstep(0.2, 1.0, vEdge) * (1.0 - glow);
     if (style > 0.5 && style < 1.5) {
       float ring = smoothstep(0.70 - w, 0.70 + w, vEdge);
       col = mix(mix(uSheet, own, 0.14), col, ring);
-    } else if (style > 1.5) {
+    } else if (style > 1.5 && !beach) {
       float ring = smoothstep(0.58 - w, 0.58 + w, vEdge);
       col = mix(mix(uSheet, own, 0.34), col, ring);
     }
-    float seam = vBorder * uRegions * smoothstep(0.88 - w, 0.88 + w, vEdge);
-    col = mix(col, mix(uInk, uSheet, 0.25), 0.42 * seam);
-    float mark = vPointed > 0.5 ? smoothstep(0.76 - w, 0.76 + w, vEdge) : 0.0;
+    float mark = vPointed > 0.5 ? smoothstep(0.72 - w, 0.72 + w, vEdge) : 0.0;
     col = mix(col, uInk, mark);
   } else if (vPart < 1.5) {
     float sunny = max(facing, 0.0) * lit;
     vec3 base = own * mix(uShade, vec3(1.0), max(lit, glow));
     vec3 catchLight = mix(vec3(1.0), min(own * 1.4 + 0.1, vec3(1.0)), uNight);
     col = mix(base * mix(0.86, 1.0, sunny), catchLight, mix(0.5, 0.3, uNight) * smoothstep(0.2, 0.9, sunny) + glow * 0.35);
-    col = mix(col, mix(uInk, uSheet, 0.25), 0.42 * vBorder * uRegions);
     if (vPointed > 0.5) col = uInk;
   } else {
     float sunny = max(facing, 0.0) * lit;
@@ -232,8 +259,9 @@ void main() {
     col = mix(col, own * 0.92, spill);
     col = max(col, own * 0.3 * glow);
     if (style > 0.5 && style < 1.5) col = mix(uSheet, own, 0.3) * mix(0.82, 1.0, sunny);
+    if (vPointed > 0.5) col = mix(col, uInk, 0.35);
   }
-  if (vWorld.y < 0.06 && !sunk) {
+  if (vWorld.y < 0.06) {
     float wet = 1.0 - smoothstep(-0.02, 0.06, vWorld.y);
     col *= 1.0 - 0.22 * wet;
   }
@@ -241,7 +269,7 @@ void main() {
     float under = 1.0 - exp(vWorld.y * 1.6);
     col = mix(col, uShallow, under * 0.9);
   }
-  outColour = vec4(mix(col, uSheet, hazeAt(vWorld) * 0.3), 1.0);
+  outColour = vec4(mix(col, uSheet, vHaze * 0.3), 1.0);
 }
 `;
 
@@ -262,8 +290,13 @@ void main() {
 export const WATER_FRAGMENT = `
 ${SHARED}
 uniform sampler2D tCoast;
+uniform sampler2D tCoastWas;
 uniform vec4 uCoast;
+uniform vec4 uCoastWas;
+uniform float uCoastMix;
 uniform float uCoastReach;
+uniform float uHot;
+uniform vec3 uInk;
 uniform float uTime;
 uniform vec3 uSpark;
 uniform vec3 uContour;
@@ -290,14 +323,26 @@ vec3 swell(vec2 p) {
   return vec3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, du * (vec2(b, c) - a + k * u.yx));
 }
 
-float shore(vec2 p) {
+float shore(vec2 p, out float hot) {
   vec2 c = centreOf(p);
   float near = 9.0;
+  hot = 0.0;
   for (int k = 0; k < 6; k++) {
     vec2 s = sideOf(float(k));
-    if (heightAt(c + s * S3) > 0.0) near = min(near, APOTHEM - dot(p - c, s));
+    if (heightAt(c + s * S3) <= 0.0) continue;
+    float far = APOTHEM - dot(p - c, s);
+    if (far < near) {
+      near = far;
+      hot = abs(islandAt(c + s * S3) - uHot) < 0.5 ? 1.0 : 0.0;
+    }
   }
   return near;
+}
+
+float offAt(sampler2D map, vec4 box, vec2 p) {
+  vec2 st = (p - box.xy) / box.zw;
+  bool inside = all(greaterThan(st, vec2(0.0))) && all(lessThan(st, vec2(1.0)));
+  return inside ? texture(map, st).r * uCoastReach : uCoastReach;
 }
 
 vec4 mirrored(vec3 p, vec3 look) {
@@ -329,9 +374,8 @@ void main() {
   vec2 p = vWorld.xz;
   vec3 view = normalize(vWorld - uEye);
   float foot = fwidth(p.x) + fwidth(p.y);
-  vec2 st = (p - uCoast.xy) / uCoast.zw;
-  bool inside = all(greaterThan(st, vec2(0.0))) && all(lessThan(st, vec2(1.0)));
-  float off = inside ? texture(tCoast, st).r * uCoastReach : uCoastReach;
+  float off = offAt(tCoast, uCoast, p);
+  if (uCoastMix < 1.0) off = mix(offAt(tCoastWas, uCoastWas, p), off, uCoastMix);
   float k = clamp(off / uCoastReach, 0.0, 1.0);
   bool near = k < 0.98;
 
@@ -344,8 +388,6 @@ void main() {
 
   vec3 col = mix(uShallow, uDeep, smoothstep(0.02, 0.16, k));
   float alpha = mix(0.5, 1.0, smoothstep(0.0, 0.1, k));
-  float under = heightAt(centreOf(p));
-  if (under > NONE + 0.5 && under < 0.0) alpha = min(alpha, 0.72);
 
   float lw = max(foot * 0.6, 0.025);
   float lines = 0.0;
@@ -356,7 +398,7 @@ void main() {
 
   col += (normal.x * 0.5 - normal.z * 0.3) * mix(0.07, 0.04, uNight);
 
-  float lit = near ? sunlight(vec3(p.x, 0.002, p.y)) : 1.0;
+  float lit = near && uLit > 0.0 ? mix(1.0, sunlight(vec3(p.x, 0.002, p.y)), uLit) : 1.0;
   float dark = (1.0 - lit) * mix(0.2, 0.42, uNight);
   col *= 1.0 - dark;
   alpha = max(alpha, dark);
@@ -364,16 +406,18 @@ void main() {
   float grazing = pow(1.0 - max(-view.y, 0.0), 3.0);
   vec3 bounce = reflect(view, normal);
   bounce.y = max(bounce.y, 0.05);
-  vec4 seen = near ? mirrored(vec3(p.x, 0.0, p.y), bounce) : vec4(0.0);
-  float gleam = clamp(seen.a * mix(mix(0.22, 0.5, grazing), mix(0.35, 0.7, grazing), uNight), 0.0, 0.9);
+  vec4 seen = near && uLit > 0.0 ? mirrored(vec3(p.x, 0.0, p.y), bounce) : vec4(0.0);
+  float gleam = clamp(seen.a * mix(mix(0.22, 0.5, grazing), mix(0.35, 0.7, grazing), uNight), 0.0, 0.9) * uLit;
   col = mix(col, seen.rgb, gleam);
   alpha = max(alpha, gleam);
 
-  float coast = shore(p);
+  float hot;
+  float coast = shore(p, hot);
   float fw = max(foot * 0.7, 0.03);
-  float edge = 1.0 - smoothstep(0.06, 0.06 + fw * 1.8, coast);
+  float edge = (1.0 - smoothstep(0.06, 0.06 + fw * 1.8, coast)) * uLit;
   col = mix(col, mix(vec3(1.0), uShallow * 1.9 + 0.04, uNight), edge * mix(0.75, 0.45, uNight));
-  float rim = (1.0 - smoothstep(0.0, 0.55, coast)) * (1.0 - edge);
+  float line = hot * uLit * (1.0 - smoothstep(0.0, foot * 0.8, coast - max(0.16, foot * 1.5)));
+  float rim = (1.0 - smoothstep(0.0, 0.55, coast)) * (1.0 - edge) * uLit;
   col *= 1.0 - rim * mix(0.06, 0.12, uNight);
   alpha = max(alpha, edge);
 
@@ -383,6 +427,8 @@ void main() {
   float glint = shine * mix(0.2, 1.0, twinkle * fine) * mix(0.7, 0.5, uNight) * (1.0 - smoothstep(0.4, 1.0, k));
   col = mix(col, uSpark, clamp(glint, 0.0, 0.8));
   alpha = max(alpha, clamp(glint, 0.0, 1.0));
+  col = mix(col, uInk, line);
+  alpha = max(alpha, line);
 
   float haze = max(hazeAt(vWorld), 1.0 - uSea);
   outColour = vec4(mix(col, uSheet, haze), max(alpha, haze));

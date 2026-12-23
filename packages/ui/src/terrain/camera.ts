@@ -252,6 +252,14 @@ export class Traveller {
     this.cam = this.goal = this.keep(c);
   }
 
+  /** Moves everything it knows over the ground, so that the same view stands when the ground is numbered from another place. */
+  shift(dx: number, dz: number): void {
+    const moved = (c: Cam): Cam => ({ ...c, x: c.x + dx, z: c.z + dz });
+    this.cam = moved(this.cam);
+    this.goal = moved(this.goal);
+    if (this.flight) this.flight = { ...this.flight, from: moved(this.flight.from), to: moved(this.flight.to) };
+  }
+
   ease(c: Cam): void {
     if (this.calm) return this.put(c);
     this.flight = null;

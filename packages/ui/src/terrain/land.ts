@@ -2,28 +2,26 @@ import {
   Color,
   DataTexture,
   FloatType,
-  Frustum,
   GLSL3,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   LinearSRGBColorSpace,
   LinearFilter,
-  Matrix4,
   Mesh,
   NearestFilter,
+  PerspectiveCamera,
   PlaneGeometry,
   RawShaderMaterial,
   RedFormat,
+  RGFormat,
   RGBAFormat,
   Scene,
-  Sphere,
   UnsignedByteType,
   Vector2,
   Vector3,
   Vector4,
   type BufferGeometry,
   type IUniform,
-  type PerspectiveCamera,
   type WebGLRenderer,
 } from "three";
 import {
@@ -32,32 +30,19 @@ import {
   frameOf,
   groundAt,
   kept,
-  lens,
   panned,
   projector,
   rayAt,
   REST,
-  STILL_FOV,
-  stillCam,
   Traveller,
   zoomed,
   type Bounds,
   type Cam,
   type Insets,
   type Project,
-  type StillView,
 } from "./camera";
 import { coastOf } from "./coast";
-import {
-  bordersOf,
-  clearBetween,
-  EMPTY,
-  gridOf,
-  hitOf,
-  rankAtCentre,
-  type Grid,
-  type Vec3,
-} from "./grid";
+import { EMPTY, gridOf, hitOf, type Grid, type Vec3 } from "./grid";
 import type { Look } from "./look";
 import { BEVEL, prism } from "./prism";
 import {
@@ -68,30 +53,38 @@ import {
   WATER_VERTEX,
 } from "./shaders";
 
+/** Where the columns of a land stand and which island each belongs to, one island after another, and the cells of the beach around and between them. */
 export type Place = {
   count: number;
   x: Float32Array;
   z: Float32Array;
-  region: Int32Array;
+  island: Int32Array;
+  ground: { x: Float32Array; z: Float32Array; island: Int32Array };
+  islands: readonly { hull: readonly (readonly [number, number])[] }[];
+  bounds: Bounds;
 };
 
-/** What every file shows: its height over the water (under 0 it lies in it, `EMPTY` it is not there) and its colour, the fourth part how it is drawn: 0 filled, 1 hollow, 2 open at the top. */
-export type Shown = { height: Float32Array; colour: Uint8Array };
+/** What every column shows: its height over the water (`EMPTY`: it is not there) and its colour, the fourth part how it is drawn: 0 filled, 1 hollow, 2 open at the top; and which islands are there. */
+export type Shown = { height: Float32Array; colour: Uint8Array; there: Uint8Array };
+
+/** How a land comes from the one before it: for each column the old one it was part of, or -1 when it rises from the water, and how far the ground was numbered anew. */
+export type Moves = { from: Int32Array; offset: readonly [number, number] };
 
 export type Quality = 0 | 1 | 2;
 
-/** One drawn frame as those who write over it need it: where points are, what lies under a pixel, whether the top of a file can be seen and how bright it is. */
+/** One drawn frame as those who write over it need it: where points are, and what is under the pointer. */
 export type Drawn = {
   at: Project;
-  pointed: number;
   cam: Cam;
   width: number;
   height: number;
+  resting: boolean;
   heightOf: (rank: number) => number;
-  hit: (px: number, py: number) => number;
-  sees: (rank: number) => boolean;
-  shadeOf: (rank: number) => number;
+  standing: (island: number) => boolean;
 };
+
+/** What lies under a pixel: a column (or -1), and the island it or the beach belongs to (or -1 for the water). */
+export type Under = { rank: number; island: number };
 
 export type LandHooks = {
   wake: () => void;
@@ -99,95 +92,72 @@ export type LandHooks = {
   ratio: (r: number) => void;
 };
 
-const CHUNK = 3000;
 const SUN: Vec3 = [-0.7, 0.66, 0.24];
-const DETAIL_PIXELS = 7;
 const TIERS: Record<Quality, { sun: number; mirror: number; ratio: number }> = {
-  2: { sun: 11, mirror: 9, ratio: 2 },
-  1: { sun: 8, mirror: 6, ratio: 1.5 },
-  0: { sun: 4, mirror: 0, ratio: 1 },
+  2: { sun: 11, mirror: 8, ratio: 2 },
+  1: { sun: 8, mirror: 5, ratio: 1.5 },
+  0: { sun: 5, mirror: 0, ratio: 1 },
 };
-const RESTLESS_SECONDS = 24;
+export const BEACH = 0.32;
+const SAND = 3;
+const SUNK = -1.3;
 const COAST_REACH = 14;
-const SAMPLES = 1500;
-const VISIT_ROOM = 1.12;
-const CALM_FRAME = 1 / 24;
+const RESTS_AFTER = 7;
+const CALMS_IN = 1.6;
+const CALM_FRAME = 1 / 30;
+const DIM = 0.13;
+const OPEN = 0.95;
+const TALL = 5;
+const COLUMN_AT_MOST = 27;
+const SOUTH = 2.6;
 
 type Uniforms = Record<string, IUniform>;
 
-type Chunk = { near: Mesh; wide: Mesh; sphere: Sphere };
+const packed = (c: Uint8Array, i: number): number =>
+  (c[i * 4] as number) * 65536 + (c[i * 4 + 1] as number) * 256 + (c[i * 4 + 2] as number);
 
-/** The land in three dimensions: two small tables on the graphics card, one of heights and one of colours, are all that changes, and light, shadow and mirror images are read from them. Draws only when something moved. */
-export class Land {
+type Coastline = { map: DataTexture; box: Vector4 };
+
+/** One land on the graphics card: two small tables, one of heights and one of colours, that light, shadow and mirror images are read from, and one instanced column. */
+class Field {
+  readonly place: Place;
   readonly grid: Grid;
-  readonly travel: Traveller;
-  readonly bounds: Bounds;
-  readonly stats = { frames: 0, calls: 0, triangles: 0, milliseconds: 0 };
-  private readonly gl: WebGLRenderer;
-  private readonly camera: PerspectiveCamera;
-  private readonly hooks: LandHooks;
-  private readonly place: Place;
-  private readonly scene = new Scene();
-  private readonly chunks: Chunk[] = [];
-  private readonly materials: RawShaderMaterial[];
-  private readonly uniforms: Uniforms;
-  private readonly height: DataTexture;
-  private readonly colour: DataTexture;
-  private readonly coast: DataTexture;
-  private readonly geometries: BufferGeometry[] = [];
-  private readonly now: Float32Array;
-  private from: Shown | null = null;
-  private to: Shown | null = null;
-  private mix = 1;
-  private seconds = 0;
-  private tallest = 1;
-  private width = 1;
-  private tall = 1;
-  private inset: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
-  private rest: Cam;
-  private still: Cam | null = null;
-  private lastTouched = -1e9;
-  private lastDrawn = 0;
-  private dirty = true;
-  private quality: Quality = 2;
-  private slow = 0;
-  private readonly clear = new Color();
-  private readonly frustum = new Frustum();
-  private readonly seen = new Matrix4();
-  private sample: Float32Array;
+  readonly now: Float32Array;
+  readonly mesh: Mesh<InstancedBufferGeometry, RawShaderMaterial>;
+  readonly uniforms: Uniforms;
+  readonly sample: Float32Array;
+  readonly from: InstancedBufferAttribute;
+  readonly height: DataTexture;
+  readonly colour: DataTexture;
+  readonly x: Float32Array;
+  readonly z: Float32Array;
+  readonly island: Int32Array;
+  tallest = 1;
+  was: Shown | null = null;
+  to: Shown | null = null;
+  coast: Coastline | null = null;
   private shored = "";
-  private framed = "";
-  private visited: { points: ArrayLike<number>; least: number; aim: Cam } | null = null;
 
-  constructor(o: {
-    gl: WebGLRenderer;
-    camera: PerspectiveCamera;
-    place: Place;
-    hooks: LandHooks;
-    calm: boolean;
-    quality?: Quality;
-  }) {
-    this.gl = o.gl;
-    this.gl.outputColorSpace = LinearSRGBColorSpace;
-    this.camera = o.camera;
-    this.hooks = o.hooks;
-    this.place = o.place;
-    const { x, z, count, region } = o.place;
-    const g = (this.grid = gridOf(x, z));
-    this.now = new Float32Array(count).fill(EMPTY);
-    this.bounds = {
-      minX: x.reduce((a, b) => Math.min(a, b), Infinity),
-      maxX: x.reduce((a, b) => Math.max(a, b), -Infinity),
-      minZ: z.reduce((a, b) => Math.min(a, b), Infinity),
-      maxZ: z.reduce((a, b) => Math.max(a, b), -Infinity),
-    };
-    this.sample = sampleOf(x, z, () => true);
-
+  constructor(place: Place, base: BufferGeometry, material: RawShaderMaterial, shared: Uniforms) {
+    this.place = place;
+    const { count, ground } = place;
+    const n = count + ground.x.length;
+    this.x = new Float32Array(n);
+    this.z = new Float32Array(n);
+    this.island = new Int32Array(n);
+    this.x.set(place.x);
+    this.x.set(ground.x, count);
+    this.z.set(place.z);
+    this.z.set(ground.z, count);
+    this.island.set(place.island);
+    this.island.set(ground.island, count);
+    const g = (this.grid = gridOf(this.x, this.z));
+    this.now = new Float32Array(n).fill(EMPTY);
     this.height = new DataTexture(
-      new Float32Array(g.cols * g.rows).fill(EMPTY),
+      new Float32Array(g.cols * g.rows * 2).fill(EMPTY),
       g.cols,
       g.rows,
-      RedFormat,
+      RGFormat,
       FloatType,
     );
     this.colour = new DataTexture(
@@ -197,26 +167,157 @@ export class Land {
       RGBAFormat,
       UnsignedByteType,
     );
-    const c = coastOf(x, z, COAST_REACH);
-    this.coast = new DataTexture(c.far, c.cols, c.rows, RedFormat, UnsignedByteType);
     for (const t of [this.height, this.colour]) {
       t.minFilter = t.magFilter = NearestFilter;
       t.unpackAlignment = 1;
       t.needsUpdate = true;
     }
-    this.coast.minFilter = this.coast.magFilter = LinearFilter;
-    this.coast.unpackAlignment = 1;
-    this.coast.needsUpdate = true;
-
     this.uniforms = {
+      ...shared,
       tHeight: { value: this.height },
       tColour: { value: this.colour },
-      tCoast: { value: this.coast },
       uGridMin: { value: new Vector2(g.col, g.row) },
       uGridSize: { value: new Vector2(g.cols, g.rows) },
-      uCoast: { value: new Vector4(c.x, c.z, c.width, c.depth) },
-      uCoastReach: { value: c.reach },
       uTallest: { value: 1 },
+      uMove: { value: 1 },
+      uAway: { value: 0 },
+      uShift: { value: new Vector2() },
+    };
+    const own = material.clone();
+    own.uniforms = this.uniforms;
+    const geometry = new InstancedBufferGeometry();
+    for (const name of Object.keys(base.attributes))
+      geometry.setAttribute(name, base.getAttribute(name));
+    const cells = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++)
+      cells.set([this.x[i] as number, this.z[i] as number, i, this.island[i] as number], i * 4);
+    geometry.setAttribute("iCell", new InstancedBufferAttribute(cells, 4));
+    this.from = new InstancedBufferAttribute(new Float32Array(n * 4), 4);
+    geometry.setAttribute("iFrom", this.from);
+    geometry.instanceCount = n;
+    this.mesh = new Mesh(geometry, own);
+    this.mesh.frustumCulled = false;
+    const outer = place.islands.flatMap((i) => i.hull.flatMap((p) => [p[0], p[1]]));
+    this.sample = Float32Array.from(outer.length ? outer : [0, 0]);
+  }
+
+  /** Puts what is shown on the card, `k` of the way from what was. */
+  write(k: number, sand: readonly number[]): void {
+    const { to, was, grid, place } = this;
+    if (!to) return;
+    const heights = this.height.image.data as Float32Array;
+    const colours = this.colour.image.data as Uint8Array;
+    const between = was !== null && k < 1;
+    for (let i = 0; i < this.now.length; i++) {
+      const cell = grid.cellOf[i] as number;
+      const beach = i >= place.count;
+      const at = this.island[i] as number;
+      let h = beach ? (to.there[at] ? BEACH : EMPTY) : (to.height[i] as number);
+      if (between) {
+        const old = beach ? (was.there[at] ? BEACH : EMPTY) : (was.height[i] as number);
+        if (old !== h) {
+          const a = old <= EMPTY ? SUNK : old;
+          h = a + ((h <= EMPTY ? SUNK : h) - a) * k;
+        }
+      }
+      this.now[i] = h;
+      heights[cell * 2] = h;
+      heights[cell * 2 + 1] = at;
+      if (beach) {
+        for (let p = 0; p < 3; p++) colours[cell * 4 + p] = (sand[p] as number) * 255;
+        colours[cell * 4 + 3] = SAND;
+        continue;
+      }
+      for (let p = 0; p < 4; p++) {
+        const b = to.colour[i * 4 + p] as number;
+        const a = between && p < 3 ? (was.colour[i * 4 + p] as number) : b;
+        colours[cell * 4 + p] = a + (b - a) * k;
+      }
+    }
+    this.height.needsUpdate = true;
+    this.colour.needsUpdate = true;
+    (this.uniforms.uTallest as IUniform<number>).value = this.tallest;
+  }
+
+  current(): Shown | null {
+    if (!this.to) return null;
+    const n = this.place.count;
+    const colour = new Uint8Array(n * 4);
+    const cells = this.colour.image.data as Uint8Array;
+    for (let i = 0; i < n; i++) {
+      const cell = (this.grid.cellOf[i] as number) * 4;
+      for (let p = 0; p < 4; p++) colour[i * 4 + p] = cells[cell + p] as number;
+    }
+    return { height: this.now.slice(0, n), colour, there: this.to.there };
+  }
+
+  /** The coast of the islands that are there; the same one while they are the same. */
+  coastline(there: Uint8Array): Coastline {
+    const key = there.join("");
+    if (this.coast && key === this.shored) return this.coast;
+    this.shored = key;
+    const c = coastOf(this.x, this.z, COAST_REACH, (i) => there[this.island[i] as number] === 1);
+    const map = new DataTexture(c.far, c.cols, c.rows, RedFormat, UnsignedByteType);
+    map.minFilter = map.magFilter = LinearFilter;
+    map.unpackAlignment = 1;
+    map.needsUpdate = true;
+    this.coast = { map, box: new Vector4(c.x, c.z, c.width, c.depth) };
+    return this.coast;
+  }
+
+  dispose(): void {
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+    this.height.dispose();
+    this.colour.dispose();
+  }
+}
+
+type Waiting = { place: Place; shown: Shown; moves: Moves };
+
+/** A land in three dimensions on the water. It draws only while something moves, keeps its canvas through every change, and turns one land into another by letting its columns travel. */
+export class Land {
+  readonly travel: Traveller;
+  readonly stats = { frames: 0, calls: 0, triangles: 0, milliseconds: 0 };
+  private readonly gl: WebGLRenderer;
+  private readonly camera = new PerspectiveCamera();
+  private readonly hooks: LandHooks;
+  private readonly scene = new Scene();
+  private readonly shared: Uniforms;
+  private readonly sea: Uniforms;
+  private readonly materials: RawShaderMaterial[];
+  private readonly geometries: BufferGeometry[];
+  private readonly none = new DataTexture(new Uint8Array([255]), 1, 1, RedFormat, UnsignedByteType);
+  private readonly clear = new Color();
+  private sand: readonly number[] = [1, 1, 1];
+  private field: Field | null = null;
+  private leaving: Field | null = null;
+  private waiting: Waiting | null = null;
+  private lit = 1;
+  private mix = 1;
+  private seconds = 0;
+  private even = false;
+  private move = 1;
+  private coastMix = 1;
+  private coastSeconds = 0.4;
+  private width = 1;
+  private tall = 1;
+  private inset: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+  private rest: Cam = { x: 0, y: 0, z: 0, dist: 100, az: 0, el: REST, fov: FOV };
+  private lastTouched = -1e9;
+  private lastDrawn = 0;
+  private flow = 0;
+  private clock = 0;
+  private dirty = true;
+  private quality: Quality = 2;
+  private slow = 0;
+
+  constructor(o: { gl: WebGLRenderer; hooks: LandHooks; calm: boolean; quality?: Quality }) {
+    this.gl = o.gl;
+    this.gl.outputColorSpace = LinearSRGBColorSpace;
+    this.hooks = o.hooks;
+    this.none.needsUpdate = true;
+    this.shared = {
       uSun: { value: new Vector3(...SUN).normalize() },
       uNight: { value: 0 },
       uSheet: { value: new Vector3(1, 1, 1) },
@@ -231,77 +332,46 @@ export class Land {
       uEye: { value: new Vector3() },
       uTime: { value: 0 },
       uBevel: { value: BEVEL },
-      uRegions: { value: 0 },
       uPointed: { value: -1 },
       uChosen: { value: -1 },
+      uHot: { value: -1 },
+      uLit: { value: 1 },
       uReach: { value: new Vector4(0, 0, 1000, 0) },
+      uCoastReach: { value: COAST_REACH },
+      uCoastMix: { value: 1 },
     };
-    const land = new RawShaderMaterial({
-      glslVersion: GLSL3,
-      vertexShader: LAND_VERTEX,
-      fragmentShader: LAND_FRAGMENT,
-      uniforms: this.uniforms,
-    });
-    const water = new RawShaderMaterial({
-      glslVersion: GLSL3,
-      vertexShader: WATER_VERTEX,
-      fragmentShader: WATER_FRAGMENT,
-      uniforms: this.uniforms,
+    const blank = new DataTexture(new Float32Array([EMPTY, -1]), 1, 1, RGFormat, FloatType);
+    blank.needsUpdate = true;
+    this.sea = {
+      ...this.shared,
+      tHeight: { value: blank },
+      tColour: { value: this.none },
+      uGridMin: { value: new Vector2() },
+      uGridSize: { value: new Vector2(1, 1) },
+      uTallest: { value: 1 },
+      tCoast: { value: this.none },
+      tCoastWas: { value: this.none },
+      uCoast: { value: new Vector4(0, 0, 1, 1) },
+      uCoastWas: { value: new Vector4(0, 0, 1, 1) },
+    };
+    const of = (vertexShader: string, fragmentShader: string, uniforms: Uniforms, more = {}) =>
+      new RawShaderMaterial({
+        glslVersion: GLSL3,
+        vertexShader,
+        fragmentShader,
+        uniforms,
+        ...more,
+      });
+    const land = of(LAND_VERTEX, LAND_FRAGMENT, this.shared);
+    const water = of(WATER_VERTEX, WATER_FRAGMENT, this.sea, {
       transparent: true,
       depthWrite: false,
       defines: { LEVEL: "0.0" },
     });
-    const floor = new RawShaderMaterial({
-      glslVersion: GLSL3,
-      vertexShader: WATER_VERTEX,
-      fragmentShader: FLOOR_FRAGMENT,
-      uniforms: this.uniforms,
-      defines: { LEVEL: "-1.4" },
-    });
+    const floor = of(WATER_VERTEX, FLOOR_FRAGMENT, this.sea, { defines: { LEVEL: "-1.4" } });
     this.materials = [land, water, floor];
-
-    const borders = bordersOf(g, x, z, region);
-    const crisp = prism(true);
-    const plain = prism(false);
-    this.geometries.push(crisp, plain);
-    for (let start = 0; start < count; start += CHUNK) {
-      const size = Math.min(CHUNK, count - start);
-      const cell = new Float32Array(size * 4);
-      let cx = 0;
-      let cz = 0;
-      for (let i = 0; i < size; i++) {
-        const r = start + i;
-        cell.set([x[r] as number, z[r] as number, r, borders[r] as number], i * 4);
-        cx += (x[r] as number) / size;
-        cz += (z[r] as number) / size;
-      }
-      let radius = 0;
-      for (let i = 0; i < size; i++)
-        radius = Math.max(
-          radius,
-          Math.hypot((cell[i * 4] as number) - cx, (cell[i * 4 + 1] as number) - cz),
-        );
-      const cells = new InstancedBufferAttribute(cell, 4);
-      const meshOf = (base: BufferGeometry) => {
-        const geometry = new InstancedBufferGeometry();
-        for (const name of Object.keys(base.attributes))
-          geometry.setAttribute(name, base.getAttribute(name));
-        geometry.setAttribute("iCell", cells);
-        geometry.instanceCount = size;
-        this.geometries.push(geometry);
-        const mesh = new Mesh(geometry, land);
-        mesh.frustumCulled = false;
-        this.scene.add(mesh);
-        return mesh;
-      };
-      this.chunks.push({
-        near: meshOf(crisp),
-        wide: meshOf(plain),
-        sphere: new Sphere(new Vector3(cx, 2, cz), radius + 9),
-      });
-    }
     const plane = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
-    this.geometries.push(plane);
+    this.geometries = [prism(true), plane];
     for (const material of [floor, water]) {
       const mesh = new Mesh(plane, material);
       mesh.frustumCulled = false;
@@ -309,40 +379,35 @@ export class Land {
       this.scene.add(mesh);
     }
     this.scene.matrixWorldAutoUpdate = false;
-
-    this.rest = { x: 0, y: 0, z: 0, dist: 100, az: 0, el: REST, fov: FOV };
     this.travel = new Traveller(this.rest, (cam) =>
-      this.above(kept(cam, this.bounds, this.farthest(cam.fov))),
+      this.above(kept(cam, this.bounds, this.rest.dist * 1.35)),
     );
     this.travel.calm = o.calm;
     this.setQuality(o.quality ?? 2);
   }
 
-  private farthest(fov: number): number {
-    return lens({ ...this.rest, dist: this.rest.dist * 1.35 }, fov).dist;
+  private get bounds(): Bounds {
+    return this.field?.place.bounds ?? { minX: -50, maxX: 50, minZ: -50, maxZ: 50 };
   }
 
   private above(c: Cam): Cam {
-    if (!this.to) return c;
+    const f = this.field;
+    if (!f?.to) return c;
     let el = c.el;
     for (let i = 0; i < 24; i++) {
       const { at } = frameOf({ ...c, el });
-      const beside = this.heightAt(at[0], at[2]);
-      if (at[1] > beside + 0.7 || el > 1.3) break;
+      if (at[1] > f.tallest + 0.7 || el > 1.3) break;
       el += 0.05;
     }
     return el === c.el ? c : { ...c, el };
   }
 
-  private heightAt(x: number, z: number): number {
-    const rank = rankAtCentre(this.grid, x, z);
-    return rank < 0 ? EMPTY : (this.now[rank] as number);
-  }
-
   setQuality(q: Quality): void {
     this.quality = q;
     const t = TIERS[q];
-    for (const m of this.materials) {
+    const all = [...this.materials];
+    for (const f of [this.field, this.leaving]) if (f) all.push(f.mesh.material);
+    for (const m of all) {
       m.defines = { ...m.defines, SUN_STEPS: t.sun, MIRROR_STEPS: t.mirror };
       m.needsUpdate = true;
     }
@@ -351,7 +416,7 @@ export class Land {
   }
 
   setLook(look: Look): void {
-    const u = this.uniforms;
+    const u = this.shared;
     const put = (name: string, c: readonly number[]) =>
       (u[name] as IUniform<Vector3>).value.set(c[0] ?? 0, c[1] ?? 0, c[2] ?? 0);
     put("uSheet", look.sheet);
@@ -363,119 +428,178 @@ export class Land {
     put("uInk", look.ink);
     (u.uNight as IUniform<number>).value = look.night ? 1 : 0;
     this.clear.setRGB(...look.sheet);
+    this.sand = look.beach;
+    if (this.field && this.mix >= 1) this.field.write(1, this.sand);
     this.wake();
   }
 
-  /** Lets the land grow, sink and turn to other colours within some seconds; at once with 0. The coast follows the files that stand, and with `frame` so does the view of the whole land. */
-  show(next: Shown, seconds: number, frame = true): void {
-    const now = this.current();
-    this.to = next;
-    this.tallest = Math.max(
-      1,
-      next.height.reduce((a, b) => Math.max(a, b), 0),
+  /** Puts another land on the water. Its columns come out of the ones they were part of, the rest rise, and what is left of the land before sinks; without `moves` all of it rises where it stands. */
+  lay(place: Place, shown: Shown, moves: Moves | null = null): void {
+    if (this.waiting) this.settle();
+    const first = this.field === null;
+    if (first || !moves || this.travel.calm) {
+      this.swap({ place, shown, moves: moves ?? { from: new Int32Array(place.count).fill(-1), offset: [0, 0] } }, first);
+      if (this.travel.calm) this.settle();
+    } else this.waiting = { place, shown, moves };
+    this.touch();
+  }
+
+  private settle(): void {
+    if (this.waiting) {
+      const w = this.waiting;
+      this.waiting = null;
+      this.swap(w, false);
+    }
+    this.move = this.mix = this.coastMix = this.lit = 1;
+    this.away();
+    if (this.field) {
+      (this.field.uniforms.uMove as IUniform<number>).value = 1;
+      this.field.was = null;
+      this.field.write(1, this.sand);
+    }
+  }
+
+  private away(): void {
+    if (!this.leaving) return;
+    this.scene.remove(this.leaving.mesh);
+    this.leaving.dispose();
+    this.leaving = null;
+  }
+
+  private swap({ place, shown, moves }: Waiting, first: boolean): void {
+    const old = this.field;
+    this.away();
+    const next = new Field(
+      place,
+      this.geometries[0] as BufferGeometry,
+      this.materials[0] as RawShaderMaterial,
+      this.shared,
     );
+    const [ox, oz] = moves.offset;
+    const from = next.from.array as Float32Array;
+    const gone = new Set<number>();
+    const oldColours = old?.current()?.colour;
+    for (let i = 0; i < next.x.length; i++) {
+      const was = i < place.count ? (moves.from[i] as number) : -1;
+      if (was >= 0 && old && oldColours && (old.now[was] as number) > 0) {
+        const again = gone.has(was);
+        gone.add(was);
+        from.set(
+          [
+            (old.x[was] as number) + ox,
+            (old.z[was] as number) + oz,
+            (old.now[was] as number) - (again ? 0.02 + (i % 7) * 0.02 : 0),
+            packed(oldColours, was),
+          ],
+          i * 4,
+        );
+      } else from.set([next.x[i] as number, next.z[i] as number, SUNK, -1], i * 4);
+    }
+    next.from.needsUpdate = true;
+    next.to = shown;
+    next.tallest = Math.max(1, shown.height.reduce((a, b) => Math.max(a, b), 0));
+    next.write(1, this.sand);
+    if (old) {
+      const left = old.from.array as Float32Array;
+      for (let i = 0; i < old.x.length; i++) left[i * 4 + 3] = gone.has(i) ? -2 : -1;
+      old.from.needsUpdate = true;
+      (old.uniforms.uMove as IUniform<number>).value = 1;
+      (old.uniforms.uShift as IUniform<Vector2>).value.set(ox, oz);
+      this.leaving = old;
+    }
+    this.field = next;
+    this.scene.add(next.mesh);
+    const wasBox = (this.sea.uCoast as IUniform<Vector4>).value;
+    const wasMap = (this.sea.tCoast as IUniform<DataTexture>).value;
+    this.shore(next.coastline(shown.there), OPEN * 0.9, wasMap, new Vector4(wasBox.x + ox, wasBox.y + oz, wasBox.z, wasBox.w));
+    const u = this.sea;
+    (u.tHeight as IUniform).value = next.height;
+    (u.tColour as IUniform).value = next.colour;
+    (u.uGridMin as IUniform<Vector2>).value.set(next.grid.col, next.grid.row);
+    (u.uGridSize as IUniform<Vector2>).value.set(next.grid.cols, next.grid.rows);
+    (u.uTallest as IUniform<number>).value = next.tallest;
+    (this.shared.uPointed as IUniform<number>).value = -1;
+    (this.shared.uChosen as IUniform<number>).value = -1;
+    (this.shared.uHot as IUniform<number>).value = -1;
+    this.mix = 1;
+    this.move = 0;
+    this.lit = 0;
+    this.refit();
+    if (first) this.travel.put({ ...this.rest, dist: this.rest.dist * 1.1, el: this.rest.el + 0.1 });
+    else this.travel.shift(ox, oz);
+    this.travel.fly(this.rest, OPEN);
+  }
+
+  private shore(next: Coastline, seconds: number, map: DataTexture, box: Vector4): void {
+    const u = this.sea;
+    const before = (u.tCoastWas as IUniform<DataTexture>).value;
+    if (before !== map && before !== this.none) before.dispose();
+    (u.tCoastWas as IUniform).value = map;
+    (u.uCoastWas as IUniform<Vector4>).value.copy(box);
+    (u.tCoast as IUniform).value = next.map;
+    (u.uCoast as IUniform<Vector4>).value.copy(next.box);
+    this.coastMix = 0;
+    this.coastSeconds = seconds;
+  }
+
+  /** Lets the columns grow, sink and turn to other colours within some seconds; at once with 0. `even` keeps one pace from one picture to the next, for a replay. */
+  show(shown: Shown, seconds: number, even = false): void {
+    const f = this.field;
+    if (this.waiting) {
+      this.waiting = { ...this.waiting, shown };
+      return;
+    }
+    if (!f) return;
+    const now = f.current();
+    const tallest = Math.max(1, shown.height.reduce((a, b) => Math.max(a, b), 0));
+    const same = f.to?.there.join("") === shown.there.join("");
+    f.to = shown;
     if (!now || seconds <= 0 || this.travel.calm) {
-      this.from = null;
+      f.was = null;
+      f.tallest = tallest;
       this.mix = 1;
-      this.write(1);
+      f.write(1, this.sand);
     } else {
-      this.from = now;
+      f.was = now;
+      f.tallest = Math.max(tallest, f.tallest * 0.999);
       this.mix = 0;
       this.seconds = seconds;
-      this.tallest = Math.max(
-        this.tallest,
-        now.height.reduce((a, b) => Math.max(a, b), 0),
+      this.even = even;
+    }
+    (this.sea.uTallest as IUniform<number>).value = f.tallest;
+    if (!same) {
+      const u = this.sea;
+      this.shore(
+        f.coastline(shown.there),
+        Math.max(seconds, 0.01),
+        (u.tCoast as IUniform<DataTexture>).value,
+        (u.uCoast as IUniform<Vector4>).value.clone(),
       );
     }
-    this.shore(next.height, frame);
     this.wake();
   }
 
-  private shore(height: Float32Array, frame: boolean): void {
-    const stands = (i: number) => (height[i] as number) > 0;
-    let n = 0;
-    let sum = 0;
-    for (let i = 0; i < height.length; i++)
-      if (stands(i)) {
-        n++;
-        sum = (sum * 31 + i) | 0;
-      }
-    const key = `${n}:${sum}`;
-    const { x, z } = this.place;
-    if (key !== this.shored) {
-      this.shored = key;
-      (this.coast.image.data as Uint8Array).set(coastOf(x, z, COAST_REACH, stands).far);
-      this.coast.needsUpdate = true;
-    }
-    if (!frame || n === 0 || key === this.framed) return;
-    this.framed = key;
+  private refit(): void {
+    const f = this.field;
+    if (!f) return;
+    const points = Array.from(f.sample);
+    const b = f.place.bounds;
+    points.push((b.minX + b.maxX) / 2, b.maxZ + SOUTH);
+    const c = fitted(points, Math.min(TALL, f.tallest * 0.6), this.width, this.tall, this.inset, 0, REST);
+    const nearest = this.tall / (2 * Math.tan((FOV * Math.PI) / 360) * COLUMN_AT_MOST);
+    this.rest = c.dist < nearest ? fittedAt(c, nearest, this.inset, this.tall) : c;
+  }
+
+  setSize(width: number, height: number, inset: Insets, seconds = 0.5): void {
     const home = this.atHome();
-    this.sample = sampleOf(x, z, stands);
-    this.rest = fitted(this.sample, 4, this.width, this.tall, this.inset, 0, REST);
-    if (home) this.travel.fly(this.rest, 0.6);
-  }
-
-  private current(): Shown | null {
-    if (!this.to) return null;
-    if (this.mix >= 1) return this.to;
-    const colour = new Uint8Array(this.place.count * 4);
-    const cells = this.colour.image.data as Uint8Array;
-    this.grid.cellOf.forEach((cell, i) =>
-      colour.set(cells.subarray(cell * 4, cell * 4 + 4), i * 4),
-    );
-    return { height: this.now.slice(), colour };
-  }
-
-  private write(k: number): void {
-    const { to, from } = this;
-    if (!to) return;
-    const heights = this.height.image.data as Float32Array;
-    const colours = this.colour.image.data as Uint8Array;
-    const cells = this.grid.cellOf;
-    for (let i = 0; i < cells.length; i++) {
-      const cell = cells[i] as number;
-      let h = to.height[i] as number;
-      if (from && k < 1) {
-        const was = from.height[i] as number;
-        const a = was <= EMPTY ? -1.2 : was;
-        const b = h <= EMPTY ? -1.2 : h;
-        h = k <= 0 ? was : a + (b - a) * k;
-      }
-      this.now[i] = h;
-      heights[cell] = h;
-      for (let p = 0; p < 4; p++) {
-        const b = to.colour[i * 4 + p] as number;
-        const a = from && k < 1 && p < 3 ? (from.colour[i * 4 + p] as number) : b;
-        colours[cell * 4 + p] = a + (b - a) * k;
-      }
-    }
-    this.height.needsUpdate = true;
-    this.colour.needsUpdate = true;
-    (this.uniforms.uTallest as IUniform<number>).value = this.tallest;
-  }
-
-  /** Sizes the stage. With `still`, the view the still drawing has of the land on a stage this size, the land arrives from exactly where the drawing has it. */
-  setSize(width: number, height: number, inset: Insets, still: StillView | null = null): void {
     const first = this.width === 1;
-    const home = this.atHome();
-    const visited = this.visited && near(this.travel.aim, this.visited.aim) ? this.visited : null;
     this.width = Math.max(1, width);
     this.tall = Math.max(1, height);
     this.inset = inset;
-    this.still = still ? stillCam(still, this.width, this.tall) : null;
-    this.rest = fitted(this.sample, 4, this.width, this.tall, inset, 0, REST);
-    if (first || home) this.travel.put(this.rest);
-    else if (visited) this.visit(visited.points, 0.3, visited.least);
+    this.refit();
+    if (first) this.travel.put(this.rest);
+    else if (home) this.travel.fly(this.rest, seconds);
     this.wake();
-  }
-
-  /** Starts as the still drawing shows the land, flat and from afar, and opens the depth from there. */
-  arrive(seconds: number): void {
-    this.travel.put(this.rest);
-    if (this.travel.calm) return;
-    this.travel.cam = this.still ?? lens(this.rest, STILL_FOV);
-    this.travel.fly(this.rest, seconds);
-    this.touch();
   }
 
   atHome(): boolean {
@@ -484,62 +608,6 @@ export class Land {
 
   home(seconds = 0.6): void {
     this.travel.fly(this.rest, seconds);
-    this.touch();
-  }
-
-  /** Travels to a stretch of land, so that what stands of it fills the free part of the stage, from no nearer than `least`; again when the stage changes size, unless the view was moved since. */
-  visit(points: ArrayLike<number>, seconds = 0.6, least = 64): void {
-    const az = this.travel.aim.az;
-    const heights = this.to?.height ?? this.now;
-    const standing: number[] = [];
-    for (let i = 0; i + 1 < points.length; i += 2) {
-      const rank = rankAtCentre(this.grid, points[i] as number, points[i + 1] as number);
-      if (rank >= 0 && (heights[rank] as number) > 0)
-        standing.push(points[i] as number, points[i + 1] as number);
-    }
-    const c = fitted(
-      standing.length ? standing : points,
-      2.5,
-      this.width,
-      this.tall,
-      this.inset,
-      az,
-      Math.min(REST, 0.6),
-    );
-    this.travel.fly({ ...c, dist: Math.max(c.dist * VISIT_ROOM, least) }, seconds);
-    this.visited = { points, least, aim: { ...this.travel.aim } };
-    this.touch();
-  }
-
-  /** Stands in front of a file, on the side from which nothing taller hides it. */
-  stand(rank: number, seconds = 0.7): void {
-    const x = this.place.x[rank] as number;
-    const z = this.place.z[rank] as number;
-    const heights = this.to?.height ?? this.now;
-    const h = Math.max(0, heights[rank] as number);
-    const here = this.travel.aim;
-    const el = 0.42;
-    const dist = Math.min(here.dist, 72 + h * 3);
-    const i = this.inset;
-    let az = here.az;
-    for (let k = 0; k < 16; k++) {
-      const turn = Math.ceil(k / 2) * (k % 2 ? 1 : -1) * (Math.PI / 8);
-      const cam: Cam = { x, y: h * 0.6, z, dist, az: here.az + turn, el, fov: FOV };
-      const eye = frameOf(cam).at;
-      if (clearBetween(this.grid, heights, this.tallest, [x, h + 0.05, z], eye)) {
-        az = cam.az;
-        break;
-      }
-    }
-    this.travel.fly(
-      panned(
-        { x, y: h * 0.6, z, dist, az, el, fov: FOV },
-        (i.left - i.right) / 2,
-        (i.top - i.bottom) / 2,
-        this.tall,
-      ),
-      seconds,
-    );
     this.touch();
   }
 
@@ -572,8 +640,7 @@ export class Land {
 
   zoom(factor: number, px?: number, py?: number, at: "once" | "eased" = "eased"): void {
     const c = at === "once" ? this.travel.cam : this.travel.aim;
-    const far = this.farthest(c.fov);
-    const f = Math.max(5 / c.dist, Math.min(far / c.dist, factor));
+    const f = Math.max(5 / c.dist, Math.min((this.rest.dist * 1.35) / c.dist, factor));
     const about =
       px === undefined || py === undefined
         ? null
@@ -584,28 +651,35 @@ export class Land {
     this.touch();
   }
 
-  pan(dx: number, dy: number): void {
-    this.travel.ease(panned(this.travel.aim, dx, dy, this.tall));
+  /** What lies under a pixel of the stage. */
+  under(px: number, py: number): Under {
+    const f = this.field;
+    if (!f || this.move < 1) return { rank: -1, island: -1 };
+    const { from, dir } = rayAt(this.travel.cam, px, py, this.width, this.tall);
+    const i = hitOf(f.grid, f.now, f.tallest, from, dir);
+    if (i < 0) return { rank: -1, island: -1 };
+    return { rank: i < f.place.count ? i : -1, island: f.island[i] as number };
+  }
+
+  /** Marks the column and the island under the pointer. */
+  point(rank: number, island: number): void {
+    const a = this.shared.uPointed as IUniform<number>;
+    const b = this.shared.uHot as IUniform<number>;
+    if (a.value === rank && b.value === island) return;
+    a.value = rank;
+    b.value = island;
     this.touch();
   }
 
-  rankAt(px: number, py: number): number {
-    const { from, dir } = rayAt(this.travel.cam, px, py, this.width, this.tall);
-    return hitOf(this.grid, this.now, this.tallest, from, dir);
-  }
-
-  point(rank: number): void {
-    const u = this.uniforms.uPointed as IUniform<number>;
-    if (u.value === rank) return;
-    u.value = rank;
-    this.wake();
-  }
-
   choose(rank: number): void {
-    const u = this.uniforms.uChosen as IUniform<number>;
+    const u = this.shared.uChosen as IUniform<number>;
     if (u.value === rank) return;
     u.value = rank;
     this.wake();
+  }
+
+  get travelling(): boolean {
+    return this.move < 1 || this.waiting !== null;
   }
 
   touch(): void {
@@ -628,32 +702,71 @@ export class Land {
     }
   }
 
+  private opening(step: number): boolean {
+    const u = this.shared.uLit as IUniform<number>;
+    let busy = false;
+    if (this.waiting) {
+      this.lit = Math.max(0, this.lit - step / DIM);
+      busy = true;
+      if (this.lit <= 0) {
+        const w = this.waiting;
+        this.waiting = null;
+        this.swap(w, false);
+      }
+    } else if (this.move < 1) {
+      this.move = Math.min(1, this.move + step / OPEN);
+      busy = true;
+      if (this.field) (this.field.uniforms.uMove as IUniform<number>).value = this.move;
+      if (this.leaving) {
+        const away = Math.min(1, this.move * 2.2);
+        (this.leaving.uniforms.uAway as IUniform<number>).value = Math.max(1e-3, away);
+        if (away >= 1) this.away();
+      }
+    } else if (this.lit < 1) {
+      this.lit = Math.min(1, this.lit + step / 0.3);
+      busy = true;
+    }
+    u.value = this.lit;
+    if (this.coastMix < 1) {
+      this.coastMix = Math.min(1, this.coastMix + step / this.coastSeconds);
+      busy = true;
+    }
+    (this.shared.uCoastMix as IUniform<number>).value = this.coastMix;
+    return busy;
+  }
+
   /** Draws one frame if anything moved since the last, and says whether another should follow. */
   frame(dt: number): boolean {
     const time = performance.now() / 1000;
-    const step = Math.min(dt, 0.25);
+    const step = Math.min(dt, 0.1);
     const moved = this.travel.step(step);
+    const opened = this.opening(step);
     let grew = false;
-    if (this.mix < 1) {
+    const f = this.field;
+    if (f && this.mix < 1) {
       this.mix = Math.min(1, this.mix + step / this.seconds);
-      const k = this.mix * this.mix * (3 - 2 * this.mix);
-      this.write(k);
-      if (this.mix >= 1) this.from = null;
+      const k = this.even ? this.mix : this.mix * this.mix * (3 - 2 * this.mix);
+      f.write(k, this.sand);
+      if (this.mix >= 1) f.was = null;
       grew = true;
     }
-    const busy = moved || grew;
-    const alive =
-      !this.travel.calm && time - this.lastTouched < RESTLESS_SECONDS && this.place.count < 60_000;
+    const busy = moved || grew || opened;
+    const awake = !this.travel.calm && time - this.lastTouched < RESTS_AFTER;
+    this.flow = this.travel.calm
+      ? 0
+      : Math.max(0, Math.min(1, this.flow + ((awake ? 1 : -1) * step) / CALMS_IN));
+    const alive = this.flow > 0;
     if (!busy && !this.dirty && !(alive && time - this.lastDrawn >= CALM_FRAME)) return alive;
     if (busy) this.pace(dt);
     this.dirty = false;
     this.lastDrawn = time;
-    if (!this.travel.calm) (this.uniforms.uTime as IUniform<number>).value = time % 3600;
-    this.draw();
+    this.clock = (this.clock + step * this.flow) % 3600;
+    (this.shared.uTime as IUniform<number>).value = this.clock;
+    this.draw(!busy && !alive);
     return busy || alive;
   }
 
-  private draw(): void {
+  private draw(resting: boolean): void {
     const started = performance.now();
     const cam = this.travel.cam;
     const { at, up } = frameOf(cam);
@@ -667,65 +780,47 @@ export class Land {
     c.lookAt(cam.x, cam.y, cam.z);
     c.updateProjectionMatrix();
     c.updateMatrixWorld();
-    const u = this.uniforms;
+    const u = this.shared;
     (u.uEye as IUniform<Vector3>).value.set(...at);
-    (u.uHaze as IUniform<Vector2>).value.set(cam.dist * 1.02, cam.dist * 1.62);
-    const opened = Math.max(0, Math.min(1, (cam.fov - STILL_FOV) / (FOV - STILL_FOV)));
-    (u.uSea as IUniform<number>).value = opened * opened * (3 - 2 * opened);
+    (u.uHaze as IUniform<Vector2>).value.set(cam.dist * 1.05, cam.dist * 1.75);
     (u.uReach as IUniform<Vector4>).value.set(cam.x, cam.z, cam.dist * 9 + 200, 0);
-    const pixels = this.tall / (2 * cam.dist * Math.tan((cam.fov * Math.PI) / 360));
-    (u.uRegions as IUniform<number>).value = Math.max(0, Math.min(1, (pixels - 9) / 9));
-    this.seen.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
-    this.frustum.setFromProjectionMatrix(this.seen);
-    const crisp = pixels >= DETAIL_PIXELS;
-    for (const k of this.chunks) {
-      const visible = this.frustum.intersectsSphere(k.sphere);
-      k.near.visible = visible && crisp;
-      k.wide.visible = visible && !crisp;
-    }
     this.gl.setClearColor(this.clear, 1);
     this.gl.render(this.scene, c);
     this.stats.frames++;
     this.stats.calls = this.gl.info.render.calls;
     this.stats.triangles = this.gl.info.render.triangles;
     this.stats.milliseconds = performance.now() - started;
+    const f = this.field;
     this.hooks.drawn({
       at: projector(cam, this.width, this.tall),
-      pointed: (u.uPointed as IUniform<number>).value,
       cam,
       width: this.width,
       height: this.tall,
-      heightOf: (rank) => this.now[rank] ?? EMPTY,
-      hit: (px, py) => this.rankAt(px, py),
-      sees: (rank) =>
-        clearBetween(
-          this.grid,
-          this.now,
-          this.tallest,
-          [
-            this.place.x[rank] as number,
-            (this.now[rank] as number) + 0.02,
-            this.place.z[rank] as number,
-          ],
-          at,
-        ),
-      shadeOf: (rank) => {
-        const c = this.colour.image.data as Uint8Array;
-        const i = (this.grid.cellOf[rank] as number) * 4;
-        return (
-          ((c[i] as number) * 0.3 + (c[i + 1] as number) * 0.59 + (c[i + 2] as number) * 0.11) / 255
-        );
-      },
+      resting,
+      heightOf: (rank) => f?.now[rank] ?? EMPTY,
+      standing: (island) => f?.to?.there[island] === 1,
     });
   }
 
   dispose(): void {
+    this.away();
+    this.field?.dispose();
+    this.field = null;
     for (const g of this.geometries) g.dispose();
     for (const m of this.materials) m.dispose();
-    this.height.dispose();
-    this.colour.dispose();
-    this.coast.dispose();
+    for (const name of ["tCoast", "tCoastWas"])
+      (this.sea[name] as IUniform<DataTexture>).value.dispose();
   }
+}
+
+function fittedAt(c: Cam, dist: number, inset: Insets, height: number): Cam {
+  const back = panned(c, -(inset.left - inset.right) / 2, -(inset.top - inset.bottom) / 2, height);
+  return panned(
+    { ...back, dist },
+    (inset.left - inset.right) / 2,
+    (inset.top - inset.bottom) / 2,
+    height,
+  );
 }
 
 function near(a: Cam, b: Cam): boolean {
@@ -734,16 +829,4 @@ function near(a: Cam, b: Cam): boolean {
     Math.abs(a.dist / b.dist - 1) < 0.02 &&
     Math.abs(Math.sin(a.az - b.az)) + Math.abs(a.el - b.el) < 0.02
   );
-}
-
-function sampleOf(x: Float32Array, z: Float32Array, keep: (i: number) => boolean): Float32Array {
-  const kept: number[] = [];
-  for (let i = 0; i < x.length; i++) if (keep(i)) kept.push(i);
-  const step = Math.max(1, Math.ceil(kept.length / SAMPLES));
-  const out = new Float32Array(Math.ceil(kept.length / step) * 2);
-  for (let j = 0, k = 0; j < kept.length; j += step, k += 2) {
-    out[k] = x[kept[j] as number] as number;
-    out[k + 1] = z[kept[j] as number] as number;
-  }
-  return out;
 }

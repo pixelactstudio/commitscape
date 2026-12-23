@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 /** Whether a media query holds, following it as it changes. False on the server. */
 export function useMedia(query: string): boolean {
@@ -55,9 +55,33 @@ const webgl = (): boolean => {
   return canDraw;
 };
 
-/** Whether this browser can draw the land in three dimensions. */
-export function useWebgl(): boolean {
-  return useSyncExternalStore(never, webgl, () => false);
+/** Whether this browser can draw the land in three dimensions; null on the server, which cannot tell. */
+export function useWebgl(): boolean | null {
+  return useSyncExternalStore<boolean | null>(never, webgl, () => null);
+}
+
+const learned = new Set<string>();
+
+/** Whether a reader has done something before on this device, and how to remember that they have. True until the page knows better, so a hint never shows and goes. */
+export function useOnce(name: string): [boolean, () => void] {
+  const [knows, setKnows] = useState(true);
+  useEffect(() => {
+    try {
+      setKnows(learned.has(name) || window.localStorage.getItem(name) === "1");
+    } catch {
+      setKnows(learned.has(name));
+    }
+  }, [name]);
+  const learn = useCallback(() => {
+    learned.add(name);
+    setKnows(true);
+    try {
+      window.localStorage.setItem(name, "1");
+    } catch {
+      return;
+    }
+  }, [name]);
+  return [knows, learn];
 }
 
 /** The size of an element as it resizes, through a ref that follows the element when it is replaced. */

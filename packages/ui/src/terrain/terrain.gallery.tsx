@@ -10,9 +10,9 @@ import { TERRAIN } from "../words";
 import { TerrainPage, type TerrainView } from "./Page";
 import { LocalTerrain } from "./source";
 
-const sample = (copies: number, aspect: number) => {
+const sample = (copies: number) => {
   const { atlas, names } = atlasOf(terrainRows(copies));
-  return new LocalTerrain(atlas, names.names, aspect);
+  return new LocalTerrain(atlas, names.names);
 };
 
 const report = reportSource(
@@ -51,14 +51,12 @@ function Framed({ children }: { children: ReactNode }) {
 
 function Sample({
   copies = 1,
-  aspect = 1.05,
   start = {},
 }: {
   copies?: number;
-  aspect?: number;
   start?: Partial<TerrainView>;
 }) {
-  const source = useMemo(() => sample(copies, aspect), [copies, aspect]);
+  const source = useMemo(() => sample(copies), [copies]);
   const newest = source.ground.newest;
   const [view, setView] = useState<TerrainView>({
     by: "changes",
@@ -114,13 +112,12 @@ export default {
       ...DESK,
       node: <Sample start={{ by: "owner", folder: "src/server" }} />,
     },
-    { name: "Phone", ...PHONE, node: <Sample aspect={0.62} /> },
+    { name: "Phone", ...PHONE, node: <Sample /> },
     {
       name: "Phone, a file chosen",
       ...PHONE,
       node: (
         <Sample
-          aspect={0.62}
           start={{ folder: "src/router", path: "src/router/loaders/loaders.ts" }}
         />
       ),

@@ -3,12 +3,11 @@ import type { Params } from "@commitscape/data";
 import { DAY_SECONDS } from "@commitscape/data/universe";
 import { useSource } from "../data";
 import { Notice } from "../ds/Notice";
-import { NotReadYet } from "../ds/NotReadYet";
 import { useIsReader } from "../reader";
 import { useTerrain } from "../terrain/client";
 import type { Ground } from "../terrain/engine";
 import { TerrainPage, type TerrainView } from "../terrain/Page";
-import { COLOURINGS, type Colouring } from "../terrain/paint";
+import { COLOURINGS, type Colouring } from "../terrain/rows";
 import type { TerrainSource } from "../terrain/source";
 import * as to from "../to";
 import { TERRAIN } from "../words";
@@ -33,46 +32,29 @@ export function rangeOf(
     : { from: origin - 1, to: anchor };
 }
 
-function Kept({ note }: { note?: string }) {
+const NOWHERE = {
+  onView: () => undefined,
+  onWindow: () => undefined,
+  onOpenFile: () => undefined,
+  onOpenFolder: () => undefined,
+  onHistory: () => undefined,
+};
+
+/** The Terrain before anything is known of it: the page in its final shape, the water without land. */
+export function TerrainSkeleton() {
   return (
-    <div
-      aria-busy="true"
-      aria-label={note ?? `${TERRAIN} is loading`}
-      className="flex min-h-[560px] w-full"
-      style={{ height: "calc(100dvh - 4.375rem)" }}
-    >
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="relative min-h-0 flex-1">
-          <div className="absolute top-[22px] left-6 flex flex-col gap-2">
-            <span className="h-6.5 w-80 rounded-sm bg-surface-sunken" />
-            <span className="h-5 w-[26rem] max-w-[70vw] rounded-sm bg-surface-sunken" />
-          </div>
-          <div className="absolute inset-x-6 top-24 bottom-4 flex flex-col items-center justify-center gap-4">
-            <NotReadYet shape="land" className="w-full max-w-[40rem]" />
-            {note && (
-              <p role="status" className="type-body-14 text-center text-secondary">
-                {note}
-              </p>
-            )}
-          </div>
-        </div>
-        <div className="flex h-10 items-center border-t border-line-subtle px-6">
-          <span className="h-2.5 w-80 rounded-sm bg-surface-sunken" />
-        </div>
-        <div className="h-[102px] border-t border-line-default px-6 pt-[19px]">
-          <span className="block h-[46px] w-full rounded-sm bg-surface-sunken" />
-        </div>
-      </div>
-    </div>
+    <TerrainPage
+      idle
+      source={null}
+      name=""
+      view={{ by: "changes", from: 0, to: 0, folder: null, path: null }}
+      you={-1}
+      {...NOWHERE}
+    />
   );
 }
 
-/** The Terrain while its history loads: the page in its final shape, the land not yet drawn. */
-export function TerrainSkeleton() {
-  return <Kept />;
-}
-
-/** Every file the repository ever had as land: an island a folder, a column a file, its height its lines, its colour what is chosen above. Address id `universe`. */
+/** The files of a repository as land to walk into: an island a folder, a column a file, its height its lines, its colour what is chosen above. Address id `universe`. */
 export function TerrainScreen(props: ScreenProps) {
   const source = useSource();
   if (!source.atlas)
@@ -90,40 +72,6 @@ export function TerrainScreen(props: ScreenProps) {
   return <Loaded url={source.atlas} {...props} />;
 }
 
-const aspectNow = () =>
-  typeof window === "undefined"
-    ? 1.45
-    : window.innerWidth < 640
-      ? Math.max(0.5, (window.innerWidth - 24) / Math.max(200, window.innerHeight - 300))
-      : Math.max(
-          0.8,
-          (window.innerWidth - 232 - 16 - 340 - 48) /
-            Math.max(300, window.innerHeight - 70 - 142 - 104),
-        );
-
-function Loaded({ url, ...props }: ScreenProps & { url: string }) {
-  const [attempt, setAttempt] = useState(0);
-  const state = useTerrain(url, aspectNow(), attempt);
-  if (state.phase === "loading") return <TerrainSkeleton />;
-  if (state.phase === "waiting") return <Kept note={state.message} />;
-  if (state.phase === "failed")
-    return (
-      <Notice
-        kind="failed"
-        action={{ label: "Try again", onClick: () => setAttempt((a) => a + 1) }}
-      >
-        {TERRAIN} could not be drawn. {state.message}
-      </Notice>
-    );
-  if (state.source.ground.count === 0)
-    return (
-      <Notice kind="old">
-        The default branch has no commit that changes a file, so there is no land to draw.
-      </Notice>
-    );
-  return <Ready {...props} source={state.source} />;
-}
-
 function youOf(ground: Ground, isYou: ReturnType<typeof useIsReader>): number {
   const p = ground.people;
   for (let i = 0; i < p.id.length; i++)
@@ -131,12 +79,15 @@ function youOf(ground: Ground, isYou: ReturnType<typeof useIsReader>): number {
   return -1;
 }
 
-function Ready({ route, go, meta, params, source }: ScreenProps & { source: TerrainSource }) {
+function Loaded({ url, route, go, meta, params }: ScreenProps & { url: string }) {
+  const [attempt, setAttempt] = useState(0);
+  const state = useTerrain(url, attempt);
   const data = useSource();
-  const ground = source.ground;
+  const source = state.phase === "ready" ? state.source : null;
+  const ground = source?.ground ?? null;
   const isYou = useIsReader();
-  const you = useMemo(() => youOf(ground, isYou), [ground, isYou]);
-  const range = rangeOf(params, Math.min(meta.anchor, ground.newest), ground.origin);
+  const you = useMemo(() => (ground ? youOf(ground, isYou) : -1), [ground, isYou]);
+  const range = rangeOf(params, ground ? Math.min(meta.anchor, ground.newest) : meta.anchor, ground?.origin ?? 0);
   const lens = route.lens ?? "";
   const by: Colouring = (COLOURINGS as readonly string[]).includes(lens)
     ? (lens as Colouring)
@@ -161,6 +112,7 @@ function Ready({ route, go, meta, params, source }: ScreenProps & { source: Terr
   );
   const onWindow = useCallback(
     (from: number, until: number) => {
+      if (!ground) return;
       const day = (t: number) => Math.floor(t / DAY_SECONDS) * DAY_SECONDS;
       if (
         from < ground.origin &&
@@ -182,9 +134,23 @@ function Ready({ route, go, meta, params, source }: ScreenProps & { source: Terr
     },
     [go, ground, meta.windows, data.ranges],
   );
+  if (state.phase === "failed")
+    return (
+      <Notice
+        kind="failed"
+        action={{ label: "Try again", onClick: () => setAttempt((a) => a + 1) }}
+      >
+        {TERRAIN} could not be drawn. {state.message}
+      </Notice>
+    );
+  if (ground?.files === 0)
+    return (
+      <Notice kind="old">The default branch holds no files, so there is no land to draw.</Notice>
+    );
   return (
     <TerrainPage
       source={source}
+      waiting={state.phase === "waiting" ? state.message : undefined}
       name={meta.name.split("/").pop() ?? meta.name}
       view={view}
       you={you}

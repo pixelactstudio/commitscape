@@ -10,6 +10,7 @@ export type Look = {
   contour: Rgb;
   shade: Rgb;
   spark: Rgb;
+  beach: Rgb;
 };
 
 /** Reads a colour written as `rgb(r, g, b)`, each part from 0 to 1. */
@@ -19,13 +20,13 @@ export function rgbOf(css: string): Rgb {
 }
 
 /** Gives the colours of the design by name, as the page shows them in its theme. */
-export function reader(within: Element = document.body): (name: string) => string {
+export function reader(within?: Element): (name: string) => string {
   const known = new Map<string, string>();
-  const probe = document.createElement("span");
   return (name) => {
     const had = known.get(name);
     if (had) return had;
-    within.append(probe);
+    const probe = document.createElement("span");
+    (within ?? document.body).append(probe);
     probe.style.color = `var(--${name})`;
     const css = getComputedStyle(probe).color;
     probe.remove();
@@ -62,5 +63,6 @@ export function lookOf(read: (name: string) => string): Look {
     contour: night ? blend(near, far, 0.42) : blend(mid, far, 0.25),
     shade: night ? NIGHT_SHADE : DAY_SHADE,
     spark: night ? of("data-amount-7") : WHITE,
+    beach: night ? blend(of("data-shoal"), of("data-ground"), 0.55) : blend(blend(of("data-amount-1"), of("data-shoal"), 0.5), WHITE, 0.2),
   };
 }
