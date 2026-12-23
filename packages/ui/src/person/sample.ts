@@ -22,7 +22,7 @@ import {
   sum,
   type Year,
 } from "../../gallery/atlas";
-import type { Calendar, Twelve } from "./profile/model";
+import type { Calendar, MergedPull, MergedRead, Twelve } from "./profile/model";
 import type { StillRuns } from "./profile/panes";
 
 export const NOW = END / 1000 + 43_200;
@@ -208,26 +208,31 @@ export const TOGETHER: Together = {
   read: 4,
 };
 
-const merged = (title: string, repo: string, number: number, daysAgo: number): WorkItem => ({
-  kind: "pr",
+const merged = (
+  title: string,
+  repo: string,
+  number: number,
+  daysAgo: number,
+  ours = true,
+): MergedPull => ({
   repo,
-  private: false,
+  number,
   title,
   url: `https://github.com/${repo}/pull/${number}`,
   at: new Date(END - daysAgo * DAY).toISOString(),
-  number,
-  sha: null,
-  additions: 120,
-  deletions: 20,
+  ours,
 });
 
-export const MERGED_LAST: WorkItem[] = [
-  merged("Cache the route manifest", "northwind/atlas", 2851, 0),
-  merged("Keep asset names stable across builds", "northwind/atlas", 2839, 1),
-  merged("One session store", "northwind/atlas", 2826, 3),
-  merged("Links that know the route", "northwind/atlas", 2810, 7),
-  merged("Ask before writing over a file", "northwind/atlas-cli", 318, 9),
-];
+export const MERGED_LAST: MergedRead = {
+  total: 2851,
+  items: [
+    merged("Cache the route manifest", "northwind/atlas", 2851, 0),
+    merged("Keep asset names stable across builds", "northwind/atlas", 2839, 1),
+    merged("One session store", "northwind/atlas", 2826, 3),
+    merged("Links that know the route", "northwind/atlas", 2810, 7),
+    merged("Ask before writing over a file", "northwind/atlas-cli", 318, 9, false),
+  ],
+};
 
 export const ELEVEN_ITEMS: WorkItem[] = ELEVEN.map((e, i) => {
   const number = e.number ? Number(e.number.slice(1)) : null;
