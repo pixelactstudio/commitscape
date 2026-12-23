@@ -57,6 +57,20 @@ function Lifted({ block }: { block: TerraceBlock }) {
   );
 }
 
+/** The small block of a terrace's key: one tone, tall for what needs somebody. */
+export function TerraceSwatch({ tone, tall = false }: { tone: string; tall?: boolean }) {
+  const h = tall ? 8 : 4;
+  const front = `M0 13V${13 - h}h8V13Z`;
+  const side = `M8 13V${13 - h}l3 -3v${h}Z`;
+  return (
+    <svg width="11" height="13" viewBox="0 0 11 13" aria-hidden className="shrink-0">
+      <path d={`M0 13V${13 - h}l3 -3h8v${h}l-3 3Z`} fill={token(tone)} />
+      <path d={front} fill={token("data-shade-near")} />
+      <path d={side} fill={token("data-shade-far")} />
+    </svg>
+  );
+}
+
 const byLevel = (p: TerracePackage, days: number): string =>
   days ? `${p.name}, ${grouped(days)} days behind` : `${p.name}, on the latest`;
 

@@ -28,7 +28,9 @@ export { RepoPicture, type RepoPictureProps } from "./RepoPicture";
 export { Rings, type RingsProps } from "./Rings";
 export { ringLayout, type RingLayout, type RingTone, type RingYear } from "./rings";
 export { TakenAway, type Standing, type TakenAwayProps } from "./TakenAway";
-export { Terraces, type TerracesProps } from "./Terraces";
+export { Terraces, TerraceSwatch, type TerracesProps } from "./Terraces";
+export { PartedBar, type Slice } from "./PartedBar";
+export { Growth } from "./Growth";
 export {
   TERRACE_LEVELS,
   terraceLayout,
