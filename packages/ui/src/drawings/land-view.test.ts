@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { layoutLand, type LandFile } from "./land";
+import { layoutLand, SQUASH, type LandFile } from "./land";
 import {
   fitLand,
   hitLand,
@@ -93,4 +93,32 @@ test("a name stands in the water and on no other name", () => {
       expect(onLand).toBe(false);
     });
   }
+});
+
+test("a name stands nearer its own island than any other", () => {
+  const names = land.islands.map((_, island) => ({ island, width: 80 }));
+  placeNames(land, solids, view, names).forEach((p, island) => {
+    if (!p.clear) return;
+    const far = (other: boolean) =>
+      Math.min(
+        ...solids
+          .filter((_, i) => (land.columns[i]!.island !== island) === other)
+          .map((s) => {
+            const half = view.cell * SQUASH;
+            const dx = Math.max(0, s.x - view.cell - (p.x + 40), p.x - 40 - (s.x + view.cell));
+            const dy = Math.max(0, s.y - s.h - half - (p.y + 15), p.y - (s.y + half));
+            return Math.hypot(dx, dy);
+          }),
+      );
+    expect(far(true)).toBeGreaterThanOrEqual(far(false));
+  });
+});
+
+test("the land fills its frame one way or the other", () => {
+  const xs = solids.map((s) => s.x);
+  const wide = Math.max(...xs) - Math.min(...xs) > 800 - view.cell * 4 - 12;
+  const tall =
+    Math.max(...solids.map((s) => s.y)) - Math.min(...solids.map((s) => s.y - s.h)) >
+    600 - view.cell * 4;
+  expect(wide || tall || view.cell === 16).toBe(true);
 });

@@ -2,7 +2,8 @@ import { ATLAS_LAND, huge, NINE_FILES, standingWithout } from "../../gallery/atl
 import type { Gallery } from "../../gallery/story";
 import { TakenAway } from "./TakenAway";
 
-const THREE = ATLAS_LAND.filter((f) => ["render", "router", "devtools"].includes(f.folder));
+const LIVING = ATLAS_LAND.filter((f) => !f.deleted);
+const THREE = LIVING.filter((f) => ["render", "router", "devtools"].includes(f.folder));
 const WITHOUT_JORDAN = standingWithout("jordan");
 
 const KESTREL = () =>
@@ -69,8 +70,8 @@ const gallery: Gallery = {
       node: (
         <TakenAway
           label="atlas without Jordan"
-          files={ATLAS_LAND}
-          standing={WITHOUT_JORDAN(ATLAS_LAND)}
+          files={LIVING}
+          standing={WITHOUT_JORDAN(LIVING)}
           height={480}
         />
       ),

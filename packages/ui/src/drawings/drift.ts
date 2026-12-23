@@ -425,7 +425,7 @@ export function driftLayout(list: readonly DriftBranch[], options: DriftOptions)
     down,
     seas,
     coast,
-    main: { x: down ? 16 : Math.round(x0 / 2 - 6), y: 14 },
+    main: { x: down ? 16 : Math.round((x0 - 32) / 2 - 6), y: 14 },
     heads: heads.map(({ state, x, y, count, commits }) => ({ state, x, y, count, commits })),
     ticks,
     flats: [...flats].map(([tone, d]) => ({ tone, d })),

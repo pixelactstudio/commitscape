@@ -135,7 +135,7 @@ type Disc = { x: number; z: number; r: number };
 function pack(radii: readonly number[], aspect: number, gap: number, turn: number): Disc[] {
   const widest = Math.max(...radii);
   const rounds = radii.length > 80 ? 300 : 1600;
-  let area = radii.reduce((a, r) => a + Math.PI * r * r, 0) / 0.55;
+  let area = radii.reduce((a, r) => a + Math.PI * r * r, 0) / 0.66;
   for (let attempt = 0; ; attempt++) {
     const w = Math.max(Math.sqrt(area * aspect * SQUASH), widest * 2.2);
     const h = Math.max(area / w, widest * 2.2);
@@ -173,8 +173,8 @@ function pack(radii: readonly number[], aspect: number, gap: number, turn: numbe
     const touching = discs.some((a, i) =>
       discs.some((b, j) => j > i && Math.hypot(b.x - a.x, b.z - a.z) < a.r + b.r - gap),
     );
-    if (!touching || attempt === 6) return discs;
-    area *= 1.2;
+    if (!touching || attempt === 10) return discs;
+    area *= 1.1;
   }
 }
 
@@ -272,7 +272,7 @@ const mean = (values: readonly number[]): number =>
  * file keeps its place. Pure and safe in a worker.
  */
 export function layoutLand(files: readonly LandFile[], options: LandOptions = {}): Land {
-  const { aspect = 1.45, gap = 3, turn = 4.95 } = options;
+  const { aspect = 1.45, gap = 2.6, turn = 4.95 } = options;
   const per = filesPerColumn(files.length);
   const scale = options.tallest
     ? Math.max(1, options.tallest)
@@ -285,7 +285,7 @@ export function layoutLand(files: readonly LandFile[], options: LandOptions = {}
       );
   const folders = foldersOf(files, per);
   const radii = folders.map(
-    (f) => Math.sqrt((roomFor(f.chunks.length) * CELL_AREA) / Math.PI) * 1.08 + gap,
+    (f) => Math.sqrt((roomFor(f.chunks.length) * CELL_AREA) / Math.PI) + gap,
   );
   const discs = folders.length ? pack(radii, aspect, gap, turn) : [];
   const taken = new Set<number>();
