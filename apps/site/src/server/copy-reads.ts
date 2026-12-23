@@ -28,7 +28,7 @@ import { OWNERS_COMPARE, OWNERS_FILE, withOwnersText } from "./owners-file";
 import { jsonOf, pack as packText, packed, type Packed } from "./packed";
 import { PLACES_PATH } from "./places";
 import { JOINED_PATHS, pullAsked, pullUrl, withGitHub, type Hosted } from "./releases";
-import { questionOf, type Deps } from "./repos";
+import { questionOf, VITALS_PATH, withArchived, type Deps } from "./repos";
 import { storedAtlas, type AtlasPart } from "./universe";
 
 const { repositories } = schema;
@@ -157,6 +157,10 @@ async function answerOf(
     return sent(answers[`${AGES_PATH}?`]);
   if (given.path === OWNERS_COMPARE)
     return engineAnswer(deps, address, r, withOwnersText(given, answers[OWNERS_FILE] ?? null));
+  if (given.path === VITALS_PATH && r.body.facts?.archived) {
+    const vitals = await engineAnswer(deps, address, r, given);
+    return vitals && sent(withArchived(r.body.facts, await jsonOf(vitals)));
+  }
   if (!JOINED_PATHS.includes(given.path)) return engineAnswer(deps, address, r, given);
   const hosted = hostedOf(r.body);
   const params = await pullAsked(hosted, given.path, given.params);

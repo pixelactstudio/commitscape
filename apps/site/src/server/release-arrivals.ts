@@ -25,7 +25,9 @@ export function mainTags(names: readonly string[]): Set<string> {
   return new Set(families.get("") ?? most?.[1] ?? []);
 }
 
-/** When each release of a Stored Index, a stable tag of its main family, reached the default branch, the first one first; a release cut from another branch has no such moment and is left out. */
+const parts = (tag: string) => tag.split(".").length;
+
+/** When each release of a Stored Index, a stable tag of its main family, reached the default branch, the first one first; tags on one commit are one release, under the name that says the most of its version; a release cut from another branch has no such moment and is left out. */
 export async function releaseArrivals(db: Db, si: number): Promise<TagArrival[]> {
   const [index] = await db
     .select({ snapshot: storedIndexes.snapshot })
@@ -33,14 +35,19 @@ export async function releaseArrivals(db: Db, si: number): Promise<TagArrival[]>
     .where(eq(storedIndexes.id, si));
   const shas = index?.snapshot?.release_shas ?? {};
   const main = mainTags(Object.keys(shas));
-  const named = Object.entries(shas).filter(
-    ([tag, sha]) => main.has(tag) && /^[0-9a-f]{40,64}$/i.test(sha),
-  );
+  const bySha = new Map<string, string>();
+  for (const [tag, sha] of Object.entries(shas)) {
+    if (!main.has(tag) || !/^[0-9a-f]{40,64}$/i.test(sha)) continue;
+    const other = bySha.get(sha);
+    if (!other || parts(tag) > parts(other) || (parts(tag) === parts(other) && tag > other))
+      bySha.set(sha, tag);
+  }
+  const named = [...bySha];
   if (named.length === 0) return [];
   const found = rowsOf<{ tag: string; at: number | string }>(
     await db.execute(sql`
       select t.tag, c.arrival as at
-      from unnest(${sql.param(named.map(([tag]) => tag))}::text[], ${sql.param(named.map(([, sha]) => sha))}::text[]) as t(tag, sha)
+      from unnest(${sql.param(named.map(([, tag]) => tag))}::text[], ${sql.param(named.map(([sha]) => sha))}::text[]) as t(tag, sha)
       join ${indexCommits} c on c.si = ${si} and c.sha = decode(t.sha, 'hex')
       where c.arrival is not null`),
   );

@@ -127,9 +127,15 @@ export function note(summary: ReleaseSummary | null, repo: string, drawn: boolea
     : `What has not been released yet.${every}`;
 }
 
-export function yearTitle(count: number): string {
-  if (count === 0) return "No release in 12 months";
-  return `${capital(inWords(count))} ${count === 1 ? "release" : "releases"} in 12 months`;
+/** The title over the last year's tags: the Release events they make, as Vitals and Compare count them, and how many tags that took when it is more; the tags alone where no events are counted. */
+export function yearTitle(tags: number, releases: number | null): string {
+  if (releases === null)
+    return tags === 0
+      ? "No tag in 12 months"
+      : `${capital(inWords(tags))} ${tags === 1 ? "tag" : "tags"} in 12 months`;
+  if (releases === 0) return "No release in 12 months";
+  const title = `${capital(inWords(releases))} ${releases === 1 ? "release" : "releases"} in 12 months`;
+  return tags > releases ? `${title}, in ${inWords(tags)} tags` : title;
 }
 
 export type TideInput = {

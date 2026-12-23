@@ -1121,3 +1121,44 @@ async fn a_packs_standard_screens_are_answered_from_what_its_build_stored_beside
         .flatten()
         .any(|e| e.file_name().to_string_lossy().ends_with(".screens")));
 }
+
+#[tokio::test]
+async fn a_pack_whose_stored_screens_are_an_earlier_builds_answers_what_was_counted_since() {
+    let s = setup().await;
+    let now = commitscape_report::screens::standard(&pack("acme/rocket"));
+    let had = [
+        "/api/stats",
+        "/api/overview",
+        "/api/activity",
+        "/api/people",
+        "/api/map",
+        "/api/vitals",
+    ];
+    let (old, since): (Vec<_>, Vec<_>) = now
+        .into_iter()
+        .partition(|(key, _)| had.contains(&key.split('?').next().unwrap()));
+    assert!(!old.is_empty() && !since.is_empty());
+    let stored: serde_json::Map<String, Value> = old.into_iter().collect();
+    let mut z = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    std::io::Write::write_all(&mut z, Value::Object(stored).to_string().as_bytes()).unwrap();
+    std::fs::write(
+        s.source.join(format!("{ROCKET}.screens")),
+        z.finish().unwrap(),
+    )
+    .unwrap();
+    for (key, whole) in since {
+        let (path, query) = key.split_once('?').unwrap();
+        let mut want = whole;
+        commitscape_report::lists::cut(path, &mut want, &Default::default(), false);
+        let params = query
+            .split_once('=')
+            .map_or(json!({}), |(k, v)| json!({ k: v }));
+        let (status, got) = ask(
+            &s.app,
+            json!({ "pack": ROCKET, "path": path, "params": params }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{key}");
+        assert_eq!(got, want, "{key}");
+    }
+}

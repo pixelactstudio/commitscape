@@ -111,14 +111,14 @@ export function land(data: LandCardData, ctx: DrawContext): Draft {
   s.art.push(
     codeArt(s.p, { x: 176, y: 0, width: 304, height: 240, files: data.files, rest: data.rest }),
   );
-  who(s, { repo: data.repo }, full(data.repo), "Every file from the air", 160);
+  who(s, { repo: data.repo }, full(data.repo), "Every file by its lines", 160);
   const value = short(data.lines);
   const unit = `${plural(data.lines, "line")} in ${num(data.folders)} ${plural(data.folders, "folder")}`;
   if (data.files.length) figure(s, value, unit, "left");
   else nothing(s, "There is no code to draw yet.");
   mark(s, repoPath(data.repo), 206, 225);
   return done(s, CARD_SIZE, {
-    alt: `${full(data.repo)}, ${value} ${unit}`,
+    alt: `${full(data.repo)}, ${value} ${unit}. Each file is a column as tall as its lines, stronger the more often it changed.`,
     title: `${data.repo.name} from the air`,
     line: `${value} ${unit}`,
     path: repoPath(data.repo),

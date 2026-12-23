@@ -489,6 +489,19 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
     }
     return { data: { repository: fields } };
   }
+  if (query.includes("closed: search(")) {
+    const issueCount = (state: string) =>
+      String(variables.merged ?? "").includes("author:alice")
+        ? prs.filter((p) => p.state === state && !p.repository.isPrivate).length
+        : { MERGED: 5, OPEN: 0, CLOSED: 1 }[state];
+    return {
+      data: {
+        merged: { issueCount: issueCount("MERGED") },
+        open: { issueCount: issueCount("OPEN") },
+        closed: { issueCount: issueCount("CLOSED") },
+      },
+    };
+  }
   if (query.includes("search(query")) {
     const q = String(variables.q ?? "");
     const [, from = "", to = ""] = /(?:created|merged):(\S+)\.\.(\S+)/.exec(q) ?? [];
@@ -496,7 +509,13 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
     const at = (p: (typeof prs)[number]) =>
       (merged ? (p.mergedAt ?? "") : p.createdAt).slice(0, 10);
     const inside = q.includes("author:alice")
-      ? prs.filter((p) => (!merged || p.mergedAt) && at(p) >= from && at(p) <= to)
+      ? prs.filter(
+          (p) =>
+            (!merged || p.mergedAt) &&
+            at(p) >= from &&
+            at(p) <= to &&
+            !(q.includes("is:public") && p.repository.isPrivate),
+        )
       : [];
     return {
       data: {
@@ -516,8 +535,14 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
             ? {
                 pullRequests: {
                   nodes: [
-                    { reviews: { nodes: [{ author: who("bob") }] } },
-                    { reviews: { nodes: [{ author: who("bob") }, { author: who("carol") }] } },
+                    {
+                      repository: { isPrivate: false },
+                      reviews: { nodes: [{ author: who("bob") }] },
+                    },
+                    {
+                      repository: { isPrivate: false },
+                      reviews: { nodes: [{ author: who("bob") }, { author: who("carol") }] },
+                    },
                   ],
                 },
               }
@@ -525,6 +550,27 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
       },
     };
   }
+  if (query.includes("unshown: contributionsCollection("))
+    return {
+      data: {
+        user: {
+          unshown: {
+            commitContributionsByRepository: [
+              {
+                repository: { isPrivate: true },
+                contributions: {
+                  pageInfo: { hasNextPage: false },
+                  nodes: ["2026-06-03", "2026-06-06"].map((day) => ({
+                    occurredAt: `${day}T10:00:00Z`,
+                    commitCount: 3,
+                  })),
+                },
+              },
+            ],
+          },
+        },
+      },
+    };
   if (query.includes("contributionsCollection(from")) {
     if (login === "bob")
       return {

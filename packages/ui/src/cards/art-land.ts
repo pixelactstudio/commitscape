@@ -67,38 +67,46 @@ const toneOf = (share: number): Token =>
           ? "data-amount-2"
           : "data-ground";
 
-/** Every file as a column, taller and stronger the more often it was changed; the files past the longest stand by their folder's average. */
+/** Every file as a column as tall as its lines, on the small lands' scale, and stronger the more often it was changed; the files past the longest stand by their folder's average. */
 export function codeArt(
   p: Palette,
   o: Box & {
     files: readonly { path: string; lines: number; commits: number }[];
-    rest: readonly { folder: string; files: number; commits: number }[];
+    rest: readonly { folder: string; files: number; lines: number; commits: number }[];
   },
 ): string {
   const top = (path: string) => (path.includes("/") ? path.slice(0, path.indexOf("/")) : "/");
+  const commits: number[] = [];
   const files: LandFile[] = [
-    ...o.files.map((file) => ({ id: file.path, folder: top(file.path), lines: file.commits })),
+    ...o.files.map((file) => {
+      commits.push(file.commits);
+      return { id: file.path, folder: top(file.path), lines: file.lines };
+    }),
     ...o.rest.flatMap((r) =>
-      Array.from({ length: Math.min(MOST_PER_FOLDER, r.files) }, (_, i) => ({
-        id: `${r.folder}/~${String(i).padStart(4, "0")}`,
-        folder: r.folder.replace(/\/$/, "") || "/",
-        lines: r.files ? r.commits / r.files : 0,
-        born: 1,
-      })),
+      Array.from({ length: Math.min(MOST_PER_FOLDER, r.files) }, (_, i) => {
+        commits.push(r.files ? r.commits / r.files : 0);
+        return {
+          id: `${r.folder}/~${String(i).padStart(4, "0")}`,
+          folder: r.folder.replace(/\/$/, "") || "/",
+          lines: r.files ? r.lines / r.files : 0,
+          born: 1,
+        };
+      }),
     ),
   ];
   if (!files.length) return "";
-  const sorted = files.map((file) => file.lines).sort((a, b) => a - b);
+  const sorted = [...commits].sort((a, b) => a - b);
   const high = Math.max(1, sorted[Math.floor(sorted.length * 0.98)] ?? 1);
   const land = layoutLand(files, { aspect: o.width / o.height });
+  const changed = (column: number) => {
+    const of = land.columns[column]!.files;
+    return of.reduce((a, f) => a + commits[f]!, 0) / Math.max(1, of.length);
+  };
   return group(
     o.x,
     o.y,
-    painted(
-      p,
-      land,
-      { width: o.width, height: o.height, top: 10, bottom: 10, rise: 22, maxCell: 6 },
-      (i) => toneOf(land.columns[i]!.lines / high),
+    painted(p, land, { width: o.width, height: o.height, top: 10, bottom: 10, maxCell: 6 }, (i) =>
+      toneOf(changed(i) / high),
     ),
   );
 }

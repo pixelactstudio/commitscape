@@ -435,7 +435,7 @@ _Avoid_: linked repo, imported repo, private repo.
 ### People
 
 **Profile**:
-Everything commitscape shows about one GitHub login: their totals, their Archetype and Achievements, and the per-project breakdown. GitHub's facts show at once; the engine's numbers stream in when their Builds finish. Private work appears only as totals unless its person opts in.
+Everything commitscape shows about one GitHub login: their totals, their Archetype and Achievements, and the per-project breakdown. GitHub's facts show at once; the engine's numbers stream in when their Builds finish. What others see counts public work only, next to how many private contributions GitHub itself shows everyone; its own person sees their private work too.
 _Avoid_: account, user page, dashboard.
 
 **Hidden**:
