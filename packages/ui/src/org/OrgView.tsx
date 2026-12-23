@@ -13,6 +13,7 @@ import {
 } from "../ds";
 import { Stretch } from "../ds/Stretch";
 import { Estate } from "../drawings";
+import { spelled } from "../compare/model";
 import { grouped } from "../format";
 import {
   askShort,
@@ -135,12 +136,12 @@ function Island({
   return (
     <>
       <div className="max-sm:hidden">
-        <Estate projects={projects} height={440} width={1150} label={label} onSelect={open} />
+        <Estate projects={projects} height={540} width={1150} label={label} onSelect={open} />
       </div>
       <div className="sm:hidden">
         <Estate
           projects={projects}
-          height={400}
+          height={420}
           width={358}
           onlyNobody
           label={label}
@@ -218,7 +219,7 @@ function Decide({
                   <span className="sm:hidden">{askShort(p.ask)}</span>
                 </p>
                 {onCopy && (
-                  <span className="sm:hidden">
+                  <span className="-mr-4 sm:hidden">
                     <Button variant="tertiary" size="lg" onClick={() => onCopy(question(p))}>
                       Copy a question
                     </Button>
@@ -268,7 +269,7 @@ function Stack({ p }: { p: OrgProject }) {
           login={k.login}
           name={k.name}
           size={24}
-          className={cx("ring-2 ring-surface-sheet", i > 0 && "-ml-2")}
+          className={cx("ring-2 ring-surface-sheet", i > 0 && "-ml-1.5")}
         />
       ))}
       {keepers.length > shown.length && (
@@ -357,9 +358,9 @@ function List({
         </div>
       )}
       {projects.length > phoneCount && !all && (
-        <div className="pt-2 sm:hidden">
+        <div className={cx("pt-2 sm:hidden", phoneShut ? "-ml-4" : "pl-6")}>
           <Button variant="tertiary" size="lg" trailing={ChevronRight} onClick={() => setAll(true)}>
-            {phoneShut ? "Show them" : `The other ${grouped(projects.length - phoneCount)}`}
+            {phoneShut ? "Show them" : `The other ${spelled(projects.length - phoneCount)}`}
           </Button>
         </div>
       )}

@@ -498,8 +498,11 @@ export function commitsFinding(sides: Side[]): { title: string; note: string } {
 
 export function peopleFinding(sides: Side[]): { title: string; note: string } {
   const [a, b] = sides as [Side, Side];
-  const you = sides.some((s) => s.people.some((p) => p.you));
-  const note = `A circle is a person, as large as their commits. The strong ones made 80% together: that is the Bus Factor.${you ? " You are the blue one." : ""}`;
+  const cut = sides
+    .filter((s) => s.peopleTotal > s.people.length)
+    .map((s) => ` Of ${s.name}’s people, the ${grouped(s.people.length)} with the most are drawn.`)
+    .join("");
+  const note = `A circle is a person, as large as their commits. The strong ones made 80% together: that is the Bus Factor.${cut}`;
   const x = a.numbers.busFactor;
   const y = b.numbers.busFactor;
   if (x === null || y === null) return { title: "Who makes the commits", note };

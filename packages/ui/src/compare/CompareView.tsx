@@ -297,10 +297,6 @@ function Bands({ sides, at, oldBefore }: { sides: Side[]; at: number; oldBefore:
           {sides.map((s, i) => {
             const mine = s.people.find((p) => p.you);
             const faint = mine && mine.commits < 0.05 * commits[i]! ? ", you are the blue one" : "";
-            const cut =
-              s.peopleTotal > s.people.length
-                ? `, ${grouped(s.people.length)} with the most drawn`
-                : "";
             const draw = (height: number, width: number, trim: boolean) =>
               s.people.length ? (
                 <PeopleCircles
@@ -319,7 +315,7 @@ function Bands({ sides, at, oldBefore }: { sides: Side[]; at: number; oldBefore:
                 key={s.id}
                 side={s}
                 value={shown(s, "people", oldBefore)}
-                unit={`people in 12 months${faint}${cut}`}
+                unit={`people in 12 months${faint}`}
                 short="people"
               >
                 <ByRoom
