@@ -378,7 +378,7 @@ export function BoardView({
                           {GROUP_WORDS[group].title}
                           <span className="type-body-14 text-secondary">{grouped(own.length)}</span>
                         </h3>
-                        <p className="type-body-14 text-secondary">{GROUP_WORDS[group].short}</p>
+                        <p className="type-small-13 text-secondary">{GROUP_WORDS[group].short}</p>
                       </div>
                       <div className="divide-y divide-line-subtle">
                         {own.slice(0, count).map(phoneRow)}
