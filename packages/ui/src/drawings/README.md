@@ -30,7 +30,7 @@ Enter selects, Escape clears.
 | `OneMarkEach` | `count`, `size` | A mark for each thing, up to 2,000 marks |
 | `Week` | `hours` (7 by 24), `peak`, `gap`, `every` | When in the week commits are made |
 | `Tide` | `days`, `start`, `releases`, `height` | What gathers until a release takes it |
-| `LifeLines` | `people`, `start`, `max`, `rowHeight`, `grid`, `window`, `beads`, `quiet` | When each person was there; `lifeScale` gives a shared `max` |
+| `LifeLines` | `people`, `start`, `max`, `rowHeight`, `grid`, `window`, `beads`, `onWindow`, `quiet` | When each person was there; `lifeScale` gives a shared `max` |
 | `ActiveBand` | `active`, `height` | How many were active in each month |
 | `Arrivals` | `years`, `start`, `height`, `table` | The years people came, and who is still here |
 | `Core` | `runs`, `parts`, `now`, `view`, `onView`, `height` | A file from its first line to its last, newer lines stronger |
