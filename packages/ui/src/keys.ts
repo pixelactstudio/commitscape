@@ -59,9 +59,9 @@ export const SHORTCUT_WORDS: [string, string][] = [
 ];
 
 function focusRow(by: 1 | -1) {
-  const rows = [
-    ...document.querySelectorAll<HTMLElement>("[data-list] [data-stretch]"),
-  ].filter((row) => row.offsetParent !== null);
+  const rows = [...document.querySelectorAll<HTMLElement>("[data-list] [data-stretch]")].filter(
+    (row) => row.offsetParent !== null,
+  );
   const at = rows.indexOf(document.activeElement as HTMLElement);
   const next = at < 0 ? (by > 0 ? 0 : rows.length - 1) : at + by;
   rows[Math.max(0, Math.min(rows.length - 1, next))]?.focus();

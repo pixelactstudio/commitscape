@@ -47,7 +47,10 @@ export function ReleaseRow({
           href={href}
           onClick={onOpen}
           title={version}
-          className={cx("shrink-0 truncate type-body-14-medium text-primary", wide ? "w-32" : "w-16")}
+          className={cx(
+            "shrink-0 truncate type-body-14-medium text-primary",
+            wide ? "w-32" : "w-16",
+          )}
         >
           {version}
         </Stretch>

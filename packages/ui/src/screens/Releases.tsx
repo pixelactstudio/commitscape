@@ -157,7 +157,10 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
       trunk={trunk}
       copy={
         params ? (
-          <CopyNotes label={`Copy the ${grouped(count)} as notes`} text={notes.data?.notes ?? null} />
+          <CopyNotes
+            label={`Copy the ${grouped(count)} as notes`}
+            text={notes.data?.notes ?? null}
+          />
         ) : undefined
       }
       tide={tide}
@@ -222,7 +225,9 @@ function OneRelease({ meta, route, go, tag }: ScreenProps & { tag: string }) {
     return (
       <Said
         title={`${tag} has no Release range`}
-        note={ask.kind === "none" ? ask.why : "This Report holds only each tag’s default comparison."}
+        note={
+          ask.kind === "none" ? ask.why : "This Report holds only each tag’s default comparison."
+        }
         go={go}
       />
     );
@@ -279,8 +284,7 @@ function Release({
         id: p.person.id,
         name: p.person.name,
         login: p.person.login,
-        pull:
-          (login && r.pulls.find((x) => x.author?.toLowerCase() === login)?.number) || null,
+        pull: (login && r.pulls.find((x) => x.author?.toLowerCase() === login)?.number) || null,
       };
     });
   const tag = unreleased ? "Unreleased work" : r.tag;
@@ -352,7 +356,15 @@ function CopyNotes({ label, text }: { label: string; text: string | null }) {
   );
 }
 
-function ReleaseBar({ tag, route, share }: { tag: string; route: ScreenProps["route"]; share?: ReactNode }) {
+function ReleaseBar({
+  tag,
+  route,
+  share,
+}: {
+  tag: string;
+  route: ScreenProps["route"];
+  share?: ReactNode;
+}) {
   const repo = useRepo();
   const list = useReleases(route.family);
   const { ask } = useAsk(list.data, tag, route.base);

@@ -241,7 +241,10 @@ export function ReleasesView({
               {lines.map((l) => (
                 <li
                   key={l.tag}
-                  className={cx("relative flex flex-col border-b border-line-subtle px-4 py-5", rowRing)}
+                  className={cx(
+                    "relative flex flex-col border-b border-line-subtle px-4 py-5",
+                    rowRing,
+                  )}
                 >
                   <div className="flex items-baseline justify-between gap-3">
                     <Stretch

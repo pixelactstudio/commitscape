@@ -69,7 +69,10 @@ export function linesOf(
 ): ReleaseLine[] {
   return tags
     .filter(
-      (t) => t.version && (pre || !isPre(t)) && (major === undefined || major === null || t.major === major),
+      (t) =>
+        t.version &&
+        (pre || !isPre(t)) &&
+        (major === undefined || major === null || t.major === major),
     )
     .sort((a, b) => b.time - a.time)
     .map((t) => ({
@@ -95,15 +98,12 @@ function ago(time: number, anchor: number): string {
   return days < 60 ? `${days} days ago` : `on ${date(time)}`;
 }
 
-export function headline(
-  latest: ReleaseLine | undefined,
-  waiting: number,
-  anchor: number,
-): string {
+export function headline(latest: ReleaseLine | undefined, waiting: number, anchor: number): string {
   const wait =
-    waiting === 0 ? "nothing waits" : `${grouped(waiting)} ${waiting === 1 ? "commit waits" : "commits wait"}`;
-  if (!latest)
-    return waiting === 0 ? "No releases yet" : `No releases yet, ${wait}`;
+    waiting === 0
+      ? "nothing waits"
+      : `${grouped(waiting)} ${waiting === 1 ? "commit waits" : "commits wait"}`;
+  if (!latest) return waiting === 0 ? "No releases yet" : `No releases yet, ${wait}`;
   return `${latest.tag} came out ${ago(latest.time, anchor)}, ${wait}`;
 }
 
@@ -200,11 +200,7 @@ const KIND_WORD: Record<string, string> = {
 
 /** A commit subject as a title: without its Commit Kind prefix and pull request number. */
 export function titleOf(subject: string): string {
-  return capital(
-    subject
-      .replace(/^[a-z]+(\([^)]*\))?!?:\s*/i, "")
-      .replace(/\s*\(#\d+\)\s*$/, ""),
-  );
+  return capital(subject.replace(/^[a-z]+(\([^)]*\))?!?:\s*/i, "").replace(/\s*\(#\d+\)\s*$/, ""));
 }
 
 export type WaitingCommit = {
@@ -309,7 +305,9 @@ export function changedFolders(areas: readonly ReleaseArea[]): { name: string; c
 }
 
 /** The notes Markdown as groups of plain items: each `### Title` with its `- item` lines, links reduced to their words, the commit link and author dropped and the pull request kept as a number. */
-export function notesOf(markdown: string): { title: string; items: { text: string; pull: number | null }[] }[] {
+export function notesOf(
+  markdown: string,
+): { title: string; items: { text: string; pull: number | null }[] }[] {
   const out: { title: string; items: { text: string; pull: number | null }[] }[] = [];
   for (const line of markdown.split("\n")) {
     if (line.startsWith("### ")) out.push({ title: line.slice(4).trim(), items: [] });

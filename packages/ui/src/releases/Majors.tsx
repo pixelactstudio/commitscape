@@ -81,7 +81,11 @@ export function Majors({
       ))}
       <div aria-hidden className="relative mt-0.5 ml-8 h-4 type-label-12 text-tertiary">
         {years.map((y) => (
-          <span key={y} className="absolute -translate-x-1/2" style={{ left: at(Date.UTC(y, 0, 1) / 1000) }}>
+          <span
+            key={y}
+            className="absolute -translate-x-1/2"
+            style={{ left: at(Date.UTC(y, 0, 1) / 1000) }}
+          >
             {y}
           </span>
         ))}

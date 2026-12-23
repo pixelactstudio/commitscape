@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { ArrowsRightLeft, ChevronDown, ChevronRight } from "@untitledui/icons";
+import { SwitchHorizontal01, ChevronDown, ChevronRight } from "@untitledui/icons";
 import { Avatar } from "../ds/Avatar";
 import { Button } from "../ds/Button";
 import { cx, ringInside } from "../ds/cx";
@@ -74,7 +74,11 @@ export function ReleaseView(p: ReleaseViewProps) {
         >
           <span
             aria-hidden
-            className={cx("shrink-0 rounded-[2px]", size === "phone" ? "size-3" : "size-2", BUILD_TONES[i])}
+            className={cx(
+              "shrink-0 rounded-[2px]",
+              size === "phone" ? "size-3" : "size-2",
+              BUILD_TONES[i],
+            )}
           />
           <span
             className={cx(
@@ -94,9 +98,9 @@ export function ReleaseView(p: ReleaseViewProps) {
   const you = p.people.find((x) => x.you);
   const listed = everyone
     ? p.people
-    : p.people.slice(0, PEOPLE_SHOWN).concat(
-        you && p.people.indexOf(you) >= PEOPLE_SHOWN ? [you] : [],
-      );
+    : p.people
+        .slice(0, PEOPLE_SHOWN)
+        .concat(you && p.people.indexOf(you) >= PEOPLE_SHOWN ? [you] : []);
   const hidden = p.people.filter((x) => !listed.includes(x));
   return (
     <div className="@container flex min-h-full w-full flex-col">
@@ -122,7 +126,7 @@ export function ReleaseView(p: ReleaseViewProps) {
           </div>
           {p.compare && (
             <div>
-              <Button icon={ArrowsRightLeft} href={p.compare.href}>
+              <Button icon={SwitchHorizontal01} href={p.compare.href}>
                 Compare with {p.compare.base}
               </Button>
             </div>
@@ -194,7 +198,9 @@ export function ReleaseView(p: ReleaseViewProps) {
                       </span>
                       {(i.pull !== null || i.by) && (
                         <span className="type-small-13 text-tertiary max-sm:type-body-14">
-                          {i.pull !== null && <EntityLink to={to.pull(i.pull)}>#{i.pull}</EntityLink>}
+                          {i.pull !== null && (
+                            <EntityLink to={to.pull(i.pull)}>#{i.pull}</EntityLink>
+                          )}
                           {i.by ? ` by ${i.by}` : ""}
                         </span>
                       )}
@@ -230,7 +236,11 @@ export function ReleaseView(p: ReleaseViewProps) {
           className="flex shrink-0 flex-col gap-3.5 px-6 pt-8 pb-6 max-sm:hidden @5xl:w-75 @5xl:border-l @5xl:border-line-default @max-5xl:border-t @max-5xl:border-line-default"
         >
           <PaneHeader
-            title={p.people.length === 0 ? "Only bots made it" : `${many(p.people.length, "person", "people")} made it`}
+            title={
+              p.people.length === 0
+                ? "Only bots made it"
+                : `${many(p.people.length, "person", "people")} made it`
+            }
           />
           <ul className="flex flex-col gap-3.5" data-list="">
             {listed.map((x) => (
@@ -266,7 +276,9 @@ export function ReleaseView(p: ReleaseViewProps) {
             <>
               <hr className="border-line-default" />
               <h3 className="type-heading-16 text-primary">
-                {p.firsts.length === 1 ? "First commit" : `${grouped(p.firsts.length)} first commits`}
+                {p.firsts.length === 1
+                  ? "First commit"
+                  : `${grouped(p.firsts.length)} first commits`}
               </h3>
               <ul className="flex flex-col gap-3">
                 {p.firsts.slice(0, 4).map((x) => (
@@ -309,7 +321,9 @@ export function ReleaseView(p: ReleaseViewProps) {
                     <span aria-hidden className="h-1 w-full rounded-[2px] bg-data-track">
                       <span
                         className="block h-full rounded-[2px] bg-data-amount-4"
-                        style={{ width: `${(f.commits * 100) / Math.max(1, p.folders[0]?.commits ?? 1)}%` }}
+                        style={{
+                          width: `${(f.commits * 100) / Math.max(1, p.folders[0]?.commits ?? 1)}%`,
+                        }}
                       />
                     </span>
                   </li>
@@ -330,7 +344,11 @@ export function ReleaseView(p: ReleaseViewProps) {
         </section>
         <section className="flex flex-col gap-3.5 border-t border-line-default px-4 py-6">
           <PaneHeader
-            title={p.people.length === 0 ? "Only bots made it" : `${many(p.people.length, "person", "people")} made it`}
+            title={
+              p.people.length === 0
+                ? "Only bots made it"
+                : `${many(p.people.length, "person", "people")} made it`
+            }
           />
           <ul className="flex flex-col gap-3.5">
             {(everyone ? p.people : p.people.slice(0, PEOPLE_ON_PHONE)).map((x) => (

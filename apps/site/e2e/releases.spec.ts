@@ -8,9 +8,9 @@ test("the Releases screen says when a Report has no version tags", async ({ page
 test("a release opens from the list, and another tag family can be chosen", async ({ page }) => {
   test.setTimeout(180_000);
   await page.goto("/gh/acme/engines?screen=releases");
-  await expect(page.getByRole("heading", { name: /^v1\.1\.0 came out .*nothing waits$/ })).toBeVisible(
-    { timeout: 120_000 },
-  );
+  await expect(
+    page.getByRole("heading", { name: /^v1\.1\.0 came out .*nothing waits$/ }),
+  ).toBeVisible({ timeout: 120_000 });
   await expect(page.getByRole("link", { name: "Follow by RSS" })).toHaveAttribute(
     "href",
     "https://github.com/acme/engines/releases.atom",

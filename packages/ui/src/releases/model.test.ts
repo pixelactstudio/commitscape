@@ -17,7 +17,11 @@ import {
 
 const DAY = 86_400;
 
-const tag = (name: string, day: number, more: Partial<HostedReleaseRow> = {}): HostedReleaseRow => ({
+const tag = (
+  name: string,
+  day: number,
+  more: Partial<HostedReleaseRow> = {},
+): HostedReleaseRow => ({
   name,
   time: day * DAY,
   commit: "",
@@ -111,10 +115,7 @@ describe("tideOf", () => {
 
   test("a release takes what gathered, and what came after it waits on", () => {
     const input = tideOf(
-      waiting(
-        [2, 5, 1, 3],
-        [{ tag: "v1", time: 0, day: 102, commits: 6, days_since: null }],
-      ),
+      waiting([2, 5, 1, 3], [{ tag: "v1", time: 0, day: 102, commits: 6, days_since: null }]),
     );
     const segments = tideSegments(input.days, input.releases);
     expect(segments.map((s) => [s.name, s.commits])).toEqual([
@@ -146,11 +147,7 @@ test("titleOf drops the kind and the number", () => {
 });
 
 test("buildUp fills every day from the base to the tag", () => {
-  const rows = buildUp(
-    [{ day: 12, kinds: [{ kind: "fixes", commits: 2 }] }],
-    10 * DAY,
-    13 * DAY,
-  );
+  const rows = buildUp([{ day: 12, kinds: [{ kind: "fixes", commits: 2 }] }], 10 * DAY, 13 * DAY);
   expect(rows[1]).toEqual([0, 2, 0]);
 });
 
