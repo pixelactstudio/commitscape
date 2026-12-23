@@ -10,6 +10,7 @@ export function PageBar({
   actions,
   headingRef,
   className,
+  as: Heading = "h1",
 }: {
   title: ReactNode;
   crumb?: { page: string; href: string };
@@ -17,6 +18,7 @@ export function PageBar({
   actions?: ReactNode;
   headingRef?: Ref<HTMLHeadingElement>;
   className?: string;
+  as?: "h1" | "div";
 }) {
   return (
     <header
@@ -36,13 +38,13 @@ export function PageBar({
             </span>
           </>
         )}
-        <h1
+        <Heading
           ref={headingRef}
           tabIndex={-1}
           className="truncate type-body-14-medium text-primary outline-none"
         >
           {title}
-        </h1>
+        </Heading>
       </div>
       {tabs && (
         <nav aria-label="Views" className="flex min-w-0 items-center gap-4 overflow-x-auto">

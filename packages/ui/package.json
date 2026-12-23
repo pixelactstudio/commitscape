@@ -15,6 +15,7 @@
     "./drawings/land": "./src/drawings/land.ts",
     "./cards/render": "./src/cards/render.tsx",
     "./cards/fonts": "./src/cards/fonts.ts",
+    "./cards/kinds": "./src/cards/kinds.ts",
     "./theme": "./src/theme.ts",
     "./kit/primitives": "./src/kit/primitives.tsx",
     "./components/Face": "./src/components/Face.tsx",
@@ -23,7 +24,10 @@
     "./sheet": "./src/sheet/index.ts",
     "./shell": "./src/shell/index.ts",
     "./ds": "./src/ds/index.ts",
-    "./words": "./src/words.ts"
+    "./words": "./src/words.ts",
+    "./format": "./src/format.ts",
+    "./atlas": "./gallery/atlas/index.ts",
+    "./atlas/drawings": "./gallery/atlas/drawings.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p gallery",
