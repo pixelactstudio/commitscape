@@ -20,15 +20,20 @@ export type RepositoryDays = { days: number[]; yours: number[]; last: number | n
 
 const texts = (ids: readonly string[]) => sql`${sql.param([...ids])}::text[]`;
 
+/** Whether a commit `c` of the repositories `ids` is on its default branch; one whose Stored Index does not say which are counts them all. Which say so is asked once a repository, since asked for every commit it goes through a large one again each time. */
+export const onDefaultBranch = (ids: SQL): SQL =>
+  sql`((c.flags & 8) = 8 or c.si <> all(array(select k.index_id from ${repositories} k where k.id = any(${ids}) and exists (select 1 from ${indexCommits} m where m.si = k.index_id and (m.flags & 8) = 8))))`;
+
 /** A commit of the default branch that is not a merge. */
-const landed: SQL = sql`(c.flags & 1) = 0 and ((c.flags & 8) = 8 or not exists (select 1 from ${indexCommits} m where m.si = c.si and (m.flags & 8) = 8))`;
+const landed = (ids: readonly string[]): SQL =>
+  sql`(c.flags & 1) = 0 and ${onDefaultBranch(texts(ids))}`;
 
 /** The commits of some repositories' default branches (merges aside) as `made`: how many each signature made by day, on its author's own clock as every calendar of a Report places it, or by whatever `day` says. Added up before anything is joined to them, since the database takes them for a handful and would go through every person for each. */
 export const madeIn = (ids: readonly string[], during: SQL, day?: SQL): SQL => sql`
   made as materialized (
     select c.si, ${day ?? sql`floor((c.at + c."offset" * 60) / ${DAY}::numeric)::int`} as day, c.signature, count(*)::int as n
     from ${indexCommits} c
-    where c.si = any(array(select index_id from ${repositories} where id = any(${texts(ids)}))) and ${during} and ${landed}
+    where c.si = any(array(select index_id from ${repositories} where id = any(${texts(ids)}))) and ${during} and ${landed(ids)}
     group by 1, 2, 3
   )`;
 
@@ -51,7 +56,7 @@ export async function repositoryDays(
   const [read, rows] = await Promise.all([
     db.execute(
       sql`select r.id, (select c.at from ${indexCommits} c left join ${indexPeople} p on p.si = c.si and p.signature = c.signature
-          where c.si = r.index_id and p.bot is not true and ${landed} order by c.at desc limit 1) as last
+          where c.si = r.index_id and p.bot is not true and ${landed(ids)} order by c.at desc limit 1) as last
         from ${repositories} r where r.id = any(${texts(ids)}) and r.index_id is not null`,
     ),
     db.execute(sql`

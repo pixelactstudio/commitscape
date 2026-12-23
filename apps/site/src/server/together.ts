@@ -5,6 +5,7 @@ import { now, schema, type Db } from "@commitscape/server";
 import { SiteError } from "./http";
 import { choicesOf } from "./people";
 import { rowsOf } from "./pulls";
+import { onDefaultBranch } from "./repository-days";
 
 const {
   indexCommits,
@@ -52,7 +53,7 @@ export async function togetherOf(
       join ${repoPeople} rp on rp.repo_id = r.id and rp.report_key = r.report_key and lower(rp.login) in (${x}, ${y})
       join ${indexPeople} p on p.si = r.index_id and p.person = rp.person_id
       join ${indexCommits} c on c.si = p.si and c.signature = p.signature and c.at >= ${since} and (c.flags & 1) = 0
-        and ((c.flags & 8) = 8 or not exists (select 1 from ${indexCommits} m where m.si = c.si and (m.flags & 8) = 8))
+        and ${onDefaultBranch(sql`array(select repo_id from both_in)`)}
       group by r.id, r.owner, r.name`),
     deps.db.execute(sql`
       select v.reviewer, count(*)::int as pulls,
@@ -79,7 +80,7 @@ export async function togetherOf(
             join ${repoPeople} rp on rp.repo_id = r.id and rp.report_key = r.report_key and lower(rp.login) in (${x}, ${y})
             join ${indexPeople} p on p.si = s.id and p.person = rp.person_id
             join ${indexCommits} c on c.si = p.si and c.signature = p.signature and c.at >= ${since} and (c.flags & 1) = 0
-              and ((c.flags & 8) = 8 or not exists (select 1 from ${indexCommits} m where m.si = c.si and (m.flags & 8) = 8))
+              and ${onDefaultBranch(sql`array[${top.id}]::text[]`)}
               and cardinality(c.files) <= (s.options->>'max_changeset_size')::int
             cross join lateral unnest(c.files) as u(file)
             where r.id = ${top.id} and r.private = false

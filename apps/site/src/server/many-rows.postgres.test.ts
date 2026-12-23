@@ -6,6 +6,7 @@ import { createDb, runMigrations, type Db } from "@commitscape/server";
 import { signedIn, testDeps, viewer } from "#/test/deps";
 import { projectsOf } from "./projects";
 import { pullWaits, reviewPairs, reviewTrend, WAITS_KEPT } from "./pull-waits";
+import { repositoryDays, repositoryWeeks } from "./repository-days";
 
 const url = process.env.TEST_DATABASE_URL;
 const migrations = fileURLToPath(new URL("../../../../packages/server/drizzle", import.meta.url));
@@ -16,6 +17,8 @@ const PEOPLE = 500;
 const DAY = 86_400;
 const AT = Math.floor(Date.now() / 1000);
 const FEW = 15_000;
+const ELSEWHERE = 60_000;
+const LANDED = 20_000;
 
 async function filled(admin: string): Promise<{ db: Db; pool: pg.Pool }> {
   const client = new pg.Client(admin);
@@ -114,5 +117,28 @@ describe.skipIf(!url)("a repository and an account with many rows, in Postgres",
     if (found.state !== "ok") throw new Error(found.state);
     expect(found.counts).toMatchObject({ projects: PROJECTS, read: PROJECTS });
     expect(found.projects[0]).toMatchObject({ people: PEOPLE, keepers: [] });
+  }, 60_000);
+
+  test(`a repository with ${ELSEWHERE} commits on other branches beside ${LANDED} on its own is counted at once`, async () => {
+    await db.execute(sql`
+      insert into repositories (id, owner, name, github_id, status, facts_at, index_id, report_key, report_at)
+      values ('acme/wide', 'acme', 'wide', 9000, 'ok', ${AT}, 9000, 'wide', 1)`);
+    await db.execute(sql`
+      insert into index_people (si, signature, person, name, bot)
+      select 9000, p, p, 'Person ' || p, false from generate_series(1, ${PEOPLE}::int) p`);
+    await db.execute(sql`
+      insert into index_commits (si, sha, at, "offset", author_delta, signature, kind, flags, subject, files, changes)
+      select 9000, decode(md5('wide ' || c) || '00000000', 'hex'), ${AT}::bigint - c::bigint * 300, 0, 0, 1 + c % ${PEOPLE}::int, 0,
+        case when c > ${ELSEWHERE}::int then 8 else 0 end, 'one', '{}', '{}'
+      from generate_series(1, ${ELSEWHERE + LANDED}::int) c`);
+    await db.execute(sql`analyze index_commits`);
+    const from = performance.now();
+    const [weeks, days] = await Promise.all([
+      repositoryWeeks(db, ["acme/wide"], AT - 365 * DAY, AT),
+      repositoryDays(db, ["acme/wide"], null, Math.floor(AT / DAY) - 364, 365),
+    ]);
+    expect(performance.now() - from).toBeLessThan(2000);
+    expect(weeks.get("acme/wide")).toMatchObject({ commits: LANDED, people: PEOPLE });
+    expect(days.get("acme/wide")?.days.reduce((n, d) => n + d, 0)).toBe(LANDED);
   }, 60_000);
 });
