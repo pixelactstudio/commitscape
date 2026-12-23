@@ -181,7 +181,7 @@ impl<'i> Everyone<'i> {
     /// The busiest of each Presence by the Window's commits, those with as many by their commits over all time.
     fn busiest_by_state(&self, ranked: &[(AuthorId, Made)]) -> [Vec<AuthorId>; 3] {
         let mut lately = ranked.to_vec();
-        lately.sort_by(|x, y| y.1.in_window.cmp(&x.1.in_window));
+        lately.sort_by_key(|x| std::cmp::Reverse(x.1.in_window));
         let mut out: [Vec<AuthorId>; 3] = Default::default();
         for (p, _) in lately {
             if let Some(ids) = out

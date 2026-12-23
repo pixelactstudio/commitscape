@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
+import { eq } from "drizzle-orm";
 import { now, schema } from "@commitscape/server";
 import { byFolder, middle, pullWaits, reviewPairs, reviewTrend, spread } from "./pull-waits";
 import { testDeps, viewer } from "#/test/deps";
