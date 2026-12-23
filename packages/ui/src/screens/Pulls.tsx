@@ -518,6 +518,7 @@ function One({ route, number }: ScreenProps & { number: number }) {
   const view = route.tab === "changes" ? "changes" : "conversation";
   const unknown = !!h && filesUnknown(h, insight.data);
   const listing = useInfiniteQuery({ ...changesQuery(git, number), enabled: unknown });
+  const client = useQueryClient();
   const listed = useMemo(
     () =>
       unknown
@@ -569,6 +570,7 @@ function One({ route, number }: ScreenProps & { number: number }) {
       view={view}
       changes={view === "changes" ? <Changes h={h} links={links} /> : undefined}
       listed={listed}
+      onWarmChanges={() => void client.prefetchInfiniteQuery(changesQuery(git, number))}
     />
   );
 }

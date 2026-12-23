@@ -84,6 +84,7 @@ export type OneViewProps = {
   view?: "conversation" | "changes";
   changes?: ReactNode;
   listed?: ListedFiles | undefined;
+  onWarmChanges?: (() => void) | undefined;
 };
 
 /** One pull request for its reviewer: what it is, what to know first, where it lands, how far it has come, its files, and who and what goes with it. */
@@ -107,6 +108,7 @@ export function OneView({
   view = "conversation",
   changes,
   listed,
+  onWarmChanges,
 }: OneViewProps) {
   const names = namesOf(insight);
   const nameOfLogin = (login: string | null) => (login ? names.get(lower(login)) : undefined);
@@ -204,6 +206,8 @@ export function OneView({
           current={view === "changes"}
           count={h.changedFiles}
           href={links.pullTab(h.number, "changes")}
+          onPointerEnter={onWarmChanges}
+          onFocus={onWarmChanges}
         />
       </nav>
 
