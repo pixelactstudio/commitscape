@@ -34,7 +34,7 @@ function Head({
       </div>
       <div className="flex flex-col gap-3.5 px-6 pb-5">
         <div className="flex flex-col gap-1">
-          <h2 className="truncate type-title-28 text-primary">{name}</h2>
+          <h2 className="type-title-28 wrap-anywhere text-primary">{name}</h2>
           <p className="type-body-14 text-secondary">{sentence}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">{actions}</div>

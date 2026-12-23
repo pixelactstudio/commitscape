@@ -207,6 +207,21 @@ describe("what the columns of a land have", () => {
     expect(rowsOf(e.ground.people.names.indexOf("Maya"))[0]).toEqual(["You", 5]);
   });
 
+  it("keeps a person's colour from the whole repository to a folder", () => {
+    const e = new TerrainEngine(
+      atlasOf({
+        ...rows,
+        files: rows.files.map((f) => (f.file === 2 ? { ...f, ownerState: 1 } : f)),
+      }).atlas,
+    );
+    const colourIn = (folder: string) =>
+      e
+        .scene(ask(lay(e, folder).id, { by: "owner" }))
+        .rows.find((r) => r.count > 0 && r.label === "Tomás")?.colour;
+    expect(colourIn("")).toBe("data-kind-2");
+    expect(colourIn("src/router/match")).toBe("data-kind-2");
+  });
+
   it("splits the tests from a language that has most of the lines, and names files in none", () => {
     const e = engine();
     const s = e.scene(ask(lay(e).id, { by: "language" }));

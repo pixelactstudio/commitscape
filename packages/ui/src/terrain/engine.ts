@@ -164,6 +164,7 @@ export class TerrainEngine {
   private readonly walk: { to: number; counts: Map<number, number>; seen: Float64Array };
   private readonly kept: Kept[] = [];
   private folders: string[] | null = null;
+  private leading: { you: number; people: number[] } | null = null;
   private next = 1;
 
   constructor(atlas: Atlas) {
@@ -438,6 +439,40 @@ export class TerrainEngine {
     };
   }
 
+  /** The people who hold the most lines of some files, the one with the most files first. */
+  private ownersOf(files: Iterable<number>, you: number): number[] {
+    const { owner, ownerState } = this.atlas.files;
+    const held = new Map<number, { lines: number; files: number }>();
+    for (const f of files) {
+      const p = owner[f] as number;
+      if (p < 0 || p === you || ownerState[f] === HOLDER.left) continue;
+      const h = held.get(p) ?? { lines: 0, files: 0 };
+      h.lines += this.linesOf(f) + 1;
+      h.files++;
+      held.set(p, h);
+    }
+    return [...held]
+      .sort((x, y) => y[1].lines - x[1].lines || x[0] - y[0])
+      .slice(0, OWNERS_SHOWN)
+      .sort((x, y) => y[1].files - x[1].files || x[0] - y[0])
+      .map(([p]) => p);
+  }
+
+  /** A colour for each of some people: those who lead the whole repository keep theirs in every folder. */
+  private tintsOf(people: readonly number[], you: number): number[] {
+    if (this.leading?.you !== you) {
+      const { info } = this.atlas.files;
+      const alive = Array.from(info.keys()).filter((f) => (info[f] as number) & FILE_INFO.alive);
+      this.leading = { you, people: this.ownersOf(alive, you) };
+    }
+    const lead = this.leading.people;
+    const free = Array.from({ length: OWNERS_SHOWN }, (_, i) => i).filter((i) => {
+      const p = lead[i];
+      return p === undefined || !people.includes(p);
+    });
+    return people.map((p) => (lead.includes(p) ? lead.indexOf(p) : (free.shift() as number)) + 1);
+  }
+
   private keyOf(
     by: Colouring,
     o: {
@@ -492,17 +527,8 @@ export class TerrainEngine {
         rowOf: kinds.rowOf,
       };
     }
-    const { owner, ownerState } = this.atlas.files;
-    const held = new Map<number, number>();
-    for (const f of o.all) {
-      const p = owner[f] as number;
-      if (p >= 0 && p !== o.you && ownerState[f] !== HOLDER.left)
-        held.set(p, (held.get(p) ?? 0) + this.linesOf(f) + 1);
-    }
-    const top = [...held]
-      .sort((x, y) => y[1] - x[1] || x[0] - y[0])
-      .slice(0, OWNERS_SHOWN)
-      .map(([p]) => p);
+    const top = this.ownersOf(o.all, o.you);
+    const tints = this.tintsOf(top, o.you);
     const place = new Map(top.map((p, i) => [p, i + 1]));
     const { names, logins } = this.atlas.people;
     const at = { others: top.length + 1, gone: top.length + 2, nobody: top.length + 3 };
@@ -512,7 +538,7 @@ export class TerrainEngine {
         { label: "You", colour: "data-you", person: o.you, login: logins[o.you] ?? null, ...plain },
         ...top.map((p, i) => ({
           label: names[p] ?? "Somebody",
-          colour: `data-kind-${i + 1}`,
+          colour: `data-kind-${tints[i]}`,
           person: p,
           login: logins[p] ?? null,
           ...plain,
