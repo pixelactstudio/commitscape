@@ -167,12 +167,17 @@ export function Files({ git, meta, route, go, params }: ScreenProps & { git: Git
   let found: FilesViewProps["found"] = null;
   let instead: FilesViewProps["instead"] = null;
   let per: FilesViewProps["per"] = periods;
+  let busy = false;
+  const waiting = (): void => {
+    if (rows) busy = true;
+    else instead = <RowsLoading rows={8} />;
+  };
   if (searching) {
     if (tree.isError)
       instead = (
         <Instead words="The list of files could not be read." retry={() => void tree.refetch()} />
       );
-    else if (!tree.data || (!table.data && !table.error)) instead = <RowsLoading rows={8} />;
+    else if (!tree.data || (!table.data && !table.error)) waiting();
     else {
       const match = foundFiles(tree.data, table.data?.files ?? [], narrow);
       found = {
@@ -184,7 +189,7 @@ export function Files({ git, meta, route, go, params }: ScreenProps & { git: Git
   } else if (mode === "hotspots") {
     per = risk.data?.periods.step === "month" ? "month" : "week";
     if (risk.error) instead = <Instead words="The Hotspots could not be read." />;
-    else if (!risk.data) instead = <RowsLoading rows={8} />;
+    else if (!risk.data) waiting();
     else {
       const hot = risk.data.hotspots.slice(0, 200).map((h): Found & { counts: number[] } => ({
         path: h.path,
@@ -250,6 +255,7 @@ export function Files({ git, meta, route, go, params }: ScreenProps & { git: Git
       per={per}
       now={meta.anchor}
       since={windowStart(span, meta.anchor, route.from)}
+      busy={busy}
       isYou={(p) => isYou({ id: p.id, login: p.login ?? logins.get(p.id) ?? null })}
       onOpenFolder={toggle}
       onMore={(folder) => setAll((now) => new Set([...now, folder]))}

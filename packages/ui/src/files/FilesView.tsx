@@ -22,7 +22,7 @@ import { PhoneChoice } from "../ds/PhoneChoice";
 import { Presence } from "../ds/Presence";
 import { Pressable } from "../ds/Pressable";
 import { SearchField } from "../ds/SearchField";
-import { SkeletonRow } from "../ds/SkeletonRow";
+import { Refreshing, WaitingPane, WaitMark } from "../ds/waiting";
 import { parentRow, shownLines, type Found, type Row } from "./model";
 import { BIG_COMMITS, lastWords, onlyBigCommits } from "./words";
 
@@ -59,6 +59,7 @@ export type FilesViewProps = {
   per: HillPer;
   now: number;
   since: number | null;
+  busy: boolean;
   isYou: (person: PersonRef) => boolean;
   onOpenFolder: (path: string, open: boolean) => void;
   onMore: (folder: string) => void;
@@ -463,6 +464,7 @@ export function FilesView(p: FilesViewProps) {
           onChange={p.onFind}
           className="w-auto min-w-48 flex-1 @max-2xl:h-12 @max-2xl:flex-none"
         />
+        <WaitMark waiting={p.busy} label="Reading the files" className="@max-2xl:hidden" />
         <div className="contents @max-2xl:hidden">
           {(Object.keys(p.filters) as FilterName[]).map((name) => (
             <Narrow key={name} choice={p.filters[name]} onPick={(v) => p.onFilter(name, v)} />
@@ -477,12 +479,13 @@ export function FilesView(p: FilesViewProps) {
           className="@2xl:hidden"
         />
       </div>
-      <div
-        ref={grid}
-        role="treegrid"
-        aria-label={p.found ? p.found.words : "Folders and files"}
-        onKeyDown={onKey}
-      >
+      <Refreshing busy={p.busy} mark={false}>
+        <div
+          ref={grid}
+          role="treegrid"
+          aria-label={p.found ? p.found.words : "Folders and files"}
+          onKeyDown={onKey}
+        >
         <Columns columns={p.columns} flat={p.mode === "folders" && !!p.found} />
         <PhoneColumns columns={p.columns} />
         {p.instead ??
@@ -691,7 +694,8 @@ export function FilesView(p: FilesViewProps) {
                   </div>
                 );
               }))}
-      </div>
+        </div>
+      </Refreshing>
       {p.found && !p.instead && (
         <p
           role="status"
@@ -748,11 +752,5 @@ function Narrow({ choice, onPick }: { choice: FilterChoice; onPick: (v: string |
 
 /** The list's shape while it is read. */
 export function RowsLoading({ rows = 10 }: { rows?: number }) {
-  return (
-    <div role="row" aria-busy="true" aria-label="Loading the files">
-      {Array.from({ length: rows }, (_, i) => (
-        <SkeletonRow key={i} />
-      ))}
-    </div>
-  );
+  return <WaitingPane height={rows * 46} rows={rows} shape="one" words="Reading the files" />;
 }

@@ -47,7 +47,7 @@ import {
 } from "./fileModel";
 import { FileView, type FileTab, type FolderCrumb } from "./FileView";
 import { FileHistory, Picture, Plain } from "./FileStates";
-import { Story, type Owner, type StoryProps } from "./Story";
+import { Story, StoryWaiting, type Owner, type StoryProps } from "./Story";
 import { fileSentence, languageName, onlyBigCommits, spanWords, windowStart } from "./words";
 
 const PULLS_SHOWN = 3;
@@ -201,6 +201,15 @@ export function OneFile({
   const data = file.data?.path === path ? file.data : null;
   const all = ever.data?.path === path ? ever.data : null;
   const known = facts.data?.path === path ? facts.data : null;
+  const settled = (part: { data: unknown; error: string | null }) =>
+    part.data !== null || part.error !== null;
+  const beside =
+    !!story.data &&
+    settled(file) &&
+    settled(ever) &&
+    settled(facts) &&
+    !log.isPending &&
+    (!git.fileReviewers || !reviewers.isPending);
   const since = windowStart(span, meta.anchor, route.from);
   const lastAt =
     known?.last?.time ?? (route.to === undefined ? (data?.last_touched ?? null) : null);
@@ -518,6 +527,9 @@ export function OneFile({
         />
       }
       story={
+        !beside ? (
+          <StoryWaiting />
+        ) : (
         <Story
           owners={owners}
           span={spanWords(span)}
@@ -532,6 +544,7 @@ export function OneFile({
           }))}
           note={note}
         />
+        )
       }
     />
   );

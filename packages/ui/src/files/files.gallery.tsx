@@ -157,6 +157,7 @@ const base: FilesViewProps = {
   per: "week",
   now: NOW,
   since: null,
+  busy: false,
   isYou: (p) => p.id === YOU,
   onOpenFolder: noop,
   onMore: noop,
