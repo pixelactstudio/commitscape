@@ -154,7 +154,7 @@ function Row({
           {[day, out].filter(Boolean).join(". ")}
         </span>
       </span>
-      <span className="flex h-5 shrink-0 items-center gap-1 type-small-13 text-secondary tabular-nums">
+      <span className="flex h-5 shrink-0 items-center gap-1 type-small-13 text-secondary tabular-nums max-sm:type-body-14">
         {number}
         <ArrowUpRight size={14} aria-hidden className="text-tertiary" />
       </span>

@@ -176,7 +176,7 @@ function Value({ row, side, phone }: { row: ViewRow; side: Side; phone?: boolean
         !phone && "w-27",
         side === "a" && "text-right",
         value === null
-          ? "type-small-13 text-tertiary"
+          ? "type-small-13 text-tertiary max-sm:type-body-14"
           : leads
             ? "type-figure-20 text-primary"
             : phone
@@ -206,8 +206,9 @@ function ViewByView({
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1 text-center max-sm:text-left">
         <h2 className="type-heading-20 text-balance text-primary">{score(rows, a, b, you)}</h2>
-        <p className="type-body-14 text-secondary max-sm:type-body-14">
-          A solid bar leads. There is no total, because these do not add up.
+        <p className="type-body-14 text-secondary">
+          A solid bar leads. There is no total
+          <span className="max-sm:hidden">, because these do not add up</span>.
         </p>
       </div>
       <ul className="m-0 flex list-none flex-col p-0">
@@ -302,7 +303,9 @@ function Shared({
             : `${who} both work in ${count === 1 ? "one repository" : `${word(count)} repositories`}`}
         </h2>
         {count > 0 && (
-          <p className="type-small-13 text-secondary">Commits in 12 months, on one scale.</p>
+          <p className="type-small-13 text-secondary max-sm:type-body-14">
+            Commits in 12 months, on one scale.
+          </p>
         )}
       </div>
       {count > 0 && (
@@ -389,7 +392,7 @@ function ReviewHalf({
         <p className="type-body-16-medium text-primary">
           {`${name} reviewed ${other} ${times(review.pulls, "time")}`}
         </p>
-        <p className="type-small-13 text-secondary">
+        <p className="type-small-13 text-secondary max-sm:type-body-14">
           {review.median === null
             ? "Nothing to time yet."
             : `${answer} answer came after ${hours(review.median / 3600)}, by the median.`}
@@ -461,7 +464,7 @@ export function VersusView({
       </div>
       <div className="p-6 pb-2 max-sm:p-4">
         {reading && (
-          <p role="status" className="pb-3 text-center type-small-13 text-tertiary">
+          <p role="status" className="pb-3 text-center type-small-13 text-tertiary max-sm:type-body-14">
             Reading their pull requests from GitHub, so some views are not known yet.
           </p>
         )}

@@ -63,10 +63,10 @@ function Ticked({
 }) {
   return (
     <li className="flex min-h-10 items-center gap-2 max-sm:min-h-12">
-      <Checkbox label={label} checked={checked} onChange={onChange} className="min-w-0 break-all" />
+      <Checkbox label={label} checked={checked} onChange={onChange} className="min-w-0 break-all max-sm:[&_label]:type-body-16" />
       {lock && <Lock01 size={14} aria-label="Private" className="shrink-0 text-tertiary" />}
       {count !== null && (
-        <span className="ml-auto shrink-0 type-small-13 text-tertiary tabular-nums">
+        <span className="ml-auto shrink-0 type-small-13 text-tertiary tabular-nums max-sm:type-body-14">
           {num(count)}
         </span>
       )}
@@ -78,7 +78,7 @@ function Ticked({
 export function ProofPanel(props: ProofPanelProps) {
   const name = useId();
   const date = (label: string, value: string, change: (v: string) => void) => (
-    <label className="flex min-w-0 flex-1 flex-col gap-1 type-small-13 text-secondary">
+    <label className="flex min-w-0 flex-1 flex-col gap-1 type-small-13 text-secondary max-sm:type-body-14">
       {label}
       <input
         type="date"
