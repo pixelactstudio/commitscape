@@ -1,5 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { CURVE, MOVE } from "../../motion/constants";
 import { Toast } from "../Toast";
 import type { Note } from "./model";
@@ -17,7 +25,12 @@ const STAYS = 6000;
 export function ToastHost({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState<(Note & { id: number }) | null>(null);
   const [held, setHeld] = useState(false);
-  const notify = useCallback((note: Note) => setShown({ ...note, id: Date.now() }), []);
+  const calm = useReducedMotion();
+  const came = useRef<EventTarget | null>(null);
+  const notify = useCallback((note: Note) => {
+    setHeld(false);
+    setShown({ ...note, id: Date.now() });
+  }, []);
   useEffect(() => {
     if (!shown || held || shown.kind === "working") return;
     const timer = setTimeout(() => setShown(null), STAYS);
@@ -36,13 +49,16 @@ export function ToastHost({ children }: { children: ReactNode }) {
             <motion.div
               key={shown.id}
               className="pointer-events-auto"
-              initial={{ opacity: 0, y: 8 }}
+              initial={{ opacity: 0, y: calm ? 0 : 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, transition: { duration: MOVE.quick, ease: CURVE.leave } }}
-              transition={{ duration: MOVE.calm, ease: CURVE.arrive }}
+              transition={{ duration: calm ? MOVE.quick : MOVE.calm, ease: CURVE.arrive }}
               onPointerEnter={() => setHeld(true)}
               onPointerLeave={() => setHeld(false)}
-              onFocus={() => setHeld(true)}
+              onFocus={(e) => {
+                setHeld(true);
+                if (!e.currentTarget.contains(e.relatedTarget)) came.current = e.relatedTarget;
+              }}
               onBlur={() => setHeld(false)}
             >
               <Toast
@@ -52,8 +68,11 @@ export function ToastHost({ children }: { children: ReactNode }) {
                   shown.action && {
                     label: shown.action.label,
                     onClick: () => {
-                      shown.action?.onClick();
+                      setHeld(false);
                       setShown(null);
+                      if (came.current instanceof HTMLElement) came.current.focus();
+                      came.current = null;
+                      shown.action?.onClick();
                     },
                   }
                 }

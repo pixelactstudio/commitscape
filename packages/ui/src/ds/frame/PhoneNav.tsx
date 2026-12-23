@@ -72,7 +72,7 @@ export function PhoneNav({ nav, className }: { nav: FrameNav; className?: string
           ) : undefined)
         }
       />
-      <Drawer open={open} onOpenChange={setOpen}>
+      <Drawer open={open} onOpenChange={setOpen} driver="pointer">
         <DrawerBackdrop className={cx(VEIL, "bottom-19")} />
         <DrawerContent className={cx(SHEET, "bottom-19")}>
           <DrawerTitle className="sr-only">Everything else</DrawerTitle>
@@ -127,7 +127,7 @@ export function PhoneNav({ nav, className }: { nav: FrameNav; className?: string
         </DrawerContent>
       </Drawer>
       {here && (
-        <Drawer open={another} onOpenChange={setAnother}>
+        <Drawer open={another} onOpenChange={setAnother} driver="pointer">
           <DrawerBackdrop className={VEIL} />
           <DrawerContent className={SHEET}>
             <DrawerTitle className="sr-only">Another repository</DrawerTitle>

@@ -23,7 +23,7 @@ export function MenuItem({
     <Pressable
       {...rest}
       className={cx(
-        "flex h-8.5 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left no-underline outline-none",
+        "flex h-8.5 w-full min-w-0 shrink-0 cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left no-underline outline-none max-sm:h-11",
         "hov:bg-surface-selected data-highlighted:bg-surface-selected disabled:cursor-default",
         ringInside,
         className,

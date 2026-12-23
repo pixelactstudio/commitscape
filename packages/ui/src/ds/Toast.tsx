@@ -33,7 +33,7 @@ export function Toast({
         "flex max-w-[calc(100vw-2rem)] items-center border border-line-strong bg-surface-raised shadow-pop",
         phone
           ? "h-14 w-89.5 gap-3 rounded-xl pr-1 pl-4"
-          : "h-11 w-max gap-2.5 rounded-lg pr-2 pl-3.5",
+          : "h-11 w-max gap-2.5 rounded-lg pr-2 pl-3.5 max-sm:h-14",
         className,
       )}
     >
@@ -56,7 +56,7 @@ export function Toast({
             {action.label}
           </button>
         ) : (
-          <Button size="xs" variant="tertiary" onClick={action.onClick}>
+          <Button size="xs" variant="tertiary" onClick={action.onClick} className="max-sm:h-11">
             {action.label}
           </Button>
         ))}

@@ -149,12 +149,11 @@ export function Rings(props: RingsProps) {
         onPick={() => year && onSelect?.(year.year)}
         onKey={(key) => {
           if (!layout.radii.length) return false;
+          const last = layout.years.length - 1;
           const step = key === "ArrowUp" || key === "ArrowRight" ? 1 : -1;
-          point(
-            here < 0
-              ? layout.years.length - 1
-              : Math.max(0, Math.min(layout.years.length - 1, here + step)),
-          );
+          if (key === "Home") point(0);
+          else if (key === "End") point(last);
+          else point(here < 0 ? last : Math.max(0, Math.min(last, here + step)));
           return true;
         }}
       >

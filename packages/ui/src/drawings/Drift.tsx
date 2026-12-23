@@ -54,7 +54,7 @@ const Piece = memo(function Piece({ piece, lifted }: { piece: DriftPiece; lifted
         </>
       ) : null}
       <g
-        className="transition-transform duration-(--move-quick) motion-reduce:transition-none"
+        className="transition-transform duration-(--move-quick) motion-reduce:!transform-none motion-reduce:transition-none"
         style={{ transform: lifted ? `translateY(-${LIFT}px)` : "none" }}
       >
         <path
@@ -173,8 +173,11 @@ export function Drift(props: DriftProps) {
         onPick={() => active !== null && onSelect?.(active)}
         onKey={(key) => {
           if (!branches.length) return false;
+          const last = branches.length - 1;
           const step = key === "ArrowDown" || key === "ArrowRight" ? 1 : -1;
-          point(at < 0 ? 0 : Math.max(0, Math.min(branches.length - 1, at + step)));
+          if (key === "Home") point(0);
+          else if (key === "End") point(last);
+          else point(at < 0 ? 0 : Math.max(0, Math.min(last, at + step)));
           return true;
         }}
       >
@@ -198,6 +201,7 @@ export function Drift(props: DriftProps) {
               d={softened(piece.outline, Math.min(12, piece.r * 0.42))}
               fill={token(piece.tone)}
               transform={`translate(0 -${LIFT})`}
+              className="motion-reduce:!transform-none"
               stroke={token("text-primary")}
             />
           ) : (
