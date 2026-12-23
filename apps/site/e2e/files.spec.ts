@@ -49,6 +49,9 @@ test("a file of the Files page is found by its name", async ({ page }) => {
 test("one file shows its text, a chosen line lives in the address, and its history is a view", async ({
   page,
 }) => {
+  await page.route("https://raw.githubusercontent.com/**", (route) =>
+    route.fulfill({ body: "one\ntwo\n", headers: { "access-control-allow-origin": "*" } }),
+  );
   await page.goto(`${REPO}?code=alpha%2Ff.txt`);
   await expect(page.getByRole("heading", { name: "f.txt", level: 2 })).toBeVisible();
   const code = page.getByRole("region", { name: "f.txt, its text" });
