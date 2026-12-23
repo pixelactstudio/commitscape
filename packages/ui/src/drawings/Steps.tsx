@@ -19,6 +19,13 @@ export type StepsProps = {
   width?: number;
 };
 
+const aside = (area: string, step: Step): string =>
+  !area
+    ? `of ${step.total ?? step.waits.length}`
+    : step.was === undefined
+      ? ""
+      : `was ${hours(step.was)}`;
+
 /** How long each step of a pull request takes, all on one clock from five minutes to a month. */
 export function Steps({
   steps,
@@ -34,10 +41,18 @@ export function Steps({
   const uid = useId();
   const [box, width] = useWidth(fallback);
   useArrival(box, still);
-  const lw = width < 520 ? Math.min(labelWidth, 120) : labelWidth;
+  const stacked = width < 520;
+  const lw = stacked ? 0 : labelWidth;
+  const row = stacked ? 104 : rowHeight;
   const layout = useMemo(
-    () => layoutSteps(steps, { width, labelWidth: lw, rowHeight }),
-    [steps, width, lw, rowHeight],
+    () =>
+      layoutSteps(steps, {
+        width,
+        labelWidth: lw,
+        rowHeight: row,
+        ...(stacked ? { head: 34 } : {}),
+      }),
+    [steps, width, lw, row, stacked],
   );
   const ids = steps.map((s) => s.id);
   const pointer = usePointer<StepTarget>({
@@ -69,9 +84,10 @@ export function Steps({
   let tip: TipSpec | null = null;
   if (hot >= 0 && current?.hours !== undefined) {
     const { step, base } = layout.rows[hot]!;
-    const near = step.waits.filter(
+    const sample = step.waits.filter(
       (w) => w >= current.hours! / 1.4 && w <= current.hours! * 1.4,
     ).length;
+    const near = Math.round((sample * (step.total ?? step.waits.length)) / step.waits.length);
     tip = {
       x: layout.x(current.hours),
       y: base - layout.amp / 2,
@@ -109,7 +125,7 @@ export function Steps({
             s.name,
             hours(s.median),
             s.was === undefined ? "–" : hours(s.was),
-            s.waits.length,
+            s.total ?? s.waits.length,
           ])}
         />
       }
@@ -178,19 +194,33 @@ export function Steps({
                 />
               ))
             )}
-            <Label x={0} y={base - 54} kind="body-medium" tone="text-primary">
-              {step.name}
-            </Label>
-            <text x={0} y={base - 13} className="type-figure-20">
-              <tspan fill={paint("text-primary")}>{hours(step.median)}</tspan>
-              <tspan dx={8} className="type-small-13" fill={paint("text-tertiary")}>
-                {!row.area
-                  ? `of ${step.waits.length}`
-                  : step.was === undefined
-                    ? ""
-                    : `was ${hours(step.was)}`}
-              </tspan>
-            </text>
+            {stacked ? (
+              <>
+                <Label x={0} y={base - 98} kind="body-medium" tone="text-primary">
+                  {step.name}
+                </Label>
+                <text x={width} y={base - 83} textAnchor="end">
+                  <tspan className="type-body-14" fill={paint("text-tertiary")}>
+                    {aside(row.area, step)}
+                  </tspan>
+                  <tspan dx={8} className="type-body-16-medium" fill={paint("text-primary")}>
+                    {hours(step.median)}
+                  </tspan>
+                </text>
+              </>
+            ) : (
+              <>
+                <Label x={0} y={base - 54} kind="body-medium" tone="text-primary">
+                  {step.name}
+                </Label>
+                <text x={0} y={base - 13} className="type-figure-20">
+                  <tspan fill={paint("text-primary")}>{hours(step.median)}</tspan>
+                  <tspan dx={8} className="type-small-13" fill={paint("text-tertiary")}>
+                    {aside(row.area, step)}
+                  </tspan>
+                </text>
+              </>
+            )}
           </g>
         );
       })}

@@ -59,7 +59,8 @@ Enter selects, Escape clears.
 | `WhatStillRuns` | `years`, `you`, `height`, `gap`, `widest` | Lines written each year and how many are left |
 | `Languages` | `languages`, `years`, `height`, `legend` | Lines by language over the years; `languageTone` gives a language its colour |
 | `SmallYear` | `posts`, `start`, `days`, `from`, `height`, `names` | One person's year, a mark a thing done |
-| `Steps` | `steps`, `labelWidth`, `rowHeight` | How long each step takes |
+| `Steps` | `steps` (`total` when `waits` is a sample), `labelWidth`, `rowHeight` | How long each step takes; under 520 wide the names stand over each hill |
+| `Stems` | `marks` (`label`, `name`, `value`, `words`), `line` | One number a month, each a stem with its value |
 | `ActivityDays` | `added`, `removed`, `start`, `from`, `to`, `releases`, `moments`, `note`, `noun`, `up` | Each day, added above the line and removed below |
 | `VitalSigns` | `signs`, `start` | The signs of Vitals over the months |
 | `NotThere` | `shape` (`hills`, `river`, `strata`, `land`), `height` | What stands while a drawing is loading |
