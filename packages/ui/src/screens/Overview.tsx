@@ -61,7 +61,7 @@ function usePulls({ route, meta }: Pick<ScreenProps, "route" | "meta">) {
   const merged: Merged = {
     stats: unread ? null : (stats.data ?? null),
     merged: count,
-    before: waited?.mergedBefore ?? null,
+    before: unread ? null : (stats.data?.mergedBefore ?? null),
     loading,
     why: failed ? "Could not be read" : "Not read",
   };
