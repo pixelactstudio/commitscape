@@ -1,11 +1,10 @@
-import type { BlameRange, FolderFacts, Folders, Presence, RowMain } from "@commitscape/data";
+import type { BlameRange, FolderFacts, Folders, Presence, RowMain, Yours } from "@commitscape/data";
 import {
   END,
   FOLDERS,
   PARTS_OF,
   PEOPLE,
   alloc,
-  rnd,
   shape,
   sum,
   times,
@@ -107,6 +106,15 @@ export const FOLDERS_ANSWER: Folders = {
     })),
 };
 
+export const YOURS_ANSWER = {
+  folders: FOLDERS_ANSWER.folders.map((f) => ({
+    path: f.path,
+    commits: 0,
+    counts: f.counts.map((c) => Math.round(c * (f.path === "router/" ? 0.54 : 0.15))),
+    days: [],
+  })),
+} as unknown as Yours;
+
 const facts = (path: string, over: Partial<FolderFacts>): FolderFacts => ({
   window: "1y",
   path,
@@ -206,7 +214,7 @@ const PARTS: [name: string, lines: number, year: number, who: PersonId][] = [
   ["orderResults", 164, 2026, "maya"],
   ["streamDeferred", 262, 2025, "maya"],
   ["cacheKey", 118, 2021, "priya"],
-  ["revalidate", 306, 2026, "maya"],
+  ["revalidate", 490, 2026, "maya"],
   ["runInOrder", 188, 2023, "jordan"],
   ["redirects", 156, 2019, "tomas"],
   ["errors", 174, 2025, "jordan"],
@@ -214,14 +222,13 @@ const PARTS: [name: string, lines: number, year: number, who: PersonId][] = [
 ];
 
 const sample = () => {
-  const r = rnd(4);
   const lines: [string, number, PersonId][] = [];
   const body = (name: string, size: number, year: number, who: PersonId) => {
     lines.push([`export function ${name}(run: Run): Result {`, year, who]);
     for (let i = 1; i < size - 1; i++)
       lines.push([
         `  const step${i} = run.steps[${i}]?.value ?? null;`,
-        r() > 0.3 ? year : year - 1,
+        i % 37 > 26 ? year - 1 : year,
         who,
       ]);
     lines.push(["}", year, who]);

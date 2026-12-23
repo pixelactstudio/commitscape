@@ -32,6 +32,11 @@ const inkOn = (step: number | null) =>
         ? "text-on-mid"
         : "text-primary";
 
+const labelOf = (name: string, width: number) => {
+  const label = fit(name, width - 12);
+  return label === name || label.length >= 5 ? label : null;
+};
+
 /** A whole repository in one line: a folder is as wide as its lines, its folders coloured by commits a file. Pressing one opens it. */
 export function FolderStrip({
   folders,
@@ -112,14 +117,14 @@ export function FolderStrip({
               stroke={pointer.current === b.id && b.id ? paint("text-primary") : "none"}
               strokeWidth={2}
             />
-            {b.width >= 28 && (
+            {labelOf(b.name, b.width) && (
               <Label
                 x={b.x + 8}
                 y={7}
                 kind="label-medium"
                 tone={on ? "text-inverse" : "text-primary"}
               >
-                {fit(b.name, b.width - 12)}
+                {labelOf(b.name, b.width)}
               </Label>
             )}
           </g>

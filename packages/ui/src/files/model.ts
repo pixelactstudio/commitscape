@@ -104,7 +104,7 @@ export type Opened =
   | { state: "failed"; error: string }
   | { state: "missing" };
 
-export const FILES_SHOWN = 6;
+export const FILES_SHOWN = 4;
 
 const folderRow = (
   f: InnerFolder | FolderRow,

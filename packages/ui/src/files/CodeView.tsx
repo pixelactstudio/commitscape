@@ -129,7 +129,7 @@ export function CodeView({
         className="relative min-w-full"
         style={{
           height: virtual.getTotalSize(),
-          width: `calc(${longest}ch + 20rem)`,
+          width: `calc(${longest}ch + 6rem)`,
           fontFamily: "var(--font-plex-mono)",
           fontSize: phone ? 14 : 12,
         }}
@@ -177,7 +177,10 @@ export function CodeView({
                       tabIndex={-1}
                       title={note.title}
                       onClick={note.onOpen}
-                      className="cursor-pointer font-sans whitespace-nowrap hov:text-primary hov:underline"
+                      className={cx(
+                        "cursor-pointer rounded-sm px-1 font-sans whitespace-nowrap hov:text-primary hov:underline",
+                        on ? "bg-surface-selected" : "bg-surface-sheet",
+                      )}
                     >
                       {note.words}
                     </button>

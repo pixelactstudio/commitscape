@@ -2,6 +2,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
@@ -83,14 +84,14 @@ function Columns({ columns, flat }: { columns: string; flat: boolean }) {
   return (
     <div
       role="row"
-      className="flex h-8 items-center gap-5 border-y border-line-default bg-surface-sunken px-6 @max-2xl:hidden"
+      className="flex h-8 items-center gap-5 border-y border-line-default bg-surface-sunken px-6 @max-4xl:gap-3 @max-2xl:hidden"
     >
       {head("Name", "min-w-0 flex-1")}
-      {head("Lines", "w-19 @5xl:w-49")}
-      {head("Commits", "w-18 text-right")}
-      {head(flat ? "" : columns, "w-40")}
+      {head("Lines", "w-19 @5xl:w-49 @max-4xl:w-14")}
+      {head("Commits", "w-18 text-right @max-4xl:w-14")}
+      {head(flat ? "" : columns, "w-40 @max-4xl:w-26")}
       {head("Last change", "w-24 @max-5xl:hidden")}
-      {head("Who commits most", "w-40 @5xl:w-53")}
+      {head("Who commits most", "w-40 @5xl:w-53 @max-4xl:w-32")}
     </div>
   );
 }
@@ -114,10 +115,10 @@ function Who({
   isYou: FilesViewProps["isYou"];
   href: FilesViewProps["personHref"];
 }) {
-  if (!main) return <span className="w-40 type-small-13 text-tertiary @5xl:w-53 @max-2xl:hidden" />;
+  if (!main) return <span className="w-40 type-small-13 text-tertiary @5xl:w-53 @max-4xl:w-32 @max-2xl:hidden" />;
   const you = isYou(main.person);
   return (
-    <span role="gridcell" className="flex w-40 items-center gap-2 @5xl:w-53 @max-2xl:hidden">
+    <span role="gridcell" className="flex w-40 items-center gap-2 @5xl:w-53 @max-4xl:w-32 @max-2xl:hidden">
       <Person
         name={main.person.name}
         login={main.person.login}
@@ -134,7 +135,30 @@ function Who({
   );
 }
 
-function PhoneWho({ main, lines, you }: { main: RowMain | null; lines: number; you: boolean }) {
+const TAIL = 10;
+
+/** A name that keeps its end when it is cut, which is what tells two long names apart. */
+function LongName({ name }: { name: string }) {
+  const at = name.length > TAIL * 2 ? name.length - TAIL : name.length;
+  return (
+    <>
+      <span className="truncate">{name.slice(0, at)}</span>
+      <span className="shrink-0 whitespace-pre">{name.slice(at)}</span>
+    </>
+  );
+}
+
+function PhoneWho({
+  main,
+  lines,
+  you,
+  hot,
+}: {
+  main: RowMain | null;
+  lines: number;
+  you: boolean;
+  hot: boolean;
+}) {
   return (
     <span className="flex items-center gap-1.5 type-body-14 text-secondary @2xl:hidden">
       {main ? (
@@ -154,6 +178,7 @@ function PhoneWho({ main, lines, you }: { main: RowMain | null; lines: number; y
       ) : (
         <span className="truncate">{lines ? "Nobody in this time" : ""}</span>
       )}
+      {hot && <span className="type-small-13 text-watch">Hotspot</span>}
     </span>
   );
 }
@@ -172,7 +197,7 @@ function Hill({
   name: string;
 }) {
   return (
-    <span role="gridcell" className="w-40 @max-2xl:w-26">
+    <span role="gridcell" className="w-40 @max-4xl:w-26">
       {counts && counts.some((c) => c > 0) ? (
         <SmallHill
           days={counts}
@@ -226,13 +251,13 @@ function FindRow({
       tabIndex={cursor ? 0 : -1}
       onFocus={() => p.onFocus(i)}
       className={cx(
-        "relative flex h-11.5 items-center gap-5 border-b border-line-subtle px-6 hov:bg-surface-hover @max-2xl:h-16 @max-2xl:gap-3 @max-2xl:px-4",
+        "relative flex h-11.5 items-center gap-5 border-b border-line-subtle px-6 hov:bg-surface-hover @max-4xl:gap-3 @max-2xl:h-16 @max-2xl:gap-3 @max-2xl:px-4",
         ringInside,
       )}
     >
       <span role="gridcell" className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-center gap-2">
-          <File02 size={16} className="shrink-0 text-secondary" aria-hidden />
+          <File02 size={16} className="shrink-0 text-secondary @max-2xl:hidden" aria-hidden />
           <Pressable
             href={p.fileHref(row.path)}
             tabIndex={-1}
@@ -247,16 +272,23 @@ function FindRow({
             <span className="min-w-0 shrink-[999] truncate text-tertiary @max-2xl:hidden">
               {row.path.slice(0, -name.length)}
             </span>
-            <span className="min-w-0 truncate text-primary">{name}</span>
+            <span className="flex min-w-0 text-primary">
+              <LongName name={name} />
+            </span>
           </Pressable>
-          {row.hot && <span className="type-small-13 text-watch">Hotspot</span>}
+          {row.hot && <span className="type-small-13 text-watch @max-2xl:hidden">Hotspot</span>}
         </span>
-        <PhoneWho main={main} lines={row.lines ?? 0} you={!!main && p.isYou(main.person)} />
+        <PhoneWho
+          main={main}
+          lines={row.lines ?? 0}
+          you={!!main && p.isYou(main.person)}
+          hot={row.hot}
+        />
       </span>
-      <span role="gridcell" className="w-19 type-body-14 text-primary @5xl:w-49 @max-2xl:hidden">
+      <span role="gridcell" className="w-19 type-body-14 text-primary @5xl:w-49 @max-4xl:w-14 @max-2xl:hidden">
         {row.lines === null ? "–" : shownLines(row.lines)}
       </span>
-      <span role="gridcell" className="w-18 text-right type-body-14 text-primary @max-2xl:w-12">
+      <span role="gridcell" className="w-18 text-right type-body-14 text-primary @max-4xl:w-14 @max-2xl:w-12">
         {row.commits === null ? "–" : num(row.commits)}
       </span>
       <Hill counts={row.counts} yours={null} max={p.max} per={p.per} name={name} />
@@ -502,14 +534,14 @@ export function FilesView(p: FilesViewProps) {
                     tabIndex={i === cursor ? 0 : -1}
                     onFocus={() => setAt(i)}
                     className={cx(
-                      "relative flex h-11.5 items-center gap-5 border-b border-line-subtle px-6 hov:bg-surface-hover @max-2xl:h-16 @max-2xl:gap-3 @max-2xl:px-4",
+                      "relative flex h-11.5 items-center gap-5 border-b border-line-subtle px-6 hov:bg-surface-hover @max-4xl:gap-3 @max-2xl:h-16 @max-2xl:gap-3 @max-2xl:px-4",
                       ringInside,
                     )}
                   >
                     <span role="gridcell" className="flex min-w-0 flex-1 flex-col">
                       <span
-                        className="flex min-w-0 items-center gap-2"
-                        style={{ paddingInlineStart: indent(row.depth) }}
+                        className={cx("flex min-w-0 items-center gap-2", INDENT)}
+                        style={{ "--depth": row.depth } as CSSProperties}
                       >
                         <span className="grid size-4 shrink-0 place-items-center text-tertiary">
                           {folder ? (
@@ -523,13 +555,18 @@ export function FilesView(p: FilesViewProps) {
                         {folder ? (
                           <Folder
                             size={16}
-                            className={
-                              row.depth === 0 ? "shrink-0 text-primary" : "shrink-0 text-secondary"
-                            }
+                            className={cx(
+                              "shrink-0 @max-2xl:hidden",
+                              row.depth === 0 ? "text-primary" : "text-secondary",
+                            )}
                             aria-hidden
                           />
                         ) : (
-                          <File02 size={16} className="shrink-0 text-secondary" aria-hidden />
+                          <File02
+                            size={16}
+                            className="shrink-0 text-secondary @max-2xl:hidden"
+                            aria-hidden
+                          />
                         )}
                         <Pressable
                           href={href}
@@ -543,29 +580,36 @@ export function FilesView(p: FilesViewProps) {
                             else p.onFile(row.id);
                           }}
                           className={cx(
-                            "min-w-0 cursor-pointer truncate text-left text-primary no-underline after:absolute after:inset-0",
+                            "flex min-w-0 cursor-pointer text-left text-primary no-underline after:absolute after:inset-0",
                             row.depth === 0 ? "type-body-14-medium" : "type-body-14",
                           )}
                         >
-                          {row.name}
+                          <LongName name={row.name} />
                         </Pressable>
                         {!folder && row.hot && (
-                          <span className="shrink-0 type-small-13 text-watch">Hotspot</span>
+                          <span className="shrink-0 type-small-13 text-watch @max-2xl:hidden">
+                            Hotspot
+                          </span>
                         )}
-                        <span className="shrink-0 type-body-14 text-tertiary @2xl:hidden">
+                        <span className="min-w-0 shrink-[999] truncate type-body-14 text-tertiary @2xl:hidden">
                           {shownLines(row.lines)} lines
                         </span>
                       </span>
                       <span
-                        style={{ paddingInlineStart: indent(row.depth) + 24 }}
-                        className="@2xl:hidden"
+                        style={{ "--depth": row.depth } as CSSProperties}
+                        className="pl-[calc(var(--depth)*12px+1.5rem)] @2xl:hidden"
                       >
-                        <PhoneWho main={row.main} lines={row.lines} you={you} />
+                        <PhoneWho
+                          main={row.main}
+                          lines={row.lines}
+                          you={you}
+                          hot={!folder && row.hot}
+                        />
                       </span>
                     </span>
                     <span
                       role="gridcell"
-                      className="flex w-19 items-center gap-2.5 @5xl:w-49 @max-2xl:hidden"
+                      className="flex w-19 items-center gap-2.5 @5xl:w-49 @max-4xl:w-14 @max-2xl:hidden"
                     >
                       <span className="w-11 text-right type-body-14 text-primary">
                         {shownLines(row.lines)}
@@ -580,7 +624,7 @@ export function FilesView(p: FilesViewProps) {
                     </span>
                     <span
                       role="gridcell"
-                      className="w-18 text-right type-body-14 text-primary @max-2xl:order-1 @max-2xl:w-12"
+                      className="w-18 text-right type-body-14 text-primary @max-4xl:w-14 @max-2xl:order-1 @max-2xl:w-12"
                     >
                       {row.commits === null ? "–" : num(row.commits)}
                     </span>
@@ -615,6 +659,8 @@ export function FilesView(p: FilesViewProps) {
 }
 
 const indent = (depth: number) => depth * 24;
+
+const INDENT = "pl-[calc(var(--depth)*24px)] @max-4xl:pl-[calc(var(--depth)*14px)] @max-2xl:pl-[calc(var(--depth)*12px)]";
 
 const countsOf = (row: Row): number[] =>
   row.kind === "folder" || row.kind === "file" ? (row.counts ?? []) : [];

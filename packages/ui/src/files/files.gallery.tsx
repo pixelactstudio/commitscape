@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import {
   Activity,
   ActivityHeart,
+  FileX02,
   Folder,
   GitBranch01,
   GitCommit,
@@ -9,6 +10,7 @@ import {
   Hexagon01,
   Map01,
   Package,
+  Scales02,
   ShieldTick,
   Tag01,
   Users01,
@@ -36,6 +38,7 @@ import {
   SAMPLE_BLAME,
   SAMPLE_TEXT,
   YOU,
+  YOURS_ANSWER,
   personOf,
 } from "./sample";
 import { Story, type StoryProps } from "./Story";
@@ -144,7 +147,7 @@ const base: FilesViewProps = {
     open,
     opened,
     all: new Set(),
-    yours: null,
+    yours: YOURS_ANSWER,
     root: null,
   }),
   found: null,
@@ -443,7 +446,7 @@ const gallery: Gallery = {
       width: 1440,
       height: 900,
       node: filePage(
-        <Plain icon={Package} title="Too large to show here: 4.2 MB" actions={<Button>Raw</Button>}>
+        <Plain icon={Scales02} title="Too large to show here: 4.2 MB" actions={<Button>Raw</Button>}>
           Files up to 1 MB are read here.
         </Plain>,
       ),
@@ -453,7 +456,7 @@ const gallery: Gallery = {
       width: 1440,
       height: 900,
       node: filePage(
-        <Plain icon={Folder} title="There is no loaders.ts at a91f3c2">
+        <Plain icon={FileX02} title="There is no loaders.ts at a91f3c2">
           It may have moved or been deleted.
         </Plain>,
         "code",

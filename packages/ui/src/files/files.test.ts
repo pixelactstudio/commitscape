@@ -75,7 +75,7 @@ describe("the list of files", () => {
         ["file", "revalidate.ts", 2],
       ],
     );
-    expect(rows.find((r) => r.kind === "more")).toMatchObject({ words: "63 more files" });
+    expect(rows.find((r) => r.kind === "more")).toMatchObject({ words: "65 more files" });
   });
 
   test("names every folder above a path", () => {
@@ -209,7 +209,7 @@ describe("one file", () => {
   test("says in one sentence how long a file is and how much it changed", () => {
     expect(
       fileSentence({ lines: 1840, language: "TypeScript", window: "1y", commits: 61, rank: 1 }),
-    ).toBe("1,840 lines of TypeScript. It changed 61 times in 12 months, the most of any file.");
+    ).toBe("1,840 lines of TypeScript. It changed 61 times in 12 months, more than any other file.");
     expect(
       fileSentence({
         lines: null,

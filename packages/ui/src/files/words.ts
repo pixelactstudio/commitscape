@@ -112,7 +112,7 @@ export function fileSentence(of: {
     of.rank === null || of.rank > 5
       ? ""
       : of.rank === 1
-        ? ", the most of any file"
+        ? ", more than any other file"
         : `, the ${ORDINAL[of.rank]} most of any file`;
   return `${size} It changed ${of.commits === 1 ? "once" : `${num(of.commits)} times`} ${span}${rank}.`;
 }
