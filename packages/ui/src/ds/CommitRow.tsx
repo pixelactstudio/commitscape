@@ -39,7 +39,7 @@ export function CommitRow({
       <div
         data-preview={preview}
         className={cx(
-          "relative flex h-11 items-center gap-2.5 pr-6 pl-5",
+          "relative flex h-11 items-center gap-2.5 border-b border-line-subtle pr-6 pl-5",
           selected ? "bg-surface-selected" : "hov:bg-surface-hover",
           rowRing,
           className,

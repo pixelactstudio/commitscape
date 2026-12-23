@@ -21,7 +21,7 @@ export const CLOCK_FROM = 1 / 12;
 export const CLOCK_TO = 24 * 30;
 
 const BINS = 260;
-const BANDWIDTH = 0.085;
+const BANDWIDTH = 0.3;
 
 const SHORT_TICKS = [
   ["5 minutes", 1 / 12],

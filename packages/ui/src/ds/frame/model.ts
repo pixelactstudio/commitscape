@@ -90,3 +90,9 @@ export type Note = {
   text: string;
   action?: { label: string; onClick: () => void };
 };
+
+/** The places above the pages: on the pages of a repository or an organisation only Home, since those have a list of their own. */
+export const topOf = (nav: FrameNav): readonly NavEntry[] =>
+  (nav.top ?? []).filter(
+    (entry) => entry.id === "home" || !nav.switcher || nav.switcher.kind === "you",
+  );

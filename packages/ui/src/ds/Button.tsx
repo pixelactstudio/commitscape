@@ -52,6 +52,7 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const icon = size === "xs" ? 16 : 20;
+  const quiet = variant === "secondary" ? "text-tertiary" : variant === "primary" && "opacity-60";
   return (
     <Pressable
       {...rest}
@@ -66,9 +67,9 @@ export function Button({
         className,
       )}
     >
-      {loading ? <Spinner size={icon} /> : Lead && <Lead size={icon} aria-hidden />}
+      {loading ? <Spinner size={icon} /> : Lead && <Lead size={icon} aria-hidden className={cx(quiet)} />}
       {children !== undefined && <span className="px-0.5">{children}</span>}
-      {Trail && <Trail size={icon} aria-hidden />}
+      {Trail && <Trail size={icon} aria-hidden className={cx(quiet)} />}
     </Pressable>
   );
 }
