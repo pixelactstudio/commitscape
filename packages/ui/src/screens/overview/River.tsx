@@ -148,6 +148,8 @@ export function WhoList({
   anchor,
   active,
   onActive,
+  column = false,
+  hideWide = false,
 }: {
   landscape: Landscape;
   you: number | null;
@@ -155,17 +157,26 @@ export function WhoList({
   anchor: number;
   active: string | null;
   onActive: (person: string | null) => void;
+  column?: boolean;
+  hideWide?: boolean;
 }) {
   const { href } = useTo();
   const logins = useContext(LoginsContext);
   const river = landscape.river;
   const words = riverWords(river, you, span, anchor);
+  const id = column ? "who-title-side" : "who-title";
   return (
     <section
-      aria-labelledby="who-title"
-      className="flex shrink-0 flex-col gap-3 border-line-default p-6 max-sm:hidden max-xl:pt-0 xl:w-85 xl:border-l"
+      aria-labelledby={id}
+      className={cx(
+        "flex flex-col gap-3 border-line-default p-6 max-sm:hidden",
+        column
+          ? "max-xl:hidden"
+          : "shrink-0 max-xl:pt-0 xl:w-85 xl:border-l",
+        hideWide && "xl:hidden",
+      )}
     >
-      <PaneHeader id="who-title" title={words.list} note={words.note} className="max-xl:sr-only" />
+      <PaneHeader id={id} title={words.list} note={words.note} className="max-xl:sr-only" />
       <ul
         data-list
         className="flex flex-col max-xl:grid max-xl:grid-flow-col max-xl:grid-cols-2 max-xl:grid-rows-3 max-xl:gap-x-6"

@@ -117,6 +117,8 @@ function numbersOf(landscape: Landscape, merged: Merged): NumberTab[] {
   ];
 }
 
+const TALL_HILLS = 9;
+
 /** A repository on one page: what it is, four numbers over its hills, who writes it and how old its code is. */
 export function OverviewView({
   repo,
@@ -141,6 +143,7 @@ export function OverviewView({
   const root = useRows();
   const numbers = numbersOf(landscape, merged);
   const [person, setPerson] = useState<string | null>(null);
+  const tall = landscape.hills.rows.length + (landscape.hills.more ? 1 : 0) >= TALL_HILLS;
   const [live, setLive] = useState(false);
   useEffect(() => setLive(true), []);
   return (
@@ -186,6 +189,17 @@ export function OverviewView({
         <div className="flex flex-col border-line-default max-xl:border-t max-sm:border-t sm:max-xl:flex-row sm:max-xl:divide-x sm:max-xl:divide-line-default xl:w-85 xl:divide-y xl:divide-line-default xl:border-l">
           <LookAtFirst {...look} />
           <About outline={outline} loading={false} you={you} />
+          {tall && (
+            <WhoList
+              landscape={landscape}
+              you={you}
+              span={span}
+              anchor={anchor}
+              active={person}
+              onActive={setPerson}
+              column
+            />
+          )}
         </div>
       </div>
       <div className="flex flex-col border-b border-line-default xl:flex-row">
@@ -204,6 +218,7 @@ export function OverviewView({
           anchor={anchor}
           active={person}
           onActive={setPerson}
+          hideWide={tall}
         />
       </div>
       <AgePane ages={ages} />
