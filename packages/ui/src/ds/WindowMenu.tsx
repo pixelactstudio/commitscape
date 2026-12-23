@@ -63,11 +63,7 @@ export function WindowMenu({
         ))}
       </ul>
       {history && history.days.length > 1 && range && onRange && (
-        <Horizon
-          history={history}
-          range={range}
-          onRange={onRange}
-        />
+        <Horizon history={history} range={range} onRange={onRange} />
       )}
     </div>
   );
