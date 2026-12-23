@@ -105,7 +105,10 @@ function Amounts({ groups }: { groups: Grouped }) {
       </ul>
       <ul className="flex flex-wrap gap-x-5 gap-y-1 sm:hidden">
         {parts.map((p) => (
-          <li key={p.words} className="flex items-center gap-2 type-body-14 text-secondary">
+          <li
+            key={p.words}
+            className="flex items-center gap-2 type-body-14 text-secondary max-sm:type-small-13"
+          >
             <span aria-hidden className={cx("size-3 rounded-[2px]", p.square)} />
             {grouped(p.n)} {p.short}
           </li>
@@ -196,7 +199,7 @@ function Decide({
         <h3 id="org-decide" className="type-heading-16 text-primary max-sm:type-heading-20">
           {decideTitle(projects.length)}
         </h3>
-        <p className="type-body-14 text-secondary">
+        <p className="type-body-14 text-secondary max-sm:type-small-13">
           Give each a name, or archive it on GitHub.
           <span className="max-sm:hidden">
             {" "}
@@ -220,7 +223,7 @@ function Decide({
             <div className="flex min-w-0 flex-1 flex-col gap-3">
               <div className="sm:hidden">
                 <p className="type-body-14-medium text-primary">{title(p)}</p>
-                <p className="type-body-14 text-secondary">
+                <p className="type-body-14 text-secondary max-sm:type-small-13">
                   {p.says ? `${p.name}, ` : ""}
                   {size(p)}
                 </p>
@@ -320,7 +323,7 @@ function List({
       <h3 id={id} className="type-heading-16 text-primary max-sm:type-heading-20">
         {heading}
       </h3>
-      <p className="pb-4 type-body-14 text-secondary">{note}</p>
+      <p className="pb-4 type-body-14 text-secondary max-sm:type-small-13">{note}</p>
       <ul>
         {projects.map((p, i) => {
           const keeper = p.keepers?.[0];
@@ -410,7 +413,7 @@ function Unread({
           <h3 id="org-unread" className="type-heading-16 text-primary max-sm:type-heading-20">
             {grouped(projects.length)} not read yet
           </h3>
-          <p className="type-body-14 text-secondary">
+          <p className="type-body-14 text-secondary max-sm:type-small-13">
             Who looks after them is not known until they are read, so they are not counted above.
           </p>
         </div>

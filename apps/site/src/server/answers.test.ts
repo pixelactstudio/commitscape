@@ -110,6 +110,18 @@ const failure = (p: Promise<unknown>) =>
   );
 
 describe("a Report's answers as plain JSON", () => {
+  test("say a repository is archived when GitHub does, whatever its history says", async () => {
+    const { deps } = await stored(({ body }) =>
+      body.path === "/api/vitals" ? { status: "active", bus_factor: 1 } : undefined,
+    );
+    const vitals = key("/api/vitals", {});
+    const status = async () =>
+      brotliJson(await reportAnswer(deps, viewer(), "acme", "rocket", vitals, 500));
+    expect(await status()).toEqual({ status: "active", bus_factor: 1 });
+    await deps.db.update(repositories).set({ facts: JSON.stringify({ archived: true }) });
+    expect(await status()).toEqual({ status: "archived", bus_factor: 1 });
+  });
+
   test("are asked of the engine service with the Stored Index's pack once, the same as the server's pages get, and kept for good when pinned to the Report", async () => {
     const { deps, pack, engine } = await stored();
     const sent = await reportAnswer(deps, viewer(), "acme", "rocket", overview, 500);

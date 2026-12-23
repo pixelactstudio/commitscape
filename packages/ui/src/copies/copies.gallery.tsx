@@ -144,7 +144,10 @@ const reportCopy = (
 
 const profileCopy = (
   <CopyShell
-    nav={visitor("Maya Chen", "Put your own year beside Maya’s, and see where you both work.")}
+    nav={{
+      ...visitor("Maya Chen", "Put your own year beside Maya’s, and see where you both work."),
+      page: "Profile",
+    }}
     title="Maya Chen"
     onCopyLink={noop}
     narrow
@@ -180,10 +183,13 @@ const comparing = (
 
 const organisation = (
   <CopyShell
-    nav={visitor(
-      "northwind",
-      "See yourself in northwind: your commits in blue, and what waits for you.",
-    )}
+    nav={{
+      ...visitor(
+        "northwind",
+        "See yourself in northwind: your commits in blue, and what waits for you.",
+      ),
+      page: "Overview",
+    }}
     title="northwind"
     onCopyLink={noop}
     foot={copyFoot({ kind: "org", at: NOW, takenOut: 1 })}

@@ -15,8 +15,6 @@ export const BOARD_GROUPS: readonly BoardGroup[] = [
   "idle",
 ];
 
-export const BOARD_IDLE_DAYS = 30;
-
 export type BoardPull = PullRow & {
   group: BoardGroup;
   since: number;

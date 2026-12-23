@@ -3,10 +3,10 @@ import { eq, sql } from "drizzle-orm";
 import {
   isGathering,
   key,
+  type Ages,
   type Comparison,
   type ComparisonSide,
   type Lookup,
-  type Overview,
   type People,
   type ReleaseTide,
   type Signals,
@@ -31,16 +31,17 @@ const OLD_YEARS = 3;
 
 const VITALS = key("/api/vitals", {});
 const PEOPLE = key("/api/people", { window: "1y" });
-const OVERVIEW = key("/api/overview", { window: "all" });
+const AGES = key("/api/ages", {});
 const SIGNALS = key("/api/signals", {});
 
 const usable = <T>(answer: unknown): T | null =>
   answer && typeof answer === "object" && !isGathering(answer) ? (answer as T) : null;
 
-/** How many commits waited for a release at the end of each of the last 365 days, and each release with how many it let go. */
-export async function releaseTide(db: Db, si: number, at: number): Promise<ReleaseTide> {
+/** How many commits waited for a release at the end of each of the last 365 days, and each release with how many it let go; null for a repository with no release to count from. */
+export async function releaseTide(db: Db, si: number, at: number): Promise<ReleaseTide | null> {
   const firstDay = Math.floor(at / DAY) - YEAR + 1;
   const tags = await releaseArrivals(db, si);
+  if (tags.length === 0) return null;
   const start = tags.filter((t) => t.at < firstDay * DAY).at(-1)?.at ?? 0;
   const landed = rowsOf<{ at: number | string; n: number }>(
     await db.execute(sql`
@@ -155,10 +156,10 @@ async function sideOf(
     .where(eq(repositories.id, known.id));
   const si = row?.si ?? null;
   const firstDay = Math.floor(at / DAY) - WEEKS * 7 + 1;
-  const [vitals, people, overview, signals, days, pulls, tide] = await Promise.all([
+  const [vitals, people, ages, signals, days, pulls, tide] = await Promise.all([
     read(VITALS).then((v) => usable<Vitals>(v)),
     read(PEOPLE).then((v) => usable<People>(v)),
-    read(OVERVIEW).then((v) => usable<Overview>(v)),
+    read(AGES).then((v) => usable<Ages>(v)),
     read(SIGNALS).then((v) => usable<Signals>(v)),
     si === null ? null : repositoryDays(deps.db, [known.id], me, firstDay, WEEKS * 7),
     row?.pullsReadAt ? reviewsOf(deps.db, known.id, at) : null,
@@ -166,10 +167,11 @@ async function sideOf(
   ]);
   const own = days?.get(known.id);
   const held = new Set((people?.bus_factor?.people ?? []).map((p) => p.person.id));
-  const ages = new Map<number, number>();
-  for (const q of overview?.code_age ?? []) ages.set(q.year, (ages.get(q.year) ?? 0) + q.lines);
-  const aged = [...ages.values()].reduce((a, b) => a + b, 0);
-  const old = [...ages].reduce((n, [year, lines]) => n + (year < oldBefore ? lines : 0), 0);
+  const age = (ages?.years ?? [])
+    .map((year, i) => ({ year, lines: ages?.lines[i] ?? 0 }))
+    .sort((a, b) => a.year - b.year);
+  const aged = age.reduce((n, a) => n + a.lines, 0);
+  const old = age.reduce((n, a) => n + (a.year < oldBefore ? a.lines : 0), 0);
   const waits = pulls?.waits ?? [];
   const knowledge = vitals?.knowledge;
   return {
@@ -210,7 +212,7 @@ async function sideOf(
       you: me !== null && p.person.login?.toLowerCase() === me,
     })),
     peopleTotal: people?.basis?.people ?? 0,
-    age: [...ages].sort((a, b) => a[0] - b[0]).map(([year, lines]) => ({ year, lines })),
+    age,
     reviews: pulls
       ? {
           waits: spread(waits),

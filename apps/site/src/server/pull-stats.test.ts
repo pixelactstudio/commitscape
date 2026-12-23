@@ -114,7 +114,16 @@ describe("the pull request numbers of a Window", () => {
     });
     expect(stats.span).toEqual({ since: AT - 90 * DAY, until: AT });
     const all = await pullStats(await stored(), viewer(), "acme", "rocket", {}, AT);
-    expect(all).toMatchObject({ opened: 8, merged: 5, closed: 1 });
+    expect(all).toMatchObject({ opened: 8, merged: 5, mergedBefore: null, closed: 1 });
+    const lately = await pullStats(
+      await stored(),
+      viewer(),
+      "acme",
+      "rocket",
+      { window: "1y" },
+      AT,
+    );
+    expect(lately).toMatchObject({ merged: 4, mergedBefore: 1 });
     expect(all.span.since).toBeNull();
   });
 
