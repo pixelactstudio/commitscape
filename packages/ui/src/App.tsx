@@ -49,10 +49,8 @@ import {
 } from "./route";
 import { LoginsContext, ViewerContext } from "./reader";
 import { ReportHrefContext, type UseReportHref } from "./reportHref";
-import { codePath, isFolderPath, nameOf } from "./code/address";
-import { FileBar } from "./files/FileBar";
+import { codePath, isFolderPath } from "./code/address";
 import { LinkContext } from "./entityLink";
-import { CommitId, CommitSteps } from "./screens/Commits";
 import { FocusBar } from "./screens/FocusBar";
 import type { ScreenBar } from "./screens/props";
 import { SCREEN_VIEWS } from "./screens/registry";
@@ -211,7 +209,7 @@ function Shell({
   const file =
     git && route.screen === "code" && !isFolderPath(codePath(route)) ? codePath(route) : null;
   useFocusHeading(commit ?? (file ? `code:${file}` : route.screen));
-  const { Skeleton, View, Bar, named } = SCREEN_VIEWS[route.screen];
+  const { Skeleton, View, ownBar, named } = SCREEN_VIEWS[route.screen];
   const drawn = View && (git || !GIT_SCREENS.includes(route.screen));
   const windowed = !UNWINDOWED.has(route.screen) && !file;
   const overview = useQuery(
@@ -269,15 +267,15 @@ function Shell({
       slots.archived,
     ],
   );
-  const bar = commit ? (
-    <PageBar
-      title={commit.slice(0, 7)}
-      crumb={{ page: TITLES.commits, href: slots.link(screenRoute(route, "commits")) }}
-      beside={<CommitId sha={commit} />}
-      actions={<CommitSteps sha={commit} go={go} />}
-      backOnly
-    />
-  ) : undefined;
+  const own = drawn
+    ? ownBar?.({
+        ...props,
+        window: windowControl,
+        actions: slots.actions,
+        share: slots.share,
+        link: slots.link,
+      })
+    : null;
   return (
     <LinkContext value={links}>
       <RepoContext value={repo}>
@@ -302,25 +300,7 @@ function Shell({
             )
           }
           weeks={history ? weeksOf(history, meta.anchor) : undefined}
-          {...(bar
-            ? { bar }
-            : file
-              ? { bar: <FileBar path={file} route={route} go={go} />, page: nameOf(file) }
-              : Bar && drawn
-                ? {
-                    bar: (
-                      <Bar
-                        {...props}
-                        window={windowControl}
-                        actions={slots.actions}
-                        share={slots.share}
-                      />
-                    ),
-                    ...(route.screen === "pulls" && route.pr !== undefined
-                      ? { page: `Pull request ${route.pr}` }
-                      : {}),
-                  }
-                : {})}
+          {...own}
         >
           {route.screen === "overview" && slots.hero}
           {notice}

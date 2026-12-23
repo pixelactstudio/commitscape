@@ -40,7 +40,7 @@ import {
 } from "../pulls/queries";
 import { routeTo, commit, file, issue, person } from "../to";
 import { screenRoute, windowOf, type Route } from "../route";
-import type { BarProps } from "./bar";
+import type { BarProps, OwnBar } from "./bar";
 import type { ScreenProps } from "./props";
 
 export function viewOf(route: Pick<Route, "tab" | "state">): PullsView {
@@ -95,8 +95,17 @@ function tabHrefs(href: (route: Route) => string, route: Route) {
   };
 }
 
+/** The Pull requests page's bar, and on one pull request its number for the phone's bar. */
+export function pullsBar(props: BarProps): OwnBar {
+  const { pr } = props.route;
+  return {
+    bar: <PullsBarFor {...props} />,
+    ...(pr === undefined ? {} : { page: `Pull request ${pr}` }),
+  };
+}
+
 /** The Pull requests page's head: its views with their counts and the way to GitHub, or on one pull request the way back and to its neighbours. */
-export function PullsBarFor({ route, window, actions, share }: BarProps) {
+function PullsBarFor({ route, window, actions, share }: BarProps) {
   const git = useGit();
   const board = useQuery(boardQuery(git));
   if (route.pr !== undefined) return <OneBar route={route} board={board.data} />;
