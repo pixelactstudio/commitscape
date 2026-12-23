@@ -90,7 +90,7 @@ export class Lettering {
     const name = document.createTextNode(m.name);
     const detail = document.createElement("span");
     detail.className =
-      "type-label-12 tabular-nums opacity-75 data-toned:text-(--tone) data-toned:opacity-100 in-data-hot:text-inherit";
+      "type-label-12 tabular-nums opacity-75 data-toned:text-(--tone) data-toned:opacity-100 in-data-hot:text-inherit!";
     el.append(name, detail);
     if (land && el instanceof HTMLButtonElement) {
       el.type = "button";
