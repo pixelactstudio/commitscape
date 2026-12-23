@@ -70,6 +70,8 @@ const PAGES: [name: string, path: string][] = [
   ["versus-start", "/vs"],
   ["proof-of-work", "/u/alice/work?from=2026-08-01&to=2026-08-31"],
   ["cards", "/u/alice/cards"],
+  ["cards-versus", "/u/alice/cards?card=versus&vs=bob"],
+  ["cards-place", "/u/alice/cards?repo=acme%2Fownership&card=place"],
   ["org-acme", "/org/acme"],
   ["welcome", "/welcome"],
   ["monday", "/monday"],
@@ -240,6 +242,21 @@ for (const repo of REPOS) {
         PHONE,
       ]);
     });
+  if (repo.folder)
+    test(named("focus"), async ({ page }) => {
+      test.setTimeout(5 * 60_000);
+      const href = await linkOn(page, `${at}?screen=people`, "id=");
+      const person = new URL(href ?? "", "http://site.invalid").searchParams.get("id");
+      const narrowed = new URLSearchParams({
+        folder: repo.folder ?? "",
+        ...(person ? { person } : {}),
+      });
+      for (const screen of ["risk", "vitals"])
+        await shoot(page, named(`focus-${screen}`), `${at}?screen=${screen}&${narrowed}`, [
+          WIDE,
+          PHONE,
+        ]);
+    });
   test(named("search"), async ({ page }) => {
     test.setTimeout(5 * 60_000);
     for (const v of [WIDE, PHONE]) {
@@ -312,6 +329,26 @@ test.describe("alice", () => {
       await shoot(page, name, path);
     });
   }
+  test("a part that failed", async ({ page }) => {
+    test.setTimeout(5 * 60_000);
+    await page.goto("/dashboard");
+    await settled(page, "failed-part");
+    let first: string | null = null;
+    await page.route("**/_serverFn/**", (route) => {
+      const path = new URL(route.request().url()).pathname;
+      first ??= path;
+      return path === first ? route.continue() : route.abort();
+    });
+    await page.getByRole("link", { name: "Cards", exact: true }).first().click();
+    await page
+      .getByRole("alert")
+      .first()
+      .waitFor({ timeout: 60_000 })
+      .catch(() => console.log("failed-part: NO NOTICE"));
+    await page.screenshot({ path: join(shots, "failed-part.png"), fullPage: true });
+    await page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+    await page.screenshot({ path: join(shots, "failed-part-390.png"), fullPage: true });
+  });
 });
 
 test.describe("signed out", () => {
