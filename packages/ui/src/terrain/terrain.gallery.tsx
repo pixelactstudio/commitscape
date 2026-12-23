@@ -75,8 +75,6 @@ function Sample({
         name="northwind"
         view={view}
         you={0}
-        readerId={1}
-        asked={{ window: "1y" }}
         onView={(next) => setView((v) => ({ ...v, ...next }))}
         onWindow={(from, to) => setView((v) => ({ ...v, from, to }))}
         onOpenFile={() => undefined}

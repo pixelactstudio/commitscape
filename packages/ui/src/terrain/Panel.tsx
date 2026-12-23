@@ -1,7 +1,5 @@
 import type { ReactNode } from "react";
 import { XClose } from "@untitledui/icons";
-import type { FolderFacts, FileFacts as ServerFileFacts, Params } from "@commitscape/data";
-import { useLazyData } from "../data";
 import { Button } from "../ds/Button";
 import { Fact } from "../ds/Fact";
 import { IconButton } from "../ds/IconButton";
@@ -60,6 +58,7 @@ const nameOf = (people: People, p: number, you: number) =>
 
 function Owners({
   title,
+  note,
   rows,
   rest,
   empty = "Nobody changed it in this Window.",
@@ -67,6 +66,7 @@ function Owners({
   you,
 }: {
   title: string;
+  note?: string;
   rows: readonly { person: number; commits: number }[];
   rest: string | null;
   empty?: string;
@@ -75,7 +75,10 @@ function Owners({
 }) {
   return (
     <section className={SECTION}>
-      <h3 className="type-heading-16 text-primary">{title}</h3>
+      <div className="flex flex-col gap-1">
+        <h3 className="type-heading-16 text-primary">{title}</h3>
+        {note && <p className="type-small-13 text-secondary">{note}</p>}
+      </div>
       {rows.length === 0 ? (
         <p className="type-body-14 text-secondary">{empty}</p>
       ) : (
@@ -132,15 +135,13 @@ export function changedWords(
   return `Changed more often than ${Math.round((fewer * 100) / Math.max(1, standing))}% of the files.`;
 }
 
-/** Everything about one file: its commits in the Window, who made them, its fixes, lines and first commit, and the files that change with it. */
+/** Everything about one file: its commits in the Window, who made them, its fixes among the same commits, its main owner over all of its history, lines and first commit, and the files that change with it. */
 export function FilePanel({
   facts,
   people,
   you,
   span,
   sentence,
-  asked,
-  readerId,
   onClose,
   onOpen,
   onHistory,
@@ -151,18 +152,11 @@ export function FilePanel({
   you: number;
   span: string;
   sentence: string;
-  asked: Params;
-  readerId: number | null;
   onClose: () => void;
   onOpen: (path: string) => void;
   onHistory: (path: string) => void;
   onFile: (rank: number) => void;
 }) {
-  const server = useLazyData<ServerFileFacts>(facts.alive ? "/api/file/facts" : null, {
-    ...asked,
-    path: facts.path,
-    id: readerId ?? undefined,
-  }).data;
   const [folder, name] = splitPath(facts.path);
   const mine = facts.mine;
   const holder = facts.holder;
@@ -178,12 +172,13 @@ export function FilePanel({
       ? `${facts.others.people === 1 ? "One other" : `${grouped(facts.others.people)} others`} made ${grouped(facts.others.commits)} ${facts.others.commits === 1 ? "commit" : "commits"}.`
       : null;
   const fixes =
-    server && server.commits > 0
+    facts.commits > 0
       ? {
-          value: `${grouped(server.fixes)} of ${grouped(server.commits)}`,
-          detail: `${Math.round((server.fixes * 100) / server.commits)}%. The repository: ${server.repo_commits ? Math.round((server.repo_fixes * 100) / server.repo_commits) : 0}%`,
+          value: `${grouped(facts.fixes)} of its ${grouped(facts.commits)} ${facts.commits === 1 ? "commit" : "commits"}`,
+          detail: `${Math.round((facts.fixes * 100) / facts.commits)}%. The repository: ${facts.repo.commits ? Math.round((facts.repo.fixes * 100) / facts.repo.commits) : 0}% ${span}`,
         }
       : null;
+  const ownerNote = `${holder < 0 ? "" : "By commits over all of its history. "}The list counts its commits ${span}.`;
   return (
     <div className="flex flex-col">
       <Head
@@ -220,7 +215,14 @@ export function FilePanel({
           )}
         </div>
       </section>
-      <Owners title={ownerTitle} rows={shown} rest={rest} people={people} you={you} />
+      <Owners
+        title={ownerTitle}
+        note={ownerNote}
+        rows={shown}
+        rest={rest}
+        people={people}
+        you={you}
+      />
       <section className={SECTION}>
         <dl className="flex flex-col gap-3">
           {fixes && <Fact name="Fixes" value={fixes.value} detail={fixes.detail} />}
@@ -320,8 +322,6 @@ export function PlacePanel({
   people,
   you,
   span,
-  asked,
-  readerId,
   onClose,
   onOpenFolder,
   onHistory,
@@ -339,18 +339,11 @@ export function PlacePanel({
   people: People;
   you: number;
   span: string;
-  asked: Params;
-  readerId: number | null;
   onClose: () => void;
   onOpenFolder: (path: string) => void;
   onHistory: (path: string) => void;
   onFile: (rank: number) => void;
 }) {
-  const server = useLazyData<FolderFacts>("/api/folder", {
-    ...asked,
-    path: `${path}/`,
-    id: readerId ?? undefined,
-  }).data;
   const [where, name] = splitPath(path);
   const top = stretch.holders[0];
   const sentence = gone
@@ -361,10 +354,10 @@ export function PlacePanel({
   const holders = stretch.holders.slice(0, 3);
   const others = stretch.holders.slice(3);
   const fixes =
-    server && server.commits > 0
+    stretch.commits > 0
       ? {
-          value: `${grouped(server.fixes)} of ${grouped(server.commits)}`,
-          detail: `${Math.round((server.fixes * 100) / server.commits)}%. The repository: ${server.repo_commits ? Math.round((server.repo_fixes * 100) / server.repo_commits) : 0}%`,
+          value: `${grouped(stretch.fixes)} of its ${grouped(stretch.commits)} ${stretch.commits === 1 ? "commit" : "commits"}`,
+          detail: `${Math.round((stretch.fixes * 100) / stretch.commits)}%. The repository: ${stretch.repo.commits ? Math.round((stretch.repo.fixes * 100) / stretch.repo.commits) : 0}% ${span}`,
         }
       : null;
   const lines = (
