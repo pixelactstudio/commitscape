@@ -50,11 +50,15 @@ const CONFLICTS_SHOWN = 8;
 
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-const treeOf = (github: string, name: string) =>
-  `${github}/tree/${name.split("/").map(encodeURIComponent).join("/")}`;
+const pathOf = (name: string) => name.split("/").map(encodeURIComponent).join("/");
+
+const treeOf = (github: string, name: string) => `${github}/tree/${pathOf(name)}`;
 
 /** The address of a branch on GitHub. */
 export const branchOnGitHub = treeOf;
+
+const compareOnGitHub = (github: string, trunk: string, name: string) =>
+  `${github}/compare/${pathOf(trunk)}...${pathOf(name)}`;
 
 /** One branch on a page of its own: who made it and since when, the commits that its trunk lacks, the files it changes, its pull request and how it stands against the trunk. */
 export function BranchPage({
@@ -153,7 +157,13 @@ export function BranchPage({
       {merged ? (
         <MergedPane name={f.name} trunk={f.trunk} repo={repo} />
       ) : (
-        <Work f={f} detail={detail} conflicts={conflicts} onBranches={onBranches} />
+        <Work
+          f={f}
+          github={github}
+          detail={detail}
+          conflicts={conflicts}
+          onBranches={onBranches}
+        />
       )}
     </div>
   );
@@ -186,11 +196,13 @@ function MergedPane({ name, trunk, repo }: { name: string; trunk: string; repo: 
 
 function Work({
   f,
+  github,
   detail,
   conflicts,
   onBranches,
 }: {
   f: BranchFacts;
+  github: string;
   detail: BranchDetailState;
   conflicts: readonly GitConflict[] | null;
   onBranches: () => void;
@@ -212,7 +224,12 @@ function Work({
           title={`${many(f.ahead, "commit", "commits")} that ${f.trunk} does not have`}
           note="The commits and files of a branch are kept for the branches committed to most recently, and this one is older than those. GitHub has them."
         />
-        <Button onClick={onBranches}>Every branch</Button>
+        <div className="flex flex-wrap gap-3">
+          <Button href={compareOnGitHub(github, f.trunk, f.name)} trailing={ArrowUpRight}>
+            See the changes on GitHub
+          </Button>
+          <Button onClick={onBranches}>Every branch</Button>
+        </div>
       </section>
     );
   const d = detail.detail;
