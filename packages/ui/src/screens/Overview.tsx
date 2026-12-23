@@ -86,8 +86,9 @@ export function Overview({ meta, route, go, params, windowControl }: ScreenProps
   const landscape = sectionOf(landscapeAnswer.data);
   const outline = sectionOf(outlineAnswer.data).data;
   const viewer = repo?.viewer?.toLowerCase() ?? null;
-  const you =
-    (viewer && [...logins].find(([, login]) => login.toLowerCase() === viewer)?.[0]) ?? null;
+  const you = viewer
+    ? ([...logins].find(([, login]) => login.toLowerCase() === viewer)?.[0] ?? null)
+    : null;
   const ranged = route.from !== undefined || route.to !== undefined;
   const span: Span = ranged ? "range" : (windowOf(route, meta) as Span);
   const tab = TABS.find((t) => t === route.tab) ?? "commits";

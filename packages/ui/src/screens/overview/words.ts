@@ -275,7 +275,6 @@ export function findings({
   waits?: PullWaits | null;
 }): FindingFact[] {
   const out: FindingFact[] = [];
-  const who = namer(you);
   const left = outline.left_behind;
   if (left) {
     const { owner } = left;

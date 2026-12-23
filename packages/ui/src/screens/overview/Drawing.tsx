@@ -1,4 +1,4 @@
-import { useMemo, useRef, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { ChevronRight } from "@untitledui/icons";
 import type { Days, Hill, Landscape, PullStats, Yours } from "@commitscape/data";
 import { Button, Key, PaneHeader } from "../../ds";
@@ -137,20 +137,16 @@ export function CommitsDrawing({
     190,
     Math.max(84, ...rows.map((r) => Math.ceil(textWidth(r.name)) + 14)),
   );
-  const ceiling = useMemo(
-    () =>
-      layoutHills(rankRows(rows, placed.from, placed.to), {
-        width: 810,
-        from: placed.from,
-        to: placed.to,
-        amp: 148,
-        rowMin: 30,
-        labelWidth,
-        valueWidth: 44,
-        marks: false,
-      }).ceiling,
-    [landscape, yours, placed.from, placed.to, labelWidth],
-  );
+  const ceiling = layoutHills(rankRows(rows, placed.from, placed.to), {
+    width: 810,
+    from: placed.from,
+    to: placed.to,
+    amp: 148,
+    rowMin: 30,
+    labelWidth,
+    valueWidth: 44,
+    marks: false,
+  }).ceiling;
   const hills = landscape.hills;
   const title = hillsTitle(hills, span, anchor);
   const releases = landscape.releases.map((r) => ({
