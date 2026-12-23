@@ -112,6 +112,7 @@ const bar = (
           since="since 10 Dec 2025"
           spans={[]}
           value="1y"
+          range={null}
           onSpan={noop}
         />
         <Button>Open on GitHub</Button>
