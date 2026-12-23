@@ -1,7 +1,6 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PRODUCT } from "@commitscape/data";
-import { Page } from "@commitscape/ui";
 import { AnalyticsChoice } from "#/components/Consent";
 import {
   FEATURES,
@@ -32,15 +31,15 @@ const PARTS = [
 
 function Privacy() {
   return (
-    <Page className="pt-page-top pb-16">
+    <div className="px-4 pt-6 pb-16 sm:px-14 sm:pt-12">
       <div className="grid gap-12 lg:grid-cols-[minmax(0,42rem)_14rem] lg:justify-start lg:gap-x-24">
-        <article className="min-w-0 t-body text-ink text-pretty">
-          <header className="flex flex-col gap-4 border-b border-rule pb-8">
-            <span className="t-small-m text-brand-600">What we keep</span>
-            <h1 className="m-0 t-display text-ink text-balance">
+        <article className="min-w-0 type-body-16 text-primary text-pretty">
+          <header className="flex flex-col gap-4 border-b border-line-default pb-8">
+            <span className="type-body-14-medium text-tertiary">What we keep</span>
+            <h1 className="m-0 type-title-36 text-primary text-balance">
               What {PRODUCT} keeps, and who can read it
             </h1>
-            <p className="m-0 text-[15px] leading-6 text-ink-2">
+            <p className="m-0 type-body-16 text-secondary">
               The {PRODUCT} command reads repositories on your own machine and sends a repository
               nowhere unless you share it. This page is about what the Site shows about people, what
               it stores, what we learn from how it is used, and how to choose.
@@ -74,7 +73,7 @@ function Privacy() {
             <Item label="Who can read it">
               Anyone signed in with GitHub. Without signing in, only its Cards open, and a copy of
               it somebody shared (
-              <a href="#links" className="font-medium text-ink">
+              <a href="#links" className="font-medium text-primary">
                 Shared links
               </a>
               ).
@@ -159,7 +158,7 @@ function Privacy() {
             <Item label="Where">The locked bytes in Cloudflare R2, the rest in our database.</Item>
             <Item label="How long">
               4 hours unless you chose otherwise, 12 at most; then it answers “gone” and is removed.
-              The page’s Delete button, or <Code>{`${PRODUCT} share --delete`}</Code>, removes it at
+              “Delete it now” on its page, or <Code>{`${PRODUCT} share --delete`}</Code>, removes it at
               once.
             </Item>
             <Item label="Who can read it">
@@ -230,7 +229,7 @@ function Privacy() {
             <Item label="Your choice">
               The box in the corner the first time you visit, Usage data in{" "}
               <Inline to="/me">Settings</Inline>, or here, at any time:
-              <div className="mt-3 rounded-lg bg-sunken px-4 py-3">
+              <div className="mt-3 rounded-lg bg-surface-sunken px-4 py-3">
                 <AnalyticsChoice />
               </div>
             </Item>
@@ -282,11 +281,11 @@ function Privacy() {
             </Item>
           </Part>
 
-          <p className="mt-12 mb-0 rounded-lg bg-sunken px-4 py-4 t-small text-ink-2">
+          <p className="mt-12 mb-0 rounded-lg bg-surface-sunken px-4 py-4 type-body-14 text-secondary">
             The Site’s code is open, so all of this can be checked:{" "}
             <a
               href="https://github.com/pixelactstudio/commitscape"
-              className="font-medium text-ink"
+              className="font-medium text-primary"
             >
               github.com/pixelactstudio/commitscape
             </a>
@@ -296,7 +295,7 @@ function Privacy() {
 
         <Contents />
       </div>
-    </Page>
+    </div>
   );
 }
 
@@ -315,8 +314,8 @@ function Features({ ids }: { ids: readonly FeatureId[] }) {
   return (
     <ul className="m-0 mt-2 flex list-none flex-col gap-1.5 p-0">
       {ids.map((id) => (
-        <li key={id} className="t-small text-ink-2">
-          <span className="font-medium text-ink">{FEATURES[id].label}.</span> {FEATURES[id].says}
+        <li key={id} className="type-body-14 text-secondary">
+          <span className="font-medium text-primary">{FEATURES[id].label}.</span> {FEATURES[id].says}
         </li>
       ))}
     </ul>
@@ -348,14 +347,14 @@ function Contents() {
   const current = useCurrent();
   return (
     <nav aria-label="On this page" className="hidden lg:block">
-      <div className="sticky top-[calc(var(--chrome-top)+1.5rem)] flex flex-col gap-0.5 border-s border-rule">
-        <span className="t-small-m text-ink-3 ps-4 pb-2">On this page</span>
+      <div className="sticky top-6 flex flex-col gap-0.5 border-s border-line-default">
+        <span className="type-body-14-medium text-tertiary ps-4 pb-2">On this page</span>
         {PARTS.map(([id, label]) => (
           <a
             key={id}
             href={`#${id}`}
             aria-current={current === id ? "location" : undefined}
-            className={`-ms-px border-s py-1 ps-4 t-small text-ink-2 no-underline transition-colors duration-(--duration-instant) hover:text-ink ${current === id ? "border-data font-medium text-ink" : "border-transparent"}`}
+            className={`-ms-px border-s py-1 ps-4 type-body-14 text-secondary no-underline transition-colors duration-(--duration-instant) hover:text-primary ${current === id ? "border-line-control font-medium text-primary" : "border-transparent"}`}
           >
             {label}
           </a>
@@ -367,8 +366,8 @@ function Contents() {
 
 function Part({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-(--chrome-top) pt-10">
-      <h2 id={`${id}-title`} className="m-0 pb-3 t-h2 text-ink">
+    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-6 pt-10">
+      <h2 id={`${id}-title`} className="m-0 pb-3 type-heading-20 text-primary">
         {title}
       </h2>
       <ul className="m-0 flex list-none flex-col gap-3 p-0">{children}</ul>
@@ -378,8 +377,8 @@ function Part({ id, title, children }: { id: string; title: string; children: Re
 
 function Item({ label, children }: { label?: string; children: ReactNode }) {
   return (
-    <li className="relative ps-5 text-ink before:absolute before:start-0 before:top-[0.55em] before:size-1.5 before:rounded-full before:bg-rule-strong before:content-['']">
-      {label && <strong className="font-semibold text-ink">{label}: </strong>}
+    <li className="relative ps-5 text-primary before:absolute before:start-0 before:top-[0.55em] before:size-1.5 before:rounded-full before:bg-line-strong before:content-['']">
+      {label && <strong className="font-semibold text-primary">{label}: </strong>}
       {children}
     </li>
   );
@@ -387,7 +386,7 @@ function Item({ label, children }: { label?: string; children: ReactNode }) {
 
 function Code({ children }: { children: ReactNode }) {
   return (
-    <code className="rounded-[4px] bg-sunken px-1.5 py-0.5 t-mono-m text-ink-2">{children}</code>
+    <code className="rounded-[4px] bg-surface-sunken px-1.5 py-0.5 type-code-12 text-secondary">{children}</code>
   );
 }
 
@@ -395,7 +394,7 @@ function Inline({ to, children }: { to: "/me"; children: ReactNode }) {
   return (
     <Link
       to={to}
-      className="font-medium text-ink underline decoration-rule-strong underline-offset-4 hover:decoration-current"
+      className="font-medium text-primary underline decoration-line-strong underline-offset-4 hover:decoration-current"
     >
       {children}
     </Link>

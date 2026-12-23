@@ -41,7 +41,8 @@ declare module "@tanstack/react-router" {
 
 export type FrameKind = "page" | "bare" | "workspace" | "you";
 
-function useFrameKind(): FrameKind {
+/** Which frame the page on show takes, as its route says. */
+export function useFrameKind(): FrameKind {
   return useMatches({
     select: (matches) =>
       matches.reduce<FrameKind>((kind, m) => m.staticData?.frame ?? kind, "page"),

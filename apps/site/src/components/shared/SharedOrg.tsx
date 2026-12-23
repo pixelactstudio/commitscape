@@ -1,16 +1,15 @@
 import type { ReactNode } from "react";
 import { worthALook, type Org } from "@commitscape/data";
 import { OrgView } from "@commitscape/ui";
+import { DeadEnd } from "@commitscape/ui/arriving";
 import { Sheet } from "@commitscape/ui/sheet";
-import { Notice } from "#/components/Notice";
 import { SharedHead } from "./SharedHead";
 
 /** A Shared org bundle: an organisation's repositories as the machine that made it read them, with who keeps them going and what is worth a look. */
 export function SharedOrg({ org, actions }: { org: Org | null; actions?: ReactNode }) {
   if (!org)
     return (
-      <Notice
-        eyebrow="A Shared organisation"
+      <DeadEnd
         title="This link holds no repositories"
         words="It was made without an organisation in it. Make it again with commitscape org --share."
         actions={actions}

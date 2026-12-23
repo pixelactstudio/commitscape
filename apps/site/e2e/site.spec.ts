@@ -100,9 +100,13 @@ test("the repository's page carries its social preview, and the card is served",
 test("each way a lookup can fail says so plainly", async ({ page, context }) => {
   test.setTimeout(180_000);
   await page.goto("/gh/nobody/nothing");
-  await expect(page.getByText("GitHub has no public repository of that name.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "There is no repository here that you can see" }),
+  ).toBeVisible();
   await page.goto("/gh/acme/secret");
-  await expect(page.getByText("GitHub has no public repository of that name.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "There is no repository here that you can see" }),
+  ).toBeVisible();
   await signInAs(context, "alice");
   await page.goto("/gh/acme/huge");
   await expect(

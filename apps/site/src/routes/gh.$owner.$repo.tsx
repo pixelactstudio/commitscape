@@ -2,8 +2,16 @@ import { Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { Button as SheetButton, GitHubMark } from "@commitscape/ui/sheet";
-import { Button, useNotify } from "@commitscape/ui/ds";
-import { BuildBar } from "@commitscape/ui/arriving";
+import {
+  Button,
+  Frame as FrameShell,
+  PageBar,
+  useNotify,
+  useSiteParts,
+  type FrameNav,
+} from "@commitscape/ui/ds";
+import { SearchMd } from "@untitledui/icons";
+import { BuildBar, NoRepository } from "@commitscape/ui/arriving";
 import {
   FAILURE_WORDS,
   OVERVIEW_TOP,
@@ -20,7 +28,6 @@ import {
   GIT_SCREENS,
   gitKeyOf,
   grouped,
-  InlineLink,
   paramsOf,
   primaryRequest,
   pullOpenAskOf,
@@ -42,6 +49,7 @@ import {
 import { startBuild } from "#/functions/repos";
 import {
   buildProgressQuery,
+  dashboardQuery,
   gitStatusQuery,
   lookupQuery,
   mySettingsQuery,
@@ -58,7 +66,8 @@ import { signIn } from "#/lib/auth-client";
 import { useRemember } from "#/lib/recent";
 import { Building } from "#/components/Building";
 import { leftOf } from "#/lib/build";
-import { Missing } from "#/components/Missing";
+import { useOpenSearch } from "#/components/Frame";
+import { closeRepositories } from "#/lib/repositories";
 import { ShareCopy } from "#/components/ShareCopy";
 
 export const Route = createFileRoute("/gh/$owner/$repo")({
@@ -558,23 +567,52 @@ function countsOf(status: GitStatus | undefined | null): WorkspaceSlots["counts"
   };
 }
 
+function openedWords(at: number): string {
+  const days = Math.floor((Date.now() / 1000 - at) / 86_400);
+  if (days < 1) return "You opened it today";
+  if (days === 1) return "You opened it yesterday";
+  return `You opened it ${days} days ago`;
+}
+
 function NotFound({ lookup, owner, repo }: { lookup: Lookup; owner: string; repo: string }) {
+  const site = useSiteParts();
+  const openSearch = useOpenSearch();
+  const signedOut = lookup.access === "signed_out";
+  const { data } = useQuery({ ...dashboardQuery(), enabled: !signedOut });
+  const address = `${owner}/${repo}`;
+  const close = closeRepositories(data?.repositories ?? [], owner, repo).map((r) => ({
+    href: `/gh/${r.owner}/${r.name}`,
+    name: `${r.owner}/${r.name}`,
+    words:
+      [r.description, r.viewedAt === null ? null : openedWords(r.viewedAt)]
+        .filter(Boolean)
+        .join(". ") || (r.private ? "Private repository" : "Public repository"),
+  }));
+  const nav: FrameNav = {
+    ...site,
+    groups: site.others,
+    others: [],
+    place: address,
+    page: "Not found",
+  };
   return (
-    <Missing
-      title={`Nothing at ${owner}/${repo}`}
-      words={FAILURE_WORDS.not_found}
-      note={
-        lookup.access === "signed_out" ? (
-          <>
-            If it is a private repository of yours,{" "}
-            <InlineLink onClick={() => void signIn(`/gh/${owner}/${repo}`)}>
-              sign in with GitHub
-            </InlineLink>{" "}
-            to see it.
-          </>
-        ) : undefined
-      }
-    />
+    <FrameShell nav={nav}>
+      <PageBar
+        title={address}
+        actions={
+          <Button icon={SearchMd} onClick={openSearch}>
+            Look for another
+          </Button>
+        }
+      />
+      <NoRepository
+        address={address}
+        owner={owner}
+        close={close}
+        install={data?.install ?? "/me#repositories"}
+        {...(signedOut ? { onSignIn: () => void signIn(`/gh/${address}`) } : {})}
+      />
+    </FrameShell>
   );
 }
 

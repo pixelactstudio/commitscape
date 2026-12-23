@@ -1,8 +1,6 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 import type { SearchableItem, SearchSource } from "@astryxdesign/core/Typeahead";
-import { BookMarked, CornerDownLeft, Search, Swords, User } from "lucide-react";
 import { parseTarget } from "@commitscape/data";
-import { avatarUrl } from "@commitscape/ui";
 import { search } from "#/functions/search";
 import { recent, type Visit } from "#/lib/recent";
 
@@ -144,44 +142,5 @@ export function useLookupSource(me: string | null): SearchSource<Item> {
       },
     }),
     [me],
-  );
-}
-
-/** One suggestion: a face, a name and what opening it does. */
-export function LookupRow({ item, selected }: { item: Item; selected: boolean }) {
-  const a = item.auxiliaryData;
-  const Glyph =
-    a?.icon === "versus"
-      ? Swords
-      : a?.icon === "repo"
-        ? BookMarked
-        : a?.icon === "search"
-          ? Search
-          : User;
-  const [broken, setBroken] = useState(false);
-  return (
-    <span className="flex w-full min-w-0 items-center gap-3 py-0.5">
-      {a?.face && !broken ? (
-        <img
-          src={avatarUrl(a.face, 24)}
-          alt=""
-          width={24}
-          height={24}
-          onError={() => setBroken(true)}
-          className={`size-6 flex-none bg-muted ${a.icon === "repo" ? "rounded-md" : "rounded-full"}`}
-        />
-      ) : (
-        <span className="grid size-6 flex-none place-items-center rounded-full bg-muted text-secondary">
-          <Glyph size={14} />
-        </span>
-      )}
-      <span className="min-w-0 flex-1 truncate font-medium">{item.label}</span>
-      {a?.hint && <span className="flex-none text-2xs text-secondary">{a.hint}</span>}
-      <CornerDownLeft
-        size={14}
-        className={`flex-none text-secondary transition-opacity ${selected ? "opacity-100" : "opacity-0"}`}
-        aria-hidden
-      />
-    </span>
   );
 }
