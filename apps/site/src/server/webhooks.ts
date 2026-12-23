@@ -237,6 +237,29 @@ async function keepAsked(db: Db, repoId: string, event: Event) {
   await db.update(pullRequests).set({ asked }).where(where);
 }
 
+async function answerAsked(db: Db, repoId: string, number: number, who: Who) {
+  const login = loginOf(who);
+  const where = and(eq(pullRequests.repoId, repoId), eq(pullRequests.number, number));
+  const [row] = await db.select({ asked: pullRequests.asked }).from(pullRequests).where(where);
+  if (!login || !row?.asked?.some((a) => a.login === login)) return;
+  await db
+    .update(pullRequests)
+    .set({ asked: row.asked.filter((a) => a.login !== login) })
+    .where(where);
+}
+
+const forgetChecks = (db: Db, repoId: string, number: number, head: string | undefined) =>
+  db
+    .update(pullRequests)
+    .set({
+      headSha: head ?? null,
+      checks: sql`case when ${pullRequests.checks} is null then null else 'pending' end`,
+      checksPassed: null,
+      checksFailed: null,
+      checksTotal: null,
+    })
+    .where(and(eq(pullRequests.repoId, repoId), eq(pullRequests.number, number)));
+
 async function keepReview(
   db: Db,
   repoId: string,
@@ -446,6 +469,7 @@ export async function onWebhook(
       if (!p) return handled;
       await keepPull(db, id, p);
       await keepAsked(db, id, event);
+      if (event.action === "synchronize") await forgetChecks(db, id, p.number, event.after);
       if (event.action === "opened" || event.action === "closed" || event.action === "reopened")
         await record(db, delivery, id, {
           kind:
@@ -471,6 +495,7 @@ export async function onWebhook(
         event.review?.submitted_at,
         event.review?.state,
       );
+      await answerAsked(db, id, p.number, event.review?.user);
       await record(db, delivery, id, {
         kind: "review",
         actor: loginOf(event.review?.user),
