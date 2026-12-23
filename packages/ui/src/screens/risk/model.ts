@@ -1,0 +1,238 @@
+import type { CoupledRow, Fall, Falls, Hotspot, Land, PersonRef } from "@commitscape/data";
+import { share } from "../../format";
+import { capital, firstName } from "../say";
+
+export type Standing = "stays" | "goes" | "none";
+
+export type Sunk = { id: string; folder: string; lines: number; name: string; rest: boolean };
+
+const OUTSIDE = "other";
+
+const REST_PIECES = 3000;
+
+/** Whether taking this person away would leave more code without an Active main owner than now. */
+export function takes(falls: Falls, chosen: Fall | null): boolean {
+  return chosen !== null && chosen.nobody_after > falls.nobody / Math.max(1, falls.lines) + 0.0005;
+}
+
+const NEAR: readonly [share: number, words: string, within: number][] = [
+  [1, "all the code", 0.005],
+  [3 / 4, "three quarters of the code", 0.015],
+  [2 / 3, "two thirds of the code", 0.015],
+  [1 / 2, "half the code", 0.025],
+  [1 / 3, "a third of the code", 0.015],
+  [1 / 4, "a quarter of the code", 0.012],
+];
+
+export function shareWords(of: number): string {
+  const near = NEAR.find(([at, , within]) => Math.abs(of - at) <= within);
+  if (near) return near[1];
+  return `${share(of * 1000, 1000)} of the code`;
+}
+
+export const isViewer = (
+  person: Pick<PersonRef, "id" | "login">,
+  viewer: string | null,
+  logins: ReadonlyMap<number, string>,
+): boolean => {
+  if (!viewer) return false;
+  const login = person.login ?? logins.get(person.id);
+  return login !== undefined && login !== null && login.toLowerCase() === viewer.toLowerCase();
+};
+
+/** The finding the page opens with: what taking this person away would leave. */
+export function headline(falls: Falls, chosen: Fall | null, you: boolean): string {
+  if (falls.lines === 0) return "No code files yet";
+  if (!chosen) {
+    if (falls.nobody === 0) return "Every line of code has an Active owner";
+    return `${capital(shareWords(falls.nobody / falls.lines))} has no Active owner`;
+  }
+  const name = you ? "you" : firstName(chosen.person.name);
+  if (!takes(falls, chosen))
+    return `Without ${name}, nothing more would be left without an Active owner`;
+  return `Without ${name}, ${shareWords(chosen.nobody_after)} would have no Active owner`;
+}
+
+export function change(falls: Falls, chosen: Fall | null): string | null {
+  if (!takes(falls, chosen)) return null;
+  return `Now it is ${share(falls.nobody, falls.lines)}, then it would be ${share(chosen!.nobody_after * 1000, 1000)}.`;
+}
+
+/** Who would know most of what the chosen person holds, best after them. */
+export function whoNext(falls: Falls, chosen: Fall | null, you: boolean): string | null {
+  if (!chosen || !takes(falls, chosen) || !chosen.next || chosen.parts_total === 0) return null;
+  const next = firstName(chosen.next.person.name);
+  const whose = you ? "your" : `${firstName(chosen.person.name)}’s`;
+  if (chosen.parts_total === 1) return `${next} knows ${whose} one part best after them.`;
+  return `${next} knows ${chosen.next.parts} of ${whose} ${chosen.parts_total} parts best after ${you ? "you" : "them"}.`;
+}
+
+/** The people who can be taken away: those who hold most, with the reader and the one chosen among them. */
+export function choices(
+  people: readonly Fall[],
+  chosen: Fall | null,
+  viewer: string | null,
+  logins: ReadonlyMap<number, string>,
+): Fall[] {
+  const shown = people.slice(0, 4);
+  const keep = [
+    people.find((p) => isViewer(p.person, viewer, logins)),
+    chosen ?? undefined,
+  ].filter((p): p is Fall => p !== undefined);
+  let last = shown.length - 1;
+  for (const p of keep) {
+    if (shown.some((s) => s.person.id === p.person.id)) continue;
+    if (shown.length < 4) shown.push(p);
+    else {
+      while (keep.some((k) => k.person.id === shown[last]!.person.id)) last--;
+      shown[last] = p;
+    }
+  }
+  return shown;
+}
+
+const trimmed = (path: string) => path.replace(/\/$/, "");
+
+const folderAt = (folders: readonly { path: string }[], path: string): number => {
+  let best = -1;
+  folders.forEach((f, i) => {
+    if (f.path && path.startsWith(f.path) && f.path.length > (folders[best]?.path.length ?? 0))
+      best = i;
+  });
+  return best;
+};
+
+type Tally = Record<Standing, number>;
+
+const nothing = (): Tally => ({ stays: 0, goes: 0, none: 0 });
+
+/**
+ * The land of the files people wrote: each of the longest files with where it would stand, and the
+ * rest of each folder as smaller columns, so that what stays, goes and has nobody adds up to what
+ * the folder holds.
+ */
+export function landOf(
+  land: Land,
+  falls: Falls | null,
+  chosen: Fall | null,
+): { files: Sunk[]; standing: Standing[] } {
+  const folders = falls?.folders ?? [];
+  const goes = falls ? takes(falls, chosen) : false;
+  const files: Sunk[] = [];
+  const standing: Standing[] = [];
+  const listed = new Map<number, Tally>();
+  for (const f of land.land) {
+    const at = folderAt(folders, f.path);
+    const stands: Standing =
+      goes && f.person === chosen!.person.id ? "goes" : f.state === "Active" ? "stays" : "none";
+    const tally = listed.get(at) ?? nothing();
+    tally[stands] += f.lines;
+    listed.set(at, tally);
+    const first = f.path.includes("/") ? f.path.slice(0, f.path.indexOf("/")) : OUTSIDE;
+    files.push({
+      id: f.path,
+      name: f.path,
+      lines: f.lines,
+      folder: at >= 0 ? trimmed(folders[at]!.path) : falls ? OUTSIDE : first,
+      rest: false,
+    });
+    standing.push(stands);
+  }
+  if (!falls) return { files, standing };
+
+  const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
+  const restFiles = sum(land.rest.map((r) => r.files));
+  const factor = Math.min(1, REST_PIECES / Math.max(1, restFiles));
+  for (const rest of land.rest) {
+    const at = rest.folder ? folders.findIndex((f) => f.path === rest.folder) : -1;
+    if (rest.folder && at < 0) continue;
+    const lines = at >= 0 ? folders[at]!.lines : falls.lines - sum(folders.map((f) => f.lines));
+    const nobody = at >= 0 ? folders[at]!.nobody : falls.nobody - sum(folders.map((f) => f.nobody));
+    const theirs = !chosen
+      ? 0
+      : at >= 0
+        ? (chosen.by_folder[at] ?? 0)
+        : chosen.lines - sum(chosen.by_folder);
+    const known = listed.get(at) ?? nothing();
+    const gone = goes ? Math.max(0, theirs - known.goes) : 0;
+    const empty = Math.max(0, nobody - known.none);
+    const kept = Math.max(0, lines - known.stays - known.goes - known.none - gone - empty);
+    const total = gone + empty + kept;
+    if (total === 0) continue;
+    const folder = at >= 0 ? trimmed(folders[at]!.path) : OUTSIDE;
+    for (const [stands, part] of [
+      ["stays", kept],
+      ["goes", gone],
+      ["none", empty],
+    ] as const) {
+      if (part <= 0) continue;
+      const pieces = Math.max(1, Math.round((rest.files * factor * part) / total));
+      for (let i = 0; i < pieces; i++) {
+        files.push({
+          id: `rest:${folder}:${stands}:${i}`,
+          name: `Smaller files of ${folder}`,
+          folder,
+          lines: part / pieces,
+          rest: true,
+        });
+        standing.push(stands);
+      }
+    }
+  }
+  return { files, standing };
+}
+
+export type HotRow = {
+  path: string;
+  name: string;
+  folder: string;
+  owner: PersonRef | null;
+  state: "Active" | "Quiet" | "Gone";
+  commits: number;
+  lines: number;
+  fixes: number;
+};
+
+export function hotRows(hotspots: readonly Hotspot[], rank: "lines" | "complexity"): HotRow[] {
+  const ranked =
+    rank === "complexity"
+      ? [...hotspots].sort((a, b) => b.complexity_score - a.complexity_score)
+      : hotspots;
+  return ranked.map((h) => {
+    const cut = h.path.lastIndexOf("/") + 1;
+    return {
+      path: h.path,
+      name: h.path.slice(cut),
+      folder: trimmed(h.path.slice(0, cut)),
+      owner: h.owner?.person ?? null,
+      state: h.owner?.state ?? "Gone",
+      commits: h.churn,
+      lines: h.lines,
+      fixes: h.fixes,
+    };
+  });
+}
+
+export type PairRow = {
+  a: string;
+  b: string;
+  onlyA: number;
+  both: number;
+  onlyB: number;
+  degree: number;
+};
+
+export function pairRows(pairs: readonly CoupledRow[]): PairRow[] {
+  return pairs.map((c) => ({
+    a: c.first,
+    b: c.second,
+    both: c.together,
+    onlyA: Math.max(0, c.first_commits - c.together),
+    onlyB: Math.max(0, c.second_commits - c.together),
+    degree: c.degree,
+  }));
+}
+
+/** How many commits the longest bar stands for, with a little room at both ends. */
+export const pairScale = (rows: readonly PairRow[]): number =>
+  Math.max(1, ...rows.map((r) => r.onlyA + r.both + r.onlyB)) * 1.12;
