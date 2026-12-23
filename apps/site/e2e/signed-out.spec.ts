@@ -144,9 +144,11 @@ test("a shared Report opens for someone signed out until its repository turns pr
   await signInAs(dana, "dana");
   const hers = await dana.newPage();
   await hers.goto("/gh/acme/ownership");
-  await hers.getByRole("button", { name: "Copy link" }).first().click();
+  await hers.getByRole("button", { name: "Share", exact: true }).first().click();
+  const dialog = hers.getByRole("dialog", { name: "Share this page" });
+  await dialog.getByRole("button", { name: "Copy link" }).first().click();
   await expect(
-    hers.getByRole("region", { name: "Notifications" }).getByText("Link copied."),
+    hers.getByRole("region", { name: "Notifications" }).getByText("Link copied"),
   ).toBeVisible();
   const link = await hers.evaluate(() => navigator.clipboard.readText());
   expect(link).toMatch(/\/gh\/acme\/ownership\/copy\/[A-Za-z0-9_-]{22}(\?.*)?$/);

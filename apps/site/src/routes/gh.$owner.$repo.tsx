@@ -15,13 +15,11 @@ import {
 } from "@commitscape/data";
 import {
   App,
-  CARDS,
   dataQuery,
   date,
   GIT_SCREENS,
   gitKeyOf,
   grouped,
-  hallOfFameCardSize,
   InlineLink,
   paramsOf,
   primaryRequest,
@@ -30,16 +28,6 @@ import {
   pullTableAskOf,
   queryOf,
   screensOf,
-  BADGE_HEIGHT,
-  BADGE_TITLES,
-  badgeWidth,
-  notBuilt,
-  REPO_ACTIVITY_SIZE,
-  REPO_BADGES,
-  REPO_CARDS,
-  REPO_COMPACT_SIZE,
-  REPO_STATS_SIZE,
-  repoFacesCardSize,
   SCREEN_SKELETONS,
   ScreenColumn,
   SourceContext,
@@ -72,8 +60,6 @@ import { Building } from "#/components/Building";
 import { leftOf } from "#/lib/build";
 import { Missing } from "#/components/Missing";
 import { ShareCopy } from "#/components/ShareCopy";
-import { ShareButton } from "#/components/ShareDialog";
-import type { CardChoice } from "#/components/CardStudio";
 
 export const Route = createFileRoute("/gh/$owner/$repo")({
   staticData: { frame: "workspace" },
@@ -511,8 +497,6 @@ function Report({
   );
   const logins = useMemo(() => new Map(head.logins), [head.logins]);
   const standing = useMemo(() => (login: string) => `/u/${login}/${owner}/${repo}`, [owner, repo]);
-  const people = head.logins.length;
-  const shareable = card && !head.private && people > 0;
   const go = (change: Partial<Where>, replace = false) =>
     void navigate({
       search: (prev) => toSearch({ ...prev, ...change }),
@@ -525,16 +509,10 @@ function Report({
       <Button href={`/compare?repos=${encodeURIComponent(`${lookup.owner}/${lookup.name}`)}`}>
         Compare
       </Button>
-      {card && !head.private && !counting && (
-        <ShareCopy compact ask={{ kind: "report", owner: lookup.owner, repo: lookup.name }} />
-      )}
-      {shareable && (
-        <HallShare
-          owner={lookup.owner}
-          repo={lookup.name}
-          people={people}
-          label="Share"
-          variant="secondary"
+      {!counting && (card || head.private) && (
+        <ShareCopy
+          ask={{ kind: "report", owner: lookup.owner, repo: lookup.name }}
+          private={head.private ? { owner: lookup.owner, name: lookup.name } : undefined}
         />
       )}
     </>
@@ -578,74 +556,6 @@ function countsOf(status: GitStatus | undefined | null): WorkspaceSlots["counts"
     branches: { n: status.openBranches, noun: "open branches" },
     pulls: { n: status.openPulls, noun: "open pull requests" },
   };
-}
-
-const TEMPLATES = REPO_CARDS.map((kind) => ({
-  kind,
-  title: CARDS[kind].title,
-  about: CARDS[kind].about,
-}));
-
-function repoChoices(owner: string, repo: string, people: number): CardChoice[] {
-  const sizes: Record<(typeof REPO_CARDS)[number], { width: number; height: number }> = {
-    "hall-of-fame": hallOfFameCardSize(people),
-    "repo-compact": REPO_COMPACT_SIZE,
-    "repo-stats": REPO_STATS_SIZE,
-    "repo-faces": repoFacesCardSize(people),
-    "repo-activity": REPO_ACTIVITY_SIZE,
-  };
-  const cards: CardChoice[] = TEMPLATES.map((t) => ({
-    id: t.kind,
-    title: t.title,
-    about: t.about,
-    url: `/api/cards/gh/${owner}/${repo}/${t.kind}`,
-    ...sizes[t.kind],
-    link: `/gh/${owner}/${repo}`,
-    share: `The people who built ${owner}/${repo}.`,
-    alt: `${owner}/${repo}: ${t.title.toLowerCase()} Card`,
-  }));
-  const badges: CardChoice[] = REPO_BADGES.map((kind) => ({
-    id: kind,
-    ...BADGE_TITLES[kind],
-    url: `/api/cards/gh/${owner}/${repo}/${kind}`,
-    width: badgeWidth({ ...notBuilt(kind), value: "00 days ago" }),
-    height: BADGE_HEIGHT,
-    link: `/gh/${owner}/${repo}`,
-    share: `${owner}/${repo} on commitscape.`,
-    alt: `${owner}/${repo}: ${notBuilt(kind).label}`,
-    group: "Badges",
-    svgOnly: true,
-  }));
-  return [...cards, ...badges];
-}
-
-function HallShare({
-  owner,
-  repo,
-  people,
-  label,
-  variant,
-  first = "hall-of-fame",
-}: {
-  owner: string;
-  repo: string;
-  people: number;
-  label: string;
-  variant: "primary" | "secondary";
-  first?: string;
-}) {
-  const { origin } = Route.useLoaderData();
-  const all = repoChoices(owner, repo, people);
-  const choices = [...all.filter((c) => c.id === first), ...all.filter((c) => c.id !== first)];
-  return (
-    <ShareButton
-      choices={choices}
-      origin={origin}
-      label={label}
-      title={`Share ${owner}/${repo}'s Card`}
-      variant={variant}
-    />
-  );
 }
 
 function NotFound({ lookup, owner, repo }: { lookup: Lookup; owner: string; repo: string }) {
