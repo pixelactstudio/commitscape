@@ -268,7 +268,8 @@ export async function repositoriesOf(
     .flatMap((id) => {
       const s = sources.get(id)!;
       const row = byId.get(id);
-      if (!s.installed && (!row || row.isPrivate)) return [];
+      const gone = row?.status === "not_found";
+      if (!s.installed && (!row || (row.isPrivate && !gone))) return [];
       const [o = "", n = ""] = id.split("/");
       const run = going.get(id);
       const builtAt = row?.reportAt ?? null;
@@ -277,7 +278,7 @@ export async function repositoriesOf(
           id,
           owner: row?.owner ?? o,
           name: row?.name ?? n,
-          private: s.installed?.private ?? row?.isPrivate ?? false,
+          private: s.installed?.private ?? false,
           stars: s.installed?.stars ?? row?.stars ?? null,
           description: s.installed?.description ?? null,
           language: s.installed?.language ?? row?.language ?? null,
@@ -301,7 +302,7 @@ export async function repositoriesOf(
           viewedAt: own.get(id)?.viewedAt ?? null,
           followed: own.get(id)?.followed ?? null,
           left: own.get(id)?.leftOut ?? false,
-          gone: row?.status === "not_found",
+          gone,
         },
       ];
     })
@@ -321,7 +322,7 @@ export async function dashboardOf(
   userId: string | null = null,
 ): Promise<Dashboard> {
   const repos = await repositoriesOf(deps.db, mine, userId);
-  const ids = repos.map((r) => r.id);
+  const ids = repos.flatMap((r) => (r.gone ? [] : [r.id]));
   const [events, privateWork, allowance] = await Promise.all([
     ids.length > 0
       ? deps.db

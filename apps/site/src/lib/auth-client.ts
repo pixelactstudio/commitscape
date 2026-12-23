@@ -1,6 +1,7 @@
 import { createAuthClient } from "better-auth/react";
 import { forgetPerson } from "#/lib/analytics";
 import { returnTo, SIGN_IN } from "#/lib/access";
+import { forgetRecent } from "#/lib/recent";
 import { forgetViewer } from "#/lib/viewer";
 
 export const authClient = createAuthClient();
@@ -18,9 +19,10 @@ export async function signIn(next?: string): Promise<string | null> {
   return answer === null ? "unreachable" : answer.error ? (answer.error.code ?? "unknown") : null;
 }
 
-/** Signs out and forgets the cached viewer and, in analytics, the person. */
+/** Signs out and forgets the cached viewer and, in analytics, the person, and what this browser opened. */
 export async function signOut() {
   await authClient.signOut();
   forgetViewer();
   forgetPerson();
+  forgetRecent();
 }

@@ -2,6 +2,7 @@ import {
   copiesChecked,
   copiesToCheck,
   noteClosed,
+  noteSeenClosed,
   now,
   type CopiedRepository,
   type Db,
@@ -19,7 +20,7 @@ type Answer = {
   errors?: { type?: string; path?: (string | number)[] }[];
 };
 
-/** Asks GitHub's GraphQL API, a hundred repositories to a request, which everyone can still read, and closes the Copies of those that are private, gone, or whose name is another repository's now. One GitHub gives no plain answer for stays as it was and is not counted as checked. */
+/** Asks GitHub's GraphQL API, a hundred repositories to a request, which everyone can still read, closes the Copies of those that are private, gone, or whose name is another repository's now, and marks the rows of the first two private. One GitHub gives no plain answer for stays as it was and is not counted as checked. */
 export async function checkVisibility(
   db: Db,
   gh: GitHubApi,
@@ -70,6 +71,10 @@ export async function checkVisibility(
       else open.push(r.name);
     });
   }
+  await noteSeenClosed(
+    db,
+    closed.flatMap(({ gone }) => (gone.name ? [{ ...gone, name: gone.name }] : [])),
+  );
   await noteClosed(
     db,
     closed.map((c) => c.gone),

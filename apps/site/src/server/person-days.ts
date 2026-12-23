@@ -55,15 +55,25 @@ export const DAYS_QUERY = `query($login: String!, $from: DateTime!, $to: DateTim
   } }
 }`;
 
+const COUNTED = "(maxRepositories: 100) { repository { isPrivate } contributions { totalCount } }";
+
 const BEFORE_QUERY = `query($login: String!, $from: DateTime!, $to: DateTime!) {
   user(login: $login) { days: contributionsCollection(from: $from, to: $to) {
     totalCommitContributions totalPullRequestContributions totalPullRequestReviewContributions
+    commitContributionsByRepository${COUNTED}
+    pullRequestContributionsByRepository${COUNTED}
+    pullRequestReviewContributionsByRepository${COUNTED}
   } }
 }`;
+
+type Counted = { repository: { isPrivate: boolean }; contributions: { totalCount: number } }[];
 
 type Before = {
   user: {
     days: {
+      commitContributionsByRepository?: Counted;
+      pullRequestContributionsByRepository?: Counted;
+      pullRequestReviewContributionsByRepository?: Counted;
       totalCommitContributions: number;
       totalPullRequestContributions: number;
       totalPullRequestReviewContributions: number;
@@ -146,12 +156,24 @@ export async function readDays(
     ),
   ]);
   const b = before?.user?.days;
+  const open = (total: number, by: Counted | undefined) =>
+    scope === "self"
+      ? total
+      : (by ?? []).reduce(
+          (n, c) => (c.repository.isPrivate ? n - c.contributions.totalCount : n),
+          total,
+        );
   return {
     firstDay,
     before: b
       ? {
-          made: b.totalCommitContributions + b.totalPullRequestContributions,
-          reviewed: b.totalPullRequestReviewContributions,
+          made:
+            open(b.totalCommitContributions, b.commitContributionsByRepository) +
+            open(b.totalPullRequestContributions, b.pullRequestContributionsByRepository),
+          reviewed: open(
+            b.totalPullRequestReviewContributions,
+            b.pullRequestReviewContributionsByRepository,
+          ),
         }
       : null,
     repositories: [...repos.values()],
