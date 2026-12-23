@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from "react";
 import { GitMerge, GitPullRequest, XCircle } from "@untitledui/icons";
 import type { PullList, PullRow as Row } from "@commitscape/data";
-import { Button, cx, NoMatch, PhonePullRow, PullRow, SkeletonRow } from "../ds";
+import { Button, cx, NoMatch, PhonePullRow, PullRow } from "../ds";
 import { grouped, within } from "../format";
 import { useShortcuts } from "../keys";
 import { checksOf, isFiltered, type BoardFilter } from "./board";
@@ -256,16 +256,6 @@ export function ListView({
           </aside>
         )}
       </div>
-    </div>
-  );
-}
-
-export function ListSkeletonRows() {
-  return (
-    <div aria-busy="true" aria-label="Loading">
-      {Array.from({ length: 8 }, (_, i) => (
-        <SkeletonRow key={i} />
-      ))}
     </div>
   );
 }

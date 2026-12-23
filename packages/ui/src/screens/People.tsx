@@ -20,7 +20,7 @@ import { PeopleTrouble } from "./people/Trouble";
 import { rowOfLife, type Listed, type RowContext } from "./people/lines";
 import { needsDirectory, THOUSANDS, type PeopleState } from "./people/state";
 import { spanOf, usePersonLinks, useReviewers, useReviews } from "./people/data";
-import { useLoginOf, useReader } from "./reader";
+import { useLoginOf, useReader } from "../reader";
 import { useReload } from "./reload";
 import type { NamedProps, ScreenBar, ScreenProps } from "./props";
 

@@ -1,6 +1,6 @@
 import { AlertTriangle, GitPullRequest, UserX01 } from "@untitledui/icons";
 import type { Monday, NeedItem } from "@commitscape/data";
-import { Logo } from "../components/Logo";
+import { Logo } from "../ds/Logo";
 import { Button } from "../ds/Button";
 import { Command } from "../ds/Command";
 import { cx, ringInside } from "../ds/cx";

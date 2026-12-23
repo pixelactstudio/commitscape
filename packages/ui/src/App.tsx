@@ -26,13 +26,11 @@ import { useSiteParts } from "./ds/frame/site";
 import { WindowControl } from "./ds/frame/WindowControl";
 import { WindowButton } from "./ds/WindowButton";
 import type { Meta } from "@commitscape/data";
-import { TipLayer } from "./charts/Tip";
-import { useFocusHeading } from "./components/focus";
+import { useFocusHeading } from "./focus";
 import { AnimatePresence, DURATION, EASE, motion } from "./motion";
-import { CountingContext, dataQuery, StaleContext, useLazySection, useSource } from "./data";
+import { dataQuery, StaleContext, useLazySection, useSource } from "./data";
 import { needing } from "./screens/deps/model";
 import { day } from "./format";
-import { LoginsContext } from "./help";
 import { useShortcuts } from "./keys";
 import { useReportSearch } from "./search/report";
 import { useSearchSource } from "./search/source";
@@ -50,17 +48,15 @@ import {
   type Route,
   type Screen,
 } from "./route";
-import { ViewerContext } from "./you";
-import { ReportHrefContext, type UseReportHref } from "./deps/links";
-import { codePath, isFolderPath, nameOf } from "./code/address";
-import { FileBar } from "./files/FileBar";
-import { LinkContext } from "./kit/link";
-import { CommitId, CommitSteps } from "./screens/Commits";
-import { FocusBar } from "./components/FocusBar";
+import { LoginsContext, ViewerContext } from "./reader";
+import { ReportHrefContext, type UseReportHref } from "./reportHref";
+import { codePath, isFolderPath } from "./code/address";
+import { LinkContext } from "./entityLink";
+import { FocusBar } from "./screens/FocusBar";
 import type { ScreenBar } from "./screens/props";
 import { SCREEN_VIEWS } from "./screens/registry";
 import { routeTo } from "./to";
-import { RepoContext } from "./story/context";
+import { RepoContext } from "./repo";
 
 const WINDOW_BUTTONS: Record<string, string> = {
   "30d": "30 days",
@@ -116,7 +112,6 @@ export default function App({
   logins = NO_LOGINS,
   extras,
   notice,
-  counting = false,
   git,
   reportHref,
 }: {
@@ -126,7 +121,6 @@ export default function App({
   logins?: ReadonlyMap<number, string>;
   extras?: Extras;
   notice?: ReactNode;
-  counting?: boolean;
   git?: GitSource;
   reportHref?: UseReportHref;
 }) {
@@ -134,24 +128,20 @@ export default function App({
   return (
     <LoginsContext value={logins}>
       <ViewerContext value={slots.viewer ?? null}>
-        <CountingContext value={counting}>
-          <TipLayer>
-            <GitContext value={git ?? null}>
-              <ReportHrefContext value={reportHref ?? null}>
-                <Shell
-                  meta={source.meta}
-                  route={route}
-                  go={go}
-                  slots={slots}
-                  extras={extras}
-                  notice={notice}
-                  git={git ?? null}
-                  logins={logins}
-                />
-              </ReportHrefContext>
-            </GitContext>
-          </TipLayer>
-        </CountingContext>
+        <GitContext value={git ?? null}>
+          <ReportHrefContext value={reportHref ?? null}>
+            <Shell
+              meta={source.meta}
+              route={route}
+              go={go}
+              slots={slots}
+              extras={extras}
+              notice={notice}
+              git={git ?? null}
+              logins={logins}
+            />
+          </ReportHrefContext>
+        </GitContext>
       </ViewerContext>
     </LoginsContext>
   );
@@ -220,7 +210,7 @@ function Shell({
   const file =
     git && route.screen === "code" && !isFolderPath(codePath(route)) ? codePath(route) : null;
   useFocusHeading(commit ?? (file ? `code:${file}` : route.screen));
-  const { Skeleton, View, Bar, named } = SCREEN_VIEWS[route.screen];
+  const { Skeleton, View, ownBar, named } = SCREEN_VIEWS[route.screen];
   const drawn = View && (git || !GIT_SCREENS.includes(route.screen));
   const windowed = !UNWINDOWED.has(route.screen) && !file;
   const overview = useQuery(
@@ -268,7 +258,6 @@ function Shell({
       stars: slots.stars,
       license: slots.license,
       archived: slots.archived,
-      viewer: slots.viewer,
     }),
     [
       slots.owner,
@@ -279,18 +268,17 @@ function Shell({
       slots.stars,
       slots.license,
       slots.archived,
-      slots.viewer,
     ],
   );
-  const bar = commit ? (
-    <PageBar
-      title={commit.slice(0, 7)}
-      crumb={{ page: TITLES.commits, href: slots.link(screenRoute(route, "commits")) }}
-      beside={<CommitId sha={commit} />}
-      actions={<CommitSteps sha={commit} go={go} />}
-      backOnly
-    />
-  ) : undefined;
+  const own = drawn
+    ? ownBar?.({
+        ...props,
+        window: windowControl,
+        actions: slots.actions,
+        share: slots.share,
+        link: slots.link,
+      })
+    : null;
   return (
     <LinkContext value={links}>
       <RepoContext value={repo}>
@@ -322,33 +310,11 @@ function Shell({
             )
           }
           weeks={history ? weeksOf(history, meta.anchor) : undefined}
-          {...(commit
-            ? { bar, page: `Commit ${commit.slice(0, 7)}` }
-            : file
-              ? { bar: <FileBar path={file} route={route} go={go} />, page: nameOf(file) }
-              : Bar && drawn
-                ? {
-                    bar: (
-                      <Bar
-                        {...props}
-                        window={windowControl}
-                        actions={slots.actions}
-                        share={slots.share}
-                      />
-                    ),
-                    ...(route.screen === "pulls" && route.pr !== undefined
-                      ? { page: `Pull request ${route.pr}` }
-                      : {}),
-                  }
-                : {})}
+          {...own}
         >
           {route.screen === "overview" && slots.hero}
           {notice}
-          <div
-            className={
-              wide ? "px-4 pt-3 empty:hidden sm:px-sheet-pad" : "px-4 empty:hidden sm:px-sheet-pad"
-            }
-          >
+          <div className={wide ? "px-4 pt-3 empty:hidden sm:px-9" : "px-4 empty:hidden sm:px-9"}>
             {route.screen !== "universe" && <FocusBar route={route} go={go} />}
           </div>
           <StaleContext value={deferredParams !== params}>

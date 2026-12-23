@@ -1,5 +1,5 @@
 import { useCallback, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Logo } from "../../components/Logo";
+import { Logo } from "../Logo";
 import { Button } from "../Button";
 import { cx } from "../cx";
 import { KEYS, REPORT_KEYS, useFrameKeys } from "../keyboard";

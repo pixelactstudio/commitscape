@@ -35,6 +35,10 @@ test("two people side by side, never one overall winner, and their Card", async 
   await expect(page.locator("body")).not.toContainText(
     /wins \d|\d+ views? won|overall winner:|leads \d+ views?/i,
   );
+  await expect(page.getByRole("link", { name: "Make a Card" })).toHaveAttribute(
+    "href",
+    "/u/alice/cards?card=versus&vs=bob",
+  );
   await page.goto("/vs/alice/bob?view=full");
   await expect(page).toHaveURL(/\/vs\/alice\/bob$/);
   const card = await request.get("/api/cards/vs/alice/bob/versus.png");

@@ -183,8 +183,8 @@ export function riverWords(
     const top = river.rows[0]?.share ?? 0;
     return {
       title: band
-        ? `${grouped(band.people)} of ${grouped(river.people)} people made ${partOf(band.commits / Math.max(1, river.commits))} of it`
-        : `${grouped(river.people)} people made it`,
+        ? `${grouped(band.people)} of ${grouped(river.people)} authors made ${partOf(band.commits / Math.max(1, river.commits))} of it`
+        : `${grouped(river.people)} authors made it`,
       list: top < 0.05 ? `Nobody made more than ${Math.max(1, Math.ceil(top * 100))}%` : held,
       note: `The ${word(Math.min(6, river.rows.length))} with the most, of ${grouped(river.commits)}.`,
     };
@@ -194,7 +194,7 @@ export function riverWords(
     const name = who(only.person);
     return {
       title: `${name} made every commit`,
-      list: `One person ${during}`,
+      list: `One author ${during}`,
       note: "Commits, and their share.",
     };
   }
@@ -206,7 +206,7 @@ export function riverWords(
       river.bus_factor === 2 && names.length === 2
         ? `${names[0]} and ${names[1]} made ${share}`
         : held,
-    list: `${capital(word(river.people))} people ${during}`,
+    list: `${capital(word(river.people))} authors ${during}`,
     note: "Commits, and their share.",
   };
 }

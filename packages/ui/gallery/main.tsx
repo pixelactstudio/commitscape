@@ -13,7 +13,7 @@ const stories = Object.entries(files).flatMap(([path, module]) =>
   module.default.stories.map((story) => ({
     ...story,
     title: module.default.title,
-    file: path.replace("../", "packages/ui/"),
+    file: path.replace(/^\.\.\//, "packages/ui/"),
     id: `${module.default.title}/${story.name}`,
   })),
 );

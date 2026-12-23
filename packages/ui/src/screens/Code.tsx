@@ -1,9 +1,11 @@
-import { codePath, isFolderPath } from "../code/address";
+import { codePath, isFolderPath, nameOf } from "../code/address";
 import { OneFile } from "../files/File";
+import { FileBar } from "../files/FileBar";
 import { Files } from "../files/Files";
 import { SkeletonRow } from "../ds/SkeletonRow";
 import { useGit } from "../git/source";
 import type { Route } from "../route";
+import type { BarProps, OwnBar } from "./bar";
 import type { ScreenProps } from "./props";
 
 /** The files of a repository: the Files page for the top and for a folder, one file's page for a file. Which one, and at which line, lives in the address (`code`, `line`, `end`). */
@@ -38,4 +40,11 @@ export function CodeSkeleton({ route }: { route?: Pick<Route, "code"> }) {
       </div>
     </div>
   );
+}
+
+/** One file's page bar in place of the screen's; a folder keeps the screen's own. */
+export function codeBar({ route, go }: BarProps): OwnBar | null {
+  const path = codePath(route);
+  if (isFolderPath(path)) return null;
+  return { bar: <FileBar path={path} route={route} go={go} />, page: nameOf(path) };
 }

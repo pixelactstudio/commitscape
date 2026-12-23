@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Crosshair, X } from "lucide-react";
+import { Target04, XClose } from "@untitledui/icons";
 import type { Person } from "@commitscape/data";
 import { useLazyData } from "../data";
 import { useGitOptional } from "../git/source";
@@ -16,15 +16,15 @@ function Chip({
   onClear: () => void;
 }) {
   return (
-    <span className="inline-flex h-6 items-center gap-1 rounded-md bg-sunken ps-2 pe-1 t-small-m text-ink">
+    <span className="inline-flex h-6 items-center gap-1 rounded-md bg-surface-sunken ps-2 pe-1 type-label-12-medium text-primary">
       {children}
       <button
         type="button"
         aria-label={label}
         onClick={onClear}
-        className="plain-button hit grid size-5 place-items-center rounded text-ink-3 hover:text-ink"
+        className="grid size-5 cursor-pointer place-items-center rounded border-0 bg-transparent p-0 text-tertiary hover:text-primary"
       >
-        <X size={12} aria-hidden />
+        <XClose size={12} aria-hidden />
       </button>
     </span>
   );
@@ -60,9 +60,9 @@ export function FocusBar({ route, go }: { route: Route; go: Go }) {
     <div
       role="status"
       aria-label="Focus"
-      className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-3 t-small text-ink-2"
+      className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-3 type-label-12 text-secondary"
     >
-      <Crosshair size={14} aria-hidden className="text-ink-3" />
+      <Target04 size={14} aria-hidden className="text-tertiary" />
       <span>Focus</span>
       {person !== undefined && (
         <Chip label={`Clear the Focus on ${name}`} onClear={() => go({ person: undefined }, true)}>
@@ -74,11 +74,11 @@ export function FocusBar({ route, go }: { route: Route; go: Go }) {
           label={`Clear the Focus on ${folder}`}
           onClear={() => go({ folder: undefined }, true)}
         >
-          <span className="mono">{folder}</span>
+          <span className="font-mono">{folder}</span>
         </Chip>
       )}
       {lines.map((l) => (
-        <span key={l} className="text-ink-3">
+        <span key={l} className="text-tertiary">
           {l}
         </span>
       ))}

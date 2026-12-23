@@ -4,7 +4,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Plus } from "@untitledui/icons";
 import { MAX_COMPARED, PRODUCT, parseGitHub } from "@commitscape/data";
 import { CompareLoading, CompareStart, CompareView, date, sidesOf } from "@commitscape/ui";
-import { Button, Notice, PageFailed } from "@commitscape/ui/ds";
+import { Button, Notice, PageFailed, useNotify } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
 import { RepositoryPicker } from "#/components/RepositoryPicker";
 import { ShareCopy } from "#/components/ShareCopy";
@@ -12,7 +12,6 @@ import { YouSpace } from "#/components/YouSpace";
 import { startBuild } from "#/functions/repos";
 import { comparedNames, reposOf, reposText } from "#/lib/compare";
 import { comparisonQuery } from "#/lib/queries";
-import { useToast } from "#/lib/toast";
 import { youSearch, type YouSpan } from "#/lib/you-span";
 
 type Search = { repos?: string; beside?: number; w?: YouSpan };
@@ -181,7 +180,7 @@ function Compared({
   share: ReactNode;
 }) {
   const queryClient = useQueryClient();
-  const toast = useToast();
+  const notify = useNotify();
   const query = comparisonQuery(names);
   const { data } = useSuspenseQuery(query);
   const asked = useRef(new Set<string>());
@@ -191,9 +190,11 @@ function Compared({
       asked.current.add(lookup.id);
       startBuild({ data: { owner: lookup.owner, repo: lookup.name } })
         .then(() => queryClient.invalidateQueries({ queryKey: query.queryKey }))
-        .catch((e: Error) => toast(e.message || "Could not ask for a Build.", "error"));
+        .catch((e: Error) =>
+          notify({ kind: "failed", text: e.message || "Could not ask for a Build." }),
+        );
     }
-  }, [data, queryClient, query.queryKey, toast]);
+  }, [data, queryClient, query.queryKey, notify]);
   const sides = useMemo(() => sidesOf(data), [data]);
   return (
     <CompareView

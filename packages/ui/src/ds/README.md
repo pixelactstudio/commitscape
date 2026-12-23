@@ -50,7 +50,7 @@ A Report's page does not write `Frame` itself: `Workspace` (in `App.tsx`) builds
 | `MenuItem`, `PaletteRow`, `DialogHeader`, `DialogFooter`, `PhoneSheetHead`, `Toast` | Menus, search and dialogs |
 | `Modal`, `Menu`, `KeysDialog` | A dialog (a sheet on a phone), a menu with its letters, and the list `?` opens |
 | `Notice`, `NoMatch`, `SkeletonRow`, `NotReadYet` | Conditions |
-| `WhatIsThis`, `ReasonToSignIn`, `PinToggle` | Without an account, and pinning |
+| `WhatIsThis`, `ReasonToSignIn` | Without an account |
 
 ## Rules
 

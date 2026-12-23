@@ -1,5 +1,5 @@
 import { ChevronRight, Download01 } from "@untitledui/icons";
-import { Logo } from "../../components/Logo";
+import { Logo } from "../../ds/Logo";
 import { Button, cx, Pressable, ringInside } from "../../ds";
 import { HowToReadIt, ProofDoc, type ProofDocProps } from "./ProofDoc";
 

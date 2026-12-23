@@ -2,7 +2,7 @@ import { AlertTriangle, GitPullRequest, RefreshCw01, Users01 } from "@untitledui
 import type { Outline } from "@commitscape/data";
 import { Button, Fact, Finding } from "../../ds";
 import { useGitOptional } from "../../git/source";
-import { useTo } from "../../kit/link";
+import { useTo } from "../../entityLink";
 import { GIT_SCREENS, type Screen } from "../../route";
 import * as to from "../../to";
 import { NOT_COUNTED } from "./Drawing";
@@ -43,7 +43,7 @@ export function LookAtFirst({
     >
       <h2
         id="look-title"
-        className="px-6 pt-6 pb-2 text-primary type-heading-16 max-sm:px-4 max-sm:type-heading-20"
+        className="px-6 pt-6 pb-2 text-primary type-heading-16 max-sm:px-4 max-sm:pb-2.5 max-sm:type-heading-20"
       >
         Look at first
       </h2>
@@ -56,7 +56,10 @@ export function LookAtFirst({
           {young ? "will show" : "would show"} here.
         </p>
       ) : (
-        <ul data-list className="flex flex-col divide-y divide-line-subtle">
+        <ul
+          data-list
+          className="flex flex-col divide-y divide-line-subtle max-sm:*:py-1 max-sm:*:last:pb-0"
+        >
           {findings.map((finding) => (
             <li key={finding.key}>
               <Finding
@@ -77,9 +80,9 @@ export function LookAtFirst({
             </li>
           ))}
           {failed && (
-            <li className="flex gap-3 py-4 pr-5 pl-6 max-sm:pl-4">
-              <span className="flex h-5 shrink-0 items-center">
-                <AlertTriangle size={16} className="text-secondary" aria-hidden />
+            <li className="flex gap-3 py-4 pr-5 pl-6 max-sm:pr-4 max-sm:pl-4">
+              <span className="flex h-5 shrink-0 items-center max-sm:size-7 max-sm:justify-center">
+                <AlertTriangle size={16} className="text-secondary max-sm:size-5" aria-hidden />
               </span>
               <div className="flex min-w-0 flex-col items-start gap-1">
                 <p className="type-body-14-medium text-primary">
@@ -164,7 +167,7 @@ export function About({
             <Fact
               name="First commit"
               value={longDate(outline.first_commit)}
-              detail={`${grouped(outline.commits)} ${outline.commits === 1 ? "commit" : "commits"} by ${grouped(outline.people)} ${outline.people === 1 ? "person" : "people"}`}
+              detail={`${grouped(outline.commits)} ${outline.commits === 1 ? "commit" : "commits"} by ${grouped(outline.people)} ${outline.people === 1 ? "author" : "authors"}`}
             />
           )}
           <Fact

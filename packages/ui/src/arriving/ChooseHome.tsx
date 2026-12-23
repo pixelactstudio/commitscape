@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowUpRight, ChevronDown, Lock01 } from "@untitledui/icons";
-import { Logo } from "../components/Logo";
+import { Logo } from "../ds/Logo";
 import { SmallHill } from "../drawings/SmallHill";
 import { Avatar } from "../ds/Avatar";
 import { Button } from "../ds/Button";
