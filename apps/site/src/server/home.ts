@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { and, eq, sql } from "drizzle-orm";
 import type {
-  Lately,
+  LatelyFeed,
   LatelyEvent,
   LatelyKind,
   MyRepositories,
@@ -110,7 +110,7 @@ export async function latelyIn(
   login: string | null,
   visit: { since: number; first: boolean },
   until: number = now(),
-): Promise<Lately> {
+): Promise<LatelyFeed> {
   const none = { ...visit, until, repositories: ids.length, more: 0, events: [] };
   const totals = { opened: 0, merged: 0, reviews: 0, releases: 0 };
   if (ids.length === 0) return { ...none, totals };

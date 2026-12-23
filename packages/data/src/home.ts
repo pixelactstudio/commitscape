@@ -94,7 +94,7 @@ export type LatelyEvent = {
 
 export type LatelyTotals = Record<"opened" | "merged" | "reviews" | "releases", number>;
 
-export type Lately = {
+export type LatelyFeed = {
   since: number;
   until: number;
   first: boolean;

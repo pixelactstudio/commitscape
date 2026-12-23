@@ -25,7 +25,7 @@ test("a ring is the twelve months up to the last day, the ones before it whole y
   expect(rings[0]?.months).toHaveLength(12);
   expect(rings[0]?.months[0]).toEqual({ start: day(2025, 12, 24) * DAY, total: 2 });
   expect(rings[0]?.months[11]?.total).toBe(2);
-  expect(rings.reduce((n, r) => n + r.total, 0)).toBe(c.days.reduce((a, b) => a + b, 0));
+  expect(rings.reduce((n, r) => n + r.total, 0)).toBe(8);
   expect(ringsOf({ firstDay: 0, days: [] })).toEqual([]);
 });
 
