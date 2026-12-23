@@ -171,7 +171,8 @@ test("one answer holds every number, word and drawing of each repository, and no
 });
 
 test("the Report names the language where GitHub was not asked, and files are no lines", async () => {
-  const { deps } = await setUp();
+  const { deps, si } = await setUp();
+  await packed(deps.db, si, "packs/test/by-files/head-b1.pack");
   await deps.db
     .update(repositories)
     .set({ facts: JSON.stringify({ fullName: "acme/rocket", languages: [] }) })
