@@ -43,6 +43,7 @@ test("a dashboard lists every connected repository, read or not, without a token
           org: true,
           repositories: [
             {
+              githubId: 1,
               name: "acme/Rocket",
               private: true,
               description: null,
@@ -119,6 +120,7 @@ test("a person's repositories join App installs, Reports they opened, public one
         org: true,
         repositories: [
           {
+            githubId: 1,
             name: "acme/Rocket",
             private: false,
             description: null,
@@ -176,4 +178,54 @@ test("a person pins six repositories at most, and pinning one again keeps one pi
       .map((r) => r.repoId)
       .sort(),
   ).toEqual(ids.slice(1));
+});
+
+test("a connected repository is the one with its GitHub id: a renamed one keeps its Report, and one whose name another held takes nothing of that one", async () => {
+  const db = await testDb();
+  await db.insert(schema.user).values({ id: "u1", name: "Alice", email: "a@example.com" });
+  await db.insert(schema.repositories).values([
+    { id: "acme/rocket", owner: "acme", name: "rocket", githubId: 1, reportAt: 300, isPrivate: true },
+    { id: "acme/reused", owner: "acme", name: "reused", githubId: 2, reportAt: 200, isPrivate: true },
+    { id: "acme/plain", owner: "acme", name: "plain", reportAt: 100, isPrivate: true },
+  ]);
+  await db.insert(schema.repoEvents).values({
+    id: "e1",
+    repoId: "acme/reused",
+    kind: "build",
+    title: "Of the other repository",
+    at: 1,
+  });
+  const connected = (githubId: number, name: string) => ({
+    githubId,
+    name,
+    private: true,
+    description: null,
+    language: null,
+    stars: 0,
+    pushedAt: null,
+  });
+  const mine = {
+    user: { login: "alice", name: "Alice", avatar: null },
+    installations: [
+      {
+        id: 1,
+        account: "acme",
+        org: true,
+        repositories: [
+          connected(1, "acme/Missile"),
+          connected(7, "acme/reused"),
+          connected(3, "acme/plain"),
+          connected(4, "acme/new"),
+        ],
+      },
+    ],
+    install: null,
+  };
+  const d = await dashboardOf({ db, github: { api: "http://github.test" } }, mine, null, "u1");
+  expect(d.repositories.map((r) => [r.id, r.owner, r.name, r.builtAt])).toEqual([
+    ["acme/rocket", "acme", "Missile", 300],
+    ["acme/plain", "acme", "plain", 100],
+    ["acme/new", "acme", "new", null],
+  ]);
+  expect(d.events).toEqual([]);
 });

@@ -20,6 +20,7 @@ export type Mine = {
     account: string;
     org: boolean;
     repositories: {
+      githubId: number | null;
       name: string;
       private: boolean;
       description: string | null;
@@ -32,6 +33,7 @@ export type Mine = {
 };
 
 type Repo = {
+  id?: number;
   full_name: string;
   private: boolean;
   description: string | null;
@@ -79,6 +81,7 @@ export async function mine(
         account: i.account.login,
         org: i.account.type === "Organization",
         repositories: repos.map((r) => ({
+          githubId: r.id ?? null,
           name: r.full_name,
           private: r.private,
           description: r.description,
@@ -91,7 +94,11 @@ export async function mine(
   );
   await noteSeenClosed(
     deps.db,
-    lists.flatMap((l) => l.repositories.filter((r) => r.private).map((r) => ({ name: r.name }))),
+    lists.flatMap((l) =>
+      l.repositories
+        .filter((r) => r.private)
+        .map((r) => ({ name: r.name, githubId: r.githubId })),
+    ),
   );
   return {
     user: { login: user.login, name: user.name, avatar: user.image },

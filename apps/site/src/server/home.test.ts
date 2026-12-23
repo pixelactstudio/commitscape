@@ -41,6 +41,7 @@ const installed = (...names: [string, boolean][]): Mine => ({
       account: "acme",
       org: true,
       repositories: names.map(([name, isPrivate]) => ({
+        githubId: null,
         name,
         private: isPrivate,
         description: null,

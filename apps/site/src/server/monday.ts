@@ -6,7 +6,7 @@ import { BAD_TOKEN, feedHolderOf, tokenViewer } from "./api-tokens";
 import { repositoriesOf, type DashboardRepo } from "./dashboard";
 import { escapeXml } from "./digest";
 import type { FeedDeps } from "./feed";
-import { followedOf, keptNeeds, marksOf, personNeeds } from "./home";
+import { followedOf, keptNeeds, marksOf, namesOf, personNeeds } from "./home";
 import { SiteError } from "./http";
 import { loginOf } from "./logins";
 import { mine } from "./me";
@@ -99,7 +99,7 @@ async function storedNeeds(
   repos: readonly DashboardRepo[],
 ): Promise<NeedItem[]> {
   const [kept, marks] = await Promise.all([keptNeeds(db, userId, repos), marksOf(db, userId)]);
-  const left = new Set(repos.filter((r) => r.left).map((r) => r.id));
+  const left = new Set(repos.filter((r) => r.left).flatMap(namesOf));
   return ordered(
     (kept?.items ?? []).filter((i) => {
       const mark = marks.get(i.key);

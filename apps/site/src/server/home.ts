@@ -73,6 +73,12 @@ export async function keepNeeds(
     .onConflictDoUpdate({ target: personHomes.userId, set: { needs, needsAt } });
 }
 
+/** The names a listed repository goes by, in lower case: its row's, and GitHub's own when it was renamed since. */
+export const namesOf = (r: Pick<DashboardRepo, "id" | "owner" | "name">): string[] => [
+  r.id,
+  `${r.owner}/${r.name}`.toLowerCase(),
+];
+
 /** The last list of what waits that GitHub gave for a person, and when; none when it is over a day old. Of a private repository only what GitHub lists for them now, given in `repos`, and nothing of one that closed since the list was read. */
 export async function keptNeeds(
   db: Db,
@@ -87,7 +93,7 @@ export async function keptNeeds(
     named.map((name) => ({ name, githubId: null })),
     row.needsAt,
   );
-  const theirs = new Map(repos.map((r) => [r.id, r]));
+  const theirs = new Map(repos.flatMap((r) => namesOf(r).map((name) => [name, r] as const)));
   const open = (i: NeedItem) => {
     const id = i.repo.toLowerCase();
     const own = theirs.get(id);
@@ -295,7 +301,7 @@ export async function personNeeds(
       kept: () => keptNeeds(deps.db, who.userId, repos),
       keep: (items, at) => keepNeeds(deps.db, who.userId, items, at),
       marks: () => marksOf(deps.db, who.userId),
-      leftOut: new Set(repos.filter((r) => r.left).map((r) => r.id)),
+      leftOut: new Set(repos.filter((r) => r.left).flatMap(namesOf)),
     },
     who.login,
     repos.filter((r) => ids.has(r.id) && r.builtAt !== null).map((r) => `${r.owner}/${r.name}`),
