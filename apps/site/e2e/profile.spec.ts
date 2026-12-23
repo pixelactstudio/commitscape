@@ -54,6 +54,23 @@ test("a Profile draws GitHub's facts, streams its numbers in, and never names pr
   }
 });
 
+test("what somebody merged last opens each pull request on the Site's own page when the repository is read, and leaves private ones out", async ({
+  page,
+  context,
+}) => {
+  await signInAs(context, "bob");
+  await built(page, "acme/ownership");
+  await page.goto("/u/alice");
+  await expect(page.getByRole("heading", { level: 2, name: "Merged last" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Change 3" })).toHaveAttribute(
+    "href",
+    "/gh/acme/ownership?screen=pulls&pr=3",
+  );
+  await expect(page.getByRole("link", { name: "Change 1" })).toBeVisible();
+  await expect(page.getByText("Their merged pull requests could not be read.")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Change 2" })).toHaveCount(0);
+});
+
 test("a link preview gets the whole Profile in the page, with its title", async ({ request }) => {
   const html = await (
     await request.get("/u/alice", { headers: { "user-agent": "Twitterbot/1.0" } })

@@ -522,8 +522,7 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
       ? prs.filter(
           (p) =>
             (!merged || p.mergedAt) &&
-            at(p) >= from &&
-            at(p) <= to &&
+            (from === "" || (at(p) >= from && at(p) <= to)) &&
             !(q.includes("is:public") && p.repository.isPrivate),
         )
       : [];
