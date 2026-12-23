@@ -226,10 +226,12 @@ impl Groups {
     /// The Window's counted commits of each group, each commit once however many of its files it changed: by period, by day when periods are weeks, and by the person who made it (`who` narrows all of it to one person's commits). `elsewhere` are the commits that changed no file of any group.
     pub fn tally(&self, a: &Analysis<'_>, axis: &Axis, who: Option<AuthorId>) -> Tallied {
         let index = a.index();
+        let days = if axis.by_week() { axis.days } else { 0 };
         let mut out = Tallied {
             groups: vec![
                 Tally {
                     counts: vec![0; axis.len()],
+                    days: vec![0; days],
                     ..Tally::default()
                 };
                 self.list.len()
@@ -257,7 +259,7 @@ impl Groups {
                 out.elsewhere += 1;
                 continue;
             }
-            let (period, day) = (axis.period(c), axis.day(c) as u32);
+            let (period, day) = (axis.period(c), axis.day(c));
             for &g in &touched {
                 let Some(t) = out.groups.get_mut(g) else {
                     continue;
@@ -265,17 +267,11 @@ impl Groups {
                 t.commits += 1;
                 t.fixes += fix;
                 add(&mut t.counts, period);
-                if axis.by_week() {
-                    t.days.push(day);
-                }
+                add(&mut t.days, day);
                 if let Some(p) = person {
                     *t.people.entry(p).or_default() += 1;
                 }
             }
-        }
-        for t in &mut out.groups {
-            t.days.sort_unstable();
-            t.days.dedup();
         }
         out
     }
@@ -609,7 +605,9 @@ mod tests {
         assert_eq!((found.commits, found.elsewhere), (3, 1));
         assert_eq!(found.groups[0].commits, 1);
         assert_eq!(found.groups[1].commits, 2);
-        assert_eq!(found.groups[1].days, [10, 24]);
+        assert_eq!(found.groups[1].days.len(), 31);
+        assert_eq!((found.groups[1].days[10], found.groups[1].days[24]), (1, 1));
+        assert_eq!(found.groups[1].days.iter().sum::<u32>(), 2);
         assert_eq!(found.groups[1].counts.iter().sum::<u32>(), 2);
         let bob = groups.tally(
             &a,

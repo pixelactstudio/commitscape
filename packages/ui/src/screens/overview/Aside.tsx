@@ -113,8 +113,8 @@ export function LookAtFirst({
 }
 
 function releaseWords(releases: Outline["releases"]): string {
-  if (releases.typical_gap_days_all !== null)
-    return `Every ${grouped(releases.typical_gap_days_all)} days, by the median`;
+  const gap = releases.typical_gap_days ?? releases.typical_gap_days_all;
+  if (gap !== null) return `Every ${grouped(gap)} days, by the median`;
   return `${grouped(releases.in_year)} in 12 months`;
 }
 

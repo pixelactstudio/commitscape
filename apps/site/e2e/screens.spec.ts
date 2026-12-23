@@ -48,7 +48,8 @@ const SCREENS: [name: string, query: string, variants: Variant[]][] = [
   ["risk-all-time", "screen=risk&window=all", [WIDE]],
   ["deps", "screen=deps", ALL],
   ["vitals", "screen=vitals", ALL],
-  ["overview-all-time", "window=all", [WIDE, PHONE]],
+  ["overview-year", "window=1y", [WIDE, PHONE]],
+  ["overview-month", "window=30d", [WIDE]],
   ["digest", "screen=digest", [WIDE, PHONE]],
   ["issues", "screen=issues&window=all", [WIDE, PHONE]],
 ];

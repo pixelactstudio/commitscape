@@ -605,7 +605,10 @@ mod tests {
         assert_eq!((h.commits, h.elsewhere, h.folders), (6, 1, 2));
         assert_eq!(h.rows[0].path, "src/");
         assert_eq!((h.rows[0].commits, h.rows[1].commits), (5, 2));
-        assert_eq!(h.rows[1].days, [10, 11]);
+        assert_eq!((h.rows[1].days[10], h.rows[1].days[11]), (1, 1));
+        for row in &h.rows {
+            assert_eq!(row.days.iter().sum::<u32>(), row.commits);
+        }
         assert_eq!(h.more, None);
         assert_eq!(h.passed, None);
         let busiest = h.busiest.unwrap();

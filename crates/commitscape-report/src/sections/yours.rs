@@ -79,7 +79,11 @@ impl Yours {
                 path: g.name(),
                 commits: t.commits,
                 counts: t.counts,
-                days: t.days,
+                days: if tops.groups.list.iter().any(|top| top.path == g.path) {
+                    t.days
+                } else {
+                    Vec::new()
+                },
             })
             .collect();
         let more = rows.more.then(|| {
@@ -159,6 +163,11 @@ mod tests {
         assert_eq!(part("src/a/"), Some(4));
         assert_eq!(part("src/b/"), Some(1));
         assert_eq!(part("docs/"), Some(4));
+        let days = |path: &str| {
+            let of = y.folders.iter().find(|f| f.path == path).unwrap();
+            of.days.iter().sum::<u32>()
+        };
+        assert_eq!((days("src/"), days("docs/"), days("src/a/")), (5, 4, 0));
         assert_eq!(y.more, None);
         assert_eq!(Yours::of(&input, &a, "range", AuthorId(99)), None);
     }
