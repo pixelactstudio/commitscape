@@ -72,7 +72,7 @@ function Card({
   sub,
   value,
   words,
-  at = "top-4 right-4 text-right",
+  at = "top-6 right-6 text-right",
   url,
   className = "",
   children,
@@ -95,10 +95,10 @@ function Card({
     >
       <div aria-hidden>
         {children}
-        <span className="absolute top-4 left-4 flex items-center gap-3">
+        <span className="absolute top-6 left-6 flex items-center gap-3">
           {mark}
           <span className="flex flex-col">
-            <span className="type-body-14-medium text-primary">{title}</span>
+            <span className="type-body-16-medium text-primary">{title}</span>
             <span className="type-small-13 text-secondary">{sub}</span>
           </span>
         </span>
@@ -106,8 +106,8 @@ function Card({
           <span className="type-figure-28 text-primary">{value}</span>
           <span className="type-small-13 text-secondary">{words}</span>
         </span>
-        <span className="absolute bottom-3 left-4 flex items-center gap-1.5 rounded-sm bg-surface-sheet/85 pr-1.5 type-label-12 text-secondary">
-          <Logo size={14} />
+        <span className="absolute bottom-4 left-6 flex items-center gap-2 rounded-sm bg-surface-sheet/85 pr-1.5 type-label-12 text-secondary">
+          <Logo size={16} />
           {url}
         </span>
       </div>
@@ -115,16 +115,21 @@ function Card({
   );
 }
 
-const tile = <RepositoryTile weeks={WEEKS} size={32} />;
-const me = <Avatar login={null} name="Maya Chen" size={32} />;
+const tile = <RepositoryTile weeks={WEEKS} size={36} />;
+const me = <Avatar login={null} name="Maya Chen" size={36} />;
 
 const soFar = (days: readonly number[]) => {
   let total = 0;
   return days.map((v) => (total += v));
 };
 
+const KINDS = ["Everything else", "Docs", "Refactors", "Fixes", "Features", "Performance"];
+const KIND_TONES = [2, 3, 4, 5, 6, 7].map((n) => `data-amount-${n}`);
+
 function Release() {
-  const series = RELEASE_340.by.map(soFar);
+  const series = KINDS.map((kind) =>
+    soFar(RELEASE_340.by[RELEASE_340.kinds.findIndex(([name]) => name === kind)]!),
+  );
   return (
     <Card
       name="A release"
@@ -137,11 +142,13 @@ function Release() {
     >
       <Bands
         series={series}
-        tones={TONES}
+        tones={KIND_TONES}
         top={RELEASE_340.commits}
-        height={130}
-        className="inset-x-0 bottom-8"
+        height={124}
+        className="inset-x-0 bottom-11"
       />
+      <span className="absolute top-24 right-6 type-label-12 text-surface-sheet">Fixes</span>
+      <span className="absolute top-31 right-6 type-label-12 text-surface-sheet">Features</span>
     </Card>
   );
 }
@@ -226,7 +233,7 @@ function Years() {
       sub="@mayachen"
       value={grouped(PUBLIC.allTime)}
       words={`contributions in ${PUBLIC.years.length} years`}
-      at="bottom-10 left-4"
+      at="bottom-12 left-6"
       url={ME}
     >
       <div className="absolute -top-8 -right-16 size-75 [&_svg]:h-auto [&_svg]:w-full">
@@ -247,7 +254,7 @@ function Land() {
       sub="Every file from the air"
       value="612k"
       words="lines in 10 folders"
-      at="bottom-10 left-4"
+      at="bottom-12 left-6"
       url={REPO}
     >
       <div className="absolute inset-0 [&_svg]:h-full [&_svg]:w-full">
@@ -308,9 +315,12 @@ function Year() {
   );
 }
 
-const WRITTEN = FOLDERS.map((f) => KILO_LINES_BY_YEAR[f.name]);
-const YEARS_KEPT = WRITTEN[0]!.length;
 const OLD = 3;
+const oldShare = (years: readonly number[]) => sum(years.slice(-OLD)) / sum(years);
+const WRITTEN = FOLDERS.map((f) => KILO_LINES_BY_YEAR[f.name]).sort(
+  (a, b) => oldShare(a) - oldShare(b),
+);
+const YEARS_KEPT = WRITTEN[0]!.length;
 
 function Age() {
   const all = sum(WRITTEN.map(sum));
@@ -326,7 +336,7 @@ function Age() {
       sub="Lines by year"
       value={`${Math.round((old * 100) / all)}%`}
       words="written before 2023"
-      at="bottom-10 left-4"
+      at="bottom-12 left-6"
       url={REPO}
     >
       <Bands
@@ -344,6 +354,19 @@ function Age() {
         height={240}
         className="top-0 right-0 w-1/2"
       />
+      {[2026, 2024, 2022].map((year) => {
+        const layer = shares.length - 1 - (2026 - year);
+        const below = sum(shares.slice(0, layer).map((share) => share[0]!));
+        return (
+          <span
+            key={year}
+            className="absolute left-[calc(50%+1rem)] -translate-y-1/2 type-label-12 text-surface-sheet"
+            style={{ top: `${(1 - below - shares[layer]![0]! / 2) * 100}%` }}
+          >
+            {year}
+          </span>
+        );
+      })}
     </Card>
   );
 }

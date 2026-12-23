@@ -47,6 +47,9 @@
   .logo {
     display: block;
   }
+  [hidden]:not([hidden="until-found"]) {
+    display: none !important;
+  }
   .skip-link {
     position: fixed;
     top: 0.5rem;

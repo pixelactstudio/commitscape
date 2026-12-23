@@ -84,9 +84,11 @@ function Sheet({
   children: ReactNode;
 }) {
   return (
-    <div className="h-full w-302 overflow-hidden rounded-t-xl border border-line-default bg-surface-sheet">
-      <PageBar as="div" title={title} actions={actions} />
-      {children}
+    <div className="h-full w-300 rounded-t-xl bg-surface-canvas pt-2">
+      <div className="h-full overflow-hidden rounded-t-xl border border-line-default bg-surface-sheet">
+        <PageBar as="div" title={title} actions={actions} />
+        {children}
+      </div>
     </div>
   );
 }
@@ -181,18 +183,18 @@ const waits = (width: number, height: number) => (
 
 function Branch() {
   const b = BRANCHES[0]!;
-  const columns = "grid grid-cols-[1fr_8rem_8rem_8rem] items-center gap-3 px-6";
+  const columns = "grid grid-cols-[386px_132px_132px_1fr] items-center gap-3 px-6";
   return (
-    <div className="w-225 border-t border-line-default">
-      <div className={`${columns} h-9 border-b border-line-subtle type-small-13 text-tertiary`}>
+    <div>
+      <div className={`${columns} h-10 border-b border-line-subtle type-small-13 text-tertiary`}>
         <span>Branch</span>
         <span>State</span>
         <span>Last commit</span>
         <span>Started</span>
       </div>
-      <div className={`${columns} h-11 type-small-13 text-secondary`}>
+      <div className={`${columns} h-12 type-small-13 text-secondary`}>
         <span className="flex items-center gap-2">
-          <Avatar login={null} name={PEOPLE[b.who]} size={20} />
+          <Avatar login={null} name={PEOPLE[b.who]} size={24} />
           <span className="type-body-14-medium text-primary">{b.name}</span>
           {PEOPLE[b.who]}
         </span>
@@ -319,13 +321,18 @@ export const WIDE: Record<string, ReactNode> = {
   branches: (
     <Sheet
       title="Branches"
-      actions={<SearchField value="" onChange={() => {}} label="Find a branch" />}
+      actions={
+        <SearchField value="" onChange={() => {}} label="Find a branch" className="mr-20" />
+      }
     >
-      <Lead
-        title={FINDINGS.branches}
-        note="A piece of land is a branch. It is as large as the commits main does not have, and drifts further out the longer nobody commits."
-      />
-      <div className="w-225 px-6">{drift(852, 440)}</div>
+      <div className="flex flex-col gap-1 px-6 pt-7 pb-5">
+        <h3 className="type-title-28 text-primary">{FINDINGS.branches}</h3>
+        <p className="type-body-14 text-secondary">
+          A piece of land is a branch. It is as large as the commits main does not have, and drifts
+          further out the longer nobody commits.
+        </p>
+      </div>
+      <div className="border-y border-line-default">{drift(1198, 460)}</div>
       <Branch />
     </Sheet>
   ),

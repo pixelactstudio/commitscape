@@ -78,7 +78,7 @@ export function Top() {
           </p>
         </div>
       </div>
-      <div className="mx-auto mt-12 flex w-full max-w-360 flex-col gap-1 px-8 type-body-14 max-lg:mt-10 max-sm:hidden lg:flex-row lg:gap-4 xl:px-30">
+      <div className="mx-auto mt-12 flex w-full max-w-360 flex-col gap-1 px-8 type-body-14 max-lg:mt-10 max-sm:hidden lg:min-h-5.5 lg:flex-row lg:items-center lg:gap-4 xl:px-30">
         <p className="flex-1 text-secondary">
           The first page of northwind/atlas on 10 December 2026.
         </p>

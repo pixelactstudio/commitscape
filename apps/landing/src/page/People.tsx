@@ -28,7 +28,7 @@ export function People() {
           <dl className="flex flex-col">
             {WAYS.map(([name, words]) => (
               <div key={name} className="flex flex-col gap-0.5 border-t border-line-default py-3.5">
-                <dt className="type-body-14-medium text-primary">{name}</dt>
+                <dt className="type-body-16-medium text-primary">{name}</dt>
                 <dd className="type-body-14 text-secondary">{words}</dd>
               </div>
             ))}

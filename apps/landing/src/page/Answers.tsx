@@ -101,8 +101,8 @@ export function Answers() {
               <TwoHills small />
             </div>
           </Box>
-          <div className="grid border-t border-line-default lg:grid-cols-2">
-            <Box>
+          <div className="grid border-t border-line-default lg:min-h-84.5 lg:grid-cols-2">
+            <Box className="lg:pb-2.5">
               <Asked
                 asks="What waits, and for how long?"
                 title={waits}
@@ -120,6 +120,7 @@ export function Answers() {
                   width={535}
                   height={136}
                   max={10500}
+                  dot={15}
                   still
                 />
               </Fit>
@@ -127,7 +128,7 @@ export function Answers() {
                 <Waits items={OPEN_PULLS} label={waits} width={326} height={80} max={10500} still />
               </Fit>
             </Box>
-            <Box className="border-line-default max-lg:border-t lg:border-l">
+            <Box className="border-line-default max-lg:border-t lg:border-l lg:pb-9">
               <Asked
                 asks="Who looks after it?"
                 title={`Nobody looks after ${NOBODY_SHARE}% of the code any more`}

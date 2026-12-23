@@ -131,7 +131,7 @@ export function LookAtFirst() {
   return (
     <div className="flex flex-col">
       <h3 className="px-6 pt-6 pb-2 type-heading-16 text-primary">Look at first</h3>
-      <div className="flex flex-col divide-y divide-line-default">
+      <div className="flex flex-col divide-y divide-line-default pb-2">
         <Finding
           level="act"
           href="#"
@@ -196,7 +196,7 @@ export function Identity() {
         ["4,212", "stars"],
         ["v3.4.0", "released yesterday"],
       ].map(([value, name]) => (
-        <span key={name} className="flex shrink-0 flex-col">
+        <span key={name} className="flex shrink-0 flex-col gap-1">
           <span className="type-body-14-medium text-primary">{value}</span>
           <span className="type-small-13 text-tertiary">{name}</span>
         </span>
@@ -245,6 +245,7 @@ export function OverviewPage() {
                 from={N - 52}
                 to={N}
                 onWindow={() => {}}
+                inset={[84, 44]}
                 still
               />
             </div>

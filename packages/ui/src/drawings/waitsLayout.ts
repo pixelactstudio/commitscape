@@ -24,14 +24,14 @@ const FIRST = 0.7;
 
 export function layoutWaits(
   items: readonly Waiting[],
-  o: { width: number; height: number; max?: number | undefined },
+  o: { width: number; height: number; max?: number | undefined; dot?: number | undefined },
 ) {
   const max = o.max ?? Math.max(24 * 400, peak(items.map((i) => i.hours)) * 1.1);
   const lo = Math.log(FIRST);
   const span = Math.log(max) - lo;
   const x = (h: number) => ((Math.log(Math.max(FIRST, h)) - lo) / span) * (o.width - 8) + 4;
   const many = items.length > DOTS_UNDER;
-  const bin = many ? 6 : 8;
+  const bin = many ? 6 : (o.dot ?? 8);
   const n = Math.max(1, Math.floor(o.width / bin));
   const bins: Waiting[][] = Array.from({ length: n }, () => []);
   for (const item of items)

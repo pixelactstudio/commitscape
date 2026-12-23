@@ -43,6 +43,7 @@ for (const theme of ["light", "dark"] as const)
   }
 
 const page = await open(1440, 900, "dark");
+expect("The consent choice shows unasked", !(await page.locator("[data-consent]").isVisible()));
 const shown = (id: string) => page.locator(`[data-view="${id}"]`).first().isVisible();
 await page.locator('input[value="branches"]').focus();
 await page.keyboard.press("ArrowDown");
