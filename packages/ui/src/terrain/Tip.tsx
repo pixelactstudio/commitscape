@@ -32,7 +32,7 @@ export function pointedLines(
     if (n === 1 && column && !single) lines.push(column.path.slice(q.path ? q.path.length + 1 : 0));
     if (n > 1) lines.push(`Here ${n} files${column?.path ? ` in ${splitPath(column.path)[1]}` : ""}`);
     lines.push(
-      n === 1 ? some(long, "line") : `about ${some(long, "line")} each`,
+      n === 1 ? some(long, "line") : `About ${some(long, "line")} each`,
       `${some(commits, "commit")} ${span}`,
       `Last changed ${agoWords(scene.touched[p.rank] as number, scene.to)}`,
     );

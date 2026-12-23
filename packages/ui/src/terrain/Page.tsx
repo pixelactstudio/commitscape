@@ -547,6 +547,7 @@ export function TerrainPage(props: TerrainPageProps) {
       bottom={insets.bottom}
       label={landWords(name, laid)}
       tone={(c) => {
+        if (level?.islands[drawn.columns[c]!.island]?.aside) return "data-ground";
         const t = paint.tones[paint.row[drawn.columns[c]!.files[0]!] as number];
         if (!t) return "data-shoal";
         return t.style === STYLE.hollow ? { fill: t.colour, hollow: true } : t.colour;
@@ -557,7 +558,7 @@ export function TerrainPage(props: TerrainPageProps) {
           laid &&
           scene &&
           pointedLines(laid, scene, { rank: col.files[0]!, island: col.island }, null, null, span);
-        return { title: said ? said.title : "", detail: said ? said.lines.join(", ") : "" };
+        return { title: said ? said.title : "", detail: said ? `${said.lines.join(". ")}.` : "" };
       }}
       names={(i) => {
         const q = level?.islands[i];
@@ -758,7 +759,7 @@ export function TerrainPage(props: TerrainPageProps) {
       {head}
       {waits}
       {flat && laid && (
-        <p className="pointer-events-none absolute bottom-4 left-6 z-10 type-small-13 text-secondary">
+        <p className="pointer-events-none absolute bottom-3 left-4 z-10 rounded-sm bg-surface-sheet px-2 py-1 type-small-13 text-secondary">
           This browser cannot draw in three dimensions, so the land lies flat.
         </p>
       )}
@@ -819,7 +820,7 @@ export function TerrainPage(props: TerrainPageProps) {
 
   const live = (
     <p aria-live="polite" className="sr-only">
-      {pointed?.keys && said ? `${said.title}. ${said.lines.join(", ")}.` : ""}
+      {pointed?.keys && said ? `${said.title}. ${said.lines.join(". ")}.` : ""}
     </p>
   );
 
