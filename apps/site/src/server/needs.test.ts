@@ -13,8 +13,8 @@ const deps = {
       wanted: "^1.0.0",
       resolved: "1.0.0",
       vulns: [
-        { severity: "high", fixed: "1.0.1" },
-        { severity: "low", fixed: null },
+        { severity: "high", fixed: "1.0.1", published: 500 },
+        { severity: "low", fixed: null, published: 700 },
       ],
     },
     { name: "safe", ecosystem: "npm", wanted: "^2.0.0", resolved: "2.0.0", vulns: [] },
@@ -53,8 +53,18 @@ test("review requests and reviews on a person's own open pull requests come from
             title: "Count rockets",
             url: "u6",
             updatedAt: "2026-12-10T10:00:00Z",
+            createdAt: "2026-12-01T10:00:00Z",
+            changedFiles: 14,
+            additions: 400,
+            deletions: 12,
             repository: { nameWithOwner: "acme/rockets" },
             author: { login: "bob" },
+            reviewRequests: { nodes: [{ requestedReviewer: { login: "Alice" } }] },
+            requests: {
+              nodes: [
+                { createdAt: "2026-12-08T10:00:00Z", requestedReviewer: { login: "Alice" } },
+              ],
+            },
           },
           {
             number: 7,
@@ -83,6 +93,51 @@ test("review requests and reviews on a person's own open pull requests come from
             },
           },
           {
+            number: 8,
+            title: "Red",
+            url: "u8",
+            updatedAt: "2026-12-10T10:00:00Z",
+            reviewDecision: null,
+            repository: { nameWithOwner: "acme/fuel" },
+            latestReviews: { nodes: [] },
+            head: {
+              nodes: [
+                {
+                  commit: {
+                    committedDate: "2026-12-07T10:00:00Z",
+                    statusCheckRollup: {
+                      state: "FAILURE",
+                      contexts: {
+                        checkRunCountsByState: [
+                          { state: "SUCCESS", count: 9 },
+                          { state: "FAILURE", count: 2 },
+                        ],
+                        statusContextCountsByState: [],
+                      },
+                    },
+                  },
+                },
+              ],
+            },
+          },
+          {
+            number: 9,
+            title: "Ready",
+            url: "u9",
+            reviewDecision: "APPROVED",
+            repository: { nameWithOwner: "acme/fuel" },
+            latestReviews: {
+              nodes: [
+                {
+                  state: "APPROVED",
+                  submittedAt: "2026-12-06T10:00:00Z",
+                  author: { login: "bob" },
+                },
+                { state: "APPROVED", submittedAt: "2026-12-07T10:00:00Z", author: { login: "cy" } },
+              ],
+            },
+          },
+          {
             number: 5,
             title: "Waiting",
             url: "u5",
@@ -95,8 +150,31 @@ test("review requests and reviews on a person's own open pull requests come from
     },
     "alice",
   );
-  expect(items.map((i) => i.kind)).toEqual(["review", "changes"]);
+  const at = (iso: string) => Date.parse(iso) / 1000;
+  expect(items.map((i) => i.kind)).toEqual(["review", "changes", "checks", "approved"]);
+  expect(items[0]).toEqual({
+    kind: "review",
+    key: "review:acme/rockets#6",
+    repo: "acme/rockets",
+    number: 6,
+    title: "Count rockets",
+    url: "u6",
+    who: "bob",
+    at: at("2026-12-08T10:00:00Z"),
+    files: 14,
+    additions: 400,
+    deletions: 12,
+    checks: null,
+    approvers: [],
+  });
   expect(items[1]).toMatchObject({ who: "bob", number: 4 });
+  expect(items[2]).toMatchObject({
+    number: 8,
+    who: null,
+    at: at("2026-12-07T10:00:00Z"),
+    checks: { passed: 9, failed: 2, running: 0, total: 11 },
+  });
+  expect(items[3]).toMatchObject({ who: "cy", approvers: ["cy", "bob"] });
 });
 
 test("a Report gives vulnerable dependencies only to its Maintainers, and Hotspots whose main owner is Gone only to people who work in them", () => {
@@ -104,6 +182,8 @@ test("a Report gives vulnerable dependencies only to its Maintainers, and Hotspo
   expect(mine).toEqual([
     {
       kind: "vulnerable",
+      key: "vulnerable:acme/rockets:npm/left-pad@1.0.0",
+      at: 700,
       repo: "acme/rockets",
       name: "left-pad",
       ecosystem: "npm",
@@ -114,6 +194,8 @@ test("a Report gives vulnerable dependencies only to its Maintainers, and Hotspo
     },
     {
       kind: "hotspot",
+      key: "hotspot:acme/rockets:src/session.ts",
+      at: 100,
       repo: "acme/rockets",
       path: "src/session.ts",
       owner: "Tomás Ruiz",
@@ -125,10 +207,23 @@ test("a Report gives vulnerable dependencies only to its Maintainers, and Hotspo
   expect(needsFromReport("acme/rockets", "bob", { vitals, deps, risk })).toEqual([]);
 });
 
+const pullItem = {
+  title: "",
+  url: "",
+  who: null,
+  files: null,
+  additions: null,
+  deletions: null,
+  checks: null,
+  approvers: [],
+};
+
 test("the most pressing come first: critical vulnerabilities, review requests, changes asked, then high vulnerabilities and Hotspots", () => {
   const items: NeedItem[] = [
     {
       kind: "hotspot",
+      key: "h",
+      at: null,
       repo: "a/b",
       path: "x.ts",
       owner: "T",
@@ -138,6 +233,8 @@ test("the most pressing come first: critical vulnerabilities, review requests, c
     },
     {
       kind: "vulnerable",
+      key: "v",
+      at: null,
       repo: "a/b",
       name: "p",
       ecosystem: "npm",
@@ -146,10 +243,12 @@ test("the most pressing come first: critical vulnerabilities, review requests, c
       fixed: null,
       advisories: 1,
     },
-    { kind: "changes", repo: "a/b", number: 1, title: "", url: "", who: null, at: 5 },
-    { kind: "review", repo: "a/b", number: 2, title: "", url: "", who: null, at: 9 },
+    { ...pullItem, kind: "changes", key: "1", repo: "a/b", number: 1, at: 5 },
+    { ...pullItem, kind: "review", key: "2", repo: "a/b", number: 2, at: 9 },
     {
       kind: "vulnerable",
+      key: "v",
+      at: null,
       repo: "a/b",
       name: "q",
       ecosystem: "npm",
@@ -184,5 +283,47 @@ test("each part fails on its own: GitHub failing still lists what the Reports sa
   expect(needs.failed).toEqual(["acme/gone"]);
   expect(needs.items.map((i) => i.kind)).toEqual(["vulnerable", "hotspot"]);
   const asked = await needsOf({ gh: null, read }, "alice", []);
-  expect(asked).toEqual({ items: [], github: "not_asked", repos: [], failed: [] });
+  expect(asked).toEqual({
+    items: [],
+    done: 0,
+    github: "not_asked",
+    checkedAt: null,
+    repos: [],
+    failed: [],
+  });
+});
+
+test("what is marked done stays away until it asks again, a repository left out asks for nothing, and the last list stands when GitHub does not answer", async () => {
+  const item: NeedItem = {
+    ...pullItem,
+    kind: "review",
+    key: "review:acme/fuel#1",
+    repo: "acme/fuel",
+    number: 1,
+    at: 100,
+  };
+  const other: NeedItem = { ...item, key: "review:acme/dust#2", repo: "acme/dust", number: 2 };
+  const read = async () => null;
+  const gh = {
+    api: "http://github.test",
+    token: "t",
+    fetcher: (async () => new Response("", { status: 500 })) as unknown as typeof fetch,
+  };
+  const ask = (marks: [string, number][], left: string[] = []) =>
+    needsOf(
+      {
+        gh,
+        read,
+        kept: async () => ({ items: [item, other], at: 900 }),
+        marks: async () => new Map(marks),
+        leftOut: new Set(left),
+      },
+      "alice",
+      [],
+    );
+  expect(await ask([])).toMatchObject({ github: "kept", checkedAt: 900, done: 0 });
+  const done = await ask([[item.key, 100]]);
+  expect([done.items.map((i) => i.key), done.done]).toEqual([[other.key], 1]);
+  expect((await ask([[item.key, 99]])).items).toHaveLength(2);
+  expect((await ask([], ["acme/dust"])).items.map((i) => i.key)).toEqual([item.key]);
 });

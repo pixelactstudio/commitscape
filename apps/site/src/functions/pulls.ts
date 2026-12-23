@@ -5,7 +5,6 @@ import { pullCycle } from "#/server/pull-cycle";
 import { pullBoard } from "#/server/pull-board";
 import { pullLive } from "#/server/pull-live";
 import { pullWaits, reviewPairs, reviewTrend } from "#/server/pull-waits";
-import { releaseShare } from "#/server/release-share";
 import { pullInsight } from "#/server/pull-insight";
 import { pullStats } from "#/server/pull-stats";
 import {
@@ -123,11 +122,4 @@ export const getPullLive = createServerFn({ method: "GET" })
   .validator(repo.extend({ number: z.number().int().min(1).max(2_000_000_000) }))
   .handler(({ data }) =>
     pullLive(deps(), viewerOf(getRequest()), data.owner, data.repo, data.number),
-  );
-
-/** How many of a person's commits each release holds, and how many wait for the next; the signed-in person's when no login is given. */
-export const getReleaseShare = createServerFn({ method: "GET" })
-  .validator(repo.extend({ login: z.string().min(1).max(39).optional() }))
-  .handler(({ data }) =>
-    releaseShare(deps(), profileViewer(getRequest()), data.owner, data.repo, data.login),
   );

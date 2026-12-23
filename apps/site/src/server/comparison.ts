@@ -17,7 +17,7 @@ import { comparedNames } from "#/lib/compare";
 import { SiteError } from "./http";
 import { middle, spread } from "./pull-waits";
 import { rowsOf } from "./pulls";
-import { releaseArrivals } from "./release-share";
+import { releaseArrivals } from "./release-arrivals";
 import { repositoryDays } from "./repository-days";
 import { lookup, reportEntry, type Deps, type Viewer } from "./repos";
 

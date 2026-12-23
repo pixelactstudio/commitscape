@@ -4,7 +4,7 @@ import { inFilter, workKeyOf, type Work, type WorkItem, type WorkMore } from "@c
 import { schema } from "@commitscape/server";
 import type { ProfileDeps, ProfileViewer } from "./profiles";
 import { rowsOf } from "./pulls";
-import { releaseArrivals, releasedBy } from "./release-share";
+import { releaseArrivals, releasedBy } from "./release-arrivals";
 
 const { indexCommits, pullRequests, pullReviews, repositories } = schema;
 

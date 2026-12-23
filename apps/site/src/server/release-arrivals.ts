@@ -1,13 +1,10 @@
 import "@tanstack/react-start/server-only";
-import { and, eq, sql } from "drizzle-orm";
-import { isLogin, OTHER_TAGS, tagFamilyOf, type ReleaseShare } from "@commitscape/data";
+import { eq, sql } from "drizzle-orm";
+import { OTHER_TAGS, tagFamilyOf } from "@commitscape/data";
 import { schema, type Db } from "@commitscape/server";
-import { SiteError } from "./http";
-import { isHidden } from "./people";
 import { rowsOf } from "./pulls";
-import { readable, type Deps, type Viewer } from "./repos";
 
-const { indexCommits, indexPeople, repoPeople, storedIndexes } = schema;
+const { indexCommits, storedIndexes } = schema;
 
 export type TagArrival = { tag: string; at: number };
 
@@ -62,59 +59,4 @@ export function releasedBy(tags: readonly TagArrival[], arrival: number): TagArr
     else hi = mid;
   }
   return tags[lo] ?? null;
-}
-
-/** How many of a person's commits on the default branch each release was the first to hold, the newest release first, and how many wait for the next one; the viewer's own when no login is given. */
-export async function releaseShare(
-  deps: Deps,
-  viewer: Viewer & { login: () => Promise<string | null> },
-  owner: string,
-  name: string,
-  asked?: string,
-): Promise<ReleaseShare | null> {
-  const row = await readable(deps, viewer, owner, name);
-  const me = await viewer.login().catch(() => null);
-  const login = (asked ?? me)?.toLowerCase();
-  if (!login) return null;
-  if (!isLogin(login)) throw new SiteError(400, "That is not a GitHub username.");
-  if (login !== me?.toLowerCase() && (await isHidden(deps, login))) return null;
-  if (row.indexId === null) return { login, releases: [], waiting: 0 };
-  const [tags, commits] = await Promise.all([
-    releaseArrivals(deps.db, row.indexId),
-    deps.db
-      .select({ at: indexCommits.arrival, n: sql<number>`count(*)::int` })
-      .from(repoPeople)
-      .innerJoin(
-        indexPeople,
-        and(eq(indexPeople.si, row.indexId), eq(indexPeople.person, repoPeople.personId)),
-      )
-      .innerJoin(
-        indexCommits,
-        and(eq(indexCommits.si, row.indexId), eq(indexCommits.signature, indexPeople.signature)),
-      )
-      .where(
-        and(
-          eq(repoPeople.repoId, row.id),
-          eq(repoPeople.reportKey, row.reportKey),
-          sql`lower(${repoPeople.login}) = ${login}`,
-          sql`(${indexCommits.flags} & 1) = 0`,
-          sql`${indexCommits.arrival} is not null`,
-        ),
-      )
-      .groupBy(indexCommits.arrival),
-  ]);
-  const held = new Map<string, number>();
-  let waiting = 0;
-  for (const c of commits) {
-    const tag = releasedBy(tags, Number(c.at));
-    if (tag) held.set(tag.tag, (held.get(tag.tag) ?? 0) + c.n);
-    else waiting += c.n;
-  }
-  return {
-    login,
-    releases: [...tags]
-      .reverse()
-      .flatMap((t) => (held.has(t.tag) ? [{ tag: t.tag, commits: held.get(t.tag) ?? 0 }] : [])),
-    waiting,
-  };
 }

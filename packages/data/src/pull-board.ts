@@ -103,9 +103,3 @@ export type PullLive = {
   counts: CheckCounts | null;
   issues: { number: number; title: string; openedAt: number; people: number }[];
 };
-
-export type ReleaseShare = {
-  login: string;
-  releases: { tag: string; commits: number }[];
-  waiting: number;
-};

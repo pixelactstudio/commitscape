@@ -15,7 +15,6 @@ import {
   getPullConversation,
   getPullLive,
   getPullWaits,
-  getReleaseShare,
   getReviewPairs,
   getReviewTrend,
 } from "#/functions/pulls";
@@ -325,13 +324,6 @@ export const reviewTrendQuery = (owner: string, repo: string) =>
     queryKey: ["review-trend", ...named(owner, repo)],
     queryFn: () => getReviewTrend({ data: { owner, repo } }),
     staleTime: 30 * 60_000,
-  });
-
-export const releaseShareQuery = (owner: string, repo: string, login?: string) =>
-  queryOptions({
-    queryKey: ["release-share", ...named(owner, repo), login?.toLowerCase() ?? ""],
-    queryFn: () => getReleaseShare({ data: { owner, repo, login } }),
-    staleTime: 5 * 60_000,
   });
 
 export const personDaysQuery = (login: string, asPublic = false) =>
