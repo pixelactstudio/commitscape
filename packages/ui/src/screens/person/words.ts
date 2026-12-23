@@ -34,7 +34,8 @@ export function without(
       : next.parts === total
         ? `all ${spelled(total)}`
         : `${spelled(next.parts)} of the ${spelled(total)}`;
-  if (active) return `Without ${who.you ? "you" : firstName(who.name)}, ${count} would fall to ${to}`;
+  if (active)
+    return `Without ${who.you ? "you" : firstName(who.name)}, ${count} would fall to ${to}`;
   const knows = nextIsYou ? "know" : "knows";
   return total === 1
     ? `${capital(to)} ${knows} ${theirs(who)} part next`

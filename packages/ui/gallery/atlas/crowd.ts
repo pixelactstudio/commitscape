@@ -182,7 +182,11 @@ export const CROWD_REVIEWS: ReviewPairs = {
 };
 
 const MONTHLY = (weeks: readonly number[]) =>
-  times(24, (m) => sum(weeks.slice(N - 104 + Math.floor((m * 104) / 24), N - 104 + Math.floor(((m + 1) * 104) / 24))));
+  times(24, (m) =>
+    sum(
+      weeks.slice(N - 104 + Math.floor((m * 104) / 24), N - 104 + Math.floor(((m + 1) * 104) / 24)),
+    ),
+  );
 
 const PART_NAMES: [folder: string, files: number, share: number, next: number][] = [
   ["packages/render", 38, 0.78, 3],

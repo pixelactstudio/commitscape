@@ -82,7 +82,11 @@ const BAR_TONE: Record<State, string> = {
 };
 
 /** Who is still here: a mark a person, or a bar when they are too many to mark. */
-export function Standing({ crowd }: { crowd: Pick<Crowd, "active" | "quiet" | "gone" | "people"> }) {
+export function Standing({
+  crowd,
+}: {
+  crowd: Pick<Crowd, "active" | "quiet" | "gone" | "people">;
+}) {
   const marks = crowd.people <= MARKS_SHOWN;
   return (
     <div className="flex shrink-0 flex-col gap-2.5">
@@ -101,7 +105,9 @@ export function Standing({ crowd }: { crowd: Pick<Crowd, "active" | "quiet" | "g
         {STATES.filter(([state]) => crowd[state] > 0 || !marks).map(([state, word]) => (
           <li key={state} className="flex flex-col gap-1.5">
             <span className="flex items-baseline gap-2">
-              <span className={cx(marks ? "type-figure-20" : "type-body-14-medium", "text-primary")}>
+              <span
+                className={cx(marks ? "type-figure-20" : "type-body-14-medium", "text-primary")}
+              >
                 {grouped(crowd[state])}
               </span>
               <span className={cx(marks ? "type-body-14" : "type-small-13", "text-secondary")}>
@@ -214,10 +220,7 @@ export function PeopleView(props: PeopleViewProps) {
     props;
   const list = useRef<HTMLDivElement>(null);
   useListKeys(list);
-  const byId = useMemo(
-    () => new Map(crowd.lives.map((l) => [l.person.id, l])),
-    [crowd.lives],
-  );
+  const byId = useMemo(() => new Map(crowd.lives.map((l) => [l.person.id, l])), [crowd.lives]);
   const max = useMemo(
     () => lifeScale(crowd.lives.map((l) => lifeOf(rowOfLife(l, context), crowd.weeks))),
     [crowd.lives, crowd.weeks, context],
@@ -245,7 +248,9 @@ export function PeopleView(props: PeopleViewProps) {
   );
   const rest = useMemo(() => {
     const shown = new Set(first.map((r) => r.id));
-    return (everyone ?? []).filter((l) => !shown.has(l.person.id)).sort((a, b) => a.first - b.first);
+    return (everyone ?? [])
+      .filter((l) => !shown.has(l.person.id))
+      .sort((a, b) => a.first - b.first);
   }, [everyone, first]);
   const others = crowd.people - first.length;
   const commits = everyone ? rest.map((l) => l.commits) : [];
@@ -312,8 +317,8 @@ export function PeopleView(props: PeopleViewProps) {
           {bus ?? peopleTitle(crowd, repo)}
         </h2>
         <p className="type-body-16 text-secondary">
-          Commits {window === "all" ? "in all" : `in ${windowName(window)?.toLowerCase()}`}. The thread
-          is every week since {began}, thicker where it was busy.
+          Commits {window === "all" ? "in all" : `in ${windowName(window)?.toLowerCase()}`}. The
+          thread is every week since {began}, thicker where it was busy.
         </p>
       </div>
       <div className="flex gap-5 border-b border-line-default px-4 sm:hidden">
@@ -352,14 +357,12 @@ export function PeopleView(props: PeopleViewProps) {
               onOpen={links.onOpen}
             />
             <PhoneLives
-              rows={phoneShown
-                .slice(0, PHONE_SHOWN)
-                .map((l) => {
-                  const life = byId.get(l.person.id);
-                  return life
-                    ? rowOfLife(life, context)
-                    : rowOfListed(l, crowd.window_commits, context);
-                })}
+              rows={phoneShown.slice(0, PHONE_SHOWN).map((l) => {
+                const life = byId.get(l.person.id);
+                return life
+                  ? rowOfLife(life, context)
+                  : rowOfListed(l, crowd.window_commits, context);
+              })}
               sheet={sheet}
               label={`${phoneState} people`}
               href={links.href}
@@ -445,7 +448,10 @@ export function PeopleView(props: PeopleViewProps) {
               : "border-line-default max-lg:border-t lg:w-117 lg:shrink-0 lg:border-l",
           )}
         >
-          <JoinedPane years={crowd.years} anchorYear={new Date(props.anchor * 1000).getUTCFullYear()} />
+          <JoinedPane
+            years={crowd.years}
+            anchorYear={new Date(props.anchor * 1000).getUTCFullYear()}
+          />
         </section>
       </div>
 

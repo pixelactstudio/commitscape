@@ -133,8 +133,7 @@ export function reviewTitle(
 /** The finding over "Joined and left": the last year somebody left, else the last year somebody joined. */
 export function joinedTitle(years: readonly YearOfPeople[]): string {
   const left = [...years].reverse().find((y) => y.left > 0);
-  if (left)
-    return `In ${left.year} ${spelled(left.left)} left and ${spelled(left.joined)} joined`;
+  if (left) return `In ${left.year} ${spelled(left.left)} left and ${spelled(left.joined)} joined`;
   const joined = [...years].reverse().find((y) => y.joined > 0);
   if (!joined) return "Nobody has joined yet";
   return `${capital(spelled(joined.joined))} ${joined.joined === 1 ? "person" : "people"} joined in ${joined.year}, and nobody has left`;

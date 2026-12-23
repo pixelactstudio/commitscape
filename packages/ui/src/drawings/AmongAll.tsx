@@ -95,7 +95,11 @@ export function AmongAll({
         <DataTable
           caption={label}
           columns={["From", name, "Everybody"]}
-          rows={starts.map((s, i) => [s, count(mine[i] ?? 0, "commit"), count(all[i] ?? 0, "commit")])}
+          rows={starts.map((s, i) => [
+            s,
+            count(mine[i] ?? 0, "commit"),
+            count(all[i] ?? 0, "commit"),
+          ])}
         />
       }
     >

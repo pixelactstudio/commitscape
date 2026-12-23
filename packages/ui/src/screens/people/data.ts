@@ -61,8 +61,7 @@ export function useReviewers(names: ReadonlyMap<string, string>): Reviewers {
     nameOf: (login) =>
       login.toLowerCase() === reader.login ? "You" : (names.get(login.toLowerCase()) ?? login),
     isYou: (login) => login.toLowerCase() === reader.login,
-    href: (reviewer, author) =>
-      href({ screen: "pulls", state: "merged", author, reviewer }),
+    href: (reviewer, author) => href({ screen: "pulls", state: "merged", author, reviewer }),
   };
 }
 

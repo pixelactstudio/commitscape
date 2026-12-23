@@ -50,8 +50,8 @@ export function Solo({ person, window, days, folders, files, reviews, href }: So
         <p className="type-body-14 text-secondary">
           {grouped(person.inWindow || person.commits)}{" "}
           {person.inWindow || window === "all" ? inWindow(window) : "in all"}
-          {day > 0 ? `, on ${grouped(day)} ${day === 1 ? "day" : "days"}` : ""}. Nobody else has made
-          a commit.
+          {day > 0 ? `, on ${grouped(day)} ${day === 1 ? "day" : "days"}` : ""}. Nobody else has
+          made a commit.
         </p>
       </div>
       <div className="flex items-center gap-6 border-b border-line-default px-6 pt-2 pb-7 max-sm:flex-col max-sm:items-start max-sm:px-4">
@@ -67,7 +67,12 @@ export function Solo({ person, window, days, folders, files, reviews, href }: So
         </div>
         <div className="min-w-0 flex-1 max-sm:w-full">
           {days && (
-            <SmallHill label={`${who}: commits over the Window`} days={days} you={you} height={120} />
+            <SmallHill
+              label={`${who}: commits over the Window`}
+              days={days}
+              you={you}
+              height={120}
+            />
           )}
         </div>
         <span className="w-20 shrink-0 text-right type-figure-20 text-primary max-sm:text-left">

@@ -22,7 +22,13 @@ import { PullConversation } from "#/components/PullConversation";
 import { ShareButton } from "#/components/ShareDialog";
 import { YouSpace } from "#/components/YouSpace";
 import { siteGit } from "#/lib/git-source";
-import { gitStatusQuery, lookupQuery, profileLookupQuery, reportHeadQuery, running } from "#/lib/queries";
+import {
+  gitStatusQuery,
+  lookupQuery,
+  profileLookupQuery,
+  reportHeadQuery,
+  running,
+} from "#/lib/queries";
 import { useReportedHref } from "#/lib/reported";
 import { siteSource } from "#/lib/source";
 
@@ -182,8 +188,7 @@ function NotRead({ found, ...where }: Asked & { found: Lookup }) {
         action={{ label: "Watch it on the repository page", href: `/gh/${owner}/${repo}` }}
       />
     );
-  if (build.error)
-    return <Instead title="The Build could not start" note={build.error.message} />;
+  if (build.error) return <Instead title="The Build could not start" note={build.error.message} />;
   const failed = found.build?.state === "failed" && found.build.reason ? found.build.reason : null;
   return (
     <Instead
@@ -220,7 +225,18 @@ function InRepository({
         action={{ label: "Its people", href: `/gh/${owner}/${repo}?screen=people` }}
       />
     );
-  return <Workspace lookup={lookup} at={at} login={login} owner={owner} repo={repo} name={name} id={id} head={head} />;
+  return (
+    <Workspace
+      lookup={lookup}
+      at={at}
+      login={login}
+      owner={owner}
+      repo={repo}
+      name={name}
+      id={id}
+      head={head}
+    />
+  );
 }
 
 function Workspace({
@@ -271,7 +287,12 @@ function Workspace({
       });
       return;
     }
-    void navigate({ to: "/gh/$owner/$repo", params: { owner, repo }, search: toSearch(next), replace });
+    void navigate({
+      to: "/gh/$owner/$repo",
+      params: { owner, repo },
+      search: toSearch(next),
+      replace,
+    });
   };
   const share: ReactNode = !head.private && (
     <ShareButton

@@ -252,50 +252,48 @@ function Shell({
       <HelpContext value={help}>
         <RepoContext value={repo}>
           <ReaderContext value={slots.viewer ?? null}>
-          <Workspace
-            slots={slots}
-            route={route}
-            screens={screens}
-            bar={named}
-            windowControl={windowControl}
-            weeks={history ? weeksOf(history, meta.anchor) : undefined}
-            onSearch={() => setPalette(true)}
-            help={help}
-            wide={wide}
-          >
-            {route.screen === "overview" && slots.hero}
-            <div
-              className={
-                wide
-                  ? "px-4 pt-3 empty:hidden sm:px-sheet-pad"
-                  : "px-4 empty:hidden sm:px-sheet-pad"
-              }
+            <Workspace
+              slots={slots}
+              route={route}
+              screens={screens}
+              bar={named}
+              windowControl={windowControl}
+              weeks={history ? weeksOf(history, meta.anchor) : undefined}
+              onSearch={() => setPalette(true)}
+              help={help}
+              wide={wide}
             >
-              {notice}
-              <FocusBar route={route} go={go} />
-              {help && (
-                <Help
-                  ranged={ranged}
-                  span={span}
-                  filtered={!!focusOf(route).folder}
-                  screens={numbered.length}
-                  windowed={windowed}
-                />
-              )}
-            </div>
-            <StaleContext value={deferredParams !== params}>
-              <ScreenMotion screen={route.screen}>
-                <Suspense fallback={<Skeleton />}>
-                  {drawn && <View {...props} />}
-                </Suspense>
-                {extras?.[route.screen] && (
-                  <div className="mx-auto flex w-full max-w-sheet flex-col pb-8">
-                    {extras[route.screen]}
-                  </div>
+              {route.screen === "overview" && slots.hero}
+              <div
+                className={
+                  wide
+                    ? "px-4 pt-3 empty:hidden sm:px-sheet-pad"
+                    : "px-4 empty:hidden sm:px-sheet-pad"
+                }
+              >
+                {notice}
+                <FocusBar route={route} go={go} />
+                {help && (
+                  <Help
+                    ranged={ranged}
+                    span={span}
+                    filtered={!!focusOf(route).folder}
+                    screens={numbered.length}
+                    windowed={windowed}
+                  />
                 )}
-              </ScreenMotion>
-            </StaleContext>
-          </Workspace>
+              </div>
+              <StaleContext value={deferredParams !== params}>
+                <ScreenMotion screen={route.screen}>
+                  <Suspense fallback={<Skeleton />}>{drawn && <View {...props} />}</Suspense>
+                  {extras?.[route.screen] && (
+                    <div className="mx-auto flex w-full max-w-sheet flex-col pb-8">
+                      {extras[route.screen]}
+                    </div>
+                  )}
+                </ScreenMotion>
+              </StaleContext>
+            </Workspace>
           </ReaderContext>
         </RepoContext>
         <CommitSheet sha={route.sha} go={go} />

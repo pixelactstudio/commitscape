@@ -22,6 +22,8 @@ export function layoutAmongAll(
     top: o.height - top * scale,
     most: peak(all),
     ticks: (marks: readonly { at: number }[], periods: number) =>
-      marks.map((m) => `M${f1((m.at / Math.max(1, periods - 1)) * o.width)} ${o.height}v5`).join(""),
+      marks
+        .map((m) => `M${f1((m.at / Math.max(1, periods - 1)) * o.width)} ${o.height}v5`)
+        .join(""),
   };
 }

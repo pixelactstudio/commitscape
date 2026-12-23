@@ -14,7 +14,9 @@ export type Matrix = {
 
 /** Who read whose pull requests: the six who read the most and everybody else, a row a reviewer. */
 export function matrixOf(reviews: Pick<ReviewPairs, "people" | "pairs">): Matrix {
-  const readers = reviews.people.filter((p) => p.reviewed > 0).sort((a, b) => b.reviewed - a.reviewed);
+  const readers = reviews.people
+    .filter((p) => p.reviewed > 0)
+    .sort((a, b) => b.reviewed - a.reviewed);
   const named = readers.slice(0, NAMED);
   const rest = readers.slice(NAMED);
   const at = new Map(named.map((p, i) => [p.login, i]));

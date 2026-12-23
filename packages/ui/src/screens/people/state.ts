@@ -14,12 +14,8 @@ export type PeopleState = {
 export const THOUSANDS = 1000;
 
 /** Whether the list asked for reaches past the people the crowd answer already holds Lives of. */
-export function needsDirectory(
-  crowd: Pick<Crowd, "people" | "lives">,
-  view: PeopleState,
-): boolean {
-  if (crowd.people >= THOUSANDS)
-    return view.find !== "" || view.year !== null || view.more > 0;
+export function needsDirectory(crowd: Pick<Crowd, "people" | "lives">, view: PeopleState): boolean {
+  if (crowd.people >= THOUSANDS) return view.find !== "" || view.year !== null || view.more > 0;
   return (view.all || view.find !== "") && crowd.people > crowd.lives.length;
 }
 

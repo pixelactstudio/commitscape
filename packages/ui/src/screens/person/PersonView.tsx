@@ -76,11 +76,7 @@ function Head(p: PersonViewProps) {
       {login && (
         <div className="flex gap-2 max-lg:[&>*]:min-h-11">
           {readerLogin && !you && (
-            <Button
-              href={`/vs/${readerLogin}/${login}`}
-              icon={Scales01}
-              className="max-lg:flex-1"
-            >
+            <Button href={`/vs/${readerLogin}/${login}`} icon={Scales01} className="max-lg:flex-1">
               Compare with you
             </Button>
           )}
@@ -138,13 +134,24 @@ function Facts({ parts, window, merged, reviews, login }: PersonViewProps) {
   );
 }
 
-function Reviewed({ login, you, reviews, window, readerLogin, readerId, others, links, parts }: PersonViewProps) {
+function Reviewed({
+  login,
+  you,
+  reviews,
+  window,
+  readerLogin,
+  readerId,
+  others,
+  links,
+  parts,
+}: PersonViewProps) {
   if (!login || reviews === null) return null;
   const whose = you ? "your" : "their";
   const title = `Who reviews ${whose} work`;
   const theirLogin = login.toLowerCase();
   const body = () => {
-    if (reviews === "failed") return <p className="type-body-14 text-secondary">The reviews could not be read just now.</p>;
+    if (reviews === "failed")
+      return <p className="type-body-14 text-secondary">The reviews could not be read just now.</p>;
     if (!reviews.read)
       return <p className="type-body-14 text-secondary">Its pull requests are not read yet.</p>;
     const by = reviews.pairs
@@ -245,13 +252,17 @@ function MergedLast({ merged, anchor, login, links }: PersonViewProps) {
   );
 }
 
-function PartsLand({ parts, repo, window, links, subject }: PersonViewProps & { subject: Subject }) {
+function PartsLand({
+  parts,
+  repo,
+  window,
+  links,
+  subject,
+}: PersonViewProps & { subject: Subject }) {
   const files = useMemo(
     () =>
       parts.parts.flatMap(({ part, land }) =>
-        land.map(
-          (f): LandFile => ({ id: f.path, folder: part.folder, lines: f.lines }),
-        ),
+        land.map((f): LandFile => ({ id: f.path, folder: part.folder, lines: f.lines })),
       ),
     [parts.parts],
   );
@@ -302,7 +313,10 @@ function PartsLand({ parts, repo, window, links, subject }: PersonViewProps & { 
     />
   );
   return (
-    <section aria-label="What they look after" className="flex flex-col max-lg:order-2 max-lg:border-t max-lg:border-line-default">
+    <section
+      aria-label="What they look after"
+      className="flex flex-col max-lg:order-2 max-lg:border-t max-lg:border-line-default"
+    >
       <div className="flex flex-col gap-1 px-6 pt-7 max-lg:px-4 max-lg:pt-6">
         <h2 className="type-title-28 text-balance text-primary max-lg:type-heading-20">
           {looksAfter(subject, parts.parts_total, parts.files, repo)}
@@ -319,7 +333,10 @@ function PartsLand({ parts, repo, window, links, subject }: PersonViewProps & { 
           <div className="flex min-h-10 flex-wrap items-center gap-x-4.5 gap-y-1 border-t border-line-subtle px-6 py-2 max-sm:px-4">
             <span className="type-label-12-medium text-primary">Commits {span}</span>
             {bands.map((b) => (
-              <span key={b.words} className="flex items-center gap-1.5 type-label-12 text-secondary">
+              <span
+                key={b.words}
+                className="flex items-center gap-1.5 type-label-12 text-secondary"
+              >
                 <span aria-hidden className={cx("size-2.5 rounded-[2px]", b.swatch)} />
                 {b.words}
               </span>
@@ -397,12 +414,25 @@ function Year({ parts, links, subject }: PersonViewProps & { subject: Subject })
   );
 }
 
-function Shares({ part, next, you, phone }: { part: PartLand["part"]; next: boolean; you: boolean; phone?: boolean }) {
+function Shares({
+  part,
+  next,
+  you,
+  phone,
+}: {
+  part: PartLand["part"];
+  next: boolean;
+  you: boolean;
+  phone?: boolean;
+}) {
   const theirs = Math.round(part.share * 100);
   const theirNext = part.next ? Math.round(part.next.share * 100) : 0;
   return (
     <span aria-hidden className={cx("flex h-2 gap-0.5", phone ? "w-full" : "min-w-25 flex-1")}>
-      <span className={cx("rounded-[1.5px]", you ? "bg-data-you" : "bg-data-amount-4")} style={{ width: `${theirs}%` }} />
+      <span
+        className={cx("rounded-[1.5px]", you ? "bg-data-you" : "bg-data-amount-4")}
+        style={{ width: `${theirs}%` }}
+      />
       {part.next && (
         <span
           className={cx("rounded-[1.5px]", next ? "bg-data-you" : "bg-data-amount-6")}
@@ -481,7 +511,10 @@ function Without(p: PersonViewProps & { subject: Subject }) {
         </thead>
         <tbody>
           {parts.parts.map(({ part }) => (
-            <tr key={part.folder} className={cx("relative h-11 border-b border-line-subtle", rowRing)}>
+            <tr
+              key={part.folder}
+              className={cx("relative h-11 border-b border-line-subtle", rowRing)}
+            >
               <th scope="row" className="text-left">
                 <Stretch href={links.folder(part.folder)} className="flex min-w-0">
                   <PartName folder={part.folder} />
@@ -491,11 +524,7 @@ function Without(p: PersonViewProps & { subject: Subject }) {
               <td className="text-right type-small-13 text-secondary">{grouped(part.commits)}</td>
               <td className="pl-4">
                 <span className="flex">
-                  <Shares
-                    part={part}
-                    you={subject.you}
-                    next={part.next?.person.id === readerId}
-                  />
+                  <Shares part={part} you={subject.you} next={part.next?.person.id === readerId} />
                 </span>
               </td>
               <td className="text-right type-body-14 text-primary">
@@ -529,9 +558,15 @@ function Without(p: PersonViewProps & { subject: Subject }) {
         {phone.map(({ part }) => {
           const mine = part.next?.person.id === readerId;
           return (
-            <li key={part.folder} className={cx("relative flex flex-col gap-1.5 rounded-sm", rowRing)}>
+            <li
+              key={part.folder}
+              className={cx("relative flex flex-col gap-1.5 rounded-sm", rowRing)}
+            >
               <div className="flex items-baseline gap-2">
-                <Stretch href={links.folder(part.folder)} className="min-w-0 flex-1 truncate type-body-16 text-primary">
+                <Stretch
+                  href={links.folder(part.folder)}
+                  className="min-w-0 flex-1 truncate type-body-16 text-primary"
+                >
                   {part.folder}
                 </Stretch>
                 <span className="type-body-14 text-secondary">
@@ -552,7 +587,10 @@ function Without(p: PersonViewProps & { subject: Subject }) {
       {!showAll && parts.parts.length > PHONE_PARTS && (
         <Pressable
           onClick={onShowAll}
-          className={cx("flex min-h-11 cursor-pointer items-center gap-1 type-body-16-medium text-primary sm:hidden", ringInside)}
+          className={cx(
+            "flex min-h-11 cursor-pointer items-center gap-1 type-body-16-medium text-primary sm:hidden",
+            ringInside,
+          )}
         >
           All {parts.parts.length}
           <ChevronRight size={16} className="text-tertiary" aria-hidden />

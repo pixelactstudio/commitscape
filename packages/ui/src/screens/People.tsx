@@ -1,11 +1,4 @@
-import {
-  Suspense,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   isGathering,
   NOT_IN_REPORT,
@@ -86,7 +79,8 @@ function livesReader(params: Params): ReadLives {
       ids: ids.join(","),
     });
     const found = useMemo(
-      () => (data && !isGathering(data) ? new Map(data.lives.map((l) => [l.person.id, l])) : NO_LIVES),
+      () =>
+        data && !isGathering(data) ? new Map(data.lives.map((l) => [l.person.id, l])) : NO_LIVES,
       [data],
     );
     return <div ref={ref}>{children(found)}</div>;
@@ -130,10 +124,7 @@ function Everyone(props: ScreenProps) {
   const data = crowd.data;
   const reader = useReader();
   const loginOf = useLoginOf();
-  const lives = useMemo(
-    () => new Map((data?.lives ?? []).map((l) => [l.person.id, l])),
-    [data],
-  );
+  const lives = useMemo(() => new Map((data?.lives ?? []).map((l) => [l.person.id, l])), [data]);
   const context = useMemo<RowContext>(() => {
     const read = typeof reviews === "object" && reviews?.read ? reviews : null;
     const made = new Map(read?.people.map((p) => [p.login.toLowerCase(), p.reviewed]) ?? []);
@@ -167,7 +158,8 @@ function Everyone(props: ScreenProps) {
   if (!data) return <PeopleTrouble missing={false} onRetry={reload} />;
   const repo = meta.name.split("/").at(-1) ?? meta.name;
   const { window, since } = spanOf(params, meta.anchor);
-  const readerLife = reader.id === null ? null : (lives.get(reader.id) ?? own.data?.lives[0] ?? null);
+  const readerLife =
+    reader.id === null ? null : (lives.get(reader.id) ?? own.data?.lives[0] ?? null);
   const onView = (change: Partial<PeopleState>) => go(changeOf(change), true);
   const shared = {
     repo,
@@ -183,7 +175,12 @@ function Everyone(props: ScreenProps) {
     Lives: ReadSome,
   };
   if (data.people === 0)
-    return <PeopleEmpty title={`Nobody has committed to ${repo} yet`} note="Its people show here once someone does." />;
+    return (
+      <PeopleEmpty
+        title={`Nobody has committed to ${repo} yet`}
+        note="Its people show here once someone does."
+      />
+    );
   if (data.people === 1) {
     const only = data.lives[0];
     return only ? (
@@ -203,7 +200,10 @@ function Everyone(props: ScreenProps) {
         />
       </Suspense>
     ) : (
-      <PeopleEmpty title="One person committed here" note="Their commits are not on the default branch." />
+      <PeopleEmpty
+        title="One person committed here"
+        note="Their commits are not on the default branch."
+      />
     );
   }
   return (

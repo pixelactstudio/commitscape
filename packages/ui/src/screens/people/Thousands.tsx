@@ -171,8 +171,8 @@ export function Thousands(props: ThousandsProps) {
           {newest && (
             <p className="type-body-14 text-secondary">
               Of the {grouped(crowd.people - newest.came)} who came before {newest.year},{" "}
-              {grouped(Math.max(0, crowd.active - newest.here))} are still here. Choose a layer to see
-              its people in the list.
+              {grouped(Math.max(0, crowd.active - newest.here))} are still here. Choose a layer to
+              see its people in the list.
             </p>
           )}
         </div>
@@ -235,7 +235,9 @@ export function Thousands(props: ThousandsProps) {
           ) : listed.rows.length === 0 ? (
             <NoMatch
               title="Nobody here"
-              reason={view.find ? `Nobody is called anything like “${view.find}”.` : "Nobody to list."}
+              reason={
+                view.find ? `Nobody is called anything like “${view.find}”.` : "Nobody to list."
+              }
               onClear={() => onView({ find: "", year: null, more: 0 })}
             />
           ) : (

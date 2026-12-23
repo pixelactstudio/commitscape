@@ -42,7 +42,9 @@ test("shares read as people say them", () => {
 });
 
 test("the phone's finding counts the fewest people with over 80%", () => {
-  expect(busFactorTitle([0.35, 0.28, 0.19, 0.1, 0.08], 24)).toBe("Three of 24 people made 82% of it");
+  expect(busFactorTitle([0.35, 0.28, 0.19, 0.1, 0.08], 24)).toBe(
+    "Three of 24 people made 82% of it",
+  );
   expect(busFactorTitle([1], 1)).toBe("One person made all of it");
   expect(busFactorTitle([0.2], 24)).toBeNull();
 });

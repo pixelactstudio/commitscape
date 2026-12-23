@@ -122,7 +122,11 @@ export default {
   title: "People",
   stories: [
     { name: "First twelve", width: 1198, node: <List crowd={CROWD_48} /> },
-    { name: "All 48", width: 1198, node: <List crowd={CROWD_48} start={{ ...START, all: true }} /> },
+    {
+      name: "All 48",
+      width: 1198,
+      node: <List crowd={CROWD_48} start={{ ...START, all: true }} />,
+    },
     { name: "Tablet", width: 820, node: <List crowd={CROWD_48} /> },
     { name: "Phone", width: 390, node: <List crowd={CROWD_48} /> },
     { name: "Tiny", width: 1198, node: <List crowd={CROWD_TINY} /> },

@@ -31,8 +31,7 @@ function useMerged(login: string | null, params: Params): Merged {
   ];
   const [mine, all] = useSuspenseQueries({
     queries: asked.map((one) => ({
-      queryKey:
-        git && one ? gitKey(git, "pulls", JSON.stringify(one)) : ["git", "none", "pulls"],
+      queryKey: git && one ? gitKey(git, "pulls", JSON.stringify(one)) : ["git", "none", "pulls"],
       queryFn: (): Promise<PullList | null | "failed"> =>
         git && one ? git.pulls(one).catch(() => "failed" as const) : Promise.resolve(null),
       staleTime: 60_000,
@@ -139,9 +138,7 @@ export function PersonScreen({ params, meta, route, go, id }: ScreenProps & { id
         folder: (path) => href(to.folder(path)),
         onFile: (path) => open(to.file(path)),
       }}
-      worksWith={
-        reviews === null ? <WorksWith params={params} id={parts.person.id} /> : undefined
-      }
+      worksWith={reviews === null ? <WorksWith params={params} id={parts.person.id} /> : undefined}
     />
   );
 }
