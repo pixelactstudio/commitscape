@@ -5,3 +5,4 @@ export * from "./repository";
 export * from "./people";
 export * from "./visit";
 export * from "./owner";
+export * from "./terrain";

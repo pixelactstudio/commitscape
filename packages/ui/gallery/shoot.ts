@@ -9,12 +9,14 @@ const dist = fileURLToPath(new URL("./dist/", import.meta.url));
 const out = fileURLToPath(new URL("./shots/", import.meta.url));
 const filter = (process.env.GALLERY_FILTER ?? "").toLowerCase();
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({
+  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+});
 const errors: string[] = [];
 
 async function open(): Promise<Page> {
   const page = await browser.newPage({ reducedMotion: "reduce" });
-  page.setDefaultTimeout(15_000);
+  page.setDefaultTimeout(60_000);
   page.on("pageerror", (e) => errors.push(`${page.url()}: ${e.message}`));
   await page.route(`${ORIGIN}/**`, (route) => {
     const { pathname } = new URL(route.request().url());
@@ -48,9 +50,18 @@ async function work(page: Page) {
     try {
       const element = await page.waitForSelector("#story");
       await page.evaluate(() => document.fonts.ready);
+      await page.waitForFunction(
+        () => !document.querySelector("#story [data-terrain] [aria-busy=true]"),
+        undefined,
+        {
+          timeout: 120_000,
+        },
+      );
       for (const name of story.press ?? []) await page.getByRole("button", { name }).click();
       if (story.height) await page.screenshot({ path: file, animations: "disabled" });
       else await element.screenshot({ path: file, animations: "disabled" });
+      const stats = await page.evaluate(() => window.__STATS__);
+      if (stats) console.log(`${story.id} (${theme}): ${JSON.stringify(stats)}`);
     } catch (e) {
       errors.push(`${story.id} (${theme}): ${(e as Error).message}`);
     }
