@@ -33,6 +33,7 @@ type Pr = {
   mergedAt: string;
   additions: number;
   deletions: number;
+  mergeCommit?: { oid: string } | null;
   repository: { nameWithOwner: string; isPrivate: boolean };
 };
 type Search = {
@@ -63,7 +64,7 @@ type Repository = { defaultBranchRef: { target: { history?: History } | null } |
 type Place = { repo: string; private: boolean; commits: number };
 type Run = <T>(task: () => Promise<T>) => Promise<T>;
 
-const PR_FIELDS = `issueCount pageInfo { hasNextPage endCursor } nodes { ... on PullRequest { number title url mergedAt additions deletions repository { nameWithOwner isPrivate } } }`;
+const PR_FIELDS = `issueCount pageInfo { hasNextPage endCursor } nodes { ... on PullRequest { number title url mergedAt additions deletions mergeCommit { oid } repository { nameWithOwner isPrivate } } }`;
 const CONTRIBUTIONS = `user(login: $login) { id contributionsCollection(from: $from, to: $to) { commitContributionsByRepository(maxRepositories: ${REPOSITORY_CAP}) { repository { nameWithOwner isPrivate } contributions { totalCount } } } }`;
 const FIRST = `query($login: String!, $from: DateTime!, $to: DateTime!, $q: String!) { ${CONTRIBUTIONS} search(query: $q, type: ISSUE, first: 100) { ${PR_FIELDS} } }`;
 const REPOSITORIES = `query($login: String!, $from: DateTime!, $to: DateTime!) { ${CONTRIBUTIONS} }`;
@@ -96,11 +97,13 @@ export function checkAsk(ask: WorkAsk): Required<WorkAsk> {
   return { from: ask.from, to: ask.to, filter };
 }
 
-/** The commits that repeat a merged pull request listed beside them: a squash merge, by the "(#123)" GitHub puts at the end of its subject, or GitHub's own "Merge pull request #123". */
+/** The commits that repeat a merged pull request listed beside them: the one GitHub made when it merged it, or by its subject, the "(#123)" a squash merge ends with or "Merge pull request #123". */
 export function repeats(prs: WorkItem[], commit: WorkItem): boolean {
+  const here = prs.filter((p) => p.repo.toLowerCase() === commit.repo.toLowerCase());
+  if (commit.sha && here.some((p) => p.sha === commit.sha)) return true;
   const n =
-    /\(#(\d+)\)$/.exec(commit.title)?.[1] ?? /^Merge pull request #(\d+) /.exec(commit.title)?.[1];
-  return !!n && prs.some((p) => p.repo === commit.repo && p.number === Number(n));
+    /\(#(\d+)\)$/.exec(commit.title)?.[1] ?? /^Merge pull request #(\d+)\b/.exec(commit.title)?.[1];
+  return !!n && here.some((p) => p.number === Number(n));
 }
 
 const shift = (day: string, by: number) =>
@@ -133,7 +136,7 @@ const prItem = (n: Pr): WorkItem => ({
   url: n.url,
   at: n.mergedAt,
   number: n.number,
-  sha: null,
+  sha: n.mergeCommit?.oid ?? null,
   additions: n.additions,
   deletions: n.deletions,
 });

@@ -13,7 +13,13 @@ import {
   workOf,
 } from "./work";
 
-type FakePr = { number: number; repo: string; private: boolean; mergedAt: string };
+type FakePr = {
+  number: number;
+  repo: string;
+  private: boolean;
+  mergedAt: string;
+  mergeCommit?: string;
+};
 type FakeCommit = { sha: string; repo: string; private: boolean; message: string; date: string };
 
 const day = (start: string, n: number) =>
@@ -60,6 +66,7 @@ function github(
           mergedAt: p.mergedAt,
           additions: 10,
           deletions: 1,
+          mergeCommit: p.mergeCommit ? { oid: p.mergeCommit } : null,
           repository: { nameWithOwner: p.repo, isPrivate: p.private },
         })),
         {},
@@ -594,5 +601,67 @@ describe("Proof of Work", () => {
     expect(repeats(prs, item("commit", "a/c", "Do it (#5)"))).toBe(false);
     expect(repeats(prs, item("commit", "a/b", "Do it (#6)"))).toBe(false);
     expect(repeats(prs, item("commit", "a/b", "Mention (#5) in the middle"))).toBe(false);
+    expect(repeats(prs, item("commit", "a/b", "Merge pull request #5: sync dev into main"))).toBe(
+      true,
+    );
+    expect(repeats(prs, item("commit", "A/B", "Do it (#5)"))).toBe(true);
+    expect(repeats(prs, item("commit", "a/b", "Merge pull request #50 from a/branch"))).toBe(false);
+  });
+
+  test("the commit GitHub made when it merged a pull request repeats it, whatever its subject says", () => {
+    const item = (kind: "pr" | "commit", sha: string | null, title: string) => ({
+      kind,
+      repo: "a/b",
+      private: false,
+      title,
+      url: "",
+      at: "",
+      number: kind === "pr" ? 5 : null,
+      sha,
+      additions: null,
+      deletions: null,
+    });
+    const prs = [item("pr", "m5", "Turn on traces, logs and source maps for the landing Worker")];
+    expect(repeats(prs, item("commit", "m5", "Turn on traces, logs and source maps for the…"))).toBe(
+      true,
+    );
+    expect(repeats(prs, item("commit", "m6", "Turn on traces, logs and source maps for the…"))).toBe(
+      false,
+    );
+    expect(repeats(prs, item("commit", null, "Turn on traces"))).toBe(false);
+  });
+
+  test("a merged pull request and the commit that merged it are one piece of work", async () => {
+    const pr = (number: number, day: string) => ({
+      number,
+      repo: "acme/rocket",
+      private: false,
+      mergedAt: `${day}T00:00:00Z`,
+      mergeCommit: `m${number}`,
+    });
+    const commit = (sha: string, message: string, date: string) => ({
+      sha,
+      repo: "acme/rocket",
+      private: false,
+      message,
+      date,
+    });
+    const gh = github(
+      [pr(48, "2026-09-03"), pr(49, "2026-09-04")],
+      [
+        commit("m48", "chore: turn on traces, invocation logs and source maps for the landin…", "2026-09-03"),
+        commit("m49", "Merge pull request #49: sync dev into main", "2026-09-04"),
+        commit("z1", "Straight to main", "2026-09-05"),
+      ],
+    );
+    const work = await workOf(await deps(gh.fetcher), anyone, "alice", {
+      from: "2026-09-01",
+      to: "2026-09-30",
+    });
+    expect(work.items.map((i) => `${i.kind}:${i.number ?? i.sha}`)).toEqual([
+      "pr:49",
+      "pr:48",
+      "commit:z1",
+    ]);
   });
 });
