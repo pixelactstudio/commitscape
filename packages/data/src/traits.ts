@@ -250,9 +250,7 @@ const day = (iso: string | null) => (iso ? iso.slice(0, 10) : null);
 function streakReached(calendar: TraitInput["calendar"], days: number): string | null {
   let run = 0;
   const at = calendar.days.findIndex((n) => (run = n > 0 ? run + 1 : 0) >= days);
-  return at < 0
-    ? null
-    : new Date((calendar.firstDay + at) * 86_400_000).toISOString().slice(0, 10);
+  return at < 0 ? null : new Date((calendar.firstDay + at) * 86_400_000).toISOString().slice(0, 10);
 }
 
 /** Every Achievement, earned or not, with its rule, when it was reached when that is known, and what reached it. */
