@@ -32,6 +32,8 @@ type Repo = {
   pushed_at?: string | null;
 };
 
+const PAGES = 10;
+
 /** The signed-in person and every repository the GitHub App may read for them, asked with their own token and kept a minute under their scope. */
 export async function mine(
   deps: GitHubDeps,
@@ -55,10 +57,15 @@ export async function mine(
   const installations = installed.body?.installations ?? [];
   const lists = await Promise.all(
     installations.slice(0, 20).map(async (i) => {
-      const answer = await get<{ repositories?: Repo[] }>(
-        `/user/installations/${i.id}/repositories?per_page=100`,
-      );
-      const repos = answer.body?.repositories ?? [];
+      const repos: Repo[] = [];
+      for (let page = 1; page <= PAGES; page++) {
+        const answer = await get<{ repositories?: Repo[] }>(
+          `/user/installations/${i.id}/repositories?per_page=100${page > 1 ? `&page=${page}` : ""}`,
+        );
+        const found = answer.body?.repositories ?? [];
+        repos.push(...found);
+        if (found.length < 100) break;
+      }
       return {
         id: i.id,
         account: i.account.login,

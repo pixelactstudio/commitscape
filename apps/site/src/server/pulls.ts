@@ -40,8 +40,8 @@ const stateOf = (db: string): PullState =>
 
 const escaped = (word: string) => word.replace(/[\\%_]/g, (c) => `\\${c}`);
 
-type PullDb = typeof pullRequests.$inferSelect;
-type ReviewDb = typeof pullReviews.$inferSelect;
+export type PullDb = typeof pullRequests.$inferSelect;
+export type ReviewDb = typeof pullReviews.$inferSelect;
 
 export const rowsOf = <T>(result: unknown): T[] => (result as { rows?: T[] } | null)?.rows ?? [];
 
@@ -113,7 +113,8 @@ const reviewOf = (r: ReviewDb): PullReview => ({
   approvedAt: r.approvedAt ?? null,
 });
 
-function rowOf(p: PullDb, reviews: ReviewDb[]): PullRow {
+/** A stored pull request with its reviews, as every list shows it. */
+export function pullRowOf(p: PullDb, reviews: ReviewDb[]): PullRow {
   const firsts = reviews.map((r) => r.firstAt);
   const ranked = [...reviews].sort(
     (a, b) => b.reviews - a.reviews || a.reviewer.localeCompare(b.reviewer),
@@ -254,7 +255,7 @@ export async function listPulls(
     page: place,
     pages,
     read: row.pullsReadAt !== null,
-    rows: found.map((p) => rowOf(p, by.get(p.number) ?? [])),
+    rows: found.map((p) => pullRowOf(p, by.get(p.number) ?? [])),
   };
 }
 
@@ -340,7 +341,7 @@ export async function pullHeader(
       )
     : null;
   return {
-    ...rowOf(pull, reviews),
+    ...pullRowOf(pull, reviews),
     reviews: reviews.map(reviewOf),
     git: !!index?.pulls[String(number)]?.stored,
     closes: closes.map((c) => ({

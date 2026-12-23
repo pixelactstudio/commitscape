@@ -58,6 +58,7 @@ type Pull = {
   head?: Side;
   base?: Side;
   html_url?: string;
+  requested_reviewers?: Who[];
 };
 
 export type Event = {
@@ -74,6 +75,7 @@ export type Event = {
   commits?: unknown[];
   head_commit?: { message?: string; url?: string } | null;
   pull_request?: Pull;
+  requested_reviewer?: Who;
   review?: { user: Who; submitted_at?: string | null; state?: string | null };
   release?: { tag_name?: string; name?: string | null; html_url?: string };
   forkee?: { full_name?: string; html_url?: string };
@@ -218,6 +220,20 @@ async function keepPull(db: Db, repoId: string, p: Pull) {
           ? PULL_SET
           : { ...PULL_SET, closedAt: sql.raw("excluded.closed_at") },
     });
+}
+
+async function keepAsked(db: Db, repoId: string, event: Event) {
+  const p = event.pull_request;
+  if (!p?.requested_reviewers) return;
+  const where = and(eq(pullRequests.repoId, repoId), eq(pullRequests.number, p.number));
+  const [row] = await db.select({ asked: pullRequests.asked }).from(pullRequests).where(where);
+  const known = new Map((row?.asked ?? []).map((a) => [a.login, a.at]));
+  const fresh = event.action === "review_requested" ? loginOf(event.requested_reviewer) : null;
+  const asked = p.requested_reviewers.flatMap((who) => {
+    const login = loginOf(who);
+    return login ? [{ login, at: login === fresh ? now() : (known.get(login) ?? null) }] : [];
+  });
+  await db.update(pullRequests).set({ asked }).where(where);
 }
 
 async function keepReview(
@@ -408,6 +424,7 @@ export async function onWebhook(
       const p = event.pull_request;
       if (!p) return handled;
       await keepPull(db, id, p);
+      await keepAsked(db, id, event);
       if (event.action === "opened" || event.action === "closed" || event.action === "reopened")
         await record(db, delivery, id, {
           kind:

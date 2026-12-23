@@ -1,6 +1,11 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import {
+  ASKED_FIELDS,
+  askedOf,
+  CHECK_CONTEXTS,
+  checkCountsOf,
   decisionOf,
+  foldersOf,
   foldReview,
   installationToken,
   labelsOf,
@@ -9,6 +14,8 @@ import {
   PULLS_VERSION,
   reviewStateOf,
   schema,
+  type AskedOf,
+  type CheckContexts,
   type Db,
   type GitHubApp,
   type ReviewerRow,
@@ -19,7 +26,8 @@ const { pullCloses, pullRequests, pullReviews, repositories } = schema;
 
 const PAGE = 25;
 const PAGE_MIN = 5;
-const DECIDED_AT_ONCE = 20;
+const OPEN_AT_ONCE = 20;
+const OPEN_READ = 300;
 const TRIES = 3;
 const RETRY_MS = 5000;
 const TIMED_OUT = new Set([502, 504]);
@@ -60,6 +68,7 @@ export type Node = {
     nodes: { commit: { oid: string; statusCheckRollup?: { state: string } | null } }[];
   } | null;
   start?: { nodes: { commit: { authoredDate: string | null } }[] } | null;
+  files?: { nodes: ({ path: string } | null)[] | null } | null;
 };
 type Page = {
   repository: {
@@ -84,6 +93,7 @@ const QUERY = `query($owner: String!, $name: String!, $after: String, $first: In
         closingIssuesReferences(first: 5) { nodes { number title state repository { nameWithOwner } } }
         head: commits(last: 1) { nodes { commit { oid statusCheckRollup { state } } } }
         start: commits(first: 1) { nodes { commit { authoredDate } } }
+        files(first: 30) { nodes { path } }
       }
     }
   }
@@ -128,6 +138,9 @@ export function pullRow(repoId: string, n: Node): typeof pullRequests.$inferInse
     headSha: head?.oid ?? null,
     checks: head?.statusCheckRollup?.state.toLowerCase() ?? null,
     firstCommitAt: started ? seconds(started) : null,
+    folders: n.files
+      ? foldersOf((n.files.nodes ?? []).flatMap((f) => (f ? [f.path] : [])))
+      : null,
   };
 }
 
@@ -194,6 +207,7 @@ const UPDATED = Object.fromEntries(
       ["headSha", "head_sha"],
       ["checks", "checks"],
       ["firstCommitAt", "first_commit_at"],
+      ["folders", "folders"],
     ] as const
   ).map(([key, column]) => [key, sql.raw(`excluded.${column}`)]),
 );
@@ -232,32 +246,58 @@ async function keep(
   });
 }
 
-type Decisions = {
-  repository: Record<string, { number: number; reviewDecision: string | null } | null> | null;
+type OpenPull = AskedOf & {
+  number: number;
+  reviewDecision: string | null;
+  head?: {
+    nodes: {
+      commit: { statusCheckRollup?: { state: string; contexts?: CheckContexts } | null };
+    }[];
+  } | null;
 };
+type OpenPulls = { repository: Record<string, OpenPull | null> | null };
 
-/** Reads the review decision of the open pull requests given, a few at a time, and keeps it; a decision not read stays as it was. */
-export async function keepDecisions(
+/** Reads what changes on an open pull request without marking it updated: its review decision, who is asked to review it and when, and how many of its checks passed and failed; a few at a time, and one not read stays as it was. */
+export async function keepOpen(
   db: Db,
   gh: GitHubApi,
   repoId: string,
   owner: string,
   name: string,
-  numbers: number[],
+  deadline = Infinity,
 ): Promise<number> {
+  const open = await db
+    .select({ number: pullRequests.number })
+    .from(pullRequests)
+    .where(and(eq(pullRequests.repoId, repoId), eq(pullRequests.state, "OPEN")))
+    .orderBy(desc(pullRequests.updatedAt))
+    .limit(OPEN_READ);
   let kept = 0;
-  for (let i = 0; i < numbers.length; i += DECIDED_AT_ONCE) {
-    const part = numbers.slice(i, i + DECIDED_AT_ONCE).filter((n) => Number.isInteger(n) && n > 0);
-    const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${part.map((n) => `p${n}: pullRequest(number: ${n}) { number reviewDecision }`).join(" ")} } }`;
-    const data = await graphql<Decisions>(gh, query, { owner, name }).catch(() => null);
-    const found = Object.values(data?.repository ?? {}).flatMap((p) =>
-      p ? [{ number: p.number, decision: decisionOf(p.reviewDecision) }] : [],
-    );
-    if (found.length === 0) continue;
-    await db.execute(sql`
-      UPDATE pull_requests p SET review_decision = d.decision
-      FROM unnest(${sql.param(found.map((f) => f.number))}::int[], ${sql.param(found.map((f) => f.decision))}::text[]) AS d(number, decision)
-      WHERE p.repo_id = ${repoId} AND p.number = d.number`);
+  for (let i = 0; i < open.length && Date.now() < deadline; i += OPEN_AT_ONCE) {
+    const part = open.slice(i, i + OPEN_AT_ONCE).map((p) => p.number);
+    const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${part.map((n) => `p${n}: pullRequest(number: ${n}) { ...open }`).join(" ")} } }
+fragment open on PullRequest { number reviewDecision ${ASKED_FIELDS} head: commits(last: 1) { nodes { commit { statusCheckRollup { state ${CHECK_CONTEXTS} } } } } }`;
+    const data = await graphql<OpenPulls>(gh, query, { owner, name }).catch(() => null);
+    const found = Object.values(data?.repository ?? {}).flatMap((p) => (p ? [p] : []));
+    for (const p of found) {
+      const rollup = p.head?.nodes[0]?.commit.statusCheckRollup;
+      const counts = checkCountsOf(rollup?.contexts);
+      await db
+        .update(pullRequests)
+        .set({
+          reviewDecision: decisionOf(p.reviewDecision),
+          ...(p.reviewRequests ? { asked: askedOf(p) } : {}),
+          ...(p.head
+            ? {
+                checks: rollup?.state.toLowerCase() ?? null,
+                checksPassed: counts?.passed ?? null,
+                checksFailed: counts?.failed ?? null,
+                checksTotal: counts?.total ?? null,
+              }
+            : {}),
+        })
+        .where(and(eq(pullRequests.repoId, repoId), eq(pullRequests.number, p.number)));
+    }
     kept += found.length;
   }
   return kept;
@@ -355,14 +395,6 @@ export async function readPulls(
       whole && more ? { pullsCursor: next, pullsMark: mark } : null,
       closeRows(repoId, fresh, owner, name),
     );
-    await keepDecisions(
-      db,
-      gh,
-      repoId,
-      owner,
-      name,
-      fresh.filter((n) => n.state === "OPEN").map((n) => n.number),
-    );
     pulls += fresh.length;
     if (!more) break;
     after = next;
@@ -378,7 +410,10 @@ export async function readPulls(
       ...(whole ? { pullsVersion: PULLS_VERSION } : {}),
     })
     .where(eq(repositories.id, repoId));
-  if (!whole || Date.now() > deadline) return outcome(true);
+  if (!whole || Date.now() > deadline) {
+    await keepOpen(db, gh, repoId, owner, name, deadline);
+    return outcome(true);
+  }
   const rest = await readPulls(db, gh, repoId, owner, name, deadline);
   return {
     ...rest,
