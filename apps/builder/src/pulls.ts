@@ -424,7 +424,6 @@ export async function readPulls(
     seconds: (Date.now() - started) / 1000,
   });
   let lean = false;
-  let ceiling = PAGE;
   let first = PAGE;
   const askPage = async (
     phase: keyof typeof STATES,
@@ -481,7 +480,7 @@ export async function readPulls(
     let resumed = after !== null;
     let fine = 0;
     lean = false;
-    ceiling = PAGE;
+    let ceiling = PAGE;
     first = PAGE;
     for (;;) {
       if (Date.now() > deadline) return outcome(false);
