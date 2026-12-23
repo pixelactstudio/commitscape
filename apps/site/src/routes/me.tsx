@@ -44,6 +44,12 @@ export const Route = createFileRoute("/me")({
       context.queryClient.ensureQueryData(mySettingsQuery()),
       context.queryClient.ensureQueryData(myCopiesQuery()),
     ]).catch(() => undefined);
+    const login = context.user?.login;
+    if (login) {
+      void context.queryClient.prefetchQuery(personDaysQuery(login, false));
+      if (context.queryClient.getQueryData(choicesQuery().queryKey)?.hidden === false)
+        void context.queryClient.prefetchQuery(personDaysQuery(login, true));
+    }
     return { now: Math.floor(Date.now() / 1000) };
   },
   head: () => ({ meta: [{ title: `Settings · ${PRODUCT}` }] }),
