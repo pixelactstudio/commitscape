@@ -39,13 +39,16 @@ async function repository(
     { id: 2, name: "Bo", login: "bo" },
   ];
   await db.insert(repoPeople).values(
-    people.map((p) => ({
+    people
+      .filter((p) => commits.some(([person]) => person === p.id))
+      .map((p) => ({
       repoId: id,
       reportKey: `r/${name}`,
       personId: p.id,
       name: p.name,
       login: p.login,
-      commits: 1,
+      commits: commits.filter(([person]) => person === p.id).length,
+      last: AT - Math.min(...commits.flatMap(([person, ago]) => (person === p.id ? [ago] : []))) * DAY,
     })),
   );
   await seedIndex(db, id, {

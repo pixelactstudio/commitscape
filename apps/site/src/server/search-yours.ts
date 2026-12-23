@@ -361,7 +361,8 @@ async function nearest(db: Db, { ids, all }: Where, q: string): Promise<string |
 
 const STOPPED = "57014";
 
-const stopped = (e: unknown): boolean =>
+/** Whether the database stopped a query for taking longer than it was given. */
+export const stopped = (e: unknown): boolean =>
   e instanceof Error && ((e as { code?: unknown }).code === STOPPED || stopped(e.cause));
 
 type Asking = <T>(query: (db: Db) => Promise<T>) => Promise<T | "late">;
