@@ -110,6 +110,7 @@ const TIERS: Record<Quality, { sun: number; mirror: number; ratio: number }> = {
 const RESTLESS_SECONDS = 24;
 const COAST_REACH = 14;
 const SAMPLES = 1500;
+const VISIT_ROOM = 1.12;
 const CALM_FRAME = 1 / 24;
 
 type Uniforms = Record<string, IUniform>;
@@ -505,7 +506,7 @@ export class Land {
       az,
       Math.min(REST, 0.6),
     );
-    this.travel.fly({ ...c, dist: Math.max(c.dist, least) }, seconds);
+    this.travel.fly({ ...c, dist: Math.max(c.dist * VISIT_ROOM, least) }, seconds);
     this.visited = { points, least, aim: { ...this.travel.aim } };
     this.touch();
   }
