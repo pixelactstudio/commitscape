@@ -3,16 +3,9 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Theme } from "@astryxdesign/core/theme";
 import { commitscapeTheme, themeCss } from "../src/theme";
-import type { Gallery, StoryInfo } from "./story";
+import type { Gallery } from "./story";
 import "../src/index.css";
 import "./gallery.css";
-
-declare global {
-  interface Window {
-    __STORIES__?: StoryInfo[];
-    __STATS__?: Record<string, number>;
-  }
-}
 
 const files = import.meta.glob<{ default: Gallery }>("../src/**/*.gallery.tsx", { eager: true });
 
