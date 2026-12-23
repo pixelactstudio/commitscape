@@ -2,7 +2,7 @@ import { Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { Button as SheetButton, GitHubMark } from "@commitscape/ui/sheet";
-import { Button } from "@commitscape/ui/ds";
+import { Button, useNotify } from "@commitscape/ui/ds";
 import { BuildBar } from "@commitscape/ui/arriving";
 import {
   FAILURE_WORDS,
@@ -20,6 +20,7 @@ import {
   date,
   GIT_SCREENS,
   gitKeyOf,
+  grouped,
   hallOfFameCardSize,
   InlineLink,
   paramsOf,
@@ -370,6 +371,7 @@ function Repository() {
     ...buildProgressQuery(owner, repo, lookup.build?.id ?? ""),
     enabled: !!lookup.build && (busy || failedFirst),
   });
+  useReadToast(lookup, busy, progress.data);
   const slots = slotsOf(
     lookup,
     buildOf(lookup, busy, progress.data, lookup.canBuild ? () => build.mutate() : undefined),
@@ -419,6 +421,24 @@ function Repository() {
       </ScreenColumn>
     </Workspace>
   );
+}
+
+/** Says that a repository read for the first time is ready, when that happens while its page is open. */
+function useReadToast(lookup: Lookup, busy: boolean, progress: BuildProgress | null | undefined) {
+  const notify = useNotify();
+  const waiting = useRef(false);
+  useEffect(() => {
+    if (!lookup.report && busy) waiting.current = true;
+    else if (lookup.report && !busy && waiting.current) {
+      waiting.current = false;
+      const found = progress?.steps.find((s) => s.id === "history")?.found;
+      const size =
+        found?.commits !== undefined && found.people !== undefined
+          ? `: ${grouped(found.commits)} commits by ${grouped(found.people)} ${found.people === 1 ? "person" : "people"}`
+          : "";
+      notify({ text: `${lookup.name} is read${size}` });
+    }
+  }, [lookup.report, lookup.name, busy, progress, notify]);
 }
 
 /** Above the Overview of a first Build's Report that is still counting its lines: the Build step by step. */
