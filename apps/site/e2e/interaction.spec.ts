@@ -310,11 +310,11 @@ test("on a phone the same, and everything touched is 44 high", async ({ browser 
   await ready(page, "/gh/acme/ownership");
   const dialog = page.getByRole("dialog");
   const pages = page.getByRole("button", { name: /All pages$/ });
-  const window = page.locator("#main header").getByRole("button", { name: /^Window: / });
+  const span = page.locator("#main header").getByRole("button", { name: /^Window: / });
   const share = page.locator("#main header").getByRole("button", { name: "Share" });
   for (const [what, opener] of [
     ["every page", pages],
-    ["Window", window.filter({ visible: true })],
+    ["Window", span.filter({ visible: true })],
     ["Share", share.filter({ visible: true })],
   ] as const) {
     await opener.click();
@@ -355,8 +355,7 @@ test("with less movement nothing moves, it only fades", async ({ page }) => {
           if (!was) {
             first.set(el, now);
             seen.count++;
-          } else
-            seen.most = Math.max(seen.most, Math.abs(now.x - was.x), Math.abs(now.y - was.y));
+          } else seen.most = Math.max(seen.most, Math.abs(now.x - was.x), Math.abs(now.y - was.y));
         }
         if (performance.now() < until) requestAnimationFrame(step);
       };
