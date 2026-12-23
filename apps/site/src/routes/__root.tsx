@@ -27,6 +27,7 @@ import type { Person } from "#/lib/analytics";
 import { ConsentBanner } from "#/components/Consent";
 import { PUBLIC_GLOBAL } from "#/lib/env";
 import { allowanceQuery, dashboardQuery, myOrgsQuery } from "#/lib/queries";
+import { AccountProvider } from "#/components/Account";
 import { Frame } from "#/components/Frame";
 import { RouterLink } from "#/components/RouterLink";
 import "#/share-key";
@@ -164,9 +165,11 @@ function Root() {
               person={person}
             >
               <MotionProvider>
-                <Frame>
-                  <Outlet />
-                </Frame>
+                <AccountProvider>
+                  <Frame>
+                    <Outlet />
+                  </Frame>
+                </AccountProvider>
                 <ConsentBanner />
               </MotionProvider>
             </Analytics>

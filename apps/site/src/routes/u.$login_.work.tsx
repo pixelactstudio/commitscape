@@ -25,12 +25,12 @@ import { Section as Part } from "#/components/Boundary";
 import { YouSpace } from "#/components/YouSpace";
 import { monthAnchor } from "#/components/you/days";
 import { WorkDoc, WorkHead } from "#/components/you/WorkDoc";
-import { shareMyWork } from "#/functions/work";
+import { shareCopy } from "#/functions/copies";
 import { signIn } from "#/lib/auth-client";
 import { profileLookupQuery, workQuery } from "#/lib/queries";
 import { useToast } from "#/lib/toast";
 
-type Show = "hidden" | "counts" | "named";
+type Show = "hidden" | "counts";
 
 type Search = {
   from: string;
@@ -55,7 +55,7 @@ export const Route = createFileRoute("/u/$login_/work")({
       ...(typeof s.filter === "string" && s.filter ? { filter: s.filter } : {}),
       ...(typeof s.off === "string" && s.off ? { off: s.off } : {}),
       ...(s.prs === "only" ? { prs: "only" as const } : {}),
-      ...(s.show === "counts" || s.show === "named" ? { show: s.show } : {}),
+      ...(s.show === "counts" ? { show: s.show } : {}),
     };
   },
   loaderDeps: ({ search }) => ({ from: search.from, to: search.to }),
@@ -238,32 +238,27 @@ function Actions({
     enabled: self && !gated,
   }).data;
   const share = useMutation({
-    mutationFn: (w: Work) => {
-      const privateRepos =
-        search.show === "named"
-          ? [...new Set(w.items.filter((i) => i.private).map((i) => i.repo))]
-          : [];
-      return shareMyWork({
+    mutationFn: () =>
+      shareCopy({
         data: {
+          kind: "work",
           login,
           from: search.from,
           to: search.to,
           filter: search.filter ?? null,
-          privateRepos,
           counts: search.show === "counts",
         },
-      });
-    },
-    onSuccess: ({ id }) =>
+      }),
+    onSuccess: ({ path }) =>
       void navigator.clipboard
-        ?.writeText(`${origin}/u/${login}/work/${id}`)
+        ?.writeText(`${origin}${path}`)
         .then(() => toast("Link copied. It keeps this Proof of Work as it is now.")),
     onError: (e) => toast(e instanceof Error ? e.message : "Could not make the link."),
   });
   const copy = () => {
     if (gated) return void signIn(here());
     const loaded = work && !isWorkGate(work) ? work : null;
-    if (self && loaded) return share.mutate(loaded);
+    if (self && loaded) return share.mutate();
     void navigator.clipboard
       ?.writeText(`${origin}/u/${login}/work?${query}`)
       .then(() =>
@@ -557,7 +552,7 @@ function RailRepos({
       {self && privates.length > 0 && (
         <RailGroup
           title="Private work"
-          note={`${privates.map((p) => p.repo).join(", ")} ${privates.length === 1 ? "is" : "are"} private: ${search.show === "named" ? "anyone with the link sees its titles" : search.show === "counts" ? "anyone with the link sees only how much" : "the link leaves it out"}.`}
+          note={`${privates.map((p) => p.repo).join(", ")} ${privates.length === 1 ? "is" : "are"} private: ${search.show === "counts" ? "anyone with the link sees only how much" : "the link leaves it out"}.`}
         >
           <Segmented<Show>
             className="self-start"
@@ -567,7 +562,6 @@ function RailRepos({
             options={[
               { value: "hidden", label: "Hidden" },
               { value: "counts", label: "Counts" },
-              { value: "named", label: "Named" },
             ]}
           />
         </RailGroup>

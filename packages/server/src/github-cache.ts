@@ -9,6 +9,7 @@ export type GitHubGet = {
   token?: string | null;
   scope?: string;
   ttl: number;
+  fresh?: boolean;
   fetcher?: typeof fetch;
   keep?: (body: unknown, status: number) => boolean;
 };
@@ -45,6 +46,7 @@ type Raw = { status: number; text: string | null; cached: boolean; stale: boolea
 type Ask = {
   key: string;
   ttl: number;
+  fresh?: boolean;
   token?: string | null;
   label: string;
   resource: string;
@@ -175,7 +177,7 @@ async function settle(db: Db | null, ask: Ask): Promise<Raw> {
     cached: true,
     stale,
   });
-  if (kept && kept.until > at) return fromKept(false);
+  if (kept && !ask.fresh && kept.until > at) return fromKept(false);
   const left = standing(ask.token, ask.resource);
   if (left && left.remaining <= 0) return kept ? fromKept(true) : ask.failed;
   if (kept && left && isLow(left)) return fromKept(true);
@@ -241,15 +243,16 @@ function shaped<T>(raw: Raw): Cached<T> {
   };
 }
 
-/** A GET to GitHub's REST API, answered from Postgres while fresh, then revalidated with its ETag (a 304 is free) and, when GitHub is limited or failing, served stale. Give a `scope` whenever the token is a person's: the default, public, is shared by everyone. */
+/** A GET to GitHub's REST API, answered from Postgres while fresh, then revalidated with its ETag (a 304 is free) and, when GitHub is limited or failing, served stale; with `fresh` GitHub is asked even so. Give a `scope` whenever the token is a person's: the default, public, is shared by everyone. */
 export async function cachedGet<T = unknown>(db: Db | null, get: GitHubGet): Promise<Cached<T>> {
   const scope = get.scope ?? (db ? "public" : `token:${tokenId(get.token)}`);
   const key = sha256(`${scope}\n${get.url}`);
   const fetcher = get.fetcher ?? fetch;
-  const raw = await once(`${key}\n${tokenId(get.token)}`, () =>
+  const raw = await once(`${key}\n${tokenId(get.token)}\n${get.fresh ?? false}`, () =>
     settle(db, {
       key,
       ttl: get.ttl,
+      fresh: get.fresh,
       token: get.token,
       label: scope.split(":")[0] ?? scope,
       resource: resourceOf(get.url),
