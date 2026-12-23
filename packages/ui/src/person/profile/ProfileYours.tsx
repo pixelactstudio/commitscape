@@ -46,7 +46,7 @@ function Head({
   const proof = `/u/${identity.login}/work`;
   const card = `/u/${identity.login}/cards`;
   return (
-    <div className="flex flex-wrap items-center gap-5 px-6 pt-7 pb-6 max-sm:gap-4 max-sm:px-4 max-sm:pt-4 max-sm:pb-0">
+    <div className="flex flex-wrap items-center gap-5 px-6 pt-7 pb-6 max-sm:gap-4 max-sm:border-b-0 max-sm:px-4 max-sm:pt-4 max-sm:pb-0">
       <Avatar login={identity.login} name={name} size={72} className="max-sm:hidden" />
       <Avatar login={identity.login} name={name} size={64} className="sm:hidden" />
       <div className="flex min-w-0 flex-1 flex-col gap-1 max-sm:gap-0">

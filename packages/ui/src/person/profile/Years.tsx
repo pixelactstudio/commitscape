@@ -93,7 +93,18 @@ export function Years({
         </div>
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-5">
-        <Head level="lead" title={finding.title} note={finding.note} />
+        <Head
+          level="lead"
+          title={finding.title}
+          note={
+            <>
+              {finding.note}
+              <span className="max-sm:hidden">
+                {` The rows say which month: the fullest of each year is solid.${finding.thisYear}`}
+              </span>
+            </>
+          }
+        />
         <table className="w-full border-collapse text-left max-sm:hidden">
           <caption className="sr-only">Contributions by year and month</caption>
           <thead>
@@ -172,7 +183,7 @@ export function Years({
         </p>
       </div>
       <div className="-mx-4 flex flex-col gap-3 border-t border-line-default px-4 pt-4 sm:hidden">
-        <Head title="Which month" note="The fullest of each year is solid." />
+        <Head title="Which month" note={`The fullest of each year is solid.${finding.thisYear}`} />
         <ul className="m-0 flex list-none flex-col p-0">
           {(all ? years : years.slice(0, PHONE_YEARS)).map((y) => (
             <li key={y.year} className="flex h-12 items-center gap-4">

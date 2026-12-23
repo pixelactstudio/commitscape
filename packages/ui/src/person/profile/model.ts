@@ -62,10 +62,18 @@ export function yearsOf(calendar: Calendar): Year[] {
 export const ringYears = (years: readonly Year[]): RingYear[] =>
   [...years].reverse().map((y) => ({ year: y.year, total: y.total, days: y.days }));
 
-export function ringsFinding(years: readonly Year[]): { title: string; note: string } {
+export function ringsFinding(years: readonly Year[]): {
+  title: string;
+  note: string;
+  thisYear: string;
+} {
   const newest = years[0];
   if (!newest)
-    return { title: "No contributions yet", note: "A ring is a year of GitHub contributions." };
+    return {
+      title: "No contributions yet",
+      note: "A ring is a year of GitHub contributions.",
+      thisYear: "",
+    };
   const fullest = years.reduce((a, b) => (b.total > a.total ? b : a), newest);
   const span = years.length === 1 ? "One year so far" : `${capital(word(years.length))} years`;
   const title =
@@ -80,10 +88,7 @@ export function ringsFinding(years: readonly Year[]): { title: string; note: str
     best > 0
       ? ` This year it was ${monthWords(Date.UTC(2000, month, 1) / 1000)}, with ${times(best, "contribution")}.`
       : "";
-  return {
-    title,
-    note: `A ring is a year, wide where it was busy, the newest outside. The rows say which month: the fullest of each year is solid.${thisYear}`,
-  };
+  return { title, note: "A ring is a year, wide where it was busy, the newest outside.", thisYear };
 }
 
 /** What happened in each year: what was reached then, and when they joined GitHub, keyed by the year. */

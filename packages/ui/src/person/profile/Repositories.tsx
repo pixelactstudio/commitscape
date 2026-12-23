@@ -144,7 +144,12 @@ export function Repositories({
     <div id={id} className="flex flex-col gap-3">
       <Head
         title={repositoriesFinding(days)}
-        note={`${note}${days.source === "stored" ? " Only repositories read here are in it." : ""}`}
+        note={
+          <>
+            <span className="max-sm:hidden">{note}</span>
+            {days.source === "stored" && " Only repositories read here are in it."}
+          </>
+        }
         aside={
           self && all > 0 ? (
             <More href="/repositories" className="max-sm:hidden">
