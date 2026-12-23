@@ -19,7 +19,7 @@ export const listPagesQuery = (git: GitSource, ask: PullAsk, first?: PullList) =
     queryFn: ({ pageParam }) => git.pulls({ ...ask, page: pageParam }),
     initialPageParam: 1,
     getNextPageParam: (last) => (last.page < last.pages ? last.page + 1 : undefined),
-    ...(first ? { initialData: { pages: [first], pageParams: [1] } } : {}),
+    initialData: first ? { pages: [first], pageParams: [1] } : undefined,
     staleTime: 60_000,
     placeholderData: keepPreviousData,
     retry: 1,
