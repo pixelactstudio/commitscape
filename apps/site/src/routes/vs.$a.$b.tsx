@@ -308,7 +308,7 @@ function Actions({ a, b }: { a: string; b: string }) {
         origin={origin}
         title="Share this Versus"
         trigger={(open) => (
-          <Button icon={Image01} onClick={open}>
+          <Button icon={Image01} onClick={open} className="max-sm:[&_svg]:hidden">
             Make a Card
           </Button>
         )}

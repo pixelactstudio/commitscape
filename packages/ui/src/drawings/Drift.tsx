@@ -212,6 +212,10 @@ export function Drift(props: DriftProps) {
           y={layout.main.y + 14}
           className="type-body-14-medium"
           fill={token("text-inverse")}
+          stroke={token("data-amount-5")}
+          strokeWidth={6}
+          strokeLinejoin="round"
+          paintOrder="stroke"
         >
           {trunk}
         </text>
