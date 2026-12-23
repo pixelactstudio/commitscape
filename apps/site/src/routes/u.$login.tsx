@@ -244,7 +244,6 @@ function Person({ identity, self }: { identity: Identity; self: boolean }) {
         <Section
           fallback={<ProfileWaiting identity={identity} note="Reading them from GitHub." />}
           title="This Profile could not be read"
-          minHeight={360}
         >
           <Body identity={identity} self={self} copy={copy} />
         </Section>

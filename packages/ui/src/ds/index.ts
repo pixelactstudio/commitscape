@@ -17,6 +17,7 @@ export * from "./FeedRow";
 export * from "./Filter";
 export * from "./FilterMenu";
 export * from "./Finding";
+export * from "./GitHubMark";
 export * from "./GroupHeader";
 export * from "./IconButton";
 export * from "./Key";

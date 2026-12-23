@@ -1,10 +1,11 @@
 import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate, useRouteContext } from "@tanstack/react-router";
-import { Button as SheetButton, GitHubMark } from "@commitscape/ui/sheet";
 import {
   Button,
   Frame as FrameShell,
+  GitHubMark,
+  IconButton,
   Notice,
   PageBar,
   useNotify,
@@ -385,12 +386,12 @@ const github = (owner: string, repo: string) => `https://github.com/${owner}/${r
 
 function GitHubButton({ owner, repo }: { owner: string; repo: string }) {
   return (
-    <SheetButton
-      variant="ghost"
+    <IconButton
       icon={GitHubMark}
       label="Open on GitHub"
       href={github(owner, repo)}
-      external
+      target="_blank"
+      rel="noopener noreferrer"
     />
   );
 }

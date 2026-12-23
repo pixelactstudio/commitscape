@@ -104,7 +104,7 @@ function Cards() {
           }
         />
       ) : (
-        <Section fallback={<CardsLoading />} minHeight={420}>
+        <Section fallback={<CardsLoading />}>
           <Chosen login={lookup.identity.login} />
         </Section>
       )}
