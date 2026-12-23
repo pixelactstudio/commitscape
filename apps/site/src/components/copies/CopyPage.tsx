@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from "react";
-import { useNavigate, useRouterState } from "@tanstack/react-router";
+import { useNavigate, useRouteContext, useRouterState } from "@tanstack/react-router";
+import { Globe01, Link01, SwitchHorizontal01 } from "@untitledui/icons";
 import {
   COPY_WORDS,
   NO_COPY,
@@ -22,14 +23,14 @@ import {
   type Route as Where,
   type WorkspaceSlots,
 } from "@commitscape/ui";
+import { LinkClosed } from "@commitscape/ui/arriving";
 import { Sheet } from "@commitscape/ui/sheet";
-import { Notice } from "#/components/Notice";
-import { SharedHead } from "#/components/shared/SharedHead";
+import { Button, Frame, PageBar, useNotify, useSiteParts, type FrameNav } from "@commitscape/ui/ds";
 import { WorkDoc } from "#/components/you/WorkDoc";
 import { copyGit, copySource } from "#/lib/copies";
 import { useHydrated } from "#/lib/hydrated";
 
-const WHEN = new Intl.DateTimeFormat("en-GB", {
+const UTC = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "long",
   year: "numeric",
@@ -38,8 +39,26 @@ const WHEN = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 
+const DAY = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
 /** The day and minute a Copy was made, in words. */
-export const madeOn = (at: number): string => `${WHEN.format(new Date(at * 1000))} UTC`;
+export const madeOn = (at: number): string => `${UTC.format(new Date(at * 1000))} UTC`;
+
+/** When a Copy was made, in the reader's own time once the browser can say it. */
+function useMadeWords(at: number): string {
+  const hydrated = useHydrated();
+  if (!hydrated) return `Made ${madeOn(at)}`;
+  const then = new Date(at * 1000);
+  const time = then.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return then.toDateString() === new Date().toDateString()
+    ? `Made today, ${time}`
+    : `Made ${then.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}, ${time}`;
+}
 
 const takenWords = (n: number) =>
   n === 0
@@ -48,7 +67,7 @@ const takenWords = (n: number) =>
 
 /** What a link that opens nothing says, the same whatever became of it. */
 export function NoCopy() {
-  return <Notice eyebrow="A shared link" title="This link opens nothing" words={NO_COPY} />;
+  return <LinkClosed title="This link opens nothing" words={NO_COPY} />;
 }
 
 /** A Copy as anybody with its link sees it, by its kind. */
@@ -56,14 +75,73 @@ export function CopyPage({ copy }: { copy: Copy }) {
   if (copy.kind === "report" && copy.reports[0])
     return <CopiedReportPage copy={copy} report={copy.reports[0]} />;
   return (
-    <Sheet>
-      <SharedHead
-        eyebrow={`A shared ${COPY_WORDS[copy.kind]}`}
+    <CopyFrame copy={copy}>
+      <Sheet>
+        <Body copy={copy} />
+      </Sheet>
+    </CopyFrame>
+  );
+}
+
+function useCopyThisLink(): () => void {
+  const notify = useNotify();
+  return () =>
+    void Promise.resolve(
+      navigator.clipboard?.writeText(window.location.href) ?? Promise.reject(new Error()),
+    ).then(
+      () => notify({ text: "Link copied" }),
+      () => notify({ kind: "failed", text: "Could not copy here. Copy it from the address bar." }),
+    );
+}
+
+function reasonOf(copy: Copy): string | undefined {
+  switch (copy.kind) {
+    case "profile": {
+      const first = (copy.profile.identity.name ?? copy.profile.identity.login).split(" ")[0];
+      return `Put your own year beside ${first}’s, and see where you both work.`;
+    }
+    case "versus":
+      return "Put your own year beside one of theirs.";
+    case "org":
+      return `See yourself in ${copy.title}: your commits in blue, and what waits for you.`;
+    default:
+      return undefined;
+  }
+}
+
+function CopyFrame({ copy, children }: { copy: Copy; children: ReactNode }) {
+  const site = useSiteParts();
+  const copyLink = useCopyThisLink();
+  const reason = reasonOf(copy);
+  const nav: FrameNav = {
+    ...site,
+    groups: site.visitor ? [] : site.others,
+    others: [],
+    visitor: site.visitor && { ...site.visitor, ...(reason ? { reason } : {}) },
+    place: copy.title,
+    page: COPY_WORDS[copy.kind],
+  };
+  return (
+    <Frame nav={nav}>
+      <PageBar
         title={copy.title}
-        words={`As it was on ${madeOn(copy.at)}. Nothing in it is brought up to date.${takenWords(copy.takenOut)}`}
+        actions={
+          <Button icon={Link01} onClick={copyLink}>
+            Copy link
+          </Button>
+        }
       />
-      <Body copy={copy} />
-    </Sheet>
+      <div className="flex w-full max-w-sheet flex-col">
+        {children}
+        <p className="flex items-center justify-center gap-2 px-6 py-5 type-body-14 text-tertiary">
+          <Globe01 size={16} aria-hidden className="shrink-0" />
+          <span>
+            Public work only, as it was on {DAY.format(new Date(copy.at * 1000))}.
+            {takenWords(copy.takenOut)}
+          </span>
+        </p>
+      </div>
+    </Frame>
   );
 }
 
@@ -113,6 +191,9 @@ function CopiedCompare({ copy }: { copy: Extract<Copy, { kind: "compare" }> }) {
 function CopiedReportPage({ copy, report }: { copy: Copy; report: CopiedReport }) {
   const hydrated = useHydrated();
   const navigate = useNavigate();
+  const copyLink = useCopyThisLink();
+  const { user } = useRouteContext({ from: "__root__" });
+  const made = useMadeWords(copy.at);
   const search = useRouterState({ select: (s) => s.location.search });
   const asked = toRoute(search as Record<string, unknown>);
   const { id, path } = copy;
@@ -133,8 +214,22 @@ function CopiedReportPage({ copy, report }: { copy: Copy; report: CopiedReport }
     visibility: "Copy",
     stars: report.facts?.stars ?? null,
     about: report.facts?.description ?? null,
-    build: { state: "built", title: `Made ${madeOn(copy.at)}` },
+    viewer: user?.login ?? null,
     head: report.head,
+    build: { state: "built", title: made },
+    actions: (
+      <>
+        <Button
+          icon={SwitchHorizontal01}
+          href={`/compare?repos=${encodeURIComponent(`${report.owner}/${report.name}`)}`}
+        >
+          Compare
+        </Button>
+        <Button icon={Link01} onClick={copyLink}>
+          Copy link
+        </Button>
+      </>
+    ),
     link: (r) => `${path}${queryOf(r)}`,
   };
   const Opening = SCREEN_SKELETONS[asked.screen];

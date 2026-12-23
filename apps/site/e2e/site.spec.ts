@@ -117,9 +117,13 @@ test("the repository's page carries its social preview, and the card is served",
 test("each way a lookup can fail says so plainly", async ({ page, context }) => {
   test.setTimeout(180_000);
   await page.goto("/gh/nobody/nothing");
-  await expect(page.getByText("GitHub has no public repository of that name.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "There is no repository here that you can see" }),
+  ).toBeVisible();
   await page.goto("/gh/acme/secret");
-  await expect(page.getByText("GitHub has no public repository of that name.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "There is no repository here that you can see" }),
+  ).toBeVisible();
   await signInAs(context, "alice");
   await page.goto("/gh/acme/huge");
   await expect(
@@ -153,6 +157,26 @@ test("the API answers in plain words", async ({ request }) => {
   expect(await list.json()).toMatchObject({ total: 21, all: 21, next: null });
   expect(list.headers()["cache-control"]).toBe("private, max-age=300");
   expect((await request.get("/api/health")).status()).toBe(200);
+});
+
+test("/welcome asks what Home follows, and Later goes on to it", async ({ page, context }) => {
+  await signInAs(context, "alice");
+  await page.goto("/welcome");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("What should Home follow?");
+  await page.getByRole("button", { name: "Later" }).first().click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test("/monday says what waits and what last week held, and gives its feed", async ({
+  page,
+  context,
+}) => {
+  await signInAs(context, "alice");
+  await page.goto("/monday");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/waits? for you$/);
+  await expect(page.getByRole("heading", { name: "Last week in your repositories" })).toBeVisible();
+  await page.getByRole("button", { name: "Get it as a feed" }).click();
+  await expect(page.getByText(/\/api\/feeds\/-\/monday\?/)).toBeVisible();
 });
 
 test("/privacy says what is kept", async ({ page }) => {
@@ -211,7 +235,13 @@ test("a Shared Report opens from the link commitscape share printed, and its key
   );
   await page.goto(link);
   await expect(commits(page)).toHaveText("21 commits", { timeout: 20_000 });
-  await expect(page.getByText(/expires in (1 h 5\d|2 h 0) min/).first()).toBeAttached();
+  const notice = page.getByText(/Whoever has the address can read it, until \d\d:\d\d/).first();
+  const [, hours, minutes] = /until (\d\d):(\d\d)/.exec(await notice.innerText()) ?? [];
+  const now = new Date();
+  const left =
+    (Number(hours) * 60 + Number(minutes) - now.getHours() * 60 - now.getMinutes() + 1440) % 1440;
+  expect(left).toBeGreaterThan(110);
+  expect(left).toBeLessThanOrEqual(120);
   expect(page.url()).not.toContain("#");
   expect(seen.length).toBeGreaterThan(3);
   for (const request of seen) expect(request).not.toContain(key);
@@ -246,7 +276,7 @@ test("the page's Delete button, and share --delete, take a Shared Report down", 
   const link = share("--yes", join(root, "fixtures/ownership"));
   await page.goto(link);
   await expect(commits(page)).toHaveText("21 commits", { timeout: 20_000 });
-  await page.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "Delete it now" }).click();
   await expect(page.getByRole("heading", { name: "Deleted", level: 1 })).toBeVisible();
   await expect(page.getByText("This link no longer opens anything.")).toBeVisible();
   expect(

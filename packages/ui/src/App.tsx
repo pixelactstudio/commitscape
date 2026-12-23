@@ -19,7 +19,7 @@ import { useQuery } from "@tanstack/react-query";
 import { OVERVIEW_TOP, type Overview } from "@commitscape/data";
 import type { Icon } from "./ds/Button";
 import { Frame } from "./ds/frame/Frame";
-import type { FrameNav, ReadModel } from "./ds/frame/model";
+import type { FrameNav, ReadModel, Visitor } from "./ds/frame/model";
 import { PageBar } from "./ds/frame/PageBar";
 import { PageBarContext } from "./pageBar";
 import { useSiteParts } from "./ds/frame/site";
@@ -100,6 +100,7 @@ export type WorkspaceSlots = {
   hero?: ReactNode;
   about?: string | null;
   viewer?: string | null;
+  visitor?: Partial<Visitor>;
   link: (route: Route) => string;
   counts?: Partial<Record<Screen, { n: number; noun: string }>>;
 };
@@ -271,6 +272,7 @@ function Shell({
                 : {})}
             >
               {route.screen === "overview" && slots.hero}
+              {notice}
               <div
                 className={
                   wide
@@ -278,7 +280,6 @@ function Shell({
                     : "px-4 empty:hidden sm:px-sheet-pad"
                 }
               >
-                {notice}
                 <FocusBar route={route} go={go} />
                 {help && (
                   <Help
@@ -433,7 +434,7 @@ export function Workspace({
   route: Pick<Route, "screen"> & Partial<Route>;
   screens: readonly Screen[];
   windowControl?: ReactNode;
-  weeks?: readonly number[];
+  weeks?: readonly number[] | null;
   onSearch?: () => void;
   help?: boolean;
   wide?: boolean;
@@ -476,14 +477,14 @@ export function Workspace({
       kind: "repository",
       owner: slots.owner,
       name: slots.name,
-      weeks: weeks ?? [],
+      weeks: weeks === undefined ? [] : weeks,
       choices: site.choices.map((c) => ({ ...c, current: c.id === full.toLowerCase() })),
       add: site.add,
       all: site.all,
       onUnpin: site.onUnpin,
     },
     account: site.account,
-    visitor: site.visitor && { ...site.visitor, repository: slots.name },
+    visitor: site.visitor && { ...site.visitor, repository: slots.name, ...slots.visitor },
     read: readOf(slots.build, slots.head),
     extra: site.extra,
     place: full,

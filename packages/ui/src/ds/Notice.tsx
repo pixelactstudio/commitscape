@@ -31,16 +31,20 @@ const LOOK: Record<NoticeKind, { mark: Icon; tone: string }> = {
   renamed: { mark: CornerDownRight, tone: "text-tertiary" },
 };
 
+export type NoticeAction = { label: string; onClick?: () => void; href?: string };
+
 /** One line across a page about the state of what it shows. */
 export function Notice({
   kind,
   children,
   action,
+  wrap = false,
   className,
 }: {
   kind: NoticeKind;
   children: ReactNode;
-  action?: { label: string; onClick?: () => void; href?: string };
+  action?: NoticeAction | NoticeAction[] | undefined;
+  wrap?: boolean;
   className?: string;
 }) {
   const look = LOOK[kind];
@@ -54,19 +58,22 @@ export function Notice({
       )}
     >
       <Mark size={16} className={cx("shrink-0", look.tone)} aria-hidden />
-      <p className="min-w-0 flex-1 type-body-14 text-primary sm:truncate">{children}</p>
-      {action && (
+      <p className={cx("min-w-0 flex-1 type-body-14 text-primary", !wrap && "sm:truncate")}>
+        {children}
+      </p>
+      {[action ?? []].flat().map((a) => (
         <Pressable
-          href={action.href}
-          onClick={action.onClick}
+          key={a.label}
+          href={a.href}
+          onClick={a.onClick}
           className={cx(
             "shrink-0 cursor-pointer rounded-sm type-body-14 text-primary hov:underline",
             ringInside,
           )}
         >
-          {action.label}
+          {a.label}
         </Pressable>
-      )}
+      ))}
     </div>
   );
 }

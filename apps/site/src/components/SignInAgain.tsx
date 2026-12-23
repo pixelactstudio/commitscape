@@ -1,7 +1,6 @@
-import { Button } from "@astryxdesign/core/Button";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { KeyRound } from "lucide-react";
+import { Notice } from "@commitscape/ui/ds";
 import { signIn } from "#/lib/auth-client";
 import { TOKEN_LOST_KEY } from "#/lib/token-lost";
 
@@ -31,22 +30,17 @@ export function SignInAgain() {
       globalThis.location.assign(`/sign-in?${new URLSearchParams({ next, error: "expired" })}`);
   };
   return (
-    <div
-      role="alert"
-      className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-2 bg-presence-quiet-bg px-4 py-2 text-presence-quiet-ink sm:px-sheet-pad"
+    <Notice
+      kind="failed"
+      wrap
+      action={{
+        label: busy ? "Opening GitHub…" : "Sign in again",
+        onClick: () => {
+          if (!busy) void again();
+        },
+      }}
     >
-      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5">
-        <KeyRound size={16} aria-hidden className="shrink-0" />
-        <span className="t-body-m">GitHub no longer accepts your sign-in.</span>{" "}
-        <span className="t-body">Sign in again to read GitHub with your account.</span>
-      </span>
-      <Button
-        label={busy ? "Opening GitHub…" : "Sign in again"}
-        variant="primary"
-        size="sm"
-        isDisabled={busy}
-        onClick={() => void again()}
-      />
-    </div>
+      GitHub no longer accepts your sign-in. Sign in again to read GitHub with your account.
+    </Notice>
   );
 }
