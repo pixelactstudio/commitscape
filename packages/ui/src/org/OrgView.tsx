@@ -63,7 +63,8 @@ function Amounts({ groups }: { groups: Grouped }) {
   const parts = [
     {
       n: groups.nobody.length,
-      words: groups.nobody.length === 1 ? "with nobody. It lies flat" : "with nobody. They lie flat",
+      words:
+        groups.nobody.length === 1 ? "with nobody. It lies flat" : "with nobody. They lie flat",
       short: "with nobody, flat",
       bar: "bg-status-act h-1.5",
       square: "bg-status-act",
@@ -143,7 +144,13 @@ function Island({
   return (
     <>
       <div className="max-sm:hidden">
-        <Estate projects={projects} height={tall(220, 540)} width={1150} label={label} onSelect={open} />
+        <Estate
+          projects={projects}
+          height={tall(220, 540)}
+          width={1150}
+          label={label}
+          onSelect={open}
+        />
       </div>
       <div className="sm:hidden">
         <Estate
