@@ -1,5 +1,5 @@
 {
-  "id": "2f654ce3-f3e3-4c3e-afaf-2bab6089df1f",
+  "id": "49bfcf73-8115-48e9-aec1-cec5c21ac271",
   "prevId": "47798473-dc51-4cca-b968-3259e8e7e878",
   "version": "7",
   "dialect": "postgresql",
@@ -658,6 +658,12 @@
           "type": "bigint",
           "primaryKey": false,
           "notNull": false
+        },
+        "asked_at": {
+          "name": "asked_at",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -1085,12 +1091,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "body": {
-          "name": "body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {},
@@ -2794,12 +2794,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "checks_seconds": {
-          "name": "checks_seconds",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "asked": {
           "name": "asked",
           "type": "jsonb",
@@ -3333,13 +3327,6 @@
         },
         "squashed": {
           "name": "squashed",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "rebased": {
-          "name": "rebased",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,

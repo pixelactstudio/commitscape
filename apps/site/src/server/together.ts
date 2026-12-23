@@ -82,7 +82,7 @@ export async function togetherOf(
               and ((c.flags & 8) = 8 or not exists (select 1 from ${indexCommits} m where m.si = c.si and (m.flags & 8) = 8))
               and cardinality(c.files) <= (s.options->>'max_changeset_size')::int
             cross join lateral unnest(c.files) as u(file)
-            where r.id = ${top.id}
+            where r.id = ${top.id} and r.private = false
             group by u.file
           ) f`),
       )

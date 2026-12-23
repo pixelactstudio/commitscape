@@ -13,7 +13,7 @@ export type Feature = {
 export const FEATURES = {
   pageviews: {
     label: "Pages opened",
-    says: "Which pages are opened and from where: the site or campaign that linked to us, the browser, the operating system and the kind of device.",
+    says: "Which kinds of page are opened, never whose or which repository’s, and from where: the site or campaign that linked to us, the browser, the operating system and the kind of device.",
     events: ["$pageview"],
   },
   pageleaves: {
@@ -36,8 +36,8 @@ export const FEATURES = {
   },
   autocapture: {
     label: "Clicks",
-    says: "What is clicked, copied and sent from a form, never what is typed.",
-    events: ["$autocapture", "$copy_autocapture"],
+    says: "Where on a page something is clicked or a form is sent, never the words on it or what is typed.",
+    events: ["$autocapture"],
     cookies: true,
   },
   rageclicks: {
@@ -60,17 +60,12 @@ export const FEATURES = {
   },
   replay: {
     label: "Session recordings",
-    says: "Recordings of how the Site is used: the pages as you saw them, moving, clicking and scrolling. What you type and every line of source code are hidden.",
-    cookies: true,
-  },
-  replayConsole: {
-    label: "Browser messages",
-    says: "The browser console's messages during a recording.",
+    says: "Recordings of how the Site is used: the shape of the pages, moving, clicking and scrolling. Every word on the Site’s pages, every address and picture, and what you type are hidden.",
     cookies: true,
   },
   replayNetwork: {
     label: "Requests",
-    says: "During a recording, which requests a page made, how long each took and how it ended; never their contents, cookies or sign-in.",
+    says: "During a recording, which kinds of request a page made, how long each took and how it ended; never whose or which repository’s, their contents, cookies or sign-in.",
     cookies: true,
   },
   replayCanvas: {
@@ -162,7 +157,7 @@ export const SIGNALLED: Level = "basic";
 
 export const CONSENT_COOKIE = "commitscape.analytics";
 
-/** Text on the page that is hidden in session recordings: source code, diffs and anything marked private. */
+/** Text that is hidden in session recordings of the landing page, which shows a public example: source code and anything marked private. The Site hides every word. */
 export const MASKED_TEXT = ".code-lines, pre, code, [data-private]";
 
 const fallback = (): Region =>
@@ -203,13 +198,13 @@ const OWNER = new Map<string, FeatureId>(
   ),
 );
 
-/** Whether an event the browser is about to send is allowed: PostHog's own by the feature that makes it, the Site's by Moments, and any other of PostHog's only at full. Exceptions never: Sentry has them. */
+/** Whether an event the browser is about to send is allowed: PostHog's own by the feature that makes it, the Site's by Moments, and any other of PostHog's only at full. Exceptions never: Sentry has them; nor what is copied. */
 export function eventAllowed(
   event: string,
   features: ReadonlySet<FeatureId>,
   level: Level,
 ): boolean {
-  if (event === "$exception") return false;
+  if (event === "$exception" || event === "$copy_autocapture") return false;
   const owner = OWNER.get(event);
   if (owner) return features.has(owner);
   if (!event.startsWith("$")) return features.has("moments");

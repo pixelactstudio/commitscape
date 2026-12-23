@@ -1,10 +1,13 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vite-plus/test";
-import { schema, seedIndex, type Db } from "@commitscape/server";
+import type { NeedItem } from "@commitscape/data";
+import { noteClosed, now, schema, seedIndex, type Db } from "@commitscape/server";
 import { testDb } from "#/test/deps";
 import { chooseRepositories, repositoriesOf } from "./dashboard";
 import {
   followedOf,
+  keepNeeds,
+  keptNeeds,
   latelyIn,
   markNeed,
   marksOf,
@@ -39,6 +42,7 @@ const installed = (...names: [string, boolean][]): Mine => ({
       account: "acme",
       org: true,
       repositories: names.map(([name, isPrivate]) => ({
+        githubId: null,
         name,
         private: isPrivate,
         description: null,
@@ -330,4 +334,53 @@ test("what happened since then comes only from the repositories asked for, newes
     () => new Promise(() => undefined),
   ])
     expect((await withCommits(lately, "ada", answer, 20)).events).toEqual(lately.events);
+});
+
+describe("the last list of what waits", () => {
+  const waits = (name: string, isPrivate?: boolean): NeedItem => ({
+    kind: "review",
+    key: `review:${name}#1`,
+    repo: name,
+    ...(isPrivate === undefined ? {} : { private: isPrivate }),
+    number: 1,
+    title: `Title in ${name}`,
+    url: "u",
+    who: "bo",
+    at: 5,
+    files: null,
+    additions: null,
+    deletions: null,
+    checks: null,
+    approvers: [],
+  });
+  const shown = async (db: Db, mine: Mine) =>
+    (await keptNeeds(db, "u1", await repositoriesOf(db, mine, "u1")))?.items.map((i) => i.repo);
+
+  test("holds a private repository only while GitHub lists it for them, and one nobody said was public never", async () => {
+    const db = await seeded();
+    const list = [waits("Acme/Secret", true), waits("acme/rocket", false), waits("else/where")];
+    await keepNeeds(db, "u1", list, now());
+    expect(await shown(db, installed(["acme/secret", true]))).toEqual([
+      "Acme/Secret",
+      "acme/rocket",
+    ]);
+    expect(await shown(db, installed())).toEqual(["acme/rocket"]);
+  });
+
+  test("loses a public repository that closed since it was read, known to the Site or not", async () => {
+    const db = await seeded();
+    const list = [
+      waits("acme/rocket", false),
+      waits("else/where", false),
+      waits("other/one", false),
+    ];
+    await keepNeeds(db, "u1", list, now() - 10);
+    await db
+      .update(repositories)
+      .set({ isPrivate: true, status: "private" })
+      .where(eq(repositories.id, "acme/rocket"));
+    await noteClosed(db, [{ name: "else/where" }]);
+    expect(await shown(db, installed())).toEqual(["other/one"]);
+    expect(await shown(db, installed(["acme/rocket", true]))).toEqual(["acme/rocket", "other/one"]);
+  });
 });

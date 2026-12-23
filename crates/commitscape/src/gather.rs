@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use clap::Args;
 use commitscape_core::Oid;
 use commitscape_forge::manifests::{self, Ecosystem};
-use commitscape_forge::registry::Registries;
+use commitscape_forge::registry::{Registries, RegistryError};
 use commitscape_forge::signals::Listed;
 use commitscape_forge::{depfacts, osv};
 use commitscape_forge::{GitHub, GitHubClient, Remote};
@@ -305,9 +305,17 @@ pub fn dependencies(
         }
     }
     let mut registry: BTreeMap<(String, String), Registered> = BTreeMap::new();
+    let mut unanswered: BTreeSet<(String, String)> = BTreeSet::new();
     if let Some(registries) = registries {
         for ((eco, name, _), found) in asked.iter().zip(registries.packages(&asked)) {
-            let Ok(p) = found else { continue };
+            let p = match found {
+                Ok(p) => p,
+                Err(RegistryError::NotFound(_)) => continue,
+                Err(_) => {
+                    unanswered.insert(named(*eco, name));
+                    continue;
+                }
+            };
             if let Some(r) = &p.repo {
                 remotes.insert(depfacts::slug(r), r.clone());
             }
@@ -337,16 +345,18 @@ pub fn dependencies(
             }
         },
     };
-    let (word, histories, asked_github) = match github {
+    let (word, histories, unread, asked_github) = match github {
         Err(why) => (
             DepsGitHub::NotAsked,
             BTreeMap::new(),
+            BTreeSet::new(),
             GitHubAsked::NotAsked(why),
         ),
         Ok(client) => {
+            let slugs: BTreeSet<String> = remotes.keys().cloned().collect();
             let list: Vec<Remote> = remotes.into_values().collect();
             match depfacts::fetch(client, &list, now) {
-                Ok(facts) => (
+                Ok((facts, unread)) => (
                     DepsGitHub::Read,
                     facts
                         .into_iter()
@@ -364,11 +374,13 @@ pub fn dependencies(
                             )
                         })
                         .collect(),
+                    unread,
                     GitHubAsked::Read,
                 ),
                 Err(e) => (
                     DepsGitHub::Failed,
                     BTreeMap::new(),
+                    slugs,
                     GitHubAsked::Failed(e.to_string()),
                 ),
             }
@@ -377,8 +389,10 @@ pub fn dependencies(
     let facts = Facts {
         resolved,
         registry,
+        unanswered,
         github: word,
         repos: histories,
+        unread,
         osv: osv_word,
         vulns,
         changes,

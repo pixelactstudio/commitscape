@@ -266,15 +266,22 @@ export function lead(
   const registries = joined([...counted].sort((a, b) => b[1] - a[1]).map(([name]) => name));
   const when =
     deps.read_at >= anchor - 60 ? "when this Report was made" : ago(anchor, deps.read_at);
-  const unchecked = deps.osv === "read" ? "" : " Known vulnerabilities were not checked.";
+  const silent = deps.summary.unanswered;
+  const unheard = silent > 0;
+  const unchecked = [
+    deps.osv === "read" ? "" : " Known vulnerabilities were not checked.",
+    unheard
+      ? ` ${packagesWord(silent)} got no answer from ${silent === 1 ? "its registry" : "their registries"} or GitHub, so more may need you.`
+      : "",
+  ].join("");
   const from = `From ${files}, set against ${registries} ${when}.${unchecked}`;
   const brief = `Set against ${registries} ${when}.${unchecked}`;
   if (t.total > CROWDED)
     return {
       title: t.act
         ? `${grouped(t.act)} of ${grouped(t.total)} packages need you now`
-        : `None of ${grouped(t.total)} packages needs you now`,
-      note: `${grouped(t.plan)} more need a plan. ${grouped(t.latest)} are on their latest version.`,
+        : `None of ${grouped(t.total)} packages ${unheard ? "is known to need" : "needs"} you now`,
+      note: `${grouped(t.plan)} more need a plan. ${grouped(t.latest)} are on their latest version.${unchecked}`,
     };
   const need = needing(deps.packages);
   if (need === 0 && t.latest === t.total)
@@ -292,8 +299,8 @@ export function lead(
     return {
       title:
         t.total === 1
-          ? "Your one package does not need you"
-          : `None of your ${grouped(t.total)} packages needs you`,
+          ? `Your one package ${unheard ? "is not known to" : "does not"} need you`
+          : `None of your ${grouped(t.total)} packages ${unheard ? "is known to need" : "needs"} you`,
       note: from,
       brief,
     };

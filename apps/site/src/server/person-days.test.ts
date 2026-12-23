@@ -238,6 +238,15 @@ describe("a year of a person's days", () => {
     expect((await personDaysOf(deps, as("cy"), "ada", AT)).repositories).toEqual([]);
   });
 
+  test("leaves out a repository the Site never read that closed since", async () => {
+    const db = await testDb();
+    const gh = github([{ repo: "acme/dust", days: [[TODAY, 4]] }]);
+    const deps = { db, github: gh.github };
+    expect((await personDaysOf(deps, as("cy"), "ada", AT)).repositories).toHaveLength(1);
+    await db.insert(schema.closings).values({ key: "name:acme/dust", at: AT + 1 });
+    expect((await personDaysOf(deps, as("cy"), "ada", AT)).repositories).toEqual([]);
+  });
+
   test("comes from what is stored when nobody is signed in or GitHub does not answer", async () => {
     const db = await testDb();
     await repository(db, "rocket");

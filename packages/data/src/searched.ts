@@ -48,5 +48,6 @@ export type Searched = {
   q: string;
   repositories: number;
   groups: SearchGroup[];
+  late: SearchKind[];
   close: string | null;
 };
