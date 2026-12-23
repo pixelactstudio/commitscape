@@ -95,11 +95,13 @@ function Owners({ owners, span }: { owners: NonNullable<StoryProps["owners"]>; s
       }
     >
       {rows.length === 0 ? (
-        <p className="type-small-13 text-tertiary">
-          {owners.big.window
-            ? `Only ${BIG_COMMITS} touched it ${span}.`
-            : `Nobody committed to it ${span}.`}
-        </p>
+        !owners.main && owners.big.ever && owners.big.window ? null : (
+          <p className="type-small-13 text-tertiary">
+            {owners.big.window
+              ? `Only ${BIG_COMMITS} touched it ${span}.`
+              : `Nobody committed to it ${span}.`}
+          </p>
+        )
       ) : (
         <ul className="flex flex-col gap-2">
           {rows.map((o) => (
