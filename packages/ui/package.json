@@ -43,7 +43,6 @@
     "@fontsource/ibm-plex-mono": "5.3.2",
     "@fontsource/ibm-plex-sans": "5.3.1",
     "@fontsource/ibm-plex-sans-condensed": "5.3.1",
-    "@react-three/fiber": "9.8.2",
     "@stylexjs/stylex": "catalog:",
     "@tanstack/react-virtual": "3.14.32",
     "@ui-sdk/core": "0.1.0-beta.24",
