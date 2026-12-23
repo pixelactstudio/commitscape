@@ -15,6 +15,7 @@ export * from "./Dialog";
 export * from "./Fact";
 export * from "./FeedRow";
 export * from "./Filter";
+export * from "./FilterMenu";
 export * from "./Finding";
 export * from "./GroupHeader";
 export * from "./IconButton";

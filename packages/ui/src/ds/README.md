@@ -38,7 +38,7 @@ A Report's page does not write `Frame` itself: `Workspace` (in `App.tsx`) builds
 | `Button`, `IconButton` | Primary (one a page), secondary, tertiary, harm; a link when given `href` |
 | `Switch`, `Checkbox`, `Option`, `PhoneOption` | On or off, picked or not, one of a few with its reason |
 | `SearchField`, `TextField`, `AddressField`, `PhoneField` | Typing |
-| `Filter`, `Choice`, `PhoneChoice`, `PersonChip` | Narrowing and switching views |
+| `Filter`, `FilterMenu`, `Choice`, `PhoneChoice`, `PersonChip` | Narrowing and switching views |
 | `ViewTab`, `PhoneTab`, `Crumb` | Views of a page and the way back |
 | `SidebarItem`, `RailPlace`, `PhonePlace`, `Switcher`, `PhoneBar` | Navigation |
 | `WindowButton`, `WindowMenu` | Choosing the Window |
