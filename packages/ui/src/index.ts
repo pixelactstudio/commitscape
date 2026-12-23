@@ -1,111 +1,27 @@
-export {
-  default as App,
-  ScreenColumn,
-  Workspace,
-  type BuildState,
-  type WorkspaceSlots,
-} from "./App";
+export { default as App, ScreenColumn, Workspace, type BuildState, type WorkspaceSlots } from "./App";
 export { Logo } from "./ds/Logo";
-export {
-  dataQuery,
-  sectionOf,
-  SourceContext,
-  useData,
-  useSection,
-  useSource,
-  type Section,
-} from "./data";
+export { dataQuery, SourceContext } from "./data";
 export { searcher } from "./searcher";
-export { HomeView, type HomeViewProps } from "./screens/home/View";
+export { HomeView } from "./screens/home/View";
 export * as to from "./to";
 export { warmCommits } from "./commits/queries";
-export {
-  GROUPS,
-  paramsOf,
-  primaryRequest,
-  queryOf,
-  SCREEN_LIST,
-  SCREENS,
-  screenRoute,
-  screensOf,
-  TITLES,
-  toRoute,
-  toSearch,
-  UNWINDOWED,
-  type Go,
-  type Route,
-  type Screen,
-  type Search,
-} from "./route";
-export {
-  commitscapeTheme,
-  MODE_COOKIE,
-  MODES,
-  ModeContext,
-  modeOf,
-  themeCss,
-  useMode,
-  type Mode,
-} from "./theme";
-export { SCREEN_SKELETONS, SCREEN_VIEWS, type ScreenView } from "./screens/registry";
-export { compact, date, day, duration, grouped, many, share } from "./format";
-export {
-  addressOf,
-  CARD_DESIGN,
-  CARD_SIZE,
-  cardAt,
-  CARDS,
-  isDrawn,
-  NARROW_SIZE,
-  PREVIEW_SIZE,
-  sizeOf,
-  STRIP_SIZE,
-  type CardShape,
-  type CardSubject,
-  type DrawnKind,
-} from "./cards/kinds";
-export {
-  BADGE_HEIGHT,
-  BADGE_TITLES,
-  badgeOf,
-  badgeSvg,
-  badgeWidth,
-  isBadge,
-  notBuilt,
-  REPO_BADGES,
-  type BadgeKind,
-} from "./cards/badge";
-export {
-  DEFAULT_OPTIONS,
-  optionsKey,
-  optionsQuery,
-  parseOptions,
-  type CardOptions,
-} from "./cards/options";
-export { CARD_COLOURS, paletteOf, type CardColour, type CardTheme } from "./cards/palette";
-export {
-  CardsLoading,
-  CardsMessage,
-  CardsView,
-  type CardChoices,
-  type CardEntry,
-  type CardForm,
-} from "./cards/CardsView";
-export { GitContext, gitKeyOf, type GitSource } from "./git/source";
-export { pullAskOf, PULLS_A_PAGE, pullStatsAskOf, pullTableAskOf } from "./git/ask";
+export { paramsOf, primaryRequest, queryOf, screensOf, TITLES, toRoute, toSearch, type Go, type Route } from "./route";
+export { commitscapeTheme, MODE_COOKIE, ModeContext, themeCss, type Mode } from "./theme";
+export { SCREEN_SKELETONS } from "./screens/registry";
+export { date, grouped, many } from "./format";
+export { addressOf, CARD_DESIGN, cardAt, CARDS, sizeOf, type CardShape, type CardSubject, type DrawnKind } from "./cards/kinds";
+export { BADGE_TITLES, badgeOf, badgeSvg, isBadge, notBuilt, REPO_BADGES, type BadgeKind } from "./cards/badge";
+export { DEFAULT_OPTIONS, optionsKey, optionsQuery, parseOptions, type CardOptions } from "./cards/options";
+export { CARD_COLOURS, type CardColour, type CardTheme } from "./cards/palette";
+export { CardsLoading, CardsMessage, CardsView, type CardChoices, type CardEntry, type CardForm } from "./cards/CardsView";
+export { gitKeyOf, type GitSource } from "./git/source";
+export { PULLS_A_PAGE, pullStatsAskOf, pullTableAskOf } from "./git/ask";
 export { GIT_SCREENS } from "./route";
-export { codeLink, codePath } from "./code/address";
 export { readText } from "./code/data";
 export { plainMarkdown } from "./code/markdown";
-export { highlight, slotClass, syntaxSheet, type Marked } from "./git/highlight";
-export {
-  CompareLoading,
-  CompareStart,
-  CompareView,
-  type CompareViewProps,
-} from "./compare/CompareView";
+export { CompareLoading, CompareStart, CompareView } from "./compare/CompareView";
 export { sideOfReport, sidesOf } from "./compare/model";
-export { ReportHrefContext, type ReportHref, type UseReportHref } from "./reportHref";
-export { OrgLoading, OrgView, type OrgViewProps } from "./org/OrgView";
-export { orgOfBundle, orgOfProjects, type OrgData, type OrgProject } from "./org/model";
+export type { ReportHref } from "./reportHref";
+export { OrgLoading, OrgView } from "./org/OrgView";
+export { orgOfBundle, orgOfProjects, type OrgProject } from "./org/model";
 export { copyText } from "./clipboard";
