@@ -61,7 +61,7 @@ export type RepositoriesViewProps = RepositoryActs & {
 };
 
 const GRID =
-  "grid grid-cols-[236px_minmax(0,420px)_64px_64px_110px_minmax(0,1fr)] items-center gap-x-4 px-6 @max-4xl:grid-cols-[minmax(0,200px)_minmax(0,1fr)_64px_minmax(0,auto)]";
+  "grid grid-cols-[236px_minmax(0,420px)_64px_64px_110px_minmax(0,1fr)] items-center gap-x-4 px-6 @max-4xl:grid-cols-[minmax(0,200px)_minmax(0,1fr)_64px_160px]";
 const NARROW_OUT = "@max-4xl:hidden";
 
 const pageOf = (r: MyRepository) => `/gh/${r.owner}/${r.name}`;
@@ -271,7 +271,8 @@ export function RepositoriesView(props: RepositoriesViewProps) {
             >
               <span>{head}</span>
               <span className="truncate">
-                12 months of commits, yours in blue. Every hill to its own height
+                12 months of commits, yours in blue.
+                <span className={NARROW_OUT}> Every hill to its own height</span>
               </span>
               <span className="text-right">Commits</span>
               <span className={cx("text-right", NARROW_OUT)}>Yours</span>
