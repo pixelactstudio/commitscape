@@ -1,0 +1,4 @@
+{
+  "extends": "@commitscape/typescript-config/node.json",
+  "include": ["shoot.ts"]
+}

@@ -3,5 +3,6 @@
   "compilerOptions": {
     "resolveJsonModule": true
   },
-  "include": ["src"]
+  "include": ["src", "gallery"],
+  "exclude": ["gallery/shoot.ts", "gallery/dist", "gallery/shots"]
 }

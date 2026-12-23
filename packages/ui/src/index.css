@@ -1,6 +1,7 @@
 @import "@astryxdesign/core/reset.css";
 @import "@astryxdesign/core/astryx.css";
 @import "./design/tokens.css";
+@import "./design/fonts.css";
 
 [data-frame] {
   --frame-inset: max(var(--gutter), calc((100% - var(--frame)) / 2 + var(--gutter)));
