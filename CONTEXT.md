@@ -70,7 +70,7 @@ Time since the last commit touching a file, reported in buckets. Unlike Churn, i
 _Avoid_: age, freshness, last modified.
 
 **Code Age**:
-The distribution of surviving code by when it was introduced. An answer says how it was measured (`by`): by lines, each line at HEAD counting for the year of the commit that last wrote it, which the Builder counts after a Build with who owns each line; or by files, each file's lines counting for the year (in the Overview, the quarter) the file first appeared, which a Pack can tell by itself and which stands until the lines are counted. Told for the whole repository and for each Top folder. "Older than a year" is the lines introduced more than 365 days before. Distinct from Staleness, which is per-file and backward-looking from now.
+The distribution of surviving code by when it was introduced. An answer says how it was measured (`by`): by lines, each line at HEAD counting for the year of the commit that last wrote it, which the Builder counts after a Build with who owns each line; or by files, each file's lines counting for the year (in the Overview, the quarter) the file first appeared, which a Pack can tell by itself and which stands until the lines are counted. Told for the whole repository and for each Place, by year, or by month while the oldest line is under three years old, with the middle age of the lines (half are older). "Older than a year" is the lines introduced more than 365 days before. Distinct from Staleness, which is per-file and backward-looking from now.
 _Avoid_: code lifetime, Surviving Lines (a different, line-level measure).
 
 **Hotspot**:
@@ -98,11 +98,15 @@ How the Risk map names a stretch of code that shares a verdict (owners left, own
 _Avoid_: module, component.
 
 **Top folder**:
-One of the folders a repository's code falls into first: the folders right under the root that hold a file people wrote at HEAD, or, while one folder holds at least 80% of the code lines and has two folders or more inside it, the folders right inside that one instead. Files outside them count as elsewhere. The hills, the age of the lines, what falls and the Files screen all use the same ones, those with the most code lines first.
+One of the folders a repository's code falls into first: the folders right under the root that hold a file people wrote at HEAD, or, while one folder holds at least 80% of the code lines and has two folders or more inside it, the folders right inside that one instead. Files outside them count as elsewhere. What falls and the Files screen use these, those with the most code lines first; the hills and the age of the lines use Places.
 _Avoid_: package, module, area (an Area shares a verdict).
 
-**Passed** (of two Top folders):
-Said when the folder that leads now took the lead from another within the Window. A folder leads a whole calendar month with the most counted commits of it, at least five; the one that leads the last whole month passed the one that led the month before its unbroken run began, when that run is two months or more. With no such change nothing is said, and the two busiest folders are named with their share instead.
+**Place**:
+One of the folders the work of a Window is told in, on the Overview's hills and in the age of the code. From the root, a folder with more than a quarter of the Window's counted commits (or a tenth while fewer than eight places carry the work) is split into the folders inside it, as far as that tells more, until eight to ten places carry the work. A folder that holds nearly all the commits of the one around it stands for it, and one whose commits mostly change its own files is not split. Dot folders, folders with under 1% of the commits and those past ten share a last row. A commit that changes two Places counts in both.
+_Avoid_: Top folder (the folders right under the root, used by Files, Falls and Risk), module, package.
+
+**Passed** (of two Places):
+Said when the Place that leads now took the lead from another within the Window. A Place leads a whole calendar month with the most counted commits of it, at least five; the one that leads the last whole month passed the one that led the month before its unbroken run began, when that run is two months or more. The interface says it "took over from". With no such change nothing is said, and the two busiest Places are named with their share instead.
 _Avoid_: overtook, trending.
 
 **Led** (a month):
