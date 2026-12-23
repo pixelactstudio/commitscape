@@ -19,7 +19,7 @@ import { useQuery } from "@tanstack/react-query";
 import { OVERVIEW_TOP, type Overview } from "@commitscape/data";
 import type { Icon } from "./ds/Button";
 import { Frame } from "./ds/frame/Frame";
-import type { FrameNav, ReadModel } from "./ds/frame/model";
+import type { FrameNav, ReadModel, Visitor } from "./ds/frame/model";
 import { PageBar } from "./ds/frame/PageBar";
 import { useSiteParts } from "./ds/frame/site";
 import { WindowControl } from "./ds/frame/WindowControl";
@@ -95,6 +95,7 @@ export type WorkspaceSlots = {
   hero?: ReactNode;
   about?: string | null;
   viewer?: string | null;
+  visitor?: Partial<Visitor>;
   link: (route: Route) => string;
   counts?: Partial<Record<Screen, { n: number; noun: string }>>;
 };
@@ -464,7 +465,7 @@ export function Workspace({
       onUnpin: site.onUnpin,
     },
     account: site.account,
-    visitor: site.visitor && { ...site.visitor, repository: slots.name },
+    visitor: site.visitor && { ...site.visitor, repository: slots.name, ...slots.visitor },
     read: readOf(slots.build, slots.head),
     extra: site.extra,
     place: full,

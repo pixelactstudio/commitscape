@@ -57,6 +57,16 @@ export type ReadModel = {
   again?: { label: string; onClick: () => void; busy?: boolean };
 };
 
+/** Somebody without an account: what this is, and the one place that offers an account. `reason` says why here; `note` stands in its place; `bar` is the phone's line on top. */
+export type Visitor = {
+  whatIsThis: string;
+  repository?: string;
+  reason?: string;
+  note?: ReactNode;
+  bar?: boolean;
+  onSignIn: () => void;
+};
+
 export type FrameNav = {
   home: string;
   onSearch?: () => void;
@@ -66,7 +76,7 @@ export type FrameNav = {
   account?: AccountModel | null;
   read?: ReadModel | null;
   extra?: ReactNode;
-  visitor?: { whatIsThis: string; repository?: string; onSignIn: () => void } | null;
+  visitor?: Visitor | null;
   place: string;
   page: string;
   homeEntry?: { href: string; current?: boolean; waiting?: number | null } | null;
