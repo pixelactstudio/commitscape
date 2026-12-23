@@ -27,7 +27,8 @@ test("a page sends someone signed out to sign in, keeping where they were going,
   await page.goto("/");
   await expect(page).toHaveURL(`${site}/sign-in`);
   await page.goto("/sign-in?error=access_denied");
-  await expect(page.getByText("You cancelled signing in on GitHub")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("You are not signed in");
+  await expect(page.getByText("You stopped on GitHub, and nothing was handed over.")).toBeVisible();
   await signInAs(context, "dana");
   await page.goto("/sign-in?next=%2Fu%2Falice%3Fday%3D2026-08-01");
   await expect(page).toHaveURL(`${site}/u/alice?day=2026-08-01`);

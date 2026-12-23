@@ -218,7 +218,13 @@ test("a Shared Report opens from the link commitscape share printed, and its key
   );
   await page.goto(link);
   await expect(commits(page)).toHaveText("21 commits", { timeout: 20_000 });
-  await expect(page.getByText(/expires in (1 h 5\d|2 h 0) min/).first()).toBeAttached();
+  const notice = page.getByText(/Whoever has the address can read it, until \d\d:\d\d/).first();
+  const [, hours, minutes] = /until (\d\d):(\d\d)/.exec(await notice.innerText()) ?? [];
+  const now = new Date();
+  const left =
+    (Number(hours) * 60 + Number(minutes) - now.getHours() * 60 - now.getMinutes() + 1440) % 1440;
+  expect(left).toBeGreaterThan(110);
+  expect(left).toBeLessThanOrEqual(120);
   expect(page.url()).not.toContain("#");
   expect(seen.length).toBeGreaterThan(3);
   for (const request of seen) expect(request).not.toContain(key);
