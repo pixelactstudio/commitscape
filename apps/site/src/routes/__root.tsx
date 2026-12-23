@@ -33,7 +33,7 @@ import { RouterLink } from "#/components/RouterLink";
 import "#/share-key";
 import app from "#/styles/app.css?url";
 import look from "#/styles/look.css?url";
-import geist from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
+import plex from "@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2?url";
 
 type Viewer = Awaited<ReturnType<typeof getViewer>>;
 
@@ -74,8 +74,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient } & P
         content:
           "What a developer has built, how they stand next to the people they work with, and cards to share it.",
       },
-      { name: "theme-color", content: "#f6f7f9", media: "(prefers-color-scheme: light)" },
-      { name: "theme-color", content: "#090a0d", media: "(prefers-color-scheme: dark)" },
+      { name: "theme-color", content: "#eceeeb", media: "(prefers-color-scheme: light)" },
+      { name: "theme-color", content: "#0a0d0a", media: "(prefers-color-scheme: dark)" },
       { property: "og:site_name", content: PRODUCT },
       { property: "og:image", content: `${loaderData?.origin ?? ""}/api/cards/site/preview.png` },
       { name: "twitter:card", content: "summary_large_image" },
@@ -84,7 +84,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient } & P
       { rel: "stylesheet", href: styles },
       { rel: "stylesheet", href: app },
       { rel: "stylesheet", href: look },
-      { rel: "preload", as: "font", type: "font/woff2", href: geist, crossOrigin: "anonymous" },
+      { rel: "preload", as: "font", type: "font/woff2", href: plex, crossOrigin: "anonymous" },
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
     ],
     styles: [{ children: THEME_CSS }],

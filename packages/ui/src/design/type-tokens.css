@@ -1,0 +1,149 @@
+@utility type-display-64 {
+  font-family: var(--font-plex-sans);
+  font-size: 4rem;
+  line-height: 4.25rem;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+@utility type-display-40 {
+  font-family: var(--font-plex-sans);
+  font-size: 2.5rem;
+  line-height: 2.875rem;
+  font-weight: 500;
+  letter-spacing: -0.022em;
+}
+@utility type-title-36 {
+  font-family: var(--font-plex-sans);
+  font-size: 2.25rem;
+  line-height: 2.625rem;
+  font-weight: 500;
+  letter-spacing: -0.018em;
+}
+@utility type-title-28 {
+  font-family: var(--font-plex-sans);
+  font-size: 1.75rem;
+  line-height: 2.125rem;
+  font-weight: 500;
+  letter-spacing: -0.014em;
+}
+@utility type-heading-20 {
+  font-family: var(--font-plex-sans);
+  font-size: 1.25rem;
+  line-height: 1.625rem;
+  font-weight: 600;
+  letter-spacing: -0.008em;
+}
+@utility type-heading-16 {
+  font-family: var(--font-plex-sans);
+  font-size: 1rem;
+  line-height: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.003em;
+}
+@utility type-body-18 {
+  font-family: var(--font-plex-sans);
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+  font-weight: 400;
+  letter-spacing: -0.002em;
+}
+@utility type-body-16 {
+  font-family: var(--font-plex-sans);
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+@utility type-body-16-medium {
+  font-family: var(--font-plex-sans);
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+@utility type-body-14 {
+  font-family: var(--font-plex-sans);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+@utility type-body-14-medium {
+  font-family: var(--font-plex-sans);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+@utility type-small-13 {
+  font-family: var(--font-plex-sans);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+@utility type-small-13-medium {
+  font-family: var(--font-plex-sans);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+@utility type-figure-28 {
+  font-family: var(--font-plex-condensed);
+  font-size: 1.75rem;
+  line-height: 2rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+@utility type-figure-20 {
+  font-family: var(--font-plex-condensed);
+  font-size: 1.25rem;
+  line-height: 1.5rem;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+}
+@utility type-label-14 {
+  font-family: var(--font-plex-condensed);
+  font-size: 0.875rem;
+  line-height: 1.125rem;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+@utility type-label-14-medium {
+  font-family: var(--font-plex-condensed);
+  font-size: 0.875rem;
+  line-height: 1.125rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+@utility type-label-12 {
+  font-family: var(--font-plex-condensed);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+@utility type-label-12-medium {
+  font-family: var(--font-plex-condensed);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+@utility type-code-14 {
+  font-family: var(--font-plex-mono);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  font-variant-ligatures: none;
+}
+@utility type-code-12 {
+  font-family: var(--font-plex-mono);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  font-variant-ligatures: none;
+}

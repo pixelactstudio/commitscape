@@ -14,6 +14,17 @@
       "env": ["PUBLIC_APP_URL", "PUBLIC_LANDING_URL", "SENTRY_ORG", "SENTRY_PROJECT"],
       "passThroughEnv": ["SENTRY_AUTH_TOKEN"]
     },
+    "gallery:build": {
+      "description": "Build the gallery of components, drawings and screens with sample data. It ships nothing.",
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.test.*", "!**/*.md"],
+      "outputs": ["gallery/dist/**"]
+    },
+    "gallery:shoot": {
+      "description": "Photograph every gallery story in light and dark. GALLERY_FILTER narrows it by title, name or file.",
+      "dependsOn": ["gallery:build"],
+      "cache": false,
+      "passThroughEnv": ["GALLERY_FILTER", "PLAYWRIGHT_*"]
+    },
     "typecheck": {
       "description": "Type-check one app or package with tsc.",
       "dependsOn": ["transit"],
