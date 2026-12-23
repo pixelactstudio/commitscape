@@ -113,6 +113,7 @@ impl Aged {
 pub struct AgesCounter {
     places: Places,
     anchor: i64,
+    first: i64,
     whole: Aged,
     folders: Vec<Aged>,
     more: Aged,
@@ -125,6 +126,7 @@ impl AgesCounter {
         AgesCounter {
             places,
             anchor: a.window().to,
+            first: a.window_commits().map(|c| c.time).min().unwrap_or(i64::MIN),
             whole: Aged::default(),
             folders: (0..count).map(|_| Aged::default()).collect(),
             more: Aged::default(),
@@ -135,6 +137,7 @@ impl AgesCounter {
         if lines == 0 {
             return;
         }
+        let written = written.max(self.first);
         self.whole.add(written, lines, self.anchor);
         if let Some(g) = self.places.groups.of(file).next() {
             match self.folders.get_mut(g) {
@@ -231,8 +234,10 @@ impl Ages {
 mod tests {
     #![allow(clippy::indexing_slicing)]
 
+    use commitscape_metrics::Options;
+
     use super::*;
-    use crate::sections::scripted::{self, Script, ANCHOR, ANN};
+    use crate::sections::scripted::{self, Script, ANCHOR, ANN, DAY};
 
     #[test]
     fn a_files_lines_count_for_the_year_it_first_appeared() {
@@ -277,6 +282,21 @@ mod tests {
             (0, 0, 0)
         );
         assert_eq!((ages.median_days, ages.months.len()), (None, 0));
+    }
+
+    #[test]
+    fn no_line_is_older_than_the_repository() {
+        let index = Script::new()
+            .commit(300, ANN, &["src/a.rs"])
+            .lines("src/a.rs", 30)
+            .index();
+        let a = Analysis::new(&index, Window::all(ANCHOR), Options::default());
+        let mut counter = AgesCounter::new(&a);
+        counter.add(FileId(0), ANCHOR - 900 * DAY, 30);
+        let ages = counter.done(AgesBy::Lines);
+        assert_eq!(ages.before_year, 0);
+        assert_eq!(ages.median_days, Some(300));
+        assert_eq!(ages.months.len(), 11);
     }
 
     #[test]
