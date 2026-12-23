@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { PRODUCT } from "@commitscape/data";
@@ -18,6 +19,7 @@ import { useMode } from "@commitscape/ui/theme";
 import { useNotify } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
 import { PersonPicker } from "#/components/PersonPicker";
+import { SubjectPicker } from "#/components/studio/SubjectPicker";
 import { YouSpace } from "#/components/YouSpace";
 import { track } from "#/lib/analytics";
 import { imageMarkdownOf, markdownOf } from "#/lib/markdown";
@@ -40,6 +42,8 @@ const EARLIER = [
   [/^repo-.*\//, "repository"],
   [/^versus-/, "versus"],
 ] as const;
+
+const stilled = (url: string) => `${url}${url.includes("?") ? "&" : "?"}still`;
 
 function cardOf(value: string): string {
   const moved = EARLIER.find(([pattern]) => pattern.test(value));
@@ -122,9 +126,14 @@ function Chosen({ login }: { login: string }) {
   const [mode] = useMode();
   const notify = useNotify();
   const query = cardPageQuery(login, { repo: search.repo, org: search.org, vs: search.vs });
-  const first = useSuspenseQuery(query).data;
+  const [settled, setSettled] = useState(query);
+  const same = settled.queryKey.join("|") === query.queryKey.join("|");
+  const next = useQuery({ ...query, enabled: !same });
+  if (!same && next.isSuccess) setSettled(query);
+  const busy = !same && !next.isError;
+  const first = useSuspenseQuery(settled).data;
   const waiting = first.status === "reading";
-  const live = useQuery({ ...query, refetchInterval: waiting ? 4000 : false, enabled: waiting });
+  const live = useQuery({ ...settled, refetchInterval: waiting ? 4000 : false, enabled: waiting });
   const page = live.data ?? first;
   if (page.status === "reading")
     return (
@@ -174,14 +183,53 @@ function Chosen({ login }: { login: string }) {
     });
   };
 
+  const choosers = {
+    repository: (
+      <SubjectPicker
+        kind="repository"
+        name={page.about.repository?.name ?? null}
+        given={page.about.repository?.given ?? false}
+        options={page.suggestions.repositories}
+        waiting={busy}
+        onPick={(repo) => go({ ...search, repo })}
+      />
+    ),
+    organisation: (
+      <SubjectPicker
+        kind="organisation"
+        name={page.about.organisation?.name ?? null}
+        given={page.about.organisation?.given ?? false}
+        options={page.suggestions.organisations}
+        waiting={busy}
+        onPick={(org) => go({ ...search, org })}
+      />
+    ),
+    versus: (
+      <SubjectPicker
+        kind="person"
+        name={page.about.versus ? `@${page.about.versus.name}` : null}
+        given={page.about.versus?.given ?? false}
+        options={page.suggestions.people}
+        waiting={busy}
+        onPick={(vs) => go({ ...search, vs })}
+      />
+    ),
+  };
+
   return (
     <CardsView
       entries={page.entries}
       selected={entry.id}
       choices={choices}
       greeting={page.greeting}
+      about={page.about}
+      choosers={choosers}
+      pageOf={(what, name) =>
+        what === "repository" ? `/gh/${name}` : what === "organisation" ? `/org/${name}` : `/u/${name}`
+      }
+      waiting={busy}
       mode={mode}
-      picture={(f, theme, narrow) => address(f, "svg", theme, narrow)}
+      picture={(f, theme, narrow) => stilled(address(f, "svg", theme, narrow))}
       snippet={snippet}
       download={address(form, "png", mode === "dark" ? "dark" : "light", false)}
       elsewhere={[

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Download01, Eye, File06, Link01, Share07 } from "@untitledui/icons";
 import type { Gallery } from "../../gallery/story";
 import { Button } from "../ds";
@@ -5,7 +6,7 @@ import { PersonFrame } from "./gallery-frame";
 import { proofOf } from "./proof/model";
 import { ProofDoc, ProofPosts, type ProofDocProps } from "./proof/ProofDoc";
 import { ProofEditor } from "./proof/ProofEditor";
-import { ProofPanel } from "./proof/ProofPanel";
+import { ProofPanel, type ProofPanelRepository } from "./proof/ProofPanel";
 import { SharedProofPage } from "./proof/SharedProofPage";
 import { PROOF_ITEMS, PROOF_MORE } from "./proof-sample";
 import { NOW } from "./sample";
@@ -24,7 +25,7 @@ const page: ProofDocProps = {
   capped: null,
 };
 
-const panel = (
+const panelOf = (repositories: ProofPanelRepository[]) => (
   <ProofPanel
     period="dates"
     from={page.from}
@@ -33,12 +34,7 @@ const panel = (
     onDates={noop}
     filter={null}
     onFilter={noop}
-    repositories={[
-      { repo: "northwind/atlas", private: false, count: 44, on: true },
-      { repo: "northwind/atlas-cli", private: false, count: 8, on: true },
-      { repo: "quarry-labs/ledger", private: true, count: 6, on: true },
-      { repo: "mayachen/mayachen.dev", private: false, count: 0, on: false },
-    ]}
+    repositories={repositories}
     onRepositories={noop}
     private="count"
     onPrivate={noop}
@@ -49,7 +45,37 @@ const panel = (
   />
 );
 
-function Editor({ see = false, doc = page }: { see?: boolean; doc?: ProofDocProps }) {
+const panel = panelOf([
+  { repo: "northwind/atlas", private: false, count: 44, on: true },
+  { repo: "northwind/atlas-cli", private: false, count: 8, on: true },
+  { repo: "quarry-labs/ledger", private: true, count: 6, on: true },
+  { repo: "mayachen/mayachen.dev", private: false, count: 0, on: false },
+]);
+
+const crowd = (owner: string, n: number, count: (i: number) => number): ProofPanelRepository[] =>
+  Array.from({ length: n }, (_, i) => ({
+    repo: `${owner}/${owner}-site-${i}`,
+    private: i % 3 === 0,
+    count: count(i),
+    on: i % 7 !== 0,
+  }));
+
+const crowded = panelOf([
+  ...crowd("quarry-labs", 578, (i) => (i < 6 ? 40 - i * 5 : i < 40 ? 2 : 1)),
+  ...crowd("northwind", 5, (i) => 30 - i * 6),
+  ...crowd("mayachen", 2, () => 3),
+  { repo: "tiny/one", private: false, count: 1, on: true },
+]);
+
+function Editor({
+  see = false,
+  doc = page,
+  panel: choosing = panel,
+}: {
+  see?: boolean;
+  doc?: ProofDocProps;
+  panel?: ReactNode;
+}) {
   const proof = proofOf(doc.items, doc.from, doc.to, doc.more);
   return (
     <PersonFrame
@@ -79,7 +105,7 @@ function Editor({ see = false, doc = page }: { see?: boolean; doc?: ProofDocProp
             width={358}
           />
         }
-        panel={panel}
+        panel={choosing}
         bar={
           <>
             <Button size="lg" icon={Eye} className="flex-1">
@@ -110,6 +136,13 @@ const gallery: Gallery = {
       name: "Choosing, nothing in the period",
       width: 1440,
       node: <Editor doc={{ ...page, items: [], more: null }} />,
+    },
+    { name: "Choosing, many repositories", width: 1440, height: 1100, node: <Editor panel={crowded} /> },
+    {
+      name: "Choosing, many repositories, phone",
+      width: 390,
+      height: 1300,
+      node: <Editor panel={crowded} />,
     },
     { name: "Shared", width: 1440, height: 1608, node: shared() },
     { name: "Shared, phone", width: 390, node: shared() },

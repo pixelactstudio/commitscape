@@ -5,6 +5,7 @@ import {
   CardsLoading,
   CardsMessage,
   CardsView,
+  type CardAbout,
   type CardChoices,
   type CardEntry,
 } from "./CardsView";
@@ -33,6 +34,27 @@ const GROUPS: [string, DrawnKind[]][] = [
   ["An organisation", ["organisation"]],
 ];
 
+const about: CardAbout = {
+  repository: { name: "northwind/atlas", given: false },
+  organisation: { name: "northwind", given: true },
+  versus: { name: "jordanellis", given: false },
+};
+
+const field = (name: string, note?: string) => (
+  <div className="flex flex-col gap-1">
+    <span className="flex h-9 items-center rounded-md border border-line-control bg-surface-sunken px-2.5 type-body-14 text-primary">
+      {name}
+    </span>
+    {note && <span className="type-small-13 text-tertiary">{note}</span>}
+  </div>
+);
+
+const choosers = {
+  repository: field("northwind/atlas", "The repository you work in most"),
+  organisation: field("northwind"),
+  versus: field("@jordanellis", "Somebody you work with often"),
+};
+
 const form = (kind: DrawnKind, shape: "card" | "strip" | "preview" = "card") => ({
   kind,
   shape,
@@ -53,8 +75,10 @@ const entries: CardEntry[] = GROUPS.flatMap(([group, kinds]) =>
     return {
       id: kind,
       group,
+      subject: CARDS[kind].subject,
       title: draft.title,
       line: draft.line,
+      what: CARDS[kind].about,
       alt: draft.alt,
       href: draft.path,
       photo: person || kind === "place" || kind === "versus",
@@ -80,6 +104,9 @@ function Page() {
       selected={selected}
       choices={choices}
       greeting="Hi, I am Maya"
+      about={about}
+      choosers={choosers}
+      pageOf={(what, name) => `/${what}/${name}`}
       mode={document.documentElement.dataset.theme === "dark" ? "dark" : "light"}
       picture={(f, theme, narrow) => source(`${narrow ? "narrow-" : ""}${f.kind}-${theme}`)}
       snippet={

@@ -5,8 +5,10 @@ import {
   CARDS,
   DEFAULT_OPTIONS,
   sizeOf,
+  type CardAbout,
   type CardEntry,
   type CardForm,
+  type CardSuggestions,
   type CardShape,
   type DrawnKind,
 } from "@commitscape/ui";
@@ -18,7 +20,13 @@ import type { Deps } from "./repos";
 
 export type CardPage =
   | { status: "reading" }
-  | { status: "ok"; greeting: string; entries: CardEntry[] };
+  | {
+      status: "ok";
+      greeting: string;
+      entries: CardEntry[];
+      about: CardAbout;
+      suggestions: CardSuggestions;
+    };
 
 const PERSON_KINDS = [
   "years",
@@ -59,8 +67,10 @@ function entry<K extends DrawnKind>(
   return {
     id,
     group,
+    subject: CARDS[kind].subject,
     title: draft.title,
     line: draft.line,
+    what: CARDS[kind].about,
     alt: draft.alt,
     href: draft.path,
     photo,
@@ -114,24 +124,58 @@ async function repositoryEntries(deps: Deps, owner: string, repo: string): Promi
   return found.filter((e) => e !== null);
 }
 
-async function withSomebody(deps: Deps, login: string, chosen?: string): Promise<CardEntry[]> {
-  const profile = chosen ? null : await read.storedProfile(deps, login);
+async function withSomebody(
+  deps: Deps,
+  login: string,
+  chosen?: string,
+): Promise<{ entries: CardEntry[]; name: string | null; often: string[] }> {
+  const profile = await read.storedProfile(deps, login);
   const often = [...(profile?.partners ?? [])]
     .sort((a, b) => b.reviewedTheirs + b.reviewedYours - a.reviewedTheirs - a.reviewedYours)
-    .slice(0, 5)
+    .slice(0, 8)
     .map((p) => p.login);
-  for (const other of chosen ? [chosen] : often) {
+  for (const other of chosen ? [chosen] : often.slice(0, 5)) {
     if (!(await read.storedProfile(deps, other))) continue;
     const data = await unlessMissing(read.versusCardData(deps, login, other));
     if (!data) continue;
     const base = `/api/cards/vs/${data.a.login}/${data.b.login}/versus`;
     const found = entry("versus", data, "With somebody", "versus", true, [form("versus", base)]);
-    return [{ ...found, line: `With ${data.b.name}` }];
+    return { entries: [{ ...found, line: `With ${data.b.name}` }], name: data.b.login, often };
   }
-  return [];
+  return { entries: [], name: chosen ?? null, often };
 }
 
-/** Every Card a person's Cards page offers: theirs, their place in one repository, a Versus, that repository's and an organisation's. */
+const MOST_SUGGESTED = 40;
+
+const times = (n: number, one: string, many: string) =>
+  `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+
+/** What the choosers of the Cards page offer first: the repositories they work in, the most commits first, the owners of those that are not their own, and the people they work with. */
+export function suggestionsOf(
+  worked: readonly { owner: string; name: string; commits: number }[],
+  own: string,
+  people: readonly string[],
+): CardSuggestions {
+  const owners = new Map<string, number>();
+  for (const r of worked)
+    if (r.owner.toLowerCase() !== own.toLowerCase())
+      owners.set(r.owner, (owners.get(r.owner) ?? 0) + 1);
+  return {
+    repositories: worked.slice(0, MOST_SUGGESTED).map((r) => ({
+      value: `${r.owner}/${r.name}`,
+      label: `${r.owner}/${r.name}`,
+      hint: times(r.commits, "commit", "commits"),
+    })),
+    organisations: [...owners].slice(0, MOST_SUGGESTED).map(([name, n]) => ({
+      value: name,
+      label: name,
+      hint: times(n, "repository", "repositories"),
+    })),
+    people: people.map((p) => ({ value: p, label: `@${p}` })),
+  };
+}
+
+/** Every Card a person's Cards page offers: theirs, their place in one repository, a Versus, that repository's and an organisation's. Each of the three that is about something else says what: the one asked for in the address, or else the one they work in most. */
 export async function cardPage(
   deps: Deps,
   login: string,
@@ -164,7 +208,7 @@ export async function cardPage(
           ]),
         ]
       : []),
-    ...versus,
+    ...versus.entries,
     ...repository,
     ...(projects && projects.projects.length > (asked.org ? 0 : 1)
       ? [
@@ -175,5 +219,15 @@ export async function cardPage(
       : []),
   ];
   const first = person.person.name.split(" ")[0] ?? person.person.login;
-  return { status: "ok", greeting: `Hi, I am ${first}`, entries };
+  return {
+    status: "ok",
+    greeting: `Hi, I am ${first}`,
+    entries,
+    about: {
+      repository: owner && repo ? { name: `${owner}/${repo}`, given: !!asked.repo } : null,
+      organisation: organisation ? { name: projects?.owner ?? organisation, given: !!asked.org } : null,
+      versus: versus.name ? { name: versus.name, given: !!asked.vs } : null,
+    },
+    suggestions: suggestionsOf(worked, own, versus.often),
+  };
 }

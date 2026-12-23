@@ -486,7 +486,7 @@ const preview: Person = (data, ctx) => {
   const top = shown ? 108 : 36;
   s.items.push(
     text(data.person.name, "title36", "text-primary", 36, top, { width: 284 }),
-    text(line, "heading20", "text-secondary", 36, top + 46, { width: 230, lines: 2 }),
+    text(line, "heading20", "text-secondary", 36, top + 46, { width: 280, lines: 2 }),
     text("commitscape", "heading20", "text-primary", 69, 255),
   );
   s.art.push(logoArt(s.p, 36, 256, 24));

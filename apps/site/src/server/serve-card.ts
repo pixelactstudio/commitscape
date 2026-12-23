@@ -1,5 +1,6 @@
 import "@tanstack/react-start/server-only";
 import { cardAt, isBadge, parseOptions, type CardSubject } from "@commitscape/ui";
+import { stillOf } from "@commitscape/ui/cards/render";
 import { cardImage, type Subject } from "./cards";
 import { siteAnalytics } from "./context";
 import { env } from "./env";
@@ -45,10 +46,12 @@ export function serveCard(
         format,
         theme,
         achievement: milestone,
-        styled: query.size > 1 || (query.size === 1 && !query.has("theme")),
+        styled: [...query.keys()].some((k) => k !== "theme" && k !== "still"),
       },
     );
-    return new Response(card.body as BodyInit, {
+    const still = format === "svg" && query.has("still");
+    const body = still ? new TextEncoder().encode(stillOf(new TextDecoder().decode(card.body))) : card.body;
+    return new Response(body as BodyInit, {
       headers: {
         "content-type": card.type,
         "cache-control": `public, max-age=${card.maxAge}`,

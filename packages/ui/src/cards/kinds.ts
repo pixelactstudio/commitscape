@@ -10,7 +10,7 @@ export type CardSubject = "person" | "place" | "versus" | "repository" | "organi
 export type CardShape = "card" | "strip" | "preview";
 
 /** Raised when Cards are drawn differently, so stored pictures are drawn again. */
-export const CARD_DESIGN = 8;
+export const CARD_DESIGN = 9;
 
 export const CARD_SIZE = { width: 480, height: 240 };
 export const NARROW_SIZE = { width: 344, height: 232 };

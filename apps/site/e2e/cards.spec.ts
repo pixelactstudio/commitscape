@@ -43,6 +43,9 @@ test("a person's Cards are served as animated SVG and still PNG, light and dark,
   const body = await svg.text();
   expect(body).toContain("@keyframes");
   expect(body).not.toContain("<script");
+  const still = await request.get("/api/cards/u/alice/totals.svg?still");
+  expect(still.status()).toBe(200);
+  expect(await still.text()).not.toContain("@keyframes");
   const again = await request.get("/api/cards/u/alice/totals.svg");
   expect(again.headers()["x-render-ms"]).toBeUndefined();
   const png = await request.get("/api/cards/u/alice/survival.png?theme=dark");
@@ -93,6 +96,54 @@ test("the Cards page picks a Card and its colour, and gives its README lines wit
     "aria-pressed",
     "true",
   );
+});
+
+test("the chosen Card is drawn large, and says which repository the Cards about a repository are about", async ({
+  page,
+}) => {
+  await page.goto("/u/alice/cards");
+  await page.waitForLoadState("networkidle");
+  const big = page.getByRole("img", { name: /, in light$/ }).first();
+  await expect(big).toBeVisible();
+  expect((await big.boundingBox())!.width).toBeGreaterThan(400);
+  const nav = page.getByRole("navigation", { name: "Cards" });
+  await expect(nav.getByRole("button", { name: /acme\/ownership/ })).toBeVisible();
+  await expect(nav.getByText("The repository you work in most")).toBeVisible();
+  await page.goto("/u/alice/cards?repo=acme/ownership");
+  await page.waitForLoadState("networkidle");
+  await expect(nav.getByRole("button", { name: /acme\/ownership/ })).toBeVisible();
+  await expect(nav.getByText("The repository you work in most")).toHaveCount(0);
+  await nav.getByRole("button", { name: /^Who made ownership/ }).click();
+  await expect(
+    page.getByText(/\/api\/cards\/gh\/acme\/ownership\/people\.svg/).first(),
+  ).toBeVisible();
+});
+
+test("a Card is not blank for a moment when its colour changes: the old one stays until the new one is drawn", async ({
+  page,
+}) => {
+  await page.goto("/u/alice/cards");
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("img", { name: /, in light$/ }).first()).toBeVisible();
+  const blank = await page.evaluate(async () => {
+    const big = () => document.querySelector<HTMLImageElement>('img[alt$=", in light"]');
+    const frames: number[] = [];
+    let n = 0;
+    const watch = () => {
+      n++;
+      const image = big();
+      if (!image || !image.complete || image.naturalWidth === 0) frames.push(n);
+      if (n < 120) requestAnimationFrame(watch);
+    };
+    requestAnimationFrame(watch);
+    [...document.querySelectorAll("button")]
+      .find((b) => b.textContent?.trim() === "Sea")
+      ?.click();
+    await new Promise((done) => setTimeout(done, 2500));
+    return frames;
+  });
+  expect(blank).toEqual([]);
+  await expect(page).toHaveURL(/colour=sea/);
 });
 
 test("the addresses of earlier Cards open the page and draw with the nearest colour", async ({

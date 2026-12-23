@@ -35,6 +35,9 @@ export const loaded = () =>
 const MOTION =
   "<style>@keyframes cs-in{from{opacity:0}}.cs-d{animation:cs-in .48s cubic-bezier(.16,1,.3,1) backwards}@media (prefers-reduced-motion:reduce){.cs-d{animation-duration:.12s}}</style>";
 
+/** A Card's animated SVG without its animation, as still as its PNG. */
+export const stillOf = (svg: string): string => svg.replace(MOTION, "");
+
 export type Rendered = {
   svg: string;
   still: string;

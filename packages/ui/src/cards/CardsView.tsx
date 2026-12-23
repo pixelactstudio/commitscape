@@ -1,18 +1,19 @@
-import { useState } from "react";
-import { ChevronRight, Copy01, Download01, File02 } from "@untitledui/icons";
+import { useState, type ReactNode } from "react";
+import { ChevronRight, Copy01, Download01, File02, LinkExternal01 } from "@untitledui/icons";
 import { Button } from "../ds/Button";
 import { Choice } from "../ds/Choice";
 import { Command } from "../ds/Command";
 import { cx, ring, ringInside } from "../ds/cx";
 import { NotReadYet } from "../ds/NotReadYet";
 import { Pressable } from "../ds/Pressable";
-import { SkeletonRow } from "../ds/SkeletonRow";
 import { Swatch } from "../ds/Swatch";
 import { Switch } from "../ds/Switch";
+import { WaitingPane } from "../ds/waiting";
 import type { Mode } from "../mode";
 import { commitscapeTheme } from "../theme";
-import { NARROW_SIZE, type CardShape, type DrawnKind } from "./kinds";
+import { NARROW_SIZE, type CardShape, type CardSubject, type DrawnKind } from "./kinds";
 import { CARD_COLOURS, type CardColour } from "./palette";
+import { SteadyImage } from "./SteadyImage";
 
 export type CardForm = {
   shape: CardShape;
@@ -26,8 +27,10 @@ export type CardForm = {
 export type CardEntry = {
   id: string;
   group: string;
+  subject: CardSubject;
   title: string;
   line: string;
+  what: string;
   alt: string;
   href: string;
   photo: boolean;
@@ -42,8 +45,24 @@ export type CardChoices = {
   photo: boolean;
 };
 
+/** What the Cards that are about something else are about: the one the address chose, or else the one the person works in most. */
+export type CardAbout = {
+  repository: { name: string; given: boolean } | null;
+  organisation: { name: string; given: boolean } | null;
+  versus: { name: string; given: boolean } | null;
+};
+
+export type CardSuggestions = {
+  repositories: { value: string; label: string; hint?: string }[];
+  organisations: { value: string; label: string; hint?: string }[];
+  people: { value: string; label: string; hint?: string }[];
+};
+
+export type AboutKind = "repository" | "organisation" | "versus";
+
 type Theme = "light" | "dark";
 type Picture = (form: CardForm, theme: Theme, narrow: boolean) => string;
+type Look = "card" | "phone" | "readme";
 
 export type CardsViewProps = {
   entries: CardEntry[];
@@ -55,6 +74,13 @@ export type CardsViewProps = {
   snippet: string;
   download: string;
   elsewhere: { label: string; text: string }[];
+  about: CardAbout;
+  /** The choice of what a group of Cards is about, drawn under its heading. */
+  choosers: Record<AboutKind, ReactNode>;
+  /** Where the page of a repository, organisation or person is, for when nothing of it is read yet. */
+  pageOf: (what: AboutKind, name: string) => string;
+  /** Whether the Cards of another choice are being read while these stay. */
+  waiting?: boolean;
   onSelect: (id: string) => void;
   onChange: (next: Partial<CardChoices>) => void;
   onCopy: () => void;
@@ -65,6 +91,13 @@ const SHAPES: Record<CardShape, string> = {
   strip: "Strip",
   preview: "Link preview",
 };
+
+const SECTIONS: { id: "you" | AboutKind; title: string; subjects: CardSubject[]; about?: AboutKind }[] = [
+  { id: "you", title: "You", subjects: ["person"] },
+  { id: "repository", title: "In a repository", subjects: ["place", "repository"], about: "repository" },
+  { id: "versus", title: "With somebody", subjects: ["versus"], about: "versus" },
+  { id: "organisation", title: "An organisation", subjects: ["organisation"], about: "organisation" },
+];
 
 const count = (n: number) =>
   [
@@ -93,26 +126,6 @@ const count = (n: number) =>
 
 const FIRST_ON_PHONE = 6;
 
-function Thumb({ form, picture, mode }: { form: CardForm; picture: Picture; mode: Mode }) {
-  const image = (
-    <img
-      src={picture(form, mode === "dark" ? "dark" : "light", false)}
-      alt=""
-      loading="lazy"
-      width={form.width}
-      height={form.height}
-      className="block h-auto w-full"
-    />
-  );
-  if (mode !== "system") return image;
-  return (
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcSet={picture(form, "dark", false)} />
-      {image}
-    </picture>
-  );
-}
-
 function Row({
   entry,
   picture,
@@ -128,6 +141,7 @@ function Row({
   onSelect: (id: string) => void;
   phone?: boolean;
 }) {
+  const form = entry.forms[0]!;
   return (
     <Pressable
       onClick={() => onSelect(entry.id)}
@@ -136,18 +150,29 @@ function Row({
         "flex w-full cursor-pointer items-center text-left",
         phone
           ? "gap-3.5 border-b border-line-subtle px-4 py-3"
-          : "gap-3 rounded-md py-1.5 pr-2 pl-1.5 hov:bg-surface-hover",
+          : "gap-3 rounded-md p-2 hov:bg-surface-hover",
         current && !phone && "bg-surface-selected hov:bg-surface-selected",
         ringInside,
       )}
     >
-      <span className={cx("shrink-0", phone ? "w-26" : "w-21")}>
-        <Thumb form={entry.forms[0]!} picture={picture} mode={mode} />
+      <span
+        className={cx(
+          "block shrink-0 overflow-hidden rounded-sm border border-line-default bg-surface-sunken",
+          phone ? "w-32" : "w-34",
+        )}
+      >
+        <SteadyImage
+          src={picture(form, mode === "dark" ? "dark" : "light", false)}
+          alt=""
+          width={form.width}
+          height={form.height}
+          lazy
+        />
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span
           className={cx(
-            "truncate text-primary",
+            "text-primary",
             phone ? "type-body-16-medium" : current ? "type-body-14-medium" : "type-body-14",
           )}
         >
@@ -160,10 +185,58 @@ function Row({
   );
 }
 
-function grouped(entries: CardEntry[]): [string, CardEntry[]][] {
-  const groups = new Map<string, CardEntry[]>();
-  for (const e of entries) groups.set(e.group, [...(groups.get(e.group) ?? []), e]);
-  return [...groups];
+function Sections({
+  entries,
+  current,
+  about,
+  choosers,
+  pageOf,
+  render,
+}: {
+  entries: CardEntry[];
+  current: string | null;
+  about: CardAbout;
+  choosers: Record<AboutKind, ReactNode>;
+  pageOf: (what: AboutKind, name: string) => string;
+  render: (entry: CardEntry) => ReactNode;
+}) {
+  return SECTIONS.map((section) => {
+    const list = entries.filter((e) => section.subjects.includes(e.subject));
+    if (list.length === 0 && !section.about) return null;
+    const named = section.about ? about[section.about] : null;
+    return (
+      <section key={section.id} aria-labelledby={`cards-${section.id}`} className="flex flex-col gap-1">
+        <h2 id={`cards-${section.id}`} className="px-2 pt-1 type-small-13-medium text-tertiary">
+          {section.title}
+        </h2>
+        {section.about && <div className="px-2 pb-1">{choosers[section.about]}</div>}
+        {list.map((e) => (
+          <div key={e.id} data-current={e.id === current || undefined}>
+            {render(e)}
+          </div>
+        ))}
+        {section.about && list.length === 0 && (
+          <p className="px-2 pb-2 type-small-13 text-secondary">
+            {named ? (
+              <>
+                Nothing is read of {named.name} yet.{" "}
+                <a
+                  href={pageOf(section.about, named.name)}
+                  className="inline-flex items-center gap-1 text-primary underline"
+                >
+                  Open it once
+                  <LinkExternal01 size={12} aria-hidden />
+                </a>
+                , and its Cards appear here.
+              </>
+            ) : (
+              "Choose one, and its Cards appear here."
+            )}
+          </p>
+        )}
+      </section>
+    );
+  });
 }
 
 function Bars({ widths }: { widths: string[] }) {
@@ -182,53 +255,38 @@ function Readme({
   entry,
   form,
   picture,
-  narrow,
 }: {
   theme: Theme;
   greeting: string;
   entry: CardEntry;
   form: CardForm;
   picture: Picture;
-  narrow: boolean;
 }) {
-  const small = narrow && form.narrow;
   return (
     <figure
       data-astryx-theme={commitscapeTheme.name}
       className={cx(
-        "flex flex-col overflow-hidden bg-surface-sheet sm:rounded-lg sm:border sm:border-line-default",
+        "flex max-w-160 flex-col overflow-hidden rounded-lg border border-line-default bg-surface-sheet",
         theme === "dark" ? "scheme-dark" : "scheme-light",
       )}
     >
-      <figcaption className="flex h-10 items-center gap-2 border-b border-line-default px-5 type-small-13 text-secondary max-sm:sr-only">
+      <figcaption className="flex h-10 items-center gap-2 border-b border-line-default px-5 type-small-13 text-secondary">
         <File02 size={16} aria-hidden />
-        README.md<span className="sr-only">, {theme}</span>
+        README.md
       </figcaption>
-      <div className="flex flex-col gap-4 p-6 max-sm:items-center max-sm:p-4">
-        <span className="flex flex-col gap-2.5 max-sm:hidden">
+      <div className="flex flex-col gap-4 p-6">
+        <span className="flex flex-col gap-2.5">
           <span className="type-heading-20 text-primary">{greeting}</span>
           <Bars widths={["w-full", "w-2/3"]} />
         </span>
-        <picture className="block w-full" style={{ maxWidth: form.width }}>
-          {small && (
-            <source
-              media="(max-width: 639px)"
-              srcSet={picture(form, theme, true)}
-              width={NARROW_SIZE.width}
-              height={NARROW_SIZE.height}
-            />
-          )}
-          <img
-            src={picture(form, theme, false)}
-            alt={`${entry.alt}, in ${theme}`}
-            width={form.width}
-            height={form.height}
-            className="mx-auto block h-auto w-full max-sm:max-w-86"
-          />
-        </picture>
-        <span className="max-sm:hidden">
-          <Bars widths={["w-11/12", "w-full", "w-1/2"]} />
-        </span>
+        <SteadyImage
+          src={picture(form, theme, false)}
+          alt={`${entry.alt}, in ${theme}`}
+          width={form.width}
+          height={form.height}
+          className="w-full"
+        />
+        <Bars widths={["w-11/12", "w-full", "w-1/2"]} />
       </div>
     </figure>
   );
@@ -256,7 +314,7 @@ function Setting({
   );
 }
 
-/** The Cards page: every Card to choose from, the chosen one where it will stand, and what of it can be changed and taken away. */
+/** The Cards page: every Card to choose from, the chosen one drawn large where there is room, and what of it can be changed and taken away. */
 export function CardsView({
   entries,
   selected,
@@ -267,40 +325,54 @@ export function CardsView({
   snippet,
   download,
   elsewhere,
+  about,
+  choosers,
+  pageOf,
+  waiting = false,
   onSelect,
   onChange,
   onCopy,
 }: CardsViewProps) {
   const [all, setAll] = useState(false);
   const [more, setMore] = useState(false);
+  const [look, setLook] = useState<Look>("card");
+  const [theme, setTheme] = useState<Theme>(mode === "dark" ? "dark" : "light");
   const entry = entries.find((e) => e.id === selected) ?? entries[0]!;
   const form = entry.forms.find((f) => f.shape === choices.shape) ?? entry.forms[0]!;
+  const small = form.narrow && choices.narrow;
+  const seen: Look = look === "phone" && !small ? "card" : look;
   const rest = entries.filter((e) => e.id !== entry.id);
   const pick = (id: string) => {
     onSelect(id);
     window.scrollTo({ top: 0 });
   };
+  const looks: { value: Look; label: string }[] = [
+    { value: "card", label: "The Card" },
+    ...(small ? [{ value: "phone" as const, label: "On a phone" }] : []),
+    { value: "readme", label: "In a README" },
+  ];
   return (
     <div className="flex min-w-0 flex-1 flex-col lg:flex-row">
       <nav
         aria-label="Cards"
-        className="flex w-70 shrink-0 flex-col gap-4 border-r border-line-default p-3 max-lg:hidden"
+        className="flex w-84 shrink-0 flex-col gap-5 border-r border-line-default p-3 max-lg:hidden"
       >
-        {grouped(entries).map(([group, list]) => (
-          <div key={group} className="flex flex-col gap-0.5">
-            <h2 className="px-2 type-small-13 text-tertiary">{group}</h2>
-            {list.map((e) => (
-              <Row
-                key={e.id}
-                entry={e}
-                picture={picture}
-                mode={mode}
-                current={e.id === entry.id}
-                onSelect={onSelect}
-              />
-            ))}
-          </div>
-        ))}
+        <Sections
+          entries={entries}
+          current={entry.id}
+          about={about}
+          choosers={choosers}
+          pageOf={pageOf}
+          render={(e) => (
+            <Row
+              entry={e}
+              picture={picture}
+              mode={mode}
+              current={e.id === entry.id}
+              onSelect={onSelect}
+            />
+          )}
+        />
       </nav>
       <div className="flex min-w-0 flex-1 flex-col xl:flex-row">
         <section aria-labelledby="card-title" className="flex min-w-0 flex-1 flex-col gap-4 sm:p-6">
@@ -308,23 +380,59 @@ export function CardsView({
             <h2 id="card-title" className="type-title-28 text-balance text-primary">
               {entry.title}
             </h2>
-            <p className="type-body-14 text-secondary">
-              {choices.both
-                ? "On your README, for somebody who reads in light and somebody who reads in dark."
-                : "On your README."}
-            </p>
+            <p className="type-body-14 text-secondary">{entry.what}</p>
           </header>
-          {(choices.both ? (["light", "dark"] as const) : (["light"] as const)).map((theme) => (
-            <Readme
-              key={theme}
-              theme={theme}
-              greeting={greeting}
-              entry={entry}
-              form={form}
-              picture={picture}
-              narrow={choices.narrow}
+          <div className="flex flex-wrap items-center justify-between gap-3 max-sm:px-4">
+            <Choice label="How it is shown" value={seen} options={looks} onChange={setLook} />
+            <Choice
+              label="Light or dark"
+              value={theme}
+              options={[
+                { value: "light", label: "Light" },
+                { value: "dark", label: "Dark" },
+              ]}
+              onChange={setTheme}
             />
-          ))}
+          </div>
+          <div className="flex min-w-0 flex-col items-start gap-4 max-sm:px-4">
+            {seen === "card" && (
+              <div
+                className={cx(
+                  "w-full overflow-hidden rounded-xl",
+                  theme === "dark" ? "scheme-dark" : "scheme-light",
+                )}
+                style={{
+                  maxWidth: `min(100%, calc((100dvh - 15rem) * ${form.width / form.height}))`,
+                }}
+              >
+                <SteadyImage
+                  src={picture(form, theme, false)}
+                  alt={`${entry.alt}, in ${theme}`}
+                  width={form.width}
+                  height={form.height}
+                />
+              </div>
+            )}
+            {seen === "phone" && (
+              <div className="w-full" style={{ maxWidth: NARROW_SIZE.width * 1.4 }}>
+                <SteadyImage
+                  src={picture(form, theme, true)}
+                  alt={`${entry.alt}, in ${theme}, smaller`}
+                  width={NARROW_SIZE.width}
+                  height={NARROW_SIZE.height}
+                />
+              </div>
+            )}
+            {seen === "readme" && (
+              <Readme theme={theme} greeting={greeting} entry={entry} form={form} picture={picture} />
+            )}
+            <p
+              role="status"
+              className={cx("type-small-13 text-secondary", !waiting && "invisible")}
+            >
+              Reading the Cards of the other choice. These stay until they are there.
+            </p>
+          </div>
         </section>
         <section
           aria-label="Choices"
@@ -441,17 +549,18 @@ export function CardsView({
       {rest.length > 0 && (
         <section aria-label="More Cards" className="border-t border-line-default lg:hidden">
           <h2 className="px-4 pt-5 pb-2 type-heading-20 text-primary">{count(rest.length)} more</h2>
-          {(all ? rest : rest.slice(0, FIRST_ON_PHONE)).map((e) => (
-            <Row
-              key={e.id}
-              entry={e}
-              picture={picture}
-              mode={mode}
-              current={false}
-              onSelect={pick}
-              phone
+          <div className="flex flex-col gap-3 pb-3">
+            <Sections
+              entries={all ? rest : rest.slice(0, FIRST_ON_PHONE)}
+              current={null}
+              about={about}
+              choosers={choosers}
+              pageOf={pageOf}
+              render={(e) => (
+                <Row entry={e} picture={picture} mode={mode} current={false} onSelect={pick} phone />
+              )}
             />
-          ))}
+          </div>
           {!all && rest.length > FIRST_ON_PHONE && (
             <Pressable
               onClick={() => setAll(true)}
@@ -483,20 +592,15 @@ export function CardsMessage({ title, reason }: { title: string; reason: string 
   );
 }
 
-/** The page while its Cards are still coming. */
+/** The page while its Cards are still coming, in the shape it will have. */
 export function CardsLoading() {
   return (
     <div aria-busy className="flex min-w-0 flex-1">
-      <div className="w-70 shrink-0 border-r border-line-default max-lg:hidden">
-        <SkeletonRow shape="two" />
-        <SkeletonRow shape="two" />
-        <SkeletonRow shape="two" />
-        <SkeletonRow shape="two" />
+      <div className="w-84 shrink-0 border-r border-line-default max-lg:hidden">
+        <WaitingPane height={720} rows={7} words="Reading the Cards" />
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
-        <SkeletonRow shape="two" />
-        <SkeletonRow shape="chart" />
-        <SkeletonRow shape="chart" />
+        <WaitingPane height={560} chart rows={3} words="Reading the Cards" />
       </div>
     </div>
   );

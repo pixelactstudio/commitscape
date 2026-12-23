@@ -56,7 +56,7 @@ export function islandsArt(
 
 const MOST_PER_FOLDER = 150;
 
-const MOST_LINES = 3_000_000;
+const MOST_LINES = 1_500_000;
 
 const toneOf = (share: number): Token =>
   share >= 0.6

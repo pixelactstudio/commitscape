@@ -11,7 +11,7 @@ import {
   type CardOptions,
 } from "./options";
 import { CARD_TOKENS } from "./palette";
-import { renderCard, renderWords, type DrawContext } from "./render";
+import { renderCard, renderWords, stillOf, type DrawContext } from "./render";
 
 const context = (theme: "light" | "dark", options: Partial<CardOptions> = {}): DrawContext => ({
   theme,
@@ -35,6 +35,7 @@ describe("every Card", () => {
         expect(out.svg).toContain(`width="${sizeOf(kind).width}" height="${sizeOf(kind).height}"`);
         expect(out.svg).toContain("@keyframes");
         expect(out.still).not.toContain("@keyframes");
+        expect(stillOf(out.svg)).toBe(out.still);
         expect(out.still).not.toContain("NaN");
         expect(out.still).not.toContain("<script");
         expect(out.alt).not.toContain("undefined");

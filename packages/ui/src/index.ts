@@ -56,9 +56,12 @@ export {
   CardsLoading,
   CardsMessage,
   CardsView,
+  type AboutKind,
+  type CardAbout,
   type CardChoices,
   type CardEntry,
   type CardForm,
+  type CardSuggestions,
 } from "./cards/CardsView";
 export { gitKeyOf, type GitSource } from "./git/source";
 export { PULLS_A_PAGE, pullStatsAskOf, pullTableAskOf } from "./git/ask";
