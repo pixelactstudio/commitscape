@@ -18,6 +18,10 @@ export const HILL_ROWS = 10;
 /** The fewest commits a week the scale reaches, so little looks little. */
 export const HILL_FLOOR = 12;
 
+const FLAT = 16;
+
+const ROW_FLOOR = 4;
+
 const added = (series: (number[] | undefined)[]): number[] => {
   const n = peak(series.map((s) => s?.length ?? 0));
   return Array.from({ length: n }, (_, i) => series.reduce((a, s) => a + (s?.[i] ?? 0), 0));
@@ -66,6 +70,8 @@ export function findCut(rows: number[][], at: number[], sigma: number): Cut | nu
   return { row, day, ceiling: Math.max(HILL_FLOOR, next * 1.15) };
 }
 
+export type HillsScale = "all" | "row" | "auto";
+
 export type HillsOptions = {
   width: number;
   from: number;
@@ -74,8 +80,13 @@ export type HillsOptions = {
   rowMin: number;
   labelWidth: number;
   valueWidth: number;
-  /** Where the rows stand and how tall a commit is, while another Window is on the way. */
+  /** One scale for every row, one for each row, or each on its own when the shared one leaves a good part of them flat. */
+  by?: HillsScale | undefined;
+  /** How high the busiest week of a row stands when each row has a scale of its own. */
+  rowAmp?: number | undefined;
+  /** Where the rows stand and how tall a commit is in each, while another Window is on the way. */
   bases?: number[] | undefined;
+  scales?: number[] | undefined;
   scale?: number | undefined;
   marks?: boolean | undefined;
 };
@@ -96,6 +107,13 @@ export type LaidHill = {
   myMarks: string;
 };
 
+/** Whether the shared scale leaves a good part of the rows flat, so each row is better told on a scale of its own. */
+export function leavesFlat(rows: number[][], ceiling: number, amp: number): boolean {
+  if (rows.length < 3) return false;
+  const flat = rows.filter((v) => (peak(v) * amp) / ceiling < FLAT).length;
+  return flat * 5 >= rows.length * 2;
+}
+
 export function layoutHills(rows: RankedRow[], o: HillsOptions) {
   const span = Math.max(1, o.to - o.from);
   const plot = Math.max(1, o.width - o.labelWidth - o.valueWidth);
@@ -105,28 +123,37 @@ export function layoutHills(rows: RankedRow[], o: HillsOptions) {
   const x = (day: number) => ((day - o.from) / Math.max(1, span - 1)) * plot;
 
   const raw = rows.map((r) => hill(r.days, at, sigma));
-  const cut = findCut(raw, at, sigma);
-  const ceiling = cut
-    ? cut.ceiling
+  const sharedCut = findCut(raw, at, sigma);
+  const sharedCeiling = sharedCut
+    ? sharedCut.ceiling
     : peak(
         raw.map((v) => peak(v)),
         HILL_FLOOR,
       );
-  const scale = o.scale ?? o.amp / ceiling;
-  const values = raw.map((v) =>
+  const own = o.by === "row" || (o.by === "auto" && leavesFlat(raw, sharedCeiling, o.amp));
+  const cut = own ? null : sharedCut;
+  const ceiling = own ? peak(raw.map((v) => peak(v))) : sharedCeiling;
+  const rowAmp = o.rowAmp ?? clamp(Math.round(420 / Math.max(1, rows.length)), 44, 72);
+  const scales =
+    o.scales ??
+    raw.map((v) => (own ? rowAmp / Math.max(peak(v), ROW_FLOOR) : (o.scale ?? o.amp / ceiling)));
+  const values = raw.map((v, j) =>
     lift(
-      v.map((q) => Math.min(q, ceiling)),
-      scale,
+      v.map((q) => (own ? q : Math.min(q, ceiling))),
+      scales[j]!,
     ),
   );
+  const reach = raw.map((v, j) => (own ? Math.max(peak(v), ROW_FLOOR) : ceiling) * scales[j]!);
 
   let bases = o.bases;
   if (!bases) {
     let y = 0;
-    const steps = values.map((v, j) => (y += j ? Math.max(o.rowMin, peak(v) * scale * 0.66) : 0));
+    const steps = values.map(
+      (v, j) => (y += j ? Math.max(o.rowMin, peak(v) * scales[j]! * 0.66) : 0),
+    );
     const lead =
       peak(
-        values.map((v, j) => peak(v) * scale - steps[j]!),
+        values.map((v, j) => peak(v) * scales[j]! - steps[j]!),
         16,
       ) + 6;
     bases = steps.map((p) => Math.round(p + lead));
@@ -136,9 +163,12 @@ export function layoutHills(rows: RankedRow[], o: HillsOptions) {
   const laid: LaidHill[] = rows.map((r, j) => {
     const base = bases[j]!;
     const v = values[j]!;
+    const scale = scales[j]!;
     const points: Point[] = at.map((day, i) => [x(day), base - v[i]! * scale]);
     const mineValues =
-      r.mine && !r.you ? hill(r.mine, at, sigma).map((q) => Math.min(q, ceiling)) : null;
+      r.mine && !r.you
+        ? hill(r.mine, at, sigma).map((q) => (own ? Math.min(q, peak(raw[j]!)) : Math.min(q, ceiling)))
+        : null;
     const minePoints: Point[] = mineValues
       ? at.map((day, i) => [x(day), base - mineValues[i]! * scale])
       : [];
@@ -173,10 +203,23 @@ export function layoutHills(rows: RankedRow[], o: HillsOptions) {
     const reach = o.marks === false ? 15 : 3;
     for (let d = cut.day - 7; d <= cut.day + 7; d++)
       week = Math.max(week, sum(days.slice(Math.max(0, d - reach), d + reach + 1)));
-    giant = { x: x(cut.day), y: bases[cut.row]! - ceiling * scale, week };
+    giant = { x: x(cut.day), y: bases[cut.row]! - ceiling * scales[cut.row]!, week };
   }
 
-  return { rows: laid, at, x, scale, ceiling, height, plot, span, giant };
+  return {
+    rows: laid,
+    at,
+    x,
+    scale: scales[0] ?? o.amp / ceiling,
+    scales,
+    reach,
+    own,
+    ceiling,
+    height,
+    plot,
+    span,
+    giant,
+  };
 }
 
 export type HillsLayout = ReturnType<typeof layoutHills>;
@@ -188,7 +231,7 @@ const valueAt = (layout: HillsLayout, row: number, day: number): number => {
 };
 
 export const ridge = (layout: HillsLayout, row: number, day: number): number =>
-  layout.rows[row]!.base - valueAt(layout, row, day) * layout.scale;
+  layout.rows[row]!.base - valueAt(layout, row, day) * layout.scales[row]!;
 
 export const dayAt = (layout: HillsLayout, plotX: number, from: number): number =>
   Math.round(from + clamp(plotX / layout.plot, 0, 1) * Math.max(0, layout.span - 1));
@@ -198,7 +241,7 @@ export function rowAt(layout: HillsLayout, day: number, y: number): number {
   let nearest = 0;
   for (let j = layout.rows.length - 1; j >= 0; j--) {
     const { base } = layout.rows[j]!;
-    const high = Math.max(14, valueAt(layout, j, day) * layout.scale);
+    const high = Math.max(14, valueAt(layout, j, day) * layout.scales[j]!);
     if (y >= base - high && y <= base + 8) return j;
     if (Math.abs(base - y) < Math.abs(layout.rows[nearest]!.base - y)) nearest = j;
   }

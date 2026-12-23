@@ -1,5 +1,5 @@
 import { memo, useId, useMemo } from "react";
-import { count, dateMarks, dayName, dayOf, fit, MONTHS, num, textWidth } from "./format";
+import { count, dateMarks, dayName, dayOf, fitPath, MONTHS, num, textWidth } from "./format";
 import {
   dayAt,
   layoutHills,
@@ -7,6 +7,7 @@ import {
   ridge,
   rowAt,
   type HillRow,
+  type HillsScale,
   type LaidHill,
 } from "./hillsLayout";
 import { useArrival, usePointer, useTween, useWidth } from "./hooks";
@@ -28,6 +29,8 @@ export type HillsProps = {
   /** The height of the busiest week. */
   amp?: number;
   rowMin?: number;
+  /** Every row on one scale, each on its own, or each on its own when one scale leaves a good part flat. */
+  by?: HillsScale;
   maxRows?: number;
   labelWidth?: number;
   valueWidth?: number;
@@ -49,17 +52,15 @@ const Row = memo(function Row({
   dim,
   uid,
   amp,
-  ceiling,
-  scale,
+  reach,
 }: {
   row: LaidHill;
   dim: boolean;
   uid: string;
   amp: number;
-  ceiling: number;
-  scale: number;
+  reach: number;
 }) {
-  const top = row.base - ceiling * scale;
+  const top = row.base - reach;
   const fill = `${uid}f${row.id}`;
   const edge = `${uid}e${row.id}`;
   const mine = `${uid}m${row.id}`;
@@ -109,6 +110,7 @@ export function Hills({
   label,
   amp = 148,
   rowMin = 30,
+  by = "all",
   maxRows,
   labelWidth = 84,
   valueWidth = 44,
@@ -135,15 +137,23 @@ export function Hills({
         to,
         amp,
         rowMin,
+        by,
         labelWidth,
         valueWidth,
         marks: !monthly,
       }),
-    [ranked, width, from, to, amp, rowMin, labelWidth, valueWidth, monthly],
+    [ranked, width, from, to, amp, rowMin, by, labelWidth, valueWidth, monthly],
   );
-  const moving = useTween([from, to, target.scale, ...target.rows.map((r) => r.base)], box);
-  const [tFrom = from, tTo = to, tScale = target.scale, ...tBases] = moving;
-  const settled = tFrom === from && tTo === to && tScale === target.scale;
+  const n = target.rows.length;
+  const moving = useTween(
+    [from, to, ...target.scales, ...target.rows.map((r) => r.base)],
+    box,
+  );
+  const [tFrom = from, tTo = to] = moving;
+  const tScales = moving.slice(2, 2 + n);
+  const tBases = moving.slice(2 + n);
+  const settled =
+    tFrom === from && tTo === to && tScales.every((v, i) => v === target.scales[i]);
   const layout = settled
     ? target
     : layoutHills(ranked, {
@@ -152,9 +162,10 @@ export function Hills({
         to: Math.round(tTo),
         amp,
         rowMin,
+        by: target.own ? "row" : "all",
         labelWidth,
         valueWidth,
-        scale: tScale,
+        scales: tScales,
         bases: tBases,
         marks: !monthly,
       });
@@ -301,14 +312,13 @@ export function Hills({
         {marks.map((m) => (
           <path key={m.at} d={`M${f1(x(m.at))} ${H - 4}V${H + 2}`} stroke={paint("line-strong")} />
         ))}
-        {layout.rows.map((row) => (
+        {layout.rows.map((row, j) => (
           <Row
             key={row.id}
             row={row}
             uid={uid}
             amp={amp}
-            ceiling={layout.ceiling}
-            scale={layout.scale}
+            reach={layout.reach[j]!}
             dim={hot >= 0 && row.id !== hotRow!.id}
           />
         ))}
@@ -340,7 +350,7 @@ export function Hills({
               kind="label-medium"
               tone={hot >= 0 && on ? "text-primary" : on ? "text-secondary" : "text-tertiary"}
             >
-              {fit(row.name, labelWidth - 12)}
+              {fitPath(row.name, labelWidth - 12)}
             </Label>
             <Label
               x={width}

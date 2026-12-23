@@ -125,6 +125,23 @@ export function fit(name: string, width: number, perChar = CHAR): string {
   return `${name.slice(0, head)}…${name.slice(name.length - (room - 1 - head))}`;
 }
 
+/** A path that fits `width` pixels with its first folder and its last ones kept, since those tell paths apart: `apps/…/components`. */
+export function fitPath(name: string, width: number, perChar = CHAR): string {
+  const room = Math.floor(width / perChar);
+  if (name.length <= room) return name;
+  const parts = name.split("/");
+  if (parts.length < 3) return fit(name, width, perChar);
+  const head = parts[0]!;
+  let tail = parts.at(-1)!;
+  for (let i = parts.length - 2; i >= 1; i--) {
+    const next = `${parts[i]}/${tail}`;
+    if (head.length + 3 + next.length > room) break;
+    tail = next;
+  }
+  const out = `${head}/…/${tail}`;
+  return out.length <= room ? out : fit(name, width, perChar);
+}
+
 export const textWidth = (text: string, perChar = CHAR): number => text.length * perChar;
 
 /** Which labels can be written without touching: both ends of the scale first, then from the left. */

@@ -1,5 +1,11 @@
 import { useRef, type KeyboardEvent } from "react";
-import { Metric, PhoneMetric } from "../../ds";
+import {
+  Metric,
+  PhoneMetric,
+  useWaitSign,
+  type MetricProps,
+  type PhoneMetricProps,
+} from "../../ds";
 import type { Tab } from "./Drawing";
 
 export type NumberTab = {
@@ -11,6 +17,46 @@ export type NumberTab = {
   none?: string;
   loading?: boolean;
 };
+
+const BLANK = "\u00a0";
+
+function useQuiet(n: NumberTab) {
+  const sign = useWaitSign(!!n.loading);
+  return { loading: !!n.loading && sign, waiting: !!n.loading && !sign };
+}
+
+function WideTab({
+  n,
+  ...rest
+}: { n: NumberTab } & Omit<MetricProps, "label" | "value" | "change" | "loading" | "none">) {
+  const { loading, waiting } = useQuiet(n);
+  return (
+    <Metric
+      {...rest}
+      label={n.label}
+      value={waiting ? null : n.value}
+      change={n.change}
+      loading={loading}
+      none={waiting ? BLANK : n.none}
+    />
+  );
+}
+
+function PhoneTab({
+  n,
+  ...rest
+}: { n: NumberTab } & Omit<PhoneMetricProps, "label" | "value" | "change" | "none">) {
+  const { loading, waiting } = useQuiet(n);
+  return (
+    <PhoneMetric
+      {...rest}
+      label={n.short ?? n.label}
+      value={loading ? "…" : waiting ? null : n.value}
+      change={n.change}
+      none={waiting ? BLANK : n.none}
+    />
+  );
+}
 
 /** The four numbers over the drawing, as tabs: the chosen one is what the drawing shows. */
 export function Numbers({
@@ -59,16 +105,7 @@ export function Numbers({
         className="flex max-sm:hidden"
       >
         {numbers.map((n) => (
-          <Metric
-            key={n.id}
-            {...tabProps(n)}
-            label={n.label}
-            value={n.value}
-            change={n.change}
-            current={n.id === tab}
-            loading={n.loading}
-            none={n.none}
-          />
+          <WideTab key={n.id} n={n} {...tabProps(n)} current={n.id === tab} />
         ))}
       </div>
       <div
@@ -79,15 +116,7 @@ export function Numbers({
         className="grid grid-cols-2 sm:hidden"
       >
         {numbers.map((n) => (
-          <PhoneMetric
-            key={n.id}
-            {...tabProps(n)}
-            label={n.short ?? n.label}
-            value={n.loading ? "…" : n.value}
-            change={n.change}
-            current={n.id === tab}
-            none={n.none}
-          />
+          <PhoneTab key={n.id} n={n} {...tabProps(n)} current={n.id === tab} />
         ))}
       </div>
     </>

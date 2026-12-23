@@ -100,12 +100,14 @@ export function change(now: number, before: number | null | undefined): string |
   return `${sign}${grouped(Math.abs(by))}`;
 }
 
+const bare = (folder: string): string => folder.replace(/\/$/, "");
+
 export function hillsTitle(hills: Hills, span: Span, anchor: number): string {
   const { passed, busiest } = hills;
   if (passed)
-    return `${passed.folder} passed ${passed.other} in ${monthName(passed.month, anchor)}`;
+    return `${bare(passed.folder)} took over from ${bare(passed.other)} in ${monthName(passed.month, anchor)}`;
   if (busiest && busiest.commits > 0) {
-    const [first = "", second] = busiest.folders;
+    const [first = "", second] = busiest.folders.map(bare);
     if (second) return `${first} and ${second} took ${percent(busiest.share)} of the commits`;
     return busiest.share >= 0.995
       ? `Every commit changed ${first}`
@@ -209,26 +211,6 @@ export function riverWords(
     list: `${capital(word(river.people))} authors ${during}`,
     note: "Commits, and their share.",
   };
-}
-
-/** The year the age of the code is told from: three before the newest, or the newest of a young repository. */
-export function seamOf(newestFirst: readonly number[]): number {
-  return newestFirst[Math.min(3, Math.max(0, newestFirst.length - 3))] ?? newestFirst[0] ?? 0;
-}
-
-export function ageTitle(
-  newestFirst: readonly number[],
-  lines: readonly number[],
-  seam: number,
-  byFile = false,
-): string {
-  const made = byFile ? "is in files added" : "was written";
-  const total = lines.reduce((a, b) => a + b, 0);
-  const older = lines.reduce((a, b, i) => a + (newestFirst[i]! < seam ? b : 0), 0);
-  if (newestFirst.length < 2) return `All of the code ${made} in ${newestFirst[0]}`;
-  if (older === 0) return `All of the code ${made} since ${seam}`;
-  if (older === total) return `All of the code ${made} before ${seam}`;
-  return `${Math.max(1, Math.min(99, Math.round((older * 100) / total)))}% of the code ${made} before ${seam}`;
 }
 
 export type FindingFact = {

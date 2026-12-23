@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Ages, Days, Landscape, Outline, PullStats, Yours } from "@commitscape/data";
 import { useShortcuts } from "../../keys";
 import { AgePane } from "./Age";
@@ -65,6 +65,23 @@ export function useRows() {
   return root;
 }
 
+function Held({ tab, children }: { tab: Tab; children: ReactNode }) {
+  const inner = useRef<HTMLDivElement>(null);
+  const [held, setHeld] = useState(0);
+  useEffect(() => {
+    const el = inner.current;
+    if (!el || tab !== "commits" || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(() => setHeld(Math.round(el.getBoundingClientRect().height)));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [tab]);
+  return (
+    <div style={tab === "commits" || held === 0 ? undefined : { minHeight: held }}>
+      <div ref={inner}>{children}</div>
+    </div>
+  );
+}
+
 function numbersOf(landscape: Landscape, merged: Merged): NumberTab[] {
   const { now, before } = landscape;
   return [
@@ -124,6 +141,8 @@ export function OverviewView({
   const root = useRows();
   const numbers = numbersOf(landscape, merged);
   const [person, setPerson] = useState<string | null>(null);
+  const [live, setLive] = useState(false);
+  useEffect(() => setLive(true), []);
   return (
     <div ref={root}>
       <Head repo={repo} outline={outline} anchor={anchor} />
@@ -131,7 +150,8 @@ export function OverviewView({
         <div className="flex min-w-0 flex-1 flex-col">
           <Numbers numbers={numbers} tab={tab} onTab={onTab} />
           <div role="tabpanel" aria-label={numbers.find((n) => n.id === tab)?.label}>
-            {tab === "commits" ? (
+            <Held tab={tab}>
+              {tab === "commits" ? (
               <CommitsDrawing
                 landscape={landscape}
                 yours={yours}
@@ -142,6 +162,7 @@ export function OverviewView({
                 expanded={expanded}
                 onExpand={onExpand}
                 windowControl={windowControl}
+                still={live}
               />
             ) : tab === "merged" ? (
               <MergedDrawing
@@ -149,10 +170,17 @@ export function OverviewView({
                 merged={merged.merged}
                 loading={merged.loading}
                 span={span}
+                still={live}
               />
             ) : (
-              <DaysDrawing landscape={landscape} days={days} lines={tab === "lines"} />
+              <DaysDrawing
+                landscape={landscape}
+                days={days}
+                lines={tab === "lines"}
+                still={live}
+              />
             )}
+            </Held>
           </div>
         </div>
         <div className="flex flex-col border-line-default max-xl:border-t max-sm:border-t sm:max-xl:flex-row sm:max-xl:divide-x sm:max-xl:divide-line-default xl:w-85 xl:divide-y xl:divide-line-default xl:border-l">
@@ -178,7 +206,7 @@ export function OverviewView({
           onActive={setPerson}
         />
       </div>
-      <AgePane ages={ages} expanded={expanded} onExpand={onExpand} />
+      <AgePane ages={ages} />
     </div>
   );
 }

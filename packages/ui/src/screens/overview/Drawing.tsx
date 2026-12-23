@@ -117,6 +117,7 @@ export function CommitsDrawing({
   expanded,
   onExpand,
   windowControl,
+  still,
 }: {
   landscape: Landscape;
   yours: Yours | null;
@@ -127,6 +128,7 @@ export function CommitsDrawing({
   expanded: boolean;
   onExpand: (on: boolean) => void;
   windowControl?: ReactNode;
+  still?: boolean;
 }) {
   const { go } = useTo();
   const kept = useKept();
@@ -134,19 +136,21 @@ export function CommitsDrawing({
   const monthly = isMonthly(landscape.periods.step);
   const rows = hillRows(landscape, yours, placed, kept);
   const labelWidth = Math.min(
-    190,
+    230,
     Math.max(84, ...rows.map((r) => Math.ceil(textWidth(r.name)) + 14)),
   );
-  const ceiling = layoutHills(rankRows(rows, placed.from, placed.to), {
+  const shared = layoutHills(rankRows(rows, placed.from, placed.to), {
     width: 810,
     from: placed.from,
     to: placed.to,
     amp: 148,
     rowMin: 30,
+    by: "auto",
     labelWidth,
     valueWidth: 44,
     marks: false,
-  }).ceiling;
+  });
+  const { ceiling, own } = shared;
   const hills = landscape.hills;
   const title = hillsTitle(hills, span, anchor);
   const releases = landscape.releases.map((r) => ({
@@ -156,11 +160,14 @@ export function CommitsDrawing({
   const yourPart = rows.some((r) => r.mine);
   const unit = monthly ? "month" : "week";
   const most = grouped(monthly ? hills.most : ceiling);
+  const scale = own
+    ? `Each row has a scale of its own: its tallest hill is its busiest ${unit}.`
+    : `One scale for all of them, up to ${most}.`;
   const note = !hills.commits
     ? `Commits a ${unit} in each folder.`
     : hills.more
-      ? `Commits a ${unit} in the nine busiest of ${grouped(hills.folders)} folders, the other ${grouped(hills.more.folders)} in one row. One scale, up to ${most}.`
-      : `Commits a ${unit} in each folder, on one scale up to ${most}. A commit that changes two folders counts in both.`;
+      ? `Commits a ${unit} in the ${word(hills.rows.length)} folders that carry the work, the other ${grouped(hills.more.folders)} in one row. ${scale}`
+      : `Commits a ${unit} in each folder. ${scale} A commit that changes two folders counts in both.`;
   const yoursToo = yourPart ? ", yours in blue" : "";
   const select = (target: { row: string }) => {
     if (target.row !== "more") go(to.folder(target.row));
@@ -177,6 +184,7 @@ export function CommitsDrawing({
     monthly,
     onSelect: select,
     emptyNote: span === "all" ? undefined : "Choose a longer Window to see the hills.",
+    ...(still === undefined ? {} : { still }),
   };
   return (
     <div className="flex flex-col gap-5 p-6 max-sm:gap-4 max-sm:px-4">
@@ -211,6 +219,7 @@ export function CommitsDrawing({
           rows={rows}
           releases={releases.length ? releases : undefined}
           label={`${title}. Commits a ${unit} in each folder.`}
+          by={own ? "row" : "all"}
           rowMin={
             rows.length < 8 ? Math.min(64, Math.round(320 / Math.max(1, rows.length))) : undefined
           }
@@ -222,6 +231,7 @@ export function CommitsDrawing({
         <Hills
           {...drawn}
           rows={six}
+          by="auto"
           label={`${title}. Commits a ${unit} in the busiest folders.`}
           amp={104}
           rowMin={34}
@@ -288,10 +298,12 @@ export function DaysDrawing({
   landscape,
   days,
   lines,
+  still,
 }: {
   landscape: Landscape;
   days: Later<Days>;
   lines: boolean;
+  still?: boolean;
 }) {
   const now = landscape.now;
   const d = days.data;
@@ -327,6 +339,7 @@ export function DaysDrawing({
             name: r.name,
           }))}
           width={810}
+          {...(still === undefined ? {} : { still })}
         />
       )}
     </div>
@@ -338,11 +351,13 @@ export function MergedDrawing({
   merged,
   loading,
   span,
+  still,
 }: {
   stats: PullStats | null;
   merged: number | null;
   loading: boolean;
   span: Span;
+  still?: boolean;
 }) {
   const months = stats?.months ?? null;
   const unit = months?.unit ?? "week";
@@ -378,6 +393,7 @@ export function MergedDrawing({
           noun="pull request"
           height={240}
           width={810}
+          {...(still === undefined ? {} : { still })}
         />
       )}
     </div>

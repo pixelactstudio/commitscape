@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test";
-import type { CommitRow, Outline, PersonRef, PullWaits } from "@commitscape/data";
+import type { CommitRow, Hills, Outline, PersonRef, PullWaits } from "@commitscape/data";
 import { daySeries, historyWeeks, weekSpan } from "./series";
-import { ageTitle, change, findings, seamOf, short, waitWords } from "./words";
+import { change, findings, hillsTitle, short, waitWords } from "./words";
 import { isYoung, youngWords } from "./Young";
 
 const DAY = 86_400;
@@ -53,16 +53,20 @@ test("the first review is set against the days it was measured against", () => {
   ]);
 });
 
-test("the age of the code is told from a year before the newest", () => {
-  const years = [2026, 2025, 2024, 2023, 2022];
-  expect(seamOf(years)).toBe(2024);
-  expect(ageTitle(years, [10, 10, 30, 25, 25], 2024)).toBe(
-    "50% of the code was written before 2024",
+test("the finding over the hills names the places that took over", () => {
+  const hills = {
+    passed: { folder: "apps/server/", other: "apps/web/", month: Date.UTC(2026, 9, 1) / 1000, months: 2 },
+    busiest: null,
+  } as unknown as Hills;
+  const anchor = Date.UTC(2026, 11, 20) / 1000;
+  expect(hillsTitle(hills, "all", anchor)).toBe("apps/server took over from apps/web in October");
+  const busiest = {
+    passed: null,
+    busiest: { folders: ["apps/server/", "packages/contracts/"], commits: 90, share: 0.61 },
+  } as unknown as Hills;
+  expect(hillsTitle(busiest, "all", anchor)).toBe(
+    "apps/server and packages/contracts took 61% of the commits",
   );
-  expect(ageTitle(years, [10, 10, 30, 25, 25], 2024, true)).toBe(
-    "50% of the code is in files added before 2024",
-  );
-  expect(ageTitle([2026], [10], seamOf([2026]))).toBe("All of the code was written in 2026");
 });
 
 test("a series keeps what a wider Window said and leaves holes outside this one", () => {
