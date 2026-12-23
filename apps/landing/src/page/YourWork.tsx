@@ -72,10 +72,10 @@ export function YourWork() {
         >
           <a href={app("/u/gaearon/cards")} className="block px-4 pb-6 sm:px-0">
             <ThemedCard
-              src={app("/api/cards/u/gaearon/totals")}
-              alt="gaearon’s totals: pull requests merged, reviews, lines still running and commits"
-              width={600}
-              height={236}
+              src={app("/api/cards/u/gaearon/numbers")}
+              alt="gaearon in numbers: pull requests merged, reviews, lines that still run and contributions"
+              width={480}
+              height={240}
             />
           </a>
         </Tile>

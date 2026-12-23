@@ -21,7 +21,7 @@ import {
 import { searchContents, searchNames } from "#/functions/search";
 import { getBuildProgress, getLookup, getReportHead } from "#/functions/repos";
 import { getMyChoices, getStandings } from "#/functions/standings";
-import { getCardGallery } from "#/functions/cards";
+import { getCardPage } from "#/functions/cards";
 import { getSharedWork, getWork, getWorkMore } from "#/functions/work";
 import { getVersus, getVersusFull } from "#/functions/versus";
 import { getCompare, getComparison } from "#/functions/compare";
@@ -156,10 +156,10 @@ export const choicesQuery = () =>
 export const tokensQuery = () =>
   queryOptions({ queryKey: ["api-tokens"], queryFn: () => getMyTokens(), staleTime: 60_000 });
 
-export const cardGalleryQuery = (login: string) =>
+export const cardPageQuery = (login: string, asked: { repo?: string; org?: string } = {}) =>
   queryOptions({
-    queryKey: ["card-gallery", login.toLowerCase()],
-    queryFn: () => getCardGallery({ data: { login } }),
+    queryKey: ["card-page", login.toLowerCase(), asked.repo ?? "", asked.org ?? ""],
+    queryFn: () => getCardPage({ data: { login, ...asked } }),
     staleTime: 60_000,
   });
 

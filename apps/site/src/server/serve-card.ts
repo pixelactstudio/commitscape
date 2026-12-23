@@ -1,6 +1,5 @@
 import "@tanstack/react-start/server-only";
-import type { CardKind } from "@commitscape/data";
-import { parseStyle } from "@commitscape/ui";
+import { cardAt, isBadge, parseOptions, type CardSubject } from "@commitscape/ui";
 import { cardImage, type Subject } from "./cards";
 import { siteAnalytics } from "./context";
 import { env } from "./env";
@@ -8,39 +7,44 @@ import { answer, says } from "./http";
 import { deps } from "./viewer";
 
 const FILE = /^([a-z0-9-]+)\.(svg|png)$/;
+const LONGEST_TAG = 200;
 
-/** Answers a request for a Card image, when its kind is one of those allowed for the address. */
+/** Answers a request for a Card image: the name in the address picks the Card of that subject, the names of earlier Cards too. */
 export function serveCard(
   request: Request,
   file: string,
-  allowed: readonly CardKind[],
-  subject: Subject,
+  subject: CardSubject,
+  who: Subject,
 ): Promise<Response> {
   return answer(async () => {
     const m = FILE.exec(file);
-    const achievement = m?.[1]?.startsWith("achievement-")
-      ? m[1].slice("achievement-".length)
-      : undefined;
-    const kind = (achievement ? "achievement" : m?.[1]) as CardKind | undefined;
-    if (!m || !kind || !allowed.includes(kind)) return says(404, "No such Card.");
+    if (!m) return says(404, "No such Card.");
+    const [, name = "", format = ""] = m;
+    const badge = subject === "repository" && isBadge(name) ? name : null;
+    const found = cardAt(subject, name);
+    const kind = badge ?? found?.kind;
+    if (!kind) return says(404, "No such Card.");
     const query = new URL(request.url).searchParams;
     const theme = query.get("theme") === "dark" ? "dark" : "light";
+    const tag = kind === "release" ? query.get("tag") : null;
+    if (tag && tag.length > LONGEST_TAG) return says(404, "No such release.");
+    const milestone = found?.milestone ?? null;
     const card = await cardImage(
       { ...deps(), site: new URL(env.BETTER_AUTH_URL).host },
       kind,
-      achievement ? { ...subject, achievement } : subject,
+      { ...who, milestone, tag },
       theme,
-      m[2] as "svg" | "png",
-      parseStyle(query),
+      format as "svg" | "png",
+      parseOptions(query),
     );
     siteAnalytics().capture(
       "card served",
       { userId: null, headers: request.headers },
       {
         kind,
-        format: m[2] ?? null,
+        format,
         theme,
-        achievement: achievement ?? null,
+        achievement: milestone,
         styled: query.size > 1 || (query.size === 1 && !query.has("theme")),
       },
     );

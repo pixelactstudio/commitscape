@@ -3,6 +3,7 @@ import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-quer
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { Image01 } from "@untitledui/icons";
 import { PRODUCT, type Identity, type ProfileLookup, type VersusFull } from "@commitscape/data";
+import { CARD_SIZE } from "@commitscape/ui";
 import { nameOf, VersusView } from "@commitscape/ui/versus";
 import { Waiting } from "@commitscape/ui/person";
 import { Avatar, Button } from "@commitscape/ui/ds";
@@ -301,7 +302,6 @@ function Body({ picker }: { picker: ReactNode }) {
 function Actions({ a, b }: { a: string; b: string }) {
   const { origin } = Route.useLoaderData();
   const { v } = useVersus();
-  const known = v.rows.filter((r) => r.a !== null || r.b !== null);
   return (
     <>
       <ShareButton
@@ -318,8 +318,7 @@ function Actions({ a, b }: { a: string; b: string }) {
             title: "Versus",
             about: "Two people side by side.",
             url: `/api/cards/vs/${a}/${b}/versus`,
-            width: 640,
-            height: 170 + known.length * 34,
+            ...CARD_SIZE,
             link: `/vs/${a}/${b}`,
             share: `@${a} versus @${b}, view by view.`,
             alt: `${nameOf(v.people.a)} versus ${nameOf(v.people.b)}`,

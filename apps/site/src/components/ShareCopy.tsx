@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Share07 } from "@untitledui/icons";
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { COPY_WORDS, type CopyAsk } from "@commitscape/data";
-import { BADGE_TITLES, CARDS, REPO_BADGES, REPO_CARDS } from "@commitscape/ui";
+import { addressOf, BADGE_TITLES, REPO_BADGES, type DrawnKind } from "@commitscape/ui";
 import {
   DIALOG,
   PrivateSharePanel,
@@ -50,6 +50,16 @@ export function useShareCopy(
 
 const SITE_PICTURE = "/api/cards/site/preview.png";
 
+const REPO_CARDS: readonly (readonly [DrawnKind, string])[] = [
+  ["people", "Who made it"],
+  ["repository", "A year of it"],
+  ["land", "From the air"],
+  ["age", "How old it is"],
+  ["release", "Latest release"],
+  ["repo-numbers", "In numbers"],
+  ["repo-strip", "Strip"],
+];
+
 type Pictures = {
   preview: { src: string; alt: string };
   image: string | null;
@@ -82,10 +92,10 @@ function picturesOf(ask: CopyAsk): Pictures {
     const about = `${ask.owner}/${ask.repo}`;
     const base = `/api/cards/gh/${about}`;
     return {
-      preview: { src: `${base}/hall-of-fame.png`, alt: `${about}: hall of fame Card` },
-      image: `${base}/hall-of-fame.png`,
+      preview: { src: `${base}/people.png`, alt: `${about}: who made it Card` },
+      image: `${base}/people.png`,
       readme: cardsOf(base, `/gh/${about}`, about, [
-        ...REPO_CARDS.map((id) => ({ id, label: CARDS[id].title })),
+        ...REPO_CARDS.map(([kind, label]) => ({ id: addressOf(kind), label })),
         ...REPO_BADGES.map((id) => ({ id, label: BADGE_TITLES[id].title })),
       ]),
       pdf: null,
@@ -97,8 +107,11 @@ function picturesOf(ask: CopyAsk): Pictures {
       preview: { src: `${base}/preview.png`, alt: `@${ask.login}: Profile Card` },
       image: `${base}/preview.png`,
       readme: cardsOf(base, `/u/${ask.login}`, `@${ask.login}`, [
-        { id: "totals", label: CARDS.totals.title },
-        { id: "calendar", label: CARDS.calendar.title },
+        { id: "strip", label: "Strip" },
+        { id: "years", label: "Every year" },
+        { id: "year", label: "This year" },
+        { id: "days", label: "Every day" },
+        { id: "numbers", label: "In numbers" },
       ]),
       pdf: null,
     };
@@ -110,7 +123,18 @@ function picturesOf(ask: CopyAsk): Pictures {
       preview: { src: `${base}/versus.png`, alt: `${about}: Card` },
       image: `${base}/versus.png`,
       readme: cardsOf(base, `/vs/${ask.a}/${ask.b}`, about, [
-        { id: "versus", label: CARDS.versus.title },
+        { id: "versus", label: "Versus" },
+      ]),
+      pdf: null,
+    };
+  }
+  if (ask.kind === "org") {
+    const base = `/api/cards/org/${ask.owner}`;
+    return {
+      preview: { src: `${base}/projects.png`, alt: `${ask.owner}: projects Card` },
+      image: `${base}/projects.png`,
+      readme: cardsOf(base, `/org/${ask.owner}`, ask.owner, [
+        { id: "projects", label: "Projects" },
       ]),
       pdf: null,
     };

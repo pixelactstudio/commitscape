@@ -49,7 +49,7 @@ export function SkeletonRow({
           <span className={cx(bar, "h-2.5 w-9")} />
         </>
       ) : (
-        <span className="flex flex-1 flex-col gap-2">
+        <span className="flex min-w-0 flex-1 flex-col gap-2">
           <span className={cx(bar, "h-2.5 w-65 max-w-[60%]")} />
           <span className={cx(bar, "h-2 w-95 max-w-[90%]")} />
         </span>

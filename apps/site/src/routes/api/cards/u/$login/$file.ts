@@ -5,21 +5,7 @@ export const Route = createFileRoute("/api/cards/u/$login/$file")({
   server: {
     handlers: {
       GET: ({ request, params }) =>
-        serveCard(
-          request,
-          params.file,
-          [
-            "totals",
-            "survival",
-            "repositories",
-            "calendar",
-            "languages",
-            "preview",
-            "archetype",
-            "achievement",
-          ],
-          { login: params.login },
-        ),
+        serveCard(request, params.file, "person", { login: params.login }),
     },
   },
 });

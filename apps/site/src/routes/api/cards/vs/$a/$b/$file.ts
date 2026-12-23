@@ -5,7 +5,7 @@ export const Route = createFileRoute("/api/cards/vs/$a/$b/$file")({
   server: {
     handlers: {
       GET: ({ request, params }) =>
-        serveCard(request, params.file, ["versus"], { login: params.a, versus: params.b }),
+        serveCard(request, params.file, "versus", { login: params.a, versus: params.b }),
     },
   },
 });
