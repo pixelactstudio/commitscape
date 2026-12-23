@@ -26,11 +26,11 @@ import { Button } from "../Button";
 import { PaneHeader } from "../PaneHeader";
 import { RepositoryTile } from "../RepositoryTile";
 import { ViewTab } from "../ViewTab";
-import { WindowButton } from "../WindowButton";
 import { Frame } from "./Frame";
 import type { FrameNav, NavGroup } from "./model";
 import { PageBar } from "./PageBar";
 import { Pane, SideColumn } from "./Panes";
+import { WindowControl } from "./WindowControl";
 
 const weeks = TOTAL.slice(-52);
 const noop = () => {};
@@ -126,7 +126,13 @@ const base: FrameNav = {
     owner: "northwind",
     name: "atlas",
     weeks,
-    choices: [],
+    choices: ["atlas-cli", "ledger"].map((name) => ({
+      id: name,
+      owner: "northwind",
+      name,
+      href: "#",
+      weeks,
+    })),
     add: { label: "Add a repository", href: "#" },
     all: { label: "All repositories", href: "#" },
   },
@@ -185,7 +191,21 @@ const page = (
       }
       actions={
         <>
-          <WindowButton label="12 months" since="since 10 Dec 2025" />
+          <WindowControl
+            label="12 months"
+            since="since 10 Dec 2025"
+            spans={[
+              { value: "30d", label: "30 days", commits: 238 },
+              { value: "90d", label: "90 days", commits: 726 },
+              { value: "1y", label: "12 months", commits: 2184 },
+              { value: "all", label: "All of it", commits: 9412 },
+            ]}
+            value="1y"
+            onSpan={noop}
+            history={{ firstDay: 17_960, days: TOTAL }}
+            range={{ from: 17_960 + TOTAL.length - 52, to: 17_960 + TOTAL.length - 1 }}
+            onRange={noop}
+          />
           <Button>Compare</Button>
           <Button variant="primary">Share</Button>
         </>
@@ -231,5 +251,21 @@ export default {
     { name: "Wide 1920", width: 1920, height: 1000, node: framed(base) },
     { name: "Rail 820", width: 820, height: 1180, node: framed(base) },
     { name: "Phone 390", width: 390, height: 844, node: framed(base) },
+    {
+      name: "Phone everything else",
+      width: 390,
+      height: 844,
+      node: framed(base),
+      press: ["All pages"],
+    },
+    {
+      name: "Phone another repository",
+      width: 390,
+      height: 844,
+      node: framed(base),
+      press: ["All pages", "Another"],
+    },
+    { name: "Phone which time", width: 390, height: 844, node: framed(base), press: ["12 months"] },
+    { name: "Window menu", width: 1440, height: 900, node: framed(base), press: ["12 months"] },
   ],
 } satisfies Gallery;
