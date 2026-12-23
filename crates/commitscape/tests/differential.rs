@@ -882,6 +882,9 @@ fn surviving_rows(answer: &Value, names: &Names) -> Tables {
         add(&mut t, "people", p.to_string());
     }
     rest["people"] = Value::Null;
+    if let Some(at) = rest.pointer_mut("/ages/at") {
+        *at = Value::Null;
+    }
     add(&mut t, "surviving", rest.to_string());
     t
 }

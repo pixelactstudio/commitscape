@@ -41,6 +41,7 @@ import {
   type NotKept,
 } from "@commitscape/server";
 import { comparedNames } from "#/lib/compare";
+import { AGES_PATH, linesByYear } from "./ages";
 import { packOf } from "./answers";
 import { branchConflicts } from "./branch-conflicts";
 import { DIGEST_PATH } from "./digest";
@@ -198,6 +199,8 @@ async function answersOf(deps: Deps, viewer: Viewer, id: string, owner: string, 
       const value = await gatheredAnswer(deps, row, key);
       if (value !== undefined && value !== null) answers[key] = value;
     }
+  const ages = await linesByYear(deps.db, id);
+  if (ages) answers[`${AGES_PATH}?`] = ages;
   for (const path of [PLACES_PATH, DIGEST_PATH]) {
     const value = await quiet(reportEntry(deps, viewer, owner, name, path, false));
     if (value !== null && !isGathering(value)) answers[`${path}?`] = value;

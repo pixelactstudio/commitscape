@@ -430,6 +430,18 @@ describe("reading a Copy", () => {
     expect(w.deps.sent).toEqual([]);
   });
 
+  test("the age of the lines is the one counted when the Copy was made, though the repository's was counted again since", async () => {
+    const w = await setUp();
+    const { repoAges } = schema;
+    const counted = (year: number) => ({ years: [{ year, lines: 7 }] }) as never;
+    await w.deps.db
+      .insert(repoAges)
+      .values({ repoId: "acme/rocket", ages: counted(2024), head: "a", countedAt: 1 } as never);
+    const { id } = await makeCopy(w.deps, as("ann"), ROCKET);
+    await w.deps.db.update(repoAges).set({ ages: counted(2026) });
+    expect(await (await get(w, id, "0/answer?path=%2Fapi%2Fages")()).json()).toEqual(counted(2024));
+  });
+
   test("a comparison answers each part from its own pack, and no part it has not", async () => {
     const w = await setUp();
     const both: CopyAsk = { kind: "compare", repos: ["acme/rocket", "acme/fuel"] };

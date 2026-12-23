@@ -38,7 +38,7 @@ pub use source::{
     InParent, Indexed, LineSink, LineWork, Moves, RawChange, RawChangeKind, RawCommit, RepoSource,
     WalkStats,
 };
-pub use surviving::{Survival, Survived};
+pub use surviving::{Everyones, Survival, Survived};
 pub use threads::threads;
 
 use commitscape_core::Index;

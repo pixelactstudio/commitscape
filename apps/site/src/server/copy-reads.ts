@@ -15,6 +15,7 @@ import {
   type Released,
 } from "@commitscape/data";
 import { copyPack, readBlobs, repoId, schema, sha256, type CopyRow } from "@commitscape/server";
+import { AGES_PATH } from "./ages";
 import { isKept, isRange, keptText, type askedKey } from "./answers";
 import { missingReason } from "./catalog";
 import type { CommitAsk } from "./commits";
@@ -152,6 +153,8 @@ async function answerOf(
       throw notKept();
     return sent(limited(given.path, askOf(given.params), value));
   }
+  if (given.path === AGES_PATH && isAsked(answers, `${AGES_PATH}?`))
+    return sent(answers[`${AGES_PATH}?`]);
   if (given.path === OWNERS_COMPARE)
     return engineAnswer(deps, address, r, withOwnersText(given, answers[OWNERS_FILE] ?? null));
   if (!JOINED_PATHS.includes(given.path)) return engineAnswer(deps, address, r, given);

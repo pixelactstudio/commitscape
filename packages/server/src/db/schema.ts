@@ -15,7 +15,7 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import type { BuildStats, CopyKind, Meta } from "@commitscape/data";
+import type { Ages, BuildStats, CopyKind, Meta } from "@commitscape/data";
 
 const seconds = (name: string) => bigint(name, { mode: "number" });
 
@@ -279,6 +279,7 @@ export const surviving = pgTable(
     seconds: real("seconds"),
     head: text("head"),
     oldest: seconds("oldest"),
+    years: jsonb("years").$type<[year: number, lines: number][]>(),
     askedAt: seconds("asked_at").notNull(),
     countedAt: seconds("counted_at"),
   },
@@ -287,6 +288,15 @@ export const surviving = pgTable(
     index("surviving_status").on(t.status, t.askedAt),
   ],
 );
+
+export const repoAges = pgTable("repo_ages", {
+  repoId: text("repo_id")
+    .primaryKey()
+    .references(() => repositories.id, { onDelete: "cascade" }),
+  head: text("head").notNull(),
+  ages: jsonb("ages").$type<Ages>().notNull(),
+  countedAt: seconds("counted_at").notNull(),
+});
 
 export type PullLabel = { name: string; colour: string };
 
