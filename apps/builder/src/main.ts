@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import {
+  adoptProofs,
   BUILD_LARGE_QUEUE,
   BUILD_QUEUE,
   bossQueue,
@@ -414,6 +415,7 @@ async function once(what: string) {
   const { db, pool } = createDb(env.DATABASE_URL, 2);
   try {
     if (what === "cleanup") {
+      await adoptProofs(db, storage);
       const checked = await checkCopies(db, {
         api: env.GITHUB_API,
         token: (await site.ready()) ?? null,

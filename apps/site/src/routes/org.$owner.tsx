@@ -5,6 +5,7 @@ import { MAX_COMPARED, PRODUCT, type OrgRow } from "@commitscape/data";
 import { orderOf, OrgSkeleton, OrgView, searchOf, type OrgOrder } from "@commitscape/ui";
 import { Button, Col, Section as SheetSection, SecHead, SectionState } from "@commitscape/ui/sheet";
 import { Section } from "#/components/Boundary";
+import { ShareCopy } from "#/components/ShareCopy";
 import { YouSpace } from "#/components/YouSpace";
 import { YouWindow } from "#/components/YouWindow";
 import { useYouSpan, youSearch, type YouSpan } from "#/lib/you-span";
@@ -154,7 +155,16 @@ function Body({ owner }: { owner: string }) {
       </Button>
     );
   return (
-    <YouSpace title={owner} window={<YouWindow />} actions={actions}>
+    <YouSpace
+      title={owner}
+      window={<YouWindow />}
+      actions={
+        <>
+          {actions}
+          <ShareCopy ask={{ kind: "org", owner }} label="Share" />
+        </>
+      }
+    >
       <OrgView
         org={data.org}
         span={span}

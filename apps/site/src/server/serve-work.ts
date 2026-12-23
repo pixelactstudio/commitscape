@@ -9,7 +9,9 @@ export async function serveWork(work: Work, file: string): Promise<Response> {
   const site = new URL(env.BETTER_AUTH_URL).origin;
   const name = `proof-of-work-${work.login}-${work.from}-to-${work.to}`;
   const headers = {
-    "cache-control": work.scope === "self" ? "private, no-store" : "public, max-age=600",
+    "cache-control":
+      work.scope === "self" || work.shared ? "private, no-store" : "public, max-age=600",
+    ...(work.shared ? { "x-robots-tag": "noindex" } : {}),
     vary: "cookie",
     "x-content-type-options": "nosniff",
   };

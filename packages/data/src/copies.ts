@@ -122,6 +122,25 @@ export const askedName = (name: string, ask: unknown = null): string =>
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+const FULL_NAME = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/;
+
+/** Every repository a value is about, as lower case "owner/name": where it says `owner` with `name` or `repo`, or gives the whole name as `repo` or `remote`. */
+export function repositoriesIn(value: unknown): string[] {
+  const found = new Set<string>();
+  const add = (name: string) => FULL_NAME.test(name) && found.add(name.toLowerCase());
+  const walk = (v: unknown): void => {
+    if (v === null || typeof v !== "object") return;
+    if (Array.isArray(v)) return v.forEach(walk);
+    const o = v as Record<string, unknown>;
+    for (const name of [o.name, o.repo])
+      if (typeof o.owner === "string" && typeof name === "string") add(`${o.owner}/${name}`);
+    for (const whole of [o.repo, o.remote]) if (typeof whole === "string") add(whole);
+    Object.values(o).forEach(walk);
+  };
+  walk(value);
+  return [...found];
+}
+
 /** A value without what mentions any of these repositories ("owner/name"): the smallest entry of a list, or of a record named by one, that says its name, links to it, or has it as `owner` and `name` is left out whole. Null when one is mentioned outside every list, so nothing of the value can be shown. */
 export function withoutRepositories<T>(value: T, names: Iterable<string>): T | null {
   const gone = new Set([...names].map((n) => n.toLowerCase()));

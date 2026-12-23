@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueries, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate, useRouteContext } from "@tanstack/react-router";
-import { Columns3, Plus, Search, Share } from "lucide-react";
+import { Columns3, Plus, Search } from "lucide-react";
 import {
   Command,
   CommandEmpty,
@@ -22,6 +22,7 @@ import {
   SkelRows,
 } from "@commitscape/ui/sheet";
 import { Section } from "#/components/Boundary";
+import { ShareCopy } from "#/components/ShareCopy";
 import { YouSpace } from "#/components/YouSpace";
 import { YouWindow } from "#/components/YouWindow";
 import { useYouSpan, youSearch, type YouSpan } from "#/lib/you-span";
@@ -87,25 +88,16 @@ function ComparePage() {
   const names = reposOf(repos);
   const span = useYouSpan();
   const navigate = useNavigate({ from: Route.fullPath });
-  const toast = useToast();
   const [adding, setAdding] = useState(false);
   const go = (next: string[]) =>
     void navigate({ search: (s) => ({ ...s, repos: reposText(next) }), resetScroll: false });
-  const share = () => {
-    void navigator.clipboard?.writeText(window.location.href).then(
-      () => toast("Link copied"),
-      () => toast("Could not copy the link", "error"),
-    );
-  };
   const full = names.length >= MAX_COMPARED;
   const actions = (
     <>
       <Button icon={Plus} onClick={() => setAdding(true)} disabled={full}>
         Add repository
       </Button>
-      <Button icon={Share} onClick={share} disabled={names.length < MIN_COMPARED}>
-        Share
-      </Button>
+      {comparedNames(names) && <ShareCopy ask={{ kind: "compare", repos: names }} label="Share" />}
     </>
   );
   return (

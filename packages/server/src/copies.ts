@@ -1,7 +1,13 @@
 import { promisify } from "node:util";
 import { gunzip, gzip } from "node:zlib";
 import { and, asc, count, eq, gt, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
-import { endsWhole, type CopyKind } from "@commitscape/data";
+import {
+  endsWhole,
+  publicWork,
+  repositoriesIn,
+  type CopyKind,
+  type Work,
+} from "@commitscape/data";
 import type { Db } from "./db/client";
 import {
   closings,
@@ -9,6 +15,7 @@ import {
   copyPacks,
   copyRepositories,
   keptPacks,
+  proofs,
   repoNames,
   repositories,
   storedIndexes,
@@ -97,6 +104,48 @@ export async function noteClosed(
         target: closings.key,
         set: { at: sql`greatest(${closings.at}, excluded.at)` },
       });
+}
+
+/** Notes repositories a listing or a lookup just said not everyone can read, those only that the Site knows as public or that a Copy has, and marks their rows private until GitHub is asked again. */
+export async function noteSeenClosed(
+  db: Db,
+  seen: { name: string; githubId?: number | null }[],
+): Promise<void> {
+  for (const some of chunks(seen)) {
+    const names = some.map((r) => r.name.toLowerCase());
+    const ids = some.flatMap((r) => (r.githubId ? [r.githubId] : []));
+    const rows = await db
+      .update(repositories)
+      .set({ isPrivate: true, factsAt: 0 })
+      .where(
+        and(
+          or(
+            inArray(repositories.id, names),
+            ids.length > 0 ? inArray(repositories.githubId, ids) : undefined,
+          ),
+          eq(repositories.isPrivate, false),
+          eq(repositories.status, "ok"),
+        ),
+      )
+      .returning({ id: repositories.id, githubId: repositories.githubId });
+    const copied = await db
+      .selectDistinct({ name: copyRepositories.name, githubId: copyRepositories.githubId })
+      .from(copyRepositories)
+      .where(
+        or(
+          inArray(copyRepositories.name, names),
+          ids.length > 0 ? inArray(copyRepositories.githubId, ids) : undefined,
+        ),
+      );
+    const known = new Set([...rows.map((r) => r.id), ...copied.map((c) => c.name)]);
+    const knownIds = new Set([...rows, ...copied].map((r) => r.githubId));
+    await noteClosed(
+      db,
+      some.filter(
+        (r) => known.has(r.name.toLowerCase()) || (!!r.githubId && knownIds.has(r.githubId)),
+      ),
+    );
+  }
 }
 
 /** The repositories among these that a Copy whose data was public at `since` may no longer show: closed since then, or known to be private or gone now. */
@@ -285,10 +334,45 @@ export async function keepCopy(
     });
     return { id };
   } catch (e) {
-    await storage.delete(keys).catch(() => undefined);
+    if (!copy.id) await storage.delete(keys).catch(() => undefined);
     if (e instanceof Refused) return { refused: e.why };
     throw e;
   }
+}
+
+/** What a shared Proof of Work is kept as: the Work itself, its address and the repositories in it. */
+export const workCopy = (work: Work, userId: string) => ({
+  userId,
+  kind: "work" as const,
+  path: (id: string) => `/u/${work.login}/work/${id}`,
+  title: `${work.name ?? work.login}, ${work.from} to ${work.to}`,
+  people: [],
+  repositories: repositoriesIn(work.items).map((name) => ({ name, githubId: null })),
+  parts: [{ body: work, pack: null }],
+});
+
+/** Makes Copies, under the same ids, of the Proofs of Work shared before there were Copies: the one named, or the next few. Nothing of a private repository but how much was done in it comes along. */
+export async function adoptProofs(db: Db, storage: Storage, id?: string): Promise<number> {
+  const old = await db
+    .select()
+    .from(proofs)
+    .where(id === undefined ? undefined : eq(proofs.id, id))
+    .limit(SWEPT);
+  for (const proof of old) {
+    const [had] = await db.select({ id: copies.id }).from(copies).where(eq(copies.id, proof.id));
+    if (!had) {
+      const kept = await keepCopy(db, storage, {
+        ...workCopy(publicWork(JSON.parse(proof.data) as Work, true), proof.userId),
+        id: proof.id,
+        version: proof.id,
+        since: proof.createdAt,
+        createdAt: proof.createdAt,
+      }).catch(() => null);
+      if (!kept || "refused" in kept) continue;
+    }
+    await db.delete(proofs).where(eq(proofs.id, proof.id));
+  }
+  return old.length;
 }
 
 /** Deletes Copies with what they store; the packs only they kept go with the next sweep. */
@@ -306,6 +390,7 @@ export async function removeCopies(db: Db, storage: Storage, ids: string[]): Pro
 
 /** Deletes every Copy a person made. */
 export async function removeCopiesOf(db: Db, storage: Storage, userId: string): Promise<void> {
+  await db.delete(proofs).where(eq(proofs.userId, userId));
   const own = await db.select({ id: copies.id }).from(copies).where(eq(copies.userId, userId));
   await removeCopies(
     db,

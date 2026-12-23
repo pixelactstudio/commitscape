@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { askedName, withoutRepositories } from "./copies";
+import { askedName, repositoriesIn, withoutRepositories } from "./copies";
 
 describe("a question a Copy keeps the answer to", () => {
   it("has one name whatever order its parts come in, without what was left out", () => {
@@ -9,6 +9,18 @@ describe("a question a Copy keeps the answer to", () => {
     expect(askedName("branches")).toBe("branches");
     expect(askedName("pull", 7)).not.toBe(askedName("pull", 71));
   });
+});
+
+it("knows every repository a value is about", () => {
+  expect(
+    repositoriesIn({
+      identity: { login: "ann", name: "Ann" },
+      repositories: [{ owner: "Acme", name: "Rocket" }],
+      prs: [{ repo: "acme/site" }, { repo: "" }],
+      rows: [{ name: "fuel", remote: "acme/fuel" }],
+      between: { a: { repo: "bad name/x" } },
+    }).sort(),
+  ).toEqual(["acme/fuel", "acme/rocket", "acme/site"]);
 });
 
 describe("a Copy without a repository that closed", () => {

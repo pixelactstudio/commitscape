@@ -11,7 +11,7 @@ import type {
   ProfileYear,
 } from "@commitscape/data";
 import { isLogin } from "@commitscape/data";
-import { now, schema, type Db } from "@commitscape/server";
+import { noteSeenClosed, now, schema, type Db } from "@commitscape/server";
 import { graphql, type GraphQL } from "./graphql";
 import { TOKEN_LOST } from "#/lib/token-lost";
 import { SiteError } from "./http";
@@ -34,6 +34,7 @@ export type ProfileViewer = {
   login: () => Promise<string | null>;
   token: () => Promise<string | null>;
   member?: () => Promise<boolean>;
+  plain?: boolean;
 };
 
 export const NOT_READ = "commitscape has not read this person yet.";
@@ -779,6 +780,10 @@ function once<T>(key: string, run: () => Promise<T>): Promise<T> {
 }
 
 async function save(db: Db, scope: Profile["scope"], profile: Profile, raw: Raw) {
+  await noteSeenClosed(
+    db,
+    profile.repositories.filter((r) => r.private).map((r) => ({ name: `${r.owner}/${r.name}` })),
+  );
   const fields = {
     githubId: profile.identity.githubId,
     identity: JSON.stringify(profile.identity),
@@ -793,7 +798,7 @@ async function save(db: Db, scope: Profile["scope"], profile: Profile, raw: Raw)
     .onConflictDoUpdate({ target: [profiles.login, profiles.scope], set: fields });
 }
 
-/** A person's Profile, their own private work only when they are the viewer and what private work they chose to show otherwise, from a copy at most a day old, else read from GitHub with the viewer's own token; `full` waits for their pull requests too, only those opened from `since` (seconds) when given. Nobody signed in gets only the stored copy. */
+/** A person's Profile, their own private work only when they are the viewer and what private work they chose to show otherwise, from a copy at most a day old, else read from GitHub with the viewer's own token; `full` waits for their pull requests too, only those opened from `since` (seconds) when given. Nobody signed in gets only the stored copy, and a `plain` viewer nothing of the private work. */
 export async function readProfile(
   deps: ProfileDeps,
   viewer: ProfileViewer,
@@ -802,7 +807,9 @@ export async function readProfile(
   since?: number,
 ): Promise<Profile> {
   const p = await readOne(deps, viewer, login, wanted, since);
-  return p.scope === "public" && !ownCopies.has(p) ? withPrivateWork(deps.db, p) : p;
+  return p.scope === "public" && !viewer.plain && !ownCopies.has(p)
+    ? withPrivateWork(deps.db, p)
+    : p;
 }
 
 const ownCopies = new WeakSet<Profile>();
@@ -828,7 +835,7 @@ async function readOne(
       404,
       "This person has chosen to stay out of comparisons, so their Profile is hidden.",
     );
-  if (chosen.namePrivate && scope === "public") {
+  if (chosen.namePrivate && scope === "public" && !viewer.plain) {
     const own = await stored(deps.db, login, "self");
     const kept = own?.data ? upgraded(JSON.parse(own.data) as Profile) : null;
     if (kept && (!wanted || holds(kept, since))) {

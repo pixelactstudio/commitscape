@@ -69,6 +69,7 @@ import { useRemember } from "#/lib/recent";
 import { Building, BuildSteps } from "#/components/Building";
 import { leftWords } from "#/lib/build";
 import { Missing } from "#/components/Missing";
+import { ShareCopy } from "#/components/ShareCopy";
 import { ShareButton } from "#/components/ShareDialog";
 import type { CardChoice } from "#/components/CardStudio";
 
@@ -516,6 +517,9 @@ function Report({
   const actions = (
     <>
       <GitHubButton owner={lookup.owner} repo={lookup.name} />
+      {card && !head.private && !counting && (
+        <ShareCopy ask={{ kind: "report", owner: lookup.owner, repo: lookup.name }} />
+      )}
       {shareable && (
         <HallShare
           owner={lookup.owner}

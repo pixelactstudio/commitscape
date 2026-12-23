@@ -10,7 +10,7 @@ import {
   AlertDialogTitle,
 } from "@ui-sdk/react/alert-dialog";
 import { CircleAlert, Copy, LibraryBig, LogOut, Plug, Plus, Trash2 } from "lucide-react";
-import { PRODUCT, type PrivateShow } from "@commitscape/data";
+import { COPY_WORDS, PRODUCT, type PrivateShow } from "@commitscape/data";
 import {
   Avatar,
   Button,
@@ -24,11 +24,13 @@ import {
 } from "@commitscape/ui/sheet";
 import { YouSpace } from "#/components/YouSpace";
 import { deleteMe, makeMyToken, revokeMyToken, saveMySettings } from "#/functions/account";
+import { deleteMyCopy } from "#/functions/copies";
 import { setPrivateWork } from "#/functions/dashboard";
 import { saveMyChoices } from "#/functions/standings";
 import { useAnalytics } from "#/integrations/posthog";
 import { forgetPerson } from "#/lib/analytics";
 import { signOut as endSession } from "#/lib/auth-client";
+import { myCopiesQuery } from "#/lib/copies";
 import { forgetViewer } from "#/lib/viewer";
 import { choicesQuery, dashboardQuery, meQuery, mySettingsQuery, tokensQuery } from "#/lib/queries";
 import { useToast } from "#/lib/toast";
@@ -234,6 +236,7 @@ function Me() {
                   install={mine.install}
                   tokenLost={mine.tokenLost}
                 />
+                <SharedLinks />
                 <Tokens />
                 <AnalyticsGroup />
                 <Danger
@@ -632,6 +635,54 @@ function Repositories({
           }
         />
       </Rows>
+    </Group>
+  );
+}
+
+/** Everything the person shared with a link, each deleted on its own; plain until the design dresses it. */
+function SharedLinks() {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const { data: made = [], isPending, error } = useQuery(myCopiesQuery());
+  const remove = useMutation({
+    mutationFn: (id: string) => deleteMyCopy({ data: { id } }),
+    onSuccess: () => {
+      toast("Deleted. The link opens nothing now.");
+      void queryClient.invalidateQueries({ queryKey: myCopiesQuery().queryKey });
+    },
+  });
+  const failed = error ?? remove.error;
+  return (
+    <Group
+      id="shared-links"
+      title="Shared links"
+      sub="What you shared, as it was when you shared it. Anybody with the link can open it until you delete it, or what it shows stops being public."
+    >
+      {failed && <Alert>{failed.message}</Alert>}
+      {made.length > 0 && (
+        <Rows>
+          {made.map((c) => (
+            <ListRow
+              key={c.id}
+              title={c.ended ? c.title : <a href={c.path}>{c.title}</a>}
+              meta={`${COPY_WORDS[c.kind]}, ${ago(c.at)}${c.ended ? ", opens nothing: no longer public" : ""}`}
+              right={
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => remove.mutate(c.id)}
+                  disabled={remove.isPending && remove.variables === c.id}
+                >
+                  Delete<span className="sr-only"> the link to {c.title}</span>
+                </Button>
+              }
+            />
+          ))}
+        </Rows>
+      )}
+      {!isPending && made.length === 0 && (
+        <p className="m-0 t-body text-ink-3">You have shared nothing with a link.</p>
+      )}
     </Group>
   );
 }

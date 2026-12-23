@@ -17,7 +17,7 @@ import {
   type Waiting,
   type WorthInput,
 } from "@commitscape/data";
-import { cachedGet, now, repoId, schema } from "@commitscape/server";
+import { cachedGet, noteSeenClosed, now, repoId, schema } from "@commitscape/server";
 import { apiOf } from "./github";
 import { SiteError } from "./http";
 import { allow, ORG_LIMIT } from "./limits";
@@ -64,6 +64,7 @@ export type MyOrgs =
   | { state: "ok"; orgs: { login: string; avatar: string | null }[] };
 
 type Listed = {
+  id?: number;
   name: string;
   full_name: string;
   private: boolean;
@@ -280,6 +281,10 @@ export async function orgOf(deps: Deps, viewer: Viewer, owner: string): Promise<
   const listed = await listing(deps, as, owner);
   if (listed.state === "sign_in") return signIn;
   if (listed.state === "not_found") return { state: "not_found", owner };
+  await noteSeenClosed(
+    deps.db,
+    listed.repos.filter((r) => r.private).map((r) => ({ name: r.full_name, githubId: r.id })),
+  );
   const ids = listed.repos.map((r) => r.full_name.toLowerCase());
   const reported = ids.length
     ? await deps.db
