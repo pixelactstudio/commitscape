@@ -58,19 +58,28 @@ const repo = (
   };
 };
 
+const UNREAD: Partial<MyRepository> = {
+  commits: null,
+  days: null,
+  yours: null,
+  yourCommits: null,
+  lastCommit: null,
+  readAt: null,
+};
+
 const MINE: MyRepository[] = [
   repo("northwind", "atlas", 3, { pinned: true, waiting: 4, viewedAt: AGO(0) }, 0.85),
   repo("northwind", "atlas-cli", 5, { pinned: true, waiting: 1, private: true }),
   repo("mayachen", "mayachen.dev", 7, { pinned: true }, 0.3),
   repo("northwind", "lumen", 11),
-  repo("northwind", "fenwick", 13, { state: "reading", progress: 0.42, commits: null, days: null }),
-  repo("mayachen", "create-atlas", 17, { state: "queued", commits: null, days: null }),
-  repo("mayachen", "csv-peek", 19, { state: "failed", commits: null, days: null }),
+  repo("northwind", "fenwick", 13, { ...UNREAD, state: "reading", progress: 42 }),
+  repo("mayachen", "create-atlas", 17, { ...UNREAD, state: "queued" }),
+  repo("mayachen", "csv-peek", 19, { ...UNREAD, state: "failed" }),
   repo("mayachen", "dotfiles", 23, { viewedAt: AGO(200), lastCommit: AGO(160) }, 0.08),
   repo("northwind", "examples", 29, { viewedAt: AGO(120) }, 0.2),
   repo("northwind", "ledger", 31, { private: true, viewedAt: AGO(90) }),
   repo("mayachen", "old-blog", 37, { state: "gone", viewedAt: AGO(400) }, 0.02),
-  repo("mayachen", "kite", 41, { state: "unread", commits: null, days: null, viewedAt: null }),
+  repo("mayachen", "kite", 41, { ...UNREAD, state: "unread", viewedAt: null }),
   repo("mayachen", "advent", 43, { left: true }),
 ];
 

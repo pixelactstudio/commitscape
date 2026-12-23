@@ -3,7 +3,6 @@ import {
   ArrowUpRight,
   Building07,
   Check,
-  ChevronDown,
   ChevronRight,
   Eye,
   Plus,
@@ -25,7 +24,7 @@ import { WindowButton } from "../ds/WindowButton";
 import { Rings } from "../drawings/Rings";
 import { weeksOfDays } from "./repositories";
 import { repositoriesOf, ringOf, totalOf } from "./seen";
-import { dateWords, whenWords } from "./words";
+import { dateWords, inSentence, whenWords } from "./words";
 
 export const SETTINGS_SECTIONS = [
   ["privacy", "What others see"],
@@ -231,12 +230,49 @@ export function SettingsMenu<T extends string>({
         trigger.kind === "window" ? (
           <WindowButton label={trigger.label} since={trigger.since} />
         ) : (
-          <Button size="xs" trailing={ChevronDown} aria-label={`Change ${label.toLowerCase()}`}>
+          <Button size="xs" aria-label={`Change ${label.toLowerCase()}`}>
             {trigger.label}
           </Button>
         )
       }
     />
+  );
+}
+
+/** One thing to do at the end of a line: a button on a desk, a chevron to press on a phone. */
+export function SettingsAction({
+  label,
+  name = label,
+  quiet = false,
+  loading = false,
+  onClick,
+}: {
+  label: string;
+  name?: string;
+  /** Only the chevron on a phone, where the line already says what it does. */
+  quiet?: boolean;
+  loading?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <>
+      <Button size="xs" onClick={onClick} loading={loading} className="max-sm:hidden">
+        {label}
+      </Button>
+      <button
+        type="button"
+        aria-label={name}
+        disabled={loading}
+        onClick={onClick}
+        className={cx(
+          "flex min-h-11 min-w-11 cursor-pointer items-center justify-end gap-2 rounded-md type-body-16 text-secondary disabled:text-disabled sm:hidden",
+          ringInside,
+        )}
+      >
+        {!quiet && label}
+        <ChevronRight size={16} aria-hidden />
+      </button>
+    </>
   );
 }
 
@@ -521,7 +557,7 @@ const madeWords = (t: TokenLine, now: number) => {
   const made = `Made ${sameYear ? "on" : "in"} ${dateWords(t.createdAt, now)}`;
   return t.usedAt === null
     ? `${made}, never used`
-    : `${made}, last used ${whenWords(t.usedAt, now).toLowerCase()}`;
+    : `${made}, last used ${inSentence(whenWords(t.usedAt, now))}`;
 };
 
 /** The person's tokens, each revoked on its own, and the way to make one. */
@@ -606,7 +642,7 @@ export function SettingsCopies({
               </a>
             )
           }
-          note={`${COPY_WORDS[c.kind]}, ${whenWords(c.at, now).toLowerCase()}${
+          note={`${COPY_WORDS[c.kind]}, ${inSentence(whenWords(c.at, now))}${
             c.ended ? ", opens nothing: no longer public" : ""
           }`}
         >

@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import type { MyCopy, PrivateShow } from "@commitscape/data";
-import { Button } from "../ds/Button";
 import { Choice } from "../ds/Choice";
 import { Switch } from "../ds/Switch";
 import type { Mode } from "../mode";
 import {
+  SettingsAction,
   SettingsCopies,
   SettingsLayout,
   SettingsLine,
@@ -332,9 +332,11 @@ export function SettingsScreen({
               : ""
           }.`}
         >
-          <Button size="xs" onClick={account.onSignOut} loading={account.signingOut}>
-            Sign out
-          </Button>
+          <SettingsAction
+            label="Sign out"
+            loading={account.signingOut}
+            onClick={account.onSignOut}
+          />
         </SettingsLine>
         {account.analytics && (
           <SettingsLine
@@ -353,9 +355,7 @@ export function SettingsScreen({
           title="Delete your account"
           note="Your account, your links and your tokens go. Public Reports of repositories stay, and nothing on GitHub changes."
         >
-          <Button size="xs" onClick={account.onDelete}>
-            Delete
-          </Button>
+          <SettingsAction label="Delete" name="Delete your account" quiet onClick={account.onDelete} />
         </SettingsLine>
       </SettingsSection>
     </SettingsLayout>

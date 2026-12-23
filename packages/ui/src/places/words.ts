@@ -50,6 +50,10 @@ export function whenWords(at: number, now: number): string {
   return dateWords(at, now);
 }
 
+/** The same words inside a sentence. */
+export const inSentence = (when: string) =>
+  when === "Today" || when === "Yesterday" ? when.toLowerCase() : when;
+
 /** When something was last opened, to say which of the pinned has waited longest. */
 export function openedWords(at: number | null, now: number): string {
   if (at === null) return "not opened yet";

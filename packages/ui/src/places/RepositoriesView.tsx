@@ -38,7 +38,7 @@ import {
   whoseChips,
   type RepoSort,
 } from "./repositories";
-import { counted, waitingWords, waitsIn, whenWords } from "./words";
+import { counted, inSentence, waitingWords, waitsIn, whenWords } from "./words";
 
 export type RepositoryActs = {
   onPin: (repo: MyRepository) => void;
@@ -629,7 +629,7 @@ function PhoneLine({
   now: number;
 }) {
   const yours = repo.account.toLowerCase() === login?.toLowerCase();
-  const when = repo.lastCommit === null ? null : whenWords(repo.lastCommit, now).toLowerCase();
+  const when = repo.lastCommit === null ? null : inSentence(whenWords(repo.lastCommit, now));
   const sub =
     repo.state === "gone"
       ? "Gone from GitHub"
