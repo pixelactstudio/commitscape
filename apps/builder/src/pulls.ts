@@ -23,17 +23,23 @@ import {
   type GitHubApp,
   type ReviewerRow,
 } from "@commitscape/server";
-import { GitHubError, graphql, type GitHubApi } from "./github";
+import { GitHubError, graphql, limited, passing, type GitHubApi } from "./github";
 
 const { pullCloses, pullRequests, pullReviews, repositories } = schema;
 
 const PAGE = 25;
+const PAGE_LEAN = 50;
 const PAGE_MIN = 5;
 const OPEN_AT_ONCE = 20;
 const OPEN_READ = 300;
-const TRIES = 3;
-const RETRY_MS = 5000;
+const TRIES = 6;
+const RETRY_MS = 2000;
+const GAP_MS = 150;
+const SPARE = 250;
+const FULL_DAYS = 400;
+const LIMIT_WAITS = [60, 120, 300, 600, 900];
 const TIMED_OUT = new Set([502, 504]);
+const DONE = "-";
 
 type Who = { __typename?: string; login: string } | null;
 export type Node = {
@@ -74,14 +80,27 @@ export type Node = {
   files?: { nodes: ({ path: string } | null)[] | null } | null;
 };
 type Page = {
+  rateLimit?: { remaining: number; resetAt: string } | null;
   repository: {
-    pullRequests: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Node[] };
+    pullRequests: {
+      totalCount?: number;
+      pageInfo: { hasNextPage: boolean; endCursor: string | null };
+      nodes: Node[];
+    };
   } | null;
 };
 
-const QUERY = `query($owner: String!, $name: String!, $after: String, $first: Int!) {
+const FULL_FIELDS = `
+        closingIssuesReferences(first: 5) { nodes { number title state repository { nameWithOwner } } }
+        head: commits(last: 1) { nodes { commit { oid statusCheckRollup { state } } } }
+        start: commits(first: 1) { nodes { commit { authoredDate } } }
+        files(first: 30) { nodes { path } }`;
+
+const queryOf = (lean: boolean) => `query($owner: String!, $name: String!, $after: String, $first: Int!, $states: [PullRequestState!]) {
+  rateLimit { remaining resetAt }
   repository(owner: $owner, name: $name) {
-    pullRequests(first: $first, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
+    pullRequests(first: $first, after: $after, states: $states, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      totalCount
       pageInfo { hasNextPage endCursor }
       nodes {
         number title state createdAt mergedAt closedAt updatedAt additions deletions changedFiles isDraft
@@ -92,11 +111,7 @@ const QUERY = `query($owner: String!, $name: String!, $after: String, $first: In
         labels(first: 20) { nodes { name color } }
         comments { totalCount }
         commits { totalCount }
-        reviews(first: 40) { nodes { author { __typename login } submittedAt state } }
-        closingIssuesReferences(first: 5) { nodes { number title state repository { nameWithOwner } } }
-        head: commits(last: 1) { nodes { commit { oid statusCheckRollup { state } } } }
-        start: commits(first: 1) { nodes { commit { authoredDate } } }
-        files(first: 30) { nodes { path } }
+        reviews(first: 40) { nodes { author { __typename login } submittedAt state } }${lean ? "" : FULL_FIELDS}
       }
     }
   }
@@ -183,35 +198,40 @@ export function reviewRows(repoId: string, nodes: Node[]): (typeof pullReviews.$
   return out;
 }
 
-const UPDATED = Object.fromEntries(
-  (
-    [
-      ["author", "author"],
-      ["state", "state"],
-      ["title", "title"],
-      ["mergedAt", "merged_at"],
-      ["closedAt", "closed_at"],
-      ["updatedAt", "updated_at"],
-      ["additions", "additions"],
-      ["deletions", "deletions"],
-      ["headRef", "head_ref"],
-      ["baseRef", "base_ref"],
-      ["draft", "draft"],
-      ["changedFiles", "changed_files"],
-      ["commits", "commits"],
-      ["comments", "comments"],
-      ["headOwner", "head_owner"],
-      ["fromFork", "from_fork"],
-      ["labels", "labels"],
-      ["mergedBy", "merged_by"],
-      ["mergeCommit", "merge_commit"],
-      ["headSha", "head_sha"],
-      ["checks", "checks"],
-      ["firstCommitAt", "first_commit_at"],
-      ["folders", "folders"],
-    ] as const
-  ).map(([key, column]) => [key, sql.raw(`excluded.${column}`)]),
-);
+const UPDATE_FROM_ANY = [
+  ["author", "author"],
+  ["state", "state"],
+  ["title", "title"],
+  ["mergedAt", "merged_at"],
+  ["closedAt", "closed_at"],
+  ["updatedAt", "updated_at"],
+  ["additions", "additions"],
+  ["deletions", "deletions"],
+  ["headRef", "head_ref"],
+  ["baseRef", "base_ref"],
+  ["draft", "draft"],
+  ["changedFiles", "changed_files"],
+  ["commits", "commits"],
+  ["comments", "comments"],
+  ["headOwner", "head_owner"],
+  ["fromFork", "from_fork"],
+  ["labels", "labels"],
+  ["mergedBy", "merged_by"],
+  ["mergeCommit", "merge_commit"],
+] as const;
+
+const UPDATE_FROM_FULL = [
+  ["headSha", "head_sha"],
+  ["checks", "checks"],
+  ["firstCommitAt", "first_commit_at"],
+  ["folders", "folders"],
+] as const;
+
+const setOf = (columns: readonly (readonly [string, string])[]) =>
+  Object.fromEntries(columns.map(([key, column]) => [key, sql.raw(`excluded.${column}`)]));
+
+const UPDATED = setOf([...UPDATE_FROM_ANY, ...UPDATE_FROM_FULL]);
+const UPDATED_LEAN = setOf(UPDATE_FROM_ANY);
 
 async function keep(
   db: Db,
@@ -219,27 +239,27 @@ async function keep(
   nodes: Node[],
   after: Partial<typeof repositories.$inferInsert> | null,
   closes: (typeof pullCloses.$inferInsert)[] = [],
+  lean = false,
 ): Promise<void> {
   await db.transaction(async (tx) => {
     if (nodes.length > 0) {
       const numbers = nodes.map((n) => n.number);
-      await tx
-        .delete(pullCloses)
-        .where(and(eq(pullCloses.repoId, repoId), inArray(pullCloses.number, numbers)));
-      if (closes.length > 0) await tx.insert(pullCloses).values(closes).onConflictDoNothing();
+      if (!lean) {
+        await tx
+          .delete(pullCloses)
+          .where(and(eq(pullCloses.repoId, repoId), inArray(pullCloses.number, numbers)));
+        if (closes.length > 0) await tx.insert(pullCloses).values(closes).onConflictDoNothing();
+      }
       await tx
         .insert(pullRequests)
         .values(nodes.map((n) => pullRow(repoId, n)))
-        .onConflictDoUpdate({ target: [pullRequests.repoId, pullRequests.number], set: UPDATED });
-      await tx.delete(pullReviews).where(
-        and(
-          eq(pullReviews.repoId, repoId),
-          inArray(
-            pullReviews.number,
-            nodes.map((n) => n.number),
-          ),
-        ),
-      );
+        .onConflictDoUpdate({
+          target: [pullRequests.repoId, pullRequests.number],
+          set: lean ? UPDATED_LEAN : UPDATED,
+        });
+      await tx
+        .delete(pullReviews)
+        .where(and(eq(pullReviews.repoId, repoId), inArray(pullReviews.number, numbers)));
       const reviews = reviewRows(repoId, nodes);
       if (reviews.length > 0) await tx.insert(pullReviews).values(reviews);
     }
@@ -323,9 +343,31 @@ export type PullsOutcome = {
   done: boolean;
   seconds: number;
   whole: boolean;
+  wait: number | null;
 };
 
-/** Reads a repository's pull requests and reviews into Postgres, newest update first; the first read can stop at its time limit and go on later. */
+export type Pace = {
+  sleep?: (ms: number) => Promise<void>;
+  at?: () => number;
+};
+
+const nap = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+const STATES = { open: ["OPEN"], rest: ["MERGED", "CLOSED"], all: null } as const;
+
+export type Cursors = { open: string | null; rest: string | null };
+
+/** The cursors a first read goes on from, kept as one text: where it stands in the open ones, then in the merged and closed ones; `-` says a part is read. A text with no part is from a read that went through all of them newest first, and is taken for where the merged and closed ones stand. */
+export function cursorsOf(raw: string | null): Cursors {
+  if (!raw) return { open: null, rest: null };
+  const bar = raw.indexOf("|");
+  if (bar < 0) return { open: null, rest: raw };
+  return { open: raw.slice(0, bar) || null, rest: raw.slice(bar + 1) || null };
+}
+
+export const cursorText = (c: Cursors): string => `${c.open ?? ""}|${c.rest ?? ""}`;
+
+/** Reads a repository's pull requests and reviews into Postgres. The first read takes the open ones first, all of them, then the merged and closed ones newest first, with fewer fields for those older than `FULL_DAYS`; every page is kept as it comes with where it stands, so a read cut short by its time limit, GitHub's limits or a failure goes on from there. Later reads take what changed since the last. When GitHub says to wait, or fails for now, it stops and says in `wait` how many seconds to leave it. */
 export async function readPulls(
   db: Db,
   gh: GitHubApi,
@@ -333,7 +375,10 @@ export async function readPulls(
   owner: string,
   name: string,
   deadline: number,
+  pace: Pace = {},
 ): Promise<PullsOutcome> {
+  const sleep = pace.sleep ?? nap;
+  const clock = pace.at ?? Date.now;
   const started = Date.now();
   const [row] = await db
     .select({
@@ -346,72 +391,125 @@ export async function readPulls(
     .where(eq(repositories.id, repoId));
   const whole = (row?.version ?? 0) < PULLS_VERSION;
   const since = whole ? null : (row?.pullsAt ?? null);
-  let after: string | null = whole ? (row?.cursor ?? null) : null;
-  let mark: string | null = whole && after ? (row?.mark ?? null) : null;
+  const cursors: Cursors = whole ? cursorsOf(row?.cursor ?? null) : { open: DONE, rest: null };
+  let mark: string | null = whole && row?.cursor ? (row.mark ?? null) : null;
   let newest: string | null = null;
   let pages = 0;
   let pulls = 0;
-  const outcome = (done: boolean) => ({
+  let wait: number | null = null;
+  const outcome = (done: boolean): PullsOutcome => ({
     pages,
     pulls,
     done,
     whole,
+    wait,
     seconds: (Date.now() - started) / 1000,
   });
+  let lean = false;
+  let ceiling = PAGE;
   let first = PAGE;
-  let fine = 0;
-  let tries = 0;
-  for (;;) {
-    if (Date.now() > deadline) return outcome(false);
-    const resumed = pages === 0 && after !== null;
-    const data: Page | "smaller" | "restart" = await graphql<Page>(gh, QUERY, {
-      owner,
-      name,
-      after,
-      first,
-    }).catch((e: unknown) => {
-      if (
-        e instanceof GitHubError &&
-        TIMED_OUT.has(e.status) &&
-        (first > PAGE_MIN || tries < TRIES)
-      )
-        return "smaller";
-      if (resumed && e instanceof GitHubError && e.status === 422) return "restart";
-      throw e;
-    });
-    if (data === "smaller") {
-      if (first === PAGE_MIN) {
-        tries++;
-        await new Promise((r) => setTimeout(r, RETRY_MS));
+  const askPage = async (
+    phase: keyof typeof STATES,
+    after: string | null,
+    resumed: boolean,
+  ): Promise<Page | "restart" | "stop"> => {
+    let failed = 0;
+    let limits = 0;
+    for (;;) {
+      try {
+        return await graphql<Page>(gh, queryOf(lean), {
+          owner,
+          name,
+          after,
+          first,
+          states: STATES[phase],
+        });
+      } catch (e) {
+        if (resumed && e instanceof GitHubError && e.status === 422) return "restart";
+        if (limited(e)) {
+          const seconds = e.wait ?? LIMIT_WAITS[Math.min(limits, LIMIT_WAITS.length - 1)] ?? 900;
+          limits++;
+          if (limits > LIMIT_WAITS.length || Date.now() + seconds * 1000 > deadline) {
+            wait = seconds;
+            return "stop";
+          }
+          await sleep(seconds * 1000);
+          continue;
+        }
+        if (!passing(e)) throw e;
+        if (e instanceof GitHubError && TIMED_OUT.has(e.status) && first > PAGE_MIN) {
+          first = Math.max(PAGE_MIN, Math.floor(first / 2));
+          continue;
+        }
+        failed++;
+        if (failed > TRIES) {
+          wait = LIMIT_WAITS[0] ?? 60;
+          return "stop";
+        }
+        await sleep(Math.min(RETRY_MS * 2 ** (failed - 1), 60_000));
       }
-      first = Math.max(PAGE_MIN, Math.floor(first / 2));
-      continue;
     }
-    tries = 0;
-    if (first < PAGE && ++fine % 20 === 0) first = Math.min(PAGE, first * 2);
-    if (data === "restart") {
-      after = null;
-      mark = null;
-      continue;
+  };
+  const lastFull = clock() / 1000 - FULL_DAYS * 86_400;
+  const phases = whole ? (["open", "rest"] as const) : (["all"] as const);
+  for (const phase of phases) {
+    const part = whole && phase !== "all" ? phase : null;
+    if (part && cursors[part] === DONE) continue;
+    let after: string | null = part ? cursors[part] : null;
+    let resumed = after !== null;
+    let fine = 0;
+    lean = false;
+    ceiling = PAGE;
+    first = PAGE;
+    for (;;) {
+      if (Date.now() > deadline) return outcome(false);
+      const data = await askPage(phase, after, resumed);
+      resumed = false;
+      if (data === "stop") return outcome(false);
+      if (data === "restart") {
+        after = null;
+        if (part) cursors[part] = null;
+        mark = null;
+        continue;
+      }
+      if (first < ceiling && ++fine % 20 === 0) first = Math.min(ceiling, first * 2);
+      const list = data.repository?.pullRequests;
+      if (!list) break;
+      pages++;
+      const fresh = list.nodes.filter((n) => !since || n.updatedAt > since);
+      newest ??= list.nodes[0]?.updatedAt ?? null;
+      if (whole) mark ??= newest;
+      const more = fresh.length === list.nodes.length && list.pageInfo.hasNextPage;
+      const next = more ? list.pageInfo.endCursor : null;
+      if (part) cursors[part] = more ? next : DONE;
+      await keep(
+        db,
+        repoId,
+        fresh,
+        whole ? { pullsCursor: cursorText(cursors), pullsMark: mark } : null,
+        lean ? [] : closeRows(repoId, fresh, owner, name),
+        lean,
+      );
+      pulls += fresh.length;
+      const oldest = list.nodes.at(-1)?.updatedAt;
+      if (phase === "rest" && !lean && oldest && Date.parse(oldest) / 1000 < lastFull) {
+        lean = true;
+        ceiling = PAGE_LEAN;
+        first = Math.min(first * 2, ceiling);
+      }
+      if (!more) break;
+      after = next;
+      const left = data.rateLimit;
+      if (left && left.remaining < SPARE) {
+        const seconds = Math.max(1, Math.ceil((Date.parse(left.resetAt) - Date.now()) / 1000) + 1);
+        if (Date.now() + seconds * 1000 > deadline) {
+          wait = seconds;
+          return outcome(false);
+        }
+        await sleep(seconds * 1000);
+      } else await sleep(GAP_MS);
     }
-    const list = data.repository?.pullRequests;
-    if (!list) break;
-    pages++;
-    const fresh = list.nodes.filter((n) => !since || n.updatedAt > since);
-    newest ??= list.nodes[0]?.updatedAt ?? null;
-    if (whole) mark ??= newest;
-    const more = fresh.length === list.nodes.length && list.pageInfo.hasNextPage;
-    const next = more ? list.pageInfo.endCursor : null;
-    await keep(
-      db,
-      repoId,
-      fresh,
-      whole && more ? { pullsCursor: next, pullsMark: mark } : null,
-      closeRows(repoId, fresh, owner, name),
-    );
-    pulls += fresh.length;
-    if (!more) break;
-    after = next;
+    if (phase === "open" && pulls > 0) await keepOpen(db, gh, repoId, owner, name, deadline);
   }
   const at = whole ? (mark ?? row?.pullsAt ?? null) : (newest ?? since);
   await db
@@ -428,7 +526,7 @@ export async function readPulls(
     await keepOpen(db, gh, repoId, owner, name, deadline);
     return outcome(true);
   }
-  const rest = await readPulls(db, gh, repoId, owner, name, deadline);
+  const rest = await readPulls(db, gh, repoId, owner, name, deadline, pace);
   return {
     ...rest,
     pages: pages + rest.pages,

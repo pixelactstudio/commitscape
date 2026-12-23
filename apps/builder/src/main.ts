@@ -43,6 +43,7 @@ import { runJob } from "./job";
 import { admitting } from "./admission";
 import { jobLimitOf, run } from "./run";
 import { readIssues } from "./issues";
+import { GitHubError, limited, passing } from "./github";
 import { pullsToken, readPulls } from "./pulls";
 import { readReviewComments } from "./review-comments";
 import { readReleases } from "./releases";
@@ -312,7 +313,11 @@ async function work() {
     if (!repo) return;
     const token = await pullsToken(db, app, env.TOKEN_SECRET, repo, github.token);
     if (!token) return;
-    const before = repo.pullsCursor;
+    const retry: { in: number | null } = { in: null };
+    const slow = (e: unknown) => {
+      if (limited(e) || passing(e))
+        retry.in = Math.max(retry.in ?? 0, (e as GitHubError).wait ?? PULLS_AGAIN_SECONDS);
+    };
     const releases = await readReleases(
       db,
       { ...github, token },
@@ -332,25 +337,15 @@ async function work() {
       repo.owner,
       repo.name,
       deadline,
-    ).catch(async (e: unknown) => {
+    ).catch((e: unknown) => {
       log(`pulls ${repo.id}: ${(e as Error).message}`);
-      const [after] = await db
-        .select({ cursor: schema.repositories.pullsCursor })
-        .from(schema.repositories)
-        .where(eq(schema.repositories.id, repo.id));
-      if (after?.cursor && after.cursor !== before)
-        await boss
-          .send(
-            PULLS_QUEUE,
-            { repoId: repo.id },
-            { singletonKey: repo.id, startAfter: PULLS_AGAIN_SECONDS },
-          )
-          .catch(() => undefined);
+      slow(e);
       return null;
     });
+    if (read?.wait) retry.in = Math.max(retry.in ?? 0, read.wait);
     if (read)
       log(
-        `pulls ${repo.id}: ${read.pulls} pull requests in ${read.pages} pages, ${read.seconds.toFixed(1)} s${read.whole ? ", all of them" : ""}${read.done ? "" : ", stopped at the time limit"}`,
+        `pulls ${repo.id}: ${read.pulls} pull requests in ${read.pages} pages, ${read.seconds.toFixed(1)} s${read.whole ? ", all of them" : ""}${read.done ? "" : read.wait ? `, GitHub asked to wait ${read.wait} s` : ", stopped at the time limit"}`,
       );
     const issues = await readIssues(
       db,
@@ -361,6 +356,7 @@ async function work() {
       deadline,
     ).catch((e: unknown) => {
       log(`issues ${repo.id}: ${(e as Error).message}`);
+      slow(e);
       return null;
     });
     if (issues)
@@ -376,6 +372,7 @@ async function work() {
       deadline,
     ).catch((e: unknown) => {
       log(`review comments ${repo.id}: ${(e as Error).message}`);
+      slow(e);
       return null;
     });
     if (comments)
@@ -386,12 +383,12 @@ async function work() {
       (read && !read.done && read.pages > 0) ||
       (issues && !issues.done && !issues.spent && read?.done === true) ||
       (comments && !comments.done && !comments.spent && comments.pages > 0);
-    if (more)
+    if (more || retry.in !== null)
       await boss
         .send(
           PULLS_QUEUE,
           { repoId: repo.id },
-          { singletonKey: repo.id, startAfter: PULLS_AGAIN_SECONDS },
+          { singletonKey: repo.id, startAfter: Math.max(PULLS_AGAIN_SECONDS, retry.in ?? 0) },
         )
         .catch(() => undefined);
   });
