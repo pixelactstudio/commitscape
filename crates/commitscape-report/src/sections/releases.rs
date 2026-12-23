@@ -1794,7 +1794,7 @@ pub fn rhythm_of(releases: &[(String, i64)], end: i64) -> Rhythm {
 }
 
 /// The commit a sha names: the whole sha, or a prefix of at least 7 characters that only one commit has.
-fn commit_named(index: &commitscape_core::Index, sha: &str) -> Option<usize> {
+pub(crate) fn commit_named(index: &commitscape_core::Index, sha: &str) -> Option<usize> {
     let sha = sha.trim().to_ascii_lowercase();
     if sha.len() < SHORT_SHA || !sha.chars().all(|c| c.is_ascii_hexdigit()) {
         return None;
