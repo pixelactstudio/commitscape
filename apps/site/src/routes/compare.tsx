@@ -3,6 +3,7 @@ import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-quer
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Plus } from "@untitledui/icons";
 import { MAX_COMPARED, PRODUCT, parseGitHub } from "@commitscape/data";
+import { failureOf, reasonOf } from "@commitscape/ui/arriving";
 import { CompareLoading, CompareStart, CompareView, date, sidesOf } from "@commitscape/ui";
 import { Button, Notice, PageFailed, useNotify } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
@@ -129,12 +130,7 @@ function ComparePage() {
       ) : compared ? (
         <Section
           fallback={<CompareLoading names={names} />}
-          error={(error, retry) => (
-            <PageFailed
-              words={error.message || "The comparison could not be read."}
-              onRetry={retry}
-            />
-          )}
+          error={(error, retry) => <PageFailed words={failureOf(error).words} onRetry={retry} />}
         >
           <Compared
             names={names}
@@ -191,7 +187,7 @@ function Compared({
       startBuild({ data: { owner: lookup.owner, repo: lookup.name } })
         .then(() => queryClient.invalidateQueries({ queryKey: query.queryKey }))
         .catch((e: Error) =>
-          notify({ kind: "failed", text: e.message || "Could not ask for a Build." }),
+          notify({ kind: "failed", text: reasonOf(e) || "Could not ask for a Build." }),
         );
     }
   }, [data, queryClient, query.queryKey, notify]);

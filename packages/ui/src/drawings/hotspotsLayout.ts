@@ -1,4 +1,4 @@
-import { f1, peak } from "./math";
+import { clamp, f1, peak } from "./math";
 
 export type HotFile = {
   id: string;
@@ -110,18 +110,49 @@ export function layoutHotspots(files: readonly HotFile[], o: { width: number; he
 
 type Dot = { file: HotFile; x: number; y: number };
 
-/** Each name where it covers the fewest dots and no other name. */
+type Box = [number, number, number, number];
+
+const overlaps = (a: Box, b: Box) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+
+const leadTo = (d: Dot, box: Box): [number, number, number, number] => [
+  d.x,
+  d.y,
+  clamp(d.x, box[0], box[2]),
+  clamp(d.y, box[1], box[3]),
+];
+
+const crosses = ([x1, y1, x2, y2]: [number, number, number, number], box: Box) =>
+  Array.from({ length: 21 }, (_, i) => i / 20).some((t) => {
+    const x = x1 + (x2 - x1) * t;
+    const y = y1 + (y2 - y1) * t;
+    return x > box[0] && x < box[2] && y > box[1] && y < box[3];
+  });
+
+const NAME_HEIGHT = 18;
+
+export type NamePlace = {
+  name: string;
+  x: number;
+  y: number;
+  width: number;
+  /** From the dot to the name, when the name could not be written beside it. */
+  lead?: [number, number, number, number];
+};
+
+/**
+ * Each name near its dot, covering no dot and no other name. A name with no
+ * such place is left out, except the first: that one is always written.
+ */
 export function placeNames(
   named: readonly Dot[],
   dots: readonly Dot[],
   room: { left: number; right: number; top: number; bottom: number },
-): { name: string; x: number; y: number; width: number }[] {
-  const used: [number, number, number, number][] = [];
-  const out: { name: string; x: number; y: number; width: number }[] = [];
-  for (const d of named) {
+): NamePlace[] {
+  const used: Box[] = [];
+  const out: NamePlace[] = [];
+  named.forEach((d, n) => {
     const w = d.file.name.length * 6 + 12;
-    let best: { score: number; box: [number, number, number, number] } | null = null;
-    for (const [dx, dy] of [
+    const beside = [
       [10, -9],
       [-10 - w, -9],
       [10, 6],
@@ -132,13 +163,15 @@ export function placeNames(
       [-w / 2, 11],
       [14, 18],
       [-14 - w, 18],
-    ] as const) {
-      const box: [number, number, number, number] = [
-        d.x + dx,
-        d.y + dy,
-        d.x + dx + w,
-        d.y + dy + 18,
-      ];
+    ] as const;
+    const rows = n === 0 ? Math.ceil((room.bottom - room.top) / 20) : 4;
+    const away: (readonly [number, number])[] = [];
+    for (let k = 1; k <= rows; k++)
+      for (const dy of [-9 - 20 * k, -9 + 20 * k])
+        for (const dx of [10, -10 - w, -w / 2, 48, -48 - w]) away.push([dx, dy]);
+    let best: { score: number; box: Box; far: boolean } | null = null;
+    for (const [i, [dx, dy]] of [...beside, ...away].entries()) {
+      const box: Box = [d.x + dx, d.y + dy, d.x + dx + w, d.y + dy + NAME_HEIGHT];
       if (
         box[0] < room.left + 2 ||
         box[2] > room.right ||
@@ -146,17 +179,28 @@ export function placeNames(
         box[3] > room.bottom
       )
         continue;
-      let score = Math.abs(dy + 9) * 0.05;
-      for (const o of dots)
-        if (o.x > box[0] - 3 && o.x < box[2] + 3 && o.y > box[1] - 3 && o.y < box[3] + 3)
-          score += 4;
-      for (const u of used)
-        if (u[0] < box[2] && u[2] > box[0] && u[1] < box[3] && u[3] > box[1]) score += 1e4;
-      if (!best || score < best.score) best = { score, box };
+      if (used.some((u) => overlaps(u, box))) continue;
+      const covered = dots.filter(
+        (o) => o.x > box[0] - 4 && o.x < box[2] + 4 && o.y > box[1] - 4 && o.y < box[3] + 4,
+      ).length;
+      if (covered > 0 && n > 0) continue;
+      const far = i >= beside.length;
+      const lead = leadTo(d, box);
+      const score =
+        covered * 1e4 +
+        (far
+          ? 100 +
+            Math.hypot(lead[2] - d.x, lead[3] - d.y) +
+            (used.some((u) => crosses(lead, u)) ? 500 : 0)
+          : Math.abs(dy + 9) * 0.05);
+      if (!best || score < best.score) best = { score, box, far };
     }
-    if (!best || best.score >= 1e4) continue;
-    used.push(best.box);
-    out.push({ name: d.file.name, x: best.box[0], y: best.box[1], width: w });
-  }
+    if (!best) return;
+    const { box, far } = best;
+    used.push(box);
+    const place: NamePlace = { name: d.file.name, x: box[0], y: box[1], width: w };
+    if (far) place.lead = leadTo(d, box);
+    out.push(place);
+  });
   return out;
 }

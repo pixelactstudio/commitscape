@@ -11,6 +11,7 @@ import {
   type FileFacts,
   type GitPerson,
 } from "@commitscape/data";
+import { reasonOf } from "../arriving/failureWords";
 import { useLazyData } from "../data";
 import { date } from "../format";
 import { num } from "../drawings/format";
@@ -296,7 +297,7 @@ export function OneFile({
       state: "none",
       words:
         blame.error instanceof Error && blame.error.message
-          ? blame.error.message
+          ? reasonOf(blame.error)
           : "Who wrote each line could not be read.",
       retry: () => void blame.refetch(),
     };
@@ -381,7 +382,7 @@ export function OneFile({
           actions={<Button onClick={() => void text.refetch()}>Try again</Button>}
         >
           {text.error instanceof Error
-            ? text.error.message
+            ? reasonOf(text.error)
             : "Neither GitHub nor the Site answered."}
         </Plain>
       );

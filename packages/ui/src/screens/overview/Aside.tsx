@@ -20,12 +20,14 @@ export function LookAtFirst({
   findings,
   loading,
   failed,
+  lastRead,
   onRetry,
   young,
 }: {
   findings: readonly FindingFact[];
   loading: boolean;
   failed: boolean;
+  lastRead?: string | undefined;
   onRetry?: () => void;
   young?: boolean;
 }) {
@@ -91,11 +93,16 @@ export function LookAtFirst({
                 <p className="type-small-13 text-secondary">
                   Everything else here comes from the history of the code, and it is complete.
                 </p>
-                {onRetry && (
-                  <Button icon={RefreshCw01} onClick={onRetry} className="mt-2">
-                    Try again
-                  </Button>
-                )}
+                <div className="mt-2 flex flex-wrap items-center gap-3 empty:hidden">
+                  {onRetry && (
+                    <Button icon={RefreshCw01} onClick={onRetry}>
+                      Try again
+                    </Button>
+                  )}
+                  {lastRead && (
+                    <span className="type-small-13 text-tertiary">Last read at {lastRead}</span>
+                  )}
+                </div>
               </div>
             </li>
           )}

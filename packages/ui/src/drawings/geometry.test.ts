@@ -309,6 +309,30 @@ test("two names never lie on each other", () => {
   expect(Math.abs(a!.y - b!.y) >= 18 || Math.abs(a!.x - b!.x) >= a!.width).toBe(true);
 });
 
+test("a name never covers a dot, and the first is always written", () => {
+  const dot = (name: string, x: number, y: number) => ({
+    file: { id: name, name, commits: 1, lines: 1, state: "Active" as const },
+    x,
+    y,
+  });
+  const crowd = Array.from({ length: 121 }, (_, i) =>
+    dot(`d${i}`, 140 + (i % 11) * 12, 40 + Math.floor(i / 11) * 12),
+  );
+  const first = dot("renderer.js", 200, 100);
+  const second = dot("a.ts", 212, 100);
+  const out = placeNames([first, second], [first, second, ...crowd], {
+    left: 0,
+    right: 400,
+    top: 0,
+    bottom: 300,
+  });
+  expect(out[0]!.name).toBe("renderer.js");
+  expect(out[0]!.lead).toBeDefined();
+  for (const l of out)
+    for (const d of [first, second, ...crowd])
+      expect(d.x > l.x && d.x < l.x + l.width && d.y > l.y && d.y < l.y + 18).toBe(false);
+});
+
 test("rows that differ most come first, alike ones are apart", () => {
   const measure = (id: string, values: number[]) => ({
     id,

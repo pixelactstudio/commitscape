@@ -182,11 +182,7 @@ export function Terraces(props: TerracesProps) {
           </text>
         ))}
         {layout.steps.map((s, i) => {
-          const days = !s.count
-            ? null
-            : i
-              ? `up to ${grouped(s.days)} days`
-              : "nothing newer to move to";
+          const days = !s.count ? null : i ? `up to ${grouped(s.days)} days` : "nothing newer";
           const named = layout.labels.some((l) => l.step === i);
           return layout.stack ? (
             <g key={s.level}>

@@ -180,8 +180,8 @@ export function CodeView({
                       className={cx(
                         "cursor-pointer rounded-sm px-1 font-sans whitespace-nowrap hov:text-primary hov:underline",
                         on
-                          ? "bg-surface-selected shadow-[-12px_0_0_var(--surface-selected)]"
-                          : "bg-surface-sheet shadow-[-12px_0_0_var(--surface-sheet)]",
+                          ? "bg-surface-selected shadow-[-12px_0_0_var(--surface-selected),16px_0_0_var(--surface-selected)]"
+                          : "bg-surface-sheet shadow-[-12px_0_0_var(--surface-sheet),16px_0_0_var(--surface-sheet)]",
                       )}
                     >
                       {note.words}

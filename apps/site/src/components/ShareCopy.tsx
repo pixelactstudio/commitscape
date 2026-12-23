@@ -10,6 +10,7 @@ import {
   SharePanel,
   VEIL,
   type ReadmeCard,
+  reasonOf,
 } from "@commitscape/ui/arriving";
 import { Button, useNotify } from "@commitscape/ui/ds";
 import { shareCopy } from "#/functions/copies";
@@ -44,7 +45,7 @@ export function useShareCopy(
     share: () => share({ ask, search: options.search ?? "" }),
     link: making.data ?? null,
     making: making.isPending,
-    error: making.error?.message ?? null,
+    error: making.error ? reasonOf(making.error) : null,
   };
 }
 

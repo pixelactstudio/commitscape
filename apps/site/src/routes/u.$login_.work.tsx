@@ -13,6 +13,7 @@ import {
   type WorkGate,
   type WorkItem,
 } from "@commitscape/data";
+import { reasonOf } from "@commitscape/ui/arriving";
 import {
   firstName,
   ProofDoc,
@@ -186,7 +187,7 @@ function Editor({ login, name, self }: { login: string; name: string; self: bool
             text={
               e.name === "TimeoutError" || !e.message
                 ? "GitHub stopped answering. Nothing is lost: try again, or pick a shorter period."
-                : e.message
+                : reasonOf(e)
             }
           >
             <Button onClick={retry}>Try again</Button>
@@ -447,7 +448,10 @@ function Send({
       );
     },
     onError: (e) =>
-      notify({ kind: "failed", text: e instanceof Error ? e.message : "Could not make the link." }),
+      notify({
+        kind: "failed",
+        text: e instanceof Error ? reasonOf(e) : "Could not make the link.",
+      }),
   });
   const takeBack = useMutation({
     mutationFn: (id: string) => deleteMyCopy({ data: { id } }),
@@ -456,7 +460,10 @@ function Send({
       notify({ text: "The link opens nothing now." });
     },
     onError: (e) =>
-      notify({ kind: "failed", text: e instanceof Error ? e.message : "Could not take it back." }),
+      notify({
+        kind: "failed",
+        text: e instanceof Error ? reasonOf(e) : "Could not take it back.",
+      }),
   });
   const copy = () => {
     if (gated) return void signIn(here());

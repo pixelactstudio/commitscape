@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Check, XClose } from "@untitledui/icons";
 import type { PullConversation as Thread } from "@commitscape/data";
+import { failureOf } from "@commitscape/ui/arriving";
 import { date, many, plainMarkdown, Prose } from "@commitscape/ui";
 import { Avatar, Button, IconButton, SkeletonRow } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
@@ -163,7 +164,7 @@ export function PullConversation({ part, ...of }: Of & { part: "description" | "
       }
       error={(error, retry) => (
         <div role="alert" className="flex flex-col items-start gap-3">
-          <p className="m-0 type-body-14 text-secondary">{error.message}</p>
+          <p className="m-0 type-body-14 text-secondary">{failureOf(error).words}</p>
           <Button onClick={retry}>Try again</Button>
         </div>
       )}

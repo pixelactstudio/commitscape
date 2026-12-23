@@ -1,5 +1,6 @@
 import { Component, Suspense, type ReactNode } from "react";
 import { useQueryErrorResetBoundary } from "@tanstack/react-query";
+import { failureOf } from "@commitscape/ui/arriving";
 import { Notice } from "@commitscape/ui/ds";
 import { isTokenLost } from "#/lib/token-lost";
 
@@ -33,7 +34,7 @@ class Catch extends Component<
           {this.props.title ?? "This part could not be drawn"}.{" "}
           {error.name === "TimeoutError"
             ? "GitHub took too long to answer. Try again in a moment."
-            : error.message}
+            : failureOf(error).words}
         </Notice>
       );
     return this.props.children;
