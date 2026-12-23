@@ -96,21 +96,22 @@ test("the Card studio picks a Card, dresses it, and gives its README Markdown wi
   );
 });
 
-test("Share opens the Card with the ways to take it out", async ({ page }) => {
+test("Share opens what the link shows, with the ways to take it out", async ({ page }) => {
   await page.goto("/gh/acme/ownership");
   await page.waitForLoadState("networkidle");
   await page.getByRole("button", { name: "Share", exact: true }).first().click();
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("dialog", { name: "Share this page" });
   await expect(
     dialog.getByRole("img", { name: /acme\/ownership: hall of fame Card/ }),
   ).toBeVisible();
-  await expect(
-    dialog.getByText(/\/api\/cards\/gh\/acme\/ownership\/hall-of-fame\.svg/).first(),
-  ).toBeVisible();
-  await expect(dialog.getByRole("link", { name: "PNG" })).toHaveAttribute(
+  await expect(dialog.getByRole("link", { name: "Image" })).toHaveAttribute(
     "href",
     /\/api\/cards\/gh\/acme\/ownership\/hall-of-fame\.png/,
   );
+  await dialog.getByRole("button", { name: "For a README" }).click();
+  await expect(
+    dialog.getByText(/\/api\/cards\/gh\/acme\/ownership\/hall-of-fame\.svg/).first(),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 });

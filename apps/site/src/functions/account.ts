@@ -71,6 +71,7 @@ export const getViewer = createServerFn({ method: "GET" }).handler(async () => {
       PUBLIC_POSTHOG_KEY: env.PUBLIC_POSTHOG_KEY,
       PUBLIC_POSTHOG_HOST: env.PUBLIC_POSTHOG_HOST,
       PUBLIC_LANDING_URL: env.PUBLIC_LANDING_URL,
+      PUBLIC_DOCS_URL: env.PUBLIC_DOCS_URL,
     },
     user: s
       ? {

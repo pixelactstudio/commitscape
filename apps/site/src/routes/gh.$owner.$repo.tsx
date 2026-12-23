@@ -1,9 +1,17 @@
 import { Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate, useRouteContext } from "@tanstack/react-router";
-import { Share } from "lucide-react";
-import { Button as SheetButton, GitHubMark, RuleH } from "@commitscape/ui/sheet";
-import { Button } from "@commitscape/ui/ds";
+import { Button as SheetButton, GitHubMark } from "@commitscape/ui/sheet";
+import {
+  Button,
+  Frame as FrameShell,
+  PageBar,
+  useNotify,
+  useSiteParts,
+  type FrameNav,
+} from "@commitscape/ui/ds";
+import { SearchMd } from "@untitledui/icons";
+import { BuildBar, NoRepository } from "@commitscape/ui/arriving";
 import {
   FAILURE_WORDS,
   OVERVIEW_TOP,
@@ -15,13 +23,11 @@ import {
 } from "@commitscape/data";
 import {
   App,
-  CARDS,
   dataQuery,
   date,
   GIT_SCREENS,
   gitKeyOf,
-  hallOfFameCardSize,
-  InlineLink,
+  grouped,
   paramsOf,
   primaryRequest,
   pullOpenAskOf,
@@ -29,16 +35,6 @@ import {
   pullTableAskOf,
   queryOf,
   screensOf,
-  BADGE_HEIGHT,
-  BADGE_TITLES,
-  badgeWidth,
-  notBuilt,
-  REPO_ACTIVITY_SIZE,
-  REPO_BADGES,
-  REPO_CARDS,
-  REPO_COMPACT_SIZE,
-  REPO_STATS_SIZE,
-  repoFacesCardSize,
   SCREEN_SKELETONS,
   ScreenColumn,
   SourceContext,
@@ -53,6 +49,7 @@ import {
 import { startBuild } from "#/functions/repos";
 import {
   buildProgressQuery,
+  dashboardQuery,
   gitStatusQuery,
   lookupQuery,
   mySettingsQuery,
@@ -67,12 +64,11 @@ import { PullConversation } from "#/components/PullConversation";
 import { siteSource } from "#/lib/source";
 import { signIn } from "#/lib/auth-client";
 import { useRemember } from "#/lib/recent";
-import { Building, BuildSteps } from "#/components/Building";
-import { leftWords } from "#/lib/build";
-import { Missing } from "#/components/Missing";
+import { Building } from "#/components/Building";
+import { leftOf } from "#/lib/build";
+import { useOpenSearch } from "#/components/Frame";
+import { closeRepositories } from "#/lib/repositories";
 import { ShareCopy } from "#/components/ShareCopy";
-import { ShareButton } from "#/components/ShareDialog";
-import type { CardChoice } from "#/components/CardStudio";
 
 export const Route = createFileRoute("/gh/$owner/$repo")({
   staticData: { frame: "workspace" },
@@ -287,15 +283,14 @@ function buildOf(
   if (busy && lookup.build) {
     const queued = lookup.build.state === "queued";
     const doing = STEP_WORDS[queued ? "queued" : (lookup.build.step ?? "reading")];
-    const left =
-      progress && !queued && progress.left !== null
-        ? `${leftWords(progress.left)[0]?.toUpperCase()}${leftWords(progress.left).slice(1)} left`
-        : doing;
+    const left = leftOf(progress);
     return {
       state: queued ? "queued" : "running",
-      title: lookup.report ? "Building a newer Report" : "First Build",
+      title: lookup.report ? "Building a newer Report" : "Being read",
       progress: queued ? 0 : (progress?.percent ?? null),
-      detail: [left, lookup.facts?.defaultBranch].filter(Boolean).join(" · "),
+      detail: lookup.report
+        ? [left ? `${left} left` : doing, lookup.facts?.defaultBranch].filter(Boolean).join(" · ")
+        : undefined,
     };
   }
   if (lookup.build?.state === "failed" && !lookup.report)
@@ -371,6 +366,7 @@ function Repository() {
     ...buildProgressQuery(owner, repo, lookup.build?.id ?? ""),
     enabled: !!lookup.build && (busy || failedFirst),
   });
+  useReadToast(lookup, busy, progress.data);
   const slots = slotsOf(
     lookup,
     buildOf(lookup, busy, progress.data, lookup.canBuild ? () => build.mutate() : undefined),
@@ -400,13 +396,10 @@ function Repository() {
     );
   return (
     <Workspace
-      slots={
-        busy
-          ? { ...slots, actions: <BuildingActions owner={lookup.owner} repo={lookup.name} /> }
-          : slots
-      }
+      slots={{ ...slots, actions: undefined }}
       route={where}
       screens={screensOf(true)}
+      weeks={null}
     >
       <ScreenColumn>
         <Building
@@ -425,29 +418,27 @@ function Repository() {
   );
 }
 
-/** Above the Overview of a first Build's Report that is still counting its lines: the Build step by step, as the screen's first section. */
-function FirstBuild({ progress }: { progress: BuildProgress | null | undefined }) {
-  return (
-    <div className="flex flex-col gap-7 pt-7">
-      <BuildSteps progress={progress ?? undefined} />
-      <div className="-mx-4 sm:-mx-sheet-pad">
-        <RuleH />
-      </div>
-    </div>
-  );
+/** Says that a repository read for the first time is ready, when that happens while its page is open. */
+function useReadToast(lookup: Lookup, busy: boolean, progress: BuildProgress | null | undefined) {
+  const notify = useNotify();
+  const waiting = useRef(false);
+  useEffect(() => {
+    if (!lookup.report && busy) waiting.current = true;
+    else if (lookup.report && !busy && waiting.current) {
+      waiting.current = false;
+      const found = progress?.steps.find((s) => s.id === "history")?.found;
+      const size =
+        found?.commits !== undefined && found.people !== undefined
+          ? `: ${grouped(found.commits)} commits by ${grouped(found.people)} ${found.people === 1 ? "person" : "people"}`
+          : "";
+      notify({ text: `${lookup.name} is read${size}` });
+    }
+  }, [lookup.report, lookup.name, busy, progress, notify]);
 }
 
-function BuildingActions({ owner, repo }: { owner: string; repo: string }) {
-  return (
-    <>
-      <GitHubButton owner={owner} repo={repo} />
-      <span title="Share, after the Build" className="inline-flex">
-        <SheetButton variant="secondary" icon={Share} disabled>
-          Share
-        </SheetButton>
-      </span>
-    </>
-  );
+/** Above the Overview of a first Build's Report that is still counting its lines: the Build step by step. */
+function FirstBuild({ progress }: { progress: BuildProgress | null | undefined }) {
+  return <BuildBar progress={progress} left={leftOf(progress)} />;
 }
 
 function ReportSkeleton({
@@ -515,8 +506,6 @@ function Report({
   );
   const logins = useMemo(() => new Map(head.logins), [head.logins]);
   const standing = useMemo(() => (login: string) => `/u/${login}/${owner}/${repo}`, [owner, repo]);
-  const people = head.logins.length;
-  const shareable = card && !head.private && people > 0;
   const go = (change: Partial<Where>, replace = false) =>
     void navigate({
       search: (prev) => toSearch({ ...prev, ...change }),
@@ -529,16 +518,10 @@ function Report({
       <Button href={`/compare?repos=${encodeURIComponent(`${lookup.owner}/${lookup.name}`)}`}>
         Compare
       </Button>
-      {card && !head.private && !counting && (
-        <ShareCopy compact ask={{ kind: "report", owner: lookup.owner, repo: lookup.name }} />
-      )}
-      {shareable && (
-        <HallShare
-          owner={lookup.owner}
-          repo={lookup.name}
-          people={people}
-          label="Share"
-          variant="secondary"
+      {!counting && (card || head.private) && (
+        <ShareCopy
+          ask={{ kind: "report", owner: lookup.owner, repo: lookup.name }}
+          private={head.private ? { owner: lookup.owner, name: lookup.name } : undefined}
         />
       )}
     </>
@@ -584,91 +567,52 @@ function countsOf(status: GitStatus | undefined | null): WorkspaceSlots["counts"
   };
 }
 
-const TEMPLATES = REPO_CARDS.map((kind) => ({
-  kind,
-  title: CARDS[kind].title,
-  about: CARDS[kind].about,
-}));
-
-function repoChoices(owner: string, repo: string, people: number): CardChoice[] {
-  const sizes: Record<(typeof REPO_CARDS)[number], { width: number; height: number }> = {
-    "hall-of-fame": hallOfFameCardSize(people),
-    "repo-compact": REPO_COMPACT_SIZE,
-    "repo-stats": REPO_STATS_SIZE,
-    "repo-faces": repoFacesCardSize(people),
-    "repo-activity": REPO_ACTIVITY_SIZE,
-  };
-  const cards: CardChoice[] = TEMPLATES.map((t) => ({
-    id: t.kind,
-    title: t.title,
-    about: t.about,
-    url: `/api/cards/gh/${owner}/${repo}/${t.kind}`,
-    ...sizes[t.kind],
-    link: `/gh/${owner}/${repo}`,
-    share: `The people who built ${owner}/${repo}.`,
-    alt: `${owner}/${repo}: ${t.title.toLowerCase()} Card`,
-  }));
-  const badges: CardChoice[] = REPO_BADGES.map((kind) => ({
-    id: kind,
-    ...BADGE_TITLES[kind],
-    url: `/api/cards/gh/${owner}/${repo}/${kind}`,
-    width: badgeWidth({ ...notBuilt(kind), value: "00 days ago" }),
-    height: BADGE_HEIGHT,
-    link: `/gh/${owner}/${repo}`,
-    share: `${owner}/${repo} on commitscape.`,
-    alt: `${owner}/${repo}: ${notBuilt(kind).label}`,
-    group: "Badges",
-    svgOnly: true,
-  }));
-  return [...cards, ...badges];
-}
-
-function HallShare({
-  owner,
-  repo,
-  people,
-  label,
-  variant,
-  first = "hall-of-fame",
-}: {
-  owner: string;
-  repo: string;
-  people: number;
-  label: string;
-  variant: "primary" | "secondary";
-  first?: string;
-}) {
-  const { origin } = Route.useLoaderData();
-  const all = repoChoices(owner, repo, people);
-  const choices = [...all.filter((c) => c.id === first), ...all.filter((c) => c.id !== first)];
-  return (
-    <ShareButton
-      choices={choices}
-      origin={origin}
-      label={label}
-      title={`Share ${owner}/${repo}'s Card`}
-      variant={variant}
-    />
-  );
+function openedWords(at: number): string {
+  const days = Math.floor((Date.now() / 1000 - at) / 86_400);
+  if (days < 1) return "You opened it today";
+  if (days === 1) return "You opened it yesterday";
+  return `You opened it ${days} days ago`;
 }
 
 function NotFound({ lookup, owner, repo }: { lookup: Lookup; owner: string; repo: string }) {
+  const site = useSiteParts();
+  const openSearch = useOpenSearch();
+  const signedOut = lookup.access === "signed_out";
+  const { data } = useQuery({ ...dashboardQuery(), enabled: !signedOut });
+  const address = `${owner}/${repo}`;
+  const close = closeRepositories(data?.repositories ?? [], owner, repo).map((r) => ({
+    href: `/gh/${r.owner}/${r.name}`,
+    name: `${r.owner}/${r.name}`,
+    words:
+      [r.description, r.viewedAt === null ? null : openedWords(r.viewedAt)]
+        .filter(Boolean)
+        .join(". ") || (r.private ? "Private repository" : "Public repository"),
+  }));
+  const nav: FrameNav = {
+    ...site,
+    groups: site.others,
+    others: [],
+    place: address,
+    page: "Not found",
+  };
   return (
-    <Missing
-      title={`Nothing at ${owner}/${repo}`}
-      words={FAILURE_WORDS.not_found}
-      note={
-        lookup.access === "signed_out" ? (
-          <>
-            If it is a private repository of yours,{" "}
-            <InlineLink onClick={() => void signIn(`/gh/${owner}/${repo}`)}>
-              sign in with GitHub
-            </InlineLink>{" "}
-            to see it.
-          </>
-        ) : undefined
-      }
-    />
+    <FrameShell nav={nav}>
+      <PageBar
+        title={address}
+        actions={
+          <Button icon={SearchMd} onClick={openSearch} className="max-sm:hidden">
+            Look for another
+          </Button>
+        }
+      />
+      <NoRepository
+        address={address}
+        owner={owner}
+        close={close}
+        install={data?.install ?? "/me#repositories"}
+        {...(signedOut ? { onSignIn: () => void signIn(`/gh/${address}`) } : {})}
+      />
+    </FrameShell>
   );
 }
 

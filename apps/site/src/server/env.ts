@@ -34,6 +34,7 @@ export const env = createEnv({
     POSTHOG_PERSONAL_API_KEY: z.string().optional(),
     POSTHOG_PROJECT_ID: z.string().optional(),
     PUBLIC_LANDING_URL: z.url().optional(),
+    PUBLIC_DOCS_URL: z.url().optional(),
   },
   runtimeEnv: process.env,
   emptyStringAsUndefined: true,
