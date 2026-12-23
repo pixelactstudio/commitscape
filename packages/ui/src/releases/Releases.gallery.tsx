@@ -29,14 +29,14 @@ const lines: ReleaseLine[] = newest.map((r, i) => {
   };
 });
 
+const dayOf = (at: number) => SPAN - 1 - Math.round((END - at) / DAY);
 const days = DAYS_ALL.slice(-SPAN);
+const first = year[0]!;
+days[0] = days[0]! + Math.max(0, (first.commits ?? 0) - sum(days.slice(0, dayOf(first.at) + 1)));
 const tide = {
   days,
   start: new Date(END - (SPAN - 1) * DAY).toISOString().slice(0, 10),
-  releases: year.map((r) => ({
-    day: SPAN - 1 - Math.round((END - r.at) / DAY),
-    name: r.version,
-  })),
+  releases: year.map((r) => ({ day: dayOf(r.at), name: r.version })),
 };
 
 const majors = [3, 2, 1, 0].map((major) => ({
@@ -96,7 +96,7 @@ const one: ReleaseViewProps = {
   commits: 316,
   days: 41,
   rows,
-  from: NOW - 42 * DAYS,
+  from: NOW - 41 * DAYS,
   to: NOW - DAYS,
   fromWords: "30 October",
   toWords: "9 December",
@@ -116,7 +116,7 @@ const one: ReleaseViewProps = {
         item("Czech and Finnish messages", 2819, "riley"),
         item("Adapters can say how long a page may be kept", 2788, "kenji"),
         item("atlas dev opens on a free port when 3000 is taken", 2805, "aiyana"),
-        ...Array.from({ length: 47 }, (_, i) => item(`Another feature ${i}`, 2700 + i, "sam")),
+        ...Array.from({ length: 47 }, (_, i) => item(`Another feature ${i}`, i === 0 ? 2809 : 2700 + i, "sam")),
       ],
     },
     {

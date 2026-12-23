@@ -51,6 +51,7 @@ export type ReleaseViewProps = {
 const PEOPLE_SHOWN = 7;
 const PEOPLE_ON_PHONE = 5;
 const NOTES_SHOWN = [5, 4, 2];
+const FIRST_WORDS: Record<string, string> = { New: "Feature", Fixed: "Fix", Faster: "Speed" };
 
 /** One release as a document: what it was, what went into it, who made it and where it changed. */
 export function ReleaseView(p: ReleaseViewProps) {
@@ -102,6 +103,10 @@ export function ReleaseView(p: ReleaseViewProps) {
         .slice(0, PEOPLE_SHOWN)
         .concat(you && p.people.indexOf(you) >= PEOPLE_SHOWN ? [you] : []);
   const hidden = p.people.filter((x) => !listed.includes(x));
+  const kindOf = (pull: number) => {
+    const title = p.groups.find((g) => g.items.some((i) => i.pull === pull))?.title;
+    return title === undefined ? "" : `${FIRST_WORDS[title] ?? title}, `;
+  };
   return (
     <div className="@container flex min-h-full w-full flex-col">
       <div className="flex flex-col gap-3.5 px-4 pt-3 pb-5 sm:hidden">
@@ -131,13 +136,13 @@ export function ReleaseView(p: ReleaseViewProps) {
               </Button>
             </div>
           )}
-          <hr className="border-line-default" />
+          <hr className="m-0 border-t border-line-default" />
           <div className="flex flex-col gap-3.5">
             <h3 className="type-heading-16 text-primary">{span}</h3>
             <BuildUp rows={p.rows} from={p.from} to={p.to} />
             {legend("desktop")}
           </div>
-          <hr className="border-line-default" />
+          <hr className="m-0 border-t border-line-default" />
           <dl className="flex flex-col gap-4">
             <Fact
               name="Tag"
@@ -165,7 +170,7 @@ export function ReleaseView(p: ReleaseViewProps) {
         </aside>
         <article className="flex min-w-0 flex-1 flex-col gap-9 px-12 pt-8 pb-10 max-sm:gap-0 max-sm:p-0">
           <div className="flex flex-col gap-2.5 max-sm:hidden">
-            <h2 className="type-title-28 text-balance text-primary">{p.title}</h2>
+            <h2 className="type-title-28 text-primary">{p.title}</h2>
           </div>
           {p.groups.length === 0 && (
             <p className="type-body-14 text-secondary max-sm:border-t max-sm:border-line-default max-sm:px-4 max-sm:py-6">
@@ -274,7 +279,7 @@ export function ReleaseView(p: ReleaseViewProps) {
           )}
           {p.firsts.length > 0 && (
             <>
-              <hr className="border-line-default" />
+              <hr className="m-0 border-t border-line-default" />
               <h3 className="type-heading-16 text-primary">
                 {p.firsts.length === 1
                   ? "First commit"
@@ -290,6 +295,7 @@ export function ReleaseView(p: ReleaseViewProps) {
                       </span>
                       {x.pull !== null && (
                         <span className="type-small-13 text-tertiary">
+                          {kindOf(x.pull)}
                           <EntityLink to={to.pull(x.pull)}>#{x.pull}</EntityLink>
                         </span>
                       )}
@@ -301,7 +307,7 @@ export function ReleaseView(p: ReleaseViewProps) {
           )}
           {p.folders.length > 0 && (
             <>
-              <hr className="border-line-default" />
+              <hr className="m-0 border-t border-line-default" />
               <h3 className="type-heading-16 text-primary">Where it changed most</h3>
               <ul className="flex flex-col gap-3.5">
                 {p.folders.map((f) => (
