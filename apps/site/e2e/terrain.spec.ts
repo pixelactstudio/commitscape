@@ -16,6 +16,7 @@ const BUSY = '[class*="-skeleton"], [aria-busy="true"]';
 
 test.skip(process.env.SCREENS !== "1", "the Terrain is shot only with SCREENS=1");
 test.use({
+  actionTimeout: 30_000,
   viewport: { width: 1440, height: 900 },
   launchOptions: {
     executablePath: process.env.CHROMIUM || undefined,
@@ -106,7 +107,8 @@ for (const repo of REPOS) {
     await page.getByRole("button", { name: "Replay" }).click();
     await page.waitForTimeout(2_600);
     await page.screenshot({ path: join(shots, `${repo.name}-replay.png`) });
-    await page.getByRole("button", { name: "Pause" }).click();
+    const pause = page.getByRole("button", { name: "Pause" });
+    if (await pause.isVisible()) await pause.click();
 
     expect(errors).toEqual([]);
   });

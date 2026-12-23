@@ -3,6 +3,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -82,6 +83,10 @@ const DESK = { top: 88, right: 24, bottom: 16, left: 24 };
 const PHONE = { top: 76, right: 12, bottom: 12, left: 12 };
 const NO_FILES: LandFile[] = [];
 const STEP_MS = 260;
+const DESK_BELOW = 9;
+const SIGNS_AT_MOST = 14;
+const NO_MARKS: Mark[] = [];
+const PHONE_BELOW = 76;
 const MONTH = 30.44 * 86_400;
 
 type Place = {
@@ -132,6 +137,26 @@ export function TerrainPage(props: TerrainPageProps) {
   const narrow = useMedia("(max-width: 639px)");
   const [root, rootSize] = useSize<HTMLDivElement>();
   const phone = rootSize.width > 0 ? rootSize.width < 640 : narrow;
+  const rootEl = useRef<HTMLDivElement | null>(null);
+  const attach = useCallback(
+    (el: HTMLDivElement | null) => {
+      rootEl.current = el;
+      root(el);
+    },
+    [root],
+  );
+  const [top, setTop] = useState(0);
+  useLayoutEffect(() => {
+    const read = () => {
+      const el = rootEl.current;
+      if (el) setTop(Math.round(el.getBoundingClientRect().top + window.scrollY));
+    };
+    read();
+    window.addEventListener("resize", read);
+    return () => window.removeEventListener("resize", read);
+  }, [view.folder, view.path, phone]);
+  const below = phone ? PHONE_BELOW : DESK_BELOW;
+  const height = top > 0 ? `calc(100dvh - ${top + below}px)` : undefined;
   const calm = useMedia("(prefers-reduced-motion: reduce)");
   const gl = useWebgl();
   const stamp = useThemeStamp();
@@ -361,10 +386,14 @@ export function TerrainPage(props: TerrainPageProps) {
       weight: x.to - x.from,
       inside: false,
     }));
-    if (island >= 0)
-      for (const g of ground.islands[island]?.regions ?? []) {
-        const region = ground.regions[g];
-        if (!region?.name) continue;
+    const size = (r: number) => (ground.regions[r]?.to ?? 0) - (ground.regions[r]?.from ?? 0);
+    const signs = (ground.islands[island]?.regions ?? [])
+      .filter((r) => ground.regions[r]?.name)
+      .sort((a, b) => size(b) - size(a))
+      .slice(0, SIGNS_AT_MOST);
+    for (const g of signs) {
+      const region = ground.regions[g];
+      if (region)
         out.push({
           id: 10_000 + g,
           name: region.name,
@@ -373,7 +402,7 @@ export function TerrainPage(props: TerrainPageProps) {
           weight: 1e6 + region.to - region.from,
           inside: true,
         });
-      }
+    }
     return out;
   }, [ground, island, islandDetail, outlines, props.name]);
 
@@ -743,7 +772,7 @@ export function TerrainPage(props: TerrainPageProps) {
               key={attempt}
               place={where}
               look={look}
-              marks={marks}
+              marks={first ? marks : NO_MARKS}
               chosen={chosenThread}
               threads={threads}
               insets={insets}
@@ -863,9 +892,9 @@ export function TerrainPage(props: TerrainPageProps) {
     return (
       <div
         data-terrain
-        ref={root}
+        ref={attach}
         className="flex flex-col"
-        style={{ height: "calc(100dvh - 8.25rem)", minHeight: 520 }}
+        style={{ height: height ?? "calc(100dvh - 8.25rem)", minHeight: 520 }}
       >
         <div ref={box} className="relative min-h-0 flex-1 overflow-hidden">
           {stage}
@@ -967,9 +996,9 @@ export function TerrainPage(props: TerrainPageProps) {
   return (
     <div
       data-terrain
-      ref={root}
+      ref={attach}
       className="flex min-h-[560px] w-full"
-      style={{ height: "calc(100dvh - 4.375rem)" }}
+      style={{ height: height ?? "calc(100dvh - 4.375rem)" }}
     >
       {bar}
       <section aria-label="The land" className="relative flex min-w-0 flex-1 flex-col">
