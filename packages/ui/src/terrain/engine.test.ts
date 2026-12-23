@@ -176,7 +176,17 @@ describe("how the land is painted", () => {
       48,
       61,
     ];
-    expect(bandsOf(commits)).toEqual([7, 14, 40, Infinity]);
+    expect(bandsOf(commits)).toEqual([7, 15, 40, Infinity]);
+    const quiet = [
+      ...Array.from({ length: 1813 }, (_, i) => 1 + (i % 2)),
+      ...Array.from({ length: 288 }, (_, i) => 3 + (i % 2)),
+      ...Array.from({ length: 196 }, (_, i) => 5 + (i % 36)),
+      41,
+      60,
+      90,
+      120,
+    ];
+    expect(bandsOf(quiet)).toEqual([2, 10, 40, Infinity]);
     expect(bandsOf([0, 1, 2, 0])).toEqual([1, Infinity]);
     expect(bandsOf([0, 0])).toEqual([]);
   });
