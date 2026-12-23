@@ -1,16 +1,59 @@
 use std::collections::HashMap;
+use std::sync::{Arc, OnceLock};
 
 use commitscape_core::AuthorId;
-use commitscape_metrics::{Analysis, Span};
+use commitscape_metrics::{Analysis, Coupling, Span, Window};
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::api;
 use crate::pack::Pack;
-use crate::sections::{self, Fresh, Input};
+use crate::sections::{self, Fresh, Held, Input};
 
 /// The Windows whose screens are worked out ahead for every head.
 pub const SPANS: [Span; 3] = [Span::All, Span::Year, Span::Quarter];
+
+/// The answers of the whole history that are stored for every head.
+const WHOLE: [&str; 4] = [
+    sections::outline::PATH,
+    sections::falls::PATH,
+    sections::ages::PATH,
+    sections::signs::PATH,
+];
+
+/// The answers stored for each Window of `SPANS`, besides the screens.
+const WINDOWED: [&str; 5] = [
+    sections::landscape::PATH,
+    sections::crowd::PATH,
+    sections::days::PATH,
+    sections::waiting::PATH,
+    sections::folders::PATH,
+];
+
+/// The Window a Card draws the land over.
+const LAND: Span = Span::Year;
+
+/// What the whole history's answers share, worked out once.
+struct OneWhole {
+    window: Window,
+    shared: OnceLock<Arc<api::Shared>>,
+}
+
+impl Held for OneWhole {
+    fn shared(&self, a: &Analysis<'_>) -> Arc<api::Shared> {
+        if a.window() == self.window {
+            self.shared
+                .get_or_init(|| Arc::new(api::Shared::of(a)))
+                .clone()
+        } else {
+            Fresh.shared(a)
+        }
+    }
+
+    fn coupling(&self, a: &Analysis<'_>) -> Arc<Coupling> {
+        Fresh.coupling(a)
+    }
+}
 
 fn value(answer: impl Serialize) -> Option<Value> {
     serde_json::to_value(answer).ok()
@@ -37,7 +80,7 @@ pub fn key(path: &str, params: &[(&str, &str)]) -> String {
     format!("{path}?{}", query.join("&"))
 }
 
-/// The standard screens of a pack's head, as the engine answers them before `top` cuts their lists: its stats and Vitals, and the overview, activity, people and top of the map for the whole history, the last year and the last 90 days. One Window is worked out at a time.
+/// The standard screens of a pack's head, as the engine answers them before `top` cuts their lists: its stats and Vitals, and the overview, activity, people top of the map, and the answers each page draws first, for the whole history, the last year and the last 90 days. One Window is worked out at a time.
 pub fn standard(pack: &Pack) -> Vec<(String, Value)> {
     let colours: HashMap<AuthorId, u8> = pack
         .colours
@@ -59,8 +102,9 @@ pub fn standard(pack: &Pack) -> Vec<(String, Value)> {
     )) {
         out.push((key("/api/stats", &[]), stats));
     }
+    let input = Input::of_pack(pack);
     if let Some(vitals) = sections::answer(
-        &Input::of_pack(pack),
+        &input,
         &Fresh,
         sections::vitals::PATH,
         &sections::Asked::new(),
@@ -75,7 +119,11 @@ pub fn standard(pack: &Pack) -> Vec<(String, Value)> {
             span.window(pack.anchor),
             pack.options,
         );
-        let shared = api::Shared::of(&a);
+        let held = OneWhole {
+            window: Window::all(pack.anchor),
+            shared: OnceLock::new(),
+        };
+        let shared = held.shared(&a);
         let cx = api::Context {
             window: label,
             colours: &colours,
@@ -96,6 +144,23 @@ pub fn standard(pack: &Pack) -> Vec<(String, Value)> {
         ];
         for (path, answer) in answers {
             if let Some(answer) = answer {
+                out.push((key(path, &window), answer));
+            }
+        }
+        drop(shared);
+        if span == Span::All {
+            for path in WHOLE {
+                let none = sections::Asked::new();
+                if let Some(answer) = sections::answer(&input, &held, path, &none) {
+                    out.push((key(path, &[]), answer));
+                }
+            }
+        }
+        drop(held);
+        let asked = sections::Asked::from([("window".to_string(), label.to_string())]);
+        let land = (span == LAND).then_some(sections::land::PATH);
+        for path in WINDOWED.into_iter().chain(land) {
+            if let Some(answer) = sections::answer(&input, &Fresh, path, &asked) {
                 out.push((key(path, &window), answer));
             }
         }
