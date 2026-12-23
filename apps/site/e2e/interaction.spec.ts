@@ -79,7 +79,7 @@ test("every drawing is one Tab stop that answers the arrows, Home, End, Escape a
     const all = drawings(page);
     await expect.soft(all.first(), path).toBeVisible();
     for (const [at, drawing] of (await all.all()).entries()) {
-      const what = `${path} drawing ${at}`;
+      const what = `${path} drawing ${at}: ${(await drawing.getAttribute("aria-label"))?.slice(0, 40)}`;
       await drawing.scrollIntoViewIfNeeded();
       await expect
         .soft(drawing.locator('a[href], button, [tabindex]:not([tabindex="-1"])'), what)
@@ -96,15 +96,16 @@ test("every drawing is one Tab stop that answers the arrows, Home, End, Escape a
       await drawing.blur();
       const size = (await drawing.boundingBox())!;
       let shown = 0;
-      for (const across of [0.04, 0.5, 0.97]) {
-        await drawing.hover({
-          position: { x: size.width * across, y: size.height * 0.5 },
-          force: true,
-        });
-        if (!(await tip.isVisible())) continue;
-        shown++;
-        await inside(page, tip, `${what} under the pointer at ${across}`);
-      }
+      for (const down of [0.35, 0.5, 0.65])
+        for (const across of [0.04, 0.3, 0.5, 0.7, 0.97]) {
+          await drawing.hover({
+            position: { x: size.width * across, y: size.height * down },
+            force: true,
+          });
+          if (!(await tip.isVisible())) continue;
+          shown++;
+          await inside(page, tip, `${what} under the pointer at ${across}, ${down}`);
+        }
       expect.soft(shown, `${what} under the pointer`).toBeGreaterThan(0);
       await page.mouse.move(0, 0);
     }
@@ -310,11 +311,11 @@ test("on a phone the same, and everything touched is 44 high", async ({ browser 
   await ready(page, "/gh/acme/ownership");
   const dialog = page.getByRole("dialog");
   const pages = page.getByRole("button", { name: /All pages$/ });
-  const span = page.locator("#main header").getByRole("button", { name: /^Window: / });
+  const span = page.locator("#main").getByRole("button", { name: /^Window: / });
   const share = page.locator("#main header").getByRole("button", { name: "Share" });
   for (const [what, opener] of [
     ["every page", pages],
-    ["Window", span.filter({ visible: true })],
+    ["Window", span.filter({ visible: true }).first()],
     ["Share", share.filter({ visible: true })],
   ] as const) {
     await opener.click();
@@ -418,7 +419,7 @@ test("what loads later pushes nothing, a part that failed says so, and no connec
           if (!entry.hadRecentInput) seen.shift += entry.value;
       }).observe({ type: "layout-shift" });
     });
-    await sidebar.getByRole("link", { name, exact: true }).click();
+    await sidebar.getByRole("link", { name: new RegExp(`^${name}( \\S+)?$`) }).click();
     await page.waitForLoadState("networkidle");
     await page.waitForTimeout(600);
     const shift = await page.evaluate(
@@ -455,7 +456,7 @@ test("every main page passes axe in light and dark: names, roles, headings, land
               (v) =>
                 `${v.id}: ${v.nodes
                   .slice(0, 3)
-                  .map((n) => `${n.target.join(" ")} ${n.any[0]?.message ?? ""}`)
+                  .map((n) => `${n.html.slice(0, 400)} ${n.any[0]?.message ?? ""}`)
                   .join(" | ")}`,
             ),
           `${path} in ${scheme}`,

@@ -261,7 +261,7 @@ export function DataTable({
                   {cell}
                 </th>
               ) : (
-                <td key={j}>{cell}</td>
+                <td key={j}>{typeof cell === "number" ? Math.round(cell * 100) / 100 : cell}</td>
               ),
             )}
           </tr>

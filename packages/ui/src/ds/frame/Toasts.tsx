@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { CURVE, MOVE } from "../../motion/constants";
 import { Toast } from "../Toast";
@@ -18,6 +26,7 @@ export function ToastHost({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState<(Note & { id: number }) | null>(null);
   const [held, setHeld] = useState(false);
   const calm = useReducedMotion();
+  const came = useRef<EventTarget | null>(null);
   const notify = useCallback((note: Note) => {
     setHeld(false);
     setShown({ ...note, id: Date.now() });
@@ -46,7 +55,10 @@ export function ToastHost({ children }: { children: ReactNode }) {
               transition={{ duration: calm ? MOVE.quick : MOVE.calm, ease: CURVE.arrive }}
               onPointerEnter={() => setHeld(true)}
               onPointerLeave={() => setHeld(false)}
-              onFocus={() => setHeld(true)}
+              onFocus={(e) => {
+                setHeld(true);
+                if (!e.currentTarget.contains(e.relatedTarget)) came.current = e.relatedTarget;
+              }}
               onBlur={() => setHeld(false)}
             >
               <Toast
@@ -58,6 +70,8 @@ export function ToastHost({ children }: { children: ReactNode }) {
                     onClick: () => {
                       setHeld(false);
                       setShown(null);
+                      if (came.current instanceof HTMLElement) came.current.focus();
+                      came.current = null;
                       shown.action?.onClick();
                     },
                   }

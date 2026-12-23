@@ -116,7 +116,7 @@ export function YearsOfCode({
 
   const labels = layout.shown[0] ? yearLabels(layout.shown[0], merged.labels, height) : [];
 
-  if (!folders.length) return <Words title="No lines to date" height={height} />;
+  if (!layout.columns.length) return <Words title="No folder holds a line to date" height={height} />;
   return (
     <Surface
       box={box}
@@ -198,10 +198,12 @@ export function AgeRows({
   onSelect?: (folder: string) => void;
 }) {
   const at = years.indexOf(seam);
-  const most = Math.max(1, ...folders.map((f) => sum(f.lines)));
+  const held = folders.filter((f) => sum(f.lines) > 0);
+  const most = Math.max(1, ...held.map((f) => sum(f.lines)));
+  if (!held.length) return <Words title="No folder holds a line to date" />;
   return (
     <ul className="flex flex-col gap-3">
-      {folders.map((f) => {
+      {held.map((f) => {
         const total = sum(f.lines);
         const older = sum(f.lines.slice(at + 1));
         const inner = (
