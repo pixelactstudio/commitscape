@@ -13,7 +13,15 @@ import {
   type SearchRepo,
 } from "./search-yours";
 
-const { githubReleases, pullRequests, repoBranches, repoPeople, repositories, repoTags } = schema;
+const {
+  githubReleases,
+  people,
+  pullRequests,
+  repoBranches,
+  repoPeople,
+  repositories,
+  repoTags,
+} = schema;
 
 const sha = (n: number) => n.toString(16).padStart(40, "a");
 
@@ -218,6 +226,13 @@ describe("search in every repository of a person", () => {
     expect(start.groups.map((g) => g.rows.map(label))).toEqual([["acme/engine", "acme/rocket"]]);
     expect((await search({ q: "rokcet" }, NAME_KINDS, repos)).close).toBe("rocket");
     expect((await search({ q: "zzzzzz" }, NAME_KINDS, repos)).close).toBeNull();
+  });
+
+  test("somebody who chose to stay out of lists is not the nearest name either", async () => {
+    const { db, search } = await setUp();
+    expect((await search({ q: "lreyse" })).close).toBe("lreyes");
+    await db.insert(people).values({ login: "lreyes", listed: false, updatedAt: 1 });
+    expect((await search({ q: "lreyse" })).close).toBeNull();
   });
 });
 
