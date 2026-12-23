@@ -753,7 +753,7 @@ describe("what a pull request changes", () => {
     expect(await failure(pullChanges(deps, mine, "acme", "rocket", 2))).toEqual([
       429,
       MANY_LINES,
-      undefined,
+      {},
     ]);
     expect(github.asked).toEqual([]);
     const other = signedIn({

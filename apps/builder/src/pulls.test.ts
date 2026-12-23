@@ -256,7 +256,6 @@ test("a first read cut off keeps every page and goes on from where it stood, the
     [["MERGED", "CLOSED"], null],
     [["MERGED", "CLOSED"], "1"],
     [null, null],
-    [null, "1"],
   ]);
   expect(
     (await db.select({ n: pullRequests.number }).from(pullRequests)).map((r) => r.n).sort(),

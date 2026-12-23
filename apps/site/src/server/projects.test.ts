@@ -256,7 +256,7 @@ test("a reader who asks for the page more than three hundred times a minute is t
 
 test("while GitHub is still being read it says how far, and a signed-out visitor is asked to sign in", async () => {
   const deps = await setUp();
-  const waiting = await projectsOf(deps, me(), "acme", AT, false, 0);
+  const waiting = await projectsOf(deps, me(), "acme", AT, null, 0);
   expect(waiting).toEqual({ state: "reading", owner: "acme", done: 0, of: 5 });
   expect(await projectsOf(deps, viewer(), "acme", AT)).toMatchObject({ state: "sign_in" });
 });
