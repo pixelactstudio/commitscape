@@ -1,4 +1,4 @@
-import { OVERVIEW_TOP, type Params } from "@commitscape/data";
+import type { Params } from "@commitscape/data";
 import type { Meta } from "@commitscape/data";
 import { TERRAIN } from "./words";
 
@@ -414,7 +414,7 @@ export function riskAsked(route: Pick<Route, "rank">, params: Params): Params {
 export function primaryRequest(route: Route, params: Params): [string, Params] | null {
   switch (route.screen) {
     case "overview":
-      return ["/api/overview", { ...params, top: OVERVIEW_TOP }];
+      return ["/api/landscape", params];
     case "activity":
       return ["/api/activity", activityAsked(route, params)];
     case "people":

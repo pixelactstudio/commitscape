@@ -102,9 +102,7 @@ test("a Shared Report opens for someone signed out", async ({ page }) => {
       .find((l) => l.startsWith("http")) ?? "";
   await page.goto(link);
   await expect(page).toHaveURL(/\/s\/[A-Za-z0-9_-]{22}$/);
-  await expect(page.locator('dt:has-text("On the Mainline") + dd').first()).toHaveText(
-    "21 commits",
-  );
+  await expect(page.getByRole("tab", { name: /^Commits/ })).toHaveText(/^Commits\s*21(?!\d)/);
 });
 
 test("a shared Proof of Work opens for someone signed out, its files too", async ({

@@ -14,7 +14,8 @@ const setup = JSON.parse(readFileSync(join(root, "target", "site-e2e-env.json"),
   databaseUrl: string;
 };
 
-const commits = (page: Page) => page.locator('dt:has-text("On the Mainline") + dd').first();
+const commits = (page: Page) => page.getByRole("tab", { name: /^Commits/ });
+const TWENTY_ONE = /^Commits\s*21(?!\d)/;
 
 async function sql(text: string): Promise<Record<string, unknown>[]> {
   const client = new pg.Client(setup.databaseUrl);
@@ -65,8 +66,25 @@ test("a pasted link shows GitHub's facts at once, then the Report once it is bui
   await box.press("Enter");
   await expect(page).toHaveURL(/\/gh\/acme\/ownership$/);
   await expect(page.getByText("Three people and two folders")).toBeVisible();
-  await expect(commits(page)).toHaveText("21 commits", { timeout: 20_000 });
+  await expect(commits(page)).toHaveText(TWENTY_ONE, { timeout: 20_000 });
   await expect(page.getByText(/^Read \d+ minutes? ago$/).first()).toBeVisible();
+});
+
+test("the Overview's numbers are tabs the arrows move through, kept in the address, on a wide screen and a phone", async ({
+  page,
+}) => {
+  await page.goto("/gh/acme/ownership");
+  await page.waitForLoadState("networkidle");
+  const tabs = page.getByRole("tablist", { name: "What to draw" });
+  await tabs.getByRole("tab", { name: /^Commits/ }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page).toHaveURL(/tab=people/);
+  await expect(tabs.getByRole("tab", { name: /^People/ })).toBeFocused();
+  await page.reload();
+  await expect(tabs.getByRole("tab", { name: /^People/ })).toHaveAttribute("aria-selected", "true");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(tabs.getByRole("tab", { name: /^Merged/ })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
 test("each screen is drawn on the server from its address, with no email address", async ({
@@ -121,7 +139,7 @@ test("a Report more than a day old shows while a newer one is built", async ({ p
     "UPDATE repositories SET report_at = report_at - 2 * 86400, checked_at = NULL WHERE id = 'acme/ownership'",
   );
   await page.goto("/gh/acme/ownership");
-  await expect(commits(page)).toHaveText("21 commits", { timeout: 20_000 });
+  await expect(commits(page)).toHaveText(TWENTY_ONE, { timeout: 20_000 });
   await expect(page.getByText("Building a newer Report").first()).toBeVisible();
   await expect(page.getByText(/^Read .+ ago$/).first()).toBeVisible({ timeout: 30_000 });
 });
@@ -193,7 +211,7 @@ test("a Shared Report opens from the link commitscape share printed, and its key
     seen.push([r.url(), JSON.stringify(r.headers()), r.postData() ?? ""].join("\n")),
   );
   await page.goto(link);
-  await expect(commits(page)).toHaveText("21 commits", { timeout: 20_000 });
+  await expect(commits(page)).toHaveText(TWENTY_ONE, { timeout: 20_000 });
   await expect(page.getByText(/expires in (1 h 5\d|2 h 0) min/).first()).toBeAttached();
   expect(page.url()).not.toContain("#");
   expect(seen.length).toBeGreaterThan(3);
@@ -228,7 +246,7 @@ test("the page's Delete button, and share --delete, take a Shared Report down", 
 }) => {
   const link = share("--yes", join(root, "fixtures/ownership"));
   await page.goto(link);
-  await expect(commits(page)).toHaveText("21 commits", { timeout: 20_000 });
+  await expect(commits(page)).toHaveText(TWENTY_ONE, { timeout: 20_000 });
   await page.getByRole("button", { name: "Delete" }).click();
   await expect(page.getByRole("heading", { name: "Deleted", level: 1 })).toBeVisible();
   await expect(page.getByText("This link no longer opens anything.")).toBeVisible();

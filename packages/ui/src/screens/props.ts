@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Params } from "@commitscape/data";
 import type { Meta } from "@commitscape/data";
 import { NO_DRILL, type Drill, type Go, type Route } from "../route";
@@ -8,6 +9,8 @@ export type ScreenProps = {
   route: Route;
   go: Go;
   params: Params;
+  /** The page's Window control, for a screen that shows it beside its drawing on a phone. */
+  windowControl?: ReactNode;
 };
 
 export function folderOf(path: string): string {

@@ -60,7 +60,7 @@ import {
   running,
 } from "#/lib/queries";
 import { useReportedHref } from "#/lib/reported";
-import { getPull, getPulls, getPullStats } from "#/functions/pulls";
+import { getPull, getPulls, getPullStats, getPullWaits } from "#/functions/pulls";
 import { gitId, prefetchTree, siteGit, warmCode } from "#/lib/git-source";
 import { DigestHooks } from "#/components/DigestHooks";
 import { PullConversation } from "#/components/PullConversation";
@@ -203,21 +203,37 @@ async function warm(
   ]);
   if (head) {
     const route = toRoute(deps);
-    const history = queryClient.prefetchQuery(
-      dataQuery(siteSource(owner, repo, head.at, head.meta, head.ranges), "/api/overview", {
-        window: "all",
-        top: OVERVIEW_TOP,
-      }),
-    );
-    if (typeof window === "undefined") await history;
+    const source = siteSource(owner, repo, head.at, head.meta, head.ranges);
+    const first = [
+      queryClient.prefetchQuery(
+        dataQuery(source, "/api/overview", { window: "all", top: OVERVIEW_TOP }),
+      ),
+    ];
+    if (route.screen === "overview")
+      for (const path of ["/api/outline", "/api/ages", "/api/deps"])
+        first.push(queryClient.prefetchQuery(dataQuery(source, path, {})));
+    if (typeof window === "undefined") await Promise.all(first);
     const asked = primaryRequest(route, paramsOf(route, head.meta));
-    if (asked)
-      void queryClient.prefetchQuery(
-        dataQuery(siteSource(owner, repo, head.at, head.meta, head.ranges), asked[0], asked[1]),
-      );
+    if (asked) void queryClient.prefetchQuery(dataQuery(source, asked[0], asked[1]));
   }
   if (!status) return;
   const id = gitId(owner, repo, status.builtAt);
+  if (toRoute(deps).screen === "overview") {
+    const ask = pullStatsAskOf(toRoute(deps), head?.meta.window);
+    const numbers = Promise.all([
+      queryClient.prefetchQuery({
+        queryKey: gitKeyOf(id, "pull-stats", JSON.stringify(ask)),
+        queryFn: () => getPullStats({ data: { owner, repo, ...ask } }),
+        staleTime: 60_000,
+      }),
+      queryClient.prefetchQuery({
+        queryKey: gitKeyOf(id, "pull-waits", JSON.stringify(ask)),
+        queryFn: () => getPullWaits({ data: { owner, repo, ...ask } }),
+        staleTime: 60_000,
+      }),
+    ]);
+    if (typeof window === "undefined") await numbers;
+  }
   if (deps.screen === "pulls") {
     const work =
       deps.pr !== undefined
@@ -339,6 +355,9 @@ function slotsOf(lookup: Lookup, build: BuildState | null): WorkspaceSlots {
           : null,
     language,
     stars: lookup.facts?.stars ?? null,
+    license: lookup.facts?.license ?? null,
+    archived: lookup.facts?.archived ?? false,
+    about: lookup.facts?.description ?? null,
     build,
     actions: <GitHubButton owner={lookup.owner} repo={lookup.name} />,
     link: (r) => `/gh/${lookup.owner}/${lookup.name}${queryOf(r)}`,
@@ -544,7 +563,6 @@ function Report({
     ...base,
     actions,
     counts: countsOf(status),
-    about: lookup.facts?.description ?? null,
     viewer: user?.login ?? null,
     head: status?.head ?? null,
   };

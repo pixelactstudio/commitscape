@@ -23,6 +23,7 @@ import type { FrameNav, ReadModel } from "./ds/frame/model";
 import { PageBar } from "./ds/frame/PageBar";
 import { useSiteParts } from "./ds/frame/site";
 import { WindowControl } from "./ds/frame/WindowControl";
+import { WindowButton } from "./ds/WindowButton";
 import type { Meta } from "@commitscape/data";
 import { TipLayer } from "./charts/Tip";
 import { useFocusHeading } from "./components/focus";
@@ -89,6 +90,8 @@ export type WorkspaceSlots = {
   visibility?: string | null;
   language?: string | null;
   stars?: number | null;
+  license?: string | null;
+  archived?: boolean;
   build?: BuildState | null;
   head?: string | null;
   actions?: ReactNode;
@@ -217,14 +220,17 @@ function Shell({
   );
   const history = historyOf(overview.data?.data ?? undefined);
   const wide = route.screen === "universe" || route.screen === "code";
-  const windowControl = windowed ? (
+  const young = history !== null && Math.floor(meta.anchor / DAY) - history.firstDay < 14;
+  const windowControl = !windowed ? undefined : young && route.screen === "overview" ? (
+    <WindowButton label="All of it" since={`since ${day(history.firstDay)}`} fixed />
+  ) : (
     <WindowControl
       {...windowOfPage({ history, anchor: meta.anchor, windows: meta.windows, span, route })}
       value={ranged ? null : span}
       onSpan={setWindow}
       onRange={ranges ? (from, to) => go({ from, to, window: undefined }) : undefined}
     />
-  ) : undefined;
+  );
 
   const links = useMemo(() => ({ route, go, link: slots.link }), [route, go, slots.link]);
   const repo = useMemo(
@@ -235,6 +241,8 @@ function Shell({
       about: slots.about,
       language: slots.language,
       stars: slots.stars,
+      license: slots.license,
+      archived: slots.archived,
       viewer: slots.viewer,
     }),
     [
@@ -244,6 +252,8 @@ function Shell({
       slots.about,
       slots.language,
       slots.stars,
+      slots.license,
+      slots.archived,
       slots.viewer,
     ],
   );
@@ -255,7 +265,13 @@ function Shell({
             slots={slots}
             route={route}
             screens={screens}
-            windowControl={windowControl}
+            windowControl={
+              route.screen === "overview" && windowControl && !young ? (
+                <span className="contents max-sm:hidden">{windowControl}</span>
+              ) : (
+                windowControl
+              )
+            }
             weeks={history ? weeksOf(history, meta.anchor) : undefined}
             onSearch={() => setPalette(true)}
             help={help}
@@ -287,6 +303,7 @@ function Shell({
                   {drawn && (
                     <View
                       {...props}
+                      windowControl={windowControl}
                       extra={route.screen === "people" ? extras?.people : undefined}
                     />
                   )}
