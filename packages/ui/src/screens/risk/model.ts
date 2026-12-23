@@ -4,7 +4,14 @@ import { capital, firstName } from "../say";
 
 export type Standing = "stays" | "goes" | "none";
 
-export type Sunk = { id: string; folder: string; lines: number; name: string; rest: boolean };
+export type Sunk = {
+  id: string;
+  folder: string;
+  region: string;
+  lines: number;
+  name: string;
+  rest: boolean;
+};
 
 const OUTSIDE = "other";
 
@@ -100,6 +107,12 @@ export function choices(
 
 const trimmed = (path: string) => path.replace(/\/$/, "");
 
+const partOf = (path: string, under: string): string => {
+  const rest = path.slice(under.length).replace(/^\//, "");
+  const cut = rest.indexOf("/");
+  return cut < 0 ? "" : rest.slice(0, cut);
+};
+
 const folderAt = (folders: readonly { path: string }[], path: string): number => {
   let best = -1;
   folders.forEach((f, i) => {
@@ -116,7 +129,8 @@ const nothing = (): Tally => ({ stays: 0, goes: 0, none: 0 });
 /**
  * The land of the files people wrote: each of the longest files with where it would stand, and the
  * rest of each folder as smaller columns, so that what stays, goes and has nobody adds up to what
- * the folder holds.
+ * the folder holds. A subfolder is one patch of its folder's island, and so is each kind of the
+ * rest.
  */
 export function landOf(
   land: Land,
@@ -141,6 +155,7 @@ export function landOf(
       name: f.path,
       lines: f.lines,
       folder: at >= 0 ? trimmed(folders[at]!.path) : falls ? OUTSIDE : first,
+      region: partOf(f.path, at >= 0 ? folders[at]!.path : falls || first === OUTSIDE ? "" : first),
       rest: false,
     });
     standing.push(stands);
@@ -179,6 +194,7 @@ export function landOf(
           id: `rest:${folder}:${stands}:${i}`,
           name: `Smaller files of ${folder}`,
           folder,
+          region: `rest:${stands}`,
           lines: part / pieces,
           rest: true,
         });
