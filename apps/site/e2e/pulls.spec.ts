@@ -24,6 +24,11 @@ test("a pull request that was never read is asked from GitHub, and a number that
 }) => {
   await page.goto("/gh/acme/ownership?screen=pulls&pr=77");
   await expect(page.getByRole("heading", { name: "Change 77" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("link", { name: /alpha\/f\.txt/ }).first()).toHaveAttribute(
+    "href",
+    /tab=changes#change-0$/,
+    { timeout: 20_000 },
+  );
   await page.goto("/gh/acme/ownership?screen=pulls&pr=9999");
   await expect(page.getByRole("heading", { name: "No pull request #9999" })).toBeVisible({
     timeout: 20_000,
