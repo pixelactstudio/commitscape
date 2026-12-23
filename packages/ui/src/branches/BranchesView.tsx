@@ -440,7 +440,7 @@ function Table({
               role="cell"
               className="w-32 shrink-0 type-small-13 whitespace-nowrap text-secondary @max-5xl:hidden"
             >
-              {b.started === null ? "" : since(b.started, anchor)}
+              {b.started === null ? "–" : since(b.started, anchor)}
             </span>
             <span role="cell" className="w-22 shrink-0 text-right type-body-14 text-primary">
               {grouped(b.ahead)}
