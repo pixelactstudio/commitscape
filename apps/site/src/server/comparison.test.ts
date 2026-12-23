@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { expect, test } from "vite-plus/test";
 import { now, schema, seedIndex } from "@commitscape/server";
 import { fakeEngine, packed, signedIn, testDeps } from "#/test/deps";
@@ -173,7 +174,8 @@ test("the Report names the language where GitHub was not asked, and files are no
   const { deps } = await setUp();
   await deps.db
     .update(repositories)
-    .set({ facts: JSON.stringify({ fullName: "acme/rocket", languages: [] }) });
+    .set({ facts: JSON.stringify({ fullName: "acme/rocket", languages: [] }) })
+    .where(eq(repositories.id, "acme/rocket"));
   const ages = answers["/api/ages"];
   answers["/api/ages"] = { by: "files", years: [2019], lines: [300] };
   const { sides } = await comparisonOf(
