@@ -28,4 +28,14 @@ test("/compare starts a Build for each repository without a Report, and shows th
         .getByText(id.split("/")[1] ?? "", { exact: true })
         .first(),
     ).toBeVisible();
+
+  const apart = page.getByRole("img", { name: "How far the others are from ownership" });
+  await apart.focus();
+  await apart.press("ArrowDown");
+  await expect(apart.locator("xpath=following-sibling::span[1]")).not.toBeEmpty();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/compare?repos=${four.join(",")}`);
+  await expect(page.getByRole("heading", { level: 2 }).first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
