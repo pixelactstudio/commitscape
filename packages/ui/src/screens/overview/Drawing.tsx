@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from "react";
 import { ChevronRight } from "@untitledui/icons";
 import type { Days, Hill, Landscape, PullStats, Yours } from "@commitscape/data";
-import { Button, Key, PaneHeader } from "../../ds";
+import { Key, PaneHeader, Pressable, cx, ringInside } from "../../ds";
 import { ActivityDays, Columns, Hills, HistoryStrip, type HillRow } from "../../drawings";
 import { layoutHills, rankRows } from "../../drawings/hillsLayout";
 import { textWidth } from "../../drawings/format";
@@ -179,7 +179,7 @@ export function CommitsDrawing({
     emptyNote: span === "all" ? undefined : "Choose a longer Window to see the hills.",
   };
   return (
-    <div className="flex flex-col gap-5 p-6 max-sm:p-4">
+    <div className="flex flex-col gap-5 p-6 max-sm:gap-4 max-sm:px-4">
       <div className="flex items-start gap-4">
         <PaneHeader
           lead
@@ -231,15 +231,16 @@ export function CommitsDrawing({
       <div className="flex items-center justify-between gap-3 sm:hidden">
         <span className="[&_button]:min-h-11">{windowControl}</span>
         {rows.length > 6 && (
-          <Button
-            variant="tertiary"
-            size="lg"
-            trailing={ChevronRight}
+          <Pressable
             onClick={() => onExpand(!expanded)}
-            className="text-primary"
+            className={cx(
+              "flex h-12 cursor-pointer items-center gap-1.5 rounded-sm type-body-16-medium text-primary",
+              ringInside,
+            )}
           >
             {expanded ? "Six busiest" : `All ${word(rows.length)}`}
-          </Button>
+            <ChevronRight size={18} className="text-tertiary" aria-hidden />
+          </Pressable>
         )}
       </div>
     </div>
@@ -301,7 +302,7 @@ export function DaysDrawing({
     ? "Lines each day, added above the line and removed below it."
     : "People with a commit on each day.";
   return (
-    <div className="flex flex-col gap-5 p-6 max-sm:p-4">
+    <div className="flex flex-col gap-5 p-6 max-sm:gap-4 max-sm:px-4">
       <PaneHeader lead id="hills-title" title={title} note={note} />
       {days.missing ? (
         <p className="type-body-14 text-secondary">{NOT_COUNTED}</p>
@@ -359,7 +360,7 @@ export function MergedDrawing({
       ? "Pull requests merged"
       : `${plural(merged, "pull request")} merged ${inSpan[span]}`;
   return (
-    <div className="flex flex-col gap-5 p-6 max-sm:p-4">
+    <div className="flex flex-col gap-5 p-6 max-sm:gap-4 max-sm:px-4">
       <PaneHeader lead id="hills-title" title={title} note={`A column a ${unit}.`} />
       {!months ? (
         <div role="status" className="h-60 type-body-14 text-tertiary">

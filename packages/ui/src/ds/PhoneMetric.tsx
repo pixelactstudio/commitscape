@@ -34,7 +34,7 @@ export function PhoneMetric({
       <span
         className={cx(
           "truncate",
-          current ? "type-body-14-medium text-primary" : "type-body-14 text-secondary",
+          current ? "type-small-13-medium text-primary" : "type-small-13 text-secondary",
         )}
       >
         {label}
@@ -46,7 +46,7 @@ export function PhoneMetric({
           <span className={cx("type-figure-28", current ? "text-primary" : "text-secondary")}>
             {value}
           </span>
-          {change && <span className="type-body-14 text-secondary">{change}</span>}
+          {change && <span className="type-small-13 text-secondary">{change}</span>}
         </span>
       )}
     </Pressable>

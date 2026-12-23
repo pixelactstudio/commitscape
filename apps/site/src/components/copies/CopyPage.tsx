@@ -92,8 +92,8 @@ function SharedCopy({ copy }: { copy: Copy }) {
     groups: site.visitor ? [] : site.others,
     others: [],
     visitor: site.visitor && { ...site.visitor, ...(reason ? { reason } : {}) },
-    place: copy.title,
-    page: title,
+    place: copy.kind === "profile" || copy.kind === "org" ? title : copy.title,
+    page: copy.kind === "profile" ? "Profile" : copy.kind === "org" ? "Overview" : title,
   };
   const person = copy.kind === "profile" || copy.kind === "versus";
   return (
