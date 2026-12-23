@@ -71,11 +71,7 @@ function Islands({
       : `${first} worked in ${top.name} on ${num(top.days.filter((v) => v > 0).length)} of ${num(ISLAND_ROWS)} days`;
   return (
     <div className="flex flex-col gap-1">
-      <Head
-        level={phone ? "lead" : "page"}
-        title={title}
-        note={note}
-      />
+      <Head level={phone ? "lead" : "page"} title={title} note={note} />
       {repos.length > 0 && (
         <div style={{ minHeight: height }}>
           <YearIslands
