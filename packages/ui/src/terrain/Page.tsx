@@ -85,7 +85,7 @@ const COLOUR_WORDS: Record<Colouring, string> = {
   language: "Language",
 };
 
-const DESK = { top: 86, right: 20, bottom: 18, left: 20 };
+const DESK = { top: 98, right: 20, bottom: 18, left: 20 };
 const PHONE = { top: 84, right: 8, bottom: 14, left: 8 };
 const PANEL = 340;
 const COLUMNS = 2600;

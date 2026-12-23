@@ -121,10 +121,10 @@ export function panned(c: Cam, dx: number, dy: number, height: number): Cam {
   };
 }
 
-/** The camera from which points of the land fill the part of the stage that nothing covers, seen from `az` and `el`. */
+/** The camera from which points of the land fill the part of the stage that nothing covers, seen from `az` and `el`; `tall` is how high the land stands at each of them. */
 export function fitted(
   points: ArrayLike<number>,
-  tall: number,
+  tall: number | ArrayLike<number>,
   width: number,
   height: number,
   inset: Insets,
@@ -134,7 +134,10 @@ export function fitted(
 ): Cam {
   let x = 0;
   let z = 0;
+  let top = 0;
   const n = points.length / 2;
+  const over = (i: number) => (typeof tall === "number" ? tall : (tall[i] ?? 0));
+  for (let i = 0; i < n; i++) top = Math.max(top, over(i));
   for (let i = 0; i < n; i++) {
     x += (points[i * 2] as number) / n;
     z += (points[i * 2 + 1] as number) / n;
@@ -147,7 +150,7 @@ export function fitted(
     );
   const w = Math.max(60, width - inset.left - inset.right);
   const h = Math.max(60, height - inset.top - inset.bottom);
-  const start = (reach + tall) / Math.tan((fov * DEGREE) / 2);
+  const start = (reach + top) / Math.tan((fov * DEGREE) / 2);
   let c: Cam = { x, y: 0, z, dist: Math.max(NEAREST, start), az, el, fov };
   if (n === 0) return { ...c, dist: 20 };
   for (let pass = 0; pass < 12; pass++) {
@@ -157,7 +160,7 @@ export function fitted(
     let y0 = Infinity;
     let y1 = -Infinity;
     for (let i = 0; i < n; i++)
-      for (const y of [0, tall]) {
+      for (const y of [0, over(i)]) {
         const p = at(points[i * 2] as number, y, points[i * 2 + 1] as number);
         x0 = Math.min(x0, p[0]);
         x1 = Math.max(x1, p[0]);

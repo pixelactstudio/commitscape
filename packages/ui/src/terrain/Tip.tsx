@@ -5,7 +5,7 @@ import { agoWords, splitPath } from "./words";
 export type Pointed = { rank: number; island: number; x: number; y: number; keys: boolean };
 
 const WIDTH = 264;
-const HIGH = 150;
+const HIGH = 172;
 
 const some = (n: number, one: string) => `${grouped(n)} ${n === 1 ? one : `${one}s`}`;
 
@@ -34,8 +34,9 @@ export function pointedLines(
     lines.push(
       n === 1 ? some(long, "line") : `about ${some(long, "line")} each`,
       `${some(commits, "commit")} ${span}`,
-      `${owner ? `${owner}, ` : ""}last changed ${agoWords(scene.touched[p.rank] as number, scene.to)}`,
+      `Last changed ${agoWords(scene.touched[p.rank] as number, scene.to)}`,
     );
+    if (owner) lines.push(owner);
     if (single)
       return { title: column?.name ?? "A file", lines, does: `${press} to see more of it` };
   } else {

@@ -107,7 +107,7 @@ const CALMS_IN = 1.6;
 const CALM_FRAME = 1 / 30;
 const DIM = 0.13;
 const OPEN = 0.95;
-const TALL = 5;
+const TALL = 2;
 const COLUMN_AT_MOST = 27;
 const SOUTH = 2.6;
 
@@ -585,7 +585,14 @@ export class Land {
     const points = Array.from(f.sample);
     const b = f.place.bounds;
     points.push((b.minX + b.maxX) / 2, b.maxZ + SOUTH);
-    const c = fitted(points, Math.min(TALL, f.tallest * 0.6), this.width, this.tall, this.inset, 0, REST);
+    const tall = points.map(() => 1).slice(points.length / 2);
+    for (let i = 0; i < f.place.count; i++) {
+      const h = f.to?.height[i] ?? 0;
+      if (h < TALL) continue;
+      points.push(f.x[i] as number, f.z[i] as number);
+      tall.push(h);
+    }
+    const c = fitted(points, tall, this.width, this.tall, this.inset, 0, REST);
     const nearest = this.tall / (2 * Math.tan((FOV * Math.PI) / 360) * COLUMN_AT_MOST);
     this.rest = c.dist < nearest ? fittedAt(c, nearest, this.inset, this.tall) : c;
   }
