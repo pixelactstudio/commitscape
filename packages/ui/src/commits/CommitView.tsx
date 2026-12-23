@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ArrowUpRight,
   CheckCircle,
@@ -13,6 +13,8 @@ import { many, short } from "../format";
 import { Byline, type PeekProps } from "./Peek";
 import { fileName, type ChangedFile, type JourneyStep, type Worth } from "./model";
 import { firstLines, patchRows } from "./patch";
+import { Marks } from "../git/Marks";
+import { useMarkedPatch } from "../git/useMarkedPatch";
 
 export type CommitViewProps = {
   title: string;
@@ -305,7 +307,8 @@ function FileSection({
 }) {
   const [whole, setWhole] = useState(false);
   const cut = file.path.lastIndexOf("/") + 1;
-  const rows = open && file.patch ? patchRows(file.patch) : [];
+  const rows = useMemo(() => (open && file.patch ? patchRows(file.patch) : []), [open, file.patch]);
+  const marks = useMarkedPatch(rows, file.path);
   const shown = firstLines(rows, whole ? rows.length : MOST_LINES);
   const first = rows.find((r) => r.type === "line");
   const from = first?.type === "line" ? (first.new ?? first.old) : null;
@@ -390,7 +393,7 @@ function FileSection({
                     newNumber={r.new}
                     className="max-sm:[&>span:nth-child(-n+2)]:hidden"
                   >
-                    {r.text || " "}
+                    <Marks pieces={marks(i)} plain={r.text} />
                   </CodeLine>
                 ),
               )}
