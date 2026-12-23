@@ -14,12 +14,22 @@ use crate::report::Report;
 use crate::screens::key;
 
 pub mod affiliation;
+pub mod ages;
 pub mod codeowners;
 pub mod companion;
+pub mod crowd;
+pub mod days;
 pub mod deps;
+pub mod facts;
+pub mod falls;
 pub mod files;
+pub mod folders;
+pub mod ground;
 pub mod head;
+pub mod land;
+pub mod landscape;
 pub mod org;
+pub mod outline;
 #[cfg(test)]
 mod over_time_tests;
 pub mod owners_file;
@@ -29,9 +39,12 @@ pub mod risk;
 #[cfg(test)]
 mod scripted;
 pub mod signals;
+pub mod signs;
 #[cfg(test)]
 mod story_tests;
 pub mod vitals;
+pub mod waiting;
+pub mod yours;
 
 pub type Asked = BTreeMap<String, String>;
 

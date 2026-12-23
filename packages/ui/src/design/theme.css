@@ -1,3 +1,5 @@
+@import "./type-tokens.css";
+
 @theme reference inline {
   --text-2xs: var(--type-2xs);
   --text-2xs--line-height: var(--type-2xs-leading);
@@ -185,6 +187,74 @@
   --spacing-sheet: var(--sheet);
   --spacing-sheet-pad: var(--sheet-pad);
   --spacing-ledger: var(--ledger-width);
+
+  --color-surface-canvas: var(--surface-canvas);
+  --color-surface-sheet: var(--surface-sheet);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-selected: var(--surface-selected);
+  --color-line-subtle: var(--line-subtle);
+  --color-line-default: var(--line-default);
+  --color-line-strong: var(--line-strong);
+  --color-line-control: var(--line-control);
+  --color-action-fill: var(--action-fill);
+  --color-action-fill-hover: var(--action-fill-hover);
+  --color-data-amount-1: var(--data-amount-1);
+  --color-data-amount-2: var(--data-amount-2);
+  --color-data-amount-3: var(--data-amount-3);
+  --color-data-amount-4: var(--data-amount-4);
+  --color-data-amount-5: var(--data-amount-5);
+  --color-data-amount-6: var(--data-amount-6);
+  --color-data-amount-7: var(--data-amount-7);
+  --color-data-track: var(--data-track);
+  --color-data-rest: var(--data-rest);
+  --color-data-you: var(--data-you);
+  --color-data-you-soft: var(--data-you-soft);
+  --color-status-act: var(--status-act);
+  --color-status-act-soft: var(--status-act-soft);
+  --color-status-watch: var(--status-watch);
+  --color-status-watch-soft: var(--status-watch-soft);
+  --color-brand-mark: var(--brand-mark);
+  --color-surface-current: var(--surface-current);
+  --color-data-ground: var(--data-ground);
+  --color-data-quiet: var(--data-quiet);
+  --color-data-quiet-soft: var(--data-quiet-soft);
+  --color-data-hill-foot: var(--data-hill-foot);
+  --color-data-hill-low: var(--data-hill-low);
+  --color-data-hill-mid: var(--data-hill-mid);
+  --color-data-hill-high: var(--data-hill-high);
+  --color-data-hill-crest: var(--data-hill-crest);
+  --color-data-you-foot: var(--data-you-foot);
+  --color-data-you-low: var(--data-you-low);
+  --color-data-you-high: var(--data-you-high);
+  --color-data-you-crest: var(--data-you-crest);
+  --color-data-you-line: var(--data-you-line);
+  --color-data-shoal: var(--data-shoal);
+  --color-data-held: var(--data-held);
+  --color-data-rest-soft: var(--data-rest-soft);
+  --color-data-shade-near: var(--data-shade-near);
+  --color-data-shade-far: var(--data-shade-far);
+  --color-data-new-1: var(--data-new-1);
+  --color-data-new-2: var(--data-new-2);
+  --color-data-new-3: var(--data-new-3);
+  --color-data-new-4: var(--data-new-4);
+  --color-data-new-5: var(--data-new-5);
+  --color-data-old-1: var(--data-old-1);
+  --color-data-old-2: var(--data-old-2);
+  --color-data-old-3: var(--data-old-3);
+  --color-data-old-4: var(--data-old-4);
+  --color-data-added-soft: var(--data-added-soft);
+  --color-data-veil: var(--data-veil);
+  --text-color-inverse: var(--text-inverse);
+  --text-color-you: var(--text-you);
+  --text-color-act: var(--text-act);
+  --text-color-watch: var(--text-watch);
+  --text-color-on-mid: var(--text-on-mid);
+  --shadow-pop: var(--shadow-pop);
+  --ease-arrive: var(--ease-arrive);
+  --ease-change: var(--ease-change);
+  --ease-leave: var(--ease-leave);
 }
 
 @utility type-hero {
