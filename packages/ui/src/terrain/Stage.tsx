@@ -400,7 +400,7 @@ class Lettering {
         this.files.set(n.rank, el);
       }
       const bright = d.shadeOf(n.rank) > 0.5;
-      el.style.color = bright ? "#141814" : "#ffffff";
+      el.style.color = bright ? "var(--on-medal)" : "var(--on-stage)";
       const [w, h] = this.sizeOf(el);
       wanted.push({
         key: n.rank,
@@ -550,6 +550,7 @@ function World({
   useEffect(() => {
     const p = props.current;
     let shown = false;
+    let arrived = false;
     const l = new Land({
       gl,
       camera: camera as PerspectiveCamera,
@@ -559,7 +560,7 @@ function World({
         wake: () => invalidate(),
         drawn: (d) => {
           over.current?.draw(d);
-          if (shown) return;
+          if (shown || !arrived) return;
           shown = true;
           props.current.onFirst?.();
         },
@@ -568,7 +569,6 @@ function World({
     });
     l.setLook(p.look);
     l.setSize(first.current.width, first.current.height, p.insets, p.still);
-    l.arrive(1.1);
     land.current = l;
     p.onReady({
       home: () => l.home(),
@@ -578,7 +578,12 @@ function World({
       pan: (x, y) => l.pan(x, y),
       visit: (points) => l.visit(points),
       stand: (rank) => l.stand(rank),
-      show: (next, seconds) => l.show(next, seconds),
+      show: (next, seconds) => {
+        l.show(next, arrived ? seconds : 0);
+        if (arrived) return;
+        arrived = true;
+        l.arrive(1.1);
+      },
       choose: (rank) => l.choose(rank),
       point: (rank) => l.point(rank),
       stats: l.stats,

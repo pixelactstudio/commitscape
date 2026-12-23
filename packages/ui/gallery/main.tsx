@@ -10,6 +10,7 @@ import "./gallery.css";
 declare global {
   interface Window {
     __STORIES__?: StoryInfo[];
+    __STATS__?: Record<string, number>;
   }
 }
 

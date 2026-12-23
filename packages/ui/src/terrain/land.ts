@@ -49,7 +49,7 @@ import {
 } from "./camera";
 import { coastOf } from "./coast";
 import { bordersOf, clearBetween, EMPTY, gridOf, hitOf, type Grid, type Vec3 } from "./grid";
-import { rgbOf, type Look } from "./look";
+import type { Look } from "./look";
 import { BEVEL, prism } from "./prism";
 import {
   FLOOR_FRAGMENT,
@@ -438,12 +438,6 @@ export class Land {
     this.touch();
   }
 
-  /** Shows the land as the still drawing does, and stays there. */
-  holdStill(): void {
-    if (this.still) this.travel.put(this.still);
-    this.wake();
-  }
-
   atHome(): boolean {
     const a = this.travel.aim;
     const b = this.rest;
@@ -671,8 +665,3 @@ export class Land {
     this.coast.dispose();
   }
 }
-
-export const bytesOf = (css: string, style = 0): [number, number, number, number] => {
-  const [r, g, b] = rgbOf(css);
-  return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255), style];
-};

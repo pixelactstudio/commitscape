@@ -102,7 +102,7 @@ export function Find({
           id={`${id}-list`}
           role="listbox"
           aria-label="Files and folders"
-          className="absolute top-9 right-0 z-30 w-[320px] overflow-hidden rounded-md border border-line-default bg-surface-raised py-1 shadow-[0_8px_24px_#0000001f]"
+          className="absolute top-9 right-0 z-30 w-[320px] overflow-hidden rounded-md border border-line-default bg-surface-raised py-1 shadow-pop"
         >
           {found.length === 0 ? (
             <li className="px-3 py-2 type-body-14 text-tertiary">Nothing here is called that</li>

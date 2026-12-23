@@ -60,6 +60,7 @@ export type TerrainPageProps = {
   onOpenFile: (path: string) => void;
   onOpenFolder: (path: string) => void;
   onHistory: (path: string) => void;
+  onStage?: (api: StageApi) => void;
 };
 
 const COLOUR_WORDS: Record<Colouring, string> = {
@@ -108,6 +109,7 @@ export function TerrainPage(props: TerrainPageProps) {
   const [attempt, setAttempt] = useState(0);
   const [lost, setLost] = useState(false);
   const [first, setFirst] = useState(false);
+  const [stillGone, setStillGone] = useState(false);
   const [api, setApi] = useState<StageApi | null>(null);
   const [only, setOnly] = useState<number | null>(null);
   const [pointed, setPointed] = useState<{ rank: number; x: number; y: number; keys: boolean } | null>(null);
@@ -614,6 +616,7 @@ export function TerrainPage(props: TerrainPageProps) {
       role="application"
       aria-roledescription="land"
       aria-label={`${props.name} as land. Arrow keys go from file to file, Enter chooses it and opens it, plus and minus come closer and go back, Escape goes back.`}
+      aria-busy={three && !first ? true : undefined}
       onKeyDown={onKey}
       className="absolute inset-0 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
     >
@@ -622,12 +625,13 @@ export function TerrainPage(props: TerrainPageProps) {
           <div
             aria-hidden={first}
             className={cx(
-              "pointer-events-none absolute inset-0 transition-opacity",
+              "pointer-events-none absolute inset-0 z-10 transition-opacity",
               first ? "opacity-0" : "opacity-100",
             )}
             style={{ transitionDuration: calm ? "120ms" : "var(--move-calm, 240ms)" }}
+            onTransitionEnd={() => first && setStillGone(true)}
           >
-            {drawing(false)}
+            {!stillGone && drawing(false)}
           </div>
           <Suspense fallback={null}>
             <Stage
@@ -650,11 +654,15 @@ export function TerrainPage(props: TerrainPageProps) {
               }}
               onPick={(rank) => (phone && !place && rank >= 0 ? enterIslandOf(rank) : choose(rank))}
               onMark={enterIsland}
-              onReady={setApi}
+              onReady={(a) => {
+                setApi(a);
+                props.onStage?.(a);
+              }}
               onFirst={() => setFirst(true)}
               onLost={() => {
                 setLost(true);
                 setFirst(false);
+                setStillGone(false);
                 setApi(null);
                 if (attempt < 2)
                   setTimeout(() => {
@@ -899,7 +907,7 @@ function PointedTip({
     <div
       aria-hidden
       className={cx(
-        "pointer-events-none absolute z-20 flex flex-col rounded-sm border border-line-strong bg-surface-raised px-2 py-1 shadow-[0_2px_8px_#0000001a]",
+        "pointer-events-none absolute z-20 flex flex-col rounded-sm border border-line-strong bg-surface-raised px-2 py-1 shadow-pop",
         keys && "top-[96px] left-6",
       )}
       style={keys ? undefined : { left: x + 14, top: Math.max(8, y - 44) }}
