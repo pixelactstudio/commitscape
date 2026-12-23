@@ -1,13 +1,26 @@
 import { crest, f1, hill, land, lift, peak, samples, type Point } from "./math";
 
-const SIGMA = 5;
-const STEP = 3;
+export type Per = "day" | "week" | "month";
+
+/** How far a commit is spread, how often the hill is sampled, and what turns a value into a week's. */
+const GRAIN: Record<Per, { sigma: number; step: number; weekly: number }> = {
+  day: { sigma: 5, step: 3, weekly: 1 },
+  week: { sigma: 0.8, step: 1, weekly: 1 / 7 },
+  month: { sigma: 0.5, step: 1, weekly: 1 / 30.44 },
+};
+
+const weekly = (values: readonly number[], at: readonly number[], per: Per) => {
+  const g = GRAIN[per];
+  const heights = hill(values, at, g.sigma);
+  return g.weekly === 1 ? heights : heights.map((v) => v * g.weekly);
+};
 
 /** The one scale a column of small hills shares: the highest week of any of them. */
-export function smallScale(rows: readonly (readonly number[])[]): number {
+export function smallScale(rows: readonly (readonly number[])[], per: Per = "day"): number {
   return rows.reduce(
-    (top, days) => Math.max(top, peak(hill(days, samples(0, days.length, STEP), SIGMA))),
-    1,
+    (top, days) =>
+      Math.max(top, peak(weekly(days, samples(0, days.length, GRAIN[per].step), per))),
+    per === "day" ? 1 : 0.1,
   );
 }
 
@@ -19,15 +32,17 @@ export function layoutSmallHill(
     max: number;
     mine?: readonly number[] | undefined;
     you?: boolean | undefined;
+    per?: Per | undefined;
   },
 ) {
+  const per = o.per ?? "day";
   const base = o.height - 8;
-  const at = samples(0, days.length, STEP);
+  const at = samples(0, days.length, GRAIN[per].step);
   const x = (day: number) => (day / Math.max(1, days.length - 1)) * o.width;
   const scale = (o.height - 9) / o.max;
   const draw = (series: readonly number[]) => {
     const values = lift(
-      hill(series, at, SIGMA).map((v) => Math.min(v, o.max)),
+      weekly(series, at, per).map((v) => Math.min(v, o.max)),
       scale,
     );
     const points: Point[] = at.map((day, i) => [x(day), base - values[i]! * scale]);

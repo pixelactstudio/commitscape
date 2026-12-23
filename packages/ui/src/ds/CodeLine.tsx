@@ -5,10 +5,10 @@ import { cx, ringInside } from "./cx";
 
 export type CodeLineProps = {
   kind: "context" | "added" | "removed" | "file";
-  oldNumber?: number | null;
-  newNumber?: number | null;
+  oldNumber?: ReactNode;
+  newNumber?: ReactNode;
   children: ReactNode;
-  blame?: string;
+  blame?: ReactNode;
   className?: string;
 };
 
@@ -21,7 +21,7 @@ export function CodeLine({
   blame,
   className,
 }: CodeLineProps) {
-  const number = "shrink-0 text-right type-code-12 text-tertiary select-none";
+  const number = "shrink-0 text-right type-code-12 max-sm:type-code-14 text-tertiary select-none";
   return (
     <div
       className={cx(
@@ -47,7 +47,7 @@ export function CodeLine({
       )}
       <code
         className={cx(
-          "flex-1 type-code-12 whitespace-pre",
+          "flex-1 type-code-12 max-sm:type-code-14 whitespace-pre",
           kind === "removed" ? "text-secondary" : "text-primary",
         )}
       >
