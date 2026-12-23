@@ -80,7 +80,7 @@ export function linesOf(
   return tags
     .filter(
       (t) =>
-        t.version &&
+        t.channel !== null &&
         (pre || !isPre(t)) &&
         (major === undefined || major === null || t.major === major),
     )
@@ -167,7 +167,7 @@ export type Major = { major: number; releases: { time: number; first: boolean }[
 export function majorsOf(tags: readonly HostedReleaseRow[]): Major[] {
   const by = new Map<number, number[]>();
   for (const t of tags) {
-    if (!t.version || isPre(t) || t.major === null) continue;
+    if (t.channel !== "stable" || t.major === null) continue;
     by.set(t.major, [...(by.get(t.major) ?? []), t.time]);
   }
   return [...by]

@@ -112,7 +112,7 @@ export function FileHistory(p: FileHistoryProps) {
     );
   return (
     <section aria-label="History" className="flex min-w-0 flex-col">
-      <p className="border-b border-line-default px-6 py-3 type-small-13 text-secondary max-sm:px-4 max-sm:type-body-14">
+      <p className="border-b border-line-default px-6 py-3 type-small-13 text-secondary max-sm:px-4">
         {p.total === 0
           ? "No counted commit changed it."
           : `${count(p.total, "commit")} changed it, merges left out.`}

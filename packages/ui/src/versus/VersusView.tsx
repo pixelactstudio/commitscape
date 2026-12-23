@@ -36,6 +36,8 @@ export type VersusViewProps = {
   reading?: boolean;
   failed?: boolean;
   onRetry?: () => void;
+  /** Said under the drawing on every width, in place of whose work this is: a Copy names its day. */
+  footnote?: string;
 };
 
 function SubLine({ person, you }: { person: VersusPerson; you: boolean }) {
@@ -176,7 +178,7 @@ function Value({ row, side, phone }: { row: ViewRow; side: Side; phone?: boolean
         !phone && "w-27",
         side === "a" && "text-right",
         value === null
-          ? "type-small-13 text-tertiary max-sm:type-body-14"
+          ? "type-small-13 text-tertiary"
           : leads
             ? "type-figure-20 text-primary"
             : phone
@@ -303,9 +305,7 @@ function Shared({
             : `${who} both work in ${count === 1 ? "one repository" : `${word(count)} repositories`}`}
         </h2>
         {count > 0 && (
-          <p className="type-small-13 text-secondary max-sm:type-body-14">
-            Commits in 12 months, on one scale.
-          </p>
+          <p className="type-small-13 text-secondary">Commits in 12 months, on one scale.</p>
         )}
       </div>
       {count > 0 && (
@@ -392,7 +392,7 @@ function ReviewHalf({
         <p className="type-body-16-medium text-primary">
           {`${name} reviewed ${other} ${times(review.pulls, "time")}`}
         </p>
-        <p className="type-small-13 text-secondary max-sm:type-body-14">
+        <p className="type-small-13 text-secondary">
           {review.median === null
             ? "Nothing to time yet."
             : `${answer} answer came after ${hours(review.median / 3600)}, by the median.`}
@@ -419,6 +419,7 @@ export function VersusView({
   reading,
   failed,
   onRetry,
+  footnote,
 }: VersusViewProps) {
   const { a, b } = v.people;
   const today = Math.floor(now / SECONDS_A_DAY);
@@ -457,17 +458,20 @@ export function VersusView({
         <div className="sm:hidden">
           <BackToBack {...sides} start={start} label={label} height={420} gap={44} width={358} />
         </div>
-        <p className="flex items-center justify-center gap-2 type-small-13 text-tertiary max-sm:hidden">
-          <Globe01 size={14} aria-hidden />
-          {`Public work of both, as anybody else would see it.${span === "all" ? " The drawing is the last 12 months." : ""}`}
+        <p
+          className={cx(
+            "flex items-center justify-center gap-2 type-small-13 text-tertiary",
+            !footnote && "max-sm:hidden",
+          )}
+        >
+          <Globe01 size={14} className="shrink-0" aria-hidden />
+          {footnote ??
+            `Public work of both, as anybody else would see it.${span === "all" ? " The drawing is the last 12 months." : ""}`}
         </p>
       </div>
       <div className="p-6 pb-2 max-sm:p-4">
         {reading && (
-          <p
-            role="status"
-            className="pb-3 text-center type-small-13 text-tertiary max-sm:type-body-14"
-          >
+          <p role="status" className="pb-3 text-center type-small-13 text-tertiary">
             Reading their pull requests from GitHub, so some views are not known yet.
           </p>
         )}

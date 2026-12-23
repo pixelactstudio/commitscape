@@ -33,7 +33,7 @@ function Head({ title, text }: { title: string; text: string }) {
   return (
     <div className="flex flex-col gap-1">
       <h2 className="type-title-28 text-balance text-primary">{title}</h2>
-      <p className="type-body-14 text-secondary max-sm:type-body-16">{text}</p>
+      <p className="type-body-14 text-secondary">{text}</p>
     </div>
   );
 }
