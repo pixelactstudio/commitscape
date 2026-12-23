@@ -1,7 +1,6 @@
-import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   isGathering,
-  NOT_IN_REPORT,
   type Crowd,
   type Life,
   type Lives,
@@ -134,7 +133,7 @@ function Everyone(props: ScreenProps) {
       loginOf,
       reviewsOf: (login) => (login === null || !read ? null : (made.get(login.toLowerCase()) ?? 0)),
     };
-  }, [data?.weeks, reader.id, reviews]);
+  }, [data?.weeks, reader.id, reviews, loginOf]);
   const view = viewOf(route);
   const needs = !!data && data.people > 1 && needsDirectory(data, view);
   const directory = useDirectory(needs, params);
@@ -143,7 +142,7 @@ function Everyone(props: ScreenProps) {
     { ...params, ids: reader.id },
   );
   const links = usePersonLinks();
-  const ReadSome = useMemo(() => livesReader(params), [params.window, params.from, params.to]);
+  const ReadSome = useMemo(() => livesReader(params), [params]);
   const names = useMemo(() => {
     const out = new Map<string, string>();
     for (const l of data?.lives ?? []) {
@@ -151,7 +150,7 @@ function Everyone(props: ScreenProps) {
       if (login) out.set(login.toLowerCase(), l.person.name.split(/\s+/)[0] ?? l.person.name);
     }
     return out;
-  }, [data]);
+  }, [data, loginOf]);
   const reviewers = useReviewers(names);
 
   if (crowd.missing) return <PeopleTrouble missing onRetry={reload} />;

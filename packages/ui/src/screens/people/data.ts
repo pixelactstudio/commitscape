@@ -35,14 +35,13 @@ export function askOf(params: Params): PullStatsAsk {
 export function useReviews(params: Params): Reviewing {
   const git = useGitOptional();
   const ask = askOf(params);
-  const read = git?.reviewPairs;
   const { data } = useSuspenseQuery({
     queryKey: git
       ? gitKey(git, "review-pairs", JSON.stringify(ask))
       : ["git", "none", "review-pairs"],
     queryFn: (): Promise<{ found: Reviewing }> =>
-      read
-        ? read(ask).then(
+      git?.reviewPairs
+        ? git.reviewPairs(ask).then(
             (found) => ({ found }),
             () => ({ found: "failed" as const }),
           )

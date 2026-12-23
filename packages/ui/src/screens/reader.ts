@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react";
+import { createContext, useCallback, useContext } from "react";
 import type { PersonRef } from "@commitscape/data";
 import { LoginsContext } from "../help";
 
@@ -8,7 +8,10 @@ export const ReaderContext = createContext<string | null>(null);
 /** A person's GitHub login, from their row or from the Report's list of logins. */
 export function useLoginOf(): (person: Pick<PersonRef, "id" | "login">) => string | null {
   const logins = useContext(LoginsContext);
-  return (person) => person.login ?? logins.get(person.id) ?? null;
+  return useCallback(
+    (person: Pick<PersonRef, "id" | "login">) => person.login ?? logins.get(person.id) ?? null,
+    [logins],
+  );
 }
 
 /** The reader's own login and their person id in the Report, each null when unknown. */

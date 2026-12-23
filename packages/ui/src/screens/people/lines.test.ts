@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import type { Life } from "@commitscape/data";
 import { firstRows, januaries, weeksOf } from "./lines";
 

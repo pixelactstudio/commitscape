@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { matrixOf, OTHERS, strength } from "./matrix";
 
 test("six readers are named and the rest are others, self reading left empty", () => {
