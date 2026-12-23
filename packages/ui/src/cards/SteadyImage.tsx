@@ -20,7 +20,9 @@ export function SteadyImage({
 }) {
   const [shown, setShown] = useState(src);
   const [waiting, setWaiting] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const here = useRef<HTMLSpanElement>(null);
+  const image = useRef<HTMLImageElement>(null);
   const near = useRef(true);
   useEffect(() => {
     const node = here.current;
@@ -33,6 +35,9 @@ export function SteadyImage({
     );
     watch.observe(node);
     return () => watch.disconnect();
+  }, []);
+  useEffect(() => {
+    if (image.current?.complete && image.current.naturalWidth > 0) setLoaded(true);
   }, []);
   useEffect(() => {
     if (src === shown) return;
@@ -57,10 +62,13 @@ export function SteadyImage({
   return (
     <span
       ref={here}
-      className={cx("relative block", className)}
+      className={cx("relative block bg-surface-sunken", className)}
       style={{ aspectRatio: `${width} / ${height}` }}
     >
       <img
+        ref={image}
+        onLoad={() => setLoaded(true)}
+        onError={() => setLoaded(true)}
         src={shown}
         alt={alt}
         width={width}
@@ -69,7 +77,11 @@ export function SteadyImage({
         decoding="async"
         className="block h-auto w-full"
       />
-      <WaitMark waiting={waiting} label="Drawing the Card" className="absolute top-2 right-2" />
+      <WaitMark
+        waiting={waiting || (!loaded && !lazy)}
+        label="Drawing the Card"
+        className="absolute top-2 right-2"
+      />
     </span>
   );
 }

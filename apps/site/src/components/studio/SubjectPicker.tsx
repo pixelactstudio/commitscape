@@ -129,7 +129,7 @@ export function SubjectPicker({
           {kind === "person" ? (
             <PersonSearch
               autoFocus
-              suggestions={options.map((o) => ({ login: o.value, note: o.hint }))}
+              suggestions={options.map((o) => (o.hint ? { login: o.value, note: o.hint } : { login: o.value }))}
               onPick={pick}
             />
           ) : (

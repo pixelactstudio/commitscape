@@ -32,6 +32,8 @@ function transformOf(attribute: string | undefined): Matrix {
 
 type Point = readonly [number, number];
 
+const STEPS: Record<string, number> = { M: 2, L: 2, T: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, A: 7, Z: 0 };
+
 /** Every point a path passes or is pulled towards, absolute; curves count by their control points, so the box is never smaller than the drawing. */
 function pathPoints(d: string): Point[] {
   const points: Point[] = [];
@@ -46,7 +48,7 @@ function pathPoints(d: string): Point[] {
     const relative = command === command.toLowerCase();
     const kind = command.toUpperCase();
     const at = (nx: number, ny: number): Point => (relative ? [x + nx, y + ny] : [nx, ny]);
-    const step = { M: 2, L: 2, T: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, A: 7, Z: 0 }[kind] ?? 0;
+    const step = STEPS[kind] ?? 0;
     if (kind === "Z") {
       x = startX;
       y = startY;

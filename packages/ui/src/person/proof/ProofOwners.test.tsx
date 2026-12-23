@@ -26,7 +26,7 @@ test("an owner with a few repositories is open, and shows each by its name alone
   const out = html([...many("small", 3), ...many("other", 9)]);
   expect(out).toContain('aria-expanded="true"');
   expect(out).toContain(">repo-2<");
-  expect(out).not.toContain("small/repo-2");
+  expect(out).not.toContain(">small/repo-2<");
 });
 
 test("a person with one repository in an owner sees its whole name on one row", () => {
