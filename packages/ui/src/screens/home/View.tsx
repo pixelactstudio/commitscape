@@ -556,7 +556,7 @@ function Row({ repo, max }: { repo: YourRepository; max: number }) {
       <td className="truncate py-0 pl-4 type-small-13 text-secondary max-lg:hidden">
         {repo.lastWeek}
       </td>
-      <td aria-hidden className="py-0 pl-4 max-xl:hidden">
+      <td aria-hidden className="py-0 pl-4 max-[1700px]:hidden">
         {repo.days && (
           <SmallHill
             days={repo.days}
@@ -661,13 +661,13 @@ function Repositories({
               </th>
               <th
                 scope="col"
-                className="pb-2 pl-4 text-left font-normal type-small-13 text-tertiary max-lg:hidden xl:w-60 min-[1800px]:w-72"
+                className="pb-2 pl-4 text-left font-normal type-small-13 text-tertiary max-lg:hidden min-[1700px]:w-72"
               >
                 Last week in it
               </th>
               <th
                 scope="col"
-                className="pb-2 pl-4 text-left font-normal type-small-13 text-tertiary max-xl:hidden"
+                className="pb-2 pl-4 text-left font-normal type-small-13 text-tertiary max-[1700px]:hidden"
               >
                 Each day of 12 months
               </th>

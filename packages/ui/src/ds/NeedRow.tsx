@@ -76,7 +76,7 @@ export function NeedRow({
         </span>
       </span>
       <span
-        className="w-31 shrink-0 truncate type-small-13 text-secondary @max-2xl:hidden @min-3xl:w-52 @min-5xl:w-72"
+        className="w-31 shrink-0 truncate type-small-13 text-secondary @max-2xl:hidden @min-4xl:w-52 @min-6xl:w-72"
         title={where}
       >
         {where}
