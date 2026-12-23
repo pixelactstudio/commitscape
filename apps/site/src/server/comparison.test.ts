@@ -22,16 +22,18 @@ const answers: Record<string, unknown> = {
   "/api/people": {
     basis: { commits: 4, people: 2 },
     people: [
-      { person: { id: 1, name: "Ada", login: "Ada" }, commits: 3 },
+      { person: { id: 1, name: "Ada", login: "Ada" }, commits: 3, co_authored: 1 },
+      { person: { id: 3, name: "Cy", login: null }, commits: 2, co_authored: 2 },
       { person: { id: 2, name: "Bo", login: null }, commits: 1 },
     ],
     bus_factor: { people: [{ person: { id: 1 }, commits: 3 }] },
   },
   "/api/ages": {
-    by: "files",
+    by: "lines",
     years: [new Date(AT * 1000).getUTCFullYear(), 2019],
     lines: [700, 300],
   },
+  "/api/outline": { language: { name: "Rust", share: 0.9 } },
 };
 
 async function setUp() {
@@ -165,6 +167,23 @@ test("one answer holds every number, word and drawing of each repository, and no
   await expect(
     comparisonOf(deps, { ...signedIn(), login: async () => null }, ["acme/rocket"], AT),
   ).rejects.toMatchObject({ status: 400 });
+});
+
+test("the Report names the language where GitHub was not asked, and files are no lines", async () => {
+  const { deps } = await setUp();
+  await deps.db.update(repositories).set({ facts: JSON.stringify({ fullName: "acme/rocket", languages: [] }) });
+  const ages = answers["/api/ages"];
+  answers["/api/ages"] = { by: "files", years: [2019], lines: [300] };
+  const { sides } = await comparisonOf(
+    deps,
+    { ...signedIn(), login: async () => null },
+    ["acme/rocket", "acme/secret"],
+    AT,
+  );
+  answers["/api/ages"] = ages;
+  expect(sides[0]?.words.language).toEqual({ name: "Rust", share: 0.9 });
+  expect(sides[0]?.numbers.oldCode).toBeNull();
+  expect(sides[0]?.age).toEqual([]);
 });
 
 test("one that turned private a moment ago shows a stranger none of its commits, reviews or releases", async () => {

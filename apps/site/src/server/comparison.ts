@@ -7,6 +7,7 @@ import {
   type Comparison,
   type ComparisonSide,
   type Lookup,
+  type Outline,
   type People,
   type ReleaseTide,
   type Signals,
@@ -33,6 +34,7 @@ const VITALS = key("/api/vitals", {});
 const PEOPLE = key("/api/people", { window: "1y" });
 const AGES = key("/api/ages", {});
 const SIGNALS = key("/api/signals", {});
+const OUTLINE = key("/api/outline", {});
 
 const usable = <T>(answer: unknown): T | null =>
   answer && typeof answer === "object" && !isGathering(answer) ? (answer as T) : null;
@@ -156,7 +158,7 @@ async function sideOf(
     .where(eq(repositories.id, known.id));
   const si = row?.si ?? null;
   const firstDay = Math.floor(at / DAY) - WEEKS * 7 + 1;
-  const [vitals, people, ages, signals, days, pulls, tide] = await Promise.all([
+  const [vitals, people, ages, signals, days, pulls, tide, outline] = await Promise.all([
     read(VITALS).then((v) => usable<Vitals>(v)),
     read(PEOPLE).then((v) => usable<People>(v)),
     read(AGES).then((v) => usable<Ages>(v)),
@@ -164,10 +166,12 @@ async function sideOf(
     si === null ? null : repositoryDays(deps.db, [known.id], me, firstDay, WEEKS * 7),
     row?.pullsReadAt ? reviewsOf(deps.db, known.id, at) : null,
     si === null ? null : releaseTide(deps.db, si, at),
+    words.language ? null : read(OUTLINE).then((v) => usable<Outline>(v)),
   ]);
   const own = days?.get(known.id);
   const held = new Set((people?.bus_factor?.people ?? []).map((p) => p.person.id));
-  const age = (ages?.years ?? [])
+  const authors = (people?.people ?? []).filter((p) => p.commits > (p.co_authored ?? 0));
+  const age = (ages?.by === "lines" ? ages.years : [])
     .map((year, i) => ({ year, lines: ages?.lines[i] ?? 0 }))
     .sort((a, b) => a.year - b.year);
   const aged = age.reduce((n, a) => n + a.lines, 0);
@@ -178,6 +182,7 @@ async function sideOf(
     ...bare,
     words: {
       ...words,
+      language: words.language ?? outline?.language ?? null,
       status: vitals?.status ?? null,
       lastCommit: vitals?.last_commit ?? null,
     },
@@ -204,7 +209,7 @@ async function sideOf(
           ),
         }
       : null,
-    people: (people?.people ?? []).slice(0, PEOPLE_SHOWN).map((p) => ({
+    people: authors.slice(0, PEOPLE_SHOWN).map((p) => ({
       name: p.person.name,
       login: p.person.login,
       commits: p.commits,
