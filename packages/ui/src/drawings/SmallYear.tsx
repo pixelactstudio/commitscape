@@ -3,13 +3,7 @@ import { count, dateMarks, dayName, dayOf } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { clamp, f1, paint } from "./math";
 import { layoutPosts, type Post } from "./postsLayout";
-import {
-  DataTable,
-  Label,
-  Surface,
-  type TipSpec,
-  Words,
-} from "./surface";
+import { DataTable, Label, Surface, type TipSpec, Words } from "./surface";
 
 export type SmallYearProps = {
   posts: Post[];

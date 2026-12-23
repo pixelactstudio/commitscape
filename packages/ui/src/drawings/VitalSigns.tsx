@@ -221,17 +221,19 @@ export function VitalSigns({
           </g>
         );
       })}
-      {marks.filter((i) => named.has(i)).map((i) => (
-        <Label
-          key={i}
-          x={left + x(i)}
-          y={total + 4}
-          anchor={i === n - 1 ? "end" : "start"}
-          tone="text-tertiary"
-        >
-          {i === n - 1 ? "Now" : monthName(start, i)}
-        </Label>
-      ))}
+      {marks
+        .filter((i) => named.has(i))
+        .map((i) => (
+          <Label
+            key={i}
+            x={left + x(i)}
+            y={total + 4}
+            anchor={i === n - 1 ? "end" : "start"}
+            tone="text-tertiary"
+          >
+            {i === n - 1 ? "Now" : monthName(start, i)}
+          </Label>
+        ))}
       {month !== null ? (
         <path
           d={`M${left + x(month)} 0V${total}`}

@@ -3,14 +3,7 @@ import { count, hours } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { clamp, f1, paint } from "./math";
 import { layoutSteps, type Step } from "./stepsLayout";
-import {
-  DataTable,
-  Label,
-  Ramp,
-  Surface,
-  type TipSpec,
-  Words,
-} from "./surface";
+import { DataTable, Label, Ramp, Surface, type TipSpec, Words } from "./surface";
 
 export type StepTarget = { step: string; hours?: number };
 

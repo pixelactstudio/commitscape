@@ -3,11 +3,7 @@ import { layoutColumns } from "./columnsLayout";
 import { count, dayName, dayOf } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { clamp, paint } from "./math";
-import {
-  Surface,
-  type TipSpec,
-  Words,
-} from "./surface";
+import { Surface, type TipSpec, Words } from "./surface";
 
 export type ColumnsProps = {
   /** Commits in each week, the oldest first. */

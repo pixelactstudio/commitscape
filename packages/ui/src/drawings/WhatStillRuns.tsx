@@ -3,13 +3,7 @@ import { layoutErosion, type Written } from "./erosionLayout";
 import { count } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { clamp, paint } from "./math";
-import {
-  DataTable,
-  Label,
-  Surface,
-  type TipSpec,
-  Words,
-} from "./surface";
+import { DataTable, Label, Surface, type TipSpec, Words } from "./surface";
 
 export type WhatStillRunsProps = {
   years: Written[];

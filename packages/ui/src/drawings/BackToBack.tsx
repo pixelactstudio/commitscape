@@ -3,15 +3,7 @@ import { layoutBackToBack } from "./backToBackLayout";
 import { dateMarks, dayName, dayOf, num } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { clamp, f1, paint, sum } from "./math";
-import {
-  DataTable,
-  Label,
-  Ramp,
-  Surface,
-  type RampName,
-  type TipSpec,
-  Words,
-} from "./surface";
+import { DataTable, Label, Ramp, Surface, type RampName, type TipSpec, Words } from "./surface";
 
 export type Side = {
   name: string;

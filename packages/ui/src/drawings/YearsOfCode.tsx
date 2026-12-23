@@ -10,13 +10,7 @@ import {
   yearLabels,
   type CodeFolder,
 } from "./strataLayout";
-import {
-  DataTable,
-  Label,
-  Surface,
-  type TipSpec,
-  Words,
-} from "./surface";
+import { DataTable, Label, Surface, type TipSpec, Words } from "./surface";
 
 export type StrataTarget = { folder: string; band: number };
 

@@ -3,13 +3,7 @@ import { fit, num } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { layoutLanguages, type Language } from "./languagesLayout";
 import { clamp, f1, paint } from "./math";
-import {
-  DataTable,
-  Label,
-  Surface,
-  type TipSpec,
-  Words,
-} from "./surface";
+import { DataTable, Label, Surface, type TipSpec, Words } from "./surface";
 
 export type LanguageTarget = { name: string; year?: number };
 

@@ -3,13 +3,7 @@ import { arrivalTone, layoutArrivals, tableRows, type ArrivalYear } from "./arri
 import { count, MONTHS, num } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { clamp, f1, paint } from "./math";
-import {
-  DataTable,
-  Label,
-  Surface,
-  type TipSpec,
-  Words,
-} from "./surface";
+import { DataTable, Label, Surface, type TipSpec, Words } from "./surface";
 
 export type ArrivalTarget = { year: number; month?: number };
 

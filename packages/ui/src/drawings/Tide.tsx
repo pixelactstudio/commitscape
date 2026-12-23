@@ -2,14 +2,7 @@ import { useId, useMemo } from "react";
 import { count, dateMarks, dayName, dayOf, num } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { clamp, f1, paint } from "./math";
-import {
-  DataTable,
-  Label,
-  Ramp,
-  Surface,
-  type TipSpec,
-  Words,
-} from "./surface";
+import { DataTable, Label, Ramp, Surface, type TipSpec, Words } from "./surface";
 import { layoutTide, type Release } from "./tideLayout";
 
 export type TideProps = {
