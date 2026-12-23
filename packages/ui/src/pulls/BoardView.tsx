@@ -166,6 +166,7 @@ export function BoardView({
 }: BoardViewProps) {
   const [closed, setClosed] = useState<Partial<Record<BoardGroup, boolean>>>({ idle: true });
   const [shown, setShown] = useState<Record<string, number>>({});
+  const [hovered, setHovered] = useState<number | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
 
@@ -209,7 +210,8 @@ export function BoardView({
       items={waiting}
       height={height}
       width={height > 48 ? 358 : 400}
-      active={selected === null ? null : String(selected)}
+      active={hovered === null ? null : String(hovered)}
+      onHover={(id) => setHovered(id === null ? null : Number(id))}
       onSelect={(id) => onSelect(Number(id))}
     />
   );
@@ -217,7 +219,14 @@ export function BoardView({
   const row = (r: BoardPull) => {
     const checks = checksOf(r);
     return (
-      <div key={r.number} data-pull={r.number} onDoubleClick={() => onOpen(r.number)}>
+      <div
+        key={r.number}
+        data-pull={r.number}
+        onDoubleClick={() => onOpen(r.number)}
+        onMouseEnter={() => setHovered(r.number)}
+        onMouseLeave={() => setHovered(null)}
+        className={r.number === hovered ? "bg-surface-hover" : undefined}
+      >
         <PullRow
           number={r.number}
           title={r.title}

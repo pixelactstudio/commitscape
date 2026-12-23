@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { PullBoard, PullSize, PullWaits } from "@commitscape/data";
+import { ChevronRight } from "@untitledui/icons";
 import { Stems, Steps, type Step } from "../drawings";
 import { Button, cx, PaneHeader, Person, PhonePullRow, ringInside, Size, SkeletonRow } from "../ds";
 import { grouped } from "../format";
@@ -15,7 +16,7 @@ import {
   STEP_NAMES,
 } from "./cycle";
 import type { PullLinks } from "./links";
-import { capital, took, waited } from "./time";
+import { took, waited } from "./time";
 
 const HOUR = 3600;
 const FOLDERS_SHOWN = 5;
@@ -43,6 +44,13 @@ export function stepsOf(waits: PullWaits): Step[] {
         ],
   );
 }
+
+const both = (desk: string, phone: string) => (
+  <>
+    <span className="max-sm:hidden">{desk}</span>
+    <span className="sm:hidden">{phone}</span>
+  </>
+);
 
 function Bar({ value, most }: { value: number; most: number }) {
   return (
@@ -89,19 +97,26 @@ export function CycleView({
   const slowest = Math.max(1, ...waits.folders.map((f) => f.median));
   const months = monthsOf(waits);
   const late = lateFinding(waits.late);
+  const folder = folderFinding(waits);
   const usual = waits.steps.find((s) => s.stage === "pickup")?.before?.median ?? null;
   const rowOf = (n: number) => board?.rows.find((r) => r.number === n);
   const unreviewed = board?.rows.filter((r) => r.reviewers.length === 0 && !r.draft).length ?? 0;
   const steps = stepsOf(waits);
+  const all =
+    allUnreviewed && unreviewed > 0
+      ? { label: `All ${grouped(unreviewed)} without a review`, href: allUnreviewed }
+      : null;
   return (
     <div className="flex flex-col divide-y divide-line-default sm:min-h-[calc(100dvh-4.25rem)]">
       <section className="flex flex-col gap-5 px-6 pt-7 pb-6 max-sm:px-4 max-sm:pt-4">
         <div className="flex flex-col gap-1">
           <h2 className="type-title-28 text-balance text-primary">{lead.title}</h2>
-          <p className="type-body-14 text-secondary max-sm:type-body-16">{lead.note}</p>
+          <p className="type-body-14 text-secondary max-sm:type-body-16">
+            {both(lead.note, lead.short)}
+          </p>
         </div>
-        {tabs}
-        {steps.length > 0 ? (
+        <div className="-mx-4 sm:hidden">{tabs}</div>
+        {steps.length > 0 && (
           <Steps
             label="How long each step of a pull request took, step by step"
             steps={steps}
@@ -109,10 +124,6 @@ export function CycleView({
             rowHeight={92}
             width={1150}
           />
-        ) : (
-          <p className="type-body-14 text-secondary">
-            Nothing was merged in this time. A longer Window may show more.
-          </p>
         )}
       </section>
 
@@ -120,7 +131,10 @@ export function CycleView({
         <div className="flex flex-col divide-y divide-line-default max-sm:order-3 lg:flex-row lg:divide-x lg:divide-y-0">
           {sizes.length > 0 && (
             <section className="flex flex-col gap-4 p-6 max-sm:px-4 lg:w-160 lg:shrink-0">
-              <PaneHeader title={size.title} note={size.note} />
+              <PaneHeader
+                title={both(size.title, size.short.title)}
+                note={both(size.note, size.short.note)}
+              />
               <ul className="flex flex-col">
                 {sizes.map((s) => (
                   <li
@@ -130,8 +144,8 @@ export function CycleView({
                     <span className="w-13 shrink-0 max-sm:hidden">
                       <Size lines={SAMPLE[s.size]} />
                     </span>
-                    <span className="w-22 shrink-0 type-small-13 text-secondary max-sm:w-auto max-sm:flex-1 max-sm:type-body-16 max-sm:text-primary">
-                      {capital(SIZE_RANGE[s.size].row)}
+                    <span className="w-22 shrink-0 type-small-13 text-secondary max-sm:w-auto max-sm:flex-1 max-sm:type-body-16 max-sm:text-primary max-sm:first-letter:uppercase">
+                      {SIZE_RANGE[s.size].row}
                     </span>
                     <span className="flex flex-1 max-sm:order-last max-sm:basis-full">
                       <Bar value={s.median as number} most={most} />
@@ -147,8 +161,11 @@ export function CycleView({
           {waits.folders.length > 0 && (
             <section className="flex min-w-0 flex-1 flex-col gap-4 p-6 max-sm:px-4">
               <PaneHeader
-                title={folderFinding(waits)}
-                note="Opened to first review, slowest folders first, and the fastest."
+                title={both(folder.title, folder.short)}
+                note={both(
+                  "Opened to first review, slowest folders first, and the fastest.",
+                  "Opened to first review, the slowest folders and the fastest.",
+                )}
               />
               <ul className="flex flex-col">
                 {shownFolders.map((f, i) => (
@@ -206,14 +223,22 @@ export function CycleView({
       {board?.read !== false && (
         <section className="flex flex-col gap-3 px-6 pt-6 pb-4 max-sm:order-2 max-sm:px-4">
           <PaneHeader
-            title={late.title}
-            note={late.note}
-            link={
-              allUnreviewed && unreviewed > 0
-                ? { label: `All ${grouped(unreviewed)} without a review`, href: allUnreviewed }
-                : undefined
-            }
-          />
+            title={both(late.title, late.short.title)}
+            note={both(late.note, late.short.note)}
+          >
+            {all && (
+              <a
+                href={all.href}
+                className={cx(
+                  "flex h-5.5 shrink-0 items-center gap-1 rounded-sm type-body-14 text-primary no-underline hov:underline max-sm:hidden",
+                  ringInside,
+                )}
+              >
+                {all.label}
+                <ChevronRight size={16} className="text-tertiary" aria-hidden />
+              </a>
+            )}
+          </PaneHeader>
           {waits.late.longest.length > 0 && (
             <>
               <ul className="flex flex-col divide-y divide-line-subtle max-sm:hidden">
@@ -230,7 +255,10 @@ export function CycleView({
                     >
                       {p.title}
                     </a>
-                    <span className="w-20 shrink-0 truncate type-small-13 text-secondary max-lg:hidden">
+                    <span
+                      title={p.folders[0]}
+                      className="w-28 shrink-0 truncate type-small-13 text-secondary max-lg:hidden"
+                    >
                       {p.folders[0] ?? ""}
                     </span>
                     <span className="w-35 shrink-0 max-md:hidden">
@@ -264,6 +292,18 @@ export function CycleView({
                 })}
               </div>
             </>
+          )}
+          {all && (
+            <a
+              href={all.href}
+              className={cx(
+                "flex h-11 items-center gap-1 pl-7 type-body-16-medium text-primary no-underline sm:hidden",
+                ringInside,
+              )}
+            >
+              {all.label}
+              <ChevronRight size={16} className="text-tertiary" aria-hidden />
+            </a>
           )}
         </section>
       )}

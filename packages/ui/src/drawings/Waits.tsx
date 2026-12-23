@@ -66,7 +66,7 @@ export function Waits({
   const spot = pointer.current === null ? undefined : layout.spot.get(pointer.current);
   const item = items.find((w) => w.id === pointer.current);
   let tip: TipSpec | null = null;
-  if (spot && item) {
+  if (spot && item && pointer.current !== active) {
     const together = layout.many ? layout.hit(spot.x, spot.y).length : 1;
     tip = {
       x: spot.x,

@@ -118,8 +118,12 @@ export function Peek({
         ? `closed ${ago(now, pull.closedAt)}`
         : `opened it ${ago(now, pull.createdAt)}`;
   const reviewers = reviewersRows(pull, now);
-  const notes = insight ? reviewNotes({ insight, you }) : [];
-  const folders = insight ? foldersOf(insight, you) : [];
+  const notes = insight
+    ? reviewNotes({ insight, you }).filter((n) => !(n.key === "tests" && n.level === "note"))
+    : [];
+  const folders = insight
+    ? foldersOf(insight, you).sort((a, b) => b.added + b.removed - (a.added + a.removed))
+    : [];
   const widest = Math.max(1, ...folders.map((f) => f.added + f.removed));
   const holders = insight?.holders ?? [];
   return (

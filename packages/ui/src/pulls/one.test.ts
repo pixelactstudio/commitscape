@@ -22,7 +22,7 @@ test("before a review: Hotspots, the file left out, yours and the tests", () => 
   });
   expect(notes.map((n) => n.key)).toEqual(["hotspots", "missing", "yours", "behind", "tests"]);
   expect(notes[0]?.title).toBe("It changes two Hotspots");
-  expect(notes[2]?.title).toBe("You look after 2 of its 14 files");
+  expect(notes[2]?.title).toBe("Two of the files are yours");
 });
 
 test("files are grouped by folder, yours first", () => {
@@ -52,7 +52,7 @@ test("the journey marks the step it is at", () => {
 test("how long it takes says the first review and the slowest size", () => {
   expect(cycleLead(ATLAS_WAITS, "1y").title).toBe("The first review comes in 3h 40m, it was 9h");
   expect(sizeFinding(ATLAS_WAITS).title).toBe(
-    "A pull request of 1,000 lines or more takes four days",
+    "A pull request over 1,000 lines takes four days",
   );
-  expect(monthFinding(monthsOf(ATLAS_WAITS))).toBe("It has come down since January");
+  expect(monthFinding(monthsOf(ATLAS_WAITS))).toBe("It has come down since April");
 });

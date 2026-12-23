@@ -123,6 +123,7 @@ const filled = (
   waited: (i: number) => number,
 ): BoardPull[] => {
   const r = rnd(from);
+  const labels = ["router", "render", "server", "i18n", "build", "adapters"];
   return times(count, (i) =>
     boardRow({
       number: from - i * 7,
@@ -131,7 +132,8 @@ const filled = (
       author: PEOPLE[(i + from) % PEOPLE.length] as string,
       lines: Math.round(8 + r() ** 3 * 900),
       waited: waited(i),
-      checks: r() > 0.85 ? "failure" : r() > 0.8 ? "pending" : "success",
+      checks: r() > 0.9 ? "failure" : r() > 0.86 ? "pending" : "success",
+      label: labels[(i + from) % labels.length] as string,
       reviewers: group === "first_review" ? [] : [PEOPLE[(i + from + 2) % PEOPLE.length] as string],
       folders: [FOLDERS[(i + from) % FOLDERS.length] as string],
     }),
@@ -146,7 +148,8 @@ const YOURS = [
     author: "priya",
     lines: 412,
     waited: 6,
-    asked: ["maya"],
+    asked: ["maya", "jordan"],
+    label: "router",
     folders: ["server/actions", "server/http", "router/loaders"],
   }),
   boardRow({
@@ -170,6 +173,7 @@ const YOURS = [
     waited: 50,
     asked: ["maya"],
     folders: ["build"],
+    label: "adapters",
   }),
   boardRow({
     number: 2833,
@@ -179,6 +183,7 @@ const YOURS = [
     lines: 38,
     waited: 96,
     reviewers: ["maya"],
+    label: "router",
   }),
 ];
 

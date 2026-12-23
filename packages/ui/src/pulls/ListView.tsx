@@ -122,7 +122,10 @@ export function ListView({
         : all === total
           ? "Newest first unless another order is chosen."
           : `Filtered from ${grouped(all ?? 0)}.`;
-  const per = list.pages > 1 ? Math.ceil(total / list.pages) : total;
+  const per =
+    list.page < list.pages || list.pages < 2
+      ? list.rows.length
+      : (total - list.rows.length) / (list.pages - 1);
   const from = (list.page - 1) * per + 1;
   const end = state === "open" ? "Opened" : COLUMNS_END[state];
   const age = (r: Row) =>
@@ -236,7 +239,7 @@ export function ListView({
                       onClick={() => onPage(list.page + 1)}
                       className="max-sm:h-11"
                     >
-                      The next {grouped(Math.min(per, total - from - list.rows.length + 1) || per)}
+                      The next {grouped(Math.max(0, Math.min(per, total - list.page * per)) || per)}
                     </Button>
                   </>
                 )}

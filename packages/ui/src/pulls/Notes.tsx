@@ -31,7 +31,13 @@ export function Notes({ notes, roomy = false }: { notes: ReviewNote[]; roomy?: b
       {notes.map((n) => {
         const Mark = ICONS[n.icon];
         return (
-          <li key={n.key} className="flex items-start gap-3">
+          <li
+            key={n.key}
+            className={cx(
+              "flex items-start gap-3",
+              roomy && n.level === "note" && n.key !== "yours" && "max-sm:hidden",
+            )}
+          >
             <span className="flex h-5 shrink-0 items-center max-sm:h-6 max-sm:w-6 max-sm:justify-center">
               <Mark size={16} className={cx("max-sm:size-5", TONE[n.level])} aria-hidden />
             </span>

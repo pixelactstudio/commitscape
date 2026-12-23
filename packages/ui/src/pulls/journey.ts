@@ -4,7 +4,12 @@ import { ago, lasted, took } from "./time";
 
 export type JourneyStep = { key: string; state: StepState; title: string; when: string };
 
-export type Journey = { title: string; note: string; steps: JourneyStep[] };
+export type Journey = {
+  title: string;
+  note: string;
+  short: { title: string; note: string };
+  steps: JourneyStep[];
+};
 
 const checksRan = (live: PullLive | null | undefined): number | null => {
   const runs = (live?.runs ?? []).filter((r) => r.startedAt !== null && r.finishedAt !== null);
@@ -131,9 +136,18 @@ export function journeyOf({
                   : pickup === null
                     ? "It waits for a first review"
                     : `It waits for a first review, and is ${late ? "later than usual" : "not late"}`;
+  const note = waits ? "Under each step, how long it usually takes here." : "How far it has come.";
+  const waiting =
+    open && !h.draft && !failing && !wants && !approved && reviewedAt === null && pickup !== null;
   return {
     title,
-    note: waits ? "Under each step, how long it usually takes here." : "How far it has come.",
+    note,
+    short: waiting
+      ? {
+          title: late ? "It is later than usual" : "It is not late",
+          note: `A first review usually comes within ${took(pickup)} here.`,
+        }
+      : { title, note },
     steps: steps.map(({ done, ...s }, i) => ({
       ...s,
       state: i === next ? "now" : done ? "done" : "next",

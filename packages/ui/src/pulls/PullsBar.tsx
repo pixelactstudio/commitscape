@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ArrowUpRight, ChevronDown, ChevronUp } from "@untitledui/icons";
-import { Button, IconButton, PageBar, PhoneTab, ViewTab } from "../ds";
+import { Button, cx, IconButton, PageBar, PhoneTab, ViewTab } from "../ds";
 import { NEW_TAB } from "./links";
 
 export type PullsView = "open" | "merged" | "closed" | "all" | "time";
@@ -19,19 +19,29 @@ const TABS = [
 ] as const;
 
 export function PullsBar({ view, counts, hrefs, actions }: PullsTabs & { actions?: ReactNode }) {
+  const never = !!counts && counts.open + counts.merged + counts.closed === 0;
   return (
     <PageBar
       title="Pull requests"
-      tabs={TABS.map((t) => (
-        <ViewTab
-          key={t.view}
-          label={t.label}
-          current={view === t.view}
-          count={t.view === "time" ? null : (counts?.[t.view] ?? null)}
-          href={hrefs[t.view]}
-          className="max-sm:hidden"
-        />
-      ))}
+      className={cx(
+        "max-sm:[&>nav]:hidden",
+        view === "open" && "max-sm:[&>div:last-child]:hidden",
+        !never && "sm:max-[68.75rem]:[&>div:first-child]:sr-only",
+      )}
+      tabs={
+        never
+          ? undefined
+          : TABS.map((t) => (
+              <ViewTab
+                key={t.view}
+                label={t.label}
+                current={view === t.view}
+                count={t.view === "time" ? null : (counts?.[t.view] ?? null)}
+                href={hrefs[t.view]}
+                className="max-sm:hidden"
+              />
+            ))
+      }
       actions={actions}
     />
   );
@@ -60,7 +70,8 @@ export function PullsPhoneTabs({ view, counts, hrefs }: PullsTabs) {
 export function GitHubAction({ href }: { href: string }) {
   return (
     <Button href={href} trailing={ArrowUpRight} {...NEW_TAB} className="max-sm:hidden">
-      Open on GitHub
+      <span className="sm:max-[68.75rem]:hidden">Open on GitHub</span>
+      <span className="hidden sm:max-[68.75rem]:inline">GitHub</span>
     </Button>
   );
 }
@@ -82,6 +93,7 @@ export function PullBar({
   return (
     <PageBar
       title={`#${number}`}
+      className="max-sm:[&>div>h1]:sr-only max-sm:[&>div>span]:hidden max-sm:[&>div:last-child:not(:first-child)]:hidden"
       crumb={{ page: "Pull requests", href: back }}
       actions={
         place ? (

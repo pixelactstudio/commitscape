@@ -165,6 +165,18 @@ const list = (board: PullBoard, over: Partial<BoardViewProps> = {}) =>
 
 const nothing: BoardFilter = { q: "graphql" };
 
+const loading = framed(
+  <>
+    <PullsBar
+      view="open"
+      counts={null}
+      hrefs={HREFS}
+      actions={<GitHubAction href={`${GITHUB}/pulls`} />}
+    />
+    <BoardSkeletonView />
+  </>,
+);
+
 const merged = framed(
   <>
     {bar("merged", ATLAS_BOARD)}
@@ -253,10 +265,10 @@ const empty = (board: PullBoard) =>
 export default {
   title: "Pull requests",
   stories: [
-    { name: "The list", width: 1440, height: 900, node: list(ATLAS_BOARD) },
+    { name: "The list", width: 1440, height: 1080, node: list(ATLAS_BOARD) },
     { name: "The list at 820", width: 820, height: 1180, node: list(ATLAS_BOARD) },
     { name: "The list on a phone", width: 390, node: list(ATLAS_BOARD) },
-    { name: "A great deal", width: 1440, height: 900, node: list(HUGE_BOARD) },
+    { name: "A great deal", width: 1440, height: 1080, node: list(HUGE_BOARD) },
     { name: "One waits", width: 1440, height: 900, node: list(TINY_BOARD) },
     {
       name: "Nothing matches",
@@ -270,12 +282,12 @@ export default {
     {
       name: "GitHub does not answer",
       width: 1440,
-      height: 900,
+      height: 1080,
       node: list(ATLAS_BOARD, { stale: { since: "09:14", retry: noop } }),
     },
     { name: "None yet", width: 1440, height: 900, node: empty(EMPTY_BOARD) },
-    { name: "Loading", width: 1440, height: 900, node: framed(<BoardSkeletonView />) },
-    { name: "Loading on a phone", width: 390, height: 844, node: framed(<BoardSkeletonView />) },
+    { name: "Loading", width: 1440, height: 900, node: loading },
+    { name: "Loading on a phone", width: 390, height: 844, node: loading },
     { name: "Merged", width: 1440, height: 900, node: merged },
     { name: "Merged on a phone", width: 390, node: merged },
     { name: "One pull request", width: 1440, node: one() },

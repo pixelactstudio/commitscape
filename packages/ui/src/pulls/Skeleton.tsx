@@ -84,16 +84,27 @@ export function BoardSkeletonView() {
           <span className={cx(BAR, "h-8 w-37")} />
           <span className={cx(BAR, "h-8 w-27")} />
         </div>
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="flex gap-3">
-            <span className="size-4 shrink-0 rounded-full bg-data-track" />
-            <div className="flex flex-1 flex-col gap-2">
-              <span className={cx(BAR, "h-3 w-45")} />
-              <span className={cx(BAR, "h-2.5 w-full")} />
-              <span className={cx(BAR, "h-2.5 w-52")} />
+        <div className="flex flex-col gap-4 border-t border-line-default pt-6">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex gap-3">
+              <span className="size-4 shrink-0 rounded-full bg-data-track" />
+              <div className="flex flex-1 flex-col gap-2">
+                <span className={cx(BAR, "h-3 w-45")} />
+                <span className={cx(BAR, "h-2.5 w-full")} />
+                <span className={cx(BAR, "h-2.5 w-52")} />
+              </div>
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
+        <div className="flex flex-col gap-5 border-t border-line-default pt-6">
+          <span className={cx(BAR, "h-3.5 w-35")} />
+          {[0, 1].map((i) => (
+            <div key={i} className="flex items-center gap-3">
+              <span className="size-5 shrink-0 rounded-full bg-data-track" />
+              <span className={cx(BAR, "h-3 w-30")} />
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

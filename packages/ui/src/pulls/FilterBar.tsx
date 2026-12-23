@@ -16,16 +16,19 @@ function Options({
   value,
   options,
   onPick,
+  label,
 }: {
   value: string | undefined;
   options: readonly Choice[];
   onPick: (value: string) => void;
+  label?: string;
 }) {
   const [find, setFind] = useState("");
   const wanted = find.trim().toLowerCase();
   const shown = options.filter((o) => o.label.toLowerCase().includes(wanted));
   return (
     <>
+      {label && <p className="px-2.5 pt-1.5 type-small-13 text-tertiary">{label}</p>}
       {options.length > FEW && (
         <SearchField value={find} onChange={setFind} label="Find" className="w-full!" />
       )}
@@ -54,11 +57,18 @@ function Pick({
   value,
   options,
   onChange,
+  also,
 }: {
   name: string;
   value: string | undefined;
   options: readonly Choice[];
   onChange: (value: string | undefined) => void;
+  also?: {
+    label: string;
+    value: string | undefined;
+    options: readonly Choice[];
+    onChange: (value: string) => void;
+  };
 }) {
   const [open, setOpen] = useState(false);
   const chosen =
@@ -83,6 +93,17 @@ function Pick({
             setOpen(false);
           }}
         />
+        {also && (
+          <Options
+            label={also.label}
+            value={also.value}
+            options={also.options}
+            onPick={(v) => {
+              also.onChange(v);
+              setOpen(false);
+            }}
+          />
+        )}
       </PopoverContent>
     </Popover>
   );
@@ -183,6 +204,12 @@ export function FilterBar({
         value={filter.reviewer}
         options={options.reviewers}
         onChange={(reviewer) => onFilter({ reviewer })}
+        also={{
+          label: "Where its review stands",
+          value: filter.review,
+          options: REVIEW_CHOICES,
+          onChange: (review) => onFilter({ review: review as PullReviewFilter }),
+        }}
       />
       <Pick
         name="Label"
@@ -196,12 +223,13 @@ export function FilterBar({
         options={PULL_SIZES.map((s) => ({ value: s.id, label: s.label }))}
         onChange={(size) => onFilter({ size: size as BoardFilter["size"] })}
       />
-      <Pick
-        name="Review"
-        value={filter.review}
-        options={REVIEW_CHOICES}
-        onChange={(review) => onFilter({ review: review as PullReviewFilter | undefined })}
-      />
+      {filter.review && (
+        <Filter
+          name="Review"
+          value={REVIEW_CHOICES.find((c) => c.value === filter.review)?.label}
+          onClear={() => onFilter({ review: undefined })}
+        />
+      )}
       {filter.stale && (
         <Filter name="Idle" value="90 days" onClear={() => onFilter({ stale: undefined })} />
       )}

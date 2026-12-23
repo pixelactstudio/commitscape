@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import {
   ArrowUpRight,
   CheckCircle,
+  ChevronRight,
   GitBranch01,
   Loading02,
   MinusCircle,
@@ -43,6 +44,7 @@ import { reviewersRows, Who } from "./Peek";
 import { ago, capital, lasted, spelled } from "./time";
 
 const FILES_SHOWN = 40;
+const FOLDERS_ON_A_PHONE = 6;
 const COMMITS_SHOWN = 3;
 const RUNS_SHOWN = 8;
 
@@ -102,6 +104,7 @@ export function OneView({
         it: true,
         behind: open ? live?.behind : null,
         mergeable: open ? live?.mergeable : undefined,
+        base: h.base,
       })
     : [];
   const opened =
@@ -129,7 +132,7 @@ export function OneView({
               {opened}
               {route}
             </span>
-            <span className="sm:hidden">, {ago(now, h.createdAt)}</span>
+            <span className="-ml-2 sm:hidden">, {ago(now, h.createdAt)}</span>
           </div>
           {description && (
             <div className="max-w-170 type-body-14 text-primary max-sm:hidden">{description}</div>
@@ -199,9 +202,13 @@ export function OneView({
       <section className="flex flex-col gap-5 p-6 pb-7 max-sm:px-4" aria-labelledby="pull-course">
         <div className="flex flex-col gap-1">
           <h2 id="pull-course" className="type-heading-16 text-primary max-sm:type-heading-20">
-            {journey.title}
+            <span className="max-sm:hidden">{journey.title}</span>
+            <span className="sm:hidden">{journey.short.title}</span>
           </h2>
-          <p className="type-small-13 text-secondary max-sm:type-body-14">{journey.note}</p>
+          <p className="type-small-13 text-secondary max-sm:type-body-14">
+            <span className="max-sm:hidden">{journey.note}</span>
+            <span className="sm:hidden">{journey.short.note}</span>
+          </p>
         </div>
         <ol className="flex gap-4 max-sm:hidden">
           {journey.steps.map((s, i) => (
@@ -324,6 +331,7 @@ function Files({
 }: Pick<OneViewProps, "h" | "insight" | "tree" | "you" | "links">) {
   const [folded, setFolded] = useState<Set<string>>(new Set());
   const [all, setAll] = useState(false);
+  const [every, setEvery] = useState(false);
   const folders = insight ? foldersOf(insight, you) : [];
   const listed = folders.reduce((n, f) => n + f.files.length, 0);
   const churn = churnOf(tree);
@@ -425,6 +433,42 @@ function Files({
         </p>
       ) : (
         <>
+          {!every && (
+            <div className="flex flex-col px-4 pb-4 sm:hidden">
+              <ul>
+                {[...folders]
+                  .sort((a, b) => b.added + b.removed - (a.added + a.removed))
+                  .slice(0, FOLDERS_ON_A_PHONE)
+                  .map((f) => (
+                    <li key={f.folder} className="flex min-h-13 items-center gap-4">
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate type-body-16-medium text-primary">
+                          {f.folder || "the root"}
+                        </span>
+                        <span className="truncate type-body-14 text-secondary">
+                          {many(f.files.length, "file", "files")}
+                          {f.note ? `, ${f.note}` : ""}
+                        </span>
+                      </span>
+                      <span className="type-body-14 text-primary">+{grouped(f.added)}</span>
+                      <span className="type-body-14 text-tertiary">−{grouped(f.removed)}</span>
+                    </li>
+                  ))}
+              </ul>
+              <button
+                type="button"
+                onClick={() => setEvery(true)}
+                className={cx(
+                  "flex h-11 cursor-pointer items-center gap-1 type-body-16-medium text-primary",
+                  ringInside,
+                )}
+              >
+                All {many(listed, "file", "files")}
+                <ChevronRight size={16} className="text-tertiary" aria-hidden />
+              </button>
+            </div>
+          )}
+          <div className={every ? "contents" : "contents max-sm:hidden"}>
           <div
             className={cx(
               COLUMNS,
@@ -469,6 +513,7 @@ function Files({
               )}
             </div>
           )}
+          </div>
         </>
       )}
     </section>

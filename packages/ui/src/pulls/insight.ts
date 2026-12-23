@@ -56,7 +56,7 @@ export function foldersOf(insight: PullInsight, you: string | null): ChangedFold
         yours === files.length
           ? "Yours"
           : top && top[1].n * 2 > files.length
-            ? `${same(top[1].login, you) ? "You look" : `${top[0]} looks`} after most of it`
+            ? `${same(top[1].login, you) ? "You look" : `${top[0].split(" ")[0]} looks`} after most of it`
             : "";
       return {
         folder,
@@ -99,12 +99,14 @@ export function reviewNotes({
   you,
   behind,
   mergeable,
+  base,
   it = false,
 }: {
   insight: PullInsight;
   you: string | null;
   behind?: number | null | undefined;
   mergeable?: "yes" | "conflicts" | "unknown" | undefined;
+  base?: string | null | undefined;
   it?: boolean;
 }): ReviewNote[] {
   const c = insight.companion;
@@ -114,12 +116,17 @@ export function reviewNotes({
   const first = hot[0];
   if (c && first) {
     const period = PERIOD[c.window] ?? "";
+    const second = hot.length === 2 ? hot[1] : undefined;
     out.push({
       key: "hotspots",
       level: "watch",
       icon: "hotspot",
-      title: said(`changes ${hot.length === 1 ? "a Hotspot" : `${spelled(hot.length)} Hotspots`}`),
-      text: `${nameOf(first.path)}${hot.length > 1 ? " first:" : " had"} ${many(first.churn, "commit", "commits")}${period}, ${grouped(first.fixes)} of them fixes.`,
+      title: said(
+        `changes ${hot.length === 1 ? "a Hotspot" : `${spelled(hot.length)} Hotspots`}`,
+      ),
+      text: second
+        ? `${nameOf(first.path)} and ${nameOf(second.path)} had ${many(first.churn + second.churn, "commit", "commits")}${period}, ${grouped(first.fixes + second.fixes)} of them fixes.`
+        : `${nameOf(first.path)}${hot.length > 1 ? " first:" : " had"} ${many(first.churn, "commit", "commits")}${period}, ${grouped(first.fixes)} of them fixes.`,
     });
   }
   const missing = c?.missing ?? [];
@@ -134,7 +141,7 @@ export function reviewNotes({
           ? `leaves out ${nameOf(partner.partner)}`
           : `leaves out ${spelled(missing.length)} files that usually change too`,
       ),
-      text: `${missing.length === 1 ? "That file" : nameOf(partner.partner)} changed with ${nameOf(partner.changed)} in ${percent(partner.probability)} of commits.`,
+      text: `${missing.length > 1 ? nameOf(partner.partner) : it ? "That file" : "It"} changed with ${nameOf(partner.changed)} in ${percent(partner.probability)} of commits.`,
     });
   for (const g of (c?.gone ?? []).slice(0, 2))
     out.push({
@@ -152,7 +159,9 @@ export function reviewNotes({
       key: "yours",
       level: "note",
       icon: "yours",
-      title: `You look after ${grouped(yours.length)} of its ${many(total, "file", "files")}`,
+      title: it
+        ? `${capital(spelled(yours.length))} of the files ${yours.length === 1 ? "is" : "are"} yours`
+        : `You look after ${grouped(yours.length)} of its ${many(total, "file", "files")}`,
       text:
         yours.length > 2
           ? `${named} are two of them. Read those first.`
@@ -172,7 +181,7 @@ export function reviewNotes({
       key: "behind",
       level: mergeable === "conflicts" ? "act" : "note",
       icon: "behind",
-      title: said(`is ${many(behind, "commit", "commits")} behind its base`),
+      title: said(`is ${many(behind, "commit", "commits")} behind ${base ?? "its base"}`),
       text:
         mergeable === "conflicts"
           ? "It conflicts with what landed since."

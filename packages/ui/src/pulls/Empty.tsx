@@ -2,10 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { OVERVIEW_TOP, type Overview, type PullBoard } from "@commitscape/data";
 import { Button } from "../ds";
 import { dataQuery, useSource } from "../data";
-import { grouped, many } from "../format";
+import { grouped } from "../format";
 import { useGit } from "../git/source";
 import type { Route } from "../route";
 import { NEW_TAB } from "./links";
+import { spelled } from "./time";
 
 const DOTS: [number, number][] = [
   [50, 1],
@@ -43,7 +44,7 @@ function Explained() {
       <svg
         viewBox="0 0 760 82"
         aria-hidden
-        className="h-auto w-full max-w-190"
+        className="mt-9 h-auto w-full max-w-190 max-sm:mt-0"
         preserveAspectRatio="xMidYMax meet"
       >
         {DOTS.flatMap(([x, n]) =>
@@ -127,7 +128,7 @@ export function EmptyPulls({
   if (merged + closed === 0) {
     const data = overview.data?.data;
     const sized = data
-      ? `${name} has ${many(data.commits, "commit", "commits")} and ${many(data.active_people, "person", "people")}. `
+      ? `${name} has ${spelled(data.commits)} ${data.commits === 1 ? "commit" : "commits"} and ${spelled(data.active_people)} ${data.active_people === 1 ? "person" : "people"}. `
       : "";
     return (
       <div className={WRAP}>
