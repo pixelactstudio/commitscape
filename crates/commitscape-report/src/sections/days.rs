@@ -142,7 +142,10 @@ impl Days {
             }
         }
         let weight = |day: usize| {
-            let lines = added.get(day).zip(removed.get(day)).map_or(0, |(a, r)| a + r);
+            let lines = added
+                .get(day)
+                .zip(removed.get(day))
+                .map_or(0, |(a, r)| a + r);
             (lines, commits.get(day).copied().unwrap_or(0))
         };
         let largest = (0..axis.days)
@@ -247,11 +250,7 @@ mod tests {
         assert_eq!((d.marks.len(), d.marks_total), (2, 2));
         assert!(d.marks.iter().all(|m| m.first));
         let fixes = d.kinds.iter().position(|k| k == "fixes" || k == "fix");
-        let fixed: u32 = d
-            .months
-            .iter()
-            .filter_map(|m| m.kinds.get(fixes?))
-            .sum();
+        let fixed: u32 = d.months.iter().filter_map(|m| m.kinds.get(fixes?)).sum();
         assert_eq!(fixed, 1);
         let a = Analysis::new(&index, Window::all(ANCHOR), Options::default());
         let all = Days::of(&input, &a, "all");

@@ -83,9 +83,7 @@ impl Shipping {
                 continue;
             };
             if !c.is_merge() {
-                let who = index
-                    .author_of(c)
-                    .filter(|&p| !index.authors.is_bot(p));
+                let who = index.author_of(c).filter(|&p| !index.authors.is_bot(p));
                 arrived.push((arrival, who));
             }
             if let Some((tag, time)) = tags.remove(&c.id) {
@@ -118,11 +116,14 @@ impl Shipping {
 
     /// Of all the stable releases, the first that held a commit, how many have held it since, and how many there are; None while none holds it.
     pub fn holding(&self, input: &Input<'_>, c: &CommitMeta) -> Option<(String, u32, u32)> {
-        let at = input
-            .index
-            .commits
-            .partition_point(|d| d.time < c.time);
-        let at = at + input.index.commits.get(at..)?.iter().position(|d| d.id == c.id)?;
+        let at = input.index.commits.partition_point(|d| d.time < c.time);
+        let at = at
+            + input
+                .index
+                .commits
+                .get(at..)?
+                .iter()
+                .position(|d| d.id == c.id)?;
         let arrival = arrival_at(input, at)?;
         let before = self.shipped.partition_point(|s| s.arrival < arrival);
         let first = self.shipped.get(before)?;

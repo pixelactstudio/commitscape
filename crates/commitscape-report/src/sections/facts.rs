@@ -336,7 +336,10 @@ mod tests {
         assert_eq!((f.repo_commits, f.repo_fixes), (7, 2));
         assert_eq!(f.yours.unwrap().commits, 3);
         let first = f.first.unwrap();
-        assert_eq!((first.time, first.person.unwrap().name), (at(200), "Ann".into()));
+        assert_eq!(
+            (first.time, first.person.unwrap().name),
+            (at(200), "Ann".into())
+        );
         assert_eq!(f.last.unwrap().time, at(48));
         let held = |path: &str| {
             let f = FileFacts::of(&input, &a, "90d", path, None).unwrap();

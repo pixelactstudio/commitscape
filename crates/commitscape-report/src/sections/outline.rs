@@ -296,12 +296,18 @@ mod tests {
         assert_eq!((o.files, o.folders), (3, 4));
         assert_eq!(o.last_commit, Some(ANCHOR - 17 * DAY));
         assert_eq!(o.last_by.as_ref().map(|p| p.name.as_str()), Some("Cat"));
-        assert_eq!((o.year.commits, o.year.people, o.year.first_time), (6, 2, 1));
+        assert_eq!(
+            (o.year.commits, o.year.people, o.year.first_time),
+            (6, 2, 1)
+        );
         assert_eq!((o.year_before.commits, o.year_before.people), (6, 1));
         assert_eq!((o.bus_factor, o.bus_factor_before), (Some(2), Some(1)));
         assert_eq!(o.maintainers.len(), 1);
         let most = o.most.unwrap();
-        assert_eq!((most.commits, most.share, most.state), (12, 0.5, Presence::Gone));
+        assert_eq!(
+            (most.commits, most.share, most.state),
+            (12, 0.5, Presence::Gone)
+        );
         assert_eq!((o.without_active, o.without_active_share), (100, 1.0));
         assert_eq!(o.weeks.len(), 156);
         assert_eq!(o.weeks.iter().sum::<u32>(), 24);

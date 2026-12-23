@@ -75,10 +75,7 @@ impl Land {
             })
             .collect();
         for h in &others {
-            rest.put(
-                h.file,
-                tops.groups.of(h.file).next().unwrap_or(outside),
-            );
+            rest.put(h.file, tops.groups.of(h.file).next().unwrap_or(outside));
         }
         rest.measure(a, &HashSet::new());
         let found = rest.tally(a, &Axis::of(a), None);
@@ -154,7 +151,10 @@ mod tests {
         let a = Analysis::new(&index, Window::last(30, ANCHOR), Options::default());
         let l = Land::of(&scripted::input(&index, &[]), &a, "30d");
         assert_eq!((l.files, l.land.len(), l.commits), (403, 400, 1));
-        assert_eq!((l.land[0].path.as_str(), l.land[0].commits), ("src/f000.rs", 1));
+        assert_eq!(
+            (l.land[0].path.as_str(), l.land[0].commits),
+            ("src/f000.rs", 1)
+        );
         assert_eq!(l.land[1].state, Some(Presence::Gone));
         assert_eq!(l.rest.len(), 2);
         assert_eq!((l.rest[0].folder.as_str(), l.rest[0].files), ("src/", 2));

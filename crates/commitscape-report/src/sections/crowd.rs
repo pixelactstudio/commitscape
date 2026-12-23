@@ -369,11 +369,14 @@ impl Crowd {
                 quiet: quiet_ids,
                 gone: gone_ids,
             },
-            rest: rest.first().zip(rest.last()).map(|(most, least)| CrowdRest {
-                people: rest.len() as u32,
-                least: least.1.commits,
-                most: most.1.commits,
-            }),
+            rest: rest
+                .first()
+                .zip(rest.last())
+                .map(|(most, least)| CrowdRest {
+                    people: rest.len() as u32,
+                    least: least.1.commits,
+                    most: most.1.commits,
+                }),
             years,
             month_starts: layers.month_starts,
             month_people: layers.month_people,
@@ -449,12 +452,18 @@ mod tests {
         let a = Analysis::new(&index, Window::all(ANCHOR), Options::default());
         let c = Crowd::of(&scripted::input(&index, &[]), &a, "all");
         let first = &c.cohorts[0];
-        assert_eq!((first.year, first.came, first.here, first.from), (2023, 2, 1, 0));
+        assert_eq!(
+            (first.year, first.came, first.here, first.from),
+            (2023, 2, 1, 0)
+        );
         assert_eq!(first.counts.iter().sum::<u32>(), 4);
         assert_eq!(first.counts[0], 1);
         assert_eq!(c.month_people.iter().sum::<u32>(), 5);
         assert_eq!(c.month_starts.len(), c.month_people.len());
-        assert_eq!((c.cohorts[1].year, c.cohorts[1].came, c.cohorts[1].here), (2024, 1, 0));
+        assert_eq!(
+            (c.cohorts[1].year, c.cohorts[1].came, c.cohorts[1].here),
+            (2024, 1, 0)
+        );
     }
 
     #[test]

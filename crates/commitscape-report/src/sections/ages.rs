@@ -213,6 +213,9 @@ mod tests {
     fn no_code_is_no_year() {
         let index = Script::new().index();
         let ages = Ages::of(&scripted::input(&index, &[]));
-        assert_eq!((ages.total, ages.years.len(), ages.folders.len()), (0, 0, 0));
+        assert_eq!(
+            (ages.total, ages.years.len(), ages.folders.len()),
+            (0, 0, 0)
+        );
     }
 }

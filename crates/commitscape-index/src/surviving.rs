@@ -484,11 +484,7 @@ impl<'i> Survival<'i> {
     }
 
     /// Hands every run of lines the head's Ownership holds to `seen`: the file, when the commit that last wrote them was made, and how many. False, with nothing handed over, when the Ownership is not complete or not of this head.
-    pub fn written(
-        &self,
-        ownership: &Ownership,
-        seen: &mut dyn FnMut(FileId, i64, u32),
-    ) -> bool {
+    pub fn written(&self, ownership: &Ownership, seen: &mut dyn FnMut(FileId, i64, u32)) -> bool {
         if !ownership.complete || ownership.head != Some(self.head) {
             return false;
         }

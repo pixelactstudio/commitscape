@@ -583,7 +583,10 @@ mod tests {
         let l = landscape(&index, 30);
         assert_eq!((l.now.commits, l.now.people, l.now.first_time), (6, 2, 1));
         let before = l.before.unwrap();
-        assert_eq!((before.commits, before.people, before.first_time), (3, 1, 1));
+        assert_eq!(
+            (before.commits, before.people, before.first_time),
+            (3, 1, 1)
+        );
         assert_eq!(before.lines_added, None);
         let a = Analysis::new(&index, Window::all(ANCHOR), Options::default());
         let all = Landscape::of(&scripted::input(&index, &[]), &a, "all");

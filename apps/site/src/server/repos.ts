@@ -646,10 +646,7 @@ async function joinedEntry(
 }
 
 const joined = (path: string) =>
-  JOINED_PATHS.includes(path) ||
-  path === PLACES_PATH ||
-  path === DIGEST_PATH ||
-  path === AGES_PATH;
+  JOINED_PATHS.includes(path) || path === PLACES_PATH || path === DIGEST_PATH || path === AGES_PATH;
 
 /** One answer of a Report the viewer may read: from the engine service, which answers from its Stored Index's pack, else read from the stored Report of a repository not built since; a range of dates only as whole days and within the address's limit. Release answers have GitHub's releases and pull requests joined in. With `refresh` false, GitHub's facts are not asked again. */
 export async function reportEntry(

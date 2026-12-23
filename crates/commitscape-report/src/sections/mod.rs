@@ -255,21 +255,11 @@ fn windowed(
 }
 
 fn person_in(asked: &Asked) -> Option<AuthorId> {
-    asked
-        .get("id")?
-        .trim()
-        .parse::<u32>()
-        .ok()
-        .map(AuthorId)
+    asked.get("id")?.trim().parse::<u32>().ok().map(AuthorId)
 }
 
 /// An answer worked out when asked, for one person, folder, file or commit.
-fn on_demand(
-    input: &Input<'_>,
-    held: &impl Held,
-    path: &str,
-    asked: &Asked,
-) -> Option<Value> {
+fn on_demand(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) -> Option<Value> {
     let text = |k: &str| asked.get(k).map_or("", String::as_str);
     if path == facts::COMMIT_PATH {
         return value(facts::CommitFacts::of(input, text("sha"))?);

@@ -393,12 +393,7 @@ impl Falls {
 fn land_of(h: &Holding<'_>, a: &Analysis<'_>, dir: &[u8]) -> (Vec<LandFile>, u32) {
     let index = a.index();
     let mut files: Vec<(u32, FileId)> = written(index)
-        .filter(|f| {
-            index
-                .paths
-                .path(f.file)
-                .is_some_and(|p| p.starts_with(dir))
-        })
+        .filter(|f| index.paths.path(f.file).is_some_and(|p| p.starts_with(dir)))
         .map(|f| (f.loc, f.file))
         .collect();
     let total = files.len() as u32;
@@ -556,12 +551,18 @@ mod tests {
         assert_eq!(f.folders[2].nobody, 20);
         let ann = &f.people[0];
         assert_eq!(ann.person.name, "Ann");
-        assert_eq!((ann.lines, ann.files, ann.share, ann.nobody_after), (50, 1, 0.5, 0.7));
+        assert_eq!(
+            (ann.lines, ann.files, ann.share, ann.nobody_after),
+            (50, 1, 0.5, 0.7)
+        );
         assert_eq!(ann.by_folder, [50, 0, 0]);
         assert_eq!(ann.parts_total, 1);
         let part = &ann.parts[0];
         assert_eq!(part.folder, "core/");
-        assert_eq!((part.held, part.commits, part.theirs, part.share), (50, 16, 12, 0.75));
+        assert_eq!(
+            (part.held, part.commits, part.theirs, part.share),
+            (50, 16, 12, 0.75)
+        );
         let next = part.next.as_ref().unwrap();
         assert_eq!((next.person.name.as_str(), next.commits), ("Bob", 3));
         assert_eq!(ann.lost[0].path, "core/a.rs");
@@ -591,13 +592,19 @@ mod tests {
         let holding = Holding::of(&input, &Fresh);
         let p = PersonParts::of(&input, &holding, &a, "90d", id_of(&index, ANN)).unwrap();
         assert_eq!((p.commits, p.in_window, p.share), (16, 16, 0.516));
-        assert_eq!((p.files, p.files_all, p.lines, p.lines_all), (1, 3, 50, 100));
+        assert_eq!(
+            (p.files, p.files_all, p.lines, p.lines_all),
+            (1, 3, 50, 100)
+        );
         assert_eq!((p.lately.commits, p.lately.of, p.lately.share), (4, 4, 1.0));
         assert_eq!(p.counts.iter().sum::<u32>(), 16);
         assert_eq!(p.everybody.iter().sum::<u32>(), 31);
         assert_eq!((p.parts_total, p.parts[0].land_total), (1, 1));
         let file = &p.parts[0].land[0];
-        assert_eq!((file.path.as_str(), file.lines, file.commits), ("core/a.rs", 50, 16));
+        assert_eq!(
+            (file.path.as_str(), file.lines, file.commits),
+            ("core/a.rs", 50, 16)
+        );
         assert_eq!(file.state, Some(Presence::Active));
         assert_eq!(p.first, Some(ANCHOR - 60 * DAY));
         assert_eq!(p.last, Some(ANCHOR - 17 * DAY));

@@ -351,6 +351,13 @@
       "when": 1797383193821,
       "tag": "0049_normal_jimmy_woo",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797985290761,
+      "tag": "0050_watery_maggott",
+      "breakpoints": true
     }
   ]
 }

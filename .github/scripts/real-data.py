@@ -744,6 +744,123 @@ def check_vitals(r, a, h, vitals, people_all):
     r.check("vitals: Bus Factor = the fewest people past 80% of the year's non-merge commits, from git shortlog -sne --no-merges --since", size or None, vitals.get("bus_factor"))
 
 
+def check_pages(r, a, h, vitals):
+    every = h.within(None, a.anchor)
+    humans = [c for c in every if not c.bot]
+    year = window_from(a, "1y")
+    inside = h.within(year, a.anchor)
+    before = h.within(year - 365 * DAY, year - 1)
+    land = r.get("landscape-1y", "/api/landscape?window=1y")
+    if land:
+        river, hills = land["river"], land["hills"]
+        r.check("landscape 1y: commits, and those of the year before = git non-merge commits", (len(inside), len(before)), (land["now"]["commits"], land["before"]["commits"]))
+        r.check("landscape 1y: the river's commits = git non-merge commits by people (Bots aside)", sum(1 for c in inside if not c.bot), river["commits"])
+        drawn = sum(p["commits"] for p in river["rows"]) + (river["others"] or {"commits": 0})["commits"]
+        r.check("landscape 1y: people drawn, the others and the months add up to the river", [river["commits"]] * 3, [drawn, sum(b["commits"] for b in river["bands"]), sum(m["of"] for m in river["led"])])
+        r.check("landscape 1y: hills count commits that are no Bulk Commit", sum(1 for c in inside if not c.bulk), hills["commits"])
+        r.check("landscape 1y: each hill's periods add up to its commits", True, all(sum(f["counts"]) == f["commits"] for f in hills["rows"]))
+        for f in hills["rows"][:3]:
+            touching = sum(1 for c in inside if not c.bulk and any(x.startswith(f["path"]) and not skipped_lines(x) for x in c.files))
+            r.note(f"landscape 1y: commits touching {f['path']} by the paths of their day (git) / by where the files are now", touching, f["commits"])
+        r.note("landscape 1y: place, passed, busiest", "", json.dumps([hills["place"], hills["passed"], hills["busiest"]]))
+        if vitals:
+            r.check("landscape 1y: Bus Factor = Vitals'", vitals.get("bus_factor"), river["bus_factor"])
+    outline = r.get("outline", "/api/outline")
+    if outline:
+        r.check("outline: commits, last year, year before = git non-merge commits", (len(every), len(inside), len(before)), (outline["commits"], outline["year"]["commits"], outline["year_before"]["commits"]))
+        r.check("outline: last commit by a person", max(c.ct for c in humans), outline["last_commit"])
+        start = outline["weeks_start"]
+        r.note("outline: commits of 156 weeks (git by UTC committer time / by Landing Day)", sum(1 for c in every if c.ct >= start), sum(outline["weeks"]))
+        r.note("outline: an area whose owner left", "", json.dumps(outline["left_behind"])[:400])
+    signs = r.get("signs", "/api/signs")
+    if signs:
+        last = signs["points"][-1]
+        r.check("signs: commits of the last year", sum(1 for c in every if c.ct > a.anchor - 365 * DAY), last["commits"])
+        if vitals:
+            r.check("signs: Bus Factor and code without an Active owner = Vitals'", (vitals.get("bus_factor"), round(1 - vitals["knowledge"]["active_share"], 3)), (last["bus_factor"], last["without_active"]))
+    crowd = r.get("crowd-all", "/api/crowd?window=all")
+    if crowd:
+        people = People(h.commits)
+        made = {}
+        for c in humans:
+            made[people.of(c)] = made.get(people.of(c), 0) + 1
+        r.check("crowd: people who made a commit, and the most any made", (len(made), max(made.values())), (crowd["people"], crowd["lives"][0]["commits"]))
+        r.check("crowd: Active, Quiet and Gone are everyone, and so are those who came each year", [crowd["people"]] * 3, [crowd["active"] + crowd["quiet"] + crowd["gone"], sum(y["joined"] for y in crowd["years"]), sum(y["came"] for y in crowd["cohorts"])])
+        r.check("crowd: everyone who is Gone left in some year", crowd["gone"], sum(y["left"] for y in crowd["years"]))
+        r.check("crowd: each life's weeks add up to its commits", True, all(sum(p["counts"]) == p["commits"] for p in crowd["lives"]))
+    days = r.get("days-1y", "/api/days?window=1y")
+    if days:
+        r.check("days 1y: the days, and the months, add up to the year's commits", [len(inside)] * 2, [sum(days["commits"]), sum(m["commits"] for m in days["months"])])
+    waiting = r.get("waiting-1y", "/api/waiting?window=1y")
+    tag = newest_stable(a.repo)
+    if waiting and tag:
+        r.check("waiting 1y: there is a stable release", True, waiting["released"])
+        r.note(f"waiting 1y: commits waiting now / rev-list --no-merges {tag}..HEAD", count(a.repo, f"{tag}..HEAD"), waiting["now"])
+        r.check("waiting 1y: the last day ends where it is now", waiting["now"], waiting["counts"][-1])
+    falls = r.get("falls", "/api/falls")
+    if falls and vitals:
+        k = vitals["knowledge"]
+        r.check("falls: code lines, and those with no Active main owner = Vitals'", (k["lines"], k["lines"] - k["active"]), (falls["lines"], falls["nobody"]))
+    ages = r.get("ages", "/api/ages")
+    overview = r.get("overview-ages", "/api/overview?window=1y&top=1")
+    if ages and overview:
+        r.check("ages: every code line has a year", overview["totals"]["code_lines"], ages["total"])
+        r.check("ages: the years add up", ages["total"], sum(ages["lines"]))
+    folders = r.get("folders-1y", "/api/folders?window=1y")
+    if folders:
+        top = folders["folders"][0]
+        one = r.get("folder-1y", f"/api/folder?window=1y&path={top['path']}")
+        if one:
+            r.check(f"folder 1y {top['path']}: the same lines, files and commits as its row", (top["lines"], top["files"], top["commits"]), (one["lines"], one["files"], one["commits"]))
+    files = r.get("files-busiest", "/api/files?window=1y&top=1&roles=code")
+    if files and files["files"]:
+        path = files["files"][0]["path"]
+        facts = r.get("file-facts-1y", f"/api/file/facts?window=1y&path={path}")
+        if facts:
+            touching = identity(h, path, None, a.anchor)
+            r.check(f"file facts {path}: its counted commits in the year", sum(1 for c in touching if c.ct >= year and not c.bulk), facts["commits"])
+            r.check(f"file facts {path}: its first and last commit", (touching[-1].sha, touching[0].sha), (facts["first"]["sha"], facts["last"]["sha"]))
+
+
+def measured(r, name, command):
+    done = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    err = done.stderr.read()
+    _, status, usage = os.wait4(done.pid, 0)
+    if status != 0:
+        r.check(f"{name}: ran", "exit 0", f"status {status}: {err.strip()[-300:]}", False)
+        return False
+    r.note(f"{name}: seconds of CPU, peak MB", "", f"{usage.ru_utime + usage.ru_stime:.1f} s, {usage.ru_maxrss / 1024:.0f} MB")
+    return True
+
+
+def check_stored(r, a):
+    """Builds a pack and works out its stored answers as the Builder does, and says what they cost and how large each is."""
+    import gzip
+    out = os.path.join(a.out, f"{a.name}-build")
+    pack, screens = os.path.join(out, "pack.bin"), os.path.join(out, "screens.json")
+    if not measured(r, "stored: build", [a.binary, "build", "--offline", "--no-lines", "--cache-dir", a.cache, "--out", out, "--", a.repo]):
+        return
+    if not measured(r, "stored: screens", [a.binary, "screens", pack, "--out", screens]):
+        return
+    answers = json.load(open(screens, encoding="utf-8"))
+    whole = open(screens, "rb").read()
+    r.note("stored: all answers, KB plain and gzipped", "", f"{len(whole) // 1024} KB, {len(gzip.compress(whole, 6)) // 1024} KB")
+    for key, value in sorted(answers.items()):
+        text = json.dumps(value, separators=(",", ":")).encode()
+        r.note(f"stored: {key} KB plain and gzipped", "", f"{len(text) / 1024:.1f} KB, {len(gzip.compress(text, 6)) / 1024:.1f} KB")
+    shutil.rmtree(out, ignore_errors=True)
+
+
+def check_ages(r, a):
+    out = r.run("surviving-everyone", [a.binary, "surviving", "--everyone", "--offline", "--cache-dir", a.cache, "--budget-seconds", "900", "--", a.repo])
+    overview = r.get("overview-lines-now", "/api/overview?window=1y&top=1")
+    if not out or not overview:
+        return
+    ages = out["ages"]
+    r.check("ages by line: counted for every code line at HEAD", ("lines", overview["totals"]["code_lines"]), (ages["by"], ages["total"]))
+    r.note("ages by line: lines by year", "", json.dumps(dict(zip(ages["years"], ages["lines"]))))
+
+
 def check_surviving(r, a, h, people_all):
     if not people_all:
         return
@@ -1137,6 +1254,10 @@ def main():
         quarter = sum(1 for t in times if a.anchor - 90 * DAY <= t <= a.anchor)
         r.note("people 90d: people listed / git non-merge commits in 90 days", quarter, people["lists"]["people"]["total"])
 
+    check_pages(r, a, h, vitals)
+    check_stored(r, a)
+    if a.surviving:
+        check_ages(r, a)
     check_activity(r, a, h)
     check_person_activity(r, a, h)
     check_file(r, a, h, lines=a.lines)

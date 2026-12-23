@@ -249,11 +249,7 @@ impl<'i> Opened<'i> {
         let mut files: Vec<&HeadFile> = Vec::new();
         let mut any = false;
         for h in written(index) {
-            let Some(rest) = index
-                .paths
-                .path(h.file)
-                .and_then(|p| p.strip_prefix(dir))
-            else {
+            let Some(rest) = index.paths.path(h.file).and_then(|p| p.strip_prefix(dir)) else {
                 continue;
             };
             any = true;
@@ -499,7 +495,10 @@ mod tests {
         let index = index();
         let a = Analysis::new(&index, Window::last(90, ANCHOR), Options::default());
         let f = Folders::of(&scripted::input(&index, &[]), &a, "90d");
-        assert_eq!((f.place.as_str(), f.lines, f.files, f.total), ("", 100, 5, 2));
+        assert_eq!(
+            (f.place.as_str(), f.lines, f.files, f.total),
+            ("", 100, 5, 2)
+        );
         assert_eq!(f.commits, 6);
         let src = &f.folders[0];
         assert_eq!((src.path.as_str(), src.lines, src.files), ("src/", 65, 4));
@@ -511,7 +510,10 @@ mod tests {
             .collect();
         assert_eq!(inside, [("src/core/", 30, 2), ("src/web/", 30, 5)]);
         let main = src.inside[1].main.as_ref().unwrap();
-        assert_eq!((main.person.name.as_str(), main.commits, main.share), ("Bob", 3, 0.6));
+        assert_eq!(
+            (main.person.name.as_str(), main.commits, main.share),
+            ("Bob", 3, 0.6)
+        );
         assert_eq!(f.folders[1].last, Some(ANCHOR - 9 * 86_400));
     }
 
@@ -522,7 +524,10 @@ mod tests {
         let input = scripted::input(&index, &[]);
         let ann = Some(id_of(&index, ANN));
         let f = FolderFacts::of(&input, &a, "90d", "src/web", ann).unwrap();
-        assert_eq!((f.path.as_str(), f.parent.as_deref()), ("src/web/", Some("src/")));
+        assert_eq!(
+            (f.path.as_str(), f.parent.as_deref()),
+            ("src/web/", Some("src/"))
+        );
         assert_eq!((f.lines, f.parent_lines, f.files), (30, 65, 2));
         assert_eq!((f.commits, f.fixes), (5, 2));
         assert_eq!((f.repo_commits, f.repo_fixes), (6, 2));
@@ -532,7 +537,10 @@ mod tests {
         assert_eq!(holder.state, Presence::Gone);
         assert_eq!(f.next.unwrap().person.name, "Bob");
         assert_eq!(f.yours.unwrap().commits, 2);
-        assert_eq!((f.folders_total, f.folders[0].path.as_str()), (1, "src/web/deep/"));
+        assert_eq!(
+            (f.folders_total, f.folders[0].path.as_str()),
+            (1, "src/web/deep/")
+        );
         assert_eq!((f.rows_total, f.rows[0].path.as_str()), (1, "src/web/a.rs"));
         assert_eq!(f.rows[0].yours.as_ref().map(|y| y.commits), Some(2));
         assert_eq!(f.longest[0].path, "src/web/a.rs");

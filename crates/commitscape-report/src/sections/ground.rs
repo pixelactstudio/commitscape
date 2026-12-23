@@ -80,10 +80,7 @@ impl Axis {
 
     /// The Window's calendar months.
     pub fn months(a: &Analysis<'_>) -> Axis {
-        Axis::with(
-            a,
-            Periods::stepped(Step::Month, first_of(a), a.window().to),
-        )
+        Axis::with(a, Periods::stepped(Step::Month, first_of(a), a.window().to))
     }
 
     fn with(a: &Analysis<'_>, periods: Periods) -> Axis {
@@ -202,9 +199,7 @@ impl Groups {
         let of = self
             .of
             .iter()
-            .map(|slots| {
-                slots.map(|g| to.get(g as usize).map_or(NONE, |&n| n as u32))
-            })
+            .map(|slots| slots.map(|g| to.get(g as usize).map_or(NONE, |&n| n as u32)))
             .collect();
         Groups { list, of }
     }
@@ -379,7 +374,11 @@ fn place_of(index: &Index) -> Vec<u8> {
             let Some(path) = index.paths.path(h.file).filter(|p| p.starts_with(&place)) else {
                 continue;
             };
-            let lines = if h.class.is_code() { u64::from(h.loc) } else { 0 };
+            let lines = if h.class.is_code() {
+                u64::from(h.loc)
+            } else {
+                0
+            };
             whole += lines;
             if let Some(dir) = child_of(path, &place) {
                 *inside.entry(dir).or_default() += lines;
@@ -562,7 +561,11 @@ mod tests {
     #[test]
     fn top_folders_step_into_the_one_folder_that_holds_most_of_the_code() {
         let index = Script::new()
-            .commit(9, ANN, &["src/a/x.rs", "src/b/y.rs", "tests/t.rs", "Cargo.lock"])
+            .commit(
+                9,
+                ANN,
+                &["src/a/x.rs", "src/b/y.rs", "tests/t.rs", "Cargo.lock"],
+            )
             .lines("src/a/x.rs", 10)
             .lines("src/b/y.rs", 80)
             .lines("tests/t.rs", 10)
@@ -577,7 +580,11 @@ mod tests {
     #[test]
     fn top_folders_stay_at_the_root_when_no_folder_holds_eighty_per_cent() {
         let index = Script::new()
-            .commit(9, ANN, &["src/a/x.rs", "src/b/y.rs", "tests/t.rs", "main.rs"])
+            .commit(
+                9,
+                ANN,
+                &["src/a/x.rs", "src/b/y.rs", "tests/t.rs", "main.rs"],
+            )
             .lines("src/a/x.rs", 10)
             .lines("src/b/y.rs", 60)
             .lines("tests/t.rs", 30)
@@ -604,7 +611,11 @@ mod tests {
         assert_eq!(found.groups[1].commits, 2);
         assert_eq!(found.groups[1].days, [10, 24]);
         assert_eq!(found.groups[1].counts.iter().sum::<u32>(), 2);
-        let bob = groups.tally(&a, &Axis::of(&a), Some(crate::sections::scripted::id_of(&index, BOB)));
+        let bob = groups.tally(
+            &a,
+            &Axis::of(&a),
+            Some(crate::sections::scripted::id_of(&index, BOB)),
+        );
         assert_eq!((bob.commits, bob.groups[1].commits), (2, 1));
     }
 }

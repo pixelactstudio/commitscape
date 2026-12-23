@@ -392,7 +392,7 @@ export type PersonMark = { day: number, person: PersonRef, first: boolean, };
 
 export type KindMonth = { start: number, commits: number, kinds: Array<number>, };
 
-export type WaitingDays = { window: string, first_day: number, counts: Array<number>, most: number, now: number, oldest: number | null, releases: Array<Shipped>, };
+export type WaitingDays = { window: string, released: boolean, first_day: number, counts: Array<number>, most: number, now: number, oldest: number | null, releases: Array<Shipped>, };
 
 export type Shipped = { tag: string, time: number, day: number, commits: number, days_since: number | null, };
 
@@ -402,7 +402,7 @@ export type FolderRow = { path: string, lines: number, files: number, commits: n
 
 export type InnerFolder = { path: string, lines: number, files: number, commits: number, counts: Array<number>, last: number | null, hotspots: number, main: RowMain | null, yours: Counted | null, };
 
-export type FolderFacts = { window: string, path: string, parent: string | null, parent_lines: number, periods: Periods, lines: number, files: number, commits: number, counts: Array<number>, fixes: number, repo_commits: number, repo_fixes: number, last: number | null, hotspots: number, main: RowMain | null, holder: FolderHolder | null, next: Knower | null, folders: Array<InnerFolder>, folders_total: number, rows: Array<FileLine>, rows_total: number, longest: Array<FileLine>, yours: Counted | null, };
+export type FolderFacts = { window: string, path: string, parent: string | null, parent_lines: number, periods: Periods, lines: number, files: number, commits: number, counts: Array<number>, fixes: number, repo_commits: number, repo_fixes: number, last: number | null, hotspots: number, main: RowMain | null, holder: FolderHolder | null, next: Knower | null, folders: Array<InnerFolder>, folders_total: number, rows: Array<FileLine>, rows_total: number, longest: Array<LandFile>, yours: Counted | null, };
 
 export type FolderHolder = { person: PersonRef, state: Presence, files: number, lines: number, last: number | null, since: number, };
 
