@@ -434,7 +434,9 @@ export function leadOf(sides: Side[], oldBefore: number): string {
 /** The line under the heading: how what stands below was counted. */
 export function subOf(sides: Side[], phone = false): string {
   if (sides.length > 2)
-    return "Every row is counted the same way for each. Nothing is added up to a score.";
+    return phone
+      ? `Two fit beside each other. Choose which one stands beside ${sides[0]!.name}, the others keep their marks on the lines.`
+      : "Every row is counted the same way for each. Nothing is added up to a score.";
   const [a, b] = sides;
   const counted = phone
     ? "Every pair below has one scale."

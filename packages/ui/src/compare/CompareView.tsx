@@ -129,12 +129,12 @@ function Who({
             <Pressable
               href={side.href}
               title={side.id}
-              className="truncate rounded-sm type-heading-16 text-primary no-underline hov:underline focused:outline-2 focused:outline-offset-2 focused:outline-primary"
+              className="min-w-0 rounded-sm type-heading-16 wrap-anywhere text-primary no-underline hov:underline focused:outline-2 focused:outline-offset-2 focused:outline-primary"
             >
               {side.name}
             </Pressable>
           ) : (
-            <span title={side.id} className="truncate type-heading-16 text-primary">
+            <span title={side.id} className="min-w-0 type-heading-16 wrap-anywhere text-primary">
               {side.name}
             </span>
           )}
@@ -151,6 +151,15 @@ function Who({
         />
       )}
     </div>
+  );
+}
+
+function TakeOut({ side, onRemove }: { side: Side; onRemove?: () => void }) {
+  if (!onRemove) return null;
+  return (
+    <Button variant="tertiary" size="lg" className="-ml-4 max-w-full self-start" onClick={onRemove}>
+      <span className="block truncate">Take {side.name} out</span>
+    </Button>
   );
 }
 
@@ -826,11 +835,12 @@ function Several(props: CompareViewProps) {
             const i = k ? beside : 0;
             return (
               <div key={s.id} className="flex min-w-0 flex-col gap-2.5">
-                <Who side={s} mark={i} onRemove={removal(s, i, onRemove)} compact />
+                <Who side={s} mark={i} compact />
                 <OwnHill side={s} height={84} width={171} />
                 <p className="type-body-14 text-secondary">
                   {s.state === "ready" ? weeksNote(s) : STATE_WORDS[s.state]}
                 </p>
+                <TakeOut side={s} onRemove={removal(s, i, onRemove)} />
               </div>
             );
           })}
