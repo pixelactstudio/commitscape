@@ -217,7 +217,7 @@ function Meaning({ status, phone = false }: { status: Vitals["status"]; phone?: 
               <span className="flex min-w-0 flex-1 items-baseline gap-3 max-sm:flex-col max-sm:items-start max-sm:gap-0">
                 <span
                   className={cx(
-                    "w-35 shrink-0 text-primary",
+                    "w-35 shrink-0 text-primary max-sm:w-auto",
                     current
                       ? "type-body-14-medium max-sm:type-body-16-medium"
                       : "type-body-14 max-sm:type-body-16",
