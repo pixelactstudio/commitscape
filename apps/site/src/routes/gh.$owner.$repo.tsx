@@ -271,9 +271,7 @@ async function warm(
         queryFn: () => getBranches({ data: { owner, repo } }),
         staleTime: Infinity,
       }),
-      queryClient.prefetchQuery(
-        dataQuery(source, "/api/people", { window: "all", top: TOP_MAX }),
-      ),
+      queryClient.prefetchQuery(dataQuery(source, "/api/people", { window: "all", top: TOP_MAX })),
       queryClient.prefetchQuery({
         queryKey: gitKeyOf(id, "fork-pulls"),
         queryFn: async () =>

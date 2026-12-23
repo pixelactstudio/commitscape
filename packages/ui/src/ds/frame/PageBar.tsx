@@ -31,7 +31,10 @@ export function PageBar({
         {crumb && (
           <>
             <Crumb page={crumb.page} href={crumb.href} />
-            <span aria-hidden className="w-3.5 text-center type-body-14 text-tertiary max-sm:hidden">
+            <span
+              aria-hidden
+              className="w-3.5 text-center type-body-14 text-tertiary max-sm:hidden"
+            >
               /
             </span>
           </>

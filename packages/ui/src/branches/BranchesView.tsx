@@ -318,7 +318,8 @@ export function BranchesView({
 }
 
 function listTitle(count: number, filter: BranchFilter, find: string): string {
-  if (find) return `${grouped(count)} ${count === 1 ? "branch matches" : "branches match"} “${find}”`;
+  if (find)
+    return `${grouped(count)} ${count === 1 ? "branch matches" : "branches match"} “${find}”`;
   const kind = filter === "all" ? "" : ` ${STATE_WORDS[filter]}`;
   return count > RANKED_FIRST
     ? `The ${inWords(RANKED_FIRST)}${kind} with the most commits`
@@ -612,7 +613,15 @@ function Merged({
   );
 }
 
-function MergedLine({ row: b, anchor, github }: { row: MergedRow; anchor: number; github: string }) {
+function MergedLine({
+  row: b,
+  anchor,
+  github,
+}: {
+  row: MergedRow;
+  anchor: number;
+  github: string;
+}) {
   return (
     <li className="flex min-h-11 items-center gap-2.5 border-b border-line-subtle">
       <Avatar login={b.login} name={b.author} size={20} />

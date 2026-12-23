@@ -24,7 +24,10 @@ export function Command({
       )}
     >
       <code
-        className={cx("min-w-0 flex-1 type-code-12 text-primary", oneLine ? "truncate" : "break-all")}
+        className={cx(
+          "min-w-0 flex-1 type-code-12 text-primary",
+          oneLine ? "truncate" : "break-all",
+        )}
       >
         {text}
       </code>

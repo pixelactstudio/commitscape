@@ -73,7 +73,13 @@ export function BranchesScreen({ route, go }: ScreenProps) {
       silent={people.data ? silentBranches(data, people.data.people) : null}
       changedBy={(b) => <ChangedLast branch={b} />}
       forks={
-        forks.data ? forkNote(forks.data, name, data.open.some((b) => b.pull !== null)) : null
+        forks.data
+          ? forkNote(
+              forks.data,
+              name,
+              data.open.some((b) => b.pull !== null),
+            )
+          : null
       }
       find={route.q ?? ""}
       filter={FILTERS.includes(route.state ?? "") ? (route.state as BranchFilter) : "all"}

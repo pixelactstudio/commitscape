@@ -51,17 +51,7 @@ const row = (
 });
 
 const atlasOpen = BRANCHES.map((b, i) =>
-  row(
-    b.name,
-    PEOPLE[b.who],
-    b.lastCommit,
-    b.started,
-    b.ahead,
-    b.behind,
-    STATE[b.state],
-    b.pull,
-    i,
-  ),
+  row(b.name, PEOPLE[b.who], b.lastCommit, b.started, b.ahead, b.behind, STATE[b.state], b.pull, i),
 ).sort((a, b) => a.days - b.days);
 
 const merged: MergedRow[] = [
