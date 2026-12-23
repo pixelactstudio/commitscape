@@ -18,6 +18,7 @@ says the same under the pointer and a held finger, and has its contents as words
 | Rings (a person's years) | `Rings` | `years` (`year`, `total`, `days`), `size`, `tone?` (`amount`, `you`, `ink`), `months?`, `label`, `active?`, `onActive?`, `onSelect?`, `still?` |
 | Hills between sections of the landing page | `HillEdge` | `weeks`, `height`, `front?`, `back?`, `crest?`, `label?` |
 | A repository's small picture | `RepoPicture` | `weeks` (or `null` before a first read), `size?`, `label?` |
+| A repository as one strip (Files) | `FolderStrip` | `folders` (`id`, `name`, `lines`, `parts`: `id`, `name`, `lines`, `density`), `selected?`, `label`, `onSelect?`, `still?`, `width?` |
 
 `layoutLand` (`@commitscape/ui/drawings/land`) is the pure layout Terrain uses; its input and
 output are in `land.ts`.
@@ -43,7 +44,7 @@ Enter selects, Escape clears.
 | `YearsOfCode` | `folders`, `years`, `andBefore`, `seam`, `height`, `labelWidth`, `minWidth` | Lines left, by folder and the year they were written |
 | `AgeRows` | `folders`, `years`, `seam`, `onSelect` | The same on a phone, as rows |
 | `Columns` | `weeks`, `mine`, `start`, `height` | A column a week, for eight commits a week or fewer (`fewEnoughForColumns`, `weeksOf`) |
-| `SmallHill` | `days`, `mine`, `you`, `max`, `height`, `empty` | A sparkline for rows and tiles; `smallScale(rows)` gives a shared `max` |
+| `SmallHill` | `days`, `per` (`day`, `week`, `month`), `mine`, `you`, `max`, `height`, `empty` | A sparkline for rows and tiles; `smallScale(rows)` gives a shared `max` |
 | `Shoreline` | `repositories`, `start`, `ramp`, `amp`, `maxScale`, `head`, `emptyNote` | Your year, by repository |
 | `Waits` | `items`, `height`, `max`, `empty`, `emptyNote`, `noun` | How long open things have waited |
 | `OneMarkEach` | `count`, `size` | A mark for each thing, up to 2,000 marks |
