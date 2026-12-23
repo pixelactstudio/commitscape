@@ -46,15 +46,7 @@ test("the screens come from their one list, in the sidebar's order", () => {
     "deps",
     "vitals",
   ]);
-  expect([...UNWINDOWED]).toEqual([
-    "universe",
-    "branches",
-    "releases",
-    "digest",
-    "code",
-    "deps",
-    "vitals",
-  ]);
+  expect([...UNWINDOWED]).toEqual(["branches", "releases", "digest", "code", "deps", "vitals"]);
   expect(TITLES.pulls).toBe("Pull requests");
 });
 

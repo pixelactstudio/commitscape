@@ -6,21 +6,23 @@ import { ArrowUpRight, SearchMd } from "@untitledui/icons";
 import { Page } from "@commitscape/ui";
 import { DeadEnd, failureOf } from "@commitscape/ui/arriving";
 import { Button, Command } from "@commitscape/ui/ds";
-import { useFrameKind, useOpenSearch } from "#/components/Frame";
+import { InFrame, useFrameKind, useOpenSearch } from "#/components/Frame";
 import { signIn } from "#/lib/auth-client";
 import { isTokenLost, TOKEN_LOST } from "#/lib/token-lost";
 
 /** What a page shows while its data is on its way: the shape of a page header and its first panels. */
 export function PageSkeleton() {
   return (
-    <Page className="flex flex-col gap-gutter pt-page-top pb-section">
-      <div className="flex flex-col gap-3 pb-3">
-        <Skeleton height={32} width={280} radius={2} />
-        <Skeleton height={16} width="min(34rem, 80%)" radius={1} index={1} />
-      </div>
-      <Skeleton height={190} radius={4} index={1} />
-      <Skeleton height={260} radius={4} index={2} />
-    </Page>
+    <InFrame>
+      <Page className="flex flex-col gap-gutter pt-page-top pb-section">
+        <div className="flex flex-col gap-3 pb-3">
+          <Skeleton height={32} width={280} radius={2} />
+          <Skeleton height={16} width="min(34rem, 80%)" radius={1} index={1} />
+        </div>
+        <Skeleton height={190} radius={4} index={1} />
+        <Skeleton height={260} radius={4} index={2} />
+      </Page>
+    </InFrame>
   );
 }
 
@@ -29,8 +31,16 @@ const ISSUES = "https://github.com/pixelactstudio/commitscape/issues/new";
 const STALE_BUILD = /dynamically imported module|Importing a module script failed/i;
 
 /** A page that failed: what went wrong, a way to try again, and what still works. */
-export function PageError({ error, reset }: ErrorComponentProps) {
-  const openInside = useFrameKind() === "page";
+export function PageError(props: ErrorComponentProps) {
+  return (
+    <InFrame>
+      <Failure {...props} />
+    </InFrame>
+  );
+}
+
+function Failure({ error, reset }: ErrorComponentProps) {
+  const bare = useFrameKind() === "bare";
   const [seen, setSeen] = useState<string | null>(null);
   useEffect(() => {
     if (
@@ -49,7 +59,7 @@ export function PageError({ error, reset }: ErrorComponentProps) {
   if (isTokenLost(error))
     return (
       <DeadEnd
-        logo={!openInside}
+        logo={bare}
         title="GitHub no longer accepts your sign-in"
         words={TOKEN_LOST}
         actions={
@@ -66,7 +76,7 @@ export function PageError({ error, reset }: ErrorComponentProps) {
   const failure = failureOf(error);
   return (
     <DeadEnd
-      logo={!openInside}
+      logo={bare}
       title={failure.title}
       words={failure.words}
       actions={
@@ -106,12 +116,20 @@ export function PageError({ error, reset }: ErrorComponentProps) {
 
 /** An address with no page behind it. */
 export function NotFound() {
+  return (
+    <InFrame>
+      <Nothing />
+    </InFrame>
+  );
+}
+
+function Nothing() {
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const openInside = useFrameKind() === "page";
+  const bare = useFrameKind() === "bare";
   const openSearch = useOpenSearch();
   return (
     <DeadEnd
-      logo={!openInside}
+      logo={bare}
       title="There is no page at this address"
       words="It may have moved, or the address may have a typo."
       actions={
