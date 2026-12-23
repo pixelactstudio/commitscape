@@ -108,7 +108,7 @@ export function codeArt(
     painted(
       p,
       land,
-      { width: o.width, height: o.height, top: 10, bottom: 10, rise: 22, maxCell: 6 },
+      { width: o.width, height: o.height, top: 10, bottom: 10, maxCell: 6 },
       (i) => toneOf(changed(i) / high),
     ),
   );

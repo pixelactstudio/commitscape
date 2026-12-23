@@ -111,7 +111,7 @@ export function land(data: LandCardData, ctx: DrawContext): Draft {
   s.art.push(
     codeArt(s.p, { x: 176, y: 0, width: 304, height: 240, files: data.files, rest: data.rest }),
   );
-  who(s, { repo: data.repo }, full(data.repo), "Each file, as tall as its lines", 160);
+  who(s, { repo: data.repo }, full(data.repo), "Every file by its lines", 160);
   const value = short(data.lines);
   const unit = `${plural(data.lines, "line")} in ${num(data.folders)} ${plural(data.folders, "folder")}`;
   if (data.files.length) figure(s, value, unit, "left");
