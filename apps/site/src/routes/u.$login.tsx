@@ -47,7 +47,7 @@ import { youSearch, type YouSpan } from "#/lib/you-span";
 
 const DAY = 24 * 3600;
 const YEAR_BACK = 364;
-const SETTLE = 700;
+const SETTLE = 400;
 
 type Part = "traits" | "engine" | "days" | "window" | "choices";
 

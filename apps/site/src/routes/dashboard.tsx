@@ -19,7 +19,7 @@ import { youSearch } from "#/lib/you-span";
 
 type Part = "needs" | "lately" | "repositories" | "days";
 
-const SETTLE = 600;
+const SETTLE = 400;
 
 export const Route = createFileRoute("/dashboard")({
   staticData: { frame: "you" },
