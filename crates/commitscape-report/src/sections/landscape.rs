@@ -16,7 +16,7 @@ pub const PATH: &str = "/api/landscape";
 
 pub const HILLS: usize = 9;
 
-pub const STREAMS: usize = 5;
+pub const STREAMS: usize = 6;
 
 pub const STREAMS_MAX: usize = 12;
 
@@ -566,7 +566,7 @@ mod tests {
     use commitscape_metrics::{Options, Window};
 
     use super::*;
-    use crate::sections::scripted::{self, Script, ANCHOR, ANN, BOB, CAT, DAY};
+    use crate::sections::scripted::{self, Script, ANCHOR, ANN, BOB, CAT, DAN, DAY};
 
     fn landscape(index: &Index, days: u32) -> Landscape {
         let a = Analysis::new(index, Window::last(days, ANCHOR), Options::default());
@@ -681,5 +681,24 @@ mod tests {
         assert_eq!(june.person.as_ref().unwrap().name, "Ann");
         assert_eq!((june.commits, june.of), (12, 16));
         assert_eq!(r.led.last().unwrap().person, None);
+    }
+
+    #[test]
+    fn six_people_stand_beside_the_river_and_the_rest_are_the_others() {
+        let index = Script::new()
+            .commits(20, 28, ANN, &["src/a.rs"])
+            .commits(10, 28, BOB, &["src/a.rs"])
+            .commits(8, 28, CAT, &["src/a.rs"])
+            .commits(6, 28, DAN, &["src/a.rs"])
+            .commits(5, 28, ("Eve", "eve@example.com"), &["src/a.rs"])
+            .commits(4, 28, ("Fay", "fay@example.com"), &["src/a.rs"])
+            .commits(3, 28, ("Gus", "gus@example.com"), &["src/a.rs"])
+            .commits(2, 28, ("Hal", "hal@example.com"), &["src/a.rs"])
+            .index();
+        let r = landscape(&index, 30).river;
+        assert_eq!((r.people, r.rows.len(), r.bus_factor), (8, 6, 5));
+        assert_eq!((r.rows[5].person.name.as_str(), r.rows[5].commits), ("Fay", 4));
+        let others = r.others.unwrap();
+        assert_eq!((others.people, others.commits), (2, 5));
     }
 }

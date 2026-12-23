@@ -46,6 +46,7 @@ const crew = [
   person(3, PEOPLE.priya),
   person(4, PEOPLE.sam),
   person(5, PEOPLE.riley),
+  person(6, PEOPLE.kenji),
 ] as const;
 
 const periods = { step: "week", starts: times(52, (i) => (first + i * 7) * DAY) };
@@ -73,7 +74,7 @@ const landscapeOf = (scale: number, huge = false): Landscape => {
     lines: f.lines,
     ...hill(f.days),
   }));
-  const streams = (["maya", "jordan", "priya", "sam", "riley"] as const).map((key, i) => {
+  const streams = (["maya", "jordan", "priya", "sam", "riley", "kenji"] as const).map((key, i) => {
     const counts = weekly(scaled(DAYS_BY_PERSON[key]));
     return {
       person: crew[i]!,
@@ -132,7 +133,7 @@ const landscapeOf = (scale: number, huge = false): Landscape => {
       held: Math.round(commits * 0.64),
       rows: streams,
       others: {
-        people: people - 5,
+        people: people - 6,
         commits: others,
         counts: allWeeks.map((v) => Math.round(v * 0.4)),
       },
