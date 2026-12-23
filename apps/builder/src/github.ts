@@ -1,22 +1,28 @@
 export type GitHubApi = { api: string; token: string | null; fetcher?: typeof fetch };
 
 const ASK_TIMEOUT_MS = 90_000;
-const LIMITED = new Set([403, 429]);
 const MOST_WAIT_SECONDS = 3600;
+const SAYS_LIMIT = /rate limit|abuse/i;
 
 export class GitHubError extends Error {
   readonly status: number;
   readonly wait: number | null;
-  constructor(status: number, message: string, wait: number | null = null) {
+  readonly limit: boolean;
+  constructor(
+    status: number,
+    message: string,
+    wait: number | null = null,
+    limit: boolean = status === 429,
+  ) {
     super(message);
     this.status = status;
     this.wait = wait;
+    this.limit = limit;
   }
 }
 
-/** Whether GitHub refused for now because of a limit (its secondary one has no header to say how long). */
-export const limited = (e: unknown): e is GitHubError =>
-  e instanceof GitHubError && LIMITED.has(e.status);
+/** Whether GitHub refused for now because of a limit: its 429, or a 403 that says so with `retry-after`, with `x-ratelimit-remaining: 0`, or in its words (rate limit, abuse). Any other 403, such as a token with no right to a part, and any 404 is final for that part. */
+export const limited = (e: unknown): e is GitHubError => e instanceof GitHubError && e.limit;
 
 /** Whether a failure is one that passes by itself: GitHub timing out, failing, or a connection or an answer that broke half way. */
 export const passing = (e: unknown): boolean =>
@@ -39,6 +45,18 @@ async function send(gh: GitHubApi, url: string, init: RequestInit): Promise<Resp
   } catch (e) {
     throw new GitHubError(503, `GitHub could not be reached: ${(e as Error).message}`);
   }
+}
+
+async function refusal(answer: Response): Promise<GitHubError> {
+  let limit = answer.status === 429;
+  if (answer.status === 403) {
+    const words = await answer.text().catch(() => "");
+    limit =
+      answer.headers.has("retry-after") ||
+      answer.headers.get("x-ratelimit-remaining") === "0" ||
+      SAYS_LIMIT.test(words);
+  }
+  return new GitHubError(answer.status, `GitHub answered ${answer.status}`, waitOf(answer.headers), limit);
 }
 
 async function bodyOf<T>(answer: Response): Promise<T> {
@@ -65,8 +83,7 @@ export async function graphql<T>(
     },
     body: JSON.stringify({ query, variables }),
   });
-  if (!answer.ok)
-    throw new GitHubError(answer.status, `GitHub answered ${answer.status}`, waitOf(answer.headers));
+  if (!answer.ok) throw await refusal(answer);
   const body = await bodyOf<{ data?: T; errors?: { type?: string; message: string }[] }>(answer);
   if (body.errors?.some((e) => e.type === "RATE_LIMITED"))
     throw new GitHubError(429, "GitHub's rate limit is spent", waitOf(answer.headers));
@@ -87,8 +104,7 @@ export async function rest<T>(
       "user-agent": "commitscape",
     },
   });
-  if (!answer.ok)
-    throw new GitHubError(answer.status, `GitHub answered ${answer.status}`, waitOf(answer.headers));
+  if (!answer.ok) throw await refusal(answer);
   const left = answer.headers.get("x-ratelimit-remaining");
   return { body: await bodyOf<T>(answer), remaining: left === null ? null : Number(left) };
 }

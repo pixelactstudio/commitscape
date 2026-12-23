@@ -4,6 +4,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { expect, test } from "vite-plus/test";
 import { schema, type Db } from "@commitscape/server";
+import { GitHubError, limited } from "./github";
 import { RESERVE } from "./issues";
 import { commentRow, KEPT_SECONDS, readReviewComments, type CommentNode } from "./review-comments";
 
@@ -80,4 +81,28 @@ test("reads the last year from where it stopped, keeps none older, and stops whe
   const old = github([[comment(300, "src/c.ts", "cy", AT - KEPT_SECONDS - 5)]]);
   await readReviewComments(db, old.gh, "acme/rocket", "acme", "rocket", Date.now() + 60_000, AT);
   expect(await db.select().from(reviewComments)).toHaveLength(101);
+});
+
+test("a token with no right to the review comments stops the read with an error that is no limit", async () => {
+  const db = await database();
+  const refused = {
+    api: "http://github.test",
+    token: "t",
+    fetcher: (async () =>
+      Response.json(
+        { message: "Resource not accessible by integration" },
+        { status: 403 },
+      )) as unknown as typeof fetch,
+  };
+  const failure = await readReviewComments(
+    db,
+    refused,
+    "acme/rocket",
+    "acme",
+    "rocket",
+    Date.now() + 60_000,
+    AT,
+  ).catch((e: unknown) => e);
+  expect(failure).toBeInstanceOf(GitHubError);
+  expect(limited(failure)).toBe(false);
 });
