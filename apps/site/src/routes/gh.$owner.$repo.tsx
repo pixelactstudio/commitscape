@@ -579,7 +579,7 @@ function FirstBuild({ progress }: { progress: BuildProgress | null | undefined }
 function ReadAgain({ progress, at }: { progress: BuildProgress | null | undefined; at: number }) {
   const [shown, setShown] = useState(false);
   return (
-    <div className="-mx-4 sm:-mx-sheet-pad">
+    <div className="-mx-4 sm:-mx-9">
       <Notice
         kind="reading"
         action={{

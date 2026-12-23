@@ -91,23 +91,6 @@ export {
   type CardEntry,
   type CardForm,
 } from "./cards/CardsView";
-export {
-  CHART,
-  COLOR,
-  FLAME,
-  FRAME,
-  HEAT,
-  heat,
-  ICON,
-  MEDAL,
-  MOTION,
-  RADIUS,
-  SERIES,
-  SPACE,
-  STAGE_HEAT,
-  TYPE,
-  Z,
-} from "./design/tokens";
 export { GitContext, gitKeyOf, type GitSource } from "./git/source";
 export { pullAskOf, PULLS_A_PAGE, pullStatsAskOf, pullTableAskOf } from "./git/ask";
 export { GIT_SCREENS } from "./route";

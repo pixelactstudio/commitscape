@@ -306,7 +306,7 @@ function Shell({
           {notice}
           <div
             className={
-              wide ? "px-4 pt-3 empty:hidden sm:px-sheet-pad" : "px-4 empty:hidden sm:px-sheet-pad"
+              wide ? "px-4 pt-3 empty:hidden sm:px-9" : "px-4 empty:hidden sm:px-9"
             }
           >
             <FocusBar route={route} go={go} />

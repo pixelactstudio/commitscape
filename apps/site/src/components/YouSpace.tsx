@@ -150,7 +150,7 @@ export function YouSpace({
       />
       <div
         className={
-          wide ? "flex w-full flex-1 flex-col" : "mx-auto flex w-full max-w-sheet flex-1 flex-col"
+          wide ? "flex w-full flex-1 flex-col" : "mx-auto flex w-full max-w-[1151px] flex-1 flex-col"
         }
       >
         {lost && <SignInAgain />}
