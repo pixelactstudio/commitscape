@@ -7,6 +7,8 @@ import { Pressable } from "../Pressable";
 import { RepositoryTile } from "../RepositoryTile";
 import type { SwitcherChoice, SwitcherModel, SwitcherOrganisation } from "./model";
 
+const VISITED_SHOWN = 6;
+
 const stops = (panel: HTMLElement | null) =>
   panel ? [...panel.querySelectorAll<HTMLElement>("[data-switch]")] : [];
 
@@ -26,7 +28,7 @@ export function SwitcherPanel({
   const fits = (words: string) => words.toLowerCase().includes(wanted);
   const matching = model.choices.filter((c) => fits(`${c.owner}/${c.name}`));
   const pinned = matching.filter((c) => c.pinned);
-  const visited = matching.filter((c) => !c.pinned);
+  const visited = matching.filter((c) => !c.pinned).slice(0, wanted === "" ? VISITED_SHOWN : undefined);
   const organisations = (model.organisations ?? []).filter((o) => fits(o.name));
   const nothing = pinned.length + visited.length + organisations.length === 0;
   const Field = phone ? PhoneField : SearchField;
@@ -65,7 +67,7 @@ export function SwitcherPanel({
         data-switch=""
         autoFocus={!phone}
       />
-      <ul className="flex max-h-[min(50vh,28rem)] min-h-0 flex-col overflow-y-auto">
+      <ul className="flex max-h-[min(66vh,34rem)] min-h-0 flex-col overflow-y-auto">
         {section("Pinned", pinned)}
         {section("Last visited", visited)}
         {organisations.length > 0 && (

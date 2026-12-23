@@ -1,26 +1,18 @@
 import { useEffect, useState } from "react";
 import * as Sentry from "@sentry/tanstackstart-react";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { useRouterState, type ErrorComponentProps } from "@tanstack/react-router";
 import { ArrowUpRight, SearchMd } from "@untitledui/icons";
 import { DeadEnd, failureOf } from "@commitscape/ui/arriving";
-import { Button, Command } from "@commitscape/ui/ds";
+import { Button, Command, PageLoading } from "@commitscape/ui/ds";
 import { InFrame, useFrameKind, useOpenSearch } from "#/components/Frame";
 import { signIn } from "#/lib/auth-client";
 import { isTokenLost, TOKEN_LOST } from "#/lib/token-lost";
 
-/** What a page shows while its data is on its way: the shape of a page header and its first panels. */
+/** What a page shows when its data takes longer than 400 ms: the frame's final shape, with a spinner. */
 export function PageSkeleton() {
   return (
     <InFrame>
-      <div className="flex w-full flex-col gap-4 px-(--frame-inset) pt-10 pb-12">
-        <div className="flex flex-col gap-3 pb-3">
-          <Skeleton height={32} width={280} radius={2} />
-          <Skeleton height={16} width="min(34rem, 80%)" radius={1} index={1} />
-        </div>
-        <Skeleton height={190} radius={4} index={1} />
-        <Skeleton height={260} radius={4} index={2} />
-      </div>
+      <PageLoading now />
     </InFrame>
   );
 }

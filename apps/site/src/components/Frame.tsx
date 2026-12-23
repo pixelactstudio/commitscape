@@ -1,6 +1,11 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useMatches, useRouteContext, useRouterState } from "@tanstack/react-router";
+import {
+  useMatches,
+  useRouteContext,
+  useRouterState,
+  useSearch,
+} from "@tanstack/react-router";
 import {
   Building07,
   FileCheck02,
@@ -17,6 +22,7 @@ import {
 import {
   Frame as PageFrame,
   openKeys,
+  PageBar,
   RepositoryTile,
   SitePartsContext,
   useSiteParts,
@@ -26,6 +32,7 @@ import {
   type SiteParts,
   type SwitcherChoice,
 } from "@commitscape/ui/ds";
+import { queryOf, screensOf, toRoute, Workspace, type WorkspaceSlots } from "@commitscape/ui";
 import { weeksOfDays } from "@commitscape/ui/places";
 import { SearchSourceContext, type SearchSource } from "@commitscape/ui/search";
 import { Footer } from "#/components/Footer";
@@ -110,12 +117,61 @@ function usePlainNav(parts: SiteParts): FrameNav {
   };
 }
 
-/** Stands a route's loading or failed page in the frame, where the route would have drawn its own. */
-export function InFrame({ children }: { children: ReactNode }) {
+function RepositoryFrame({
+  owner,
+  repo,
+  children,
+}: {
+  owner: string;
+  repo: string;
+  children: ReactNode;
+}) {
+  const search = useSearch({ strict: false }) as Record<string, unknown>;
+  const slots: WorkspaceSlots = {
+    label: `${owner}/${repo}`,
+    owner,
+    name: repo,
+    link: (r) => `/gh/${owner}/${repo}${queryOf(r)}`,
+  };
+  return (
+    <Workspace slots={slots} route={toRoute(search)} screens={screensOf(true)}>
+      {children}
+    </Workspace>
+  );
+}
+
+/** Stands a route's loading or failed page in the frame, where the route would have drawn its own: a repository's with its own sidebar. */
+export function InFrame({ children, title }: { children: ReactNode; title?: ReactNode }) {
   const kind = useFrameKind();
   const nav = usePlainNav(useSiteParts());
+  const repository = useMatches({
+    select: (matches) => {
+      const m = matches.find((x) => x.routeId === "/gh/$owner/$repo");
+      const p = m?.params as { owner?: string; repo?: string } | undefined;
+      return p?.owner && p.repo ? `${p.owner}/${p.repo}` : null;
+    },
+  });
   if (kind !== "workspace" && kind !== "you") return children;
-  return <PageFrame nav={nav}>{children}</PageFrame>;
+  if (repository) {
+    const [owner = "", repo = ""] = repository.split("/");
+    return (
+      <RepositoryFrame owner={owner} repo={repo}>
+        {children}
+      </RepositoryFrame>
+    );
+  }
+  return (
+    <PageFrame nav={nav}>
+      {kind === "you" && (
+        <PageBar
+          title={
+            title ?? <span aria-hidden className="block h-3.5 w-28 rounded-[3px] bg-data-track" />
+          }
+        />
+      )}
+      {children}
+    </PageFrame>
+  );
 }
 
 function Plain({ parts, children }: { parts: SiteParts; children: ReactNode }) {

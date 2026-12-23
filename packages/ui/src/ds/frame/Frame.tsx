@@ -6,6 +6,7 @@ import { KEYS, REPORT_KEYS, useFrameKeys } from "../keyboard";
 import { KeysDialog } from "../KeysDialog";
 import { Notice } from "../Notice";
 import { SkeletonRow } from "../SkeletonRow";
+import { Spinner } from "../Spinner";
 import type { FrameNav } from "./model";
 import { PhoneNav } from "./PhoneNav";
 import { Rail } from "./Rail";
@@ -65,19 +66,39 @@ export function Frame({ nav, children }: { nav: FrameNav; children: ReactNode })
   );
 }
 
-/** A page that is still coming: the frame's final shape, so nothing moves when it arrives. */
-export function PageLoading({ className }: { className?: string }) {
+/** A page that is still coming: the frame's final shape, so nothing moves when it arrives. With `now` it shows at once, as the page of a route that took more than 400 ms; otherwise after 300 ms, so a quick page shows nothing. */
+export function PageLoading({
+  className,
+  now = false,
+  words,
+}: {
+  className?: string;
+  now?: boolean;
+  words?: string;
+}) {
   return (
     <div
       role="status"
       aria-busy="true"
-      aria-label="Loading"
-      className={cx("flex flex-col", className)}
+      aria-label={words ?? "Loading"}
+      className={cx("relative flex flex-col", className)}
     >
-      <SkeletonRow shape="chart" />
-      {[0, 1, 2, 3].map((i) => (
-        <SkeletonRow key={i} shape="two" />
-      ))}
+      <div aria-hidden className={cx("flex flex-col", !now && "wait-sign")}>
+        <SkeletonRow shape="chart" />
+        {[0, 1, 2, 3].map((i) => (
+          <SkeletonRow key={i} shape="two" />
+        ))}
+      </div>
+      <div
+        aria-hidden
+        className={cx(
+          "pointer-events-none absolute top-3 right-4 flex items-center gap-2 text-secondary",
+          !now && "wait-sign",
+        )}
+      >
+        {words && <span className="wait-sign-late type-small-13">{words}</span>}
+        <Spinner size={16} />
+      </div>
     </div>
   );
 }
