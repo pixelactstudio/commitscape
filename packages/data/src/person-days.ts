@@ -44,9 +44,7 @@ const DAY = 86_400;
 const stepped = (day: number, months: number): number => {
   const d = new Date(day * DAY * 1000);
   const first = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months, 1));
-  const last = new Date(
-    Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0),
-  ).getUTCDate();
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
   return Math.floor(first.getTime() / 1000 / DAY) + Math.min(d.getUTCDate(), last) - 1;
 };
 

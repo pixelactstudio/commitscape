@@ -138,9 +138,7 @@ export function pullRow(repoId: string, n: Node): typeof pullRequests.$inferInse
     headSha: head?.oid ?? null,
     checks: head?.statusCheckRollup?.state.toLowerCase() ?? null,
     firstCommitAt: started ? seconds(started) : null,
-    folders: n.files
-      ? foldersOf((n.files.nodes ?? []).flatMap((f) => (f ? [f.path] : [])))
-      : null,
+    folders: n.files ? foldersOf((n.files.nodes ?? []).flatMap((f) => (f ? [f.path] : []))) : null,
   };
 }
 

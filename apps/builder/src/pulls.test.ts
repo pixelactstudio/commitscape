@@ -356,42 +356,54 @@ test("an open pull request keeps who is asked to review it and when, how many ch
   const db = await database();
   const one: Node = {
     ...node(8, "2026-03-06T00:00:00Z", who("Cy")),
-    files: { nodes: [{ path: "src/engine/burn.ts" }, { path: "src/engine/heat.ts" }, { path: "README.md" }] },
+    files: {
+      nodes: [
+        { path: "src/engine/burn.ts" },
+        { path: "src/engine/heat.ts" },
+        { path: "README.md" },
+      ],
+    },
   };
-  const read = github([[one]], {}, {
-    p8: {
-      number: 8,
-      reviewDecision: "REVIEW_REQUIRED",
-      reviewRequests: { nodes: [{ requestedReviewer: { login: "Ada" } }, { requestedReviewer: {} }] },
-      requests: {
-        nodes: [
-          { createdAt: "2026-03-01T00:00:00Z", requestedReviewer: { login: "Ada" } },
-          { createdAt: "2026-03-04T00:00:00Z", requestedReviewer: { login: "Ada" } },
-          { createdAt: "2026-03-05T00:00:00Z", requestedReviewer: { login: "Bob" } },
-        ],
-      },
-      head: {
-        nodes: [
-          {
-            commit: {
-              statusCheckRollup: {
-                state: "FAILURE",
-                contexts: {
-                  checkRunCountsByState: [
-                    { state: "SUCCESS", count: 11 },
-                    { state: "FAILURE", count: 2 },
-                    { state: "IN_PROGRESS", count: 1 },
-                    { state: "SKIPPED", count: 3 },
-                  ],
-                  statusContextCountsByState: [{ state: "SUCCESS", count: 1 }],
+  const read = github(
+    [[one]],
+    {},
+    {
+      p8: {
+        number: 8,
+        reviewDecision: "REVIEW_REQUIRED",
+        reviewRequests: {
+          nodes: [{ requestedReviewer: { login: "Ada" } }, { requestedReviewer: {} }],
+        },
+        requests: {
+          nodes: [
+            { createdAt: "2026-03-01T00:00:00Z", requestedReviewer: { login: "Ada" } },
+            { createdAt: "2026-03-04T00:00:00Z", requestedReviewer: { login: "Ada" } },
+            { createdAt: "2026-03-05T00:00:00Z", requestedReviewer: { login: "Bob" } },
+          ],
+        },
+        head: {
+          nodes: [
+            {
+              commit: {
+                statusCheckRollup: {
+                  state: "FAILURE",
+                  contexts: {
+                    checkRunCountsByState: [
+                      { state: "SUCCESS", count: 11 },
+                      { state: "FAILURE", count: 2 },
+                      { state: "IN_PROGRESS", count: 1 },
+                      { state: "SKIPPED", count: 3 },
+                    ],
+                    statusContextCountsByState: [{ state: "SUCCESS", count: 1 }],
+                  },
                 },
               },
             },
-          },
-        ],
+          ],
+        },
       },
     },
-  });
+  );
   await readPulls(db, read.gh, "acme/rocket", "acme", "rocket", Date.now() + 60_000);
   const [row] = await db.select().from(pullRequests);
   expect(row).toMatchObject({

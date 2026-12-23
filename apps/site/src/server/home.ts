@@ -117,7 +117,8 @@ export async function latelyIn(
   const repos = sql`${sql.param([...ids])}::text[]`;
   const inside = (column: string) =>
     sql`${sql.raw(column)} > ${visit.since} and ${sql.raw(column)} <= ${until}`;
-  const human = (column: string) => sql.raw(`${column} is not null and ${column} not like '%[bot]'`);
+  const human = (column: string) =>
+    sql.raw(`${column} is not null and ${column} not like '%[bot]'`);
   const events = sql`(
     select 'opened' as kind, repo_id as repo, created_at as at, author as who, number, title, null::text as url, null::int as count
       from ${pullRequests} where repo_id = any(${repos}) and ${inside("created_at")} and ${human("author")}
@@ -151,21 +152,19 @@ export async function latelyIn(
       totals.reviews += c.n;
   }
   const me = login?.toLowerCase() ?? null;
-  const shown = rowsOf<EventRow>(rows).map(
-    (e): LatelyEvent => ({
-      kind:
-        REVIEWED[e.kind] ??
-        (e.kind === "commented" || e.kind === "dismissed" ? "review" : (e.kind as LatelyKind)),
-      repo: e.repo,
-      at: Number(e.at),
-      who: e.who,
-      number: e.number,
-      title: e.title,
-      url: e.url ?? (e.number === null ? null : `https://github.com/${e.repo}/pull/${e.number}`),
-      count: e.count,
-      yours: me !== null && e.who?.toLowerCase() === me,
-    }),
-  );
+  const shown = rowsOf<EventRow>(rows).map((e): LatelyEvent => ({
+    kind:
+      REVIEWED[e.kind] ??
+      (e.kind === "commented" || e.kind === "dismissed" ? "review" : (e.kind as LatelyKind)),
+    repo: e.repo,
+    at: Number(e.at),
+    who: e.who,
+    number: e.number,
+    title: e.title,
+    url: e.url ?? (e.number === null ? null : `https://github.com/${e.repo}/pull/${e.number}`),
+    count: e.count,
+    yours: me !== null && e.who?.toLowerCase() === me,
+  }));
   return { ...none, totals, events: shown, more: all - shown.length };
 }
 
@@ -176,7 +175,8 @@ export function followedOf(repos: readonly DashboardRepo[]): {
 } {
   const chosen = repos.some((r) => r.followed !== null);
   const works = (r: DashboardRepo) =>
-    r.builtAt !== null && r.sources.some((s) => s === "installed" || s === "committed" || s === "pinned");
+    r.builtAt !== null &&
+    r.sources.some((s) => s === "installed" || s === "committed" || s === "pinned");
   return {
     chosen,
     ids: new Set(

@@ -105,6 +105,17 @@ export async function deleteMyData(db: Db, storage: Storage, userId: string): Pr
       .where(
         and(eq(schema.profiles.login, who.login.toLowerCase()), eq(schema.profiles.scope, "self")),
       );
+    await db
+      .delete(schema.personDays)
+      .where(
+        and(
+          eq(schema.personDays.login, who.login.toLowerCase()),
+          eq(schema.personDays.scope, "self"),
+        ),
+      );
+    await db
+      .delete(schema.privateWork)
+      .where(eq(schema.privateWork.login, who.login.toLowerCase()));
     await db.delete(schema.people).where(eq(schema.people.login, who.login.toLowerCase()));
   }
   await db.delete(schema.user).where(eq(schema.user.id, userId));

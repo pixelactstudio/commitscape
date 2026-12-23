@@ -49,21 +49,19 @@ async function stored() {
   });
   const merged = (number: number, at: number, took: number, over = {}) =>
     pull(number, at - took, { state: "MERGED", mergedAt: at, ...over });
-  await deps.db
-    .insert(pullRequests)
-    .values([
-      merged(1, AT - 10 * DAY, 4 * DAY, {
-        firstCommitAt: AT - 15 * DAY,
-        folders: ["src/engine", "docs"],
-      }),
-      merged(2, AT - 5 * DAY, 2 * DAY, { additions: 300, folders: ["src/engine"], author: "bo" }),
-      merged(3, AT - 370 * DAY, 8 * DAY),
-      pull(4, AT - 3 * DAY, { folders: ["src/engine"] }),
-      pull(5, AT - 9 * DAY, { folders: ["src/engine"] }),
-      pull(6, AT - 9 * DAY, { draft: true }),
-      pull(7, AT - HOUR),
-      merged(8, AT - 2 * DAY, DAY, { author: "dependabot[bot]" }),
-    ]);
+  await deps.db.insert(pullRequests).values([
+    merged(1, AT - 10 * DAY, 4 * DAY, {
+      firstCommitAt: AT - 15 * DAY,
+      folders: ["src/engine", "docs"],
+    }),
+    merged(2, AT - 5 * DAY, 2 * DAY, { additions: 300, folders: ["src/engine"], author: "bo" }),
+    merged(3, AT - 370 * DAY, 8 * DAY),
+    pull(4, AT - 3 * DAY, { folders: ["src/engine"] }),
+    pull(5, AT - 9 * DAY, { folders: ["src/engine"] }),
+    pull(6, AT - 9 * DAY, { draft: true }),
+    pull(7, AT - HOUR),
+    merged(8, AT - 2 * DAY, DAY, { author: "dependabot[bot]" }),
+  ]);
   await deps.db
     .insert(pullReviews)
     .values([
@@ -122,7 +120,12 @@ describe("how long pull requests take", () => {
     expect([all.merged, all.mergedBefore, all.steps[0]?.before]).toEqual([4, null, null]);
     await deps.db.delete(pullRequests);
     const none = await pullWaits(deps, viewer(), "acme", "rocket", {}, AT);
-    expect(none).toMatchObject({ merged: 0, folders: [], months: [], late: { past: null, total: 0 } });
+    expect(none).toMatchObject({
+      merged: 0,
+      folders: [],
+      months: [],
+      late: { past: null, total: 0 },
+    });
   });
 
   test("folders are told apart at the least depth that tells enough of them apart", () => {

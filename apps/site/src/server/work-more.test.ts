@@ -116,7 +116,11 @@ test("each item is given the release that first held it and who read it, and the
   const own = await workMoreOf({ db }, viewer(true), work);
   expect(own.released[`acme/secret@${sha(1)}`]).toBe("v1.0.0");
   expect(own.reviews.pulls).toBe(2);
-  const only = await workMoreOf({ db }, viewer(true), { ...work, filter: "acme/secret", items: [] });
+  const only = await workMoreOf({ db }, viewer(true), {
+    ...work,
+    filter: "acme/secret",
+    items: [],
+  });
   expect(only.reviews.repositories).toEqual([{ repo: "acme/secret", pulls: 1 }]);
 });
 

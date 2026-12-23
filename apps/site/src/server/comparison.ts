@@ -215,8 +215,7 @@ async function sideOf(
       ? {
           waits: spread(waits),
           pulls: waits.length,
-          withinDay:
-            waits.length > 0 ? waits.filter((w) => w <= DAY).length / waits.length : null,
+          withinDay: waits.length > 0 ? waits.filter((w) => w <= DAY).length / waits.length : null,
         }
       : null,
     tide,

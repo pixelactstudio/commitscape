@@ -64,7 +64,14 @@ async function repository(db: Db, name: string) {
     },
   ]);
   await db.insert(repoPeople).values([
-    { repoId, reportKey: `r/${name}`, personId: 1, name: "Launa Reyes", login: "lreyes", commits: 5 },
+    {
+      repoId,
+      reportKey: `r/${name}`,
+      personId: 1,
+      name: "Launa Reyes",
+      login: "lreyes",
+      commits: 5,
+    },
     { repoId, reportKey: "r/old", personId: 2, name: "Launa Old", login: "old", commits: 5 },
   ]);
   await db.insert(repoBranches).values({
@@ -171,7 +178,10 @@ describe("search in every repository of a person", () => {
     ]);
     const commit = await search({ q: sha(5).slice(0, 38) }, CONTENT_KINDS);
     expect(commit.groups.map((g) => g.kind)).toEqual(["commit"]);
-    const inside = await search({ q: "launch", repo: "acme/Rocket", kind: "package" }, CONTENT_KINDS);
+    const inside = await search(
+      { q: "launch", repo: "acme/Rocket", kind: "package" },
+      CONTENT_KINDS,
+    );
     expect(inside.groups).toEqual([
       {
         kind: "package",

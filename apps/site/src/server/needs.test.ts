@@ -61,9 +61,7 @@ test("review requests and reviews on a person's own open pull requests come from
             author: { login: "bob" },
             reviewRequests: { nodes: [{ requestedReviewer: { login: "Alice" } }] },
             requests: {
-              nodes: [
-                { createdAt: "2026-12-08T10:00:00Z", requestedReviewer: { login: "Alice" } },
-              ],
+              nodes: [{ createdAt: "2026-12-08T10:00:00Z", requestedReviewer: { login: "Alice" } }],
             },
           },
           {

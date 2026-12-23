@@ -58,10 +58,7 @@ export async function togetherOf(
     .sort((p, q) => q.a + q.b - (p.a + p.b) || p.id.localeCompare(q.id));
   const by = new Map(
     rowsOf<{ reviewer: string; pulls: number; median: number | string | null }>(reviewed).map(
-      (r) => [
-        r.reviewer,
-        { pulls: r.pulls, median: r.median === null ? null : Number(r.median) },
-      ],
+      (r) => [r.reviewer, { pulls: r.pulls, median: r.median === null ? null : Number(r.median) }],
     ),
   );
   const none = { pulls: 0, median: null };

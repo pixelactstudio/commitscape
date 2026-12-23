@@ -170,7 +170,10 @@ describe("a person's repositories", () => {
     await chooseRepositories(
       db,
       "u1",
-      [{ id: "acme/new", followed: true }, { id: "acme/rocket", followed: false }],
+      [
+        { id: "acme/new", followed: true },
+        { id: "acme/rocket", followed: false },
+      ],
       mine,
     );
     expect(await ids()).toEqual(["acme/new"]);
@@ -240,16 +243,18 @@ test("what happened since then comes only from the repositories asked for, newes
     url: "https://github.com/acme/rocket/releases/v2",
   });
   await db.insert(repoEvents).values([
-    { id: "e1", repoId: "acme/rocket", kind: "push", actor: "bo", title: "go", count: 4, at: AT - 10 },
+    {
+      id: "e1",
+      repoId: "acme/rocket",
+      kind: "push",
+      actor: "bo",
+      title: "go",
+      count: 4,
+      at: AT - 10,
+    },
     { id: "e2", repoId: "acme/rocket", kind: "star", actor: "cy", at: AT - 5 },
   ]);
-  const lately = await latelyIn(
-    db,
-    ["acme/rocket"],
-    "Ada",
-    { since: AT - DAY, first: false },
-    AT,
-  );
+  const lately = await latelyIn(db, ["acme/rocket"], "Ada", { since: AT - DAY, first: false }, AT);
   expect(lately.events.map((e) => [e.kind, e.number, e.who, e.yours])).toEqual([
     ["push", null, "bo", false],
     ["release", null, null, false],

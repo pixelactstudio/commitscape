@@ -50,10 +50,7 @@ export async function workMoreOf(
       .from(pullReviews)
       .innerJoin(repositories, eq(repositories.id, pullReviews.repoId))
       .where(
-        and(
-          eq(pullReviews.reviewer, login),
-          sql`${pullReviews.firstAt} between ${from} and ${to}`,
-        ),
+        and(eq(pullReviews.reviewer, login), sql`${pullReviews.firstAt} between ${from} and ${to}`),
       )
       .groupBy(repositories.id),
   ]);

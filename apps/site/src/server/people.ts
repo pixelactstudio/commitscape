@@ -32,7 +32,8 @@ export type Choices = {
 
 const chosen = (row: typeof people.$inferSelect | undefined): Choices => ({
   hidden: row?.hidden ?? false,
-  privateShow: row?.namePrivate && row.privateShow === "hidden" ? "named" : (row?.privateShow ?? "hidden"),
+  privateShow:
+    row?.namePrivate && row.privateShow === "hidden" ? "named" : (row?.privateShow ?? "hidden"),
   versus: row?.versus ?? true,
   listed: row?.listed ?? true,
   showLocation: row?.showLocation ?? true,

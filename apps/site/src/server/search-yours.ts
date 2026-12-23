@@ -386,8 +386,7 @@ export async function searchYours(
   const shown = ask.kind ? KIND_ROWS : GROUP_ROWS;
   const where: Where = { ids, words, limit: shown + 1, all };
   const by: Record<SearchKind, () => Promise<SearchRow[]> | SearchRow[]> = {
-    repository: () =>
-      repositoryRows(one ? where : { ...where, ids: nearby.map((r) => r.id) }),
+    repository: () => repositoryRows(one ? where : { ...where, ids: nearby.map((r) => r.id) }),
     pull: () => pullRows(db, where),
     person: () => personRows(db, where),
     branch: () => branchRows(db, where),

@@ -282,9 +282,7 @@ export async function needsOf(
     deps.marks?.() ?? Promise.resolve(new Map<string, number>()),
     Promise.all(Array.from({ length: REPOS_AT_ONCE }, reading)),
   ]);
-  const waiting = [...gh.items, ...reports].filter(
-    (i) => !deps.leftOut?.has(i.repo.toLowerCase()),
-  );
+  const waiting = [...gh.items, ...reports].filter((i) => !deps.leftOut?.has(i.repo.toLowerCase()));
   const open = waiting.filter((i) => {
     const mark = marks.get(i.key);
     return mark === undefined || (i.at ?? 0) > mark;

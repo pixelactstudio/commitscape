@@ -142,9 +142,7 @@ export async function projectsOf(
       reading: reading.includes(id),
       lines: row?.codeLines ?? null,
       commits: d ? d.days.reduce((a, b) => a + b, 0) : null,
-      people: d
-        ? (known ?? []).filter((p) => Number(p.last) >= firstDay * DAY).length
-        : null,
+      people: d ? (known ?? []).filter((p) => Number(p.last) >= firstDay * DAY).length : null,
       lastCommit: known ? Math.max(...known.map((p) => Number(p.last))) : null,
       weeks: d
         ? Array.from({ length: WEEKS }, (_, w) =>

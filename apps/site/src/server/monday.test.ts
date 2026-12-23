@@ -134,7 +134,9 @@ test("the feed opens only with its own key, stops when its token is revoked, and
       ? Response.json({ id: 7, login: "ada" })
       : new Response("{}", { status: 404 })) as typeof fetch;
   const feed = { deps, site: "https://site.test", address: "a", githubToken: async () => null };
-  const query = new URLSearchParams(await feedQueryOf(db, "u1", MONDAY_FEED.owner, MONDAY_FEED.name));
+  const query = new URLSearchParams(
+    await feedQueryOf(db, "u1", MONDAY_FEED.owner, MONDAY_FEED.name),
+  );
   const [shown, key] = [query.get("t") ?? "", query.get("key") ?? ""];
   const answer = await mondayFeed(feed, shown, key);
   const text = await answer.text();

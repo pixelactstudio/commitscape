@@ -16,8 +16,15 @@ import { isMember, type ProfileDeps, type ProfileViewer } from "./profiles";
 import { rowsOf } from "./pulls";
 import { repositoryDays } from "./repository-days";
 
-const { indexCommits, indexPeople, personDays, pullRequests, pullReviews, repoPeople, repositories } =
-  schema;
+const {
+  indexCommits,
+  indexPeople,
+  personDays,
+  pullRequests,
+  pullReviews,
+  repoPeople,
+  repositories,
+} = schema;
 
 const DAY = 86_400;
 export const DAYS_FOR = DAY;
@@ -108,7 +115,9 @@ export async function readDays(
     const commits = days.commitContributionsByRepository ?? [];
     const pulls = days.pullRequestContributionsByRepository ?? [];
     const reviews = days.pullRequestReviewContributionsByRepository ?? [];
-    const cut = [...commits, ...pulls, ...reviews].some((c) => c.contributions.pageInfo.hasNextPage);
+    const cut = [...commits, ...pulls, ...reviews].some(
+      (c) => c.contributions.pageInfo.hasNextPage,
+    );
     if (cut && to > from) {
       const middle = Math.floor((from + to) / 2);
       await Promise.all([range(from, middle), range(middle + 1, to)]);
@@ -389,14 +398,10 @@ export async function personDaysOf(
     made: daily("made"),
     reviewed: daily("reviewed"),
     before: read.before,
-    repositories: ranked
-      .slice(0, DRAWN)
-      .map(
-        (r): PersonRepositoryDays => ({
-          ...r,
-          place: places.get(`${r.owner}/${r.name}`.toLowerCase()) ?? null,
-        }),
-      ),
+    repositories: ranked.slice(0, DRAWN).map((r): PersonRepositoryDays => ({
+      ...r,
+      place: places.get(`${r.owner}/${r.name}`.toLowerCase()) ?? null,
+    })),
     others: {
       repositories: rest.length,
       made: rest.reduce((n, r) => n + sum(r.made), 0),

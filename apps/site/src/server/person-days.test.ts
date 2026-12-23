@@ -16,7 +16,11 @@ const iso = (day: number) => new Date(day * DAY * 1000 + 8 * 3_600_000).toISOStr
 
 type Given = { repo: string; private?: boolean; days: [number, number][] };
 
-function github(commits: Given[], reviews: Given[] = [], busy?: (from: string, to: string) => boolean) {
+function github(
+  commits: Given[],
+  reviews: Given[] = [],
+  busy?: (from: string, to: string) => boolean,
+) {
   const asked: { from: string; to: string }[] = [];
   const fetcher = (async (_url: string, init: RequestInit) => {
     const { query, variables } = JSON.parse(String(init.body)) as {
@@ -108,7 +112,13 @@ describe("a year of a person's days", () => {
     await repository(db, "rocket");
     const gh = github(
       [
-        { repo: "acme/Rocket", days: [[TODAY, 3], [TODAY - 200, 2]] },
+        {
+          repo: "acme/Rocket",
+          days: [
+            [TODAY, 3],
+            [TODAY - 200, 2],
+          ],
+        },
         { repo: "ada/notes", days: [[TODAY - 1, 1]] },
       ],
       [{ repo: "acme/Rocket", days: [[TODAY - 3, 1]] }],
@@ -138,7 +148,19 @@ describe("a year of a person's days", () => {
 
   test("halves a range GitHub cannot list in one go, and counts nothing twice", async () => {
     const long = (from: string, to: string) => Date.parse(to) - Date.parse(from) > 60 * DAY * 1000;
-    const gh = github([{ repo: "acme/rocket", days: [[TODAY, 1], [TODAY - 50, 2]] }], [], long);
+    const gh = github(
+      [
+        {
+          repo: "acme/rocket",
+          days: [
+            [TODAY, 1],
+            [TODAY - 50, 2],
+          ],
+        },
+      ],
+      [],
+      long,
+    );
     const days = await personDaysOf({ db: await testDb(), github: gh.github }, as("cy"), "ada", AT);
     expect(sum(days.made)).toBe(3);
     expect(gh.asked.length).toBeGreaterThan(8);
@@ -218,9 +240,7 @@ describe("a year of a person's days", () => {
     const read = {
       firstDay: 10,
       before: null,
-      repositories: [
-        { owner: "a", name: "b", private: false, made, reviewed: made.map(() => 0) },
-      ],
+      repositories: [{ owner: "a", name: "b", private: false, made, reviewed: made.map(() => 0) }],
     };
     const moved = movedTo(read, 12);
     expect(moved.firstDay).toBe(12);

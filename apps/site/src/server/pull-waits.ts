@@ -51,7 +51,8 @@ const inside = (column: SQL, span: PullSpan): SQL =>
     ? sql`${column} <= ${span.until}`
     : sql`${column} between ${span.since} and ${span.until}`;
 
-const human = (column: string) => sql.raw(`(${column} is not null and ${column} not like '%[bot]')`);
+const human = (column: string) =>
+  sql.raw(`(${column} is not null and ${column} not like '%[bot]')`);
 
 type FirstReview = { folders: string[] | null; wait: number };
 
@@ -180,7 +181,8 @@ export async function pullWaits(
   }
   const folders = new Map<string, number>();
   for (const p of waiting)
-    for (const f of new Set((p.folders ?? []).slice(0, 1))) folders.set(f, (folders.get(f) ?? 0) + 1);
+    for (const f of new Set((p.folders ?? []).slice(0, 1)))
+      folders.set(f, (folders.get(f) ?? 0) + 1);
   const most = [...folders.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
   return {
     span,
@@ -208,15 +210,13 @@ export async function pullWaits(
       past: usual,
       total: waiting.length,
       folder: most && most[1] > 1 ? most[0] : null,
-      longest: waiting.slice(0, LATE_SHOWN).map(
-        (p): LatePull => ({
-          number: p.number,
-          title: p.title,
-          author: p.author,
-          createdAt: p.created_at,
-          folders: p.folders ?? [],
-        }),
-      ),
+      longest: waiting.slice(0, LATE_SHOWN).map((p): LatePull => ({
+        number: p.number,
+        title: p.title,
+        author: p.author,
+        createdAt: p.created_at,
+        folders: p.folders ?? [],
+      })),
     },
   };
 }
