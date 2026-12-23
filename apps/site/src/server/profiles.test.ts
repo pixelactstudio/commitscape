@@ -596,6 +596,35 @@ test("a 502 from GitHub's search is asked once more, and when it lasts the Profi
   expect(degraded.totals.commits).toBe(9);
 });
 
+test("a Profile kept before merged branches were left out is shown when GitHub fails while it is read again", async () => {
+  const gh = fakeGitHub();
+  const db = await testDb();
+  const deps = { db, github: { api: "http://github.test", token: "site", fetcher: gh.fetcher } };
+  const first = await readProfile(deps, member, "alice", true);
+  const [row] = await db.select().from(schema.profiles);
+  const older = JSON.parse(row?.data ?? "{}") as { read: Record<string, unknown> };
+  Reflect.deleteProperty(older.read, "branches");
+  await db
+    .update(schema.profiles)
+    .set({ data: JSON.stringify(older), fetchedAt: now() - PROFILE_FOR - 1 });
+  await db.delete(schema.githubCache);
+  const down = {
+    db,
+    github: {
+      api: "http://github.test",
+      token: "site",
+      fetcher: (async () => new Response("", { status: 502 })) as unknown as typeof fetch,
+    },
+  };
+  const shown = await readProfile(down, member, "alice", true);
+  expect(shown.totals.commits).toBe(first.totals.commits);
+  expect(shown.prs).toHaveLength(4);
+  await db
+    .update(schema.profiles)
+    .set({ data: JSON.stringify({ ...older, read: { ...older.read, complete: false } }) });
+  await expect(readProfile(down, member, "alice", true)).rejects.toMatchObject({ status: 502 });
+});
+
 test("a read from a date asks only for the pull requests opened from it and keeps that it stopped there; a full read then reads them all", async () => {
   const gh = fakeGitHub();
   const db = await testDb();

@@ -1006,13 +1006,14 @@ export async function readProfile(
   return viewer.plain ? open : withPrivateWork(deps.db, open, viewer.sees);
 }
 
-/** Whether a Profile holds the pull requests a read asks for: all of them, or those from `since` on. */
+/** Whether a Profile holds the pull requests a read asks for, counted as they are now: all of them, or those from `since` on. */
 export function holds(p: Profile, since?: number): boolean {
-  return (
-    p.read.complete &&
-    p.read.branches === true &&
-    (p.read.since === undefined || (since ?? 0) >= p.read.since)
-  );
+  return p.read.branches === true && keeps(p, since);
+}
+
+/** Whether a Profile holds the pull requests a read asks for, however they were counted when it was read. */
+export function keeps(p: Profile, since?: number): boolean {
+  return p.read.complete && (p.read.since === undefined || (since ?? 0) >= p.read.since);
 }
 
 async function readOne(
@@ -1137,7 +1138,7 @@ async function readOne(
       return profile;
     });
   } catch (e) {
-    if (keptProfile && (!full || holds(keptProfile, since))) return keptProfile;
+    if (keptProfile && (!full || keeps(keptProfile, since))) return keptProfile;
     throw e;
   }
 }
