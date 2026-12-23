@@ -129,7 +129,7 @@ export function SettingsLine({
     <div className="flex min-h-13 items-center gap-4 border-t border-line-subtle py-3 max-sm:gap-3">
       {icon && <span className="flex shrink-0 text-tertiary">{icon}</span>}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="type-body-14 text-primary max-sm:type-body-16">{title}</span>
+        <span className="type-body-14 text-primary">{title}</span>
         {note && <span className="type-small-13 text-secondary">{note}</span>}
       </div>
       {saved && (
@@ -330,7 +330,7 @@ export function SettingsPrivacy({
           <h2 id="privacy-title" className="type-title-28 text-balance text-primary">
             What others see of you
           </h2>
-          <p className="type-body-14 text-secondary max-sm:type-body-16">
+          <p className="type-body-14 text-secondary">
             Your profile and your Cards follow this at once.
           </p>
         </div>

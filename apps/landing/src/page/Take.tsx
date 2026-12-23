@@ -26,7 +26,7 @@ function Way({
     <div className="flex min-w-0 flex-col gap-5 max-sm:gap-3.5">
       <div className="flex flex-col gap-1">
         <h3 className="type-heading-20 text-primary">{title}</h3>
-        <p className="type-body-14 text-secondary max-sm:type-body-16">{words}</p>
+        <p className="type-body-14 text-secondary">{words}</p>
       </div>
       {children}
       <a
@@ -47,7 +47,7 @@ function Terminal() {
   return (
     <div
       data-astryx-theme="commitscape"
-      className="flex flex-1 flex-col gap-1.5 rounded-xl border border-line-strong bg-surface-canvas px-6 pt-5 pb-6 type-code-12 max-sm:px-4 max-sm:type-code-14 [color-scheme:dark]"
+      className="flex flex-1 flex-col gap-1.5 rounded-xl border border-line-strong bg-surface-canvas px-6 pt-5 pb-6 type-code-12 max-sm:px-4 [color-scheme:dark]"
     >
       {line("$ npx commitscape", "text-primary")}
       {line("")}
@@ -67,9 +67,7 @@ function Who({ name, knows }: { name: string; knows: string }) {
   return (
     <span className="flex items-center gap-2">
       <Avatar login={null} name={name} size={20} />
-      <span className="type-body-14-medium whitespace-nowrap text-primary max-sm:type-body-16-medium">
-        {name}
-      </span>
+      <span className="type-body-14-medium whitespace-nowrap text-primary">{name}</span>
       <span className="min-w-0 truncate type-small-13 text-secondary">{knows}</span>
     </span>
   );
@@ -79,9 +77,7 @@ function Said({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex gap-4 border-t border-line-subtle px-6 py-3 max-sm:flex-col max-sm:gap-1 max-sm:px-4">
       <dt className="w-35 shrink-0 type-body-14 text-secondary">{title}</dt>
-      <dd className="flex min-w-0 flex-1 flex-col gap-1.5 type-body-14 text-primary max-sm:type-body-16">
-        {children}
-      </dd>
+      <dd className="flex min-w-0 flex-1 flex-col gap-1.5 type-body-14 text-primary">{children}</dd>
     </div>
   );
 }

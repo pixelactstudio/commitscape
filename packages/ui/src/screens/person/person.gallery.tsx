@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { HomeLine, Users01 } from "@untitledui/icons";
 import type { Gallery } from "../../../gallery/story";
 import {
   CROWD_LIVES,
@@ -8,7 +9,9 @@ import {
   PERSON_MERGED,
   PERSON_NEW,
 } from "../../../gallery/atlas/crowd";
+import { TOTAL } from "../../../gallery/atlas";
 import { END } from "../../../gallery/atlas/random";
+import { Frame, PageBar, type FrameNav } from "../../ds";
 import { PeopleSkeleton } from "../People";
 import { PersonView, type PersonViewProps } from "./PersonView";
 
@@ -52,6 +55,25 @@ function One(props: Partial<PersonViewProps>) {
   );
 }
 
+const nav: FrameNav = {
+  home: "#",
+  onSearch: () => {},
+  top: [{ id: "home", label: "Home", icon: HomeLine, href: "#" }],
+  groups: [{ items: [{ id: "people", label: "People", icon: Users01, href: "#", current: true }] }],
+  switcher: {
+    kind: "repository",
+    owner: "northwind",
+    name: "atlas",
+    weeks: TOTAL.slice(-52),
+    choices: [],
+  },
+  account: { name: "Maya Chen", login: null, items: [] },
+  place: "northwind/atlas",
+  page: "Jordan Ellis",
+  homeEntry: { href: "#", waiting: 6 },
+  others: [],
+};
+
 const nothing = (
   <One parts={PERSON_NEW} login={null} merged={null} reviews={null} readerLogin={null} />
 );
@@ -61,7 +83,16 @@ export default {
   stories: [
     { name: "Jordan", width: 1198, node: <One /> },
     { name: "Tablet", width: 820, node: <One /> },
-    { name: "Phone", width: 390, node: <One /> },
+    {
+      name: "Phone",
+      width: 390,
+      node: (
+        <Frame nav={nav}>
+          <PageBar title="Jordan Ellis" crumb={{ page: "People", href: "#" }} />
+          <One />
+        </Frame>
+      ),
+    },
     { name: "You", width: 1198, node: <One you readerId={PERSON_JORDAN.person.id} /> },
     { name: "Gone and new", width: 1198, node: nothing },
     { name: "Gone and new phone", width: 390, node: nothing },

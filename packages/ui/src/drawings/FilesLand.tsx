@@ -23,6 +23,7 @@ export type LandName = {
   quiet?: boolean;
   detailTone?: string;
   first?: boolean;
+  must?: boolean;
 };
 
 export type FilesLandProps = {
@@ -221,6 +222,7 @@ export function FilesLand(props: FilesLandProps) {
           width: bare + (n.detail ? n.detail.length * size + 6 : 0),
           brief: n.detail && (!n.detailTone || n.first) ? bare : undefined,
           first: n.first,
+          must: n.must,
         },
       ];
     });
@@ -324,8 +326,8 @@ export function FilesLand(props: FilesLandProps) {
                 nameSize === "small"
                   ? "type-label-12-medium"
                   : ink
-                    ? "type-body-14-medium"
-                    : "type-body-14"
+                    ? "type-body-14-medium max-sm:type-small-13-medium"
+                    : "type-body-14 max-sm:type-small-13"
               }
               fill={token(ink ? "text-primary" : "text-secondary")}
             >

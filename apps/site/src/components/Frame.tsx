@@ -33,6 +33,7 @@ import { Search } from "#/components/Search";
 import { signIn, signOut } from "#/lib/auth-client";
 import { usePin } from "#/lib/pins";
 import { dashboardQuery, myOrgsQuery } from "#/lib/queries";
+import { useWaiting } from "#/lib/waiting";
 
 declare module "@tanstack/react-router" {
   interface StaticDataRouteOption {
@@ -137,6 +138,7 @@ function useParts(onSearch: (() => void) | undefined): SiteParts {
   const pin = usePin();
   const login = user?.login ?? null;
   const me = login ? `/u/${login}` : null;
+  const waiting = useWaiting(login);
   const on = (href: string, exact = true) =>
     exact ? path === href : path === href || path.startsWith(`${href}/`);
 
@@ -247,6 +249,7 @@ function useParts(onSearch: (() => void) | undefined): SiteParts {
             icon: HomeLine,
             href: "/dashboard",
             current: on("/dashboard"),
+            count: waiting || null,
           },
           {
             id: "repositories",
@@ -265,7 +268,7 @@ function useParts(onSearch: (() => void) | undefined): SiteParts {
           whatIsThis: settings?.PUBLIC_LANDING_URL ?? "/",
           onSignIn: () => void signIn(path),
         },
-    homeEntry: user ? { href: "/dashboard", current: on("/dashboard") } : null,
+    homeEntry: user ? { href: "/dashboard", current: on("/dashboard"), waiting } : null,
     others,
     choices,
     add,

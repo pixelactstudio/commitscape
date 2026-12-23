@@ -220,8 +220,8 @@ export function CommitsDrawing({
           {...drawn}
           rows={six}
           label={`${title}. Commits a ${unit} in the busiest folders.`}
-          amp={64}
-          rowMin={26}
+          amp={104}
+          rowMin={34}
           labelWidth={64}
           valueWidth={36}
           width={358}
@@ -236,6 +236,7 @@ export function CommitsDrawing({
             size="lg"
             trailing={ChevronRight}
             onClick={() => onExpand(!expanded)}
+            className="text-primary"
           >
             {expanded ? "Six busiest" : `All ${word(rows.length)}`}
           </Button>

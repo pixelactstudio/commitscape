@@ -898,14 +898,14 @@ function Several(props: CompareViewProps) {
             </>
           )}
           {data.alone.length > 0 && (
-            <p className="type-small-13 text-tertiary max-sm:type-body-14">
+            <p className="type-small-13 text-tertiary">
               Only {base.name}’s are read so far: {data.alone.join(", ")}.
             </p>
           )}
           {data.outside.length > 0 && (
             <ul className="flex flex-col gap-1">
               {data.outside.map((o) => (
-                <li key={o.name} className="type-small-13 text-tertiary max-sm:type-body-14">
+                <li key={o.name} className="type-small-13 text-tertiary">
                   {o.name}, not measured from {base.name}: {o.words}
                 </li>
               ))}

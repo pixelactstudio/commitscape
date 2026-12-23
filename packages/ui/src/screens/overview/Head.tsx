@@ -77,7 +77,7 @@ export function Head({
             title={repo.name}
             className={cx(
               "min-w-0 text-primary",
-              long ? "type-title-28 break-words" : "truncate type-title-36 max-sm:type-title-28",
+              long ? "type-title-28 break-words" : "truncate type-title-36",
             )}
           >
             {repo.name}
@@ -90,7 +90,7 @@ export function Head({
         </div>
         <p
           className={cx(
-            "max-w-180 text-pretty type-body-14 max-sm:type-body-16",
+            "max-w-180 text-pretty type-body-14",
             repo.about ? "text-secondary" : "text-tertiary",
           )}
         >

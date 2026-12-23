@@ -10,7 +10,7 @@ export type PressableProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 /** An anchor that uses the page's router for the Site's own addresses. */
-function A({
+export function A({
   href,
   ...rest
 }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; ref?: Ref<HTMLAnchorElement> }) {

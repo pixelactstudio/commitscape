@@ -577,6 +577,7 @@ export function commitBar({ route, go, link }: BarProps): OwnBar | null {
         backOnly
       />
     ),
+    page: `Commit ${sha.slice(0, 7)}`,
   };
 }
 

@@ -665,7 +665,7 @@ export function FilesView(p: FilesViewProps) {
       {p.found && !p.instead && (
         <p
           role="status"
-          className="px-6 py-3 type-small-13 text-secondary @max-2xl:px-4 @max-2xl:type-body-14"
+          className="px-6 py-3 type-small-13 text-secondary @max-2xl:px-4 sm:@max-2xl:type-body-14"
         >
           {p.found.words}
         </p>

@@ -133,7 +133,7 @@ export function ReleasesView({
         <div className="flex items-start gap-6">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <h2 className="type-title-28 text-balance text-primary">{headline}</h2>
-            <p className="type-body-14 text-secondary max-sm:type-body-16">{note}</p>
+            <p className="type-body-14 text-secondary">{note}</p>
           </div>
           {copy && <div className="max-sm:hidden">{copy}</div>}
         </div>

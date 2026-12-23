@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Printer } from "@untitledui/icons";
-import { PRODUCT } from "@commitscape/data";
+import { Printer, SwitchHorizontal01 } from "@untitledui/icons";
+import { MAX_COMPARED, PRODUCT } from "@commitscape/data";
 import { OrgLoading, OrgView, orgOfProjects, type OrgProject } from "@commitscape/ui";
 import { Button, PageFailed, useNotify } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
@@ -46,12 +46,30 @@ function OrgPage() {
       () => notify({ text: "Question copied" }),
       () => notify({ kind: "failed", text: "Could not copy" }),
     );
+  const { data } = useQuery(projectsQuery(owner));
+  const compared =
+    data?.state === "ok"
+      ? data.projects
+          .filter((p) => p.readAt !== null && !p.archived)
+          .sort((a, b) => (b.commits ?? 0) - (a.commits ?? 0))
+          .slice(0, MAX_COMPARED)
+          .map((p) => `${p.owner}/${p.name}`)
+      : [];
   return (
     <YouSpace
       title={owner}
       organisation={owner}
       actions={
         <>
+          {compared.length > 1 && (
+            <Button
+              variant="tertiary"
+              icon={SwitchHorizontal01}
+              href={`/compare?repos=${compared.join(",")}`}
+            >
+              Compare
+            </Button>
+          )}
           <ShareCopy ask={{ kind: "org", owner }} label="Copy link" />
           <span className="max-sm:hidden">
             <Button icon={Printer} onClick={() => window.print()}>

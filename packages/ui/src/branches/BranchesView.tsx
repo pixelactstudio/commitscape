@@ -196,7 +196,7 @@ export function BranchesView({
       <header className="flex items-end gap-6 px-6 pt-7 pb-5 max-sm:px-4 max-sm:pt-5">
         <div className="flex min-w-0 flex-1 flex-col gap-1 max-sm:gap-1.5">
           <h2 className="type-title-28 text-primary">{headline(data)}</h2>
-          <p className="type-body-14 text-secondary max-sm:type-body-16">{note(data)}</p>
+          <p className="type-body-14 text-secondary">{note(data)}</p>
         </div>
         {mine && <Key className="max-sm:hidden" />}
       </header>
@@ -629,7 +629,7 @@ function MergedLine({
   github: string;
 }) {
   return (
-    <li className="flex min-h-11 items-center gap-2.5 border-b border-line-subtle">
+    <li data-row="" className="flex min-h-11 items-center gap-2.5 border-b border-line-subtle">
       <Avatar login={b.login} name={b.author} size={20} />
       <a
         href={treeOf(github, b.name)}
