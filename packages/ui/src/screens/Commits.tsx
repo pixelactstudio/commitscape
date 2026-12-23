@@ -1,1084 +1,582 @@
-import { EntityLink } from "../kit/link";
-import * as to from "../to";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { ChevronDown, ChevronUp } from "@untitledui/icons";
 import {
-  ArrowDown,
-  CalendarDays,
-  Clock,
-  GitMerge,
-  Shapes,
-  Tag as TagIcon,
-  Users,
-  X,
-  SearchX,
-  GitCommitHorizontal,
-} from "lucide-react";
-import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
-import {
-  pullOf,
-  releasePage,
-  TOP_MAX,
   UNKNOWN_PERSON,
-  type Activity,
   type CommitPage,
-  type CommitQuery,
   type CommitRow,
-  type HostedReleases,
+  type Days,
+  type Folders,
+  type Meta,
+  type Outline,
   type People,
-  type PersonRef,
 } from "@commitscape/data";
-import { useLazyData, useSource } from "../data";
-import { useGitOptional } from "../git/source";
-import { compact, grouped, many, WINDOW_WORDS, within } from "../format";
-import { focusOf, NO_DRILL, type Route } from "../route";
-import { Avatar, Badge, cx, Swatch } from "../sheet/atoms";
-import { Button, MoreLink, Segmented } from "../sheet/controls";
-import { FilterField, FilterSelect } from "../sheet/filters";
-import { RuleH } from "../sheet/layout";
-import { SectionState, Skel } from "../sheet/states";
-import { fill, STEP } from "../sheet/tones";
+import { CommitsView, type ListCommit, type ListDay } from "../commits/CommitsView";
+import { CommitView } from "../commits/CommitView";
+import { CopySha, Peek, type CommitFact } from "../commits/Peek";
 import {
-  clock,
-  DAY,
-  DAY_SHOWN,
-  daysOf,
-  dayWords,
-  kindOf,
+  commitQueryOf,
+  dayGroups,
+  dayRelease,
+  dayTitle,
+  filteredOf,
+  inWords,
+  kindLine,
+  kindWord,
   landedDay,
-  shortDay,
-  stripOf,
-  type DayGroup,
-  type StreamItem,
-  type Tag,
-} from "../commits/stream";
-import { ReleasedIn } from "../pulls/ReleasedIn";
-import { UNRELEASED } from "../releases/picker";
+  listSub,
+  listTitle,
+  stableTags,
+  titleOf,
+  toldByMessage,
+} from "../commits/model";
+import { commitListOptions, commitRowOptions, windowCountOptions } from "../commits/queries";
+import { clock, DAY } from "../commits/stream";
+import { useCommit, useReleases } from "../commits/useCommit";
+import { dataQuery, useLazyData, useSource } from "../data";
+import { Filter, FilterMenu, IconButton, SkeletonRow } from "../ds";
+import { day, grouped, many, short } from "../format";
+import { useShortcuts } from "../keys";
+import { useTo } from "../kit/link";
+import { NO_DRILL, type Go, type Route } from "../route";
+import * as to from "../to";
+import { WEEKDAY_NAMES } from "../words";
 import type { ScreenProps } from "./props";
 
-const SPANS: Record<string, number> = { "30d": 30 * DAY, "90d": 90 * DAY, "1y": 365 * DAY };
-const PAGE = 100;
+const SPINE_DAYS = 364;
 
-function rangeOf(params: ScreenProps["params"], anchor: number): { from?: number; to?: number } {
-  if (params.from !== undefined || params.to !== undefined)
-    return {
-      from: params.from === undefined ? undefined : Number(params.from),
-      to: params.to === undefined ? undefined : Number(params.to),
-    };
-  const span = SPANS[String(params.window)];
-  return span === undefined ? {} : { from: anchor - span, to: anchor };
+/** The Commits screen: the list by day, or one commit's page when the address names one. */
+export function Commits({ meta, route, go }: ScreenProps) {
+  return route.sha ? (
+    <OneCommit key={route.sha} sha={route.sha} meta={meta} route={route} go={go} />
+  ) : (
+    <CommitList meta={meta} route={route} go={go} />
+  );
 }
 
-/** The Commit List: the Window's commits by Kind in one strip, then every commit as a stream on a spine, a day at a time, the releases cutting it where they shipped; found by words, Kind, Scope and person, and by whatever a chart was clicked for. */
-export function Commits({ meta, route, params, go }: ScreenProps) {
+function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "go">) {
   const source = useSource();
-  const git = useGitOptional();
-  const range = rangeOf(params, meta.anchor);
-  const asked = route.q?.trim() ?? "";
-  const who = route.who ?? route.person;
-  const query: CommitQuery = {
-    q: asked || undefined,
-    person: who,
-    kind: route.kind === undefined ? undefined : Number(route.kind),
-    scope: route.scope,
-    from: range.from,
-    to: range.to,
-    since: route.since,
-    until: route.until,
-    weekday: route.weekday,
-    hour: route.hour,
-    merges: route.merges === "out" ? 0 : undefined,
-    mainline: route.branches === "all" ? undefined : 1,
-    under: route.under ?? focusOf(route).folder,
-    limit: PAGE,
-  };
-  const release = route.tag ? { tag: route.tag, base: route.base } : null;
-  const pages = useInfiniteQuery({
-    queryKey: ["commits", source.id, release ?? query],
-    queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
-      release ? releasePage(source, release, pageParam) : source.commits(query, pageParam),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last: CommitPage) => last.next ?? undefined,
+  const link = useTo();
+  const window = route.window ?? meta.window;
+  const list = useInfiniteQuery({
+    ...commitListOptions(source, route),
     placeholderData: keepPreviousData,
-    staleTime: Infinity,
-    retry: false,
   });
-  const windowed: CommitQuery = { from: range.from, to: range.to, limit: 1 };
-  const onMain = useQuery({
-    queryKey: ["commits", source.id, { ...windowed, mainline: 1 }],
-    queryFn: () => source.commits({ ...windowed, mainline: 1 }),
-    staleTime: Infinity,
-    retry: false,
-  });
-  const offMain = useQuery({
-    queryKey: ["commits", source.id, { ...windowed, mainline: 0 }],
-    queryFn: () => source.commits({ ...windowed, mainline: 0 }),
-    staleTime: Infinity,
-    retry: false,
-  });
-  const activity = useLazyData<Activity>("/api/activity", params);
-  const releases = useLazyData<HostedReleases>("/api/releases", { top: TOP_MAX });
-  const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
-  const rows = useMemo(() => pages.data?.pages.flatMap((p) => p.rows) ?? [], [pages.data]);
-  const first = pages.data?.pages[0];
-  const people: Record<string, PersonRef> = useMemo(
-    () => Object.assign({}, ...(pages.data?.pages.map((p) => p.people) ?? [])),
-    [pages.data],
+  const outline = useQuery(dataQuery<Outline>(source, "/api/outline", {}));
+  const days = useQuery(dataQuery<Days>(source, "/api/days", { window: "all" }));
+  const count = useQuery(windowCountOptions(source, window, meta));
+  const releases = useReleases();
+  const people = useLazyData<People>("/api/people", { window: "all" });
+  const folders = useLazyData<Folders>(source.folders ? "/api/folders" : null, { window: "all" });
+
+  const first = list.data?.pages[0];
+  const rows = list.data?.pages.flatMap((p) => p.rows) ?? [];
+  const names = Object.assign({}, ...(list.data?.pages.map((p) => p.people) ?? [])) as CommitPage["people"];
+  const filtered = filteredOf(route);
+  const tags = stableTags(releases);
+  const all = days.data?.data ?? null;
+  const today = Math.max(
+    Math.floor(meta.anchor / DAY),
+    rows[0] && !filtered ? landedDay(rows[0]) : 0,
   );
-  const { hasNextPage, isFetchingNextPage, fetchNextPage, isPlaceholderData } = pages;
-  const top = route.until === undefined && route.to === undefined && params.to === undefined;
-  const tags: Tag[] = useMemo(
-    () =>
-      (releases.data?.tags ?? [])
-        .filter((t) => t.version && t.mainline !== false)
-        .map((t) => ({
-          name: t.name,
-          time: t.time,
-          step: t.step,
-          channel: t.channel,
-          commits: t.commits,
-          people: t.people,
-        })),
-    [releases.data],
-  );
-  const days = useMemo(
-    () => daysOf(rows, tags, { top, more: !!hasNextPage }),
-    [rows, tags, top, hasNextPage],
-  );
-  const onPerson = useCallback((id: number) => go({ screen: "people", id, tab: undefined }), [go]);
-  const onPull = useCallback(
-    (pr: number) => go({ screen: "pulls", pr, id: undefined, ...NO_DRILL, q: undefined }),
-    [go],
-  );
-  const onTag = useCallback(
-    (tag: string) => go({ screen: "releases", tag, base: undefined, ...NO_DRILL, q: undefined }),
-    [go],
-  );
-  const filtered =
-    asked !== "" ||
-    who !== undefined ||
-    route.kind !== undefined ||
-    route.scope !== undefined ||
-    route.since !== undefined ||
-    route.until !== undefined ||
-    route.weekday !== undefined ||
-    route.hour !== undefined ||
-    !!route.under ||
-    !!route.tag;
-  const clear = () =>
-    go({ ...NO_DRILL, person: undefined, q: undefined, tag: undefined, base: undefined }, true);
+  const commitsOn = (d: number) => all?.commits[d - all.first_day] ?? 0;
+
+  const item = (r: CommitRow): ListCommit => {
+    const { title, pull } = titleOf(r.subject);
+    const person = names[String(r.personId)];
+    return {
+      sha: r.sha,
+      href: link.href(to.commit(r.sha)) ?? "#",
+      title,
+      pull,
+      person: {
+        name: person && person.id !== UNKNOWN_PERSON ? person.name : "Someone unknown",
+        login: person?.login ?? null,
+      },
+      kind: kindLine(first?.kinds[r.kind], r.scope),
+      added: r.added,
+      removed: r.removed,
+      time: clock(r.landed, r.offset),
+    };
+  };
+
+  const groups = dayGroups(rows);
+  const shown: ListDay[] | null = first
+    ? groups.map((g, i) => {
+        const cut = !!list.hasNextPage && i === groups.length - 1;
+        const release = dayRelease(g.rows, tags);
+        return {
+          day: g.day,
+          title: dayTitle(g.day, today),
+          count: cut && !filtered ? Math.max(g.rows.length, commitsOn(g.day)) : g.rows.length,
+          release: release && {
+            ...release,
+            href: release.tag ? link.href(to.release(release.tag)) : undefined,
+          },
+          hours: cut ? null : g.rows.map((r) => ((((r.at + r.offset * 60) % DAY) + DAY) % DAY) / 3600),
+          rows: g.rows.map(item),
+          cut,
+        };
+      })
+    : null;
+
+  const spine = (() => {
+    if (!all || all.commits.length === 0) return null;
+    const last = all.first_day + all.commits.length - 1;
+    const newest = Math.max(last, today);
+    const end = route.until !== undefined && route.until <= newest - SPINE_DAYS ? route.until : newest;
+    const from = end - SPINE_DAYS + 1;
+    return {
+      first: from,
+      days: Array.from({ length: SPINE_DAYS }, (_, i) => all.commits[from + i - all.first_day] ?? 0),
+    };
+  })();
+
   const total = first?.total ?? rows.length;
-  const today = Math.floor(meta.anchor / DAY);
-  const unreleased = releases.data?.unreleased;
-  const solo = (activity.data?.people.length ?? 2) <= 1;
-  return (
-    <div className="flex w-full flex-col">
-      <KindsSection
-        route={route}
-        go={go}
-        onMain={onMain.data?.total ?? null}
-        offMain={offMain.data?.total ?? null}
-        activity={activity.data}
-        names={first?.kinds ?? []}
-        error={activity.error}
-        span={within(
-          params.from !== undefined || params.to !== undefined
-            ? "range"
-            : String(params.window ?? "all"),
-        )}
-      />
-      <RuleH />
-      <section
-        aria-label="Commit List"
-        className="flex w-full flex-col gap-3 px-4 pt-5 pb-8 sm:px-sheet-pad"
-      >
-        {route.tag && (
-          <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              trailing={X}
-              onClick={() => go({ tag: undefined, base: undefined }, true)}
-            >
-              {`Released in ${route.tag}${route.base ? ` since ${route.base}` : ""}`}
-            </Button>
-            {first && (
-              <span className="t-small text-ink-3">
-                {many(first.total ?? 0, "commit", "commits")}, Merge Commits left out
-              </span>
-            )}
-          </div>
-        )}
-        <Toolbar
-          route={route}
-          go={go}
-          params={params}
-          kinds={first?.kinds ?? []}
-          solo={solo}
-          people={people}
-        />
-        {pages.error && !pages.data ? (
-          <SectionState
-            kind="error"
-            title="The commits could not be read"
-            text={pages.error.message}
-            minHeight={320}
-          />
-        ) : !first ? (
-          <StreamSkeleton />
-        ) : rows.length === 0 ? (
-          filtered ? (
-            <NoMatch
-              query={query}
-              route={route}
-              people={people}
-              kinds={first.kinds}
-              all={onMain.data?.total ?? first.all}
-              onClear={clear}
-              go={go}
-            />
-          ) : (
-            <SectionState
-              icon={GitCommitHorizontal}
-              title="No commits in this Window"
-              text={`Nothing landed on ${route.branches === "all" ? "any branch" : "the default branch"} in ${WINDOW_WORDS[String(params.window)] ?? "the dates chosen"}.`}
-              action={
-                params.window !== "all"
-                  ? {
-                      label: "Show all time",
-                      onClick: () => go({ window: "all", from: undefined, to: undefined }),
-                    }
-                  : undefined
-              }
-              minHeight={320}
-            />
-          )
-        ) : (
-          <div
-            className={cx(
-              "flex flex-col gap-5 transition-opacity",
-              isPlaceholderData && "opacity-60",
-            )}
-            aria-busy={pages.isFetching || undefined}
-          >
-            {top &&
-              unreleased &&
-              unreleased.commits > 0 &&
-              !filtered &&
-              route.branches !== "all" && (
-                <ReleaseMarker
-                  name="Unreleased work"
-                  what={`${many(unreleased.commits, "commit", "commits")} from ${many(unreleased.people, "person", "people")} wait for the next release`}
-                  more="See what waits"
-                  onOpen={() => onTag(UNRELEASED)}
-                />
-              )}
-            {days.map((g, i) => (
-              <Day
-                key={`${g.day}:${i}`}
-                group={g}
-                today={today}
-                link={first.link}
-                people={people}
-                kinds={first.kinds}
-                solo={solo}
-                full={
-                  opened.has(g.day) || (route.since !== undefined && route.since === route.until)
-                }
-                onFull={() => setOpened((s) => new Set(s).add(g.day))}
-                loading={i === days.length - 1 && isFetchingNextPage}
-                onPerson={onPerson}
-                onPull={git ? onPull : undefined}
-                onTag={onTag}
-              />
-            ))}
-          </div>
-        )}
-        {first && rows.length > 0 && (
-          <>
-            <RuleH className="mt-2" />
-            <div className="flex min-h-[26px] flex-wrap items-center justify-between gap-3 px-2">
-              <span role="status" className="t-small text-ink-3 tabular-nums">
-                {hasNextPage
-                  ? `${grouped(rows.length)} of ${many(total, "commit", "commits")}, newest first`
-                  : rows.length === 1
-                    ? "The only commit"
-                    : `All ${many(rows.length, "commit", "commits")}, newest first`}
-                {route.merges === "out" ? ", merges hidden" : ""}
-              </span>
-              {hasNextPage && (
-                <Button
-                  size="sm"
-                  icon={ArrowDown}
-                  onClick={() => void fetchNextPage()}
-                  disabled={isFetchingNextPage}
-                >
-                  {isFetchingNextPage ? "Reading…" : "Older commits"}
-                </Button>
-              )}
-            </div>
-          </>
-        )}
-      </section>
-    </div>
-  );
-}
+  const outlined = outline.data?.data ?? null;
+  const title = outlined
+    ? listTitle(outlined.commits, outlined.people)
+    : first
+      ? many(first.all, "commit", "commits")
+      : null;
+  const waiting = releases ? (releases.unreleased?.commits ?? 0) : null;
+  const sub = !first
+    ? null
+    : filtered
+      ? `${grouped(total)} ${total === 1 ? "matches" : "match"}.`
+      : releases || count.data
+        ? listSub({
+            window,
+            inWindow: count.data?.total ?? null,
+            waiting,
+            today: commitsOn(today),
+            released: releases ? tags.length > 0 : true,
+          })
+        : null;
 
-function KindsSection({
-  route,
-  go,
-  onMain,
-  offMain,
-  activity,
-  names,
-  error,
-  span,
-}: {
-  route: Route;
-  go: ScreenProps["go"];
-  onMain: number | null;
-  offMain: number | null;
-  activity: Activity | null;
-  names: readonly string[];
-  error: string | null;
-  span: string;
-}) {
-  const strip = activity && names.length > 0 ? stripOf(activity.kinds, names) : null;
-  const sum = strip?.reduce((s, k) => s + k.commits, 0) ?? 0;
-  const chosen = route.kind === undefined ? null : Number(route.kind);
-  const pick = (index: number) => go({ kind: chosen === index ? undefined : String(index) }, true);
-  return (
-    <section
-      aria-label="The Window's commits"
-      className="flex w-full flex-col gap-5 px-4 pt-8 pb-6 sm:px-sheet-pad"
-    >
-      <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-4 gap-y-3">
-        {onMain === null ? (
-          <Skel w={360} h={24} />
-        ) : (
-          <p className="m-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="t-figure-l text-ink tabular-nums">{grouped(onMain)}</span>
-            <span className="t-body text-ink-2">
-              {onMain === 1 ? "commit" : "commits"} on the Mainline {span}
-            </span>
-            {offMain !== null && offMain > 0 && (
-              <span className="t-body text-ink-3">and {grouped(offMain)} on other branches</span>
-            )}
-          </p>
-        )}
-        <Segmented
-          label="Which commits"
-          value={route.branches === "all" ? "all" : "main"}
-          options={[
-            { value: "main", label: "Main only" },
-            { value: "all", label: "Every branch" },
-          ]}
-          onChange={(v) => go({ branches: v === "all" ? "all" : undefined }, true)}
-        />
-      </div>
-      <div className="flex flex-col gap-3">
-        {error ? (
-          <p className="m-0 t-small text-ink-3">
-            The Kinds of the Window’s commits could not be read.
-          </p>
-        ) : !strip ? (
-          <div aria-hidden className="flex flex-col gap-3">
-            <div className="flex flex-col gap-2">
-              <Skel h={8} />
-              <Skel w={420} h={16} className="max-w-full" />
-            </div>
-            <Skel w={480} h={16} className="max-w-full" />
-          </div>
-        ) : strip.length === 0 ? (
-          <p className="m-0 t-small text-ink-3">No commits in the Window to tell apart by Kind.</p>
-        ) : (
-          <>
-            <div
-              role="group"
-              aria-label="Commits by Kind; choose one to list only those"
-              className="hidden w-full gap-[3px] md:flex"
-            >
-              {strip.map((k) => {
-                const { label, tone } = kindOf(k.kind);
-                const on = chosen === k.index;
-                return (
-                  <button
-                    key={k.kind}
-                    type="button"
-                    aria-pressed={on}
-                    title={`${grouped(k.commits)} ${label.toLowerCase()} commits, ${Math.round((k.commits * 100) / Math.max(1, sum))}%`}
-                    onClick={() => pick(k.index)}
-                    className={cx(
-                      "plain-button group flex flex-col gap-2 pe-2 text-start",
-                      chosen !== null && !on && "opacity-45",
-                    )}
-                    style={{ flex: `${k.commits} 1 0`, minWidth: "max-content" }}
-                  >
-                    <span
-                      className="block h-2 w-full rounded-[2px] transition-opacity group-hover:opacity-80"
-                      style={{ background: fill(tone) }}
-                    />
-                    <span className="flex items-baseline gap-1.5 whitespace-nowrap">
-                      <span className="t-small-m text-ink">{label}</span>
-                      <span className="t-small text-ink-3 tabular-nums">{grouped(k.commits)}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="flex flex-col gap-3 md:hidden">
-              <span className="flex h-2 w-full gap-[1.5px] overflow-hidden rounded-[2px]">
-                {strip.map((k) => (
-                  <span
-                    key={k.kind}
-                    className="block h-full"
-                    style={{ flex: `${k.commits} 1 0`, background: fill(kindOf(k.kind).tone) }}
-                  />
-                ))}
-              </span>
-              <span className="flex flex-wrap gap-x-3.5 gap-y-1.5">
-                {strip.map((k) => (
-                  <button
-                    key={k.kind}
-                    type="button"
-                    aria-pressed={chosen === k.index}
-                    onClick={() => pick(k.index)}
-                    className="plain-button inline-flex items-center gap-1.5 t-small text-ink-2"
-                  >
-                    <Swatch tone={kindOf(k.kind).tone} />
-                    <span className="font-medium text-ink">{kindOf(k.kind).label}</span>
-                    <span className="text-ink-3 tabular-nums">{grouped(k.commits)}</span>
-                  </button>
-                ))}
-              </span>
-            </div>
-            <p className="m-0 t-small text-ink-3">
-              By Commit Kind, told from each commit’s own words. The same colours mark the list
-              below.
-            </p>
-          </>
-        )}
-      </div>
-    </section>
-  );
-}
+  const clear = () =>
+    go(
+      {
+        ...NO_DRILL,
+        q: undefined,
+        person: undefined,
+        folder: undefined,
+        from: undefined,
+        to: undefined,
+        tag: undefined,
+        base: undefined,
+        peek: undefined,
+      },
+      true,
+    );
+  const onQuery = useCallback((q: string) => go({ q: q.trim() || undefined }, true), [go]);
+  const picked = route.peek === "none" ? null : (route.peek ?? shown?.[0]?.rows[0]?.sha ?? null);
+  const loaded = shown?.flatMap((d) => d.rows.map((r) => r.sha)) ?? [];
+  const at = picked === null ? -1 : loaded.indexOf(picked);
+  const pick = (sha: string | undefined) => sha && go({ peek: sha }, true);
+  const moreRows = list.hasNextPage;
 
-function Toolbar({
-  route,
-  go,
-  params,
-  kinds,
-  solo,
-  people,
-}: {
-  route: Route;
-  go: ScreenProps["go"];
-  params: ScreenProps["params"];
-  kinds: readonly string[];
-  solo: boolean;
-  people: Record<string, PersonRef>;
-}) {
+  const under = route.under;
+  const inner = (folders.data?.folders ?? []).flatMap((f) => [f, ...f.inside]);
   const who = route.who ?? route.person;
-  const everyone = useLazyData<People>("/api/people", params);
-  const activity = useLazyData<Activity>("/api/activity", params);
-  const listed = (everyone.data?.people ?? []).slice(0, 300).map((r) => ({
-    value: String(r.person.id),
-    label: r.person.name,
-    hint: grouped(r.commits),
-    lead: <Avatar login={r.person.login} name={r.person.name} size={16} />,
-  }));
-  const chosen = who === undefined ? undefined : people[String(who)];
-  if (who !== undefined && chosen && !listed.some((p) => p.value === String(who)))
-    listed.unshift({
-      value: String(who),
-      label: chosen.name,
-      hint: "",
-      lead: <Avatar login={chosen.login} name={chosen.name} size={16} />,
-    });
-  const scopes = (activity.data?.scopes ?? []).map((s) => ({
-    value: s.scope,
-    label: s.scope,
-    hint: grouped(s.commits),
-  }));
-  if (route.scope && !scopes.some((s) => s.value === route.scope))
-    scopes.unshift({ value: route.scope, label: route.scope, hint: "" });
-  return (
-    <div role="toolbar" aria-label="Find commits" className="flex flex-wrap items-center gap-2">
-      <FilterField
-        name="commits"
-        label="Find commits by subject, hash, person or #pull request"
-        placeholder="Subject, person or #pull request"
-        value={route.q ?? ""}
-        onChange={(q) => go({ q: q.trim() ? q : undefined }, true)}
+  const filters = first && (
+    <>
+      <FilterMenu
+        name="Person"
+        search="Find a person"
+        value={who === undefined ? null : String(who)}
+        options={[...(people.data?.people ?? [])]
+          .sort((a, b) => b.commits - a.commits)
+          .slice(0, 300)
+          .map((p) => ({
+            value: String(p.person.id),
+            label: p.person.name,
+            hint: short(p.commits),
+            person: p.person,
+          }))}
+        onChange={(v) =>
+          go({ who: v === null ? undefined : Number(v), person: undefined, peek: undefined }, true)
+        }
       />
-      <FilterSelect
-        label="Kind"
-        icon={Shapes}
+      <FilterMenu
+        name="Kind"
         value={route.kind ?? null}
-        options={kinds.map((k, i) => ({
-          value: String(i),
-          label: kindOf(k).label,
-          lead: <Swatch tone={kindOf(k).tone} />,
-        }))}
-        onChange={(v) => go({ kind: v ?? undefined }, true)}
+        options={first.kinds.map((k, i) => ({ value: String(i), label: kindWord(k) }))}
+        onChange={(v) => go({ kind: v ?? undefined, peek: undefined }, true)}
       />
-      {scopes.length > 0 && (
-        <FilterSelect
-          label="Scope"
-          icon={TagIcon}
-          value={route.scope ?? null}
-          options={scopes}
-          search="Find a Scope"
-          onChange={(v) => go({ scope: v ?? undefined }, true)}
+      {source.folders && (
+        <FilterMenu
+          name="Folder"
+          search="Find a folder"
+          value={under ?? null}
+          options={inner.map((f) => ({ value: f.path, label: f.path, hint: short(f.commits) }))}
+          onChange={(v) => go({ under: v ?? undefined, folder: undefined, peek: undefined }, true)}
         />
       )}
-      {!solo && (
-        <FilterSelect
-          label="Author"
-          icon={Users}
-          all="Everyone"
-          value={who === undefined ? null : String(who)}
-          options={listed}
-          search="Find a person"
-          onChange={(v) => go({ who: v === null ? undefined : Number(v), person: undefined }, true)}
+      {(tags.length > 0 || route.tag) && (
+        <FilterMenu
+          name="Release"
+          search="Find a release"
+          value={route.tag ?? null}
+          options={[...tags]
+            .reverse()
+            .slice(0, 200)
+            .map((t) => ({ value: t.name, label: t.name, hint: day(Math.floor(t.time / DAY)) }))}
+          onChange={(v) =>
+            go({ tag: v ?? undefined, base: undefined, peek: undefined }, true)
+          }
         />
       )}
-      <span className="hidden flex-1 sm:block" />
-      <Button
-        size="sm"
-        variant="ghost"
-        icon={GitMerge}
-        onClick={() => go({ merges: route.merges === "out" ? undefined : "out" }, true)}
-        className={route.merges === "out" ? "text-ink-3" : undefined}
-      >
-        {route.merges === "out" ? "Merges hidden" : "Merges shown"}
-      </Button>
-      <JumpToDay until={route.until} onJump={(until) => go({ until, since: undefined }, true)} />
-    </div>
+      <Narrowed route={route} go={go} />
+    </>
   );
-}
 
-function JumpToDay({
-  until,
-  onJump,
-}: {
-  until: number | undefined;
-  onJump: (day: number | undefined) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const value = until === undefined ? "" : new Date(until * DAY * 1000).toISOString().slice(0, 10);
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger className="plain-button press focus-ring inline-flex h-[26px] items-center gap-1 rounded-md px-[9px] t-small-m text-ink-2 hover:bg-hover hover:text-ink">
-        <CalendarDays size={14} strokeWidth={1.75} aria-hidden />
-        Jump to a day
-      </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        sideOffset={6}
-        className="z-50 flex w-[240px] flex-col gap-2 rounded-lg bg-canvas p-3 shadow-overlay outline-none data-closed:hidden"
-      >
-        <label className="flex flex-col gap-1.5 t-small text-ink-2">
-          The list starts at the end of
-          <input
-            type="date"
-            defaultValue={value}
-            onChange={(e) => {
-              const t = Date.parse(`${e.target.value}T00:00:00Z`);
-              if (Number.isFinite(t)) {
-                onJump(Math.floor(t / 1000 / DAY));
-                setOpen(false);
+      <CommitsView
+        title={title}
+        sub={sub}
+        filters={filters}
+        query={route.q ?? ""}
+        onQuery={onQuery}
+        spine={spine}
+        onJump={(d) =>
+          go(
+            { until: d, since: undefined, from: undefined, to: undefined, peek: undefined },
+            true,
+          )
+        }
+        back={
+          route.until !== undefined && route.since === undefined
+            ? {
+                label: "Back to the newest",
+                onBack: () => go({ until: undefined, peek: undefined }, true),
               }
-            }}
-            className="h-8 rounded-md border border-rule-strong bg-canvas px-2 t-body text-ink outline-none focus:border-ink-4"
-          />
-        </label>
-        {until !== undefined && (
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={X}
-            onClick={() => {
-              onJump(undefined);
-              setOpen(false);
-            }}
-          >
-            Back to the newest
-          </Button>
-        )}
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function Day({
-  group,
-  today,
-  link,
-  people,
-  kinds,
-  solo,
-  full,
-  onFull,
-  loading,
-  onPerson,
-  onPull,
-  onTag,
-}: {
-  group: DayGroup;
-  today: number;
-  link: string | null;
-  people: Record<string, PersonRef>;
-  kinds: readonly string[];
-  solo: boolean;
-  full: boolean;
-  onFull: () => void;
-  loading: boolean;
-  onPerson: (id: number) => void;
-  onPull?: (pr: number) => void;
-  onTag: (tag: string) => void;
-}) {
-  const words = dayWords(group.day, today);
-  let shown = 0;
-  const items: StreamItem[] = [];
-  for (const it of group.items) {
-    if (it.type === "row") {
-      if (!full && shown >= DAY_SHOWN) continue;
-      shown++;
-    }
-    items.push(it);
-  }
-  const hidden = group.rows.length - shown;
-  const what = `${group.cut ? `${grouped(group.rows.length)}+` : grouped(group.rows.length)} ${group.rows.length === 1 && !group.cut ? "commit" : "commits"}${solo ? "" : ` from ${many(group.people, "person", "people")}`}`;
-  return (
-    <div role="group" aria-label={`${words.title}, ${words.sub}`} className="flex flex-col gap-1">
-      <div className="flex min-h-9 items-center gap-3 px-2">
-        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-          <h3 className="m-0 t-h2 text-ink">{words.title}</h3>
-          <span className="t-body text-ink-3">{words.sub}</span>
-        </span>
-        <span className="shrink-0 t-small text-ink-3 tabular-nums">{what}</span>
-        <Lines added={group.cut ? null : group.added} removed={group.cut ? null : group.removed} />
-        <span aria-hidden className="hidden w-[58px] shrink-0 sm:block" />
-      </div>
-      <div className="flex flex-col">
-        {items.map((it, i) =>
-          it.type === "row" ? (
-            <Commit
-              key={it.row.sha}
-              edge={edgeOf(i, items.length)}
-              row={it.row}
-              who={people[it.row.personId]}
-              kind={kinds[it.row.kind]}
-              link={link}
-              solo={solo}
-              onPerson={onPerson}
-              onPull={onPull}
+            : null
+        }
+        days={shown}
+        error={list.error?.message ?? null}
+        nothing={
+          first && rows.length === 0
+            ? filtered
+              ? {
+                  title: "No commit matches",
+                  reason: commitQueryOf(route).q
+                    ? `Nothing mentions “${commitQueryOf(route).q}” with these filters.`
+                    : "Nothing is left with these filters.",
+                  onClear: clear,
+                }
+              : {
+                  title: "No commits yet",
+                  reason: "Nothing has reached the default branch.",
+                }
+            : null
+        }
+        selected={picked}
+        onPick={(sha) => pick(sha)}
+        onClose={picked ? () => go({ peek: "none" }, true) : undefined}
+        more={moreRows ? { onMore: () => void list.fetchNextPage(), busy: list.isFetchingNextPage } : null}
+        stale={list.isPlaceholderData}
+        peek={
+          picked ? (
+            <PickedPeek
+              key={picked}
+              sha={picked}
+              meta={meta}
+              onPrevious={at > 0 ? () => pick(loaded[at - 1]) : undefined}
+              onNext={at >= 0 && at < loaded.length - 1 ? () => pick(loaded[at + 1]) : undefined}
+              onClose={() => go({ peek: "none" }, true)}
             />
-          ) : (
-            <ReleaseMarker
-              key={`tag-${it.tag.name}`}
-              edge={edgeOf(i, items.length)}
-              name={it.tag.name}
-              time={clock(it.tag.time, group.rows[0]?.offset ?? 0)}
-              step={it.tag.step ?? (it.tag.channel === "pre-release" ? "pre" : null)}
-              what={`released with ${many(it.tag.commits, "commit", "commits")} from ${many(it.tag.people, "person", "people")}`}
-              onOpen={() => onTag(it.tag.name)}
-            />
-          ),
-        )}
-        {loading && <SkelCommits n={2} />}
-        {hidden > 0 && (
-          <div className="flex h-9 items-center justify-between gap-3 ps-2 pe-2 sm:ps-[82px]">
-            <span className="t-small text-ink-3 tabular-nums">
-              {grouped(hidden)}
-              {group.cut ? "+" : ""} more on{" "}
-              {words.title === "Today" || words.title === "Yesterday"
-                ? words.title.toLowerCase()
-                : words.title}
-            </span>
-            <MoreLink onClick={onFull}>Show the day</MoreLink>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-type Edge = "only" | "first" | "last" | "middle";
-
-const edgeOf = (i: number, n: number): Edge =>
-  n === 1 ? "only" : i === 0 ? "first" : i === n - 1 ? "last" : "middle";
-
-const RAIL: Record<Edge, string> = {
-  only: "hidden",
-  first: "top-[22px] bottom-0",
-  last: "top-0 h-[22px]",
-  middle: "inset-y-0",
-};
-
-const MARK_RAIL: Record<Edge, string> = {
-  only: "hidden",
-  first: "top-1/2 bottom-0",
-  last: "top-0 bottom-1/2",
-  middle: "inset-y-0",
-};
-
-const STEP_WORD: Record<string, string> = {
-  major: "Major",
-  minor: "Minor",
-  patch: "Patch",
-  pre: "Pre-release",
-};
-
-function ReleaseMarker({
-  name,
-  time,
-  step,
-  what,
-  more = "Open the release",
-  onOpen,
-  edge = "middle",
-}: {
-  edge?: Edge;
-  name: string;
-  time?: string;
-  step?: string | null;
-  what: string;
-  more?: string;
-  onOpen: () => void;
-}) {
-  const un = step === undefined;
-  const tone = step ? STEP[step] : undefined;
-  return (
-    <div className="flex min-h-11 items-center gap-3 px-2">
-      <span className="hidden w-9 shrink-0 t-small text-ink-3 tabular-nums sm:block">{time}</span>
-      <span className="relative flex w-3.5 shrink-0 justify-center self-stretch">
-        {!un && (
-          <span
-            aria-hidden
-            className={cx(
-              "absolute start-1/2 w-px -translate-x-1/2 bg-rule-strong",
-              MARK_RAIL[edge],
-            )}
-          />
-        )}
-        <span className="relative grid place-items-center self-center">
-          {un ? (
-            <Swatch shape="dashed" size={10} colour="var(--color-text-tertiary)" />
-          ) : step === "patch" || step === "pre" ? (
-            <Swatch shape="hollow" size={11} tone={tone} className="bg-canvas" />
-          ) : (
-            <Swatch shape="diamond" size={12} tone={tone ?? "violet"} />
-          )}
-        </span>
-      </span>
-      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-        <span className="t-body-m text-ink">{name}</span>
-        {step && STEP_WORD[step] && <Badge tone={tone}>{STEP_WORD[step]}</Badge>}
-        <span className="t-small text-ink-3">{what}</span>
-      </span>
-      <span
-        aria-hidden
-        className={cx("hidden h-px min-w-6 flex-1 sm:block", un ? "bg-rule" : "bg-rule-strong")}
+          ) : undefined
+        }
       />
-      <span className="ms-auto shrink-0 sm:ms-0">
-        <MoreLink onClick={onOpen}>{more}</MoreLink>
-      </span>
-    </div>
   );
 }
 
-function Lines({ added, removed }: { added: number | null; removed: number | null }) {
+/** The narrowing that came with the address and has no menu of its own, each to be taken off. */
+function Narrowed({ route, go }: { route: Route; go: Go }) {
+  const off = (change: Partial<Route>) => () => go({ ...change, peek: undefined }, true);
+  const chips: { name: string; value: string; clear: () => void }[] = [];
+  if (route.scope)
+    chips.push({ name: "Scope", value: route.scope, clear: off({ scope: undefined }) });
+  if (route.since !== undefined || route.until !== undefined)
+    chips.push({
+      name: "Days",
+      value:
+        route.since === route.until && route.since !== undefined
+          ? day(route.since)
+          : [route.since, route.until].map((d) => (d === undefined ? "…" : day(d))).join(" to "),
+      clear: off({ since: undefined, until: undefined }),
+    });
+  if (route.from !== undefined || route.to !== undefined)
+    chips.push({
+      name: "Dates",
+      value: [route.from, route.to].map((d) => (d === undefined ? "…" : day(d))).join(" to "),
+      clear: off({ from: undefined, to: undefined }),
+    });
+  if (route.weekday !== undefined || route.hour !== undefined)
+    chips.push({
+      name: "Time",
+      value: [
+        route.weekday === undefined ? null : WEEKDAY_NAMES[route.weekday],
+        route.hour === undefined ? null : `${String(route.hour).padStart(2, "0")}:00`,
+      ]
+        .filter(Boolean)
+        .join(" "),
+      clear: off({ weekday: undefined, hour: undefined }),
+    });
+  if (route.branches === "all")
+    chips.push({ name: "Branches", value: "All", clear: off({ branches: undefined }) });
+  if (route.merges === "in")
+    chips.push({ name: "Merges", value: "Shown", clear: off({ merges: undefined }) });
   return (
     <>
-      <span className="hidden w-12 shrink-0 items-center justify-end t-small text-add tabular-nums sm:flex">
-        {added !== null ? `+${compact(added)}` : null}
-      </span>
-      <span className="hidden w-12 shrink-0 items-center justify-end t-small text-remove tabular-nums sm:flex">
-        {removed !== null ? `−${compact(removed)}` : null}
-      </span>
+      {chips.map((c) => (
+        <Filter key={c.name} name={c.name} value={c.value} onClear={c.clear} />
+      ))}
     </>
   );
 }
 
-function Commit({
-  edge,
-  row,
-  who,
-  kind,
-  link,
-  solo,
-  onPerson,
-  onPull,
+function PickedPeek({
+  sha,
+  meta,
+  onPrevious,
+  onNext,
+  onClose,
 }: {
-  edge: Edge;
-  row: CommitRow;
-  who: PersonRef | undefined;
-  kind: string | undefined;
-  link: string | null;
-  solo: boolean;
-  onPerson: (id: number) => void;
-  onPull?: (pr: number) => void;
+  sha: string;
+  meta: Meta;
+  onPrevious?: () => void;
+  onNext?: () => void;
+  onClose: () => void;
 }) {
-  const k = kindOf(kind);
-  const pr = pullOf(row.subject);
-  const subject = pr !== null ? row.subject.replace(/\s*\(#\d+\)\s*$/, "") : row.subject;
-  const written = Math.floor((row.at + row.offset * 60) / DAY);
-  const landed = landedDay(row);
-  const short = row.sha.slice(0, 7);
-  const bot = !!who?.login?.endsWith("[bot]");
-  const [seen, setSeen] = useState(false);
-  const name =
-    who && who.id !== UNKNOWN_PERSON
-      ? bot
-        ? (who.login ?? who.name).replace(/\[bot\]$/, "")
-        : who.name
-      : "someone unknown";
-  const person = (
-    <span className="flex min-w-0 items-center gap-2">
-      <Avatar login={who?.login} name={name} size={20} bot={bot} />
-      <span className="truncate t-body text-ink">{name}</span>
-    </span>
-  );
+  const link = useTo();
+  const c = useCommit(sha, meta);
+  if (c.missing) return null;
+  if (c.loading || !c.title)
+    return (
+      <div aria-busy className="flex flex-col pt-13">
+        {Array.from({ length: 5 }, (_, i) => (
+          <SkeletonRow key={i} />
+        ))}
+      </div>
+    );
+  const facts: CommitFact[] = [];
+  if (c.kind)
+    facts.push({
+      name: "Kind",
+      value: c.kind,
+      detail: toldByMessage(c.subject) ? "Told from its message" : undefined,
+    });
+  if (c.pullNumber !== null) {
+    const approvals = (c.pull?.reviews ?? []).filter((r) => r.approvedAt !== null);
+    const who = approvals[0]?.login;
+    facts.push({
+      name: "Pull request",
+      value: (
+        <a href={link.href(to.pull(c.pullNumber))} className="hover:underline">
+          #{c.pullNumber}
+        </a>
+      ),
+      detail: who
+        ? approvals.length === 1
+          ? `${c.nameOf(who) === "you" ? "You" : c.nameOf(who)} approved it`
+          : `${inWords(approvals.length)} approvals`
+        : undefined,
+    });
+  }
+  const closes = c.pull?.closes?.[0];
+  if (closes)
+    facts.push({ name: "Closes", value: `#${closes.issue}`, detail: closes.title });
+  if (c.released !== null || c.waiting !== null)
+    facts.push({
+      name: "Release",
+      value: c.released ? (
+        <a href={link.href(to.release(c.released))} className="hover:underline">
+          {c.released}
+        </a>
+      ) : (
+        "Not released yet"
+      ),
+      detail:
+        !c.released && c.waiting ? `${many(c.waiting, "commit waits", "commits wait")}` : undefined,
+    });
+  const lines = c.totals ? c.totals.added + c.totals.removed : null;
+  const moment = dayTitle(Math.floor((c.at + c.offset * 60) / DAY), c.today);
   return (
-    <div
-      data-commit
-      className="row-hover flex min-h-14 items-stretch gap-3 rounded-lg px-2"
-      onPointerEnter={() => setSeen(true)}
-      onFocus={() => setSeen(true)}
-    >
-      <span className="hidden w-9 shrink-0 pt-[11px] t-small text-ink-3 tabular-nums sm:block">
-        {clock(row.landed, row.offset)}
-      </span>
-      <span className="relative flex w-3.5 shrink-0 justify-center">
-        <span
-          aria-hidden
-          className={cx("absolute start-1/2 w-px -translate-x-1/2 bg-rule-strong", RAIL[edge])}
-        />
-        <span
-          className="relative mt-[15px] grid size-3.5 place-items-center bg-canvas"
-          title={
-            row.merge ? "A merge commit" : !row.mainline ? "Not on the default branch" : k.label
-          }
-        >
-          {row.merge ? (
-            <GitMerge size={13} strokeWidth={1.75} className="text-ink-3" aria-hidden />
-          ) : !row.mainline ? (
-            <Swatch shape="ring" size={8} colour="var(--data-past)" />
-          ) : (
-            <Swatch shape="dot" size={8} tone={k.tone} />
-          )}
-        </span>
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 py-2">
-        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span
-            className={cx(
-              "min-w-0 break-words",
-              row.merge ? "t-body text-ink-2" : "t-body-m text-ink",
-            )}
-          >
-            {subject || <span className="text-ink-3">(no subject)</span>}
-          </span>
-          {pr !== null &&
-            (onPull ? (
-              <button
-                type="button"
-                onClick={() => onPull(pr)}
-                className="plain-button t-small text-ink-3 tabular-nums hover:text-ink hover:underline"
-                title={`Open pull request #${pr}`}
-              >
-                #{pr}
-              </button>
-            ) : (
-              <span className="t-small text-ink-3 tabular-nums">#{pr}</span>
-            ))}
-          {!row.mainline && <Badge outline>Not on main</Badge>}
-        </span>
-        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-          {row.merge ? (
-            <span className="t-small text-ink-3">Merge commit</span>
-          ) : (
-            <span className="t-small-m text-ink-2">{k.label}</span>
-          )}
-          {row.scope && !row.merge && <span className="t-mono text-ink-3">{row.scope}</span>}
-          {row.mainline && !row.merge && (
-            <span className="t-small">
-              <ReleasedIn sha={row.sha} merged={seen} />
-            </span>
-          )}
-          {written !== landed && (
-            <span
-              className="inline-flex items-center gap-1 t-small text-ink-3"
-              title="Written on another day than it reached the history"
-            >
-              <Clock size={12} strokeWidth={1.75} aria-hidden />
-              written {shortDay(written)}
-            </span>
-          )}
-          <span className="t-small text-ink-3 sm:hidden">
-            {clock(row.landed, row.offset)}
-            {solo ? "" : ` · ${name}`}
-          </span>
-        </span>
-      </span>
-      {!solo && (
-        <span className="hidden w-[148px] shrink-0 items-center md:flex">
-          {who && who.id !== UNKNOWN_PERSON && !bot ? (
-            <button
-              type="button"
-              onClick={() => onPerson(who.id)}
-              className="plain-button min-w-0 hover:[&_.t-body]:underline"
-            >
-              {person}
-            </button>
-          ) : (
-            person
-          )}
-        </span>
-      )}
-      <span className="hidden w-12 shrink-0 items-center justify-end t-small text-ink-3 tabular-nums lg:flex">
-        <EntityLink to={to.commit(row.sha)} title="Open this commit">
-          {many(row.files, "file", "files")}
-        </EntityLink>
-      </span>
-      <Lines added={row.added} removed={row.removed} />
-      <span className="hidden w-[58px] shrink-0 items-center justify-end sm:flex">
-        {link ? (
-          <a
-            href={`${link}${row.sha}`}
-            target="_blank"
-            rel="noreferrer noopener"
-            title="Open this commit on GitHub"
-            aria-label={`Commit ${short}, open on GitHub`}
-            className="t-mono text-ink-3 no-underline hover:text-ink hover:underline"
-          >
-            {short}
-          </a>
-        ) : (
-          <code className="t-mono text-ink-3">{short}</code>
-        )}
-      </span>
+    <Peek
+      sha={c.sha}
+      href={link.href(to.commit(c.sha)) ?? "#"}
+      github={c.github}
+      title={c.title}
+      author={{ ...c.author, href: c.author.id === null ? undefined : link.href(to.person(c.author.id)) }}
+      coauthors={c.coauthors}
+      when={`${moment === "Today" || moment === "Yesterday" ? moment.toLowerCase() : moment} ${clock(c.at, c.offset)}`}
+      message={c.body}
+      files={c.files}
+      lines={lines}
+      facts={facts}
+      onPrevious={onPrevious}
+      onNext={onNext}
+      onClose={onClose}
+    />
+  );
+}
+
+function OneCommit({
+  sha,
+  meta,
+  route,
+  go,
+}: {
+  sha: string;
+  meta: Meta;
+  route: Route;
+  go: Go;
+}) {
+  const link = useTo();
+  const c = useCommit(sha, meta);
+  const [shut, setShut] = useState(false);
+  const open = shut ? null : (route.path ?? c.files?.[0]?.path ?? null);
+  const onOpen = (path: string | null) => {
+    setShut(path === null);
+    if (path === null) return;
+    go({ path }, true);
+    requestAnimationFrame(() =>
+      document.getElementById(`file-${path}`)?.scrollIntoView({ block: "nearest" }),
+    );
+  };
+  if (c.missing)
+    return (
+      <div className="flex flex-col gap-1 px-6 py-10 max-sm:px-4">
+        <h2 className="type-heading-20 text-primary">No commit {sha.slice(0, 7)} here</h2>
+        <p className="type-body-14 text-secondary">
+          {c.missingWords ?? "Nothing in this Report's history has that id."}
+        </p>
+      </div>
+    );
+  if (c.loading || !c.title) return <CommitLoading />;
+  const written = Math.floor((c.at + c.offset * 60) / DAY);
+  const wrote =
+    written === c.today
+      ? "wrote it today"
+      : written === c.today - 1
+        ? "wrote it yesterday"
+        : `wrote it on ${dayTitle(written, c.today).replace(/^\w+ /, "")}`;
+  return (
+    <CommitView
+      title={c.title}
+      author={{ ...c.author, href: c.author.id === null ? undefined : link.href(to.person(c.author.id)) }}
+      coauthors={c.coauthors}
+      when={wrote}
+      pull={
+        c.pullNumber === null
+          ? null
+          : { number: c.pullNumber, href: link.href(to.pull(c.pullNumber)) }
+      }
+      github={c.github}
+      body={c.body}
+      journey={c.journey}
+      files={c.files}
+      totals={c.totals}
+      noLines={c.linesError}
+      loadingLines={c.linesPending}
+      open={open}
+      onOpen={onOpen}
+      fileHref={(path) => link.href(to.file(path))}
+      worth={c.worth}
+    />
+  );
+}
+
+function CommitLoading() {
+  return (
+    <div aria-busy className="flex flex-col">
+      <div className="flex flex-col gap-4 px-6 py-7 max-sm:px-4">
+        <span aria-hidden className="h-6.5 w-140 max-w-full rounded-[3px] bg-data-track" />
+        <span aria-hidden className="h-3 w-60 rounded-[3px] bg-data-track" />
+        <span aria-hidden className="h-3 w-180 max-w-full rounded-[3px] bg-data-track" />
+      </div>
+      <div className="border-t border-line-default">
+        {Array.from({ length: 6 }, (_, i) => (
+          <SkeletonRow key={i} />
+        ))}
+      </div>
     </div>
   );
 }
 
-function NoMatch({
-  query,
-  route,
-  people,
-  kinds,
-  all,
-  onClear,
-  go,
-}: {
-  query: CommitQuery;
-  route: Route;
-  people: Record<string, PersonRef>;
-  kinds: readonly string[];
-  all: number;
-  onClear: () => void;
-  go: ScreenProps["go"];
-}) {
+/** The newer and older commit beside the one on the page, found from where it stands in the history. */
+function useNeighbours(sha: string) {
   const source = useSource();
-  const loose: CommitQuery = { ...query, q: undefined, limit: 1 };
-  const words = !!query.q;
-  const without = useQuery({
-    queryKey: ["commits", source.id, loose],
-    queryFn: () => source.commits(loose),
-    enabled: words,
+  const found = useQuery(commitRowOptions(source, sha));
+  const row = found.data?.rows[0];
+  const near = (query: { from?: number; to?: number; limit: number }) => ({
+    queryKey: ["commits", source.id, { ...query, mainline: 1 as const, merges: 0 as const }],
+    queryFn: () => source.commits({ ...query, mainline: 1, merges: 0 }),
+    enabled: !!row,
     staleTime: Infinity,
     retry: false,
   });
-  const who = query.person === undefined ? null : people[String(query.person)];
-  const kind = query.kind === undefined ? null : kindOf(kinds[query.kind]).label.toLowerCase();
-  const parts = [
-    kind ? `No ${kind}` : "No commit",
-    who ? `by ${who.name}` : null,
-    query.scope ? `in ${query.scope}` : null,
-    words ? `mentions “${query.q}”` : "was found",
-    "in the Window.",
-  ].filter(Boolean);
-  const n = without.data?.total ?? null;
+  const older = useQuery(near({ to: row?.landed, limit: 3 }));
+  const newer = useQuery(
+    near({ from: row?.landed, to: (row?.landed ?? 0) + 30 * DAY, limit: 200 }),
+  );
+  const next = (page: CommitPage | undefined, by: 1 | -1) => {
+    const rows = page?.rows ?? [];
+    const at = rows.findIndex((r) => r.sha === row?.sha);
+    return at < 0 ? undefined : rows[at + by]?.sha;
+  };
+  return { older: next(older.data, 1), newer: next(newer.data, -1) };
+}
+
+/** The way to the newer and the older commit, on the page bar of one commit; J and K do the same. */
+export function CommitSteps({ sha, go }: { sha: string; go: Go }) {
+  const { older, newer } = useNeighbours(sha);
+  const open = (next: string | undefined) =>
+    next ? () => go({ sha: next, path: undefined }) : undefined;
+  const to_ = { older: open(older), newer: open(newer) };
+  useShortcuts({ j: () => to_.older?.(), k: () => to_.newer?.() });
   return (
-    <div className="flex flex-col gap-2">
-      <SectionState
-        icon={SearchX}
-        title="No commits match"
-        text={`${parts.join(" ")} ${all > 0 ? `All ${grouped(all)} are hidden by these filters.` : ""}`}
-        action={{ label: "Clear the filters", onClick: onClear }}
-        minHeight={320}
+    <span className="flex gap-1">
+      <IconButton
+        size="xs"
+        icon={ChevronUp}
+        label="Newer commit (K)"
+        onClick={to_.newer}
+        disabled={!to_.newer}
       />
-      {words && n !== null && n > 0 && (
-        <div className="flex flex-wrap items-center gap-2 px-2">
-          <span className="t-small text-ink-3">
-            Without the words, {n === 1 ? "one commit matches" : `${grouped(n)} commits match`}.
-          </span>
-          <MoreLink onClick={() => go({ q: undefined }, true)}>
-            Show {n === 1 ? "it" : "them"}
-          </MoreLink>
-        </div>
-      )}
-      {route.branches !== "all" && <span className="sr-only">On the default branch only.</span>}
-    </div>
+      <IconButton
+        size="xs"
+        icon={ChevronDown}
+        label="Older commit (J)"
+        onClick={to_.older}
+        disabled={!to_.older}
+      />
+    </span>
   );
 }
 
-function SkelCommits({ n }: { n: number }) {
-  return (
-    <div aria-hidden className="flex flex-col">
-      {Array.from({ length: n }, (_, i) => (
-        <div key={i} className="flex h-14 items-center gap-3 px-2">
-          <Skel w={36} h={10} className="hidden sm:block" />
-          <Skel w={8} h={8} round />
-          <span className="flex flex-1 flex-col gap-1.5">
-            <Skel w={`${40 + ((i * 23) % 35)}%`} h={12} />
-            <Skel w={90} h={10} />
-          </span>
-          <Skel w={110} h={12} className="hidden md:block" />
-          <Skel w={70} h={12} className="hidden sm:block" />
-        </div>
-      ))}
-    </div>
-  );
+/** The copy of a commit's id beside its name on the page bar. */
+export function CommitId({ sha }: { sha: string }) {
+  const source = useSource();
+  const found = useQuery(commitRowOptions(source, sha));
+  return <CopySha sha={found.data?.rows[0]?.sha ?? sha} />;
 }
 
-function StreamSkeleton() {
-  return (
-    <div aria-busy className="flex flex-col gap-5">
-      {[5, 4].map((n, d) => (
-        <div key={d} className="flex flex-col gap-1">
-          <div className="flex h-9 items-center justify-between px-2">
-            <Skel w={180} h={14} />
-            <Skel w={140} h={10} />
-          </div>
-          <SkelCommits n={n} />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** The Commits screen while its list is read: the strip, the toolbar and days of commits in their shape. */
+/** The Commits screen while it is read: its heading, the search and rows of commits in their shape. */
 export function CommitsLoading() {
   return (
     <div aria-busy className="flex w-full flex-col">
-      <div className="flex flex-col gap-5 px-4 pt-8 pb-6 sm:px-sheet-pad">
-        <div className="flex h-7 items-center justify-between">
-          <Skel w={360} h={24} />
-          <Skel w={164} h={26} />
-        </div>
-        <Skel h={8} />
-        <Skel w={420} h={12} />
+      <div className="flex flex-col gap-4 px-6 pt-7 pb-5 max-sm:px-4">
+        <span aria-hidden className="h-6.5 w-80 max-w-full rounded-[3px] bg-data-track" />
+        <span aria-hidden className="h-3 w-96 max-w-full rounded-[3px] bg-data-track" />
+        <span aria-hidden className="h-10 w-full rounded-md bg-data-track" />
       </div>
-      <RuleH />
-      <div className="flex flex-col gap-3 px-4 pt-5 pb-8 sm:px-sheet-pad">
-        <div className="flex gap-2">
-          <Skel w={260} h={28} />
-          <Skel w={90} h={26} />
-          <Skel w={90} h={26} />
-        </div>
-        <StreamSkeleton />
+      <div className="border-t border-line-default">
+        {Array.from({ length: 10 }, (_, i) => (
+          <SkeletonRow key={i} />
+        ))}
       </div>
     </div>
   );

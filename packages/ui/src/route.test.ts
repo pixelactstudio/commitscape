@@ -48,6 +48,7 @@ test("the screens come from their one list, in the sidebar's order", () => {
   ]);
   expect([...UNWINDOWED]).toEqual([
     "universe",
+    "commits",
     "branches",
     "releases",
     "digest",

@@ -14,6 +14,7 @@ export interface DataSource {
   readonly meta: Meta;
   readonly ranges?: boolean;
   readonly atlas?: string;
+  readonly folders?: boolean;
   get<T>(path: string, params?: Params): Promise<T>;
   commits(query: CommitQuery, cursor?: string): Promise<CommitPage>;
 }

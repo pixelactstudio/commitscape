@@ -45,6 +45,7 @@ import {
   TITLES,
   toRoute,
   toSearch,
+  warmCommits,
   Workspace,
   type Route as Where,
   type BuildState,
@@ -98,6 +99,20 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
     review: search.review,
     stale: search.stale,
     draft: search.draft,
+    sha: search.sha,
+    peek: search.peek,
+    kind: search.kind,
+    scope: search.scope,
+    who: search.who,
+    since: search.since,
+    until: search.until,
+    weekday: search.weekday,
+    hour: search.hour,
+    merges: search.merges,
+    branches: search.branches,
+    under: search.under,
+    tag: search.tag,
+    base: search.base,
   }),
   loader: async ({ params, context, deps }) => {
     const lookup = await context.queryClient.ensureQueryData(
@@ -184,10 +199,32 @@ type Deps = Partial<
     | "size"
     | "review"
     | "stale"
-    | "draft",
+    | "draft"
+    | "sha"
+    | "peek"
+    | "kind"
+    | "scope"
+    | "merges"
+    | "branches"
+    | "under"
+    | "tag"
+    | "base",
     string | undefined
   > &
-    Record<"pr" | "page" | "from" | "to" | "person" | "id", number | undefined>
+    Record<
+      | "pr"
+      | "page"
+      | "from"
+      | "to"
+      | "person"
+      | "id"
+      | "who"
+      | "since"
+      | "until"
+      | "weekday"
+      | "hour",
+      number | undefined
+    >
 >;
 
 async function warm(
@@ -201,8 +238,8 @@ async function warm(
     queryClient.ensureQueryData(gitStatusQuery(owner, repo, at)).catch(() => null),
     queryClient.ensureQueryData(reportHeadQuery(owner, repo, at)).catch(() => null),
   ]);
+  const route = toRoute(deps);
   if (head) {
-    const route = toRoute(deps);
     const history = queryClient.prefetchQuery(
       dataQuery(siteSource(owner, repo, head.at, head.meta, head.ranges), "/api/overview", {
         window: "all",
@@ -215,6 +252,15 @@ async function warm(
       void queryClient.prefetchQuery(
         dataQuery(siteSource(owner, repo, head.at, head.meta, head.ranges), asked[0], asked[1]),
       );
+  }
+  if (head && route.screen === "commits") {
+    const commits = warmCommits(
+      queryClient,
+      siteSource(owner, repo, head.at, head.meta, head.ranges),
+      route,
+      status ? siteGit(owner, repo, status, () => null) : null,
+    ).catch(() => null);
+    if (typeof window === "undefined") await commits;
   }
   if (!status) return;
   const id = gitId(owner, repo, status.builtAt);

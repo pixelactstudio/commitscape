@@ -50,9 +50,10 @@ import {
   type Screen,
 } from "./route";
 import { TERRAIN } from "./words";
+import { ViewerContext } from "./you";
 import { ReportHrefContext, type UseReportHref } from "./deps/links";
 import { LinkContext } from "./kit/link";
-import { CommitSheet } from "./commits/CommitSheet";
+import { CommitId, CommitSteps } from "./screens/Commits";
 import { FocusBar } from "./components/FocusBar";
 import { SCREEN_VIEWS } from "./screens/registry";
 import { RepoContext } from "./story/context";
@@ -126,25 +127,27 @@ export default function App({
   const source = useSource();
   return (
     <LoginsContext value={logins}>
-      <StandingContext value={standing ?? null}>
-        <CountingContext value={counting}>
-          <TipLayer>
-            <GitContext value={git ?? null}>
-              <ReportHrefContext value={reportHref ?? null}>
-                <Shell
-                  meta={source.meta}
-                  route={route}
-                  go={go}
-                  slots={slots}
-                  extras={extras}
-                  notice={notice}
-                  git={git ?? null}
-                />
-              </ReportHrefContext>
-            </GitContext>
-          </TipLayer>
-        </CountingContext>
-      </StandingContext>
+      <ViewerContext value={slots.viewer ?? null}>
+        <StandingContext value={standing ?? null}>
+          <CountingContext value={counting}>
+            <TipLayer>
+              <GitContext value={git ?? null}>
+                <ReportHrefContext value={reportHref ?? null}>
+                  <Shell
+                    meta={source.meta}
+                    route={route}
+                    go={go}
+                    slots={slots}
+                    extras={extras}
+                    notice={notice}
+                    git={git ?? null}
+                  />
+                </ReportHrefContext>
+              </GitContext>
+            </TipLayer>
+          </CountingContext>
+        </StandingContext>
+      </ViewerContext>
     </LoginsContext>
   );
 }
@@ -208,7 +211,8 @@ function Shell({
     shortcuts[String(i + 1)] = () => choose(s);
   });
   useShortcuts(shortcuts);
-  useFocusHeading(route.screen);
+  const commit = route.screen === "commits" ? route.sha : undefined;
+  useFocusHeading(commit ?? route.screen);
   const { Skeleton, View } = SCREEN_VIEWS[route.screen];
   const drawn = View && (git || !GIT_SCREENS.includes(route.screen));
   const windowed = !UNWINDOWED.has(route.screen);
@@ -247,11 +251,21 @@ function Shell({
       slots.viewer,
     ],
   );
+  const bar = commit ? (
+    <PageBar
+      title={commit.slice(0, 7)}
+      crumb={{ page: TITLES.commits, href: slots.link(screenRoute(route, "commits")) }}
+      beside={<CommitId sha={commit} />}
+      actions={<CommitSteps sha={commit} go={go} />}
+      backOnly
+    />
+  ) : undefined;
   return (
     <LinkContext value={links}>
       <HelpContext value={help}>
         <RepoContext value={repo}>
           <Workspace
+            bar={bar}
             slots={slots}
             route={route}
             screens={screens}
@@ -300,7 +314,6 @@ function Shell({
             </StaleContext>
           </Workspace>
         </RepoContext>
-        <CommitSheet sha={route.sha} go={go} />
         <Palette
           isOpen={palette}
           onOpenChange={setPalette}
@@ -411,6 +424,7 @@ function readOf(
 
 /** A Report's page in the frame: the repository in the sidebar with its pages and what was read, and the sheet with the page's name, the Window and the actions. */
 export function Workspace({
+  bar,
   slots,
   route,
   screens,
@@ -421,6 +435,8 @@ export function Workspace({
   wide = false,
   children,
 }: {
+  /** The page's own bar, in place of the one with the screen's name and the Window. */
+  bar?: ReactNode;
   slots: WorkspaceSlots;
   route: Pick<Route, "screen"> & Partial<Route>;
   screens: readonly Screen[];
@@ -474,17 +490,19 @@ export function Workspace({
   };
   return (
     <Frame nav={nav}>
-      <PageBar
-        title={TITLES[route.screen]}
-        actions={
-          (windowControl || slots.actions) && (
-            <>
-              {windowControl}
-              {slots.actions}
-            </>
-          )
-        }
-      />
+      {bar ?? (
+        <PageBar
+          title={TITLES[route.screen]}
+          actions={
+            (windowControl || slots.actions) && (
+              <>
+                {windowControl}
+                {slots.actions}
+              </>
+            )
+          }
+        />
+      )}
       <div
         className={
           wide ? "flex w-full flex-1 flex-col" : "mx-auto flex w-full max-w-sheet flex-1 flex-col"
@@ -538,8 +556,8 @@ function Help({
           </>
         ) : (
           <>
-            Code, branches and pull requests are read from git at the last Build, over the whole
-            history, not over a Window.
+            Commits, code, branches and pull requests are read from git at the last Build, over the
+            whole history, not over a Window.
           </>
         )}{" "}
         What each one means is now shown beneath it, and every key is ringed on screen.

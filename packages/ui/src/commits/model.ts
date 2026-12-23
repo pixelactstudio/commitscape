@@ -335,10 +335,10 @@ export function changedFiles(
   const fact = new Map(facts?.files.map((f) => [f.path, f]));
   const lines = new Map(patch?.files.map((f) => [f.path, f]));
   const change = new Map(detail?.files.map((f) => [f.path, f.change]));
-  const paths = detail?.files.length
-    ? detail.files.map((f) => f.path)
-    : (patch?.files.map((f) => f.path) ?? []);
-  const out = paths.map((path): ChangedFile => {
+  const paths = [detail?.files, patch?.files, facts?.files]
+    .find((list) => !!list?.length)
+    ?.map((f) => f.path);
+  const out = (paths ?? []).map((path): ChangedFile => {
     const l = lines.get(path);
     return {
       path,
