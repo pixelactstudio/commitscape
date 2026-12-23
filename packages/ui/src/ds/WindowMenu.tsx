@@ -64,7 +64,6 @@ export function WindowMenu({
       </ul>
       {history && history.days.length > 1 && range && onRange && (
         <Horizon
-          key={`${range.from}-${range.to}`}
           history={history}
           range={range}
           onRange={onRange}
@@ -72,6 +71,15 @@ export function WindowMenu({
       )}
     </div>
   );
+}
+
+/** One end of the Window moved to a day, never past the other end. */
+export function endMoved(
+  ends: readonly [number, number],
+  which: 0 | 1,
+  to: number,
+): [number, number] {
+  return which === 0 ? [Math.min(to, ends[1]), ends[1]] : [ends[0], Math.max(to, ends[0])];
 }
 
 const WIDE = 336;
@@ -96,20 +104,23 @@ function Horizon({
   const first = history.firstDay;
   const last = first + history.days.length - 1;
   const clamp = (n: number) => Math.min(last, Math.max(first, n));
-  const [from, setFrom] = useState(() => clamp(range.from));
-  const [to, setTo] = useState(() => clamp(range.to));
+  const asked: [number, number] = [clamp(range.from), clamp(range.to)];
+  const [ends, setEnds] = useState(asked);
+  const [seen, setSeen] = useState(asked);
+  if (seen[0] !== asked[0] || seen[1] !== asked[1]) {
+    setSeen(asked);
+    setEnds(asked);
+  }
+  const [start, end] = ends;
   const id = useId();
   const weeks = weeksOf(history.days);
   const x = (at: number) => ((at - first) / Math.max(1, last - first)) * WIDE;
   const area = areaPath(weeks, 0, WIDE, TALL - 0.5, (TALL - 6) / Math.max(1, ...weeks));
   const commit = () => {
-    if (from !== clamp(range.from) || to !== clamp(range.to))
-      onRange(Math.min(from, to), Math.max(from, to));
+    if (start !== asked[0] || end !== asked[1]) onRange(start, end);
   };
-  const start = Math.min(from, to);
-  const end = Math.max(from, to);
   const handle =
-    "pointer-events-none absolute inset-0 h-full w-full appearance-none bg-transparent outline-none [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:h-12 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:cursor-ew-resize [&::-webkit-slider-thumb]:appearance-none [&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:h-12 [&::-moz-range-thumb]:w-3 [&::-moz-range-thumb]:cursor-ew-resize [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-transparent";
+    "pointer-events-none absolute inset-0 h-full w-full appearance-none bg-transparent outline-none [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:h-12 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:cursor-ew-resize [&::-webkit-slider-thumb]:appearance-none [&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:h-12 [&::-moz-range-thumb]:w-3 [&::-moz-range-thumb]:cursor-ew-resize [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-transparent focus-visible:[&::-webkit-slider-thumb]:rounded-sm focus-visible:[&::-webkit-slider-thumb]:outline-2 focus-visible:[&::-webkit-slider-thumb]:outline-primary focus-visible:[&::-webkit-slider-thumb]:outline-solid focus-visible:[&::-moz-range-thumb]:rounded-sm focus-visible:[&::-moz-range-thumb]:outline-2 focus-visible:[&::-moz-range-thumb]:outline-primary focus-visible:[&::-moz-range-thumb]:outline-solid";
   return (
     <div className="flex flex-col gap-2 border-t border-line-default px-1 pt-3">
       <span className="type-small-13 text-secondary">Or drag the ends</span>
@@ -178,28 +189,22 @@ function Horizon({
             </g>
           ))}
         </svg>
-        {(
-          [
-            ["Window starts", from, setFrom],
-            ["Window ends", to, setTo],
-          ] as const
-        ).map(([label, at, set]) => (
+        {(["Window starts", "Window ends"] as const).map((label, i) => (
           <input
             key={label}
             type="range"
             min={first}
             max={last}
-            value={at}
+            value={ends[i]}
             aria-label={label}
-            aria-valuetext={day(at)}
-            onChange={(event) => set(Number(event.target.value))}
+            aria-valuetext={day(ends[i]!)}
+            onChange={(event) =>
+              setEnds(endMoved(ends, i === 0 ? 0 : 1, Number(event.target.value)))
+            }
             onPointerUp={commit}
             onKeyUp={commit}
             onBlur={commit}
-            className={cx(
-              handle,
-              "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary",
-            )}
+            className={handle}
           />
         ))}
       </div>
