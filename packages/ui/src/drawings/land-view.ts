@@ -1,0 +1,329 @@
+import { SQUASH, type Land } from "./land";
+import { round } from "./land-curves";
+
+export type Solid = { x: number; y: number; h: number };
+
+export type LandView = {
+  width: number;
+  height: number;
+  cell: number;
+  rise: number;
+  ox: number;
+  oy: number;
+};
+
+export type FitOptions = {
+  width: number;
+  height: number;
+  top?: number;
+  bottom?: number;
+  side?: number;
+  rise?: number;
+  maxCell?: number;
+};
+
+export type LandLayer = {
+  d: string;
+  fill: string;
+  stroke?: string;
+  strokeWidth?: number;
+  strokeOpacity?: number;
+};
+
+export type Box = [number, number, number, number];
+
+const FOOT = 2.5;
+const SQRT3_2 = Math.sqrt(3) / 2;
+
+/** How large a hex is, in pixels, so the whole land stands in the frame. */
+export function fitLand(land: Land, options: FitOptions): LandView {
+  const { width, height, top = 0, bottom = 0, side = 6, maxCell = 16 } = options;
+  const { minX, maxX, minZ, maxZ } = land.bounds;
+  const spanX = Math.max(1, maxX - minX);
+  const spanZ = Math.max(1, maxZ - minZ);
+  const free = Math.max(1, height - top - bottom);
+  const riseUnits = 6;
+  const cell = Math.max(
+    0.5,
+    Math.min(
+      maxCell,
+      (width - side * 2) / spanX,
+      options.rise === undefined
+        ? free / (spanZ * SQUASH + riseUnits)
+        : (free - options.rise) / (spanZ * SQUASH),
+    ),
+  );
+  const rise = options.rise ?? cell * riseUnits;
+  const content = spanZ * SQUASH * cell + rise;
+  return {
+    width,
+    height,
+    cell,
+    rise,
+    ox: (width - spanX * cell) / 2 - minX * cell,
+    oy: top + (free - content) / 2 + rise - minZ * SQUASH * cell,
+  };
+}
+
+/** Every column where it stands on screen. `stand` shrinks a column: 0 is flat. */
+export function solidsOf(land: Land, view: LandView, stand?: (index: number) => number): Solid[] {
+  return land.columns.map((c, i) => {
+    const k = stand ? stand(i) : 1;
+    return {
+      x: c.x * view.cell + view.ox,
+      y: c.z * view.cell * SQUASH + view.oy,
+      h: c.deleted || k <= 0 ? 0 : (FOOT + c.tall * view.rise) * k,
+    };
+  });
+}
+
+const hexPath = (x: number, y: number, hw: number, sy: number, h: number): string =>
+  `M${round(x)} ${round(y - sy - h)}L${round(x + hw)} ${round(y - sy / 2 - h)}V${round(y + sy / 2)}L${round(x)} ${round(y + sy)}L${round(x - hw)} ${round(y + sy / 2)}V${round(y - sy / 2 - h)}Z`;
+
+/** The outline of the flat top of one column, `k` times as large as the column. */
+export function topOf(solid: Solid, cell: number, k = 1): string {
+  return hexPath(solid.x, solid.y - solid.h, SQRT3_2 * cell * k, cell * SQUASH * k, 0);
+}
+
+export type Tone = { fill: string; hollow?: boolean; half?: string };
+
+/**
+ * The land as paths, painted back to front: the shallows of deleted files first, then row by row
+ * one path for each tone and two for the shaded walls. A few hundred paths for thousands of files.
+ */
+export function paintLand(
+  land: Land,
+  solids: readonly Solid[],
+  view: LandView,
+  toneOf: (index: number) => Tone,
+): LandLayer[] {
+  const hw = SQRT3_2 * view.cell * 0.97;
+  const sy = view.cell * SQUASH * 0.97;
+  const layers: LandLayer[] = [];
+  let shallows = "";
+  type Row = {
+    tones: Map<string, { body: string; top: string; tone: Tone }>;
+    left: string;
+    right: string;
+  };
+  const rows: Row[] = [];
+  let row: Row | undefined;
+  let last: number | undefined;
+  land.columns.forEach((c, i) => {
+    const { x, y, h } = solids[i]!;
+    if (c.deleted) {
+      shallows += hexPath(x, y, hw, sy, 0);
+      return;
+    }
+    if (c.row !== last || !row) {
+      row = { tones: new Map(), left: "", right: "" };
+      rows.push(row);
+      last = c.row;
+    }
+    const tone = toneOf(i);
+    const key = `${tone.fill}|${tone.hollow ? 1 : 0}|${tone.half ?? ""}`;
+    let group = row.tones.get(key);
+    if (!group) {
+      group = { body: "", top: "", tone };
+      row.tones.set(key, group);
+    }
+    group.body += hexPath(x, y, hw, sy, h);
+    if (tone.half) group.top += topOf({ x, y, h }, view.cell, 0.72);
+    if (h > 0) {
+      row.left += `M${round(x - hw)} ${round(y + sy / 2 - h)}L${round(x)} ${round(y + sy - h)}V${round(y + sy)}L${round(x - hw)} ${round(y + sy / 2)}Z`;
+      row.right += `M${round(x + hw)} ${round(y + sy / 2 - h)}L${round(x)} ${round(y + sy - h)}V${round(y + sy)}L${round(x + hw)} ${round(y + sy / 2)}Z`;
+    }
+  });
+  if (shallows) {
+    layers.push({ d: shallows, fill: "data-shoal", stroke: "surface-sheet", strokeWidth: 0.75 });
+  }
+  for (const r of rows) {
+    for (const { body, tone } of r.tones.values()) {
+      layers.push({
+        d: body,
+        fill: tone.fill,
+        stroke: tone.hollow ? "status-act" : "surface-sheet",
+        strokeWidth: tone.hollow ? 0.9 : 0.6,
+        strokeOpacity: tone.hollow ? 1 : 0.7,
+      });
+    }
+    if (r.left) {
+      layers.push({ d: r.left, fill: "data-shade-near" });
+      layers.push({ d: r.right, fill: "data-shade-far" });
+    }
+    for (const { top, tone } of r.tones.values()) {
+      if (top) layers.push({ d: top, fill: tone.half! });
+    }
+  }
+  return layers;
+}
+
+export type LandIndex = { rows: { y: number; items: { x: number; i: number }[] }[]; tallest: number };
+
+/** Columns by row and by x, so the one under a point is found by maths. */
+export function indexLand(land: Land, solids: readonly Solid[]): LandIndex {
+  const rows: LandIndex["rows"] = [];
+  let tallest = 0;
+  let last: number | undefined;
+  land.columns.forEach((c, i) => {
+    const s = solids[i]!;
+    tallest = Math.max(tallest, s.h);
+    if (c.row !== last) {
+      rows.push({ y: s.y, items: [] });
+      last = c.row;
+    }
+    rows[rows.length - 1]!.items.push({ x: s.x, i });
+  });
+  return { rows, tallest };
+}
+
+/** The front-most column a point falls on, or -1. */
+export function hitLand(
+  index: LandIndex,
+  solids: readonly Solid[],
+  view: LandView,
+  x: number,
+  y: number,
+): number {
+  const hw = SQRT3_2 * view.cell;
+  const sy = view.cell * SQUASH;
+  const { rows, tallest } = index;
+  for (let r = rows.length - 1; r >= 0; r--) {
+    const row = rows[r]!;
+    if (y > row.y + sy || y < row.y - sy - tallest) continue;
+    const items = row.items;
+    let lo = 0;
+    let hi = items.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (items[mid]!.x < x - hw) lo = mid + 1;
+      else hi = mid;
+    }
+    for (let j = lo; j < items.length && items[j]!.x <= x + hw; j++) {
+      const { i } = items[j]!;
+      const s = solids[i]!;
+      const lean = (Math.abs(x - s.x) / hw) * (sy / 2);
+      if (y >= s.y - s.h - sy + lean && y <= s.y + sy - lean) return i;
+    }
+  }
+  return -1;
+}
+
+export type NameItem = { island: number; width: number };
+
+export type NamePlace = { x: number; y: number; clear: boolean };
+
+const NAME_HEIGHT = 16;
+const BUCKET = 48;
+
+/**
+ * Where the name of each island goes: in the water by its own coast, never on land, never on
+ * another name. Larger islands choose first; an island whose name has no such place gets
+ * `clear: false` and says its name only when pointed at.
+ */
+export function placeNames(
+  land: Land,
+  solids: readonly Solid[],
+  view: LandView,
+  items: readonly NameItem[],
+  keep: readonly Box[] = [],
+): NamePlace[] {
+  const s = view.cell;
+  const buckets = new Map<number, { box: Box; weight: number }[]>();
+  const columns = (a: number, b: number) => {
+    const out: number[] = [];
+    for (let k = Math.floor(a / BUCKET); k <= Math.floor(b / BUCKET); k++) out.push(k);
+    return out;
+  };
+  const add = (box: Box, weight: number) => {
+    for (const k of columns(box[0], box[2])) {
+      const list = buckets.get(k);
+      if (list) list.push({ box, weight });
+      else buckets.set(k, [{ box, weight }]);
+    }
+  };
+  solids.forEach((c, i) => {
+    const deleted = land.columns[i]!.deleted;
+    add([c.x - s, c.y - c.h - s * SQUASH, c.x + s, c.y + s * SQUASH], deleted ? 0 : 1);
+  });
+  const taken: Box[] = [...keep];
+  const out: NamePlace[] = items.map(() => ({ x: 0, y: 0, clear: false }));
+  const order = items
+    .map((_, i) => i)
+    .sort(
+      (a, b) =>
+        land.islands[items[b]!.island]!.columns.length -
+          land.islands[items[a]!.island]!.columns.length || a - b,
+    );
+  for (const at of order) {
+    const { island, width: w } = items[at]!;
+    const mine = land.islands[island]!.columns.map((i) => solids[i]!);
+    if (!mine.length) continue;
+    const xs = mine.map((c) => c.x);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+    let best: { v: number; box: Box; clear: boolean } | undefined;
+    for (let dx = -96; dx <= 96; dx += 6) {
+      const x = cx + dx;
+      const near = mine.filter((c) => Math.abs(c.x - x) < w / 2 + s);
+      if (!near.length) continue;
+      const top = Math.min(...near.map((c) => c.y - c.h - s * SQUASH));
+      const foot = Math.max(...near.map((c) => c.y + s * SQUASH));
+      for (const up of [false, true]) {
+        for (const gap of [1, 6, 12, 22]) {
+          const y = up ? top - NAME_HEIGHT - gap : foot + gap;
+          const box: Box = [x - w / 2, y, x + w / 2, y + NAME_HEIGHT - 1];
+          if (box[0] < 0 || box[2] > view.width || box[1] < 0 || box[3] > view.height) continue;
+          let hit = 0;
+          const seen = new Set<Box>();
+          for (const k of columns(box[0], box[2])) {
+            for (const q of buckets.get(k) ?? []) {
+              if (seen.has(q.box)) continue;
+              seen.add(q.box);
+              const [a, b, c, d] = q.box;
+              if (a < box[2] && c > box[0] && b < box[3] - 2 && d > box[1] + 3) hit += q.weight;
+            }
+          }
+          const met = taken.filter(
+            (q) => q[0] < box[2] + 6 && q[2] > box[0] - 6 && q[1] < box[3] && q[3] > box[1],
+          ).length;
+          const v = hit * 20 + met * 500 + Math.abs(dx) * 0.4 + gap + (up ? 8 : 0);
+          if (!best || v < best.v) best = { v, box, clear: hit === 0 && met === 0 };
+        }
+      }
+    }
+    if (!best) continue;
+    out[at] = { x: (best.box[0] + best.box[2]) / 2, y: best.box[1], clear: best.clear };
+    if (best.clear) taken.push(best.box);
+  }
+  return out;
+}
+
+/** The column nearest to `from` in the direction of an arrow key, or `from` when there is none. */
+export function stepLand(solids: readonly Solid[], from: number, key: string): number {
+  const here = solids[from];
+  if (!here) return solids.length ? 0 : -1;
+  const dir: Record<string, [number, number]> = {
+    ArrowRight: [1, 0],
+    ArrowLeft: [-1, 0],
+    ArrowDown: [0, 1],
+    ArrowUp: [0, -1],
+  };
+  const want = dir[key];
+  if (!want) return from;
+  let best = from;
+  let cost = Infinity;
+  for (let i = 0; i < solids.length; i++) {
+    const c = solids[i]!;
+    const dx = c.x - here.x;
+    const dy = (c.y - here.y) / SQUASH;
+    const along = dx * want[0] + dy * want[1];
+    const aside = Math.abs(dx * want[1] - dy * want[0]);
+    if (along <= 0.5 || aside > along * 1.7) continue;
+    const v = along + aside * 2;
+    if (v < cost) {
+      cost = v;
+      best = i;
+    }
+  }
+  return best;
+}
