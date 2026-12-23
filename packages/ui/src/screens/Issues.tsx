@@ -245,19 +245,19 @@ function People({ s, span, route }: { s: IssueStats; span: string; route: Route 
               <Avatar login={p.login} name={p.login} size={20} />
               <A
                 href={href.byLogin(p.login)}
-                className="min-w-0 flex-1 truncate type-body-14 text-primary"
+                className="min-w-0 flex-1 truncate type-body-14 text-primary max-sm:basis-[calc(100%-2.25rem)]"
               >
                 {p.login}
               </A>
               <A
                 href={href.to({ screen: "issues", author: p.login })}
-                className="type-small-13 text-secondary"
+                className="type-small-13 text-secondary max-sm:ml-9"
               >
                 {many(p.opened, "issue opened", "issues opened")}
               </A>
               <A
                 href={href.to(pullsBy(p.login))}
-                className="w-36 text-right type-small-13 text-secondary"
+                className="w-36 text-right type-small-13 text-secondary max-sm:w-auto"
               >
                 {grouped(p.closedByPulls)} closed by their pulls
               </A>
