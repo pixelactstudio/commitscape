@@ -14,7 +14,7 @@ import { choicesOf } from "./people";
 import { shownBy } from "./private-work";
 import { isMember, type ProfileDeps, type ProfileViewer } from "./profiles";
 import { rowsOf } from "./pulls";
-import { repositoryDays } from "./repository-days";
+import { madeIn, repositoryDays } from "./repository-days";
 
 const { indexPeople, personDays, pullRequests, pullReviews, repoPeople, repositories } = schema;
 
