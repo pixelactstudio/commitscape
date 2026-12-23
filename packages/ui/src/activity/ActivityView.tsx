@@ -128,18 +128,19 @@ export function ActivityView({
         <div className="sm:hidden">
           <ActivityDays {...drawing} narrow width={358} room={ROOM_NARROW} />
         </div>
-        {lead.removed && (
-          <p aria-hidden className="flex gap-4 type-small-13 text-secondary">
-            <span className="flex items-center gap-1.5">
-              <span className="size-2 rounded-[2px] bg-data-amount-5" />
-              Added
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="size-2 rounded-[2px] bg-data-rest" />
-              Removed
-            </span>
-          </p>
-        )}
+        <p
+          aria-hidden
+          className={cx("flex gap-4 type-small-13 text-secondary", !lead.removed && "invisible")}
+        >
+          <span className="flex items-center gap-1.5">
+            <span className="size-2 rounded-[2px] bg-data-amount-5" />
+            Added
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="size-2 rounded-[2px] bg-data-rest" />
+            Removed
+          </span>
+        </p>
       </section>
       <div className="flex min-w-0 flex-col border-line-default max-lg:divide-y max-lg:divide-line-default lg:flex-row lg:divide-x lg:divide-line-default">
         <section aria-labelledby={weekId} className="min-w-0 flex-1 p-6 max-sm:p-4">
