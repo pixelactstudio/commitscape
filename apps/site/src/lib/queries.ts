@@ -10,10 +10,7 @@ import {
   getNeeds,
 } from "#/functions/dashboard";
 import { getGitStatus } from "#/functions/git";
-import {
-  getPullBoard,
-  getPullConversation,
-} from "#/functions/pulls";
+import { getPullBoard, getPullConversation } from "#/functions/pulls";
 import { searchContents, searchNames } from "#/functions/search";
 import { getBuildProgress, getLookup, getReportHead } from "#/functions/repos";
 import { getMyChoices } from "#/functions/standings";

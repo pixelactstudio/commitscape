@@ -30,12 +30,7 @@ describe("design tokens", () => {
   });
 
   it("give the names the Astryx theme uses as references to the Figma ones", () => {
-    for (const name of [
-      "color-bg-page",
-      "color-text-primary",
-      "color-accent-solid",
-      "brand",
-    ])
+    for (const name of ["color-bg-page", "color-text-primary", "color-accent-solid", "brand"])
       expect(value(name), name).toMatch(/^var\(--/);
     expect(value("color-accent-solid")).toBe("var(--action-fill)");
     expect(value("color-border-focus")).toBe("var(--text-primary)");

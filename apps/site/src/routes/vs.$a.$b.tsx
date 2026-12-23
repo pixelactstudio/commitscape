@@ -298,7 +298,10 @@ function Body({ picker }: { picker: ReactNode }) {
 function Actions({ a, b }: { a: string; b: string }) {
   return (
     <>
-      <Button icon={Image01} href={`/u/${a}/cards?${new URLSearchParams({ card: "versus", vs: b })}`}>
+      <Button
+        icon={Image01}
+        href={`/u/${a}/cards?${new URLSearchParams({ card: "versus", vs: b })}`}
+      >
         Make a Card
       </Button>
       <ShareCopy ask={{ kind: "versus", a, b }} />

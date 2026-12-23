@@ -261,7 +261,10 @@ function useCopyProfile(login: string): () => void {
         void Promise.resolve(
           navigator.clipboard?.writeText(link) ?? Promise.reject(new Error()),
         ).then(
-          () => notify({ text: "Link copied. It keeps this as it is now, and anybody with it can open it." }),
+          () =>
+            notify({
+              text: "Link copied. It keeps this as it is now, and anybody with it can open it.",
+            }),
           () => notify({ kind: "failed", text: `Could not copy. The link is ${link}` }),
         ),
     },

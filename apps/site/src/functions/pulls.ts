@@ -6,13 +6,7 @@ import { pullLive } from "#/server/pull-live";
 import { pullWaits, reviewPairs, reviewTrend } from "#/server/pull-waits";
 import { pullInsight } from "#/server/pull-insight";
 import { pullStats } from "#/server/pull-stats";
-import {
-  listPulls,
-  pullAuthors,
-  pullConversation,
-  pullHeader,
-  pullLabels,
-} from "#/server/pulls";
+import { listPulls, pullAuthors, pullConversation, pullHeader, pullLabels } from "#/server/pulls";
 import { deps, profileViewer, viewerOf } from "#/server/viewer";
 
 const repo = z.object({ owner: z.string().min(1).max(100), repo: z.string().min(1).max(100) });

@@ -74,11 +74,17 @@ export function Footer() {
           </p>
           <p className="m-0 type-body-14 text-secondary">
             Built by{" "}
-            <a href="https://damnlabs.com" className="underline decoration-line-strong underline-offset-[3px] type-body-14-medium text-primary hover:decoration-current">
+            <a
+              href="https://damnlabs.com"
+              className="underline decoration-line-strong underline-offset-[3px] type-body-14-medium text-primary hover:decoration-current"
+            >
               Damn Labs
             </a>
             , a{" "}
-            <a href="https://pixelactstudio.com" className="underline decoration-line-strong underline-offset-[3px] type-body-14-medium text-primary hover:decoration-current">
+            <a
+              href="https://pixelactstudio.com"
+              className="underline decoration-line-strong underline-offset-[3px] type-body-14-medium text-primary hover:decoration-current"
+            >
               Pixelact Studio
             </a>{" "}
             product.

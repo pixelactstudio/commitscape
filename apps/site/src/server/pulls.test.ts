@@ -4,14 +4,7 @@ import { GIT_FORMAT } from "@commitscape/data";
 import { gitFileKey, now, putGitJson, schema } from "@commitscape/server";
 import { SiteError } from "./http";
 import { gitStatus } from "./git";
-import {
-  listPulls,
-  pullAuthors,
-  pullConversation,
-  pullHeader,
-  pullLabels,
-  spanOf,
-} from "./pulls";
+import { listPulls, pullAuthors, pullConversation, pullHeader, pullLabels, spanOf } from "./pulls";
 import { fakeGitHub, signedIn, testDeps, viewer } from "#/test/deps";
 
 const { pullCloses, pullRequests, pullReviews, repoGit, repositories, session, user } = schema;

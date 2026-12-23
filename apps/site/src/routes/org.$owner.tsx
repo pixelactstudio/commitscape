@@ -117,7 +117,10 @@ function Body({ owner, onCopy }: { owner: string; onCopy: (text: string) => void
     mutationFn: () => readAllOrg({ data: { owner } }),
     onSuccess: (answer) => {
       if (answer.state !== "ok")
-        return notify({ kind: "failed", text: answer.state === "sign_in" ? answer.words : "GitHub has no such account." });
+        return notify({
+          kind: "failed",
+          text: answer.state === "sign_in" ? answer.words : "GitHub has no such account.",
+        });
       const words = [
         answer.queued.length > 0
           ? `Reading ${answer.queued.length === 1 ? "1 project" : `${answer.queued.length} projects`}.`
@@ -128,7 +131,10 @@ function Body({ owner, onCopy }: { owner: string; onCopy: (text: string) => void
           : null,
         answer.failed.length > 0 ? `Could not ask for ${answer.failed.join(", ")}.` : null,
       ];
-      notify({ kind: answer.failed.length > 0 ? "failed" : "done", text: words.filter(Boolean).join(" ") });
+      notify({
+        kind: answer.failed.length > 0 ? "failed" : "done",
+        text: words.filter(Boolean).join(" "),
+      });
       refresh();
     },
     onError: (e: Error) => notify({ kind: "failed", text: e.message || "Could not ask for them." }),
@@ -136,7 +142,8 @@ function Body({ owner, onCopy }: { owner: string; onCopy: (text: string) => void
   const read = useMutation({
     mutationFn: (p: OrgProject) => startBuild({ data: { owner: p.owner, repo: p.name } }),
     onSuccess: refresh,
-    onError: (e: Error) => notify({ kind: "failed", text: e.message || "Could not ask for that one." }),
+    onError: (e: Error) =>
+      notify({ kind: "failed", text: e.message || "Could not ask for that one." }),
   });
   if (data.state === "sign_in")
     return (

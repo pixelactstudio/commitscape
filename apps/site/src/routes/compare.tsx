@@ -189,7 +189,9 @@ function Compared({
       asked.current.add(lookup.id);
       startBuild({ data: { owner: lookup.owner, repo: lookup.name } })
         .then(() => queryClient.invalidateQueries({ queryKey: query.queryKey }))
-        .catch((e: Error) => notify({ kind: "failed", text: e.message || "Could not ask for a Build." }));
+        .catch((e: Error) =>
+          notify({ kind: "failed", text: e.message || "Could not ask for a Build." }),
+        );
     }
   }, [data, queryClient, query.queryKey, notify]);
   const sides = useMemo(() => sidesOf(data), [data]);

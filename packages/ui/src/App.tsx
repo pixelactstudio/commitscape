@@ -127,20 +127,20 @@ export default function App({
   return (
     <LoginsContext value={logins}>
       <ViewerContext value={slots.viewer ?? null}>
-          <GitContext value={git ?? null}>
-            <ReportHrefContext value={reportHref ?? null}>
-              <Shell
-                meta={source.meta}
-                route={route}
-                go={go}
-                slots={slots}
-                extras={extras}
-                notice={notice}
-                git={git ?? null}
-                logins={logins}
-              />
-            </ReportHrefContext>
-          </GitContext>
+        <GitContext value={git ?? null}>
+          <ReportHrefContext value={reportHref ?? null}>
+            <Shell
+              meta={source.meta}
+              route={route}
+              go={go}
+              slots={slots}
+              extras={extras}
+              notice={notice}
+              git={git ?? null}
+              logins={logins}
+            />
+          </ReportHrefContext>
+        </GitContext>
       </ViewerContext>
     </LoginsContext>
   );
@@ -304,11 +304,7 @@ function Shell({
         >
           {route.screen === "overview" && slots.hero}
           {notice}
-          <div
-            className={
-              wide ? "px-4 pt-3 empty:hidden sm:px-9" : "px-4 empty:hidden sm:px-9"
-            }
-          >
+          <div className={wide ? "px-4 pt-3 empty:hidden sm:px-9" : "px-4 empty:hidden sm:px-9"}>
             <FocusBar route={route} go={go} />
           </div>
           <StaleContext value={deferredParams !== params}>

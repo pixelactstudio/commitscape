@@ -3,11 +3,7 @@ import type { Profile, ProfileRepo } from "@commitscape/data";
 import { now, schema } from "@commitscape/server";
 import { testDb } from "#/test/deps";
 import { saveChoices } from "./people";
-import {
-  forgetPrivateChoices,
-  privateReposOf,
-  withPrivateWork,
-} from "./private-work";
+import { forgetPrivateChoices, privateReposOf, withPrivateWork } from "./private-work";
 
 const choose = (
   db: Awaited<ReturnType<typeof testDb>>,

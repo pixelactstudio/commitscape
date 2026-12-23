@@ -446,7 +446,8 @@ function Send({
         "Link copied. It keeps this Proof of Work as it is now.",
       );
     },
-    onError: (e) => notify({ kind: "failed", text: e instanceof Error ? e.message : "Could not make the link." }),
+    onError: (e) =>
+      notify({ kind: "failed", text: e instanceof Error ? e.message : "Could not make the link." }),
   });
   const takeBack = useMutation({
     mutationFn: (id: string) => deleteMyCopy({ data: { id } }),
@@ -454,7 +455,8 @@ function Send({
       setMade(null);
       notify({ text: "The link opens nothing now." });
     },
-    onError: (e) => notify({ kind: "failed", text: e instanceof Error ? e.message : "Could not take it back." }),
+    onError: (e) =>
+      notify({ kind: "failed", text: e instanceof Error ? e.message : "Could not take it back." }),
   });
   const copy = () => {
     if (gated) return void signIn(here());

@@ -11,12 +11,7 @@ import {
   type GitTree,
 } from "@commitscape/data";
 import { gitKeyOf, readText, toSearch, type GitSource } from "@commitscape/ui";
-import {
-  getBranchInsight,
-  getCommit,
-  getCommitPatch,
-  getPathHistory,
-} from "#/functions/git";
+import { getBranchInsight, getCommit, getCommitPatch, getPathHistory } from "#/functions/git";
 import { getCodeBlame, getCodeLog, getCodeStory } from "#/functions/code";
 import { getIssue, getIssues, getIssueStats } from "#/functions/issues";
 import { getFileReviewers } from "#/functions/reviews";
