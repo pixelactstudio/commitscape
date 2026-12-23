@@ -23,7 +23,8 @@ const person = (who: string): PersonRef => ({
   login: null,
 });
 
-const stateOf = (who: string): Presence => (who in LIFE ? presenceOf(who as Member) : "Active");
+const stateOf = (who: string): Presence =>
+  who in LIFE ? (presenceOf(who as Member).toLowerCase() as Presence) : "active";
 
 const pathOf = (f: AtlasFile, i: number) =>
   `${f.folder}/${f.part}/${f.name ?? `${f.part}-${i}.ts`}`;
@@ -38,13 +39,13 @@ const FALLS: Falls = (() => {
     return {
       path: `${f.name}/`,
       lines: sum(own),
-      nobody: sum(own.filter((q) => stateOf(q.owner) !== "Active")),
+      nobody: sum(own.filter((q) => stateOf(q.owner) !== "active")),
     };
   });
   const lines = sum(FILES);
-  const nobody = sum(FILES.filter((q) => stateOf(q.owner) !== "Active"));
+  const nobody = sum(FILES.filter((q) => stateOf(q.owner) !== "active"));
   const people = [...new Set(FILES.map((f) => f.owner))]
-    .filter((who) => stateOf(who) === "Active" && who !== "x")
+    .filter((who) => stateOf(who) === "active" && who !== "x")
     .map((who) => {
       const own = FILES.filter((f) => f.owner === who).sort((a, b) => b.lines - a.lines);
       return {
@@ -112,7 +113,7 @@ const HOT: Hotspot[] = HOTSPOTS.map((f, i) => {
       person: owner,
       commits,
       share: 1,
-      active: stateOf(f.owner) === "Active",
+      active: stateOf(f.owner) === "active",
       state: stateOf(f.owner),
       last_commit: null,
     },
@@ -203,7 +204,7 @@ const one: RiskViewProps = {
     files: 1,
     lines: 120,
     land: [
-      { path: "src/main.rs", lines: 120, commits: 4, person: jordan!.person.id, state: "Active" },
+      { path: "src/main.rs", lines: 120, commits: 4, person: jordan!.person.id, state: "active" },
     ],
     rest: [],
   }),

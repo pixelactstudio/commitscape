@@ -123,7 +123,7 @@ export function landOf(
   for (const f of land.land) {
     const at = folderAt(folders, f.path);
     const stands: Standing =
-      goes && f.person === chosen!.person.id ? "goes" : f.state === "Active" ? "stays" : "none";
+      goes && f.person === chosen!.person.id ? "goes" : f.state === "active" ? "stays" : "none";
     const tally = listed.get(at) ?? nothing();
     tally[stands] += f.lines;
     listed.set(at, tally);
@@ -192,6 +192,8 @@ export type HotRow = {
   fixes: number;
 };
 
+const STATES = { active: "Active", quiet: "Quiet", gone: "Gone" } as const;
+
 export function hotRows(hotspots: readonly Hotspot[], rank: "lines" | "complexity"): HotRow[] {
   const ranked =
     rank === "complexity"
@@ -204,7 +206,7 @@ export function hotRows(hotspots: readonly Hotspot[], rank: "lines" | "complexit
       name: h.path.slice(cut),
       folder: trimmed(h.path.slice(0, cut)),
       owner: h.owner?.person ?? null,
-      state: h.owner?.state ?? "Gone",
+      state: STATES[h.owner?.state ?? "gone"],
       commits: h.churn,
       lines: h.lines,
       fixes: h.fixes,

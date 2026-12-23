@@ -64,8 +64,8 @@ test("the land keeps what each folder holds, listed files and the rest together"
     lines: 100,
     commits: 1,
     land: [
-      { path: "core/a.rs", lines: 20, commits: 1, person: 1, state: "Active" },
-      { path: "web/b.rs", lines: 10, commits: 1, person: 7, state: "Gone" },
+      { path: "core/a.rs", lines: 20, commits: 1, person: 1, state: "active" },
+      { path: "web/b.rs", lines: 10, commits: 1, person: 7, state: "gone" },
     ],
     rest: [
       { folder: "core/", files: 4, lines: 40, commits: 0 },

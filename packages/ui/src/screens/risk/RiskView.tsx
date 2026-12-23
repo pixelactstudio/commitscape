@@ -101,7 +101,6 @@ function Lead({
   choosing,
   viewer,
   logins,
-  href,
   onOpen,
   onChoose,
   onRetry,
