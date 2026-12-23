@@ -241,7 +241,11 @@ export function mcpServer(
         "GitHub's facts about a repository, whether commitscape has read its history (its Report), and the state of its last Build.",
       inputSchema: REPO,
     },
-    ({ owner, repo }) => answer(() => lookup(deps, viewer, owner, repo)),
+    ({ owner, repo }) =>
+      answer(async () => {
+        await person();
+        return lookup(deps, viewer, owner, repo);
+      }),
   );
 
   server.registerTool(

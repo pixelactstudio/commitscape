@@ -1,14 +1,14 @@
 import "@tanstack/react-start/server-only";
 import { eq } from "drizzle-orm";
 import { inFilter, isLogin, type Work, type WorkGate, type WorkItem } from "@commitscape/data";
-import { now, randomId, schema, type Db } from "@commitscape/server";
+import { noteSeenClosed, schema } from "@commitscape/server";
 import { graphql, type GraphQL } from "./graphql";
 import { SiteError } from "./http";
 import { isHidden } from "./people";
 import { TOKEN_LOST } from "#/lib/token-lost";
 import type { ProfileDeps, ProfileViewer } from "./profiles";
 
-const { proofs, profiles } = schema;
+const { profiles } = schema;
 
 const DAY = 86_400_000;
 const KEPT_FOR = 10 * 60_000;
@@ -545,6 +545,10 @@ async function readWork(
     ...prs.items.filter(shown).sort((x, y) => (x.at < y.at ? 1 : -1)),
     ...commits.filter((c) => !repeats(prs.items, c)),
   ];
+  await noteSeenClosed(
+    deps.db,
+    [...new Set(items.filter((i) => i.private).map((i) => i.repo))].map((name) => ({ name })),
+  );
   const [row] = await deps.db
     .select({ identity: profiles.identity })
     .from(profiles)
@@ -560,53 +564,4 @@ async function readWork(
     capped: { prDays: prs.capped, repositoryDays: found.capped },
     at: Math.floor(Date.now() / 1000),
   };
-}
-
-/** Keeps a person's Proof of Work as a link: their public items, and only the private repositories they chose. */
-export async function shareWork(
-  db: Db,
-  userId: string,
-  work: Work,
-  privateRepos: string[],
-  counts = false,
-): Promise<string> {
-  if (work.scope !== "self")
-    throw new SiteError(403, "Only the person themselves can share their Proof of Work.");
-  const chosen = new Set(privateRepos.map((r) => r.toLowerCase()));
-  const items = work.items.flatMap((i) =>
-    !i.private || chosen.has(i.repo.toLowerCase())
-      ? [i]
-      : counts
-        ? [{ ...i, repo: "", title: "", url: "", number: null, sha: null }]
-        : [],
-  );
-  const id = randomId();
-  await db.insert(proofs).values({
-    id,
-    login: work.login.toLowerCase(),
-    userId,
-    data: JSON.stringify({ ...work, items, scope: "public", shared: id }),
-    createdAt: now(),
-  });
-  return id;
-}
-
-/** A shared Proof of Work, as it was kept. */
-export async function sharedWork(db: Db, id: string): Promise<Work> {
-  const [row] = await db.select().from(proofs).where(eq(proofs.id, id));
-  if (!row)
-    throw new SiteError(
-      404,
-      "There is no shared Proof of Work here: it was deleted, or never made.",
-    );
-  const work = JSON.parse(row.data) as Work;
-  return { ...work, capped: work.capped ?? { prDays: [], repositoryDays: [] } };
-}
-
-/** Deletes a shared Proof of Work, by the person who shared it. */
-export async function unshareWork(db: Db, userId: string, id: string): Promise<void> {
-  const [row] = await db.select().from(proofs).where(eq(proofs.id, id));
-  if (!row || row.userId !== userId)
-    throw new SiteError(404, "There is no shared Proof of Work of yours here.");
-  await db.delete(proofs).where(eq(proofs.id, id));
 }
