@@ -21,7 +21,6 @@ pub struct Outline {
     pub language: Option<LanguageShare>,
     pub maintainers: Vec<PersonRef>,
     pub maintainers_total: u32,
-    pub known: u32,
     pub year: Numbers,
     pub year_before: Numbers,
     pub bus_factor: Option<u32>,
