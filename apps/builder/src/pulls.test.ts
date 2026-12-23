@@ -5,6 +5,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { expect, test } from "vite-plus/test";
 import { checkSecondsOf, PULLS_VERSION, schema, type Db } from "@commitscape/server";
+import { GitHubError, limited } from "./github";
 import {
   closeRows,
   cursorsOf,
@@ -56,14 +57,14 @@ type Fake = {
   open?: Record<string, unknown> | null;
   answer?: (n: number, call: Call) => Response | Error | null;
   rate?: (n: number) => { remaining: number; resetAt: string };
+  private?: boolean;
 };
 
 function github(all: Node[], how: Fake = {}) {
   const calls: Call[] = [];
   const decided: number[] = [];
-  const sorted = [...all].sort(
-    (a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.number - a.number,
-  );
+  const sorted = () =>
+    [...all].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.number - a.number);
   const fetcher = (async (_url: string, init: RequestInit) => {
     const { query, variables } = JSON.parse(String(init.body)) as {
       query: string;
@@ -94,13 +95,14 @@ function github(all: Node[], how: Fake = {}) {
     const forced = how.answer?.(calls.length, call);
     if (forced instanceof Error) throw forced;
     if (forced) return forced;
-    const of = sorted.filter((p) => !call.states || call.states.includes(p.state));
+    const of = sorted().filter((p) => !call.states || call.states.includes(p.state));
     const from = call.after ? Number(call.after) : 0;
     const take = Math.min(call.first, how.per ?? call.first);
     return Response.json({
       data: {
         ...(how.rate ? { rateLimit: how.rate(calls.length) } : {}),
         repository: {
+          isPrivate: how.private ?? false,
           pullRequests: {
             totalCount: of.length,
             pageInfo: { hasNextPage: from + take < of.length, endCursor: String(from + take) },
@@ -238,7 +240,7 @@ test("a first read cut off keeps every page and goes on from where it stood, the
   ).toMatchObject({ done: false, whole: true, pages: 1, pulls: 1 });
   expect(await repo(db)).toMatchObject({
     pullsVersion: 0,
-    pullsMark: "2026-03-03T00:00:00Z",
+    pullsMark: "2026-03-31T23:59:00Z",
     pullsCursor: "1|",
     pullsAt: null,
     pullsReadAt: null,
@@ -357,20 +359,25 @@ test("a limit with a time from GitHub is waited out, and one with none is waited
   expect(second.sleeps[0]).toBeGreaterThanOrEqual(19_000);
   expect(second.sleeps[0]).toBeLessThanOrEqual(21_000);
 
+  const secondary = JSON.stringify({
+    message: "You have exceeded a secondary rate limit. Please wait a few minutes before you try again.",
+  });
   const silent = github(nodes, {
-    answer: (n) => (n <= 2 ? new Response("{}", { status: 403 }) : null),
+    answer: (n) => (n <= 2 ? new Response(secondary, { status: 403 }) : null),
   });
   const third = pace();
-  await readPulls(
-    await database(),
-    silent.gh,
-    "acme/rocket",
-    "acme",
-    "rocket",
-    Date.now() + 600_000,
-    third,
-  );
-  expect(third.sleeps).toEqual([60_000, 120_000]);
+  expect(
+    await readPulls(
+      await database(),
+      silent.gh,
+      "acme/rocket",
+      "acme",
+      "rocket",
+      Date.now() + 600_000,
+      third,
+    ),
+  ).toMatchObject({ done: false, pages: 0, wait: 120 });
+  expect(third.sleeps).toEqual([60_000]);
 
   const long = github(nodes, {
     answer: () => new Response("{}", { status: 403, headers: { "retry-after": "3000" } }),
@@ -711,4 +718,128 @@ test("checks took from the first one starting to the last one finishing, once no
   expect(checkSecondsOf({ ...whole, pageInfo: { hasNextPage: true } }, counts)).toBeNull();
   expect(checkSecondsOf({ ...whole, nodes: [{}] }, counts)).toBeNull();
   expect(checkSecondsOf(undefined, null)).toBeNull();
+});
+
+test("a 403 that says nothing of a limit stops the read at once, and is not taken for one", async () => {
+  const nodes = [node(1, "2026-03-01T00:00:00Z", who("ada"))];
+  const none = github(nodes, {
+    answer: () =>
+      Response.json({ message: "Resource not accessible by integration" }, { status: 403 }),
+  });
+  const waits = pace();
+  const failure = await readPulls(
+    await database(),
+    none.gh,
+    "acme/rocket",
+    "acme",
+    "rocket",
+    soon(),
+    waits,
+  ).catch((e: unknown) => e);
+  expect(failure).toBeInstanceOf(GitHubError);
+  expect(limited(failure)).toBe(false);
+  expect(none.calls).toHaveLength(1);
+  expect(waits.sleeps).toEqual([]);
+});
+
+test("a wait of more than a minute is handed back and not slept through inside the read", async () => {
+  const nodes = [
+    node(2, "2026-03-02T00:00:00Z", who("ada"), [], "2026-03-02T00:00:00Z"),
+    node(1, "2026-03-01T00:00:00Z", who("ada"), [], "2026-03-01T00:00:00Z"),
+  ];
+  const far = github(nodes, {
+    per: 1,
+    rate: () => ({ remaining: 40, resetAt: new Date(Date.now() + 18 * 60_000).toISOString() }),
+  });
+  const waits = pace();
+  const spare = await readPulls(
+    await database(),
+    far.gh,
+    "acme/rocket",
+    "acme",
+    "rocket",
+    Date.now() + 3_600_000,
+    waits,
+  );
+  expect(spare).toMatchObject({ done: false, pages: 1 });
+  expect(spare.wait).toBeGreaterThanOrEqual(1080);
+  expect(spare.wait).toBeLessThanOrEqual(1082);
+  expect(waits.sleeps).toEqual([]);
+
+  const told = github(nodes, {
+    answer: () => new Response("{}", { status: 403, headers: { "retry-after": "300" } }),
+  });
+  const again = pace();
+  expect(
+    await readPulls(
+      await database(),
+      told.gh,
+      "acme/rocket",
+      "acme",
+      "rocket",
+      Date.now() + 3_600_000,
+      again,
+    ),
+  ).toMatchObject({ done: false, pages: 0, wait: 300 });
+  expect(again.sleeps).toEqual([]);
+});
+
+test("the mark of a first read is the time it began, and stays when the merged and closed ones are read again from the start", async () => {
+  const db = await database(0);
+  await db
+    .update(repositories)
+    .set({ pullsCursor: "-|7", pullsMark: "2026-03-01T00:00:00Z" });
+  const read = github(
+    [
+      node(9, "2026-03-02T00:00:00Z", who("zed")),
+      node(2, "2026-03-31T23:58:00Z", who("ada"), [], "2026-03-31T23:58:00Z"),
+      node(1, "2026-03-01T00:00:00Z", who("ada"), [], "2026-03-01T00:00:00Z"),
+    ],
+    {
+      answer: (_n, call) =>
+        call.after === "7" ? Response.json({ errors: [{ message: "bad cursor" }] }) : null,
+    },
+  );
+  await readPulls(db, read.gh, "acme/rocket", "acme", "rocket", soon(), pace());
+  expect(read.calls.map((c) => [c.states, c.after])).toEqual([
+    [["MERGED", "CLOSED"], "7"],
+    [["MERGED", "CLOSED"], null],
+    [null, null],
+  ]);
+  expect((await db.select().from(pullRequests)).map((p) => p.number).sort()).toEqual([1, 2, 9]);
+});
+
+test("a repository GitHub does not give back is not marked as read", async () => {
+  const db = await database(0);
+  const gone = github([], { answer: () => Response.json({ data: { repository: null } }) });
+  expect(
+    await readPulls(db, gone.gh, "acme/rocket", "acme", "rocket", soon(), pace()),
+  ).toMatchObject({ done: false, pages: 0, pulls: 0, missing: true, closed: false });
+  expect(await repo(db)).toMatchObject({
+    pullsReadAt: null,
+    pullsAt: null,
+    pullsVersion: 0,
+  });
+});
+
+test("a repository that is private on GitHub while its row says public stops the read and is noted as closed", async () => {
+  const db = await database(0);
+  const nodes = [node(1, "2026-03-01T00:00:00Z", who("ada"))];
+  const turned = github(nodes, { private: true });
+  expect(
+    await readPulls(db, turned.gh, "acme/rocket", "acme", "rocket", soon(), pace()),
+  ).toMatchObject({ done: false, pages: 0, pulls: 0, closed: true, missing: false });
+  expect(turned.calls).toHaveLength(1);
+  expect(await db.select().from(pullRequests)).toEqual([]);
+  expect(await repo(db)).toMatchObject({ isPrivate: true, pullsReadAt: null });
+  expect(
+    (await db.select().from(schema.closings)).map((c) => c.key).sort(),
+  ).toEqual(["name:acme/rocket"]);
+
+  const kept = await database(0);
+  await kept.update(repositories).set({ isPrivate: true });
+  const mine = github(nodes, { private: true });
+  expect(
+    await readPulls(kept, mine.gh, "acme/rocket", "acme", "rocket", soon(), pace()),
+  ).toMatchObject({ done: true, pulls: 1, closed: false });
 });

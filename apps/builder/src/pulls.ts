@@ -12,6 +12,7 @@ import {
   installationToken,
   labelsOf,
   lentToken,
+  noteSeenClosed,
   now,
   PULLS_VERSION,
   reviewStateOf,
@@ -38,6 +39,8 @@ const GAP_MS = 150;
 const SPARE = 250;
 const FULL_DAYS = 400;
 const LIMIT_WAITS = [60, 120, 300, 600, 900];
+const INLINE_SECONDS = 60;
+const MARK_SKEW_SECONDS = 60;
 const TIMED_OUT = new Set([502, 504]);
 const DONE = "-";
 
@@ -82,6 +85,7 @@ export type Node = {
 type Page = {
   rateLimit?: { remaining: number; resetAt: string } | null;
   repository: {
+    isPrivate?: boolean;
     pullRequests: {
       totalCount?: number;
       pageInfo: { hasNextPage: boolean; endCursor: string | null };
@@ -99,6 +103,7 @@ const FULL_FIELDS = `
 const queryOf = (lean: boolean) => `query($owner: String!, $name: String!, $after: String, $first: Int!, $states: [PullRequestState!]) {
   rateLimit { remaining resetAt }
   repository(owner: $owner, name: $name) {
+    isPrivate
     pullRequests(first: $first, after: $after, states: $states, orderBy: { field: UPDATED_AT, direction: DESC }) {
       totalCount
       pageInfo { hasNextPage endCursor }
@@ -344,6 +349,8 @@ export type PullsOutcome = {
   seconds: number;
   whole: boolean;
   wait: number | null;
+  missing: boolean;
+  closed: boolean;
 };
 
 export type Pace = {
@@ -367,7 +374,7 @@ export function cursorsOf(raw: string | null): Cursors {
 
 export const cursorText = (c: Cursors): string => `${c.open ?? ""}|${c.rest ?? ""}`;
 
-/** Reads a repository's pull requests and reviews into Postgres. The first read takes the open ones first, all of them, then the merged and closed ones newest first, with fewer fields for those older than `FULL_DAYS`; every page is kept as it comes with where it stands, so a read cut short by its time limit, GitHub's limits or a failure goes on from there. Later reads take what changed since the last. When GitHub says to wait, or fails for now, it stops and says in `wait` how many seconds to leave it. */
+/** Reads a repository's pull requests and reviews into Postgres. The first read takes the open ones first, all of them, then the merged and closed ones newest first, with fewer fields for those older than `FULL_DAYS`; every page is kept as it comes with where it stands, so a read cut short by its time limit, GitHub's limits or a failure goes on from there. Later reads take what changed since the last. When GitHub says to wait, or fails for now, it stops and says in `wait` how many seconds to leave it, and it sleeps itself only for a minute at most. A first read marks the time it began and keeps that mark when a part starts again. A repository GitHub does not give to this token stops the read as `missing`, and one that is private while its row says public stops it as `closed`, after it is noted as closed. */
 export async function readPulls(
   db: Db,
   gh: GitHubApi,
@@ -386,14 +393,19 @@ export async function readPulls(
       cursor: repositories.pullsCursor,
       mark: repositories.pullsMark,
       version: repositories.pullsVersion,
+      isPrivate: repositories.isPrivate,
+      githubId: repositories.githubId,
     })
     .from(repositories)
     .where(eq(repositories.id, repoId));
   const whole = (row?.version ?? 0) < PULLS_VERSION;
   const since = whole ? null : (row?.pullsAt ?? null);
   const cursors: Cursors = whole ? cursorsOf(row?.cursor ?? null) : { open: DONE, rest: null };
-  let mark: string | null = whole && row?.cursor ? (row.mark ?? null) : null;
+  const began = new Date(clock() - MARK_SKEW_SECONDS * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+  let mark: string | null = whole ? (row?.cursor ? (row.mark ?? began) : began) : null;
   let newest: string | null = null;
+  let missing = false;
+  let closed = false;
   let pages = 0;
   let pulls = 0;
   let wait: number | null = null;
@@ -403,6 +415,8 @@ export async function readPulls(
     done,
     whole,
     wait,
+    missing,
+    closed,
     seconds: (Date.now() - started) / 1000,
   });
   let lean = false;
@@ -429,7 +443,11 @@ export async function readPulls(
         if (limited(e)) {
           const seconds = e.wait ?? LIMIT_WAITS[Math.min(limits, LIMIT_WAITS.length - 1)] ?? 900;
           limits++;
-          if (limits > LIMIT_WAITS.length || Date.now() + seconds * 1000 > deadline) {
+          if (
+            seconds > INLINE_SECONDS ||
+            limits > LIMIT_WAITS.length ||
+            Date.now() + seconds * 1000 > deadline
+          ) {
             wait = seconds;
             return "stop";
           }
@@ -469,16 +487,22 @@ export async function readPulls(
       if (data === "restart") {
         after = null;
         if (part) cursors[part] = null;
-        mark = null;
         continue;
       }
       if (first < ceiling && ++fine % 20 === 0) first = Math.min(ceiling, first * 2);
+      if (data.repository?.isPrivate === true && row?.isPrivate === false) {
+        await noteSeenClosed(db, [{ name: repoId, githubId: row.githubId }]);
+        closed = true;
+        return outcome(false);
+      }
       const list = data.repository?.pullRequests;
-      if (!list) break;
+      if (!list) {
+        missing = true;
+        return outcome(false);
+      }
       pages++;
       const fresh = list.nodes.filter((n) => !since || n.updatedAt > since);
       newest ??= list.nodes[0]?.updatedAt ?? null;
-      if (whole) mark ??= newest;
       const more = fresh.length === list.nodes.length && list.pageInfo.hasNextPage;
       const next = more ? list.pageInfo.endCursor : null;
       if (part) cursors[part] = more ? next : DONE;
@@ -502,7 +526,7 @@ export async function readPulls(
       const left = data.rateLimit;
       if (left && left.remaining < SPARE) {
         const seconds = Math.max(1, Math.ceil((Date.parse(left.resetAt) - Date.now()) / 1000) + 1);
-        if (Date.now() + seconds * 1000 > deadline) {
+        if (seconds > INLINE_SECONDS || Date.now() + seconds * 1000 > deadline) {
           wait = seconds;
           return outcome(false);
         }
