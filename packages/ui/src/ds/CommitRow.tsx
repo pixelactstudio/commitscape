@@ -59,7 +59,7 @@ export function CommitRow({
         </Stretch>
         {folder !== undefined && (
           <span
-            className="w-37 shrink-0 truncate type-small-13 text-tertiary @max-2xl:hidden"
+            className="w-37 shrink-0 truncate type-small-13 text-tertiary @max-[900px]:hidden"
             title={folder ?? undefined}
           >
             {folder}

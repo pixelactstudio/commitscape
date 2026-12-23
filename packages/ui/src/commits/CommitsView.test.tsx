@@ -79,3 +79,9 @@ test("a list that waits has its final height from the first frame", () => {
   expect(out).toContain('aria-busy="true"');
   expect(out).toContain("min-height:calc(100dvh - 13rem)");
 });
+
+test("the kind of a commit is left out of a row once the list is narrower than 900 px", () => {
+  const out = html();
+  expect(out).toContain("@max-[900px]:hidden");
+  expect(out).not.toContain("@max-2xl:hidden");
+});
