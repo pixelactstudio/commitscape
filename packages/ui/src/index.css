@@ -97,6 +97,22 @@ progress {
   white-space: nowrap;
   border: 0;
 }
+@keyframes wait-sign-on {
+  to {
+    visibility: visible;
+  }
+}
+.wait-sign {
+  visibility: hidden;
+  animation: wait-sign-on 1ms linear 300ms forwards;
+}
+.wait-sign-late {
+  visibility: hidden;
+  animation: wait-sign-on 1ms linear 2s forwards;
+}
+[data-stale="true"] > :not([data-wait-mark]) {
+  opacity: 0.55;
+}
 .no-transitions,
 .no-transitions *,
 .no-transitions *::before,
