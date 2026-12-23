@@ -15,8 +15,11 @@ import { AddRepository } from "#/components/AddRepository";
 import { YouSpace } from "#/components/YouSpace";
 import { chooseMyRepositories } from "#/functions/dashboard";
 import { startBuild } from "#/functions/repos";
+import { useHydrated } from "#/lib/hydrated";
 import { usePin } from "#/lib/pins";
 import { dashboardQuery, myRepositoriesQuery, needsQuery } from "#/lib/queries";
+
+const SETTLE = 400;
 
 type Asked = { sort?: RepoSort; whose?: string; q?: string; add?: boolean };
 
@@ -34,10 +37,15 @@ export const Route = createFileRoute("/repositories")({
     if (!context.user) throw redirect({ to: "/sign-in", search: { next: "/repositories" } });
   },
   loader: async ({ context }) => {
-    void context.queryClient.prefetchQuery(dashboardQuery());
-    void context.queryClient.prefetchQuery(needsQuery());
-    await context.queryClient.ensureQueryData(myRepositoriesQuery());
-    return { now: Math.floor(Date.now() / 1000) };
+    const client = context.queryClient;
+    void client.prefetchQuery(dashboardQuery());
+    const asked = client.prefetchQuery(needsQuery());
+    await client.ensureQueryData(myRepositoriesQuery());
+    await Promise.race([asked, new Promise<void>((go) => setTimeout(go, SETTLE))]);
+    return {
+      now: Math.floor(Date.now() / 1000),
+      needsDrawn: client.getQueryData(needsQuery().queryKey) !== undefined,
+    };
   },
   head: () => ({ meta: [{ title: `Repositories · ${PRODUCT}` }] }),
   pendingComponent: () => (
@@ -57,13 +65,15 @@ export const Route = createFileRoute("/repositories")({
 });
 
 function Repositories() {
-  const { now } = Route.useLoaderData();
+  const { now, needsDrawn } = Route.useLoaderData();
+  const hydrated = useHydrated();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const client = useQueryClient();
   const notify = useNotify();
   const { data } = useSuspenseQuery(myRepositoriesQuery());
-  const needs = useQuery(needsQuery()).data?.items ?? null;
+  const asked = useQuery(needsQuery()).data?.items ?? null;
+  const needs = hydrated || needsDrawn ? asked : null;
   const dashboard = useQuery(dashboardQuery()).data;
   const pin = usePin();
   const [query, setQuery] = useState(search.q ?? "");
