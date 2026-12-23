@@ -2,7 +2,7 @@ import { useRef, type ReactNode } from "react";
 import { GitMerge, GitPullRequest, XCircle } from "@untitledui/icons";
 import type { PullList, PullRow as Row } from "@commitscape/data";
 import { Button, cx, NoMatch, PhonePullRow, PullRow, SkeletonRow } from "../ds";
-import { grouped } from "../format";
+import { grouped, within } from "../format";
 import { useShortcuts } from "../keys";
 import { checksOf, isFiltered, type BoardFilter } from "./board";
 import { ColumnHeads, COLUMNS_END, reviewersOf } from "./BoardView";
@@ -197,11 +197,11 @@ export function ListView({
                 reason="Try fewer words, or another author, label, size or review."
                 onClear={clear}
               />
-            ) : (
+            ) : state === "open" || span !== within("all") ? (
               <p className="px-6 py-10 type-body-14 text-secondary max-sm:px-4">
                 {state === "open" ? "Nothing waits." : "Choose a longer Window to see more."}
               </p>
-            )
+            ) : null
           ) : (
             <>
               <ColumnHeads end={end} />
