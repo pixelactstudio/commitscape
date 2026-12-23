@@ -10,7 +10,7 @@ export type PhonePullRowProps = {
   author: string;
   yours?: boolean;
   mark?: ReactNode;
-  lines: number;
+  lines?: number;
   checks: ChecksState;
   waiting: string;
   href?: string;
@@ -43,7 +43,8 @@ export function PhonePullRow({
         </Stretch>
         <span className="truncate type-body-14 text-secondary">
           #{number}
-          {yours ? ", yours" : ` by ${author}`}, {tight(lines)} lines
+          {yours ? ", yours" : ` by ${author}`}
+          {lines === undefined ? "" : `, ${tight(lines)} lines`}
         </span>
       </span>
       <span className="shrink-0 type-body-14 whitespace-nowrap text-secondary">{waiting}</span>
