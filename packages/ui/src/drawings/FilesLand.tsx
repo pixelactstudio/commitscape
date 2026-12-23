@@ -79,7 +79,14 @@ function useSinking(stands: readonly number[], names: readonly string[]): readon
     const step = (at: number) => {
       const t = Math.min(1, (at - start) / FAR_MS);
       const e = change(t);
-      setBetween(t < 1 ? byName(now, to.map((k, i) => from[i]! + (k - from[i]!) * e)) : null);
+      setBetween(
+        t < 1
+          ? byName(
+              now,
+              to.map((k, i) => from[i]! + (k - from[i]!) * e),
+            )
+          : null,
+      );
       if (t < 1) frame = requestAnimationFrame(step);
     };
     setBetween(byName(now, from));
@@ -176,10 +183,7 @@ export function FilesLand(props: FilesLandProps) {
     () => land.columns.map((c) => files[c.files[0]!]?.id ?? String(c.files[0])),
     [land, files],
   );
-  const stands = useMemo(
-    () => land.columns.map((_, i) => (flat?.(i, land) ? 0 : 1)),
-    [land, flat],
-  );
+  const stands = useMemo(() => land.columns.map((_, i) => (flat?.(i, land) ? 0 : 1)), [land, flat]);
   const shown = useSinking(stands, ids);
   const target = useMemo(() => solidsOf(land, view, (i) => stands[i]!), [land, view, stands]);
   const solids = useMemo(

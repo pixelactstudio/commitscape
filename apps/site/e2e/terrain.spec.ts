@@ -91,36 +91,34 @@ async function probeLand(page: Page) {
   const drawn = page.locator("svg:has(path[fill='var(--data-shoal)'])").first();
   await expect(drawn).toBeVisible({ timeout: 60_000 });
   return drawn.evaluate((svg) => {
-      const differ: string[] = [];
-      const extents: number[] = [];
-      const paths = [...svg.querySelectorAll("path")];
-      paths.forEach((p, i) => {
-        const key = Object.keys(p).find((k) => k.startsWith("__reactProps$"));
-        const props = key ? (p as unknown as Record<string, Record<string, unknown>>)[key] : null;
-        for (const name of ["d", "fill"]) {
-          const want = props?.[name];
-          const have = p.getAttribute(name);
-          if (typeof want === "string" && want !== have)
-            differ.push(
-              `${i} ${name}: page ${String(have).slice(0, 48)} react ${want.slice(0, 48)}`,
-            );
-        }
-        if (p.getAttribute("fill") !== "var(--status-act)") return;
-        for (const part of (p.getAttribute("d") ?? "").split("M").slice(1)) {
-          const n = (part.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
-          const ys = [n[1], n[3], n[4], n[6], n[8], n[9]].filter((y) => y !== undefined);
-          extents.push(Math.max(...ys) - Math.min(...ys));
-        }
-      });
-      const flat = Math.min(...extents);
-      return {
-        paths: paths.length,
-        differ,
-        rust: extents.length,
-        standing: extents.filter((e) => e > flat + 1).length,
-        markup: svg.outerHTML,
-      };
+    const differ: string[] = [];
+    const extents: number[] = [];
+    const paths = [...svg.querySelectorAll("path")];
+    paths.forEach((p, i) => {
+      const key = Object.keys(p).find((k) => k.startsWith("__reactProps$"));
+      const props = key ? (p as unknown as Record<string, Record<string, unknown>>)[key] : null;
+      for (const name of ["d", "fill"]) {
+        const want = props?.[name];
+        const have = p.getAttribute(name);
+        if (typeof want === "string" && want !== have)
+          differ.push(`${i} ${name}: page ${String(have).slice(0, 48)} react ${want.slice(0, 48)}`);
+      }
+      if (p.getAttribute("fill") !== "var(--status-act)") return;
+      for (const part of (p.getAttribute("d") ?? "").split("M").slice(1)) {
+        const n = (part.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+        const ys = [n[1], n[3], n[4], n[6], n[8], n[9]].filter((y) => y !== undefined);
+        extents.push(Math.max(...ys) - Math.min(...ys));
+      }
     });
+    const flat = Math.min(...extents);
+    return {
+      paths: paths.length,
+      differ,
+      rust: extents.length,
+      standing: extents.filter((e) => e > flat + 1).length,
+      markup: svg.outerHTML,
+    };
+  });
 }
 
 for (const repo of REPOS) {
