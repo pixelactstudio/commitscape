@@ -90,7 +90,14 @@ async function setUp() {
     persons: [{ id: 1, name: "Ada", login: "Ada" }],
     files: [{ file: 1, path: "a.ts" }],
     commits: [commit(1, 400), commit(2, 30), commit(3, 20), commit(4, 10), commit(5, 1)],
-    releases: { "v1.0.0": sha(1), "v1.1.0": sha(3), "v1.1.0-rc.1": sha(2), nightly: sha(4) },
+    releases: {
+      "v1.0.0": sha(1),
+      "v1.1": sha(3),
+      "v1.1.0": sha(3),
+      v1: sha(3),
+      "v1.1.0-rc.1": sha(2),
+      nightly: sha(4),
+    },
   });
   await packed(deps.db, si);
   await deps.db.insert(pullRequests).values({
@@ -176,7 +183,7 @@ test("one that turned private a moment ago shows a stranger none of its commits,
   }
 });
 
-test("the tide rises with each commit that lands and falls with each stable release", async () => {
+test("the tide rises with each commit that lands and falls with each stable release, once for all its tags", async () => {
   const { deps, si } = await setUp();
   const tide = await releaseTide(deps.db, si, AT);
   const of = (ago: number) => tide?.waiting.at(-1 - ago);
