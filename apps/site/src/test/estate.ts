@@ -49,6 +49,7 @@ export function graphqlOf(repos: Hub[]) {
             nameWithOwner: `acme/${r.name}`,
             isPrivate: r.private ?? false,
             isArchived: r.archived ?? false,
+            isEmpty: false,
             description: `The ${r.name}`,
             pushedAt: r.pushed ?? new Date().toISOString(),
             diskUsage: 1_200,

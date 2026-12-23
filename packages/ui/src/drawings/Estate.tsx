@@ -10,6 +10,10 @@ export type EstateProps = {
   height: number;
   /** Names only the projects nobody looks after, where there is room for no more. */
   onlyNobody?: boolean;
+  /** Names only these projects, where there are too many for every island to have one. */
+  named?: ReadonlySet<string>;
+  /** Leaves out the words under a name that say who looks after it, when one line says it for most. */
+  bare?: boolean;
   /** The widest a column may be drawn, in pixels: wider where there are few islands. */
   maxCell?: number;
   onSelect?: (project: string) => void;
@@ -47,12 +51,19 @@ export function Estate(props: EstateProps) {
         const project = by(l.islands[island]!.name);
         const n = project.owners.length;
         if (crowded || (props.onlyNobody && n > 0)) return null;
+        if (props.named && !props.named.has(project.name)) return null;
         return {
           name: project.name,
           quiet: n > 1,
           first: n === 0,
           must: true,
-          detail: n > 1 ? undefined : n ? `only ${project.owners[0]!.split(" ")[0]}` : "nobody",
+          detail: props.bare
+            ? undefined
+            : n > 1
+              ? undefined
+              : n
+                ? `only ${project.owners[0]!.split(" ")[0]}`
+                : "nobody",
           detailTone: n ? "text-secondary" : "text-act",
         };
       }}

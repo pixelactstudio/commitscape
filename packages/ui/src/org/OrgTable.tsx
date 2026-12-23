@@ -101,9 +101,11 @@ function Keepers({ p }: { p: OrgProject }) {
 
 function Action({
   p,
+  configured,
   onRead,
 }: {
   p: OrgProject;
+  configured: boolean;
   onRead?: (project: OrgProject) => void;
 }) {
   if (p.href)
@@ -117,12 +119,7 @@ function Action({
     );
   if (p.archived) return <span className="type-small-13 text-tertiary">Archived</span>;
   if (p.readable === "app")
-    return (
-      <span className="inline-flex items-center gap-1.5 type-small-13 text-tertiary max-sm:type-body-14">
-        <Lock01 size={14} aria-hidden />
-        Needs the App
-      </span>
-    );
+    return <span className="sr-only">{configured ? "Needs the App" : "Not readable here"}</span>;
   if (!onRead) return <span className="type-small-13 text-tertiary">Not read</span>;
   return (
     <Button
@@ -141,11 +138,13 @@ function Row({
   p,
   at,
   link,
+  configured,
   onRead,
 }: {
   p: OrgProject;
   at: number;
   link: string | null;
+  configured: boolean;
   onRead?: (project: OrgProject) => void;
 }) {
   const note = [p.language, p.says].filter(Boolean).join(" · ");
@@ -191,7 +190,7 @@ function Row({
         {p.open === null ? "—" : grouped(p.open)}
       </span>
       <div className="relative z-10 flex items-center justify-end max-lg:order-4 max-lg:col-span-1">
-        <Action p={p} onRead={onRead} />
+        <Action p={p} configured={configured} onRead={onRead} />
       </div>
     </li>
   );
@@ -304,6 +303,7 @@ export function OrgTable({ data, linked, show, onShow, onRead }: OrgTableProps) 
               p={p}
               at={data.at}
               link={linked ? (p.href ?? `/gh/${p.owner}/${p.name}`) : null}
+              configured={data.app?.configured !== false}
               onRead={onRead}
             />
           ))}

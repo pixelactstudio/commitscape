@@ -4,16 +4,19 @@ import type { ProjectUse } from "@commitscape/data";
 import { Avatar, Button, cx, NotReadYet, WaitingPane } from "../ds";
 import { grouped } from "../format";
 import { ActivityPane, LanguagesPane, LookersPane } from "./OrgPanes";
-import { leftWords, OrgLand, useLand } from "./OrgLand";
+import { leftWords, OrgLand, sharedWords, useLand } from "./OrgLand";
 import { OrgNeeds, OrgReading, OrgStopped } from "./OrgReading";
 import { OrgTable } from "./OrgTable";
 import {
+  activity,
   askShort,
   askWords,
   decideTitle,
   decideWords,
   grouping,
   headline,
+  languagesOf,
+  lookers,
   needs,
   question,
   readsOf,
@@ -116,7 +119,9 @@ function Island({
   data: OrgData;
   onOpen?: (project: OrgProject) => void;
 }) {
-  const { shown, left } = useLand(data.projects);
+  const land = useLand(data.projects);
+  const { shown, left } = land;
+  const named = useMemo(() => new Set(land.named), [land]);
   if (!shown.length) return null;
   const open = onOpen
     ? (name: string) => {
@@ -125,7 +130,7 @@ function Island({
       }
     : undefined;
   const label = `${data.owner}’s projects as islands: flat where nobody looks after them`;
-  const rest = leftWords(left);
+  const rest = [sharedWords(land), leftWords(left)].filter(Boolean).join(" ");
   return (
     <>
       <div className="max-sm:hidden">
@@ -134,6 +139,8 @@ function Island({
           height={Math.min(520, 260 + shown.length * 8)}
           width={1150}
           label={label}
+          named={named}
+          bare={land.shared !== null}
           onSelect={open}
         />
       </div>
@@ -144,6 +151,8 @@ function Island({
           width={358}
           onlyNobody
           label={label}
+          named={named}
+          bare={land.shared !== null}
           onSelect={open}
         />
       </div>
@@ -257,6 +266,9 @@ export function OrgView({
 }: OrgViewProps) {
   const groups = useMemo(() => grouping(data.projects), [data.projects]);
   const reads = useMemo(() => readsOf(data.projects), [data.projects]);
+  const people = useMemo(() => lookers(data.projects), [data.projects]);
+  const year = useMemo(() => activity(data.projects, data.at), [data.projects, data.at]);
+  const spoken = useMemo(() => languagesOf(data.projects), [data.projects]);
   const [show, setShow] = useState<Show>("all");
   const needed = needs(data.app, data.owner, reads.blocked);
   const progress = useMemo(() => {
@@ -269,7 +281,11 @@ export function OrgView({
     setShow("nobody");
     document.getElementById("org-table")?.scrollIntoView({ block: "start" });
   };
-  const counted = groups.nobody.length + groups.one.length + groups.several.length;
+  const panes = [
+    people.length > 0 && <LookersPane key="people" rows={people} />,
+    year.total > 0 && <ActivityPane key="year" a={year} />,
+    spoken.length > 0 && <LanguagesPane key="languages" rows={spoken} />,
+  ].filter(Boolean);
   return (
     <div className="flex w-full min-w-0 flex-col">
       <section
@@ -278,7 +294,7 @@ export function OrgView({
       >
         <div className="flex flex-col gap-1">
           <h2 id="org-finding" className="type-title-28 text-balance text-primary">
-            {headline(data.owner, groups)}
+            {headline(data.owner, groups, data.stopped !== null)}
           </h2>
           <p className="type-body-14 text-secondary">
             {RULE}
@@ -302,11 +318,14 @@ export function OrgView({
           onAll={seeAll}
         />
       )}
-      {counted > 0 && (
-        <div className="grid border-b border-line-default lg:grid-cols-3 lg:divide-x max-lg:divide-y divide-line-default">
-          <LookersPane data={data} />
-          <ActivityPane data={data} />
-          <LanguagesPane data={data} />
+      {panes.length > 0 && (
+        <div
+          className={cx(
+            "grid border-b border-line-default max-lg:divide-y lg:divide-x divide-line-default",
+            panes.length === 1 ? "lg:grid-cols-1" : panes.length === 2 ? "lg:grid-cols-2" : "lg:grid-cols-3",
+          )}
+        >
+          {panes}
         </div>
       )}
       {needed && <OrgNeeds needs={needed} owner={data.owner} onCopy={onCopy} />}

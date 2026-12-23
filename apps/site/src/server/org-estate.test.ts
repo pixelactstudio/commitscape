@@ -43,6 +43,7 @@ function node(r: Fake, i: number) {
     nameWithOwner: `acme/${r.name}`,
     isPrivate: r.private ?? false,
     isArchived: r.archived ?? false,
+    isEmpty: false,
     description: `The ${r.name}`,
     pushedAt: r.pushed ?? new Date().toISOString(),
     diskUsage: 1_200,
@@ -171,7 +172,7 @@ describe("what GitHub says of a repository", () => {
   });
 
   test("a repository without a default branch is read as having no commits, one whose history is hidden as unknown", () => {
-    const empty = repoOf(asNode({ ...node({ name: "a" }, 0), defaultBranchRef: null }));
+    const empty = repoOf(asNode({ ...node({ name: "a" }, 0), isEmpty: true, defaultBranchRef: null }));
     expect([empty.shown, empty.commits90, empty.months?.length]).toEqual([true, 0, 12]);
     const hidden = repoOf(asNode(node({ name: "b", history: false }, 1)));
     expect([hidden.shown, hidden.commits90, hidden.months, hidden.people]).toEqual([
@@ -180,6 +181,15 @@ describe("what GitHub says of a repository", () => {
       null,
       [],
     ]);
+  });
+
+  test("a repository whose branch GitHub does not show is not read as empty, and one whose months did not come is not read as quiet", () => {
+    const hidden = repoOf(asNode({ ...node({ name: "a" }, 0), defaultBranchRef: null }));
+    expect([hidden.shown, hidden.commits90, hidden.months]).toEqual([false, null, null]);
+    const cut = node({ name: "b" }, 1);
+    const target = cut.defaultBranchRef.target as Record<string, unknown>;
+    delete target.m0;
+    expect(repoOf(asNode(cut)).months).toBeNull();
   });
 
   test("twelve calendar months end with the one in progress", () => {

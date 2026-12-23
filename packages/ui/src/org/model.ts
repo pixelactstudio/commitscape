@@ -172,14 +172,15 @@ export function grouping(projects: readonly OrgProject[]): Grouped {
 
 const weight = (p: OrgProject) => p.lines ?? (p.sizeKb !== null ? p.sizeKb * 20 : 0);
 
-export function headline(owner: string, groups: Grouped): string {
+/** The finding, worked out from the projects whose history is known; `partial` says only some of the account's projects were read, so it counts those and says so. */
+export function headline(owner: string, groups: Grouped, partial = false): string {
   const nobody = groups.nobody.length;
   const counted = nobody + groups.one.length + groups.several.length;
   if (!counted)
-    return groups.unknown.length
+    return groups.unknown.length || partial
       ? `None of ${owner}’s projects is read yet`
       : `${owner} has no projects to look after`;
-  if (groups.unknown.length) {
+  if (groups.unknown.length || partial) {
     const read = `${owner}’s read so far`;
     if (!nobody) return `Somebody looks after every project of ${read}`;
     if (nobody < counted)

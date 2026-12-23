@@ -7,6 +7,7 @@ import { allow, ORG_LIMIT } from "./limits";
 import type { Deps } from "./repos";
 
 export const ESTATE_TTL = 6 * 3600;
+const KEPT_AS = "2";
 export const ESTATE_PAGES = 10;
 export const ESTATE_PAGE = 100;
 export const ESTATE_BATCH = 15;
@@ -99,6 +100,7 @@ type Target = {
 type RepoNode = {
   id: string;
   databaseId: number | null;
+  isEmpty: boolean;
   nameWithOwner: string;
   isPrivate: boolean;
   isArchived: boolean;
@@ -156,7 +158,7 @@ function detailQuery(tier: Tier): string {
   return `query EstateDetail(${vars}) {
   nodes(ids: $ids) {
     ... on Repository {
-      id databaseId nameWithOwner isPrivate isArchived description pushedAt diskUsage stargazerCount
+      id databaseId nameWithOwner isPrivate isArchived isEmpty description pushedAt diskUsage stargazerCount
       primaryLanguage { name }
       licenseInfo { spdxId }
       languages(first: 6, orderBy: {field: SIZE, direction: DESC}) { edges { size node { name } } }
@@ -252,8 +254,9 @@ const licenseOf = (info: RepoNode["licenseInfo"]) =>
 /** One repository as GitHub described it, or what is known of it when GitHub showed no history. */
 export function repoOf(node: RepoNode, tier: Tier = "full"): EstateRepo {
   const target = node.defaultBranchRef?.target ?? null;
-  const empty = node.defaultBranchRef === null;
-  const shown = empty || (!!target && (tier !== "full" || !!target.recent));
+  const empty = node.isEmpty === true;
+  const counted = tier === "light" || target?.m0 !== undefined;
+  const shown = empty || (!!target && (tier !== "full" || !!target.recent) && counted);
   const last = target?.last?.nodes[0];
   const lastBy = last ? actorOf(last.author) : null;
   const lastAt = unix(last?.committedDate);
@@ -284,7 +287,7 @@ export function repoOf(node: RepoNode, tier: Tier = "full"): EstateRepo {
 }
 
 const keyOf = (scope: string, ...parts: string[]) =>
-  sha256(["estate", scope, ...parts].join("\n"));
+  sha256(["estate", KEPT_AS, scope, ...parts].join("\n"));
 
 const listKey = (scope: string, owner: string, after: string | null) =>
   keyOf(scope, "list", owner.toLowerCase(), after ?? "");

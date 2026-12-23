@@ -79,6 +79,14 @@ test("each project of a bundle is in the group its people put it in", () => {
   );
 });
 
+test("a reading that stopped halfway counts only what was read, and says so", () => {
+  const groups = grouping([project("a", []), project("b", ["Ada"])]);
+  expect(headline("acme", groups, true)).toBe(
+    "Nobody looks after 1 of the 2 projects of acme’s read so far",
+  );
+  expect(headline("acme", grouping([]), true)).toBe("None of acme’s projects is read yet");
+});
+
 test("the headline says when somebody looks after all", () => {
   expect(headline("acme", grouping([project("a", ["Ada"]), project("b", ["Ada", "Bo"])]))).toBe(
     "Somebody looks after all 2 of acme’s projects",
@@ -251,7 +259,9 @@ test("private projects say what they need where the App is not installed, is par
   expect(needs(app({}), "acme", 0)).toBeNull();
   expect(needs(null, "acme", 3)).toBeNull();
   const none = needs(app({ configured: false, install: null }), "acme", 2);
-  expect(none?.words).toContain("no GitHub App set up");
+  expect(none?.words).toBe(
+    "2 private projects cannot be read here: this server has no GitHub App set up.",
+  );
   expect(none?.install).toBeUndefined();
   const open = needs(app({}), "acme", 3);
   expect(open?.words).toBe(
@@ -264,7 +274,9 @@ test("private projects say what they need where the App is not installed, is par
     "acme",
     1,
   );
-  expect(part?.words).toContain("installed on acme, but not on this one");
+  expect(part?.words).toBe(
+    "commitscape’s GitHub App is installed on acme, but not on this private project.",
+  );
   expect(part?.manage).toBe("https://github.com/x");
   expect(part?.install).toBeUndefined();
 });

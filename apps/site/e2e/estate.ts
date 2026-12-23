@@ -96,6 +96,7 @@ export function estateAnswer(
           nameWithOwner: `acme/${r.name}`,
           isPrivate: r.private ?? false,
           isArchived: r.archived ?? false,
+          isEmpty: false,
           description: `The ${r.name} of Acme`,
           pushedAt: new Date(Date.now() - r.daysAgo * DAY).toISOString(),
           diskUsage: 400 + 300 * ACME.indexOf(r),

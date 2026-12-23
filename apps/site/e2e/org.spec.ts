@@ -74,8 +74,8 @@ test("an organisation's page says who looks after what from GitHub alone, and it
 
   await list.getByText(/^Private \d+$/).click();
   await expect(list.getByRole("listitem")).toHaveCount(1);
-  await expect(list.getByText("Needs the App")).toBeVisible();
-  await expect(page.getByText(/no GitHub App set up/).first()).toBeVisible();
+  await expect(list.getByText("Not readable here")).toHaveCount(1);
+  await expect(page.getByText(/this server has no GitHub App set up/).first()).toBeVisible();
 
   await list.getByText(/^All \d+$/).click();
   await list.getByRole("button", { name: "Sort by project" }).click();
