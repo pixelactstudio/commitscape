@@ -244,6 +244,11 @@ export function TerrainPage(props: TerrainPageProps) {
     [source, view.to],
   );
 
+  const where = useMemo(
+    () => ({ count: ground.count, x: ground.x, z: ground.z, region: ground.region }),
+    [ground],
+  );
+
   const rankOfColumn = useMemo(() => {
     const out = new Int32Array(ground.land.columns.length).fill(-1);
     ground.column.forEach((c, rank) => {
@@ -635,7 +640,7 @@ export function TerrainPage(props: TerrainPageProps) {
       role="application"
       aria-roledescription="land"
       aria-label={`${props.name} as land. Arrow keys go from file to file, Enter chooses it and opens it, plus and minus come closer and go back, Escape goes back.`}
-      aria-busy={three && !first ? true : undefined}
+      aria-busy={(gl && !lost && !first) || !paint ? true : undefined}
       onKeyDown={onKey}
       className="absolute inset-0 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
     >
@@ -655,7 +660,7 @@ export function TerrainPage(props: TerrainPageProps) {
           <Suspense fallback={null}>
             <Stage
               key={attempt}
-              place={{ count: ground.count, x: ground.x, z: ground.z, region: ground.region }}
+              place={where}
               look={look}
               marks={marks}
               chosen={chosenThread}

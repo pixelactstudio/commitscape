@@ -16,7 +16,7 @@ const errors: string[] = [];
 
 async function open(): Promise<Page> {
   const page = await browser.newPage({ reducedMotion: "reduce" });
-  page.setDefaultTimeout(15_000);
+  page.setDefaultTimeout(60_000);
   page.on("pageerror", (e) => errors.push(`${page.url()}: ${e.message}`));
   await page.route(`${ORIGIN}/**`, (route) => {
     const { pathname } = new URL(route.request().url());
@@ -51,7 +51,7 @@ async function work(page: Page) {
       const element = await page.waitForSelector("#story");
       await page.evaluate(() => document.fonts.ready);
       await page.waitForFunction(() => !document.querySelector("#story [aria-busy=true]"), undefined, {
-        timeout: 60_000,
+        timeout: 120_000,
       });
       if (story.height) await page.screenshot({ path: file, animations: "disabled" });
       else await element.screenshot({ path: file, animations: "disabled" });
