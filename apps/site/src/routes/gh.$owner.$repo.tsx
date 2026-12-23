@@ -281,7 +281,7 @@ async function warm(
       }),
     ]);
   }
-  if (deps.code) {
+  if (deps.code && deps.code !== "/" && !deps.code.endsWith("/")) {
     const code = warmCode(queryClient, owner, repo, status, deps.code).catch(() => null);
     if (typeof window === "undefined") await code;
   }
@@ -498,7 +498,7 @@ function ReportSkeleton({
     <Workspace slots={slots} route={where} screens={screensOf(!!git)}>
       <div aria-busy="true" aria-label="Loading the Report">
         <ScreenColumn wide={where.screen === "universe"}>
-          <Screen />
+          <Screen route={where} />
         </ScreenColumn>
       </div>
     </Workspace>

@@ -365,9 +365,9 @@ _Avoid_: log, history, search index.
 One event in the project's life, on the Overview's story line: the first commit, a release, someone who made a real share of the commits joining or leaving, the busiest day, the biggest clean-up, a quiet stretch, a change of main language.
 _Avoid_: event, milestone.
 
-**Code window**:
-A window that floats over any screen of a repository to read its files at the Build's head: a file tree, tabs, a file's story (born, commits, last change, Staleness, who holds it, its share of fixes), its History and Insights. It opens from any link to a file, and the address says when it is open.
-_Avoid_: code tab, file viewer, explorer.
+**Files** and **One file**:
+The two pages a repository's files are read on, at the Build's head. Files shows the whole repository as one strip that is also the way in (a folder as wide as its lines, its folders coloured by commits a file) and the tree of folders, each opened on demand, with who commits most, Hotspots marked, a search by name and the list of Hotspots. One file shows its text with the lines coloured by the year each was written or by who wrote it, blame beside them, a map of the whole file to jump in, its main owner, what changes with it and its History. The address says which folder is open, which file, which lines and how they are coloured (`code`, `line`, `end`, `by`, `view`).
+_Avoid_: code window, code tab, file viewer, explorer.
 
 **Universe**:
 The repository's whole default-branch history as a map to explore: one hex for every file the default branch ever had, laid out by folder, rising from the sea when a file is born and sinking when it is deleted, its foundations left under shallow water, replayed by Main Arrival and coloured by who holds it, by role, by Staleness or by language. It is made from the Atlas.

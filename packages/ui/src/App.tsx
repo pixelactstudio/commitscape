@@ -52,6 +52,8 @@ import {
 } from "./route";
 import { TERRAIN } from "./words";
 import { ReportHrefContext, type UseReportHref } from "./deps/links";
+import { codePath, isFolderPath, nameOf } from "./code/address";
+import { FileBar } from "./files/FileBar";
 import { LinkContext } from "./kit/link";
 import { CommitSheet } from "./commits/CommitSheet";
 import { FocusBar } from "./components/FocusBar";
@@ -210,11 +212,13 @@ function Shell({
     shortcuts[String(i + 1)] = () => choose(s);
   });
   useShortcuts(shortcuts);
-  useFocusHeading(route.screen);
+  const file =
+    git && route.screen === "code" && !isFolderPath(codePath(route)) ? codePath(route) : null;
+  useFocusHeading(file ? `code:${file}` : route.screen);
   const { Skeleton, View, Actions, subject: subjectOf } = SCREEN_VIEWS[route.screen];
   const drawn = View && (git || !GIT_SCREENS.includes(route.screen));
   const subject = drawn ? subjectOf?.(route) : undefined;
-  const windowed = !UNWINDOWED.has(route.screen);
+  const windowed = !UNWINDOWED.has(route.screen) && !file;
   const overview = useQuery(
     dataQuery<Overview>(source, "/api/overview", { window: "all", top: OVERVIEW_TOP }),
   );
@@ -271,6 +275,9 @@ function Shell({
             onSearch={() => setPalette(true)}
             help={help}
             wide={wide}
+            {...(file
+              ? { bar: <FileBar path={file} route={route} go={go} />, page: nameOf(file) }
+              : {})}
           >
             {route.screen === "overview" && slots.hero}
             <div
@@ -294,7 +301,7 @@ function Shell({
             </div>
             <StaleContext value={deferredParams !== params}>
               <ScreenMotion screen={route.screen}>
-                <Suspense fallback={<Skeleton />}>
+                <Suspense fallback={<Skeleton route={route} />}>
                   {drawn && (
                     <View
                       {...props}
@@ -432,6 +439,8 @@ export function Workspace({
   wide = false,
   subject,
   actions,
+  bar,
+  page,
   children,
 }: {
   slots: WorkspaceSlots;
@@ -444,6 +453,10 @@ export function Workspace({
   onSearch?: () => void;
   help?: boolean;
   wide?: boolean;
+  /** A page bar of the screen's own, in place of the screen's name and actions. */
+  bar?: ReactNode;
+  /** What the phone's bar names the page. */
+  page?: string;
   children: ReactNode;
 }) {
   const site = useSiteParts();
@@ -489,35 +502,37 @@ export function Workspace({
     read: readOf(slots.build, slots.head),
     extra: site.extra,
     place: full,
-    page: subject ?? TITLES[route.screen],
+    page: page ?? subject ?? TITLES[route.screen],
     homeEntry: site.homeEntry,
     others: site.others,
   };
   return (
     <Frame nav={nav}>
-      <PageBar
-        title={subject ?? TITLES[route.screen]}
-        crumb={
-          subject === undefined
-            ? undefined
-            : {
-                page: TITLES[route.screen],
-                href: slots.link(screenRoute({ ...route } as Route, route.screen)),
-              }
-        }
-        tabs={
-          SCREEN_VIEWS[route.screen].tabs ? (
-            <div ref={setTabsSlot} className="contents" />
-          ) : undefined
-        }
-        actions={
-          <>
-            <span ref={setActionsSlot} className="contents" />
-            {windowControl}
-            {actions ?? slots.actions}
-          </>
-        }
-      />
+      {bar ?? (
+        <PageBar
+          title={subject ?? TITLES[route.screen]}
+          crumb={
+            subject === undefined
+              ? undefined
+              : {
+                  page: TITLES[route.screen],
+                  href: slots.link(screenRoute({ ...route } as Route, route.screen)),
+                }
+          }
+          tabs={
+            SCREEN_VIEWS[route.screen].tabs ? (
+              <div ref={setTabsSlot} className="contents" />
+            ) : undefined
+          }
+          actions={
+            <>
+              <span ref={setActionsSlot} className="contents" />
+              {windowControl}
+              {actions ?? slots.actions}
+            </>
+          }
+        />
+      )}
       <div
         className={
           wide ? "flex w-full flex-1 flex-col" : "mx-auto flex w-full max-w-sheet flex-1 flex-col"
