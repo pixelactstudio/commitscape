@@ -1,11 +1,5 @@
 import type { ReactNode } from "react";
-import {
-  FOLDERS,
-  KILO_LINES_BY_YEAR,
-  LANGUAGES,
-  PUBLIC,
-  RELEASE_340,
-} from "@commitscape/ui/atlas";
+import { FOLDERS, KILO_LINES_BY_YEAR, LANGUAGES, PUBLIC, RELEASE_340 } from "@commitscape/ui/atlas";
 import { ATLAS_LAND, HEAT_TONES, RING_YEARS } from "@commitscape/ui/atlas/drawings";
 import { Logo } from "@commitscape/ui/components/Logo";
 import { areaPath, Avatar, RepositoryTile } from "@commitscape/ui/ds";
@@ -178,8 +172,16 @@ function EveryDay() {
       const y = row + 0.84;
       if (v)
         for (const [key, shade, d] of [
-          ["s", "data-shade-far", `M${at(x, row, 0)}L${at(x, y, 0)}L${at(x, y, h)}L${at(x, row, h)}Z`],
-          ["f", "data-shade-near", `M${at(week, row, 0)}L${at(x, row, 0)}L${at(x, row, h)}L${at(week, row, h)}Z`],
+          [
+            "s",
+            "data-shade-far",
+            `M${at(x, row, 0)}L${at(x, y, 0)}L${at(x, y, h)}L${at(x, row, h)}Z`,
+          ],
+          [
+            "f",
+            "data-shade-near",
+            `M${at(week, row, 0)}L${at(x, row, 0)}L${at(x, row, h)}L${at(week, row, h)}Z`,
+          ],
         ] as const)
           shapes.push(
             <path key={`${key}${week}-${row}`} d={d} fill={tone} />,
@@ -329,7 +331,15 @@ function Age() {
     >
       <Bands
         series={shares}
-        tones={["data-old-4", "data-old-3", "data-old-2", "data-amount-3", "data-amount-4", "data-amount-5", "data-amount-6"]}
+        tones={[
+          "data-old-4",
+          "data-old-3",
+          "data-old-2",
+          "data-amount-3",
+          "data-amount-4",
+          "data-amount-5",
+          "data-amount-6",
+        ]}
         top={1}
         height={240}
         className="top-0 right-0 w-1/2"

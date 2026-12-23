@@ -112,11 +112,16 @@ export function Take() {
               Take it with you
             </h2>
             <p className="max-w-160 type-body-16 text-secondary sm:type-body-18">
-              {Object.keys(CARDS).length} Cards for a README, a post or a talk. Each is drawn from the
-              newest Report, light or dark as the reader likes it.
+              {Object.keys(CARDS).length} Cards for a README, a post or a talk. Each is drawn from
+              the newest Report, light or dark as the reader likes it.
             </p>
           </div>
-          <Button size="lg" href={app("/you")} trailing={ChevronRight} className="self-start lg:self-auto">
+          <Button
+            size="lg"
+            href={app("/you")}
+            trailing={ChevronRight}
+            className="self-start lg:self-auto"
+          >
             See every Card
           </Button>
         </div>

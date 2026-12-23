@@ -7,7 +7,12 @@ import { FINDINGS, NARROW, WIDE } from "./Pictures";
 export type Question = { id: string; page: string; asks: string; onPhone: boolean };
 
 export const QUESTIONS: Question[] = [
-  { id: "overview", page: "Overview", asks: "What is this, and what do I look at first?", onPhone: false },
+  {
+    id: "overview",
+    page: "Overview",
+    asks: "What is this, and what do I look at first?",
+    onPhone: false,
+  },
   { id: "pulls", page: "Pull requests", asks: "Whose turn is it?", onPhone: true },
   { id: "terrain", page: TERRAIN, asks: "What does all of it look like?", onPhone: false },
   { id: "people", page: "People", asks: "Who built this, and who is still here?", onPhone: true },
@@ -16,7 +21,12 @@ export const QUESTIONS: Question[] = [
   { id: "branches", page: "Branches", asks: "What is unfinished, and what can go?", onPhone: true },
   { id: "releases", page: "Releases", asks: "What is out, and what waits?", onPhone: false },
   { id: "risk", page: "Risk", asks: "What if somebody left?", onPhone: true },
-  { id: "deps", page: "Dependencies", asks: "What needs us, and how far behind is it?", onPhone: true },
+  {
+    id: "deps",
+    page: "Dependencies",
+    asks: "What needs us, and how far behind is it?",
+    onPhone: true,
+  },
 ];
 
 const FIRST = "branches";
@@ -50,7 +60,9 @@ function List() {
             defaultChecked={q.id === FIRST}
             className="peer sr-only"
           />
-          <span className="type-body-14 text-primary peer-checked:type-body-14-medium">{q.asks}</span>
+          <span className="type-body-14 text-primary peer-checked:type-body-14-medium">
+            {q.asks}
+          </span>
           <span className="type-small-13 text-secondary">{q.page}</span>
         </label>
       ))}

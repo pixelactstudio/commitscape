@@ -161,11 +161,22 @@ const activity = (width: number) => (
 );
 
 const packages = (width: number) => (
-  <Terraces label="The packages of atlas, the further behind the higher" packages={ATLAS_PACKAGES} width={width} />
+  <Terraces
+    label="The packages of atlas, the further behind the higher"
+    packages={ATLAS_PACKAGES}
+    width={width}
+  />
 );
 
 const waits = (width: number, height: number) => (
-  <Waits items={OPEN_PULLS} label={FINDINGS.pulls} width={width} height={height} max={10500} still />
+  <Waits
+    items={OPEN_PULLS}
+    label={FINDINGS.pulls}
+    width={width}
+    height={height}
+    max={10500}
+    still
+  />
 );
 
 function Branch() {
@@ -211,7 +222,10 @@ export const WIDE: Record<string, ReactNode> = {
   ),
   pulls: (
     <Sheet title="Pull requests">
-      <Lead title={FINDINGS.pulls} note="A dot is one pull request, further right the longer it has waited." />
+      <Lead
+        title={FINDINGS.pulls}
+        note="A dot is one pull request, further right the longer it has waited."
+      />
       <div className="w-225 px-6">{waits(852, 220)}</div>
       <div className="mt-6 w-225 divide-y divide-line-default border-t border-line-default">
         <Finding
@@ -233,7 +247,10 @@ export const WIDE: Record<string, ReactNode> = {
   ),
   terrain: (
     <Sheet title={TERRAIN}>
-      <Lead title={FINDINGS.terrain} note="An island is a folder and a column a file, higher with more lines." />
+      <Lead
+        title={FINDINGS.terrain}
+        note="An island is a folder and a column a file, higher with more lines."
+      />
       <div className="w-225 px-6">
         <FilesLand
           label="Every file of atlas as land"
@@ -253,19 +270,28 @@ export const WIDE: Record<string, ReactNode> = {
   ),
   people: (
     <Sheet title="People">
-      <Lead title={FINDINGS.people} note="A line a person, from their first commit to their last, thicker where they were busy." />
+      <Lead
+        title={FINDINGS.people}
+        note="A line a person, from their first commit to their last, thicker where they were busy."
+      />
       <div className="w-225 px-6">{lived(730, 44)}</div>
     </Sheet>
   ),
   activity: (
     <Sheet title="Activity">
-      <Lead title={FINDINGS.activity} note="Each day, lines added above the line and removed below it." />
+      <Lead
+        title={FINDINGS.activity}
+        note="Each day, lines added above the line and removed below it."
+      />
       <div className="w-225 px-6">{activity(852)}</div>
     </Sheet>
   ),
   commits: (
     <Sheet title="Commits">
-      <Lead title={FINDINGS.commits} note="Newest first, with the folder, the pull request and the lines." />
+      <Lead
+        title={FINDINGS.commits}
+        note="Newest first, with the folder, the pull request and the lines."
+      />
       <div className="w-225">
         {shownCommits.map((group) => (
           <div key={group.day}>
@@ -332,7 +358,10 @@ export const WIDE: Record<string, ReactNode> = {
   ),
   risk: (
     <Sheet title="Risk">
-      <Lead title={FINDINGS.risk} note="What stays keeps an Active owner. What lies flat in rust would have none." />
+      <Lead
+        title={FINDINGS.risk}
+        note="What stays keeps an Active owner. What lies flat in rust would have none."
+      />
       <div className="w-225 px-6">{taken(852, 540)}</div>
     </Sheet>
   ),
@@ -359,7 +388,10 @@ function Card({ title, note, children }: { title: string; note: string; children
 /** The same pages as a phone shows them, 358 wide, for the six questions the phone asks. */
 export const NARROW: Record<string, ReactNode> = {
   pulls: (
-    <Card title={FINDINGS.pulls} note="A dot is one pull request, further right the longer it has waited.">
+    <Card
+      title={FINDINGS.pulls}
+      note="A dot is one pull request, further right the longer it has waited."
+    >
       {waits(326, 200)}
     </Card>
   ),
@@ -374,7 +406,10 @@ export const NARROW: Record<string, ReactNode> = {
     </Card>
   ),
   branches: (
-    <Card title={FINDINGS.branches} note="A piece of land is a branch, as large as what main does not have.">
+    <Card
+      title={FINDINGS.branches}
+      note="A piece of land is a branch, as large as what main does not have."
+    >
       {drift(326, 420)}
     </Card>
   ),

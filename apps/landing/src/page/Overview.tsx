@@ -46,8 +46,7 @@ import {
   YEAR_START,
 } from "./atlas";
 
-const DESCRIPTION =
-  "A TypeScript web framework: file routes, streaming render and server actions.";
+const DESCRIPTION = "A TypeScript web framework: file routes, streaming render and server actions.";
 
 const entry = (label: string, icon: NavGroup["items"][number]["icon"], count?: number) => ({
   id: label,
@@ -131,38 +130,38 @@ const hills = {
 export function LookAtFirst() {
   return (
     <div className="flex flex-col">
-        <h3 className="px-6 pt-6 pb-2 type-heading-16 text-primary">Look at first</h3>
-        <div className="flex flex-col divide-y divide-line-default">
-          <Finding
-            level="act"
-            href="#"
-            title="server/auth has no Active owner"
-            reason="Tomás Ruiz made 67% of its commits and has gone. 38 commits changed it since."
-            action="See who knows it next"
-          />
-          <Finding
-            level="watch"
-            href="#"
-            title="2 packages have had no release in a year"
-            reason="domlite and mdx-press, both in production."
-            action="Open dependencies"
-          />
-          <Finding
-            level="watch"
-            icon={GitPullRequest}
-            href="#"
-            title="18 pull requests are Idle"
-            reason="Nobody has touched them for 90 days."
-            action="Open pull requests"
-          />
-          <Finding
-            level="good"
-            href="#"
-            title="First reviews come in 3h 40m"
-            reason="It was 9h in the 12 months before."
-            action="See how long each step takes"
-          />
-        </div>
+      <h3 className="px-6 pt-6 pb-2 type-heading-16 text-primary">Look at first</h3>
+      <div className="flex flex-col divide-y divide-line-default">
+        <Finding
+          level="act"
+          href="#"
+          title="server/auth has no Active owner"
+          reason="Tomás Ruiz made 67% of its commits and has gone. 38 commits changed it since."
+          action="See who knows it next"
+        />
+        <Finding
+          level="watch"
+          href="#"
+          title="2 packages have had no release in a year"
+          reason="domlite and mdx-press, both in production."
+          action="Open dependencies"
+        />
+        <Finding
+          level="watch"
+          icon={GitPullRequest}
+          href="#"
+          title="18 pull requests are Idle"
+          reason="Nobody has touched them for 90 days."
+          action="Open pull requests"
+        />
+        <Finding
+          level="good"
+          href="#"
+          title="First reviews come in 3h 40m"
+          reason="It was 9h in the 12 months before."
+          action="See how long each step takes"
+        />
+      </div>
     </div>
   );
 }

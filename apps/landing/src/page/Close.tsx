@@ -48,9 +48,9 @@ export function Again() {
   return (
     <section
       aria-labelledby="yours"
-      className="relative overflow-hidden border-line-default bg-surface-canvas max-sm:border-t max-sm:bg-surface-sheet"
+      className="relative overflow-hidden border-line-default bg-surface-canvas sm:min-h-[330px] max-sm:border-t max-sm:bg-surface-sheet"
     >
-      <div className="relative z-10 mx-auto flex w-full max-w-360 flex-col gap-4.5 px-4 pt-10 pb-8 sm:px-8 sm:pt-8 sm:pb-40 lg:flex-row lg:items-start lg:justify-between lg:gap-10 xl:px-30">
+      <div className="relative z-10 mx-auto flex w-full max-w-360 flex-col gap-4.5 px-4 pt-10 pb-8 sm:px-8 sm:pt-8 sm:pb-40 lg:flex-row lg:pb-0 lg:items-start lg:justify-between lg:gap-10 xl:px-30">
         <div className="flex flex-col gap-1.5">
           <h2 id="yours" className="type-title-28 text-primary sm:type-display-40">
             Which one shall we read?
@@ -59,7 +59,7 @@ export function Again() {
             Yours, or one you are about to rely on.
           </p>
         </div>
-        <div className="w-full lg:max-w-137">
+        <div className="w-full lg:max-w-140">
           <Field />
         </div>
       </div>

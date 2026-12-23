@@ -82,9 +82,7 @@ export function Top() {
         <p className="flex-1 text-secondary">
           The first page of northwind/atlas on 10 December 2026.
         </p>
-        <p className="text-tertiary">
-          An example repository: its people and numbers are invented.
-        </p>
+        <p className="text-tertiary">An example repository: its people and numbers are invented.</p>
       </div>
       <Fit
         width={1440}

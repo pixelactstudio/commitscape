@@ -60,7 +60,12 @@ export const TOP_THREE_SHARE = Math.round((sum(busiest.slice(0, 3)) * 100) / COM
 
 export const LIVES = Object.entries(WEEKS_BY_PERSON)
   .filter(([id]) => id !== "others")
-  .map(([id, weeks]) => ({ id, name: PEOPLE[id as keyof typeof PEOPLE], weeks, you: id === "maya" }))
+  .map(([id, weeks]) => ({
+    id,
+    name: PEOPLE[id as keyof typeof PEOPLE],
+    weeks,
+    you: id === "maya",
+  }))
   .sort((a, b) => a.weeks.findIndex((v) => v) - b.weeks.findIndex((v) => v));
 
 /** Atlas's 47 open pull requests, by how many hours each has waited. */

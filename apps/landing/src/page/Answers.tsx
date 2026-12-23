@@ -19,7 +19,9 @@ function Asked({ asks, title, note }: { asks: string; title: string; note?: stri
 
 function Box({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={`flex min-w-0 flex-col justify-between gap-7 p-8 max-sm:gap-4 max-sm:p-4 ${className ?? ""}`}>
+    <div
+      className={`flex min-w-0 flex-col justify-between gap-7 p-8 max-sm:gap-4 max-sm:p-4 ${className ?? ""}`}
+    >
       {children}
     </div>
   );
@@ -36,7 +38,13 @@ const TONES = [
 
 const waits = `${IDLE_PULLS} of ${OPEN_PULLS.length} open pull requests have not moved for 90 days`;
 
-function Wall({ parts, tall }: { parts: { name: string; share: number; lines: number; tone: string }[]; tall: string }) {
+function Wall({
+  parts,
+  tall,
+}: {
+  parts: { name: string; share: number; lines: number; tone: string }[];
+  tall: string;
+}) {
   return (
     <ul aria-label="Who looks after the code" className="flex w-full gap-[3px]">
       {parts.map((p) => (
@@ -100,8 +108,20 @@ export function Answers() {
                 title={waits}
                 note="A dot is one pull request, further right the longer it has waited."
               />
-              <Fit width={535} height={158} label={`${waits}, a dot each`} className="max-sm:hidden">
-                <Waits items={OPEN_PULLS} label={waits} width={535} height={136} max={10500} still />
+              <Fit
+                width={535}
+                height={158}
+                label={`${waits}, a dot each`}
+                className="max-sm:hidden"
+              >
+                <Waits
+                  items={OPEN_PULLS}
+                  label={waits}
+                  width={535}
+                  height={136}
+                  max={10500}
+                  still
+                />
               </Fit>
               <Fit width={326} height={102} label={`${waits}, a dot each`} className="sm:hidden">
                 <Waits items={OPEN_PULLS} label={waits} width={326} height={80} max={10500} still />

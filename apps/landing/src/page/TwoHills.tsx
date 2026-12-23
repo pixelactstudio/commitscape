@@ -36,7 +36,12 @@ export function TwoHills({ small = false }: { small?: boolean }) {
   const yOf = (v: number) => height - v * unit;
   let cross = 0;
   for (let i = n - 1; i > 0; i--)
-    if (render[i]! > router[i]! && !(render[i - 1]! > router[i - 1]!) && at(i) > 0.45 && at(i) < 0.8)
+    if (
+      render[i]! > router[i]! &&
+      !(render[i - 1]! > router[i - 1]!) &&
+      at(i) > 0.45 &&
+      at(i) < 0.8
+    )
       cross = i;
   const releases = RELEASES.filter(
     (r) => r.at >= END - 363 * DAY && (!small || r.version.endsWith(".0")),
@@ -59,7 +64,14 @@ export function TwoHills({ small = false }: { small?: boolean }) {
   const line = (v: number[]) =>
     areaPath(v, 0, WIDE, height, unit).replace(/L[\d.]+ [\d.]+L0 [\d.]+Z$/, "");
   const ramp = (name: string, stops: [number, string][]) => (
-    <linearGradient id={`${id}${name}`} gradientUnits="userSpaceOnUse" x1="0" y1={height} x2="0" y2="20">
+    <linearGradient
+      id={`${id}${name}`}
+      gradientUnits="userSpaceOnUse"
+      x1="0"
+      y1={height}
+      x2="0"
+      y2="20"
+    >
       {stops.map(([offset, token]) => (
         <stop key={token} offset={offset} style={{ stopColor: `var(--${token})` }} />
       ))}
