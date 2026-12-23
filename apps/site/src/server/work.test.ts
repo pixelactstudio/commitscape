@@ -654,7 +654,7 @@ describe("Proof of Work", () => {
         commit("z1", "Straight to main", "2026-09-05"),
       ],
     );
-    const work = await workOf(await deps(gh.fetcher), anyone, "alice", {
+    const work = await workOf(await deps(gh.fetcher), anyone, "ivan", {
       from: "2026-09-01",
       to: "2026-09-30",
     });
