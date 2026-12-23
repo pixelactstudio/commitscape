@@ -203,7 +203,7 @@ export function AgeRows({
   const most = Math.max(1, ...held.map((f) => sum(f.lines)));
   if (!held.length) return <Words title="No folder holds a line to date" />;
   return (
-    <ul className="flex flex-col gap-3">
+    <ul className="flex flex-col gap-4">
       {held.map((f) => {
         const total = sum(f.lines);
         const older = sum(f.lines.slice(at + 1));
@@ -214,7 +214,7 @@ export function AgeRows({
               <span className="type-body-16-medium text-primary">
                 {Math.round((older / (total || 1)) * 100)}%
               </span>
-              <span className="w-16 text-right type-body-14 text-tertiary">of {lines(total)}</span>
+              <span className="w-16 text-right type-small-13 text-tertiary">of {lines(total)}</span>
             </span>
             <span
               className="mt-1.5 flex h-3 gap-[3px]"

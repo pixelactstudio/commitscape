@@ -182,7 +182,7 @@ export function feedHref(event: LatelyEvent): string | null {
   return event.url;
 }
 
-export type YearTotals = { made: number; reviewed: number; title: string };
+export type YearTotals = { made: number; reviewed: number; count: string; title: string };
 
 export function yearTotals(days: PersonDays): YearTotals {
   const made = sum(days.made);
@@ -197,6 +197,7 @@ export function yearTotals(days: PersonDays): YearTotals {
   return {
     made,
     reviewed,
+    count: plural(total, "contribution"),
     title: `${plural(total, "contribution")} in 12 months${against}`,
   };
 }
