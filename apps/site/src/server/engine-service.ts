@@ -3,6 +3,8 @@ import * as Sentry from "@sentry/tanstackstart-react";
 import type {
   CodeLog,
   CodeStory,
+  CommitDetail,
+  CommitPage,
   CommitQuery,
   FolderLast,
   Params,
@@ -29,6 +31,8 @@ export type TreeOf = {
 export type Named = { sha: string; at: number; subject: string };
 
 export type UnderPage = { shas: string[]; total: number; next: string | null };
+
+export type PackCommit = Omit<CommitDetail, "pull" | "released" | "link" | "checks">;
 
 export type Story = Omit<CodeStory, "head" | "raw">;
 
@@ -61,6 +65,13 @@ export type EngineService = {
     said: string[] | null,
   ): Promise<UnderPage>;
   search(pack: string, query: CommitQuery, cursor: string | undefined): Promise<UnderPage>;
+  commitPage(
+    pack: string,
+    path: string | undefined,
+    query: CommitQuery,
+    cursor: string | undefined,
+  ): Promise<Omit<CommitPage, "link">>;
+  commit(pack: string, sha: string): Promise<{ commit: PackCommit | null; ambiguous: boolean }>;
   insight(
     pack: string,
     number: number,
@@ -107,6 +118,14 @@ export function engineOver(post: Post): EngineService {
       }),
     search: (pack, query, cursor) =>
       json("/v1/commits/search", { pack, query, ...(cursor === undefined ? {} : { cursor }) }),
+    commitPage: (pack, path, query, cursor) =>
+      json("/v1/commits/page", {
+        pack,
+        query,
+        ...(path === undefined ? {} : { path }),
+        ...(cursor === undefined ? {} : { cursor }),
+      }),
+    commit: (pack, sha) => json("/v1/commits/one", { pack, sha }),
     insight: (pack, number, paths, author, named) =>
       json("/v1/pulls/insight", { pack, number, paths, author, named }),
     warm: async (pack, keys) => (await json<{ made: number }>("/v1/warm", { pack, keys })).made,

@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { grouped } from "../format";
-import { estateFiles, type Project } from "./estate";
+import { estateFiles, type Project } from "./estate-geometry";
 import { FilesLand } from "./FilesLand";
 
 export type EstateProps = {

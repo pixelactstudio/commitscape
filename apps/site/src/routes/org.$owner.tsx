@@ -5,6 +5,7 @@ import { PRODUCT } from "@commitscape/data";
 import { OrgLoading, OrgView, orgOfProjects, type OrgProject } from "@commitscape/ui";
 import { Button, PageFailed } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
+import { ShareCopy } from "#/components/ShareCopy";
 import { YouSpace } from "#/components/YouSpace";
 import { readAllOrg } from "#/functions/org";
 import { startBuild } from "#/functions/repos";
@@ -41,9 +42,9 @@ export const Route = createFileRoute("/org/$owner")({
 function OrgPage() {
   const { owner } = Route.useParams();
   const toast = useToast();
-  const copy = (text: string, done: string) =>
+  const copy = (text: string) =>
     void navigator.clipboard?.writeText(text).then(
-      () => toast(done),
+      () => toast("Question copied"),
       () => toast("Could not copy", "error"),
     );
   return (
@@ -52,11 +53,14 @@ function OrgPage() {
       organisation={owner}
       actions={
         <>
-          <span className="max-sm:hidden">
-            <Button icon={Link01} onClick={() => copy(window.location.href, "Link copied")}>
-              Copy link
-            </Button>
-          </span>
+          <ShareCopy
+            ask={{ kind: "org", owner }}
+            trigger={(share, making) => (
+              <Button icon={Link01} onClick={share} loading={making}>
+                Copy link
+              </Button>
+            )}
+          />
           <span className="max-sm:hidden">
             <Button icon={Printer} onClick={() => window.print()}>
               Print
@@ -75,7 +79,7 @@ function OrgPage() {
           />
         )}
       >
-        <Body owner={owner} onCopy={(text) => copy(text, "Question copied")} />
+        <Body owner={owner} onCopy={copy} />
       </Section>
     </YouSpace>
   );

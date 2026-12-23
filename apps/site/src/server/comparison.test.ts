@@ -1,6 +1,6 @@
 import { expect, test } from "vite-plus/test";
 import { now, schema, seedIndex } from "@commitscape/server";
-import { fakeEngine, packed, testDeps, viewer } from "#/test/deps";
+import { fakeEngine, packed, signedIn, testDeps } from "#/test/deps";
 import { comparisonOf, releaseTide } from "./comparison";
 
 const { pullRequests, pullReviews, repositories } = schema;
@@ -121,7 +121,7 @@ test("one answer holds every number, word and drawing of each repository, and no
   const { deps } = await setUp();
   const { sides } = await comparisonOf(
     deps,
-    { ...viewer(), login: async () => null },
+    { ...signedIn(), login: async () => null },
     ["acme/rocket", "acme/secret"],
     AT,
   );
@@ -158,7 +158,7 @@ test("one answer holds every number, word and drawing of each repository, and no
   expect(secret?.numbers.stars).toBeNull();
   expect(JSON.stringify(secret)).not.toContain("Hidden");
   await expect(
-    comparisonOf(deps, { ...viewer(), login: async () => null }, ["acme/rocket"], AT),
+    comparisonOf(deps, { ...signedIn(), login: async () => null }, ["acme/rocket"], AT),
   ).rejects.toMatchObject({ status: 400 });
 });
 

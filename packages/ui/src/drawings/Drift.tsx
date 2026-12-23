@@ -7,7 +7,7 @@ import {
   type DriftBranch,
   type DriftLayout,
   type DriftPiece,
-} from "./drift";
+} from "./drift-geometry";
 import { inside, softened } from "./land-curves";
 
 export type DriftProps = {

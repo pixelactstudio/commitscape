@@ -11,7 +11,7 @@ import type {
   ProfileYear,
 } from "@commitscape/data";
 import { isLogin } from "@commitscape/data";
-import { now, schema, type Db } from "@commitscape/server";
+import { noteSeenClosed, now, schema, type Db } from "@commitscape/server";
 import { graphql, type GraphQL } from "./graphql";
 import { TOKEN_LOST } from "#/lib/token-lost";
 import { SiteError } from "./http";
@@ -35,6 +35,7 @@ export type ProfileViewer = {
   login: () => Promise<string | null>;
   token: () => Promise<string | null>;
   member?: () => Promise<boolean>;
+  plain?: boolean;
   sees?: Sees;
 };
 
@@ -779,6 +780,10 @@ function once<T>(key: string, run: () => Promise<T>): Promise<T> {
 }
 
 async function save(db: Db, scope: Profile["scope"], profile: Profile, raw: Raw) {
+  await noteSeenClosed(
+    db,
+    profile.repositories.filter((r) => r.private).map((r) => ({ name: `${r.owner}/${r.name}` })),
+  );
   const fields = {
     githubId: profile.identity.githubId,
     identity: JSON.stringify(profile.identity),
@@ -793,7 +798,7 @@ async function save(db: Db, scope: Profile["scope"], profile: Profile, raw: Raw)
     .onConflictDoUpdate({ target: [profiles.login, profiles.scope], set: fields });
 }
 
-/** A person's Profile, their own private work only when they are the viewer and what private work they chose to show otherwise, from a copy at most a day old, else read from GitHub with the viewer's own token; `full` waits for their pull requests too, only those opened from `since` (seconds) when given. Nobody signed in gets only the stored copy. */
+/** A person's Profile, their own private work only when they are the viewer and what private work they chose to show otherwise, from a copy at most a day old, else read from GitHub with the viewer's own token; `full` waits for their pull requests too, only those opened from `since` (seconds) when given. Nobody signed in gets only the stored copy, and a `plain` viewer nothing of the private work. */
 export async function readProfile(
   deps: ProfileDeps,
   viewer: ProfileViewer,
@@ -804,11 +809,8 @@ export async function readProfile(
   const p = await readOne(deps, viewer, login, wanted, since);
   if (p.scope === "self") return p;
   const chosen = await choicesOf(deps, login);
-  return withPrivateWork(
-    deps.db,
-    { ...p, identity: shownTo(p.identity, chosen, false) },
-    viewer.sees,
-  );
+  const open = { ...p, identity: shownTo(p.identity, chosen, false) };
+  return viewer.plain ? open : withPrivateWork(deps.db, open, viewer.sees);
 }
 
 /** Whether a Profile holds the pull requests a read asks for: all of them, or those from `since` on. */

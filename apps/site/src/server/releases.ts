@@ -16,7 +16,7 @@ type Repo = {
 };
 type Json = Record<string, unknown>;
 
-const pullUrl = (repo: Repo, n: number) =>
+export const pullUrl = (repo: { owner: string; name: string }, n: number) =>
   `https://github.com/${repo.owner}/${repo.name}/pull/${n}`;
 
 async function releasesOf(
@@ -40,11 +40,7 @@ async function releasesOf(
   );
 }
 
-async function pullsOf(
-  db: Db,
-  repo: Repo,
-  numbers: number[],
-): Promise<Map<number, Omit<HostedPull, "commit">>> {
+async function pullsOf(db: Db, repo: Repo, numbers: number[]): Promise<Map<number, NamedPull>> {
   const wanted = [...new Set(numbers.filter((n) => Number.isInteger(n) && n > 0 && n < 2 ** 31))];
   if (wanted.length === 0) return new Map();
   const rows = await db
@@ -72,14 +68,41 @@ async function pullsOf(
   );
 }
 
+export type NamedPull = Omit<HostedPull, "commit">;
+
+/** What GitHub knows of a repository's releases and pull requests, wherever it is kept: in Postgres, or in a Copy. */
+export type Hosted = {
+  owner: string;
+  name: string;
+  releasesReadAt: number | null;
+  releases: (tags: string[] | null) => Promise<Map<string, GitHubRelease>>;
+  pulls: (numbers: number[]) => Promise<Map<number, NamedPull>>;
+  mergedAs: (number: number) => Promise<string | null>;
+};
+
+/** A repository's releases and pull requests as the Site read them from GitHub. */
+export const hostedIn = (db: Db, repo: Repo): Hosted => ({
+  owner: repo.owner,
+  name: repo.name,
+  releasesReadAt: repo.releasesReadAt,
+  releases: (tags) => releasesOf(db, repo.id, tags),
+  pulls: (numbers) => pullsOf(db, repo, numbers),
+  mergedAs: async (number) => {
+    const [found] = await db
+      .select({ commit: pullRequests.mergeCommit })
+      .from(pullRequests)
+      .where(and(eq(pullRequests.repoId, repo.id), eq(pullRequests.number, number)));
+    return found?.commit ?? null;
+  },
+});
+
 /** What the GitHub rows joined into a release answer depend on, for its ETag. */
 export const joinedVersion = (repo: Repo): string =>
   `${repo.releasesReadAt ?? 0}.${repo.pullsReadAt ?? 0}`;
 
 /** A `/api/released` question asked by pull request number, asked instead by the commit it was merged as; unchanged when it names a sha or no pull request. Null when the pull request is not stored as merged. */
 export async function pullAsked(
-  db: Db,
-  repo: Repo,
+  hosted: Hosted,
   path: string,
   params: Params,
 ): Promise<Params | null> {
@@ -92,17 +115,13 @@ export async function pullAsked(
     return params;
   const n = Number(params.pull);
   if (!Number.isInteger(n) || n <= 0 || n >= 2 ** 31) return null;
-  const [found] = await db
-    .select({ commit: pullRequests.mergeCommit })
-    .from(pullRequests)
-    .where(and(eq(pullRequests.repoId, repo.id), eq(pullRequests.number, n)));
-  return found?.commit ? { ...params, sha: found.commit } : null;
+  const commit = await hosted.mergedAs(n);
+  return commit ? { ...params, sha: commit } : null;
 }
 
 /** A release answer with what GitHub knows joined in: each tag's GitHub release (name, pre-release flag, published time, link; null for a tag with none), each pull request a release's subjects name (title, labels, author) with its notes linking them, and the pull request a `/api/released` question named. */
 export async function withGitHub(
-  db: Db,
-  repo: Repo,
+  hosted: Hosted,
   path: string,
   params: Params,
   value: unknown,
@@ -111,13 +130,13 @@ export async function withGitHub(
   const v = value as Json;
   if (path === "/api/releases") {
     const tags = (Array.isArray(v.tags) ? v.tags : []) as Json[];
-    const all = await releasesOf(db, repo.id, null);
+    const all = await hosted.releases(null);
     const named = new Set(tags.map((t) => String(t.name)));
     return {
       ...v,
       tags: tags.map((t) => ({ ...t, github: all.get(String(t.name)) ?? null })),
       github: {
-        read_at: repo.releasesReadAt,
+        read_at: hosted.releasesReadAt,
         releases: all.size,
         unmatched: [...all.keys()].filter((k) => !named.has(k)).length,
       },
@@ -127,18 +146,14 @@ export async function withGitHub(
     const tag = String(v.tag);
     const pulls = (Array.isArray(v.pulls) ? v.pulls : []) as { number: number; commit: string }[];
     const [releases, found] = await Promise.all([
-      releasesOf(db, repo.id, [tag]),
-      pullsOf(
-        db,
-        repo,
-        pulls.map((p) => p.number),
-      ),
+      hosted.releases([tag]),
+      hosted.pulls(pulls.map((p) => p.number)),
     ]);
     const notes =
       typeof v.notes === "string"
         ? linkedNotes(
             v.notes,
-            (n) => pullUrl(repo, n),
+            (n) => pullUrl(hosted, n),
             (n) => found.get(n)?.author ?? null,
           )
         : v.notes;
@@ -153,7 +168,7 @@ export async function withGitHub(
           author: null,
           labels: [],
           state: null,
-          url: pullUrl(repo, p.number),
+          url: pullUrl(hosted, p.number),
         }),
       })),
     };
@@ -163,8 +178,8 @@ export async function withGitHub(
     .map((h) => String(h.name));
   const n = Number(params.pull);
   const [releases, pulls] = await Promise.all([
-    releasesOf(db, repo.id, held),
-    pullsOf(db, repo, Number.isInteger(n) ? [n] : []),
+    hosted.releases(held),
+    hosted.pulls(Number.isInteger(n) ? [n] : []),
   ]);
   const join = (h: unknown) =>
     h && typeof h === "object"

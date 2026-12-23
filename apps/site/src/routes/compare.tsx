@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Plus, Share07 } from "@untitledui/icons";
@@ -7,6 +7,7 @@ import { CompareLoading, CompareStart, CompareView, date, sidesOf } from "@commi
 import { Button, Notice, PageFailed } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
 import { RepositoryPicker } from "#/components/RepositoryPicker";
+import { ShareCopy } from "#/components/ShareCopy";
 import { YouSpace } from "#/components/YouSpace";
 import { startBuild } from "#/functions/repos";
 import { comparedNames, reposOf, reposText } from "#/lib/compare";
@@ -71,7 +72,6 @@ function ComparePage() {
   const { repos, beside } = Route.useSearch();
   const names = reposOf(repos);
   const navigate = useNavigate({ from: Route.fullPath });
-  const toast = useToast();
   const [adding, setAdding] = useState(false);
   const compared = comparedNames(names);
   const { data } = useQuery({ ...comparisonQuery(names), enabled: !!compared });
@@ -82,12 +82,23 @@ function ComparePage() {
       search: (s) => ({ ...s, repos: reposText(next), beside: undefined }),
       resetScroll: false,
     });
-  const share = () => {
-    void navigator.clipboard?.writeText(window.location.href).then(
-      () => toast("Link copied"),
-      () => toast("Could not copy the link", "error"),
+  const shareButton = (wide?: boolean) =>
+    compared && (
+      <ShareCopy
+        ask={{ kind: "compare", repos: names }}
+        trigger={(share, making) => (
+          <Button
+            icon={Share07}
+            size={wide ? "lg" : "sm"}
+            full={wide}
+            loading={making}
+            onClick={share}
+          >
+            Share
+          </Button>
+        )}
+      />
     );
-  };
   const add = (
     <Button icon={Plus} onClick={() => setAdding(true)}>
       Add one
@@ -110,13 +121,7 @@ function ComparePage() {
               12 months, since {date(data.at - YEAR)}
             </span>
           )}
-          {compared && (
-            <span className="max-sm:hidden">
-              <Button icon={Share07} onClick={share}>
-                Share
-              </Button>
-            </span>
-          )}
+          {compared && <span className="max-sm:hidden">{shareButton()}</span>}
         </>
       }
     >
@@ -157,6 +162,7 @@ function ComparePage() {
               })
             }
             add={full ? null : () => setAdding(true)}
+            share={shareButton(true)}
           />
         </Section>
       ) : (
@@ -178,12 +184,14 @@ function Compared({
   onRemove,
   onBeside,
   add,
+  share,
 }: {
   names: string[];
   beside?: number;
   onRemove: (index: number) => void;
   onBeside: (index: number) => void;
   add: (() => void) | null;
+  share: ReactNode;
 }) {
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -209,11 +217,14 @@ function Compared({
       onRemove={onRemove}
       onBeside={onBeside}
       footer={
-        add && (
-          <Button size="lg" full icon={Plus} onClick={add}>
-            Add another
-          </Button>
-        )
+        <div className="flex flex-col gap-2">
+          {add && (
+            <Button size="lg" full icon={Plus} onClick={add}>
+              Add another
+            </Button>
+          )}
+          {share}
+        </div>
       }
     />
   );
