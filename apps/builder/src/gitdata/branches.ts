@@ -5,7 +5,7 @@ import {
   type GitBranches,
   type GitTag,
 } from "@commitscape/data";
-import { git, pooled, text, type Git } from "./exec";
+import { git, Late, pooled, text, type Git } from "./exec";
 import { parseNumstat } from "./pulls";
 
 export type BranchLimits = { branches: number; tags: number; commits: number };
@@ -408,6 +408,11 @@ export async function readBranches(
   };
 }
 
+const unlessLate = (e: unknown) => {
+  if (e instanceof Late) throw e;
+  return "";
+};
+
 const DETAIL_COMMITS = 100;
 const DETAIL_FILES = 200;
 
@@ -424,7 +429,7 @@ export const byLinesChanged = <
     (a, b) => changed(b) - changed(a) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
   );
 
-/** Reads, for each branch with unmerged work, its commits and the files it changes against its inferred parent, most lines changed first. A branch git could not answer both for in time is left out, so it does not pass for one without commits. */
+/** Reads, for each branch with unmerged work, its commits and the files it changes against its inferred parent, most lines changed first. A branch git had no time to answer for is left out, so it does not pass for one without commits; one that shares no history with its parent has no files. */
 export async function readBranchDetails(
   g: Git,
   found: GitBranches,
@@ -450,8 +455,10 @@ export async function readBranchDetails(
           `${found.head}..${b.sha}`,
         ],
         { maxBytes: 4 << 20 },
+      ).catch(unlessLate),
+      text(g, ["diff", "--numstat", "-M", "-z", `${from}...${b.sha}`], { maxBytes: 8 << 20 }).catch(
+        unlessLate,
       ),
-      text(g, ["diff", "--numstat", "-M", "-z", `${from}...${b.sha}`], { maxBytes: 8 << 20 }),
     ]).catch(() => null);
     if (!read) return;
     const [log, stat] = read;

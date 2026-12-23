@@ -124,15 +124,31 @@ test("an unmerged branch keeps its commits and the files it changes against the 
   expect((await readBranchDetails(r.git, found, 1)).size).toBe(1);
 });
 
-test("a branch git could not answer for is left out instead of kept without commits", async () => {
+test("a branch git had no time to answer for is left out instead of kept without commits", async () => {
   const r = history();
   const found = await readBranches(r.git, limits, 1);
-  const branches = found.branches.map((b) =>
-    b.name === "feature-b" ? { ...b, sha: "0".repeat(40) } : b,
-  );
-  const details = await readBranchDetails(r.git, { ...found, branches }, 10);
-  expect([...details.values()].map((d) => d.name)).toContain("feature-a");
-  expect([...details.values()].map((d) => d.name)).not.toContain("feature-b");
+  let asked = 0;
+  const late = {
+    ...r.git,
+    get deadline() {
+      return asked++ === 0 ? Number.POSITIVE_INFINITY : 0;
+    },
+  };
+  expect((await readBranchDetails(late, found, 10)).size).toBe(0);
+  expect(asked).toBeGreaterThan(1);
+});
+
+test("a branch that shares no history with the default branch keeps its commits", async () => {
+  const r = repo();
+  r.commit({ "a.txt": "1" }, "m0", "Ada", 0);
+  r.sh(r.origin, "checkout", "-q", "--orphan", "pages");
+  r.commit({ "index.html": "1" }, "p0", "Bob", 1);
+  r.sh(r.origin, "checkout", "-q", "main");
+  r.sync();
+  const found = await readBranches(r.git, limits, 1);
+  const details = await readBranchDetails(r.git, found, 10);
+  expect([...details.values()]).toMatchObject([{ name: "pages", files: [] }]);
+  expect([...details.values()][0]?.commits.map((c) => c.subject)).toEqual(["p0"]);
 });
 
 test("a branch merged by squash counts as merged though the default branch lacks its commits, and one still apart does not", async () => {
