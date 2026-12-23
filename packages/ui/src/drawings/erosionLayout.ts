@@ -10,10 +10,12 @@ export type Written = {
 
 export function layoutErosion(
   years: readonly Written[],
-  o: { width: number; height: number; gap: number; widest: number },
+  o: { width: number; height: number; gap: number; widest: number; spread?: boolean },
 ) {
   const n = Math.max(1, years.length);
   const width = Math.min(o.widest, (o.width - o.gap * (n - 1)) / n);
+  const gap = o.spread && n > 1 ? (o.width - width * n) / (n - 1) : o.gap;
+  const first = o.spread && n === 1 ? (o.width - width) / 2 : 0;
   const top = peak(
     years.map((y) => y.added ?? y.left),
     1,
@@ -21,7 +23,7 @@ export function layoutErosion(
   const scale = (o.height - 20) / top;
   const rough = random(7);
   return years.map((y, i) => {
-    const x = i * (width + o.gap);
+    const x = first + i * (width + gap);
     const added = (y.added ?? y.left) * scale;
     const left = Math.max(y.left * scale, y.left ? 1.5 : 0);
     const share = y.added ? y.left / y.added : y.added === undefined ? 1 : 0;

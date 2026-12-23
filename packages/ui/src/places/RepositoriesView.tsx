@@ -61,7 +61,7 @@ export type RepositoriesViewProps = RepositoryActs & {
 };
 
 const GRID =
-  "grid grid-cols-[minmax(0,236px)_minmax(0,420px)_64px_64px_110px_minmax(180px,1fr)] items-center gap-x-4 px-6 @max-4xl:grid-cols-[minmax(0,200px)_minmax(0,1fr)_64px_180px]";
+  "grid grid-cols-[minmax(0,260px)_minmax(0,1fr)_64px_64px_110px_minmax(180px,260px)] items-center gap-x-4 px-6 @max-4xl:grid-cols-[minmax(0,200px)_minmax(0,1fr)_64px_180px]";
 const NARROW_OUT = "@max-4xl:hidden";
 
 const pageOf = (r: MyRepository) => `/gh/${r.owner}/${r.name}`;
@@ -450,7 +450,7 @@ function Hill({ repo, height }: { repo: MyRepository; height: number }) {
       you={repo.commits !== null && repo.commits > 0 && repo.yourCommits === repo.commits}
       height={height}
       label={yearLabel(repo)}
-      width={420}
+      width={560}
     />
   );
 }

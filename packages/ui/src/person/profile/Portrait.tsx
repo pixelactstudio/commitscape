@@ -4,6 +4,7 @@ import { ArrowUpRight, Globe01 } from "@untitledui/icons";
 import { Avatar, Button, cx, Fact } from "../../ds";
 import { num } from "../../drawings/format";
 import { Rings } from "../../drawings/Rings";
+import { ringsSoftened } from "../../drawings/rings-geometry";
 import { capital, monthAndYear, ready, site, siteHref, times, word, type Loaded } from "../words";
 import { article, firstMet, ringYears, WORKS_LIKE, type Twelve, type Year } from "./model";
 
@@ -93,6 +94,7 @@ export function RingsSummary({
       </div>
     );
   const since = new Date(joined).getUTCFullYear();
+  const softened = ringsSoftened(ringYears(years));
   return (
     <div className="flex flex-col gap-4">
       <div className="flex justify-center lg:justify-start">
@@ -108,7 +110,7 @@ export function RingsSummary({
           <span className="sm:hidden">{`, ${num(contributions)} contributions`}</span>
         </p>
         <p className="type-small-13 text-secondary max-sm:hidden">
-          {`${times(contributions, "contribution")} since ${since}. A ring is a year, wide where it was busy.`}
+          {`${times(contributions, "contribution")} since ${since}. A ring is a year, wide where it was busy.${softened ? " Widths are softened, so one huge month cannot hide the rest." : ""}`}
         </p>
         <p className="type-body-14 text-secondary sm:hidden">
           A ring is a year, wide where it was busy, the newest outside.

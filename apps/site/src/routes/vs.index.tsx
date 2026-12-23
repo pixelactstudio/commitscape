@@ -42,7 +42,7 @@ function Pick() {
   const host = origin ? new URL(origin).host : "";
   return (
     <YouSpace title="Versus">
-      <div className="mx-auto flex w-full max-w-140 flex-col gap-6 px-6 py-10 max-sm:px-4 max-sm:py-4">
+      <div className="flex w-full max-w-140 flex-col gap-6 px-6 py-10 max-sm:px-4 max-sm:py-4">
         <div className="flex flex-col gap-1">
           <h2 className="type-title-28 text-balance text-primary">Pick someone to face</h2>
           <p className="type-body-14 text-pretty text-secondary">

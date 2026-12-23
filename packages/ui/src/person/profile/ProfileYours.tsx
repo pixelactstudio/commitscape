@@ -151,8 +151,8 @@ export function ProfileYours(props: ProfileYoursProps) {
         joined={identity.createdAt}
         contributions={contributions}
       />
-      <div className="flex flex-col divide-line-default max-lg:divide-y max-sm:hidden lg:flex-row lg:divide-x">
-        <div className="p-6 lg:w-150 lg:shrink-0">
+      <div className="grid grid-cols-1 divide-line-default max-xl:divide-y max-sm:hidden xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:divide-x">
+        <div className="min-w-0 p-6">
           <HowTheyWork
             twelve={twelve}
             checks={checks}

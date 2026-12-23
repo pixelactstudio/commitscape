@@ -227,7 +227,13 @@ export function alsoFits(
   const [, second] = checks.filter((c) => c.met);
   if (!second) return null;
   if (second.id !== "marathoner")
-    return { name: `Also ${article(second.title).replace(/^A/, "a")}`, value: second.numbers };
+    return {
+      name: `Also ${article(second.title).replace(/^A/, "a")}`,
+      value:
+        second.id === "builder" || second.id === "janitor"
+          ? `${second.numbers}, as GitHub counts them in pull requests`
+          : second.numbers,
+    };
   const best = longestStreakOf(calendar);
   return best
     ? {

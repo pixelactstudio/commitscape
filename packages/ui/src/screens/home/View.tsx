@@ -24,7 +24,7 @@ import {
   useNotify,
   type Icon,
 } from "../../ds";
-import { NotThere, Shoreline, type YearRepository } from "../../drawings";
+import { NotThere, Shoreline, SmallHill, smallScale, type YearRepository } from "../../drawings";
 import { useShortcuts } from "../../keys";
 import { Bar } from "../overview/Skeleton";
 import { useRows } from "../overview/View";
@@ -283,7 +283,7 @@ function Since({
   return (
     <section
       aria-labelledby="since-title"
-      className="flex min-w-0 flex-col gap-3 border-line-default px-6 pt-7 pb-5 max-xl:border-t max-sm:order-1 max-sm:gap-1 max-sm:px-4 max-sm:pt-6 max-sm:pb-6 xl:w-85 xl:border-l"
+      className="flex min-w-0 flex-col gap-3 border-line-default px-6 pt-7 pb-5 max-xl:border-t max-sm:order-1 max-sm:gap-1 max-sm:px-4 max-sm:pt-6 max-sm:pb-6 xl:w-85 xl:border-l min-[1800px]:w-110"
     >
       <h2
         id="since-title"
@@ -499,7 +499,7 @@ function Year({
 
 const count = (n: number | null) => (n === null || n === 0 ? "–" : grouped(n));
 
-function Row({ repo }: { repo: YourRepository }) {
+function Row({ repo, max }: { repo: YourRepository; max: number }) {
   const number = "py-0 pr-0 pl-4 text-right type-small-13 text-secondary";
   return (
     <tr className="h-13 border-t border-line-subtle hov:bg-surface-hover">
@@ -518,6 +518,19 @@ function Row({ repo }: { repo: YourRepository }) {
       </th>
       <td className="truncate py-0 pl-4 type-small-13 text-secondary max-lg:hidden">
         {repo.lastWeek}
+      </td>
+      <td aria-hidden className="py-0 pl-4 max-xl:hidden">
+        {repo.days && (
+          <SmallHill
+            days={repo.days}
+            you
+            max={max}
+            height={38}
+            width={420}
+            label={`${repo.name}: what you did each day`}
+            empty="Nothing in 12 months"
+          />
+        )}
       </td>
       <td className={cx(number, "max-sm:hidden")}>{count(repo.commits)}</td>
       <td className={cx(number, "max-lg:hidden")}>{count(repo.pulls)}</td>
@@ -577,6 +590,7 @@ function Repositories({
             : ""
         }`;
   const head = "pb-2 pl-4 text-right font-normal type-small-13 text-tertiary";
+  const max = smallScale(rows.map((r) => r.days ?? []));
   return (
     <section aria-labelledby="repositories-title" className="flex flex-col gap-3 p-6 max-sm:hidden">
       <PaneHeader
@@ -604,15 +618,21 @@ function Repositories({
             <tr>
               <th
                 scope="col"
-                className="w-54 pb-2 text-left font-normal type-small-13 text-tertiary max-sm:w-auto"
+                className="w-64 pb-2 text-left font-normal type-small-13 text-tertiary max-sm:w-auto"
               >
                 Repository
               </th>
               <th
                 scope="col"
-                className="pb-2 pl-4 text-left font-normal type-small-13 text-tertiary max-lg:hidden"
+                className="pb-2 pl-4 text-left font-normal type-small-13 text-tertiary max-lg:hidden xl:w-60 min-[1800px]:w-72"
               >
                 Last week in it
+              </th>
+              <th
+                scope="col"
+                className="pb-2 pl-4 text-left font-normal type-small-13 text-tertiary max-xl:hidden"
+              >
+                Each day of 12 months
               </th>
               <th scope="col" className={cx(head, "w-22 max-sm:hidden")}>
                 Commits
@@ -637,7 +657,7 @@ function Repositories({
           </thead>
           <tbody data-list>
             {rows.map((repo) => (
-              <Row key={repo.id} repo={repo} />
+              <Row key={repo.id} repo={repo} max={max} />
             ))}
           </tbody>
         </table>

@@ -22,7 +22,7 @@ function Bar({ label, value, of }: { label: string; value: number | null; of: nu
       <dd className="flex min-w-0 flex-1 items-center gap-4">
         <span
           aria-hidden
-          className="relative h-2 w-full max-w-62.5 overflow-hidden rounded-xs bg-data-track"
+          className="relative h-2 w-full max-w-xl overflow-hidden rounded-xs bg-data-track"
         >
           {value !== null && of > 0 && (
             <span
@@ -150,6 +150,8 @@ export function StillRunsPane({
           you={self}
           height={178}
           width={550}
+          widest={150}
+          spread
         />
       )}
     </div>

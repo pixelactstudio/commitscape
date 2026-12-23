@@ -155,7 +155,6 @@ function VersusPage() {
   return (
     <YouSpace
       title="Versus"
-      wide
       actions={
         <>
           <YouWindow />
@@ -163,7 +162,7 @@ function VersusPage() {
         </>
       }
     >
-      <div className="mx-auto flex w-full max-w-300 flex-1 flex-col">
+      <div className="flex w-full min-w-0 flex-1 flex-col">
         <h1 className="sr-only">
           {left.identity.login} versus {right.identity.login}
         </h1>

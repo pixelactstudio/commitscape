@@ -24,7 +24,6 @@ export type RepositoriesProps = {
   login: string;
   built: (owner: string, name: string) => boolean;
   onRetry?: () => void;
-  wide?: boolean;
   id?: string;
 };
 
@@ -36,7 +35,6 @@ function Row({
   built,
   max,
   phone,
-  wide,
 }: {
   repo: Repository;
   self: boolean;
@@ -45,7 +43,6 @@ function Row({
   built: boolean;
   max: number;
   phone: boolean;
-  wide: boolean;
 }) {
   const place = placeWords(repo.place, self, first);
   const href = built ? `/u/${login}/${repo.owner}/${repo.name}` : `/gh/${repo.owner}/${repo.name}`;
@@ -57,13 +54,7 @@ function Row({
         rowRing,
       )}
     >
-      <div
-        className={cx(
-          "flex min-w-0 shrink-0 items-center gap-3",
-          wide ? "w-55" : "w-45",
-          "max-lg:w-40 max-sm:w-auto max-sm:flex-1",
-        )}
-      >
+      <div className="flex w-56 min-w-0 shrink-0 items-center gap-3 max-lg:w-44 max-sm:w-auto max-sm:flex-1">
         <RepositoryTile weeks={weeksOfDays(repo.days)} />
         <div className="flex min-w-0 flex-col">
           <Stretch
@@ -76,16 +67,13 @@ function Row({
           <span className="truncate type-small-13 text-tertiary max-sm:hidden">{repo.owner}</span>
         </div>
       </div>
-      <div
-        aria-hidden
-        className={cx("shrink-0", wide ? "w-95" : "w-60", "max-lg:w-40 max-sm:w-20")}
-      >
+      <div aria-hidden className="min-w-0 flex-1 max-sm:w-20 max-sm:flex-none">
         <SmallHill
           days={repo.days}
           you={self}
           max={max}
           height={38}
-          width={wide ? 380 : 240}
+          width={560}
           label={`${repo.name}: what was done each day`}
           empty="Nothing in 12 months"
         />
@@ -93,14 +81,11 @@ function Row({
       <span className="w-16 shrink-0 text-right type-body-14 text-primary tabular-nums max-sm:w-12">
         {num(repo.total)}
       </span>
-      <span className="min-w-0 flex-1 truncate type-body-14 text-secondary max-sm:hidden">
+      <span className="w-52 shrink-0 truncate type-body-14 text-secondary max-lg:hidden">
         {place}
       </span>
       {repo.private && (
-        <span className="flex shrink-0 items-center gap-1.5 type-small-13 text-tertiary">
-          <Lock01 size={14} aria-hidden />
-          <span className="max-sm:sr-only">Private</span>
-        </span>
+        <Lock01 size={14} className="shrink-0 text-tertiary" aria-label="Private" />
       )}
     </li>
   );
@@ -114,7 +99,6 @@ export function Repositories({
   login,
   built,
   onRetry,
-  wide = true,
   id,
 }: RepositoriesProps) {
   if (!ready(days))
@@ -169,18 +153,18 @@ export function Repositories({
               login={login}
               built={built(repo.owner, repo.name)}
               max={max}
-              wide={wide}
               phone={i >= ROWS_ON_A_PHONE}
             />
           ))}
           {self && more > 0 && (
             <li className="flex h-12 items-center gap-4 border-t border-line-subtle max-sm:hidden">
-              <span className={cx("shrink-0 type-body-14 text-secondary", "w-55 xl:w-154")}>
+              <span className="min-w-0 flex-1 truncate type-body-14 text-secondary">
                 {`${times(more, "more repository", "more repositories")}`}
               </span>
-              <span className="w-16 text-right type-body-14 text-primary tabular-nums">
+              <span className="w-16 shrink-0 text-right type-body-14 text-primary tabular-nums">
                 {num(moreTotal)}
               </span>
+              <span aria-hidden className="w-52 shrink-0 max-lg:hidden" />
             </li>
           )}
         </ul>

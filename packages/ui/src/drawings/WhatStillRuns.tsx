@@ -13,6 +13,8 @@ export type WhatStillRunsProps = {
   height?: number;
   gap?: number;
   widest?: number;
+  /** Columns spread over the whole width instead of standing together at the left. */
+  spread?: boolean;
   active?: number | null;
   onHover?: (year: number | null) => void;
   onSelect?: (year: number) => void;
@@ -30,6 +32,7 @@ export function WhatStillRuns({
   height = 170,
   gap = 8,
   widest = 90,
+  spread,
   active,
   onHover,
   onSelect,
@@ -39,15 +42,21 @@ export function WhatStillRuns({
   const [box, width] = useWidth(fallback);
   useArrival(box, still);
   const layout = useMemo(
-    () => layoutErosion(years, { width, height, gap, widest }),
-    [years, width, height, gap, widest],
+    () => layoutErosion(years, { width, height, gap, widest, ...(spread ? { spread } : {}) }),
+    [years, width, height, gap, widest, spread],
   );
   const names = years.map((y) => y.year);
   const pointer = usePointer<number>({
     active,
     onHover,
     onSelect,
-    hit: (x) => layout.find((c) => x >= c.x && x <= c.x + c.width + gap)?.year ?? null,
+    hit: (x) => {
+      const reach = ((layout[1]?.x ?? (layout[0]?.width ?? 0) + gap) - (layout[0]?.x ?? 0)) / 2;
+      return (
+        layout.find((c) => Math.abs(x - (c.x + c.width / 2)) <= Math.max(reach, c.width / 2))
+          ?.year ?? null
+      );
+    },
     step: (current, key) => {
       if (!names.length) return null;
       const i = current === null ? -1 : names.indexOf(current);

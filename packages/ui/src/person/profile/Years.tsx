@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { Achievement } from "@commitscape/data";
 import { cx } from "../../ds";
 import { dayName, MONTHS, num } from "../../drawings/format";
 import { Rings } from "../../drawings/Rings";
+import { ringsSoftened } from "../../drawings/rings-geometry";
 import { Head, More } from "../parts";
 import { ready, word, type Loaded } from "../words";
 import { ringsFinding, ringYears, yearWords, type Year } from "./model";
@@ -65,15 +66,27 @@ export function Years({
   const [active, setActive] = useState<number | null>(null);
   const [all, setAll] = useState(false);
   const finding = ringsFinding(years);
+  const softened = useMemo(() => ringsSoftened(ringYears(years)), [years]);
   const words = yearWords(years, ready(achievements) ? achievements : [], joined);
   const scale = Math.max(1, ...years.flatMap((y) => y.months));
   return (
-    <div className="flex flex-col gap-10 px-6 py-7 max-sm:gap-4 max-sm:px-4 max-sm:py-4 xl:flex-row xl:items-center">
-      <div className="mx-auto flex w-full max-w-119 shrink-0 justify-center">
-        <div className="w-full max-sm:hidden">
+    <div className="grid grid-cols-1 gap-10 px-6 py-7 max-sm:gap-4 max-sm:px-4 max-sm:py-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:items-center xl:gap-16">
+      <div className="mx-auto flex w-full max-w-119 justify-center min-[1800px]:max-w-148">
+        <div className="w-full max-sm:hidden min-[1800px]:hidden">
           <Rings
             years={ringYears(years)}
             size={420}
+            tone="you"
+            months
+            label="Your contributions, a ring a year"
+            active={active}
+            onActive={setActive}
+          />
+        </div>
+        <div className="hidden w-full min-[1800px]:block">
+          <Rings
+            years={ringYears(years)}
+            size={540}
             tone="you"
             months
             label="Your contributions, a ring a year"
@@ -100,6 +113,7 @@ export function Years({
             <>
               {finding.note}
               <span className="max-sm:hidden">
+                {softened && " Widths are softened, so one huge month cannot hide the rest."}
                 {` The rows say which month: the fullest of each year is solid.${finding.thisYear}`}
               </span>
             </>
@@ -112,7 +126,7 @@ export function Years({
               <th scope="col" className="w-14 pl-2.5">
                 <span className="sr-only">Year</span>
               </th>
-              <th scope="col" className="w-60 font-normal">
+              <th scope="col" className="w-60 font-normal min-[1800px]:w-96">
                 <span className="sr-only">Months</span>
                 <span
                   aria-hidden

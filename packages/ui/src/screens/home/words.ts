@@ -229,6 +229,7 @@ export type YourRepository = {
   week: number | null;
   open: number | null;
   waiting: number;
+  days: number[] | null;
 };
 
 export function weekWords(repo: MyRepository): string {
@@ -275,6 +276,7 @@ export function yourRepositories(
     week: theirs ? sum(theirs.made.slice(-7)) + sum(theirs.reviewed.slice(-7)) : null,
     open: repo?.open ?? null,
     waiting: repo?.waiting ?? 0,
+    days: theirs ? theirs.made.map((v, i) => v + (theirs.reviewed[i] ?? 0)) : null,
   });
   if (days) {
     const sorted = [...days.repositories].sort((a, b) => b.total - a.total);
