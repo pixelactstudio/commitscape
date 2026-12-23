@@ -152,6 +152,7 @@ export { PullChip } from "./git/PullChip";
 export { codeLink, codePath } from "./code/address";
 export { readText } from "./code/data";
 export { plainMarkdown } from "./code/markdown";
+export { Prose } from "./code/Prose";
 export { highlight, slotClass, syntaxSheet, type Marked } from "./git/highlight";
 export {
   CompareLoading,

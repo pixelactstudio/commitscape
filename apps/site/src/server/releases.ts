@@ -24,20 +24,28 @@ async function releasesOf(
   repoId: string,
   tags: string[] | null,
 ): Promise<Map<string, GitHubRelease>> {
-  const where =
+  const mine = eq(githubReleases.repoId, repoId);
+  const short = {
+    tag: githubReleases.tag,
+    name: githubReleases.name,
+    prerelease: githubReleases.prerelease,
+    published_at: githubReleases.publishedAt,
+    url: githubReleases.url,
+  };
+  const rows: (GitHubRelease & { tag: string })[] =
     tags === null
-      ? eq(githubReleases.repoId, repoId)
-      : and(
-          eq(githubReleases.repoId, repoId),
-          inArray(githubReleases.tag, tags.length > 0 ? tags : [""]),
-        );
-  const rows = await db.select().from(githubReleases).where(where);
-  return new Map(
-    rows.map((r) => [
-      r.tag,
-      { name: r.name, prerelease: r.prerelease, published_at: r.publishedAt, url: r.url },
-    ]),
-  );
+      ? await db.select(short).from(githubReleases).where(mine)
+      : await db
+          .select({ ...short, body: githubReleases.body })
+          .from(githubReleases)
+          .where(and(mine, inArray(githubReleases.tag, tags.length > 0 ? tags : [""])));
+  return new Map(rows.map(({ tag, ...r }) => [tag, r]));
+}
+
+function inShort(release: GitHubRelease | undefined): GitHubRelease | null {
+  if (!release) return null;
+  const { body: _, ...kept } = release;
+  return kept;
 }
 
 async function pullsOf(db: Db, repo: Repo, numbers: number[]): Promise<Map<number, NamedPull>> {
@@ -119,7 +127,7 @@ export async function pullAsked(
   return commit ? { ...params, sha: commit } : null;
 }
 
-/** A release answer with what GitHub knows joined in: each tag's GitHub release (name, pre-release flag, published time, link; null for a tag with none), each pull request a release's subjects name (title, labels, author) with its notes linking them, and the pull request a `/api/released` question named. */
+/** A release answer with what GitHub knows joined in: each tag's GitHub release (name, pre-release flag, published time, link, and of one release its description; null for a tag with none), each pull request a release's subjects name (title, labels, author) with its notes linking them, and the pull request a `/api/released` question named. */
 export async function withGitHub(
   hosted: Hosted,
   path: string,
@@ -134,7 +142,7 @@ export async function withGitHub(
     const named = new Set(tags.map((t) => String(t.name)));
     return {
       ...v,
-      tags: tags.map((t) => ({ ...t, github: all.get(String(t.name)) ?? null })),
+      tags: tags.map((t) => ({ ...t, github: inShort(all.get(String(t.name))) })),
       github: {
         read_at: hosted.releasesReadAt,
         releases: all.size,
@@ -183,7 +191,7 @@ export async function withGitHub(
   ]);
   const join = (h: unknown) =>
     h && typeof h === "object"
-      ? { ...(h as Json), github: releases.get(String((h as Json).name)) ?? null }
+      ? { ...(h as Json), github: inShort(releases.get(String((h as Json).name))) }
       : h;
   const pull = pulls.get(n);
   return {

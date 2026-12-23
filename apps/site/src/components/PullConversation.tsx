@@ -1,9 +1,8 @@
-import { useMemo, type ReactNode } from "react";
-import { Markdown, type MarkdownComponents } from "@astryxdesign/core/Markdown";
+import type { ReactNode } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Check, XClose } from "@untitledui/icons";
 import type { PullConversation as Thread } from "@commitscape/data";
-import { many, plainMarkdown } from "@commitscape/ui";
+import { many, plainMarkdown, Prose } from "@commitscape/ui";
 import { Avatar, Button, IconButton, SkeletonRow } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
 import { pullConversationQuery } from "#/lib/queries";
@@ -58,30 +57,6 @@ function entriesOf(c: Thread): Entry[] {
     url: m.url || null,
   }));
   return [...reviews, ...comments].sort((a, b) => seconds(a.at) - seconds(b.at));
-}
-
-const COMPONENTS: Partial<MarkdownComponents> = {
-  link: ({ href, children }) => (
-    <a href={href} target="_blank" rel="noopener noreferrer nofollow" className="underline">
-      {children}
-    </a>
-  ),
-  image: ({ src, alt }) => (
-    <a href={src} target="_blank" rel="noopener noreferrer nofollow" className="underline">
-      {alt ? `[${alt}]` : "[picture]"}
-    </a>
-  ),
-};
-
-function Body({ text }: { text: string }) {
-  const source = useMemo(() => plainMarkdown(text).trim(), [text]);
-  return (
-    <div className="min-w-0 max-w-170 type-body-14 text-primary [overflow-wrap:anywhere] [&_p]:m-0 [&_p+p]:mt-2">
-      <Markdown headingLevelStart={3} components={COMPONENTS} autolink="gfm">
-        {source}
-      </Markdown>
-    </div>
-  );
 }
 
 function Item({
@@ -151,12 +126,12 @@ function Talk({ owner, repo, number }: Of) {
           {c.body.trim() === "" ? (
             <p className="m-0 type-small-13 text-tertiary">No description.</p>
           ) : (
-            <Body text={c.body} />
+            <Prose text={c.body} className="max-w-170" />
           )}
         </Item>
         {entries.map(({ key, body, ...e }) => (
           <Item key={key} {...e}>
-            {body.trim() !== "" && <Body text={body} />}
+            {body.trim() !== "" && <Prose text={body} className="max-w-170" />}
           </Item>
         ))}
       </ol>

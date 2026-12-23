@@ -83,10 +83,11 @@ const rows = [
   RELEASE_340.by[4]!.map((v, i) => v + RELEASE_340.by[5]![i]!),
 ];
 
-const item = (title: string, pull: number, who: keyof typeof PEOPLE) => ({
+const item = (title: string, pull: number, who: keyof typeof PEOPLE, words?: string) => ({
   title,
   pull,
   by: who === "maya" ? "you" : PEOPLE[who],
+  words,
 });
 
 const one: ReleaseViewProps = {
@@ -107,13 +108,25 @@ const one: ReleaseViewProps = {
   before: { tag: "v3.3.0", date: "29 October 2026" },
   yours: 13,
   breaking: 0,
+  description:
+    "The manifest a browser loads is now split by route, so a site with a thousand pages sends the few it needs. Server actions accept files and fields in one call.",
   groups: [
     {
       title: "New",
       count: "52 features",
       items: [
-        item("Route manifests are split by route", 2794, "jordan"),
-        item("Actions take files", 2801, "priya"),
+        item(
+          "Route manifests are split by route",
+          2794,
+          "jordan",
+          "A page asks for the manifest of the links it shows, not for the whole site.",
+        ),
+        item(
+          "Actions take files",
+          2801,
+          "priya",
+          "A field can hold a file. It arrives as a stream, up to the limit you set.",
+        ),
         item("Czech and Finnish messages", 2819, "riley"),
         item("Adapters can say how long a page may be kept", 2788, "kenji"),
         item("atlas dev opens on a free port when 3000 is taken", 2805, "aiyana"),
@@ -137,7 +150,12 @@ const one: ReleaseViewProps = {
       title: "Faster",
       count: "9 changes",
       items: [
-        item("The head is sent before the data", 2830, "priya"),
+        item(
+          "The head is sent before the data",
+          2830,
+          "priya",
+          "The first byte no longer waits for a loader.",
+        ),
         item("Scroll positions are read once a frame", 2776, "jordan"),
         ...Array.from({ length: 7 }, (_, i) => item(`Another change ${i}`, 2500 + i, "sam")),
       ],
@@ -224,6 +242,21 @@ const gallery: Gallery = {
     { name: "Loading", width: 1198, node: <ReleasesSkeleton /> },
     { name: "One release", width: 1198, node: <ReleaseView {...one} /> },
     { name: "One release on a phone", width: 390, node: <ReleaseView {...one} /> },
+    {
+      name: "One release with a long description",
+      width: 1198,
+      node: (
+        <ReleaseView
+          {...one}
+          description={[
+            "## Highlights",
+            one.description,
+            "Read [the guide](https://example.com/guide) before you upgrade.",
+            "- Manifests by route (#2794)",
+          ].join("\n\n")}
+        />
+      ),
+    },
     {
       name: "One release without notes",
       width: 1198,

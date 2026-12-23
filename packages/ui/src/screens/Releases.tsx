@@ -40,6 +40,7 @@ import {
   wordsOf,
   yearTitle,
 } from "../releases/model";
+import { withWords } from "../releases/description";
 import { releaseAsk, UNRELEASED, unreleasedRow } from "../releases/picker";
 import { ReleaseView } from "../releases/ReleaseView";
 import { ReleasesView } from "../releases/ReleasesView";
@@ -320,7 +321,8 @@ function Release({
       before={r.base && from !== null ? { tag: r.base, date: date(from) } : null}
       yours={people.find((p) => p.you)?.commits ?? 0}
       breaking={r.breaking}
-      groups={noteGroups(notesOf(r.notes), r, isYou)}
+      description={r.github?.body ?? null}
+      groups={withWords(noteGroups(notesOf(r.notes), r, isYou), r.github?.body)}
       empty={r.why_empty ?? "No commit in this release."}
       left={r.notes_left}
       people={people}

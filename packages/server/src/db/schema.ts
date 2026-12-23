@@ -424,6 +424,7 @@ export const githubReleases = pgTable(
     prerelease: boolean("prerelease").notNull(),
     publishedAt: seconds("published_at"),
     url: text("url").notNull(),
+    body: text("body"),
   },
   (t) => [primaryKey({ columns: [t.repoId, t.tag] })],
 );

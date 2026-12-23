@@ -1,5 +1,5 @@
 import "@tanstack/react-start/server-only";
-import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import {
   askedName,
   endsWhole,
@@ -90,6 +90,7 @@ const DAY = 86_400;
 const LISTED_WITHIN = 2 * DAY;
 const PROFILE_WITHIN = 3 * DAY;
 const PULLS_KEPT = 20_000;
+const BODIES_KEPT = 100;
 const BRANCHES_KEPT = 60;
 const OPEN_PULLS_KEPT = 30;
 const PULL_GIT_BYTES = 200_000;
@@ -266,7 +267,11 @@ async function reportPart(
     gitStatus(deps, viewer, owner, name),
     answersOf(deps, viewer, row.id, owner, name),
     askedOf(deps, viewer, row.id, owner, name),
-    deps.db.select().from(githubReleases).where(eq(githubReleases.repoId, row.id)),
+    deps.db
+      .select()
+      .from(githubReleases)
+      .where(eq(githubReleases.repoId, row.id))
+      .orderBy(sql`${githubReleases.publishedAt} desc nulls last`),
     deps.db
       .select({
         number: pullRequests.number,
@@ -299,9 +304,15 @@ async function reportPart(
       answers,
       asked: frozen,
       releases: Object.fromEntries(
-        releases.map((r) => [
+        releases.map((r, i) => [
           r.tag,
-          { name: r.name, prerelease: r.prerelease, published_at: r.publishedAt, url: r.url },
+          {
+            name: r.name,
+            prerelease: r.prerelease,
+            published_at: r.publishedAt,
+            url: r.url,
+            body: i < BODIES_KEPT ? r.body : null,
+          },
         ]),
       ),
       releasesReadAt: row.releasesReadAt,
