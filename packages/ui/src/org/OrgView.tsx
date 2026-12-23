@@ -54,11 +54,16 @@ const CARDS = 3;
 
 const title = (p: OrgProject) => p.says || p.name;
 
+const size = (p: OrgProject) =>
+  p.lines === null
+    ? "lines not counted"
+    : `${grouped(p.lines)} ${p.lines === 1 ? "line" : "lines"}`;
+
 function Amounts({ groups }: { groups: Grouped }) {
   const parts = [
     {
       n: groups.nobody.length,
-      words: "with nobody. They lie flat",
+      words: groups.nobody.length === 1 ? "with nobody. It lies flat" : "with nobody. They lie flat",
       short: "with nobody, flat",
       bar: "bg-status-act h-1.5",
       square: "bg-status-act",
@@ -126,6 +131,8 @@ function Island({
     changes: p.commits ?? 0,
     owners: (p.keepers ?? []).map((k) => k.name),
   }));
+  const columns = read.reduce((n, p) => n + Math.max(1, Math.round(p.lines! / 1_000)), 0);
+  const tall = (least: number, most: number) => Math.round(Math.min(most, least + columns / 2));
   const open = onOpen
     ? (name: string) => {
         const found = read.find((p) => p.name === name);
@@ -136,12 +143,12 @@ function Island({
   return (
     <>
       <div className="max-sm:hidden">
-        <Estate projects={projects} height={540} width={1150} label={label} onSelect={open} />
+        <Estate projects={projects} height={tall(220, 540)} width={1150} label={label} onSelect={open} />
       </div>
       <div className="sm:hidden">
         <Estate
           projects={projects}
-          height={420}
+          height={tall(160, 420)}
           width={358}
           onlyNobody
           label={label}
@@ -199,7 +206,7 @@ function Decide({
                 <p className="truncate type-heading-16 text-primary">{title(p)}</p>
                 <p className="truncate type-small-13 text-secondary">
                   {p.says ? `${p.name}, ` : ""}
-                  {p.lines === null ? "lines not counted" : `${grouped(p.lines)} lines`}
+                  {size(p)}
                 </p>
               </div>
             </div>
@@ -208,7 +215,7 @@ function Decide({
                 <p className="type-body-14-medium text-primary">{title(p)}</p>
                 <p className="type-body-14 text-secondary">
                   {p.says ? `${p.name}, ` : ""}
-                  {p.lines === null ? "lines not counted" : `${grouped(p.lines)} lines`}
+                  {size(p)}
                 </p>
               </div>
               <p className="type-body-14 text-primary">{decideWords(p, data.at, use)}</p>
@@ -324,9 +331,17 @@ function List({
               <RepositoryTile weeks={p.weeks} size={28} />
               <div className="flex min-w-0 flex-1 flex-col">
                 <ProjectName p={p} className="truncate type-body-14 text-primary" />
-                <span className="truncate type-small-13 text-tertiary max-sm:type-body-14">
-                  <span>{p.name}</span>
-                  <span className="sm:hidden">, {when.toLowerCase()}</span>
+                <span
+                  className={cx(
+                    "truncate type-small-13 text-tertiary max-sm:type-body-14",
+                    !p.says && "sm:hidden",
+                  )}
+                >
+                  {p.says && <span>{p.name}</span>}
+                  <span className="sm:hidden">
+                    {p.says ? ", " : ""}
+                    {when.toLowerCase()}
+                  </span>
                 </span>
               </div>
               {p.keepers?.length === 1 && keeper ? (
@@ -410,15 +425,13 @@ function Unread({
             <RepositoryTile weeks={null} size={28} />
             <div className="flex min-w-0 flex-1 flex-col">
               <span className="truncate type-body-14 text-primary">{title(p)}</span>
-              <span className="flex items-center gap-1 truncate type-small-13 text-tertiary max-sm:type-body-14">
-                {p.private && (
-                  <>
-                    <Lock01 size={12} aria-hidden />
-                    <span className="sr-only">Private.</span>
-                  </>
-                )}
-                <span>{p.name}</span>
-              </span>
+              {(p.private || p.says) && (
+                <span className="flex items-center gap-1 truncate type-small-13 text-tertiary max-sm:type-body-14">
+                  {p.private && <Lock01 size={12} aria-hidden />}
+                  <span>{p.says ? p.name : "Private"}</span>
+                  {p.private && p.says && <span className="sr-only">, private</span>}
+                </span>
+              )}
             </div>
             {p.reading ? (
               <span

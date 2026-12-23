@@ -388,6 +388,7 @@ const whole = (times: number): string => {
 function furthestWords(found: Furthest, base: Side): string {
   const { side, what, times } = found;
   if (times >= 1.95) return `${side.name} has ${whole(times)} times the ${what} of ${base.name}`;
+  if (times <= 0.1) return `${side.name} has under a tenth of the ${what} of ${base.name}`;
   if (times <= 0.55) return `${side.name} has under half the ${what} of ${base.name}`;
   return `${names([base, side])} are much of a size`;
 }
@@ -690,7 +691,9 @@ export function wordRows(sides: Side[], at: number): WordRow[] {
     {
       label: "Licence",
       short: "Licence",
-      cells: sides.map((s) => cell(s, s.licence, "None named")),
+      cells: sides.map((s) =>
+        cell(s, s.licence, s.numbers.stars === null ? NOT_READ : "None named"),
+      ),
     },
   ];
   if (sides.some((s) => s.led !== null))

@@ -121,6 +121,15 @@ export function headline(owner: string, groups: Grouped): string {
     return groups.unread.length
       ? `None of ${owner}’s projects is read yet`
       : `${owner} has no projects to look after`;
+  if (groups.unread.length) {
+    const read = `${owner}’s read so far`;
+    if (!nobody) return `Somebody looks after every project of ${read}`;
+    if (nobody < counted)
+      return `Nobody looks after ${nobody} of the ${counted} projects of ${read}`;
+    return counted === 1
+      ? `Nobody looks after the one project of ${read}`
+      : `Nobody looks after any of the ${counted} projects of ${read}`;
+  }
   if (!nobody)
     return counted === 1
       ? `Somebody looks after ${owner}’s one project`

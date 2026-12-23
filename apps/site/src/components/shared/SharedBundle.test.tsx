@@ -55,7 +55,7 @@ test("an org bundle draws its projects and whether somebody looks after each", a
   if (shared.kind !== "org") throw new Error("not an org bundle");
   const html = renderToStaticMarkup(<SharedBundle shared={shared} report={drawn} />);
   expect(html).not.toContain(NEWER_SITE);
-  expect(html).toContain("Nobody looks after 1 of acme’s 3 projects");
+  expect(html).toContain("Nobody looks after 1 of the 3 projects of acme’s read so far");
   for (const name of ["rockets", "fuel", "engines", "boosters", "vault"])
     expect(html).toContain(`>${name}<`);
   expect(html).toContain("Not built");

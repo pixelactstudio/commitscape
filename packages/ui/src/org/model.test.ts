@@ -45,7 +45,12 @@ test("each project of a bundle is in the group its people put it in", () => {
     unread: ["vault"],
     archived: ["engines"],
   });
-  expect(headline("acme", groups)).toBe("Nobody looks after 1 of acme’s 3 projects");
+  expect(headline("acme", groups)).toBe(
+    "Nobody looks after 1 of the 3 projects of acme’s read so far",
+  );
+  expect(headline("acme", { ...groups, unread: [] })).toBe(
+    "Nobody looks after 1 of acme’s 3 projects",
+  );
 });
 
 test("the headline says when somebody looks after all", () => {
