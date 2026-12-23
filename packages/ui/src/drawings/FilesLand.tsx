@@ -57,35 +57,36 @@ const FAR_MS = 480;
 
 const change = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
-function useSinking(target: Solid[]): Solid[] {
-  const key = target.map((s) => Math.round(s.h * 10)).join();
-  const was = useRef(target.map((s) => s.h));
-  const [between, setBetween] = useState<number[] | null>(null);
-  const latest = useRef(target);
-  latest.current = target;
+const byName = (names: readonly string[], values: readonly number[]) =>
+  new Map(names.map((name, i) => [name, values[i]!]));
+
+function useSinking(stands: readonly number[], names: readonly string[]): readonly number[] {
+  const key = stands.join();
+  const was = useRef(byName(names, stands));
+  const [between, setBetween] = useState<Map<string, number> | null>(null);
+  const latest = useRef({ stands, names });
+  latest.current = { stands, names };
   useLayoutEffect(() => {
-    const from = was.current;
-    const to = latest.current.map((s) => s.h);
-    was.current = to;
-    if (from.length !== to.length || from.every((h, i) => h === to[i]) || prefersStill()) {
+    const { stands: to, names: now } = latest.current;
+    const from = now.map((name, i) => was.current.get(name) ?? to[i]!);
+    was.current = byName(now, to);
+    if (from.every((k, i) => k === to[i]) || prefersStill()) {
       setBetween(null);
       return;
     }
     const start = performance.now();
     let frame = 0;
-    const step = (now: number) => {
-      const t = Math.min(1, (now - start) / FAR_MS);
+    const step = (at: number) => {
+      const t = Math.min(1, (at - start) / FAR_MS);
       const e = change(t);
-      setBetween(t < 1 ? to.map((h, i) => from[i]! + (h - from[i]!) * e) : null);
+      setBetween(t < 1 ? byName(now, to.map((k, i) => from[i]! + (k - from[i]!) * e)) : null);
       if (t < 1) frame = requestAnimationFrame(step);
     };
-    setBetween(from);
+    setBetween(byName(now, from));
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
   }, [key]);
-  return between?.length === target.length
-    ? target.map((s, i) => ({ ...s, h: between[i]! }))
-    : target;
+  return between ? names.map((name, i) => between.get(name) ?? stands[i]!) : stands;
 }
 
 const Layers = memo(function Layers({ layers }: { layers: readonly LandLayer[] }) {
@@ -171,11 +172,20 @@ export function FilesLand(props: FilesLandProps) {
     () => fitLand(land, { width, height, top, bottom, rise, maxCell }),
     [land, width, height, top, bottom, rise, maxCell],
   );
-  const target = useMemo(
-    () => solidsOf(land, view, flat ? (i) => (flat(i, land) ? 0 : 1) : undefined),
-    [land, view, flat],
+  const names = useMemo(
+    () => land.columns.map((c) => files[c.files[0]!]?.id ?? String(c.files[0])),
+    [land, files],
   );
-  const solids = useSinking(target);
+  const stands = useMemo(
+    () => land.columns.map((_, i) => (flat?.(i, land) ? 0 : 1)),
+    [land, flat],
+  );
+  const shown = useSinking(stands, names);
+  const target = useMemo(() => solidsOf(land, view, (i) => stands[i]!), [land, view, stands]);
+  const solids = useMemo(
+    () => (shown === stands ? target : solidsOf(land, view, (i) => shown[i]!)),
+    [land, view, shown, stands, target],
+  );
   const layers = useMemo(
     () =>
       paintLand(land, solids, view, (i) => {
