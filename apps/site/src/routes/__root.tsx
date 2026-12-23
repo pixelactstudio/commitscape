@@ -34,6 +34,9 @@ import "#/share-key";
 import app from "#/styles/app.css?url";
 import look from "#/styles/look.css?url";
 import plex from "@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2?url";
+import plexMedium from "@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-500-normal.woff2?url";
+import plexSemibold from "@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff2?url";
+import plexMono from "@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2?url";
 
 type Viewer = Awaited<ReturnType<typeof getViewer>>;
 
@@ -88,7 +91,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient } & P
       { rel: "stylesheet", href: styles },
       { rel: "stylesheet", href: app },
       { rel: "stylesheet", href: look },
-      { rel: "preload", as: "font", type: "font/woff2", href: plex, crossOrigin: "anonymous" },
+      ...[plex, plexMedium, plexSemibold, plexMono].map((href) => ({
+        rel: "preload",
+        as: "font",
+        type: "font/woff2",
+        href,
+        crossOrigin: "anonymous" as const,
+      })),
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
     ],
     styles: [{ children: THEME_CSS }],
