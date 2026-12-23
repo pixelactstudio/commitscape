@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   FILE_BINARY,
@@ -25,12 +24,14 @@ import { getFileReviewers, getReviewedFiles } from "#/functions/reviews";
 import {
   getPull,
   getPullAuthors,
-  getPullCycle,
+  getPullBoard,
   getPullInsight,
   getPullLabels,
+  getPullLive,
   getPulls,
   getPullStats,
-  getPullWaiting,
+  getPullWaits,
+  getReviewPairs,
 } from "#/functions/pulls";
 
 export const gitId = (owner: string, repo: string, builtAt: number) =>
@@ -57,7 +58,7 @@ export function siteGit(
   owner: string,
   repo: string,
   status: GitStatus,
-  conversation: (number: number) => ReactNode,
+  conversation: GitSource["conversation"],
 ): GitSource {
   const root = base(owner, repo);
   const v = `?v=${status.builtAt}`;
@@ -87,14 +88,16 @@ export function siteGit(
     pullAuthors: (q) => getPullAuthors({ data: { owner, repo, q } }),
     pullLabels: () => getPullLabels({ data: { owner, repo } }),
     pullInsight: (number) => getPullInsight({ data: { owner, repo, number } }),
-    pullWaiting: () => getPullWaiting({ data: { owner, repo } }),
+    pullBoard: () => getPullBoard({ data: { owner, repo } }),
+    pullWaits: (ask) => getPullWaits({ data: { owner, repo, ...ask } }),
+    pullLive: (number) => getPullLive({ data: { owner, repo, number } }),
+    reviewPairs: (ask) => getReviewPairs({ data: { owner, repo, ...ask } }),
     pullGit: (number) => json<GitPull>(`pull-${number}.json`),
     issues: (ask) => getIssues({ data: { owner, repo, ...ask } }),
     issueStats: (ask) => getIssueStats({ data: { owner, repo, ...ask } }),
     issue: (number) => getIssue({ data: { owner, repo, number } }),
     fileReviewers: (path) => getFileReviewers({ data: { owner, repo, path } }),
     reviewedFiles: (login) => getReviewedFiles({ data: { owner, repo, login } }),
-    pullCycle: (ask) => getPullCycle({ data: { owner, repo, ...ask } }),
     conversation,
     rawUrl: (sha) => `${root}/blob/${sha}`,
     href: (change) => {

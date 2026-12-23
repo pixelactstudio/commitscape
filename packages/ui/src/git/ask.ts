@@ -12,6 +12,8 @@ export const PULL_STATES = ["open", "merged", "closed"] as const;
 
 export type PullFilter = (typeof PULL_STATES)[number];
 
+export const PULLS_A_PAGE = 50;
+
 export const pullFilterOf = (state: string | undefined): PullFilter =>
   (PULL_STATES as readonly string[]).includes(state ?? "") ? (state as PullFilter) : "open";
 
@@ -104,10 +106,6 @@ export const pullTableAskOf = (route: Ask, reported?: string): PullAsk => ({
     ? (route.state as PullFilter)
     : "all",
 });
-
-/** What the open pull requests, grouped by what they wait for, ask for: the open ones over the Window, unfiltered. */
-export const pullOpenAskOf = (route: Pick<Route, "window" | "from" | "to">, reported?: string) =>
-  pullAskOf({ window: route.window, from: route.from, to: route.to }, reported);
 
 /** What the numbers of the pull request screen are computed over. */
 export const pullStatsAskOf = (

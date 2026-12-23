@@ -166,7 +166,7 @@ export {
 } from "./versus/sheet";
 export { MonthByMonth, ViewByView } from "./versus/views";
 export { GitContext, gitKeyOf, type GitSource } from "./git/source";
-export { pullAskOf, pullOpenAskOf, pullStatsAskOf, pullTableAskOf } from "./git/ask";
+export { pullAskOf, PULLS_A_PAGE, pullStatsAskOf, pullTableAskOf } from "./git/ask";
 export { GIT_SCREENS } from "./route";
 export { PullChip } from "./git/PullChip";
 export { codeLink, codePath } from "./code/address";

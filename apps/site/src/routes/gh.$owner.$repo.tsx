@@ -24,9 +24,9 @@ import {
   InlineLink,
   paramsOf,
   primaryRequest,
-  pullOpenAskOf,
   pullStatsAskOf,
   pullTableAskOf,
+  PULLS_A_PAGE,
   queryOf,
   screensOf,
   BADGE_HEIGHT,
@@ -60,7 +60,13 @@ import {
   running,
 } from "#/lib/queries";
 import { useReportedHref } from "#/lib/reported";
-import { getPull, getPulls, getPullStats } from "#/functions/pulls";
+import {
+  getPull,
+  getPullBoard,
+  getPullInsight,
+  getPulls,
+  getPullWaits,
+} from "#/functions/pulls";
 import { gitId, prefetchTree, siteGit, warmCode } from "#/lib/git-source";
 import { DigestHooks } from "#/components/DigestHooks";
 import { PullConversation } from "#/components/PullConversation";
@@ -98,6 +104,8 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
     review: search.review,
     stale: search.stale,
     draft: search.draft,
+    reviewer: search.reviewer,
+    tab: search.tab,
   }),
   loader: async ({ params, context, deps }) => {
     const lookup = await context.queryClient.ensureQueryData(
@@ -184,10 +192,12 @@ type Deps = Partial<
     | "size"
     | "review"
     | "stale"
-    | "draft",
+    | "draft"
+    | "reviewer"
+    | "tab",
     string | undefined
   > &
-    Record<"pr" | "page" | "from" | "to" | "person" | "id", number | undefined>
+    Record<"pr" | "page" | "per" | "from" | "to" | "person" | "id", number | undefined>
 >;
 
 async function warm(
@@ -219,41 +229,70 @@ async function warm(
   if (!status) return;
   const id = gitId(owner, repo, status.builtAt);
   if (deps.screen === "pulls") {
-    const work =
-      deps.pr !== undefined
-        ? queryClient.ensureQueryData({
-            queryKey: gitKeyOf(id, "pull", deps.pr),
-            queryFn: () => getPull({ data: { owner, repo, number: deps.pr as number } }),
-            staleTime: 60_000,
-          })
-        : Promise.all([
-            ...[
-              pullOpenAskOf(deps, head?.meta.window),
-              pullTableAskOf(deps, head?.meta.window),
-            ].map((ask) =>
-              queryClient.ensureQueryData({
-                queryKey: gitKeyOf(id, "pulls", JSON.stringify(ask)),
-                queryFn: () => getPulls({ data: { owner, repo, ...ask } }),
-                staleTime: 60_000,
-              }),
-            ),
-            queryClient.ensureQueryData({
-              queryKey: gitKeyOf(
-                id,
-                "pull-stats",
-                JSON.stringify(pullStatsAskOf(deps, head?.meta.window)),
-              ),
-              queryFn: () =>
-                getPullStats({ data: { owner, repo, ...pullStatsAskOf(deps, head?.meta.window) } }),
-              staleTime: 60_000,
-            }),
-          ]);
+    const work = warmPulls(queryClient, owner, repo, id, toRoute(deps), head?.meta.window);
     await work.catch(() => null);
   }
   if (deps.code) {
     const code = warmCode(queryClient, owner, repo, status, deps.code).catch(() => null);
     if (typeof window === "undefined") await code;
   }
+}
+
+async function warmPulls(
+  queryClient: ReturnType<typeof useQueryClient>,
+  owner: string,
+  repo: string,
+  id: string,
+  route: Where,
+  reported: string | undefined,
+): Promise<void> {
+  const board = queryClient.ensureQueryData({
+    queryKey: gitKeyOf(id, "pull-board"),
+    queryFn: () => getPullBoard({ data: { owner, repo } }),
+    staleTime: 60_000,
+  });
+  const waits = (ask: ReturnType<typeof pullStatsAskOf>) =>
+    queryClient.ensureQueryData({
+      queryKey: gitKeyOf(id, "pull-waits", JSON.stringify(ask)),
+      queryFn: () => getPullWaits({ data: { owner, repo, ...ask } }),
+      staleTime: 5 * 60_000,
+    });
+  const number = route.pr;
+  if (number !== undefined) {
+    const rest = Promise.allSettled([
+      board,
+      waits({ window: "1y" }),
+      queryClient.ensureQueryData({
+        queryKey: gitKeyOf(id, "pull-insight", number),
+        queryFn: () => getPullInsight({ data: { owner, repo, number } }),
+        staleTime: 5 * 60_000,
+      }),
+    ]);
+    await queryClient.ensureQueryData({
+      queryKey: gitKeyOf(id, "pull", number),
+      queryFn: () => getPull({ data: { owner, repo, number } }),
+      staleTime: 60_000,
+    });
+    if (typeof window === "undefined") await rest;
+    return;
+  }
+  if (route.tab === "time") {
+    await Promise.all([board, waits(pullStatsAskOf(route, reported))]);
+    return;
+  }
+  if (route.state === "merged" || route.state === "closed" || route.state === "all") {
+    const ask = pullTableAskOf({ ...route, per: route.per ?? PULLS_A_PAGE }, reported);
+    await Promise.all([
+      board,
+      queryClient.ensureQueryData({
+        queryKey: gitKeyOf(id, "pulls", JSON.stringify(ask)),
+        queryFn: () => getPulls({ data: { owner, repo, ...ask } }),
+        staleTime: 60_000,
+      }),
+    ]);
+    return;
+  }
+  await board;
 }
 
 const github = (owner: string, repo: string) => `https://github.com/${owner}/${repo}`;
@@ -497,8 +536,8 @@ function Report({
   const git = useMemo(
     () =>
       status
-        ? siteGit(owner, repo, status, (number) => (
-            <PullConversation owner={owner} repo={repo} number={number} />
+        ? siteGit(owner, repo, status, (number, part) => (
+            <PullConversation owner={owner} repo={repo} number={number} part={part} />
           ))
         : null,
     [owner, repo, status],
@@ -543,6 +582,15 @@ function Report({
   const slots: WorkspaceSlots = {
     ...base,
     actions,
+    share: shareable ? (
+      <HallShare
+        owner={lookup.owner}
+        repo={lookup.name}
+        people={people}
+        label="Share"
+        variant="secondary"
+      />
+    ) : undefined,
     counts: countsOf(status),
     about: lookup.facts?.description ?? null,
     viewer: user?.login ?? null,

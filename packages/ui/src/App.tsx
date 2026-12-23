@@ -92,6 +92,7 @@ export type WorkspaceSlots = {
   build?: BuildState | null;
   head?: string | null;
   actions?: ReactNode;
+  share?: ReactNode;
   hero?: ReactNode;
   about?: string | null;
   viewer?: string | null;
@@ -209,7 +210,7 @@ function Shell({
   });
   useShortcuts(shortcuts);
   useFocusHeading(route.screen);
-  const { Skeleton, View } = SCREEN_VIEWS[route.screen];
+  const { Skeleton, View, Bar } = SCREEN_VIEWS[route.screen];
   const drawn = View && (git || !GIT_SCREENS.includes(route.screen));
   const windowed = !UNWINDOWED.has(route.screen);
   const overview = useQuery(
@@ -260,6 +261,11 @@ function Shell({
             onSearch={() => setPalette(true)}
             help={help}
             wide={wide}
+            bar={
+              Bar && drawn ? (
+                <Bar {...props} window={windowControl} actions={slots.actions} share={slots.share} />
+              ) : undefined
+            }
           >
             {route.screen === "overview" && slots.hero}
             <div
@@ -419,6 +425,7 @@ export function Workspace({
   onSearch,
   help = false,
   wide = false,
+  bar,
   children,
 }: {
   slots: WorkspaceSlots;
@@ -429,6 +436,7 @@ export function Workspace({
   onSearch?: () => void;
   help?: boolean;
   wide?: boolean;
+  bar?: ReactNode;
   children: ReactNode;
 }) {
   const site = useSiteParts();
@@ -474,17 +482,19 @@ export function Workspace({
   };
   return (
     <Frame nav={nav}>
-      <PageBar
-        title={TITLES[route.screen]}
-        actions={
-          (windowControl || slots.actions) && (
-            <>
-              {windowControl}
-              {slots.actions}
-            </>
-          )
-        }
-      />
+      {bar ?? (
+        <PageBar
+          title={TITLES[route.screen]}
+          actions={
+            (windowControl || slots.actions) && (
+              <>
+                {windowControl}
+                {slots.actions}
+              </>
+            )
+          }
+        />
+      )}
       <div
         className={
           wide ? "flex w-full flex-1 flex-col" : "mx-auto flex w-full max-w-sheet flex-1 flex-col"

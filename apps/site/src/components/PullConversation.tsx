@@ -1,10 +1,10 @@
 import { useMemo, type ReactNode } from "react";
 import { Markdown, type MarkdownComponents } from "@astryxdesign/core/Markdown";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { Check, ExternalLink, X } from "lucide-react";
+import { ArrowUpRight, Check, XClose } from "@untitledui/icons";
 import type { PullConversation as Thread } from "@commitscape/data";
 import { many, plainMarkdown } from "@commitscape/ui";
-import { Avatar, Badge, Rows, Skel, type Mark } from "@commitscape/ui/sheet";
+import { Avatar, Button, IconButton, SkeletonRow } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
 import { pullConversationQuery } from "#/lib/queries";
 
@@ -13,38 +13,28 @@ type Entry = {
   login: string | null;
   at: string | null;
   note: string;
-  badge?: { tone: Mark; word: string; icon: ReactNode };
+  mark?: ReactNode;
   body: string;
   url: string | null;
 };
 
 const seconds = (iso: string | null): number => (iso ? Math.floor(Date.parse(iso) / 1000) : 0);
 
-const stamp = (iso: string | null): string =>
-  iso ? new Date(iso).toISOString().slice(11, 16) : "";
+const dayOf = (iso: string | null): string => (iso ? iso.slice(0, 10) : "");
 
-const VERDICT: Record<string, { note: string; badge?: Entry["badge"] }> = {
+const NEW_TAB = { target: "_blank", rel: "noopener noreferrer" } as const;
+
+const VERDICT: Record<string, { note: string; mark?: ReactNode }> = {
   APPROVED: {
     note: "approved it",
-    badge: {
-      tone: "active",
-      word: "Approved",
-      icon: <Check size={12} strokeWidth={2.5} aria-hidden />,
-    },
+    mark: <Check size={16} className="text-secondary" aria-hidden />,
   },
   CHANGES_REQUESTED: {
     note: "asked for changes",
-    badge: {
-      tone: "quiet",
-      word: "Changes requested",
-      icon: <X size={12} strokeWidth={2.5} aria-hidden />,
-    },
+    mark: <XClose size={16} className="text-act" aria-hidden />,
   },
   COMMENTED: { note: "reviewed" },
-  DISMISSED: {
-    note: "had a review dismissed",
-    badge: { tone: "slate", word: "Dismissed", icon: null },
-  },
+  DISMISSED: { note: "had a review dismissed" },
 };
 
 function entriesOf(c: Thread): Entry[] {
@@ -55,7 +45,7 @@ function entriesOf(c: Thread): Entry[] {
       login: r.login,
       at: r.at,
       note: VERDICT[r.state]?.note ?? r.state.toLowerCase(),
-      badge: VERDICT[r.state]?.badge,
+      mark: VERDICT[r.state]?.mark,
       body: r.body,
       url: r.url || null,
     }));
@@ -72,12 +62,12 @@ function entriesOf(c: Thread): Entry[] {
 
 const COMPONENTS: Partial<MarkdownComponents> = {
   link: ({ href, children }) => (
-    <a href={href} target="_blank" rel="noopener noreferrer nofollow" className="inline-link">
+    <a href={href} target="_blank" rel="noopener noreferrer nofollow" className="underline">
       {children}
     </a>
   ),
   image: ({ src, alt }) => (
-    <a href={src} target="_blank" rel="noopener noreferrer nofollow" className="inline-link">
+    <a href={src} target="_blank" rel="noopener noreferrer nofollow" className="underline">
       {alt ? `[${alt}]` : "[picture]"}
     </a>
   ),
@@ -86,8 +76,8 @@ const COMPONENTS: Partial<MarkdownComponents> = {
 function Body({ text }: { text: string }) {
   const source = useMemo(() => plainMarkdown(text).trim(), [text]);
   return (
-    <div className="min-w-0 t-body text-ink [overflow-wrap:anywhere] [&_p]:m-0 [&_p+p]:mt-2">
-      <Markdown headingLevelStart={4} components={COMPONENTS} autolink="gfm">
+    <div className="min-w-0 max-w-170 type-body-14 text-primary [overflow-wrap:anywhere] [&_p]:m-0 [&_p+p]:mt-2">
+      <Markdown headingLevelStart={3} components={COMPONENTS} autolink="gfm">
         {source}
       </Markdown>
     </div>
@@ -98,48 +88,29 @@ function Item({
   login,
   at,
   note,
-  badge,
+  mark,
   url,
   children,
-}: {
-  login: string | null;
-  at: string | null;
-  note: string;
-  badge?: Entry["badge"];
-  url: string | null;
-  children?: ReactNode;
-}) {
+}: Omit<Entry, "key" | "body"> & { children?: ReactNode }) {
   return (
-    <li className="flex min-w-0 gap-3 py-3">
+    <li className="flex min-w-0 gap-3 border-b border-line-subtle py-3 last:border-b-0">
       <Avatar login={login} name={login ?? "someone"} size={24} />
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="t-body-m text-ink">{login ?? "someone"}</span>
-          <span className="t-body text-ink-2">{note}</span>
-          {badge && (
-            <Badge tone={badge.tone}>
-              {badge.icon}
-              {badge.word}
-            </Badge>
-          )}
-          <time
-            className="ms-auto t-small text-ink-3 tabular-nums"
-            dateTime={at ?? undefined}
-            title={at ?? undefined}
-          >
-            {stamp(at)}
+          <span className="type-body-14-medium text-primary">{login ?? "someone"}</span>
+          {mark}
+          <span className="type-body-14 text-secondary">{note}</span>
+          <time className="ms-auto type-small-13 text-tertiary" dateTime={at ?? undefined}>
+            {dayOf(at)}
           </time>
           {url && (
-            <a
-              className="grid size-6 place-items-center rounded text-ink-3 hover:bg-hover hover:text-ink"
+            <IconButton
+              icon={ArrowUpRight}
+              label="Open this on GitHub"
+              size="xs"
               href={url}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Open this on GitHub"
-              title="Open this on GitHub"
-            >
-              <ExternalLink size={12} aria-hidden />
-            </a>
+              {...NEW_TAB}
+            />
           )}
         </div>
         {children}
@@ -148,68 +119,76 @@ function Item({
   );
 }
 
-function Read({ owner, repo, number }: { owner: string; repo: string; number: number }) {
+function firstWords(body: string): string {
+  return (
+    plainMarkdown(body)
+      .split(/\n\s*\n/)
+      .map((p) => p.replace(/^[#>\-*\s]+/, "").replace(/\s+/g, " ").trim())
+      .find((p) => p !== "" && !p.startsWith("<")) ?? ""
+  );
+}
+
+type Of = { owner: string; repo: string; number: number };
+
+function Description({ owner, repo, number }: Of) {
+  const { data: c } = useSuspenseQuery(pullConversationQuery(owner, repo, number));
+  const words = firstWords(c.body);
+  return words ? <p className="line-clamp-3">{words}</p> : null;
+}
+
+function Talk({ owner, repo, number }: Of) {
   const { data: c } = useSuspenseQuery(pullConversationQuery(owner, repo, number));
   const entries = entriesOf(c);
   return (
-    <section aria-label="Conversation" className="flex min-w-0 flex-col gap-2">
+    <div className="flex min-w-0 flex-col gap-2">
       <ol className="m-0 list-none p-0">
-        <Rows>
-          <Item login={c.login} at={c.at} note="opened this" url={c.url}>
-            {c.body.trim() === "" ? (
-              <p className="m-0 t-small text-ink-3">No description.</p>
-            ) : (
-              <Body text={c.body} />
-            )}
+        <Item login={c.login} at={c.at} note="opened this" url={c.url}>
+          {c.body.trim() === "" ? (
+            <p className="m-0 type-small-13 text-tertiary">No description.</p>
+          ) : (
+            <Body text={c.body} />
+          )}
+        </Item>
+        {entries.map(({ key, body, ...e }) => (
+          <Item key={key} {...e}>
+            {body.trim() !== "" && <Body text={body} />}
           </Item>
-          {entries.map((e) => (
-            <Item key={e.key} login={e.login} at={e.at} note={e.note} badge={e.badge} url={e.url}>
-              {e.body.trim() !== "" && <Body text={e.body} />}
-            </Item>
-          ))}
-        </Rows>
+        ))}
       </ol>
-      <p className="m-0 t-small text-ink-3 text-pretty">
+      <p className="m-0 type-small-13 text-pretty text-tertiary">
         {entries.length === 0 ? "Nobody has commented or reviewed it yet. " : ""}
         {many(c.comments.length, "comment", "comments")} and{" "}
         {many(c.reviews.length, "review", "reviews")}, read from GitHub with your own token; notes
         on single lines of the diff are on GitHub.
       </p>
-    </section>
+    </div>
   );
 }
 
-/** A pull request's description, comments and reviews in the order they came, from GitHub with the signed-in person's own token; a sign-in prompt in their place for people signed out. */
-export function PullConversation({
-  owner,
-  repo,
-  number,
-}: {
-  owner: string;
-  repo: string;
-  number: number;
-}) {
+/** A pull request's words from GitHub, read with the signed-in person's own token: the first of its description under the title, or all that was said, with a sign-in prompt in its place for people signed out. */
+export function PullConversation({ part, ...of }: Of & { part: "description" | "talk" }) {
+  if (part === "description")
+    return (
+      <Section quiet fallback={null}>
+        <Description {...of} />
+      </Section>
+    );
   return (
     <Section
       fallback={
-        <div
-          className="flex flex-col gap-4 py-3"
-          aria-busy="true"
-          aria-label="Loading the conversation"
-        >
-          {[0, 1].map((i) => (
-            <div key={i} className="flex gap-3">
-              <Skel w={24} h={24} round />
-              <div className="flex flex-1 flex-col gap-2">
-                <Skel w="40%" h={12} />
-                <Skel h={12} />
-              </div>
-            </div>
-          ))}
+        <div aria-busy="true" aria-label="Loading the conversation">
+          <SkeletonRow shape="two" />
+          <SkeletonRow shape="two" />
         </div>
       }
+      error={(error, retry) => (
+        <div role="alert" className="flex flex-col items-start gap-3">
+          <p className="m-0 type-body-14 text-secondary">{error.message}</p>
+          <Button onClick={retry}>Try again</Button>
+        </div>
+      )}
     >
-      <Read owner={owner} repo={repo} number={number} />
+      <Talk {...of} />
     </Section>
   );
 }
