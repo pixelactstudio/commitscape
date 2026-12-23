@@ -577,15 +577,14 @@ function Report({
   const slots: WorkspaceSlots = {
     ...base,
     actions,
-    share: shareable ? (
-      <HallShare
-        owner={lookup.owner}
-        repo={lookup.name}
-        people={people}
-        label="Share"
-        variant="secondary"
-      />
-    ) : undefined,
+    share:
+      card && !head.private && !counting ? (
+        <ShareCopy
+          ask={{ kind: "report", owner: lookup.owner, repo: lookup.name }}
+          search={queryOf(asked)}
+          label="Share"
+        />
+      ) : undefined,
     counts: countsOf(status),
     about: lookup.facts?.description ?? null,
     viewer: user?.login ?? null,

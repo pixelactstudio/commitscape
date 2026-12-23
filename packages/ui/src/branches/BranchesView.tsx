@@ -2,7 +2,7 @@ import { useState, type MouseEvent, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Copy01, Check } from "@untitledui/icons";
 import { copyText } from "../clipboard";
 import { Drift } from "../drawings/Drift";
-import type { DriftBranch } from "../drawings/drift";
+import type { DriftBranch } from "../drawings/drift-geometry";
 import { Avatar } from "../ds/Avatar";
 import { Button } from "../ds/Button";
 import { Choice } from "../ds/Choice";
