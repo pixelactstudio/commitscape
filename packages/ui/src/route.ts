@@ -21,7 +21,7 @@ export const SCREEN_LIST = [
     unwindowed: true,
     hidden: true,
   },
-  { screen: "code", title: "Files", group: "Code", git: true, unwindowed: true },
+  { screen: "code", title: "Files", group: "Code", git: true, opens: "1y" },
   { screen: "risk", title: "Risk", group: "Code", opens: "1y" },
   { screen: "deps", title: "Dependencies", group: "Code", unwindowed: true },
   { screen: "vitals", title: "Vitals", group: "Code", unwindowed: true },
@@ -113,6 +113,9 @@ export type Route = {
   at?: number;
   cam?: string;
   line?: number;
+  /** The last line of a chosen range, from `line`. */
+  end?: number;
+  lang?: string;
   pr?: number;
   issue?: number;
   page?: number;
@@ -173,6 +176,7 @@ export const NO_DRILL: Drill = {
 export const NO_GIT: Pick<
   Route,
   | "line"
+  | "end"
   | "pr"
   | "issue"
   | "page"
@@ -192,6 +196,7 @@ export const NO_GIT: Pick<
   | "reviewer"
 > = {
   line: undefined,
+  end: undefined,
   pr: undefined,
   issue: undefined,
   page: undefined,
@@ -223,6 +228,7 @@ const NUMBERS = [
   "hour",
   "at",
   "line",
+  "end",
   "pr",
   "issue",
   "page",
@@ -276,6 +282,7 @@ const TEXTS = [
   "held",
   "sha",
   "reviewer",
+  "lang",
 ] as const;
 
 export function toRoute(search: Record<string, unknown>): Route {
@@ -314,6 +321,8 @@ export function screenRoute(route: Route, screen: Screen): Route {
       ? { prio: undefined, level: undefined, use: undefined, find: undefined }
       : {};
   const fromPeople = route.screen === "people" ? { find: undefined, year: undefined } : {};
+  const fromCode =
+    route.screen === "code" ? { find: undefined, roles: undefined, lang: undefined } : {};
   return {
     ...route,
     screen,
@@ -331,6 +340,7 @@ export function screenRoute(route: Route, screen: Screen): Route {
     ...fromRisk,
     ...fromDeps,
     ...fromPeople,
+    ...fromCode,
     ...NO_DRILL,
     ...NO_GIT,
     ...(fromGit ? { q: undefined } : {}),
@@ -338,6 +348,7 @@ export function screenRoute(route: Route, screen: Screen): Route {
     view: undefined,
     code: screen === "code" ? (route.screen === "code" ? (route.code ?? "/") : "/") : undefined,
     line: screen === "code" && route.screen === "code" ? route.line : undefined,
+    end: screen === "code" && route.screen === "code" ? route.end : undefined,
   };
 }
 
@@ -427,6 +438,12 @@ export function primaryRequest(route: Route, params: Params): [string, Params] |
         : ["/api/crowd", params];
     case "risk":
       return ["/api/risk", riskAsked({}, params)];
+    case "code": {
+      const path = route.code === undefined || route.code === "/" ? "" : route.code;
+      return path === "" || path.endsWith("/")
+        ? ["/api/folders", params]
+        : ["/api/file", { ...params, path }];
+    }
     default:
       return null;
   }

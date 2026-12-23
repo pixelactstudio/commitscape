@@ -27,6 +27,8 @@ const SCREENS: [string, string][] = [
   ["activity", "screen=activity"],
   ["map", "screen=map"],
   ["commits", "screen=commits"],
+  ["files", "screen=code"],
+  ["files-hotspots", "screen=code&view=hotspots"],
   ["risk", "screen=risk"],
   ["risk-coupling-same-folder", "screen=risk&tab=same"],
   ["risk-coupling-groups", "screen=risk&tab=groups"],

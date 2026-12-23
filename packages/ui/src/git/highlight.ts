@@ -49,6 +49,24 @@ export function syntaxSheet(scope: string): string {
   ).join("");
 }
 
+const CALM: Partial<Record<Slot, string>> = {
+  keyword: "font-weight:500",
+  heading: "font-weight:500",
+  comment: "color:var(--text-tertiary)",
+  punctuation: "color:var(--text-secondary)",
+  operator: "color:var(--text-secondary)",
+  string: "color:var(--text-secondary)",
+  number: "color:var(--text-secondary)",
+  constant: "color:var(--text-secondary)",
+  attribute: "color:var(--text-secondary)",
+  link: "text-decoration:underline",
+};
+
+/** A quiet style sheet for code read on a page of the Site: ink, with comments and the marks of a language stepped back, and no hue of its own, since colour there means an amount. */
+export function calmSheet(scope: string): string {
+  return SLOTS.map((slot) => (CALM[slot] ? `${scope} .syn-${slot}{${CALM[slot]}}` : "")).join("");
+}
+
 let worker: Worker | null | undefined;
 let next = 0;
 const waiting = new Map<number, (marked: Marked | null) => void>();
