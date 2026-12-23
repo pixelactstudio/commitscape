@@ -11,7 +11,7 @@ const BOX = cx(
   "max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[calc(100dvh-4rem)] max-sm:rounded-t-xl max-sm:border-b-0",
   "sm:top-1/2 sm:left-1/2 sm:max-h-[calc(100dvh-3rem)] sm:w-[min(var(--modal),calc(100vw-2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl",
   "transition-[opacity,transform,translate] duration-(--move-calm) ease-(--ease-arrive) data-ending-style:opacity-0 data-ending-style:duration-(--move-quick) data-starting-style:opacity-0",
-  "max-sm:data-ending-style:translate-y-6 max-sm:data-starting-style:translate-y-6 motion-reduce:transition-opacity motion-reduce:max-sm:data-starting-style:translate-y-0",
+  "max-sm:data-ending-style:translate-y-6 max-sm:data-starting-style:translate-y-6 motion-reduce:transition-opacity motion-reduce:duration-(--move-quick) motion-reduce:max-sm:data-ending-style:translate-y-0 motion-reduce:max-sm:data-starting-style:translate-y-0",
 );
 
 /** A dialog that asks one thing: a box in the middle, a sheet from the foot on a phone. It gives the focus to what is marked `data-autofocus` and gives it back after; with `closable` off it has no cross, a press beside it does nothing and Escape only moves to its button. */

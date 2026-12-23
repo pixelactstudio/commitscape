@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { CURVE, MOVE } from "../../motion/constants";
 import { Toast } from "../Toast";
 import type { Note } from "./model";
@@ -17,6 +17,7 @@ const STAYS = 6000;
 export function ToastHost({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState<(Note & { id: number }) | null>(null);
   const [held, setHeld] = useState(false);
+  const calm = useReducedMotion();
   const notify = useCallback((note: Note) => {
     setHeld(false);
     setShown({ ...note, id: Date.now() });
@@ -39,10 +40,10 @@ export function ToastHost({ children }: { children: ReactNode }) {
             <motion.div
               key={shown.id}
               className="pointer-events-auto"
-              initial={{ opacity: 0, y: 8 }}
+              initial={{ opacity: 0, y: calm ? 0 : 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, transition: { duration: MOVE.quick, ease: CURVE.leave } }}
-              transition={{ duration: MOVE.calm, ease: CURVE.arrive }}
+              transition={{ duration: calm ? MOVE.quick : MOVE.calm, ease: CURVE.arrive }}
               onPointerEnter={() => setHeld(true)}
               onPointerLeave={() => setHeld(false)}
               onFocus={() => setHeld(true)}

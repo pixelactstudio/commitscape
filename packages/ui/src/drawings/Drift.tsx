@@ -54,7 +54,7 @@ const Piece = memo(function Piece({ piece, lifted }: { piece: DriftPiece; lifted
         </>
       ) : null}
       <g
-        className="transition-transform duration-(--move-quick) motion-reduce:transition-none"
+        className="transition-transform duration-(--move-quick) motion-reduce:!transform-none motion-reduce:transition-none"
         style={{ transform: lifted ? `translateY(-${LIFT}px)` : "none" }}
       >
         <path
@@ -201,6 +201,7 @@ export function Drift(props: DriftProps) {
               d={softened(piece.outline, Math.min(12, piece.r * 0.42))}
               fill={token(piece.tone)}
               transform={`translate(0 -${LIFT})`}
+              className="motion-reduce:!transform-none"
               stroke={token("text-primary")}
             />
           ) : (
