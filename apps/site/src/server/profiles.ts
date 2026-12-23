@@ -125,6 +125,9 @@ type PrRaw = {
   additions: number;
   deletions: number;
   repository: Repo;
+  baseRefName?: string;
+  headRefName?: string;
+  headRepository?: { nameWithOwner: string } | null;
   reviews?: { nodes: { author: Who }[] };
 };
 
@@ -185,7 +188,8 @@ const PRS = `query($q: String!, $after: String) {
     pageInfo { hasNextPage endCursor }
     nodes {
       ... on PullRequest {
-        number title state createdAt mergedAt additions deletions
+        number title state createdAt mergedAt additions deletions baseRefName headRefName
+        headRepository { nameWithOwner }
         repository { ${REPO} }
       }
     }
@@ -279,6 +283,25 @@ const UNSHOWN = `query($login: String!, $from: DateTime!, $to: DateTime!) {
 export type Unshown = Record<string, number[]>;
 
 /** Turns GitHub's answers about a person into their Profile: all of it for the person themselves, else public work only, without what `unshown` holds of private repositories. */
+/** The pull requests that only carry a branch already merged into another, such as dev into main: their lines are those of the pull requests before them, so counting them counts the lines twice. */
+export function promotionsAmong(prs: readonly PrRaw[]): Set<PrRaw> {
+  const bases = new Set(
+    prs.flatMap((pr) =>
+      pr.baseRefName ? [`${pr.repository.nameWithOwner.toLowerCase()}\u0000${pr.baseRefName}`] : [],
+    ),
+  );
+  return new Set(
+    prs.filter(
+      (pr) =>
+        pr.state === "MERGED" &&
+        pr.headRefName !== undefined &&
+        pr.headRefName !== pr.baseRefName &&
+        pr.headRepository?.nameWithOwner.toLowerCase() === pr.repository.nameWithOwner.toLowerCase() &&
+        bases.has(`${pr.repository.nameWithOwner.toLowerCase()}\u0000${pr.headRefName}`),
+    ),
+  );
+}
+
 export function assemble(
   owner: Owner,
   years: Record<string, YearRaw>,
@@ -420,19 +443,25 @@ export function assemble(
       if (p) p.reviewedYours++;
     }
   const read = prs?.filter((pr) => shown(pr.repository)) ?? [];
+  const promotion = promotionsAmong(read);
   for (const pr of read) {
+    const counted = !promotion.has(pr);
     if (pr.state === "MERGED" && pr.mergedAt) {
       merges.push((Date.parse(pr.mergedAt) - Date.parse(pr.createdAt)) / 3_600_000);
-      linesAdded += pr.additions;
-      linesRemoved += pr.deletions;
+      if (counted) {
+        linesAdded += pr.additions;
+        linesRemoved += pr.deletions;
+      }
     }
     const r = repo(pr.repository);
     r.prsOpened++;
     touch(r, pr.createdAt);
     if (pr.state === "MERGED") {
       r.prsMerged++;
-      r.linesAdded += pr.additions;
-      r.linesRemoved += pr.deletions;
+      if (counted) {
+        r.linesAdded += pr.additions;
+        r.linesRemoved += pr.deletions;
+      }
     }
     keptPrs.push({
       repo: pr.repository.nameWithOwner,
@@ -546,6 +575,7 @@ export function assemble(
       complete: prs !== null,
       reviewed: reviewers.length,
       ...(prs !== null && since !== undefined ? { since } : {}),
+      ...(prs !== null ? { branches: true } : {}),
     },
   };
 }
@@ -961,7 +991,11 @@ export async function readProfile(
 
 /** Whether a Profile holds the pull requests a read asks for: all of them, or those from `since` on. */
 export function holds(p: Profile, since?: number): boolean {
-  return p.read.complete && (p.read.since === undefined || (since ?? 0) >= p.read.since);
+  return (
+    p.read.complete &&
+    p.read.branches === true &&
+    (p.read.since === undefined || (since ?? 0) >= p.read.since)
+  );
 }
 
 async function readOne(
@@ -987,7 +1021,10 @@ async function readOne(
       ? upgraded(JSON.parse(kept.data) as Profile)
       : null;
   const fresh =
-    !!keptProfile && (kept?.fetchedAt ?? 0) > now() - PROFILE_FOR && keptRaw?.months !== undefined;
+    !!keptProfile &&
+    (kept?.fetchedAt ?? 0) > now() - PROFILE_FOR &&
+    keptRaw?.months !== undefined &&
+    (!keptProfile.read.complete || keptProfile.read.branches === true);
   if (!member && keptProfile) return { ...keptProfile, read: { ...keptProfile.read, requests: 0 } };
   if (!member) throw new NotRead();
   const full = wanted && member;

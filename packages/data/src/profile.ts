@@ -107,6 +107,7 @@ export type Profile = {
     complete: boolean;
     reviewed?: number;
     since?: number;
+    branches?: boolean;
   };
   privateWork?: PrivateWork;
 };

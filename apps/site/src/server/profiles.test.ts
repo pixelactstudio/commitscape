@@ -8,6 +8,7 @@ import {
   lookupProfile,
   NotRead,
   PROFILE_FOR,
+  promotionsAmong,
   readProfile,
   searchPrs,
   STORED_ONLY,
@@ -679,4 +680,33 @@ test("a range holding more than 100 pull requests is split in two and both halve
     "2025-04-03..2025-07-02",
     "2025-07-03..2025-12-31",
   ]);
+});
+
+test("a pull request that only carries a branch already merged into another leaves the lines it holds out of the totals", () => {
+  const at = Date.parse("2026-10-04T12:00:00Z") / 1000;
+  const pull = (number: number, base: string, head: string, additions: number, from = "a/rocket") => ({
+    number,
+    title: `Pull ${number}`,
+    state: "MERGED",
+    createdAt: "2026-09-01T10:00:00Z",
+    mergedAt: "2026-09-02T10:00:00Z",
+    additions,
+    deletions: 1,
+    repository: repo("a/rocket"),
+    baseRefName: base,
+    headRefName: head,
+    headRepository: { nameWithOwner: from },
+  });
+  const list = [
+    pull(1, "dev", "feature-a", 100),
+    pull(2, "dev", "feature-b", 200),
+    pull(3, "main", "dev", 300),
+  ];
+  expect([...promotionsAmong(list as never)].map((p) => p.number)).toEqual([3]);
+  const totals = assemble(owner as never, years as never, list as never, [], "public", at, 0).totals;
+  expect(totals).toMatchObject({ prsMerged: 3, linesAdded: 300, linesRemoved: 2 });
+  const forks = [pull(4, "main", "main", 100), pull(5, "main", "main", 50, "b/rocket")];
+  expect(promotionsAmong(forks as never).size).toBe(0);
+  expect(promotionsAmong([pull(6, "main", "dev", 10, "b/rocket")] as never).size).toBe(0);
+  expect(promotionsAmong(prs as never).size).toBe(0);
 });
