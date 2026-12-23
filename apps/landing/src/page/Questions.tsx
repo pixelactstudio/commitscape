@@ -80,7 +80,7 @@ export function Questions() {
           Each page answers one question
         </h2>
         <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-6">
-          <div className="grid max-sm:hidden xl:w-[calc(100%+9.25rem)]">
+          <div className="grid max-sm:hidden xl:w-[calc(100%+9.25rem)] min-[95rem]:[mask-image:linear-gradient(to_right,black_82%,transparent)]">
             {QUESTIONS.map((q) => (
               <div key={q.id} data-view={q.id} className="min-w-0 [grid-area:1/1]">
                 <Fit

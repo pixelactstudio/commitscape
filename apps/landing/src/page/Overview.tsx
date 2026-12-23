@@ -208,9 +208,9 @@ export function Identity() {
 /** The first page of atlas, 1440 wide. */
 export function OverviewPage() {
   return (
-    <div className="flex h-full overflow-hidden rounded-t-xl border border-b-0 border-line-default bg-surface-canvas">
-      <Sidebar nav={NAV} className="flex" />
-      <div className="mt-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-t-xl border border-line-default bg-surface-sheet">
+    <div className="flex h-full overflow-hidden rounded-t-xl border border-b-0 border-line-default bg-surface-canvas max-lg:w-215">
+      <Sidebar nav={NAV} className="flex max-lg:hidden" />
+      <div className="mt-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-t-xl border border-line-default bg-surface-sheet max-lg:ml-2">
         <PageBar
           as="div"
           title="Overview"
@@ -250,7 +250,7 @@ export function OverviewPage() {
               />
             </div>
           </div>
-          <aside className="flex w-85 shrink-0 flex-col border-l border-line-default">
+          <aside className="flex w-85 shrink-0 flex-col border-l border-line-default max-lg:hidden">
             <LookAtFirst />
             <About />
           </aside>

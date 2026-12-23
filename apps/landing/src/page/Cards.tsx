@@ -72,6 +72,7 @@ function Card({
   sub,
   value,
   words,
+  lead,
   at = "top-6 right-6 text-right",
   url,
   className = "",
@@ -83,6 +84,7 @@ function Card({
   sub: string;
   value: string;
   words: string;
+  lead?: string;
   at?: string;
   url: string;
   className?: string;
@@ -90,7 +92,7 @@ function Card({
 }) {
   return (
     <li
-      aria-label={`${name}: ${title}, ${value} ${words}`}
+      aria-label={`${name}: ${title}, ${value} ${lead ?? ""}${words}`}
       className={`relative h-58 w-85 shrink-0 snap-start overflow-hidden rounded-xl border border-line-default bg-surface-sheet sm:h-60 sm:w-120 ${className}`}
     >
       <div aria-hidden>
@@ -104,7 +106,10 @@ function Card({
         </span>
         <span className={`absolute flex flex-col ${at}`}>
           <span className="type-figure-28 text-primary">{value}</span>
-          <span className="type-small-13 text-secondary">{words}</span>
+          <span className="type-small-13 text-secondary">
+            {lead && <span className="max-sm:hidden">{lead}</span>}
+            {words}
+          </span>
         </span>
         <span className="absolute bottom-4 left-6 flex items-center gap-2 rounded-sm bg-surface-sheet/85 pr-1.5 type-label-12 text-secondary">
           <Logo size={16} />
@@ -233,11 +238,12 @@ function Years() {
       title="Maya Chen"
       sub="@mayachen"
       value={grouped(PUBLIC.allTime)}
-      words={`contributions in ${PUBLIC.years.length} years`}
+      lead="contributions "
+      words={`in ${PUBLIC.years.length} years`}
       at="bottom-12 left-6"
       url={ME}
     >
-      <div className="absolute -top-8 -right-16 size-75 [&_svg]:h-auto [&_svg]:w-full">
+      <div className="absolute -top-8 -right-24 size-75 sm:-right-16 [&_svg]:h-auto [&_svg]:w-full">
         <Rings years={RING_YEARS} size={300} label="Thirteen years as rings" still />
       </div>
     </Card>

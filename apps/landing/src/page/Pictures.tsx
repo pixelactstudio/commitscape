@@ -321,9 +321,7 @@ export const WIDE: Record<string, ReactNode> = {
   branches: (
     <Sheet
       title="Branches"
-      actions={
-        <SearchField value="" onChange={() => {}} label="Find a branch" className="mr-20" />
-      }
+      actions={<SearchField value="" onChange={() => {}} label="Find a branch" className="mr-20" />}
     >
       <div className="flex flex-col gap-1 px-6 pt-7 pb-5">
         <h3 className="type-title-28 text-primary">{FINDINGS.branches}</h3>

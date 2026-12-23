@@ -88,7 +88,7 @@ export function Top() {
         width={1440}
         height={966}
         label="The first page of the example repository northwind/atlas: commits a week in each folder, and four things to look at first"
-        className="mx-auto mt-5.5 max-w-328 max-lg:mx-8 max-lg:[--crop-w:860] max-lg:[--crop-x:232] max-sm:hidden"
+        className="mx-auto mt-5.5 max-w-328 max-lg:mx-8 max-lg:[--crop-w:860] max-sm:hidden"
       >
         <OverviewPage />
       </Fit>

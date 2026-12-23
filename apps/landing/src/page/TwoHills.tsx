@@ -55,6 +55,9 @@ export function TwoHills({ small = false }: { small?: boolean }) {
   const releases = RELEASES.filter(
     (r) => r.at >= END - 363 * DAY && (!small || r.version.endsWith(".0")),
   ).map((r) => ({ name: r.version, at: (363 - (END - r.at) / DAY) / 363 }));
+  const named = releases
+    .map((r) => ({ ...r, at: Math.min(r.at, 0.97) }))
+    .filter(apart(small ? 0.14 : 0.05));
   const months: [string, number][] = small
     ? [
         ["Jan", 22],
@@ -167,12 +170,12 @@ export function TwoHills({ small = false }: { small?: boolean }) {
             {name}
           </span>
         ))}
-        {releases.filter(apart(small ? 0.11 : 0.05)).map((r) => (
+        {named.map((r) => (
           <span
             key={r.name}
             aria-hidden
             className="absolute -translate-x-1/2 type-label-12 text-secondary"
-            style={{ left: `${Math.min(r.at, 0.97) * 100}%`, top: height + 26 }}
+            style={{ left: `${r.at * 100}%`, top: height + 26 }}
           >
             {r.name}
           </span>

@@ -80,8 +80,7 @@
     left: 0;
     width: calc(var(--w) * 1px);
     transform-origin: 0 0;
-    transform: scale(tan(atan2(var(--fit-width), calc(var(--crop-w, var(--w)) * 1px))))
-      translateX(calc(var(--crop-x, 0) * -1px));
+    transform: scale(tan(atan2(var(--fit-width), calc(var(--crop-w, var(--w)) * 1px))));
   }
   form[data-wrong] > span {
     border-width: 2px;
