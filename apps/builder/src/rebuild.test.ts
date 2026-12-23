@@ -7,7 +7,7 @@ import { expect, test } from "vite-plus/test";
 import { BUILD_FORMAT, now, PRIORITY, schema, type BuildJob, type Db } from "@commitscape/server";
 import { queueRebuilds } from "./rebuild";
 
-const { builds, repositories, storedIndexes } = schema;
+const { builds, repoAges, repositories, storedIndexes } = schema;
 const migrations = fileURLToPath(new URL("../../../packages/server/drizzle", import.meta.url));
 
 async function testDb(): Promise<Db> {
@@ -83,5 +83,23 @@ test("every repository whose live Stored Index has no pack, or one from a Builde
     "acme/mine",
     "acme/old",
   ]);
+  expect(await queueRebuilds(db, queue)).toEqual({ queued: 0, repos: [] });
+});
+
+test("a repository whose kept ages were counted before they held months gets a Build too, until they are counted again", async () => {
+  const db = await testDb();
+  await indexed(db, "acme/years", "packs/acme/years/1/a-b-lines.pack");
+  await indexed(db, "acme/months", "packs/acme/months/1/a-b-lines.pack");
+  const ages = (more: object) =>
+    ({ by: "lines", at: 1, place: "", years: [2026], total: 1, before_year: 0, lines: [1], folders: [], more: null, ...more }) as never;
+  await db.insert(repoAges).values([
+    { repoId: "acme/years", head: "a", countedAt: 1, ages: ages({}) },
+    { repoId: "acme/months", head: "a", countedAt: 1, ages: ages({ months: [], month_lines: [] }) },
+  ]);
+  const sent: BuildJob[] = [];
+  const queue = { send: async (job: BuildJob) => void sent.push(job) };
+  expect(await queueRebuilds(db, queue)).toEqual({ queued: 1, repos: ["acme/years"] });
+  await db.update(builds).set({ state: "done" });
+  await db.update(repoAges).set({ ages: ages({ months: [], month_lines: [] }) });
   expect(await queueRebuilds(db, queue)).toEqual({ queued: 0, repos: [] });
 });

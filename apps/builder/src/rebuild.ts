@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, ne, notExists, or, isNotNull } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, ne, notExists, or, isNotNull, sql } from "drizzle-orm";
 import {
   BUILD_FORMAT,
   PRIORITY,
@@ -8,7 +8,7 @@ import {
   type Queue,
 } from "@commitscape/server";
 
-const { builds, repositories, storedIndexes } = schema;
+const { builds, repoAges, repositories, storedIndexes } = schema;
 
 /** Queues a Build at the lowest priority for every repository whose live Stored Index has no pack, which the engine service needs to answer for it, or was made by a Build of an earlier release (its build format is not BUILD_FORMAT); not for one already queued or building. */
 export async function queueRebuilds(
@@ -19,6 +19,12 @@ export async function queueRebuilds(
     .select({ id: builds.id })
     .from(builds)
     .where(and(eq(builds.repoId, repositories.id), inArray(builds.state, ["queued", "running"])));
+  const olderAges = db
+    .select({ id: repoAges.repoId })
+    .from(repoAges)
+    .where(
+      and(eq(repoAges.repoId, repositories.id), sql`not jsonb_exists(${repoAges.ages}, 'months')`),
+    );
   const rows = await db
     .select({ id: repositories.id })
     .from(repositories)
@@ -32,6 +38,7 @@ export async function queueRebuilds(
           isNull(storedIndexes.pack),
           isNull(storedIndexes.buildFormat),
           ne(storedIndexes.buildFormat, BUILD_FORMAT),
+          exists(olderAges),
         ),
         or(eq(repositories.status, "ok"), isNotNull(repositories.installationId)),
         notExists(waiting),
