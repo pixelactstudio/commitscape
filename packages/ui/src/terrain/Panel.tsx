@@ -439,13 +439,19 @@ export function PlacePanel({
             <div className="flex flex-col gap-2">
               {holders.map((h) => (
                 <div key={h.person} className="flex items-center gap-2">
-                  <Person {...personOf(people, h.person, you)} size={20} className="min-w-0 flex-1" />
+                  <Person
+                    {...personOf(people, h.person, you)}
+                    size={20}
+                    className="min-w-0 flex-1"
+                  />
                   <span className="type-body-14 text-secondary">{grouped(h.files)}</span>
                 </div>
               ))}
               {others.length > 0 && (
                 <p className="type-small-13 text-tertiary">
-                  {others.length === 1 ? "One other holds" : `${grouped(others.length)} others hold`}{" "}
+                  {others.length === 1
+                    ? "One other holds"
+                    : `${grouped(others.length)} others hold`}{" "}
                   {grouped(others.reduce((t, o) => t + o.files, 0))}.
                 </p>
               )}

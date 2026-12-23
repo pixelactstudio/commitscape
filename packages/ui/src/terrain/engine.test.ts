@@ -145,7 +145,11 @@ describe("what the Terrain asks", () => {
     expect(left.next).toEqual([{ person: maya, commits: 3 }]);
     expect(left.others).toEqual({ people: 0, commits: 0 });
     expect(left.longest).toEqual([
-      { rank: e.rankOfPath("src/router/match/matcher.ts"), path: "src/router/match/matcher.ts", lines: 100 },
+      {
+        rank: e.rankOfPath("src/router/match/matcher.ts"),
+        path: "src/router/match/matcher.ts",
+        lines: 100,
+      },
     ]);
   });
 

@@ -236,7 +236,8 @@ export function TerrainPage(props: TerrainPageProps) {
     }
     let live = true;
     const v = { from: view.from, to: view.to };
-    const up = place.kind === "region" ? ground.islands[ground.regions[place.index]?.island ?? -1] : null;
+    const up =
+      place.kind === "region" ? ground.islands[ground.regions[place.index]?.island ?? -1] : null;
     void (async () => {
       const s = await source.ask("stretch", { from: place.from, to: place.to, view: v });
       const [busiest, outer] = await Promise.all([
@@ -245,7 +246,13 @@ export function TerrainPage(props: TerrainPageProps) {
       ]);
       const gone = goneOf(s, view.by);
       const left = gone
-        ? await source.ask("left", { from: place.from, to: place.to, person: gone.person, view: v, you })
+        ? await source.ask("left", {
+            from: place.from,
+            to: place.to,
+            person: gone.person,
+            view: v,
+            you,
+          })
         : null;
       if (live) setStretch({ stretch: s, busiest, parentLines: outer.lines, left });
     })();
@@ -675,7 +682,7 @@ export function TerrainPage(props: TerrainPageProps) {
         parent={place.parent}
         stretch={stretch.stretch}
         parentLines={stretch.parentLines}
-        parentName={place.parent ? (splitPath(place.parent)[1] || place.parent) : props.name}
+        parentName={place.parent ? splitPath(place.parent)[1] || place.parent : props.name}
         busiestPath={stretch.busiest}
         gone={goneOf(stretch.stretch, view.by)}
         left={stretch.left}

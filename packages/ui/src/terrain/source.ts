@@ -20,7 +20,13 @@ const ANSWERS: { [K in keyof Questions]: (e: TerrainEngine, q: Questions[K]) => 
 };
 
 /** The questions that need the names of the files. */
-export const NAMED: ReadonlySet<keyof Questions> = new Set(["path", "rank", "find", "file", "left"]);
+export const NAMED: ReadonlySet<keyof Questions> = new Set([
+  "path",
+  "rank",
+  "find",
+  "file",
+  "left",
+]);
 
 /** Answers one question of the Terrain from the engine. */
 export function answer<K extends keyof Questions>(

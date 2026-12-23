@@ -35,7 +35,9 @@ async function built(id: string): Promise<void> {
 
 async function settled(page: Page): Promise<void> {
   await page.waitForLoadState("networkidle", { timeout: 30_000 }).catch(() => undefined);
-  await expect.poll(() => page.locator(BUSY).count(), { timeout: 120_000, intervals: [500] }).toBe(0);
+  await expect
+    .poll(() => page.locator(BUSY).count(), { timeout: 120_000, intervals: [500] })
+    .toBe(0);
   await page.waitForTimeout(2_000);
 }
 
@@ -82,7 +84,9 @@ for (const repo of REPOS) {
     await find.fill(name);
     await expect(page.getByRole("option").first()).toBeVisible();
     await find.press("Enter");
-    await expect(page.getByRole("complementary", { name: "Chosen" })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("complementary", { name: "Chosen" })).toBeVisible({
+      timeout: 20_000,
+    });
     await shoot(page, `${repo.name}-file`);
     await page.emulateMedia({ colorScheme: "dark" });
     await shoot(page, `${repo.name}-file-dark`);
