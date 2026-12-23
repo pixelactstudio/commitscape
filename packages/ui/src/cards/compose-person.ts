@@ -418,12 +418,11 @@ const milestone: Person = (data, ctx, narrow) => {
     160,
   );
   let line = "No milestone yet";
-  if (reached && count) {
-    const seeded =
-      each > 1 ? `${reached.unit}, a seed for ${num(each)}` : `${reached.unit}, a seed for each`;
-    const unit = narrow || seeded.length > MOST_UNIT ? reached.unit : seeded;
-    figure(s, num(count), unit, "left");
-    line = `${num(count)} ${reached.unit}`;
+  const what = reached?.unit;
+  if (count && what) {
+    const seeded = each > 1 ? `${what}, a seed for ${num(each)}` : `${what}, a seed for each`;
+    figure(s, num(count), narrow || seeded.length > MOST_UNIT ? what : seeded, "left");
+    line = `${num(count)} ${what}`;
   } else if (reached) {
     s.items.push(
       text(reached.title, "heading16", "text-primary", narrow ? 18 : 24, narrow ? 100 : 130, {
@@ -436,7 +435,7 @@ const milestone: Person = (data, ctx, narrow) => {
   mark(s, profilePath(data));
   return done(s, sizeOf("milestone", narrow), {
     alt: `${data.person.name}, ${line}`,
-    title: count && reached ? `${num(count)} ${reached.unit}` : "A milestone",
+    title: count && what ? `${num(count)} ${what}` : "A milestone",
     line: reached?.at ? `Reached ${dateWords(Date.parse(reached.at) / DAY)}` : line,
     path: profilePath(data),
   });

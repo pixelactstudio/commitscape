@@ -23,6 +23,11 @@ const ownerOf = (repo: string): string => repo.split("/")[0] ?? repo;
 
 const nameOf = (repo: string): string => repo.slice(repo.indexOf("/") + 1);
 
+const worked = (r: { count: number }) => (r.count > 0 ? 0 : 1);
+
+const busiest = (a: OwnerGroup, b: OwnerGroup) =>
+  worked(a) - worked(b) || b.count - a.count || a.owner.localeCompare(b.owner);
+
 /** The repositories of a Proof of Work by owner, the owner with the most work first, and in each the ones with work first. */
 export function groupByOwner(rows: readonly RepositoryRow[]): OwnerGroup[] {
   const by = new Map<string, OwnerGroup>();
@@ -41,7 +46,6 @@ export function groupByOwner(rows: readonly RepositoryRow[]): OwnerGroup[] {
     if (!r.private) group.private = false;
     by.set(owner, group);
   }
-  const worked = (r: { count: number }) => (r.count > 0 ? 0 : 1);
   return [...by.values()]
     .map((g) => ({
       ...g,
@@ -49,7 +53,7 @@ export function groupByOwner(rows: readonly RepositoryRow[]): OwnerGroup[] {
         (a, b) => worked(a) - worked(b) || b.count - a.count || a.name.localeCompare(b.name),
       ),
     }))
-    .sort((a, b) => worked(a) - worked(b) || b.count - a.count || a.owner.localeCompare(b.owner));
+    .sort(busiest);
 }
 
 export const WHOLE = "/*";
@@ -82,11 +86,11 @@ export function offAfter(
   );
 }
 
-/** The groups with only the repositories whose name holds what is wanted, their count, boxes and lock as of those alone. */
+/** The groups with only the repositories whose name holds what is wanted, their count, order, boxes and lock as of those alone. */
 export function findIn(groups: readonly OwnerGroup[], wanted: string): OwnerGroup[] {
   const text = wanted.trim().toLowerCase();
   if (!text) return [...groups];
-  return groups.flatMap((g) => {
+  const found = groups.flatMap((g) => {
     const held = g.repositories.filter((r) => r.repo.toLowerCase().includes(text));
     if (held.length === 0) return [];
     return [
@@ -99,4 +103,5 @@ export function findIn(groups: readonly OwnerGroup[], wanted: string): OwnerGrou
       },
     ];
   });
+  return found.sort(busiest);
 }
