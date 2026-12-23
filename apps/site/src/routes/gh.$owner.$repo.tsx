@@ -518,7 +518,7 @@ function Report({
     <>
       <GitHubButton owner={lookup.owner} repo={lookup.name} />
       {card && !head.private && !counting && (
-        <ShareCopy ask={{ kind: "report", owner: lookup.owner, repo: lookup.name }} />
+        <ShareCopy compact ask={{ kind: "report", owner: lookup.owner, repo: lookup.name }} />
       )}
       {shareable && (
         <HallShare

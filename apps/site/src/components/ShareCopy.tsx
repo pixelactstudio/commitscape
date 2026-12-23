@@ -44,10 +44,12 @@ export function ShareCopy({
   ask,
   search,
   label = "Copy link",
+  compact = false,
 }: {
   ask: CopyAsk;
   search?: string;
   label?: string;
+  compact?: boolean;
 }) {
   const toast = useToast();
   const [shown, setShown] = useState<string | null>(null);
@@ -63,8 +65,8 @@ export function ShareCopy({
   });
   return (
     <>
-      <Button icon={Link2} onClick={share} disabled={making}>
-        {making ? "Making the link…" : label}
+      <Button icon={Link2} label={label} onClick={share} disabled={making}>
+        {compact ? undefined : making ? "Making the link…" : label}
       </Button>
       {error && (
         <span role="alert" className="t-small text-ink-2">

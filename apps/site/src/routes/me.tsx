@@ -44,6 +44,7 @@ export const Route = createFileRoute("/me")({
         .then((me) => (me ? context.queryClient.ensureQueryData(tokensQuery()) : null)),
       context.queryClient.ensureQueryData(choicesQuery()),
       context.queryClient.ensureQueryData(mySettingsQuery()),
+      context.queryClient.ensureQueryData(myCopiesQuery()),
     ]).catch(() => undefined);
   },
   head: () => ({ meta: [{ title: `Settings · ${PRODUCT}` }] }),

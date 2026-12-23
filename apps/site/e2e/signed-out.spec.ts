@@ -167,13 +167,13 @@ test("a shared Report opens for someone signed out until its repository turns pr
   expect((await request.get(`/api/copies/${id}/0/git?name=tree`)).status()).toBe(200);
   expect((await request.get("/api/reports/acme/ownership/commits")).status()).toBe(401);
 
-  await sql("UPDATE repositories SET is_private = true WHERE id = 'acme/ownership'");
+  await sql("UPDATE repositories SET private = true WHERE id = 'acme/ownership'");
   try {
     expect((await request.get(people)).status()).toBe(404);
     await page.goto(link);
     await expect(page.getByRole("heading", { name: "This link opens nothing" })).toBeVisible();
   } finally {
-    await sql("UPDATE repositories SET is_private = false WHERE id = 'acme/ownership'");
+    await sql("UPDATE repositories SET private = false WHERE id = 'acme/ownership'");
   }
 
   await hers.goto("/me");
