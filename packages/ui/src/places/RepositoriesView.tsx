@@ -61,7 +61,7 @@ export type RepositoriesViewProps = RepositoryActs & {
 };
 
 const GRID =
-  "grid grid-cols-[236px_minmax(0,420px)_64px_64px_110px_minmax(0,1fr)] items-center gap-x-4 px-6 @max-4xl:grid-cols-[minmax(0,200px)_minmax(0,1fr)_64px_160px]";
+  "grid grid-cols-[minmax(0,236px)_minmax(0,420px)_64px_64px_110px_minmax(180px,1fr)] items-center gap-x-4 px-6 @max-4xl:grid-cols-[minmax(0,200px)_minmax(0,1fr)_64px_180px]";
 const NARROW_OUT = "@max-4xl:hidden";
 
 const pageOf = (r: MyRepository) => `/gh/${r.owner}/${r.name}`;
@@ -212,7 +212,7 @@ export function RepositoriesView(props: RepositoriesViewProps) {
       <div className="flex flex-col gap-5 px-6 pt-7 pb-4 max-sm:gap-2.5 max-sm:px-4 max-sm:pt-4 max-sm:pb-3.5">
         <div className="flex flex-col gap-1">
           <h2 className="type-title-28 text-balance text-primary">{words.title}</h2>
-          <p className="type-body-14 text-secondary max-sm:type-body-16">{words.line}</p>
+          <p className="type-body-14 text-secondary">{words.line}</p>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-4 max-sm:hidden">
           {chips.length > 1 ? (
@@ -364,7 +364,7 @@ export function RepositoriesView(props: RepositoriesViewProps) {
             type="button"
             aria-expanded={showLeft}
             onClick={() => setShowLeft(!showLeft)}
-            className="w-max type-small-13 text-secondary hover:underline max-sm:min-h-11 max-sm:type-body-14"
+            className="w-max type-small-13 text-secondary hover:underline max-sm:min-h-11"
           >
             {counted(left.length, "repository", "repositories")} left out of this list
           </button>
@@ -573,7 +573,7 @@ function Figure({
 function Reading({ progress }: { progress: number | null }) {
   const at = Math.round(progress ?? 0);
   return (
-    <span className="flex items-center gap-2 type-small-13 text-secondary">
+    <span className="flex items-center gap-2 type-small-13 whitespace-nowrap text-secondary">
       <span
         role="progressbar"
         aria-label="Read so far"
@@ -610,7 +610,7 @@ function PhoneWaiting({ repo, needs }: { repo: MyRepository; needs: readonly Nee
           {counted(count, "thing")} {count === 1 ? "waits" : "wait"}
         </span>
         {things && (
-          <span className={cx("type-body-14", act ? "text-act" : "text-secondary")}>
+          <span className={cx("type-small-13", act ? "text-act" : "text-secondary")}>
             {things.reason}
           </span>
         )}
@@ -657,7 +657,7 @@ function PhoneLine({
             <Lock01 size={14} className="shrink-0 text-tertiary" aria-label="Private" />
           )}
         </span>
-        <span className="truncate type-body-14 text-secondary">{sub}</span>
+        <span className="truncate type-small-13 text-secondary">{sub}</span>
       </span>
       {repo.state === "gone" ? (
         <a

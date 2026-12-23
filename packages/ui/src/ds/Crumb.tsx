@@ -14,12 +14,16 @@ export function Crumb({ page, className, ...rest }: CrumbProps) {
       title={page}
       {...rest}
       className={cx(
-        "group flex h-7 min-w-0 shrink-0 cursor-pointer items-center gap-1.5 rounded-md pr-1.5 pl-0.5 no-underline",
+        "group flex h-7 min-w-0 shrink-0 cursor-pointer items-center gap-1.5 rounded-md pr-1.5 pl-0.5 no-underline max-sm:h-8",
         ringInside,
         className,
       )}
     >
-      <ChevronLeft size={16} className="shrink-0 text-tertiary" aria-hidden />
+      <ChevronLeft
+        size={16}
+        className="shrink-0 text-tertiary max-sm:size-5 max-sm:text-secondary"
+        aria-hidden
+      />
       <span className="max-w-60 truncate type-body-14 text-secondary group-hover:text-primary group-data-[preview~=hover]:text-primary">
         {page}
       </span>

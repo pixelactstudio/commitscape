@@ -1,6 +1,14 @@
 import { expect, test } from "vite-plus/test";
-import type { MyRepository, NeedItem, PersonDays } from "@commitscape/data";
-import { age, needWords, waitTitle, weekWords, yearTotals, yourRepositories } from "./words";
+import type { LatelyEvent, MyRepository, NeedItem, PersonDays } from "@commitscape/data";
+import {
+  age,
+  feedHref,
+  needWords,
+  waitTitle,
+  weekWords,
+  yearTotals,
+  yourRepositories,
+} from "./words";
 
 const DAY = 86_400;
 
@@ -37,6 +45,17 @@ test("what waits says why it is yours and names nobody it does not know", () => 
   expect(waitTitle(0)).toBe("Nothing waits for you");
   expect(waitTitle(1)).toBe("One thing waits for you");
   expect(waitTitle(6)).toBe("Six things wait for you");
+});
+
+test("a release opens by its tag, whatever GitHub calls it", () => {
+  const release = {
+    kind: "release",
+    repo: "a/b",
+    title: "The spring release",
+    url: "https://github.com/a/b/releases/tag/v2.0%2B1",
+  } as unknown as LatelyEvent;
+  expect(feedHref(release)).toBe("/gh/a/b?screen=releases&tag=v2.0%2B1");
+  expect(feedHref({ ...release, url: null })).toBe("/gh/a/b?screen=releases");
 });
 
 test("a week in a repository", () => {

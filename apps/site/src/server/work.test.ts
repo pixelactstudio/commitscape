@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import { schema } from "@commitscape/server";
+import { noteClosed, schema } from "@commitscape/server";
 import { testDb, testDeps, viewer } from "#/test/deps";
 import { deleteCopy, makeCopy, readCopy, sharedWork } from "./copies";
 import {
@@ -318,6 +318,18 @@ describe("Proof of Work", () => {
     });
     expect(derived.items.map((i) => i.number ?? i.title)).toEqual([9, "Elsewhere"]);
     expect(gh.asked.length - before).toBe(2);
+  });
+
+  test("what is kept of a period names no repository that closed since it was read, with a filter or without", async () => {
+    const gh = small();
+    const d = await deps(gh.fetcher);
+    const ask = { from: "2026-08-30", to: "2026-09-26" };
+    const repos = async (filter?: string) =>
+      new Set((await workOf(d, anyone, "alice", { ...ask, filter })).items.map((i) => i.repo));
+    expect(await repos()).toContain("acme/rocket");
+    await noteClosed(d.db, [{ name: "acme/rocket" }]);
+    expect(await repos()).not.toContain("acme/rocket");
+    expect(await repos("acme/rocket")).toEqual(new Set());
   });
 
   test("every commit in many repositories, a busy one read in stretches, page after page", async () => {

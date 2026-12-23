@@ -1,13 +1,18 @@
 import type { ReactNode } from "react";
 import { ChevronRight } from "@untitledui/icons";
 import { PRODUCT } from "@commitscape/data";
-import { CARDS } from "@commitscape/ui/cards/kinds";
+import { CARD_SIZE, CARDS, sizeOf, type DrawnKind } from "@commitscape/ui/cards/kinds";
 import { Logo } from "@commitscape/ui/components/Logo";
 import { Avatar, Button } from "@commitscape/ui/ds";
+import type { ShelfCard } from "../cards";
 import { ACTION, APP_URL, HOW_TO_SHARE, app } from "../env";
 import { Shelf } from "./Cards";
 
 const HOST = new URL(APP_URL).host;
+
+const CHOSEN = (Object.keys(CARDS) as DrawnKind[]).filter((kind) => sizeOf(kind) === CARD_SIZE);
+const TEENS = ["Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
+const HOW_MANY = TEENS[CHOSEN.length - 13] ?? String(CHOSEN.length);
 
 function Way({
   title,
@@ -26,7 +31,7 @@ function Way({
     <div className="flex min-w-0 flex-col gap-5 max-sm:gap-3.5">
       <div className="flex flex-col gap-1">
         <h3 className="type-heading-20 text-primary">{title}</h3>
-        <p className="type-body-14 text-secondary max-sm:type-body-16">{words}</p>
+        <p className="type-body-14 text-secondary">{words}</p>
       </div>
       {children}
       <a
@@ -47,7 +52,7 @@ function Terminal() {
   return (
     <div
       data-astryx-theme="commitscape"
-      className="flex flex-1 flex-col gap-1.5 rounded-xl border border-line-strong bg-surface-canvas px-6 pt-5 pb-6 type-code-12 max-sm:px-4 max-sm:type-code-14 [color-scheme:dark]"
+      className="flex flex-1 flex-col gap-1.5 rounded-xl border border-line-strong bg-surface-canvas px-6 pt-5 pb-6 type-code-12 max-sm:px-4 [color-scheme:dark]"
     >
       {line("$ npx commitscape", "text-primary")}
       {line("")}
@@ -67,9 +72,7 @@ function Who({ name, knows }: { name: string; knows: string }) {
   return (
     <span className="flex items-center gap-2">
       <Avatar login={null} name={name} size={20} />
-      <span className="type-body-14-medium whitespace-nowrap text-primary max-sm:type-body-16-medium">
-        {name}
-      </span>
+      <span className="type-body-14-medium whitespace-nowrap text-primary">{name}</span>
       <span className="min-w-0 truncate type-small-13 text-secondary">{knows}</span>
     </span>
   );
@@ -79,9 +82,7 @@ function Said({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex gap-4 border-t border-line-subtle px-6 py-3 max-sm:flex-col max-sm:gap-1 max-sm:px-4">
       <dt className="w-35 shrink-0 type-body-14 text-secondary">{title}</dt>
-      <dd className="flex min-w-0 flex-1 flex-col gap-1.5 type-body-14 text-primary max-sm:type-body-16">
-        {children}
-      </dd>
+      <dd className="flex min-w-0 flex-1 flex-col gap-1.5 type-body-14 text-primary">{children}</dd>
     </div>
   );
 }
@@ -109,7 +110,7 @@ function Comment() {
 }
 
 /** Where it goes with somebody: Cards, a terminal and a pull request. */
-export function Take() {
+export function Take({ shelf }: { shelf: ShelfCard[] }) {
   return (
     <section aria-labelledby="take" className="overflow-hidden bg-data-amount-1">
       <div className="mx-auto flex w-full max-w-360 flex-col gap-11 pt-7 pb-12 sm:pt-10 sm:pb-22 max-sm:gap-8">
@@ -119,8 +120,7 @@ export function Take() {
               Take it with you
             </h2>
             <p className="max-w-160 type-body-16 text-secondary sm:type-body-18">
-              {Object.keys(CARDS).length} Cards for a README, a post or a talk. Each is drawn from
-              the newest Report
+              {HOW_MANY} Cards for a README, a post or a talk. Each is drawn from the newest Report
               <span className="max-sm:hidden">, light or dark as the reader likes it</span>.
             </p>
           </div>
@@ -128,12 +128,12 @@ export function Take() {
             size="lg"
             href={app("/you")}
             trailing={ChevronRight}
-            className="self-start lg:self-auto"
+            className="self-start lg:self-auto [&>span]:type-body-16-medium"
           >
             See every Card
           </Button>
         </div>
-        <Shelf />
+        <Shelf shelf={shelf} />
         <div className="grid gap-10 px-4 pt-3 sm:px-8 lg:grid-cols-2 xl:px-30">
           <Way
             title="On your own machine"

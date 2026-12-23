@@ -214,7 +214,7 @@ export function ReleaseView(p: ReleaseViewProps) {
                         {i.title}
                       </span>
                       {(i.pull !== null || i.by) && (
-                        <span className="type-small-13 text-tertiary max-sm:type-body-14">
+                        <span className="type-small-13 text-tertiary">
                           {i.pull !== null && (
                             <EntityLink to={to.pull(i.pull)}>#{i.pull}</EntityLink>
                           )}
@@ -408,7 +408,7 @@ function PersonRow({ person: x, size }: { person: ReleasePerson; size: 24 | 32 }
           <Person name={x.name} login={x.login} who={x.you ? "you" : "somebody"} size={size} />
         </PersonLink>
       </span>
-      <span className="type-body-14 text-primary max-sm:type-body-16">{grouped(x.commits)}</span>
+      <span className="type-body-14 text-primary">{grouped(x.commits)}</span>
     </li>
   );
 }

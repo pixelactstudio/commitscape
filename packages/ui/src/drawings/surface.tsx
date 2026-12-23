@@ -61,14 +61,14 @@ export function Ramp({
 }
 
 const KINDS = {
-  label: { className: "type-label-12 max-sm:type-label-14", baseline: 12 },
+  label: { className: "type-label-12", baseline: 12 },
   "label-medium": {
-    className: "type-label-12-medium max-sm:type-label-14-medium",
+    className: "type-label-12-medium",
     baseline: 12,
   },
-  small: { className: "type-small-13 max-sm:type-body-14", baseline: 13 },
+  small: { className: "type-small-13", baseline: 13 },
   "small-medium": {
-    className: "type-small-13-medium max-sm:type-body-14-medium",
+    className: "type-small-13-medium",
     baseline: 13,
   },
   body: { className: "type-body-14", baseline: 15 },

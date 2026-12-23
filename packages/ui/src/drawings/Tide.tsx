@@ -125,7 +125,7 @@ export function Tide({
           width={12}
           height={f1(bar.height)}
           rx={1.5}
-          fill={paint(current === last ? "data-amount-6" : "data-amount-5")}
+          fill={paint("status-watch")}
         />
       </g>
       <path d={`M0 ${height + 0.5}H${width}`} stroke={paint("line-strong")} />

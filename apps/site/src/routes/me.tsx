@@ -14,7 +14,7 @@ import {
   SettingsSkeleton,
   type PrivacyChoice,
 } from "@commitscape/ui/places";
-import { YouSpace } from "#/components/YouSpace";
+import { useAllowance, YouSpace } from "#/components/YouSpace";
 import { deleteMe, makeMyToken, revokeMyToken, saveMySettings } from "#/functions/account";
 import { deleteMyCopy } from "#/functions/copies";
 import { saveMyChoices } from "#/functions/standings";
@@ -120,6 +120,7 @@ function Me() {
   const settings = useQuery(mySettingsQuery());
   const choices = useQuery(choicesQuery());
   const dashboard = useQuery(dashboardQuery()).data;
+  const allowance = useAllowance();
   const tokens = useQuery(tokensQuery());
   const copies = useQuery(myCopiesQuery());
   const login = user?.login ?? null;
@@ -306,6 +307,7 @@ function Me() {
         reads={{
           install: mine.install,
           tokenLost: mine.tokenLost,
+          allowance,
           accounts: mine.installations.map((i) => ({
             account: i.account,
             own: i.account.toLowerCase() === login?.toLowerCase(),

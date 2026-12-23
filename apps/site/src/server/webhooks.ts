@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 import { createHmac } from "node:crypto";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Facts } from "@commitscape/data";
 import {
   busy,
@@ -25,9 +25,8 @@ const { account, builds, lentTokens, pullRequests, pullReviews, repoEvents, repo
   schema;
 
 type Who = { login?: string; type?: string } | null | undefined;
-type Named = { full_name?: string };
+type Named = { full_name?: string; id?: number };
 type Repo = Named & {
-  id?: number;
   name?: string;
   owner?: Who;
   private?: boolean;
@@ -237,6 +236,29 @@ async function keepAsked(db: Db, repoId: string, event: Event) {
   await db.update(pullRequests).set({ asked }).where(where);
 }
 
+async function answerAsked(db: Db, repoId: string, number: number, who: Who) {
+  const login = loginOf(who);
+  const where = and(eq(pullRequests.repoId, repoId), eq(pullRequests.number, number));
+  const [row] = await db.select({ asked: pullRequests.asked }).from(pullRequests).where(where);
+  if (!login || !row?.asked?.some((a) => a.login === login)) return;
+  await db
+    .update(pullRequests)
+    .set({ asked: row.asked.filter((a) => a.login !== login) })
+    .where(where);
+}
+
+const forgetChecks = (db: Db, repoId: string, number: number, head: string | undefined) =>
+  db
+    .update(pullRequests)
+    .set({
+      headSha: head ?? null,
+      checks: sql`case when ${pullRequests.checks} is null then null else 'pending' end`,
+      checksPassed: null,
+      checksFailed: null,
+      checksTotal: null,
+    })
+    .where(and(eq(pullRequests.repoId, repoId), eq(pullRequests.number, number)));
+
 async function keepReview(
   db: Db,
   repoId: string,
@@ -302,10 +324,25 @@ const closing = (r: { id: string; githubId: number | null }) => ({
   githubId: r.githubId,
 });
 
-const closingOf = (r: (Named & { id?: number }) | undefined) => ({
+const closingOf = (r: Named | undefined) => ({
   name: idOf(r) || undefined,
   githubId: typeof r?.id === "number" ? r.id : null,
 });
+
+function rowsOf(list: readonly Named[]) {
+  const names = list.map(idOf).filter(Boolean);
+  const unnumbered = list.filter((r) => typeof r.id !== "number").map(idOf);
+  return or(
+    inArray(
+      repositories.githubId,
+      list.flatMap((r) => (typeof r.id === "number" ? [r.id] : [])),
+    ),
+    and(
+      inArray(repositories.id, names),
+      or(isNull(repositories.githubId), inArray(repositories.id, unnumbered)),
+    ),
+  );
+}
 
 async function onInstallation(
   db: Db,
@@ -324,13 +361,13 @@ async function onInstallation(
     return gone.length;
   }
   if (kind === "installation_repositories" && event.action === "removed") {
-    const names = (event.repositories_removed ?? []).map(idOf).filter(Boolean);
-    if (names.length === 0) return 0;
-    await noteClosed(db, (event.repositories_removed ?? []).map(closingOf));
+    const removed = event.repositories_removed ?? [];
+    if (removed.length === 0) return 0;
+    await noteClosed(db, removed.map(closingOf));
     const gone = await db
       .select()
       .from(repositories)
-      .where(and(eq(repositories.installationId, installation), inArray(repositories.id, names)));
+      .where(and(eq(repositories.installationId, installation), rowsOf(removed)));
     await removeReports(db, storage, gone);
     return gone.length;
   }
@@ -340,12 +377,8 @@ async function onInstallation(
       : kind === "installation_repositories" && event.action === "added"
         ? event.repositories_added
         : undefined;
-  const names = (added ?? []).map(idOf).filter(Boolean);
-  if (names.length > 0)
-    await db
-      .update(repositories)
-      .set({ installationId: installation })
-      .where(inArray(repositories.id, names));
+  if (added?.length)
+    await db.update(repositories).set({ installationId: installation }).where(rowsOf(added));
   return 0;
 }
 
@@ -446,6 +479,7 @@ export async function onWebhook(
       if (!p) return handled;
       await keepPull(db, id, p);
       await keepAsked(db, id, event);
+      if (event.action === "synchronize") await forgetChecks(db, id, p.number, event.after);
       if (event.action === "opened" || event.action === "closed" || event.action === "reopened")
         await record(db, delivery, id, {
           kind:
@@ -471,6 +505,7 @@ export async function onWebhook(
         event.review?.submitted_at,
         event.review?.state,
       );
+      await answerAsked(db, id, p.number, event.review?.user);
       await record(db, delivery, id, {
         kind: "review",
         actor: loginOf(event.review?.user),

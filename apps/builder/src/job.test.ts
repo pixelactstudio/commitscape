@@ -884,7 +884,7 @@ test("a private repository with no installation token fails as private and reads
   const [build] = await db.select().from(builds).where(eq(builds.id, "b2"));
   expect(build).toMatchObject({ state: "failed", reason: "private" });
   expect(ran).toBe(0);
-  expect(ctx.captured.at(-1)?.[1].repo).toMatch(/^private:[0-9a-f]{16}$/);
+  expect(ctx.captured.at(-1)?.[1].repo).toBe("private:b2");
 });
 
 test("a public repository is fetched with the Builder's own token, which reads nothing private, and never with the token lent for its Build, so a repository gone private since cannot be read with someone's own access", async () => {

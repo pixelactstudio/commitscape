@@ -10,8 +10,8 @@ import type {
   ProfileRepo,
   ProfileYear,
 } from "@commitscape/data";
-import { isLogin } from "@commitscape/data";
-import { noteSeenClosed, now, schema, type Db } from "@commitscape/server";
+import { isLogin, repositoriesIn, withoutRepositories } from "@commitscape/data";
+import { closedAmong, noteSeenClosed, now, schema, type Db } from "@commitscape/server";
 import { graphql, type GraphQL } from "./graphql";
 import { TOKEN_LOST } from "#/lib/token-lost";
 import { SiteError } from "./http";
@@ -798,6 +798,16 @@ async function save(db: Db, scope: Profile["scope"], profile: Profile, raw: Raw)
     .onConflictDoUpdate({ target: [profiles.login, profiles.scope], set: fields });
 }
 
+/** A Profile as it was stored, without the repositories the Site knows closed since: they are in none of its lists, and its totals, which name nothing, stay. */
+export async function stillOpen(db: Db, p: Profile): Promise<Profile> {
+  const { identity, ...said } = p;
+  const names = repositoriesIn(said).map((name) => ({ name, githubId: null }));
+  const closed = await closedAmong(db, names, p.fetchedAt);
+  if (closed.size === 0) return p;
+  const open = withoutRepositories(said, closed);
+  return { ...(open ?? { ...said, years: [], repositories: [], prs: [] }), identity };
+}
+
 /** A person's Profile, their own private work only when they are the viewer and what private work they chose to show otherwise, from a copy at most a day old, else read from GitHub with the viewer's own token; `full` waits for their pull requests too, only those opened from `since` (seconds) when given. Nobody signed in gets only the stored copy, and a `plain` viewer nothing of the private work. */
 export async function readProfile(
   deps: ProfileDeps,
@@ -806,8 +816,9 @@ export async function readProfile(
   wanted = false,
   since?: number,
 ): Promise<Profile> {
-  const p = await readOne(deps, viewer, login, wanted, since);
-  if (p.scope === "self") return p;
+  const read = await readOne(deps, viewer, login, wanted, since);
+  if (read.scope === "self") return read;
+  const p = await stillOpen(deps.db, read);
   const chosen = await choicesOf(deps, login);
   const open = { ...p, identity: shownTo(p.identity, chosen, false) };
   return viewer.plain ? open : withPrivateWork(deps.db, open, viewer.sees);

@@ -146,7 +146,7 @@ export function Answers({
               onQuery(event.target.value);
             }}
             onKeyDown={onKeyDown}
-            className="h-full min-w-0 flex-1 bg-transparent type-body-14 text-primary outline-none placeholder:text-tertiary max-sm:type-body-16"
+            className="h-full min-w-0 flex-1 bg-transparent type-body-14 text-primary outline-none placeholder:text-tertiary"
           />
           {query !== "" && (
             <button
@@ -200,7 +200,7 @@ export function Answers({
                 {group.label && (
                   <div
                     aria-hidden
-                    className="flex h-7.5 shrink-0 items-end px-3 pb-1 type-small-13 text-tertiary max-sm:h-9 max-sm:px-4 max-sm:type-body-14"
+                    className="flex h-7.5 shrink-0 items-end px-3 pb-1 type-small-13 text-tertiary max-sm:h-9 max-sm:px-4"
                   >
                     {group.label}
                   </div>

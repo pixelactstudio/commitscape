@@ -4,6 +4,7 @@ import { now, schema, seedIndex } from "@commitscape/server";
 import { testDeps } from "#/test/deps";
 import { feedQueryOf, revokeToken } from "./api-tokens";
 import { pinRepository, repositoriesOf } from "./dashboard";
+import { keepNeeds } from "./home";
 import { isMondayFeed, MONDAY_FEED, mondayFeed, mondayOf, mondayWords } from "./monday";
 
 const { account, apiTokens, pullRequests, repoPeople, repositories, user } = schema;
@@ -103,6 +104,19 @@ describe("a person's Monday", () => {
     });
     expect(monday.waits).toHaveLength(6);
     expect(JSON.stringify(monday)).not.toContain("secret");
+  });
+
+  test("names nothing of a private repository they can no longer open, though it waited when GitHub was last asked", async () => {
+    const { db } = await setUp();
+    const repos = await repositoriesOf(db, nobody, "u1");
+    const waits = [
+      { ...wait("acme/secret", 1), private: true },
+      { ...wait("acme/rocket", 2), private: false },
+    ];
+    await keepNeeds(db, "u1", waits, now());
+    const monday = await mondayOf(db, { userId: "u1", login: "ada" }, repos);
+    expect(monday.waits.map((w) => w.repo)).toEqual(["acme/rocket"]);
+    expect(mondayWords(monday).lines.join()).not.toContain("secret");
   });
 
   test("has a title that counts and names nothing", async () => {

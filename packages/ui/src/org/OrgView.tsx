@@ -228,7 +228,7 @@ function Decide({
               <p className="type-body-14 text-primary">{decideWords(p, data.at, use)}</p>
               <div className="flex items-center gap-2.5">
                 {p.ask && <Avatar login={p.ask.login} name={p.ask.name} size={24} />}
-                <p className="min-w-0 flex-1 type-small-13 text-secondary max-sm:type-body-14">
+                <p className="min-w-0 flex-1 type-small-13 text-secondary">
                   <span className="max-sm:hidden">{askWords(p.ask)}</span>
                   <span className="sm:hidden">{askShort(p.ask)}</span>
                 </p>
@@ -287,7 +287,7 @@ function Stack({ p }: { p: OrgProject }) {
         />
       ))}
       {keepers.length > shown.length && (
-        <span aria-hidden className="pl-1 type-small-13 text-secondary max-sm:type-body-14">
+        <span aria-hidden className="pl-1 type-small-13 text-secondary">
           +{grouped(keepers.length - shown.length)}
         </span>
       )}
@@ -339,10 +339,7 @@ function List({
               <div className="flex min-w-0 flex-1 flex-col">
                 <ProjectName p={p} className="truncate type-body-14 text-primary" />
                 <span
-                  className={cx(
-                    "truncate type-small-13 text-tertiary max-sm:type-body-14",
-                    !p.says && "sm:hidden",
-                  )}
+                  className={cx("truncate type-small-13 text-tertiary", !p.says && "sm:hidden")}
                 >
                   {p.says && <span>{p.name}</span>}
                   <span className="sm:hidden">
@@ -433,7 +430,7 @@ function Unread({
             <div className="flex min-w-0 flex-1 flex-col">
               <span className="truncate type-body-14 text-primary">{title(p)}</span>
               {(p.private || p.says) && (
-                <span className="flex items-center gap-1 truncate type-small-13 text-tertiary max-sm:type-body-14">
+                <span className="flex items-center gap-1 truncate type-small-13 text-tertiary">
                   {p.private && <Lock01 size={12} aria-hidden />}
                   <span>{p.says ? p.name : "Private"}</span>
                   {p.private && p.says && <span className="sr-only">, private</span>}
@@ -441,10 +438,7 @@ function Unread({
               )}
             </div>
             {p.reading ? (
-              <span
-                role="status"
-                className="shrink-0 type-small-13 text-secondary max-sm:type-body-14"
-              >
+              <span role="status" className="shrink-0 type-small-13 text-secondary">
                 Being read…
               </span>
             ) : onRead ? (
@@ -452,9 +446,7 @@ function Unread({
                 Read it
               </Button>
             ) : (
-              <span className="shrink-0 type-small-13 text-tertiary max-sm:type-body-14">
-                Not built
-              </span>
+              <span className="shrink-0 type-small-13 text-tertiary">Not built</span>
             )}
           </li>
         ))}
@@ -554,7 +546,7 @@ export function OrgView({
         />
       )}
       {(groups.archived.length > 0 || foot) && (
-        <div className="flex flex-col gap-1 border-t border-line-default px-6 py-4 type-small-13 text-tertiary max-sm:px-4 max-sm:type-body-14">
+        <div className="flex flex-col gap-1 border-t border-line-default px-6 py-4 type-small-13 text-tertiary max-sm:px-4">
           {groups.archived.length > 0 && (
             <p>
               {groups.archived.length > SHOWN ? (

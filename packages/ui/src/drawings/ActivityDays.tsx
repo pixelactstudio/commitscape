@@ -198,7 +198,7 @@ export function ActivityDays({
       }
     >
       <defs>
-        <Ramp id={`${uid}c`} ramp="crest" from={top + zero} to={top + zero - rise} />
+        <Ramp id={`${uid}c`} ramp="crest" from={zero} to={zero - rise} />
       </defs>
       {released.map((r) => (
         <path key={r.name} d={`M${f1(r.x)} 18V${top + zero}`} stroke={paint("line-default")} />

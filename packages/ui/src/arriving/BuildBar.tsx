@@ -141,7 +141,7 @@ export function BuildBar({
       </ol>
       <div className="flex shrink-0 flex-col lg:w-59">
         <span className="type-body-14-medium text-primary max-lg:sr-only">You need not wait</span>
-        <p className="type-small-13 text-secondary max-lg:type-body-14">
+        <p className="type-small-13 text-secondary sm:max-lg:type-body-14">
           <span className="lg:hidden">You need not wait. </span>
           {waitWords(progress, left)}
         </p>

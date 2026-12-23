@@ -48,7 +48,16 @@ import {
   type StillView,
 } from "./camera";
 import { coastOf } from "./coast";
-import { bordersOf, clearBetween, EMPTY, gridOf, hitOf, type Grid, type Vec3 } from "./grid";
+import {
+  bordersOf,
+  clearBetween,
+  EMPTY,
+  gridOf,
+  hitOf,
+  rankAtCentre,
+  type Grid,
+  type Vec3,
+} from "./grid";
 import type { Look } from "./look";
 import { BEVEL, prism } from "./prism";
 import {
@@ -74,6 +83,7 @@ export type Quality = 0 | 1 | 2;
 /** One drawn frame as those who write over it need it: where points are, what lies under a pixel, whether the top of a file can be seen and how bright it is. */
 export type Drawn = {
   at: Project;
+  pointed: number;
   cam: Cam;
   width: number;
   height: number;
@@ -98,6 +108,9 @@ const TIERS: Record<Quality, { sun: number; mirror: number; ratio: number }> = {
   0: { sun: 4, mirror: 0, ratio: 1 },
 };
 const RESTLESS_SECONDS = 24;
+const COAST_REACH = 14;
+const SAMPLES = 1500;
+const VISIT_ROOM = 1.12;
 const CALM_FRAME = 1 / 24;
 
 type Uniforms = Record<string, IUniform>;
@@ -141,7 +154,10 @@ export class Land {
   private readonly clear = new Color();
   private readonly frustum = new Frustum();
   private readonly seen = new Matrix4();
-  private readonly sample: Float32Array;
+  private sample: Float32Array;
+  private shored = "";
+  private framed = "";
+  private visited: { points: ArrayLike<number>; least: number; aim: Cam } | null = null;
 
   constructor(o: {
     gl: WebGLRenderer;
@@ -165,12 +181,7 @@ export class Land {
       minZ: z.reduce((a, b) => Math.min(a, b), Infinity),
       maxZ: z.reduce((a, b) => Math.max(a, b), -Infinity),
     };
-    const step = Math.max(1, Math.ceil(count / 1500));
-    this.sample = new Float32Array(Math.ceil(count / step) * 2);
-    for (let i = 0, k = 0; i < count; i += step, k += 2) {
-      this.sample[k] = x[i] as number;
-      this.sample[k + 1] = z[i] as number;
-    }
+    this.sample = sampleOf(x, z, () => true);
 
     this.height = new DataTexture(
       new Float32Array(g.cols * g.rows).fill(EMPTY),
@@ -186,7 +197,7 @@ export class Land {
       RGBAFormat,
       UnsignedByteType,
     );
-    const c = coastOf(x, z);
+    const c = coastOf(x, z, COAST_REACH);
     this.coast = new DataTexture(c.far, c.cols, c.rows, RedFormat, UnsignedByteType);
     for (const t of [this.height, this.colour]) {
       t.minFilter = t.magFilter = NearestFilter;
@@ -324,11 +335,7 @@ export class Land {
   }
 
   private heightAt(x: number, z: number): number {
-    const row = Math.round(z / 1.5);
-    const col = Math.round(x / Math.sqrt(3) - (row & 1) / 2) - this.grid.col;
-    const r = row - this.grid.row;
-    if (col < 0 || r < 0 || col >= this.grid.cols || r >= this.grid.rows) return EMPTY;
-    const rank = this.grid.rankAt[r * this.grid.cols + col] as number;
+    const rank = rankAtCentre(this.grid, x, z);
     return rank < 0 ? EMPTY : (this.now[rank] as number);
   }
 
@@ -359,8 +366,8 @@ export class Land {
     this.wake();
   }
 
-  /** Lets the land grow, sink and turn to other colours within some seconds; at once with 0. */
-  show(next: Shown, seconds: number): void {
+  /** Lets the land grow, sink and turn to other colours within some seconds; at once with 0. The coast follows the files that stand, and with `frame` so does the view of the whole land. */
+  show(next: Shown, seconds: number, frame = true): void {
     const now = this.current();
     this.to = next;
     this.tallest = Math.max(
@@ -380,7 +387,32 @@ export class Land {
         now.height.reduce((a, b) => Math.max(a, b), 0),
       );
     }
+    this.shore(next.height, frame);
     this.wake();
+  }
+
+  private shore(height: Float32Array, frame: boolean): void {
+    const stands = (i: number) => (height[i] as number) > 0;
+    let n = 0;
+    let sum = 0;
+    for (let i = 0; i < height.length; i++)
+      if (stands(i)) {
+        n++;
+        sum = (sum * 31 + i) | 0;
+      }
+    const key = `${n}:${sum}`;
+    const { x, z } = this.place;
+    if (key !== this.shored) {
+      this.shored = key;
+      (this.coast.image.data as Uint8Array).set(coastOf(x, z, COAST_REACH, stands).far);
+      this.coast.needsUpdate = true;
+    }
+    if (!frame || n === 0 || key === this.framed) return;
+    this.framed = key;
+    const home = this.atHome();
+    this.sample = sampleOf(x, z, stands);
+    this.rest = fitted(this.sample, 4, this.width, this.tall, this.inset, 0, REST);
+    if (home) this.travel.fly(this.rest, 0.6);
   }
 
   private current(): Shown | null {
@@ -426,12 +458,14 @@ export class Land {
   setSize(width: number, height: number, inset: Insets, still: StillView | null = null): void {
     const first = this.width === 1;
     const home = this.atHome();
+    const visited = this.visited && near(this.travel.aim, this.visited.aim) ? this.visited : null;
     this.width = Math.max(1, width);
     this.tall = Math.max(1, height);
     this.inset = inset;
     this.still = still ? stillCam(still, this.width, this.tall) : null;
     this.rest = fitted(this.sample, 4, this.width, this.tall, inset, 0, REST);
     if (first || home) this.travel.put(this.rest);
+    else if (visited) this.visit(visited.points, 0.3, visited.least);
     this.wake();
   }
 
@@ -445,13 +479,7 @@ export class Land {
   }
 
   atHome(): boolean {
-    const a = this.travel.aim;
-    const b = this.rest;
-    return (
-      Math.hypot(a.x - b.x, a.z - b.z) < b.dist * 0.01 &&
-      Math.abs(a.dist / b.dist - 1) < 0.02 &&
-      Math.abs(Math.sin(a.az - b.az)) + Math.abs(a.el - b.el) < 0.02
-    );
+    return near(this.travel.aim, this.rest);
   }
 
   home(seconds = 0.6): void {
@@ -459,12 +487,27 @@ export class Land {
     this.touch();
   }
 
-  /** Travels to a stretch of land, so that it fills the free part of the stage. */
-  visit(points: ArrayLike<number>, seconds = 0.6): void {
+  /** Travels to a stretch of land, so that what stands of it fills the free part of the stage, from no nearer than `least`; again when the stage changes size, unless the view was moved since. */
+  visit(points: ArrayLike<number>, seconds = 0.6, least = 64): void {
     const az = this.travel.aim.az;
-    const c = fitted(points, 2.5, this.width, this.tall, this.inset, az, Math.min(REST, 0.6));
-    const floor = Math.max(c.dist, 64);
-    this.travel.fly({ ...c, dist: floor }, seconds);
+    const heights = this.to?.height ?? this.now;
+    const standing: number[] = [];
+    for (let i = 0; i + 1 < points.length; i += 2) {
+      const rank = rankAtCentre(this.grid, points[i] as number, points[i + 1] as number);
+      if (rank >= 0 && (heights[rank] as number) > 0)
+        standing.push(points[i] as number, points[i + 1] as number);
+    }
+    const c = fitted(
+      standing.length ? standing : points,
+      2.5,
+      this.width,
+      this.tall,
+      this.inset,
+      az,
+      Math.min(REST, 0.6),
+    );
+    this.travel.fly({ ...c, dist: Math.max(c.dist * VISIT_ROOM, least) }, seconds);
+    this.visited = { points, least, aim: { ...this.travel.aim } };
     this.touch();
   }
 
@@ -588,10 +631,11 @@ export class Land {
   /** Draws one frame if anything moved since the last, and says whether another should follow. */
   frame(dt: number): boolean {
     const time = performance.now() / 1000;
-    const moved = this.travel.step(Math.min(dt, 0.05));
+    const step = Math.min(dt, 0.25);
+    const moved = this.travel.step(step);
     let grew = false;
     if (this.mix < 1) {
-      this.mix = Math.min(1, this.mix + Math.min(dt, 0.05) / this.seconds);
+      this.mix = Math.min(1, this.mix + step / this.seconds);
       const k = this.mix * this.mix * (3 - 2 * this.mix);
       this.write(k);
       if (this.mix >= 1) this.from = null;
@@ -647,6 +691,7 @@ export class Land {
     this.stats.milliseconds = performance.now() - started;
     this.hooks.drawn({
       at: projector(cam, this.width, this.tall),
+      pointed: (u.uPointed as IUniform<number>).value,
       cam,
       width: this.width,
       height: this.tall,
@@ -681,4 +726,24 @@ export class Land {
     this.colour.dispose();
     this.coast.dispose();
   }
+}
+
+function near(a: Cam, b: Cam): boolean {
+  return (
+    Math.hypot(a.x - b.x, a.z - b.z) < b.dist * 0.01 &&
+    Math.abs(a.dist / b.dist - 1) < 0.02 &&
+    Math.abs(Math.sin(a.az - b.az)) + Math.abs(a.el - b.el) < 0.02
+  );
+}
+
+function sampleOf(x: Float32Array, z: Float32Array, keep: (i: number) => boolean): Float32Array {
+  const kept: number[] = [];
+  for (let i = 0; i < x.length; i++) if (keep(i)) kept.push(i);
+  const step = Math.max(1, Math.ceil(kept.length / SAMPLES));
+  const out = new Float32Array(Math.ceil(kept.length / step) * 2);
+  for (let j = 0, k = 0; j < kept.length; j += step, k += 2) {
+    out[k] = x[kept[j] as number] as number;
+    out[k + 1] = z[kept[j] as number] as number;
+  }
+  return out;
 }

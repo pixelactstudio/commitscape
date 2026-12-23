@@ -120,12 +120,8 @@ export function CodePanel(p: CodePanelProps) {
     <div className="flex min-w-0 flex-col">
       <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-default py-1 pr-4 pl-6 max-sm:border-b-0 max-sm:pr-4 max-sm:pl-4">
         <div className="flex min-w-0 flex-1 items-baseline gap-3 max-sm:flex-col max-sm:gap-0">
-          {part && (
-            <span className="truncate type-body-14-medium text-primary max-sm:type-body-16-medium">
-              {part.name}
-            </span>
-          )}
-          <span className="truncate type-small-13 text-tertiary max-sm:type-body-14">
+          {part && <span className="truncate type-body-14-medium text-primary">{part.name}</span>}
+          <span className="truncate type-small-13 text-tertiary">
             {chosenWords ?? `Lines ${num(shown[0])} to ${num(shown[1])} of ${num(total)}`}
           </span>
         </div>
@@ -272,7 +268,7 @@ export function CodePanel(p: CodePanelProps) {
 function Keys({ colours, mode, fresh }: CodePanelProps) {
   if (mode === "plain") return null;
   return (
-    <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 border-t border-line-default px-6 py-2 type-small-13 text-secondary max-sm:border-t-0 max-sm:px-4 max-sm:type-body-14">
+    <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 border-t border-line-default px-6 py-2 type-small-13 text-secondary max-sm:border-t-0 max-sm:px-4">
       {colours.state === "loading" && <span role="status">Reading who wrote each line…</span>}
       {colours.state === "none" && (
         <>

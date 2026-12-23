@@ -257,6 +257,13 @@ const names = (list: readonly string[]): string =>
       ? `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`
       : `${list.slice(0, 2).join(", ")} and ${grouped(list.length - 2)} more`;
 
+const beforeWords = (span: Span, waited: PullWaits["span"]): string =>
+  span === "1y"
+    ? "in the 12 months before"
+    : waited.until - (waited.since ?? 0) > YEAR
+      ? "in the same time before"
+      : "on the same days a year before";
+
 /** What in a repository is worth opening first, from written rules, the most pressing first. */
 export function findings({
   outline,
@@ -334,8 +341,8 @@ export function findings({
       title: `First reviews come in ${waitWords(pickup.median)}`,
       reason:
         before !== null && span !== "all"
-          ? `It was ${waitWords(before)} ${span === "range" ? "in the days before" : `in the ${inSpan[span].slice(3)} before`}.`
-          : `By the median, of ${plural(waits!.merged, "merged pull request")}.`,
+          ? `It was ${waitWords(before)} ${beforeWords(span, waits!.span)}.`
+          : `By the median, of ${plural(pickup.n, "merged pull request")} somebody reviewed.`,
       action: "See how long each step takes",
       to: { screen: "pulls", tab: "insights" },
     });

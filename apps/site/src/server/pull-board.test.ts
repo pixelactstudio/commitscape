@@ -50,7 +50,7 @@ async function stored(over: Partial<typeof repositories.$inferInsert> = {}) {
   });
   await deps.db.insert(pullRequests).values([
     pull(1, { asked: [{ login: "bo", at: AT - 3600 }], folders: ["src/engine"] }),
-    pull(2),
+    pull(2, { createdAt: AT - 50 * DAY, updatedAt: AT - 40 * DAY }),
     pull(3, { draft: true }),
     pull(4, {
       checks: "failure",
@@ -62,7 +62,7 @@ async function stored(over: Partial<typeof repositories.$inferInsert> = {}) {
     }),
     pull(5),
     pull(6, { reviewDecision: "approved" }),
-    pull(7, { updatedAt: AT - 40 * DAY }),
+    pull(7, { updatedAt: AT - 100 * DAY }),
     pull(8, { author: "bo", fromFork: true, headOwner: "cy" }),
     pull(9),
     pull(10, { state: "MERGED", mergedAt: AT - DAY }),
@@ -85,13 +85,13 @@ describe("the board of open pull requests", () => {
     expect(board.rows.map((r) => [r.number, r.group, AT - r.since])).toEqual([
       [8, "you", 7200],
       [1, "you", 3600],
-      [2, "first_review", 5 * DAY],
+      [2, "first_review", 50 * DAY],
       [9, "reviewers", 4 * DAY],
       [3, "author", 5 * DAY],
       [5, "author", 2 * DAY],
       [4, "author", DAY],
       [6, "merge", 3 * DAY],
-      [7, "idle", 40 * DAY],
+      [7, "idle", 100 * DAY],
     ]);
     expect(board.groups).toEqual({
       you: 2,

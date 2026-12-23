@@ -61,9 +61,7 @@ function Section({
       {title !== undefined && (
         <div className="flex flex-col gap-1">
           <h2 className="type-heading-16 text-primary">{title}</h2>
-          {note !== undefined && (
-            <p className="type-small-13 text-secondary max-sm:type-body-14">{note}</p>
-          )}
+          {note !== undefined && <p className="type-small-13 text-secondary">{note}</p>}
         </div>
       )}
       {children}
@@ -91,9 +89,7 @@ function Owners({ owners, span }: { owners: NonNullable<StoryProps["owners"]>; s
       }
     >
       {rows.length === 0 ? (
-        <p className="type-small-13 text-tertiary max-sm:type-body-14">
-          Nobody committed to it {span}.
-        </p>
+        <p className="type-small-13 text-tertiary">Nobody committed to it {span}.</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {rows.map((o) => (
@@ -130,7 +126,7 @@ function Owners({ owners, span }: { owners: NonNullable<StoryProps["owners"]>; s
         </ul>
       )}
       {owners.total > rows.length && (
-        <p className="type-small-13 text-tertiary max-sm:type-body-14">
+        <p className="type-small-13 text-tertiary">
           {count(owners.total - rows.length, "other")} made {count(owners.others, "commit")}.
         </p>
       )}
@@ -210,7 +206,7 @@ function Pulls({ pulls }: { pulls: NonNullable<StoryProps["pulls"]> }) {
               >
                 {p.title ?? `Pull request #${p.number}`}
               </Pressable>
-              <span className="type-small-13 text-tertiary max-sm:type-body-14">
+              <span className="type-small-13 text-tertiary">
                 {[p.title && p.title !== `Pull request #${p.number}` && `#${p.number}`, p.state]
                   .filter(Boolean)
                   .join(", ")}
@@ -261,10 +257,7 @@ export function Story(p: StoryProps) {
   return (
     <div className="flex flex-col divide-y divide-line-default">
       {p.note && (
-        <p
-          role="status"
-          className="p-6 type-small-13 text-secondary max-sm:p-4 max-sm:type-body-14"
-        >
+        <p role="status" className="p-6 type-small-13 text-secondary max-sm:p-4">
           {p.note}
         </p>
       )}

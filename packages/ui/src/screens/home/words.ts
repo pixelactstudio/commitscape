@@ -175,8 +175,10 @@ export function feedText(event: LatelyEvent): string {
 }
 
 export function feedHref(event: LatelyEvent): string | null {
-  if (event.kind === "release")
-    return `/gh/${event.repo}?screen=releases${event.title ? `&tag=${encodeURIComponent(event.title)}` : ""}`;
+  if (event.kind === "release") {
+    const tag = event.url?.split("/releases/tag/")[1];
+    return `/gh/${event.repo}?screen=releases${tag ? `&tag=${tag.replaceAll("+", "%2B")}` : ""}`;
+  }
   return event.url;
 }
 
@@ -206,6 +208,7 @@ export type YourRepository = {
   weeks: number[] | null;
   lastWeek: string;
   commits: number | null;
+  pulls: number | null;
   reviews: number | null;
   year: number | null;
   week: number | null;
@@ -250,7 +253,8 @@ export function yourRepositories(
     name: repo?.name ?? theirs!.name,
     weeks: weeksOf(repo?.days ?? null),
     lastWeek: repo ? weekWords(repo) : "Not read",
-    commits: repo?.yourCommits ?? null,
+    commits: theirs?.opened ? sum(theirs.made) - sum(theirs.opened) : (repo?.yourCommits ?? null),
+    pulls: theirs?.opened ? sum(theirs.opened) : null,
     reviews: theirs ? sum(theirs.reviewed) : null,
     year: theirs?.total ?? null,
     week: theirs ? sum(theirs.made.slice(-7)) + sum(theirs.reviewed.slice(-7)) : null,

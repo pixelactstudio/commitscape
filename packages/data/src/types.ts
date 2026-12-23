@@ -158,7 +158,7 @@ export type DepTally = { key: string, ecosystem: string | null, total: number, r
 
 export type AgeBucket = { key: string, from_days: number, to_days: number | null, count: number, };
 
-export type DepsSummary = { total: number, runtime: number, dev: number, by_priority: Array<DepCount>, by_status: Array<DepCount>, by_behind: Array<DepCount>, by_ecosystem: Array<DepTally>, by_manifest: Array<DepTally>, licences: Array<DepCount>, vulnerable: number, advisories: number, by_severity: Array<DepCount>, fixable: number, days_behind: number, ages: Array<AgeBucket>, actions: number, actions_pinned: number, };
+export type DepsSummary = { total: number, runtime: number, dev: number, unanswered: number, by_priority: Array<DepCount>, by_status: Array<DepCount>, by_behind: Array<DepCount>, by_ecosystem: Array<DepTally>, by_manifest: Array<DepTally>, licences: Array<DepCount>, vulnerable: number, advisories: number, by_severity: Array<DepCount>, fixable: number, days_behind: number, ages: Array<AgeBucket>, actions: number, actions_pinned: number, };
 
 export type DepsHistory = { read: boolean, why: string | null, commits: number, first_at: number | null, added: number, removed: number, bumps: number, bot_bumps: number, bot_share: number | null, bumps_year: number, bot_bumps_year: number, quarters: Array<DepQuarter>, months: Array<DepMonth>, bumpers: Array<Bumper>, };
 

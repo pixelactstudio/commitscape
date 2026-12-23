@@ -54,6 +54,7 @@ describe("the analytics config", () => {
     expect(eventAllowed("$opt_in", basic, "basic")).toBe(false);
     expect(eventAllowed("$opt_in", full, "full")).toBe(true);
     expect(eventAllowed("$exception", full, "full")).toBe(false);
+    expect(eventAllowed("$copy_autocapture", full, "full")).toBe(false);
   });
 
   test("gives PostHog the whole address only for the city, and the start of it for the country", () => {

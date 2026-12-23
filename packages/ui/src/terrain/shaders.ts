@@ -344,6 +344,8 @@ void main() {
 
   vec3 col = mix(uShallow, uDeep, smoothstep(0.02, 0.16, k));
   float alpha = mix(0.5, 1.0, smoothstep(0.0, 0.1, k));
+  float under = heightAt(centreOf(p));
+  if (under > NONE + 0.5 && under < 0.0) alpha = min(alpha, 0.72);
 
   float lw = max(foot * 0.6, 0.025);
   float lines = 0.0;

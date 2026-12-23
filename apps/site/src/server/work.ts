@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { eq } from "drizzle-orm";
 import { inFilter, isLogin, type Work, type WorkGate, type WorkItem } from "@commitscape/data";
-import { noteSeenClosed, schema } from "@commitscape/server";
+import { closedAmong, noteSeenClosed, schema } from "@commitscape/server";
 import { graphql, type GraphQL } from "./graphql";
 import { SiteError } from "./http";
 import { isHidden } from "./people";
@@ -415,6 +415,19 @@ function keep<T>(store: Map<string, { at: number } & T>, key: string, value: T) 
   if (store.size > 500) store.delete(store.keys().next().value as string);
 }
 
+async function stillOpen(deps: ProfileDeps, work: Work): Promise<Work> {
+  if (work.scope === "self") return work;
+  const names = [...new Set(work.items.map((i) => i.repo))];
+  const closed = await closedAmong(
+    deps.db,
+    names.map((name) => ({ name, githubId: null })),
+    work.at,
+  );
+  return closed.size === 0
+    ? work
+    : { ...work, items: work.items.filter((i) => !closed.has(i.repo.toLowerCase())) };
+}
+
 /** Everything a person shipped in a period: merged pull requests and commits, their private work only for themselves. Someone signed in reads with their own GitHub token only; for someone signed out a read costing more than SITE_BUDGET requests under the Site's token is refused with a WorkGateError. */
 export async function workOf(
   deps: ProfileDeps,
@@ -439,16 +452,16 @@ export async function workOf(
   const past = ask.to < shift(new Date().toISOString().slice(0, 10), -2);
   const fresh = Date.now() - (past ? PAST_KEPT_FOR : KEPT_FOR);
   const hit = kept.get(key);
-  if (hit && hit.at > fresh) return hit.work;
+  if (hit && hit.at > fresh) return stillOpen(deps, hit.work);
   const whole = ask.filter
     ? kept.get(`${login.toLowerCase()}:${scope}:${ask.from}:${ask.to}:`)
     : undefined;
   if (whole && whole.at > fresh)
-    return {
+    return stillOpen(deps, {
       ...whole.work,
       filter: ask.filter,
       items: whole.work.items.filter((i) => inFilter(i, ask.filter)),
-    };
+    });
   const refused = own ? undefined : gates.get(key);
   if (refused && refused.at > fresh)
     throw new WorkGateError({ ...refused.gate, signedIn: who !== null });

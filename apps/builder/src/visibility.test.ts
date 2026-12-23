@@ -93,3 +93,17 @@ test("nothing closes when GitHub fails or there is no token", async () => {
   });
   expect(await closedAmong(db, repos, now() - 60)).toEqual(new Set());
 });
+
+test("one GitHub gives no clear answer for, or a request that fails, does not keep the others waiting", async () => {
+  const names = (asked: Record<string, string>[]) =>
+    asked.map((v) => Object.keys(v).flatMap((k) => (k.startsWith("n") ? [v[k]] : [])));
+  await expect(checkCopies(db, github(502).api, now(), 2)).rejects.toThrow("GitHub answered 502");
+  const gh = github();
+  for (let turn = 1; turn <= 4; turn++) await checkCopies(db, gh.api, now() + turn, 2);
+  expect(names(gh.asked)).toEqual([
+    ["shut", "taken"],
+    ["unsure", "gone"],
+    ["open", "unsure"],
+    ["unsure"],
+  ]);
+});

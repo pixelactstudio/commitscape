@@ -1,5 +1,5 @@
 import "@tanstack/react-start/server-only";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import {
   isLogin,
   PERSON_DAYS,
@@ -7,7 +7,7 @@ import {
   type PersonDaysRead,
   type PersonRepositoryDays,
 } from "@commitscape/data";
-import { now, schema, type Db } from "@commitscape/server";
+import { closedAmong, now, schema, type Db } from "@commitscape/server";
 import { graphql, type GraphQL } from "./graphql";
 import { SiteError } from "./http";
 import { choicesOf } from "./people";
@@ -106,6 +106,7 @@ export async function readDays(
       private: r.isPrivate,
       made: zeros(),
       reviewed: zeros(),
+      opened: zeros(),
     };
     repos.set(id, seen);
     return seen;
@@ -139,7 +140,12 @@ export async function readDays(
       for (const n of c.contributions.nodes)
         if (n) add(at(c.repository).made, n.occurredAt, n.commitCount);
     for (const c of shown(pulls))
-      for (const n of c.contributions.nodes) if (n) add(at(c.repository).made, n.occurredAt, 1);
+      for (const n of c.contributions.nodes)
+        if (n) {
+          const repo = at(c.repository);
+          add(repo.made, n.occurredAt, 1);
+          add(repo.opened!, n.occurredAt, 1);
+        }
     for (const c of shown(reviews))
       for (const n of c.contributions.nodes) if (n) add(at(c.repository).reviewed, n.occurredAt, 1);
   };
@@ -212,10 +218,11 @@ export async function storedDays(
         private: r.private,
         made: [...(commits.get(r.id)?.yours ?? zeros())],
         reviewed: zeros(),
+        opened: zeros(),
       },
     ]),
   );
-  const put = (result: unknown, to: "made" | "reviewed") => {
+  const put = (result: unknown, to: "made" | "reviewed" | "opened") => {
     for (const r of rowsOf<{ id: string; day: number; n: number }>(result)) {
       const days = by.get(r.id)?.[to];
       const i = r.day - firstDay;
@@ -223,6 +230,7 @@ export async function storedDays(
     }
   };
   put(pulls, "made");
+  put(pulls, "opened");
   put(reviews, "reviewed");
   return [...by.values()].filter((r) => sum(r.made) + sum(r.reviewed) > 0);
 }
@@ -283,15 +291,15 @@ async function workedIn(db: Db, login: string, isPrivate: boolean) {
 async function stillPublic(
   db: Db,
   repos: PersonDaysRead["repositories"],
+  since: number,
 ): Promise<PersonDaysRead["repositories"]> {
   const id = (r: { owner: string; name: string }) => `${r.owner}/${r.name}`.toLowerCase();
-  if (repos.length === 0) return repos;
-  const closed = await db
-    .select({ id: repositories.id })
-    .from(repositories)
-    .where(and(inArray(repositories.id, repos.map(id)), eq(repositories.isPrivate, true)));
-  const gone = new Set(closed.map((r) => r.id));
-  return repos.filter((r) => !gone.has(id(r)));
+  const closed = await closedAmong(
+    db,
+    repos.map((r) => ({ name: id(r), githubId: null })),
+    since,
+  );
+  return repos.filter((r) => !closed.has(id(r)));
 }
 
 const inflight = new Map<string, Promise<PersonDaysRead>>();
@@ -308,7 +316,12 @@ export function movedTo(read: PersonDaysRead, firstDay: number): PersonDaysRead 
     ...read,
     firstDay,
     repositories: read.repositories
-      .map((r) => ({ ...r, made: move(r.made), reviewed: move(r.reviewed) }))
+      .map((r) => ({
+        ...r,
+        made: move(r.made),
+        reviewed: move(r.reviewed),
+        ...(r.opened ? { opened: move(r.opened) } : {}),
+      }))
       .filter((r) => sum(r.made) + sum(r.reviewed) > 0),
   };
 }
@@ -369,7 +382,8 @@ export async function personDaysOf(
   const sees = async (r: { owner: string; name: string }) =>
     (await viewer.sees?.(r.owner, r.name).catch(() => false)) ?? false;
   const unnamed = { repositories: 0, made: 0, reviewed: 0 };
-  let listed = scope === "self" ? read.repositories : await stillPublic(db, read.repositories);
+  let listed =
+    scope === "self" ? read.repositories : await stillPublic(db, read.repositories, readAt);
   if (scope === "self") {
     const known = new Set(listed.map((r) => `${r.owner}/${r.name}`.toLowerCase()));
     const others = (await workedIn(db, login, true)).filter((r) => !known.has(r.id));

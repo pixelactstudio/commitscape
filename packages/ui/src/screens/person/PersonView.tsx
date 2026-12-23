@@ -53,7 +53,7 @@ export type PersonViewProps = {
 
 const PHONE_PARTS = 5;
 
-const PHONE_HEADER = "max-sm:[&_a]:hidden max-sm:[&_h2]:type-heading-20 max-sm:[&_p]:type-body-14";
+const PHONE_HEADER = "max-sm:[&_a]:hidden";
 
 const longDate = (seconds: number) =>
   new Date(seconds * 1000).toLocaleDateString("en-GB", {

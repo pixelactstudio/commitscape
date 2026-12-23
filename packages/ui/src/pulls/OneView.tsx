@@ -126,7 +126,7 @@ export function OneView({
       <section className="flex flex-wrap items-start gap-x-16 gap-y-4 px-6 py-7 max-sm:px-4 max-sm:pt-2 max-sm:pb-4">
         <div className="flex min-w-0 flex-1 basis-120 flex-col gap-3">
           <h2 className="type-title-28 text-balance break-words text-primary">{h.title}</h2>
-          <div className="flex flex-wrap items-center gap-2 type-body-14 text-secondary max-sm:type-body-16">
+          <div className="flex flex-wrap items-center gap-2 type-body-14 text-secondary">
             <Person
               name={author}
               login={h.author}
@@ -214,7 +214,7 @@ export function OneView({
             <span className="max-sm:hidden">{journey.title}</span>
             <span className="sm:hidden">{journey.short.title}</span>
           </h2>
-          <p className="type-small-13 text-secondary max-sm:type-body-14">
+          <p className="type-small-13 text-secondary">
             <span className="max-sm:hidden">{journey.note}</span>
             <span className="sm:hidden">{journey.short.note}</span>
           </p>
@@ -452,7 +452,7 @@ function Files({
                         <span className="truncate type-body-16-medium text-primary">
                           {f.folder || "the root"}
                         </span>
-                        <span className="truncate type-body-14 text-secondary">
+                        <span className="truncate type-small-13 text-secondary">
                           {many(f.files.length, "file", "files")}
                           {f.note ? `, ${f.note}` : ""}
                         </span>

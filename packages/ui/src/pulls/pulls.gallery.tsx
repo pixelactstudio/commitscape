@@ -108,10 +108,10 @@ const nav: FrameNav = {
   others: [],
 };
 
-const framed = (children: ReactNode) => (
+const framed = (children: ReactNode, page = "Pull requests") => (
   <SourceContext value={source}>
     <GitContext value={git}>
-      <Frame nav={nav}>{children}</Frame>
+      <Frame nav={{ ...nav, page }}>{children}</Frame>
     </GitContext>
   </SourceContext>
 );
@@ -236,6 +236,7 @@ const one = (over: { failed?: boolean } = {}) =>
         branch="#"
       />
     </>,
+    "Pull request 2852",
   );
 
 const time = (waits = ATLAS_WAITS) =>

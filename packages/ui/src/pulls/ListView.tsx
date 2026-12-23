@@ -169,7 +169,7 @@ export function ListView({
         <div ref={box} className={cx("flex min-w-0 flex-1 flex-col", stale && "opacity-60")}>
           <div className="flex flex-col gap-1 px-6 pt-6 pb-3 max-sm:px-4 max-sm:pt-4">
             <h2 className="type-title-28 text-balance text-primary">{title}</h2>
-            <p className="type-body-14 text-secondary max-sm:type-body-16">{sub}</p>
+            <p className="type-body-14 text-secondary">{sub}</p>
           </div>
           {tabs}
           <FilterBar

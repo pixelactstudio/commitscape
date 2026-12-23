@@ -90,7 +90,7 @@ function Row({
           empty="Nothing in 12 months"
         />
       </div>
-      <span className="w-16 shrink-0 text-right type-body-14 text-primary tabular-nums max-sm:w-12 max-sm:type-body-16">
+      <span className="w-16 shrink-0 text-right type-body-14 text-primary tabular-nums max-sm:w-12">
         {num(repo.total)}
       </span>
       <span className="min-w-0 flex-1 truncate type-body-14 text-secondary max-sm:hidden">

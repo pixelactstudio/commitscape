@@ -27,12 +27,10 @@ const answers: Record<string, unknown> = {
     ],
     bus_factor: { people: [{ person: { id: 1 }, commits: 3 }] },
   },
-  "/api/overview": {
-    code_age: [
-      { year: 2019, quarter: 1, lines: 100 },
-      { year: 2019, quarter: 3, lines: 200 },
-      { year: new Date(AT * 1000).getUTCFullYear(), quarter: 1, lines: 700 },
-    ],
+  "/api/ages": {
+    by: "files",
+    years: [new Date(AT * 1000).getUTCFullYear(), 2019],
+    lines: [700, 300],
   },
 };
 
@@ -181,8 +179,20 @@ test("one that turned private a moment ago shows a stranger none of its commits,
 test("the tide rises with each commit that lands and falls with each stable release", async () => {
   const { deps, si } = await setUp();
   const tide = await releaseTide(deps.db, si, AT);
-  const of = (ago: number) => tide.waiting.at(-1 - ago);
-  expect(tide.waiting).toHaveLength(365);
+  const of = (ago: number) => tide?.waiting.at(-1 - ago);
+  expect(tide?.waiting).toHaveLength(365);
   expect([of(31), of(30), of(20), of(10), of(1), of(0)]).toEqual([0, 1, 0, 1, 2, 2]);
-  expect(tide.releases).toEqual([{ name: "v1.1.0", at: AT - 20 * DAY, waited: 2 }]);
+  expect(tide?.releases).toEqual([{ name: "v1.1.0", at: AT - 20 * DAY, waited: 2 }]);
+});
+
+test("a repository that never released has no tide", async () => {
+  const { deps } = await setUp();
+  const si = await seedIndex(deps.db, "acme/secret", {
+    anchor: AT,
+    persons: [{ id: 1, name: "Ada", login: "Ada" }],
+    files: [{ file: 1, path: "a.ts" }],
+    commits: [{ sha: sha(9), at: AT - DAY, person: 1, files: [1], mainline: true }],
+    releases: { nightly: sha(9) },
+  });
+  expect(await releaseTide(deps.db, si, AT)).toBeNull();
 });

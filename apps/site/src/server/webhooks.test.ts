@@ -342,6 +342,45 @@ describe("GitHub's webhooks", () => {
     expect((await deps.db.select().from(repositories))[0]?.installationId).toBe(42);
   });
 
+  test("an installation's repositories are the rows with their GitHub ids, not another one that had the name", async () => {
+    const deps = await setup();
+    await deps.db.update(repositories).set({ githubId: 1 });
+    await deps.db.insert(repositories).values([
+      { id: "acme/reused", owner: "acme", name: "reused", githubId: 2 },
+      { id: "acme/plain", owner: "acme", name: "plain" },
+    ]);
+    const linked = async () =>
+      (
+        await deps.db
+          .select({ id: repositories.id, installation: repositories.installationId })
+          .from(repositories)
+          .orderBy(repositories.id)
+      ).map((r) => [r.id, r.installation]);
+    const listed = [
+      { id: 1, full_name: "acme/missile" },
+      { id: 7, full_name: "acme/reused" },
+      { id: 3, full_name: "acme/plain" },
+    ];
+    await onWebhook(deps, "installation_repositories", {
+      action: "added",
+      installation: { id: 42 },
+      repositories_added: listed,
+    });
+    expect(await linked()).toEqual([
+      ["acme/plain", 42],
+      ["acme/reused", null],
+      ["acme/rocket", 42],
+    ]);
+    await deps.db.update(repositories).set({ installationId: 42 });
+    const { removed } = await onWebhook(deps, "installation_repositories", {
+      action: "removed",
+      installation: { id: 42 },
+      repositories_removed: listed,
+    });
+    expect(removed).toBe(2);
+    expect(await linked()).toContainEqual(["acme/reused", 42]);
+  });
+
   test("a review asked for keeps who was asked and when, and one taken back is forgotten", async () => {
     const deps = await setup();
     const open = { ...pull, state: "open", merged_at: null };
@@ -363,5 +402,37 @@ describe("GitHub's webhooks", () => {
     });
     const [then] = await deps.db.select().from(pullRequests);
     expect(then?.asked).toEqual([{ login: "bob", at: first?.asked?.[0]?.at }]);
+    await onWebhook(deps, "pull_request_review", {
+      action: "submitted",
+      repository,
+      pull_request: open,
+      review: { user: { login: "Bob" }, submitted_at: "2026-10-01T09:00:00Z", state: "commented" },
+    });
+    const [answered] = await deps.db.select().from(pullRequests);
+    expect(answered?.asked).toEqual([]);
+  });
+
+  test("the checks of the commit before are not shown as those of one just pushed", async () => {
+    const deps = await setup();
+    const open = { ...pull, state: "open", merged_at: null };
+    await onWebhook(deps, "pull_request", { action: "opened", repository, pull_request: open });
+    await deps.db
+      .update(pullRequests)
+      .set({ headSha: "a", checks: "failure", checksPassed: 1, checksFailed: 2, checksTotal: 3 });
+    const after = "b".repeat(40);
+    await onWebhook(deps, "pull_request", {
+      action: "synchronize",
+      repository,
+      after,
+      pull_request: open,
+    });
+    const [row] = await deps.db.select().from(pullRequests);
+    expect(row).toMatchObject({
+      headSha: after,
+      checks: "pending",
+      checksPassed: null,
+      checksFailed: null,
+      checksTotal: null,
+    });
   });
 });

@@ -21,7 +21,7 @@ jobs:
   screens:
     name: screens ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.limit || 45 }}
     strategy:
       fail-fast: false
       matrix:
@@ -38,6 +38,13 @@ jobs:
             repos: "facebook/react|packages/react/src/ReactHooks.js|packages/"
             clone: facebook/react
             accounts: "0"
+          - name: terrain
+            repos: "sharkdp/hexyl|src/lib.rs,facebook/react|packages/react/src/ReactHooks.js,acme/ownership|alpha/f.txt|4"
+            terrain: "TheAlgorithms/Python|sorts/quick_sort.py"
+            clone: sharkdp/hexyl facebook/react TheAlgorithms/Python
+            accounts: "0"
+            spec: terrain.spec.ts
+            limit: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
@@ -69,15 +76,19 @@ jobs:
           cargo xtask fixtures --force
           cargo build --release -p commitscape -p commitscape-engine
 
-      - name: Clone the repository with its whole history
+      - name: Clone the repositories with their whole history
         if: matrix.clone != ''
         env:
-          REPO: ${{ matrix.clone }}
+          CLONE: ${{ matrix.clone }}
         run: |
-          dir="$RUNNER_TEMP/remotes/${REPO#*/}.git"
-          git clone --bare --quiet "https://github.com/$REPO" "$dir"
-          echo "E2E_REMOTES=$REPO=$dir" >> "$GITHUB_ENV"
-          if [ "$REPO" = sharkdp/hexyl ]; then echo "SCREENS_SHARE=$dir" >> "$GITHUB_ENV"; fi
+          remotes=""
+          for repo in $CLONE; do
+            dir="$RUNNER_TEMP/remotes/${repo#*/}.git"
+            git clone --bare --quiet "https://github.com/$repo" "$dir"
+            remotes="${remotes:+$remotes,}$repo=$dir"
+          done
+          echo "E2E_REMOTES=$remotes" >> "$GITHUB_ENV"
+          if [ "$CLONE" = sharkdp/hexyl ]; then echo "SCREENS_SHARE=$RUNNER_TEMP/remotes/hexyl.git" >> "$GITHUB_ENV"; fi
 
       - name: Shoot every screen
         working-directory: apps/site
@@ -85,10 +96,12 @@ jobs:
           SCREENS: "1"
           SCREENS_REPOS: ${{ matrix.repos }}
           SCREENS_ACCOUNTS: ${{ matrix.accounts }}
+          TERRAIN_REPOS: ${{ matrix.terrain }}
+          SPEC: ${{ matrix.spec || 'screens.spec.ts' }}
           E2E_TIME_LIMIT_SECONDS: "1800"
         run: |
           pnpm exec playwright install --with-deps chromium
-          pnpm exec playwright test build.setup.ts screens.spec.ts --reporter=list
+          pnpm exec playwright test build.setup.ts "$SPEC" --reporter=list
 
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

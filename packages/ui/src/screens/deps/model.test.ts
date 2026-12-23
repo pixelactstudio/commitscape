@@ -1,10 +1,11 @@
 import { expect, test } from "vite-plus/test";
-import type { Dependency } from "@commitscape/data";
+import type { Dependencies, Dependency } from "@commitscape/data";
 import {
   behindLine,
   filterDeps,
   fixCommand,
   fixedIn,
+  lead,
   levelOf,
   moreWords,
   reasonLine,
@@ -96,4 +97,22 @@ test("the address keeps what it names", () => {
   expect(terraceTitle(tally(list))).toBe(
     "None is on its latest version, 2 are a major version or more behind",
   );
+});
+
+test("the finding never says nothing is needed when a registry gave no answer", () => {
+  const current = dep({ priority: "fine", behind: { ...dep().behind, level: "minor", majors: 0 } });
+  const of = (unanswered: number) =>
+    lead(
+      {
+        osv: "read",
+        read_at: 0,
+        manifests: ["package.json"],
+        packages: [current, dep({ name: "right-pad", priority: "unknown" })],
+        summary: { unanswered },
+      } as Dependencies,
+      0,
+    );
+  expect(of(0).title).toBe("None of your 2 packages needs you");
+  expect(of(1).title).toBe("None of your 2 packages is known to need you");
+  expect(of(1).note).toContain("1 package got no answer from its registry or GitHub");
 });

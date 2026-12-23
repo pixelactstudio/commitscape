@@ -1,10 +1,13 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vite-plus/test";
-import { schema, seedIndex, type Db } from "@commitscape/server";
+import type { NeedItem } from "@commitscape/data";
+import { noteClosed, now, schema, seedIndex, type Db } from "@commitscape/server";
 import { testDb } from "#/test/deps";
 import { chooseRepositories, repositoriesOf } from "./dashboard";
 import {
   followedOf,
+  keepNeeds,
+  keptNeeds,
   latelyIn,
   markNeed,
   marksOf,
@@ -17,6 +20,7 @@ import type { Mine } from "./me";
 const {
   doneNeeds,
   githubReleases,
+  indexCommits,
   pullRequests,
   pullReviews,
   repoEvents,
@@ -38,6 +42,7 @@ const installed = (...names: [string, boolean][]): Mine => ({
       account: "acme",
       org: true,
       repositories: names.map(([name, isPrivate]) => ({
+        githubId: null,
         name,
         private: isPrivate,
         description: null,
@@ -155,6 +160,25 @@ describe("a person's repositories", () => {
       week: null,
       open: null,
     });
+  });
+
+  test("still name the last commit of one that has been quiet for over a year", async () => {
+    const db = await seeded();
+    const later = AT + 700 * DAY;
+    const mine = await myRepositories(db, installed(["acme/rocket", false]), "u1", later);
+    expect(mine.repositories.find((r) => r.id === "acme/rocket")).toMatchObject({
+      state: "ready",
+      commits: 0,
+      lastCommit: AT - 2 * DAY,
+    });
+  });
+
+  test("place a commit on the day it landed, however long before that it was written", async () => {
+    const db = await seeded();
+    await db.update(indexCommits).set({ authorDelta: -40 * DAY });
+    const mine = await myRepositories(db, installed(["acme/rocket", false]), "u1", AT);
+    const rocket = mine.repositories.find((r) => r.id === "acme/rocket");
+    expect([rocket?.days?.at(-3), rocket?.yours?.at(-3)]).toEqual([2, 1]);
   });
 
   test("never hold a private repository GitHub no longer lists for them, however often they opened or pinned it", async () => {
@@ -309,4 +333,53 @@ test("what happened since then comes only from the repositories asked for, newes
   expect(lately.totals).toEqual({ opened: 1, merged: 1, reviews: 1, releases: 1 });
   expect(JSON.stringify(lately)).not.toContain("secret");
   expect((await latelyIn(db, [], "ada", { since: 0, first: true }, AT)).events).toEqual([]);
+});
+
+describe("the last list of what waits", () => {
+  const waits = (name: string, isPrivate?: boolean): NeedItem => ({
+    kind: "review",
+    key: `review:${name}#1`,
+    repo: name,
+    ...(isPrivate === undefined ? {} : { private: isPrivate }),
+    number: 1,
+    title: `Title in ${name}`,
+    url: "u",
+    who: "bo",
+    at: 5,
+    files: null,
+    additions: null,
+    deletions: null,
+    checks: null,
+    approvers: [],
+  });
+  const shown = async (db: Db, mine: Mine) =>
+    (await keptNeeds(db, "u1", await repositoriesOf(db, mine, "u1")))?.items.map((i) => i.repo);
+
+  test("holds a private repository only while GitHub lists it for them, and one nobody said was public never", async () => {
+    const db = await seeded();
+    const list = [waits("Acme/Secret", true), waits("acme/rocket", false), waits("else/where")];
+    await keepNeeds(db, "u1", list, now());
+    expect(await shown(db, installed(["acme/secret", true]))).toEqual([
+      "Acme/Secret",
+      "acme/rocket",
+    ]);
+    expect(await shown(db, installed())).toEqual(["acme/rocket"]);
+  });
+
+  test("loses a public repository that closed since it was read, known to the Site or not", async () => {
+    const db = await seeded();
+    const list = [
+      waits("acme/rocket", false),
+      waits("else/where", false),
+      waits("other/one", false),
+    ];
+    await keepNeeds(db, "u1", list, now() - 10);
+    await db
+      .update(repositories)
+      .set({ isPrivate: true, status: "private" })
+      .where(eq(repositories.id, "acme/rocket"));
+    await noteClosed(db, [{ name: "else/where" }]);
+    expect(await shown(db, installed())).toEqual(["other/one"]);
+    expect(await shown(db, installed(["acme/rocket", true]))).toEqual(["acme/rocket", "other/one"]);
+  });
 });
