@@ -75,11 +75,16 @@ export function PhoneNav({ nav, className }: { nav: FrameNav; className?: string
         <DrawerBackdrop className={cx(VEIL, "bottom-19")} />
         <DrawerContent className={cx(SHEET, "bottom-19")}>
           <DrawerTitle className="sr-only">Everything else</DrawerTitle>
-          <span aria-hidden className="mt-2 h-1 w-9 shrink-0 self-center rounded-[2px] bg-line-strong" />
+          <span
+            aria-hidden
+            className="mt-2 h-1 w-9 shrink-0 self-center rounded-[2px] bg-line-strong"
+          />
           <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-4">
             {here && (
               <div className="flex items-center gap-3">
-                {here.kind === "repository" && <RepositoryTile weeks={here.weeks ?? []} size={36} />}
+                {here.kind === "repository" && (
+                  <RepositoryTile weeks={here.weeks ?? []} size={36} />
+                )}
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate type-body-14 text-tertiary">{here.owner}</span>
                   <span className="truncate type-heading-20 text-primary">{here.name}</span>
