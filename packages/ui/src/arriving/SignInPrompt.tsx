@@ -28,7 +28,13 @@ export function SignInPrompt({
             and nothing starts before that.
           </p>
         </div>
-        <IconButton icon={XClose} label="Close" size="xs" onClick={onClose} />
+        <IconButton
+          icon={XClose}
+          label="Close"
+          size="xs"
+          onClick={onClose}
+          className="max-sm:size-11"
+        />
       </div>
       <div className="px-6 py-5">
         <HandsOver />

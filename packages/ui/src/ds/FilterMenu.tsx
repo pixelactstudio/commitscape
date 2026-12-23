@@ -38,6 +38,7 @@ export function FilterMenu({
   const chosen = options.find((o) => o.value === value);
   return (
     <Select<string>
+      modal
       items={options.map((o) => ({ value: o.value, label: o.label }))}
       value={value}
       onValueChange={(next) => onChange((next as string | null) ?? null)}
@@ -63,7 +64,7 @@ export function FilterMenu({
             <SelectInput
               aria-label={search}
               placeholder={search}
-              className="mb-1 h-8 w-full shrink-0 rounded-md border border-line-control bg-surface-sunken px-2.5 type-body-14 text-primary outline-none placeholder:text-tertiary focus:border-primary"
+              className="mb-1 h-8 max-sm:h-11 w-full shrink-0 rounded-md border border-line-control bg-surface-sunken px-2.5 type-body-14 text-primary outline-none placeholder:text-tertiary focus:border-primary"
             />
             <SelectEmpty className="px-2.5 py-2 type-small-13 text-tertiary">
               Nothing matches.

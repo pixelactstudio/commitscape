@@ -66,7 +66,7 @@ export function ShareButton({
           <DialogTitle className="m-0 truncate type-heading-16 text-primary">{title}</DialogTitle>
           <DialogClose
             aria-label="Close"
-            className="plain-button focus-ring grid size-8 place-items-center rounded-md text-secondary hover:bg-surface-hover"
+            className="plain-button focus-ring grid size-8 shrink-0 place-items-center max-sm:size-11 rounded-md text-secondary hover:bg-surface-hover"
           >
             <X size={18} aria-hidden />
           </DialogClose>

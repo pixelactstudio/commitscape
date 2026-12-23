@@ -141,7 +141,7 @@ export function CodePanel(p: CodePanelProps) {
           </span>
         )}
         {p.parts.length > 0 && (
-          <Menu>
+          <Menu modal>
             <MenuTrigger
               render={
                 <Button className="sm:hidden" size="lg" trailing={ChevronDown}>

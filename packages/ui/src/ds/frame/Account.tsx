@@ -30,6 +30,7 @@ export function ReadState({ read }: { read: ReadModel }) {
             label={read.again.label}
             disabled={read.again.busy}
             onClick={read.again.onClick}
+            className="max-sm:size-11"
           />
         )}
       </div>
@@ -55,7 +56,7 @@ export function ReadState({ read }: { read: ReadModel }) {
 /** The signed-in person at the foot, with what belongs to their account. */
 export function AccountRow({ account, phone = false }: { account: AccountModel; phone?: boolean }) {
   return (
-    <Menu>
+    <Menu modal>
       <MenuTrigger
         className={cx(
           "flex w-full shrink-0 cursor-pointer items-center border-t border-line-default text-left hov:bg-surface-selected",

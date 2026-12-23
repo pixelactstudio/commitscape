@@ -25,7 +25,7 @@ export function WindowControl({ label, since, ...menu }: WindowControlProps) {
   return (
     <>
       <span className="max-sm:hidden">
-        <Popover open={open} onOpenChange={setOpen}>
+        <Popover open={open} onOpenChange={setOpen} modal>
           <PopoverTrigger render={<WindowButton label={label} since={since} />} />
           <PopoverContent
             align="end"

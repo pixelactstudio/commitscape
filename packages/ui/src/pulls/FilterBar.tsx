@@ -74,7 +74,7 @@ function Pick({
   const chosen =
     value === undefined ? null : (options.find((o) => o.value === value)?.label ?? value);
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={setOpen} modal>
       <PopoverTrigger
         render={
           <Filter
@@ -120,7 +120,7 @@ export function SortMenu({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={setOpen} modal>
       <PopoverTrigger
         render={
           <button
