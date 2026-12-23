@@ -203,7 +203,7 @@ export const registriesRead = (list: readonly Dependency[]) =>
     (d) => d.latest !== null || d.latest_at !== null || d.repo !== null || d.deprecated,
   );
 
-const list = (words: readonly string[]) => {
+const joined = (words: readonly string[]) => {
   if (words.length <= 1) return words[0] ?? "";
   if (words.length > 3) return `${words.slice(0, 2).join(", ")} and ${words.length - 2} more`;
   return `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
@@ -250,7 +250,7 @@ const packagesWord = (n: number) => `${grouped(n)} ${n === 1 ? "package" : "pack
 /** The finding the page opens with and the line under it. */
 export function lead(deps: Dependencies, anchor: number): { title: string; note: string } {
   const t = tally(deps.packages);
-  const files = list([...new Set(deps.manifests.map((m) => m.slice(m.lastIndexOf("/") + 1)))]);
+  const files = joined([...new Set(deps.manifests.map((m) => m.slice(m.lastIndexOf("/") + 1)))]);
   if (!registriesRead(deps.packages))
     return {
       title:
@@ -259,7 +259,7 @@ export function lead(deps: Dependencies, anchor: number): { title: string; note:
           : `${packagesWord(t.total)}, not set against their registries`,
       note: `From ${files}. The registries were not asked, so nothing is known about newer versions.`,
     };
-  const registries = list([...new Set(deps.packages.map((d) => registryName(d.ecosystem)))]);
+  const registries = joined([...new Set(deps.packages.map((d) => registryName(d.ecosystem)))]);
   const when =
     deps.read_at >= anchor - 60 ? "when this Report was made" : ago(anchor, deps.read_at);
   const unchecked = deps.osv === "read" ? "" : " Known vulnerabilities were not checked.";
