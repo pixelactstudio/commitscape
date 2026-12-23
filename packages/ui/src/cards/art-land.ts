@@ -105,11 +105,8 @@ export function codeArt(
   return group(
     o.x,
     o.y,
-    painted(
-      p,
-      land,
-      { width: o.width, height: o.height, top: 10, bottom: 10, maxCell: 6 },
-      (i) => toneOf(changed(i) / high),
+    painted(p, land, { width: o.width, height: o.height, top: 10, bottom: 10, maxCell: 6 }, (i) =>
+      toneOf(changed(i) / high),
     ),
   );
 }
