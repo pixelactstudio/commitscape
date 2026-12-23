@@ -52,7 +52,7 @@ describe("the built landing page", () => {
     expect(html).toContain(`href="${APP}/gh/facebook/react"`);
     expect(html).toContain(`href="${APP}/privacy"`);
     expect(html).toContain(`action="${APP}/sign-in"`);
-    expect(html).toContain(`src="${APP}/api/cards/u/gaearon/totals.svg"`);
+    expect(html).toContain(`src="${APP}/api/cards/u/gaearon/numbers.svg"`);
   });
 
   test("names only files it ships: its stylesheet, its script, its fonts and its images", () => {

@@ -116,7 +116,7 @@ export function land(data: LandCardData, ctx: DrawContext): Draft {
   const unit = `lines in ${num(data.folders)} ${plural(data.folders, "folder")}`;
   if (data.files.length) figure(s, value, unit, "left");
   else nothing(s, "There is no code to draw yet.");
-  mark(s, repoPath(data.repo), 206, 180);
+  mark(s, repoPath(data.repo), 206, 225);
   return done(s, CARD_SIZE, {
     alt: `${full(data.repo)}, ${value} ${unit}`,
     title: `${data.repo.name} from the air`,
@@ -128,9 +128,9 @@ export function land(data: LandCardData, ctx: DrawContext): Draft {
 export function age(data: AgeCardData, ctx: DrawContext): Draft {
   const s = sheet(ctx, false);
   const drawn = strataArt(s.p, strataOf(data.years, data.counts), {
-    x: 240,
+    x: 264,
     y: 0,
-    width: 240,
+    width: 216,
     height: 240,
   });
   s.art.push(drawn.art);
@@ -141,7 +141,7 @@ export function age(data: AgeCardData, ctx: DrawContext): Draft {
   if (data.total) figure(s, `${share}%`, unit, "left");
   else nothing(s, "There is no code to date yet.");
   tags(s, drawn.tags);
-  mark(s, repoPath(data.repo), 206, 188);
+  mark(s, repoPath(data.repo), 206, 214);
   return done(s, CARD_SIZE, {
     alt: `${full(data.repo)}, ${share}% of its ${what.toLowerCase()} ${unit}`,
     title: `How old ${data.repo.name} is`,
@@ -258,7 +258,7 @@ export function organisation(data: OrganisationCardData, ctx: DrawContext): Draf
   if (count) figure(s, value, unit, "left");
   else nothing(s, "No public project of theirs is read here yet.");
   const at = `/org/${data.owner}`;
-  mark(s, at, 206, 180);
+  mark(s, at, 206, 225);
   return done(s, CARD_SIZE, {
     alt: `${data.owner}, ${value} ${unit}`,
     title: data.owner,

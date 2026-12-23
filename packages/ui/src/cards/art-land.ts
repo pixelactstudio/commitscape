@@ -93,7 +93,7 @@ export function codeArt(
     painted(
       p,
       land,
-      { width: o.width, height: o.height, top: 10, bottom: 10, rise: 30, maxCell: 6 },
+      { width: o.width, height: o.height, top: 10, bottom: 10, rise: 22, maxCell: 6 },
       (i) => toneOf(land.columns[i]!.lines / high),
     ),
   );
@@ -114,7 +114,19 @@ export function projectsArt(
   }));
   const { files, tallest } = estateFiles(projects);
   if (!files.length) return "";
-  const land = layoutLand(files, { aspect: o.width / o.height, tallest });
+  const rank = new Map<string, number>();
+  const place = new Map(o.projects.map((project, i) => [project.name, i * 1_000_000]));
+  const centred = [...files]
+    .sort((a, b) => b.lines - a.lines)
+    .map((file) => {
+      const born = rank.get(file.folder) ?? 0;
+      rank.set(file.folder, born + 1);
+      return { ...file, born: place.get(file.folder)! + born };
+    });
+  const land = layoutLand(centred, { aspect: o.width / o.height, tallest });
+  const heights = land.columns.map((c) => c.lines).sort((a, b) => a - b);
+  const above = (q: number) => heights[Math.floor(q * (heights.length - 1))] ?? 0;
+  const [most, much, some] = [above(0.92), above(0.8), above(0.6)];
   const keepers = new Map(o.projects.map((project) => [project.name, project.keepers]));
   const of = (column: number) => keepers.get(land.islands[land.columns[column]!.island]!.name) ?? 0;
   return group(
@@ -123,8 +135,14 @@ export function projectsArt(
     painted(
       p,
       land,
-      { width: o.width, height: o.height, top: 10, bottom: 10, rise: 24, maxCell: 7 },
-      (i) => (of(i) === 0 ? "data-ground" : toneOf(land.columns[i]!.lines / tallest)),
+      { width: o.width, height: o.height, top: 10, bottom: 10, rise: 18, maxCell: 7 },
+      (i) => {
+        const value = land.columns[i]!.lines;
+        if (of(i) === 0) return "data-ground";
+        if (value >= most) return "data-amount-7";
+        if (value >= much) return "data-amount-6";
+        return value >= some ? "data-amount-4" : "data-amount-2";
+      },
       (i) => (of(i) === 0 ? 0 : 1),
     ),
   );

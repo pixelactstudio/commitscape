@@ -124,7 +124,8 @@ async function withSomebody(deps: Deps, login: string): Promise<CardEntry[]> {
     const data = await unlessMissing(read.versusCardData(deps, login, partner.login));
     if (!data) continue;
     const base = `/api/cards/vs/${data.a.login}/${data.b.login}/versus`;
-    return [entry("versus", data, "With somebody", "versus", true, [form("versus", base)])];
+    const found = entry("versus", data, "With somebody", "versus", true, [form("versus", base)]);
+    return [{ ...found, line: `With ${data.b.name}` }];
   }
   return [];
 }

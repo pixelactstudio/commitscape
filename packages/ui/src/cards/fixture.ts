@@ -169,6 +169,11 @@ export const CARD_FIXTURE: CardData = {
     rest: [
       { folder: "utils", files: 120, lines: 9_000, commits: 400 },
       { folder: "scripts", files: 40, lines: 2_000, commits: 60 },
+      { folder: "router", files: 150, lines: 14_000, commits: 300 },
+      { folder: "render", files: 150, lines: 12_000, commits: 220 },
+      { folder: "server", files: 150, lines: 11_000, commits: 160 },
+      { folder: "cli", files: 90, lines: 7_000, commits: 90 },
+      { folder: "adapters", files: 90, lines: 6_000, commits: 50 },
     ],
     lines: 612_000,
     folders: 10,

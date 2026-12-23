@@ -166,7 +166,7 @@ function Inside({ choices, origin }: { choices: CardChoice[]; origin: string }) 
         </div>
         {!choice.svgOnly && (
           <>
-            <hr className="border-line-default" />
+            <hr className="border-t border-line-default" />
             <div role="group" aria-label="Colour" className="flex flex-wrap gap-2">
               {CARD_COLOURS.map((c) => (
                 <Swatch key={c} ramp={c} chosen={c === colour} onClick={() => setColour(c)} />

@@ -10,6 +10,7 @@ import { SkeletonRow } from "../ds/SkeletonRow";
 import { Swatch } from "../ds/Swatch";
 import { Switch } from "../ds/Switch";
 import type { Mode } from "../mode";
+import { commitscapeTheme } from "../theme";
 import { NARROW_SIZE, type CardShape, type DrawnKind } from "./kinds";
 import { CARD_COLOURS, type CardColour } from "./palette";
 
@@ -193,6 +194,7 @@ function Readme({
   const small = narrow && form.narrow;
   return (
     <figure
+      data-astryx-theme={commitscapeTheme.name}
       className={cx(
         "flex flex-col overflow-hidden bg-surface-sheet sm:rounded-lg sm:border sm:border-line-default",
         theme === "dark" ? "scheme-dark" : "scheme-light",
@@ -353,7 +355,7 @@ export function CardsView({
               />
             </div>
           )}
-          <hr className="border-line-default max-sm:hidden" />
+          <hr className="border-t border-line-default max-sm:hidden" />
           <div className="max-sm:hidden">
             <Setting
               title="Light and dark"
@@ -380,7 +382,7 @@ export function CardsView({
               onChange={(photo) => onChange({ photo })}
             />
           )}
-          <hr className="border-line-default max-sm:hidden" />
+          <hr className="border-t border-line-default max-sm:hidden" />
           <div className="flex flex-col gap-2">
             <h3 className="type-body-14-medium text-primary max-sm:sr-only">For your README</h3>
             <Command

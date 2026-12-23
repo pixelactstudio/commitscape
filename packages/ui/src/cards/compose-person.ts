@@ -504,7 +504,7 @@ export function versus(data: VersusCardData, ctx: DrawContext): Draft {
   const s = sheet(ctx, false);
   const path = `/vs/${data.a.login}/${data.b.login}`;
   s.art.push(
-    `<g transform="translate(0 68)">${spineArt(s.p, s.g, data.a.days, data.b.days, { width: 480, height: 172 })}</g>`,
+    `<g transform="translate(0 68)">${spineArt(s.p, s.g, data.a.days, data.b.days, { width: 480, height: 130 })}</g>`,
   );
   const words = (n: number) => `${num(n)} ${plural(n, "contribution")}`;
   const shown = ctx.options.photo;
