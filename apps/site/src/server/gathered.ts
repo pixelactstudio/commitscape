@@ -59,7 +59,7 @@ function wanted(
   return (row.gatheredAt ?? 0) < at - GATHERED_FOR || (row.github === "not_asked" && hasToken);
 }
 
-/** Asks the Builder to gather a repository's Gathered Sections when it never has, when they are a day old, when GitHub was not asked and the viewer has a token to lend, or when `lacking` says the stored ones lack a key; never twice within ten minutes, and within the address's limit. The viewer's token is lent, sealed, for the gather to ask GitHub with. Returns whether a gather is on its way. */
+/** Asks the Builder to gather a repository's Gathered Sections when it never has, when they are a day old, when GitHub was not asked and the viewer has a token to lend, or when `lacking` says the stored ones lack a key; never twice within ten minutes, within the address's limit, and never for someone signed out. The viewer's token is lent, sealed, for the gather to ask GitHub with. Returns whether a gather is on its way. */
 export async function requestGather(
   deps: Deps,
   viewer: Viewer,
@@ -70,7 +70,8 @@ export async function requestGather(
   const row = await gatheredRow(deps, repo.id);
   if (pending(row, at)) return true;
   const session = await viewer.session().catch(() => null);
-  const token = session ? await viewer.token().catch(() => null) : null;
+  if (!session) return false;
+  const token = await viewer.token().catch(() => null);
   if (!wanted(row, at, !!token, lacking)) return false;
   if (!(await allow(deps.db, GATHER_LIMIT, viewer.address))) return false;
   const queue = await deps.queue().catch(() => null);
@@ -79,7 +80,7 @@ export async function requestGather(
     .insert(gathered)
     .values({ repoId: repo.id, state: "queued", askedAt: at })
     .onConflictDoUpdate({ target: gathered.repoId, set: { state: "queued", askedAt: at } });
-  if (deps.tokenSecret && session && token && !repo.isPrivate)
+  if (deps.tokenSecret && token && !repo.isPrivate)
     await lendToken(deps.db, deps.tokenSecret, repo.id, session.userId, token);
   await queue.gather({ repoId: repo.id });
   return true;

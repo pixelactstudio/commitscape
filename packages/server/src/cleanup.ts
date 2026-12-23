@@ -9,6 +9,7 @@ import {
   shares,
   verification,
 } from "./db/schema";
+import { sweepCopies } from "./copies";
 import { pruneGitHubCache } from "./github-cache";
 import { pruneLent } from "./lent";
 import { removeReports } from "./repos";
@@ -67,6 +68,7 @@ export async function cleanup(db: Db, storage: Storage): Promise<Record<string, 
   const at = now();
   const shared = await expireShares(db, storage);
   const retained = await retainConnected(db, storage);
+  const copies = await sweepCopies(db, storage);
   const limits = await db
     .delete(rateLimits)
     .where(lt(rateLimits.until, at))
@@ -99,6 +101,7 @@ export async function cleanup(db: Db, storage: Storage): Promise<Record<string, 
   return {
     shared,
     retained,
+    copies,
     limits: limits.length,
     answers: answers.length,
     sessions: sessions.length,

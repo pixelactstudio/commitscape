@@ -18,6 +18,7 @@ import {
 import type {
   Ages,
   BuildStats,
+  CopyKind,
   Meta,
   NeedItem,
   PersonDaysRead,
@@ -499,6 +500,73 @@ export const proofs = pgTable(
   },
   (t) => [index("proofs_login").on(t.login)],
 );
+
+export const copies = pgTable(
+  "copies",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<CopyKind>().notNull(),
+    path: text("path").notNull(),
+    title: text("title").notNull(),
+    people: text("people").array().notNull().default([]),
+    parts: integer("parts").notNull(),
+    bytes: integer("bytes").notNull(),
+    version: text("version").notNull(),
+    since: seconds("since").notNull(),
+    createdAt: seconds("created_at").notNull(),
+  },
+  (t) => [index("copies_user_created").on(t.userId, t.createdAt)],
+);
+
+export const keptPacks = pgTable(
+  "kept_packs",
+  {
+    pack: text("pack").primaryKey(),
+    si: integer("si").notNull(),
+    bytes: bigint("bytes", { mode: "number" }).notNull(),
+  },
+  (t) => [index("kept_packs_si").on(t.si)],
+);
+
+export const copyPacks = pgTable(
+  "copy_packs",
+  {
+    copyId: text("copy_id")
+      .notNull()
+      .references(() => copies.id, { onDelete: "cascade" }),
+    part: smallint("part").notNull(),
+    pack: text("pack")
+      .notNull()
+      .references(() => keptPacks.pack),
+  },
+  (t) => [primaryKey({ columns: [t.copyId, t.part] }), index("copy_packs_pack").on(t.pack)],
+);
+
+export const copyRepositories = pgTable(
+  "copy_repositories",
+  {
+    copyId: text("copy_id")
+      .notNull()
+      .references(() => copies.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    githubId: bigint("github_id", { mode: "number" }),
+    checkedAt: seconds("checked_at"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.copyId, t.name] }),
+    index("copy_repositories_name").on(t.name),
+    index("copy_repositories_github_id").on(t.githubId),
+    index("copy_repositories_checked").on(t.checkedAt),
+  ],
+);
+
+export const closings = pgTable("closings", {
+  key: text("key").primaryKey(),
+  at: seconds("at").notNull(),
+});
 
 export const lentTokens = pgTable("lent_tokens", {
   repoId: text("repo_id")

@@ -135,6 +135,75 @@ test("a shared Proof of Work opens for someone signed out, its files too", async
   expect(await md.text()).toContain("Change 3");
 });
 
+test("a shared Report opens for someone signed out until its repository turns private or its maker deletes it", async ({
+  browser,
+  page,
+  request,
+}) => {
+  const dana = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
+  await signInAs(dana, "dana");
+  const hers = await dana.newPage();
+  await hers.goto("/gh/acme/ownership");
+  await hers.getByRole("button", { name: "Copy link" }).first().click();
+  await expect(
+    hers.getByRole("region", { name: "Notifications" }).getByText("Link copied."),
+  ).toBeVisible();
+  const link = await hers.evaluate(() => navigator.clipboard.readText());
+  expect(link).toMatch(/\/gh\/acme\/ownership\/copy\/[A-Za-z0-9_-]{22}(\?.*)?$/);
+  const id = /copy\/([A-Za-z0-9_-]{22})/.exec(link)?.[1] ?? "";
+
+  const opened = await page.goto(link);
+  expect(opened?.status()).toBe(200);
+  expect(opened?.headers()["cache-control"]).toBe("private, no-store");
+  expect(opened?.headers()["x-robots-tag"]).toBe("noindex");
+  await expect(page).toHaveURL(link);
+  await expect(page.getByText(/^Made .* UTC$/).first()).toBeVisible();
+
+  const people = `/api/copies/${id}/0/answer?path=/api/people&window=all`;
+  const kept = await request.get(people);
+  expect(kept.status()).toBe(200);
+  expect(((await kept.json()) as { people: unknown[] }).people.length).toBeGreaterThan(0);
+  expect((await request.get(`/api/copies/${id}/0/commits`)).status()).toBe(200);
+  expect((await request.get(`/api/copies/${id}/0/git?name=tree`)).status()).toBe(200);
+  expect((await request.get("/api/reports/acme/ownership/commits")).status()).toBe(401);
+
+  await sql("UPDATE repositories SET private = true WHERE id = 'acme/ownership'");
+  try {
+    expect((await request.get(people)).status()).toBe(404);
+    await page.goto(link);
+    await expect(page.getByRole("heading", { name: "This link opens nothing" })).toBeVisible();
+  } finally {
+    await sql("UPDATE repositories SET private = false WHERE id = 'acme/ownership'");
+  }
+
+  await hers.goto("/me");
+  await hers.getByRole("button", { name: "Delete the link to acme/ownership" }).click();
+  await expect(hers.getByText("You have shared nothing with a link.")).toBeVisible();
+  await dana.close();
+  expect((await request.get(people)).status()).toBe(404);
+  await page.goto(link);
+  await expect(page.getByRole("heading", { name: "This link opens nothing" })).toBeVisible();
+});
+
+test("pressing something that needs an account asks to sign in on the spot, and GitHub sends them on to it", async ({
+  page,
+}) => {
+  await page.goto("/privacy");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("link", { name: "Settings" }).first().click();
+  const asks = page.getByRole("dialog", { name: "Sign in with GitHub to go on" });
+  await expect(asks).toBeVisible();
+  await expect(page).toHaveURL(`${site}/privacy`);
+  await asks.getByRole("button", { name: "Not now" }).click();
+  await expect(asks).toHaveCount(0);
+  await page.getByRole("link", { name: "Settings" }).first().click();
+  await page.route("https://github.com/**", (route) => route.fulfill({ body: "GitHub" }));
+  const started = page.waitForRequest("**/api/auth/sign-in/social");
+  await asks.getByRole("button", { name: "Sign in with GitHub" }).click();
+  expect((await started).postDataJSON()).toMatchObject({ provider: "github", callbackURL: "/me" });
+  await expect(page).toHaveURL(/^https:\/\/github\.com\/login\/oauth\/authorize\?/);
+});
+
 test("the sign-in page has no serious accessibility problems", async ({ page }) => {
   await page.goto("/sign-in?next=%2Fu%2Falice");
   await page.waitForLoadState("networkidle");

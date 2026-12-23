@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { ringAt, ringLayout, ringsOfYears, RING_DAYS, type RingYear } from "./rings";
+import { ringAt, ringLayout, ringsOfYears, RING_DAYS, type RingYear } from "./rings-geometry";
 
 const year = (at: number, per: number): RingYear => ({
   year: at,

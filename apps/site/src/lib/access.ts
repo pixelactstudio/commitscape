@@ -2,29 +2,41 @@ export const SIGN_IN = "/sign-in";
 
 export const HOME = "/dashboard";
 
-const OPEN_PAGES = [
-  /^\/sign-in\/?$/,
-  /^\/privacy\/?$/,
-  /^\/s\/[^/]+\/?$/,
-  /^\/u\/[^/]+\/work\/[^/]+\/?$/,
-];
+const COPY_PAGE =
+  /^\/(?:gh\/[^/]+\/[^/]+|u\/[^/]+|vs\/[^/]+\/[^/]+|org\/[^/]+|compare)\/copy\/[A-Za-z0-9_-]{22}\/?$/;
 
-/** Whether a page opens without signing in: signing in itself, what we keep, a Shared Report and a shared Proof of Work. */
+const LINK_PAGES = [/^\/s\/[^/]+\/?$/, /^\/u\/[^/]+\/work\/[^/]+\/?$/, COPY_PAGE];
+
+const OPEN_PAGES = [/^\/sign-in\/?$/, /^\/privacy\/?$/, ...LINK_PAGES];
+
+/** Whether a page is one a link opens for whoever has it: a Copy, a Shared Report or a shared Proof of Work. No search engine lists it, nothing keeps it, and no visit to it is recorded. */
+export function isLinkPage(path: string): boolean {
+  return LINK_PAGES.some((p) => p.test(path));
+}
+
+/** Whether a page opens without signing in: signing in itself, what we keep, and the pages a link opens. */
 export function isOpenPage(path: string): boolean {
   return OPEN_PAGES.some((p) => p.test(path));
 }
 
+const ELSEWHERE = "https://site.invalid";
+
+function pathIn(next: string): string | null {
+  for (const c of next) if (c < " " || c === "\u007f" || c === "\\") return null;
+  try {
+    const url = new URL(next, ELSEWHERE);
+    return url.origin === ELSEWHERE && !url.pathname.startsWith("//") ? url.pathname : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Where to send someone once they have signed in: a page of this Site they asked for, else the dashboard; never another site, never the sign-in page again. */
 export function returnTo(next: unknown): string {
+  if (typeof next !== "string" || !next.startsWith("/") || next.startsWith("//")) return HOME;
+  const path = pathIn(next);
   if (
-    typeof next !== "string" ||
-    !next.startsWith("/") ||
-    next.startsWith("//") ||
-    next.includes("\\")
-  )
-    return HOME;
-  const path = next.split(/[?#]/)[0] ?? "";
-  if (
+    path === null ||
     path === "/" ||
     path === SIGN_IN ||
     path.startsWith(`${SIGN_IN}/`) ||

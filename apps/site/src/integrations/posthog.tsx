@@ -1,3 +1,4 @@
+import { isLinkPage } from "#/lib/access";
 import { PostHogProvider } from "@posthog/react";
 import posthog from "posthog-js";
 import {
@@ -10,14 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { useRouterState } from "@tanstack/react-router";
-import {
-  applyLevel,
-  recording,
-  startAnalytics,
-  track,
-  UNRECORDED,
-  type Person,
-} from "#/lib/analytics";
+import { applyLevel, recording, startAnalytics, track, type Person } from "#/lib/analytics";
 import {
   consentCookie,
   levelOf,
@@ -70,7 +64,7 @@ export function Analytics({
   }, [region, level, person]);
   useEffect(() => {
     if (!recording(level)) return;
-    if (UNRECORDED.test(path)) posthog.stopSessionRecording();
+    if (isLinkPage(path)) posthog.stopSessionRecording();
     else if (!posthog.sessionRecordingStarted()) posthog.startSessionRecording();
   }, [path, level]);
   const choose = useCallback(
