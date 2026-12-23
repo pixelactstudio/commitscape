@@ -53,6 +53,12 @@ test("every package is one block and the needy stand taller with their names", (
   expect(named).toContain("fetchline");
 });
 
+test("a single package still spreads the steps across the width", () => {
+  const x = terraceLayout(pack("latest", 1), { width: 1200 }).steps.map((s) => s.x);
+  expect(Math.abs(x[4]! - x[3]! - (x[3]! - x[2]!))).toBeLessThanOrEqual(1);
+  expect(x[4]!).toBeGreaterThan(850);
+});
+
 test("the steps go down and the drawing stays inside the width", () => {
   const layout = terraceLayout(atlas, { width: 1200 });
   const y = layout.steps.map((s) => s.y);
