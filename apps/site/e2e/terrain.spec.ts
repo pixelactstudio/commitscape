@@ -27,14 +27,24 @@ test.use({
   },
 });
 
+const packOf = async (id: string): Promise<string> =>
+  String(
+    (
+      await sql(
+        "SELECT s.pack FROM repositories r JOIN stored_indexes s ON s.id = r.index_id WHERE r.id = $1",
+        [id],
+      )
+    )[0]?.pack ?? "",
+  );
+
 async function built(id: string): Promise<void> {
   await expect
-    .poll(
-      async () =>
-        (await sql("SELECT report_at FROM repositories WHERE id = $1", [id]))[0]?.report_at ?? null,
-      { timeout: 10 * 60_000, intervals: [5_000], message: `${id} is not built after 10 minutes` },
-    )
-    .not.toBeNull();
+    .poll(() => packOf(id), {
+      timeout: 10 * 60_000,
+      intervals: [5_000],
+      message: `${id} has not read its whole history after 10 minutes`,
+    })
+    .toMatch(/-lines\.pack$/);
 }
 
 async function settled(page: Page): Promise<void> {
@@ -351,3 +361,41 @@ for (const repo of REPOS) {
     }
   });
 }
+
+test("Terrain waits while the first Build reads the whole history, then draws itself", async ({
+  page,
+}) => {
+  test.setTimeout(15 * 60_000);
+  mkdirSync(shots, { recursive: true });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await sql("DELETE FROM rate_limits WHERE key LIKE 'build:%' OR key LIKE 'org:%'");
+  await page.goto("/gh/acme/slow");
+  await expect
+    .poll(() => packOf("acme/slow"), {
+      timeout: 10 * 60_000,
+      intervals: [1_000],
+      message: "acme/slow has no quick Report after 10 minutes",
+    })
+    .toMatch(/-quick\.pack$/);
+  await page.goto("/gh/acme/slow?screen=universe");
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "Terrain is drawn once the whole history is read." }),
+  ).toBeVisible({ timeout: 30_000 });
+  expect(await packOf("acme/slow")).toMatch(/-quick\.pack$/);
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+  await expect(page.getByText("could not be drawn")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await page.screenshot({ path: join(shots, "slow-waiting.png"), timeout: 60_000 });
+  await page.evaluate(() => {
+    (window as Window & { stayed?: boolean }).stayed = true;
+  });
+  await expect(page.locator("[data-terrain]")).toBeVisible({ timeout: 5 * 60_000 });
+  expect(await page.evaluate(() => (window as Window & { stayed?: boolean }).stayed)).toBe(true);
+  expect(await packOf("acme/slow")).toMatch(/-lines\.pack$/);
+  await settled(page);
+  await shoot(page, "slow-drawn");
+  expect(errors).toEqual([]);
+});

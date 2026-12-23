@@ -3,14 +3,22 @@ import type { Ground } from "./engine";
 import type { Answers, Ask, Questions, Told } from "./protocol";
 import type { TerrainSource } from "./source";
 
+class StillReading extends Error {}
+
 async function bytesOf(url: string): Promise<ArrayBuffer> {
   const answer = await fetch(url);
   if (!answer.ok) {
-    const said = (await answer.json().catch(() => null)) as { error?: string } | null;
-    throw new Error(said?.error ?? `The history could not be read (${answer.status}).`);
+    const said = (await answer.json().catch(() => null)) as {
+      error?: string;
+      reason?: string;
+    } | null;
+    const message = said?.error ?? `The history could not be read (${answer.status}).`;
+    throw said?.reason === "reading" ? new StillReading(message) : new Error(message);
   }
   return answer.arrayBuffer();
 }
+
+type Heard = Exclude<Told, { type: "answer" }> | { type: "waiting"; message: string };
 
 /** The worker that knows the repository's history, asked one question at a time. */
 export class TerrainClient implements TerrainSource {
@@ -19,7 +27,7 @@ export class TerrainClient implements TerrainSource {
   private readonly waiting = new Map<number, (value: unknown) => void>();
   private next = 1;
 
-  constructor(url: string, aspect: number, tell: (m: Exclude<Told, { type: "answer" }>) => void) {
+  constructor(url: string, aspect: number, tell: (m: Heard) => void) {
     this.worker = new Worker(new URL("./terrain.worker.ts", import.meta.url), { type: "module" });
     this.worker.onmessage = (e: MessageEvent<Told>) => {
       const m = e.data;
@@ -41,10 +49,14 @@ export class TerrainClient implements TerrainSource {
         this.send({ type: "names", names: got }, got ? [got] : []);
       },
       (e: unknown) =>
-        tell({
-          type: "failed",
-          message: e instanceof Error ? e.message : "The history could not be read.",
-        }),
+        tell(
+          e instanceof StillReading
+            ? { type: "waiting", message: e.message }
+            : {
+                type: "failed",
+                message: e instanceof Error ? e.message : "The history could not be read.",
+              },
+        ),
     );
   }
 
@@ -68,10 +80,11 @@ export class TerrainClient implements TerrainSource {
 
 export type TerrainState =
   | { phase: "loading" }
+  | { phase: "waiting"; message: string }
   | { phase: "failed"; message: string }
   | { phase: "ready"; source: TerrainSource; named: boolean };
 
-/** Opens a repository's history in a worker and follows it from loading to ready, or to what went wrong. The land is laid out once for the shape the stage has when it opens. */
+/** Opens a repository's history in a worker and follows it from loading to ready, to waiting while the Report has not read the whole history, or to what went wrong. The land is laid out once for the shape the stage has when it opens. */
 export function useTerrain(url: string, aspect: number, attempt = 0): TerrainState {
   const key = `${url} ${attempt}`;
   const shape = useRef(aspect);
@@ -83,6 +96,7 @@ export function useTerrain(url: string, aspect: number, attempt = 0): TerrainSta
     try {
       client = new TerrainClient(url, shape.current, (m) => {
         if (m.type === "failed") put({ phase: "failed", message: m.message });
+        else if (m.type === "waiting") put({ phase: "waiting", message: m.message });
         else if (m.type === "ready" && client)
           put({ phase: "ready", source: client, named: false });
         else if (m.type === "named" && live)

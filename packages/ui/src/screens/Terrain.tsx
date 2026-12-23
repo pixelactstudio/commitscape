@@ -33,12 +33,11 @@ export function rangeOf(
     : { from: origin - 1, to: anchor };
 }
 
-/** The Terrain while its history loads: the page in its final shape, the land not yet drawn. */
-export function TerrainSkeleton() {
+function Kept({ note }: { note?: string }) {
   return (
     <div
       aria-busy="true"
-      aria-label={`${TERRAIN} is loading`}
+      aria-label={note ?? `${TERRAIN} is loading`}
       className="flex min-h-[560px] w-full"
       style={{ height: "calc(100dvh - 4.375rem)" }}
     >
@@ -48,8 +47,13 @@ export function TerrainSkeleton() {
             <span className="h-6.5 w-80 rounded-sm bg-surface-sunken" />
             <span className="h-5 w-[26rem] max-w-[70vw] rounded-sm bg-surface-sunken" />
           </div>
-          <div className="absolute inset-x-6 top-24 bottom-4 grid place-items-center">
+          <div className="absolute inset-x-6 top-24 bottom-4 flex flex-col items-center justify-center gap-4">
             <NotReadYet shape="land" className="w-full max-w-[40rem]" />
+            {note && (
+              <p role="status" className="type-body-14 text-center text-secondary">
+                {note}
+              </p>
+            )}
           </div>
         </div>
         <div className="flex h-10 items-center border-t border-line-subtle px-6">
@@ -61,6 +65,11 @@ export function TerrainSkeleton() {
       </div>
     </div>
   );
+}
+
+/** The Terrain while its history loads: the page in its final shape, the land not yet drawn. */
+export function TerrainSkeleton() {
+  return <Kept />;
 }
 
 /** Every file the repository ever had as land: an island a folder, a column a file, its height its lines, its colour what is chosen above. Address id `universe`. */
@@ -96,6 +105,7 @@ function Loaded({ url, ...props }: ScreenProps & { url: string }) {
   const [attempt, setAttempt] = useState(0);
   const state = useTerrain(url, aspectNow(), attempt);
   if (state.phase === "loading") return <TerrainSkeleton />;
+  if (state.phase === "waiting") return <Kept note={state.message} />;
   if (state.phase === "failed")
     return (
       <Notice
