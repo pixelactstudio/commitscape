@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import {
+  pullOf,
   releasePage,
   TOP_MAX,
   type CommitPage,
@@ -92,11 +93,12 @@ async function warmCommit(
   ]);
   const full = detail?.data?.sha ?? list?.rows[0]?.sha;
   if (!full) return;
-  const pull = detail?.data?.pull?.number;
+  const subject = detail?.data?.subject ?? list?.rows[0]?.subject;
+  const pull = detail?.data?.pull?.number ?? (subject ? pullOf(subject) : null);
   await Promise.all([
     client.prefetchQuery(dataQuery(source, "/api/commit/facts", { sha: full })),
     git?.patch ? client.prefetchQuery(commitPatchOptions(git, full)) : null,
-    git && pull !== undefined ? client.prefetchQuery(commitPullOptions(git, pull)) : null,
+    git && pull !== null ? client.prefetchQuery(commitPullOptions(git, pull)) : null,
   ]);
 }
 
@@ -120,8 +122,10 @@ export async function warmCommits(
     releases,
     client.prefetchQuery(dataQuery(source, "/api/outline", {})),
     client.prefetchQuery(dataQuery(source, "/api/days", { window: "all" })),
-    client.prefetchQuery(windowCountOptions(source, window, source.meta)),
+    windowQueryOf(window, source.meta)
+      ? client.prefetchQuery(windowCountOptions(source, window, source.meta))
+      : null,
   ]);
-  const picked = route.peek ?? list?.pages[0]?.rows[0]?.sha;
+  const picked = route.peek === "none" ? null : (route.peek ?? list?.pages[0]?.rows[0]?.sha);
   if (picked) await warmCommit(client, source, git, picked);
 }
