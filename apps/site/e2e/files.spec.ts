@@ -120,6 +120,10 @@ test("the words of a code file are coloured, in light and dark", async ({ page }
       { timeout: 90_000 },
     )
     .not.toBeNull();
+  const failed: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error" && /hydrat/i.test(m.text())) failed.push(m.text());
+  });
   await page.goto("/gh/acme/crafted?code=src%2Fapp.ts");
   const code = page.getByRole("region", { name: "app.ts, its text" });
   const keyword = code.locator(".syn-keyword").first();
@@ -130,4 +134,5 @@ test("the words of a code file are coloured, in light and dark", async ({ page }
   expect(await colourOf(code.locator(".syn-string").first())).not.toBe(light);
   await page.emulateMedia({ colorScheme: "dark" });
   await expect.poll(() => colourOf(keyword)).not.toBe(light);
+  expect(failed).toEqual([]);
 });
