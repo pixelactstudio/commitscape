@@ -247,6 +247,12 @@ export type Achievement = {
 const YEAR = 365.25 * 86_400;
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : null);
 
+function streakReached(calendar: TraitInput["calendar"], days: number): string | null {
+  let run = 0;
+  const at = calendar.days.findIndex((n) => (run = n > 0 ? run + 1 : 0) >= days);
+  return at < 0 ? null : new Date((calendar.firstDay + at) * 86_400_000).toISOString().slice(0, 10);
+}
+
 /** Every Achievement, earned or not, with its rule, when it was reached when that is known, and what reached it. */
 export function achievementsOf(input: TraitInput): Achievement[] {
   const merged = input.prs
@@ -314,7 +320,7 @@ export function achievementsOf(input: TraitInput): Achievement[] {
       title: "A 30-day streak",
       rule: "30 days or more in a row with a contribution.",
       earned: t.longestStreak >= 30,
-      at: null,
+      at: streakReached(input.calendar, 30),
       detail: null,
     },
     {
@@ -322,7 +328,7 @@ export function achievementsOf(input: TraitInput): Achievement[] {
       title: "A 100-day streak",
       rule: "100 days or more in a row with a contribution.",
       earned: t.longestStreak >= 100,
-      at: null,
+      at: streakReached(input.calendar, 100),
       detail: null,
     },
     {

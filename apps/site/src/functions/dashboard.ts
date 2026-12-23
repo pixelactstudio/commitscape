@@ -3,14 +3,28 @@ import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { auth, githubTokenOf } from "#/server/auth";
 import { db } from "#/server/context";
-import { allowanceOf, dashboardOf, pinRepository } from "#/server/dashboard";
-import { engineOf } from "#/server/engine";
-import { needsOf } from "#/server/needs";
-import { lookup, reportEntry } from "#/server/repos";
+import {
+  allowanceOf,
+  chooseRepositories,
+  dashboardOf,
+  pinRepository,
+  repositoriesOf,
+} from "#/server/dashboard";
+import {
+  followedOf,
+  latelyIn,
+  markNeed,
+  myRepositories,
+  personNeeds,
+  visitOf,
+} from "#/server/home";
+import { lookup } from "#/server/repos";
 import { env } from "#/server/env";
 import { reasonOf, sameOrigin, SiteError } from "#/server/http";
 import { loginOf } from "#/server/logins";
+import { feedQueryOf } from "#/server/api-tokens";
 import { mine } from "#/server/me";
+import { MONDAY_FEED, mondayOf } from "#/server/monday";
 import { choosePrivate, privateReposOf } from "#/server/private-work";
 import { deps, profileDeps, viewerOf } from "#/server/viewer";
 
@@ -104,7 +118,7 @@ export const setPrivateWork = createServerFn({ method: "POST" })
     z.object({ repo: z.string().min(3).max(140), show: z.enum(["hidden", "counts", "named"]) }),
   )
   .handler(async ({ data }) => {
-    const who = await signedIn();
+    const who = await changing();
     if (!who.login) throw new SiteError(400, "GitHub has not told us your username yet.");
     const own = await privateReposOf(db(), who.login);
     if (!own.some((r) => r.repo.toLowerCase() === data.repo.toLowerCase()))
@@ -113,31 +127,107 @@ export const setPrivateWork = createServerFn({ method: "POST" })
     return privateReposOf(db(), who.login);
   });
 
-/** What waits on the signed-in person across their repositories, most pressing first: review requests and reviews on their pull requests from GitHub, vulnerable dependencies where they are a Maintainer, and Hotspots they work in whose main owner is Gone. */
+/** What waits on the signed-in person in the repositories Home follows, most pressing first and without what they marked done: review requests and their own pull requests from GitHub, vulnerable dependencies where they are a Maintainer, and Hotspots they work in whose main owner is Gone. */
 export const getNeeds = createServerFn({ method: "GET" }).handler(async () => {
   const who = await signedIn();
-  if (!who.login) return { items: [], github: "not_asked" as const, repos: [], failed: [] };
-  const login = who.login;
-  const request = getRequest();
-  const viewer = viewerOf(request);
-  const d = deps();
-  const listed = who.token
-    ? await mine(profileDeps(), who.userId, who.user, who.token, env.GITHUB_APP_SLUG).catch(
-        () => null,
-      )
-    : null;
-  const connected = listed
-    ? (await dashboardOf(profileDeps(), listed, null)).repositories
-        .filter((r) => r.builtAt !== null)
-        .map((r) => `${r.owner}/${r.name}`)
-    : [];
-  const worked = (
-    await engineOf(d, { ...viewer, login: async () => login }, login).catch(() => ({ repos: [] }))
-  ).repos.map((r) => `${r.owner}/${r.name}`);
-  const gh = who.token ? { api: d.github.api, token: who.token, fetcher: d.github.fetcher } : null;
-  return needsOf(
-    { gh, read: (owner, name, key) => reportEntry(d, viewer, owner, name, key, false) },
-    login,
-    [...connected, ...worked],
+  const { login, userId } = who;
+  if (!login)
+    return {
+      items: [],
+      done: 0,
+      github: "not_asked" as const,
+      checkedAt: null,
+      repos: [],
+      failed: [],
+    };
+  const { listed } = await installedOf(who);
+  return personNeeds(
+    deps(),
+    viewerOf(getRequest()),
+    { userId, login, token: who.token },
+    await repositoriesOf(db(), listed, userId),
   );
+});
+
+async function changing() {
+  if (!sameOrigin(getRequest(), env.BETTER_AUTH_URL))
+    throw new SiteError(403, "Not from this Site.");
+  return signedIn();
+}
+
+/** Marks something that waits on the signed-in person as done, or takes the mark back; it returns when it asks again. */
+export const setNeedDone = createServerFn({ method: "POST" })
+  .validator(z.object({ key: z.string().min(3).max(600), done: z.boolean() }))
+  .handler(async ({ data }) => {
+    const who = await changing();
+    await markNeed(db(), who.userId, data.key, data.done);
+    return data;
+  });
+
+/** What happened in the repositories Home follows since the signed-in person was last here. */
+export const getLately = createServerFn({ method: "GET" }).handler(async () => {
+  const who = await signedIn();
+  const { listed } = await installedOf(who);
+  const [repos, visit] = await Promise.all([
+    repositoriesOf(db(), listed, who.userId),
+    visitOf(db(), who.userId),
+  ]);
+  return latelyIn(db(), [...followedOf(repos).ids], who.login, visit);
+});
+
+/** Every repository the signed-in person can open, with a year of its days and of theirs, its last week and whether Home follows it. */
+export const getMyRepositories = createServerFn({ method: "GET" }).handler(async () => {
+  const who = await signedIn();
+  const { listed } = await installedOf(who);
+  return myRepositories(db(), listed, who.userId);
+});
+
+/** Chooses which of the signed-in person's repositories Home follows, and which are left out of their lists; only repositories they can open. */
+export const chooseMyRepositories = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      repositories: z
+        .array(
+          z.object({
+            id: z.string().min(3).max(201),
+            followed: z.boolean().optional(),
+            left: z.boolean().optional(),
+          }),
+        )
+        .min(1)
+        .max(500),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const who = await changing();
+    const { listed } = await installedOf(who);
+    const theirs = new Set(
+      (await repositoriesOf(db(), listed, who.userId)).flatMap((r) =>
+        r.gone && r.builtAt === null ? [] : [r.id],
+      ),
+    );
+    const asked = data.repositories.map((r) => ({ ...r, id: r.id.toLowerCase() }));
+    if (asked.some((r) => !theirs.has(r.id)))
+      throw new SiteError(404, "There is no repository by that name you can open.");
+    await chooseRepositories(db(), who.userId, asked, listed);
+    return { chosen: asked.length };
+  });
+
+/** The Monday mail as a page: what waits on the signed-in person as last read, and the last whole week in the repositories they pinned. */
+export const getMonday = createServerFn({ method: "GET" }).handler(async () => {
+  const who = await signedIn();
+  if (!who.login) return null;
+  const { listed } = await installedOf(who);
+  return mondayOf(
+    db(),
+    { userId: who.userId, login: who.login },
+    await repositoriesOf(db(), listed, who.userId),
+  );
+});
+
+/** The address of the signed-in person's own feed of their Mondays; its key opens nothing else, and revoking their "RSS feeds" token stops it. */
+export const makeMondayFeed = createServerFn({ method: "POST" }).handler(async () => {
+  const who = await changing();
+  const query = await feedQueryOf(db(), who.userId, MONDAY_FEED.owner, MONDAY_FEED.name);
+  return `${env.BETTER_AUTH_URL.replace(/\/$/, "")}/api/feeds/${MONDAY_FEED.owner}/${MONDAY_FEED.name}?${query}`;
 });

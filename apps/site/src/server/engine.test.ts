@@ -95,6 +95,10 @@ describe("the engine's numbers on a Profile", () => {
         status: "counted",
         lines: 75,
         added: 120,
+        years: [
+          [2023, 30],
+          [2025, 45],
+        ],
         askedAt: now(),
         countedAt: now(),
       },
@@ -109,10 +113,26 @@ describe("the engine's numbers on a Profile", () => {
     ]);
     const alice = await engineOf(deps, anyone, "alice");
     expect(alice).toMatchObject({ surviving: 75, added: 120, counting: 0 });
-    expect(alice.repos[0]?.surviving).toEqual({ status: "counted", lines: 75, added: 120 });
+    const years = [
+      [2023, 30],
+      [2025, 45],
+    ];
+    expect(alice.years).toEqual(years);
+    expect(alice.repos[0]?.surviving).toEqual({
+      status: "counted",
+      lines: 75,
+      added: 120,
+      years,
+    });
     const bob = await engineOf(deps, anyone, "bob");
     expect(bob).toMatchObject({ surviving: null, counting: 0 });
-    expect(bob.repos[0]?.surviving).toEqual({ status: "over_budget", lines: null, added: null });
+    expect(bob.years).toBeNull();
+    expect(bob.repos[0]?.surviving).toEqual({
+      status: "over_budget",
+      lines: null,
+      added: null,
+      years: null,
+    });
   });
 
   test("a count asked for half an hour ago and never answered is asked again", async () => {
@@ -227,6 +247,26 @@ describe("mergeRepo", () => {
       row({ surviving: { status: "counted", lines: 4, added: 9 } }),
       row({ surviving: { status: "counting", lines: null, added: null } }),
     ]);
-    expect(merged.surviving).toEqual({ status: "counting", lines: null, added: null });
+    expect(merged.surviving).toEqual({
+      status: "counting",
+      lines: null,
+      added: null,
+      years: null,
+    });
+  });
+
+  test("adds the years up, and leaves them out when one identity's are not known", () => {
+    const counted = (lines: number, years: [number, number][] | null) =>
+      row({ surviving: { status: "counted", lines, added: lines, years } });
+    const known = counted(7, [
+      [2022, 3],
+      [2024, 4],
+    ]);
+    const nothing = counted(0, null);
+    expect(mergeRepo([known, counted(5, [[2024, 5]]), nothing]).surviving.years).toEqual([
+      [2022, 3],
+      [2024, 9],
+    ]);
+    expect(mergeRepo([known, counted(5, null)]).surviving.years).toBeNull();
   });
 });

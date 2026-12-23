@@ -21,7 +21,7 @@ import {
 } from "@commitscape/server";
 import { packOf } from "./answers";
 import { askCounts, wantsCount } from "./engine";
-import { hiddenAmong } from "./people";
+import { unlistedAmong } from "./people";
 import { SiteError } from "./http";
 import { allow } from "./limits";
 import { BUILD_LIMIT, canSee, lastBuild, rowOf, type Deps, type Row, type Viewer } from "./repos";
@@ -216,7 +216,7 @@ export async function standingsOf(
         r.prsMerged ??= 0;
         r.reviews ??= 0;
       }
-  const hidden = await hiddenAmong(
+  const hidden = await unlistedAmong(
     deps,
     [...rows.values()].flatMap((r) => (r.login ? [r.login] : [])),
   );

@@ -363,6 +363,15 @@ function needView(n: Need): {
         href: n.url,
         action: "Open",
       };
+    case "checks":
+      return {
+        icon: MessageSquareWarning,
+        kind: "Checks failed",
+        title: n.title,
+        meta: `#${n.number} in ${repoName(n.repo)}, ${ago(n.at)}`,
+        href: n.url,
+        action: "Open",
+      };
     case "approved":
       return {
         icon: ThumbsUp,

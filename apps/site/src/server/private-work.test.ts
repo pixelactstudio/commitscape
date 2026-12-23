@@ -2,7 +2,13 @@ import { describe, expect, test } from "vite-plus/test";
 import type { Profile, ProfileRepo } from "@commitscape/data";
 import { now, schema } from "@commitscape/server";
 import { testDb } from "#/test/deps";
-import { choosePrivate, privateReposOf, withPrivateWork } from "./private-work";
+import { saveChoices } from "./people";
+import {
+  choosePrivate,
+  forgetPrivateChoices,
+  privateReposOf,
+  withPrivateWork,
+} from "./private-work";
 
 const repo = (name: string, priv: boolean, commits: number, prsMerged = 0): ProfileRepo => ({
   owner: "ada",
@@ -109,7 +115,13 @@ describe("private work", () => {
     expect(JSON.stringify(counted)).not.toContain("quiet");
     expect(counted.totals.commits).toBe(5);
     await choosePrivate(db, "ada", "ada/secret", "named");
-    const named = await withPrivateWork(db, profile("public", [repo("open", false, 5)]));
+    const asked: string[] = [];
+    const named = await withPrivateWork(
+      db,
+      profile("public", [repo("open", false, 5)]),
+      async (owner, name) => asked.push(`${owner}/${name}`) > 0,
+    );
+    expect(asked).toEqual(["ada/secret"]);
     expect(named.privateWork).toEqual({
       repositories: 2,
       named: 1,
@@ -124,5 +136,24 @@ describe("private work", () => {
     await choosePrivate(db, "ada", "ada/secret", "hidden");
     await choosePrivate(db, "ada", "ada/quiet", "hidden");
     expect((await withPrivateWork(db, profile("public", []))).privateWork).toBeUndefined();
+  });
+
+  test("a repository its person names is only counted for a reader who cannot open it, and one choice holds for all", async () => {
+    const db = await seeded();
+    await db.insert(schema.user).values({ id: "u1", name: "Ada", email: "ada@example.com" });
+    await choosePrivate(db, "ada", "ada/quiet", "hidden");
+    await saveChoices({ db }, "u1", "Ada", { privateShow: "named" });
+    expect((await privateReposOf(db, "ada")).map((r) => [r.repo, r.show])).toEqual([
+      ["ada/secret", "named"],
+      ["ada/quiet", "hidden"],
+    ]);
+    const pub = profile("public", [repo("open", false, 5)]);
+    for (const sees of [undefined, async () => false, async () => Promise.reject(new Error("x"))]) {
+      const shown = await withPrivateWork(db, pub, sees);
+      expect(shown.privateWork).toMatchObject({ repositories: 1, named: 0, commits: 40 });
+      expect(JSON.stringify(shown)).not.toContain("secret");
+    }
+    await forgetPrivateChoices(db, "Ada");
+    expect((await privateReposOf(db, "ada")).map((r) => r.show)).toEqual(["named", "named"]);
   });
 });
