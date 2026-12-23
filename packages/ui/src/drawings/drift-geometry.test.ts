@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { driftLayout, type DriftBranch, type DriftState } from "./drift";
+import { driftLayout, type DriftBranch, type DriftState } from "./drift-geometry";
 
 const branch = (name: string, ahead: number, days: number, state: DriftState): DriftBranch => ({
   name,

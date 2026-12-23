@@ -1,6 +1,6 @@
-import type { DriftBranch } from "../../src/drawings/drift";
+import type { DriftBranch } from "../../src/drawings/drift-geometry";
 import type { LandFile } from "../../src/drawings/land";
-import type { TerracePackage } from "../../src/drawings/terraces";
+import type { TerracePackage } from "../../src/drawings/terraces-geometry";
 import type { YearRepo } from "../../src/drawings/year-islands";
 import { FILES } from "./files";
 import { PEOPLE, TOTAL, FOLDERS } from "./history";
