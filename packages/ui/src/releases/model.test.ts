@@ -62,7 +62,7 @@ test("the year's title counts releases as Vitals and Compare do, and calls tags 
   expect(yearTitle(3, 3)).toBe("Three releases in 12 months");
   expect(yearTitle(5, 1)).toBe("One release in 12 months, in five tags");
   expect(yearTitle(0, 0)).toBe("No release in 12 months");
-  expect(yearTitle(12, null)).toBe("12 tags in 12 months");
+  expect(yearTitle(12, null)).toBe("Twelve tags in 12 months");
   expect(yearTitle(1, null)).toBe("One tag in 12 months");
 });
 
