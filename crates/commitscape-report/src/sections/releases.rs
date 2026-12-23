@@ -1156,9 +1156,9 @@ impl<'i, 'a> Releasing<'i, 'a> {
             e.0 += 1;
             if t.stable() {
                 e.1 += 1;
-                if e.2.is_none_or(|n| {
-                    by_day_and_version((t.name, t.time), (n.name, n.time)).is_gt()
-                }) {
+                if e.2
+                    .is_none_or(|n| by_day_and_version((t.name, t.time), (n.name, n.time)).is_gt())
+                {
                     e.2 = Some(t);
                 }
             }

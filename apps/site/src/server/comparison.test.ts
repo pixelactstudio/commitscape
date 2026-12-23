@@ -171,7 +171,9 @@ test("one answer holds every number, word and drawing of each repository, and no
 
 test("the Report names the language where GitHub was not asked, and files are no lines", async () => {
   const { deps } = await setUp();
-  await deps.db.update(repositories).set({ facts: JSON.stringify({ fullName: "acme/rocket", languages: [] }) });
+  await deps.db
+    .update(repositories)
+    .set({ facts: JSON.stringify({ fullName: "acme/rocket", languages: [] }) });
   const ages = answers["/api/ages"];
   answers["/api/ages"] = { by: "files", years: [2019], lines: [300] };
   const { sides } = await comparisonOf(
