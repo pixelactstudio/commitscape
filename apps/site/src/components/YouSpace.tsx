@@ -47,7 +47,6 @@ export function YouSpace({
   looking,
   phoneActions,
   crumb,
-  wide = false,
 }: {
   title: ReactNode;
   window?: ReactNode;
@@ -58,6 +57,7 @@ export function YouSpace({
   looking?: { login: string; name: string };
   phoneActions?: boolean;
   crumb?: { page: string; href: string };
+  /** Kept so the pages that pass it still compile: every page now fills the sheet. */
   wide?: boolean;
 }) {
   const { user } = useRouteContext({ from: "__root__" });
@@ -154,13 +154,7 @@ export function YouSpace({
           )
         }
       />
-      <div
-        className={
-          wide
-            ? "flex w-full flex-1 flex-col"
-            : "mx-auto flex w-full max-w-[1198px] flex-1 flex-col"
-        }
-      >
+      <div className="flex w-full min-w-0 flex-1 flex-col">
         {lost && <SignInAgain />}
         {children}
       </div>

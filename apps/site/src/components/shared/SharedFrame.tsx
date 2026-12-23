@@ -27,7 +27,7 @@ export function SharedFrame({
     <Frame nav={nav}>
       <PageBar title={title} actions={actions} />
       <Notice kind="private">{words}</Notice>
-      <div className="mx-auto flex w-full max-w-[1198px] flex-1 flex-col">{children}</div>
+      <div className="flex w-full min-w-0 flex-1 flex-col">{children}</div>
     </Frame>
   );
 }
