@@ -17,5 +17,7 @@ if (publicEnv.PUBLIC_SENTRY_DSN) {
       httpBodies: [],
       urlQueryParams: false,
     },
+  })?.on("createDsc", (dsc) => {
+    delete dsc.transaction;
   });
 }

@@ -29,20 +29,26 @@ export function distinctIdOf(who: Who, secret: string | undefined): string {
 
 const plain = <T>(report: T): T => plainReport(report, { host: null, routes: [] });
 
-export const PLAIN = {
+const PLAIN = {
   beforeSend: plain<Sentry.ErrorEvent>,
   beforeSendSpan: plain<Parameters<NonNullable<Sentry.NodeOptions["beforeSendSpan"]>>[0]>,
   beforeSendLog: plain<Parameters<NonNullable<Sentry.NodeOptions["beforeSendLog"]>>[0]>,
 };
 
+/** Starts Sentry so that nothing it sends holds the name of a repository: not in an error, a span or a line of the log, nor in the header that names the trace. */
+export function startSentry(options: Sentry.NodeOptions): void {
+  Sentry.init({ ...options, ...PLAIN })?.on("createDsc", (dsc) => {
+    delete dsc.transaction;
+  });
+}
+
 /** Starts Sentry (errors, traces, logs and metrics) and one PostHog client when their keys are set; without them every call does nothing. The Builder makes no person profiles: its events join the one the Site made for a person who allowed everything. */
 export function startTelemetry(cfg: TelemetryConfig): Telemetry {
   if (cfg.sentryDsn) {
-    Sentry.init({
+    startSentry({
       dsn: cfg.sentryDsn,
       environment: cfg.environment,
       tracesSampleRate: cfg.tracesSampleRate,
-      ...PLAIN,
       dataCollection: {
         userInfo: false,
         cookies: false,

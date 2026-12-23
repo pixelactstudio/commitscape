@@ -29,5 +29,7 @@ if (dsn) {
     },
     beforeSend: (event, hint) => (expected(hint.originalException) ? null : plain(event)),
     beforeSendSpan: plain,
+  })?.on("createDsc", (dsc) => {
+    delete dsc.transaction;
   });
 }
