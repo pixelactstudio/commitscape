@@ -46,7 +46,7 @@ function OrgPage() {
   return (
     <Section
       fallback={
-        <YouSpace title={owner} window={<YouWindow />}>
+        <YouSpace title={owner} organisation={owner} window={<YouWindow />}>
           <OrgSkeleton />
         </YouSpace>
       }
@@ -105,7 +105,7 @@ function Body({ owner }: { owner: string }) {
   });
   if (data.state === "sign_in" || data.state === "not_found") {
     return (
-      <YouSpace title={owner}>
+      <YouSpace title={owner} organisation={owner}>
         <SheetSection last>
           <Col>
             <SecHead title="Repositories" />
@@ -154,7 +154,7 @@ function Body({ owner }: { owner: string }) {
       </Button>
     );
   return (
-    <YouSpace title={owner} window={<YouWindow />} actions={actions}>
+    <YouSpace title={owner} organisation={owner} window={<YouWindow />} actions={actions}>
       <OrgView
         org={data.org}
         span={span}

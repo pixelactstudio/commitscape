@@ -14,10 +14,10 @@ import {
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 import { Theme } from "@astryxdesign/core/theme";
 import { LinkProvider } from "@astryxdesign/core/Link";
-import { ToastViewport } from "@astryxdesign/core/Toast";
 import { PRODUCT } from "@commitscape/data";
 import { commitscapeTheme, MODE_COOKIE, ModeContext, themeCss, type Mode } from "@commitscape/ui";
 import { MotionProvider } from "@commitscape/ui/motion";
+import { ToastHost } from "@commitscape/ui/ds";
 import styles from "@commitscape/ui/styles.css?url";
 import type { getViewer } from "#/functions/account";
 import { isOpenPage, returnTo } from "#/lib/access";
@@ -155,7 +155,7 @@ function Root() {
     <ModeContext value={value}>
       <Theme theme={commitscapeTheme} mode={mode}>
         <LinkProvider component={RouterLink}>
-          <ToastViewport>
+          <ToastHost>
             <Analytics
               on={!!context.public?.PUBLIC_POSTHOG_KEY}
               region={context.analytics?.region}
@@ -170,7 +170,7 @@ function Root() {
                 <ConsentBanner />
               </MotionProvider>
             </Analytics>
-          </ToastViewport>
+          </ToastHost>
         </LinkProvider>
       </Theme>
     </ModeContext>
