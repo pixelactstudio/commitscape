@@ -76,10 +76,10 @@ export function NeedRow({
         </span>
       </span>
       <span
-        className="w-31 shrink-0 truncate type-small-13 text-secondary @max-2xl:hidden @min-4xl:w-52 @min-6xl:w-72"
+        className="w-31 shrink-0 type-small-13 break-words text-secondary @max-2xl:hidden @min-4xl:w-52 @min-4xl:truncate @min-6xl:w-72"
         title={where}
       >
-        {where}
+        {where.split("/").flatMap((part, i) => (i === 0 ? [part] : ["/", <wbr key={i} />, part]))}
       </span>
       <span className="w-10 shrink-0 text-right type-small-13 whitespace-nowrap text-tertiary">
         {age}
