@@ -44,6 +44,22 @@ export async function installationOf(
   return ((await answer.json()) as { id?: number }).id ?? null;
 }
 
+/** The GitHub App installation on an organisation's or a person's account, if any, and whether it covers every repository or only chosen ones. */
+export async function installationOfAccount(
+  app: GitHubApp | null,
+  owner: string,
+): Promise<{ id: number; covers: "all" | "selected" } | null> {
+  if (!app?.appId || !app.privateKey) return null;
+  for (const path of [`/orgs/${owner}/installation`, `/users/${owner}/installation`]) {
+    const answer = await asApp(app, path).catch(() => null);
+    if (!answer?.ok) continue;
+    const found = (await answer.json()) as { id?: number; repository_selection?: string };
+    if (found.id)
+      return { id: found.id, covers: found.repository_selection === "selected" ? "selected" : "all" };
+  }
+  return null;
+}
+
 /** A one-hour token that can only read one repository. */
 export async function installationToken(
   app: GitHubApp,
