@@ -23,7 +23,7 @@ export type RingsProps = {
   still?: boolean;
 };
 
-const MARGIN = 22;
+const MARGIN = 26;
 
 function Shapes({ layout, active }: { layout: RingLayout; active: number }) {
   return (
