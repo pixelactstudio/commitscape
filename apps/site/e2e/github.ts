@@ -382,6 +382,7 @@ export function fakeGitHub(port: number, appPublicKey: string): Promise<Server> 
       id === "acme/fuel" ||
       id === "acme/engines" ||
       id === "acme/boosters" ||
+      id === "acme/crafted" ||
       /^acme\/r\d+$/.test(id)
     )
       body = repo(owner, name, 10);

@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { sql } from "./accounts";
 
 const shots = resolve(import.meta.dirname, "../../../target/preview/site");
 mkdirSync(shots, { recursive: true });
@@ -98,4 +99,35 @@ test("on a phone the Files page lists folders to touch, without sideways scrolli
   );
   expect(wide).toBeLessThanOrEqual(0);
   await page.screenshot({ path: join(shots, "files-phone.png"), fullPage: true });
+});
+
+const colourOf = (where: Locator) => where.evaluate((e) => getComputedStyle(e).color);
+
+test("the words of a code file are coloured, in light and dark", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.route("https://raw.githubusercontent.com/**", (route) =>
+    route.fulfill({
+      body: 'import { a } from "./a";\n// a note\nexport const n: number = 42;\n',
+      headers: { "access-control-allow-origin": "*" },
+    }),
+  );
+  await page.goto("/gh/acme/crafted");
+  await expect
+    .poll(
+      async () =>
+        (await sql("SELECT report_at FROM repositories WHERE id = 'acme/crafted'"))[0]
+          ?.report_at ?? null,
+      { timeout: 90_000 },
+    )
+    .not.toBeNull();
+  await page.goto("/gh/acme/crafted?code=src%2Fapp.ts");
+  const code = page.getByRole("region", { name: "app.ts, its text" });
+  const keyword = code.locator(".syn-keyword").first();
+  await expect(keyword).toBeVisible({ timeout: 30_000 });
+  const light = await colourOf(keyword);
+  expect(light).not.toBe(await colourOf(code));
+  expect(await colourOf(code.locator(".syn-comment").first())).not.toBe(light);
+  expect(await colourOf(code.locator(".syn-string").first())).not.toBe(light);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect.poll(() => colourOf(keyword)).not.toBe(light);
 });
