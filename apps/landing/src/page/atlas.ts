@@ -1,12 +1,13 @@
+import type { Landscape, Outline, Yours } from "@commitscape/data";
 import {
   DAY,
+  DAYS_ALL,
   DAYS_BY_FOLDER,
   END,
   FILES,
   FOLDERS,
   LINES_BY_DAY,
   MY_DAYS_BY_FOLDER,
-  N,
   PEOPLE,
   PULL_REQUESTS,
   RELEASES,
@@ -14,29 +15,23 @@ import {
   rnd,
   sum,
   TOTAL,
-  WEEKS_BY_PERSON,
   WIN,
 } from "@commitscape/ui/atlas";
 
-const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
-
-export const YEAR_START = iso(END - 363 * DAY);
-export const HISTORY_START = iso(END - (N - 1) * 7 * DAY);
-
-/** The releases of the Window, each on its day. */
-export const YEAR_RELEASES = RELEASES.filter((r) => r.at >= END - 363 * DAY).map((r) => ({
-  day: Math.round((r.at - END) / DAY) + 363,
-  name: r.version,
-}));
-
-export const FOLDER_ROWS = FOLDERS.map((f) => ({
-  id: f.name,
-  name: f.name,
-  days: DAYS_BY_FOLDER[f.name],
-  mine: MY_DAYS_BY_FOLDER[f.name],
-}));
-
 export const WEEKS = TOTAL.slice(-52);
+
+const SECONDS = DAY / 1000;
+const ANCHOR_DAY = Math.floor(END / DAY);
+const FIRST_DAY = ANCHOR_DAY - 363;
+export const ANCHOR = END / 1000;
+
+const weekly = (days: readonly number[]) =>
+  Array.from({ length: 52 }, (_, w) => sum(days.slice(w * 7, w * 7 + 7)));
+
+const PERIODS = {
+  step: "week",
+  starts: Array.from({ length: 52 }, (_, i) => (FIRST_DAY + i * 7) * SECONDS),
+};
 
 const change = (values: readonly number[]) => {
   const now = sum(values.slice(WIN));
@@ -50,23 +45,6 @@ export const MERGED_IN_YEAR = sum(PULL_REQUESTS.slice(WIN));
 export const MERGED_CHANGE = change(PULL_REQUESTS);
 
 export const LINES_ADDED = sum(LINES_BY_DAY.added);
-export const LINES_REMOVED = sum(LINES_BY_DAY.removed);
-
-const busiest = Object.entries(WEEKS_BY_PERSON)
-  .filter(([id]) => id !== "others")
-  .map(([, weeks]) => sum(weeks.slice(WIN)))
-  .sort((a, b) => b - a);
-export const TOP_THREE_SHARE = Math.round((sum(busiest.slice(0, 3)) * 100) / COMMITS_IN_YEAR);
-
-export const LIVES = Object.entries(WEEKS_BY_PERSON)
-  .filter(([id]) => id !== "others")
-  .map(([id, weeks]) => ({
-    id,
-    name: PEOPLE[id as keyof typeof PEOPLE],
-    weeks,
-    you: id === "maya",
-  }))
-  .sort((a, b) => a.weeks.findIndex((v) => v) - b.weeks.findIndex((v) => v));
 
 /** Atlas's 47 open pull requests, by how many hours each has waited. */
 export const OPEN_PULLS = (() => {
@@ -103,6 +81,31 @@ export const HOLDERS = [
 
 export const NOBODY_SHARE = percent(nobody);
 export const LINES = RISK.all;
+
+/** What the Overview says about atlas beside its drawing. */
+export const OUTLINE = {
+  language: { name: "TypeScript", share: 0.91 },
+  releases: {
+    events: RELEASES.length,
+    in_year: 9,
+    typical_gap_days: 41,
+    typical_gap_days_all: 41,
+    last: { name: "v3.4.0", time: ANCHOR - SECONDS },
+  },
+  maintainers_total: 8,
+  last_commit: ANCHOR - 3600,
+  first_commit: null,
+  bus_factor: 3,
+  bus_factor_before: 4,
+  year_people: [
+    { person: who(2, "jordan"), commits: 771 },
+    { person: who(YOU, "maya"), commits: 612 },
+    { person: who(3, "priya"), commits: 398 },
+  ],
+  code_lines: LINES,
+  files: FILES.length,
+  folders: FOLDERS.length,
+} as unknown as Outline;
 
 /** Commits a week around every second day, each commit spread over the days near it. */
 export function spread(days: readonly number[], sigma: number): number[] {

@@ -33,9 +33,7 @@ export function Promises() {
               className="flex flex-col gap-1 border-primary max-sm:flex-row max-sm:items-center max-sm:gap-3 sm:border-t-[1.5px] sm:pt-4"
             >
               <span aria-hidden className="h-[1.5px] w-3 shrink-0 bg-action-fill sm:hidden" />
-              <span className="type-body-14-medium text-primary max-sm:type-body-16-medium">
-                {name}
-              </span>
+              <span className="type-body-16-medium text-primary">{name}</span>
               <span className="type-body-14 text-secondary max-sm:sr-only">{words}</span>
             </li>
           ))}

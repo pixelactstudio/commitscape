@@ -49,13 +49,24 @@ describe("the built landing page", () => {
     ])
       expect(html).toContain(heading);
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
+    expect(html.match(/<main[\s>]/g)).toHaveLength(1);
     expect(html).not.toMatch(/<!--(head|body)-->/);
     expect(html).toContain('<html lang="en" data-astryx-theme="commitscape">');
   });
 
+  test("shows its Cards as the Site draws them, and counts the kinds that can be chosen", () => {
+    expect(html).toContain("Eighteen Cards");
+    for (const name of ["release", "days", "years", "land", "year", "age", "languages"])
+      for (const theme of ["light", "dark"])
+        expect(readFileSync(`${dist}cards/${name}-${theme}.svg`, "utf8")).toMatch(/^<svg /);
+    expect(html).toContain('src="/cards/release-light.svg"');
+  });
+
   test("says the repository it shows is invented, and names nobody real", () => {
     expect(html).toContain("its people and numbers are invented");
-    expect(html).not.toMatch(/gaearon|facebook\/react|avatars\.githubusercontent/);
+    expect(html).not.toMatch(
+      /gaearon|facebook\/react|avatars\.githubusercontent|href="https:\/\/github\.com\/northwind/,
+    );
   });
 
   test("sends people to sign in and to the app at its address, with a field that works without script", () => {

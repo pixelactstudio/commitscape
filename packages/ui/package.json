@@ -30,7 +30,9 @@
     "./arriving": "./src/arriving/index.ts",
     "./format": "./src/format.ts",
     "./atlas": "./gallery/atlas/index.ts",
-    "./atlas/drawings": "./gallery/atlas/drawings.ts"
+    "./atlas/drawings": "./gallery/atlas/drawings.ts",
+    "./overview/*": "./src/screens/overview/*.tsx",
+    "./stories/*": "./src/*.gallery.tsx"
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p gallery",

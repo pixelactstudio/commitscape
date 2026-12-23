@@ -29,7 +29,11 @@ async function open(width: number, height: number, theme: "light" | "dark"): Pro
     return route.fulfill({ path: join(dist, pathname === "/" ? "index.html" : pathname) });
   });
   await page.goto(`${ORIGIN}/`);
-  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    for (const image of document.images) image.loading = "eager";
+    await Promise.all([...document.images].map((image) => image.decode().catch(() => {})));
+  });
   return page;
 }
 
@@ -45,6 +49,10 @@ for (const theme of ["light", "dark"] as const)
     const page = await open(width, 900, theme);
     const spills = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     expect(`${width} ${theme}: the page is ${spills}px wider than the window`, spills <= 0);
+    const broken = await page.evaluate(
+      () => [...document.images].filter((image) => !image.naturalWidth).length,
+    );
+    expect(`${width} ${theme}: ${broken} pictures did not load`, broken === 0);
     await page.screenshot({ path: join(out, `landing-${width}-${theme}.png`), fullPage: true });
     await page.close();
   }

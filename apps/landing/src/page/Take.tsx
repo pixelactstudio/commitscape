@@ -1,13 +1,18 @@
 import type { ReactNode } from "react";
 import { ChevronRight } from "@untitledui/icons";
 import { PRODUCT } from "@commitscape/data";
-import { CARDS } from "@commitscape/ui/cards/kinds";
+import { CARD_SIZE, CARDS, sizeOf, type DrawnKind } from "@commitscape/ui/cards/kinds";
 import { Logo } from "@commitscape/ui/components/Logo";
 import { Avatar, Button } from "@commitscape/ui/ds";
+import type { ShelfCard } from "../cards";
 import { ACTION, APP_URL, HOW_TO_SHARE, app } from "../env";
 import { Shelf } from "./Cards";
 
 const HOST = new URL(APP_URL).host;
+
+const CHOSEN = (Object.keys(CARDS) as DrawnKind[]).filter((kind) => sizeOf(kind) === CARD_SIZE);
+const TEENS = ["Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
+const HOW_MANY = TEENS[CHOSEN.length - 13] ?? String(CHOSEN.length);
 
 function Way({
   title,
@@ -109,7 +114,7 @@ function Comment() {
 }
 
 /** Where it goes with somebody: Cards, a terminal and a pull request. */
-export function Take() {
+export function Take({ shelf }: { shelf: ShelfCard[] }) {
   return (
     <section aria-labelledby="take" className="overflow-hidden bg-data-amount-1">
       <div className="mx-auto flex w-full max-w-360 flex-col gap-11 pt-7 pb-12 sm:pt-10 sm:pb-22 max-sm:gap-8">
@@ -119,7 +124,7 @@ export function Take() {
               Take it with you
             </h2>
             <p className="max-w-160 type-body-16 text-secondary sm:type-body-18">
-              {Object.keys(CARDS).length} Cards for a README, a post or a talk. Each is drawn from
+              {HOW_MANY} Cards for a README, a post or a talk. Each is drawn from
               the newest Report
               <span className="max-sm:hidden">, light or dark as the reader likes it</span>.
             </p>
@@ -133,7 +138,7 @@ export function Take() {
             See every Card
           </Button>
         </div>
-        <Shelf />
+        <Shelf shelf={shelf} />
         <div className="grid gap-10 px-4 pt-3 sm:px-8 lg:grid-cols-2 xl:px-30">
           <Way
             title="On your own machine"
