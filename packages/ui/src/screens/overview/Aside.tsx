@@ -1,6 +1,6 @@
 import { AlertTriangle, GitPullRequest, RefreshCw01, Users01 } from "@untitledui/icons";
 import type { Outline } from "@commitscape/data";
-import { Button, Fact, Finding } from "../../ds";
+import { Button, Fact, Finding, useWaitSign } from "../../ds";
 import { useGitOptional } from "../../git/source";
 import { useTo } from "../../entityLink";
 import { GIT_SCREENS, type Screen } from "../../route";
@@ -33,6 +33,7 @@ export function LookAtFirst({
 }) {
   const { href } = useTo();
   const git = useGitOptional() !== null;
+  const sign = useWaitSign(loading);
   const link = (finding: FindingFact) => {
     const target = targetOf(finding.to, git);
     if (!git && GIT_SCREENS.includes(target.screen as Screen)) return undefined;
@@ -49,9 +50,7 @@ export function LookAtFirst({
       >
         Look at first
       </h2>
-      {loading ? (
-        <FindingsSkeleton />
-      ) : findings.length === 0 && !failed ? (
+      {findings.length === 0 && !failed && !loading ? (
         <p className="px-6 pt-0 pb-4 text-pretty type-body-14 text-secondary max-sm:px-4">
           {young ? "Nothing yet. " : "Nothing needs a look. "}
           Code nobody looks after, packages without releases and reviews that wait{" "}
@@ -81,6 +80,11 @@ export function LookAtFirst({
               />
             </li>
           ))}
+          {loading && sign && (
+            <li>
+              <FindingsSkeleton rows={1} />
+            </li>
+          )}
           {failed && (
             <li className="flex gap-3 py-4 pr-5 pl-6 max-sm:pr-4 max-sm:pl-4">
               <span className="flex h-5 shrink-0 items-center max-sm:size-7 max-sm:justify-center">

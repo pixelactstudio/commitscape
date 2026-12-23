@@ -5,10 +5,10 @@ export const Bar = ({ className }: { className: string }) => (
   <span aria-hidden className={cx("block shrink-0 rounded-sm bg-data-track", className)} />
 );
 
-export function FindingsSkeleton() {
+export function FindingsSkeleton({ rows = 4 }: { rows?: number }) {
   return (
     <div role="status" aria-busy="true" aria-label="Loading">
-      {[0, 1, 2, 3].map((i) => (
+      {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="flex h-22.25 gap-3 border-b border-line-subtle px-6 pt-4">
           <Bar className="mt-1 size-4 rounded-full!" />
           <span className="flex flex-1 flex-col gap-2.5">
