@@ -44,7 +44,6 @@ import { versusOf } from "./versus";
 
 const { profiles, repositories } = schema;
 
-const DAY = 86_400;
 
 export const HIDDEN = "This person has chosen to stay out, so they have no Cards.";
 

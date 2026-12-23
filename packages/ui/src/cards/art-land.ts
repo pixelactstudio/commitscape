@@ -33,7 +33,7 @@ type Box = { x: number; y: number; width: number; height: number };
 export function islandsArt(
   p: Palette,
   repos: readonly YearRepo[],
-  o: Box & { cell?: number },
+  o: Box & { cell?: number; rise?: number },
 ): string {
   const { files, tallest } = yearFiles(yearIslands(repos));
   if (!files.length) return "";
@@ -44,7 +44,7 @@ export function islandsArt(
     painted(
       p,
       land,
-      { width: o.width, height: o.height, top: 8, bottom: 8, maxCell: o.cell ?? 13 },
+      { width: o.width, height: o.height, top: 8, bottom: 8, rise: o.rise, maxCell: o.cell ?? 13 },
       (i) => `data-amount-${dayStep(files[land.columns[i]!.files[0]!]!.lines, tallest)}` as Token,
     ),
   );

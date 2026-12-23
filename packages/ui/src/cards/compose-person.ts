@@ -224,7 +224,7 @@ const where: Person = (data, ctx) => {
       s.p,
       repositories,
       little
-        ? { x: 170, y: 36, width: 300, height: 180, cell: 13 }
+        ? { x: 170, y: 36, width: 300, height: 180, cell: 13, rise: 32 }
         : { x: 160, y: 2, width: 318, height: 236 },
     ),
   );
