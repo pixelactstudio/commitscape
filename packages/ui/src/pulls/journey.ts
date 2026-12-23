@@ -1,6 +1,6 @@
 import { pullSizeOf, type PullHeader, type PullLive, type PullWaits } from "@commitscape/data";
 import type { StepState } from "../ds/Step";
-import { ago, lasted, took } from "./time";
+import { ago, atMost, briefly, capital, lasted, took } from "./time";
 
 export type JourneyStep = { key: string; state: StepState; title: string; when: string };
 
@@ -74,13 +74,13 @@ export function journeyOf({
     title: "First review",
     when:
       reviewedAt !== null
-        ? `${took(Math.max(0, reviewedAt - h.createdAt))} after opening`
+        ? `${capital(briefly(Math.max(0, reviewedAt - h.createdAt)))} after opening`
         : h.state === "merged"
           ? "Merged without one"
           : !open
             ? "Closed without one"
             : pickup !== null
-              ? `Usually within ${took(pickup)}`
+              ? `Usually within ${atMost(pickup)}`
               : "Nobody has looked yet",
   });
   const review = usual("review");
@@ -91,14 +91,14 @@ export function journeyOf({
     when:
       approvedAt !== null && !wants
         ? reviewedAt !== null && approvedAt > reviewedAt
-          ? `${took(approvedAt - reviewedAt)} later`
+          ? `${capital(briefly(approvedAt - reviewedAt))} later`
           : "With the first review"
         : h.state === "merged"
           ? "Merged without one"
           : wants
             ? "Changes were asked for"
             : review !== null
-              ? `Usually ${took(review)} later`
+              ? `Usually ${briefly(review)} later`
               : "Not yet",
   });
   steps.push(
@@ -129,7 +129,7 @@ export function journeyOf({
     h.state === "merged"
       ? h.mergedAt === null
         ? "It is merged"
-        : `It was merged ${took(Math.max(0, h.mergedAt - h.createdAt))} after it was opened`
+        : `It was merged ${briefly(Math.max(0, h.mergedAt - h.createdAt))} after it was opened`
       : h.state === "closed"
         ? "It was closed without a merge"
         : h.draft
@@ -154,7 +154,7 @@ export function journeyOf({
     short: waiting
       ? {
           title: late ? "It is later than usual" : "It is not late",
-          note: `A first review usually comes within ${took(pickup)} here.`,
+          note: `A first review usually comes within ${atMost(pickup)} here.`,
         }
       : { title, note },
     steps: steps.map(({ done, ...s }, i) => ({

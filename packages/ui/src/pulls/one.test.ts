@@ -63,6 +63,38 @@ test("the checks say how long they took beside how long they usually take", () =
   expect(checks(480, "pending")).toBe("Usually 8 minutes");
 });
 
+test("a wait of under a minute is said so and never as 0m", () => {
+  const waits = (median: number) => ({
+    ...ATLAS_WAITS,
+    steps: ATLAS_WAITS.steps.map((s) => ({ ...s, median })),
+  });
+  const firstAt = HEADER_2852.createdAt + 3600;
+  const approved = (gap: number) =>
+    journeyOf({
+      h: {
+        ...HEADER_2852,
+        firstReviewAt: firstAt,
+        decision: "approved",
+        reviews: [
+          { login: "maya", reviews: 2, firstAt, lastAt: null, state: "approved", approvedAt: firstAt + gap },
+        ],
+      },
+      waits: waits(5),
+      live: LIVE_2852,
+      now: PULLS_NOW,
+    }).steps.map((s) => s.when);
+  expect(approved(20)[3]).toBe("Under a minute later");
+  expect(approved(600)[3]).toBe("10m later");
+  const waiting = journeyOf({
+    h: { ...HEADER_2852, firstReviewAt: null, decision: null, reviews: [] },
+    waits: waits(5),
+    live: LIVE_2852,
+    now: PULLS_NOW,
+  }).steps.map((s) => s.when);
+  expect(waiting[2]).toBe("Usually within a minute");
+  expect(waiting[3]).toBe("Usually under a minute later");
+});
+
 test("how long it takes says the first review and the slowest size", () => {
   expect(cycleLead(ATLAS_WAITS, "1y").title).toBe("The first review comes in 3h 40m, it was 9h");
   expect(sizeFinding(ATLAS_WAITS).title).toBe("A pull request over 1,000 lines takes four days");

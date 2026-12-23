@@ -14,6 +14,12 @@ export function waited(seconds: number): string {
 /** A length of time the way the timing page reads it: "3h 40m", "1d 2h". */
 export const took = (seconds: number): string => hours(seconds / HOUR);
 
+/** A short length of time in a sentence: "under a minute", "3h 40m". */
+export const briefly = (seconds: number): string => (seconds < 60 ? "under a minute" : took(seconds));
+
+/** The limit of a wait in a sentence: "a minute", "3h 40m". */
+export const atMost = (seconds: number): string => (seconds < 60 ? "a minute" : took(seconds));
+
 const unit = (n: number, one: string) => `${grouped(n)} ${n === 1 ? one : `${one}s`}`;
 
 /** A length of time in a sentence: "40 minutes", "6 hours", "341 days", "6 years". */

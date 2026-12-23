@@ -7,7 +7,7 @@ import { checksOf } from "./board";
 import { foldersOf, namesOf, reviewNotes } from "./insight";
 import { NEW_TAB, type PullLinks } from "./links";
 import { Notes } from "./Notes";
-import { ago, capital, took } from "./time";
+import { ago, briefly, capital } from "./time";
 
 export type PeekPull = PullRow & {
   asked?: PullAsked[];
@@ -223,7 +223,7 @@ export function Peek({
           </div>
           {usual !== null && usual !== undefined && (
             <p className="type-small-13 text-tertiary">
-              First reviews here come in {took(usual)}, by the median.
+              First reviews here come in {briefly(usual)}, by the median.
             </p>
           )}
         </Part>
