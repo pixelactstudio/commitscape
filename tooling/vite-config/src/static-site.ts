@@ -7,7 +7,7 @@ import { testConfig } from "./test.ts";
 export interface RenderInDevOptions {
   template: URL;
   entry: string;
-  fill: (template: string, entry: Record<string, unknown>) => string;
+  fill: (template: string, entry: Record<string, unknown>) => string | Promise<string>;
 }
 
 /** A dev-server plugin that draws the page on each request: it loads `entry` through Vite and hands it, with the transformed HTML template, to `fill`. */
@@ -26,7 +26,7 @@ export function renderInDev(options: RenderInDevOptions): Plugin {
             );
             const entry = await server.ssrLoadModule(options.entry);
             res.setHeader("content-type", "text/html; charset=utf-8");
-            res.end(options.fill(template, entry));
+            res.end(await options.fill(template, entry));
           } catch (e) {
             server.ssrFixStacktrace(e as Error);
             next(e);
