@@ -22,6 +22,7 @@ function github(status = 200) {
         : {
             repositories: [
               {
+                id: 9,
                 full_name: "acme/secret",
                 private: true,
                 description: "Hidden",
@@ -52,6 +53,7 @@ describe("mine", () => {
           org: false,
           repositories: [
             {
+              githubId: 9,
               name: "acme/secret",
               private: true,
               description: "Hidden",

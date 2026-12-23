@@ -9,8 +9,10 @@ import { db, engine, reports, siteTokenOf } from "./server/context";
 import { env } from "./server/env";
 import { gate, unkept } from "./server/gate";
 import { workDigestHooks } from "./server/hook-worker";
-import { nameRequest } from "./server/telemetry";
+import { keepReportsPlain, nameRequest } from "./server/telemetry";
 import { warmSite } from "./server/warm";
+
+keepReportsPlain(new URL(env.BETTER_AUTH_URL).host);
 
 const openFns = new Set([getViewer.url, getCopy.url, getSharedWork.url]);
 const fnBase = process.env.TSS_SERVER_FN_BASE ?? "/_serverFn/";

@@ -9,7 +9,7 @@ import {
   type SearchRow,
   type Searched,
 } from "@commitscape/data";
-import { schema, type Db } from "@commitscape/server";
+import { schema, shaRange, type Db } from "@commitscape/server";
 import type { DashboardRepo } from "./dashboard";
 import { unlistedAmong } from "./people";
 import { rowsOf } from "./pulls";
@@ -31,6 +31,8 @@ export const SEARCHED_REPOS = 60;
 const GROUP_ROWS = 5;
 const KIND_ROWS = 25;
 const NAMES_COMPARED = 4000;
+const KIND_MS = 1500;
+const SEARCH_MS = 3000;
 const DEPS = key("/api/deps", {});
 
 export const NAME_KINDS: readonly SearchKind[] = [
@@ -251,25 +253,34 @@ async function fileRows(db: Db, { ids, words, limit, all }: Where): Promise<Sear
   }));
 }
 
-async function commitRows(db: Db, { ids, words, limit, all }: Where): Promise<SearchRow[]> {
+/** The commits a search finds, read from each repository's newest back so that a common word stops at the first few; a rare one reads them all, within the search's time. */
+export function commitsFound({ ids, words, limit }: Pick<Where, "ids" | "words" | "limit">): SQL {
   const sha = words.length === 1 && /^[0-9a-f]{7,40}$/.test(words[0] ?? "") ? words[0] : null;
+  const [low, high] = shaRange(sha ?? "");
+  return sql`
+      select r.id, encode(c.sha, 'hex') as sha, c.subject, coalesce(p.person_name, p.name) as author, c.at
+      from ${repositories} r
+      cross join lateral (
+        select x.si, x.sha, x.subject, x.signature, x.at from ${indexCommits} x
+        where x.si = r.index_id and (x.flags & 1) = 0
+          and ${sha ? sql`x.sha between decode(${low}, 'hex') and decode(${high}, 'hex')` : sql`(${holds("x.subject", words)})`}
+        order by x.at desc limit ${limit}
+      ) c
+      left join ${indexPeople} p on p.si = c.si and p.signature = c.signature
+      where r.id = any(${list(ids)})
+      order by c.at desc limit ${limit}`;
+}
+
+async function commitRows(db: Db, where: Where): Promise<SearchRow[]> {
   const rows = rowsOf<{
     id: string;
     sha: string;
     subject: string;
     author: string | null;
     at: number | string;
-  }>(
-    await db.execute(sql`
-      select r.id, encode(c.sha, 'hex') as sha, c.subject, coalesce(p.person_name, p.name) as author, c.at
-      from ${repositories} r join ${indexCommits} c on c.si = r.index_id
-      left join ${indexPeople} p on p.si = c.si and p.signature = c.signature
-      where r.id = any(${list(ids)}) and (c.flags & 1) = 0
-        and ${sha ? sql`encode(c.sha, 'hex') like ${`${sha}%`}` : sql`(${holds("c.subject", words)})`}
-      order by c.at desc limit ${limit}`),
-  );
+  }>(await db.execute(commitsFound(where)));
   return rows.map((c) => ({
-    ...named(all, c.id),
+    ...named(where.all, c.id),
     kind: "commit",
     sha: c.sha,
     subject: c.subject,
@@ -348,13 +359,47 @@ async function nearest(db: Db, { ids, all }: Where, q: string): Promise<string |
   ]);
 }
 
-/** Searches the repositories a person can open, all of them at once or one: names first (`names`), or files, commits and packages. With nothing typed it gives the repositories they opened last. What it may search is only what `repos` lists, so nothing they cannot open is ever found or counted. */
+const STOPPED = "57014";
+
+const stopped = (e: unknown): boolean =>
+  e instanceof Error && ((e as { code?: unknown }).code === STOPPED || stopped(e.cause));
+
+type Asking = <T>(query: (db: Db) => Promise<T>) => Promise<T | "late">;
+
+/** Runs a search's queries one after another on one connection, each for so long at most and all of them within the search's time; one that is stopped, or whose turn comes after that time or after the asker left, is late. */
+function withinTime<T>(
+  db: Db,
+  time: SearchTime,
+  search: (asking: Asking) => Promise<T>,
+): Promise<T> {
+  const ends = performance.now() + time.search;
+  return db.transaction((tx) =>
+    search(async (query) => {
+      const left = Math.floor(Math.min(time.kind, ends - performance.now()));
+      if (left < 1 || time.signal?.aborted) return "late";
+      try {
+        return await tx.transaction(async (one) => {
+          await one.execute(sql`select set_config('statement_timeout', ${String(left)}, true)`);
+          return query(one);
+        });
+      } catch (e) {
+        if (stopped(e)) return "late";
+        throw e;
+      }
+    }),
+  );
+}
+
+export type SearchTime = { kind: number; search: number; signal?: AbortSignal };
+
+/** Searches the repositories a person can open, all of them at once or one: names first (`names`), or files, commits and packages. With nothing typed it gives the repositories they opened last. What it may search is only what `repos` lists, so nothing they cannot open is ever found or counted. It takes one connection and a few seconds at most: the kinds it could not finish are named in `late`, never passed off as nothing found. */
 export async function searchYours(
   db: Db,
   repos: readonly SearchRepo[],
   ask: SearchAsk,
   kinds: readonly SearchKind[],
   read: AskDeps,
+  time: Partial<SearchTime> = {},
 ): Promise<Searched> {
   const all = new Map(repos.filter((r) => !r.gone).map((r) => [r.id, r]));
   const words = wordsOf(ask.q);
@@ -366,7 +411,7 @@ export async function searchYours(
       (b.viewedAt ?? 0) - (a.viewedAt ?? 0),
   );
   const ids = one ? (all.has(one) ? [one] : []) : nearby.map((r) => r.id).slice(0, SEARCHED_REPOS);
-  const none: Searched = { q: ask.q, repositories: ids.length, groups: [], close: null };
+  const none: Searched = { q: ask.q, repositories: ids.length, groups: [], late: [], close: null };
   if (words.length === 0) {
     const last = nearby
       .filter((r) => r.viewedAt !== null)
@@ -389,30 +434,42 @@ export async function searchYours(
   const wanted = ask.kind ? kinds.filter((k) => k === ask.kind) : kinds;
   const shown = ask.kind ? KIND_ROWS : GROUP_ROWS;
   const where: Where = { ids, words, limit: shown + 1, all };
-  const by: Record<SearchKind, () => Promise<SearchRow[]> | SearchRow[]> = {
+  const kept: Partial<Record<SearchKind, () => Promise<SearchRow[]> | SearchRow[]>> = {
     repository: () => repositoryRows(one ? where : { ...where, ids: nearby.map((r) => r.id) }),
-    pull: () => pullRows(db, where),
-    person: () => personRows(db, where),
-    branch: () => branchRows(db, where),
-    release: () => releaseRows(db, where),
-    file: () => fileRows(db, where),
-    commit: () => commitRows(db, where),
     package: () => (one ? packageRows(read, where) : []),
   };
-  const groups = (
-    await Promise.all(
-      wanted.map(async (kind): Promise<SearchGroup> => {
-        const rows = await by[kind]();
-        return { kind, rows: rows.slice(0, shown), more: rows.length > shown };
-      }),
-    )
-  ).filter((g) => g.rows.length > 0);
-  return {
-    ...none,
-    groups,
-    close:
-      groups.length === 0 && kinds.includes("repository")
-        ? await nearest(db, where, words.join(" "))
-        : null,
+  const asked: Partial<Record<SearchKind, (db: Db, where: Where) => Promise<SearchRow[]>>> = {
+    pull: pullRows,
+    person: personRows,
+    branch: branchRows,
+    release: releaseRows,
+    file: fileRows,
+    commit: commitRows,
   };
+  const found = new Map<SearchKind, SearchRow[]>();
+  for (const kind of wanted) {
+    const rows = kept[kind];
+    if (rows) found.set(kind, await rows());
+  }
+  const late: SearchKind[] = [];
+  let close: string | null = null;
+  const any = () => [...found.values()].some((rows) => rows.length > 0);
+  if (wanted.some((k) => asked[k]) || !any())
+    await withinTime(db, { kind: KIND_MS, search: SEARCH_MS, ...time }, async (asking) => {
+      for (const kind of wanted) {
+        const rows = asked[kind];
+        if (!rows) continue;
+        const answer = await asking((one) => rows(one, where));
+        if (answer === "late") late.push(kind);
+        else found.set(kind, answer);
+      }
+      if (any() || late.length > 0 || !kinds.includes("repository")) return;
+      const near = await asking((one) => nearest(one, where, words.join(" ")));
+      close = near === "late" ? null : near;
+    });
+  const groups = wanted.flatMap((kind): SearchGroup[] => {
+    const rows = found.get(kind) ?? [];
+    return rows.length > 0 ? [{ kind, rows: rows.slice(0, shown), more: rows.length > shown }] : [];
+  });
+  return { ...none, groups, late, close };
 }

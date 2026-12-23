@@ -120,6 +120,8 @@ pub enum ForgeError {
     NotFound(String),
     #[error("gh failed: {0}")]
     Failed(String),
+    #[error("GitHub answered {0}")]
+    Busy(u16),
     #[error("GitHub's answer could not be read: {0}")]
     Unreadable(String),
     #[error("GitHub refused the token")]

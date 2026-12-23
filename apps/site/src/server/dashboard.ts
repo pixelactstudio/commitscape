@@ -150,6 +150,7 @@ export async function chooseRepositories(
               id: r.name.toLowerCase(),
               owner,
               name,
+              githubId: r.githubId,
               isPrivate: r.private,
               status: r.private ? "private" : "ok",
             },
@@ -175,14 +176,39 @@ export async function chooseRepositories(
   });
 }
 
-/** Every repository a signed-in person can open: those connected through the GitHub App, those whose Report they opened (a private one only while the App still lists it for them), public ones with a Report they committed to, and those they pinned; each with where it comes from and its Build state, pinned first, then the most recently read. */
+type Installed = Mine["installations"][number]["repositories"][number];
+
+async function rowsFor(
+  db: Db,
+  installed: readonly Installed[],
+): Promise<(r: Installed) => string | null> {
+  const names = installed.map((r) => r.name.toLowerCase());
+  const githubIds = installed.flatMap((r) => (r.githubId === null ? [] : [r.githubId]));
+  const rows =
+    installed.length === 0
+      ? []
+      : await db
+          .select({ id: repositories.id, githubId: repositories.githubId })
+          .from(repositories)
+          .where(or(inArray(repositories.id, names), inArray(repositories.githubId, githubIds)));
+  const byGitHub = new Map(rows.flatMap((r) => (r.githubId ? [[r.githubId, r.id]] : [])));
+  const byName = new Map(rows.map((r) => [r.id, r.githubId]));
+  return (r) => {
+    const name = r.name.toLowerCase();
+    const same = r.githubId === null ? undefined : byGitHub.get(r.githubId);
+    if (same) return same;
+    const held = byName.get(name);
+    return held && r.githubId !== null ? null : name;
+  };
+}
+
+/** Every repository a signed-in person can open: those connected through the GitHub App, those whose Report they opened (a private one only while the App still lists it for them), public ones with a Report they committed to, and those they pinned; each with where it comes from and its Build state, pinned first, then the most recently read. A connected one is the row with its GitHub id, whatever it was called when it was read; while another repository's row still holds its name it is left out, so nothing of that one is taken for it. */
 export async function repositoriesOf(
   db: Db,
   mine: Mine,
   userId: string | null,
 ): Promise<DashboardRepo[]> {
   const login = mine.user.login?.toLowerCase() ?? null;
-  type Installed = Mine["installations"][number]["repositories"][number];
   const sources = new Map<
     string,
     { sources: Set<RepoSource>; account: string; installed?: Installed }
@@ -193,8 +219,15 @@ export async function repositoriesOf(
     if (installed) at.installed = installed;
     sources.set(id, at);
   };
+  const rowFor = await rowsFor(
+    db,
+    mine.installations.flatMap((i) => i.repositories),
+  );
   for (const i of mine.installations)
-    for (const r of i.repositories) add(r.name.toLowerCase(), "installed", i.account, r);
+    for (const r of i.repositories) {
+      const id = rowFor(r);
+      if (id) add(id, "installed", i.account, r);
+    }
   const [kept, committed] = await Promise.all([
     userId
       ? db
@@ -270,14 +303,15 @@ export async function repositoriesOf(
       const row = byId.get(id);
       const gone = row?.status === "not_found";
       if (!s.installed && (!row || (row.isPrivate && !gone))) return [];
-      const [o = "", n = ""] = id.split("/");
+      const moved = !!s.installed && s.installed.name.toLowerCase() !== id;
+      const [o = "", n = ""] = (moved ? (s.installed?.name ?? id) : id).split("/");
       const run = going.get(id);
       const builtAt = row?.reportAt ?? null;
       return [
         {
           id,
-          owner: row?.owner ?? o,
-          name: row?.name ?? n,
+          owner: moved ? o : (row?.owner ?? o),
+          name: moved ? n : (row?.name ?? n),
           private: s.installed?.private ?? false,
           stars: s.installed?.stars ?? row?.stars ?? null,
           description: s.installed?.description ?? null,
