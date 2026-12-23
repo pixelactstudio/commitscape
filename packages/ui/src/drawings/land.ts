@@ -64,6 +64,7 @@ const MOST_COLUMNS_ONE_A_FILE = 5_000;
 const COLUMNS_WHEN_GROUPED = 2_000;
 const SHORTEST_SCALE = 40;
 const SLAB = 5;
+const SMALL_ISLAND = 6;
 const CUT = 4;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 const PATCH = 1.2;
@@ -377,7 +378,7 @@ export type ShoreCell = { x: number; z: number; island: number };
 
 const shores = new WeakMap<Land, ShoreCell[]>();
 
-/** The empty cells that touch two or more cells of land: the pale shore around every island. */
+/** The empty cells that touch two or more cells of land, or any cell of a small island: the pale shore around every island. */
 export function shoreOf(land: Land): ShoreCell[] {
   const known = shores.get(land);
   if (known) return known;
@@ -395,7 +396,7 @@ export function shoreOf(land: Land): ShoreCell[] {
     }
   }
   const out = [...touch.values()]
-    .filter((t) => t.n >= 2)
+    .filter((t) => t.n >= 2 || (land.islands[t.island]?.columns.length ?? 0) <= SMALL_ISLAND)
     .sort((a, b) => a.row - b.row || a.col - b.col)
     .map((t) => ({
       x: (t.col + oddness(t.row) / 2) * HEX_DX,

@@ -91,6 +91,7 @@ test("a shore of empty cells rings every island", () => {
   }
   expect(new Set(shore.map((c) => c.island))).toEqual(new Set([0, 1]));
   expect(shoreOf(land)).toBe(shore);
+  expect(shoreOf(layoutLand([{ id: "a", folder: "x", lines: 9 }]))).toHaveLength(6);
 });
 
 test("the same files give the same land, whatever order they arrive in", () => {

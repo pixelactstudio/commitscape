@@ -232,6 +232,7 @@ function Lead({
           height={phone ? 480 : 500}
           top={36}
           bottom={24}
+          maxCell={phone ? 22 : 28}
           layout={{ turn: 0.6 }}
           named={phone ? Infinity : Math.max(100, Math.round((data?.lines ?? 0) / 60))}
           note={(column) => {
