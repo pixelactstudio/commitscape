@@ -169,7 +169,7 @@ export function needsFromReport(
       owner: h.owner.person.name,
       ownerLast: h.owner.last_commit,
       yours,
-      commits: h.owners.reduce((s, o) => s + o.commits, 0),
+      commits: h.churn,
       at: h.owner.last_commit,
     });
   }
