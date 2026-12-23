@@ -153,18 +153,6 @@ export {
   type PresetId,
 } from "./cards/style";
 export { Leaderboard, viewsOf } from "./standings/view";
-export { SIDE, winnerOf, type Side } from "./versus/tone";
-export {
-  BothWork,
-  Facing,
-  VersusHead,
-  VersusPeople,
-  VersusSkeleton,
-  YearSideBySide,
-  type VersusSpan,
-  type VersusWho,
-} from "./versus/sheet";
-export { MonthByMonth, ViewByView } from "./versus/views";
 export { GitContext, gitKeyOf, type GitSource } from "./git/source";
 export { pullAskOf, pullOpenAskOf, pullStatsAskOf, pullTableAskOf } from "./git/ask";
 export { GIT_SCREENS } from "./route";

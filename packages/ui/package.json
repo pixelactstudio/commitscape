@@ -24,6 +24,7 @@
     "./shell": "./src/shell/index.ts",
     "./ds": "./src/ds/index.ts",
     "./person": "./src/person/index.ts",
+    "./versus": "./src/versus/index.ts",
     "./words": "./src/words.ts"
   },
   "scripts": {
