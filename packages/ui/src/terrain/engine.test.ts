@@ -111,6 +111,20 @@ describe("what the Terrain asks", () => {
     expect(e.ground.regions[first!.region]?.name).toBe("loaders");
   });
 
+  it("tells what one file had in a Window, and who began it", () => {
+    const e = engine();
+    const loaders = e.rankOfPath("src/router/loaders/loaders.ts");
+    const maya = e.ground.people.names.indexOf("Maya");
+    const f = e.file(loaders, year, maya)!;
+    expect(f).toMatchObject({ path: "src/router/loaders/loaders.ts", commits: 3, mine: 3, lines: 900, longer: 0 });
+    expect(f.periods.step).toBe("week");
+    expect(f.counts.reduce((a, b) => a + b, 0)).toBe(3);
+    expect(f.yours?.reduce((a, b) => a + b, 0)).toBe(3);
+    expect(f.owners).toEqual([{ person: maya, commits: 3 }]);
+    expect(f.first?.person).toBe(e.ground.people.names.indexOf("Tomás"));
+    expect(f.coupled).toEqual([]);
+  });
+
   it("finds files and folders by a part of their path", () => {
     const e = engine();
     expect(e.find("matcher")[0]).toMatchObject({ kind: "file", path: "src/router/match/matcher.ts" });
@@ -143,7 +157,7 @@ describe("how the land is painted", () => {
     const o = { you: 0, bands: bandsOf(scene.commits), only: null, inside: null, rise: 6 };
     const { height, colour, key } = painted(e.ground, scene, { ...o, by: "owner" }, read);
     expect(height[e.rankOfPath("src/render/old.ts")]).toBeCloseTo(SUNK);
-    expect(height[e.rankOfPath("src/router/loaders/loaders.ts")]).toBeCloseTo(6.45);
+    expect(height[e.rankOfPath("src/router/loaders/loaders.ts")]).toBeCloseTo(6.5);
     const left = e.rankOfPath("src/router/match/matcher.ts") * 4;
     expect([...colour.slice(left, left + 4)]).toEqual([179, 32, 15, 1]);
     expect(key.rows.map((r) => [r.label, r.count])).toEqual([

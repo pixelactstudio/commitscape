@@ -30,6 +30,7 @@ export type StageApi = {
   stand: (rank: number) => void;
   show: (next: Shown, seconds: number) => void;
   choose: (rank: number) => void;
+  point: (rank: number) => void;
   stats: Land["stats"];
   land: Land;
 };
@@ -48,6 +49,7 @@ export type StageProps = {
   onPick: (rank: number) => void;
   onMark: (id: number) => void;
   onReady: (api: StageApi) => void;
+  onFirst?: () => void;
   onLost: () => void;
 };
 
@@ -547,6 +549,7 @@ function World({
   const first = useRef(size);
   useEffect(() => {
     const p = props.current;
+    let shown = false;
     const l = new Land({
       gl,
       camera: camera as PerspectiveCamera,
@@ -554,7 +557,12 @@ function World({
       calm: p.calm,
       hooks: {
         wake: () => invalidate(),
-        drawn: (d) => over.current?.draw(d),
+        drawn: (d) => {
+          over.current?.draw(d);
+          if (shown) return;
+          shown = true;
+          props.current.onFirst?.();
+        },
         ratio: (r) => setDpr(Math.min(window.devicePixelRatio || 1, r)),
       },
     });
@@ -572,6 +580,7 @@ function World({
       stand: (rank) => l.stand(rank),
       show: (next, seconds) => l.show(next, seconds),
       choose: (rank) => l.choose(rank),
+      point: (rank) => l.point(rank),
       stats: l.stats,
       land: l,
     });

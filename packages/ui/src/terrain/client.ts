@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Ground } from "./engine";
 import type { Answers, Ask, Questions, Told } from "./protocol";
+import type { TerrainSource } from "./source";
 
 async function bytesOf(url: string): Promise<ArrayBuffer> {
   const answer = await fetch(url);
@@ -12,7 +13,8 @@ async function bytesOf(url: string): Promise<ArrayBuffer> {
 }
 
 /** The worker that knows the repository's history, asked one question at a time. */
-export class TerrainClient {
+export class TerrainClient implements TerrainSource {
+  ground: Ground = null as unknown as Ground;
   private readonly worker: Worker;
   private readonly waiting = new Map<number, (value: unknown) => void>();
   private next = 1;
@@ -21,6 +23,7 @@ export class TerrainClient {
     this.worker = new Worker(new URL("./terrain.worker.ts", import.meta.url), { type: "module" });
     this.worker.onmessage = (e: MessageEvent<Told>) => {
       const m = e.data;
+      if (m.type === "ready") this.ground = m.ground;
       if (m.type !== "answer") return tell(m);
       this.waiting.get(m.id)?.(m.value);
       this.waiting.delete(m.id);
@@ -66,21 +69,22 @@ export class TerrainClient {
 export type TerrainState =
   | { phase: "loading" }
   | { phase: "failed"; message: string }
-  | { phase: "ready"; ground: Ground; client: TerrainClient; named: boolean };
+  | { phase: "ready"; source: TerrainSource; named: boolean };
 
-/** Opens a repository's history in a worker and follows it from loading to ready, or to what went wrong. */
-export function useTerrain(url: string, aspect: number): TerrainState {
-  const key = `${url} ${aspect}`;
+/** Opens a repository's history in a worker and follows it from loading to ready, or to what went wrong. The land is laid out once for the shape the stage has when it opens. */
+export function useTerrain(url: string, aspect: number, attempt = 0): TerrainState {
+  const key = `${url} ${attempt}`;
+  const shape = useRef(aspect);
   const [got, setGot] = useState<{ key: string; state: TerrainState } | null>(null);
   useEffect(() => {
     let client: TerrainClient | null = null;
     let live = true;
     const put = (state: TerrainState) => live && setGot({ key, state });
     try {
-      client = new TerrainClient(url, aspect, (m) => {
+      client = new TerrainClient(url, shape.current, (m) => {
         if (m.type === "failed") put({ phase: "failed", message: m.message });
         else if (m.type === "ready" && client)
-          put({ phase: "ready", ground: m.ground, client, named: false });
+          put({ phase: "ready", source: client, named: false });
         else if (m.type === "named" && live)
           setGot((s) =>
             s?.key === key && s.state.phase === "ready"
@@ -97,6 +101,6 @@ export function useTerrain(url: string, aspect: number): TerrainState {
       live = false;
       client?.close();
     };
-  }, [key, url, aspect]);
+  }, [key, url]);
   return got?.key === key ? got.state : { phase: "loading" };
 }

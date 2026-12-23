@@ -1,4 +1,4 @@
-import type { Found, Ground, Scene, Stretch, View } from "./engine";
+import type { FileFacts, Found, Ground, Scene, Stretch, View } from "./engine";
 
 export type Questions = {
   scene: { view: View; holders: boolean };
@@ -7,6 +7,7 @@ export type Questions = {
   path: { rank: number; to: number };
   rank: { path: string };
   find: { words: string };
+  file: { rank: number; view: View; you: number };
 };
 
 export type Answers = {
@@ -16,6 +17,7 @@ export type Answers = {
   path: string;
   rank: number;
   find: Found[];
+  file: FileFacts | null;
 };
 
 export type Ask =

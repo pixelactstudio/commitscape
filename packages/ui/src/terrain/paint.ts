@@ -10,14 +10,20 @@ export type Colouring = (typeof COLOURINGS)[number];
 /** How a file is drawn: filled, hollow (its holder has gone) or open at the top (its holder is quiet). */
 export const STYLE = { filled: 0, hollow: 1, open: 2 } as const;
 
-export type Row = { label: string; colour: string; style: number; count: number };
+/** Added to a style: the column is lit from within at night. */
+export const GLOW = 4;
+
+/** The height of a column with no lines, and what the longest file adds to it. */
+export const LOW = 0.5;
+export const RISE = 7.5;
+
+export type Row = { label: string; colour: string; style: number; count: number; index: number };
 
 export type Key = { title: string; rows: Row[]; deleted: number };
 
 const RAMP = ["data-amount-2", "data-amount-4", "data-amount-6", "data-amount-7"];
 const RAMPS: readonly (readonly number[])[] = [[], [1], [0, 2], [0, 1, 2], [0, 1, 2, 3]];
 const LANGUAGES = ["data-amount-6", "data-amount-4", "data-amount-3", "data-amount-2"];
-const LOW = 0.45;
 export const SUNK = -0.3;
 const STEP_BACK = 0.74;
 
@@ -55,7 +61,7 @@ const AGES: readonly [label: string, days: number, colour: string][] = [
   ["Over 4 years", Infinity, "data-old-1"],
 ];
 
-type Sorting = { title: string; rows: Omit<Row, "count">[]; rowOf: (rank: number) => number };
+type Sorting = { title: string; rows: Omit<Row, "count" | "index">[]; rowOf: (rank: number) => number };
 
 function sorting(by: Colouring, ground: Ground, scene: Scene, you: number, bands: readonly number[]): Sorting {
   switch (by) {
@@ -118,6 +124,17 @@ function sorting(by: Colouring, ground: Ground, scene: Scene, you: number, bands
   }
 }
 
+/** Where a column falls in the key when it does not stand. */
+export const NO_ROW = 255;
+
+export type Painted = {
+  height: Float32Array;
+  colour: Uint8Array;
+  row: Uint8Array;
+  tones: { colour: string; style: number }[];
+  key: Key;
+};
+
 export type Asked = {
   by: Colouring;
   you: number;
@@ -133,7 +150,7 @@ export function painted(
   scene: Scene,
   o: Asked,
   read: (name: string) => string,
-): { height: Float32Array; colour: Uint8Array; key: Key } {
+): Painted {
   const { title, rows, rowOf } = sorting(o.by, ground, scene, o.you, o.bands);
   const counts = rows.map(() => 0);
   const back = rgbOf(read("surface-sheet"));
@@ -142,6 +159,7 @@ export function painted(
   const n = ground.count;
   const height = new Float32Array(n);
   const colour = new Uint8Array(n * 4);
+  const rowOfRank = new Uint8Array(n).fill(NO_ROW);
   for (let i = 0; i < n; i++) {
     const state = scene.state[i];
     let own: Rgb = shoal;
@@ -151,23 +169,29 @@ export function painted(
     else if (state === FILE_STATE.gone) height[i] = SUNK;
     else {
       const row = Math.max(0, rowOf(i));
+      rowOfRank[i] = row;
       if (!far) counts[row]!++;
       far ||= o.only !== null && o.only !== row;
       own = colours[row] as Rgb;
-      style = (rows[row] as Row).style;
+      style = (rows[row] as Row).style + (o.by === "changes" && row >= rows.length - 2 && row > 1 ? GLOW : 0);
       height[i] = LOW + Math.min(1, (scene.lines[i] as number) / ground.scale) * o.rise;
     }
-    if (far) own = blend(own, back, STEP_BACK);
+    if (far) {
+      own = blend(own, back, STEP_BACK);
+      style &= ~GLOW;
+    }
     for (let p = 0; p < 3; p++) colour[i * 4 + p] = Math.round((own[p] as number) * 255);
     colour[i * 4 + 3] = style;
   }
   return {
     height,
     colour,
+    row: rowOfRank,
+    tones: rows.map((r) => ({ colour: r.colour, style: r.style })),
     key: {
       title,
       rows: rows
-        .map((r, i) => ({ ...r, count: counts[i] as number }))
+        .map((r, i) => ({ ...r, count: counts[i] as number, index: i }))
         .filter((r, i) => r.count > 0 || (o.by === "changes" && i > 0) || i === o.only),
       deleted: scene.gone,
     },

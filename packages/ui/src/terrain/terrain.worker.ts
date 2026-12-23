@@ -1,6 +1,7 @@
 import { decodeAtlas, decodeNames } from "@commitscape/data/universe";
-import { TerrainEngine } from "./engine";
+import { TerrainEngine, type Scene } from "./engine";
 import type { Ask, Told } from "./protocol";
+import { answer, NAMED } from "./source";
 
 const scope = self as unknown as {
   postMessage(message: Told, transfer?: Transferable[]): void;
@@ -12,9 +13,6 @@ let gotNames: () => void = () => undefined;
 const named = new Promise<void>((done) => {
   gotNames = done;
 });
-
-const answer = (id: number, value: unknown, transfer?: Transferable[]) =>
-  scope.postMessage({ type: "answer", id, value }, transfer);
 
 function open(map: ArrayBuffer, aspect: number): void {
   try {
@@ -37,38 +35,27 @@ function takeNames(names: ArrayBuffer | null): void {
   }
 }
 
+const buffers = (s: Scene): Transferable[] => [
+  s.state.buffer,
+  s.lines.buffer,
+  s.commits.buffer,
+  s.holder.buffer,
+  s.presence.buffer,
+  s.touched.buffer,
+  s.born.buffer,
+];
+
 scope.onmessage = async (event) => {
   if (event.origin && event.origin !== self.location.origin) return;
   const m = event.data;
   if (m.type === "open") return open(m.map, m.aspect);
   if (m.type === "names") return takeNames(m.names);
+  if (NAMED.has(m.type)) await named;
   const e = engine;
-  if (!e) return answer(m.id, null);
-  switch (m.type) {
-    case "scene": {
-      const s = e.scene(m.ask.view, m.ask.holders);
-      return answer(m.id, s, [
-        s.state.buffer,
-        s.lines.buffer,
-        s.commits.buffer,
-        s.holder.buffer,
-        s.presence.buffer,
-        s.touched.buffer,
-        s.born.buffer,
-      ]);
-    }
-    case "stretch":
-      return answer(m.id, e.stretch(m.ask.from, m.ask.to, m.ask.view));
-    case "busiest":
-      return answer(m.id, e.busiest(m.ask.view));
-    case "path":
-      await named;
-      return answer(m.id, e.path(m.ask.rank, m.ask.to));
-    case "rank":
-      await named;
-      return answer(m.id, e.rankOfPath(m.ask.path));
-    case "find":
-      await named;
-      return answer(m.id, e.find(m.ask.words));
-  }
+  if (!e) return scope.postMessage({ type: "answer", id: m.id, value: null });
+  const value = answer(e, m.type, m.ask as never);
+  scope.postMessage(
+    { type: "answer", id: m.id, value },
+    m.type === "scene" ? buffers(value as Scene) : [],
+  );
 };

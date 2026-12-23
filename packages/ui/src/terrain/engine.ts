@@ -19,6 +19,7 @@ const ISLAND_SHARE = 0.55;
 const ISLAND_SPLITS = 3;
 const COLUMNS_AT_MOST = 40_000;
 const ACTIVE = 180 * DAY_SECONDS;
+const COUPLED_AT_MOST = 40;
 
 export type Island = {
   name: string;
@@ -76,6 +77,36 @@ export type Stretch = {
   commits: number;
   lines: number;
   holders: { person: number; files: number; presence: number }[];
+  busiest: { rank: number; commits: number } | null;
+  periods: Periods;
+  counts: number[];
+};
+
+/** Where the bars of a Window begin: a week each up to 400 days, else a month each. */
+export type Periods = { step: "week" | "month"; starts: number[] };
+
+export type Moment = { time: number; person: number };
+
+/** What the Atlas knows of the file a column shows in a Window: its commits by period and yours among them, who made them, when it began, and the files that changed with it. */
+export type FileFacts = {
+  rank: number;
+  path: string;
+  alive: boolean;
+  lines: number;
+  longer: number;
+  files: number;
+  commits: number;
+  periods: Periods;
+  counts: number[];
+  yours: number[] | null;
+  mine: number;
+  owners: { person: number; commits: number }[];
+  others: { people: number; commits: number };
+  holder: number;
+  presence: number;
+  first: Moment | null;
+  last: Moment | null;
+  coupled: { rank: number; path: string; together: number; share: number }[];
 };
 
 export type Found = { kind: "file" | "folder"; path: string; rank: number; score: number };
@@ -424,22 +455,65 @@ export class TerrainEngine {
     return { ...v, state, lines, commits, holder, presence, touched, born, gone };
   }
 
+  /** The bars a Window is drawn in. */
+  periodsOf(v: View): Periods {
+    const from = Math.max(v.from, this.atlas.origin - 1);
+    const to = Math.min(v.to, this.atlas.newest);
+    const step = to - from <= 400 * DAY_SECONDS ? "week" : "month";
+    const starts: number[] = [];
+    if (step === "week") {
+      const day = Math.floor(from / DAY_SECONDS);
+      const monday = (day - ((day + 3) % 7)) * DAY_SECONDS;
+      for (let t = monday; t <= to; t += WEEK_SECONDS) starts.push(t);
+    } else {
+      const d = new Date(Math.max(0, from) * 1000);
+      for (let y = d.getUTCFullYear(), m = d.getUTCMonth(); ; m++) {
+        const t = Date.UTC(y, m, 1) / 1000;
+        if (t > to) break;
+        starts.push(t);
+      }
+    }
+    return { step, starts: starts.length ? starts : [from] };
+  }
+
+  private bar(periods: Periods, t: number): number {
+    const s = periods.starts;
+    let lo = 0;
+    let hi = s.length;
+    while (lo < hi) {
+      const m = (lo + hi) >>> 1;
+      if ((s[m] as number) <= t) lo = m + 1;
+      else hi = m;
+    }
+    return Math.max(0, lo - 1);
+  }
+
   /** The files, lines, holders and different commits of a run of columns in a Window. */
   stretch(from: number, to: number, v: View): Stretch {
     const a = this.atlas;
     const [lo, hi] = this.within(v);
+    const periods = this.periodsOf(v);
+    const counts = periods.starts.map(() => 0);
+    const byRank = new Map<number, number>();
     let commits = 0;
     for (let i = lo; i < hi; i++) {
       if (!this.counts(i)) continue;
       const end = a.commits.start[i + 1] as number;
+      let hit = false;
       for (let j = a.commits.start[i] as number; j < end; j++) {
         const rank = this.rankOf[a.changes.file[j] as number] as number;
-        if (rank >= from && rank < to) {
-          commits++;
-          break;
-        }
+        if (rank < from || rank >= to) continue;
+        byRank.set(rank, (byRank.get(rank) ?? 0) + 1);
+        hit = true;
       }
+      if (!hit) continue;
+      commits++;
+      counts[this.bar(periods, a.commits.time[i] as number)]!++;
     }
+    let busiest: Stretch["busiest"] = null;
+    for (const [rank, n] of byRank)
+      if (!busiest || n > busiest.commits || (n === busiest.commits && rank < busiest.rank))
+        busiest = { rank, commits: n };
     let files = 0;
     let lines = 0;
     const held = new Map<number, { files: number; presence: number }>();
@@ -461,6 +535,101 @@ export class TerrainEngine {
       holders: [...held]
         .map(([person, h]) => ({ person, ...h }))
         .sort((p, q) => q.files - p.files || p.person - q.person),
+      busiest,
+      periods,
+      counts,
+    };
+  }
+
+  private shownFile(rank: number, to: number): number {
+    let pick = -1;
+    this.eachIn(rank, (f) => {
+      const there = (this.born[f] as number) <= to && (this.died[f] as number) > to;
+      const best = pick >= 0 && (this.died[pick] as number) > to;
+      const longer =
+        pick >= 0 && (this.atlas.files.lines[f] as number) > (this.atlas.files.lines[pick] as number);
+      if (pick < 0 || (there && (!best || longer))) pick = f;
+    });
+    return pick;
+  }
+
+  /** What the Atlas knows of the file a column shows in a Window. `you` is the person who reads, or -1. */
+  file(rank: number, v: View, you: number): FileFacts | null {
+    const a = this.atlas;
+    const f = this.shownFile(rank, v.to);
+    if (f < 0) return null;
+    const periods = this.periodsOf(v);
+    const counts = periods.starts.map(() => 0);
+    const yours = you >= 0 ? periods.starts.map(() => 0) : null;
+    const by = new Map<number, number>();
+    const together = new Map<number, number>();
+    let commits = 0;
+    let first: Moment | null = null;
+    let last: Moment | null = null;
+    const end = this.touchStart[f + 1] as number;
+    for (let k = this.touchStart[f] as number; k < end; k++) {
+      const c = this.touchCommit[k] as number;
+      const time = this.touchTime[k] as number;
+      const person = a.commits.person[c] as number;
+      first ??= { time, person };
+      if (time <= v.to) last = { time, person };
+      if (time <= v.from || time > v.to || !this.counts(c)) continue;
+      commits++;
+      const i = this.bar(periods, time);
+      counts[i]!++;
+      if (yours && person === you) yours[i]!++;
+      if (person >= 0 && a.people.bot[person] !== 1) by.set(person, (by.get(person) ?? 0) + 1);
+      const lo = a.commits.start[c] as number;
+      const hi = a.commits.start[c + 1] as number;
+      if (hi - lo > COUPLED_AT_MOST) continue;
+      for (let j = lo; j < hi; j++) {
+        const g = a.changes.file[j] as number;
+        if (g === f) continue;
+        together.set(g, (together.get(g) ?? 0) + 1);
+      }
+    }
+    const owners = [...by]
+      .map(([person, n]) => ({ person, commits: n }))
+      .sort((p, q) => q.commits - p.commits || p.person - q.person);
+    const shown = owners.slice(0, 3);
+    const rest = owners.slice(3);
+    const lines = Math.max(0, a.files.lines[f] as number);
+    let longer = 0;
+    let files = 0;
+    for (let g = 0; g < a.files.folder.length; g++) {
+      if ((this.born[g] as number) > v.to || (this.died[g] as number) <= v.to) continue;
+      files++;
+      if ((a.files.lines[g] as number) > lines) longer++;
+    }
+    const coupled = [...together]
+      .filter(([g, n]) => n >= 2 && (this.died[g] as number) > v.to)
+      .sort((p, q) => q[1] - p[1] || p[0] - q[0])
+      .slice(0, 4)
+      .map(([g, n]) => ({
+        rank: this.rankOf[g] as number,
+        path: this.pathOfFile(g),
+        together: n,
+        share: commits ? n / commits : 0,
+      }));
+    return {
+      rank,
+      path: this.pathOfFile(f),
+      alive: (this.died[f] as number) > v.to,
+      lines,
+      longer,
+      files,
+      commits,
+      periods,
+      counts,
+      yours,
+      mine: you >= 0 ? (by.get(you) ?? 0) : 0,
+      owners: shown,
+      others: { people: rest.length, commits: rest.reduce((t, o) => t + o.commits, 0) },
+      holder: a.files.owner[f] as number,
+      presence: a.files.ownerState[f] as number,
+      first,
+      last,
+      coupled,
     };
   }
 
@@ -501,15 +670,8 @@ export class TerrainEngine {
 
   /** The path of the file a column shows at a time: the longest of those that stand there, or the last one that did. */
   path(rank: number, to: number): string {
-    let pick = -1;
-    this.eachIn(rank, (f) => {
-      const there = (this.born[f] as number) <= to && (this.died[f] as number) > to;
-      const best = pick >= 0 && (this.died[pick] as number) > to;
-      const longer =
-        pick >= 0 && (this.atlas.files.lines[f] as number) > (this.atlas.files.lines[pick] as number);
-      if (pick < 0 || (there && (!best || longer))) pick = f;
-    });
-    return pick < 0 ? "" : this.pathOfFile(pick);
+    const f = this.shownFile(rank, to);
+    return f < 0 ? "" : this.pathOfFile(f);
   }
 
   private eachIn(rank: number, tell: (file: number) => void): void {
