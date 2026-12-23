@@ -73,6 +73,7 @@ export function estateAnswer(
                     nameWithOwner: `acme/${r.name}`,
                     isPrivate: r.private ?? false,
                     isArchived: r.archived ?? false,
+                    pushedAt: new Date(Date.now() - r.daysAgo * DAY).toISOString(),
                   })),
                 },
               }

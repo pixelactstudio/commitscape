@@ -10,6 +10,7 @@ export const ESTATE_TTL = 6 * 3600;
 export const ESTATE_PAGES = 10;
 export const ESTATE_PAGE = 100;
 export const ESTATE_BATCH = 15;
+export const ESTATE_BATCH_SHORT = 50;
 export const ESTATE_MONTHS = 12;
 export const ESTATE_BUDGET_MS = 4_500;
 const AT_ONCE = 3;
@@ -71,7 +72,14 @@ type ListAnswer = {
     repositories: {
       totalCount: number;
       pageInfo: { hasNextPage: boolean; endCursor: string | null };
-      nodes: ({ id: string; databaseId: number | null; nameWithOwner: string; isPrivate: boolean; isArchived: boolean } | null)[];
+      nodes: ({
+        id: string;
+        databaseId: number | null;
+        nameWithOwner: string;
+        isPrivate: boolean;
+        isArchived: boolean;
+        pushedAt: string | null;
+      } | null)[];
     };
   } | null;
   viewer: { login: string };
@@ -114,7 +122,7 @@ const LIST = `query EstateList($login: String!, $after: String) {
     repositories(first: ${ESTATE_PAGE}, after: $after, orderBy: {field: PUSHED_AT, direction: DESC}, ownerAffiliations: OWNER) {
       totalCount
       pageInfo { hasNextPage endCursor }
-      nodes { id databaseId nameWithOwner isPrivate isArchived }
+      nodes { id databaseId nameWithOwner isPrivate isArchived pushedAt }
     }
   }
   viewer { login }
@@ -123,7 +131,29 @@ const LIST = `query EstateList($login: String!, $after: String) {
 
 const actor = "author { name user { login } }";
 
-const DETAIL = `query EstateDetail($ids: [ID!]!, $since: GitTimestamp!, ${MONTH_VARS.map((v) => `${v}: GitTimestamp!`).join(", ")}) {
+export type Tier = "full" | "months" | "light";
+
+const SINCE_VARS = ["$since: GitTimestamp!"];
+
+function detailQuery(tier: Tier): string {
+  const vars = [
+    "$ids: [ID!]!",
+    ...(tier === "full" ? SINCE_VARS : []),
+    ...(tier === "light" ? [] : MONTH_VARS.map((v) => `${v}: GitTimestamp!`)),
+  ].join(", ");
+  const history = [
+    `last: history(first: 1) { nodes { committedDate ${actor} } }`,
+    ...(tier === "full"
+      ? [`recent: history(first: 100, since: $since) { totalCount nodes { ${actor} } }`]
+      : []),
+    ...(tier === "light"
+      ? []
+      : MONTH_VARS.map(
+          (v, i) =>
+            `m${i}: history(first: 1, since: ${v}${i < ESTATE_MONTHS - 1 ? `, until: ${MONTH_VARS[i + 1]}` : ""}) { totalCount }`,
+        )),
+  ].join("\n        ");
+  return `query EstateDetail(${vars}) {
   nodes(ids: $ids) {
     ... on Repository {
       id databaseId nameWithOwner isPrivate isArchived description pushedAt diskUsage stargazerCount
@@ -133,14 +163,26 @@ const DETAIL = `query EstateDetail($ids: [ID!]!, $since: GitTimestamp!, ${MONTH_
       pullRequests(states: OPEN) { totalCount }
       issues(states: OPEN) { totalCount }
       defaultBranchRef { target { ... on Commit {
-        last: history(first: 1) { nodes { committedDate ${actor} } }
-        recent: history(first: 100, since: $since) { totalCount nodes { ${actor} } }
-        ${MONTH_VARS.map((v, i) => `m${i}: history(first: 1, since: ${v}${i < ESTATE_MONTHS - 1 ? `, until: ${MONTH_VARS[i + 1]}` : ""}) { totalCount }`).join("\n        ")}
+        ${history}
       } } }
     }
   }
   rateLimit { cost remaining limit resetAt }
 }`;
+}
+
+const DETAIL: Record<Tier, string> = {
+  full: detailQuery("full"),
+  months: detailQuery("months"),
+  light: detailQuery("light"),
+};
+
+/** How much of a repository's history is worth asking for: a push to the default branch is a push, so one with none in the last 90 days has no change in them, and one with none in a year none in twelve months; those are not asked about at all. */
+export function tierOf(pushedAt: number | null, at: number): Tier {
+  if (pushedAt === null) return "light";
+  const ago = at - pushedAt;
+  return ago <= RECENT_DAYS * DAY ? "full" : ago <= 366 * DAY ? "months" : "light";
+}
 
 const allowance = new Map<string, { remaining: number; limit: number; resetAt: number }>();
 
@@ -208,10 +250,10 @@ const licenseOf = (info: RepoNode["licenseInfo"]) =>
   info?.spdxId && info.spdxId !== "NOASSERTION" ? info.spdxId : null;
 
 /** One repository as GitHub described it, or what is known of it when GitHub showed no history. */
-export function repoOf(node: RepoNode): EstateRepo {
+export function repoOf(node: RepoNode, tier: Tier = "full"): EstateRepo {
   const target = node.defaultBranchRef?.target ?? null;
   const empty = node.defaultBranchRef === null;
-  const shown = !!target?.recent || empty;
+  const shown = empty || (!!target && (tier !== "full" || !!target.recent));
   const last = target?.last?.nodes[0];
   const lastBy = last ? actorOf(last.author) : null;
   const lastAt = unix(last?.committedDate);
@@ -279,6 +321,7 @@ function stub(n: Named): EstateRepo {
 type Named = {
   id: string;
   githubId: number | null;
+  pushedAt: number | null;
   full: string;
   private: boolean;
   archived: boolean;
@@ -325,6 +368,7 @@ async function listAll(
         ids.push({
           id: n.id,
           githubId: n.databaseId,
+          pushedAt: unix(n.pushedAt),
           full: n.nameWithOwner,
           private: n.isPrivate,
           archived: n.isArchived,
@@ -342,28 +386,29 @@ async function detailOf(
   as: Asking,
   batch: readonly Named[],
   at: number,
+  tier: Tier,
 ): Promise<EstateRepo[]> {
   const starts = monthStarts(at);
   const since = Math.floor(at / DAY) * DAY - RECENT_DAYS * DAY;
   const vars = {
     ids: batch.map((b) => b.id),
-    since: iso(since),
-    ...Object.fromEntries(starts.map((s, i) => [`s${i}`, iso(s)])),
+    ...(tier === "full" ? { since: iso(since) } : {}),
+    ...(tier === "light" ? {} : Object.fromEntries(starts.map((s, i) => [`s${i}`, iso(s)]))),
   };
   try {
-    const data = await graphql<DetailAnswer>(gqlOf(deps, as), DETAIL, vars, 0);
+    const data = await graphql<DetailAnswer>(gqlOf(deps, as), DETAIL[tier], vars, 0);
     noted(as.userId, data.rateLimit);
     return batch.map((b, i) => {
       const node = data.nodes[i];
-      return node ? repoOf(node) : stub(b);
+      return node ? repoOf(node, tier) : stub(b);
     });
   } catch (e) {
     const status = e instanceof SiteError ? e.status : 0;
     if (batch.length > 1 && (status === 502 || status === 504)) {
       const half = Math.ceil(batch.length / 2);
       const parts = await Promise.all([
-        detailOf(deps, as, batch.slice(0, half), at),
-        detailOf(deps, as, batch.slice(half), at),
+        detailOf(deps, as, batch.slice(0, half), at, tier),
+        detailOf(deps, as, batch.slice(half), at, tier),
       ]);
       return parts.flat();
     }
@@ -405,8 +450,16 @@ export async function readEstate(
     throw e;
   }
   if (listed === "not_found") return { state: "not_found" };
-  const batches = chunks(listed.ids, ESTATE_BATCH);
-  const keys = batches.map((b) => keyOf(scope, "detail", day, b.map((x) => x.id).join(",")));
+  const tiers: Tier[] = ["full", "months", "light"];
+  const batches = tiers.flatMap((tier) =>
+    chunks(
+      listed.ids.filter((n) => tierOf(n.pushedAt, at) === tier),
+      tier === "light" ? ESTATE_BATCH_SHORT : ESTATE_BATCH,
+    ).map((ids) => ({ tier, ids })),
+  );
+  const keys = batches.map((b) =>
+    keyOf(scope, "detail", day, b.tier, b.ids.map((x) => x.id).join(",")),
+  );
   const kept = await keptAnswers<EstateRepo[]>(deps.db, keys);
   const found = new Map<number, EstateRepo[]>();
   batches.forEach((_, i) => {
@@ -423,7 +476,7 @@ export async function readEstate(
       const i = todo[next++]!;
       let rows: EstateRepo[];
       try {
-        rows = await detailOf(deps, as, batches[i]!, at);
+        rows = await detailOf(deps, as, batches[i]!.ids, at, batches[i]!.tier);
       } catch (e) {
         if (e instanceof SiteError && e.status === 503) {
           stopped = { resetAt: allowance.get(as.userId)?.resetAt ?? now() + 300 };

@@ -2,6 +2,7 @@ export type Hub = {
   name: string;
   private?: boolean;
   archived?: boolean;
+  pushed?: string;
   commits?: string[];
   months?: number[];
 };
@@ -28,6 +29,7 @@ export function graphqlOf(repos: Hub[]) {
                 nameWithOwner: `acme/${r.name}`,
                 isPrivate: r.private ?? false,
                 isArchived: r.archived ?? false,
+                pushedAt: r.pushed ?? new Date().toISOString(),
               })),
             },
           },
@@ -48,7 +50,7 @@ export function graphqlOf(repos: Hub[]) {
             isPrivate: r.private ?? false,
             isArchived: r.archived ?? false,
             description: `The ${r.name}`,
-            pushedAt: "2026-12-01T00:00:00Z",
+            pushedAt: r.pushed ?? new Date().toISOString(),
             diskUsage: 1_200,
             stargazerCount: 4,
             primaryLanguage: { name: "Rust" },

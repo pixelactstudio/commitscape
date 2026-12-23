@@ -25,6 +25,7 @@ type Fake = {
   commits?: string[];
   months?: number[];
   history?: boolean;
+  pushed?: string;
 };
 
 const asNode = (n: unknown) => n as Parameters<typeof repoOf>[0];
@@ -43,7 +44,7 @@ function node(r: Fake, i: number) {
     isPrivate: r.private ?? false,
     isArchived: r.archived ?? false,
     description: `The ${r.name}`,
-    pushedAt: "2026-12-20T00:00:00Z",
+    pushedAt: r.pushed ?? new Date().toISOString(),
     diskUsage: 1_200,
     stargazerCount: 3,
     primaryLanguage: { name: "TypeScript" },
@@ -70,7 +71,13 @@ function github(
   repos: Fake[],
   over: { remaining?: number; fail?: (ids: string[]) => number | null; type?: string } = {},
 ) {
-  const asked: { name: string; ids?: string[]; after?: string | null; auth: string | null }[] = [];
+  const asked: {
+    name: string;
+    ids?: string[];
+    after?: string | null;
+    auth: string | null;
+    query: string;
+  }[] = [];
   const rate = () => ({
     cost: 1,
     remaining: over.remaining ?? 4_900,
@@ -82,7 +89,7 @@ function github(
     const name = /query (\w+)/.exec(body.query)?.[1] ?? "";
     const auth = new Headers(init?.headers).get("authorization");
     if (name === "EstateList") {
-      asked.push({ name, after: body.variables.after, auth });
+      asked.push({ name, after: body.variables.after, auth, query: body.query });
       if (body.variables.login === "nobody") return Response.json({ data: { repositoryOwner: null, viewer: { login: "ada" } } });
       const from = body.variables.after ? Number(body.variables.after) : 0;
       const page = repos.slice(from, from + 100);
@@ -100,6 +107,7 @@ function github(
                 nameWithOwner: `acme/${r.name}`,
                 isPrivate: r.private ?? false,
                 isArchived: r.archived ?? false,
+                pushedAt: r.pushed ?? new Date().toISOString(),
               })),
             },
           },
@@ -109,7 +117,7 @@ function github(
       });
     }
     const ids = body.variables.ids as string[];
-    asked.push({ name, ids, auth });
+    asked.push({ name, ids, auth, query: body.query });
     const failed = over.fail?.(ids);
     if (failed) return new Response("{}", { status: failed });
     return Response.json({
@@ -223,6 +231,32 @@ describe("reading an account from GitHub alone", () => {
     const mine = gh.asked.slice(before);
     expect(mine.length).toBeGreaterThan(0);
     expect(mine.every((a) => a.auth === "Bearer ghu_bo")).toBe(true);
+  });
+
+  test("only a repository pushed to lately is asked for its history, one pushed to this year for its months, an older one for neither", async () => {
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const { deps, gh } = await setUp([
+      { name: "live", commits: ["Ada", "Ada", "Ada"], months: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1] },
+      { name: "mid", pushed: ago(200), commits: ["Ada"], months: [0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0] },
+      { name: "dead", pushed: ago(400), commits: ["Ada"], months: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] },
+    ]);
+    const found = await readEstate(deps, ada, "acme", 10_000, AT);
+    if (found.state !== "ok") throw new Error("not ok");
+    const asked = gh.asked
+      .filter((a) => a.name === "EstateDetail")
+      .map((a) => [a.ids, /recent: history/.test(a.query), /m0: history/.test(a.query)])
+      .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    expect(asked).toEqual([
+      [["R_dead"], false, false],
+      [["R_live"], true, true],
+      [["R_mid"], false, true],
+    ]);
+    expect(found.repos.map((r) => [r.name, r.commits90, r.months?.reduce((a, b) => a + b, 0)])).toEqual([
+      ["live", 3, 3],
+      ["mid", 0, 1],
+      ["dead", 0, 0],
+    ]);
+    expect(found.repos.map((r) => r.people.length)).toEqual([1, 0, 0]);
   });
 
   test("with no time left it says how far it got, and the next call goes on from what was kept", async () => {
