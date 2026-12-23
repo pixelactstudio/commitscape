@@ -6,10 +6,10 @@ export const weekPeak = (values: readonly number[]): number => peak(smoothed(val
 
 export function layoutWeeks(
   values: readonly number[],
-  o: { width: number; height: number; max: number },
+  o: { width: number; height: number; max: number; head?: number },
 ) {
   const soft = smoothed(values);
-  const scale = (o.height - 8) / Math.max(o.max, 1e-9);
+  const scale = (o.height - (o.head ?? 8)) / Math.max(o.max, 1e-9);
   const points = heights(soft, 0, o.width, o.height, scale);
   return {
     area: land(points, o.height),

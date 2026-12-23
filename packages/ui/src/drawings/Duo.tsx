@@ -55,9 +55,10 @@ export function WeekHill({
   const uid = useId();
   const [box, width] = useWidth(fallback);
   useArrival(box);
+  const head = note ? 22 : 8;
   const layout = useMemo(
-    () => layoutWeeks(values, { width, height, max }),
-    [values, width, height, max],
+    () => layoutWeeks(values, { width, height, max, head }),
+    [values, width, height, max, head],
   );
   const start = isoDay(from);
   const perStep = step === "week" ? 7 : 30.44;
