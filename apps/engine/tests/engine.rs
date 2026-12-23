@@ -416,7 +416,7 @@ async fn every_list_says_its_total_and_any_page_of_it_can_be_asked() {
 async fn the_standard_screens_worked_out_ahead_are_the_engines_answers() {
     let s = setup().await;
     let screens = commitscape_report::screens::standard(&pack("acme/rocket"));
-    assert_eq!(screens.len(), 14);
+    assert_eq!(screens.len(), 34);
     for (key, whole) in screens {
         let (path, query) = key.split_once('?').unwrap();
         let mut want = whole;

@@ -96,7 +96,7 @@ impl Periods {
     }
 }
 
-fn first_of(a: &Analysis<'_>) -> i64 {
+pub(crate) fn first_of(a: &Analysis<'_>) -> i64 {
     let w = a.window();
     w.from
         .or_else(|| a.window_commits().next().map(|c| c.time))
