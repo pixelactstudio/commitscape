@@ -10,6 +10,8 @@ export type EstateProps = {
   height: number;
   /** Names only the projects nobody looks after, where there is room for no more. */
   onlyNobody?: boolean;
+  /** The widest a column may be drawn, in pixels: wider where there are few islands. */
+  maxCell?: number;
   onSelect?: (project: string) => void;
 };
 
@@ -35,7 +37,7 @@ export function Estate(props: EstateProps) {
       top={30}
       bottom={24}
       rise={40}
-      maxCell={10}
+      maxCell={props.maxCell ?? 10}
       flat={(i, l) => by(l.islands[l.columns[i]!.island]!.name).owners.length === 0}
       tone={(i, l) => {
         const owners = by(l.islands[l.columns[i]!.island]!.name).owners.length;

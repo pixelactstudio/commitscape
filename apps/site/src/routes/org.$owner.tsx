@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Printer, SwitchHorizontal01 } from "@untitledui/icons";
 import { MAX_COMPARED, PRODUCT } from "@commitscape/data";
@@ -12,6 +12,7 @@ import { readAllOrg } from "#/functions/org";
 import { startBuild } from "#/functions/repos";
 import { signIn } from "#/lib/auth-client";
 import { useHydrated } from "#/lib/hydrated";
+import { isTokenLost } from "#/lib/token-lost";
 import { projectsQuery, projectUseQuery } from "#/lib/queries";
 import { youSearch } from "#/lib/you-span";
 
@@ -122,7 +123,8 @@ function Stated({
 
 function Body({ owner, onCopy }: { owner: string; onCopy: (text: string) => void }) {
   const query = projectsQuery(owner);
-  const { data } = useSuspenseQuery({
+  const hydrated = useHydrated();
+  const asked = useQuery({
     ...query,
     refetchInterval: (q) => {
       const found = q.state.data;
@@ -130,7 +132,8 @@ function Body({ owner, onCopy }: { owner: string; onCopy: (text: string) => void
       return found?.state === "ok" && found.projects.some((p) => p.reading) ? POLL : false;
     },
   });
-  const { data: use } = useQuery({ ...projectUseQuery(owner), enabled: data.state === "ok" });
+  const data = hydrated ? asked.data : undefined;
+  const { data: use } = useQuery({ ...projectUseQuery(owner), enabled: data?.state === "ok" });
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const notify = useNotify();
@@ -172,9 +175,22 @@ function Body({ owner, onCopy }: { owner: string; onCopy: (text: string) => void
     onError: (e: Error) =>
       notify({ kind: "failed", text: e.message || "Could not ask for that one." }),
   });
-  const found = useMemo(() => (data.state === "ok" ? orgOfProjects(data) : null), [data]);
-  if (data.state === "reading")
-    return <OrgLoading owner={owner} done={data.done} of={data.of} />;
+  const found = useMemo(() => (data?.state === "ok" ? orgOfProjects(data) : null), [data]);
+  if (asked.isError && !data)
+    return isTokenLost(asked.error) ? null : (
+      <PageFailed
+        words={asked.error.message || "The organisation could not be read."}
+        onRetry={() => void asked.refetch()}
+      />
+    );
+  if (!data || data.state === "reading")
+    return (
+      <OrgLoading
+        owner={owner}
+        done={data?.state === "reading" ? data.done : null}
+        of={data?.state === "reading" ? data.of : null}
+      />
+    );
   if (data.state === "sign_in")
     return (
       <Stated

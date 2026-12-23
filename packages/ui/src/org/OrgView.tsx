@@ -4,7 +4,7 @@ import type { ProjectUse } from "@commitscape/data";
 import { Avatar, Button, cx, NotReadYet, WaitingPane } from "../ds";
 import { grouped } from "../format";
 import { ActivityPane, LanguagesPane, LookersPane } from "./OrgPanes";
-import { landOf, leftWords, OrgLand } from "./OrgLand";
+import { leftWords, OrgLand, useLand } from "./OrgLand";
 import { OrgNeeds, OrgReading, OrgStopped } from "./OrgReading";
 import { OrgTable } from "./OrgTable";
 import {
@@ -116,7 +116,7 @@ function Island({
   data: OrgData;
   onOpen?: (project: OrgProject) => void;
 }) {
-  const { shown, left } = useMemo(() => landOf(data.projects), [data.projects]);
+  const { shown, left } = useLand(data.projects);
   if (!shown.length) return null;
   const open = onOpen
     ? (name: string) => {
@@ -183,7 +183,12 @@ function Decide({
           or archive it on GitHub.
         </p>
       </header>
-      <ul className="grid border-line-default sm:border-t lg:grid-cols-3 [&>li]:border-line-default [&>li+li]:border-t lg:[&>li]:border-r lg:[&>li:nth-child(3n)]:border-r-0 lg:[&>li]:border-t-0">
+      <ul
+        className={cx(
+          "grid border-line-default sm:border-t [&>li]:border-line-default [&>li+li]:border-t lg:[&>li]:border-t-0 lg:[&>li]:border-r lg:[&>li:last-child]:border-r-0",
+          shown.length === 1 ? "lg:grid-cols-1" : shown.length === 2 ? "lg:grid-cols-2" : "lg:grid-cols-3",
+        )}
+      >
         {shown.map((p) => (
           <li key={p.id} className="flex min-w-0 flex-col gap-3 p-6 max-sm:px-4 max-sm:py-4">
             <div className="flex min-w-0 flex-col">

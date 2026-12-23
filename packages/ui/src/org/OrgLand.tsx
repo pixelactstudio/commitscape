@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { Estate } from "../drawings";
 import { grouped } from "../format";
 import { sizeWords, type OrgProject } from "./model";
@@ -59,6 +59,24 @@ export function landOf(projects: readonly OrgProject[]): {
   };
 }
 
+function landKey(projects: readonly OrgProject[]): string {
+  return projects
+    .map((p) =>
+      [p.name, p.archived, p.sizeKb, p.lines, p.commits, p.keepers?.map((k) => k.name).join("|")].join(
+        ":",
+      ),
+    )
+    .join(",");
+}
+
+/** The land of a list of projects, kept as it was while nothing the land is drawn from has changed, so a list read again does not draw it again. */
+export function useLand(projects: readonly OrgProject[]): ReturnType<typeof landOf> {
+  const key = landKey(projects);
+  const kept = useRef<{ key: string; land: ReturnType<typeof landOf> } | null>(null);
+  if (kept.current?.key !== key) kept.current = { key, land: landOf(projects) };
+  return kept.current.land;
+}
+
 /** What stands for the rest of an account's projects when only forty islands fit, in words. */
 export function leftWords(left: { nobody: number; some: number }): string | null {
   const total = left.nobody + left.some;
@@ -89,6 +107,7 @@ export function OrgLand({ projects, label, height, width, onlyNobody, onSelect }
       width={width}
       label={label}
       onlyNobody={onlyNobody}
+      maxCell={projects.length <= 12 ? 18 : projects.length <= 24 ? 14 : 10}
       onSelect={onSelect}
     />
   );
