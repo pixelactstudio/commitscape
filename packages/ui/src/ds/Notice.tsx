@@ -53,7 +53,7 @@ export function Notice({
           href={action.href}
           onClick={action.onClick}
           className={cx(
-            "shrink-0 cursor-pointer rounded-sm type-body-14 text-primary underline underline-offset-2",
+            "shrink-0 cursor-pointer rounded-sm type-body-14 text-primary hov:underline",
             ringInside,
           )}
         >

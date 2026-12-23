@@ -28,10 +28,10 @@ export function RailPlace({ label, icon: Mark, current = false, count, className
       <span className="flex items-center justify-center gap-0.75">
         <Mark size={20} aria-hidden />
         {count !== undefined && count !== null && (
-          <span className="type-label-14 text-secondary">{short(count)}</span>
+          <span className="type-label-12 text-secondary">{short(count)}</span>
         )}
       </span>
-      <span className="w-full truncate text-center type-label-14">{label}</span>
+      <span className="w-full truncate text-center type-label-12">{label}</span>
     </Pressable>
   );
 }

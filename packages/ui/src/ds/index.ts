@@ -66,3 +66,5 @@ export * from "./ViewTab";
 export * from "./WhatIsThis";
 export * from "./WindowButton";
 export * from "./WindowMenu";
+export * from "./frame";
+export * from "./PinToggle";

@@ -11,7 +11,7 @@ import {
   type Releases,
 } from "@commitscape/data";
 import { dataQuery, StaleContext, useLazyData, useSource } from "../data";
-import { compact, date, grouped } from "../format";
+import { compact, date, grouped, many } from "../format";
 import { Avatar, Badge, Delta, Fact, Legend, Signed, cx } from "../sheet/atoms";
 import { MoreLink, Segmented } from "../sheet/controls";
 import {
@@ -191,11 +191,11 @@ function Head({
     <section aria-label="The repository" className="flex flex-col gap-6 px-4 py-7 sm:px-sheet-pad">
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className="m-0 flex min-w-0 items-baseline gap-1.5 t-display">
+          <h2 className="m-0 flex min-w-0 items-baseline gap-1.5 t-display">
             <span className="truncate text-ink-3">{repo?.owner}</span>
             <span className="text-ink-4">/</span>
             <span className="truncate text-ink">{repo?.name}</span>
-          </h1>
+          </h2>
           <span className="flex items-center gap-1.5 pt-1">
             {repo?.visibility && <Badge outline>{repo.visibility}</Badge>}
             <Badge tone={state.tone}>{state.word}</Badge>
@@ -203,6 +203,16 @@ function Head({
         </div>
         {repo?.about && (
           <p className="m-0 max-w-[720px] t-body text-ink-2 text-pretty">{repo.about}</p>
+        )}
+        {(repo?.language || typeof repo?.stars === "number") && (
+          <p className="m-0 t-small text-ink-3">
+            {[
+              repo.language,
+              typeof repo.stars === "number" ? many(repo.stars, "star", "stars") : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
         )}
       </div>
       <ReadingCards

@@ -25,7 +25,11 @@ export function SkeletonRow({
   return (
     <div
       aria-hidden
-      className={cx("flex items-center px-6", shape === "one" ? "h-11.5 gap-3" : "h-17 gap-4", className)}
+      className={cx(
+        "flex items-center border-b border-line-subtle px-6",
+        shape === "one" ? "h-11.5 gap-3" : "h-17 gap-4",
+        className,
+      )}
     >
       <span className={cx("shrink-0 bg-data-track", shape === "one" ? "size-4 rounded-full" : "size-8 rounded-lg")} />
       {shape === "one" ? (
@@ -40,6 +44,12 @@ export function SkeletonRow({
           <span className={cx(bar, "h-2.5 w-65 max-w-[60%]")} />
           <span className={cx(bar, "h-2 w-95 max-w-[90%]")} />
         </span>
+      )}
+      {shape === "two" && (
+        <>
+          <span className={cx(bar, "h-2.5 w-15")} />
+          <span className={cx(bar, "h-2.5 w-9")} />
+        </>
       )}
     </div>
   );

@@ -31,7 +31,7 @@ export default {
       node: (
         <Sheet>
           <Specimen title="Sidebar item" note="State: Default, Hover, Current, Focus">
-            <div className="flex gap-6 bg-surface-canvas p-4">
+            <div className="flex flex-wrap gap-6 bg-surface-canvas p-4">
               {(["default", "hover", "current", "focus"] as const).map((state) => (
                 <div key={state} className="w-52">
                   <SidebarItem
