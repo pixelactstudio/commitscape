@@ -77,7 +77,7 @@ const side = (
 const a = side("mine", MAYA_CALENDAR, MAYA_CHECKS);
 const b = side("theirs", JORDAN_CALENDAR, JORDAN_CHECKS);
 
-const v: VersusFull = {
+export const v: VersusFull = {
   a: { identity: a.identity, totals: a.totals, surviving: a.surviving },
   b: { identity: b.identity, totals: b.totals, surviving: b.surviving },
   rows: [],

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { fit, num, short } from "./format";
+import { num, short, textWidth } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { clamp, f1, paint, sum } from "./math";
 import {
@@ -175,7 +175,7 @@ export function YearsOfCode({
             kind="label-medium"
             tone="text-primary"
           >
-            {fit(c.name, Math.max(c.width, 30) + 2)}
+            {textWidth(c.name) <= Math.max(c.width, 30) + 2 ? c.name : ""}
           </Label>
           <Label x={labelWidth + Math.round(c.x)} y={height + 22} tone="text-tertiary">
             {lines(c.total)}

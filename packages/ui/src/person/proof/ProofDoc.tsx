@@ -143,10 +143,7 @@ function Row({
     >
       <span className="w-26 shrink-0 type-small-13 text-tertiary max-sm:hidden">{day}</span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <Stretch
-          href={item.url}
-          className="type-body-14 break-words text-primary max-sm:type-body-16"
-        >
+        <Stretch href={item.url} className="type-body-14 break-words text-primary">
           {item.title}
         </Stretch>
         <span className="type-small-13 text-tertiary max-sm:hidden">{out}</span>
@@ -154,7 +151,7 @@ function Row({
           {[day, out].filter(Boolean).join(". ")}
         </span>
       </span>
-      <span className="flex h-5 shrink-0 items-center gap-1 type-small-13 text-secondary tabular-nums max-sm:type-body-14">
+      <span className="flex h-5 shrink-0 items-center gap-1 type-small-13 text-secondary tabular-nums">
         {number}
         <ArrowUpRight size={14} aria-hidden className="text-tertiary" />
       </span>
@@ -345,7 +342,7 @@ export function ProofDoc({
         <span className="shrink-0 max-sm:hidden">
           <Logo size={16} />
         </span>
-        <p className="type-small-13 text-tertiary max-sm:type-body-14">{footer}</p>
+        <p className="type-small-13 text-tertiary">{footer}</p>
       </footer>
     </article>
   );
@@ -355,7 +352,7 @@ function Said({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
       <h3 className="type-body-14-medium text-primary">{title}</h3>
-      <p className="type-small-13 text-secondary max-sm:type-body-14">{children}</p>
+      <p className="type-small-13 text-secondary">{children}</p>
     </div>
   );
 }

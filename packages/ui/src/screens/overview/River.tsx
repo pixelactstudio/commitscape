@@ -58,7 +58,7 @@ function AllPeople({ people, className }: { people: number; className: string })
     <Pressable
       href={href({ screen: "people", id: undefined })}
       className={cx(
-        "items-center gap-1 self-start rounded-sm type-body-14 text-primary no-underline hov:underline",
+        "items-center gap-1 self-start rounded-sm type-body-14 text-primary no-underline hov:underline max-sm:min-h-11 max-sm:type-body-16-medium",
         ringInside,
         className,
       )}
@@ -124,7 +124,7 @@ export function RiverPane({
               <span className="xl:hidden">Commits a {unit} by person.</span>
             </>
           }
-          className="min-w-0 flex-1 max-sm:[&_h2]:type-heading-20 max-sm:[&_p]:type-body-14"
+          className="min-w-0 flex-1"
         />
         {river.people > 0 && <AllPeople people={river.people} className="hidden sm:max-xl:flex" />}
       </div>

@@ -97,7 +97,7 @@ export function PersonSearch({
           aria-label="Someone on GitHub"
           placeholder={placeholder}
           autoFocus={autoFocus}
-          className="h-full min-w-0 flex-1 bg-transparent type-body-14 text-primary outline-none placeholder:text-tertiary max-sm:type-body-16"
+          className="h-full min-w-0 flex-1 bg-transparent type-body-14 text-primary outline-none placeholder:text-tertiary"
         />
       </div>
       <CommandEmpty className="px-2 py-3 type-small-13 text-tertiary not-data-empty:hidden">

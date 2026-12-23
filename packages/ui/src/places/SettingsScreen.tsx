@@ -1,7 +1,10 @@
 import type { ReactNode } from "react";
 import type { MyCopy, PrivateShow } from "@commitscape/data";
 import { Choice } from "../ds/Choice";
+import { cx, ringInside } from "../ds/cx";
 import { Switch } from "../ds/Switch";
+import { Allowance, type AllowanceProps } from "../ds/frame/Allowance";
+import { A } from "../kit/A";
 import type { Mode } from "../mode";
 import {
   SettingsAction,
@@ -92,7 +95,12 @@ export type SettingsScreenProps = {
     onDigest: (digest: Digest) => void;
     onBuildDone: (on: boolean) => void;
   };
-  reads: { accounts: readonly ReadAccount[]; install: string | null; tokenLost: boolean };
+  reads: {
+    accounts: readonly ReadAccount[];
+    install: string | null;
+    tokenLost: boolean;
+    allowance: AllowanceProps;
+  };
   tokens: {
     list: readonly TokenLine[] | null;
     revoking: string | null;
@@ -244,7 +252,17 @@ export function SettingsScreen({
       >
         <SettingsLine
           title="What waits for you"
-          note="Review requests, vulnerable dependencies and files nobody looks after."
+          note={
+            <>
+              Review requests, vulnerable dependencies and files nobody looks after.{" "}
+              <A
+                href="/monday"
+                className={cx("rounded-sm text-primary underline underline-offset-4", ringInside)}
+              >
+                See this Monday
+              </A>
+            </>
+          }
           saved={saved === "digest"}
         >
           {mail.email ? (
@@ -292,6 +310,11 @@ export function SettingsScreen({
           </p>
         )}
         <SettingsReads accounts={reads.accounts} install={reads.install} />
+        <div className="border-t border-line-subtle py-3">
+          <div className="-mx-2 max-w-72">
+            <Allowance {...reads.allowance} />
+          </div>
+        </div>
       </SettingsSection>
 
       <SettingsSection

@@ -58,13 +58,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/remotes"
           git clone --bare --quiet https://github.com/sharkdp/hexyl "$RUNNER_TEMP/remotes/hexyl.git"
           git clone --bare --quiet https://github.com/facebook/react "$RUNNER_TEMP/remotes/react.git"
-          echo "E2E_REMOTES=sharkdp/hexyl=$RUNNER_TEMP/remotes/hexyl.git,facebook/react=$RUNNER_TEMP/remotes/react.git" >> "$GITHUB_ENV"
+          git clone --bare --quiet https://github.com/TheAlgorithms/Python "$RUNNER_TEMP/remotes/python.git"
+          echo "E2E_REMOTES=sharkdp/hexyl=$RUNNER_TEMP/remotes/hexyl.git,facebook/react=$RUNNER_TEMP/remotes/react.git,TheAlgorithms/Python=$RUNNER_TEMP/remotes/python.git" >> "$GITHUB_ENV"
 
       - name: Shoot every screen
         working-directory: apps/site
         env:
           SCREENS: "1"
           SCREENS_REPOS: "sharkdp/hexyl|src/lib.rs,facebook/react|packages/react/src/ReactHooks.js,acme/ownership|alpha/f.txt|4"
+          TERRAIN_REPOS: "TheAlgorithms/Python|sorts/quick_sort.py"
           E2E_TIME_LIMIT_SECONDS: "1800"
         run: |
           pnpm exec playwright install --with-deps chromium

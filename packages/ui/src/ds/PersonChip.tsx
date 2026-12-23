@@ -47,9 +47,7 @@ export function PersonChip({
       <span
         className={cx(
           "max-w-40 truncate text-primary",
-          current
-            ? "type-body-14-medium max-sm:type-body-16-medium"
-            : "type-body-14 max-sm:type-body-16",
+          current ? "type-body-14-medium" : "type-body-14",
         )}
       >
         {short ? (

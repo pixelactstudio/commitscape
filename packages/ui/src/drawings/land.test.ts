@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { filesPerColumn, layoutLand, type Land, type LandFile } from "./land";
+import { filesPerColumn, HEX_DX, HEX_DZ, layoutLand, type Land, type LandFile } from "./land";
 
 const repo = (folders: Record<string, number>, regions = 3): LandFile[] => {
   let born = 0;
@@ -18,6 +18,9 @@ const placeOf = (land: Land, files: readonly LandFile[]) =>
   new Map(
     land.columns.flatMap((c) => c.files.map((i) => [files[i]!.id, `${c.row}:${c.col}`] as const)),
   );
+
+const touching = (a: { x: number; z: number }, b: { x: number; z: number }) =>
+  Math.hypot(a.x - b.x, a.z - b.z) < 1.9;
 
 const oneCellEach = (land: Land) =>
   expect(new Set(land.columns.map((c) => `${c.row}:${c.col}`)).size).toBe(land.columns.length);
@@ -68,9 +71,15 @@ test("a new file moves no file that was there", () => {
   const before = repo({ a: 80, b: 50, c: 30 });
   const after = [...before, { id: "c/new", folder: "c", region: "r1", lines: 60, born: 10_000 }];
   const was = placeOf(layoutLand(before), before);
-  const is = placeOf(layoutLand(after), after);
+  const land = layoutLand(after);
+  const is = placeOf(land, after);
   for (const [id, cell] of was) expect([id, is.get(id)]).toEqual([id, cell]);
   expect(is.size).toBe(was.size + 1);
+  const fresh = land.columns.find((c) => c.files.includes(after.length - 1))!;
+  const beside = land.columns.some(
+    (c) => c !== fresh && c.region === fresh.region && touching(c, fresh),
+  );
+  expect(beside).toBe(true);
 });
 
 test("a deleted file keeps its cell and loses its height", () => {
@@ -84,12 +93,10 @@ test("a deleted file keeps its cell and loses its height", () => {
   expect(after.islands[0]!.files).toBe(59);
 });
 
-test("a subfolder keeps together", () => {
+test("a subfolder is one compact patch of its island, not a ring", () => {
   const land = layoutLand(repo({ a: 240 }, 4));
   for (const region of land.regions) {
     const cells = region.columns.map((i) => land.columns[i]!);
-    const near = (a: (typeof cells)[number], b: (typeof cells)[number]) =>
-      Math.hypot(a.x - b.x, a.z - b.z) < 1.9;
     const seen = new Set<number>();
     let largest = 0;
     cells.forEach((_, start) => {
@@ -98,7 +105,7 @@ test("a subfolder keeps together", () => {
       seen.add(start);
       for (let q = 0; q < queue.length; q++) {
         cells.forEach((c, j) => {
-          if (!seen.has(j) && near(cells[queue[q]!]!, c)) {
+          if (!seen.has(j) && touching(cells[queue[q]!]!, c)) {
             seen.add(j);
             queue.push(j);
           }
@@ -106,7 +113,10 @@ test("a subfolder keeps together", () => {
       }
       largest = Math.max(largest, queue.length);
     });
-    expect(largest / cells.length).toBeGreaterThan(0.8);
+    expect(largest / cells.length).toBeGreaterThan(0.85);
+    const spread =
+      cells.reduce((a, c) => a + Math.hypot(c.x - region.x, c.z - region.z), 0) / cells.length;
+    expect(spread).toBeLessThan(Math.sqrt((cells.length * HEX_DX * HEX_DZ) / Math.PI));
   }
 });
 

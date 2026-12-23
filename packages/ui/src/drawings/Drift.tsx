@@ -230,7 +230,12 @@ export function Drift(props: DriftProps) {
               </tspan>
             </text>
             {words ? (
-              <text x={h.x} y={h.y + 33} className="type-small-13" fill={token("text-secondary")}>
+              <text
+                x={h.x}
+                y={h.y + (down ? 36 : 33)}
+                className="type-small-13"
+                fill={token("text-secondary")}
+              >
                 {h.commits
                   ? `${grouped(h.commits)} ${h.commits === 1 ? "commit" : "commits"}`
                   : "nothing"}

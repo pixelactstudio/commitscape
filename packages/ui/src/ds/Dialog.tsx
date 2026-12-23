@@ -32,7 +32,7 @@ export function DialogHeader({
           {title}
         </h2>
         {reason !== undefined && (
-          <p id={reasonId} className="type-body-14 text-secondary max-sm:type-body-16">
+          <p id={reasonId} className="type-body-14 text-secondary">
             {reason}
           </p>
         )}
