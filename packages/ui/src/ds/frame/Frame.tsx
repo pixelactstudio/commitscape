@@ -24,7 +24,7 @@ export function Frame({ nav, children }: { nav: FrameNav; children: ReactNode })
     () => true,
   );
   return (
-    <div className="flex min-h-dvh bg-surface-canvas">
+    <div className="flex min-h-dvh w-full min-w-0 bg-surface-canvas">
       <Sidebar nav={nav} className="sticky top-0 hidden h-dvh min-[68.75rem]:flex" />
       <Rail nav={nav} className="sticky top-0 hidden h-dvh sm:flex min-[68.75rem]:hidden" />
       <div className="flex min-w-0 flex-1 flex-col max-sm:pb-19 sm:py-2 sm:pr-2">
