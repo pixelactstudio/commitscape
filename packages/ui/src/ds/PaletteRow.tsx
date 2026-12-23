@@ -32,7 +32,7 @@ export function PaletteRow({
     >
       <span className="grid w-6 shrink-0 place-items-center text-tertiary">{lead}</span>
       <span className="flex min-w-0 flex-1 items-baseline gap-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-0">
-        <span className="truncate type-body-14 text-primary group-data-highlighted:type-body-14-medium group-data-selected:type-body-14-medium max-sm:type-body-16-medium">
+        <span className="truncate type-body-14 text-primary sm:group-data-highlighted:type-body-14-medium sm:group-data-selected:type-body-14-medium max-sm:type-body-16-medium">
           {title}
         </span>
         {detail !== undefined && (
