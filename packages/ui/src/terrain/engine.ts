@@ -9,7 +9,17 @@ import {
 } from "@commitscape/data/universe";
 import { kindsOf } from "./kinds";
 import { Levels, type Level, type LevelAsk } from "./levels";
-import { bandsOf, RAMP, RAMPS, STYLE, type Colouring, type Row } from "./rows";
+import {
+  AGES,
+  bandsOf,
+  RAMP,
+  RAMPS,
+  STYLE,
+  YOUNG_AGES,
+  YOUNG_DAYS,
+  type Colouring,
+  type Row,
+} from "./rows";
 import { scaleOf, type Scale } from "./tall";
 
 export const HOLDER = { nobody: 0, active: 1, quiet: 2, left: 3 } as const;
@@ -458,15 +468,18 @@ export class TerrainEngine {
         rowOf: (f) => bandAt(o.bands, o.own[f] as number),
       };
     }
-    if (by === "age")
+    if (by === "age") {
+      const { origin, newest } = this.ground;
+      const ages = newest - origin < YOUNG_DAYS * DAY_SECONDS ? YOUNG_AGES : AGES;
       return {
         title: "Last changed",
-        rows: AGES.map(([label, , colour]) => ({ label, colour, ...plain })),
+        rows: ages.map(([label, , colour]) => ({ label, colour, ...plain })),
         rowOf: (f) => {
           const days = (o.to - o.touchedOf(f)) / DAY_SECONDS;
-          return AGES.findIndex(([, end]) => days <= end);
+          return ages.findIndex(([, end]) => days <= end);
         },
       };
+    }
     if (by === "language") {
       const kinds = kindsOf(this.atlas, this.names, o.all, ROLE_TEST);
       return {
@@ -883,11 +896,3 @@ const bandWords = (from: number, to: number): string =>
     : from === to
       ? `${from}`
       : `${from.toLocaleString("en")} to ${to.toLocaleString("en")}`;
-
-const AGES: readonly [label: string, days: number, colour: string][] = [
-  ["Under 3 months", 91, "data-new-5"],
-  ["3 to 12 months", 365, "data-new-3"],
-  ["1 to 2 years", 730, "data-old-3"],
-  ["2 to 4 years", 1461, "data-old-2"],
-  ["Over 4 years", Infinity, "data-old-1"],
-];

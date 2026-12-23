@@ -1,6 +1,7 @@
 import { DAY_SECONDS } from "@commitscape/data/universe";
 import { grouped } from "../format";
 import type { Laid, Scene } from "./engine";
+import { YOUNG_AGES } from "./rows";
 
 const MONTHS = [
   "January",
@@ -94,10 +95,12 @@ export function findingOf(laid: Laid, scene: Scene, you: number, span: string): 
       : `${top.label} is the main owner of ${share(top.count)}% of the files`;
   }
   if (scene.by === "age") {
+    const young = scene.rows[0]?.label === YOUNG_AGES[0]?.[0];
     const old = scene.rows.filter((r) => r.index >= 2).reduce((t, r) => t + r.count, 0);
+    const since = young ? "month" : "year";
     return share(old) >= 50
-      ? `${share(old)}% has not changed for over a year`
-      : `${100 - share(old)}% changed in the last year`;
+      ? `${share(old)}% has not changed for over a ${since}`
+      : `${100 - share(old)}% changed in the last ${since}`;
   }
   const [top] = [...scene.rows].sort((p, q) => q.count - p.count);
   if (!top || top.label === "Others") return "Many languages, none of them most";

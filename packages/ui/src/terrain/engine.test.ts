@@ -218,6 +218,21 @@ describe("what the columns of a land have", () => {
     ]);
   });
 
+  it("tells the ages of a young repository in weeks", () => {
+    const labels = (e: TerrainEngine, id: number) =>
+      e.scene(ask(id, { by: "age" })).rows.map((r) => r.label);
+    const old = engine();
+    expect(labels(old, lay(old).id)[0]).toBe("Under 3 months");
+    const young = new TerrainEngine(
+      atlasOf({
+        ...rows,
+        newest: T + 300 * D,
+        commits: rows.commits.filter((c) => c.time <= T + 300 * D),
+      }).atlas,
+    );
+    expect(labels(young, lay(young).id)[0]).toBe("This week");
+  });
+
   it("names a column by its file", () => {
     const e = engine();
     const l = lay(e, "src/render");

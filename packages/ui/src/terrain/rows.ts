@@ -16,6 +16,27 @@ export type Row = {
   login?: string | null;
 };
 
+type Age = readonly [label: string, days: number, colour: string];
+
+export const AGES: readonly Age[] = [
+  ["Under 3 months", 91, "data-new-5"],
+  ["3 to 12 months", 365, "data-new-3"],
+  ["1 to 2 years", 730, "data-old-3"],
+  ["2 to 4 years", 1461, "data-old-2"],
+  ["Over 4 years", Infinity, "data-old-1"],
+];
+
+export const YOUNG_DAYS = 730;
+
+/** The ages of files in a repository younger than two years. */
+export const YOUNG_AGES: readonly Age[] = [
+  ["This week", 7, "data-new-5"],
+  ["1 to 4 weeks", 30, "data-new-3"],
+  ["1 to 3 months", 91, "data-old-3"],
+  ["3 to 6 months", 183, "data-old-2"],
+  ["Over 6 months", Infinity, "data-old-1"],
+];
+
 export const RAMP = ["data-amount-2", "data-amount-4", "data-amount-6", "data-amount-7"];
 export const RAMPS: readonly (readonly number[])[] = [[], [1], [0, 2], [0, 1, 2], [0, 1, 2, 3]];
 
