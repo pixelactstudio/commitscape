@@ -45,6 +45,7 @@ export function FilterMenu({
       filter={search ? "contains" : undefined}
     >
       <SelectTrigger
+        aria-label={value === null ? name : `${name}: ${chosen?.label ?? value}`}
         render={
           <Filter
             name={name}

@@ -91,21 +91,36 @@ test("every drawing is one Tab stop that answers the arrows, Home, End, Escape a
         await expect.soft(tip, `${what} after ${key}`).toBeVisible({ timeout: 1000 });
         if (await tip.isVisible()) await inside(page, tip, `${what} after ${key}`);
       }
+      const marked = await drawing.evaluate((el) => {
+        const said = el.querySelector<HTMLElement>("[data-drawing-tip]");
+        const drawn = el.querySelector("svg")?.getBoundingClientRect();
+        if (!drawn || !said?.style.left.endsWith("%")) return null;
+        return {
+          x: (drawn.width * Number.parseFloat(said.style.left)) / 100,
+          y: (drawn.height * Number.parseFloat(said.style.top)) / 100 + 3,
+        };
+      });
       await drawing.press("Escape");
       await expect.soft(tip, `${what} after Escape`).toHaveCount(0);
       await drawing.blur();
       const size = (await drawing.boundingBox())!;
+      const points = [0.35, 0.5, 0.65].flatMap((down) =>
+        [0.04, 0.3, 0.5, 0.7, 0.97].map((across) => ({
+          x: size.width * across,
+          y: size.height * down,
+        })),
+      );
       let shown = 0;
-      for (const down of [0.35, 0.5, 0.65])
-        for (const across of [0.04, 0.3, 0.5, 0.7, 0.97]) {
-          await drawing.hover({
-            position: { x: size.width * across, y: size.height * down },
-            force: true,
-          });
-          if (!(await tip.isVisible())) continue;
-          shown++;
-          await inside(page, tip, `${what} under the pointer at ${across}, ${down}`);
-        }
+      for (const position of marked ? [marked, ...points] : points) {
+        await drawing.hover({ position, force: true });
+        if (!(await tip.isVisible())) continue;
+        shown++;
+        await inside(
+          page,
+          tip,
+          `${what} under the pointer at ${Math.round(position.x)},${Math.round(position.y)}`,
+        );
+      }
       expect.soft(shown, `${what} under the pointer`).toBeGreaterThan(0);
       await page.mouse.move(0, 0);
     }
