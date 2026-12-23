@@ -218,9 +218,11 @@ export function CodeAge({
       <Label x={block.olderX} y={headTop} anchor="end" tone="text-tertiary">
         Over a year
       </Label>
-      <Label x={block.middleX} y={headTop} anchor="end" tone="text-tertiary">
-        Middle line
-      </Label>
+      {layout.hasMiddle && (
+        <Label x={block.middleX} y={headTop} anchor="end" tone="text-tertiary">
+          Middle line
+        </Label>
+      )}
       {layout.rows.map((r) => {
         const on = !current || current.row === r.id || current.row === WHOLE;
         const mid = r.y + (ROW - BAR) / 2;
@@ -258,9 +260,17 @@ export function CodeAge({
             <Label x={block.olderX} y={r.y + (ROW - 14) / 2} anchor="end" kind="label-medium" tone="text-primary">
               {`${Math.round(r.older * 100)}%`}
             </Label>
-            <Label x={block.middleX} y={r.y + (ROW - 14) / 2} anchor="end" kind="label" tone="text-secondary">
-              {r.middle ?? "Not known"}
-            </Label>
+            {layout.hasMiddle && (
+              <Label
+                x={block.middleX}
+                y={r.y + (ROW - 14) / 2}
+                anchor="end"
+                kind="label"
+                tone="text-secondary"
+              >
+                {r.middle ?? ""}
+              </Label>
+            )}
           </g>
         );
       })}

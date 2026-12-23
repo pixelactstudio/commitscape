@@ -30,8 +30,12 @@ export type AgeModel = {
   byFile: boolean;
 };
 
-/** What the age of the code draws, from an answer that may be older than the months it now holds. */
-export function ageModel(data: Ages): AgeModel {
+const YEAR = 365 * 86_400;
+
+/** What the age of the code draws, from an answer that may be older than the months it now holds. No line is called older than a year in a repository whose first commit is younger than that. */
+export function ageModel(data: Ages, firstCommit: number | null = null): AgeModel {
+  const young = firstCommit !== null && data.at - firstCommit < YEAR;
+  const before = (n: number) => (young ? 0 : n);
   const starts = data.months ?? [];
   const monthly = starts.length > 0 && (data.month_lines?.length ?? 0) === starts.length;
   const dates = starts.map((t) => new Date(t * 1000));
@@ -52,7 +56,7 @@ export function ageModel(data: Ages): AgeModel {
       id: f.path,
       name: f.path.replace(/\/$/, ""),
       lines: lines(f),
-      before: f.before_year,
+      before: before(f.before_year),
       middle: f.median_days ?? null,
     })),
     ...(data.more
@@ -61,7 +65,7 @@ export function ageModel(data: Ages): AgeModel {
             id: "more",
             name: `${grouped(data.more.folders)} more`,
             lines: lines(data.more),
-            before: data.more.before_year,
+            before: before(data.more.before_year),
             middle: data.more.median_days ?? null,
           },
         ]
@@ -74,7 +78,7 @@ export function ageModel(data: Ages): AgeModel {
     whole: lines(data),
     places,
     total: data.total,
-    before: data.before_year,
+    before: before(data.before_year),
     middle: data.median_days ?? null,
     byFile: data.by === "files",
   };
@@ -88,6 +92,7 @@ export function ageTitle(m: AgeModel): string {
   if (m.total <= 0) return "How old the code is";
   const made = m.byFile ? "is in files added" : "was written";
   if (m.before >= m.total) return "All of the code is more than a year old";
+  if (m.before === 0 && m.middle === null) return "None of the code is more than a year old";
   if (m.before * 2 >= m.total) return `${share(m.before, m.total)}% of the code is more than a year old`;
   if (m.middle !== null) return `Half of the code ${made} in the last ${ageWords(m.middle)}`;
   return `${share(m.before, m.total)}% of the code is more than a year old`;

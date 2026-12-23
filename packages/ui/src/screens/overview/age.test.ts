@@ -63,6 +63,13 @@ describe("the age of the code", () => {
     expect(m.middle).toBeNull();
   });
 
+  test("in a repository younger than a year no line is called older than a year", () => {
+    const m = ageModel(base, base.at - 200 * 86_400);
+    expect(m.before).toBe(0);
+    expect(m.places.every((p) => p.before === 0)).toBe(true);
+    expect(ageTitle(m)).toBe("Half of the code was written in the last 2.5 years");
+  });
+
   test("the title says what is old, or how new half of it is", () => {
     expect(ageTitle(ageModel(base))).toBe("70% of the code is more than a year old");
     expect(ageTitle(ageModel({ ...base, before_year: 20 }))).toBe(
@@ -75,6 +82,9 @@ describe("the age of the code", () => {
       "All of the code is more than a year old",
     );
     expect(ageTitle(ageModel({ ...base, total: 0 }))).toBe("How old the code is");
+    expect(ageTitle(ageModel({ ...base, before_year: 0, median_days: null }))).toBe(
+      "None of the code is more than a year old",
+    );
   });
 
   test("the note says the share older than a year when the title does not", () => {

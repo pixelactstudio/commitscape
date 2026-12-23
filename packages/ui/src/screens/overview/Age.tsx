@@ -10,11 +10,11 @@ import { NOT_COUNTED, type Later } from "./Drawing";
 
 export const AGE_HEIGHT = 360;
 
-export function AgePane({ ages }: { ages: Later<Ages> }) {
+export function AgePane({ ages, firstCommit }: { ages: Later<Ages>; firstCommit: number | null }) {
   const { href, go } = useTo();
   const git = useGitOptional() !== null;
   const data = ages.data;
-  const model = data ? ageModel(data) : null;
+  const model = data ? ageModel(data, firstCommit) : null;
   const dated = !!model && model.total > 0 && model.places.length > 0;
   const title = model && dated ? ageTitle(model) : "How old the code is";
   const note = model ? ageNote(model) : "";

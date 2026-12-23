@@ -56,6 +56,7 @@ export const BAR = 14;
 const HEAD = 30;
 const FOOT = 26;
 const SLICE = 150;
+const BAR_MAX = 56;
 
 export type Bar = { x: number; y: number; width: number; height: number; tone: string };
 
@@ -92,7 +93,8 @@ export function layoutAge(o: AgeOptions) {
   const chartW = stacked ? o.width : clamp(Math.round(o.width * 0.36), 300, 560);
   const blockX = stacked ? 0 : chartW + 64;
   const blockW = o.width - blockX;
-  const columns = LINES_W + OLDER_W + MIDDLE_W + GAP * 3;
+  const hasMiddle = o.places.some((p) => p.middle !== null);
+  const columns = LINES_W + OLDER_W + GAP * 2 + (hasMiddle ? MIDDLE_W + GAP : 0);
   const barX = blockX + nameW + GAP;
   const barW = Math.max(60, blockW - nameW - columns - GAP);
   const linesX = barX + barW + GAP + LINES_W;
@@ -107,10 +109,11 @@ export function layoutAge(o: AgeOptions) {
   const gap = slot > 8 ? 2 : 1;
   const bars: Bar[] = o.whole.map((v, i) => {
     const height = most > 0 && v > 0 ? Math.max(2, (v / most) * (chartH - 18)) : 0;
+    const width = clamp(slot - gap, 1.5, BAR_MAX);
     return {
-      x: i * slot,
+      x: i * slot + (slot - width) / 2,
       y: chartTop + chartH - height,
-      width: Math.max(1.5, slot - gap),
+      width,
       height,
       tone: tones[i]!,
     };
@@ -150,6 +153,7 @@ export function layoutAge(o: AgeOptions) {
   const height = stacked ? rowsTop + rowsHeight + FOOT : Math.max(chartTop + chartH, rowsTop + rowsHeight) + FOOT;
   return {
     stacked,
+    hasMiddle,
     height,
     chart: { x: 0, width: chartW, top: chartTop, height: chartH, bars, marks, most, slot },
     block: { x: blockX, width: blockW, top: rowsTop, nameW, barX, barW, linesX, olderX, middleX },

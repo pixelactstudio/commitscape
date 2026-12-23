@@ -76,8 +76,13 @@ function Held({ tab, children }: { tab: Tab; children: ReactNode }) {
     return () => watch.disconnect();
   }, [tab]);
   return (
-    <div style={tab === "commits" || held === 0 ? undefined : { minHeight: held }}>
-      <div ref={inner}>{children}</div>
+    <div
+      className="flex flex-1 flex-col"
+      style={tab === "commits" || held === 0 ? undefined : { minHeight: held }}
+    >
+      <div ref={inner} className="flex flex-1 flex-col">
+        {children}
+      </div>
     </div>
   );
 }
@@ -152,7 +157,11 @@ export function OverviewView({
       <div className="flex flex-col border-b border-line-default xl:flex-row">
         <div className="flex min-w-0 flex-1 flex-col">
           <Numbers numbers={numbers} tab={tab} onTab={onTab} />
-          <div role="tabpanel" aria-label={numbers.find((n) => n.id === tab)?.label}>
+          <div
+            role="tabpanel"
+            aria-label={numbers.find((n) => n.id === tab)?.label}
+            className="flex flex-1 flex-col"
+          >
             <Held tab={tab}>
               {tab === "commits" ? (
               <CommitsDrawing
@@ -221,7 +230,7 @@ export function OverviewView({
           hideWide={tall}
         />
       </div>
-      <AgePane ages={ages} />
+      <AgePane ages={ages} firstCommit={outline?.first_commit ?? null} />
     </div>
   );
 }
