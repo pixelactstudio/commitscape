@@ -9,11 +9,13 @@ export type HillRow = {
   /** Yours among them. */
   mine?: number[] | undefined;
   you?: boolean;
+  /** Many folders drawn together: it never sets the scale of the others and has one of its own. */
+  rest?: boolean;
 };
 
 export type RankedRow = HillRow & { total: number };
 
-export const HILL_ROWS = 10;
+export const HILL_ROWS = 11;
 
 /** The fewest commits a week the scale reaches, so little looks little. */
 export const HILL_FLOOR = 12;
@@ -40,6 +42,7 @@ export function rankRows(rows: HillRow[], from: number, to: number, max = HILL_R
     days: added(rest.map((r) => r.days)),
     mine: rest.some((r) => r.mine) ? added(rest.map((r) => r.mine)) : undefined,
     total: sum(rest.map((r) => r.total)),
+    rest: true,
   };
   return [...all.slice(rest.length), merged].sort((a, b) => a.total - b.total);
 }
@@ -123,27 +126,41 @@ export function layoutHills(rows: RankedRow[], o: HillsOptions) {
   const x = (day: number) => ((day - o.from) / Math.max(1, span - 1)) * plot;
 
   const raw = rows.map((r) => hill(r.days, at, sigma));
-  const sharedCut = findCut(raw, at, sigma);
+  const solo = (j: number) => !!rows[j]?.rest;
+  const kept = raw.map((v, j) => (solo(j) ? v.map(() => 0) : v));
+  const sharedCut = findCut(kept, at, sigma);
   const sharedCeiling = sharedCut
     ? sharedCut.ceiling
     : peak(
-        raw.map((v) => peak(v)),
+        kept.map((v) => peak(v)),
         HILL_FLOOR,
       );
-  const own = o.by === "row" || (o.by === "auto" && leavesFlat(raw, sharedCeiling, o.amp));
+  const own =
+    o.by === "row" ||
+    (o.by === "auto" &&
+      leavesFlat(
+        kept.filter((_, j) => !solo(j)),
+        sharedCeiling,
+        o.amp,
+      ));
+  const alone = (j: number) => own || solo(j);
   const cut = own ? null : sharedCut;
   const ceiling = own ? peak(raw.map((v) => peak(v))) : sharedCeiling;
   const rowAmp = o.rowAmp ?? clamp(Math.round(420 / Math.max(1, rows.length)), 44, 72);
   const scales =
     o.scales ??
-    raw.map((v) => (own ? rowAmp / Math.max(peak(v), ROW_FLOOR) : (o.scale ?? o.amp / ceiling)));
+    raw.map((v, j) =>
+      alone(j) ? rowAmp / Math.max(peak(v), ROW_FLOOR) : (o.scale ?? o.amp / ceiling),
+    );
   const values = raw.map((v, j) =>
     lift(
-      v.map((q) => (own ? q : Math.min(q, ceiling))),
+      v.map((q) => (alone(j) ? q : Math.min(q, ceiling))),
       scales[j]!,
     ),
   );
-  const reach = raw.map((v, j) => (own ? Math.max(peak(v), ROW_FLOOR) : ceiling) * scales[j]!);
+  const reach = raw.map(
+    (v, j) => (alone(j) ? Math.max(peak(v), ROW_FLOOR) : ceiling) * scales[j]!,
+  );
 
   let bases = o.bases;
   if (!bases) {
@@ -167,7 +184,9 @@ export function layoutHills(rows: RankedRow[], o: HillsOptions) {
     const points: Point[] = at.map((day, i) => [x(day), base - v[i]! * scale]);
     const mineValues =
       r.mine && !r.you
-        ? hill(r.mine, at, sigma).map((q) => (own ? Math.min(q, peak(raw[j]!)) : Math.min(q, ceiling)))
+        ? hill(r.mine, at, sigma).map((q) =>
+            alone(j) ? Math.min(q, peak(raw[j]!)) : Math.min(q, ceiling),
+          )
         : null;
     const minePoints: Point[] = mineValues
       ? at.map((day, i) => [x(day), base - mineValues[i]! * scale])

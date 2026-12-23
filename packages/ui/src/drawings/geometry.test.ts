@@ -102,13 +102,14 @@ describe("the curves", () => {
 });
 
 describe("hills", () => {
-  test("the quietest row is first and past ten rows the rest are one", () => {
+  test("the quietest row is first and past eleven rows the rest are one", () => {
     const rows = Array.from({ length: 14 }, (_, i) => row(`f${i}`, days(30, { 1: i + 1 })));
     const ranked = rankRows(rows, 0, 30);
-    expect(ranked).toHaveLength(10);
+    expect(ranked).toHaveLength(11);
     const more = ranked.find((r) => r.id === "more")!;
-    expect(more.name).toBe("5 more");
-    expect(more.total).toBe(1 + 2 + 3 + 4 + 5);
+    expect(more.name).toBe("4 more");
+    expect(more.rest).toBe(true);
+    expect(more.total).toBe(1 + 2 + 3 + 4);
     expect(ranked.at(-1)!.id).toBe("more");
     expect(ranked.map((r) => r.total)).toEqual(
       [...ranked.map((r) => r.total)].sort((a, b) => a - b),
@@ -126,6 +127,29 @@ describe("hills", () => {
     expect(b! - a!).toBeGreaterThan(30);
     expect(c! - b!).toBeGreaterThan(30);
     expect(laid.height).toBe(c! + 10);
+  });
+
+  test("many folders drawn together never set the scale of the others", () => {
+    const steady = Array<number>(364).fill(3);
+    const crowd = Array<number>(364).fill(40);
+    const laid = layoutHills(
+      rankRows([row("a", steady), { ...row("more", crowd), rest: true }], 0, 364),
+      hillsOptions,
+    );
+    expect(laid.ceiling).toBeLessThan(40);
+    expect(laid.reach[0]!).toBeGreaterThan(laid.reach[1]! * 0.9);
+  });
+
+  test("when one scale leaves a good part of the rows flat, each row gets a scale of its own", () => {
+    const big = Array<number>(364).fill(4);
+    const small = Array<number>(364).fill(0.1);
+    const rows = [row("a", big), row("b", big), row("c", small), row("d", small)];
+    const shared = layoutHills(rankRows(rows, 0, 364), { ...hillsOptions, by: "all" });
+    const auto = layoutHills(rankRows(rows, 0, 364), { ...hillsOptions, by: "auto" });
+    expect(shared.own).toBe(false);
+    expect(auto.own).toBe(true);
+    expect(auto.scales[0]!).toBeGreaterThan(shared.scales[0]! * 2);
+    expect(Math.min(...auto.reach)).toBeGreaterThanOrEqual(40);
   });
 
   test("little looks little: the scale never drops under 12 a week", () => {

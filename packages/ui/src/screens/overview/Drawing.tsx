@@ -95,7 +95,8 @@ function hillRows(
   };
   const rows = landscape.hills.rows.map((h) => row(h, h.path.replace(/\/$/, "")));
   const more = landscape.hills.more;
-  if (more) rows.push(row({ path: "more", ...more }, `${grouped(more.folders)} more`));
+  if (more)
+    rows.push({ ...row({ path: "more", ...more }, `${grouped(more.folders)} more`), rest: true });
   return rows;
 }
 
