@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { reasonOf } from "@commitscape/ui/arriving";
 import { Button, Pane, PaneHeader, TextField } from "@commitscape/ui/ds";
 import { dropDigestHook, getDigestHook, makeFeedAddress, setDigestHook } from "#/functions/digest";
 
@@ -28,7 +29,8 @@ export function DigestHooks({ owner, repo }: { owner: string; repo: string }) {
     mutationFn: () => makeFeedAddress({ data: { owner, repo } }),
   });
   const hook = data?.hook ?? null;
-  const failed = (save.error ?? drop.error)?.message;
+  const broke = save.error ?? drop.error;
+  const failed = broke ? reasonOf(broke) : undefined;
   return (
     <Pane>
       <PaneHeader
@@ -51,7 +53,7 @@ export function DigestHooks({ owner, repo }: { owner: string; repo: string }) {
               </Button>
             </div>
           )}
-          {feed.error && <span className="type-small-13 text-act">{feed.error.message}</span>}
+          {feed.error && <span className="type-small-13 text-act">{reasonOf(feed.error)}</span>}
         </div>
         <div className="flex flex-col gap-2 pt-4">
           <span className="type-body-14-medium text-primary">Slack or Discord</span>

@@ -8,6 +8,7 @@ import {
   type HostedReleases,
   type Meta,
 } from "@commitscape/data";
+import { reasonOf } from "../arriving/failureWords";
 import { dataQuery, type Answer } from "../data";
 import { gitKeyOf, type GitSource } from "../git/source";
 import type { Route } from "../route";
@@ -19,7 +20,7 @@ const answered = <T>(ask: () => Promise<T>) => ({
   queryFn: (): Promise<Answer<T>> =>
     ask().then(
       (data) => ({ data, error: null }),
-      (e: unknown) => ({ data: null, error: e instanceof Error ? e.message : String(e) }),
+      (e: unknown) => ({ data: null, error: reasonOf(e) }),
     ),
   staleTime: Infinity,
   refetchOnWindowFocus: false,

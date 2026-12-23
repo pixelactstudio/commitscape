@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { failureOf } from "./failureWords";
+import { failureOf, reasonOf } from "./failureWords";
 
 describe("what a failed page says", () => {
   it("a sentence the Site wrote is shown as it is", () => {
@@ -15,6 +15,11 @@ describe("what a failed page says", () => {
     const failure = failureOf(new TypeError("Failed to fetch"));
     expect(failure.ours).toBe(false);
     expect(failure.words).toContain("Check your connection");
+  });
+
+  it("a reason keeps its own words, except the browser's for a request that never arrived", () => {
+    expect(reasonOf(new TypeError("Failed to fetch"))).toContain("Check your connection");
+    expect(reasonOf(new Error("That could not be saved."))).toBe("That could not be saved.");
   });
 
   it("anything else is ours, and its own words stay off the page", () => {

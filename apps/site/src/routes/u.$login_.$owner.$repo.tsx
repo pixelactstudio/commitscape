@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tansta
 import { createFileRoute, redirect, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { Image01 } from "@untitledui/icons";
 import { FAILURE_WORDS, PRODUCT, type Lookup } from "@commitscape/data";
+import { reasonOf } from "@commitscape/ui/arriving";
 import {
   App,
   dataQuery,
@@ -186,7 +187,8 @@ function NotRead({ found, ...where }: Asked & { found: Lookup }) {
         action={{ label: "Watch it on the repository page", href: `/gh/${owner}/${repo}` }}
       />
     );
-  if (build.error) return <Instead title="The Build could not start" note={build.error.message} />;
+  if (build.error)
+    return <Instead title="The Build could not start" note={reasonOf(build.error)} />;
   const failed = found.build?.state === "failed" && found.build.reason ? found.build.reason : null;
   return (
     <Instead

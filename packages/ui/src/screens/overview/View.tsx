@@ -23,6 +23,7 @@ export type Look = {
   findings: readonly FindingFact[];
   loading: boolean;
   failed: boolean;
+  lastRead?: string | undefined;
   onRetry?: () => void;
 };
 
