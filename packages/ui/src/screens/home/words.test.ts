@@ -1,6 +1,14 @@
 import { expect, test } from "vite-plus/test";
 import type { LatelyEvent, MyRepository, NeedItem, PersonDays } from "@commitscape/data";
-import { age, feedHref, needWords, waitTitle, weekWords, yearTotals, yourRepositories } from "./words";
+import {
+  age,
+  feedHref,
+  needWords,
+  waitTitle,
+  weekWords,
+  yearTotals,
+  yourRepositories,
+} from "./words";
 
 const DAY = 86_400;
 
