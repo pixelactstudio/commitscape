@@ -167,7 +167,10 @@ export function ChooseHome({
       <Pressable
         href={install}
         aria-label="Choose on GitHub"
-        className={cx("grid size-11 shrink-0 place-items-center text-tertiary lg:hidden", ringInside)}
+        className={cx(
+          "grid size-11 shrink-0 place-items-center text-tertiary lg:hidden",
+          ringInside,
+        )}
       >
         <ArrowUpRight size={16} aria-hidden />
       </Pressable>
