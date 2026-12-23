@@ -8,6 +8,8 @@ export type MetricProps = Omit<PressableProps, "children" | "value"> & {
   current?: boolean;
   loading?: boolean;
   counted?: number | null;
+  /** Why there is no number. */
+  none?: string;
   "data-preview"?: string;
 };
 
@@ -19,6 +21,7 @@ export function Metric({
   current = false,
   loading = false,
   counted = null,
+  none = "None yet",
   className,
   ...rest
 }: MetricProps) {
@@ -51,7 +54,7 @@ export function Metric({
           <span className="type-small-13 text-tertiary">{Math.round(counted)}% read</span>
         </span>
       ) : value === null ? (
-        <span className="flex h-8 items-center type-body-14 text-tertiary">None yet</span>
+        <span className="flex h-8 items-center type-body-14 text-tertiary">{none}</span>
       ) : (
         <span className="flex h-8 items-baseline gap-2 whitespace-nowrap">
           <span className={cx("type-figure-28", ink)}>{value}</span>

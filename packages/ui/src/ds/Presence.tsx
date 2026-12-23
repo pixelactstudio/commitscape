@@ -8,10 +8,13 @@ const WORD: Record<PresenceState, string> = { active: "Active", quiet: "Quiet", 
 export function Presence({
   state,
   word = true,
+  label,
   className,
 }: {
   state: PresenceState;
   word?: boolean;
+  /** Said in place of the state's own word. */
+  label?: string;
   className?: string;
 }) {
   return (
@@ -39,7 +42,7 @@ export function Presence({
           <circle cx="4" cy="4" r="3.25" strokeWidth="1.5" className="stroke-status-act" />
         )}
       </svg>
-      {word && WORD[state]}
+      {word && (label ?? WORD[state])}
     </span>
   );
 }

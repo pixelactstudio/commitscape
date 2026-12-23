@@ -53,10 +53,10 @@ export function Finding({
         <Stretch
           href={href}
           onClick={onOpen}
-          className="flex items-center gap-1 pt-1 type-small-13 text-primary"
+          className="flex items-center gap-1 pt-1 type-small-13 text-primary max-sm:pt-0"
         >
-          {action}
-          <ChevronRight size={14} className="text-tertiary" aria-hidden />
+          <span className="max-sm:sr-only">{action}</span>
+          <ChevronRight size={14} className="text-tertiary max-sm:hidden" aria-hidden />
         </Stretch>
       </span>
     </div>
