@@ -70,16 +70,27 @@ function Owner({
             aria-hidden
             className={cx("shrink-0 text-tertiary", open && "rotate-90")}
           />
-          <span className="min-w-0 truncate type-body-14-medium text-primary max-sm:type-body-16-medium">
-            {group.owner}
-          </span>
-          {group.private && (
-            <Lock01 size={14} aria-label="Private" className="shrink-0 text-tertiary" />
-          )}
-          <span className="ml-auto flex shrink-0 items-baseline gap-2 type-small-13 text-tertiary tabular-nums">
-            {group.repositories.length > 1 &&
-              `${num(group.repositories.length)} repositories`}
-            <span>{num(group.count)}</span>
+          <span className="flex min-w-0 flex-1 flex-col py-1">
+            <span className="flex items-baseline gap-2">
+              <span className="min-w-0 flex-1 truncate type-body-14-medium text-primary max-sm:type-body-16-medium">
+                {group.owner}
+              </span>
+              <span className="shrink-0 type-small-13 text-tertiary tabular-nums">
+                {num(group.count)}
+              </span>
+            </span>
+            {(group.private || group.repositories.length > 1) && (
+              <span className="flex items-center gap-1 type-small-13 text-tertiary">
+                {group.private && (
+                  <Lock01 size={12} aria-label="Private" className="shrink-0" />
+                )}
+                <span className="truncate">
+                  {group.repositories.length > 1
+                    ? `${num(group.repositories.length)} repositories`
+                    : "Private"}
+                </span>
+              </span>
+            )}
           </span>
         </button>
       </div>
