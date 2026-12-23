@@ -663,7 +663,7 @@ async fn the_code_window_and_the_universe_are_answered_from_the_pack() {
         .as_array()
         .unwrap()
         .iter()
-        .all(|h| h["person"]["login"] != "bob"));
+        .all(|h| h["person"]["login"] != "bob" && h["files"].as_u64().unwrap() > 0));
     let owners = insight["owners"].as_array().unwrap();
     assert_eq!(owners.len(), 2);
     assert!(owners.iter().all(|o| {
