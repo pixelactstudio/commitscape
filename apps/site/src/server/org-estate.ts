@@ -46,6 +46,7 @@ export type EstateRepo = {
   months: number[] | null;
   people: (Actor & { commits: number })[];
   last: (Actor & { at: number }) | null;
+  lastAt: number | null;
 };
 
 export type Estate =
@@ -283,6 +284,7 @@ export function repoOf(node: RepoNode, tier: Tier = "full"): EstateRepo {
       : null,
     people: shown ? peopleOf(target?.recent?.nodes ?? []) : [],
     last: lastBy && lastAt !== null && !isBot(lastBy) ? { ...lastBy, at: lastAt } : null,
+    lastAt,
   };
 }
 
@@ -318,6 +320,7 @@ function stub(n: Named): EstateRepo {
     months: null,
     people: [],
     last: null,
+    lastAt: null,
   };
 }
 

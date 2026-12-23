@@ -213,7 +213,7 @@ export async function projectsOf(
       lines: row?.codeLines ?? null,
       commits: months ? sum(months) : null,
       people: d ? (known ?? []).filter((p) => Number(p.last) >= (today - WEEKS * 7 + 1) * DAY).length : null,
-      lastCommit: known ? Math.max(...known.map((p) => Number(p.last))) : (r.last?.at ?? null),
+      lastCommit: known ? Math.max(...known.map((p) => Number(p.last))) : r.lastAt,
       weeks: d
         ? Array.from({ length: WEEKS }, (_, w) =>
             sum(d.days.slice(span - WEEKS * 7 + w * 7, span - WEEKS * 7 + w * 7 + 7)),

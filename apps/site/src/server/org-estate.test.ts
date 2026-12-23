@@ -171,6 +171,22 @@ describe("what GitHub says of a repository", () => {
     ]);
   });
 
+  test("a repository only a bot changes has nobody to ask, and still a day it last changed", () => {
+    const base = node({ name: "a", commits: ["bot"] }, 0);
+    const botted = {
+      ...base,
+      defaultBranchRef: {
+        target: {
+          ...base.defaultBranchRef.target,
+          last: { nodes: [{ committedDate: "2026-12-20T00:00:00Z", ...author("dependabot[bot]", null) }] },
+        },
+      },
+    };
+    const row = repoOf(asNode(botted));
+    expect(row.last).toBeNull();
+    expect(row.lastAt).toBe(Date.UTC(2026, 11, 20) / 1000);
+  });
+
   test("a repository without a default branch is read as having no commits, one whose history is hidden as unknown", () => {
     const empty = repoOf(asNode({ ...node({ name: "a" }, 0), isEmpty: true, defaultBranchRef: null }));
     expect([empty.shown, empty.commits90, empty.months?.length]).toEqual([true, 0, 12]);
