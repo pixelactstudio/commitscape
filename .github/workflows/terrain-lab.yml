@@ -1,7 +1,7 @@
 name: Terrain lab
 on:
   push:
-    branches: ["analytics/v6-terrain-3d"]
+    branches: ["lab/terrain-3d"]
 concurrency:
   group: terrain-lab
   cancel-in-progress: true
