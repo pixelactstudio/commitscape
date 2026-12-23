@@ -39,6 +39,7 @@ async function totalOf(deps: Deps, viewer: Viewer, row: Row): Promise<number | n
   const mine = session ? await viewer.token().catch(() => null) : null;
   const token = mine ?? (row.isPrivate ? null : (deps.github.token ?? null));
   if (!token) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const answer = await Promise.race([
     graphql<Total>(
       {
@@ -51,8 +52,12 @@ async function totalOf(deps: Deps, viewer: Viewer, row: Row): Promise<number | n
       { owner: row.owner, name: row.name },
       TOTAL_FOR,
     ),
-    new Promise<null>((resolve) => setTimeout(() => resolve(null), TOTAL_WAIT_MS)),
-  ]).catch(() => null);
+    new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), TOTAL_WAIT_MS);
+    }),
+  ])
+    .catch(() => null)
+    .finally(() => clearTimeout(timer));
   const total = answer?.repository?.pullRequests.totalCount;
   return typeof total === "number" ? total : null;
 }

@@ -179,23 +179,24 @@ export async function pullFiles(
   const reader = await readerFor(deps, viewer, row, false);
   if (!reader) return { read: false, files: [], total, page, more: false, notes: [] };
   const ttl = state === "OPEN" || state === null ? GITHUB_TTL.pull : LONG_TTL;
-  const [files, ...rest] = await Promise.all([
+  const noteList = async (n: number) => {
+    const got = await reader.get<Gh[]>(
+      `/pulls/${number}/comments?per_page=${NOTES_PAGE}&page=${n}`,
+      ttl,
+    );
+    return got.status >= 200 && got.status < 300 && Array.isArray(got.body) ? got.body : [];
+  };
+  const [files, firstNotes] = await Promise.all([
     reader.get<Gh[]>(`/pulls/${number}/files?per_page=${FILES_PAGE}&page=${page}`, ttl),
-    ...(page === 1
-      ? Array.from({ length: NOTES_PAGES }, (_, i) =>
-          reader.get<Gh[]>(
-            `/pulls/${number}/comments?per_page=${NOTES_PAGE}&page=${i + 1}`,
-            ttl,
-          ),
-        )
-      : []),
+    page === 1 ? noteList(1) : Promise.resolve([] as Gh[]),
   ]);
   const failed = refused(files.status);
   if (failed) throw failed;
   const list = Array.isArray(files.body) ? files.body : [];
-  const notes = rest.flatMap((r) =>
-    r.status >= 200 && r.status < 300 && Array.isArray(r.body) ? r.body.map(noteOf) : [],
-  );
+  const raw = [...firstNotes];
+  for (let n = 2; n <= NOTES_PAGES && raw.length === (n - 1) * NOTES_PAGE; n++)
+    raw.push(...(await noteList(n)));
+  const notes = raw.map(noteOf);
   const seen = (page - 1) * FILES_PAGE + list.length;
   return {
     read: true,
