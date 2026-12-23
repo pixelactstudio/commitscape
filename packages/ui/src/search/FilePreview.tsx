@@ -4,8 +4,21 @@ import { dataQuery } from "../data";
 import { cx } from "../ds/cx";
 import { Shortcut } from "../ds/Shortcut";
 import { date, grouped } from "../format";
+import { whenWords } from "../places/words";
 
 const BARS = { width: 276, height: 56 };
+
+const SPANS: Record<string, string> = {
+  "30d": " in 30 days",
+  "90d": " in 90 days",
+  "1y": " in 12 months",
+  all: "",
+};
+
+const lastWords = (at: number) => {
+  const now = Date.now() / 1000;
+  return now - at < 60 * 86_400 ? whenWords(at, now) : date(at);
+};
 
 /** A file found, beside the answers: its weeks, who holds it, when it last changed, its lines and what usually changes with it. */
 export function FilePreview({
@@ -34,7 +47,7 @@ export function FilePreview({
     [
       "Last change",
       facts?.last
-        ? `${date(facts.last.time)}${
+        ? `${lastWords(facts.last.time)}${
             facts.last.person
               ? `, by ${facts.last.person.id === me ? "you" : facts.last.person.name}`
               : ""
@@ -58,7 +71,7 @@ export function FilePreview({
             <Bars counts={facts.counts} mine={facts.yours?.counts} />
             <span className="type-small-13 text-secondary">
               {grouped(facts.commits)} {facts.commits === 1 ? "commit" : "commits"}
-              {window === "all" ? "" : " in the Window"}
+              {SPANS[window] ?? " in the Window"}
               {facts.yours ? `, ${grouped(facts.yours.commits)} of them yours` : ""}
             </span>
           </>

@@ -42,10 +42,11 @@ export function PaletteRow({
         )}
       </span>
       {kind && <span className="shrink-0 type-small-13 text-secondary max-sm:hidden">{kind}</span>}
-      <span aria-hidden className="max-sm:hidden">
-        <Shortcut className="invisible group-data-highlighted:visible group-data-selected:visible">
-          Enter
-        </Shortcut>
+      <span
+        aria-hidden
+        className="hidden sm:group-data-highlighted:inline sm:group-data-selected:inline"
+      >
+        <Shortcut>Enter</Shortcut>
       </span>
     </div>
   );
