@@ -30,11 +30,6 @@ export type ScreenBar = {
   instead?: ReactNode;
 };
 
-export function folderOf(path: string): string {
-  const i = path.lastIndexOf("/");
-  return i === -1 ? "" : path.slice(0, i + 1);
-}
-
 /** Where a click on a person, a file, a folder or a number of commits goes: the same Report, another screen or the Code window over this one. */
 export function openers(go: ScreenProps["go"], route: Route) {
   const open = (target: to.Target) => go(to.routeTo(route, target));

@@ -49,7 +49,6 @@ export {
 } from "./theme";
 export { SCREEN_SKELETONS, SCREEN_VIEWS, type ScreenView } from "./screens/registry";
 export { compact, date, day, duration, grouped, many, share } from "./format";
-export { placesFor, topLine } from "./standings/places";
 export {
   addressOf,
   CARD_DESIGN,
@@ -123,7 +122,7 @@ export {
   type CompareViewProps,
 } from "./compare/CompareView";
 export { sideOfReport, sidesOf } from "./compare/model";
-export { ReportHrefContext, type ReportHref, type UseReportHref } from "./deps/links";
+export { ReportHrefContext, type ReportHref, type UseReportHref } from "./reportHref";
 export { OrgLoading, OrgView, type OrgViewProps } from "./org/OrgView";
 export { orgOfBundle, orgOfProjects, type OrgData, type OrgProject } from "./org/model";
 export { copyText } from "./clipboard";

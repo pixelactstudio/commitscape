@@ -2,7 +2,7 @@ import { type Dependencies } from "@commitscape/data";
 import { useContext } from "react";
 import { useSection } from "../data";
 import { Notice, NotReadYet, SkeletonRow } from "../ds";
-import { ReportHrefContext, useNoReportHref } from "../deps/links";
+import { ReportHrefContext, useNoReportHref } from "../reportHref";
 import { useTo } from "../entityLink";
 import { DepsView } from "./deps/DepsView";
 import type { ScreenProps } from "./props";

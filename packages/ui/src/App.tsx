@@ -28,7 +28,7 @@ import { WindowButton } from "./ds/WindowButton";
 import type { Meta } from "@commitscape/data";
 import { useFocusHeading } from "./focus";
 import { AnimatePresence, DURATION, EASE, motion } from "./motion";
-import { CountingContext, dataQuery, StaleContext, useSource } from "./data";
+import { dataQuery, StaleContext, useSource } from "./data";
 import { day } from "./format";
 import { LoginsContext } from "./help";
 import { useShortcuts } from "./keys";
@@ -49,7 +49,7 @@ import {
   type Screen,
 } from "./route";
 import { ViewerContext } from "./you";
-import { ReportHrefContext, type UseReportHref } from "./deps/links";
+import { ReportHrefContext, type UseReportHref } from "./reportHref";
 import { codePath, isFolderPath, nameOf } from "./code/address";
 import { FileBar } from "./files/FileBar";
 import { LinkContext } from "./entityLink";
@@ -114,7 +114,6 @@ export default function App({
   logins = NO_LOGINS,
   extras,
   notice,
-  counting = false,
   git,
   reportHref,
 }: {
@@ -124,7 +123,6 @@ export default function App({
   logins?: ReadonlyMap<number, string>;
   extras?: Extras;
   notice?: ReactNode;
-  counting?: boolean;
   git?: GitSource;
   reportHref?: UseReportHref;
 }) {
@@ -132,7 +130,6 @@ export default function App({
   return (
     <LoginsContext value={logins}>
       <ViewerContext value={slots.viewer ?? null}>
-        <CountingContext value={counting}>
           <GitContext value={git ?? null}>
             <ReportHrefContext value={reportHref ?? null}>
               <Shell
@@ -147,7 +144,6 @@ export default function App({
               />
             </ReportHrefContext>
           </GitContext>
-        </CountingContext>
       </ViewerContext>
     </LoginsContext>
   );

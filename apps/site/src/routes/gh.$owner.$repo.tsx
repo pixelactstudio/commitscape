@@ -702,7 +702,6 @@ function Report({
           slots={slots}
           logins={logins}
           notice={notice}
-          counting={counting}
           reportHref={useReportedHref}
           extras={{ digest: <DigestHooks owner={owner} repo={repo} /> }}
           {...(git ? { git } : {})}
