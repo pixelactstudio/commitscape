@@ -326,6 +326,7 @@ function Since({
                   return (
                     <li
                       key={`${event.kind}:${event.repo}:${event.at}:${event.number ?? event.title}`}
+                      data-row={href ? "" : undefined}
                     >
                       <FeedRow
                         person={
@@ -406,11 +407,12 @@ function Year({
       className="flex flex-col gap-4 border-b border-line-default p-6 max-sm:border-t max-sm:border-b-0 max-sm:p-4"
     >
       <PaneHeader
+        lead
         id="year-title"
         title={totals?.title ?? "Your year"}
         note={note}
         link={login ? { label: "Your profile", href: `/u/${login}` } : undefined}
-        className="max-sm:flex-col max-sm:[&_h2]:type-heading-20"
+        className="max-sm:flex-col"
       />
       {!days || !totals ? (
         failed ? (
@@ -576,7 +578,7 @@ function Repositories({
               <th scope="col" className={cx(head, "w-22 max-sm:hidden")}>
                 Commits
               </th>
-              <th scope="col" className={cx(head, "w-26 whitespace-nowrap max-lg:hidden")}>
+              <th scope="col" className={cx(head, "w-28 max-lg:hidden")}>
                 Pull requests
               </th>
               <th scope="col" className={cx(head, "w-22 max-md:hidden")}>

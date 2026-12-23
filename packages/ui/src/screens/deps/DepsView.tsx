@@ -97,7 +97,7 @@ export function DepsView(props: DepsViewProps) {
               <p className="type-body-16 text-secondary sm:hidden">{brief}</p>
             </>
           ) : (
-            <p className="type-body-14 text-secondary max-sm:type-body-16">{note}</p>
+            <p className="type-body-14 text-secondary">{note}</p>
           )}
         </div>
         {crowded && <Key counts={counts} />}

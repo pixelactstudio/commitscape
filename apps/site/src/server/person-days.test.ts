@@ -258,7 +258,7 @@ describe("a year of a person's days", () => {
     for (const viewer of [as(null), as("cy")]) {
       const days = await personDaysOf(deps, viewer, "ada", AT);
       expect(days.source).toBe("stored");
-      expect(days.repositories.map((r) => [r.name, r.made.at(-2), r.pulls])).toEqual([
+      expect(days.repositories.map((r) => [r.name, r.made.at(-2), sum(r.opened ?? [])])).toEqual([
         ["rocket", 2, 1],
       ]);
     }
@@ -277,7 +277,7 @@ describe("a year of a person's days", () => {
           private: false,
           made,
           reviewed: made.map(() => 0),
-          opened: [10, 11, 12],
+          opened: made,
         },
       ],
     };
@@ -286,7 +286,7 @@ describe("a year of a person's days", () => {
     expect(moved.repositories[0]?.made).toHaveLength(365);
     expect(moved.repositories[0]?.made[362]).toBe(1);
     expect(sum(moved.repositories[0]?.made ?? [])).toBe(1);
-    expect(moved.repositories[0]?.opened).toEqual([12]);
+    expect(moved.repositories[0]?.opened).toEqual(moved.repositories[0]?.made);
   });
 });
 

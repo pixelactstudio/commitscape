@@ -96,7 +96,7 @@ function Editor({ see = false, doc = page }: { see?: boolean; doc?: ProofDocProp
   );
 }
 
-const shared = (over: Partial<ProofDocProps> = {}) => (
+export const shared = (over: Partial<ProofDocProps> = {}) => (
   <SharedProofPage {...page} {...over} pdf="#" markdown="#" />
 );
 

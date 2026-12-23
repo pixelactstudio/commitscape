@@ -118,6 +118,15 @@ const lately: LatelyFeed = {
   more: 0,
 };
 
+const first = (days: readonly number[], total: number) => {
+  let left = total;
+  return days.map((n) => {
+    const taken = Math.min(n, left);
+    left -= taken;
+    return taken;
+  });
+};
+
 const days: PersonDays = {
   login: "mayachen",
   scope: "self",
@@ -125,13 +134,13 @@ const days: PersonDays = {
   made: times(365, (i) => sum(MY_YEAR.map((r) => r.made[i] ?? 0))),
   reviewed: times(365, (i) => sum(MY_YEAR.map((r) => r.reviewed[i] ?? 0))),
   before: { made: 1210, reviewed: 195 },
-  repositories: MY_YEAR.slice(0, 6).map((r) => ({
+  repositories: MY_YEAR.slice(0, 6).map((r, i) => ({
     owner: r.owner,
     name: r.name,
     private: false,
     made: r.made,
     reviewed: r.reviewed,
-    pulls: r.pulls,
+    opened: first(r.made, [147, 0, 22, 9, 6, 4][i] ?? 0),
     total: sum(r.made) + sum(r.reviewed),
     place: null,
   })),
@@ -176,10 +185,21 @@ const repository = (r: (typeof MY_YEAR)[number], i: number): MyRepository => ({
   waiting: i === 0 ? 4 : 0,
 });
 
+const listed = MY_YEAR.slice(0, 6).map(repository);
+
 const repositories: MyRepositories = {
   firstDay,
   chosen: true,
-  repositories: MY_YEAR.slice(0, 6).map(repository),
+  repositories: [
+    ...listed,
+    ...times(21, (i) => ({
+      ...listed[1]!,
+      id: `mayachen/other-${i}`,
+      name: `other-${i}`,
+      pinned: false,
+      followed: false,
+    })),
+  ],
 };
 
 const Frame = ({ children }: { children: ReactNode }) => (

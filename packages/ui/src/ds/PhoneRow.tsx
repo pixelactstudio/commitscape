@@ -63,10 +63,10 @@ export function PhoneRow({
         <Stretch href={href} onClick={onOpen} className="type-body-16-medium text-primary">
           {title}
         </Stretch>
-        <span className="type-body-14 text-secondary">{reason}</span>
-        {where && <span className="type-body-14 text-tertiary">{where}</span>}
+        <span className="type-small-13 text-secondary">{reason}</span>
+        {where && <span className="type-small-13 text-tertiary">{where}</span>}
       </span>
-      {age && <span className="shrink-0 type-body-14 whitespace-nowrap text-tertiary">{age}</span>}
+      {age && <span className="shrink-0 type-small-13 whitespace-nowrap text-tertiary">{age}</span>}
       {onDone && (
         <IconButton
           icon={Check}

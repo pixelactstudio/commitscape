@@ -235,6 +235,12 @@ export function tally(packages: readonly Dependency[]): Tally {
   return t;
 }
 
+/** How many packages need somebody, as the finding and the sidebar count them: in a long list only those that need them now. */
+export function needing(packages: readonly Dependency[]): number {
+  const t = tally(packages);
+  return t.total > CROWDED ? t.act : t.act + t.plan;
+}
+
 const packagesWord = (n: number) => `${grouped(n)} ${n === 1 ? "package" : "packages"}`;
 
 /** The finding the page opens with and the line under it. */
@@ -270,7 +276,7 @@ export function lead(
         : `None of ${grouped(t.total)} packages needs you now`,
       note: `${grouped(t.plan)} more need a plan. ${grouped(t.latest)} are on their latest version.`,
     };
-  const need = t.act + t.plan;
+  const need = needing(deps.packages);
   if (need === 0 && t.latest === t.total)
     return t.total === 1
       ? {

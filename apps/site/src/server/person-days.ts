@@ -106,7 +106,7 @@ export async function readDays(
       private: r.isPrivate,
       made: zeros(),
       reviewed: zeros(),
-      opened: [],
+      opened: zeros(),
     };
     repos.set(id, seen);
     return seen;
@@ -144,7 +144,7 @@ export async function readDays(
         if (n) {
           const repo = at(c.repository);
           add(repo.made, n.occurredAt, 1);
-          if (dayOf(n.occurredAt) >= firstDay) repo.opened?.push(dayOf(n.occurredAt));
+          add(repo.opened!, n.occurredAt, 1);
         }
     for (const c of shown(reviews))
       for (const n of c.contributions.nodes) if (n) add(at(c.repository).reviewed, n.occurredAt, 1);
@@ -218,11 +218,11 @@ export async function storedDays(
         private: r.private,
         made: [...(commits.get(r.id)?.yours ?? zeros())],
         reviewed: zeros(),
-        opened: [] as number[],
+        opened: zeros(),
       },
     ]),
   );
-  const put = (result: unknown, to: "made" | "reviewed") => {
+  const put = (result: unknown, to: "made" | "reviewed" | "opened") => {
     for (const r of rowsOf<{ id: string; day: number; n: number }>(result)) {
       const days = by.get(r.id)?.[to];
       const i = r.day - firstDay;
@@ -230,8 +230,7 @@ export async function storedDays(
     }
   };
   put(pulls, "made");
-  for (const r of rowsOf<{ id: string; day: number; n: number }>(pulls))
-    by.get(r.id)?.opened.push(...new Array<number>(r.n).fill(r.day));
+  put(pulls, "opened");
   put(reviews, "reviewed");
   return [...by.values()].filter((r) => sum(r.made) + sum(r.reviewed) > 0);
 }
@@ -321,7 +320,7 @@ export function movedTo(read: PersonDaysRead, firstDay: number): PersonDaysRead 
         ...r,
         made: move(r.made),
         reviewed: move(r.reviewed),
-        ...(r.opened ? { opened: r.opened.filter((day) => day >= firstDay) } : {}),
+        ...(r.opened ? { opened: move(r.opened) } : {}),
       }))
       .filter((r) => sum(r.made) + sum(r.reviewed) > 0),
   };
@@ -434,9 +433,8 @@ export async function personDaysOf(
     made: daily("made"),
     reviewed: daily("reviewed"),
     before: read.before,
-    repositories: ranked.slice(0, DRAWN).map(({ opened, ...r }): PersonRepositoryDays => ({
+    repositories: ranked.slice(0, DRAWN).map((r): PersonRepositoryDays => ({
       ...r,
-      pulls: opened?.length ?? null,
       place: places.get(`${r.owner}/${r.name}`.toLowerCase()) ?? null,
     })),
     others: {

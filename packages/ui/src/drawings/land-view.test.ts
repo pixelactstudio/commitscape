@@ -98,6 +98,17 @@ test("a name stands in the water and on no other name", () => {
   }
 });
 
+test("a name that must be read is shown, on no other name", () => {
+  const names = land.islands.map((_, island) => ({ island, width: 220, must: true }));
+  const places = placeNames(land, solids, view, names);
+  expect(places.every((p) => p.clear)).toBe(true);
+  for (const [i, a] of places.entries()) {
+    for (const b of places.slice(i + 1)) {
+      expect(Math.abs(a.x - b.x) < 220 && Math.abs(a.y - b.y) < 15).toBe(false);
+    }
+  }
+});
+
 test("a name stands nearer its own island than any other", () => {
   const names = land.islands.map((_, island) => ({ island, width: 80 }));
   placeNames(land, solids, view, names).forEach((p, island) => {

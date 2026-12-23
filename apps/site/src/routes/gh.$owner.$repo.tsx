@@ -715,7 +715,7 @@ function Report({
     ) : undefined;
   const actions = (
     <>
-      <GitHubButton owner={lookup.owner} repo={lookup.name} />
+      {where.screen !== "universe" && <GitHubButton owner={lookup.owner} repo={lookup.name} />}
       <Button href={`/compare?repos=${encodeURIComponent(`${lookup.owner}/${lookup.name}`)}`}>
         Compare
       </Button>

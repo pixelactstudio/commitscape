@@ -78,7 +78,7 @@ export type FrameNav = {
   extra?: ReactNode;
   visitor?: Visitor | null;
   place: string;
-  page: string;
+  page: ReactNode;
   /** What stands for the place on a phone, when it is not the signed-in person or a repository. */
   lead?: ReactNode;
   homeEntry?: { href: string; current?: boolean; waiting?: number | null } | null;

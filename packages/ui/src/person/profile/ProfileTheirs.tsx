@@ -24,13 +24,16 @@ export type ProfileTheirsProps = {
   now: number;
   twelve: Twelve;
   checks: Loaded<ArchetypeCheck[]>;
-  days: Loaded<PersonDays>;
+  /** Null where a Copy was made without them: the islands and the repositories are left out. */
+  days: Loaded<PersonDays> | null;
   /** The signed-in person's login, or null for a visitor. */
   viewer: string | null;
   together: Loaded<Together> | null;
   mergedLast: Loaded<WorkItem[]> | null;
   built: (owner: string, name: string) => boolean;
   onShare: () => void;
+  /** Said under their name in place of the line every profile carries. */
+  footnote?: string;
   onRetry?: () => void;
 };
 
@@ -329,18 +332,20 @@ export function ProfileTheirs(props: ProfileTheirsProps) {
           </div>
           <Line />
           <div className="max-sm:hidden">
-            <PublicOnly />
+            <PublicOnly words={props.footnote} />
           </div>
         </Portrait>
         <div className="flex min-w-0 flex-1 flex-col divide-y divide-line-default">
-          <div className="px-6 pt-7 max-sm:mt-4 max-sm:border-t max-sm:border-line-default max-sm:px-4 max-sm:pt-4">
-            <div className="max-sm:hidden">
-              <Islands days={days} first={first} phone={false} onRetry={props.onRetry} />
+          {days !== null && (
+            <div className="px-6 pt-7 max-sm:mt-4 max-sm:border-t max-sm:border-line-default max-sm:px-4 max-sm:pt-4">
+              <div className="max-sm:hidden">
+                <Islands days={days} first={first} phone={false} onRetry={props.onRetry} />
+              </div>
+              <div className="sm:hidden">
+                <Islands days={days} first={first} phone onRetry={props.onRetry} />
+              </div>
             </div>
-            <div className="sm:hidden">
-              <Islands days={days} first={first} phone onRetry={props.onRetry} />
-            </div>
-          </div>
+          )}
           <div className="p-6 max-sm:p-4 sm:border-b-0">
             {between && viewer ? (
               <>
@@ -374,27 +379,31 @@ export function ProfileTheirs(props: ProfileTheirsProps) {
             <TwelveFacts twelve={twelve} checks={checks} phone />
           </div>
           <div className="p-4 sm:hidden">
-            <PublicOnly />
+            <PublicOnly words={props.footnote} />
           </div>
         </div>
       </div>
-      <div className="flex flex-col max-sm:hidden lg:flex-row">
-        <div className={mergedLast && viewer ? "p-6 pb-3 lg:w-187 lg:shrink-0" : "w-full p-6 pb-3"}>
-          <Repositories
-            id="standings"
-            days={days}
-            self={false}
-            first={first}
-            login={identity.login}
-            built={props.built}
-            onRetry={props.onRetry}
-            wide={!(mergedLast && viewer)}
-          />
+      {days !== null && (
+        <div className="flex flex-col max-sm:hidden lg:flex-row">
+          <div
+            className={mergedLast && viewer ? "p-6 pb-3 lg:w-187 lg:shrink-0" : "w-full p-6 pb-3"}
+          >
+            <Repositories
+              id="standings"
+              days={days}
+              self={false}
+              first={first}
+              login={identity.login}
+              built={props.built}
+              onRetry={props.onRetry}
+              wide={!(mergedLast && viewer)}
+            />
+          </div>
+          {mergedLast && viewer && (
+            <MergedLast items={mergedLast} login={identity.login} now={now} all={twelve.merged} />
+          )}
         </div>
-        {mergedLast && viewer && (
-          <MergedLast items={mergedLast} login={identity.login} now={now} all={twelve.merged} />
-        )}
-      </div>
+      )}
     </div>
   );
 }
