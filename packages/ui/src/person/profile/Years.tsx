@@ -70,7 +70,7 @@ export function Years({
   return (
     <div className="flex flex-col gap-10 px-6 py-7 max-sm:gap-4 max-sm:px-4 max-sm:py-4 xl:flex-row xl:items-center">
       <div className="mx-auto flex w-full max-w-119 shrink-0 justify-center">
-        <div className="max-sm:hidden">
+        <div className="w-full max-sm:hidden">
           <Rings
             years={ringYears(years)}
             size={420}
@@ -81,7 +81,7 @@ export function Years({
             onActive={setActive}
           />
         </div>
-        <div className="sm:hidden">
+        <div className="w-full sm:hidden">
           <Rings
             years={ringYears(years)}
             size={326}

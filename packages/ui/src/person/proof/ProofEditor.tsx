@@ -63,7 +63,7 @@ export function ProofEditor({
       >
         <p className="flex items-center gap-2 type-body-14 text-secondary max-sm:hidden">
           <Link01 size={16} aria-hidden className="shrink-0 text-tertiary" />
-          A link keeps this page as it is now.
+          A link keeps this page as it is now. You can take it back at any time.
         </p>
         {missing && (
           <p role="alert" className="type-body-14 text-secondary max-sm:px-4">

@@ -156,6 +156,7 @@ function VersusPage() {
   return (
     <YouSpace
       title="Versus"
+      wide
       actions={
         <>
           <YouWindow />
@@ -165,33 +166,35 @@ function VersusPage() {
         </>
       }
     >
-      <h1 className="sr-only">
-        {left.identity.login} versus {right.identity.login}
-      </h1>
-      <Section
-        fallback={<Coming a={left.identity} b={right.identity} reading={!kept} />}
-        error={(e, retry) => (
-          <Said
-            bare
-            title="This Versus could not be read"
-            text={
-              e.name === "TimeoutError" || !e.message
-                ? "GitHub stopped answering, so there is nothing fair to compare yet."
-                : e.message
-            }
-            action={
-              <div className="flex gap-2">
-                <Button onClick={retry}>Try again</Button>
-                <Button variant="tertiary" href="/vs">
-                  Pick someone else
-                </Button>
-              </div>
-            }
-          />
-        )}
-      >
-        <Body picker={picker} />
-      </Section>
+      <div className="mx-auto flex w-full max-w-300 flex-1 flex-col">
+        <h1 className="sr-only">
+          {left.identity.login} versus {right.identity.login}
+        </h1>
+        <Section
+          fallback={<Coming a={left.identity} b={right.identity} reading={!kept} />}
+          error={(e, retry) => (
+            <Said
+              bare
+              title="This Versus could not be read"
+              text={
+                e.name === "TimeoutError" || !e.message
+                  ? "GitHub stopped answering, so there is nothing fair to compare yet."
+                  : e.message
+              }
+              action={
+                <div className="flex gap-2">
+                  <Button onClick={retry}>Try again</Button>
+                  <Button variant="tertiary" href="/vs">
+                    Pick someone else
+                  </Button>
+                </div>
+              }
+            />
+          )}
+        >
+          <Body picker={picker} />
+        </Section>
+      </div>
     </YouSpace>
   );
 }

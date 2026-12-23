@@ -216,6 +216,7 @@ function Person({ identity, self }: { identity: Identity; self: boolean }) {
       title={self ? "Profile" : (identity.name ?? login)}
       looking={self ? undefined : { login, name: identity.name ?? login }}
       phoneActions={false}
+      wide
       actions={
         <>
           {own && (
@@ -239,13 +240,15 @@ function Person({ identity, self }: { identity: Identity; self: boolean }) {
         </>
       }
     >
-      <Section
-        fallback={<ProfileWaiting identity={identity} note="Reading them from GitHub." />}
-        title="This Profile could not be read"
-        minHeight={360}
-      >
-        <Body identity={identity} self={self} copy={copy} />
-      </Section>
+      <div className="mx-auto flex w-full max-w-300 flex-1 flex-col">
+        <Section
+          fallback={<ProfileWaiting identity={identity} note="Reading them from GitHub." />}
+          title="This Profile could not be read"
+          minHeight={360}
+        >
+          <Body identity={identity} self={self} copy={copy} />
+        </Section>
+      </div>
     </YouSpace>
   );
 }

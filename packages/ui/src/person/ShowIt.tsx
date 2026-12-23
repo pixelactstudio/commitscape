@@ -46,7 +46,7 @@ export function ShowIt({ identity, years, contributions, link, error, onDone }: 
   return (
     <div className="flex min-h-dvh w-full flex-col items-center bg-surface-canvas">
       <div aria-hidden className="flex h-89 w-full max-w-97.5 justify-center overflow-hidden">
-        <div className="-mt-32 shrink-0">
+        <div className="-mt-32 w-120 shrink-0">
           <Rings years={years} size={480} label="Your years" still />
         </div>
       </div>
@@ -60,9 +60,9 @@ export function ShowIt({ identity, years, contributions, link, error, onDone }: 
             <p className="type-body-14 text-secondary">{`${num(contributions)} contributions in 12 months`}</p>
           </div>
         </div>
-        <div className="mx-auto grid size-59 place-items-center overflow-hidden rounded-lg bg-surface-sunken">
+        <div className="mx-auto grid size-64 place-items-center overflow-hidden rounded-lg bg-surface-sunken">
           {link ? (
-            <QrCode text={link} size={236} />
+            <QrCode text={link} size={256} />
           ) : (
             <p
               role={error ? "alert" : "status"}

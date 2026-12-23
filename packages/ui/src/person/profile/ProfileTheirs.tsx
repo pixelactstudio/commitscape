@@ -87,23 +87,25 @@ function Islands({
   );
 }
 
-function Pair({ a, b, max }: { a: number; b: number; max: number }) {
+type BetweenRow = { label: string; a: number; b: number };
+
+const share = (value: number, row: BetweenRow) => `${(value / Math.max(1, row.a, row.b)) * 100}%`;
+
+function Pair({ row }: { row: BetweenRow }) {
   return (
     <span aria-hidden className="flex w-75.75 shrink-0 gap-0.75 max-xl:w-40">
       <span className="flex h-2 flex-1 justify-end">
-        <span style={{ width: `${(a / max) * 100}%` }} className="h-2 rounded-xs bg-data-you" />
+        <span style={{ width: share(row.a, row) }} className="h-2 rounded-xs bg-data-you" />
       </span>
       <span className="flex h-2 flex-1">
         <span
-          style={{ width: `${(b / max) * 100}%` }}
+          style={{ width: share(row.b, row) }}
           className="h-2 rounded-xs bg-data-amount-4"
         />
       </span>
     </span>
   );
 }
-
-type BetweenRow = { label: string; a: number; b: number };
 
 const betweenRows = (together: Together): BetweenRow[] => [
   ...(together.reviews.a.pulls + together.reviews.b.pulls > 0
@@ -160,7 +162,6 @@ function Between({
         ? `You reviewed each other ${times(reviews, "time")}`
         : `You and ${first} have reviewed each other ${times(reviews, "time")}`
       : `You and ${first} both work in ${times(together.repositories.length, "repository", "repositories")}`;
-  const max = Math.max(1, ...rows.flatMap((r) => [r.a, r.b]));
   const versus = `/vs/${viewer}/${login}`;
   return (
     <div className="flex flex-col gap-4">
@@ -181,13 +182,13 @@ function Between({
               <span aria-hidden className="flex gap-1">
                 <span className="flex h-2 flex-1 justify-end">
                   <span
-                    style={{ width: `${(r.a / max) * 100}%` }}
+                    style={{ width: share(r.a, r) }}
                     className="h-2 rounded-xs bg-data-you"
                   />
                 </span>
                 <span className="flex h-2 flex-1">
                   <span
-                    style={{ width: `${(r.b / max) * 100}%` }}
+                    style={{ width: share(r.b, r) }}
                     className="h-2 rounded-xs bg-data-amount-4"
                   />
                 </span>
@@ -202,7 +203,7 @@ function Between({
               <span className="w-9 shrink-0 text-right type-body-14 text-data-you tabular-nums">
                 {num(r.a)}
               </span>
-              <Pair a={r.a} b={r.b} max={max} />
+              <Pair row={r} />
               <span className="w-9 shrink-0 type-body-14 text-primary tabular-nums">
                 {num(r.b)}
               </span>
@@ -330,7 +331,7 @@ export function ProfileTheirs(props: ProfileTheirsProps) {
               <Islands days={days} first={first} phone onRetry={props.onRetry} />
             </div>
           </div>
-          <div className="p-6 max-sm:p-4">
+          <div className="p-6 max-sm:p-4 sm:border-b-0">
             {between && viewer ? (
               <>
                 <div className="max-sm:hidden">

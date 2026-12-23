@@ -33,7 +33,7 @@ export function Portrait({
           <p className="type-body-14 text-secondary max-sm:hidden">{`On GitHub since ${monthAndYear(identity.createdAt)}`}</p>
         </div>
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 lg:-mr-3">{actions}</div>}
       {children}
     </div>
   );

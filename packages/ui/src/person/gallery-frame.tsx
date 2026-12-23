@@ -109,7 +109,7 @@ export function PersonFrame({
   return (
     <Frame nav={nav}>
       <PageBar title={title} actions={actions} phoneActions={phoneActions} />
-      <div className="mx-auto flex w-full max-w-sheet flex-1 flex-col">{children}</div>
+      <div className="mx-auto flex w-full max-w-300 flex-1 flex-col">{children}</div>
     </Frame>
   );
 }
