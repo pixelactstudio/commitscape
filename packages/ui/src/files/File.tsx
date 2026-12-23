@@ -252,7 +252,7 @@ export function OneFile({
   if (known?.released)
     listed.push({
       name: "Released in",
-      value: `${num(known.released.held)} of ${num(known.released.of)} releases`,
+      value: `${num(known.released.held)} of ${num(known.released.of)} tags`,
       detail: `Since ${known.released.since}`,
     });
 

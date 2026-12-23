@@ -227,7 +227,7 @@ const story: StoryProps = {
   facts: [
     { name: "Fixes", value: "19 of 61", detail: "31%. The repository: 28%" },
     { name: "First commit", value: "2 Apr 2019", detail: `By ${personOf("tomas").name}` },
-    { name: "Released in", value: "62 of 62 releases", detail: "Since v0.0.0" },
+    { name: "Released in", value: "62 of 62 tags", detail: "Since v0.0.0" },
   ],
   reviewers: [],
   note: null,

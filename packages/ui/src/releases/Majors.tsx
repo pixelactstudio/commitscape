@@ -44,7 +44,7 @@ export function Majors({
             v{m.major}
           </span>
           <span className="sr-only">
-            {m.releases.length} {m.releases.length === 1 ? "release" : "releases"}
+            {m.releases.length} {m.releases.length === 1 ? "tag" : "tags"}
           </span>
           <svg aria-hidden className="h-full min-w-0 flex-1 overflow-visible">
             {years.map((y) => (

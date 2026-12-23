@@ -139,7 +139,7 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
   const shown = major !== null ? lines : lines.slice(0, recent.length + extra);
   const title =
     major !== null
-      ? `${many(lines.length, "release", "releases")} in v${major}`
+      ? `${many(lines.length, "tag", "tags")} in v${major}`
       : stable.length === 0 && lines.length === 0
         ? "No releases"
         : yearTitle(

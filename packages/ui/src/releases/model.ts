@@ -185,12 +185,12 @@ export function majorsOf(tags: readonly HostedReleaseRow[]): Major[] {
 }
 
 export function majorsTitle(majors: readonly Major[]): string {
-  const releases = majors.reduce((n, m) => n + m.releases.length, 0);
-  return `${many(releases, "release", "releases")}, ${inWords(majors.length)} major ${majors.length === 1 ? "version" : "versions"}`;
+  const tags = majors.reduce((n, m) => n + m.releases.length, 0);
+  return `${many(tags, "tag", "tags")}, ${inWords(majors.length)} major ${majors.length === 1 ? "version" : "versions"}`;
 }
 
 export function overlapNote(majors: readonly Major[]): string {
-  const rule = "A dot is a release, a larger one starts a major version.";
+  const rule = "A dot is a tag, a larger one starts a major version.";
   const [next, older] = majors;
   const began = next?.releases[0]?.time;
   const ended = older?.releases.at(-1)?.time;

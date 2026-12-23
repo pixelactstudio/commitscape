@@ -7,6 +7,7 @@ import {
   headline,
   linesOf,
   majorsOf,
+  majorsTitle,
   notesOf,
   overlapNote,
   tideOf,
@@ -153,6 +154,7 @@ test("majorsOf and the note of a major that outlived the next", () => {
     [2, 1],
     [1, 2],
   ]);
+  expect(majorsTitle(majors)).toBe("3 tags, two major versions");
   expect(overlapNote(majors)).toContain("v1 still had releases 3 months after v2 began.");
 });
 
