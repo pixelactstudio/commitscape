@@ -15,7 +15,6 @@ import { LINES, WEEKS } from "./page/atlas";
 
 const TODAY = Math.floor(END / DAY);
 const YEARS = [2020, 2021, 2022, 2023, 2024, 2025, 2026];
-const COLUMNS = 300;
 
 const person: PersonCardData = {
   person: { login: "mayachen", name: "Maya Chen" },
@@ -37,30 +36,17 @@ const repo: RepoCardData = { owner: "northwind", name: "atlas", weeks: WEEKS };
 
 const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
 
-function land(): CardData["land"] {
-  const files = FILES.map((f, i) => ({
+const land: CardData["land"] = {
+  repo,
+  files: FILES.map((f, i) => ({
     path: `${f.folder}/${f.part}/${f.name ?? i}`,
-    folder: f.folder,
     lines: f.lines,
-    commits: f.commits ?? f.heat * 6,
-  })).sort((a, b) => b.commits - a.commits);
-  const rest = files.slice(COLUMNS);
-  return {
-    repo,
-    files: files.slice(0, COLUMNS),
-    rest: FOLDERS.map(({ name }) => {
-      const own = rest.filter((f) => f.folder === name);
-      return {
-        folder: name,
-        files: own.length,
-        lines: sum(own.map((f) => f.lines)),
-        commits: sum(own.map((f) => f.commits)),
-      };
-    }),
-    lines: LINES,
-    folders: FOLDERS.length,
-  };
-}
+    commits: f.commits ?? f.weight,
+  })),
+  rest: [],
+  lines: LINES,
+  folders: FOLDERS.length,
+};
 
 function age(): CardData["age"] {
   const counts = YEARS.map(
@@ -129,7 +115,7 @@ export async function drawShelf(): Promise<ShelfCard[]> {
     await drawn("release", release, false),
     await drawn("days", person, false),
     await drawn("years", person, true),
-    await drawn("land", land(), false),
+    await drawn("land", land, false),
     await drawn("year", person, true),
     await drawn("age", age(), false),
     await drawn("languages", person, true),

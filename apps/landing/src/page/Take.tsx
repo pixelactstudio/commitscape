@@ -132,7 +132,7 @@ export function Take({ shelf }: { shelf: ShelfCard[] }) {
             size="lg"
             href={app("/you")}
             trailing={ChevronRight}
-            className="self-start lg:self-auto"
+            className="self-start lg:self-auto [&>span]:type-body-16-medium"
           >
             See every Card
           </Button>
