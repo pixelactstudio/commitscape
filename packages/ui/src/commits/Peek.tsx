@@ -144,7 +144,7 @@ export function Peek({
           <ul className="flex flex-col">
             {files.slice(0, FILES_SHOWN).map((f) => (
               <li key={f.path} className="flex h-8.5 items-center gap-2" title={f.path}>
-                <span className="min-w-0 shrink-0 max-w-[50%] truncate type-body-14 text-primary">
+                <span className="min-w-0 max-w-[50%] truncate type-body-14 text-primary">
                   {fileName(f.path)}
                 </span>
                 <span className="min-w-0 flex-1 truncate type-small-13 text-tertiary">
