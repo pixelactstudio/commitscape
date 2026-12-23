@@ -41,13 +41,13 @@ export function PhonePullRow({
         <Stretch href={href} onClick={onOpen} className="line-clamp-2 type-body-16 text-primary">
           {title}
         </Stretch>
-        <span className="truncate type-body-14 text-secondary">
+        <span className="truncate type-small-13 text-secondary">
           #{number}
           {yours ? ", yours" : ` by ${author}`}
           {lines === undefined ? "" : `, ${tight(lines)} lines`}
         </span>
       </span>
-      <span className="shrink-0 type-body-14 whitespace-nowrap text-secondary">{waiting}</span>
+      <span className="shrink-0 type-small-13 whitespace-nowrap text-secondary">{waiting}</span>
     </div>
   );
 }

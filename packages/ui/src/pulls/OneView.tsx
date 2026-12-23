@@ -452,7 +452,7 @@ function Files({
                         <span className="truncate type-body-16-medium text-primary">
                           {f.folder || "the root"}
                         </span>
-                        <span className="truncate type-body-14 text-secondary">
+                        <span className="truncate type-small-13 text-secondary">
                           {many(f.files.length, "file", "files")}
                           {f.note ? `, ${f.note}` : ""}
                         </span>
