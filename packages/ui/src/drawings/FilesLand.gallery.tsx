@@ -18,7 +18,7 @@ function Land({ files, height, ...rest }: Props) {
       label="Every file as land"
       files={files}
       height={height}
-      tone={(i, l) => HEAT_TONES[Math.max(...l.columns[i]!.files.map((f) => files[f]!.heat))]!}
+      tone={(i, l) => HEAT_TONES[files[l.columns[i]!.files[0]!]!.heat]!}
       describe={(i, l) => {
         const column = l.columns[i]!;
         const first = files[column.files[0]!]!;
@@ -70,7 +70,7 @@ const gallery: Gallery = {
           files={EIGHTY_THOUSAND()}
           height={380}
           rise={18}
-          layout={{ turn: 2.2, gap: 2.6 }}
+          layout={{ turn: 2.2, gap: 4 }}
           names={(island, l) =>
             island < 6
               ? {

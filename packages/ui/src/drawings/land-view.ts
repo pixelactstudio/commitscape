@@ -282,46 +282,58 @@ export function placeNames(
     const mine = land.islands[island]!.columns.map((i) => solids[i]!);
     if (!mine.length) continue;
     const xs = mine.map((c) => c.x);
-    const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const ys = mine.map((c) => c.y);
+    const left = Math.min(...xs);
+    const right = Math.max(...xs);
+    const cx = (left + right) / 2;
+    const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
     let best: { v: number; box: Box; clear: boolean } | undefined;
+    const weigh = (x: number, y: number, cost: number) => {
+      const box: Box = [x - w / 2, y, x + w / 2, y + NAME_HEIGHT - 1];
+      if (box[0] < 0 || box[2] > view.width || box[1] < 0 || box[3] > view.height) return;
+      let hit = 0;
+      let own = Infinity;
+      let other = Infinity;
+      const seen = new Set<Coast>();
+      around([box[0] - AROUND, box[1] - AROUND, box[2] + AROUND, box[3] + AROUND], (key) => {
+        for (const coast of buckets.get(key) ?? []) {
+          if (seen.has(coast)) continue;
+          seen.add(coast);
+          const [a, b, c, d] = coast.box;
+          if (a < box[2] && c > box[0] && b < box[3] - 2 && d > box[1] + 3) hit += coast.weight;
+          if (coast.island === island) own = Math.min(own, apart(box, coast.box));
+          else other = Math.min(other, apart(box, coast.box));
+        }
+      });
+      let met = 0;
+      let close = 0;
+      for (const q of taken) {
+        if (q[0] >= box[2] + 44 || q[2] <= box[0] - 44) continue;
+        if (q[1] >= box[3] + 6 || q[3] <= box[1] - 6) continue;
+        close++;
+        if (q[0] < box[2] + 6 && q[2] > box[0] - 6 && q[1] < box[3] && q[3] > box[1]) met++;
+      }
+      const doubt = other === Infinity ? 0 : Math.max(0, Math.min(own, AROUND) + 8 - other);
+      const v = hit * 20 + met * 500 + close * 30 + doubt * 6 + cost;
+      const clear = hit === 0 && met === 0 && own <= AROUND && other >= own;
+      if (!best || (clear === best.clear ? v < best.v : clear)) best = { v, box, clear };
+    };
     for (let dx = -96; dx <= 96; dx += 6) {
       const x = cx + dx;
       const near = mine.filter((c) => Math.abs(c.x - x) < w / 2 + s);
       if (!near.length) continue;
       const top = Math.min(...near.map((c) => c.y - c.h - s * SQUASH));
       const foot = Math.max(...near.map((c) => c.y + s * SQUASH));
-      for (const up of [false, true]) {
-        for (const gap of [1, 6, 12, 22]) {
-          const y = up ? top - NAME_HEIGHT - gap : foot + gap;
-          const box: Box = [x - w / 2, y, x + w / 2, y + NAME_HEIGHT - 1];
-          if (box[0] < 0 || box[2] > view.width || box[1] < 0 || box[3] > view.height) continue;
-          let hit = 0;
-          let own = Infinity;
-          let other = Infinity;
-          const seen = new Set<Coast>();
-          around(
-            [box[0] - AROUND, box[1] - AROUND, box[2] + AROUND, box[3] + AROUND],
-            (key) => {
-              for (const coast of buckets.get(key) ?? []) {
-                if (seen.has(coast)) continue;
-                seen.add(coast);
-                const [a, b, c, d] = coast.box;
-                if (a < box[2] && c > box[0] && b < box[3] - 2 && d > box[1] + 3) {
-                  hit += coast.weight;
-                }
-                if (coast.island === island) own = Math.min(own, apart(box, coast.box));
-                else other = Math.min(other, apart(box, coast.box));
-              }
-            },
-          );
-          const met = taken.filter(
-            (q) => q[0] < box[2] + 6 && q[2] > box[0] - 6 && q[1] < box[3] && q[3] > box[1],
-          ).length;
-          const doubt = other === Infinity ? 0 : Math.max(0, Math.min(own, AROUND) + 8 - other);
-          const v = hit * 20 + met * 500 + doubt * 6 + Math.abs(dx) * 0.4 + gap + (up ? 8 : 0);
-          const clear = hit === 0 && met === 0 && other >= own;
-          if (!best || (clear === best.clear ? v < best.v : clear)) best = { v, box, clear };
-        }
+      for (const gap of [1, 6, 12, 22]) {
+        const cost = Math.abs(dx) * 0.4 + gap;
+        weigh(x, foot + gap, cost);
+        weigh(x, top - NAME_HEIGHT - gap, cost + 8);
+      }
+    }
+    for (const gap of [4, 10]) {
+      for (const dy of [-8, -22, 6]) {
+        weigh(left - s - gap - w / 2, cy + dy, 24 + gap);
+        weigh(right + s + gap + w / 2, cy + dy, 24 + gap);
       }
     }
     if (!best) continue;

@@ -103,7 +103,7 @@ const Layers = memo(function Layers({ layers }: { layers: readonly LandLayer[] }
   );
 });
 
-const NAME_PX = { small: [6, 5.6], body: [7.6, 5.8] } as const;
+const NAME_PX = { small: [6.4, 6.8], body: [7.8, 6.8] } as const;
 const PIN = { height: 22, above: 44, char: 6.2, pad: 14 };
 
 function pinPlaces(
