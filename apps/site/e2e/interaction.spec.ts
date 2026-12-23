@@ -81,6 +81,9 @@ test("every drawing is one Tab stop that answers the arrows, Home, End, Escape a
     for (const [at, drawing] of (await all.all()).entries()) {
       const what = `${path} drawing ${at}: ${(await drawing.getAttribute("aria-label"))?.slice(0, 40)}`;
       await drawing.scrollIntoViewIfNeeded();
+      const land = drawing.locator("xpath=ancestor::*[@data-land]");
+      if (await land.count())
+        await expect(land, what).not.toHaveAttribute("data-land", "waits", { timeout: 20_000 });
       await expect
         .soft(drawing.locator('a[href], button, [tabindex]:not([tabindex="-1"])'), what)
         .toHaveCount(0);

@@ -36,14 +36,18 @@ test("the Risk screen of a Shared Report lists the Hotspots commitscape get give
     await expect(page.locator(`[title="${h.path}"]`).first()).toBeVisible({ timeout: 30_000 });
 });
 
+const DRAWN = /^(stands|still)$/;
+
 test("the land on Risk answers the arrow keys and fits a phone", async ({ page }) => {
   await page.goto("/gh/acme/ownership?screen=risk&window=all");
-  const land = page.locator('[aria-roledescription="drawing"]').first();
-  await expect(land).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("[data-land]")).toHaveAttribute("data-land", DRAWN, {
+    timeout: 30_000,
+  });
+  const land = page.locator('[data-land] [aria-roledescription="drawing"]');
   const said = land.locator('[aria-live="polite"]');
   await land.focus();
   await page.keyboard.press("ArrowRight");
-  await expect(said).not.toBeEmpty();
+  await expect(said).toContainText(/lines?/);
   await page.keyboard.press("Escape");
   await expect(said).toBeEmpty();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -51,4 +55,28 @@ test("the land on Risk answers the arrow keys and fits a phone", async ({ page }
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
     .toBeLessThanOrEqual(0);
+});
+
+test("taking somebody away changes the land that stands, a file of it opens, and the wheel scrolls the page", async ({
+  page,
+}) => {
+  await page.goto("/gh/acme/ownership?screen=risk&window=all&held=nobody");
+  const land = page.locator("[data-land]");
+  await expect(land).toHaveAttribute("data-land", DRAWN, { timeout: 30_000 });
+  await land.evaluate((el) => el.setAttribute("data-same", ""));
+  const words = land.locator(".sr-only ul");
+  await expect(words).not.toContainText("would have nobody Active without");
+  await page.getByRole("group", { name: "Take away" }).getByRole("button").nth(1).click();
+  await expect(words).toContainText("would have nobody Active without");
+  await expect(page.locator("[data-land][data-same]")).toHaveCount(1);
+  const box = (await land.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 300);
+  await expect
+    .poll(async () => (await land.boundingBox())!.y, { message: "the page scrolls under the land" })
+    .toBeLessThan(box.y);
+  await land.locator('[aria-roledescription="drawing"]').focus();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/screen=code/);
 });
