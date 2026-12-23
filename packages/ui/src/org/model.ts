@@ -9,7 +9,7 @@ import {
 } from "@commitscape/data";
 import { MONTHS } from "../drawings/format";
 import { capital, spelled } from "../compare/model";
-import { compact, grouped, share } from "../format";
+import { grouped, share } from "../format";
 
 export type Keeper = { name: string; login: string | null; commits: number };
 
@@ -518,9 +518,11 @@ export function needs(app: AppState | null, owner: string, blocked: number): Nee
 export function sizeWords(kb: number | null): string {
   if (kb === null) return "—";
   if (kb < 1_000) return `${grouped(kb)} KB`;
-  if (kb < 1_000_000) return `${compact(kb / 1_000)} MB`;
-  return `${compact(kb / 1_000_000)} GB`;
+  if (kb < 1_000_000) return `${sized(kb / 1_000)} MB`;
+  return `${sized(kb / 1_000_000)} GB`;
 }
+
+const sized = (n: number): string => (n >= 10 ? grouped(n) : String(Math.round(n * 10) / 10));
 
 /** The step of a Build in words a row can say. */
 export function stepWords(step: string | null): string {

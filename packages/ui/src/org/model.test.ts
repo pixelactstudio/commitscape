@@ -170,7 +170,7 @@ test("the year adds the months of every project that is not archived", () => {
   expect(a.totals[11]).toBe(6);
   expect(a.total).toBe(9);
   expect(a.counted).toBe(2);
-  expect(activityTitle(a)).toBe("9 changes in 12 months, most in Dec");
+  expect(activityTitle(a)).toBe("9 changes in 12 months, most in December");
   expect(activityTitle(activity([], AT))).toBe("Nothing changed in the last 12 months");
 });
 

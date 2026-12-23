@@ -1,4 +1,4 @@
-import { Button, Notice } from "../ds";
+import { Button, Notice, type NoticeAction } from "../ds";
 import { grouped } from "../format";
 import { readAllLabel, readAllNote, type Needs, type OrgData, type Reads } from "./model";
 
@@ -47,12 +47,12 @@ export type NeedsProps = {
 
 /** Private projects the GitHub App cannot read yet: what to do, in plain words, with the way to do it. */
 export function OrgNeeds({ needs, owner, onCopy }: NeedsProps) {
-  const actions = [
-    needs.install && { label: `Install the App on ${owner}`, href: needs.install },
-    needs.manage && { label: "Add them in GitHub", href: needs.manage },
-    needs.ask &&
-      onCopy && { label: "Copy a request for an owner", onClick: () => onCopy(needs.ask!) },
-  ].filter((a): a is { label: string; href?: string; onClick?: () => void } => !!a);
+  const actions: NoticeAction[] = [];
+  if (needs.install) actions.push({ label: `Install the App on ${owner}`, href: needs.install });
+  if (needs.manage) actions.push({ label: "Add them in GitHub", href: needs.manage });
+  const ask = needs.ask;
+  if (ask && onCopy)
+    actions.push({ label: "Copy a request for an owner", onClick: () => onCopy(ask) });
   return (
     <Notice kind="private" wrap action={actions.length ? actions : undefined}>
       {needs.words}
