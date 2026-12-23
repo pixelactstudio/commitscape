@@ -26,6 +26,7 @@ test("/compare starts a Build for each repository without a Report, and shows th
       page
         .getByRole("main")
         .getByText(id.split("/")[1] ?? "", { exact: true })
+        .filter({ visible: true })
         .first(),
     ).toBeVisible();
 
