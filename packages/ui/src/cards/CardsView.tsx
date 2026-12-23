@@ -379,7 +379,10 @@ export function CardsView({
         />
       </nav>
       <div className="flex min-w-0 flex-1 flex-col min-[1440px]:flex-row">
-        <section aria-labelledby="card-title" className="flex min-w-0 flex-1 flex-col gap-4 sm:p-6">
+        <section
+          aria-labelledby="card-title"
+          className="flex min-w-0 flex-col gap-4 sm:p-6 min-[1440px]:flex-1"
+        >
           <header className="flex flex-col gap-1 max-sm:px-4 max-sm:pt-3">
             <h2 id="card-title" className="type-title-28 text-balance text-primary">
               {entry.title}
