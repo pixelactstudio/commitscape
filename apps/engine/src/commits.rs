@@ -373,7 +373,10 @@ fn lines(held: &LoadedPack, c: &CommitMeta) -> Option<(u32, u32)> {
     let mut counted = changes.is_empty();
     let mut sum = (0u32, 0u32);
     for l in changes.iter().filter_map(|ch| ch.lines()) {
-        sum = (sum.0.saturating_add(l.added), sum.1.saturating_add(l.removed));
+        sum = (
+            sum.0.saturating_add(l.added),
+            sum.1.saturating_add(l.removed),
+        );
         counted = true;
     }
     counted.then_some(sum)

@@ -143,6 +143,10 @@ _Avoid_: index tables, commit store.
 A repository's Index at one head as the engine service reads it, with its people already resolved to their GitHub logins and colours, its Mainline, and no email address. Each publish of a Build writes a new one, which never changes; the Stored Index names the current one. Compressed in R2; the engine service unpacks it once onto its disk and reads its columns in place.
 _Avoid_: snapshot, bundle, cache, export.
 
+**Kept Pack**:
+A Pack a Copy answers from, with its stored screens and Atlas. A later Build replaces it as the repository's current one but does not delete it; it goes once no Copy needs it.
+_Avoid_: archived pack, pinned pack.
+
 **Mainline**:
 The commits of a Stored Index that the default branch holds: every commit reachable from HEAD, and among them the first-parent line, the commits HEAD itself went through. The Stored Index also holds commits only other branches and tags reach, which never reached the default branch; the Mainline tells them apart. A Build brings it up to date from the commits added since, walking only the new part of the first-parent line, and works it out again whole when that line no longer runs through the head it was last worked out for, since a merge can bring older commits into it. Every number of a Report counts the Mainline only: its totals, people, Windows, Maintainers, Ownership, Churn, Change Coupling, Risk, CODEOWNERS and when a file was first and last changed. Commits only other branches reach belong to Branches and pull requests and to a lookup by sha; the Overview says how many commits and people it left out for that, and the Commit List marks each commit as on the default branch or not and shows the default branch's unless asked for every branch. For a run of the CLI on a local repository, the default branch is the branch checked out (HEAD); for `review`, the base branch. When no Mainline is known (a repository without HEAD), every commit counts.
 _Avoid_: main branch, trunk, reachable commits.
@@ -269,6 +273,14 @@ _Avoid_: export, snapshot, dump.
 A Report someone uploaded from their own machine, with `commitscape share` or a bare `commitscape`, so another browser can open it, locked with a key that exists only in its link. The Site stores it without being able to read it; its Commit List stays inside it and is searched in the browser. It expires after hours, and anyone with the link can delete it. It holds every Section for every Window (the Risk map ranked both ways, and the Risk map of each of a Window's 30 busiest people if they left), each list's first page with its total, the Releases list whole with the Release of its newest 20 tags (each row says whether its Release is held, `detail`), and which release holds each of the newest 100 commits. It must stay under 25 MB.
 _Avoid_: session, tunnel, upload, snapshot.
 
+**Copy**:
+What a link somebody signed in shared opens, for anyone who has it: a public repository's Report, a comparison, a Profile, a Versus, a Proof of Work or an organisation, as it was the day it was made, holding only what everyone could see then. It is never brought up to date: a Report's Copy answers every Window from the Kept Pack it was made with, and what it was made without it says it does not have. A Copy about repositories (a Report, a comparison) ends when one of them Closes; one about people or an organisation stops showing that one. Otherwise it is kept until its maker deletes it, in Settings or with their data. Not to be confused with a Shared Report, which someone's own machine built and locked.
+_Avoid_: snapshot, export, public link, share (say Copy, or shared link in the interface).
+
+**Closed**:
+Said of a repository from the moment the Site learns not everyone can read it any more: it turned private, was deleted, or GitHub or its owner ended access to it. No Copy made before then shows it again, even once it is public again or another repository takes its name.
+_Avoid_: hidden (that is a person's choice), revoked, taken down.
+
 **Section**:
 One answer of a Report under one name, its path (`/api/risk`), drawn the same way on the Site and in a Shared Report, and printed as the same JSON by `commitscape get <path>` from a local repository. Most are worked out from the history at a head, for a Window or for the whole of it; a Head Section and a Gathered Section are the two kinds that need more.
 _Avoid_: widget, panel, module, endpoint.
@@ -344,7 +356,7 @@ _Avoid_: lead time, DORA.
 ### Where it runs
 
 **Site**:
-The hosted website, for people signed in: Profiles, any public GitHub repository's Report, a person's Connected Repositories and Versus. Cards, Shared Reports and shared Proof of Work open without signing in. The Landing page is not part of it.
+The hosted website, for people signed in: Profiles, any public GitHub repository's Report, a person's Connected Repositories and Versus. Cards, Copies and Shared Reports open without signing in; anything else asks to sign in, in the same words whatever was asked for, before a repository is looked up. The Landing page is not part of it.
 _Avoid_: dashboard, cloud, platform, web app.
 
 **Landing page**:
@@ -378,7 +390,7 @@ Everything commitscape shows about one GitHub login: their totals, their Archety
 _Avoid_: account, user page, dashboard.
 
 **Hidden**:
-Said of a Profile whose person chose to stay out of comparisons: it appears in no Versus or other person's Standings.
+Said of a Profile whose person chose to stay out of comparisons: it appears in no Versus or other person's Standings, and Copies of their Profile or a Versus with them open nothing while they stay out.
 _Avoid_: private profile, opted out.
 
 **Surviving Lines**:
@@ -398,7 +410,7 @@ Where a person stands among a repository's people in one view, counted from the 
 _Avoid_: score, rating, leaderboard position.
 
 **Proof of Work**:
-What a person shipped in a chosen period, grouped by repository and month, with links: merged pull requests and commits. Shared as a link or downloaded as Markdown or PDF.
+What a person shipped in a chosen period, grouped by repository and month, with links: merged pull requests and commits. Its person can share it as a Copy, which never names a private repository and says how much private work there was only if they choose so. Also downloaded as Markdown or PDF.
 _Avoid_: report (that is the Report), timesheet, invoice.
 
 **Versus**:
