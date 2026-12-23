@@ -48,6 +48,7 @@ import {
   gitKeyOf,
   grouped,
   paramsOf,
+  otherRequests,
   primaryRequest,
   pullStatsAskOf,
   pullTableAskOf,
@@ -305,6 +306,8 @@ async function warm(
     if (typeof window === "undefined") await Promise.all(first);
     const asked = primaryRequest(route, paramsOf(route, head.meta));
     if (asked) void queryClient.prefetchQuery(dataQuery(source, asked[0], asked[1]));
+    for (const [path, params] of otherRequests(route, paramsOf(route, head.meta)))
+      void queryClient.prefetchQuery(dataQuery(source, path, params));
     if (route.screen === "releases" && route.tag === undefined)
       await queryClient.prefetchQuery(dataQuery(source, "/api/waiting", { window: "1y" }));
   }

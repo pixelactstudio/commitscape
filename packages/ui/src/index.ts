@@ -13,6 +13,7 @@ export * as to from "./to";
 export { warmCommits } from "./commits/queries";
 export {
   paramsOf,
+  otherRequests,
   primaryRequest,
   queryOf,
   screensOf,

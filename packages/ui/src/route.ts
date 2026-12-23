@@ -463,6 +463,13 @@ export function primaryRequest(route: Route, params: Params): [string, Params] |
   }
 }
 
+/** The other answers a screen asks for beside its primary one, so a page can read them together and not one after the other. */
+export function otherRequests(route: Route, params: Params): [string, Params][] {
+  return route.screen === "activity" && route.person === undefined
+    ? [["/api/activity", activityAsked(route, params)]]
+    : [];
+}
+
 export type Search = Partial<Route>;
 
 /** A route as the address's query holds it, without the default screen. */
