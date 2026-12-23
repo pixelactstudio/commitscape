@@ -56,6 +56,7 @@ async function counted(context: BrowserContext): Promise<{ page: Page; sent: Sen
   });
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "webdriver", { get: () => false });
+    Object.defineProperty(navigator, "userAgentData", { get: () => undefined });
     let settings = {};
     Object.defineProperty(window, "__COMMITSCAPE_PUBLIC__", {
       get: () => ({ ...settings, PUBLIC_POSTHOG_KEY: "phc_test" }),
@@ -101,6 +102,12 @@ const eventsIn = (sent: Sent[]): Event[] =>
     return list.filter((e): e is Event => !!e && typeof e === "object" && "event" in e);
   });
 
+const missing = (sent: Sent[], wanted: string[]): string[] => {
+  const names = new Set(eventsIn(sent).map((e) => e.event));
+  const without = wanted.filter((n) => !names.has(n));
+  return without.length > 0 ? [...without, "sent:", ...sent.map((s) => s.url)] : [];
+};
+
 test("PostHog is told which kind of page is open and recorded, never the name of a repository, what is searched for or a link's id", async ({
   browser,
 }) => {
@@ -115,13 +122,7 @@ test("PostHog is told which kind of page is open and recorded, never the name of
   await page.locator("body").press("Tab");
   await page.getByRole("button").first().click();
   await expect
-    .poll(
-      () => {
-        const names = new Set(eventsIn(sent).map((e) => e.event));
-        return ["$pageview", "$autocapture", "$snapshot"].filter((n) => !names.has(n));
-      },
-      { timeout: 30_000 },
-    )
+    .poll(() => missing(sent, ["$pageview", "$autocapture", "$snapshot"]), { timeout: 30_000 })
     .toEqual([]);
   const pages = eventsIn(sent).filter((e) => e.event === "$pageview");
   expect(pages.map((e) => [e.properties?.$current_url, e.properties?.screen])).toContainEqual([
@@ -147,5 +148,8 @@ test("a page a link opens sends PostHog nothing", async ({ browser }) => {
   await page.locator("body").click();
   await page.waitForTimeout(4000);
   expect(sent).toEqual([]);
+  await page.goto("/privacy");
+  await expect.poll(() => missing(sent, ["$pageview"]), { timeout: 20_000 }).toEqual([]);
+  expect(JSON.stringify(sent)).not.toContain(LINK);
   await context.close();
 });
