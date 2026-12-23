@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Ages } from "@commitscape/data";
-import { ageModel, ageNote, ageTitle } from "./age";
+import { ageIsOnePeriod, ageModel, ageNote, ageTitle } from "./age";
 
 const ANCHOR = Date.UTC(2026, 11, 24) / 1000;
 
@@ -74,15 +74,21 @@ describe("the age of the code", () => {
     expect(ageNote(m)).toContain("by the quarter");
   });
 
-  test("a repository with a single period has one label, so the pane is left out", () => {
-    const m = ageModel({
+  test("code that dates from one period only is one bar, so the pane is left out", () => {
+    const one = ageModel({
       ...base,
       years: [2026],
       lines: [100],
       folders: [{ ...base.folders[0]!, lines: [60] }],
       more: null,
     });
-    expect(m.labels).toEqual(["2026"]);
+    expect(ageIsOnePeriod(one)).toBe(true);
+    const starts = [Date.UTC(2026, 5, 1) / 1000, Date.UTC(2026, 6, 1) / 1000];
+    const june = ageModel({ ...base, months: starts, month_lines: [100, 0], more: null });
+    expect(june.labels).toHaveLength(2);
+    expect(ageIsOnePeriod(june)).toBe(true);
+    expect(ageIsOnePeriod(ageModel({ ...base, months: starts, month_lines: [60, 40] }))).toBe(false);
+    expect(ageIsOnePeriod(ageModel(base))).toBe(false);
   });
 
   test("an answer from before the months and the middle line still draws by the year", () => {

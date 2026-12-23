@@ -56,6 +56,9 @@ export function ageModel(data: Ages, firstCommit: number | null = null): AgeMode
   };
 }
 
+/** Whether all of the code dates from one period, so no drawing of it would say more than one bar. */
+export const ageIsOnePeriod = (m: AgeModel): boolean => m.whole.filter((n) => n > 0).length < 2;
+
 const share = (part: number, whole: number) =>
   Math.max(1, Math.min(99, Math.round((part * 100) / Math.max(1, whole))));
 

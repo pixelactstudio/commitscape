@@ -5,7 +5,7 @@ import { CodeAge, CodeAgeList } from "../../drawings";
 import { useGitOptional } from "../../git/source";
 import { useTo } from "../../entityLink";
 import * as to from "../../to";
-import { ageModel, ageNote, ageTitle } from "./age";
+import { ageIsOnePeriod, ageModel, ageNote, ageTitle } from "./age";
 import { NOT_COUNTED, type Later } from "./Drawing";
 
 export const AGE_HEIGHT = 416;
@@ -16,7 +16,7 @@ export function AgePane({ ages, firstCommit }: { ages: Later<Ages>; firstCommit:
   const data = ages.data;
   const model = data ? ageModel(data, firstCommit) : null;
   const dated = !!model && model.total > 0 && model.places.length > 0;
-  if (model && model.labels.length < 2) return null;
+  if (model && model.total > 0 && ageIsOnePeriod(model)) return null;
   const title = model && dated ? ageTitle(model) : "How old the code is";
   const note = model ? ageNote(model) : "";
   const open = git ? href({ screen: "code", code: "/" }) : undefined;
