@@ -14,7 +14,7 @@ import { KeysDialog } from "../KeysDialog";
 import { Notice } from "../Notice";
 import { SkeletonRow } from "../SkeletonRow";
 import { Spinner } from "../Spinner";
-import { useWaitSign } from "../waiting";
+import { useReading, useWaitSign } from "../waiting";
 import type { FrameNav } from "./model";
 import { PhoneNav } from "./PhoneNav";
 import { Rail } from "./Rail";
@@ -97,6 +97,7 @@ export function PageLoading({
   now?: boolean;
   words?: string;
 }) {
+  useReading(true);
   return (
     <div
       role="status"

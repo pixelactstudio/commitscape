@@ -42,6 +42,12 @@ export function useReading(on: boolean): void {
   }, [on, set]);
 }
 
+/** A skeleton's wrapper: the line at the top runs for as long as it is on show. */
+export function Reading({ children }: { children: ReactNode }) {
+  useReading(true);
+  return children;
+}
+
 /** A small spinner beside the control that asked for something; its place is kept, so nothing moves when it comes. */
 export function WaitMark({
   waiting,

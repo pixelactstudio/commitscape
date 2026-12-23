@@ -25,7 +25,7 @@ import { PageBarContext } from "./pageBar";
 import { useSiteParts } from "./ds/frame/site";
 import { WindowControl } from "./ds/frame/WindowControl";
 import { WindowButton } from "./ds/WindowButton";
-import { Refreshing, useReading, useWaitSign } from "./ds/waiting";
+import { Reading, Refreshing, useReading, useWaitSign } from "./ds/waiting";
 import type { Meta } from "@commitscape/data";
 import { useFocusHeading } from "./focus";
 import { dataQuery, StaleContext, useLazySection, useSource } from "./data";
@@ -339,10 +339,18 @@ function Shell({
               className={shown.screen === "universe" ? "flex flex-1 flex-col" : undefined}
             >
               {leaving && comingSkeleton ? (
-                <Coming route={{ ...shown, screen: target }} />
+                <Reading>
+                  <Coming route={{ ...shown, screen: target }} />
+                </Reading>
               ) : (
                 <>
-                  <Suspense fallback={<Skeleton route={shown} />}>
+                  <Suspense
+                    fallback={
+                      <Reading>
+                        <Skeleton route={shown} />
+                      </Reading>
+                    }
+                  >
                     {drawn && <View {...props} windowControl={windowControl} />}
                   </Suspense>
                   {extras?.[shown.screen] && (
