@@ -1,4 +1,4 @@
-import { readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite-plus";
 import { fillTemplate } from "./template.ts";
@@ -30,7 +30,10 @@ try {
         `<link rel="preload" as="font" type="font/woff2" href="/assets/${file}" crossorigin>`,
     )
     .join("\n    ");
-  const page = render();
+  const { files, ...page } = await render();
+  await mkdir(new URL("cards/", dist), { recursive: true });
+  for (const [path, content] of Object.entries(files))
+    await writeFile(new URL(path.slice(1), dist), content);
   await writeFile(
     new URL("index.html", dist),
     fillTemplate(template, { ...page, head: `${preload}\n    ${page.head}` }),
