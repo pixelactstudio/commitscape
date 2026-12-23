@@ -357,7 +357,7 @@ export async function peopleCardData(
   const order = [...year.people].sort((a, b) => b.commits - a.commits);
   return {
     repo: head.data,
-    total: order.length,
+    total: year.basis?.people ?? order.length,
     people: (await listed(deps, order)).slice(0, 7).map((p) => ({
       login: p.person.login,
       name: p.person.name,

@@ -185,7 +185,7 @@ function holderOf(answer: unknown): { holder: Holder | null; people: number } {
             last: row?.last_commit ?? null,
           }
         : null,
-    people: p.people.length,
+    people: p.basis?.people ?? p.people.length,
   };
 }
 

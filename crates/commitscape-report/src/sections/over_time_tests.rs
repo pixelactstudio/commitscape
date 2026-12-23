@@ -167,6 +167,8 @@ fn co_authors_of_squash_merges_count_in_commits_and_active_days_but_not_the_bus_
     assert_eq!(row("Dee"), Some((2, 2, 2)));
     assert_eq!(row("Cat Stone"), Some((3, 2, 3)));
     assert_eq!(people.people.len(), 4);
+    assert_eq!(people.basis.people, 3);
+    assert_eq!(a.activity(), (4, 3, 4));
     assert!(people.bots.is_empty());
     assert_eq!(people.bus_factor.commits, 4);
     assert_eq!(people.bus_factor.held, 4);

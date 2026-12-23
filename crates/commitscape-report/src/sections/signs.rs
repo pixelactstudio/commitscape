@@ -43,7 +43,7 @@ struct Knowing {
 }
 
 impl Signs {
-    /// A repository's signs of life over four years, a twelfth of a year apart and ending at the anchor: for the year up to each point its commits (Merge Commits aside), the people who made or co-authored them, the median days between release events and the Bus Factor; and, of the code files at HEAD that were there by then, at the lines they have now, the share whose main owner by then was not Active then. Points before the first commit are left out; `before` is the point a year before the last.
+    /// A repository's signs of life over four years, a twelfth of a year apart and ending at the anchor: for the year up to each point its commits (Merge Commits aside), the people who made them, the median days between release events and the Bus Factor; and, of the code files at HEAD that were there by then, at the lines they have now, the share whose main owner by then was not Active then. Points before the first commit are left out; `before` is the point a year before the last.
     pub fn of(input: &Input<'_>) -> Signs {
         let index = input.index;
         let a = Analysis::on(
@@ -99,14 +99,12 @@ impl Signs {
                 )
                 .unwrap_or(&[]);
             let mut made: HashMap<AuthorId, u32> = HashMap::new();
-            let mut people: HashSet<AuthorId> = HashSet::new();
             for c in year {
                 if let Some(p) = a.person_of(c) {
                     *made.entry(p).or_default() += 1;
-                    people.insert(p);
                 }
-                people.extend(index.co_authors_of(c));
             }
+            let people = made.len() as u32;
             let mut held: Vec<u32> = made.into_values().collect();
             held.sort_unstable_by(|x, y| y.cmp(x));
             let set = bus_factor(&held).0;
@@ -124,7 +122,7 @@ impl Signs {
             points.push(SignPoint {
                 at,
                 commits: year.len() as u32,
-                people: people.len() as u32,
+                people,
                 release_gap_days: rhythm_of(input.releases, at).typical_gap_days,
                 bus_factor: (set > 0).then_some(set),
                 without_active: (lines > 0).then(|| ratio(without, lines)),

@@ -887,7 +887,7 @@ impl Overview {
                     commits: c.commits,
                 })
                 .collect(),
-            lists: people_capped(a.activity().1 as usize, contributors.len()),
+            lists: people_capped(a.activity().2 as usize, contributors.len()),
             basis: window_basis(a, a.activity().1),
             lines_over_time: crate::over_time::lines_over_time(
                 a,
@@ -1040,7 +1040,7 @@ impl People {
             .map(|(c, x)| row(index, cx, c, x, &lasts, &bulk))
             .collect();
         let rows: Vec<PersonRow> = rows;
-        let people = a.activity().1;
+        let (_, made, everyone) = a.activity();
         let spells = crate::over_time::Spells::of(a);
         let listed: Vec<AuthorId> = shared.contributors.iter().map(|c| c.author).collect();
         let (month_starts, months) = crate::story::person_months(a, &listed);
@@ -1054,8 +1054,8 @@ impl People {
             tenure: crate::over_time::tenure(a, &shared.contributors, &spells),
             bus_factor: crate::over_time::bus_factor_set(a, cx, &shared.contributors),
             first_timers: crate::over_time::first_timers(a, cx, &shared.contributors, &spells),
-            lists: people_capped(people as usize, rows.len()),
-            basis: window_basis(a, people),
+            lists: people_capped(everyone as usize, rows.len()),
+            basis: window_basis(a, made),
             people: rows,
             bots: a
                 .bots()
@@ -1624,7 +1624,7 @@ impl Stats {
             commitscape_metrics::Span::Month.window(anchor),
             options,
         );
-        let (commits_30d, people_30d) = month.activity();
+        let (commits_30d, people_30d, _) = month.activity();
         let cutoff = anchor - 5 * 365 * DAY;
         let untouched_5y = index
             .head

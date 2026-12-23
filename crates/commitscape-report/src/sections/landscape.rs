@@ -170,7 +170,7 @@ pub fn firsts(a: &Analysis<'_>) -> HashMap<AuthorId, i64> {
 }
 
 impl Numbers {
-    /// A Window's commits (Merge Commits aside, Bots counted, as the Overview counts them), the people who made or co-authored them, those whose first commit falls in it (none for the whole history), and its Lines Changed once they are counted.
+    /// A Window's commits (Merge Commits aside, Bots counted, as the Overview counts them), the people who made them, those whose first commit falls in it (none for the whole history), and its Lines Changed once they are counted.
     pub fn of(a: &Analysis<'_>, firsts: &HashMap<AuthorId, i64>, lines: bool) -> Numbers {
         let window = a.window();
         let rule = LineRule::of(a);

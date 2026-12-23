@@ -337,6 +337,7 @@ describe("a repository's and an organisation's Cards", () => {
     await builtRepo(deps, "acme/rocket", {
       "/api/people?window=1y": {
         window: "1y",
+        basis: { commits: 124, people: 3 },
         people: [person(1, "ada", 4), person(2, "bo", 90), person(3, null, 30)],
       },
     });
