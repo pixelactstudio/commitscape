@@ -136,25 +136,27 @@ export function PersonPicker({
   onPick,
   suggest,
   not = [],
+  label = "Somebody else",
   title = "Put someone else here",
 }: {
   onPick: (login: string) => void;
-  suggest: () => Promise<readonly Suggestion[]>;
+  suggest?: () => Promise<readonly Suggestion[]>;
   not?: readonly string[];
+  label?: string;
   title?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [suggestions, setSuggestions] = useState<readonly Suggestion[]>([]);
   const change = (next: boolean) => {
     setOpen(next);
-    if (next) void suggest().then(setSuggestions, () => undefined);
+    if (next) void suggest?.().then(setSuggestions, () => undefined);
   };
   return (
     <Popover open={open} onOpenChange={change}>
       <PopoverTrigger
         render={
           <Button icon={SwitchHorizontal01} className="max-sm:h-11">
-            Somebody else
+            {label}
           </Button>
         }
       />
