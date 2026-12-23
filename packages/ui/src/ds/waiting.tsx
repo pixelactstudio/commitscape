@@ -65,21 +65,25 @@ export function Refreshing({
   children,
   label = "Reading",
   className,
+  mark = true,
+  markPlace = "top-3 right-4",
 }: {
   busy: boolean;
   children: ReactNode;
   label?: string;
   className?: string;
+  mark?: boolean;
+  markPlace?: string;
 }) {
   const shown = useWaitSign(busy);
   return (
     <div data-stale={shown} aria-busy={shown} className={cx("relative", className)}>
       {children}
-      {shown && (
+      {shown && mark && (
         <span
           data-wait-mark
           role="status"
-          className="pointer-events-none absolute top-3 right-4 z-10 text-secondary"
+          className={cx("pointer-events-none absolute z-10 text-secondary", markPlace)}
         >
           <Spinner size={16} />
           <span className="sr-only">{label}</span>
