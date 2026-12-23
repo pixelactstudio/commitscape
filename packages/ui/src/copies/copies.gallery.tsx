@@ -68,7 +68,7 @@ const profile: CopyOf<"profile"> = {
       issues: null,
     },
   ],
-  days: MAYA_DAYS,
+  days: { ...MAYA_DAYS, repositories: MAYA_DAYS.repositories.filter((r) => !r.private) },
 };
 
 const versus: CopyOf<"versus"> = {
@@ -155,7 +155,10 @@ const profileCopy = (
 
 const versusCopy = (
   <CopyShell
-    nav={visitor("Versus", "Put your own year beside one of theirs.")}
+    nav={{
+      ...visitor("@mayachen and @jordanellis", "Put your own year beside one of theirs."),
+      page: "Versus",
+    }}
     title="Versus"
     onCopyLink={noop}
     narrow
