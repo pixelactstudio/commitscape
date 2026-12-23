@@ -645,7 +645,7 @@ function Pair({ row, scale, href }: { row: PairRow; scale: number; href: RiskVie
           <Path path={row.a} strong />
         </Pressable>
       </span>
-      <span aria-hidden className="relative h-6 w-79 shrink-0 max-xl:w-48 max-md:hidden">
+      <span aria-hidden className="relative h-6 w-79 shrink-0 max-xl:w-48 max-lg:w-32 max-md:hidden">
         <span
           className="absolute top-1.75 h-2.5 rounded-[2px] bg-data-rest"
           style={{
