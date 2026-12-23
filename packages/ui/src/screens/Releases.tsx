@@ -84,13 +84,14 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
   const repo = useRepo();
   const git = useGitOptional();
   const list = useReleases(route.family);
-  const waiting = useSection<WaitingDays>("/api/waiting", { window: "1y" });
   const { id: me } = useReader();
   const yours = useLazyData<Yours>(me === null ? null : "/api/yours", {
     window: "all",
     id: me ?? 0,
   });
   const data = list.data;
+  const lately = data?.tags.some((t) => t.time > meta.anchor - YEAR) ?? true;
+  const waiting = useSection<WaitingDays>("/api/waiting", { window: lately ? "1y" : "all" });
   const count = data?.unreleased?.commits ?? 0;
   const { ask } = useAsk(data, UNRELEASED, undefined);
   const params = ask?.kind === "ask" && count > 0 ? ask.params : null;
@@ -114,7 +115,7 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
   const trunk = git?.status.branch ?? "main";
   const name = repo?.name ?? "This repository";
   const stable = linesOf(data.tags, { pre: false });
-  const hasPre = data.tags.some((t) => t.version && t.channel === "pre-release");
+  const hasPre = data.tags.some(isPre);
   const pre = route.channel === "all";
   const major = route.rline === undefined ? null : Number(route.rline);
   const lines = linesOf(data.tags, { pre, major });
@@ -143,7 +144,7 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
   const families = data.families
     .filter((f) => f.family !== null && f.tags > 0)
     .map((f) => ({ value: f.family ?? "", label: f.family || (repo?.name ?? "Main") }));
-  const empty = data.tags.every((t) => !t.version);
+  const empty = data.tags.every((t) => t.channel === null);
   return (
     <ReleasesView
       headline={headline(stable[0], count, anchor)}

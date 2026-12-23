@@ -80,12 +80,17 @@ test("wordsOf takes a release's own name, else what it holds", () => {
   ).toBe("1 feature, 3 fixes");
 });
 
+test("linesOf keeps the releases of a package, whose tags are not a version alone", () => {
+  const tags = [tag("tools-0.1.0", 1, { version: false, family: "tools", major: 0 })];
+  expect(linesOf(tags, { pre: false }).map((l) => l.version)).toEqual(["0.1.0"]);
+});
+
 test("linesOf leaves pre-releases out unless asked and keeps one major", () => {
   const tags = [
     tag("v1.0.0", 1),
-    tag("v2.0.0-rc.1", 2, { channel: "pre-release", major: 2 }),
+    tag("v2.0.0-rc.1", 2, { version: false, channel: "pre-release", major: 2 }),
     tag("v2.0.0", 3, { major: 2 }),
-    tag("docs", 4, { version: false }),
+    tag("docs", 4, { version: false, channel: null }),
   ];
   expect(linesOf(tags, { pre: false }).map((l) => l.tag)).toEqual(["v2.0.0", "v1.0.0"]);
   expect(linesOf(tags, { pre: true, major: 2 }).map((l) => l.tag)).toEqual([
