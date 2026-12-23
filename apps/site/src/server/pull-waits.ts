@@ -5,16 +5,17 @@ import {
   PULL_SIZES,
   type CycleStage,
   type LatePull,
-  type PullSize,
   type PullSpan,
   type PullStatsAsk,
   type PullWaits,
   type ReviewPairs,
   type ReviewTrend,
 } from "@commitscape/data";
-import { now, schema } from "@commitscape/server";
+import { now, schema, type Db } from "@commitscape/server";
+import { SiteError } from "./http";
 import { rowsOf, spanOf } from "./pulls";
 import { readable, type Deps, type Viewer } from "./repos";
+import { stopped } from "./search-yours";
 
 const { pullRequests, pullReviews } = schema;
 
@@ -27,6 +28,10 @@ const LATE_SHOWN = 4;
 const TREND_MONTHS = 49;
 const PEOPLE_SHOWN = 60;
 const PAIRS_SHOWN = 600;
+export const KEPT_FOR = 300;
+const KEPT_MAX = 100;
+const WAITS_MS = 8000;
+const TOO_LONG = "There are too many pull requests to count in one go. Choose a shorter span.";
 
 const num = (v: unknown): number => (v === null || v === undefined ? 0 : Number(v));
 const maybe = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
@@ -55,56 +60,184 @@ const inside = (column: SQL, span: PullSpan): SQL =>
 const human = (column: string) =>
   sql.raw(`(${column} is not null and ${column} not like '%[bot]')`);
 
-type FirstReview = { folders: string[] | null; wait: number };
+const texts = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(", "));
 
-/** First-review waits by folder, at the least depth that tells six folders apart, else the one that tells the most; only folders with three pull requests or more, the slowest first. */
-export function byFolder(rows: FirstReview[]): PullWaits["folders"] {
-  let best: PullWaits["folders"] = [];
-  for (let depth = 1; depth <= FOLDERS_DEEP; depth++) {
-    const waits = new Map<string, number[]>();
-    for (const r of rows)
-      for (const folder of new Set(
-        (r.folders ?? []).map((f) => f.split("/").slice(0, depth).join("/")),
-      ))
-        waits.set(folder, [...(waits.get(folder) ?? []), r.wait]);
-    const found = [...waits.entries()]
-      .filter(([, w]) => w.length >= FOLDER_PULLS)
-      .map(([folder, w]) => ({
-        folder,
-        pulls: w.length,
-        median: middle(w.sort((a, b) => a - b)) ?? 0,
-      }))
-      .sort((a, b) => b.median - a.median || a.folder.localeCompare(b.folder));
-    if (found.length > best.length) best = found;
-    if (best.length >= FOLDERS_WANTED) break;
-  }
-  return best;
-}
+type Waits = { n: number; median: number | null; waits: number[] };
 
-type StageRow = Record<CycleStage, number | string | null> & { size: PullSize; whole: number };
+const NO_WAITS: Waits = { n: 0, median: null, waits: [] };
 
-async function stagesOf(deps: Deps, repoId: string, span: PullSpan): Promise<StageRow[]> {
+/** The waits of the pull requests merged in a span: of each step at most `WAITS_KEPT` spread evenly over all of them, and how long merging took by size. */
+async function mergedIn(db: Db, repoId: string, span: PullSpan) {
   const size = sql.raw(
     `case ${PULL_SIZES.map((s) => (s.under === null ? `else '${s.id}'` : `when (p.additions + p.deletions) < ${s.under} then '${s.id}'`)).join(" ")} end`,
   );
-  return rowsOf<StageRow>(
-    await deps.db.execute(sql`
+  const rows = rowsOf<{ of: string; n: number; median: number; waits: number[] }>(
+    await db.execute(sql`
       with r as (
         select number, min(first_at) as first_review, min(approved_at) as approved
         from ${pullReviews} where repo_id = ${repoId} group by number
+      ), m as (
+        select ${size} as size, p.merged_at - p.created_at as whole,
+          case when p.first_commit_at is not null then greatest(p.created_at - p.first_commit_at, 0) end as coding,
+          case when r.first_review is not null then greatest(r.first_review - p.created_at, 0) end as pickup,
+          case when r.approved is not null then greatest(r.approved - r.first_review, 0) end as review,
+          case when r.approved is not null then greatest(p.merged_at - r.approved, 0) end as merge
+        from ${pullRequests} p left join r on r.number = p.number
+        where p.repo_id = ${repoId} and p.state = 'MERGED' and p.merged_at is not null and ${inside(sql`p.merged_at`, span)}
+      ), w as (
+        select s.of, count(*)::int as n, array_agg(s.wait::float8 order by s.wait) as waits
+        from m cross join lateral (values ('coding', m.coding), ('pickup', m.pickup), ('review', m.review), ('merge', m.merge), (m.size, m.whole)) s(of, wait)
+        where s.wait is not null group by s.of
       )
-      select ${size} as size, p.merged_at - p.created_at as whole,
-        case when p.first_commit_at is not null then greatest(p.created_at - p.first_commit_at, 0) end as coding,
-        case when r.first_review is not null then greatest(r.first_review - p.created_at, 0) end as pickup,
-        case when r.approved is not null then greatest(r.approved - r.first_review, 0) end as review,
-        case when r.approved is not null then greatest(p.merged_at - r.approved, 0) end as merge
-      from ${pullRequests} p left join r on r.number = p.number
-      where p.repo_id = ${repoId} and p.state = 'MERGED' and p.merged_at is not null and ${inside(sql`p.merged_at`, span)}`),
+      select w.of, w.n, (w.waits[(w.n + 1) / 2] + w.waits[w.n / 2 + 1]) / 2 as median,
+        case when w.of not in (${texts(CYCLE_STAGES.map((s) => s.id))}) then '{}'
+          when w.n <= ${WAITS_KEPT}::int then w.waits
+          else array(select w.waits[1 + round(g * (w.n - 1)::numeric / ${WAITS_KEPT - 1}::int)::int] from generate_series(0, ${WAITS_KEPT - 1}::int) g order by g)
+        end as waits
+      from w`),
   );
+  const by = new Map(rows.map((r) => [r.of, r]));
+  return {
+    steps: new Map(
+      CYCLE_STAGES.map(({ id }): [CycleStage, Waits] => {
+        const { n, median, waits } = by.get(id) ?? NO_WAITS;
+        return [id, { n, median, waits }];
+      }),
+    ),
+    sizes: PULL_SIZES.map((s) => ({
+      size: s.id,
+      merged: by.get(s.id)?.n ?? 0,
+      median: by.get(s.id)?.median ?? null,
+    })),
+  };
 }
 
-const waitsOf = (rows: StageRow[], stage: CycleStage): number[] =>
-  rows.flatMap((r) => (r[stage] === null ? [] : [Number(r[stage])])).sort((a, b) => a - b);
+/** The first review of the pull requests opened in a span: the usual wait and how long their checks usually took, by month opened, and by folder at the least depth that tells six folders apart, else the one that tells the most, the slowest first. */
+async function openedIn(db: Db, repoId: string, span: PullSpan) {
+  const opened = sql`
+    with f as (select number, min(first_at) as first_at from ${pullReviews} where repo_id = ${repoId} group by number),
+    o as (
+      select p.created_at, p.folders, p.checks_seconds as checks, case when f.first_at is not null then greatest(f.first_at - p.created_at, 0) end as wait
+      from ${pullRequests} p left join f on f.number = p.number
+      where p.repo_id = ${repoId} and ${inside(sql`p.created_at`, span)}
+    )`;
+  const median = sql`percentile_cont(0.5) within group (order by o.wait)`;
+  const months = rowsOf<{
+    start: number | string | null;
+    pulls: number;
+    median: number | null;
+    checked: number;
+    checks: number | null;
+  }>(
+    await db.execute(sql`${opened}
+      select extract(epoch from date_trunc('month', to_timestamp(o.created_at) at time zone 'UTC'))::bigint as start,
+        count(*)::int as pulls, ${median} as median,
+        count(o.checks)::int as checked, percentile_cont(0.5) within group (order by o.checks) as checks
+      from o group by rollup (1) order by 1`),
+  );
+  let folders: PullWaits["folders"] = [];
+  for (let depth = 1; depth <= FOLDERS_DEEP && folders.length < FOLDERS_WANTED; depth++) {
+    const found = rowsOf<PullWaits["folders"][number]>(
+      await db.execute(sql`${opened}
+        select x.folder, count(*)::int as pulls, ${median} as median
+        from o cross join lateral (
+          select distinct array_to_string((string_to_array(n.name, '/'))[1:${depth}::int], '/') as folder from unnest(o.folders) n(name)
+        ) x
+        where o.wait is not null group by 1 having count(*) >= ${FOLDER_PULLS}::int`),
+    );
+    if (found.length > folders.length) folders = found;
+  }
+  const all = months.find((m) => m.start === null);
+  return {
+    usual: maybe(all?.median),
+    checks: all && all.checked >= CHECKED_PULLS ? all.checks : null,
+    months: months.flatMap((m) =>
+      m.start === null ? [] : [{ start: Number(m.start), pulls: m.pulls, median: maybe(m.median) }],
+    ),
+    folders: folders.sort((a, b) => b.median - a.median || a.folder.localeCompare(b.folder)),
+  };
+}
+
+/** The open pull requests without a review for longer than the usual wait: how many, the longest and the folder most of them are in. */
+async function lateOf(
+  db: Db,
+  repoId: string,
+  usual: number | null,
+  at: number,
+): Promise<PullWaits["late"]> {
+  if (usual === null) return { past: null, total: 0, folder: null, longest: [] };
+  const late = sql`
+    from ${pullRequests} p
+    where p.repo_id = ${repoId} and p.state = 'OPEN' and p.draft is not true and p.created_at < ${at - usual}::float8
+      and not exists (select 1 from ${pullReviews} v where v.repo_id = p.repo_id and v.number = p.number)`;
+  const longest = rowsOf<{
+    number: number;
+    title: string;
+    author: string | null;
+    created_at: number | string;
+    folders: string[] | null;
+    total: number;
+  }>(
+    await db.execute(sql`
+      select p.number, p.title, p.author, p.created_at, p.folders, (count(*) over ())::int as total
+      ${late} order by p.created_at, p.number limit ${LATE_SHOWN}`),
+  );
+  const [most] = rowsOf<{ folder: string; pulls: number }>(
+    await db.execute(sql`
+      select p.folders[1] as folder, count(*)::int as pulls
+      ${late} and p.folders[1] is not null group by 1 order by 2 desc, 1 limit 1`),
+  );
+  return {
+    past: usual,
+    total: longest[0]?.total ?? 0,
+    folder: most && most.pulls > 1 ? most.folder : null,
+    longest: longest.map((p): LatePull => ({
+      number: p.number,
+      title: p.title,
+      author: p.author,
+      createdAt: Number(p.created_at),
+      folders: p.folders ?? [],
+    })),
+  };
+}
+
+const kept = new WeakMap<Db, Map<string, Promise<unknown>>>();
+
+/** A repository's numbers over all its pull requests, worked out on one connection, each query for `WAITS_MS` at most, and kept for up to `KEPT_FOR` seconds, for everyone who asks meanwhile. */
+function counted<T>(
+  { db }: Deps,
+  row: { id: string; pullsReadAt: number | null },
+  what: string,
+  ask: PullStatsAsk,
+  at: number,
+  count: (db: Db) => Promise<T>,
+): Promise<T> {
+  const held = kept.get(db) ?? new Map<string, Promise<unknown>>();
+  kept.set(db, held);
+  const key = JSON.stringify([
+    what,
+    row.id,
+    row.pullsReadAt,
+    ask.window,
+    ask.from,
+    ask.to,
+    Math.floor(at / KEPT_FOR),
+  ]);
+  const known = held.get(key) as Promise<T> | undefined;
+  if (known) return known;
+  const made = db
+    .transaction(async (tx) => {
+      await tx.execute(sql`select set_config('statement_timeout', ${String(WAITS_MS)}, true)`);
+      return count(tx);
+    })
+    .catch((e: unknown) => {
+      held.delete(key);
+      throw stopped(e) ? new SiteError(503, TOO_LONG) : e;
+    });
+  if (held.size >= KEPT_MAX) held.clear();
+  held.set(key, made);
+  return made;
+}
 
 /** The same length of time a year before; the same dates for a year or less, and nothing to compare with for all time. */
 export function yearBefore(span: PullSpan): PullSpan | null {
@@ -125,107 +258,31 @@ export async function pullWaits(
   const row = await readable(deps, viewer, owner, name);
   const span = spanOf(ask, at);
   const before = yearBefore(span);
-  const firsts = sql`(select number, min(first_at) as first_at from ${pullReviews} where repo_id = ${row.id} group by number)`;
-  const [rows, rowsBefore, firstRows, late] = await Promise.all([
-    stagesOf(deps, row.id, span),
-    before ? stagesOf(deps, row.id, before) : Promise.resolve(null),
-    deps.db.execute(sql`
-      select p.folders, p.created_at, p.checks_seconds as checks,
-        case when f.first_at is not null then greatest(f.first_at - p.created_at, 0) end as wait
-      from ${pullRequests} p left join ${firsts} f on f.number = p.number
-      where p.repo_id = ${row.id} and ${inside(sql`p.created_at`, span)}`),
-    deps.db.execute(sql`
-      select p.number, p.title, p.author, p.created_at, p.folders
-      from ${pullRequests} p left join ${firsts} f on f.number = p.number
-      where p.repo_id = ${row.id} and p.state = 'OPEN' and p.draft is not true and f.first_at is null
-      order by p.created_at, p.number`),
-  ]);
-  const opened = rowsOf<{
-    folders: string[] | null;
-    created_at: number | string;
-    checks: number | null;
-    wait: number | string | null;
-  }>(firstRows);
-  const checked = opened
-    .flatMap((r) => (r.checks === null ? [] : [r.checks]))
-    .sort((a, b) => a - b);
-  const reviewed = opened.flatMap((r) =>
-    r.wait === null ? [] : [{ folders: r.folders, wait: Number(r.wait) }],
-  );
-  const usual = middle(reviewed.map((r) => r.wait).sort((a, b) => a - b));
-  const waiting = rowsOf<{
-    number: number;
-    title: string;
-    author: string | null;
-    created_at: number | string;
-    folders: string[] | null;
-  }>(late)
-    .map((p) => ({ ...p, created_at: Number(p.created_at) }))
-    .filter((p) => usual !== null && at - p.created_at > usual);
-  const steps = CYCLE_STAGES.map(({ id }) => {
-    const waits = waitsOf(rows, id);
-    const then = rowsBefore ? waitsOf(rowsBefore, id) : null;
-    return {
+  return counted(deps, row, "waits", ask, at, async (db) => {
+    const merged = await mergedIn(db, row.id, span);
+    const then = before && (await mergedIn(db, row.id, before));
+    const { usual, checks, months, folders } = await openedIn(db, row.id, span);
+    const total = (of: { sizes: { merged: number }[] }) =>
+      of.sizes.reduce((n, s) => n + s.merged, 0);
+    const steps = CYCLE_STAGES.map(({ id }) => ({
       stage: id,
-      n: waits.length,
-      median: middle(waits),
-      waits: spread(waits),
-      before: then && { n: then.length, median: middle(then), waits: spread(then) },
+      ...(merged.steps.get(id) ?? NO_WAITS),
+      before: then && (then.steps.get(id) ?? NO_WAITS),
+    }));
+    return {
+      span,
+      read: row.pullsReadAt !== null,
+      merged: total(merged),
+      mergedBefore: then && total(then),
+      sampled: steps.some((s) => s.n > WAITS_KEPT || (s.before?.n ?? 0) > WAITS_KEPT),
+      steps,
+      sizes: merged.sizes,
+      checks,
+      folders,
+      months,
+      late: await lateOf(db, row.id, usual, at),
     };
   });
-  const monthOf = (t: number) => {
-    const d = new Date(t * 1000);
-    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000;
-  };
-  const months = new Map<number, { pulls: number; waits: number[] }>();
-  for (const r of opened) {
-    const m = monthOf(Number(r.created_at));
-    const seen = months.get(m) ?? { pulls: 0, waits: [] };
-    seen.pulls++;
-    if (r.wait !== null) seen.waits.push(Number(r.wait));
-    months.set(m, seen);
-  }
-  const folders = new Map<string, number>();
-  for (const p of waiting)
-    for (const f of new Set((p.folders ?? []).slice(0, 1)))
-      folders.set(f, (folders.get(f) ?? 0) + 1);
-  const most = [...folders.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
-  return {
-    span,
-    read: row.pullsReadAt !== null,
-    merged: rows.length,
-    mergedBefore: rowsBefore?.length ?? null,
-    sampled: steps.some((s) => s.n > WAITS_KEPT || (s.before?.n ?? 0) > WAITS_KEPT),
-    steps,
-    sizes: PULL_SIZES.map((s) => {
-      const of = rows
-        .filter((r) => r.size === s.id)
-        .map((r) => Number(r.whole))
-        .sort((a, b) => a - b);
-      return { size: s.id, merged: of.length, median: middle(of) };
-    }),
-    checks: checked.length < CHECKED_PULLS ? null : middle(checked),
-    folders: byFolder(reviewed),
-    months: [...months.entries()]
-      .sort((a, b) => a[0] - b[0])
-      .map(([start, m]) => ({
-        start,
-        pulls: m.pulls,
-        median: middle(m.waits.sort((a, b) => a - b)),
-      })),
-    late: {
-      past: usual,
-      total: waiting.length,
-      folder: most && most[1] > 1 ? most[0] : null,
-      longest: waiting.slice(0, LATE_SHOWN).map((p): LatePull => ({
-        number: p.number,
-        title: p.title,
-        author: p.author,
-        createdAt: p.created_at,
-        folders: p.folders ?? [],
-      })),
-    },
-  };
 }
 
 /** Who reviewed whose pull requests over the Window, by when each review began; bots and people reviewing their own work are left out, and the people are the busiest first. */
@@ -239,49 +296,49 @@ export async function reviewPairs(
 ): Promise<ReviewPairs> {
   const row = await readable(deps, viewer, owner, name);
   const span = spanOf(ask, at);
-  const [pairs, authors, reviewers] = await Promise.all([
-    deps.db.execute(sql`
-      select r.reviewer, p.author, count(*)::int as pulls, (count(*) over ())::int as total
-      from ${pullReviews} r join ${pullRequests} p on p.repo_id = r.repo_id and p.number = r.number
-      where r.repo_id = ${row.id} and ${human("r.reviewer")} and ${human("p.author")}
-        and r.reviewer <> p.author and ${inside(sql`r.first_at`, span)}
-      group by r.reviewer, p.author order by pulls desc, r.reviewer, p.author limit ${PAIRS_SHOWN}`),
-    deps.db.execute(sql`
-      select p.author as login, (count(*) filter (where ${inside(sql`p.created_at`, span)}))::int as opened,
-        (count(*) filter (where p.state = 'MERGED' and ${inside(sql`p.merged_at`, span)}))::int as merged
-      from ${pullRequests} p where p.repo_id = ${row.id} and ${human("p.author")} group by p.author`),
-    deps.db.execute(sql`
-      select r.reviewer as login, count(*)::int as reviewed from ${pullReviews} r
-      left join ${pullRequests} p on p.repo_id = r.repo_id and p.number = r.number
-      where r.repo_id = ${row.id} and ${human("r.reviewer")} and r.reviewer is distinct from p.author
-        and ${inside(sql`r.first_at`, span)} group by r.reviewer`),
-  ]);
-  const people = new Map<string, ReviewPairs["people"][number]>();
-  const of = (login: string) => {
-    const seen = people.get(login) ?? { login, opened: 0, merged: 0, reviewed: 0 };
-    people.set(login, seen);
-    return seen;
-  };
-  for (const a of rowsOf<{ login: string; opened: number; merged: number }>(authors))
-    if (num(a.opened) + num(a.merged) > 0)
-      Object.assign(of(a.login), { opened: num(a.opened), merged: num(a.merged) });
-  for (const r of rowsOf<{ login: string; reviewed: number }>(reviewers))
-    of(r.login).reviewed = num(r.reviewed);
-  const ranked = [...people.values()].sort(
-    (a, b) =>
-      b.reviewed + b.merged - (a.reviewed + a.merged) ||
-      b.opened - a.opened ||
-      a.login.localeCompare(b.login),
-  );
-  const found = rowsOf<{ reviewer: string; author: string; pulls: number; total: number }>(pairs);
-  return {
-    span,
-    read: row.pullsReadAt !== null,
-    people: ranked.slice(0, PEOPLE_SHOWN),
-    peopleTotal: ranked.length,
-    pairs: found.map((p) => ({ reviewer: p.reviewer, author: p.author, pulls: num(p.pulls) })),
-    pairsTotal: num(found[0]?.total),
-  };
+  return counted(deps, row, "pairs", ask, at, async (db) => {
+    const pairs = await db.execute(sql`
+        select r.reviewer, p.author, count(*)::int as pulls, (count(*) over ())::int as total
+        from ${pullReviews} r join ${pullRequests} p on p.repo_id = r.repo_id and p.number = r.number
+        where r.repo_id = ${row.id} and ${human("r.reviewer")} and ${human("p.author")}
+          and r.reviewer <> p.author and ${inside(sql`r.first_at`, span)}
+        group by r.reviewer, p.author order by pulls desc, r.reviewer, p.author limit ${PAIRS_SHOWN}`);
+    const authors = await db.execute(sql`
+        select p.author as login, (count(*) filter (where ${inside(sql`p.created_at`, span)}))::int as opened,
+          (count(*) filter (where p.state = 'MERGED' and ${inside(sql`p.merged_at`, span)}))::int as merged
+        from ${pullRequests} p where p.repo_id = ${row.id} and ${human("p.author")} group by p.author`);
+    const reviewers = await db.execute(sql`
+        select r.reviewer as login, count(*)::int as reviewed from ${pullReviews} r
+        left join ${pullRequests} p on p.repo_id = r.repo_id and p.number = r.number
+        where r.repo_id = ${row.id} and ${human("r.reviewer")} and r.reviewer is distinct from p.author
+          and ${inside(sql`r.first_at`, span)} group by r.reviewer`);
+    const people = new Map<string, ReviewPairs["people"][number]>();
+    const of = (login: string) => {
+      const seen = people.get(login) ?? { login, opened: 0, merged: 0, reviewed: 0 };
+      people.set(login, seen);
+      return seen;
+    };
+    for (const a of rowsOf<{ login: string; opened: number; merged: number }>(authors))
+      if (num(a.opened) + num(a.merged) > 0)
+        Object.assign(of(a.login), { opened: num(a.opened), merged: num(a.merged) });
+    for (const r of rowsOf<{ login: string; reviewed: number }>(reviewers))
+      of(r.login).reviewed = num(r.reviewed);
+    const ranked = [...people.values()].sort(
+      (a, b) =>
+        b.reviewed + b.merged - (a.reviewed + a.merged) ||
+        b.opened - a.opened ||
+        a.login.localeCompare(b.login),
+    );
+    const found = rowsOf<{ reviewer: string; author: string; pulls: number; total: number }>(pairs);
+    return {
+      span,
+      read: row.pullsReadAt !== null,
+      people: ranked.slice(0, PEOPLE_SHOWN),
+      peopleTotal: ranked.length,
+      pairs: found.map((p) => ({ reviewer: p.reviewer, author: p.author, pulls: num(p.pulls) })),
+      pairsTotal: num(found[0]?.total),
+    };
+  });
 }
 
 /** The usual wait for a first review at the end of each of the last forty-nine months, each the median of the pull requests opened in the twelve months up to then. */
@@ -299,24 +356,26 @@ export async function reviewTrend(
       ? at
       : Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - TREND_MONTHS + 2 + i, 1) / 1000 - 1,
   );
-  const found = rowsOf<{ until: number | string; pulls: number; median: number | string | null }>(
-    await deps.db.execute(sql`
-      with f as (select number, min(first_at) as first_at from ${pullReviews} where repo_id = ${row.id} group by number),
-      w as (
-        select p.created_at, greatest(f.first_at - p.created_at, 0) as wait
-        from ${pullRequests} p join f on f.number = p.number where p.repo_id = ${row.id}
-      )
-      select e.until, count(w.wait)::int as pulls, percentile_cont(0.5) within group (order by w.wait) as median
-      from unnest(${sql.param(ends)}::bigint[]) as e(until)
-      left join w on w.created_at <= e.until and w.created_at > e.until - ${365 * 86_400}
-      group by e.until order by e.until`),
-  );
-  return {
-    read: row.pullsReadAt !== null,
-    months: found.map((m) => ({
-      until: Number(m.until),
-      pulls: num(m.pulls),
-      median: maybe(m.median),
-    })),
-  };
+  return counted(deps, row, "trend", {}, at, async (db) => {
+    const found = rowsOf<{ until: number | string; pulls: number; median: number | string | null }>(
+      await db.execute(sql`
+        with f as (select number, min(first_at) as first_at from ${pullReviews} where repo_id = ${row.id} group by number),
+        w as (
+          select p.created_at, greatest(f.first_at - p.created_at, 0) as wait
+          from ${pullRequests} p join f on f.number = p.number where p.repo_id = ${row.id} and p.created_at > ${(ends[0] ?? at) - 365 * 86_400}
+        )
+        select e.until, count(w.wait)::int as pulls, percentile_cont(0.5) within group (order by w.wait) as median
+        from unnest(${sql.param(ends)}::bigint[]) as e(until)
+        left join w on w.created_at <= e.until and w.created_at > e.until - ${365 * 86_400}
+        group by e.until order by e.until`),
+    );
+    return {
+      read: row.pullsReadAt !== null,
+      months: found.map((m) => ({
+        until: Number(m.until),
+        pulls: num(m.pulls),
+        median: maybe(m.median),
+      })),
+    };
+  });
 }

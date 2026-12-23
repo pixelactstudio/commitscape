@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vite-plus/test";
 import { eq } from "drizzle-orm";
 import { now, schema } from "@commitscape/server";
-import { byFolder, middle, pullWaits, reviewPairs, reviewTrend, spread } from "./pull-waits";
+import { KEPT_FOR, middle, pullWaits, reviewPairs, reviewTrend, spread } from "./pull-waits";
 import { testDeps, viewer } from "#/test/deps";
 
 const { pullRequests, pullReviews, repositories } = schema;
@@ -131,29 +131,70 @@ describe("how long pull requests take", () => {
 
   test("the checks usually take the median of those read, and nothing is said of fewer than three", async () => {
     const deps = await stored();
-    const checks = async () =>
-      (await pullWaits(deps, viewer(), "acme", "rocket", { window: "90d" }, AT)).checks;
+    const checks = async (at = AT) =>
+      (await pullWaits(deps, viewer(), "acme", "rocket", { window: "90d" }, at)).checks;
     expect(await checks()).toBeNull();
     await deps.db
       .update(pullRequests)
       .set({ checksSeconds: 480 })
       .where(eq(pullRequests.number, 7));
-    expect(await checks()).toBe(480);
+    expect(await checks(AT + KEPT_FOR)).toBe(480);
   });
 
-  test("folders are told apart at the least depth that tells enough of them apart", () => {
-    const of = (folder: string, waits: number[]) =>
-      waits.map((wait) => ({ folders: [`packages/kit/${folder}/deep`], wait }));
-    const rows = [
-      ...of("a", [1, 2, 3]),
-      ...of("b", [7, 8, 9]),
-      ...of("c", [5]),
-      { folders: null, wait: 4 },
+  test("folders are told apart at the least depth that tells enough of them apart", async () => {
+    const deps = await stored();
+    await deps.db.delete(pullRequests);
+    const waited = [
+      ...[1, 2, 3].map((wait) => ({ folder: "a", wait })),
+      ...[7, 8, 9].map((wait) => ({ folder: "b", wait })),
+      { folder: "c", wait: 5 },
     ];
-    expect(byFolder(rows)).toEqual([
-      { folder: "packages/kit/b", pulls: 3, median: 8 },
-      { folder: "packages/kit/a", pulls: 3, median: 2 },
+    await deps.db.insert(pullRequests).values(
+      waited.map(({ folder }, i) =>
+        pull(100 + i, AT - DAY, {
+          folders: [`packages/kit/${folder}/deep`, `packages/kit/${folder}/deep/er`],
+        }),
+      ),
+    );
+    await deps.db
+      .insert(pullReviews)
+      .values(waited.map(({ wait }, i) => review(100 + i, "bo", AT - DAY + wait * HOUR)));
+    const waits = await pullWaits(deps, viewer(), "acme", "rocket", { window: "90d" }, AT);
+    expect(waits.folders).toEqual([
+      { folder: "packages/kit/b", pulls: 3, median: 8 * HOUR },
+      { folder: "packages/kit/a", pulls: 3, median: 2 * HOUR },
     ]);
+    expect(waits.months).toEqual([
+      { start: Date.UTC(2026, 11, 1) / 1000, pulls: 7, median: 5 * HOUR },
+    ]);
+  });
+
+  test("more waits than are kept are spread evenly over all of them, and counted all the same", async () => {
+    const deps = await stored();
+    await deps.db.delete(pullRequests);
+    await deps.db
+      .insert(pullRequests)
+      .values(
+        Array.from({ length: 2001 }, (_, i) =>
+          pull(i + 1, AT - 5000, { state: "MERGED", mergedAt: AT, firstCommitAt: AT - 5000 - i }),
+        ),
+      );
+    const waits = await pullWaits(deps, viewer(), "acme", "rocket", { window: "90d" }, AT);
+    const all = Array.from({ length: 2001 }, (_, i) => i);
+    expect(waits).toMatchObject({ merged: 2001, sampled: true });
+    expect(waits.steps[0]).toMatchObject({ n: 2001, median: 1000, waits: spread(all) });
+  });
+
+  test("what was counted is kept for a few minutes, until the pull requests are read again", async () => {
+    const deps = await stored();
+    const merged = async (at = AT) =>
+      (await pullWaits(deps, viewer(), "acme", "rocket", { window: "90d" }, at)).merged;
+    expect(await merged()).toBe(3);
+    await deps.db.delete(pullRequests);
+    expect(await merged()).toBe(3);
+    expect(await merged(AT + KEPT_FOR)).toBe(0);
+    await deps.db.update(repositories).set({ pullsReadAt: AT + 1 });
+    expect(await merged()).toBe(0);
   });
 
   test("a long list is spread from its first to its last, and its middle is between the two middle ones", () => {

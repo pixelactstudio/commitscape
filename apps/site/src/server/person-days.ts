@@ -14,17 +14,9 @@ import { choicesOf } from "./people";
 import { shownBy } from "./private-work";
 import { isMember, type ProfileDeps, type ProfileViewer } from "./profiles";
 import { rowsOf } from "./pulls";
-import { repositoryDays } from "./repository-days";
+import { madeIn, repositoryDays } from "./repository-days";
 
-const {
-  indexCommits,
-  indexPeople,
-  personDays,
-  pullRequests,
-  pullReviews,
-  repoPeople,
-  repositories,
-} = schema;
+const { indexPeople, personDays, pullRequests, pullReviews, repoPeople, repositories } = schema;
 
 const DAY = 86_400;
 export const DAYS_FOR = DAY;
@@ -55,7 +47,8 @@ export const DAYS_QUERY = `query($login: String!, $from: DateTime!, $to: DateTim
   } }
 }`;
 
-const COUNTED = "(maxRepositories: 100) { repository { isPrivate } contributions { totalCount } }";
+export const COUNTED =
+  "(maxRepositories: 100) { repository { isPrivate } contributions { totalCount } }";
 
 const BEFORE_QUERY = `query($login: String!, $from: DateTime!, $to: DateTime!) {
   user(login: $login) { days: contributionsCollection(from: $from, to: $to) {
@@ -66,7 +59,14 @@ const BEFORE_QUERY = `query($login: String!, $from: DateTime!, $to: DateTime!) {
   } }
 }`;
 
-type Counted = { repository: { isPrivate: boolean }; contributions: { totalCount: number } }[];
+export type Counted = {
+  repository: { isPrivate: boolean };
+  contributions: { totalCount: number };
+}[];
+
+/** How many of some contributions were in public repositories: GitHub's total less those it lists in private ones. */
+export const inPublic = (total: number, by: Counted | undefined): number =>
+  (by ?? []).reduce((n, c) => (c.repository.isPrivate ? n - c.contributions.totalCount : n), total);
 
 type Before = {
   user: {
@@ -163,12 +163,7 @@ export async function readDays(
   ]);
   const b = before?.user?.days;
   const open = (total: number, by: Counted | undefined) =>
-    scope === "self"
-      ? total
-      : (by ?? []).reduce(
-          (n, c) => (c.repository.isPrivate ? n - c.contributions.totalCount : n),
-          total,
-        );
+    scope === "self" ? total : inPublic(total, by);
   return {
     firstDay,
     before: b
@@ -245,14 +240,12 @@ export async function placesIn(
   if (ids.length === 0) return new Map();
   const rows = rowsOf<{ id: string; place: number; of: number }>(
     await db.execute(sql`
-      with n as (
-        select r.id, p.person, count(*) as n, bool_or(lower(rp.login) = ${login.toLowerCase()}) as theirs
-        from ${repositories} r
-        join ${indexCommits} c on c.si = r.index_id and c.at >= ${since} and (c.flags & 1) = 0
-          and ((c.flags & 8) = 8 or not exists (select 1 from ${indexCommits} m where m.si = c.si and (m.flags & 8) = 8))
-        join ${indexPeople} p on p.si = c.si and p.signature = c.signature and p.person is not null and not p.bot
+      with ${madeIn(ids, sql`c.at >= ${since}`, sql`0`)}, n as (
+        select r.id, p.person, sum(made.n) as n, bool_or(lower(rp.login) = ${login.toLowerCase()}) as theirs
+        from made join ${repositories} r on r.index_id = made.si and r.id = any(${sql.param([...ids])}::text[])
+        join ${indexPeople} p on p.si = made.si and p.signature = made.signature and p.person is not null and not p.bot
         left join ${repoPeople} rp on rp.repo_id = r.id and rp.report_key = r.report_key and rp.person_id = p.person
-        where r.id = any(${sql.param([...ids])}::text[]) group by r.id, p.person
+        group by r.id, p.person
       ), placed as (
         select id, theirs, (rank() over (partition by id order by n desc))::int as place, (count(*) over (partition by id))::int as "of" from n
       )
