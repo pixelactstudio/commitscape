@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { and, eq } from "drizzle-orm";
 import type { PrivateShow, Profile, ProfileRepo } from "@commitscape/data";
-import { now, schema, type Db } from "@commitscape/server";
+import { schema, type Db } from "@commitscape/server";
 import { choicesOf } from "./people";
 
 const { privateWork, profiles } = schema;
@@ -56,22 +56,6 @@ export async function privateReposOf(db: Db, login: string): Promise<PrivateRepo
       show: showOf(nameOf(r)),
     }))
     .sort((a, b) => b.commits + b.prsMerged - (a.commits + a.prsMerged));
-}
-
-/** Chooses what one of a person's private repositories shows to everyone else. */
-export async function choosePrivate(
-  db: Db,
-  login: string,
-  repo: string,
-  show: PrivateShow,
-): Promise<void> {
-  await db
-    .insert(privateWork)
-    .values({ login: login.toLowerCase(), repo: repo.toLowerCase(), show, updatedAt: now() })
-    .onConflictDoUpdate({
-      target: [privateWork.login, privateWork.repo],
-      set: { show, updatedAt: now() },
-    });
 }
 
 /** Forgets what a person chose for single private repositories, so their choice for all of them holds. */

@@ -20,8 +20,8 @@ import { PaneHeader } from "../ds/PaneHeader";
 import { SkeletonRow } from "../ds/SkeletonRow";
 import { date, grouped, many } from "../format";
 import { useGitOptional } from "../git/source";
-import { useLoginPerson } from "../kit/link";
-import { useIsYou, useRepo } from "../story/context";
+import { useIsReader, useReader } from "../reader";
+import { useRepo } from "../repo";
 import { clock } from "../commits/stream";
 import {
   buildUp,
@@ -86,7 +86,7 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
   const repo = useRepo();
   const git = useGitOptional();
   const list = useReleases(route.family);
-  const me = useLoginPerson(repo?.viewer);
+  const { id: me } = useReader();
   const yours = useLazyData<Yours>(me === null ? null : "/api/yours", {
     window: "all",
     id: me ?? 0,
@@ -261,7 +261,7 @@ function Release({
   go: ScreenProps["go"];
 }) {
   const release = useData<HostedRelease>("/api/release", params);
-  const isYou = useIsYou();
+  const isYou = useIsReader();
   if (release.error !== null || !release.data) {
     if (release.error === NOT_IN_REPORT)
       return <Said title="This Report does not hold this release" go={go} />;

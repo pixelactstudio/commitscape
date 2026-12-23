@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { avatarUrl } from "../components/avatar";
 import { cx } from "./cx";
+
+const avatarUrl = (login: string, size: number) =>
+  `https://github.com/${encodeURIComponent(login)}.png?size=${size * 2}`;
 
 const letters = (name: string) => {
   const words = name
@@ -37,9 +39,8 @@ export function Avatar({ login, name, size = 24, className }: AvatarProps) {
         className,
       )}
     >
-      {!login || broken === login ? (
-        letters(name)
-      ) : (
+      <span className="col-start-1 row-start-1">{letters(name)}</span>
+      {login && broken !== login && (
         <img
           ref={image}
           src={avatarUrl(login, size)}
@@ -49,7 +50,7 @@ export function Avatar({ login, name, size = 24, className }: AvatarProps) {
           loading="lazy"
           decoding="async"
           onError={() => setBroken(login)}
-          className="size-full object-cover"
+          className="col-start-1 row-start-1 size-full bg-data-track object-cover"
         />
       )}
     </span>

@@ -1,4 +1,4 @@
-import { LOGO_SQUARE, LOGO_SWIRL } from "../components/Logo";
+import { LOGO_SQUARE, LOGO_SWIRL } from "../ds/Logo";
 import { layoutErosion } from "../drawings/erosionLayout";
 import { layoutLanguages } from "../drawings/languagesLayout";
 import { band, mono, peak, random, spread, sum, type Point } from "../drawings/math";

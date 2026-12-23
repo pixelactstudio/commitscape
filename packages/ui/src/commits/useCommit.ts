@@ -9,7 +9,7 @@ import {
 } from "@commitscape/data";
 import { dataQuery, useSource } from "../data";
 import { useGitOptional } from "../git/source";
-import { useIsViewer } from "../you";
+import { useIsReader } from "../reader";
 import {
   changedFiles,
   journeyOf,
@@ -41,7 +41,7 @@ export function useReleases(): HostedReleases | null {
 export function useCommit(sha: string, meta: Meta) {
   const source = useSource();
   const git = useGitOptional();
-  const isViewer = useIsViewer();
+  const isViewer = useIsReader();
   const list = useQuery(commitRowOptions(source, sha));
   const detail = useQuery({ ...commitDetailOptions(git, sha), enabled: !!git });
   const found = detail.data?.data ?? null;

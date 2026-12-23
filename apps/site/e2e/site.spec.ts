@@ -16,7 +16,7 @@ const setup = JSON.parse(readFileSync(join(root, "target", "site-e2e-env.json"),
 
 const commits = (page: Page) => page.getByRole("tab", { name: /^Commits/ });
 const TWENTY_ONE = /^Commits\s*21(?!\d)/;
-const sharedCommits = (page: Page) => page.getByText(/^21 commits by \d+ (person|people)$/);
+const sharedCommits = (page: Page) => page.getByText(/^21 commits by \d+ authors?$/);
 
 async function sql(text: string): Promise<Record<string, unknown>[]> {
   const client = new pg.Client(setup.databaseUrl);
@@ -80,12 +80,9 @@ test("the Overview's numbers are tabs the arrows move through, kept in the addre
   await tabs.getByRole("tab", { name: /^Commits/ }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(page).toHaveURL(/tab=people/);
-  await expect(tabs.getByRole("tab", { name: /^Authors and co-authors/ })).toBeFocused();
+  await expect(tabs.getByRole("tab", { name: /^People/ })).toBeFocused();
   await page.reload();
-  await expect(tabs.getByRole("tab", { name: /^Authors and co-authors/ })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await expect(tabs.getByRole("tab", { name: /^People/ })).toHaveAttribute("aria-selected", "true");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(tabs.getByRole("tab", { name: /^Merged/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

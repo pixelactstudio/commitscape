@@ -84,13 +84,3 @@ export function publicReader(request: Request): ProfileViewer {
     sees: viewer.sees,
   };
 }
-
-/** The signed-in person's account id and GitHub login, or null. */
-export async function personOf(
-  request: Request,
-): Promise<{ userId: string; login: string } | null> {
-  const s = await auth.api.getSession({ headers: request.headers }).catch(() => null);
-  if (!s) return null;
-  const login = await loginFor(request, s.user.id);
-  return login ? { userId: s.user.id, login } : null;
-}

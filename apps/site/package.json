@@ -39,7 +39,6 @@
     "@untitledui/icons": "0.0.23",
     "better-auth": "catalog:",
     "drizzle-orm": "catalog:",
-    "lucide-react": "1.88.0",
     "motion": "15.0.1",
     "pdfkit": "0.21.0",
     "posthog-js": "1.457.11",

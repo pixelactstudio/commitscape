@@ -1,4 +1,3 @@
-import { useContext } from "react";
 import { useQuery, useSuspenseQueries } from "@tanstack/react-query";
 import {
   OVERVIEW_TOP,
@@ -15,9 +14,9 @@ import { dataQuery, sectionOf, useLazySection, useSource } from "../data";
 import { Notice } from "../ds";
 import { pullStatsAskOf } from "../git/ask";
 import { gitKey, useGitOptional } from "../git/source";
-import { LoginsContext } from "../help";
+import { useReader } from "../reader";
 import { datesOf, windowOf } from "../route";
-import { useRepo } from "../story/context";
+import { useRepo } from "../repo";
 import { NOT_COUNTED, type Tab } from "./overview/Drawing";
 import { Head, type RepoInfo } from "./overview/Head";
 import { OverviewSkeleton as Shape } from "./overview/Skeleton";
@@ -76,7 +75,6 @@ export function Overview({ meta, route, go, params, windowControl }: ScreenProps
   const source = useSource();
   const reload = useReload();
   const repo = useRepo();
-  const logins = useContext(LoginsContext);
   const [landscapeAnswer, outlineAnswer] = useSuspenseQueries({
     queries: [
       dataQuery<Landscape>(source, "/api/landscape", params),
@@ -85,10 +83,7 @@ export function Overview({ meta, route, go, params, windowControl }: ScreenProps
   });
   const landscape = sectionOf(landscapeAnswer.data);
   const outline = sectionOf(outlineAnswer.data).data;
-  const viewer = repo?.viewer?.toLowerCase() ?? null;
-  const you = viewer
-    ? ([...logins].find(([, login]) => login.toLowerCase() === viewer)?.[0] ?? null)
-    : null;
+  const { login: viewer, id: you } = useReader();
   const ranged = route.from !== undefined || route.to !== undefined;
   const span: Span = ranged ? "range" : (windowOf(route, meta) as Span);
   const tab = TABS.find((t) => t === route.tab) ?? "commits";

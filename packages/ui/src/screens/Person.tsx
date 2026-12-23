@@ -12,12 +12,12 @@ import { useSection } from "../data";
 import { Notice, Person } from "../ds";
 import { gitKey, useGitOptional } from "../git/source";
 import { grouped } from "../format";
-import { useTo } from "../kit/link";
+import { useTo } from "../entityLink";
 import * as to from "../to";
 import { askOf, spanOf, useReviews } from "./people/data";
 import { PeopleTrouble } from "./people/Trouble";
 import { PersonView, type Merged } from "./person/PersonView";
-import { useLoginOf, useReader } from "./reader";
+import { useLoginOf, useReader } from "../reader";
 import { useReload } from "./reload";
 import type { ScreenProps } from "./props";
 

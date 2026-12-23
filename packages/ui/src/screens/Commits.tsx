@@ -33,13 +33,15 @@ import { commitListOptions, commitRowOptions, windowCountOptions } from "../comm
 import { clock, DAY } from "../commits/stream";
 import { useCommit, useReleases } from "../commits/useCommit";
 import { dataQuery, useLazyData, useSource } from "../data";
+import { WEEKDAYS } from "../drawings/format";
 import { Filter, FilterMenu, IconButton, SkeletonRow } from "../ds";
+import { PageBar } from "../ds/frame/PageBar";
 import { day, grouped, many, short } from "../format";
 import { useShortcuts } from "../keys";
-import { useTo } from "../kit/link";
-import { NO_DRILL, type Go, type Route } from "../route";
+import { useTo } from "../entityLink";
+import { NO_DRILL, screenRoute, TITLES, type Go, type Route } from "../route";
 import * as to from "../to";
-import { WEEKDAY_NAMES } from "../story/time";
+import type { BarProps, OwnBar } from "./bar";
 import type { ScreenProps } from "./props";
 
 const SPINE_DAYS = 364;
@@ -319,7 +321,7 @@ function Narrowed({ route, go }: { route: Route; go: Go }) {
     chips.push({
       name: "Time",
       value: [
-        route.weekday === undefined ? null : WEEKDAY_NAMES[route.weekday],
+        route.weekday === undefined ? null : WEEKDAYS[route.weekday],
         route.hour === undefined ? null : `${String(route.hour).padStart(2, "0")}:00`,
       ]
         .filter(Boolean)
@@ -528,7 +530,7 @@ function useNeighbours(sha: string) {
 }
 
 /** The way to the newer and the older commit, on the page bar of one commit; J and K do the same. */
-export function CommitSteps({ sha, go }: { sha: string; go: Go }) {
+function CommitSteps({ sha, go }: { sha: string; go: Go }) {
   const { older, newer } = useNeighbours(sha);
   const open = (next: string | undefined) =>
     next ? () => go({ sha: next, path: undefined }) : undefined;
@@ -555,10 +557,28 @@ export function CommitSteps({ sha, go }: { sha: string; go: Go }) {
 }
 
 /** The copy of a commit's id beside its name on the page bar. */
-export function CommitId({ sha }: { sha: string }) {
+function CommitId({ sha }: { sha: string }) {
   const source = useSource();
   const found = useQuery(commitRowOptions(source, sha));
   return <CopySha sha={found.data?.rows[0]?.sha ?? sha} />;
+}
+
+/** One commit's page bar: its short id, the way back to Commits and to the commits beside it. */
+export function commitBar({ route, go, link }: BarProps): OwnBar | null {
+  const sha = route.sha;
+  if (!sha) return null;
+  return {
+    bar: (
+      <PageBar
+        title={sha.slice(0, 7)}
+        crumb={{ page: TITLES.commits, href: link(screenRoute(route, "commits")) }}
+        beside={<CommitId sha={sha} />}
+        actions={<CommitSteps sha={sha} go={go} />}
+        backOnly
+      />
+    ),
+    page: `Commit ${sha.slice(0, 7)}`,
+  };
 }
 
 /** The Commits screen while it is read: its heading, the search and rows of commits in their shape. */

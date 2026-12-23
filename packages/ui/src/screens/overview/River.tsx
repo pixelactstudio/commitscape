@@ -3,8 +3,8 @@ import { ChevronRight } from "@untitledui/icons";
 import type { Landscape, River as Data } from "@commitscape/data";
 import { PaneHeader, Person, Pressable, ringInside, rowRing, Stretch, cx } from "../../ds";
 import { River, type RiverPerson } from "../../drawings";
-import { LoginsContext } from "../../help";
-import { useTo } from "../../kit/link";
+import { LoginsContext } from "../../reader";
+import { useTo } from "../../entityLink";
 import * as to from "../../to";
 import { useKept } from "./Drawing";
 import { dayNumber, isoDay } from "./series";
@@ -58,13 +58,13 @@ function AllPeople({ people, className }: { people: number; className: string })
     <Pressable
       href={href({ screen: "people", id: undefined })}
       className={cx(
-        "items-center gap-1 self-start rounded-sm type-body-14 text-primary no-underline hov:underline max-sm:min-h-11 max-sm:type-body-16-medium",
+        "items-center gap-1 self-start rounded-sm type-body-14 text-primary no-underline hov:underline max-sm:min-h-12 max-sm:gap-1.5 max-sm:type-body-16-medium",
         ringInside,
         className,
       )}
     >
-      All {grouped(people)} people
-      <ChevronRight size={16} className="text-tertiary" aria-hidden />
+      All {grouped(people)} authors
+      <ChevronRight size={16} className="text-tertiary max-sm:size-4.5" aria-hidden />
     </Pressable>
   );
 }
@@ -106,7 +106,7 @@ export function RiverPane({
   return (
     <section
       aria-labelledby="river-title"
-      className="flex min-w-0 flex-1 flex-col gap-5 p-6 max-sm:p-4"
+      className="flex min-w-0 flex-1 flex-col gap-5 p-6 max-sm:gap-4 max-sm:px-4"
     >
       <div className="flex items-start gap-4">
         <PaneHeader
@@ -126,9 +126,9 @@ export function RiverPane({
         <River {...drawn} height={268} labelWidth={huge ? 164 : 110} />
       </div>
       <div className="sm:hidden">
-        <River {...drawn} height={220} labelWidth={huge ? 130 : 90} width={358} />
+        <River {...drawn} height={212} labelWidth={huge ? 130 : 90} width={358} />
       </div>
-      {river.people > 0 && <AllPeople people={river.people} className="flex min-h-11 sm:hidden" />}
+      {river.people > 0 && <AllPeople people={river.people} className="flex sm:hidden" />}
     </section>
   );
 }

@@ -8,7 +8,7 @@ import { PaneHeader } from "../ds/PaneHeader";
 import { Person } from "../ds/Person";
 import { Prose } from "../code/Prose";
 import { grouped, many } from "../format";
-import { EntityLink, PersonLink } from "../kit/link";
+import { EntityLink, PersonLink } from "../entityLink";
 import * as to from "../to";
 import { BuildUp } from "./BuildUp";
 import { leadOf } from "./description";

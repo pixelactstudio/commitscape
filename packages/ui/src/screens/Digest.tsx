@@ -4,7 +4,7 @@ import { DIGEST_PATH, WEEK, type Digest } from "@commitscape/data";
 import { useSection } from "../data";
 import { Fact, IconButton, Notice, Pane, PaneHeader, PaneRow, SkeletonRow } from "../ds";
 import { date, grouped, many } from "../format";
-import { EntityLink, PersonLink } from "../kit/link";
+import { EntityLink, PersonLink } from "../entityLink";
 import { pull, release } from "../to";
 import type { ScreenProps } from "./props";
 

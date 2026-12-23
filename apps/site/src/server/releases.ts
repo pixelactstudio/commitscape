@@ -104,10 +104,6 @@ export const hostedIn = (db: Db, repo: Repo): Hosted => ({
   },
 });
 
-/** What the GitHub rows joined into a release answer depend on, for its ETag. */
-export const joinedVersion = (repo: Repo): string =>
-  `${repo.releasesReadAt ?? 0}.${repo.pullsReadAt ?? 0}`;
-
 /** A `/api/released` question asked by pull request number, asked instead by the commit it was merged as; unchanged when it names a sha or no pull request. Null when the pull request is not stored as merged. */
 export async function pullAsked(
   hosted: Hosted,

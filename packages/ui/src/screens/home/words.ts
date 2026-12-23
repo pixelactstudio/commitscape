@@ -6,6 +6,7 @@ import {
   type PersonDays,
   type PersonRepositoryDays,
 } from "@commitscape/data";
+import { withinDayAgo } from "../../format";
 import { capital, grouped, longDate, percent, plural, word } from "../overview/words";
 
 const DAY = 86_400;
@@ -129,8 +130,7 @@ export const clock = (at: number) =>
 /** How long ago, in words. */
 export function ago(at: number, now: number): string {
   const s = Math.max(0, now - at);
-  if (s < 3600) return `${plural(Math.max(1, Math.round(s / 60)), "minute")} ago`;
-  if (s < DAY) return `${plural(Math.round(s / 3600), "hour")} ago`;
+  if (s < DAY) return withinDayAgo(s);
   return `${plural(Math.round(s / DAY), "day")} ago`;
 }
 
@@ -192,7 +192,7 @@ export function feedHref(event: LatelyEvent): string | null {
   return event.url;
 }
 
-export type YearTotals = { made: number; reviewed: number; title: string };
+export type YearTotals = { made: number; reviewed: number; count: string; title: string };
 
 export function yearTotals(days: PersonDays): YearTotals {
   const made = sum(days.made);
@@ -207,6 +207,7 @@ export function yearTotals(days: PersonDays): YearTotals {
   return {
     made,
     reviewed,
+    count: plural(total, "contribution"),
     title: `${plural(total, "contribution")} in 12 months${against}`,
   };
 }
