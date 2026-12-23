@@ -96,16 +96,16 @@ export const kindLine = (kind: string | undefined, scope: string | null | undefi
 
 export type DayOfCommits = { day: number; rows: CommitRow[] };
 
-/** The loaded commits, newest first, a day at a time. */
+/** The loaded commits a day at a time, the newest day first. A day is its author's, so rows from two time zones can come out of order. */
 export function dayGroups(rows: readonly CommitRow[]): DayOfCommits[] {
-  const out: DayOfCommits[] = [];
+  const days = new Map<number, CommitRow[]>();
   for (const row of rows) {
     const day = landedDay(row);
-    const last = out.at(-1);
-    if (last?.day === day) last.rows.push(row);
-    else out.push({ day, rows: [row] });
+    const held = days.get(day);
+    if (held) held.push(row);
+    else days.set(day, [row]);
   }
-  return out;
+  return [...days].sort(([a], [b]) => b - a).map(([day, rows]) => ({ day, rows }));
 }
 
 const atDay = (day: number) => new Date(day * DAY * 1000);

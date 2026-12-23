@@ -116,15 +116,12 @@ export async function warmCommits(
     await Promise.all([releases, warmCommit(client, source, git, route.sha)]);
     return;
   }
-  const window = route.window ?? source.meta.window;
   const [list] = await Promise.all([
     client.fetchInfiniteQuery(commitListOptions(source, route)).catch(() => null),
     releases,
     client.prefetchQuery(dataQuery(source, "/api/outline", {})),
     client.prefetchQuery(dataQuery(source, "/api/days", { window: "all" })),
-    windowQueryOf(window, source.meta)
-      ? client.prefetchQuery(windowCountOptions(source, window, source.meta))
-      : null,
+    client.prefetchQuery(windowCountOptions(source, "1y", source.meta)),
   ]);
   const picked = route.peek === "none" ? null : (route.peek ?? list?.pages[0]?.rows[0]?.sha);
   if (picked) await warmCommit(client, source, git, picked);

@@ -50,8 +50,8 @@ test("the list is the whole history of the Mainline without Merge Commits, narro
 test("commits are grouped by the day they landed and headed as people read days", () => {
   const groups = dayGroups([
     row({}),
-    row({ sha: "b" }),
     row({ sha: "c", landed: (today - 1) * DAY + 7200 }),
+    row({ sha: "b" }),
   ]);
   expect(groups.map((g) => [g.day, g.rows.length])).toEqual([
     [today, 2],

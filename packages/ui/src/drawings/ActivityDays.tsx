@@ -245,12 +245,12 @@ export function ActivityDays({
         ) : null}
       </g>
       <path d={`M${axis} ${top + zero + 0.5}H${width}`} stroke={paint("line-strong")} />
-      {rows && releases ? (
+      {released.length > 0 ? (
         <Label x={0} y={0} tone="text-tertiary">
           Releases
         </Label>
       ) : null}
-      {rows && moments ? (
+      {people.length > 0 ? (
         <Label x={0} y={38} tone="text-tertiary">
           People
         </Label>

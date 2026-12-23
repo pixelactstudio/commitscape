@@ -115,13 +115,13 @@ export async function commitPatch(
   });
   if ([401, 403, 404, 422].includes(answer.status))
     throw new SiteError(502, "GitHub did not let your token read this commit.");
-  if (answer.status < 200 || answer.status >= 300 || !answer.body)
+  const body = answer.status >= 200 && answer.status < 300 ? answer.body : null;
+  if (!body?.commit || !Array.isArray(body.files))
     throw new SiteError(502, "GitHub could not be asked just now. Try again in a moment.");
-  const body = answer.body;
   const stats = (body.stats ?? {}) as Gh;
-  const files = Array.isArray(body.files) ? (body.files as Gh[]) : [];
+  const files = body.files as Gh[];
   return {
-    message: text((body.commit as Gh | undefined)?.message).replace(/\s*<[^<>\s]+@[^<>\s]+>/g, ""),
+    message: text((body.commit as Gh).message).replace(/\s*<[^<>\s]+@[^<>\s]+>/g, ""),
     files: files.map((f) => ({
       path: text(f.filename),
       old: text(f.previous_filename) || null,

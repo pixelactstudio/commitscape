@@ -57,14 +57,13 @@ export function Commits({ meta, route, go }: ScreenProps) {
 function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "go">) {
   const source = useSource();
   const link = useTo();
-  const window = route.window ?? meta.window;
   const list = useInfiniteQuery({
     ...commitListOptions(source, route),
     placeholderData: keepPreviousData,
   });
   const outline = useQuery(dataQuery<Outline>(source, "/api/outline", {}));
   const days = useQuery(dataQuery<Days>(source, "/api/days", { window: "all" }));
-  const count = useQuery(windowCountOptions(source, window, meta));
+  const count = useQuery(windowCountOptions(source, "1y", meta));
   const releases = useReleases();
   const people = useLazyData<People>("/api/people", { window: "all" });
   const folders = useLazyData<Folders>(source.folders ? "/api/folders" : null, { window: "all" });
@@ -78,10 +77,8 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
   const filtered = filteredOf(route);
   const tags = stableTags(releases);
   const all = days.data?.data ?? null;
-  const today = Math.max(
-    Math.floor(meta.anchor / DAY),
-    rows[0] && !filtered ? landedDay(rows[0]) : 0,
-  );
+  const groups = dayGroups(rows);
+  const today = Math.max(Math.floor(meta.anchor / DAY), filtered ? 0 : (groups[0]?.day ?? 0));
   const commitsOn = (d: number) => all?.commits[d - all.first_day] ?? 0;
 
   const item = (r: CommitRow): ListCommit => {
@@ -103,7 +100,6 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
     };
   };
 
-  const groups = dayGroups(rows);
   const shown: ListDay[] | null = first
     ? groups.map((g, i) => {
         const cut = !!list.hasNextPage && i === groups.length - 1;
@@ -127,8 +123,9 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
 
   const spine = (() => {
     if (!all || all.commits.length === 0) return null;
-    const last = all.first_day + all.commits.length - 1;
-    const newest = Math.max(last, today);
+    let busy = all.commits.length - 1;
+    while (busy > 0 && !all.commits[busy]) busy--;
+    const newest = all.first_day + busy;
     const end =
       route.until !== undefined && route.until <= newest - SPINE_DAYS ? route.until : newest;
     const from = end - SPINE_DAYS + 1;
@@ -155,7 +152,7 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
       ? `${grouped(total)} ${total === 1 ? "matches" : "match"}.`
       : releases || count.data
         ? listSub({
-            window,
+            window: "1y",
             inWindow: count.data?.total ?? null,
             waiting,
             today: commitsOn(today),
