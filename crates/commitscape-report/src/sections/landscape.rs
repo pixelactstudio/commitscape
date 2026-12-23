@@ -5,7 +5,7 @@ use commitscape_metrics::Analysis;
 use serde::Serialize;
 
 use super::ground::{add, counted, ratio, Axis, Groups, Tallied, TopFolders};
-use super::releases::{rhythm_tags, RowArea};
+use super::releases::{by_day_and_version, rhythm_tags, RowArea};
 use super::risk::Periods;
 use super::Input;
 use crate::api::{before_of, Context, PersonRef, Release};
@@ -531,7 +531,7 @@ pub fn releases_in(input: &Input<'_>, a: &Analysis<'_>) -> Vec<Release> {
         .filter(|(_, t)| a.window().contains(*t))
         .map(|(name, time)| Release { name, time })
         .collect();
-    out.sort_by(|x, y| x.time.cmp(&y.time).then_with(|| x.name.cmp(&y.name)));
+    out.sort_by(|x, y| by_day_and_version((&x.name, x.time), (&y.name, y.time)));
     out
 }
 

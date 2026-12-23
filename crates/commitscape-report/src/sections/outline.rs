@@ -6,7 +6,7 @@ use serde::Serialize;
 
 use super::ground::{add, counted, next_of, ratio, written, Knower, RowMain, DAY};
 use super::landscape::{firsts, Numbers};
-use super::releases::{rhythm_of, rhythm_tags};
+use super::releases::{by_day_and_version, rhythm_of, rhythm_tags};
 use super::risk::{self, summary};
 use super::waiting::Shipping;
 use super::{Held, Input};
@@ -258,7 +258,7 @@ impl Outline {
                 last: rhythm_tags(input.releases)
                     .into_iter()
                     .filter(|&(_, t)| t <= anchor)
-                    .max_by(|x, y| x.1.cmp(&y.1).then_with(|| x.0.cmp(&y.0)))
+                    .max_by(|x, y| by_day_and_version((&x.0, x.1), (&y.0, y.1)))
                     .map(|(name, time)| Release { name, time }),
             },
             weeks_start,

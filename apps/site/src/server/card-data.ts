@@ -426,7 +426,7 @@ export async function releaseCardData(
   let tag = asked;
   if (!tag) {
     const releases = await entry<Releases>(deps, head.data.owner, head.data.name, "/api/releases");
-    const order = [...(releases?.tags ?? [])].sort((a, b) => b.time - a.time);
+    const order = releases?.tags ?? [];
     tag = (order.find((t) => t.version && !t.pre && t.mainline) ?? order[0])?.name ?? null;
   }
   if (!tag) return null;

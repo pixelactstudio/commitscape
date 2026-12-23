@@ -5,7 +5,7 @@ use commitscape_metrics::{Analysis, ON_MAINLINE};
 use serde::Serialize;
 
 use super::ground::DAY;
-use super::releases::rhythm_tags;
+use super::releases::{by_day_and_version, rhythm_tags};
 use super::Input;
 use crate::over_time::first_of;
 
@@ -72,7 +72,7 @@ impl Shipping {
                 continue;
             };
             let e = tags.entry(id).or_insert_with(|| (name.clone(), time));
-            if (time, &name) > (e.1, &e.0) {
+            if by_day_and_version((&name, time), (&e.0, e.1)).is_gt() {
                 *e = (name, time);
             }
         }
