@@ -23,6 +23,8 @@ export type LifeLinesProps = {
   active?: LifeTarget | null;
   onHover?: (target: LifeTarget | null) => void;
   onSelect?: (target: LifeTarget) => void;
+  /** A stretch of weeks was dragged across. */
+  onWindow?: (from: number, to: number) => void;
   /** Rows of a list that answer on their own are not Tab stops. */
   quiet?: boolean;
   still?: boolean;
@@ -135,6 +137,7 @@ export function LifeLines({
   active,
   onHover,
   onSelect,
+  onWindow,
   quiet,
   still,
   width: fallback = 654,
@@ -161,6 +164,13 @@ export function LifeLines({
     active,
     onHover,
     onSelect,
+    onBrush:
+      onWindow &&
+      ((a, b) =>
+        onWindow(
+          weekUnder(Math.min(a, b), width, weeks),
+          weekUnder(Math.max(a, b), width, weeks) + 1,
+        )),
     hit: (x, y) => {
       const person = ids[Math.floor(y / rowHeight)];
       return person ? { person, week: weekUnder(x, width, weeks) } : null;
@@ -206,6 +216,18 @@ export function LifeLines({
       height={height}
       {...(quiet ? {} : { pointer })}
       tip={tip}
+      overlay={
+        pointer.brush ? (
+          <div
+            className="pointer-events-none absolute top-0 border-x border-line-strong bg-surface-selected opacity-50"
+            style={{
+              left: Math.min(...pointer.brush),
+              width: Math.abs(pointer.brush[1] - pointer.brush[0]),
+              height,
+            }}
+          />
+        ) : null
+      }
     >
       {lit ? (
         <rect

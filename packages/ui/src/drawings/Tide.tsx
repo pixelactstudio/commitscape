@@ -2,7 +2,7 @@ import { useId, useMemo } from "react";
 import { count, dateMarks, dayName, dayOf, num } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { clamp, f1, paint } from "./math";
-import { DataTable, Label, Ramp, Surface, type TipSpec } from "./surface";
+import { DataTable, Label, Ramp, Surface, type TipSpec, Words } from "./surface";
 import { layoutTide, type Release } from "./tideLayout";
 
 export type TideProps = {
@@ -76,9 +76,10 @@ export function Tide({
           rows: [{ name: count(layout.waiting, "commit") }],
         };
   }
-  const marks = dateMarks(start, 0, days.length, layout.plot, 30);
+  const marks = dateMarks(start, 0, days.length, layout.plot, 40);
   const bar = layout.bar;
 
+  if (!days.some(Boolean)) return <Words title="No commits in this Window" height={height} />;
   return (
     <Surface
       box={box}

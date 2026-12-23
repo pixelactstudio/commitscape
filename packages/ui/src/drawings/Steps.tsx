@@ -1,9 +1,9 @@
 import { useId, useMemo } from "react";
-import { count, hours } from "./format";
+import { count, hours, spaced, textWidth } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { clamp, f1, paint } from "./math";
 import { layoutSteps, type Step } from "./stepsLayout";
-import { DataTable, Label, Ramp, Surface, type TipSpec } from "./surface";
+import { DataTable, Label, Ramp, Surface, type TipSpec, Words } from "./surface";
 
 export type StepTarget = { step: string; hours?: number };
 
@@ -85,7 +85,14 @@ export function Steps({
     };
   }
   const height = layout.height;
+  const names = layout.ticks.map((t) => {
+    const half = textWidth(t.text, 3.4);
+    const x = Math.max(lw + half, Math.min(width - half, t.x));
+    return { text: t.text, x, box: [x - half, x + half] as const };
+  });
+  const shown = spaced(names.map((n) => n.box));
 
+  if (!steps.some((s) => s.waits.length)) return <Words title="No merged pull requests" />;
   return (
     <Surface
       box={box}
@@ -177,27 +184,23 @@ export function Steps({
             <text x={0} y={base - 13} className="type-figure-20">
               <tspan fill={paint("text-primary")}>{hours(step.median)}</tspan>
               <tspan dx={8} className="type-small-13" fill={paint("text-tertiary")}>
-                {step.was !== undefined
-                  ? `was ${hours(step.was)}`
-                  : row.area
+                {!row.area
+                  ? `of ${step.waits.length}`
+                  : step.was === undefined
                     ? ""
-                    : `of ${step.waits.length}`}
+                    : `was ${hours(step.was)}`}
               </tspan>
             </text>
           </g>
         );
       })}
-      {layout.ticks.map((t) => (
-        <Label
-          key={t.text}
-          x={Math.max(lw + t.text.length * 3, Math.min(width - t.text.length * 3, t.x))}
-          y={height + 8}
-          anchor="middle"
-          tone="text-tertiary"
-        >
-          {t.text}
-        </Label>
-      ))}
+      {names.map((t, i) =>
+        shown[i] ? (
+          <Label key={t.text} x={t.x} y={height + 8} anchor="middle" tone="text-tertiary">
+            {t.text}
+          </Label>
+        ) : null,
+      )}
       {current?.hours !== undefined && hot >= 0 ? (
         <path
           d={`M${f1(layout.x(current.hours))} ${layout.top}V${height}`}

@@ -74,16 +74,11 @@ export function River({
   const to = clamp(toProp ?? days, from, days);
   const [tFrom = from, tTo = to] = useTween([from, to], box);
   const named = useMemo(() => bands(people, from, to), [people, from, to]);
+  const shownFrom = Math.round(tFrom);
+  const shownTo = Math.round(tTo);
   const layout = useMemo(
-    () =>
-      layoutRiver(named, {
-        width,
-        height,
-        from: Math.round(tFrom),
-        to: Math.round(tTo),
-        labelWidth,
-      }),
-    [named, width, height, Math.round(tFrom), Math.round(tTo), labelWidth],
+    () => layoutRiver(named, { width, height, from: shownFrom, to: shownTo, labelWidth }),
+    [named, width, height, shownFrom, shownTo, labelWidth],
   );
   useArrival(box, still);
 
@@ -131,7 +126,7 @@ export function River({
   const current = pointer.current;
   const hot = current ? ids.indexOf(current.person) : -1;
   const { plot, x } = layout;
-  const marks = dateMarks(start, Math.round(tFrom), Math.round(tFrom) + layout.span, plot, 28);
+  const marks = dateMarks(start, Math.round(tFrom), Math.round(tFrom) + layout.span, plot, 24);
 
   let tip: TipSpec | null = null;
   let cross = -1;

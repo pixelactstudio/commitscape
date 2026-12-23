@@ -10,7 +10,7 @@ import {
   yearLabels,
   type CodeFolder,
 } from "./strataLayout";
-import { DataTable, Label, Surface, type TipSpec } from "./surface";
+import { DataTable, Label, Surface, type TipSpec, Words } from "./surface";
 
 export type StrataTarget = { folder: string; band: number };
 
@@ -116,6 +116,7 @@ export function YearsOfCode({
 
   const labels = layout.shown[0] ? yearLabels(layout.shown[0], merged.labels, height) : [];
 
+  if (!folders.length) return <Words title="No lines to date" height={height} />;
   return (
     <Surface
       box={box}

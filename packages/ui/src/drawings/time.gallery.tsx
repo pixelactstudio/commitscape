@@ -54,6 +54,10 @@ const folders: HillRow[] = FOLDERS.map((f) => ({
 }));
 const eight = folders.filter((f) => f.id !== "devtools" && f.id !== "scripts");
 
+const busiest = [...folders]
+  .sort((a, b) => b.days.reduce((n, v) => n + v, 0) - a.days.reduce((n, v) => n + v, 0))
+  .slice(0, 6);
+
 const giant: HillRow[] = ["i18n", "server", "router", "render"].map((id) => {
   const days = DAYS_BY_FOLDER[id as keyof typeof DAYS_BY_FOLDER];
   return {
@@ -105,12 +109,12 @@ const person = (id: string, name: string, days: number[], you = false): RiverPer
   you,
 });
 
-const jordan = person("jordan", PEOPLE.jordan, DAYS_BY_PERSON.jordan);
+const jordan = person("jordan", "Jordan", DAYS_BY_PERSON.jordan);
 const you = person("maya", "You", DAYS_BY_PERSON.maya, true);
 const everybody: RiverPerson[] = [
   ...Object.entries(DAYS_BY_PERSON)
     .filter(([id]) => id !== "maya" && id !== "others")
-    .map(([id, days]) => person(id, PEOPLE[id as keyof typeof PEOPLE] ?? id, days)),
+    .map(([id, days]) => person(id, PEOPLE[id as keyof typeof PEOPLE].split(" ")[0]!, days)),
   you,
   { id: "rest", name: "others", days: DAYS_BY_PERSON.others, others: 12 },
 ];
@@ -120,13 +124,13 @@ const crowd: RiverPerson[] = [
   { id: "rest", name: "others", days: DAYS_ALL.slice(-364).map((v) => v * 4), others: 4118 },
 ];
 
-const river = (people: RiverPerson[], height = 140) => (
+const river = (people: RiverPerson[], height = 140, labelWidth = 84) => (
   <River
     label="Commits a week by person"
     start={yearStart}
     people={people}
     height={height}
-    labelWidth={84}
+    labelWidth={labelWidth}
     width={400}
     still
   />
@@ -167,42 +171,62 @@ const signs: Sign[] = [
   {
     id: "commits",
     name: "Commits",
-    note: "in the 12 months up to each point",
+    note: "In the 12 months up to then",
     values: SIGNS.commits,
     value: "2,184",
+    was: "1,950 a year ago",
   },
   {
     id: "people",
     name: "People",
-    note: "who committed in 12 months",
+    note: "With a commit in 12 months",
     values: SIGNS.people,
     value: "24",
-    step: true,
+    was: "21 a year ago",
   },
-  { id: "gap", name: "Days between releases", note: "median", values: SIGNS.gap, value: "41" },
   {
     id: "review",
     name: "First review",
-    note: "median hours",
+    note: "Median wait",
     values: SIGNS.firstReview,
     value: "3h 40m",
+    was: "9h a year ago",
+  },
+  {
+    id: "gap",
+    name: "Days between releases",
+    note: "Median of 12 months",
+    values: SIGNS.gap,
+    value: "41",
+    was: "47 a year ago",
   },
   {
     id: "bus",
     name: "Bus Factor",
-    note: "behind 80% of commits",
+    note: "People behind 80% of commits",
     values: SIGNS.busFactor,
     value: "3",
+    was: "4 a year ago",
     step: true,
     bad: true,
   },
   {
     id: "unowned",
-    name: "Without an Active owner",
-    note: "share of the lines",
+    name: "Code without an Active owner",
+    note: "Share of the lines",
     values: SIGNS.unowned,
     value: "24%",
+    was: "17% a year ago",
+    bad: true,
   },
+];
+
+const dayOfYear = (y: number, m: number, d: number) =>
+  Math.round((Date.UTC(y, m - 1, d) - END) / DAY) + 364;
+const moments = [
+  { day: dayOfYear(2026, 4, 20), text: "Morgan’s last" },
+  { day: dayOfYear(2026, 5, 18), text: "Ines’s last" },
+  { day: dayOfYear(2026, 6, 8), text: "Aiyana’s first commit" },
 ];
 
 const gallery: Gallery = {
@@ -256,8 +280,7 @@ const gallery: Gallery = {
             <Hills
               label="Commits a week by folder"
               start={yearStart}
-              rows={folders}
-              maxRows={6}
+              rows={busiest}
               amp={70}
               rowMin={26}
               labelWidth={64}
@@ -319,7 +342,7 @@ const gallery: Gallery = {
           <Cell name="One person">{river([you])}</Cell>
           <Cell name="Two people">{river([jordan, you], 120)}</Cell>
           <Cell name="Normal">{river(everybody)}</Cell>
-          <Cell name="Far too much">{river(crowd)}</Cell>
+          <Cell name="Far too much">{river(crowd, 140, 104)}</Cell>
         </Frame>
       ),
     },
@@ -347,7 +370,8 @@ const gallery: Gallery = {
               added={LINES_BY_DAY.added}
               removed={LINES_BY_DAY.removed}
               releases={releases}
-              note={{ title: "31,000 lines removed", detail: "in one day" }}
+              moments={moments}
+              note={{ title: "31k lines on 18 August", detail: "The old router was deleted" }}
               still
             />
           </Cell>
@@ -394,6 +418,34 @@ const gallery: Gallery = {
               label="Six signs over four years"
               start="2022-12-01"
               signs={signs.slice(0, 3)}
+              width={326}
+              still
+            />
+          </Cell>
+        </Frame>
+      ),
+    },
+    {
+      name: "Time, phone",
+      width: 390,
+      node: (
+        <Frame>
+          <Cell name="Who over time" width={326}>
+            <River
+              label="Commits a week by person"
+              start={yearStart}
+              people={everybody}
+              labelWidth={84}
+              width={326}
+              still
+            />
+          </Cell>
+          <Cell name="The tide" width={326}>
+            <Tide
+              label="Commits waiting for a release"
+              start={yearStart}
+              days={DAYS_ALL.slice(-364)}
+              releases={everyRelease(9, 1)}
               width={326}
               still
             />

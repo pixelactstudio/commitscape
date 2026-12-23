@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { layoutApart, markPath, type ApartRow } from "./apartLayout";
-import { fit, num } from "./format";
+import { fit, written } from "./format";
 import { usePointer, useWidth } from "./hooks";
 import { clamp, f1, paint } from "./math";
 import { DataTable, Label, Surface, type TipSpec } from "./surface";
@@ -70,7 +70,7 @@ export function HowFarApart({
     },
   });
   const hot = layout.rows.find((r) => r.row.id === pointer.current);
-  const word = (r: ApartRow, i: number) => r.words?.[i] ?? num(r.values[i]!);
+  const word = (r: ApartRow, i: number) => r.words?.[i] ?? written(r.values[i]!);
   const tip: TipSpec | null = hot
     ? {
         x: layout.zero,

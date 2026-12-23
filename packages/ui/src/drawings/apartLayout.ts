@@ -1,3 +1,4 @@
+import { written } from "./format";
 import { f1, peak } from "./math";
 
 export type ApartRow = {
@@ -88,7 +89,7 @@ export function layoutApart(
     y += o.rowHeight;
     const points = row.values.slice(1).map((v, i) => ({
       x: x(Math.log(clampRatio(v, row.values[0]!))),
-      text: row.words?.[i + 1] ?? String(v),
+      text: row.words?.[i + 1] ?? written(v),
       mark: i + 1,
     }));
     const lo = Math.min(zero, ...points.map((p) => p.x));

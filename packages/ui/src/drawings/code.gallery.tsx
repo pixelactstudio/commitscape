@@ -39,6 +39,13 @@ import {
 } from "./index";
 
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+const dated = (t: number) =>
+  new Date(t).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 const historyStart = iso(END - (N - 1) * 7 * DAY);
 const YEARS = [2026, 2025, 2024, 2023, 2022, 2021, 2020];
 
@@ -64,7 +71,7 @@ const old: CodeFolder[] = [
   ...times(212, (i) => [`more${i}`, 0.83] as const),
 ].map(([name, kilo], i) => {
   const r = rnd(i + 5);
-  const weights = times(33, (y) => (y > 5 ? 2.2 : 0.3 + y * 0.25) * (0.6 + r()));
+  const weights = times(33, (y) => (y > 5 ? 0.35 : 0.3 + y * 0.25) * (0.6 + r()));
   const total = weights.reduce((a, b) => a + b, 0);
   return {
     id: String(name),
@@ -74,11 +81,12 @@ const old: CodeFolder[] = [
 });
 const oldYears = times(33, (i) => 2026 - i);
 
-const years = (folders: CodeFolder[], all: number[], seam: number) => (
+const years = (folders: CodeFolder[], all: number[], seam: number, andBefore = false) => (
   <YearsOfCode
     label="Lines left by folder and year"
     folders={folders}
     years={all}
+    andBefore={andBefore}
     seam={seam}
     height={140}
     labelWidth={100}
@@ -130,11 +138,16 @@ const crowded: HotFile[] = times(1600, (i) => {
   const r = rnd(i + 11);
   return {
     id: String(i),
-    name: ["controller.ts", "reconcile.ts", "scheduler.ts", "hydrate.ts"][i] ?? `f${i}.ts`,
+    name: `f${i}.ts`,
     commits: Math.round(9 * 2 ** (r() ** 3 * 5)),
     lines: Math.round(480 * 2 ** (r() ** 3 * 3.6)),
     state: r() > 0.9 ? "Gone" : r() > 0.9 ? "Quiet" : "Active",
   };
+});
+
+const top = [...crowded].sort((a, b) => b.commits * b.lines - a.commits * a.lines);
+["controller.ts", "reconcile.ts", "scheduler.ts", "hydrate.ts"].forEach((name, i) => {
+  top[i]!.name = name;
 });
 
 const two: HotFile[] = [
@@ -148,7 +161,7 @@ const member = (id: Member): Life => ({
   weeks: WEEKS_BY_PERSON[id],
   you: id === "maya",
   state: presenceOf(id),
-  last: presenceOf(id) === "Active" ? undefined : `Last ${iso(LIFE[id][1])}`,
+  last: presenceOf(id) === "Active" ? undefined : `Last ${dated(LIFE[id][1])}`,
 });
 const members = (Object.keys(LIFE) as Member[]).map(member);
 
@@ -164,7 +177,9 @@ const giant: Life = {
   weeks: WEEKS_BY_PERSON.jordan.map((v, i) => (i > 340 && i < 345 ? v + 60 : v)),
 };
 
-const lives = (people: Life[], max = lifeScale(people)) => (
+const scale = lifeScale(members);
+
+const lives = (people: Life[], max = scale) => (
   <LifeLines
     label="Commits of each person over time"
     start={historyStart}
@@ -217,9 +232,9 @@ const gallery: Gallery = {
       node: (
         <Frame>
           <Cell name="A repository from this year">{years(young, [2026], 2026)}</Cell>
-          <Cell name="Normal">{years(five, YEARS, 2022)}</Cell>
-          <Cell name="Thirty years">{years(old, oldYears, 2020)}</Cell>
-          <Cell name="Nothing">{years([], YEARS, 2022)}</Cell>
+          <Cell name="Normal">{years(five, YEARS, 2023, true)}</Cell>
+          <Cell name="Thirty years">{years(old, oldYears, 2021)}</Cell>
+          <Cell name="Nothing">{years([], YEARS, 2023)}</Cell>
         </Frame>
       ),
     },
@@ -229,14 +244,14 @@ const gallery: Gallery = {
       node: (
         <Frame>
           <Cell name="By folder" width={326}>
-            <AgeRows folders={five} years={YEARS} seam={2022} />
+            <AgeRows folders={five} years={YEARS} seam={2023} />
           </Cell>
         </Frame>
       ),
     },
     {
       name: "The core",
-      width: 904,
+      width: 944,
       node: (
         <Frame>
           <Cell name="40 lines" width={260}>
@@ -291,11 +306,11 @@ const gallery: Gallery = {
       width: 1344,
       node: (
         <Frame>
-          <Cell name="One commit">{lives([one], 40)}</Cell>
+          <Cell name="One commit">{lives([one])}</Cell>
           <Cell name="A little, then gone">{lives([member("leo")])}</Cell>
           <Cell name="Normal">{lives([member("jordan")])}</Cell>
           <Cell name="You">{lives([member("maya")])}</Cell>
-          <Cell name="One giant month">{lives([giant])}</Cell>
+          <Cell name="One giant month">{lives([giant], lifeScale([giant]))}</Cell>
           <Cell name="Far too much">
             <ActiveBand label="People active each month" active={active} width={400} />
           </Cell>
@@ -426,6 +441,59 @@ const gallery: Gallery = {
           </Cell>
           <Cell name="Nothing">
             <Languages label="Commits by language over the years" languages={[]} years={[]} still />
+          </Cell>
+        </Frame>
+      ),
+    },
+    {
+      name: "Code, phone",
+      width: 390,
+      node: (
+        <Frame>
+          <Cell name="The core" width={326}>
+            <Core
+              label="Lines of the file by the year they were written"
+              runs={runs(1840, 3)}
+              parts={parts(1840, ["imports", "readLoaders", "helpers"])}
+              now={2026}
+              view={[140, 360]}
+              onView={() => {}}
+              width={164}
+              still
+            />
+          </Cell>
+          <Cell name="Hotspots" width={326}>
+            <Hotspots label="Files by commits and lines" files={hot} width={326} still />
+          </Cell>
+          <Cell name="The years they came" width={326}>
+            <Arrivals
+              label="People by the year of their first commit"
+              start="2011-01-01"
+              years={came(16, 2011, 70)}
+              table={false}
+              height={160}
+              width={326}
+              still
+            />
+          </Cell>
+          <Cell name="What still runs" width={326}>
+            <WhatStillRuns
+              label="Lines written and left by year"
+              years={written}
+              widest={40}
+              gap={4}
+              width={326}
+              still
+            />
+          </Cell>
+          <Cell name="Languages" width={326}>
+            <Languages
+              label="Commits by language over the years"
+              languages={languages}
+              years={LANGUAGES.years}
+              width={326}
+              still
+            />
           </Cell>
         </Frame>
       ),

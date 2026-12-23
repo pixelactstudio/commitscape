@@ -25,6 +25,8 @@ export const WEEKDAYS = [
   "Sunday",
 ] as const;
 
+export const written = (n: number): string => (Number.isInteger(n) ? num(n) : String(n));
+
 export const num = (n: number): string =>
   Math.round(n)
     .toString()
@@ -79,11 +81,13 @@ export function dateMarks(
   to: number,
   width: number,
   gap = 36,
+  least = 1,
 ): Mark[] {
   const span = to - from;
   if (span <= 0 || width <= 0) return [];
   const perMonth = (width / span) * 30.44;
-  const every = [1, 3, 6, 12, 24, 36, 60, 96, 120].find((k) => k * perMonth >= gap) ?? 120;
+  const every =
+    [1, 3, 6, 12, 24, 36, 60, 96, 120].find((k) => k >= least && k * perMonth >= gap) ?? 120;
   const first = dayOf(start, from);
   let year = first.getUTCFullYear();
   let month = first.getUTCMonth() + (first.getUTCDate() > 1 ? 1 : 0);
@@ -120,3 +124,15 @@ export function fit(name: string, width: number, perChar = CHAR): string {
 }
 
 export const textWidth = (text: string, perChar = CHAR): number => text.length * perChar;
+
+/** Which labels can be written without touching: both ends of the scale first, then from the left. */
+export function spaced(boxes: readonly (readonly [number, number])[], gap = 6): boolean[] {
+  const kept = boxes.map(() => false);
+  const order = [...boxes.keys()];
+  if (order.length > 1) order.splice(1, 0, order.pop()!);
+  for (const i of order) {
+    const [left, right] = boxes[i]!;
+    kept[i] = boxes.every(([a, b], j) => !kept[j] || right + gap <= a || left >= b + gap);
+  }
+  return kept;
+}

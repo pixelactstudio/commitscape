@@ -12,15 +12,31 @@ import {
   type Waiting,
 } from "./index";
 
-const waiting = (n: number): Waiting[] => {
-  const r = rnd(n);
-  return times(n, (i) => ({
-    id: String(i),
-    hours: r() < 0.55 ? 0.5 * 2 ** (r() * 8) : 2200 * 2 ** (r() * 2.4),
-    mine: i % 9 === 0,
-    name: `#${2800 + i}`,
-  }));
+const between = (r: () => number, a: number, b: number) =>
+  Math.exp(Math.log(a) + (Math.log(b) - Math.log(a)) * r());
+
+const waiting = (groups: [count: number, from: number, to: number, mine: boolean][]) => {
+  const r = rnd(77);
+  return groups
+    .flatMap(([count, from, to, mine]) =>
+      times(count, () => ({ hours: between(r, from, to), mine })),
+    )
+    .map((w, i): Waiting => ({ id: String(i), name: `#${2800 + i}`, ...w }));
 };
+
+const few = waiting([
+  [1, 1, 1, true],
+  [1, 3, 3, true],
+  [1, 5, 5, true],
+  [1, 48, 48, true],
+  [25, 1, 216, false],
+  [18, 2160, 8200, false],
+]);
+const many = waiting([
+  [38, 1, 140, true],
+  [709, 2, 2100, false],
+  [537, 2160, 52_000, false],
+]);
 
 const waits = (items: Waiting[], height = 48, max?: number) => (
   <Waits
@@ -76,7 +92,7 @@ const apart = (names: string[], width: number) => (
   />
 );
 
-const names = ["northwind/atlas", "fenwick/fenwick", "kestrel/kestrel", "tern/tern"];
+const names = ["atlas", "fenwick", "kestrel", "tern"];
 
 const gallery: Gallery = {
   title: "Drawings of work",
@@ -87,9 +103,9 @@ const gallery: Gallery = {
       node: (
         <Frame>
           <Cell name="Nothing">{waits([])}</Cell>
-          <Cell name="One">{waits([{ id: "one", hours: 5, mine: true }])}</Cell>
-          <Cell name="47">{waits(waiting(47))}</Cell>
-          <Cell name="1,284">{waits(waiting(1284), 64, 56_000)}</Cell>
+          <Cell name="One">{waits([{ id: "one", hours: 5, mine: true }], 48, 10_500)}</Cell>
+          <Cell name="47">{waits(few, 48, 10_500)}</Cell>
+          <Cell name="1,284">{waits(many, 64, 56_000)}</Cell>
         </Frame>
       ),
     },
@@ -150,6 +166,38 @@ const gallery: Gallery = {
               <NotThere shape={shape} />
             </Cell>
           ))}
+        </Frame>
+      ),
+    },
+    {
+      name: "Work, phone",
+      width: 390,
+      node: (
+        <Frame>
+          <Cell name="How long things wait" width={326}>
+            <Waits
+              label="Open pull requests by how long they have waited"
+              items={few}
+              max={10_500}
+              width={326}
+              still
+            />
+          </Cell>
+          <Cell name="How long steps take" width={326}>
+            <Steps
+              label="How long each step of a pull request takes"
+              steps={steps(909)}
+              labelWidth={120}
+              width={326}
+              still
+            />
+          </Cell>
+          <Cell name="One mark each" width={326}>
+            <OneMarkEach count={1000} size={200} label="1,000 reviews" />
+          </Cell>
+          <Cell name="Not there yet" width={326}>
+            <NotThere shape="hills" width={326} />
+          </Cell>
         </Frame>
       ),
     },

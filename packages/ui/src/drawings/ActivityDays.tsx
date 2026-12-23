@@ -1,6 +1,6 @@
 import { useId, useMemo } from "react";
 import { layoutActivity } from "./activityLayout";
-import { count, dateMarks, dayName, dayOf, short, textWidth } from "./format";
+import { count, dateMarks, dayName, dayOf, textWidth } from "./format";
 import { useArrival, usePointer, useTween, useWidth } from "./hooks";
 import { clamp, f1, paint } from "./math";
 import { DataTable, Label, Ramp, Surface, type TipSpec } from "./surface";
@@ -58,15 +58,11 @@ export function ActivityDays({
   const from = clamp(fromProp ?? 0, 0, Math.max(0, added.length - 1));
   const to = clamp(toProp ?? added.length, from, added.length);
   const [tFrom = from, tTo = to] = useTween([from, to], box);
+  const shownFrom = Math.round(tFrom);
+  const shownTo = Math.round(tTo);
   const layout = useMemo(
-    () =>
-      layoutActivity(added, removed, {
-        width,
-        up,
-        from: Math.round(tFrom),
-        to: Math.round(tTo),
-      }),
-    [added, removed, width, up, Math.round(tFrom), Math.round(tTo)],
+    () => layoutActivity(added, removed, { width, up, from: shownFrom, to: shownTo }),
+    [added, removed, width, up, shownFrom, shownTo],
   );
   const pointer = usePointer<number>({
     active,
@@ -112,8 +108,7 @@ export function ActivityDays({
       ],
     };
 
-  const shownFrom = Math.round(tFrom);
-  const marks = dateMarks(start, shownFrom, Math.round(tTo), plot, 30);
+  const marks = dateMarks(start, shownFrom, shownTo, plot, 30);
   const visible = <T extends { day: number }>(items: T[] | undefined) =>
     (items ?? []).filter((r) => r.day >= from && r.day < to);
   const cutLeft = cut ? cut.x + 22 + textWidth(note?.title ?? "", 7) > width : false;
@@ -223,7 +218,7 @@ export function ActivityDays({
         ...(removed ? layout.grid.filter((v) => v * scale <= down) : []).map((v) => -v),
       ].map((v) => (
         <Label key={v} x={0} y={Math.round(top + zero - v * scale - 8)} tone="text-tertiary">
-          {short(Math.abs(v))}
+          {Math.abs(v) >= 1000 ? `${Math.abs(v) / 1000}k` : Math.abs(v)}
         </Label>
       ))}
       {marks
