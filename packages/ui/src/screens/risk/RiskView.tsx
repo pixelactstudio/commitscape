@@ -143,9 +143,10 @@ function Lead({
               <>
                 {then && <span>{then} </span>}
                 <span className="max-sm:hidden">
-                  {data && data.lines > 0
-                    ? `A column is a file and stands as long as its main owner is Active. What lies flat has nobody.${next ? ` ${next}` : ""}`
-                    : "Nobody has to be taken away from code that is not there."}
+                  {data &&
+                    (data.lines > 0
+                      ? `A column is a file and stands as long as its main owner is Active. What lies flat has nobody.${next ? ` ${next}` : ""}`
+                      : "Nobody has to be taken away from code that is not there.")}
                 </span>
               </>
             )}
