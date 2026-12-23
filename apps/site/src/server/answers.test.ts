@@ -131,6 +131,34 @@ describe("a Report's answers as plain JSON", () => {
     expect(engine.asked).toHaveLength(1);
   });
 
+  test("of the age of the lines are the engine's by file until the Builder has counted them line by line, and never kept for good", async () => {
+    const ages = (by: "files" | "lines", total: number) => ({
+      by,
+      at: 1,
+      place: "",
+      years: [1970],
+      total,
+      before_year: 0,
+      lines: [total],
+      folders: [],
+      more: null,
+    });
+    const { deps } = await stored((asked) =>
+      asked.body.path === "/api/ages" ? ages("files", 5) : answering(asked),
+    );
+    const asked = key("/api/ages", {});
+    const first = await reportAnswer(deps, viewer(), "acme", "rocket", asked, 500);
+    expect(first.cacheControl).toBe("public, max-age=60");
+    expect(await brotliJson(first)).toEqual(ages("files", 5));
+    await deps.db.insert(schema.repoAges).values({
+      repoId: "acme/rocket",
+      head: "b".repeat(40),
+      ages: ages("lines", 7),
+      countedAt: now(),
+    });
+    expect(await reportEntry(deps, viewer(), "acme", "rocket", asked)).toEqual(ages("lines", 7));
+  });
+
   test("of a pack published again at the same head under the same Report are the new pack's, with a new ETag", async () => {
     const lines = (pack: string) => (pack.includes("-b4-") ? 25 : 10);
     const { deps } = await stored((asked) =>

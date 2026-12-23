@@ -1,8 +1,8 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use commitscape_core::{AuthorId, ChangeKind, CommitFlags, FileClass, FileId, Index, Oid};
+use commitscape_core::{AuthorId, ChangeKind, CommitFlags, FileClass, FileId, Index, Month, Oid};
 
 use crate::blame::{blame_in_threads, spans_at, BlameFile, Gone, Walked, BATCH_BYTES};
 use crate::cache::{repo_dir, BlameStore, CacheOptions, Known, Moved};
@@ -33,6 +33,13 @@ pub enum Survived {
     OverBudget {
         files: u32,
     },
+}
+
+/// One person's Surviving Lines, and the same lines by the year they were written.
+pub struct Everyones {
+    pub person: AuthorId,
+    pub survived: Survived,
+    pub years: Vec<(i64, u64)>,
 }
 
 enum Named {
@@ -396,12 +403,12 @@ impl<'i> Survival<'i> {
             .map_err(OwnError::Kept)
     }
 
-    /// Every person's Surviving Lines from the head's Ownership, as `person` counts them one by one: their lines in the head files they or the files they changed flowed into, with how many such files and when their oldest surviving line was written. None when the Ownership is not complete, or not of this head; the moves found on the way are kept in it.
+    /// Every person's Surviving Lines from the head's Ownership, as `person` counts them one by one: their lines in the head files they or the files they changed flowed into, with how many such files when their oldest surviving line was written and how many were written in each year. None when the Ownership is not complete, or not of this head; the moves found on the way are kept in it.
     pub fn everyone<S: BlameSource>(
         &mut self,
         source: &S,
         ownership: &mut Ownership,
-    ) -> Result<Option<Vec<(AuthorId, Survived)>>, S::Error> {
+    ) -> Result<Option<Vec<Everyones>>, S::Error> {
         if !ownership.complete || ownership.head != Some(self.head) {
             return Ok(None);
         }
@@ -415,24 +422,29 @@ impl<'i> Survival<'i> {
             .iter()
             .filter_map(|h| Some((index.paths.path_name(h.path)?, h.file)))
             .collect();
-        let mut owned: HashMap<AuthorId, Vec<(FileId, u64, i64)>> = HashMap::new();
+        let mut owned: HashMap<AuthorId, Vec<(FileId, i64, u64, i64)>> = HashMap::new();
         for f in &head_files {
             let Some(&file) = file_of_path.get(f.path.as_slice()) else {
                 continue;
             };
-            let mut by: HashMap<AuthorId, (u64, i64)> = HashMap::new();
+            let mut by: HashMap<(AuthorId, i64), (u64, i64)> = HashMap::new();
             for (commit, n) in ownership.counts(&f.path) {
                 if n == 0 {
                     continue;
                 }
                 if let Some((author, time)) = self.author(&commit) {
-                    let e = by.entry(author).or_insert((0, i64::MAX));
+                    let e = by
+                        .entry((author, Month::of(time).year()))
+                        .or_insert((0, i64::MAX));
                     e.0 += u64::from(n);
                     e.1 = e.1.min(time);
                 }
             }
-            for (author, (n, oldest)) in by {
-                owned.entry(author).or_default().push((file, n, oldest));
+            for ((author, year), (n, oldest)) in by {
+                owned
+                    .entry(author)
+                    .or_default()
+                    .push((file, year, n, oldest));
             }
         }
         let mut by_author: Vec<(AuthorId, u32)> = index
@@ -463,24 +475,44 @@ impl<'i> Survival<'i> {
                 continue;
             };
             let files = seen.iter().filter(|f| head_ids.contains(f)).count() as u32;
-            let theirs: Vec<(u64, i64)> = owned
-                .get(&person)
-                .into_iter()
-                .flatten()
-                .filter(|(file, _, _)| seen.contains(file))
-                .map(|&(_, n, t)| (n, t))
-                .collect();
-            out.push((
+            let mut years: BTreeMap<i64, u64> = BTreeMap::new();
+            let mut oldest: Option<i64> = None;
+            for &(file, year, n, first) in owned.get(&person).into_iter().flatten() {
+                if seen.contains(&file) {
+                    *years.entry(year).or_default() += n;
+                    oldest = Some(oldest.map_or(first, |o| o.min(first)));
+                }
+            }
+            out.push(Everyones {
                 person,
-                Survived::Counted {
-                    lines: theirs.iter().map(|t| t.0).sum(),
+                survived: Survived::Counted {
+                    lines: years.values().sum(),
                     files,
-                    oldest: theirs.iter().map(|t| t.1).min(),
+                    oldest,
                 },
-            ));
+                years: years.into_iter().collect(),
+            });
         }
         ownership.moves = std::mem::take(&mut self.known.moves);
         Ok(Some(out))
+    }
+
+    /// Hands every run of lines the head's Ownership holds to `seen`: the file, when the commit that last wrote them was made, and how many. False, with nothing handed over, when the Ownership is not complete or not of this head.
+    pub fn written(&self, ownership: &Ownership, seen: &mut dyn FnMut(FileId, i64, u32)) -> bool {
+        if !ownership.complete || ownership.head != Some(self.head) {
+            return false;
+        }
+        for h in &self.index.head {
+            let Some(path) = self.index.paths.path_name(h.path) else {
+                continue;
+            };
+            for (commit, lines) in ownership.counts(path) {
+                if let Some(c) = self.commit_at.get(self.index, &commit) {
+                    seen(h.file, c.time, lines);
+                }
+            }
+        }
+        true
     }
 
     fn closure<S: BlameSource>(
@@ -958,11 +990,20 @@ mod tests {
         let everyone = survival.everyone(repo, &mut ownership).unwrap().unwrap();
         let mut oracle = Survival::new(&index, &ignored, max, &CacheOptions::default()).unwrap();
         assert!(!everyone.is_empty());
-        for (person, found) in everyone {
+        for e in everyone {
             assert_eq!(
-                oracle.person(repo, person, MINUTE).unwrap(),
-                found,
-                "{person:?}"
+                oracle.person(repo, e.person, MINUTE).unwrap(),
+                e.survived,
+                "{:?}",
+                e.person
+            );
+            let Survived::Counted { lines, oldest, .. } = e.survived else {
+                continue;
+            };
+            assert_eq!(e.years.iter().map(|y| y.1).sum::<u64>(), lines);
+            assert_eq!(
+                e.years.first().map(|y| y.0),
+                oldest.map(|t| Month::of(t).year())
             );
         }
         kept

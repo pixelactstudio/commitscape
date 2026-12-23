@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
+import type { Ages } from "@commitscape/data";
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import {
   installationToken,
@@ -18,7 +19,7 @@ import { fetchBlobs, historyBlobs } from "./lean";
 import type { JobContext } from "./job";
 import { NAME, type Ran } from "./run";
 
-const { repositories, surviving } = schema;
+const { repoAges, repositories, surviving } = schema;
 
 export const SURVIVING_BUDGET_MAX = 4 * 3600;
 
@@ -38,21 +39,32 @@ type Counted = {
   files: number;
   seconds: number;
   oldest?: number | null;
+  years?: [year: number, lines: number][] | null;
 };
 
-/** Parses what `commitscape surviving --everyone` printed: the head, whether its ownership is whole, and then every person's count. */
+/** Parses what `commitscape surviving --everyone` printed: the head, whether its ownership is whole, and then every person's count and the code lines by the year they were written. */
 export function survivingOf(
   stdout: string,
-): { head: string; complete: boolean; people: Counted[] } | null {
+): { head: string; complete: boolean; people: Counted[]; ages: Ages | null } | null {
   try {
-    const answer = JSON.parse(stdout) as { head?: unknown; complete?: unknown; people?: unknown };
+    const answer = JSON.parse(stdout) as {
+      head?: unknown;
+      complete?: unknown;
+      people?: unknown;
+      ages?: Ages | null;
+    };
     if (
       typeof answer.head !== "string" ||
       typeof answer.complete !== "boolean" ||
       !Array.isArray(answer.people)
     )
       return null;
-    return { head: answer.head, complete: answer.complete, people: answer.people as Counted[] };
+    return {
+      head: answer.head,
+      complete: answer.complete,
+      people: answer.people as Counted[],
+      ages: answer.ages ?? null,
+    };
   } catch {
     return null;
   }
@@ -292,6 +304,7 @@ export async function runSurvival(
       seconds: p.seconds,
       head: answer.head,
       oldest: p.oldest ?? null,
+      years: p.years ?? null,
       askedAt: at,
       countedAt: at,
     }));
@@ -308,9 +321,17 @@ export async function runSurvival(
           seconds: sql`excluded.seconds`,
           head: sql`excluded.head`,
           oldest: sql`excluded.oldest`,
+          years: sql`excluded.years`,
           countedAt: sql`excluded.counted_at`,
         },
       });
+  }
+  if (answer.ages) {
+    const kept = { head: answer.head, ages: answer.ages, countedAt: at };
+    await db
+      .insert(repoAges)
+      .values({ repoId: job.repoId, ...kept })
+      .onConflictDoUpdate({ target: repoAges.repoId, set: kept });
   }
   const counted = new Set(answer.people.map((p) => p.id));
   await mark(
