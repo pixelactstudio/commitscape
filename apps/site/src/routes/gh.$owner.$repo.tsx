@@ -1,10 +1,11 @@
 import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate, useRouteContext } from "@tanstack/react-router";
-import { Button as SheetButton, GitHubMark } from "@commitscape/ui/sheet";
 import {
   Button,
   Frame as FrameShell,
+  GitHubMark,
+  IconButton,
   Notice,
   PageBar,
   useNotify,
@@ -49,6 +50,7 @@ import {
   type BuildState,
   type WorkspaceSlots,
 } from "@commitscape/ui";
+import { withinDayAgo } from "@commitscape/ui/format";
 import { startBuild } from "#/functions/repos";
 import {
   buildProgressQuery,
@@ -385,12 +387,12 @@ const github = (owner: string, repo: string) => `https://github.com/${owner}/${r
 
 function GitHubButton({ owner, repo }: { owner: string; repo: string }) {
   return (
-    <SheetButton
-      variant="ghost"
+    <IconButton
       icon={GitHubMark}
       label="Open on GitHub"
       href={github(owner, repo)}
-      external
+      target="_blank"
+      rel="noopener noreferrer"
     />
   );
 }
@@ -440,10 +442,11 @@ function buildOf(
 
 function ago(at: number): string {
   const s = Math.max(0, Math.floor(Date.now() / 1000) - at);
-  const words = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"} ago`;
-  if (s < 3600) return words(Math.max(1, Math.round(s / 60)), "minute");
-  if (s < 86_400) return words(Math.round(s / 3600), "hour");
-  if (s < 30 * 86_400) return words(Math.round(s / 86_400), "day");
+  if (s < 86_400) return withinDayAgo(s);
+  if (s < 30 * 86_400) {
+    const days = Math.round(s / 86_400);
+    return `${days} day${days === 1 ? "" : "s"} ago`;
+  }
   return `on ${date(at)}`;
 }
 
@@ -578,7 +581,7 @@ function FirstBuild({ progress }: { progress: BuildProgress | null | undefined }
 function ReadAgain({ progress, at }: { progress: BuildProgress | null | undefined; at: number }) {
   const [shown, setShown] = useState(false);
   return (
-    <div className="-mx-4 sm:-mx-sheet-pad">
+    <div className="-mx-4 sm:-mx-9">
       <Notice
         kind="reading"
         action={{
@@ -701,7 +704,6 @@ function Report({
           slots={slots}
           logins={logins}
           notice={notice}
-          counting={counting}
           reportHref={useReportedHref}
           extras={{ digest: <DigestHooks owner={owner} repo={repo} /> }}
           {...(git ? { git } : {})}

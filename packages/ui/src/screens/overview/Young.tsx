@@ -3,7 +3,7 @@ import type { CommitRow, FileTable, Outline, PersonRef } from "@commitscape/data
 import { cx, PaneHeader, Pressable, ringInside } from "../../ds";
 import { CommitPeaks, peakRange } from "../../drawings";
 import { useGitOptional } from "../../git/source";
-import { useTo } from "../../kit/link";
+import { useTo } from "../../entityLink";
 import * as to from "../../to";
 import { About, LookAtFirst } from "./Aside";
 import type { Later } from "./Drawing";

@@ -25,7 +25,6 @@ import { loginOf } from "#/server/logins";
 import { feedQueryOf } from "#/server/api-tokens";
 import { mine } from "#/server/me";
 import { MONDAY_FEED, mondayOf } from "#/server/monday";
-import { choosePrivate, privateReposOf } from "#/server/private-work";
 import { deps, profileDeps, viewerOf } from "#/server/viewer";
 
 async function signedIn() {
@@ -110,21 +109,6 @@ export const setPinned = createServerFn({ method: "POST" })
       throw new SiteError(404, "There is no repository by that name you can open.");
     await pinRepository(db(), who.userId, found.id, data.pinned);
     return { id: found.id, pinned: data.pinned };
-  });
-
-/** Chooses what one of the signed-in person's private repositories shows on their public Profile. */
-export const setPrivateWork = createServerFn({ method: "POST" })
-  .validator(
-    z.object({ repo: z.string().min(3).max(140), show: z.enum(["hidden", "counts", "named"]) }),
-  )
-  .handler(async ({ data }) => {
-    const who = await changing();
-    if (!who.login) throw new SiteError(400, "GitHub has not told us your username yet.");
-    const own = await privateReposOf(db(), who.login);
-    if (!own.some((r) => r.repo.toLowerCase() === data.repo.toLowerCase()))
-      throw new SiteError(404, "That is not one of your private repositories.");
-    await choosePrivate(db(), who.login, data.repo, data.show);
-    return privateReposOf(db(), who.login);
   });
 
 /** What waits on the signed-in person in the repositories Home follows, most pressing first and without what they marked done: review requests and their own pull requests from GitHub, vulnerable dependencies where they are a Maintainer, and Hotspots they work in whose main owner is Gone. */

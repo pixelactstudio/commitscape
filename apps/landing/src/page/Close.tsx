@@ -1,6 +1,6 @@
 import { PRODUCT } from "@commitscape/data";
 import { TOTAL } from "@commitscape/ui/atlas";
-import { Logo } from "@commitscape/ui/components/Logo";
+import { Logo } from "@commitscape/ui/ds/Logo";
 import { HillEdge } from "@commitscape/ui/drawings";
 import { app, DOCS, LICENCE, SOURCE } from "../env";
 import { Field } from "./Top";

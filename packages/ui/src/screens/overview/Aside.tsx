@@ -2,7 +2,7 @@ import { AlertTriangle, GitPullRequest, RefreshCw01, Users01 } from "@untitledui
 import type { Outline } from "@commitscape/data";
 import { Button, Fact, Finding } from "../../ds";
 import { useGitOptional } from "../../git/source";
-import { useTo } from "../../kit/link";
+import { useTo } from "../../entityLink";
 import { GIT_SCREENS, type Screen } from "../../route";
 import * as to from "../../to";
 import { NOT_COUNTED } from "./Drawing";

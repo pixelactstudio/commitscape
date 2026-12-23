@@ -121,7 +121,9 @@ export async function commitPatch(
   const stats = (body.stats ?? {}) as Gh;
   const files = body.files as Gh[];
   return {
-    message: text((body.commit as Gh).message).replace(/\s*<[^<>\s]+@[^<>\s]+>/g, ""),
+    message: text((body.commit as Gh).message).replace(/ ?<([^<>\s]*)>/g, (all, held: string) =>
+      held.includes("@") ? "" : all,
+    ),
     files: files.map((f) => ({
       path: text(f.filename),
       old: text(f.previous_filename) || null,

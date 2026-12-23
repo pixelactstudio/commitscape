@@ -2,12 +2,12 @@ import type { ReactNode } from "react";
 import type { Org } from "@commitscape/data";
 import { orgOfBundle, OrgView } from "@commitscape/ui";
 import { DeadEnd } from "@commitscape/ui/arriving";
-import { useToast } from "#/lib/toast";
+import { useNotify } from "@commitscape/ui/ds";
 import { SharedFrame } from "./SharedFrame";
 
 /** A Shared org bundle: an organisation's repositories as the machine that made it read them, and whether somebody looks after each. */
 export function SharedOrg({ org, actions }: { org: Org | null; actions?: ReactNode }) {
-  const toast = useToast();
+  const notify = useNotify();
   if (!org)
     return (
       <DeadEnd
@@ -23,8 +23,8 @@ export function SharedOrg({ org, actions }: { org: Org | null; actions?: ReactNo
         linked={false}
         onCopy={(text) =>
           void navigator.clipboard?.writeText(text).then(
-            () => toast("Question copied"),
-            () => toast("Could not copy", "error"),
+            () => notify({ text: "Question copied" }),
+            () => notify({ kind: "failed", text: "Could not copy" }),
           )
         }
       />

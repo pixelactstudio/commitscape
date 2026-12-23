@@ -6,7 +6,6 @@
 [data-frame] {
   --frame-inset: max(var(--gutter), calc((100% - var(--frame)) / 2 + var(--gutter)));
   --chrome-top: 3.3125rem;
-  --main-height: calc(100dvh - var(--chrome-top));
 }
 [data-frame="page"] {
   --frame: var(--page);
@@ -14,14 +13,7 @@
 [data-frame="workspace"] {
   --frame: 100%;
   --gutter: 1rem;
-  --main-height: calc(100dvh - var(--chrome-top) - 1.125rem);
 }
-@media (width < 40rem) {
-  [data-frame="workspace"] {
-    --main-height: calc(100dvh - var(--chrome-top) - 4.75rem);
-  }
-}
-
 html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -59,15 +51,13 @@ code,
 kbd,
 samp,
 pre,
-.path,
 .font-mono {
   font-family: var(--font-family-code);
   font-feature-settings: normal;
   font-variant-ligatures: none;
 }
 @layer reset {
-  code,
-  .path {
+  code {
     font-size: max(0.9em, 12px);
   }
 }
@@ -107,47 +97,9 @@ progress {
   white-space: nowrap;
   border: 0;
 }
-.note {
-  color: var(--color-text-secondary);
-}
-.small {
-  font-size: var(--type-sm);
-  line-height: var(--type-sm-leading);
-}
-.added {
-  color: var(--added);
-}
-.removed {
-  color: var(--removed);
-}
-
 .no-transitions,
 .no-transitions *,
 .no-transitions *::before,
 .no-transitions *::after {
   transition: none !important;
-}
-
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(0.75rem);
-    filter: blur(4px);
-  }
-}
-@keyframes fade {
-  from {
-    opacity: 0;
-  }
-}
-.rise {
-  animation: rise var(--duration-base) var(--ease-out) backwards;
-}
-.fade {
-  animation: fade var(--duration-base) var(--ease-out) backwards;
-}
-@media (prefers-reduced-motion: reduce) {
-  .rise {
-    animation-name: fade;
-  }
 }
