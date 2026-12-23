@@ -106,8 +106,7 @@ export function hillsTitle(hills: Hills, span: Span, anchor: number): string {
     return `${passed.folder} passed ${passed.other} in ${monthName(passed.month, anchor)}`;
   if (busiest && busiest.commits > 0) {
     const [first = "", second] = busiest.folders;
-    if (second)
-      return `${first} and ${second} took ${percent(busiest.share)} of the commits`;
+    if (second) return `${first} and ${second} took ${percent(busiest.share)} of the commits`;
     return busiest.share >= 0.995
       ? `Every commit changed ${first}`
       : `${first} took ${percent(busiest.share)} of the commits`;
