@@ -84,7 +84,6 @@ export function PhoneBar({
         type="button"
         ref={openRef}
         aria-expanded={open}
-        aria-label={`${place}, ${page}. All pages`}
         data-preview={preview}
         onClick={onOpen}
         className={cx(
@@ -95,8 +94,9 @@ export function PhoneBar({
       >
         {lead}
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate type-body-14 text-secondary">{place}</span>
+          <span className="truncate type-body-14 text-secondary">{place}</span>{" "}
           <span className="truncate type-body-16-medium text-primary">{page}</span>
+          <span className="sr-only">. All pages</span>
         </span>
         <Arrow size={20} className="shrink-0 text-secondary" aria-hidden />
       </button>
