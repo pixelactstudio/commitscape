@@ -90,8 +90,20 @@ const FULL: SettingsScreenProps = {
     install: "https://github.com/apps/commitscape/installations/new",
     tokenLost: false,
     accounts: [
-      { account: "northwind", own: false, repositories: 18, private: 2, manage: "https://github.com" },
-      { account: "quarry-labs", own: false, repositories: 4, private: 1, manage: "https://github.com" },
+      {
+        account: "northwind",
+        own: false,
+        repositories: 18,
+        private: 2,
+        manage: "https://github.com",
+      },
+      {
+        account: "quarry-labs",
+        own: false,
+        repositories: 4,
+        private: 1,
+        manage: "https://github.com",
+      },
       { account: "mayachen", own: true, repositories: 5, private: 0, manage: "https://github.com" },
     ],
   },

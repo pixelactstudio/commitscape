@@ -202,9 +202,7 @@ function Me() {
       <Page>
         <PageFailed
           words="Your settings could not be loaded. Your account is not touched."
-          onRetry={() =>
-            void Promise.all([me.refetch(), settings.refetch(), choices.refetch()])
-          }
+          onRetry={() => void Promise.all([me.refetch(), settings.refetch(), choices.refetch()])}
         />
         <div className="px-6 pb-8">
           <Button onClick={() => signOut.mutate()} loading={signOut.isPending}>
@@ -247,18 +245,14 @@ function Me() {
       Nobody else sees your page: you stay out altogether.
     </p>
   ) : theirs.isError ? (
-    <p className="type-body-14 text-secondary">
-      What others see could not be read just now.
-    </p>
+    <p className="type-body-14 text-secondary">What others see could not be read just now.</p>
   ) : (
     <AsOthersSee
       name={name}
       login={login ?? ""}
       theirs={theirs.data ?? null}
       yours={yours.data ?? null}
-      between={
-        theirs.data && yours.data ? betweenWords(theirs.data, yours.data, show) : null
-      }
+      between={theirs.data && yours.data ? betweenWords(theirs.data, yours.data, show) : null}
     />
   );
   return (

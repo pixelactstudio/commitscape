@@ -246,8 +246,7 @@ const SHOWS: { value: PrivateShow; title: string; reason: string }[] = [
   {
     value: "named",
     title: "Name it",
-    reason:
-      "Repositories by name, never a title, and only for people who could open them anyway.",
+    reason: "Repositories by name, never a title, and only for people who could open them anyway.",
   },
 ];
 
