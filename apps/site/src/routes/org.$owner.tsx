@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Printer } from "@untitledui/icons";
 import { PRODUCT } from "@commitscape/data";
 import { OrgLoading, OrgView, orgOfProjects, type OrgProject } from "@commitscape/ui";
-import { Button, PageFailed } from "@commitscape/ui/ds";
+import { Button, PageFailed, useNotify } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
 import { ShareCopy } from "#/components/ShareCopy";
 import { YouSpace } from "#/components/YouSpace";
@@ -11,7 +11,6 @@ import { readAllOrg } from "#/functions/org";
 import { startBuild } from "#/functions/repos";
 import { signIn } from "#/lib/auth-client";
 import { projectsQuery, projectUseQuery } from "#/lib/queries";
-import { useToast } from "#/lib/toast";
 import { youSearch } from "#/lib/you-span";
 
 const POLL = 120_000;
@@ -41,11 +40,11 @@ export const Route = createFileRoute("/org/$owner")({
 
 function OrgPage() {
   const { owner } = Route.useParams();
-  const toast = useToast();
+  const notify = useNotify();
   const copy = (text: string) =>
     void navigator.clipboard?.writeText(text).then(
-      () => toast("Question copied"),
-      () => toast("Could not copy", "error"),
+      () => notify({ text: "Question copied" }),
+      () => notify({ kind: "failed", text: "Could not copy" }),
     );
   return (
     <YouSpace
@@ -112,16 +111,13 @@ function Body({ owner, onCopy }: { owner: string; onCopy: (text: string) => void
   const { data: use } = useQuery(projectUseQuery(owner));
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const toast = useToast();
+  const notify = useNotify();
   const refresh = () => void queryClient.invalidateQueries({ queryKey: query.queryKey });
   const readAll = useMutation({
     mutationFn: () => readAllOrg({ data: { owner } }),
     onSuccess: (answer) => {
       if (answer.state !== "ok")
-        return toast(
-          answer.state === "sign_in" ? answer.words : "GitHub has no such account.",
-          "error",
-        );
+        return notify({ kind: "failed", text: answer.state === "sign_in" ? answer.words : "GitHub has no such account." });
       const words = [
         answer.queued.length > 0
           ? `Reading ${answer.queued.length === 1 ? "1 project" : `${answer.queued.length} projects`}.`
@@ -132,15 +128,15 @@ function Body({ owner, onCopy }: { owner: string; onCopy: (text: string) => void
           : null,
         answer.failed.length > 0 ? `Could not ask for ${answer.failed.join(", ")}.` : null,
       ];
-      toast(words.filter(Boolean).join(" "), answer.failed.length > 0 ? "error" : "info");
+      notify({ kind: answer.failed.length > 0 ? "failed" : "done", text: words.filter(Boolean).join(" ") });
       refresh();
     },
-    onError: (e: Error) => toast(e.message || "Could not ask for them.", "error"),
+    onError: (e: Error) => notify({ kind: "failed", text: e.message || "Could not ask for them." }),
   });
   const read = useMutation({
     mutationFn: (p: OrgProject) => startBuild({ data: { owner: p.owner, repo: p.name } }),
     onSuccess: refresh,
-    onError: (e: Error) => toast(e.message || "Could not ask for that one.", "error"),
+    onError: (e: Error) => notify({ kind: "failed", text: e.message || "Could not ask for that one." }),
   });
   if (data.state === "sign_in")
     return (

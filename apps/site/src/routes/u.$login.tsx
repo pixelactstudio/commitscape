@@ -24,7 +24,7 @@ import {
   yearsOf,
   type Loaded,
 } from "@commitscape/ui/person";
-import { Button } from "@commitscape/ui/ds";
+import { Button, useNotify } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
 import { ShareCopy, useShareCopy } from "#/components/ShareCopy";
 import { YouSpace } from "#/components/YouSpace";
@@ -42,7 +42,6 @@ import {
   youWindowQuery,
 } from "#/lib/queries";
 import { useRemember } from "#/lib/recent";
-import { useToast } from "#/lib/toast";
 import { youSearch, type YouSpan } from "#/lib/you-span";
 
 const DAY = 24 * 3600;
@@ -254,7 +253,7 @@ function Person({ identity, self }: { identity: Identity; self: boolean }) {
 
 /** Makes a link anybody can open to this Profile and copies it, for the phone's own share button. */
 function useCopyProfile(login: string): () => void {
-  const toast = useToast();
+  const notify = useNotify();
   const { share, error } = useShareCopy(
     { kind: "profile", login },
     {
@@ -262,14 +261,14 @@ function useCopyProfile(login: string): () => void {
         void Promise.resolve(
           navigator.clipboard?.writeText(link) ?? Promise.reject(new Error()),
         ).then(
-          () => toast("Link copied. It keeps this as it is now, and anybody with it can open it."),
-          () => toast(`Could not copy. The link is ${link}`, "error"),
+          () => notify({ text: "Link copied. It keeps this as it is now, and anybody with it can open it." }),
+          () => notify({ kind: "failed", text: `Could not copy. The link is ${link}` }),
         ),
     },
   );
   useEffect(() => {
-    if (error) toast(error, "error");
-  }, [error, toast]);
+    if (error) notify({ kind: "failed", text: error });
+  }, [error, notify]);
   return share;
 }
 

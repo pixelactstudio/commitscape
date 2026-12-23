@@ -1,12 +1,12 @@
 import { useMemo, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate, useRouteContext } from "@tanstack/react-router";
+import { Image01 } from "@untitledui/icons";
 import { FAILURE_WORDS, PRODUCT, type Lookup } from "@commitscape/data";
 import {
   App,
   dataQuery,
   date,
-  CARD_SIZE,
   paramsOf,
   queryOf,
   SourceContext,
@@ -18,7 +18,6 @@ import {
 import { Button } from "@commitscape/ui/ds";
 import { getReportHead, startBuild } from "#/functions/repos";
 import { PullConversation } from "#/components/PullConversation";
-import { ShareButton } from "#/components/ShareDialog";
 import { YouSpace } from "#/components/YouSpace";
 import { siteGit } from "#/lib/git-source";
 import {
@@ -255,7 +254,6 @@ function Workspace({
 }) {
   const search = Route.useSearch();
   const navigate = useNavigate();
-  const { origin } = Route.useLoaderData();
   const { user } = useRouteContext({ from: "__root__" });
   const { data: status } = useQuery(gitStatusQuery(owner, repo, at));
   const git = useMemo(
@@ -294,32 +292,12 @@ function Workspace({
     });
   };
   const share: ReactNode = !head.private && (
-    <ShareButton
-      origin={origin}
-      title="Share what they did here"
-      choices={[
-        {
-          id: "place",
-          title: "Their place",
-          about: "Everybody who committed in 12 months, and where they are.",
-          url: `/api/cards/u/${login}/${owner}/${repo}/place`,
-          ...CARD_SIZE,
-          link: `/u/${login}/${owner}/${repo}`,
-          share: `My part in ${owner}/${repo}.`,
-          alt: `${name} in ${owner}/${repo}`,
-        },
-        {
-          id: "people",
-          title: "Who made it",
-          about: "The people with the most commits in 12 months.",
-          url: `/api/cards/gh/${owner}/${repo}/people`,
-          ...CARD_SIZE,
-          link: `/gh/${owner}/${repo}`,
-          share: `The people who built ${owner}/${repo}.`,
-          alt: `The people who built ${owner}/${repo}`,
-        },
-      ]}
-    />
+    <Button
+      icon={Image01}
+      href={`/u/${login}/cards?${new URLSearchParams({ repo: `${owner}/${repo}`, card: "place" })}`}
+    >
+      Make a Card
+    </Button>
   );
   const slots: WorkspaceSlots = {
     label: `${lookup.owner}/${lookup.name}`,

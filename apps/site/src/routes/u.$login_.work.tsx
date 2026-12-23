@@ -23,14 +23,13 @@ import {
   Waiting,
   type Period,
 } from "@commitscape/ui/person";
-import { Button } from "@commitscape/ui/ds";
+import { Button, useNotify } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
 import { YouSpace } from "#/components/YouSpace";
 import { deleteMyCopy, shareCopy } from "#/functions/copies";
 import { signIn } from "#/lib/auth-client";
 import { useHydrated } from "#/lib/hydrated";
 import { profileLookupQuery, workMoreQuery, workQuery } from "#/lib/queries";
-import { useToast } from "#/lib/toast";
 
 type Search = {
   from: string;
@@ -414,7 +413,7 @@ function Send({
   phone?: boolean;
 }) {
   const search = Route.useSearch();
-  const toast = useToast();
+  const notify = useNotify();
   const [made, setMade] = useState<string | null>(null);
   const work = useQuery({
     ...workQuery(login, search.from, search.to, search.filter ?? null),
@@ -422,8 +421,8 @@ function Send({
   }).data;
   const put = (url: string, said: string) =>
     void Promise.resolve(navigator.clipboard?.writeText(url) ?? Promise.reject(new Error())).then(
-      () => toast(said),
-      () => toast(`Could not copy. The link is ${url}`, "error"),
+      () => notify({ text: said }),
+      () => notify({ kind: "failed", text: `Could not copy. The link is ${url}` }),
     );
   const share = useMutation({
     mutationFn: () =>
@@ -447,15 +446,15 @@ function Send({
         "Link copied. It keeps this Proof of Work as it is now.",
       );
     },
-    onError: (e) => toast(e instanceof Error ? e.message : "Could not make the link.", "error"),
+    onError: (e) => notify({ kind: "failed", text: e instanceof Error ? e.message : "Could not make the link." }),
   });
   const takeBack = useMutation({
     mutationFn: (id: string) => deleteMyCopy({ data: { id } }),
     onSuccess: () => {
       setMade(null);
-      toast("The link opens nothing now.");
+      notify({ text: "The link opens nothing now." });
     },
-    onError: (e) => toast(e instanceof Error ? e.message : "Could not take it back.", "error"),
+    onError: (e) => notify({ kind: "failed", text: e instanceof Error ? e.message : "Could not take it back." }),
   });
   const copy = () => {
     if (gated) return void signIn(here());

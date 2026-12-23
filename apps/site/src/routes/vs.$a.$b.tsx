@@ -3,13 +3,11 @@ import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-quer
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { Image01 } from "@untitledui/icons";
 import { PRODUCT, type Identity, type ProfileLookup, type VersusFull } from "@commitscape/data";
-import { CARD_SIZE } from "@commitscape/ui";
-import { nameOf, VersusView } from "@commitscape/ui/versus";
+import { VersusView } from "@commitscape/ui/versus";
 import { Waiting } from "@commitscape/ui/person";
 import { Avatar, Button } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
 import { PersonPicker, PersonSearch } from "#/components/PersonPicker";
-import { ShareButton } from "#/components/ShareDialog";
 import { ShareCopy } from "#/components/ShareCopy";
 import { YouSpace } from "#/components/YouSpace";
 import { YouWindow } from "#/components/YouWindow";
@@ -161,9 +159,7 @@ function VersusPage() {
       actions={
         <>
           <YouWindow />
-          <Section quiet fallback={null}>
-            <Actions a={left.identity.login} b={right.identity.login} />
-          </Section>
+          <Actions a={left.identity.login} b={right.identity.login} />
         </>
       }
     >
@@ -300,31 +296,11 @@ function Body({ picker }: { picker: ReactNode }) {
 }
 
 function Actions({ a, b }: { a: string; b: string }) {
-  const { origin } = Route.useLoaderData();
-  const { v } = useVersus();
   return (
     <>
-      <ShareButton
-        origin={origin}
-        title="Share this Versus"
-        trigger={(open) => (
-          <Button icon={Image01} onClick={open}>
-            Make a Card
-          </Button>
-        )}
-        choices={[
-          {
-            id: "versus",
-            title: "Versus",
-            about: "Two people side by side.",
-            url: `/api/cards/vs/${a}/${b}/versus`,
-            ...CARD_SIZE,
-            link: `/vs/${a}/${b}`,
-            share: `@${a} versus @${b}, view by view.`,
-            alt: `${nameOf(v.people.a)} versus ${nameOf(v.people.b)}`,
-          },
-        ]}
-      />
+      <Button icon={Image01} href={`/u/${a}/cards?${new URLSearchParams({ card: "versus", vs: b })}`}>
+        Make a Card
+      </Button>
       <ShareCopy ask={{ kind: "versus", a, b }} />
     </>
   );

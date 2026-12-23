@@ -124,9 +124,12 @@ export const choicesQuery = () =>
 export const tokensQuery = () =>
   queryOptions({ queryKey: ["api-tokens"], queryFn: () => getMyTokens(), staleTime: 60_000 });
 
-export const cardPageQuery = (login: string, asked: { repo?: string; org?: string } = {}) =>
+export const cardPageQuery = (
+  login: string,
+  asked: { repo?: string; org?: string; vs?: string } = {},
+) =>
   queryOptions({
-    queryKey: ["card-page", login.toLowerCase(), asked.repo ?? "", asked.org ?? ""],
+    queryKey: ["card-page", login.toLowerCase(), asked.repo ?? "", asked.org ?? "", asked.vs ?? ""],
     queryFn: () => getCardPage({ data: { login, ...asked } }),
     staleTime: 60_000,
   });
