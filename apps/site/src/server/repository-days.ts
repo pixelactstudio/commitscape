@@ -20,8 +20,8 @@ export type RepositoryDays = { days: number[]; yours: number[]; last: number | n
 
 const texts = (ids: readonly string[]) => sql`${sql.param([...ids])}::text[]`;
 
-/** A commit's moment on its author's own clock, and whether it counts: on the default branch, not a merge and not a bot's. */
-const authored = sql`(c.at + c.author_delta + c."offset" * 60)`;
+/** A commit's moment on its author's own clock, as every calendar of a Report places it, and whether it counts: on the default branch, not a merge and not a bot's. */
+const landed = sql`(c.at + c."offset" * 60)`;
 const counted: SQL = sql`(c.flags & 1) = 0 and p.bot is not true and ((c.flags & 8) = 8 or not exists (select 1 from ${indexCommits} m where m.si = c.si and (m.flags & 8) = 8))`;
 const named = (login: string | null): SQL =>
   sql`coalesce(lower(rp.login) = ${login?.toLowerCase() ?? ""}, false)`;
@@ -43,31 +43,31 @@ export async function repositoryDays(
   if (ids.length === 0) return out;
   const [read, rows] = await Promise.all([
     db.execute(
-      sql`select id from ${repositories} where id = any(${texts(ids)}) and index_id is not null`,
+      sql`select r.id, (select c.at from ${indexCommits} c left join ${indexPeople} p on p.si = c.si and p.signature = c.signature
+          where c.si = r.index_id and ${counted} order by c.at desc limit 1) as last
+        from ${repositories} r where r.id = any(${texts(ids)}) and r.index_id is not null`,
     ),
     db.execute(sql`
-      select r.id, floor(${authored} / ${DAY}::numeric)::int as day, count(*)::int as n,
-        (count(*) filter (where ${named(login)}))::int as mine, max(c.at) as last
+      select r.id, floor(${landed} / ${DAY}::numeric)::int as day, count(*)::int as n,
+        (count(*) filter (where ${named(login)}))::int as mine
       ${joined}
       where r.id = any(${texts(ids)}) and c.at >= ${(firstDay - 1) * DAY} and ${counted}
       group by 1, 2`),
   ]);
-  for (const r of rowsOf<{ id: string }>(read))
+  for (const r of rowsOf<{ id: string; last: number | string | null }>(read))
     out.set(r.id, {
       days: new Array<number>(count).fill(0),
       yours: new Array<number>(count).fill(0),
-      last: null,
+      last: r.last === null ? null : Number(r.last),
     });
   for (const r of rowsOf<{
     id: string;
     day: number;
     n: number;
     mine: number;
-    last: number | string;
   }>(rows)) {
     const at = out.get(r.id);
     if (!at) continue;
-    at.last = Math.max(at.last ?? 0, Number(r.last));
     const i = r.day - firstDay;
     if (i < 0 || i >= count) continue;
     at.days[i] = r.n;

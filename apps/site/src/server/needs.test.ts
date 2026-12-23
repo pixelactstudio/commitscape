@@ -24,6 +24,7 @@ const risk = {
   hotspots: [
     {
       path: "src/session.ts",
+      churn: 30,
       owner: { person: person("tom", "Tomás Ruiz"), state: "gone", last_commit: 100 },
       owners: [
         { person: person("tom"), commits: 16 },
@@ -199,7 +200,7 @@ test("a Report gives vulnerable dependencies only to its Maintainers, and Hotspo
       owner: "Tomás Ruiz",
       ownerLast: 100,
       yours: 6,
-      commits: 22,
+      commits: 30,
     },
   ]);
   expect(needsFromReport("acme/rockets", "bob", { vitals, deps, risk })).toEqual([]);

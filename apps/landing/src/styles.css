@@ -8,9 +8,7 @@
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 
 @source "./";
-@source "../../../packages/ui/src/ds";
-@source "../../../packages/ui/src/drawings";
-@source not "../../../packages/ui/src/**/*.gallery.tsx";
+@source "../../../packages/ui/src";
 
 @import "../../../packages/ui/src/design/theme.css";
 
@@ -70,7 +68,7 @@
     position: relative;
     overflow: hidden;
     container-type: inline-size;
-    aspect-ratio: var(--crop-w, var(--w)) / var(--h);
+    aspect-ratio: var(--w) / var(--h);
   }
   .fit > div {
     --fit-width: 100cqw;
@@ -78,8 +76,9 @@
     top: 0;
     left: 0;
     width: calc(var(--w) * 1px);
+    height: calc(var(--h) * 1px);
     transform-origin: 0 0;
-    transform: scale(tan(atan2(var(--fit-width), calc(var(--crop-w, var(--w)) * 1px))));
+    transform: scale(tan(atan2(var(--fit-width), calc(var(--w) * 1px))));
   }
   form[data-wrong] > span {
     border-width: 2px !important;

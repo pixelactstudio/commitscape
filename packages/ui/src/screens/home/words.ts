@@ -175,8 +175,10 @@ export function feedText(event: LatelyEvent): string {
 }
 
 export function feedHref(event: LatelyEvent): string | null {
-  if (event.kind === "release")
-    return `/gh/${event.repo}?screen=releases${event.title ? `&tag=${encodeURIComponent(event.title)}` : ""}`;
+  if (event.kind === "release") {
+    const tag = event.url?.split("/releases/tag/")[1];
+    return `/gh/${event.repo}?screen=releases${tag ? `&tag=${tag.replaceAll("+", "%2B")}` : ""}`;
+  }
   return event.url;
 }
 

@@ -121,12 +121,7 @@ export function Answers() {
                 title={waits}
                 note="A dot is one pull request, further right the longer it has waited."
               />
-              <Fit
-                width={535}
-                height={158}
-                label={`${waits}, a dot each`}
-                className="max-sm:hidden"
-              >
+              <Fit label={`${waits}, a dot each`} className="[--h:158] [--w:535] max-sm:hidden">
                 <Waits
                   items={OPEN_PULLS}
                   label={waits}
@@ -137,7 +132,7 @@ export function Answers() {
                   still
                 />
               </Fit>
-              <Fit width={326} height={102} label={`${waits}, a dot each`} className="sm:hidden">
+              <Fit label={`${waits}, a dot each`} className="[--h:102] [--w:326] sm:hidden">
                 <Waits
                   items={OPEN_PULLS}
                   label={waits}

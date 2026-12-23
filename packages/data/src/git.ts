@@ -622,6 +622,7 @@ export type PullStats = {
   unread: number;
   opened: number;
   merged: number;
+  mergedBefore?: number | null;
   closed: number;
   open: number;
   idle: number;
