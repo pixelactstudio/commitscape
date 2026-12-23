@@ -1,0 +1,1 @@
+ALTER TABLE "copy_repositories" ADD COLUMN "asked_at" bigint;

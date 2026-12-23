@@ -6,6 +6,7 @@ export type NeedPull = {
   kind: "review" | "changes" | "checks" | "approved";
   key: string;
   repo: string;
+  private?: boolean | undefined;
   number: number;
   title: string;
   url: string;

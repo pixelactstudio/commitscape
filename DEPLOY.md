@@ -340,8 +340,8 @@ all of it at Allow all, the first three parts at basic. A browser that sends
 `cf-ipcountry`; without it, a visitor is in the region that asks first.
 
 In PostHog's project settings, turn on cookieless server hash mode (basic
-counting is dropped without it), session replay with canvas recording,
-console logs and network capture, heatmaps, Web Vitals, and set recordings
+counting is dropped without it), session replay with canvas recording
+and network capture (no console logs), heatmaps, Web Vitals, and set recordings
 to be kept for 30 days, as the privacy page says. Turn exception
 autocapture off: Sentry has errors.
 

@@ -554,6 +554,7 @@ export const copyRepositories = pgTable(
     name: text("name").notNull(),
     githubId: bigint("github_id", { mode: "number" }),
     checkedAt: seconds("checked_at"),
+    askedAt: seconds("asked_at"),
   },
   (t) => [
     primaryKey({ columns: [t.copyId, t.name] }),
