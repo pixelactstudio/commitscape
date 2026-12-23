@@ -12,11 +12,14 @@ import {
 import {
   App,
   CompareView,
+  orgOfBundle,
+  orgOfProjects,
   OrgView,
   queryOf,
   SCREEN_SKELETONS,
   ScreenColumn,
   screensOf,
+  sidesOf,
   SourceContext,
   toRoute,
   toSearch,
@@ -30,6 +33,7 @@ import { Sheet } from "@commitscape/ui/sheet";
 import { Button, Frame, PageBar, useNotify, useSiteParts, type FrameNav } from "@commitscape/ui/ds";
 import { copyGit, copySource } from "#/lib/copies";
 import { useHydrated } from "#/lib/hydrated";
+import { useToast } from "#/lib/toast";
 
 const UTC = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
@@ -153,13 +157,7 @@ function Body({ copy }: { copy: Copy }): ReactNode {
     case "compare":
       return <CopiedCompare copy={copy} />;
     case "org":
-      return (
-        <OrgView
-          org={copy.org}
-          languages={copy.languages}
-          {...(copy.worth ? { worth: copy.worth } : {})}
-        />
-      );
+      return <CopiedOrg copy={copy} />;
     case "work":
       return (
         <ProofDoc
@@ -182,17 +180,49 @@ function Body({ copy }: { copy: Copy }): ReactNode {
 }
 
 function CopiedCompare({ copy }: { copy: Extract<Copy, { kind: "compare" }> }) {
-  const hydrated = useHydrated();
-  const entries = useMemo(
-    () =>
-      copy.reports.map((r) => ({
-        name: `${r.owner}/${r.name}`,
-        source: copySource(copy.id, r),
-        href: `/gh/${r.owner}/${r.name}`,
-      })),
-    [copy.id, copy.reports],
+  const { comparison } = copy;
+  const sides = useMemo(() => (comparison ? sidesOf(comparison) : []), [comparison]);
+  if (!comparison || sides.length < 2)
+    return (
+      <Part title="These numbers were not kept">
+        <Facts
+          rows={copy.reports.map((r) => [
+            `${r.owner}/${r.name}`,
+            <a key={r.name} href={`/gh/${r.owner}/${r.name}`} className="underline">
+              Open its Report
+            </a>,
+          ])}
+        />
+      </Part>
+    );
+  return (
+    <CompareView sides={sides} at={comparison.at} oldBefore={comparison.sides[0]!.oldBefore} />
   );
-  return hydrated ? <CompareView entries={entries} /> : null;
+}
+
+function CopiedOrg({ copy }: { copy: Extract<Copy, { kind: "org" }> }) {
+  const toast = useToast();
+  const data = useMemo(
+    () => (copy.projects ? orgOfProjects(copy.projects) : orgOfBundle(copy.org)),
+    [copy.projects, copy.org],
+  );
+  return (
+    <OrgView
+      data={data}
+      use={copy.use}
+      onCopy={(text) =>
+        void navigator.clipboard?.writeText(text).then(
+          () => toast("Question copied"),
+          () => toast("Could not copy", "error"),
+        )
+      }
+      foot={
+        copy.more ? (
+          <p>These are the 1,000 repositories that had been pushed to most recently.</p>
+        ) : undefined
+      }
+    />
+  );
 }
 
 function CopiedReportPage({ copy, report }: { copy: Copy; report: CopiedReport }) {

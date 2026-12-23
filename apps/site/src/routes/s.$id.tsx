@@ -171,7 +171,6 @@ function SharedReport() {
     );
     return (
       <SharedBundle
-        id={id}
         shared={state.shared}
         actions={
           <Button variant="harm" loading={deleting === "busy"} onClick={() => void remove()}>

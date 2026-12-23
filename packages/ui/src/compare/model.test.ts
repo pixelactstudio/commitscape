@@ -1,249 +1,224 @@
 import { describe, expect, test } from "vite-plus/test";
-import {
-  NOT_IN_REPORT,
-  readShared,
-  type Affiliation,
-  type Lookup,
-  type Responses,
-  type Vitals,
-} from "@commitscape/data";
+import { readShared, type ComparisonNumbers, type ComparisonSide } from "@commitscape/data";
 import fixture from "./fixtures/compare.json";
 import {
-  absentOf,
-  ASKING,
-  compareEntries,
-  fillOf,
-  gotOf,
-  measuresOf,
+  ageBins,
+  amount,
+  apartData,
+  apartFinding,
+  leadOf,
   NOT_ASKED,
-  NOT_HELD,
-  READING,
-  statusOf,
-  type Column,
-  type Measure,
+  NOT_IN_LINK,
+  numberRows,
+  peopleFinding,
+  releaseFinding,
+  sideOfAnswer,
+  sideOfReport,
+  subOf,
+  timesWords,
+  wordRows,
+  type Side,
 } from "./model";
 
-const bundle = new TextEncoder().encode(JSON.stringify(fixture));
-
-const vitals = fixture.reports[0]?.data["/api/vitals?"] as Vitals;
-
-const measures = (columns: Column[]): Record<string, Measure> =>
-  Object.fromEntries(measuresOf(columns).flatMap((g) => g.measures.map((m) => [m.key, m])));
-
-async function columnsOf(): Promise<Column[]> {
-  const shared = await readShared(bundle);
-  if (shared.kind !== "compare") throw new Error("not a compare bundle");
-  return Promise.all(
-    compareEntries(shared.reports, "share:t").map(async ({ source }) => {
-      if (!source) throw new Error("no source");
-      const ask = async <T>(path: string) =>
-        source.get<T>(path, {}).then(
-          (data) => ({ data, error: null }),
-          (err: Error) => ({ data: null, error: err.message }),
-        );
-      return {
-        absent: null,
-        vitals: gotOf(await ask<Vitals>("/api/vitals")),
-        affiliation: gotOf(await ask("/api/affiliation")),
-        responses: gotOf(await ask<Responses>("/api/responses")),
-      } as Column;
-    }),
-  );
-}
-
-describe("a measure's Meter", () => {
-  test("fills against the largest of its row, against 100% for a share, and not at all for a missing number or a text row", () => {
-    const row = (scale: Measure["scale"], ns: (number | null)[]): Measure => ({
-      key: "k",
-      label: "k",
-      about: "",
-      scale,
-      cells: ns.map((n) => ({ kind: "value", text: String(n), n })),
-    });
-    expect([0, 1, 2].map((i) => fillOf(row("max", [3, 6, null]), i))).toEqual([0.5, 1, null]);
-    expect(fillOf(row("share", [0.42]), 0)).toBe(0.42);
-    expect(fillOf(row("none", [5]), 0)).toBeNull();
-    expect(fillOf({ ...row("max", [1]), cells: [{ kind: "note", words: ASKING }] }, 0)).toBeNull();
-  });
+const numbers = (n: Partial<ComparisonNumbers> = {}): ComparisonNumbers => ({
+  maintainers: null,
+  busFactor: null,
+  people: null,
+  lines: null,
+  stars: null,
+  commits: null,
+  merged: null,
+  firstReview: null,
+  releases: null,
+  withoutActiveOwner: null,
+  oldCode: null,
+  scorecard: null,
+  ...n,
 });
 
-describe("a repository's Status", () => {
-  test("is Archived when GitHub says so, over the history's", () => {
-    expect(statusOf(vitals, null)).toBe("active");
-    expect(statusOf(vitals, { archived: false } as Responses)).toBe("active");
-    expect(statusOf(vitals, { archived: true } as Responses)).toBe("archived");
-  });
+const side = (name: string, n: Partial<ComparisonNumbers>): Side => ({
+  id: `o/${name}`,
+  owner: "o",
+  name,
+  href: `/gh/o/${name}`,
+  state: "ready",
+  description: null,
+  status: "active",
+  lastCommit: 1_000,
+  language: null,
+  licence: null,
+  led: null,
+  yours: null,
+  numbers: numbers(n),
+  why: {},
+  series: null,
+  people: [],
+  peopleTotal: 0,
+  age: [],
+  reviews: null,
+  tide: null,
+});
 
-  test("without a commit in a year it says so, rather than calling the repository abandoned", () => {
-    const column: Column = {
-      absent: null,
-      vitals: gotOf({ data: { ...vitals, status: "abandoned" }, error: null }),
-      affiliation: { state: "missing" },
-      responses: { state: "missing" },
-    };
-    expect(statusOf(column.vitals.state === "ok" ? column.vitals.data : vitals, null)).toBe(
-      "abandoned",
+const atlas = side("atlas", {
+  maintainers: 8,
+  busFactor: 3,
+  people: 24,
+  lines: 612_000,
+  stars: 4212,
+  commits: 2184,
+  merged: 909,
+  firstReview: 13_200,
+  releases: 9,
+  withoutActiveOwner: 0.24,
+  oldCode: 0.4,
+  scorecard: 7.4,
+});
+const fenwick = side("fenwick", {
+  maintainers: 41,
+  busFactor: 11,
+  people: 188,
+  lines: 1_400_000,
+  stars: 21_500,
+  commits: 5210,
+  merged: 1974,
+  firstReview: 22_200,
+  releases: 26,
+  withoutActiveOwner: 0.09,
+  oldCode: 0.52,
+  scorecard: 8.6,
+});
+const kestrel = side("kestrel", {
+  people: 4302,
+  lines: 28_100_000,
+  commits: 61_240,
+  firstReview: 68_400,
+});
+
+describe("what a comparison says", () => {
+  test("two sizes read as times, with whether more is looked after", () => {
+    expect(leadOf([atlas, fenwick], 2023)).toBe(
+      "fenwick has two to eight times the code, commits and people of atlas",
     );
-    expect(measures([column]).maintainers?.cells[0]).toMatchObject({
-      kind: "value",
-      text: "2",
-      n: 2,
-    });
+    expect(subOf([atlas, fenwick])).toBe(
+      "More of its code is looked after, too. Both are counted the same way, over the same 12 months.",
+    );
+  });
+
+  test("three name the smallest and the fastest, and how far the furthest stands", () => {
+    expect(leadOf([atlas, fenwick, kestrel], 2023)).toBe(
+      "atlas is the smallest and reviews the fastest",
+    );
+    expect(apartFinding([atlas, fenwick, kestrel], 2023)).toBe(
+      "kestrel has 179 times the people of atlas and five times the wait",
+    );
+  });
+
+  test("who makes the commits and how often they release", () => {
+    expect(peopleFinding([atlas, fenwick]).title).toBe(
+      "3 people make 80% of atlas, 11 make 80% of fenwick",
+    );
+    expect(releaseFinding([atlas, fenwick]).title).toBe(
+      "fenwick releases every two weeks, atlas every six",
+    );
   });
 });
 
-describe("a column without numbers", () => {
-  test("says why: being read, not found, or private", () => {
-    const lookup = (over: Partial<Lookup>) => ({ status: "ok", build: null, ...over }) as Lookup;
-    expect(
-      absentOf(
-        lookup({ build: { id: "b", state: "running", step: null, reason: null, requestedAt: 1 } }),
-      ),
-    ).toBe(READING);
-    expect(absentOf(lookup({}))).toBe(READING);
-    expect(absentOf(lookup({ status: "not_found" }))).toBe("Not found");
-    expect(absentOf(lookup({ status: "private" }))).toMatch(/^Private/);
-    expect(absentOf(undefined)).toBe(NOT_HELD);
-  });
-
-  test("an answer still being gathered asks GitHub, a missing or null one was not asked, and a missing Head Section is not in the Report", () => {
-    const base: Column = {
-      absent: null,
-      vitals: gotOf({ data: vitals, error: null }),
-      affiliation: gotOf<Affiliation>({ data: null, error: NOT_IN_REPORT }),
-      responses: gotOf({ data: { gathering: true } as unknown as Responses, error: null }),
-    };
-    const cell = (c: Column, key: string) => measures([c])[key]?.cells[0];
-    expect(cell(base, "issues")).toEqual({ kind: "note", words: ASKING });
-    expect(cell(base, "work")).toEqual({ kind: "note", words: NOT_HELD });
-    expect(
-      cell(
-        { ...base, responses: gotOf({ data: null as unknown as Responses, error: null }) },
-        "reviews",
-      ),
-    ).toEqual({ kind: "note", words: NOT_ASKED });
-    expect(
-      cell(
-        { ...base, responses: gotOf<Responses>({ data: null, error: NOT_IN_REPORT }) },
-        "merges",
-      ),
-    ).toEqual({ kind: "note", words: NOT_ASKED });
-    expect(cell({ ...base, absent: READING }, "bus")).toEqual({ kind: "note", words: READING });
-    expect(cell({ ...base, reading: true }, "work")).toEqual({ kind: "note", words: READING });
-  });
+test("every number stands furthest apart first, with how many times", () => {
+  const rows = numberRows([atlas, fenwick], 2023);
+  expect(rows.map((r) => r.key).slice(0, 4)).toEqual([
+    "people",
+    "maintainers",
+    "stars",
+    "busFactor",
+  ]);
+  expect(rows.find((r) => r.key === "withoutActiveOwner")?.times).toBe("under half");
+  expect(rows.find((r) => r.key === "stars")?.values.map((v) => v.text)).toEqual([
+    "4,212",
+    "21.5k",
+  ]);
+  expect(timesWords(10, 10)).toBe("the same");
+  expect(timesWords(null, 4)).toBe("");
 });
 
-describe("a Shared compare bundle", () => {
-  test("reads each Report through its own source, and fills each measure against its row, with no winner overall", async () => {
-    const shared = await readShared(bundle);
-    if (shared.kind !== "compare") throw new Error("not a compare bundle");
-    const entries = compareEntries(shared.reports, "share:t");
-    expect(entries.map((e) => [e.name, e.href, e.source?.id])).toEqual([
-      ["acme/rockets", "/gh/acme/rockets", "share:t:0"],
-      ["acme/fuel", "/gh/acme/fuel", "share:t:1"],
-    ]);
-    const rows = measures(await columnsOf());
-    expect(rows.maintainers?.cells.map((c) => c.kind === "value" && c.text)).toEqual(["2", "0"]);
-    expect(rows.work?.cells.map((c) => c.kind === "value" && c.text)).toEqual([
-      "Company-led, acme.example 67%",
-      "Community",
-    ]);
-    expect(rows.elephant?.cells).toEqual([
-      { kind: "value", text: "1", aux: "28% of commits left out", n: 1 },
-      { kind: "value", text: "–", aux: "no company addresses", n: null },
-    ]);
-    expect(rows.issues?.cells[0]).toMatchObject({ kind: "value", text: "90%", aux: "in 5 h" });
-    expect(rows.issues?.cells[1]).toEqual({ kind: "note", words: NOT_ASKED });
-    expect(rows.gap?.cells.map((c) => c.kind === "value" && c.text)).toEqual([
-      "2 months",
-      "7 months",
-    ]);
-    expect(rows.releases && fillOf(rows.releases, 1)).toBeCloseTo(1 / 6);
-  });
+test("a number the first repository lacks is told in words, not measured", () => {
+  const data = apartData([side("a", { releases: 0 }), side("b", { releases: 26 })], 2023);
+  expect(data.rows).toEqual([]);
+  expect(data.outside).toEqual([{ name: "Releases", words: "a 0, b 26" }]);
 });
 
-describe("the measures of concentration and owners gone", () => {
-  test("read the Vitals' new numbers, and say when an older Report lacks them", () => {
-    const knowledge = {
-      lines: 1000,
-      active: 500,
-      quiet: 200,
-      gone: 300,
-      nobody: 0,
-      active_share: 0.5,
-      quiet_share: 0.2,
-      gone_share: 0.3,
-      nobody_share: 0,
-    };
-    const now: Column = {
-      absent: null,
-      vitals: gotOf({
-        data: {
-          ...vitals,
-          concentration: { busiest: 20, files: 4, changes: 80, share: 0.8 },
-          knowledge,
-        },
-        error: null,
-      }),
-      affiliation: { state: "missing" },
-      responses: { state: "missing" },
-    };
-    const old: Column = {
-      absent: null,
-      vitals: gotOf({
-        data: { ...vitals, concentration: undefined, knowledge: undefined } as unknown as Vitals,
-        error: null,
-      }),
-      affiliation: { state: "missing" },
-      responses: { state: "missing" },
-    };
-    const rows = measures([now, old]);
-    expect(rows.concentration?.cells[0]).toMatchObject({
-      kind: "value",
-      text: "80%",
-      aux: "of changes",
-      n: 0.8,
-    });
-    expect(rows.gone?.cells[0]).toMatchObject({ kind: "value", text: "30%", n: 0.3 });
-    expect(rows.concentration?.cells[1]).toEqual({ kind: "note", words: NOT_HELD });
-    expect(rows.gone?.cells[1]).toEqual({ kind: "note", words: NOT_HELD });
-  });
+test("short numbers keep one decimal under a hundred", () => {
+  expect([4212, 21_500, 88_000, 138_000, 1_400_000, 28_100_000].map(amount)).toEqual([
+    "4,212",
+    "21.5k",
+    "88k",
+    "138k",
+    "1.4M",
+    "28.1M",
+  ]);
 });
 
-describe("how each repository merges", () => {
-  test("is shown only where the Site keeps pull requests, each stage with how many it is from, or unknown", () => {
-    const base: Column = {
-      absent: null,
-      vitals: { state: "missing" },
-      affiliation: { state: "missing" },
-      responses: { state: "missing" },
-    };
-    expect(measures([base])["cycle-pickup"]).toBeUndefined();
-    const cycle: Column = {
-      ...base,
-      cycle: {
-        state: "ok",
-        data: {
-          span: { since: null, until: 0 },
-          merged: 4,
-          stages: [
-            { stage: "coding", n: 0, median: null },
-            { stage: "pickup", n: 3, median: 7200 },
-            { stage: "review", n: 2, median: 3600 },
-            { stage: "merge", n: 2, median: 1800 },
-          ],
-          months: null,
-        },
-      },
-    };
-    const m = measures([cycle, { ...base, cycle: { state: "loading" } }]);
-    expect(m["cycle-pickup"]?.cells[0]).toEqual({
-      kind: "value",
-      text: "2 h",
-      aux: "3 of 4",
-      n: 2,
-    });
-    expect(m["cycle-coding"]?.cells[0]).toMatchObject({ text: "–", aux: "unknown" });
-    expect(m["cycle-merge"]?.cells[1]).toEqual({ kind: "loading" });
-  });
+test("a repository without a Report says where it stands", () => {
+  const answer = {
+    asked: "o/loom",
+    lookup: {
+      id: "o/loom",
+      owner: "o",
+      name: "loom",
+      status: "ok",
+      facts: null,
+      report: null,
+      build: { id: "b", state: "running", step: null, reason: null, requestedAt: 0 },
+      stale: false,
+      canBuild: false,
+      access: "public",
+    },
+    words: { status: null, lastCommit: null, language: null, licence: null, description: null },
+    yours: null,
+    numbers: numbers(),
+    weeks: null,
+    people: [],
+    peopleTotal: 0,
+    age: [],
+    oldBefore: 2023,
+    reviews: null,
+    tide: null,
+  } satisfies ComparisonSide;
+  const loom = sideOfAnswer(answer);
+  expect([loom.state, loom.href]).toEqual(["reading", "/gh/o/loom"]);
+  expect(numberRows([atlas, loom], 2023)[0]?.values[1]?.text).toBe("Being read…");
+  expect(wordRows([atlas, loom], 2_000)[0]?.cells[1]?.text).toBe("Being read…");
+});
+
+test("lines are cut into the six newest years and everything before", () => {
+  const at = Date.UTC(2026, 11, 10) / 1000;
+  expect(
+    ageBins(
+      [
+        { year: 2014, lines: 5 },
+        { year: 2020, lines: 7 },
+        { year: 2026, lines: 3 },
+      ],
+      at,
+    ).map((b) => [b.name, b.lines]),
+  ).toEqual([
+    ["2026", 3],
+    ["2025", 0],
+    ["2024", 0],
+    ["2023", 0],
+    ["2022", 0],
+    ["2021", 0],
+    ["2020 and before", 12],
+  ]);
+});
+
+test("a Shared bundle's Report gives what it holds and says why the rest is missing", async () => {
+  const shared = await readShared(new TextEncoder().encode(JSON.stringify(fixture)));
+  if (shared.kind !== "compare") throw new Error("not a compare bundle");
+  const [first] = shared.reports.map(sideOfReport);
+  expect(first?.name).toBe("rockets");
+  expect(first?.series?.step).toBe("month");
+  expect(first?.numbers.commits).toBeGreaterThan(0);
+  expect(first?.why.people).toBe(NOT_IN_LINK);
+  const offline = sideOfReport({ ...shared.reports[0]!, data: {} });
+  expect(offline.why.stars).toBe(NOT_ASKED);
 });

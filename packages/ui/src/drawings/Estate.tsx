@@ -8,6 +8,8 @@ export type EstateProps = {
   label: string;
   width?: number;
   height: number;
+  /** Names only the projects nobody looks after, where there is room for no more. */
+  onlyNobody?: boolean;
   onSelect?: (project: string) => void;
 };
 
@@ -29,7 +31,7 @@ export function Estate(props: EstateProps) {
       width={props.width}
       height={height}
       label={label}
-      layout={{ turn: 0.6, gap: 3, tallest }}
+      layout={{ turn: 0.6, gap: props.onlyNobody ? 8 : 4, tallest }}
       top={30}
       bottom={24}
       rise={40}
@@ -42,10 +44,11 @@ export function Estate(props: EstateProps) {
       names={(island, l) => {
         const project = by(l.islands[island]!.name);
         const n = project.owners.length;
-        if (crowded) return null;
+        if (crowded || (props.onlyNobody && n > 0)) return null;
         return {
           name: project.name,
           quiet: n > 1,
+          first: n === 0,
           detail: n > 1 ? undefined : n ? `only ${project.owners[0]!.split(" ")[0]}` : "nobody",
           detailTone: n ? "text-secondary" : "text-act",
         };
