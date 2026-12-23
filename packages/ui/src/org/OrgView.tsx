@@ -269,7 +269,7 @@ function Stack({ p }: { p: OrgProject }) {
           login={k.login}
           name={k.name}
           size={24}
-          className={cx("ring-2 ring-surface-sheet", i > 0 && "-ml-1.5")}
+          className={cx("ring-2 ring-surface-sheet", i > 0 && "-ml-1")}
         />
       ))}
       {keepers.length > shown.length && (
