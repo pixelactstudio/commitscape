@@ -156,9 +156,14 @@ test("a tall column in front of one to keep in sight is drawn see-through", () =
   const veiled = veiledBy(land, raised, view, (i) => i === behind);
   expect(veiled.size).toBeGreaterThan(0);
   for (const j of veiled) expect(land.columns[j]!.row).toBeGreaterThan(land.columns[behind]!.row);
-  expect([...veiled].some((j) => land.columns[j]!.row === land.columns[behind]!.row + 1)).toBe(true);
+  expect([...veiled].some((j) => land.columns[j]!.row === land.columns[behind]!.row + 1)).toBe(
+    true,
+  );
   expect(veiledBy(land, raised, view, () => false).size).toBe(0);
-  const layers = paintLand(land, raised, view, (i) => ({ fill: "data-ground", keep: i === behind }));
+  const layers = paintLand(land, raised, view, (i) => ({
+    fill: "data-ground",
+    keep: i === behind,
+  }));
   expect(layers.some((l) => l.opacity !== undefined && l.opacity < 1)).toBe(true);
 });
 

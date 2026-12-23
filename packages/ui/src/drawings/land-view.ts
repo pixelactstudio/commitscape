@@ -145,7 +145,13 @@ export function paintLand(
   const layers: LandLayer[] = [];
   let shallows = "";
   for (const cell of shoreOf(land)) {
-    shallows += hexPath(cell.x * view.cell + view.ox, cell.z * view.cell * SQUASH + view.oy, hw, sy, 0);
+    shallows += hexPath(
+      cell.x * view.cell + view.ox,
+      cell.z * view.cell * SQUASH + view.oy,
+      hw,
+      sy,
+      0,
+    );
   }
   type Walls = { left: string; right: string };
   type Row = {

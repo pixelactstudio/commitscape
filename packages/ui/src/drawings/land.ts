@@ -397,7 +397,11 @@ export function shoreOf(land: Land): ShoreCell[] {
   const out = [...touch.values()]
     .filter((t) => t.n >= 2)
     .sort((a, b) => a.row - b.row || a.col - b.col)
-    .map((t) => ({ x: (t.col + oddness(t.row) / 2) * HEX_DX, z: t.row * HEX_DZ, island: t.island }));
+    .map((t) => ({
+      x: (t.col + oddness(t.row) / 2) * HEX_DX,
+      z: t.row * HEX_DZ,
+      island: t.island,
+    }));
   shores.set(land, out);
   return out;
 }
