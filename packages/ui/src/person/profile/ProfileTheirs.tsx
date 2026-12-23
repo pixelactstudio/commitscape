@@ -370,23 +370,25 @@ export function ProfileTheirs(props: ProfileTheirsProps) {
         </div>
       </div>
       {days !== null && (
-      <div className="flex flex-col max-sm:hidden lg:flex-row">
-        <div className={mergedLast && viewer ? "p-6 pb-3 lg:w-187 lg:shrink-0" : "w-full p-6 pb-3"}>
-          <Repositories
-            id="standings"
-            days={days}
-            self={false}
-            first={first}
-            login={identity.login}
-            built={props.built}
-            onRetry={props.onRetry}
-            wide={!(mergedLast && viewer)}
-          />
+        <div className="flex flex-col max-sm:hidden lg:flex-row">
+          <div
+            className={mergedLast && viewer ? "p-6 pb-3 lg:w-187 lg:shrink-0" : "w-full p-6 pb-3"}
+          >
+            <Repositories
+              id="standings"
+              days={days}
+              self={false}
+              first={first}
+              login={identity.login}
+              built={props.built}
+              onRetry={props.onRetry}
+              wide={!(mergedLast && viewer)}
+            />
+          </div>
+          {mergedLast && viewer && (
+            <MergedLast items={mergedLast} login={identity.login} now={now} all={twelve.merged} />
+          )}
         </div>
-        {mergedLast && viewer && (
-          <MergedLast items={mergedLast} login={identity.login} now={now} all={twelve.merged} />
-        )}
-      </div>
       )}
     </div>
   );

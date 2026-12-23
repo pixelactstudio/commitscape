@@ -273,7 +273,9 @@ const nav: FrameNav = {
   home: "#",
   onSearch: noop,
   top: [{ id: "home", label: "Home", icon: HomeLine, href: "#" }],
-  groups: [{ items: [{ id: "commits", label: "Commits", icon: GitCommit, href: "#", current: true }] }],
+  groups: [
+    { items: [{ id: "commits", label: "Commits", icon: GitCommit, href: "#", current: true }] },
+  ],
   switcher: {
     kind: "repository",
     owner: "northwind",

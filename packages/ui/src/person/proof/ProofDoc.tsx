@@ -143,10 +143,7 @@ function Row({
     >
       <span className="w-26 shrink-0 type-small-13 text-tertiary max-sm:hidden">{day}</span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <Stretch
-          href={item.url}
-          className="type-body-14 break-words text-primary"
-        >
+        <Stretch href={item.url} className="type-body-14 break-words text-primary">
           {item.title}
         </Stretch>
         <span className="type-small-13 text-tertiary max-sm:hidden">{out}</span>

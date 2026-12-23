@@ -61,9 +61,7 @@ function Section({
       {title !== undefined && (
         <div className="flex flex-col gap-1">
           <h2 className="type-heading-16 text-primary">{title}</h2>
-          {note !== undefined && (
-            <p className="type-small-13 text-secondary">{note}</p>
-          )}
+          {note !== undefined && <p className="type-small-13 text-secondary">{note}</p>}
         </div>
       )}
       {children}
@@ -91,9 +89,7 @@ function Owners({ owners, span }: { owners: NonNullable<StoryProps["owners"]>; s
       }
     >
       {rows.length === 0 ? (
-        <p className="type-small-13 text-tertiary">
-          Nobody committed to it {span}.
-        </p>
+        <p className="type-small-13 text-tertiary">Nobody committed to it {span}.</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {rows.map((o) => (
@@ -261,10 +257,7 @@ export function Story(p: StoryProps) {
   return (
     <div className="flex flex-col divide-y divide-line-default">
       {p.note && (
-        <p
-          role="status"
-          className="p-6 type-small-13 text-secondary max-sm:p-4"
-        >
+        <p role="status" className="p-6 type-small-13 text-secondary max-sm:p-4">
           {p.note}
         </p>
       )}

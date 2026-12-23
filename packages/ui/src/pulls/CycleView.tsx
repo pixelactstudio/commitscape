@@ -111,9 +111,7 @@ export function CycleView({
       <section className="flex flex-col gap-5 px-6 pt-7 pb-6 max-sm:px-4 max-sm:pt-4">
         <div className="flex flex-col gap-1">
           <h2 className="type-title-28 text-balance text-primary">{lead.title}</h2>
-          <p className="type-body-14 text-secondary">
-            {both(lead.note, lead.short)}
-          </p>
+          <p className="type-body-14 text-secondary">{both(lead.note, lead.short)}</p>
         </div>
         <div className="-mx-4 sm:hidden">{tabs}</div>
         {steps.length > 0 && (

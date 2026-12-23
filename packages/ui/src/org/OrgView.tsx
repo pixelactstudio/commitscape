@@ -339,10 +339,7 @@ function List({
               <div className="flex min-w-0 flex-1 flex-col">
                 <ProjectName p={p} className="truncate type-body-14 text-primary" />
                 <span
-                  className={cx(
-                    "truncate type-small-13 text-tertiary",
-                    !p.says && "sm:hidden",
-                  )}
+                  className={cx("truncate type-small-13 text-tertiary", !p.says && "sm:hidden")}
                 >
                   {p.says && <span>{p.name}</span>}
                   <span className="sm:hidden">
@@ -441,10 +438,7 @@ function Unread({
               )}
             </div>
             {p.reading ? (
-              <span
-                role="status"
-                className="shrink-0 type-small-13 text-secondary"
-              >
+              <span role="status" className="shrink-0 type-small-13 text-secondary">
                 Being read…
               </span>
             ) : onRead ? (
@@ -452,9 +446,7 @@ function Unread({
                 Read it
               </Button>
             ) : (
-              <span className="shrink-0 type-small-13 text-tertiary">
-                Not built
-              </span>
+              <span className="shrink-0 type-small-13 text-tertiary">Not built</span>
             )}
           </li>
         ))}

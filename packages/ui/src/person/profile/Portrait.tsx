@@ -88,9 +88,7 @@ export function RingsSummary({
         <Rings years={ringYears(years)} size={88} label="Their first year, a ring" />
         <div className="flex min-w-0 flex-col gap-0.5">
           <p className="type-body-14-medium text-primary">The first ring</p>
-          <p className="type-small-13 text-secondary">
-            A ring is a year. This one is still open.
-          </p>
+          <p className="type-small-13 text-secondary">A ring is a year. This one is still open.</p>
         </div>
       </div>
     );

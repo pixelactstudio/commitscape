@@ -218,19 +218,12 @@ function Meaning({ status, phone = false }: { status: Vitals["status"]; phone?: 
                 <span
                   className={cx(
                     "w-35 shrink-0 text-primary max-sm:w-auto",
-                    current
-                      ? "type-body-14-medium"
-                      : "type-body-14",
+                    current ? "type-body-14-medium" : "type-body-14",
                   )}
                 >
                   {s.word}
                 </span>
-                <span
-                  className={cx(
-                    "type-small-13",
-                    current ? "text-primary" : "text-secondary",
-                  )}
-                >
+                <span className={cx("type-small-13", current ? "text-primary" : "text-secondary")}>
                   {s.means}
                 </span>
               </span>

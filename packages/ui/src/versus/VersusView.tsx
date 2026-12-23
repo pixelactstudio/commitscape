@@ -305,9 +305,7 @@ function Shared({
             : `${who} both work in ${count === 1 ? "one repository" : `${word(count)} repositories`}`}
         </h2>
         {count > 0 && (
-          <p className="type-small-13 text-secondary">
-            Commits in 12 months, on one scale.
-          </p>
+          <p className="type-small-13 text-secondary">Commits in 12 months, on one scale.</p>
         )}
       </div>
       {count > 0 && (
@@ -473,10 +471,7 @@ export function VersusView({
       </div>
       <div className="p-6 pb-2 max-sm:p-4">
         {reading && (
-          <p
-            role="status"
-            className="pb-3 text-center type-small-13 text-tertiary"
-          >
+          <p role="status" className="pb-3 text-center type-small-13 text-tertiary">
             Reading their pull requests from GitHub, so some views are not known yet.
           </p>
         )}

@@ -38,7 +38,12 @@ export function PaneHeader({
           {title}
         </Heading>
         {note !== undefined && (
-          <p className={cx("text-secondary", lead ? "type-body-14 max-sm:type-small-13" : "type-small-13")}>
+          <p
+            className={cx(
+              "text-secondary",
+              lead ? "type-body-14 max-sm:type-small-13" : "type-small-13",
+            )}
+          >
             {note}
           </p>
         )}

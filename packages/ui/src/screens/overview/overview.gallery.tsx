@@ -336,26 +336,26 @@ export function OverviewSample(change: Partial<OverviewViewProps>) {
   const [expanded, setExpanded] = useState(false);
   return (
     <OverviewView
-        repo={repo}
-        anchor={anchor}
-        span="1y"
-        you={maya.id}
-        landscape={landscapeOf(1)}
-        outline={outline}
-        history={{ firstDay: last - DAYS_ALL.length + 1, days: DAYS_ALL }}
-        yours={yours}
-        ages={{ data: ages, loading: false }}
-        days={{ data: null, loading: false }}
-        merged={{ stats: null, merged: 412, before: 350, loading: false, why: "Not read" }}
-        look={{ findings: found, loading: false, failed: false }}
-        tab={tab}
-        onTab={setTab}
-        expanded={expanded}
-        onExpand={setExpanded}
-        onRange={() => undefined}
-        windowControl={<WindowButton label="12 months" />}
-        {...change}
-      />
+      repo={repo}
+      anchor={anchor}
+      span="1y"
+      you={maya.id}
+      landscape={landscapeOf(1)}
+      outline={outline}
+      history={{ firstDay: last - DAYS_ALL.length + 1, days: DAYS_ALL }}
+      yours={yours}
+      ages={{ data: ages, loading: false }}
+      days={{ data: null, loading: false }}
+      merged={{ stats: null, merged: 412, before: 350, loading: false, why: "Not read" }}
+      look={{ findings: found, loading: false, failed: false }}
+      tab={tab}
+      onTab={setTab}
+      expanded={expanded}
+      onExpand={setExpanded}
+      onRange={() => undefined}
+      windowControl={<WindowButton label="12 months" />}
+      {...change}
+    />
   );
 }
 

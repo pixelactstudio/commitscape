@@ -22,11 +22,7 @@ export function SharedProofPage({
           What is commitscape?
           <ChevronRight size={16} className="text-tertiary" aria-hidden />
         </Pressable>
-        <a
-          href={markdown}
-          download
-          className={cx("w-fit type-small-13 text-secondary", home)}
-        >
+        <a href={markdown} download className={cx("w-fit type-small-13 text-secondary", home)}>
           The same as Markdown
         </a>
       </div>

@@ -46,9 +46,7 @@ export function Notes({ notes, roomy = false }: { notes: ReviewNote[]; roomy?: b
                 <span className="sr-only">{SPOKEN[n.level]}</span>
                 {n.title}
               </span>
-              <span className="type-small-13 text-pretty text-secondary">
-                {n.text}
-              </span>
+              <span className="type-small-13 text-pretty text-secondary">{n.text}</span>
             </span>
           </li>
         );

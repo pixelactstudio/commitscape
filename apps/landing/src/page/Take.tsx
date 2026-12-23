@@ -67,9 +67,7 @@ function Who({ name, knows }: { name: string; knows: string }) {
   return (
     <span className="flex items-center gap-2">
       <Avatar login={null} name={name} size={20} />
-      <span className="type-body-14-medium whitespace-nowrap text-primary">
-        {name}
-      </span>
+      <span className="type-body-14-medium whitespace-nowrap text-primary">{name}</span>
       <span className="min-w-0 truncate type-small-13 text-secondary">{knows}</span>
     </span>
   );
@@ -79,9 +77,7 @@ function Said({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex gap-4 border-t border-line-subtle px-6 py-3 max-sm:flex-col max-sm:gap-1 max-sm:px-4">
       <dt className="w-35 shrink-0 type-body-14 text-secondary">{title}</dt>
-      <dd className="flex min-w-0 flex-1 flex-col gap-1.5 type-body-14 text-primary">
-        {children}
-      </dd>
+      <dd className="flex min-w-0 flex-1 flex-col gap-1.5 type-body-14 text-primary">{children}</dd>
     </div>
   );
 }

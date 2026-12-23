@@ -34,7 +34,9 @@ export function CopyShell({
           </Button>
         }
       />
-      <div className={cx("mx-auto flex w-full flex-1 flex-col", narrow ? "max-w-300" : "max-w-sheet")}>
+      <div
+        className={cx("mx-auto flex w-full flex-1 flex-col", narrow ? "max-w-300" : "max-w-sheet")}
+      >
         {children}
         {foot && (
           <p className="flex items-center justify-center gap-2 px-6 py-5 type-body-14 text-tertiary max-sm:px-4">

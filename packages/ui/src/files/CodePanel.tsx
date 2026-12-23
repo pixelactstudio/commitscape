@@ -120,11 +120,7 @@ export function CodePanel(p: CodePanelProps) {
     <div className="flex min-w-0 flex-col">
       <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-default py-1 pr-4 pl-6 max-sm:border-b-0 max-sm:pr-4 max-sm:pl-4">
         <div className="flex min-w-0 flex-1 items-baseline gap-3 max-sm:flex-col max-sm:gap-0">
-          {part && (
-            <span className="truncate type-body-14-medium text-primary">
-              {part.name}
-            </span>
-          )}
+          {part && <span className="truncate type-body-14-medium text-primary">{part.name}</span>}
           <span className="truncate type-small-13 text-tertiary">
             {chosenWords ?? `Lines ${num(shown[0])} to ${num(shown[1])} of ${num(total)}`}
           </span>
