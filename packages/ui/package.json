@@ -19,16 +19,22 @@
     "./components/Logo": "./src/components/Logo.tsx",
     "./cards/style": "./src/cards/style.ts",
     "./sheet": "./src/sheet/index.ts",
-    "./shell": "./src/shell/index.ts"
+    "./shell": "./src/shell/index.ts",
+    "./ds": "./src/ds/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "test": "vp test run"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p gallery",
+    "test": "vp test run",
+    "gallery:build": "vp build gallery",
+    "gallery:shoot": "node gallery/shoot.ts"
   },
   "dependencies": {
     "@astryxdesign/core": "catalog:",
     "@astryxdesign/theme-neutral": "catalog:",
     "@commitscape/data": "workspace:*",
+    "@fontsource/ibm-plex-mono": "5.3.2",
+    "@fontsource/ibm-plex-sans": "5.3.1",
+    "@fontsource/ibm-plex-sans-condensed": "5.3.1",
     "@gsap/react": "2.1.2",
     "@react-three/fiber": "9.8.2",
     "@stylexjs/stylex": "catalog:",
@@ -47,14 +53,18 @@
   "devDependencies": {
     "@commitscape/typescript-config": "workspace:*",
     "@commitscape/vite-config": "workspace:*",
+    "@playwright/test": "catalog:",
     "@tanstack/react-query": "catalog:",
+    "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@types/three": "0.187.0",
     "@vitest/coverage-v8": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "tailwindcss": "4.3.5",
     "typescript": "catalog:",
+    "vite": "catalog:",
     "vite-plus": "catalog:",
     "vitest": "catalog:"
   },
