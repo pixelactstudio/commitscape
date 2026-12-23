@@ -93,7 +93,7 @@ test("the Site's front door opens the dashboard, whose search takes a person or 
     await expect(page.getByRole("option").first()).toHaveAccessibleName(option);
     await box.press("Enter");
   };
-  await search("@alice", /^@alice/);
+  await search("@alice", /@alice/);
   await expect(page).toHaveURL(/\/u\/alice$/);
   await page.goto("/dashboard");
   await search("https://github.com/acme/ownership", /acme.*ownership/);

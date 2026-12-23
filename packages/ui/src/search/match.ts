@@ -40,6 +40,8 @@ const MARKS: Record<string, SearchKindId> = { "#": "pull", "@": "person", "/": "
 
 const PER_GROUP = 5;
 const PER_KIND = 25;
+/** A hit this far stands for a way to look further, so the limit of its group does not cut it. */
+export const FURTHER = 5;
 
 /** What was typed without the mark that names a kind, and that kind. */
 export function asked(query: string, chosen: SearchKindId | null) {
@@ -99,17 +101,20 @@ export function grouped(
       best: g.kind === "github" ? 9 : Math.min(...g.hits.map((h) => h.far)),
     }))
     .sort((a, b) => a.best - b.best || ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind))
-    .map((g) => ({
-      id: g.label,
-      label: g.label,
-      hits: g.hits.slice(0, limit).map((h) => h.hit),
-      note:
-        g.hits.length > limit
-          ? kind === "pull" && /^\d+$/.test(q)
-            ? `and more of #${q}. Type the next number`
-            : `and ${g.hits.length - limit} more. Type on to narrow them`
-          : undefined,
-    }));
+    .map((g) => {
+      const named = g.hits.filter((h) => h.far < FURTHER);
+      return {
+        id: g.label,
+        label: g.label,
+        hits: [...named.slice(0, limit), ...g.hits.slice(named.length)].map((h) => h.hit),
+        note:
+          named.length > limit
+            ? kind === "pull" && /^\d+$/.test(q)
+              ? `and more of #${q}. Type the next number`
+              : `and ${named.length - limit} more. Type on to narrow them`
+            : undefined,
+      };
+    });
 }
 
 /** The same hits in the two groups of a phone: the repository on screen, and the rest. */

@@ -7,6 +7,7 @@ test("Repositories lists what you can open, narrows by name in its address, and 
 }) => {
   await signInAs(context, "alice");
   await page.goto("/repositories");
+  await page.waitForLoadState("networkidle");
   const list = page.getByRole("list", { name: "Repositories" });
   await expect(list.getByText("private-thing").first()).toBeVisible();
 

@@ -46,6 +46,17 @@ describe("grouped", () => {
     expect(pulls.map((g) => g.label)).toEqual(["Open", "Pull requests"]);
   });
 
+  it("never cuts the way to look further", () => {
+    const commits = Array.from({ length: 6 }, (_, i) => hit(`c${i}`, "commit", `c${i}`));
+    const [group] = grouped(
+      [...commits, { ...hit("all", "commit", "Commits that mention"), far: 5 }],
+      "zz",
+      null,
+    );
+    expect(group?.hits.map((h) => h.id)).toEqual(["c0", "c1", "c2", "c3", "c4", "all"]);
+    expect(group?.note).toBe("and 1 more. Type on to narrow them");
+  });
+
   it("says when there is more", () => {
     const many = Array.from({ length: 7 }, (_, i) => hit(`f${i}`, "file", `a${i}`));
     expect(grouped(many, "a", null)[0]?.note).toBe("and 2 more. Type on to narrow them");
