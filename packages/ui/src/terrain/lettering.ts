@@ -6,6 +6,8 @@ export type Mark = {
   name: string;
   detail: string | null;
   weight: number;
+  /** A colour of the design for the detail, where it says something the reader must see. */
+  tone?: string;
   quiet?: boolean;
   chosen?: boolean;
 } & (
@@ -73,6 +75,8 @@ export class Lettering {
         s.name.data = m.name;
         s.detail.textContent = detail;
       }
+      s.detail.toggleAttribute("data-toned", !!m.tone);
+      s.detail.style.setProperty("--tone", m.tone ? `var(--${m.tone})` : "inherit");
       if ("island" in m) s.el.dataset.island = String(m.island);
       s.el.toggleAttribute("data-quiet", !!m.quiet);
       s.el.toggleAttribute("data-chosen", !!m.chosen);
@@ -85,7 +89,8 @@ export class Lettering {
     el.className = land ? ISLAND : FILE;
     const name = document.createTextNode(m.name);
     const detail = document.createElement("span");
-    detail.className = "type-label-12 tabular-nums opacity-75";
+    detail.className =
+      "type-label-12 tabular-nums opacity-75 data-toned:text-(--tone) data-toned:opacity-100 in-data-hot:text-inherit";
     el.append(name, detail);
     if (land && el instanceof HTMLButtonElement) {
       el.type = "button";

@@ -41,6 +41,10 @@ export const blend = (a: Rgb, b: Rgb, k: number): Rgb => [
   a[2] + (b[2] - a[2]) * k,
 ];
 
+/** The colour of the water at rest, for the page around and before a land. */
+export const SEA =
+  "light-dark(color-mix(in srgb, var(--data-new-1) 82%, var(--data-new-2)), color-mix(in srgb, var(--surface-sheet) 38%, var(--data-new-1)))";
+
 const WHITE: Rgb = [1, 1, 1];
 const DAY_SHADE: Rgb = [0.8, 0.845, 0.885];
 const NIGHT_SHADE: Rgb = [0.56, 0.62, 0.74];
