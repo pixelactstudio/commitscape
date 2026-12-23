@@ -159,7 +159,7 @@ export function WaitingPane({
       </div>
       <div
         aria-hidden
-        className="wait-sign pointer-events-none absolute top-3 right-4 flex items-center gap-2 text-secondary"
+        className="wait-sign pointer-events-none absolute top-2 right-2 flex items-center gap-2 rounded-md bg-surface-sheet px-2 py-1 text-secondary"
       >
         <span className="wait-sign-late type-small-13">{said}</span>
         <Spinner size={16} />
