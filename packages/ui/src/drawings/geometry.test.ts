@@ -1,0 +1,413 @@
+import { describe, expect, test } from "vite-plus/test";
+import { gridStep, layoutActivity } from "./activityLayout";
+import { sortRows } from "./apartLayout";
+import { tableRows } from "./arrivalsLayout";
+import { fewEnoughForColumns, weeksOf } from "./columnsLayout";
+import { coreTone, layoutCore } from "./coreLayout";
+import { dateMarks, fit, hours, short, spaced, written } from "./format";
+import { findCut, HILL_FLOOR, layoutHills, rankRows } from "./hillsLayout";
+import { grabbed, move } from "./historyLayout";
+import { placeNames } from "./hotspotsLayout";
+import { topLanguages } from "./languagesLayout";
+import { thread } from "./lifeLinesLayout";
+import { marksOf } from "./marksLayout";
+import { crest, hill, lift, mono, samples, spread } from "./math";
+import { layoutPosts } from "./postsLayout";
+import { bands } from "./riverLayout";
+import { busiestWeek, layers } from "./shorelineLayout";
+import { density, FEW, layoutSteps } from "./stepsLayout";
+import { bandTone, columns, mergeYears, yearLabels } from "./strataLayout";
+import { namedReleases, tideSegments } from "./tideLayout";
+import { layoutWaits } from "./waitsLayout";
+
+const zeros = (n: number) => Array<number>(n).fill(0);
+const days = (n: number, at: Record<number, number> = {}) => {
+  const out = zeros(n);
+  for (const [i, v] of Object.entries(at)) out[Number(i)] = v;
+  return out;
+};
+const row = (id: string, series: number[]) => ({
+  id,
+  name: id,
+  days: series,
+});
+const hillsOptions = {
+  width: 810,
+  from: 0,
+  to: 364,
+  amp: 148,
+  rowMin: 30,
+  labelWidth: 84,
+  valueWidth: 44,
+};
+
+describe("the curves", () => {
+  test("a path goes through every point and never overshoots", () => {
+    const d = mono([
+      [0, 10],
+      [10, 0],
+      [20, 0],
+      [30, 10],
+    ]);
+    expect(d.startsWith("M0 10C")).toBe(true);
+    const ys = [...d.matchAll(/[\d.]+ (-?[\d.]+)/g)].map((m) => Number(m[1]));
+    expect(Math.min(...ys)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...ys)).toBeLessThanOrEqual(10);
+  });
+
+  test("nothing and one point draw no curve", () => {
+    expect(mono([])).toBe("");
+    expect(mono([[3, 4]])).toBe("M3 4");
+  });
+
+  test("a hill keeps its weekly rate and takes no samples from nothing", () => {
+    const flat = Array<number>(100).fill(2);
+    expect(hill(flat, [50], 4)[0]).toBeCloseTo(14, 5);
+    expect(samples(0, 0, 2)).toEqual([]);
+    expect(samples(0, 1, 2)).toEqual([0]);
+    expect(samples(0, 6, 2)).toEqual([0, 2, 4, 5]);
+  });
+
+  test("the line is drawn only where there is a hill", () => {
+    const values = [0, 0, 1, 2, 1, 0, 0];
+    const points = values.map((v, i) => [i, v] as const);
+    expect(crest(values, points).startsWith("M2 1")).toBe(true);
+    expect(crest([0, 0, 0], points.slice(0, 3))).toBe("");
+  });
+
+  test("a week on its own stands 2.5 high and anything else 1", () => {
+    const out = lift([0, 0.5, 0, 0, 20, 30, 20, 0], 1);
+    expect(out[1]).toBeCloseTo(2.5);
+    expect(out[0]).toBe(0);
+    expect(out[5]).toBe(30);
+    expect(lift([0.05, 9], 1)[0]).toBe(1);
+  });
+
+  test("labels are pushed apart without changing their order", () => {
+    const [a, b, c] = spread([10, 12, 14], 20);
+    expect(a).toBeCloseTo(-8, 1);
+    expect(b).toBeCloseTo(12, 1);
+    expect(c).toBeCloseTo(32, 1);
+    expect(spread([1, 2], 20, 0, 100)).toEqual([0, 20]);
+  });
+});
+
+describe("hills", () => {
+  test("the quietest row is first and past ten rows the rest are one", () => {
+    const rows = Array.from({ length: 14 }, (_, i) => row(`f${i}`, days(30, { 1: i + 1 })));
+    const ranked = rankRows(rows, 0, 30);
+    expect(ranked).toHaveLength(10);
+    const more = ranked.find((r) => r.id === "more")!;
+    expect(more.name).toBe("5 more");
+    expect(more.total).toBe(1 + 2 + 3 + 4 + 5);
+    expect(ranked.at(-1)!.id).toBe("more");
+    expect(ranked.map((r) => r.total)).toEqual(
+      [...ranked.map((r) => r.total)].sort((a, b) => a - b),
+    );
+  });
+
+  test("a row gets the room its own peak needs", () => {
+    const busy = Array<number>(364).fill(4);
+    const quiet = days(364, { 100: 1 });
+    const laid = layoutHills(
+      rankRows([row("a", quiet), row("b", busy), row("c", busy)], 0, 364),
+      hillsOptions,
+    );
+    const [a, b, c] = laid.rows.map((r) => r.base);
+    expect(b! - a!).toBeGreaterThan(30);
+    expect(c! - b!).toBeGreaterThan(30);
+    expect(laid.height).toBe(c! + 10);
+  });
+
+  test("little looks little: the scale never drops under 12 a week", () => {
+    const laid = layoutHills(rankRows([row("a", days(364, { 360: 1 }))], 0, 364), hillsOptions);
+    expect(laid.ceiling).toBe(HILL_FLOOR);
+    expect(laid.giant).toBeNull();
+  });
+
+  test("a week over four times the next is cut and labelled", () => {
+    const steady = Array<number>(364).fill(3);
+    const giant = steady.map((v, i) => (i >= 80 && i < 87 ? 134 : v));
+    const laid = layoutHills(rankRows([row("a", steady), row("b", giant)], 0, 364), hillsOptions);
+    expect(laid.giant?.week).toBe(938);
+    expect(laid.ceiling).toBeLessThan(40);
+    expect(findCut([[0, 0, 0]], [0, 1, 2], 4)).toBeNull();
+  });
+
+  test("ten years on a phone stays a few hundred samples a row", () => {
+    const long = Array.from({ length: 3650 }, (_, i) => i % 5);
+    const laid = layoutHills(rankRows([row("a", long)], 0, 3650), {
+      ...hillsOptions,
+      width: 358,
+      to: 3650,
+    });
+    expect(laid.at.length).toBeLessThan(200);
+    expect(laid.rows[0]!.area).not.toContain("NaN");
+  });
+
+  test("no rows at all is an empty drawing", () => {
+    const laid = layoutHills([], hillsOptions);
+    expect(laid.rows).toEqual([]);
+    expect(Number.isFinite(laid.height)).toBe(true);
+  });
+});
+
+test("an end of the Window never passes the other or leaves the history", () => {
+  expect(move([10, 20], "from", 30, 100)).toEqual([19, 20]);
+  expect(move([10, 20], "to", -30, 100)).toEqual([10, 11]);
+  expect(move([10, 20], "all", -30, 100)).toEqual([0, 10]);
+  expect(move([10, 20], "all", 300, 100)).toEqual([90, 100]);
+  expect(grabbed(101, 100, 120)).toBe("from");
+  expect(grabbed(119, 100, 120)).toBe("to");
+  expect(grabbed(160, 100, 200)).toBe("all");
+});
+
+test("you are always one of the four named, the rest are one band", () => {
+  const people = [
+    ...Array.from({ length: 6 }, (_, i) => ({
+      id: `p${i}`,
+      name: `P${i}`,
+      days: [10 - i],
+    })),
+    { id: "me", name: "You", days: [1], you: true },
+  ];
+  const out = bands(people, 0, 1);
+  expect(out.map((p) => p.id)).toEqual(["p0", "p1", "p2", "me", "others"]);
+  expect(out.at(-1)!.name).toBe("3 others");
+  expect(bands([people[0]!], 0, 1)).toHaveLength(1);
+  expect(bands([], 0, 1)).toEqual([]);
+});
+
+describe("years of code", () => {
+  const folder = (id: string, lines: number[]) => ({ id, name: id, lines });
+
+  test("past seven years the oldest are one band", () => {
+    const years = Array.from({ length: 30 }, (_, i) => 2026 - i);
+    const merged = mergeYears(years, [folder("a", Array(30).fill(1))]);
+    expect(merged.labels.at(-1)).toBe("1997 to 2020");
+    expect(merged.folders[0]!.lines).toEqual([1, 1, 1, 1, 1, 1, 24]);
+  });
+
+  test("a column is never narrower than asked, and too many are merged", () => {
+    const out = columns([folder("big", [1000]), folder("small", [1])], 400, 40);
+    expect(out.columns[1]!.width).toBe(40);
+    const many = columns(
+      Array.from({ length: 50 }, (_, i) => folder(`f${i}`, [i + 1])),
+      300,
+      40,
+    );
+    expect(many.columns.length).toBeLessThanOrEqual(7);
+    expect(many.columns.at(-1)!.name).toBe("44 more");
+    expect(columns([], 300, 40).columns).toEqual([]);
+  });
+
+  test("the ramp turns at the year the title talks about", () => {
+    expect(bandTone(3, 7, 3)).toBe("data-new-5");
+    expect(bandTone(0, 7, 3)).toBe("data-new-2");
+    expect(bandTone(4, 7, 3)).toBe("data-old-1");
+    expect(bandTone(0, 1, 3)).toBe("data-amount-3");
+  });
+
+  test("an oldest band too thin for its year shares the label above it", () => {
+    const labels = yearLabels(folder("a", [50, 45, 5]), ["2026", "2025", "2024"], 140);
+    expect(labels.map((l) => l.text)).toEqual(["2026", "2025 and before"]);
+  });
+});
+
+test("weeks end on the last day, and eight a week or fewer are columns", () => {
+  expect(weeksOf([1, 1, 1, 1, 1, 1, 1, 1, 1])).toEqual([2, 7]);
+  expect(weeksOf([])).toEqual([]);
+  expect(fewEnoughForColumns([8, 0])).toBe(true);
+  expect(fewEnoughForColumns([9])).toBe(false);
+});
+
+test("past 220 the dots become columns", () => {
+  const waiting = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ id: String(i), hours: i + 1 }));
+  expect(layoutWaits(waiting(220), { width: 400, height: 48 }).many).toBe(false);
+  expect(layoutWaits(waiting(221), { width: 400, height: 48 }).many).toBe(true);
+  expect(layoutWaits([], { width: 400, height: 48 }).others).toBe("");
+});
+
+test("past 2,000 a mark stands for more than one", () => {
+  expect(marksOf(0)).toEqual({ marks: 0, each: 1 });
+  expect(marksOf(1000)).toEqual({ marks: 1000, each: 1 });
+  expect(marksOf(48_200)).toEqual({ marks: 1928, each: 25 });
+});
+
+test("the tide falls to zero at each release and the rest waits", () => {
+  const segments = tideSegments([1, 2, 3, 4], [{ day: 1, name: "v1" }]);
+  expect(segments.map((s) => [s.name, s.commits])).toEqual([
+    ["v1", 3],
+    [null, 7],
+  ]);
+  expect(tideSegments([], [])).toHaveLength(1);
+  const near = [
+    { x: 100, commits: 5, name: "v1" },
+    { x: 104, commits: 9, name: "v2" },
+    { x: 300, commits: 1, name: "v3" },
+  ];
+  expect([...namedReleases(near)].sort((a, b) => a - b)).toEqual([1, 2]);
+});
+
+test("a life line is as long as the person's commits", () => {
+  const options = { width: 400, height: 44, max: 10 };
+  expect(thread({ id: "a", name: "A", weeks: [0, 0] }, options)).toBeNull();
+  const one = thread({ id: "a", name: "A", weeks: days(100, { 50: 1 }) }, options);
+  expect(one?.dot).toBe(true);
+  const long = thread({ id: "a", name: "A", weeks: Array(520).fill(3) }, options);
+  expect(long?.dot).toBe(false);
+  expect(long?.stops.length).toBeLessThanOrEqual(31);
+});
+
+test("rows of the arrivals table stay 20 apart and inside the drawing", () => {
+  const out = tableRows([250, 251, 252], 260);
+  expect(out).toEqual([212, 232, 252]);
+  expect(tableRows([], 260)).toEqual([]);
+});
+
+test("the core's frame is never thinner than four", () => {
+  const layout = layoutCore([{ lines: 48_000, year: 2026 }], [], {
+    height: 260,
+    left: 8,
+    bar: 30,
+    now: 2026,
+  });
+  expect(layout.frame(100, 101).height).toBeGreaterThanOrEqual(4);
+  expect(coreTone(2026, 2026)).toBe("data-amount-6");
+  expect(coreTone(2000, 2026)).toBe("data-amount-1");
+});
+
+test("two names never lie on each other", () => {
+  const dot = (name: string) => ({
+    file: {
+      id: name,
+      name,
+      commits: 1,
+      lines: 1,
+      state: "Active" as const,
+    },
+    x: 200,
+    y: 100,
+  });
+  const out = placeNames([dot("a.ts"), dot("b.ts")], [dot("a.ts")], {
+    left: 0,
+    right: 400,
+    top: 0,
+    bottom: 200,
+  });
+  const [a, b] = out;
+  expect(Math.abs(a!.y - b!.y) >= 18 || Math.abs(a!.x - b!.x) >= a!.width).toBe(true);
+});
+
+test("rows that differ most come first, alike ones are apart", () => {
+  const measure = (id: string, values: number[]) => ({
+    id,
+    name: id,
+    what: "",
+    values,
+  });
+  const out = sortRows([
+    measure("alike", [10, 11]),
+    measure("far", [1, 100]),
+    measure("none", [0, 0]),
+  ]);
+  expect(out.apart.map((r) => r.id)).toEqual(["far"]);
+  expect(out.alike.map((r) => r.id)).toEqual(["alike", "none"]);
+});
+
+test("six languages, then Others", () => {
+  const language = (name: string, n: number) => ({ name, values: [n] });
+  const out = topLanguages(Array.from({ length: 31 }, (_, i) => language(`L${i}`, i + 1)));
+  expect(out).toHaveLength(7);
+  expect(out.at(-1)!.name).toBe("Others");
+  expect(topLanguages([])).toEqual([]);
+});
+
+test("four layers at most, the largest at the bottom", () => {
+  const repository = (id: string, n: number) => ({
+    id,
+    name: id,
+    made: [n],
+  });
+  const out = layers([1, 5, 2, 9, 3, 4].map((n) => repository(`r${n}`, n)));
+  expect(out.map((r) => r.id)).toEqual(["r9", "r5", "r4", "more"]);
+  expect(out.at(-1)!.made).toEqual([6]);
+  expect(busiestWeek([]).total).toBe(0);
+  expect(busiestWeek([1, 1, 1, 1, 1, 1, 1, 1]).total).toBe(7);
+});
+
+test("under ten pull requests each one is a dot", () => {
+  const step = (n: number) => ({
+    id: "a",
+    name: "A",
+    median: 3,
+    waits: Array<number>(n).fill(3),
+  });
+  const options = { width: 620, labelWidth: 180, rowHeight: 78 };
+  expect(layoutSteps([step(FEW - 1)], options).rows[0]!.dots).toHaveLength(9);
+  expect(layoutSteps([step(FEW)], options).rows[0]!.dots).toEqual([]);
+  expect(Math.max(...density([]))).toBe(0);
+});
+
+test("a day that removed far more than any other added is cut", () => {
+  const out = layoutActivity([10, 20], [5, 31_000], {
+    width: 1150,
+    up: 170,
+    from: 0,
+    to: 2,
+  });
+  expect(out.cut?.value).toBe(31_000);
+  expect(out.down).toBeCloseTo(170 * 1.2);
+  expect(gridStep(2400)).toBe(1000);
+});
+
+test("dates and numbers are written as they are read", () => {
+  expect(dateMarks("2025-12-11", 0, 364, 280, 30).map((m) => m.text)).toEqual([
+    "Jan",
+    "Apr",
+    "Jul",
+    "Oct",
+  ]);
+  expect(dateMarks("2019-03-14", 0, 2800, 600, 44)[0]!.text).toBe("2020");
+  expect(dateMarks("2025-01-01", 0, 0, 100)).toEqual([]);
+  expect(short(2184)).toBe("2,184");
+  expect(short(212_000)).toBe("212k");
+  expect(short(1_284_300)).toBe("1.3M");
+  expect(hours(3.67)).toBe("3h 40m");
+  expect(hours(26)).toBe("1d 2h");
+  expect(fit("kestrel-server/runtime", 80)).toBe("…/runtime");
+});
+
+test("a small year names its repositories only while there is room", () => {
+  const posts = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: String(i),
+      day: i * 3,
+      repository: "a/b",
+      lines: 10,
+    }));
+  const options = { width: 400, height: 140, from: 0, days: 364 };
+  expect(layoutPosts(posts(11), options).names).toHaveLength(1);
+  expect(layoutPosts(posts(38), options).names).toEqual([]);
+  expect(layoutPosts([], options).posts).toEqual([]);
+});
+
+test("long histories are dated in years, counts keep their tenths", () => {
+  const marks = dateMarks("2019-03-14", 0, 2800, 680, 44, 12);
+  expect(marks.every((m) => /^\d{4}$/.test(m.text))).toBe(true);
+  expect(written(7.4)).toBe("7.4");
+  expect(written(5210)).toBe("5,210");
+});
+
+test("tick labels that would touch give way, the ends of the scale first", () => {
+  expect(
+    spaced([
+      [0, 60],
+      [50, 90],
+      [150, 200],
+      [190, 240],
+    ]),
+  ).toEqual([true, false, false, true]);
+  expect(spaced([])).toEqual([]);
+});
