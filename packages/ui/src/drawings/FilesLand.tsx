@@ -172,7 +172,7 @@ export function FilesLand(props: FilesLandProps) {
     () => fitLand(land, { width, height, top, bottom, rise, maxCell }),
     [land, width, height, top, bottom, rise, maxCell],
   );
-  const names = useMemo(
+  const ids = useMemo(
     () => land.columns.map((c) => files[c.files[0]!]?.id ?? String(c.files[0])),
     [land, files],
   );
@@ -180,7 +180,7 @@ export function FilesLand(props: FilesLandProps) {
     () => land.columns.map((_, i) => (flat?.(i, land) ? 0 : 1)),
     [land, flat],
   );
-  const shown = useSinking(stands, names);
+  const shown = useSinking(stands, ids);
   const target = useMemo(() => solidsOf(land, view, (i) => stands[i]!), [land, view, stands]);
   const solids = useMemo(
     () => (shown === stands ? target : solidsOf(land, view, (i) => shown[i]!)),
