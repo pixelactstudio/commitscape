@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/node";
 import { PostHog } from "posthog-node";
+import { plainReport } from "@commitscape/data/redact";
 import { analyticsId, type BuildJob } from "@commitscape/server";
 import type { EngineEvent } from "./engine";
 
@@ -26,6 +27,14 @@ export function distinctIdOf(who: Who, secret: string | undefined): string {
   return who.userId && secret ? analyticsId(who.userId, secret) : `repo:${who.repo}`;
 }
 
+const plain = <T>(report: T): T => plainReport(report, { host: null, routes: [] });
+
+export const PLAIN = {
+  beforeSend: plain<Sentry.ErrorEvent>,
+  beforeSendSpan: plain<Parameters<NonNullable<Sentry.NodeOptions["beforeSendSpan"]>>[0]>,
+  beforeSendLog: plain<Parameters<NonNullable<Sentry.NodeOptions["beforeSendLog"]>>[0]>,
+};
+
 /** Starts Sentry (errors, traces, logs and metrics) and one PostHog client when their keys are set; without them every call does nothing. The Builder makes no person profiles: its events join the one the Site made for a person who allowed everything. */
 export function startTelemetry(cfg: TelemetryConfig): Telemetry {
   if (cfg.sentryDsn) {
@@ -33,6 +42,7 @@ export function startTelemetry(cfg: TelemetryConfig): Telemetry {
       dsn: cfg.sentryDsn,
       environment: cfg.environment,
       tracesSampleRate: cfg.tracesSampleRate,
+      ...PLAIN,
       dataCollection: {
         userInfo: false,
         cookies: false,
@@ -58,7 +68,7 @@ export function startTelemetry(cfg: TelemetryConfig): Telemetry {
   };
 }
 
-/** Writes one line to the Builder's log and to Sentry Logs, within the trace it was written in. */
+/** Writes one line to the Builder's log, and to Sentry Logs without the names of repositories, within the trace it was written in. */
 export function log(line: string): void {
   console.log(line);
   Sentry.logger.info(line);
