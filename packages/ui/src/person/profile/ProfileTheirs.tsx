@@ -72,6 +72,7 @@ function Islands({
       </div>
     );
   const repos = repositoriesOf(days);
+  const sharing = new Set(repos.map((r) => r.name).filter((n, i, all) => all.indexOf(n) !== i));
   const top = repos[0];
   const title = !top
     ? "Nothing public in the last 12 months"
@@ -84,7 +85,10 @@ function Islands({
       {repos.length > 0 && (
         <div style={{ minHeight: height }}>
           <YearIslands
-            repos={repos.map((r) => ({ name: r.name, days: r.days.slice(-ISLAND_ROWS) }))}
+            repos={repos.map((r) => ({
+              name: sharing.has(r.name) ? `${r.owner}/${r.name}` : r.name,
+              days: r.days.slice(-ISLAND_ROWS),
+            }))}
             end={days.firstDay + days.made.length - 1}
             label={`Where ${first} worked in 12 months`}
             height={height}
