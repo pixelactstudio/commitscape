@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Icon } from "./Button";
 import { short } from "../format";
 import { cx, ringInside } from "./cx";
@@ -6,6 +7,8 @@ import { Pressable, type PressableProps } from "./Pressable";
 export type RailPlaceProps = Omit<PressableProps, "children"> & {
   label: string;
   icon: Icon;
+  /** Drawn in place of the icon, such as the hills of a repository. */
+  lead?: ReactNode;
   current?: boolean;
   count?: number | null;
   "data-preview"?: string;
@@ -15,6 +18,7 @@ export type RailPlaceProps = Omit<PressableProps, "children"> & {
 export function RailPlace({
   label,
   icon: Mark,
+  lead,
   current = false,
   count,
   className,
@@ -33,7 +37,7 @@ export function RailPlace({
       )}
     >
       <span className="flex items-center justify-center gap-0.75">
-        <Mark size={20} aria-hidden />
+        {lead ?? <Mark size={20} aria-hidden />}
         {count !== undefined && count !== null && (
           <span className="type-label-12 text-secondary">{short(count)}</span>
         )}

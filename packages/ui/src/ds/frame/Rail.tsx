@@ -12,6 +12,7 @@ const place = (entry: NavEntry) => (
     key={entry.id}
     label={entry.label}
     icon={entry.icon}
+    lead={entry.lead}
     href={entry.href}
     current={entry.current}
     count={entry.count}
