@@ -169,7 +169,9 @@ for (const repo of REPOS) {
         gl?.getExtension("WEBGL_lose_context")?.loseContext();
       });
       await expect(page.locator("[data-terrain] canvas")).toHaveCount(0, { timeout: 20_000 });
-      await expect(page.getByRole("img", { name: /as land/ })).toBeVisible({ timeout: 20_000 });
+      await expect(page.locator('[data-terrain] [aria-label*="as land:"]').first()).toBeVisible({
+        timeout: 20_000,
+      });
       await expect(page.locator("[data-terrain] canvas")).toHaveCount(1, { timeout: 30_000 });
       await settled(page);
       await shoot(page, `${repo.name}-after-lost-context`);
@@ -223,7 +225,18 @@ for (const repo of REPOS) {
       const box = await page.locator("[data-terrain] canvas").boundingBox();
       if (!box) throw new Error("the land has no box");
       const x = box.x + box.width / 2;
-      const y = box.y + box.height / 2;
+      const y = await page.evaluate(
+        ({ x, top, height }) => {
+          const bare = (px: number, py: number) =>
+            !document.elementFromPoint(px, py)?.closest("button, a, input");
+          for (let k = 0.5; k < 0.9; k += 0.04) {
+            const py = top + height * k;
+            if ([-110, -30, 30, 110].every((dx) => bare(x + dx, py))) return py;
+          }
+          return top + height / 2;
+        },
+        { x, top: box.y, height: box.height },
+      );
       const touch = await page.context().newCDPSession(page);
       await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
       const fingers = (spread: number) => [
@@ -260,7 +273,10 @@ for (const repo of REPOS) {
       await page.goto(`/gh/${repo.id}?screen=universe`);
       await settled(page);
     }
-    const island = page.locator("[data-terrain] button[tabindex='-1']:visible").first();
+    const island = page
+      .locator("[data-terrain] button[tabindex='-1']:visible")
+      .filter({ hasNotText: new RegExp(`^${repo.name}(?![a-z_.-])`, "i") })
+      .first();
     if (await island.count()) {
       await island.click({ timeout: 30_000 });
       await expect(page).toHaveURL(/[?&]folder=/, { timeout: 20_000 });

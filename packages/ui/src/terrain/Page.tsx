@@ -496,9 +496,15 @@ export function TerrainPage(props: TerrainPageProps) {
   const enterIsland = useCallback(
     (id: number) => {
       const path = id >= 10_000 ? ground.regions[id - 10_000]?.path : ground.islands[id]?.path;
-      if (path !== undefined) props.onView({ folder: path, path: null });
+      const root = id < 10_000 ? ground.islands[id] : undefined;
+      if (path === "" && root) {
+        const points: number[] = [];
+        for (let r = root.from; r < root.to; r++)
+          points.push(ground.x[r] as number, ground.z[r] as number);
+        api?.visit(points);
+      } else if (path !== undefined) props.onView({ folder: path, path: null });
     },
-    [ground, props],
+    [ground, props, api],
   );
 
   const back = useCallback((): boolean => {
