@@ -1,23 +1,40 @@
-import { queryOptions } from "@tanstack/react-query";
-import type { Lookup } from "@commitscape/data";
+import { keepPreviousData, queryOptions } from "@tanstack/react-query";
+import type { Lookup, PullStatsAsk, SearchKind } from "@commitscape/data";
 import { getMe, getMySettings, getMyTokens } from "#/functions/account";
-import { getAllowance, getDashboard, getNeeds } from "#/functions/dashboard";
+import {
+  getAllowance,
+  getDashboard,
+  getLately,
+  getMonday,
+  getMyRepositories,
+  getNeeds,
+} from "#/functions/dashboard";
 import { getGitStatus } from "#/functions/git";
-import { getPullConversation } from "#/functions/pulls";
+import {
+  getPullBoard,
+  getPullConversation,
+  getPullLive,
+  getPullWaits,
+  getReviewPairs,
+  getReviewTrend,
+} from "#/functions/pulls";
+import { searchContents, searchNames } from "#/functions/search";
 import { getBuildProgress, getLookup, getReportHead } from "#/functions/repos";
 import { getMyChoices, getStandings } from "#/functions/standings";
 import { getCardGallery } from "#/functions/cards";
-import { getSharedWork, getWork } from "#/functions/work";
+import { getSharedWork, getWork, getWorkMore } from "#/functions/work";
 import { getVersus, getVersusFull } from "#/functions/versus";
-import { getCompare } from "#/functions/compare";
-import { getMyOrgs, getOrg } from "#/functions/org";
+import { getCompare, getComparison } from "#/functions/compare";
+import { getMyOrgs, getOrg, getProjects, getProjectUse } from "#/functions/org";
 import { getReported } from "#/functions/reported";
 import {
   getDayCommits,
   getEngine,
   getFullProfile,
+  getPersonDays,
   getProfile,
   getProfileLookup,
+  getTogether,
   getTraits,
   getYouWindow,
 } from "#/functions/profiles";
@@ -251,4 +268,129 @@ export const youWindowQuery = (login: string, span: "30d" | "90d" | "1y" | "all"
     queryFn: () => getYouWindow({ data: { login, span } }),
     staleTime: 5 * 60_000,
     gcTime: KEPT,
+  });
+
+const named = (owner: string, repo: string) => [owner.toLowerCase(), repo.toLowerCase()] as const;
+const spanned = (ask: PullStatsAsk) => [ask.window ?? "", ask.from ?? "", ask.to ?? ""] as const;
+
+export const latelyQuery = () =>
+  queryOptions({ queryKey: ["lately"], queryFn: () => getLately(), staleTime: 60_000 });
+
+export const myRepositoriesQuery = () =>
+  queryOptions({
+    queryKey: ["my-repositories"],
+    queryFn: () => getMyRepositories(),
+    staleTime: 60_000,
+    refetchInterval: (q) =>
+      q.state.data?.repositories.some((r) => r.state === "reading" || r.state === "queued")
+        ? 5000
+        : false,
+  });
+
+export const mondayQuery = () =>
+  queryOptions({ queryKey: ["monday"], queryFn: () => getMonday(), staleTime: 5 * 60_000 });
+
+export const pullBoardQuery = (owner: string, repo: string) =>
+  queryOptions({
+    queryKey: ["pull-board", ...named(owner, repo)],
+    queryFn: () => getPullBoard({ data: { owner, repo } }),
+    staleTime: 60_000,
+  });
+
+export const pullWaitsQuery = (owner: string, repo: string, ask: PullStatsAsk = {}) =>
+  queryOptions({
+    queryKey: ["pull-waits", ...named(owner, repo), ...spanned(ask)],
+    queryFn: () => getPullWaits({ data: { owner, repo, ...ask } }),
+    staleTime: 5 * 60_000,
+  });
+
+export const pullLiveQuery = (owner: string, repo: string, number: number) =>
+  queryOptions({
+    queryKey: ["pull-live", ...named(owner, repo), number],
+    queryFn: () => getPullLive({ data: { owner, repo, number } }),
+    staleTime: 60_000,
+    refetchInterval: (q) => ((q.state.data?.counts?.running ?? 0) > 0 ? 30_000 : false),
+  });
+
+export const reviewPairsQuery = (owner: string, repo: string, ask: PullStatsAsk = {}) =>
+  queryOptions({
+    queryKey: ["review-pairs", ...named(owner, repo), ...spanned(ask)],
+    queryFn: () => getReviewPairs({ data: { owner, repo, ...ask } }),
+    staleTime: 5 * 60_000,
+  });
+
+export const reviewTrendQuery = (owner: string, repo: string) =>
+  queryOptions({
+    queryKey: ["review-trend", ...named(owner, repo)],
+    queryFn: () => getReviewTrend({ data: { owner, repo } }),
+    staleTime: 30 * 60_000,
+  });
+
+export const personDaysQuery = (login: string, asPublic = false) =>
+  queryOptions({
+    queryKey: ["person-days", login.toLowerCase(), asPublic],
+    queryFn: () => getPersonDays({ data: { login, public: asPublic } }),
+    staleTime: 5 * 60_000,
+    gcTime: KEPT,
+  });
+
+export const togetherQuery = (a: string, b: string) =>
+  queryOptions({
+    queryKey: ["together", a.toLowerCase(), b.toLowerCase()],
+    queryFn: () => getTogether({ data: { a, b } }),
+    staleTime: 5 * 60_000,
+    gcTime: KEPT,
+  });
+
+export const comparisonQuery = (repos: string[]) =>
+  queryOptions({
+    queryKey: ["comparison", ...repos.map((r) => r.toLowerCase())],
+    queryFn: () => getComparison({ data: { repos } }),
+    staleTime: 5 * 60_000,
+    refetchInterval: (q) => (q.state.data?.sides.some((s) => running(s.lookup)) ? 5000 : false),
+  });
+
+export const projectsQuery = (owner: string) =>
+  queryOptions({
+    queryKey: ["projects", owner.toLowerCase()],
+    queryFn: () => getProjects({ data: { owner } }),
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+
+export const projectUseQuery = (owner: string) =>
+  queryOptions({
+    queryKey: ["project-use", owner.toLowerCase()],
+    queryFn: () => getProjectUse({ data: { owner } }),
+    staleTime: 10 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+
+export const workMoreQuery = (login: string, from: string, to: string, filter: string | null) =>
+  queryOptions({
+    queryKey: ["work-more", login.toLowerCase(), from, to, filter ?? ""],
+    queryFn: () => getWorkMore({ data: { login, from, to, filter } }),
+    staleTime: 5 * 60_000,
+    gcTime: KEPT,
+  });
+
+export type SearchFor = { q: string; kind?: SearchKind; repo?: string };
+
+const searchKey = (ask: SearchFor) =>
+  [ask.q.trim().toLowerCase(), ask.kind ?? "", ask.repo?.toLowerCase() ?? ""] as const;
+
+export const searchNamesQuery = (ask: SearchFor) =>
+  queryOptions({
+    queryKey: ["search-names", ...searchKey(ask)],
+    queryFn: ({ signal }) => searchNames({ data: ask, signal }),
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+  });
+
+export const searchContentsQuery = (ask: SearchFor) =>
+  queryOptions({
+    queryKey: ["search-contents", ...searchKey(ask)],
+    queryFn: ({ signal }) => searchContents({ data: ask, signal }),
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
   });

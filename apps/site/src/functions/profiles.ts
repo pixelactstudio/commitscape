@@ -5,11 +5,13 @@ import type { Profile } from "@commitscape/data";
 import { siteAnalytics } from "#/server/context";
 import { lookupProfile, readProfile } from "#/server/profiles";
 import { engineOf } from "#/server/engine";
+import { personDaysOf } from "#/server/person-days";
+import { togetherOf } from "#/server/together";
 import { commitsOnDay } from "#/server/day-commits";
 import { survivalOf } from "#/server/survival";
 import { traitsOf } from "#/server/traits";
 import { youWindowOf } from "#/server/you-window";
-import { deps, profileDeps, profileViewer } from "#/server/viewer";
+import { deps, profileDeps, profileViewer, publicReader } from "#/server/viewer";
 
 const withoutPrs = (p: Profile): Profile => ({ ...p, prs: [] });
 
@@ -79,3 +81,19 @@ export const getYouWindow = createServerFn({ method: "GET" })
       token ? { api: github.api, token, fetcher: github.fetcher } : null,
     );
   });
+
+/** A year of a person's days in each repository they worked in, made and reviewed; as anyone else sees them when `public` is set. */
+export const getPersonDays = createServerFn({ method: "GET" })
+  .validator(person.extend({ public: z.boolean().optional() }))
+  .handler(({ data }) =>
+    personDaysOf(
+      profileDeps(),
+      data.public ? publicReader(getRequest()) : profileViewer(getRequest()),
+      data.login,
+    ),
+  );
+
+/** What two people made together in public over the last twelve months: commits in repositories they share, and reviews of each other. */
+export const getTogether = createServerFn({ method: "GET" })
+  .validator(z.object({ a: z.string().min(1).max(39), b: z.string().min(1).max(39) }))
+  .handler(({ data }) => togetherOf(deps(), profileViewer(getRequest()), data.a, data.b));

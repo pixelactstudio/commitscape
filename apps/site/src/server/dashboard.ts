@@ -31,6 +31,9 @@ export type DashboardRepo = {
   sources: RepoSource[];
   pinned: boolean;
   viewedAt: number | null;
+  followed: boolean | null;
+  left: boolean;
+  gone: boolean;
 };
 export type DashboardEvent = {
   id: string;
@@ -128,7 +131,51 @@ export async function pinRepository(
     });
 }
 
-/** Every repository a signed-in person can open: those connected through the GitHub App, those whose Report they opened, public ones with a Report they committed to, and those they pinned; each with where it comes from and its Build state, pinned first, then the most recently read. */
+/** Keeps what a person chose for some of their repositories: whether Home follows each, and whether it is left out of their lists; one the GitHub App lists that has no row yet gets one. */
+export async function chooseRepositories(
+  db: Db,
+  userId: string,
+  choices: readonly { id: string; followed?: boolean; left?: boolean }[],
+  mine?: Pick<Mine, "installations">,
+): Promise<void> {
+  if (choices.length === 0) return;
+  const asked = new Set(choices.map((c) => c.id));
+  const listed = (mine?.installations ?? [])
+    .flatMap((i) => i.repositories)
+    .flatMap((r) => {
+      const [owner, name] = r.name.split("/");
+      return owner && name && asked.has(r.name.toLowerCase())
+        ? [
+            {
+              id: r.name.toLowerCase(),
+              owner,
+              name,
+              isPrivate: r.private,
+              status: r.private ? "private" : "ok",
+            },
+          ]
+        : [];
+    });
+  await db.transaction(async (tx) => {
+    if (listed.length > 0) await tx.insert(repositories).values(listed).onConflictDoNothing();
+    for (const c of choices) {
+      const set = {
+        ...(c.followed === undefined ? {} : { followed: c.followed }),
+        ...(c.left === undefined ? {} : { leftOut: c.left }),
+      };
+      if (Object.keys(set).length === 0) continue;
+      await tx
+        .insert(userRepositories)
+        .values({ userId, repoId: c.id, ...set })
+        .onConflictDoUpdate({
+          target: [userRepositories.userId, userRepositories.repoId],
+          set,
+        });
+    }
+  });
+}
+
+/** Every repository a signed-in person can open: those connected through the GitHub App, those whose Report they opened (a private one only while the App still lists it for them), public ones with a Report they committed to, and those they pinned; each with where it comes from and its Build state, pinned first, then the most recently read. */
 export async function repositoriesOf(
   db: Db,
   mine: Mine,
@@ -174,7 +221,7 @@ export async function repositoriesOf(
   ]);
   const owner = (id: string) => id.split("/")[0] ?? "";
   for (const k of kept) {
-    if (k.viewedAt !== null) add(k.repoId, "viewed", owner(k.repoId));
+    if (k.viewedAt !== null || k.followed) add(k.repoId, "viewed", owner(k.repoId));
     if (k.pinned) add(k.repoId, "pinned", owner(k.repoId));
   }
   for (const c of committed) add(c.id, "committed", c.owner);
@@ -216,12 +263,12 @@ export async function repositoriesOf(
         }),
     ),
   );
-  const viewed = new Map(kept.map((k) => [k.repoId, k.viewedAt]));
+  const own = new Map(kept.map((k) => [k.repoId, k]));
   return ids
     .flatMap((id) => {
       const s = sources.get(id)!;
       const row = byId.get(id);
-      if (!row && !s.sources.has("installed")) return [];
+      if (!s.installed && (!row || row.isPrivate)) return [];
       const [o = "", n = ""] = id.split("/");
       const run = going.get(id);
       const builtAt = row?.reportAt ?? null;
@@ -251,7 +298,10 @@ export async function repositoriesOf(
             s.sources.has(x),
           ),
           pinned: s.sources.has("pinned"),
-          viewedAt: viewed.get(id) ?? null,
+          viewedAt: own.get(id)?.viewedAt ?? null,
+          followed: own.get(id)?.followed ?? null,
+          left: own.get(id)?.leftOut ?? false,
+          gone: row?.status === "not_found",
         },
       ];
     })

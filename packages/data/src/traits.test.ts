@@ -184,6 +184,15 @@ describe("Achievements, each rule at its edges", () => {
     ).toMatchObject({ earned: true, detail: "acme/rocket#4, −10,000" });
   });
 
+  test("a streak says the day it reached its length, when the calendar shows it", () => {
+    const days = [1, 0, ...new Array<number>(40).fill(1)];
+    const found = achievementsOf({
+      ...input({}, { longestStreak: 40 }),
+      calendar: { firstDay: 20_000, days },
+    }).find((a) => a.id === "streak-30");
+    expect(found?.at).toBe(new Date((20_000 + 31) * 86_400_000).toISOString().slice(0, 10));
+  });
+
   test("30- and 100-day streaks", () => {
     expect(earned(input({}, { longestStreak: 29 }))).toEqual([]);
     expect(earned(input({}, { longestStreak: 100 }))).toEqual(["streak-30", "streak-100"]);

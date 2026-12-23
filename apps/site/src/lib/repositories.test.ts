@@ -21,6 +21,9 @@ function repo(over: Partial<RepoRow> & { name: string; account: string }): RepoR
     sources: ["installed"],
     pinned: false,
     viewedAt: null,
+    followed: null,
+    left: false,
+    gone: false,
     ...over,
   };
 }

@@ -345,7 +345,7 @@ export function CodeApp({
   const fileHere = file && file.path === path ? file : null;
   const rank = hot.get(path);
   return (
-    <div className="flex w-full flex-col lg:h-[calc(100dvh-53px)] lg:flex-row">
+    <div className="flex w-full flex-col lg:h-(--main-height) lg:flex-row">
       <aside
         aria-label="Files"
         className={cx(

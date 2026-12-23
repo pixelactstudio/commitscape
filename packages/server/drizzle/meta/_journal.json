@@ -358,6 +358,13 @@
       "when": 1797986220281,
       "tag": "0050_busy_maddog",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797987865585,
+      "tag": "0051_solid_nemesis",
+      "breakpoints": true
     }
   ]
 }
