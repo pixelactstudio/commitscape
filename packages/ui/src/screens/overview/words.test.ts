@@ -59,6 +59,9 @@ test("the age of the code is told from a year before the newest", () => {
   expect(ageTitle(years, [10, 10, 30, 25, 25], 2024)).toBe(
     "50% of the code was written before 2024",
   );
+  expect(ageTitle(years, [10, 10, 30, 25, 25], 2024, true)).toBe(
+    "50% of the code is in files added before 2024",
+  );
   expect(ageTitle([2026], [10], seamOf([2026]))).toBe("All of the code was written in 2026");
 });
 

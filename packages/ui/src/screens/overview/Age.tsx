@@ -42,8 +42,11 @@ export function AgePane({
   const folders = all.filter((f) => f.lines.some((n) => n > 0));
   const dated = !!data && folders.length > 0;
   const seam = seamOf(years);
-  const title = dated ? ageTitle(years, [...data.lines].reverse(), seam) : "How old the code is";
-  const note = `Lines still in each folder by the year they were written, oldest at the bottom. A wider folder has more lines.${data?.by === "files" ? " Counted by file, from the year each first appeared." : ""}`;
+  const byFile = data?.by === "files";
+  const title = dated
+    ? ageTitle(years, [...data.lines].reverse(), seam, byFile)
+    : "How old the code is";
+  const note = `Lines still in each folder by the year ${byFile ? "their file was added" : "they were written"}, oldest at the bottom. A wider folder has more lines.`;
   const open = git ? href({ screen: "code", code: "/" }) : undefined;
   const openFolder = (folder: string) => {
     if (git && folder !== "more") go(to.folder(folder));

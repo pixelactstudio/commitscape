@@ -220,13 +220,15 @@ export function ageTitle(
   newestFirst: readonly number[],
   lines: readonly number[],
   seam: number,
+  byFile = false,
 ): string {
+  const made = byFile ? "is in files added" : "was written";
   const total = lines.reduce((a, b) => a + b, 0);
   const older = lines.reduce((a, b, i) => a + (newestFirst[i]! < seam ? b : 0), 0);
-  if (newestFirst.length < 2) return `All of the code was written in ${newestFirst[0]}`;
-  if (older === 0) return `All of the code was written since ${seam}`;
-  if (older === total) return `All of the code was written before ${seam}`;
-  return `${Math.max(1, Math.min(99, Math.round((older * 100) / total)))}% of the code was written before ${seam}`;
+  if (newestFirst.length < 2) return `All of the code ${made} in ${newestFirst[0]}`;
+  if (older === 0) return `All of the code ${made} since ${seam}`;
+  if (older === total) return `All of the code ${made} before ${seam}`;
+  return `${Math.max(1, Math.min(99, Math.round((older * 100) / total)))}% of the code ${made} before ${seam}`;
 }
 
 export type FindingFact = {

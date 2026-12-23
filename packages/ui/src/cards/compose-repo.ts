@@ -137,7 +137,7 @@ export function age(data: AgeCardData, ctx: DrawContext): Draft {
   const what = data.by === "lines" ? "Lines" : "Files";
   who(s, { repo: data.repo }, full(data.repo), `${what} by year`, 140);
   const share = data.total ? Math.round((data.before.count * 100) / data.total) : 0;
-  const unit = `written before ${data.before.year}`;
+  const unit = `${data.by === "lines" ? "written" : "added"} before ${data.before.year}`;
   if (data.total) figure(s, `${share}%`, unit, "left");
   else nothing(s, "There is no code to date yet.");
   tags(s, drawn.tags);
