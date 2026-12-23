@@ -40,12 +40,15 @@ export function gridOf(most: number): number[] {
 const TOP = 44;
 const BAR = 34;
 
-/** Where names would touch, the largest release nearby keeps its own. */
+/** Where names would touch, the newest release keeps its own, then the largest nearby. */
 export function namedReleases(marks: { x: number; commits: number; name: string }[]): Set<number> {
   const kept: [number, number][] = [];
   const out = new Set<number>();
   [...marks.entries()]
-    .sort(([, a], [, b]) => b.commits - a.commits)
+    .sort(
+      ([i, a], [j, b]) =>
+        Number(j === marks.length - 1) - Number(i === marks.length - 1) || b.commits - a.commits,
+    )
     .forEach(([i, m]) => {
       const w = Math.max(m.name.length, String(m.commits).length) * 6.4;
       const left = m.x - w - 8;

@@ -145,7 +145,8 @@ export function BranchesView({
   const rows = ranked ? sorted.slice(0, RANKED_FIRST + more * RANKED_STEP) : sorted;
   const left = sorted.length - rows.length;
   const searching = words(find) !== "";
-  const mine = data.open.some((b) => b.you);
+  const alone = data.open.length === 1;
+  const mine = !alone && data.open.some((b) => b.you);
   const drawn: DriftBranch[] = data.open.map((b) => ({
     name: b.name,
     ahead: b.ahead,
@@ -178,7 +179,7 @@ export function BranchesView({
     <Drift
       label={label}
       branches={drawn}
-      height={phone ? 800 : 460}
+      height={phone ? (alone ? 440 : 800) : alone ? 300 : 460}
       down={phone}
       width={phone ? 390 : 1198}
       zones
@@ -194,7 +195,7 @@ export function BranchesView({
     <div className="flex w-full min-w-0 flex-col">
       <header className="flex items-end gap-6 px-6 pt-7 pb-5 max-sm:px-4 max-sm:pt-5">
         <div className="flex min-w-0 flex-1 flex-col gap-1 max-sm:gap-1.5">
-          <h2 className="type-title-28 text-balance text-primary">{headline(data)}</h2>
+          <h2 className="type-title-28 text-primary">{headline(data)}</h2>
           <p className="type-body-14 text-secondary max-sm:type-body-16">{note(data)}</p>
         </div>
         {mine && <Key className="max-sm:hidden" />}
@@ -292,7 +293,12 @@ export function BranchesView({
         </button>
       )}
       {(forks !== null || data.bots > 0) && (
-        <p className="px-6 pt-3.5 pb-5 type-small-13 text-tertiary max-sm:px-4">
+        <p
+          className={cx(
+            "px-6 pt-3.5 pb-5 type-small-13 text-tertiary max-sm:px-4",
+            !listed && "max-sm:hidden",
+          )}
+        >
           {[
             forks,
             data.bots > 0

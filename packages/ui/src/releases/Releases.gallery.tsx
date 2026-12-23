@@ -1,3 +1,4 @@
+import { Copy01 } from "@untitledui/icons";
 import { DAYS_ALL, PEOPLE, RELEASES } from "../../gallery/atlas/history";
 import { RELEASE_340, RELEASE_NOTES } from "../../gallery/atlas/repository";
 import { DAY, END, sum } from "../../gallery/atlas/random";
@@ -52,7 +53,7 @@ const list: ReleasesViewProps = {
   note: "Commits not released yet, day by day. They rise until a release takes them. atlas releases every 41 days, by the median.",
   anchor: NOW,
   trunk: "main",
-  copy: <Button>Copy the 12 as notes</Button>,
+  copy: <Button icon={Copy01}>Copy the 12 as notes</Button>,
   tide,
   title: "Nine releases in 12 months",
   lines,
@@ -167,7 +168,7 @@ const one: ReleaseViewProps = {
     ["server", 33],
     ["devtools", 20],
   ].map(([name, commits]) => ({ name: name as string, commits: commits as number })),
-  copy: <Button>Copy the notes</Button>,
+  copy: <Button icon={Copy01}>Copy the notes</Button>,
   share: <Button>Share</Button>,
 };
 

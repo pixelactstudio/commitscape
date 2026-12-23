@@ -126,7 +126,7 @@ export function driftLayout(list: readonly DriftBranch[], options: DriftOptions)
   const max = Math.max(760, furthest * 1.05);
   const alongOf = (days: number) =>
     x0 + off + ((out - x0 - off - pr) * Math.log(1 + days)) / Math.log(1 + max);
-  const top = down ? 0 : many ? 40 : 58;
+  const top = down ? 0 : many && !words ? 40 : many ? 60 : 58;
   const bottom = down ? 0 : 30;
   const total = list.reduce((a, b) => a + b.ahead, 0);
   const largest = list.reduce((a, b) => Math.max(a, b.ahead), 0);
@@ -439,6 +439,7 @@ export function driftLayout(list: readonly DriftBranch[], options: DriftOptions)
     ["30 days", 30],
     ["90 days", 90],
     ["1 year", 365],
+    ...(years > 6 ? ([["4 years", 1461]] as [string, number][]) : []),
     years > 3 ? [`${years} years`, Math.round(years * 365.25)] : ["2 years", 730],
   ];
   const ticks = down

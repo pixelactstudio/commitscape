@@ -51,6 +51,7 @@ export type ReleaseViewProps = {
 const PEOPLE_SHOWN = 7;
 const PEOPLE_ON_PHONE = 5;
 const NOTES_SHOWN = [5, 4, 2];
+const NOTES_ON_PHONE = [3, 2, 2];
 const FIRST_WORDS: Record<string, string> = { New: "Feature", Fixed: "Fix", Faster: "Speed" };
 
 /** One release as a document: what it was, what went into it, who made it and where it changed. */
@@ -180,6 +181,13 @@ export function ReleaseView(p: ReleaseViewProps) {
           {p.groups.map((g, n) => {
             const shown = open.has(g.title) ? g.items : g.items.slice(0, NOTES_SHOWN[n] ?? 2);
             const rest = g.items.length - shown.length;
+            const onPhone = open.has(g.title) ? g.items.length : (NOTES_ON_PHONE[n] ?? 2);
+            const restOnPhone = Math.max(0, g.items.length - onPhone);
+            const more = (count: number) => {
+              const fixes = count === 1 ? " fix" : " fixes";
+              const noun = g.title === "New" ? " features" : g.title === "Fixed" ? fixes : "";
+              return `${grouped(count)} more${noun}`;
+            };
             return (
               <section
                 key={g.title}
@@ -197,7 +205,10 @@ export function ReleaseView(p: ReleaseViewProps) {
                 </h3>
                 <ul className="flex flex-col gap-4" data-list="">
                   {shown.map((i, at) => (
-                    <li key={at} className="flex flex-col gap-0.5">
+                    <li
+                      key={at}
+                      className={cx("flex flex-col gap-0.5", at >= onPhone && "max-sm:hidden")}
+                    >
                       <span className="type-body-14-medium text-primary max-sm:type-body-16">
                         {i.title}
                       </span>
@@ -212,17 +223,18 @@ export function ReleaseView(p: ReleaseViewProps) {
                     </li>
                   ))}
                 </ul>
-                {rest > 0 && (
+                {restOnPhone > 0 && (
                   <button
                     type="button"
                     onClick={() => grow(g.title)}
                     className={cx(
+                      rest === 0 && "sm:hidden",
                       "flex min-h-5 cursor-pointer items-center gap-1 self-start rounded-sm type-body-14 text-primary max-sm:min-h-12 max-sm:type-body-16-medium",
                       ringInside,
                     )}
                   >
-                    {grouped(rest)} more{n === 0 && g.title === "New" ? " features" : ""}
-                    {g.title === "Fixed" ? (rest === 1 ? " fix" : " fixes") : ""}
+                    <span className="max-sm:hidden">{more(rest)}</span>
+                    <span className="sm:hidden">{more(restOnPhone)}</span>
                     <ChevronDown size={16} className="text-tertiary max-sm:hidden" aria-hidden />
                     <ChevronRight size={18} className="text-tertiary sm:hidden" aria-hidden />
                   </button>

@@ -270,7 +270,7 @@ export function ReleasesView({
                 type="button"
                 onClick={onOlder}
                 className={cx(
-                  "flex min-h-13 cursor-pointer items-center gap-1 px-6 type-body-14 text-primary max-sm:px-4",
+                  "flex min-h-13 cursor-pointer items-center gap-1 px-6 type-body-14 text-primary max-sm:px-4 max-sm:type-body-16-medium",
                   ringInside,
                 )}
               >
