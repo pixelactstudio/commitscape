@@ -93,7 +93,14 @@ export type CopyAsk =
   | { kind: "report"; owner: string; repo: string }
   | { kind: "profile"; login: string }
   | { kind: "versus"; a: string; b: string }
-  | { kind: "work"; login: string; from: string; to: string; filter?: string | null; counts?: boolean }
+  | {
+      kind: "work";
+      login: string;
+      from: string;
+      to: string;
+      filter?: string | null;
+      counts?: boolean;
+    }
   | { kind: "compare"; repos: string[] }
   | { kind: "org"; owner: string };
 

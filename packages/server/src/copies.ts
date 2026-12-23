@@ -1,13 +1,7 @@
 import { promisify } from "node:util";
 import { gunzip, gzip } from "node:zlib";
 import { and, asc, count, eq, gt, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
-import {
-  endsWhole,
-  publicWork,
-  repositoriesIn,
-  type CopyKind,
-  type Work,
-} from "@commitscape/data";
+import { endsWhole, publicWork, repositoriesIn, type CopyKind, type Work } from "@commitscape/data";
 import type { Db } from "./db/client";
 import {
   closings,
@@ -326,10 +320,7 @@ export async function keepCopy(
           .insert(copyRepositories)
           .values(some.map(([name, githubId]) => ({ copyId: id, name, githubId })));
       await keepPacks(tx, copy.userId, id, copy.parts);
-      if (
-        endsWhole(copy.kind) &&
-        (await closedAmong(tx, copy.repositories, copy.since)).size > 0
-      )
+      if (endsWhole(copy.kind) && (await closedAmong(tx, copy.repositories, copy.since)).size > 0)
         throw new Refused("closed");
     });
     return { id };

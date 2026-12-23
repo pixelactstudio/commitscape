@@ -56,7 +56,10 @@ const github = (status = 200) => {
     }
     return Response.json({ data, errors }, { status });
   };
-  return { asked, api: { api: "http://github.test", token: "t", fetcher: fetcher as typeof fetch } };
+  return {
+    asked,
+    api: { api: "http://github.test", token: "t", fetcher: fetcher as typeof fetch },
+  };
 };
 
 test("the repositories in Copies are asked for together, and those no longer public are closed", async () => {

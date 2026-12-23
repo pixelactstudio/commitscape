@@ -5,8 +5,7 @@ import { deps, viewerOf } from "#/server/viewer";
 export const Route = createFileRoute("/api/copies/$id/$part/$what")({
   server: {
     handlers: {
-      GET: ({ request, params }) =>
-        serveCopy(deps(), viewerOf(request).address, request, params),
+      GET: ({ request, params }) => serveCopy(deps(), viewerOf(request).address, request, params),
     },
   },
 });

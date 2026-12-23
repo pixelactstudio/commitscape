@@ -420,7 +420,10 @@ async function once(what: string) {
         api: env.GITHUB_API,
         token: (await site.ready()) ?? null,
       }).catch((e: unknown) => ({ failed: (e as Error).message }));
-      console.log("cleanup:", JSON.stringify({ ...(await cleanup(db, storage)), visibility: checked }));
+      console.log(
+        "cleanup:",
+        JSON.stringify({ ...(await cleanup(db, storage)), visibility: checked }),
+      );
     } else if (what === "seed") {
       const s = { ...seedConfig(env), token: await site.ready() };
       const list = await seedList(s);

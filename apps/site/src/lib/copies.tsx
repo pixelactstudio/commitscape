@@ -69,7 +69,10 @@ export function copySource(id: string, report: CopiedReport): DataSource {
 const NO_TEXT = "The text of files is not kept with a link. Open the file on GitHub to read it.";
 
 /** The git data of a Report in a Copy, or null when it had none: files, branches, commits, pull requests and issues as they were kept when it was made. Only for the browser. */
-export function copyGit(copy: { id: string; path: string }, report: CopiedReport): GitSource | null {
+export function copyGit(
+  copy: { id: string; path: string },
+  report: CopiedReport,
+): GitSource | null {
   const { git: status, owner, name } = report;
   if (!status) return null;
   const github = `https://github.com/${owner}/${name}`;
@@ -108,7 +111,8 @@ export function copyGit(copy: { id: string; path: string }, report: CopiedReport
     pullCycle: (about) => ask("pullCycle", about),
     conversation: (number) => (
       <p>
-        The conversation is not kept with a link. <a href={`${github}/pull/${number}`}>Read it on GitHub</a>.
+        The conversation is not kept with a link.{" "}
+        <a href={`${github}/pull/${number}`}>Read it on GitHub</a>.
       </p>
     ),
     rawUrl: () => github,

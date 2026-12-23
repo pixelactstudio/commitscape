@@ -63,7 +63,8 @@ export async function checkVisibility(
         if (missing.has(`r${j}`)) closed.push({ name: r.name, gone: r });
         return;
       }
-      const another = r.githubId !== null && seen.databaseId !== null && seen.databaseId !== r.githubId;
+      const another =
+        r.githubId !== null && seen.databaseId !== null && seen.databaseId !== r.githubId;
       if (another) closed.push({ name: r.name, gone: { githubId: r.githubId } });
       else if (seen.isPrivate) closed.push({ name: r.name, gone: r });
       else open.push(r.name);

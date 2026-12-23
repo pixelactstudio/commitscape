@@ -150,9 +150,7 @@ function VersusPage() {
           >
             <Share a={left.identity.login} b={right.identity.login} />
           </Section>
-          <ShareCopy
-            ask={{ kind: "versus", a: left.identity.login, b: right.identity.login }}
-          />
+          <ShareCopy ask={{ kind: "versus", a: left.identity.login, b: right.identity.login }} />
         </>
       }
     >

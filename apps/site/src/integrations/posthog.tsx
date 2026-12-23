@@ -11,13 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { useRouterState } from "@tanstack/react-router";
-import {
-  applyLevel,
-  recording,
-  startAnalytics,
-  track,
-  type Person,
-} from "#/lib/analytics";
+import { applyLevel, recording, startAnalytics, track, type Person } from "#/lib/analytics";
 import {
   consentCookie,
   levelOf,

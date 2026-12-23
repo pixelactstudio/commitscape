@@ -41,7 +41,14 @@ let pack: { si: number; key: string; bytes: number };
 async function publish(name: string): Promise<{ si: number; key: string; bytes: number }> {
   const [index] = await db
     .insert(storedIndexes)
-    .values({ repoId: "acme/rocket", lineage: "l", kept: true, state: "live", lines: true, builtAt: 1 })
+    .values({
+      repoId: "acme/rocket",
+      lineage: "l",
+      kept: true,
+      state: "live",
+      lines: true,
+      builtAt: 1,
+    })
     .returning();
   const si = index?.id ?? 0;
   const key = `packs/acme/rocket/${si}/${name}-lines.pack`;

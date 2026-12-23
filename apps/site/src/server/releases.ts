@@ -40,11 +40,7 @@ async function releasesOf(
   );
 }
 
-async function pullsOf(
-  db: Db,
-  repo: Repo,
-  numbers: number[],
-): Promise<Map<number, NamedPull>> {
+async function pullsOf(db: Db, repo: Repo, numbers: number[]): Promise<Map<number, NamedPull>> {
   const wanted = [...new Set(numbers.filter((n) => Number.isInteger(n) && n > 0 && n < 2 ** 31))];
   if (wanted.length === 0) return new Map();
   const rows = await db

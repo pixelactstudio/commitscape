@@ -109,9 +109,7 @@ function hostedOf(b: ReportBody): Hosted {
     name: b.name,
     releasesReadAt: b.releasesReadAt,
     releases: async (tags) =>
-      new Map(
-        Object.entries(b.releases).filter(([tag]) => tags === null || tags.includes(tag)),
-      ),
+      new Map(Object.entries(b.releases).filter(([tag]) => tags === null || tags.includes(tag))),
     pulls: async (numbers) =>
       new Map(
         numbers.flatMap((n) => {

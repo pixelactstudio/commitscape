@@ -90,7 +90,10 @@ export const NOT_PUBLIC =
 const NOT_KEPT: Record<NotKept, [status: number, words: string]> = {
   too_many: [409, "You have shared as much as one person can. Delete a link in Settings first."],
   too_large: [413, "This is too large to keep behind a link."],
-  no_room: [409, "There is no room for another Report this large. Delete a link in Settings first."],
+  no_room: [
+    409,
+    "There is no room for another Report this large. Delete a link in Settings first.",
+  ],
   moved: [409, "A newer Report was published just now. Share it again."],
   closed: [404, NOT_PUBLIC],
 };
@@ -290,7 +293,9 @@ async function reportsCopy(
   kind: "report" | "compare",
   names: { owner: string; name: string }[],
 ): Promise<Made> {
-  const parts = await Promise.all(names.map((r, i) => reportPart(deps, viewer, r.owner, r.name, i)));
+  const parts = await Promise.all(
+    names.map((r, i) => reportPart(deps, viewer, r.owner, r.name, i)),
+  );
   const called = parts.map((p) => `${p.body.owner}/${p.body.name}`);
   return {
     kind,

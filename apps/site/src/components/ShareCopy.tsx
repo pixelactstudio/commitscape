@@ -54,7 +54,9 @@ export function ShareCopy({
   const { share, making, error } = useShareCopy(ask, {
     ...(search === undefined ? {} : { search }),
     onLink: (link) =>
-      void Promise.resolve(navigator.clipboard?.writeText(link) ?? Promise.reject(new Error())).then(
+      void Promise.resolve(
+        navigator.clipboard?.writeText(link) ?? Promise.reject(new Error()),
+      ).then(
         () => toast("Link copied. It keeps this as it is now, and anybody with it can open it."),
         () => setShown(link),
       ),
