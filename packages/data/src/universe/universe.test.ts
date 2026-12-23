@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { ByteReader, ByteWriter } from "./bytes";
-import { AtlasEngine, COLOUR, DAY_SECONDS, PRESENCE } from "./engine";
-import { cellKey, DIRECTIONS, gosper, hexAt, hexX, hexZ, layoutOf } from "./layout";
+import { cellKey, DIRECTIONS, gosper, hexAt, hexX, hexZ, lifetimes } from "./layout";
+import { DAY_SECONDS } from "./time";
 import {
   atlasOf,
   decodeAtlas,
@@ -221,157 +221,13 @@ describe("payload", () => {
   });
 });
 
-describe("layout", () => {
+describe("lifetimes", () => {
   const { atlas } = atlasOf(rows());
-  const layout = layoutOf(atlas);
-
-  it("gives every file its own hex", () => {
-    const keys = new Set<number>();
-    for (let f = 0; f < layout.count; f++)
-      keys.add(cellKey(layout.q[f] as number, layout.r[f] as number));
-    expect(keys.size).toBe(layout.count);
-  });
-
-  it("keeps each folder's files together in layout order", () => {
-    for (let d = 0; d < atlas.folders.parent.length; d++) {
-      const lo = layout.folderFrom[d] as number;
-      const hi = layout.folderTo[d] as number;
-      const inside = new Set<number>();
-      for (let f = 0; f < layout.count; f++) {
-        let x = atlas.files.folder[f] as number;
-        while (x > 0 && x !== d) x = atlas.folders.parent[x] as number;
-        if (x === d) inside.add(f);
-      }
-      const ranked = new Set(
-        Array.from({ length: hi - lo }, (_, i) => layout.order[lo + i] as number),
-      );
-      expect(ranked).toEqual(inside);
-    }
-  });
+  const { born, died } = lifetimes(atlas);
 
   it("knows when files were born and when they were deleted", () => {
-    expect(layout.born[0]).toBe(T0);
-    expect(layout.died[2]).toBe(T0 + 12 * D);
-    expect(layout.died[1]).toBe(Infinity);
-  });
-
-  it("separates islands by sea", () => {
-    const island = new Map<number, number>();
-    layout.islands.forEach((isl, k) => {
-      for (let i = isl.from; i < isl.to; i++)
-        island.set(
-          cellKey(
-            layout.q[layout.order[i] as number] as number,
-            layout.r[layout.order[i] as number] as number,
-          ),
-          k,
-        );
-    });
-    for (const [key, k] of island) {
-      const q = Math.floor(key / 65536) - 32768;
-      const r = (key % 65536) - 32768;
-      for (const [dq, dr] of DIRECTIONS) {
-        const other = island.get(cellKey(q + dq, r + dr));
-        if (other !== undefined) expect(other).toBe(k);
-      }
-    }
-  });
-
-  it("draws borders only between different folders", () => {
-    const readme = layout.borders[0] as number;
-    const a = layout.borders[1] as number;
-    expect(readme).toBe(0);
-    expect(a & 0xfff).toBeGreaterThanOrEqual(0);
-  });
-});
-
-describe("engine", () => {
-  const { atlas, names } = atlasOf(rows());
-  const engine = new AtlasEngine(atlas);
-  engine.names = names.names;
-  const rank = (f: number) => engine.layout.rank[f] as number;
-
-  it("counts commits so far without Bulk Commits or hidden Bots", () => {
-    const f = engine.frame({ at: T0 + 50 * D });
-    expect(f.height[rank(1)]).toBe(4);
-    expect(f.height[rank(4)]).toBe(0);
-    engine.setBots(false);
-    expect(engine.frame({ at: T0 + 50 * D }).height[rank(4)]).toBe(1);
-    engine.setBots(true);
-  });
-
-  it("gives each hex the colour of whoever made most of its commits in the year before, ties to the most recent", () => {
-    const f = engine.frame({ at: T0 + 50 * D });
-    const ada = 1;
-    const bob = 0;
-    expect(f.slots.slice(0, 2).sort()).toEqual([bob, ada].sort());
-    expect(f.colour[rank(1)]).toBe(f.slots.indexOf(bob));
-    expect(f.colour[rank(0)]).toBe(f.slots.indexOf(ada));
-    expect(f.colour[rank(4)]).toBe(COLOUR.nobody);
-    const later = engine.frame({ at: T0 + 790 * D });
-    expect(later.colour[rank(1)]).toBe(COLOUR.nobody);
-  });
-
-  it("keeps a person's colour while they stay among the top eight", () => {
-    const early = engine.slotsAt(T0 + 3 * D);
-    const after = engine.slotsAt(T0 + 20 * D);
-    expect(after[early.indexOf(1)]).toBe(1);
-    expect(engine.slotHistory().flat().length).toBeGreaterThan(0);
-  });
-
-  it("knows when each hex was last touched, Bulk Commits included", () => {
-    const f = engine.frame({ at: T0 + 50 * D });
-    expect(f.touched[rank(0)]).toBeCloseTo(engine.toWeeks(T0 + 41 * D));
-  });
-
-  it("works out a range: commits in it, its own top people", () => {
-    const f = engine.frame({ at: T0 + 12 * D, from: T0 + 5 * D });
-    expect(f.height[rank(1)]).toBe(2);
-    expect(f.height[rank(0)]).toBe(0);
-    expect(f.slots[0]).toBe(0);
-  });
-
-  it("colours each hex by its holder's Presence, yours apart, with no pins", () => {
-    const f = engine.frame({ at: T0 + 50 * D, presence: { you: 1 } });
-    expect(f.colour[rank(0)]).toBe(PRESENCE.yours);
-    expect(f.colour[rank(1)]).toBe(PRESENCE.active);
-    expect(f.colour[rank(4)]).toBe(COLOUR.nobody);
-    expect(f.beacons).toEqual([]);
-    const later = engine.frame({ at: T0 + 300 * D, presence: { you: null } });
-    expect(later.colour[rank(1)]).toBe(PRESENCE.quiet);
-  });
-
-  it("solos a person", () => {
-    const f = engine.frame({ at: T0 + 50 * D, solo: 1 });
-    expect(f.colour[rank(0)]).toBe(COLOUR.solo);
-    expect(f.colour[rank(1)]).toBe(COLOUR.nobody);
-  });
-
-  it("answers for a file, a folder and a person", () => {
-    const file = engine.file(1, T0 + 50 * D);
-    expect(file.commits).toBe(4);
-    expect(file.holder).toEqual({ person: 0, commits: 2 });
-    expect(file.lastTouch).toBe(T0 + 41 * D);
-    expect(engine.pathOf("file", 1)).toBe("src/a.ts");
-    const src = engine.folder(atlas.files.folder[1] as number, T0 + 50 * D);
-    expect(src.path).toBe("src");
-    expect(src.alive).toBe(2);
-    expect(src.busFactor).toBe(2);
-    const bob = engine.person(0, T0 + 50 * D);
-    expect(bob.commits).toBe(4);
-    expect(bob.folders.map((f) => f.path)).toEqual(["src", "src/deep", "test"]);
-  });
-
-  it("describes a moment", () => {
-    const d = engine.describe(T0 + 12 * D);
-    expect(d.alive).toBe(3);
-    expect(d.month).toBe(5);
-    expect(d.folder).toBe(atlas.files.folder[1]);
-  });
-
-  it("finds people, folders and files", () => {
-    expect(engine.search("ada")[0]?.kind).toBe("person");
-    expect(engine.search("deep").map((f) => f.label)).toContain("src/deep/");
-    expect(engine.search("c.ts").map((f) => f.label)).toContain("src/deep/c.ts");
+    expect(born[0]).toBe(T0);
+    expect(died[2]).toBe(T0 + 12 * D);
+    expect(died[1]).toBe(Infinity);
   });
 });
