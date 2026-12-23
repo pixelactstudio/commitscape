@@ -5,6 +5,7 @@ use commitscape_metrics::Analysis;
 use serde::Serialize;
 
 use super::ground::{add, counted, ratio, Axis, Groups, Tallied, TopFolders};
+use super::places::Places;
 use super::releases::{by_day_and_version, rhythm_tags, RowArea};
 use super::risk::Periods;
 use super::Input;
@@ -13,8 +14,6 @@ use crate::over_time::{first_of, LineRule, BUS_FACTOR_LINE};
 use crate::presence::{Lasts, Presence};
 
 pub const PATH: &str = "/api/landscape";
-
-pub const HILLS: usize = 9;
 
 pub const STREAMS: usize = 6;
 
@@ -196,45 +195,14 @@ impl Numbers {
     }
 }
 
-/// How the Top folders are drawn as hills: which row each one is, those with the most of the Window's counted commits first, and the last row for all the others when there are more than ten.
-pub struct Rows {
-    pub to: Vec<usize>,
-    pub shown: usize,
-    pub more: bool,
-}
-
-impl Rows {
-    pub fn of(tops: &TopFolders, commits: &[u32]) -> Rows {
-        let mut order: Vec<usize> = (0..tops.groups.list.len()).collect();
-        order.sort_by(|&x, &y| commits.get(y).cmp(&commits.get(x)).then(x.cmp(&y)));
-        let more = order.len() > HILLS + 1;
-        let shown = if more { HILLS } else { order.len() };
-        let mut to = vec![0; order.len()];
-        for (row, &g) in order.iter().enumerate() {
-            if let Some(slot) = to.get_mut(g) {
-                *slot = row.min(if more { HILLS } else { usize::MAX });
-            }
-        }
-        Rows { to, shown, more }
-    }
-
-    /// The Top folder a row draws.
-    pub fn folder(&self, row: usize) -> Option<usize> {
-        self.to.iter().position(|&r| r == row)
-    }
-
-    pub fn groups(&self, tops: &TopFolders) -> Groups {
-        tops.groups.renumbered(&self.to)
-    }
-}
-
-fn leaders(months: &Tallied) -> Vec<Option<usize>> {
+fn leaders(months: &Tallied, places: usize) -> Vec<Option<usize>> {
     let count = months.groups.first().map_or(0, |g| g.counts.len());
     (0..count)
         .map(|m| {
             months
                 .groups
                 .iter()
+                .take(places)
                 .enumerate()
                 .map(|(g, t)| (t.counts.get(m).copied().unwrap_or(0), t.commits, g))
                 .filter(|&(n, _, _)| n >= LED_COMMITS)
@@ -245,8 +213,8 @@ fn leaders(months: &Tallied) -> Vec<Option<usize>> {
 }
 
 /// When the folder that leads now passed another: the folder with the most counted commits in the last whole month of the Window, when it also led every month back to one another folder led, for two months or more, each with at least five commits. None when it led from the start, when a month in between had no leader, or when the lead changed only last month.
-fn passed(tops: &TopFolders, axis: &Axis, months: &Tallied) -> Option<Passed> {
-    let all = leaders(months);
+fn passed(places: &Places, axis: &Axis, months: &Tallied) -> Option<Passed> {
+    let all = leaders(months, places.count);
     let whole = all.get(1..all.len().checked_sub(1)?)?;
     let now = (*whole.last()?)?;
     let run = whole.iter().rev().take_while(|&&l| l == Some(now)).count();
@@ -254,7 +222,7 @@ fn passed(tops: &TopFolders, axis: &Axis, months: &Tallied) -> Option<Passed> {
     if run < LED_MONTHS {
         return None;
     }
-    let name = |g: usize| tops.groups.list.get(g).map(|g| g.name());
+    let name = |g: usize| places.name(g);
     Some(Passed {
         folder: name(now)?,
         other: name(before)?,
@@ -263,10 +231,11 @@ fn passed(tops: &TopFolders, axis: &Axis, months: &Tallied) -> Option<Passed> {
     })
 }
 
-fn busiest(a: &Analysis<'_>, tops: &TopFolders, months: &Tallied) -> Option<Busiest> {
+fn busiest(a: &Analysis<'_>, places: &Places, months: &Tallied) -> Option<Busiest> {
     let mut order: Vec<(u32, usize)> = months
         .groups
         .iter()
+        .take(places.count)
         .enumerate()
         .map(|(g, t)| (t.commits, g))
         .filter(|&(n, _)| n > 0)
@@ -284,28 +253,22 @@ fn busiest(a: &Analysis<'_>, tops: &TopFolders, months: &Tallied) -> Option<Busi
             a.index()
                 .changes_of(c)
                 .iter()
-                .any(|ch| tops.groups.of(ch.file).any(|g| two.contains(&g)))
+                .any(|ch| places.groups.of(ch.file).any(|g| two.contains(&g)))
         })
         .count() as u32;
     Some(Busiest {
-        folders: two
-            .iter()
-            .filter_map(|&g| tops.groups.list.get(g))
-            .map(|g| g.name())
-            .collect(),
+        folders: two.iter().filter_map(|&g| places.name(g)).collect(),
         commits,
         share: ratio(u64::from(commits), u64::from(months.commits)),
     })
 }
 
 impl Hills {
-    /// The Window's counted commits over time for each Top folder: the nine with the most of them, the others together, and what can be said of them. A commit that changed two folders counts in both.
-    pub fn of(a: &Analysis<'_>, axis: &Axis, tops: &TopFolders) -> Hills {
+    /// The Window's counted commits over time for each place the work is told in (the ten that carry it, see `Places`), the folders left over together, and what can be said of them. A commit that changed two places counts in both.
+    pub fn of(a: &Analysis<'_>, axis: &Axis, places: &Places) -> Hills {
         let by_month = Axis::months(a);
-        let months = tops.groups.tally(a, &by_month, None);
-        let commits: Vec<u32> = months.groups.iter().map(|t| t.commits).collect();
-        let rows = Rows::of(tops, &commits);
-        let found = rows.groups(tops).tally(a, axis, None);
+        let months = places.groups.tally(a, &by_month, None);
+        let found = places.groups.tally(a, axis, None);
         let most = found
             .groups
             .iter()
@@ -316,10 +279,10 @@ impl Hills {
         let mut tallies = found.groups.into_iter();
         let shown = tallies
             .by_ref()
-            .take(rows.shown)
+            .take(places.count)
             .enumerate()
             .filter_map(|(row, t)| {
-                let g = tops.groups.list.get(rows.folder(row)?)?;
+                let g = places.groups.list.get(row)?;
                 Some(Hill {
                     path: g.name(),
                     files: g.files,
@@ -331,20 +294,20 @@ impl Hills {
             })
             .collect();
         Hills {
-            place: tops.place(),
-            folders: tops.groups.list.len() as u32,
+            place: String::new(),
+            folders: places.folders(),
             commits: found.commits,
             most,
             rows: shown,
-            more: tallies.next().filter(|_| rows.more).map(|t| MoreHills {
-                folders: (tops.groups.list.len() - rows.shown) as u32,
+            more: tallies.next().filter(|_| places.rest > 0).map(|t| MoreHills {
+                folders: places.rest,
                 commits: t.commits,
                 counts: t.counts,
                 days: t.days,
             }),
             elsewhere: found.elsewhere,
-            passed: passed(tops, &by_month, &months),
-            busiest: busiest(a, tops, &months),
+            passed: passed(places, &by_month, &months),
+            busiest: busiest(a, places, &months),
         }
     }
 }
@@ -369,6 +332,32 @@ pub fn folders_of(
     people: &HashSet<AuthorId>,
     keep: usize,
 ) -> HashMap<AuthorId, Vec<RowArea>> {
+    folders_in(
+        a,
+        &tops.groups,
+        |g| tops.groups.list.get(g).map(|g| g.name()),
+        people,
+        keep,
+    )
+}
+
+/// Each listed person's places in the Window: the places they made the most counted commits in, at most `keep`.
+pub fn places_of(
+    a: &Analysis<'_>,
+    places: &Places,
+    people: &HashSet<AuthorId>,
+    keep: usize,
+) -> HashMap<AuthorId, Vec<RowArea>> {
+    folders_in(a, &places.groups, |g| places.name(g), people, keep)
+}
+
+fn folders_in(
+    a: &Analysis<'_>,
+    groups: &Groups,
+    name: impl Fn(usize) -> Option<String>,
+    people: &HashSet<AuthorId>,
+    keep: usize,
+) -> HashMap<AuthorId, Vec<RowArea>> {
     let mut by: HashMap<(AuthorId, usize), u32> = HashMap::new();
     let mut touched: Vec<usize> = Vec::new();
     for c in a.window_commits().filter(|c| counted(a, c)) {
@@ -377,7 +366,7 @@ pub fn folders_of(
         };
         touched.clear();
         for ch in a.index().changes_of(c) {
-            touched.extend(tops.groups.of(ch.file));
+            touched.extend(groups.of(ch.file).filter(|&g| name(g).is_some()));
         }
         touched.sort_unstable();
         touched.dedup();
@@ -397,7 +386,7 @@ pub fn folders_of(
                 .into_iter()
                 .filter_map(|(commits, g)| {
                     Some(RowArea {
-                        folder: tops.groups.list.get(g)?.name(),
+                        folder: name(g)?,
                         commits,
                     })
                 })
@@ -409,7 +398,7 @@ pub fn folders_of(
 
 impl River {
     /// Who made the Window's commits over time (Merge Commits and Bots aside, each to its author): the people with the most, everyone else together, everyone by how many they made, and who made the most in each calendar month (a tie goes to who made more in the Window).
-    pub fn of(a: &Analysis<'_>, cx: &Context<'_>, axis: &Axis, tops: &TopFolders) -> River {
+    pub fn of(a: &Analysis<'_>, cx: &Context<'_>, axis: &Axis, places: &Places) -> River {
         let index = a.index();
         let months = Axis::months(a);
         let mut made: HashMap<AuthorId, u32> = HashMap::new();
@@ -483,7 +472,12 @@ impl River {
             }
         }
         let lasts = Lasts::of(index, a.mainline().bits(), a.window().to);
-        let mut folders = folders_of(a, tops, &top.keys().copied().collect(), FOLDERS_OF_PERSON);
+        let mut folders = places_of(
+            a,
+            places,
+            &top.keys().copied().collect(),
+            FOLDERS_OF_PERSON,
+        );
         let rest = ranked.get(shown..).unwrap_or(&[]);
         River {
             commits: whole,
@@ -536,11 +530,11 @@ pub fn releases_in(input: &Input<'_>, a: &Analysis<'_>) -> Vec<Release> {
 }
 
 impl Landscape {
-    /// What a repository's first page draws at once for a Window: its numbers beside those of the Window before, the hills of its Top folders, the river of its people, and its releases.
+    /// What a repository's first page draws at once for a Window: its numbers beside those of the Window before, the hills of its places, the river of its people, and its releases.
     pub fn of(input: &Input<'_>, a: &Analysis<'_>, label: &str) -> Landscape {
         let cx = input.context(label);
         let axis = Axis::of(a);
-        let tops = TopFolders::of(a, &HashSet::new());
+        let places = Places::of(a, &HashSet::new());
         let firsts = firsts(a);
         let numbers = |a: &Analysis<'_>| Numbers::of(a, &firsts, input.lines_counted);
         Landscape {
@@ -551,8 +545,8 @@ impl Landscape {
             periods: axis.told(),
             now: numbers(a),
             before: before_of(a).as_ref().map(numbers),
-            hills: Hills::of(a, &axis, &tops),
-            river: River::of(a, &cx, &axis, &tops),
+            hills: Hills::of(a, &axis, &places),
+            river: River::of(a, &cx, &axis, &places),
             releases: releases_in(input, a),
         }
     }
@@ -617,7 +611,7 @@ mod tests {
     }
 
     #[test]
-    fn past_ten_folders_the_nine_busiest_are_drawn_and_the_rest_share_a_row() {
+    fn past_ten_places_the_ten_busiest_are_drawn_and_the_rest_share_a_row() {
         let names: Vec<String> = (0..12).map(|n| format!("f{n:02}/a.rs")).collect();
         let mut script = Script::new();
         for (n, name) in names.iter().enumerate() {
@@ -626,11 +620,11 @@ mod tests {
         let last: Vec<&str> = names.iter().skip(9).map(String::as_str).collect();
         let index = script.commit(3, ANN, &last).index();
         let h = landscape(&index, 30).hills;
-        assert_eq!((h.folders, h.rows.len()), (12, 9));
+        assert_eq!((h.folders, h.rows.len()), (12, 10));
         assert_eq!(h.rows[0].path, "f00/");
         let more = h.more.unwrap();
-        assert_eq!((more.folders, more.commits), (3, 7));
-        assert_eq!(more.counts.iter().sum::<u32>(), 7);
+        assert_eq!((more.folders, more.commits), (2, 4));
+        assert_eq!(more.counts.iter().sum::<u32>(), 4);
     }
 
     #[test]

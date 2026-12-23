@@ -342,11 +342,11 @@ export type LeftBehind = { folder: string, lines: number, commits: number, gone_
 
 export type AgesBy = "lines" | "files";
 
-export type Ages = { by: AgesBy, at: number, place: string, years: Array<number>, total: number, before_year: number, lines: Array<number>, folders: Array<FolderAge>, more: MoreAges | null, };
+export type Ages = { by: AgesBy, at: number, place: string, years: Array<number>, total: number, before_year: number, median_days: number | null, lines: Array<number>, months: Array<number>, month_lines: Array<number>, folders: Array<FolderAge>, more: MoreAges | null, };
 
-export type FolderAge = { path: string, total: number, before_year: number, lines: Array<number>, };
+export type FolderAge = { path: string, total: number, before_year: number, median_days: number | null, lines: Array<number>, month_lines: Array<number>, };
 
-export type MoreAges = { folders: number, total: number, before_year: number, lines: Array<number>, };
+export type MoreAges = { folders: number, total: number, before_year: number, median_days: number | null, lines: Array<number>, month_lines: Array<number>, };
 
 export type Crowd = { window: string, people: number, active: number, quiet: number, gone: number, window_people: number, window_commits: number, weeks_start: number, weeks: number, lives: Array<Life>, busiest: Array<number>, by_state: ByState, rest: CrowdRest | null, years: Array<YearOfPeople>, month_starts: Array<number>, month_people: Array<number>, cohorts: Array<Cohort>, bands: Array<PeopleBand>, };
 

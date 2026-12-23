@@ -5,7 +5,7 @@ use commitscape_metrics::Analysis;
 use serde::Serialize;
 
 use super::ground::{add, ratio, Axis, Nested, TopFolders};
-use super::landscape::Rows;
+use super::places::Places;
 use super::risk::Periods;
 use super::waiting::Shipping;
 use super::Input;
@@ -55,7 +55,7 @@ pub struct YoursRelease {
 }
 
 impl Yours {
-    /// One person's part of what a Window's stored answers draw, along the same periods and under the same folder paths: their commits, those in each Top folder and in the folders right inside it, those in the folders drawn together, and those each release brought. None for an id that is no person or a Bot.
+    /// One person's part of what a Window's stored answers draw, along the same periods and under the same folder paths: their commits, those in each place the hills draw, in each Top folder and in the folders right inside it, those in the folders drawn together, and those each release brought. None for an id that is no person or a Bot.
     pub fn of(input: &Input<'_>, a: &Analysis<'_>, label: &str, id: AuthorId) -> Option<Yours> {
         let index = a.index();
         if index.authors.get(id)?.traits.is_bot() {
@@ -64,12 +64,10 @@ impl Yours {
         let cx = input.context(label);
         let axis = Axis::of(a);
         let tops = TopFolders::of(a, &HashSet::new());
-        let everyone = tops.groups.tally(a, &axis, None);
-        let commits: Vec<u32> = everyone.groups.iter().map(|t| t.commits).collect();
-        let rows = Rows::of(&tops, &commits);
+        let places = Places::of(a, &HashSet::new());
         let nested = Nested::of(a, &HashSet::new(), &tops, usize::MAX);
         let theirs = nested.groups.tally(a, &axis, Some(id));
-        let folders = nested
+        let mut folders: Vec<YoursFolder> = nested
             .groups
             .list
             .iter()
@@ -86,14 +84,27 @@ impl Yours {
                 },
             })
             .collect();
-        let more = rows.more.then(|| {
-            let mut drawn = rows.groups(&tops).tally(a, &axis, Some(id));
-            let last = drawn.groups.pop().unwrap_or_default();
-            YoursMore {
-                commits: last.commits,
-                counts: last.counts,
-                days: last.days,
+        let mut drawn = places.groups.tally(a, &axis, Some(id)).groups;
+        let last = (places.rest > 0).then(|| drawn.pop()).flatten();
+        for (place, t) in drawn.into_iter().enumerate() {
+            let Some(path) = places.name(place).filter(|_| t.commits > 0) else {
+                continue;
+            };
+            let part = YoursFolder {
+                path: path.clone(),
+                commits: t.commits,
+                counts: t.counts,
+                days: t.days,
+            };
+            match folders.iter_mut().find(|f| f.path == path) {
+                Some(known) => *known = part,
+                None => folders.push(part),
             }
+        }
+        let more = last.map(|t| YoursMore {
+            commits: t.commits,
+            counts: t.counts,
+            days: t.days,
         });
         let mut counts = vec![0; axis.len()];
         let (mut made, mut whole) = (0u32, 0u32);
@@ -167,7 +178,7 @@ mod tests {
             let of = y.folders.iter().find(|f| f.path == path).unwrap();
             of.days.iter().sum::<u32>()
         };
-        assert_eq!((days("src/"), days("docs/"), days("src/a/")), (5, 4, 0));
+        assert_eq!((days("src/"), days("docs/"), days("src/a/")), (5, 4, 4));
         assert_eq!(y.more, None);
         assert_eq!(Yours::of(&input, &a, "range", AuthorId(99)), None);
     }

@@ -4,8 +4,8 @@ use commitscape_core::{FileId, Month};
 use commitscape_metrics::{Analysis, Window};
 use serde::Serialize;
 
-use super::ground::{TopFolders, DAY};
-use super::landscape::HILLS;
+use super::ground::DAY;
+use super::places::Places;
 use super::Input;
 
 pub const PATH: &str = "/api/ages";
@@ -27,7 +27,10 @@ pub struct Ages {
     pub years: Vec<i32>,
     pub total: u64,
     pub before_year: u64,
+    pub median_days: Option<u64>,
     pub lines: Vec<u64>,
+    pub months: Vec<i64>,
+    pub month_lines: Vec<u64>,
     pub folders: Vec<FolderAge>,
     pub more: Option<MoreAges>,
 }
@@ -38,7 +41,9 @@ pub struct FolderAge {
     pub path: String,
     pub total: u64,
     pub before_year: u64,
+    pub median_days: Option<u64>,
     pub lines: Vec<u64>,
+    pub month_lines: Vec<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -47,23 +52,30 @@ pub struct MoreAges {
     pub folders: u32,
     pub total: u64,
     pub before_year: u64,
+    pub median_days: Option<u64>,
     pub lines: Vec<u64>,
+    pub month_lines: Vec<u64>,
 }
 
 const YEAR: i64 = 365 * DAY;
 
+/// A repository whose oldest line is younger than this is told month by month.
+const YOUNG: i64 = 3 * YEAR;
+
 #[derive(Default)]
 struct Aged {
     years: BTreeMap<i32, u64>,
+    months: BTreeMap<i64, u64>,
+    days: BTreeMap<i64, u64>,
     before_year: u64,
 }
 
 impl Aged {
     fn add(&mut self, written: i64, lines: u64, anchor: i64) {
-        *self
-            .years
-            .entry(Month::of(written).year() as i32)
-            .or_default() += lines;
+        let month = Month::of(written);
+        *self.years.entry(month.year() as i32).or_default() += lines;
+        *self.months.entry(month.0).or_default() += lines;
+        *self.days.entry(written.div_euclid(DAY)).or_default() += lines;
         if written < anchor - YEAR {
             self.before_year += lines;
         }
@@ -79,11 +91,27 @@ impl Aged {
     fn total(&self) -> u64 {
         self.years.values().sum()
     }
+
+    /// How old the middle line is, in days at the anchor: half of the lines are older, half newer.
+    fn median(&self, anchor: i64) -> Option<u64> {
+        let total = self.total();
+        if total == 0 {
+            return None;
+        }
+        let mut held = 0u64;
+        for (&day, &lines) in &self.days {
+            held += lines;
+            if held * 2 >= total {
+                return Some((anchor.div_euclid(DAY) - day).max(0) as u64);
+            }
+        }
+        None
+    }
 }
 
-/// Adds up lines by the year they were written, for the whole repository and for each of its Top folders.
+/// Adds up lines by the year (or month) they were written, for the whole repository and for each of the places its work is told in.
 pub struct AgesCounter {
-    tops: TopFolders,
+    places: Places,
     anchor: i64,
     whole: Aged,
     folders: Vec<Aged>,
@@ -92,14 +120,13 @@ pub struct AgesCounter {
 
 impl AgesCounter {
     pub fn new(a: &Analysis<'_>) -> AgesCounter {
-        let tops = TopFolders::of(a, &HashSet::new());
-        let count = tops.groups.list.len();
-        let shown = if count > HILLS + 1 { HILLS } else { count };
+        let places = Places::of(a, &HashSet::new());
+        let count = places.count;
         AgesCounter {
-            tops,
+            places,
             anchor: a.window().to,
             whole: Aged::default(),
-            folders: (0..shown).map(|_| Aged::default()).collect(),
+            folders: (0..count).map(|_| Aged::default()).collect(),
             more: Aged::default(),
         }
     }
@@ -109,7 +136,7 @@ impl AgesCounter {
             return;
         }
         self.whole.add(written, lines, self.anchor);
-        if let Some(g) = self.tops.groups.of(file).next() {
+        if let Some(g) = self.places.groups.of(file).next() {
             match self.folders.get_mut(g) {
                 Some(f) => f.add(written, lines, self.anchor),
                 None => self.more.add(written, lines, self.anchor),
@@ -125,33 +152,57 @@ impl AgesCounter {
             (Some(first), Some(last)) => (first..=last.max(now)).collect(),
             _ => Vec::new(),
         };
-        let left = self.tops.groups.list.len() - self.folders.len();
+        let months: Vec<i64> = match self.whole.months.keys().next() {
+            Some(&oldest) if self.anchor - Month(oldest).start() < YOUNG => {
+                let newest = Month::of(self.anchor).0.max(oldest);
+                (oldest..=newest).map(|m| Month(m).start()).collect()
+            }
+            _ => Vec::new(),
+        };
+        let first_month = months.first().map_or(0, |&t| Month::of(t).0);
+        let months_of = |aged: &Aged| -> Vec<u64> {
+            if months.is_empty() {
+                return Vec::new();
+            }
+            (first_month..first_month + months.len() as i64)
+                .map(|m| aged.months.get(&m).copied().unwrap_or(0))
+                .collect()
+        };
+        let anchor = self.anchor;
         Ages {
             by,
-            at: self.anchor,
-            place: self.tops.place(),
+            at: anchor,
+            place: String::new(),
             total: self.whole.total(),
             before_year: self.whole.before_year,
+            median_days: self.whole.median(anchor),
             lines: self.whole.along(&years),
+            month_lines: months_of(&self.whole),
             folders: self
-                .tops
+                .places
                 .groups
                 .list
                 .iter()
+                .take(self.places.count)
                 .zip(&self.folders)
                 .map(|(g, f)| FolderAge {
                     path: g.name(),
                     total: f.total(),
                     before_year: f.before_year,
+                    median_days: f.median(anchor),
                     lines: f.along(&years),
+                    month_lines: months_of(f),
                 })
                 .collect(),
-            more: (left > 0).then(|| MoreAges {
-                folders: left as u32,
+            more: (self.places.rest > 0).then(|| MoreAges {
+                folders: self.places.rest,
                 total: self.more.total(),
                 before_year: self.more.before_year,
+                median_days: self.more.median(anchor),
                 lines: self.more.along(&years),
+                month_lines: months_of(&self.more),
             }),
+            months,
             years,
         }
     }
@@ -201,6 +252,14 @@ mod tests {
         assert_eq!(ages.years, [2023, 2024, 2025]);
         assert_eq!(ages.lines, [70, 0, 30]);
         assert_eq!((ages.total, ages.before_year), (100, 70));
+        assert_eq!(ages.median_days, Some(900));
+        assert_eq!(ages.months.len(), ages.month_lines.len());
+        assert_eq!(ages.month_lines.iter().sum::<u64>(), 100);
+        assert_eq!(ages.month_lines.first().copied(), Some(70));
+        assert_eq!(ages.month_lines.last().copied(), Some(0));
+        assert_eq!(ages.month_lines.iter().rev().nth(1).copied(), Some(10));
+        assert_eq!(ages.folders[0].month_lines.iter().sum::<u64>(), 50);
+        assert_eq!(ages.folders[0].median_days, Some(900));
         let src = &ages.folders[0];
         assert_eq!((src.path.as_str(), src.total), ("src/", 50));
         assert_eq!(src.lines, [30, 0, 20]);
@@ -217,5 +276,19 @@ mod tests {
             (ages.total, ages.years.len(), ages.folders.len()),
             (0, 0, 0)
         );
+        assert_eq!((ages.median_days, ages.months.len()), (None, 0));
+    }
+
+    #[test]
+    fn code_older_than_three_years_is_told_by_the_year_alone() {
+        let index = Script::new()
+            .commit(1500, ANN, &["src/old.rs"])
+            .commit(5, ANN, &["src/new.rs"])
+            .lines("src/old.rs", 30)
+            .lines("src/new.rs", 20)
+            .index();
+        let ages = Ages::of(&scripted::input(&index, &[]));
+        assert!(ages.months.is_empty() && ages.month_lines.is_empty());
+        assert_eq!(ages.median_days, Some(1500));
     }
 }
