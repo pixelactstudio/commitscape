@@ -200,7 +200,7 @@ describe("the Atlas", () => {
     await packed(deps.db, deps.si, "packs/acme/rocket/1/head-b2-quick.pack");
     expect(await refused(atlasFile(deps, viewer(), "acme", "rocket", "map", null))).toEqual([
       404,
-      "The Universe is drawn once this Build has read the whole history.",
+      "Terrain is drawn once this Build has read the whole history.",
     ]);
     expect(deps.queued).toEqual([]);
   });

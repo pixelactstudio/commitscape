@@ -4,6 +4,7 @@ import type { Person } from "@commitscape/data";
 import { useLazyData } from "../data";
 import { useGitOptional } from "../git/source";
 import { FOCUSED_SCREENS, focusOf, PERSON_SCREENS, TITLES, type Go, type Route } from "../route";
+import { TERRAIN } from "../words";
 
 function Chip({
   children,
@@ -45,15 +46,15 @@ export function FocusBar({ route, go }: { route: Route; go: Go }) {
     lines.push("A Shared Report keeps no Activity per person, so Activity shows everyone.");
   else if (person !== undefined && !PERSON_SCREENS.has(route.screen))
     lines.push(
-      `${TITLES[route.screen]} shows everyone; Activity, Commits, Risk and the Universe narrow to ${name}.`,
+      `${TITLES[route.screen]} shows everyone; Activity, Commits, Risk and ${TERRAIN} narrow to ${name}.`,
     );
   if (folder && shared)
     lines.push(
-      "This Report keeps no file list per commit, so Commits shows the whole repository; Risk and the Universe narrow to the folder.",
+      `This Report keeps no file list per commit, so Commits shows the whole repository; Risk and ${TERRAIN} narrow to the folder.`,
     );
   else if (folder && !FOCUSED_SCREENS.has(route.screen))
     lines.push(
-      `${TITLES[route.screen]} shows the whole repository; Commits, Risk and the Universe narrow to ${folder}.`,
+      `${TITLES[route.screen]} shows the whole repository; Commits, Risk and ${TERRAIN} narrow to ${folder}.`,
     );
   return (
     <div

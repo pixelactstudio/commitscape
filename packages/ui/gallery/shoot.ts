@@ -48,6 +48,7 @@ async function work(page: Page) {
     try {
       const element = await page.waitForSelector("#story");
       await page.evaluate(() => document.fonts.ready);
+      for (const name of story.press ?? []) await page.getByRole("button", { name }).click();
       if (story.height) await page.screenshot({ path: file, animations: "disabled" });
       else await element.screenshot({ path: file, animations: "disabled" });
     } catch (e) {

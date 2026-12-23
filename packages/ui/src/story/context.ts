@@ -7,6 +7,8 @@ export type RepoFacts = {
   name: string;
   visibility?: string | null;
   about?: string | null;
+  language?: string | null;
+  stars?: number | null;
   viewer?: string | null;
 };
 

@@ -3,9 +3,10 @@ import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tansta
 import { createFileRoute, redirect, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { Share } from "lucide-react";
 import { Button as SheetButton, GitHubMark, RuleH } from "@commitscape/ui/sheet";
-import type { BuildState } from "@commitscape/ui/shell";
+import { Button } from "@commitscape/ui/ds";
 import {
   FAILURE_WORDS,
+  OVERVIEW_TOP,
   PRODUCT,
   type BuildProgress,
   type BuildStep,
@@ -44,9 +45,9 @@ import {
   TITLES,
   toRoute,
   toSearch,
-  useHistoryStrip,
   Workspace,
   type Route as Where,
+  type BuildState,
   type WorkspaceSlots,
 } from "@commitscape/ui";
 import { startBuild } from "#/functions/repos";
@@ -203,6 +204,13 @@ async function warm(
   ]);
   if (head) {
     const route = toRoute(deps);
+    const history = queryClient.prefetchQuery(
+      dataQuery(siteSource(owner, repo, head.at, head.meta, head.ranges), "/api/overview", {
+        window: "all",
+        top: OVERVIEW_TOP,
+      }),
+    );
+    if (typeof window === "undefined") await history;
     const asked = primaryRequest(route, paramsOf(route, head.meta));
     if (asked)
       void queryClient.prefetchQuery(
@@ -300,7 +308,7 @@ function buildOf(
   if (lookup.report)
     return {
       state: "built",
-      title: `Built ${ago(lookup.report.at)}`,
+      title: `Read ${ago(lookup.report.at)}`,
       detail: lookup.facts?.defaultBranch ?? undefined,
       onRebuild,
     };
@@ -309,10 +317,11 @@ function buildOf(
 
 function ago(at: number): string {
   const s = Math.max(0, Math.floor(Date.now() / 1000) - at);
-  if (s < 3600) return `${Math.max(1, Math.round(s / 60))}m ago`;
-  if (s < 86_400) return `${Math.round(s / 3600)}h ago`;
-  if (s < 30 * 86_400) return `${Math.round(s / 86_400)}d ago`;
-  return date(at);
+  const words = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"} ago`;
+  if (s < 3600) return words(Math.max(1, Math.round(s / 60)), "minute");
+  if (s < 86_400) return words(Math.round(s / 3600), "hour");
+  if (s < 30 * 86_400) return words(Math.round(s / 86_400), "day");
+  return `on ${date(at)}`;
 }
 
 function slotsOf(lookup: Lookup, build: BuildState | null): WorkspaceSlots {
@@ -517,6 +526,9 @@ function Report({
   const actions = (
     <>
       <GitHubButton owner={lookup.owner} repo={lookup.name} />
+      <Button href={`/compare?repos=${encodeURIComponent(`${lookup.owner}/${lookup.name}`)}`}>
+        Compare
+      </Button>
       {card && !head.private && !counting && (
         <ShareCopy compact ask={{ kind: "report", owner: lookup.owner, repo: lookup.name }} />
       )}
@@ -532,14 +544,13 @@ function Report({
     </>
   );
   const { user } = useRouteContext({ from: "__root__" });
-  const history = useHistoryStrip(source, paramsOf(where, head.meta), head.meta.anchor);
   const slots: WorkspaceSlots = {
     ...base,
     actions,
     counts: countsOf(status),
     about: lookup.facts?.description ?? null,
     viewer: user?.login ?? null,
-    history,
+    head: status?.head ?? null,
   };
   const warmCode = (e: { target: EventTarget }) => {
     if (status && e.target instanceof Element && e.target.closest('a[href*="code="]'))

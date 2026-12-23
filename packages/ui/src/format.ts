@@ -44,6 +44,27 @@ export function day(days: number): string {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
+const FULL_MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+
+/** A month as "March 2019", from a day number. */
+export function month(days: number): string {
+  const d = new Date(days * 86_400_000);
+  return `${FULL_MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
 export function date(seconds: number): string {
   return day(Math.floor(seconds / 86_400));
 }
@@ -73,4 +94,9 @@ export function within(window: string): string {
   if (window === "all") return "over all time";
   if (window === "range") return "over the dates chosen";
   return `in ${WINDOW_WORDS[window] ?? window}`;
+}
+
+/** A number where room is short: in full below 10,000, then in k and M. */
+export function short(n: number): string {
+  return Math.abs(n) >= 10_000 ? compact(n) : grouped(n);
 }

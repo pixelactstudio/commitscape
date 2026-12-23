@@ -21,7 +21,7 @@ import {
   Th,
   Tr,
 } from "@commitscape/ui/sheet";
-import { PinToggle } from "@commitscape/ui/shell";
+import { PinToggle } from "@commitscape/ui/ds";
 import { YouSpace } from "#/components/YouSpace";
 import { startBuild } from "#/functions/repos";
 import { PIN_LIMIT, usePin } from "#/lib/pins";

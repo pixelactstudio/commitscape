@@ -16,27 +16,30 @@ import {
 test("the screens come from their one list, in the sidebar's order", () => {
   expect(SCREENS).toEqual([
     "overview",
-    "activity",
-    "people",
     "universe",
-    "commits",
+    "people",
+    "activity",
     "pulls",
-    "issues",
+    "commits",
     "branches",
     "releases",
+    "issues",
     "digest",
     "code",
     "risk",
     "deps",
     "vitals",
   ]);
-  expect(GROUPS.map((g) => g.title)).toEqual(["The story", "The work", "The code"]);
-  expect(GIT_SCREENS).toEqual(["pulls", "issues", "branches", "digest", "code"]);
+  expect(GROUPS.map((g) => g.title)).toEqual(["Story", "Work", "Code"]);
+  expect(GROUPS.flatMap((g) => g.screens)).toEqual(
+    SCREENS.filter((s) => s !== "issues" && s !== "digest"),
+  );
+  expect(GIT_SCREENS).toEqual(["pulls", "branches", "issues", "digest", "code"]);
   expect(screensOf(false)).toEqual([
     "overview",
-    "activity",
-    "people",
     "universe",
+    "people",
+    "activity",
     "commits",
     "releases",
     "risk",
