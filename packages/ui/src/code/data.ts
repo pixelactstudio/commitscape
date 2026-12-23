@@ -35,14 +35,6 @@ export const storyQuery = (git: GitSource, path: string) =>
     retry: 1,
   });
 
-export const lastQuery = (git: GitSource, folder: string) =>
-  queryOptions({
-    queryKey: gitKey(git, "last", folder),
-    queryFn: () => git.lastIn(folder),
-    staleTime: Infinity,
-    retry: 1,
-  });
-
 export const textQuery = (
   git: GitSource,
   raw: string | null | undefined,
@@ -73,15 +65,6 @@ export const isImage = (path: string): boolean =>
   IMAGES.has(path.slice(path.lastIndexOf(".") + 1).toLowerCase());
 
 export const SHOW_MAX = 1024 * 1024;
-
-/** The Staleness bucket a number of days since the last change falls in. */
-export function stalenessOf(days: number): string {
-  if (days < 7) return "under a week";
-  if (days < 30) return "under a month";
-  if (days < 90) return "under 3 months";
-  if (days < 365) return "under a year";
-  return "a year or more";
-}
 
 /** How long ago a moment was, in the fewest letters: "today", "3d", "4mo", "2y". */
 export function ageOf(at: number, now: number): string {
