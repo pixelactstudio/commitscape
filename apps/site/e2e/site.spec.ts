@@ -95,7 +95,7 @@ test("an old name leads to the new one and says so once, only when it really was
   page,
 }) => {
   await sql(
-    "INSERT INTO repo_names (id, repo_id, at) VALUES ('acme/ownership-old', 'acme/ownership', 1) ON CONFLICT DO NOTHING",
+    "INSERT INTO repo_names (id, repo_id, at) VALUES ('acme/ownership-old', 'acme/ownership', extract(epoch from now())::bigint) ON CONFLICT DO NOTHING",
   );
   const renamed = page.getByText(/^acme\/ownership-old is acme\/ownership now\./);
   await page.goto("/gh/acme/ownership-old?tab=people");
