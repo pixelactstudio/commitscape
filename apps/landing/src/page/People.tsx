@@ -12,7 +12,8 @@ export function People() {
   return (
     <section
       aria-labelledby="people"
-      className="overflow-hidden bg-surface-canvas [color-scheme:dark]"
+      data-astryx-theme="commitscape"
+      className="overflow-hidden bg-surface-canvas text-primary [color-scheme:dark]"
     >
       <div className="relative mx-auto flex w-full max-w-360 flex-col-reverse lg:min-h-137 lg:block">
         <div className="relative flex max-w-141 flex-col gap-8 px-4 pt-6 pb-10 sm:px-8 lg:pt-16 lg:pb-16 xl:ml-22">

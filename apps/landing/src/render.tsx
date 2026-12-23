@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { PRODUCT } from "@commitscape/data";
+import { themeCss } from "@commitscape/ui/theme";
 import { LANDING_URL } from "./env";
 import { Page } from "./page/Page";
 
@@ -15,8 +16,8 @@ const escape = (text: string) =>
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
 
-/** The page's head (title, description, Open Graph) and its body, drawn as static HTML. */
-export function render(): { head: string; body: string } {
+/** The page's head (title, description, Open Graph), its theme's CSS and its body, drawn as static HTML. */
+export function render(): { head: string; theme: string; body: string } {
   const og = `${LANDING_URL}/og.png`;
   const meta: [string, string, string][] = [
     ["name", "description", DESCRIPTION],
@@ -39,5 +40,5 @@ export function render(): { head: string; body: string } {
     `<link rel="canonical" href="${escape(`${LANDING_URL}/`)}">`,
     ...meta.map(([key, name, content]) => `<meta ${key}="${name}" content="${escape(content)}">`),
   ].join("\n    ");
-  return { head, body: renderToStaticMarkup(<Page />) };
+  return { head, theme: `<style>${themeCss()}</style>`, body: renderToStaticMarkup(<Page />) };
 }

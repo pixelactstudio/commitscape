@@ -45,7 +45,10 @@ function Terminal() {
     <span className={`${tone} min-h-5`}>{words}</span>
   );
   return (
-    <div className="flex flex-1 flex-col gap-1.5 rounded-xl border border-line-strong bg-surface-canvas px-6 pt-5 pb-6 type-code-14 max-sm:px-4 max-sm:type-code-12 [color-scheme:dark]">
+    <div
+      data-astryx-theme="commitscape"
+      className="flex flex-1 flex-col gap-1.5 rounded-xl border border-line-strong bg-surface-canvas px-6 pt-5 pb-6 type-code-14 max-sm:px-4 max-sm:type-code-12 [color-scheme:dark]"
+    >
       {line("$ npx commitscape", "text-primary")}
       {line("")}
       {line(`This uploads ledger’s Report to ${HOST}.`)}

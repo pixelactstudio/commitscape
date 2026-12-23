@@ -50,7 +50,7 @@ describe("the built landing page", () => {
       expect(html).toContain(heading);
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
     expect(html).not.toMatch(/<!--(head|body)-->/);
-    expect(html).toContain('<html lang="en">');
+    expect(html).toContain('<html lang="en" data-astryx-theme="commitscape">');
   });
 
   test("says the repository it shows is invented, and names nobody real", () => {

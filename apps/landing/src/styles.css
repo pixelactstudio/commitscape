@@ -1,4 +1,4 @@
-@layer reset, theme, base, components, utilities;
+@layer reset, astryx-base, astryx-theme, theme, base, components, utilities;
 
 @import "@astryxdesign/core/reset.css";
 @import "../../../packages/ui/src/design/tokens.css";
