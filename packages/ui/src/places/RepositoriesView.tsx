@@ -61,7 +61,7 @@ export type RepositoriesViewProps = RepositoryActs & {
 };
 
 const GRID =
-  "grid grid-cols-[236px_minmax(0,420px)_64px_64px_110px_minmax(0,1fr)] items-center gap-x-4 px-6 @max-4xl:grid-cols-[minmax(0,200px)_minmax(0,1fr)_64px_minmax(0,auto)]";
+  "grid grid-cols-[minmax(0,236px)_minmax(0,420px)_64px_64px_110px_minmax(180px,1fr)] items-center gap-x-4 px-6 @max-4xl:grid-cols-[minmax(0,200px)_minmax(0,1fr)_64px_minmax(0,auto)]";
 const NARROW_OUT = "@max-4xl:hidden";
 
 const pageOf = (r: MyRepository) => `/gh/${r.owner}/${r.name}`;
@@ -572,7 +572,7 @@ function Figure({
 function Reading({ progress }: { progress: number | null }) {
   const at = Math.round(progress ?? 0);
   return (
-    <span className="flex items-center gap-2 type-small-13 text-secondary">
+    <span className="flex items-center gap-2 type-small-13 whitespace-nowrap text-secondary">
       <span
         role="progressbar"
         aria-label="Read so far"
