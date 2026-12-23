@@ -61,7 +61,7 @@ test("a link preview gets the whole Profile in the page, with its title", async 
   expect(html).toContain(
     '<meta property="og:title" content="Alice Example (@alice) on commitscape"/>',
   );
-  expect(html).toContain("pull requests merged");
+  expect(html).toContain("On GitHub since May 2019");
 });
 
 test("an unknown name, an organization, and a name that cannot be a login each say so", async ({
@@ -109,7 +109,7 @@ test("the engine's numbers stream into the Profile once the repository is read, 
   await page.goto("/u/alice");
   const standing = page.locator("#standings").getByRole("link", { name: "acme / ownership" });
   await expect(standing).toBeVisible();
-  await expect(page.locator('dt:has-text("Surviving Lines") + dd')).toHaveText(/^\d/, {
+  await expect(page.getByText(/\d lines? of yours still run/).first()).toBeVisible({
     timeout: 30_000,
   });
 });
