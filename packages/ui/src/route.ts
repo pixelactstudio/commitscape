@@ -432,6 +432,17 @@ export function riskAsked(route: Pick<Route, "rank">, params: Params): Params {
   };
 }
 
+/** What the Risk screen asks `/api/risk` for to draw its Hotspots: every one of the folder the Focus names. */
+export function hotspotsAsked(route: Route, params: Params): Params {
+  const { folder } = focusOf(route);
+  return {
+    ...riskAsked(route, params),
+    ...(folder ? { prefix: folder } : {}),
+    list: "hotspots",
+    top: TOP_MAX,
+  };
+}
+
 /** The answer a screen needs before it can draw. */
 export function primaryRequest(route: Route, params: Params): [string, Params] | null {
   switch (route.screen) {
@@ -465,9 +476,25 @@ export function primaryRequest(route: Route, params: Params): [string, Params] |
 
 /** The other answers a screen asks for beside its primary one, so a page can read them together and not one after the other. */
 export function otherRequests(route: Route, params: Params): [string, Params][] {
-  return route.screen === "activity" && route.person === undefined
-    ? [["/api/activity", activityAsked(route, params)]]
-    : [];
+  switch (route.screen) {
+    case "activity":
+      return route.person === undefined ? [["/api/activity", activityAsked(route, params)]] : [];
+    case "people":
+      return route.id === undefined
+        ? []
+        : [
+            ["/api/land", params],
+            ["/api/falls", { id: route.id }],
+          ];
+    case "risk":
+      return [
+        ["/api/falls", {}],
+        ["/api/land", params],
+        ["/api/risk", hotspotsAsked(route, params)],
+      ];
+    default:
+      return [];
+  }
 }
 
 export type Search = Partial<Route>;

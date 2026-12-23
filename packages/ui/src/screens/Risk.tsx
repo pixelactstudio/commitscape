@@ -1,11 +1,11 @@
-import { NOT_IN_REPORT, TOP_MAX, type Falls, type Land, type Risk } from "@commitscape/data";
+import { NOT_IN_REPORT, type Falls, type Land, type Risk } from "@commitscape/data";
 import { useContext } from "react";
 import { useData, useLazyData, useSection } from "../data";
 import { Notice, NotReadYet, SkeletonRow } from "../ds";
 import { useGitOptional } from "../git/source";
 import { LoginsContext } from "../reader";
 import { useTo } from "../entityLink";
-import { focusOf, GIT_SCREENS, riskAsked, type Route } from "../route";
+import { focusOf, GIT_SCREENS, hotspotsAsked, riskAsked, type Route } from "../route";
 import type { ScreenProps } from "./props";
 import { useReload } from "./reload";
 import { RiskView, type PairTab } from "./risk/RiskView";
@@ -20,12 +20,7 @@ export function RiskScreen({ route, params, go, viewer }: ScreenProps) {
   const land = useSection<Land>("/api/land", params);
   const { folder, person } = focusOf(route);
   const narrowed = folder ? { prefix: folder } : {};
-  const all = useLazyData<Risk>("/api/risk", {
-    ...riskAsked(route, params),
-    ...narrowed,
-    list: "hotspots",
-    top: TOP_MAX,
-  });
+  const all = useLazyData<Risk>("/api/risk", hotspotsAsked(route, params));
   const coupled = useLazyData<Risk>(folder ? "/api/risk" : null, {
     ...base,
     ...narrowed,

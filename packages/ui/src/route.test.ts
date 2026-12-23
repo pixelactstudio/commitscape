@@ -2,13 +2,15 @@ import { expect, test } from "vite-plus/test";
 import {
   activityAsked,
   datesOf,
+  focusOf,
   GIT_SCREENS,
   GROUPS,
-  focusOf,
+  otherRequests,
   paramsOf,
   SCREENS,
   screensOf,
   TITLES,
+  toRoute,
   UNWINDOWED,
   windowOf,
 } from "./route";
@@ -94,4 +96,13 @@ test("a chart's selection becomes whole days in the address, in either order", (
     window: undefined,
   });
   expect(datesOf(null)).toEqual({ from: undefined, to: undefined });
+});
+
+test("the lands of Risk and of a person are asked for with the page", () => {
+  const params = { window: "1y" };
+  const paths = (search: Record<string, unknown>) =>
+    otherRequests(toRoute(search), params).map(([path]) => path);
+  expect(paths({ screen: "risk" })).toEqual(["/api/falls", "/api/land", "/api/risk"]);
+  expect(paths({ screen: "people", id: 3 })).toEqual(["/api/land", "/api/falls"]);
+  expect(paths({ screen: "people" })).toEqual([]);
 });
