@@ -349,7 +349,7 @@ function Shell({
               wide ? "px-4 pt-3 empty:hidden sm:px-sheet-pad" : "px-4 empty:hidden sm:px-sheet-pad"
             }
           >
-            <FocusBar route={route} go={go} />
+            {route.screen !== "universe" && <FocusBar route={route} go={go} />}
           </div>
           <StaleContext value={deferredParams !== params}>
             <ScreenMotion screen={route.screen}>
