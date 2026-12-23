@@ -1,6 +1,10 @@
 #![allow(clippy::expect_used, clippy::indexing_slicing)]
 
-use commitscape_forge::depfacts::{parse, query, slug, variables, DepCommit, BATCH, SAMPLE};
+use std::time::Duration;
+
+use commitscape_forge::depfacts::{
+    fetch_with, parse, query, slug, variables, DepCommit, AGAIN, BATCH, SAMPLE,
+};
 use commitscape_forge::registry::instant;
 use commitscape_forge::{ForgeError, Remote};
 
@@ -150,4 +154,43 @@ fn a_repository_github_did_not_answer_for_is_not_taken_for_one_it_does_not_have(
     let known: Vec<bool> = facts.iter().map(Option::is_some).collect();
     assert_eq!(known, [true, false, false, false]);
     assert_eq!(silent.into_iter().collect::<Vec<_>>(), [2, 3]);
+}
+
+#[test]
+fn a_query_github_is_too_busy_for_is_asked_again_in_halves_and_only_the_rest_is_unanswered() {
+    let repos: Vec<Remote> = (0..30)
+        .map(|i| remote(&format!("https://github.com/acme/r{i:02}")))
+        .collect();
+    let answer = |remotes: &[Remote]| {
+        let data: serde_json::Map<String, serde_json::Value> = remotes
+            .iter()
+            .enumerate()
+            .map(|(i, r)| {
+                let facts = serde_json::json!({ "nameWithOwner": slug(r), "isArchived": false });
+                (format!("r{i}"), facts)
+            })
+            .collect();
+        serde_json::json!({ "data": data }).to_string().into_bytes()
+    };
+    let mut asked = Vec::new();
+    let (found, unanswered) = fetch_with(&repos, Duration::ZERO, |remotes| {
+        asked.push(remotes.len());
+        if remotes.iter().any(|r| r.name == "r07") {
+            return Err(ForgeError::Busy(502));
+        }
+        Ok(answer(remotes))
+    })
+    .expect("the rest is answered");
+    assert_eq!(asked.get(..4), Some(&[20, 10, 10, 10][..]));
+    assert!(asked.len() <= 2 + AGAIN);
+    assert_eq!(unanswered.into_iter().collect::<Vec<_>>(), ["acme/r07"]);
+    assert_eq!(found.len(), 29);
+
+    let mut asked = 0;
+    let down = fetch_with(&repos, Duration::ZERO, |_| {
+        asked += 1;
+        Err(ForgeError::Busy(503))
+    });
+    assert!(matches!(down, Err(ForgeError::Busy(503))));
+    assert_eq!(asked, 2 + AGAIN);
 }

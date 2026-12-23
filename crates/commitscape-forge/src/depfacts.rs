@@ -1,4 +1,5 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::time::Duration;
 
 use commitscape_core::civil_from_unix;
 use serde_json::Value;
@@ -9,6 +10,10 @@ use crate::{ForgeError, GitHubClient, Remote};
 pub const BATCH: usize = 20;
 pub const SAMPLE: u64 = 100;
 pub const YEAR: i64 = 365 * 86_400;
+pub const AGAIN: usize = 12;
+const PAUSE: Duration = Duration::from_secs(1);
+
+pub type Fetched = (BTreeMap<String, RepoFacts>, BTreeSet<String>);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DepCommit {
@@ -178,23 +183,52 @@ pub fn parse(
 }
 
 /// Asks GitHub about each repository's last year, twenty in a query, and keeps the facts by `slug`; repositories GitHub does not have are left out, and those it gave no whole answer for are named beside them.
-pub fn fetch(
-    client: &GitHubClient,
+pub fn fetch(client: &GitHubClient, repos: &[Remote], now: i64) -> Result<Fetched, ForgeError> {
+    fetch_with(repos, PAUSE, |remotes| {
+        client.graphql(&query(remotes.len()), variables(remotes, now - YEAR))
+    })
+}
+
+/// `fetch` with the asking given: a query GitHub answers 502, 503 or 504 to is asked again in halves after a pause, at most `AGAIN` more queries in all, and what still has no answer is named as unanswered; an error when nothing was answered.
+pub fn fetch_with(
     repos: &[Remote],
-    now: i64,
-) -> Result<(BTreeMap<String, RepoFacts>, BTreeSet<String>), ForgeError> {
-    let mut unique: BTreeMap<String, Remote> = BTreeMap::new();
-    for remote in repos {
-        unique.entry(slug(remote)).or_insert_with(|| remote.clone());
-    }
-    let unique: Vec<(String, Remote)> = unique.into_iter().collect();
+    pause: Duration,
+    mut ask: impl FnMut(&[Remote]) -> Result<Vec<u8>, ForgeError>,
+) -> Result<Fetched, ForgeError> {
+    let unique: BTreeMap<String, Remote> = repos.iter().map(|r| (slug(r), r.clone())).collect();
+    let (keys, remotes): (Vec<String>, Vec<Remote>) = unique.into_iter().unzip();
     let mut found = BTreeMap::new();
     let mut unanswered = BTreeSet::new();
-    for chunk in unique.chunks(BATCH) {
-        let remotes: Vec<Remote> = chunk.iter().map(|(_, r)| r.clone()).collect();
-        let body = client.graphql(&query(remotes.len()), variables(&remotes, now - YEAR))?;
+    let mut again = AGAIN;
+    let mut answered = false;
+    let mut busy = None;
+    let mut asking: VecDeque<(&[String], &[Remote])> =
+        keys.chunks(BATCH).zip(remotes.chunks(BATCH)).collect();
+    while let Some((keys, remotes)) = asking.pop_front() {
+        let body = match ask(remotes) {
+            Err(ForgeError::Busy(status)) => {
+                busy = Some(status);
+                let half = remotes.len() / 2;
+                let halves = [
+                    (keys.split_at(half).0, remotes.split_at(half).0),
+                    (keys.split_at(half).1, remotes.split_at(half).1),
+                ];
+                for (keys, remotes) in halves.into_iter().filter(|(k, _)| !k.is_empty()) {
+                    if again == 0 {
+                        unanswered.extend(keys.iter().cloned());
+                    } else {
+                        again -= 1;
+                        asking.push_back((keys, remotes));
+                    }
+                }
+                std::thread::sleep(pause);
+                continue;
+            }
+            other => other?,
+        };
+        answered = true;
         let (answers, silent) = parse(&body, remotes.len())?;
-        for (i, ((key, _), facts)) in chunk.iter().zip(answers).enumerate() {
+        for (i, (key, facts)) in keys.iter().zip(answers).enumerate() {
             if let Some(facts) = facts {
                 found.insert(key.clone(), facts);
             } else if silent.contains(&i) {
@@ -202,5 +236,8 @@ pub fn fetch(
             }
         }
     }
-    Ok((found, unanswered))
+    match busy {
+        Some(status) if !answered => Err(ForgeError::Busy(status)),
+        _ => Ok((found, unanswered)),
+    }
 }
