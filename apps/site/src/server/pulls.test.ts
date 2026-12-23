@@ -3,6 +3,8 @@ import { describe, expect, test } from "vite-plus/test";
 import { GIT_FORMAT } from "@commitscape/data";
 import { gitFileKey, now, PULLS_VERSION, putGitJson, schema } from "@commitscape/server";
 import { SiteError } from "./http";
+import { allow } from "./limits";
+import { LINES_LIMIT, MANY_LINES } from "./pull-github";
 import { gitStatus } from "./git";
 import {
   listPulls,
@@ -741,6 +743,25 @@ describe("what a pull request changes", () => {
       (await failure(pullChanges(deps, signedIn({ token: async () => "mine" }), "acme", "rocket", 3)))?.[0],
     ).toBe(404);
   });
+
+  test("are refused with words to a person who has read the most an hour allows, and still read for another", async () => {
+    const github = fakeGitHub(answers);
+    const deps = await stored();
+    deps.github = { api: "http://github.test", fetcher: github.fetcher };
+    const mine = signedIn({ token: async () => "mine" });
+    for (let i = 0; i < LINES_LIMIT.max; i++) await allow(deps.db, LINES_LIMIT, "user:u1");
+    expect(await failure(pullChanges(deps, mine, "acme", "rocket", 2))).toEqual([
+      429,
+      MANY_LINES,
+      undefined,
+    ]);
+    expect(github.asked).toEqual([]);
+    const other = signedIn({
+      session: async () => ({ id: "s2", userId: "u2" }),
+      token: async () => "theirs",
+    });
+    expect(await pullChanges(deps, other, "acme", "rocket", 2)).toMatchObject({ read: true });
+  });
 });
 
 describe("pull requests read in part", () => {
@@ -760,6 +781,24 @@ describe("pull requests read in part", () => {
       .update(repositories)
       .set({ pullsReadAt: 5, pullsCursor: null, pullsVersion: PULLS_VERSION });
     expect((await listPulls(deps, viewer(), "acme", "rocket")).reading).toBeNull();
+  });
+
+  test("show no total and note the repository as closed when GitHub says it is private now", async () => {
+    const github = fakeGitHub({
+      "/graphql": { data: { repository: { isPrivate: true, pullRequests: { totalCount: 12 } } } },
+    });
+    const deps = await stored();
+    deps.github = { api: "http://github.test", fetcher: github.fetcher, token: "site-token" };
+    await deps.db
+      .update(repositories)
+      .set({ pullsReadAt: null, pullsCursor: "1|", pullsVersion: 0 });
+    const list = await listPulls(deps, viewer(), "acme", "rocket");
+    expect(list.reading).toEqual({ have: 4, of: null, going: true });
+    expect((await deps.db.select().from(repositories))[0]?.isPrivate).toBe(true);
+    expect((await deps.db.select().from(schema.closings)).map((c) => c.key).sort()).toEqual([
+      "id:1",
+      "name:acme/rocket",
+    ]);
   });
 
   test("count the pull requests kept as read, though the first read has not ended", async () => {

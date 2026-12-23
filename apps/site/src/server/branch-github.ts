@@ -8,7 +8,7 @@ import {
 import { readBranches } from "@commitscape/server";
 import { GITHUB_TTL } from "./github";
 import { SiteError } from "./http";
-import { readerFor } from "./pull-github";
+import { readerFor, spendLines } from "./pull-github";
 import { readable, type Deps, type Viewer } from "./repos";
 
 const NAME_MAX = 255;
@@ -65,6 +65,7 @@ export async function branchLive(
     throw new SiteError(404, "No such branch.");
   const reader = await readerFor(deps, viewer, row, false);
   if (!reader) return { read: false };
+  await spendLines(deps, reader);
   const got = await reader.get<Gh>(
     `/compare/${encodeURIComponent(found.default)}...${encodeURIComponent(branch)}`,
     GITHUB_TTL.pull,

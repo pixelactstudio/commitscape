@@ -11,6 +11,9 @@ import { allow, type Limit } from "./limits";
 import type { Deps, Row, Viewer } from "./repos";
 
 export const UNREAD_LIMIT: Limit = { action: "unread-pull", max: 120, seconds: 3600 };
+export const LINES_LIMIT: Limit = { action: "github-lines", max: 300, seconds: 3600 };
+export const MANY_LINES =
+  "You have read the lines of many pull requests and branches this hour. Try again later.";
 export const FILES_PAGE = 30;
 export const FILES_MAX = 3000;
 const NOTES_PAGES = 3;
@@ -30,6 +33,7 @@ const seconds = (v: unknown): number | null => {
 
 export type GitHubReader = {
   signedIn: boolean;
+  person: string | null;
   get: <T>(path: string, ttl: number) => Promise<Cached<T>>;
 };
 
@@ -44,6 +48,7 @@ export async function readerFor(
   const base = `${apiOf(deps.github)}/repos/${row.owner}/${row.name}`;
   const make = (token: string, scope: string | undefined, signedIn: boolean): GitHubReader => ({
     signedIn,
+    person: scope ?? null,
     get: <T>(path: string, ttl: number) =>
       cachedGet<T>(deps.db, {
         url: `${base}${path}`,
@@ -62,6 +67,12 @@ export async function readerFor(
   if (!(await allow(deps.db, UNREAD_LIMIT, viewer.address)))
     throw new SiteError(429, "Too many pull requests were asked for just now. Try again later.");
   return make(deps.github.token, undefined, false);
+}
+
+/** Counts one read of whole answers with lines against the person who reads, and throws a 429 with words for them when they have read `LINES_LIMIT.max` in the hour; a reader of no person is not counted. */
+export async function spendLines(deps: Deps, reader: GitHubReader): Promise<void> {
+  if (reader.person && !(await allow(deps.db, LINES_LIMIT, reader.person)))
+    throw new SiteError(429, MANY_LINES);
 }
 
 const refused = (status: number): SiteError | null =>
@@ -178,6 +189,7 @@ export async function pullFiles(
 ): Promise<PullFiles> {
   const reader = await readerFor(deps, viewer, row, false);
   if (!reader) return { read: false, files: [], total, page, more: false, notes: [] };
+  await spendLines(deps, reader);
   const ttl = state === "OPEN" || state === null ? GITHUB_TTL.pull : LONG_TTL;
   const noteList = async (n: number) => {
     const got = await reader.get<Gh[]>(

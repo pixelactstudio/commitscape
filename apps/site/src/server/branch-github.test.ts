@@ -4,6 +4,8 @@ import { now, schema, writeBranches } from "@commitscape/server";
 import { fakeGitHub, signedIn, testDeps, viewer } from "#/test/deps";
 import { branchLive } from "./branch-github";
 import { SiteError } from "./http";
+import { allow } from "./limits";
+import { LINES_LIMIT, MANY_LINES } from "./pull-github";
 
 const { access, repoGit, repositories, session, user } = schema;
 
@@ -200,6 +202,19 @@ describe("what a branch changes, read from GitHub", () => {
       "No such branch.",
     ]);
     expect(github.asked).toEqual([COMPARE]);
+  });
+
+  test("is refused with words to a person who has read the most an hour allows, and spends no request", async () => {
+    const github = fakeGitHub({ [COMPARE]: answer });
+    const deps = await stored();
+    deps.github = { api: "http://github.test", fetcher: github.fetcher };
+    const mine = signedIn({ token: async () => "mine" });
+    for (let i = 0; i < LINES_LIMIT.max; i++) await allow(deps.db, LINES_LIMIT, "user:u1");
+    expect((await failure(branchLive(deps, mine, "acme", "rocket", "feature/x #1")))?.slice(0, 2)).toEqual([
+      429,
+      MANY_LINES,
+    ]);
+    expect(github.asked).toEqual([]);
   });
 
   test("refuses a name that is not a branch's", async () => {
