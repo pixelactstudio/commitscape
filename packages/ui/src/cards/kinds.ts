@@ -50,7 +50,10 @@ export const CARDS: Record<DrawnKind, Spec> = {
   versus: spec("versus", "Two people over the same 12 months, back to back."),
   repository: spec("repository", "12 months of commits in its five largest folders.", true),
   people: spec("repository", "The people with the most commits in 12 months."),
-  land: spec("repository", "Every file as a column of land, taller where it changed more often."),
+  land: spec(
+    "repository",
+    "Every file as a column of land, as tall as its lines and stronger where it changed more often.",
+  ),
   age: spec("repository", "The code cut open: a layer is a year."),
   release: spec("repository", "How the commits of the latest release came together."),
   "repo-numbers": spec("repository", "Stars, lines, people and releases."),
