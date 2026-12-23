@@ -8,7 +8,7 @@ import * as to from "../../to";
 import { ageModel, ageNote, ageTitle } from "./age";
 import { NOT_COUNTED, type Later } from "./Drawing";
 
-export const AGE_HEIGHT = 360;
+export const AGE_HEIGHT = 416;
 
 export function AgePane({ ages, firstCommit }: { ages: Later<Ages>; firstCommit: number | null }) {
   const { href, go } = useTo();
