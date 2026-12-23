@@ -248,7 +248,7 @@ function Lead({
         />
       ) : (
         !failed && (
-          <div className="px-6 max-sm:px-4">
+          <div className="max-sm:px-4">
             <NotReadYet shape="land" className="h-60" />
             <p className="type-small-13 text-tertiary">
               {land.missing
@@ -345,67 +345,69 @@ function HotspotPanes(props: RiskViewProps) {
           </div>
         )}
       </section>
-      <section
-        aria-labelledby="risk-highest"
-        className="flex min-w-0 flex-col gap-3.5 border-line-default px-6 pt-6 pb-5 max-lg:hidden lg:flex-[450_1_0] lg:border-l"
-      >
-        <PaneHeader
-          id="risk-highest"
-          title="Start with these"
-          note="The highest first: commits, lines, and how many commits were fixes."
-        />
-        <div className="flex flex-col">
-          {shown.map((r) => (
-            <div
-              key={r.path}
-              className={cx(
-                "relative flex h-13 items-center gap-2.5 border-b border-line-subtle last:border-b-0 hov:bg-surface-hover",
-                rowRing,
-              )}
-            >
-              {r.owner ? (
-                <Person
-                  name={r.owner.name}
-                  login={r.owner.login ?? logins.get(r.owner.id) ?? null}
-                  who={mine(r) ? "you" : "somebody"}
-                  size={20}
-                  hideName
-                  className="shrink-0"
-                />
-              ) : (
-                <Avatar login={null} name="?" size={20} />
-              )}
-              <span className="flex min-w-0 flex-1 flex-col">
-                <Stretch
-                  href={href(to.file(r.path))}
-                  title={r.path}
-                  className="truncate type-body-14-medium text-primary"
-                >
-                  {r.name}
-                </Stretch>
-                <span className="truncate type-small-13 text-tertiary">{whose(r, mine(r))}</span>
-              </span>
-              <span className="w-8 shrink-0 text-right type-body-14 whitespace-nowrap text-primary">
-                {grouped(r.commits)}
-                <span className="sr-only"> commits</span>
-              </span>
-              <span className="w-12 shrink-0 text-right type-body-14 whitespace-nowrap text-secondary">
-                {grouped(r.lines)}
-                <span className="sr-only"> lines</span>
-              </span>
-              <span className="w-16 shrink-0 text-right type-small-13 whitespace-nowrap text-secondary">
-                {many(r.fixes, "fix", "fixes")}
-              </span>
-            </div>
-          ))}
-        </div>
-        {rows.length > SHOWN && (
-          <More
-            href={href({ view: all ? undefined : "hotspots" })}
-            words={all ? `Show the first ${SHOWN}` : every}
+      {rows.length > 0 && (
+        <section
+          aria-labelledby="risk-highest"
+          className="flex min-w-0 flex-col gap-3.5 border-line-default px-6 pt-6 pb-5 max-lg:hidden lg:flex-[450_1_0] lg:border-l"
+        >
+          <PaneHeader
+            id="risk-highest"
+            title="Start with these"
+            note="The highest first: commits, lines, and how many commits were fixes."
           />
-        )}
-      </section>
+          <div className="flex flex-col">
+            {shown.map((r) => (
+              <div
+                key={r.path}
+                className={cx(
+                  "relative flex h-13 items-center gap-2.5 border-b border-line-subtle last:border-b-0 hov:bg-surface-hover",
+                  rowRing,
+                )}
+              >
+                {r.owner ? (
+                  <Person
+                    name={r.owner.name}
+                    login={r.owner.login ?? logins.get(r.owner.id) ?? null}
+                    who={mine(r) ? "you" : "somebody"}
+                    size={20}
+                    hideName
+                    className="shrink-0"
+                  />
+                ) : (
+                  <Avatar login={null} name="?" size={20} />
+                )}
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <Stretch
+                    href={href(to.file(r.path))}
+                    title={r.path}
+                    className="truncate type-body-14-medium text-primary"
+                  >
+                    {r.name}
+                  </Stretch>
+                  <span className="truncate type-small-13 text-tertiary">{whose(r, mine(r))}</span>
+                </span>
+                <span className="w-8 shrink-0 text-right type-body-14 whitespace-nowrap text-primary">
+                  {grouped(r.commits)}
+                  <span className="sr-only"> commits</span>
+                </span>
+                <span className="w-12 shrink-0 text-right type-body-14 whitespace-nowrap text-secondary">
+                  {grouped(r.lines)}
+                  <span className="sr-only"> lines</span>
+                </span>
+                <span className="w-16 shrink-0 text-right type-small-13 whitespace-nowrap text-secondary">
+                  {many(r.fixes, "fix", "fixes")}
+                </span>
+              </div>
+            ))}
+          </div>
+          {rows.length > SHOWN && (
+            <More
+              href={href({ view: all ? undefined : "hotspots" })}
+              words={all ? `Show the first ${SHOWN}` : every}
+            />
+          )}
+        </section>
+      )}
       <section aria-labelledby="risk-hotspots-phone" className="flex flex-col gap-4 py-6 lg:hidden">
         <div className="px-4">
           <PaneHeader
