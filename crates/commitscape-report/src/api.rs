@@ -1292,7 +1292,7 @@ impl MapLevel {
     }
 }
 
-fn file_named(index: &Index, path: &str) -> Option<FileId> {
+pub(crate) fn file_named(index: &Index, path: &str) -> Option<FileId> {
     (0..index.paths.len())
         .rev()
         .map(|i| FileId(i as u32))
@@ -1575,6 +1575,7 @@ pub struct SurvivingPerson {
     pub added: Option<u64>,
     pub files: u32,
     pub oldest: Option<i64>,
+    pub years: Option<Vec<(i64, u64)>>,
     pub seconds: f64,
 }
 

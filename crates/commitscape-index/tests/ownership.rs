@@ -31,12 +31,12 @@ fn compare(repo: &GixRepo, index: &Index) -> (usize, u64) {
     let mut oracle =
         Survival::new(index, &ignored, BULK, &CacheOptions::default()).expect("a head");
     let mut lines = 0;
-    for (person, found) in &everyone {
+    for e in &everyone {
         let want = oracle
-            .person(&threads, *person, BUDGET)
+            .person(&threads, e.person, BUDGET)
             .expect("blame for one person");
-        assert_eq!(&want, found, "{person:?}");
-        if let Survived::Counted { lines: n, .. } = found {
+        assert_eq!(want, e.survived, "{:?}", e.person);
+        if let Survived::Counted { lines: n, .. } = &e.survived {
             lines += n;
         }
     }

@@ -24,6 +24,8 @@ export type Warming = { db: Db; storage: Storage; engine: EngineService };
 export function firstAnswers(window: string): string[] {
   return [
     "/api/stats",
+    key("/api/landscape", { window }),
+    key("/api/outline", {}),
     key("/api/overview", { window, top: OVERVIEW_TOP }),
     key("/api/people", { window, top: OVERVIEW_TOP }),
     key("/api/people", { window }),

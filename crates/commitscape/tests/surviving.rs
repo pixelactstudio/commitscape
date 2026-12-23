@@ -307,6 +307,50 @@ fn surviving_given_the_reports_accounts_file_uses_the_reports_ids() {
     assert_eq!(lines.get("Alice Example"), Some(&5));
 }
 
+#[test]
+fn counting_everyone_says_how_old_every_line_is() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let cache = dir.path().join("cache");
+    let repo = fixture();
+    let out: Value = serde_json::from_slice(&run(&[
+        "surviving",
+        "--everyone",
+        "--max-changeset-size",
+        "3",
+        "--offline",
+        "--cache-dir",
+        cache.to_str().expect("UTF-8"),
+        "--",
+        repo.to_str().expect("UTF-8"),
+    ]))
+    .expect("one JSON document");
+    assert_eq!(out["complete"], true);
+    let ages = &out["ages"];
+    assert_eq!(ages["by"], "lines");
+    assert_eq!(ages["total"], 20);
+    let sum = |v: &Value| {
+        v.as_array()
+            .expect("lines by year")
+            .iter()
+            .filter_map(Value::as_u64)
+            .sum::<u64>()
+    };
+    assert_eq!(sum(&ages["lines"]), 20);
+    for person in out["people"].as_array().expect("people") {
+        let written: u64 = person["years"]
+            .as_array()
+            .expect("years")
+            .iter()
+            .filter_map(|y| y[1].as_u64())
+            .sum();
+        assert_eq!(Some(written), person["surviving"].as_u64(), "{person}");
+    }
+    assert_eq!(
+        ages["lines"].as_array().map(Vec::len),
+        ages["years"].as_array().map(Vec::len)
+    );
+}
+
 fn git_in(dir: &Path, args: &[&str]) -> std::process::Output {
     Command::new("git")
         .arg("-C")
