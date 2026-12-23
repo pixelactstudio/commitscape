@@ -414,7 +414,7 @@ function Table({
               <span
                 className={cx(
                   "relative z-10 min-w-0 shrink-[999] truncate type-small-13",
-                  b.you ? "text-you" : "text-tertiary",
+                  b.you ? "text-you" : "text-tertiary @max-3xl:hidden",
                 )}
               >
                 <PersonLink login={b.login}>{b.you ? "You" : b.author}</PersonLink>
