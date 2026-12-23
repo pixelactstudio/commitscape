@@ -185,9 +185,9 @@ export function ReleaseView(p: ReleaseViewProps) {
             const onPhone = open.has(g.title) ? g.items.length : (NOTES_ON_PHONE[n] ?? 2);
             const restOnPhone = Math.max(0, g.items.length - onPhone);
             const more = (count: number) => {
-              const fixes = count === 1 ? " fix" : " fixes";
-              const noun = g.title === "New" ? " features" : g.title === "Fixed" ? fixes : "";
-              return `${grouped(count)} more${noun}`;
+              if (g.title === "New") return many(count, "more feature", "more features");
+              if (g.title === "Fixed") return many(count, "more fix", "more fixes");
+              return `${grouped(count)} more`;
             };
             return (
               <section

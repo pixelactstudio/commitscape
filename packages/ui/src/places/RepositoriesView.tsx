@@ -271,7 +271,7 @@ export function RepositoriesView(props: RepositoriesViewProps) {
             >
               <span>{head}</span>
               <span className="truncate">
-                12 months of commits, yours in blue.
+                12 months<span className={NARROW_OUT}> of commits</span>, yours in blue.
                 <span className={NARROW_OUT}> Every hill to its own height</span>
               </span>
               <span className="text-right">Commits</span>

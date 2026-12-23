@@ -527,10 +527,7 @@ function NumberTable({
               key={s.id}
               scope="col"
               title={s.id}
-              className={cx(
-                "truncate pl-3 text-right type-body-14-medium text-primary",
-                phone ? "w-21" : "w-24",
-              )}
+              className="w-24 truncate pl-3 text-right type-body-14-medium text-primary"
             >
               {s.name}
             </th>
@@ -545,7 +542,7 @@ function NumberTable({
       <tbody>
         {rows.map((r) => (
           <tr key={r.key} className={cx("border-t border-line-subtle", phone ? "h-12" : "h-10")}>
-            <th scope="row" className="truncate text-left font-normal">
+            <th scope="row" className={cx("text-left font-normal", !phone && "truncate")}>
               <span className={cx("type-body-14", phone ? "text-secondary" : "text-primary")}>
                 {r.name}
               </span>
@@ -625,17 +622,17 @@ function Word({ cell }: { cell: WordRow["cells"][number] }) {
   const tone =
     cell.kind === "you" ? "text-you" : cell.kind === "none" ? "text-tertiary" : "text-primary";
   return (
-    <span className={cx("inline-flex min-w-0 items-center gap-1.5 type-body-14", tone)}>
+    <span className={cx("inline-flex max-w-full items-center gap-1.5 type-body-14", tone)}>
       {cell.status && <Dot status={cell.status} />}
       {cell.href ? (
         <Pressable
           href={cell.href}
-          className="truncate rounded-sm text-you no-underline hov:underline focused:outline-2 focused:outline-offset-2 focused:outline-primary"
+          className="truncate rounded-sm text-you no-underline max-sm:whitespace-normal hov:underline focused:outline-2 focused:outline-offset-2 focused:outline-primary"
         >
           {cell.text}
         </Pressable>
       ) : (
-        <span className="truncate">{cell.text}</span>
+        <span className="truncate max-sm:whitespace-normal">{cell.text}</span>
       )}
     </span>
   );

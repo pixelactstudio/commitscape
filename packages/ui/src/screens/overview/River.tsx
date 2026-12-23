@@ -3,6 +3,7 @@ import { ChevronRight } from "@untitledui/icons";
 import type { Landscape, River as Data } from "@commitscape/data";
 import { PaneHeader, Person, Pressable, ringInside, rowRing, Stretch, cx } from "../../ds";
 import { River, type RiverPerson } from "../../drawings";
+import { textWidth } from "../../drawings/format";
 import { LoginsContext } from "../../reader";
 import { useTo } from "../../entityLink";
 import * as to from "../../to";
@@ -92,6 +93,7 @@ export function RiverPane({
       ? `Commits a ${unit} by person.`
       : `Commits a ${unit} by person. The river is widest where the ${unit} was busiest, ${grouped(river.most)} ${river.most === 1 ? "commit" : "commits"}.`;
   const streams = streamsOf(river, landscape, you, kept);
+  const widest = Math.ceil(Math.max(0, ...streams.map((s) => textWidth(s.name)))) + 28;
   const open = (target: { person: string }) => {
     const id = Number(target.person);
     if (Number.isInteger(id)) go(to.person(id));
@@ -126,7 +128,7 @@ export function RiverPane({
         <River {...drawn} height={268} labelWidth={huge ? 164 : 110} />
       </div>
       <div className="sm:hidden">
-        <River {...drawn} height={212} labelWidth={huge ? 130 : 90} width={358} />
+        <River {...drawn} height={212} labelWidth={huge ? Math.max(130, widest) : 90} width={358} />
       </div>
       {river.people > 0 && <AllPeople people={river.people} className="flex sm:hidden" />}
     </section>
