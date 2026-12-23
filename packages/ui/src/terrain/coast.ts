@@ -33,8 +33,13 @@ function along(f: Float32Array, n: number, v: Int32Array, edge: Float32Array, ou
   }
 }
 
-/** How far every point of the water lies from the nearest file there ever was, as a small picture the water is coloured by: 0 at the coast, 255 at `reach` and beyond. */
-export function coastOf(x: ArrayLike<number>, z: ArrayLike<number>, reach = 14): Coast {
+/** How far every point of the water lies from the nearest file `keep` lets stand, every file without it, as a small picture the water is coloured by: 0 at the coast, 255 at `reach` and beyond. The picture covers every file whichever stand, so it keeps its size. */
+export function coastOf(
+  x: ArrayLike<number>,
+  z: ArrayLike<number>,
+  reach = 14,
+  keep?: (i: number) => boolean,
+): Coast {
   let x0 = Infinity;
   let x1 = -Infinity;
   let z0 = Infinity;
@@ -57,6 +62,7 @@ export function coastOf(x: ArrayLike<number>, z: ArrayLike<number>, reach = 14):
   const f = new Float32Array(cols * rows).fill(big);
   const r = Math.max(1, Math.round(0.9 / unit));
   for (let i = 0; i < x.length; i++) {
+    if (keep && !keep(i)) continue;
     const cx = Math.floor(((x[i] as number) - x0) / unit);
     const cz = Math.floor(((z[i] as number) - z0) / unit);
     for (let a = -r; a <= r; a++)

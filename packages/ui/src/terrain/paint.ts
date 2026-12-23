@@ -27,13 +27,17 @@ const LANGUAGES = ["data-amount-6", "data-amount-4", "data-amount-3", "data-amou
 export const SUNK = -0.3;
 const STEP_BACK = 0.74;
 
-const round = (v: number): number => {
-  if (v < 15) return v;
-  const step = v < 100 ? 5 : 10 ** (Math.floor(Math.log10(v)) - 1);
-  return Math.round(v / step) * step;
-};
+const NICE = [1, 2, 3, 5, 7].concat(
+  [10, 100, 1_000, 10_000, 100_000].flatMap((k) => [1, 1.5, 2, 3, 4, 5, 7].map((b) => b * k)),
+);
 
-/** The upper ends of the bands that amounts fall in, the last open: most of them in the first, a handful in the last, and one band a value when there are few. */
+const nice = (v: number): number =>
+  NICE.reduce(
+    (best, n) => (Math.abs(Math.log(n / v)) < Math.abs(Math.log(best / v)) ? n : best),
+    1,
+  );
+
+/** The upper ends of the bands that amounts fall in, the last open: most of them in the first, a handful in the last, the one between halfway on a log scale, every end a readable number; one band a value when there are few. */
 export function bandsOf(amounts: ArrayLike<number>): number[] {
   const some = Array.from(amounts)
     .filter((v) => v > 0)
@@ -41,13 +45,14 @@ export function bandsOf(amounts: ArrayLike<number>): number[] {
   const most = some[some.length - 1];
   if (most === undefined) return [];
   if (most <= 4) return Array.from({ length: most }, (_, i) => (i + 1 < most ? i + 1 : Infinity));
-  const out: number[] = [];
-  for (const part of [0.68, 0.92, 0.9975]) {
-    const at = round(some[Math.min(some.length - 1, Math.floor(some.length * part))] as number);
-    const end = Math.max(at, (out[out.length - 1] ?? 0) + 1);
-    if (end < most) out.push(end);
-  }
-  return [...out, Infinity];
+  const at = (part: number) =>
+    some[Math.min(some.length - 1, Math.floor(some.length * part))] as number;
+  const low = nice(at(0.68));
+  const top = nice(at(0.9975));
+  const ends = [low, nice(Math.sqrt(low * top)), top].filter(
+    (end, i, all) => end < most && (i === 0 || end > (all[i - 1] as number)),
+  );
+  return [...ends, Infinity];
 }
 
 const bandWords = (from: number, to: number): string =>

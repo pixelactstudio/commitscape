@@ -87,4 +87,8 @@ test("the land keeps what each folder holds, listed files and the rest together"
   expect(by("core", "stays")).toBe(30);
   expect(by("web", "none")).toBe(20);
   expect(by("web", "stays")).toBe(20);
+  expect(files.find((f) => f.id === "core/a.rs")?.region).toBe("");
+  expect(new Set(files.filter((f) => f.rest).map((f) => f.region))).toEqual(
+    new Set(["rest:goes", "rest:none", "rest:stays"]),
+  );
 });

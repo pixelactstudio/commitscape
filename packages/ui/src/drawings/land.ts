@@ -63,9 +63,10 @@ const MOST_COLUMNS_ONE_A_FILE = 5_000;
 const COLUMNS_WHEN_GROUPED = 2_000;
 const TALLEST_LINES = 2_100;
 const SHORTEST_SCALE = 40;
-const DIRECTIONS = 24;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
-const LEAN = 1.2;
+const PATCH = 1.2;
+const APART = 6;
+const SPREAD = 2.5;
 
 /** How many files one column stands for: one up to 5,000 files, then a fixed round number that keeps the land near 2,000 columns, or under `columns` when that is given. */
 export function filesPerColumn(total: number, columns?: number): number {
@@ -211,6 +212,65 @@ function cellsAround(seed: number, columns: number): Cell[] {
 
 type Grown = { chunk: Chunk; row: number; col: number; region: number };
 
+type Heap = { cost: number[]; cell: number[] };
+
+function push(h: Heap, cost: number, cell: number): void {
+  let i = h.cost.length;
+  h.cost.push(cost);
+  h.cell.push(cell);
+  while (i > 0) {
+    const up = (i - 1) >> 1;
+    if ((h.cost[up] as number) <= cost) break;
+    h.cost[i] = h.cost[up] as number;
+    h.cell[i] = h.cell[up] as number;
+    i = up;
+  }
+  h.cost[i] = cost;
+  h.cell[i] = cell;
+}
+
+function pop(h: Heap): number {
+  const top = h.cell[0] as number;
+  const cost = h.cost.pop() as number;
+  const cell = h.cell.pop() as number;
+  const n = h.cost.length;
+  if (n === 0) return top;
+  let i = 0;
+  for (;;) {
+    const a = 2 * i + 1;
+    let low = -1;
+    let least = cost;
+    if (a < n && (h.cost[a] as number) < least) [low, least] = [a, h.cost[a] as number];
+    if (a + 1 < n && (h.cost[a + 1] as number) < least) low = a + 1;
+    if (low < 0) break;
+    h.cost[i] = h.cost[low] as number;
+    h.cell[i] = h.cell[low] as number;
+    i = low;
+  }
+  h.cost[i] = cost;
+  h.cell[i] = cell;
+  return top;
+}
+
+const SIDES: readonly (readonly (readonly [number, number])[])[] = [
+  [
+    [0, -1],
+    [0, 1],
+    [-1, -1],
+    [-1, 0],
+    [1, -1],
+    [1, 0],
+  ],
+  [
+    [0, -1],
+    [0, 1],
+    [-1, 0],
+    [-1, 1],
+    [1, 0],
+    [1, 1],
+  ],
+];
+
 function grow(
   folder: Folder,
   origin: { row: number; col: number },
@@ -218,47 +278,92 @@ function grow(
 ): { grown: Grown[]; regions: string[] } {
   const seed = seedOf(folder.name);
   const cells = cellsAround(seed, folder.chunks.length);
-  const lists = new Map<number, { order: number[]; at: number }>();
-  const listFor = (direction: number) => {
-    let list = lists.get(direction);
-    if (list) return list;
-    const angle = (direction / DIRECTIONS) * Math.PI * 2;
-    const cost = cells.map((c) => {
-      if (direction < 0) return c.rough;
-      const off = Math.cos(Math.atan2(c.z, c.x) - angle);
-      return c.rough * (1 + (LEAN * (1 - off)) / 2);
-    });
-    list = { order: cells.map((_, i) => i).sort((a, b) => cost[a]! - cost[b]!), at: 0 };
-    lists.set(direction, list);
-    return list;
-  };
+  const at = new Map<number, number>();
+  cells.forEach((c, i) => at.set(keyOf(c.row, c.col), i));
+  const sides = cells.map((c) => {
+    const out: number[] = [];
+    for (const [dr, dc] of SIDES[oddness(c.row)] as (readonly [number, number])[]) {
+      const j = at.get(keyOf(c.row + dr, c.col + dc));
+      if (j !== undefined) out.push(j);
+    }
+    return out;
+  });
+  const owner = new Int32Array(cells.length).fill(-1);
+  const keyAt = (i: number) =>
+    keyOf(origin.row + (cells[i] as Cell).row, origin.col + (cells[i] as Cell).col);
+  const free = (i: number) => owner[i] === -1 && !taken.has(keyAt(i));
+  const shoreline = new Set<number>();
   const regions: string[] = [];
-  const directions = new Map<string, number>();
+  const index = new Map<string, number>();
+  const heaps: Heap[] = [];
+  const homes: Cell[] = [];
   const start = noise(seed, 11, 13) * Math.PI * 2;
   let leaning = 0;
   const grown: Grown[] = [];
+  const cost = (region: number, c: Cell) => {
+    const home = homes[region] as Cell;
+    const mine = Math.hypot(c.x - home.x, c.z - home.z);
+    let other = Infinity;
+    homes.forEach((h, k) => {
+      if (k !== region) other = Math.min(other, Math.hypot(c.x - h.x, c.z - h.z));
+    });
+    return c.rough + PATCH * mine + APART * Math.max(0, mine - other);
+  };
+  const best = (score: (c: Cell) => number): number => {
+    let pick = -1;
+    let low = Infinity;
+    const look = (i: number) => {
+      if (!free(i)) return;
+      const value = score(cells[i] as Cell);
+      if (value < low) [pick, low] = [i, value];
+    };
+    shoreline.forEach(look);
+    if (pick < 0) for (let i = 0; i < cells.length; i++) look(i);
+    return pick;
+  };
+  const take = (i: number, region: number, chunk: Chunk) => {
+    const cell = cells[i] as Cell;
+    owner[i] = region;
+    taken.add(keyAt(i));
+    shoreline.delete(i);
+    grown.push({ chunk, row: origin.row + cell.row, col: origin.col + cell.col, region });
+    for (const j of sides[i] as number[]) {
+      if (!free(j)) continue;
+      shoreline.add(j);
+      push(heaps[region] as Heap, cost(region, cells[j] as Cell), j);
+    }
+  };
   for (const chunk of folder.chunks) {
-    let direction = directions.get(chunk.region);
-    if (direction === undefined) {
-      if (chunk.region === "") direction = -1;
-      else {
-        const angle = start + leaning++ * GOLDEN;
-        direction = Math.round((angle / (Math.PI * 2)) * DIRECTIONS) % DIRECTIONS;
-      }
-      directions.set(chunk.region, direction);
+    let region = index.get(chunk.region);
+    if (region === undefined) {
+      region = regions.length;
+      index.set(chunk.region, region);
       regions.push(chunk.region);
+      heaps.push({ cost: [], cell: [] });
+      const angle = start + leaning * GOLDEN;
+      const lean = chunk.region !== "" && grown.length > 0;
+      if (chunk.region !== "") leaning++;
+      const i = best((c) =>
+        lean
+          ? (1 + SPREAD * (1 - Math.cos(Math.atan2(c.z, c.x) - angle))) / (1 + Math.hypot(c.x, c.z))
+          : c.rough,
+      );
+      homes.push(cells[Math.max(0, i)] as Cell);
+      if (i >= 0) take(i, region, chunk);
+      continue;
     }
-    const list = listFor(direction);
-    while (list.at < list.order.length) {
-      const cell = cells[list.order[list.at++] as number] as Cell;
-      const row = origin.row + cell.row;
-      const col = origin.col + cell.col;
-      const key = keyOf(row, col);
-      if (taken.has(key)) continue;
-      taken.add(key);
-      grown.push({ chunk, row, col, region: regions.indexOf(chunk.region) });
-      break;
+    const heap = heaps[region] as Heap;
+    let i = -1;
+    while (i < 0 && heap.cost.length > 0) {
+      const was = heap.cost[0] as number;
+      const j = pop(heap);
+      if (!free(j)) continue;
+      const now = cost(region, cells[j] as Cell);
+      if (now > was + 1e-9) push(heap, now, j);
+      else i = j;
     }
+    if (i < 0) i = best((c) => cost(region, c));
+    if (i >= 0) take(i, region, chunk);
   }
   return { grown, regions };
 }
@@ -268,9 +373,10 @@ const mean = (values: readonly number[]): number =>
 
 /**
  * Where every file stands, in ground units of one hex circumradius. A folder is an island, a
- * subfolder keeps together on it, and a column is a file (or `per` files of one subfolder). Files
- * take their place in the order they were born, so a new file never moves an old one, and a deleted
- * file keeps its place. Pure and safe in a worker.
+ * subfolder is one compact patch of it, and a column is a file (or `per` files of one subfolder).
+ * A subfolder starts on the island's shore, each in its own direction, and grows from its own
+ * edge. Files take their place in the order they were born, so a new file joins its patch at the
+ * edge and never moves an old one, and a deleted file keeps its place. Pure and safe in a worker.
  */
 export function layoutLand(files: readonly LandFile[], options: LandOptions = {}): Land {
   const { aspect = 1.45, turn = 4.95 } = options;
