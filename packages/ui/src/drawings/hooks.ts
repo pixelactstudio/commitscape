@@ -26,9 +26,13 @@ const reduced = (): boolean =>
 /** The width a drawing has on the page. The server draws it at `fallback`, and its height never depends on the measure. */
 export function useWidth(fallback: number) {
   const ref = useRef<HTMLDivElement>(null);
+  const watched = useRef<{ el: Element; stop: () => void } | null>(null);
   const [width, setWidth] = useState(fallback);
   useIsoLayoutEffect(() => {
     const el = ref.current;
+    if (el === (watched.current?.el ?? null)) return;
+    watched.current?.stop();
+    watched.current = null;
     if (!el) return;
     const measure = () => {
       const next = Math.round(el.clientWidth);
@@ -38,8 +42,15 @@ export function useWidth(fallback: number) {
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
     observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+    watched.current = { el, stop: () => observer.disconnect() };
+  });
+  useEffect(
+    () => () => {
+      watched.current?.stop();
+      watched.current = null;
+    },
+    [],
+  );
   return [ref, width] as const;
 }
 
@@ -124,7 +135,6 @@ export function usePointer<T>(o: PointerOptions<T>) {
   const held = useRef(false);
   const dragged = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const surface = useRef<HTMLElement | null>(null);
 
   const show = useCallback(
     (next: T | null) => {
@@ -138,8 +148,7 @@ export function usePointer<T>(o: PointerOptions<T>) {
   );
 
   useEffect(() => () => clearTimeout(timer.current), []);
-  useEffect(() => {
-    const el = surface.current;
+  const attach = useCallback((el: HTMLElement | null) => {
     if (!el) return;
     const keep = (e: TouchEvent) => {
       if (held.current) e.preventDefault();
@@ -164,9 +173,7 @@ export function usePointer<T>(o: PointerOptions<T>) {
   };
 
   const handlers = {
-    ref: (el: HTMLElement | null) => {
-      surface.current = el;
-    },
+    ref: attach,
     onPointerDown(e: PointerEvent<HTMLElement>) {
       const [x, y] = at(e);
       const isTouch = e.pointerType === "touch";

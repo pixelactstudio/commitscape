@@ -131,7 +131,7 @@ export function River({
   const current = pointer.current;
   const hot = current ? ids.indexOf(current.person) : -1;
   const { plot, x } = layout;
-  const marks = dateMarks(start, Math.round(tFrom), Math.round(tFrom) + layout.span, plot, 28);
+  const marks = dateMarks(start, Math.round(tFrom), Math.round(tFrom) + layout.span, plot, 24);
 
   let tip: TipSpec | null = null;
   let cross = -1;

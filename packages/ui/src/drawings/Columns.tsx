@@ -3,7 +3,11 @@ import { layoutColumns } from "./columnsLayout";
 import { count, dayName, dayOf } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { clamp, paint } from "./math";
-import { Surface, type TipSpec } from "./surface";
+import {
+  Surface,
+  type TipSpec,
+  Words,
+} from "./surface";
 
 export type ColumnsProps = {
   /** Commits in each week, the oldest first. */
@@ -71,6 +75,7 @@ export function Columns({
             },
           ],
         };
+  if (!weeks.some(Boolean)) return <Words title="No commits in this Window" />;
   return (
     <Surface box={box} label={label} width={width} height={height} pointer={pointer} tip={tip}>
       <g data-rise={height}>

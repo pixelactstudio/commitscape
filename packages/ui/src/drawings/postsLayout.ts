@@ -1,3 +1,4 @@
+import { count } from "./format";
 import { peak } from "./math";
 
 export type Post = {
@@ -7,6 +8,8 @@ export type Post = {
   repository: string;
   lines: number;
 };
+
+const NAMES_UNDER = 25;
 
 export function layoutPosts(
   posts: readonly Post[],
@@ -36,9 +39,9 @@ export function layoutPosts(
   const groups = new Map<string, typeof placed>();
   for (const p of placed) groups.set(p.repository, [...(groups.get(p.repository) ?? []), p]);
   const used: [number, number, number][] = [];
-  const names = [...groups].map(([repository, own]) => {
+  const names = [...(posts.length < NAMES_UNDER ? groups : [])].flatMap(([repository, own]) => {
     const name = repository.split("/").at(-1)!;
-    const tail = `${own.length} ${own.length === 1 ? "commit" : "commits"}`;
+    const tail = count(own.length, "commit");
     const width = (name.length + tail.length) * 6.3 + 6;
     const at = Math.round(Math.max(0, Math.min(o.width - width, own[0]!.x - 2)));
     let y =
@@ -47,8 +50,9 @@ export function layoutPosts(
       22;
     while (used.some(([a, b, v]) => a < at + width + 6 && b > at - 6 && Math.abs(v - y) < 17))
       y -= 18;
+    if (y < 0) return [];
     used.push([at, at + width, y]);
-    return { repository, name, tail, x: at, y: Math.round(y) };
+    return [{ repository, name, tail, x: at, y: Math.round(y) }];
   });
 
   return {

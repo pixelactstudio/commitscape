@@ -2,7 +2,14 @@ import { useId, useMemo } from "react";
 import { count, num, WEEKDAYS } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { clamp, f1, paint } from "./math";
-import { DataTable, Label, Ramp, Surface, type TipSpec } from "./surface";
+import {
+  DataTable,
+  Label,
+  Ramp,
+  Surface,
+  type TipSpec,
+  Words,
+} from "./surface";
 import { layoutWeek } from "./weekLayout";
 
 export type WeekTarget = { day: number; hour: number };
@@ -77,6 +84,7 @@ export function Week({
       rows: [{ name: count(hours[current.day]?.[current.hour] ?? 0, "commit") }],
     };
 
+  if (!hours.some((d) => d.some(Boolean))) return <Words title="No commits in this Window" />;
   return (
     <Surface
       box={box}

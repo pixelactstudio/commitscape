@@ -3,7 +3,13 @@ import { count, dateMarks, dayName, dayOf } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { clamp, f1, paint } from "./math";
 import { layoutPosts, type Post } from "./postsLayout";
-import { DataTable, Label, Surface, type TipSpec } from "./surface";
+import {
+  DataTable,
+  Label,
+  Surface,
+  type TipSpec,
+  Words,
+} from "./surface";
 
 export type SmallYearProps = {
   posts: Post[];
@@ -70,6 +76,7 @@ export function SmallYear({
     : null;
   const marks = dateMarks(start, from, days, width, 30);
 
+  if (!posts.length) return <Words title="Nothing in 12 months" height={height} />;
   return (
     <Surface
       box={box}

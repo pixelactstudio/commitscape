@@ -130,21 +130,21 @@ export function Tip({
       };
   return (
     <div
-      className="pointer-events-none absolute z-10 rounded-lg border border-line-default bg-surface-raised p-3 whitespace-nowrap shadow-md"
+      className="pointer-events-none absolute z-10 flex flex-col gap-2 rounded-lg border border-line-strong bg-surface-raised px-3 py-2.5 whitespace-nowrap shadow-pop"
       style={{
         ...style,
         minWidth: rows?.some((r) => r.value) ? TIP_WIDTH : undefined,
       }}
     >
-      <div className="type-small-13 text-secondary">{title}</div>
+      <div className="type-small-13 text-tertiary">{title}</div>
       {rows?.map((row) => (
-        <div key={row.name} className="mt-1.5 flex items-center gap-2">
+        <div key={row.name} className="flex items-center gap-1.5">
           {row.swatch ? (
             <span className="size-2 rounded-[2px]" style={{ background: paint(row.swatch) }} />
           ) : null}
           <span className="type-small-13 text-secondary">{row.name}</span>
           {row.value ? (
-            <span className="ml-auto pl-4 type-label-12-medium text-primary">{row.value}</span>
+            <span className="ml-auto pl-3 type-label-12-medium text-primary">{row.value}</span>
           ) : null}
         </div>
       ))}

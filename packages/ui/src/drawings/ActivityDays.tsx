@@ -1,6 +1,6 @@
 import { useId, useMemo } from "react";
 import { layoutActivity } from "./activityLayout";
-import { count, dateMarks, dayName, dayOf, short, textWidth } from "./format";
+import { count, dateMarks, dayName, dayOf, textWidth } from "./format";
 import { useArrival, usePointer, useTween, useWidth } from "./hooks";
 import { clamp, f1, paint } from "./math";
 import { DataTable, Label, Ramp, Surface, type TipSpec } from "./surface";
@@ -223,7 +223,7 @@ export function ActivityDays({
         ...(removed ? layout.grid.filter((v) => v * scale <= down) : []).map((v) => -v),
       ].map((v) => (
         <Label key={v} x={0} y={Math.round(top + zero - v * scale - 8)} tone="text-tertiary">
-          {short(Math.abs(v))}
+          {Math.abs(v) >= 1000 ? `${Math.abs(v) / 1000}k` : Math.abs(v)}
         </Label>
       ))}
       {marks

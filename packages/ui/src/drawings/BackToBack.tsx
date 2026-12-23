@@ -3,7 +3,15 @@ import { layoutBackToBack } from "./backToBackLayout";
 import { dateMarks, dayName, dayOf, num } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { clamp, f1, paint, sum } from "./math";
-import { DataTable, Label, Ramp, Surface, type RampName, type TipSpec } from "./surface";
+import {
+  DataTable,
+  Label,
+  Ramp,
+  Surface,
+  type RampName,
+  type TipSpec,
+  Words,
+} from "./surface";
 
 export type Side = {
   name: string;
@@ -85,6 +93,8 @@ export function BackToBack({
     { side: right, shape: layout.right, from: layout.x2, id: "r" },
   ];
 
+  if (!left.days.some(Boolean) && !right.days.some(Boolean))
+    return <Words title="Nothing in 12 months" height={height} />;
   return (
     <Surface
       box={box}

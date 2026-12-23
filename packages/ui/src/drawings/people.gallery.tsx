@@ -52,15 +52,30 @@ const reviews: YearRepository[] = mine.map((r, i) => ({
 }));
 
 const year = (repositories: YearRepository[], emptyNote?: string) => (
-  <Shoreline label="A year of commits and reviews" start={yearStart} repositories={repositories} emptyNote={emptyNote} width={400} still />
+  <Shoreline
+    label="A year of commits and reviews"
+    start={yearStart}
+    repositories={repositories}
+    emptyNote={emptyNote}
+    width={400}
+    still
+  />
 );
 
 const columns = (weeks: number[], own?: number[]) => (
   <Columns label="Commits a week" start={yearStart} weeks={weeks} mine={own} still />
 );
 const total61 = (() => {
-  const own = times(52, (i) => ([0, 7].includes(i) || (i > 9 && i < 22) || (i > 28 && i < 31) || i > 31 ? (i > 41 && i < 47 ? 2 : 1) : 0));
-  const others = times(52, (i) => (i === 14 || i === 16 || (i > 35 && i < 41) ? 1 : i > 41 && i < 45 ? 2 : i > 49 ? 1 : 0));
+  const own = times(52, (i) =>
+    [0, 7].includes(i) || (i > 9 && i < 22) || (i > 28 && i < 31) || i > 31
+      ? i > 41 && i < 47
+        ? 2
+        : 1
+      : 0,
+  );
+  const others = times(52, (i) =>
+    i === 14 || i === 16 || (i > 35 && i < 41) ? 1 : i > 41 && i < 45 ? 2 : i > 49 ? 1 : 0,
+  );
   return { own, all: own.map((v, i) => v + others[i]!) };
 })();
 
@@ -78,7 +93,15 @@ const hill = (days: number[], own = false) => (
 );
 
 const week = (hours: number[][]) => (
-  <Week label="Commits by weekday and hour" hours={hours} peak={46} gap={22} every={6} width={400} still />
+  <Week
+    label="Commits by weekday and hour"
+    hours={hours}
+    peak={46}
+    gap={22}
+    every={6}
+    width={400}
+    still
+  />
 );
 const three = times(7, (d) => at(24, d === 1 ? { 21: 1 } : d === 5 ? { 10: 1, 11: 1 } : {}));
 const allDay = times(7, (d) =>
@@ -90,7 +113,12 @@ const posts = (count: number, from: number) => {
   return times(count, (i) => ({
     id: String(i),
     day: from + Math.floor(r() * (363 - from)),
-    repository: ["northwind/atlas", "mayachen/mayachen.dev", "quarry-labs/ledger", "lumen-ui/lumen"][Math.floor(r() ** 2 * 4)]!,
+    repository: [
+      "northwind/atlas",
+      "mayachen/mayachen.dev",
+      "quarry-labs/ledger",
+      "lumen-ui/lumen",
+    ][Math.floor(r() ** 2 * 4)]!,
     lines: Math.round(5 + r() ** 3 * 900),
   }));
 };
@@ -126,7 +154,13 @@ const gallery: Gallery = {
       node: (
         <Frame>
           <Cell name="Normal" width={326}>
-            <Shoreline label="A year of commits and reviews" start={yearStart} repositories={mine} width={326} still />
+            <Shoreline
+              label="A year of commits and reviews"
+              start={yearStart}
+              repositories={mine}
+              width={326}
+              still
+            />
           </Cell>
         </Frame>
       ),
@@ -136,9 +170,15 @@ const gallery: Gallery = {
       width: 1044,
       node: (
         <Frame>
-          <Cell name="One commit" width={300}>{columns(at(52, { 51: 1 }), at(52, { 51: 1 }))}</Cell>
-          <Cell name="Two commits" width={300}>{columns(at(52, { 48: 1, 51: 1 }))}</Cell>
-          <Cell name="61 commits" width={300}>{columns(total61.all, total61.own)}</Cell>
+          <Cell name="One commit" width={300}>
+            {columns(at(52, { 51: 1 }), at(52, { 51: 1 }))}
+          </Cell>
+          <Cell name="Two commits" width={300}>
+            {columns(at(52, { 48: 1, 51: 1 }))}
+          </Cell>
+          <Cell name="61 commits" width={300}>
+            {columns(total61.all, total61.own)}
+          </Cell>
         </Frame>
       ),
     },
@@ -147,11 +187,21 @@ const gallery: Gallery = {
       width: 1384,
       node: (
         <Frame>
-          <Cell name="Nothing" width={232}>{hill(zeros(364))}</Cell>
-          <Cell name="One commit" width={232}>{hill(at(364, { 195: 1 }))}</Cell>
-          <Cell name="Quiet" width={232}>{hill(quiet)}</Cell>
-          <Cell name="You" width={232}>{hill(you, true)}</Cell>
-          <Cell name="The busiest person" width={232}>{hill(busiest)}</Cell>
+          <Cell name="Nothing" width={232}>
+            {hill(zeros(364))}
+          </Cell>
+          <Cell name="One commit" width={232}>
+            {hill(at(364, { 195: 1 }))}
+          </Cell>
+          <Cell name="Quiet" width={232}>
+            {hill(quiet)}
+          </Cell>
+          <Cell name="You" width={232}>
+            {hill(you, true)}
+          </Cell>
+          <Cell name="The busiest person" width={232}>
+            {hill(busiest)}
+          </Cell>
         </Frame>
       ),
     },
@@ -173,7 +223,15 @@ const gallery: Gallery = {
       node: (
         <Frame>
           <Cell name="Normal" width={326}>
-            <Week label="Commits by weekday and hour" hours={HOURS} peak={46} gap={22} every={6} width={326} still />
+            <Week
+              label="Commits by weekday and hour"
+              hours={HOURS}
+              peak={46}
+              gap={22}
+              every={6}
+              width={326}
+              still
+            />
           </Cell>
         </Frame>
       ),
@@ -185,7 +243,13 @@ const gallery: Gallery = {
         <Frame>
           <Cell name="Normal">{sides}</Cell>
           <Cell name="One day">
-            <BackToBack label="One day each" start={yearStart} left={{ name: "You", days: at(364, { 300: 1 }), you: true }} right={{ name: "J", days: at(364, { 100: 1 }) }} still />
+            <BackToBack
+              label="One day each"
+              start={yearStart}
+              left={{ name: "You", days: at(364, { 300: 1 }), you: true }}
+              right={{ name: "J", days: at(364, { 100: 1 }) }}
+              still
+            />
           </Cell>
         </Frame>
       ),
@@ -195,10 +259,43 @@ const gallery: Gallery = {
       width: 1344,
       node: (
         <Frame>
-          <Cell name="Nothing"><SmallYear label="A year, a mark for each thing done" start={yearStart} days={364} posts={[]} still /></Cell>
-          <Cell name="Joined last month"><SmallYear label="A year, a mark for each thing done" start={yearStart} days={364} from={334} posts={posts(6, 334)} still /></Cell>
-          <Cell name="Normal"><SmallYear label="A year, a mark for each thing done" start={yearStart} days={364} posts={posts(180, 0)} still /></Cell>
-          <Cell name="Far too much"><SmallYear label="A year, a mark for each thing done" start={yearStart} days={364} posts={posts(4000, 0)} still /></Cell>
+          <Cell name="Nothing">
+            <SmallYear
+              label="A year, a mark for each thing done"
+              start={yearStart}
+              days={364}
+              posts={[]}
+              still
+            />
+          </Cell>
+          <Cell name="Joined last month">
+            <SmallYear
+              label="A year, a mark for each thing done"
+              start={yearStart}
+              days={364}
+              from={334}
+              posts={posts(6, 334)}
+              still
+            />
+          </Cell>
+          <Cell name="Normal">
+            <SmallYear
+              label="A year, a mark for each thing done"
+              start={yearStart}
+              days={364}
+              posts={posts(180, 0)}
+              still
+            />
+          </Cell>
+          <Cell name="Far too much">
+            <SmallYear
+              label="A year, a mark for each thing done"
+              start={yearStart}
+              days={364}
+              posts={posts(4000, 0)}
+              still
+            />
+          </Cell>
         </Frame>
       ),
     },

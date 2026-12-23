@@ -3,7 +3,14 @@ import { count, hours } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { clamp, f1, paint } from "./math";
 import { layoutSteps, type Step } from "./stepsLayout";
-import { DataTable, Label, Ramp, Surface, type TipSpec } from "./surface";
+import {
+  DataTable,
+  Label,
+  Ramp,
+  Surface,
+  type TipSpec,
+  Words,
+} from "./surface";
 
 export type StepTarget = { step: string; hours?: number };
 
@@ -86,6 +93,7 @@ export function Steps({
   }
   const height = layout.height;
 
+  if (!steps.some((s) => s.waits.length)) return <Words title="No merged pull requests" />;
   return (
     <Surface
       box={box}
@@ -177,11 +185,11 @@ export function Steps({
             <text x={0} y={base - 13} className="type-figure-20">
               <tspan fill={paint("text-primary")}>{hours(step.median)}</tspan>
               <tspan dx={8} className="type-small-13" fill={paint("text-tertiary")}>
-                {step.was !== undefined
-                  ? `was ${hours(step.was)}`
-                  : row.area
+                {!row.area
+                  ? `of ${step.waits.length}`
+                  : step.was === undefined
                     ? ""
-                    : `of ${step.waits.length}`}
+                    : `was ${hours(step.was)}`}
               </tspan>
             </text>
           </g>

@@ -3,7 +3,13 @@ import { layoutErosion, type Written } from "./erosionLayout";
 import { count } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { clamp, paint } from "./math";
-import { DataTable, Label, Surface, type TipSpec } from "./surface";
+import {
+  DataTable,
+  Label,
+  Surface,
+  type TipSpec,
+  Words,
+} from "./surface";
 
 export type WhatStillRunsProps = {
   years: Written[];
@@ -69,6 +75,7 @@ export function WhatStillRuns({
     : null;
   const roomy = (layout[0]?.width ?? 0) >= 30;
 
+  if (!years.length) return <Words title="No lines added" height={height} />;
   return (
     <Surface
       box={box}

@@ -25,6 +25,8 @@ export const WEEKDAYS = [
   "Sunday",
 ] as const;
 
+export const written = (n: number): string => (Number.isInteger(n) ? num(n) : String(n));
+
 export const num = (n: number): string =>
   Math.round(n)
     .toString()
@@ -79,11 +81,13 @@ export function dateMarks(
   to: number,
   width: number,
   gap = 36,
+  least = 1,
 ): Mark[] {
   const span = to - from;
   if (span <= 0 || width <= 0) return [];
   const perMonth = (width / span) * 30.44;
-  const every = [1, 3, 6, 12, 24, 36, 60, 96, 120].find((k) => k * perMonth >= gap) ?? 120;
+  const every =
+    [1, 3, 6, 12, 24, 36, 60, 96, 120].find((k) => k >= least && k * perMonth >= gap) ?? 120;
   const first = dayOf(start, from);
   let year = first.getUTCFullYear();
   let month = first.getUTCMonth() + (first.getUTCDate() > 1 ? 1 : 0);

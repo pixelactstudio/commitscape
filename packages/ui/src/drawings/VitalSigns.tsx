@@ -79,6 +79,13 @@ export function VitalSigns({
   const n = signs.reduce((a, s) => Math.max(a, s.values.length), 0);
   const marks = Array.from({ length: n }, (_, i) => i).filter((i) => (n - 1 - i) % YEAR === 0);
   const x = (i: number) => (n > 1 ? (plot * i) / (n - 1) : 0);
+  const named = new Set([n - 1]);
+  let free = x(n - 1) - 28;
+  for (const i of marks.slice(0, -1).reverse()) {
+    if (free - x(i) < 64) continue;
+    named.add(i);
+    free = x(i);
+  }
   const pointer = usePointer<number>({
     active,
     onHover,
@@ -214,7 +221,7 @@ export function VitalSigns({
           </g>
         );
       })}
-      {marks.map((i) => (
+      {marks.filter((i) => named.has(i)).map((i) => (
         <Label
           key={i}
           x={left + x(i)}

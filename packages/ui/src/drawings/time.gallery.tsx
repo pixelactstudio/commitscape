@@ -54,6 +54,10 @@ const folders: HillRow[] = FOLDERS.map((f) => ({
 }));
 const eight = folders.filter((f) => f.id !== "devtools" && f.id !== "scripts");
 
+const busiest = [...folders]
+  .sort((a, b) => b.days.reduce((n, v) => n + v, 0) - a.days.reduce((n, v) => n + v, 0))
+  .slice(0, 6);
+
 const giant: HillRow[] = ["i18n", "server", "router", "render"].map((id) => {
   const days = DAYS_BY_FOLDER[id as keyof typeof DAYS_BY_FOLDER];
   return {
@@ -105,12 +109,12 @@ const person = (id: string, name: string, days: number[], you = false): RiverPer
   you,
 });
 
-const jordan = person("jordan", PEOPLE.jordan, DAYS_BY_PERSON.jordan);
+const jordan = person("jordan", "Jordan", DAYS_BY_PERSON.jordan);
 const you = person("maya", "You", DAYS_BY_PERSON.maya, true);
 const everybody: RiverPerson[] = [
   ...Object.entries(DAYS_BY_PERSON)
     .filter(([id]) => id !== "maya" && id !== "others")
-    .map(([id, days]) => person(id, PEOPLE[id as keyof typeof PEOPLE] ?? id, days)),
+    .map(([id, days]) => person(id, PEOPLE[id as keyof typeof PEOPLE].split(" ")[0]!, days)),
   you,
   { id: "rest", name: "others", days: DAYS_BY_PERSON.others, others: 12 },
 ];
@@ -120,13 +124,13 @@ const crowd: RiverPerson[] = [
   { id: "rest", name: "others", days: DAYS_ALL.slice(-364).map((v) => v * 4), others: 4118 },
 ];
 
-const river = (people: RiverPerson[], height = 140) => (
+const river = (people: RiverPerson[], height = 140, labelWidth = 84) => (
   <River
     label="Commits a week by person"
     start={yearStart}
     people={people}
     height={height}
-    labelWidth={84}
+    labelWidth={labelWidth}
     width={400}
     still
   />
@@ -153,16 +157,76 @@ const everyRelease = (n: number, first: number): Release[] =>
   }));
 
 const tide = (days: number[], out: Release[]) => (
-  <Tide label="Commits waiting for a release" start={yearStart} days={days} releases={out} width={400} still />
+  <Tide
+    label="Commits waiting for a release"
+    start={yearStart}
+    days={days}
+    releases={out}
+    width={400}
+    still
+  />
 );
 
 const signs: Sign[] = [
-  { id: "commits", name: "Commits", note: "in the 12 months up to each point", values: SIGNS.commits, value: "2,184" },
-  { id: "people", name: "People", note: "who committed in 12 months", values: SIGNS.people, value: "24", step: true },
-  { id: "gap", name: "Days between releases", note: "median", values: SIGNS.gap, value: "41" },
-  { id: "review", name: "First review", note: "median hours", values: SIGNS.firstReview, value: "3h 40m" },
-  { id: "bus", name: "Bus Factor", note: "behind 80% of commits", values: SIGNS.busFactor, value: "3", step: true, bad: true },
-  { id: "unowned", name: "Without an Active owner", note: "share of the lines", values: SIGNS.unowned, value: "24%" },
+  {
+    id: "commits",
+    name: "Commits",
+    note: "In the 12 months up to then",
+    values: SIGNS.commits,
+    value: "2,184",
+    was: "1,950 a year ago",
+  },
+  {
+    id: "people",
+    name: "People",
+    note: "With a commit in 12 months",
+    values: SIGNS.people,
+    value: "24",
+    was: "21 a year ago",
+  },
+  {
+    id: "review",
+    name: "First review",
+    note: "Median wait",
+    values: SIGNS.firstReview,
+    value: "3h 40m",
+    was: "9h a year ago",
+  },
+  {
+    id: "gap",
+    name: "Days between releases",
+    note: "Median of 12 months",
+    values: SIGNS.gap,
+    value: "41",
+    was: "47 a year ago",
+  },
+  {
+    id: "bus",
+    name: "Bus Factor",
+    note: "People behind 80% of commits",
+    values: SIGNS.busFactor,
+    value: "3",
+    was: "4 a year ago",
+    step: true,
+    bad: true,
+  },
+  {
+    id: "unowned",
+    name: "Code without an Active owner",
+    note: "Share of the lines",
+    values: SIGNS.unowned,
+    value: "24%",
+    was: "17% a year ago",
+    bad: true,
+  },
+];
+
+const dayOfYear = (y: number, m: number, d: number) =>
+  Math.round((Date.UTC(y, m - 1, d) - END) / DAY) + 364;
+const moments = [
+  { day: dayOfYear(2026, 4, 20), text: "Morgan’s last" },
+  { day: dayOfYear(2026, 5, 18), text: "Ines’s last" },
+  { day: dayOfYear(2026, 6, 8), text: "Aiyana’s first commit" },
 ];
 
 const gallery: Gallery = {
@@ -195,7 +259,14 @@ const gallery: Gallery = {
       node: (
         <Frame>
           <Cell name="With releases" width={810}>
-            <Hills label="Commits a week by folder" start={yearStart} rows={folders} releases={releases} active={{ row: "router", day: 250 }} still />
+            <Hills
+              label="Commits a week by folder"
+              start={yearStart}
+              rows={folders}
+              releases={releases}
+              active={{ row: "router", day: 250 }}
+              still
+            />
           </Cell>
         </Frame>
       ),
@@ -206,7 +277,17 @@ const gallery: Gallery = {
       node: (
         <Frame>
           <Cell name="Six busiest" width={326}>
-            <Hills label="Commits a week by folder" start={yearStart} rows={folders} maxRows={6} amp={70} rowMin={26} labelWidth={64} valueWidth={40} width={326} still />
+            <Hills
+              label="Commits a week by folder"
+              start={yearStart}
+              rows={busiest}
+              amp={70}
+              rowMin={26}
+              labelWidth={64}
+              valueWidth={40}
+              width={326}
+              still
+            />
           </Cell>
         </Frame>
       ),
@@ -220,7 +301,16 @@ const gallery: Gallery = {
           <Cell name="One year old">{strip(TOTAL.slice(-52), yearStart, 13)}</Cell>
           <Cell name="Thirty years old">{strip(thirty, iso(END - 1559 * 7 * DAY), 13)}</Cell>
           <Cell name="All of atlas" width={810}>
-            <HistoryStrip weeks={TOTAL} start={historyStart} from={N - 52} to={N} onWindow={() => {}} inset={[84, 44]} width={810} still />
+            <HistoryStrip
+              weeks={TOTAL}
+              start={historyStart}
+              from={N - 52}
+              to={N}
+              onWindow={() => {}}
+              inset={[84, 44]}
+              width={810}
+              still
+            />
           </Cell>
         </Frame>
       ),
@@ -231,7 +321,15 @@ const gallery: Gallery = {
       node: (
         <Frame>
           <Cell name="All of atlas" width={326}>
-            <HistoryStrip weeks={TOTAL} start={historyStart} from={N - 13} to={N} onWindow={() => {}} width={326} still />
+            <HistoryStrip
+              weeks={TOTAL}
+              start={historyStart}
+              from={N - 13}
+              to={N}
+              onWindow={() => {}}
+              width={326}
+              still
+            />
           </Cell>
         </Frame>
       ),
@@ -244,7 +342,7 @@ const gallery: Gallery = {
           <Cell name="One person">{river([you])}</Cell>
           <Cell name="Two people">{river([jordan, you], 120)}</Cell>
           <Cell name="Normal">{river(everybody)}</Cell>
-          <Cell name="Far too much">{river(crowd)}</Cell>
+          <Cell name="Far too much">{river(crowd, 140, 104)}</Cell>
         </Frame>
       ),
     },
@@ -272,7 +370,8 @@ const gallery: Gallery = {
               added={LINES_BY_DAY.added}
               removed={LINES_BY_DAY.removed}
               releases={releases}
-              note={{ title: "31,000 lines removed", detail: "in one day" }}
+              moments={moments}
+              note={{ title: "31k lines on 18 August", detail: "The old router was deleted" }}
               still
             />
           </Cell>
@@ -285,7 +384,15 @@ const gallery: Gallery = {
       node: (
         <Frame>
           <Cell name="Lines a day" width={326}>
-            <ActivityDays label="Lines added and removed on each day" start={iso(END - 364 * DAY)} added={LINES_BY_DAY.added} removed={LINES_BY_DAY.removed} up={90} width={326} still />
+            <ActivityDays
+              label="Lines added and removed on each day"
+              start={iso(END - 364 * DAY)}
+              added={LINES_BY_DAY.added}
+              removed={LINES_BY_DAY.removed}
+              up={90}
+              width={326}
+              still
+            />
           </Cell>
         </Frame>
       ),
@@ -307,7 +414,13 @@ const gallery: Gallery = {
       node: (
         <Frame>
           <Cell name="Signs" width={326}>
-            <VitalSigns label="Six signs over four years" start="2022-12-01" signs={signs.slice(0, 3)} width={326} still />
+            <VitalSigns
+              label="Six signs over four years"
+              start="2022-12-01"
+              signs={signs.slice(0, 3)}
+              width={326}
+              still
+            />
           </Cell>
         </Frame>
       ),

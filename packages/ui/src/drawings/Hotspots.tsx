@@ -3,7 +3,13 @@ import { count, num } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { layoutHotspots, type HotFile } from "./hotspotsLayout";
 import { clamp, f1, paint } from "./math";
-import { DataTable, Label, Surface, type TipSpec } from "./surface";
+import {
+  DataTable,
+  Label,
+  Surface,
+  type TipSpec,
+  Words,
+} from "./surface";
 
 export type HotspotsProps = {
   files: HotFile[];
@@ -15,8 +21,6 @@ export type HotspotsProps = {
   still?: boolean;
   width?: number;
 };
-
-const FILLS = [0.4, 0.36, 0.34, 0.34];
 
 const Dots = memo(function Dots({
   dots,
@@ -110,6 +114,7 @@ export function Hotspots({
     : null;
   const { plot } = layout;
 
+  if (!files.length) return <Words title="No Hotspots" height={height} />;
   return (
     <Surface
       box={box}
@@ -134,7 +139,7 @@ export function Hotspots({
         fill={paint("surface-sunken")}
       />
       {layout.bands.map((d, i) => (
-        <path key={i} d={d} fill={paint(`data-amount-${i + 1}`)} fillOpacity={FILLS[i]} />
+        <path key={i} d={d} fill={paint(`data-amount-${i + 1}`)} />
       ))}
       {layout.contours.map((d, i) => (
         <path

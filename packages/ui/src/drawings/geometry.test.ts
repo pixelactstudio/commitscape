@@ -4,7 +4,7 @@ import { sortRows } from "./apartLayout";
 import { tableRows } from "./arrivalsLayout";
 import { fewEnoughForColumns, weeksOf } from "./columnsLayout";
 import { coreTone, layoutCore } from "./coreLayout";
-import { dateMarks, fit, hours, short } from "./format";
+import { dateMarks, fit, hours, short, written } from "./format";
 import { findCut, HILL_FLOOR, layoutHills, rankRows } from "./hillsLayout";
 import { grabbed, move } from "./historyLayout";
 import { placeNames } from "./hotspotsLayout";
@@ -12,6 +12,7 @@ import { topLanguages } from "./languagesLayout";
 import { thread } from "./lifeLinesLayout";
 import { marksOf } from "./marksLayout";
 import { crest, hill, lift, mono, samples, spread } from "./math";
+import { layoutPosts } from "./postsLayout";
 import { bands } from "./riverLayout";
 import { busiestWeek, layers } from "./shorelineLayout";
 import { density, FEW, layoutSteps } from "./stepsLayout";
@@ -373,4 +374,25 @@ test("dates and numbers are written as they are read", () => {
   expect(hours(3.67)).toBe("3h 40m");
   expect(hours(26)).toBe("1d 2h");
   expect(fit("kestrel-server/runtime", 80)).toBe("…/runtime");
+});
+
+test("a small year names its repositories only while there is room", () => {
+  const posts = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: String(i),
+      day: i * 3,
+      repository: "a/b",
+      lines: 10,
+    }));
+  const options = { width: 400, height: 140, from: 0, days: 364 };
+  expect(layoutPosts(posts(11), options).names).toHaveLength(1);
+  expect(layoutPosts(posts(38), options).names).toEqual([]);
+  expect(layoutPosts([], options).posts).toEqual([]);
+});
+
+test("long histories are dated in years, counts keep their tenths", () => {
+  const marks = dateMarks("2019-03-14", 0, 2800, 680, 44, 12);
+  expect(marks.every((m) => /^\d{4}$/.test(m.text))).toBe(true);
+  expect(written(7.4)).toBe("7.4");
+  expect(written(5210)).toBe("5,210");
 });

@@ -68,7 +68,7 @@ export function HistoryStrip({
     e.clientX - surface.current!.getBoundingClientRect().left - left;
   const said = `${count(chosen[1] - chosen[0], "week")} since ${dayName(dayOf(start, chosen[0] * 7), true)}`;
   const picked = drag?.end ?? hover ?? (focus ? end : null);
-  const marks = dateMarks(start, 0, weeks.length * 7, plot, 44);
+  const marks = dateMarks(start, 0, weeks.length * 7, plot, 44, weeks.length > 104 ? 12 : 1);
 
   const down = (e: PointerEvent<HTMLDivElement>) => {
     const px = local(e);
