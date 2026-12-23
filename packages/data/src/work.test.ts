@@ -208,3 +208,26 @@ test("what is chosen is all that is on it, and counted private work keeps no nam
   expect(md).not.toContain("secret");
   expect(md).not.toContain("Hidden thing");
 });
+
+test("all of an owner's repositories are left out by owner/*", () => {
+  const work: Work = {
+    login: "alice",
+    name: "Alice",
+    from: "2026-09-01",
+    to: "2026-09-30",
+    filter: null,
+    items: [
+      item("pr", "acme/rocket", "2026-09-02"),
+      item("pr", "Acme/anvil", "2026-09-03"),
+      item("pr", "acmeish/rocket", "2026-09-04"),
+      item("pr", "zed/one", "2026-09-05"),
+    ],
+    scope: "public",
+    shared: null,
+    capped: { prDays: [], repositoryDays: [] },
+    at: 0,
+  };
+  expect(chosenWork(work, { off: ["ACME/*", "zed/one"] }).items.map((i) => i.repo)).toEqual([
+    "acmeish/rocket",
+  ]);
+});

@@ -330,13 +330,17 @@ export type WorkChoice = {
   show?: "hidden" | "counts";
 };
 
-/** A Proof of Work with only what was chosen; counted private work keeps its day and size, never a name or a title. */
+/** A Proof of Work with only what was chosen; counted private work keeps its day and size, never a name or a title. A repository is left out by its name, or all of an owner's by `owner/*`. */
 export function chosenWork(work: Work, choice: WorkChoice): Work {
   const off = new Set((choice.off ?? []).map((r) => r.toLowerCase()));
+  const left = (repo: string) => {
+    const name = repo.toLowerCase();
+    return off.has(name) || off.has(`${name.split("/")[0]}/*`);
+  };
   return {
     ...work,
     items: work.items.flatMap((i) => {
-      if (off.has(i.repo.toLowerCase()) || (choice.prsOnly && i.kind !== "pr")) return [];
+      if (left(i.repo) || (choice.prsOnly && i.kind !== "pr")) return [];
       if (!i.private || choice.show === undefined) return [i];
       return choice.show === "counts"
         ? [{ ...i, repo: "", title: "", url: "", number: null, sha: null }]
