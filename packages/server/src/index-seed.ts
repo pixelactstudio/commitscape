@@ -22,6 +22,7 @@ export type SeedCommit = {
   files: number[];
   merge?: boolean;
   mainline?: boolean;
+  arrival?: number;
   kind?: number;
   offset?: number;
   added?: number[] | null;
@@ -36,6 +37,7 @@ export type SeedIndex = {
   files: { file: number; path: string; born?: number; last?: number; alive?: boolean }[];
   headFiles?: { file: number; blob: string; bytes: number; lines: number; class: string }[];
   commits: SeedCommit[];
+  releases?: Record<string, string>;
 };
 
 const UNKNOWN = 1_000_000;
@@ -65,6 +67,7 @@ export async function seedIndex(db: Db, repoId: string, seed: SeedIndex): Promis
         code_age: [],
         suspects: [],
         releases: [],
+        release_shas: seed.releases ?? {},
       },
     })
     .returning({ id: storedIndexes.id });
@@ -152,6 +155,7 @@ export async function seedIndex(db: Db, repoId: string, seed: SeedIndex): Promis
         authorDelta: 0,
         signature: c.person ?? UNKNOWN,
         kind: c.kind ?? 10,
+        arrival: c.arrival ?? null,
         flags: (c.merge ? 1 : 0) | (c.mainline ? 8 : 0),
         subject: c.subject ?? "",
         scope: c.scope ?? null,

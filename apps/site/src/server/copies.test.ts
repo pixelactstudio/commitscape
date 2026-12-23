@@ -361,7 +361,7 @@ describe("making a Copy", () => {
     };
     await keepProfile(w, profileOf("ann"));
     await keepProfile(w, profileOf("ann", { scope: "self", repositories: [secret] }), "self");
-    await saveChoices(w.deps, "u-ann", "ann", { namePrivate: true });
+    await saveChoices(w.deps, "u-ann", "ann", { privateShow: "named" });
     const made = await makeCopy(w.deps, as("ann"), { kind: "profile", login: "ann" });
     expect(made.path).toBe(`/u/ann/copy/${made.id}`);
     const copy = await readCopy(w.deps, made.id);
@@ -400,6 +400,11 @@ describe("making a Copy", () => {
     expect(made.path).toBe(`/org/acme/copy/${made.id}`);
     const copy = await readCopy(w.deps, made.id);
     expect(copy.kind === "org" && copy.org.rows.map((r) => r.name)).toEqual(["rocket", "site"]);
+    expect(copy.kind === "org" && copy.projects).toMatchObject({
+      mine: false,
+      projects: [{ name: "rocket" }, { name: "site" }],
+      counts: { projects: 2 },
+    });
     expect(JSON.stringify(copy)).not.toContain("secret");
   });
 });
@@ -425,6 +430,14 @@ describe("reading a Copy", () => {
       expect(await sent.json()).toEqual({ window, pack: mine });
     }
     await readCopy(w.deps, id);
+    for (const [name, about] of [
+      ["pullBoard", null],
+      ["reviewTrend", null],
+      ["pullWaits", { window: "1y" }],
+      ["reviewPairs", { window: "all" }],
+      ["pulls", { window: "all", state: "open" }],
+    ] as const)
+      expect((await copyGit(w.deps, HERE, id, 0, name, about)).value, name).not.toBeNull();
     expect(new Set(w.engine.asked.map((a) => a.body.pack))).toEqual(new Set([mine]));
     expect(w.asked).toEqual([]);
     expect(w.deps.sent).toEqual([]);
@@ -447,6 +460,9 @@ describe("reading a Copy", () => {
     const both: CopyAsk = { kind: "compare", repos: ["acme/rocket", "acme/fuel"] };
     const { id, path } = await makeCopy(w.deps, as("ann"), both);
     expect(path).toBe(`/compare/copy/${id}`);
+    expect(await readCopy(w.deps, id)).toMatchObject({
+      comparison: { sides: [{ asked: "acme/rocket", yours: null }, { asked: "acme/fuel" }] },
+    });
     for (const [part, name] of ["acme/rocket", "acme/fuel"].entries())
       expect(await (await get(w, id, `${part}/answer?path=%2Fapi%2Frisk`)()).json()).toMatchObject({
         pack: w.packs[name],
@@ -724,6 +740,23 @@ describe("when a repository is no longer public", () => {
     expect(await failure(readCopy(w.deps, versus.id))).toEqual(GONE);
     await saveChoices(w.deps, "u-bob", "bob", { hidden: false });
     expect((await readCopy(w.deps, versus.id)).kind).toBe("versus");
+  });
+
+  test("somebody who stops taking part in Versus ends those with them, and one who hides where they live is shown without it", async () => {
+    const w = await setUp();
+    const { identity } = profileOf("bob");
+    await keepProfile(w, profileOf("ann"));
+    await keepProfile(w, profileOf("bob", { identity: { ...identity, location: "Leeds" } }));
+    const profile = await makeCopy(w.deps, as("ann"), { kind: "profile", login: "bob" });
+    const versus = await makeCopy(w.deps, as("ann"), { kind: "versus", a: "ann", b: "bob" });
+    for (const { id } of [profile, versus])
+      expect(JSON.stringify(await readCopy(w.deps, id))).toContain("Leeds");
+    await saveChoices(w.deps, "u-bob", "bob", { showLocation: false });
+    for (const { id } of [profile, versus])
+      expect(JSON.stringify(await readCopy(w.deps, id))).not.toContain("Leeds");
+    await saveChoices(w.deps, "u-bob", "bob", { versus: false });
+    expect(await failure(readCopy(w.deps, versus.id))).toEqual(GONE);
+    expect((await readCopy(w.deps, profile.id)).kind).toBe("profile");
   });
 
   test("an answer GitHub gave before the repository turned private does not make it public again", async () => {

@@ -62,6 +62,9 @@ const installed = (
     sources: ["installed"],
     pinned: false,
     viewedAt: null,
+    followed: null,
+    left: false,
+    gone: false,
   };
 };
 

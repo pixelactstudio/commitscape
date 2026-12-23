@@ -1,5 +1,6 @@
 import "@tanstack/react-start/server-only";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
+import type { PrivateShow } from "@commitscape/data";
 import { schema } from "@commitscape/server";
 import type { Deps } from "./repos";
 
@@ -21,37 +22,78 @@ export async function isHidden(deps: Pick<Deps, "db">, login: string): Promise<b
   return (await hiddenAmong(deps, [login])).has(login.toLowerCase());
 }
 
-/** Keeps a person's own choices: staying out of comparisons, and naming their private work on their Profile. */
+export type Choices = {
+  hidden: boolean;
+  privateShow: PrivateShow;
+  versus: boolean;
+  listed: boolean;
+  showLocation: boolean;
+};
+
+const chosen = (row: typeof people.$inferSelect | undefined): Choices => ({
+  hidden: row?.hidden ?? false,
+  privateShow:
+    row?.namePrivate && row.privateShow === "hidden" ? "named" : (row?.privateShow ?? "hidden"),
+  versus: row?.versus ?? true,
+  listed: row?.listed ?? true,
+  showLocation: row?.showLocation ?? true,
+});
+
+/** Keeps what a person chose others to see of them: nothing at all, their private work left out, counted or named, a Versus with them, their place in lists of people, and where they live. */
 export async function saveChoices(
   deps: Pick<Deps, "db">,
   userId: string,
   login: string,
-  choices: { hidden?: boolean; namePrivate?: boolean },
-): Promise<{ hidden: boolean; namePrivate: boolean }> {
-  const key = login.toLowerCase();
-  const values = {
-    login: key,
+  change: Partial<Choices>,
+): Promise<Choices> {
+  const set = {
     userId,
-    hidden: choices.hidden ?? false,
-    namePrivate: choices.namePrivate ?? false,
     updatedAt: Math.floor(Date.now() / 1000),
+    ...(change.hidden === undefined ? {} : { hidden: change.hidden }),
+    ...(change.privateShow === undefined
+      ? {}
+      : { privateShow: change.privateShow, namePrivate: false }),
+    ...(change.versus === undefined ? {} : { versus: change.versus }),
+    ...(change.listed === undefined ? {} : { listed: change.listed }),
+    ...(change.showLocation === undefined ? {} : { showLocation: change.showLocation }),
   };
-  const set: Partial<typeof values> = { userId, updatedAt: values.updatedAt };
-  if (choices.hidden !== undefined) set.hidden = choices.hidden;
-  if (choices.namePrivate !== undefined) set.namePrivate = choices.namePrivate;
   const [row] = await deps.db
     .insert(people)
-    .values(values)
+    .values({ login: login.toLowerCase(), ...set })
     .onConflictDoUpdate({ target: people.login, set })
     .returning();
-  return { hidden: row?.hidden ?? false, namePrivate: row?.namePrivate ?? false };
+  return chosen(row);
 }
 
-/** A person's own choices. */
-export async function choicesOf(
-  deps: Pick<Deps, "db">,
-  login: string,
-): Promise<{ hidden: boolean; namePrivate: boolean }> {
+/** What a person chose others to see of them. */
+export async function choicesOf(deps: Pick<Deps, "db">, login: string): Promise<Choices> {
   const [row] = await deps.db.select().from(people).where(eq(people.login, login.toLowerCase()));
-  return { hidden: row?.hidden ?? false, namePrivate: row?.namePrivate ?? false };
+  return chosen(row);
+}
+
+/** What each of some people chose others to see of them, for those who chose anything, by lower case login. */
+export async function choicesAmong(
+  deps: Pick<Deps, "db">,
+  logins: string[],
+): Promise<Map<string, Choices>> {
+  const lower = [...new Set(logins.map((l) => l.toLowerCase()))];
+  if (lower.length === 0) return new Map();
+  const rows = await deps.db.select().from(people).where(inArray(people.login, lower));
+  return new Map(rows.map((r) => [r.login, chosen(r)]));
+}
+
+/** The logins among some that chose to stay out of lists of people. */
+export async function unlistedAmong(
+  deps: Pick<Deps, "db">,
+  logins: string[],
+): Promise<Set<string>> {
+  const lower = [...new Set(logins.map((l) => l.toLowerCase()))];
+  if (lower.length === 0) return new Set();
+  const rows = await deps.db
+    .select({ login: people.login })
+    .from(people)
+    .where(
+      and(inArray(people.login, lower), or(eq(people.hidden, true), eq(people.listed, false))),
+    );
+  return new Set(rows.map((r) => r.login));
 }

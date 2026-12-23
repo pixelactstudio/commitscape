@@ -26,7 +26,7 @@ Packs help. A pack never changes once published, every Window of a Report is ans
 ### What a Copy is
 
 - A row in `copies`, one gzipped JSON body in R2 per part (`copies/<id>/<part>.json.gz`), and the repositories in it in `copy_repositories`. The id is 128 random bits; the address in front of it is for people to read, and a wrong one redirects to the right one.
-- **A Report's Copy keeps the pack** it was made from, with its stored screens and Atlas (`kept_packs`, `copy_packs`). Everything that deletes packs skips a kept one; cleanup deletes it once no Copy uses it and it is not the live one. Many Copies of the same Report share one pack. The body holds only what is not in the pack: GitHub's facts, logins, releases, titles of up to 20,000 pull requests, the Gathered Sections, and the first page of the pull request, issue and branch lists. A comparison is two to four such parts.
+- **A Report's Copy keeps the pack** it was made from, with its stored screens and Atlas (`kept_packs`, `copy_packs`). Everything that deletes packs skips a kept one; cleanup deletes it once no Copy uses it and it is not the live one. Many Copies of the same Report share one pack. The body holds only what is not in the pack: GitHub's facts, logins, releases, titles of up to 20,000 pull requests, the Gathered Sections, the lines by the year they were written, how long pull requests waited and who reviewed whom in the four Windows, and the first page of the pull request, issue and branch lists. A comparison is two to four such parts.
 - **What was not kept is said to be missing**, and is not fetched: file text, blame, conversations on pull requests. The page offers to sign in.
 - A quick pack, without line counts, is not shared; the Report is still being read.
 - The other kinds are one body each, worked out as somebody who is not the maker would see them: `scope: "public"`, no private rows, no private work a person shows only on their own Profile. A Proof of Work never names a private repository; its person may let it say how much was done in them. The earlier choice to name some of them in a link is gone, and older links lose those names.
@@ -41,7 +41,7 @@ Packs help. A pack never changes once published, every Window of a Report is ans
 - The state is checked before an answer is worked out and again after, so one that closes meanwhile is not sent. Making a Copy checks last, inside the transaction that stores it.
 - No webhook reaches the Site for a repository without the App. The Builder's cleanup asks GitHub about the repositories in Copies every six hours, 500 at a time, a hundred to a request. An unclear answer closes nothing and is asked again.
 - Cleanup deletes Copies that ended whole.
-- Copies of a Profile or a Versus open nothing while a person in it is Hidden.
+- What a person chooses about themselves holds for Copies too, while they choose it: a Copy of a Profile or a Versus opens nothing while a person in it is Hidden, a Versus opens nothing while one of them takes no part in Versus, and where somebody lives is left out while they do not say it.
 
 ### Everything else
 

@@ -25,7 +25,6 @@ import {
 import { YouSpace } from "#/components/YouSpace";
 import { deleteMe, makeMyToken, revokeMyToken, saveMySettings } from "#/functions/account";
 import { deleteMyCopy } from "#/functions/copies";
-import { setPrivateWork } from "#/functions/dashboard";
 import { saveMyChoices } from "#/functions/standings";
 import { useAnalytics } from "#/integrations/posthog";
 import { forgetPerson } from "#/lib/analytics";
@@ -494,8 +493,7 @@ function Privacy() {
   const { data: dashboard } = useQuery(dashboardQuery());
   const repos = dashboard?.privateWork ?? [];
   const choose = useMutation({
-    mutationFn: (change: { hidden?: boolean; namePrivate?: boolean }) =>
-      saveMyChoices({ data: change }),
+    mutationFn: (change: { hidden?: boolean }) => saveMyChoices({ data: change }),
     onSuccess: (next) => {
       queryClient.setQueryData(choicesQuery().queryKey, next);
       void queryClient.invalidateQueries({
@@ -505,17 +503,10 @@ function Privacy() {
     },
   });
   const show = useMutation({
-    mutationFn: async (value: PrivateShow) => {
-      await saveMyChoices({ data: { namePrivate: value === "named" } }).then((next) =>
-        queryClient.setQueryData(choicesQuery().queryKey, next),
-      );
-      let privateWork = repos;
-      for (const r of repos)
-        privateWork = await setPrivateWork({ data: { repo: r.repo, show: value } });
-      return privateWork;
-    },
-    onSuccess: (privateWork) => {
-      queryClient.setQueryData(dashboardQuery().queryKey, (d) => (d ? { ...d, privateWork } : d));
+    mutationFn: (value: PrivateShow) => saveMyChoices({ data: { privateShow: value } }),
+    onSuccess: (next) => {
+      queryClient.setQueryData(choicesQuery().queryKey, next);
+      void queryClient.invalidateQueries({ queryKey: dashboardQuery().queryKey });
       void queryClient.invalidateQueries({ queryKey: ["profile"] });
       toast("Saved");
     },
@@ -527,9 +518,7 @@ function Privacy() {
         : repos.some((r) => r.show !== "hidden")
           ? "counts"
           : "hidden"
-      : choices?.namePrivate
-        ? "named"
-        : "hidden";
+      : (choices?.privateShow ?? "hidden");
   return (
     <Group
       id="privacy"

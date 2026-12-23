@@ -11,12 +11,17 @@ import {
   withoutRepositories,
   type CopiedReport,
   type CopiedWindow,
+  type Comparison,
   type Copy,
   type CopyAsk,
   type CopyKind,
   type GitHubRelease,
+  type Identity,
   type MyCopy,
+  type PersonDays,
   type PullLabel,
+  type Work,
+  type WorkMore,
 } from "@commitscape/data";
 import {
   adoptProofs,
@@ -44,6 +49,7 @@ import { comparedNames } from "#/lib/compare";
 import { AGES_PATH, linesByYear } from "./ages";
 import { packOf } from "./answers";
 import { branchConflicts } from "./branch-conflicts";
+import { comparisonOf } from "./comparison";
 import { DIGEST_PATH } from "./digest";
 import { gatheredAnswer, gatheredRow } from "./gathered";
 import { SIGN_IN_WORDS } from "./gate";
@@ -53,19 +59,25 @@ import { SiteError } from "./http";
 import { issueStats, listIssues } from "./issues";
 import { allow, type Limit } from "./limits";
 import { orgOf, SIGN_IN_AGAIN } from "./org";
-import { hiddenAmong } from "./people";
+import { choicesAmong } from "./people";
+import { personDaysOf } from "./person-days";
 import { PLACES_PATH } from "./places";
+import { projectsOf, projectUse } from "./projects";
+import { pullBoard } from "./pull-board";
 import { pullCycle } from "./pull-cycle";
 import { pullInsight } from "./pull-insight";
 import { pullStats } from "./pull-stats";
+import { pullWaits, reviewPairs, reviewTrend } from "./pull-waits";
 import { listPulls, pullAuthors, pullHeader, pullLabels } from "./pulls";
-import { readProfile, type ProfileViewer } from "./profiles";
+import { readProfile, STORED_ONLY, type ProfileViewer } from "./profiles";
 import { readable, reportEntry, reportHead, type Deps, type Viewer } from "./repos";
 import { Sized } from "./sized";
 import { survivalOf } from "./survival";
+import { togetherOf } from "./together";
 import { traitsOf } from "./traits";
 import { versusFullOf } from "./versus";
 import { workOf } from "./work";
+import { workMoreOf } from "./work-more";
 import { youWindowOf } from "./you-window";
 
 const { copies, githubReleases, profiles, proofs, pullRequests, repositories, repoGit } = schema;
@@ -114,6 +126,7 @@ export type ReportBody = CopiedReport & {
   releases: Record<string, GitHubRelease>;
   releasesReadAt: number | null;
   pulls: CopiedPull[];
+  comparison?: Comparison;
 };
 
 /** Who makes a Copy: their account, and their GitHub login for what only they may share. */
@@ -137,6 +150,8 @@ const quiet = <T>(run: Promise<T>): Promise<T | null> =>
     throw e;
   });
 
+const nobody = { login: async () => null };
+
 async function askedOf(
   deps: Deps,
   viewer: Viewer,
@@ -155,10 +170,14 @@ async function askedOf(
       );
     later(askedName("pullStats", over), () => pullStats(deps, viewer, owner, name, over));
     later(askedName("pullCycle", over), () => pullCycle(deps, viewer, owner, name, over));
+    later(askedName("pullWaits", over), () => pullWaits(deps, viewer, owner, name, over));
+    later(askedName("reviewPairs", over), () => reviewPairs(deps, viewer, owner, name, over));
     later(askedName("issueStats", over), () => issueStats(deps, viewer, owner, name, over));
     for (const ask of [over, { ...over, state: "open" }, { ...over, state: "closed" }] as const)
       later(askedName("issues", ask), () => listIssues(deps, viewer, owner, name, ask));
   }
+  later("pullBoard", () => pullBoard(deps, { ...viewer, ...nobody }, owner, name));
+  later("reviewTrend", () => reviewTrend(deps, viewer, owner, name));
   later("pullLabels", () => pullLabels(deps, viewer, owner, name));
   later(askedName("pullAuthors", ""), () => pullAuthors(deps, viewer, owner, name, ""));
   const branches = await readBranches(deps.db, id);
@@ -300,6 +319,13 @@ async function reportsCopy(
     names.map((r, i) => reportPart(deps, viewer, r.owner, r.name, i)),
   );
   const called = parts.map((p) => `${p.body.owner}/${p.body.name}`);
+  if (kind === "compare" && parts[0]) {
+    const found = await comparisonOf(deps, { ...viewer, ...nobody }, called);
+    parts[0].body.comparison = {
+      ...found,
+      sides: found.sides.map((s) => ({ ...s, lookup: { ...s.lookup, build: null } })),
+    };
+  }
   return {
     kind,
     path: (id) => (kind === "report" ? `/gh/${called[0]}/copy/${id}` : `/compare/copy/${id}`),
@@ -341,6 +367,15 @@ const publicly = (viewer: Viewer): ProfileViewer => ({
   plain: true,
 });
 
+async function daysOf(deps: Deps, reader: ProfileViewer, login: string): Promise<PersonDays> {
+  const days = await personDaysOf(deps, reader, login);
+  return {
+    ...days,
+    repositories: days.repositories.filter((r) => !r.private),
+    unnamed: { repositories: 0, made: 0, reviewed: 0 },
+  };
+}
+
 async function profileCopy(deps: Deps, viewer: Viewer, login: string): Promise<Made> {
   const reader = publicly(viewer);
   const profile = await readProfile(deps, reader, login, true);
@@ -355,9 +390,10 @@ async function profileCopy(deps: Deps, viewer: Viewer, login: string): Promise<M
         cache: { db: deps.db, scope: "public" },
       }
     : null;
-  const [engine, traits, windows] = await Promise.all([
+  const [engine, traits, days, windows] = await Promise.all([
     survivalOf(deps, { ...viewer, login: async () => null }, login, shown.repositories),
     traitsOf(deps, reader, login),
+    daysOf(deps, reader, login),
     Promise.all(
       WINDOWS.map(async (span): Promise<CopiedWindow> => {
         const { read: _, failed: __, ...figures } = await youWindowOf(shown, span, site);
@@ -370,10 +406,10 @@ async function profileCopy(deps: Deps, viewer: Viewer, login: string): Promise<M
     repos: engine.repos.filter((r) => !r.private),
     unread: (engine.unread ?? []).filter((r) => !r.private).map((r) => ({ ...r, canRead: false })),
   };
-  const body = { profile: shown, engine: open, traits, windows };
+  const body = { profile: shown, engine: open, traits, windows, days };
   const at = profile.identity.login;
   return {
-    ...(await parted(deps, body, profile.fetchedAt)),
+    ...(await parted(deps, body, Math.min(profile.fetchedAt, days.readAt))),
     kind: "profile",
     path: (id) => `/u/${at}/copy/${id}`,
     title: profile.identity.name ? `${profile.identity.name} (@${at})` : `@${at}`,
@@ -388,7 +424,13 @@ async function parted(deps: Deps, value: unknown, since: number) {
 }
 
 async function versusCopy(deps: Deps, viewer: Viewer, a: string, b: string): Promise<Made> {
-  const versus = await versusFullOf(deps, a, b, publicly(viewer));
+  const reader = publicly(viewer);
+  const [versus, left, right, together] = await Promise.all([
+    versusFullOf(deps, a, b, reader),
+    daysOf(deps, reader, a),
+    daysOf(deps, reader, b),
+    togetherOf(deps, reader, a, b),
+  ]);
   const logins = [versus.a.identity.login, versus.b.identity.login];
   const read = await deps.db
     .select({ at: profiles.fetchedAt })
@@ -402,11 +444,11 @@ async function versusCopy(deps: Deps, viewer: Viewer, a: string, b: string): Pro
         eq(profiles.scope, "public"),
       ),
     );
-  const since = Math.min(now(), ...read.map((r) => r.at ?? 0));
+  const since = Math.min(left.readAt, right.readAt, ...read.map((r) => r.at ?? 0));
   if (since < now() - PROFILE_WITHIN)
     throw new SiteError(503, "GitHub could not be asked just now. Try again in a moment.");
   return {
-    ...(await parted(deps, { versus }, since)),
+    ...(await parted(deps, { versus, days: { a: left, b: right }, together }, since)),
     kind: "versus",
     path: (id) => `/vs/${logins[0]}/${logins[1]}/copy/${id}`,
     title: `@${logins[0]} and @${logins[1]}`,
@@ -419,6 +461,10 @@ async function orgCopy(deps: Deps, viewer: Viewer, owner: string): Promise<Made>
   const found = await orgOf(deps, viewer, owner);
   if (found.state === "sign_in") throw new SiteError(401, found.words, { reason: "token_lost" });
   if (found.state === "not_found") throw new SiteError(404, "GitHub knows no such account.");
+  const [projects, use] = await Promise.all([
+    projectsOf(deps, viewer, owner, now(), true),
+    projectUse(deps, viewer, owner, true),
+  ]);
   const rows = found.org.rows.filter((r) => r.private === false);
   const open = new Set(rows.map((r) => (r.remote ?? "").toLowerCase()));
   const since = now() - LISTED_WITHIN;
@@ -429,6 +475,8 @@ async function orgCopy(deps: Deps, viewer: Viewer, owner: string): Promise<Made>
     ),
     more: found.more,
     worth: found.worth?.filter((f) => open.has(f.repo.toLowerCase())) ?? null,
+    projects: projects.state === "ok" ? { ...projects, mine: false } : null,
+    use: "state" in use ? null : use,
   };
   return {
     ...(await parted(deps, body, since)),
@@ -450,14 +498,13 @@ async function workMade(
   if (mine?.toLowerCase() !== ask.login.toLowerCase())
     throw new SiteError(403, "Only the person themselves can share their Proof of Work.");
   const read = await workOf(deps, { ...maker, member: async () => true }, ask.login, ask);
-  const { body, repositories: named } = await listed(
-    deps,
-    publicWork(read, ask.counts ?? false),
-    read.at,
-  );
+  const shown = publicWork(read, ask.counts ?? false);
+  const named = shown.items.filter((i) => !i.private);
+  const more = await workMoreOf(deps, STORED_ONLY, { ...shown, items: named });
+  const { body, repositories } = await listed(deps, { ...shown, more }, read.at);
   return {
-    ...workCopy(body as typeof read, userId),
-    repositories: named,
+    ...workCopy(body as Work, userId),
+    repositories,
     version: JSON.stringify([ask.from, ask.to, ask.filter ?? "", ask.counts ?? false, read.at]),
     since: read.at,
   };
@@ -504,7 +551,7 @@ function madeOf(deps: Deps, maker: Maker, userId: string, ask: CopyAsk): Promise
   }
 }
 
-export type OpenCopy = { row: CopyRow; closed: Set<string> };
+export type OpenCopy = { row: CopyRow; closed: Set<string>; placeless: Set<string> };
 
 async function stateOf(deps: Pick<Deps, "db" | "storage">, id: string): Promise<OpenCopy> {
   if (!ID.test(id)) throw gone();
@@ -513,10 +560,12 @@ async function stateOf(deps: Pick<Deps, "db" | "storage">, id: string): Promise<
     found = await copyOf(deps.db, id);
   if (!found) throw gone();
   const { row } = found;
-  if ((await hiddenAmong(deps, row.people)).size > 0) throw gone();
+  const chosen = [...(await choicesAmong(deps, row.people))];
+  if (chosen.some(([, c]) => c.hidden || (row.kind === "versus" && !c.versus))) throw gone();
   const closed = await closedAmong(deps.db, found.repositories, row.since);
   if (closed.size > 0 && endsWhole(row.kind)) throw gone();
-  return { row, closed };
+  const placeless = new Set(chosen.flatMap(([login, c]) => (c.showLocation ? [] : [login])));
+  return { row, closed, placeless };
 }
 
 /** Works something out from a Copy that is open, and gives it only if the Copy still is once that is done: every read of a Copy goes through here, so one that ended while it was read is never sent. */
@@ -558,9 +607,22 @@ function reportOf(b: ReportBody): CopiedReport {
   return { part, owner, name, head, builtAt, facts, meta, stats, logins, git };
 }
 
+function withoutPlaces(copy: Copy, placeless: Set<string>): Copy {
+  const shown = <T extends { identity: Identity }>(p: T): T =>
+    placeless.has(p.identity.login.toLowerCase())
+      ? { ...p, identity: { ...p.identity, location: null } }
+      : p;
+  if (copy.kind === "profile") return { ...copy, profile: shown(copy.profile) };
+  if (copy.kind === "versus") {
+    const { a, b } = copy.versus.people;
+    return { ...copy, versus: { ...copy.versus, people: { a: shown(a), b: shown(b) } } };
+  }
+  return copy;
+}
+
 /** A Copy as anybody with its link sees it: without the repositories that closed since, or nothing when it is about one of them. */
 export function readCopy(deps: Pick<Deps, "db" | "storage">, id: string): Promise<Copy> {
-  return within(deps, id, async ({ row, closed }) => {
+  return within(deps, id, async ({ row, closed, placeless }) => {
     const head = {
       id: row.id,
       title: row.title,
@@ -570,15 +632,19 @@ export function readCopy(deps: Pick<Deps, "db" | "storage">, id: string): Promis
     };
     if (row.kind === "report" || row.kind === "compare") {
       const parts = Array.from({ length: row.parts }, (_, i) => bodyOf<ReportBody>(deps, row, i));
-      return { ...head, kind: row.kind, reports: (await Promise.all(parts)).map(reportOf) };
+      const bodies = await Promise.all(parts);
+      const reports = bodies.map(reportOf);
+      return row.kind === "report"
+        ? { ...head, kind: "report", reports }
+        : { ...head, kind: "compare", reports, comparison: bodies[0]?.comparison ?? null };
     }
     const body = withoutRepositories(await bodyOf<object>(deps, row, 0), closed);
     if (body === null) throw gone();
     if (row.kind === "work") {
-      const work = body as Extract<Copy, { kind: "work" }>["work"];
-      return { ...head, kind: "work", work: { ...work, shared: row.id } };
+      const { more = null, ...work } = body as Work & { more?: WorkMore };
+      return { ...head, kind: "work", work: { ...work, shared: row.id }, more };
     }
-    return { ...head, kind: row.kind, ...body } as Copy;
+    return withoutPlaces({ ...head, kind: row.kind, ...body } as Copy, placeless);
   });
 }
 

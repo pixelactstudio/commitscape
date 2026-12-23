@@ -1,11 +1,14 @@
 import type { BuildStats } from "./builds";
+import type { Comparison } from "./comparison";
 import type { GitStatus } from "./git";
 import type { Facts } from "./lookup";
+import type { PersonDays, Together } from "./person-days";
 import type { EngineView, Profile } from "./profile";
+import type { ProjectUse, Projects } from "./projects";
 import type { Achievement, Archetype, ArchetypeCheck } from "./traits";
 import type { Meta, Org } from "./types";
 import type { VersusFull } from "./versus";
-import type { Work } from "./work";
+import type { Work, WorkMore } from "./work";
 import type { Finding } from "./worth";
 
 export type CopyKind = "report" | "profile" | "versus" | "work" | "compare" | "org";
@@ -70,22 +73,31 @@ export type CopiedTraits = {
 
 export type Copy = CopyHead &
   (
-    | { kind: "report" | "compare"; reports: CopiedReport[] }
+    | { kind: "report"; reports: CopiedReport[] }
+    | { kind: "compare"; reports: CopiedReport[]; comparison: Comparison | null }
     | {
         kind: "profile";
         profile: Profile;
         engine: EngineView;
         traits: CopiedTraits;
         windows: CopiedWindow[];
+        days: PersonDays | null;
       }
-    | { kind: "versus"; versus: VersusFull }
-    | { kind: "work"; work: Work }
+    | {
+        kind: "versus";
+        versus: VersusFull;
+        days: { a: PersonDays; b: PersonDays } | null;
+        together: Together | null;
+      }
+    | { kind: "work"; work: Work; more: WorkMore | null }
     | {
         kind: "org";
         org: Org;
         languages: Record<string, string | null>;
         more: boolean;
         worth: Finding[] | null;
+        projects: Projects | null;
+        use: ProjectUse | null;
       }
   );
 

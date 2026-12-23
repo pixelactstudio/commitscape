@@ -4,6 +4,7 @@ import { z } from "zod";
 import { sharedWork } from "#/server/copies";
 import { deps, profileDeps, profileViewer } from "#/server/viewer";
 import { WorkGateError, workOf } from "#/server/work";
+import { workMoreOf } from "#/server/work-more";
 
 const ask = z.object({
   login: z.string().min(1).max(39),
@@ -20,6 +21,23 @@ export const getWork = createServerFn({ method: "GET" })
       return await workOf(profileDeps(), profileViewer(getRequest()), data.login, data);
     } catch (e) {
       if (e instanceof WorkGateError) return e.gate;
+      throw e;
+    }
+  });
+
+/** What the repositories the Site has read add to a Proof of Work: the release that first held each item, who reviewed it, and the reviews the person gave; null when the Proof of Work itself could not be read. */
+export const getWorkMore = createServerFn({ method: "GET" })
+  .validator(ask)
+  .handler(async ({ data }) => {
+    const viewer = profileViewer(getRequest());
+    try {
+      return await workMoreOf(
+        profileDeps(),
+        viewer,
+        await workOf(profileDeps(), viewer, data.login, data),
+      );
+    } catch (e) {
+      if (e instanceof WorkGateError) return null;
       throw e;
     }
   });

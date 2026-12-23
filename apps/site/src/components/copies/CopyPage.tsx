@@ -96,7 +96,7 @@ function Body({ copy }: { copy: Copy }): ReactNode {
   }
 }
 
-function CopiedCompare({ copy }: { copy: Extract<Copy, { kind: "report" | "compare" }> }) {
+function CopiedCompare({ copy }: { copy: Extract<Copy, { kind: "compare" }> }) {
   const hydrated = useHydrated();
   const entries = useMemo(
     () =>

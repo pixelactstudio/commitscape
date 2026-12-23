@@ -7,6 +7,10 @@ import {
   type CopiedReport,
   type Copy,
   type DataSource,
+  type PullBoard,
+  type PullWaits,
+  type ReviewPairs,
+  type ReviewTrend,
 } from "@commitscape/data";
 import { toSearch, type GitSource } from "@commitscape/ui";
 import { getCopy, getMyCopies } from "#/functions/copies";
@@ -63,6 +67,21 @@ export function copySource(id: string, report: CopiedReport): DataSource {
         if (v !== undefined && v !== "") search.set(k, String(v));
       return read<CommitPage>(`${root}/commits?${search}`);
     },
+  };
+}
+
+/** What the Site knew of a copied Report's pull requests when the Copy was made, in the four Windows: who acted next on the open ones, how long each step took and who reviewed whom. Only for the browser. */
+export function copyPulls(id: string, report: CopiedReport) {
+  const ask = <T,>(name: string, about?: { window: string }) => {
+    const search = new URLSearchParams({ name });
+    if (about) search.set("ask", JSON.stringify(about));
+    return read<T>(`${base(id, report.part)}/git?${search}`);
+  };
+  return {
+    board: () => ask<PullBoard>("pullBoard"),
+    waits: (window: "30d" | "90d" | "1y" | "all") => ask<PullWaits>("pullWaits", { window }),
+    pairs: (window: "30d" | "90d" | "1y" | "all") => ask<ReviewPairs>("reviewPairs", { window }),
+    trend: () => ask<ReviewTrend>("reviewTrend"),
   };
 }
 
