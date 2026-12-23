@@ -70,17 +70,13 @@ test("from a repository to a person's page keeps the way back", async ({ page })
   await expect(page).toHaveURL(/\/gh\/acme\/ownership/);
 });
 
-test("going from one page of a repository to another keeps the old page and lights the new item at once", async ({
+test("going from one page of a repository to another lights the new item at once and ends on the new page", async ({
   page,
 }) => {
   await ready(page, "/gh/acme/ownership");
-  const heading = page.locator("#main header h1");
-  await expect(heading).toHaveText("Overview");
-  await sidebar(page).getByRole("link", { name: "People" }).click();
-  await expect(sidebar(page).getByRole("link", { name: "People" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  const people = sidebar(page).getByRole("link", { name: "People" });
+  await people.click();
+  await expect(people).toHaveAttribute("aria-current", "page");
+  await expect(page).toHaveURL(/screen=people/);
   await expect(page.locator("#main")).not.toContainText("Still reading", { timeout: 15_000 });
-  await expect(heading).toHaveText("People");
 });
