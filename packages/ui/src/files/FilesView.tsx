@@ -24,7 +24,7 @@ import { Pressable } from "../ds/Pressable";
 import { SearchField } from "../ds/SearchField";
 import { SkeletonRow } from "../ds/SkeletonRow";
 import { parentRow, shownLines, type Found, type Row } from "./model";
-import { lastWords } from "./words";
+import { BIG_COMMITS, lastWords, onlyBigCommits } from "./words";
 
 export type FilesMode = "folders" | "hotspots";
 
@@ -58,6 +58,7 @@ export type FilesViewProps = {
   columns: string;
   per: HillPer;
   now: number;
+  since: number | null;
   isYou: (person: PersonRef) => boolean;
   onOpenFolder: (path: string, open: boolean) => void;
   onMore: (folder: string) => void;
@@ -160,11 +161,13 @@ function PhoneWho({
   lines,
   you,
   hot,
+  big,
 }: {
   main: RowMain | null;
   lines: number;
   you: boolean;
   hot: boolean;
+  big: boolean;
 }) {
   return (
     <span className="flex flex-wrap items-center gap-x-1.5 type-body-14 text-secondary @2xl:hidden">
@@ -183,7 +186,9 @@ function PhoneWho({
           {main.state !== "active" && <Presence state={main.state} word={false} />}
         </>
       ) : (
-        <span className="truncate">{lines ? "Nobody in this time" : ""}</span>
+        <span className="truncate" title={big ? `Only ${BIG_COMMITS} touched it` : undefined}>
+          {lines ? (big ? "Only very big commits" : "Nobody in this time") : ""}
+        </span>
       )}
       {hot && <span className="type-small-13 text-watch">Hotspot</span>}
     </span>
@@ -234,6 +239,7 @@ function FindRow({
   cursor: boolean;
   isYou: FilesViewProps["isYou"];
   now: number;
+  since: number | null;
   per: HillPer;
   max: number;
   onFocus: (i: number) => void;
@@ -290,6 +296,7 @@ function FindRow({
           lines={row.lines ?? 0}
           you={!!main && p.isYou(main.person)}
           hot={row.hot}
+          big={onlyBigCommits(row.commits, row.last, p.since)}
         />
       </span>
       <span
@@ -473,6 +480,7 @@ export function FilesView(p: FilesViewProps) {
                   onFocus={setAt}
                   isYou={p.isYou}
                   now={p.now}
+                  since={p.since}
                   per={p.per}
                   max={max}
                   onFile={p.onFile}
@@ -624,6 +632,7 @@ export function FilesView(p: FilesViewProps) {
                           lines={row.lines}
                           you={you}
                           hot={!folder && row.hot}
+                          big={onlyBigCommits(row.commits, row.last, p.since)}
                         />
                       </span>
                     </span>

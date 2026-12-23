@@ -156,6 +156,7 @@ const base: FilesViewProps = {
   columns: "12 months",
   per: "week",
   now: NOW,
+  since: null,
   isYou: (p) => p.id === YOU,
   onOpenFolder: noop,
   onMore: noop,
@@ -207,6 +208,7 @@ const story: StoryProps = {
     rows: [owner("maya", 35), owner("jordan", 17), owner("priya", 6)],
     total: 5,
     others: 3,
+    big: { window: false, ever: false },
   },
   span: "in 12 months",
   coupled: [
@@ -290,6 +292,9 @@ const filePage = (body: ReactNode, tab: "code" | "history" = "code", gone = fals
               window: "1y",
               commits: 61,
               rank: 1,
+              last: null,
+              since: null,
+              now: 0,
             })
       }
       githubHref={gone ? null : "#"}

@@ -10,6 +10,7 @@ import { Key } from "../ds/Key";
 import { Person } from "../ds/Person";
 import { Presence } from "../ds/Presence";
 import { Pressable } from "../ds/Pressable";
+import { BIG_COMMITS } from "./words";
 
 export type Owner = {
   person: PersonRef;
@@ -27,6 +28,7 @@ export type StoryProps = {
     rows: Owner[];
     total: number;
     others: number;
+    big: { window: boolean; ever: boolean };
   } | null;
   span: string;
   coupled: (Coupled & { href?: string; onOpen?: () => void })[] | null;
@@ -69,9 +71,11 @@ function Section({
   );
 }
 
-const ownerTitle = (main: Owner | null) =>
+const ownerTitle = (main: Owner | null, ever: boolean) =>
   !main
-    ? "Nobody is its main owner"
+    ? ever
+      ? "It has no main owner"
+      : "Nobody is its main owner"
     : main.you
       ? "You are its main owner"
       : `${main.person.name} is its main owner`;
@@ -81,15 +85,21 @@ function Owners({ owners, span }: { owners: NonNullable<StoryProps["owners"]>; s
   const top = Math.max(1, rows[0]?.commits ?? 0);
   return (
     <Section
-      title={ownerTitle(owners.main)}
+      title={ownerTitle(owners.main, owners.big.ever)}
       note={
-        owners.main && rows[0]?.person.id !== owners.main.person.id
-          ? `Commits ${span}. The main owner is told over the whole history.`
-          : `Commits ${span}.`
+        !owners.main && owners.big.ever
+          ? `Only ${BIG_COMMITS} ever touched it, and those are not counted.`
+          : owners.main && rows[0]?.person.id !== owners.main.person.id
+            ? `Commits ${span}. The main owner is told over the whole history.`
+            : `Commits ${span}.`
       }
     >
       {rows.length === 0 ? (
-        <p className="type-small-13 text-tertiary">Nobody committed to it {span}.</p>
+        <p className="type-small-13 text-tertiary">
+          {owners.big.window
+            ? `Only ${BIG_COMMITS} touched it ${span}.`
+            : `Nobody committed to it ${span}.`}
+        </p>
       ) : (
         <ul className="flex flex-col gap-2">
           {rows.map((o) => (

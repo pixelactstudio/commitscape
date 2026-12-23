@@ -22,7 +22,7 @@ import {
   type Found,
   type Opened,
 } from "./model";
-import { columnWords, languageName, spanWords } from "./words";
+import { columnWords, languageName, spanWords, windowStart } from "./words";
 
 const EVERY_FILE = 1000;
 const ROLES = [
@@ -249,6 +249,7 @@ export function Files({ git, meta, route, go, params }: ScreenProps & { git: Git
       columns={columnWords(span)}
       per={per}
       now={meta.anchor}
+      since={windowStart(span, meta.anchor, route.from)}
       isYou={(p) => isYou({ id: p.id, login: p.login ?? logins.get(p.id) ?? null })}
       onOpenFolder={toggle}
       onMore={(folder) => setAll((now) => new Set([...now, folder]))}

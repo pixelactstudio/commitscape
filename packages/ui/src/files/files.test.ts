@@ -4,7 +4,7 @@ import { densityStep, gather, layoutFolderStrip } from "../drawings/folderStripL
 import { byWho, byYear, chosenLines, notesOf, partAt, partsOf, thisYear } from "./fileModel";
 import { filesTitle, foldersAbove, foundFiles, stripOf, treeRows } from "./model";
 import { FOLDERS_ANSWER, LOADERS_FACTS, ROUTER_FACTS } from "./sample";
-import { ago, fileSentence, lastWords } from "./words";
+import { ago, agoIn, fileSentence, lastWords, onlyBigCommits, windowStart } from "./words";
 
 const NOW = Date.UTC(2026, 11, 10) / 1000;
 const day = (n: number) => NOW - n * 86_400;
@@ -213,13 +213,13 @@ describe("one file", () => {
   });
 
   test("says in one sentence how long a file is and how much it changed", () => {
-    expect(
-      fileSentence({ lines: 1840, language: "TypeScript", window: "1y", commits: 61, rank: 1 }),
-    ).toBe(
+    const base = { language: "TypeScript", window: "1y", last: null, since: null, now: NOW };
+    expect(fileSentence({ ...base, lines: 1840, commits: 61, rank: 1 })).toBe(
       "1,840 lines of TypeScript. It changed 61 times in 12 months, more than any other file.",
     );
     expect(
       fileSentence({
+        ...base,
         lines: null,
         language: "A binary file",
         window: "30d",
@@ -227,5 +227,38 @@ describe("one file", () => {
         rank: null,
       }),
     ).toBe("A binary file. Its lines are not counted. It did not change in 30 days.");
+  });
+
+  test("says when only commits of very many files at once touched a file, and not that it did not change", () => {
+    const since = windowStart("1y", NOW);
+    const ask = { lines: 120, language: "TypeScript", commits: 0, rank: null, now: NOW };
+    expect(fileSentence({ ...ask, window: "1y", last: day(10), since })).toBe(
+      "120 lines of TypeScript. Only commits that changed very many files at once touched it in 12 months, the last one 10 days ago.",
+    );
+    expect(fileSentence({ ...ask, window: "all", last: day(10), since: null })).toBe(
+      "120 lines of TypeScript. Only commits that changed very many files at once ever touched it, the last one 10 days ago.",
+    );
+    expect(fileSentence({ ...ask, window: "1y", last: day(420), since })).toBe(
+      "120 lines of TypeScript. It did not change in 12 months. The last commit that touched it was 14 months ago.",
+    );
+    expect(fileSentence({ ...ask, window: "1y", last: null, since })).toBe(
+      "120 lines of TypeScript. It did not change in 12 months.",
+    );
+  });
+
+  test("tells a Window's start and whether big commits alone touched a file in it", () => {
+    expect(windowStart("90d", NOW)).toBe(NOW - 90 * 86_400);
+    expect(windowStart("all", NOW)).toBeNull();
+    expect(windowStart("range", NOW, 500)).toBe(500);
+    expect(onlyBigCommits(0, 900, 800)).toBe(true);
+    expect(onlyBigCommits(0, 700, 800)).toBe(false);
+    expect(onlyBigCommits(0, 5, null)).toBe(true);
+    expect(onlyBigCommits(0, null, null)).toBe(false);
+    expect(onlyBigCommits(3, 900, 800)).toBe(false);
+    expect(onlyBigCommits(null, 900, 800)).toBe(false);
+  });
+
+  test("says a date after 'was'", () => {
+    expect([day(6), day(900)].map((t) => agoIn(t, NOW))).toEqual(["6 days ago", "in June 2024"]);
   });
 });

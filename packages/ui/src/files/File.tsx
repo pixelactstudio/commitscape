@@ -39,7 +39,7 @@ import {
 import { FileView, type FileTab, type FolderCrumb } from "./FileView";
 import { FileHistory, Picture, Plain } from "./FileStates";
 import { Story, type Owner, type StoryProps } from "./Story";
-import { fileSentence, languageName, spanWords } from "./words";
+import { fileSentence, languageName, onlyBigCommits, spanWords, windowStart } from "./words";
 
 const PULLS_SHOWN = 3;
 
@@ -190,6 +190,12 @@ export function OneFile({
   const data = file.data?.path === path ? file.data : null;
   const all = ever.data?.path === path ? ever.data : null;
   const known = facts.data?.path === path ? facts.data : null;
+  const since = windowStart(span, meta.anchor, route.from);
+  const lastAt =
+    known?.last?.time ?? (route.to === undefined ? (data?.last_touched ?? null) : null);
+  const inWindow = known?.commits ?? (data ? data.churn : null);
+  const bigWindow = onlyBigCommits(inWindow, lastAt, since);
+  const bigEver = !!all && all.churn === 0 && lastAt !== null;
 
   const owner = (o: FileData["owners"][number]): Owner => ({
     person: o.person,
@@ -209,6 +215,7 @@ export function OneFile({
       rows,
       total: count,
       others: count > rows.length && known ? known.commits - shown : rest,
+      big: { window: bigWindow, ever: bigEver },
     };
   }
 
@@ -222,7 +229,7 @@ export function OneFile({
 
   const starts = known?.periods.starts;
   const history: StoryProps["history"] =
-    known && starts && starts.length
+    known && starts && starts.length && !bigWindow
       ? {
           counts: known.counts,
           mine: known.yours?.counts ?? null,
@@ -286,8 +293,11 @@ export function OneFile({
           lines: binary ? null : lineCount,
           language: binary ? "A binary file" : languageName(told.lang),
           window: span,
-          commits: known?.commits ?? (data ? data.churn : null),
+          commits: inWindow,
           rank: known?.churn_rank ?? null,
+          last: lastAt,
+          since,
+          now: meta.anchor,
         });
 
   let colours: Colours = { state: "loading" };
