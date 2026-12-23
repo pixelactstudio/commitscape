@@ -191,7 +191,7 @@ export async function known(
   if (moved) await deps.db.delete(repoNames).where(eq(repoNames.id, id));
   const fields = {
     status: asked.status,
-    isPrivate: asked.status === "private",
+    isPrivate: asked.status !== "ok",
     facts: asked.status === "ok" ? JSON.stringify(asked.facts) : null,
     factsAt: now(),
     sizeKb: asked.status === "ok" ? asked.facts.sizeKb : null,
@@ -318,7 +318,7 @@ export function lookupOf(
   seen: Lookup["access"] = "public",
   at = now(),
 ): Lookup {
-  const visible = row.status === "ok" || seen === "allowed";
+  const visible = (row.status === "ok" && !row.isPrivate) || seen === "allowed";
   const stale =
     (!!row.reportAt && currentAt(row) < at - REPORT_FOR) ||
     (!!row.reportKey && row.reportLines === false);
@@ -387,7 +387,8 @@ export async function resolve(
   if (!found)
     throw new SiteError(503, "GitHub could not be asked just now. Try again in a moment.");
   const row = await withStoredReport(deps, found);
-  if (row.status === "ok" && !row.installationId) return { row, access: "public" };
+  if (row.status === "ok" && !row.isPrivate && !row.installationId)
+    return { row, access: "public" };
   return connected(deps, viewer, row);
 }
 

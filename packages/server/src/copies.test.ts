@@ -243,6 +243,12 @@ describe("a repository that closes", () => {
     }
   });
 
+  it("is marked private at the next cleanup when its row only says it is gone", async () => {
+    await db.update(repositories).set({ status: "not_found" });
+    await cleanup(db, storage);
+    expect((await db.select().from(repositories))[0]?.isPrivate).toBe(true);
+  });
+
   it("does not close the repository that has its name now when the closed one had another id", async () => {
     await db.update(repositories).set({ githubId: 9 });
     await noteClosed(db, [{ name: "acme/gone", githubId: 1 }]);

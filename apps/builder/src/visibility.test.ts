@@ -73,6 +73,18 @@ test("the repositories in Copies are asked for together, and those no longer pub
   expect(gh.asked.at(-1)).toMatchObject({ n0: "unsure" });
 });
 
+test("the rows of those private or gone are private from then on, and the others stay as they were", async () => {
+  await db
+    .insert(schema.repositories)
+    .values(repos.map(({ name, githubId }) => ({ id: name, owner: "acme", name, githubId })));
+  await checkCopies(db, github().api);
+  const rows = await db.select().from(schema.repositories);
+  expect(rows.flatMap((r) => (r.isPrivate ? [r.id] : [])).sort()).toEqual([
+    "acme/gone",
+    "acme/shut",
+  ]);
+});
+
 test("nothing closes when GitHub fails or there is no token", async () => {
   await expect(checkCopies(db, github(502).api)).rejects.toThrow("GitHub answered 502");
   expect(await checkCopies(db, { api: "http://github.test", token: null })).toEqual({
