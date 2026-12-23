@@ -49,6 +49,7 @@ import {
   gitKeyOf,
   grouped,
   paramsOf,
+  folderRequests,
   otherRequests,
   primaryRequest,
   pullStatsAskOf,
@@ -181,7 +182,14 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
         });
     }
     if (lookup.report)
-      await warm(context.queryClient, params.owner, params.repo, lookup.report.at, deps);
+      await warm(
+        context.queryClient,
+        params.owner,
+        params.repo,
+        lookup.report.at,
+        deps,
+        context.user?.login ?? null,
+      );
     const old = deps.was ? parseGitHub(deps.was) : null;
     const same =
       old &&
@@ -287,6 +295,7 @@ async function warm(
   repo: string,
   at: number,
   deps: Deps,
+  viewer: string | null,
 ): Promise<void> {
   const [status, head] = await Promise.all([
     queryClient.ensureQueryData(gitStatusQuery(owner, repo, at)).catch(() => null),
@@ -308,6 +317,15 @@ async function warm(
     if (asked) void queryClient.prefetchQuery(dataQuery(source, asked[0], asked[1]));
     for (const [path, params] of otherRequests(route, paramsOf(route, head.meta)))
       void queryClient.prefetchQuery(dataQuery(source, path, params));
+    const reader =
+      viewer === null
+        ? null
+        : (head.logins.find(([, name]) => name.toLowerCase() === viewer.toLowerCase())?.[0] ?? null);
+    await Promise.all(
+      folderRequests(route, paramsOf(route, head.meta), reader).map(([path, params]) =>
+        queryClient.prefetchQuery(dataQuery(source, path, params)),
+      ),
+    );
     if (route.screen === "releases" && route.tag === undefined)
       await queryClient.prefetchQuery(dataQuery(source, "/api/waiting", { window: "1y" }));
   }

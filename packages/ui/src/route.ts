@@ -497,6 +497,25 @@ export function otherRequests(route: Route, params: Params): [string, Params][] 
   }
 }
 
+/** What the Files screen asks `/api/folder` for: the facts of each folder its address opens, from the outermost in, so the tree is drawn once with them. */
+export function folderRequests(
+  route: Route,
+  params: Params,
+  reader: number | null,
+): [string, Params][] {
+  const path = route.code === undefined || route.code === "/" ? "" : route.code.replace(/^\/+/, "");
+  if (route.screen !== "code" || !path.endsWith("/")) return [];
+  const parts = path.slice(0, -1).split("/");
+  return parts.map((_, i) => [
+    "/api/folder",
+    {
+      ...params,
+      path: `${parts.slice(0, i + 1).join("/")}/`,
+      ...(reader === null ? {} : { id: reader }),
+    },
+  ]);
+}
+
 export type Search = Partial<Route>;
 
 /** A route as the address's query holds it, without the default screen. */
