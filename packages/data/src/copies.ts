@@ -141,9 +141,11 @@ export const askedName = (name: string, ask: unknown = null): string =>
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+const NAMED_PULL = /^([^/\s]+\/[^/\s#]+)#\d+/;
+
 const FULL_NAME = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/;
 
-/** Every repository a value is about, as lower case "owner/name": where it says `owner` with `name` or `repo`, or gives the whole name as `repo` or `remote`. */
+/** Every repository a value is about, as lower case "owner/name": where it says `owner` with `name` or `repo`, or gives the whole name as `repo` or `remote`, or names a pull request first in its `detail`. */
 export function repositoriesIn(value: unknown): string[] {
   const found = new Set<string>();
   const add = (name: string) => FULL_NAME.test(name) && found.add(name.toLowerCase());
@@ -154,6 +156,7 @@ export function repositoriesIn(value: unknown): string[] {
     for (const name of [o.name, o.repo])
       if (typeof o.owner === "string" && typeof name === "string") add(`${o.owner}/${name}`);
     for (const whole of [o.repo, o.remote]) if (typeof whole === "string") add(whole);
+    if (typeof o.detail === "string") add(NAMED_PULL.exec(o.detail)?.[1] ?? "");
     Object.values(o).forEach(walk);
   };
   walk(value);
