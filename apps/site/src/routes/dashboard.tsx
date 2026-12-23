@@ -32,14 +32,11 @@ export const Route = createFileRoute("/dashboard")({
     const now = Math.floor(Date.now() / 1000);
     const login = context.user?.login;
     void client.prefetchQuery(dashboardQuery());
+    const listed = client.prefetchQuery(myRepositoriesQuery());
     const asked: [Part, Promise<unknown>, readonly unknown[]][] = [
       ["needs", client.prefetchQuery(needsQuery()), needsQuery().queryKey],
       ["lately", client.prefetchQuery(latelyQuery()), latelyQuery().queryKey],
-      [
-        "repositories",
-        client.prefetchQuery(myRepositoriesQuery()),
-        myRepositoriesQuery().queryKey,
-      ],
+      ["repositories", listed, myRepositoriesQuery().queryKey],
       ...(login
         ? [
             [
@@ -56,6 +53,7 @@ export const Route = createFileRoute("/dashboard")({
         if (client.getQueryData(key) !== undefined) done.add(part);
       }),
     );
+    if (typeof window === "undefined") await listed;
     await Promise.race([Promise.all(settled), new Promise<void>((go) => setTimeout(go, SETTLE))]);
     return { now, drawn: [...done] };
   },
