@@ -4,6 +4,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { useRouterState, type ErrorComponentProps } from "@tanstack/react-router";
 import { Page } from "@commitscape/ui";
+import { InFrame } from "#/components/Frame";
 import { Lookup } from "#/components/Lookup";
 import { Notice } from "#/components/Notice";
 import { signIn } from "#/lib/auth-client";
@@ -12,21 +13,31 @@ import { isTokenLost, TOKEN_LOST } from "#/lib/token-lost";
 /** What a page shows while its data is on its way: the shape of a page header and its first panels. */
 export function PageSkeleton() {
   return (
-    <Page className="flex flex-col gap-gutter pt-page-top pb-section">
-      <div className="flex flex-col gap-3 pb-3">
-        <Skeleton height={32} width={280} radius={2} />
-        <Skeleton height={16} width="min(34rem, 80%)" radius={1} index={1} />
-      </div>
-      <Skeleton height={190} radius={4} index={1} />
-      <Skeleton height={260} radius={4} index={2} />
-    </Page>
+    <InFrame>
+      <Page className="flex flex-col gap-gutter pt-page-top pb-section">
+        <div className="flex flex-col gap-3 pb-3">
+          <Skeleton height={32} width={280} radius={2} />
+          <Skeleton height={16} width="min(34rem, 80%)" radius={1} index={1} />
+        </div>
+        <Skeleton height={190} radius={4} index={1} />
+        <Skeleton height={260} radius={4} index={2} />
+      </Page>
+    </InFrame>
   );
 }
 
-/** A page that failed: what went wrong, and a way to try again. */
 const STALE_BUILD = /dynamically imported module|Importing a module script failed/i;
 
-export function PageError({ error, reset }: ErrorComponentProps) {
+/** A page that failed: what went wrong, and a way to try again. */
+export function PageError(props: ErrorComponentProps) {
+  return (
+    <InFrame>
+      <Failure {...props} />
+    </InFrame>
+  );
+}
+
+function Failure({ error, reset }: ErrorComponentProps) {
   useEffect(() => {
     if (
       error instanceof Error &&
