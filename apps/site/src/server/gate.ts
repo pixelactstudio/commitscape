@@ -86,13 +86,17 @@ export async function gate(request: Request, options: GateOptions): Promise<Resp
   });
 }
 
-/** A response as it leaves the Site: a page a link opens is kept by nothing and listed by no search engine, so once its Copy is gone nobody is shown it, and no server function's answer is kept either. */
+const KEPT_API = /^\/api\/(reports|work\/u)\//;
+
+/** A response as it leaves the Site: an answer only somebody signed in may ask for is kept by their own browser at most, never by a cache on the way; a page a link opens is kept by nothing and listed by no search engine, so once its Copy is gone nobody is shown it, and no server function's answer is kept either. */
 export function unkept(request: Request, response: Response, fnBase: string): Response {
   const { pathname } = new URL(request.url);
   const link = isLinkPage(pathname);
-  if (!link && !pathname.startsWith(fnBase)) return response;
+  const own = KEPT_API.test(pathname);
+  if (!link && !own && !pathname.startsWith(fnBase)) return response;
   const headers = new Headers(response.headers);
-  headers.set("cache-control", "private, no-store");
+  const kept = headers.get("cache-control") ?? "no-store";
+  headers.set("cache-control", own ? kept.replace(/^public\b/, "private") : "private, no-store");
   if (link) headers.set("x-robots-tag", "noindex");
   return new Response(response.body, {
     status: response.status,

@@ -200,6 +200,8 @@ describe("the gate", () => {
       expect(sent(path).headers.get("x-robots-tag"), path).toBe("noindex");
     }
     expect(sent(OPEN_FN).headers.get("cache-control")).toBe("private, no-store");
+    for (const path of ["/api/reports/acme/ownership", "/api/work/u/alice/proof.md"])
+      expect(sent(path).headers.get("cache-control"), path).toBe("private, max-age=60");
     for (const path of ["/api/cards/u/alice/totals.svg", "/gh/acme/ownership"])
       expect(sent(path).headers.get("cache-control"), path).toBe("public, max-age=60");
   });
