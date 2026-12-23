@@ -141,7 +141,10 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
       ? `${many(lines.length, "release", "releases")} in v${major}`
       : stable.length === 0 && lines.length === 0
         ? "No releases"
-        : yearTitle(inYear(lines, anchor));
+        : yearTitle(
+            inYear(lines, anchor),
+            mainFamily && !pre ? (data.summary?.in_year ?? null) : null,
+          );
   const families = data.families
     .filter((f) => f.family !== null && f.tags > 0)
     .map((f) => ({ value: f.family ?? "", label: f.family || (repo?.name ?? "Main") }));

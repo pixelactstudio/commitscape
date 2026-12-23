@@ -13,6 +13,7 @@ import {
   titleOf,
   versionOf,
   wordsOf,
+  yearTitle,
 } from "./model";
 
 const DAY = 86_400;
@@ -55,6 +56,14 @@ const tag = (
   reverts: 0,
   areas: [],
   ...more,
+});
+
+test("the year's title counts releases as Vitals and Compare do, and calls tags tags", () => {
+  expect(yearTitle(3, 3)).toBe("Three releases in 12 months");
+  expect(yearTitle(5, 1)).toBe("One release in 12 months, in five tags");
+  expect(yearTitle(0, 0)).toBe("No release in 12 months");
+  expect(yearTitle(12, null)).toBe("12 tags in 12 months");
+  expect(yearTitle(1, null)).toBe("One tag in 12 months");
 });
 
 test("versionOf drops the family before the version", () => {
