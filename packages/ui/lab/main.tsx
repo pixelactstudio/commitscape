@@ -57,7 +57,7 @@ for (let t = 0; t < times; t++)
   }
 const heats = files.map((f) => f.heat).sort((a, b) => b - a);
 const cut = [3, 91, 403, 1264].map((c) => heats[c * times] as number);
-const land = layoutLand(files, { aspect: Number(q.get("aspect") ?? 1.05) });
+const land = layoutLand(files, { aspect: Number(q.get("aspect") ?? 1.05), columns: 40000 });
 const n = land.columns.length;
 const place: Place = {
   count: n,
