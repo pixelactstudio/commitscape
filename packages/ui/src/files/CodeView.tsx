@@ -81,7 +81,11 @@ export function CodeView({
   const phone = usePhone();
   const height = phone ? 28 : 20;
   const longest = useMemo(
-    () => Math.min(WIDEST, lines.reduce((m, l) => Math.max(m, l.length), 0)),
+    () =>
+      Math.min(
+        WIDEST,
+        lines.reduce((m, l) => Math.max(m, l.length), 0),
+      ),
     [lines],
   );
   const virtual = useVirtualizer({
@@ -103,7 +107,10 @@ export function CodeView({
   const items = virtual.getVirtualItems();
   const offset = virtual.scrollOffset ?? 0;
   const view = scroller.current?.clientHeight ?? 892;
-  const first = Math.min(lines.length, Math.max(1, Math.floor(Math.max(0, offset - 16) / height) + 1));
+  const first = Math.min(
+    lines.length,
+    Math.max(1, Math.floor(Math.max(0, offset - 16) / height) + 1),
+  );
   const last = Math.min(lines.length, Math.max(first, Math.floor((offset + view - 16) / height)));
   useEffect(() => {
     onShown(first, last);

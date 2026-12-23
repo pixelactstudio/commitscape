@@ -106,9 +106,15 @@ function Owners({ owners, span }: { owners: NonNullable<StoryProps["owners"]>; s
                   <span className="sm:sr-only"> {o.commits === 1 ? "commit" : "commits"}</span>
                 </span>
               </span>
-              <span aria-hidden className="h-1.5 overflow-hidden rounded-full bg-data-track sm:hidden">
+              <span
+                aria-hidden
+                className="h-1.5 overflow-hidden rounded-full bg-data-track sm:hidden"
+              >
                 <span
-                  className={cx("block h-full rounded-full", o.you ? "bg-data-you" : "bg-data-amount-5")}
+                  className={cx(
+                    "block h-full rounded-full",
+                    o.you ? "bg-data-you" : "bg-data-amount-5",
+                  )}
                   style={{ width: `${(100 * o.commits) / top}%` }}
                 />
               </span>
@@ -245,7 +251,10 @@ export function Story(p: StoryProps) {
   return (
     <div className="flex flex-col divide-y divide-line-default">
       {p.note && (
-        <p role="status" className="p-6 type-small-13 text-secondary max-sm:p-4 max-sm:type-body-14">
+        <p
+          role="status"
+          className="p-6 type-small-13 text-secondary max-sm:p-4 max-sm:type-body-14"
+        >
           {p.note}
         </p>
       )}

@@ -18,8 +18,7 @@ const weekly = (values: readonly number[], at: readonly number[], per: Per) => {
 /** The one scale a column of small hills shares: the highest week of any of them. */
 export function smallScale(rows: readonly (readonly number[])[], per: Per = "day"): number {
   return rows.reduce(
-    (top, days) =>
-      Math.max(top, peak(weekly(days, samples(0, days.length, GRAIN[per].step), per))),
+    (top, days) => Math.max(top, peak(weekly(days, samples(0, days.length, GRAIN[per].step), per))),
     per === "day" ? 1 : 0.1,
   );
 }

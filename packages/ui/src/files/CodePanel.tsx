@@ -1,12 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import {
-  ChevronDown,
-  Copy01,
-  File06,
-  Link01,
-  SearchMd,
-  XClose,
-} from "@untitledui/icons";
+import { ChevronDown, Copy01, File06, Link01, SearchMd, XClose } from "@untitledui/icons";
 import { Menu, MenuContent, MenuItem as Item, MenuTrigger } from "@ui-sdk/react/menu";
 import { Core, type Part } from "../drawings";
 import { num } from "../drawings/format";
@@ -173,7 +166,13 @@ export function CodePanel(p: CodePanelProps) {
             </MenuContent>
           </Menu>
         )}
-        <Choice label="Colour the lines by" value={p.mode} options={MODES} onChange={p.onMode} className="max-sm:hidden" />
+        <Choice
+          label="Colour the lines by"
+          value={p.mode}
+          options={MODES}
+          onChange={p.onMode}
+          className="max-sm:hidden"
+        />
         <span className="flex items-center max-sm:hidden">
           <IconButton
             size="xs"
@@ -185,7 +184,12 @@ export function CodePanel(p: CodePanelProps) {
               setHit(null);
             }}
           />
-          <IconButton size="xs" icon={Copy01} label="Copy the whole file" onClick={() => p.onCopy("lines")} />
+          <IconButton
+            size="xs"
+            icon={Copy01}
+            label="Copy the whole file"
+            onClick={() => p.onCopy("lines")}
+          />
           {p.rawHref && (
             <IconButton size="xs" icon={File06} label="Open the raw file" href={p.rawHref} />
           )}
@@ -223,7 +227,10 @@ export function CodePanel(p: CodePanelProps) {
           </span>
         </div>
       )}
-      <div ref={box} className="flex h-[clamp(30rem,calc(100dvh-18.5rem),55.75rem)] min-w-0 max-sm:h-88">
+      <div
+        ref={box}
+        className="flex h-[clamp(30rem,calc(100dvh-18.5rem),55.75rem)] min-w-0 max-sm:h-88"
+      >
         {total > 1 && (
           <div
             className={cx(
@@ -295,7 +302,9 @@ function Keys({ colours, mode, fresh }: CodePanelProps) {
             </span>
           ))}
           {mode === "year" && fresh !== null && (
-            <span className="ml-auto max-sm:ml-0">{Math.round(fresh * 100)}% is from this year</span>
+            <span className="ml-auto max-sm:ml-0">
+              {Math.round(fresh * 100)}% is from this year
+            </span>
           )}
         </>
       )}

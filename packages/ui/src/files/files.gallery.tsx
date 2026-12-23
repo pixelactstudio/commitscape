@@ -45,7 +45,11 @@ const noop = () => {};
 const weeks = TOTAL.slice(-52);
 
 const nav = (page: string): FrameNav => {
-  const entry = (label: string, icon: FrameNav["groups"][number]["items"][number]["icon"], count?: number) => ({
+  const entry = (
+    label: string,
+    icon: FrameNav["groups"][number]["items"][number]["icon"],
+    count?: number,
+  ) => ({
     id: label,
     label,
     icon,
@@ -100,7 +104,13 @@ const bar = (
     title="Files"
     actions={
       <>
-        <WindowControl label="12 months" since="since 10 Dec 2025" spans={[]} value="1y" onSpan={noop} />
+        <WindowControl
+          label="12 months"
+          since="since 10 Dec 2025"
+          spans={[]}
+          value="1y"
+          onSpan={noop}
+        />
         <Button>Open on GitHub</Button>
       </>
     }
@@ -270,7 +280,13 @@ const filePage = (body: ReactNode, tab: "code" | "history" = "code", gone = fals
       sentence={
         gone
           ? "It is not at HEAD any more. It was deleted or moved."
-          : fileSentence({ lines: 1840, language: "TypeScript", window: "1y", commits: 61, rank: 1 })
+          : fileSentence({
+              lines: 1840,
+              language: "TypeScript",
+              window: "1y",
+              commits: 61,
+              rank: 1,
+            })
       }
       githubHref={gone ? null : "#"}
       onCopyPath={noop}
@@ -352,8 +368,26 @@ const gallery: Gallery = {
       width: 1440,
       node: filesPage({ rows: [], instead: <RowsLoading /> }),
     },
-    { name: "Files, nothing", width: 1440, node: <Frame nav={nav("Files")}>{bar}<FilesView {...empty} /></Frame> },
-    { name: "Files, one folder", width: 1440, node: <Frame nav={nav("Files")}>{bar}<FilesView {...one} /></Frame> },
+    {
+      name: "Files, nothing",
+      width: 1440,
+      node: (
+        <Frame nav={nav("Files")}>
+          {bar}
+          <FilesView {...empty} />
+        </Frame>
+      ),
+    },
+    {
+      name: "Files, one folder",
+      width: 1440,
+      node: (
+        <Frame nav={nav("Files")}>
+          {bar}
+          <FilesView {...one} />
+        </Frame>
+      ),
+    },
     {
       name: "Files, very large",
       width: 1440,
@@ -390,8 +424,18 @@ const gallery: Gallery = {
     { name: "One file", width: 1440, height: 1189, node: filePage(<Panel />) },
     { name: "One file at 820", width: 820, node: filePage(<Panel />) },
     { name: "One file on a phone", width: 390, node: filePage(<Panel />) },
-    { name: "One file, blame on its way", width: 1440, height: 900, node: filePage(<Panel state="loading" />) },
-    { name: "One file, blame failed", width: 1440, height: 900, node: filePage(<Panel state="none" />) },
+    {
+      name: "One file, blame on its way",
+      width: 1440,
+      height: 900,
+      node: filePage(<Panel state="loading" />),
+    },
+    {
+      name: "One file, blame failed",
+      width: 1440,
+      height: 900,
+      node: filePage(<Panel state="none" />),
+    },
     { name: "One file, loading", width: 1440, height: 900, node: filePage(<CodeLoading />) },
     { name: "One file, history", width: 1440, height: 900, node: filePage(null, "history") },
     {

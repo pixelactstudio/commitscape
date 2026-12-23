@@ -19,7 +19,9 @@ const PROSE = new Set(["markdown", "mdx"]);
 
 const nameOf = (line: string, prose: boolean): string | null => {
   if (prose) return HEADING.exec(line)?.[1] ?? null;
-  return (DECLARED.exec(line) ?? METHOD.exec(line) ?? BOUND.exec(line) ?? IMPL.exec(line))?.[1] ?? null;
+  return (
+    (DECLARED.exec(line) ?? METHOD.exec(line) ?? BOUND.exec(line) ?? IMPL.exec(line))?.[1] ?? null
+  );
 };
 
 /** The parts a file names at its left edge: its declarations, or a Markdown file's headings. Fewer than two are not worth a map. */
@@ -115,11 +117,7 @@ export function byYear(ranges: readonly BlameRange[], total: number): Painted {
 }
 
 /** The share of the lines written in the year of `now`, or null when blame says nothing. */
-export function thisYear(
-  ranges: readonly BlameRange[],
-  total: number,
-  now: number,
-): number | null {
+export function thisYear(ranges: readonly BlameRange[], total: number, now: number): number | null {
   const years = eachLine(ranges, total, (r) => yearOf(r.at)).filter((y) => y !== null);
   if (!years.length) return null;
   const year = yearOf(now);

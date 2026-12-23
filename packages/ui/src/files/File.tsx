@@ -26,7 +26,16 @@ import type { ScreenProps } from "../screens/props";
 import { useRepo } from "../story/context";
 import { person, pull as toPull } from "../to";
 import { CodePanel, type Colours } from "./CodePanel";
-import { byWho, byYear, chosenLines, linesOf, notesOf, partsOf, thisYear, type Mode } from "./fileModel";
+import {
+  byWho,
+  byYear,
+  chosenLines,
+  linesOf,
+  notesOf,
+  partsOf,
+  thisYear,
+  type Mode,
+} from "./fileModel";
 import { FileView, type FileTab, type FolderCrumb } from "./FileView";
 import { FileHistory, Picture, Plain } from "./FileStates";
 import { Story, type Owner, type StoryProps } from "./Story";
@@ -43,7 +52,14 @@ const foldersOf = (path: string) => {
 const iso = (seconds: number) => new Date(seconds * 1000).toISOString().slice(0, 10);
 
 /** One file: its text with who wrote it and when, what stands beside it, and its history. */
-export function OneFile({ git, meta, route, go, params, path }: ScreenProps & { git: GitSource; path: string }) {
+export function OneFile({
+  git,
+  meta,
+  route,
+  go,
+  params,
+  path,
+}: ScreenProps & { git: GitSource; path: string }) {
   const logins = useContext(LoginsContext);
   const viewer = useRepo()?.viewer?.toLowerCase() ?? null;
   const reader = useLoginPerson(viewer);
@@ -119,8 +135,7 @@ export function OneFile({ git, meta, route, go, params, path }: ScreenProps & { 
   const ranges = blame.data?.ranges;
   const total = lines.length;
   const painted = useMemo(
-    () =>
-      ranges ? (mode === "who" ? byWho(ranges, total, isYou) : byYear(ranges, total)) : null,
+    () => (ranges ? (mode === "who" ? byWho(ranges, total, isYou) : byYear(ranges, total)) : null),
     [ranges, total, mode, viewer],
   );
   const notes = useMemo(
@@ -157,7 +172,8 @@ export function OneFile({ git, meta, route, go, params, path }: ScreenProps & { 
     git.href({ ...codeLink(route, path, from), end: last === from ? undefined : last });
   const personHref = (id: number) => to.href(person(id));
   const loginHref = (login: string) => {
-    for (const [id, l] of logins) if (l.toLowerCase() === login.toLowerCase()) return personHref(id);
+    for (const [id, l] of logins)
+      if (l.toLowerCase() === login.toLowerCase()) return personHref(id);
     return undefined;
   };
 
@@ -218,15 +234,15 @@ export function OneFile({ git, meta, route, go, params, path }: ScreenProps & { 
         }
       : null;
 
-  const facts_: StoryProps["facts"] = [];
+  const listed: StoryProps["facts"] = [];
   if (known && known.commits > 0 && known.repo_commits > 0)
-    facts_.push({
+    listed.push({
       name: "Fixes",
       value: `${num(known.fixes)} of ${num(known.commits)}`,
       detail: `${Math.round((100 * known.fixes) / known.commits)}%. The repository: ${Math.round((100 * known.repo_fixes) / known.repo_commits)}%`,
     });
   if (known?.first)
-    facts_.push({
+    listed.push({
       name: "First commit",
       value: date(known.first.time),
       detail: known.first.person
@@ -234,9 +250,9 @@ export function OneFile({ git, meta, route, go, params, path }: ScreenProps & { 
         : undefined,
     });
   else if (factsMissing && all?.first_seen)
-    facts_.push({ name: "First commit", value: date(all.first_seen) });
+    listed.push({ name: "First commit", value: date(all.first_seen) });
   if (known?.released)
-    facts_.push({
+    listed.push({
       name: "Released in",
       value: `${num(known.released.held)} of ${num(known.released.of)} releases`,
       detail: `Since ${known.released.since}`,
@@ -245,7 +261,11 @@ export function OneFile({ git, meta, route, go, params, path }: ScreenProps & { 
   const coupled: StoryProps["coupled"] = data
     ? [...data.coupled]
         .sort((a, b) => b.degree - a.degree || a.path.localeCompare(b.path))
-        .map((c) => ({ ...c, href: git.href(codeLink(route, c.path)), onOpen: () => openFile(c.path) }))
+        .map((c) => ({
+          ...c,
+          href: git.href(codeLink(route, c.path)),
+          onOpen: () => openFile(c.path),
+        }))
     : null;
 
   const note = factsMissing
@@ -302,7 +322,9 @@ export function OneFile({ git, meta, route, go, params, path }: ScreenProps & { 
         </Plain>
       );
     if (gone) {
-      const near = tree.data ? find(tree.data.paths, nameOf(path), 5).map((i) => tree.data!.paths[i]!) : [];
+      const near = tree.data
+        ? find(tree.data.paths, nameOf(path), 5).map((i) => tree.data!.paths[i]!)
+        : [];
       return (
         <Plain
           icon={FileX02}
@@ -325,7 +347,8 @@ export function OneFile({ git, meta, route, go, params, path }: ScreenProps & { 
     }
     if (!told) return <CodeLoading />;
     if (binary) {
-      if (isImage(path) && raw) return <Picture src={`${raw}${rawPath(path)}`} alt={nameOf(path)} />;
+      if (isImage(path) && raw)
+        return <Picture src={`${raw}${rawPath(path)}`} alt={nameOf(path)} />;
       return (
         <Plain icon={File02} title={`A binary file of ${bytes(told.bytes)}`} actions={gitHubButton}>
           It holds no text to read here.
@@ -359,7 +382,9 @@ export function OneFile({ git, meta, route, go, params, path }: ScreenProps & { 
           title="The file's text could not be read"
           actions={<Button onClick={() => void text.refetch()}>Try again</Button>}
         >
-          {text.error instanceof Error ? text.error.message : "Neither GitHub nor the Site answered."}
+          {text.error instanceof Error
+            ? text.error.message
+            : "Neither GitHub nor the Site answered."}
         </Plain>
       );
     if (text.data === undefined) return <CodeLoading />;
@@ -422,8 +447,7 @@ export function OneFile({ git, meta, route, go, params, path }: ScreenProps & { 
           onCopy={(what) => {
             if (what === "link" && chosen)
               copy(new URL(lineHref(chosen[0], chosen[1]), location.href).href, "Link copied");
-            else if (chosen)
-              copy(lines.slice(chosen[0] - 1, chosen[1]).join("\n"), "Lines copied");
+            else if (chosen) copy(lines.slice(chosen[0] - 1, chosen[1]).join("\n"), "Lines copied");
             else copy(text.data!, "File copied");
           }}
           copied={copied}
@@ -480,7 +504,7 @@ export function OneFile({ git, meta, route, go, params, path }: ScreenProps & { 
           coupled={coupled}
           pulls={pulls}
           history={history}
-          facts={facts_}
+          facts={listed}
           reviewers={(reviewers.data?.reviewers ?? []).slice(0, 5).map((r) => ({
             login: r.login,
             words: `${num(r.comments)} ${r.comments === 1 ? "comment" : "comments"}`,

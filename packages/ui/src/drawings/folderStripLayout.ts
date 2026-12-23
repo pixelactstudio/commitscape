@@ -59,7 +59,9 @@ export function layoutFolderStrip(folders: readonly StripFolder[], width: number
   const shown = gather(folders, width);
   const total = sum(shown.map((f) => f.lines)) || 1;
   const room = width - GAP * Math.max(0, shown.length - 1);
-  const known = shown.flatMap((f) => f.parts.flatMap((p) => (p.density === null ? [] : [p.density])));
+  const known = shown.flatMap((f) =>
+    f.parts.flatMap((p) => (p.density === null ? [] : [p.density])),
+  );
   known.sort((a, b) => a - b);
   const rankOf = (v: number) => {
     let n = 0;

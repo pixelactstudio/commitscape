@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { ChevronDown, ChevronRight, File02, Folder } from "@untitledui/icons";
 import { Menu, MenuContent, MenuItem as Item, MenuTrigger } from "@ui-sdk/react/menu";
 import type { PersonRef, RowMain } from "@commitscape/data";
@@ -306,9 +313,7 @@ export function FilesView(p: FilesViewProps) {
         else focusRow(parentRow(tree, cursor));
       },
       Enter: () => {
-        const link = grid.current?.querySelector<HTMLElement>(
-          `[data-row="${cursor}"] [data-main]`,
-        );
+        const link = grid.current?.querySelector<HTMLElement>(`[data-row="${cursor}"] [data-main]`);
         link?.click();
       },
     };
@@ -406,184 +411,202 @@ export function FilesView(p: FilesViewProps) {
         <Columns columns={p.columns} flat={p.mode === "folders" && !!p.found} />
         <PhoneColumns columns={p.columns} />
         {p.instead ??
-          (p.found ? (
-            p.found.rows.map((row, i) => (
-              <FindRow
-                key={row.path}
-                row={row}
-                i={i}
-                cursor={i === cursor}
-                onFocus={setAt}
-                isYou={p.isYou}
-                now={p.now}
-                per={p.per}
-                max={max}
-                onFile={p.onFile}
-                fileHref={p.fileHref}
-                personHref={p.personHref}
-              />
-            ))
-          ) : (
-            (tree ?? []).map((row, i) => {
-              if (row.kind === "more")
-                return (
-                  <div
-                    key={row.id}
-                    role="row"
-                    aria-level={row.depth + 1}
-                    data-row={i}
-                    tabIndex={i === cursor ? 0 : -1}
-                    onFocus={() => setAt(i)}
-                    className={cx("flex h-10 items-center border-b border-line-subtle", ringInside)}
-                    style={{ paddingInlineStart: `calc(${indent(row.depth)}px + 3rem)` }}
-                  >
-                    <span role="gridcell">
-                      <button
-                        type="button"
-                        data-main=""
-                        tabIndex={-1}
-                        onClick={() => p.onMore(row.folder)}
-                        className="flex min-h-8 cursor-pointer items-center gap-1 type-small-13 text-primary hov:underline"
-                      >
-                        {row.words}
-                        <ChevronDown size={14} className="text-tertiary" aria-hidden />
-                      </button>
-                    </span>
-                  </div>
-                );
-              if (row.kind === "note")
-                return (
-                  <div
-                    key={row.id}
-                    role="row"
-                    aria-level={row.depth + 1}
-                    data-row={i}
-                    tabIndex={i === cursor ? 0 : -1}
-                    onFocus={() => setAt(i)}
-                    className={cx(
-                      "flex min-h-10 items-center gap-3 border-b border-line-subtle pr-6",
-                      ringInside,
-                    )}
-                    style={{ paddingInlineStart: `calc(${indent(row.depth)}px + 3rem)` }}
-                  >
-                    <span role="gridcell" className="flex items-center gap-3">
-                      <span className="type-small-13 text-secondary">{row.words}</span>
-                      {row.retry !== undefined && (
+          (p.found
+            ? p.found.rows.map((row, i) => (
+                <FindRow
+                  key={row.path}
+                  row={row}
+                  i={i}
+                  cursor={i === cursor}
+                  onFocus={setAt}
+                  isYou={p.isYou}
+                  now={p.now}
+                  per={p.per}
+                  max={max}
+                  onFile={p.onFile}
+                  fileHref={p.fileHref}
+                  personHref={p.personHref}
+                />
+              ))
+            : (tree ?? []).map((row, i) => {
+                if (row.kind === "more")
+                  return (
+                    <div
+                      key={row.id}
+                      role="row"
+                      aria-level={row.depth + 1}
+                      data-row={i}
+                      tabIndex={i === cursor ? 0 : -1}
+                      onFocus={() => setAt(i)}
+                      className={cx(
+                        "flex h-10 items-center border-b border-line-subtle",
+                        ringInside,
+                      )}
+                      style={{ paddingInlineStart: `calc(${indent(row.depth)}px + 3rem)` }}
+                    >
+                      <span role="gridcell">
                         <button
                           type="button"
                           data-main=""
                           tabIndex={-1}
-                          onClick={() => p.onRetry(row.retry!)}
-                          className="min-h-8 cursor-pointer type-small-13 text-primary hov:underline"
+                          onClick={() => p.onMore(row.folder)}
+                          className="flex min-h-8 cursor-pointer items-center gap-1 type-small-13 text-primary hov:underline"
                         >
-                          Try again
+                          {row.words}
+                          <ChevronDown size={14} className="text-tertiary" aria-hidden />
                         </button>
+                      </span>
+                    </div>
+                  );
+                if (row.kind === "note")
+                  return (
+                    <div
+                      key={row.id}
+                      role="row"
+                      aria-level={row.depth + 1}
+                      data-row={i}
+                      tabIndex={i === cursor ? 0 : -1}
+                      onFocus={() => setAt(i)}
+                      className={cx(
+                        "flex min-h-10 items-center gap-3 border-b border-line-subtle pr-6",
+                        ringInside,
+                      )}
+                      style={{ paddingInlineStart: `calc(${indent(row.depth)}px + 3rem)` }}
+                    >
+                      <span role="gridcell" className="flex items-center gap-3">
+                        <span className="type-small-13 text-secondary">{row.words}</span>
+                        {row.retry !== undefined && (
+                          <button
+                            type="button"
+                            data-main=""
+                            tabIndex={-1}
+                            onClick={() => p.onRetry(row.retry!)}
+                            className="min-h-8 cursor-pointer type-small-13 text-primary hov:underline"
+                          >
+                            Try again
+                          </button>
+                        )}
+                      </span>
+                    </div>
+                  );
+                const you = !!row.main && p.isYou(row.main.person);
+                const folder = row.kind === "folder";
+                const href = folder ? p.folderHref(row.id) : p.fileHref(row.id);
+                return (
+                  <div
+                    key={row.id}
+                    role="row"
+                    aria-level={row.depth + 1}
+                    aria-expanded={folder ? row.open : undefined}
+                    data-row={i}
+                    tabIndex={i === cursor ? 0 : -1}
+                    onFocus={() => setAt(i)}
+                    className={cx(
+                      "relative flex h-11.5 items-center gap-5 border-b border-line-subtle px-6 hov:bg-surface-hover @max-2xl:h-16 @max-2xl:gap-3 @max-2xl:px-4",
+                      ringInside,
+                    )}
+                  >
+                    <span role="gridcell" className="flex min-w-0 flex-1 flex-col">
+                      <span
+                        className="flex min-w-0 items-center gap-2"
+                        style={{ paddingInlineStart: indent(row.depth) }}
+                      >
+                        <span className="grid size-4 shrink-0 place-items-center text-tertiary">
+                          {folder ? (
+                            row.open ? (
+                              <ChevronDown size={16} aria-hidden />
+                            ) : (
+                              <ChevronRight size={16} aria-hidden />
+                            )
+                          ) : null}
+                        </span>
+                        {folder ? (
+                          <Folder
+                            size={16}
+                            className={
+                              row.depth === 0 ? "shrink-0 text-primary" : "shrink-0 text-secondary"
+                            }
+                            aria-hidden
+                          />
+                        ) : (
+                          <File02 size={16} className="shrink-0 text-secondary" aria-hidden />
+                        )}
+                        <Pressable
+                          href={href}
+                          data-main=""
+                          tabIndex={-1}
+                          title={row.id}
+                          onClick={(e) => {
+                            if (modified(e)) return;
+                            e.preventDefault();
+                            if (folder) p.onOpenFolder(row.id, !row.open);
+                            else p.onFile(row.id);
+                          }}
+                          className={cx(
+                            "min-w-0 cursor-pointer truncate text-left text-primary no-underline after:absolute after:inset-0",
+                            row.depth === 0 ? "type-body-14-medium" : "type-body-14",
+                          )}
+                        >
+                          {row.name}
+                        </Pressable>
+                        {!folder && row.hot && (
+                          <span className="shrink-0 type-small-13 text-watch">Hotspot</span>
+                        )}
+                        <span className="shrink-0 type-body-14 text-tertiary @2xl:hidden">
+                          {shownLines(row.lines)} lines
+                        </span>
+                      </span>
+                      <span
+                        style={{ paddingInlineStart: indent(row.depth) + 24 }}
+                        className="@2xl:hidden"
+                      >
+                        <PhoneWho main={row.main} lines={row.lines} you={you} />
+                      </span>
+                    </span>
+                    <span
+                      role="gridcell"
+                      className="flex w-19 items-center gap-2.5 @5xl:w-49 @max-2xl:hidden"
+                    >
+                      <span className="w-11 text-right type-body-14 text-primary">
+                        {shownLines(row.lines)}
+                      </span>
+                      {folder && (
+                        <span
+                          aria-hidden
+                          className="h-1.5 rounded-[1.5px] bg-data-amount-4 @max-5xl:hidden"
+                          style={{ width: Math.max(2, (142 * row.lines) / top) }}
+                        />
                       )}
                     </span>
+                    <span
+                      role="gridcell"
+                      className="w-18 text-right type-body-14 text-primary @max-2xl:order-1 @max-2xl:w-12"
+                    >
+                      {row.commits === null ? "–" : num(row.commits)}
+                    </span>
+                    <Hill
+                      counts={row.counts}
+                      yours={row.yours}
+                      max={max}
+                      per={p.per}
+                      name={row.name}
+                    />
+                    <span
+                      role="gridcell"
+                      className="w-24 type-small-13 text-secondary @max-5xl:hidden"
+                    >
+                      {lastWords(row.last, p.now)}
+                    </span>
+                    <Who main={row.main} isYou={p.isYou} href={p.personHref} />
                   </div>
                 );
-              const you = !!row.main && p.isYou(row.main.person);
-              const folder = row.kind === "folder";
-              const href = folder ? p.folderHref(row.id) : p.fileHref(row.id);
-              return (
-                <div
-                  key={row.id}
-                  role="row"
-                  aria-level={row.depth + 1}
-                  aria-expanded={folder ? row.open : undefined}
-                  data-row={i}
-                  tabIndex={i === cursor ? 0 : -1}
-                  onFocus={() => setAt(i)}
-                  className={cx(
-                    "relative flex h-11.5 items-center gap-5 border-b border-line-subtle px-6 hov:bg-surface-hover @max-2xl:h-16 @max-2xl:gap-3 @max-2xl:px-4",
-                    ringInside,
-                  )}
-                >
-                  <span role="gridcell" className="flex min-w-0 flex-1 flex-col">
-                    <span
-                      className="flex min-w-0 items-center gap-2"
-                      style={{ paddingInlineStart: indent(row.depth) }}
-                    >
-                      <span className="grid size-4 shrink-0 place-items-center text-tertiary">
-                        {folder ? (
-                          row.open ? (
-                            <ChevronDown size={16} aria-hidden />
-                          ) : (
-                            <ChevronRight size={16} aria-hidden />
-                          )
-                        ) : null}
-                      </span>
-                      {folder ? (
-                        <Folder
-                          size={16}
-                          className={row.depth === 0 ? "shrink-0 text-primary" : "shrink-0 text-secondary"}
-                          aria-hidden
-                        />
-                      ) : (
-                        <File02 size={16} className="shrink-0 text-secondary" aria-hidden />
-                      )}
-                      <Pressable
-                        href={href}
-                        data-main=""
-                        tabIndex={-1}
-                        title={row.id}
-                        onClick={(e) => {
-                          if (modified(e)) return;
-                          e.preventDefault();
-                          if (folder) p.onOpenFolder(row.id, !row.open);
-                          else p.onFile(row.id);
-                        }}
-                        className={cx(
-                          "min-w-0 cursor-pointer truncate text-left text-primary no-underline after:absolute after:inset-0",
-                          row.depth === 0 ? "type-body-14-medium" : "type-body-14",
-                        )}
-                      >
-                        {row.name}
-                      </Pressable>
-                      {!folder && row.hot && (
-                        <span className="shrink-0 type-small-13 text-watch">Hotspot</span>
-                      )}
-                      <span className="shrink-0 type-body-14 text-tertiary @2xl:hidden">
-                        {shownLines(row.lines)} lines
-                      </span>
-                    </span>
-                    <span style={{ paddingInlineStart: indent(row.depth) + 24 }} className="@2xl:hidden">
-                      <PhoneWho main={row.main} lines={row.lines} you={you} />
-                    </span>
-                  </span>
-                  <span role="gridcell" className="flex w-19 items-center gap-2.5 @5xl:w-49 @max-2xl:hidden">
-                    <span className="w-11 text-right type-body-14 text-primary">
-                      {shownLines(row.lines)}
-                    </span>
-                    {folder && (
-                      <span
-                        aria-hidden
-                        className="h-1.5 rounded-[1.5px] bg-data-amount-4 @max-5xl:hidden"
-                        style={{ width: Math.max(2, (142 * row.lines) / top) }}
-                      />
-                    )}
-                  </span>
-                  <span role="gridcell" className="w-18 text-right type-body-14 text-primary @max-2xl:order-1 @max-2xl:w-12">
-                    {row.commits === null ? "–" : num(row.commits)}
-                  </span>
-                  <Hill
-                    counts={row.counts}
-                    yours={row.yours}
-                    max={max}
-                    per={p.per}
-                    name={row.name}
-                  />
-                  <span role="gridcell" className="w-24 type-small-13 text-secondary @max-5xl:hidden">
-                    {lastWords(row.last, p.now)}
-                  </span>
-                  <Who main={row.main} isYou={p.isYou} href={p.personHref} />
-                </div>
-              );
-            })
-          ))}
+              }))}
       </div>
       {p.found && !p.instead && (
-        <p role="status" className="px-6 py-3 type-small-13 text-secondary @max-2xl:px-4 @max-2xl:type-body-14">
+        <p
+          role="status"
+          className="px-6 py-3 type-small-13 text-secondary @max-2xl:px-4 @max-2xl:type-body-14"
+        >
           {p.found.words}
         </p>
       )}

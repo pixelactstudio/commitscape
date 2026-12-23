@@ -28,7 +28,10 @@ describe("the strip", () => {
   });
 
   test("draws the folders too narrow to touch as one", () => {
-    const many = [folder("big/", 10_000), ...Array.from({ length: 40 }, (_, i) => folder(`${i}/`, 1))];
+    const many = [
+      folder("big/", 10_000),
+      ...Array.from({ length: 40 }, (_, i) => folder(`${i}/`, 1)),
+    ];
     expect(gather(many, 1000).map((f) => f.name)).toEqual(["big/", "40 more"]);
   });
 
@@ -45,7 +48,9 @@ describe("the strip", () => {
 
 describe("the list of files", () => {
   test("says which folder is largest and which changes the most", () => {
-    expect(filesTitle(FOLDERS_ANSWER)).toBe("render is the largest folder, router changes the most");
+    expect(filesTitle(FOLDERS_ANSWER)).toBe(
+      "render is the largest folder, router changes the most",
+    );
     expect(filesTitle({ ...FOLDERS_ANSWER, folders: [], files: 1 })).toBe("1 file");
   });
 
@@ -62,12 +67,14 @@ describe("the list of files", () => {
       root: null,
     });
     const at = rows.findIndex((r) => r.id === "router/");
-    expect(rows.slice(at, at + 4).map((r) => [r.kind, "name" in r ? r.name : "", r.depth])).toEqual([
-      ["folder", "router", 0],
-      ["folder", "match", 1],
-      ["folder", "loaders", 1],
-      ["file", "revalidate.ts", 2],
-    ]);
+    expect(rows.slice(at, at + 4).map((r) => [r.kind, "name" in r ? r.name : "", r.depth])).toEqual(
+      [
+        ["folder", "router", 0],
+        ["folder", "match", 1],
+        ["folder", "loaders", 1],
+        ["file", "revalidate.ts", 2],
+      ],
+    );
     expect(rows.find((r) => r.kind === "more")).toMatchObject({ words: "63 more files" });
   });
 
@@ -98,9 +105,9 @@ describe("the list of files", () => {
     expect(foundFiles(tree, [row("src/app.ts", 1)], { ...narrow, who: 1 }).rows).toEqual([
       expect.objectContaining({ path: "src/app.ts", commits: 3 }),
     ]);
-    expect(
-      foundFiles(tree, [], { ...narrow, lang: "markdown" }).rows.map((r) => r.path),
-    ).toEqual(["docs/a.md"]);
+    expect(foundFiles(tree, [], { ...narrow, lang: "markdown" }).rows.map((r) => r.path)).toEqual([
+      "docs/a.md",
+    ]);
     expect(foundFiles(tree, [], { ...narrow, q: "apptest" }).rows[0]?.path).toBe("src/app.test.ts");
   });
 });
@@ -142,9 +149,7 @@ describe("one file", () => {
   });
 
   test("notes who wrote a run where the writer or month changes", () => {
-    expect(
-      notesOf(ranges, NOW, (p) => p.login === "ada").map((n) => [n.line, n.words]),
-    ).toEqual([
+    expect(notesOf(ranges, NOW, (p) => p.login === "ada").map((n) => [n.line, n.words])).toEqual([
       [1, "You, yesterday"],
       [3, "bo, October 2024"],
     ]);
@@ -152,7 +157,14 @@ describe("one file", () => {
 
   test("names the parts a file declares at its left edge", () => {
     const parts = partsOf(
-      ["import x from 'y';", "", "export async function readLoaders() {", "  function inner() {}", "}", "class Store {}"],
+      [
+        "import x from 'y';",
+        "",
+        "export async function readLoaders() {",
+        "  function inner() {}",
+        "}",
+        "class Store {}",
+      ],
       "typescript",
     );
     expect(parts).toEqual([
@@ -160,14 +172,12 @@ describe("one file", () => {
       { name: "readLoaders", from: 2 },
       { name: "Store", from: 5 },
     ]);
-    expect(partsOf(["func (r *Repo) Open() {", "func Close() {"], "go").map((p) => p.name)).toEqual([
-      "Open",
-      "Close",
-    ]);
-    expect(partsOf(["# One", "```", "# not a heading", "```", "## Two"], "markdown").map((p) => p.name)).toEqual([
-      "One",
-      "Two",
-    ]);
+    expect(partsOf(["func (r *Repo) Open() {", "func Close() {"], "go").map((p) => p.name)).toEqual(
+      ["Open", "Close"],
+    );
+    expect(
+      partsOf(["# One", "```", "# not a heading", "```", "## Two"], "markdown").map((p) => p.name),
+    ).toEqual(["One", "Two"]);
     expect(partsOf(["const a = 1;"], "typescript")).toEqual([]);
     expect(partAt(parts, 4)?.name).toBe("readLoaders");
   });
@@ -201,7 +211,13 @@ describe("one file", () => {
       fileSentence({ lines: 1840, language: "TypeScript", window: "1y", commits: 61, rank: 1 }),
     ).toBe("1,840 lines of TypeScript. It changed 61 times in 12 months, the most of any file.");
     expect(
-      fileSentence({ lines: null, language: "A binary file", window: "30d", commits: 0, rank: null }),
+      fileSentence({
+        lines: null,
+        language: "A binary file",
+        window: "30d",
+        commits: 0,
+        rank: null,
+      }),
     ).toBe("A binary file. Its lines are not counted. It did not change in 30 days.");
   });
 });

@@ -71,7 +71,13 @@ const inside = (folder: (typeof FOLDERS)[number]) => {
       last: lastOf(i * 3),
       hotspots: i < 2 ? 4 : 0,
       main: main(holder, 0.4 + ((i * 7) % 30) / 100),
-      yours: holder === "maya" ? { commits: Math.round(commits * 0.6), counts: counts(folder.seed * 31 + i, Math.round(commits * 0.6)) } : null,
+      yours:
+        holder === "maya"
+          ? {
+              commits: Math.round(commits * 0.6),
+              counts: counts(folder.seed * 31 + i, Math.round(commits * 0.6)),
+            }
+          : null,
     };
   });
 };
@@ -139,7 +145,10 @@ const file = (name: string, lines: number, commits: number, share: number, days:
   last: lastOf(days),
   hotspot: true,
   main: main("maya", share),
-  yours: { commits: Math.round(commits * share), counts: counts(name.length * 13 + lines, Math.round(commits * share)) },
+  yours: {
+    commits: Math.round(commits * share),
+    counts: counts(name.length * 13 + lines, Math.round(commits * share)),
+  },
 });
 
 export const ROUTER_FACTS = facts("router/", {
@@ -210,7 +219,11 @@ const sample = () => {
   const body = (name: string, size: number, year: number, who: PersonId) => {
     lines.push([`export function ${name}(run: Run): Result {`, year, who]);
     for (let i = 1; i < size - 1; i++)
-      lines.push([`  const step${i} = run.steps[${i}]?.value ?? null;`, r() > 0.3 ? year : year - 1, who]);
+      lines.push([
+        `  const step${i} = run.steps[${i}]?.value ?? null;`,
+        r() > 0.3 ? year : year - 1,
+        who,
+      ]);
     lines.push(["}", year, who]);
   };
   const [first, ...rest] = PARTS;
@@ -224,11 +237,22 @@ const SAMPLE = sample();
 
 export const SAMPLE_TEXT = SAMPLE.map(([code]) => code).join("\n");
 
-export const SAMPLE_BLAME: BlameRange[] = SAMPLE.reduce<BlameRange[]>((ranges, [, year, who], i) => {
-  const last = ranges.at(-1);
-  const at = Date.UTC(year, 1, 1) / 1000;
-  const person = { name: PEOPLE[who], login: who };
-  if (last && last.person.login === who && last.at === at) last.to = i + 1;
-  else ranges.push({ from: i + 1, to: i + 1, sha: `a91f3c${i}`, at, subject: "Read loaders at once", person });
-  return ranges;
-}, []);
+export const SAMPLE_BLAME: BlameRange[] = SAMPLE.reduce<BlameRange[]>(
+  (ranges, [, year, who], i) => {
+    const last = ranges.at(-1);
+    const at = Date.UTC(year, 1, 1) / 1000;
+    const person = { name: PEOPLE[who], login: who };
+    if (last && last.person.login === who && last.at === at) last.to = i + 1;
+    else
+      ranges.push({
+        from: i + 1,
+        to: i + 1,
+        sha: `a91f3c${i}`,
+        at,
+        subject: "Read loaders at once",
+        person,
+      });
+    return ranges;
+  },
+  [],
+);

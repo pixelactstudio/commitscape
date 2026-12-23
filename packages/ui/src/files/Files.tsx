@@ -110,13 +110,17 @@ export function Files({ git, meta, route, go, params }: ScreenProps & { git: Git
   });
   const list = [...open];
   const asked = useQueries({
-    queries: list.map((folder) => dataQuery<FolderFacts>(source, "/api/folder", folderParams(folder))),
+    queries: list.map((folder) =>
+      dataQuery<FolderFacts>(source, "/api/folder", folderParams(folder)),
+    ),
   });
   const top = useQuery({
     ...dataQuery<FolderFacts>(source, "/api/folder", folderParams(folders?.place ?? "")),
     enabled: !!folders && mode === "folders" && !searching,
   });
-  const opened = new Map<string, Opened>(list.map((folder, i) => [folder, openedAs(asked[i]?.data)]));
+  const opened = new Map<string, Opened>(
+    list.map((folder, i) => [folder, openedAs(asked[i]?.data)]),
+  );
 
   const rows = folders
     ? treeRows({
@@ -157,7 +161,8 @@ export function Files({ git, meta, route, go, params }: ScreenProps & { git: Git
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [tree.data]);
 
-  const span = route.from !== undefined || route.to !== undefined ? "range" : (params.window as string);
+  const span =
+    route.from !== undefined || route.to !== undefined ? "range" : (params.window as string);
   const periods = folders?.periods.step === "month" ? "month" : "week";
 
   let found: FilesViewProps["found"] = null;
@@ -182,17 +187,15 @@ export function Files({ git, meta, route, go, params }: ScreenProps & { git: Git
     if (risk.error) instead = <Instead words="The Hotspots could not be read." />;
     else if (!risk.data) instead = <RowsLoading rows={8} />;
     else {
-      const hot = risk.data.hotspots.slice(0, 200).map(
-        (h): Found & { counts: number[] } => ({
-          path: h.path,
-          lines: h.lines,
-          commits: h.churn,
-          last: h.last_touched,
-          owner: h.owner,
-          hot: false,
-          counts: h.churn_by,
-        }),
-      );
+      const hot = risk.data.hotspots.slice(0, 200).map((h): Found & { counts: number[] } => ({
+        path: h.path,
+        lines: h.lines,
+        commits: h.churn,
+        last: h.last_touched,
+        owner: h.owner,
+        hot: false,
+        counts: h.churn_by,
+      }));
       found = {
         rows: hot,
         total: risk.data.hotspots.length,
@@ -206,7 +209,9 @@ export function Files({ git, meta, route, go, params }: ScreenProps & { git: Git
 
   return (
     <FilesView
-      title={folders ? filesTitle(folders) : tree.data ? count(tree.data.paths.length, "file") : "Files"}
+      title={
+        folders ? filesTitle(folders) : tree.data ? count(tree.data.paths.length, "file") : "Files"
+      }
       note={
         folders
           ? filesSize(folders)
@@ -274,7 +279,9 @@ const openedAs = (answer: Parameters<typeof sectionOf<FolderFacts>>[0]): Opened 
 const foundWords = (total: number, shown: number, inTable: number) => {
   if (total === 0) return "No file matches. Take a filter off, or type less of the name.";
   const head =
-    shown < total ? `The first ${count(shown, "file")} of ${count(total, "match", "matches")}.` : `${count(total, "file")}.`;
+    shown < total
+      ? `The first ${count(shown, "file")} of ${count(total, "match", "matches")}.`
+      : `${count(total, "file")}.`;
   return inTable > EVERY_FILE
     ? `${head} Commits and owners are known for the ${count(EVERY_FILE, "file")} that change most.`
     : head;

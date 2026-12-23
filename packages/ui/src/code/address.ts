@@ -48,4 +48,3 @@ export function repoPathOf(from: string, href: string): string | null {
   }
   return `${parts.join("/")}${clean.endsWith("/") && parts.length > 0 ? "/" : ""}`;
 }
-

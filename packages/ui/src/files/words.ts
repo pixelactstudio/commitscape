@@ -11,7 +11,13 @@ const WINDOWS: Record<string, string> = {
 export const spanWords = (window: string): string => WINDOWS[window] ?? "in these dates";
 
 export const columnWords = (window: string): string =>
-  window === "1y" ? "12 months" : window === "90d" ? "90 days" : window === "30d" ? "30 days" : "Over time";
+  window === "1y"
+    ? "12 months"
+    : window === "90d"
+      ? "90 days"
+      : window === "30d"
+        ? "30 days"
+        : "Over time";
 
 const LANGUAGES: Record<string, string> = {
   typescript: "TypeScript",

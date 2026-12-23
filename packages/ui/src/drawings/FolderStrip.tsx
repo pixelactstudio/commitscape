@@ -24,7 +24,13 @@ export type FolderStripProps = {
 const toneOf = (step: number | null) => (step === null ? "data-ground" : `data-amount-${step}`);
 
 const inkOn = (step: number | null) =>
-  step === null ? "text-primary" : step >= 5 ? "text-inverse" : step === 4 ? "text-on-mid" : "text-primary";
+  step === null
+    ? "text-primary"
+    : step >= 5
+      ? "text-inverse"
+      : step === 4
+        ? "text-on-mid"
+        : "text-primary";
 
 /** A whole repository in one line: a folder is as wide as its lines, its folders coloured by commits a file. Pressing one opens it. */
 export function FolderStrip({
