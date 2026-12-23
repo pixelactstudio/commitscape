@@ -19,8 +19,11 @@ export type ActivityDaysProps = {
   /** Words beside a day that removed far more than any other, whose bar is cut. */
   note?: { title: string; detail?: string };
   label: string;
-  /** What one unit is. */
+  /** What one unit is, and several when adding an "s" is wrong. */
   noun?: string;
+  plural?: string;
+  /** How a bar of several days is made: their sum, or the largest of them. */
+  combine?: "sum" | "max";
   /** The height of the largest day added. */
   up?: number;
   /** The phone's drawing: fewer, wider bars and no rows of releases and people. Under 560 wide by itself. */
@@ -51,6 +54,8 @@ export function ActivityDays({
   note,
   label,
   noun = "line",
+  plural,
+  combine = "sum",
   up,
   narrow: narrowProp,
   active,
@@ -75,10 +80,10 @@ export function ActivityDays({
   const step = barStep(shownTo - shownFrom, narrow);
   const bins = useMemo(
     () => ({
-      added: binned(added, shownFrom, shownTo, step),
-      removed: removed ? binned(removed, shownFrom, shownTo, step) : undefined,
+      added: binned(added, shownFrom, shownTo, step, combine),
+      removed: removed ? binned(removed, shownFrom, shownTo, step, combine) : undefined,
     }),
-    [added, removed, shownFrom, shownTo, step],
+    [added, removed, shownFrom, shownTo, step, combine],
   );
   const layout = useMemo(
     () =>
@@ -136,10 +141,10 @@ export function ActivityDays({
         {
           swatch: "data-amount-5",
           name: removed ? "Added" : "",
-          value: count(bins.added[at] ?? 0, noun),
+          value: count(bins.added[at] ?? 0, noun, plural),
         },
         ...(bins.removed
-          ? [{ swatch: "data-rest", name: "Removed", value: count(bins.removed[at] ?? 0, noun) }]
+          ? [{ swatch: "data-rest", name: "Removed", value: count(bins.removed[at] ?? 0, noun, plural) }]
           : []),
       ],
     };
@@ -181,8 +186,8 @@ export function ActivityDays({
       table={
         <DataTable
           caption={label}
-          columns={["Month", "Added", ...(removed ? ["Removed"] : [])]}
-          rows={monthly(start, added, removed, from, to)}
+          columns={["Month", ...(removed ? ["Added", "Removed"] : [plural ?? `${noun}s`])]}
+          rows={monthly(start, added, removed, from, to, combine)}
         />
       }
     >
@@ -334,13 +339,17 @@ function monthly(
   removed: number[] | undefined,
   from: number,
   to: number,
+  combine: "sum" | "max",
 ): (string | number)[][] {
   const out = new Map<string, [number, number]>();
   for (let d = from; d < to; d++) {
     const date = dayOf(start, d);
     const key = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
     const [a, r] = out.get(key) ?? [0, 0];
-    out.set(key, [a + (added[d] ?? 0), r + (removed?.[d] ?? 0)]);
+    out.set(key, [
+      combine === "max" ? Math.max(a, added[d] ?? 0) : a + (added[d] ?? 0),
+      r + (removed?.[d] ?? 0),
+    ]);
   }
   return [...out].map(([k, [a, r]]) => (removed ? [k, a, r] : [k, a]));
 }

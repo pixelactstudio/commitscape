@@ -16,17 +16,21 @@ export function barStep(span: number, narrow: boolean): number {
   return span <= 400 ? 1 : span <= 2800 ? 7 : span <= 12_000 ? 30 : 91;
 }
 
-/** The days from `from` to `to` added up in bars of `step` days. */
+/** The days from `from` to `to` in bars of `step` days: added up, or the largest day of each. */
 export function binned(
   values: readonly number[],
   from: number,
   to: number,
   step: number,
+  combine: "sum" | "max" = "sum",
 ): number[] {
   const out: number[] = [];
   for (let first = from; first < to; first += step) {
     let total = 0;
-    for (let d = first; d < Math.min(to, first + step); d++) total += values[d] ?? 0;
+    for (let d = first; d < Math.min(to, first + step); d++) {
+      const value = values[d] ?? 0;
+      total = combine === "max" ? Math.max(total, value) : total + value;
+    }
     out.push(total);
   }
   return out;
