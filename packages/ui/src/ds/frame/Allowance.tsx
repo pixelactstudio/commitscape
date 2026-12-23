@@ -1,17 +1,14 @@
 import { cx } from "../cx";
 
-/** The viewer's GitHub allowance this hour, and when it resets. */
-export function Allowance({
-  remaining,
-  limit,
-  resets,
-  lost = false,
-}: {
-  remaining?: number;
-  limit?: number;
-  resets?: string;
+export type AllowanceProps = {
+  remaining?: number | undefined;
+  limit?: number | undefined;
+  resets?: string | undefined;
   lost?: boolean;
-}) {
+};
+
+/** The viewer's GitHub allowance this hour, and when it resets. */
+export function Allowance({ remaining, limit, resets, lost = false }: AllowanceProps) {
   const known = !lost && limit !== undefined && limit > 0 && remaining !== undefined;
   const low = known && remaining / limit < 0.1;
   return (
@@ -21,7 +18,11 @@ export function Allowance({
         {lost ? (
           <span className="text-tertiary">Needs sign-in</span>
         ) : (
-          low && <span className="type-small-13-medium text-watch">Low</span>
+          low && (
+            <span className="type-small-13-medium text-watch">
+              {remaining === 0 ? "Used up" : "Low"}
+            </span>
+          )
         )}
       </div>
       <span
