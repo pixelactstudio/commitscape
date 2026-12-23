@@ -129,7 +129,9 @@ const placeOf = (source: TerrainSource, folder: string | null): Place | null => 
 export function TerrainPage(props: TerrainPageProps) {
   const { source, view, you } = props;
   const ground = source.ground;
-  const phone = useMedia("(max-width: 639px)");
+  const narrow = useMedia("(max-width: 639px)");
+  const [root, rootSize] = useSize<HTMLDivElement>();
+  const phone = rootSize.width > 0 ? rootSize.width < 640 : narrow;
   const calm = useMedia("(prefers-reduced-motion: reduce)");
   const gl = useWebgl();
   const stamp = useThemeStamp();
@@ -850,10 +852,10 @@ export function TerrainPage(props: TerrainPageProps) {
     return (
       <div
         data-terrain
+        ref={root}
         className="flex flex-col"
         style={{ height: "calc(100dvh - 8.25rem)", minHeight: 520 }}
       >
-        {bar}
         <div ref={box} className="relative min-h-0 flex-1 overflow-hidden">
           {stage}
           <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-1 px-4 pt-4">
@@ -954,6 +956,7 @@ export function TerrainPage(props: TerrainPageProps) {
   return (
     <div
       data-terrain
+      ref={root}
       className="flex min-h-[560px] w-full"
       style={{ height: "calc(100dvh - 4.375rem)" }}
     >

@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type RefObject,
-} from "react";
+import { useCallback, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 /** Whether a media query holds, following it as it changes. False on the server. */
 export function useMedia(query: string): boolean {
@@ -67,15 +60,14 @@ export function useWebgl(): boolean {
   return useSyncExternalStore(never, webgl, () => false);
 }
 
-/** The size of an element as it resizes. */
+/** The size of an element as it resizes, through a ref that follows the element when it is replaced. */
 export function useSize<T extends HTMLElement>(): [
-  RefObject<T | null>,
+  (el: T | null) => void,
   { width: number; height: number },
 ] {
-  const ref = useRef<T | null>(null);
+  const [el, setEl] = useState<T | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
-    const el = ref.current;
     if (!el) return;
     const read = () => {
       const r = el.getBoundingClientRect();
@@ -86,6 +78,6 @@ export function useSize<T extends HTMLElement>(): [
     const watch = new ResizeObserver(read);
     watch.observe(el);
     return () => watch.disconnect();
-  }, []);
-  return [ref, size];
+  }, [el]);
+  return [setEl, size];
 }
