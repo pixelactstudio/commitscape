@@ -45,17 +45,26 @@ export function monotone(points: readonly Point[]): string {
 }
 
 /** The outline of weekly values as a ridge from `x0` to `x1`, `zero` at the foot and `unit` pixels for one. */
-export function ridge(values: readonly number[], x0: number, x1: number, zero: number, unit: number) {
+export function ridge(
+  values: readonly number[],
+  x0: number,
+  x1: number,
+  zero: number,
+  unit: number,
+) {
   return monotone(
-    values.map((v, i) => [
-      x0 + ((x1 - x0) * i) / Math.max(1, values.length - 1),
-      zero - v * unit,
-    ]),
+    values.map((v, i) => [x0 + ((x1 - x0) * i) / Math.max(1, values.length - 1), zero - v * unit]),
   );
 }
 
 /** The same ridge closed down to its foot. */
-export function mound(values: readonly number[], x0: number, x1: number, zero: number, unit: number) {
+export function mound(
+  values: readonly number[],
+  x0: number,
+  x1: number,
+  zero: number,
+  unit: number,
+) {
   return `${ridge(values, x0, x1, zero, unit)}L${round(x1)} ${round(zero)}L${round(x0)} ${round(zero)}Z`;
 }
 

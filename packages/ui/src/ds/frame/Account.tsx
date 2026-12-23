@@ -12,12 +12,17 @@ export function ReadState({ read }: { read: ReadModel }) {
     <div className="flex flex-col gap-1 px-2">
       <div className="flex min-h-7 items-center gap-1.5">
         <span
-          className={cx("min-w-0 flex-1 truncate type-small-13", read.failed ? "text-act" : "text-tertiary")}
+          className={cx(
+            "min-w-0 flex-1 truncate type-small-13",
+            read.failed ? "text-act" : "text-tertiary",
+          )}
           title={read.words}
         >
           {read.words}
         </span>
-        {read.sha && <span className="shrink-0 type-code-12 text-tertiary">{read.sha.slice(0, 7)}</span>}
+        {read.sha && (
+          <span className="shrink-0 type-code-12 text-tertiary">{read.sha.slice(0, 7)}</span>
+        )}
         {read.again && (
           <IconButton
             size="xs"
@@ -37,7 +42,10 @@ export function ReadState({ read }: { read: ReadModel }) {
           aria-valuenow={Math.round(read.progress)}
           className="block h-1 overflow-hidden rounded-full bg-data-track"
         >
-          <span className="block h-full bg-data-amount-4" style={{ width: `${Math.max(2, Math.min(100, read.progress))}%` }} />
+          <span
+            className="block h-full bg-data-amount-4"
+            style={{ width: `${Math.max(2, Math.min(100, read.progress))}%` }}
+          />
         </span>
       )}
     </div>
@@ -70,7 +78,9 @@ export function AccountRow({ account }: { account: AccountModel }) {
             key={item.id}
             value={item.id}
             onSelect={item.onSelect}
-            render={<MenuItem icon={item.icon} label={item.label} harm={item.harm} href={item.href} />}
+            render={
+              <MenuItem icon={item.icon} label={item.label} harm={item.harm} href={item.href} />
+            }
           />
         ))}
       </MenuContent>

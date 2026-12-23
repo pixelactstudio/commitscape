@@ -158,12 +158,7 @@ export function fitted(
         y0 = Math.min(y0, p[1]);
         y1 = Math.max(y1, p[1]);
       }
-    c = panned(
-      c,
-      inset.left + w / 2 - (x0 + x1) / 2,
-      inset.top + h / 2 - (y0 + y1) / 2,
-      height,
-    );
+    c = panned(c, inset.left + w / 2 - (x0 + x1) / 2, inset.top + h / 2 - (y0 + y1) / 2, height);
     const k = Math.max((x1 - x0) / w, (y1 - y0) / h);
     c.dist = Math.max(NEAREST, c.dist * Math.max(0.3, Math.min(3, k)));
   }
@@ -276,7 +271,8 @@ export class Traveller {
       f.t = Math.min(1, f.t + dt / f.seconds);
       const k = change(f.t);
       const way = Math.hypot(f.to.x - f.from.x, f.to.z - f.from.z);
-      const lift = 1 + Math.sin(Math.PI * k) * Math.min(0.5, (0.22 * way) / Math.max(f.from.dist, f.to.dist));
+      const lift =
+        1 + Math.sin(Math.PI * k) * Math.min(0.5, (0.22 * way) / Math.max(f.from.dist, f.to.dist));
       const fov = mix(f.from.fov, f.to.fov, k);
       const scale = Math.exp(
         mix(Math.log(f.from.dist * half(f.from)), Math.log(f.to.dist * half(f.to)), k),

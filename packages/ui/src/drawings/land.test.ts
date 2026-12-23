@@ -66,10 +66,7 @@ test("the same files give the same land, whatever order they arrive in", () => {
 
 test("a new file moves no file that was there", () => {
   const before = repo({ a: 80, b: 50, c: 30 });
-  const after = [
-    ...before,
-    { id: "c/new", folder: "c", region: "r1", lines: 60, born: 10_000 },
-  ];
+  const after = [...before, { id: "c/new", folder: "c", region: "r1", lines: 60, born: 10_000 }];
   const was = placeOf(layoutLand(before), before);
   const is = placeOf(layoutLand(after), after);
   for (const [id, cell] of was) expect([id, is.get(id)]).toEqual([id, cell]);

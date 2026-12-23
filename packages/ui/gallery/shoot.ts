@@ -50,9 +50,13 @@ async function work(page: Page) {
     try {
       const element = await page.waitForSelector("#story");
       await page.evaluate(() => document.fonts.ready);
-      await page.waitForFunction(() => !document.querySelector("#story [aria-busy=true]"), undefined, {
-        timeout: 120_000,
-      });
+      await page.waitForFunction(
+        () => !document.querySelector("#story [aria-busy=true]"),
+        undefined,
+        {
+          timeout: 120_000,
+        },
+      );
       if (story.height) await page.screenshot({ path: file, animations: "disabled" });
       else await element.screenshot({ path: file, animations: "disabled" });
       const stats = await page.evaluate(() => window.__STATS__);

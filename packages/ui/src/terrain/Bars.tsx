@@ -35,9 +35,17 @@ export function Bars({
         return (
           <g key={i}>
             {h - hm > 0 && (
-              <rect x={x} y={height - h} width={bar} height={h - hm} className="fill-data-amount-4" />
+              <rect
+                x={x}
+                y={height - h}
+                width={bar}
+                height={h - hm}
+                className="fill-data-amount-4"
+              />
             )}
-            {hm > 0 && <rect x={x} y={height - hm} width={bar} height={hm} className="fill-data-you" />}
+            {hm > 0 && (
+              <rect x={x} y={height - hm} width={bar} height={hm} className="fill-data-you" />
+            )}
           </g>
         );
       })}

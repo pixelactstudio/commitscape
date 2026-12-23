@@ -153,16 +153,56 @@ const everyRelease = (n: number, first: number): Release[] =>
   }));
 
 const tide = (days: number[], out: Release[]) => (
-  <Tide label="Commits waiting for a release" start={yearStart} days={days} releases={out} width={400} still />
+  <Tide
+    label="Commits waiting for a release"
+    start={yearStart}
+    days={days}
+    releases={out}
+    width={400}
+    still
+  />
 );
 
 const signs: Sign[] = [
-  { id: "commits", name: "Commits", note: "in the 12 months up to each point", values: SIGNS.commits, value: "2,184" },
-  { id: "people", name: "People", note: "who committed in 12 months", values: SIGNS.people, value: "24", step: true },
+  {
+    id: "commits",
+    name: "Commits",
+    note: "in the 12 months up to each point",
+    values: SIGNS.commits,
+    value: "2,184",
+  },
+  {
+    id: "people",
+    name: "People",
+    note: "who committed in 12 months",
+    values: SIGNS.people,
+    value: "24",
+    step: true,
+  },
   { id: "gap", name: "Days between releases", note: "median", values: SIGNS.gap, value: "41" },
-  { id: "review", name: "First review", note: "median hours", values: SIGNS.firstReview, value: "3h 40m" },
-  { id: "bus", name: "Bus Factor", note: "behind 80% of commits", values: SIGNS.busFactor, value: "3", step: true, bad: true },
-  { id: "unowned", name: "Without an Active owner", note: "share of the lines", values: SIGNS.unowned, value: "24%" },
+  {
+    id: "review",
+    name: "First review",
+    note: "median hours",
+    values: SIGNS.firstReview,
+    value: "3h 40m",
+  },
+  {
+    id: "bus",
+    name: "Bus Factor",
+    note: "behind 80% of commits",
+    values: SIGNS.busFactor,
+    value: "3",
+    step: true,
+    bad: true,
+  },
+  {
+    id: "unowned",
+    name: "Without an Active owner",
+    note: "share of the lines",
+    values: SIGNS.unowned,
+    value: "24%",
+  },
 ];
 
 const gallery: Gallery = {
@@ -195,7 +235,14 @@ const gallery: Gallery = {
       node: (
         <Frame>
           <Cell name="With releases" width={810}>
-            <Hills label="Commits a week by folder" start={yearStart} rows={folders} releases={releases} active={{ row: "router", day: 250 }} still />
+            <Hills
+              label="Commits a week by folder"
+              start={yearStart}
+              rows={folders}
+              releases={releases}
+              active={{ row: "router", day: 250 }}
+              still
+            />
           </Cell>
         </Frame>
       ),
@@ -206,7 +253,18 @@ const gallery: Gallery = {
       node: (
         <Frame>
           <Cell name="Six busiest" width={326}>
-            <Hills label="Commits a week by folder" start={yearStart} rows={folders} maxRows={6} amp={70} rowMin={26} labelWidth={64} valueWidth={40} width={326} still />
+            <Hills
+              label="Commits a week by folder"
+              start={yearStart}
+              rows={folders}
+              maxRows={6}
+              amp={70}
+              rowMin={26}
+              labelWidth={64}
+              valueWidth={40}
+              width={326}
+              still
+            />
           </Cell>
         </Frame>
       ),
@@ -220,7 +278,16 @@ const gallery: Gallery = {
           <Cell name="One year old">{strip(TOTAL.slice(-52), yearStart, 13)}</Cell>
           <Cell name="Thirty years old">{strip(thirty, iso(END - 1559 * 7 * DAY), 13)}</Cell>
           <Cell name="All of atlas" width={810}>
-            <HistoryStrip weeks={TOTAL} start={historyStart} from={N - 52} to={N} onWindow={() => {}} inset={[84, 44]} width={810} still />
+            <HistoryStrip
+              weeks={TOTAL}
+              start={historyStart}
+              from={N - 52}
+              to={N}
+              onWindow={() => {}}
+              inset={[84, 44]}
+              width={810}
+              still
+            />
           </Cell>
         </Frame>
       ),
@@ -231,7 +298,15 @@ const gallery: Gallery = {
       node: (
         <Frame>
           <Cell name="All of atlas" width={326}>
-            <HistoryStrip weeks={TOTAL} start={historyStart} from={N - 13} to={N} onWindow={() => {}} width={326} still />
+            <HistoryStrip
+              weeks={TOTAL}
+              start={historyStart}
+              from={N - 13}
+              to={N}
+              onWindow={() => {}}
+              width={326}
+              still
+            />
           </Cell>
         </Frame>
       ),
@@ -285,7 +360,15 @@ const gallery: Gallery = {
       node: (
         <Frame>
           <Cell name="Lines a day" width={326}>
-            <ActivityDays label="Lines added and removed on each day" start={iso(END - 364 * DAY)} added={LINES_BY_DAY.added} removed={LINES_BY_DAY.removed} up={90} width={326} still />
+            <ActivityDays
+              label="Lines added and removed on each day"
+              start={iso(END - 364 * DAY)}
+              added={LINES_BY_DAY.added}
+              removed={LINES_BY_DAY.removed}
+              up={90}
+              width={326}
+              still
+            />
           </Cell>
         </Frame>
       ),
@@ -307,7 +390,13 @@ const gallery: Gallery = {
       node: (
         <Frame>
           <Cell name="Signs" width={326}>
-            <VitalSigns label="Six signs over four years" start="2022-12-01" signs={signs.slice(0, 3)} width={326} still />
+            <VitalSigns
+              label="Six signs over four years"
+              start="2022-12-01"
+              signs={signs.slice(0, 3)}
+              width={326}
+              still
+            />
           </Cell>
         </Frame>
       ),

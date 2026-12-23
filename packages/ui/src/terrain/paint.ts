@@ -51,7 +51,11 @@ export function bandsOf(amounts: ArrayLike<number>): number[] {
 }
 
 const bandWords = (from: number, to: number): string =>
-  to === Infinity ? `${from.toLocaleString("en")} and over` : from === to ? `${from}` : `${from.toLocaleString("en")} to ${to.toLocaleString("en")}`;
+  to === Infinity
+    ? `${from.toLocaleString("en")} and over`
+    : from === to
+      ? `${from}`
+      : `${from.toLocaleString("en")} to ${to.toLocaleString("en")}`;
 
 const AGES: readonly [label: string, days: number, colour: string][] = [
   ["Under 3 months", 91, "data-new-5"],
@@ -61,9 +65,19 @@ const AGES: readonly [label: string, days: number, colour: string][] = [
   ["Over 4 years", Infinity, "data-old-1"],
 ];
 
-type Sorting = { title: string; rows: Omit<Row, "count" | "index">[]; rowOf: (rank: number) => number };
+type Sorting = {
+  title: string;
+  rows: Omit<Row, "count" | "index">[];
+  rowOf: (rank: number) => number;
+};
 
-function sorting(by: Colouring, ground: Ground, scene: Scene, you: number, bands: readonly number[]): Sorting {
+function sorting(
+  by: Colouring,
+  ground: Ground,
+  scene: Scene,
+  you: number,
+  bands: readonly number[],
+): Sorting {
   switch (by) {
     case "changes": {
       const ramp = RAMPS[bands.length] ?? [];
@@ -173,7 +187,9 @@ export function painted(
       if (!far) counts[row]!++;
       far ||= o.only !== null && o.only !== row;
       own = colours[row] as Rgb;
-      style = (rows[row] as Row).style + (o.by === "changes" && row >= rows.length - 2 && row > 1 ? GLOW : 0);
+      style =
+        (rows[row] as Row).style +
+        (o.by === "changes" && row >= rows.length - 2 && row > 1 ? GLOW : 0);
       height[i] = LOW + Math.min(1, (scene.lines[i] as number) / ground.scale) * o.rise;
     }
     if (far) {

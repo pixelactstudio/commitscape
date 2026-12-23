@@ -67,7 +67,8 @@ const NAME =
 const COUNT = "type-label-12 text-secondary";
 const SIGN =
   "absolute top-0 left-0 flex cursor-pointer items-baseline gap-1.5 rounded-sm border-0 bg-surface-raised/90 px-[7px] py-px whitespace-nowrap type-label-12-medium text-primary will-change-transform";
-const FILE_NAME = "absolute top-0 left-0 whitespace-nowrap type-label-12-medium will-change-transform";
+const FILE_NAME =
+  "absolute top-0 left-0 whitespace-nowrap type-label-12-medium will-change-transform";
 const CHIP =
   "absolute top-0 left-0 flex h-[22px] items-center gap-1.5 rounded-sm px-[7px] type-label-12-medium whitespace-nowrap will-change-transform";
 
@@ -212,11 +213,7 @@ class Lettering {
     for (let i = 0; i <= 28; i++) {
       const t = i / 28;
       const u = 1 - t;
-      const p = d.at(
-        u * ax + t * bx,
-        u * u * ay + 2 * u * t * lift + t * t * by,
-        u * az + t * bz,
-      );
+      const p = d.at(u * ax + t * bx, u * u * ay + 2 * u * t * lift + t * t * by, u * az + t * bz);
       path += `${i ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`;
       boxes.push([p[0] - 3, p[1] - 3, p[0] + 3, p[1] + 3]);
     }
@@ -311,7 +308,12 @@ class Lettering {
       if (behind || pts.length === 0) continue;
       const wide = x1 - x0;
       const cx = (x0 + x1) / 2 + ((sx - (x0 + x1) / 2) * 1) / 2;
-      const unit = wide / Math.max(1, Math.max(...m.outline.map((p) => p[0])) - Math.min(...m.outline.map((p) => p[0])) || 1);
+      const unit =
+        wide /
+        Math.max(
+          1,
+          Math.max(...m.outline.map((p) => p[0])) - Math.min(...m.outline.map((p) => p[0])) || 1,
+        );
       for (const p of pts) {
         if (Math.abs(p[0] - cx) <= Math.max(w / 2 + 8, wide * 0.3)) low = Math.max(low, p[1]);
         high = Math.min(high, p[1]);
@@ -680,7 +682,11 @@ export default function Stage(props: StageProps) {
         aria-hidden
         className="pointer-events-none absolute inset-0 size-full overflow-visible"
       />
-      <div ref={names} aria-hidden className="pointer-events-none absolute inset-0 [&>button]:pointer-events-auto" />
+      <div
+        ref={names}
+        aria-hidden
+        className="pointer-events-none absolute inset-0 [&>button]:pointer-events-auto"
+      />
       <div ref={chips} aria-hidden className="pointer-events-none absolute inset-0" />
     </div>
   );

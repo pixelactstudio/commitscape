@@ -1,4 +1,11 @@
-import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from "react";
 
 /** Whether a media query holds, following it as it changes. False on the server. */
 export function useMedia(query: string): boolean {
@@ -61,7 +68,10 @@ export function useWebgl(): boolean {
 }
 
 /** The size of an element as it resizes. */
-export function useSize<T extends HTMLElement>(): [RefObject<T | null>, { width: number; height: number }] {
+export function useSize<T extends HTMLElement>(): [
+  RefObject<T | null>,
+  { width: number; height: number },
+] {
   const ref = useRef<T | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {

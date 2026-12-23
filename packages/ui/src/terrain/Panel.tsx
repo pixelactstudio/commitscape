@@ -119,7 +119,12 @@ function Share({ path, share, onOpen }: { path: string; share: number; onOpen: (
 }
 
 /** Where a file stands among the others by its commits in the Window. */
-export function changedWords(commits: number, more: number, standing: number, span: string): string {
+export function changedWords(
+  commits: number,
+  more: number,
+  standing: number,
+  span: string,
+): string {
   if (commits === 0) return `Not changed ${span}.`;
   if (more === 0) return "Changed more than any other file.";
   if (more < 10) return `Only ${more === 1 ? "one file" : `${more} files`} changed more often.`;
@@ -153,10 +158,11 @@ export function FilePanel({
   onHistory: (path: string) => void;
   onFile: (rank: number) => void;
 }) {
-  const server = useLazyData<ServerFileFacts>(
-    facts.alive ? "/api/file/facts" : null,
-    { ...asked, path: facts.path, id: readerId ?? undefined },
-  ).data;
+  const server = useLazyData<ServerFileFacts>(facts.alive ? "/api/file/facts" : null, {
+    ...asked,
+    path: facts.path,
+    id: readerId ?? undefined,
+  }).data;
   const [folder, name] = splitPath(facts.path);
   const mine = facts.mine;
   const holder = facts.holder;
@@ -183,7 +189,9 @@ export function FilePanel({
       <Head
         where={folder || "/"}
         name={name}
-        sentence={facts.alive ? sentence : "This file was deleted. It stands as a shoal where it was."}
+        sentence={
+          facts.alive ? sentence : "This file was deleted. It stands as a shoal where it was."
+        }
         onClose={onClose}
         actions={
           <>
@@ -229,7 +237,11 @@ export function FilePanel({
             <Fact
               name="First commit"
               value={fullDate(facts.first.time)}
-              detail={facts.first.person >= 0 ? `By ${facts.first.person === you ? "you" : (people.names[facts.first.person] ?? "somebody")}` : undefined}
+              detail={
+                facts.first.person >= 0
+                  ? `By ${facts.first.person === you ? "you" : (people.names[facts.first.person] ?? "somebody")}`
+                  : undefined
+              }
             />
           )}
         </dl>
@@ -465,7 +477,8 @@ export function PlacePanel({
                   {splitPath(busiestPath)[1]}
                 </button>
                 <span className="type-small-13 text-tertiary">
-                  {grouped(stretch.busiest.commits)} {stretch.busiest.commits === 1 ? "commit" : "commits"}
+                  {grouped(stretch.busiest.commits)}{" "}
+                  {stretch.busiest.commits === 1 ? "commit" : "commits"}
                 </span>
               </dd>
             </div>

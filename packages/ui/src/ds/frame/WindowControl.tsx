@@ -27,7 +27,11 @@ export function WindowControl({ label, since, ...menu }: WindowControlProps) {
       <span className="max-sm:hidden">
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger render={<WindowButton label={label} since={since} />} />
-          <PopoverContent align="end" sideOffset={6} className="z-50 outline-none data-closed:hidden">
+          <PopoverContent
+            align="end"
+            sideOffset={6}
+            className="z-50 outline-none data-closed:hidden"
+          >
             <WindowMenu {...menu} onSpan={pick} />
           </PopoverContent>
         </Popover>
@@ -41,7 +45,10 @@ export function WindowControl({ label, since, ...menu }: WindowControlProps) {
           <DrawerTitle className="sr-only">Which time?</DrawerTitle>
           <PhoneSheetHead title="Which time?" onClose={() => setSheet(false)} />
           <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-4 pb-4">
-            <WindowMenu {...menu} className="w-full border-0 px-0 shadow-none [&_button]:min-h-13" />
+            <WindowMenu
+              {...menu}
+              className="w-full border-0 px-0 shadow-none [&_button]:min-h-13"
+            />
             <Button variant="primary" size="lg" full onClick={() => setSheet(false)}>
               Show it
             </Button>

@@ -1,10 +1,5 @@
 import type { Gallery } from "../../gallery/story";
-import {
-  COMPARED,
-  STEPS,
-  rnd,
-  times,
-} from "../../gallery/atlas";
+import { COMPARED, STEPS, rnd, times } from "../../gallery/atlas";
 import { Cell, Frame } from "./cells";
 import {
   HowFarApart,
@@ -28,7 +23,15 @@ const waiting = (n: number): Waiting[] => {
 };
 
 const waits = (items: Waiting[], height = 48, max?: number) => (
-  <Waits label="Open pull requests by how long they have waited" items={items} height={height} max={max} emptyNote="The last one was merged yesterday" width={400} still />
+  <Waits
+    label="Open pull requests by how long they have waited"
+    items={items}
+    height={height}
+    max={max}
+    emptyNote="The last one was merged yesterday"
+    width={400}
+    still
+  />
 );
 
 const logNormal = (n: number, median: number, spread: number, seed: number) => {
@@ -61,7 +64,11 @@ const apart = (names: string[], width: number) => (
   <HowFarApart
     label="How far each repository is from atlas"
     names={names}
-    rows={rows.map((r) => ({ ...r, values: r.values.slice(0, names.length), words: r.words?.slice(0, names.length) }))}
+    rows={rows.map((r) => ({
+      ...r,
+      values: r.values.slice(0, names.length),
+      words: r.words?.slice(0, names.length),
+    }))}
     width={width}
     labelWidth={width < 500 ? 120 : 200}
     valueWidth={width < 500 ? 54 : 84}
@@ -124,8 +131,12 @@ const gallery: Gallery = {
       node: (
         <Frame>
           <Cell name="Two on a narrow page">{apart(names.slice(0, 2), 400)}</Cell>
-          <Cell name="Three" width={840}>{apart(names.slice(0, 3), 840)}</Cell>
-          <Cell name="Four, wide" width={1280}>{apart(names, 1280)}</Cell>
+          <Cell name="Three" width={840}>
+            {apart(names.slice(0, 3), 840)}
+          </Cell>
+          <Cell name="Four, wide" width={1280}>
+            {apart(names, 1280)}
+          </Cell>
         </Frame>
       ),
     },

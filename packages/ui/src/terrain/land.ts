@@ -53,7 +53,7 @@ import type { Look } from "./look";
 import { BEVEL, prism } from "./prism";
 import {
   FLOOR_FRAGMENT,
-  LAND_FRAGMENT, 
+  LAND_FRAGMENT,
   LAND_VERTEX,
   WATER_FRAGMENT,
   WATER_VERTEX,
@@ -363,7 +363,10 @@ export class Land {
   show(next: Shown, seconds: number): void {
     const now = this.current();
     this.to = next;
-    this.tallest = Math.max(1, next.height.reduce((a, b) => Math.max(a, b), 0));
+    this.tallest = Math.max(
+      1,
+      next.height.reduce((a, b) => Math.max(a, b), 0),
+    );
     if (!now || seconds <= 0 || this.travel.calm) {
       this.from = null;
       this.mix = 1;
@@ -372,7 +375,10 @@ export class Land {
       this.from = now;
       this.mix = 0;
       this.seconds = seconds;
-      this.tallest = Math.max(this.tallest, now.height.reduce((a, b) => Math.max(a, b), 0));
+      this.tallest = Math.max(
+        this.tallest,
+        now.height.reduce((a, b) => Math.max(a, b), 0),
+      );
     }
     this.wake();
   }
@@ -483,7 +489,12 @@ export class Land {
       }
     }
     this.travel.fly(
-      panned({ x, y: h * 0.6, z, dist, az, el, fov: FOV }, (i.left - i.right) / 2, (i.top - i.bottom) / 2, this.tall),
+      panned(
+        { x, y: h * 0.6, z, dist, az, el, fov: FOV },
+        (i.left - i.right) / 2,
+        (i.top - i.bottom) / 2,
+        this.tall,
+      ),
       seconds,
     );
     this.touch();
@@ -646,13 +657,19 @@ export class Land {
           this.grid,
           this.now,
           this.tallest,
-          [this.place.x[rank] as number, (this.now[rank] as number) + 0.02, this.place.z[rank] as number],
+          [
+            this.place.x[rank] as number,
+            (this.now[rank] as number) + 0.02,
+            this.place.z[rank] as number,
+          ],
           at,
         ),
       shadeOf: (rank) => {
         const c = this.colour.image.data as Uint8Array;
         const i = (this.grid.cellOf[rank] as number) * 4;
-        return ((c[i] as number) * 0.3 + (c[i + 1] as number) * 0.59 + (c[i + 2] as number) * 0.11) / 255;
+        return (
+          ((c[i] as number) * 0.3 + (c[i + 1] as number) * 0.59 + (c[i + 2] as number) * 0.11) / 255
+        );
       },
     });
   }

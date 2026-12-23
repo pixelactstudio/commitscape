@@ -75,7 +75,17 @@ const old: CodeFolder[] = [
 const oldYears = times(33, (i) => 2026 - i);
 
 const years = (folders: CodeFolder[], all: number[], seam: number) => (
-  <YearsOfCode label="Lines left by folder and year" folders={folders} years={all} seam={seam} height={140} labelWidth={100} minWidth={52} width={400} still />
+  <YearsOfCode
+    label="Lines left by folder and year"
+    folders={folders}
+    years={all}
+    seam={seam}
+    height={140}
+    labelWidth={100}
+    minWidth={52}
+    width={400}
+    still
+  />
 );
 
 const runs = (total: number, seed: number): Run[] => {
@@ -94,7 +104,16 @@ const parts = (total: number, names: string[]): Part[] =>
   names.map((name, i) => ({ name, from: Math.round((i * total) / names.length) }));
 
 const core = (body: Run[], named: Part[], view: [number, number]) => (
-  <Core label="Lines of the file by the year they were written" runs={body} parts={named} now={2026} view={view} onView={() => {}} width={260} still />
+  <Core
+    label="Lines of the file by the year they were written"
+    runs={body}
+    parts={named}
+    now={2026}
+    view={view}
+    onView={() => {}}
+    width={260}
+    still
+  />
 );
 
 const hot: HotFile[] = FILES.filter((f) => (f.commits ?? 0) >= 8 && f.lines >= 400).map((f, i) => ({
@@ -102,7 +121,8 @@ const hot: HotFile[] = FILES.filter((f) => (f.commits ?? 0) >= 8 && f.lines >= 4
   name: f.name ?? `${f.part}-${i}.ts`,
   commits: f.commits ?? 0,
   lines: f.lines,
-  state: f.owner === "tomas" || f.owner === "leo" ? "Gone" : f.owner === "morgan" ? "Quiet" : "Active",
+  state:
+    f.owner === "tomas" || f.owner === "leo" ? "Gone" : f.owner === "morgan" ? "Quiet" : "Active",
   you: f.owner === "maya",
 }));
 
@@ -132,11 +152,28 @@ const member = (id: Member): Life => ({
 });
 const members = (Object.keys(LIFE) as Member[]).map(member);
 
-const one: Life = { id: "one", name: "J", weeks: zeros(N).map((_, i) => (i === N - 3 ? 1 : 0)), state: "Active" };
-const giant: Life = { ...member("jordan"), id: "giant", weeks: WEEKS_BY_PERSON.jordan.map((v, i) => (i > 340 && i < 345 ? v + 60 : v)) };
+const one: Life = {
+  id: "one",
+  name: "J",
+  weeks: zeros(N).map((_, i) => (i === N - 3 ? 1 : 0)),
+  state: "Active",
+};
+const giant: Life = {
+  ...member("jordan"),
+  id: "giant",
+  weeks: WEEKS_BY_PERSON.jordan.map((v, i) => (i > 340 && i < 345 ? v + 60 : v)),
+};
 
 const lives = (people: Life[], max = lifeScale(people)) => (
-  <LifeLines label="Commits of each person over time" start={historyStart} people={people} max={max} rowHeight={44} width={400} still />
+  <LifeLines
+    label="Commits of each person over time"
+    start={historyStart}
+    people={people}
+    max={max}
+    rowHeight={44}
+    width={400}
+    still
+  />
 );
 
 const active = times(84, (i) => Math.round(512 / (1 + Math.exp(-(i - 42) / 12))));
@@ -150,7 +187,12 @@ const came = (count: number, first: number, monthly: number): ArrivalYear[] =>
       return Math.round(monthly * (1 + y / 3) * fade * (0.9 + 0.2 * Math.sin(m / 5 + y)));
     });
     const arrived = 400 + y * 260;
-    return { year: first + y, came: arrived, here: Math.round(arrived * (y === count - 1 ? 1 : 0.06 + y * 0.015)), months };
+    return {
+      year: first + y,
+      came: arrived,
+      here: Math.round(arrived * (y === count - 1 ? 1 : 0.06 + y * 0.015)),
+      months,
+    };
   });
 
 const written = LINES_WRITTEN.map(([year, added, left]) => ({
@@ -197,12 +239,29 @@ const gallery: Gallery = {
       width: 904,
       node: (
         <Frame>
-          <Cell name="40 lines" width={260}>{core([{ lines: 40, year: 2026 }], [{ name: "main", from: 0 }], [0, 40])}</Cell>
+          <Cell name="40 lines" width={260}>
+            {core([{ lines: 40, year: 2026 }], [{ name: "main", from: 0 }], [0, 40])}
+          </Cell>
           <Cell name="Normal" width={260}>
-            {core(runs(1840, 3), parts(1840, ["imports", "readLoaders", "streamDeferred", "cacheKey", "revalidate", "helpers"]), [140, 360])}
+            {core(
+              runs(1840, 3),
+              parts(1840, [
+                "imports",
+                "readLoaders",
+                "streamDeferred",
+                "cacheKey",
+                "revalidate",
+                "helpers",
+              ]),
+              [140, 360],
+            )}
           </Cell>
           <Cell name="Far too much" width={260}>
-            {core(runs(48_000, 4), parts(48_000, ["open", "parse", "emit", "retry", "merge", "walk", "index"]), [18_000, 18_100])}
+            {core(
+              runs(48_000, 4),
+              parts(48_000, ["open", "parse", "emit", "retry", "merge", "walk", "index"]),
+              [18_000, 18_100],
+            )}
           </Cell>
         </Frame>
       ),
@@ -212,10 +271,18 @@ const gallery: Gallery = {
       width: 1344,
       node: (
         <Frame>
-          <Cell name="Two Hotspots"><Hotspots label="Files by commits and lines" files={two} still /></Cell>
-          <Cell name="Normal"><Hotspots label="Files by commits and lines" files={hot} still /></Cell>
-          <Cell name="Far too much"><Hotspots label="Files by commits and lines" files={crowded} still /></Cell>
-          <Cell name="Nothing"><Hotspots label="Files by commits and lines" files={[]} still /></Cell>
+          <Cell name="Two Hotspots">
+            <Hotspots label="Files by commits and lines" files={two} still />
+          </Cell>
+          <Cell name="Normal">
+            <Hotspots label="Files by commits and lines" files={hot} still />
+          </Cell>
+          <Cell name="Far too much">
+            <Hotspots label="Files by commits and lines" files={crowded} still />
+          </Cell>
+          <Cell name="Nothing">
+            <Hotspots label="Files by commits and lines" files={[]} still />
+          </Cell>
         </Frame>
       ),
     },
@@ -233,7 +300,13 @@ const gallery: Gallery = {
             <ActiveBand label="People active each month" active={active} width={400} />
           </Cell>
           <Cell name="Everybody" width={810}>
-            <LifeLines label="Commits of each person over time" start={historyStart} people={members} width={810} still />
+            <LifeLines
+              label="Commits of each person over time"
+              start={historyStart}
+              people={members}
+              width={810}
+              still
+            />
           </Cell>
         </Frame>
       ),
@@ -244,7 +317,13 @@ const gallery: Gallery = {
       node: (
         <Frame>
           <Cell name="Everybody" width={326}>
-            <LifeLines label="Commits of each person over time" start={historyStart} people={members} width={326} still />
+            <LifeLines
+              label="Commits of each person over time"
+              start={historyStart}
+              people={members}
+              width={326}
+              still
+            />
           </Cell>
         </Frame>
       ),
@@ -255,13 +334,35 @@ const gallery: Gallery = {
       node: (
         <Frame>
           <Cell name="One year">
-            <Arrivals label="People by the year of their first commit" start="2026-01-01" years={came(1, 2026, 60)} height={150} table={false} width={400} still />
+            <Arrivals
+              label="People by the year of their first commit"
+              start="2026-01-01"
+              years={came(1, 2026, 60)}
+              height={150}
+              table={false}
+              width={400}
+              still
+            />
           </Cell>
           <Cell name="Five years">
-            <Arrivals label="People by the year of their first commit" start="2011-01-01" years={came(5, 2011, 25)} height={150} table={false} width={400} still />
+            <Arrivals
+              label="People by the year of their first commit"
+              start="2011-01-01"
+              years={came(5, 2011, 25)}
+              height={150}
+              table={false}
+              width={400}
+              still
+            />
           </Cell>
           <Cell name="Sixteen years" width={840}>
-            <Arrivals label="People by the year of their first commit" start="2011-01-01" years={came(16, 2011, 70)} width={840} still />
+            <Arrivals
+              label="People by the year of their first commit"
+              start="2011-01-01"
+              years={came(16, 2011, 70)}
+              width={840}
+              still
+            />
           </Cell>
         </Frame>
       ),
@@ -271,12 +372,26 @@ const gallery: Gallery = {
       width: 904,
       node: (
         <Frame>
-          <Cell name="Normal"><WhatStillRuns label="Lines written and left by year" years={written} you still /></Cell>
-          <Cell name="One year"><WhatStillRuns label="Lines written and left by year" years={written.slice(-1)} still /></Cell>
-          <Cell name="Thirty years">
-            <WhatStillRuns label="Lines written and left by year" years={times(30, (i) => ({ year: 1997 + i, added: 4000 + i * 700, left: 400 + i * i * 18 }))} still />
+          <Cell name="Normal">
+            <WhatStillRuns label="Lines written and left by year" years={written} you still />
           </Cell>
-          <Cell name="Nothing"><WhatStillRuns label="Lines written and left by year" years={[]} still /></Cell>
+          <Cell name="One year">
+            <WhatStillRuns label="Lines written and left by year" years={written.slice(-1)} still />
+          </Cell>
+          <Cell name="Thirty years">
+            <WhatStillRuns
+              label="Lines written and left by year"
+              years={times(30, (i) => ({
+                year: 1997 + i,
+                added: 4000 + i * 700,
+                left: 400 + i * i * 18,
+              }))}
+              still
+            />
+          </Cell>
+          <Cell name="Nothing">
+            <WhatStillRuns label="Lines written and left by year" years={[]} still />
+          </Cell>
         </Frame>
       ),
     },
@@ -285,10 +400,33 @@ const gallery: Gallery = {
       width: 904,
       node: (
         <Frame>
-          <Cell name="Normal"><Languages label="Commits by language over the years" languages={languages} years={LANGUAGES.years} still /></Cell>
-          <Cell name="One"><Languages label="Commits by language over the years" languages={languages.slice(2, 3)} years={LANGUAGES.years} still /></Cell>
-          <Cell name="31 languages"><Languages label="Commits by language over the years" languages={manyLanguages} years={LANGUAGES.years} still /></Cell>
-          <Cell name="Nothing"><Languages label="Commits by language over the years" languages={[]} years={[]} still /></Cell>
+          <Cell name="Normal">
+            <Languages
+              label="Commits by language over the years"
+              languages={languages}
+              years={LANGUAGES.years}
+              still
+            />
+          </Cell>
+          <Cell name="One">
+            <Languages
+              label="Commits by language over the years"
+              languages={languages.slice(2, 3)}
+              years={LANGUAGES.years}
+              still
+            />
+          </Cell>
+          <Cell name="31 languages">
+            <Languages
+              label="Commits by language over the years"
+              languages={manyLanguages}
+              years={LANGUAGES.years}
+              still
+            />
+          </Cell>
+          <Cell name="Nothing">
+            <Languages label="Commits by language over the years" languages={[]} years={[]} still />
+          </Cell>
         </Frame>
       ),
     },

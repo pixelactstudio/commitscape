@@ -232,7 +232,11 @@ export function FilesLand(props: FilesLandProps) {
               {n.name}
             </tspan>
             {n.detail ? (
-              <tspan dx={6} className="type-label-12" fill={token(n.detailTone ?? "text-secondary")}>
+              <tspan
+                dx={6}
+                className="type-label-12"
+                fill={token(n.detailTone ?? "text-secondary")}
+              >
                 {n.detail}
               </tspan>
             ) : null}

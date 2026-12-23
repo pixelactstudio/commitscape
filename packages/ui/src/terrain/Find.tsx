@@ -52,7 +52,9 @@ export function Find({
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       setOpen(true);
-      setAt((a) => (found.length ? (a + (e.key === "ArrowDown" ? 1 : -1) + found.length) % found.length : 0));
+      setAt((a) =>
+        found.length ? (a + (e.key === "ArrowDown" ? 1 : -1) + found.length) % found.length : 0,
+      );
     } else if (e.key === "Enter") {
       e.preventDefault();
       pick(found[at]);

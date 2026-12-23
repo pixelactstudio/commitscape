@@ -97,9 +97,9 @@ describe("what the Terrain asks", () => {
     expect(before.state[old]).toBe(FILE_STATE.there);
     expect(before.holder[old]).toBe(e.ground.people.names.indexOf("Tomás"));
     expect(before.presence[old]).toBe(HOLDER.active);
-    expect(e.scene({ from: T - 1, to: T - 1 }, false).state.every((v) => v === FILE_STATE.none)).toBe(
-      true,
-    );
+    expect(
+      e.scene({ from: T - 1, to: T - 1 }, false).state.every((v) => v === FILE_STATE.none),
+    ).toBe(true);
   });
 
   it("says what a folder holds and which changed most", () => {
@@ -116,7 +116,13 @@ describe("what the Terrain asks", () => {
     const loaders = e.rankOfPath("src/router/loaders/loaders.ts");
     const maya = e.ground.people.names.indexOf("Maya");
     const f = e.file(loaders, year, maya)!;
-    expect(f).toMatchObject({ path: "src/router/loaders/loaders.ts", commits: 3, mine: 3, lines: 900, longer: 0 });
+    expect(f).toMatchObject({
+      path: "src/router/loaders/loaders.ts",
+      commits: 3,
+      mine: 3,
+      lines: 900,
+      longer: 0,
+    });
     expect(f.periods.step).toBe("week");
     expect(f.counts.reduce((a, b) => a + b, 0)).toBe(3);
     expect(f.yours?.reduce((a, b) => a + b, 0)).toBe(3);
@@ -145,7 +151,10 @@ describe("what the Terrain asks", () => {
 
   it("finds files and folders by a part of their path", () => {
     const e = engine();
-    expect(e.find("matcher")[0]).toMatchObject({ kind: "file", path: "src/router/match/matcher.ts" });
+    expect(e.find("matcher")[0]).toMatchObject({
+      kind: "file",
+      path: "src/router/match/matcher.ts",
+    });
     expect(e.find("loaders")[0]).toMatchObject({ kind: "folder", path: "src/router/loaders" });
     expect(e.find("old.ts")).toEqual([]);
     expect(e.path(e.rankOfPath("docs/read.md"), year.to)).toBe("docs/read.md");
@@ -171,7 +180,8 @@ describe("how the land is painted", () => {
   it("gives every file a height and a colour, and the key its counts", () => {
     const e = engine();
     const scene = e.scene(year, true);
-    const read = (name: string) => (name === "status-act" ? "rgb(179, 32, 15)" : "rgb(255, 255, 255)");
+    const read = (name: string) =>
+      name === "status-act" ? "rgb(179, 32, 15)" : "rgb(255, 255, 255)";
     const o = { you: 0, bands: bandsOf(scene.commits), only: null, inside: null, rise: 6 };
     const { height, colour, key } = painted(e.ground, scene, { ...o, by: "owner" }, read);
     expect(height[e.rankOfPath("src/render/old.ts")]).toBeCloseTo(SUNK);

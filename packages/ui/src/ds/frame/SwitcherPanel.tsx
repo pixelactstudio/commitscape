@@ -41,7 +41,10 @@ export function SwitcherPanel({
                 ringInside,
               )}
             >
-              <RepositoryTile weeks={choice.weeks === undefined ? [] : choice.weeks} size={phone ? 36 : 28} />
+              <RepositoryTile
+                weeks={choice.weeks === undefined ? [] : choice.weeks}
+                size={phone ? 36 : 28}
+              />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate type-small-13 text-tertiary">{choice.owner}</span>
                 <span className="truncate type-body-14-medium text-primary">{choice.name}</span>
@@ -58,7 +61,9 @@ export function SwitcherPanel({
                 title="Unpin"
                 className={cx(
                   "grid shrink-0 cursor-pointer place-items-center rounded-md text-tertiary hov:text-primary",
-                  phone ? "size-11" : "size-7 opacity-0 group-focus-within/choice:opacity-100 group-hover/choice:opacity-100",
+                  phone
+                    ? "size-11"
+                    : "size-7 opacity-0 group-focus-within/choice:opacity-100 group-hover/choice:opacity-100",
                   ringInside,
                 )}
               >
@@ -68,7 +73,9 @@ export function SwitcherPanel({
           </li>
         ))}
         {shown.length === 0 && (
-          <li className="px-2 py-3 type-small-13 text-secondary">No repository of yours matches.</li>
+          <li className="px-2 py-3 type-small-13 text-secondary">
+            No repository of yours matches.
+          </li>
         )}
       </ul>
       {model.add && (

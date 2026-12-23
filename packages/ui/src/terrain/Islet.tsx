@@ -47,7 +47,8 @@ export function Islet({
     <svg aria-hidden width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block">
       {dots.map((d) => {
         const k = row[d.rank] as number;
-        const fill = k === NO_ROW ? "var(--data-shoal)" : `var(--${tones[k]?.colour ?? "data-ground"})`;
+        const fill =
+          k === NO_ROW ? "var(--data-shoal)" : `var(--${tones[k]?.colour ?? "data-ground"})`;
         return <circle key={d.rank} cx={d.x} cy={d.y} r={d.r} fill={fill} />;
       })}
     </svg>

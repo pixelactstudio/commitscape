@@ -42,7 +42,9 @@ export function TerrainKey({
                     )}
                   >
                     <Mark colour={r.colour} style={r.style} />
-                    <span className="type-label-12 whitespace-nowrap text-secondary">{r.label}</span>
+                    <span className="type-label-12 whitespace-nowrap text-secondary">
+                      {r.label}
+                    </span>
                     <span className="type-label-12-medium whitespace-nowrap text-primary">
                       {short(r.count)}
                     </span>
@@ -87,7 +89,10 @@ export function Mark({ colour, style }: { colour: string; style: number }) {
       <span
         aria-hidden
         className="size-2.5 shrink-0 rounded-[2px] border-2"
-        style={{ borderColor: `var(--${colour})`, background: `color-mix(in srgb, var(--${colour}) 45%, var(--surface-sheet))` }}
+        style={{
+          borderColor: `var(--${colour})`,
+          background: `color-mix(in srgb, var(--${colour}) 45%, var(--surface-sheet))`,
+        }}
       />
     );
   return (

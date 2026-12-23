@@ -21,7 +21,14 @@ const languageOf = (f: AtlasFile, i: number): [string, string] => {
 };
 
 const recentOf = (f: AtlasFile, r: () => number) =>
-  f.commits ?? [0, 2 + Math.floor(r() * 4), 6 + Math.floor(r() * 7), 15 + Math.floor(r() * 16), 40 + Math.floor(r() * 20)][f.heat]!;
+  f.commits ??
+  [
+    0,
+    2 + Math.floor(r() * 4),
+    6 + Math.floor(r() * 7),
+    15 + Math.floor(r() * 16),
+    40 + Math.floor(r() * 20),
+  ][f.heat]!;
 
 /** A sample history for the Terrain, as the Stored Index would give it: the files of Northwind, the commits that made them, and the files that came and went. `copies` repeats the folders to make a large repository. */
 export function terrainRows(copies = 1): AtlasRows {
@@ -39,7 +46,13 @@ export function terrainRows(copies = 1): AtlasRows {
   const partner = FILES.map((f, i) => {
     let best = -1;
     FILES.forEach((g, j) => {
-      if (j !== i && g.folder === f.folder && g.part === f.part && (best < 0 || g.weight > FILES[best]!.weight)) best = j;
+      if (
+        j !== i &&
+        g.folder === f.folder &&
+        g.part === f.part &&
+        (best < 0 || g.weight > FILES[best]!.weight)
+      )
+        best = j;
     });
     return best;
   });
@@ -47,7 +60,9 @@ export function terrainRows(copies = 1): AtlasRows {
   for (let copy = 0; copy < copies; copy++) {
     const top = copy === 0 ? "src" : `packages/p${copy}`;
     const base = id;
-    const borns = FILES.map((f) => start + r() ** 1.6 * (END - start - 30 * DAY) * (f.heat >= 3 ? 0.5 : 1));
+    const borns = FILES.map(
+      (f) => start + r() ** 1.6 * (END - start - 30 * DAY) * (f.heat >= 3 ? 0.5 : 1),
+    );
     FILES.forEach((f, i) => {
       const file = ++id;
       const owner = f.owner === "x" ? null : (f.owner as Member);
@@ -99,7 +114,13 @@ export function terrainRows(copies = 1): AtlasRows {
       const born = start + r() * (END - start - 200 * DAY);
       const gone = born + (30 + r() * 900) * DAY;
       events.push({ time: born, person: someone(born, null), file, kind: ADDED, part });
-      events.push({ time: Math.min(gone, END - DAY), person: someone(gone, null), file, kind: DELETED, part });
+      events.push({
+        time: Math.min(gone, END - DAY),
+        person: someone(gone, null),
+        file,
+        kind: DELETED,
+        part,
+      });
     }
   }
   events.sort((a, b) => a.time - b.time);
@@ -109,7 +130,13 @@ export function terrainRows(copies = 1): AtlasRows {
   for (const e of events) {
     const time = Math.round(e.time / SECOND);
     const person = idOf(e.person);
-    if (open && open.person === person && openPart === e.part && time - open.time < 6 * 3600 && !open.files.includes(e.file)) {
+    if (
+      open &&
+      open.person === person &&
+      openPart === e.part &&
+      time - open.time < 6 * 3600 &&
+      !open.files.includes(e.file)
+    ) {
       (open.files as number[]).push(e.file);
       (open.changes as number[]).push(e.kind);
       continue;
@@ -123,7 +150,12 @@ export function terrainRows(copies = 1): AtlasRows {
     newest: Math.round(END / SECOND),
     commits,
     files,
-    people: (Object.keys(PEOPLE) as PersonId[]).map((p, i) => ({ id: i + 1, name: PEOPLE[p], login: p, bot: false })),
+    people: (Object.keys(PEOPLE) as PersonId[]).map((p, i) => ({
+      id: i + 1,
+      name: PEOPLE[p],
+      login: p,
+      bot: false,
+    })),
     releases: [],
   };
 }

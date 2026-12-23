@@ -8,7 +8,15 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
-import { ChevronLeft, ChevronRight, Maximize02, Minus, PauseCircle, Play, Plus } from "@untitledui/icons";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Maximize02,
+  Minus,
+  PauseCircle,
+  Play,
+  Plus,
+} from "@untitledui/icons";
 import { Drawer, DrawerBackdrop, DrawerContent, DrawerTitle } from "@ui-sdk/react/drawer";
 import { WEEK_SECONDS } from "@commitscape/data/universe";
 import type { Params } from "@commitscape/data";
@@ -76,7 +84,15 @@ const NO_FILES: LandFile[] = [];
 const STEP_MS = 260;
 const MONTH = 30.44 * 86_400;
 
-type Place = { kind: "island" | "region"; index: number; path: string; name: string; from: number; to: number; parent: string | null };
+type Place = {
+  kind: "island" | "region";
+  index: number;
+  path: string;
+  name: string;
+  from: number;
+  to: number;
+  parent: string | null;
+};
 
 const placeOf = (source: TerrainSource, folder: string | null): Place | null => {
   if (!folder) return null;
@@ -85,12 +101,28 @@ const placeOf = (source: TerrainSource, folder: string | null): Place | null => 
   const i = g.islands.findIndex((x) => x.path === clean);
   if (i >= 0) {
     const x = g.islands[i]!;
-    return { kind: "island", index: i, path: x.path, name: x.name, from: x.from, to: x.to, parent: null };
+    return {
+      kind: "island",
+      index: i,
+      path: x.path,
+      name: x.name,
+      from: x.from,
+      to: x.to,
+      parent: null,
+    };
   }
   const r = g.regions.findIndex((x) => x.path === clean);
   if (r < 0) return null;
   const x = g.regions[r]!;
-  return { kind: "region", index: r, path: x.path, name: x.name, from: x.from, to: x.to, parent: g.islands[x.island]?.path ?? null };
+  return {
+    kind: "region",
+    index: r,
+    path: x.path,
+    name: x.name,
+    from: x.from,
+    to: x.to,
+    parent: g.islands[x.island]?.path ?? null,
+  };
 };
 
 /** The Terrain page: the land in three dimensions or as a still drawing, its key, the whole history to choose the Window from, and the panel of the file or folder chosen. */
@@ -112,7 +144,12 @@ export function TerrainPage(props: TerrainPageProps) {
   const [stillGone, setStillGone] = useState(false);
   const [api, setApi] = useState<StageApi | null>(null);
   const [only, setOnly] = useState<number | null>(null);
-  const [pointed, setPointed] = useState<{ rank: number; x: number; y: number; keys: boolean } | null>(null);
+  const [pointed, setPointed] = useState<{
+    rank: number;
+    x: number;
+    y: number;
+    keys: boolean;
+  } | null>(null);
   const [replay, setReplay] = useState<{ from: number; to: number } | null>(null);
   const [frozen, setFrozen] = useState<number[] | null>(null);
   const [sheet, setSheet] = useState(false);
@@ -142,7 +179,14 @@ export function TerrainPage(props: TerrainPageProps) {
         ? painted(
             ground,
             scene,
-            { by: view.by, you, bands, only, inside: place ? [place.from, place.to] : null, rise: RISE },
+            {
+              by: view.by,
+              you,
+              bands,
+              only,
+              inside: place ? [place.from, place.to] : null,
+              rise: RISE,
+            },
             read,
           )
         : null,
@@ -261,12 +305,14 @@ export function TerrainPage(props: TerrainPageProps) {
     () => ({
       islands: ground.islands.map((island) => {
         const pts: [number, number][] = [];
-        for (let r = island.from; r < island.to; r++) pts.push([ground.x[r] as number, ground.z[r] as number]);
+        for (let r = island.from; r < island.to; r++)
+          pts.push([ground.x[r] as number, ground.z[r] as number]);
         return outline(pts);
       }),
       regions: ground.regions.map((region) => {
         const pts: [number, number][] = [];
-        for (let r = region.from; r < region.to; r++) pts.push([ground.x[r] as number, ground.z[r] as number]);
+        for (let r = region.from; r < region.to; r++)
+          pts.push([ground.x[r] as number, ground.z[r] as number]);
         return outline(pts);
       }),
     }),
@@ -290,7 +336,11 @@ export function TerrainPage(props: TerrainPageProps) {
     [paint, view.by],
   );
 
-  const island = place ? (place.kind === "island" ? place.index : (ground.regions[place.index]?.island ?? -1)) : -1;
+  const island = place
+    ? place.kind === "island"
+      ? place.index
+      : (ground.regions[place.index]?.island ?? -1)
+    : -1;
   const marks = useMemo<Mark[]>(() => {
     const out: Mark[] = ground.islands.map((x, i) => ({
       id: i,
@@ -317,7 +367,8 @@ export function TerrainPage(props: TerrainPageProps) {
   }, [ground, island, islandDetail, outlines, props.name]);
 
   const chosenThread = useMemo<Thread | null>(
-    () => (chosen >= 0 && view.path ? { rank: chosen, name: splitPath(view.path)[1], detail: "" } : null),
+    () =>
+      chosen >= 0 && view.path ? { rank: chosen, name: splitPath(view.path)[1], detail: "" } : null,
     [chosen, view.path],
   );
   const threads = useMemo<Thread[]>(
@@ -337,7 +388,10 @@ export function TerrainPage(props: TerrainPageProps) {
         if (!path) return;
         const r = ground.region[rank] ?? -1;
         const owner = ground.regions[r]?.island ?? -1;
-        props.onView({ path, folder: enter ? (ground.islands[owner]?.path ?? view.folder) : view.folder });
+        props.onView({
+          path,
+          folder: enter ? (ground.islands[owner]?.path ?? view.folder) : view.folder,
+        });
       });
     },
     [source, view.to, view.folder, ground, props],
@@ -362,13 +416,17 @@ export function TerrainPage(props: TerrainPageProps) {
 
   useEffect(() => {
     if (!api || !paint) return;
-    api.show({ height: paint.height, colour: paint.colour }, calm ? 0 : replay ? STEP_MS / 1000 : 0.48);
+    api.show(
+      { height: paint.height, colour: paint.colour },
+      calm ? 0 : replay ? STEP_MS / 1000 : 0.48,
+    );
   }, [api, paint, calm, replay]);
 
   const placePoints = useMemo(() => {
     if (!place) return null;
     const pts: number[] = [];
-    for (let r = place.from; r < place.to; r++) pts.push(ground.x[r] as number, ground.z[r] as number);
+    for (let r = place.from; r < place.to; r++)
+      pts.push(ground.x[r] as number, ground.z[r] as number);
     return pts;
   }, [place, ground]);
   const travelled = useRef(false);
@@ -465,7 +523,11 @@ export function TerrainPage(props: TerrainPageProps) {
     const hi = place?.to ?? ground.count;
     let best = -1;
     for (let r = lo; r < hi; r++)
-      if (paint && paint.row[r] !== NO_ROW && (best < 0 || (paint.height[r] as number) > (paint.height[best] as number)))
+      if (
+        paint &&
+        paint.row[r] !== NO_ROW &&
+        (best < 0 || (paint.height[r] as number) > (paint.height[best] as number))
+      )
         best = r;
     return best;
   };
@@ -511,7 +573,8 @@ export function TerrainPage(props: TerrainPageProps) {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       const el = document.activeElement as HTMLElement | null;
       if (el?.closest("input, textarea, select, [role=dialog]")) return;
-      if (el && el !== document.body && !stageEl.current?.closest("[data-terrain]")?.contains(el)) return;
+      if (el && el !== document.body && !stageEl.current?.closest("[data-terrain]")?.contains(el))
+        return;
       if (back()) e.preventDefault();
     };
     window.addEventListener("keydown", esc);
@@ -526,7 +589,12 @@ export function TerrainPage(props: TerrainPageProps) {
   const still = useMemo(
     () =>
       size.width > 0 && size.height > 0
-        ? fitLand(ground.land, { width: size.width, height: size.height, top: insets.top, bottom: insets.bottom })
+        ? fitLand(ground.land, {
+            width: size.width,
+            height: size.height,
+            top: insets.top,
+            bottom: insets.bottom,
+          })
         : null,
     [ground, size.width, size.height, insets.top, insets.bottom],
   );
@@ -565,7 +633,9 @@ export function TerrainPage(props: TerrainPageProps) {
         }}
         names={(i) => {
           const x = ground.islands[i];
-          return x ? { name: x.name || props.name, detail: islandDetail(x.from, x.to) ?? undefined } : null;
+          return x
+            ? { name: x.name || props.name, detail: islandDetail(x.from, x.to) ?? undefined }
+            : null;
         }}
         onActive={(files) => {
           if (!files) return;
@@ -713,12 +783,20 @@ export function TerrainPage(props: TerrainPageProps) {
     <div className="absolute right-4 bottom-4 flex flex-col rounded-md border border-line-strong bg-surface-raised max-sm:hidden">
       <IconButton icon={Plus} label="Come closer" size="xs" onClick={() => api.zoom(1 / 1.3)} />
       <IconButton icon={Minus} label="Go back" size="xs" onClick={() => api.zoom(1.3)} />
-      <IconButton icon={Maximize02} label="All of the land" size="xs" onClick={() => props.onView({ folder: null, path: null })} />
+      <IconButton
+        icon={Maximize02}
+        label="All of the land"
+        size="xs"
+        onClick={() => props.onView({ folder: null, path: null })}
+      />
     </div>
   );
 
   const finding = findingOf(view.by, paint?.key ?? null, busiest, span);
-  const said = pointed && pointed.keys ? pointedWords(names.current.get(pointed.rank) ?? null, scene, pointed.rank, span) : "";
+  const said =
+    pointed && pointed.keys
+      ? pointedWords(names.current.get(pointed.rank) ?? null, scene, pointed.rank, span)
+      : "";
 
   const bar = (
     <PageBarParts
@@ -748,7 +826,8 @@ export function TerrainPage(props: TerrainPageProps) {
 
   const weeks = useMemo(() => Array.from(ground.weeks), [ground]);
   const startDay = new Date(ground.origin * 1000).toISOString().slice(0, 10);
-  const weekOf = (t: number) => Math.max(0, Math.min(weeks.length, Math.round((t - ground.origin) / WEEK_SECONDS)));
+  const weekOf = (t: number) =>
+    Math.max(0, Math.min(weeks.length, Math.round((t - ground.origin) / WEEK_SECONDS)));
   const strip = (
     <HistoryStrip
       weeks={weeks}
@@ -756,7 +835,10 @@ export function TerrainPage(props: TerrainPageProps) {
       from={shown.from < ground.origin ? 0 : weekOf(shown.from)}
       to={Math.max(1, weekOf(shown.to))}
       onWindow={(f, t) =>
-        props.onWindow(f === 0 ? ground.origin - 1 : ground.origin + f * WEEK_SECONDS, Math.min(ground.newest, ground.origin + t * WEEK_SECONDS))
+        props.onWindow(
+          f === 0 ? ground.origin - 1 : ground.origin + f * WEEK_SECONDS,
+          Math.min(ground.newest, ground.origin + t * WEEK_SECONDS),
+        )
       }
       inset={phone ? [0, 0] : [100, 0]}
       height={46}
@@ -766,7 +848,11 @@ export function TerrainPage(props: TerrainPageProps) {
 
   if (phone)
     return (
-      <div data-terrain className="flex flex-col" style={{ height: "calc(100dvh - 8.25rem)", minHeight: 520 }}>
+      <div
+        data-terrain
+        className="flex flex-col"
+        style={{ height: "calc(100dvh - 8.25rem)", minHeight: 520 }}
+      >
         {bar}
         <div ref={box} className="relative min-h-0 flex-1 overflow-hidden">
           {stage}
@@ -796,7 +882,9 @@ export function TerrainPage(props: TerrainPageProps) {
         {facts && view.path ? (
           <div className="flex items-center gap-3 border-t border-line-default px-4 py-3">
             <div className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate type-body-16-medium text-primary">{splitPath(view.path)[1]}</span>
+              <span className="truncate type-body-16-medium text-primary">
+                {splitPath(view.path)[1]}
+              </span>
               <span className="type-body-14 text-secondary">
                 {grouped(facts.commits)} {facts.commits === 1 ? "commit" : "commits"}
                 {you >= 0 && facts.mine > 0 ? `, ${grouped(facts.mine)} of them yours` : ""}
@@ -815,14 +903,18 @@ export function TerrainPage(props: TerrainPageProps) {
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate type-body-16-medium text-primary">{place.name}</span>
               <span className="type-body-14 text-secondary">
-                {grouped(stretch.stretch.files)} files, {grouped(stretch.stretch.commits)} commits {span}
+                {grouped(stretch.stretch.files)} files, {grouped(stretch.stretch.commits)} commits{" "}
+                {span}
               </span>
             </span>
             <ChevronRight size={20} className="text-tertiary" aria-hidden />
           </button>
         ) : null}
         {place && paint && (
-          <nav aria-label="Other folders" className="flex shrink-0 gap-2 overflow-x-auto border-t border-line-default px-2 py-2">
+          <nav
+            aria-label="Other folders"
+            className="flex shrink-0 gap-2 overflow-x-auto border-t border-line-default px-2 py-2"
+          >
             {ground.islands.map((x, i) =>
               i === island ? null : (
                 <button
@@ -832,7 +924,9 @@ export function TerrainPage(props: TerrainPageProps) {
                   className="flex min-h-11 w-20 shrink-0 cursor-pointer flex-col items-center gap-1 rounded-md outline-none focus-visible:outline-2 focus-visible:outline-primary"
                 >
                   <Islet ground={ground} island={i} row={paint.row} tones={paint.tones} />
-                  <span className="max-w-full truncate type-body-14 text-primary">{x.name || props.name}</span>
+                  <span className="max-w-full truncate type-body-14 text-primary">
+                    {x.name || props.name}
+                  </span>
                 </button>
               ),
             )}
@@ -841,8 +935,13 @@ export function TerrainPage(props: TerrainPageProps) {
         <Drawer open={sheet && !!panel} onOpenChange={setSheet}>
           <DrawerBackdrop className={VEIL} />
           <DrawerContent className={SHEET}>
-            <DrawerTitle className="sr-only">{view.path ? splitPath(view.path)[1] : (place?.name ?? "")}</DrawerTitle>
-            <PhoneSheetHead title={view.path ? splitPath(view.path)[1] : (place?.name ?? "")} onClose={() => setSheet(false)} />
+            <DrawerTitle className="sr-only">
+              {view.path ? splitPath(view.path)[1] : (place?.name ?? "")}
+            </DrawerTitle>
+            <PhoneSheetHead
+              title={view.path ? splitPath(view.path)[1] : (place?.name ?? "")}
+              onClose={() => setSheet(false)}
+            />
             <div className="min-h-0 overflow-y-auto pb-4">{panel}</div>
           </DrawerContent>
         </Drawer>
@@ -853,7 +952,11 @@ export function TerrainPage(props: TerrainPageProps) {
     );
 
   return (
-    <div data-terrain className="flex min-h-[560px] w-full" style={{ height: "calc(100dvh - 4.375rem)" }}>
+    <div
+      data-terrain
+      className="flex min-h-[560px] w-full"
+      style={{ height: "calc(100dvh - 4.375rem)" }}
+    >
       {bar}
       <section aria-label="The land" className="relative flex min-w-0 flex-1 flex-col">
         <div ref={box} className="relative min-h-0 flex-1 overflow-hidden">
@@ -871,10 +974,15 @@ export function TerrainPage(props: TerrainPageProps) {
           {tip}
         </div>
         <TerrainKey keyOf={paint?.key ?? null} only={only} onOnly={setOnly} />
-        <div className="h-[102px] shrink-0 border-t border-line-default px-6 pt-[19px]">{strip}</div>
+        <div className="h-[102px] shrink-0 border-t border-line-default px-6 pt-[19px]">
+          {strip}
+        </div>
       </section>
       {panel && (
-        <aside aria-label="Chosen" className="w-[340px] shrink-0 overflow-y-auto border-l border-line-default">
+        <aside
+          aria-label="Chosen"
+          className="w-[340px] shrink-0 overflow-y-auto border-l border-line-default"
+        >
           {panel}
         </aside>
       )}
@@ -900,10 +1008,17 @@ function sentenceOf(facts: FileFacts, scene: Scene | null): string {
 function goneOf(stretch: Stretch, by: Colouring): { person: number; files: number } | null {
   if (by !== "owner") return null;
   const gone = stretch.holders.find((h) => h.presence === 3);
-  return gone && gone.files * 2 >= stretch.files ? { person: gone.person, files: gone.files } : null;
+  return gone && gone.files * 2 >= stretch.files
+    ? { person: gone.person, files: gone.files }
+    : null;
 }
 
-function pointedWords(name: string | null, scene: Scene | null, rank: number, span: string): string {
+function pointedWords(
+  name: string | null,
+  scene: Scene | null,
+  rank: number,
+  span: string,
+): string {
   if (!scene) return "";
   const commits = scene.commits[rank] as number;
   return `${name ?? "A file"}: ${grouped(commits)} ${commits === 1 ? "commit" : "commits"} ${span}, ${grouped(Math.round(scene.lines[rank] as number))} lines.`;

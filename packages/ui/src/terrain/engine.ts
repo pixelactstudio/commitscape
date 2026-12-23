@@ -148,7 +148,10 @@ export function islandFolders(a: Atlas): Set<number> {
     if ((size[d] as number) > 0) inside[a.folders.parent[d] as number]?.push(d);
   const split = (folder: number, times: number): number[] => {
     const kids = inside[folder] ?? [];
-    const biggest = kids.reduce((b, d) => (b < 0 || (size[d] as number) > (size[b] as number) ? d : b), -1);
+    const biggest = kids.reduce(
+      (b, d) => (b < 0 || (size[d] as number) > (size[b] as number) ? d : b),
+      -1,
+    );
     const heavy =
       times < ISLAND_SPLITS &&
       biggest >= 0 &&
@@ -561,7 +564,8 @@ export class TerrainEngine {
       const there = (this.born[f] as number) <= to && (this.died[f] as number) > to;
       const best = pick >= 0 && (this.died[pick] as number) > to;
       const longer =
-        pick >= 0 && (this.atlas.files.lines[f] as number) > (this.atlas.files.lines[pick] as number);
+        pick >= 0 &&
+        (this.atlas.files.lines[f] as number) > (this.atlas.files.lines[pick] as number);
       if (pick < 0 || (there && (!best || longer))) pick = f;
     });
     return pick;

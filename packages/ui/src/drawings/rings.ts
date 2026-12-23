@@ -106,8 +106,7 @@ function firstRing(year: RingYear, size: number, tone: RingTone): RingLayout {
   for (let i = i0; i <= i1; i++) {
     const t = angle(i, FIRST_STEPS);
     const ease = Math.min(1, (i - i0) / 4, (i1 - i) / 4);
-    const r =
-      radius + (widths[(i + FIRST_STEPS) % FIRST_STEPS]! * unit + 2.5) * Math.max(0, ease);
+    const r = radius + (widths[(i + FIRST_STEPS) % FIRST_STEPS]! * unit + 2.5) * Math.max(0, ease);
     outer.push(`${round(R + Math.cos(t) * r)} ${round(R + Math.sin(t) * r)}`);
     inner.push(`${round(R + Math.cos(t) * radius)} ${round(R + Math.sin(t) * radius)}`);
   }

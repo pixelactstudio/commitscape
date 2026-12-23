@@ -15,18 +15,21 @@ const sample = (copies: number, aspect: number) => {
   return new LocalTerrain(atlas, names.names, aspect);
 };
 
-const report = reportSource({
-  meta: {
-    name: "northwind/northwind",
-    windows: ["30d", "90d", "1y", "all"],
-    window: "1y",
-    anchor: 0,
-    history: "full",
-    lines: "full",
-    avatars: false,
+const report = reportSource(
+  {
+    meta: {
+      name: "northwind/northwind",
+      windows: ["30d", "90d", "1y", "all"],
+      window: "1y",
+      anchor: 0,
+      history: "full",
+      lines: "full",
+      avatars: false,
+    },
+    data: {},
   },
-  data: {},
-}, "terrain-sample");
+  "terrain-sample",
+);
 
 function Framed({ children }: { children: ReactNode }) {
   const [tabs, setTabs] = useState<HTMLElement | null>(null);
@@ -103,12 +106,21 @@ export default {
       ...DESK,
       node: <Sample start={{ folder: "src/router", path: "src/router/loaders/loaders.ts" }} />,
     },
-    { name: "Inside an island, by main owner", ...DESK, node: <Sample start={{ by: "owner", folder: "src/server" }} /> },
+    {
+      name: "Inside an island, by main owner",
+      ...DESK,
+      node: <Sample start={{ by: "owner", folder: "src/server" }} />,
+    },
     { name: "Phone", ...PHONE, node: <Sample aspect={0.62} /> },
     {
       name: "Phone, a file chosen",
       ...PHONE,
-      node: <Sample aspect={0.62} start={{ folder: "src/router", path: "src/router/loaders/loaders.ts" }} />,
+      node: (
+        <Sample
+          aspect={0.62}
+          start={{ folder: "src/router", path: "src/router/loaders/loaders.ts" }}
+        />
+      ),
     },
     { name: "Twenty thousand files", ...DESK, node: <Sample copies={8} /> },
   ],
