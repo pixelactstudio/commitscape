@@ -20,6 +20,7 @@ import {
   User01,
 } from "@untitledui/icons";
 import {
+  ArrivingContext,
   Frame as PageFrame,
   openKeys,
   PageBar,
@@ -79,15 +80,17 @@ export function Frame({ children }: { children: ReactNode }) {
   const { user } = useRouteContext({ from: "__root__" });
   const searchable = !!user || source !== null;
   const parts = useParts(searchable ? openSearch : undefined);
+  const { moving, elsewhere } = useNavigating();
   return (
     <SearchContext value={openSearch}>
       <SearchSourceContext value={setSource}>
         <SitePartsContext value={parts}>
+          <ArrivingContext value={elsewhere}>
           <div data-frame={kind} className="contents">
             <a href="#main" className="skip-link">
               Skip to the page
             </a>
-            <Progress />
+            <Progress on={moving} />
             {kind === "bare" ? (
               <main id="main" tabIndex={-1} className="min-h-dvh outline-none">
                 {children}
@@ -100,6 +103,7 @@ export function Frame({ children }: { children: ReactNode }) {
             {searching && searchable && <Search onClose={closeSearch} source={source} />}
             <PinSeventh />
           </div>
+          </ArrivingContext>
         </SitePartsContext>
       </SearchSourceContext>
     </SearchContext>
@@ -184,9 +188,22 @@ function Plain({ parts, children }: { parts: SiteParts; children: ReactNode }) {
   );
 }
 
-function Progress() {
-  const loading = useRouterState({ select: (s) => s.isLoading || s.status === "pending" });
-  return <div aria-hidden className={`nav-progress ${loading ? "nav-progress-on" : ""}`} />;
+function useNavigating(): { moving: boolean; elsewhere: boolean } {
+  const moving = useRouterState({
+    select: (s) =>
+      s.isLoading ||
+      s.status === "pending" ||
+      (s.resolvedLocation !== undefined && s.location.href !== s.resolvedLocation.href),
+  });
+  const elsewhere = useRouterState({
+    select: (s) =>
+      s.resolvedLocation !== undefined && s.location.pathname !== s.resolvedLocation.pathname,
+  });
+  return { moving, elsewhere };
+}
+
+function Progress({ on }: { on: boolean }) {
+  return <div aria-hidden className={`nav-progress ${on ? "nav-progress-on" : ""}`} />;
 }
 
 function useParts(onSearch: (() => void) | undefined): SiteParts {

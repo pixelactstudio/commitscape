@@ -18,7 +18,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { OVERVIEW_TOP, type Dependencies, type Overview } from "@commitscape/data";
 import type { Icon } from "./ds/Button";
-import { Frame } from "./ds/frame/Frame";
+import { ARRIVING_SKELETON_AFTER, Frame } from "./ds/frame/Frame";
 import type { FrameNav, ReadModel, Visitor } from "./ds/frame/model";
 import { PageBar } from "./ds/frame/PageBar";
 import { PageBarContext } from "./pageBar";
@@ -68,8 +68,6 @@ const WINDOW_BUTTONS: Record<string, string> = {
 const WINDOW_DAYS: Record<string, number> = { "30d": 30, "90d": 90, "1y": 365 };
 
 const DAY = 86_400;
-
-const ARRIVING_SKELETON_AFTER = 400;
 
 export type BuildState = {
   state: "built" | "failed" | "running" | "queued" | "none";

@@ -1,4 +1,11 @@
-import { useCallback, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { Logo } from "../Logo";
 import { Button } from "../Button";
 import { cx } from "../cx";
@@ -7,10 +14,16 @@ import { KeysDialog } from "../KeysDialog";
 import { Notice } from "../Notice";
 import { SkeletonRow } from "../SkeletonRow";
 import { Spinner } from "../Spinner";
+import { useWaitSign } from "../waiting";
 import type { FrameNav } from "./model";
 import { PhoneNav } from "./PhoneNav";
 import { Rail } from "./Rail";
 import { Sidebar } from "./Sidebar";
+
+export const ARRIVING_SKELETON_AFTER = 400;
+
+/** True while the page the reader asked for is read and the one before is still on show. */
+export const ArrivingContext = createContext(false);
 
 const watchOnline = (changed: () => void) => {
   window.addEventListener("online", changed);
@@ -28,6 +41,7 @@ export function Frame({ nav, children }: { nav: FrameNav; children: ReactNode })
     () => navigator.onLine,
     () => true,
   );
+  const arriving = useWaitSign(useContext(ArrivingContext), ARRIVING_SKELETON_AFTER, 300);
   const [keys, setKeys] = useState(false);
   const showKeys = useCallback(() => setKeys(true), []);
   useFrameKeys({ onSearch: nav.onSearch, onKeys: showKeys });
@@ -41,6 +55,13 @@ export function Frame({ nav, children }: { nav: FrameNav; children: ReactNode })
           tabIndex={-1}
           className="flex min-w-0 flex-1 flex-col overflow-clip bg-surface-sheet outline-none sm:rounded-xl sm:border sm:border-line-default"
         >
+          {arriving && (
+            <div className="sticky top-13 z-20 h-0 max-sm:top-0">
+              <div className="absolute inset-x-0 top-0 h-[calc(100dvh-4.25rem)] overflow-clip bg-surface-sheet">
+                <PageLoading now words="Still reading" />
+              </div>
+            </div>
+          )}
           {!online && <Notice kind="offline">No connection. What you see was read earlier.</Notice>}
           {nav.visitor && nav.visitor.bar !== false && (
             <div className="flex items-center gap-3 border-b border-line-default bg-surface-canvas py-3 pr-3 pl-4 sm:hidden">
