@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { count, eq } from "drizzle-orm";
 import type { PullsReading } from "@commitscape/data";
-import { now, PULLS_VERSION, schema, type Db } from "@commitscape/server";
+import { noteSeenClosed, now, PULLS_VERSION, schema, type Db } from "@commitscape/server";
 import { graphql } from "./graphql";
 import type { Deps, Row, Viewer } from "./repos";
 
@@ -14,10 +14,10 @@ const ASKED_KEPT = 10_000;
 const asked = new Map<string, number>();
 
 const QUERY = `query($owner: String!, $name: String!) {
-  repository(owner: $owner, name: $name) { pullRequests { totalCount } }
+  repository(owner: $owner, name: $name) { isPrivate pullRequests { totalCount } }
 }`;
 
-type Total = { repository: { pullRequests: { totalCount: number } } | null };
+type Total = { repository: { isPrivate?: boolean; pullRequests: { totalCount: number } } | null };
 
 export type PullsState = { read: boolean; reading: PullsReading | null };
 
@@ -58,6 +58,10 @@ async function totalOf(deps: Deps, viewer: Viewer, row: Row): Promise<number | n
   ])
     .catch(() => null)
     .finally(() => clearTimeout(timer));
+  if (answer?.repository?.isPrivate === true && !row.isPrivate) {
+    await noteSeenClosed(deps.db, [{ name: row.id, githubId: row.githubId }]).catch(() => undefined);
+    return null;
+  }
   const total = answer?.repository?.pullRequests.totalCount;
   return typeof total === "number" ? total : null;
 }
