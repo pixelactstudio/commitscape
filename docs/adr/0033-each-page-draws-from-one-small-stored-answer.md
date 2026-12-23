@@ -36,6 +36,6 @@ Written by the Site's side of this decision.
 ## Consequences
 
 - A new page starts with the question of what it draws at once; that becomes one Section with a type, a rule for each finding and an entry in `screens::standard`.
-- Working out the stored answers takes longer once per head, on the Builder, under its memory gate.
+- Working out the stored answers takes longer once per head, on the Builder, under its memory gate: for linux, 1.5 million commits on two threads, 17 seconds in place of 9.5, and 232 MB in place of 194. The new answers of the opening Windows weigh between 1 and 46 KB gzipped there, against 230 KB for the People list of a year.
 - A Shared Report holds the pages' answers for every Window, and for each Window's 30 busiest people their part and their parts of the code. Folders, files and commits opened from it show what the older Sections hold.
 - A Shared Report or pack from before this lacks the new keys. The interface says so and draws the rest.
