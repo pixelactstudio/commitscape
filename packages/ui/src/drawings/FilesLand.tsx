@@ -211,9 +211,16 @@ export function FilesLand(props: FilesLandProps) {
     const [per, size] = NAME_PX[nameSize];
     const named = land.islands.flatMap((_, island) => {
       const n = names?.(island, land);
-      return n
-        ? [{ island, n, width: n.name.length * per + (n.detail ? n.detail.length * size + 6 : 0) }]
-        : [];
+      if (!n) return [];
+      const bare = n.name.length * per;
+      return [
+        {
+          island,
+          n,
+          width: bare + (n.detail ? n.detail.length * size + 6 : 0),
+          brief: n.detail && !n.detailTone ? bare : undefined,
+        },
+      ];
     });
     const chips = pinPlaces(props.pins ?? [], columnOf, target, width);
     return {
@@ -322,7 +329,7 @@ export function FilesLand(props: FilesLandProps) {
             >
               {n.name}
             </tspan>
-            {n.detail ? (
+            {n.detail && !p.brief ? (
               <tspan
                 dx={6}
                 className="type-label-12"

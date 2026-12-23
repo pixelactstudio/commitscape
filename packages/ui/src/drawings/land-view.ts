@@ -220,9 +220,9 @@ export function hitLand(
   return -1;
 }
 
-export type NameItem = { island: number; width: number };
+export type NameItem = { island: number; width: number; brief?: number };
 
-export type NamePlace = { x: number; y: number; clear: boolean };
+export type NamePlace = { x: number; y: number; clear: boolean; brief: boolean };
 
 const NAME_HEIGHT = 16;
 const BUCKET = 32;
@@ -234,7 +234,8 @@ const apart = (a: Box, b: Box): number =>
 /**
  * Where the name of each island goes: in the water by its own coast, never on land, never on
  * another name and never nearer another island than its own. Larger islands choose first; an
- * island whose name has no such place gets `clear: false` and says its name only when pointed at.
+ * island whose name has no such place tries again at its `brief` width (`brief: true`), and if that
+ * fails too gets `clear: false` and says its name only when pointed at.
  */
 export function placeNames(
   land: Land,
@@ -267,7 +268,7 @@ export function placeNames(
     });
   });
   const taken: Box[] = [...keep];
-  const out: NamePlace[] = items.map(() => ({ x: 0, y: 0, clear: false }));
+  const out: NamePlace[] = items.map(() => ({ x: 0, y: 0, clear: false, brief: false }));
   const order = items
     .map((_, i) => i)
     .sort(
@@ -276,7 +277,7 @@ export function placeNames(
           land.islands[items[a]!.island]!.columns.length || a - b,
     );
   for (const at of order) {
-    const { island, width: w } = items[at]!;
+    const { island, width, brief } = items[at]!;
     const mine = land.islands[island]!.columns.map((i) => solids[i]!);
     if (!mine.length) continue;
     const xs = mine.map((c) => c.x);
@@ -285,8 +286,9 @@ export function placeNames(
     const right = Math.max(...xs);
     const cx = (left + right) / 2;
     const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-    let best: { v: number; box: Box; clear: boolean } | undefined;
-    const weigh = (x: number, y: number, cost: number) => {
+    type Found = { v: number; box: Box; clear: boolean };
+    let best: Found | undefined;
+    const weigh = (w: number, x: number, y: number, cost: number) => {
       const box: Box = [x - w / 2, y, x + w / 2, y + NAME_HEIGHT - 1];
       if (box[0] < 0 || box[2] > view.width || box[1] < 0 || box[3] > view.height) return;
       let hit = 0;
@@ -316,27 +318,45 @@ export function placeNames(
       const clear = hit === 0 && met === 0 && own <= AROUND && other >= own;
       if (!best || (clear === best.clear ? v < best.v : clear)) best = { v, box, clear };
     };
-    for (let dx = -96; dx <= 96; dx += 6) {
-      const x = Math.max(w / 2, Math.min(view.width - w / 2, cx + dx));
-      const near = mine.filter((c) => Math.abs(c.x - x) < w / 2 + s);
-      if (!near.length) continue;
-      const top = Math.min(...near.map((c) => c.y - c.h - s * SQUASH));
-      const foot = Math.max(...near.map((c) => c.y + s * SQUASH));
-      for (const gap of [1, 6, 12, 22]) {
-        const cost = Math.abs(dx) * 0.4 + gap;
-        weigh(x, foot + gap, cost);
-        weigh(x, top - NAME_HEIGHT - gap, cost + 8);
+    const search = (w: number): Found | undefined => {
+      best = undefined;
+      for (let dx = -96; dx <= 96; dx += 6) {
+        const x = Math.max(w / 2, Math.min(view.width - w / 2, cx + dx));
+        const near = mine.filter((c) => Math.abs(c.x - x) < w / 2 + s);
+        if (!near.length) continue;
+        const top = Math.min(...near.map((c) => c.y - c.h - s * SQUASH));
+        const foot = Math.max(...near.map((c) => c.y + s * SQUASH));
+        for (const gap of [1, 6, 12, 22]) {
+          const cost = Math.abs(dx) * 0.4 + gap;
+          weigh(w, x, foot + gap, cost);
+          weigh(w, x, top - NAME_HEIGHT - gap, cost + 8);
+        }
+      }
+      for (const gap of [4, 10]) {
+        for (const dy of [-8, -22, 6]) {
+          weigh(w, left - s - gap - w / 2, cy + dy, 24 + gap);
+          weigh(w, right + s + gap + w / 2, cy + dy, 24 + gap);
+        }
+      }
+      return best;
+    };
+    let found = search(width);
+    let short = false;
+    if (brief !== undefined && !found?.clear) {
+      const second = search(brief);
+      if (second?.clear) {
+        found = second;
+        short = true;
       }
     }
-    for (const gap of [4, 10]) {
-      for (const dy of [-8, -22, 6]) {
-        weigh(left - s - gap - w / 2, cy + dy, 24 + gap);
-        weigh(right + s + gap + w / 2, cy + dy, 24 + gap);
-      }
-    }
-    if (!best) continue;
-    out[at] = { x: (best.box[0] + best.box[2]) / 2, y: best.box[1], clear: best.clear };
-    if (best.clear) taken.push(best.box);
+    if (!found) continue;
+    out[at] = {
+      x: (found.box[0] + found.box[2]) / 2,
+      y: found.box[1],
+      clear: found.clear,
+      brief: short,
+    };
+    if (found.clear) taken.push(found.box);
   }
   return out;
 }
