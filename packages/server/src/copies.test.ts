@@ -144,7 +144,7 @@ describe("a Copy that is kept", () => {
     );
     expect(await keepCopy(db, storage, about())).toEqual({ refused: "too_many" });
     expect(await made({ userId: "u2" })).toBeTruthy();
-    const noise = Array.from({ length: 900_000 }, () => Math.random());
+    const noise = Array.from({ length: 1_500_000 }, () => Math.random());
     expect(
       await keepCopy(db, storage, about({ userId: "u2", parts: [{ body: noise, pack: null }] })),
     ).toEqual({ refused: "too_large" });
