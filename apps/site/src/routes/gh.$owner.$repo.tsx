@@ -1,4 +1,12 @@
-import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Suspense,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import {
   createFileRoute,
@@ -522,6 +530,7 @@ function Repository() {
   useRemember(
     lookup.status === "ok" ? { kind: "repo", id: `${lookup.owner}/${lookup.name}` } : null,
   );
+  const readAt = useDeferredValue(lookup.report?.at ?? 0);
   const busy = running(lookup);
   const failedFirst = !lookup.report && lookup.build?.state === "failed";
   const progress = useQuery({
@@ -539,13 +548,13 @@ function Repository() {
   if (lookup.report)
     return (
       <Suspense
-        fallback={<ReportSkeleton owner={owner} repo={repo} at={lookup.report.at} slots={slots} />}
+        fallback={<ReportSkeleton owner={owner} repo={repo} at={readAt || lookup.report.at} slots={slots} />}
       >
         <Report
           lookup={lookup}
           owner={owner}
           repo={repo}
-          at={lookup.report.at}
+          at={readAt || lookup.report.at}
           slots={slots}
           counting={!lookup.report.lines}
           notice={
