@@ -298,7 +298,7 @@ test("a count that waited while a Build published another Report counts nothing"
     ),
   ]);
   expect(asked.filter((a) => a[0] === "surviving")).toEqual([]);
-  expect((await rows(db)).map((r) => r[1])).toEqual(["stale", "stale"]);
+  expect(await rows(db)).toEqual([]);
 });
 
 test("a count that lacks one file version in the blobless clone fetches it and counts once more before reaching for a full clone", async () => {
@@ -426,7 +426,7 @@ test("ownership not whole within the budget is asked again for everyone with twi
   ]);
 });
 
-test("a count stopped past its time is asked again, a Report replaced since it was asked is stale, and a failure says so", async () => {
+test("a count stopped past its time is asked again, what was asked of a Report replaced since is forgotten, and a failure says so", async () => {
   const queued: SurvivalJob[] = [];
   const stopped = await setup(
     async () => ({ code: null, stderr: "", timedOut: true, stdout: "" }),
@@ -444,12 +444,32 @@ test("a count stopped past its time is asked again, a Report replaced since it w
   };
   const stale = await setup(count, { reportKey: "r/b2" });
   await runSurvival({ repoId: "acme/rocket", reportKey: "r/b1", personIds: [3] }, stale.ctx);
-  expect((await rows(stale.db))[0]?.[1]).toBe("stale");
+  expect(await rows(stale.db)).toEqual([]);
   expect(ran).toBe(0);
   const failed = await setup(count);
   await runSurvival({ repoId: "acme/rocket", reportKey: "r/b1", personIds: [3] }, failed.ctx);
   expect((await rows(failed.db))[0]?.[1]).toBe("failed");
   expect(ran).toBe(1);
+});
+
+test("a count of everyone says how it ended for all who wait, and leaves nothing of the Reports before", async () => {
+  const job = { repoId: "acme/rocket", reportKey: "r/b1", personIds: [], everyone: true };
+  const moved = await setup(async () => ({ code: 3, stderr: "", timedOut: false, stdout: "" }));
+  await runSurvival(job, moved.ctx);
+  expect((await rows(moved.db)).map((r) => r[1])).toEqual(["stale", "stale"]);
+  const { db, ctx } = await setup(async () => ({
+    code: 0,
+    stderr: "",
+    timedOut: false,
+    stdout: everyone([alice]),
+  }));
+  const row = { repoId: "acme/rocket", personId: 7, status: "counted", askedAt: 1 };
+  await db.insert(surviving).values({ ...row, reportKey: "r/b0" });
+  await runSurvival(job, ctx);
+  expect((await rows(db)).map((r) => [r[0], r[1]])).toEqual([
+    [3, "counted"],
+    [4, "failed"],
+  ]);
 });
 
 test("someone asked for who is not among the people counted is marked failed", async () => {

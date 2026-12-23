@@ -187,8 +187,7 @@ describe("the engine's numbers on a Profile", () => {
     const at = 10_000;
     expect(wantsCount(undefined, true, at)).toBe(true);
     expect(wantsCount({ status: "counted", askedAt: 0 }, true, at)).toBe(false);
-    expect(wantsCount({ status: "stale", askedAt: 0 }, true, at)).toBe(false);
-    for (const status of ["queued", "failed", "over_budget"]) {
+    for (const status of ["queued", "stale", "failed", "over_budget"]) {
       expect(wantsCount({ status, askedAt: at - 60 }, true, at)).toBe(false);
       expect(wantsCount({ status, askedAt: at - LOST_AFTER - 1 }, true, at)).toBe(true);
     }

@@ -11,9 +11,9 @@ const { repoPeople, repositories, surviving } = schema;
 export const COUNT_LIMIT = { action: "surviving", max: 60, seconds: 3600 };
 export const LOST_AFTER = 30 * 60;
 const ASKED_AT_ONCE = 12;
-const ASKED_AGAIN = ["queued", "failed", "over_budget"];
+const ASKED_AGAIN = ["queued", "stale", "failed", "over_budget"];
 
-/** Whether a person's Surviving Lines in a repository should be asked for: never asked, lost or unfinished half an hour on, or left uncounted by a Report read without lines once the repository has been read with them. */
+/** Whether a person's Surviving Lines in a repository should be asked for: never asked, lost, unfinished or made when the clone was at another head half an hour on, or left uncounted by a Report read without lines once the repository has been read with them. */
 export function wantsCount(
   count: { status: string; askedAt: number } | undefined,
   reportLines: boolean | null,
