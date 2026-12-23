@@ -26,6 +26,7 @@ import {
   getPull,
   getPullAuthors,
   getPullCycle,
+  getReviewTrend,
   getPullInsight,
   getPullLabels,
   getPulls,
@@ -95,6 +96,7 @@ export function siteGit(
     fileReviewers: (path) => getFileReviewers({ data: { owner, repo, path } }),
     reviewedFiles: (login) => getReviewedFiles({ data: { owner, repo, login } }),
     pullCycle: (ask) => getPullCycle({ data: { owner, repo, ...ask } }),
+    reviewTrend: () => getReviewTrend({ data: { owner, repo } }),
     conversation,
     rawUrl: (sha) => `${root}/blob/${sha}`,
     href: (change) => {

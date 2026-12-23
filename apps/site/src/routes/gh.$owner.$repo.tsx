@@ -339,6 +339,7 @@ function slotsOf(lookup: Lookup, build: BuildState | null): WorkspaceSlots {
           : null,
     language,
     stars: lookup.facts?.stars ?? null,
+    licence: lookup.facts?.license ?? null,
     build,
     actions: <GitHubButton owner={lookup.owner} repo={lookup.name} />,
     link: (r) => `/gh/${lookup.owner}/${lookup.name}${queryOf(r)}`,

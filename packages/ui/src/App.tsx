@@ -95,6 +95,7 @@ export type WorkspaceSlots = {
   hero?: ReactNode;
   about?: string | null;
   viewer?: string | null;
+  licence?: string | null;
   link: (route: Route) => string;
   counts?: Partial<Record<Screen, { n: number; noun: string }>>;
 };
@@ -178,7 +179,15 @@ function Shell({
   );
   const deferredParams = useDeferredValue(params);
   const ranged = route.from !== undefined || route.to !== undefined;
-  const props = { meta, route, go, params: deferredParams };
+  const props = {
+    meta,
+    route,
+    go,
+    params: deferredParams,
+    viewer: slots.viewer ?? null,
+    licence: slots.licence ?? null,
+    ...(slots.about === undefined ? {} : { about: slots.about }),
+  };
   const setWindow = (w: string) => go({ window: w, from: undefined, to: undefined });
   const step = (by: number) => {
     const i = meta.windows.indexOf(span);

@@ -8,6 +8,9 @@ export type ScreenProps = {
   route: Route;
   go: Go;
   params: Params;
+  viewer?: string | null;
+  licence?: string | null;
+  about?: string | null;
 };
 
 export function folderOf(path: string): string {
