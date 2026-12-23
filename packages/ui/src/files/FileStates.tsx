@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Button, type Icon } from "../ds/Button";
 import { CommitRow } from "../ds/CommitRow";
-import { SkeletonRow } from "../ds/SkeletonRow";
+import { WaitingPane } from "../ds/waiting";
 import { count, num } from "../drawings/format";
 import { ageOf } from "../code/data";
 
@@ -103,13 +103,7 @@ export function FileHistory(p: FileHistoryProps) {
       </div>
     );
   if (!p.commits)
-    return (
-      <div aria-busy="true" aria-label="Loading the history">
-        {Array.from({ length: 10 }, (_, i) => (
-          <SkeletonRow key={i} />
-        ))}
-      </div>
-    );
+    return <WaitingPane height={460} rows={10} words="Reading the history" />;
   return (
     <section aria-label="History" className="flex min-w-0 flex-col">
       <p className="border-b border-line-default px-6 py-3 type-small-13 text-secondary max-sm:px-4">
