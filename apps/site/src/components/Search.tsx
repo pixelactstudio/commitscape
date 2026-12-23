@@ -10,6 +10,7 @@ import {
   HomeLine,
   Image01,
   Link01,
+  Pin01,
   Scales01,
   SearchMd,
   Settings01,
@@ -30,6 +31,7 @@ import {
   type SearchSource,
 } from "@commitscape/ui/search";
 import { search } from "#/functions/search";
+import { usePin } from "#/lib/pins";
 import {
   myOrgsQuery,
   myRepositoriesQuery,
@@ -130,6 +132,8 @@ export function Search({
   const mine = useQuery({ ...myRepositoriesQuery(), enabled: signedIn }).data;
   const orgs = useQuery({ ...myOrgsQuery(), enabled: signedIn }).data;
   const needs = client.getQueryData(needsQuery().queryKey);
+  const pin = usePin();
+  const pinned = mine?.repositories.some((r) => r.id === here && r.pinned) ?? false;
 
   const known: Known = useMemo(() => {
     const days = new Map(mine?.repositories.map((r) => [r.id, r.days]) ?? []);
@@ -179,6 +183,19 @@ export function Search({
             word: "Do",
             icon: SwitchHorizontal01,
             href: `/compare?repos=${encodeURIComponent(repo)}`,
+          },
+        ]
+      : []),
+    ...(source && mine
+      ? [
+          {
+            id: "do:pin",
+            kind: "action" as const,
+            title: `${pinned ? "Unpin" : "Pin"} ${source.repo.name}`,
+            word: "Do",
+            icon: Pin01,
+            run: () =>
+              pin.mutate({ owner: source.repo.owner, name: source.repo.name, pinned: !pinned }),
           },
         ]
       : []),

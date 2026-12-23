@@ -28,6 +28,7 @@ import {
 } from "@commitscape/ui/ds";
 import { SearchSourceContext, type SearchSource } from "@commitscape/ui/search";
 import { Footer } from "#/components/Footer";
+import { PinSeventh } from "#/components/PinSeventh";
 import { Search } from "#/components/Search";
 import { signIn, signOut } from "#/lib/auth-client";
 import { usePin } from "#/lib/pins";
@@ -85,6 +86,7 @@ export function Frame({ children }: { children: ReactNode }) {
                 children
               )}
               {searching && searchable && <Search onClose={closeSearch} source={source} />}
+              <PinSeventh />
             </div>
           </TipLayer>
         </SitePartsContext>
@@ -144,7 +146,7 @@ function useParts(onSearch: (() => void) | undefined): SiteParts {
     pinned: r.pinned,
   }));
   const add = signedIn
-    ? { label: "Add a repository", href: data?.install ?? "/me#repositories" }
+    ? { label: "Add a repository", href: "/repositories?add=true" }
     : undefined;
 
   const you: NavGroup = {

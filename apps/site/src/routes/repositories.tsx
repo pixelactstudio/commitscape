@@ -1,318 +1,198 @@
 import { useState } from "react";
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, redirect } from "@tanstack/react-router";
-import { ArrowRight, Lock, Play, SearchX } from "lucide-react";
-import { PRODUCT } from "@commitscape/data";
-import { grouped } from "@commitscape/ui";
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { PRODUCT, type MyRepository } from "@commitscape/data";
+import { Button, Notice, PageFailed, useNotify } from "@commitscape/ui/ds";
 import {
-  Button,
-  Cell,
-  Count,
-  FilterField,
-  GitHubMark,
-  Language,
-  Rows,
-  SecHead,
-  Section,
-  SectionState,
-  Segmented,
-  Skel,
-  SkelRows,
-  Th,
-  Tr,
-} from "@commitscape/ui/sheet";
-import { PinToggle } from "@commitscape/ui/ds";
+  RepositoriesActions,
+  RepositoriesSkeleton,
+  RepositoriesView,
+  sortOf,
+  type RepoSort,
+} from "@commitscape/ui/places";
+import { AddRepository } from "#/components/AddRepository";
 import { YouSpace } from "#/components/YouSpace";
+import { chooseMyRepositories } from "#/functions/dashboard";
 import { startBuild } from "#/functions/repos";
-import { PIN_LIMIT, usePin } from "#/lib/pins";
-import { dashboardQuery } from "#/lib/queries";
-import { groupRepositories, pushAgo, reportWords, type RepoRow } from "#/lib/repositories";
+import { usePin } from "#/lib/pins";
+import { dashboardQuery, myRepositoriesQuery, needsQuery } from "#/lib/queries";
+
+type Asked = { sort?: RepoSort; whose?: string; q?: string; add?: boolean };
 
 export const Route = createFileRoute("/repositories")({
   staticData: { frame: "you" },
+  validateSearch: (s: Record<string, unknown>): Asked => ({
+    ...(sortOf(s.sort) !== "visit" ? { sort: sortOf(s.sort) } : {}),
+    ...(typeof s.whose === "string" && s.whose !== "" && s.whose !== "all"
+      ? { whose: s.whose }
+      : {}),
+    ...(typeof s.q === "string" && s.q !== "" ? { q: s.q } : {}),
+    ...(s.add === true || s.add === "true" ? { add: true } : {}),
+  }),
   beforeLoad: ({ context }) => {
     if (!context.user) throw redirect({ to: "/sign-in", search: { next: "/repositories" } });
   },
-  loader: ({ context }) => context.queryClient.ensureQueryData(dashboardQuery()),
+  loader: async ({ context }) => {
+    void context.queryClient.prefetchQuery(dashboardQuery());
+    void context.queryClient.prefetchQuery(needsQuery());
+    await context.queryClient.ensureQueryData(myRepositoriesQuery());
+    return { now: Math.floor(Date.now() / 1000) };
+  },
   head: () => ({ meta: [{ title: `Repositories · ${PRODUCT}` }] }),
   pendingComponent: () => (
-    <Frame>
-      <Loading />
-    </Frame>
+    <YouSpace title="Repositories">
+      <RepositoriesSkeleton />
+    </YouSpace>
   ),
   errorComponent: ({ reset }) => (
-    <Frame>
-      <Section last>
-        <SectionState
-          kind="error"
-          title="Your repositories could not be read"
-          text="GitHub did not answer the Site just now. Nothing changed on your side."
-          action={{ label: "Try again", onClick: reset }}
-          minHeight={360}
-        />
-      </Section>
-    </Frame>
+    <YouSpace title="Repositories">
+      <PageFailed
+        words="Your repositories could not be read. Nothing changed on your side."
+        onRetry={reset}
+      />
+    </YouSpace>
   ),
   component: Repositories,
 });
 
-function Frame({ children, install }: { children: React.ReactNode; install?: string | null }) {
+function Repositories() {
+  const { now } = Route.useLoaderData();
+  const search = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
+  const client = useQueryClient();
+  const notify = useNotify();
+  const { data } = useSuspenseQuery(myRepositoriesQuery());
+  const needs = useQuery(needsQuery()).data?.items ?? null;
+  const dashboard = useQuery(dashboardQuery()).data;
+  const pin = usePin();
+  const [query, setQuery] = useState(search.q ?? "");
+  const go = (next: Partial<Asked>) =>
+    void navigate({
+      search: (at) => ({ ...at, ...next }),
+      replace: true,
+      resetScroll: false,
+    });
+  const list = myRepositoriesQuery().queryKey;
+  const leave = useMutation({
+    mutationFn: (v: { repo: MyRepository; left: boolean }) =>
+      chooseMyRepositories({ data: { repositories: [{ id: v.repo.id, left: v.left }] } }),
+    onMutate: async (v) => {
+      await client.cancelQueries({ queryKey: list });
+      const before = client.getQueryData(list);
+      client.setQueryData(
+        list,
+        (d) =>
+          d && {
+            ...d,
+            repositories: d.repositories.map((r) =>
+              r.id === v.repo.id ? { ...r, left: v.left } : r,
+            ),
+          },
+      );
+      return before;
+    },
+    onSuccess: (_, v) =>
+      notify(
+        v.left
+          ? {
+              text: "Left out of this list",
+              action: { label: "Bring back", onClick: () => leave.mutate({ ...v, left: false }) },
+            }
+          : { text: `${v.repo.name} is back` },
+      ),
+    onError: (e, v, before) => {
+      if (before) client.setQueryData(list, before);
+      notify({
+        kind: "failed",
+        text: e.message,
+        action: { label: "Try again", onClick: () => leave.mutate(v) },
+      });
+    },
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: list });
+      void client.invalidateQueries({ queryKey: needsQuery().queryKey });
+    },
+  });
+  const read = useMutation({
+    mutationFn: (repo: MyRepository) =>
+      startBuild({ data: { owner: repo.owner, repo: repo.name } }),
+    onSuccess: (_, repo) => {
+      notify({
+        kind: "working",
+        text: `Reading ${repo.owner}/${repo.name}`,
+        action: { label: "Hide", onClick: () => {} },
+      });
+      void client.invalidateQueries({ queryKey: list });
+    },
+    onError: (e) => notify({ kind: "failed", text: e.message }),
+  });
+  const copy = (repo: MyRepository) =>
+    void navigator.clipboard
+      .writeText(`${window.location.origin}/gh/${repo.owner}/${repo.name}`)
+      .then(() => notify({ text: "Link copied" }))
+      .catch(() => notify({ kind: "failed", text: "Could not copy here." }));
+  const install = dashboard?.install ?? null;
+  const login = dashboard?.login ?? null;
+  const sort = search.sort ?? "visit";
   return (
     <YouSpace
       title="Repositories"
       actions={
-        install ? (
-          <Button variant="primary" icon={GitHubMark} href={install} external>
-            Add repositories
-          </Button>
-        ) : undefined
+        <RepositoriesActions
+          sort={sort}
+          onSort={(next) => go({ sort: next === "visit" ? undefined : next })}
+          onAdd={() => go({ add: true })}
+        />
       }
     >
-      {children}
-    </YouSpace>
-  );
-}
-
-function Loading() {
-  return (
-    <Section last className="lg:flex-col! lg:gap-5!">
-      <div className="flex flex-col gap-2">
-        <Skel w={260} h={16} />
-        <Skel w={420} h={12} />
-      </div>
-      <SkelRows n={8} avatar={false} />
-    </Section>
-  );
-}
-
-function Repositories() {
-  const { data } = useSuspenseQuery(dashboardQuery());
-  const [account, setAccount] = useState("all");
-  const [query, setQuery] = useState("");
-  const pin = usePin();
-  const client = useQueryClient();
-  const build = useMutation({
-    mutationFn: (r: RepoRow) => startBuild({ data: { owner: r.owner, repo: r.name } }),
-    onSettled: () => client.invalidateQueries({ queryKey: dashboardQuery().queryKey }),
-  });
-  const groups = groupRepositories(data.repositories, data.accounts, data.login, account, query);
-  const total = data.repositories.length;
-  const shown = groups.reduce((s, g) => s + g.repos.length, 0);
-  const full = data.repositories.filter((r) => r.pinned).length >= PIN_LIMIT;
-  if (data.reason === "token_lost")
-    return (
-      <Frame install={data.install}>
-        <Section last>
-          <SectionState
-            icon={Lock}
-            title="Needs sign-in"
-            text="GitHub no longer accepts your sign-in, so the repositories the App can read cannot be listed."
-            minHeight={360}
-          />
-        </Section>
-      </Frame>
-    );
-  if (data.reason === "github")
-    return (
-      <Frame install={data.install}>
-        <Section last>
-          <SectionState
-            kind="error"
-            title="Your repositories could not be read"
-            text="GitHub did not answer the Site just now. Nothing changed on your side."
-            action={{
-              label: "Try again",
-              onClick: () => void client.invalidateQueries({ queryKey: dashboardQuery().queryKey }),
-            }}
-            minHeight={360}
-          />
-        </Section>
-      </Frame>
-    );
-  if (total === 0)
-    return (
-      <Frame install={data.install}>
-        <Section last>
-          <SectionState
-            icon={GitHubMark}
-            title="The GitHub App is not installed yet"
-            text="Install it on your account or an organisation and choose the repositories it may read. They show here, ready to pin."
-            action={
-              data.install ? { label: "Install the GitHub App", href: data.install } : undefined
-            }
-            minHeight={360}
-          />
-        </Section>
-      </Frame>
-    );
-  return (
-    <Frame install={data.install}>
-      <Section last className="lg:flex-col! lg:gap-5!">
-        <SecHead
-          title={
-            <span className="inline-flex items-center gap-2">
-              Your repositories <Count n={total} />
-            </span>
-          }
-          sub={`From the ${data.accounts.length} ${data.accounts.length === 1 ? "account" : "accounts"} you installed the GitHub App on, and those you opened or committed to. Pin up to six to keep them in the panel.`}
-        />
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Segmented
-            label="Account"
-            value={account}
-            onChange={setAccount}
-            options={[
-              { value: "all", label: "All", count: total },
-              ...data.accounts.map((a) => ({
-                value: a.account.toLowerCase(),
-                label: a.account,
-                count: data.repositories.filter(
-                  (r) => r.account === a.account && r.sources.includes("installed"),
-                ).length,
-              })),
-            ]}
-          />
-          <FilterField
-            label="Find a repository"
-            value={query}
-            onChange={setQuery}
-            placeholder="Find by name or description"
-          />
-        </div>
-        {shown === 0 ? (
-          <SectionState
-            icon={SearchX}
-            title="No repository matches"
-            text={`Nothing in ${account === "all" ? "your accounts" : account} is called or described as “${query}”.`}
-            action={{
-              label: "Clear the search",
-              onClick: () => {
-                setQuery("");
-                setAccount("all");
-              },
-            }}
-            minHeight={280}
-          />
-        ) : (
-          <div className="flex w-full flex-col overflow-x-auto">
-            <div className="min-w-[860px]">
-              <Th>
-                <Cell grow>Repository</Cell>
-                <Cell w={240}>Report</Cell>
-                <Cell w={140}>Language</Cell>
-                <Cell w={64} num>
-                  Stars
-                </Cell>
-                <Cell w={80} num>
-                  Last push
-                </Cell>
-                <Cell w={40} className="justify-end">
-                  Pin
-                </Cell>
-              </Th>
-              {groups.map((g) => (
-                <div key={g.title} className="flex flex-col">
-                  <div className="mt-2 flex h-9 items-center gap-2 rounded-md bg-sunken px-2">
-                    <span className="t-small-m text-ink">{g.title}</span>
-                    <Count n={g.repos.length} />
-                    <span className="flex-1" />
-                    {g.manage && (
-                      <a
-                        href={g.manage}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 t-small-m text-ink-2 no-underline hover:text-ink"
-                      >
-                        Manage on GitHub <ArrowRight size={14} aria-hidden />
-                      </a>
-                    )}
-                  </div>
-                  <Rows label={g.title}>
-                    {g.repos.map((r) => {
-                      const words = reportWords(r);
-                      const pinned = r.pinned;
-                      return (
-                        <Tr key={r.id} className="min-h-[53px]">
-                          <Cell grow className="flex-col items-start gap-0">
-                            <a
-                              href={`/gh/${r.owner}/${r.name}`}
-                              className="inline-flex items-center gap-1.5 t-body-m text-ink no-underline hover:underline"
-                            >
-                              {g.manage === null ? `${r.owner}/${r.name}` : r.name}
-                              {r.private && (
-                                <Lock size={12} aria-label="Private" className="text-ink-3" />
-                              )}
-                            </a>
-                            {r.description && (
-                              <span className="line-clamp-1 t-small text-ink-3">
-                                {r.description}
-                              </span>
-                            )}
-                          </Cell>
-                          <Cell w={240} className="gap-2">
-                            <span
-                              className={`inline-flex h-5 items-center rounded-[5px] px-1.5 t-small-m whitespace-nowrap ${
-                                r.report === "built"
-                                  ? "bg-presence-active-bg text-presence-active-ink"
-                                  : r.report === "building"
-                                    ? "bg-brand-100 text-brand-700"
-                                    : r.report === "queued"
-                                      ? "bg-hover text-ink-2"
-                                      : "border border-rule text-ink-2"
-                              }`}
-                            >
-                              {words.badge}
-                            </span>
-                            {words.note && (
-                              <span
-                                className={`truncate t-small ${words.stale ? "text-presence-quiet-ink" : "text-ink-3"}`}
-                              >
-                                {words.note}
-                              </span>
-                            )}
-                            {r.report === "none" && (
-                              <Button
-                                size="sm"
-                                icon={Play}
-                                onClick={() => build.mutate(r)}
-                                disabled={build.isPending && build.variables?.id === r.id}
-                              >
-                                Build
-                              </Button>
-                            )}
-                          </Cell>
-                          <Cell w={140}>{r.language ? <Language name={r.language} /> : null}</Cell>
-                          <Cell w={64} num className="t-body text-ink-2">
-                            {r.stars === null ? "" : grouped(r.stars)}
-                          </Cell>
-                          <Cell w={80} num className="t-body text-ink-3">
-                            {r.pushedAt === null ? "" : pushAgo(r.pushedAt)}
-                          </Cell>
-                          <Cell w={40} className="justify-end">
-                            <PinToggle
-                              pinned={pinned}
-                              label={`${r.owner}/${r.name}`}
-                              disabled={!pinned && full}
-                              busy={
-                                pin.isPending &&
-                                `${pin.variables?.owner}/${pin.variables?.name}`.toLowerCase() ===
-                                  r.id
-                              }
-                              onToggle={() =>
-                                pin.mutate({ owner: r.owner, name: r.name, pinned: !pinned })
-                              }
-                            />
-                          </Cell>
-                        </Tr>
-                      );
-                    })}
-                  </Rows>
-                </div>
-              ))}
-            </div>
+      {dashboard?.reason === "github" && (
+        <Notice
+          kind="old"
+          action={{
+            label: "Try again",
+            onClick: () => void client.invalidateQueries({ queryKey: dashboardQuery().queryKey }),
+          }}
+        >
+          GitHub does not answer. This is the list as it was last read.
+        </Notice>
+      )}
+      {data.repositories.length === 0 ? (
+        <div className="flex flex-col items-start gap-4 px-6 py-10 max-sm:px-4">
+          <div className="flex flex-col gap-1">
+            <h2 className="type-title-28 text-primary">No repository here yet</h2>
+            <p className="type-body-14 text-secondary">
+              Add any public one by its address, or let the GitHub App read your private ones.
+            </p>
           </div>
-        )}
-      </Section>
-    </Frame>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" onClick={() => go({ add: true })}>
+              Add a repository
+            </Button>
+            {install && <Button href={install}>Install the GitHub App</Button>}
+          </div>
+        </div>
+      ) : (
+        <RepositoriesView
+          repositories={data.repositories}
+          needs={needs}
+          login={login}
+          now={now}
+          sort={sort}
+          whose={search.whose ?? "all"}
+          query={query}
+          onWhose={(whose) => go({ whose: whose === "all" ? undefined : whose })}
+          onQuery={(q) => {
+            setQuery(q);
+            go({ q: q || undefined });
+          }}
+          onAdd={() => go({ add: true })}
+          onPin={(repo) => pin.mutate({ owner: repo.owner, name: repo.name, pinned: !repo.pinned })}
+          onRead={(repo) => read.mutate(repo)}
+          onLeave={(repo, left) => leave.mutate({ repo, left })}
+          onCopy={copy}
+        />
+      )}
+      {search.add && <AddRepository install={install} onClose={() => go({ add: undefined })} />}
+    </YouSpace>
   );
 }

@@ -42,11 +42,12 @@ export const startBuild = createServerFn({ method: "POST" })
     const viewer = viewerOf(request);
     const asked = Math.floor(Date.now() / 1000);
     const after = await requestBuild(deps(), viewer, data.owner, data.repo);
+    const who = await viewer.session();
+    if (who && after.build) await sawRepository(db(), who.userId, after.id).catch(() => undefined);
     if (after.build?.state === "queued" && after.build.requestedAt >= asked) {
-      const s = await viewer.session();
       siteAnalytics().capture(
         "build requested",
-        { userId: s?.userId ?? null, headers: request.headers },
+        { userId: who?.userId ?? null, headers: request.headers },
         { first: !after.report, private: after.access !== "public" },
       );
     }
