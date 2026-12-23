@@ -15,7 +15,7 @@ import {
 import { now, repoId, schema, type Db } from "@commitscape/server";
 import { SiteError } from "./http";
 import { allow, ORG_LIMIT } from "./limits";
-import { askingOf, buildingOf, inTurn, listing, signIn, unix } from "./org";
+import { askingOf, buildingOf, inTurn, listing, signIn, unix, type Listed } from "./org";
 import { rowsOf } from "./pulls";
 import { openPulls, repositoryDays } from "./repository-days";
 import { reportEntry, type Deps, type Viewer } from "./repos";
@@ -76,12 +76,16 @@ export function toAsk(people: PersonRow[], active: ReadonlySet<string>): ToAsk |
     : null;
 }
 
-/** Every project of an account the viewer's own GitHub token lists, with who looks after each (three commits or more in ninety days), whom to ask when nobody does, its last fifty-two weeks and its open pull requests; from what is stored, asking GitHub only for the list. */
+const shownOf = (repos: Listed[], publicOnly: boolean) =>
+  publicOnly ? repos.filter((r) => r.private === false) : repos;
+
+/** Every project of an account the viewer's own GitHub token lists, with who looks after each (three commits or more in ninety days), whom to ask when nobody does, its last fifty-two weeks and its open pull requests; from what is stored, asking GitHub only for the list. With `publicOnly`, as if it had no private ones. */
 export async function projectsOf(
   deps: Deps,
   viewer: Viewer,
   owner: string,
   at: number = now(),
+  publicOnly = false,
 ): Promise<Projects | Refused> {
   if (!repoId(owner, "x")) throw new SiteError(400, "That is not a GitHub account's name.");
   const as = await askingOf(viewer);
@@ -91,7 +95,8 @@ export async function projectsOf(
   const listed = await listing(deps, as, owner);
   if (listed.state === "sign_in") return signIn;
   if (listed.state === "not_found") return { state: "not_found", owner };
-  const ids = listed.repos.map((r) => r.full_name.toLowerCase());
+  const repos = shownOf(listed.repos, publicOnly);
+  const ids = repos.map((r) => r.full_name.toLowerCase());
   const firstDay = Math.floor(at / DAY) - WEEKS * 7 + 1;
   const rows = ids.length
     ? await deps.db
@@ -118,7 +123,7 @@ export async function projectsOf(
       .map(whoIs),
   );
   const byId = new Map(rows.map((r) => [r.id, r]));
-  const projects = listed.repos.map((r): Project => {
+  const projects = repos.map((r): Project => {
     const id = r.full_name.toLowerCase();
     const row = byId.get(id);
     const d = days.get(id);
@@ -182,6 +187,7 @@ export async function projectUse(
   deps: Deps,
   viewer: Viewer,
   owner: string,
+  publicOnly = false,
 ): Promise<ProjectUse | Refused> {
   if (!repoId(owner, "x")) throw new SiteError(400, "That is not a GitHub account's name.");
   const as = await askingOf(viewer);
@@ -189,7 +195,7 @@ export async function projectUse(
   const listed = await listing(deps, as, owner);
   if (listed.state === "sign_in") return signIn;
   if (listed.state === "not_found") return { state: "not_found", owner };
-  const ids = listed.repos.map((r) => r.full_name.toLowerCase());
+  const ids = shownOf(listed.repos, publicOnly).map((r) => r.full_name.toLowerCase());
   const built = ids.length
     ? await deps.db
         .select({ id: repositories.id, reportKey: repositories.reportKey })
