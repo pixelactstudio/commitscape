@@ -158,7 +158,10 @@ export function paintLand(
   return layers;
 }
 
-export type LandIndex = { rows: { y: number; items: { x: number; i: number }[] }[]; tallest: number };
+export type LandIndex = {
+  rows: { y: number; items: { x: number; i: number }[] }[];
+  tallest: number;
+};
 
 /** Columns by row and by x, so the one under a point is found by maths. */
 export function indexLand(land: Land, solids: readonly Solid[]): LandIndex {

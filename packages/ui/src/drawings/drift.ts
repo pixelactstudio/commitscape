@@ -113,10 +113,7 @@ type Placed = { along: number; cross: number; r: number; index: number };
  * commits main does not have and lies as far out as its last commit is ago, on a scale that
  * stretches the last days. Pure and deterministic.
  */
-export function driftLayout(
-  list: readonly DriftBranch[],
-  options: DriftOptions,
-): DriftLayout {
+export function driftLayout(list: readonly DriftBranch[], options: DriftOptions): DriftLayout {
   const { width: W, height: H, down = false, seed = 9, words = true, zones = false } = options;
   const out = down ? H : W;
   const across = down ? W : H;
@@ -169,7 +166,15 @@ export function driftLayout(
     const x = down ? 16 : from ? alongOf(from) + 16 : x0 + 22;
     const y = down ? (from ? alongOf(from) + 12 : x0 + 18) : 14;
     const size = headLines(members.length, commits, label, words);
-    return { state, label, count: members.length, commits, x: Math.round(x), y: Math.round(y), ...size };
+    return {
+      state,
+      label,
+      count: members.length,
+      commits,
+      x: Math.round(x),
+      y: Math.round(y),
+      ...size,
+    };
   }).filter((h) => h.count > 0 || zones);
   const waiting = heads.find((h) => h.state === "waiting");
   const abandoned = heads.find((h) => h.state === "abandoned");
@@ -353,7 +358,11 @@ export function driftLayout(
       (RELIEF[tone] ?? []).forEach((inner, j) => {
         const k = j ? 0.3 : 0.62;
         if (r * k < (j ? 11 : 5)) return;
-        const e = outlineOf(b.ahead * k * k, x - r * (0.12 + 0.1 * j), y - up - r * (0.1 + 0.05 * j));
+        const e = outlineOf(
+          b.ahead * k * k,
+          x - r * (0.12 + 0.1 * j),
+          y - up - r * (0.1 + 0.05 * j),
+        );
         piece.relief.push({ d: softened(e, corner * k + 2), tone: inner });
       });
       return piece;

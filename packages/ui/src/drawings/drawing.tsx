@@ -140,10 +140,7 @@ export function Drawing(props: DrawingProps) {
       const is = Math.hypot(e.clientX - other.x, e.clientY - other.y);
       const at = local((e.clientX + other.x) / 2, (e.clientY + other.y) / 2);
       if (was > 0) props.onZoom(is / was, at.x, at.y);
-      props.onDrag?.(
-        ((e.clientX - before.x) / 2) * at.k,
-        ((e.clientY - before.y) / 2) * at.k,
-      );
+      props.onDrag?.(((e.clientX - before.x) / 2) * at.k, ((e.clientY - before.y) / 2) * at.k);
       pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       g.moved = true;
       return;
