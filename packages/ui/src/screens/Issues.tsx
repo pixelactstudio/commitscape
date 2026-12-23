@@ -70,9 +70,23 @@ function useHref(route: Route) {
   return { to, byLogin };
 }
 
-function A({ href, title, className, children }: { href?: string | undefined; title?: string; className?: string; children: ReactNode }) {
+function A({
+  href,
+  title,
+  className,
+  children,
+}: {
+  href?: string | undefined;
+  title?: string;
+  className?: string;
+  children: ReactNode;
+}) {
   return href ? (
-    <a href={href} title={title} className={cx("no-underline hov:underline", ringInside, className)}>
+    <a
+      href={href}
+      title={title}
+      className={cx("no-underline hov:underline", ringInside, className)}
+    >
       {children}
     </a>
   ) : (
@@ -138,7 +152,11 @@ function marksOf(t: NonNullable<IssueStats["trend"]>, values: number[]): StemMar
     const d = new Date(
       t.unit === "week"
         ? (t.from + i * 7 * DAY) * 1000
-        : Date.UTC(new Date(t.from * 1000).getUTCFullYear(), new Date(t.from * 1000).getUTCMonth() + i, 1),
+        : Date.UTC(
+            new Date(t.from * 1000).getUTCFullYear(),
+            new Date(t.from * 1000).getUTCMonth() + i,
+            1,
+          ),
     );
     const month = d.toLocaleString("en-US", { month: "short", timeZone: "UTC" });
     const name =
@@ -190,7 +208,11 @@ function Trend({ s, span }: { s: IssueStats; span: string }) {
         ).map(([name, values]) => (
           <section key={name} className="flex min-w-0 flex-col gap-5 p-6 max-sm:px-4">
             <PaneHeader title={name} note={`Issues ${name.toLowerCase()} each ${t.unit}.`} />
-            <Stems label={`Issues ${name.toLowerCase()} each ${t.unit}`} marks={marksOf(t, values)} width={560} />
+            <Stems
+              label={`Issues ${name.toLowerCase()} each ${t.unit}`}
+              marks={marksOf(t, values)}
+              width={560}
+            />
           </section>
         ))}
       </div>
@@ -207,19 +229,36 @@ function People({ s, span, route }: { s: IssueStats; span: string; route: Route 
         note={`Issues each person opened ${span}, and those their merged pull requests closed.`}
       />
       {s.people.length === 0 ? (
-        <p className="type-body-14 text-secondary">Nobody opened or closed an issue in this time.</p>
+        <p className="type-body-14 text-secondary">
+          Nobody opened or closed an issue in this time.
+        </p>
       ) : (
-        <ul aria-label="People and their issues" className="flex flex-col divide-y divide-line-subtle">
+        <ul
+          aria-label="People and their issues"
+          className="flex flex-col divide-y divide-line-subtle"
+        >
           {s.people.map((p) => (
-            <li key={p.login} className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 py-1.5">
+            <li
+              key={p.login}
+              className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 py-1.5"
+            >
               <Avatar login={p.login} name={p.login} size={20} />
-              <A href={href.byLogin(p.login)} className="min-w-0 flex-1 truncate type-body-14 text-primary">
+              <A
+                href={href.byLogin(p.login)}
+                className="min-w-0 flex-1 truncate type-body-14 text-primary"
+              >
                 {p.login}
               </A>
-              <A href={href.to({ screen: "issues", author: p.login })} className="type-small-13 text-secondary">
+              <A
+                href={href.to({ screen: "issues", author: p.login })}
+                className="type-small-13 text-secondary"
+              >
                 {many(p.opened, "issue opened", "issues opened")}
               </A>
-              <A href={href.to(pullsBy(p.login))} className="w-36 text-right type-small-13 text-secondary">
+              <A
+                href={href.to(pullsBy(p.login))}
+                className="w-36 text-right type-small-13 text-secondary"
+              >
                 {grouped(p.closedByPulls)} closed by their pulls
               </A>
             </li>
@@ -298,10 +337,18 @@ function IssueTable({ route, go, meta }: Pick<ScreenProps, "route" | "go" | "met
           <span className="flex-1 type-small-13 text-tertiary">
             Page {l.page} of {l.pages}
           </span>
-          <Button disabled={l.page <= 1} onClick={() => go({ page: l.page - 1 })} className="max-sm:h-11">
+          <Button
+            disabled={l.page <= 1}
+            onClick={() => go({ page: l.page - 1 })}
+            className="max-sm:h-11"
+          >
             Newer
           </Button>
-          <Button disabled={l.page >= l.pages} onClick={() => go({ page: l.page + 1 })} className="max-sm:h-11">
+          <Button
+            disabled={l.page >= l.pages}
+            onClick={() => go({ page: l.page + 1 })}
+            className="max-sm:h-11"
+          >
             Older
           </Button>
         </div>
@@ -324,7 +371,9 @@ function IssueLine({ i, href }: { i: IssueRow; href: ReturnType<typeof useHref> 
   return (
     <li className="relative flex min-h-11.5 items-center gap-3 border-b border-line-subtle pr-6 pl-5 hov:bg-surface-hover max-sm:min-h-14 max-sm:items-start max-sm:px-4 max-sm:py-2">
       <IssueMark state={i.state} />
-      <span className="w-14 shrink-0 type-small-13 whitespace-nowrap text-tertiary">#{i.number}</span>
+      <span className="w-14 shrink-0 type-small-13 whitespace-nowrap text-tertiary">
+        #{i.number}
+      </span>
       <Stretch
         href={href.to(issue(i.number))}
         title={i.title}
@@ -366,7 +415,9 @@ function IssuePage({ number, route }: { number: number; route: Route }) {
       <div className="flex flex-col items-start gap-4 p-14 max-sm:px-4 max-sm:py-6">
         <div className="flex flex-col gap-1">
           <h2 className="type-title-28 text-primary">No issue #{number} was read</h2>
-          <p className="type-body-14 text-secondary">It may be a pull request, or newer than the last read.</p>
+          <p className="type-body-14 text-secondary">
+            It may be a pull request, or newer than the last read.
+          </p>
         </div>
         <Button href={`${git.github}/issues/${number}`} {...NEW_TAB}>
           #{number} on GitHub
@@ -429,18 +480,29 @@ function Issue({ d, route }: { d: IssueDetail; route: Route }) {
             note="Pull requests that say they close it, from their description or a closing keyword."
           />
           {d.pulls.length === 0 ? (
-            <p className="type-body-14 text-secondary">No pull request says it closes this issue.</p>
+            <p className="type-body-14 text-secondary">
+              No pull request says it closes this issue.
+            </p>
           ) : (
-            <ul aria-label="Pull requests that close it" className="flex flex-col divide-y divide-line-subtle">
+            <ul
+              aria-label="Pull requests that close it"
+              className="flex flex-col divide-y divide-line-subtle"
+            >
               {d.pulls.map((p) => (
                 <li key={p.number} className="flex min-h-11 items-center gap-3 py-1.5">
                   <span className="w-14 shrink-0 type-small-13 text-tertiary">#{p.number}</span>
-                  <A href={href.to(pull(p.number))} className="min-w-0 flex-1 truncate type-body-14 text-primary">
+                  <A
+                    href={href.to(pull(p.number))}
+                    className="min-w-0 flex-1 truncate type-body-14 text-primary"
+                  >
                     {p.title}
                   </A>
                   <span className="type-small-13 text-tertiary">{p.state}</span>
                   {p.mergeCommit && (
-                    <A href={href.to(commit(p.mergeCommit))} className="type-code-12 text-secondary">
+                    <A
+                      href={href.to(commit(p.mergeCommit))}
+                      className="type-code-12 text-secondary"
+                    >
                       {p.mergeCommit.slice(0, 7)}
                     </A>
                   )}
@@ -459,7 +521,10 @@ function Issue({ d, route }: { d: IssueDetail; route: Route }) {
             }
           >
             {d.commit?.released && (
-              <A href={href.to(release(d.commit.released))} className="shrink-0 type-body-14-medium text-primary">
+              <A
+                href={href.to(release(d.commit.released))}
+                className="shrink-0 type-body-14-medium text-primary"
+              >
                 Released in {d.commit.released}
               </A>
             )}
@@ -485,7 +550,11 @@ function Issue({ d, route }: { d: IssueDetail; route: Route }) {
 /** The Issues screen while it loads. */
 export function IssuesSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading" className="flex flex-col divide-y divide-line-default">
+    <div
+      aria-busy="true"
+      aria-label="Loading"
+      className="flex flex-col divide-y divide-line-default"
+    >
       <div className="px-6 py-7 max-sm:px-4">
         <SkeletonRow shape="chart" />
       </div>

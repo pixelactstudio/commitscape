@@ -2,16 +2,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "@untitledui/icons";
 import type { BoardGroup, BoardPull, PullBoard } from "@commitscape/data";
 import { Waits, type Waiting } from "../drawings";
-import {
-  cx,
-  GroupHeader,
-  NoMatch,
-  Notice,
-  PhonePullRow,
-  PullRow,
-  ringInside,
-  Key,
-} from "../ds";
+import { cx, GroupHeader, NoMatch, Notice, PhonePullRow, PullRow, ringInside, Key } from "../ds";
 import { grouped } from "../format";
 import { useShortcuts } from "../keys";
 import {
@@ -187,7 +178,9 @@ export function BoardView({
     setShown((s) => ({ ...s, [key]: from + add }));
   const visible = grouping
     ? groups.flatMap((g) =>
-        closed[g.group] ? [] : g.rows.slice(0, limit(g.group, g.group === "idle" ? 50 : FIRST_SHOWN[g.group])),
+        closed[g.group]
+          ? []
+          : g.rows.slice(0, limit(g.group, g.group === "idle" ? 50 : FIRST_SHOWN[g.group])),
       )
     : flat.slice(0, limit("flat", 50));
 
@@ -358,7 +351,9 @@ export function BoardView({
                 {!grouping && flat.length > visible.length && (
                   <ShowMore
                     label={moreOf(flat.length - visible.length).label}
-                    onClick={() => show("flat", visible.length, moreOf(flat.length - visible.length).add)}
+                    onClick={() =>
+                      show("flat", visible.length, moreOf(flat.length - visible.length).add)
+                    }
                   />
                 )}
               </div>

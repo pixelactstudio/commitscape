@@ -93,7 +93,8 @@ export function journeyOf({
           key: "merged",
           done: true,
           title: "Closed",
-          when: h.closedAt === null ? "Without a merge" : `${ago(now, h.closedAt)}, without a merge`,
+          when:
+            h.closedAt === null ? "Without a merge" : `${ago(now, h.closedAt)}, without a merge`,
         }
       : {
           key: "merged",

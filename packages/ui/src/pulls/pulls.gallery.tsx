@@ -207,8 +207,18 @@ const one = (over: { failed?: boolean } = {}) =>
         pairs={PULL_PAIRS}
         asked={LIVE_2852.asked}
         commits={[
-          { sha: "a91f3c2", subject: "Parse nested field names", author: "Priya Nair", at: PULLS_NOW - 7200 },
-          { sha: "77b0d14", subject: "Keep the action id on a nested form", author: "Priya Nair", at: PULLS_NOW - 9000 },
+          {
+            sha: "a91f3c2",
+            subject: "Parse nested field names",
+            author: "Priya Nair",
+            at: PULLS_NOW - 7200,
+          },
+          {
+            sha: "77b0d14",
+            subject: "Keep the action id on a nested form",
+            author: "Priya Nair",
+            at: PULLS_NOW - 9000,
+          },
         ]}
         description={<p>A form inside a form now keeps its own action.</p>}
         branch="#"
@@ -272,7 +282,12 @@ export default {
     { name: "One pull request at 820", width: 820, node: one() },
     { name: "One pull request on a phone", width: 390, node: one() },
     { name: "One pull request, its files unread", width: 1440, node: one({ failed: true }) },
-    { name: "One pull request, loading", width: 1440, height: 900, node: framed(<PullSkeletonView />) },
+    {
+      name: "One pull request, loading",
+      width: 1440,
+      height: 900,
+      node: framed(<PullSkeletonView />),
+    },
     { name: "How long it takes", width: 1440, node: time() },
     { name: "How long it takes on a phone", width: 390, node: time() },
     {

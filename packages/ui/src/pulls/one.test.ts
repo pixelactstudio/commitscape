@@ -13,7 +13,13 @@ import { journeyOf } from "./journey";
 import { landingOf } from "./land";
 
 test("before a review: Hotspots, the file left out, yours and the tests", () => {
-  const notes = reviewNotes({ insight: INSIGHT_2852, you: "maya", it: true, behind: 3, mergeable: "yes" });
+  const notes = reviewNotes({
+    insight: INSIGHT_2852,
+    you: "maya",
+    it: true,
+    behind: 3,
+    mergeable: "yes",
+  });
   expect(notes.map((n) => n.key)).toEqual(["hotspots", "missing", "yours", "behind", "tests"]);
   expect(notes[0]?.title).toBe("It changes two Hotspots");
   expect(notes[2]?.title).toBe("You look after 2 of its 14 files");
@@ -33,13 +39,20 @@ test("the small land holds the folders changed most, with one pin each", () => {
 });
 
 test("the journey marks the step it is at", () => {
-  const journey = journeyOf({ h: HEADER_2852, waits: ATLAS_WAITS, live: LIVE_2852, now: PULLS_NOW });
+  const journey = journeyOf({
+    h: HEADER_2852,
+    waits: ATLAS_WAITS,
+    live: LIVE_2852,
+    now: PULLS_NOW,
+  });
   expect(journey.steps.map((s) => s.state)).toEqual(["done", "done", "now", "next", "next"]);
   expect(journey.title).toBe("It waits for a first review, and is later than usual");
 });
 
 test("how long it takes says the first review and the slowest size", () => {
   expect(cycleLead(ATLAS_WAITS, "1y").title).toBe("The first review comes in 3h 40m, it was 9h");
-  expect(sizeFinding(ATLAS_WAITS).title).toBe("A pull request of 1,000 lines or more takes four days");
+  expect(sizeFinding(ATLAS_WAITS).title).toBe(
+    "A pull request of 1,000 lines or more takes four days",
+  );
   expect(monthFinding(monthsOf(ATLAS_WAITS))).toBe("It has come down since January");
 });

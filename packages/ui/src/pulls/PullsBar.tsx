@@ -18,12 +18,7 @@ const TABS = [
   { view: "time", label: "How long it takes", short: "How long" },
 ] as const;
 
-export function PullsBar({
-  view,
-  counts,
-  hrefs,
-  actions,
-}: PullsTabs & { actions?: ReactNode }) {
+export function PullsBar({ view, counts, hrefs, actions }: PullsTabs & { actions?: ReactNode }) {
   return (
     <PageBar
       title="Pull requests"

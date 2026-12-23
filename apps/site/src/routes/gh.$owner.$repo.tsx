@@ -60,13 +60,7 @@ import {
   running,
 } from "#/lib/queries";
 import { useReportedHref } from "#/lib/reported";
-import {
-  getPull,
-  getPullBoard,
-  getPullInsight,
-  getPulls,
-  getPullWaits,
-} from "#/functions/pulls";
+import { getPull, getPullBoard, getPullInsight, getPulls, getPullWaits } from "#/functions/pulls";
 import { gitId, prefetchTree, siteGit, warmCode } from "#/lib/git-source";
 import { DigestHooks } from "#/components/DigestHooks";
 import { PullConversation } from "#/components/PullConversation";

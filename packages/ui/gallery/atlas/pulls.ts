@@ -47,7 +47,14 @@ const TITLES = [
   "Type the context of an action",
 ];
 
-const FOLDERS = ["router/loaders", "server/http", "server/actions", "render/stream", "cli", "build"];
+const FOLDERS = [
+  "router/loaders",
+  "server/http",
+  "server/actions",
+  "render/stream",
+  "cli",
+  "build",
+];
 
 type Spec = {
   number: number;
@@ -249,31 +256,67 @@ export const INSIGHT_2852: PullInsight = {
   known: changes.length - 1,
   together: 3,
   holders: [
-    { person: person("priya"), files: 9, commits: 140, last: PULLS_NOW - DAY, maintainer: true, state: "active" },
-    { person: person("maya"), files: 2, commits: 88, last: PULLS_NOW - 3 * DAY, maintainer: true, state: "active" },
-    { person: person("jordan"), files: 2, commits: 51, last: PULLS_NOW - 90 * DAY, maintainer: false, state: "quiet" },
+    {
+      person: person("priya"),
+      files: 9,
+      commits: 140,
+      last: PULLS_NOW - DAY,
+      maintainer: true,
+      state: "active",
+    },
+    {
+      person: person("maya"),
+      files: 2,
+      commits: 88,
+      last: PULLS_NOW - 3 * DAY,
+      maintainer: true,
+      state: "active",
+    },
+    {
+      person: person("jordan"),
+      files: 2,
+      commits: 51,
+      last: PULLS_NOW - 90 * DAY,
+      maintainer: false,
+      state: "quiet",
+    },
   ],
   partners: [],
   landed: [],
   files: changes,
   filesTotal: changes.length,
-  owners: PULL_2852.filter(([, , , , , kind]) => kind !== "New").map(([folder, name, , , owner]) => ({
-    path: `${folder}/${name}`,
-    person: person(owner),
-    commits: 20,
-    share: 0.7,
-    state: "active",
-  })),
+  owners: PULL_2852.filter(([, , , , , kind]) => kind !== "New").map(
+    ([folder, name, , , owner]) => ({
+      path: `${folder}/${name}`,
+      person: person(owner),
+      commits: 20,
+      share: 0.7,
+      state: "active",
+    }),
+  ),
   companion: {
     window: "1y",
     hotspots: PULL_HOTSPOTS,
     missing: [
-      { changed: "server/actions/nested-form.ts", partner: "docs/forms.md", together: 13, commits: 18, probability: 0.72 },
+      {
+        changed: "server/actions/nested-form.ts",
+        partner: "docs/forms.md",
+        together: 13,
+        commits: 18,
+        probability: 0.72,
+      },
     ],
     islands: [],
     gone: [],
     gone_files: 0,
-    tests: { code_files: 9, commits: 40, with_tests: 32, share: 0.8, usual: true, changed_tests: true },
+    tests: {
+      code_files: 9,
+      commits: 40,
+      with_tests: 32,
+      share: 0.8,
+      usual: true,
+      changed_tests: true,
+    },
     notes: [],
   },
 };
@@ -304,7 +347,14 @@ export const LIVE_2852: PullLive = {
     url: "https://github.com/northwind/atlas/actions",
   })),
   counts: { passed: 14, failed: 0, running: 0, total: 14 },
-  issues: [{ number: 2710, title: "A form inside a form loses its action", openedAt: PULLS_NOW - 40 * DAY, people: 7 }],
+  issues: [
+    {
+      number: 2710,
+      title: "A form inside a form loses its action",
+      openedAt: PULLS_NOW - 40 * DAY,
+      people: 7,
+    },
+  ],
 };
 
 const PATHS = [
@@ -338,16 +388,27 @@ export const PULL_TREE = {
 const waitsOf = (median: number, spread: number, seed: number) => {
   const r = rnd(seed);
   return times(160, () =>
-    Math.round(median * Math.exp(Math.sqrt(-2 * Math.log(r() + 1e-9)) * Math.cos(6.2832 * r()) * spread)),
+    Math.round(
+      median * Math.exp(Math.sqrt(-2 * Math.log(r() + 1e-9)) * Math.cos(6.2832 * r()) * spread),
+    ),
   );
 };
 
-const step = (stage: PullWaits["steps"][number]["stage"], hours: number, before: number, seed: number) => ({
+const step = (
+  stage: PullWaits["steps"][number]["stage"],
+  hours: number,
+  before: number,
+  seed: number,
+) => ({
   stage,
   n: 812,
   median: Math.round(hours * HOUR),
   waits: waitsOf(hours * HOUR, 1.3, seed),
-  before: { n: 700, median: Math.round(before * HOUR), waits: waitsOf(before * HOUR, 1.3, seed + 1) },
+  before: {
+    n: 700,
+    median: Math.round(before * HOUR),
+    waits: waitsOf(before * HOUR, 1.3, seed + 1),
+  },
 });
 
 const MONTH_HOURS = [8.4, 7.6, 7.9, 6.1, 5.2, 4.8, 3.9, 4.1, 3.2, 2.9, 3.1, 2.8];

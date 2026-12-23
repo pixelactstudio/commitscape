@@ -1,5 +1,12 @@
 import { useState, type ReactNode } from "react";
-import { ArrowUpRight, CheckCircle, GitBranch01, Loading02, MinusCircle, XCircle } from "@untitledui/icons";
+import {
+  ArrowUpRight,
+  CheckCircle,
+  GitBranch01,
+  Loading02,
+  MinusCircle,
+  XCircle,
+} from "@untitledui/icons";
 import type {
   GitPullCommit,
   GitTree,
@@ -82,8 +89,7 @@ export function OneView({
   branch,
 }: OneViewProps) {
   const names = namesOf(insight);
-  const nameOfLogin = (login: string | null) =>
-    login ? names.get(lower(login)) : undefined;
+  const nameOfLogin = (login: string | null) => (login ? names.get(lower(login)) : undefined);
   const author = nameOfLogin(h.author) ?? h.author ?? "Someone";
   const lines = h.additions + h.deletions;
   const checks = checksOf({ checks: h.checks ?? null, checkCounts: live?.counts ?? null });
@@ -125,7 +131,9 @@ export function OneView({
             </span>
             <span className="sm:hidden">, {ago(now, h.createdAt)}</span>
           </div>
-          {description && <div className="max-w-170 type-body-14 text-primary max-sm:hidden">{description}</div>}
+          {description && (
+            <div className="max-w-170 type-body-14 text-primary max-sm:hidden">{description}</div>
+          )}
           <div className="flex flex-wrap items-center gap-4 pt-1">
             {h.checks && <Checks state={checks.state} words={checks.words} />}
             <span className="flex items-center gap-2 type-small-13 text-secondary">
@@ -256,10 +264,7 @@ function Lands({
   const landing = insight && tree ? landingOf(tree, insight, you) : null;
   const places = landing?.places ?? 0;
   return (
-    <section
-      aria-labelledby="pull-lands"
-      className="flex min-w-0 flex-1 flex-col max-sm:hidden"
-    >
+    <section aria-labelledby="pull-lands" className="flex min-w-0 flex-1 flex-col max-sm:hidden">
       <div className="flex flex-wrap items-start gap-4 px-6 pt-6">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h2 id="pull-lands" className="type-heading-16 text-primary">
@@ -297,9 +302,7 @@ function Lands({
           <NotReadYet shape="land" className="h-96" />
         </div>
       ) : (
-        <p className="p-6 type-body-14 text-secondary">
-          Its files are not in the last Build yet.
-        </p>
+        <p className="p-6 type-body-14 text-secondary">Its files are not in the last Build yet.</p>
       )}
     </section>
   );
@@ -343,10 +346,20 @@ function Files({
     const commits = churn?.get(f.path);
     const flag = hot.has(f.path) ? "Hotspot" : !owner ? "New" : "";
     return (
-      <li key={f.path} className={cx(COLUMNS, "relative h-9 border-b border-line-subtle hov:bg-surface-hover max-sm:h-auto max-sm:min-h-11 max-sm:px-4")}>
+      <li
+        key={f.path}
+        className={cx(
+          COLUMNS,
+          "relative h-9 border-b border-line-subtle hov:bg-surface-hover max-sm:h-auto max-sm:min-h-11 max-sm:px-4",
+        )}
+      >
         <span className="min-w-0 flex-1 truncate type-body-14 text-primary">
           {href ? (
-            <a href={href} title={f.path} className={cx("no-underline after:absolute after:inset-0 hov:underline", ringInside)}>
+            <a
+              href={href}
+              title={f.path}
+              className={cx("no-underline after:absolute after:inset-0 hov:underline", ringInside)}
+            >
               {nameOf(f.path)}
             </a>
           ) : (
@@ -364,8 +377,12 @@ function Files({
         <span className="w-11 shrink-0 @max-2xl:hidden">
           <ChangeMark added={added} removed={removed} />
         </span>
-        <span className="w-8.5 shrink-0 text-right type-small-13 text-primary">+{grouped(added)}</span>
-        <span className="w-8.5 shrink-0 text-right type-small-13 text-tertiary">−{grouped(removed)}</span>
+        <span className="w-8.5 shrink-0 text-right type-small-13 text-primary">
+          +{grouped(added)}
+        </span>
+        <span className="w-8.5 shrink-0 text-right type-small-13 text-tertiary">
+          −{grouped(removed)}
+        </span>
         <span
           className={cx(
             "w-23 shrink-0 text-right type-small-13 whitespace-nowrap @max-lg:hidden",
@@ -408,7 +425,12 @@ function Files({
         </p>
       ) : (
         <>
-          <div className={cx(COLUMNS, "h-8 border-b border-line-default type-small-13 text-tertiary max-sm:hidden")}>
+          <div
+            className={cx(
+              COLUMNS,
+              "h-8 border-b border-line-default type-small-13 text-tertiary max-sm:hidden",
+            )}
+          >
             <span className="min-w-0 flex-1">File</span>
             <span className="w-18 shrink-0 @max-2xl:hidden" />
             <span className="w-11 shrink-0 @max-2xl:hidden" />
@@ -482,28 +504,24 @@ function Beside({
   nameOfLogin,
   commits,
   insight,
-}: Pick<OneViewProps, "h" | "now" | "you" | "links" | "live" | "asked" | "pairs" | "commits" | "insight"> & {
+}: Pick<
+  OneViewProps,
+  "h" | "now" | "you" | "links" | "live" | "asked" | "pairs" | "commits" | "insight"
+> & {
   nameOfLogin: (login: string | null) => string | undefined;
 }) {
   const [allRuns, setAllRuns] = useState(false);
   const [allCommits, setAllCommits] = useState(false);
-  const reviewers = reviewersRows(
-    { ...h, asked: live?.read ? live.asked : asked },
-    now,
-  );
+  const reviewers = reviewersRows({ ...h, asked: live?.read ? live.asked : asked }, now);
   const askedOnly = h.reviewers.filter((r) => !reviewers.some((x) => lower(x.login) === lower(r)));
-  const rows = [
-    ...reviewers,
-    ...askedOnly.map((login) => ({ login, words: "asked" })),
-  ];
-  const read = rows
-    .slice(0, 2)
-    .flatMap((r) => {
-      const pair = pairs?.pairs.find(
-        (p) => lower(p.reviewer) === lower(r.login) && !!h.author && lower(p.author) === lower(h.author),
-      );
-      return pair ? [{ login: r.login, pulls: pair.pulls }] : [];
-    });
+  const rows = [...reviewers, ...askedOnly.map((login) => ({ login, words: "asked" }))];
+  const read = rows.slice(0, 2).flatMap((r) => {
+    const pair = pairs?.pairs.find(
+      (p) =>
+        lower(p.reviewer) === lower(r.login) && !!h.author && lower(p.author) === lower(h.author),
+    );
+    return pair ? [{ login: r.login, pulls: pair.pulls }] : [];
+  });
   const authorFirst = (nameOfLogin(h.author) ?? h.author ?? "").split(" ")[0] ?? "";
   const readWords = read
     .map((r, i) => {
@@ -546,7 +564,13 @@ function Beside({
         ) : (
           <div className="flex flex-col gap-3">
             {rows.map((r) => (
-              <Who key={r.login} login={r.login} name={nameOfLogin(r.login)} you={you} detail={r.words} />
+              <Who
+                key={r.login}
+                login={r.login}
+                name={nameOfLogin(r.login)}
+                you={you}
+                detail={r.words}
+              />
             ))}
           </div>
         )}
@@ -570,12 +594,17 @@ function Beside({
                       <a
                         href={r.url}
                         {...NEW_TAB}
-                        className={cx("min-w-0 flex-1 truncate type-body-14 text-primary no-underline hov:underline", ringInside)}
+                        className={cx(
+                          "min-w-0 flex-1 truncate type-body-14 text-primary no-underline hov:underline",
+                          ringInside,
+                        )}
                       >
                         {r.name}
                       </a>
                     ) : (
-                      <span className="min-w-0 flex-1 truncate type-body-14 text-primary">{r.name}</span>
+                      <span className="min-w-0 flex-1 truncate type-body-14 text-primary">
+                        {r.name}
+                      </span>
                     )}
                     <span className="shrink-0 type-small-13 text-secondary">{lasting}</span>
                   </li>
@@ -597,14 +626,23 @@ function Beside({
         </Part>
       )}
       {issues.length > 0 && (
-        <Part title={`It closes ${issues.length === 1 ? "an issue" : `${grouped(issues.length)} issues`}`}>
+        <Part
+          title={`It closes ${issues.length === 1 ? "an issue" : `${grouped(issues.length)} issues`}`}
+        >
           <ul className="flex flex-col gap-3">
             {issues.map((i) => {
               const href = links.issue(i.number);
               return (
                 <li key={i.number} className="flex flex-col">
                   {href ? (
-                    <a href={href} className={cx("truncate type-body-14 text-primary no-underline hov:underline", ringInside)} title={i.title}>
+                    <a
+                      href={href}
+                      className={cx(
+                        "truncate type-body-14 text-primary no-underline hov:underline",
+                        ringInside,
+                      )}
+                      title={i.title}
+                    >
                       {i.title}
                     </a>
                   ) : (
@@ -612,8 +650,12 @@ function Beside({
                   )}
                   <span className="type-small-13 text-tertiary">
                     #{i.number}
-                    {i.seen && h.state === "open" ? `, open for ${lasted(now - i.seen.openedAt)}` : ""}
-                    {i.seen && i.seen.people > 1 ? `, ${grouped(i.seen.people)} people follow it` : ""}
+                    {i.seen && h.state === "open"
+                      ? `, open for ${lasted(now - i.seen.openedAt)}`
+                      : ""}
+                    {i.seen && i.seen.people > 1
+                      ? `, ${grouped(i.seen.people)} people follow it`
+                      : ""}
                   </span>
                 </li>
               );
@@ -629,7 +671,14 @@ function Beside({
               return (
                 <li key={c.sha} className="flex flex-col">
                   {href ? (
-                    <a href={href} className={cx("truncate type-body-14 text-primary no-underline hov:underline", ringInside)} title={c.subject}>
+                    <a
+                      href={href}
+                      className={cx(
+                        "truncate type-body-14 text-primary no-underline hov:underline",
+                        ringInside,
+                      )}
+                      title={c.subject}
+                    >
                       {c.subject}
                     </a>
                   ) : (
@@ -644,11 +693,18 @@ function Beside({
           </ul>
           {who.length > 1 && (
             <p className="type-small-13 text-secondary">
-              {who.slice(0, 3).map(([name, n]) => `${grouped(n)} by ${name.split(" ")[0]}`).join(", ")}
+              {who
+                .slice(0, 3)
+                .map(([name, n]) => `${grouped(n)} by ${name.split(" ")[0]}`)
+                .join(", ")}
             </p>
           )}
           {list.length > COMMITS_SHOWN && !allCommits && (
-            <Button onClick={() => setAllCommits(true)} size="xs" className="self-start max-sm:h-11">
+            <Button
+              onClick={() => setAllCommits(true)}
+              size="xs"
+              className="self-start max-sm:h-11"
+            >
               All {grouped(list.length)}
             </Button>
           )}
@@ -660,7 +716,11 @@ function Beside({
 
 export function PullSkeletonView() {
   return (
-    <div aria-busy="true" aria-label="Loading" className="flex flex-col divide-y divide-line-default">
+    <div
+      aria-busy="true"
+      aria-label="Loading"
+      className="flex flex-col divide-y divide-line-default"
+    >
       <div className="flex flex-col gap-3 px-6 py-7 max-sm:px-4">
         <span className="block h-7 w-105 max-w-full rounded-[3px] bg-data-track" />
         <span className="block h-4 w-90 max-w-full rounded-[3px] bg-data-track" />

@@ -61,7 +61,8 @@ function Pick({
   onChange: (value: string | undefined) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const chosen = value === undefined ? null : (options.find((o) => o.value === value)?.label ?? value);
+  const chosen =
+    value === undefined ? null : (options.find((o) => o.value === value)?.label ?? value);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
@@ -160,7 +161,10 @@ export function FilterBar({
   end,
 }: FilterBarProps) {
   return (
-    <div role="search" className="flex min-h-13 flex-wrap items-center gap-2 px-6 py-2.5 max-sm:hidden">
+    <div
+      role="search"
+      className="flex min-h-13 flex-wrap items-center gap-2 px-6 py-2.5 max-sm:hidden"
+    >
       <SearchField
         ref={search}
         value={filter.q ?? ""}

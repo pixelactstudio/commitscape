@@ -264,7 +264,12 @@ function Shell({
             wide={wide}
             bar={
               Bar && drawn ? (
-                <Bar {...props} window={windowControl} actions={slots.actions} share={slots.share} />
+                <Bar
+                  {...props}
+                  window={windowControl}
+                  actions={slots.actions}
+                  share={slots.share}
+                />
               ) : undefined
             }
           >

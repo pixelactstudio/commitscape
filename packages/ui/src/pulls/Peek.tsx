@@ -63,10 +63,7 @@ export function Who({
   );
 }
 
-export function reviewersRows(
-  pull: PeekPull,
-  now: number,
-): { login: string; words: string }[] {
+export function reviewersRows(pull: PeekPull, now: number): { login: string; words: string }[] {
   const reviewed = new Map(
     pull.reviewers.map((login, i) => [login.toLowerCase(), pull.reviewStates?.[i] ?? null]),
   );
@@ -209,7 +206,13 @@ export function Peek({
               <p className="type-small-13 text-secondary">Nobody is asked, and nobody has.</p>
             ) : (
               reviewers.map((r) => (
-                <Who key={r.login} login={r.login} name={nameOf(r.login)} you={you} detail={r.words} />
+                <Who
+                  key={r.login}
+                  login={r.login}
+                  name={nameOf(r.login)}
+                  you={you}
+                  detail={r.words}
+                />
               ))
             )}
           </div>
@@ -230,7 +233,10 @@ export function Peek({
             {folders.slice(0, FOLDERS_SHOWN).map((f) => (
               <li key={f.folder} className="flex flex-col gap-1.25">
                 <div className="flex items-baseline gap-2">
-                  <span dir="rtl" className="min-w-0 flex-1 truncate text-left type-body-14 text-primary">
+                  <span
+                    dir="rtl"
+                    className="min-w-0 flex-1 truncate text-left type-body-14 text-primary"
+                  >
                     <bdi>{f.folder || "the root"}</bdi>
                   </span>
                   <span className="shrink-0 type-small-13 text-tertiary">
@@ -270,7 +276,9 @@ export function Peek({
                   name={h.person.name}
                   login={h.person.login}
                   who={
-                    !!you && h.person.login?.toLowerCase() === you.toLowerCase() ? "you" : "somebody"
+                    !!you && h.person.login?.toLowerCase() === you.toLowerCase()
+                      ? "you"
+                      : "somebody"
                   }
                   size={20}
                   className="flex-1"

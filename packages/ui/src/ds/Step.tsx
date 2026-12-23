@@ -26,7 +26,10 @@ export function Step({
       className={cx("flex min-w-0", down ? "gap-3" : "flex-1 flex-col gap-2.5", className)}
     >
       <span
-        className={cx("flex shrink-0 items-center", down ? "w-4 flex-col gap-1 pt-1.5" : "h-3 gap-2")}
+        className={cx(
+          "flex shrink-0 items-center",
+          down ? "w-4 flex-col gap-1 pt-1.5" : "h-3 gap-2",
+        )}
         aria-hidden
       >
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none" className="shrink-0">
@@ -43,7 +46,13 @@ export function Step({
             className={cx(
               "flex-1",
               state === "done" ? "bg-primary" : "bg-line-strong",
-              down ? (state === "done" ? "w-[1.5px]" : "w-px") : state === "done" ? "h-[1.5px]" : "h-px",
+              down
+                ? state === "done"
+                  ? "w-[1.5px]"
+                  : "w-px"
+                : state === "done"
+                  ? "h-[1.5px]"
+                  : "h-px",
             )}
           />
         )}

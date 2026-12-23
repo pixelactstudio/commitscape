@@ -46,7 +46,10 @@ export function stepsOf(waits: PullWaits): Step[] {
 
 function Bar({ value, most }: { value: number; most: number }) {
   return (
-    <span aria-hidden className="block h-2 min-w-0 flex-1 overflow-hidden rounded-[2px] bg-data-track max-sm:h-1.5">
+    <span
+      aria-hidden
+      className="block h-2 min-w-0 flex-1 overflow-hidden rounded-[2px] bg-data-track max-sm:h-1.5"
+    >
       <span
         className="block h-full rounded-[2px] bg-data-amount-4"
         style={{ width: `max(3px, ${(value / most) * 100}%)` }}
@@ -270,7 +273,11 @@ export function CycleView({
 
 export function CycleSkeletonView() {
   return (
-    <div aria-busy="true" aria-label="Loading" className="flex flex-col divide-y divide-line-default">
+    <div
+      aria-busy="true"
+      aria-label="Loading"
+      className="flex flex-col divide-y divide-line-default"
+    >
       <div className="flex flex-col gap-4 px-6 pt-7 pb-6 max-sm:px-4">
         <span className="block h-7 w-105 max-w-full rounded-[3px] bg-data-track" />
         <span className="block h-4 w-150 max-w-full rounded-[3px] bg-data-track" />

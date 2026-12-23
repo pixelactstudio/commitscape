@@ -77,7 +77,16 @@ const routeOfFilter = (change: BoardFilter): Partial<Route> => ({
 });
 
 function tabHrefs(href: (route: Route) => string, route: Route) {
-  const base: Route = { ...route, screen: "pulls", pr: undefined, id: undefined, page: undefined, by: undefined, tab: undefined, state: undefined };
+  const base: Route = {
+    ...route,
+    screen: "pulls",
+    pr: undefined,
+    id: undefined,
+    page: undefined,
+    by: undefined,
+    tab: undefined,
+    state: undefined,
+  };
   return {
     open: href(base),
     merged: href({ ...base, state: "merged" }),
@@ -194,7 +203,10 @@ function Open({ meta, route, go }: ScreenProps) {
 
   if (!data)
     return board.isError ? (
-      <PageFailed words="The pull requests could not be read." onRetry={() => void board.refetch()} />
+      <PageFailed
+        words="The pull requests could not be read."
+        onRetry={() => void board.refetch()}
+      />
     ) : (
       <BoardSkeletonView />
     );
@@ -352,7 +364,11 @@ function Listed({ meta, route, go, state }: ScreenProps & { state: ListState }) 
       label: r.login,
       hint: grouped(r.pulls),
     })),
-    labels: (labels.data ?? []).map((l) => ({ value: l.name, label: l.name, hint: grouped(l.pulls) })),
+    labels: (labels.data ?? []).map((l) => ({
+      value: l.name,
+      label: l.name,
+      hint: grouped(l.pulls),
+    })),
   };
   return (
     <ListView
@@ -365,7 +381,9 @@ function Listed({ meta, route, go, state }: ScreenProps & { state: ListState }) 
       onFilter={(change) => go({ ...routeOfFilter(change), page: undefined, id: undefined }, true)}
       options={options}
       sort={pullSortOf(route.by) ?? "default"}
-      onSort={(by) => go({ by: by === "default" ? undefined : by, page: undefined, id: undefined }, true)}
+      onSort={(by) =>
+        go({ by: by === "default" ? undefined : by, page: undefined, id: undefined }, true)
+      }
       onPage={(page) => go({ page: page > 1 ? page : undefined, id: undefined }, true)}
       selected={selected}
       onSelect={onSelect}
@@ -404,7 +422,10 @@ function Time({ meta, route }: ScreenProps) {
   const data = waits.data;
   if (!data)
     return waits.isError ? (
-      <PageFailed words="How long they take could not be read." onRetry={() => void waits.refetch()} />
+      <PageFailed
+        words="How long they take could not be read."
+        onRetry={() => void waits.refetch()}
+      />
     ) : (
       <CycleSkeletonView />
     );
@@ -463,9 +484,7 @@ function One({ meta, route, number }: ScreenProps & { number: number }) {
   if (!h) return <PullSkeletonView />;
   const row = board.data?.rows.find((r) => r.number === number);
   const branch =
-    h.head && !h.fork
-      ? git.href({ ...screenRoute(route, "branches"), branch: h.head })
-      : undefined;
+    h.head && !h.fork ? git.href({ ...screenRoute(route, "branches"), branch: h.head }) : undefined;
   return (
     <OneView
       key={number}

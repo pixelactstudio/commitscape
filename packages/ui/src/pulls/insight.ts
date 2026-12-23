@@ -118,9 +118,7 @@ export function reviewNotes({
       key: "hotspots",
       level: "watch",
       icon: "hotspot",
-      title: said(
-        `changes ${hot.length === 1 ? "a Hotspot" : `${spelled(hot.length)} Hotspots`}`,
-      ),
+      title: said(`changes ${hot.length === 1 ? "a Hotspot" : `${spelled(hot.length)} Hotspots`}`),
       text: `${nameOf(first.path)}${hot.length > 1 ? " first:" : " had"} ${many(first.churn, "commit", "commits")}${period}, ${grouped(first.fixes)} of them fixes.`,
     });
   }
@@ -195,9 +193,7 @@ export function reviewNotes({
       key: "tests",
       level: c.tests.changed_tests ? "note" : "watch",
       icon: "tests",
-      title: c.tests.changed_tests
-        ? "Its tests came with it"
-        : "No test changed with the code",
+      title: c.tests.changed_tests ? "Its tests came with it" : "No test changed with the code",
       text:
         c.tests.commits > 0
           ? `${c.tests.usual ? "As" : "Unlike"} in ${percent(c.tests.share)} of the author’s code commits.`

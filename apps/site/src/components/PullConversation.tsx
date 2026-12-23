@@ -123,7 +123,12 @@ function firstWords(body: string): string {
   return (
     plainMarkdown(body)
       .split(/\n\s*\n/)
-      .map((p) => p.replace(/^[#>\-*\s]+/, "").replace(/\s+/g, " ").trim())
+      .map((p) =>
+        p
+          .replace(/^[#>\-*\s]+/, "")
+          .replace(/\s+/g, " ")
+          .trim(),
+      )
       .find((p) => p !== "" && !p.startsWith("<")) ?? ""
   );
 }
