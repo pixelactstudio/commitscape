@@ -52,6 +52,8 @@ import {
 } from "./route";
 import { TERRAIN } from "./words";
 import { ReportHrefContext, type UseReportHref } from "./deps/links";
+import { codePath, isFolderPath, nameOf } from "./code/address";
+import { FileBar } from "./files/FileBar";
 import { LinkContext } from "./kit/link";
 import { CommitSheet } from "./commits/CommitSheet";
 import { FocusBar } from "./components/FocusBar";
@@ -210,10 +212,12 @@ function Shell({
     shortcuts[String(i + 1)] = () => choose(s);
   });
   useShortcuts(shortcuts);
-  useFocusHeading(route.screen);
+  const file =
+    git && route.screen === "code" && !isFolderPath(codePath(route)) ? codePath(route) : null;
+  useFocusHeading(file ? `code:${file}` : route.screen);
   const { Skeleton, View, Bar } = SCREEN_VIEWS[route.screen];
   const drawn = View && (git || !GIT_SCREENS.includes(route.screen));
-  const windowed = !UNWINDOWED.has(route.screen);
+  const windowed = !UNWINDOWED.has(route.screen) && !file;
   const overview = useQuery(
     dataQuery<Overview>(source, "/api/overview", { window: "all", top: OVERVIEW_TOP }),
   );
@@ -262,16 +266,23 @@ function Shell({
             onSearch={() => setPalette(true)}
             help={help}
             wide={wide}
-            bar={
-              Bar && drawn ? (
-                <Bar
-                  {...props}
-                  window={windowControl}
-                  actions={slots.actions}
-                  share={slots.share}
-                />
-              ) : undefined
-            }
+            {...(file
+              ? { bar: <FileBar path={file} route={route} go={go} />, page: nameOf(file) }
+              : Bar && drawn
+                ? {
+                    bar: (
+                      <Bar
+                        {...props}
+                        window={windowControl}
+                        actions={slots.actions}
+                        share={slots.share}
+                      />
+                    ),
+                    ...(route.screen === "pulls" && route.pr !== undefined
+                      ? { page: `Pull request ${route.pr}` }
+                      : {}),
+                  }
+                : {})}
           >
             {route.screen === "overview" && slots.hero}
             <div
@@ -295,7 +306,7 @@ function Shell({
             </div>
             <StaleContext value={deferredParams !== params}>
               <ScreenMotion screen={route.screen}>
-                <Suspense fallback={<Skeleton />}>
+                <Suspense fallback={<Skeleton route={route} />}>
                   {drawn && (
                     <View
                       {...props}
@@ -432,6 +443,7 @@ export function Workspace({
   help = false,
   wide = false,
   bar,
+  page,
   children,
 }: {
   slots: WorkspaceSlots;
@@ -442,7 +454,10 @@ export function Workspace({
   onSearch?: () => void;
   help?: boolean;
   wide?: boolean;
+  /** A page bar of the screen's own, in place of the screen's name and actions. */
   bar?: ReactNode;
+  /** What the phone's bar names the page. */
+  page?: string;
   children: ReactNode;
 }) {
   const site = useSiteParts();
@@ -488,7 +503,7 @@ export function Workspace({
     read: readOf(slots.build, slots.head),
     extra: site.extra,
     place: full,
-    page: TITLES[route.screen],
+    page: page ?? TITLES[route.screen],
     homeEntry: site.homeEntry,
     others: site.others,
   };

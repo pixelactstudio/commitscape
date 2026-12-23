@@ -1,7 +1,7 @@
 import { clamp, f1, sum } from "./math";
 
-/** Lines written together, in their order in the file. */
-export type Run = { lines: number; year: number };
+/** Lines written together, in their order in the file, coloured by their year unless a token says otherwise. */
+export type Run = { lines: number; year?: number; token?: string };
 
 export type Part = { name: string; from: number };
 
@@ -21,7 +21,7 @@ export function layoutCore(
   const paths = new Map<string, string>();
   let at = 0;
   for (const run of runs) {
-    const token = coreTone(run.year, o.now);
+    const token = run.token ?? coreTone(run.year ?? o.now, o.now);
     const top = y(at);
     at += run.lines;
     paths.set(
