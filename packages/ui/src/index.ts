@@ -52,11 +52,6 @@ export {
 export { Face, type FaceProps, type FaceSize } from "./components/Face";
 export { avatarUrl } from "./components/avatar";
 export { SCREEN_SKELETONS, SCREEN_VIEWS, type ScreenView } from "./screens/registry";
-export { TipCard, TipLayer, Tooltip, type TipRow, type TooltipRow } from "./charts/Tip";
-export { useChartTip, useTip } from "./charts/tip";
-export { Donut, type DonutPart } from "./charts/Donut";
-export { BrushNote } from "./charts/Brush";
-export { useZoom } from "./charts/zoom";
 export { compact, date, day, duration, grouped, many, share } from "./format";
 export { placesFor, topLine } from "./standings/places";
 export {
@@ -143,8 +138,6 @@ export {
 export { A } from "./kit/A";
 export { FaceStack, Person } from "./kit/people";
 export { ScrollRow } from "./kit/scroll";
-export { YearGrid } from "./charts/Year";
-export { AreaTrend, SeriesLegend, StackedColumns, type Point, type Series } from "./charts/Trend";
 export { GitContext, gitKeyOf, type GitSource } from "./git/source";
 export { pullAskOf, PULLS_A_PAGE, pullStatsAskOf, pullTableAskOf } from "./git/ask";
 export { GIT_SCREENS } from "./route";

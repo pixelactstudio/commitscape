@@ -3,7 +3,6 @@ export * from "./controls";
 export * from "./marks";
 export * from "./layout";
 export * from "./states";
-export * from "./chart";
 export * from "./tones";
 export * from "./icons";
 export * from "./filters";

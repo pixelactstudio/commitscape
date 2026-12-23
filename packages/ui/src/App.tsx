@@ -26,7 +26,6 @@ import { useSiteParts } from "./ds/frame/site";
 import { WindowControl } from "./ds/frame/WindowControl";
 import { WindowButton } from "./ds/WindowButton";
 import type { Meta } from "@commitscape/data";
-import { TipLayer } from "./charts/Tip";
 import { useFocusHeading } from "./components/focus";
 import { AnimatePresence, DURATION, EASE, motion } from "./motion";
 import { CountingContext, dataQuery, StaleContext, useSource } from "./data";
@@ -134,22 +133,20 @@ export default function App({
     <LoginsContext value={logins}>
       <ViewerContext value={slots.viewer ?? null}>
         <CountingContext value={counting}>
-          <TipLayer>
-            <GitContext value={git ?? null}>
-              <ReportHrefContext value={reportHref ?? null}>
-                <Shell
-                  meta={source.meta}
-                  route={route}
-                  go={go}
-                  slots={slots}
-                  extras={extras}
-                  notice={notice}
-                  git={git ?? null}
-                  logins={logins}
-                />
-              </ReportHrefContext>
-            </GitContext>
-          </TipLayer>
+          <GitContext value={git ?? null}>
+            <ReportHrefContext value={reportHref ?? null}>
+              <Shell
+                meta={source.meta}
+                route={route}
+                go={go}
+                slots={slots}
+                extras={extras}
+                notice={notice}
+                git={git ?? null}
+                logins={logins}
+              />
+            </ReportHrefContext>
+          </GitContext>
         </CountingContext>
       </ViewerContext>
     </LoginsContext>

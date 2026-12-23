@@ -14,7 +14,6 @@ import {
   Terminal,
   User01,
 } from "@untitledui/icons";
-import { TipLayer } from "@commitscape/ui";
 import {
   Frame as PageFrame,
   openKeys,
@@ -72,25 +71,23 @@ export function Frame({ children }: { children: ReactNode }) {
     <SearchContext value={openSearch}>
       <SearchSourceContext value={setSource}>
         <SitePartsContext value={parts}>
-          <TipLayer>
-            <div data-frame={kind} className="contents">
-              <a href="#main" className="skip-link">
-                Skip to the page
-              </a>
-              <Progress />
-              {kind === "bare" ? (
-                <main id="main" tabIndex={-1} className="min-h-dvh outline-none">
-                  {children}
-                </main>
-              ) : kind === "page" ? (
-                <Plain parts={parts}>{children}</Plain>
-              ) : (
-                children
-              )}
-              {searching && searchable && <Search onClose={closeSearch} source={source} />}
-              <PinSeventh />
-            </div>
-          </TipLayer>
+          <div data-frame={kind} className="contents">
+            <a href="#main" className="skip-link">
+              Skip to the page
+            </a>
+            <Progress />
+            {kind === "bare" ? (
+              <main id="main" tabIndex={-1} className="min-h-dvh outline-none">
+                {children}
+              </main>
+            ) : kind === "page" ? (
+              <Plain parts={parts}>{children}</Plain>
+            ) : (
+              children
+            )}
+            {searching && searchable && <Search onClose={closeSearch} source={source} />}
+            <PinSeventh />
+          </div>
         </SitePartsContext>
       </SearchSourceContext>
     </SearchContext>
