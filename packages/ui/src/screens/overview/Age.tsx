@@ -3,7 +3,7 @@ import type { Ages } from "@commitscape/data";
 import { PaneHeader, Pressable, cx, ringInside } from "../../ds";
 import { AgeRows, NotThere, YearsOfCode, type CodeFolder } from "../../drawings";
 import { useGitOptional } from "../../git/source";
-import { useTo } from "../../kit/link";
+import { useTo } from "../../entityLink";
 import * as to from "../../to";
 import { NOT_COUNTED, type Later } from "./Drawing";
 import { ageTitle, grouped, seamOf, word } from "./words";

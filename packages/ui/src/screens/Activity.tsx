@@ -13,7 +13,7 @@ import {
 } from "../activity/model";
 import { StaleContext, useData } from "../data";
 import { Notice, SkeletonRow } from "../ds";
-import { useTo } from "../kit/link";
+import { useTo } from "../entityLink";
 import { activityAsked, NO_DRILL, windowOf, type Drill } from "../route";
 import * as to from "../to";
 import type { ScreenProps } from "./props";

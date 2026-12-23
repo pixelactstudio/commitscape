@@ -4,7 +4,7 @@ import type { FileTable, FolderFacts, Folders, Risk, Yours } from "@commitscape/
 import { dataQuery, sectionOf, useLazyData, useSection, useSource } from "../data";
 import type { GitSource } from "../git/source";
 import { LoginsContext } from "../help";
-import { useLoginPerson, useTo } from "../kit/link";
+import { useLoginPerson, useTo } from "../entityLink";
 import { codeLink, codePath, isFolderPath } from "../code/address";
 import { treeQuery } from "../code/data";
 import type { ScreenProps } from "../screens/props";

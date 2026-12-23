@@ -1,8 +1,8 @@
 import { createContext, useContext, type MouseEvent, type ReactNode } from "react";
-import { GitContext } from "../git/source";
-import { LoginsContext } from "../help";
-import { GIT_SCREENS, type Go, type Route } from "../route";
-import { person, routeTo, type Target } from "../to";
+import { GitContext } from "./git/source";
+import { LoginsContext } from "./help";
+import { GIT_SCREENS, type Go, type Route } from "./route";
+import { person, routeTo, type Target } from "./to";
 
 export type Links = { route: Route; go: Go; link: (route: Route) => string };
 

@@ -7,7 +7,7 @@ import { Fact } from "../ds/Fact";
 import { PaneHeader } from "../ds/PaneHeader";
 import { Person } from "../ds/Person";
 import { grouped, many } from "../format";
-import { EntityLink, PersonLink } from "../kit/link";
+import { EntityLink, PersonLink } from "../entityLink";
 import * as to from "../to";
 import { BuildUp } from "./BuildUp";
 import { BUILD_KINDS, BUILD_TONES, type NoteGroup } from "./model";

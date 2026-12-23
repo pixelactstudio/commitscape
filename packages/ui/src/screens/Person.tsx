@@ -12,7 +12,7 @@ import { useSection } from "../data";
 import { Notice, Person } from "../ds";
 import { gitKey, useGitOptional } from "../git/source";
 import { grouped } from "../format";
-import { useTo } from "../kit/link";
+import { useTo } from "../entityLink";
 import * as to from "../to";
 import { askOf, spanOf, useReviews } from "./people/data";
 import { PeopleTrouble } from "./people/Trouble";

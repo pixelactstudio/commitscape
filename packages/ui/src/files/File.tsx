@@ -19,7 +19,7 @@ import { gitKey, type GitSource } from "../git/source";
 import { highlight, type Marked } from "../git/highlight";
 import { find } from "../git/tree";
 import { LoginsContext } from "../help";
-import { useLoginPerson, useTo } from "../kit/link";
+import { useLoginPerson, useTo } from "../entityLink";
 import { codeLink, nameOf, repoPathOf } from "../code/address";
 import { bytes, isImage, lfsOf, SHOW_MAX, storyQuery, textQuery, treeQuery } from "../code/data";
 import type { ScreenProps } from "../screens/props";

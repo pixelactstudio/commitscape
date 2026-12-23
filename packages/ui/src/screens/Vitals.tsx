@@ -5,7 +5,7 @@ import { useSection } from "../data";
 import { Notice, NotReadYet, SkeletonRow } from "../ds";
 import { gitKeyOf, useGitOptional } from "../git/source";
 import { LoginsContext } from "../help";
-import { useTo } from "../kit/link";
+import { useTo } from "../entityLink";
 import { GIT_SCREENS, type Route } from "../route";
 import type { ScreenProps } from "./props";
 import { useReload } from "./reload";

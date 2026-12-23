@@ -52,7 +52,7 @@ import { ViewerContext } from "./you";
 import { ReportHrefContext, type UseReportHref } from "./deps/links";
 import { codePath, isFolderPath, nameOf } from "./code/address";
 import { FileBar } from "./files/FileBar";
-import { LinkContext } from "./kit/link";
+import { LinkContext } from "./entityLink";
 import { CommitId, CommitSteps } from "./screens/Commits";
 import { FocusBar } from "./components/FocusBar";
 import type { ScreenBar } from "./screens/props";

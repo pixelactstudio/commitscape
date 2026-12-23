@@ -37,7 +37,7 @@ import { WEEKDAYS } from "../drawings/format";
 import { Filter, FilterMenu, IconButton, SkeletonRow } from "../ds";
 import { day, grouped, many, short } from "../format";
 import { useShortcuts } from "../keys";
-import { useTo } from "../kit/link";
+import { useTo } from "../entityLink";
 import { NO_DRILL, type Go, type Route } from "../route";
 import * as to from "../to";
 import type { ScreenProps } from "./props";

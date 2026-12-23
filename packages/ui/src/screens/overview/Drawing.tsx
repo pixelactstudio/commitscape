@@ -5,7 +5,7 @@ import { Button, Key, PaneHeader } from "../../ds";
 import { ActivityDays, Columns, Hills, HistoryStrip, type HillRow } from "../../drawings";
 import { layoutHills, rankRows } from "../../drawings/hillsLayout";
 import { textWidth } from "../../drawings/format";
-import { useTo } from "../../kit/link";
+import { useTo } from "../../entityLink";
 import * as to from "../../to";
 import {
   dayNumber,

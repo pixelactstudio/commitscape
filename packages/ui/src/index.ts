@@ -20,7 +20,6 @@ export { searcher } from "./searcher";
 export { HomeView, type HomeViewProps } from "./screens/home/View";
 export * as to from "./to";
 export { warmCommits } from "./commits/queries";
-export { EntityLink, LinkContext, useTo } from "./kit/link";
 export {
   GROUPS,
   paramsOf,
@@ -97,28 +96,6 @@ export {
   type CardForm,
 } from "./cards/CardsView";
 export {
-  AddedRemoved,
-  Eyebrow,
-  LangDot,
-  Meter,
-  Page,
-  PageHead,
-  Panel,
-  PanelSkeleton,
-  Stat,
-} from "./kit/layout";
-export {
-  Chip,
-  InlineLink,
-  Pill,
-  PlainButton,
-  Quiet,
-  RowButton,
-  ScreenHeader,
-  Surface,
-  type PillTone,
-} from "./kit/primitives";
-export {
   CHART,
   COLOR,
   FLAME,
@@ -135,13 +112,9 @@ export {
   TYPE,
   Z,
 } from "./design/tokens";
-export { A } from "./kit/A";
-export { FaceStack, Person } from "./kit/people";
-export { ScrollRow } from "./kit/scroll";
 export { GitContext, gitKeyOf, type GitSource } from "./git/source";
 export { pullAskOf, PULLS_A_PAGE, pullStatsAskOf, pullTableAskOf } from "./git/ask";
 export { GIT_SCREENS } from "./route";
-export { PullChip } from "./git/PullChip";
 export { codeLink, codePath } from "./code/address";
 export { readText } from "./code/data";
 export { plainMarkdown } from "./code/markdown";

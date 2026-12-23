@@ -17,7 +17,6 @@
     "./cards/fonts": "./src/cards/fonts.ts",
     "./cards/kinds": "./src/cards/kinds.ts",
     "./theme": "./src/theme.ts",
-    "./kit/primitives": "./src/kit/primitives.tsx",
     "./components/Face": "./src/components/Face.tsx",
     "./components/Logo": "./src/components/Logo.tsx",
     "./sheet": "./src/sheet/index.ts",

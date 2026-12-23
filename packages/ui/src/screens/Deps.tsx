@@ -3,7 +3,7 @@ import { useContext } from "react";
 import { useSection } from "../data";
 import { Notice, NotReadYet, SkeletonRow } from "../ds";
 import { ReportHrefContext, useNoReportHref } from "../deps/links";
-import { useTo } from "../kit/link";
+import { useTo } from "../entityLink";
 import { DepsView } from "./deps/DepsView";
 import type { ScreenProps } from "./props";
 import { useReload } from "./reload";

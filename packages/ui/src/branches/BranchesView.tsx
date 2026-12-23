@@ -15,7 +15,7 @@ import { Presence } from "../ds/Presence";
 import { Pressable } from "../ds/Pressable";
 import { Stretch } from "../ds/Stretch";
 import { grouped } from "../format";
-import { EntityLink, PersonLink, useTo } from "../kit/link";
+import { EntityLink, PersonLink, useTo } from "../entityLink";
 import * as to from "../to";
 import {
   capital,

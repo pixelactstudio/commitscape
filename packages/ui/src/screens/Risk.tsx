@@ -4,7 +4,7 @@ import { useData, useLazyData, useSection } from "../data";
 import { Notice, NotReadYet, SkeletonRow } from "../ds";
 import { useGitOptional } from "../git/source";
 import { LoginsContext } from "../help";
-import { useTo } from "../kit/link";
+import { useTo } from "../entityLink";
 import { focusOf, GIT_SCREENS, riskAsked, type Route } from "../route";
 import type { ScreenProps } from "./props";
 import { useReload } from "./reload";
