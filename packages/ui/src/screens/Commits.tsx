@@ -535,23 +535,23 @@ export function CommitSteps({ sha, go }: { sha: string; go: Go }) {
   const { older, newer } = useNeighbours(sha);
   const open = (next: string | undefined) =>
     next ? () => go({ sha: next, path: undefined }) : undefined;
-  const to_ = { older: open(older), newer: open(newer) };
-  useShortcuts({ j: () => to_.older?.(), k: () => to_.newer?.() });
+  const steps = { older: open(older), newer: open(newer) };
+  useShortcuts({ j: () => steps.older?.(), k: () => steps.newer?.() });
   return (
     <span className="flex gap-1">
       <IconButton
         size="xs"
         icon={ChevronUp}
         label="Newer commit (K)"
-        onClick={to_.newer}
-        disabled={!to_.newer}
+        onClick={steps.newer}
+        disabled={!steps.newer}
       />
       <IconButton
         size="xs"
         icon={ChevronDown}
         label="Older commit (J)"
-        onClick={to_.older}
-        disabled={!to_.older}
+        onClick={steps.older}
+        disabled={!steps.older}
       />
     </span>
   );
