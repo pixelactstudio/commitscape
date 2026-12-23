@@ -52,6 +52,12 @@ describe("the list of files", () => {
       "render is the largest folder, router changes the most",
     );
     expect(filesTitle({ ...FOLDERS_ANSWER, folders: [], files: 1 })).toBe("1 file");
+    expect(filesTitle({ ...FOLDERS_ANSWER, folders: [], files: 0 })).toBe("No files yet");
+    const only = FOLDERS_ANSWER.folders[0]!;
+    expect(filesTitle({ ...FOLDERS_ANSWER, folders: [only] })).toBe("render is the only folder");
+    expect(filesTitle({ ...FOLDERS_ANSWER, folders: [only], files: only.files })).toBe(
+      "Everything is in render",
+    );
   });
 
   test("opens a folder in place, its folders then its files, the Hotspots first", () => {
