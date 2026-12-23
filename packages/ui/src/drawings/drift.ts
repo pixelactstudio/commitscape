@@ -294,7 +294,37 @@ export function driftLayout(list: readonly DriftBranch[], options: DriftOptions)
       }
       if (!win || sum < win.total) win = { total: sum, placed: here };
     }
-    if (win) placed.push(...win.placed);
+    const taken = [...keep];
+    for (const p of win?.placed ?? []) {
+      const b = list[p.index]!;
+      const hidden = placed.some(
+        (q) => Math.hypot(q.along - p.along, q.cross - p.cross) < (q.r + p.r) * 0.8,
+      );
+      if (hidden) {
+        const lo = (down ? 16 : top) + p.r + (down ? 0 : rise(b));
+        const hi = across - (down ? 16 : bottom) - p.r - (down ? 0 : 19);
+        const since = b.state === "abandoned" ? alongOf(90) : alongOf(30);
+        const from = Math.min(p.along, b.state === "flight" ? x0 + p.r + 14 : since + p.r);
+        const until = b.state === "waiting" ? alongOf(90) : since;
+        const to = Math.max(p.along, b.state === "abandoned" ? out - p.r - 10 : until - p.r);
+        search: for (let da = 0; da <= to - from; da += 12) {
+          for (const along of [p.along - da, p.along + da]) {
+            if (along < from || along > to) continue;
+            for (let cross = lo; cross <= hi; cross += 5) {
+              const mine = boxesOf(p.index, along, cross, p.r);
+              const inside = mine.every((z) => z[0] >= 8 && z[2] <= W - 8 && z[3] <= H - 4);
+              if (inside && !mine.some((z) => taken.some((o) => overlap(z, o, 0) > 0))) {
+                p.along = along;
+                p.cross = cross;
+                break search;
+              }
+            }
+          }
+        }
+      }
+      taken.push(...boxesOf(p.index, p.along, p.cross, p.r));
+      placed.push(p);
+    }
   }
 
   const outlineOf = (ahead: number, cx: number, cy: number): Point[] => {
