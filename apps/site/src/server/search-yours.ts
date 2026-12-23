@@ -393,7 +393,7 @@ export async function searchYours(
     release: () => releaseRows(db, where),
     file: () => fileRows(db, where),
     commit: () => commitRows(db, where),
-    package: () => packageRows(read, where),
+    package: () => (one ? packageRows(read, where) : []),
   };
   const groups = (
     await Promise.all(

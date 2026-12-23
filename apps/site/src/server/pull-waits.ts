@@ -129,7 +129,8 @@ export async function pullWaits(
     stagesOf(deps, row.id, span),
     before ? stagesOf(deps, row.id, before) : Promise.resolve(null),
     deps.db.execute(sql`
-      select p.folders, p.created_at, greatest(f.first_at - p.created_at, 0) as wait
+      select p.folders, p.created_at,
+        case when f.first_at is not null then greatest(f.first_at - p.created_at, 0) end as wait
       from ${pullRequests} p left join ${firsts} f on f.number = p.number
       where p.repo_id = ${row.id} and ${inside(sql`p.created_at`, span)}`),
     deps.db.execute(sql`
