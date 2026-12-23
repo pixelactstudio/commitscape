@@ -224,7 +224,10 @@ export function Thousands(props: ThousandsProps) {
             )}
           </div>
           <div className="border-t border-line-default">
-            <LivesHead first="Most commits first" sheet={sheet} />
+            <LivesHead
+              first={window === "all" ? "Most commits first" : "Most commits in all first"}
+              sheet={sheet}
+            />
           </div>
           {listed === null ? (
             <Coming />

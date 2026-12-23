@@ -106,7 +106,9 @@ export function LivesRows({
               <span className="sr-only">{sheet.columns.window} </span>
               {r.inWindow > 0 ? (
                 <>
-                  <span className="type-body-14 text-primary">{grouped(r.inWindow)}</span>
+                  {sheet.columns.window !== "Share" && (
+                    <span className="type-body-14 text-primary">{grouped(r.inWindow)}</span>
+                  )}
                   {sheet.columns.all && (
                     <span className="w-11 text-right type-small-13 text-tertiary">
                       {percent(r.share)}

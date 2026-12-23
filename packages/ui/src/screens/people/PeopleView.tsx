@@ -226,7 +226,11 @@ export function PeopleView(props: PeopleViewProps) {
       since === null ? undefined : [weekOf(since, crowd.weeks_start, crowd.weeks), crowd.weeks],
     columns: {
       window: windowName(window) ?? "Share",
-      reviews: props.reviews !== null && props.reviews !== "failed" && props.reviews.read,
+      reviews:
+        props.reviews !== null &&
+        props.reviews !== "failed" &&
+        props.reviews.read &&
+        props.reviews.pairs.length > 0,
       all: true,
     },
   };

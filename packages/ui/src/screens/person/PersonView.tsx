@@ -98,7 +98,10 @@ function Head(p: PersonViewProps) {
 }
 
 function Facts({ parts, window, merged, reviews, login }: PersonViewProps) {
-  const listed = reviews !== null && reviews !== "failed" && reviews.read ? reviews : null;
+  const listed =
+    reviews !== null && reviews !== "failed" && reviews.read && reviews.pairs.length > 0
+      ? reviews
+      : null;
   const readers = [...(listed?.people ?? [])].sort((a, b) => b.reviewed - a.reviewed);
   const at = readers.findIndex((p) => p.login.toLowerCase() === login?.toLowerCase());
   const given = at < 0 ? 0 : readers[at]!.reviewed;
@@ -132,7 +135,7 @@ function Facts({ parts, window, merged, reviews, login }: PersonViewProps) {
             className="max-lg:order-4"
           />
         )}
-        {merged && merged !== "failed" && merged.mine.read && (
+        {merged && merged !== "failed" && merged.mine.read && merged.all > 0 && (
           <Fact
             name="Merged"
             value={`${grouped(merged.mine.total)} ${merged.mine.total === 1 ? "pull request" : "pull requests"}`}
@@ -170,6 +173,7 @@ function Reviewed({
   parts,
 }: PersonViewProps) {
   if (!login || reviews === null) return null;
+  if (reviews !== "failed" && reviews.read && reviews.pairs.length === 0) return null;
   const whose = you ? "your" : "their";
   const title = `Who reviews ${whose} work`;
   const theirLogin = login.toLowerCase();
@@ -192,7 +196,7 @@ function Reviewed({
     if (by.length === 0)
       return (
         <p className="type-body-14 text-secondary">
-          Nobody reviewed {whose} pull requests {inWindow(window)}.
+          Nobody has reviewed {whose} pull requests{window === "all" ? "" : ` ${inWindow(window)}`}.
         </p>
       );
     return (
@@ -218,7 +222,7 @@ function Reviewed({
           })}
         </ul>
         <p className="type-small-13 text-tertiary">
-          Reviews {inWindow(window)}.
+          {window === "all" ? "All reviews." : `Reviews ${inWindow(window)}.`}
           {back ? ` ${firstName(parts.person.name)} reviewed ${grouped(back)} of yours.` : ""}
         </p>
       </>
@@ -267,7 +271,9 @@ function MergedLast({ merged, anchor, login, links }: PersonViewProps) {
               ringInside,
             )}
           >
-            All {grouped(merged.mine.total)} pull requests
+            {merged.mine.total === 1
+              ? "Their pull requests"
+              : `All ${grouped(merged.mine.total)} pull requests`}
             <ChevronRight size={16} className="text-tertiary" aria-hidden />
           </Pressable>
         </>
@@ -306,7 +312,7 @@ function PartsLand({
   const cut = parts.parts.some((p) => p.land_total > p.land.length);
   const owns =
     parts.files > 0
-      ? `${subject.you ? "You are" : "They are"} the main owner of ${grouped(parts.files)} of ${grouped(parts.files_all)} files, ${fraction(parts.lines_all > 0 ? parts.lines / parts.lines_all : 0)} of the code. A column is a file: taller has more lines.`
+      ? `${subject.you ? "You are" : "They are"} the main owner of ${grouped(parts.files)} of ${grouped(parts.files_all)} files, ${fraction(parts.lines_all > 0 ? parts.lines / parts.lines_all : 0)} of the code.${files.length > 0 ? " A column is a file: taller has more lines." : ""}`
       : "A part is a folder in which one person is the main owner of most of the code.";
   const draw = (height: number, small: boolean) => (
     <FilesLand

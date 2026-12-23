@@ -39,7 +39,7 @@ export function ReviewsPane({
     return (
       <Waiting
         title="Who reviews whom"
-        note={`Nobody has reviewed anybody’s pull request ${inWindow(window)}.`}
+        note={`Nobody has reviewed anybody’s pull request${window === "all" ? "" : ` ${inWindow(window)}`}.`}
       />
     );
   const name = (login: string) => (login === OTHERS ? "Others" : nameOf(login));
