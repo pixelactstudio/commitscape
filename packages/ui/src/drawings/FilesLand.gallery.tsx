@@ -70,7 +70,7 @@ const gallery: Gallery = {
           files={EIGHTY_THOUSAND()}
           height={380}
           rise={18}
-          layout={{ turn: 2.2, gap: 4 }}
+          layout={{ turn: 2.2 }}
           names={(island, l) =>
             island < 6
               ? {

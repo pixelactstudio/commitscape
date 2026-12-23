@@ -272,8 +272,9 @@ const mean = (values: readonly number[]): number =>
  * file keeps its place. Pure and safe in a worker.
  */
 export function layoutLand(files: readonly LandFile[], options: LandOptions = {}): Land {
-  const { aspect = 1.45, gap = 2.6, turn = 4.95 } = options;
+  const { aspect = 1.45, turn = 4.95 } = options;
   const per = filesPerColumn(files.length);
+  const gap = options.gap ?? (per > 1 ? 4.5 : 2.6);
   const scale = options.tallest
     ? Math.max(1, options.tallest)
     : Math.min(

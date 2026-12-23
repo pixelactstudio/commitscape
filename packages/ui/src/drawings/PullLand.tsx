@@ -36,7 +36,7 @@ export function PullLand(props: PullLandProps) {
       width={props.width}
       height={height}
       label={label}
-      layout={{ turn: 3.14, gap: 2 }}
+      layout={{ turn: 3.14, gap: 3 }}
       top={48}
       bottom={28}
       rise={Math.min(40, height * 0.1)}
