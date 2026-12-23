@@ -16,6 +16,7 @@ test("a release opens from the list, and another tag family can be chosen", asyn
     "https://github.com/acme/engines/releases.atom",
   );
 
+  await page.waitForLoadState("networkidle");
   await page.keyboard.press("j");
   await expect(page.getByRole("link", { name: "v1.1.0" }).first()).toBeFocused();
   await page.keyboard.press("Enter");
