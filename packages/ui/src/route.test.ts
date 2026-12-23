@@ -34,7 +34,7 @@ test("the screens come from their one list, in the sidebar's order", () => {
   expect(GROUPS.flatMap((g) => g.screens)).toEqual(
     SCREENS.filter((s) => s !== "issues" && s !== "digest"),
   );
-  expect(GIT_SCREENS).toEqual(["pulls", "issues", "branches", "digest", "code"]);
+  expect(GIT_SCREENS).toEqual(["pulls", "branches", "issues", "digest", "code"]);
   expect(screensOf(false)).toEqual([
     "overview",
     "universe",

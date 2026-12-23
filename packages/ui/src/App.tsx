@@ -215,7 +215,7 @@ function Shell({
   const overview = useQuery(
     dataQuery<Overview>(source, "/api/overview", { window: "all", top: OVERVIEW_TOP }),
   );
-  const history = historyOf(overview.data?.data);
+  const history = historyOf(overview.data?.data ?? undefined);
   const wide = route.screen === "universe" || route.screen === "code";
   const windowControl = windowed ? (
     <WindowControl
