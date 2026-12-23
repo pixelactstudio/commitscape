@@ -3,7 +3,9 @@ import {
   ASKED_FIELDS,
   askedOf,
   CHECK_CONTEXTS,
+  CHECK_TIMES,
   checkCountsOf,
+  checkSecondsOf,
   decisionOf,
   foldersOf,
   foldReview,
@@ -16,6 +18,7 @@ import {
   schema,
   type AskedOf,
   type CheckContexts,
+  type CheckTimes,
   type Db,
   type GitHubApp,
   type ReviewerRow,
@@ -249,13 +252,15 @@ type OpenPull = AskedOf & {
   reviewDecision: string | null;
   head?: {
     nodes: {
-      commit: { statusCheckRollup?: { state: string; contexts?: CheckContexts } | null };
+      commit: {
+        statusCheckRollup?: { state: string; contexts?: CheckContexts; times?: CheckTimes } | null;
+      };
     }[];
   } | null;
 };
 type OpenPulls = { repository: Record<string, OpenPull | null> | null };
 
-/** Reads what changes on an open pull request without marking it updated: its review decision, who is asked to review it and when, and how many of its checks passed and failed; a few at a time, and one not read stays as it was. */
+/** Reads what changes on an open pull request without marking it updated: its review decision, who is asked to review it and when, how many of its checks passed and failed, and how long they took; a few at a time, and one not read stays as it was. */
 export async function keepOpen(
   db: Db,
   gh: GitHubApi,
@@ -271,15 +276,25 @@ export async function keepOpen(
     .orderBy(desc(pullRequests.updatedAt))
     .limit(OPEN_READ);
   let kept = 0;
+  let times = CHECK_TIMES;
   for (let i = 0; i < open.length && Date.now() < deadline; i += OPEN_AT_ONCE) {
     const part = open.slice(i, i + OPEN_AT_ONCE).map((p) => p.number);
-    const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${part.map((n) => `p${n}: pullRequest(number: ${n}) { ...open }`).join(" ")} } }
-fragment open on PullRequest { number reviewDecision ${ASKED_FIELDS} head: commits(last: 1) { nodes { commit { statusCheckRollup { state ${CHECK_CONTEXTS} } } } } }`;
-    const data = await graphql<OpenPulls>(gh, query, { owner, name }).catch(() => null);
+    const query =
+      () => `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${part.map((n) => `p${n}: pullRequest(number: ${n}) { ...open }`).join(" ")} } }
+fragment open on PullRequest { number reviewDecision ${ASKED_FIELDS} head: commits(last: 1) { nodes { commit { statusCheckRollup { state ${CHECK_CONTEXTS} ${times} } } } } }`;
+    const ask = () => graphql<OpenPulls>(gh, query(), { owner, name });
+    const data = await ask()
+      .catch((e: unknown) => {
+        if (!(e instanceof GitHubError && TIMED_OUT.has(e.status)) || times === "") return null;
+        times = "";
+        return ask();
+      })
+      .catch(() => null);
     const found = Object.values(data?.repository ?? {}).flatMap((p) => (p ? [p] : []));
     for (const p of found) {
       const rollup = p.head?.nodes[0]?.commit.statusCheckRollup;
       const counts = checkCountsOf(rollup?.contexts);
+      const ran = checkSecondsOf(rollup?.times, counts);
       await db
         .update(pullRequests)
         .set({
@@ -293,6 +308,7 @@ fragment open on PullRequest { number reviewDecision ${ASKED_FIELDS} head: commi
                 checksTotal: counts?.total ?? null,
               }
             : {}),
+          ...(ran === null ? {} : { checksSeconds: ran }),
         })
         .where(and(eq(pullRequests.repoId, repoId), eq(pullRequests.number, p.number)));
     }

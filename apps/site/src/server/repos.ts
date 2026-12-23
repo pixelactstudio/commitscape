@@ -334,7 +334,12 @@ export function lookupOf(
     facts: visible && row.facts ? (JSON.parse(row.facts) as Lookup["facts"]) : null,
     report:
       visible && row.reportKey
-        ? { at: row.reportAt ?? 0, bytes: row.reportBytes ?? 0, lines: row.reportLines ?? true }
+        ? {
+            at: row.reportAt ?? 0,
+            bytes: row.reportBytes ?? 0,
+            lines: row.reportLines ?? true,
+            commits: row.reportStats?.commits ?? null,
+          }
         : null,
     build:
       visible && build

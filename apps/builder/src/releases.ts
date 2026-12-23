@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { RELEASE_BODY_MAX } from "@commitscape/data";
 import { now, schema, type Db } from "@commitscape/server";
 import { graphql, type GitHubApi } from "./github";
 
@@ -15,6 +16,7 @@ type ReleaseNode = {
   isDraft: boolean;
   publishedAt: string | null;
   url: string;
+  description?: string | null;
 };
 type Page = {
   repository: {
@@ -29,7 +31,7 @@ const QUERY = `query($owner: String!, $name: String!, $after: String, $first: In
   repository(owner: $owner, name: $name) {
     releases(first: $first, after: $after, orderBy: { field: CREATED_AT, direction: DESC }) {
       pageInfo { hasNextPage endCursor }
-      nodes { tagName name isPrerelease isDraft publishedAt url }
+      nodes { tagName name isPrerelease isDraft publishedAt url description }
     }
   }
 }`;
@@ -47,6 +49,7 @@ export function releaseRow(
     prerelease: n.isPrerelease,
     publishedAt: n.publishedAt ? Math.floor(Date.parse(n.publishedAt) / 1000) : null,
     url: n.url,
+    body: n.description?.trim().slice(0, RELEASE_BODY_MAX) || null,
   };
 }
 

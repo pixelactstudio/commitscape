@@ -342,6 +342,7 @@ export const pullRequests = pgTable(
     checksPassed: integer("checks_passed"),
     checksFailed: integer("checks_failed"),
     checksTotal: integer("checks_total"),
+    checksSeconds: integer("checks_seconds"),
     asked: jsonb("asked").$type<PullAsked[]>(),
     folders: text("folders").array(),
     firstCommitAt: seconds("first_commit_at"),
@@ -424,6 +425,7 @@ export const githubReleases = pgTable(
     prerelease: boolean("prerelease").notNull(),
     publishedAt: seconds("published_at"),
     url: text("url").notNull(),
+    body: text("body"),
   },
   (t) => [primaryKey({ columns: [t.repoId, t.tag] })],
 );
@@ -747,6 +749,7 @@ export const repoBranches = pgTable(
     baseAt: seconds("base_at").notNull(),
     merged: boolean("merged").notNull(),
     squashed: boolean("squashed").notNull().default(false),
+    rebased: boolean("rebased").notNull().default(false),
     parent: text("parent"),
     shared: integer("shared").notNull(),
     bot: boolean("bot").notNull().default(false),

@@ -49,6 +49,20 @@ test("the journey marks the step it is at", () => {
   expect(journey.title).toBe("It waits for a first review, and is later than usual");
 });
 
+test("the checks say how long they took beside how long they usually take", () => {
+  const checks = (seconds: number | null, state = HEADER_2852.checks) =>
+    journeyOf({
+      h: { ...HEADER_2852, checks: state },
+      waits: { ...ATLAS_WAITS, checks: seconds },
+      live: LIVE_2852,
+      now: PULLS_NOW,
+    }).steps[1]?.when;
+  expect(checks(480)).toBe("6 minutes, usually 8");
+  expect(checks(2 * 3600)).toBe("6 minutes, usually 2 hours");
+  expect(checks(null)).toBe("6 minutes");
+  expect(checks(480, "pending")).toBe("Usually 8 minutes");
+});
+
 test("how long it takes says the first review and the slowest size", () => {
   expect(cycleLead(ATLAS_WAITS, "1y").title).toBe("The first review comes in 3h 40m, it was 9h");
   expect(sizeFinding(ATLAS_WAITS).title).toBe("A pull request over 1,000 lines takes four days");

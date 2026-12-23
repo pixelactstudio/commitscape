@@ -3,6 +3,7 @@ import type { LatelyEvent, MyRepository, NeedItem, PersonDays } from "@commitsca
 import {
   age,
   feedHref,
+  feedText,
   needWords,
   waitTitle,
   weekWords,
@@ -47,15 +48,39 @@ test("what waits says why it is yours and names nobody it does not know", () => 
   expect(waitTitle(6)).toBe("Six things wait for you");
 });
 
-test("a release opens by its tag, whatever GitHub calls it", () => {
+test("a fix says how large the upgrade is when the version in use is known", () => {
+  const vulnerable = {
+    kind: "vulnerable",
+    repo: "a/b",
+    name: "pad",
+    version: "1.2.0",
+    severity: "high",
+    fixed: "1.4.1",
+    advisories: 1,
+  } as unknown as NeedItem;
+  expect(needWords(vulnerable).reason).toBe("High severity. 1.4.1 fixes it, a minor upgrade.");
+  expect(needWords({ ...vulnerable, version: "^1.2.0" } as NeedItem).reason).toBe(
+    "High severity. 1.4.1 fixes it.",
+  );
+});
+
+test("a release says how many commits it holds and opens by its tag, whatever its name", () => {
   const release = {
     kind: "release",
-    repo: "a/b",
-    title: "The spring release",
-    url: "https://github.com/a/b/releases/tag/v2.0%2B1",
+    repo: "northwind/atlas",
+    title: "Typed links",
+    tag: "v3.1.0",
+    count: 316,
+    yourCommits: 13,
   } as unknown as LatelyEvent;
-  expect(feedHref(release)).toBe("/gh/a/b?screen=releases&tag=v2.0%2B1");
-  expect(feedHref({ ...release, url: null })).toBe("/gh/a/b?screen=releases");
+  expect(feedText(release)).toBe(
+    "atlas Typed links was released with 316 commits, 13 of them yours",
+  );
+  expect(feedText({ ...release, count: 1, yourCommits: 1 })).toBe(
+    "atlas Typed links was released with 1 commit, all yours",
+  );
+  expect(feedText({ ...release, count: null })).toBe("atlas Typed links was released");
+  expect(feedHref(release)).toBe("/gh/northwind/atlas?screen=releases&tag=v3.1.0");
 });
 
 test("a week in a repository", () => {

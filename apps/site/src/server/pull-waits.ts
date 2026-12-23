@@ -20,6 +20,7 @@ const { pullRequests, pullReviews } = schema;
 
 export const WAITS_KEPT = 1000;
 const FOLDER_PULLS = 3;
+const CHECKED_PULLS = 3;
 const FOLDERS_WANTED = 6;
 const FOLDERS_DEEP = 4;
 const LATE_SHOWN = 4;
@@ -112,7 +113,7 @@ export function yearBefore(span: PullSpan): PullSpan | null {
   return { since: span.since - back, until: span.until - back };
 }
 
-/** Every single wait of a repository's merged pull requests, step by step, beside the median and the year before; how long merging took by size, the first review by folder and by month opened, and the open ones past the usual wait without a review. */
+/** Every single wait of a repository's merged pull requests, step by step, beside the median and the year before; how long merging took by size, the usual length of the checks of those opened in the Window that a Build read while they were open, the first review by folder and by month opened, and the open ones past the usual wait without a review. */
 export async function pullWaits(
   deps: Deps,
   viewer: Viewer,
@@ -129,7 +130,7 @@ export async function pullWaits(
     stagesOf(deps, row.id, span),
     before ? stagesOf(deps, row.id, before) : Promise.resolve(null),
     deps.db.execute(sql`
-      select p.folders, p.created_at,
+      select p.folders, p.created_at, p.checks_seconds as checks,
         case when f.first_at is not null then greatest(f.first_at - p.created_at, 0) end as wait
       from ${pullRequests} p left join ${firsts} f on f.number = p.number
       where p.repo_id = ${row.id} and ${inside(sql`p.created_at`, span)}`),
@@ -142,8 +143,12 @@ export async function pullWaits(
   const opened = rowsOf<{
     folders: string[] | null;
     created_at: number | string;
+    checks: number | null;
     wait: number | string | null;
   }>(firstRows);
+  const checked = opened
+    .flatMap((r) => (r.checks === null ? [] : [r.checks]))
+    .sort((a, b) => a - b);
   const reviewed = opened.flatMap((r) =>
     r.wait === null ? [] : [{ folders: r.folders, wait: Number(r.wait) }],
   );
@@ -199,6 +204,7 @@ export async function pullWaits(
         .sort((a, b) => a - b);
       return { size: s.id, merged: of.length, median: middle(of) };
     }),
+    checks: checked.length < CHECKED_PULLS ? null : middle(checked),
     folders: byFolder(reviewed),
     months: [...months.entries()]
       .sort((a, b) => a[0] - b[0])

@@ -99,6 +99,8 @@ const event = (
   url: "https://github.com/northwind/atlas",
   count: null,
   yours: false,
+  tag: null,
+  yourCommits: null,
 });
 
 const lately: LatelyFeed = {
@@ -110,7 +112,7 @@ const lately: LatelyFeed = {
   events: [
     event("merged", PEOPLE.jordan, "Cache the route manifest", 720),
     event("opened", PEOPLE.priya, "Server actions for nested forms", 3600),
-    event("release", null, "v3.4.0", DAY),
+    { ...event("release", null, "v3.4.0", DAY), tag: "v3.4.0", count: 316, yourCommits: 13 },
     event("changes", PEOPLE.kenji, "Smaller route tree", DAY + 7200),
   ],
   more: 0,

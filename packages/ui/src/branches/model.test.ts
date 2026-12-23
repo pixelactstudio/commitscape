@@ -68,6 +68,7 @@ describe("branchesOf", () => {
         branch("old", 200),
         branch("fresh", 1),
         branch("done", 4, { merged: true, squashed: true }),
+        branch("moved", 5, { merged: true, rebased: true }),
         branch("robot", 1, { bot: true }),
       ]),
       "ANA",
@@ -76,7 +77,10 @@ describe("branchesOf", () => {
       ["fresh", "flight", true, 2],
       ["old", "abandoned", true, 1],
     ]);
-    expect(got.merged.map((b) => [b.name, b.how])).toEqual([["done", "Squashed"]]);
+    expect(got.merged.map((b) => [b.name, b.how])).toEqual([
+      ["done", "Squashed"],
+      ["moved", "Rebased"],
+    ]);
     expect(got.bots).toBe(1);
   });
 });
