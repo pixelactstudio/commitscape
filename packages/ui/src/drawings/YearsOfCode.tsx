@@ -116,7 +116,8 @@ export function YearsOfCode({
 
   const labels = layout.shown[0] ? yearLabels(layout.shown[0], merged.labels, height) : [];
 
-  if (!layout.columns.length) return <Words title="No folder holds a line to date" height={height} />;
+  if (!layout.columns.length)
+    return <Words title="No folder holds a line to date" height={height} />;
   return (
     <Surface
       box={box}
