@@ -77,6 +77,19 @@ await field.scrollIntoViewIfNeeded();
 await page.screenshot({ path: join(out, "wrong-1440-dark.png") });
 await page.close();
 
+for (const [width, theme] of [
+  [1440, "light"],
+  [390, "dark"],
+] as const) {
+  const sheet = await open(width, 900, theme);
+  for (const question of await sheet.locator("[data-question]:visible").all()) {
+    const id = await question.getAttribute("data-question");
+    await question.click();
+    await sheet.locator(".pages").screenshot({ path: join(out, `page-${id}-${width}-${theme}.png`) });
+  }
+  await sheet.close();
+}
+
 const preview = await open(1200, 630, "light");
 await preview.screenshot({ path: join(out, "og.png") });
 await preview.close();
