@@ -27,18 +27,22 @@ export function RepositoryPicker({
   const { user } = useRouteContext({ from: "__root__" });
   const lookup = useLookupSource(user?.login ?? null);
   const [query, setQuery] = useState("");
-  const [items, setItems] = useState<Item[] | null>(null);
+  const [found, setFound] = useState<{ query: string; items: Item[] } | null>(null);
   useEffect(() => {
     if (!open) return;
     let live = true;
-    setItems(null);
-    void Promise.resolve(query.trim() ? lookup.search(query) : lookup.bootstrap()).then((list) => {
-      if (live) setItems(list as Item[]);
-    });
+    const answer = (items: Item[]) => {
+      if (live) setFound({ query, items });
+    };
+    void Promise.resolve(query.trim() ? lookup.search(query) : lookup.bootstrap()).then(
+      (list) => answer(list as Item[]),
+      () => answer([]),
+    );
     return () => {
       live = false;
     };
   }, [open, query, lookup]);
+  const items = found?.query === query ? found.items : null;
   const used = new Set(taken.map((n) => n.toLowerCase()));
   const repositories = (items ?? []).filter(
     (i) => i.auxiliaryData?.icon === "repo" && !used.has(i.label.toLowerCase()),

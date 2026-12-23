@@ -179,7 +179,7 @@ export {
   CompareView,
   type CompareViewProps,
 } from "./compare/CompareView";
-export { sideOfReport, sidesOf, type Side } from "./compare/model";
+export { sideOfReport, sidesOf } from "./compare/model";
 export { ReportHrefContext, type ReportHref, type UseReportHref } from "./deps/links";
 export { OrgLoading, OrgView, type OrgViewProps } from "./org/OrgView";
 export { orgOfBundle, orgOfProjects, type OrgData, type OrgProject } from "./org/model";
