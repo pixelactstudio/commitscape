@@ -70,7 +70,11 @@ function Privacy() {
             </Item>
             <Item label="Who can read it">
               Anyone signed in with GitHub. Without signing in, only its Cards open, and a copy of
-              it somebody shared (<a href="#links" className="font-medium text-ink">Shared links</a>).
+              it somebody shared (
+              <a href="#links" className="font-medium text-ink">
+                Shared links
+              </a>
+              ).
             </Item>
           </Part>
 
@@ -127,7 +131,9 @@ function Privacy() {
               name. A Proof of Work says how much private work there was only when its person chose
               so.
             </Item>
-            <Item label="Where">The copy in Cloudflare R2, who made it and when in our database.</Item>
+            <Item label="Where">
+              The copy in Cloudflare R2, who made it and when in our database.
+            </Item>
             <Item label="How long">
               Until the person who made it deletes it in <Inline to="/me">Settings</Inline>, or
               deletes their data. When a repository turns private or is deleted, copies about it
@@ -260,8 +266,8 @@ function Privacy() {
 
           <Part id="everyone" title="Everyone">
             <Item>
-              To stop abuse, the Site counts how many lookups, Builds and shared links each
-              address or person starts in an hour (an IPv6 address counts with its neighbours in the same
+              To stop abuse, the Site counts how many lookups, Builds and shared links each address
+              or person starts in an hour (an IPv6 address counts with its neighbours in the same
               /64). It keeps a hash of the address, never the address, and deletes the count when
               the hour ends.
             </Item>

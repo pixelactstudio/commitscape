@@ -486,9 +486,9 @@ describe("reading a Copy", () => {
     expect((await get(w, id, `0/git?name=story&ask=${"x".repeat(5000)}`)()).status).toBe(400);
     expect((await get(w, id, "0/git?name=story&ask={")()).status).toBe(400);
     expect((await get(w, id, "0/git?name=story&ask=%7B%7D")()).status).toBe(400);
-    expect((await get(w, id, "0/git?name=log&ask=%7B%22path%22%3A%22%22%2C%22page%22%3A-1%7D")()).status).toBe(
-      400,
-    );
+    expect(
+      (await get(w, id, "0/git?name=log&ask=%7B%22path%22%3A%22%22%2C%22page%22%3A-1%7D")()).status,
+    ).toBe(400);
     expect((await get(w, id, "0/git?name=commit&ask=%22zz%22")()).status).toBe(400);
     expect(w.asked.filter((p) => p.includes("fuel"))).toEqual([]);
   });
@@ -499,7 +499,16 @@ describe("reading a Copy", () => {
     await deleteCopy(w.deps, "u-ann", deleted.id);
     const ended = await makeCopy(w.deps, as("bob"), ROCKET);
     await privatized(w);
-    for (const id of [deleted.id, ended.id, randomId(), "", "x", "%", "' or 1=1 --", "a".repeat(5000)])
+    for (const id of [
+      deleted.id,
+      ended.id,
+      randomId(),
+      "",
+      "x",
+      "%",
+      "' or 1=1 --",
+      "a".repeat(5000),
+    ])
       expect(await failure(readCopy(w.deps, id)), id.slice(0, 30)).toEqual(GONE);
     const words = await Promise.all(
       [deleted.id, ended.id, randomId()].map(async (id) => {
