@@ -106,33 +106,22 @@ export function siteGit(
   };
 }
 
-const pathOf = (code: string) => (code === "/" ? "" : code);
-
-/** What the Code window needs first for a path, made ready: its story (awaited on the server, so the window is drawn with its header), then on the client the file's text. */
+/** What one file's page needs first for a path, made ready: its story (awaited on the server, so the page is drawn with its header), then on the client the file's text. */
 export async function warmCode(
   queryClient: QueryClient,
   owner: string,
   repo: string,
   status: GitStatus,
-  code: string,
+  path: string,
 ): Promise<void> {
   const id = gitId(owner, repo, status.builtAt);
-  const path = pathOf(code);
   const story = queryClient.ensureQueryData({
     queryKey: gitKeyOf(id, "story", path),
     queryFn: () => getCodeStory({ data: { owner, repo, path } }),
     staleTime: Infinity,
   });
-  const folder =
-    path === "" || path.endsWith("/")
-      ? queryClient.ensureQueryData({
-          queryKey: gitKeyOf(id, "last", path),
-          queryFn: () => getFolderLast({ data: { owner, repo, path } }),
-          staleTime: Infinity,
-        })
-      : null;
   if (typeof window === "undefined") {
-    await Promise.all([story.catch(() => null), folder?.catch(() => null)]);
+    await story.catch(() => null);
     return;
   }
   void prefetchTree(queryClient, owner, repo, status).catch(() => null);
