@@ -30,6 +30,7 @@ import type { Route } from "../../route";
 import {
   asTable,
   behindLine,
+  behindTitle,
   CROWDED,
   filterDeps,
   filtered,
@@ -41,6 +42,7 @@ import {
   needOf,
   ranked,
   reasonLine,
+  shortWhy,
   registryName,
   registryPage,
   tally,
@@ -79,7 +81,7 @@ export function DepsView(props: DepsViewProps) {
     [deps],
   );
   const terraces = useMemo(() => terracePackages(deps.packages), [deps]);
-  const { title, note } = lead(deps, anchor);
+  const { title, note, brief } = lead(deps, anchor);
   return (
     <div className="flex min-w-0 flex-col">
       <section
@@ -90,7 +92,14 @@ export function DepsView(props: DepsViewProps) {
           <h2 id="deps-lead" className="type-title-28 text-balance text-primary">
             {title}
           </h2>
-          <p className="type-body-14 text-secondary">{note}</p>
+          {brief ? (
+            <>
+              <p className="type-body-14 text-secondary max-sm:hidden">{note}</p>
+              <p className="type-body-14 text-secondary sm:hidden">{brief}</p>
+            </>
+          ) : (
+            <p className="type-body-14 text-secondary">{note}</p>
+          )}
         </div>
         {crowded && <Key counts={counts} />}
       </section>
@@ -116,7 +125,8 @@ export function DepsView(props: DepsViewProps) {
                   id="deps-behind"
                   className="type-heading-16 text-balance text-primary max-sm:type-heading-20"
                 >
-                  {terraceTitle(counts)}
+                  <span className="max-sm:hidden">{terraceTitle(counts)}</span>
+                  <span className="sm:hidden">{behindTitle(counts)}</span>
                 </h3>
                 <p className="type-small-13 text-secondary">
                   A block is a package, a step down is one kind of version further behind.
@@ -276,7 +286,7 @@ function NeedPhoneRow({
         </span>
       }
       reason={<span className={act ? "text-act" : "text-primary"}>{reasonLine(dep)}</span>}
-      where={`${whyLine(dep)} In ${runsIn(dep).toLowerCase()}.`}
+      where={`${shortWhy(dep)} In ${runsIn(dep).toLowerCase()}.`}
       level={act ? "act" : needOf(dep) === "watch" ? "watch" : "normal"}
       icon={needOf(dep) === "watch" ? Package : markOf(dep)}
       href={packageHref(dep, reportHref)}
@@ -346,11 +356,6 @@ function List({
     : filtered(filter)
       ? `${grouped(rows.length)} of ${grouped(counts.total)} packages`
       : `All ${grouped(counts.total)} packages`;
-  const { history } = deps;
-  const bumps =
-    history.read && history.bumps_year > 0 && history.bot_bumps_year !== null
-      ? `${grouped(history.bumps_year)} ${history.bumps_year === 1 ? "update" : "updates"} in the last year, ${grouped(history.bot_bumps_year)} by bots.`
-      : null;
   const clear = () =>
     onFilter({
       prio: undefined,
@@ -383,12 +388,9 @@ function List({
             !all && !filtered(filter) && "max-sm:hidden",
           )}
         >
-          <div className="flex min-w-40 flex-1 flex-col">
-            <h3 id="deps-all" className="type-heading-16 text-primary">
-              {title}
-            </h3>
-            {bumps && <p className="type-small-13 text-secondary">{bumps}</p>}
-          </div>
+          <h3 id="deps-all" className="min-w-40 flex-1 type-heading-16 text-primary">
+            {title}
+          </h3>
           <SearchField
             label="Find a package"
             value={filter.find ?? ""}
@@ -482,7 +484,7 @@ function List({
           </ul>
           {!all && !filtered(filter) && counts.watch > 0 && (
             <Watch
-              watching={ranked(deps.packages.filter((d) => needOf(d) === "watch")).slice(0, 3)}
+              watching={ranked(deps.packages.filter((d) => needOf(d) === "watch")).slice(0, WATCH_ON_PHONE)}
               reportHref={reportHref}
             />
           )}
@@ -529,8 +531,10 @@ function List({
   );
 }
 
+const WATCH_ON_PHONE = 2;
+
 const firstOnPhone = (counts: Tally) =>
-  Math.min(5, counts.act + counts.plan) + Math.min(3, counts.watch);
+  Math.min(5, counts.act + counts.plan) + Math.min(WATCH_ON_PHONE, counts.watch);
 
 function Watch({
   watching,
@@ -553,7 +557,7 @@ function Watch({
                 </span>
               }
               reason={<span className="text-primary">{reasonLine(d)}</span>}
-              where={`For ${runsIn(d).toLowerCase()}.`}
+              where={d.dev ? "For development only." : "In production."}
               level="watch"
               icon={Package}
               href={packageHref(d, reportHref)}

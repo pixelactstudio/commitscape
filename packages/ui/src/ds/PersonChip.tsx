@@ -5,6 +5,7 @@ import { Pressable, type PressableProps } from "./Pressable";
 export type PersonChipProps = Omit<PressableProps, "name"> & {
   name: string;
   login?: string | null;
+  short?: string;
   face?: boolean;
   current?: boolean;
   "data-preview"?: string;
@@ -14,6 +15,7 @@ export type PersonChipProps = Omit<PressableProps, "name"> & {
 export function PersonChip({
   name,
   login,
+  short,
   face = true,
   current = false,
   className,
@@ -34,14 +36,28 @@ export function PersonChip({
         className,
       )}
     >
-      {face && <Avatar login={login} name={name} size={20} />}
+      {face && (
+        <Avatar
+          login={login}
+          name={name}
+          size={20}
+          className={short ? "max-sm:size-7.5!" : undefined}
+        />
+      )}
       <span
         className={cx(
           "max-w-40 truncate text-primary",
           current ? "type-body-14-medium" : "type-body-14",
         )}
       >
-        {name}
+        {short ? (
+          <>
+            <span className="max-sm:hidden">{name}</span>
+            <span className="sm:hidden">{short}</span>
+          </>
+        ) : (
+          name
+        )}
       </span>
     </Pressable>
   );

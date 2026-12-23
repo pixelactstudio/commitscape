@@ -29,6 +29,7 @@ import { Hotspots, PartedBar, TakenAway, type HotFile } from "../../drawings";
 import { short } from "../../drawings/format";
 import { grouped, many, share } from "../../format";
 import type { Route } from "../../route";
+import { useMedia } from "../../terrain/hooks";
 import * as to from "../../to";
 import { inWords, capital, firstName } from "../say";
 import {
@@ -116,6 +117,7 @@ function Lead({
     [chosen],
   );
   const failed = falls.error ?? land.error;
+  const phone = useMedia("(max-width: 639px)");
   const title = data
     ? headline(data, chosen, you)
     : falls.missing
@@ -131,7 +133,7 @@ function Lead({
     >
       <div className="flex flex-col gap-4 max-sm:px-4">
         <div className="flex flex-col gap-1">
-          <h2 id="risk-lead" className="type-title-28 text-balance text-primary">
+          <h2 id="risk-lead" className="type-title-28 text-primary">
             {title}
           </h2>
           <p className="type-body-14 text-secondary">
@@ -169,6 +171,7 @@ function Lead({
                 <PersonChip
                   key={p.person.id}
                   name={mine ? "You" : p.person.name}
+                  short={mine ? "You" : firstName(p.person.name)}
                   login={p.person.login ?? logins.get(p.person.id) ?? null}
                   current={chosen?.person.id === p.person.id}
                   onClick={() => onChoose(p.person.id)}
@@ -226,11 +229,11 @@ function Lead({
           label={title}
           files={drawn.files}
           standing={(i) => drawn.standing[i]!}
-          height={500}
+          height={phone ? 480 : 500}
           top={36}
           bottom={24}
           layout={{ turn: 0.6 }}
-          named={Math.max(100, Math.round((data?.lines ?? 0) / 60))}
+          named={phone ? Infinity : Math.max(100, Math.round((data?.lines ?? 0) / 60))}
           note={(column) => {
             const lost =
               column.length === 1 ? lostNext.get(drawn.files[column[0]!]!.id) : undefined;
@@ -565,7 +568,7 @@ function Pairs({
       )}
     >
       <PaneHeader id="risk-pairs" title={title} note={note}>
-        {(file || (!tab && (pairCount > PAIRS_SHOWN || sameCount > 0 || groups.length > 0))) && (
+        {(file || (!tab && (pairCount > PAIRS_SHOWN || sameCount + groups.length + files.length > 0))) && (
           <More
             href={href(file ? { file: undefined, tab: "pairs" } : { tab: "pairs" })}
             words="All pairs"

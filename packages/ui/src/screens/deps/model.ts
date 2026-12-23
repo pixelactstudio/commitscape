@@ -182,6 +182,15 @@ export function whyLine(d: Dependency): string {
   return `${used}.`;
 }
 
+export function shortWhy(d: Dependency): string {
+  if (d.vulns.length) {
+    const fixed = fixedIn(d);
+    return fixed ? `${fixed} fixes it.` : "No fixed version is out yet.";
+  }
+  if (d.deprecated) return d.git?.added_by ? `${d.git.added_by} added it.` : whyLine(d);
+  return `${usedVersion(d)} is in use.`;
+}
+
 export function behindLine(d: Dependency): string {
   const level = levelOf(d);
   if (d.reasons.includes("abandoned") && level === "latest") return "No release in a year";
@@ -246,7 +255,10 @@ export function tally(packages: readonly Dependency[]): Tally {
 const packagesWord = (n: number) => `${grouped(n)} ${n === 1 ? "package" : "packages"}`;
 
 /** The finding the page opens with and the line under it. */
-export function lead(deps: Dependencies, anchor: number): { title: string; note: string } {
+export function lead(
+  deps: Dependencies,
+  anchor: number,
+): { title: string; note: string; brief?: string } {
   const t = tally(deps.packages);
   const files = joined([...new Set(deps.manifests.map((m) => m.slice(m.lastIndexOf("/") + 1)))]);
   if (!registriesRead(deps.packages))
@@ -257,11 +269,17 @@ export function lead(deps: Dependencies, anchor: number): { title: string; note:
           : `${packagesWord(t.total)}, not set against their registries`,
       note: `From ${files}. The registries were not asked, so nothing is known about newer versions.`,
     };
-  const registries = joined([...new Set(deps.packages.map((d) => registryName(d.ecosystem)))]);
+  const counted = new Map<string, number>();
+  for (const d of deps.packages) {
+    const name = registryName(d.ecosystem);
+    counted.set(name, (counted.get(name) ?? 0) + 1);
+  }
+  const registries = joined([...counted].sort((a, b) => b[1] - a[1]).map(([name]) => name));
   const when =
     deps.read_at >= anchor - 60 ? "when this Report was made" : ago(anchor, deps.read_at);
   const unchecked = deps.osv === "read" ? "" : " Known vulnerabilities were not checked.";
   const from = `From ${files}, set against ${registries} ${when}.${unchecked}`;
+  const brief = `Set against ${registries} ${when}.${unchecked}`;
   if (t.total > CROWDED)
     return {
       title: t.act
@@ -276,7 +294,7 @@ export function lead(deps: Dependencies, anchor: number): { title: string; note:
           title: "Your one package is on its latest version",
           note: `${from} A step down is one kind of version further behind.`,
         }
-      : { title: `All ${grouped(t.total)} packages are on their latest version`, note: from };
+      : { title: `All ${grouped(t.total)} packages are on their latest version`, note: from, brief };
   if (need === 0)
     return {
       title:
@@ -284,11 +302,19 @@ export function lead(deps: Dependencies, anchor: number): { title: string; note:
           ? "Your one package does not need you"
           : `None of your ${grouped(t.total)} packages needs you`,
       note: from,
+      brief,
     };
   return {
     title: `${grouped(need)} of ${packagesWord(t.total)} ${need === 1 ? "needs" : "need"} you`,
     note: from,
+    brief,
   };
+}
+
+export function behindTitle(t: Tally): string {
+  return t.major === 0
+    ? "None is a major version behind"
+    : `${grouped(t.major)} ${t.major === 1 ? "is" : "are"} a major version or more behind`;
 }
 
 export function terraceTitle(t: Tally): string {
@@ -296,10 +322,7 @@ export function terraceTitle(t: Tally): string {
     t.latest === 0
       ? "None is on its latest version"
       : `${grouped(t.latest)} ${t.latest === 1 ? "is on its" : "are on their"} latest version`;
-  const major =
-    t.major === 0
-      ? "none is a major version behind"
-      : `${grouped(t.major)} ${t.major === 1 ? "is" : "are"} a major version or more behind`;
+  const major = t.major === 0 ? "none is a major version behind" : behindTitle(t);
   return `${latest}, ${major}`;
 }
 
