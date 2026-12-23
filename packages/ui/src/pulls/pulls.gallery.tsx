@@ -171,7 +171,7 @@ const merged = framed(
     <ListView
       state="merged"
       list={MERGED_LIST}
-      span="12 months"
+      span="in the last year"
       stale={false}
       now={PULLS_NOW}
       filter={{}}

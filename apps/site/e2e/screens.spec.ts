@@ -39,6 +39,9 @@ const SCREENS: [string, string][] = [
   ["universe", "screen=universe"],
   ["branches", "screen=branches"],
   ["pulls", "screen=pulls"],
+  ["pulls-merged", "screen=pulls&state=merged&window=all"],
+  ["pulls-time", "screen=pulls&tab=time"],
+  ["issues", "screen=issues&window=all"],
 ];
 
 const PAGES: [string, string][] = [
@@ -133,16 +136,7 @@ for (const repo of REPOS) {
   if (repo.pr !== undefined) {
     test(`${repo.name} pull insight`, async ({ page }) => {
       test.setTimeout(5 * 60_000);
-      await shoot(
-        page,
-        `${repo.name}-pull-${repo.pr}`,
-        `/gh/${repo.id}?screen=pulls&pr=${repo.pr}`,
-      );
-      await shoot(
-        page,
-        `${repo.name}-pull-${repo.pr}-insights`,
-        `/gh/${repo.id}?screen=pulls&pr=${repo.pr}&tab=insights`,
-      );
+      await shoot(page, `${repo.name}-pull-${repo.pr}`, `/gh/${repo.id}?screen=pulls&pr=${repo.pr}`);
     });
   }
 }

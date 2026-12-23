@@ -111,8 +111,8 @@ export function ListView({
     state === "open"
       ? `${grouped(total)} open ${noun}`
       : total === 0
-        ? `No pull request ${WORD[state]} in ${span}`
-        : `${grouped(total)} ${WORD[state]} in ${span}`;
+        ? `No pull request ${WORD[state]} ${span}`
+        : `${grouped(total)} ${WORD[state]} ${span}`;
   const all = state === "all" ? null : list.counts[state];
   const sub =
     state === "open"

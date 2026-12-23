@@ -18,7 +18,7 @@ import {
   SkeletonRow,
   Stretch,
 } from "../ds";
-import { date, grouped, many, WINDOW_WORDS } from "../format";
+import { date, grouped, many, within } from "../format";
 import { pullWindowOf } from "../git/ask";
 import { gitKey, useGit, type GitSource } from "../git/source";
 import { LoginsContext } from "../help";
@@ -99,10 +99,9 @@ export function IssuesScreen({ meta, route, go }: ScreenProps) {
 function IssueList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "go">) {
   const git = useGit();
   const window = pullWindowOf(route, meta.window);
-  const span =
-    route.from !== undefined || route.to !== undefined
-      ? "the dates chosen"
-      : (WINDOW_WORDS[window.window ?? "all"] ?? "all time");
+  const span = within(
+    route.from !== undefined || route.to !== undefined ? "range" : (window.window ?? "all"),
+  );
   const stats = useQuery({
     queryKey: gitKey(git, "issue-stats", JSON.stringify(window)),
     queryFn: () => (git.issueStats as NonNullable<GitSource["issueStats"]>)(window),
@@ -157,7 +156,7 @@ function marksOf(t: NonNullable<IssueStats["trend"]>, values: number[]): StemMar
 
 function Trend({ s, span }: { s: IssueStats; span: string }) {
   const t = s.trend;
-  const title = `${grouped(s.opened)} opened and ${grouped(s.closed)} closed in ${span}`;
+  const title = `${grouped(s.opened)} opened and ${grouped(s.closed)} closed ${span}`;
   if (!t)
     return (
       <section className="flex flex-col gap-1 px-6 py-7 max-sm:px-4">
@@ -205,7 +204,7 @@ function People({ s, span, route }: { s: IssueStats; span: string; route: Route 
     <section className="flex flex-col gap-3 px-6 pt-6 pb-4 max-sm:px-4">
       <PaneHeader
         title="Who opens and closes them"
-        note={`Issues each person opened in ${span}, and those their merged pull requests closed.`}
+        note={`Issues each person opened ${span}, and those their merged pull requests closed.`}
       />
       {s.people.length === 0 ? (
         <p className="type-body-14 text-secondary">Nobody opened or closed an issue in this time.</p>

@@ -2,7 +2,7 @@ import { useContext, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { BoardPull, PullBoard, PullRow } from "@commitscape/data";
 import { PageFailed } from "../ds";
-import { grouped, WINDOW_WORDS } from "../format";
+import { grouped, within } from "../format";
 import {
   PULLS_A_PAGE,
   pullReviewFilterOf,
@@ -335,10 +335,9 @@ function Listed({ meta, route, go, state }: ScreenProps & { state: ListState }) 
     );
   if (!data.read && board.data && !board.data.read)
     return <EmptyPulls board={board.data} route={route} />;
-  const span =
-    route.from !== undefined || route.to !== undefined
-      ? "the dates chosen"
-      : (WINDOW_WORDS[windowOf(route, meta)] ?? windowOf(route, meta));
+  const span = within(
+    route.from !== undefined || route.to !== undefined ? "range" : windowOf(route, meta),
+  );
   const selected = route.id === 0 ? null : (route.id ?? data.rows[0]?.number ?? null);
   const chosen: PullRow | undefined = data.rows.find((r) => r.number === selected);
   const onSelect = (id: number) => go({ id }, true);
