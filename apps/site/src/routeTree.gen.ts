@@ -18,6 +18,7 @@ import { Route as MeRouteImport } from './routes/me'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RepositoriesRouteImport } from './routes/repositories'
 import { Route as SignInRouteImport } from './routes/sign-in'
+import { Route as MondayRouteImport } from './routes/monday'
 import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as YouRouteImport } from './routes/you'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
@@ -102,6 +103,11 @@ const RepositoriesRoute = RepositoriesRouteImport.update({
 const SignInRoute = SignInRouteImport.update({
   id: '/sign-in',
   path: '/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MondayRoute = MondayRouteImport.update({
+  id: '/monday',
+  path: '/monday',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WelcomeRoute = WelcomeRouteImport.update({
@@ -321,6 +327,7 @@ export interface FileRoutesByFullPath {
   '/privacy': typeof PrivacyRoute
   '/repositories': typeof RepositoriesRoute
   '/sign-in': typeof SignInRoute
+  '/monday': typeof MondayRoute
   '/welcome': typeof WelcomeRoute
   '/you': typeof YouRoute
   '/api/$': typeof ApiSplatRoute
@@ -372,6 +379,7 @@ export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
   '/repositories': typeof RepositoriesRoute
   '/sign-in': typeof SignInRoute
+  '/monday': typeof MondayRoute
   '/welcome': typeof WelcomeRoute
   '/you': typeof YouRoute
   '/api/$': typeof ApiSplatRoute
@@ -424,6 +432,7 @@ export interface FileRoutesById {
   '/privacy': typeof PrivacyRoute
   '/repositories': typeof RepositoriesRoute
   '/sign-in': typeof SignInRoute
+  '/monday': typeof MondayRoute
   '/welcome': typeof WelcomeRoute
   '/you': typeof YouRoute
   '/api/$': typeof ApiSplatRoute
@@ -477,6 +486,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/repositories'
     | '/sign-in'
+    | '/monday'
     | '/welcome'
     | '/you'
     | '/api/$'
@@ -528,6 +538,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/repositories'
     | '/sign-in'
+    | '/monday'
     | '/welcome'
     | '/you'
     | '/api/$'
@@ -579,6 +590,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/repositories'
     | '/sign-in'
+    | '/monday'
     | '/welcome'
     | '/you'
     | '/api/$'
@@ -631,6 +643,7 @@ export interface RootRouteChildren {
   PrivacyRoute: typeof PrivacyRoute
   RepositoriesRoute: typeof RepositoriesRoute
   SignInRoute: typeof SignInRoute
+  MondayRoute: typeof MondayRoute
   WelcomeRoute: typeof WelcomeRoute
   YouRoute: typeof YouRoute
   ApiSplatRoute: typeof ApiSplatRoute
@@ -736,6 +749,13 @@ declare module '@tanstack/react-router' {
       path: '/sign-in'
       fullPath: '/sign-in'
       preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/monday': {
+      id: '/monday'
+      path: '/monday'
+      fullPath: '/monday'
+      preLoaderRoute: typeof MondayRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/welcome': {
@@ -1031,6 +1051,7 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacyRoute: PrivacyRoute,
   RepositoriesRoute: RepositoriesRoute,
   SignInRoute: SignInRoute,
+  MondayRoute: MondayRoute,
   WelcomeRoute: WelcomeRoute,
   YouRoute: YouRoute,
   ApiSplatRoute: ApiSplatRoute,

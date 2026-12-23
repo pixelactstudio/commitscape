@@ -168,17 +168,17 @@ export async function mondayFeed(f: FeedDeps, shown: string, key: string): Promi
   const needs = await personNeeds(f.deps, viewer, person, repos);
   const m = await mondayOf(db, person, repos, needs.items);
   const { title, lines } = mondayWords(m);
-  const home = `${f.site}/dashboard`;
+  const page = `${f.site}/monday`;
   return new Response(
     [
       '<?xml version="1.0" encoding="UTF-8"?>',
       '<rss version="2.0"><channel>',
       "<title>Your Mondays on commitscape</title>",
-      `<link>${escapeXml(home)}</link>`,
+      `<link>${escapeXml(page)}</link>`,
       "<description>What waits for you, and what happened last week in the repositories you pinned.</description>",
       "<item>",
       `<title>${escapeXml(title)}</title>`,
-      `<link>${escapeXml(home)}</link>`,
+      `<link>${escapeXml(page)}</link>`,
       `<guid isPermaLink="false">monday#${m.from}</guid>`,
       `<pubDate>${new Date((m.to + 1) * 1000).toUTCString()}</pubDate>`,
       `<description>${escapeXml(lines.join("\n"))}</description>`,

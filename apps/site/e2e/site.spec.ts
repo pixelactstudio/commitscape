@@ -142,6 +142,28 @@ test("the API answers in plain words", async ({ request }) => {
   expect((await request.get("/api/health")).status()).toBe(200);
 });
 
+test("/welcome asks what Home follows, and Later goes on to it", async ({ page, context }) => {
+  await signInAs(context, "alice");
+  await page.goto("/welcome");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("What should Home follow?");
+  await page.getByRole("button", { name: "Later" }).first().click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test("/monday says what waits and what last week held, and gives its feed", async ({
+  page,
+  context,
+}) => {
+  await signInAs(context, "alice");
+  await page.goto("/monday");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/waits? for you$/);
+  await expect(
+    page.getByRole("heading", { name: "Last week in your repositories" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Get it as a feed" }).click();
+  await expect(page.getByText(/\/api\/feeds\/-\/monday\?/)).toBeVisible();
+});
+
 test("/privacy says what is kept", async ({ page }) => {
   await page.goto("/privacy");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
