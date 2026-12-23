@@ -336,6 +336,15 @@ fn counting_everyone_says_how_old_every_line_is() {
             .sum::<u64>()
     };
     assert_eq!(sum(&ages["lines"]), 20);
+    for person in out["people"].as_array().expect("people") {
+        let written: u64 = person["years"]
+            .as_array()
+            .expect("years")
+            .iter()
+            .filter_map(|y| y[1].as_u64())
+            .sum();
+        assert_eq!(Some(written), person["surviving"].as_u64(), "{person}");
+    }
     assert_eq!(
         ages["lines"].as_array().map(Vec::len),
         ages["years"].as_array().map(Vec::len)

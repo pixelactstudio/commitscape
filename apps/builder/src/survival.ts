@@ -39,6 +39,7 @@ type Counted = {
   files: number;
   seconds: number;
   oldest?: number | null;
+  years?: [year: number, lines: number][] | null;
 };
 
 /** Parses what `commitscape surviving --everyone` printed: the head, whether its ownership is whole, and then every person's count and the code lines by the year they were written. */
@@ -303,6 +304,7 @@ export async function runSurvival(
       seconds: p.seconds,
       head: answer.head,
       oldest: p.oldest ?? null,
+      years: p.years ?? null,
       askedAt: at,
       countedAt: at,
     }));
@@ -319,6 +321,7 @@ export async function runSurvival(
           seconds: sql`excluded.seconds`,
           head: sql`excluded.head`,
           oldest: sql`excluded.oldest`,
+          years: sql`excluded.years`,
           countedAt: sql`excluded.counted_at`,
         },
       });

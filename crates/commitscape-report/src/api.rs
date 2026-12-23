@@ -1575,6 +1575,7 @@ pub struct SurvivingPerson {
     pub added: Option<u64>,
     pub files: u32,
     pub oldest: Option<i64>,
+    pub years: Option<Vec<(i64, u64)>>,
     pub seconds: f64,
 }
 

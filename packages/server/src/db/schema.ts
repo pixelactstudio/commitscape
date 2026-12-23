@@ -279,6 +279,7 @@ export const surviving = pgTable(
     seconds: real("seconds"),
     head: text("head"),
     oldest: seconds("oldest"),
+    years: jsonb("years").$type<[year: number, lines: number][]>(),
     askedAt: seconds("asked_at").notNull(),
     countedAt: seconds("counted_at"),
   },

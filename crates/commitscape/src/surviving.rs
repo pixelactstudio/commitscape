@@ -173,15 +173,16 @@ pub fn run(args: SurvivingArgs) -> anyhow::Result<()> {
         let people: Vec<SurvivingPerson> = everyone
             .unwrap_or_default()
             .into_iter()
-            .filter_map(|(author, survived)| {
+            .filter_map(|theirs| {
                 let Survived::Counted {
                     lines,
                     files,
                     oldest,
-                } = survived
+                } = theirs.survived
                 else {
                     return None;
                 };
+                let author = theirs.person;
                 Some(SurvivingPerson {
                     id: author.0,
                     name: index.authors.get(author).map(|a| a.name.to_string()),
@@ -190,6 +191,7 @@ pub fn run(args: SurvivingArgs) -> anyhow::Result<()> {
                     added: added.as_ref().map(|a| a.get(&author).copied().unwrap_or(0)),
                     files,
                     oldest,
+                    years: Some(theirs.years),
                     seconds,
                 })
             })
@@ -217,6 +219,7 @@ pub fn run(args: SurvivingArgs) -> anyhow::Result<()> {
                 added: None,
                 files: 0,
                 oldest: None,
+                years: None,
                 seconds: 0.0,
             });
             continue;
@@ -242,6 +245,7 @@ pub fn run(args: SurvivingArgs) -> anyhow::Result<()> {
             added: added.as_ref().map(|a| a.get(&author).copied().unwrap_or(0)),
             files,
             oldest,
+            years: None,
             seconds: (started.elapsed().as_secs_f64() * 1000.0).round() / 1000.0,
         });
     }

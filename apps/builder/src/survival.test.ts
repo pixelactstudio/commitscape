@@ -108,6 +108,8 @@ const rows = async (db: Db) =>
     .map((r) => [r.personId, r.status, r.lines, r.added, r.head]);
 const oldestOf = async (db: Db, id: number) =>
   (await db.select().from(surviving)).find((r) => r.personId === id)?.oldest;
+const yearsOf = async (db: Db, id: number) =>
+  (await db.select().from(surviving)).find((r) => r.personId === id)?.years;
 
 const everyone = (people: unknown[], complete = true, ages: unknown = null) =>
   JSON.stringify({ head: "a".repeat(40), complete, files: 9, ages, people });
@@ -119,6 +121,10 @@ const alice = {
   added: 120,
   files: 4,
   oldest: 1_500_000_000,
+  years: [
+    [2017, 60],
+    [2020, 15],
+  ],
   seconds: 0.5,
 };
 const bob = {
@@ -181,6 +187,11 @@ test("a count is everyone's, whoever asked: each person's answer is recorded at 
   ]);
   expect(await oldestOf(db, 3)).toBe(1_500_000_000);
   expect(await oldestOf(db, 4)).toBeNull();
+  expect(await yearsOf(db, 3)).toEqual([
+    [2017, 60],
+    [2020, 15],
+  ]);
+  expect(await yearsOf(db, 4)).toBeNull();
 });
 
 test("the age of the lines is kept with the head it was counted at, and the newest count replaces it", async () => {
