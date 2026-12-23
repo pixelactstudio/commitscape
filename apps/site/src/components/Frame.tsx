@@ -26,13 +26,12 @@ import {
   type SiteParts,
   type SwitcherChoice,
 } from "@commitscape/ui/ds";
-import { SiteSearchContext } from "@commitscape/ui/shell";
+import { SearchSourceContext, type SearchSource } from "@commitscape/ui/search";
 import { Footer } from "#/components/Footer";
-import { SearchPalette } from "#/components/SearchPalette";
+import { Search } from "#/components/Search";
 import { signIn, signOut } from "#/lib/auth-client";
 import { usePin } from "#/lib/pins";
 import { dashboardQuery, myOrgsQuery } from "#/lib/queries";
-import { useSiteSearch } from "#/lib/site-search";
 
 declare module "@tanstack/react-router" {
   interface StaticDataRouteOption {
@@ -59,14 +58,16 @@ export function useOpenSearch(): () => void {
 /** What every page's frame shares, and the frame itself for the plain pages; a Report and the person pages draw their own with these parts. */
 export function Frame({ children }: { children: ReactNode }) {
   const [searching, setSearching] = useState(false);
-  const open = useCallback((o: boolean) => setSearching(o), []);
   const openSearch = useCallback(() => setSearching(true), []);
+  const closeSearch = useCallback(() => setSearching(false), []);
+  const [source, setSource] = useState<SearchSource | null>(null);
   const kind = useFrameKind();
-  const site = useSiteSearch();
-  const parts = useParts(site ? openSearch : undefined);
+  const { user } = useRouteContext({ from: "__root__" });
+  const searchable = !!user || source !== null;
+  const parts = useParts(searchable ? openSearch : undefined);
   return (
     <SearchContext value={openSearch}>
-      <SiteSearchContext value={site}>
+      <SearchSourceContext value={setSource}>
         <SitePartsContext value={parts}>
           <TipLayer>
             <div data-frame={kind} className="contents">
@@ -83,11 +84,11 @@ export function Frame({ children }: { children: ReactNode }) {
               ) : (
                 children
               )}
-              {site && <SearchPalette isOpen={searching} onOpenChange={open} source={site} />}
+              {searching && searchable && <Search onClose={closeSearch} source={source} />}
             </div>
           </TipLayer>
         </SitePartsContext>
-      </SiteSearchContext>
+      </SearchSourceContext>
     </SearchContext>
   );
 }

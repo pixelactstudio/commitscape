@@ -100,7 +100,7 @@ test("the theme chosen is drawn by the server, so the page never flashes the oth
 
 test("the repository page's search finds people and commits", async ({ page }) => {
   await page.goto("/gh/acme/ownership");
-  const palette = page.getByRole("dialog", { name: "Search this Report" });
+  const palette = page.getByRole("dialog", { name: "Search" });
   await expect(async () => {
     await page.keyboard.press("Control+k");
     await expect(palette).toBeVisible({ timeout: 1000 });
@@ -141,7 +141,7 @@ test("the repository page's search finds a commit by the start of its hash and o
   const commit = list.rows[0];
   expect(commit).toBeDefined();
   await page.goto("/gh/acme/ownership");
-  const palette = page.getByRole("dialog", { name: "Search this Report" });
+  const palette = page.getByRole("dialog", { name: "Search" });
   await expect(async () => {
     await page.keyboard.press("Control+k");
     await expect(palette).toBeVisible({ timeout: 1000 });

@@ -21,8 +21,8 @@
     "./components/Logo": "./src/components/Logo.tsx",
     "./cards/style": "./src/cards/style.ts",
     "./sheet": "./src/sheet/index.ts",
-    "./shell": "./src/shell/index.ts",
     "./ds": "./src/ds/index.ts",
+    "./search": "./src/search/index.ts",
     "./words": "./src/words.ts"
   },
   "scripts": {

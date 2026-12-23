@@ -1,4 +1,4 @@
-import { Suspense, useDeferredValue, useMemo, useState, type ReactNode } from "react";
+import { Suspense, useDeferredValue, useMemo, type ReactNode } from "react";
 import {
   Activity,
   ActivityHeart,
@@ -32,7 +32,8 @@ import { CountingContext, dataQuery, StaleContext, useSource } from "./data";
 import { day } from "./format";
 import { LoginsContext } from "./help";
 import { useShortcuts } from "./keys";
-import { Palette } from "./Palette";
+import { useReportSearch } from "./search/report";
+import { useSearchSource } from "./search/source";
 import { GitContext, type GitSource } from "./git/source";
 import {
   GIT_SCREENS,
@@ -136,6 +137,7 @@ export default function App({
                   extras={extras}
                   notice={notice}
                   git={git ?? null}
+                  logins={logins}
                 />
               </ReportHrefContext>
             </GitContext>
@@ -154,6 +156,7 @@ function Shell({
   extras,
   notice,
   git,
+  logins,
 }: {
   meta: Meta;
   route: Route;
@@ -162,10 +165,10 @@ function Shell({
   extras?: Extras;
   notice?: ReactNode;
   git: GitSource | null;
+  logins: ReadonlyMap<number, string>;
 }) {
   const source = useSource();
   const ranges = source.ranges === true;
-  const [palette, setPalette] = useState(false);
   const { from, to } = route;
   const span = windowOf(route, meta);
   const params = useMemo(
@@ -215,6 +218,21 @@ function Shell({
   ) : undefined;
 
   const links = useMemo(() => ({ route, go, link: slots.link }), [route, go, slots.link]);
+  useSearchSource(
+    useReportSearch({
+      data: source,
+      git,
+      route,
+      go,
+      window: span,
+      owner: slots.owner,
+      name: slots.name,
+      screens,
+      icons: SCREEN_ICONS,
+      logins,
+      viewer: slots.viewer,
+    }),
+  );
   const repo = useMemo(
     () => ({
       owner: slots.owner,
@@ -244,7 +262,6 @@ function Shell({
             screens={screens}
             windowControl={windowControl}
             weeks={history ? weeksOf(history, meta.anchor) : undefined}
-            onSearch={() => setPalette(true)}
             wide={wide}
           >
             {route.screen === "overview" && slots.hero}
@@ -278,15 +295,6 @@ function Shell({
           </Workspace>
         </RepoContext>
         <CommitSheet sha={route.sha} go={go} />
-        <Palette
-          isOpen={palette}
-          onOpenChange={setPalette}
-          window={span}
-          go={go}
-          route={route}
-          screens={screens}
-          scope={slots.label}
-        />
     </LinkContext>
   );
 }
