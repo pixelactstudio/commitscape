@@ -64,6 +64,7 @@ export type PullWaits = {
   sampled: boolean;
   steps: StepWaits[];
   sizes: { size: PullSize; merged: number; median: number | null }[];
+  checks?: number | null;
   folders: { folder: string; pulls: number; median: number }[];
   months: { start: number; pulls: number; median: number | null }[];
   late: { past: number | null; total: number; folder: string | null; longest: LatePull[] };

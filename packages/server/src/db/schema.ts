@@ -342,6 +342,7 @@ export const pullRequests = pgTable(
     checksPassed: integer("checks_passed"),
     checksFailed: integer("checks_failed"),
     checksTotal: integer("checks_total"),
+    checksSeconds: integer("checks_seconds"),
     asked: jsonb("asked").$type<PullAsked[]>(),
     folders: text("folders").array(),
     firstCommitAt: seconds("first_commit_at"),
