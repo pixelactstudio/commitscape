@@ -1,3 +1,4 @@
+export * from "./ages";
 export * from "./asked";
 export * from "./builds";
 export * from "./catalog";

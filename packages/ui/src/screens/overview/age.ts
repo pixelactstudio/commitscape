@@ -1,25 +1,10 @@
-import type { Ages } from "@commitscape/data";
-import { ageWords, type AgePlace } from "../../drawings";
+import { agePeriods, type AgeStep, type Ages } from "@commitscape/data";
+import { halfWords, type AgePlace } from "../../drawings";
 import { grouped } from "./words";
 
-const SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const LONG = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-
 export type AgeModel = {
-  step: "year" | "month";
+  step: AgeStep;
+  at: number;
   labels: string[];
   axis: string[];
   whole: number[];
@@ -36,21 +21,7 @@ const YEAR = 365 * 86_400;
 export function ageModel(data: Ages, firstCommit: number | null = null): AgeModel {
   const young = firstCommit !== null && data.at - firstCommit < YEAR;
   const before = (n: number) => (young ? 0 : n);
-  const starts = data.months ?? [];
-  const monthly = starts.length > 0 && (data.month_lines?.length ?? 0) === starts.length;
-  const dates = starts.map((t) => new Date(t * 1000));
-  const labels = monthly
-    ? dates.map((d) => `${LONG[d.getUTCMonth()]} ${d.getUTCFullYear()}`)
-    : data.years.map(String);
-  const axis = monthly
-    ? dates.map((d, i) =>
-        i === 0 || d.getUTCMonth() === 0
-          ? `${SHORT[d.getUTCMonth()]} ${d.getUTCFullYear()}`
-          : SHORT[d.getUTCMonth()]!,
-      )
-    : labels;
-  const lines = (a: { lines: number[]; month_lines?: number[] }) =>
-    monthly ? (a.month_lines ?? []) : a.lines;
+  const { step, labels, axis, lines } = agePeriods(data);
   const places: AgePlace[] = [
     ...data.folders.map((f) => ({
       id: f.path,
@@ -72,7 +43,8 @@ export function ageModel(data: Ages, firstCommit: number | null = null): AgeMode
       : []),
   ].filter((p) => p.lines.some((n) => n > 0));
   return {
-    step: monthly ? "month" : "year",
+    step,
+    at: data.at,
     labels,
     axis,
     whole: lines(data),
@@ -94,14 +66,14 @@ export function ageTitle(m: AgeModel): string {
   if (m.before >= m.total) return "All of the code is more than a year old";
   if (m.before === 0 && m.middle === null) return "None of the code is more than a year old";
   if (m.before * 2 >= m.total) return `${share(m.before, m.total)}% of the code is more than a year old`;
-  if (m.middle !== null) return `Half of the code ${made} in the last ${ageWords(m.middle)}`;
+  if (m.middle !== null) return `Half of the code ${made} ${halfWords(m.at, m.middle)}`;
   return `${share(m.before, m.total)}% of the code is more than a year old`;
 }
 
 /** The line under the title: what is drawn, and the share older than a year when the title does not say it. */
 export function ageNote(m: AgeModel): string {
   const by = m.byFile ? "their file was added" : "they were written";
-  const unit = m.step === "month" ? "month" : "year";
+  const unit = m.step;
   const older =
     m.before > 0 && m.before * 2 < m.total
       ? ` ${share(m.before, m.total)}% is more than a year old.`

@@ -44,6 +44,29 @@ export function ageWords(days: number): string {
   return `${Number.isInteger(years) ? years : years.toFixed(1)} years`;
 }
 
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** Where the middle line stands, in words that go after "Half of the code was written": since October, since October 2025 from another year, or in the last 3 weeks while it is under two months. */
+export function halfWords(at: number, middle: number): string {
+  if (middle < 60) return `in the last ${ageWords(middle)}`;
+  const d = new Date((at - middle * 86_400) * 1000);
+  const year = d.getUTCFullYear() === new Date(at * 1000).getUTCFullYear() ? "" : ` ${d.getUTCFullYear()}`;
+  return `since ${MONTH_NAMES[d.getUTCMonth()]}${year}`;
+}
+
 const WIDE = 1000;
 const NAME_MAX = 200;
 const NAME_MIN = 96;

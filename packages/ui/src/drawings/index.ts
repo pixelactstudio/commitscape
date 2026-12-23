@@ -65,7 +65,7 @@ export { Week, type WeekProps, type WeekTarget } from "./Week";
 export { WhatStillRuns, type WhatStillRunsProps } from "./WhatStillRuns";
 export { CodeAge, type CodeAgeProps } from "./CodeAge";
 export { CodeAgeList, type CodeAgeListProps } from "./CodeAgeList";
-export { ageWords, periodTones, type AgePlace, type AgeTarget } from "./codeAgeLayout";
+export { ageWords, halfWords, periodTones, type AgePlace, type AgeTarget } from "./codeAgeLayout";
 export { YearSpine, type YearSpineProps } from "./YearSpine";
 export { RepoPicture, type RepoPictureProps } from "./RepoPicture";
 export { Rings, type RingsProps } from "./Rings";

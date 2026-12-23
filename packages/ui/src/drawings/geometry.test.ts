@@ -25,7 +25,7 @@ import { layoutPosts } from "./postsLayout";
 import { bands } from "./riverLayout";
 import { busiestWeek, layers, layoutShoreline } from "./shorelineLayout";
 import { density, FEW, layoutSteps } from "./stepsLayout";
-import { ageWords, layoutAge, periodAt, periodTones, ROW, rowAt } from "./codeAgeLayout";
+import { ageWords, halfWords, layoutAge, periodAt, periodTones, ROW, rowAt } from "./codeAgeLayout";
 import { namedReleases, tideSegments } from "./tideLayout";
 import { layoutWaits } from "./waitsLayout";
 
@@ -305,6 +305,14 @@ describe("how old the code is", () => {
       band: 2,
     });
     expect(rowAt(layout, layout.block.x + 4, row.y + 4)).toEqual({ row: "docs", band: null });
+  });
+
+  test("where half of the code stands, since a month or in the last days or weeks", () => {
+    const at = Date.UTC(2026, 11, 24) / 1000;
+    expect(halfWords(at, 100)).toBe("since September");
+    expect(halfWords(at, 400)).toBe("since November 2025");
+    expect(halfWords(at, 20)).toBe("in the last 3 weeks");
+    expect(halfWords(at, 59)).toBe("in the last 8 weeks");
   });
 
   test("an age in words", () => {

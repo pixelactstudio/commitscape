@@ -16,6 +16,7 @@ export function AgePane({ ages, firstCommit }: { ages: Later<Ages>; firstCommit:
   const data = ages.data;
   const model = data ? ageModel(data, firstCommit) : null;
   const dated = !!model && model.total > 0 && model.places.length > 0;
+  if (model && model.labels.length < 2) return null;
   const title = model && dated ? ageTitle(model) : "How old the code is";
   const note = model ? ageNote(model) : "";
   const open = git ? href({ screen: "code", code: "/" }) : undefined;

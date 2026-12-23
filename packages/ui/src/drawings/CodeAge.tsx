@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import type { AgeStep } from "@commitscape/data";
 import { num, short } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { clamp, f1, paint, sum } from "./math";
@@ -25,7 +26,7 @@ export type CodeAgeProps = {
   /** Lines still in the code by period, the oldest period first. */
   whole: number[];
   places: AgePlace[];
-  step: "year" | "month";
+  step: AgeStep;
   label: string;
   active?: AgeTarget | null;
   onHover?: (target: AgeTarget | null) => void;
@@ -139,7 +140,7 @@ export function CodeAge({
   const { chart, block } = layout;
   const headTop = layout.stacked ? block.top - 24 : 4;
   const dim = (b: number) => (band !== null && band !== b ? 0.35 : 1);
-  const unit = step === "month" ? "month" : "year";
+  const unit = step;
 
   return (
     <Surface

@@ -2,9 +2,11 @@ import { describe, expect, test } from "vitest";
 import type { Ages } from "@commitscape/data";
 import { ageModel, ageNote, ageTitle } from "./age";
 
+const ANCHOR = Date.UTC(2026, 11, 24) / 1000;
+
 const base: Ages = {
   by: "lines",
-  at: 0,
+  at: ANCHOR,
   place: "",
   years: [2019, 2020, 2021],
   total: 100,
@@ -53,6 +55,36 @@ describe("the age of the code", () => {
     expect(m.places[0]!.lines).toEqual([35, 25]);
   });
 
+  test("past eighteen months the months are told by the quarter, folders and all", () => {
+    const starts = Array.from({ length: 24 }, (_, i) => Date.UTC(2025, i, 1) / 1000);
+    const lines = starts.map((_, i) => i + 1);
+    const m = ageModel({
+      ...base,
+      months: starts,
+      month_lines: lines,
+      folders: [{ ...base.folders[0]!, month_lines: lines.map((n) => n * 2) }],
+      more: null,
+    });
+    expect(m.step).toBe("quarter");
+    expect(m.labels).toHaveLength(8);
+    expect(m.labels[0]).toBe("January to March 2025");
+    expect(m.axis.slice(0, 3)).toEqual(["Q1 2025", "Q2", "Q3"]);
+    expect(m.whole.slice(0, 2)).toEqual([6, 15]);
+    expect(m.places[0]!.lines.slice(0, 2)).toEqual([12, 30]);
+    expect(ageNote(m)).toContain("by the quarter");
+  });
+
+  test("a repository with a single period has one label, so the pane is left out", () => {
+    const m = ageModel({
+      ...base,
+      years: [2026],
+      lines: [100],
+      folders: [{ ...base.folders[0]!, lines: [60] }],
+      more: null,
+    });
+    expect(m.labels).toEqual(["2026"]);
+  });
+
   test("an answer from before the months and the middle line still draws by the year", () => {
     const old = { ...base } as Partial<Ages>;
     delete old.months;
@@ -67,16 +99,22 @@ describe("the age of the code", () => {
     const m = ageModel(base, base.at - 200 * 86_400);
     expect(m.before).toBe(0);
     expect(m.places.every((p) => p.before === 0)).toBe(true);
-    expect(ageTitle(m)).toBe("Half of the code was written in the last 2.5 years");
+    expect(ageTitle(m)).toBe("Half of the code was written since July 2024");
   });
 
   test("the title says what is old, or how new half of it is", () => {
     expect(ageTitle(ageModel(base))).toBe("70% of the code is more than a year old");
     expect(ageTitle(ageModel({ ...base, before_year: 20 }))).toBe(
-      "Half of the code was written in the last 2.5 years",
+      "Half of the code was written since July 2024",
     );
     expect(ageTitle(ageModel({ ...base, before_year: 0, median_days: 120 }))).toBe(
-      "Half of the code was written in the last 4 months",
+      "Half of the code was written since August",
+    );
+    expect(ageTitle(ageModel({ ...base, before_year: 0, median_days: 21 }))).toBe(
+      "Half of the code was written in the last 3 weeks",
+    );
+    expect(ageTitle(ageModel({ ...base, before_year: 0, median_days: 120, by: "files" }))).toBe(
+      "Half of the code is in files added since August",
     );
     expect(ageTitle(ageModel({ ...base, before_year: 100 }))).toBe(
       "All of the code is more than a year old",
