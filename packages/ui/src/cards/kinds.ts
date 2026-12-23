@@ -1,211 +1,122 @@
-import type { ComponentType } from "react";
-import type {
-  AchievementCardData,
-  ArchetypeCardData,
-  CardKind,
-  HallOfFameData,
-  ProfileCardData,
-  RepoActivityData,
-  StandingCardData,
-  VersusCardData,
-} from "@commitscape/data";
+import type { CardData, CardKind } from "@commitscape/data";
 
 export type { CardKind };
-import {
-  AchievementCard,
-  ArchetypeCard,
-  CalendarCard,
-  LanguagesCard,
-  PreviewCard,
-  RepositoriesCard,
-  StandingCard,
-  SurvivalCard,
-  TotalsCard,
-  VersusCard,
-  type CardProps,
-} from "./Cards";
-import {
-  HallOfFameCard,
-  RepoActivityCard,
-  RepoCompactCard,
-  RepoFacesCard,
-  RepoStatsCard,
-} from "./repo";
-import {
-  calendarSize,
-  hallOfFameSize,
-  REPO_ACTIVITY_SIZE,
-  REPO_COMPACT_SIZE,
-  REPO_STATS_SIZE,
-  repoFacesSize,
-  languagesSize,
-  PREVIEW_SIZE,
-  repositoriesSize,
-  STANDING_SIZE,
-  SURVIVAL_SIZE,
-  TOTALS_SIZE,
-  versusSize,
-  ARCHETYPE_SIZE,
-  ACHIEVEMENT_SIZE,
-} from "./sizes";
 
-type Size = { width: number; height: number };
+/** A Card that is a picture drawn from data: every kind but the badges. */
+export type DrawnKind = keyof CardData;
 
-export type CardSpec<T> = {
-  kind: CardKind;
-  title: string;
-  about: string;
-  subject: "person" | "standing" | "repository";
-  size: (data: T) => Size;
-  Card: ComponentType<CardProps<T>>;
+export type CardSubject = "person" | "place" | "versus" | "repository" | "organisation";
+
+export type CardShape = "card" | "strip" | "preview";
+
+/** Raised when Cards are drawn differently, so stored pictures are drawn again. */
+export const CARD_DESIGN = 8;
+
+export const CARD_SIZE = { width: 480, height: 240 };
+export const NARROW_SIZE = { width: 344, height: 232 };
+export const STRIP_SIZE = { width: 480, height: 88 };
+export const PREVIEW_SIZE = { width: 600, height: 315 };
+
+type Spec = { subject: CardSubject; narrow: boolean; about: string };
+
+const spec = (subject: CardSubject, about: string, narrow = false): Spec => ({
+  subject,
+  about,
+  narrow,
+});
+
+/** Every drawn Card: what it is about, what it shows in a sentence, and whether it has a form for a narrow page. */
+export const CARDS: Record<DrawnKind, Spec> = {
+  years: spec(
+    "person",
+    "Everything since the first contribution: a ring is a year, further out where a month had more.",
+    true,
+  ),
+  year: spec("person", "What you made stands above the line, reviews lie under it.", true),
+  days: spec("person", "A block is a day, taller where you did more."),
+  numbers: spec("person", "Pull requests merged, reviews, lines that still run and contributions."),
+  where: spec("person", "An island is a repository, as large as your work in it."),
+  languages: spec("person", "What you wrote in since the first year, and what you write in now.", true),
+  still: spec("person", "How many of the lines you wrote are still in use."),
+  works: spec("person", "Builder, Reviewer and the others, by a rule anybody can read."),
+  milestone: spec("person", "One mark for each.", true),
+  strip: spec("person", "For the head of a README: the rings, a name and one line."),
+  preview: spec("person", "What a link brings with it into a chat or a post."),
+  place: spec("place", "Everybody who committed in 12 months, the most first, and where you are."),
+  versus: spec("versus", "Two people over the same 12 months, back to back."),
+  repository: spec("repository", "12 months of commits in its five largest folders.", true),
+  people: spec("repository", "The people with the most commits in 12 months."),
+  land: spec("repository", "Every file as a column of land, taller where it changed more often."),
+  age: spec("repository", "The code cut open: a layer is a year."),
+  release: spec("repository", "How the commits of the latest release came together."),
+  "repo-numbers": spec("repository", "Stars, lines, people and releases."),
+  "repo-strip": spec("repository", "For the head of a README: what it is, and who made the most of it."),
+  organisation: spec("organisation", "An island is a project, as large as its code."),
 };
 
-export const STANDING_CARD_SIZE = STANDING_SIZE;
-export const ARCHETYPE_CARD_SIZE = ARCHETYPE_SIZE;
-export const ACHIEVEMENT_CARD_SIZE = ACHIEVEMENT_SIZE;
+export const isDrawn = (kind: string): kind is DrawnKind => Object.hasOwn(CARDS, kind);
 
-const person = <T>(spec: CardSpec<T>) => spec;
+export function sizeOf(kind: DrawnKind, narrow = false): { width: number; height: number } {
+  if (kind === "strip" || kind === "repo-strip") return STRIP_SIZE;
+  if (kind === "preview") return PREVIEW_SIZE;
+  return narrow && CARDS[kind].narrow ? NARROW_SIZE : CARD_SIZE;
+}
 
-/** Every Card, with what it is about and how big it is. */
-export const CARDS = {
-  totals: person<ProfileCardData>({
-    kind: "totals",
-    title: "Totals",
-    about: "Pull requests merged, reviews, lines still running and commits.",
-    subject: "person",
-    size: () => TOTALS_SIZE,
-    Card: TotalsCard,
-  }),
-  survival: person<ProfileCardData>({
-    kind: "survival",
-    title: "Survival",
-    about: "How many of the lines you wrote still run.",
-    subject: "person",
-    size: () => SURVIVAL_SIZE,
-    Card: SurvivalCard,
-  }),
-  repositories: person<ProfileCardData>({
-    kind: "repositories",
-    title: "Top repositories",
-    about: "Where your work is.",
-    subject: "person",
-    size: repositoriesSize,
-    Card: RepositoriesCard,
-  }),
-  calendar: person<ProfileCardData>({
-    kind: "calendar",
-    title: "Calendar",
-    about: "The last year, a square a day.",
-    subject: "person",
-    size: calendarSize,
-    Card: CalendarCard,
-  }),
-  languages: person<ProfileCardData>({
-    kind: "languages",
-    title: "Languages over the years",
-    about: "What you wrote in, year by year.",
-    subject: "person",
-    size: languagesSize,
-    Card: LanguagesCard,
-  }),
-  preview: person<ProfileCardData>({
-    kind: "preview",
-    title: "Link preview",
-    about: "What a link to your Profile shows when posted.",
-    subject: "person",
-    size: () => PREVIEW_SIZE,
-    Card: PreviewCard,
-  }),
-  standing: person<StandingCardData>({
-    kind: "standing",
-    title: "You in a repository",
-    about: "Your place among a repository's people.",
-    subject: "standing",
-    size: () => STANDING_SIZE,
-    Card: StandingCard,
-  }),
-  versus: person<VersusCardData>({
-    kind: "versus",
-    title: "Versus",
-    about: "Two people side by side, a winner for each view.",
-    subject: "person",
-    size: versusSize,
-    Card: VersusCard,
-  }),
-  archetype: person<ArchetypeCardData>({
-    kind: "archetype",
-    title: "Archetype",
-    about: "How you work, by a written rule.",
-    subject: "person",
-    size: () => ARCHETYPE_SIZE,
-    Card: ArchetypeCard,
-  }),
-  achievement: person<AchievementCardData>({
-    kind: "achievement",
-    title: "Achievement",
-    about: "A milestone you reached.",
-    subject: "person",
-    size: () => ACHIEVEMENT_SIZE,
-    Card: AchievementCard,
-  }),
-  "hall-of-fame": person<HallOfFameData>({
-    kind: "hall-of-fame",
-    title: "Hall of fame",
-    about: "What it is, and the people who built it: three on a podium, the rest beneath.",
-    subject: "repository",
-    size: hallOfFameSize,
-    Card: HallOfFameCard,
-  }),
-  "repo-compact": person<HallOfFameData>({
-    kind: "repo-compact",
-    title: "Compact",
-    about:
-      "Its name, stars and language, and a row of faces: small enough for the top of a README.",
-    subject: "repository",
-    size: () => REPO_COMPACT_SIZE,
-    Card: RepoCompactCard,
-  }),
-  "repo-stats": person<HallOfFameData>({
-    kind: "repo-stats",
-    title: "By the numbers",
-    about:
-      "Stars, commits, contributors, lines of code and maintainers, each saying what it counts.",
-    subject: "repository",
-    size: () => REPO_STATS_SIZE,
-    Card: RepoStatsCard,
-  }),
-  "repo-faces": person<HallOfFameData>({
-    kind: "repo-faces",
-    title: "Faces",
-    about: "The faces of the people who built it, most first.",
-    subject: "repository",
-    size: repoFacesSize,
-    Card: RepoFacesCard,
-  }),
-  "repo-activity": person<RepoActivityData>({
-    kind: "repo-activity",
-    title: "Activity",
-    about:
-      "The last 12 months: commits and merged pull requests by month, issues answered, the busiest faces and the Bus Factor.",
-    subject: "repository",
-    size: () => REPO_ACTIVITY_SIZE,
-    Card: RepoActivityCard,
-  }),
+const ADDRESSES: Record<CardSubject, Record<string, DrawnKind>> = {
+  person: {
+    years: "years",
+    year: "year",
+    days: "days",
+    numbers: "numbers",
+    where: "where",
+    languages: "languages",
+    still: "still",
+    works: "works",
+    milestone: "milestone",
+    strip: "strip",
+    preview: "preview",
+    totals: "numbers",
+    survival: "still",
+    repositories: "where",
+    calendar: "days",
+    archetype: "works",
+  },
+  place: { place: "place", standing: "place" },
+  versus: { versus: "versus" },
+  repository: {
+    repository: "repository",
+    people: "people",
+    land: "land",
+    age: "age",
+    release: "release",
+    numbers: "repo-numbers",
+    strip: "repo-strip",
+    "hall-of-fame": "people",
+    "repo-faces": "people",
+    "repo-compact": "repo-strip",
+    "repo-stats": "repo-numbers",
+    "repo-activity": "repository",
+  },
+  organisation: { projects: "organisation" },
 };
 
-export const PERSON_CARDS = [
-  "totals",
-  "survival",
-  "repositories",
-  "calendar",
-  "languages",
-  "preview",
-] as const;
+export type Addressed = { kind: DrawnKind; milestone: string | null };
 
-export const REPO_CARDS = [
-  "hall-of-fame",
-  "repo-compact",
-  "repo-stats",
-  "repo-faces",
-  "repo-activity",
-] as const satisfies readonly CardKind[];
+/** The Card an address names, the ones of earlier designs too; null when there is none. */
+export function cardAt(subject: CardSubject, name: string): Addressed | null {
+  const reached = /^(?:achievement|milestone)-([a-z0-9-]+)$/.exec(name);
+  if (reached) return subject === "person" ? { kind: "milestone", milestone: reached[1]! } : null;
+  const names = ADDRESSES[subject];
+  return Object.hasOwn(names, name) ? { kind: names[name]!, milestone: null } : null;
+}
+
+/** The name a Card has in its address. */
+export function addressOf(kind: DrawnKind): string {
+  return kind === "repo-numbers"
+    ? "numbers"
+    : kind === "repo-strip"
+      ? "strip"
+      : kind === "organisation"
+        ? "projects"
+        : kind;
+}

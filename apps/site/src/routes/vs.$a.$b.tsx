@@ -4,6 +4,7 @@ import { Swords, UserX } from "lucide-react";
 import { PRODUCT, type Identity, type ProfileLookup, type VersusFull } from "@commitscape/data";
 import {
   BothWork,
+  CARD_SIZE,
   Facing,
   MonthByMonth,
   VersusHead,
@@ -249,8 +250,6 @@ function Body() {
 
 function Share({ a, b }: { a: string; b: string }) {
   const { origin } = Route.useLoaderData();
-  const { v } = useVersus();
-  const known = v.rows.filter((r) => r.a !== null || r.b !== null);
   return (
     <ShareButton
       origin={origin}
@@ -262,8 +261,7 @@ function Share({ a, b }: { a: string; b: string }) {
           title: "Versus",
           about: "Two people side by side.",
           url: `/api/cards/vs/${a}/${b}/versus`,
-          width: 640,
-          height: 170 + known.length * 34,
+          ...CARD_SIZE,
           link: `/vs/${a}/${b}`,
           share: `@${a} versus @${b}, view by view.`,
           alt: `${a} versus ${b}`,

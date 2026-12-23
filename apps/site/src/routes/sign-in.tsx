@@ -207,8 +207,8 @@ function Showcase() {
     >
       <div className="flex w-full max-w-[520px] flex-col gap-5">
         {[
-          { file: "calendar", alt: `@${SAMPLE}’s last year, a square a day`, w: 855, h: 236 },
-          { file: "totals", alt: `@${SAMPLE}’s totals`, w: 600, h: 236 },
+          { file: "days", alt: `@${SAMPLE}’s last year, a block a day`, w: 480, h: 240 },
+          { file: "numbers", alt: `@${SAMPLE} in numbers`, w: 480, h: 240 },
         ].map((c) => (
           <picture key={c.file}>
             <source

@@ -1,14 +1,29 @@
-const query = (theme: "light" | "dark", style: string) =>
-  [theme === "dark" ? "theme=dark" : "", style].filter(Boolean).join("&");
+const query = (theme: "light" | "dark", style: string, narrow = false) =>
+  [theme === "dark" ? "theme=dark" : "", style, narrow ? "narrow" : ""].filter(Boolean).join("&");
 
-/** The README Markdown for a Card in a style: GitHub picks the dark one when the reader's theme is dark. */
-export function markdownOf(url: string, alt: string, link: string, style = ""): string {
-  const light = query("light", style);
+/** The README HTML for a Card: the reader's theme picks the light or dark picture, and a narrow page the smaller one. */
+export function markdownOf(
+  url: string,
+  alt: string,
+  link: string,
+  style = "",
+  { dark = true, narrow = false } = {},
+): string {
+  const src = (theme: "light" | "dark", small = false) => {
+    const q = query(theme, style, small);
+    return `${url}.svg${q ? `?${q}` : ""}`;
+  };
+  const source = (media: string, theme: "light" | "dark", small = false) =>
+    `    <source media="${media}" srcset="${src(theme, small)}">`;
+  const PHONE = "(max-width: 480px)";
+  const DARK = "(prefers-color-scheme: dark)";
   return [
     `<a href="${link}">`,
     "  <picture>",
-    `    <source media="(prefers-color-scheme: dark)" srcset="${url}.svg?${query("dark", style)}">`,
-    `    <img alt="${alt}" src="${url}.svg${light ? `?${light}` : ""}">`,
+    ...(narrow && dark ? [source(`${DARK} and ${PHONE}`, "dark", true)] : []),
+    ...(narrow ? [source(PHONE, "light", true)] : []),
+    ...(dark ? [source(DARK, "dark")] : []),
+    `    <img alt="${alt}" src="${src("light")}">`,
     "  </picture>",
     "</a>",
   ].join("\n");

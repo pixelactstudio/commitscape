@@ -15,12 +15,12 @@ import {
 } from "@commitscape/data";
 import {
   App,
+  addressOf,
   CARDS,
   dataQuery,
   date,
   GIT_SCREENS,
   gitKeyOf,
-  hallOfFameCardSize,
   InlineLink,
   paramsOf,
   primaryRequest,
@@ -33,13 +33,9 @@ import {
   BADGE_TITLES,
   badgeWidth,
   notBuilt,
-  REPO_ACTIVITY_SIZE,
   REPO_BADGES,
-  REPO_CARDS,
-  REPO_COMPACT_SIZE,
-  REPO_STATS_SIZE,
-  repoFacesCardSize,
   SCREEN_SKELETONS,
+  sizeOf,
   ScreenColumn,
   SourceContext,
   TITLES,
@@ -70,8 +66,7 @@ import { useRemember } from "#/lib/recent";
 import { Building, BuildSteps } from "#/components/Building";
 import { leftWords } from "#/lib/build";
 import { Missing } from "#/components/Missing";
-import { ShareButton } from "#/components/ShareDialog";
-import type { CardChoice } from "#/components/CardStudio";
+import { ShareButton, type CardChoice } from "#/components/ShareDialog";
 
 export const Route = createFileRoute("/gh/$owner/$repo")({
   staticData: { frame: "workspace" },
@@ -532,7 +527,6 @@ function Report({
         <HallShare
           owner={lookup.owner}
           repo={lookup.name}
-          people={people}
           label="Share"
           variant="secondary"
         />
@@ -580,29 +574,26 @@ function countsOf(status: GitStatus | undefined | null): WorkspaceSlots["counts"
   };
 }
 
-const TEMPLATES = REPO_CARDS.map((kind) => ({
-  kind,
-  title: CARDS[kind].title,
-  about: CARDS[kind].about,
-}));
+const TEMPLATES = [
+  ["people", "Who made it", "who made it"],
+  ["repository", "A year of it", "a year"],
+  ["land", "From the air", "from the air"],
+  ["age", "How old it is", "age"],
+  ["release", "Latest release", "latest release"],
+  ["repo-numbers", "In numbers", "in numbers"],
+  ["repo-strip", "Strip", "strip"],
+] as const;
 
-function repoChoices(owner: string, repo: string, people: number): CardChoice[] {
-  const sizes: Record<(typeof REPO_CARDS)[number], { width: number; height: number }> = {
-    "hall-of-fame": hallOfFameCardSize(people),
-    "repo-compact": REPO_COMPACT_SIZE,
-    "repo-stats": REPO_STATS_SIZE,
-    "repo-faces": repoFacesCardSize(people),
-    "repo-activity": REPO_ACTIVITY_SIZE,
-  };
-  const cards: CardChoice[] = TEMPLATES.map((t) => ({
-    id: t.kind,
-    title: t.title,
-    about: t.about,
-    url: `/api/cards/gh/${owner}/${repo}/${t.kind}`,
-    ...sizes[t.kind],
+function repoChoices(owner: string, repo: string): CardChoice[] {
+  const cards: CardChoice[] = TEMPLATES.map(([kind, title, said]) => ({
+    id: kind,
+    title,
+    about: CARDS[kind].about,
+    url: `/api/cards/gh/${owner}/${repo}/${addressOf(kind)}`,
+    ...sizeOf(kind),
     link: `/gh/${owner}/${repo}`,
     share: `The people who built ${owner}/${repo}.`,
-    alt: `${owner}/${repo}: ${t.title.toLowerCase()} Card`,
+    alt: `${owner}/${repo}: ${said} Card`,
   }));
   const badges: CardChoice[] = REPO_BADGES.map((kind) => ({
     id: kind,
@@ -622,20 +613,18 @@ function repoChoices(owner: string, repo: string, people: number): CardChoice[] 
 function HallShare({
   owner,
   repo,
-  people,
   label,
   variant,
-  first = "hall-of-fame",
+  first = "people",
 }: {
   owner: string;
   repo: string;
-  people: number;
   label: string;
   variant: "primary" | "secondary";
   first?: string;
 }) {
   const { origin } = Route.useLoaderData();
-  const all = repoChoices(owner, repo, people);
+  const all = repoChoices(owner, repo);
   const choices = [...all.filter((c) => c.id === first), ...all.filter((c) => c.id !== first)];
   return (
     <ShareButton

@@ -19,7 +19,6 @@
     "./kit/primitives": "./src/kit/primitives.tsx",
     "./components/Face": "./src/components/Face.tsx",
     "./components/Logo": "./src/components/Logo.tsx",
-    "./cards/style": "./src/cards/style.ts",
     "./sheet": "./src/sheet/index.ts",
     "./shell": "./src/shell/index.ts",
     "./ds": "./src/ds/index.ts",
