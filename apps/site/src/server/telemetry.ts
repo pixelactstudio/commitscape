@@ -1,9 +1,7 @@
 import "@tanstack/react-start/server-only";
 import * as Sentry from "@sentry/tanstackstart-react";
-
-declare const __ROUTES__: string[] | undefined;
-
-export const ROUTES: readonly string[] = typeof __ROUTES__ === "undefined" ? [] : __ROUTES__;
+import { plainReport, routeOf as routeIn } from "@commitscape/data/redact";
+import { ROUTES } from "#/lib/routes";
 
 export const SERVER_FN_ROUTE = "/_serverFn";
 
@@ -18,42 +16,17 @@ export type EngineOutcome =
 
 export type AnswerSource = "engine" | "report" | "stored" | "unchanged";
 
-type Scored = { route: string; literal: number; length: number; splat: boolean };
+/** The route pattern of the Site that serves a path; null when no route does. */
+export const routeOf = (path: string, routes: readonly string[] = ROUTES): string | null =>
+  routeIn(path, routes);
 
-function scoreOf(route: string, parts: string[]): Scored | null {
-  const pattern = route.split("/").filter(Boolean);
-  let literal = 0;
-  for (let i = 0; i < pattern.length; i++) {
-    const want = pattern[i] ?? "";
-    if (want === "$")
-      return parts.length > i ? { route, literal, length: pattern.length, splat: true } : null;
-    const got = parts[i];
-    if (got === undefined) return null;
-    if (want.startsWith("$")) continue;
-    if (want !== got) return null;
-    literal++;
-  }
-  return parts.length === pattern.length
-    ? { route, literal, length: pattern.length, splat: false }
-    : null;
-}
+export const PLAIN_REPORTS = Symbol.for("commitscape.plain-reports");
 
-/** The route pattern of the Site that serves a path, as TanStack Router names it (`/api/reports/$owner/$repo/answer`): the most literal match, a splat (`$`) only when nothing else matches. Null when no route does. */
-export function routeOf(path: string, routes: readonly string[] = ROUTES): string | null {
-  const parts = path.split("/").filter(Boolean);
-  let best: Scored | null = null;
-  for (const route of routes) {
-    const s = scoreOf(route.replace(/\/$/, "") || "/", parts);
-    if (!s) continue;
-    if (
-      !best ||
-      Number(best.splat) - Number(s.splat) > 0 ||
-      (best.splat === s.splat &&
-        (s.literal > best.literal || (s.literal === best.literal && s.length > best.length)))
-    )
-      best = s;
-  }
-  return best?.route ?? null;
+/** Has everything Sentry is sent from this process pass through `plainReport` first; `instrument.server.mjs`, which starts Sentry before the Site is loaded, looks for it. */
+export function keepReportsPlain(host: string, routes: readonly string[] = ROUTES): void {
+  Object.assign(globalThis, {
+    [PLAIN_REPORTS]: (report: unknown) => plainReport(report, { host, routes }),
+  });
 }
 
 const fnRequests = new WeakSet<Sentry.Span>();

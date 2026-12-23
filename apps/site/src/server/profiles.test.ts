@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import { now, schema } from "@commitscape/server";
+import { noteClosed, now, schema } from "@commitscape/server";
 import { TOKEN_LOST } from "#/lib/token-lost";
 import { testDb } from "#/test/deps";
 import {
@@ -387,6 +387,22 @@ describe("a Profile from GitHub", () => {
     await db.update(schema.githubCache).set({ until: now() - 1 });
     await readProfile(deps, member, "alice", true);
     expect(gh.asked.length).toBe(before + 8);
+  });
+
+  test("a stored copy names no repository that closed since it was read, except to the person themselves", async () => {
+    const gh = fakeGitHub();
+    const db = await testDb();
+    const deps = { db, github: { api: "http://github.test", token: "site", fetcher: gh.fetcher } };
+    const before = await readProfile(deps, member, "alice", true);
+    expect(JSON.stringify(before)).toContain("rocket");
+    await noteClosed(db, [{ name: "acme/rocket" }]);
+    const after = await readProfile(deps, member, "alice", true);
+    expect(JSON.stringify(after)).not.toContain("rocket");
+    expect(after.totals).toEqual(before.totals);
+    expect(after.identity).toEqual(before.identity);
+    expect(JSON.stringify(await readProfile(deps, visitor, "alice"))).not.toContain("rocket");
+    const own = await readProfile(deps, as("alice", "ghu_alice"), "alice", true);
+    expect(JSON.stringify(own)).toContain("rocket");
   });
 
   test("nobody signed in never reaches GitHub: the stored copy however old and never pull requests, and someone new is not read", async () => {

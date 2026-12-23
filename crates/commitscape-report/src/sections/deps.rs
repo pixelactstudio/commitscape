@@ -345,6 +345,7 @@ pub struct DepsSummary {
     pub total: u32,
     pub runtime: u32,
     pub dev: u32,
+    pub unanswered: u32,
     pub by_priority: Vec<DepCount>,
     pub by_status: Vec<DepCount>,
     pub by_behind: Vec<DepCount>,
@@ -445,8 +446,10 @@ pub struct ManifestChange {
 pub struct Facts {
     pub resolved: BTreeMap<Named, String>,
     pub registry: BTreeMap<Named, Registered>,
+    pub unanswered: BTreeSet<Named>,
     pub github: DepsGitHub,
     pub repos: BTreeMap<String, History>,
+    pub unread: BTreeSet<String>,
     pub osv: DepsGitHub,
     pub vulns: BTreeMap<Named, Vec<Vuln>>,
     pub changes: Result<Vec<ManifestChange>, String>,
@@ -457,8 +460,10 @@ impl Default for Facts {
         Facts {
             resolved: BTreeMap::new(),
             registry: BTreeMap::new(),
+            unanswered: BTreeSet::new(),
             github: DepsGitHub::NotAsked,
             repos: BTreeMap::new(),
+            unread: BTreeSet::new(),
             osv: DepsGitHub::NotAsked,
             vulns: BTreeMap::new(),
             changes: Err("the history was not read".to_string()),
@@ -838,8 +843,8 @@ fn tallies(groups: BTreeMap<String, Vec<&Dependency>>) -> Vec<DepTally> {
     out
 }
 
-/// The dependencies in numbers: by priority, status, how far behind, ecosystem and manifest; the licences in use; the advisories by severity and how many have a fix; the days the versions in use are behind in all and by age; and how many GitHub Actions are pinned to a commit.
-pub fn summary_of(packages: &[Dependency], manifests: &[String]) -> DepsSummary {
+/// The dependencies in numbers: by priority, status, how far behind, ecosystem and manifest; the licences in use; the advisories by severity and how many have a fix; the days the versions in use are behind in all and by age; and how many GitHub Actions are pinned to a commit. `unanswered` is how many of them their registry or GitHub was asked about and gave no answer for.
+pub fn summary_of(packages: &[Dependency], manifests: &[String], unanswered: usize) -> DepsSummary {
     let mut by_ecosystem: BTreeMap<String, Vec<&Dependency>> = BTreeMap::new();
     let mut by_manifest: BTreeMap<String, Vec<&Dependency>> =
         manifests.iter().map(|m| (m.clone(), Vec::new())).collect();
@@ -883,6 +888,7 @@ pub fn summary_of(packages: &[Dependency], manifests: &[String]) -> DepsSummary 
         total: count(packages.len()),
         runtime: count(packages.iter().filter(|d| !d.dev).count()),
         dev: count(packages.iter().filter(|d| d.dev).count()),
+        unanswered: count(unanswered),
         by_priority: counted(
             packages.iter().map(|d| d.priority.word()),
             &DepPriority::EVERY.map(DepPriority::word),
@@ -1056,7 +1062,7 @@ pub fn git_of(changes: &[ManifestChange], named: &Named) -> Option<DepGit> {
 }
 
 impl Dependencies {
-    /// The Gathered Section `/api/deps?`: every direct dependency, once per ecosystem and name with every manifest declaring it, with its registry facts, how far behind it is, its known vulnerabilities, its repository's last year on GitHub (keyed by `owner/name` in lower case), its status and priority at `anchor`, and what the manifests' history says of it; with the summary and the repository's manifest history.
+    /// The Gathered Section `/api/deps?`: every direct dependency, once per ecosystem and name with every manifest declaring it, with its registry facts, how far behind it is, its known vulnerabilities, its repository's last year on GitHub (keyed by `owner/name` in lower case), its status and priority at `anchor`, and what the manifests' history says of it; with the summary and the repository's manifest history. One its registry or GitHub gave no answer for is never called abandoned or fine for want of that answer.
     pub fn of(declared: &[Declaration], facts: &Facts, anchor: i64) -> Dependencies {
         let mut merged: BTreeMap<Named, (String, bool, BTreeSet<String>)> = BTreeMap::new();
         for d in declared {
@@ -1071,6 +1077,7 @@ impl Dependencies {
         }
         let no_changes: Vec<ManifestChange> = Vec::new();
         let changes = facts.changes.as_ref().unwrap_or(&no_changes);
+        let mut unanswered = 0;
         let packages: Vec<Dependency> = merged
             .into_iter()
             .map(|(named, (wanted, dev, manifests))| {
@@ -1082,6 +1089,11 @@ impl Dependencies {
                 let history = repo
                     .as_ref()
                     .and_then(|r| facts.repos.get(&r.to_ascii_lowercase()));
+                let silent = facts.unanswered.contains(&named)
+                    || repo
+                        .as_ref()
+                        .is_some_and(|r| facts.unread.contains(&r.to_ascii_lowercase()));
+                unanswered += usize::from(silent);
                 let people = history.map(|h| people_of(h, anchor));
                 let resolved = facts.resolved.get(&named).cloned();
                 let latest = registered
@@ -1128,8 +1140,15 @@ impl Dependencies {
                     priority: DepPriority::Unknown,
                     reasons: Vec::new(),
                 };
+                if silent && dep.status == DepStatus::Abandoned {
+                    dep.status = DepStatus::Unknown;
+                }
                 let (priority, reasons) = priority_of(&dep);
-                dep.priority = priority;
+                dep.priority = if silent && priority == DepPriority::Fine {
+                    DepPriority::Unknown
+                } else {
+                    priority
+                };
                 dep.reasons = reasons;
                 dep
             })
@@ -1144,7 +1163,7 @@ impl Dependencies {
             read_at: anchor,
             github: facts.github,
             osv: facts.osv,
-            summary: summary_of(&packages, &manifests),
+            summary: summary_of(&packages, &manifests, unanswered),
             history: history_of(&facts.changes, anchor),
             manifests,
             packages,
@@ -1448,6 +1467,72 @@ mod tests {
         assert_eq!(json["packages"][0]["priority"], "watch");
     }
 
+    #[test]
+    fn no_answer_is_neither_abandoned_nor_fine() {
+        let named = |name: &str| ("npm".to_string(), name.to_string());
+        let names = ["archived", "deprecated", "fresh", "old", "plain", "silent"];
+        let declared = names.map(|name| Declaration {
+            ecosystem: "npm".into(),
+            name: name.into(),
+            wanted: "1.0.0".into(),
+            dev: false,
+            manifest: "package.json".into(),
+        });
+        let on_registry = |name: &str, days: i64, repo: bool| {
+            (
+                named(name),
+                Registered {
+                    latest: Some("1.0.0".into()),
+                    latest_at: Some(NOW - days * DAY),
+                    deprecated: name == "deprecated",
+                    repo: repo.then(|| format!("acme/{name}")),
+                    ..Registered::default()
+                },
+            )
+        };
+        let mut facts = Facts {
+            registry: BTreeMap::from([
+                on_registry("archived", 400, true),
+                on_registry("deprecated", 400, true),
+                on_registry("fresh", 10, true),
+                on_registry("old", 400, true),
+                on_registry("plain", 400, false),
+            ]),
+            unanswered: BTreeSet::from([named("silent")]),
+            github: DepsGitHub::Failed,
+            unread: ["archived", "deprecated", "fresh", "old"]
+                .map(|name| format!("acme/{name}"))
+                .into(),
+            ..Facts::default()
+        };
+        let of = |facts: &Facts| {
+            let deps = Dependencies::of(&declared, facts, NOW);
+            let priorities: Vec<&str> = deps.packages.iter().map(|d| d.priority.word()).collect();
+            (priorities.join(" "), deps.summary.unanswered)
+        };
+        assert_eq!(
+            of(&facts),
+            ("unknown act unknown unknown plan unknown".to_string(), 5)
+        );
+        let archived = History {
+            archived: true,
+            ..History::default()
+        };
+        let kept = history(&[("ann", 5, 1), ("bob", 5, 1)]);
+        facts.github = DepsGitHub::Read;
+        facts.unread = BTreeSet::new();
+        facts.repos = BTreeMap::from([
+            ("acme/archived".to_string(), archived),
+            ("acme/deprecated".to_string(), kept.clone()),
+            ("acme/fresh".to_string(), kept.clone()),
+            ("acme/old".to_string(), kept),
+        ]);
+        assert_eq!(
+            of(&facts),
+            ("act act fine fine plan unknown".to_string(), 1)
+        );
+    }
+
     fn change(
         at: i64,
         author: &str,
@@ -1728,6 +1813,7 @@ mod tests {
         let s = summary_of(
             &[a, b],
             &["package.json".into(), ".github/workflows/ci.yml".into()],
+            0,
         );
         assert_eq!((s.total, s.runtime, s.dev), (2, 1, 1));
         assert_eq!(

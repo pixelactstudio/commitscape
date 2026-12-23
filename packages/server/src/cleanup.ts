@@ -1,12 +1,15 @@
-import { and, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { Db } from "./db/client";
 import {
   access,
+  personDays,
+  profiles,
   rateLimits,
   repoEvents,
   repositories,
   session,
   shares,
+  user,
   verification,
 } from "./db/schema";
 import { sweepCopies } from "./copies";
@@ -61,6 +64,30 @@ export async function retainConnected(db: Db, storage: Storage): Promise<number>
   return old.length;
 }
 
+/** Deletes the Profile and the days kept of people nobody signed in has looked at for thirty days, whose copy was therefore not read again; those of someone with an account here stay as long as the account. */
+export async function forgetPeople(db: Db): Promise<number> {
+  const before = now() - RETAIN_FOR;
+  const read = sql`greatest(coalesce(${profiles.fetchedAt}, 0), ${profiles.identityAt})`;
+  const gone = await db
+    .delete(profiles)
+    .where(
+      and(
+        lt(read, before),
+        sql`not exists (select 1 from ${user} where lower(${user.login}) = ${profiles.login})`,
+      ),
+    )
+    .returning({ login: profiles.login });
+  await db
+    .delete(personDays)
+    .where(
+      and(
+        lt(personDays.fetchedAt, before),
+        sql`not exists (select 1 from ${user} where lower(${user.login}) = ${personDays.login})`,
+      ),
+    );
+  return gone.length;
+}
+
 const EVENTS_FOR = 30 * 24 * 3600;
 
 /** Deletes everything that has expired; the scheduler runs it every fifteen minutes. */
@@ -113,5 +140,6 @@ export async function cleanup(db: Db, storage: Storage): Promise<Record<string, 
     github: await pruneGitHubCache(db),
     lent: await pruneLent(db),
     events: events.length,
+    people: await forgetPeople(db),
   };
 }

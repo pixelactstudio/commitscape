@@ -19,7 +19,6 @@ import {
   schema,
   packKey,
   screensKey,
-  sha256,
   type AtlasJob,
   type BuildJob,
   type Db,
@@ -134,7 +133,7 @@ async function claimedJob(
   const more = asked.more ?? 0;
   const who = {
     userId: asked.userId,
-    repo: repo.isPrivate ? `private:${sha256(repo.id).slice(0, 16)}` : repo.id,
+    repo: repo.isPrivate ? `private:${buildId}` : repo.id,
   };
   const phases = new Phases();
   const about = {

@@ -37,7 +37,7 @@ import { engineOf, survivingTotal } from "./engine";
 import { SiteError } from "./http";
 import { isHidden, unlistedAmong } from "./people";
 import { personDaysOf } from "./person-days";
-import { NotRead, STORED_ONLY } from "./profiles";
+import { NotRead, STORED_ONLY, stillOpen } from "./profiles";
 import { reportEntry, type Deps } from "./repos";
 import { standingsOf } from "./standings";
 import { versusOf } from "./versus";
@@ -62,7 +62,7 @@ export async function storedProfile(deps: Deps, login: string): Promise<Profile 
     .select({ data: profiles.data })
     .from(profiles)
     .where(and(eq(profiles.login, login.toLowerCase()), eq(profiles.scope, "public")));
-  return row?.data ? (JSON.parse(row.data) as Profile) : null;
+  return row?.data ? stillOpen(deps.db, JSON.parse(row.data) as Profile) : null;
 }
 
 const sum = (list: readonly number[]) => list.reduce((a, b) => a + b, 0);

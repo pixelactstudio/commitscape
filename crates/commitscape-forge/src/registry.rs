@@ -806,6 +806,14 @@ impl Registries {
         Ok(out)
     }
 
+    fn if_any(&self, name: &str, url: &str) -> Result<Option<Vec<u8>>, RegistryError> {
+        match self.get(name, url, None) {
+            Ok(body) => Ok(Some(body)),
+            Err(RegistryError::NotFound(_)) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
     fn fetch(
         &self,
         name: &str,
@@ -881,14 +889,13 @@ impl Registries {
                     None,
                 )?;
                 let newest = text(&json(&latest)?, "/Version");
-                let module_file = newest.and_then(|v| {
-                    self.get(
+                let module_file = match newest {
+                    Some(v) => self.if_any(
                         name,
                         &format!("https://proxy.golang.org/{module}/@v/{}.mod", go_escape(&v)),
-                        None,
-                    )
-                    .ok()
-                });
+                    )?,
+                    None => None,
+                };
                 let mut package = go_from(name, &latest, module_file.as_deref())?;
                 if let Ok(list) = self.get(
                     name,
@@ -957,8 +964,8 @@ impl Registries {
                     .flatten()
                     .filter(|page| page.get("items").is_none())
                     .filter_map(|page| text(page, "/@id"))
-                    .filter_map(|url| self.get(name, &url, None).ok())
-                    .collect();
+                    .map(|url| self.get(name, &url, None))
+                    .collect::<Result<_, _>>()?;
                 nuget_from(&index, &pages)
             }
             Ecosystem::Maven => {
@@ -971,10 +978,10 @@ impl Registries {
                 );
                 let metadata = self.get(name, &format!("{base}/maven-metadata.xml"), None)?;
                 let first = maven_from(&metadata, None)?;
-                let pom = first.latest.as_ref().and_then(|v| {
-                    self.get(name, &format!("{base}/{v}/{artifact}-{v}.pom"), None)
-                        .ok()
-                });
+                let pom = match &first.latest {
+                    Some(v) => self.if_any(name, &format!("{base}/{v}/{artifact}-{v}.pom"))?,
+                    None => None,
+                };
                 maven_from(&metadata, pom.as_deref())
             }
             Ecosystem::Actions => Err(RegistryError::NotFound(name.to_string())),

@@ -13,6 +13,7 @@ import { mine } from "#/server/me";
 import { readable, reportEntry } from "#/server/repos";
 import { searchGitHub } from "#/server/search";
 import { CONTENT_KINDS, NAME_KINDS, searchYours, type SearchRepo } from "#/server/search-yours";
+import { takingTurns } from "#/server/turns";
 import { deps, profileDeps, viewerOf } from "#/server/viewer";
 
 const LIMIT = { action: "search", max: 90, seconds: 60 };
@@ -68,7 +69,9 @@ function openedBy(
   return repos;
 }
 
-const YOURS_LIMIT = { action: "search-yours", max: 600, seconds: 60 };
+const YOURS_LIMIT = { action: "search-yours", max: 300, seconds: 60 };
+const AT_ONCE = 4;
+const turn = takingTurns(AT_ONCE);
 
 const asked = z.object({
   q: z.string().max(120),
@@ -79,6 +82,7 @@ const asked = z.object({
     .optional(),
 });
 
+/** One search of a person's: at most one of names and one of contents at a time for them, a few at a time for everybody, and none for letters typed over since. */
 async function searching(data: z.infer<typeof asked>, kinds: readonly SearchKind[]) {
   const request = getRequest();
   const s = await auth.api.getSession({ headers: request.headers });
@@ -106,10 +110,19 @@ async function searching(data: z.infer<typeof asked>, kinds: readonly SearchKind
         gone: false,
       });
   }
-  return searchYours(db(), repos, data, kinds, (id, key) => {
-    const [owner = "", name = ""] = id.split("/");
-    return reportEntry(deps(), viewer, owner, name, key, false);
-  });
+  return turn(`${s.user.id} ${kinds.join()}`, request.signal, () =>
+    searchYours(
+      db(),
+      repos,
+      data,
+      kinds,
+      (id, key) => {
+        const [owner = "", name = ""] = id.split("/");
+        return reportEntry(deps(), viewer, owner, name, key, false);
+      },
+      { signal: request.signal },
+    ),
+  );
 }
 
 /** Repositories, pull requests, people, branches and releases by name in every repository the signed-in person can open; the repositories they opened last while nothing is typed. */

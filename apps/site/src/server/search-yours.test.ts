@@ -201,6 +201,23 @@ describe("search in every repository of a person", () => {
     ]);
   });
 
+  test("a search whose asker left asks the database nothing more, and says what it left out", async () => {
+    const { db } = await setUp();
+    const left = await searchYours(
+      db,
+      [listed("rocket")],
+      { q: "laun" },
+      NAME_KINDS,
+      async () => deps,
+      { signal: AbortSignal.abort() },
+    );
+    expect(left).toMatchObject({
+      groups: [],
+      late: ["pull", "person", "branch", "release"],
+      close: null,
+    });
+  });
+
   test("letters that mean something to the database are only letters", async () => {
     const { search } = await setUp();
     expect((await search({ q: "100%" })).groups.map((g) => g.kind)).toEqual(["pull"]);
