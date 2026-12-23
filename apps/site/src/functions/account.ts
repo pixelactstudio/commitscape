@@ -138,6 +138,7 @@ export const saveMySettings = createServerFn({ method: "POST" })
         .optional(),
       digest: z.enum(["off", "daily", "weekly"]).optional(),
       buildDone: z.boolean().optional(),
+      start: z.enum(["home", "last"]).optional(),
     }),
   )
   .handler(async ({ data }) => {

@@ -37,7 +37,11 @@ const node = (
   },
 });
 
-function github(pages: Node[][], decisions: Record<number, string> = {}) {
+function github(
+  pages: Node[][],
+  decisions: Record<number, string> = {},
+  open: Record<string, unknown> | null = null,
+) {
   const asked: (string | null)[] = [];
   const decided: number[] = [];
   const fetcher = (async (_url: string, init: RequestInit) => {
@@ -46,6 +50,7 @@ function github(pages: Node[][], decisions: Record<number, string> = {}) {
       variables: { after: string | null };
     };
     if (query.includes("pullRequest(number:")) {
+      if (open) return Response.json({ data: { repository: open } });
       const numbers = [...query.matchAll(/pullRequest\(number: (\d+)\)/g)].map((m) => Number(m[1]));
       decided.push(...numbers);
       return Response.json({
@@ -344,5 +349,70 @@ test("a pull request keeps its head's checks, its first commit and the issues of
     headSha: null,
     checks: null,
     firstCommitAt: null,
+  });
+});
+
+test("an open pull request keeps who is asked to review it and when, how many checks passed and failed, and the folders of its files", async () => {
+  const db = await database();
+  const one: Node = {
+    ...node(8, "2026-03-06T00:00:00Z", who("Cy")),
+    files: {
+      nodes: [
+        { path: "src/engine/burn.ts" },
+        { path: "src/engine/heat.ts" },
+        { path: "README.md" },
+      ],
+    },
+  };
+  const read = github(
+    [[one]],
+    {},
+    {
+      p8: {
+        number: 8,
+        reviewDecision: "REVIEW_REQUIRED",
+        reviewRequests: {
+          nodes: [{ requestedReviewer: { login: "Ada" } }, { requestedReviewer: {} }],
+        },
+        requests: {
+          nodes: [
+            { createdAt: "2026-03-01T00:00:00Z", requestedReviewer: { login: "Ada" } },
+            { createdAt: "2026-03-04T00:00:00Z", requestedReviewer: { login: "Ada" } },
+            { createdAt: "2026-03-05T00:00:00Z", requestedReviewer: { login: "Bob" } },
+          ],
+        },
+        head: {
+          nodes: [
+            {
+              commit: {
+                statusCheckRollup: {
+                  state: "FAILURE",
+                  contexts: {
+                    checkRunCountsByState: [
+                      { state: "SUCCESS", count: 11 },
+                      { state: "FAILURE", count: 2 },
+                      { state: "IN_PROGRESS", count: 1 },
+                      { state: "SKIPPED", count: 3 },
+                    ],
+                    statusContextCountsByState: [{ state: "SUCCESS", count: 1 }],
+                  },
+                },
+              },
+            },
+          ],
+        },
+      },
+    },
+  );
+  await readPulls(db, read.gh, "acme/rocket", "acme", "rocket", Date.now() + 60_000);
+  const [row] = await db.select().from(pullRequests);
+  expect(row).toMatchObject({
+    reviewDecision: "review_required",
+    asked: [{ login: "ada", at: Date.parse("2026-03-04T00:00:00Z") / 1000 }],
+    checks: "failure",
+    checksPassed: 12,
+    checksFailed: 2,
+    checksTotal: 15,
+    folders: ["src/engine", ""],
   });
 });

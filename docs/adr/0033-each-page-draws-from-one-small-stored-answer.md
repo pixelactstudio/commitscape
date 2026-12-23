@@ -24,7 +24,15 @@ The landscape design draws a repository as time and land: commits a week for eac
 
 ## The Site's part
 
-Written by the Site's side of this decision.
+What comes from GitHub and from the Site's own database follows the same thought.
+
+- **A page is drawn from what is stored, and GitHub is asked beside it.** The Site's answers are of two kinds. One reads Postgres and the engine's kept answers only (the board of pull requests, every wait, who reviewed whom, a person's repositories by the day, projects, search) and a route may wait for it. The other asks GitHub with the signed-in person's own token (what waits on them, the checks of a pull request right now, a person's days the first time in a day) and no route waits for it: the page shows a skeleton, or the last answer kept, until it comes.
+- **What changes on an open pull request without marking it updated is read again on every read.** Who is asked for a review and when, the review decision and the counts of checks are not in GitHub's order of updates, so the Builder asks for them of every open pull request, twenty at a time. GitHub's webhooks keep who is asked in step between two reads.
+- **One answer for a comparison.** The Site puts two to four repositories together from the answers it already keeps, rather than the browser opening a Report for each.
+- **A person's days come from GitHub, by repository, and are kept for a day.** Reading them from the Stored Indexes alone would show only the repositories commitscape has read. A range GitHub cannot list in one go is halved. When GitHub does not answer, the days are worked out from what is stored and the answer says so.
+- **Access is decided once, where the list of repositories is made.** Home, the feed of what happened, the Monday page and its feed, and search all start from the same list of repositories the person can open, in which a private repository stands only while the GitHub App still lists it for them. None of them can count or find what is not in that list.
+- **Private work is named only to those who could open it.** A person chooses that their private work is left out, counted or named. Named is checked against the reader's own access each time, and for everybody else the repository is only counted. Before this, choosing "named" showed the whole Profile, titles too, to anyone.
+- **Done is a moment, not a state.** What a person marks done is kept as a key and a time. The item returns by itself when what asks for it is newer than the mark, so nothing has to be cleaned up when a pull request is merged or asked for again.
 
 ## Considered
 

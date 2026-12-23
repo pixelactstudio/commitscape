@@ -17,14 +17,15 @@ import {
 } from "@commitscape/data";
 import { survivingTotal } from "./engine";
 import { SiteError } from "./http";
-import { isHidden } from "./people";
+import { choicesOf } from "./people";
 import { readProfile, STORED_ONLY, type ProfileDeps, type ProfileViewer } from "./profiles";
 
 const VERSUS_PRS_FOR = 3 * 365 * 86_400;
 
 async function read(deps: ProfileDeps, login: string, reader: ProfileViewer, full = true) {
   if (!isLogin(login)) throw new SiteError(404, "That is not a GitHub username.");
-  if (await isHidden(deps, login))
+  const chosen = await choicesOf(deps, login);
+  if (chosen.hidden || !chosen.versus)
     throw new SiteError(404, `@${login} has chosen to stay out of comparisons.`);
   const since = Math.floor(Date.now() / 86_400_000) * 86_400 - VERSUS_PRS_FOR;
   const p = await readProfile(deps, reader, login, full, full ? since : undefined);

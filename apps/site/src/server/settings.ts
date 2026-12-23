@@ -8,12 +8,14 @@ const { personSettings, user } = schema;
 export type WindowChoice = schema.WindowChoice;
 export type ClockChoice = schema.ClockChoice;
 export type DigestChoice = schema.DigestChoice;
+export type StartChoice = schema.StartChoice;
 
 export type Settings = {
   window: WindowChoice | null;
   clock: { mode: ClockChoice; zone: string | null };
   digest: DigestChoice;
   buildDone: boolean;
+  start: StartChoice;
   email: string | null;
   joined: number | null;
 };
@@ -23,6 +25,7 @@ export type SettingsChange = {
   clock?: { mode: ClockChoice; zone?: string | null };
   digest?: DigestChoice;
   buildDone?: boolean;
+  start?: StartChoice;
 };
 
 /** Whether a name is a time zone this runtime knows, like "Europe/Lisbon". */
@@ -38,7 +41,7 @@ export function knownZone(zone: string): boolean {
 
 const NOREPLY = /@users\.noreply\.github\.com$/i;
 
-/** A person's settings: the Window every Report opens on (null: each Report's own), their clock, the digest of what needs them, and whether a Build they started tells them when it ends; with the address mail would go to and when they first signed in. */
+/** A person's settings: the Window every Report opens on (null: each Report's own), their clock, the digest of what needs them, whether a Build they started tells them when it ends, and whether they start at Home or where they last were; with the address mail would go to and when they first signed in. */
 export async function settingsOf(deps: Pick<Deps, "db">, userId: string): Promise<Settings> {
   const [[row], [who]] = await Promise.all([
     deps.db.select().from(personSettings).where(eq(personSettings.userId, userId)),
@@ -52,6 +55,7 @@ export async function settingsOf(deps: Pick<Deps, "db">, userId: string): Promis
     clock: { mode: row?.clock ?? "commits", zone: row?.zone ?? null },
     digest: row?.digest ?? "off",
     buildDone: row?.buildDone ?? false,
+    start: row?.start ?? "home",
     email: who?.email && !NOREPLY.test(who.email) ? who.email : null,
     joined: who ? Math.floor(who.createdAt.getTime() / 1000) : null,
   };
@@ -67,6 +71,7 @@ export async function saveSettings(
   if (change.window !== undefined) set.window = change.window;
   if (change.digest !== undefined) set.digest = change.digest;
   if (change.buildDone !== undefined) set.buildDone = change.buildDone;
+  if (change.start !== undefined) set.start = change.start;
   if (change.clock !== undefined) {
     const zone =
       change.clock.mode === "utc" || change.clock.mode === "commits"

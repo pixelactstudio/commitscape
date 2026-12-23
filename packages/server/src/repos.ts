@@ -1,4 +1,4 @@
-import { eq, inArray, or } from "drizzle-orm";
+import { eq, inArray, or, sql } from "drizzle-orm";
 import type { Db } from "./db/client";
 import {
   builds,
@@ -14,6 +14,7 @@ import {
   repositories,
   storedIndexes,
   surviving,
+  userRepositories,
 } from "./db/schema";
 import { removeGit } from "./git-data";
 import { repoId } from "./names";
@@ -182,6 +183,11 @@ export async function settleRepository(
       await move(puller ?? current, [pullRequests, pullReviews]);
       await tx.update(builds).set({ repoId: id }).where(inArray(builds.repoId, earlier));
       await tx.update(repoNames).set({ repoId: id }).where(inArray(repoNames.repoId, earlier));
+      await tx.execute(sql`
+        insert into ${userRepositories} (user_id, repo_id, viewed_at, pinned, pinned_at, followed, left_out)
+        select user_id, ${id}::text, max(viewed_at), bool_or(pinned), max(pinned_at), bool_or(followed), bool_or(left_out)
+        from ${userRepositories} where repo_id = any(${sql.param(earlier)}::text[]) group by user_id
+        on conflict do nothing`);
       await tx.delete(repositories).where(inArray(repositories.id, earlier));
     }
     for (const r of members)

@@ -15,9 +15,10 @@ import { now, schema, type Db } from "@commitscape/server";
 import { graphql, type GraphQL } from "./graphql";
 import { TOKEN_LOST } from "#/lib/token-lost";
 import { SiteError } from "./http";
-import { withPrivateWork } from "./private-work";
+import { choicesOf, type Choices } from "./people";
+import { withPrivateWork, type Sees } from "./private-work";
 
-const { people, profiles } = schema;
+const { profiles } = schema;
 
 export const PROFILE_FOR = 24 * 3600;
 export const PRS_READ = 3000;
@@ -34,6 +35,7 @@ export type ProfileViewer = {
   login: () => Promise<string | null>;
   token: () => Promise<string | null>;
   member?: () => Promise<boolean>;
+  sees?: Sees;
 };
 
 export const NOT_READ = "commitscape has not read this person yet.";
@@ -683,10 +685,8 @@ function gh(deps: ProfileDeps, token: string | null, count: { requests: number }
   return { api: deps.github.api, token, fetcher: deps.github.fetcher, count };
 }
 
-async function choices(db: Db, login: string): Promise<{ hidden: boolean; namePrivate: boolean }> {
-  const [row] = await db.select().from(people).where(eq(people.login, login.toLowerCase()));
-  return { hidden: row?.hidden ?? false, namePrivate: row?.namePrivate ?? false };
-}
+const shownTo = (identity: Identity, chosen: Choices, self: boolean): Identity =>
+  self || chosen.showLocation ? identity : { ...identity, location: null };
 
 /** Who a GitHub login is, from the stored copy when it is a day old or less, else from GitHub for someone signed in, with their own token only; a hidden person is only "hidden", except to themselves. */
 export async function lookupProfile(
@@ -696,11 +696,11 @@ export async function lookupProfile(
 ): Promise<ProfileLookup & { requests: number }> {
   if (!isLogin(login)) return { status: "not_found", login, requests: 0 };
   const self = (await scopeOf(viewer, login)) === "self";
-  const chosen = await choices(deps.db, login);
+  const chosen = await choicesOf(deps, login);
   if (chosen.hidden && !self) return { status: "hidden", login, requests: 0 };
   const kept = await stored(deps.db, login, "public");
   if (kept && kept.identityAt > now() - PROFILE_FOR) {
-    const identity = JSON.parse(kept.identity) as Identity;
+    const identity = shownTo(JSON.parse(kept.identity) as Identity, chosen, self);
     if (identity.kind === "organization")
       return { status: "organization", login: identity.login, identity, requests: 0 };
     return {
@@ -714,7 +714,7 @@ export async function lookupProfile(
   }
   if (!(await isMember(viewer))) {
     if (!kept) throw new NotRead();
-    const identity = JSON.parse(kept.identity) as Identity;
+    const identity = shownTo(JSON.parse(kept.identity) as Identity, chosen, self);
     if (identity.kind === "organization")
       return { status: "organization", login: identity.login, identity, requests: 0 };
     return {
@@ -735,7 +735,7 @@ export async function lookupProfile(
     },
   );
   if (owner === "kept" && kept) {
-    const identity = JSON.parse(kept.identity) as Identity;
+    const identity = shownTo(JSON.parse(kept.identity) as Identity, chosen, self);
     return {
       status: "ok",
       identity,
@@ -760,7 +760,7 @@ export async function lookupProfile(
     return { status: "organization", login: identity.login, identity, requests: count.requests };
   return {
     status: "ok",
-    identity,
+    identity: shownTo(identity, chosen, self),
     hidden: chosen.hidden,
     self,
     fetchedAt: kept?.fetchedAt ?? null,
@@ -802,10 +802,14 @@ export async function readProfile(
   since?: number,
 ): Promise<Profile> {
   const p = await readOne(deps, viewer, login, wanted, since);
-  return p.scope === "public" && !ownCopies.has(p) ? withPrivateWork(deps.db, p) : p;
+  if (p.scope === "self") return p;
+  const chosen = await choicesOf(deps, login);
+  return withPrivateWork(
+    deps.db,
+    { ...p, identity: shownTo(p.identity, chosen, false) },
+    viewer.sees,
+  );
 }
-
-const ownCopies = new WeakSet<Profile>();
 
 /** Whether a Profile holds the pull requests a read asks for: all of them, or those from `since` on. */
 export function holds(p: Profile, since?: number): boolean {
@@ -822,21 +826,12 @@ async function readOne(
   nameOf(login);
   const member = await isMember(viewer);
   const scope = await scopeOf(viewer, login);
-  const chosen = await choices(deps.db, login);
+  const chosen = await choicesOf(deps, login);
   if (chosen.hidden && scope !== "self")
     throw new SiteError(
       404,
       "This person has chosen to stay out of comparisons, so their Profile is hidden.",
     );
-  if (chosen.namePrivate && scope === "public") {
-    const own = await stored(deps.db, login, "self");
-    const kept = own?.data ? upgraded(JSON.parse(own.data) as Profile) : null;
-    if (kept && (!wanted || holds(kept, since))) {
-      const shown: Profile = { ...kept, scope: "public", read: { ...kept.read, requests: 0 } };
-      ownCopies.add(shown);
-      return shown;
-    }
-  }
   const kept = await stored(deps.db, login, scope);
   const keptRaw = kept?.raw ? (JSON.parse(kept.raw) as Raw) : null;
   const fresh =
