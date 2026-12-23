@@ -300,6 +300,9 @@ function HotspotPanes(props: RiskViewProps) {
     }));
   }, [rows, viewer, logins]);
   const unowned = rows.filter((r) => r.state !== "Active").length;
+  const cut = rows.length < hotspotCount;
+  const every = cut ? `The first ${grouped(rows.length)}` : `All ${grouped(rows.length)}`;
+  const nobody = `${grouped(unowned)}${cut ? ` of the first ${grouped(rows.length)}` : ""} ${unowned === 1 ? "has" : "have"} no Active owner`;
   const most = Math.max(1, ...rows.map((r) => r.commits * r.lines));
   const shown = all ? rows : rows.slice(0, SHOWN);
   const note =
@@ -326,9 +329,7 @@ function HotspotPanes(props: RiskViewProps) {
             <Dot tone="data-amount-5" words="Somebody Active" />
             <Presence state="quiet" />
             <Presence state="gone" />
-            <span className="type-small-13 text-secondary">
-              {unowned === 1 ? "1 has no Active owner" : `${grouped(unowned)} have no Active owner`}
-            </span>
+            <span className="type-small-13 text-secondary">{nobody}</span>
           </div>
         )}
       </section>
@@ -391,7 +392,7 @@ function HotspotPanes(props: RiskViewProps) {
         {rows.length > SHOWN && (
           <More
             href={href({ view: all ? undefined : "hotspots" })}
-            words={all ? `Show the first ${SHOWN}` : `All ${grouped(rows.length)}`}
+            words={all ? `Show the first ${SHOWN}` : every}
           />
         )}
       </section>
@@ -445,7 +446,7 @@ function HotspotPanes(props: RiskViewProps) {
           <div className="px-4">
             <More
               href={href({ view: all ? undefined : "hotspots" })}
-              words={all ? `Show the first ${PHONE_SHOWN}` : `All ${grouped(rows.length)}`}
+              words={all ? `Show the first ${PHONE_SHOWN}` : every}
               phone
             />
           </div>
