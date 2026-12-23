@@ -1,5 +1,5 @@
 import "@tanstack/react-start/server-only";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, notInArray, sql } from "drizzle-orm";
 import type {
   LatelyFeed,
   LatelyEvent,
@@ -25,8 +25,9 @@ const FIRST_LOOK = 7 * DAY;
 const EVENTS_SHOWN = 60;
 export const LIST_DAYS = 365;
 const READ_AT_ONCE = 100;
+export const MARKS_KEPT = 1000;
 
-/** Marks something that waited as done from now on, or takes the mark back; done stays done until it asks again. */
+/** Marks something that waited as done from now on, or takes the mark back; done stays done until it asks again. A person's newest thousand marks are kept. */
 export async function markNeed(
   db: Db,
   userId: string,
@@ -42,6 +43,15 @@ export async function markNeed(
     .insert(doneNeeds)
     .values({ userId, key, at })
     .onConflictDoUpdate({ target: [doneNeeds.userId, doneNeeds.key], set: { at } });
+  const newest = db
+    .select({ key: doneNeeds.key })
+    .from(doneNeeds)
+    .where(eq(doneNeeds.userId, userId))
+    .orderBy(desc(doneNeeds.at), doneNeeds.key)
+    .limit(MARKS_KEPT);
+  await db
+    .delete(doneNeeds)
+    .where(and(eq(doneNeeds.userId, userId), notInArray(doneNeeds.key, newest)));
 }
 
 /** When a person marked each thing done, by its key. */
@@ -211,7 +221,7 @@ export async function myRepositories(
   const { chosen, ids } = followedOf(repos);
   const login = mine.user.login;
   const firstDay = Math.floor(at / DAY) - LIST_DAYS + 1;
-  const built = repos.filter((r) => r.builtAt !== null).map((r) => r.id);
+  const built = repos.filter((r) => r.builtAt !== null && !r.gone).map((r) => r.id);
   const read = built.slice(0, READ_AT_ONCE);
   const [days, weeks, open] = await Promise.all([
     repositoryDays(db, read, login, firstDay, LIST_DAYS),

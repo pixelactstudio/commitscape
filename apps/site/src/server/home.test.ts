@@ -1,11 +1,21 @@
+import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vite-plus/test";
 import { schema, seedIndex, type Db } from "@commitscape/server";
 import { testDb } from "#/test/deps";
 import { chooseRepositories, repositoriesOf } from "./dashboard";
-import { followedOf, latelyIn, markNeed, marksOf, myRepositories, visitOf } from "./home";
+import {
+  followedOf,
+  latelyIn,
+  markNeed,
+  marksOf,
+  MARKS_KEPT,
+  myRepositories,
+  visitOf,
+} from "./home";
 import type { Mine } from "./me";
 
 const {
+  doneNeeds,
   githubReleases,
   pullRequests,
   pullReviews,
@@ -162,6 +172,19 @@ describe("a person's repositories", () => {
     expect(listed.map((r) => r.id)).toContain("acme/secret");
   });
 
+  test("name one GitHub no longer shows as gone, with nothing of what was in it", async () => {
+    const db = await seeded();
+    await db.insert(userRepositories).values({ userId: "u1", repoId: "acme/rocket", viewedAt: AT });
+    await db
+      .update(repositories)
+      .set({ status: "not_found", isPrivate: true })
+      .where(eq(repositories.id, "acme/rocket"));
+    const mine = await myRepositories(db, installed(), "u1", AT);
+    expect(mine.repositories).toMatchObject([
+      { id: "acme/rocket", state: "gone", followed: false, days: null, week: null, open: null },
+    ]);
+  });
+
   test("are followed as they work in them until they choose, and never when left out", async () => {
     const db = await seeded();
     const mine = installed(["acme/rocket", false], ["acme/new", true]);
@@ -192,6 +215,25 @@ test("a mark is one person's own, and taking it back forgets it", async () => {
   expect((await marksOf(db, "u2")).size).toBe(0);
   await markNeed(db, "u1", "review:acme/rocket#1", false);
   expect((await marksOf(db, "u1")).size).toBe(0);
+});
+
+test("only a person's newest marks are kept, however many they send", async () => {
+  const db = await seeded();
+  await db
+    .insert(doneNeeds)
+    .values(
+      Array.from({ length: MARKS_KEPT }, (_, i) => ({ userId: "u1", key: `k${i}`, at: 100 + i })),
+    );
+  await markNeed(db, "u2", "theirs", true, 1);
+  await markNeed(db, "u1", "new", true, 5000);
+  const marks = await marksOf(db, "u1");
+  expect([marks.size, marks.has("new"), marks.has("k0"), marks.has("k1")]).toEqual([
+    MARKS_KEPT,
+    true,
+    false,
+    true,
+  ]);
+  expect((await marksOf(db, "u2")).size).toBe(1);
 });
 
 test("a visit remembers the one before it until half an hour away starts the next", async () => {

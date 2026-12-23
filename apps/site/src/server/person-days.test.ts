@@ -20,7 +20,12 @@ function github(
   commits: Given[],
   reviews: Given[] = [],
   busy?: (from: string, to: string) => boolean,
+  before: { private: boolean; n: number }[] = [],
 ) {
+  const counted = before.map((b) => ({
+    repository: { isPrivate: b.private },
+    contributions: { totalCount: b.n },
+  }));
   const asked: { from: string; to: string }[] = [];
   const fetcher = (async (_url: string, init: RequestInit) => {
     const { query, variables } = JSON.parse(String(init.body)) as {
@@ -35,6 +40,9 @@ function github(
               totalCommitContributions: 40,
               totalPullRequestContributions: 5,
               totalPullRequestReviewContributions: 7,
+              commitContributionsByRepository: counted,
+              pullRequestContributionsByRepository: [],
+              pullRequestReviewContributionsByRepository: counted,
             },
           },
         },
@@ -201,6 +209,23 @@ describe("a year of a person's days", () => {
     expect(colleague.unnamed).toEqual(nobody);
   });
 
+  test("the year before counts nothing done in private, whoever's token read it, except for the person", async () => {
+    const db = await testDb();
+    const before = [
+      { private: true, n: 6 },
+      { private: false, n: 30 },
+    ];
+    const deps = { db, github: github([], [], undefined, before).github };
+    expect((await personDaysOf(deps, as("cy"), "ada", AT)).before).toEqual({
+      made: 39,
+      reviewed: 1,
+    });
+    expect((await personDaysOf(deps, as("ada"), "ada", AT)).before).toEqual({
+      made: 45,
+      reviewed: 7,
+    });
+  });
+
   test("leaves out a repository that was public when it was read and is private now", async () => {
     const db = await testDb();
     const gh = github([{ repo: "acme/secret", days: [[TODAY, 4]] }]);
@@ -297,6 +322,11 @@ describe("what two people made together", () => {
       reviews: { a: { pulls: 2, median: 200 }, b: { pulls: 0, median: null } },
       read: 1,
     });
+    await saveChoices({ db }, "u2", "bo", { versus: false });
+    expect(await togetherOf({ db }, viewer, "ada", "bo", AT)).toMatchObject({ read: 1 });
+    await expect(
+      togetherOf({ db }, { login: async () => "cy" }, "ada", "bo", AT),
+    ).rejects.toMatchObject({ status: 404 });
     await saveChoices({ db }, "u2", "bo", { hidden: true });
     await expect(togetherOf({ db }, viewer, "ada", "bo", AT)).rejects.toMatchObject({
       status: 404,
