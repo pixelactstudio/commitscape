@@ -96,6 +96,10 @@ export type GitBranchDetail = {
   removed: number;
 };
 
+export type GitBranchLive =
+  | { read: false }
+  | { read: true; detail: GitBranchDetail; cut: boolean };
+
 export type GitBranches = {
   v: typeof GIT_FORMAT;
   builtAt: number;

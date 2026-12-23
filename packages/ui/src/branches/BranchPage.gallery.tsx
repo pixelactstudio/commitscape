@@ -115,6 +115,38 @@ const gallery: Gallery = {
       node: <BranchPage {...page} facts={old} detail={{ state: "missing" }} conflicts={null} />,
     },
     {
+      name: "Read from GitHub, the list cut",
+      width: 1198,
+      node: (
+        <BranchPage
+          {...page}
+          facts={old}
+          detail={{ state: "kept", detail: { ...detail, commitsTotal: 312 }, live: true, cut: true }}
+          conflicts={null}
+        />
+      ),
+    },
+    {
+      name: "Signed out, so nothing is read",
+      width: 1198,
+      node: <BranchPage {...page} facts={old} detail={{ state: "signed-out" }} conflicts={null} />,
+    },
+    {
+      name: "GitHub no longer has it",
+      width: 1198,
+      node: (
+        <BranchPage
+          {...page}
+          facts={old}
+          detail={{
+            state: "failed",
+            message: "GitHub no longer has this branch. It was deleted after the last read.",
+          }}
+          conflicts={null}
+        />
+      ),
+    },
+    {
       name: "Reading",
       width: 1198,
       node: <BranchPage {...page} detail={{ state: "loading" }} conflicts={null} />,

@@ -130,11 +130,19 @@ function OneBranch({
   const facts = factsOf(data, name, reader.login);
   const position = facts?.position ?? -1;
   const open = !!facts && facts.state !== "merged";
+  const nothingKept = !!git.branchLive && data.branches[position]?.ticks === undefined;
   const detail = useQuery({
     queryKey: gitKey(git, "branch", position),
     queryFn: () => git.branch(position),
-    enabled: open,
+    enabled: open && !nothingKept,
     staleTime: Infinity,
+    retry: false,
+  });
+  const live = useQuery({
+    queryKey: gitKey(git, "branch-live", name),
+    queryFn: () => git.branchLive!(name),
+    enabled: open && !!git.branchLive && (nothingKept || detail.isError),
+    staleTime: 5 * 60_000,
     retry: false,
   });
   const insight = useQuery({
@@ -148,9 +156,17 @@ function OneBranch({
   if (!facts) return <NoBranch name={name} onBranches={back} />;
   const read: BranchDetailState = detail.data
     ? { state: "kept", detail: detail.data }
-    : detail.isError
-      ? { state: "missing" }
-      : { state: "loading" };
+    : live.data
+      ? live.data.read
+        ? { state: "kept", detail: live.data.detail, live: true, cut: live.data.cut }
+        : { state: "signed-out" }
+      : live.isError
+        ? { state: "failed", message: live.error.message }
+        : live.isPending && live.fetchStatus !== "idle"
+          ? { state: "loading" }
+          : detail.isError || nothingKept
+            ? { state: "missing" }
+            : { state: "loading" };
   return (
     <BranchPage
       facts={facts}

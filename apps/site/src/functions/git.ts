@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
+import { branchLive } from "#/server/branch-github";
 import { branchesOf, branchInsight, gitStatus, pathHistory } from "#/server/git";
 import { commitDetail, commitPatch } from "#/server/commit";
 import { deps, viewerOf } from "#/server/viewer";
@@ -29,6 +30,13 @@ export const getBranchInsight = createServerFn({ method: "GET" })
   .validator(repo.extend({ position: z.number().int().min(0).max(100_000) }))
   .handler(({ data }) =>
     branchInsight(deps(), viewerOf(getRequest()), data.owner, data.repo, data.position),
+  );
+
+/** What a branch changes against the default branch, read from GitHub with the signed-in person's own token when the last Build kept nothing of it. */
+export const getBranchLive = createServerFn({ method: "GET" })
+  .validator(repo.extend({ branch: z.string().min(1).max(255) }))
+  .handler(({ data }) =>
+    branchLive(deps(), viewerOf(getRequest()), data.owner, data.repo, data.branch),
   );
 
 /** One commit by its hash or the start of one: who made it, its files, its pull request and its release. */

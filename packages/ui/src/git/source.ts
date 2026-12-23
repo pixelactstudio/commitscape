@@ -8,6 +8,7 @@ import type {
   CommitPatch,
   GitBranchDetail,
   GitBranchInsight,
+  GitBranchLive,
   GitBranches,
   GitCoupling,
   GitPull,
@@ -51,6 +52,7 @@ export interface GitSource {
   branches(): Promise<GitBranches>;
   branch(index: number): Promise<GitBranchDetail>;
   branchInsight(index: number): Promise<GitBranchInsight>;
+  branchLive?(name: string): Promise<GitBranchLive>;
   forkPulls?(): Promise<number>;
   pulls(ask: PullAsk): Promise<PullList>;
   pull(number: number): Promise<PullHeader>;

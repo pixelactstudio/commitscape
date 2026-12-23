@@ -26,7 +26,9 @@ import {
 export type BranchDetailState =
   | { state: "loading" }
   | { state: "missing" }
-  | { state: "kept"; detail: GitBranchDetail };
+  | { state: "signed-out" }
+  | { state: "failed"; message: string }
+  | { state: "kept"; detail: GitBranchDetail; live?: boolean; cut?: boolean };
 
 export type BranchPageProps = {
   facts: BranchFacts;
@@ -210,11 +212,21 @@ function Work({
   const [shown, setShown] = useState(FILES_SHOWN);
   if (detail.state === "loading")
     return (
-      <div className="border-t border-line-default">
-        <WaitingPane height={420} rows={5} words="Reading the branch" />
+      <div className="flex flex-col @5xl:grid @5xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="border-t border-line-default @5xl:border-r">
+          <WaitingPane height={560} rows={11} shape="one" words="Reading the branch" />
+        </div>
+        <div className="border-t border-line-default @max-5xl:hidden">
+          <WaitingPane
+            height={560}
+            rows={11}
+            shape="one"
+            className="[&>.wait-sign:last-child]:hidden"
+          />
+        </div>
       </div>
     );
-  if (detail.state === "missing")
+  if (detail.state !== "kept")
     return (
       <section
         aria-label="Its work"
@@ -222,7 +234,13 @@ function Work({
       >
         <PaneHeader
           title={`${many(f.ahead, "commit", "commits")} that ${f.trunk} does not have`}
-          note="The commits and files of a branch are kept for the branches committed to most recently, and this one is older than those. GitHub has them."
+          note={
+            detail.state === "signed-out"
+              ? "Sign in with GitHub to read them. The commits and files of this branch are read from GitHub with your own access."
+              : detail.state === "failed"
+                ? detail.message
+                : "The commits and files of this branch were not kept. GitHub has them."
+          }
         />
         <div className="flex flex-wrap gap-3">
           <Button href={compareOnGitHub(github, f.trunk, f.name)} trailing={ArrowUpRight}>
@@ -246,7 +264,9 @@ function Work({
             title={`${many(d.commitsTotal, "commit", "commits")} that ${f.trunk} does not have`}
             note={
               listed < d.commitsTotal
-                ? `The newest ${grouped(listed)}, newest first.`
+                ? detail.live
+                  ? `The first ${grouped(listed)} it made, newest first.`
+                  : `The newest ${grouped(listed)}, newest first.`
                 : "Newest first."
             }
           />
@@ -346,6 +366,16 @@ function Work({
           />
         )}
       </div>
+      {detail.cut && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-line-default px-6 py-4 max-sm:px-4 @5xl:col-span-2">
+          <p className="min-w-0 flex-1 type-small-13 text-tertiary">
+            GitHub lists no more than 250 commits and 300 files of a comparison.
+          </p>
+          <Button href={compareOnGitHub(github, f.trunk, f.name)} trailing={ArrowUpRight}>
+            See the changes on GitHub
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

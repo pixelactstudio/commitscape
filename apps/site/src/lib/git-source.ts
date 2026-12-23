@@ -4,6 +4,7 @@ import {
   type CodeStory,
   type GitBranchDetail,
   type GitBranchInsight,
+  type GitBranchLive,
   type GitBranches,
   type GitCoupling,
   type GitPull,
@@ -11,7 +12,13 @@ import {
   type GitTree,
 } from "@commitscape/data";
 import { gitKeyOf, readText, toSearch, type GitSource } from "@commitscape/ui";
-import { getBranchInsight, getCommit, getCommitPatch, getPathHistory } from "#/functions/git";
+import {
+  getBranchInsight,
+  getBranchLive,
+  getCommit,
+  getCommitPatch,
+  getPathHistory,
+} from "#/functions/git";
 import { getCodeBlame, getCodeLog, getCodeStory } from "#/functions/code";
 import { getIssue, getIssues, getIssueStats } from "#/functions/issues";
 import { getFileReviewers } from "#/functions/reviews";
@@ -77,6 +84,8 @@ export function siteGit(
     branch: (index) => json<GitBranchDetail>(`branch-${index}.json`),
     branchInsight: (index): Promise<GitBranchInsight> =>
       getBranchInsight({ data: { owner, repo, position: index } }),
+    branchLive: (branch): Promise<GitBranchLive> =>
+      getBranchLive({ data: { owner, repo, branch } }),
     forkPulls: async () => (await getPullBoard({ data: { owner, repo } })).forks.pulls,
     pulls: (ask) => getPulls({ data: { owner, repo, ...ask } }),
     pull: (number) => getPull({ data: { owner, repo, number } }),

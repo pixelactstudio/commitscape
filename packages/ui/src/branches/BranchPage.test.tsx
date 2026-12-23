@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vite-plus/test";
+import { GIT_FORMAT, type GitBranchDetail } from "@commitscape/data";
 import { BranchPage, branchOnGitHub, type BranchPageProps } from "./BranchPage";
 import type { BranchFacts } from "./model";
 
@@ -51,4 +52,45 @@ test("while the work of a branch is read its facts are already there and no way 
   const html = renderToStaticMarkup(<BranchPage {...page} detail={{ state: "loading" }} />);
   expect(html).toContain("Oda Lindqvist");
   expect(html).not.toContain("compare/");
+});
+
+const read: GitBranchDetail = {
+  v: GIT_FORMAT,
+  name: "spike/#12 and 100%",
+  against: "main",
+  commits: [{ sha: "a".repeat(40), subject: "Try the idea", author: "Oda Lindqvist", at: NOW - 3600 }],
+  commitsTotal: 300,
+  files: [{ path: "src/idea.ts", added: 12, removed: 3 }],
+  filesTotal: 1,
+  added: 12,
+  removed: 3,
+};
+
+test("a branch read from GitHub lists its commits and files, and says how far the list goes when it was cut", () => {
+  const whole = renderToStaticMarkup(
+    <BranchPage {...page} detail={{ state: "kept", detail: read, live: true, cut: false }} />,
+  );
+  expect(whole).toContain("Try the idea");
+  expect(whole).toContain("idea.ts");
+  expect(whole).not.toContain("GitHub lists no more than");
+  const cut = renderToStaticMarkup(
+    <BranchPage {...page} detail={{ state: "kept", detail: read, live: true, cut: true }} />,
+  );
+  expect(cut).toContain("The first 1 it made, newest first.");
+  expect(cut).toContain("GitHub lists no more than 250 commits and 300 files of a comparison.");
+  expect(cut).toContain("compare/main...spike/%2312%20and%20100%25");
+});
+
+test("someone signed out is told to sign in, and a failed read says why, each with the way to GitHub", () => {
+  const out = renderToStaticMarkup(<BranchPage {...page} detail={{ state: "signed-out" }} />);
+  expect(out).toContain("Sign in with GitHub to read them.");
+  expect(out).toContain("compare/main...");
+  const failed = renderToStaticMarkup(
+    <BranchPage
+      {...page}
+      detail={{ state: "failed", message: "GitHub no longer has this branch. It was deleted after the last read." }}
+    />,
+  );
+  expect(failed).toContain("GitHub no longer has this branch.");
+  expect(failed).toContain("compare/main...");
 });
