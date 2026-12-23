@@ -172,7 +172,7 @@ const add = (address: string, found: Found, phone = false, error: string | null 
 const FOUND: Found = {
   state: "found",
   full: "northwind/atlas",
-  words: "Public, TypeScript, 4,812 stars, since 2022",
+  words: "Public, TypeScript, 8,900 commits, on GitHub since 2021",
 };
 
 const SIX = MINE.slice(0, 6).map((r, i) => ({

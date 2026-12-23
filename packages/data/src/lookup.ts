@@ -26,7 +26,7 @@ export type Lookup = {
   name: string;
   status: "ok" | "not_found" | "private";
   facts: Facts | null;
-  report: { at: number; bytes: number; lines: boolean } | null;
+  report: { at: number; bytes: number; lines: boolean; commits: number | null } | null;
   build: {
     id: string;
     state: "queued" | "running" | "done" | "failed";

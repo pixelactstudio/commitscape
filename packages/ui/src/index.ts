@@ -65,6 +65,7 @@ export { PULLS_A_PAGE, pullStatsAskOf, pullTableAskOf } from "./git/ask";
 export { GIT_SCREENS } from "./route";
 export { readText } from "./code/data";
 export { plainMarkdown } from "./code/markdown";
+export { Prose } from "./code/Prose";
 export { CompareLoading, CompareStart, CompareView } from "./compare/CompareView";
 export { sideOfReport, sidesOf } from "./compare/model";
 export type { ReportHref } from "./reportHref";

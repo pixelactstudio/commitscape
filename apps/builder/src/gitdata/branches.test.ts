@@ -6,6 +6,7 @@ import {
   loginOfEmail,
   readBranchDetails,
   readBranches,
+  rebasedOnto,
 } from "./branches";
 import { repo } from "./fixture";
 
@@ -141,6 +142,31 @@ test("a branch merged by squash counts as merged though the default branch lacks
   expect(by.apart).toMatchObject({ ahead: 1, merged: false, squashed: false });
   const details = await readBranchDetails(r.git, out, 10);
   expect([...details.values()].map((d) => d.name)).toEqual(["apart"]);
+});
+
+test("a branch whose every commit stands on the default branch again is told apart from a squashed one", async () => {
+  const r = repo();
+  const m0 = r.commit({ "a.txt": "1" }, "m0", "Ada", 0);
+  r.sh(r.origin, "checkout", "-q", "-b", "rebased", m0);
+  const r1 = r.commit({ "s.txt": "1" }, "r1", "Bob", 1);
+  const r2 = r.commit({ "t.txt": "1" }, "r2", "Bob", 2);
+  r.sh(r.origin, "checkout", "-q", "-b", "half", m0);
+  const h1 = r.commit({ "h.txt": "1" }, "h1", "Cy", 1);
+  r.commit({ "h.txt": "2" }, "h2", "Cy", 2);
+  r.sh(r.origin, "checkout", "-q", "-b", "one", m0);
+  r.commit({ "o.txt": "1" }, "o1", "Cy", 3);
+  r.sh(r.origin, "checkout", "-q", "main");
+  r.commit({ "b.txt": "1" }, "m1", "Ada", 4);
+  r.sh(r.origin, "cherry-pick", r1, r2, h1);
+  r.commit({ "o.txt": "1" }, "o1 (#7)", "Ada", 6);
+  r.commit({ "s.txt": "9" }, "m2", "Ada", 7);
+  r.sync();
+  const out = await readBranches(r.git, limits, 1);
+  const by = Object.fromEntries(out.branches.map((b) => [b.name, b]));
+  expect(by.rebased).toMatchObject({ ahead: 2, rebased: true, squashed: false });
+  expect(by.half).toMatchObject({ rebased: false, merged: false });
+  expect(by.one).toMatchObject({ rebased: false, merged: true, squashed: true });
+  expect(await rebasedOnto(r.git, out.head, [], 10)).toEqual(new Set());
 });
 
 test("every tag named like a version is kept, and only the newest of the others", () => {

@@ -23,6 +23,7 @@ export type * from "./cards";
 export * from "./work";
 export * from "./versus";
 export * from "./traits";
+export * from "./versions";
 export * from "./worth";
 export * from "./home";
 export * from "./pull-board";

@@ -14,6 +14,7 @@ const deps = {
       resolved: "1.0.0",
       vulns: [
         { severity: "high", fixed: "1.0.1", published: 500 },
+        { severity: "low", fixed: "1.2.0", published: 600 },
         { severity: "low", fixed: null, published: 700 },
       ],
     },
@@ -188,8 +189,8 @@ test("a Report gives vulnerable dependencies only to its Maintainers, and Hotspo
       ecosystem: "npm",
       version: "1.0.0",
       severity: "high",
-      fixed: "1.0.1",
-      advisories: 2,
+      fixed: "1.2.0",
+      advisories: 3,
     },
     {
       kind: "hotspot",

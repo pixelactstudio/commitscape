@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
+import { eq } from "drizzle-orm";
 import { now, schema } from "@commitscape/server";
 import { byFolder, middle, pullWaits, reviewPairs, reviewTrend, spread } from "./pull-waits";
 import { testDeps, viewer } from "#/test/deps";
@@ -56,8 +57,8 @@ async function stored() {
     }),
     merged(2, AT - 5 * DAY, 2 * DAY, { additions: 300, folders: ["src/engine"], author: "bo" }),
     merged(3, AT - 370 * DAY, 8 * DAY),
-    pull(4, AT - 3 * DAY, { folders: ["src/engine"] }),
-    pull(5, AT - 9 * DAY, { folders: ["src/engine"] }),
+    pull(4, AT - 3 * DAY, { folders: ["src/engine"], checksSeconds: 600 }),
+    pull(5, AT - 9 * DAY, { folders: ["src/engine"], checksSeconds: 420 }),
     pull(6, AT - 9 * DAY, { draft: true }),
     pull(7, AT - HOUR),
     merged(8, AT - 2 * DAY, DAY, { author: "dependabot[bot]" }),
@@ -126,6 +127,18 @@ describe("how long pull requests take", () => {
       months: [],
       late: { past: null, total: 0 },
     });
+  });
+
+  test("the checks usually take the median of those read, and nothing is said of fewer than three", async () => {
+    const deps = await stored();
+    const checks = async () =>
+      (await pullWaits(deps, viewer(), "acme", "rocket", { window: "90d" }, AT)).checks;
+    expect(await checks()).toBeNull();
+    await deps.db
+      .update(pullRequests)
+      .set({ checksSeconds: 480 })
+      .where(eq(pullRequests.number, 7));
+    expect(await checks()).toBe(480);
   });
 
   test("folders are told apart at the least depth that tells enough of them apart", () => {

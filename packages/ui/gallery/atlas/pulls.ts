@@ -444,6 +444,7 @@ export const ATLAS_WAITS: PullWaits = {
     { size: "l", merged: 164, median: 42 * HOUR },
     { size: "xl", merged: 54, median: 102 * HOUR },
   ],
+  checks: 480,
   folders: (
     [
       ["adapters", 26],

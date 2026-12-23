@@ -89,7 +89,7 @@ function Islands({
   );
 }
 
-type BetweenRow = { label: string; short?: string; a: number; b: number };
+type BetweenRow = { label: string; short?: string; note?: string; a: number; b: number };
 
 const share = (value: number, row: BetweenRow) => `${(value / Math.max(1, row.a, row.b)) * 100}%`;
 
@@ -113,6 +113,17 @@ const betweenRows = (together: Together): BetweenRow[] => [
           label: "Reviews for each other",
           a: together.reviews.a.pulls,
           b: together.reviews.b.pulls,
+        },
+      ]
+    : []),
+  ...(together.files && together.files.both > 0
+    ? [
+        {
+          label: `Files changed in ${together.files.name}`,
+          short: `Files in ${together.files.name}, ${num(together.files.both)} by both`,
+          note: `${num(together.files.both)} by both`,
+          a: together.files.a,
+          b: together.files.b,
         },
       ]
     : []),
@@ -198,7 +209,10 @@ function Between({
               key={r.label}
               className="flex h-10 items-center gap-3.5 border-t border-line-subtle"
             >
-              <span className="min-w-0 flex-1 truncate type-body-14 text-primary">{r.label}</span>
+              <span className="min-w-0 flex-1 truncate type-body-14 text-primary">
+                {r.label}
+                {r.note && <span className="text-tertiary">{`, ${r.note}`}</span>}
+              </span>
               <span className="w-9 shrink-0 text-right type-body-14 text-data-you tabular-nums">
                 {num(r.a)}
               </span>

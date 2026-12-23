@@ -27,6 +27,7 @@ async function db() {
       prerelease: false,
       publishedAt: 400,
       url: "https://github.com/acme/rocket/releases/tag/v1.1.0",
+      body: "Faster by a cache.",
     },
     {
       repoId: repo.id,
@@ -91,7 +92,7 @@ test("a release's pull requests get their title, labels and author, and its note
     github: unknown;
     pulls: Record<string, unknown>[];
   };
-  expect(joined.github).toMatchObject({ name: "Rocket 1.1" });
+  expect(joined.github).toMatchObject({ name: "Rocket 1.1", body: "Faster by a cache." });
   expect(joined.notes).toBe(
     "- Add a cache ([#12](https://github.com/acme/rocket/pull/12) by @bob) (abc1234)\n- Fix ([#99](https://github.com/acme/rocket/pull/99)) (def5678)\n",
   );
@@ -128,6 +129,7 @@ test("a pull request number is asked as the commit it was merged as", async () =
     { commit: "c".repeat(40), stable: { name: "v1.1.0" }, any: { name: "v1.0.0" } },
   )) as Record<string, any>;
   expect(joined.stable.github).toMatchObject({ name: "Rocket 1.1" });
+  expect(joined.stable.github).not.toHaveProperty("body");
   expect(joined.any.github).toBeNull();
   expect(joined.pull).toMatchObject({ number: 12, title: "Add a cache", commit: "c".repeat(40) });
 });
