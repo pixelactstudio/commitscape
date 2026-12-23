@@ -83,7 +83,7 @@
     transform: scale(tan(atan2(var(--fit-width), calc(var(--crop-w, var(--w)) * 1px))));
   }
   form[data-wrong] > span {
-    border-width: 2px;
-    border-color: var(--status-act);
+    border-width: 2px !important;
+    border-color: var(--status-act) !important;
   }
 }

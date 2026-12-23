@@ -275,8 +275,8 @@ function Land() {
           bottom={8}
           layout={{ turn: 5.7, gap: 3 }}
           keep={[
-            [0, 0, 180, 62],
-            [0, 140, 170, 240],
+            [0, 0, 230, 78],
+            [0, 132, 210, 240],
           ]}
           tone={(i, l) => HEAT_TONES[PIECES[l.columns[i]!.files[0]!]!.heat]!}
           describe={() => ({ title: "" })}
