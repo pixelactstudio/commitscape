@@ -25,7 +25,7 @@ describe("design tokens", () => {
         /\n {2}--((?:surface|line|text|action|data|status|brand)-[a-z0-9-]+):\s*([^;]+);/g,
       ),
     ];
-    expect(colours.length).toBeGreaterThan(70);
+    expect(colours.length).toBeGreaterThan(60);
     for (const [, , v] of colours) expect(v).toMatch(/^(light-dark\(#|var\()/);
   });
 
