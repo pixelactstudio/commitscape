@@ -17,14 +17,28 @@ async function layoutShift(page: Page): Promise<number> {
           })[])
             if (!e.hadRecentInput) {
               total += e.value;
-              for (const s of (e as unknown as { sources: { node: Node | null; previousRect: DOMRectReadOnly; currentRect: DOMRectReadOnly }[] }).sources)
+              for (const s of (
+                e as unknown as {
+                  sources: {
+                    node: Node | null;
+                    previousRect: DOMRectReadOnly;
+                    currentRect: DOMRectReadOnly;
+                  }[];
+                }
+              ).sources)
                 console.log(
                   "SHIFT",
                   e.value.toFixed(4),
                   Math.round(e.startTime),
-                  [s.previousRect.x, s.previousRect.y, s.previousRect.width, s.previousRect.height].map(Math.round).join(","),
-                  [s.currentRect.x, s.currentRect.y, s.currentRect.width, s.currentRect.height].map(Math.round).join(","),
-                  ((s.node instanceof Element ? s.node : s.node?.parentElement)?.outerHTML ?? "").slice(0, 220),
+                  [s.previousRect.x, s.previousRect.y, s.previousRect.width, s.previousRect.height]
+                    .map(Math.round)
+                    .join(","),
+                  [s.currentRect.x, s.currentRect.y, s.currentRect.width, s.currentRect.height]
+                    .map(Math.round)
+                    .join(","),
+                  (
+                    (s.node instanceof Element ? s.node : s.node?.parentElement)?.outerHTML ?? ""
+                  ).slice(0, 220),
                 );
             }
         }).observe({ type: "layout-shift", buffered: true });
