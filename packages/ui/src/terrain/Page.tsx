@@ -93,6 +93,7 @@ const STEP_MS = 260;
 const DESK_BELOW = 9;
 const SIGNS_AT_MOST = 48;
 const BAND_FADE = 16;
+const RELATION_LEAST = 110;
 const BAND =
   "pointer-events-none absolute inset-x-0 top-0 bg-linear-to-b from-surface-sheet from-60% to-transparent pb-8";
 const NO_MARKS: Mark[] = [];
@@ -534,6 +535,7 @@ export function TerrainPage(props: TerrainPageProps) {
       if (relation)
         api.visit(
           relation.split(" ").flatMap((r) => [ground.x[+r] as number, ground.z[+r] as number]),
+          RELATION_LEAST,
         );
     } else if (placePoints) api.visit(placePoints);
     else if (travelled.current) api.home();

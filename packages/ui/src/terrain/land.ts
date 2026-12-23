@@ -156,6 +156,7 @@ export class Land {
   private sample: Float32Array;
   private shored = "";
   private framed = "";
+  private visited: { points: ArrayLike<number>; least: number; aim: Cam } | null = null;
 
   constructor(o: {
     gl: WebGLRenderer;
@@ -456,12 +457,14 @@ export class Land {
   setSize(width: number, height: number, inset: Insets, still: StillView | null = null): void {
     const first = this.width === 1;
     const home = this.atHome();
+    const visited = this.visited && near(this.travel.aim, this.visited.aim) ? this.visited : null;
     this.width = Math.max(1, width);
     this.tall = Math.max(1, height);
     this.inset = inset;
     this.still = still ? stillCam(still, this.width, this.tall) : null;
     this.rest = fitted(this.sample, 4, this.width, this.tall, inset, 0, REST);
     if (first || home) this.travel.put(this.rest);
+    else if (visited) this.visit(visited.points, 0.3, visited.least);
     this.wake();
   }
 
@@ -475,13 +478,7 @@ export class Land {
   }
 
   atHome(): boolean {
-    const a = this.travel.aim;
-    const b = this.rest;
-    return (
-      Math.hypot(a.x - b.x, a.z - b.z) < b.dist * 0.01 &&
-      Math.abs(a.dist / b.dist - 1) < 0.02 &&
-      Math.abs(Math.sin(a.az - b.az)) + Math.abs(a.el - b.el) < 0.02
-    );
+    return near(this.travel.aim, this.rest);
   }
 
   home(seconds = 0.6): void {
@@ -489,8 +486,8 @@ export class Land {
     this.touch();
   }
 
-  /** Travels to a stretch of land, so that what stands of it fills the free part of the stage. */
-  visit(points: ArrayLike<number>, seconds = 0.6): void {
+  /** Travels to a stretch of land, so that what stands of it fills the free part of the stage, from no nearer than `least`; again when the stage changes size, unless the view was moved since. */
+  visit(points: ArrayLike<number>, seconds = 0.6, least = 64): void {
     const az = this.travel.aim.az;
     const heights = this.to?.height ?? this.now;
     const standing: number[] = [];
@@ -508,8 +505,8 @@ export class Land {
       az,
       Math.min(REST, 0.6),
     );
-    const floor = Math.max(c.dist, 64);
-    this.travel.fly({ ...c, dist: floor }, seconds);
+    this.travel.fly({ ...c, dist: Math.max(c.dist, least) }, seconds);
+    this.visited = { points, least, aim: { ...this.travel.aim } };
     this.touch();
   }
 
@@ -728,6 +725,14 @@ export class Land {
     this.colour.dispose();
     this.coast.dispose();
   }
+}
+
+function near(a: Cam, b: Cam): boolean {
+  return (
+    Math.hypot(a.x - b.x, a.z - b.z) < b.dist * 0.01 &&
+    Math.abs(a.dist / b.dist - 1) < 0.02 &&
+    Math.abs(Math.sin(a.az - b.az)) + Math.abs(a.el - b.el) < 0.02
+  );
 }
 
 function sampleOf(x: Float32Array, z: Float32Array, keep: (i: number) => boolean): Float32Array {

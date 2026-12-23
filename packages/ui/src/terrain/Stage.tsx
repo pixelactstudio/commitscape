@@ -27,7 +27,7 @@ export type StageApi = {
   turn: (by: number) => void;
   tilt: (by: number) => void;
   pan: (dx: number, dy: number) => void;
-  visit: (points: ArrayLike<number>) => void;
+  visit: (points: ArrayLike<number>, least?: number) => void;
   stand: (rank: number) => void;
   show: (next: Shown, seconds: number, frame?: boolean) => void;
   choose: (rank: number) => void;
@@ -62,6 +62,8 @@ type Overlay = {
 
 const FILE_NAMES_FROM = 26;
 const FILE_NAMES = 26;
+const FILE_NAMES_BESIDE_FROM = 48;
+const FILE_NAMES_BESIDE = 8;
 
 const NAME =
   "absolute top-0 left-0 flex cursor-pointer items-baseline gap-1.5 whitespace-nowrap border-0 bg-transparent p-0 type-body-14-medium text-primary will-change-transform [text-shadow:0_0_3px_var(--surface-sheet),0_0_8px_var(--surface-sheet)]";
@@ -306,6 +308,7 @@ class Lettering {
       w: number;
       tall: number;
       from: [number, number];
+      wide: number;
       score: number;
       hot: boolean;
     }[] = [];
@@ -340,6 +343,7 @@ class Lettering {
           w,
           tall,
           from: [sx, sy],
+          wide,
           hot,
           score: hot ? Infinity : wide * (1 - Math.min(0.9, away * 1.6)),
         });
@@ -385,6 +389,10 @@ class Lettering {
 
     const most = d.width < 640 ? PHONE_SIGNS : SIGNS;
     const leaderOf = new Map<number, [number, number]>();
+    const wet = (x: number, y: number) => {
+      const rank = d.hit(x, y);
+      return rank < 0 || d.heightOf(rank) <= 0;
+    };
     let tried = 0;
     for (const g of signs.sort((a, b) => b.score - a.score)) {
       if (!g.hot && tried >= most) continue;
@@ -392,21 +400,53 @@ class Lettering {
       const [fx, fy] = g.from;
       const o = d.at(g.m.around[0], 0, g.m.around[1]);
       const len = Math.hypot(fx - o[0], fy - o[1]);
-      const [vx, vy] = len < 1 ? [0, 1] : [(fx - o[0]) / len, (fy - o[1]) / len];
-      const shore = shoreFrom(d, fx, fy, vx, vy, stage);
-      if (!shore || (!g.hot && Math.hypot(shore[0] - fx, shore[1] - fy) > LEADER_MOST)) continue;
-      const spotAt = (k: number): [number, number] => [
-        shore[0] + vx * k + (vx > 0.35 ? g.w / 2 : vx < -0.35 ? -g.w / 2 : 0),
-        shore[1] + vy * k + (vy > 0.35 ? 0 : vy < -0.35 ? -g.tall : -g.tall / 2),
-      ];
-      leaderOf.set(g.m.id, g.from);
-      names.push({
-        key: g.m.id,
-        width: g.w,
-        height: g.tall,
-        weight: g.hot ? 3e6 : 1e6 + g.score,
-        spots: [spotAt(8), spotAt(20), spotAt(34), spotAt(50)],
-      });
+      const out = len < 1 ? Math.PI / 2 : Math.atan2(fy - o[1], fx - o[0]);
+      const reach = g.hot ? diagonal : Math.max(LEADER_MOST, g.wide);
+      for (const turn of [0, 0.7, -0.7]) {
+        const vx = Math.cos(out + turn);
+        const vy = Math.sin(out + turn);
+        const spots: [number, number][] = [];
+        let coast: [number, number] | null = null;
+        let own = -1;
+        for (let k = 6; k <= reach && spots.length < 3; k += 6) {
+          const ax = fx + vx * k;
+          const ay = fy + vy * k;
+          if (ax < 0 || ay < 0 || ax > stage.width || ay > stage.height) break;
+          const rank = d.hit(ax, ay);
+          if (rank >= 0 && d.heightOf(rank) > 0) {
+            if (coast) break;
+            own = place.region[rank] ?? -1;
+            continue;
+          }
+          if (!coast) {
+            if (!g.hot && own !== g.m.region) break;
+            coast = [ax - vx * 3, ay - vy * 3];
+          }
+          const x = ax + (vx > 0.35 ? g.w / 2 : vx < -0.35 ? -g.w / 2 : 0);
+          const y = ay + (vy > 0.35 ? 0 : vy < -0.35 ? -g.tall : -g.tall / 2);
+          const l = x - g.w / 2;
+          const r = x + g.w / 2;
+          const dry = [
+            [l, y],
+            [r, y],
+            [l, y + g.tall],
+            [r, y + g.tall],
+            [x, y + g.tall / 2],
+          ].some(([px = 0, py = 0]) => !wet(px, py));
+          const last = spots[spots.length - 1];
+          if (!dry && (!last || Math.hypot(x - last[0], y - last[1]) >= 14)) spots.push([x, y]);
+        }
+        if (!coast || spots.length === 0) continue;
+        leaderOf.set(g.m.id, g.hot && own !== g.m.region ? g.from : coast);
+        names.push({
+          key: g.m.id,
+          width: g.w,
+          height: g.tall,
+          weight: g.hot ? 3e6 : 1e6 + g.score,
+          spots,
+        });
+        break;
+      }
     }
 
     const nameAt = placed(names, stage, taken, 6);
@@ -448,7 +488,9 @@ class Lettering {
     const b = d.at(d.cam.x + Math.cos(d.cam.az), 0, d.cam.z - Math.sin(d.cam.az));
     const pixels = Math.hypot(a[0] - b[0], a[1] - b[1]);
     const near: { rank: number; at: [number, number, number]; far: number }[] = [];
-    if (pixels >= FILE_NAMES_FROM) {
+    const beside = chosen.size > 0;
+    const most = beside ? FILE_NAMES_BESIDE : FILE_NAMES;
+    if (pixels >= (beside ? FILE_NAMES_BESIDE_FROM : FILE_NAMES_FROM)) {
       const reach = (d.width / pixels) * 0.8;
       for (let i = 0; i < place.count; i++) {
         const dx = (place.x[i] as number) - d.cam.x;
@@ -459,12 +501,12 @@ class Lettering {
         near.push({ rank: i, at, far: at[2] });
       }
       near.sort((p, q) => p.far - q.far);
-      near.length = Math.min(near.length, FILE_NAMES * 2);
+      near.length = Math.min(near.length, most * 2);
     }
     const wanted: Wanted[] = [];
     const keep = new Set<number>();
     for (const n of near) {
-      if (keep.size >= FILE_NAMES || !d.sees(n.rank)) continue;
+      if (keep.size >= most || !d.sees(n.rank)) continue;
       const name = nameOf(n.rank);
       if (!name) continue;
       keep.add(n.rank);
@@ -491,24 +533,6 @@ class Lettering {
     const at = placed(wanted, d, taken, 4);
     for (const [r, el] of this.files) Lettering.put(el, at.get(r));
   }
-}
-
-function shoreFrom(
-  d: Drawn,
-  fx: number,
-  fy: number,
-  vx: number,
-  vy: number,
-  stage: { width: number; height: number },
-): [number, number] | null {
-  for (let step = 6; step < 420; step += 6) {
-    const x = fx + vx * step;
-    const y = fy + vy * step;
-    if (x < 0 || y < 0 || x > stage.width || y > stage.height) return null;
-    const rank = d.hit(x, y);
-    if (rank < 0 || d.heightOf(rank) <= 0) return [x, y];
-  }
-  return null;
 }
 
 type Hold = {
@@ -671,7 +695,7 @@ function World({
       turn: (by) => l.turn(by, 0, "eased"),
       tilt: (by) => l.turn(0, by, "eased"),
       pan: (x, y) => l.pan(x, y),
-      visit: (points) => l.visit(points),
+      visit: (points, least) => l.visit(points, 0.6, least),
       stand: (rank) => l.stand(rank),
       show: (next, seconds, frame) => {
         l.show(next, arrived ? seconds : 0, frame);
