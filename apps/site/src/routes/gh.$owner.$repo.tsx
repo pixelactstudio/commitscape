@@ -901,7 +901,10 @@ function problemOf(
       text: FAILURE_WORDS.private,
       action:
         lookup.access === "not_connected"
-          ? { label: "Add it through the GitHub App", href: "/me" }
+          ? {
+              label: `Install the App on ${owner}`,
+              href: `/api/install?back=${encodeURIComponent(`/gh/${owner}/${repo}`)}`,
+            }
           : undefined,
     };
   const reason = lookup.build?.state === "failed" ? lookup.build.reason : null;

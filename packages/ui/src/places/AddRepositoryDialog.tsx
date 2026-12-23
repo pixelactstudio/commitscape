@@ -1,4 +1,5 @@
 import { Check, Loading02 } from "@untitledui/icons";
+import { PRIVATE_REPOSITORY } from "@commitscape/data";
 import { cx, ringInside } from "../ds/cx";
 import { Modal } from "../ds/Modal";
 import { PhoneField } from "../ds/PhoneField";
@@ -101,8 +102,8 @@ export function AddRepositoryDialog({
           {(found.state === "private" || (found.state === "none" && found.full !== null)) && (
             <p className="type-small-13 text-secondary">
               {found.state === "private"
-                ? `${found.full} is private. Let the GitHub App read it first.`
-                : `GitHub shows no repository called ${found.full}. A private one needs the GitHub App.`}{" "}
+                ? `${found.full} is private. ${PRIVATE_REPOSITORY}`
+                : `GitHub shows no repository called ${found.full}. ${PRIVATE_REPOSITORY}`}{" "}
               {install && (
                 <a href={install} className={cx("rounded-sm text-primary underline", ringInside)}>
                   Choose private repositories

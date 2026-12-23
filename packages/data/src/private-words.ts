@@ -5,6 +5,8 @@ export const APP_NAME = "commitscape’s GitHub App";
 export const NO_APP_HERE =
   "This server has no GitHub App set up, so it cannot read private repositories.";
 
+export const PRIVATE_REPOSITORY = `A private repository can be read only through ${APP_NAME}, installed on the account that owns it.`;
+
 /** What a private repository needs before it can be read, in the same words on its own page, in Repositories and on its organisation's page. */
 export function privateWords(
   owner: string,

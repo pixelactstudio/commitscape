@@ -1,3 +1,5 @@
+import { PRIVATE_REPOSITORY } from "./private-words";
+
 export type BuildStep = "queued" | "cloning" | "reading" | "uploading";
 
 export type BuildFailure = "not_found" | "private" | "too_big" | "timed_out" | "error" | "paused";
@@ -16,8 +18,7 @@ export type BuildStats = {
 export const FAILURE_WORDS: Record<BuildFailure, string> = {
   not_found:
     "GitHub has no public repository of that name. Check its spelling; it may also be private.",
-  private:
-    "This repository is private. Its owner can let the Site read it through commitscape's GitHub App, or run `npx commitscape share` in a clone.",
+  private: `${PRIVATE_REPOSITORY} Or run \`npx commitscape share\` in a clone.`,
   too_big:
     "This repository is too big for the Site to read. Run `npx commitscape` in a clone of it on your own machine.",
   timed_out:
