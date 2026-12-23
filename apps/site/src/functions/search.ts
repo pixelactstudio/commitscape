@@ -13,7 +13,7 @@ import { mine } from "#/server/me";
 import { readable, reportEntry } from "#/server/repos";
 import { searchGitHub } from "#/server/search";
 import { CONTENT_KINDS, NAME_KINDS, searchYours, type SearchRepo } from "#/server/search-yours";
-import { takingTurns } from "#/server/turns";
+import { searchTurn } from "#/server/turns";
 import { deps, profileDeps, viewerOf } from "#/server/viewer";
 
 const LIMIT = { action: "search", max: 90, seconds: 60 };
@@ -70,8 +70,6 @@ function openedBy(
 }
 
 const YOURS_LIMIT = { action: "search-yours", max: 300, seconds: 60 };
-const AT_ONCE = 4;
-const turn = takingTurns(AT_ONCE);
 
 const asked = z.object({
   q: z.string().max(120),
@@ -110,7 +108,7 @@ async function searching(data: z.infer<typeof asked>, kinds: readonly SearchKind
         gone: false,
       });
   }
-  return turn(`${s.user.id} ${kinds.join()}`, request.signal, () =>
+  return searchTurn(`${s.user.id} ${kinds.join()}`, request.signal, () =>
     searchYours(
       db(),
       repos,

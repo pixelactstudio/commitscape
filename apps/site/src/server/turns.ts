@@ -49,3 +49,6 @@ export function takingTurns(most: number) {
     }
   };
 }
+
+/** The turns every search of a person's repositories takes: four at once for everybody. */
+export const searchTurn = takingTurns(4);
