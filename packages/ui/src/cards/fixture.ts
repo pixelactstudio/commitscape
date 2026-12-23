@@ -162,7 +162,12 @@ export const CARD_FIXTURE: CardData = {
       ]!;
       return {
         path: `${folder}/file-${i}.ts`,
-        lines: 900 - i,
+        lines: Math.round(
+          Math.min(
+            2_100,
+            120 * Math.exp((((i * 0.618) % 1) + ((i * 0.755) % 1) + ((i * 0.57) % 1) - 1.5) * 2.1),
+          ),
+        ),
         commits: Math.floor(41 * (((i * 37) % 101) / 101) ** 4),
       };
     }),
