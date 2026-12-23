@@ -65,9 +65,11 @@ pre,
   font-feature-settings: normal;
   font-variant-ligatures: none;
 }
-code,
-.path {
-  font-size: max(0.9em, 12px);
+@layer reset {
+  code,
+  .path {
+    font-size: max(0.9em, 12px);
+  }
 }
 a {
   text-underline-position: from-font;
