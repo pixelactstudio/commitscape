@@ -61,16 +61,9 @@ export function Waits({
   });
 
   if (!items.length)
-    return (
-      <Words
-        title={empty}
-        {...(emptyNote ? { note: emptyNote } : {})}
-        height={70}
-      />
-    );
+    return <Words title={empty} {...(emptyNote ? { note: emptyNote } : {})} height={70} />;
 
-  const spot =
-    pointer.current === null ? undefined : layout.spot.get(pointer.current);
+  const spot = pointer.current === null ? undefined : layout.spot.get(pointer.current);
   const item = items.find((w) => w.id === pointer.current);
   let tip: TipSpec | null = null;
   if (spot && item) {
@@ -82,9 +75,7 @@ export function Waits({
       rows: [
         ...(item.who ? [{ name: item.who }] : []),
         { name: `Waits ${hours(item.hours)}` },
-        ...(together > 1
-          ? [{ name: `${count(together, noun)} here` }]
-          : []),
+        ...(together > 1 ? [{ name: `${count(together, noun)} here` }] : []),
       ],
       above: true,
     };
@@ -109,11 +100,7 @@ export function Waits({
       }
     >
       {ticks.map(([text, h]) => (
-        <path
-          key={text}
-          d={`M${f1(layout.x(h))} 0V${height + 4}`}
-          stroke={paint("line-subtle")}
-        />
+        <path key={text} d={`M${f1(layout.x(h))} 0V${height + 4}`} stroke={paint("line-subtle")} />
       ))}
       <path d={`M0 ${height + 0.5}H${width}`} stroke={paint("line-strong")} />
       <g data-rise={height}>

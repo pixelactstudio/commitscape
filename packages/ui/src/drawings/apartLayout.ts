@@ -16,11 +16,7 @@ const clampRatio = (v: number, base: number): number => {
 };
 
 const far = (row: ApartRow): number =>
-  peak(
-    row.values
-      .slice(1)
-      .map((v) => Math.abs(Math.log(clampRatio(v, row.values[0]!)))),
-  );
+  peak(row.values.slice(1).map((v) => Math.abs(Math.log(clampRatio(v, row.values[0]!)))));
 
 /** The furthest rows first; less than twice apart is grey and last. */
 export function sortRows(rows: readonly ApartRow[]): {
@@ -74,9 +70,7 @@ export function layoutApart(
   const zero = x(0);
   const used = [zero];
   const ticks: { x: number; text: string }[] = [];
-  for (const [value, text] of TIMES.map(
-    ([v, t]) => [Math.log(v), t] as const,
-  )
+  for (const [value, text] of TIMES.map(([v, t]) => [Math.log(v), t] as const)
     .filter(([v]) => v > low - 0.12 && v < high + 0.3)
     .sort(([a], [b]) => Math.abs(a) - Math.abs(b))) {
     const at = x(value);
@@ -158,10 +152,7 @@ function placeValues(
             q[3] > box[1] + 2,
         ).length;
         const score =
-          hits * 100 +
-          cost +
-          (box[2] > o.width ? 200 : 0) +
-          (box[0] < o.start - 6 ? 200 : 0);
+          hits * 100 + cost + (box[2] > o.width ? 200 : 0) + (box[0] < o.start - 6 ? 200 : 0);
         if (!best || score < best.score) best = { score, box };
       }
       boxes.push(best!.box);

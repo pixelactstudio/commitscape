@@ -9,10 +9,7 @@ export type Segment = {
 };
 
 /** Commits since the last release, day by day; the last segment is what waits now. */
-export function tideSegments(
-  days: readonly number[],
-  releases: readonly Release[],
-): Segment[] {
+export function tideSegments(days: readonly number[], releases: readonly Release[]): Segment[] {
   const named = new Map(releases.map((r) => [r.day, r.name]));
   const out: Segment[] = [];
   let count = 0;
@@ -35,9 +32,7 @@ const TOP = 44;
 const BAR = 34;
 
 /** Where names would touch, the largest release nearby keeps its own. */
-export function namedReleases(
-  marks: { x: number; commits: number; name: string }[],
-): Set<number> {
+export function namedReleases(marks: { x: number; commits: number; name: string }[]): Set<number> {
   const kept: [number, number][] = [];
   const out = new Set<number>();
   [...marks.entries()]
@@ -81,14 +76,9 @@ export function layoutTide(
     const first = segment.points[0];
     if (!first) return;
     const points: Point[] = [
-      [
-        x(Math.max(0, first[0] - (k ? 1 : 0))),
-        o.height - (k ? 0 : first[1] * scale),
-      ],
+      [x(Math.max(0, first[0] - (k ? 1 : 0))), o.height - (k ? 0 : first[1] * scale)],
       ...segment.points
-        .filter(
-          (_, i) => i % step === step - 1 || i === segment.points.length - 1,
-        )
+        .filter((_, i) => i % step === step - 1 || i === segment.points.length - 1)
         .map(([day, v]): Point => [x(day), o.height - v * scale]),
     ].filter((p, i, all) => !i || p[0] > all[i - 1]![0]);
     if (points.length < 2) return;

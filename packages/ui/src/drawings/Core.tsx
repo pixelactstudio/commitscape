@@ -105,11 +105,7 @@ export function Core({
               <path key={token} d={d} fill={paint(token)} />
             ))}
           </g>
-          <path
-            d={layout.breaks}
-            stroke={paint("surface-sheet")}
-            strokeWidth={1.5}
-          />
+          <path d={layout.breaks} stroke={paint("surface-sheet")} strokeWidth={1.5} />
           <rect
             x={LEFT - 5}
             y={frame.y}

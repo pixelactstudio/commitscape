@@ -47,8 +47,7 @@ export function WhatStillRuns({
     active,
     onHover,
     onSelect,
-    hit: (x) =>
-      layout.find((c) => x >= c.x && x <= c.x + c.width + gap)?.year ?? null,
+    hit: (x) => layout.find((c) => x >= c.x && x <= c.x + c.width + gap)?.year ?? null,
     step: (current, key) => {
       if (!names.length) return null;
       const i = current === null ? -1 : names.indexOf(current);
@@ -65,9 +64,7 @@ export function WhatStillRuns({
         x: hot.x + hot.width / 2,
         y: hot.top,
         title: `Written in ${hot.year}`,
-        rows: [
-          { name: `${percent(hot.share)} of ${count(added, "line")} still run` },
-        ],
+        rows: [{ name: `${percent(hot.share)} of ${count(added, "line")} still run` }],
       }
     : null;
   const roomy = (layout[0]?.width ?? 0) >= 30;
@@ -104,10 +101,7 @@ export function WhatStillRuns({
             strokeDasharray="3 3"
           />
           <g data-rise={height}>
-            <path
-              d={c.solid}
-              fill={paint(you ? "data-you" : "data-amount-5")}
-            />
+            <path d={c.solid} fill={paint(you ? "data-you" : "data-amount-5")} />
           </g>
           {roomy ? (
             <>
@@ -120,12 +114,7 @@ export function WhatStillRuns({
               >
                 {percent(c.share)}
               </Label>
-              <Label
-                x={c.x + c.width / 2}
-                y={height + 6}
-                anchor="middle"
-                tone="text-tertiary"
-              >
+              <Label x={c.x + c.width / 2} y={height + 6} anchor="middle" tone="text-tertiary">
                 {c.year}
               </Label>
             </>

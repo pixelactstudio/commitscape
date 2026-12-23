@@ -40,9 +40,7 @@ export function layoutErosion(
       share,
       top: o.height - added,
       outline: `M${f1(x + 0.75)} ${o.height}V${f1(o.height - added + 0.75)}H${f1(x + width - 0.75)}V${o.height}`,
-      solid: left
-        ? `${mono(edge)}V${o.height}H${f1(x)}Z`
-        : "",
+      solid: left ? `${mono(edge)}V${o.height}H${f1(x)}Z` : "",
     };
   });
 }

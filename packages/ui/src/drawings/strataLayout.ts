@@ -30,25 +30,16 @@ export function mergeYears(
     labels: [...head, `${oldest} to ${years[BANDS - 1]}`],
     folders: folders.map((f) => ({
       ...f,
-      lines: [
-        ...f.lines.slice(0, BANDS - 1),
-        sum(f.lines.slice(BANDS - 1)),
-      ],
+      lines: [...f.lines.slice(0, BANDS - 1), sum(f.lines.slice(BANDS - 1))],
     })),
   };
 }
 
 /** How strong a band is: by age, turning at the year the title talks about. */
-export function bandTone(
-  band: number,
-  bands: number,
-  seam: number | undefined,
-): string {
+export function bandTone(band: number, bands: number, seam: number | undefined): string {
   if (bands === 1) return "data-amount-3";
   if (seam === undefined)
-    return band < 5
-      ? `data-new-${5 - band}`
-      : `data-old-${Math.min(4, band - 4)}`;
+    return band < 5 ? `data-new-${5 - band}` : `data-old-${Math.min(4, band - 4)}`;
   return band <= seam
     ? `data-new-${Math.max(1, 5 - (seam - band))}`
     : `data-old-${Math.min(4, band - seam)}`;
@@ -80,9 +71,7 @@ export function columns(
       {
         id: "more",
         name: `${num(rest.length)} more`,
-        lines: Array.from({ length: n }, (_, i) =>
-          sum(rest.map((f) => f.lines[i] ?? 0)),
-        ),
+        lines: Array.from({ length: n }, (_, i) => sum(rest.map((f) => f.lines[i] ?? 0))),
       },
     ];
   }
@@ -94,9 +83,7 @@ export function columns(
   const large = sum(totals.filter((_, i) => !small[i]));
   let x = 0;
   const out = shown.map((f, i) => {
-    const w = small[i]
-      ? minWidth
-      : Math.max(minWidth, (rest * totals[i]!) / (large || 1));
+    const w = small[i] ? minWidth : Math.max(minWidth, (rest * totals[i]!) / (large || 1));
     const column = {
       id: f.id,
       name: f.name,
@@ -118,11 +105,7 @@ export type Segment = {
   share: number;
 };
 
-export function segments(
-  shown: CodeFolder[],
-  height: number,
-  seam: number | undefined,
-): Segment[] {
+export function segments(shown: CodeFolder[], height: number, seam: number | undefined): Segment[] {
   return shown.flatMap((f, column) => {
     const total = sum(f.lines);
     let y = 0;
@@ -156,18 +139,14 @@ export function yearLabels(
   const n = first.lines.length;
   const last = first.lines.at(-1) ?? 0;
   const merge =
-    n > 1 &&
-    last > 0 &&
-    (last / total) * height < 14 &&
-    !/before|to/.test(labels[n - 1] ?? "");
+    n > 1 && last > 0 && (last / total) * height < 14 && !/before|to/.test(labels[n - 1] ?? "");
   let y = 0;
   return first.lines.flatMap((v, band) => {
     const h = (v / total) * height;
     const middle = y + h / 2 - 8;
     y += h;
     if (h < 14 && n > 1) return [];
-    const text =
-      merge && band === n - 2 ? `${labels[band]} and before` : labels[band]!;
+    const text = merge && band === n - 2 ? `${labels[band]} and before` : labels[band]!;
     return [{ band, text, y: Math.round(middle) }];
   });
 }

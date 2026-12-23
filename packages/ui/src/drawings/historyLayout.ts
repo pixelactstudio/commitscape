@@ -22,8 +22,7 @@ export function layoutHistory(weeks: number[], width: number, height: number) {
     area: land(line, height),
     line: mono(line),
     x,
-    week: (px: number) =>
-      clamp(Math.round((px / width) * weeks.length), 0, weeks.length),
+    week: (px: number) => clamp(Math.round((px / width) * weeks.length), 0, weeks.length),
   };
 }
 
@@ -45,8 +44,7 @@ export function move(
 
 /** Which part of the Window a press at `px` takes hold of. */
 export function grabbed(px: number, x0: number, x1: number): End {
-  if (Math.abs(px - x0) <= 10 && Math.abs(px - x0) <= Math.abs(px - x1))
-    return "from";
+  if (Math.abs(px - x0) <= 10 && Math.abs(px - x0) <= Math.abs(px - x1)) return "from";
   if (Math.abs(px - x1) <= 10) return "to";
   if (px > x0 && px < x1) return "all";
   return px < x0 ? "from" : "to";

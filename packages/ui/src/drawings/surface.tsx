@@ -91,13 +91,7 @@ export function Label({
 }) {
   const { className, baseline } = KINDS[kind];
   return (
-    <text
-      x={x}
-      y={y + baseline}
-      textAnchor={anchor}
-      className={className}
-      fill={paint(tone)}
-    >
+    <text x={x} y={y + baseline} textAnchor={anchor} className={className} fill={paint(tone)}>
       {children}
     </text>
   );
@@ -127,16 +121,11 @@ export function Tip({
 }: TipSpec & { width: number; height: number }) {
   const style: CSSProperties = above
     ? {
-        left: Math.max(
-          0,
-          Math.min(width - TIP_WIDTH, x - TIP_WIDTH / 2),
-        ),
+        left: Math.max(0, Math.min(width - TIP_WIDTH, x - TIP_WIDTH / 2)),
         bottom: height - y + 40,
       }
     : {
-        ...(x > TIP_WIDTH + 14 || x > width / 2
-          ? { right: width - x + 14 }
-          : { left: x + 14 }),
+        ...(x > TIP_WIDTH + 14 || x > width / 2 ? { right: width - x + 14 } : { left: x + 14 }),
         top: Math.max(0, y - 12),
       };
   return (
@@ -151,16 +140,11 @@ export function Tip({
       {rows?.map((row) => (
         <div key={row.name} className="mt-1.5 flex items-center gap-2">
           {row.swatch ? (
-            <span
-              className="size-2 rounded-[2px]"
-              style={{ background: paint(row.swatch) }}
-            />
+            <span className="size-2 rounded-[2px]" style={{ background: paint(row.swatch) }} />
           ) : null}
           <span className="type-small-13 text-secondary">{row.name}</span>
           {row.value ? (
-            <span className="ml-auto pl-4 type-label-12-medium text-primary">
-              {row.value}
-            </span>
+            <span className="ml-auto pl-4 type-label-12-medium text-primary">{row.value}</span>
           ) : null}
         </div>
       ))}
@@ -170,10 +154,7 @@ export function Tip({
 
 const spoken = (tip: TipSpec | null): string =>
   tip
-    ? [
-        tip.title,
-        ...(tip.rows ?? []).map((r) => `${r.name} ${r.value ?? ""}`.trim()),
-      ].join(", ")
+    ? [tip.title, ...(tip.rows ?? []).map((r) => `${r.name} ${r.value ?? ""}`.trim())].join(", ")
     : "";
 
 /**
@@ -229,12 +210,7 @@ export function Surface({
         </svg>
         {overlay}
         {tip ? (
-          <Tip
-            {...tip}
-            width={width}
-            height={height}
-            above={tip.above || pointer?.touch}
-          />
+          <Tip {...tip} width={width} height={height} above={tip.above || pointer?.touch} />
         ) : null}
       </div>
       {pointer ? (

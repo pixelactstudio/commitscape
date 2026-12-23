@@ -46,9 +46,7 @@ export const SmallHill = memo(function SmallHill({
       <defs>
         <Ramp id={`${uid}a`} ramp={you ? "you" : "amount"} from={base} to={top} />
         <Ramp id={`${uid}e`} ramp="crest" from={base} to={top} />
-        {layout.mineArea ? (
-          <Ramp id={`${uid}m`} ramp="you" from={base} to={top} />
-        ) : null}
+        {layout.mineArea ? <Ramp id={`${uid}m`} ramp="you" from={base} to={top} /> : null}
       </defs>
       <g data-rise={base}>
         <path d={layout.area} fill={`url(#${uid}a)`} />

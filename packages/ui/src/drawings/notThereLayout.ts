@@ -2,12 +2,7 @@ import { f1, mono, type Point } from "./math";
 
 export type Outline = "hills" | "river" | "strata" | "land";
 
-const wave = (
-  width: number,
-  y: number,
-  amp: number,
-  phase: number,
-): string => {
+const wave = (width: number, y: number, amp: number, phase: number): string => {
   const points: Point[] = Array.from({ length: 13 }, (_, i) => [
     (width * i) / 12,
     y - amp * (Math.sin(i * 0.9 + phase) + 0.4 * Math.sin(i * 2.1 + phase)),
@@ -31,11 +26,7 @@ export function outline(shape: Outline, width: number, height: number) {
     const bottom: Point[] = [];
     for (let i = 0; i <= 12; i++) {
       const w =
-        (28 +
-          10 * Math.sin((i * Math.PI) / 4) -
-          14 * Math.exp(-(((i - 9) / 2) ** 2))) *
-        s *
-        1.4;
+        (28 + 10 * Math.sin((i * Math.PI) / 4) - 14 * Math.exp(-(((i - 9) / 2) ** 2))) * s * 1.4;
       top.push([(width * i) / 12, half - w]);
       bottom.push([(width * i) / 12, half + w]);
     }

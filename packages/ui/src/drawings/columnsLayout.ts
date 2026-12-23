@@ -39,8 +39,7 @@ export function layoutColumns(
   return {
     all,
     yours,
-    week: (px: number) =>
-      Math.max(0, Math.min(weeks.length - 1, Math.floor(px / step))),
+    week: (px: number) => Math.max(0, Math.min(weeks.length - 1, Math.floor(px / step))),
     middle: (i: number) => i * step + step / 2,
     top: (i: number) => height - 1 - (weeks[i] ?? 0) * unit,
   };

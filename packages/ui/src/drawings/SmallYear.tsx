@@ -91,42 +91,24 @@ export function SmallYear({
       }
     >
       {marks.map((m) => (
-        <path
-          key={m.at}
-          d={`M${f1(layout.x(m.at))} ${height}v5`}
-          stroke={paint("line-strong")}
-        />
+        <path key={m.at} d={`M${f1(layout.x(m.at))} ${height}v5`} stroke={paint("line-strong")} />
       ))}
       <g data-rise={height}>
         {layout.posts.map((p) => (
           <path
             key={p.id}
             d={`M${f1(p.x)} ${height}V${f1(height - p.height)}`}
-            stroke={paint(
-              hot?.id === p.id ? "text-primary" : "data-amount-5",
-            )}
+            stroke={paint(hot?.id === p.id ? "text-primary" : "data-amount-5")}
             strokeWidth={3}
             strokeLinecap="round"
           />
         ))}
       </g>
-      <path
-        d={`M0 ${height + 0.5}H${width}`}
-        stroke={paint("text-primary")}
-        strokeOpacity={0.6}
-      />
+      <path d={`M0 ${height + 0.5}H${width}`} stroke={paint("text-primary")} strokeOpacity={0.6} />
       {names
         ? layout.names.map((n) => (
-            <text
-              key={n.repository}
-              x={n.x}
-              y={n.y + 12}
-              className="type-label-12"
-            >
-              <tspan
-                className="type-label-12-medium"
-                fill={paint("text-primary")}
-              >
+            <text key={n.repository} x={n.x} y={n.y + 12} className="type-label-12">
+              <tspan className="type-label-12-medium" fill={paint("text-primary")}>
                 {n.name}
               </tspan>
               <tspan dx={6} fill={paint("text-secondary")}>
@@ -138,12 +120,7 @@ export function SmallYear({
       {marks
         .filter((m) => layout.x(m.at) < width - 20)
         .map((m) => (
-          <Label
-            key={m.at}
-            x={Math.round(layout.x(m.at)) + 4}
-            y={height + 8}
-            tone="text-tertiary"
-          >
+          <Label key={m.at} x={Math.round(layout.x(m.at)) + 4} y={height + 8} tone="text-tertiary">
             {m.text}
           </Label>
         ))}

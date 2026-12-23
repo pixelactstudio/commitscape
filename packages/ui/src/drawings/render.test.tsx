@@ -85,18 +85,14 @@ function drawings(series: number[]): Record<string, ReactElement> {
         folders={some ? [{ id: "a", name: "a", lines: [day(0), day(1)] }] : []}
       />
     ),
-    columns: (
-      <Columns label="Columns" start={start} weeks={series} width={PHONE} />
-    ),
+    columns: <Columns label="Columns" start={start} weeks={series} width={PHONE} />,
     small: <SmallHill label="Small" days={series} width={PHONE} />,
     shoreline: (
       <Shoreline
         label="Year"
         start={start}
         width={PHONE}
-        repositories={
-          some ? [{ id: "a", name: "a", made: series, reviewed: series }] : []
-        }
+        repositories={some ? [{ id: "a", name: "a", made: series, reviewed: series }] : []}
       />
     ),
     waits: (
@@ -132,9 +128,7 @@ function drawings(series: number[]): Record<string, ReactElement> {
         label="Lives"
         start={start}
         width={PHONE}
-        people={[
-          { id: "a", name: "A", weeks: series, state: "Gone", last: "Last" },
-        ]}
+        people={[{ id: "a", name: "A", weeks: series, state: "Gone", last: "Last" }]}
         active={{ person: "a", week: 0 }}
       />
     ),
@@ -144,9 +138,7 @@ function drawings(series: number[]): Record<string, ReactElement> {
         label="Arrivals"
         start="2011-06-01"
         width={PHONE}
-        years={
-          some ? [{ year: 2011, came: n, here: 1, months: series }] : []
-        }
+        years={some ? [{ year: 2011, came: n, here: 1, months: series }] : []}
       />
     ),
     core: (
@@ -198,9 +190,7 @@ function drawings(series: number[]): Record<string, ReactElement> {
       <WhatStillRuns
         label="Still"
         width={PHONE}
-        years={series
-          .slice(0, 18)
-          .map((v, i) => ({ year: 2000 + i, added: v, left: v / 2 }))}
+        years={series.slice(0, 18).map((v, i) => ({ year: 2000 + i, added: v, left: v / 2 }))}
       />
     ),
     languages: (

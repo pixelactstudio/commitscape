@@ -80,10 +80,7 @@ export function Shoreline({
 
   if (!layout.total && !layout.reviews)
     return (
-      <Words
-        title="No contributions in 12 months"
-        {...(emptyNote ? { note: emptyNote } : {})}
-      />
+      <Words title="No contributions in 12 months" {...(emptyNote ? { note: emptyNote } : {})} />
     );
 
   const current = pointer.current;
@@ -99,8 +96,7 @@ export function Shoreline({
     const day = current.day;
     const repository = layout.layers[hot]!;
     const source = repositories.find((r) => r.id === repository.id);
-    const week = (series?: number[]) =>
-      sum(series?.slice(Math.max(0, day - 3), day + 4) ?? []);
+    const week = (series?: number[]) => sum(series?.slice(Math.max(0, day - 3), day + 4) ?? []);
     cross = x(day);
     tip = {
       x: cross,
@@ -136,29 +132,16 @@ export function Shoreline({
         <DataTable
           caption={label}
           columns={["Repository", "Made", "Reviews"]}
-          rows={repositories.map((r) => [
-            r.name,
-            sum(r.made),
-            sum(r.reviewed ?? []),
-          ])}
+          rows={repositories.map((r) => [r.name, sum(r.made), sum(r.reviewed ?? [])])}
         />
       }
     >
       <defs>
         <Ramp id={`${uid}g`} ramp={ramp} from={line} to={layout.top} />
-        <Ramp
-          id={`${uid}u`}
-          ramp={ramp}
-          from={line + 2 + deep * 1.6}
-          to={line + 2 - deep * 0.9}
-        />
+        <Ramp id={`${uid}u`} ramp={ramp} from={line + 2 + deep * 1.6} to={line + 2 - deep * 0.9} />
       </defs>
       {marks.map((m) => (
-        <path
-          key={m.at}
-          d={`M${f1(x(m.at))} ${line + deep + 4}v6`}
-          stroke={paint("line-strong")}
-        />
+        <path key={m.at} d={`M${f1(x(m.at))} ${line + deep + 4}v6`} stroke={paint("line-strong")} />
       ))}
       <g data-rise={line}>
         {layout.layers.map((l, k) => (
@@ -174,12 +157,7 @@ export function Shoreline({
               <path key={i} d={l.area} fill={paint("data-veil")} />
             ))}
             {k < layout.layers.length - 1 ? (
-              <path
-                d={l.edge}
-                fill="none"
-                stroke={paint("surface-sheet")}
-                strokeWidth={1.25}
-              />
+              <path d={l.edge} fill="none" stroke={paint("surface-sheet")} strokeWidth={1.25} />
             ) : null}
           </g>
         ))}
@@ -192,14 +170,8 @@ export function Shoreline({
         />
       </g>
       <g data-rise={line + 2}>
-        <path
-          d={layout.underArea}
-          fill={`url(#${uid}u)`}
-          opacity={hot >= 0 ? 0.22 : 1}
-        />
-        {hot >= 0 ? (
-          <path d={layout.layers[hot]!.under} fill={`url(#${uid}u)`} />
-        ) : null}
+        <path d={layout.underArea} fill={`url(#${uid}u)`} opacity={hot >= 0 ? 0.22 : 1} />
+        {hot >= 0 ? <path d={layout.layers[hot]!.under} fill={`url(#${uid}u)`} /> : null}
         <path
           d={layout.underLine}
           fill="none"
@@ -207,11 +179,7 @@ export function Shoreline({
           strokeOpacity={0.7}
         />
       </g>
-      <path
-        d={`M0 ${line + 1}H${width}`}
-        stroke={paint("text-primary")}
-        strokeOpacity={0.6}
-      />
+      <path d={`M0 ${line + 1}H${width}`} stroke={paint("text-primary")} strokeOpacity={0.6} />
       {pin.total ? (
         <>
           <circle
@@ -221,16 +189,8 @@ export function Shoreline({
             fill={paint("text-primary")}
             stroke={paint("surface-sheet")}
           />
-          <text
-            x={pinLeft + 40}
-            y={pin.y - 12}
-            textAnchor="middle"
-            className="type-label-12"
-          >
-            <tspan
-              className="type-label-12-medium"
-              fill={paint("text-primary")}
-            >
+          <text x={pinLeft + 40} y={pin.y - 12} textAnchor="middle" className="type-label-12">
+            <tspan className="type-label-12-medium" fill={paint("text-primary")}>
               {num(pin.total)}
             </tspan>
             <tspan dx={6} fill={paint("text-secondary")}>
@@ -240,12 +200,7 @@ export function Shoreline({
         </>
       ) : null}
       {marks.map((m) => (
-        <Label
-          key={m.at}
-          x={Math.round(x(m.at)) + 4}
-          y={line + deep + 8}
-          tone="text-tertiary"
-        >
+        <Label key={m.at} x={Math.round(x(m.at)) + 4} y={line + deep + 8} tone="text-tertiary">
           {m.text}
         </Label>
       ))}

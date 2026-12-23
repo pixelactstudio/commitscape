@@ -1,15 +1,5 @@
 import { num } from "./format";
-import {
-  band,
-  clamp,
-  hill,
-  mono,
-  peak,
-  samples,
-  spread,
-  sum,
-  type Point,
-} from "./math";
+import { band, clamp, hill, mono, peak, samples, spread, sum, type Point } from "./math";
 
 export type RiverPerson = {
   id: string;
@@ -28,12 +18,7 @@ const add = (series: number[][]): number[] =>
   );
 
 /** At most four people by name, you always among them; everybody else is one band at the foot. */
-export function bands(
-  people: RiverPerson[],
-  from: number,
-  to: number,
-  max = 4,
-): RiverBand[] {
+export function bands(people: RiverPerson[], from: number, to: number, max = 4): RiverBand[] {
   const all = people
     .map((p) => ({ ...p, total: sum(p.days.slice(from, to)) }))
     .filter((p) => p.total > 0)
@@ -66,10 +51,7 @@ const TONES = [
   ["data-amount-2", "data-amount-4"],
 ] as const;
 
-export function tone(
-  person: RiverPerson,
-  index: number,
-): readonly [fill: string, edge: string] {
+export function tone(person: RiverPerson, index: number): readonly [fill: string, edge: string] {
   if (person.you) return ["data-you", "data-you-line"];
   if (person.others) return ["data-amount-1", "data-amount-3"];
   return TONES[index] ?? ["data-amount-1", "data-amount-3"];
@@ -126,8 +108,7 @@ export function layoutRiver(
     x,
     plot,
     span,
-    day: (px: number) =>
-      Math.round(o.from + clamp(px / plot, 0, 1) * (span - 1)),
+    day: (px: number) => Math.round(o.from + clamp(px / plot, 0, 1) * (span - 1)),
     band(day: number, y: number): number {
       let i = 0;
       while (i < at.length - 1 && at[i + 1]! <= day) i++;

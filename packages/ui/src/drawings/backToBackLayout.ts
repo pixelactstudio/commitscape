@@ -15,18 +15,14 @@ export function layoutBackToBack(
   const scale = (x1 - o.pad) / peak([...ha, ...hb], 0.5);
   const y = (day: number) => (o.height * day) / Math.max(1, n - 1);
   const side = (values: number[], sign: 1 | -1, from: number) => {
-    const points = values.map(
-      (v, i) => [y(at[i]!), v * sign * scale] as const,
-    );
+    const points = values.map((v, i) => [y(at[i]!), v * sign * scale] as const);
     const turned = mono(points).replace(
       /(-?[\d.]+) (-?[\d.]+)/g,
       (_, along: string, out: string) => `${f1(from - Number(out))} ${along}`,
     );
     return {
       line: turned,
-      area: points.length
-        ? `${turned}L${f1(from)} ${f1(o.height)}L${f1(from)} 0Z`
-        : "",
+      area: points.length ? `${turned}L${f1(from)} ${f1(o.height)}L${f1(from)} 0Z` : "",
       edge: from - sign * peak(values) * scale,
     };
   };
@@ -37,7 +33,6 @@ export function layoutBackToBack(
     x2,
     y,
     days: n,
-    day: (py: number) =>
-      Math.round(clamp(py / o.height, 0, 1) * Math.max(0, n - 1)),
+    day: (py: number) => Math.round(clamp(py / o.height, 0, 1) * Math.max(0, n - 1)),
   };
 }

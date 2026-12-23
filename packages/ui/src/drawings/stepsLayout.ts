@@ -69,9 +69,7 @@ export function layoutSteps(
   const lo = Math.log(CLOCK_FROM);
   const span = Math.log(CLOCK_TO) - lo;
   const x = (h: number) =>
-    lw +
-    ((Math.log(Math.max(CLOCK_FROM, Math.min(CLOCK_TO, h))) - lo) / span) *
-      plot;
+    lw + ((Math.log(Math.max(CLOCK_FROM, Math.min(CLOCK_TO, h))) - lo) / span) * plot;
   const top = 14;
   const rowHeight = o.rowHeight;
   const amp = rowHeight * 0.76;
@@ -84,10 +82,7 @@ export function layoutSteps(
           was: s.before?.length ? density(s.before) : null,
         },
   );
-  const most = shapes.reduce(
-    (a, g) => Math.max(a, peak(g?.now ?? []), peak(g?.was ?? [])),
-    1e-6,
-  );
+  const most = shapes.reduce((a, g) => Math.max(a, peak(g?.now ?? []), peak(g?.was ?? [])), 1e-6);
   const rows = steps.map((step, k) => {
     const base = top + rowHeight * (k + 1) - 2;
     const points = (d: number[]): Point[] =>
@@ -121,12 +116,7 @@ export function layoutSteps(
     top,
     amp,
     height,
-    hoursAt: (px: number) =>
-      Math.exp(lo + (Math.max(0, Math.min(1, (px - lw) / plot))) * span),
-    row: (y: number) =>
-      Math.max(
-        0,
-        Math.min(steps.length - 1, Math.floor((y - top) / rowHeight)),
-      ),
+    hoursAt: (px: number) => Math.exp(lo + Math.max(0, Math.min(1, (px - lw) / plot)) * span),
+    row: (y: number) => Math.max(0, Math.min(steps.length - 1, Math.floor((y - top) / rowHeight))),
   };
 }

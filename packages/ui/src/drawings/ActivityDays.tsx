@@ -78,8 +78,7 @@ export function ActivityDays({
       if (key === "Home") return from;
       if (key === "End") return to - 1;
       const by =
-        (key === "ArrowLeft" ? -1 : key === "ArrowRight" ? 1 : 0) *
-          (shift ? 7 : 1) +
+        (key === "ArrowLeft" ? -1 : key === "ArrowRight" ? 1 : 0) * (shift ? 7 : 1) +
         (key === "ArrowUp" ? -7 : key === "ArrowDown" ? 7 : 0);
       return clamp(current + by, from, to - 1);
     },
@@ -139,11 +138,7 @@ export function ActivityDays({
         <Ramp id={`${uid}c`} ramp="crest" from={top + zero} to={top + zero - up} />
       </defs>
       {visible(releases).map((r) => (
-        <path
-          key={r.name}
-          d={`M${f1(x(r.day))} 18V${top + zero}`}
-          stroke={paint("line-default")}
-        />
+        <path key={r.name} d={`M${f1(x(r.day))} 18V${top + zero}`} stroke={paint("line-default")} />
       ))}
       {visible(moments).map((m) => (
         <g key={m.text}>
@@ -159,31 +154,17 @@ export function ActivityDays({
         <path
           key={v}
           d={`M44 ${f1(top + zero - v * scale)}H${width}${
-            removed && v * scale <= down
-              ? `M44 ${f1(top + zero + v * scale)}H${width}`
-              : ""
+            removed && v * scale <= down ? `M44 ${f1(top + zero + v * scale)}H${width}` : ""
           }`}
           stroke={paint("line-subtle")}
         />
       ))}
       {marks.map((m) => (
-        <path
-          key={m.at}
-          d={`M${f1(x(m.at))} ${top + bottom}v6`}
-          stroke={paint("line-strong")}
-        />
+        <path key={m.at} d={`M${f1(x(m.at))} ${top + bottom}v6`} stroke={paint("line-strong")} />
       ))}
       <g data-rise={top + zero}>
-        <path
-          d={layout.up}
-          transform={`translate(0 ${top})`}
-          fill={`url(#${uid}c)`}
-        />
-        <path
-          d={layout.below}
-          transform={`translate(0 ${top})`}
-          fill={paint("data-rest")}
-        />
+        <path d={layout.up} transform={`translate(0 ${top})`} fill={`url(#${uid}c)`} />
+        <path d={layout.below} transform={`translate(0 ${top})`} fill={paint("data-rest")} />
         {cut ? (
           <g>
             <rect
@@ -201,10 +182,7 @@ export function ActivityDays({
           </g>
         ) : null}
       </g>
-      <path
-        d={`M44 ${top + zero + 0.5}H${width}`}
-        stroke={paint("line-strong")}
-      />
+      <path d={`M44 ${top + zero + 0.5}H${width}`} stroke={paint("line-strong")} />
       {releases ? (
         <Label x={0} y={0} tone="text-tertiary">
           Releases
@@ -242,28 +220,16 @@ export function ActivityDays({
       {[
         ...[...layout.grid].reverse(),
         0,
-        ...(removed ? layout.grid.filter((v) => v * scale <= down) : []).map(
-          (v) => -v,
-        ),
+        ...(removed ? layout.grid.filter((v) => v * scale <= down) : []).map((v) => -v),
       ].map((v) => (
-        <Label
-          key={v}
-          x={0}
-          y={Math.round(top + zero - v * scale - 8)}
-          tone="text-tertiary"
-        >
+        <Label key={v} x={0} y={Math.round(top + zero - v * scale - 8)} tone="text-tertiary">
           {short(Math.abs(v))}
         </Label>
       ))}
       {marks
         .filter((m) => x(m.at) < width - 16)
         .map((m) => (
-          <Label
-            key={m.at}
-            x={Math.round(x(m.at)) + 4}
-            y={top + bottom + 8}
-            tone="text-tertiary"
-          >
+          <Label key={m.at} x={Math.round(x(m.at)) + 4} y={top + bottom + 8} tone="text-tertiary">
             {m.text}
           </Label>
         ))}
@@ -315,7 +281,5 @@ function monthly(
     const [a, r] = out.get(key) ?? [0, 0];
     out.set(key, [a + (added[d] ?? 0), r + (removed?.[d] ?? 0)]);
   }
-  return [...out].map(([k, [a, r]]) =>
-    removed ? [k, a, r] : [k, a],
-  );
+  return [...out].map(([k, [a, r]]) => (removed ? [k, a, r] : [k, a]));
 }

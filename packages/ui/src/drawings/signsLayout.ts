@@ -14,8 +14,7 @@ export function layoutSign(
   if (o.step && points.length) {
     line = `M0 ${f1(y(values[0]!))}`;
     for (let i = 1; i < values.length; i++)
-      if (values[i] !== values[i - 1])
-        line += `H${f1(x(i))}V${f1(y(values[i]!))}`;
+      if (values[i] !== values[i - 1]) line += `H${f1(x(i))}V${f1(y(values[i]!))}`;
     line += `H${o.width}`;
     area = `${line}V${o.height}H0Z`;
   }

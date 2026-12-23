@@ -24,9 +24,7 @@ export function layoutArrivals(
   const n = peak(years.map((y) => y.months.length));
   const last = years.at(-1)?.year ?? 0;
   const smoothed = years.map((y) => smooth(y.months, 1));
-  const totals = Array.from({ length: n }, (_, i) =>
-    sum(smoothed.map((v) => v[i] ?? 0)),
-  );
+  const totals = Array.from({ length: n }, (_, i) => sum(smoothed.map((v) => v[i] ?? 0)));
   const top = peak(totals, 1);
   const scale = (o.height - 22) / top;
   const x = (i: number) => spot(i, n, 0, plot);
@@ -67,12 +65,7 @@ export function layoutArrivals(
   const placed: { year: number; x: number; y: number }[] = [];
   for (const label of [...inside].reverse()) {
     const px = Math.max(16, Math.min(plot - 19, label.x));
-    if (
-      placed.some(
-        (p) => Math.abs(p.x - px) < 32 && Math.abs(p.y - label.y) < 15,
-      )
-    )
-      continue;
+    if (placed.some((p) => Math.abs(p.x - px) < 32 && Math.abs(p.y - label.y) < 15)) continue;
     placed.push({ year: label.year, x: px, y: label.y });
   }
 
@@ -86,9 +79,7 @@ export function layoutArrivals(
     });
   const every = januaries.length > 9 ? 2 : 1;
 
-  const monthly = Array.from({ length: n }, (_, i) =>
-    sum(years.map((y) => y.months[i] ?? 0)),
-  );
+  const monthly = Array.from({ length: n }, (_, i) => sum(years.map((y) => y.months[i] ?? 0)));
   const most = peak(monthly);
   const newest = [...ends].reverse();
   const recent = newest.filter((e) => e.year.year > last - NEWEST);
@@ -118,8 +109,7 @@ export function layoutArrivals(
     x,
     plot,
     n,
-    month: (px: number) =>
-      Math.max(0, Math.min(n - 1, Math.round((px / plot) * (n - 1)))),
+    month: (px: number) => Math.max(0, Math.min(n - 1, Math.round((px / plot) * (n - 1)))),
     /** The layer under a height in a month. */
     layer(i: number, y: number): number {
       const value = (o.height - y) / scale;

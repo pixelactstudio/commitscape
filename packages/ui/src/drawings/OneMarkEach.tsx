@@ -19,9 +19,7 @@ export function OneMarkEach({
       height={size}
       viewBox={`0 0 ${size} ${size}`}
       role="img"
-      aria-label={
-        layout.each > 1 ? `${label}. A mark is ${layout.each}.` : label
-      }
+      aria-label={layout.each > 1 ? `${label}. A mark is ${layout.each}.` : label}
       overflow="visible"
       className="block max-w-full"
     >

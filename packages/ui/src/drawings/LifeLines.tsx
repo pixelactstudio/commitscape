@@ -1,13 +1,7 @@
 import { memo, useId, useMemo } from "react";
 import { count, dayName, dayOf, num } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
-import {
-  lifeScale,
-  thread,
-  weekUnder,
-  type Life,
-  type Thread,
-} from "./lifeLinesLayout";
+import { lifeScale, thread, weekUnder, type Life, type Thread } from "./lifeLinesLayout";
 import { clamp, f1, heights, land, mono, paint, peak } from "./math";
 import { Label, Surface, type TipSpec } from "./surface";
 
@@ -89,9 +83,7 @@ const Row = memo(function Row({
             cx={b.x}
             cy={middle}
             r={b.r}
-            fill={paint(
-              life.state === "Gone" ? "text-tertiary" : "data-amount-5",
-            )}
+            fill={paint(life.state === "Gone" ? "text-tertiary" : "data-amount-5")}
           />
         ))}
       </g>
@@ -114,10 +106,7 @@ const Row = memo(function Row({
             stroke={paint("status-watch")}
             strokeWidth={1.5}
           />
-          <path
-            d={`M${f1(line.end)} ${middle - 4}a4 4 0 0 0 0 8Z`}
-            fill={paint("status-watch")}
-          />
+          <path d={`M${f1(line.end)} ${middle - 4}a4 4 0 0 0 0 8Z`} fill={paint("status-watch")} />
         </g>
       ) : null}
       {note ? (
@@ -228,11 +217,7 @@ export function LifeLines({
         />
       ) : null}
       {grid?.map((week) => (
-        <path
-          key={week}
-          d={`M${f1(x(week))} 0V${height}`}
-          stroke={paint("line-subtle")}
-        />
+        <path key={week} d={`M${f1(x(week))} 0V${height}`} stroke={paint("line-subtle")} />
       ))}
       {people.map((p, i) => (
         <g key={p.id} transform={`translate(0 ${i * rowHeight})`}>
@@ -277,19 +262,9 @@ export function ActiveBand({
   const top = peak(active, 1);
   const points = heights(active, 0, width, height - 2, (height - 8) / top);
   return (
-    <Surface
-      box={box}
-      label={`${label}, up to ${num(top)}`}
-      width={width}
-      height={height}
-    >
+    <Surface box={box} label={`${label}, up to ${num(top)}`} width={width} height={height}>
       <path d={land(points, height - 2)} fill={paint("data-amount-3")} />
-      <path
-        d={mono(points)}
-        fill="none"
-        stroke={paint("data-amount-5")}
-        strokeWidth={1.5}
-      />
+      <path d={mono(points)} fill="none" stroke={paint("data-amount-5")} strokeWidth={1.5} />
       <path d={`M0 ${height - 1.5}H${width}`} stroke={paint("line-strong")} />
     </Surface>
   );

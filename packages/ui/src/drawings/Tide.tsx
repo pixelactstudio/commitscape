@@ -91,10 +91,7 @@ export function Tide({
         <DataTable
           caption={label}
           columns={["Release", "Commits"]}
-          rows={[
-            ...layout.marks.map((m) => [m.name, m.commits]),
-            ["Waiting", layout.waiting],
-          ]}
+          rows={[...layout.marks.map((m) => [m.name, m.commits]), ["Waiting", layout.waiting]]}
         />
       }
     >
@@ -103,25 +100,12 @@ export function Tide({
         <Ramp id={`${uid}e`} ramp="crest" from={height} to={layout.top} />
       </defs>
       {marks.map((m) => (
-        <path
-          key={m.at}
-          d={`M${f1(layout.x(m.at))} ${height}v5`}
-          stroke={paint("line-strong")}
-        />
+        <path key={m.at} d={`M${f1(layout.x(m.at))} ${height}v5`} stroke={paint("line-strong")} />
       ))}
       <g data-rise={height}>
         <path d={layout.area} fill={`url(#${uid}a)`} />
-        <path
-          d={layout.line}
-          fill="none"
-          stroke={`url(#${uid}e)`}
-          strokeWidth={1.5}
-        />
-        <path
-          d={layout.stems}
-          stroke={paint("text-primary")}
-          strokeWidth={1.25}
-        />
+        <path d={layout.line} fill="none" stroke={`url(#${uid}e)`} strokeWidth={1.5} />
+        <path d={layout.stems} stroke={paint("text-primary")} strokeWidth={1.25} />
         {layout.marks.map((m, i) => (
           <circle
             key={m.name}
@@ -175,12 +159,7 @@ export function Tide({
       {marks
         .filter((m) => layout.plot - layout.x(m.at) > 24)
         .map((m) => (
-          <Label
-            key={m.at}
-            x={Math.round(layout.x(m.at)) + 4}
-            y={height + 7}
-            tone="text-tertiary"
-          >
+          <Label key={m.at} x={Math.round(layout.x(m.at)) + 4} y={height + 7} tone="text-tertiary">
             {m.text}
           </Label>
         ))}

@@ -118,8 +118,7 @@ export function River({
     },
   });
 
-  if (named.length === 0)
-    return <Words title="No commits in this Window" height={height} />;
+  if (named.length === 0) return <Words title="No commits in this Window" height={height} />;
   if (named.length === 1)
     return (
       <Words
@@ -132,20 +131,13 @@ export function River({
   const current = pointer.current;
   const hot = current ? ids.indexOf(current.person) : -1;
   const { plot, x } = layout;
-  const marks = dateMarks(
-    start,
-    Math.round(tFrom),
-    Math.round(tFrom) + layout.span,
-    plot,
-    28,
-  );
+  const marks = dateMarks(start, Math.round(tFrom), Math.round(tFrom) + layout.span, plot, 28);
 
   let tip: TipSpec | null = null;
   let cross = -1;
   if (hot >= 0 && current?.day !== undefined && current.day >= from) {
     const day = current.day;
-    const week = (series: number[]) =>
-      sum(series.slice(Math.max(0, day - 3), day + 4));
+    const week = (series: number[]) => sum(series.slice(Math.max(0, day - 3), day + 4));
     const all = sum(named.map((p) => week(p.days)));
     const mine = week(named[hot]!.days);
     cross = x(day);
@@ -177,11 +169,7 @@ export function River({
       }
     >
       {marks.map((m) => (
-        <path
-          key={m.at}
-          d={`M${f1(x(m.at))} 0V${height + 4}`}
-          stroke={paint("line-subtle")}
-        />
+        <path key={m.at} d={`M${f1(x(m.at))} 0V${height + 4}`} stroke={paint("line-subtle")} />
       ))}
       <g data-rise={height / 2}>
         {layout.bands.map((b, i) => (
@@ -215,21 +203,12 @@ export function River({
       {marks
         .filter((m) => x(m.at) < plot - 16)
         .map((m) => (
-          <Label
-            key={m.at}
-            x={Math.round(x(m.at)) + 4}
-            y={height + 8}
-            tone="text-tertiary"
-          >
+          <Label key={m.at} x={Math.round(x(m.at)) + 4} y={height + 8} tone="text-tertiary">
             {m.text}
           </Label>
         ))}
       {cross >= 0 ? (
-        <path
-          d={`M${f1(cross)} 0V${height}`}
-          stroke={paint("text-primary")}
-          pointerEvents="none"
-        />
+        <path d={`M${f1(cross)} 0V${height}`} stroke={paint("text-primary")} pointerEvents="none" />
       ) : null}
     </Surface>
   );

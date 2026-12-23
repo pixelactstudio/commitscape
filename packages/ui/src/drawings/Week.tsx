@@ -67,10 +67,7 @@ export function Week({
   const current = pointer.current;
   const { few, rows, height } = layout;
   const hourX = (h: number) => (plot * h) / 24;
-  const ticks = Array.from(
-    { length: Math.floor(24 / every) + 1 },
-    (_, i) => i * every,
-  );
+  const ticks = Array.from({ length: Math.floor(24 / every) + 1 }, (_, i) => i * every);
   let tip: TipSpec | null = null;
   if (current)
     tip = {
@@ -116,10 +113,7 @@ export function Week({
           if (few)
             return (
               <g key={day}>
-                <path
-                  d={`M0 ${row.base + 0.5}H${plot}`}
-                  stroke={paint("line-default")}
-                />
+                <path d={`M0 ${row.base + 0.5}H${plot}`} stroke={paint("line-default")} />
                 {(hours[day] ?? []).flatMap((n, h) =>
                   Array.from({ length: n }, (_, j) => (
                     <rect
@@ -145,31 +139,12 @@ export function Week({
               }}
             >
               <defs>
-                <Ramp
-                  id={`${uid}a${day}`}
-                  ramp="amount"
-                  from={row.base}
-                  to={row.base - peak}
-                />
-                <Ramp
-                  id={`${uid}e${day}`}
-                  ramp="crest"
-                  from={row.base}
-                  to={row.base - peak}
-                />
+                <Ramp id={`${uid}a${day}`} ramp="amount" from={row.base} to={row.base - peak} />
+                <Ramp id={`${uid}e${day}`} ramp="crest" from={row.base} to={row.base - peak} />
               </defs>
-              <path
-                d={row.area}
-                fill={paint("surface-sheet")}
-                fillOpacity={0.55}
-              />
+              <path d={row.area} fill={paint("surface-sheet")} fillOpacity={0.55} />
               <path d={row.area} fill={`url(#${uid}a${day})`} />
-              <path
-                d={row.line}
-                fill="none"
-                stroke={`url(#${uid}e${day})`}
-                strokeWidth={1.5}
-              />
+              <path d={row.line} fill="none" stroke={`url(#${uid}e${day})`} strokeWidth={1.5} />
             </g>
           );
         })}
@@ -186,13 +161,7 @@ export function Week({
           <Label x={0} y={row.base - 14} kind="label-medium">
             {WEEKDAYS[day]!.slice(0, 3)}
           </Label>
-          <Label
-            x={width}
-            y={row.base - 14}
-            kind="label-medium"
-            tone="text-primary"
-            anchor="end"
-          >
+          <Label x={width} y={row.base - 14} kind="label-medium" tone="text-primary" anchor="end">
             {num(row.total)}
           </Label>
         </g>
@@ -200,12 +169,7 @@ export function Week({
       {ticks
         .filter((h) => h < 24)
         .map((h) => (
-          <Label
-            key={h}
-            x={Math.round(SIDE + hourX(h)) + 4}
-            y={height + 8}
-            tone="text-tertiary"
-          >
+          <Label key={h} x={Math.round(SIDE + hourX(h)) + 4} y={height + 8} tone="text-tertiary">
             {clock(h)}
           </Label>
         ))}

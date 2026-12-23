@@ -30,8 +30,7 @@ export function layoutWeek(
     0.01,
   );
   const scale = o.peak / top;
-  const base = (day: number) =>
-    (few ? o.gap - 10 : o.peak + 12) + day * o.gap;
+  const base = (day: number) => (few ? o.gap - 10 : o.peak + 12) + day * o.gap;
   const height = base(6) + 4;
   const x0 = (o.width * 0.5) / 24;
   const x1 = (o.width * 23.5) / 24;
@@ -52,8 +51,7 @@ export function layoutWeek(
     few,
     rows,
     height,
-    hour: (px: number) =>
-      Math.max(0, Math.min(23, Math.floor((px / o.width) * 24))),
+    hour: (px: number) => Math.max(0, Math.min(23, Math.floor((px / o.width) * 24))),
     day: (y: number) => {
       let best = 0;
       for (let d = 1; d < 7; d++)

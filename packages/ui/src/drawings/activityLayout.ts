@@ -7,8 +7,7 @@ const CUT = 1.2;
 /** A round step for the grid: 1, 2 or 5 times a power of ten, at most `most` of them. */
 export function gridStep(top: number, most = 2): number {
   for (let ten = 1; ; ten *= 10)
-    for (const k of [1, 2, 5])
-      if (top / (k * ten) <= most + 0.45) return k * ten;
+    for (const k of [1, 2, 5]) if (top / (k * ten) <= most + 0.45) return k * ten;
 }
 
 export function layoutActivity(

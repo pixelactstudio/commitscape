@@ -1,20 +1,6 @@
-import {
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type PointerEvent,
-} from "react";
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { count, dateMarks, dayName, dayOf } from "./format";
-import {
-  grabbed,
-  HOLDABLE,
-  layoutHistory,
-  move,
-  YOUNGEST,
-  type End,
-} from "./historyLayout";
+import { grabbed, HOLDABLE, layoutHistory, move, YOUNGEST, type End } from "./historyLayout";
 import { useArrival, useTween, useWidth } from "./hooks";
 import { f1, paint } from "./math";
 import { Label, Ramp, Tip, Words } from "./surface";
@@ -58,10 +44,7 @@ export function HistoryStrip({
   const [box, width] = useWidth(fallback);
   const [left, right] = inset;
   const plot = Math.max(1, width - left - right);
-  const layout = useMemo(
-    () => layoutHistory(weeks, plot, height),
-    [weeks, plot, height],
-  );
+  const layout = useMemo(() => layoutHistory(weeks, plot, height), [weeks, plot, height]);
   const [drag, setDrag] = useState<{
     end: End;
     at: number;
@@ -79,8 +62,7 @@ export function HistoryStrip({
   const x1 = Math.max(layout.x(at[1]!), x0 + HOLDABLE);
   const chosen: [number, number] = live ?? [from, to];
 
-  if (weeks.length < YOUNGEST)
-    return <Words title="All of it is in the Window" height={60} />;
+  if (weeks.length < YOUNGEST) return <Words title="All of it is in the Window" height={60} />;
 
   const local = (e: PointerEvent) =>
     e.clientX - surface.current!.getBoundingClientRect().left - left;
@@ -105,12 +87,7 @@ export function HistoryStrip({
       setHover(Math.abs(px - (near === "to" ? x1 : x0)) <= 10 ? near : null);
       return;
     }
-    const next = move(
-      drag.was,
-      drag.end,
-      layout.week(px) - drag.at,
-      weeks.length,
-    );
+    const next = move(drag.was, drag.end, layout.week(px) - drag.at, weeks.length);
     if (next[0] === live?.[0] && next[1] === live?.[1]) return;
     setLive(next);
     onDrag?.(...next);
@@ -213,21 +190,10 @@ export function HistoryStrip({
             <g data-rise={H}>
               <path d={layout.area} fill={`url(#${uid}r)`} fillOpacity={0.7} />
               <path d={layout.line} fill="none" stroke={paint("data-rest")} />
-              <rect
-                x={x0}
-                y={0}
-                width={x1 - x0}
-                height={H}
-                fill={paint("surface-selected")}
-              />
+              <rect x={x0} y={0} width={x1 - x0} height={H} fill={paint("surface-selected")} />
               <g clipPath={`url(#${inner})`}>
                 <path d={layout.area} fill={`url(#${uid}a)`} />
-                <path
-                  d={layout.line}
-                  fill="none"
-                  stroke={`url(#${uid}e)`}
-                  strokeWidth={1.5}
-                />
+                <path d={layout.line} fill="none" stroke={`url(#${uid}e)`} strokeWidth={1.5} />
               </g>
             </g>
             <path d={`M0 ${H + 0.5}H${plot}`} stroke={paint("line-strong")} />
@@ -251,12 +217,7 @@ export function HistoryStrip({
             {handle(x0, picked === "from" || picked === "all")}
             {handle(x1, picked === "to" || picked === "all")}
             {marks.map((m) => (
-              <Label
-                key={m.at}
-                x={f1(layout.x(m.at / 7))}
-                y={H + 5}
-                tone="text-tertiary"
-              >
+              <Label key={m.at} x={f1(layout.x(m.at / 7))} y={H + 5} tone="text-tertiary">
                 {m.text}
               </Label>
             ))}
@@ -269,9 +230,7 @@ export function HistoryStrip({
             width={width}
             height={H + 20}
             title={count(chosen[1] - chosen[0], "week")}
-            rows={[
-              { name: `since ${dayName(dayOf(start, chosen[0] * 7), true)}` },
-            ]}
+            rows={[{ name: `since ${dayName(dayOf(start, chosen[0] * 7), true)}` }]}
             above
           />
         ) : null}

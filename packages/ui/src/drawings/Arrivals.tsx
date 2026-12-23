@@ -1,10 +1,5 @@
 import { useMemo } from "react";
-import {
-  arrivalTone,
-  layoutArrivals,
-  tableRows,
-  type ArrivalYear,
-} from "./arrivalsLayout";
+import { arrivalTone, layoutArrivals, tableRows, type ArrivalYear } from "./arrivalsLayout";
 import { count, MONTHS, num } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { clamp, f1, paint } from "./math";
@@ -124,11 +119,7 @@ export function Arrivals({
       }
     >
       {layout.januaries.map((j) => (
-        <path
-          key={j.year}
-          d={`M${f1(x(j.at))} 0V${height + 4}`}
-          stroke={paint("line-subtle")}
-        />
+        <path key={j.year} d={`M${f1(x(j.at))} 0V${height + 4}`} stroke={paint("line-subtle")} />
       ))}
       <g data-rise={height}>
         {layout.layers.map((l, i) => (
@@ -143,21 +134,11 @@ export function Arrivals({
             <path d={l.edge} fill="none" stroke={paint("surface-sheet")} />
           </g>
         ))}
-        <path
-          d={layout.outline}
-          fill="none"
-          stroke={paint("data-amount-5")}
-          strokeWidth={1.5}
-        />
+        <path d={layout.outline} fill="none" stroke={paint("data-amount-5")} strokeWidth={1.5} />
       </g>
       <path d={`M0 ${height + 0.5}H${plot}`} stroke={paint("line-strong")} />
       {layout.januaries.map((j) => (
-        <Label
-          key={j.year}
-          x={Math.round(x(j.at)) + 4}
-          y={height + 7}
-          tone="text-tertiary"
-        >
+        <Label key={j.year} x={Math.round(x(j.at)) + 4} y={height + 7} tone="text-tertiary">
           {j.year}
         </Label>
       ))}
@@ -187,22 +168,10 @@ export function Arrivals({
           <Label x={column} y={head - 9} kind="small" tone="text-tertiary">
             First commit in
           </Label>
-          <Label
-            x={width - 56}
-            y={head - 9}
-            kind="small"
-            tone="text-tertiary"
-            anchor="end"
-          >
+          <Label x={width - 56} y={head - 9} kind="small" tone="text-tertiary" anchor="end">
             Still here
           </Label>
-          <Label
-            x={width}
-            y={head - 9}
-            kind="small"
-            tone="text-tertiary"
-            anchor="end"
-          >
+          <Label x={width} y={head - 9} kind="small" tone="text-tertiary" anchor="end">
             Came
           </Label>
           {layout.table.map((r, i) => (

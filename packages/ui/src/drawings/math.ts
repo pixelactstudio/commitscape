@@ -5,14 +5,12 @@ export const paint = (token: string): string => `var(--${token})`;
 
 export const f1 = (x: number): number => Math.round(x * 10) / 10;
 
-export const sum = (values: readonly number[]): number =>
-  values.reduce((a, b) => a + b, 0);
+export const sum = (values: readonly number[]): number => values.reduce((a, b) => a + b, 0);
 
 export const peak = (values: readonly number[], floor = 0): number =>
   values.reduce((a, b) => (b > a ? b : a), floor);
 
-export const clamp = (x: number, lo: number, hi: number): number =>
-  Math.min(hi, Math.max(lo, x));
+export const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
 
 /** A smooth path through the points that never overshoots them (monotone cubic). */
 export function mono(points: readonly Point[]): string {
@@ -33,8 +31,7 @@ export function mono(points: readonly Point[]): string {
       m[i - 1]! * m[i]! <= 0
         ? 0
         : (3 * (dx[i - 1]! + dx[i]!)) /
-          ((2 * dx[i]! + dx[i - 1]!) / m[i - 1]! +
-            (dx[i]! + 2 * dx[i - 1]!) / m[i]!);
+          ((2 * dx[i]! + dx[i - 1]!) / m[i - 1]! + (dx[i]! + 2 * dx[i - 1]!) / m[i]!);
   t[n - 1] = m[n - 2]!;
   let d = `M${f1(first[0])} ${f1(first[1])}`;
   for (let i = 0; i < n - 1; i++) {
@@ -56,8 +53,7 @@ export const heights = (
   x1: number,
   base: number,
   scale: number,
-): Point[] =>
-  values.map((v, i) => [spot(i, values.length, x0, x1), base - v * scale]);
+): Point[] => values.map((v, i) => [spot(i, values.length, x0, x1), base - v * scale]);
 
 /** The points' curve closed down to the line at `base`. */
 export function land(points: readonly Point[], base: number): string {
@@ -72,11 +68,7 @@ export function band(upper: readonly Point[], lower: readonly Point[]): string {
 }
 
 /** The line of a hill, only where there is a hill. */
-export function crest(
-  values: readonly number[],
-  points: readonly Point[],
-  min = 0.02,
-): string {
+export function crest(values: readonly number[], points: readonly Point[], min = 0.02): string {
   let d = "";
   let from = -1;
   for (let i = 0; i <= values.length; i++) {
@@ -109,22 +101,16 @@ export function samples(from: number, to: number, step: number): number[] {
   const last = to - 1;
   if (last < from) return [];
   const out = [from];
-  for (let t = Math.floor(from / step) * step + step; t < last; t += step)
-    out.push(t);
+  for (let t = Math.floor(from / step) * step + step; t < last; t += step) out.push(t);
   if (last > from) out.push(last);
   return out;
 }
 
 /** Commits a week around each sampled day: every commit is spread over the days near it. */
-export function hill(
-  days: readonly number[],
-  at: readonly number[],
-  sigma: number,
-): number[] {
+export function hill(days: readonly number[], at: readonly number[], sigma: number): number[] {
   const reach = Math.ceil(sigma * 3.2);
   const weight: number[] = [];
-  for (let k = 0; k <= reach; k++)
-    weight[k] = Math.exp((-k * k) / 2 / sigma / sigma);
+  for (let k = 0; k <= reach; k++) weight[k] = Math.exp((-k * k) / 2 / sigma / sigma);
   return at.map((t) => {
     let v = 0;
     let m = 0;
@@ -140,12 +126,7 @@ export function hill(
 }
 
 /** A week on its own stands at least `floor` pixels high, anything else at least one. */
-export function lift(
-  values: readonly number[],
-  scale: number,
-  floor = 2.5,
-  min = 0.02,
-): number[] {
+export function lift(values: readonly number[], scale: number, floor = 2.5, min = 0.02): number[] {
   const out = [...values];
   let from = -1;
   for (let i = 0; i <= out.length; i++) {
@@ -155,8 +136,7 @@ export function lift(
     const run = out.slice(from, i);
     const top = peak(run) * scale;
     const grow = top > 0 && top < floor ? floor / top : 1;
-    for (let j = from; j < i; j++)
-      out[j] = Math.max(out[j]! * grow, scale > 0 ? 1 / scale : 0);
+    for (let j = from; j < i; j++) out[j] = Math.max(out[j]! * grow, scale > 0 ? 1 / scale : 0);
     from = -1;
   }
   return out;

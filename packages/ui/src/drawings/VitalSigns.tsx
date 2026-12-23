@@ -77,16 +77,13 @@ export function VitalSigns({
     [signs, plot],
   );
   const n = signs.reduce((a, s) => Math.max(a, s.values.length), 0);
-  const marks = Array.from({ length: n }, (_, i) => i).filter(
-    (i) => (n - 1 - i) % YEAR === 0,
-  );
+  const marks = Array.from({ length: n }, (_, i) => i).filter((i) => (n - 1 - i) % YEAR === 0);
   const x = (i: number) => (n > 1 ? (plot * i) / (n - 1) : 0);
   const pointer = usePointer<number>({
     active,
     onHover,
     onSelect,
-    hit: (px) =>
-      n ? clamp(Math.round(((px - left) / plot) * (n - 1)), 0, n - 1) : null,
+    hit: (px) => (n ? clamp(Math.round(((px - left) / plot) * (n - 1)), 0, n - 1) : null),
     step: (current, key) => {
       if (current === null || key === "End") return n - 1;
       if (key === "Home") return 0;
@@ -136,38 +133,17 @@ export function VitalSigns({
           <g key={s.id}>
             <g transform={`translate(${left} ${top})`}>
               <defs>
-                <Ramp
-                  id={`${uid}a${k}`}
-                  ramp="amount"
-                  from={STRIP}
-                  to={4}
-                />
+                <Ramp id={`${uid}a${k}`} ramp="amount" from={STRIP} to={4} />
                 <Ramp id={`${uid}e${k}`} ramp="crest" from={STRIP} to={4} />
               </defs>
               {marks.map((i) => (
-                <path
-                  key={i}
-                  d={`M${x(i)} 0V${STRIP + 16}`}
-                  stroke={paint("line-subtle")}
-                />
+                <path key={i} d={`M${x(i)} 0V${STRIP + 16}`} stroke={paint("line-subtle")} />
               ))}
               <g data-rise={STRIP}>
-                <path
-                  d={layout.area}
-                  fill={`url(#${uid}a${k})`}
-                  fillOpacity={0.8}
-                />
-                <path
-                  d={layout.line}
-                  fill="none"
-                  stroke={`url(#${uid}e${k})`}
-                  strokeWidth={1.75}
-                />
+                <path d={layout.area} fill={`url(#${uid}a${k})`} fillOpacity={0.8} />
+                <path d={layout.line} fill="none" stroke={`url(#${uid}e${k})`} strokeWidth={1.75} />
               </g>
-              <path
-                d={`M0 ${STRIP + 0.5}H${plot}`}
-                stroke={paint("line-strong")}
-              />
+              <path d={`M0 ${STRIP + 0.5}H${plot}`} stroke={paint("line-strong")} />
               {then >= 0 ? (
                 <circle
                   cx={x(then)}
@@ -233,10 +209,7 @@ export function VitalSigns({
               </Label>
             ) : null}
             {k < signs.length - 1 ? (
-              <path
-                d={`M0 ${k * height + height - 0.5}H${width}`}
-                stroke={paint("line-subtle")}
-              />
+              <path d={`M0 ${k * height + height - 0.5}H${width}`} stroke={paint("line-subtle")} />
             ) : null}
           </g>
         );

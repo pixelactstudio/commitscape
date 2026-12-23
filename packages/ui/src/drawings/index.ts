@@ -4,11 +4,7 @@ export type { ArrivalYear } from "./arrivalsLayout";
 export type { ApartRow } from "./apartLayout";
 export { BackToBack, type BackToBackProps, type Side } from "./BackToBack";
 export { Columns, type ColumnsProps } from "./Columns";
-export {
-  COLUMNS_UNDER,
-  fewEnoughForColumns,
-  weeksOf,
-} from "./columnsLayout";
+export { COLUMNS_UNDER, fewEnoughForColumns, weeksOf } from "./columnsLayout";
 export { Core, type CoreProps } from "./Core";
 export type { Part, Run } from "./coreLayout";
 export type { Written } from "./erosionLayout";
@@ -18,18 +14,9 @@ export { HistoryStrip, type HistoryStripProps } from "./HistoryStrip";
 export { Hotspots, type HotspotsProps } from "./Hotspots";
 export type { HotFile } from "./hotspotsLayout";
 export { HowFarApart, type HowFarApartProps } from "./HowFarApart";
-export {
-  Languages,
-  type LanguagesProps,
-  type LanguageTarget,
-} from "./Languages";
+export { Languages, type LanguagesProps, type LanguageTarget } from "./Languages";
 export { languageTone, type Language } from "./languagesLayout";
-export {
-  ActiveBand,
-  LifeLines,
-  type LifeLinesProps,
-  type LifeTarget,
-} from "./LifeLines";
+export { ActiveBand, LifeLines, type LifeLinesProps, type LifeTarget } from "./LifeLines";
 export { lifeScale, type Life, type Presence } from "./lifeLinesLayout";
 export { marksOf } from "./marksLayout";
 export { NotThere } from "./NotThere";
@@ -38,11 +25,7 @@ export { OneMarkEach } from "./OneMarkEach";
 export type { Post } from "./postsLayout";
 export { River, type RiverProps, type RiverTarget } from "./River";
 export type { RiverPerson } from "./riverLayout";
-export {
-  Shoreline,
-  type ShorelineProps,
-  type ShorelineTarget,
-} from "./Shoreline";
+export { Shoreline, type ShorelineProps, type ShorelineTarget } from "./Shoreline";
 export type { YearRepository } from "./shorelineLayout";
 export { SmallHill, type SmallHillProps } from "./SmallHill";
 export { smallScale } from "./smallHillLayout";
@@ -56,13 +39,5 @@ export { VitalSigns, type Sign, type VitalSignsProps } from "./VitalSigns";
 export { Waits, type WaitsProps } from "./Waits";
 export type { Waiting } from "./waitsLayout";
 export { Week, type WeekProps, type WeekTarget } from "./Week";
-export {
-  WhatStillRuns,
-  type WhatStillRunsProps,
-} from "./WhatStillRuns";
-export {
-  AgeRows,
-  YearsOfCode,
-  type StrataTarget,
-  type YearsOfCodeProps,
-} from "./YearsOfCode";
+export { WhatStillRuns, type WhatStillRunsProps } from "./WhatStillRuns";
+export { AgeRows, YearsOfCode, type StrataTarget, type YearsOfCodeProps } from "./YearsOfCode";

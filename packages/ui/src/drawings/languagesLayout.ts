@@ -36,8 +36,7 @@ export function topLanguages(languages: readonly Language[]): Language[] {
     .filter((l) => sum(l.values) > 0)
     .sort(
       (a, b) =>
-        Number(a.name === "Others") - Number(b.name === "Others") ||
-        sum(b.values) - sum(a.values),
+        Number(a.name === "Others") - Number(b.name === "Others") || sum(b.values) - sum(a.values),
     );
   const named = sorted.filter((l) => l.name !== "Others").slice(0, SHOWN);
   const rest = sorted.filter((l) => !named.includes(l));
@@ -47,9 +46,7 @@ export function topLanguages(languages: readonly Language[]): Language[] {
     ...named,
     {
       name: "Others",
-      values: Array.from({ length: n }, (_, i) =>
-        sum(rest.map((l) => l.values[i] ?? 0)),
-      ),
+      values: Array.from({ length: n }, (_, i) => sum(rest.map((l) => l.values[i] ?? 0))),
     },
   ];
 }
@@ -60,9 +57,7 @@ export function layoutLanguages(
 ) {
   const stack = topLanguages(languages);
   const n = peak(stack.map((l) => l.values.length));
-  const totals = Array.from({ length: n }, (_, i) =>
-    sum(stack.map((l) => l.values[i] ?? 0)),
-  );
+  const totals = Array.from({ length: n }, (_, i) => sum(stack.map((l) => l.values[i] ?? 0)));
   const top = peak(totals, 1);
   const scale = (o.height - 8) / top;
   const plot = Math.max(1, o.width - o.legend);
@@ -72,8 +67,7 @@ export function layoutLanguages(
     const lo = acc;
     const hi = lo.map((v, i) => v + (l.values[i] ?? 0));
     acc = hi;
-    const line = (values: number[]): Point[] =>
-      values.map((v, i) => [x(i), o.height - v * scale]);
+    const line = (values: number[]): Point[] => values.map((v, i) => [x(i), o.height - v * scale]);
     return {
       name: l.name,
       tone: languageTone(l.name),
@@ -106,8 +100,7 @@ export function layoutLanguages(
     plot,
     n,
     every,
-    year: (px: number) =>
-      Math.max(0, Math.min(n - 1, Math.round((px / plot) * (n - 1)))),
+    year: (px: number) => Math.max(0, Math.min(n - 1, Math.round((px / plot) * (n - 1)))),
     layer(i: number, y: number): number {
       const value = (o.height - y) / scale;
       const j = layers.findIndex((l) => value <= l.hi[i]!);

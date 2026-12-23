@@ -26,26 +26,17 @@ export function layoutWaits(
   items: readonly Waiting[],
   o: { width: number; height: number; max?: number | undefined },
 ) {
-  const max =
-    o.max ??
-    Math.max(
-      24 * 400,
-      peak(items.map((i) => i.hours)) * 1.1,
-    );
+  const max = o.max ?? Math.max(24 * 400, peak(items.map((i) => i.hours)) * 1.1);
   const lo = Math.log(FIRST);
   const span = Math.log(max) - lo;
-  const x = (h: number) =>
-    ((Math.log(Math.max(FIRST, h)) - lo) / span) * (o.width - 8) + 4;
+  const x = (h: number) => ((Math.log(Math.max(FIRST, h)) - lo) / span) * (o.width - 8) + 4;
   const many = items.length > DOTS_UNDER;
   const bin = many ? 6 : 8;
   const n = Math.max(1, Math.floor(o.width / bin));
   const bins: Waiting[][] = Array.from({ length: n }, () => []);
   for (const item of items)
-    bins[Math.max(0, Math.min(n - 1, Math.floor(x(item.hours) / bin)))]!.push(
-      item,
-    );
-  for (const b of bins)
-    b.sort((a, z) => Number(!!z.mine) - Number(!!a.mine) || a.hours - z.hours);
+    bins[Math.max(0, Math.min(n - 1, Math.floor(x(item.hours) / bin)))]!.push(item);
+  for (const b of bins) b.sort((a, z) => Number(!!z.mine) - Number(!!a.mine) || a.hours - z.hours);
   const tallest = peak(
     bins.map((b) => b.length),
     1,
@@ -62,8 +53,7 @@ export function layoutWaits(
       const unit = (o.height - 4) / tallest;
       const me = b.filter((w) => w.mine).length;
       const rest = b.length - me;
-      if (me)
-        mine += rect(cx - 2, o.height - me * unit, 4, Math.max(1.5, me * unit));
+      if (me) mine += rect(cx - 2, o.height - me * unit, 4, Math.max(1.5, me * unit));
       if (rest)
         others += rect(
           cx - 2,
@@ -71,8 +61,7 @@ export function layoutWaits(
           4,
           Math.max(1.5, rest * unit - (me ? 1 : 0)),
         );
-      for (const w of b)
-        spot.set(w.id, { x: cx, y: o.height - b.length * unit });
+      for (const w of b) spot.set(w.id, { x: cx, y: o.height - b.length * unit });
       return;
     }
     b.forEach((w, k) => {

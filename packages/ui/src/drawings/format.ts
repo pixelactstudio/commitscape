@@ -32,8 +32,7 @@ export const num = (n: number): string =>
 
 /** A number where room is short: in full under 10,000, then in k or M. */
 export function short(n: number): string {
-  if (n >= 1e6)
-    return `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, "")}M`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, "")}M`;
   if (n >= 1e4) return `${Math.round(n / 1e3)}k`;
   return num(n);
 }
@@ -60,9 +59,7 @@ export function hours(h: number): string {
   if (h < 24) {
     const whole = Math.floor(minutes / 60);
     const rest = Math.round((minutes % 60) / 10) * 10;
-    return rest === 60
-      ? `${whole + 1}h`
-      : `${whole}h${rest ? ` ${rest}m` : ""}`;
+    return rest === 60 ? `${whole + 1}h` : `${whole}h${rest ? ` ${rest}m` : ""}`;
   }
   const total = Math.round(h);
   const days = Math.floor(total / 24);
@@ -86,8 +83,7 @@ export function dateMarks(
   const span = to - from;
   if (span <= 0 || width <= 0) return [];
   const perMonth = (width / span) * 30.44;
-  const every =
-    [1, 3, 6, 12, 24, 36, 60, 96, 120].find((k) => k * perMonth >= gap) ?? 120;
+  const every = [1, 3, 6, 12, 24, 36, 60, 96, 120].find((k) => k * perMonth >= gap) ?? 120;
   const first = dayOf(start, from);
   let year = first.getUTCFullYear();
   let month = first.getUTCMonth() + (first.getUTCDate() > 1 ? 1 : 0);
@@ -118,11 +114,9 @@ export function fit(name: string, width: number, perChar = CHAR): string {
   if (name.length <= room) return name;
   if (room < 3) return "…";
   const slash = name.lastIndexOf("/");
-  if (slash > 0 && name.length - slash <= room - 1)
-    return `…${name.slice(slash)}`;
+  if (slash > 0 && name.length - slash <= room - 1) return `…${name.slice(slash)}`;
   const head = Math.ceil((room - 1) / 2);
   return `${name.slice(0, head)}…${name.slice(name.length - (room - 1 - head))}`;
 }
 
-export const textWidth = (text: string, perChar = CHAR): number =>
-  text.length * perChar;
+export const textWidth = (text: string, perChar = CHAR): number => text.length * perChar;

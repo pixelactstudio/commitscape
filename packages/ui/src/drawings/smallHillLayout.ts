@@ -1,13 +1,4 @@
-import {
-  crest,
-  f1,
-  hill,
-  land,
-  lift,
-  peak,
-  samples,
-  type Point,
-} from "./math";
+import { crest, f1, hill, land, lift, peak, samples, type Point } from "./math";
 
 const SIGMA = 5;
 const STEP = 3;
@@ -15,11 +6,7 @@ const STEP = 3;
 /** The one scale a column of small hills shares: the highest week of any of them. */
 export function smallScale(rows: readonly (readonly number[])[]): number {
   return rows.reduce(
-    (top, days) =>
-      Math.max(
-        top,
-        peak(hill(days, samples(0, days.length, STEP), SIGMA)),
-      ),
+    (top, days) => Math.max(top, peak(hill(days, samples(0, days.length, STEP), SIGMA))),
     1,
   );
 }

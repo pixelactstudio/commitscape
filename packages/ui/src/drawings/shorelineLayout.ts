@@ -1,14 +1,5 @@
 import { num } from "./format";
-import {
-  band,
-  hill,
-  land,
-  mono,
-  peak,
-  samples,
-  sum,
-  type Point,
-} from "./math";
+import { band, hill, land, mono, peak, samples, sum, type Point } from "./math";
 
 export type YearRepository = {
   id: string;
@@ -22,15 +13,11 @@ export type YearRepository = {
 export const LAYERS = 4;
 
 const add = (series: (number[] | undefined)[], n: number): number[] =>
-  Array.from({ length: n }, (_, i) =>
-    series.reduce((a, s) => a + (s?.[i] ?? 0), 0),
-  );
+  Array.from({ length: n }, (_, i) => series.reduce((a, s) => a + (s?.[i] ?? 0), 0));
 
 /** The largest repository at the bottom, four layers at most. */
 export function layers(repositories: YearRepository[]): YearRepository[] {
-  const sorted = [...repositories].sort(
-    (a, b) => sum(b.made) - sum(a.made),
-  );
+  const sorted = [...repositories].sort((a, b) => sum(b.made) - sum(a.made));
   if (sorted.length <= LAYERS) return sorted;
   const rest = sorted.slice(LAYERS - 1);
   const n = peak(rest.map((r) => r.made.length));
@@ -91,8 +78,7 @@ export function layoutShoreline(
   const scale = Math.min(o.maxScale, o.amp / Math.max(top, peak(under), 1e-6));
   const line = Math.round(top * scale + o.head);
   const deep = Math.round(Math.max(peak(under) * scale, 10));
-  const up = (values: number[]): Point[] =>
-    values.map((v, i) => [x(at[i]!), line - v * scale]);
+  const up = (values: number[]): Point[] => values.map((v, i) => [x(at[i]!), line - v * scale]);
   const down = (values: number[]): Point[] =>
     values.map((v, i) => [x(at[i]!), line + 2 + v * scale]);
   const all = add(
@@ -109,9 +95,7 @@ export function layoutShoreline(
       name: r.name,
       area: band(up(stacked[j]![1]), up(stacked[j]![0])),
       edge: mono(up(stacked[j]![1])),
-      under: r.reviewed
-        ? land(down(hill(r.reviewed, at, 3.4)), line + 2)
-        : "",
+      under: r.reviewed ? land(down(hill(r.reviewed, at, 3.4)), line + 2) : "",
     })),
     skyline: mono(up(acc)),
     underArea: land(down(under), line + 2),
@@ -125,8 +109,7 @@ export function layoutShoreline(
     days: n,
     total: sum(all),
     reviews: sum(reviews),
-    day: (px: number) =>
-      Math.max(0, Math.min(n - 1, Math.round((px / o.width) * (n - 1)))),
+    day: (px: number) => Math.max(0, Math.min(n - 1, Math.round((px / o.width) * (n - 1)))),
     /** The layer under a height on a day, the bottom one for anything under the line. */
     layer(day: number, y: number): number {
       let i = 0;

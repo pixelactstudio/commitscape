@@ -126,18 +126,8 @@ export function Steps({
             }}
           >
             <defs>
-              <Ramp
-                id={`${uid}a${k}`}
-                ramp="amount"
-                from={base}
-                to={base - layout.amp}
-              />
-              <Ramp
-                id={`${uid}e${k}`}
-                ramp="crest"
-                from={base}
-                to={base - layout.amp}
-              />
+              <Ramp id={`${uid}a${k}`} ramp="amount" from={base} to={base - layout.amp} />
+              <Ramp id={`${uid}e${k}`} ramp="crest" from={base} to={base - layout.amp} />
             </defs>
             <path d={`M${lw} ${base}H${width}`} stroke={paint("line-default")} />
             {row.area ? (
@@ -152,24 +142,14 @@ export function Steps({
                     />
                   ) : null}
                   <path d={row.area} fill={`url(#${uid}a${k})`} />
-                  <path
-                    d={row.line}
-                    fill="none"
-                    stroke={`url(#${uid}e${k})`}
-                    strokeWidth={1.5}
-                  />
+                  <path d={row.line} fill="none" stroke={`url(#${uid}e${k})`} strokeWidth={1.5} />
                 </g>
                 <path
                   d={`M${f1(row.pin.x)} ${f1(row.pin.y)}V${base}`}
                   stroke={paint("text-primary")}
                   strokeWidth={1.5}
                 />
-                <circle
-                  cx={row.pin.x}
-                  cy={row.pin.y}
-                  r={3}
-                  fill={paint("text-primary")}
-                />
+                <circle cx={row.pin.x} cy={row.pin.y} r={3} fill={paint("text-primary")} />
                 {row.was ? (
                   <path
                     d={`M${f1(row.was.x)} ${f1(row.was.y)}V${base}`}
@@ -196,11 +176,7 @@ export function Steps({
             </Label>
             <text x={0} y={base - 13} className="type-figure-20">
               <tspan fill={paint("text-primary")}>{hours(step.median)}</tspan>
-              <tspan
-                dx={8}
-                className="type-small-13"
-                fill={paint("text-tertiary")}
-              >
+              <tspan dx={8} className="type-small-13" fill={paint("text-tertiary")}>
                 {step.was !== undefined
                   ? `was ${hours(step.was)}`
                   : row.area
@@ -214,10 +190,7 @@ export function Steps({
       {layout.ticks.map((t) => (
         <Label
           key={t.text}
-          x={Math.max(
-            lw + t.text.length * 3,
-            Math.min(width - t.text.length * 3, t.x),
-          )}
+          x={Math.max(lw + t.text.length * 3, Math.min(width - t.text.length * 3, t.x))}
           y={height + 8}
           anchor="middle"
           tone="text-tertiary"

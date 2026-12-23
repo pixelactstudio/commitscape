@@ -29,39 +29,39 @@ const Dots = memo(function Dots({
 }) {
   return (
     <g>
-      {[...dots].reverse().map(({ file, x, y }) =>
-        file.state === "Active" ? (
-          <circle
-            key={file.id}
-            cx={f1(x)}
-            cy={f1(y)}
-            r={file.big ? radius + 1.6 : radius}
-            fill={paint(file.you ? "data-you" : "data-amount-5")}
-            {...(dense
-              ? { fillOpacity: 0.55 }
-              : { stroke: paint("surface-sheet") })}
-          />
-        ) : file.state === "Quiet" ? (
-          <circle
-            key={file.id}
-            cx={f1(x)}
-            cy={f1(y)}
-            r={radius + 0.2}
-            fill={paint("status-watch")}
-            stroke={paint("surface-sheet")}
-          />
-        ) : (
-          <circle
-            key={file.id}
-            cx={f1(x)}
-            cy={f1(y)}
-            r={radius + 0.2}
-            fill={paint("surface-sheet")}
-            stroke={paint("status-act")}
-            strokeWidth={dense ? 1.1 : 1.75}
-          />
-        ),
-      )}
+      {[...dots]
+        .reverse()
+        .map(({ file, x, y }) =>
+          file.state === "Active" ? (
+            <circle
+              key={file.id}
+              cx={f1(x)}
+              cy={f1(y)}
+              r={file.big ? radius + 1.6 : radius}
+              fill={paint(file.you ? "data-you" : "data-amount-5")}
+              {...(dense ? { fillOpacity: 0.55 } : { stroke: paint("surface-sheet") })}
+            />
+          ) : file.state === "Quiet" ? (
+            <circle
+              key={file.id}
+              cx={f1(x)}
+              cy={f1(y)}
+              r={radius + 0.2}
+              fill={paint("status-watch")}
+              stroke={paint("surface-sheet")}
+            />
+          ) : (
+            <circle
+              key={file.id}
+              cx={f1(x)}
+              cy={f1(y)}
+              r={radius + 0.2}
+              fill={paint("surface-sheet")}
+              stroke={paint("status-act")}
+              strokeWidth={dense ? 1.1 : 1.75}
+            />
+          ),
+        )}
     </g>
   );
 });
@@ -79,10 +79,7 @@ export function Hotspots({
 }: HotspotsProps) {
   const [box, width] = useWidth(fallback);
   useArrival(box, still);
-  const layout = useMemo(
-    () => layoutHotspots(files, { width, height }),
-    [files, width, height],
-  );
+  const layout = useMemo(() => layoutHotspots(files, { width, height }), [files, width, height]);
   const pointer = usePointer<string>({
     active,
     onHover,
@@ -107,9 +104,7 @@ export function Hotspots({
         rows: [
           { name: count(dot.file.commits, "commit") },
           { name: count(dot.file.lines, "line") },
-          ...(dot.file.state === "Active"
-            ? []
-            : [{ name: `Main owner ${dot.file.state}` }]),
+          ...(dot.file.state === "Active" ? [] : [{ name: `Main owner ${dot.file.state}` }]),
         ],
       }
     : null;
@@ -127,9 +122,7 @@ export function Hotspots({
         <DataTable
           caption={label}
           columns={["File", "Commits", "Lines", "Main owner"]}
-          rows={layout.ordered
-            .slice(0, 50)
-            .map((f) => [f.name, f.commits, f.lines, f.state])}
+          rows={layout.ordered.slice(0, 50).map((f) => [f.name, f.commits, f.lines, f.state])}
         />
       }
     >
@@ -141,12 +134,7 @@ export function Hotspots({
         fill={paint("surface-sunken")}
       />
       {layout.bands.map((d, i) => (
-        <path
-          key={i}
-          d={d}
-          fill={paint(`data-amount-${i + 1}`)}
-          fillOpacity={FILLS[i]}
-        />
+        <path key={i} d={d} fill={paint(`data-amount-${i + 1}`)} fillOpacity={FILLS[i]} />
       ))}
       {layout.contours.map((d, i) => (
         <path
@@ -159,24 +147,12 @@ export function Hotspots({
       ))}
       <Dots dots={layout.dots} radius={layout.radius} dense={layout.dense} />
       {layout.ticksX.map((t) => (
-        <Label
-          key={t.v}
-          x={t.x}
-          y={height - 18}
-          anchor="middle"
-          tone="text-tertiary"
-        >
+        <Label key={t.v} x={t.x} y={height - 18} anchor="middle" tone="text-tertiary">
           {num(t.v)}
         </Label>
       ))}
       {layout.ticksY.map((t) => (
-        <Label
-          key={t.v}
-          x={38}
-          y={Math.round(t.y) - 8}
-          anchor="end"
-          tone="text-tertiary"
-        >
+        <Label key={t.v} x={38} y={Math.round(t.y) - 8} anchor="end" tone="text-tertiary">
           {num(t.v)}
         </Label>
       ))}

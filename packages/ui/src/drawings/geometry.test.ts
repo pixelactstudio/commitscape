@@ -90,9 +90,7 @@ describe("the curves", () => {
 
 describe("hills", () => {
   test("the quietest row is first and past ten rows the rest are one", () => {
-    const rows = Array.from({ length: 14 }, (_, i) =>
-      row(`f${i}`, days(30, { 1: i + 1 })),
-    );
+    const rows = Array.from({ length: 14 }, (_, i) => row(`f${i}`, days(30, { 1: i + 1 })));
     const ranked = rankRows(rows, 0, 30);
     expect(ranked).toHaveLength(10);
     const more = ranked.find((r) => r.id === "more")!;
@@ -118,10 +116,7 @@ describe("hills", () => {
   });
 
   test("little looks little: the scale never drops under 12 a week", () => {
-    const laid = layoutHills(
-      rankRows([row("a", days(364, { 360: 1 }))], 0, 364),
-      hillsOptions,
-    );
+    const laid = layoutHills(rankRows([row("a", days(364, { 360: 1 }))], 0, 364), hillsOptions);
     expect(laid.ceiling).toBe(HILL_FLOOR);
     expect(laid.giant).toBeNull();
   });
@@ -129,10 +124,7 @@ describe("hills", () => {
   test("a week over four times the next is cut and labelled", () => {
     const steady = Array<number>(364).fill(3);
     const giant = steady.map((v, i) => (i >= 80 && i < 87 ? 134 : v));
-    const laid = layoutHills(
-      rankRows([row("a", steady), row("b", giant)], 0, 364),
-      hillsOptions,
-    );
+    const laid = layoutHills(rankRows([row("a", steady), row("b", giant)], 0, 364), hillsOptions);
     expect(laid.giant?.week).toBe(938);
     expect(laid.ceiling).toBeLessThan(40);
     expect(findCut([[0, 0, 0]], [0, 1, 2], 4)).toBeNull();
@@ -193,11 +185,7 @@ describe("years of code", () => {
   });
 
   test("a column is never narrower than asked, and too many are merged", () => {
-    const out = columns(
-      [folder("big", [1000]), folder("small", [1])],
-      400,
-      40,
-    );
+    const out = columns([folder("big", [1000]), folder("small", [1])], 400, 40);
     expect(out.columns[1]!.width).toBe(40);
     const many = columns(
       Array.from({ length: 50 }, (_, i) => folder(`f${i}`, [i + 1])),
@@ -217,11 +205,7 @@ describe("years of code", () => {
   });
 
   test("an oldest band too thin for its year shares the label above it", () => {
-    const labels = yearLabels(
-      folder("a", [50, 45, 5]),
-      ["2026", "2025", "2024"],
-      140,
-    );
+    const labels = yearLabels(folder("a", [50, 45, 5]), ["2026", "2025", "2024"], 140);
     expect(labels.map((l) => l.text)).toEqual(["2026", "2025 and before"]);
   });
 });
@@ -309,9 +293,7 @@ test("two names never lie on each other", () => {
     bottom: 200,
   });
   const [a, b] = out;
-  expect(
-    Math.abs(a!.y - b!.y) >= 18 || Math.abs(a!.x - b!.x) >= a!.width,
-  ).toBe(true);
+  expect(Math.abs(a!.y - b!.y) >= 18 || Math.abs(a!.x - b!.x) >= a!.width).toBe(true);
 });
 
 test("rows that differ most come first, alike ones are apart", () => {
@@ -332,9 +314,7 @@ test("rows that differ most come first, alike ones are apart", () => {
 
 test("six languages, then Others", () => {
   const language = (name: string, n: number) => ({ name, values: [n] });
-  const out = topLanguages(
-    Array.from({ length: 31 }, (_, i) => language(`L${i}`, i + 1)),
-  );
+  const out = topLanguages(Array.from({ length: 31 }, (_, i) => language(`L${i}`, i + 1)));
   expect(out).toHaveLength(7);
   expect(out.at(-1)!.name).toBe("Others");
   expect(topLanguages([])).toEqual([]);

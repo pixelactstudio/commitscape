@@ -53,24 +53,13 @@ export function YearsOfCode({
 }: YearsOfCodeProps) {
   const [box, width] = useWidth(fallback);
   useArrival(box, still);
-  const merged = useMemo(
-    () => mergeYears(years, folders, andBefore),
-    [years, folders, andBefore],
-  );
+  const merged = useMemo(() => mergeYears(years, folders, andBefore), [years, folders, andBefore]);
   const seamBand =
-    seam === undefined
-      ? undefined
-      : clamp(years.indexOf(seam), -1, merged.labels.length - 1);
+    seam === undefined ? undefined : clamp(years.indexOf(seam), -1, merged.labels.length - 1);
   const at = seamBand === -1 ? undefined : seamBand;
   const plot = Math.max(1, width - labelWidth);
-  const layout = useMemo(
-    () => columns(merged.folders, plot, minWidth),
-    [merged, plot, minWidth],
-  );
-  const parts = useMemo(
-    () => segments(layout.shown, height, at),
-    [layout, height, at],
-  );
+  const layout = useMemo(() => columns(merged.folders, plot, minWidth), [merged, plot, minWidth]);
+  const parts = useMemo(() => segments(layout.shown, height, at), [layout, height, at]);
   const bands = merged.labels.length;
 
   const find = (x: number, y: number): StrataTarget | null => {
@@ -78,9 +67,7 @@ export function YearsOfCode({
       (c) => x - labelWidth >= c.x && x - labelWidth <= c.x + c.width + 3,
     );
     if (i < 0) return null;
-    const part = parts.find(
-      (p) => p.column === i && y >= p.y && y <= p.y + p.height + 5,
-    );
+    const part = parts.find((p) => p.column === i && y >= p.y && y <= p.y + p.height + 5);
     return part ? { folder: layout.columns[i]!.id, band: part.band } : null;
   };
   const pointer = usePointer<StrataTarget>({
@@ -108,9 +95,7 @@ export function YearsOfCode({
   });
 
   const current = pointer.current;
-  const hot = current
-    ? layout.columns.findIndex((c) => c.id === current.folder)
-    : -1;
+  const hot = current ? layout.columns.findIndex((c) => c.id === current.folder) : -1;
   let tip: TipSpec | null = null;
   if (current && hot >= 0) {
     const column = layout.columns[hot]!;
@@ -129,9 +114,7 @@ export function YearsOfCode({
     };
   }
 
-  const labels = layout.shown[0]
-    ? yearLabels(layout.shown[0], merged.labels, height)
-    : [];
+  const labels = layout.shown[0] ? yearLabels(layout.shown[0], merged.labels, height) : [];
 
   return (
     <Surface
@@ -192,11 +175,7 @@ export function YearsOfCode({
           >
             {fit(c.name, Math.max(c.width, 30) + 2)}
           </Label>
-          <Label
-            x={labelWidth + Math.round(c.x)}
-            y={height + 22}
-            tone="text-tertiary"
-          >
+          <Label x={labelWidth + Math.round(c.x)} y={height + 22} tone="text-tertiary">
             {lines(c.total)}
           </Label>
         </g>
@@ -227,25 +206,18 @@ export function AgeRows({
         const inner = (
           <>
             <span className="flex w-full items-baseline gap-3">
-              <span className="min-w-0 flex-1 truncate type-body-16 text-primary">
-                {f.name}
-              </span>
+              <span className="min-w-0 flex-1 truncate type-body-16 text-primary">{f.name}</span>
               <span className="type-body-16-medium text-primary">
                 {Math.round((older / (total || 1)) * 100)}%
               </span>
-              <span className="w-16 text-right type-body-14 text-tertiary">
-                of {lines(total)}
-              </span>
+              <span className="w-16 text-right type-body-14 text-tertiary">of {lines(total)}</span>
             </span>
             <span
               className="mt-1.5 flex h-3 gap-[3px]"
               style={{ width: `${(total / most) * 100}%` }}
               aria-hidden="true"
             >
-              <span
-                className="rounded-[1px] bg-data-amount-6"
-                style={{ flexGrow: older }}
-              />
+              <span className="rounded-[1px] bg-data-amount-6" style={{ flexGrow: older }} />
               <span
                 className="rounded-[1px] bg-data-amount-3"
                 style={{ flexGrow: total - older }}

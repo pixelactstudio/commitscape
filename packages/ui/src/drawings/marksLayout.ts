@@ -21,17 +21,13 @@ export function layoutMarks(n: number, size: number) {
   const { marks, each } = marksOf(n);
   const half = size / 2;
   const small = marks <= 100;
-  const radius = Math.min(
-    4,
-    Math.max(0.9, (half / Math.sqrt(Math.max(1, marks))) * 0.62),
-  );
+  const radius = Math.min(4, Math.max(0.9, (half / Math.sqrt(Math.max(1, marks))) * 0.62));
   const cuts = small ? ([[1, "data-amount-5"]] as const) : SHARES;
   let k = 0;
   const paths = cuts.map(([share, token]) => {
     let d = "";
     for (; k < Math.round(marks * share); k++) {
-      const away =
-        marks === 1 ? 0 : (half - radius - 1) * Math.sqrt((k + 0.5) / marks);
+      const away = marks === 1 ? 0 : (half - radius - 1) * Math.sqrt((k + 0.5) / marks);
       const turn = k * GOLDEN;
       const x = half + Math.cos(turn) * away;
       const y = half + Math.sin(turn) * away;

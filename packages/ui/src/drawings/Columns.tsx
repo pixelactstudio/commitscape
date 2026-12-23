@@ -72,14 +72,7 @@ export function Columns({
           ],
         };
   return (
-    <Surface
-      box={box}
-      label={label}
-      width={width}
-      height={height}
-      pointer={pointer}
-      tip={tip}
-    >
+    <Surface box={box} label={label} width={width} height={height} pointer={pointer} tip={tip}>
       <g data-rise={height}>
         <path d={layout.all} fill={paint("data-amount-4")} />
         <path d={layout.yours} fill={paint("data-you")} />

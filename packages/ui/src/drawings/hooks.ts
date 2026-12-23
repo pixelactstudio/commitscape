@@ -18,12 +18,10 @@ const ARRIVE = "cubic-bezier(0.16, 1, 0.3, 1)";
 const CHANGE = [0.65, 0, 0.35, 1] as const;
 const HOLD = 300;
 
-const useIsoLayoutEffect =
-  typeof window === "undefined" ? useEffect : useLayoutEffect;
+const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 const reduced = (): boolean =>
-  typeof matchMedia === "function" &&
-  matchMedia("(prefers-reduced-motion: reduce)").matches;
+  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The width a drawing has on the page. The server draws it at `fallback`, and its height never depends on the measure. */
 export function useWidth(fallback: number) {
@@ -64,26 +62,22 @@ export function useArrival(ref: RefObject<Element | null>, still?: boolean) {
     const parts = ref.current?.querySelectorAll<SVGElement>("[data-rise]") ?? [];
     for (const part of parts) {
       part.style.transformOrigin = `0px ${part.dataset.rise}px`;
-      part.animate?.(
-        [{ transform: "scaleY(0)" }, { transform: "scaleY(1)" }],
-        { duration: FAR, easing: ARRIVE },
-      );
+      part.animate?.([{ transform: "scaleY(0)" }, { transform: "scaleY(1)" }], {
+        duration: FAR,
+        easing: ARRIVE,
+      });
     }
   }, []);
 }
 
 /** Numbers that travel to their new values, for another Window. With less movement they jump and the drawing fades in. */
-export function useTween(
-  target: readonly number[],
-  ref?: RefObject<Element | null>,
-): number[] {
+export function useTween(target: readonly number[], ref?: RefObject<Element | null>): number[] {
   const [now, setNow] = useState(() => [...target]);
   const shown = useRef(now);
   const key = target.join(",");
   useEffect(() => {
     const from = shown.current;
-    const same =
-      from.length === target.length && from.every((v, i) => v === target[i]);
+    const same = from.length === target.length && from.every((v, i) => v === target[i]);
     if (same) return;
     if (from.length !== target.length || reduced()) {
       shown.current = [...target];
@@ -104,22 +98,9 @@ export function useTween(
   return now.length === target.length ? now : [...target];
 }
 
-export type Arrow =
-  | "ArrowLeft"
-  | "ArrowRight"
-  | "ArrowUp"
-  | "ArrowDown"
-  | "Home"
-  | "End";
+export type Arrow = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" | "Home" | "End";
 
-const ARROWS = new Set([
-  "ArrowLeft",
-  "ArrowRight",
-  "ArrowUp",
-  "ArrowDown",
-  "Home",
-  "End",
-]);
+const ARROWS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]);
 
 export type PointerOptions<T> = {
   hit: (x: number, y: number) => T | null;
@@ -204,8 +185,7 @@ export function usePointer<T>(o: PointerOptions<T>) {
       const start = down.current;
       if (start?.touch) {
         if (held.current) show(o.hit(x, y));
-        else if (Math.hypot(x - start.x, y - start.y) > 8)
-          clearTimeout(timer.current);
+        else if (Math.hypot(x - start.x, y - start.y) > 8) clearTimeout(timer.current);
         return;
       }
       if (start && o.onBrush && Math.abs(x - start.x) > 6) {

@@ -1,16 +1,5 @@
 import { num } from "./format";
-import {
-  clamp,
-  crest,
-  f1,
-  hill,
-  land,
-  lift,
-  peak,
-  samples,
-  sum,
-  type Point,
-} from "./math";
+import { clamp, crest, f1, hill, land, lift, peak, samples, sum, type Point } from "./math";
 
 export type HillRow = {
   id: string;
@@ -31,18 +20,11 @@ export const HILL_FLOOR = 12;
 
 const added = (series: (number[] | undefined)[]): number[] => {
   const n = peak(series.map((s) => s?.length ?? 0));
-  return Array.from({ length: n }, (_, i) =>
-    series.reduce((a, s) => a + (s?.[i] ?? 0), 0),
-  );
+  return Array.from({ length: n }, (_, i) => series.reduce((a, s) => a + (s?.[i] ?? 0), 0));
 };
 
 /** The quietest row first, so the busiest is drawn in front. Past `max` rows the quietest become one. */
-export function rankRows(
-  rows: HillRow[],
-  from: number,
-  to: number,
-  max = HILL_ROWS,
-): RankedRow[] {
+export function rankRows(rows: HillRow[], from: number, to: number, max = HILL_ROWS): RankedRow[] {
   const all = rows
     .map((r) => ({ ...r, total: sum(r.days.slice(from, to)) }))
     .sort((a, b) => a.total - b.total);
@@ -61,11 +43,7 @@ export function rankRows(
 export type Cut = { row: number; day: number; ceiling: number };
 
 /** A week more than four times the next is cut. "The next" is the highest week that is not part of it. */
-export function findCut(
-  rows: number[][],
-  at: number[],
-  sigma: number,
-): Cut | null {
+export function findCut(rows: number[][], at: number[], sigma: number): Cut | null {
   let top = 0;
   let row = 0;
   let day = 0;
@@ -81,8 +59,7 @@ export function findCut(
   let next = 0;
   rows.forEach((values, j) =>
     values.forEach((v, i) => {
-      if (j !== row || Math.abs(at[i]! - day) > 3 * sigma + 7)
-        next = Math.max(next, v);
+      if (j !== row || Math.abs(at[i]! - day) > 3 * sigma + 7) next = Math.max(next, v);
     }),
   );
   if (top <= HILL_FLOOR || top <= 4 * next) return null;
@@ -145,9 +122,7 @@ export function layoutHills(rows: RankedRow[], o: HillsOptions) {
   let bases = o.bases;
   if (!bases) {
     let y = 0;
-    const steps = values.map(
-      (v, j) => (y += j ? Math.max(o.rowMin, peak(v) * scale * 0.66) : 0),
-    );
+    const steps = values.map((v, j) => (y += j ? Math.max(o.rowMin, peak(v) * scale * 0.66) : 0));
     const lead =
       peak(
         values.map((v, j) => peak(v) * scale - steps[j]!),
@@ -162,9 +137,7 @@ export function layoutHills(rows: RankedRow[], o: HillsOptions) {
     const v = values[j]!;
     const points: Point[] = at.map((day, i) => [x(day), base - v[i]! * scale]);
     const mineValues =
-      r.mine && !r.you
-        ? hill(r.mine, at, sigma).map((q) => Math.min(q, ceiling))
-        : null;
+      r.mine && !r.you ? hill(r.mine, at, sigma).map((q) => Math.min(q, ceiling)) : null;
     const minePoints: Point[] = mineValues
       ? at.map((day, i) => [x(day), base - mineValues[i]! * scale])
       : [];
@@ -215,14 +188,8 @@ const valueAt = (layout: HillsLayout, row: number, day: number): number => {
 export const ridge = (layout: HillsLayout, row: number, day: number): number =>
   layout.rows[row]!.base - valueAt(layout, row, day) * layout.scale;
 
-export const dayAt = (
-  layout: HillsLayout,
-  plotX: number,
-  from: number,
-): number =>
-  Math.round(
-    from + clamp(plotX / layout.plot, 0, 1) * Math.max(0, layout.span - 1),
-  );
+export const dayAt = (layout: HillsLayout, plotX: number, from: number): number =>
+  Math.round(from + clamp(plotX / layout.plot, 0, 1) * Math.max(0, layout.span - 1));
 
 /** The row under a point: the frontmost whose hill covers it, else the nearest line. */
 export function rowAt(layout: HillsLayout, day: number, y: number): number {
@@ -231,8 +198,7 @@ export function rowAt(layout: HillsLayout, day: number, y: number): number {
     const { base } = layout.rows[j]!;
     const high = Math.max(14, valueAt(layout, j, day) * layout.scale);
     if (y >= base - high && y <= base + 8) return j;
-    if (Math.abs(base - y) < Math.abs(layout.rows[nearest]!.base - y))
-      nearest = j;
+    if (Math.abs(base - y) < Math.abs(layout.rows[nearest]!.base - y)) nearest = j;
   }
   return nearest;
 }

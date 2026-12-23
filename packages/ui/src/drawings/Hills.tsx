@@ -1,13 +1,5 @@
 import { memo, useId, useMemo } from "react";
-import {
-  count,
-  dateMarks,
-  dayName,
-  dayOf,
-  fit,
-  num,
-  textWidth,
-} from "./format";
+import { count, dateMarks, dayName, dayOf, fit, num, textWidth } from "./format";
 import {
   dayAt,
   layoutHills,
@@ -19,14 +11,7 @@ import {
 } from "./hillsLayout";
 import { useArrival, usePointer, useTween, useWidth } from "./hooks";
 import { clamp, f1, paint, sum } from "./math";
-import {
-  DataTable,
-  Label,
-  Ramp,
-  Surface,
-  Words,
-  type TipSpec,
-} from "./surface";
+import { DataTable, Label, Ramp, Surface, Words, type TipSpec } from "./surface";
 
 export type HillTarget = { row: string; day?: number };
 
@@ -85,20 +70,10 @@ const Row = memo(function Row({
       }}
     >
       <defs>
-        <Ramp
-          id={fill}
-          ramp={row.you ? "you" : "amount"}
-          from={row.base}
-          to={top}
-        />
+        <Ramp id={fill} ramp={row.you ? "you" : "amount"} from={row.base} to={top} />
         <Ramp id={edge} ramp="crest" from={row.base} to={top} />
         {row.mineArea ? (
-          <Ramp
-            id={mine}
-            ramp="you"
-            from={row.base}
-            to={row.base - amp * 0.72}
-          />
+          <Ramp id={mine} ramp="you" from={row.base} to={row.base - amp * 0.72} />
         ) : null}
       </defs>
       <path d={row.area} fill={`url(#${fill})`} />
@@ -148,10 +123,7 @@ export function Hills({
   const days = rows.reduce((n, r) => Math.max(n, r.days.length), 0);
   const from = clamp(fromProp ?? 0, 0, Math.max(0, days - 1));
   const to = clamp(toProp ?? days, from, days);
-  const ranked = useMemo(
-    () => rankRows(rows, from, to, maxRows),
-    [rows, from, to, maxRows],
-  );
+  const ranked = useMemo(() => rankRows(rows, from, to, maxRows), [rows, from, to, maxRows]);
   const target = useMemo(
     () =>
       layoutHills(ranked, {
@@ -165,10 +137,7 @@ export function Hills({
       }),
     [ranked, width, from, to, amp, rowMin, labelWidth, valueWidth],
   );
-  const moving = useTween(
-    [from, to, target.scale, ...target.rows.map((r) => r.base)],
-    box,
-  );
+  const moving = useTween([from, to, target.scale, ...target.rows.map((r) => r.base)], box);
   const [tFrom = from, tTo = to, tScale = target.scale, ...tBases] = moving;
   const settled = tFrom === from && tTo === to && tScale === target.scale;
   const layout = settled
@@ -227,12 +196,7 @@ export function Hills({
   });
 
   if (!ranked.some((r) => r.total))
-    return (
-      <Words
-        title="No commits in this Window"
-        {...(emptyNote ? { note: emptyNote } : {})}
-      />
-    );
+    return <Words title="No commits in this Window" {...(emptyNote ? { note: emptyNote } : {})} />;
 
   const current = pointer.current;
   const hot = current ? layout.rows.findIndex((r) => r.id === current.row) : -1;
@@ -247,8 +211,7 @@ export function Hills({
   if (hotRow && current?.day !== undefined && current.day >= from) {
     const day = current.day;
     const row = ranked[hot]!;
-    const week = (series?: number[]) =>
-      sum(series?.slice(Math.max(0, day - 3), day + 4) ?? []);
+    const week = (series?: number[]) => sum(series?.slice(Math.max(0, day - 3), day + 4) ?? []);
     cross = { x: labelWidth + x(day), y: ridge(layout, hot, day) };
     tip = {
       ...cross,
@@ -281,10 +244,7 @@ export function Hills({
   for (const release of [...(releases ?? [])].sort((a, b) => b.day - a.day)) {
     if (release.day < from || release.day >= to) continue;
     const w = textWidth(release.name);
-    const at = Math.min(
-      labelWidth + x(release.day) - w / 2,
-      width - valueWidth - w + 8,
-    );
+    const at = Math.min(labelWidth + x(release.day) - w / 2, width - valueWidth - w + 8);
     if (at + w + 6 > right) continue;
     right = at;
     shown.push({ x: at, name: release.name });
@@ -316,11 +276,7 @@ export function Hills({
           columns={["Folder", "Commits", "Yours"]}
           rows={[...ranked]
             .reverse()
-            .map((r) => [
-              r.name,
-              r.total,
-              sum((r.you ? r.days : r.mine)?.slice(from, to) ?? []),
-            ])}
+            .map((r) => [r.name, r.total, sum((r.you ? r.days : r.mine)?.slice(from, to) ?? [])])}
         />
       }
     >
@@ -328,18 +284,10 @@ export function Hills({
         {(releases ?? [])
           .filter((r) => r.day >= from && r.day < to)
           .map((r) => (
-            <path
-              key={r.name}
-              d={`M${f1(x(r.day))} 0V${H}`}
-              stroke={paint("line-default")}
-            />
+            <path key={r.name} d={`M${f1(x(r.day))} 0V${H}`} stroke={paint("line-default")} />
           ))}
         {marks.map((m) => (
-          <path
-            key={m.at}
-            d={`M${f1(x(m.at))} ${H - 4}V${H + 2}`}
-            stroke={paint("line-strong")}
-          />
+          <path key={m.at} d={`M${f1(x(m.at))} ${H - 4}V${H + 2}`} stroke={paint("line-strong")} />
         ))}
         {layout.rows.map((row) => (
           <Row
@@ -378,13 +326,7 @@ export function Hills({
               x={0}
               y={row.base - 13}
               kind="label-medium"
-              tone={
-                hot >= 0 && on
-                  ? "text-primary"
-                  : on
-                    ? "text-secondary"
-                    : "text-tertiary"
-              }
+              tone={hot >= 0 && on ? "text-primary" : on ? "text-secondary" : "text-tertiary"}
             >
               {fit(row.name, labelWidth - 12)}
             </Label>
@@ -403,12 +345,7 @@ export function Hills({
       {marks
         .filter((m) => x(m.at) < plot - 16 && x(m.at) >= 0)
         .map((m) => (
-          <Label
-            key={m.at}
-            x={labelWidth + Math.round(x(m.at)) + 4}
-            y={H + 4}
-            tone="text-tertiary"
-          >
+          <Label key={m.at} x={labelWidth + Math.round(x(m.at)) + 4} y={H + 4} tone="text-tertiary">
             {m.text}
           </Label>
         ))}
@@ -426,10 +363,7 @@ export function Hills({
       ) : null}
       {cross ? (
         <g pointerEvents="none">
-          <path
-            d={`M${f1(cross.x)} 0V${H}`}
-            stroke={paint("text-primary")}
-          />
+          <path d={`M${f1(cross.x)} 0V${H}`} stroke={paint("text-primary")} />
           <circle
             cx={cross.x}
             cy={cross.y}

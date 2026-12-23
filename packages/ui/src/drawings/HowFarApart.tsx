@@ -59,9 +59,7 @@ export function HowFarApart({
     active,
     onHover,
     onSelect,
-    hit: (_, y) =>
-      layout.rows.find((r) => Math.abs(r.y - y) <= rowHeight / 2)?.row.id ??
-      null,
+    hit: (_, y) => layout.rows.find((r) => Math.abs(r.y - y) <= rowHeight / 2)?.row.id ?? null,
     step: (current, key) => {
       if (!ids.length) return null;
       const i = current === null ? -1 : ids.indexOf(current);
@@ -95,10 +93,7 @@ export function HowFarApart({
         <DataTable
           caption={label}
           columns={["Measure", ...names]}
-          rows={rows.map((r) => [
-            `${r.name} ${r.what}`,
-            ...names.map((_, i) => word(r, i)),
-          ])}
+          rows={rows.map((r) => [`${r.name} ${r.what}`, ...names.map((_, i) => word(r, i))])}
         />
       }
     >
@@ -128,20 +123,8 @@ export function HowFarApart({
               <path
                 key={p.mark}
                 d={markPath(p.mark, p.x, y)}
-                fill={paint(
-                  p.mark === 3
-                    ? "surface-sheet"
-                    : quiet
-                      ? "data-rest"
-                      : TONES[p.mark]!,
-                )}
-                stroke={paint(
-                  p.mark === 3
-                    ? quiet
-                      ? "data-rest"
-                      : TONES[3]!
-                    : "surface-sheet",
-                )}
+                fill={paint(p.mark === 3 ? "surface-sheet" : quiet ? "data-rest" : TONES[p.mark]!)}
+                stroke={paint(p.mark === 3 ? (quiet ? "data-rest" : TONES[3]!) : "surface-sheet")}
                 strokeWidth={p.mark === 3 ? 2.25 : 2}
               />
             ))}
@@ -195,13 +178,7 @@ export function HowFarApart({
           {t.text}
         </Label>
       ))}
-      <Label
-        x={layout.zero}
-        y={2}
-        anchor="middle"
-        kind="label-medium"
-        tone="text-primary"
-      >
+      <Label x={layout.zero} y={2} anchor="middle" kind="label-medium" tone="text-primary">
         {names[0]}
       </Label>
       {layout.note !== null ? (

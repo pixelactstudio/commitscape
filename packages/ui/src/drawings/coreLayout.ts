@@ -16,10 +16,7 @@ export function layoutCore(
   parts: readonly Part[],
   o: { height: number; left: number; bar: number; now: number },
 ) {
-  const lines = Math.max(
-    1,
-    sum(runs.map((r) => r.lines)),
-  );
+  const lines = Math.max(1, sum(runs.map((r) => r.lines)));
   const y = (line: number) => PAD + ((o.height - PAD * 2) * line) / lines;
   const paths = new Map<string, string>();
   let at = 0;
@@ -49,11 +46,7 @@ export function layoutCore(
     lines,
     y,
     line: (py: number) =>
-      clamp(
-        Math.round(((py - PAD) / (o.height - PAD * 2)) * lines),
-        0,
-        lines - 1,
-      ),
+      clamp(Math.round(((py - PAD) / (o.height - PAD * 2)) * lines), 0, lines - 1),
     /** The frame around what is being read, never thinner than four. */
     frame(from: number, to: number) {
       const top = y(from);

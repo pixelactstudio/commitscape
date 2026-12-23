@@ -3,14 +3,7 @@ import { layoutBackToBack } from "./backToBackLayout";
 import { dateMarks, dayName, dayOf, num } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { clamp, f1, paint, sum } from "./math";
-import {
-  DataTable,
-  Label,
-  Ramp,
-  Surface,
-  type RampName,
-  type TipSpec,
-} from "./surface";
+import { DataTable, Label, Ramp, Surface, type RampName, type TipSpec } from "./surface";
 
 export type Side = {
   name: string;
@@ -54,8 +47,7 @@ export function BackToBack({
   const [box, width] = useWidth(fallback);
   useArrival(box, still);
   const layout = useMemo(
-    () =>
-      layoutBackToBack(left.days, right.days, { width, height, gap, pad }),
+    () => layoutBackToBack(left.days, right.days, { width, height, gap, pad }),
     [left.days, right.days, width, height, gap, pad],
   );
   const pointer = usePointer<number>({
@@ -72,8 +64,7 @@ export function BackToBack({
     },
   });
   const day = pointer.current;
-  const week = (series: number[], at: number) =>
-    sum(series.slice(Math.max(0, at - 3), at + 4));
+  const week = (series: number[], at: number) => sum(series.slice(Math.max(0, at - 3), at + 4));
   const tip: TipSpec | null =
     day === null
       ? null
@@ -122,20 +113,8 @@ export function BackToBack({
         return (
           <g key={id}>
             <defs>
-              <Ramp
-                id={`${uid}${id}`}
-                ramp={ramp}
-                from={from}
-                to={shape.edge}
-                across
-              />
-              <Ramp
-                id={`${uid}${id}e`}
-                ramp="crest"
-                from={from}
-                to={shape.edge}
-                across
-              />
+              <Ramp id={`${uid}${id}`} ramp={ramp} from={from} to={shape.edge} across />
+              <Ramp id={`${uid}${id}e`} ramp="crest" from={from} to={shape.edge} across />
             </defs>
             <path d={shape.area} fill={`url(#${uid}${id})`} />
             <path

@@ -71,8 +71,7 @@ export function Languages({
   });
   const current = pointer.current;
   const hot = current ? names.indexOf(current.name) : -1;
-  const at =
-    current?.year === undefined ? -1 : years.indexOf(current.year);
+  const at = current?.year === undefined ? -1 : years.indexOf(current.year);
   let tip: TipSpec | null = null;
   if (hot >= 0 && at >= 0) {
     const layer = layout.layers[hot]!;
@@ -115,37 +114,17 @@ export function Languages({
             }}
           >
             <path d={l.area} fill={paint(l.tone)} />
-            <path
-              d={l.edge}
-              fill="none"
-              stroke={paint("surface-sheet")}
-              strokeWidth={1.5}
-            />
+            <path d={l.edge} fill="none" stroke={paint("surface-sheet")} strokeWidth={1.5} />
           </g>
         ))}
       </g>
       {legend ? (
         <>
-          <path
-            d={`M0 ${height + 0.5}H${plot}`}
-            stroke={paint("line-strong")}
-          />
+          <path d={`M0 ${height + 0.5}H${plot}`} stroke={paint("line-strong")} />
           {layout.legend.map((l) => (
             <g key={l.name}>
-              <rect
-                x={plot + 10}
-                y={l.y - 4}
-                width={8}
-                height={8}
-                rx={2}
-                fill={paint(l.tone)}
-              />
-              <Label
-                x={plot + 24}
-                y={l.y - 8}
-                kind="label-medium"
-                tone="text-primary"
-              >
+              <rect x={plot + 10} y={l.y - 4} width={8} height={8} rx={2} fill={paint(l.tone)} />
+              <Label x={plot + 24} y={l.y - 8} kind="label-medium" tone="text-primary">
                 {fit(l.name, legend - 24)}
               </Label>
             </g>
@@ -165,11 +144,7 @@ export function Languages({
         </>
       ) : null}
       {at >= 0 ? (
-        <path
-          d={`M${f1(x(at))} 0V${height}`}
-          stroke={paint("text-primary")}
-          pointerEvents="none"
-        />
+        <path d={`M${f1(x(at))} 0V${height}`} stroke={paint("text-primary")} pointerEvents="none" />
       ) : null}
     </Surface>
   );

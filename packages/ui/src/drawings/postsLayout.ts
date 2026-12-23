@@ -34,30 +34,18 @@ export function layoutPosts(
     });
 
   const groups = new Map<string, typeof placed>();
-  for (const p of placed)
-    groups.set(p.repository, [...(groups.get(p.repository) ?? []), p]);
+  for (const p of placed) groups.set(p.repository, [...(groups.get(p.repository) ?? []), p]);
   const used: [number, number, number][] = [];
   const names = [...groups].map(([repository, own]) => {
     const name = repository.split("/").at(-1)!;
     const tail = `${own.length} ${own.length === 1 ? "commit" : "commits"}`;
     const width = (name.length + tail.length) * 6.3 + 6;
-    const at = Math.round(
-      Math.max(0, Math.min(o.width - width, own[0]!.x - 2)),
-    );
+    const at = Math.round(Math.max(0, Math.min(o.width - width, own[0]!.x - 2)));
     let y =
       o.height -
-      peak(
-        placed
-          .filter((q) => q.x > at - 4 && q.x < at + width + 4)
-          .map((q) => q.height),
-      ) -
+      peak(placed.filter((q) => q.x > at - 4 && q.x < at + width + 4).map((q) => q.height)) -
       22;
-    while (
-      used.some(
-        ([a, b, v]) =>
-          a < at + width + 6 && b > at - 6 && Math.abs(v - y) < 17,
-      )
-    )
+    while (used.some(([a, b, v]) => a < at + width + 6 && b > at - 6 && Math.abs(v - y) < 17))
       y -= 18;
     used.push([at, at + width, y]);
     return { repository, name, tail, x: at, y: Math.round(y) };
