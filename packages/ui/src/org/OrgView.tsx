@@ -105,7 +105,10 @@ function Amounts({ groups }: { groups: Grouped }) {
       </ul>
       <ul className="flex flex-wrap gap-x-5 gap-y-1 sm:hidden">
         {parts.map((p) => (
-          <li key={p.words} className="flex items-center gap-2 type-body-14 text-secondary max-sm:type-small-13">
+          <li
+            key={p.words}
+            className="flex items-center gap-2 type-body-14 text-secondary max-sm:type-small-13"
+          >
             <span aria-hidden className={cx("size-3 rounded-[2px]", p.square)} />
             {grouped(p.n)} {p.short}
           </li>

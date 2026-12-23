@@ -21,12 +21,7 @@ export function FeedRow({
   return (
     <div className={cx("flex items-start gap-3", className)}>
       {person ? (
-        <Avatar
-          login={person.login}
-          name={person.name}
-          size={24}
-          className="max-sm:size-7!"
-        />
+        <Avatar login={person.login} name={person.name} size={24} className="max-sm:size-7!" />
       ) : (
         <span
           aria-hidden

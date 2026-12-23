@@ -82,10 +82,7 @@ test("the Overview's numbers are tabs the arrows move through, kept in the addre
   await expect(page).toHaveURL(/tab=people/);
   await expect(tabs.getByRole("tab", { name: /^People/ })).toBeFocused();
   await page.reload();
-  await expect(tabs.getByRole("tab", { name: /^People/ })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await expect(tabs.getByRole("tab", { name: /^People/ })).toHaveAttribute("aria-selected", "true");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(tabs.getByRole("tab", { name: /^Merged/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
