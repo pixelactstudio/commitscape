@@ -1,6 +1,6 @@
 import { ArrowUpRight } from "@untitledui/icons";
 import { PRODUCT } from "@commitscape/data";
-import { Logo } from "@commitscape/ui/components/Logo";
+import { Logo } from "@commitscape/ui/ds/Logo";
 import { AddressField, Button } from "@commitscape/ui/ds";
 import { HillEdge } from "@commitscape/ui/drawings";
 import { TOTAL } from "@commitscape/ui/atlas";

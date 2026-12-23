@@ -1,5 +1,5 @@
 import { SearchMd } from "@untitledui/icons";
-import { Logo } from "../../components/Logo";
+import { Logo } from "../Logo";
 import { cx, ringInside } from "../cx";
 import { Pressable } from "../Pressable";
 import { ReasonToSignIn } from "../ReasonToSignIn";

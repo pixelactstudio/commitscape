@@ -22,6 +22,7 @@ export * from "./GroupHeader";
 export * from "./IconButton";
 export * from "./Key";
 export * from "./Label";
+export * from "./Logo";
 export * from "./MenuItem";
 export * from "./Metric";
 export * from "./monotone";

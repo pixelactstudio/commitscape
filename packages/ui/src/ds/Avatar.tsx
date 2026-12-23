@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { avatarUrl } from "../components/avatar";
 import { cx } from "./cx";
+
+const avatarUrl = (login: string, size: number) =>
+  `https://github.com/${encodeURIComponent(login)}.png?size=${size * 2}`;
 
 const letters = (name: string) => {
   const words = name

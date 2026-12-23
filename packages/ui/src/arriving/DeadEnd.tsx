@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Logo } from "../components/Logo";
+import { Logo } from "../ds/Logo";
 import { cx, ringInside } from "../ds/cx";
 import { Pressable } from "../ds/Pressable";
 

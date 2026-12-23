@@ -5,8 +5,7 @@ export {
   type BuildState,
   type WorkspaceSlots,
 } from "./App";
-export { LinesSkeleton } from "./components/Loading";
-export { Logo } from "./components/Logo";
+export { Logo } from "./ds/Logo";
 export {
   dataQuery,
   sectionOf,
@@ -48,8 +47,6 @@ export {
   useMode,
   type Mode,
 } from "./theme";
-export { Face, type FaceProps, type FaceSize } from "./components/Face";
-export { avatarUrl } from "./components/avatar";
 export { SCREEN_SKELETONS, SCREEN_VIEWS, type ScreenView } from "./screens/registry";
 export { compact, date, day, duration, grouped, many, share } from "./format";
 export { placesFor, topLine } from "./standings/places";

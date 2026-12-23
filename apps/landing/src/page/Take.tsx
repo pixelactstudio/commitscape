@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { ChevronRight } from "@untitledui/icons";
 import { PRODUCT } from "@commitscape/data";
 import { CARDS } from "@commitscape/ui/cards/kinds";
-import { Logo } from "@commitscape/ui/components/Logo";
+import { Logo } from "@commitscape/ui/ds/Logo";
 import { Avatar, Button } from "@commitscape/ui/ds";
 import { ACTION, APP_URL, HOW_TO_SHARE, app } from "../env";
 import { Shelf } from "./Cards";

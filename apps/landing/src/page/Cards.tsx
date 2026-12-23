@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { FOLDERS, KILO_LINES_BY_YEAR, LANGUAGES, PUBLIC, RELEASE_340 } from "@commitscape/ui/atlas";
 import { ATLAS_LAND, HEAT_TONES, RING_YEARS } from "@commitscape/ui/atlas/drawings";
-import { Logo } from "@commitscape/ui/components/Logo";
+import { Logo } from "@commitscape/ui/ds/Logo";
 import { areaPath, Avatar, RepositoryTile } from "@commitscape/ui/ds";
 import { FilesLand, Rings } from "@commitscape/ui/drawings";
 import { grouped } from "@commitscape/ui/format";

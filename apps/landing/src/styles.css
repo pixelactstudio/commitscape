@@ -10,7 +10,6 @@
 @source "./";
 @source "../../../packages/ui/src/ds";
 @source "../../../packages/ui/src/drawings";
-@source "../../../packages/ui/src/components/Logo.tsx";
 @source not "../../../packages/ui/src/**/*.gallery.tsx";
 
 @import "../../../packages/ui/src/design/theme.css";

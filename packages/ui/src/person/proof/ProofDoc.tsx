@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { WorkItem, WorkMore } from "@commitscape/data";
 import { ArrowUpRight, ChevronDown, Lock01 } from "@untitledui/icons";
-import { Logo } from "../../components/Logo";
+import { Logo } from "../../ds/Logo";
 import { Avatar, cx, ring, rowRing, Stretch } from "../../ds";
 import { num } from "../../drawings/format";
 import { SmallYear } from "../../drawings/SmallYear";
