@@ -38,8 +38,7 @@ export function usePin() {
   const panel = dashboardQuery().queryKey;
   const list = myRepositoriesQuery().queryKey;
   const mutation = useMutation({
-    mutationFn: (v: Pin) =>
-      setPinned({ data: { owner: v.owner, repo: v.name, pinned: v.pinned } }),
+    mutationFn: (v: Pin) => setPinned({ data: { owner: v.owner, repo: v.name, pinned: v.pinned } }),
     onMutate: async ({ owner, name, pinned }) => {
       await Promise.all([
         client.cancelQueries({ queryKey: panel }),

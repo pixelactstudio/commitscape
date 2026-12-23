@@ -20,19 +20,7 @@ const MONTHS = [
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-const WORDS = [
-  "no",
-  "one",
-  "two",
-  "three",
-  "four",
-  "five",
-  "six",
-  "seven",
-  "eight",
-  "nine",
-  "ten",
-];
+const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 
 export const numberWord = (n: number) => WORDS[n] ?? n.toLocaleString("en-US");
 
@@ -104,7 +92,11 @@ export function waitsIn(items: readonly NeedItem[], at: string): Waits | null {
         action: "See the file",
         href: `${at}?screen=code&code=${encodeURIComponent(first.path)}`,
       };
-    return { reason: ONE[first.kind], action: "See it", href: `${at}?screen=pulls&pr=${first.number}` };
+    return {
+      reason: ONE[first.kind],
+      action: "See it",
+      href: `${at}?screen=pulls&pr=${first.number}`,
+    };
   }
   const by = NEED_GROUPS.map((group) => ({
     group,
@@ -124,7 +116,8 @@ export function waitingWords(
   waiting: readonly { name: string; things: number }[],
   total: number,
 ): { title: string; line: string } {
-  const yours = total === 1 ? "your repository" : `your ${total.toLocaleString("en-US")} repositories`;
+  const yours =
+    total === 1 ? "your repository" : `your ${total.toLocaleString("en-US")} repositories`;
   if (waiting.length === 0)
     return {
       title: `Nothing waits for you in ${yours}`,

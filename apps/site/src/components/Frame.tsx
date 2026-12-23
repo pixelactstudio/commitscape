@@ -145,9 +145,7 @@ function useParts(onSearch: (() => void) | undefined): SiteParts {
     href: `/gh/${r.owner}/${r.name}`,
     pinned: r.pinned,
   }));
-  const add = signedIn
-    ? { label: "Add a repository", href: "/repositories?add=true" }
-    : undefined;
+  const add = signedIn ? { label: "Add a repository", href: "/repositories?add=true" } : undefined;
 
   const you: NavGroup = {
     label: "You",

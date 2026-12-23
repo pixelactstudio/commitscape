@@ -56,8 +56,7 @@ export function serverHit(row: SearchRow, { here, needs, weeks }: Known): Search
       };
     case "pull": {
       const mine = needs?.items.find(
-        (item) =>
-          item.repo.toLowerCase() === id && "number" in item && item.number === row.number,
+        (item) => item.repo.toLowerCase() === id && "number" in item && item.number === row.number,
       );
       const state = row.state === "merged" ? "Merged" : row.state === "closed" ? "Closed" : "Open";
       return {
@@ -107,11 +106,7 @@ export function serverHit(row: SearchRow, { here, needs, weeks }: Known): Search
         id: `release:${id}:${row.tag}`,
         kind: "release",
         title: row.tag,
-        detail: said(
-          row.name !== row.tag && row.name,
-          row.at !== null && date(row.at),
-          where,
-        ),
+        detail: said(row.name !== row.tag && row.name, row.at !== null && date(row.at), where),
         word: "Release",
         icon: Tag01,
         href: reportHref(row.repo, to.release(row.tag)),

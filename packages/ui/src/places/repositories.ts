@@ -17,7 +17,8 @@ const RECENT = 30 * DAY;
 const SHOWN_AT_LEAST = 8;
 
 const orders: Record<RepoSort, (a: MyRepository, b: MyRepository) => number> = {
-  visit: (a, b) => (b.viewedAt ?? 0) - (a.viewedAt ?? 0) || (b.lastCommit ?? 0) - (a.lastCommit ?? 0),
+  visit: (a, b) =>
+    (b.viewedAt ?? 0) - (a.viewedAt ?? 0) || (b.lastCommit ?? 0) - (a.lastCommit ?? 0),
   change: (a, b) => (b.lastCommit ?? 0) - (a.lastCommit ?? 0),
   name: (a, b) => a.name.localeCompare(b.name),
   commits: (a, b) => (b.commits ?? 0) - (a.commits ?? 0),
@@ -80,8 +81,7 @@ export function arrange(
   const matching = repos
     .filter(
       (r) =>
-        (o.whose === "all" || whoseOf(r, o.login) === o.whose) &&
-        (!words || r.id.includes(words)),
+        (o.whose === "all" || whoseOf(r, o.login) === o.whose) && (!words || r.id.includes(words)),
     )
     .sort(orders[o.sort]);
   const left = matching.filter((r) => r.left);

@@ -23,9 +23,8 @@ export function FilePreview({
   onMap?: () => void;
   onCopy: () => void;
 }) {
-  const facts = useQuery(
-    dataQuery<FileFacts>(source, "/api/file/facts", { path, window, id: me }),
-  ).data?.data;
+  const facts = useQuery(dataQuery<FileFacts>(source, "/api/file/facts", { path, window, id: me }))
+    .data?.data;
   const file = useQuery(dataQuery<File>(source, "/api/file", { path, window })).data?.data;
   const at = path.lastIndexOf("/");
   const owner = file?.owners[0];
@@ -96,7 +95,13 @@ function Act({ keys, word, onClick }: { keys: string; word: string; onClick: () 
   );
 }
 
-function Bars({ counts, mine }: { counts: readonly number[]; mine: readonly number[] | undefined }) {
+function Bars({
+  counts,
+  mine,
+}: {
+  counts: readonly number[];
+  mine: readonly number[] | undefined;
+}) {
   const top = Math.max(1, ...counts);
   const step = BARS.width / Math.max(1, counts.length);
   const tall = (n: number) => (n / top) * BARS.height;

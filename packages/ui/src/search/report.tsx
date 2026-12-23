@@ -79,7 +79,10 @@ async function index(ask: Ask): Promise<Indexed[]> {
     kept<Dependencies>("/api/deps", { top: TOP_MAX }),
   ]);
   const out: Indexed[] = [];
-  const add = (hit: Omit<Indexed, "near" | "run" | "href" | "words"> & { words?: string }, target: Target) =>
+  const add = (
+    hit: Omit<Indexed, "near" | "run" | "href" | "words"> & { words?: string },
+    target: Target,
+  ) =>
     out.push({
       ...hit,
       near: true,
@@ -266,11 +269,7 @@ async function asked(ask: Ask, q: string, kind: SearchKindId | null): Promise<Se
                   id: `commit:${c.sha}`,
                   kind: "commit",
                   title: c.subject,
-                  detail: [
-                    c.sha.slice(0, 7),
-                    page.people[String(c.personId)]?.name,
-                    date(c.at),
-                  ]
+                  detail: [c.sha.slice(0, 7), page.people[String(c.personId)]?.name, date(c.at)]
                     .filter(Boolean)
                     .join(", "),
                   word: "Commit",

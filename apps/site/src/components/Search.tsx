@@ -40,7 +40,14 @@ import {
   searchNamesQuery,
 } from "#/lib/queries";
 import { recent, recentPages, rememberPage } from "#/lib/recent";
-import { isSearchKind, serverHit, visitHit, waitingIn, waitsWords, type Known } from "#/lib/search-hits";
+import {
+  isSearchKind,
+  serverHit,
+  visitHit,
+  waitingIn,
+  waitsWords,
+  type Known,
+} from "#/lib/search-hits";
 
 const WAIT = 120;
 
@@ -75,13 +82,7 @@ const weekly = (days: readonly number[]) =>
   );
 
 /** The one Search of the Site, on every page: what was opened last before the first letter, then an answer to every letter from your repositories, the page on screen and GitHub. */
-export function Search({
-  onClose,
-  source,
-}: {
-  onClose: () => void;
-  source: SearchSource | null;
-}) {
+export function Search({ onClose, source }: { onClose: () => void; source: SearchSource | null }) {
   const { user } = useRouteContext({ from: "__root__" });
   const router = useRouter();
   const client = useQueryClient();
@@ -310,33 +311,29 @@ export function Search({
     const person = recent()
       .filter((v) => v.kind === "person")
       .slice(0, 1)
-      .map(
-        (v): SearchHit => ({
-          id: `person:${v.id.toLowerCase()}`,
-          kind: "person",
-          title: v.id,
-          detail: `@${v.id}`,
-          word: "Person",
-          lead: <Avatar name={v.id} login={v.id} size={24} />,
-          href: `/u/${v.id}`,
-        }),
-      );
+      .map((v): SearchHit => ({
+        id: `person:${v.id.toLowerCase()}`,
+        kind: "person",
+        title: v.id,
+        detail: `@${v.id}`,
+        word: "Person",
+        lead: <Avatar name={v.id} login={v.id} size={24} />,
+        href: `/u/${v.id}`,
+      }));
     const repositories =
       opened.length > 0
         ? opened
         : recent()
             .filter((v) => v.kind === "repo")
             .slice(0, 2)
-            .map(
-              (v): SearchHit => ({
-                id: `repo:${v.id.toLowerCase()}`,
-                kind: "repository",
-                title: v.id,
-                word: "Repository",
-                lead: <RepositoryTile weeks={known.weeks(v.id.toLowerCase())} size={24} />,
-                href: `/gh/${v.id}`,
-              }),
-            );
+            .map((v): SearchHit => ({
+              id: `repo:${v.id.toLowerCase()}`,
+              kind: "repository",
+              title: v.id,
+              word: "Repository",
+              lead: <RepositoryTile weeks={known.weeks(v.id.toLowerCase())} size={24} />,
+              href: `/gh/${v.id}`,
+            }));
     return [...recentPages().slice(0, 2).map(visitHit), ...repositories, ...person].slice(0, 4);
   };
 

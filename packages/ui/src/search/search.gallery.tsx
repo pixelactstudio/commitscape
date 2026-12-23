@@ -88,7 +88,13 @@ const typed: SearchGroup[] = [
         "Merged",
         GitPullRequest,
       ),
-      hit("p2", "Split loaders.ts into read and revalidate", "#2834, yours", "Merged", GitPullRequest),
+      hit(
+        "p2",
+        "Split loaders.ts into read and revalidate",
+        "#2834, yours",
+        "Merged",
+        GitPullRequest,
+      ),
     ],
   },
   {
@@ -103,7 +109,13 @@ const opened: SearchGroup[] = [
     id: "lately",
     label: "Lately",
     hits: [
-      hit("l1", "Server actions for nested forms", "#2852 in northwind/atlas", "Open", GitPullRequest),
+      hit(
+        "l1",
+        "Server actions for nested forms",
+        "#2852 in northwind/atlas",
+        "Open",
+        GitPullRequest,
+      ),
       {
         ...hit("l2", "quarry-labs/ledger", "1 waits for you", "Repository"),
         lead: <RepositoryTile weeks={TOTAL.slice(-52)} size={24} />,
@@ -138,7 +150,13 @@ const oneKind: SearchGroup[] = [
     id: "open",
     label: "Open",
     hits: [
-      hit("o1", "#2852", "Server actions for nested forms, Priya Nair", "Waits for you", GitPullRequest),
+      hit(
+        "o1",
+        "#2852",
+        "Server actions for nested forms, Priya Nair",
+        "Waits for you",
+        GitPullRequest,
+      ),
       hit("o2", "#2847", "Stream errors past the shell, yours", "Waits for you", GitPullRequest),
       hit("o3", "#2838", "Drop the Node 18 shims, yours", "Ready", GitPullRequest),
     ],
@@ -148,7 +166,13 @@ const oneKind: SearchGroup[] = [
     label: "Merged",
     hits: [
       hit("m1", "#2851", "Cache the route manifest, Jordan Ellis", "Today", GitMerge),
-      hit("m2", "#2845", "Accept form data over two megabytes in actions, Priya Nair", "Today", GitMerge),
+      hit(
+        "m2",
+        "#2845",
+        "Accept form data over two megabytes in actions, Priya Nair",
+        "Today",
+        GitMerge,
+      ),
     ],
     note: "and more of #28. Type the next number",
   },
@@ -173,7 +197,13 @@ const inside: SearchGroup[] = [
     label: "",
     hits: [
       {
-        ...hit("w1", "Search inside the files of atlas on GitHub", undefined, "Opens GitHub", ArrowUpRight),
+        ...hit(
+          "w1",
+          "Search inside the files of atlas on GitHub",
+          undefined,
+          "Opens GitHub",
+          ArrowUpRight,
+        ),
         enter: "search GitHub",
       },
     ],
@@ -225,7 +255,13 @@ export default {
     story("Typed", { query: "load", typed: "load", groups: typed }),
     story(
       "Over a page",
-      { query: "load", typed: "load", groups: typed, preview: true, note: "Names only. GitHub searches inside files" },
+      {
+        query: "load",
+        typed: "load",
+        groups: typed,
+        preview: true,
+        note: "Names only. GitHub searches inside files",
+      },
       true,
     ),
     story("One kind", { query: "#28", typed: "28", kind: "pull", groups: oneKind }),

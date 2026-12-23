@@ -103,7 +103,11 @@ export function RepositoriesActions({
               {SORTS.find((s) => s.value === sort)!.label}
             </Button>
           }
-          items={SORTS.map((s) => ({ id: s.value, label: s.label, onSelect: () => onSort(s.value) }))}
+          items={SORTS.map((s) => ({
+            id: s.value,
+            label: s.label,
+            onSelect: () => onSort(s.value),
+          }))}
         />
       </span>
       <Button variant="primary" icon={Plus} onClick={onAdd} className="max-sm:hidden">
@@ -129,10 +133,12 @@ export function RepositoriesView(props: RepositoriesViewProps) {
     query,
   });
   const words = waitingWords(
-    arrange(repositories, { needs, login, now, sort, whose: "all", query: "" }).waiting.map((r) => ({
-      name: r.name,
-      things: waitingCount(r, needs),
-    })),
+    arrange(repositories, { needs, login, now, sort, whose: "all", query: "" }).waiting.map(
+      (r) => ({
+        name: r.name,
+        things: waitingCount(r, needs),
+      }),
+    ),
     kept.length,
   );
   const chips = whoseChips(kept, login);
@@ -164,7 +170,14 @@ export function RepositoriesView(props: RepositoriesViewProps) {
     },
     ...(r.state === "gone"
       ? []
-      : [{ id: "read", label: "Read it again", icon: RefreshCw01, onSelect: () => props.onRead(r) }]),
+      : [
+          {
+            id: "read",
+            label: "Read it again",
+            icon: RefreshCw01,
+            onSelect: () => props.onRead(r),
+          },
+        ]),
     null,
     r.left
       ? { id: "back", label: "Bring back", icon: EyeOff, onSelect: () => props.onLeave(r, false) }
@@ -254,10 +267,7 @@ export function RepositoriesView(props: RepositoriesViewProps) {
         <>
           <div className="flex flex-col max-sm:hidden">
             <div
-              className={cx(
-                GRID,
-                "h-8.5 border-y border-line-default type-small-13 text-tertiary",
-              )}
+              className={cx(GRID, "h-8.5 border-y border-line-default type-small-13 text-tertiary")}
             >
               <span>{head}</span>
               <span className="truncate">
@@ -504,9 +514,7 @@ function Row({
               {act && <ShieldOff size={16} className="text-act" aria-hidden />}
               {count} {count === 1 ? "waits" : "wait"} for you
             </span>
-            {things.reason && (
-              <span className="type-small-13 text-secondary">{things.reason}</span>
-            )}
+            {things.reason && <span className="type-small-13 text-secondary">{things.reason}</span>}
             <Button size="xs" href={things.href} className="relative z-10">
               {things.action}
             </Button>
@@ -673,9 +681,7 @@ function PhoneLine({
         </span>
       ) : (
         <>
-          <span className="w-23 shrink-0">
-            {repo.days && <Hill repo={repo} height={36} />}
-          </span>
+          <span className="w-23 shrink-0">{repo.days && <Hill repo={repo} height={36} />}</span>
           <span className="w-11 shrink-0 text-right type-body-16 text-primary">
             {repo.commits === null ? "–" : grouped(repo.commits)}
           </span>
