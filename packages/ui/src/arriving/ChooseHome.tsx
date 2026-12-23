@@ -14,10 +14,9 @@ const FIRST_SHOWN = 9;
 
 const weeksOf = (days: number[]) =>
   Array.from({ length: 52 }, (_, i) =>
-    days.slice(days.length - (52 - i) * 7, days.length - (51 - i) * 7 || undefined).reduce(
-      (a, b) => a + b,
-      0,
-    ),
+    days
+      .slice(days.length - (52 - i) * 7, days.length - (51 - i) * 7 || undefined)
+      .reduce((a, b) => a + b, 0),
   );
 
 function detailOf(r: Choosable, short: boolean): string {
@@ -136,7 +135,9 @@ export function ChooseHome({
   const { groups: shown, hidden } = shownChoices(groups, chosen, all ? listed : FIRST_SHOWN);
   const count = chosen.size;
   const action =
-    count === 0 ? "Follow none of them" : `Follow ${count} ${count === 1 ? "repository" : "repositories"}`;
+    count === 0
+      ? "Follow none of them"
+      : `Follow ${count} ${count === 1 ? "repository" : "repositories"}`;
   const toggle = (id: string, on: boolean) =>
     setChosen((before) => {
       const next = new Set(before);
@@ -181,8 +182,8 @@ export function ChooseHome({
               What should Home follow?
             </h1>
             <p className="type-body-16 text-secondary lg:type-body-16">
-              These are the repositories you work in or have opened. Home tells you what waits for you
-              in the ones you choose.
+              These are the repositories you work in or have opened. Home tells you what waits for
+              you in the ones you choose.
             </p>
           </div>
           <div className="flex gap-3 max-lg:hidden">

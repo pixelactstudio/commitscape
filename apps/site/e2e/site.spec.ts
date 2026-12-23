@@ -157,9 +157,7 @@ test("/monday says what waits and what last week held, and gives its feed", asyn
   await signInAs(context, "alice");
   await page.goto("/monday");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/waits? for you$/);
-  await expect(
-    page.getByRole("heading", { name: "Last week in your repositories" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Last week in your repositories" })).toBeVisible();
   await page.getByRole("button", { name: "Get it as a feed" }).click();
   await expect(page.getByText(/\/api\/feeds\/-\/monday\?/)).toBeVisible();
 });

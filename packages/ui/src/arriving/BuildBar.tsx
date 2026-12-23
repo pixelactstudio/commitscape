@@ -98,13 +98,7 @@ export function BuildBar({
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none" className="shrink-0">
                   {state === "done" && <circle cx="6" cy="6" r="5" className="fill-primary" />}
                   {state === "now" && (
-                    <circle
-                      cx="6"
-                      cy="6"
-                      r="4.75"
-                      strokeWidth="2.5"
-                      className="stroke-primary"
-                    />
+                    <circle cx="6" cy="6" r="4.75" strokeWidth="2.5" className="stroke-primary" />
                   )}
                   {state === "next" && (
                     <circle
@@ -118,7 +112,10 @@ export function BuildBar({
                 </svg>
                 {!last && (
                   <span
-                    className={cx("w-px flex-1", state === "done" ? "bg-primary" : "bg-line-strong")}
+                    className={cx(
+                      "w-px flex-1",
+                      state === "done" ? "bg-primary" : "bg-line-strong",
+                    )}
                   />
                 )}
               </span>

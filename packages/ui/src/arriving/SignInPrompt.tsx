@@ -24,8 +24,8 @@ export function SignInPrompt({
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           {title}
           <p className="type-body-14 text-secondary">
-            GitHub lets each person read so much an hour, so what you ask for is read with yours, and
-            nothing starts before that.
+            GitHub lets each person read so much an hour, so what you ask for is read with yours,
+            and nothing starts before that.
           </p>
         </div>
         <IconButton icon={XClose} label="Close" size="xs" onClick={onClose} />

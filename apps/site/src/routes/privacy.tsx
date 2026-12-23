@@ -158,8 +158,8 @@ function Privacy() {
             <Item label="Where">The locked bytes in Cloudflare R2, the rest in our database.</Item>
             <Item label="How long">
               4 hours unless you chose otherwise, 12 at most; then it answers “gone” and is removed.
-              “Delete it now” on its page, or <Code>{`${PRODUCT} share --delete`}</Code>, removes it at
-              once.
+              “Delete it now” on its page, or <Code>{`${PRODUCT} share --delete`}</Code>, removes it
+              at once.
             </Item>
             <Item label="Who can read it">
               Whoever has the link. We cannot: we never have the key. A Shared Report’s page is
@@ -315,7 +315,8 @@ function Features({ ids }: { ids: readonly FeatureId[] }) {
     <ul className="m-0 mt-2 flex list-none flex-col gap-1.5 p-0">
       {ids.map((id) => (
         <li key={id} className="type-body-14 text-secondary">
-          <span className="font-medium text-primary">{FEATURES[id].label}.</span> {FEATURES[id].says}
+          <span className="font-medium text-primary">{FEATURES[id].label}.</span>{" "}
+          {FEATURES[id].says}
         </li>
       ))}
     </ul>
@@ -386,7 +387,9 @@ function Item({ label, children }: { label?: string; children: ReactNode }) {
 
 function Code({ children }: { children: ReactNode }) {
   return (
-    <code className="rounded-[4px] bg-surface-sunken px-1.5 py-0.5 type-code-12 text-secondary">{children}</code>
+    <code className="rounded-[4px] bg-surface-sunken px-1.5 py-0.5 type-code-12 text-secondary">
+      {children}
+    </code>
   );
 }
 

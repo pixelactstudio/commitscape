@@ -33,9 +33,7 @@ const many = (n: number) => `${n} ${n === 1 ? "repository" : "repositories"}`;
 export function choiceGroups(all: readonly Choosable[], login: string | null): ChoiceGroup[] {
   const listed = all.filter((r) => r.state !== "gone");
   const me = login?.toLowerCase() ?? "";
-  const accounts = new Set(
-    listed.filter((r) => r.installed).map((r) => r.account.toLowerCase()),
-  );
+  const accounts = new Set(listed.filter((r) => r.installed).map((r) => r.account.toLowerCase()));
   accounts.delete(me);
   const theirs = [...accounts]
     .map((account) => listed.filter((r) => r.account.toLowerCase() === account))

@@ -1,7 +1,12 @@
 /** The same islands for every repository: nothing is asked of GitHub before somebody has signed in. */
 export function Coast({ phone = false, className }: { phone?: boolean; className?: string }) {
   return (
-    <svg viewBox={phone ? "0 0 390 250" : "0 0 800 828"} fill="none" aria-hidden="true" className={className}>
+    <svg
+      viewBox={phone ? "0 0 390 250" : "0 0 800 828"}
+      fill="none"
+      aria-hidden="true"
+      className={className}
+    >
       <path
         d={phone ? PHONE : WIDE}
         className="stroke-line-control"

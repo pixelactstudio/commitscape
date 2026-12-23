@@ -81,10 +81,7 @@ export function SignInScreen({
       <Coast phone className="h-62 w-full shrink-0 lg:hidden" />
       <div className="flex flex-col lg:w-143 lg:shrink-0 lg:pt-37.5 lg:pb-16 lg:pl-16">
         <div className="flex w-full flex-col gap-4 px-4 pt-3 pb-6 lg:w-110 lg:gap-8 lg:p-0">
-          <div
-            className="flex flex-col gap-3 max-lg:gap-4"
-            role={problem ? "alert" : undefined}
-          >
+          <div className="flex flex-col gap-3 max-lg:gap-4" role={problem ? "alert" : undefined}>
             <h1
               id="sign-in-title"
               tabIndex={-1}

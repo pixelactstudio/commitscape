@@ -172,7 +172,10 @@ export function ShareCopy({
     } catch {
       setOpen(true);
       requestAnimationFrame(() => field.current?.select());
-      notify({ kind: "failed", text: `Could not copy here. The link is selected: press ${copyKeys()}.` });
+      notify({
+        kind: "failed",
+        text: `Could not copy here. The link is selected: press ${copyKeys()}.`,
+      });
     }
   };
   const send = (link: string) =>

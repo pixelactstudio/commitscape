@@ -27,12 +27,14 @@ export function NoRepository({
           There is no repository here that you can see
         </h2>
         <p className="type-body-16 break-words text-secondary">
-          {address} does not exist, or it is private and closed to you. GitHub does not tell us which
-          of the two.
+          {address} does not exist, or it is private and closed to you. GitHub does not tell us
+          which of the two.
         </p>
         {close.length > 0 && (
           <section className="flex flex-col gap-3 pt-6">
-            <h3 className="type-body-14-medium text-primary">Close to it, among those you can open</h3>
+            <h3 className="type-body-14-medium text-primary">
+              Close to it, among those you can open
+            </h3>
             <ul>
               {close.map((r) => (
                 <li key={r.href} className="border-t border-line-default">
@@ -65,7 +67,12 @@ export function NoRepository({
         </p>
         <div className="pt-2 max-sm:w-full">
           {onSignIn ? (
-            <Button variant="primary" size="md" onClick={onSignIn} className="max-sm:h-11 max-sm:w-full">
+            <Button
+              variant="primary"
+              size="md"
+              onClick={onSignIn}
+              className="max-sm:h-11 max-sm:w-full"
+            >
               Sign in with GitHub
             </Button>
           ) : (

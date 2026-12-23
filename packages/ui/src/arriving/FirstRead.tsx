@@ -84,7 +84,9 @@ export function FirstRead({
       <div className="flex items-end gap-8 border-b border-line-default px-6 pt-7 pb-6 max-sm:px-4 max-sm:pt-4 max-sm:pb-4">
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <h2 className="type-title-28 break-words text-primary sm:type-title-36">{name}</h2>
-          {description && <p className="type-body-16 text-secondary sm:type-body-14">{description}</p>}
+          {description && (
+            <p className="type-body-16 text-secondary sm:type-body-14">{description}</p>
+          )}
         </div>
         <dl className="flex shrink-0 gap-8 max-lg:hidden">
           {facts.map((f) => (
@@ -106,7 +108,14 @@ export function FirstRead({
                     Look at first
                   </h2>
                   <p className="flex gap-2.5 px-6 pt-2.5 pb-3.5 type-small-13 text-secondary">
-                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden className="mt-0.5 shrink-0">
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 12 12"
+                      fill="none"
+                      aria-hidden
+                      className="mt-0.5 shrink-0"
+                    >
                       <circle
                         cx="6"
                         cy="6"

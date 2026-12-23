@@ -1,12 +1,5 @@
 import { useState, type ReactNode, type Ref } from "react";
-import {
-  Code02,
-  Download01,
-  Link03,
-  Printer,
-  Share07,
-  XClose,
-} from "@untitledui/icons";
+import { Code02, Download01, Link03, Printer, Share07, XClose } from "@untitledui/icons";
 import { Button } from "../ds/Button";
 import { Choice } from "../ds/Choice";
 import { Command } from "../ds/Command";
@@ -75,13 +68,7 @@ export function SharePanel({
         )}
         <div className="flex gap-2 max-sm:hidden">
           <LinkField field={field} link={link} />
-          <Button
-            variant="primary"
-            size="md"
-            icon={Link03}
-            loading={making}
-            onClick={onCopy}
-          >
+          <Button variant="primary" size="md" icon={Link03} loading={making} onClick={onCopy}>
             {making ? "Making it…" : "Copy link"}
           </Button>
         </div>
@@ -288,7 +275,8 @@ export function PrivateSharePanel({
             <Command text={`npx commitscape share --expires ${hours}`} className="max-w-none" />
             <p className="type-small-13 text-tertiary">
               It asks before it sends anything. The key to open it is only in the link, so we cannot
-              read what we keep. After {hours === "1" ? "one hour" : `${hours} hours`} it is deleted.
+              read what we keep. After {hours === "1" ? "one hour" : `${hours} hours`} it is
+              deleted.
             </p>
           </div>
         </div>
