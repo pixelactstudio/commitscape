@@ -16,7 +16,5 @@ export function Pressable({ href, type = "button", disabled, ref, ...rest }: Pre
         {...(rest as AnchorHTMLAttributes<HTMLAnchorElement>)}
       />
     );
-  return (
-    <button type={type} disabled={disabled} ref={ref as Ref<HTMLButtonElement>} {...rest} />
-  );
+  return <button type={type} disabled={disabled} ref={ref as Ref<HTMLButtonElement>} {...rest} />;
 }

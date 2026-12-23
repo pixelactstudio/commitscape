@@ -40,7 +40,10 @@ function Hill({ weeks }: { weeks: readonly number[] | null }) {
     );
   const year = weeks.slice(-52);
   const live = year.filter((week) => week > 0).length;
-  const halves = Array.from({ length: 26 }, (_, i) => ((year[i * 2] ?? 0) + (year[i * 2 + 1] ?? 0)) / 2);
+  const halves = Array.from(
+    { length: 26 },
+    (_, i) => ((year[i * 2] ?? 0) + (year[i * 2 + 1] ?? 0)) / 2,
+  );
   return (
     <>
       <rect width="28" height="28" rx="6" className="fill-data-amount-2" />

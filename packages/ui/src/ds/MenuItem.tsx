@@ -11,7 +11,14 @@ export type MenuItemProps = Omit<PressableProps, "children"> & {
 };
 
 /** One thing to do from a menu. Stands on its own, or is what a headless menu item renders. */
-export function MenuItem({ label, icon: Mark, hint, harm = false, className, ...rest }: MenuItemProps) {
+export function MenuItem({
+  label,
+  icon: Mark,
+  hint,
+  harm = false,
+  className,
+  ...rest
+}: MenuItemProps) {
   return (
     <Pressable
       {...rest}
@@ -25,7 +32,10 @@ export function MenuItem({ label, icon: Mark, hint, harm = false, className, ...
       {Mark && (
         <Mark
           size={16}
-          className={cx("shrink-0", rest.disabled ? "text-disabled" : harm ? "text-act" : "text-secondary")}
+          className={cx(
+            "shrink-0",
+            rest.disabled ? "text-disabled" : harm ? "text-act" : "text-secondary",
+          )}
           aria-hidden
         />
       )}

@@ -12,7 +12,14 @@ import type { Icon } from "./Button";
 import { cx, ringInside } from "./cx";
 import { Pressable } from "./Pressable";
 
-export type NoticeKind = "reading" | "partial" | "old" | "offline" | "failed" | "private" | "renamed";
+export type NoticeKind =
+  | "reading"
+  | "partial"
+  | "old"
+  | "offline"
+  | "failed"
+  | "private"
+  | "renamed";
 
 const LOOK: Record<NoticeKind, { mark: Icon; tone: string }> = {
   reading: { mark: Loading02, tone: "text-watch" },

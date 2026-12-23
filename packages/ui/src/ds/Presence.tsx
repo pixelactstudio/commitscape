@@ -15,7 +15,9 @@ export function Presence({
   className?: string;
 }) {
   return (
-    <span className={cx("inline-flex items-center gap-1.5 type-small-13 text-secondary", className)}>
+    <span
+      className={cx("inline-flex items-center gap-1.5 type-small-13 text-secondary", className)}
+    >
       <svg
         width="8"
         height="8"

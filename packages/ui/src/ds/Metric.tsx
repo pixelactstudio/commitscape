@@ -22,7 +22,9 @@ export function Metric({
   className,
   ...rest
 }: MetricProps) {
-  const ink = current ? "text-primary" : "text-secondary group-hover:text-primary group-focus-visible:text-primary group-data-[preview]:text-primary";
+  const ink = current
+    ? "text-primary"
+    : "text-secondary group-hover:text-primary group-focus-visible:text-primary group-data-[preview]:text-primary";
   return (
     <Pressable
       aria-pressed={rest.href === undefined ? current : undefined}
@@ -30,9 +32,7 @@ export function Metric({
       {...rest}
       className={cx(
         "group flex h-22 min-w-0 flex-1 cursor-pointer flex-col gap-1 pt-4 pr-0 pl-6 text-left no-underline hov:bg-surface-hover",
-        current
-          ? "border-b-2 border-primary"
-          : "border-b border-line-default",
+        current ? "border-b-2 border-primary" : "border-b border-line-default",
         ringInside,
         className,
       )}

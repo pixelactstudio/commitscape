@@ -23,7 +23,10 @@ export function FeedRow({
       {person ? (
         <Avatar login={person.login} name={person.name} size={24} />
       ) : (
-        <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-data-track text-secondary">
+        <span
+          aria-hidden
+          className="grid size-6 shrink-0 place-items-center rounded-full bg-data-track text-secondary"
+        >
           <Mark size={14} />
         </span>
       )}

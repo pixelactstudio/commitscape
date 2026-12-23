@@ -56,7 +56,9 @@ export function PullRow({
         )}
       >
         <Checks state={checks} failed={failed} word={false} />
-        <span className="w-14 shrink-0 type-small-13 whitespace-nowrap text-tertiary">#{number}</span>
+        <span className="w-14 shrink-0 type-small-13 whitespace-nowrap text-tertiary">
+          #{number}
+        </span>
         <Stretch
           href={href}
           onClick={onOpen}
@@ -82,10 +84,20 @@ export function PullRow({
         </span>
         <span
           className="flex w-13 shrink-0 -space-x-1 @max-2xl:hidden"
-          title={reviewers.length > 0 ? `Reviewers: ${reviewers.map((r) => r.name).join(", ")}` : "No reviewers"}
+          title={
+            reviewers.length > 0
+              ? `Reviewers: ${reviewers.map((r) => r.name).join(", ")}`
+              : "No reviewers"
+          }
         >
           {reviewers.slice(0, 3).map((r) => (
-            <Avatar key={r.name} login={r.login} name={r.name} size={20} className="ring-1 ring-surface-sheet" />
+            <Avatar
+              key={r.name}
+              login={r.login}
+              name={r.name}
+              size={20}
+              className="ring-1 ring-surface-sheet"
+            />
           ))}
         </span>
         <span className="w-11.5 shrink-0 text-right type-small-13 whitespace-nowrap text-secondary">

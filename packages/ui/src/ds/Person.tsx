@@ -64,7 +64,11 @@ export function Person({
       </span>
     </>
   );
-  const box = cx("inline-flex max-w-full min-w-0 items-center", size < 24 ? "gap-1.5" : "gap-2.5", className);
+  const box = cx(
+    "inline-flex max-w-full min-w-0 items-center",
+    size < 24 ? "gap-1.5" : "gap-2.5",
+    className,
+  );
   if (href === undefined)
     return (
       <span className={box} title={shown}>

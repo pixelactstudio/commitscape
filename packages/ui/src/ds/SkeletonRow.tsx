@@ -18,7 +18,11 @@ export function SkeletonRow({
             d="M0 127V96C60 90 90 60 150 66S240 100 300 84S390 34 450 48S560 92 620 70S720 50 760 58V127Z"
             className="fill-data-track"
           />
-          <path d="M0 127.5H760" className="stroke-line-default" vectorEffect="non-scaling-stroke" />
+          <path
+            d="M0 127.5H760"
+            className="stroke-line-default"
+            vectorEffect="non-scaling-stroke"
+          />
         </svg>
       </div>
     );
@@ -31,7 +35,12 @@ export function SkeletonRow({
         className,
       )}
     >
-      <span className={cx("shrink-0 bg-data-track", shape === "one" ? "size-4 rounded-full" : "size-8 rounded-lg")} />
+      <span
+        className={cx(
+          "shrink-0 bg-data-track",
+          shape === "one" ? "size-4 rounded-full" : "size-8 rounded-lg",
+        )}
+      />
       {shape === "one" ? (
         <>
           <span className={cx(bar, "h-2.5 w-65 max-w-[50%]")} />

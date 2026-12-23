@@ -26,17 +26,29 @@ export function Step({
       <span className="flex h-3 items-center gap-2" aria-hidden>
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none" className="shrink-0">
           {state === "done" && <circle cx="6" cy="6" r="5" className="fill-primary" />}
-          {state === "now" && <circle cx="6" cy="6" r="4.75" strokeWidth="2.5" className="stroke-primary" />}
+          {state === "now" && (
+            <circle cx="6" cy="6" r="4.75" strokeWidth="2.5" className="stroke-primary" />
+          )}
           {state === "next" && (
             <circle cx="6" cy="6" r="5" strokeDasharray="2 2" className="stroke-line-control" />
           )}
         </svg>
         {!last && (
-          <span className={cx("flex-1", state === "done" ? "h-[1.5px] bg-primary" : "h-px bg-line-strong")} />
+          <span
+            className={cx(
+              "flex-1",
+              state === "done" ? "h-[1.5px] bg-primary" : "h-px bg-line-strong",
+            )}
+          />
         )}
       </span>
       <span className="flex flex-col">
-        <span className={cx("type-body-14-medium", state === "next" ? "text-secondary" : "text-primary")}>
+        <span
+          className={cx(
+            "type-body-14-medium",
+            state === "next" ? "text-secondary" : "text-primary",
+          )}
+        >
           {title}
           <span className="sr-only">, {WORDS[state]}</span>
         </span>

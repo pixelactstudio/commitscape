@@ -51,7 +51,11 @@ export default {
                 <Person name="Maya Chen" who="you" size={size} detail="Your commits" />
                 <Person name="Kenji Watanabe" size={size} />
                 <Person name="renovate" who="bot" size={size} />
-                <Person name="Bartholomew Featherstonehaugh-Kowalczyk" size={size} className="max-w-55" />
+                <Person
+                  name="Bartholomew Featherstonehaugh-Kowalczyk"
+                  size={size}
+                  className="max-w-55"
+                />
               </div>
             ))}
           </Specimen>

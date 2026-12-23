@@ -11,7 +11,14 @@ export type PhonePlaceProps = Omit<PressableProps, "children"> & {
 };
 
 /** One page in the sheet that opens from the phone bar, two beside each other. */
-export function PhonePlace({ label, icon: Mark, current = false, count, className, ...rest }: PhonePlaceProps) {
+export function PhonePlace({
+  label,
+  icon: Mark,
+  current = false,
+  count,
+  className,
+  ...rest
+}: PhonePlaceProps) {
   return (
     <Pressable
       aria-current={current ? "page" : undefined}
@@ -23,8 +30,17 @@ export function PhonePlace({ label, icon: Mark, current = false, count, classNam
         className,
       )}
     >
-      <Mark size={20} className={cx("shrink-0", current ? "text-primary" : "text-secondary")} aria-hidden />
-      <span className={cx("min-w-0 flex-1 truncate text-primary", current ? "type-body-16-medium" : "type-body-16")}>
+      <Mark
+        size={20}
+        className={cx("shrink-0", current ? "text-primary" : "text-secondary")}
+        aria-hidden
+      />
+      <span
+        className={cx(
+          "min-w-0 flex-1 truncate text-primary",
+          current ? "type-body-16-medium" : "type-body-16",
+        )}
+      >
         {label}
       </span>
       {count !== undefined && count !== null && (

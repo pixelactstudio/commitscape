@@ -10,7 +10,14 @@ export type PhoneFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value
 };
 
 /** Where a name is typed on a phone, at 16 so the phone does not zoom when it is touched. */
-export function PhoneField({ value, onChange, label, placeholder = label, className, ...rest }: PhoneFieldProps) {
+export function PhoneField({
+  value,
+  onChange,
+  label,
+  placeholder = label,
+  className,
+  ...rest
+}: PhoneFieldProps) {
   return (
     <span
       className={cx(
@@ -21,7 +28,11 @@ export function PhoneField({ value, onChange, label, placeholder = label, classN
         className,
       )}
     >
-      <SearchMd size={20} className={cx("shrink-0", value === "" ? "text-secondary" : "text-primary")} aria-hidden />
+      <SearchMd
+        size={20}
+        className={cx("shrink-0", value === "" ? "text-secondary" : "text-primary")}
+        aria-hidden
+      />
       <input
         type="search"
         aria-label={label}

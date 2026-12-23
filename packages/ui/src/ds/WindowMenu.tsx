@@ -63,7 +63,12 @@ export function WindowMenu({
         ))}
       </ul>
       {history && history.days.length > 1 && range && onRange && (
-        <Horizon key={`${range.from}-${range.to}`} history={history} range={range} onRange={onRange} />
+        <Horizon
+          key={`${range.from}-${range.to}`}
+          history={history}
+          range={range}
+          onRange={onRange}
+        />
       )}
     </div>
   );
@@ -120,15 +125,30 @@ function Horizon({
               <rect x={x(start)} y="0" width={Math.max(1, x(end) - x(start))} height={TALL} />
             </clipPath>
           </defs>
-          <path d={area} className="fill-data-rest-soft stroke-data-rest" vectorEffect="non-scaling-stroke" />
+          <path
+            d={area}
+            className="fill-data-rest-soft stroke-data-rest"
+            vectorEffect="non-scaling-stroke"
+          />
           <g clipPath={`url(#${id})`}>
             <rect width={WIDE} height={TALL} className="fill-surface-selected" />
-            <path d={area} className="fill-data-amount-4 stroke-data-amount-6" vectorEffect="non-scaling-stroke" />
+            <path
+              d={area}
+              className="fill-data-amount-4 stroke-data-amount-6"
+              vectorEffect="non-scaling-stroke"
+            />
           </g>
           {[start, end].map((at, i) => (
             <g key={i}>
               <rect x={x(at) - 1} y="0" width="2" height={TALL} className="fill-primary" />
-              <rect x={x(at) - 4} y={TALL / 2 - 8} width="8" height="16" rx="3" className="fill-primary" />
+              <rect
+                x={x(at) - 4}
+                y={TALL / 2 - 8}
+                width="8"
+                height="16"
+                rx="3"
+                className="fill-primary"
+              />
             </g>
           ))}
         </svg>
@@ -150,7 +170,10 @@ function Horizon({
             onPointerUp={commit}
             onKeyUp={commit}
             onBlur={commit}
-            className={cx(handle, "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary")}
+            className={cx(
+              handle,
+              "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary",
+            )}
           />
         ))}
       </div>

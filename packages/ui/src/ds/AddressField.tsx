@@ -32,7 +32,14 @@ export function AddressField({
     if (value.trim()) onOpen(value.trim());
   };
   return (
-    <form onSubmit={submit} className={cx("flex w-full flex-col gap-1.5", size === "lg" ? "max-w-140" : "max-w-110", className)}>
+    <form
+      onSubmit={submit}
+      className={cx(
+        "flex w-full flex-col gap-1.5",
+        size === "lg" ? "max-w-140" : "max-w-110",
+        className,
+      )}
+    >
       <span
         className={cx(
           "flex items-center gap-3 rounded-xl border bg-surface-raised pr-2",

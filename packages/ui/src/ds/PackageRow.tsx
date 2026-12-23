@@ -7,7 +7,12 @@ export type PackageNeed = "act" | "plan" | "watch" | "fine";
 
 const NEED: Record<PackageNeed, { mark: Icon; word: string; tone: string; text: string }> = {
   act: { mark: AlertTriangle, word: "Act", tone: "text-act", text: "type-body-14-medium text-act" },
-  plan: { mark: Calendar, word: "Plan", tone: "text-secondary", text: "type-body-14-medium text-primary" },
+  plan: {
+    mark: Calendar,
+    word: "Plan",
+    tone: "text-secondary",
+    text: "type-body-14-medium text-primary",
+  },
   watch: { mark: Eye, word: "Watch", tone: "text-watch", text: "type-body-14-medium text-watch" },
   fine: { mark: Check, word: "Fine", tone: "text-tertiary", text: "type-body-14 text-secondary" },
 };
@@ -72,17 +77,28 @@ export function PackageRow({
         <span className="w-21 shrink-0 truncate type-code-12 text-secondary" title={used}>
           {used}
         </span>
-        <span className="w-21 shrink-0 truncate type-code-12 text-primary @max-3xl:hidden" title={latest ?? undefined}>
+        <span
+          className="w-21 shrink-0 truncate type-code-12 text-primary @max-3xl:hidden"
+          title={latest ?? undefined}
+        >
           {latest ?? "Unknown"}
         </span>
-        <span className="w-44 shrink-0 truncate type-small-13 text-secondary @max-2xl:hidden" title={behind}>
+        <span
+          className="w-44 shrink-0 truncate type-small-13 text-secondary @max-2xl:hidden"
+          title={behind}
+        >
           {behind}
         </span>
-        <span className="w-24 shrink-0 truncate type-small-13 text-secondary @max-4xl:hidden">{runs}</span>
+        <span className="w-24 shrink-0 truncate type-small-13 text-secondary @max-4xl:hidden">
+          {runs}
+        </span>
         <span className="w-18 shrink-0 text-right type-small-13 whitespace-nowrap text-secondary @max-4xl:hidden">
           {files}
         </span>
-        <span className="w-30 shrink-0 truncate type-small-13 text-secondary @max-5xl:hidden" title={addedBy}>
+        <span
+          className="w-30 shrink-0 truncate type-small-13 text-secondary @max-5xl:hidden"
+          title={addedBy}
+        >
           {addedBy}
         </span>
       </div>

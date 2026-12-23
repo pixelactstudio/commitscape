@@ -31,12 +31,19 @@ export function Toast({
       role={kind === "failed" ? "alert" : "status"}
       className={cx(
         "flex max-w-[calc(100vw-2rem)] items-center border border-line-strong bg-surface-raised shadow-pop",
-        phone ? "h-14 w-89.5 gap-3 rounded-xl pr-1 pl-4" : "h-11 w-max gap-2.5 rounded-lg pr-2 pl-3.5",
+        phone
+          ? "h-14 w-89.5 gap-3 rounded-xl pr-1 pl-4"
+          : "h-11 w-max gap-2.5 rounded-lg pr-2 pl-3.5",
         className,
       )}
     >
       <Mark size={phone ? 20 : 16} className={cx("shrink-0", look.tone)} aria-hidden />
-      <span className={cx("min-w-0 truncate text-primary", phone ? "flex-1 type-body-16" : "type-body-14")}>
+      <span
+        className={cx(
+          "min-w-0 truncate text-primary",
+          phone ? "flex-1 type-body-16" : "type-body-14",
+        )}
+      >
         {text}
       </span>
       {action &&

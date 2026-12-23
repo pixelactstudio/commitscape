@@ -12,7 +12,14 @@ export type RailPlaceProps = Omit<PressableProps, "children"> & {
 };
 
 /** A place on the rail, between phone and desktop: the icon with its name under it. */
-export function RailPlace({ label, icon: Mark, current = false, count, className, ...rest }: RailPlaceProps) {
+export function RailPlace({
+  label,
+  icon: Mark,
+  current = false,
+  count,
+  className,
+  ...rest
+}: RailPlaceProps) {
   return (
     <Pressable
       aria-current={current ? "page" : undefined}

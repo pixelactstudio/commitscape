@@ -33,7 +33,11 @@ export default {
           <Specimen title="Notice" wide>
             <div className="w-215">
               {NOTICES.map(([kind, words, action]) => (
-                <Notice key={kind} kind={kind} action={action ? { label: action, onClick: noop } : undefined}>
+                <Notice
+                  key={kind}
+                  kind={kind}
+                  action={action ? { label: action, onClick: noop } : undefined}
+                >
                   {words}
                 </Notice>
               ))}
@@ -64,8 +68,16 @@ export default {
           </Specimen>
           <Specimen title="Toast">
             <Toast text="Link copied" action={{ label: "Undo", onClick: noop }} />
-            <Toast kind="working" text="Making the picture" action={{ label: "Hide", onClick: noop }} />
-            <Toast kind="failed" text="Three are pinned already" action={{ label: "Choose one to unpin", onClick: noop }} />
+            <Toast
+              kind="working"
+              text="Making the picture"
+              action={{ label: "Hide", onClick: noop }}
+            />
+            <Toast
+              kind="failed"
+              text="Three are pinned already"
+              action={{ label: "Choose one to unpin", onClick: noop }}
+            />
             <Toast phone text="Link copied" action={{ label: "Undo", onClick: noop }} />
           </Specimen>
           <Specimen title="Chart tooltip">
@@ -96,7 +108,12 @@ export default {
             <AddressField value="" onChange={noop} onOpen={noop} />
             <AddressField value="northwind/atlas" onChange={noop} onOpen={noop} />
             <AddressField value="northwind/atlas" onChange={noop} onOpen={noop} busy />
-            <AddressField value="northwind/atlsa" onChange={noop} onOpen={noop} error="GitHub has no repository with this name." />
+            <AddressField
+              value="northwind/atlsa"
+              onChange={noop}
+              onOpen={noop}
+              error="GitHub has no repository with this name."
+            />
           </Specimen>
           <Specimen title="What is this and Reason to sign in">
             <div className="w-52">

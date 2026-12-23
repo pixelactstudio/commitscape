@@ -1,7 +1,4 @@
-import {
-  SegmentedControl,
-  SegmentedControlItem,
-} from "@ui-sdk/react/segmented-control";
+import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { cx, ringInside } from "./cx";
 
 export type ChoiceProps<T extends string> = {

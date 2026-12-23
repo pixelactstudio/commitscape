@@ -12,7 +12,12 @@ export function ReasonToSignIn({
   className?: string;
 }) {
   return (
-    <div className={cx("flex flex-col gap-3 rounded-lg border border-line-default bg-surface-sheet p-3", className)}>
+    <div
+      className={cx(
+        "flex flex-col gap-3 rounded-lg border border-line-default bg-surface-sheet p-3",
+        className,
+      )}
+    >
       <p className="type-small-13 text-primary">
         See yourself in {repository}: your commits in blue, your place, and what waits for you.
       </p>

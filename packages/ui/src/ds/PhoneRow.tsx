@@ -35,7 +35,10 @@ export function PhoneRow({
 }: PhoneRowProps) {
   const Mark = icon ?? (level === "act" ? ShieldOff : GitPullRequest);
   return (
-    <div data-preview={preview} className={cx("relative flex items-start gap-3 px-4 py-3.5", rowRing, className)}>
+    <div
+      data-preview={preview}
+      className={cx("relative flex items-start gap-3 px-4 py-3.5", rowRing, className)}
+    >
       {person ? (
         <Avatar login={person.login} name={person.name} size={28} />
       ) : (
@@ -43,7 +46,11 @@ export function PhoneRow({
           aria-hidden
           className={cx(
             "grid size-7 shrink-0 place-items-center",
-            level === "act" ? "text-status-act" : level === "watch" ? "text-status-watch" : "text-secondary",
+            level === "act"
+              ? "text-status-act"
+              : level === "watch"
+                ? "text-status-watch"
+                : "text-secondary",
           )}
         >
           <Mark size={20} />

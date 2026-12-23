@@ -12,7 +12,8 @@ import { Step } from "./Step";
 
 const noop = () => {};
 const STATES = [undefined, "hover", "focus"] as const;
-const LONG = "Server actions for nested forms, with the files that came with them and a title nobody cut short";
+const LONG =
+  "Server actions for nested forms, with the files that came with them and a title nobody cut short";
 
 export default {
   title: "Components rows",
@@ -22,7 +23,11 @@ export default {
       width: 1316,
       node: (
         <Sheet>
-          <Specimen title="Need row" note="Level: Normal, Act. State: Default, Hover, Focus, Done" wide>
+          <Specimen
+            title="Need row"
+            note="Level: Normal, Act. State: Default, Hover, Focus, Done"
+            wide
+          >
             <div className="w-215">
               {([...STATES, "done"] as const).map((state) => (
                 <NeedRow
@@ -93,12 +98,46 @@ export default {
                   href="#"
                 />
               ))}
-              <PullRow number={2851} title={LONG} checks="failed" author={{ name: "Kenji Watanabe" }} lines={61_240} waiting="12d" href="#" />
-              <PullRow number={4} title="Remove the old polyfills" checks="running" labels={["chore"]} author={{ name: "J" }} lines={8} waiting="3m" href="#" />
-              <PullRow number={2849} title="Typo" checks="none" author={{ name: "Ines Varga" }} lines={1} waiting="now" href="#" />
+              <PullRow
+                number={2851}
+                title={LONG}
+                checks="failed"
+                author={{ name: "Kenji Watanabe" }}
+                lines={61_240}
+                waiting="12d"
+                href="#"
+              />
+              <PullRow
+                number={4}
+                title="Remove the old polyfills"
+                checks="running"
+                labels={["chore"]}
+                author={{ name: "J" }}
+                lines={8}
+                waiting="3m"
+                href="#"
+              />
+              <PullRow
+                number={2849}
+                title="Typo"
+                checks="none"
+                author={{ name: "Ines Varga" }}
+                lines={1}
+                waiting="now"
+                href="#"
+              />
             </div>
             <div className="w-100">
-              <PullRow number={2852} title={LONG} checks="passed" labels={["server"]} author={{ name: "Priya Nair" }} lines={412} waiting="1h" href="#" />
+              <PullRow
+                number={2852}
+                title={LONG}
+                checks="passed"
+                labels={["server"]}
+                author={{ name: "Priya Nair" }}
+                lines={412}
+                waiting="1h"
+                href="#"
+              />
             </div>
           </Specimen>
           <Specimen title="Commit row" wide>
@@ -118,7 +157,15 @@ export default {
                   href="#"
                 />
               ))}
-              <CommitRow title={LONG} author={{ name: "Kenji Watanabe" }} folder="Chore in a/very/long/folder/name" added={120_000} removed={98_000} time="08:31" href="#" />
+              <CommitRow
+                title={LONG}
+                author={{ name: "Kenji Watanabe" }}
+                folder="Chore in a/very/long/folder/name"
+                added={120_000}
+                removed={98_000}
+                time="08:31"
+                href="#"
+              />
             </div>
           </Specimen>
           <Specimen title="Release row" wide>
@@ -154,8 +201,30 @@ export default {
                   href="#"
                 />
               ))}
-              <PackageRow need="fine" name="@northwind/a-package-with-a-very-long-name-indeed" used="12.0.0-beta.4" latest={null} behind="Not known" runs="Build only" files="1" addedBy="You" data-preview="hover" href="#" />
-              <PackageRow need="watch" name="domlite" used="2.1.0" latest="2.1.0" behind="No release in 14 months" runs="Production" files="3" addedBy="Ines Varga" data-preview="focus" href="#" />
+              <PackageRow
+                need="fine"
+                name="@northwind/a-package-with-a-very-long-name-indeed"
+                used="12.0.0-beta.4"
+                latest={null}
+                behind="Not known"
+                runs="Build only"
+                files="1"
+                addedBy="You"
+                data-preview="hover"
+                href="#"
+              />
+              <PackageRow
+                need="watch"
+                name="domlite"
+                used="2.1.0"
+                latest="2.1.0"
+                behind="No release in 14 months"
+                runs="Production"
+                files="3"
+                addedBy="Ines Varga"
+                data-preview="focus"
+                href="#"
+              />
             </div>
           </Specimen>
           <Specimen title="Step">
@@ -167,11 +236,19 @@ export default {
           </Specimen>
           <Specimen title="Code line" wide>
             <div className="w-205 overflow-hidden">
-              <CodeLine kind="context" oldNumber={41} newNumber={41}>{"  const route = match(url);"}</CodeLine>
-              <CodeLine kind="removed" oldNumber={42}>{"  return load(route);"}</CodeLine>
-              <CodeLine kind="added" newNumber={42}>{"  return cache.get(route) ?? load(route);"}</CodeLine>
+              <CodeLine kind="context" oldNumber={41} newNumber={41}>
+                {"  const route = match(url);"}
+              </CodeLine>
+              <CodeLine kind="removed" oldNumber={42}>
+                {"  return load(route);"}
+              </CodeLine>
+              <CodeLine kind="added" newNumber={42}>
+                {"  return cache.get(route) ?? load(route);"}
+              </CodeLine>
               <CodeFold lines={38} onOpen={noop} />
-              <CodeLine kind="file" newNumber={81} blame="You, 3 weeks ago">{"export function match(url: URL) {"}</CodeLine>
+              <CodeLine kind="file" newNumber={81} blame="You, 3 weeks ago">
+                {"export function match(url: URL) {"}
+              </CodeLine>
             </div>
           </Specimen>
         </Sheet>

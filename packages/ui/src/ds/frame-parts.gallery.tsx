@@ -11,7 +11,10 @@ import { WindowMenu } from "./WindowMenu";
 
 const STATES = [undefined, "hover", "focus"] as const;
 const weeks = TOTAL.slice(-52);
-const history = { firstDay: 17_961, days: TOTAL.flatMap((week) => Array<number>(7).fill(week / 7)) };
+const history = {
+  firstDay: 17_961,
+  days: TOTAL.flatMap((week) => Array<number>(7).fill(week / 7)),
+};
 const last = history.firstDay + history.days.length - 1;
 const tiles: [string, readonly number[] | null][] = [
   ["atlas", weeks],
@@ -46,11 +49,18 @@ export default {
                 <SidebarItem icon={Map01} label="Pull requests" count={47} shortcut="5" />
               </div>
               <div className="w-52">
-                <SidebarItem icon={Map01} label="A name far too long for the sidebar to hold" count={61_240} />
+                <SidebarItem
+                  icon={Map01}
+                  label="A name far too long for the sidebar to hold"
+                  count={61_240}
+                />
               </div>
             </div>
           </Specimen>
-          <Specimen title="Switcher" note="Kind: Repository, You, Organisation. State: Default, Hover, Open">
+          <Specimen
+            title="Switcher"
+            note="Kind: Repository, You, Organisation. State: Default, Hover, Open"
+          >
             {(["repository", "you", "organisation"] as const).map((kind) => (
               <div key={kind} className="flex w-full gap-6">
                 {([undefined, "hover", "open"] as const).map((state) => (
@@ -59,7 +69,9 @@ export default {
                       kind={kind}
                       owner="northwind"
                       weeks={weeks}
-                      name={kind === "repository" ? "atlas" : kind === "you" ? "Maya Chen" : "Northwind"}
+                      name={
+                        kind === "repository" ? "atlas" : kind === "you" ? "Maya Chen" : "Northwind"
+                      }
                       data-preview={state}
                     />
                   </div>

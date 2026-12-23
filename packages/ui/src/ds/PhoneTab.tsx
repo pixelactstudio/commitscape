@@ -21,7 +21,11 @@ export function PhoneTab({ label, current = false, count, className, ...rest }: 
         className,
       )}
     >
-      <span className={current ? "type-body-16-medium text-primary" : "type-body-16 text-secondary"}>{label}</span>
+      <span
+        className={current ? "type-body-16-medium text-primary" : "type-body-16 text-secondary"}
+      >
+        {label}
+      </span>
       {count !== undefined && count !== null && (
         <span className="type-body-14 text-secondary">{short(count)}</span>
       )}

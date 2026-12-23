@@ -27,7 +27,11 @@ export default {
       width: 1316,
       node: (
         <Sheet>
-          <Specimen title="From the kit: buttons" note="Default, hover, focus, disabled, loading" wide>
+          <Specimen
+            title="From the kit: buttons"
+            note="Default, hover, focus, disabled, loading"
+            wide
+          >
             {VARIANTS.map((variant) => (
               <div key={variant} className="flex items-center gap-6">
                 <span className="w-24 type-small-13 text-tertiary">{variant}</span>
@@ -73,8 +77,20 @@ export default {
               {[false, true].map((on) => (
                 <div key={String(on)} className="flex items-center gap-3">
                   <Switch checked={on} onChange={noop} label="Weekly digest" hideLabel />
-                  <Switch checked={on} onChange={noop} label="Weekly digest" hideLabel data-preview="hover" />
-                  <Switch checked={on} onChange={noop} label="Weekly digest" hideLabel data-preview="focus" />
+                  <Switch
+                    checked={on}
+                    onChange={noop}
+                    label="Weekly digest"
+                    hideLabel
+                    data-preview="hover"
+                  />
+                  <Switch
+                    checked={on}
+                    onChange={noop}
+                    label="Weekly digest"
+                    hideLabel
+                    data-preview="focus"
+                  />
                   <Switch checked={on} onChange={noop} label="Weekly digest" hideLabel disabled />
                 </div>
               ))}
@@ -84,8 +100,20 @@ export default {
               {[false, true].map((on) => (
                 <div key={String(on)} className="flex items-center gap-3">
                   <Checkbox checked={on} onChange={noop} label="Show bots" hideLabel />
-                  <Checkbox checked={on} onChange={noop} label="Show bots" hideLabel data-preview="hover" />
-                  <Checkbox checked={on} onChange={noop} label="Show bots" hideLabel data-preview="focus" />
+                  <Checkbox
+                    checked={on}
+                    onChange={noop}
+                    label="Show bots"
+                    hideLabel
+                    data-preview="hover"
+                  />
+                  <Checkbox
+                    checked={on}
+                    onChange={noop}
+                    label="Show bots"
+                    hideLabel
+                    data-preview="focus"
+                  />
                   <Checkbox checked={on} onChange={noop} label="Show bots" hideLabel disabled />
                 </div>
               ))}
@@ -102,7 +130,11 @@ export default {
             <Filter name="Author" data-preview="hover" />
             <Filter name="Author" value="Priya Nair" onClear={noop} />
             <Filter name="Author" data-preview="focus" />
-            <Filter name="Label" value="a very long label name that has to stop somewhere" onClear={noop} />
+            <Filter
+              name="Label"
+              value="a very long label name that has to stop somewhere"
+              onClear={noop}
+            />
           </Specimen>
           <Specimen title="Choice">
             <Choice

@@ -22,7 +22,9 @@ export function Key({
   className?: string;
 }) {
   return (
-    <span className={cx("inline-flex items-center gap-1.5 type-small-13 text-secondary", className)}>
+    <span
+      className={cx("inline-flex items-center gap-1.5 type-small-13 text-secondary", className)}
+    >
       <span aria-hidden className={cx("shrink-0", MARK[tone])} />
       {children}
     </span>

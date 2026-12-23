@@ -54,7 +54,12 @@ export function DialogFooter({
   className?: string;
 }) {
   return (
-    <div className={cx("flex flex-wrap items-center gap-2 border-t border-line-default px-6 pt-4 pb-5", className)}>
+    <div
+      className={cx(
+        "flex flex-wrap items-center gap-2 border-t border-line-default px-6 pt-4 pb-5",
+        className,
+      )}
+    >
       <span className="min-w-0 flex-1 type-small-13 text-tertiary">{note}</span>
       {cancel && (
         <Button size="sm" onClick={cancel}>

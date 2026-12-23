@@ -28,9 +28,12 @@ export function WindowButton({
       {since && <span className="type-small-13 text-tertiary max-lg:hidden">{since}</span>}
     </>
   );
-  const box = "inline-flex h-8 shrink-0 items-center gap-2 rounded-md border px-2.5 whitespace-nowrap";
+  const box =
+    "inline-flex h-8 shrink-0 items-center gap-2 rounded-md border px-2.5 whitespace-nowrap";
   if (fixed)
-    return <span className={cx(box, "border-line-default bg-surface-sheet", className)}>{body}</span>;
+    return (
+      <span className={cx(box, "border-line-default bg-surface-sheet", className)}>{body}</span>
+    );
   return (
     <button
       type="button"

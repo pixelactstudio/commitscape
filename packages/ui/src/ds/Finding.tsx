@@ -50,7 +50,11 @@ export function Finding({
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="type-body-14-medium text-primary">{title}</span>
         <span className="type-small-13 text-secondary">{reason}</span>
-        <Stretch href={href} onClick={onOpen} className="flex items-center gap-1 pt-1 type-small-13 text-primary">
+        <Stretch
+          href={href}
+          onClick={onOpen}
+          className="flex items-center gap-1 pt-1 type-small-13 text-primary"
+        >
           {action}
           <ChevronRight size={14} className="text-tertiary" aria-hidden />
         </Stretch>

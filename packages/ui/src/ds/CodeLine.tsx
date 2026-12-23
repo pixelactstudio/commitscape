@@ -13,7 +13,14 @@ export type CodeLineProps = {
 };
 
 /** One line of code, in a change or in a file. */
-export function CodeLine({ kind, oldNumber, newNumber, children, blame, className }: CodeLineProps) {
+export function CodeLine({
+  kind,
+  oldNumber,
+  newNumber,
+  children,
+  blame,
+  className,
+}: CodeLineProps) {
   const number = "shrink-0 text-right type-code-12 text-tertiary select-none";
   return (
     <div

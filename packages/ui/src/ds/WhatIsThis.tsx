@@ -10,7 +10,10 @@ export function WhatIsThis({ href, className }: { href: string; className?: stri
       </p>
       <Pressable
         href={href}
-        className={cx("self-start rounded-sm type-small-13 text-primary no-underline hov:underline", ringInside)}
+        className={cx(
+          "self-start rounded-sm type-small-13 text-primary no-underline hov:underline",
+          ringInside,
+        )}
       >
         What is commitscape?
       </Pressable>
