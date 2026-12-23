@@ -746,6 +746,7 @@ export const repoBranches = pgTable(
     baseAt: seconds("base_at").notNull(),
     merged: boolean("merged").notNull(),
     squashed: boolean("squashed").notNull().default(false),
+    rebased: boolean("rebased").notNull().default(false),
     parent: text("parent"),
     shared: integer("shared").notNull(),
     bot: boolean("bot").notNull().default(false),

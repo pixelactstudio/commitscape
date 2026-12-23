@@ -42,7 +42,7 @@ export type MergedRow = {
   name: string;
   author: string;
   login: string | null;
-  how: "Merged" | "Squashed";
+  how: "Merged" | "Squashed" | "Rebased";
   pull: number | null;
   at: number;
 };
@@ -69,7 +69,7 @@ export function branchesOf(data: GitBranches, viewer: string | null): Branches {
         name: b.name,
         author: b.author,
         login: b.login,
-        how: b.squashed ? "Squashed" : "Merged",
+        how: b.rebased ? "Rebased" : b.squashed ? "Squashed" : "Merged",
         pull: pull?.state === "MERGED" ? pull.number : null,
         at: pull?.mergedAt ?? b.at,
       });

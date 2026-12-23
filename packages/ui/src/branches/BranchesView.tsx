@@ -580,7 +580,7 @@ function Merged({
     >
       <PaneHeader
         title={title}
-        note={`${capital(data.trunk)} already holds everything in them: merged or squashed.`}
+        note={`${capital(data.trunk)} already holds everything in them: merged, squashed or rebased.`}
       />
       <Command text={command} oneLine className="max-sm:hidden" />
       <div className="flex flex-wrap gap-2 max-sm:hidden">

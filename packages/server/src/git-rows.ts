@@ -188,7 +188,8 @@ async function withPulls(db: Db, repoId: string, root: string, rows: BranchRow[]
     return {
       ...b,
       merged: b.merged || tookIt,
-      squashed: b.squashed || (tookIt && b.ahead > 0),
+      squashed: b.squashed || (tookIt && b.ahead > 0 && !b.rebased),
+      rebased: b.rebased && (b.merged || tookIt),
       pull,
     };
   });
