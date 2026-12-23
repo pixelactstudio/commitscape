@@ -101,6 +101,9 @@ function firstWords(body: string): string {
       .split(/\n\s*\n/)
       .map((p) =>
         p
+          .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+          .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+          .replace(/[`*~]+/g, "")
           .replace(/^[#>\-*\s]+/, "")
           .replace(/\s+/g, " ")
           .trim(),
