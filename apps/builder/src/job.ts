@@ -31,6 +31,7 @@ import {
 import type { BuildFailure, Meta } from "@commitscape/data";
 import { accountsFor } from "./accounts";
 import { storeScreens } from "./screens";
+import { agesBeforeMonths } from "./survival";
 import { cloneUrl, gitEnv, remoteRefs, type RemoteRefs } from "./clone";
 import type { Config } from "./config";
 import type { SummaryPerson } from "./engine";
@@ -229,7 +230,7 @@ async function claimedJob(
       await ctx
         .queueGather?.(target.id)
         .catch((e: unknown) => log(`gather for ${target.id} not queued: ${(e as Error).message}`));
-    if (made.phase === "full" && target.fresh)
+    if (made.phase === "full" && (target.fresh || (await agesBeforeMonths(db, target.id))))
       await queueEveryone(ctx, target.id, target.prefix, target.people).catch((e: unknown) =>
         log(`counts for ${target.id} not queued: ${(e as Error).message}`),
       );

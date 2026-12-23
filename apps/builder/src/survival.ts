@@ -9,6 +9,7 @@ import {
   now,
   randomId,
   schema,
+  type Db,
   type SurvivalJob,
 } from "@commitscape/server";
 import { cloneUrl, ensureClone, gitEnv } from "./clone";
@@ -22,6 +23,15 @@ import { NAME, type Ran } from "./run";
 const { repoAges, repositories, surviving } = schema;
 
 export const SURVIVING_BUDGET_MAX = 4 * 3600;
+
+/** Whether the ages kept for a repository were counted before they held months, so a Build that keeps its Report counts them again. */
+export async function agesBeforeMonths(db: Db, repoId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ months: sql<boolean>`jsonb_exists(${repoAges.ages}, 'months')` })
+    .from(repoAges)
+    .where(eq(repoAges.repoId, repoId));
+  return !!row && !row.months;
+}
 
 const EVERYONE_BYTES = 256 << 20;
 const HEAD_MOVED = 3;

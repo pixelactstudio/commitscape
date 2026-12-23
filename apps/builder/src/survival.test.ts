@@ -10,7 +10,7 @@ import { memoryStorage, schema, type Db, type SurvivalJob } from "@commitscape/s
 import { holdingRepo } from "./disk";
 import type { JobContext } from "./job";
 import type { Ran } from "./run";
-import { budgetOf, runSurvival, SURVIVING_BUDGET_MAX } from "./survival";
+import { agesBeforeMonths, budgetOf, runSurvival, SURVIVING_BUDGET_MAX } from "./survival";
 
 const { repoAges, repositories, surviving } = schema;
 const migrations = fileURLToPath(new URL("../../../packages/server/drizzle", import.meta.url));
@@ -220,6 +220,28 @@ test("the age of the lines is kept with the head it was counted at, and the newe
   const kept = await db.select().from(repoAges);
   expect(kept).toHaveLength(1);
   expect(kept[0]).toMatchObject({ head: "a".repeat(40), ages: ages(80) });
+});
+
+test("ages kept from before the months are counted again, and ages with months or none at all are not", async () => {
+  const ages = (more: object) => ({
+    by: "lines",
+    at: 1_700_000_000,
+    place: "",
+    years: [2023],
+    total: 5,
+    before_year: 0,
+    lines: [5],
+    folders: [],
+    more: null,
+    ...more,
+  });
+  const { db } = await setup(async () => ({ code: 0, stderr: "", timedOut: false }));
+  expect(await agesBeforeMonths(db, "acme/rocket")).toBe(false);
+  const kept = { head: "a".repeat(40), countedAt: 1, repoId: "acme/rocket" };
+  await db.insert(repoAges).values({ ...kept, ages: ages({}) as never });
+  expect(await agesBeforeMonths(db, "acme/rocket")).toBe(true);
+  await db.update(repoAges).set({ ages: ages({ months: [], month_lines: [] }) as never });
+  expect(await agesBeforeMonths(db, "acme/rocket")).toBe(false);
 });
 
 test("a count waits while another job holds the repository, and saves its State holding it too", async () => {
