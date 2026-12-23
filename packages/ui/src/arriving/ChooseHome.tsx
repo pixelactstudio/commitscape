@@ -6,6 +6,7 @@ import { Avatar } from "../ds/Avatar";
 import { Button } from "../ds/Button";
 import { Checkbox } from "../ds/Checkbox";
 import { cx, ringInside } from "../ds/cx";
+import { Pressable } from "../ds/Pressable";
 import { RepositoryTile } from "../ds/RepositoryTile";
 import { grouped } from "../format";
 import { choiceGroups, shownChoices, type Choosable } from "./chooseGroups";
@@ -155,13 +156,21 @@ export function ChooseHome({
         <span className="type-body-16 text-primary lg:type-body-14-medium">
           Private ones are not here
         </span>
-        <span className="type-body-14 text-secondary lg:type-small-13">
+        <span className="type-body-14 text-secondary max-lg:hidden lg:type-small-13">
           You decide on GitHub which of them commitscape may read.
         </span>
+        <span className="type-body-14 text-secondary lg:hidden">You choose them on GitHub.</span>
       </span>
-      <Button size="xs" href={install} trailing={ArrowUpRight} className="max-lg:h-11">
+      <Button size="xs" href={install} trailing={ArrowUpRight} className="max-lg:hidden">
         Choose on GitHub
       </Button>
+      <Pressable
+        href={install}
+        aria-label="Choose on GitHub"
+        className={cx("grid size-11 shrink-0 place-items-center text-tertiary lg:hidden", ringInside)}
+      >
+        <ArrowUpRight size={16} aria-hidden />
+      </Pressable>
     </div>
   ) : null;
   return (
@@ -178,7 +187,7 @@ export function ChooseHome({
       <div className="flex flex-1 flex-col pb-20 lg:flex-row lg:items-start lg:gap-16 lg:px-16 lg:pt-10 lg:pb-16">
         <div className="flex flex-col gap-3 px-4 pt-3 pb-4 lg:w-92 lg:shrink-0 lg:gap-7 lg:p-0">
           <div className="flex flex-col gap-2 lg:gap-3">
-            <h1 tabIndex={-1} className="type-title-28 text-balance text-primary lg:type-title-36">
+            <h1 tabIndex={-1} className="type-title-28 text-primary lg:type-title-36">
               What should Home follow?
             </h1>
             <p className="type-body-16 text-secondary lg:type-body-16">
@@ -230,7 +239,7 @@ export function ChooseHome({
               aria-labelledby={`choose-${group.key}`}
               className="border-t border-line-default first:border-t-0 max-lg:first:border-t"
             >
-              <div className="flex h-13 items-center gap-2.5 px-4 lg:h-14 lg:px-6">
+              <div className="flex h-13 items-center gap-2.5 px-4 max-lg:bg-surface-sunken lg:h-14 lg:px-6">
                 <h2 id={`choose-${group.key}`} className="type-heading-16 text-primary">
                   {group.title}
                 </h2>
@@ -269,16 +278,18 @@ export function ChooseHome({
         <Button variant="tertiary" size="lg" onClick={onLater}>
           Later
         </Button>
-        <Button
-          variant="primary"
-          size="lg"
-          full
-          loading={saving}
-          onClick={() => onFollow(chosen)}
-          disabled={listed === 0}
-        >
-          {action}
-        </Button>
+        <div className="min-w-0 flex-1">
+          <Button
+            variant="primary"
+            size="lg"
+            full
+            loading={saving}
+            onClick={() => onFollow(chosen)}
+            disabled={listed === 0}
+          >
+            {action}
+          </Button>
+        </div>
       </div>
     </div>
   );

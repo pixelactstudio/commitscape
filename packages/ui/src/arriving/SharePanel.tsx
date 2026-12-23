@@ -98,7 +98,7 @@ export function SharePanel({
         )}
       </div>
       {(image || readme.length > 0 || pdf) && (
-        <div className="flex flex-wrap items-center gap-1 border-t border-line-default px-3 py-3">
+        <div className="flex flex-wrap items-center gap-1 border-t border-line-default bg-surface-sunken px-3 py-3">
           {image && (
             <Button variant="tertiary" size="md" icon={Download01} href={image} download>
               Image

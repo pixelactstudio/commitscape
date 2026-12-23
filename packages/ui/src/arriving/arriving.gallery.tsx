@@ -1,5 +1,6 @@
 import type { BuildProgress, Monday } from "@commitscape/data";
 import type { ReactNode } from "react";
+import { ArrowUpRight } from "@untitledui/icons";
 import type { Gallery, Story } from "../../gallery/story";
 import { DAYS_OF_YEAR } from "../../gallery/atlas";
 import { ChooseHome } from "./ChooseHome";
@@ -256,11 +257,11 @@ export default {
         }}
       />,
     ),
-    { name: "Share, link not made", width: 608, node: panel(null) },
-    { name: "Share, link made", width: 608, node: panel("https://commitscape.com/c/8fk2m1") },
+    { name: "Share, link not made", width: 720, node: panel(null) },
+    { name: "Share, link made", width: 720, node: panel("https://commitscape.com/c/8fk2m1") },
     {
       name: "Share failed",
-      width: 608,
+      width: 720,
       node: panel(null, { error: "The link could not be made. Try again." }),
     },
     { name: "Share, phone", width: phone, node: panel(null, { onSend: noop }) },
@@ -311,7 +312,7 @@ export default {
             <Button variant="primary" size="lg">
               Try again
             </Button>
-            <Button variant="tertiary" size="lg">
+            <Button variant="tertiary" size="lg" trailing={ArrowUpRight}>
               Tell us
             </Button>
           </>
@@ -321,7 +322,8 @@ export default {
           <>
             <h2 className="type-heading-20 text-primary">What still works</h2>
             <p className="type-body-14 text-secondary">
-              On your own machine, in any folder with git in it.
+              On your own machine, in any folder with git in it. It reads there and needs nothing
+              from us until you share.
             </p>
             <Command text="npx commitscape" />
           </>

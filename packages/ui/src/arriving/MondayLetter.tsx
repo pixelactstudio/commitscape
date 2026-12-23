@@ -110,7 +110,8 @@ export function MondayLetter({ monday, feed }: { monday: Monday; feed: MondayFee
                       <span className="flex min-w-0 flex-col">
                         <span className="truncate type-body-14-medium text-primary">{r.name}</span>
                         <span className="type-small-13 text-secondary">
-                          {`${count(r.commits, "commit")} by ${count(r.people, "person", "people")}, ${r.merged} merged`}
+                          {`${count(r.commits, "commit")} by ${count(r.people, "person", "people")}`}
+                          {r.merged > 0 && `, ${r.merged} merged`}
                           {r.releases.length > 0 && `, released ${r.releases.join(", ")}`}
                         </span>
                       </span>
