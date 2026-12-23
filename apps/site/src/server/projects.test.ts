@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { expect, test, vi } from "vite-plus/test";
 import { schema, seedIndex, type Db } from "@commitscape/server";
 import { signedIn, testDeps, viewer } from "#/test/deps";
@@ -63,6 +64,7 @@ async function repository(
 
 async function setUp() {
   const listed = (name: string, over = {}) => ({
+    id: name.length,
     name,
     full_name: `acme/${name}`,
     private: false,
@@ -146,6 +148,24 @@ test("every project says who looks after it, whom to ask when nobody does, and i
   expect(found.counts).toEqual({ projects: 4, read: 3, open: 1, nobody: 2, one: 1, several: 0 });
   expect(JSON.stringify(found)).not.toContain("elsewhere");
   expect(await projectsOf(deps, viewer(), "acme", AT)).toMatchObject({ state: "sign_in" });
+});
+
+test("a project that has the name of another repository the Site read shows nothing of that one", async () => {
+  const deps = await setUp();
+  await deps.db
+    .update(repositories)
+    .set({ githubId: 99, isPrivate: true })
+    .where(eq(repositories.id, "acme/rocket"));
+  const found = await projectsOf(deps, me(), "acme", AT);
+  if (found.state !== "ok") throw new Error(found.state);
+  expect(found.projects.find((p) => p.name === "rocket")).toMatchObject({
+    readAt: null,
+    lines: null,
+    commits: null,
+    weeks: null,
+    open: null,
+    keepers: null,
+  });
 });
 
 test("who wrote the most is asked only while they still commit somewhere, else whoever changed it last", () => {
