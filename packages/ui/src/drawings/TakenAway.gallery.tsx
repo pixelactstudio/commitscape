@@ -7,11 +7,7 @@ const THREE = LIVING.filter((f) => ["render", "router", "devtools"].includes(f.f
 const WITHOUT_JORDAN = standingWithout("jordan");
 
 const KESTREL = () =>
-  huge(
-    164_000,
-    ["tests", "server", "compiler", "runtime", "adapters", "devtools", "bench"],
-    9,
-  );
+  huge(164_000, ["tests", "server", "compiler", "runtime", "adapters", "devtools", "bench"], 9);
 
 const gallery: Gallery = {
   title: "Drawings/Somebody taken away",

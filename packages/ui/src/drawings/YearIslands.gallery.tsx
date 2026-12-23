@@ -9,33 +9,25 @@ const gallery: Gallery = {
       name: "Eleven commits",
       width: 400,
       height: 230,
-      node: (
-        <YearIslands label="A year" repos={ELEVEN_REPOS} end={END_DAY} height={230} />
-      ),
+      node: <YearIslands label="A year" repos={ELEVEN_REPOS} end={END_DAY} height={230} />,
     },
     {
       name: "Normal",
       width: 400,
       height: 230,
-      node: (
-        <YearIslands label="Jordan's year" repos={JORDAN_REPOS} end={END_DAY} height={230} />
-      ),
+      node: <YearIslands label="Jordan's year" repos={JORDAN_REPOS} end={END_DAY} height={230} />,
     },
     {
       name: "223 repositories",
       width: 400,
       height: 230,
-      node: (
-        <YearIslands label="A year" repos={MANY_REPOS} end={END_DAY} height={230} />
-      ),
+      node: <YearIslands label="A year" repos={MANY_REPOS} end={END_DAY} height={230} />,
     },
     {
       name: "Phone",
       width: 390,
       height: 300,
-      node: (
-        <YearIslands label="Jordan's year" repos={JORDAN_REPOS} end={END_DAY} height={300} />
-      ),
+      node: <YearIslands label="Jordan's year" repos={JORDAN_REPOS} end={END_DAY} height={300} />,
     },
     {
       name: "Nothing",

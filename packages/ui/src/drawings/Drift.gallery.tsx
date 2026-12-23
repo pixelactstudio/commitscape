@@ -29,9 +29,7 @@ const gallery: Gallery = {
       name: "One branch, narrow",
       width: 390,
       height: 440,
-      node: (
-        <Drift label="One branch" branches={[ATLAS_BRANCHES[0]!]} height={440} words={false} />
-      ),
+      node: <Drift label="One branch" branches={[ATLAS_BRANCHES[0]!]} height={440} words={false} />,
     },
     {
       name: "Phone, twelve",

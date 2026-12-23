@@ -86,7 +86,9 @@ const gallery: Gallery = {
       name: "Terrain still",
       width: 858,
       height: 828,
-      node: <Land files={ATLAS_LAND} height={828} rise={44} top={122} bottom={92} nameSize="body" />,
+      node: (
+        <Land files={ATLAS_LAND} height={828} rise={44} top={122} bottom={92} nameSize="body" />
+      ),
     },
     {
       name: "Phone",

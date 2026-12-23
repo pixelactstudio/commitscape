@@ -69,13 +69,7 @@ const Piece = memo(function Piece({ piece, lifted }: { piece: DriftPiece; lifted
   );
 });
 
-function Labels({
-  layout,
-  branches,
-}: {
-  layout: DriftLayout;
-  branches: readonly DriftBranch[];
-}) {
+function Labels({ layout, branches }: { layout: DriftLayout; branches: readonly DriftBranch[] }) {
   return (
     <>
       {layout.pieces.map((p) => {
@@ -170,9 +164,7 @@ export function Drift(props: DriftProps) {
           </div>
         ))}
         tip={
-          piece
-            ? { x: piece.x, y: piece.y - piece.r, ...describe(branches[piece.index]!) }
-            : null
+          piece ? { x: piece.x, y: piece.y - piece.r, ...describe(branches[piece.index]!) } : null
         }
         onPoint={(x, y) => point(found(x, y))}
         onLeave={() => setActive(null)}
@@ -232,12 +224,7 @@ export function Drift(props: DriftProps) {
               </tspan>
             </text>
             {words ? (
-              <text
-                x={h.x}
-                y={h.y + 33}
-                className="type-small-13"
-                fill={token("text-secondary")}
-              >
+              <text x={h.x} y={h.y + 33} className="type-small-13" fill={token("text-secondary")}>
                 {h.commits
                   ? `${grouped(h.commits)} ${h.commits === 1 ? "commit" : "commits"}`
                   : "nothing"}

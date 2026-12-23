@@ -121,7 +121,10 @@ function pinPlaces(
     const w = label.length * PIN.char + PIN.pad;
     const x = Math.max(4, Math.min(width - w - 4, at.x - w / 2));
     let y = Math.max(2, at.y - PIN.above);
-    while (y > 2 && boxes.some((b) => b[0] < x + w + 4 && b[2] > x - 4 && b[1] < y + 26 && b[3] > y - 4))
+    while (
+      y > 2 &&
+      boxes.some((b) => b[0] < x + w + 4 && b[2] > x - 4 && b[1] < y + 26 && b[3] > y - 4)
+    )
       y -= 26;
     const box: Box = [x, y, x + w, y + PIN.height];
     boxes.push(box);

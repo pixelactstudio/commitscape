@@ -99,7 +99,11 @@ export function Terraces(props: TerracesProps) {
     const step = steps.findIndex((s) => s.includes(block));
     const at = steps[step]!.indexOf(block);
     if (key === "ArrowLeft" || key === "ArrowRight") {
-      point(steps[step]![Math.max(0, Math.min(steps[step]!.length - 1, at + (key === "ArrowLeft" ? -1 : 1)))]);
+      point(
+        steps[step]![
+          Math.max(0, Math.min(steps[step]!.length - 1, at + (key === "ArrowLeft" ? -1 : 1)))
+        ],
+      );
     } else {
       const direction = key === "ArrowUp" ? -1 : 1;
       let next = step + direction;
@@ -137,9 +141,7 @@ export function Terraces(props: TerracesProps) {
           </div>
         ))}
         tip={
-          block
-            ? { x: block.mid, y: block.foot - 24, ...describe(packages[block.index]!) }
-            : null
+          block ? { x: block.mid, y: block.foot - 24, ...describe(packages[block.index]!) } : null
         }
         onPoint={(x, y) => point(found(x, y))}
         onLeave={() => setActive(null)}
@@ -196,10 +198,20 @@ export function Terraces(props: TerracesProps) {
             </g>
           ) : (
             <g key={s.level}>
-              <text x={s.x} y={s.y + 26 + 19} className="type-figure-20" fill={token("text-primary")}>
+              <text
+                x={s.x}
+                y={s.y + 26 + 19}
+                className="type-figure-20"
+                fill={token("text-primary")}
+              >
                 {grouped(s.count)}
               </text>
-              <text x={s.x} y={s.y + 26 + 39} className="type-body-14" fill={token("text-secondary")}>
+              <text
+                x={s.x}
+                y={s.y + 26 + 39}
+                className="type-body-14"
+                fill={token("text-secondary")}
+              >
                 {s.label}
               </text>
               {days ? (

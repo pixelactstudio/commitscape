@@ -42,7 +42,14 @@ export type TerraceLayout = {
   edges: string;
   blocks: TerraceBlock[];
   labels: { index: number; x: number; y: number; tone: string; step: number }[];
-  steps: { level: PackageLevel; label: string; count: number; days: number; x: number; y: number }[];
+  steps: {
+    level: PackageLevel;
+    label: string;
+    count: number;
+    days: number;
+    x: number;
+    y: number;
+  }[];
 };
 
 const CROWDED = 400;
@@ -85,9 +92,7 @@ export function terraceLayout(
   const vy = crowded ? 0.44 : 0.38;
   const gapped = steps.map((s) => Math.max(least, Math.ceil(s.list.length / D)));
   const across = gapped.reduce((a, c) => a + c + G * 2, 0);
-  const unit = stack
-    ? 20
-    : Math.max(1.5, Math.min(35, (W - 40) / (across + D * vx - G * 0.3)));
+  const unit = stack ? 20 : Math.max(1.5, Math.min(35, (W - 40) / (across + D * vx - G * 0.3)));
   const U = unit;
   const V: Point = [U * vx, -U * vy];
   const dz = crowded ? 26 : 34;
@@ -132,7 +137,12 @@ export function terraceLayout(
     const e1 = i === n - 1 || stack ? (W + 60) / U : 0;
     const far = deep[i]! + 0.3;
     earth(
-      [at(a0 + e0, -0.3, 0, i), at(a1 + e1, -0.3, 0, i), at(a1 + e1, far, 0, i), at(a0 + e0, far, 0, i)],
+      [
+        at(a0 + e0, -0.3, 0, i),
+        at(a1 + e1, -0.3, 0, i),
+        at(a1 + e1, far, 0, i),
+        at(a0 + e0, far, 0, i),
+      ],
       "surface-selected",
     );
     const left = at(a0 + e0, -0.3, 0, i);
@@ -165,8 +175,7 @@ export function terraceLayout(
     const need = step.list
       .filter((p) => p.priority !== "fine")
       .sort(
-        (a, b) =>
-          URGENCY[a.priority] - URGENCY[b.priority] || b.days - a.days || a.index - b.index,
+        (a, b) => URGENCY[a.priority] - URGENCY[b.priority] || b.days - a.days || a.index - b.index,
       );
     const apart = Math.ceil(NAME_ROOM / U);
     const room = crowded ? 1 : Math.max(1, Math.floor((C - 1) / apart) + 1);
@@ -186,7 +195,11 @@ export function terraceLayout(
     if (stack) {
       const front = Math.min(
         C,
-        Math.max(step.list.length - C * (R - 1), (named.length - 1) * gap + 1, named.length ? 3 : 0),
+        Math.max(
+          step.list.length - C * (R - 1),
+          (named.length - 1) * gap + 1,
+          named.length ? 3 : 0,
+        ),
       );
       const cells: [number, number][] = [];
       for (let a = 0; a < front; a++) cells.push([a, 0]);
@@ -198,12 +211,14 @@ export function terraceLayout(
       const free = cells
         .filter(([a, b]) => b || !columns.includes(a))
         .slice(0, step.list.length - named.length);
-      [...unnamed, ...rest.filter((p) => !p.production), ...rest.filter((p) => p.production)].forEach(
-        (p, j) => {
-          const cell = free[j];
-          if (cell) put.push({ p, a: cell[0], b: cell[1] });
-        },
-      );
+      [
+        ...unnamed,
+        ...rest.filter((p) => !p.production),
+        ...rest.filter((p) => p.production),
+      ].forEach((p, j) => {
+        const cell = free[j];
+        if (cell) put.push({ p, a: cell[0], b: cell[1] });
+      });
     } else {
       const taken = new Set<string>();
       const end = Math.max(0, C - 1 - (crowded ? 5 : 1));
@@ -256,7 +271,10 @@ export function terraceLayout(
         for (const [tone, group] of plain) {
           ops.push({ d: group[part], tone });
           if (part !== "top") {
-            ops.push({ d: group[part], tone: part === "side" ? "data-shade-far" : "data-shade-near" });
+            ops.push({
+              d: group[part],
+              tone: part === "side" ? "data-shade-far" : "data-shade-near",
+            });
           }
         }
       }

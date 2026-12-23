@@ -3,7 +3,12 @@ import { grouped } from "../format";
 import { FilesLand } from "./FilesLand";
 import type { LandFile } from "./land";
 
-export type PullLandFile = LandFile & { name: string; changed?: boolean; mine?: boolean; pin?: boolean };
+export type PullLandFile = LandFile & {
+  name: string;
+  changed?: boolean;
+  mine?: boolean;
+  pin?: boolean;
+};
 
 export type PullLandProps = {
   files: readonly PullLandFile[];
@@ -43,7 +48,10 @@ export function PullLand(props: PullLandProps) {
       }}
       names={(island, l) => {
         const name = l.islands[island]!.name;
-        return { name, detail: `${grouped(count(name, true))} of ${grouped(count(name, false))} files` };
+        return {
+          name,
+          detail: `${grouped(count(name, true))} of ${grouped(count(name, false))} files`,
+        };
       }}
       describe={(i, l) => {
         const column = l.columns[i]!;

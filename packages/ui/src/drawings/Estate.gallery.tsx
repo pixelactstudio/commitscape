@@ -3,15 +3,7 @@ import { rnd, times } from "../../gallery/atlas/random";
 import type { Gallery } from "../../gallery/story";
 import { Estate } from "./Estate";
 
-const SEVEN = [
-  "atlas-cli",
-  "billing",
-  "vscode-atlas",
-  "forms",
-  "brand",
-  "starter-shop",
-  "infra",
-];
+const SEVEN = ["atlas-cli", "billing", "vscode-atlas", "forms", "brand", "starter-shop", "infra"];
 
 const MANY = () => {
   const r = rnd(31);

@@ -38,9 +38,7 @@ const gallery: Gallery = {
     {
       name: "One under the pointer",
       width: 1200,
-      node: (
-        <Terraces label="How far behind atlas is" packages={ATLAS_PACKAGES} active="certkit" />
-      ),
+      node: <Terraces label="How far behind atlas is" packages={ATLAS_PACKAGES} active="certkit" />,
     },
   ],
 };

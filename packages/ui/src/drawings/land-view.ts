@@ -47,9 +47,7 @@ export function fitLand(land: Land, options: FitOptions): LandView {
     const rise = options.rise ?? cell * RISE_UNITS;
     return land.columns.reduce(
       (over, c) =>
-        c.deleted
-          ? over
-          : Math.max(over, FOOT + c.tall * rise - (c.z - minZ) * SQUASH * cell),
+        c.deleted ? over : Math.max(over, FOOT + c.tall * rise - (c.z - minZ) * SQUASH * cell),
       0,
     );
   };

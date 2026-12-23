@@ -100,19 +100,22 @@ export const EIGHTY_THOUSAND = () => huge(80_000, HUGE_NAMES, 18);
 
 export const SIX_NAMES = HUGE_NAMES;
 
-export const standingWithout = (who: string) => (files: readonly AtlasLandFile[]) => (i: number) => {
-  const owner = files[i]!.owner;
-  if (owner === who) return "goes" as const;
-  return owner in LIFE && presenceOf(owner as keyof typeof LIFE) === "Active"
-    ? ("stays" as const)
-    : ("none" as const);
-};
+export const standingWithout =
+  (who: string) => (files: readonly AtlasLandFile[]) => (i: number) => {
+    const owner = files[i]!.owner;
+    if (owner === who) return "goes" as const;
+    return owner in LIFE && presenceOf(owner as keyof typeof LIFE) === "Active"
+      ? ("stays" as const)
+      : ("none" as const);
+  };
 
 const PLACES = ["server/actions", "server/http", "router/loaders"];
 const LEADS = ["actions.ts", "form-data.ts", "loaders.ts"];
 
 export const PULL_LAND = PLACES.flatMap((place, k) => {
-  const members = FILES.map((f, i) => ({ f, i })).filter((q) => `${q.f.folder}/${q.f.part}` === place);
+  const members = FILES.map((f, i) => ({ f, i })).filter(
+    (q) => `${q.f.folder}/${q.f.part}` === place,
+  );
   const wanted = PULL_2852.filter((p) => p[0] === place);
   const names = new Map<number, (typeof wanted)[number]>();
   for (const change of wanted) {
