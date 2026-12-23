@@ -92,7 +92,7 @@ function Cards() {
         <PersonPicker
           label="Somebody else’s Card"
           title="Whose Cards"
-          current={login}
+          not={[login]}
           onPick={(other) => void navigate({ to: "/u/$login/cards", params: { login: other } })}
         />
       }
