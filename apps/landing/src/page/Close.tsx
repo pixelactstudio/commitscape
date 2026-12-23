@@ -91,7 +91,7 @@ export function Footer() {
             <a
               key={name}
               href={to}
-              className="flex min-h-11 items-center type-body-14 text-primary no-underline hov:underline max-sm:type-body-16"
+              className="flex min-h-11 items-center type-body-14 text-primary no-underline hov:underline"
             >
               {name}
             </a>
