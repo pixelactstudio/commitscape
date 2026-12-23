@@ -35,6 +35,8 @@ export { peakRange, type PeakCommit } from "./commitPeaksLayout";
 export { Core, type CoreProps } from "./Core";
 export type { Part, Run } from "./coreLayout";
 export type { Written } from "./erosionLayout";
+export { FolderStrip, type FolderStripProps } from "./FolderStrip";
+export { STRIP_HEIGHT, type StripFolder, type StripPart } from "./folderStripLayout";
 export { Hills, type HillsProps, type HillTarget } from "./Hills";
 export type { HillRow } from "./hillsLayout";
 export { HistoryStrip, type HistoryStripProps } from "./HistoryStrip";
