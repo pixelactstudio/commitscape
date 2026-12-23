@@ -306,22 +306,22 @@ function Shell({
             {...(bar
               ? { bar }
               : file
-              ? { bar: <FileBar path={file} route={route} go={go} />, page: nameOf(file) }
-              : Bar && drawn
-                ? {
-                    bar: (
-                      <Bar
-                        {...props}
-                        window={windowControl}
-                        actions={slots.actions}
-                        share={slots.share}
-                      />
-                    ),
-                    ...(route.screen === "pulls" && route.pr !== undefined
-                      ? { page: `Pull request ${route.pr}` }
-                      : {}),
-                  }
-                : {})}
+                ? { bar: <FileBar path={file} route={route} go={go} />, page: nameOf(file) }
+                : Bar && drawn
+                  ? {
+                      bar: (
+                        <Bar
+                          {...props}
+                          window={windowControl}
+                          actions={slots.actions}
+                          share={slots.share}
+                        />
+                      ),
+                      ...(route.screen === "pulls" && route.pr !== undefined
+                        ? { page: `Pull request ${route.pr}` }
+                        : {}),
+                    }
+                  : {})}
           >
             {route.screen === "overview" && slots.hero}
             {notice}
@@ -355,9 +355,7 @@ function Shell({
                   )}
                 </Suspense>
                 {route.screen !== "people" && extras?.[route.screen] && (
-                  <div className="flex w-full flex-col pb-8">
-                    {extras[route.screen]}
-                  </div>
+                  <div className="flex w-full flex-col pb-8">{extras[route.screen]}</div>
                 )}
               </ScreenMotion>
             </StaleContext>
