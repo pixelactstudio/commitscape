@@ -231,7 +231,7 @@ export function BranchesView({
       )}
       {(ranked || group !== null) && (
         <div className="flex min-h-14 flex-wrap items-center gap-x-6 gap-y-2 px-6 py-2 max-sm:px-4">
-          <h3 className="min-w-0 flex-1 type-heading-16 text-primary">
+          <h3 className="min-w-48 flex-1 type-heading-16 text-primary">
             {listTitle(filtered.length, filter, searching ? find : "", who?.author ?? null)}
           </h3>
           {group !== null && (

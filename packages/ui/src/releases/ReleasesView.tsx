@@ -8,6 +8,7 @@ import { PaneHeader } from "../ds/PaneHeader";
 import { Pressable } from "../ds/Pressable";
 import { ReleaseRow } from "../ds/ReleaseRow";
 import { Stretch } from "../ds/Stretch";
+import { WaitingPane } from "../ds/waiting";
 import { date, grouped, many } from "../format";
 import { EntityLink, useTo } from "../entityLink";
 import * as to from "../to";
@@ -281,9 +282,15 @@ export function ReleasesView({
             )}
           </section>
           <aside className="flex shrink-0 flex-col divide-y divide-line-default border-line-default max-sm:hidden @4xl:w-85 @4xl:border-l @max-4xl:border-t">
-            {waitingCount > 0 && waiting !== null && (
-              <Waiting rows={waiting} count={waitingCount} />
-            )}
+            {waitingCount > 0 &&
+              (waiting !== null ? (
+                <Waiting rows={waiting} count={waitingCount} />
+              ) : (
+                <section className="flex flex-col gap-3 p-6">
+                  <PaneHeader title="Not released yet" />
+                  <WaitingPane height={224} rows={3} words="Reading what waits" />
+                </section>
+              ))}
             {majors.length > 0 && (
               <section className="flex flex-col gap-3 px-6 pt-5.5 pb-6">
                 <PaneHeader title={majorsTitle(majors)} />
