@@ -10,7 +10,7 @@ import { Bars } from "./Bars";
 import type { FileFacts, Ground, Left, Stretch } from "./engine";
 import { agoWords, fullDate, splitPath } from "./words";
 
-const SECTION = "flex flex-col gap-3 border-t border-line-default px-6 pt-[18px] pb-5";
+const SECTION = "flex flex-col gap-3 border-t border-line-default px-6 max-sm:px-4 pt-[18px] pb-5";
 
 /** The head of the panel: the place a thing stands in, its name, a sentence about it and what can be done with it. */
 function Head({
@@ -28,11 +28,11 @@ function Head({
 }) {
   return (
     <>
-      <div className="flex h-13 shrink-0 items-center pt-2 pr-3 pl-6">
+      <div className="flex h-13 shrink-0 items-center pt-2 pr-3 pl-6 max-sm:hidden">
         <span className="min-w-0 flex-1 truncate type-body-14 text-secondary">{where}</span>
         <IconButton icon={XClose} label="Close" size="xs" onClick={onClose} />
       </div>
-      <div className="flex flex-col gap-3.5 px-6 pb-5">
+      <div className="flex flex-col gap-3.5 px-6 pb-5 max-sm:px-4">
         <div className="flex flex-col gap-1">
           <h2 className="type-title-28 wrap-anywhere text-primary">{name}</h2>
           <p className="type-body-14 text-secondary">{sentence}</p>

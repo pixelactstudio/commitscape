@@ -668,7 +668,7 @@ export function TerrainPage(props: TerrainPageProps) {
               {holdsWords(laid)}
             </span>
           )}
-          {!knows && level && level.islands.length > 1 && !replay && (
+          {!knows && level?.trail.length === 1 && level.islands.length > 1 && !replay && (
             <span data-hint className="truncate type-body-14 text-primary">
               {phone ? "Touch an island to go into it" : "Click an island to go into it"}
             </span>
@@ -856,12 +856,16 @@ export function TerrainPage(props: TerrainPageProps) {
             <ChevronRight size={20} className="text-tertiary" aria-hidden />
           </button>
         )}
-        <Drawer open={sheet && !!panel} onOpenChange={setSheet}>
+        <Drawer open={sheet && !!panel} onOpenChange={setSheet} driver="pointer">
           <DrawerBackdrop className={VEIL} />
           <DrawerContent className={SHEET}>
             <DrawerTitle className="sr-only">{splitPath(view.path ?? folder)[1]}</DrawerTitle>
             <PhoneSheetHead
-              title={splitPath(view.path ?? folder)[1]}
+              title={
+                <span className="type-body-16 text-secondary">
+                  {splitPath(view.path ?? folder)[0] || `${name}/`}
+                </span>
+              }
               onClose={() => setSheet(false)}
             />
             <div className="min-h-0 overflow-y-auto pb-4">{panel}</div>

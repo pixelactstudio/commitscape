@@ -37,6 +37,7 @@ const FILE_FROM = 19;
 const TOUCH = 48;
 const NARROW = 640;
 const ROOM = 0.55;
+const EDGE = 4;
 
 const meets = (a: Box, b: Box, gap: number) =>
   a[0] < b[2] + gap && a[2] > b[0] - gap && a[1] < b[3] + gap && a[3] > b[1] - gap;
@@ -160,11 +161,10 @@ export class Lettering {
         seen &&= d.standing(m.island) && (d.width >= NARROW || hot || x1 - x0 > size[0] * ROOM);
         x = (x0 + x1) / 2 - size[0] / 2;
         y = y1 + UNDER + pixels * SHORE;
+        if (x0 + x1 > 0 && x0 + x1 < width * 2)
+          x = Math.max(EDGE, Math.min(width - size[0] - EDGE, x));
         const inside = x0 < width / 2 && x1 > width / 2 && y0 < bottom / 2 && y1 > bottom / 2;
-        if (inside) {
-          x = Math.max(8, Math.min(width - size[0] - 8, x));
-          y = Math.min(bottom - size[1] - 8, y);
-        }
+        if (inside) y = Math.min(bottom - size[1] - 8, y);
       } else {
         const p = d.at(m.x, Math.max(0, d.heightOf(m.rank)), m.z);
         hot = this.hot.rank === m.rank;
