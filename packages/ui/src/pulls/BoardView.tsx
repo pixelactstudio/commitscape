@@ -276,7 +276,7 @@ export function BoardView({
           <div className="flex flex-wrap items-end gap-x-8 gap-y-4 px-6 pt-6 pb-3 max-sm:px-4 max-sm:pt-4">
             <div className="flex min-w-60 flex-1 flex-col gap-1">
               <h2 className="type-title-28 text-balance text-primary">{title}</h2>
-              <p className="type-body-14 text-secondary max-sm:type-body-16">{sub}</p>
+              <p className="type-body-14 text-secondary">{sub}</p>
             </div>
             <div className="flex w-100 max-w-full flex-col gap-2 max-xl:w-89 max-sm:hidden">
               <div className="flex items-center gap-4">

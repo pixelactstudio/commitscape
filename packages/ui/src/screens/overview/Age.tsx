@@ -65,7 +65,7 @@ export function AgePane({
             <span className="sm:hidden">The left part of each folder is older than that.</span>
           </>
         }
-        className="max-sm:[&_h2]:type-heading-20 max-sm:[&_p]:type-body-14"
+        className="max-sm:[&_h2]:type-heading-20"
       >
         {open && (
           <Pressable
@@ -114,7 +114,7 @@ export function AgePane({
                 type="button"
                 onClick={() => onExpand(!expanded)}
                 className={cx(
-                  "flex min-h-11 items-center gap-1 self-start rounded-sm type-body-14 text-primary",
+                  "flex min-h-11 items-center gap-1 self-start rounded-sm type-body-14 text-primary max-sm:type-body-16-medium",
                   ringInside,
                 )}
               >

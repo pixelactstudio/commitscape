@@ -89,8 +89,8 @@ const coastLine = (x0: number, across: number, amp: number, seed: number): Point
 const flowAcross = (points: readonly Point[]): string =>
   monotone(points.map(([x, y]) => [y, x] as const)).replace(/(-?[\d.]+) (-?[\d.]+)/g, "$2 $1");
 
-export const driftLabelWidth = (b: DriftBranch): number =>
-  (b.name.length + String(b.ahead).length + 1) * 6.4 + 4;
+export const driftLabelWidth = (b: DriftBranch, down = false): number =>
+  (b.name.length + String(b.ahead).length + 1) * (down ? 7.4 : 6.4) + 4;
 
 type Box = [number, number, number, number];
 
@@ -98,12 +98,18 @@ const overlap = (a: Box, b: Box, give: number): number =>
   Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0]) + give) *
   Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]) + give);
 
-const headLines = (count: number, commits: number, label: string, words: boolean) => ({
+const headLines = (
+  count: number,
+  commits: number,
+  label: string,
+  words: boolean,
+  down: boolean,
+) => ({
   w: Math.max(
-    (label.length + String(count).length + 1) * 7.6,
-    words ? (String(commits).length + 8) * 6.6 : 0,
+    (label.length + String(count).length + 1) * (down ? 8.6 : 7.6),
+    words ? (String(commits).length + 8) * (down ? 7.1 : 6.6) : 0,
   ),
-  h: words ? 38 : 20,
+  h: words ? (down ? 44 : 38) : 20,
 });
 
 type Placed = { along: number; cross: number; r: number; index: number };
@@ -165,7 +171,7 @@ export function driftLayout(list: readonly DriftBranch[], options: DriftOptions)
     const commits = members.reduce((a, b) => a + b.ahead, 0);
     const x = down ? 16 : from ? alongOf(from) + 16 : x0 + 22;
     const y = down ? (from ? alongOf(from) + 12 : x0 + 18) : 14;
-    const size = headLines(members.length, commits, label, words);
+    const size = headLines(members.length, commits, label, words, down);
     return {
       state,
       label,
@@ -227,7 +233,7 @@ export function driftLayout(list: readonly DriftBranch[], options: DriftOptions)
       hold(along, cross, R + (has ? 5 : 0));
       if (has) {
         const [cx, cy] = xy(along, cross);
-        const half = (b.name.length + String(b.ahead).length + 1) * 3.2;
+        const half = driftLabelWidth(b, down) / 2 - 2;
         for (let z = -half; z <= half; z += 9) {
           const [px, py] = xy(cx + z, cy + R + 12);
           hold(px, py, 10);
@@ -239,7 +245,7 @@ export function driftLayout(list: readonly DriftBranch[], options: DriftOptions)
     const boxesOf = (i: number, along: number, cross: number, R: number): Box[] => {
       const b = list[i]!;
       const [x, y] = xy(along, cross);
-      const t = named.has(i) ? driftLabelWidth(b) : 0;
+      const t = named.has(i) ? driftLabelWidth(b, down) : 0;
       const land: Box = [x - R * 1.12, y - R * 0.96 - rise(b), x + R * 1.12, y + R * 0.96];
       return t ? [land, [x - t / 2, y + R * 0.96, x + t / 2, y + R * 0.96 + 19]] : [land];
     };
@@ -403,7 +409,7 @@ export function driftLayout(list: readonly DriftBranch[], options: DriftOptions)
     (a, b) => list[b.index]!.ahead - list[a.index]!.ahead || a.index - b.index,
   )) {
     if (!named.has(piece.index)) continue;
-    const w = driftLabelWidth(list[piece.index]!);
+    const w = driftLabelWidth(list[piece.index]!, down);
     const x = Math.max(6 + w / 2, Math.min(W - w / 2 - 6, piece.x));
     const y = Math.max(...piece.outline.map((p) => p[1])) + 3;
     const box: Box = [x - w / 2, y, x + w / 2, y + 16];

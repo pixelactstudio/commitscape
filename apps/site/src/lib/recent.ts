@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import type { SearchKind } from "@commitscape/data";
+import { HOME } from "#/lib/access";
 
 export type Visit = { kind: "person" | "repo"; id: string };
 
@@ -17,6 +18,17 @@ export function recent(): Visit[] {
   } catch {
     return [];
   }
+}
+
+const NAME = /^(?!\.{1,2}$)[\w.-]+$/;
+
+/** Where "Start with: Last visit" opens: the Profile or repository this browser opened last, else Home. */
+export function lastVisit(): string {
+  const [last] = recent();
+  const parts = last?.id.split("/") ?? [];
+  if (parts.length !== (last?.kind === "repo" ? 2 : 1) || !parts.every((p) => NAME.test(p)))
+    return HOME;
+  return `${last!.kind === "repo" ? "/gh" : "/u"}/${parts.join("/")}`;
 }
 
 /** Remembers a visit to a Profile or repository for the search box. */

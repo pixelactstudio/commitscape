@@ -105,7 +105,7 @@ export function Head({
           <p
             className={cx(
               "text-pretty text-secondary",
-              level === "heading" ? "type-small-13 max-sm:type-body-14" : "type-body-14",
+              level === "heading" ? "type-small-13" : "type-body-14",
             )}
           >
             {note}

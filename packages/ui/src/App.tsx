@@ -16,7 +16,7 @@ import {
   Users01,
 } from "@untitledui/icons";
 import { useQuery } from "@tanstack/react-query";
-import { OVERVIEW_TOP, type Overview } from "@commitscape/data";
+import { OVERVIEW_TOP, type Dependencies, type Overview } from "@commitscape/data";
 import type { Icon } from "./ds/Button";
 import { Frame } from "./ds/frame/Frame";
 import type { FrameNav, ReadModel, Visitor } from "./ds/frame/model";
@@ -29,7 +29,8 @@ import type { Meta } from "@commitscape/data";
 import { TipLayer } from "./charts/Tip";
 import { useFocusHeading } from "./components/focus";
 import { AnimatePresence, DURATION, EASE, motion } from "./motion";
-import { CountingContext, dataQuery, StaleContext, useSource } from "./data";
+import { CountingContext, dataQuery, StaleContext, useLazySection, useSource } from "./data";
+import { needing } from "./screens/deps/model";
 import { day } from "./format";
 import { LoginsContext } from "./help";
 import { useShortcuts } from "./keys";
@@ -226,6 +227,8 @@ function Shell({
     dataQuery<Overview>(source, "/api/overview", { window: "all", top: OVERVIEW_TOP }),
   );
   const history = historyOf(overview.data?.data ?? undefined);
+  const dependencies = useLazySection<Dependencies>("/api/deps", {}).data;
+  const needed = dependencies ? needing(dependencies.packages) : 0;
   const wide = route.screen === "universe" || route.screen === "code";
   const young = history !== null && Math.floor(meta.anchor / DAY) - history.firstDay < 14;
   const windowControl = !windowed ? undefined : young && route.screen === "overview" ? (
@@ -292,7 +295,14 @@ function Shell({
     <LinkContext value={links}>
       <RepoContext value={repo}>
         <Workspace
-          slots={slots}
+          slots={
+            needed
+              ? {
+                  ...slots,
+                  counts: { ...slots.counts, deps: { n: needed, noun: "packages that need you" } },
+                }
+              : slots
+          }
           route={route}
           screens={screens}
           named={
@@ -312,8 +322,8 @@ function Shell({
             )
           }
           weeks={history ? weeksOf(history, meta.anchor) : undefined}
-          {...(bar
-            ? { bar }
+          {...(commit
+            ? { bar, page: `Commit ${commit.slice(0, 7)}` }
             : file
               ? { bar: <FileBar path={file} route={route} go={go} />, page: nameOf(file) }
               : Bar && drawn
@@ -519,7 +529,7 @@ export function Workspace({
     read: readOf(slots.build, slots.head),
     extra: site.extra,
     place: full,
-    page: page ?? (typeof named?.title === "string" ? named.title : TITLES[route.screen]),
+    page: page ?? named?.title ?? TITLES[route.screen],
     homeEntry: site.homeEntry,
     others: site.others,
   };

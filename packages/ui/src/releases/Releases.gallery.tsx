@@ -1,9 +1,11 @@
+import type { ReactNode } from "react";
 import { Copy01 } from "@untitledui/icons";
 import { DAYS_ALL, PEOPLE, RELEASES } from "../../gallery/atlas/history";
 import { RELEASE_340, RELEASE_NOTES } from "../../gallery/atlas/repository";
 import { DAY, END, sum } from "../../gallery/atlas/random";
 import type { Gallery } from "../../gallery/story";
 import { Button } from "../ds/Button";
+import { LinkContext } from "../kit/link";
 import { ReleasesSkeleton } from "../screens/Releases";
 import { ReleaseView, type ReleaseViewProps } from "./ReleaseView";
 import { ReleasesView, type ReleasesViewProps } from "./ReleasesView";
@@ -189,12 +191,18 @@ const empty: ReleasesViewProps = {
   majors: [],
 };
 
+const linked = (node: ReactNode) => (
+  <LinkContext value={{ route: { screen: "releases" }, go: () => {}, link: () => "#" }}>
+    {node}
+  </LinkContext>
+);
+
 const gallery: Gallery = {
   title: "Pages/Releases",
   stories: [
-    { name: "Atlas", width: 1198, node: <ReleasesView {...list} /> },
-    { name: "Atlas, 820 wide", width: 726, node: <ReleasesView {...list} /> },
-    { name: "Atlas on a phone", width: 390, node: <ReleasesView {...list} /> },
+    { name: "Atlas", width: 1198, node: linked(<ReleasesView {...list} />) },
+    { name: "Atlas, 820 wide", width: 726, node: linked(<ReleasesView {...list} />) },
+    { name: "Atlas on a phone", width: 390, node: linked(<ReleasesView {...list} />) },
     { name: "None yet", width: 1198, node: <ReleasesView {...empty} /> },
     {
       name: "Pre-releases and families",

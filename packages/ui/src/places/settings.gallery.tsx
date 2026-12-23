@@ -89,6 +89,7 @@ const FULL: SettingsScreenProps = {
   reads: {
     install: "https://github.com/apps/commitscape/installations/new",
     tokenLost: false,
+    allowance: { remaining: 4_212, limit: 5_000, resets: "14:00" },
     accounts: [
       {
         account: "northwind",
@@ -163,7 +164,12 @@ const EMPTY: SettingsScreenProps = {
     ),
   },
   mail: { ...FULL.mail, email: null, digest: "off" },
-  reads: { install: FULL.reads.install, tokenLost: true, accounts: [] },
+  reads: {
+    install: FULL.reads.install,
+    tokenLost: true,
+    accounts: [],
+    allowance: { lost: true },
+  },
   tokens: { ...FULL.tokens, list: [], error: "That token could not be revoked." },
   copies: { ...FULL.copies, list: [] },
   account: { ...FULL.account, analytics: null },
