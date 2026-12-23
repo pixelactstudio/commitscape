@@ -4,6 +4,7 @@ import { describe, expect, test } from "vite-plus/test";
 import { NO_COPY, type CopyAsk, type Profile } from "@commitscape/data";
 import { atlasKey, noteClosed, now, randomId, schema, seedIndex } from "@commitscape/server";
 import { fakeEngine, packed, repoFacts, signedIn, testDeps, viewer, type Asked } from "#/test/deps";
+import { graphqlOf, hub, type Hub } from "#/test/estate";
 import {
   copiesOf,
   COPY_LIMIT,
@@ -105,7 +106,7 @@ const profileOf = (login: string, over: Partial<Profile> = {}): Profile => ({
   })),
   partners: [],
   prs: [],
-  read: { prs: 0, prsTotal: 0, requests: 0, complete: true },
+  read: { prs: 0, prsTotal: 0, requests: 0, complete: true, branches: true },
   ...over,
 });
 
@@ -228,17 +229,18 @@ function privateFor(init: RequestInit): Response {
   });
 }
 
-async function setUp() {
+async function setUp(estate?: Hub[]) {
   const asked: string[] = [];
   const github: Record<string, unknown> = {
     "/repos/acme/rocket": repoFacts(1),
     "/repos/acme/fuel": repoFacts(2, { full_name: "acme/fuel" }),
   };
   const world = { down: false, during: async (_: Asked): Promise<void> => undefined };
-  const fetcher = (async (input: string | URL | Request) => {
+  const fetcher = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input instanceof Request ? input.url : input));
     asked.push(url.pathname);
     if (world.down) return Response.json({}, { status: 502 });
+    if (estate && url.pathname === "/graphql") return graphqlOf(estate)(input, init);
     const found = github[url.pathname];
     return found === undefined ? Response.json({}, { status: 404 }) : Response.json(found);
   }) as typeof fetch;
@@ -536,7 +538,19 @@ describe("making a Copy", () => {
   });
 
   test("an organisation's lists its public repositories, not the private ones its maker sees", async () => {
-    const w = await setUp();
+    const pushed = new Date().toISOString();
+    const w = await setUp([
+      hub("rocket", { pushed }),
+      hub("secret", { pushed, private: true }),
+      hub("site", { pushed }),
+    ]);
+    const reads = w.deps.github.fetcher;
+    let told = "";
+    w.deps.github.fetcher = (async (input: string, init?: RequestInit) => {
+      const answer = await reads!(input, init);
+      told += await answer.clone().text();
+      return answer;
+    }) as unknown as typeof fetch;
     const listed = (name: string, isPrivate = false) => ({
       name,
       full_name: `acme/${name}`,
@@ -556,6 +570,7 @@ describe("making a Copy", () => {
       projects: [{ name: "rocket" }, { name: "site" }],
       counts: { projects: 2 },
     });
+    expect(told).toContain("R_secret");
     expect(JSON.stringify(copy)).not.toContain("secret");
   });
 });
