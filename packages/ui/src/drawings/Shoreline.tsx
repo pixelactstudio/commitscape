@@ -118,7 +118,7 @@ export function Shoreline({
   }
 
   const pin = layout.pin;
-  const pinLeft = clamp(pin.x - 40, 0, Math.max(0, width - 80));
+  const wide = width >= 560;
 
   return (
     <Surface
@@ -189,16 +189,41 @@ export function Shoreline({
             fill={paint("text-primary")}
             stroke={paint("surface-sheet")}
           />
-          <text x={pinLeft + 40} y={pin.y - 12} textAnchor="middle" className="type-label-12">
+          <text
+            x={wide ? pin.at : clamp(pin.x, 40, Math.max(40, width - 40))}
+            y={pin.y - 12}
+            textAnchor="middle"
+            className="type-label-12"
+          >
             <tspan className="type-label-12-medium" fill={paint("text-primary")}>
               {num(pin.total)}
             </tspan>
             <tspan dx={6} fill={paint("text-secondary")}>
-              in a week
+              {wide ? `in the week to ${dayName(dayOf(start, pin.day))}` : "in a week"}
             </tspan>
           </text>
         </>
       ) : null}
+      {wide && hot < 0
+        ? layout.names.map((n) => (
+            <g key={n.id} pointerEvents="none">
+              <path
+                d={`M${f1(n.x)} ${f1(n.y + 5)}V${f1(n.dot)}`}
+                stroke={paint("text-primary")}
+                strokeOpacity={0.5}
+              />
+              <circle cx={n.x} cy={n.dot} r={2} fill={paint("text-primary")} />
+              <text x={n.x} y={n.y} textAnchor="middle" className="type-label-12">
+                <tspan className="type-label-12-medium" fill={paint("text-primary")}>
+                  {n.name}
+                </tspan>
+                <tspan dx={6} fill={paint("text-secondary")}>
+                  {num(n.total)}
+                </tspan>
+              </text>
+            </g>
+          ))
+        : null}
       {marks.map((m) => (
         <Label key={m.at} x={Math.round(x(m.at)) + 4} y={line + deep + 8} tone="text-tertiary">
           {m.text}

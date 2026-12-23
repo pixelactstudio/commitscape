@@ -14,7 +14,7 @@ import { marksOf } from "./marksLayout";
 import { crest, hill, lift, mono, samples, spread } from "./math";
 import { layoutPosts } from "./postsLayout";
 import { bands } from "./riverLayout";
-import { busiestWeek, layers } from "./shorelineLayout";
+import { busiestWeek, layers, layoutShoreline } from "./shorelineLayout";
 import { density, FEW, layoutSteps } from "./stepsLayout";
 import { bandTone, columns, mergeYears, yearLabels } from "./strataLayout";
 import { namedReleases, tideSegments } from "./tideLayout";
@@ -335,6 +335,20 @@ test("four layers at most, the largest at the bottom", () => {
   expect(out.at(-1)!.made).toEqual([6]);
   expect(busiestWeek([]).total).toBe(0);
   expect(busiestWeek([1, 1, 1, 1, 1, 1, 1, 1]).total).toBe(7);
+});
+
+test("a year names its repositories where no name covers another", () => {
+  const year = (id: string, at: number, made: number) => ({
+    id,
+    name: id,
+    made: days(364, { [at]: made, [at + 1]: made }),
+  });
+  const out = layoutShoreline(
+    [year("big", 300, 60), year("atlas", 40, 40), year("lumen", 180, 30)],
+    { width: 1000, amp: 230, maxScale: 6, head: 30 },
+  );
+  expect(out.names.map((n) => n.id)).toEqual(["atlas", "lumen"]);
+  expect(out.pin.day).toBe(301);
 });
 
 test("under ten pull requests each one is a dot", () => {
