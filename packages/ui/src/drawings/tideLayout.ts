@@ -75,12 +75,13 @@ export function layoutTide(
   segments.forEach((segment, k) => {
     const first = segment.points[0];
     if (!first) return;
-    const points: Point[] = [
+    const drawn: Point[] = [
       [x(Math.max(0, first[0] - (k ? 1 : 0))), o.height - (k ? 0 : first[1] * scale)],
       ...segment.points
         .filter((_, i) => i % step === step - 1 || i === segment.points.length - 1)
         .map(([day, v]): Point => [x(day), o.height - v * scale]),
-    ].filter((p, i, all) => !i || p[0] > all[i - 1]![0]);
+    ];
+    const points = drawn.filter((p, i, all) => !i || p[0] > all[i - 1]![0]);
     if (points.length < 2) return;
     const d = mono(points);
     const end = points.at(-1)![0];

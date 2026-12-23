@@ -136,15 +136,16 @@ export function usePointer<T>(o: PointerOptions<T>) {
   const dragged = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
+  const { onHover } = o;
   const show = useCallback(
     (next: T | null) => {
       const key = JSON.stringify(next);
       if (key === last.current) return;
       last.current = key;
       setOwn(next);
-      o.onHover?.(next);
+      onHover?.(next);
     },
-    [o.onHover],
+    [onHover],
   );
 
   useEffect(() => () => clearTimeout(timer.current), []);

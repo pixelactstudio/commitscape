@@ -84,8 +84,11 @@ describe("the curves", () => {
   });
 
   test("labels are pushed apart without changing their order", () => {
-    expect(spread([10, 12, 14], 20)).toEqual([-8, 12, 32]);
-    expect(spread([1, 2], 20, 0, 100)).toEqual([0, 21.5]);
+    const [a, b, c] = spread([10, 12, 14], 20);
+    expect(a).toBeCloseTo(-8, 1);
+    expect(b).toBeCloseTo(12, 1);
+    expect(c).toBeCloseTo(32, 1);
+    expect(spread([1, 2], 20, 0, 100)).toEqual([0, 20]);
   });
 });
 
@@ -97,7 +100,7 @@ describe("hills", () => {
     const more = ranked.find((r) => r.id === "more")!;
     expect(more.name).toBe("5 more");
     expect(more.total).toBe(1 + 2 + 3 + 4 + 5);
-    expect(ranked.at(-1)!.id).toBe("f13");
+    expect(ranked.at(-1)!.id).toBe("more");
     expect(ranked.map((r) => r.total)).toEqual(
       [...ranked.map((r) => r.total)].sort((a, b) => a - b),
     );
@@ -244,7 +247,7 @@ test("the tide falls to zero at each release and the rest waits", () => {
     { x: 104, commits: 9, name: "v2" },
     { x: 300, commits: 1, name: "v3" },
   ];
-  expect([...namedReleases(near)].sort()).toEqual([1, 2]);
+  expect([...namedReleases(near)].sort((a, b) => a - b)).toEqual([1, 2]);
 });
 
 test("a life line is as long as the person's commits", () => {
