@@ -16,7 +16,7 @@ import {
   CalendarDays,
   type LucideIcon,
 } from "lucide-react";
-import type { Screen } from "../route";
+import type { Route, Screen } from "../route";
 import { Activity, ActivitySkeleton } from "./Activity";
 import { BranchesScreen, BranchesSkeleton } from "./Branches";
 import { CodeScreen, CodeSkeleton } from "./Code";
@@ -35,7 +35,7 @@ import { VitalsScreen, VitalsSkeleton } from "./Vitals";
 
 export type ScreenView = {
   icon: LucideIcon;
-  Skeleton: ComponentType;
+  Skeleton: ComponentType<{ route?: Route }>;
   View: ComponentType<ScreenProps & { extra?: ReactNode }> | null;
 };
 
@@ -59,4 +59,4 @@ export const SCREEN_VIEWS: Record<Screen, ScreenView> = {
 
 export const SCREEN_SKELETONS = Object.fromEntries(
   Object.entries(SCREEN_VIEWS).map(([screen, v]) => [screen, v.Skeleton]),
-) as Record<Screen, ComponentType>;
+) as Record<Screen, ScreenView["Skeleton"]>;

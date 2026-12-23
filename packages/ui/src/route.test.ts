@@ -51,7 +51,6 @@ test("the screens come from their one list, in the sidebar's order", () => {
     "branches",
     "releases",
     "digest",
-    "code",
     "deps",
     "vitals",
   ]);
@@ -60,6 +59,7 @@ test("the screens come from their one list, in the sidebar's order", () => {
 
 test("Risk opens on a year unless a Window is chosen or the Report lacks one", () => {
   const meta = { window: "all", windows: ["30d", "90d", "1y", "all"] };
+  expect(windowOf({ screen: "code" }, meta)).toBe("1y");
   expect(windowOf({ screen: "risk" }, meta)).toBe("1y");
   expect(windowOf({ screen: "risk", window: "30d" }, meta)).toBe("30d");
   expect(windowOf({ screen: "people" }, meta)).toBe("all");
