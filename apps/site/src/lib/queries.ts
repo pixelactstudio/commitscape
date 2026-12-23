@@ -1,5 +1,5 @@
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
-import type { Lookup, PullStatsAsk, SearchKind } from "@commitscape/data";
+import type { Lookup, SearchKind } from "@commitscape/data";
 import { getMe, getMySettings, getMyTokens } from "#/functions/account";
 import {
   getAllowance,
@@ -222,7 +222,6 @@ export const youWindowQuery = (
   });
 
 const named = (owner: string, repo: string) => [owner.toLowerCase(), repo.toLowerCase()] as const;
-const spanned = (ask: PullStatsAsk) => [ask.window ?? "", ask.from ?? "", ask.to ?? ""] as const;
 
 export const latelyQuery = () =>
   queryOptions({ queryKey: ["lately"], queryFn: () => getLately(), staleTime: 60_000 });

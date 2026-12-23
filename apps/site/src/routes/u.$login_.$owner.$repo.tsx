@@ -243,7 +243,6 @@ function Workspace({
   login,
   owner,
   repo,
-  name,
   id,
   head,
 }: Asked & {
