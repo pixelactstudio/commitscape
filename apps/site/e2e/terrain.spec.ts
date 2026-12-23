@@ -201,7 +201,8 @@ for (const repo of REPOS) {
     const url = `/gh/${repo.id}?screen=risk`;
     const html = await (await page.request.get(url)).text();
     const at = html.indexOf("var(--data-shoal)");
-    const served = at < 0 ? "" : html.slice(html.lastIndexOf("<svg", at), html.indexOf("</svg>", at) + 6);
+    const served =
+      at < 0 ? "" : html.slice(html.lastIndexOf("<svg", at), html.indexOf("</svg>", at) + 6);
     await page.goto(url);
     await settled(page);
     const drawn = page.locator("svg:has(path[fill='var(--data-shoal)'])").first();
@@ -217,7 +218,9 @@ for (const repo of REPOS) {
           const want = props?.[name];
           const have = p.getAttribute(name);
           if (typeof want === "string" && want !== have)
-            differ.push(`${i} ${name}: page ${String(have).slice(0, 48)} react ${want.slice(0, 48)}`);
+            differ.push(
+              `${i} ${name}: page ${String(have).slice(0, 48)} react ${want.slice(0, 48)}`,
+            );
         }
         if (p.getAttribute("fill") !== "var(--status-act)") return;
         for (const part of (p.getAttribute("d") ?? "").split("M").slice(1)) {
