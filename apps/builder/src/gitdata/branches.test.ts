@@ -124,6 +124,17 @@ test("an unmerged branch keeps its commits and the files it changes against the 
   expect((await readBranchDetails(r.git, found, 1)).size).toBe(1);
 });
 
+test("a branch git could not answer for is left out instead of kept without commits", async () => {
+  const r = history();
+  const found = await readBranches(r.git, limits, 1);
+  const branches = found.branches.map((b) =>
+    b.name === "feature-b" ? { ...b, sha: "0".repeat(40) } : b,
+  );
+  const details = await readBranchDetails(r.git, { ...found, branches }, 10);
+  expect([...details.values()].map((d) => d.name)).toContain("feature-a");
+  expect([...details.values()].map((d) => d.name)).not.toContain("feature-b");
+});
+
 test("a branch merged by squash counts as merged though the default branch lacks its commits, and one still apart does not", async () => {
   const r = repo();
   const m0 = r.commit({ "a.txt": "1" }, "m0", "Ada", 0);

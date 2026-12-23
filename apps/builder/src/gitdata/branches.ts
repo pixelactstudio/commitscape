@@ -424,7 +424,7 @@ export const byLinesChanged = <
     (a, b) => changed(b) - changed(a) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
   );
 
-/** Reads, for each branch with unmerged work, its commits and the files it changes against its inferred parent, most lines changed first. */
+/** Reads, for each branch with unmerged work, its commits and the files it changes against its inferred parent, most lines changed first. A branch git could not answer both for in time is left out, so it does not pass for one without commits. */
 export async function readBranchDetails(
   g: Git,
   found: GitBranches,
@@ -439,7 +439,7 @@ export async function readBranchDetails(
   await pooled(g, open, AT_ONCE, async ({ b, i }) => {
     const against = b.parent ?? found.default;
     const from = tip.get(against) ?? found.head;
-    const [log, stat] = await Promise.all([
+    const read = await Promise.all([
       text(
         g,
         [
@@ -450,11 +450,11 @@ export async function readBranchDetails(
           `${found.head}..${b.sha}`,
         ],
         { maxBytes: 4 << 20 },
-      ).catch(() => ""),
-      text(g, ["diff", "--numstat", "-M", "-z", `${from}...${b.sha}`], { maxBytes: 8 << 20 }).catch(
-        () => "",
       ),
-    ]);
+      text(g, ["diff", "--numstat", "-M", "-z", `${from}...${b.sha}`], { maxBytes: 8 << 20 }),
+    ]).catch(() => null);
+    if (!read) return;
+    const [log, stat] = read;
     const commits = log
       .split("\n")
       .filter(Boolean)
