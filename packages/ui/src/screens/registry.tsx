@@ -30,13 +30,14 @@ import type { ScreenProps } from "./props";
 import { PullsScreen, PullsSkeleton } from "./Pulls";
 import { ReleasesScreen, ReleasesSkeleton } from "./Releases";
 import { RiskScreen, RiskSkeleton } from "./Risk";
-import { UniverseScreen, UniverseSkeleton } from "./Universe";
+import { TerrainScreen, TerrainSkeleton } from "./Terrain";
 import { VitalsScreen, VitalsSkeleton } from "./Vitals";
 
 export type ScreenView = {
   icon: LucideIcon;
   Skeleton: ComponentType<{ route?: Route }>;
   View: ComponentType<ScreenProps & { extra?: ReactNode }> | null;
+  tabs?: boolean;
 };
 
 /** How each screen in `SCREEN_LIST` is drawn: its sidebar icon, its loading skeleton and and its view. */
@@ -50,7 +51,7 @@ export const SCREEN_VIEWS: Record<Screen, ScreenView> = {
   digest: { icon: CalendarDays, Skeleton: DigestSkeleton, View: DigestScreen },
   deps: { icon: Package, Skeleton: DepsSkeleton, View: DepsScreen },
   vitals: { icon: HeartPulse, Skeleton: VitalsSkeleton, View: VitalsScreen },
-  universe: { icon: Orbit, Skeleton: UniverseSkeleton, View: UniverseScreen },
+  universe: { icon: Orbit, Skeleton: TerrainSkeleton, View: TerrainScreen, tabs: true },
   code: { icon: FileCode, Skeleton: CodeSkeleton, View: CodeScreen },
   branches: { icon: GitBranch, Skeleton: BranchesSkeleton, View: BranchesScreen },
   pulls: { icon: GitPullRequest, Skeleton: PullsSkeleton, View: PullsScreen },
