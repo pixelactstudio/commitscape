@@ -1,6 +1,7 @@
 import type { PersonCardData, PlaceCardData, VersusCardData } from "@commitscape/data";
 import { MONTHS, num, short } from "../drawings/format";
 import { sum, type Point } from "../drawings/math";
+import { fill } from "./svg";
 import { erosionArt, languagesArt, logoArt, seedsArt, standingArt } from "./art-marks";
 import { islandsArt } from "./art-land";
 import {
@@ -14,6 +15,7 @@ import {
 } from "./art-time";
 import {
   done,
+  draw,
   figure,
   mark,
   nothing,
@@ -26,6 +28,7 @@ import {
 } from "./draft";
 import { CARD_SIZE, PREVIEW_SIZE, sizeOf, STRIP_SIZE } from "./kinds";
 import { text } from "./text";
+import { band, HALF, HALF_NARROW, squareIn } from "./zones";
 
 const DAY = 86_400_000;
 
@@ -75,9 +78,8 @@ const years: Person = (data, ctx, narrow) => {
   const total = sum(data.days);
   const single = rings.length === 1;
   if (rings.length) {
-    if (narrow)
-      s.art.push(ringArt(s.p, rings, single ? 180 : 268, single ? 150 : 146, single ? 30 : -18));
-    else s.art.push(ringArt(s.p, rings, single ? 196 : 372, single ? 262 : 214, single ? 22 : -58));
+    const box = squareIn(narrow ? HALF_NARROW : HALF);
+    draw(s, box, ringArt(s.p, rings, box.width, box.x, box.y));
   }
   who(
     s,
@@ -117,15 +119,20 @@ const year: Person = (data, ctx, narrow) => {
   const total = yearTotal(data);
   const width = sizeOf("year", narrow).width;
   const little = total < LITTLE;
+  const box = band(width, narrow ? 84 : 78, narrow ? 196 : 198);
   if (total > 0 && little)
-    s.art.push(
+    draw(
+      s,
+      box,
       postsArt(s.p, days, { width, base: narrow ? 188 : 176, up: narrow ? 72 : 78, end: data.end }),
     );
   else if (total > 0) {
     const repositories = data.repositories.some((r) => r.made.some((v) => v > 0))
       ? data.repositories
       : [{ made: days, reviewed: [] }];
-    s.art.push(
+    draw(
+      s,
+      box,
       shorelineArt(s.p, s.g, {
         repositories,
         width,
@@ -160,7 +167,7 @@ const days: Person = (data, ctx) => {
   const s = sheet(ctx, false);
   const own = yearOf(data);
   const active = own.filter((v) => v > 0).length;
-  s.art.push(daysArt(s.p, own));
+  draw(s, band(480, 96, 198), daysArt(s.p, own));
   who(s, { person: data.person }, data.person.name, `12 months to ${dateWords(data.end)}`);
   figure(s, num(active), "active days of 365", "right");
   mark(s, profilePath(data), 208);
@@ -180,7 +187,7 @@ const numbers: Person = (data, ctx) => {
   const first = data.days.findIndex((v) => v > 0);
   for (let end = data.days.length; end > Math.max(0, first); end -= 7)
     weeks.unshift(sum(data.days.slice(Math.max(0, end - 7), end)));
-  s.art.push(ridgeArt(s.p, s.g, weeks, { width: 480, base: 196, height: 70 }));
+  draw(s, band(480, 124, 200), ridgeArt(s.p, s.g, weeks, { width: 480, base: 196, height: 70 }));
   const span = ringYears(data.days, data.end).length;
   who(
     s,
@@ -201,10 +208,11 @@ const numbers: Person = (data, ctx) => {
       : []),
     [num(data.totals.contributions), plural(data.totals.contributions, "contribution")],
   ];
+  const step = 432 / list.length;
   list.forEach(([value, unit], i) => {
     s.items.push(
-      text(value, "figure20", "text-primary", 24 + i * 120, 74),
-      text(unit, "small13", "text-secondary", 24 + i * 120, 100),
+      text(value, "figure20", "text-primary", 24 + i * step, 74, { width: step - 8 }),
+      text(unit, "small13", "text-secondary", 24 + i * step, 100, { width: step - 8 }),
     );
   });
   mark(s, profilePath(data));
@@ -224,16 +232,16 @@ const where: Person = (data, ctx) => {
   }));
   const busy = sum(repositories.flatMap((r) => r.days));
   const little = busy < LITTLE;
-  s.art.push(
+  draw(
+    s,
+    HALF,
     islandsArt(
       s.p,
       repositories,
-      little
-        ? { x: 170, y: 36, width: 300, height: 180, cell: 13, rise: 32 }
-        : { x: 160, y: 2, width: 318, height: 236 },
+      little ? { ...HALF, cell: 13, rise: 32 } : { ...HALF, rise: 40 },
     ),
   );
-  who(s, { person: data.person }, data.person.name, "12 months");
+  who(s, { person: data.person }, data.person.name, "12 months", 160);
   const count = data.repositoryCount;
   const unit = plural(count, "repository", "repositories");
   if (busy) figure(s, num(count), unit, "left");
@@ -258,10 +266,14 @@ const languages: Person = (data, ctx, narrow) => {
   const share = latest && all ? `${Math.round((latest.commits * 100) / all)}%` : null;
   const drawn = languagesArt(s.p, list, {
     width: sizeOf("languages", narrow).width,
-    height: narrow ? 112 : 128,
-    y: narrow ? 76 : 68,
+    height: narrow ? 106 : 120,
+    y: narrow ? 84 : 76,
   });
-  s.art.push(drawn.art);
+  draw(
+    s,
+    band(sizeOf("languages", narrow).width, narrow ? 82 : 74, narrow ? 190 : 198),
+    drawn.art,
+  );
   who(
     s,
     { person: data.person },
@@ -296,7 +308,11 @@ const still: Person = (data, ctx) => {
   const s = sheet(ctx, false);
   const kept = data.surviving;
   const written = kept?.years ?? [];
-  s.art.push(erosionArt(s.p, written.slice(-10), { x: 208, y: 46, width: 248, height: 150 }));
+  draw(
+    s,
+    { x: 232, y: 68, width: 224, height: 130 },
+    erosionArt(s.p, written.slice(-10), { x: 232, y: 68, width: 224, height: 128 }),
+  );
   who(
     s,
     { person: data.person },
@@ -305,7 +321,10 @@ const still: Person = (data, ctx) => {
   );
   let line = "Lines not counted yet";
   if (kept) {
-    const share = kept.added ? `${Math.round((kept.lines * 100) / kept.added)}%` : null;
+    const share =
+      kept.added && kept.lines <= kept.added
+        ? `${Math.round((kept.lines * 100) / kept.added)}%`
+        : null;
     const value = share ?? short(kept.lines);
     const unit = share
       ? `of ${short(kept.added!)} ${kept.added === 1 ? "line" : "lines"} still run`
@@ -327,29 +346,36 @@ const MOST_MARKS = 400;
 const works: Person = (data, ctx) => {
   const s = sheet(ctx, false);
   const work = data.work;
-  who(s, { person: data.person }, data.person.name, "All public work");
+  who(s, { person: data.person }, data.person.name, "All public work", 160);
   if (work) {
     const marks = work.marks.slice(0, 2);
     const most = Math.max(1, ...marks.map((m) => m.value));
     const each = Math.max(1, Math.ceil(most / MOST_MARKS));
-    let x = 196;
+    const sizes = marks.map((m) => Math.max(40, Math.round(132 * Math.sqrt(m.value / most))));
+    const fit = Math.min(1, (HALF.width - 12 * (marks.length - 1)) / sum(sizes));
+    let x = HALF.x;
     marks.forEach((m, i) => {
-      const size = Math.max(16, Math.round(132 * Math.sqrt(m.value / most)));
-      s.art.push(
+      const size = Math.round(sizes[i]! * fit);
+      draw(
+        s,
+        { x, y: 40 + (132 - size) / 2, width: size, height: size },
         seedsArt(s.p, Math.round(m.value / each), {
           x,
-          y: 118 - size / 2,
+          y: 40 + (132 - size) / 2,
           size,
           radius: 2.9,
           tones: [[1, i === 0 ? "data-amount-6" : "data-amount-3"]],
         }),
       );
+      s.art.push(
+        `<circle cx="${x + 4}" cy="${190}" r="4" ${fill(s.p, i === 0 ? "data-amount-6" : "data-amount-3")}/>`,
+      );
       s.items.push(
-        text(`${num(m.value)} ${m.label}`, "small13", "text-primary", x + size / 2, 196, {
-          align: "center",
+        text(`${num(m.value)} ${m.label}`, "small13", "text-primary", x + 14, 181, {
+          width: 96,
         }),
       );
-      x += size + 12;
+      x += 112;
     });
     figure(s, work.title, work.why, "left");
   } else nothing(s, "None of the rules fits yet.");
@@ -370,17 +396,16 @@ const milestone: Person = (data, ctx, narrow) => {
   const reached = data.milestone;
   const count = reached?.count ?? null;
   const each = count ? Math.max(1, Math.ceil(count / MOST_SEEDS)) : 1;
+  const box = squareIn(narrow ? HALF_NARROW : HALF);
   if (count)
-    s.art.push(
-      seedsArt(
-        s.p,
-        Math.round(count / each),
-        narrow ? { x: 126, y: 13, size: 206 } : { x: 228, y: 11, size: 218 },
-      ),
+    draw(
+      s,
+      box,
+      seedsArt(s.p, Math.round(count / each), { x: box.x, y: box.y, size: box.width }),
     );
   else if (reached) {
     const rings = ringYears(data.days, data.end);
-    s.art.push(narrow ? ringArt(s.p, rings, 180, 166, 30) : ringArt(s.p, rings, 260, 260, -10));
+    draw(s, box, ringArt(s.p, rings, box.width, box.x, box.y));
   }
   who(
     s,
@@ -389,6 +414,7 @@ const milestone: Person = (data, ctx, narrow) => {
     reached?.at
       ? `${dateWords(Date.parse(reached.at) / DAY)} ${reached.at.slice(0, 4)}`
       : "A milestone",
+    160,
   );
   let line = "No milestone yet";
   if (reached && count) {
@@ -423,10 +449,10 @@ function oneLine(data: PersonCardData): string {
 const strip: Person = (data, ctx) => {
   const s = sheet(ctx, false);
   const rings = ringYears(data.days, data.end);
-  if (rings.length)
-    s.art.push(
-      rings.length === 1 ? ringArt(s.p, rings, 96, 8, -4) : ringArt(s.p, rings, 120, -26, -16),
-    );
+  if (rings.length) {
+    const box = { x: 16, y: 4, width: 80, height: 80 };
+    draw(s, box, ringArt(s.p, rings, box.width, box.x, box.y));
+  }
   const line = oneLine(data);
   s.items.push(
     text(data.person.name, "body14m", "text-primary", 112, 23, { width: 320 }),
@@ -445,8 +471,10 @@ const preview: Person = (data, ctx) => {
   const s = sheet(ctx, false);
   const rings = ringYears(data.days, data.end);
   const single = rings.length === 1;
-  if (rings.length)
-    s.art.push(single ? ringArt(s.p, rings, 270, 300, 24) : ringArt(s.p, rings, 440, 292, -56));
+  if (rings.length) {
+    const box = { x: 330, y: 24, width: 246, height: 246 };
+    draw(s, box, ringArt(s.p, rings, box.width, box.x, box.y));
+  }
   const total = sum(data.days);
   const line = !rings.length
     ? "Nothing public to draw yet"
@@ -457,7 +485,7 @@ const preview: Person = (data, ctx) => {
   if (shown) s.items.push(photo(s, data.person, 36, 36, 56));
   const top = shown ? 108 : 36;
   s.items.push(
-    text(data.person.name, "title36", "text-primary", 36, top, { width: 320 }),
+    text(data.person.name, "title36", "text-primary", 36, top, { width: 284 }),
     text(line, "heading20", "text-secondary", 36, top + 46, { width: 230, lines: 2 }),
     text("commitscape", "heading20", "text-primary", 69, 255),
   );
@@ -488,7 +516,7 @@ export function place(data: PlaceCardData, ctx: DrawContext): Draft {
   const s = sheet(ctx, false);
   const repo = `${data.repo.owner}/${data.repo.name}`;
   const path = `/u/${data.person.login}/${repo}`;
-  s.art.push(standingArt(s.p, data.commits, data.at, 480));
+  draw(s, band(480, 76, 200), standingArt(s.p, data.commits, data.at, 480));
   who(s, { person: data.person }, data.person.name, `${repo}, 12 months`);
   const line =
     data.at === null
@@ -508,7 +536,9 @@ export function place(data: PlaceCardData, ctx: DrawContext): Draft {
 export function versus(data: VersusCardData, ctx: DrawContext): Draft {
   const s = sheet(ctx, false);
   const path = `/vs/${data.a.login}/${data.b.login}`;
-  s.art.push(
+  draw(
+    s,
+    band(480, 68, 198),
     `<g transform="translate(0 68)">${spineArt(s.p, s.g, data.a.days, data.b.days, { width: 480, height: 130 })}</g>`,
   );
   const words = (n: number) => `${num(n)} ${plural(n, "contribution")}`;

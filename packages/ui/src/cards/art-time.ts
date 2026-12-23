@@ -209,12 +209,12 @@ const TONES: readonly Token[] = [
 
 /** A year as land, a block a day, as tall as what was done that day. */
 export function daysArt(p: Palette, days: readonly number[]): string {
-  const unit = 8.75;
+  const unit = 8.4;
   const lean = [4.6, -6.2] as const;
   const wide = 0.84;
   const most = Math.max(1, peak(days));
   const at = (a: number, b: number, z: number) =>
-    `${f(-6 + a * unit + b * lean[0])} ${f(190 + b * lean[1] - z)}`;
+    `${f(2 + a * unit + b * lean[0])} ${f(190 + b * lean[1] - z)}`;
   const face = (...points: string[]) => `M${points.join("L")}Z`;
   let out = "";
   for (let b = 6; b >= 0; b--)

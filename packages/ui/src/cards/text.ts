@@ -38,6 +38,7 @@ export type Item =
       align?: "right" | "center";
       width?: number;
       lines?: number;
+      over?: boolean;
     }
   | {
       type: "photo";
@@ -55,7 +56,7 @@ export const text = (
   token: Token,
   x: number,
   y: number,
-  more: { align?: "right" | "center"; width?: number; lines?: number } = {},
+  more: { align?: "right" | "center"; width?: number; lines?: number; over?: boolean } = {},
 ): Item => ({ type: "text", text: value, style, token, x, y, ...more });
 
 export const initialsOf = (name: string): string =>

@@ -67,6 +67,21 @@ describe("every Card", () => {
     expect(out.alt).toContain("2 active days of 365");
   });
 
+  test("tells the share of lines that still run only when it is at most 100%", async () => {
+    const survives = (lines: number, added: number | null) => ({
+      ...CARD_FIXTURE.still,
+      surviving: { lines, added, years: [[2026, lines]] as [number, number][] },
+    });
+    const within = await renderCard("still", survives(40_000, 80_000), context("light"));
+    expect(within.alt).toContain("50% of your lines");
+    const beyond = await renderCard("still", survives(214_219, 38_000), context("light"));
+    expect(beyond.alt).toContain("lines still run");
+    expect(beyond.alt).not.toContain("%");
+    expect(beyond.still).not.toContain("568");
+    const unknown = await renderCard("still", survives(900, null), context("light"));
+    expect(unknown.alt).not.toContain("%");
+  });
+
   test("says so in the picture when there is nothing to draw", async () => {
     for (const kind of KINDS.filter((k) => CARDS[k].subject === "person")) {
       const out = await renderCard(kind, NOBODY as never, context("light"));

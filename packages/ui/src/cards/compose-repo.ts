@@ -17,6 +17,7 @@ import { hillsArt, ridgeArt } from "./art-time";
 import { dateWords, monthWords } from "./compose-person";
 import {
   done,
+  draw,
   figure,
   mark,
   nothing,
@@ -30,6 +31,7 @@ import {
 import { CARD_SIZE, sizeOf, STRIP_SIZE } from "./kinds";
 import { fill, path, stroke } from "./svg";
 import { text } from "./text";
+import { band, HALF } from "./zones";
 
 const DAY = 86_400;
 
@@ -45,14 +47,16 @@ export function repository(data: RepositoryCardData, ctx: DrawContext, narrow: b
     .slice(0, narrow ? 4 : 5)
     .reverse();
   if (data.commits > 0 && busiest.length)
-    s.art.push(
+    draw(
+      s,
+      narrow ? band(344, 86, 192) : band(480, 82, 198),
       hillsArt(
         s.p,
         s.g,
         busiest,
         narrow
-          ? { width: 344, first: 136, step: 18, amp: 54, foot: 190.5 }
-          : { width: 480, first: 122, step: 18, amp: 62, foot: 194.5 },
+          ? { width: 344, first: 140, step: 12, amp: 50, foot: 190.5 }
+          : { width: 480, first: 140, step: 14, amp: 56, foot: 196.5 },
       ),
     );
   who(
@@ -108,9 +112,7 @@ export function people(data: PeopleCardData, ctx: DrawContext): Draft {
 
 export function land(data: LandCardData, ctx: DrawContext): Draft {
   const s = sheet(ctx, false);
-  s.art.push(
-    codeArt(s.p, { x: 176, y: 0, width: 304, height: 240, files: data.files, rest: data.rest }),
-  );
+  draw(s, HALF, codeArt(s.p, { ...HALF, files: data.files, rest: data.rest }));
   who(s, { repo: data.repo }, full(data.repo), "Every file by its lines", 160);
   const value = short(data.lines);
   const unit = `${plural(data.lines, "line")} in ${num(data.folders)} ${plural(data.folders, "folder")}`;
@@ -133,7 +135,7 @@ export function age(data: AgeCardData, ctx: DrawContext): Draft {
     width: 216,
     height: 240,
   });
-  s.art.push(drawn.art);
+  draw(s, { x: 264, y: 0, width: 216, height: 240 }, drawn.art);
   const what = data.by === "lines" ? "Lines" : "Files";
   who(s, { repo: data.repo }, full(data.repo), `${what} by year`, 140);
   const share = data.total ? Math.round((data.before.count * 100) / data.total) : 0;
@@ -141,7 +143,7 @@ export function age(data: AgeCardData, ctx: DrawContext): Draft {
   if (data.total) figure(s, `${share}%`, unit, "left");
   else nothing(s, "There is no code to date yet.");
   tags(s, drawn.tags);
-  mark(s, repoPath(data.repo), 206, 214);
+  mark(s, repoPath(data.repo), 206, 210);
   return done(s, CARD_SIZE, {
     alt: `${full(data.repo)}, ${share}% of its ${what.toLowerCase()} ${unit}`,
     title: `How old ${data.repo.name} is`,
@@ -152,8 +154,8 @@ export function age(data: AgeCardData, ctx: DrawContext): Draft {
 
 export function release(data: ReleaseCardData, ctx: DrawContext): Draft {
   const s = sheet(ctx, false);
-  const drawn = releaseArt(s.p, data.build, { width: 480, height: 132, y: 64 });
-  s.art.push(drawn.art);
+  const drawn = releaseArt(s.p, data.build, { width: 480, height: 116, y: 80 });
+  draw(s, band(480, 78, 198), drawn.art);
   const name = `${data.repo.name} ${data.tag}`;
   who(
     s,
@@ -179,7 +181,11 @@ export function release(data: ReleaseCardData, ctx: DrawContext): Draft {
 
 export function repoNumbers(data: RepoNumbersCardData, ctx: DrawContext): Draft {
   const s = sheet(ctx, false);
-  s.art.push(ridgeArt(s.p, s.g, data.repo.weeks ?? [], { width: 480, base: 196, height: 70 }));
+  draw(
+    s,
+    band(480, 124, 200),
+    ridgeArt(s.p, s.g, data.repo.weeks ?? [], { width: 480, base: 196, height: 70 }),
+  );
   who(
     s,
     { repo: data.repo },
@@ -243,13 +249,13 @@ const BUILDING =
 
 export function organisation(data: OrganisationCardData, ctx: DrawContext): Draft {
   const s = sheet(ctx, false);
-  s.art.push(projectsArt(s.p, { x: 176, y: 0, width: 304, height: 240, projects: data.projects }));
+  draw(s, HALF, projectsArt(s.p, { ...HALF, projects: data.projects }));
   s.art.push(
     `<rect x="24" y="24" width="36" height="36" rx="8" ${fill(s.p, "surface-selected")}/>` +
       `<g transform="translate(32 32) scale(${20 / 24})">${path(BUILDING, `${stroke(s.p, "text-primary", 1.8)} stroke-linecap="round" stroke-linejoin="round"`)}</g>`,
   );
   s.items.push(
-    text(data.owner, "heading16", "text-primary", 72, 22, { width: 180 }),
+    text(data.owner, "heading16", "text-primary", 72, 22, { width: 160 }),
     text("Projects read here", "small13", "text-secondary", 72, 44),
   );
   const count = data.projects.length;

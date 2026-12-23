@@ -7,7 +7,8 @@ import { PLEX } from "./fonts";
 import { PREVIEW_SIZE, STRIP_SIZE, sizeOf, type CardShape, type DrawnKind } from "./kinds";
 import { paletteOf, type Palette } from "./palette";
 import { escapeXml } from "./svg";
-import { TEXT, text, type Item } from "./text";
+import { text } from "./text";
+import { placed } from "./words";
 
 export { composeCard };
 export type { DrawContext };
@@ -22,86 +23,14 @@ function bytes(dataUrl: string): ArrayBuffer {
 let fonts: { name: string; data: ArrayBuffer; weight: 400 | 500 | 600; style: "normal" }[] | null =
   null;
 
-const loaded = () =>
+/** The faces a Card is set in, ready for the typesetter. */
+export const loaded = () =>
   (fonts ??= PLEX.map((f) => ({
     name: f.name,
     weight: f.weight,
     data: bytes(f.url),
     style: "normal" as const,
   })));
-
-function placed(item: Item, i: number, width: number, p: Palette) {
-  if (item.type === "photo") {
-    const ring = item.ring ? `2px solid ${p.of("surface-sheet").color}` : undefined;
-    const at = {
-      position: "absolute" as const,
-      left: item.x,
-      top: item.y,
-      width: item.size,
-      height: item.size,
-      borderRadius: item.size / 2,
-      border: ring,
-    };
-    if (item.src)
-      return <img key={i} src={item.src} width={item.size} height={item.size} style={at} />;
-    const small = item.size <= 32;
-    return (
-      <div
-        key={i}
-        style={{
-          ...at,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: p.of("data-track").color,
-          color: p.of("text-secondary").color,
-          fontFamily: "Plex",
-          fontWeight: 500,
-          fontSize: small ? 12 : 14,
-        }}
-      >
-        {item.initials}
-      </div>
-    );
-  }
-  const face = TEXT[item.style];
-  const room = item.width ?? (item.align === "center" ? 200 : undefined);
-  const lines = item.lines ?? 1;
-  return (
-    <div
-      key={i}
-      style={{
-        position: "absolute",
-        top: item.y,
-        display: "flex",
-        ...(item.align === "right"
-          ? { right: width - item.x, justifyContent: "flex-end" }
-          : item.align === "center"
-            ? { left: item.x - room! / 2, width: room, justifyContent: "center" }
-            : { left: item.x }),
-        fontFamily: face.family,
-        fontWeight: face.weight,
-        fontSize: face.size,
-        lineHeight: `${face.line}px`,
-        letterSpacing: face.spacing,
-        color: p.of(item.token).color,
-      }}
-    >
-      <div
-        style={{
-          display: "block",
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-          ...(lines > 1
-            ? { width: room, lineClamp: lines }
-            : { maxWidth: room, whiteSpace: "nowrap" }),
-        }}
-      >
-        {item.text}
-      </div>
-    </div>
-  );
-}
 
 const MOTION =
   "<style>@keyframes cs-in{from{opacity:0}}.cs-d{animation:cs-in .48s cubic-bezier(.16,1,.3,1) backwards}@media (prefers-reduced-motion:reduce){.cs-d{animation-duration:.12s}}</style>";

@@ -1,5 +1,6 @@
 import type { CardImages, RepoCardData } from "@commitscape/data";
 import { logoArt, tileArt, type Tag } from "./art-marks";
+import type { Box } from "./bounds";
 import type { CardOptions } from "./options";
 import { paletteOf, type CardTheme, type Palette } from "./palette";
 import { gradients, type Gradients } from "./svg";
@@ -20,6 +21,8 @@ export type Draft = {
   art: string;
   defs: string;
   items: Item[];
+  /** The drawings of the Card and the box each keeps to: no word touches one unless it is set on it. */
+  drawings: Drawing[];
   /** What the Card says, for its text alternative. */
   alt: string;
   /** What the list of Cards calls it and says under that. */
@@ -29,18 +32,27 @@ export type Draft = {
   path: string;
 };
 
+export type Drawing = { box: Box; art: string };
+
 export type Sheet = {
   p: Palette;
   g: Gradients;
   narrow: boolean;
   art: string[];
   items: Item[];
+  drawn: Drawing[];
+  /** The left edge of the Card's one number, when it stands at the right: what is at its head stops short of it. */
+  reach: number;
+  head: Extract<Item, { type: "text" }>[];
   ctx: DrawContext;
 };
 
+/** How wide a text is, over-estimated, so that what must give way to it gives way in time. */
+const estimate = (value: string, size: number, wide: number) => Math.ceil(value.length * size * wide);
+
 export function sheet(ctx: DrawContext, narrow: boolean): Sheet {
   const p = paletteOf(ctx.theme, ctx.options.colour);
-  return { p, g: gradients(p), narrow, art: [], items: [], ctx };
+  return { p, g: gradients(p), narrow, art: [], items: [], drawn: [], reach: Infinity, head: [], ctx };
 }
 
 export function done(
@@ -49,7 +61,22 @@ export function done(
   words: { alt: string; title: string; line: string; path: string },
   radius = 10,
 ): Draft {
-  return { ...size, radius, art: s.art.join(""), defs: s.g.defs, items: s.items, ...words };
+  return {
+    ...size,
+    radius,
+    art: s.art.join(""),
+    defs: s.g.defs,
+    items: s.items,
+    drawings: s.drawn,
+    ...words,
+  };
+}
+
+/** Puts a drawing on the Card inside the box it keeps to. */
+export function draw(s: Sheet, box: Box, art: string) {
+  if (!art) return;
+  s.art.push(art);
+  s.drawn.push({ box, art });
 }
 
 const photoOf = (s: Sheet, login: string | null): string | null =>
@@ -90,13 +117,22 @@ export function who(
     else s.items.push(photo(s, about.person, edge, top, size));
   }
   const x = shown ? edge + size + (narrow ? 10 : 12) : edge;
-  s.items.push(
-    text(name, "heading16", "text-primary", x, narrow ? top + 5 : 22, {
-      width: narrow ? Math.min(room, 190 - x) : room,
-    }),
-  );
-  if (sub && !narrow)
-    s.items.push(text(sub, "small13", "text-secondary", x, 44, { width: room + 40 }));
+  const nameItem = text(name, "heading16", "text-primary", x, narrow ? top + 5 : 22, {
+    width: narrow ? Math.min(room, 190 - x) : room,
+  });
+  s.items.push(nameItem);
+  s.head.push(nameItem as Extract<Item, { type: "text" }>);
+  if (sub && !narrow) {
+    const subItem = text(sub, "small13", "text-secondary", x, 44, { width: room + 40 });
+    s.items.push(subItem);
+    s.head.push(subItem as Extract<Item, { type: "text" }>);
+  }
+  stopShort(s);
+}
+
+function stopShort(s: Sheet) {
+  for (const item of s.head)
+    item.width = Math.max(40, Math.min(item.width ?? Infinity, s.reach - 12 - item.x));
 }
 
 /** The one number of a Card with what it counts, at the right of its head or above its mark. */
@@ -106,20 +142,23 @@ export function figure(s: Sheet, value: string, unit: string, where: "right" | "
     const x = narrow ? 326 : 456;
     const y = narrow ? 14 : 20;
     s.items.push(
-      text(value, "figure28", "text-primary", x, y, { align: "right" }),
-      text(unit, "body14", "text-secondary", x, y + 32, { align: "right" }),
+      text(value, "figure28", "text-primary", x, y, { align: "right", width: x - 120 }),
+      text(unit, "body14", "text-secondary", x, y + 32, { align: "right", width: x - 120 }),
     );
+    s.reach = Math.min(s.reach, x - Math.max(estimate(value, 28, 0.5), estimate(unit, 14, 0.55)));
+    stopShort(s);
     return;
   }
   const x = narrow ? 18 : 24;
   const y = narrow ? 126 : 140;
+  const width = narrow ? 150 : 204;
   s.items.push(
-    text(value, "figure28", "text-primary", x, y),
-    text(unit, "body14", "text-secondary", x, y + 32),
+    text(value, "figure28", "text-primary", x, y, { width }),
+    text(unit, "body14", "text-secondary", x, y + 32, { width }),
   );
 }
 
-export function mark(s: Sheet, path: string, y = 206, room = 420) {
+export function mark(s: Sheet, path: string, y = 206, room = 409) {
   if (s.narrow) {
     s.art.push(logoArt(s.p, 18, 204, 16));
     s.items.push(text("commitscape", "body14", "text-secondary", 41, 202));
@@ -132,7 +171,7 @@ export function mark(s: Sheet, path: string, y = 206, room = 420) {
 export const tags = (s: Sheet, list: readonly Tag[]) =>
   s.items.push(
     ...list.map((t) =>
-      text(t.text, "label12m", t.on, t.x, Math.round(t.y - 8), { align: "center" }),
+      text(t.text, "label12m", t.on, t.x, Math.round(t.y - 8), { align: "center", over: true }),
     ),
   );
 

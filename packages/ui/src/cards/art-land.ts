@@ -56,6 +56,8 @@ export function islandsArt(
 
 const MOST_PER_FOLDER = 150;
 
+const MOST_LINES = 3_000_000;
+
 const toneOf = (share: number): Token =>
   share >= 0.6
     ? "data-amount-7"
@@ -118,9 +120,10 @@ export function projectsArt(
     projects: readonly { name: string; lines: number; changes: number; keepers: number }[];
   },
 ): string {
+  const scale = Math.min(1, MOST_LINES / Math.max(1, o.projects.reduce((n, q) => n + q.lines, 0)));
   const projects = o.projects.map((project) => ({
     name: project.name,
-    lines: project.lines,
+    lines: Math.max(1, project.lines * scale),
     changes: project.changes,
     owners: Array<string>(project.keepers).fill(""),
   }));

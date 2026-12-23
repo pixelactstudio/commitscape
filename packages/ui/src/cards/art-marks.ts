@@ -294,7 +294,7 @@ export function releaseArt(
       const { name, tone } = KINDS[k]!;
       const half = name.length * 2.75;
       let best = { room: 10, x: 0, y: 0 };
-      for (let at = o.width - half - 8; at >= o.width * 0.6; at -= 4) {
+      for (let at = o.width - half - 16; at >= o.width * 0.6; at -= 4) {
         const top = edge(hi, at - half);
         const room = edge(lo, at + half) - top;
         if (room > best.room) best = { room, x: at, y: o.y + top + room / 2 };
