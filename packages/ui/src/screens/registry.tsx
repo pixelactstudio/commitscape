@@ -28,7 +28,8 @@ import { Overview, OverviewSkeleton } from "./Overview";
 import { People, PeopleSkeleton } from "./People";
 import type { ScreenProps } from "./props";
 import { PullsScreen, PullsSkeleton } from "./Pulls";
-import { ReleasesScreen, ReleasesSkeleton } from "./Releases";
+import { ReleasesActions, ReleasesScreen, ReleasesSkeleton } from "./Releases";
+import { UNRELEASED } from "../releases/picker";
 import { RiskScreen, RiskSkeleton } from "./Risk";
 import { UniverseScreen, UniverseSkeleton } from "./Universe";
 import { VitalsScreen, VitalsSkeleton } from "./Vitals";
@@ -48,7 +49,13 @@ export const SCREEN_VIEWS: Record<Screen, ScreenView> = {
   activity: { icon: Pulse, Skeleton: ActivitySkeleton, View: Activity },
   commits: { icon: GitCommitHorizontal, Skeleton: CommitsLoading, View: Commits },
   risk: { icon: ShieldAlert, Skeleton: RiskSkeleton, View: RiskScreen },
-  releases: { icon: Tag, Skeleton: ReleasesSkeleton, View: ReleasesScreen },
+  releases: {
+    icon: Tag,
+    Skeleton: ReleasesSkeleton,
+    View: ReleasesScreen,
+    Actions: ReleasesActions,
+    subject: (route) => (route.tag === UNRELEASED ? "Unreleased work" : route.tag),
+  },
   digest: { icon: CalendarDays, Skeleton: DigestSkeleton, View: DigestScreen },
   deps: { icon: Package, Skeleton: DepsSkeleton, View: DepsScreen },
   vitals: { icon: HeartPulse, Skeleton: VitalsSkeleton, View: VitalsScreen },

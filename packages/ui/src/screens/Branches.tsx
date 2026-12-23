@@ -9,6 +9,7 @@ import { SearchField } from "../ds/SearchField";
 import { SkeletonRow } from "../ds/SkeletonRow";
 import { grouped } from "../format";
 import { gitKey, useGit, type GitSource } from "../git/source";
+import { useListKeys } from "../keys";
 import { useRepo } from "../story/context";
 import { BranchesView, type BranchFilter } from "../branches/BranchesView";
 import {
@@ -47,6 +48,7 @@ function ChangedLast({ branch }: { branch: SilentBranch }) {
 export function BranchesScreen({ route, go }: ScreenProps) {
   const git = useGit();
   const repo = useRepo();
+  useListKeys();
   const loaded = useQuery(asked(git));
   const people = useLazyData<People>("/api/people", { window: "all", top: TOP_MAX });
   const forks = useQuery({

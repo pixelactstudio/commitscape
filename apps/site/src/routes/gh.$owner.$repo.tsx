@@ -101,6 +101,8 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
     review: search.review,
     stale: search.stale,
     draft: search.draft,
+    family: search.family,
+    tag: search.tag,
   }),
   loader: async ({ params, context, deps }) => {
     const lookup = await context.queryClient.ensureQueryData(
@@ -187,7 +189,9 @@ type Deps = Partial<
     | "size"
     | "review"
     | "stale"
-    | "draft",
+    | "draft"
+    | "family"
+    | "tag",
     string | undefined
   > &
     Record<"pr" | "page" | "from" | "to" | "person" | "id", number | undefined>
@@ -217,6 +221,12 @@ async function warm(
     if (asked)
       void queryClient.prefetchQuery(
         dataQuery(siteSource(owner, repo, head.at, head.meta, head.ranges), asked[0], asked[1]),
+      );
+    if (route.screen === "releases" && route.tag === undefined)
+      await queryClient.prefetchQuery(
+        dataQuery(siteSource(owner, repo, head.at, head.meta, head.ranges), "/api/waiting", {
+          window: "1y",
+        }),
       );
   }
   if (!status) return;
