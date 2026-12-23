@@ -25,9 +25,9 @@ import { PageBarContext } from "./pageBar";
 import { useSiteParts } from "./ds/frame/site";
 import { WindowControl } from "./ds/frame/WindowControl";
 import { WindowButton } from "./ds/WindowButton";
+import { useWaitSign } from "./ds/waiting";
 import type { Meta } from "@commitscape/data";
 import { useFocusHeading } from "./focus";
-import { AnimatePresence, DURATION, EASE, motion } from "./motion";
 import { dataQuery, StaleContext, useLazySection, useSource } from "./data";
 import { needing } from "./screens/deps/model";
 import { day } from "./format";
@@ -68,6 +68,8 @@ const WINDOW_BUTTONS: Record<string, string> = {
 const WINDOW_DAYS: Record<string, number> = { "30d": 30, "90d": 90, "1y": 365 };
 
 const DAY = 86_400;
+
+const ARRIVING_SKELETON_AFTER = 400;
 
 export type BuildState = {
   state: "built" | "failed" | "running" | "queued" | "none";
@@ -114,6 +116,7 @@ export default function App({
   notice,
   git,
   reportHref,
+  arriving = null,
 }: {
   route: Route;
   go: Go;
@@ -123,6 +126,8 @@ export default function App({
   notice?: ReactNode;
   git?: GitSource;
   reportHref?: UseReportHref;
+  /** The screen the reader has asked for while the page still holds the one before it. */
+  arriving?: Screen | null;
 }) {
   const source = useSource();
   return (
@@ -139,6 +144,7 @@ export default function App({
               notice={notice}
               git={git ?? null}
               logins={logins}
+              arriving={arriving}
             />
           </ReportHrefContext>
         </GitContext>
@@ -156,6 +162,7 @@ function Shell({
   notice,
   git,
   logins,
+  arriving,
 }: {
   meta: Meta;
   route: Route;
@@ -165,6 +172,7 @@ function Shell({
   notice?: ReactNode;
   git: GitSource | null;
   logins: ReadonlyMap<number, string>;
+  arriving: Screen | null;
 }) {
   const source = useSource();
   const ranges = source.ranges === true;
@@ -211,6 +219,9 @@ function Shell({
     git && route.screen === "code" && !isFolderPath(codePath(route)) ? codePath(route) : null;
   useFocusHeading(commit ?? (file ? `code:${file}` : route.screen));
   const { Skeleton, View, ownBar, named } = SCREEN_VIEWS[route.screen];
+  const leaving = arriving !== null && arriving !== route.screen;
+  const comingSkeleton = useWaitSign(leaving, ARRIVING_SKELETON_AFTER, 0);
+  const Coming = SCREEN_VIEWS[arriving ?? route.screen].Skeleton;
   const drawn = View && (git || !GIT_SCREENS.includes(route.screen));
   const windowed = !UNWINDOWED.has(route.screen) && !file;
   const overview = useQuery(
@@ -292,6 +303,7 @@ function Shell({
               : slots
           }
           route={route}
+          current={arriving ?? route.screen}
           screens={screens}
           named={
             drawn
@@ -318,14 +330,20 @@ function Shell({
             {route.screen !== "universe" && <FocusBar route={route} go={go} />}
           </div>
           <StaleContext value={deferredParams !== params}>
-            <ScreenMotion screen={route.screen}>
-              <Suspense fallback={<Skeleton route={route} />}>
-                {drawn && <View {...props} windowControl={windowControl} />}
-              </Suspense>
-              {extras?.[route.screen] && (
-                <div className="flex w-full flex-col pb-8">{extras[route.screen]}</div>
+            <div>
+              {arriving !== null && leaving && comingSkeleton ? (
+                <Coming route={{ ...route, screen: arriving }} />
+              ) : (
+                <>
+                  <Suspense fallback={<Skeleton route={route} />}>
+                    {drawn && <View {...props} windowControl={windowControl} />}
+                  </Suspense>
+                  {extras?.[route.screen] && (
+                    <div className="flex w-full flex-col pb-8">{extras[route.screen]}</div>
+                  )}
+                </>
               )}
-            </ScreenMotion>
+            </div>
           </StaleContext>
         </Workspace>
       </RepoContext>
@@ -431,6 +449,7 @@ function readOf(
 export function Workspace({
   slots,
   route,
+  current,
   screens,
   windowControl,
   weeks,
@@ -442,6 +461,8 @@ export function Workspace({
 }: {
   slots: WorkspaceSlots;
   route: Pick<Route, "screen"> & Partial<Route>;
+  /** The screen shown as current in the sidebar, when it is not the one on show yet. */
+  current?: Screen;
   screens: readonly Screen[];
   windowControl?: ReactNode;
   weeks?: readonly number[] | null;
@@ -470,7 +491,7 @@ export function Workspace({
         label: TITLES[s],
         icon: SCREEN_ICONS[s],
         href: slots.link(screenRoute({ ...route } as Route, s)),
-        current: route.screen === s,
+        current: (current ?? route.screen) === s,
         count: slots.counts?.[s]?.n || null,
       })),
   })).filter((g) => g.items.length > 0);
@@ -525,20 +546,5 @@ export function Workspace({
         <PageBarContext value={slotsOfBar}>{children}</PageBarContext>
       </div>
     </Frame>
-  );
-}
-
-function ScreenMotion({ screen, children }: { screen: Screen; children: ReactNode }) {
-  return (
-    <AnimatePresence initial={false}>
-      <motion.div
-        key={screen}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: DURATION.fast, ease: EASE.out }}
-      >
-        {children}
-      </motion.div>
-    </AnimatePresence>
   );
 }

@@ -1,6 +1,12 @@
 import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, redirect, useNavigate, useRouteContext } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  redirect,
+  useNavigate,
+  useRouteContext,
+  useRouterState,
+} from "@tanstack/react-router";
 import {
   Button,
   Frame as FrameShell,
@@ -216,6 +222,7 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
     };
   },
   component: Repository,
+  pendingComponent: RepositoryPending,
 });
 
 type Deps = Partial<
@@ -640,6 +647,30 @@ function Renamed({ was, lookup }: { was: string; lookup: Lookup }) {
   );
 }
 
+function RepositoryPending() {
+  const { owner, repo } = Route.useParams();
+  const where = toRoute(Route.useSearch());
+  const { data: lookup } = useQuery({ ...lookupQuery(owner, repo), enabled: false });
+  const slots: WorkspaceSlots = lookup
+    ? slotsOf(lookup, null)
+    : {
+        label: `${owner}/${repo}`,
+        owner,
+        name: repo,
+        link: (r) => `/gh/${owner}/${repo}${queryOf(r)}`,
+      };
+  const Screen = SCREEN_SKELETONS[where.screen];
+  return (
+    <Workspace slots={slots} route={where} screens={screensOf(true)}>
+      <div aria-busy="true" aria-label="Loading">
+        <ScreenColumn wide={where.screen === "universe"}>
+          <Screen route={where} />
+        </ScreenColumn>
+      </div>
+    </Workspace>
+  );
+}
+
 function ReportSkeleton({
   owner,
   repo,
@@ -697,6 +728,12 @@ function Report({
   const where =
     git || !GIT_SCREENS.includes(asked.screen) ? asked : { ...asked, screen: "overview" as const };
   const navigate = useNavigate({ from: Route.fullPath });
+  const arriving = useRouterState({
+    select: (s) =>
+      s.location.pathname.toLowerCase() === `/gh/${owner}/${repo}`.toLowerCase()
+        ? toRoute(s.location.search).screen
+        : null,
+  });
   const { card, was } = Route.useLoaderData();
   const { data: head } = useSuspenseQuery(reportHeadQuery(owner, repo, at));
   const source = useMemo(
@@ -744,6 +781,7 @@ function Report({
       <div onPointerOver={warmCode} onFocus={warmCode} className="flex min-w-0 flex-1">
         <App
           route={where}
+          arriving={arriving}
           go={go}
           slots={slots}
           logins={logins}
