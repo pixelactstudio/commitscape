@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
-import { isOpenPage, returnTo, signInFor } from "#/lib/access";
-import { accessOf, gate, SIGN_IN_WORDS, type GateOptions } from "./gate";
+import { isLinkPage, isOpenPage, returnTo, signInFor } from "#/lib/access";
+import { accessOf, gate, SIGN_IN_WORDS, unkept, type GateOptions } from "./gate";
 
 const FN = "/_serverFn/";
 const OPEN_FN = `${FN}open-viewer`;
@@ -33,6 +33,14 @@ const OPEN = [
   ["PUT", "/api/shares/AbCdEfGhIjKlMnOpQrStUv"],
   ["DELETE", "/api/shares/AbCdEfGhIjKlMnOpQrStUv"],
   ["GET", "/api/work/s/abc/proof.md"],
+  ["GET", "/api/copies/AbCdEfGhIjKlMnOpQrStUv/0/answer?path=%2Fapi%2Foverview&window=all"],
+  ["GET", "/api/copies/AbCdEfGhIjKlMnOpQrStUv/3/commits?q=x"],
+  ["HEAD", "/api/copies/AbCdEfGhIjKlMnOpQrStUv/0/atlas"],
+  ["GET", "/gh/acme/ownership/copy/AbCdEfGhIjKlMnOpQrStUv?screen=people"],
+  ["GET", "/u/alice/copy/AbCdEfGhIjKlMnOpQrStUv"],
+  ["GET", "/vs/alice/bob/copy/AbCdEfGhIjKlMnOpQrStUv"],
+  ["GET", "/org/acme/copy/AbCdEfGhIjKlMnOpQrStUv"],
+  ["GET", "/compare/copy/AbCdEfGhIjKlMnOpQrStUv/"],
   ["GET", "/api/auth/get-session"],
   ["GET", "/api/auth/callback/github?code=x&state=y"],
   ["POST", "/api/auth/sign-in/social"],
@@ -68,6 +76,13 @@ const PAGES = [
   "/design",
   "/leaderboards",
   "/races",
+  "/org/acme",
+  "/compare?repos=acme%2Fownership,acme%2Ffuel",
+  "/gh/acme/ownership/copy",
+  "/gh/acme/ownership/copy/short",
+  "/gh/acme/ownership/copy/AbCdEfGhIjKlMnOpQrStUv/more",
+  "/gh/acme/ownership/copy/AbCdEfGhIjKlMnOpQrStUv0",
+  "/u/alice/copy/AbCdEfGhIjKlMnOpQrSt%2F",
 ];
 
 const API = [
@@ -78,6 +93,14 @@ const API = [
   "/api/work/u/alice/proof.md",
   "/api/nope",
   "/api/cards",
+  "/api/copies",
+  "/api/copies/AbCdEfGhIjKlMnOpQrStUv",
+  "/api/copies/short/0/answer",
+  "/api/copies/AbCdEfGhIjKlMnOpQrStUv/00/answer",
+  "/api/copies/AbCdEfGhIjKlMnOpQrStUv/0/blob",
+  "/api/copies/AbCdEfGhIjKlMnOpQrStUv/0/answer/more",
+  "/api/copies/AbCdEfGhIjKlMnOpQrStUv/0/..%2F..%2Freports",
+  "/api/copies/AbCdEfGhIjKlMnOpQrStUv/../../reports/acme/ownership/answer",
 ];
 
 describe("the gate", () => {
@@ -150,6 +173,36 @@ describe("the gate", () => {
     expect(
       await accessOf(at(API[0] ?? ""), "GET", options(false, { tokenHolder: async () => false }).o),
     ).toEqual({ kind: "refuse", as: "json" });
+  });
+
+  test("a Copy is only read through its address: nothing is made or deleted there without an account", async () => {
+    const path = "/api/copies/AbCdEfGhIjKlMnOpQrStUv/0/answer";
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"])
+      expect(await accessOf(at(path), method, options(false).o), method).toEqual({
+        kind: "refuse",
+        as: "json",
+      });
+  });
+
+  test("what a link opens is kept by nothing and listed by no search engine, and no server function's answer is kept", () => {
+    const sent = (path: string) =>
+      unkept(
+        new Request(`https://commitscape.example${path}`),
+        new Response("x", { status: 203, headers: { "cache-control": "public, max-age=60" } }),
+        FN,
+      );
+    for (const path of [
+      "/gh/acme/ownership/copy/AbCdEfGhIjKlMnOpQrStUv",
+      "/u/alice/work/abc123",
+      "/s/AbCdEfGhIjKlMnOpQrStUv",
+    ]) {
+      expect(sent(path).status, path).toBe(203);
+      expect(sent(path).headers.get("cache-control"), path).toBe("private, no-store");
+      expect(sent(path).headers.get("x-robots-tag"), path).toBe("noindex");
+    }
+    expect(sent(OPEN_FN).headers.get("cache-control")).toBe("private, no-store");
+    for (const path of ["/api/cards/u/alice/totals.svg", "/gh/acme/ownership"])
+      expect(sent(path).headers.get("cache-control"), path).toBe("public, max-age=60");
   });
 
   test("someone signed in goes anywhere", async () => {
@@ -238,6 +291,15 @@ describe("where signing in comes back to", () => {
       "/\\x.example",
       "/sign-in?next=/u/a",
       "/api/health",
+      "/\t/evil.example",
+      "/\n/evil.example",
+      "/\r\n/evil.example",
+      "/..//evil.example",
+      "/u/..//evil.example",
+      "/./sign-in",
+      "/u/../api/health",
+      "/u/a\\b",
+      "javascript:alert(1)",
     ])
       expect(returnTo(bad), String(bad)).toBe("/dashboard");
     expect(signInFor("/dashboard")).toBe("/sign-in");
@@ -247,6 +309,10 @@ describe("where signing in comes back to", () => {
   test("the pages open to anyone", () => {
     for (const path of ["/sign-in", "/privacy", "/s/abc", "/u/alice/work/abc"])
       expect(isOpenPage(path), path).toBe(true);
+    for (const path of ["/s/abc", "/u/alice/work/abc", "/compare/copy/AbCdEfGhIjKlMnOpQrStUv"])
+      expect(isLinkPage(path), path).toBe(true);
+    for (const path of ["/privacy", "/sign-in", "/gh/a/b", "/compare/copy/abc"])
+      expect(isLinkPage(path), path).toBe(false);
     for (const path of [
       "/",
       "/u/alice",

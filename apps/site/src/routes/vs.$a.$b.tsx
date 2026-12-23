@@ -17,6 +17,7 @@ import { Button, MoreLink, Section as Sheet, SectionState } from "@commitscape/u
 import { Section } from "#/components/Boundary";
 import { PersonPicker, PersonSearch } from "#/components/PersonPicker";
 import { ShareButton } from "#/components/ShareDialog";
+import { ShareCopy } from "#/components/ShareCopy";
 import { YouSpace } from "#/components/YouSpace";
 import { YouWindow } from "#/components/YouWindow";
 import { useYouSpan, youSearch, type YouSpan } from "#/lib/you-span";
@@ -150,6 +151,10 @@ function VersusPage() {
           >
             <Share a={left.identity.login} b={right.identity.login} />
           </Section>
+          <ShareCopy
+            compact
+            ask={{ kind: "versus", a: left.identity.login, b: right.identity.login }}
+          />
         </>
       }
     >
