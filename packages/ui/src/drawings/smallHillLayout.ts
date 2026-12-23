@@ -1,4 +1,4 @@
-import { crest, f1, hill, land, lift, peak, samples, type Point } from "./math";
+import { crest, f1, hill, land, lift, peak, rests, samples, type Point } from "./math";
 
 export type Per = "day" | "week" | "month";
 
@@ -62,6 +62,7 @@ export function layoutSmallHill(
     top: base - o.max * scale,
     area: land(all.points, base),
     line: crest(all.values, all.points),
+    quiet: rests(all.values, all.points, base),
     mineArea: me ? land(me.points, base) : "",
     mineLine: me ? crest(me.values, me.points, 0.1) : "",
     marks,

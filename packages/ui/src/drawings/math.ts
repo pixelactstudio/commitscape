@@ -82,6 +82,30 @@ export function crest(values: readonly number[], points: readonly Point[], min =
   return d;
 }
 
+/** The dotted line between two hills: along the base from where one stops to where the next starts, nothing before the first or after the last. */
+export function rests(
+  values: readonly number[],
+  points: readonly Point[],
+  base: number,
+  min = 0.02,
+): string {
+  let d = "";
+  let stop = -1;
+  let from = -1;
+  for (let i = 0; i <= values.length; i++) {
+    const on = i < values.length && values[i]! > min;
+    if (on && from < 0) {
+      from = i;
+      if (stop >= 0) d += `M${f1(points[stop]![0])} ${f1(base)}H${f1(points[from]![0])}`;
+    }
+    if (!on && from >= 0) {
+      stop = i - 1;
+      from = -1;
+    }
+  }
+  return d;
+}
+
 export const smooth = (values: readonly number[], k = 1): number[] =>
   values.map((_, i) => {
     let total = 0;

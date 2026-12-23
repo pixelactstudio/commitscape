@@ -66,6 +66,16 @@ export const SmallHill = memo(function SmallHill({
           strokeWidth={1.5}
         />
       </g>
+      {layout.quiet ? (
+        <path
+          d={layout.quiet}
+          fill="none"
+          stroke={paint("line-strong")}
+          strokeWidth={1.5}
+          strokeLinecap="round"
+          strokeDasharray="0.1 4"
+        />
+      ) : null}
       <path d={layout.marks} stroke={paint("data-amount-4")} />
       <path d={layout.myMarks} stroke={paint("data-you")} />
     </Surface>
