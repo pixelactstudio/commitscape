@@ -121,20 +121,36 @@ function Horizon({
           aria-hidden
         >
           <defs>
+            {[
+              { name: "rest", stops: ["rest", "rest-soft"] },
+              { name: "hill", stops: ["hill-crest", "hill-high", "hill-mid", "hill-low", "hill-foot"] },
+            ].map((shade) => (
+              <linearGradient key={shade.name} id={`${id}${shade.name}`} x1="0" x2="0" y1="0" y2="1">
+                {shade.stops.map((stop, i) => (
+                  <stop
+                    key={stop}
+                    offset={i / (shade.stops.length - 1)}
+                    style={{ stopColor: `var(--data-${stop})` }}
+                  />
+                ))}
+              </linearGradient>
+            ))}
             <clipPath id={id}>
               <rect x={x(start)} y="0" width={Math.max(1, x(end) - x(start))} height={TALL} />
             </clipPath>
           </defs>
           <path
             d={area}
-            className="fill-data-rest-soft stroke-data-rest"
+            fill={`url(#${id}rest)`}
+            className="stroke-data-rest"
             vectorEffect="non-scaling-stroke"
           />
           <g clipPath={`url(#${id})`}>
             <rect width={WIDE} height={TALL} className="fill-surface-selected" />
             <path
               d={area}
-              className="fill-data-amount-4 stroke-data-amount-6"
+              fill={`url(#${id}hill)`}
+              className="stroke-data-amount-6"
               vectorEffect="non-scaling-stroke"
             />
           </g>

@@ -22,9 +22,10 @@ export function WindowButton({
   const body = (
     <>
       <Calendar size={16} className="shrink-0 text-tertiary" aria-hidden />
+      <span className="sr-only">Window: </span>
       <span className={cx("type-body-14-medium", fixed ? "text-secondary" : "text-primary")}>
         {label}
-      </span>
+      </span>{" "}
       {since && <span className="type-small-13 text-tertiary max-lg:hidden">{since}</span>}
     </>
   );
@@ -38,7 +39,6 @@ export function WindowButton({
     <button
       type="button"
       ref={ref}
-      aria-label={`Window: ${label}${since ? `, ${since}` : ""}`}
       {...rest}
       className={cx(
         box,

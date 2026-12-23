@@ -45,7 +45,7 @@ export function Frame({ nav, children }: { nav: FrameNav; children: ReactNode })
 /** A page that is still coming: the frame's final shape, so nothing moves when it arrives. */
 export function PageLoading({ className }: { className?: string }) {
   return (
-    <div aria-busy="true" aria-label="Loading" className={cx("flex flex-col", className)}>
+    <div role="status" aria-busy="true" aria-label="Loading" className={cx("flex flex-col", className)}>
       <SkeletonRow shape="chart" />
       {[0, 1, 2, 3].map((i) => (
         <SkeletonRow key={i} shape="two" />
