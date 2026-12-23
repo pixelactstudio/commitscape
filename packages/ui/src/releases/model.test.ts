@@ -160,7 +160,11 @@ test("releases of one day are listed from the highest version down", () => {
 });
 
 test("buildUp fills every day from the base to the tag", () => {
-  const rows = buildUp([{ day: 12 * DAY, kinds: [{ kind: "fixes", commits: 2 }] }], 10 * DAY, 13 * DAY);
+  const rows = buildUp(
+    [{ day: 12 * DAY, kinds: [{ kind: "fixes", commits: 2 }] }],
+    10 * DAY,
+    13 * DAY,
+  );
   expect(rows[1]).toEqual([0, 2, 0]);
 });
 
