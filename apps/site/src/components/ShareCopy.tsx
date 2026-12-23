@@ -122,9 +122,7 @@ function picturesOf(ask: CopyAsk): Pictures {
     return {
       preview: { src: `${base}/versus.png`, alt: `${about}: Card` },
       image: `${base}/versus.png`,
-      readme: cardsOf(base, `/vs/${ask.a}/${ask.b}`, about, [
-        { id: "versus", label: "Versus" },
-      ]),
+      readme: cardsOf(base, `/vs/${ask.a}/${ask.b}`, about, [{ id: "versus", label: "Versus" }]),
       pdf: null,
     };
   }

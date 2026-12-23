@@ -133,24 +133,24 @@ export default function App({
   return (
     <LoginsContext value={logins}>
       <ViewerContext value={slots.viewer ?? null}>
-          <CountingContext value={counting}>
-            <TipLayer>
-              <GitContext value={git ?? null}>
-                <ReportHrefContext value={reportHref ?? null}>
-                  <Shell
-                    meta={source.meta}
-                    route={route}
-                    go={go}
-                    slots={slots}
-                    extras={extras}
-                    notice={notice}
-                    git={git ?? null}
-                    logins={logins}
-                  />
-                </ReportHrefContext>
-              </GitContext>
-            </TipLayer>
-          </CountingContext>
+        <CountingContext value={counting}>
+          <TipLayer>
+            <GitContext value={git ?? null}>
+              <ReportHrefContext value={reportHref ?? null}>
+                <Shell
+                  meta={source.meta}
+                  route={route}
+                  go={go}
+                  slots={slots}
+                  extras={extras}
+                  notice={notice}
+                  git={git ?? null}
+                  logins={logins}
+                />
+              </ReportHrefContext>
+            </GitContext>
+          </TipLayer>
+        </CountingContext>
       </ViewerContext>
     </LoginsContext>
   );
@@ -290,31 +290,31 @@ function Shell({
   ) : undefined;
   return (
     <LinkContext value={links}>
-        <RepoContext value={repo}>
-          <Workspace
-            slots={slots}
-            route={route}
-            screens={screens}
-            named={
-              drawn
-                ? named?.({
-                    ...props,
-                    share: slots.share,
-                    hrefOf: (target) => slots.link(routeTo(route, target)),
-                  })
-                : undefined
-            }
-            windowControl={
-              route.screen === "overview" && windowControl && !young ? (
-                <span className="contents max-sm:hidden">{windowControl}</span>
-              ) : (
-                windowControl
-              )
-            }
-            weeks={history ? weeksOf(history, meta.anchor) : undefined}
-            {...(bar
-              ? { bar }
-              : file
+      <RepoContext value={repo}>
+        <Workspace
+          slots={slots}
+          route={route}
+          screens={screens}
+          named={
+            drawn
+              ? named?.({
+                  ...props,
+                  share: slots.share,
+                  hrefOf: (target) => slots.link(routeTo(route, target)),
+                })
+              : undefined
+          }
+          windowControl={
+            route.screen === "overview" && windowControl && !young ? (
+              <span className="contents max-sm:hidden">{windowControl}</span>
+            ) : (
+              windowControl
+            )
+          }
+          weeks={history ? weeksOf(history, meta.anchor) : undefined}
+          {...(bar
+            ? { bar }
+            : file
               ? { bar: <FileBar path={file} route={route} go={go} />, page: nameOf(file) }
               : Bar && drawn
                 ? {
@@ -331,30 +331,28 @@ function Shell({
                       : {}),
                   }
                 : {})}
+        >
+          {route.screen === "overview" && slots.hero}
+          {notice}
+          <div
+            className={
+              wide ? "px-4 pt-3 empty:hidden sm:px-sheet-pad" : "px-4 empty:hidden sm:px-sheet-pad"
+            }
           >
-            {route.screen === "overview" && slots.hero}
-            {notice}
-            <div
-              className={
-                wide
-                  ? "px-4 pt-3 empty:hidden sm:px-sheet-pad"
-                  : "px-4 empty:hidden sm:px-sheet-pad"
-              }
-            >
-              <FocusBar route={route} go={go} />
-            </div>
-            <StaleContext value={deferredParams !== params}>
-              <ScreenMotion screen={route.screen}>
-                <Suspense fallback={<Skeleton route={route} />}>
-                  {drawn && <View {...props} windowControl={windowControl} />}
-                </Suspense>
-                {extras?.[route.screen] && (
-                  <div className="flex w-full flex-col pb-8">{extras[route.screen]}</div>
-                )}
-              </ScreenMotion>
-            </StaleContext>
-          </Workspace>
-        </RepoContext>
+            <FocusBar route={route} go={go} />
+          </div>
+          <StaleContext value={deferredParams !== params}>
+            <ScreenMotion screen={route.screen}>
+              <Suspense fallback={<Skeleton route={route} />}>
+                {drawn && <View {...props} windowControl={windowControl} />}
+              </Suspense>
+              {extras?.[route.screen] && (
+                <div className="flex w-full flex-col pb-8">{extras[route.screen]}</div>
+              )}
+            </ScreenMotion>
+          </StaleContext>
+        </Workspace>
+      </RepoContext>
     </LinkContext>
   );
 }
