@@ -5,6 +5,7 @@ export * from "./Coast";
 export * from "./dialogShell";
 export * from "./FirstRead";
 export * from "./HandsOver";
+export * from "./LinkClosed";
 export * from "./SharePanel";
 export * from "./SignIn";
 export * from "./SignInPrompt";

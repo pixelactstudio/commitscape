@@ -159,7 +159,7 @@ test("a shared Report opens for someone signed out until its repository turns pr
   expect(opened?.headers()["cache-control"]).toBe("private, no-store");
   expect(opened?.headers()["x-robots-tag"]).toBe("noindex");
   await expect(page).toHaveURL(link);
-  await expect(page.getByText(/^Made .* UTC$/).first()).toBeVisible();
+  await expect(page.getByText(/^Made (today, |\d)/).first()).toBeVisible();
 
   const people = `/api/copies/${id}/0/answer?path=/api/people&window=all`;
   const kept = await request.get(people);
