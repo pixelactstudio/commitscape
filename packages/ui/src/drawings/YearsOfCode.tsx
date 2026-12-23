@@ -200,7 +200,7 @@ export function AgeRows({
   const at = years.indexOf(seam);
   const most = Math.max(1, ...folders.map((f) => sum(f.lines)));
   return (
-    <ul className="flex flex-col gap-3">
+    <ul className="flex flex-col gap-3.5">
       {folders.map((f) => {
         const total = sum(f.lines);
         const older = sum(f.lines.slice(at + 1));

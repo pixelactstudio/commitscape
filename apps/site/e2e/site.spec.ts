@@ -80,9 +80,9 @@ test("the Overview's numbers are tabs the arrows move through, kept in the addre
   await tabs.getByRole("tab", { name: /^Commits/ }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(page).toHaveURL(/tab=people/);
-  await expect(tabs.getByRole("tab", { name: /^Authors and co-authors/ })).toBeFocused();
+  await expect(tabs.getByRole("tab", { name: /^People/ })).toBeFocused();
   await page.reload();
-  await expect(tabs.getByRole("tab", { name: /^Authors and co-authors/ })).toHaveAttribute(
+  await expect(tabs.getByRole("tab", { name: /^People/ })).toHaveAttribute(
     "aria-selected",
     "true",
   );
