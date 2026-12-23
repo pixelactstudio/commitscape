@@ -339,14 +339,12 @@ export function driftLayout(
       }
       const up = many ? Math.min(rise(b), 4) : rise(b);
       piece.up = up;
-      if (up) {
-        const g = (r + (many ? 2 : 5)) / r;
-        piece.shadow = softened(
-          outline.map(([a, c]) => [x + (a - x) * g, y + (c - y) * g] as const),
-          corner * g,
-        );
-        piece.side = softened(outline, corner);
-      }
+      const g = (r + (many ? 2 : 5)) / r;
+      piece.shadow = softened(
+        outline.map(([a, c]) => [x + (a - x) * g, y + (c - y) * g] as const),
+        corner * g,
+      );
+      piece.side = softened(outline, corner);
       piece.top = softened(
         outline.map(([a, c]) => [a, c - up] as const),
         corner,
