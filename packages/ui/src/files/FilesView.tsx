@@ -304,7 +304,10 @@ function FindRow({
         {row.commits === null ? "–" : num(row.commits)}
       </span>
       <Hill counts={row.counts} yours={null} max={p.max} per={p.per} name={name} />
-      <span role="gridcell" className="w-32 type-small-13 whitespace-nowrap text-secondary @max-5xl:hidden">
+      <span
+        role="gridcell"
+        className="w-32 type-small-13 whitespace-nowrap text-secondary @max-5xl:hidden"
+      >
         {lastWords(row.last, p.now)}
       </span>
       <Who main={main} isYou={p.isYou} href={p.personHref} />

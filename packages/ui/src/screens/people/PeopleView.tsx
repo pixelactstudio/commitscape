@@ -93,7 +93,12 @@ export function Standing({
           ))}
         </div>
       )}
-      <ul className={cx("flex flex-wrap", marks ? "gap-3.5" : "w-105 max-w-full justify-between gap-3")}>
+      <ul
+        className={cx(
+          "flex flex-wrap",
+          marks ? "gap-3.5" : "w-105 max-w-full justify-between gap-3",
+        )}
+      >
         {STATES.filter(([state]) => crowd[state] > 0 || !marks).map(([state, word]) => (
           <li key={state} className="flex flex-col gap-1.5">
             <span className="flex items-baseline gap-2">
