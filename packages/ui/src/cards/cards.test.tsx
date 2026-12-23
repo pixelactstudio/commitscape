@@ -74,7 +74,7 @@ describe("every Card", () => {
       surviving: { lines, added, years: [[2026, lines]] as [number, number][] },
     });
     const within = await renderCard("still", survives(40_000, 80_000), context("light"));
-    expect(within.alt).toContain("50% of your lines");
+    expect(within.alt).toContain("50% of their lines");
     const beyond = await renderCard("still", survives(214_219, 38_000), context("light"));
     expect(beyond.alt).toContain("lines still run");
     expect(beyond.alt).not.toContain("%");

@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vite-plus/test";
 import { SLOTS } from "../git/highlight";
-import sheet from "../index.css?raw";
 import tokens from "../design/tokens.css?raw";
+
+const sheet = readFileSync(new URL("../index.css", import.meta.url), "utf8");
 
 const pair = (name: string): [string, string] => {
   const m = new RegExp(`--${name}:\\s*light-dark\\((#[0-9a-f]{6}),\\s*(#[0-9a-f]{6})\\)`).exec(
