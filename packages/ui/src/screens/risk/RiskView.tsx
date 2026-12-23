@@ -384,7 +384,7 @@ function HotspotPanes(props: RiskViewProps) {
                   >
                     {r.name}
                   </Stretch>
-                  <span className="truncate type-small-13 text-tertiary">{whose(r, mine(r))}</span>
+                  <Whose row={r} mine={mine(r)} className="type-small-13 text-tertiary" />
                 </span>
                 <span className="w-8 shrink-0 text-right type-body-14 whitespace-nowrap text-primary">
                   {grouped(r.commits)}
@@ -435,7 +435,7 @@ function HotspotPanes(props: RiskViewProps) {
                   >
                     {r.name}
                   </Stretch>
-                  <span className="truncate type-body-14 text-secondary">{whose(r, mine(r))}</span>
+                  <Whose row={r} mine={mine(r)} className="type-body-14 text-secondary" />
                 </span>
                 <span className="flex shrink-0 flex-col items-end">
                   <span className="type-body-14 text-primary max-sm:type-body-16">
@@ -472,10 +472,15 @@ function HotspotPanes(props: RiskViewProps) {
   );
 }
 
-const whose = (r: HotRow, mine: boolean) =>
-  [r.folder, mine ? "yours" : r.owner ? firstName(r.owner.name) : "nobody"]
-    .filter(Boolean)
-    .join(", ");
+function Whose({ row, mine, className }: { row: HotRow; mine: boolean; className: string }) {
+  const who = mine ? "yours" : row.owner ? firstName(row.owner.name) : "nobody";
+  return (
+    <span className={cx("flex min-w-0", className)}>
+      {row.folder && <span className="truncate">{row.folder}</span>}
+      <span className="shrink-0 whitespace-pre">{row.folder ? `, ${who}` : who}</span>
+    </span>
+  );
+}
 
 function Dot({ tone, words }: { tone: string; words: string }) {
   return (

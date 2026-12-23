@@ -15,8 +15,10 @@ export function takes(falls: Falls, chosen: Fall | null): boolean {
   return chosen !== null && chosen.nobody_after > falls.nobody / Math.max(1, falls.lines) + 0.0005;
 }
 
+const ALL = "all the code";
+
 const NEAR: readonly [share: number, words: string, within: number][] = [
-  [1, "all the code", 0.005],
+  [1, ALL, 0.005],
   [3 / 4, "three quarters of the code", 0.015],
   [2 / 3, "two thirds of the code", 0.015],
   [1 / 2, "half the code", 0.025],
@@ -45,12 +47,18 @@ export function headline(falls: Falls, chosen: Fall | null, you: boolean): strin
   if (falls.lines === 0) return "No code files yet";
   if (!chosen) {
     if (falls.nobody === 0) return "Every line of code has an Active owner";
-    return `${capital(shareWords(falls.nobody / falls.lines))} has no Active owner`;
+    const nobody = shareWords(falls.nobody / falls.lines);
+    return nobody === ALL
+      ? "None of the code has an Active owner"
+      : `${capital(nobody)} has no Active owner`;
   }
   const name = you ? "you" : firstName(chosen.person.name);
   if (!takes(falls, chosen))
     return `Without ${name}, nothing more would be left without an Active owner`;
-  return `Without ${name}, ${shareWords(chosen.nobody_after)} would have no Active owner`;
+  const then = shareWords(chosen.nobody_after);
+  return then === ALL
+    ? `Without ${name}, none of the code would have an Active owner`
+    : `Without ${name}, ${then} would have no Active owner`;
 }
 
 export function change(falls: Falls, chosen: Fall | null): string | null {

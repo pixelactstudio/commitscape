@@ -200,7 +200,8 @@ export function signsTitle(signs: Signs, reviews: (number | null)[] | null): str
       : `Carried by ${people}, as a year ago`;
   const carried = `carried by ${people}, not ${inWords(busWas)}`;
   if (!head) return capital(carried);
-  return `${head}, ${bus < busWas ? "but" : "and"} ${carried}`;
+  const better = moved.every((m) => m === "faster" || m === "busier");
+  return `${head}, ${better === bus < busWas ? "but" : "and"} ${carried}`;
 }
 
 export function span(signs: Signs): string {

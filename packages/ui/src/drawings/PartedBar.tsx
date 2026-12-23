@@ -13,7 +13,7 @@ export function PartedBar({ parts, label }: { parts: readonly Slice[]; label: st
   return (
     <ul aria-label={label} className="m-0 flex list-none items-start gap-0.75 p-0">
       {shown.map((p) => (
-        <li key={p.words} className="flex min-w-24 flex-col" style={{ flex: `${p.value} 1 0` }}>
+        <li key={p.words} className="flex min-w-28 flex-col" style={{ flex: `${p.value} 1 0` }}>
           <span aria-hidden className="flex h-5 items-end">
             <span
               className={p.flat ? "h-1.5 w-full rounded-[1px]" : "h-5 w-full rounded-[2px]"}
