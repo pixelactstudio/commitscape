@@ -1,4 +1,4 @@
-import { Suspense, useDeferredValue, useMemo, useState, type ReactNode } from "react";
+import { Suspense, useDeferredValue, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Activity,
   ActivityHeart,
@@ -25,7 +25,7 @@ import { PageBarContext } from "./pageBar";
 import { useSiteParts } from "./ds/frame/site";
 import { WindowControl } from "./ds/frame/WindowControl";
 import { WindowButton } from "./ds/WindowButton";
-import { useWaitSign } from "./ds/waiting";
+import { Refreshing, useWaitSign } from "./ds/waiting";
 import type { Meta } from "@commitscape/data";
 import { useFocusHeading } from "./focus";
 import { dataQuery, StaleContext, useLazySection, useSource } from "./data";
@@ -181,10 +181,14 @@ function Shell({
     [from, to, span, meta],
   );
   const deferredParams = useDeferredValue(params);
+  const last = useRef(route);
+  if (JSON.stringify(last.current) !== JSON.stringify(route)) last.current = route;
+  const asked = last.current;
+  const shown = useDeferredValue(asked);
   const ranged = route.from !== undefined || route.to !== undefined;
   const props = {
     meta,
-    route,
+    route: shown,
     go,
     params: deferredParams,
     viewer: slots.viewer ?? null,
@@ -216,11 +220,12 @@ function Shell({
   const file =
     git && route.screen === "code" && !isFolderPath(codePath(route)) ? codePath(route) : null;
   useFocusHeading(commit ?? (file ? `code:${file}` : route.screen));
-  const { Skeleton, View, ownBar, named } = SCREEN_VIEWS[route.screen];
-  const leaving = arriving !== null && arriving !== route.screen;
+  const { Skeleton, View, ownBar, named } = SCREEN_VIEWS[shown.screen];
+  const target = arriving ?? route.screen;
+  const leaving = target !== shown.screen;
   const comingSkeleton = useWaitSign(leaving, ARRIVING_SKELETON_AFTER, 0);
-  const Coming = SCREEN_VIEWS[arriving ?? route.screen].Skeleton;
-  const drawn = View && (git || !GIT_SCREENS.includes(route.screen));
+  const Coming = SCREEN_VIEWS[target].Skeleton;
+  const drawn = View && (git || !GIT_SCREENS.includes(shown.screen));
   const windowed = !UNWINDOWED.has(route.screen) && !file;
   const overview = useQuery(
     dataQuery<Overview>(source, "/api/overview", { window: "all", top: OVERVIEW_TOP }),
@@ -228,7 +233,7 @@ function Shell({
   const history = historyOf(overview.data?.data ?? undefined);
   const dependencies = useLazySection<Dependencies>("/api/deps", {}).data;
   const needed = dependencies ? needing(dependencies.packages) : 0;
-  const wide = route.screen === "universe" || route.screen === "code";
+  const wide = shown.screen === "universe" || shown.screen === "code";
   const young = history !== null && Math.floor(meta.anchor / DAY) - history.firstDay < 14;
   const windowControl = !windowed ? undefined : young && route.screen === "overview" ? (
     <WindowButton label="All of it" since={`since ${day(history.firstDay)}`} fixed />
@@ -300,15 +305,15 @@ function Shell({
                 }
               : slots
           }
-          route={route}
-          current={arriving ?? route.screen}
+          route={shown}
+          current={target}
           screens={screens}
           named={
             drawn
               ? named?.({
                   ...props,
                   share: slots.share,
-                  hrefOf: (target) => slots.link(routeTo(route, target)),
+                  hrefOf: (to) => slots.link(routeTo(shown, to)),
                 })
               : undefined
           }
@@ -322,26 +327,29 @@ function Shell({
           weeks={history ? weeksOf(history, meta.anchor) : undefined}
           {...own}
         >
-          {route.screen === "overview" && slots.hero}
+          {shown.screen === "overview" && slots.hero}
           {notice}
           <div className={wide ? "px-4 pt-3 empty:hidden sm:px-9" : "px-4 empty:hidden sm:px-9"}>
-            {route.screen !== "universe" && <FocusBar route={route} go={go} />}
+            {shown.screen !== "universe" && <FocusBar route={shown} go={go} />}
           </div>
-          <StaleContext value={deferredParams !== params}>
-            <div className={route.screen === "universe" ? "flex flex-1 flex-col" : undefined}>
-              {arriving !== null && leaving && comingSkeleton ? (
-                <Coming route={{ ...route, screen: arriving }} />
+          <StaleContext value={deferredParams !== params || shown !== asked}>
+            <Refreshing
+              busy={(deferredParams !== params || shown !== asked) && !leaving}
+              className={shown.screen === "universe" ? "flex flex-1 flex-col" : undefined}
+            >
+              {leaving && comingSkeleton ? (
+                <Coming route={{ ...shown, screen: target }} />
               ) : (
                 <>
-                  <Suspense fallback={<Skeleton route={route} />}>
+                  <Suspense fallback={<Skeleton route={shown} />}>
                     {drawn && <View {...props} windowControl={windowControl} />}
                   </Suspense>
-                  {extras?.[route.screen] && (
-                    <div className="flex w-full flex-col pb-8">{extras[route.screen]}</div>
+                  {extras?.[shown.screen] && (
+                    <div className="flex w-full flex-col pb-8">{extras[shown.screen]}</div>
                   )}
                 </>
               )}
-            </div>
+            </Refreshing>
           </StaleContext>
         </Workspace>
       </RepoContext>
