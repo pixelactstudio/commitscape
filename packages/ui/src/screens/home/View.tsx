@@ -58,7 +58,8 @@ const ICON: Record<NeedItem["kind"], Icon> = {
   hotspot: UserX01,
 };
 
-const FEED_SHOWN = 8;
+const FEED_SHOWN = 10;
+const FOOT = 36;
 
 export type HomeViewProps = {
   login: string | null;
@@ -271,6 +272,26 @@ function Since({
   now: number | null;
 }) {
   const shown = lately?.events.slice(0, FEED_SHOWN) ?? [];
+  const room = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(FEED_SHOWN);
+  useLayoutEffect(() => {
+    const box = room.current;
+    if (!box) return;
+    const measure = () => {
+      if (!window.matchMedia("(min-width: 1280px)").matches) return setFit(FEED_SHOWN);
+      const end = box.getBoundingClientRect().bottom - FOOT;
+      let n = 0;
+      for (const row of box.querySelectorAll<HTMLElement>("[data-feed]")) {
+        if (row.getBoundingClientRect().bottom > end) break;
+        n++;
+      }
+      setFit(Math.max(1, n));
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, [shown.length, now]);
   const groups: { label: string; events: typeof shown }[] = [];
   if (now !== null)
     for (const event of shown) {
@@ -279,12 +300,18 @@ function Since({
       if (last?.label === label) last.events.push(event);
       else groups.push({ label, events: [event] });
     }
-  const more = lately ? lately.more + lately.events.length - shown.length : 0;
+  const shownNow = Math.min(fit, shown.length);
+  const more = lately ? lately.more + lately.events.length - shownNow : 0;
+  let at = 0;
   return (
     <section
       aria-labelledby="since-title"
-      className="flex min-w-0 flex-col gap-3 border-line-default px-6 pt-7 pb-5 max-xl:border-t max-sm:order-1 max-sm:gap-1 max-sm:px-4 max-sm:pt-6 max-sm:pb-6 xl:w-[clamp(21rem,27vw,30rem)] xl:border-l"
+      className="relative min-w-0 border-line-default max-xl:border-t max-sm:order-1 xl:w-[clamp(21rem,27vw,30rem)] xl:border-l"
     >
+      <div
+        ref={room}
+        className="flex min-w-0 flex-col gap-3 px-6 pt-7 pb-5 max-sm:gap-1 max-sm:px-4 max-sm:pt-6 max-sm:pb-6 xl:absolute xl:inset-0 xl:overflow-hidden"
+      >
       <h2
         id="since-title"
         className="type-heading-16 text-primary max-sm:min-h-8 max-sm:type-heading-20"
@@ -312,17 +339,22 @@ function Since({
       ) : (
         <>
           {groups.map((group) => (
-            <div key={group.label} className="flex flex-col gap-3 max-sm:gap-0">
+            <div
+              key={group.label}
+              className={cx("flex flex-col gap-3 max-sm:gap-0", at >= fit && "invisible")}
+            >
               <h3 className="type-small-13 text-tertiary max-sm:hidden">{group.label}</h3>
               <ul className="flex flex-col gap-3 max-sm:gap-1">
                 {group.events.map((event) => {
                   const href = feedHref(event);
                   const text = feedText(event);
+                  const index = at++;
                   return (
                     <li
                       key={`${event.kind}:${event.repo}:${event.at}:${event.number ?? event.title}`}
+                      data-feed=""
                       data-row={href ? "" : undefined}
-                      className="max-sm:py-3.5"
+                      className={cx("max-sm:py-3.5", index >= fit && "invisible")}
                     >
                       <FeedRow
                         person={
@@ -360,9 +392,14 @@ function Since({
               </ul>
             </div>
           ))}
-          {more > 0 && <p className="type-small-13 text-tertiary">{grouped(more)} more.</p>}
+          {more > 0 && (
+            <p className="type-small-13 text-tertiary xl:absolute xl:bottom-5">
+              {grouped(more)} more.
+            </p>
+          )}
         </>
       )}
+      </div>
     </section>
   );
 }
