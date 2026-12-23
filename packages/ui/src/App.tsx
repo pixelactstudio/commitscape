@@ -1,4 +1,12 @@
-import { Suspense, useDeferredValue, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Suspense,
+  useDeferredValue,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import {
   Activity,
   ActivityHeart,
@@ -68,6 +76,8 @@ const WINDOW_BUTTONS: Record<string, string> = {
 const WINDOW_DAYS: Record<string, number> = { "30d": 30, "90d": 90, "1y": 365 };
 
 const DAY = 86_400;
+
+const noChange = () => () => {};
 
 export type BuildState = {
   state: "built" | "failed" | "running" | "queued" | "none";
@@ -233,7 +243,12 @@ function Shell({
   );
   const history = historyOf(overview.data?.data ?? undefined);
   const dependencies = useLazySection<Dependencies>("/api/deps", {}).data;
-  const needed = dependencies ? needing(dependencies.packages) : 0;
+  const hydrated = useSyncExternalStore(
+    noChange,
+    () => true,
+    () => false,
+  );
+  const needed = hydrated && dependencies ? needing(dependencies.packages) : 0;
   const wide = shown.screen === "universe" || shown.screen === "code";
   const young = history !== null && Math.floor(meta.anchor / DAY) - history.firstDay < 14;
   const windowControl = !windowed ? undefined : young && route.screen === "overview" ? (
