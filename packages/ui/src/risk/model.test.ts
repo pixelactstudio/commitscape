@@ -19,6 +19,8 @@ const pair = (first: string, second: string, degree: number): CoupledRow => ({
   cross_folder: false,
   kind: "pair",
   together: 6,
+  first_commits: 12,
+  second_commits: 12,
   degree,
   strength: "strong",
   first_given_second: 0.5,

@@ -15,6 +15,14 @@ export const EASE = {
   emphasized: [0.2, 0, 0, 1],
 } as const;
 
+export const MOVE = { quick: 0.12, calm: 0.24, far: 0.48 } as const;
+
+export const CURVE = {
+  arrive: [0.16, 1, 0.3, 1],
+  change: [0.65, 0, 0.35, 1],
+  leave: [0.4, 0, 1, 1],
+} as const;
+
 export const GSAP_EASE = {
   out: "power3.out",
   inOut: "power2.inOut",
