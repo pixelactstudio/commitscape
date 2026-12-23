@@ -255,46 +255,41 @@ function Shell({
   );
   return (
     <LinkContext value={links}>
-        <RepoContext value={repo}>
-          <Workspace
-            slots={slots}
-            route={route}
-            screens={screens}
-            windowControl={windowControl}
-            weeks={history ? weeksOf(history, meta.anchor) : undefined}
-            wide={wide}
+      <RepoContext value={repo}>
+        <Workspace
+          slots={slots}
+          route={route}
+          screens={screens}
+          windowControl={windowControl}
+          weeks={history ? weeksOf(history, meta.anchor) : undefined}
+          wide={wide}
+        >
+          {route.screen === "overview" && slots.hero}
+          <div
+            className={
+              wide ? "px-4 pt-3 empty:hidden sm:px-sheet-pad" : "px-4 empty:hidden sm:px-sheet-pad"
+            }
           >
-            {route.screen === "overview" && slots.hero}
-            <div
-              className={
-                wide
-                  ? "px-4 pt-3 empty:hidden sm:px-sheet-pad"
-                  : "px-4 empty:hidden sm:px-sheet-pad"
-              }
-            >
-              {notice}
-              <FocusBar route={route} go={go} />
-            </div>
-            <StaleContext value={deferredParams !== params}>
-              <ScreenMotion screen={route.screen}>
-                <Suspense fallback={<Skeleton />}>
-                  {drawn && (
-                    <View
-                      {...props}
-                      extra={route.screen === "people" ? extras?.people : undefined}
-                    />
-                  )}
-                </Suspense>
-                {route.screen !== "people" && extras?.[route.screen] && (
-                  <div className="mx-auto flex w-full max-w-sheet flex-col pb-8">
-                    {extras[route.screen]}
-                  </div>
+            {notice}
+            <FocusBar route={route} go={go} />
+          </div>
+          <StaleContext value={deferredParams !== params}>
+            <ScreenMotion screen={route.screen}>
+              <Suspense fallback={<Skeleton />}>
+                {drawn && (
+                  <View {...props} extra={route.screen === "people" ? extras?.people : undefined} />
                 )}
-              </ScreenMotion>
-            </StaleContext>
-          </Workspace>
-        </RepoContext>
-        <CommitSheet sha={route.sha} go={go} />
+              </Suspense>
+              {route.screen !== "people" && extras?.[route.screen] && (
+                <div className="mx-auto flex w-full max-w-sheet flex-col pb-8">
+                  {extras[route.screen]}
+                </div>
+              )}
+            </ScreenMotion>
+          </StaleContext>
+        </Workspace>
+      </RepoContext>
+      <CommitSheet sha={route.sha} go={go} />
     </LinkContext>
   );
 }
