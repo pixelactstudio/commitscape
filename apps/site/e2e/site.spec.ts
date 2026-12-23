@@ -283,6 +283,7 @@ const PAGES = [
   "/u/alice/acme/ownership",
   "/gh/acme/ownership",
   "/gh/acme/ownership?screen=people",
+  "/gh/acme/ownership?screen=universe",
   "/gh/nobody/nothing",
 ];
 
