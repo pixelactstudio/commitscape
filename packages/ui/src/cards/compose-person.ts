@@ -192,7 +192,12 @@ const numbers: Person = (data, ctx) => {
     [num(data.totals.prsMerged), "merged"],
     [num(data.totals.reviews), plural(data.totals.reviews, "review")],
     ...(data.surviving
-      ? [[exact(data.surviving.lines), "lines still run"] as [string, string]]
+      ? [
+          [
+            exact(data.surviving.lines),
+            data.surviving.lines === 1 ? "line still runs" : "lines still run",
+          ] as [string, string],
+        ]
       : []),
     [num(data.totals.contributions), plural(data.totals.contributions, "contribution")],
   ];
@@ -303,7 +308,7 @@ const still: Person = (data, ctx) => {
     const share = kept.added ? `${Math.round((kept.lines * 100) / kept.added)}%` : null;
     const value = share ?? short(kept.lines);
     const unit = share
-      ? `of ${short(kept.added!)} lines still run`
+      ? `of ${short(kept.added!)} ${kept.added === 1 ? "line" : "lines"} still run`
       : `${plural(kept.lines, "line")} still ${kept.lines === 1 ? "runs" : "run"}`;
     figure(s, value, unit, "left");
     line = share ? `${share} of your lines` : `${value} ${unit}`;
