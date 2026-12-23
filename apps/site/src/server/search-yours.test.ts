@@ -13,15 +13,8 @@ import {
   type SearchRepo,
 } from "./search-yours";
 
-const {
-  githubReleases,
-  people,
-  pullRequests,
-  repoBranches,
-  repoPeople,
-  repositories,
-  repoTags,
-} = schema;
+const { githubReleases, people, pullRequests, repoBranches, repoPeople, repositories, repoTags } =
+  schema;
 
 const sha = (n: number) => n.toString(16).padStart(40, "a");
 
