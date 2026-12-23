@@ -16,7 +16,7 @@ const setup = JSON.parse(readFileSync(join(root, "target", "site-e2e-env.json"),
 
 const commits = (page: Page) => page.getByRole("tab", { name: /^Commits/ });
 const TWENTY_ONE = /^Commits\s*21(?!\d)/;
-const sharedCommits = (page: Page) => page.getByText(/^21 commits by \d+ (person|people)$/);
+const sharedCommits = (page: Page) => page.getByText(/^21 commits by \d+ authors?$/);
 
 async function sql(text: string): Promise<Record<string, unknown>[]> {
   const client = new pg.Client(setup.databaseUrl);
