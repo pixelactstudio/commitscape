@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Plus, Share07 } from "@untitledui/icons";
+import { Plus } from "@untitledui/icons";
 import { MAX_COMPARED, PRODUCT, parseGitHub } from "@commitscape/data";
 import { CompareLoading, CompareStart, CompareView, date, sidesOf } from "@commitscape/ui";
 import { Button, Notice, PageFailed } from "@commitscape/ui/ds";
@@ -82,23 +82,9 @@ function ComparePage() {
       search: (s) => ({ ...s, repos: reposText(next), beside: undefined }),
       resetScroll: false,
     });
-  const shareButton = (wide?: boolean) =>
-    compared && (
-      <ShareCopy
-        ask={{ kind: "compare", repos: names }}
-        trigger={(share, making) => (
-          <Button
-            icon={Share07}
-            size={wide ? "lg" : "sm"}
-            full={wide}
-            loading={making}
-            onClick={share}
-          >
-            Share
-          </Button>
-        )}
-      />
-    );
+  const shareButton = compared && (
+    <ShareCopy ask={{ kind: "compare", repos: names }} label="Share" />
+  );
   const add = (
     <Button icon={Plus} onClick={() => setAdding(true)}>
       Add one
@@ -121,7 +107,7 @@ function ComparePage() {
               12 months, since {date(data.at - YEAR)}
             </span>
           )}
-          {compared && <span className="max-sm:hidden">{shareButton()}</span>}
+          {compared && <span className="max-sm:hidden">{shareButton}</span>}
         </>
       }
     >
@@ -162,7 +148,7 @@ function ComparePage() {
               })
             }
             add={full ? null : () => setAdding(true)}
-            share={shareButton(true)}
+            share={shareButton}
           />
         </Section>
       ) : (

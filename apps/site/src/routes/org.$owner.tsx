@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Link01, Printer } from "@untitledui/icons";
+import { Printer } from "@untitledui/icons";
 import { PRODUCT } from "@commitscape/data";
 import { OrgLoading, OrgView, orgOfProjects, type OrgProject } from "@commitscape/ui";
 import { Button, PageFailed } from "@commitscape/ui/ds";
@@ -53,14 +53,7 @@ function OrgPage() {
       organisation={owner}
       actions={
         <>
-          <ShareCopy
-            ask={{ kind: "org", owner }}
-            trigger={(share, making) => (
-              <Button icon={Link01} onClick={share} loading={making}>
-                Copy link
-              </Button>
-            )}
-          />
+          <ShareCopy ask={{ kind: "org", owner }} label="Copy link" />
           <span className="max-sm:hidden">
             <Button icon={Printer} onClick={() => window.print()}>
               Print

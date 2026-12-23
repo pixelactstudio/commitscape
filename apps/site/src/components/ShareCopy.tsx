@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Link2 } from "lucide-react";
 import type { CopyAsk } from "@commitscape/data";
@@ -45,13 +45,11 @@ export function ShareCopy({
   search,
   label = "Copy link",
   compact = false,
-  trigger,
 }: {
   ask: CopyAsk;
   search?: string;
   label?: string;
   compact?: boolean;
-  trigger?: (share: () => void, making: boolean) => ReactNode;
 }) {
   const toast = useToast();
   const [shown, setShown] = useState<string | null>(null);
@@ -67,13 +65,9 @@ export function ShareCopy({
   });
   return (
     <>
-      {trigger ? (
-        trigger(share, making)
-      ) : (
-        <Button icon={Link2} label={label} onClick={share} disabled={making}>
-          {compact ? undefined : making ? "Making the link…" : label}
-        </Button>
-      )}
+      <Button icon={Link2} label={label} onClick={share} disabled={making}>
+        {compact ? undefined : making ? "Making the link…" : label}
+      </Button>
       {error && (
         <span role="alert" className="t-small text-ink-2">
           {error}
