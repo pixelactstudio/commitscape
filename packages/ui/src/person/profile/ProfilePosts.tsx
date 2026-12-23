@@ -1,14 +1,13 @@
 import type { Identity, WorkItem } from "@commitscape/data";
-import { Scales01, Share07 } from "@untitledui/icons";
+import { Share07 } from "@untitledui/icons";
 import { Button, Fact, IconButton } from "../../ds";
-import { num } from "../../drawings/format";
+import { monthShort, num } from "../../drawings/format";
 import { SmallYear } from "../../drawings/SmallYear";
 import { Failed, Head, Waiting } from "../parts";
 import {
   dayWords,
   firstName,
   joined as list,
-  monthWords,
   SECONDS_A_DAY,
   times,
   word,
@@ -23,7 +22,6 @@ export type ProfilePostsProps = {
   now: number;
   items: Loaded<WorkItem[]>;
   self: boolean;
-  viewer: string | null;
   onShare: () => void;
   onRetry?: () => void;
 };
@@ -97,13 +95,20 @@ function Posts({
   );
 }
 
+function shortDay(seconds: number, now: number): string {
+  const date = new Date(seconds * 1000);
+  const name = `${date.getUTCDate()} ${monthShort(date.getUTCMonth())}`;
+  const year = date.getUTCFullYear();
+  return year === new Date(now * 1000).getUTCFullYear() ? name : `${name} ${year}`;
+}
+
 function List({ items, now, phone }: { items: readonly WorkItem[]; now: number; phone: boolean }) {
   let previous = "";
   return (
     <ul className="m-0 flex list-none flex-col p-0">
       {items.map((i) => {
         const day = dayWords(seconds(i), now);
-        const shown = day === previous ? "" : day;
+        const shown = day === previous ? "" : shortDay(seconds(i), now);
         previous = day;
         const number = i.number === null ? "" : `#${i.number}, merged`;
         const lines = i.additions === null ? "" : `+${num(i.additions)}`;
@@ -123,7 +128,7 @@ function List({ items, now, phone }: { items: readonly WorkItem[]; now: number; 
           );
         return (
           <li key={i.url} className="flex h-11 items-center gap-4 border-t border-line-subtle">
-            <span className="w-13 shrink-0 type-small-13 text-tertiary">{shown}</span>
+            <span className="min-w-13 shrink-0 type-small-13 whitespace-nowrap text-tertiary">{shown}</span>
             <a
               href={i.url}
               title={i.title}
@@ -150,7 +155,7 @@ function List({ items, now, phone }: { items: readonly WorkItem[]; now: number; 
 
 /** Somebody with little in the last year: every piece of work as a post on its day, and all of them in words. */
 export function ProfilePosts(props: ProfilePostsProps) {
-  const { identity, calendar, now, items, self, viewer } = props;
+  const { identity, calendar, now, items, self } = props;
   const rings = yearsOf(calendar);
   const total = rings.reduce((n, y) => n + y.total, 0);
   const loaded =
@@ -169,27 +174,16 @@ export function ProfilePosts(props: ProfilePostsProps) {
       : loaded.length === 0
         ? "Nothing public in the last 12 months"
         : `${times(loaded.length, "piece of work", "pieces of work")} so far, the first on ${dayWords(seconds(first!), now)}`;
-  const note = `Every piece of work is a post on its day, taller with more lines.${
-    loaded.length === 0
-      ? ""
-      : ` The line begins in ${monthWords(Date.parse(identity.createdAt) / 1000)} when ${who} joined GitHub, or a year ago.`
-  }`;
+  const newcomer = Date.parse(identity.createdAt) / 1000 > now - DAYS * SECONDS_A_DAY;
+  const note = `Every piece of work is a post on its day, taller with more lines. The line begins ${
+    newcomer ? `in the month ${who} joined GitHub` : "a year ago"
+  }.`;
   return (
     <div className="flex flex-col lg:flex-row">
       <Portrait
         identity={identity}
         actions={
           <>
-            {viewer && !self && (
-              <Button
-                size="sm"
-                icon={Scales01}
-                href={`/vs/${viewer}/${identity.login}`}
-                className="max-sm:hidden"
-              >
-                Compare with you
-              </Button>
-            )}
             <Elsewhere identity={identity} />
             <IconButton
               icon={Share07}
@@ -227,7 +221,7 @@ export function ProfilePosts(props: ProfilePostsProps) {
           <PublicOnly />
         </div>
       </Portrait>
-      <div className="flex min-w-0 flex-1 flex-col divide-y divide-line-default max-sm:mt-4 max-sm:border-t max-sm:border-line-default">
+      <div className="flex min-w-0 flex-1 flex-col max-sm:mt-4 max-sm:border-t max-sm:border-line-default">
         <div className="flex flex-col gap-4 px-6 py-7 max-sm:px-4 max-sm:py-4">
           <Head level="page" title={title} note={note} />
           {items === "loading" ? (
@@ -248,7 +242,7 @@ export function ProfilePosts(props: ProfilePostsProps) {
           )}
         </div>
         {loaded.length > 0 && (
-          <div className="flex flex-col gap-4 p-6 pb-3 max-sm:p-4">
+          <div className="flex flex-col gap-4 border-t border-line-default p-6 pb-3 max-sm:p-4">
             <Head title={finding.title} note={finding.note} />
             <div className="max-sm:hidden">
               <List items={loaded} now={now} phone={false} />
@@ -258,7 +252,7 @@ export function ProfilePosts(props: ProfilePostsProps) {
             </div>
           </div>
         )}
-        <div className="p-4 sm:hidden">
+        <div className="border-t border-line-default p-4 sm:hidden">
           <PublicOnly />
         </div>
       </div>

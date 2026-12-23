@@ -105,7 +105,6 @@ const posts = (
     now={NOW}
     items={ELEVEN_ITEMS}
     self={false}
-    viewer="mayachen"
     onShare={noop}
   />
 );
@@ -174,7 +173,6 @@ const gallery: Gallery = {
           now={NOW}
           items={[]}
           self={false}
-          viewer="mayachen"
           onShare={noop}
         />,
       ),

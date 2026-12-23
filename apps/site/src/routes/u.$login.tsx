@@ -372,7 +372,6 @@ function Body({ identity, self, copy }: { identity: Identity; self: boolean; cop
         now={now}
         items={read(work, hydrated, items)}
         self={own}
-        viewer={other}
         onShare={copy}
         onRetry={() => void work.refetch()}
       />
