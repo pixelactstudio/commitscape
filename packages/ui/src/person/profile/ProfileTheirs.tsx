@@ -87,7 +87,7 @@ function Islands({
   );
 }
 
-type BetweenRow = { label: string; a: number; b: number };
+type BetweenRow = { label: string; short?: string; a: number; b: number };
 
 const share = (value: number, row: BetweenRow) => `${(value / Math.max(1, row.a, row.b)) * 100}%`;
 
@@ -119,6 +119,7 @@ const betweenRows = (together: Together): BetweenRow[] => [
     : []),
   ...together.repositories.slice(0, 4).map((r) => ({
     label: `Commits in ${r.owner}/${r.name}`,
+    short: `Commits in ${r.name}`,
     a: r.a,
     b: r.b,
   })),
@@ -176,7 +177,9 @@ function Between({
             <li key={r.label} className="flex flex-col gap-1.5 border-t border-line-subtle py-2.5">
               <span className="flex items-center gap-2 type-body-16">
                 <span className="w-10 text-data-you tabular-nums">{num(r.a)}</span>
-                <span className="min-w-0 flex-1 truncate text-center text-primary">{r.label}</span>
+                <span className="min-w-0 flex-1 truncate text-center text-primary">
+                  {r.short ?? r.label}
+                </span>
                 <span className="w-10 text-right text-primary tabular-nums">{num(r.b)}</span>
               </span>
               <span aria-hidden className="flex gap-1">
@@ -361,7 +364,7 @@ export function ProfileTheirs(props: ProfileTheirsProps) {
           </div>
           <div className="flex flex-col gap-4 p-4 sm:hidden">
             <h2 className="type-heading-20 text-primary">12 months</h2>
-            <TwelveFacts twelve={twelve} checks={checks} />
+            <TwelveFacts twelve={twelve} checks={checks} phone />
           </div>
           <div className="p-4 sm:hidden">
             <PublicOnly />

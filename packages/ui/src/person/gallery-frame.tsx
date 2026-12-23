@@ -103,8 +103,9 @@ export function PersonFrame({
           items: [{ id: "settings", label: "Settings", icon: Settings01, href: "#" }],
         },
     visitor: visitor ? { whatIsThis: "#", onSignIn: noop } : null,
-    place: "Maya Chen",
-    page,
+    place: looking ?? "Maya Chen",
+    page: looking ? "Profile" : page,
+    lead: looking && <Avatar login={null} name={looking} size={32} />,
   };
   return (
     <Frame nav={nav}>

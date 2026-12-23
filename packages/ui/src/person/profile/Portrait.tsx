@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { ArchetypeCheck, Identity } from "@commitscape/data";
 import { ArrowUpRight, Globe01 } from "@untitledui/icons";
-import { Avatar, Button, Fact } from "../../ds";
+import { Avatar, Button, cx, Fact } from "../../ds";
 import { num } from "../../drawings/format";
 import { Rings } from "../../drawings/Rings";
 import { capital, monthAndYear, ready, site, siteHref, times, word, type Loaded } from "../words";
@@ -129,28 +129,52 @@ export function worksLike(checks: Loaded<ArchetypeCheck[]>): { value: string; de
     : { value: "No Archetype yet" };
 }
 
+/** One name and its number on a phone, under a hairline. */
+export function PhoneRowFact({ name, value, detail }: { name: string; value: string; detail?: string }) {
+  return (
+    <div className="flex gap-4 border-t border-line-subtle py-3">
+      <dt className="w-31 shrink-0 type-body-16 text-secondary">{name}</dt>
+      <dd className="flex min-w-0 flex-col">
+        <span className="type-body-16 text-primary">{value}</span>
+        {detail !== undefined && <span className="type-body-14 text-tertiary">{detail}</span>}
+      </dd>
+    </div>
+  );
+}
+
 /** The last twelve months in a list, a name and a number at a time. */
 export function TwelveFacts({
   twelve,
   checks,
+  phone = false,
 }: {
   twelve: Twelve;
   checks: Loaded<ArchetypeCheck[]>;
+  phone?: boolean;
 }) {
   const works = worksLike(checks);
+  const facts: { name: string; value: string; detail?: string }[] = [
+    {
+      name: phone ? "Contributions" : "12 months",
+      value: phone ? num(twelve.contributions) : times(twelve.contributions, "contribution"),
+    },
+  ];
+  if (twelve.commits !== null) facts.push({ name: "Commits", value: num(twelve.commits) });
+  if (twelve.merged !== null)
+    facts.push({
+      name: "Merged",
+      value: times(twelve.merged, "pull request"),
+      detail: twelve.opened === null ? undefined : `of ${num(twelve.opened)} opened`,
+    });
+  if (twelve.reviews !== null)
+    facts.push({ name: "Reviews", value: `${num(twelve.reviews)} given` });
+  facts.push({ name: "Works like", value: works.value, detail: works.detail });
+  const Row = phone ? PhoneRowFact : Fact;
   return (
-    <dl className="m-0 flex flex-col gap-3.5">
-      <Fact name="12 months" value={times(twelve.contributions, "contribution")} />
-      {twelve.commits !== null && <Fact name="Commits" value={num(twelve.commits)} />}
-      {twelve.merged !== null && (
-        <Fact
-          name="Merged"
-          value={times(twelve.merged, "pull request")}
-          detail={twelve.opened === null ? undefined : `of ${num(twelve.opened)} opened`}
-        />
-      )}
-      {twelve.reviews !== null && <Fact name="Reviews" value={`${num(twelve.reviews)} given`} />}
-      <Fact name="Works like" value={works.value} detail={works.detail} />
+    <dl className={cx("m-0 flex flex-col", !phone && "gap-3.5")}>
+      {facts.map((f) => (
+        <Row key={f.name} {...f} />
+      ))}
     </dl>
   );
 }

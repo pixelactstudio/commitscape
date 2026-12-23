@@ -11,7 +11,7 @@ import { Avatar, Button, IconButton } from "../../ds";
 import { num } from "../../drawings/format";
 import { dayWords, monthAndYear, ready, site, siteHref, times, type Loaded } from "../words";
 import { privateWork, yearsOf, type Calendar, type Twelve } from "./model";
-import { loginLine, worksLike } from "./Portrait";
+import { loginLine, PhoneRowFact, worksLike } from "./Portrait";
 import { HowTheyWork, LanguagesPane, OnlyYou, StillRunsPane, type StillRuns } from "./panes";
 import { Repositories } from "./Repositories";
 import { Years } from "./Years";
@@ -88,18 +88,6 @@ function Head({
           onClick={onShare}
         />
       </div>
-    </div>
-  );
-}
-
-function PhoneRowFact({ name, value, detail }: { name: string; value: string; detail?: string }) {
-  return (
-    <div className="flex gap-4 border-t border-line-subtle py-3">
-      <dt className="w-31 shrink-0 type-body-16 text-secondary">{name}</dt>
-      <dd className="flex min-w-0 flex-col">
-        <span className="type-body-16 text-primary">{value}</span>
-        {detail !== undefined && <span className="type-body-14 text-tertiary">{detail}</span>}
-      </dd>
     </div>
   );
 }
