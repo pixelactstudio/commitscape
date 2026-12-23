@@ -146,6 +146,19 @@ test("titleOf drops the kind and the number", () => {
   expect(titleOf("perf(router): cache the route manifest (#12)")).toBe("Cache the route manifest");
 });
 
+test("releases of one day are listed from the highest version down", () => {
+  const same = [
+    tag("v19.1.10", 5, { major: 19, minor: 1, patch: 10 }),
+    tag("v19.3.1", 5, { major: 19, minor: 3, patch: 1 }),
+    tag("v19.3.0", 2, { major: 19, minor: 3, patch: 0 }),
+  ];
+  expect(linesOf(same, { pre: false }).map((l) => l.tag)).toEqual([
+    "v19.3.1",
+    "v19.1.10",
+    "v19.3.0",
+  ]);
+});
+
 test("buildUp fills every day from the base to the tag", () => {
   const rows = buildUp([{ day: 12 * DAY, kinds: [{ kind: "fixes", commits: 2 }] }], 10 * DAY, 13 * DAY);
   expect(rows[1]).toEqual([0, 2, 0]);

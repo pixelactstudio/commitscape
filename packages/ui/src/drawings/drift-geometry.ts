@@ -134,7 +134,7 @@ export function driftLayout(list: readonly DriftBranch[], options: DriftOptions)
   const unit = Math.min(
     down ? 190 : 300,
     (0.45 * area) / Math.max(1, total),
-    (0.12 * area) / Math.max(1, largest),
+    ((many ? 0.05 : 0.12) * area) / Math.max(1, largest),
   );
   const radius = (ahead: number) => Math.sqrt((ahead * unit) / Math.PI);
   const rise = (b: DriftBranch) =>

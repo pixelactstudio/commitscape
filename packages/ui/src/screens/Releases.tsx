@@ -159,7 +159,7 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
       copy={
         params ? (
           <CopyNotes
-            label={`Copy the ${grouped(count)} as notes`}
+            label={count === 1 ? "Copy it as notes" : `Copy the ${grouped(count)} as notes`}
             text={notes.data?.notes ?? null}
           />
         ) : undefined

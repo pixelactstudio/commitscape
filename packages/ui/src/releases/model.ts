@@ -62,6 +62,16 @@ export function isPre(row: Pick<HostedReleaseRow, "channel">): boolean {
   return row.channel === "pre-release";
 }
 
+function newestFirst(a: HostedReleaseRow, b: HostedReleaseRow): number {
+  return (
+    Math.floor(b.time / DAY) - Math.floor(a.time / DAY) ||
+    (b.major ?? 0) - (a.major ?? 0) ||
+    (b.minor ?? 0) - (a.minor ?? 0) ||
+    (b.patch ?? 0) - (a.patch ?? 0) ||
+    b.time - a.time
+  );
+}
+
 /** The version tags, newest first, with or without the pre-releases, and of one major version when asked. */
 export function linesOf(
   tags: readonly HostedReleaseRow[],
@@ -74,7 +84,7 @@ export function linesOf(
         (pre || !isPre(t)) &&
         (major === undefined || major === null || t.major === major),
     )
-    .sort((a, b) => b.time - a.time)
+    .sort(newestFirst)
     .map((t) => ({
       tag: t.name,
       version: versionOf(t.name),
