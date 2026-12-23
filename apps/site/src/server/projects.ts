@@ -13,14 +13,16 @@ import {
   type ProjectUse,
   type ToAsk,
 } from "@commitscape/data";
-import { now, repoId, schema, type Db } from "@commitscape/server";
+import { now, repoId, schema, sha256, type Db } from "@commitscape/server";
+import { briefly } from "./briefly";
 import { SiteError } from "./http";
+import { allow, PROJECTS_LIMIT } from "./limits";
 import { askingOf, inTurn, signIn } from "./org";
 import { accessOf, readingOf } from "./org-access";
 import { monthStarts, readEstate, type EstateRepo } from "./org-estate";
 import { rowsOf } from "./pulls";
 import { madeIn, repositoryDays } from "./repository-days";
-import { reportEntry, type Deps, type Viewer } from "./repos";
+import { canSee, reportEntry, type Deps, type Viewer } from "./repos";
 
 const { indexPeople, repoPeople, repositories } = schema;
 
@@ -118,32 +120,60 @@ function askOf(e: EstateRepo): ToAsk | null {
     : null;
 }
 
-/** Every project of an account the viewer's own GitHub token lists, filled in from GitHub alone: its size, languages, stars, open pull requests, last change and who changed it three times or more in ninety days (who looks after it), with its commits by month; a repository with a Report uses the Report's numbers instead. The reading takes a little while for a large account, a few seconds at a time, and says how far it is. With `publicOnly`, as if it had no private ones. */
+async function within(deps: Deps, userId: string): Promise<void> {
+  if (!(await allow(deps.db, PROJECTS_LIMIT, `user:${userId}`)))
+    throw new SiteError(429, "This page was asked for too often. Try again in a moment.");
+}
+
+const openAmong = (repos: readonly EstateRepo[], open: ReadonlySet<string> | null) =>
+  open ? repos.filter((r) => !r.private && open.has(r.full.toLowerCase())) : [...repos];
+
+async function unseen(
+  deps: Deps,
+  viewer: Viewer,
+  token: string,
+  repos: readonly EstateRepo[],
+  held: ReadonlySet<string>,
+): Promise<Set<string>> {
+  const denied = new Set<string>();
+  const check = repos.filter((r) => r.private && held.has(r.full.toLowerCase()));
+  if (check.length === 0) return denied;
+  const session = await viewer.session();
+  await inTurn(check, async (r) => {
+    const [o = "", n = ""] = r.full.split("/");
+    const seen = !!session && (await canSee(deps, session.id, token, o, n, r.githubId).catch(() => false));
+    if (!seen) denied.add(r.full.toLowerCase());
+  });
+  return denied;
+}
+
+/** Every project of an account the viewer's own GitHub token lists, filled in from GitHub alone: its size, languages, stars, open pull requests, last change and who changed it three times or more in ninety days (who looks after it), with its commits by month; a repository with a Report uses the Report's numbers instead. The reading takes a little while for a large account, a few seconds at a time, and says how far it is. With `open`, the names of the repositories that are open to everyone now, only those: nothing of any other is read, listed or counted. A private repository with a Report is shown only while GitHub still shows it to the reader. */
 export async function projectsOf(
   deps: Deps,
   viewer: Viewer,
   owner: string,
   at: number = now(),
-  publicOnly = false,
+  open: ReadonlySet<string> | null = null,
   budgetMs?: number,
   slug?: string,
 ): Promise<Projects | ProjectsReading | Refused> {
   if (!repoId(owner, "x")) throw new SiteError(400, "That is not a GitHub account's name.");
   const as = await askingOf(viewer);
   if (!as) return signIn;
+  await within(deps, as.userId);
   const estate = await readEstate(deps, as, owner, budgetMs, at);
   if (estate.state === "sign_in") return signIn;
   if (estate.state === "not_found") return { state: "not_found", owner };
   if (estate.done < estate.total && !estate.stopped)
     return { state: "reading", owner, done: estate.done, of: estate.total };
-  const repos = publicOnly ? estate.repos.filter((r) => !r.private) : estate.repos;
-  const ids = repos.map((r) => r.full.toLowerCase());
+  const listed = openAmong(estate.repos, open);
   const starts = monthStarts(at);
   const today = Math.floor(at / DAY);
   const firstDay = Math.min(Math.floor(starts[0]! / DAY), today - WEEKS * 7 + 1);
   const span = today - firstDay + 1;
-  const listedAs = new Map(repos.map((r) => [r.full.toLowerCase(), r.githubId]));
-  const found = ids.length
+  const listedAs = new Map(listed.map((r) => [r.full.toLowerCase(), r.githubId]));
+  const wide = listed.map((r) => r.full.toLowerCase());
+  const found = wide.length
     ? await deps.db
         .select({
           id: repositories.id,
@@ -153,16 +183,35 @@ export async function projectsOf(
           index: repositories.indexId,
         })
         .from(repositories)
-        .where(inArray(repositories.id, ids))
+        .where(inArray(repositories.id, wide))
     : [];
-  const rows = found.filter(
+  const matching = found.filter(
     (r) => r.githubId === null || (listedAs.get(r.id) ?? r.githubId) === r.githubId,
   );
+  const denied = await unseen(
+    deps,
+    viewer,
+    as.token,
+    listed,
+    new Set(matching.filter((r) => r.reportAt !== null && r.index !== null).map((r) => r.id)),
+  );
+  const repos = listed.filter((r) => !denied.has(r.full.toLowerCase()));
+  const ids = repos.map((r) => r.full.toLowerCase());
+  const rows = matching.filter((r) => !denied.has(r.id));
   const read = rows.filter((r) => r.reportAt !== null && r.index !== null).map((r) => r.id);
   const privateNames = repos.filter((r) => r.private).map((r) => r.full);
-  const [days, people, reading, access] = await Promise.all([
-    repositoryDays(deps.db, read, null, firstDay, span),
-    peopleIn(deps.db, read, (today - WEEKS * 7 + 1) * DAY, at),
+  const [{ days, people }, reading, access] = await Promise.all([
+    briefly(
+      deps.db,
+      ["reports", as.userId, owner.toLowerCase(), firstDay, span, sha256(read.join(","))].join("|"),
+      async () => {
+        const [days, people] = await Promise.all([
+          repositoryDays(deps.db, read, null, firstDay, span),
+          peopleIn(deps.db, read, (today - WEEKS * 7 + 1) * DAY, at),
+        ]);
+        return { days, people };
+      },
+    ),
     readingOf(deps, ids),
     accessOf(
       deps,
@@ -266,39 +315,53 @@ export async function projectUse(
   deps: Deps,
   viewer: Viewer,
   owner: string,
-  publicOnly = false,
+  open: ReadonlySet<string> | null = null,
   at: number = now(),
 ): Promise<ProjectUse | Refused> {
   if (!repoId(owner, "x")) throw new SiteError(400, "That is not a GitHub account's name.");
   const as = await askingOf(viewer);
   if (!as) return signIn;
+  await within(deps, as.userId);
   const estate = await readEstate(deps, as, owner, 0, at);
   if (estate.state === "sign_in") return signIn;
   if (estate.state === "not_found") return { state: "not_found", owner };
   if (estate.done < estate.total) return { usedBy: {}, advisories: {}, read: 0, of: 0 };
-  const ids = estate.repos
-    .filter((r) => !publicOnly || !r.private)
-    .map((r) => r.full.toLowerCase());
-  const built = ids.length
+  const listed = openAmong(estate.repos, open);
+  const wide = listed.map((r) => r.full.toLowerCase());
+  const built = wide.length
     ? await deps.db
         .select({ id: repositories.id, reportKey: repositories.reportKey })
         .from(repositories)
-        .where(inArray(repositories.id, ids))
+        .where(inArray(repositories.id, wide))
     : [];
+  const denied = await unseen(
+    deps,
+    viewer,
+    as.token,
+    listed,
+    new Set(built.filter((r) => r.reportKey !== null).map((r) => r.id)),
+  );
+  const ids = wide.filter((id) => !denied.has(id));
   const theirs = new Set(ids);
-  const usedBy: Record<string, string[]> = {};
-  const advisories: Record<string, number> = {};
-  let read = 0;
-  const readable = built.filter((r) => r.reportKey !== null);
-  await inTurn(readable, async ({ id }) => {
-    const [o = "", n = ""] = id.split("/");
-    const answer = await reportEntry(deps, viewer, o, n, DEPS, false).catch(() => null);
-    if (!answer || isGathering(answer)) return;
-    read++;
-    const packages = (answer as Dependencies).packages ?? [];
-    advisories[id] = packages.filter((p) => p.vulns.length > 0).length;
-    for (const used of new Set(packages.flatMap((p) => (p.repo ? [p.repo.toLowerCase()] : []))))
-      if (used !== id && theirs.has(used)) usedBy[used] = [...(usedBy[used] ?? []), id].sort();
-  });
-  return { usedBy, advisories, read, of: readable.length };
+  const readable = built.filter((r) => r.reportKey !== null && theirs.has(r.id));
+  return briefly(
+    deps.db,
+    ["use", as.userId, owner.toLowerCase(), sha256(ids.join(",")), sha256(readable.map((r) => r.id).join(","))].join("|"),
+    async () => {
+      const usedBy: Record<string, string[]> = {};
+      const advisories: Record<string, number> = {};
+      let read = 0;
+      await inTurn(readable, async ({ id }) => {
+        const [o = "", n = ""] = id.split("/");
+        const answer = await reportEntry(deps, viewer, o, n, DEPS, false).catch(() => null);
+        if (!answer || isGathering(answer)) return;
+        read++;
+        const packages = (answer as Dependencies).packages ?? [];
+        advisories[id] = packages.filter((p) => p.vulns.length > 0).length;
+        for (const used of new Set(packages.flatMap((p) => (p.repo ? [p.repo.toLowerCase()] : []))))
+          if (used !== id && theirs.has(used)) usedBy[used] = [...(usedBy[used] ?? []), id].sort();
+      });
+      return { usedBy, advisories, read, of: readable.length };
+    },
+  );
 }

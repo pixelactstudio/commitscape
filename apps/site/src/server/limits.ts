@@ -23,3 +23,4 @@ export const RANGE_LIMIT: Limit = { action: "range", max: 240, seconds: 3600 };
 export const GATHER_LIMIT: Limit = { action: "gather", max: 30, seconds: 3600 };
 export const PDF_LIMIT: Limit = { action: "pdf", max: 30, seconds: 3600 };
 export const ORG_LIMIT: Limit = { action: "org", max: 60, seconds: 3600 };
+export const PROJECTS_LIMIT: Limit = { action: "projects", max: 300, seconds: 60 };

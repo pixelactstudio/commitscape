@@ -21,6 +21,7 @@ import { SiteError } from "./http";
 import { deleteMyData } from "./me";
 import { jsonOf } from "./packed";
 import { saveChoices } from "./people";
+import { projectsOf } from "./projects";
 import { known, lookup, reportHead, requestBuild, resolve } from "./repos";
 import { serveCopy } from "./serve-copy";
 import { onWebhook, type Event } from "./webhooks";
@@ -474,6 +475,42 @@ describe("making a Copy", () => {
       .where(eq(repositories.id, "acme/rocket"));
     await packed(w.deps.db, row?.si ?? 0, "packs/acme/rocket/1/head-b1-quick.pack");
     expect(await status(makeCopy(w.deps, as("ann"), ROCKET))).toBe(409);
+  });
+
+  test("an organisation's Copy leaves out a repository the listing now says is private, though what was read of the organisation still says it is open", async () => {
+    const pushed = new Date().toISOString();
+    const w = await setUp([
+      hub("rocket", { pushed }),
+      hub("site", { pushed }),
+      hub("turned", { pushed }),
+    ]);
+    const reads = w.deps.github.fetcher;
+    let told = "";
+    w.deps.github.fetcher = (async (input: string, init?: RequestInit) => {
+      const answer = await reads!(input, init);
+      told += await answer.clone().text();
+      return answer;
+    }) as unknown as typeof fetch;
+    const warm = await projectsOf(w.deps, as("ann"), "acme", now());
+    expect(warm).toMatchObject({ state: "ok", counts: { projects: 3 } });
+    const listed = (name: string, isPrivate = false) => ({
+      name,
+      full_name: `acme/${name}`,
+      private: isPrivate,
+      archived: false,
+      pushed_at: "2025-11-30T12:00:00Z",
+    });
+    w.github["/users/acme"] = { login: "acme", type: "Organization" };
+    w.github["/user"] = { login: "ann" };
+    w.github["/orgs/acme/repos"] = [listed("rocket"), listed("turned", true), listed("site")];
+    const made = await makeCopy(w.deps, as("ann"), { kind: "org", owner: "acme" });
+    const copy = await readCopy(w.deps, made.id);
+    expect(told).toContain("R_turned");
+    expect(copy.kind === "org" && copy.projects).toMatchObject({
+      projects: [{ name: "rocket" }, { name: "site" }],
+      counts: { projects: 2 },
+    });
+    expect(JSON.stringify(copy)).not.toContain("turned");
   });
 
   test("a Profile's holds what everyone sees: nothing of the private work its maker sees or shows", async () => {

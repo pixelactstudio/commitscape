@@ -474,10 +474,10 @@ async function orgCopy(deps: Deps, viewer: Viewer, owner: string): Promise<Made>
   const found = await orgOf(deps, viewer, owner);
   if (found.state === "sign_in") throw new SiteError(401, found.words, { reason: "token_lost" });
   if (found.state === "not_found") throw new SiteError(404, "GitHub knows no such account.");
-  const projects = await projectsOf(deps, viewer, owner, now(), true, COPY_READING_MS);
-  const use = await projectUse(deps, viewer, owner, true);
   const rows = found.org.rows.filter((r) => r.private === false);
   const open = new Set(rows.map((r) => (r.remote ?? "").toLowerCase()));
+  const projects = await projectsOf(deps, viewer, owner, now(), open, COPY_READING_MS);
+  const use = await projectUse(deps, viewer, owner, open);
   const since = now() - LISTED_WITHIN;
   const body = {
     org: { ...found.org, rows },

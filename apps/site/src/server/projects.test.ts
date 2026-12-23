@@ -3,6 +3,8 @@ import { expect, test, vi } from "vite-plus/test";
 import { schema, seedIndex, type Db } from "@commitscape/server";
 import { signedIn, testDeps, viewer } from "#/test/deps";
 import { graphqlOf, hub, type Hub } from "#/test/estate";
+import { forgetBriefly } from "./briefly";
+import { allow, PROJECTS_LIMIT } from "./limits";
 import { projectsOf, projectUse, toAsk } from "./projects";
 
 vi.mock("./context", () => ({
@@ -76,9 +78,9 @@ const REPOS: Hub[] = [
   hub("vault", { private: true }),
 ];
 
-async function setUp(repos: Hub[] = REPOS) {
+async function setUp(repos: Hub[] = REPOS, fetcher: typeof fetch = graphqlOf(repos)) {
   const deps = await testDeps({
-    github: { api: "http://github.test", fetcher: graphqlOf(repos) },
+    github: { api: "http://github.test", fetcher },
   });
   await deps.db.insert(user).values({ id: "u1", name: "Ada", email: "ada@example.com" });
   await deps.db
@@ -193,12 +195,63 @@ test("a project nobody looks after says which bot changes it, when a bot changed
   expect(by.get("staffed")).toMatchObject({ keepers: [{ login: "ada" }], bot: null });
 });
 
-test("a public view leaves out every private project", async () => {
+test("a view of what is open lists only those repositories, never a private one, and counts only them", async () => {
   const deps = await setUp();
-  const found = await projectsOf(deps, me(), "acme", AT, true);
+  const found = await projectsOf(
+    deps,
+    me(),
+    "acme",
+    AT,
+    new Set(["acme/rocket", "acme/old", "acme/vault"]),
+  );
   if (found.state !== "ok") throw new Error(found.state);
-  expect(found.projects.map((p) => p.name)).not.toContain("vault");
+  expect(found.projects.map((p) => p.name).sort()).toEqual(["old", "rocket"]);
+  expect(found.counts.projects).toBe(2);
   expect(found.app).toBeNull();
+  expect(JSON.stringify(found)).not.toContain("vault");
+});
+
+const seeing = (repos: Hub[], sees: boolean) => {
+  const estate = graphqlOf(repos);
+  return (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    if (url.pathname === "/graphql") return estate(input, init);
+    return sees ? Response.json({ id: "vault".length }) : Response.json({}, { status: 404 });
+  }) as typeof fetch;
+};
+
+test("a private project with a Report is listed, and counted in what projects use, only while GitHub still shows it to the reader", async () => {
+  for (const sees of [true, false]) {
+    const deps = await setUp(REPOS, seeing(REPOS, sees));
+    await repository(deps.db, "vault", [[1, 1], [1, 2], [1, 3]], { isPrivate: true });
+    const found = await projectsOf(deps, me(), "acme", AT);
+    if (found.state !== "ok") throw new Error(found.state);
+    expect(found.projects.some((p) => p.name === "vault")).toBe(sees);
+    expect(found.counts.projects).toBe(sees ? 5 : 4);
+    if (!sees) expect(JSON.stringify(found)).not.toContain("vault");
+    const use = await projectUse(deps, me(), "acme", null, AT);
+    expect(use).toMatchObject({ of: sees ? 4 : 3 });
+  }
+});
+
+test("the same reader asking again within seconds is answered without reading the Reports again", async () => {
+  const deps = await setUp();
+  const execute = vi.spyOn(deps.db, "execute");
+  await projectsOf(deps, me(), "acme", AT);
+  const once = execute.mock.calls.length;
+  expect(once).toBeGreaterThan(0);
+  await projectsOf(deps, me(), "acme", AT);
+  expect(execute.mock.calls.length).toBe(once);
+  forgetBriefly(deps.db);
+  await projectsOf(deps, me(), "acme", AT);
+  expect(execute.mock.calls.length).toBe(once * 2);
+});
+
+test("a reader who asks for the page more than three hundred times a minute is told to wait", async () => {
+  const deps = await setUp();
+  for (let i = 0; i < PROJECTS_LIMIT.max; i++) await allow(deps.db, PROJECTS_LIMIT, "user:u1");
+  await expect(projectsOf(deps, me(), "acme", AT)).rejects.toMatchObject({ status: 429 });
+  await expect(projectUse(deps, me(), "acme", null, AT)).rejects.toMatchObject({ status: 429 });
 });
 
 test("while GitHub is still being read it says how far, and a signed-out visitor is asked to sign in", async () => {
@@ -242,12 +295,12 @@ test("who wrote the most is asked only while they still commit somewhere, else w
 
 test("which projects use another is known only among those that could be read, and once the account is read", async () => {
   const deps = await setUp();
-  expect(await projectUse(deps, me(), "acme", false, AT)).toEqual({
+  expect(await projectUse(deps, me(), "acme", null, AT)).toEqual({
     usedBy: {},
     advisories: {},
     read: 0,
     of: 0,
   });
   await projectsOf(deps, me(), "acme", AT);
-  expect(await projectUse(deps, me(), "acme", false, AT)).toMatchObject({ usedBy: {}, of: 3 });
+  expect(await projectUse(deps, me(), "acme", null, AT)).toMatchObject({ usedBy: {}, of: 3 });
 });

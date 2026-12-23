@@ -23,7 +23,7 @@ export const getMyOrgs = createServerFn({ method: "GET" }).handler(() =>
 export const getProjects = createServerFn({ method: "GET" })
   .validator(ownerInput)
   .handler(({ data }) =>
-    projectsOf(deps(), viewerOf(getRequest()), data.owner, undefined, false, undefined, env.GITHUB_APP_SLUG),
+    projectsOf(deps(), viewerOf(getRequest()), data.owner, undefined, null, undefined, env.GITHUB_APP_SLUG),
   );
 
 /** Which of an account's projects use another of them, and how many vulnerable dependencies each has. */
