@@ -117,7 +117,9 @@ const one: ReleaseViewProps = {
         item("Czech and Finnish messages", 2819, "riley"),
         item("Adapters can say how long a page may be kept", 2788, "kenji"),
         item("atlas dev opens on a free port when 3000 is taken", 2805, "aiyana"),
-        ...Array.from({ length: 47 }, (_, i) => item(`Another feature ${i}`, i === 0 ? 2809 : 2700 + i, "sam")),
+        ...Array.from({ length: 47 }, (_, i) =>
+          item(`Another feature ${i}`, i === 0 ? 2809 : 2700 + i, "sam"),
+        ),
       ],
     },
     {
