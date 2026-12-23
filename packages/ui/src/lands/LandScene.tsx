@@ -402,7 +402,7 @@ export function LandScene(props: LandSceneProps) {
         }));
   }, [plan, whole]);
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
-    if (e.target !== e.currentTarget || e.altKey || e.metaKey || e.ctrlKey || !view) return;
+    if (e.target !== e.currentTarget || e.altKey || e.metaKey || e.ctrlKey) return;
     if (ARROWS.has(e.key) || e.key === "Home" || e.key === "End") {
       e.preventDefault();
       const from = pointed
@@ -420,7 +420,7 @@ export function LandScene(props: LandSceneProps) {
               );
       const next = spots[at];
       if (!next) return;
-      const [x, y] = view.where(...next.at, next.rank) ?? [0, 0];
+      const [x, y] = view?.where(...next.at, next.rank) ?? [size.width / 2, height / 2];
       point(next, x, y, true);
     } else if ((e.key === "Enter" || e.key === " ") && pointed) {
       e.preventDefault();
