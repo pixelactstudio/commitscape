@@ -6,6 +6,7 @@ test("a personal API token made on the account page reads Reports, CSV and MCP a
   playwright,
 }) => {
   await page.goto("/me#command-line");
+  await page.waitForLoadState("networkidle");
   const tokens = page.getByRole("region", { name: "Command line and tools" });
   await tokens.getByRole("button", { name: "Make a token" }).click();
   const naming = page.getByRole("dialog", { name: "Make a token" });
