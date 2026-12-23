@@ -28,6 +28,15 @@ export function tideSegments(days: readonly number[], releases: readonly Release
   return out;
 }
 
+/** Round numbers below the highest, about three of them, to measure by. */
+export function gridOf(most: number): number[] {
+  const raw = most / 4;
+  if (raw < 1) return [];
+  const unit = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map((m) => m * unit).find((v) => v >= raw)!;
+  return Array.from({ length: Math.floor((most - 1) / step) }, (_, i) => (i + 1) * step);
+}
+
 const TOP = 44;
 const BAR = 34;
 
@@ -113,6 +122,7 @@ export function layoutTide(
       height: waiting * scale + 3,
     },
     top: o.height - top * scale,
+    grid: gridOf(top).map((v) => ({ value: v, y: o.height - v * scale })),
     x,
     plot,
     /** The release, or what waits, under a day. `marks.length` stands for what waits. */

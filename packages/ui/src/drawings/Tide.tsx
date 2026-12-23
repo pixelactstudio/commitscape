@@ -100,6 +100,13 @@ export function Tide({
         <Ramp id={`${uid}a`} ramp="amount" from={height} to={layout.top} />
         <Ramp id={`${uid}e`} ramp="crest" from={height} to={layout.top} />
       </defs>
+      {layout.grid.map((g) => (
+        <path
+          key={g.value}
+          d={`M0 ${f1(g.y)}H${f1(layout.plot)}`}
+          stroke={paint("line-subtle")}
+        />
+      ))}
       {marks.map((m) => (
         <path key={m.at} d={`M${f1(layout.x(m.at))} ${height}v5`} stroke={paint("line-strong")} />
       ))}

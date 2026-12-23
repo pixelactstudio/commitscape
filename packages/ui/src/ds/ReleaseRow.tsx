@@ -10,6 +10,7 @@ export type ReleaseRowProps = {
   commits: number | null;
   yours?: number | null;
   selected?: boolean;
+  wide?: boolean;
   href?: string;
   onOpen?: () => void;
   className?: string;
@@ -25,6 +26,7 @@ export function ReleaseRow({
   commits,
   yours,
   selected = false,
+  wide = false,
   href,
   onOpen,
   className,
@@ -45,7 +47,7 @@ export function ReleaseRow({
           href={href}
           onClick={onOpen}
           title={version}
-          className="w-16 shrink-0 truncate type-body-14-medium text-primary"
+          className={cx("shrink-0 truncate type-body-14-medium text-primary", wide ? "w-32" : "w-16")}
         >
           {version}
         </Stretch>
@@ -60,7 +62,12 @@ export function ReleaseRow({
           {commits === null ? "" : many(commits, "commit", "commits")}
         </span>
         <span className="w-15 shrink-0 text-right type-small-13-medium whitespace-nowrap text-you @max-lg:hidden">
-          {yours ? `${grouped(yours)} yours` : ""}
+          {yours ? (
+            <>
+              {grouped(yours)}
+              <span className="sr-only"> yours</span>
+            </>
+          ) : null}
         </span>
       </div>
     </div>
