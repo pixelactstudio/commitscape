@@ -100,7 +100,7 @@ export function HillsSkeleton() {
 
 const Metrics = () => (
   <div className="grid grid-cols-2 border-b border-line-default sm:flex">
-    {["Commits", "People", "Lines added", "Pull requests merged"].map((label) => (
+    {["Commits", "Authors and co-authors", "Lines added", "Pull requests merged"].map((label) => (
       <div
         key={label}
         className="flex h-22 flex-1 flex-col gap-1 pt-4 pl-6 max-sm:h-21 max-sm:pl-4"
