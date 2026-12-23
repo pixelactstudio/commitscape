@@ -24,6 +24,7 @@
     "./shell": "./src/shell/index.ts",
     "./ds": "./src/ds/index.ts",
     "./words": "./src/words.ts",
+    "./route": "./src/route.ts",
     "./arriving": "./src/arriving/index.ts"
   },
   "scripts": {
