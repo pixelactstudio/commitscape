@@ -19,9 +19,32 @@ env:
 
 jobs:
   screens:
-    name: screens
+    name: screens ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: ${{ matrix.limit || 45 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: small
+            repos: "acme/ownership|alpha/f.txt|alpha/"
+            clone: ""
+            accounts: "1"
+          - name: hexyl
+            repos: "sharkdp/hexyl|src/main.rs|src/"
+            clone: sharkdp/hexyl
+            accounts: "0"
+          - name: react
+            repos: "facebook/react|packages/react/src/ReactHooks.js|packages/"
+            clone: facebook/react
+            accounts: "0"
+          - name: terrain
+            repos: "sharkdp/hexyl|src/lib.rs,facebook/react|packages/react/src/ReactHooks.js,acme/ownership|alpha/f.txt|4"
+            terrain: "TheAlgorithms/Python|sorts/quick_sort.py"
+            clone: sharkdp/hexyl facebook/react TheAlgorithms/Python
+            accounts: "0"
+            spec: terrain.spec.ts
+            limit: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
@@ -54,34 +77,42 @@ jobs:
           cargo build --release -p commitscape -p commitscape-engine
 
       - name: Clone the repositories with their whole history
+        if: matrix.clone != ''
+        env:
+          CLONE: ${{ matrix.clone }}
         run: |
-          mkdir -p "$RUNNER_TEMP/remotes"
-          git clone --bare --quiet https://github.com/sharkdp/hexyl "$RUNNER_TEMP/remotes/hexyl.git"
-          git clone --bare --quiet https://github.com/facebook/react "$RUNNER_TEMP/remotes/react.git"
-          git clone --bare --quiet https://github.com/TheAlgorithms/Python "$RUNNER_TEMP/remotes/python.git"
-          echo "E2E_REMOTES=sharkdp/hexyl=$RUNNER_TEMP/remotes/hexyl.git,facebook/react=$RUNNER_TEMP/remotes/react.git,TheAlgorithms/Python=$RUNNER_TEMP/remotes/python.git" >> "$GITHUB_ENV"
+          remotes=""
+          for repo in $CLONE; do
+            dir="$RUNNER_TEMP/remotes/${repo#*/}.git"
+            git clone --bare --quiet "https://github.com/$repo" "$dir"
+            remotes="${remotes:+$remotes,}$repo=$dir"
+          done
+          echo "E2E_REMOTES=$remotes" >> "$GITHUB_ENV"
+          if [ "$CLONE" = sharkdp/hexyl ]; then echo "SCREENS_SHARE=$RUNNER_TEMP/remotes/hexyl.git" >> "$GITHUB_ENV"; fi
 
       - name: Shoot every screen
         working-directory: apps/site
         env:
           SCREENS: "1"
-          SCREENS_REPOS: "sharkdp/hexyl|src/lib.rs,facebook/react|packages/react/src/ReactHooks.js,acme/ownership|alpha/f.txt|4"
-          TERRAIN_REPOS: "TheAlgorithms/Python|sorts/quick_sort.py"
+          SCREENS_REPOS: ${{ matrix.repos }}
+          SCREENS_ACCOUNTS: ${{ matrix.accounts }}
+          TERRAIN_REPOS: ${{ matrix.terrain }}
+          SPEC: ${{ matrix.spec || 'screens.spec.ts' }}
           E2E_TIME_LIMIT_SECONDS: "1800"
         run: |
           pnpm exec playwright install --with-deps chromium
-          pnpm exec playwright test build.setup.ts screens.spec.ts terrain.spec.ts --reporter=list
+          pnpm exec playwright test build.setup.ts "$SPEC" --reporter=list
 
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: screens
+          name: screens-${{ matrix.name }}
           path: apps/site/screens
           retention-days: 14
 
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-results
+          name: test-results-${{ matrix.name }}
           path: apps/site/test-results
           retention-days: 14

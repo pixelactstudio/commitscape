@@ -289,6 +289,12 @@ export function timesWords(base: number | null, other: number | null): string {
   return "the same";
 }
 
+const soonerWords = (base: number | null, other: number | null): string => {
+  if (base === null || other === null) return "";
+  if (base === other) return "the same";
+  return other < base ? "sooner" : "later";
+};
+
 const distance = (base: number | null, other: number | null): number => {
   if (base === null || other === null) return -1;
   if (base === other) return 0;
@@ -320,7 +326,10 @@ export function numberRows(sides: Side[], oldBefore: number): NumberRow[] {
       name: row.name,
       note: row.note,
       values: sides.map((s) => valueWords(s, row)),
-      times: timesWords(a?.numbers[row.key] ?? null, b?.numbers[row.key] ?? null),
+      times:
+        row.key === "firstReview"
+          ? soonerWords(a?.numbers[row.key] ?? null, b?.numbers[row.key] ?? null)
+          : timesWords(a?.numbers[row.key] ?? null, b?.numbers[row.key] ?? null),
     }));
 }
 
@@ -522,6 +531,7 @@ export function peopleFinding(sides: Side[]): { title: string; note: string } {
 
 /** "A quarter", "Half", "Most": a share as it is said at the start of a sentence. */
 export function fraction(share: number): string {
+  if (share >= 0.9995) return "All";
   if (share >= 0.95) return "Nearly all";
   if (share >= 0.72) return "Most";
   if (share >= 0.6) return "Two thirds";

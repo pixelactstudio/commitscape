@@ -301,6 +301,7 @@ function Actions({ a, b }: { a: string; b: string }) {
       <Button
         icon={Image01}
         href={`/u/${a}/cards?${new URLSearchParams({ card: "versus", vs: b })}`}
+        className="max-sm:[&_svg]:hidden"
       >
         Make a Card
       </Button>

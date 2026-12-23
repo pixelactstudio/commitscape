@@ -94,6 +94,7 @@ function ComparePage() {
     <YouSpace
       title={compared ? `Comparing ${HOW_MANY[names.length]} repositories` : "Compare repositories"}
       crumb={first ? { page: "Overview", href: `/gh/${first}` } : undefined}
+      phoneActions={false}
       actions={
         <>
           {full ? (

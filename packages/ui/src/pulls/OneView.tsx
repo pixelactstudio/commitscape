@@ -757,7 +757,7 @@ function Beside({
               size="xs"
               className="self-start max-sm:h-11"
             >
-              All {grouped(list.length)}
+              {list.length < total ? "Show" : "All"} {grouped(list.length)}
             </Button>
           )}
         </Part>

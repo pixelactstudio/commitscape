@@ -466,7 +466,10 @@ function Year({
           <dl className="flex w-26 shrink-0 flex-col gap-4 max-sm:hidden">
             {[
               [grouped(totals.made), "commits and pull requests"],
-              [grouped(totals.reviewed), "reviews for others"],
+              [
+                grouped(totals.reviewed),
+                totals.reviewed === 1 ? "review for others" : "reviews for others",
+              ],
             ].map(([value, label]) => (
               <div key={label} className="flex flex-col-reverse">
                 <dt className="type-small-13 text-secondary">{label}</dt>

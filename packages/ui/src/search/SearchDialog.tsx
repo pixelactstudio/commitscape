@@ -139,7 +139,9 @@ export function Answers({
             autoComplete="off"
             spellCheck={false}
             enterKeyHint="go"
-            placeholder="A file, a person, a pull request, a page"
+            placeholder={
+              phone ? "A file, a person, a page" : "A file, a person, a pull request, a page"
+            }
             value={query}
             onChange={(event) => {
               setChosen(null);

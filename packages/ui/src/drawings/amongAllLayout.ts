@@ -1,4 +1,4 @@
-import { crest, f1, land, peak, smooth, spot, type Point } from "./math";
+import { f1, land, mono, peak, smooth, spot, type Point } from "./math";
 
 /** One person's counts and everybody's along the same periods, on the one scale of everybody's busiest. */
 export function layoutAmongAll(
@@ -16,9 +16,9 @@ export function layoutAmongAll(
   const b = points(own);
   return {
     all: land(a, o.height),
-    allLine: crest(everybody, a, 0),
+    allLine: mono(a),
     mine: land(b, o.height),
-    mineLine: crest(own, b, 0),
+    mineLine: mono(b),
     top: o.height - top * scale,
     most: peak(all),
     ticks: (marks: readonly { at: number }[], periods: number) =>

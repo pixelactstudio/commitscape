@@ -160,7 +160,7 @@ export function About({
           />
           <Fact
             name="Code"
-            value={`${short(outline.code_lines)} lines`}
+            value={`${short(outline.code_lines)} ${outline.code_lines === 1 ? "line" : "lines"}`}
             detail={`${grouped(outline.files)} ${outline.files === 1 ? "file" : "files"} in ${grouped(outline.folders)} ${outline.folders === 1 ? "folder" : "folders"}`}
           />
           {outline.first_commit !== null && (

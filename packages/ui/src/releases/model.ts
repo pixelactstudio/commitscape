@@ -320,17 +320,11 @@ export function noteGroups(
   });
 }
 
-/** The folders a release changed most: its Areas joined by their first folder. */
+/** The folders a release changed most: its first six Areas, which come most changed first. */
 export function changedFolders(areas: readonly ReleaseArea[]): { name: string; commits: number }[] {
-  const by = new Map<string, number>();
-  for (const a of areas) {
-    const name = a.folder.split("/")[0] || "the root";
-    by.set(name, (by.get(name) ?? 0) + a.commits);
-  }
-  return [...by]
-    .map(([name, commits]) => ({ name, commits }))
-    .sort((a, b) => b.commits - a.commits || a.name.localeCompare(b.name))
-    .slice(0, 6);
+  return areas
+    .slice(0, 6)
+    .map((a) => ({ name: a.folder.replace(/\/$/, "") || "the root", commits: a.commits }));
 }
 
 /** The notes Markdown as groups of plain items: each `### Title` with its `- item` lines, links reduced to their words, the commit link and author dropped and the pull request kept as a number. */
@@ -346,7 +340,10 @@ export function notesOf(
       const text = raw
         .replace(/\s*\(\[[0-9a-f]{7,40}\]\([^)]*\)\)\s*$/, "")
         .replace(/\s*\([0-9a-f]{7,40}\)\s*$/, "")
-        .replace(/\s*\((?:\[#\d+\]\([^)]*\)|#\d+)\)( by @[\w-]+(\[bot\])?)?/g, "")
+        .replace(
+          /\s*\((?:\[#\d+\]\([^)]*\)|#\d+)(?: by @[\w-]+(?:\[bot\])?)?\)(?: by @[\w-]+(?:\[bot\])?)?/g,
+          "",
+        )
         .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
         .replace(/\\([\\*_<[\]~])/g, "$1");
       out.at(-1)?.items.push({ text, pull: pr ? Number(pr[1] ?? pr[2]) : null });

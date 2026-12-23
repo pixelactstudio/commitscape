@@ -329,13 +329,15 @@ function HotspotPanes(props: RiskViewProps) {
         className="flex min-w-0 flex-col gap-5 p-6 max-lg:hidden lg:flex-[748_1_0]"
       >
         <PaneHeader id="risk-hotspots" title={hotTitle(hotspotCount)} note={note} />
-        <Hotspots
-          label={hotTitle(hotspotCount)}
-          files={dots}
-          height={420}
-          width={700}
-          onSelect={(path) => onOpen?.(to.file(path))}
-        />
+        {rows.length > 0 && (
+          <Hotspots
+            label={hotTitle(hotspotCount)}
+            files={dots}
+            height={420}
+            width={700}
+            onSelect={(path) => onOpen?.(to.file(path))}
+          />
+        )}
         {rows.length > 0 && (
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
             {rows.some(mine) && <Dot tone="data-you" words="Yours" />}
@@ -565,7 +567,9 @@ function Pairs({
       ? "Files of one folder that are committed together."
       : !file && current === "files"
         ? "How many files each one keeps changing with."
-        : "A bar is every commit that changed either file. The strong part in the middle changed both.";
+        : rows.length === 0
+          ? "A pair is two files that are often changed by the same commit."
+          : "A bar is every commit that changed either file. The strong part in the middle changed both.";
   const scale = pairScale(rows);
   return (
     <section
@@ -641,9 +645,23 @@ function Row({ children }: { children: ReactNode }) {
   );
 }
 
+const nameIn = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+function Twin({ path }: { path: string; strong?: boolean }) {
+  return (
+    <span className="flex min-w-0 flex-col py-1" title={path}>
+      <span className="truncate type-body-14-medium text-primary">{nameIn(path)}</span>
+      <span className="truncate type-small-13 text-tertiary">
+        {path.slice(0, -nameIn(path).length - 1)}
+      </span>
+    </span>
+  );
+}
+
 function Pair({ row, scale, href }: { row: PairRow; scale: number; href: RiskViewProps["href"] }) {
   const of = (n: number) => `${(n / scale) * 100}%`;
   const half = row.both / 2;
+  const Side = nameIn(row.a) === nameIn(row.b) ? Twin : Path;
   return (
     <Row>
       <span className="flex min-w-0 flex-1 justify-end">
@@ -651,7 +669,7 @@ function Pair({ row, scale, href }: { row: PairRow; scale: number; href: RiskVie
           href={href(to.file(row.a))}
           className={cx("min-w-0 rounded-sm no-underline hov:underline", ringInside)}
         >
-          <Path path={row.a} strong />
+          <Side path={row.a} strong />
         </Pressable>
       </span>
       <span
@@ -682,7 +700,7 @@ function Pair({ row, scale, href }: { row: PairRow; scale: number; href: RiskVie
           href={href(to.file(row.b))}
           className={cx("min-w-0 rounded-sm no-underline hov:underline", ringInside)}
         >
-          <Path path={row.b} strong />
+          <Side path={row.b} strong />
         </Pressable>
       </span>
       <span className="w-11 shrink-0 text-right type-body-14 text-primary">

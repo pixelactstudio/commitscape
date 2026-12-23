@@ -240,6 +240,8 @@ export function DataTable({
   columns: string[];
   rows: (string | number)[][];
 }) {
+  const read = (cell: string | number) =>
+    typeof cell === "number" ? Math.round(cell * 100) / 100 : cell;
   return (
     <table className="sr-only">
       <caption>{caption}</caption>
@@ -258,10 +260,10 @@ export function DataTable({
             {row.map((cell, j) =>
               j === 0 ? (
                 <th key={j} scope="row">
-                  {cell}
+                  {read(cell)}
                 </th>
               ) : (
-                <td key={j}>{typeof cell === "number" ? Math.round(cell * 100) / 100 : cell}</td>
+                <td key={j}>{read(cell)}</td>
               ),
             )}
           </tr>

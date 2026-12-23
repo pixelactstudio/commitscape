@@ -179,7 +179,9 @@ export function CodeView({
                       onClick={note.onOpen}
                       className={cx(
                         "cursor-pointer rounded-sm px-1 font-sans whitespace-nowrap hov:text-primary hov:underline",
-                        on ? "bg-surface-selected" : "bg-surface-sheet",
+                        on
+                          ? "bg-surface-selected shadow-[-12px_0_0_var(--surface-selected)]"
+                          : "bg-surface-sheet shadow-[-12px_0_0_var(--surface-sheet)]",
                       )}
                     >
                       {note.words}

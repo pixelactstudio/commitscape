@@ -5,6 +5,7 @@ import { Button } from "../ds/Button";
 import { cx, ringInside } from "../ds/cx";
 import { Fact } from "../ds/Fact";
 import { PaneHeader } from "../ds/PaneHeader";
+import { Path } from "../ds/Path";
 import { Person } from "../ds/Person";
 import { Prose } from "../code/Prose";
 import { grouped, many } from "../format";
@@ -188,9 +189,9 @@ export function ReleaseView(p: ReleaseViewProps) {
             const onPhone = open.has(g.title) ? g.items.length : (NOTES_ON_PHONE[n] ?? 2);
             const restOnPhone = Math.max(0, g.items.length - onPhone);
             const more = (count: number) => {
-              const fixes = count === 1 ? " fix" : " fixes";
-              const noun = g.title === "New" ? " features" : g.title === "Fixed" ? fixes : "";
-              return `${grouped(count)} more${noun}`;
+              if (g.title === "New") return many(count, "more feature", "more features");
+              if (g.title === "Fixed") return many(count, "more fix", "more fixes");
+              return `${grouped(count)} more`;
             };
             return (
               <section
@@ -324,6 +325,11 @@ export function ReleaseView(p: ReleaseViewProps) {
                   </li>
                 ))}
               </ul>
+              {p.firsts.length > 4 && (
+                <p className="type-small-13 text-tertiary">
+                  and {grouped(p.firsts.length - 4)} more
+                </p>
+              )}
             </>
           )}
           {p.folders.length > 0 && (
@@ -334,11 +340,13 @@ export function ReleaseView(p: ReleaseViewProps) {
                 {p.folders.map((f) => (
                   <li key={f.name} className="flex flex-col gap-1.5">
                     <span className="flex items-baseline justify-between gap-3">
-                      <span className="min-w-0 truncate type-body-14 text-primary">
+                      <span className="min-w-0 flex-1 truncate type-body-14 text-primary">
                         {f.name === "the root" ? (
                           f.name
                         ) : (
-                          <EntityLink to={to.folder(`${f.name}/`)}>{f.name}</EntityLink>
+                          <EntityLink to={to.folder(`${f.name}/`)}>
+                            <Path path={f.name} />
+                          </EntityLink>
                         )}
                       </span>
                       <span className="shrink-0 type-small-13 whitespace-nowrap text-secondary">

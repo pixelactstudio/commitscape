@@ -69,7 +69,9 @@ function Name({ person, you, side }: { person: VersusPerson; you: boolean; side:
         />
       </Pressable>
       <div className={cx("flex min-w-0 flex-col", side === "a" && "items-end text-right")}>
-        <span className="truncate type-title-28 text-primary">{name}</span>
+        <span className="line-clamp-2 max-w-full type-title-28 break-words text-primary">
+          {name}
+        </span>
         <SubLine person={person} you={you} />
       </div>
     </div>

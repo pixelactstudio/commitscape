@@ -542,6 +542,7 @@ export function WaitSpread({
   const halfAt = left ? layout.median - 8 : layout.median + 8;
   const halfEnd = left ? layout.median - 8 : layout.median + 8 + halfWidth;
   const crowded = halfEnd + 6 > overStart;
+  const struck = layout.median > overStart - 6;
   const under = (seconds: number) =>
     waits.length ? waits.filter((w) => w <= seconds).length / waits.length : 0;
   const stops = [3600, 14_400, 86_400, 259_200, 604_800];
@@ -607,7 +608,12 @@ export function WaitSpread({
         </Label>
       )}
       {over ? (
-        <Label x={width} y={crowded && !compact ? 20 : 2} anchor="end" kind="small">
+        <Label
+          x={struck ? Math.round(layout.median - 8) : width}
+          y={crowded && !compact ? 20 : 2}
+          anchor="end"
+          kind="small"
+        >
           {over}
         </Label>
       ) : null}

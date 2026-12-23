@@ -75,11 +75,13 @@ export function journeyOf({
     when:
       reviewedAt !== null
         ? `${took(Math.max(0, reviewedAt - h.createdAt))} after opening`
-        : !open
-          ? "Closed without one"
-          : pickup !== null
-            ? `Usually within ${took(pickup)}`
-            : "Nobody has looked yet",
+        : h.state === "merged"
+          ? "Merged without one"
+          : !open
+            ? "Closed without one"
+            : pickup !== null
+              ? `Usually within ${took(pickup)}`
+              : "Nobody has looked yet",
   });
   const review = usual("review");
   steps.push({

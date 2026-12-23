@@ -182,7 +182,7 @@ test("buildUp fills every day from the base to the tag", () => {
   expect(rows[1]).toEqual([0, 2, 0]);
 });
 
-test("changedFolders joins Areas by their first folder", () => {
+test("changedFolders names each Area with its own count, never a sum", () => {
   const area = (folder: string, commits: number) => ({
     folder,
     commits,
@@ -190,8 +190,9 @@ test("changedFolders joins Areas by their first folder", () => {
     lines_added: null,
     lines_removed: null,
   });
-  expect(changedFolders([area("a/b", 2), area("a/c", 3), area("", 1)])).toEqual([
-    { name: "a", commits: 5 },
+  expect(changedFolders([area("a/c/", 3), area("a/b/", 2), area("", 1)])).toEqual([
+    { name: "a/c", commits: 3 },
+    { name: "a/b", commits: 2 },
     { name: "the root", commits: 1 },
   ]);
 });
@@ -200,10 +201,17 @@ test("notesOf keeps the pull request and drops links and authors", () => {
   const notes = [
     "### Features",
     "- Split route manifests ([#12](https://x/pull/12)) by @ana ([abc1234](https://x/c/abc1234))",
+    "- Add shell completion (#251 by @bo) (#251) by @bo",
     "### Thanks",
     "- ana",
   ].join("\n");
   expect(notesOf(notes)).toEqual([
-    { title: "Features", items: [{ text: "Split route manifests", pull: 12 }] },
+    {
+      title: "Features",
+      items: [
+        { text: "Split route manifests", pull: 12 },
+        { text: "Add shell completion", pull: 251 },
+      ],
+    },
   ]);
 });

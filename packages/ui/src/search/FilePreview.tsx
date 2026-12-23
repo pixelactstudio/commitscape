@@ -5,6 +5,7 @@ import { cx } from "../ds/cx";
 import { Shortcut } from "../ds/Shortcut";
 import { date, grouped } from "../format";
 import { whenWords } from "../places/words";
+import { TERRAIN } from "../words";
 
 const BARS = { width: 276, height: 56 };
 
@@ -88,7 +89,7 @@ export function FilePreview({
         )}
       </dl>
       <div className="flex flex-col items-start gap-2.5 border-t border-line-default pt-4">
-        {onMap && <Act keys="Alt M" word="Show it on the map" onClick={onMap} />}
+        {onMap && <Act keys="Alt M" word={`Show it on ${TERRAIN}`} onClick={onMap} />}
         <Act keys="Alt Y" word="Copy its path" onClick={onCopy} />
       </div>
     </>

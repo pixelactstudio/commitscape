@@ -143,6 +143,8 @@ export const MANY_PEOPLE = 1000;
 export const sharesTold = (river: River): number =>
   river.commits > 0 ? river.held / river.commits : 0;
 
+const LED_MONTHS = 24;
+
 function led(river: River, who: Named, anchor: number): string | null {
   const last = runs(river).slice(-3);
   if (last.length < 2) return null;
@@ -175,7 +177,7 @@ export function riverWords(
       : `${capital(word(river.bus_factor))} people made ${share}`;
   const counted = `Commits ${during}, and their share.`;
   if (river.people === 0)
-    return { title: `Nobody committed ${during}`, list: "Nobody yet", note: counted };
+    return { title: `Nobody committed ${during}`, list: "Nobody", note: counted };
   if (river.people > MANY_PEOPLE) {
     const band = river.bands.find((b) => b.people > 0);
     const top = river.rows[0]?.share ?? 0;
@@ -196,7 +198,7 @@ export function riverWords(
       note: "Commits, and their share.",
     };
   }
-  const told = led(river, who, anchor);
+  const told = river.led.length <= LED_MONTHS ? led(river, who, anchor) : null;
   if (told) return { title: told, list: held, note: counted };
   const names = set.map((r) => who(r.person));
   return {

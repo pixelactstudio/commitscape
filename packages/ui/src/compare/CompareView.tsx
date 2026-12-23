@@ -320,7 +320,15 @@ function Bands({ sides, at, oldBefore }: { sides: Side[]; at: number; oldBefore:
                   label={`${s.name}: ${s.peopleTotal} people, a circle each as large as their commits`}
                 />
               ) : (
-                <Absent side={s} shape="land" words="Its people were not read" />
+                <Absent
+                  side={s}
+                  shape="land"
+                  words={
+                    s.numbers.people === 0
+                      ? "Nobody committed in 12 months"
+                      : "Its people were not read"
+                  }
+                />
               );
             return (
               <Cell
@@ -344,7 +352,9 @@ function Bands({ sides, at, oldBefore }: { sides: Side[]; at: number; oldBefore:
           {sides.map((s, i) => {
             const lines = s.numbers.lines;
             const gone = s.numbers.withoutActiveOwner;
-            const of = lines ? `of ${amount(lines)} lines` : "of its lines";
+            const of = lines
+              ? `of ${amount(lines)} ${lines === 1 ? "line" : "lines"}`
+              : "of its lines";
             const draw = (height: number, width: number, trim: boolean, lean: number) =>
               lines ? (
                 <CodeIsle
@@ -482,7 +492,7 @@ function Bands({ sides, at, oldBefore }: { sides: Side[]; at: number; oldBefore:
                 key={s.id}
                 side={s}
                 value={shown(s, "releases", oldBefore)}
-                unit="releases in 12 months"
+                unit={`${s.numbers.releases === 1 ? "release" : "releases"} in 12 months`}
                 short="in 12 months"
               >
                 <ByRoom wide={draw(120, 412)} phone={draw(84, 358)} />
@@ -517,10 +527,7 @@ function NumberTable({
               key={s.id}
               scope="col"
               title={s.id}
-              className={cx(
-                "truncate pl-3 text-right type-body-14-medium text-primary",
-                phone ? "w-21" : "w-19",
-              )}
+              className="w-24 truncate pl-3 text-right type-body-14-medium text-primary"
             >
               {s.name}
             </th>
@@ -535,7 +542,7 @@ function NumberTable({
       <tbody>
         {rows.map((r) => (
           <tr key={r.key} className={cx("border-t border-line-subtle", phone ? "h-12" : "h-10")}>
-            <th scope="row" className="truncate text-left font-normal">
+            <th scope="row" className={cx("text-left font-normal", !phone && "truncate")}>
               <span className={cx("type-body-14", phone ? "text-secondary" : "text-primary")}>
                 {r.name}
               </span>
@@ -615,17 +622,17 @@ function Word({ cell }: { cell: WordRow["cells"][number] }) {
   const tone =
     cell.kind === "you" ? "text-you" : cell.kind === "none" ? "text-tertiary" : "text-primary";
   return (
-    <span className={cx("inline-flex min-w-0 items-center gap-1.5 type-body-14", tone)}>
+    <span className={cx("inline-flex max-w-full items-center gap-1.5 type-body-14", tone)}>
       {cell.status && <Dot status={cell.status} />}
       {cell.href ? (
         <Pressable
           href={cell.href}
-          className="truncate rounded-sm text-you no-underline hov:underline focused:outline-2 focused:outline-offset-2 focused:outline-primary"
+          className="truncate rounded-sm text-you no-underline max-sm:whitespace-normal hov:underline focused:outline-2 focused:outline-offset-2 focused:outline-primary"
         >
           {cell.text}
         </Pressable>
       ) : (
-        <span className="truncate">{cell.text}</span>
+        <span className="truncate max-sm:whitespace-normal">{cell.text}</span>
       )}
     </span>
   );

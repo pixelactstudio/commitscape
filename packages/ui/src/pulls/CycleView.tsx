@@ -175,7 +175,7 @@ export function CycleView({
                       dir="rtl"
                       title={f.folder}
                       className={cx(
-                        "w-22 shrink-0 truncate text-left text-primary max-sm:w-auto max-sm:flex-1 max-sm:type-body-16",
+                        "w-2/5 shrink-0 truncate text-left text-primary max-sm:w-auto max-sm:flex-1 max-sm:type-body-16",
                         i < 2 ? "type-body-14-medium" : "type-body-14",
                       )}
                     >

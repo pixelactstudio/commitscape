@@ -61,6 +61,11 @@ test("the review finding takes the pair who review each other most", () => {
   expect(reviewTitle(pairs, name)).toBe("Priya and Jordan review each other most");
   expect(reviewTitle(pairs.slice(2), name)).toBe("You review Jordan most");
   expect(reviewTitle([], name)).toBe("Nobody has reviewed anything here");
+  const even = [
+    { reviewer: "p", author: "j", pulls: 1 },
+    { reviewer: "me", author: "p", pulls: 1 },
+  ];
+  expect(reviewTitle(even, name)).toBe("Who reviews whom");
 });
 
 test("joined and left speaks of the last year somebody left", () => {

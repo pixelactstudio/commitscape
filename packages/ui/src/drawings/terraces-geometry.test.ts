@@ -90,3 +90,21 @@ test("thousands make small blocks and one name a step", () => {
   expect(layout.unit).toBeLessThan(8);
   expect(layout.labels.length).toBeLessThanOrEqual(5);
 });
+
+test("a long name takes the room of its neighbour, and the urgent one stays", () => {
+  const long = [
+    ...pack("latest", 1, { name: "@babel/plugin-proposal-object-rest-spread", priority: "watch" }),
+    ...pack("latest", 1, { name: "@babel/plugin-proposal-optional-chaining", priority: "act" }),
+    ...pack("latest", 40),
+  ];
+  const layout = terraceLayout(long, { width: 1200 });
+  const names = layout.labels.map((l) => long[l.index]!.name);
+  expect(names).toEqual(["@babel/plugin-proposal-optional-chaining"]);
+});
+
+test("every step keeps room for its caption", () => {
+  const x = terraceLayout([...pack("latest", 66), ...pack("patch", 16), ...pack("minor", 200)], {
+    width: 1180,
+  }).steps.map((s) => s.x);
+  expect(x[2]! - x[1]!).toBeGreaterThan(110);
+});

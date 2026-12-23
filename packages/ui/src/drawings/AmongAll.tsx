@@ -21,15 +21,16 @@ export type AmongAllProps = {
   width?: number;
 };
 
-/** The period each month begins in, its short name written where there is room. */
-function monthMarks(starts: readonly string[], width: number) {
+/** The period each month, or past 400 days each year, begins in, written where there is room. */
+function periodMarks(starts: readonly string[], width: number) {
   const out: { at: number; text: string }[] = [];
+  const long = Date.parse(starts.at(-1) ?? "") - Date.parse(starts[0] ?? "") > 400 * 864e5;
   let was = -1;
   starts.forEach((start, i) => {
     const d = new Date(Date.parse(start) + (starts.length > 1 ? 6 * 864e5 : 0));
-    const month = d.getUTCMonth();
-    if (month !== was && was !== -1) out.push({ at: i, text: monthShort(month) });
-    was = month;
+    const now = long ? d.getUTCFullYear() : d.getUTCMonth();
+    if (now !== was && was !== -1) out.push({ at: i, text: long ? String(now) : monthShort(now) });
+    was = now;
   });
   const gap = width / Math.max(1, out.length);
   const every = gap >= 34 ? 1 : gap >= 17 ? 2 : Math.ceil(34 / Math.max(1, gap));
@@ -56,7 +57,7 @@ export function AmongAll({
     () => layoutAmongAll(mine, all, { width, height }),
     [mine, all, width, height],
   );
-  const marks = useMemo(() => monthMarks(starts, width), [starts, width]);
+  const marks = useMemo(() => periodMarks(starts, width), [starts, width]);
   const last = all.length - 1;
   const x = (i: number) => spot(i, all.length, 0, width);
   const pointer = usePointer<number>({

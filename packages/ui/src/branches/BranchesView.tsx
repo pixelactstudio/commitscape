@@ -216,7 +216,7 @@ export function BranchesView({
                 ringInside,
               )}
             >
-              All {inWords(data.open.length)}
+              {data.open.length === 1 ? "The one branch" : `All ${inWords(data.open.length)}`}
               <ChevronRight size={18} className="text-tertiary" aria-hidden />
             </button>
           )}
@@ -580,7 +580,7 @@ function Merged({
     >
       <PaneHeader
         title={title}
-        note={`${capital(data.trunk)} already holds everything in them: merged, squashed or rebased.`}
+        note={`${capital(data.trunk)} already holds everything in ${count === 1 ? "it" : "them"}: merged, squashed or rebased.`}
       />
       <Command text={command} oneLine className="max-sm:hidden" />
       <div className="flex flex-wrap gap-2 max-sm:hidden">

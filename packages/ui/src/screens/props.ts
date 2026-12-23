@@ -28,6 +28,8 @@ export type ScreenBar = {
   actions?: ReactNode;
   /** What stands in place of the actions every page of the repository has. */
   instead?: ReactNode;
+  /** False where the page draws its own actions on a phone. */
+  phoneActions?: boolean;
 };
 
 /** Where a click on a person, a file, a folder or a number of commits goes: the same Report, another screen or the Code window over this one. */

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Check, XClose } from "@untitledui/icons";
 import type { PullConversation as Thread } from "@commitscape/data";
-import { many, plainMarkdown, Prose } from "@commitscape/ui";
+import { date, many, plainMarkdown, Prose } from "@commitscape/ui";
 import { Avatar, Button, IconButton, SkeletonRow } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
 import { pullConversationQuery } from "#/lib/queries";
@@ -19,7 +19,7 @@ type Entry = {
 
 const seconds = (iso: string | null): number => (iso ? Math.floor(Date.parse(iso) / 1000) : 0);
 
-const dayOf = (iso: string | null): string => (iso ? iso.slice(0, 10) : "");
+const dayOf = (iso: string | null): string => (iso ? date(seconds(iso)) : "");
 
 const NEW_TAB = { target: "_blank", rel: "noopener noreferrer" } as const;
 

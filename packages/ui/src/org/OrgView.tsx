@@ -200,7 +200,7 @@ function Decide({
           {decideTitle(projects.length)}
         </h3>
         <p className="type-body-14 text-secondary max-sm:type-small-13">
-          Give each a name, or archive it on GitHub.
+          Give {projects.length === 1 ? "it" : "each"} a name, or archive it on GitHub.
           <span className="max-sm:hidden">
             {" "}
             Then everything stays as it is, and nobody can change it.

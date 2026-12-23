@@ -126,7 +126,7 @@ export function Peek({
     ? foldersOf(insight, you).sort((a, b) => b.added + b.removed - (a.added + a.removed))
     : [];
   const widest = Math.max(1, ...folders.map((f) => f.added + f.removed));
-  const holders = insight?.holders ?? [];
+  const holders = (insight?.holders ?? []).filter((h) => h.files > 0);
   return (
     <div className="flex flex-col">
       <div className="flex h-13 items-center gap-1 pr-3 pl-6">

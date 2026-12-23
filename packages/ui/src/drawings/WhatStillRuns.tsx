@@ -68,7 +68,7 @@ export function WhatStillRuns({
           {
             name:
               written?.added === undefined
-                ? `${count(written?.left ?? 0, "line")} still run`
+                ? `${count(written?.left ?? 0, "line")} still ${written?.left === 1 ? "runs" : "run"}`
                 : `${percent(hot.share)} of ${count(written.added, "line")} still run`,
           },
         ],
