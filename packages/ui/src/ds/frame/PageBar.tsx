@@ -6,6 +6,7 @@ import { Crumb } from "../Crumb";
 export function PageBar({
   title,
   crumb,
+  beside,
   tabs,
   actions,
   headingRef,
@@ -13,6 +14,7 @@ export function PageBar({
 }: {
   title: ReactNode;
   crumb?: { page: string; href: string };
+  beside?: ReactNode;
   tabs?: ReactNode;
   actions?: ReactNode;
   headingRef?: Ref<HTMLHeadingElement>;
@@ -43,6 +45,7 @@ export function PageBar({
         >
           {title}
         </h1>
+        {beside}
       </div>
       {tabs && (
         <nav aria-label="Views" className="flex min-w-0 items-center gap-4 overflow-x-auto">

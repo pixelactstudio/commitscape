@@ -1,3 +1,4 @@
+import type { MouseEvent } from "react";
 import { short } from "../format";
 import { Avatar } from "./Avatar";
 import { cx, rowRing } from "./cx";
@@ -13,7 +14,7 @@ export type CommitRowProps = {
   time: string;
   selected?: boolean;
   href?: string;
-  onOpen?: () => void;
+  onOpen?: (event: MouseEvent<HTMLElement>) => void;
   className?: string;
   "data-preview"?: string;
 };
