@@ -180,7 +180,7 @@ function useParts(onSearch: (() => void) | undefined): SiteParts {
             label: "Pinned",
             items: pinned.map((r) => ({
               id: `pinned:${r.id}`,
-              label: r.name,
+              label: `${r.owner}/${r.name}`,
               icon: Grid01,
               lead: <RepositoryTile weeks={[]} size={18} />,
               href: `/gh/${r.owner}/${r.name}`,
@@ -262,6 +262,7 @@ function useParts(onSearch: (() => void) | undefined): SiteParts {
     others,
     choices,
     add,
+    all: signedIn ? { label: "All repositories", href: "/repositories" } : undefined,
     onUnpin: (choice) => pin.mutate({ owner: choice.owner, name: choice.name, pinned: false }),
   };
 }

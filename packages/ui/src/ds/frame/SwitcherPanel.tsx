@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus, XClose } from "@untitledui/icons";
+import { Grid01, Plus, XClose } from "@untitledui/icons";
 import { PhoneField } from "../PhoneField";
 import { SearchField } from "../SearchField";
 import { cx, ringInside } from "../cx";
@@ -78,6 +78,20 @@ export function SwitcherPanel({
           </li>
         )}
       </ul>
+      {model.all && (
+        <Pressable
+          href={model.all.href}
+          onClick={onPick}
+          className={cx(
+            "flex items-center gap-2 rounded-md border-t border-line-subtle px-2 type-body-14 text-primary no-underline hov:bg-surface-hover",
+            phone ? "h-13" : "h-9",
+            ringInside,
+          )}
+        >
+          <Grid01 size={16} aria-hidden className="text-tertiary" />
+          {model.all.label}
+        </Pressable>
+      )}
       {model.add && (
         <Pressable
           href={model.add.href}

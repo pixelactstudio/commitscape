@@ -108,7 +108,7 @@ const yours: NavGroup[] = [
   },
   {
     label: "Pinned",
-    items: ["atlas", "atlas-cli", "ledger"].map((name) => ({
+    items: ["northwind/atlas", "northwind/atlas-cli", "northwind/ledger"].map((name) => ({
       ...entry(name, Grid01),
       lead: <RepositoryTile weeks={weeks} size={18} />,
     })),
@@ -128,6 +128,7 @@ const base: FrameNav = {
     weeks,
     choices: [],
     add: { label: "Add a repository", href: "#" },
+    all: { label: "All repositories", href: "#" },
   },
   account,
   read: { words: "Read 5 minutes ago", sha: "a91f3c2" },

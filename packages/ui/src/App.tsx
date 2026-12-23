@@ -460,6 +460,7 @@ export function Workspace({
       weeks: weeks ?? [],
       choices: site.choices.map((c) => ({ ...c, current: c.id === full.toLowerCase() })),
       add: site.add,
+      all: site.all,
       onUnpin: site.onUnpin,
     },
     account: site.account,

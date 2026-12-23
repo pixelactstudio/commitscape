@@ -11,6 +11,7 @@ export type SiteParts = {
   others: readonly NavGroup[];
   choices: readonly SwitcherChoice[];
   add?: { label: string; href: string };
+  all?: { label: string; href: string };
   onUnpin?: (choice: SwitcherChoice) => void;
   extra?: ReactNode;
 };
