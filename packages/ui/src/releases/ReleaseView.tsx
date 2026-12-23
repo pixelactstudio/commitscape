@@ -203,7 +203,7 @@ export function ReleaseView(p: ReleaseViewProps) {
                     )}
                   </span>
                 </h3>
-                <ul className="flex flex-col gap-4" data-list="">
+                <ul className="flex flex-col gap-4">
                   {shown.map((i, at) => (
                     <li
                       key={at}
@@ -259,7 +259,7 @@ export function ReleaseView(p: ReleaseViewProps) {
                 : `${many(p.people.length, "person", "people")} made it`
             }
           />
-          <ul className="flex flex-col gap-3.5" data-list="">
+          <ul className="flex flex-col gap-3.5">
             {listed.map((x) => (
               <PersonRow key={x.id} person={x} size={24} />
             ))}

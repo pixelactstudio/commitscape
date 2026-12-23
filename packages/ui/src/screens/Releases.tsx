@@ -20,7 +20,6 @@ import { PaneHeader } from "../ds/PaneHeader";
 import { SkeletonRow } from "../ds/SkeletonRow";
 import { date, grouped, many } from "../format";
 import { useGitOptional } from "../git/source";
-import { useListKeys } from "../keys";
 import { useLoginPerson } from "../kit/link";
 import { useIsYou, useRepo } from "../story/context";
 import { clock } from "../commits/stream";
@@ -60,7 +59,6 @@ const repoUrl = (repo: { owner: string; name: string } | null) =>
 
 /** The Releases screen: what is out and what waits, or one release when the address names it. */
 export function ReleasesScreen(props: ScreenProps) {
-  useListKeys();
   if (props.route.tag) return <OneRelease {...props} tag={props.route.tag} />;
   return <ReleaseList {...props} />;
 }

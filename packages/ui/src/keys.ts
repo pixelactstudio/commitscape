@@ -47,27 +47,3 @@ export function useShortcuts(shortcuts: Shortcuts) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 }
-
-export const SHORTCUT_WORDS: [string, string][] = [
-  ["1–9", "Choose a screen"],
-  ["mod+k", "Jump to a screen, a person, a folder or a file"],
-  ["/", "Search: the commits on Commits, otherwise people, folders and files"],
-  ["w", "The next Window: 30 days, 90 days, a year, all time"],
-  ["shift+w", "The Window before"],
-  ["?", "Show or hide this help, every number's explanation, and the keys"],
-  ["escape", "Close what is open"],
-];
-
-function focusRow(by: 1 | -1) {
-  const rows = [...document.querySelectorAll<HTMLElement>("[data-list] [data-stretch]")].filter(
-    (row) => row.offsetParent !== null,
-  );
-  const at = rows.indexOf(document.activeElement as HTMLElement);
-  const next = at < 0 ? (by > 0 ? 0 : rows.length - 1) : at + by;
-  rows[Math.max(0, Math.min(rows.length - 1, next))]?.focus();
-}
-
-/** J and K move down and up the rows of the lists on the page. */
-export function useListKeys() {
-  useShortcuts({ j: () => focusRow(1), k: () => focusRow(-1) });
-}

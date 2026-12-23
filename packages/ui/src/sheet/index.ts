@@ -7,5 +7,4 @@ export * from "./chart";
 export * from "./tones";
 export * from "./icons";
 export * from "./filters";
-export * from "./command";
 export * from "./DataTable";

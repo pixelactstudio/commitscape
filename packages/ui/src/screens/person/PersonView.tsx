@@ -1,4 +1,4 @@
-import { useMemo, useRef, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { ChevronRight, Scales01 } from "@untitledui/icons";
 import type { PartLand, PersonParts, PullList } from "@commitscape/data";
 import {
@@ -14,7 +14,6 @@ import {
   ringInside,
   rowRing,
   Stretch,
-  useListKeys,
 } from "../../ds";
 import { AmongAll, FilesLand, type LandFile } from "../../drawings";
 import { date, grouped, short } from "../../format";
@@ -495,8 +494,6 @@ function PartName({ folder }: { folder: string }) {
 
 function Without(p: PersonViewProps & { subject: Subject }) {
   const { parts, subject, readerId, links, showAll, onShowAll } = p;
-  const list = useRef<HTMLDivElement>(null);
-  useListKeys(list);
   if (parts.parts.length === 0) return null;
   const nextIsYou = readerId !== null && parts.next?.person.id === readerId;
   const title = without(
@@ -512,7 +509,6 @@ function Without(p: PersonViewProps & { subject: Subject }) {
   const phone = showAll ? parts.parts : parts.parts.slice(0, PHONE_PARTS);
   return (
     <section
-      ref={list}
       aria-label={title}
       className="flex flex-col gap-4 border-t border-line-default p-6 max-lg:order-3 max-lg:p-4 max-lg:py-6 lg:col-span-2"
     >

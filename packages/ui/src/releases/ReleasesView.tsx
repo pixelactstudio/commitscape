@@ -213,7 +213,7 @@ export function ReleasesView({
                 <span className="w-15 shrink-0 text-right @max-lg:hidden">Yours</span>
               </div>
             </div>
-            <ul className="flex flex-col max-sm:hidden" data-list="">
+            <ul className="flex flex-col max-sm:hidden">
               {lines.map((l) => (
                 <li
                   key={l.tag}
@@ -237,7 +237,7 @@ export function ReleasesView({
                 </li>
               ))}
             </ul>
-            <ul className="flex flex-col sm:hidden" data-list="">
+            <ul className="flex flex-col sm:hidden">
               {lines.map((l) => (
                 <li
                   key={l.tag}
@@ -306,7 +306,7 @@ function Waiting({ rows, count }: { rows: readonly WaitingCommit[]; count: numbe
   return (
     <section className="flex flex-col gap-3 p-6">
       <PaneHeader title="Not released yet" />
-      <ul className="flex flex-col gap-3" data-list="">
+      <ul className="flex flex-col gap-3">
         {shown.map((c) => (
           <li key={c.sha} className={cx("relative flex items-start gap-3 rounded-sm", rowRing)}>
             <Avatar login={c.login} name={c.author} size={20} />

@@ -261,7 +261,7 @@ export function BranchesView({
               opened={opened}
             />
             {listed && (
-              <div className="divide-y divide-line-subtle sm:hidden" data-list="">
+              <div className="divide-y divide-line-subtle sm:hidden">
                 {rows.map((b) => (
                   <PhoneRow
                     key={b.name}
@@ -360,7 +360,7 @@ function Table({
 }) {
   return (
     <div className="@container max-sm:hidden">
-      <div role="table" aria-label="Branches" data-list="">
+      <div role="table" aria-label="Branches">
         <div
           role="row"
           className="flex h-10 items-center gap-4 border-b border-line-default px-6 type-small-13 text-tertiary"
@@ -610,7 +610,7 @@ function Merged({
           </button>
         )}
       </div>
-      <ul className={cx("flex flex-col", !all && "max-sm:hidden")} data-list="">
+      <ul className={cx("flex flex-col", !all && "max-sm:hidden")}>
         {rows.map((b) => (
           <MergedLine key={b.name} row={b} anchor={data.anchor} github={github} />
         ))}
@@ -692,7 +692,7 @@ function Silent({
     >
       <PaneHeader title={title} note={sentence} className="max-sm:hidden" />
       <PaneHeader title={phone} note={sentence} className="px-4 pb-1 sm:hidden" />
-      <div className="flex flex-col gap-5 max-sm:hidden" data-list="">
+      <div className="flex flex-col gap-5 max-sm:hidden">
         {shown.map((b) => (
           <div key={b.name} className={cx("relative flex items-start gap-3", rowRing)}>
             <Avatar login={b.login} name={b.author} size={24} />
@@ -715,7 +715,7 @@ function Silent({
           </div>
         ))}
       </div>
-      <div className="divide-y divide-line-subtle sm:hidden" data-list="">
+      <div className="divide-y divide-line-subtle sm:hidden">
         {shown.map((b) => (
           <PhoneRow
             key={b.name}

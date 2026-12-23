@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { ChevronDown } from "@untitledui/icons";
 import type { Crowd } from "@commitscape/data";
 import {
@@ -10,7 +10,6 @@ import {
   Pressable,
   ringInside,
   SearchField,
-  useListKeys,
 } from "../../ds";
 import { Arrivals, lifeScale } from "../../drawings";
 import { grouped, month } from "../../format";
@@ -104,8 +103,6 @@ function Bands({ crowd, window }: { crowd: Crowd; window: string }) {
 /** People of a repository too large for a line each: the years they came as layers, a list to choose from and how much each made. */
 export function Thousands(props: ThousandsProps) {
   const { crowd, repo, window, context, directory, view, onView, links, Lives } = props;
-  const list = useRef<HTMLDivElement>(null);
-  useListKeys(list);
   const byId = useMemo(() => new Map(crowd.lives.map((l) => [l.person.id, l])), [crowd.lives]);
   const max = useMemo(
     () => lifeScale(crowd.lives.map((l) => lifeOf(rowOfLife(l, context), crowd.weeks))),
@@ -194,7 +191,7 @@ export function Thousands(props: ThousandsProps) {
         />
       </section>
       <div className="flex border-t border-line-default max-lg:flex-col">
-        <div ref={list} className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex min-h-15 flex-wrap items-center gap-2 px-6 py-2 max-sm:px-4">
             <SearchField
               value={view.find}

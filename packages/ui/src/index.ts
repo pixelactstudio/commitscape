@@ -5,7 +5,6 @@ export {
   type BuildState,
   type WorkspaceSlots,
 } from "./App";
-export { Key } from "./components/Key";
 export { LinesSkeleton } from "./components/Loading";
 export { Logo } from "./components/Logo";
 export {

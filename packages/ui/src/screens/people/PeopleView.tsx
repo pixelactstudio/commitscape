@@ -1,4 +1,4 @@
-import { useMemo, useRef, type ComponentType, type ReactNode } from "react";
+import { useMemo, type ComponentType, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, ChevronUp } from "@untitledui/icons";
 import type { Crowd, Life as CrowdLife, Outline } from "@commitscape/data";
 import {
@@ -11,7 +11,6 @@ import {
   Pressable,
   ringInside,
   SkeletonRow,
-  useListKeys,
 } from "../../ds";
 import { lifeScale } from "../../drawings";
 import { grouped } from "../../format";
@@ -211,8 +210,6 @@ export const Coming = () => (
 export function PeopleView(props: PeopleViewProps) {
   const { crowd, repo, window, since, reader, context, directory, view, onView, links, Lives } =
     props;
-  const list = useRef<HTMLDivElement>(null);
-  useListKeys(list);
   const byId = useMemo(() => new Map(crowd.lives.map((l) => [l.person.id, l])), [crowd.lives]);
   const max = useMemo(
     () => lifeScale(crowd.lives.map((l) => lifeOf(rowOfLife(l, context), crowd.weeks))),
@@ -328,7 +325,7 @@ export function PeopleView(props: PeopleViewProps) {
         ))}
       </div>
 
-      <div ref={list} className="flex flex-col border-b border-line-default">
+      <div className="flex flex-col border-b border-line-default">
         <LivesHead first="Person, by first commit" sheet={sheet} />
         {found ? (
           everyone === null ? (
