@@ -3,6 +3,7 @@ import { createPublicKey, verify, type KeyObject } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { join } from "node:path";
+import { estateAnswer } from "./estate.ts";
 import { authorOf, commitSearch, graphqlAnswer } from "./graphql.ts";
 
 /** Real clones served as GitHub repositories, from `E2E_REMOTES` ("owner/name=/path/to/bare.git,…"). */
@@ -154,7 +155,12 @@ export function fakeGitHub(port: number, appPublicKey: string): Promise<Server> 
       req.on("data", (d) => (text += d));
       req.on("end", () => {
         const b = JSON.parse(text) as { query: string; variables?: Record<string, unknown> };
-        send(200, graphqlAnswer(b.query, b.variables ?? {}));
+        send(
+          200,
+          b.query.includes("query Estate")
+            ? estateAnswer(b.query, b.variables ?? {}, who(req, appKey))
+            : graphqlAnswer(b.query, b.variables ?? {}),
+        );
       });
       return;
     }

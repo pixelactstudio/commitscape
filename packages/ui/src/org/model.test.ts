@@ -1,14 +1,31 @@
 import { expect, test } from "vite-plus/test";
 import type { Org } from "@commitscape/data";
 import fixture from "./fixtures/org.json";
+import type { AppState } from "@commitscape/data";
 import {
+  activity,
+  activityTitle,
+  countsOf,
   decideWords,
   grouping,
   headline,
-  oneNote,
+  inShow,
+  languagesOf,
+  languagesTitle,
+  lookers,
+  lookersTitle,
+  matching,
+  monthStarts,
+  needs,
   orgOfBundle,
   question,
+  readAllLabel,
+  readAllNote,
+  readsOf,
   since,
+  sizeWords,
+  sorted,
+  startOf,
   type OrgProject,
 } from "./model";
 
@@ -28,9 +45,18 @@ const project = (name: string, keepers: string[] | null, rest: Partial<OrgProjec
     commits: 0,
     lastCommit: null,
     weeks: [],
-    keepers: keepers && keepers.map((k) => ({ name: k, login: null })),
+    keepers: keepers && keepers.map((k) => ({ name: k, login: null, commits: 4 })),
     ask: null,
     reading: false,
+    sizeKb: null,
+    open: null,
+    stars: null,
+    language: null,
+    languages: [],
+    commits90: null,
+    months: null,
+    readable: "yes",
+    step: null,
     ...rest,
   }) satisfies OrgProject;
 
@@ -42,13 +68,13 @@ test("each project of a bundle is in the group its people put it in", () => {
     nobody: ["fuel"],
     one: ["boosters"],
     several: ["rockets"],
-    unread: ["vault"],
+    unknown: ["vault"],
     archived: ["engines"],
   });
   expect(headline("acme", groups)).toBe(
     "Nobody looks after 1 of the 3 projects of acme’s read so far",
   );
-  expect(headline("acme", { ...groups, unread: [] })).toBe(
+  expect(headline("acme", { ...groups, unknown: [] })).toBe(
     "Nobody looks after 1 of acme’s 3 projects",
   );
 });
@@ -60,16 +86,6 @@ test("the headline says when somebody looks after all", () => {
   expect(headline("acme", grouping([project("a", null)]))).toBe(
     "None of acme’s projects is read yet",
   );
-});
-
-test("a person who holds several of the lone projects is named", () => {
-  expect(
-    oneNote([
-      project("a", ["Riley Brooks"]),
-      project("b", ["Riley Brooks"]),
-      project("c", ["Sam Okafor"]),
-    ]),
-  ).toBe("Nobody else has worked there in 90 days. Two of them are Riley’s.");
 });
 
 test("a project to decide on says its last change and who uses it", () => {
@@ -100,4 +116,159 @@ test("how long ago is said in days, weeks, months and years", () => {
     "4 months ago",
     "2 years ago",
   ]);
+});
+
+const AT = Date.UTC(2026, 11, 24, 12) / 1000;
+
+test("the last twelve calendar months start on the first of each month, the oldest first", () => {
+  const starts = monthStarts(AT);
+  expect(starts).toHaveLength(12);
+  expect(new Date(starts[0]! * 1000).toISOString()).toBe("2026-01-01T00:00:00.000Z");
+  expect(new Date(starts[11]! * 1000).toISOString()).toBe("2026-12-01T00:00:00.000Z");
+  expect(new Date(monthStarts(Date.UTC(2026, 1, 3) / 1000)[0]! * 1000).toISOString()).toBe(
+    "2025-03-01T00:00:00.000Z",
+  );
+});
+
+test("people are listed by how many projects each looks after, archived ones aside", () => {
+  const rows = lookers([
+    project("a", ["Ada", "Bo"]),
+    project("b", ["Ada"]),
+    project("c", ["Bo"], { archived: true }),
+    project("d", []),
+  ]);
+  expect(rows.map((r) => [r.name, r.projects])).toEqual([
+    ["Ada", 2],
+    ["Bo", 1],
+  ]);
+  expect(lookersTitle(rows)).toBe("Ada looks after 2 projects, more than anyone");
+  expect(lookersTitle([])).toBe("Nobody looks after a project");
+  expect(lookersTitle(lookers([project("a", ["Ada", "Bo"])]))).toBe(
+    "Two people look after 1 project each, the most",
+  );
+});
+
+test("the year adds the months of every project that is not archived", () => {
+  const a = activity(
+    [
+      project("a", [], { months: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5] }),
+      project("b", [], { months: [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1] }),
+      project("c", [], { months: [9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9], archived: true }),
+      project("d", []),
+    ],
+    AT,
+  );
+  expect(a.totals[0]).toBe(3);
+  expect(a.totals[11]).toBe(6);
+  expect(a.total).toBe(9);
+  expect(a.counted).toBe(2);
+  expect(activityTitle(a)).toBe("9 changes in 12 months, most in Dec");
+  expect(activityTitle(activity([], AT))).toBe("Nothing changed in the last 12 months");
+});
+
+test("languages are shared out by bytes, the largest first, the small ones in Others", () => {
+  const rows = languagesOf([
+    project("a", [], {
+      languages: [
+        { name: "TypeScript", bytes: 600 },
+        { name: "CSS", bytes: 100 },
+      ],
+    }),
+    project("b", [], {
+      languages: Array.from({ length: 8 }, (_, i) => ({ name: `L${i}`, bytes: 10 })),
+    }),
+  ]);
+  expect(rows[0]).toMatchObject({ name: "TypeScript", projects: 1 });
+  expect(rows.at(-1)?.name).toBe("Others");
+  expect(rows.reduce((n, r) => n + r.share, 0)).toBeCloseTo(1);
+  expect(languagesTitle(rows)).toMatch(/^TypeScript is \d+% of what is written$/);
+});
+
+test("the list narrows by group and by what was typed, and counts each group", () => {
+  const all = [
+    project("rocket", ["Ada", "Bo"], { commits90: 12, language: "Rust" }),
+    project("lone", ["Ada"], { commits90: 4 }),
+    project("old", [], { commits90: 0, private: true }),
+    project("dead", [], { archived: true, commits90: 0 }),
+    project("who", null),
+  ];
+  expect(countsOf(all)).toEqual({
+    all: 5,
+    nobody: 1,
+    one: 1,
+    active: 2,
+    quiet: 1,
+    archived: 1,
+    private: 1,
+  });
+  expect(inShow(all[2]!, "nobody")).toBe(true);
+  expect(inShow(all[3]!, "nobody")).toBe(false);
+  expect(matching(all[0]!, "bo")).toBe(true);
+  expect(matching(all[0]!, "rust")).toBe(true);
+  expect(matching(all[0]!, "zzz")).toBe(false);
+});
+
+test("a sorted list keeps its order for ties and starts each column the way it reads best", () => {
+  const list = [
+    project("b", ["Ada"], { commits90: 3, sizeKb: 5, lastCommit: 10 }),
+    project("a", ["Ada", "Bo"], { commits90: 3, sizeKb: 50, lastCommit: 20 }),
+    project("c", [], { commits90: 9, sizeKb: 1, lastCommit: 5 }),
+  ];
+  expect(sorted(list, startOf("changes")).map((p) => p.name)).toEqual(["c", "a", "b"]);
+  expect(sorted(list, startOf("name")).map((p) => p.name)).toEqual(["a", "b", "c"]);
+  expect(sorted(list, startOf("people")).map((p) => p.name)).toEqual(["c", "b", "a"]);
+  expect(sorted(list, startOf("size")).map((p) => p.name)).toEqual(["a", "b", "c"]);
+  expect(sorted(list, { by: "size", down: false }).map((p) => p.name)).toEqual(["c", "b", "a"]);
+});
+
+test("reading is offered only for what can be read, with how long it takes", () => {
+  const reads = readsOf([
+    project("a", [], { href: "/gh/acme/a" }),
+    project("b", null),
+    project("c", null, { private: true, readable: "app" }),
+    project("d", null, { reading: true }),
+    project("e", null, { archived: true }),
+  ]);
+  expect(reads).toEqual({ read: 1, reading: 1, readable: 1, blocked: 1 });
+  expect(readAllLabel(1)).toBe("Read it");
+  expect(readAllLabel(12)).toBe("Read all 12");
+  expect(readAllLabel(578)).toBe("Read the 20 most recent");
+  expect(readAllNote(578)).toBe(
+    "578 can be read. 20 an hour is the limit from your address, so all of them take about 29 hours.",
+  );
+});
+
+test("private projects say what they need where the App is not installed, is partly, or is not set up", () => {
+  const app = (over: Partial<AppState>): AppState => ({
+    configured: true,
+    install: "https://github.com/apps/x/installations/new",
+    manage: null,
+    installed: false,
+    covers: null,
+    owners: "https://github.com/orgs/acme/people",
+    ...over,
+  });
+  expect(needs(app({}), "acme", 0)).toBeNull();
+  expect(needs(null, "acme", 3)).toBeNull();
+  const none = needs(app({ configured: false, install: null }), "acme", 2);
+  expect(none?.words).toContain("no GitHub App set up");
+  expect(none?.install).toBeUndefined();
+  const open = needs(app({}), "acme", 3);
+  expect(open?.words).toBe(
+    "3 private projects can be read only through commitscape’s GitHub App, installed on acme.",
+  );
+  expect(open?.install).toContain("installations/new");
+  expect(open?.ask).toContain("install commitscape’s GitHub App on acme");
+  const part = needs(
+    app({ installed: true, covers: "selected", manage: "https://github.com/x" }),
+    "acme",
+    1,
+  );
+  expect(part?.words).toContain("installed on acme, but not on this one");
+  expect(part?.manage).toBe("https://github.com/x");
+  expect(part?.install).toBeUndefined();
+});
+
+test("sizes are said in KB, MB and GB", () => {
+  expect([null, 12, 4_200, 3_100_000].map(sizeWords)).toEqual(["—", "12 KB", "4.2 MB", "3.1 GB"]);
 });

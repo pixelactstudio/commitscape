@@ -1,3 +1,4 @@
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Printer, SwitchHorizontal01 } from "@untitledui/icons";
@@ -13,7 +14,8 @@ import { signIn } from "#/lib/auth-client";
 import { projectsQuery, projectUseQuery } from "#/lib/queries";
 import { youSearch } from "#/lib/you-span";
 
-const POLL = 120_000;
+const POLL = 10_000;
+const READING_EVERY = 700;
 
 const here = () =>
   typeof window === "undefined" ? "/" : `${window.location.pathname}${window.location.search}`;
@@ -23,7 +25,6 @@ export const Route = createFileRoute("/org/$owner")({
   validateSearch: youSearch,
   loader: ({ params, context }) => {
     void context.queryClient.prefetchQuery(projectsQuery(params.owner));
-    void context.queryClient.prefetchQuery(projectUseQuery(params.owner));
   },
   head: ({ params }) => ({
     meta: [
@@ -123,13 +124,15 @@ function Body({ owner, onCopy }: { owner: string; onCopy: (text: string) => void
     ...query,
     refetchInterval: (q) => {
       const found = q.state.data;
+      if (found?.state === "reading") return READING_EVERY;
       return found?.state === "ok" && found.projects.some((p) => p.reading) ? POLL : false;
     },
   });
-  const { data: use } = useQuery(projectUseQuery(owner));
+  const { data: use } = useQuery({ ...projectUseQuery(owner), enabled: data.state === "ok" });
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const notify = useNotify();
+  const [batch, setBatch] = useState<string[]>([]);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: query.queryKey });
   const readAll = useMutation({
     mutationFn: () => readAllOrg({ data: { owner } }),
@@ -137,16 +140,20 @@ function Body({ owner, onCopy }: { owner: string; onCopy: (text: string) => void
       if (answer.state !== "ok")
         return notify({
           kind: "failed",
-          text: answer.state === "sign_in" ? answer.words : "GitHub has no such account.",
+          text:
+            answer.state === "sign_in"
+              ? answer.words
+              : answer.state === "reading"
+                ? "GitHub is still being read for this account. Try again in a moment."
+                : "GitHub has no such account.",
         });
+      setBatch(answer.queued.map((id) => id.toLowerCase()));
       const words = [
         answer.queued.length > 0
           ? `Reading ${answer.queued.length === 1 ? "1 project" : `${answer.queued.length} projects`}.`
           : "Nothing more was asked for.",
         answer.limited ? "Your allowance or the queue is full just now; the rest wait." : null,
-        answer.connect.length > 0
-          ? `Connect ${answer.connect.join(", ")} in the GitHub App to read ${answer.connect.length === 1 ? "it" : "them"}.`
-          : null,
+        answer.left > 0 ? `${answer.left} more can be read later.` : null,
         answer.failed.length > 0 ? `Could not ask for ${answer.failed.join(", ")}.` : null,
       ];
       notify({
@@ -163,6 +170,9 @@ function Body({ owner, onCopy }: { owner: string; onCopy: (text: string) => void
     onError: (e: Error) =>
       notify({ kind: "failed", text: e.message || "Could not ask for that one." }),
   });
+  const found = useMemo(() => (data.state === "ok" ? orgOfProjects(data) : null), [data]);
+  if (data.state === "reading")
+    return <OrgLoading owner={owner} done={data.done} of={data.of} />;
   if (data.state === "sign_in")
     return (
       <Stated
@@ -179,44 +189,25 @@ function Body({ owner, onCopy }: { owner: string; onCopy: (text: string) => void
         action={{ label: "Your Home", href: "/dashboard" }}
       />
     );
-  const found = orgOfProjects(data);
   return (
     <OrgView
-      data={found}
+      data={found!}
       use={use && !("state" in use) ? use : null}
       onCopy={onCopy}
       onRead={(p) => read.mutate(p)}
       onReadAll={() => readAll.mutate()}
       readingAll={readAll.isPending}
+      batch={batch}
       onOpen={(p) => {
-        if (p.href)
-          void navigate({
-            to: "/gh/$owner/$repo",
-            params: { owner: p.owner, repo: p.name },
-          });
+        void navigate({
+          to: "/gh/$owner/$repo",
+          params: { owner: p.owner, repo: p.name },
+        });
       }}
       foot={
-        <p>
-          {data.more
-            ? "GitHub lists more repositories than these: these are the 1,000 pushed to most recently. "
-            : ""}
-          Private repositories show where commitscape’s GitHub App is installed and only to people
-          who may see them.
-          {data.install && (
-            <>
-              {" "}
-              <a
-                href={data.install}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-secondary underline"
-              >
-                Install it on more
-              </a>
-              .
-            </>
-          )}
-        </p>
+        data.more ? (
+          <p>GitHub lists more repositories than these: these are the 1,000 pushed to most recently.</p>
+        ) : undefined
       }
     />
   );

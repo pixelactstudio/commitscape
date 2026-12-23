@@ -5,6 +5,8 @@ export type Project = {
   lines: number;
   changes: number;
   owners: readonly string[];
+  /** Said of its size in place of its lines. */
+  size?: string;
 };
 
 const LINES_A_COLUMN = 1_000;

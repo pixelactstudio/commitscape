@@ -57,7 +57,10 @@ export function Estate(props: EstateProps) {
       describe={(i, l) => {
         const project = by(l.islands[l.columns[i]!.island]!.name);
         const owners = project.owners.length ? project.owners.join(", ") : "Nobody looks after it";
-        return { title: project.name, detail: `${owners}. ${grouped(project.lines)} lines` };
+        return {
+          title: project.name,
+          detail: `${owners}. ${project.size ?? `${grouped(project.lines)} lines`}`,
+        };
       }}
       onSelect={onSelect && ((column) => onSelect(files[column[0]!]!.folder))}
       text={
