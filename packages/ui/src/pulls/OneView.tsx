@@ -469,50 +469,50 @@ function Files({
             </div>
           )}
           <div className={every ? "contents" : "contents max-sm:hidden"}>
-          <div
-            className={cx(
-              COLUMNS,
-              "h-8 border-b border-line-default type-small-13 text-tertiary max-sm:hidden",
-            )}
-          >
-            <span className="min-w-0 flex-1">File</span>
-            <span className="w-18 shrink-0 @max-2xl:hidden" />
-            <span className="w-11 shrink-0 @max-2xl:hidden" />
-            <span className="w-20.5 shrink-0 text-right">Lines</span>
-            <span className="w-23 shrink-0 text-right @max-lg:hidden">All time</span>
-            <span className="w-33 shrink-0 @max-xl:hidden">Main owner</span>
-          </div>
-          {folders.map((f, i) => {
-            const open = !folded.has(f.folder);
-            const shown = f.files.slice(0, Math.max(0, limit - (before[i] ?? 0)));
-            if (shown.length === 0) return null;
-            return (
-              <div key={f.folder}>
-                <GroupHeader
-                  title={f.folder || "the root"}
-                  count={f.files.length}
-                  note={f.note}
-                  open={open}
-                  onClick={() => flip(f.folder)}
-                  className="sm:top-13 max-sm:h-11 max-sm:px-4"
-                />
-                {open && <ul>{shown.map(row)}</ul>}
-              </div>
-            );
-          })}
-          {(listed > limit || insight.filesTotal > listed) && (
-            <div className="flex min-h-11 items-center gap-4 px-6 max-sm:px-4">
-              {listed > limit ? (
-                <Button onClick={() => setAll(true)} className="max-sm:h-11">
-                  All {grouped(listed)} files
-                </Button>
-              ) : (
-                <span className="type-small-13 text-tertiary">
-                  {grouped(insight.filesTotal - listed)} more past the first {grouped(listed)}
-                </span>
+            <div
+              className={cx(
+                COLUMNS,
+                "h-8 border-b border-line-default type-small-13 text-tertiary max-sm:hidden",
               )}
+            >
+              <span className="min-w-0 flex-1">File</span>
+              <span className="w-18 shrink-0 @max-2xl:hidden" />
+              <span className="w-11 shrink-0 @max-2xl:hidden" />
+              <span className="w-20.5 shrink-0 text-right">Lines</span>
+              <span className="w-23 shrink-0 text-right @max-lg:hidden">All time</span>
+              <span className="w-33 shrink-0 @max-xl:hidden">Main owner</span>
             </div>
-          )}
+            {folders.map((f, i) => {
+              const open = !folded.has(f.folder);
+              const shown = f.files.slice(0, Math.max(0, limit - (before[i] ?? 0)));
+              if (shown.length === 0) return null;
+              return (
+                <div key={f.folder}>
+                  <GroupHeader
+                    title={f.folder || "the root"}
+                    count={f.files.length}
+                    note={f.note}
+                    open={open}
+                    onClick={() => flip(f.folder)}
+                    className="sm:top-13 max-sm:h-11 max-sm:px-4"
+                  />
+                  {open && <ul>{shown.map(row)}</ul>}
+                </div>
+              );
+            })}
+            {(listed > limit || insight.filesTotal > listed) && (
+              <div className="flex min-h-11 items-center gap-4 px-6 max-sm:px-4">
+                {listed > limit ? (
+                  <Button onClick={() => setAll(true)} className="max-sm:h-11">
+                    All {grouped(listed)} files
+                  </Button>
+                ) : (
+                  <span className="type-small-13 text-tertiary">
+                    {grouped(insight.filesTotal - listed)} more past the first {grouped(listed)}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         </>
       )}

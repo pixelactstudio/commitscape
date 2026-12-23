@@ -136,7 +136,11 @@ for (const repo of REPOS) {
   if (repo.pr !== undefined) {
     test(`${repo.name} pull insight`, async ({ page }) => {
       test.setTimeout(5 * 60_000);
-      await shoot(page, `${repo.name}-pull-${repo.pr}`, `/gh/${repo.id}?screen=pulls&pr=${repo.pr}`);
+      await shoot(
+        page,
+        `${repo.name}-pull-${repo.pr}`,
+        `/gh/${repo.id}?screen=pulls&pr=${repo.pr}`,
+      );
     });
   }
 }

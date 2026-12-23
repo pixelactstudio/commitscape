@@ -38,9 +38,7 @@ export function cycleLead(
   const span = IN_WINDOW[window] ?? " in the dates chosen";
   if (waits.merged === 0) {
     const note =
-      window === "all"
-        ? "Merged pull requests are timed here."
-        : "A longer Window may show more.";
+      window === "all" ? "Merged pull requests are timed here." : "A longer Window may show more.";
     return { title: `Nothing was merged${span}`, note, short: note };
   }
   const title =

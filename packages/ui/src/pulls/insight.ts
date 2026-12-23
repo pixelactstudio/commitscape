@@ -121,9 +121,7 @@ export function reviewNotes({
       key: "hotspots",
       level: "watch",
       icon: "hotspot",
-      title: said(
-        `changes ${hot.length === 1 ? "a Hotspot" : `${spelled(hot.length)} Hotspots`}`,
-      ),
+      title: said(`changes ${hot.length === 1 ? "a Hotspot" : `${spelled(hot.length)} Hotspots`}`),
       text: second
         ? `${nameOf(first.path)} and ${nameOf(second.path)} had ${many(first.churn + second.churn, "commit", "commits")}${period}, ${grouped(first.fixes + second.fixes)} of them fixes.`
         : `${nameOf(first.path)}${hot.length > 1 ? " first:" : " had"} ${many(first.churn, "commit", "commits")}${period}, ${grouped(first.fixes)} of them fixes.`,

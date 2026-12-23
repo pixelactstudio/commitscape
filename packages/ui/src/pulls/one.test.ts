@@ -51,8 +51,6 @@ test("the journey marks the step it is at", () => {
 
 test("how long it takes says the first review and the slowest size", () => {
   expect(cycleLead(ATLAS_WAITS, "1y").title).toBe("The first review comes in 3h 40m, it was 9h");
-  expect(sizeFinding(ATLAS_WAITS).title).toBe(
-    "A pull request over 1,000 lines takes four days",
-  );
+  expect(sizeFinding(ATLAS_WAITS).title).toBe("A pull request over 1,000 lines takes four days");
   expect(monthFinding(monthsOf(ATLAS_WAITS))).toBe("It has come down since April");
 });
