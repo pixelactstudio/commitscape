@@ -95,6 +95,8 @@ const count = (n: number) => n.toLocaleString("en-US");
 export function WaitingPane({
   height,
   rows = 4,
+  shape = "two",
+  rowClassName,
   chart = false,
   words = "Reading from GitHub",
   done,
@@ -104,6 +106,8 @@ export function WaitingPane({
   /** The height the answer will have, in px or any CSS length. */
   height: number | string;
   rows?: number;
+  shape?: "one" | "two";
+  rowClassName?: string;
   chart?: boolean;
   words?: string;
   done?: number | null;
@@ -127,7 +131,7 @@ export function WaitingPane({
       <div aria-hidden className="wait-sign flex min-h-0 flex-1 flex-col overflow-clip">
         {chart && <SkeletonRow shape="chart" />}
         {Array.from({ length: rows }, (_, i) => (
-          <SkeletonRow key={i} shape="two" />
+          <SkeletonRow key={i} shape={shape} className={rowClassName} />
         ))}
       </div>
       <div
