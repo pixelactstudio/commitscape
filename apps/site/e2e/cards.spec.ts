@@ -119,6 +119,26 @@ test("the chosen Card is drawn large, and says which repository the Cards about 
   ).toBeVisible();
 });
 
+test("a tall screen shows the light and the dark Card one above the other, a short one the switch", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1728, height: 1000 });
+  await page.goto("/u/alice/cards");
+  await page.waitForLoadState("networkidle");
+  const light = page.getByRole("img", { name: /, in light$/ }).first();
+  const dark = page.getByRole("img", { name: /, in dark$/ }).first();
+  await expect(light).toBeVisible();
+  await expect(dark).toBeVisible();
+  const above = (await light.boundingBox())!;
+  const below = (await dark.boundingBox())!;
+  expect(below.y).toBeGreaterThan(above.y + above.height - 1);
+  expect(above.width).toBeGreaterThan(500);
+  await expect(page.getByLabel("Light or dark")).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(dark).toBeHidden();
+  await expect(page.getByLabel("Light or dark")).toBeVisible();
+});
+
 test("a Card is not blank for a moment when its colour changes: the old one stays until the new one is drawn", async ({
   page,
 }) => {

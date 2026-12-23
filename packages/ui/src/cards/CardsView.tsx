@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronRight, Copy01, Download01, File02, LinkExternal01 } from "@untitledui/icons";
 import { Button } from "../ds/Button";
 import { Choice } from "../ds/Choice";
@@ -63,6 +63,10 @@ export type AboutKind = "repository" | "organisation" | "versus";
 type Theme = "light" | "dark";
 type Picture = (form: CardForm, theme: Theme, narrow: boolean) => string;
 type Look = "card" | "phone" | "readme";
+
+const THEMES: Theme[] = ["light", "dark"];
+const ROOMY_ONLY = "hidden [@media(min-height:860px)_and_(min-width:1024px)]:block";
+const ROOMY_HIDDEN = "[@media(min-height:860px)_and_(min-width:1024px)]:hidden";
 
 export type CardsViewProps = {
   entries: CardEntry[];
@@ -384,35 +388,40 @@ export function CardsView({
           </header>
           <div className="flex flex-wrap items-center justify-between gap-3 max-sm:px-4">
             <Choice label="How it is shown" value={seen} options={looks} onChange={setLook} />
-            <Choice
-              label="Light or dark"
-              value={theme}
-              options={[
-                { value: "light", label: "Light" },
-                { value: "dark", label: "Dark" },
-              ]}
-              onChange={setTheme}
-            />
+            <div className={cx(seen === "card" && ROOMY_HIDDEN)}>
+              <Choice
+                label="Light or dark"
+                value={theme}
+                options={[
+                  { value: "light", label: "Light" },
+                  { value: "dark", label: "Dark" },
+                ]}
+                onChange={setTheme}
+              />
+            </div>
           </div>
           <div className="flex min-w-0 flex-col items-start gap-4 max-sm:px-4">
-            {seen === "card" && (
-              <div
-                className={cx(
-                  "w-full overflow-hidden rounded-xl",
-                  theme === "dark" ? "scheme-dark" : "scheme-light",
-                )}
-                style={{
-                  maxWidth: `min(100%, calc((100dvh - 15rem) * ${form.width / form.height}))`,
-                }}
-              >
-                <SteadyImage
-                  src={picture(form, theme, false)}
-                  alt={`${entry.alt}, in ${theme}`}
-                  width={form.width}
-                  height={form.height}
-                />
-              </div>
-            )}
+            {seen === "card" &&
+              THEMES.map((t) => (
+                <div
+                  key={t}
+                  className={cx(
+                    "w-full max-w-[min(100%,calc((100dvh_-_15rem)*var(--ratio)))] overflow-hidden rounded-xl",
+                    "[@media(min-height:860px)_and_(min-width:1024px)]:max-w-[min(100%,calc((100dvh_-_17rem)/2*var(--ratio)))]",
+                    t === "dark" ? "scheme-dark" : "scheme-light",
+                    t !== theme && ROOMY_ONLY,
+                  )}
+                  style={{ "--ratio": form.width / form.height } as CSSProperties}
+                >
+                  <SteadyImage
+                    src={picture(form, t, false)}
+                    alt={`${entry.alt}, in ${t}`}
+                    width={form.width}
+                    height={form.height}
+                    deferred={t !== theme}
+                  />
+                </div>
+              ))}
             {seen === "phone" && (
               <div className="w-full" style={{ maxWidth: NARROW_SIZE.width * 1.4 }}>
                 <SteadyImage

@@ -10,6 +10,7 @@ export function SteadyImage({
   height,
   className,
   lazy = false,
+  deferred = false,
 }: {
   src: string;
   alt: string;
@@ -17,6 +18,7 @@ export function SteadyImage({
   height: number;
   className?: string;
   lazy?: boolean;
+  deferred?: boolean;
 }) {
   const [shown, setShown] = useState(src);
   const [waiting, setWaiting] = useState(false);
@@ -73,7 +75,7 @@ export function SteadyImage({
         alt={alt}
         width={width}
         height={height}
-        loading={lazy ? "lazy" : undefined}
+        loading={lazy || deferred ? "lazy" : undefined}
         decoding="async"
         className="block h-auto w-full"
       />
