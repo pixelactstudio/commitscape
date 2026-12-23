@@ -16,8 +16,8 @@ import {
   ringInside,
   SearchField,
   SkeletonRow,
-  Stretch,
 } from "../ds";
+import { Stretch } from "../ds/Stretch";
 import { date, grouped, many, within } from "../format";
 import { pullWindowOf } from "../git/ask";
 import { gitKey, useGit, type GitSource } from "../git/source";

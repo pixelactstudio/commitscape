@@ -258,7 +258,6 @@ function Open({ meta, route, go }: ScreenProps) {
       peek={
         chosen ? (
           <PeekOf
-            route={route}
             pull={chosen}
             you={data.you}
             now={data.at}
@@ -289,7 +288,6 @@ const optionsOfBoard = (board: PullBoard): FilterOptions => ({
 });
 
 function PeekOf({
-  route,
   pull,
   you,
   now: at,
@@ -297,7 +295,6 @@ function PeekOf({
   order,
   onSelect,
 }: {
-  route: Route;
   pull: PeekPull;
   you: string | null;
   now: number;
@@ -399,7 +396,6 @@ function Listed({ meta, route, go, state }: ScreenProps & { state: ListState }) 
       peek={
         chosen ? (
           <PeekOf
-            route={route}
             pull={chosen}
             you={board.data?.you ?? null}
             now={at}
@@ -456,7 +452,7 @@ function Time({ meta, route }: ScreenProps) {
   );
 }
 
-function One({ meta, route, number }: ScreenProps & { number: number }) {
+function One({ route, number }: ScreenProps & { number: number }) {
   const git = useGit();
   const links = useLinks(route);
   const header = useQuery(headerQuery(git, number));
