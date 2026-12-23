@@ -55,16 +55,19 @@ test("thousands of columns paint as a few hundred paths", () => {
   expect(layers[0]!.fill).toBe("data-shoal");
 });
 
-test("the top of a column points back to it", () => {
+test("the top of a column points back to it, or to one standing in front", () => {
   const index = indexLand(land, solids);
-  let found = 0;
   solids.forEach((s, i) => {
     const hit = hitLand(index, solids, view, s.x, s.y - s.h);
-    if (hit === i) found++;
-    else expect(land.columns[hit]!.row).toBeGreaterThan(land.columns[i]!.row);
+    if (hit !== i) expect(land.columns[hit]!.row).toBeGreaterThan(land.columns[i]!.row);
   });
-  expect(found).toBeGreaterThan(solids.length * 0.5);
   expect(hitLand(index, solids, view, -50, -50)).toBe(-1);
+});
+
+test("on flat land every column is pointed at exactly", () => {
+  const flat = solidsOf(land, view, () => 0);
+  const index = indexLand(land, flat);
+  flat.forEach((s, i) => expect(hitLand(index, flat, view, s.x, s.y)).toBe(i));
 });
 
 test("arrow keys walk the land and stop at its edge", () => {
