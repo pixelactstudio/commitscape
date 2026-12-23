@@ -40,7 +40,7 @@ import { useShortcuts } from "../keys";
 import { useTo } from "../kit/link";
 import { NO_DRILL, type Go, type Route } from "../route";
 import * as to from "../to";
-import { WEEKDAY_NAMES } from "../words";
+import { WEEKDAY_NAMES } from "../story/time";
 import type { ScreenProps } from "./props";
 
 const SPINE_DAYS = 364;
