@@ -133,3 +133,26 @@ test("a Profile's Archetype Card is served, and an Achievement not reached has n
   expect(card.status()).toBe(200);
   expect((await request.get("/api/cards/u/alice/achievement-star-10k.svg")).status()).toBe(404);
 });
+
+test("on a phone your Profile is shown to somebody with a code, and Escape or Done takes it away", async ({
+  page,
+  context,
+}) => {
+  await signInAs(context, "alice");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/u/alice");
+  const show = page.getByRole("button", { name: "Show it to somebody" });
+  await expect(async () => {
+    await show.click();
+    await expect(page).toHaveURL(/show=1/, { timeout: 1000 });
+  }).toPass();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByRole("img", { name: /A code for a camera that opens .*\/u\/alice/ }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page).not.toHaveURL(/show=1/);
+  await show.click();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toHaveCount(0);
+});
