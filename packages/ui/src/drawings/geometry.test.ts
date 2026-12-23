@@ -25,7 +25,7 @@ import { layoutPosts } from "./postsLayout";
 import { bands } from "./riverLayout";
 import { busiestWeek, layers, layoutShoreline } from "./shorelineLayout";
 import { density, FEW, layoutSteps } from "./stepsLayout";
-import { bandTone, columns, mergeYears, yearLabels } from "./strataLayout";
+import { ageWords, layoutAge, periodAt, periodTones, ROW, rowAt } from "./codeAgeLayout";
 import { namedReleases, tideSegments } from "./tideLayout";
 import { layoutWaits } from "./waitsLayout";
 
@@ -187,39 +187,74 @@ test("you are always one of the four named, the rest are one band", () => {
   expect(bands([], 0, 1)).toEqual([]);
 });
 
-describe("years of code", () => {
-  const folder = (id: string, lines: number[]) => ({ id, name: id, lines });
-
-  test("past seven years the oldest are one band", () => {
-    const years = Array.from({ length: 30 }, (_, i) => 2026 - i);
-    const merged = mergeYears(years, [folder("a", Array(30).fill(1))]);
-    expect(merged.labels.at(-1)).toBe("1997 to 2020");
-    expect(merged.folders[0]!.lines).toEqual([1, 1, 1, 1, 1, 1, 24]);
+describe("how old the code is", () => {
+  const place = (id: string, lines: number[]) => ({
+    id,
+    name: id,
+    lines,
+    before: lines[0] ?? 0,
+    middle: 300,
+  });
+  const options = (width: number) => ({
+    width,
+    labels: ["2024", "2025", "2026"],
+    whole: [10, 30, 60],
+    places: [place("apps/server", [5, 15, 30]), place("docs", [5, 15, 30])],
   });
 
-  test("a column is never narrower than asked, and too many are merged", () => {
-    const out = columns([folder("big", [1000]), folder("small", [1])], 400, 40);
-    expect(out.columns[1]!.width).toBe(40);
-    const many = columns(
-      Array.from({ length: 50 }, (_, i) => folder(`f${i}`, [i + 1])),
-      300,
-      40,
-    );
-    expect(many.columns.length).toBeLessThanOrEqual(7);
-    expect(many.columns.at(-1)!.name).toBe("44 more");
-    expect(columns([], 300, 40).columns).toEqual([]);
+  test("a colour is an age: the newest period is the strongest, the oldest the palest olive", () => {
+    expect(periodTones(1)).toEqual(["data-amount-4"]);
+    expect(periodTones(3)).toEqual(["data-old-4", "data-new-1", "data-new-5"]);
+    const many = periodTones(40);
+    expect(many[0]).toBe("data-old-4");
+    expect(many.at(-1)).toBe("data-new-5");
+    expect(many).toHaveLength(40);
   });
 
-  test("the ramp turns at the year the title talks about", () => {
-    expect(bandTone(3, 7, 3)).toBe("data-new-5");
-    expect(bandTone(0, 7, 3)).toBe("data-new-2");
-    expect(bandTone(4, 7, 3)).toBe("data-old-1");
-    expect(bandTone(0, 1, 3)).toBe("data-amount-3");
+  test("every folder has a row of the same length, split old to new by its own lines", () => {
+    const layout = layoutAge(options(1200));
+    expect(layout.stacked).toBe(false);
+    const [a, b] = layout.rows;
+    const end = (r: typeof a) => r!.segments.at(-1)!.x + r!.segments.at(-1)!.width;
+    expect(Math.round(end(a))).toBeGreaterThanOrEqual(Math.round(layout.block.barX + layout.block.barW) - 1);
+    expect(Math.round(end(a))).toBe(Math.round(end(b)));
+    expect(a!.segments.map((s) => s.band)).toEqual([0, 1, 2]);
+    expect(a!.segments[0]!.width).toBeLessThan(a!.segments[2]!.width);
+    expect(a!.older).toBeCloseTo(0.1);
   });
 
-  test("an oldest band too thin for its year shares the label above it", () => {
-    const labels = yearLabels(folder("a", [50, 45, 5]), ["2026", "2025", "2024"], 140);
-    expect(labels.map((l) => l.text)).toEqual(["2026", "2025 and before"]);
+  test("with little room the drawings stand one over the other", () => {
+    const layout = layoutAge(options(700));
+    expect(layout.stacked).toBe(true);
+    expect(layout.block.x).toBe(0);
+    expect(layout.block.top).toBeGreaterThan(layout.chart.top + layout.chart.height);
+  });
+
+  test("a bar for each period, the tallest as high as the chart, and a point finds its period or its row", () => {
+    const layout = layoutAge(options(1200));
+    expect(layout.chart.bars).toHaveLength(3);
+    expect(layout.chart.bars[2]!.height).toBeGreaterThan(layout.chart.bars[0]!.height * 5);
+    expect(periodAt(layout, 1, 3)).toBe(0);
+    expect(periodAt(layout, layout.chart.width - 1, 3)).toBe(2);
+    expect(periodAt(layout, layout.chart.width + 50, 3)).toBeNull();
+    const row = layout.rows[1]!;
+    expect(rowAt(layout, layout.block.barX + layout.block.barW - 2, row.y + ROW / 2)).toEqual({
+      row: "docs",
+      band: 2,
+    });
+    expect(rowAt(layout, layout.block.x + 4, row.y + 4)).toEqual({ row: "docs", band: null });
+  });
+
+  test("an age in words", () => {
+    expect([1, 10, 20, 100, 400, 900, 1900].map(ageWords)).toEqual([
+      "1 day",
+      "10 days",
+      "3 weeks",
+      "3 months",
+      "13 months",
+      "2.5 years",
+      "5 years",
+    ]);
   });
 });
 
@@ -407,6 +442,16 @@ test("a day that removed far more than any other added is cut", () => {
   expect(out.cut?.value).toBe(31_000);
   expect(out.down).toBeCloseTo(170 * 1.2);
   expect(gridStep(2400)).toBe(1000);
+});
+
+test("with a room the plot keeps its height, and with nothing below the line zero is the floor", () => {
+  const options = { width: 400, up: 100, from: 0, to: 2, room: 300 };
+  const both = layoutActivity([10, 20], [5, 10], options);
+  const only = layoutActivity([10, 20], undefined, options);
+  expect(both.zero + both.down).toBeCloseTo(300);
+  expect(both.down).toBeCloseTo(100);
+  expect(only.down).toBe(0);
+  expect(only.zero).toBeCloseTo(300);
 });
 
 test("a long Window is drawn a week or a month a bar, and a phone sooner", () => {

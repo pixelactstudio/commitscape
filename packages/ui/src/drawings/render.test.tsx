@@ -4,9 +4,10 @@ import { describe, expect, test } from "vite-plus/test";
 import {
   ActiveBand,
   ActivityDays,
-  AgeRows,
   Arrivals,
   BackToBack,
+  CodeAge,
+  CodeAgeList,
   Columns,
   Core,
   Hills,
@@ -29,7 +30,6 @@ import {
   Week,
   WhatStillRuns,
   YearSpine,
-  YearsOfCode,
 } from "./index";
 
 const start = "2025-12-11";
@@ -72,19 +72,21 @@ function drawings(series: number[]): Record<string, ReactElement> {
       />
     ),
     strata: (
-      <YearsOfCode
+      <CodeAge
         label="Years"
         width={PHONE}
-        years={[2026, 2025]}
-        seam={2025}
-        folders={some ? [{ id: "a", name: "a", lines: [day(0), day(1)] }] : []}
+        labels={["2025", "2026"]}
+        axis={["2025", "2026"]}
+        whole={some ? [day(0), day(1)] : []}
+        step="year"
+        places={some ? [{ id: "a", name: "a", lines: [day(0), day(1)], before: day(0), middle: 200 }] : []}
       />
     ),
     ageRows: (
-      <AgeRows
-        years={[2026, 2025]}
-        seam={2026}
-        folders={some ? [{ id: "a", name: "a", lines: [day(0), day(1)] }] : []}
+      <CodeAgeList
+        labels={["2025", "2026"]}
+        whole={some ? [day(0), day(1)] : []}
+        places={some ? [{ id: "a", name: "a", lines: [day(0), day(1)], before: day(0), middle: 200 }] : []}
       />
     ),
     columns: <Columns label="Columns" start={start} weeks={series} width={PHONE} />,

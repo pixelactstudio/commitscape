@@ -21,17 +21,17 @@ import {
 import { Cell, Frame } from "./cells";
 import {
   ActiveBand,
-  AgeRows,
   Arrivals,
+  CodeAge,
+  CodeAgeList,
   Core,
   Hotspots,
   Languages,
   LifeLines,
   WhatStillRuns,
-  YearsOfCode,
   lifeScale,
   type ArrivalYear,
-  type CodeFolder,
+  type AgePlace,
   type HotFile,
   type Life,
   type Part,
@@ -47,51 +47,55 @@ const dated = (t: number) =>
     timeZone: "UTC",
   });
 const historyStart = iso(END - (N - 1) * 7 * DAY);
-const YEARS = [2026, 2025, 2024, 2023, 2022, 2021, 2020];
+const YEARS = [2020, 2021, 2022, 2023, 2024, 2025, 2026];
 
-const five: CodeFolder[] = FOLDERS.slice(0, 3)
+const place = (id: string, lines: number[], middle: number | null): AgePlace => ({
+  id,
+  name: id,
+  lines,
+  before: lines.slice(0, -1).reduce((a, b) => a + b, 0),
+  middle,
+});
+
+const yearly: AgePlace[] = FOLDERS.slice(0, 3)
   .concat(FOLDERS.filter((f) => f.name === "i18n" || f.name === "adapters"))
-  .map((f) => ({
-    id: f.name,
-    name: f.name,
-    lines: KILO_LINES_BY_YEAR[f.name].map((v) => v * 1000),
-  }));
+  .map((f, i) =>
+    place(
+      f.name,
+      [...KILO_LINES_BY_YEAR[f.name]].reverse().map((v) => v * 1000),
+      300 + i * 260,
+    ),
+  );
+const wholeOf = (places: AgePlace[]) =>
+  (places[0]?.lines ?? []).map((_, i) => places.reduce((a, p) => a + (p.lines[i] ?? 0), 0));
 
-const young: CodeFolder[] = [
-  { id: "internal", name: "internal", lines: [130] },
-  { id: "cmd", name: "cmd", lines: [38] },
-  { id: "root", name: "root", lines: [42] },
+const MONTHS_SHORT = ["Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const monthly: AgePlace[] = [
+  place("apps/server", [900, 5200, 9100, 12_000, 14_500, 9000, 7000, 8800, 15_000, 21_000], 120),
+  place("apps/web", [300, 2100, 6000, 8800, 11_000, 14_000, 17_000, 22_000, 30_000, 41_000], 90),
+  place("packages/contracts", [0, 800, 2100, 2600, 3000, 3100, 3300, 3600, 4000, 4900], 150),
+  place("packages/shared", [400, 900, 1400, 1500, 1800, 2100, 2200, 2600, 2900, 3300], 140),
+  place("3 more", [0, 0, 200, 600, 900, 1000, 1400, 1700, 2400, 2900], 70),
 ];
 
-const old: CodeFolder[] = [
-  ["kernel", 586],
-  ["drivers", 737],
-  ["fs", 210],
-  ["net", 173],
-  ...times(212, (i) => [`more${i}`, 0.83] as const),
-].map(([name, kilo], i) => {
-  const r = rnd(i + 5);
-  const weights = times(33, (y) => (y > 5 ? 0.35 : 0.3 + y * 0.25) * (0.6 + r()));
-  const total = weights.reduce((a, b) => a + b, 0);
-  return {
-    id: String(name),
-    name: String(name),
-    lines: weights.map((w) => Math.round((w / total) * Number(kilo) * 1000)),
-  };
-});
-const oldYears = times(33, (i) => 2026 - i);
+const decades: AgePlace[] = ["packages/react-reconciler", "packages/react-dom", "compiler", "packages/shared"]
+  .map((name, k) =>
+    place(
+      name,
+      times(14, (i) => Math.round((0.4 + ((i * (k + 3)) % 7) * 0.5) * 10_000 * (k + 1))),
+      k % 2 ? 900 : 2300,
+    ),
+  );
 
-const years = (folders: CodeFolder[], all: number[], seam: number, andBefore = false) => (
-  <YearsOfCode
-    label="Lines left by folder and year"
-    folders={folders}
-    years={all}
-    andBefore={andBefore}
-    seam={seam}
-    height={140}
-    labelWidth={100}
-    minWidth={52}
-    width={400}
+const age = (places: AgePlace[], labels: string[], step: "year" | "month", axis = labels) => (
+  <CodeAge
+    label="How old the code is"
+    labels={labels}
+    axis={axis}
+    whole={wholeOf(places)}
+    places={places}
+    step={step}
+    width={1100}
     still
   />
 );
@@ -227,24 +231,34 @@ const gallery: Gallery = {
   title: "Drawings of code",
   stories: [
     {
-      name: "Years of code",
+      name: "How old the code is",
       width: 1344,
       node: (
         <Frame>
-          <Cell name="A repository from this year">{years(young, [2026], 2026)}</Cell>
-          <Cell name="Normal">{years(five, YEARS, 2023, true)}</Cell>
-          <Cell name="Thirty years">{years(old, oldYears, 2021)}</Cell>
-          <Cell name="Nothing">{years([], YEARS, 2023)}</Cell>
+          <Cell name="Ten months: a bar for each month">
+            {age(monthly, MONTHS_SHORT.map((m) => `${m} 2026`), "month", MONTHS_SHORT)}
+          </Cell>
+          <Cell name="Seven years">
+            {age(yearly, YEARS.map(String), "year")}
+          </Cell>
+          <Cell name="Fourteen years">
+            {age(decades, times(14, (i) => String(2013 + i)), "year")}
+          </Cell>
+          <Cell name="Nothing">{age([], [], "year")}</Cell>
         </Frame>
       ),
     },
     {
-      name: "Years of code, phone",
+      name: "How old the code is, phone",
       width: 390,
       node: (
         <Frame>
           <Cell name="By folder" width={326}>
-            <AgeRows folders={five} years={YEARS} seam={2023} />
+            <CodeAgeList
+              labels={YEARS.map(String)}
+              whole={wholeOf(yearly)}
+              places={yearly}
+            />
           </Cell>
         </Frame>
       ),

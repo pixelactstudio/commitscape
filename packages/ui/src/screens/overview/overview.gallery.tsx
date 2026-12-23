@@ -263,25 +263,33 @@ const years = [2020, 2021, 2022, 2023, 2024, 2025, 2026];
 const linesOf = (name: (typeof FOLDERS)[number]["name"]) =>
   [...KILO_LINES_BY_YEAR[name]].reverse().map((k) => k * 1000);
 const byYear = years.map((_, i) => sum(FOLDERS.map((f) => linesOf(f.name)[i]!)));
+const older = (lines: number[]) => sum(lines.slice(0, -1));
 const ages: Ages = {
   by: "lines",
   at: anchor,
   place: "",
   years,
   total: sum(byYear),
-  before_year: 0,
+  before_year: older(byYear),
+  median_days: 900,
   lines: byYear,
-  folders: FOLDERS.slice(0, 8).map((f) => ({
+  months: [],
+  month_lines: [],
+  folders: FOLDERS.slice(0, 8).map((f, i) => ({
     path: `${f.name}/`,
     total: sum(linesOf(f.name)),
-    before_year: 0,
+    before_year: older(linesOf(f.name)),
+    median_days: 300 + i * 150,
     lines: linesOf(f.name),
+    month_lines: [],
   })),
   more: {
     folders: 2,
     total: sum(linesOf("utils")) + sum(linesOf("scripts")),
-    before_year: 0,
+    before_year: older(linesOf("utils").map((n, i) => n + linesOf("scripts")[i]!)),
+    median_days: 1400,
     lines: linesOf("utils").map((n, i) => n + linesOf("scripts")[i]!),
+    month_lines: [],
   },
 };
 
