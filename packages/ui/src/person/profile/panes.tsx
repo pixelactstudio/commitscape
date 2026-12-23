@@ -127,19 +127,21 @@ export function StillRunsPane({
       </div>
     );
   const { surviving, added, years, repositories, counting } = runs;
-  const title =
+  const share =
+    surviving !== null && added !== null && added > 0 && surviving <= added
+      ? `${Math.round((surviving / added) * 100)}% of what ${yours} wrote still runs`
+      : null;
+  const left =
     surviving === null
-      ? counting > 0
-        ? "The lines are being counted"
-        : "No lines counted yet"
-      : added !== null && added > 0 && surviving <= added
-        ? `${Math.round((surviving / added) * 100)}% of what ${yours} wrote still runs`
-        : `${times(surviving, "line")} of ${self ? "yours" : "theirs"} still ${surviving === 1 ? "runs" : "run"}`;
+      ? null
+      : `${times(surviving, "line")} of ${self ? "yours" : "theirs"} still ${surviving === 1 ? "runs" : "run"}`;
+  const title =
+    share ?? left ?? (counting > 0 ? "The lines are being counted" : "No lines counted yet");
   const where = repositories === 1 ? "one repository" : `${word(repositories)} repositories`;
   const note =
-    surviving === null
+    left === null
       ? "Counted in the repositories commitscape has read."
-      : `${times(surviving, "line")} of ${self ? "yours" : "theirs"} still ${surviving === 1 ? "runs" : "run"}, in ${where}.${years ? " A column is the year a line was written." : " The years are not kept yet."}${counting > 0 ? " Some are still being counted." : ""}`;
+      : `${share ? `${left}, in` : "Counted in"} ${where}.${years ? " A column is the year a line was written." : " The years are not kept yet."}${counting > 0 ? " Some are still being counted." : ""}`;
   return (
     <div className="flex flex-col gap-5">
       <Head title={title} note={note} />
