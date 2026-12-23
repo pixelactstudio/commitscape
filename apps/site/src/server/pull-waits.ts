@@ -259,7 +259,7 @@ export async function pullWaits(
   const row = await readable(deps, viewer, owner, name);
   const span = spanOf(ask, at);
   const before = yearBefore(span);
-  return counted(deps, row, "waits", ask, at, async (db) => {
+  const waits = counted(deps, row, "waits", ask, at, async (db) => {
     const merged = await mergedIn(db, row.id, span);
     const then = before && (await mergedIn(db, row.id, before));
     const { usual, checks, months, folders } = await openedIn(db, row.id, span);
@@ -270,11 +270,7 @@ export async function pullWaits(
       ...(merged.steps.get(id) ?? NO_WAITS),
       before: then && (then.steps.get(id) ?? NO_WAITS),
     }));
-    const state = await pullsStateOf(deps, viewer, row);
     return {
-      span,
-      read: state.read,
-      reading: state.reading,
       merged: total(merged),
       mergedBefore: then && total(then),
       sampled: steps.some((s) => s.n > WAITS_KEPT || (s.before?.n ?? 0) > WAITS_KEPT),
@@ -286,6 +282,8 @@ export async function pullWaits(
       late: await lateOf(db, row.id, usual, at),
     };
   });
+  const [state, found] = await Promise.all([pullsStateOf(deps, viewer, row), waits]);
+  return { span, read: state.read, reading: state.reading, ...found };
 }
 
 /** Who reviewed whose pull requests over the Window, by when each review began; bots and people reviewing their own work are left out, and the people are the busiest first. */
