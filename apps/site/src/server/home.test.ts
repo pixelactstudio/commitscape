@@ -17,6 +17,7 @@ import type { Mine } from "./me";
 const {
   doneNeeds,
   githubReleases,
+  indexCommits,
   pullRequests,
   pullReviews,
   repoEvents,
@@ -155,6 +156,25 @@ describe("a person's repositories", () => {
       week: null,
       open: null,
     });
+  });
+
+  test("still name the last commit of one that has been quiet for over a year", async () => {
+    const db = await seeded();
+    const later = AT + 700 * DAY;
+    const mine = await myRepositories(db, installed(["acme/rocket", false]), "u1", later);
+    expect(mine.repositories.find((r) => r.id === "acme/rocket")).toMatchObject({
+      state: "ready",
+      commits: 0,
+      lastCommit: AT - 2 * DAY,
+    });
+  });
+
+  test("place a commit on the day it landed, however long before that it was written", async () => {
+    const db = await seeded();
+    await db.update(indexCommits).set({ authorDelta: -40 * DAY });
+    const mine = await myRepositories(db, installed(["acme/rocket", false]), "u1", AT);
+    const rocket = mine.repositories.find((r) => r.id === "acme/rocket");
+    expect([rocket?.days?.at(-3), rocket?.yours?.at(-3)]).toEqual([2, 1]);
   });
 
   test("never hold a private repository GitHub no longer lists for them, however often they opened or pinned it", async () => {
