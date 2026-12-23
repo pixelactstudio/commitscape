@@ -70,6 +70,7 @@ export class Lettering {
         s.name.data = m.name;
         s.detail.textContent = detail;
       }
+      if ("island" in m) s.el.dataset.island = String(m.island);
       s.el.toggleAttribute("data-quiet", !!m.quiet);
       s.el.toggleAttribute("data-chosen", !!m.chosen);
     }
@@ -86,9 +87,7 @@ export class Lettering {
     if (land && el instanceof HTMLButtonElement) {
       el.type = "button";
       el.tabIndex = -1;
-      const { island } = m;
-      el.dataset.island = String(island);
-      el.addEventListener("click", () => this.press(island));
+      el.addEventListener("click", () => this.press(Number(el.dataset.island)));
     }
     this.box.append(el);
     const s: Sign = { el, name, detail, size: null, at: null, shown: false };

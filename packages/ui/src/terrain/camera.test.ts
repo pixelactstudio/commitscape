@@ -4,11 +4,8 @@ import {
   FOV,
   groundAt,
   kept,
-  lens,
   projector,
   REST,
-  STILL_FOV,
-  stillCam,
   Traveller,
   zoomed,
   type Cam,
@@ -63,28 +60,6 @@ describe("the camera", () => {
       expect(p[0]).toBeLessThan(W - inset.right + 2);
       expect(p[1]).toBeGreaterThan(inset.top - 2);
       expect(p[1]).toBeLessThan(H - inset.bottom + 2);
-    }
-  });
-
-  it("shows the same land through the lens of the still drawing", () => {
-    const far = lens(cam, STILL_FOV);
-    const a = projector(cam, W, H)(4, 0, -2);
-    const b = projector(far, W, H)(4, 0, -2);
-    expect(b[0]).toBeCloseTo(a[0], 0);
-    expect(b[1]).toBeCloseTo(a[1], 0);
-  });
-
-  it("stands where the still drawing has the land", () => {
-    const view = { cell: 5, ox: 120, oy: 200 };
-    const at = projector(stillCam(view, W, H), W, H);
-    for (const [x, z] of [
-      [20, 30],
-      [140, 60],
-      [70, 110],
-    ] as const) {
-      const p = at(x, 0, z);
-      expect(Math.abs(p[0] - (x * view.cell + view.ox))).toBeLessThan(W * 0.012);
-      expect(Math.abs(p[1] - (z * view.cell * 0.6 + view.oy))).toBeLessThan(H * 0.012);
     }
   });
 

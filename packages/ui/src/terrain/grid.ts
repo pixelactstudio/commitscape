@@ -53,7 +53,7 @@ export function gridOf(x: ArrayLike<number>, z: ArrayLike<number>): Grid {
 }
 
 /** The file whose hexagon has its centre at a point, or -1. */
-export function rankAtCentre(g: Grid, x: number, z: number): number {
+function rankAtCentre(g: Grid, x: number, z: number): number {
   const r = rowOf(z);
   const c = colOf(x, r) - g.col;
   const row = r - g.row;
@@ -77,28 +77,8 @@ export function centreOf(x: number, z: number): [number, number] {
   return [SQRT3 * (q + r / 2), 1.5 * r];
 }
 
-/** For each file, which of its six sides look at a file of another region: one bit a side, the first towards +x and on towards +z. */
-export function bordersOf(
-  g: Grid,
-  x: ArrayLike<number>,
-  z: ArrayLike<number>,
-  region: ArrayLike<number>,
-): Uint8Array {
-  const out = new Uint8Array(x.length);
-  for (let i = 0; i < x.length; i++) {
-    let bits = 0;
-    for (let k = 0; k < 6; k++) {
-      const [nx, nz] = SIDES[k] as readonly [number, number];
-      const j = rankAtCentre(g, (x[i] as number) + nx * SQRT3, (z[i] as number) + nz * SQRT3);
-      if (j >= 0 && region[j] !== region[i]) bits |= 1 << k;
-    }
-    out[i] = bits;
-  }
-  return out;
-}
-
 /** Walks a ray over the hexagons under it, from where it comes down to `top` until it is under `floor`, and gives the first one `stop` accepts. */
-export function walk(
+function walk(
   from: Vec3,
   dir: Vec3,
   top: number,
@@ -156,27 +136,4 @@ export function hitOf(
     return true;
   });
   return found;
-}
-
-/** Whether nothing stands between two points of the air. */
-export function clearBetween(
-  g: Grid,
-  height: ArrayLike<number>,
-  tallest: number,
-  a: Vec3,
-  b: Vec3,
-): boolean {
-  const dir: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-  let clear = true;
-  const own = rankAtCentre(g, ...centreOf(a[0], a[2]));
-  walk(a, dir, Math.max(tallest, a[1]) + 0.01, -1, (x, z, enter) => {
-    if (enter >= 1) return true;
-    const rank = rankAtCentre(g, x, z);
-    if (rank >= 0 && rank !== own && (height[rank] as number) > a[1] + dir[1] * enter) {
-      clear = false;
-      return true;
-    }
-    return false;
-  });
-  return clear;
 }

@@ -17,7 +17,6 @@ export type Insets = { top: number; right: number; bottom: number; left: number 
 const DEGREE = Math.PI / 180;
 
 export const FOV = 20;
-export const STILL_FOV = 2;
 export const REST = Math.asin(0.6);
 const LOWEST = 9 * DEGREE;
 const HIGHEST = 84 * DEGREE;
@@ -170,28 +169,6 @@ export function fitted(
     c.dist = Math.max(NEAREST, c.dist * Math.max(0.3, Math.min(3, k)));
   }
   return c;
-}
-
-export type StillView = { cell: number; ox: number; oy: number };
-
-/** The camera that shows the land as the still drawing does: from the south at the drawing's angle, through a lens so long that depth is all but flat, a ground unit `cell` pixels wide in the middle of the stage. */
-export function stillCam(view: StillView, width: number, height: number): Cam {
-  const fov = STILL_FOV;
-  return {
-    x: (width / 2 - view.ox) / view.cell,
-    y: 0,
-    z: (height / 2 - view.oy) / (Math.sin(REST) * view.cell),
-    dist: height / (2 * Math.tan((fov * DEGREE) / 2) * view.cell),
-    az: 0,
-    el: REST,
-    fov,
-  };
-}
-
-/** The same view through another lens: what the camera looks at keeps its size while the depth opens or flattens. */
-export function lens(c: Cam, fov: number): Cam {
-  const to = { ...c, fov };
-  return { ...to, dist: (c.dist * half(c)) / half(to) };
 }
 
 /** Keeps the camera over the land, above the water and no farther than `far`. */
