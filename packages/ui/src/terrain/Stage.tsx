@@ -8,14 +8,15 @@ import { placed, type Box, type Wanted } from "./names";
 
 export type { Insets, Place, Shown, StillView };
 
-/** A name that lies on the water under a stretch of land: its outline on the ground, and how much it matters when there is not room for all. */
+/** A name that lies on the water beside a stretch of land: its outline on the ground, and how much it matters when there is not room for all. A part of a folder (`region` 0 or more) is named on the water off its coast, away from the middle of the folder (`around`), with a short line to it. */
 export type Mark = {
   id: number;
   name: string;
   detail: string | null;
   outline: readonly (readonly [number, number])[];
   weight: number;
-  inside: boolean;
+  region: number;
+  around: readonly [number, number];
 };
 
 export type Thread = { rank: number; name: string; detail: string };
@@ -28,7 +29,7 @@ export type StageApi = {
   pan: (dx: number, dy: number) => void;
   visit: (points: ArrayLike<number>) => void;
   stand: (rank: number) => void;
-  show: (next: Shown, seconds: number) => void;
+  show: (next: Shown, seconds: number, frame?: boolean) => void;
   choose: (rank: number) => void;
   point: (rank: number) => void;
   stats: Land["stats"];
@@ -66,7 +67,11 @@ const NAME =
   "absolute top-0 left-0 flex cursor-pointer items-baseline gap-1.5 whitespace-nowrap border-0 bg-transparent p-0 type-body-14-medium text-primary will-change-transform [text-shadow:0_0_3px_var(--surface-sheet),0_0_8px_var(--surface-sheet)]";
 const COUNT = "type-label-12 text-secondary";
 const SIGN =
-  "absolute top-0 left-0 flex cursor-pointer items-baseline gap-1.5 rounded-sm border-0 bg-surface-raised/90 px-[7px] py-px whitespace-nowrap type-label-12-medium text-primary will-change-transform";
+  "absolute top-0 left-0 flex cursor-pointer items-baseline gap-1.5 border-0 bg-transparent p-0 whitespace-nowrap type-label-12-medium text-secondary will-change-transform data-hot:text-primary [text-shadow:0_0_3px_var(--surface-sheet),0_0_8px_var(--surface-sheet)]";
+const LEADER = "fill-secondary stroke-secondary [stroke-width:1] opacity-70";
+const SIGNS = 6;
+const PHONE_SIGNS = 4;
+const LEADER_MOST = 150;
 const FILE_NAME =
   "absolute top-0 left-0 whitespace-nowrap type-label-12-medium will-change-transform";
 const CHIP =
@@ -82,6 +87,7 @@ class Lettering {
   private readonly chips = new Map<number, HTMLSpanElement>();
   private readonly paths = new Map<number, SVGPathElement[]>();
   private readonly rings = new Map<number, SVGPathElement>();
+  private readonly leaders = new Map<number, SVGPathElement>();
   private readonly sizes = new WeakMap<Element, [number, number]>();
   private readonly props: RefObject<StageProps>;
 
@@ -118,6 +124,7 @@ class Lettering {
     Lettering.prune(this.files, () => false);
     Lettering.prune(this.chips, () => false);
     Lettering.prune(this.rings, () => false);
+    Lettering.prune(this.leaders, () => false);
     for (const list of this.paths.values()) for (const p of list) p.remove();
     this.paths.clear();
   }
@@ -128,7 +135,7 @@ class Lettering {
       el = document.createElement("button");
       el.type = "button";
       el.tabIndex = -1;
-      el.className = m.inside ? SIGN : NAME;
+      el.className = m.region >= 0 ? SIGN : NAME;
       el.append(m.name);
       if (m.detail) {
         const d = document.createElement("span");
@@ -177,10 +184,10 @@ class Lettering {
     el.setAttribute(
       "class",
       near
-        ? `fill-none stroke-text-primary ${chosen ? "[stroke-width:2.5]" : "[stroke-width:1.5]"}`
+        ? `fill-none stroke-primary ${chosen ? "[stroke-width:2.5]" : "[stroke-width:1.5]"}`
         : chosen
-          ? "fill-text-primary stroke-surface-sheet [stroke-width:1.5]"
-          : "fill-surface-sheet stroke-text-primary [stroke-width:1.5]",
+          ? "fill-primary stroke-surface-sheet [stroke-width:1.5]"
+          : "fill-surface-sheet stroke-primary [stroke-width:1.5]",
     );
     const grow = near ? 1.02 : Math.max(1, RING_NEAR / Math.max(0.5, px)) * (chosen ? 1.08 : 0.98);
     let path = "";
@@ -197,7 +204,7 @@ class Lettering {
     if (!pair) {
       pair = [
         "stroke-surface-sheet [stroke-width:4] opacity-70",
-        "stroke-text-primary [stroke-width:1.5]",
+        "stroke-primary [stroke-width:1.5]",
       ].map((look) => {
         const el = document.createElementNS(SVG, "path");
         el.setAttribute("class", `terrain-thread fill-none ${look}`);
@@ -226,10 +233,10 @@ class Lettering {
 
   draw(d: Drawn): void {
     const { marks, chosen, threads, place, insets, nameOf } = this.props.current;
+    this.over.names.dataset.cam = `${d.cam.x.toFixed(1)} ${d.cam.z.toFixed(1)} ${d.cam.dist.toFixed(1)}`;
     const stage = { width: d.width, height: d.height - Math.max(0, insets.bottom - 40) };
     const taken: Box[] = [
-      [0, 0, d.width * 0.62, Math.max(0, insets.top - 24)],
-      [d.width - 250, 0, d.width, Math.max(0, insets.top - 40)],
+      [0, 0, d.width, Math.max(0, insets.top - 8)],
       [d.width - 56, d.height - 156, d.width, d.height],
     ];
     const tops = (rank: number) => Math.max(0.05, d.heightOf(rank));
@@ -278,7 +285,7 @@ class Lettering {
         ],
       });
     });
-    const chipAt = placed(chips, { width: d.width, height: d.height }, taken.slice(2), 3);
+    const chipAt = placed(chips, { width: d.width, height: d.height }, taken, 3);
     for (const [rank, el] of this.chips) {
       const at = chipAt.get(rank);
       Lettering.put(el, at);
@@ -291,6 +298,17 @@ class Lettering {
     const names: Wanted[] = [];
     const ids = new Set(marks.map((m) => m.id));
     Lettering.prune(this.marks, (id) => ids.has(id));
+    const hotRegion = d.pointed >= 0 ? (place.region[d.pointed] ?? -1) : -1;
+    const middle: [number, number] = [stage.width / 2, (insets.top + stage.height) / 2];
+    const diagonal = Math.hypot(stage.width, stage.height);
+    const signs: {
+      m: Mark;
+      w: number;
+      tall: number;
+      from: [number, number];
+      score: number;
+      hot: boolean;
+    }[] = [];
     for (const m of marks) {
       const el = this.markEl(m);
       const [w, tall] = this.sizeOf(el);
@@ -299,6 +317,7 @@ class Lettering {
       let low = -Infinity;
       let high = Infinity;
       let sx = 0;
+      let sy = 0;
       let behind = false;
       const pts = m.outline.map(([x, z]) => {
         const p = d.at(x, 0, z);
@@ -306,10 +325,26 @@ class Lettering {
         x0 = Math.min(x0, p[0]);
         x1 = Math.max(x1, p[0]);
         sx += p[0] / m.outline.length;
+        sy += p[1] / m.outline.length;
         return p;
       });
       if (behind || pts.length === 0) continue;
       const wide = x1 - x0;
+      if (m.region >= 0) {
+        const hot = m.region === hotRegion;
+        el.toggleAttribute("data-hot", hot);
+        if (!hot && wide < 24) continue;
+        const away = Math.hypot(sx - middle[0], sy - middle[1]) / diagonal;
+        signs.push({
+          m,
+          w,
+          tall,
+          from: [sx, sy],
+          hot,
+          score: hot ? Infinity : wide * (1 - Math.min(0.9, away * 1.6)),
+        });
+        continue;
+      }
       const cx = (x0 + x1) / 2 + ((sx - (x0 + x1) / 2) * 1) / 2;
       const unit =
         wide /
@@ -324,22 +359,6 @@ class Lettering {
       if (!Number.isFinite(low)) low = Math.max(...pts.map((p) => p[1]));
       if (wide < Math.min(26, w * 0.45)) continue;
       const under = low + Math.min(14, unit * 1.1) + 2;
-      const middle = (low + high) / 2 - tall / 2;
-      const spots: [number, number][] = m.inside
-        ? [
-            [cx, middle],
-            [cx, high - tall],
-            [cx, under],
-          ]
-        : [
-            [cx, under],
-            [cx - wide * 0.2, under],
-            [cx + wide * 0.2, under],
-            [cx - wide * 0.34, under - 6],
-            [cx + wide * 0.34, under - 6],
-            [cx, under + 12],
-            [cx, high - tall - 26],
-          ];
       const dry = (at: [number, number]) =>
         [-0.5, -0.17, 0.17, 0.5].filter((k) => d.hit(at[0] + k * w, at[1] + tall / 2) >= 0).length;
       names.push({
@@ -347,12 +366,46 @@ class Lettering {
         width: w,
         height: tall,
         weight: m.weight,
-        spots: m.inside
-          ? spots
-          : spots
-              .map((at) => ({ at, on: dry(at) }))
-              .sort((p, q) => p.on - q.on)
-              .map((s) => s.at),
+        spots: (
+          [
+            [cx, under],
+            [cx - wide * 0.2, under],
+            [cx + wide * 0.2, under],
+            [cx - wide * 0.34, under - 6],
+            [cx + wide * 0.34, under - 6],
+            [cx, under + 12],
+            [cx, high - tall - 26],
+          ] as [number, number][]
+        )
+          .map((at) => ({ at, on: dry(at) }))
+          .sort((p, q) => p.on - q.on)
+          .map((s) => s.at),
+      });
+    }
+
+    const most = d.width < 640 ? PHONE_SIGNS : SIGNS;
+    const leaderOf = new Map<number, [number, number]>();
+    let tried = 0;
+    for (const g of signs.sort((a, b) => b.score - a.score)) {
+      if (!g.hot && tried >= most) continue;
+      tried++;
+      const [fx, fy] = g.from;
+      const o = d.at(g.m.around[0], 0, g.m.around[1]);
+      const len = Math.hypot(fx - o[0], fy - o[1]);
+      const [vx, vy] = len < 1 ? [0, 1] : [(fx - o[0]) / len, (fy - o[1]) / len];
+      const shore = shoreFrom(d, fx, fy, vx, vy, stage);
+      if (!shore || (!g.hot && Math.hypot(shore[0] - fx, shore[1] - fy) > LEADER_MOST)) continue;
+      const spotAt = (k: number): [number, number] => [
+        shore[0] + vx * k + (vx > 0.35 ? g.w / 2 : vx < -0.35 ? -g.w / 2 : 0),
+        shore[1] + vy * k + (vy > 0.35 ? 0 : vy < -0.35 ? -g.tall : -g.tall / 2),
+      ];
+      leaderOf.set(g.m.id, g.from);
+      names.push({
+        key: g.m.id,
+        width: g.w,
+        height: g.tall,
+        weight: g.hot ? 3e6 : 1e6 + g.score,
+        spots: [spotAt(8), spotAt(20), spotAt(34), spotAt(50)],
       });
     }
 
@@ -361,6 +414,25 @@ class Lettering {
     for (const [id, at] of nameAt) {
       const [w, h] = this.sizeOf(this.marks.get(id) as HTMLButtonElement);
       taken.push([at[0], at[1], at[0] + w, at[1] + h]);
+    }
+    Lettering.prune(this.leaders, (id) => nameAt.has(id) && leaderOf.has(id));
+    for (const [id, from] of leaderOf) {
+      const at = nameAt.get(id);
+      if (!at) continue;
+      const [w, h] = this.sizeOf(this.marks.get(id) as HTMLButtonElement);
+      let el = this.leaders.get(id);
+      if (!el) {
+        el = document.createElementNS(SVG, "path");
+        el.setAttribute("class", LEADER);
+        this.over.lines.append(el);
+        this.leaders.set(id, el);
+      }
+      const ex = Math.max(at[0] - 3, Math.min(at[0] + w + 3, from[0]));
+      const ey = Math.max(at[1], Math.min(at[1] + h, from[1]));
+      el.setAttribute(
+        "d",
+        `M${from[0].toFixed(1)} ${from[1].toFixed(1)}L${ex.toFixed(1)} ${ey.toFixed(1)}M${(from[0] - 1.5).toFixed(1)} ${from[1].toFixed(1)}a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0`,
+      );
     }
     this.letterFiles(d, place, taken, wantedRanks, nameOf);
   }
@@ -419,6 +491,24 @@ class Lettering {
     const at = placed(wanted, d, taken, 4);
     for (const [r, el] of this.files) Lettering.put(el, at.get(r));
   }
+}
+
+function shoreFrom(
+  d: Drawn,
+  fx: number,
+  fy: number,
+  vx: number,
+  vy: number,
+  stage: { width: number; height: number },
+): [number, number] | null {
+  for (let step = 6; step < 420; step += 6) {
+    const x = fx + vx * step;
+    const y = fy + vy * step;
+    if (x < 0 || y < 0 || x > stage.width || y > stage.height) return null;
+    const rank = d.hit(x, y);
+    if (rank < 0 || d.heightOf(rank) <= 0) return [x, y];
+  }
+  return null;
 }
 
 type Hold = {
@@ -583,8 +673,8 @@ function World({
       pan: (x, y) => l.pan(x, y),
       visit: (points) => l.visit(points),
       stand: (rank) => l.stand(rank),
-      show: (next, seconds) => {
-        l.show(next, arrived ? seconds : 0);
+      show: (next, seconds, frame) => {
+        l.show(next, arrived ? seconds : 0, frame);
         if (arrived) return;
         arrived = true;
         l.arrive(1.1);
