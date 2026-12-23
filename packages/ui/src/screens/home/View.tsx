@@ -588,7 +588,10 @@ function Repositories({
         }
         note={note}
         link={{
-          label: all > 0 ? `All ${plural(all, "repository", "repositories")}` : "Repositories",
+          label:
+            all > 0 && all >= rows.length
+              ? `All ${plural(all, "repository", "repositories")}`
+              : "Repositories",
           href: "/repositories",
         }}
         className="max-sm:flex-col"
