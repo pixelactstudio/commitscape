@@ -3,7 +3,7 @@ import { ChevronRight } from "@untitledui/icons";
 import type { Landscape, River as Data } from "@commitscape/data";
 import { PaneHeader, Person, Pressable, ringInside, rowRing, Stretch, cx } from "../../ds";
 import { River, type RiverPerson } from "../../drawings";
-import { LoginsContext } from "../../help";
+import { LoginsContext } from "../../reader";
 import { useTo } from "../../entityLink";
 import * as to from "../../to";
 import { useKept } from "./Drawing";

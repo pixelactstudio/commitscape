@@ -4,7 +4,7 @@ import { gitKey, useGitOptional } from "../../git/source";
 import type { Reviewing, Reviewers } from "./ReviewsPane";
 import * as to from "../../to";
 import { useTo } from "../../entityLink";
-import { useReader } from "../reader";
+import { useReader } from "../../reader";
 
 const DAY = 86_400;
 

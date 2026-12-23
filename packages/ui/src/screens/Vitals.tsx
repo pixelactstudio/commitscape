@@ -4,7 +4,7 @@ import { useContext } from "react";
 import { useSection } from "../data";
 import { Notice, NotReadYet, SkeletonRow } from "../ds";
 import { gitKeyOf, useGitOptional } from "../git/source";
-import { LoginsContext } from "../help";
+import { LoginsContext } from "../reader";
 import { useTo } from "../entityLink";
 import { GIT_SCREENS, type Route } from "../route";
 import type { ScreenProps } from "./props";

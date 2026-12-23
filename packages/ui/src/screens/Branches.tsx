@@ -9,6 +9,7 @@ import { SearchField } from "../ds/SearchField";
 import { SkeletonRow } from "../ds/SkeletonRow";
 import { grouped } from "../format";
 import { gitKey, useGit, type GitSource } from "../git/source";
+import { useReader } from "../reader";
 import { useRepo } from "../repo";
 import { BranchesView, type BranchFilter } from "../branches/BranchesView";
 import {
@@ -47,6 +48,7 @@ function ChangedLast({ branch }: { branch: SilentBranch }) {
 export function BranchesScreen({ route, go }: ScreenProps) {
   const git = useGit();
   const repo = useRepo();
+  const reader = useReader();
   const loaded = useQuery(asked(git));
   const people = useLazyData<People>("/api/people", { window: "all", top: TOP_MAX });
   const forks = useQuery({
@@ -61,7 +63,7 @@ export function BranchesScreen({ route, go }: ScreenProps) {
       <PageFailed words="The branches could not be read." onRetry={() => void loaded.refetch()} />
     );
   if (!loaded.data) return <BranchesSkeleton />;
-  const data = branchesOf(loaded.data, repo?.viewer ?? null);
+  const data = branchesOf(loaded.data, reader.login);
   const name = repo?.name ?? git.github.split("/").at(-1) ?? "this repository";
   return (
     <BranchesView

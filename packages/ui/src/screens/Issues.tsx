@@ -21,7 +21,7 @@ import { Stretch } from "../ds/Stretch";
 import { date, grouped, many, within } from "../format";
 import { pullWindowOf } from "../git/ask";
 import { gitKey, useGit, type GitSource } from "../git/source";
-import { LoginsContext } from "../help";
+import { LoginsContext } from "../reader";
 import type { Route } from "../route";
 import { commit, file, issue, person, pull, pullsBy, release, routeTo, type Target } from "../to";
 import { NEW_TAB } from "../pulls/links";

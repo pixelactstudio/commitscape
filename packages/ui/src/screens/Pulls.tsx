@@ -12,7 +12,7 @@ import {
   pullTableAskOf,
 } from "../git/ask";
 import { useGit } from "../git/source";
-import { LoginsContext } from "../help";
+import { LoginsContext } from "../reader";
 import { treeQuery } from "../code/data";
 import { isFiltered, matches, groupsOf, type BoardFilter } from "../pulls/board";
 import { BoardView, firstShown } from "../pulls/BoardView";

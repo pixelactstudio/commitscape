@@ -30,7 +30,6 @@ import { useFocusHeading } from "./focus";
 import { AnimatePresence, DURATION, EASE, motion } from "./motion";
 import { dataQuery, StaleContext, useSource } from "./data";
 import { day } from "./format";
-import { LoginsContext } from "./help";
 import { useShortcuts } from "./keys";
 import { useReportSearch } from "./search/report";
 import { useSearchSource } from "./search/source";
@@ -48,7 +47,7 @@ import {
   type Route,
   type Screen,
 } from "./route";
-import { ViewerContext } from "./you";
+import { LoginsContext, ViewerContext } from "./reader";
 import { ReportHrefContext, type UseReportHref } from "./reportHref";
 import { codePath, isFolderPath, nameOf } from "./code/address";
 import { FileBar } from "./files/FileBar";
@@ -258,7 +257,6 @@ function Shell({
       stars: slots.stars,
       license: slots.license,
       archived: slots.archived,
-      viewer: slots.viewer,
     }),
     [
       slots.owner,
@@ -269,7 +267,6 @@ function Shell({
       slots.stars,
       slots.license,
       slots.archived,
-      slots.viewer,
     ],
   );
   const bar = commit ? (

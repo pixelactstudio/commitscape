@@ -17,7 +17,7 @@ import * as to from "../to";
 import { askOf, spanOf, useReviews } from "./people/data";
 import { PeopleTrouble } from "./people/Trouble";
 import { PersonView, type Merged } from "./person/PersonView";
-import { useLoginOf, useReader } from "./reader";
+import { useLoginOf, useReader } from "../reader";
 import { useReload } from "./reload";
 import type { ScreenProps } from "./props";
 

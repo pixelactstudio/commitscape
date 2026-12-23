@@ -18,12 +18,11 @@ import { Button } from "../ds/Button";
 import { gitKey, type GitSource } from "../git/source";
 import { highlight, type Marked } from "../git/highlight";
 import { find } from "../git/tree";
-import { LoginsContext } from "../help";
-import { useLoginPerson, useTo } from "../entityLink";
+import { LoginsContext, useReader } from "../reader";
+import { useTo } from "../entityLink";
 import { codeLink, nameOf, repoPathOf } from "../code/address";
 import { bytes, isImage, lfsOf, SHOW_MAX, storyQuery, textQuery, treeQuery } from "../code/data";
 import type { ScreenProps } from "../screens/props";
-import { useRepo } from "../repo";
 import { person, pull as toPull } from "../to";
 import { CodePanel, type Colours } from "./CodePanel";
 import {
@@ -61,8 +60,7 @@ export function OneFile({
   path,
 }: ScreenProps & { git: GitSource; path: string }) {
   const logins = useContext(LoginsContext);
-  const viewer = useRepo()?.viewer?.toLowerCase() ?? null;
-  const reader = useLoginPerson(viewer);
+  const { login: viewer, id: reader } = useReader();
   const to = useTo();
   const story = useQuery(storyQuery(git, path));
   const span =
