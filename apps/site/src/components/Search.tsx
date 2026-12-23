@@ -360,6 +360,7 @@ export function Search({ onClose, source }: { onClose: () => void; source: Searc
     hits: g.hits.filter((hit) => !found.some((f) => f.id === hit.id)),
   }));
   const none = q !== "" && !busy && local.length === 0 && target?.kind !== "repository";
+  const late = [names, contents, namesHere, contentsHere].some((a) => a.data?.late.length);
   const close = names.data?.close ?? namesHere.data?.close ?? null;
   const ways: SearchHit[] = none
     ? [
@@ -450,7 +451,12 @@ export function Search({ onClose, source }: { onClose: () => void; source: Searc
       phoneGroups={source && q !== "" ? nearAndFar(groups, source.repo.name) : undefined}
       busy={busy}
       nothing={
-        none
+        none && late
+          ? {
+              title: `“${settled}” took too long to look for`,
+              text: `The search stopped before it had gone through ${where}, so it may still be there. Type more of the name.`,
+            }
+          : none
           ? {
               title: `Nothing in ${where} is called “${settled}”`,
               text: "Names of files, people, pull requests, commits, releases, branches and packages were searched, not the text inside files.",
@@ -459,7 +465,9 @@ export function Search({ onClose, source }: { onClose: () => void; source: Searc
       }
       preview={q !== "" && groups.some((g) => g.hits.some((h) => h.preview))}
       note={
-        repo && q !== "" ? (
+        late && q !== "" ? (
+          "Not everything was searched: it took too long"
+        ) : repo && q !== "" ? (
           <a
             href={`https://github.com/${repo}/search?q=${encodeURIComponent(settled)}&type=code`}
             target="_blank"
