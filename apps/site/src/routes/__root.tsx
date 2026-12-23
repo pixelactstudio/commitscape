@@ -26,7 +26,12 @@ import { Analytics } from "#/integrations/posthog";
 import type { Person } from "#/lib/analytics";
 import { ConsentBanner } from "#/components/Consent";
 import { PUBLIC_GLOBAL } from "#/lib/env";
-import { allowanceQuery, dashboardQuery, myOrgsQuery } from "#/lib/queries";
+import {
+  allowanceQuery,
+  dashboardQuery,
+  myOrgsQuery,
+  myRepositoriesQuery,
+} from "#/lib/queries";
 import { AccountProvider } from "#/components/Account";
 import { Frame } from "#/components/Frame";
 import { RouterLink } from "#/components/RouterLink";
@@ -52,18 +57,24 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient } & P
     return v;
   },
   loader: async ({ context }) => {
+    let placed = true;
     if (context.user) {
       const places = Promise.allSettled([
         context.queryClient.ensureQueryData(dashboardQuery()),
         context.queryClient.ensureQueryData(myOrgsQuery()),
         context.queryClient.ensureQueryData(allowanceQuery()),
+        context.queryClient.ensureQueryData(myRepositoriesQuery()),
       ]);
-      await Promise.race([places, new Promise((r) => setTimeout(r, PLACES_WAIT))]);
+      placed = await Promise.race([
+        places.then(() => true),
+        new Promise<boolean>((r) => setTimeout(() => r(false), PLACES_WAIT)),
+      ]);
     }
     return {
       public: context.public ?? {},
       origin: context.origin ?? "",
       now: Math.floor(Date.now() / 1000),
+      placed,
     };
   },
   head: ({ loaderData }) => ({
