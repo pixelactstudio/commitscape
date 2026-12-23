@@ -196,9 +196,9 @@ export function VitalSigns({
             </g>
             {narrow ? (
               <>
-                <Label x={0} y={row + 14} kind="body" tone="text-secondary">
+                <text x={0} y={row + 30} className="type-body-16" fill={paint("text-secondary")}>
                   {s.name}
-                </Label>
+                </text>
                 <text x={0} y={row + 62} className="type-figure-28" fill={paint("text-primary")}>
                   {s.value}
                 </text>
@@ -224,7 +224,7 @@ export function VitalSigns({
                 </Label>
                 <text
                   x={left + plot + 6 + 32}
-                  y={top + STRIP / 2 + 10}
+                  y={top + STRIP / 2 + 18}
                   className="type-figure-28"
                   fill={paint("text-primary")}
                 >
@@ -233,7 +233,7 @@ export function VitalSigns({
                 {s.was ? (
                   <Label
                     x={width}
-                    y={top + STRIP / 2 - 5}
+                    y={top + STRIP / 2 - 1}
                     anchor="end"
                     kind="body"
                     tone={s.bad ? "text-watch" : "text-secondary"}

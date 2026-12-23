@@ -113,7 +113,7 @@ function Kept({ name, vitals, trend, licence, logins, href }: VitalsViewProps) {
             )}
             <span className="min-w-0 break-words">{stateTitle(name, vitals.status)}</span>
           </h2>
-          <p className="max-w-140 type-body-14 text-primary max-sm:text-secondary">
+          <p className="max-w-140 type-body-14 text-primary max-sm:type-body-16 max-sm:text-secondary">
             {stateWords(vitals)}
           </p>
         </div>
@@ -179,6 +179,11 @@ function Kept({ name, vitals, trend, licence, logins, href }: VitalsViewProps) {
   );
 }
 
+const scoredOn = (date: string) => {
+  const day = new Date(date);
+  return dayName(day, day.getUTCFullYear() !== new Date().getUTCFullYear());
+};
+
 function Meaning({ status, phone = false }: { status: Vitals["status"]; phone?: boolean }) {
   return (
     <div className="flex flex-col gap-3 max-sm:gap-4">
@@ -209,16 +214,23 @@ function Meaning({ status, phone = false }: { status: Vitals["status"]; phone?: 
                 {s.state === "abandoned" && <Presence state="gone" word={false} />}
                 {s.state === "archived" && <span className="size-2 rounded-[1.5px] bg-data-rest" />}
               </span>
-              <span className="flex min-w-0 flex-1 gap-3 max-sm:flex-col max-sm:gap-0">
+              <span className="flex min-w-0 flex-1 items-baseline gap-3 max-sm:flex-col max-sm:items-start max-sm:gap-0">
                 <span
                   className={cx(
                     "w-35 shrink-0 text-primary",
-                    current ? "type-body-14-medium" : "type-body-14",
+                    current
+                      ? "type-body-14-medium max-sm:type-body-16-medium"
+                      : "type-body-14 max-sm:type-body-16",
                   )}
                 >
                   {s.word}
                 </span>
-                <span className={cx("type-small-13", current ? "text-primary" : "text-secondary")}>
+                <span
+                  className={cx(
+                    "type-small-13 max-sm:type-body-14",
+                    current ? "text-primary" : "text-secondary",
+                  )}
+                >
                   {s.means}
                 </span>
               </span>
@@ -350,7 +362,7 @@ function Scorecard({ data, allChecks, href }: VitalsViewProps & { data: Signals 
     <Column>
       <PaneHeader
         title={`${card.score.toFixed(1)} of 10 on the OpenSSF Scorecard`}
-        note={`Scored on ${dayName(new Date(card.date), true)}. ${
+        note={`Scored on ${scoredOn(card.date)}. ${
           shown.length < checks.length
             ? `${capital(inWords(shown.length))} of its ${checks.length} checks.`
             : `All ${checks.length} checks.`
@@ -562,7 +574,7 @@ function OthersOnPhone({
       <dl className="m-0 flex flex-col divide-y divide-line-subtle">
         {rows.map((r) => (
           <div key={r.name} className="py-2.5 first:pt-0">
-            <Fact name={r.name} value={r.value} detail={r.detail} />
+            <Fact large name={r.name} value={r.value} detail={r.detail} />
           </div>
         ))}
       </dl>
