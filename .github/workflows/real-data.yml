@@ -73,33 +73,3 @@ jobs:
           name: real-data-answers
           path: ${{ runner.temp }}/answers
           retention-days: 14
-
-  linux:
-    name: linux
-    if: github.ref == 'refs/heads/analytics/v6-data-git'
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    env:
-      COMMITSCAPE_TELEMETRY: "0"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
-        with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: |
-          git fetch --depth 1 origin main
-          git worktree add "$RUNNER_TEMP/main" FETCH_HEAD
-          for d in . "$RUNNER_TEMP/main"; do
-            sed -i 's|^\( *\)out.push((key(path, .*$|&\neprintln!("{path}");|' "$d/crates/commitscape-report/src/screens.rs"
-          done
-          cargo build --release -p commitscape --bin commitscape
-          CARGO_TARGET_DIR="$RUNNER_TEMP/base" cargo build --release --manifest-path "$RUNNER_TEMP/main/Cargo.toml" -p commitscape --bin commitscape
-      - run: git clone --quiet --filter=blob:none https://github.com/torvalds/linux "$RUNNER_TEMP/linux"
-      - run: |
-          out="$RUNNER_TEMP/out"
-          taskset -c 0,1 target/release/commitscape build --offline --no-lines --cache-dir "$RUNNER_TEMP/cache" --out "$out" -- "$RUNNER_TEMP/linux"
-          echo "main"
-          taskset -c 0,1 python3 .github/scripts/watch-screens.py "$RUNNER_TEMP/base/release/commitscape" screens "$out/pack.bin" --out "$out/base.json"
-          echo "branch"
-          taskset -c 0,1 python3 .github/scripts/watch-screens.py target/release/commitscape screens "$out/pack.bin" --out "$out/screens.json"
