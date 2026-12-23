@@ -260,24 +260,19 @@ function Land() {
       title="northwind/atlas"
       sub="Every file from the air"
       value="612k"
-      words="lines in 10 folders"
-      at="bottom-12 left-6"
+      words="lines of code"
       url={REPO}
     >
-      <div className="absolute inset-0 [&_svg]:h-full [&_svg]:w-full">
+      <div className="absolute inset-x-0 top-18 bottom-10 [&_svg]:h-full [&_svg]:w-full">
         <FilesLand
           label="Every file of atlas as land"
           files={PIECES}
           width={480}
-          height={240}
-          rise={20}
+          height={128}
+          rise={14}
           top={8}
-          bottom={8}
+          bottom={4}
           layout={{ turn: 5.7, gap: 3 }}
-          keep={[
-            [0, 0, 230, 78],
-            [0, 132, 210, 240],
-          ]}
           tone={(i, l) => HEAT_TONES[PIECES[l.columns[i]!.files[0]!]!.heat]!}
           describe={() => ({ title: "" })}
         />
