@@ -294,6 +294,7 @@ function Shared({
   const max = Math.max(1, ...repos.flatMap((r) => [r.a, r.b]));
   const who = you === null ? "They" : "You";
   const count = together.repositories.length;
+  const files = together.files && together.files.both > 0 ? together.files : null;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1 text-center">
@@ -305,6 +306,8 @@ function Shared({
         {count > 0 && (
           <p className="type-small-13 text-secondary max-sm:type-body-14">
             Commits in 12 months, on one scale.
+            {files &&
+              ` In ${files.name} ${who.toLowerCase()} both changed ${num(files.both)} ${files.both === 1 ? "file" : "files"}.`}
           </p>
         )}
       </div>
