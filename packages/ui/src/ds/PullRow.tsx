@@ -72,7 +72,7 @@ export function PullRow({
           {title}
         </Stretch>
         {first && (
-          <span className="flex shrink-0 items-center @max-2xl:hidden">
+          <span className="flex shrink-0 items-center @max-[900px]:hidden">
             <Label name={first} />
             {more.length > 0 && <MoreLabels names={more} />}
           </span>
