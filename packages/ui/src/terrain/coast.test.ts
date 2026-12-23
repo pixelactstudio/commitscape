@@ -3,8 +3,7 @@ import { coastOf } from "./coast";
 
 const farAt = (c: ReturnType<typeof coastOf>, x: number, z: number) =>
   ((c.far[
-    Math.floor((z - c.z) / (c.depth / c.rows)) * c.cols +
-      Math.floor((x - c.x) / (c.width / c.cols))
+    Math.floor((z - c.z) / (c.depth / c.rows)) * c.cols + Math.floor((x - c.x) / (c.width / c.cols))
   ] as number) *
     c.reach) /
   255;
