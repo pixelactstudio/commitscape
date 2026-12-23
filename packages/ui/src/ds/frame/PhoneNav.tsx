@@ -64,7 +64,8 @@ export function PhoneNav({ nav, className }: { nav: FrameNav; className?: string
         onSearch={() => nav.onSearch?.()}
         home={nav.homeEntry}
         lead={
-          nav.lead ?? (here?.kind === "repository" ? (
+          nav.lead ??
+          (here?.kind === "repository" ? (
             <RepositoryTile weeks={here.weeks ?? []} size={32} />
           ) : nav.account ? (
             <Avatar login={nav.account.login} name={nav.account.name} size={32} />

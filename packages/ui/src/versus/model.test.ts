@@ -118,7 +118,11 @@ describe("viewRows", () => {
 
 describe("the days of a side", () => {
   test("are the last days up to today, empty where the calendar has none", () => {
-    const days = sideDays(person("ada", { lastYear: { firstDay: 100, days: [1, 2, 3] } }), "30d", 102);
+    const days = sideDays(
+      person("ada", { lastYear: { firstDay: 100, days: [1, 2, 3] } }),
+      "30d",
+      102,
+    );
     expect(days).toHaveLength(30);
     expect(days.slice(-3)).toEqual([1, 2, 3]);
     expect(days[0]).toBe(0);

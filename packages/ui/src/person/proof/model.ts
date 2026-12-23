@@ -1,10 +1,4 @@
-import {
-  kindOf,
-  workKeyOf,
-  type WorkItem,
-  type WorkKind,
-  type WorkMore,
-} from "@commitscape/data";
+import { kindOf, workKeyOf, type WorkItem, type WorkKind, type WorkMore } from "@commitscape/data";
 import { capital, plural, SECONDS_A_DAY, times, word } from "../words";
 
 const KINDS: Record<WorkKind, string> = {

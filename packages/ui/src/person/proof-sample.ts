@@ -29,7 +29,9 @@ const piece = (repo: string, n: number, day: number, hidden = false): WorkItem =
 export const PROOF_ITEMS: WorkItem[] = [
   ...Array.from({ length: 44 }, (_, i) => piece("northwind/atlas", i, (i * 29) % 101)),
   ...Array.from({ length: 8 }, (_, i) => piece("northwind/atlas-cli", 300 + i, (i * 41) % 101)),
-  ...Array.from({ length: 6 }, (_, i) => piece("quarry-labs/ledger", 600 + i, (i * 17) % 101, true)),
+  ...Array.from({ length: 6 }, (_, i) =>
+    piece("quarry-labs/ledger", 600 + i, (i * 17) % 101, true),
+  ),
 ];
 
 const out = [

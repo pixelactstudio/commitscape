@@ -118,7 +118,9 @@ export function PersonSearch({
                 className="flex h-9 cursor-pointer items-center gap-2.5 rounded-md px-2 data-highlighted:bg-surface-hover max-sm:h-11"
               >
                 <Avatar login={p.login} name={p.login} size={20} />
-                <span className="min-w-0 flex-1 truncate type-body-14 text-primary">@{p.login}</span>
+                <span className="min-w-0 flex-1 truncate type-body-14 text-primary">
+                  @{p.login}
+                </span>
                 {p.note && <span className="shrink-0 type-small-13 text-tertiary">{p.note}</span>}
               </CommandItem>
             ))}

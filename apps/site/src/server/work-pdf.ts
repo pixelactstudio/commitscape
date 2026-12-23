@@ -244,7 +244,14 @@ export function workPdf(work: Work, site: string): Promise<Uint8Array> {
     rule(y - 8);
     write(
       `Counted by commitscape from the history on GitHub, ${read} · ${site.replace(/^https?:\/\//, "")}/u/${work.login}/work`,
-      { size: 7.5, colour: MUTED, y, width: W - 50, one: true, link: `${site}/u/${work.login}/work` },
+      {
+        size: 7.5,
+        colour: MUTED,
+        y,
+        width: W - 50,
+        one: true,
+        link: `${site}/u/${work.login}/work`,
+      },
     );
     write(`${p - range.start + 1} of ${range.count}`, {
       size: 7.5,

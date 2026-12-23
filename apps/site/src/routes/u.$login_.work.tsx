@@ -230,7 +230,8 @@ function Narrowed({ login, name, self }: { login: string; name: string; self: bo
   return <Shown login={login} name={name} self={self} work={read} />;
 }
 
-const count = (n: number, one: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : `${one}s`}`;
+const count = (n: number, one: string) =>
+  `${n.toLocaleString("en-US")} ${n === 1 ? one : `${one}s`}`;
 
 function Gated({ gate }: { gate: WorkGate }) {
   const set = useSet();
@@ -339,11 +340,7 @@ function Shown({
         self && inPlace.some((i) => i.private) ? (search.show === "counts" ? "count" : "out") : null
       }
       onPrivate={(v) => set({ show: v === "count" ? "counts" : undefined })}
-      reviews={
-        user
-          ? { on: search.reviews !== 0, count: more ? more.reviews.pulls : null }
-          : null
-      }
+      reviews={user ? { on: search.reviews !== 0, count: more ? more.reviews.pulls : null } : null}
       onReviews={(on) => set({ reviews: on ? undefined : 0 })}
       commits={{
         on: search.prs !== "only",
@@ -395,7 +392,9 @@ function Shown({
         </>
       }
       missing={
-        more === null ? "What was released and reviewed could not be read, so it is left off." : null
+        more === null
+          ? "What was released and reviewed could not be read, so it is left off."
+          : null
       }
       doc={doc}
     />
@@ -422,9 +421,7 @@ function Send({
     enabled: self && !gated,
   }).data;
   const put = (url: string, said: string) =>
-    void Promise.resolve(
-      navigator.clipboard?.writeText(url) ?? Promise.reject(new Error()),
-    ).then(
+    void Promise.resolve(navigator.clipboard?.writeText(url) ?? Promise.reject(new Error())).then(
       () => toast(said),
       () => toast(`Could not copy. The link is ${url}`, "error"),
     );

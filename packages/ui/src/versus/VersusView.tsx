@@ -61,7 +61,9 @@ function Name({ person, you, side }: { person: VersusPerson; you: boolean; side:
           login={person.identity.login}
           name={name}
           size={72}
-          className={you ? "ring-2 ring-data-you ring-offset-2 ring-offset-surface-sheet" : undefined}
+          className={
+            you ? "ring-2 ring-data-you ring-offset-2 ring-offset-surface-sheet" : undefined
+          }
         />
       </Pressable>
       <div className={cx("flex min-w-0 flex-col", side === "a" && "items-end text-right")}>
@@ -109,7 +111,12 @@ function PhonePerson({
 }) {
   const name = nameOf(person);
   return (
-    <div className={cx("flex min-w-0 flex-col gap-2", side === "a" ? "items-end text-right" : "items-start")}>
+    <div
+      className={cx(
+        "flex min-w-0 flex-col gap-2",
+        side === "a" ? "items-end text-right" : "items-start",
+      )}
+    >
       <Pressable
         href={`/u/${person.identity.login}`}
         aria-label={`${name}’s Profile`}
@@ -118,7 +125,9 @@ function PhonePerson({
         <Avatar login={person.identity.login} name={name} size={56} />
       </Pressable>
       <div className={cx("flex min-w-0 flex-col", side === "a" && "items-end")}>
-        <span className="max-w-full truncate type-body-16-medium text-primary">{you ? "You" : name}</span>
+        <span className="max-w-full truncate type-body-16-medium text-primary">
+          {you ? "You" : name}
+        </span>
         <span className={cx("type-body-14", you ? "text-data-you" : "text-secondary")}>
           {times(sumOf(days), "contribution")}
         </span>
@@ -127,7 +136,19 @@ function PhonePerson({
   );
 }
 
-function Bar({ value, max, leads, you, side }: { value: number | null; max: number; leads: boolean; you: boolean; side: Side }) {
+function Bar({
+  value,
+  max,
+  leads,
+  you,
+  side,
+}: {
+  value: number | null;
+  max: number;
+  leads: boolean;
+  you: boolean;
+  side: Side;
+}) {
   const width = value === null || max <= 0 ? 0 : Math.max(value > 0 ? 1.5 : 0, (value / max) * 100);
   return (
     <span aria-hidden className={cx("flex h-3 min-w-0 flex-1", side === "a" && "justify-end")}>
@@ -197,12 +218,24 @@ function ViewByView({
               <span className="sr-only">{said(r)}</span>
               <div aria-hidden className="flex h-14.5 items-center gap-4 max-sm:hidden">
                 <Value row={r} side="a" />
-                <Bar value={r.a} max={max} leads={r.winner !== "b" && r.winner !== null} you={you === "a"} side="a" />
+                <Bar
+                  value={r.a}
+                  max={max}
+                  leads={r.winner !== "b" && r.winner !== null}
+                  you={you === "a"}
+                  side="a"
+                />
                 <span className="flex w-49 shrink-0 flex-col items-center text-center">
                   <span className="type-body-14-medium text-primary">{r.label}</span>
                   <span className="type-small-13 text-tertiary">{r.detail}</span>
                 </span>
-                <Bar value={r.b} max={max} leads={r.winner !== "a" && r.winner !== null} you={you === "b"} side="b" />
+                <Bar
+                  value={r.b}
+                  max={max}
+                  leads={r.winner !== "a" && r.winner !== null}
+                  you={you === "b"}
+                  side="b"
+                />
                 <Value row={r} side="b" />
               </div>
               <div aria-hidden className="flex flex-col gap-2 py-3 sm:hidden">
@@ -212,8 +245,20 @@ function ViewByView({
                   <Value row={r} side="b" phone />
                 </div>
                 <div className="flex gap-6">
-                  <Bar value={r.a} max={max} leads={r.winner !== "b" && r.winner !== null} you={you === "a"} side="a" />
-                  <Bar value={r.b} max={max} leads={r.winner !== "a" && r.winner !== null} you={you === "b"} side="b" />
+                  <Bar
+                    value={r.a}
+                    max={max}
+                    leads={r.winner !== "b" && r.winner !== null}
+                    you={you === "a"}
+                    side="a"
+                  />
+                  <Bar
+                    value={r.b}
+                    max={max}
+                    leads={r.winner !== "a" && r.winner !== null}
+                    you={you === "b"}
+                    side="b"
+                  />
                 </div>
               </div>
             </li>
@@ -335,7 +380,9 @@ function ReviewHalf({
     <div
       className={cx(
         "flex min-w-0 flex-1 items-center gap-5 p-6 max-sm:p-4",
-        side === "a" ? "justify-end text-right max-sm:flex-row-reverse max-sm:text-left" : "flex-row-reverse justify-end",
+        side === "a"
+          ? "justify-end text-right max-sm:flex-row-reverse max-sm:text-left"
+          : "flex-row-reverse justify-end",
       )}
     >
       <div className="flex min-w-0 flex-col gap-0.5">

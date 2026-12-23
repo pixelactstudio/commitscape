@@ -169,9 +169,7 @@ function VersusPage() {
         {left.identity.login} versus {right.identity.login}
       </h1>
       <Section
-        fallback={
-          <Coming a={left.identity} b={right.identity} reading={!kept} />
-        }
+        fallback={<Coming a={left.identity} b={right.identity} reading={!kept} />}
         error={(e, retry) => (
           <Said
             bare

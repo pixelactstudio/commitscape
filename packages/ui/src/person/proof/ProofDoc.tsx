@@ -83,8 +83,15 @@ function Kinds({ kinds }: { kinds: Proof["kinds"] }) {
   return (
     <ul className="m-0 flex list-none gap-0.75 p-0 max-sm:hidden">
       {kinds.map((k, i) => (
-        <li key={k.words} style={{ flexGrow: k.count }} className="flex min-w-18 basis-0 flex-col gap-2">
-          <span aria-hidden className={cx("h-3.5 rounded-xs", SHADES[Math.min(i, SHADES.length - 1)])} />
+        <li
+          key={k.words}
+          style={{ flexGrow: k.count }}
+          className="flex min-w-18 basis-0 flex-col gap-2"
+        >
+          <span
+            aria-hidden
+            className={cx("h-3.5 rounded-xs", SHADES[Math.min(i, SHADES.length - 1)])}
+          />
           <span className="type-body-14 text-secondary">
             <span className="type-body-14-medium text-primary">{num(k.count)}</span> {k.words}
           </span>

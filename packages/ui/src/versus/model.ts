@@ -1,4 +1,9 @@
-import { VERSUS_SPANS, type VersusFull, type VersusPerson, type VersusView } from "@commitscape/data";
+import {
+  VERSUS_SPANS,
+  type VersusFull,
+  type VersusPerson,
+  type VersusView,
+} from "@commitscape/data";
 import { hours, num } from "../drawings/format";
 import { capital, firstName, SECONDS_A_DAY, word } from "../person/words";
 
@@ -16,7 +21,11 @@ export type ViewRow = {
   words: (value: number) => string;
 };
 
-export function winnerOf(a: number | null, b: number | null, lowerWins = false): Side | "tie" | null {
+export function winnerOf(
+  a: number | null,
+  b: number | null,
+  lowerWins = false,
+): Side | "tie" | null {
   if (a === null || b === null || (a === 0 && b === 0)) return null;
   if (a === b) return "tie";
   return a > b !== lowerWins ? "a" : "b";
@@ -66,7 +75,12 @@ export const shortName = (p: VersusPerson, you: boolean): string =>
   you ? "You" : firstName(nameOf(p));
 
 /** "You lead four, Jordan leads four": how many views each leads, and never one winner. */
-export function score(rows: readonly ViewRow[], a: VersusPerson, b: VersusPerson, you: Side | null): string {
+export function score(
+  rows: readonly ViewRow[],
+  a: VersusPerson,
+  b: VersusPerson,
+  you: Side | null,
+): string {
   const count = (side: Side) => rows.filter((r) => r.winner === side).length;
   if (rows.every((r) => r.winner === null)) return "Nothing to compare yet";
   const say = (p: VersusPerson, side: Side) => {
