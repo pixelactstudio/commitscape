@@ -4,6 +4,7 @@ import pg from "pg";
 import { afterAll, describe, expect, test } from "vite-plus/test";
 import { createDb, runMigrations, type Db } from "@commitscape/server";
 import { signedIn, testDeps, viewer } from "#/test/deps";
+import { graphqlOf, hub } from "#/test/estate";
 import { projectsOf } from "./projects";
 import { pullWaits, reviewPairs, reviewTrend, WAITS_KEPT } from "./pull-waits";
 import { repositoryDays, repositoryWeeks } from "./repository-days";
@@ -90,23 +91,9 @@ describe.skipIf(!url)("a repository and an account with many rows, in Postgres",
   }, 60_000);
 
   test(`an account of ${PROJECTS} projects with ${PROJECTS * COMMITS} commits is read in seconds`, async () => {
-    const answers: Record<string, unknown> = {
-      "/users/acme": { login: "acme", type: "Organization" },
-      "/user": { login: "ada" },
-      "/orgs/acme/repos": Array.from({ length: PROJECTS }, (_, i) => ({
-        id: i + 1,
-        name: `r${i + 1}`,
-        full_name: `acme/r${i + 1}`,
-        private: false,
-        archived: false,
-        pushed_at: "2026-12-01T00:00:00Z",
-      })),
-    };
-    const fetcher = (async (input: string | URL | Request) => {
-      const asked = new URL(String(input instanceof Request ? input.url : input));
-      const page = Number(asked.searchParams.get("page") ?? 1);
-      return Response.json(page > 1 ? [] : answers[asked.pathname]);
-    }) as typeof fetch;
+    const fetcher = graphqlOf(
+      Array.from({ length: PROJECTS }, (_, i) => hub(`r${i + 1}`, { id: i + 1 })),
+    );
     const deps = { ...(await testDeps({ github: { api: "http://github.test", fetcher } })), db };
     await db.execute(
       sql`insert into "user" (id, name, email, email_verified, created_at, updated_at) values ('u1', 'Ada', 'ada@example.com', true, now(), now()) on conflict do nothing`,
