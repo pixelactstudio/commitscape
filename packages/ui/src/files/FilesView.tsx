@@ -89,9 +89,9 @@ function Columns({ columns, flat }: { columns: string; flat: boolean }) {
       {head("Name", "min-w-0 flex-1")}
       {head("Lines", "w-19 @5xl:w-49 @max-4xl:w-14")}
       {head("Commits", "w-18 text-right @max-4xl:w-14")}
-      {head(flat ? "" : columns, "w-40 @max-4xl:w-26")}
+      {head(flat ? "" : columns, "w-40 @max-4xl:w-26 @max-2xl:w-22")}
       {head("Last change", "w-24 @max-5xl:hidden")}
-      {head("Who commits most", "w-40 @5xl:w-53 @max-4xl:w-32")}
+      {head("Who commits most", "w-40 @5xl:w-53 @max-4xl:w-44")}
     </div>
   );
 }
@@ -100,8 +100,8 @@ function PhoneColumns({ columns }: { columns: string }) {
   return (
     <div className="flex h-9 items-center border-y border-line-default px-4 @2xl:hidden">
       <span className="min-w-0 flex-1 type-body-14 text-tertiary">Who commits most</span>
-      <span className="w-26 type-body-14 text-tertiary">{columns}</span>
-      <span className="w-12" />
+      <span className="w-22 type-body-14 text-tertiary">{columns}</span>
+      <span className="w-10" />
     </div>
   );
 }
@@ -117,13 +117,13 @@ function Who({
 }) {
   if (!main)
     return (
-      <span className="w-40 type-small-13 text-tertiary @5xl:w-53 @max-4xl:w-32 @max-2xl:hidden" />
+      <span className="w-40 type-small-13 text-tertiary @5xl:w-53 @max-4xl:w-44 @max-2xl:hidden" />
     );
   const you = isYou(main.person);
   return (
     <span
       role="gridcell"
-      className="flex w-40 items-center gap-2 @5xl:w-53 @max-4xl:w-32 @max-2xl:hidden"
+      className="flex w-40 items-center gap-2 @5xl:w-53 @max-4xl:w-44 @max-2xl:hidden"
     >
       <Person
         name={main.person.name}
@@ -184,7 +184,7 @@ function PhoneWho({
       ) : (
         <span className="truncate">{lines ? "Nobody in this time" : ""}</span>
       )}
-      {hot && <span className="type-small-13 text-watch">Hotspot</span>}
+      {hot && <span className="min-w-0 shrink-[999] truncate type-small-13 text-watch">Hotspot</span>}
     </span>
   );
 }
@@ -203,7 +203,7 @@ function Hill({
   name: string;
 }) {
   return (
-    <span role="gridcell" className="w-40 @max-4xl:w-26">
+    <span role="gridcell" className="w-40 @max-4xl:w-26 @max-2xl:w-22">
       {counts && counts.some((c) => c > 0) ? (
         <SmallHill
           days={counts}
@@ -257,7 +257,7 @@ function FindRow({
       tabIndex={cursor ? 0 : -1}
       onFocus={() => p.onFocus(i)}
       className={cx(
-        "relative flex h-11.5 items-center gap-5 border-b border-line-subtle px-6 hov:bg-surface-hover @max-4xl:gap-3 @max-2xl:h-16 @max-2xl:gap-3 @max-2xl:px-4",
+        "relative flex h-11.5 items-center gap-5 border-b border-line-subtle px-6 hov:bg-surface-hover @max-4xl:gap-3 @max-2xl:h-16 @max-2xl:gap-2.5 @max-2xl:px-4",
         ringInside,
       )}
     >
@@ -299,7 +299,7 @@ function FindRow({
       </span>
       <span
         role="gridcell"
-        className="w-18 text-right type-body-14 text-primary @max-4xl:w-14 @max-2xl:w-12"
+        className="w-18 text-right type-body-14 text-primary @max-4xl:w-14 @max-2xl:w-10"
       >
         {row.commits === null ? "–" : num(row.commits)}
       </span>
@@ -546,7 +546,7 @@ export function FilesView(p: FilesViewProps) {
                     tabIndex={i === cursor ? 0 : -1}
                     onFocus={() => setAt(i)}
                     className={cx(
-                      "relative flex h-11.5 items-center gap-5 border-b border-line-subtle px-6 hov:bg-surface-hover @max-4xl:gap-3 @max-2xl:h-16 @max-2xl:gap-3 @max-2xl:px-4",
+                      "relative flex h-11.5 items-center gap-5 border-b border-line-subtle px-6 hov:bg-surface-hover @max-4xl:gap-3 @max-2xl:h-16 @max-2xl:gap-2.5 @max-2xl:px-4",
                       ringInside,
                     )}
                   >
@@ -636,7 +636,7 @@ export function FilesView(p: FilesViewProps) {
                     </span>
                     <span
                       role="gridcell"
-                      className="w-18 text-right type-body-14 text-primary @max-4xl:w-14 @max-2xl:order-1 @max-2xl:w-12"
+                      className="w-18 text-right type-body-14 text-primary @max-4xl:w-14 @max-2xl:order-1 @max-2xl:w-10"
                     >
                       {row.commits === null ? "–" : num(row.commits)}
                     </span>
