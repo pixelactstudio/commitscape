@@ -10,7 +10,13 @@ import { CARD_DESIGN, CARDS, DEFAULT_OPTIONS, type DrawnKind } from "@commitscap
 import { renderCard } from "@commitscape/ui/cards/render";
 import { CARD_FIXTURE } from "../../../../packages/ui/src/cards/fixture";
 import { testDeps } from "#/test/deps";
-import { organisationCardData, peopleCardData, personCardData, storedProfile } from "./card-data";
+import {
+  NO_CARDS,
+  organisationCardData,
+  peopleCardData,
+  personCardData,
+  storedProfile,
+} from "./card-data";
 import { CARD_FOR, cardImage, type CardDeps } from "./cards";
 import { saveChoices } from "./people";
 
@@ -348,7 +354,28 @@ describe("a repository's and an organisation's Cards", () => {
     expect(card.maxAge).toBe(CARD_FOR);
     await expect(
       cardImage(deps, "people", { owner: "acme", repo: "nothing" }, "light", "svg"),
-    ).rejects.toThrow("no Report");
+    ).rejects.toThrow("no Cards");
+  });
+
+  test("a repository held as private gets the same words and status as one with no Report or none at all", async () => {
+    const deps = await cardDeps();
+    const row = { owner: "acme", status: "ok" };
+    await deps.db.insert(schema.repositories).values([
+      { ...row, id: "acme/secret", name: "secret", isPrivate: true },
+      { ...row, id: "acme/hidden", name: "hidden", isPrivate: true, reportKey: "reports/hidden" },
+      { ...row, id: "acme/unread", name: "unread" },
+    ]);
+    for (const repo of ["secret", "hidden", "unread", "nothing"]) {
+      const subject = { owner: "acme", repo };
+      await expect(cardImage(deps, "people", subject, "light", "svg")).rejects.toMatchObject({
+        status: 404,
+        message: NO_CARDS,
+      });
+      await expect(peopleCardData(deps, "acme", repo)).rejects.toMatchObject({
+        status: 404,
+        message: NO_CARDS,
+      });
+    }
   });
 
   test("an organisation's Card holds its public repositories only", async () => {

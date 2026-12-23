@@ -301,7 +301,7 @@ export async function cardImage(
     if (who && (await isHidden(deps, who))) throw new SiteError(404, read.HIDDEN);
   if (isBadge(kind) && format !== "svg") throw new SiteError(404, "Badges are SVG only.");
   if (subject.owner && subject.repo && (await isPrivateRepo(deps, subject.owner, subject.repo)))
-    throw new SiteError(404, "This repository has no Cards.");
+    throw new SiteError(404, read.NO_CARDS);
   const options = isBadge(kind)
     ? DEFAULT_OPTIONS
     : { ...asked, narrow: asked.narrow && CARDS[kind].narrow };

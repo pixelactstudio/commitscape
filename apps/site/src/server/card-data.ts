@@ -46,6 +46,7 @@ import { versusOf } from "./versus";
 const { profiles, repositories } = schema;
 
 export const HIDDEN = "This person has chosen to stay out, so they have no Cards.";
+export const NO_CARDS = "This repository has no Cards.";
 
 export const anonymous = {
   ...STORED_ONLY,
@@ -253,8 +254,7 @@ function factsOf(text: string | null): Facts | null {
 async function headOf(deps: Deps, owner: string, repo: string): Promise<Head> {
   const id = repoId(owner, repo);
   const [row] = id ? await deps.db.select().from(repositories).where(eq(repositories.id, id)) : [];
-  if (row?.isPrivate) throw new SiteError(404, "This repository has no Cards.");
-  if (!row?.reportKey) throw new SiteError(404, "commitscape has no Report of this repository.");
+  if (row?.isPrivate || !row?.reportKey) throw new SiteError(404, NO_CARDS);
   const outline = await entry<Outline>(deps, row.owner, row.name, "/api/outline");
   const facts = factsOf(row.facts);
   return {
