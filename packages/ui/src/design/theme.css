@@ -1,5 +1,24 @@
 @import "./type-tokens.css";
 
+@custom-variant hov {
+  @media (hover: hover) {
+    &:hover {
+      @slot;
+    }
+  }
+  &[data-preview~="hover"] {
+    @slot;
+  }
+}
+@custom-variant focused {
+  &:focus-visible,
+  &[data-preview~="focus"] {
+    @slot;
+  }
+}
+
+@custom-variant opened (&:is([data-open], [data-popup-open], [aria-expanded="true"], [data-preview~="open"]));
+
 @theme reference inline {
   --text-2xs: var(--type-2xs);
   --text-2xs--line-height: var(--type-2xs-leading);

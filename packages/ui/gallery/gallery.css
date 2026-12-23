@@ -12,3 +12,10 @@ html,
 body {
   margin: 0;
 }
+
+[data-scheme="light"] {
+  color-scheme: light;
+}
+[data-scheme="dark"] {
+  color-scheme: dark;
+}
