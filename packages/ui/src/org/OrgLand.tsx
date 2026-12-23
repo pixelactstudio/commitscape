@@ -5,7 +5,6 @@ import type { ColumnLook } from "../lands/paint";
 import { sizeWords, type OrgProject } from "./model";
 
 export const LAND_AT_MOST = 40;
-export const LAND_NAMED = 10;
 const FEWEST = 2;
 const MOST = 24;
 const MIDDLE = 8;
@@ -25,8 +24,9 @@ export type OrgLandProps = {
   projects: readonly LandProject[];
   label: string;
   height: number;
-  named?: ReadonlySet<string>;
   bare?: boolean;
+  /** A phone: only the first islands to be named keep room for it, so that the others stay large enough to touch. */
+  close?: boolean;
   onSelect?: (name: string) => void;
   className?: string;
 };
@@ -52,13 +52,11 @@ const sizeOf = (p: OrgProject): number | null =>
 export type Land = {
   shown: LandProject[];
   left: { nobody: number; some: number };
-  /** The projects that carry a name on the land: the largest, when there are too many to name each. */
-  named: string[];
   /** The one state most of the islands share, when there is one. */
   shared: "nobody" | null;
 };
 
-/** The projects an island each is drawn for: the busiest of the last twelve months first, at most forty, how many of the others somebody looks after, which islands are named, and whether most of them share one state. */
+/** The projects an island each is drawn for: the busiest of the last twelve months first, at most forty, how many of the others somebody looks after, and whether most of them share one state. */
 export function landOf(projects: readonly OrgProject[]): Land {
   const live = projects.filter((p) => !p.archived && p.keepers !== null);
   const ordered = [...live].sort(
@@ -79,20 +77,12 @@ export function landOf(projects: readonly OrgProject[]): Land {
     bot: p.bot,
   }));
   const nobody = shown.filter((p) => p.keepers.length === 0).length;
-  const named =
-    shown.length <= LAND_NAMED + 4
-      ? shown.map((p) => p.name)
-      : [...shown]
-          .sort((a, b) => b.columns - a.columns || b.changes - a.changes)
-          .slice(0, LAND_NAMED)
-          .map((p) => p.name);
   return {
     shown,
     left: {
       nobody: rest.filter((p) => p.keepers!.length === 0).length,
       some: rest.filter((p) => p.keepers!.length > 0).length,
     },
-    named,
     shared: shown.length > 4 && nobody / shown.length >= MOSTLY ? "nobody" : null,
   };
 }
@@ -133,6 +123,18 @@ const COLUMNS = 620;
 const WIDER_AT_MOST = 5;
 const LOWEST_HILL = 0.05;
 const LEAST_RISE = 2.6;
+const FEW = 14;
+const ROOM_LETTERS = 12;
+const NAMED_CLOSE = 10;
+
+/** The projects in the order their islands get a name: those nobody looks after, then the largest. */
+export const firstNamed = (projects: readonly LandProject[]): LandProject[] =>
+  [...projects].sort(
+    (a, b) =>
+      Number(a.keepers.length > 0) - Number(b.keepers.length > 0) ||
+      b.columns - a.columns ||
+      b.changes - a.changes,
+  );
 
 const keepersOf = ({ keepers }: LandProject): string =>
   keepers.length === 0
@@ -147,8 +149,8 @@ export function OrgLand({
   projects,
   label,
   height,
-  named,
   bare,
+  close,
   onSelect,
   className,
 }: OrgLandProps) {
@@ -156,6 +158,7 @@ export function OrgLand({
     const busiest = Math.max(1, ...projects.map((p) => p.changes));
     const asked = projects.reduce((n, p) => n + p.columns, 0);
     const wider = Math.max(1, Math.min(WIDER_AT_MOST, COLUMNS / Math.max(1, asked)));
+    const roomy = new Set(close ? firstNamed(projects).slice(0, NAMED_CLOSE) : projects);
     const columns = projects.flatMap((p, island) => {
       const high = LOWEST_HILL + (1 - LOWEST_HILL) * Math.sqrt(p.changes / busiest);
       const n = Math.round(p.columns * wider);
@@ -169,13 +172,17 @@ export function OrgLand({
       land: {
         islands: projects.map((p) => ({
           id: p.name,
-          letters: !named || named.has(p.name) ? p.name.length + 9 : 0,
+          letters: roomy.has(p)
+            ? projects.length > FEW
+              ? Math.min(p.name.length, ROOM_LETTERS)
+              : p.name.length + 9
+            : 0,
         })),
         columns,
         rise: Math.max(LEAST_RISE, Math.sqrt(columns.length / projects.length)),
       },
     };
-  }, [projects, named]);
+  }, [projects, close]);
   const look = useCallback(
     (i: number): ColumnLook => {
       const n = projects[of[i]!]!.keepers.length;
@@ -189,7 +196,6 @@ export function OrgLand({
     (i: number): SceneName | null => {
       const { name: title, keepers } = projects[i]!;
       const n = keepers.length;
-      if (named && !named.has(title)) return null;
       return {
         name: title,
         detail:
@@ -198,7 +204,7 @@ export function OrgLand({
         quiet: n > 1,
       };
     },
-    [projects, named, bare],
+    [projects, bare],
   );
   return (
     <LandScene

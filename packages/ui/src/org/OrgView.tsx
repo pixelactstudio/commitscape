@@ -124,7 +124,6 @@ function Island({
 }) {
   const land = useLand(data.projects);
   const { shown, left } = land;
-  const named = useMemo(() => new Set(land.named), [land]);
   if (!shown.length) return null;
   const open = onOpen
     ? (name: string) => {
@@ -143,7 +142,6 @@ function Island({
           height={Math.min(560, 380 + shown.length * 5)}
           className="-mx-6"
           label={label}
-          named={named}
           bare={land.shared !== null}
           onSelect={open}
         />
@@ -155,8 +153,8 @@ function Island({
           height={Math.min(420, 260 + shown.length * 5)}
           className="-mx-4"
           label={label}
-          named={named}
           bare={land.shared !== null}
+          close
           onSelect={open}
         />
       </div>

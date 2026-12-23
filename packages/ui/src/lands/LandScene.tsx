@@ -107,6 +107,7 @@ function islandMarks(
   plan: Plan,
   name: (island: number) => SceneName | null,
   phone: boolean,
+  whole: boolean,
 ): Mark[] {
   const columns = new Int32Array(plan.islands.length);
   for (const i of plan.place.island) columns[i]!++;
@@ -120,7 +121,7 @@ function islandMarks(
             detail: (phone && !n.tone ? null : n.detail) ?? null,
             tone: n.tone,
             quiet: n.quiet,
-            weight: columns[island]! + (n.quiet ? 0 : 1e4),
+            weight: columns[island]! + (n.quiet && !whole ? 0 : 1e4),
             island,
             hull: s.hull,
           },
@@ -264,8 +265,10 @@ export function LandScene(props: LandSceneProps) {
   );
   const marks = useMemo(
     () =>
-      plan ? [...islandMarks(plan, name, room === PHONE), ...pinMarks(plan, pins ?? [])] : null,
-    [plan, name, pins, room],
+      plan
+        ? [...islandMarks(plan, name, room === PHONE, whole), ...pinMarks(plan, pins ?? [])]
+        : null,
+    [plan, name, pins, room, whole],
   );
 
   const canvas = useRef<HTMLCanvasElement>(null);

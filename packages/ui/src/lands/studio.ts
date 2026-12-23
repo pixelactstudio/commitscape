@@ -3,6 +3,7 @@ import { EMPTY } from "../terrain/grid";
 import { Land, type Drawn, type Shown, type Under } from "../terrain/land";
 import { Lettering, type Mark } from "../terrain/lettering";
 import type { Look } from "../terrain/look";
+import { columnBoxes, placeNames } from "./names";
 import type { Plan } from "./plan";
 import { stageOf, viewOf } from "./view";
 
@@ -14,6 +15,7 @@ const LOWEST = 0.42;
 const HIGHEST = 1.0;
 const STIRS = 1600;
 const GROWS = 0.9;
+const EDGE = 4;
 const NOTHING: Under = { rank: -1, island: -1 };
 
 const bySoftware = (gl: WebGLRenderer): boolean => {
@@ -141,6 +143,7 @@ export class SmallLand {
   private last: Drawn | null = null;
   private stirred = 0;
   private plan: Plan | null = null;
+  private heights: Shown["height"] | null = null;
   private home = 0;
 
   constructor(o: {
@@ -154,7 +157,14 @@ export class SmallLand {
     this.calm = o.calm;
     this.studio = studio ??= new Studio();
     this.studio.add(this);
-    this.names = new Lettering(o.over, o.hooks.pick);
+    this.names = new Lettering(o.over, o.hooks.pick, (asks, taken, d) =>
+      placeNames(
+        asks,
+        this.plan && this.heights ? columnBoxes(this.plan.place, this.heights, d.at, d.cam) : [],
+        taken,
+        [EDGE, 0, d.width - EDGE, d.height - 1],
+      ),
+    );
     this.land = new Land({
       gl: this.studio.gl,
       calm: o.calm,
@@ -225,6 +235,7 @@ export class SmallLand {
   /** Puts a land on the water. The first time its columns grow out of the bare islands; after that it stands at once. */
   lay(plan: Plan, shown: Shown, grows: boolean): void {
     this.plan = plan;
+    this.heights = shown.height;
     this.land.travel.calm = true;
     const bare = { ...shown, height: new Float32Array(shown.height.length).fill(EMPTY) };
     this.land.lay(plan.place, grows && !this.calm ? bare : shown);
@@ -234,6 +245,7 @@ export class SmallLand {
 
   show(shown: Shown, seconds: number): void {
     this.stir();
+    this.heights = shown.height;
     this.land.show(shown, seconds);
   }
 

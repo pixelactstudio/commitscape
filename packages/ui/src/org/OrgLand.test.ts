@@ -1,9 +1,9 @@
 import { expect, test } from "vite-plus/test";
 import {
   columnsFor,
+  firstNamed,
   landOf,
   LAND_AT_MOST,
-  LAND_NAMED,
   leftWords,
   sharedWords,
 } from "./OrgLand";
@@ -69,11 +69,10 @@ test("only the forty busiest projects are drawn, and the rest are told in words"
   expect(left.nobody + left.some).toBe(20);
   expect(leftWords(left)).toMatch(/^20 quieter projects are not drawn: \d+ with somebody looking after them, \d+ with nobody\.$/);
   expect(leftWords({ nobody: 0, some: 0 })).toBeNull();
-  expect(land.named).toHaveLength(LAND_NAMED);
   expect(new Set(shown.map((p) => p.columns)).size).toBeGreaterThan(3);
 });
 
-test("when most islands share one state it is said once, and few islands are all named", () => {
+test("when most islands share one state it is said once", () => {
   const many = Array.from({ length: 30 }, (_, i) =>
     project(`p${i}`, { commits: i, sizeKb: 100 + i * 900, keepers: i < 4 ? [{ name: "Ada", login: null, commits: 3 }] : [] }),
   );
@@ -83,6 +82,15 @@ test("when most islands share one state it is said once, and few islands are all
   const few = landOf(many.slice(0, 5));
   expect(landOf([project("b", { bot: "buildbot-x" })]).shown[0]?.bot).toBe("buildbot-x");
   expect(few.shared).toBeNull();
-  expect(few.named).toHaveLength(5);
   expect(sharedWords(few)).toBeNull();
+});
+
+test("islands nobody looks after are named first, then the largest", () => {
+  const ada = [{ name: "Ada", login: null, commits: 3 }];
+  const { shown } = landOf([
+    project("small", { commits: 9, sizeKb: 10, keepers: ada }),
+    project("large", { commits: 1, sizeKb: 90_000, keepers: ada }),
+    project("nobody", { commits: 2, sizeKb: 40, keepers: [] }),
+  ]);
+  expect(firstNamed(shown).map((p) => p.name)).toEqual(["nobody", "large", "small"]);
 });
