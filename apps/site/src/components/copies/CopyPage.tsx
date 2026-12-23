@@ -133,11 +133,8 @@ function CopiedReportPage({ copy, report }: { copy: Copy; report: CopiedReport }
     visibility: "Copy",
     stars: report.facts?.stars ?? null,
     about: report.facts?.description ?? null,
-    build: {
-      state: "built",
-      title: `Made ${madeOn(copy.at)}`,
-      detail: report.head?.slice(0, 7) ?? "",
-    },
+    build: { state: "built", title: `Made ${madeOn(copy.at)}` },
+    head: report.head,
     link: (r) => `${path}${queryOf(r)}`,
   };
   const Opening = SCREEN_SKELETONS[asked.screen];
