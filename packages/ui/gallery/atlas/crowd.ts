@@ -124,7 +124,10 @@ const byCommits = (lives: readonly Life[]) => [...lives].sort((a, b) => b.commit
 const yearOf = (seconds: number) => new Date(seconds * 1000).getUTCFullYear();
 
 function crowdOf(lives: Life[], window = "1y"): Crowd {
-  const inState = (state: Life["state"]) => byCommits(lives).filter((l) => l.state === state);
+  const inState = (state: Life["state"]) =>
+    byCommits(lives)
+      .filter((l) => l.state === state)
+      .sort((a, b) => b.in_window - a.in_window);
   const years = [...new Set(lives.map((l) => yearOf(l.first)))].sort((a, b) => a - b);
   return {
     window,

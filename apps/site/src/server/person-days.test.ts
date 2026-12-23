@@ -103,11 +103,14 @@ async function repository(db: Db, name: string, isPrivate = false) {
       { id: 1, name: "Ada", login: "Ada" },
       { id: 2, name: "Bo", login: "bo" },
     ],
-    files: [{ file: 1, path: "a.ts" }],
+    files: [
+      { file: 1, path: "a.ts" },
+      { file: 2, path: "b.ts" },
+    ],
     commits: [
       { sha: sha(1), at: AT - DAY, person: 1, files: [1], mainline: true },
       { sha: sha(2), at: AT - DAY, person: 2, files: [1], mainline: true },
-      { sha: sha(3), at: AT - 2 * DAY, person: 2, files: [1], mainline: true },
+      { sha: sha(3), at: AT - 2 * DAY, person: 2, files: [1, 2], mainline: true },
     ],
   });
 }
@@ -264,7 +267,9 @@ describe("a year of a person's days", () => {
     for (const viewer of [as(null), as("cy")]) {
       const days = await personDaysOf(deps, viewer, "ada", AT);
       expect(days.source).toBe("stored");
-      expect(days.repositories.map((r) => [r.name, r.made.at(-2)])).toEqual([["rocket", 2]]);
+      expect(days.repositories.map((r) => [r.name, r.made.at(-2), sum(r.opened ?? [])])).toEqual([
+        ["rocket", 2, 1],
+      ]);
     }
     expect(await db.select().from(personDays)).toEqual([]);
   });
@@ -274,13 +279,23 @@ describe("a year of a person's days", () => {
     const read = {
       firstDay: 10,
       before: null,
-      repositories: [{ owner: "a", name: "b", private: false, made, reviewed: made.map(() => 0) }],
+      repositories: [
+        {
+          owner: "a",
+          name: "b",
+          private: false,
+          made,
+          reviewed: made.map(() => 0),
+          opened: made,
+        },
+      ],
     };
     const moved = movedTo(read, 12);
     expect(moved.firstDay).toBe(12);
     expect(moved.repositories[0]?.made).toHaveLength(365);
     expect(moved.repositories[0]?.made[362]).toBe(1);
     expect(sum(moved.repositories[0]?.made ?? [])).toBe(1);
+    expect(moved.repositories[0]?.opened).toEqual(moved.repositories[0]?.made);
   });
 });
 
@@ -328,6 +343,7 @@ describe("what two people made together", () => {
     const both = await togetherOf({ db }, viewer, "Ada", "Bo", AT);
     expect(both).toMatchObject({
       repositories: [{ owner: "acme", name: "rocket", a: 1, b: 2 }],
+      files: { owner: "acme", name: "rocket", a: 1, b: 2, both: 1 },
       reviews: { a: { pulls: 2, median: 200 }, b: { pulls: 0, median: null } },
       read: 1,
     });

@@ -60,7 +60,7 @@ function List() {
             defaultChecked={q.id === FIRST}
             className="peer sr-only"
           />
-          <span className="type-body-14 text-primary peer-checked:type-body-14-medium max-sm:peer-checked:type-body-16-medium">
+          <span className="type-body-14 text-primary peer-checked:type-body-14-medium">
             {q.asks}
           </span>
           <span className="type-small-13 text-secondary">{q.page}</span>

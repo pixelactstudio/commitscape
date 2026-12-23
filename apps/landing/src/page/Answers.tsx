@@ -18,11 +18,11 @@ function Asked({
 }) {
   return (
     <div className="flex flex-col gap-2.5">
-      <p className="type-body-14 text-secondary">{asks}</p>
+      <p className="type-body-14 text-secondary max-sm:type-small-13">{asks}</p>
       <div className="flex flex-col gap-1">
         <h3 className="type-heading-20 text-primary">{title}</h3>
         {note && <p className="type-body-14 text-secondary max-sm:hidden">{note}</p>}
-        {short && <p className="type-body-14 text-secondary sm:hidden">{short}</p>}
+        {short && <p className="type-small-13 text-secondary sm:hidden">{short}</p>}
       </div>
     </div>
   );
@@ -79,6 +79,7 @@ const narrow = [
   maya!,
   {
     ...others!,
+    tone: riley!.tone,
     lines: others!.lines + riley!.lines,
     share: Math.round(((others!.lines + riley!.lines) * 100) / LINES),
   },

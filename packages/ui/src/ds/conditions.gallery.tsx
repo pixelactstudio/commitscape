@@ -19,7 +19,11 @@ const NOTICES: [NoticeKind, string, string | undefined][] = [
   ["offline", "No connection. What you see was read at 11:28.", "Try again"],
   ["failed", "The last read did not finish", "Try again"],
   ["private", "This repository is private now", "Sign in"],
-  ["renamed", "northwind/atlas is now northwind/atlas-next", "Open it"],
+  [
+    "renamed",
+    "northwind/atlas-router is northwind/atlas now. Old links, Cards and pins go on working.",
+    "Copy the new address",
+  ],
 ];
 
 export default {

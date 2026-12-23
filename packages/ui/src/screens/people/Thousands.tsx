@@ -147,7 +147,7 @@ export function Thousands(props: ThousandsProps) {
             ? new Date(l.first * 1000).getUTCFullYear() === view.year
             : l.state === view.state,
       )
-      .sort((a, b) => b.commits - a.commits);
+      .sort((a, b) => b.inWindow - a.inWindow || b.commits - a.commits);
     return { rows: kept.slice(0, busiest.length + view.more * PAGE), total: kept.length };
   }, [crowd, byId, directory, view.state, view.find, view.year, view.more, narrowed, context]);
 
@@ -221,10 +221,7 @@ export function Thousands(props: ThousandsProps) {
             )}
           </div>
           <div className="border-t border-line-default">
-            <LivesHead
-              first={window === "all" ? "Most commits first" : "Most commits in all first"}
-              sheet={sheet}
-            />
+            <LivesHead first="Most commits first" sheet={sheet} />
           </div>
           {listed === null ? (
             <Coming />

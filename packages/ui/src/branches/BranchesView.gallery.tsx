@@ -59,7 +59,7 @@ const merged: MergedRow[] = [
     name,
     author: PEOPLE[who],
     login: null,
-    how: how === "Squashed" ? ("Squashed" as const) : ("Merged" as const),
+    how: how as MergedRow["how"],
     pull,
     at: NOW - days * DAYS,
   })),

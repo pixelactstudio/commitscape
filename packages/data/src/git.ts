@@ -61,6 +61,7 @@ export type GitBranch = {
   baseAt: number;
   merged: boolean;
   squashed: boolean;
+  rebased?: boolean;
   parent: string | null;
   shared: number;
   bot?: boolean;

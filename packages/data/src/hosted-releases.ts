@@ -6,7 +6,10 @@ export type GitHubRelease = {
   prerelease: boolean;
   published_at: number | null;
   url: string;
+  body?: string | null;
 };
+
+export const RELEASE_BODY_MAX = 20_000;
 
 export type GitHubReleasesRead = { read_at: number | null; releases: number; unmatched: number };
 
