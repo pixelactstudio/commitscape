@@ -21,6 +21,7 @@ const { pullRequests, pullReviews } = schema;
 
 export const WAITS_KEPT = 1000;
 const FOLDER_PULLS = 3;
+const CHECKED_PULLS = 3;
 const FOLDERS_WANTED = 6;
 const FOLDERS_DEEP = 4;
 const LATE_SHOWN = 4;
@@ -111,20 +112,27 @@ async function mergedIn(db: Db, repoId: string, span: PullSpan) {
   };
 }
 
-/** The first review of the pull requests opened in a span: the usual wait, by month opened, and by folder at the least depth that tells six folders apart, else the one that tells the most, the slowest first. */
+/** The first review of the pull requests opened in a span: the usual wait and how long their checks usually took, by month opened, and by folder at the least depth that tells six folders apart, else the one that tells the most, the slowest first. */
 async function openedIn(db: Db, repoId: string, span: PullSpan) {
   const opened = sql`
     with f as (select number, min(first_at) as first_at from ${pullReviews} where repo_id = ${repoId} group by number),
     o as (
-      select p.created_at, p.folders, case when f.first_at is not null then greatest(f.first_at - p.created_at, 0) end as wait
+      select p.created_at, p.folders, p.checks_seconds as checks, case when f.first_at is not null then greatest(f.first_at - p.created_at, 0) end as wait
       from ${pullRequests} p left join f on f.number = p.number
       where p.repo_id = ${repoId} and ${inside(sql`p.created_at`, span)}
     )`;
   const median = sql`percentile_cont(0.5) within group (order by o.wait)`;
-  const months = rowsOf<{ start: number | string | null; pulls: number; median: number | null }>(
+  const months = rowsOf<{
+    start: number | string | null;
+    pulls: number;
+    median: number | null;
+    checked: number;
+    checks: number | null;
+  }>(
     await db.execute(sql`${opened}
       select extract(epoch from date_trunc('month', to_timestamp(o.created_at) at time zone 'UTC'))::bigint as start,
-        count(*)::int as pulls, ${median} as median
+        count(*)::int as pulls, ${median} as median,
+        count(o.checks)::int as checked, percentile_cont(0.5) within group (order by o.checks) as checks
       from o group by rollup (1) order by 1`),
   );
   let folders: PullWaits["folders"] = [];
@@ -139,8 +147,10 @@ async function openedIn(db: Db, repoId: string, span: PullSpan) {
     );
     if (found.length > folders.length) folders = found;
   }
+  const all = months.find((m) => m.start === null);
   return {
-    usual: maybe(months.find((m) => m.start === null)?.median),
+    usual: maybe(all?.median),
+    checks: all && all.checked >= CHECKED_PULLS ? all.checks : null,
     months: months.flatMap((m) =>
       m.start === null ? [] : [{ start: Number(m.start), pulls: m.pulls, median: maybe(m.median) }],
     ),
@@ -236,7 +246,7 @@ export function yearBefore(span: PullSpan): PullSpan | null {
   return { since: span.since - back, until: span.until - back };
 }
 
-/** Every single wait of a repository's merged pull requests, step by step, beside the median and the year before; how long merging took by size, the first review by folder and by month opened, and the open ones past the usual wait without a review. */
+/** Every single wait of a repository's merged pull requests, step by step, beside the median and the year before; how long merging took by size, the usual length of the checks of those opened in the Window that a Build read while they were open, the first review by folder and by month opened, and the open ones past the usual wait without a review. */
 export async function pullWaits(
   deps: Deps,
   viewer: Viewer,
@@ -251,7 +261,7 @@ export async function pullWaits(
   return counted(deps, row, "waits", ask, at, async (db) => {
     const merged = await mergedIn(db, row.id, span);
     const then = before && (await mergedIn(db, row.id, before));
-    const { usual, months, folders } = await openedIn(db, row.id, span);
+    const { usual, checks, months, folders } = await openedIn(db, row.id, span);
     const total = (of: { sizes: { merged: number }[] }) =>
       of.sizes.reduce((n, s) => n + s.merged, 0);
     const steps = CYCLE_STAGES.map(({ id }) => ({
@@ -267,6 +277,7 @@ export async function pullWaits(
       sampled: steps.some((s) => s.n > WAITS_KEPT || (s.before?.n ?? 0) > WAITS_KEPT),
       steps,
       sizes: merged.sizes,
+      checks,
       folders,
       months,
       late: await lateOf(db, row.id, usual, at),

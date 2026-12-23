@@ -1,6 +1,6 @@
 import { ArrowUpRight } from "@untitledui/icons";
 import { PRODUCT } from "@commitscape/data";
-import { Logo } from "@commitscape/ui/components/Logo";
+import { Logo } from "@commitscape/ui/ds/Logo";
 import { AddressField, Button } from "@commitscape/ui/ds";
 import { HillEdge } from "@commitscape/ui/drawings";
 import { TOTAL } from "@commitscape/ui/atlas";
@@ -73,7 +73,7 @@ export function Top() {
             where, what waits, and what nobody looks after any more.
           </p>
           <Field />
-          <p className="type-body-14 text-secondary">
+          <p className="type-body-14 text-secondary max-sm:type-small-13">
             You sign in with GitHub, and it is read for you. Free, and open source.
           </p>
         </div>

@@ -4,7 +4,7 @@ import { DAY_SECONDS } from "@commitscape/data/universe";
 import { useSource } from "../data";
 import { Notice } from "../ds/Notice";
 import { NotReadYet } from "../ds/NotReadYet";
-import { useIsYou } from "../story/context";
+import { useIsReader } from "../reader";
 import { useTerrain } from "../terrain/client";
 import type { Ground } from "../terrain/engine";
 import { TerrainPage, type TerrainView } from "../terrain/Page";
@@ -114,7 +114,7 @@ function Loaded({ url, ...props }: ScreenProps & { url: string }) {
   return <Ready {...props} source={state.source} />;
 }
 
-function youOf(ground: Ground, isYou: ReturnType<typeof useIsYou>): number {
+function youOf(ground: Ground, isYou: ReturnType<typeof useIsReader>): number {
   const p = ground.people;
   for (let i = 0; i < p.id.length; i++)
     if (isYou({ id: p.id[i] as number, login: p.logins[i] ?? null })) return i;
@@ -124,7 +124,7 @@ function youOf(ground: Ground, isYou: ReturnType<typeof useIsYou>): number {
 function Ready({ route, go, meta, params, source }: ScreenProps & { source: TerrainSource }) {
   const data = useSource();
   const ground = source.ground;
-  const isYou = useIsYou();
+  const isYou = useIsReader();
   const you = useMemo(() => youOf(ground, isYou), [ground, isYou]);
   const range = rangeOf(params, Math.min(meta.anchor, ground.newest), ground.origin);
   const lens = route.lens ?? "";
@@ -172,18 +172,12 @@ function Ready({ route, go, meta, params, source }: ScreenProps & { source: Terr
     },
     [go, ground, meta.windows, data.ranges],
   );
-  const asked: Params =
-    typeof params.from === "number"
-      ? { from: params.from, to: params.to }
-      : { window: params.window };
   return (
     <TerrainPage
       source={source}
       name={meta.name.split("/").pop() ?? meta.name}
       view={view}
       you={you}
-      readerId={you >= 0 ? (ground.people.id[you] ?? null) : null}
-      asked={asked}
       onView={onView}
       onWindow={onWindow}
       onOpenFile={open.file}

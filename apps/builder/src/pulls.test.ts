@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { expect, test } from "vite-plus/test";
-import { PULLS_VERSION, schema, type Db } from "@commitscape/server";
+import { checkSecondsOf, PULLS_VERSION, schema, type Db } from "@commitscape/server";
 import { closeRows, loginOf, pullRow, readPulls, reviewRows, type Node } from "./pulls";
 
 const { pullRequests, pullReviews, repositories } = schema;
@@ -396,6 +396,12 @@ test("an open pull request keeps who is asked to review it and when, how many ch
                     ],
                     statusContextCountsByState: [{ state: "SUCCESS", count: 1 }],
                   },
+                  times: {
+                    pageInfo: { hasNextPage: false },
+                    nodes: [
+                      { startedAt: "2026-03-05T00:00:00Z", completedAt: "2026-03-05T00:08:00Z" },
+                    ],
+                  },
                 },
               },
             },
@@ -413,6 +419,23 @@ test("an open pull request keeps who is asked to review it and when, how many ch
     checksPassed: 12,
     checksFailed: 2,
     checksTotal: 15,
+    checksSeconds: null,
     folders: ["src/engine", ""],
   });
+});
+
+test("checks took from the first one starting to the last one finishing, once none runs and all are listed", () => {
+  const nodes = [
+    { startedAt: "2026-03-05T00:01:00Z", completedAt: "2026-03-05T00:09:00Z" },
+    { startedAt: "2026-03-05T00:00:00Z", completedAt: "2026-03-05T00:03:00Z" },
+    {},
+    null,
+  ];
+  const counts = { passed: 3, failed: 0, running: 0, total: 3 };
+  const whole = { pageInfo: { hasNextPage: false }, nodes };
+  expect(checkSecondsOf(whole, counts)).toBe(540);
+  expect(checkSecondsOf(whole, { ...counts, running: 1 })).toBeNull();
+  expect(checkSecondsOf({ ...whole, pageInfo: { hasNextPage: true } }, counts)).toBeNull();
+  expect(checkSecondsOf({ ...whole, nodes: [{}] }, counts)).toBeNull();
+  expect(checkSecondsOf(undefined, null)).toBeNull();
 });

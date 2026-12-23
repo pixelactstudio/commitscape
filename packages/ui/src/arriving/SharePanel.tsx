@@ -100,7 +100,14 @@ export function SharePanel({
       {(image || readme.length > 0 || pdf) && (
         <div className="flex flex-wrap items-center gap-1 border-t border-line-default bg-surface-sunken px-3 py-3">
           {image && (
-            <Button variant="tertiary" size="md" icon={Download01} href={image} download>
+            <Button
+              variant="tertiary"
+              size="md"
+              icon={Download01}
+              href={image}
+              download
+              className="max-sm:h-11"
+            >
               Image
             </Button>
           )}
@@ -111,12 +118,20 @@ export function SharePanel({
               icon={Code02}
               aria-expanded={embed}
               onClick={() => setEmbed((e) => !e)}
+              className="max-sm:h-11"
             >
               For a README
             </Button>
           )}
           {pdf && (
-            <Button variant="tertiary" size="md" icon={Printer} href={pdf} download>
+            <Button
+              variant="tertiary"
+              size="md"
+              icon={Printer}
+              href={pdf}
+              download
+              className="max-sm:h-11"
+            >
               PDF
             </Button>
           )}
@@ -176,7 +191,13 @@ function ShareHead({
         {title}
         <p className="type-body-14 text-secondary">{reason}</p>
       </div>
-      <IconButton icon={XClose} label="Close" size="xs" onClick={onClose} />
+      <IconButton
+        icon={XClose}
+        label="Close"
+        size="xs"
+        onClick={onClose}
+        className="max-sm:size-11"
+      />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   GitMerge,
   GitPullRequest,
@@ -6,6 +6,7 @@ import {
   ShieldOff,
   UserX01,
   XCircle,
+  ChevronRight,
 } from "@untitledui/icons";
 import type { LatelyFeed, MyRepositories, NeedItem, Needs, PersonDays } from "@commitscape/data";
 import {
@@ -20,7 +21,7 @@ import {
   ringInside,
   Shortcut,
   SkeletonRow,
-  Toast,
+  useNotify,
   type Icon,
 } from "../../ds";
 import { NotThere, Shoreline, type YearRepository } from "../../drawings";
@@ -57,7 +58,6 @@ const ICON: Record<NeedItem["kind"], Icon> = {
 };
 
 const FEED_SHOWN = 8;
-const TOAST_FOR = 10_000;
 
 export type HomeViewProps = {
   login: string | null;
@@ -76,8 +76,6 @@ export type HomeViewProps = {
   onRetry: () => void;
 };
 
-type Said = { key: string; kind: "done" | "failed" };
-
 function Waits({
   needs,
   failed,
@@ -89,7 +87,7 @@ function Waits({
   const root = useRef<HTMLDivElement>(null);
   const next = useRef<number | null>(null);
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
-  const [said, setSaid] = useState<Said | null>(null);
+  const notify = useNotify();
   const all = needs?.items ?? [];
   const items = all.filter((i) => !gone.has(i.key));
   const drop = (key: string, on: boolean) =>
@@ -100,28 +98,32 @@ function Waits({
       return after;
     });
   const mark = (key: string, done: boolean) => {
-    const at = (done ? items : all).findIndex((i) => i.key === key);
-    next.current = at;
+    const after = done ? items : all.filter((i) => !gone.has(i.key) || i.key === key);
+    next.current = after.findIndex((i) => i.key === key);
     drop(key, done);
-    setSaid(done ? { key, kind: "done" } : null);
+    if (done)
+      notify({
+        text: "Marked done",
+        action: { label: "Undo", onClick: () => latest.current(key, false) },
+      });
     onDone(key, done).catch(() => {
       drop(key, !done);
-      setSaid({ key, kind: "failed" });
+      notify({ kind: "failed", text: "That could not be saved" });
     });
   };
+  const latest = useRef(mark);
+  useLayoutEffect(() => {
+    latest.current = mark;
+  });
   useLayoutEffect(() => {
     if (next.current === null) return;
     const rows = [
       ...(root.current?.querySelectorAll<HTMLElement>("[data-need] [data-stretch]") ?? []),
     ].filter((r) => r.offsetParent !== null);
-    rows[Math.min(next.current, rows.length - 1)]?.focus();
+    const row = rows[Math.min(next.current, rows.length - 1)];
+    (row ?? root.current?.querySelector<HTMLElement>("#waits-title"))?.focus();
     next.current = null;
   });
-  useEffect(() => {
-    if (!said) return;
-    const timer = setTimeout(() => setSaid(null), TOAST_FOR);
-    return () => clearTimeout(timer);
-  }, [said]);
   useShortcuts({
     e: () => {
       const key = document.activeElement?.closest("[data-need]")?.getAttribute("data-need");
@@ -145,8 +147,8 @@ function Waits({
   return (
     <section ref={root} aria-labelledby="waits-title" className="flex min-w-0 flex-1 flex-col">
       <div className="flex items-end gap-4 px-6 pt-7 pb-5 max-sm:px-4 max-sm:pt-5 max-sm:pb-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h2 id="waits-title" className="type-title-28 text-primary">
+        <div className="flex min-w-0 flex-1 flex-col gap-1 max-sm:gap-1.5">
+          <h2 id="waits-title" tabIndex={-1} className="type-title-28 text-primary outline-none">
             {title}
           </h2>
           <p className="type-body-14 text-secondary">{from}</p>
@@ -253,18 +255,6 @@ function Waits({
           </>
         )}
       </div>
-      {said && (
-        <div className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-4 max-sm:bottom-20">
-          {said.kind === "done" ? (
-            <Toast
-              text="Marked done"
-              action={{ label: "Undo", onClick: () => mark(said.key, false) }}
-            />
-          ) : (
-            <Toast kind="failed" text="That could not be saved" />
-          )}
-        </div>
-      )}
     </section>
   );
 }
@@ -291,9 +281,12 @@ function Since({
   return (
     <section
       aria-labelledby="since-title"
-      className="flex min-w-0 flex-col gap-3 border-line-default px-6 pt-7 pb-5 max-xl:border-t max-sm:order-1 max-sm:px-4 max-sm:pt-6 xl:w-85 xl:border-l"
+      className="flex min-w-0 flex-col gap-3 border-line-default px-6 pt-7 pb-5 max-xl:border-t max-sm:order-1 max-sm:gap-1 max-sm:px-4 max-sm:pt-6 max-sm:pb-6 xl:w-85 xl:border-l"
     >
-      <h2 id="since-title" className="type-heading-16 text-primary max-sm:type-heading-20">
+      <h2
+        id="since-title"
+        className="type-heading-16 text-primary max-sm:min-h-8 max-sm:type-heading-20"
+      >
         {lately && now !== null
           ? sinceTitle(lately.since, lately.first, now)
           : "Since you were here"}
@@ -317,9 +310,9 @@ function Since({
       ) : (
         <>
           {groups.map((group) => (
-            <div key={group.label} className="flex flex-col gap-3">
-              <h3 className="type-small-13 text-tertiary">{group.label}</h3>
-              <ul className="flex flex-col gap-3">
+            <div key={group.label} className="flex flex-col gap-3 max-sm:gap-0">
+              <h3 className="type-small-13 text-tertiary max-sm:hidden">{group.label}</h3>
+              <ul className="flex flex-col gap-3 max-sm:gap-1">
                 {group.events.map((event) => {
                   const href = feedHref(event);
                   const text = feedText(event);
@@ -327,6 +320,7 @@ function Since({
                     <li
                       key={`${event.kind}:${event.repo}:${event.at}:${event.number ?? event.title}`}
                       data-row={href ? "" : undefined}
+                      className="max-sm:py-3.5"
                     >
                       <FeedRow
                         person={
@@ -349,7 +343,14 @@ function Since({
                             text
                           )
                         }
-                        when={when(event, now)}
+                        when={
+                          <>
+                            {group.label !== "Today" && (
+                              <span className="sm:hidden">{group.label}, </span>
+                            )}
+                            {when(event, now)}
+                          </>
+                        }
                       />
                     </li>
                   );
@@ -400,19 +401,35 @@ function Year({
           : []),
       ]
     : [];
-  const note = `What you made stands above the line, one layer a repository. What you reviewed lies below it, on the same scale.${days?.source === "stored" ? " Only repositories read here are counted." : ""}`;
+  const only = days?.source === "stored" ? " Only repositories read here are counted." : "";
+  const note = `What you made stands above the line, one layer a repository. What you reviewed lies below it, on the same scale.${only}`;
+  const phoneNote = `What you made stands above the line, what you reviewed lies below it.${only}`;
   return (
     <section
       aria-labelledby="year-title"
-      className="flex flex-col gap-4 border-b border-line-default p-6 max-sm:border-t max-sm:border-b-0 max-sm:p-4"
+      className="flex flex-col gap-4 border-b border-line-default p-6 max-sm:border-t max-sm:border-b-0 max-sm:px-4"
     >
       <PaneHeader
         lead
         id="year-title"
-        title={totals?.title ?? "Your year"}
-        note={note}
+        title={
+          totals ? (
+            <>
+              <span className="max-sm:hidden">{totals.title}</span>
+              <span className="sm:hidden">{totals.count}</span>
+            </>
+          ) : (
+            "Your year"
+          )
+        }
+        note={
+          <>
+            <span className="max-sm:hidden">{note}</span>
+            <span className="sm:hidden">{phoneNote}</span>
+          </>
+        }
         link={login ? { label: "Your profile", href: `/u/${login}` } : undefined}
-        className="max-sm:flex-col"
+        className="max-sm:[&>a]:hidden"
       />
       {!days || !totals ? (
         failed ? (
@@ -428,8 +445,8 @@ function Year({
         <div className="flex min-h-85 items-center gap-6 max-sm:min-h-50">
           <div className="min-w-0 flex-1">
             {[
-              { className: "max-sm:hidden", amp: 230, width: 810 },
-              { className: "sm:hidden", amp: 120, width: 358 },
+              { className: "max-sm:hidden", amp: 230, width: 810, head: 30, peak: true },
+              { className: "sm:hidden", amp: 146, width: 358, head: 8, peak: false },
             ].map((size) => (
               <div key={size.width} className={size.className}>
                 <Shoreline
@@ -438,6 +455,8 @@ function Year({
                   ramp="you"
                   amp={size.amp}
                   width={size.width}
+                  head={size.head}
+                  peak={size.peak}
                   label={`${totals.title}. ${note}`}
                   emptyNote="Commits, pull requests and reviews show here."
                 />
@@ -456,6 +475,18 @@ function Year({
             ))}
           </dl>
         </div>
+      )}
+      {login && (
+        <Pressable
+          href={`/u/${login}`}
+          className={cx(
+            "flex min-h-12 items-center gap-1.5 self-start rounded-sm type-body-16-medium text-primary no-underline sm:hidden",
+            ringInside,
+          )}
+        >
+          Your profile
+          <ChevronRight size={18} className="text-tertiary" aria-hidden />
+        </Pressable>
       )}
     </section>
   );

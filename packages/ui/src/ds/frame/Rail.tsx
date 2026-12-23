@@ -1,5 +1,5 @@
 import { SearchMd } from "@untitledui/icons";
-import { Logo } from "../../components/Logo";
+import { Logo } from "../Logo";
 import { Avatar } from "../Avatar";
 import { cx, ringInside } from "../cx";
 import { Pressable } from "../Pressable";
@@ -23,6 +23,7 @@ export function Rail({ nav, className }: { nav: FrameNav; className?: string }) 
   const me = nav.account;
   return (
     <aside
+      aria-label="Sidebar"
       className={cx(
         "w-21 shrink-0 flex-col items-center gap-0.5 overflow-y-auto px-1 py-3",
         className,

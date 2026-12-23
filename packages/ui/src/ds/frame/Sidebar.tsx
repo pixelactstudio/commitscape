@@ -1,5 +1,5 @@
 import { SearchMd } from "@untitledui/icons";
-import { Logo } from "../../components/Logo";
+import { Logo } from "../Logo";
 import { cx, ringInside } from "../cx";
 import { Pressable } from "../Pressable";
 import { ReasonToSignIn } from "../ReasonToSignIn";
@@ -25,7 +25,10 @@ const item = (entry: NavEntry) => (
 /** The sidebar: the name, Search and Home, whose pages these are, the pages in groups, and you at the foot. */
 export function Sidebar({ nav, className }: { nav: FrameNav; className?: string }) {
   return (
-    <aside className={cx("w-58 shrink-0 flex-col gap-4 pt-2 pr-3 pb-3 pl-3", className)}>
+    <aside
+      aria-label="Sidebar"
+      className={cx("w-58 shrink-0 flex-col gap-4 pt-2 pr-3 pb-3 pl-3", className)}
+    >
       <div className="flex flex-col gap-0.5">
         <Pressable
           href={nav.home}

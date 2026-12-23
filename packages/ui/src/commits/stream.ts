@@ -1,5 +1,3 @@
-import { kindTone, type Tone } from "../sheet/tones";
-
 export const DAY = 86_400;
 
 export const KIND_WORDS: Record<string, { label: string; key: string }> = {
@@ -17,15 +15,6 @@ export const KIND_WORDS: Record<string, { label: string; key: string }> = {
   ci: { label: "CI", key: "ci" },
   other: { label: "Other", key: "other" },
 };
-
-/** A Commit Kind as a release names it ("Feature" for features) and the colour it is marked in. */
-export function kindOf(kind: string | undefined): { label: string; tone: Tone } {
-  const k = KIND_WORDS[kind ?? "other"] ?? {
-    label: kind ? kind[0]?.toUpperCase() + kind.slice(1) : "Other",
-    key: "other",
-  };
-  return { label: k.label, tone: kindTone(k.key) };
-}
 
 /** The time of day on the author's own clock, "13:31". */
 export function clock(at: number, offset: number): string {

@@ -14,6 +14,7 @@ import {
   MARKS_KEPT,
   myRepositories,
   visitOf,
+  withCommits,
 } from "./home";
 import type { Mine } from "./me";
 
@@ -366,11 +367,31 @@ test("what happened since then comes only from the repositories asked for, newes
     ["approved", 4, "ada", true],
     ["opened", 1, "bo", false],
   ]);
-  expect(lately.events[1]?.title).toBe("v2");
+  expect(lately.events[1]).toMatchObject({ title: "v2", tag: "v2", count: null });
   expect(lately.events[4]?.url).toBe("https://github.com/acme/rocket/pull/1");
   expect(lately.totals).toEqual({ opened: 1, merged: 1, reviews: 1, releases: 1 });
   expect(JSON.stringify(lately)).not.toContain("secret");
   expect((await latelyIn(db, [], "ada", { since: 0, first: true }, AT)).events).toEqual([]);
+  const asked: string[] = [];
+  const counted = await withCommits(lately, "Ada", async (repo, tag) => {
+    asked.push(`${repo} ${tag}`);
+    return {
+      commits: 9,
+      people: [
+        { person: { login: null }, commits: 5 },
+        { person: { login: "ada" }, commits: 4 },
+      ],
+    };
+  });
+  expect(asked).toEqual(["acme/rocket v2"]);
+  expect(counted.events[1]).toMatchObject({ kind: "release", count: 9, yourCommits: 4 });
+  expect(counted.events[0]).toEqual(lately.events[0]);
+  for (const answer of [
+    async () => null,
+    async () => Promise.reject(new Error("no Report")),
+    () => new Promise(() => undefined),
+  ])
+    expect((await withCommits(lately, "ada", answer, 20)).events).toEqual(lately.events);
 });
 
 describe("the last list of what waits", () => {

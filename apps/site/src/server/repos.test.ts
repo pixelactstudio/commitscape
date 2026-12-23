@@ -498,6 +498,16 @@ describe("a Report whose objects are gone", () => {
       reportLines: true,
       factsAt: now() - 60,
       facts: facts("acme/kept"),
+      reportStats: {
+        commits: 8900,
+        people: 40,
+        bus_factor: 4,
+        maintainers: 5,
+        commits_30d: 90,
+        people_30d: 9,
+        code_lines: 1000,
+        untouched_5y: 0,
+      },
     });
     await deps.storage.put(
       `${key}/index.json`,
@@ -505,7 +515,7 @@ describe("a Report whose objects are gone", () => {
       { type: "application/json" },
     );
     expect(await lookup(deps, signedIn(), "acme", "kept")).toMatchObject({
-      report: { lines: true },
+      report: { lines: true, commits: 8900 },
     });
     const [row] = await deps.db.select().from(repositories).where(eq(repositories.id, "acme/kept"));
     expect(row?.reportKey).toBe(key);

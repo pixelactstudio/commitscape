@@ -1,10 +1,11 @@
 import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate, useRouteContext } from "@tanstack/react-router";
-import { Button as SheetButton, GitHubMark } from "@commitscape/ui/sheet";
 import {
   Button,
   Frame as FrameShell,
+  GitHubMark,
+  IconButton,
   Notice,
   PageBar,
   useNotify,
@@ -16,6 +17,7 @@ import { BuildBar, NoRepository } from "@commitscape/ui/arriving";
 import {
   FAILURE_WORDS,
   OVERVIEW_TOP,
+  parseGitHub,
   PRODUCT,
   TOP_MAX,
   type BuildProgress,
@@ -25,6 +27,7 @@ import {
 } from "@commitscape/data";
 import {
   App,
+  copyText,
   dataQuery,
   date,
   GIT_SCREENS,
@@ -49,6 +52,7 @@ import {
   type BuildState,
   type WorkspaceSlots,
 } from "@commitscape/ui";
+import { withinDayAgo } from "@commitscape/ui/format";
 import { startBuild } from "#/functions/repos";
 import {
   buildProgressQuery,
@@ -82,9 +86,17 @@ import { useOpenSearch } from "#/components/Frame";
 import { closeRepositories } from "#/lib/repositories";
 import { ShareCopy } from "#/components/ShareCopy";
 
+/** A Report's search, with the old name the reader came by when the repository has another one now; the next step in the Report leaves it behind. */
+function withOldName(
+  search: Record<string, unknown>,
+): ReturnType<typeof toSearch> & { was?: string } {
+  const was = typeof search.was === "string" && parseGitHub(search.was) ? search.was : null;
+  return { ...toSearch(search), ...(was ? { was } : {}) };
+}
+
 export const Route = createFileRoute("/gh/$owner/$repo")({
   staticData: { frame: "workspace" },
-  validateSearch: (search: Record<string, unknown>) => toSearch(search),
+  validateSearch: (search: Record<string, unknown>) => withOldName(search),
   loaderDeps: ({ search }) => ({
     screen: search.screen,
     path: search.path,
@@ -124,6 +136,7 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
     under: search.under,
     tag: search.tag,
     base: search.base,
+    was: search.was,
   }),
   loader: async ({ params, context, deps }) => {
     const lookup = await context.queryClient.ensureQueryData(
@@ -133,7 +146,7 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
       throw redirect({
         to: "/gh/$owner/$repo",
         params: { owner: lookup.owner, repo: lookup.name },
-        search: true,
+        search: (prev) => withOldName({ ...prev, was: `${params.owner}/${params.repo}` }),
         replace: true,
       });
     if (lookup.report && context.user && deps.window === undefined && deps.from === undefined) {
@@ -148,13 +161,23 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
         throw redirect({
           to: "/gh/$owner/$repo",
           params,
-          search: (prev) => toSearch({ ...prev, window: chosen.window ?? undefined }),
+          search: (prev) => withOldName({ ...prev, window: chosen.window ?? undefined }),
           replace: true,
         });
     }
     if (lookup.report)
       await warm(context.queryClient, params.owner, params.repo, lookup.report.at, deps);
+    const old = deps.was ? parseGitHub(deps.was) : null;
+    const same =
+      old &&
+      (await context.queryClient
+        .ensureQueryData(lookupQuery(old.owner, old.name))
+        .catch(() => null));
     return {
+      was:
+        old && same?.id === lookup.id && `${old.owner}/${old.name}`.toLowerCase() !== lookup.id
+          ? `${old.owner}/${old.name}`
+          : null,
       name: `${lookup.owner}/${lookup.name}`,
       description: lookup.facts?.description ?? null,
       card: !!lookup.report && lookup.access === "public",
@@ -385,12 +408,12 @@ const github = (owner: string, repo: string) => `https://github.com/${owner}/${r
 
 function GitHubButton({ owner, repo }: { owner: string; repo: string }) {
   return (
-    <SheetButton
-      variant="ghost"
+    <IconButton
       icon={GitHubMark}
       label="Open on GitHub"
       href={github(owner, repo)}
-      external
+      target="_blank"
+      rel="noopener noreferrer"
     />
   );
 }
@@ -440,10 +463,11 @@ function buildOf(
 
 function ago(at: number): string {
   const s = Math.max(0, Math.floor(Date.now() / 1000) - at);
-  const words = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"} ago`;
-  if (s < 3600) return words(Math.max(1, Math.round(s / 60)), "minute");
-  if (s < 86_400) return words(Math.round(s / 3600), "hour");
-  if (s < 30 * 86_400) return words(Math.round(s / 86_400), "day");
+  if (s < 86_400) return withinDayAgo(s);
+  if (s < 30 * 86_400) {
+    const days = Math.round(s / 86_400);
+    return `${days} day${days === 1 ? "" : "s"} ago`;
+  }
   return `on ${date(at)}`;
 }
 
@@ -578,7 +602,7 @@ function FirstBuild({ progress }: { progress: BuildProgress | null | undefined }
 function ReadAgain({ progress, at }: { progress: BuildProgress | null | undefined; at: number }) {
   const [shown, setShown] = useState(false);
   return (
-    <div className="-mx-4 sm:-mx-sheet-pad">
+    <div className="-mx-4 sm:-mx-9">
       <Notice
         kind="reading"
         action={{
@@ -589,6 +613,29 @@ function ReadAgain({ progress, at }: { progress: BuildProgress | null | undefine
         Reading the new commits. Until then this is what was read {ago(at)}, complete.
       </Notice>
       {shown && <BuildBar progress={progress} left={leftOf(progress)} />}
+    </div>
+  );
+}
+
+/** Says that the repository has another name now to who came by its old one. */
+function Renamed({ was, lookup }: { was: string; lookup: Lookup }) {
+  const notify = useNotify();
+  const name = `${lookup.owner}/${lookup.name}`;
+  return (
+    <div className="-mx-4 sm:-mx-sheet-pad">
+      <Notice
+        kind="renamed"
+        wrap
+        action={{
+          label: "Copy the new address",
+          onClick: () =>
+            void copyText(`${window.location.origin}/gh/${name}`)
+              .then(() => notify({ text: "Address copied" }))
+              .catch(() => notify({ kind: "failed", text: "Could not copy here." })),
+        }}
+      >
+        {was} is {name} now. Old links, Cards and pins go on working.
+      </Notice>
     </div>
   );
 }
@@ -650,7 +697,7 @@ function Report({
   const where =
     git || !GIT_SCREENS.includes(asked.screen) ? asked : { ...asked, screen: "overview" as const };
   const navigate = useNavigate({ from: Route.fullPath });
-  const { card } = Route.useLoaderData();
+  const { card, was } = Route.useLoaderData();
   const { data: head } = useSuspenseQuery(reportHeadQuery(owner, repo, at));
   const source = useMemo(
     () => siteSource(owner, repo, head.at, head.meta, head.ranges),
@@ -700,8 +747,16 @@ function Report({
           go={go}
           slots={slots}
           logins={logins}
-          notice={notice}
-          counting={counting}
+          notice={
+            was ? (
+              <>
+                <Renamed was={was} lookup={lookup} />
+                {notice}
+              </>
+            ) : (
+              notice
+            )
+          }
           reportHref={useReportedHref}
           extras={{ digest: <DigestHooks owner={owner} repo={repo} /> }}
           {...(git ? { git } : {})}

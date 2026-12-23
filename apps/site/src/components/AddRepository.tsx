@@ -9,13 +9,17 @@ import { dashboardQuery, lookupQuery, myRepositoriesQuery } from "#/lib/queries"
 
 const SETTLE = 300;
 
+const plural = (n: number, one: string) =>
+  `${n.toLocaleString("en-US")} ${one}${n === 1 ? "" : "s"}`;
+
 function wordsOf(found: Lookup): string {
   const facts = found.facts;
+  const commits = found.report?.commits ?? null;
   return [
     found.access === "public" ? "Public" : "Private",
     facts?.languages[0]?.name,
-    facts ? `${facts.stars.toLocaleString("en-US")} stars` : null,
-    facts ? `since ${facts.createdAt.slice(0, 4)}` : null,
+    commits !== null ? plural(commits, "commit") : facts ? plural(facts.stars, "star") : null,
+    facts ? `on GitHub since ${facts.createdAt.slice(0, 4)}` : null,
   ]
     .filter(Boolean)
     .join(", ");

@@ -178,6 +178,22 @@ impl<'i> Everyone<'i> {
         out
     }
 
+    /// The busiest of each Presence by the Window's commits, those with as many by their commits over all time.
+    fn busiest_by_state(&self, ranked: &[(AuthorId, Made)]) -> [Vec<AuthorId>; 3] {
+        let mut lately = ranked.to_vec();
+        lately.sort_by_key(|x| std::cmp::Reverse(x.1.in_window));
+        let mut out: [Vec<AuthorId>; 3] = Default::default();
+        for (p, _) in lately {
+            if let Some(ids) = out
+                .get_mut(place_of(self.lasts.presence(p)))
+                .filter(|ids| ids.len() < EACH_STATE)
+            {
+                ids.push(p);
+            }
+        }
+        out
+    }
+
     fn week(&self, clock: i64) -> u32 {
         let n = (clock - self.weeks_start).div_euclid(7 * DAY).max(0) as u32;
         n.min(self.weeks - 1)
@@ -221,6 +237,14 @@ impl<'i> Everyone<'i> {
                 })
             })
             .collect()
+    }
+}
+
+fn place_of(state: Presence) -> usize {
+    match state {
+        Presence::Active => 0,
+        Presence::Quiet => 1,
+        Presence::Gone => 2,
     }
 }
 
@@ -294,26 +318,17 @@ fn layers(everyone: &Everyone<'_>) -> Layers {
 }
 
 impl Crowd {
-    /// Everyone who made a repository, at the end of a Window: how many are Active, Quiet and Gone, the weekly commits over all the years of the 48 with the most and of the busiest of each Presence, who came and left each year, how many of each year's newcomers committed in every month since and are still Active, and the Window's people by how many commits they made.
+    /// Everyone who made a repository, at the end of a Window: how many are Active, Quiet and Gone, the weekly commits over all the years of the 48 with the most and of the twelve of each Presence who made the most in the Window, who came and left each year, how many of each year's newcomers committed in every month since and are still Active, and the Window's people by how many commits they made.
     pub fn of(input: &Input<'_>, a: &Analysis<'_>, label: &str) -> Crowd {
         let everyone = Everyone::of(input, a);
         let ranked = everyone.ranked();
         let mut states = [0u32; 3];
-        let mut named: [Vec<u32>; 3] = Default::default();
+        let named = everyone.busiest_by_state(&ranked);
+        let listed: HashSet<AuthorId> = named.iter().flatten().copied().collect();
         let mut shown: Vec<AuthorId> = Vec::new();
         for (rank, &(p, _)) in ranked.iter().enumerate() {
-            let at = match everyone.lasts.presence(p) {
-                Presence::Active => 0,
-                Presence::Quiet => 1,
-                Presence::Gone => 2,
-            };
-            add(&mut states, at);
-            let first = named
-                .get_mut(at)
-                .filter(|ids| ids.len() < EACH_STATE)
-                .map(|ids| ids.push(p.0))
-                .is_some();
-            if first || rank < BUSIEST {
+            add(&mut states, place_of(everyone.lasts.presence(p)));
+            if rank < BUSIEST || listed.contains(&p) {
                 shown.push(p);
             }
         }
@@ -351,7 +366,8 @@ impl Crowd {
         let layers = layers(&everyone);
         let rest = ranked.get(BUSIEST..).unwrap_or(&[]);
         let [active, quiet, gone] = states;
-        let [active_ids, quiet_ids, gone_ids] = named;
+        let [active_ids, quiet_ids, gone_ids] =
+            named.map(|ids| ids.into_iter().map(|p| p.0).collect());
         Crowd {
             window: label.to_string(),
             people: ranked.len() as u32,
@@ -464,6 +480,33 @@ mod tests {
             (c.cohorts[1].year, c.cohorts[1].came, c.cohorts[1].here),
             (2024, 1, 0)
         );
+    }
+
+    #[test]
+    fn each_presence_lists_who_made_the_most_in_the_window_first() {
+        let index = Script::new()
+            .commits(9, 800, ANN, &["src/a.rs"])
+            .commits(2, 40, ANN, &["src/a.rs"])
+            .commits(4, 30, BOB, &["src/a.rs"])
+            .commits(4, 20, CAT, &["src/b.rs"])
+            .commit(700, CAT, &["src/b.rs"])
+            .index();
+        let names = |days: Option<u32>| {
+            let window = days.map_or(Window::all(ANCHOR), |d| Window::last(d, ANCHOR));
+            let a = Analysis::new(&index, window, Options::default());
+            let c = Crowd::of(&scripted::input(&index, &[]), &a, "range");
+            let named: Vec<String> = c
+                .by_state
+                .active
+                .iter()
+                .filter_map(|id| c.lives.iter().find(|l| l.person.id == *id))
+                .map(|l| l.person.name.clone())
+                .collect();
+            assert_eq!(c.lives[0].person.name, "Ann");
+            named
+        };
+        assert_eq!(names(None), ["Ann", "Cat", "Bob"]);
+        assert_eq!(names(Some(90)), ["Cat", "Bob", "Ann"]);
     }
 
     #[test]

@@ -15,7 +15,7 @@ import { Presence } from "../ds/Presence";
 import { Pressable } from "../ds/Pressable";
 import { Stretch } from "../ds/Stretch";
 import { grouped } from "../format";
-import { EntityLink, PersonLink, useTo } from "../kit/link";
+import { EntityLink, PersonLink, useTo } from "../entityLink";
 import * as to from "../to";
 import {
   capital,
@@ -580,7 +580,7 @@ function Merged({
     >
       <PaneHeader
         title={title}
-        note={`${capital(data.trunk)} already holds everything in them: merged or squashed.`}
+        note={`${capital(data.trunk)} already holds everything in them: merged, squashed or rebased.`}
       />
       <Command text={command} oneLine className="max-sm:hidden" />
       <div className="flex flex-wrap gap-2 max-sm:hidden">

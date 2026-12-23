@@ -75,6 +75,8 @@ export type Scene = View & {
 export type Stretch = {
   files: number;
   commits: number;
+  fixes: number;
+  repo: { commits: number; fixes: number };
   lines: number;
   holders: { person: number; files: number; presence: number }[];
   busiest: { rank: number; commits: number } | null;
@@ -96,6 +98,8 @@ export type FileFacts = {
   longer: number;
   files: number;
   commits: number;
+  fixes: number;
+  repo: { commits: number; fixes: number };
   periods: Periods;
   counts: number[];
   yours: number[] | null;
@@ -345,6 +349,10 @@ export class TerrainEngine {
     return ((this.atlas.commits.flags[commit] as number) & COMMIT_FLAG.bulk) === 0;
   }
 
+  private fix(commit: number): boolean {
+    return ((this.atlas.commits.flags[commit] as number) & COMMIT_FLAG.fix) !== 0;
+  }
+
   /** Which commits, one after another, a stretch of time holds: after `from` and up to `to`. */
   private within(v: View): [number, number] {
     return [upper(this.atlas.commits.time, v.from), upper(this.atlas.commits.time, v.to)];
@@ -505,7 +513,7 @@ export class TerrainEngine {
     return Math.max(0, lo - 1);
   }
 
-  /** The files, lines, holders and different commits of a run of columns in a Window. */
+  /** The files, lines, holders and different commits of a run of columns in a Window, with the fixes among those commits and among the repository's. */
   stretch(from: number, to: number, v: View): Stretch {
     const a = this.atlas;
     const [lo, hi] = this.within(v);
@@ -513,8 +521,13 @@ export class TerrainEngine {
     const counts = periods.starts.map(() => 0);
     const byRank = new Map<number, number>();
     let commits = 0;
+    let fixes = 0;
+    const repo = { commits: 0, fixes: 0 };
     for (let i = lo; i < hi; i++) {
       if (!this.counts(i)) continue;
+      const fix = this.fix(i);
+      repo.commits++;
+      if (fix) repo.fixes++;
       const end = a.commits.start[i + 1] as number;
       let hit = false;
       for (let j = a.commits.start[i] as number; j < end; j++) {
@@ -525,6 +538,7 @@ export class TerrainEngine {
       }
       if (!hit) continue;
       commits++;
+      if (fix) fixes++;
       counts[this.bar(periods, a.commits.time[i] as number)]!++;
     }
     let busiest: Stretch["busiest"] = null;
@@ -548,6 +562,8 @@ export class TerrainEngine {
     return {
       files,
       commits,
+      fixes,
+      repo,
       lines,
       holders: [...held]
         .map(([person, h]) => ({ person, ...h }))
@@ -582,6 +598,7 @@ export class TerrainEngine {
     const by = new Map<number, number>();
     const together = new Map<number, number>();
     let commits = 0;
+    let fixes = 0;
     let first: Moment | null = null;
     let last: Moment | null = null;
     const end = this.touchStart[f + 1] as number;
@@ -593,6 +610,7 @@ export class TerrainEngine {
       if (time <= v.to) last = { time, person };
       if (time <= v.from || time > v.to || !this.counts(c)) continue;
       commits++;
+      if (this.fix(c)) fixes++;
       const i = this.bar(periods, time);
       counts[i]!++;
       if (yours && person === you) yours[i]!++;
@@ -629,6 +647,13 @@ export class TerrainEngine {
         together: n,
         share: commits ? n / commits : 0,
       }));
+    const repo = { commits: 0, fixes: 0 };
+    const [lo, hi] = this.within(v);
+    for (let c = lo; c < hi; c++) {
+      if (!this.counts(c)) continue;
+      repo.commits++;
+      if (this.fix(c)) repo.fixes++;
+    }
     return {
       rank,
       path: this.pathOfFile(f),
@@ -637,6 +662,8 @@ export class TerrainEngine {
       longer,
       files,
       commits,
+      fixes,
+      repo,
       periods,
       counts,
       yours,

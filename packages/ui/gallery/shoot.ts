@@ -24,6 +24,7 @@ async function open(): Promise<Page> {
   const page = await browser.newPage({ reducedMotion: "reduce" });
   page.setDefaultTimeout(60_000);
   page.on("pageerror", (e) => errors.push(`${page.url()}: ${e.message}`));
+  await page.route(/^https:/, (route) => route.abort());
   await page.route(`${ORIGIN}/**`, (route) => {
     const { pathname } = new URL(route.request().url());
     return route.fulfill({ path: join(dist, pathname === "/" ? "index.html" : pathname) });

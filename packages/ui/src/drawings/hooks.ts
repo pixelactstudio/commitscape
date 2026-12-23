@@ -54,6 +54,25 @@ export function useWidth(fallback: number) {
   return [ref, width] as const;
 }
 
+const EDGE = 8;
+
+/** Moves what floats over a drawing back inside the window, whichever edge it would cross. */
+export function useKeepInside() {
+  const ref = useRef<HTMLDivElement>(null);
+  useIsoLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.translate = "none";
+    const box = el.getBoundingClientRect();
+    const past = (start: number, end: number, room: number) =>
+      start < EDGE ? EDGE - start : end > room - EDGE ? room - EDGE - end : 0;
+    const x = past(box.left, box.right, document.documentElement.clientWidth);
+    const y = past(box.top, box.bottom, window.innerHeight);
+    el.style.translate = x || y ? `${x}px ${y}px` : "none";
+  });
+  return ref;
+}
+
 const never = () => () => {};
 
 /**
@@ -226,7 +245,10 @@ export function usePointer<T>(o: PointerOptions<T>) {
       } else if ((e.key === "Enter" || e.key === " ") && current !== null) {
         e.preventDefault();
         o.onSelect?.(current);
-      } else if (e.key === "Escape") show(null);
+      } else if (e.key === "Escape" && own !== null) {
+        e.preventDefault();
+        show(null);
+      }
     },
     onBlur() {
       show(null);

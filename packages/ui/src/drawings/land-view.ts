@@ -1,4 +1,4 @@
-import { SQUASH, type Land } from "./land";
+import { HEX_DX, HEX_DZ, shoreOf, SQUASH, type Land } from "./land";
 import { round } from "./land-curves";
 
 export type Solid = { x: number; y: number; h: number };
@@ -24,22 +24,31 @@ export type FitOptions = {
 
 export type LandLayer = {
   d: string;
-  fill: string;
+  fill?: string;
   stroke?: string;
   strokeWidth?: number;
   strokeOpacity?: number;
+  opacity?: number;
 };
 
 export type Box = [number, number, number, number];
 
 const FOOT = 2.5;
-const RISE_UNITS = 6;
+const RISE_UNITS = 3;
 const SQRT3_2 = Math.sqrt(3) / 2;
+const VEIL = 0.3;
+const HIDES = 0.25;
+const CUT_AT = 0.8;
+const CUT_GAP = 3.5;
 
 /** How large a hex is, in pixels, so the whole land stands in the frame. */
 export function fitLand(land: Land, options: FitOptions): LandView {
   const { width, height, top = 0, bottom = 0, side = 6, maxCell = 16 } = options;
-  const { minX, maxX, minZ, maxZ } = land.bounds;
+  const shore = land.columns.length ? 1 : 0;
+  const minX = land.bounds.minX - shore * HEX_DX;
+  const maxX = land.bounds.maxX + shore * HEX_DX;
+  const minZ = land.bounds.minZ - shore * HEX_DZ;
+  const maxZ = land.bounds.maxZ + shore * HEX_DZ;
   const spanX = Math.max(1, maxX - minX);
   const spanZ = Math.max(1, maxZ - minZ);
   const free = Math.max(1, height - top - bottom);
@@ -93,11 +102,37 @@ export function topOf(solid: Solid, cell: number, k = 1): string {
   return hexPath(solid.x, solid.y - solid.h, SQRT3_2 * cell * k, cell * SQUASH * k, 0);
 }
 
-export type Tone = { fill: string; hollow?: boolean; half?: string };
+export type Tone = { fill: string; hollow?: boolean; half?: string; keep?: boolean };
+
+/** The columns that stand in front of a column to `keep` in sight and would hide its top. */
+export function veiledBy(
+  land: Land,
+  solids: readonly Solid[],
+  view: LandView,
+  keep: (index: number) => boolean,
+): Set<number> {
+  const out = new Set<number>();
+  const tallest = solids.reduce((a, s) => Math.max(a, s.h), 0);
+  const reach = tallest + view.cell * SQUASH * 2;
+  land.columns.forEach((c, i) => {
+    if (c.deleted || !keep(i)) return;
+    const me = solids[i]!;
+    const top = me.y - me.h + view.cell * HIDES;
+    for (let j = i + 1; j < solids.length; j++) {
+      const s = solids[j]!;
+      if (s.y - me.y > reach) break;
+      if (s.y <= me.y + 0.01 || land.columns[j]!.deleted || keep(j)) continue;
+      if (Math.abs(s.x - me.x) < view.cell * 1.1 && s.y - s.h < top) out.add(j);
+    }
+  });
+  return out;
+}
 
 /**
- * The land as paths, painted back to front: the shallows of deleted files first, then row by row
- * one path for each tone and two for the shaded walls. A few hundred paths for thousands of files.
+ * The land as paths, painted back to front: the shore and the shallows of deleted files first,
+ * then row by row one path for each tone and two for the shaded walls. A column that stands in
+ * front of one to `keep` in sight is drawn see-through, and a column `cut` at the top of the scale
+ * has two gaps under its top. A few hundred paths for thousands of files.
  */
 export function paintLand(
   land: Land,
@@ -109,14 +144,29 @@ export function paintLand(
   const sy = view.cell * SQUASH * 0.97;
   const layers: LandLayer[] = [];
   let shallows = "";
+  for (const cell of shoreOf(land)) {
+    shallows += hexPath(
+      cell.x * view.cell + view.ox,
+      cell.z * view.cell * SQUASH + view.oy,
+      hw,
+      sy,
+      0,
+    );
+  }
+  type Walls = { left: string; right: string };
   type Row = {
-    tones: Map<string, { body: string; top: string; tone: Tone }>;
-    left: string;
-    right: string;
+    tones: Map<string, { body: string; top: string; tone: Tone; veiled: boolean }>;
+    walls: Walls;
+    veiledWalls: Walls;
+    cuts: string;
   };
+  const tones = land.columns.map((c, i) => (c.deleted ? undefined : toneOf(i)));
+  const veiled = veiledBy(land, solids, view, (i) => tones[i]?.keep ?? false);
   const rows: Row[] = [];
   let row: Row | undefined;
   let last: number | undefined;
+  const front = (x: number, y: number, t: number) =>
+    `M${round(x - hw)} ${round(y + sy / 2 - t)}L${round(x)} ${round(y + sy - t)}L${round(x + hw)} ${round(y + sy / 2 - t)}`;
   land.columns.forEach((c, i) => {
     const { x, y, h } = solids[i]!;
     if (c.deleted) {
@@ -124,44 +174,61 @@ export function paintLand(
       return;
     }
     if (c.row !== last || !row) {
-      row = { tones: new Map(), left: "", right: "" };
+      row = {
+        tones: new Map(),
+        walls: { left: "", right: "" },
+        veiledWalls: { left: "", right: "" },
+        cuts: "",
+      };
       rows.push(row);
       last = c.row;
     }
-    const tone = toneOf(i);
-    const key = `${tone.fill}|${tone.hollow ? 1 : 0}|${tone.half ?? ""}`;
+    const tone = tones[i]!;
+    const see = veiled.has(i);
+    const key = `${tone.fill}|${tone.hollow ? 1 : 0}|${tone.half ?? ""}|${see ? 1 : 0}`;
     let group = row.tones.get(key);
     if (!group) {
-      group = { body: "", top: "", tone };
+      group = { body: "", top: "", tone, veiled: see };
       row.tones.set(key, group);
     }
     group.body += hexPath(x, y, hw, sy, h);
     if (tone.half) group.top += topOf({ x, y, h }, view.cell, 0.72);
     if (h > 0) {
-      row.left += `M${round(x - hw)} ${round(y + sy / 2 - h)}L${round(x)} ${round(y + sy - h)}V${round(y + sy)}L${round(x - hw)} ${round(y + sy / 2)}Z`;
-      row.right += `M${round(x + hw)} ${round(y + sy / 2 - h)}L${round(x)} ${round(y + sy - h)}V${round(y + sy)}L${round(x + hw)} ${round(y + sy / 2)}Z`;
+      const walls = see ? row.veiledWalls : row.walls;
+      walls.left += `M${round(x - hw)} ${round(y + sy / 2 - h)}L${round(x)} ${round(y + sy - h)}V${round(y + sy)}L${round(x - hw)} ${round(y + sy / 2)}Z`;
+      walls.right += `M${round(x + hw)} ${round(y + sy / 2 - h)}L${round(x)} ${round(y + sy - h)}V${round(y + sy)}L${round(x + hw)} ${round(y + sy / 2)}Z`;
+    }
+    if (c.cut && h > CUT_GAP * 3) {
+      const t = h * CUT_AT;
+      row.cuts += front(x, y, t) + front(x, y, t - CUT_GAP);
     }
   });
   if (shallows) {
     layers.push({ d: shallows, fill: "data-shoal", stroke: "surface-sheet", strokeWidth: 0.75 });
   }
   for (const r of rows) {
-    for (const { body, tone } of r.tones.values()) {
+    for (const { body, tone, veiled: see } of r.tones.values()) {
       layers.push({
         d: body,
         fill: tone.fill,
         stroke: tone.hollow ? "status-act" : "surface-sheet",
         strokeWidth: tone.hollow ? 0.9 : 0.6,
         strokeOpacity: tone.hollow ? 1 : 0.7,
+        ...(see ? { opacity: VEIL } : {}),
       });
     }
-    if (r.left) {
-      layers.push({ d: r.left, fill: "data-shade-near" });
-      layers.push({ d: r.right, fill: "data-shade-far" });
+    for (const [walls, opacity] of [
+      [r.walls, undefined],
+      [r.veiledWalls, VEIL],
+    ] as const) {
+      if (!walls.left) continue;
+      layers.push({ d: walls.left, fill: "data-shade-near", ...(opacity ? { opacity } : {}) });
+      layers.push({ d: walls.right, fill: "data-shade-far", ...(opacity ? { opacity } : {}) });
     }
-    for (const { top, tone } of r.tones.values()) {
-      if (top) layers.push({ d: top, fill: tone.half! });
+    for (const { top, tone, veiled: see } of r.tones.values()) {
+      if (top) layers.push({ d: top, fill: tone.half!, ...(see ? { opacity: VEIL } : {}) });
     }
+    if (r.cuts) layers.push({ d: r.cuts, stroke: "surface-sheet", strokeWidth: 1.5 });
   }
   return layers;
 }
@@ -231,6 +298,7 @@ export type NameItem = {
 export type NamePlace = { x: number; y: number; clear: boolean; brief: boolean };
 
 const NAME_HEIGHT = 16;
+const SHORE_WEIGHT = 0.25;
 const BUCKET = 32;
 const AROUND = 28;
 
@@ -238,10 +306,9 @@ const apart = (a: Box, b: Box): number =>
   Math.hypot(Math.max(0, a[0] - b[2], b[0] - a[2]), Math.max(0, a[1] - b[3], b[1] - a[3]));
 
 /**
- * Where the name of each island goes: in the water by its own coast, never on land, never on
- * another name and never nearer another island than its own. Names asked `first`, then larger
- * islands, choose first; an
- * island whose name has no such place tries again at its `brief` width (`brief: true`), and if that
+ * Where the name of each island goes: in the water under or over its own shore, never on land,
+ * never on another name and never nearer another island than its own. Names asked `first`, then
+ * larger islands, choose first; an island whose name has no such place tries again at its `brief` width (`brief: true`), and if that
  * fails too gets `clear: false` and says its name only when pointed at. A name that `must` be read
  * looks further out, and in the end takes the best place that is on no other name.
  */
@@ -253,7 +320,7 @@ export function placeNames(
   keep: readonly Box[] = [],
 ): NamePlace[] {
   const s = view.cell;
-  type Coast = { box: Box; island: number; weight: number };
+  type Coast = { box: Box; island: number; land: boolean };
   const buckets = new Map<number, Coast[]>();
   const around = (box: Box, visit: (key: number) => void) => {
     for (let i = Math.floor(box[0] / BUCKET); i <= Math.floor(box[2] / BUCKET); i++) {
@@ -262,19 +329,32 @@ export function placeNames(
       }
     }
   };
-  solids.forEach((c, i) => {
-    const column = land.columns[i]!;
-    const coast: Coast = {
-      box: [c.x - s, c.y - c.h - s * SQUASH, c.x + s, c.y + s * SQUASH],
-      island: column.island,
-      weight: column.deleted ? 0 : 1,
-    };
+  const add = (coast: Coast) =>
     around(coast.box, (key) => {
       const list = buckets.get(key);
       if (list) list.push(coast);
       else buckets.set(key, [coast]);
     });
+  solids.forEach((c, i) => {
+    const column = land.columns[i]!;
+    add({
+      box: [c.x - s, c.y - c.h - s * SQUASH, c.x + s, c.y + s * SQUASH],
+      island: column.island,
+      land: !column.deleted,
+    });
   });
+  const shore = new Map<number, Solid[]>();
+  for (const cell of shoreOf(land)) {
+    const at = { x: cell.x * s + view.ox, y: cell.z * s * SQUASH + view.oy, h: 0 };
+    add({
+      box: [at.x - s, at.y - s * SQUASH, at.x + s, at.y + s * SQUASH],
+      island: cell.island,
+      land: false,
+    });
+    const list = shore.get(cell.island);
+    if (list) list.push(at);
+    else shore.set(cell.island, [at]);
+  }
   const taken: Box[] = [...keep];
   const out: NamePlace[] = items.map(() => ({ x: 0, y: 0, clear: false, brief: false }));
   const order = items
@@ -288,20 +368,18 @@ export function placeNames(
     );
   for (const at of order) {
     const { island, width, brief } = items[at]!;
-    const mine = land.islands[island]!.columns.map((i) => solids[i]!);
-    if (!mine.length) continue;
-    const xs = mine.map((c) => c.x);
-    const ys = mine.map((c) => c.y);
-    const left = Math.min(...xs);
-    const right = Math.max(...xs);
-    const cx = (left + right) / 2;
-    const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const columns = land.islands[island]!.columns.map((i) => solids[i]!);
+    if (!columns.length) continue;
+    const xs = columns.map((c) => c.x);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const mine = [...columns, ...(shore.get(island) ?? [])];
     type Found = { v: number; box: Box; clear: boolean; free: boolean };
     let best: Found | undefined;
     const weigh = (w: number, x: number, y: number, cost: number, far = false) => {
       const box: Box = [x - w / 2, y, x + w / 2, y + NAME_HEIGHT - 1];
       if (box[0] < 0 || box[2] > view.width || box[1] < 0 || box[3] > view.height) return;
       let hit = 0;
+      let shoal = 0;
       let own = Infinity;
       let other = Infinity;
       const seen = new Set<Coast>();
@@ -310,7 +388,10 @@ export function placeNames(
           if (seen.has(coast)) continue;
           seen.add(coast);
           const [a, b, c, d] = coast.box;
-          if (a < box[2] && c > box[0] && b < box[3] - 2 && d > box[1] + 3) hit += coast.weight;
+          if (a < box[2] && c > box[0] && b < box[3] - 2 && d > box[1] + 3) {
+            if (coast.land) hit++;
+            else shoal += SHORE_WEIGHT;
+          }
           if (coast.island === island) own = Math.min(own, apart(box, coast.box));
           else other = Math.min(other, apart(box, coast.box));
         }
@@ -324,7 +405,7 @@ export function placeNames(
         if (q[0] < box[2] + 6 && q[2] > box[0] - 6 && q[1] < box[3] && q[3] > box[1]) met++;
       }
       const doubt = other === Infinity ? 0 : Math.max(0, Math.min(own, AROUND) + 8 - other);
-      const v = hit * 20 + met * 500 + close * 30 + doubt * 6 + cost;
+      const v = (hit + shoal) * 20 + met * 500 + close * 30 + doubt * 6 + cost;
       const free = met === 0;
       const clear = hit === 0 && free && (far || (own <= AROUND && other >= own));
       if (!best || (clear === best.clear ? v < best.v : clear)) best = { v, box, clear, free };
@@ -342,12 +423,6 @@ export function placeNames(
           const cost = Math.abs(dx) * 0.4 + gap;
           weigh(w, x, foot + gap, cost, far);
           weigh(w, x, top - NAME_HEIGHT - gap, cost + 8, far);
-        }
-      }
-      for (const gap of [4, 10]) {
-        for (const dy of [-8, -22, 6]) {
-          weigh(w, left - s - gap - w / 2, cy + dy, 24 + gap, far);
-          weigh(w, right + s + gap + w / 2, cy + dy, 24 + gap, far);
         }
       }
       return best;

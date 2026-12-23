@@ -49,8 +49,11 @@ export function Stems({ marks, label, line, lineWords, width: fallback = 1150 }:
   const names = spaced(
     marks.map((m, i) => [x(i) - textWidth(m.label, 3.4), x(i) + textWidth(m.label, 3.4)] as const),
   );
-  const values = spaced(
-    marks.map((m, i) => [x(i) + 9, x(i) + 9 + textWidth(m.words, 6.4)] as const),
+  const right = marks.map((m, i) => x(i) + 9 + textWidth(m.words, 6.4));
+  const values = spaced(marks.map((_, i) => [x(i) + 9, right[i]!] as const)).map(
+    (kept, i) =>
+      kept &&
+      marks.every((m, j) => j <= i || x(j) - 5 > right[i]! || y(m.value) > y(marks[i]!.value) + 16),
   );
   return (
     <Surface

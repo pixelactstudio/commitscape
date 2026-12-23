@@ -34,7 +34,9 @@ export function answer<K extends keyof Questions>(
   type: K,
   q: Questions[K],
 ): Answers[K] {
-  return (ANSWERS[type] as (e: TerrainEngine, q: Questions[K]) => Answers[K])(e, q);
+  const run = Object.hasOwn(ANSWERS, type) ? ANSWERS[type] : null;
+  if (typeof run !== "function") throw new Error("The Terrain has no such question.");
+  return (run as (e: TerrainEngine, q: Questions[K]) => Answers[K])(e, q);
 }
 
 /** The Terrain of an Atlas worked out on this thread. */

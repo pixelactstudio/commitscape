@@ -28,13 +28,11 @@ test("the fixture repository and its owner are read for someone signed in", asyn
     )
     .not.toBeNull();
   await page.goto("/u/alice");
-  const counted = async () => {
-    const [row] = await sql(
-      "SELECT count(*)::int AS waiting, (SELECT count(*)::int FROM surviving WHERE repo_id = 'acme/ownership') AS rows FROM surviving WHERE repo_id = 'acme/ownership' AND status <> 'counted'",
-    );
-    return Number(row?.rows) > 0 && Number(row?.waiting) === 0;
-  };
-  await expect.poll(counted, { timeout: 60_000 }).toBe(true);
+  const states = async () =>
+    (
+      await sql("SELECT DISTINCT status FROM surviving WHERE repo_id = 'acme/ownership' ORDER BY 1")
+    ).map((row) => row.status);
+  await expect.poll(states, { timeout: 60_000 }).toEqual(["counted"]);
   await expect(page.getByText(/lines? of yours still run/).first()).toBeVisible();
   await context.close();
 });

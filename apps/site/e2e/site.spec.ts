@@ -16,7 +16,7 @@ const setup = JSON.parse(readFileSync(join(root, "target", "site-e2e-env.json"),
 
 const commits = (page: Page) => page.getByRole("tab", { name: /^Commits/ });
 const TWENTY_ONE = /^Commits\s*21(?!\d)/;
-const sharedCommits = (page: Page) => page.getByText(/^21 commits by \d+ (person|people)$/);
+const sharedCommits = (page: Page) => page.getByText(/^21 commits by \d+ authors?$/);
 
 async function sql(text: string): Promise<Record<string, unknown>[]> {
   const client = new pg.Client(setup.databaseUrl);
@@ -80,15 +80,31 @@ test("the Overview's numbers are tabs the arrows move through, kept in the addre
   await tabs.getByRole("tab", { name: /^Commits/ }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(page).toHaveURL(/tab=people/);
-  await expect(tabs.getByRole("tab", { name: /^Authors and co-authors/ })).toBeFocused();
+  await expect(tabs.getByRole("tab", { name: /^People/ })).toBeFocused();
   await page.reload();
-  await expect(tabs.getByRole("tab", { name: /^Authors and co-authors/ })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await expect(tabs.getByRole("tab", { name: /^People/ })).toHaveAttribute("aria-selected", "true");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(tabs.getByRole("tab", { name: /^Merged/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test("an old name leads to the new one and says so once, only when it really was its name", async ({
+  page,
+}) => {
+  await sql(
+    "INSERT INTO repo_names (id, repo_id, at) VALUES ('acme/ownership-old', 'acme/ownership', extract(epoch from now())::bigint) ON CONFLICT DO NOTHING",
+  );
+  const renamed = page.getByText(/^acme\/ownership-old is acme\/ownership now\./);
+  await page.goto("/gh/acme/ownership-old?tab=people");
+  await expect(page).toHaveURL(/\/gh\/acme\/ownership\?.*tab=people/);
+  await expect(renamed).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await commits(page).click();
+  await expect(renamed).toHaveCount(0);
+  await expect(page).not.toHaveURL(/was=/);
+  await page.goto("/gh/acme/ownership?was=acme%2Fanother");
+  await expect(commits(page)).toBeVisible();
+  await expect(page.getByText(/is acme\/ownership now/)).toHaveCount(0);
 });
 
 test("Home says what waits, on a phone without scrolling sideways", async ({ page }) => {

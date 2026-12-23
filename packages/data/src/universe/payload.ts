@@ -7,7 +7,7 @@ export const ATLAS_VERSIONS_READ = [1, 2] as const;
 
 export const KIND = { added: 0, modified: 1, deleted: 2, renamed: 3 } as const;
 
-export const COMMIT_FLAG = { bulk: 1, firstParent: 2 } as const;
+export const COMMIT_FLAG = { bulk: 1, firstParent: 2, fix: 4 } as const;
 
 export const FILE_INFO = { role: 7, alive: 8, generated: 16, lockfile: 32 } as const;
 
@@ -41,6 +41,7 @@ export type AtlasCommitRow = {
   person: number;
   bulk: boolean;
   firstParent: boolean;
+  fix?: boolean;
   files: readonly number[];
   changes: readonly number[];
 };
@@ -172,7 +173,9 @@ export function atlasOf(rows: AtlasRows): { atlas: Atlas; names: AtlasNames } {
     commits.time[i] = c.time;
     commits.person[i] = c.person >= 0 ? (personIndex.get(c.person) ?? -1) : -1;
     commits.flags[i] =
-      (c.bulk ? COMMIT_FLAG.bulk : 0) | (c.firstParent ? COMMIT_FLAG.firstParent : 0);
+      (c.bulk ? COMMIT_FLAG.bulk : 0) |
+      (c.firstParent ? COMMIT_FLAG.firstParent : 0) |
+      (c.fix ? COMMIT_FLAG.fix : 0);
     commits.start[i] = at;
     c.files.forEach((f, j) => {
       const id = order.get(f);

@@ -4,7 +4,7 @@ import { Choice } from "../ds/Choice";
 import { cx, ringInside } from "../ds/cx";
 import { Switch } from "../ds/Switch";
 import { Allowance, type AllowanceProps } from "../ds/frame/Allowance";
-import { A } from "../kit/A";
+import { A } from "../ds/Pressable";
 import type { Mode } from "../mode";
 import {
   SettingsAction,

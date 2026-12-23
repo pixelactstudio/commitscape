@@ -1,4 +1,10 @@
-import type { Dependencies, Dependency, DepPriority, Severity } from "@commitscape/data";
+import {
+  fixedIn,
+  type Dependencies,
+  type Dependency,
+  type DepPriority,
+  type Severity,
+} from "@commitscape/data";
 import type { PackageLevel, TerracePackage } from "../../drawings/terraces-geometry";
 import { grouped } from "../../format";
 import { ago, capital, inWords } from "../say";
@@ -62,29 +68,6 @@ export function ranked(list: readonly Dependency[]): Dependency[] {
 
 export const usedVersion = (d: Pick<Dependency, "resolved" | "wanted">) =>
   d.resolved ?? (d.wanted || "any");
-
-const numbers = (version: string) =>
-  version
-    .replace(/^[^\d]*/, "")
-    .split(/[.+-]/)
-    .map((part) => Number(part) || 0);
-
-const newer = (a: string, b: string) => {
-  const x = numbers(a);
-  const y = numbers(b);
-  for (let i = 0; i < Math.max(x.length, y.length); i++) {
-    if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
-  }
-  return false;
-};
-
-/** The lowest version that fixes every known vulnerability that has a fix. */
-export function fixedIn(d: Pick<Dependency, "vulns">): string | null {
-  return d.vulns.reduce<string | null>(
-    (best, v) => (v.fixed && (best === null || newer(v.fixed, best)) ? v.fixed : best),
-    null,
-  );
-}
 
 const PLAIN = /^[\w@][\w@./:+-]*$/;
 

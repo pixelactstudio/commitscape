@@ -95,10 +95,11 @@ const Layers = memo(function Layers({ layers }: { layers: readonly LandLayer[] }
         <path
           key={i}
           d={l.d}
-          fill={token(l.fill)}
+          fill={l.fill ? token(l.fill) : "none"}
           stroke={l.stroke ? token(l.stroke) : undefined}
           strokeWidth={l.strokeWidth}
           strokeOpacity={l.strokeOpacity}
+          opacity={l.opacity}
         />
       ))}
     </>
@@ -106,6 +107,7 @@ const Layers = memo(function Layers({ layers }: { layers: readonly LandLayer[] }
 });
 
 const NAME_PX = { small: [6.4, 6.8], body: [7.8, 6.8] } as const;
+const EVERY_NAME = 12;
 const PIN = { height: 22, above: 44, char: 6.2, pad: 14 };
 
 function pinPlaces(
@@ -211,20 +213,21 @@ export function FilesLand(props: FilesLandProps) {
 
   const { labelled, places, pinned } = useMemo(() => {
     const [per, size] = NAME_PX[nameSize];
-    const named = land.islands.flatMap((_, island) => {
+    const asked = land.islands.flatMap((_, island) => {
       const n = names?.(island, land);
-      if (!n) return [];
+      return n ? [{ island, n }] : [];
+    });
+    const every = asked.length <= EVERY_NAME;
+    const named = asked.map(({ island, n }) => {
       const bare = n.name.length * per;
-      return [
-        {
-          island,
-          n,
-          width: bare + (n.detail ? n.detail.length * size + 6 : 0),
-          brief: n.detail && (!n.detailTone || n.first) ? bare : undefined,
-          first: n.first,
-          must: n.must,
-        },
-      ];
+      return {
+        island,
+        n,
+        width: bare + (n.detail ? n.detail.length * size + 6 : 0),
+        brief: n.detail && (!n.detailTone || n.first) ? bare : undefined,
+        first: n.first,
+        must: n.must ?? every,
+      };
     });
     const chips = pinPlaces(props.pins ?? [], columnOf, target, width);
     return {

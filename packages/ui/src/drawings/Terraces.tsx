@@ -112,12 +112,11 @@ export function Terraces(props: TerracesProps) {
     }
     const step = steps.findIndex((s) => s.includes(block));
     const at = steps[step]!.indexOf(block);
-    if (key === "ArrowLeft" || key === "ArrowRight") {
-      point(
-        steps[step]![
-          Math.max(0, Math.min(steps[step]!.length - 1, at + (key === "ArrowLeft" ? -1 : 1)))
-        ],
-      );
+    const last = steps[step]!.length - 1;
+    if (key === "Home" || key === "End") {
+      point(steps[step]![key === "Home" ? 0 : last]);
+    } else if (key === "ArrowLeft" || key === "ArrowRight") {
+      point(steps[step]![Math.max(0, Math.min(last, at + (key === "ArrowLeft" ? -1 : 1)))]);
     } else {
       const direction = key === "ArrowUp" ? -1 : 1;
       let next = step + direction;

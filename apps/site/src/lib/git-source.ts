@@ -11,17 +11,10 @@ import {
   type GitTree,
 } from "@commitscape/data";
 import { gitKeyOf, readText, toSearch, type GitSource } from "@commitscape/ui";
-import {
-  getBranchConflicts,
-  getBranchInsight,
-  getCommit,
-  getCommitPatch,
-  getFolderLast,
-  getPathHistory,
-} from "#/functions/git";
+import { getBranchInsight, getCommit, getCommitPatch, getPathHistory } from "#/functions/git";
 import { getCodeBlame, getCodeLog, getCodeStory } from "#/functions/code";
 import { getIssue, getIssues, getIssueStats } from "#/functions/issues";
-import { getFileReviewers, getReviewedFiles } from "#/functions/reviews";
+import { getFileReviewers } from "#/functions/reviews";
 import {
   getPull,
   getPullAuthors,
@@ -74,7 +67,6 @@ export function siteGit(
     coupling: () => json<GitCoupling>("coupling.json"),
     text: (sha) => blob(owner, repo, sha),
     history: (path) => getPathHistory({ data: { owner, repo, path } }),
-    lastIn: (path) => getFolderLast({ data: { owner, repo, path } }),
     story: (path) => getCodeStory({ data: { owner, repo, path } }),
     log: (path, page) => getCodeLog({ data: { owner, repo, path, page } }),
     commit: (sha) => getCommit({ data: { owner, repo, sha: sha.toLowerCase() } }),
@@ -84,16 +76,15 @@ export function siteGit(
     branch: (index) => json<GitBranchDetail>(`branch-${index}.json`),
     branchInsight: (index): Promise<GitBranchInsight> =>
       getBranchInsight({ data: { owner, repo, position: index } }),
-    branchConflicts: () => getBranchConflicts({ data: { owner, repo } }),
     forkPulls: async () => (await getPullBoard({ data: { owner, repo } })).forks.pulls,
     pulls: (ask) => getPulls({ data: { owner, repo, ...ask } }),
     pull: (number) => getPull({ data: { owner, repo, number } }),
     pullStats: (ask) => getPullStats({ data: { owner, repo, ...ask } }),
-    pullWaits: (ask) => getPullWaits({ data: { owner, repo, ...ask } }),
     pullAuthors: (q) => getPullAuthors({ data: { owner, repo, q } }),
     pullLabels: () => getPullLabels({ data: { owner, repo } }),
     pullInsight: (number) => getPullInsight({ data: { owner, repo, number } }),
     pullBoard: () => getPullBoard({ data: { owner, repo } }),
+    pullWaits: (ask) => getPullWaits({ data: { owner, repo, ...ask } }),
     pullLive: (number) => getPullLive({ data: { owner, repo, number } }),
     reviewPairs: (ask) => getReviewPairs({ data: { owner, repo, ...ask } }),
     pullGit: (number) => json<GitPull>(`pull-${number}.json`),
@@ -101,7 +92,6 @@ export function siteGit(
     issueStats: (ask) => getIssueStats({ data: { owner, repo, ...ask } }),
     issue: (number) => getIssue({ data: { owner, repo, number } }),
     fileReviewers: (path) => getFileReviewers({ data: { owner, repo, path } }),
-    reviewedFiles: (login) => getReviewedFiles({ data: { owner, repo, login } }),
     reviewTrend: () => getReviewTrend({ data: { owner, repo } }),
     conversation,
     rawUrl: (sha) => `${root}/blob/${sha}`,

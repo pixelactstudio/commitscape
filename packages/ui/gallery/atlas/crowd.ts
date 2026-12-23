@@ -124,7 +124,10 @@ const byCommits = (lives: readonly Life[]) => [...lives].sort((a, b) => b.commit
 const yearOf = (seconds: number) => new Date(seconds * 1000).getUTCFullYear();
 
 function crowdOf(lives: Life[], window = "1y"): Crowd {
-  const inState = (state: Life["state"]) => byCommits(lives).filter((l) => l.state === state);
+  const inState = (state: Life["state"]) =>
+    byCommits(lives)
+      .filter((l) => l.state === state)
+      .sort((a, b) => b.in_window - a.in_window);
   const years = [...new Set(lives.map((l) => yearOf(l.first)))].sort((a, b) => a - b);
   return {
     window,
@@ -256,7 +259,7 @@ const LAND = (folder: string, files: number, hot: boolean, seed: number) => {
   const r = rnd(seed);
   return times(Math.min(48, files), (i) => ({
     path: `${folder}/file-${String(i + 1).padStart(2, "0")}.ts`,
-    lines: Math.round(30 + r() ** 3 * 900),
+    lines: Math.round(Math.min(2_100, Math.max(4, 160 * Math.exp((r() + r() + r() - 1.5) * 2.1)))),
     commits: r() < 0.45 ? 0 : Math.round(r() ** 3 * (hot ? 40 : 12)),
     person: CROWD_JORDAN.person.id,
     state: "active" as const,

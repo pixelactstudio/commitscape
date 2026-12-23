@@ -141,7 +141,15 @@ export function terrainRows(copies = 1): AtlasRows {
       (open.changes as number[]).push(e.kind);
       continue;
     }
-    open = { time, person, bulk: false, firstParent: true, files: [e.file], changes: [e.kind] };
+    open = {
+      time,
+      person,
+      bulk: false,
+      firstParent: true,
+      fix: commits.length % 5 === 2,
+      files: [e.file],
+      changes: [e.kind],
+    };
     openPart = e.part;
     commits.push(open);
   }

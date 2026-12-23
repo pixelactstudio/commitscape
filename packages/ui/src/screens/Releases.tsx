@@ -20,8 +20,8 @@ import { PaneHeader } from "../ds/PaneHeader";
 import { SkeletonRow } from "../ds/SkeletonRow";
 import { date, grouped, many } from "../format";
 import { useGitOptional } from "../git/source";
-import { useLoginPerson } from "../kit/link";
-import { useIsYou, useRepo } from "../story/context";
+import { useIsReader, useReader } from "../reader";
+import { useRepo } from "../repo";
 import { clock } from "../commits/stream";
 import {
   buildUp,
@@ -40,6 +40,7 @@ import {
   wordsOf,
   yearTitle,
 } from "../releases/model";
+import { withWords } from "../releases/description";
 import { releaseAsk, UNRELEASED, unreleasedRow } from "../releases/picker";
 import { ReleaseView } from "../releases/ReleaseView";
 import { ReleasesView } from "../releases/ReleasesView";
@@ -85,7 +86,7 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
   const repo = useRepo();
   const git = useGitOptional();
   const list = useReleases(route.family);
-  const me = useLoginPerson(repo?.viewer);
+  const { id: me } = useReader();
   const yours = useLazyData<Yours>(me === null ? null : "/api/yours", {
     window: "all",
     id: me ?? 0,
@@ -263,7 +264,7 @@ function Release({
   go: ScreenProps["go"];
 }) {
   const release = useData<HostedRelease>("/api/release", params);
-  const isYou = useIsYou();
+  const isYou = useIsReader();
   if (release.error !== null || !release.data) {
     if (release.error === NOT_IN_REPORT)
       return <Said title="This Report does not hold this release" go={go} />;
@@ -323,7 +324,8 @@ function Release({
       before={r.base && from !== null ? { tag: r.base, date: date(from) } : null}
       yours={people.find((p) => p.you)?.commits ?? 0}
       breaking={r.breaking}
-      groups={noteGroups(notesOf(r.notes), r, isYou)}
+      description={r.github?.body ?? null}
+      groups={withWords(noteGroups(notesOf(r.notes), r, isYou), r.github?.body)}
       empty={r.why_empty ?? "No commit in this release."}
       left={r.notes_left}
       people={people}

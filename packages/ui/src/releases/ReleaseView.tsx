@@ -6,10 +6,12 @@ import { cx, ringInside } from "../ds/cx";
 import { Fact } from "../ds/Fact";
 import { PaneHeader } from "../ds/PaneHeader";
 import { Person } from "../ds/Person";
+import { Prose } from "../code/Prose";
 import { grouped, many } from "../format";
-import { EntityLink, PersonLink } from "../kit/link";
+import { EntityLink, PersonLink } from "../entityLink";
 import * as to from "../to";
 import { BuildUp } from "./BuildUp";
+import { leadOf } from "./description";
 import { BUILD_KINDS, BUILD_TONES, type NoteGroup } from "./model";
 
 export type ReleasePerson = {
@@ -38,6 +40,7 @@ export type ReleaseViewProps = {
   before: { tag: string; date: string } | null;
   yours: number;
   breaking: number;
+  description?: string | null;
   groups: readonly NoteGroup[];
   empty: string;
   left: number;
@@ -172,6 +175,7 @@ export function ReleaseView(p: ReleaseViewProps) {
         <article className="flex min-w-0 flex-1 flex-col gap-9 px-12 pt-8 pb-10 max-sm:gap-0 max-sm:p-0">
           <div className="flex flex-col gap-2.5 max-sm:hidden">
             <h2 className="type-title-28 text-primary">{p.title}</h2>
+            {p.description && <Description key={p.tag} text={p.description} />}
           </div>
           {p.groups.length === 0 && (
             <p className="type-body-14 text-secondary max-sm:border-t max-sm:border-line-default max-sm:px-4 max-sm:py-6">
@@ -212,6 +216,11 @@ export function ReleaseView(p: ReleaseViewProps) {
                       <span className="type-body-14-medium text-primary max-sm:type-body-16">
                         {i.title}
                       </span>
+                      {i.words && (
+                        <span className="type-body-14 text-pretty text-secondary max-sm:type-body-16">
+                          {i.words}
+                        </span>
+                      )}
                       {(i.pull !== null || i.by) && (
                         <span className="type-small-13 text-tertiary">
                           {i.pull !== null && (
@@ -389,6 +398,35 @@ export function ReleaseView(p: ReleaseViewProps) {
         </section>
       </div>
     </div>
+  );
+}
+
+function Description({ text }: { text: string }) {
+  const [whole, setWhole] = useState(false);
+  const { lead, more } = leadOf(text);
+  if (!lead && !more) return null;
+  return (
+    <>
+      {(whole || lead) && <Prose text={whole ? text : lead} />}
+      {more && (
+        <button
+          type="button"
+          aria-expanded={whole}
+          onClick={() => setWhole(!whole)}
+          className={cx(
+            "flex min-h-5 cursor-pointer items-center gap-1 self-start rounded-sm type-body-14 text-primary",
+            ringInside,
+          )}
+        >
+          {whole ? "Show less of the description" : "Read the whole description"}
+          <ChevronDown
+            size={16}
+            className={cx("text-tertiary", whole && "rotate-180")}
+            aria-hidden
+          />
+        </button>
+      )}
+    </>
   );
 }
 
