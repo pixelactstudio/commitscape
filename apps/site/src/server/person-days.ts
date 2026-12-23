@@ -16,14 +16,7 @@ import { isMember, type ProfileDeps, type ProfileViewer } from "./profiles";
 import { rowsOf } from "./pulls";
 import { repositoryDays } from "./repository-days";
 
-const {
-  indexPeople,
-  personDays,
-  pullRequests,
-  pullReviews,
-  repoPeople,
-  repositories,
-} = schema;
+const { indexPeople, personDays, pullRequests, pullReviews, repoPeople, repositories } = schema;
 
 const DAY = 86_400;
 export const DAYS_FOR = DAY;
