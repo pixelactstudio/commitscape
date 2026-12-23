@@ -147,7 +147,7 @@ export async function buildProgress(
   name: string,
 ): Promise<BuildProgress | null> {
   const { row, access } = await resolve(deps, viewer, owner, name);
-  if (row.status !== "ok" && access !== "allowed") return null;
+  if ((row.status !== "ok" || row.isPrivate) && access !== "allowed") return null;
   const build = await lastBuild(deps.db, row.id);
   if (!build) return null;
   const [ahead] =

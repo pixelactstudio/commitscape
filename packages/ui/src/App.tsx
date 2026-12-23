@@ -53,6 +53,8 @@ import {
 import { TERRAIN } from "./words";
 import { ViewerContext } from "./you";
 import { ReportHrefContext, type UseReportHref } from "./deps/links";
+import { codePath, isFolderPath, nameOf } from "./code/address";
+import { FileBar } from "./files/FileBar";
 import { LinkContext } from "./kit/link";
 import { CommitId, CommitSteps } from "./screens/Commits";
 import { FocusBar } from "./components/FocusBar";
@@ -213,10 +215,12 @@ function Shell({
   });
   useShortcuts(shortcuts);
   const commit = route.screen === "commits" ? route.sha : undefined;
-  useFocusHeading(commit ?? route.screen);
+  const file =
+    git && route.screen === "code" && !isFolderPath(codePath(route)) ? codePath(route) : null;
+  useFocusHeading(commit ?? (file ? `code:${file}` : route.screen));
   const { Skeleton, View } = SCREEN_VIEWS[route.screen];
   const drawn = View && (git || !GIT_SCREENS.includes(route.screen));
-  const windowed = !UNWINDOWED.has(route.screen);
+  const windowed = !UNWINDOWED.has(route.screen) && !file;
   const overview = useQuery(
     dataQuery<Overview>(source, "/api/overview", { window: "all", top: OVERVIEW_TOP }),
   );
@@ -275,6 +279,9 @@ function Shell({
             onSearch={() => setPalette(true)}
             help={help}
             wide={wide}
+            {...(file
+              ? { bar: <FileBar path={file} route={route} go={go} />, page: nameOf(file) }
+              : {})}
           >
             {route.screen === "overview" && slots.hero}
             <div
@@ -298,7 +305,7 @@ function Shell({
             </div>
             <StaleContext value={deferredParams !== params}>
               <ScreenMotion screen={route.screen}>
-                <Suspense fallback={<Skeleton />}>
+                <Suspense fallback={<Skeleton route={route} />}>
                   {drawn && (
                     <View
                       {...props}
@@ -425,7 +432,6 @@ function readOf(
 
 /** A Report's page in the frame: the repository in the sidebar with its pages and what was read, and the sheet with the page's name, the Window and the actions. */
 export function Workspace({
-  bar,
   slots,
   route,
   screens,
@@ -434,10 +440,10 @@ export function Workspace({
   onSearch,
   help = false,
   wide = false,
+  bar,
+  page,
   children,
 }: {
-  /** The page's own bar, in place of the one with the screen's name and the Window. */
-  bar?: ReactNode;
   slots: WorkspaceSlots;
   route: Pick<Route, "screen"> & Partial<Route>;
   screens: readonly Screen[];
@@ -446,6 +452,10 @@ export function Workspace({
   onSearch?: () => void;
   help?: boolean;
   wide?: boolean;
+  /** A page bar of the screen's own, in place of the screen's name and actions. */
+  bar?: ReactNode;
+  /** What the phone's bar names the page. */
+  page?: string;
   children: ReactNode;
 }) {
   const site = useSiteParts();
@@ -491,7 +501,7 @@ export function Workspace({
     read: readOf(slots.build, slots.head),
     extra: site.extra,
     place: full,
-    page: TITLES[route.screen],
+    page: page ?? TITLES[route.screen],
     homeEntry: site.homeEntry,
     others: site.others,
   };

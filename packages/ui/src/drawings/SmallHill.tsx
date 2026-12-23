@@ -1,12 +1,14 @@
 import { memo, useId, useMemo } from "react";
 import { useArrival, useWidth } from "./hooks";
 import { paint, sum } from "./math";
-import { layoutSmallHill, smallScale } from "./smallHillLayout";
+import { layoutSmallHill, smallScale, type Per } from "./smallHillLayout";
 import { Ramp, Surface, Words } from "./surface";
 
 export type SmallHillProps = {
-  /** Commits on each day, the first day first. */
+  /** Commits on each day, week or month (`per`), the first first. */
   days: number[];
+  /** What each value of `days` covers. */
+  per?: Per;
   mine?: number[];
   you?: boolean;
   /** The scale of the whole column, from `smallScale`. Left out, the hill has its own. */
@@ -22,6 +24,7 @@ export type SmallHillProps = {
 /** The same year in a row of a table, with a mark for every day, so a quiet row still says when. */
 export const SmallHill = memo(function SmallHill({
   days,
+  per = "day",
   mine,
   you,
   max,
@@ -34,10 +37,10 @@ export const SmallHill = memo(function SmallHill({
   const uid = useId();
   const [box, width] = useWidth(fallback);
   useArrival(box, still);
-  const own = useMemo(() => max ?? smallScale([days]), [days, max]);
+  const own = useMemo(() => max ?? smallScale([days], per), [days, per, max]);
   const layout = useMemo(
-    () => layoutSmallHill(days, { width, height, max: own, mine, you }),
-    [days, width, height, own, mine, you],
+    () => layoutSmallHill(days, { width, height, max: own, mine, you, per }),
+    [days, width, height, own, mine, you, per],
   );
   if (!sum(days)) return <Words title={empty} height={height} />;
   const { base, top } = layout;
